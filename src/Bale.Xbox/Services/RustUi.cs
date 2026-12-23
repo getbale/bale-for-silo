@@ -926,15 +926,16 @@ internal sealed unsafe partial class RustUi : IDisposable
 
     internal void FocusCard(int row, int column) => Check("focus card", bale_ui_landing_focus_card(_handle, row, column));
 
-    /// <summary>The Detail page's title: <see cref="Bale.Core.Browse.RustDetailItems"/>' JSON; focus on card (section,
-    /// column) when both are 0 or more, else where it was.</summary>
-    /// <summary>The hero and the actions alone (ABI 9), from the same JSON; the sections and focus stay.</summary>
+    /// <summary>The hero and the actions alone (ABI 9), from the same JSON; the sections stay, and focus unless the JSON puts
+    /// it on an action.</summary>
     internal void SetDetailTop(string json)
     {
         var bytes = Encoding.UTF8.GetBytes(json);
         fixed (byte* text = bytes) Check("detail top", bale_ui_detail_set_top(_handle, text, (nuint)bytes.Length));
     }
 
+    /// <summary>The Detail page's title: <see cref="Bale.Core.Browse.RustDetailItems"/>' JSON; focus where that puts it, else
+    /// on card (section, column) when both are 0 or more, else where it was.</summary>
     internal void SetDetail(string json, int section = -1, int column = -1)
     {
         var bytes = Encoding.UTF8.GetBytes(json);

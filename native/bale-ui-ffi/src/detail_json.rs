@@ -4,6 +4,7 @@ use serde_json::{Value, json};
 use ui::card::Mark;
 use ui::detail_event::{About, Subject};
 use ui::detail_page::{SeasonTab, Section, SectionCard, SectionShape};
+use ui::detail_place::FocusPlace;
 
 /// A section with its `cards`, which the caller reads. `None` without a title, and for a shape, a fact or a tab that
 /// can't be shown.
@@ -50,6 +51,18 @@ pub fn section(json: &Value, cards: Vec<SectionCard>) -> Option<Section> {
         }
     }
     Some(section)
+}
+
+/// Where the JSON of a page puts focus: `{"action"}`, a button by its index in the same JSON's "actions", or
+/// `{"section", "column"}`, a card. `None`: it stays.
+pub fn focus(page: &Value) -> Option<FocusPlace> {
+    let focus = page.get("focus")?;
+    let index = |key: &str| Some(focus.get(key)?.as_u64()? as usize);
+    let card = || {
+        let (section, column) = (index("section")?, index("column")?);
+        Some(FocusPlace::Card { section, column })
+    };
+    index("action").map(FocusPlace::Action).or_else(card)
 }
 
 fn flag(value: &Value, key: &str) -> bool {
@@ -278,6 +291,50 @@ mod tests {
         assert_eq!(page.card(), Some((1, 0)));
         page.press(Action::Up, false);
         assert_eq!(page.tab(), Some((0, 1)));
+    }
+
+    #[test]
+    fn a_page_puts_focus_on_a_card_or_a_button_or_leaves_it() {
+        let read = |place: Value| focus(&json!({"hero": {}, "actions": [], "focus": place}));
+        let (section, column) = (1, 4);
+        assert_eq!(
+            read(json!({"section": 1, "column": 4})),
+            Some(FocusPlace::Card { section, column })
+        );
+        assert_eq!(read(json!({"action": 2})), Some(FocusPlace::Action(2)));
+        for none in [
+            json!(null),
+            json!({}),
+            json!({"section": 1}),
+            json!({"section": -1, "column": -1}),
+            json!({"action": -1}),
+            json!({"action": "play"}),
+            json!({"action": null}),
+            json!("play"),
+        ] {
+            assert_eq!(read(none.clone()), None, "{none}");
+        }
+        assert_eq!(focus(&json!({"hero": {}})), None);
+    }
+
+    /// An older host leaves the newer members out; a newer one may send some that this version doesn't know.
+    #[test]
+    fn a_page_reads_the_same_without_new_members_and_with_unknown_ones() {
+        let older = json!({"kind": "episodes", "title": "Episodes", "shape": "wide",
+            "tabs": [{"name": "Season 1", "count": "8 episodes"}], "selected": 0, "remember": 1, "skeletons_after": 8});
+        let read = |json: &Value| section(json, vec![SectionCard::default(); 2]).unwrap();
+        let shown = read(&older);
+        assert_eq!((shown.awaited, &shown.empty), (false, &None));
+        assert_eq!(shown.tabs[0].number, None);
+        assert_eq!(focus(&json!({"sections": [&older]})), None);
+
+        let mut newer = older.clone();
+        newer["later"] = json!({"section": 1, "action": 2});
+        newer["tabs"][0]["later"] = json!(["Season 1"]);
+        assert_eq!(read(&newer), shown);
+        let page = json!({"later": 1, "sections": [newer], "focus": {"section": 0, "column": 1, "later": 5}});
+        let (section, column) = (0, 1);
+        assert_eq!(focus(&page), Some(FocusPlace::Card { section, column }));
     }
 
     #[test]

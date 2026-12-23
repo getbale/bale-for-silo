@@ -15,6 +15,7 @@ use ui::card::{Badge, BadgePosition, BadgeStyle, Face};
 use ui::card_art::CardArt;
 use ui::detail::Move as DetailMove;
 use ui::detail_loading::LoadingShape;
+use ui::detail_place::FocusPlace;
 use ui::grid::Move;
 #[cfg(feature = "debug-probes")]
 use ui::home_sections::At as SectionsAt;
@@ -1494,8 +1495,8 @@ fn on_detail(handle: u64, what: &str, work: impl FnOnce(&mut DetailView) -> Resu
     })
 }
 
-/// Sets the title's page from UTF-8 JSON (the crate's documentation has its shape); focus on card (`section`,
-/// `column`) when both are 0 or more (a return), else where it was.
+/// Sets the title's page from UTF-8 JSON (the crate's documentation has its shape); focus where that puts it, else on card
+/// (`section`, `column`) when both are 0 or more (a return), else where it was.
 ///
 /// # Safety
 /// `json` points to `json_length` bytes.
@@ -1511,17 +1512,19 @@ pub unsafe extern "C" fn bale_ui_detail_set(
     let Some(json) = (unsafe { text(json, json_length) }) else {
         return E_POINTER;
     };
-    let Some(page) = parse_detail(json) else {
+    let Some((page, focus)) = parse_detail(json) else {
         return E_INVALIDARG;
     };
-    let focus = usize::try_from(section)
-        .ok()
-        .zip(usize::try_from(column).ok());
+    let card = || {
+        let (section, column) = (section.try_into().ok()?, column.try_into().ok()?);
+        Some(FocusPlace::Card { section, column })
+    };
+    let focus = focus.or_else(card);
     on_detail(handle, "page", |view| view.set_page(page, focus))
 }
 
 /// The hero and the action row alone, from the same JSON as [`bale_ui_detail_set`] (its sections ignored): the
-/// sections, their visuals and focus stay (ABI 9).
+/// sections and their visuals stay (ABI 9), and focus, unless the JSON puts it on an action.
 ///
 /// # Safety
 /// `json` points to `json_length` bytes.
@@ -1535,10 +1538,17 @@ pub unsafe extern "C" fn bale_ui_detail_set_top(
     let Some(json) = (unsafe { text(json, json_length) }) else {
         return E_POINTER;
     };
-    let Some(page) = parse_detail(json) else {
+    let Some((page, focus)) = parse_detail(json) else {
         return E_INVALIDARG;
     };
-    on_detail(handle, "top", |view| view.set_top(page.hero, page.actions))
+    // A card's indices would be those of sections that aren't there.
+    let action = match focus {
+        Some(FocusPlace::Action(index)) => Some(index),
+        _ => None,
+    };
+    on_detail(handle, "top", |view| {
+        view.set_top(page.hero, page.actions, action)
+    })
 }
 
 /// What the Detail page shows: 0 its content, 1 its skeleton (`heading`: its shape, `series`, `movie` or `none`; empty:
@@ -1640,7 +1650,8 @@ pub unsafe extern "C" fn bale_ui_detail_action_rect(
     OK
 }
 
-fn parse_detail(json: &str) -> Option<DetailPage> {
+/// A title's page, and where it puts focus.
+fn parse_detail(json: &str) -> Option<(DetailPage, Option<FocusPlace>)> {
     let value: Value = serde_json::from_str(json).ok()?;
     let badges = match value.get("badge_style") {
         None | Some(Value::Null) => None,
@@ -1734,12 +1745,13 @@ fn parse_detail(json: &str) -> Option<DetailPage> {
             detail_json::section(section, cards)
         })
         .collect::<Option<Vec<_>>>()?;
-    Some(DetailPage {
+    let page = DetailPage {
         hero,
         actions,
         sections,
         badges,
-    })
+    };
+    Some((page, detail_json::focus(&value)))
 }
 
 fn parse_landing_rows(json: &str) -> Option<(Vec<LandingRow>, Option<BadgeStyle>)> {

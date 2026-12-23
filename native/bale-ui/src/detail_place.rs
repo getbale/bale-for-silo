@@ -1,8 +1,9 @@
 //! The places the host names in a drawing of the title page: the card each row rests on and the visible slot that card
-//! sits in. The view gives a drawing to the focus model ([`crate::detail`]) through here, where Linux tests it.
+//! sits in, and where focus goes. The view gives a drawing to the focus model ([`crate::detail`]) through here, where
+//! Linux tests it.
 
 use crate::detail::Detail;
-use crate::detail_page::Section;
+use crate::detail_page::{ActionItem, Section, lead};
 use crate::detail_rows::model_section;
 use crate::layout::Layout;
 
@@ -26,15 +27,38 @@ pub fn place_rows(
     }
 }
 
+/// Where the host puts focus, by the indices of the drawing it says it with.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FocusPlace {
+    Card {
+        section: usize,
+        column: usize,
+    },
+    /// Among all the buttons: a status pill counts, and takes no focus.
+    Action(usize),
+}
+
+/// Puts focus on `place`. False when it isn't there or takes none: focus stays.
+pub fn place_focus(model: &mut Detail, actions: &[ActionItem], place: FocusPlace) -> bool {
+    match place {
+        FocusPlace::Card { section, column } => model.focus_card(section, column),
+        FocusPlace::Action(index) => index
+            .checked_sub(lead(actions))
+            .is_some_and(|index| model.focus_action(index)),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::detail_page::{ActionKind, focusable_kinds};
     use crate::detail_page::{SeasonTab, SectionCard, SectionShape, retained_sections};
     use crate::detail_rows::rail_height;
+    use crate::icon::Icon;
     use crate::input::Action;
     use crate::layout::XBOX;
 
-    /// A page with `actions` buttons and no sections yet.
+    /// A page with three buttons and no sections yet.
     fn page() -> Detail {
         let mut model = Detail::new(198.5, 242.0);
         model.set_actions(&["play", "restart", "more"]);
@@ -160,5 +184,94 @@ mod tests {
         let gone = [at(row("related", SectionShape::Poster, 30), 30, 0)];
         draw(&mut model, &gone);
         assert_eq!(places(&model), [(12, 7)]);
+    }
+
+    fn buttons<const N: usize>(kinds: [ActionKind; N]) -> [ActionItem; N] {
+        kinds.map(|kind| ActionItem {
+            kind,
+            label: String::new(),
+            detail: None,
+            progress: None,
+        })
+    }
+
+    /// A whole drawing, as the view gives it to the model.
+    fn draw_page(
+        model: &mut Detail,
+        actions: &[ActionItem],
+        sections: &[Section],
+        focus: Option<FocusPlace>,
+    ) -> bool {
+        model.set_actions(&focusable_kinds(actions));
+        draw(model, sections);
+        let placed = focus.is_some_and(|place| place_focus(model, actions, place));
+        model.settle();
+        placed
+    }
+
+    #[test]
+    fn focus_goes_to_the_hosts_place_as_the_call_after_the_drawing_puts_it() {
+        let status = ActionKind::Status { icon: Icon::Clock };
+        let actions = buttons([status, ActionKind::Cancel, ActionKind::More]);
+        let sections = placed();
+        // The pill counts: button 2 is the second that takes focus. In the first drawing, and in one that finds focus on
+        // a card.
+        for keys in [0, 3] {
+            let (mut same, mut after) = (page(), page());
+            for model in [&mut same, &mut after] {
+                if keys > 0 {
+                    draw_page(model, &actions, &sections, None);
+                    press(model, Action::Down, keys);
+                }
+            }
+            let place = FocusPlace::Action(2);
+            assert!(draw_page(&mut same, &actions, &sections, Some(place)));
+            draw_page(&mut after, &actions, &sections, None);
+            assert!(after.focus_action(1));
+            assert_eq!((same.expanded(), &same), (Some(1), &after));
+        }
+        // A card: in the slot the drawing puts it in, or by the fewest steps from the card its row rests on.
+        for (section, column, first) in [(1, 9, 6), (1, 14, 7), (0, 3, 3), (5, 0, 0)] {
+            let mut model = page();
+            let card = FocusPlace::Card { section, column };
+            assert!(draw_page(&mut model, &actions, &sections, Some(card)));
+            assert_eq!(model.card(), Some((section, column)));
+            assert_eq!(model.rail(section).first(), first);
+        }
+    }
+
+    #[test]
+    fn focus_stays_when_the_hosts_place_is_not_there() {
+        let status = ActionKind::Status { icon: Icon::Clock };
+        let actions = buttons([status, ActionKind::Cancel, ActionKind::More]);
+        let mut sections = placed().to_vec();
+        sections.push(row("details", SectionShape::Poster, 0));
+        let mut model = page();
+        draw_page(&mut model, &actions, &sections, None);
+        press(&mut model, Action::Down, 3);
+        press(&mut model, Action::Right, 1);
+        sections[1].remember = None;
+        let mut stays = model.clone();
+        draw_page(&mut stays, &actions, &sections, None);
+        assert_eq!(stays.card(), Some((1, 10)));
+        let card = |section, column| FocusPlace::Card { section, column };
+        for place in [
+            // The pill, a button and a section too far, a card too far, a section without cards.
+            FocusPlace::Action(0),
+            FocusPlace::Action(3),
+            card(7, 0),
+            card(1, 20),
+            card(6, 0),
+        ] {
+            let mut model = model.clone();
+            assert!(!draw_page(&mut model, &actions, &sections, Some(place)));
+            assert_eq!(model, stays, "{place:?}");
+        }
+        // The pill alone in the action row: the first section has focus, as without the host's place.
+        let pill = buttons([status]);
+        let mut model = page();
+        let place = FocusPlace::Action(0);
+        assert!(!draw_page(&mut model, &pill, &sections, Some(place)));
+        assert_eq!(model.tab(), Some((0, 1)));
     }
 }

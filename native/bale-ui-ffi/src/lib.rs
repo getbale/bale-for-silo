@@ -52,7 +52,8 @@
 //! section is, so that a late one above it doesn't cost it its focus and scroll; and `accessible_count` to a season tab.
 //! ABI 61 makes the text of the Detail page's events 1 and 3 say what they are about, and adds `number` to a season tab;
 //! events 7 (Select on a season tab) and 8 (a press at the end of the episodes); the shape of a loading page's skeleton;
-//! and to a section `loading`, the episodes of a title whose seasons aren't known yet, and `empty`, a season without any.
+//! to a section `loading`, the episodes of a title whose seasons aren't known yet, and `empty`, a season without any; and
+//! to the page's JSON `focus`.
 
 //! ## The grid pages (ABI 4, unchanged in 5)
 //!
@@ -197,6 +198,9 @@
 //!   start (and shows no skeleton cards); the row keeps its height and only its tabs take focus.
 //! - "remember" and "remember_slot" (ABI 9) are any section's, in the page's first drawing as in every other. A section
 //!   that differs in nothing else keeps its visuals and moves to the place (ABI 61: it was drawn again).
+//! - ABI 61: `"focus"` in the JSON puts focus somewhere in the same drawing: `{"section", "column"}` as the call's two
+//!   numbers, which it goes before, or `{"action": index in this JSON's "actions"}` as `bale_ui_detail_focus_action` right
+//!   after the call. `bale_ui_detail_set_top` takes the action alone. Null, none, or a place that isn't there: it stays.
 //! - `bale_ui_detail_picture(handle, key, path, cached)` as the grid's; `bale_ui_detail_focus_action(handle, index)`.
 //! - ABI 9: `bale_ui_detail_set_top(handle, json)`: the hero and the actions alone, from `bale_ui_detail_set`'s shape
 //!   (its sections ignored); a section's "remember_slot" puts the remembered card in that visible slot once, and

@@ -47,7 +47,7 @@ pub use crate::detail_page::{
     ActionItem, ActionKind, SeasonTab, Section, SectionCard, SectionShape, lead,
 };
 use crate::detail_page::{LogoDecode, LogoWait, focusable_kinds};
-use crate::detail_place::place_rows;
+use crate::detail_place::{FocusPlace, place_focus, place_rows};
 use crate::detail_rows::{art_top, card_left, rail_height, slots, tab_height};
 use crate::input::Action;
 use crate::layout::{Layout, XBOX, color, scale_for, timing};
@@ -414,15 +414,15 @@ impl DetailView {
     }
 
     /// The title's page. Focus stays on the button or the card it was on while its button or section is there, wherever
-    /// that stands now; `focus`: a card to put focus on (a return), else none.
-    pub fn set_page(&mut self, page: Page, focus: Option<(usize, usize)>) -> Result<()> {
+    /// that stands now; `focus`: where the host puts it instead (a return).
+    pub fn set_page(&mut self, page: Page, focus: Option<FocusPlace>) -> Result<()> {
         let layout = Layout::new(XBOX);
         self.model.set_synopsis(!page.hero.synopsis.is_empty());
         self.model.set_actions(&focusable_kinds(&page.actions));
         let height = |section: &Section| section_height(&self.gfx, &layout, section);
         place_rows(&mut self.model, &layout, &page.sections, height);
-        if let Some((section, column)) = focus {
-            self.model.focus_card(section, column);
+        if let Some(place) = focus {
+            place_focus(&mut self.model, &page.actions, place);
         }
         self.model.settle();
         let first = self.state != State::Content;
@@ -442,13 +442,20 @@ impl DetailView {
     }
 
     /// The hero and the action row alone (a series' focused episode: its text and "Play S01E02"), the sections kept as
-    /// they are.
-    pub fn set_top(&mut self, hero: Hero, actions: Vec<ActionItem>) -> Result<()> {
+    /// they are; `focus`: the action the host puts focus on, without a slide.
+    pub fn set_top(
+        &mut self,
+        hero: Hero,
+        actions: Vec<ActionItem>,
+        focus: Option<usize>,
+    ) -> Result<()> {
         if self.state != State::Content {
             return Ok(());
         }
         self.model.set_synopsis(!hero.synopsis.is_empty());
         self.model.set_actions(&focusable_kinds(&actions));
+        let placed = focus
+            .is_some_and(|index| place_focus(&mut self.model, &actions, FocusPlace::Action(index)));
         self.model.settle();
         let text_changed = hero != self.page.hero;
         self.page.hero = hero;
@@ -457,7 +464,7 @@ impl DetailView {
         if text_changed {
             self.show_hero()?;
         }
-        self.refresh(true)
+        self.refresh(!placed)
     }
 
     pub fn set_state(&mut self, state: State) -> Result<()> {
@@ -492,10 +499,8 @@ impl DetailView {
 
     /// Focus on action `index` of the row (the status pill takes none).
     pub fn focus_action(&mut self, index: usize) -> Result<()> {
-        let Some(index) = index.checked_sub(lead(&self.page.actions)) else {
-            return Ok(());
-        };
-        if self.model.focus_action(index) {
+        let place = FocusPlace::Action(index);
+        if place_focus(&mut self.model, &self.page.actions, place) {
             self.refresh(false)?;
         }
         Ok(())
