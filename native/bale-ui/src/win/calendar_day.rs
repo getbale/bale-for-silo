@@ -1,7 +1,7 @@
 //! The Calendar's day under the strip (ui-pages.md B.2 item 6; CalendarPage): the selected day's releases as a grid of
 //! wide cards (title, then the episode code and time), or the loading tiles, the empty day, or the error with Retry.
-//! The host chooses each card's art (CalendarArtwork) and sends it by key (crate::card_art). Focus and scroll are the grid
-//! pages' (crate::grid): rows rest on two lines and scroll by whole rows.
+//! The month names each card's art (bale-core's calendar_calls) and the host sends the picture by key (crate::card_art).
+//! Focus and scroll are the grid pages' (crate::grid): rows rest on two lines and scroll by whole rows.
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
