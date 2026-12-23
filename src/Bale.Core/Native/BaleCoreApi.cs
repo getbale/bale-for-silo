@@ -25,44 +25,73 @@ internal sealed class BaleCoreApi : IDisposable
 {
     private const string Library = "bale_core";
     private readonly SessionHandle _session;
-    private readonly HeaderSource _headers;
-
-    /// <summary>What a request to the server carries now. Given the bearer a 401 rejected, it renews the login first.</summary>
-    internal delegate Task<IReadOnlyList<KeyValuePair<string, string>>> HeaderSource(string? rejected, CancellationToken cancellationToken);
+    private readonly Func<ProfileRequestOption?, string?, CancellationToken, Task<IReadOnlyList<KeyValuePair<string, string>>>> _headers;
+    private readonly CancellationTokenSource _lifetime = new();
 
     /// <param name="server">The server's address without a slash at its end (<see cref="ServerAddress.ToBaseUrl"/>).</param>
-    /// <param name="headers">What the calls' requests carry.</param>
-    public BaleCoreApi(string server, HeaderSource headers)
+    /// <param name="headers">
+    /// What a request to the server carries now, as the option's profile or, without one, the acting profile. Given the
+    /// bearer a 401 rejected, it renews the login first; without a bearer in its answer the 401 stands.
+    /// </param>
+    public BaleCoreApi(string server,
+        Func<ProfileRequestOption?, string?, CancellationToken, Task<IReadOnlyList<KeyValuePair<string, string>>>> headers)
     {
         _session = Open(server);
         _headers = headers;
     }
 
+    /// <summary>Calls that are all from one profile, or from none.</summary>
+    /// <param name="headers">As above.</param>
+    public BaleCoreApi(string server, Func<string?, CancellationToken, Task<IReadOnlyList<KeyValuePair<string, string>>>> headers)
+        : this(server, (_, rejected, cancellationToken) => headers(rejected, cancellationToken)) { }
+
+    /// <summary>Calls without a login: a 401 is an answer like any other.</summary>
+    /// <param name="headers">What every request carries.</param>
+    public BaleCoreApi(string server, IReadOnlyList<KeyValuePair<string, string>> headers)
+        : this(server, (_, _) => Task.FromResult(headers)) { }
+
     /// <summary>Runs the call <paramref name="name"/> and reads its result.</summary>
     /// <param name="arguments">Writes the members of the call's argument object.</param>
-    /// <param name="headers">What this call's requests carry instead of the client's own headers.</param>
+    /// <param name="profile">Whose call it is, when it is not the acting profile's.</param>
     public async Task<T> CallAsync<T>(string name, JsonTypeInfo<T> resultType, CancellationToken cancellationToken = default,
-        Action<Utf8JsonWriter>? arguments = null, HeaderSource? headers = null) =>
-        (await CallForPageAsync(name, resultType, cancellationToken, arguments, headers).ConfigureAwait(false)).Result;
+        Action<Utf8JsonWriter>? arguments = null, ProfileRequestOption? profile = null) =>
+        (await CallForPageAsync(name, resultType, cancellationToken, arguments, profile).ConfigureAwait(false)).Result;
 
     /// <summary>Runs the call <paramref name="name"/>, which has no result.</summary>
     /// <param name="arguments">Writes the members of the call's argument object.</param>
-    public Task RunAsync(string name, CancellationToken cancellationToken, Action<Utf8JsonWriter> arguments) =>
-        CallAsync(name, BaleCoreApiJson.Default.JsonElement, cancellationToken, arguments);
+    /// <param name="profile">Whose call it is, when it is not the acting profile's.</param>
+    public Task RunAsync(string name, CancellationToken cancellationToken, Action<Utf8JsonWriter>? arguments = null,
+        ProfileRequestOption? profile = null) =>
+        CallAsync(name, BaleCoreApiJson.Default.JsonElement, cancellationToken, arguments, profile);
 
     /// <summary>Runs the call <paramref name="name"/> and reads its result and the page it made, which the caller disposes.</summary>
     /// <param name="arguments">Writes the members of the call's argument object.</param>
-    /// <param name="headers">What this call's requests carry instead of the client's own headers.</param>
+    /// <param name="profile">Whose call it is, when it is not the acting profile's.</param>
     /// <returns>Page: null when the call made none.</returns>
     public async Task<(T Result, BaleCorePage? Page)> CallForPageAsync<T>(string name, JsonTypeInfo<T> resultType,
-        CancellationToken cancellationToken = default, Action<Utf8JsonWriter>? arguments = null, HeaderSource? headers = null)
+        CancellationToken cancellationToken = default, Action<Utf8JsonWriter>? arguments = null, ProfileRequestOption? profile = null)
     {
+        ObjectDisposedException.ThrowIf(_lifetime.IsCancellationRequested, this);
         cancellationToken.ThrowIfCancellationRequested();
-        var source = headers ?? _headers;
-        var carried = await source(null, cancellationToken).ConfigureAwait(false);
+        using var ended = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _lifetime.Token);
+        try
+        {
+            return await CallUntilAnsweredAsync(name, resultType, arguments, profile, ended.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException error) when (cancellationToken.IsCancellationRequested && error.CancellationToken != cancellationToken)
+        {
+            // Callers know their own token (HttpClient does the same).
+            throw new TaskCanceledException(error.Message, error, cancellationToken);
+        }
+    }
+
+    private async Task<(T Result, BaleCorePage? Page)> CallUntilAnsweredAsync<T>(string name, JsonTypeInfo<T> resultType,
+        Action<Utf8JsonWriter>? arguments, ProfileRequestOption? profile, CancellationToken cancellationToken)
+    {
+        var headers = await _headers(profile, null, cancellationToken).ConfigureAwait(false);
         for (var renewed = false; ; renewed = true)
         {
-            using var call = Start(_session, StartJson(name, carried, arguments), out var done);
+            using var call = Start(_session, StartJson(name, headers, arguments), out var done);
             try
             {
                 await done.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -74,13 +103,20 @@ internal sealed class BaleCoreApi : IDisposable
             }
 
             if (Read(call, resultType, out var result) is not { } failure) return (result!, BaleCorePage.Own(bale_core_api_page(call)));
-            if (failure.LoginRejected != true || renewed || NativeHeaderRefresh.BearerToken(carried) is not { } rejected)
+            if (failure.LoginRejected != true || renewed || NativeHeaderRefresh.BearerToken(headers) is not { } rejected)
                 throw Exception(failure, cancellationToken);
-            carried = await source(rejected, cancellationToken).ConfigureAwait(false);
+            headers = await _headers(profile, rejected, cancellationToken).ConfigureAwait(false);
+            // Signed out while the login was being renewed: the 401 is the answer, as in SiloRequestHandler.
+            if (NativeHeaderRefresh.BearerToken(headers) is null) throw Exception(failure, cancellationToken);
         }
     }
 
-    public void Dispose() => _session.Dispose();
+    /// <summary>Also ends the calls under way, as disposing an HttpClient does.</summary>
+    public void Dispose()
+    {
+        _lifetime.Cancel();
+        _session.Dispose();
+    }
 
     private static byte[] StartJson(string name, IReadOnlyList<KeyValuePair<string, string>> headers, Action<Utf8JsonWriter>? arguments)
     {
