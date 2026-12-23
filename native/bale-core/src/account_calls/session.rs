@@ -13,6 +13,19 @@ pub struct Tokens {
     access_token: Option<String>,
     refresh_token: Option<String>,
     expires_in: Option<i64>,
+    /// None for a renewal, whose answer doesn't say.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    user: Option<Account>,
+}
+
+impl Tokens {
+    /// Of an answer to a sign-in, which says who that was.
+    pub fn with_account(answer: &Document) -> Self {
+        Tokens {
+            user: answer.object("user").as_ref().map(Account::from),
+            ..Tokens::from(answer)
+        }
+    }
 }
 
 impl From<&Document> for Tokens {
@@ -21,6 +34,7 @@ impl From<&Document> for Tokens {
             access_token: answer.get("access_token"),
             refresh_token: answer.get("refresh_token"),
             expires_in: answer.get("expires_in"),
+            user: None,
         }
     }
 }
@@ -34,18 +48,10 @@ pub struct Account {
 
 impl From<&Document> for Account {
     fn from(answer: &Document) -> Self {
-        let role: Option<String> = answer.get("role");
-        // The generated client reads names without case or surrounding space.
-        let role = role.and_then(|role| {
-            let roles = ["admin", "user"];
-            roles
-                .into_iter()
-                .find(|name| role.trim().eq_ignore_ascii_case(name))
-        });
         Account {
             id: answer.get("id"),
             username: answer.get("username"),
-            role,
+            role: answer.one_of("role", &["admin", "user"]),
         }
     }
 }

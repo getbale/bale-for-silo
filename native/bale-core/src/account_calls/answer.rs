@@ -19,6 +19,19 @@ impl Document {
         T::deserialize(self.0.get(name)?).ok()
     }
 
+    /// Which of `names` a text says. As the generated client reads names: without case or surrounding space.
+    pub fn one_of(&self, name: &str, names: &[&'static str]) -> Option<&'static str> {
+        let text: String = self.get(name)?;
+        let mut names = names.iter().copied();
+        names.find(|name| text.trim().eq_ignore_ascii_case(name))
+    }
+
+    /// An object in this one. Something else than an object, but not null, is one without fields.
+    pub fn object(&self, name: &str) -> Option<Document> {
+        let value = self.0.get(name).filter(|value| !value.is_null())?;
+        Some(Self(value.clone()))
+    }
+
     /// The entries of a list of objects. One that is no object is an entry without fields.
     pub fn list(&self, name: &str) -> Vec<Document> {
         let entries = self.0.get(name).and_then(Value::as_array);
@@ -237,6 +250,21 @@ mod tests {
         for name in ["object", "text", "none", "gone"] {
             assert!(document.list(name).is_empty(), "{name}");
         }
+        for (name, is_there) in [("object", true), ("text", true), ("none", false)] {
+            let object = document.object(name);
+            assert_eq!(object.is_some(), is_there, "{name}");
+            assert_eq!(object.unwrap_or_default().get::<i64>("id"), None);
+        }
+        for (text, name) in [
+            ("on", Some("on")),
+            (" ON ", Some("on")),
+            ("o n", None),
+            ("", None),
+        ] {
+            let document = Document(serde_json::json!({ "state": text }));
+            assert_eq!(document.one_of("state", &["off", "on"]), name, "{text}");
+        }
+        assert_eq!(document.one_of("list", &["on"]), None);
         let list = read(&answer(200, "application/json", b"[1]"), &[]);
         assert_eq!(list.ok().flatten().unwrap().get::<i64>("id"), None);
     }

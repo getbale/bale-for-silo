@@ -185,7 +185,10 @@ public sealed class AccountCallsTests
         object[] holders =
         [
             new TokenPair { AccessToken = Secret, RefreshToken = Secret }, new ProfileCreate { Pin = Secret }, new ProfilePatch { Pin = Secret },
-            new RequestCredentials(Secret, "p1", Secret),
+            new RequestCredentials(Secret, "p1", Secret), new DeviceLoginTicket(Secret, "48217730", "", "", default, default),
+            new DeviceLoginCode { DeviceCode = Secret }, new DeviceLoginPoll { ProfileToken = Secret, Tokens = new() { AccessToken = Secret } },
+            new DeviceLoginResult(DeviceLoginOutcome.Approved, new() { AccessToken = Secret }, "p1", Secret),
+            new PasswordSignInResult(new() { AccessToken = Secret }, null),
         ];
         Assert.All(holders, holder => Assert.DoesNotContain(Secret, holder.ToString()));
     }

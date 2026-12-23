@@ -1,12 +1,15 @@
-//! Who uses Bale, as calls of `abi_api.rs`: the login's renewal and its end, the account and its profiles (in C#:
-//! `SiloClient`, `ProfileRepository`). C# keeps the login and decides when it is over.
+//! Who uses Bale, as calls of `abi_api.rs`: signing in, the login's renewal and its end, the account and its profiles (in
+//! C#: `PasswordSignIn`, `DeviceLoginFlow`, `SiloClient`, `ProfileRepository`). C# keeps the login and decides when it is
+//! over.
 //!
-//! What these calls send and get holds tokens and PINs. So nothing here has a `Debug`, and an error says no more than the
+//! What these calls send and get holds tokens, passwords and PINs. So nothing here has a `Debug`, and an error says no more than the
 //! server's own problem document.
 
 mod answer;
+pub mod device;
 pub mod profiles;
 pub mod session;
+pub mod sign_in;
 #[cfg(test)]
 mod tests;
 

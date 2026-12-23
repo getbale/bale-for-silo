@@ -140,6 +140,12 @@ fn run(session: &ApiSession, start: &Start, stop: &Stop) -> Result<Answer, Faile
         "title.flag" => plain(&title_calls::set_flag(api, &arguments(start)?)?),
         "title.track_choice" => plain(&title_calls::choose_track(api, &arguments(start)?)?),
         "session.refresh" => plain(&account_calls::session::refresh(api, &arguments(start)?)?),
+        "sign_in.providers" => plain(&account_calls::sign_in::providers(api)?),
+        "sign_in.password" => plain(&account_calls::sign_in::password(api, &arguments(start)?)?),
+        "device.capability" => plain(&account_calls::device::capability(api)?),
+        "device.start" => plain(&account_calls::device::start(api, &arguments(start)?)?),
+        "device.poll" => plain(&account_calls::device::poll(api, &arguments(start)?)?),
+        "device.cancel" => plain(&account_calls::device::cancel(api, &arguments(start)?)?),
         "session.logout" => plain(&account_calls::session::logout(api)?),
         "account.me" => plain(&account_calls::session::account(api)?),
         "account.libraries" => plain(&account_calls::profiles::libraries(api)?),
@@ -433,6 +439,9 @@ mod tests {
         let server = TestServer::start(|_| Reply::ok(b"{}".to_vec()));
         for (name, arguments) in [
             ("landing.home", json!({ "widths": "secret" })),
+            ("sign_in.password", json!({ "username": "secret" })),
+            ("sign_in.password", json!({ "password": ["secret"] })),
+            ("device.poll", json!({ "code": { "secret": 1 } })),
             ("session.refresh", json!({ "refresh_token": ["secret"] })),
             ("profiles.verify_pin", json!({ "pin": "secret" })),
             ("profiles.create", json!({ "body": { "pin": "secret" } })),

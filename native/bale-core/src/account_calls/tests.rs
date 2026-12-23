@@ -35,6 +35,18 @@ fn call(name: &str, server: &str) -> Result<Value, ApiError> {
     let id = "p/1 é";
     let body = json!({ "pin": SECRET }).to_string();
     match name {
+        "sign_in.providers" => json(sign_in::providers(api)),
+        "sign_in.password" => json(sign_in::password(
+            api,
+            &arguments(json!({ "username": "fox", "password": SECRET })),
+        )),
+        "device.capability" => json(device::capability(api)),
+        "device.start" => json(device::start(
+            api,
+            &arguments(json!({ "name": "Xbox \"é\"", "platform": "xbox" })),
+        )),
+        "device.poll" => json(device::poll(api, &arguments(json!({ "code": SECRET })))),
+        "device.cancel" => json(device::cancel(api, &arguments(json!({ "code": SECRET })))),
         "session.refresh" => json(session::refresh(
             api,
             &arguments(json!({ "refresh_token": SECRET })),
@@ -58,13 +70,58 @@ fn call(name: &str, server: &str) -> Result<Value, ApiError> {
 }
 
 /// Name, method, path, body, and whether the call reads its answer.
-fn calls() -> [(&'static str, &'static str, &'static str, String, bool); 9] {
+fn calls() -> [(&'static str, &'static str, &'static str, String, bool); 15] {
     let pin = json!({ "pin": SECRET }).to_string();
     let refresh = json!({ "refresh_token": SECRET }).to_string();
     let profile = "/api/v2/profiles/p%2F1%20%C3%A9";
     let verify = "/api/v2/profiles/p%2F1%20%C3%A9/verify-pin";
+    let login = json!({ "username": "fox", "password": SECRET }).to_string();
+    let device = json!({ "device_name": "Xbox \"é\"", "device_platform": "xbox" }).to_string();
+    let code = json!({ "device_code": SECRET }).to_string();
     let none = String::new;
     [
+        (
+            "sign_in.providers",
+            "GET",
+            "/api/v2/auth/providers",
+            none(),
+            true,
+        ),
+        (
+            "sign_in.password",
+            "POST",
+            "/api/v2/auth/login",
+            login,
+            true,
+        ),
+        (
+            "device.capability",
+            "GET",
+            "/api/v2/auth/device/capability",
+            none(),
+            true,
+        ),
+        (
+            "device.start",
+            "POST",
+            "/api/v2/auth/device/start",
+            device,
+            true,
+        ),
+        (
+            "device.poll",
+            "POST",
+            "/api/v2/auth/device/poll",
+            code.clone(),
+            true,
+        ),
+        (
+            "device.cancel",
+            "POST",
+            "/api/v2/auth/device/cancel",
+            code,
+            true,
+        ),
         (
             "session.refresh",
             "POST",
@@ -175,11 +232,63 @@ fn a_call_gives_what_bale_reads() {
 }
 
 #[test]
+fn a_sign_in_gives_what_bale_reads() {
+    let login = json!({ "access_token": "a", "refresh_token": "r", "expires_in": 3600,
+        "user": { "id": "u", "username": "fox", "role": "USER", "email": SECRET } });
+    let mut answer = json!({
+        "password_login": false,
+        "items": [
+            { "id": "local", "mode": "credentials", "display_name": "Local" },
+            { "id": "o", "mode": "oauth" },
+            { "id": "p", "mode": "oauth", "display_name": "Second" },
+            { "id": "d", "mode": "credentials", "display_name": "Directory" },
+        ],
+        "state": "not_configured", "cancel": true, "revision": SECRET,
+        "device_code": "dc", "user_code": "4821", "verification_uri": "https://a", "expires_at": "soon", "interval": 5,
+        "status": "Approved", "opened": true, "poll_after": 3, "profile_id": "p7", "tokens": login,
+    });
+    for (name, value) in login.as_object().unwrap() {
+        answer[name] = value.clone();
+    }
+    let server = TestServer::start(move |_| reply(200, "application/json", &answer.to_string()));
+    let get = |name| call(name, &server.base).ok().unwrap();
+
+    assert_eq!(
+        get("sign_in.providers"),
+        // The first of its kind counts, with or without a name.
+        json!({ "password_available": false, "provider_name": null, "directory_name": "Directory" })
+    );
+    let user = json!({ "id": "u", "username": "fox", "role": "user" });
+    let tokens =
+        json!({ "access_token": "a", "refresh_token": "r", "expires_in": 3600, "user": user });
+    assert_eq!(get("sign_in.password"), tokens);
+    // A renewal doesn't say whose login it is.
+    assert_eq!(get("session.refresh").get("user"), None);
+    assert_eq!(
+        get("device.capability"),
+        json!({ "state": "not_configured", "cancel": true, "opened_signal": null })
+    );
+    assert_eq!(
+        get("device.start"),
+        json!({ "device_code": "dc", "user_code": "4821", "verification_uri": "https://a", "verification_uri_complete": null,
+            "expires_at": "soon", "expires_in": 3600, "interval": 5 })
+    );
+    assert_eq!(
+        get("device.poll"),
+        json!({ "status": "approved", "opened": true, "poll_after": 3, "profile_id": "p7", "profile_token": null, "tokens": tokens })
+    );
+    assert_eq!(get("device.cancel"), Value::Null);
+}
+
+#[test]
 fn an_answer_without_a_body_is_none() {
     let server = TestServer::start(|_| Reply::status(204));
     for (name, ..) in calls() {
         let result = call(name, &server.base).ok().unwrap();
         let expected = match name {
+            "sign_in.providers" => {
+                json!({ "password_available": true, "provider_name": null, "directory_name": null })
+            }
             "profiles.list" => json!({ "profiles": [], "max_profiles": null }),
             _ => Value::Null,
         };

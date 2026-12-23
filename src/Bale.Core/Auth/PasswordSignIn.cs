@@ -1,7 +1,7 @@
 using Bale.Core.Api.Models;
 using Bale.Core.Connection;
+using Bale.Core.Native;
 using Microsoft.Kiota.Abstractions;
-using Microsoft.Kiota.Http.HttpClientLibrary.Middleware.Options;
 
 namespace Bale.Core.Auth;
 
@@ -43,27 +43,25 @@ public static class AuthInputRules
 }
 
 public sealed record PasswordSignInResult(TokenPair? Tokens, string? Error, bool PasswordTurnedOff = false);
+
+/// <summary>The ways to sign in that a server offers (native/bale-core/src/account_calls/sign_in.rs).</summary>
+/// <param name="ProviderName">The service that signs people in on a page of its own.</param>
+/// <param name="DirectoryName">The directory whose passwords the server takes, besides its own.</param>
 public sealed record SignInOptions(bool PasswordAvailable = true, string? ProviderName = null, string? DirectoryName = null);
 
 /// <summary>TvLoginViewModel.kt: fetch tokens on an isolated anonymous client; the caller owns session adoption.</summary>
 public sealed class PasswordSignIn : IDisposable
 {
-    private readonly SiloConnection _connection;
+    private readonly BaleCoreApi _server;
 
-    public PasswordSignIn(Uri server, ClientIdentity identity, HttpMessageHandler? transport = null)
-    {
-        // A 307 must not forward a password to a different origin, even on a trusted LAN.
-        _connection = new SiloConnection(server, identity, transport: transport ?? new RustHttpHandler());
-    }
+    public PasswordSignIn(Uri server, ClientIdentity identity) =>
+        _server = new BaleCoreApi(ServerAddress.ToBaseUrl(server), SiloRequestHeaders.All(identity));
 
     public async Task<SignInOptions> GetOptionsAsync(CancellationToken cancellationToken = default)
     {
         try
         {
-            var providers = await _connection.Api.Api.V2.Auth.Providers.GetAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
-            return new SignInOptions(providers?.PasswordLogin ?? true,
-                providers?.Items?.FirstOrDefault(p => p.Mode == "oauth")?.DisplayName,
-                providers?.Items?.FirstOrDefault(p => p.Mode == "credentials" && p.Id != "local")?.DisplayName);
+            return await _server.CallAsync("sign_in.providers", BaleCoreApiJson.Default.SignInOptions, cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (Exception ex) when (ex is ApiException or HttpRequestException or OperationCanceledException)
@@ -78,12 +76,15 @@ public sealed class PasswordSignIn : IDisposable
         if (AuthInputRules.ValidationError(username, password) is { } error) return new(null, error);
         try
         {
-            // openapi.json login: non_retryable. An uncertain sign-in must never create several sessions.
-            var tokens = await _connection.Api.Api.V2.Auth.Login.PostAsync(new LoginInputBody { Username = username, Password = password },
-                config => config.Options.Add(new RetryHandlerOption { MaxRetry = 0 }), cancellationToken).ConfigureAwait(false);
+            // openapi.json login: non_retryable. An uncertain sign-in must never create several sessions, so Rust sends it once.
+            TokenPair? tokens = await _server.CallAsync("sign_in.password", BaleCoreApiJson.Default.TokenPair, cancellationToken, arguments =>
+            {
+                arguments.WriteString("username", username);
+                arguments.WriteString("password", password);
+            }).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
             return string.IsNullOrWhiteSpace(tokens?.AccessToken) || string.IsNullOrWhiteSpace(tokens.RefreshToken)
-                ? new(null, "Login failed") : new(TokenPair.From(tokens), null);
+                ? new(null, "Login failed") : new(tokens, null);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (ApiException ex)
@@ -98,5 +99,5 @@ public sealed class PasswordSignIn : IDisposable
         }
     }
 
-    public void Dispose() => _connection.Dispose();
+    public void Dispose() => _server.Dispose();
 }

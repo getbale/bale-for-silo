@@ -1,6 +1,6 @@
-using System.Net;
 using Bale.Core.Auth;
 using Bale.Core.Connection;
+using Bale.Core.Native;
 
 namespace Bale.Core.Tests;
 
@@ -23,46 +23,48 @@ public class DeviceLoginFlowTests
           "user":{"id":"u1","username":"fox","email":"fox@example.com","role":"user","permissions":[],"download_allowed":true,"password_change_required":false}}
         """;
 
-    private static (DeviceLoginFlow Flow, StubHandler Stub, List<TimeSpan> Delays, SiloConnection Connection) Create()
+    /// <summary>The flow with a server that gives a code and then <paramref name="polls"/>, one after the other.</summary>
+    private sealed class Pairing(params LoopbackApiAnswer[] polls) : IDisposable
     {
-        var stub = new StubHandler();
-        ServerAddress.TryParse("silo.example.com", out var server);
-        var connection = new SiloConnection(server, Identity, transport: stub);
-        var delays = new List<TimeSpan>();
-        var flow = new DeviceLoginFlow(connection.Api, delay: (d, _) => { delays.Add(d); return Task.CompletedTask; });
-        return (flow, stub, delays, connection);
+        private readonly LoopbackApiServer _server = LoopbackApiServer.InOrder([new(201, StartJson), .. polls]);
+        private BaleCoreApi? _api;
+
+        public List<TimeSpan> Delays { get; } = [];
+        public LoopbackApiRequest[] Requests => _server.Requests;
+        public DeviceLoginFlow Flow => new(_api ??= new(ServerAddress.ToBaseUrl(_server.Uri), SiloRequestHeaders.All(Identity)),
+            delay: (d, _) => { Delays.Add(d); return Task.CompletedTask; });
+
+        public void Dispose()
+        {
+            _api?.Dispose();
+            _server.Dispose();
+        }
     }
 
     [Fact]
     public async Task StartSendsDeviceDetailsAndParsesTicket()
     {
-        var (flow, stub, _, connection) = Create();
-        using var _ = connection;
-        stub.Enqueue(HttpStatusCode.Created, StartJson);
+        using var pairing = new Pairing();
 
-        var ticket = await flow.StartAsync("Test Xbox", "xbox");
+        var ticket = await pairing.Flow.StartAsync("Test Xbox", "xbox");
 
         Assert.Equal("dc-1", ticket.DeviceCode);
         Assert.Equal("4821 7730", ticket.DisplayCode);
         Assert.Equal("silo.example.com/activate", ticket.ActivateText);
         Assert.Equal(TimeSpan.FromSeconds(5), ticket.Interval);
 
-        var request = Assert.Single(stub.Requests);
-        Assert.Equal("https://silo.example.com/api/v2/auth/device/start", request.RequestUri!.ToString());
-        Assert.Equal("xbox", request.Headers.GetValues("X-Silo-Device-Platform").Single());
-        Assert.Equal("tv", request.Headers.GetValues("X-Silo-Client-Family").Single());
-        Assert.Null(request.Headers.Authorization);
+        var request = Assert.Single(pairing.Requests);
+        Assert.Equal(("POST", "/api/v2/auth/device/start"), (request.Method, request.Target));
+        Assert.Equal("xbox", request.Headers["X-Silo-Device-Platform"]);
+        Assert.Equal("tv", request.Headers["X-Silo-Client-Family"]);
+        Assert.False(request.Headers.ContainsKey("Authorization"));
     }
 
     [Fact]
     public async Task PollsUntilApprovedAndHonorsPollAfter()
     {
-        var (flow, stub, delays, connection) = Create();
-        using var _ = connection;
-        stub.Enqueue(HttpStatusCode.Created, StartJson)
-            .Enqueue(Poll("pending"))
-            .Enqueue(Poll("pending", opened: true))
-            .Enqueue(Poll("approved", opened: true, tokens: Tokens, profileId: "p7"));
+        using var pairing = new Pairing(Poll("pending"), Poll("pending", opened: true), Poll("approved", opened: true, tokens: Tokens, profileId: "p7"));
+        var flow = pairing.Flow;
 
         var ticket = await flow.StartAsync("Test Xbox", "xbox");
         var openedCount = 0;
@@ -74,7 +76,7 @@ public class DeviceLoginFlowTests
         Assert.Equal("p7", result.ProfileId);
         Assert.Null(result.ProfileToken);
         Assert.Equal(1, openedCount);
-        Assert.Equal(new[] { 5, 3, 3 }.Select(s => TimeSpan.FromSeconds(s)), delays);
+        Assert.Equal(new[] { 5, 3, 3 }.Select(s => TimeSpan.FromSeconds(s)), pairing.Delays);
     }
 
     [Theory]
@@ -84,9 +86,8 @@ public class DeviceLoginFlowTests
     [InlineData("consumed", DeviceLoginOutcome.Expired)]
     public async Task StopsOnTerminalStatus(string status, DeviceLoginOutcome expected)
     {
-        var (flow, stub, _, connection) = Create();
-        using var _ = connection;
-        stub.Enqueue(HttpStatusCode.Created, StartJson).Enqueue(Poll(status));
+        using var pairing = new Pairing(Poll(status));
+        var flow = pairing.Flow;
 
         var result = await flow.WaitForApprovalAsync(await flow.StartAsync("Test Xbox", "xbox"));
 
@@ -97,10 +98,8 @@ public class DeviceLoginFlowTests
     [Fact]
     public async Task MissingPairingRowMeansExpired()
     {
-        var (flow, stub, _, connection) = Create();
-        using var _ = connection;
-        stub.Enqueue(HttpStatusCode.Created, StartJson)
-            .Enqueue(HttpStatusCode.NotFound, """{"title":"Not Found","status":404}""");
+        using var pairing = new Pairing(new LoopbackApiAnswer(404, """{"title":"Not Found","status":404}"""));
+        var flow = pairing.Flow;
 
         var result = await flow.WaitForApprovalAsync(await flow.StartAsync("Test Xbox", "xbox"));
 

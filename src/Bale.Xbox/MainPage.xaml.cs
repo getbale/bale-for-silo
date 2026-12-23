@@ -8,7 +8,6 @@ using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Input;
 using Windows.UI.Xaml.Navigation;
-using DeviceLoginCapability_state = Bale.Core.Api.Models.DeviceLoginCapability_state;
 
 namespace Bale.Xbox;
 
@@ -239,7 +238,7 @@ public sealed partial class MainPage : Page, IBackHandler, IRestoresFocus, ILeav
             Log.Info($"Sign-in providers password={_options.PasswordAvailable}");
             var capability = await client.DeviceLogin.GetCapabilityAsync(lifetime.Token);
             if (!IsLoginCurrent(lifetime)) return;
-            _passwordOnly = capability?.State != DeviceLoginCapability_state.Available;
+            _passwordOnly = capability?.State != DeviceLoginState.Available;
             Log.Info($"Sign-in device capability available={!_passwordOnly}");
             if (_passwordOnly && _options.PasswordAvailable) ShowPasswordScreen();
             else if (_passwordOnly) ShowCodeFailure("This server doesn't have sign-in with a code turned on.", "Try again");
