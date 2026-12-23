@@ -95,7 +95,7 @@ pub enum Layout {
     Shelves,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Landing {
     pub rows: Vec<Row>,
     pub layout: Layout,
@@ -123,6 +123,13 @@ impl Landing {
             }),
             "grid" => answer(name, input, |options: GridOptions| {
                 grid_json(&self.rows, self.layout == Layout::Shelves, &options)
+            }),
+            "index" => answer(name, input, |content_id: String| {
+                self.cards().position(|card| card.content_id == content_id)
+            }),
+            "names" => answer(name, input, |from: usize| {
+                let names = self.cards().skip(from).map(|card| card.title.as_str());
+                names.collect::<Vec<_>>()
             }),
             "languages" => answer(name, input, |(): ()| self.languages()),
             "av1_title" => answer(name, input, |(): ()| self.av1_title()),

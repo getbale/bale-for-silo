@@ -12,7 +12,7 @@ use crate::dotnet::{is_blank, trim_lower};
 
 #[derive(Deserialize)]
 pub struct Flags {
-    content_id: String,
+    pub content_id: String,
     in_watchlist: bool,
     favorite: bool,
     played: bool,
@@ -22,7 +22,7 @@ pub struct Flags {
 
 #[derive(Deserialize)]
 pub struct Restore {
-    content_id: String,
+    pub content_id: String,
 }
 
 /// Sets the flags of a title on every card it has.
@@ -124,7 +124,7 @@ pub fn dismiss(rows: &[Row], pressed: &[Row], at: Position) -> Vec<Row> {
     rows
 }
 
-/// A grid's row with the cards of its `next` page that it doesn't have yet (`CatalogGrid::apply`).
+/// A grid's row with the cards of its `next` page that it doesn't have yet.
 pub fn append(rows: &[Row], next: &[Row]) -> Vec<Row> {
     let Some(more) = next.first() else {
         return rows.to_vec();

@@ -106,12 +106,7 @@ public sealed partial class GridFeed
     private Task<GridPageResult> PageAsync(Action<Utf8JsonWriter> source, ArtworkWidths widths, GridContinuation? after, string? shown,
         CancellationToken cancellationToken) => ReadAsync("grid.page", json =>
         {
-            json.WriteStartObject("widths");
-            json.WriteNumber("poster", widths.Poster);
-            json.WriteNumber("backdrop", widths.Backdrop);
-            json.WriteNumber("logo", widths.Logo);
-            json.WriteNumber("still", widths.Still);
-            json.WriteEndObject();
+            widths.Write(json);
             json.WriteStartObject("source");
             source(json);
             json.WriteEndObject();

@@ -67,8 +67,7 @@ public sealed class LandingRows : IDisposable
     /// <param name="remembered">Row id to the card focus was last on.</param>
     public BaleCoreBuffer Landing(LayoutTokens tokens, CardOverlayPreferences? overlays, double rasterScale,
         IReadOnlyDictionary<string, PageRowFocus> remembered) =>
-        Page.Landing(new(overlays?.Native, tokens.Poster.Width, tokens.Wide.Width, rasterScale, remembered,
-            Page.Languages().ToDictionary(code => code, code => CardOverlayValues.LanguageName(code) ?? code)));
+        Page.Landing(new(overlays?.Native, tokens.Poster.Width, tokens.Wide.Width, rasterScale, remembered, Page.LanguageNames()));
 
     /// <summary>The address behind each of the landing's picture keys, null for a key it doesn't have.</summary>
     public Uri?[] Pictures(string[] keys) => Page.Pictures(keys);

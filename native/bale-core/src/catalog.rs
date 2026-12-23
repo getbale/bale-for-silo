@@ -11,6 +11,7 @@ pub mod collections;
 mod edits;
 pub mod grid;
 mod grid_json;
+pub mod grid_list;
 mod hero;
 mod landing;
 mod landing_json;
@@ -26,8 +27,8 @@ use serde::de::DeserializeOwned;
 use landing::{Landing, Layout};
 use rows::Row;
 
-/// An opened page. Usable from several threads at once: nothing in it changes.
-#[derive(Debug)]
+/// An opened page. Usable from several threads at once: nothing in it changes. A clone shares the cards.
+#[derive(Clone, Debug)]
 pub enum Page {
     Landing(Landing),
 }
@@ -59,6 +60,20 @@ impl Page {
         Self::Landing(Landing {
             rows,
             layout: Layout::Rows,
+        })
+    }
+
+    pub fn rows(&self) -> &[Row] {
+        let Self::Landing(landing) = self;
+        &landing.rows
+    }
+
+    /// The page with other rows, drawn as its own were.
+    pub fn with_rows(&self, rows: Vec<Row>) -> Self {
+        let Self::Landing(landing) = self;
+        Self::Landing(Landing {
+            rows,
+            layout: landing.layout,
         })
     }
 
