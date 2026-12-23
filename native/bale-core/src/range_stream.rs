@@ -1,8 +1,9 @@
 //! The player's read-only, seekable HTTP body (C# wrapper:
 //! src/Bale.Core/Playback/RustRangeStream.cs). Windows' MKV source alternates read positions and one
 //! request per jump starved playback, so reads go through bounded, aligned 1 MiB blocks: a 32-block
-//! LRU cache, up to `prefetch` blocks fetched ahead, three fetches at a time. A server without range
-//! support gets a single sequential body that is reopened for backward or far-forward seeks.
+//! LRU cache, up to `prefetch` blocks fetched ahead, three fetches at a time. A read has its bytes as soon
+//! as they arrive, before the rest of their block. A server without range support gets a single sequential
+//! body that is reopened for backward or far-forward seeks.
 //!
 //! A block the player waits for rides out an outage: a failure retries at once, then a transient one
 //! retries with backoff while the outage's retry window lasts, and a later outage after sustained
@@ -19,9 +20,11 @@ use std::time::Instant;
 
 use crate::media_fault;
 use crate::retry_window::{Policy, RetryWindow};
+use arriving::Arriving;
 use blocks::State;
 use sequential::Sequential;
 
+mod arriving;
 mod blocks;
 mod sequential;
 
@@ -96,6 +99,7 @@ struct Counters {
 }
 
 type Block = Arc<Vec<u8>>;
+type Answer = ureq::http::Response<ureq::Body>;
 
 struct Shared {
     url: String,
@@ -132,6 +136,37 @@ fn micros(since: Instant) -> u64 {
     since.elapsed().as_micros().min(u128::from(u64::MAX)) as u64
 }
 
+/// Copies what `data` has from `offset` on into `buffer`; the count.
+fn copy_from(data: &[u8], offset: usize, buffer: &mut [u8]) -> usize {
+    let rest = data.get(offset..).unwrap_or_default();
+    let count = rest.len().min(buffer.len());
+    buffer[..count].copy_from_slice(&rest[..count]);
+    count
+}
+
+fn header<'a>(answer: &'a Answer, name: &str) -> Option<&'a str> {
+    answer.headers().get(name)?.to_str().ok()
+}
+
+/// The answer's `Content-Range` ([`parse_content_range`]).
+fn range_of(answer: &Answer, start: u64) -> Option<(u64, u64)> {
+    parse_content_range(header(answer, "content-range"), start)
+}
+
+fn length_of(answer: &Answer) -> Option<u64> {
+    header(answer, "content-length")?.trim().parse().ok()
+}
+
+fn body_of(answer: Answer) -> Box<dyn Read + Send> {
+    Box::new(
+        answer
+            .into_body()
+            .into_with_config()
+            .limit(u64::MAX)
+            .reader(),
+    )
+}
+
 /// `Content-Range: bytes <from>-<to>/<total>` for a 206 starting at `start`: (to, total).
 pub fn parse_content_range(value: Option<&str>, start: u64) -> Option<(u64, u64)> {
     let (unit, rest) = value?.trim().split_once(' ')?;
@@ -149,7 +184,7 @@ pub fn parse_content_range(value: Option<&str>, start: u64) -> Option<(u64, u64)
 }
 
 impl Shared {
-    fn request(&self, range: &str) -> Result<ureq::http::Response<ureq::Body>, StreamError> {
+    fn request(&self, range: &str) -> Result<Answer, StreamError> {
         self.client.get(&self.url, Some(range), |request| request)
     }
 
@@ -172,8 +207,8 @@ impl Shared {
 }
 
 impl RangeStream {
-    /// Opens with an open-ended range request. A 206 gives the total length and is closed; a 200
-    /// with a length means the server ignores ranges, and its body becomes the sequential reader.
+    /// Opens by asking for the first block. A 206 gives the total length, and its body is that block, still
+    /// arriving; a 200 with a length means the server ignores ranges, and its body becomes the sequential reader.
     pub fn open(
         url: String,
         headers: Vec<(String, String)>,
@@ -191,82 +226,86 @@ impl RangeStream {
     ) -> Result<Self, StreamError> {
         let prefetch_blocks =
             prefetch_blocks.clamp(DEFAULT_PREFETCH_BLOCKS, MAXIMUM_PREFETCH_BLOCKS);
-        let probe = Shared {
+        let mut shared = Shared {
             url,
             client: crate::auth_client::AuthClient::new(headers),
             length: 0,
             prefetch_blocks: u64::from(prefetch_blocks),
             disposed: AtomicBool::new(false),
-            state: Mutex::new(State::default()),
+            state: Mutex::default(),
             work: Condvar::new(),
             counters: Counters::default(),
             retry: Mutex::new(RetryWindow::new(policy)),
             epoch: Instant::now(),
         };
-        probe
+        shared
             .counters
             .smallest_read
             .store(u64::MAX, Ordering::Relaxed);
-        let response = probe.request("bytes=0-")?;
-        if !response.status().is_success() {
+        let answer = shared.request(&format!("bytes=0-{}", BLOCK_SIZE - 1))?;
+        if !answer.status().is_success() {
             return Err(StreamError::Status);
         }
-        let status = response.status().as_u16();
-        let content_range = response
-            .headers()
-            .get("content-range")
-            .and_then(|value| value.to_str().ok());
-        let content_length = response
-            .headers()
-            .get("content-length")
-            .and_then(|value| value.to_str().ok())
-            .and_then(|value| value.trim().parse::<u64>().ok());
-        let (length, supports_ranges) = match (
-            status,
-            parse_content_range(content_range, 0),
-            content_length,
+        let (mut sequential, mut opening) = (Sequential::default(), None);
+        let supports_ranges = match (
+            answer.status().as_u16(),
+            range_of(&answer, 0),
+            length_of(&answer),
         ) {
-            (206, Some((_, total)), _) => (total, true),
-            (200, _, Some(length)) => (length, false),
+            (206, Some((to, total)), _) => {
+                shared.length = total;
+                let size = total.min(BLOCK_SIZE);
+                // Any other range is dropped: the first block is then fetched when it is asked for.
+                if to == size - 1 {
+                    let block = Arriving::new(size as usize, false);
+                    shared
+                        .counters
+                        .block_fetches
+                        .fetch_add(1, Ordering::Relaxed);
+                    shared.state = Mutex::new(State::opening(&block));
+                    opening = Some((block, answer));
+                }
+                true
+            }
+            (200, _, Some(length)) => {
+                shared.length = length;
+                sequential.body = Some(body_of(answer));
+                false
+            }
             _ => return Err(StreamError::NoLength),
         };
-        let shared = Arc::new(Shared { length, ..probe });
-        let sequential = if supports_ranges {
-            // The open-ended probe supplies the total, not a body to keep alive between seeks.
-            drop(response);
-            Sequential {
-                body: None,
-                position: 0,
-            }
-        } else {
-            let body: Box<dyn Read + Send> = Box::new(
-                response
-                    .into_body()
-                    .into_with_config()
-                    .limit(u64::MAX)
-                    .reader(),
-            );
-            Sequential {
-                body: Some(body),
-                position: 0,
-            }
-        };
-        if supports_ranges {
-            for _ in 0..FETCH_SLOTS {
-                let worker = shared.clone();
-                std::thread::Builder::new()
-                    .name("bale-range-fetch".into())
-                    .spawn(move || worker.work())
-                    .map_err(|_| StreamError::Network)?;
-            }
-        }
-        Ok(RangeStream {
-            shared,
+        // Closes itself when a thread can't be started.
+        let stream = RangeStream {
+            shared: Arc::new(shared),
             supports_ranges,
             sequential: Mutex::new(sequential),
             read_lock: Mutex::new(()),
             last_read_failed: AtomicBool::new(false),
-        })
+        };
+        if supports_ranges {
+            if let Some((block, answer)) = opening {
+                stream.start("bale-range-open", move |shared| {
+                    shared.receive_opening(&block, answer);
+                })?;
+            }
+            for _ in 0..FETCH_SLOTS {
+                stream.start("bale-range-fetch", |shared| shared.work())?;
+            }
+        }
+        Ok(stream)
+    }
+
+    fn start(
+        &self,
+        name: &str,
+        job: impl FnOnce(Arc<Shared>) + Send + 'static,
+    ) -> Result<(), StreamError> {
+        let shared = self.shared.clone();
+        std::thread::Builder::new()
+            .name(name.into())
+            .spawn(move || job(shared))
+            .map(drop)
+            .map_err(|_| StreamError::Network)
     }
 
     pub fn length(&self) -> u64 {
@@ -318,7 +357,7 @@ impl RangeStream {
             .smallest_read
             .fetch_min(buffer.len() as u64, Ordering::Relaxed);
         let count = if self.supports_ranges {
-            self.read_blocks(position, buffer)?
+            self.shared.read_blocks(position, buffer)?
         } else {
             self.read_sequential(position, buffer)?
         };
@@ -326,58 +365,6 @@ impl RangeStream {
             .bytes_read
             .fetch_add(count as u64, Ordering::Relaxed);
         Ok(count)
-    }
-
-    fn read_blocks(&self, position: u64, buffer: &mut [u8]) -> Result<usize, StreamError> {
-        let shared = &self.shared;
-        let mut copied = 0;
-        while copied < buffer.len() && position + (copied as u64) < shared.length {
-            let at = position + copied as u64;
-            let index = at / BLOCK_SIZE;
-            let block = if copied == 0 {
-                let pending = shared.get_block(index)?;
-                let waiting = matches!(&pending, Err(fetch) if !fetch.is_finished());
-                let started = waiting.then(Instant::now);
-                if waiting {
-                    shared.counters.demand_waits.fetch_add(1, Ordering::Relaxed);
-                }
-                shared.prefetch_following(index);
-                let block = match pending {
-                    Ok(block) => Ok(block),
-                    Err(fetch) => shared.wait_for(index, fetch),
-                };
-                if let Some(started) = started {
-                    // One read waits once even if failed speculation falls back to demand retries.
-                    let elapsed = micros(started);
-                    shared
-                        .counters
-                        .demand_wait_us
-                        .fetch_add(elapsed, Ordering::Relaxed);
-                    shared
-                        .counters
-                        .max_demand_wait_us
-                        .fetch_max(elapsed, Ordering::Relaxed);
-                }
-                block?
-            } else {
-                let cached = {
-                    let mut state = lock(&shared.state);
-                    if shared.disposed.load(Ordering::Acquire) {
-                        return Err(StreamError::Disposed);
-                    }
-                    shared.find_cached(&mut state, index)
-                };
-                // A read need not fill the buffer: don't wait on another block after copying bytes.
-                let Some(block) = cached else { break };
-                shared.prefetch_following(index);
-                block
-            };
-            let offset = (at % BLOCK_SIZE) as usize;
-            let count = (buffer.len() - copied).min(block.len() - offset);
-            buffer[copied..copied + count].copy_from_slice(&block[offset..offset + count]);
-            copied += count;
-        }
-        Ok(copied)
     }
 
     pub fn stats(&self) -> RangeStats {
@@ -408,14 +395,7 @@ impl RangeStream {
     pub fn close(&self) {
         self.shared.disposed.store(true, Ordering::Release);
         let mut state = lock(&self.shared.state);
-        state.cache.clear();
-        state.free.clear();
-        for (_, fetch) in state.queue.drain(..) {
-            fetch.finish(Err(StreamError::Disposed));
-        }
-        for (_, fetch) in state.in_flight.drain() {
-            fetch.finish(Err(StreamError::Disposed));
-        }
+        state.close();
         self.shared.work.notify_all();
         drop(state);
         // Waits for a refresh callback in progress; none starts afterwards. Wakes retry waits.

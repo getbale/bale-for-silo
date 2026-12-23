@@ -3,14 +3,15 @@
 use std::io::Read;
 use std::sync::atomic::Ordering;
 
-use super::{RangeStream, StreamError, lock, parse_content_range};
+use super::{RangeStream, StreamError, body_of, length_of, lock, range_of};
 
 const FORWARD_SKIP_LIMIT: u64 = 256 * 1024;
 
 /// The body and how far into it we have read.
+#[derive(Default)]
 pub(super) struct Sequential {
     pub(super) body: Option<Box<dyn Read + Send>>,
-    pub(super) position: u64,
+    position: u64,
 }
 
 impl RangeStream {
@@ -75,30 +76,16 @@ impl RangeStream {
         if shared.disposed.load(Ordering::Acquire) {
             return Err(StreamError::Disposed);
         }
-        let response = shared.request("bytes=0-")?;
-        let content_range = response
-            .headers()
-            .get("content-range")
-            .and_then(|value| value.to_str().ok());
-        let content_length = response
-            .headers()
-            .get("content-length")
-            .and_then(|value| value.to_str().ok())
-            .and_then(|value| value.trim().parse::<u64>().ok());
-        let valid_range = response.status().as_u16() == 206
-            && parse_content_range(content_range, 0) == Some((shared.length - 1, shared.length));
-        let valid_full_body =
-            response.status().as_u16() == 200 && content_length == Some(shared.length);
-        if !valid_range && !valid_full_body {
+        let answer = shared.request("bytes=0-")?;
+        let whole = match answer.status().as_u16() {
+            206 => range_of(&answer, 0) == Some((shared.length - 1, shared.length)),
+            200 => length_of(&answer) == Some(shared.length),
+            _ => false,
+        };
+        if !whole {
             return Err(StreamError::InvalidRange);
         }
-        sequential.body = Some(Box::new(
-            response
-                .into_body()
-                .into_with_config()
-                .limit(u64::MAX)
-                .reader(),
-        ));
+        sequential.body = Some(body_of(answer));
         sequential.position = 0;
         Ok(())
     }

@@ -1,6 +1,7 @@
 using System.Net;
 using Bale.Core.Api.Models;
 using Bale.Core.Playback;
+using static Bale.Core.Tests.RustRangeStreamTestSupport;
 using Account = Bale.Core.Auth.Account;
 using TokenPair = Bale.Core.Auth.TokenPair;
 
@@ -98,8 +99,8 @@ public sealed class RustRangeStreamTests
             while (rust.Read(buffer, 0, buffer.Length) > 0) { }
             Assert.Equal(10, rust.BlockFetches);
         }
-        // The open-ended probe's connection closes unread; the three workers then keep theirs.
-        Assert.InRange(server.Connections, 1, 5);
+        // One per worker; the opening request's is the first.
+        Assert.InRange(server.Connections, 1, 3);
     }
 
     [Fact]
@@ -160,6 +161,7 @@ public sealed class RustRangeStreamTests
         using var server = new LoopbackMediaServer(Payload) { StallBlockRequests = true };
         using var client = Client(server);
         var rust = await client.Playback.OpenMedia(Plan()).OpenNativeStreamAsync(default);
+        rust.Position = 1 << 20;
         var read = Task.Run(() => rust.Read(new byte[100], 0, 100));
         await Task.Delay(300);
         Assert.False(read.IsCompleted);
@@ -174,6 +176,7 @@ public sealed class RustRangeStreamTests
         using var server = new LoopbackMediaServer(Payload) { StallBlockRequests = true };
         using var client = Client(server);
         var rust = await client.Playback.OpenMedia(Plan()).OpenNativeStreamAsync(default);
+        rust.Position = 1 << 20;
         var read = Task.Run(() => rust.Read(new byte[100], 0, 100));
         await Task.Delay(300);
         Assert.False(read.IsCompleted);
@@ -191,8 +194,11 @@ public sealed class RustRangeStreamTests
     {
         using var server = new LoopbackMediaServer(Payload);
         using var client = Client(server);
-        await using (var rust = await client.Playback.OpenMedia(Plan()).OpenNativeStreamAsync(default)) rust.ReadByte();
-        Assert.True(server.Requests.Count >= 2);
+        await using (var rust = await client.Playback.OpenMedia(Plan()).OpenNativeStreamAsync(default))
+        {
+            rust.ReadByte();
+            await EventuallyAsync(() => server.Requests.Count >= 2, "the opening request and a prefetch");
+        }
         Assert.All(server.Requests, request =>
         {
             string Value(string name) => request.Headers.Single(header => header.Key == name).Value;

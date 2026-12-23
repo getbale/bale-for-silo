@@ -3,70 +3,65 @@
 use std::collections::{HashMap, VecDeque};
 use std::io::Read;
 use std::sync::atomic::Ordering;
-use std::sync::{Arc, Condvar, Mutex, PoisonError};
-use std::time::Duration;
+use std::sync::{Arc, PoisonError};
+use std::time::{Duration, Instant};
 
-use super::{BLOCK_SIZE, Block, Shared, StreamError, lock, parse_content_range};
+use super::arriving::Arriving;
+use super::{
+    Answer, BLOCK_SIZE, Block, Shared, StreamError, body_of, copy_from, lock, micros, range_of,
+};
 use crate::media_fault;
 
 const CACHE_CAPACITY: usize = 32;
 const FREE_BLOCKS: usize = 4;
+/// The most taken from the network before readers get it.
+const PIECE: usize = 64 * 1024;
 
-pub(super) struct CacheEntry {
+struct CacheEntry {
     data: Block,
     /// Fetched ahead and not yet read: its first use counts as a prefetch hit.
     prefetched: bool,
     last_use: u64,
 }
 
-/// One fetch, shared by every reader of its block and by the worker running it.
-pub(super) struct Fetch {
-    prefetch: bool,
-    result: Mutex<Option<Result<Block, StreamError>>>,
-    done: Condvar,
+#[derive(Default)]
+pub(super) struct State {
+    cache: HashMap<u64, CacheEntry>,
+    use_clock: u64,
+    in_flight: HashMap<u64, Arc<Arriving>>,
+    /// Blocks waiting for one of the three workers, the next one first.
+    queue: VecDeque<(u64, Arc<Arriving>)>,
+    /// Full-size block buffers reclaimed from evicted blocks no reader still holds.
+    free: Vec<Vec<u8>>,
 }
 
-impl Fetch {
-    fn new(prefetch: bool) -> Arc<Self> {
-        Arc::new(Fetch {
-            prefetch,
-            result: Mutex::new(None),
-            done: Condvar::new(),
-        })
+impl State {
+    /// The first block, which the opening request already asked for.
+    pub(super) fn opening(block: &Arc<Arriving>) -> State {
+        State {
+            in_flight: HashMap::from([(0, block.clone())]),
+            ..State::default()
+        }
     }
 
-    pub(super) fn finish(&self, result: Result<Block, StreamError>) {
-        *lock(&self.result) = Some(result);
-        self.done.notify_all();
-    }
-
-    pub(super) fn is_finished(&self) -> bool {
-        lock(&self.result).is_some()
-    }
-
-    fn wait(&self) -> Result<Block, StreamError> {
-        let mut result = lock(&self.result);
-        loop {
-            if let Some(result) = result.as_ref() {
-                return result.clone();
-            }
-            result = self
-                .done
-                .wait(result)
-                .unwrap_or_else(PoisonError::into_inner);
+    /// Drops everything and ends every read that waits.
+    pub(super) fn close(&mut self) {
+        self.cache.clear();
+        self.free.clear();
+        self.queue.clear();
+        for (_, block) in self.in_flight.drain() {
+            block.fail(StreamError::Disposed);
         }
     }
 }
 
-#[derive(Default)]
-pub(super) struct State {
-    pub(super) cache: HashMap<u64, CacheEntry>,
-    use_clock: u64,
-    pub(super) in_flight: HashMap<u64, Arc<Fetch>>,
-    /// Fetches waiting for one of the three workers, oldest first.
-    pub(super) queue: VecDeque<(u64, Arc<Fetch>)>,
-    /// Full-size block buffers reclaimed from evicted blocks no reader still holds.
-    pub(super) free: Vec<Vec<u8>>,
+/// Where a read finds its block.
+enum Found {
+    Ready(Block),
+    Arriving {
+        block: Arc<Arriving>,
+        first_use: bool,
+    },
 }
 
 /// A failed block attempt, and whether the retry window may try it again.
@@ -92,13 +87,95 @@ fn retryable_status(status: u16) -> bool {
     matches!(status, 404 | 500 | 502 | 503 | 504 | 520..=527 | 530)
 }
 
+/// A position's block and the offset in it.
+fn place(position: u64) -> (u64, usize) {
+    (position / BLOCK_SIZE, (position % BLOCK_SIZE) as usize)
+}
+
 impl Shared {
+    fn is_disposed(&self) -> bool {
+        self.disposed.load(Ordering::Acquire)
+    }
+
     fn last_block(&self) -> u64 {
         self.length.saturating_sub(1) / BLOCK_SIZE
     }
 
+    /// Reads from `position` on. A read need not fill the buffer: it waits for the first block's bytes, and takes from
+    /// the blocks after it what is ready.
+    pub(super) fn read_blocks(
+        &self,
+        position: u64,
+        buffer: &mut [u8],
+    ) -> Result<usize, StreamError> {
+        let (index, offset) = place(position);
+        let found = self.get_block(index)?;
+        self.prefetch_following(index);
+        let mut copied = match found {
+            Found::Ready(block) => copy_from(&block, offset, buffer),
+            Found::Arriving { block, first_use } => {
+                self.read_arriving(index, block, first_use, offset, buffer)?
+            }
+        };
+        while copied < buffer.len() && position + (copied as u64) < self.length {
+            let (index, offset) = place(position + copied as u64);
+            let Some(block) = self.cached(index)? else {
+                break;
+            };
+            self.prefetch_following(index);
+            copied += copy_from(&block, offset, &mut buffer[copied..]);
+        }
+        Ok(copied)
+    }
+
+    /// Reads from a block on its way, waiting for the bytes.
+    fn read_arriving(
+        &self,
+        index: u64,
+        mut block: Arc<Arriving>,
+        first_use: bool,
+        offset: usize,
+        buffer: &mut [u8],
+    ) -> Result<usize, StreamError> {
+        let counters = &self.counters;
+        let mut waiting_since = None;
+        let result = loop {
+            if !block.has(offset, buffer.len()) {
+                // The player waits for a block once, however many reads follow its arrival and whether it has to be
+                // fetched anew.
+                if block.first_wait() && waiting_since.is_none() {
+                    counters.demand_waits.fetch_add(1, Ordering::Relaxed);
+                }
+                waiting_since.get_or_insert_with(Instant::now);
+            }
+            match block.copy(offset, buffer) {
+                // Speculation gets one attempt; the read asks for the block itself.
+                Err(_) if block.ahead && !self.is_disposed() => match self.get_block(index)? {
+                    Found::Ready(block) => break Ok(copy_from(&block, offset, buffer)),
+                    Found::Arriving { block: anew, .. } => block = anew,
+                },
+                result => break result,
+            }
+        };
+        if let Some(since) = waiting_since {
+            let elapsed = micros(since);
+            counters
+                .demand_wait_us
+                .fetch_add(elapsed, Ordering::Relaxed);
+            counters
+                .max_demand_wait_us
+                .fetch_max(block.add_wait(elapsed), Ordering::Relaxed);
+        } else if result.is_ok() {
+            counters.cache_hits.fetch_add(1, Ordering::Relaxed);
+            if first_use && block.ahead {
+                counters.prefetch_hits.fetch_add(1, Ordering::Relaxed);
+            }
+        }
+        result
+    }
+
     /// Looks a block up for a read, counting a cache hit and a first-use prefetch hit.
-    pub(super) fn find_cached(&self, state: &mut State, index: u64) -> Option<Block> {
+    fn find_cached(&self, state: &mut State, index: u64) -> Option<Block> {
         state.use_clock += 1;
         let clock = state.use_clock;
         let entry = state.cache.get_mut(&index)?;
@@ -111,17 +188,31 @@ impl Shared {
         Some(entry.data.clone())
     }
 
-    fn start_fetch(&self, state: &mut State, index: u64, prefetch: bool) -> Arc<Fetch> {
-        let fetch = Fetch::new(prefetch);
-        state.in_flight.insert(index, fetch.clone());
-        state.queue.push_back((index, fetch.clone()));
-        self.work.notify_one();
-        fetch
+    fn cached(&self, index: u64) -> Result<Option<Block>, StreamError> {
+        let mut state = lock(&self.state);
+        if self.is_disposed() {
+            return Err(StreamError::Disposed);
+        }
+        Ok(self.find_cached(&mut state, index))
     }
 
-    pub(super) fn prefetch_following(&self, index: u64) {
+    fn start_fetch(&self, state: &mut State, index: u64, ahead: bool) -> Arc<Arriving> {
+        let size = BLOCK_SIZE.min(self.length - index * BLOCK_SIZE);
+        let block = Arriving::new(size as usize, ahead);
+        state.in_flight.insert(index, block.clone());
+        // What the player waits for goes before what follows its last place.
+        if ahead {
+            state.queue.push_back((index, block.clone()));
+        } else {
+            state.queue.push_front((index, block.clone()));
+        }
+        self.work.notify_one();
+        block
+    }
+
+    fn prefetch_following(&self, index: u64) {
         let mut state = lock(&self.state);
-        if self.disposed.load(Ordering::Acquire) {
+        if self.is_disposed() {
             return;
         }
         let last = (index + self.prefetch_blocks).min(self.last_block());
@@ -132,68 +223,54 @@ impl Shared {
         }
     }
 
-    /// A ready block, or the fetch to wait for (joined or started as a demand fetch).
-    pub(super) fn get_block(&self, index: u64) -> Result<Result<Block, Arc<Fetch>>, StreamError> {
+    /// A ready block, or one on its way (joined, or asked for now).
+    fn get_block(&self, index: u64) -> Result<Found, StreamError> {
         let mut state = lock(&self.state);
-        if self.disposed.load(Ordering::Acquire) {
+        if self.is_disposed() {
             return Err(StreamError::Disposed);
         }
         if let Some(block) = self.find_cached(&mut state, index) {
-            return Ok(Ok(block));
+            return Ok(Found::Ready(block));
         }
-        let fetch = match state.in_flight.get(&index) {
-            Some(existing) => existing.clone(),
+        let block = match state.in_flight.get(&index).cloned() {
+            Some(existing) => {
+                let queued = state.queue.iter().position(|(queued, _)| *queued == index);
+                if let Some(next) = queued.and_then(|queued| state.queue.remove(queued)) {
+                    state.queue.push_front(next);
+                }
+                existing
+            }
             None => self.start_fetch(&mut state, index, false),
         };
-        Ok(Err(fetch))
-    }
-
-    /// Waits for a fetch. A read joining failed speculation retries with its own demand fetch.
-    pub(super) fn wait_for(&self, index: u64, fetch: Arc<Fetch>) -> Result<Block, StreamError> {
-        match fetch.wait() {
-            Ok(block) => {
-                let mut state = lock(&self.state);
-                if self.disposed.load(Ordering::Acquire) {
-                    return Err(StreamError::Disposed);
-                }
-                state.use_clock += 1;
-                let clock = state.use_clock;
-                if let Some(entry) = state
-                    .cache
-                    .get_mut(&index)
-                    .filter(|entry| Arc::ptr_eq(&entry.data, &block))
-                {
-                    entry.last_use = clock;
-                    // Waiting on speculation isn't a hit on an already-ready prefetched block.
-                    entry.prefetched = false;
-                }
-                Ok(block)
-            }
-            Err(_) if fetch.prefetch && !self.disposed.load(Ordering::Acquire) => {
-                match self.get_block(index)? {
-                    Ok(block) => Ok(block),
-                    Err(retry) => self.wait_for(index, retry),
-                }
-            }
-            Err(error) => Err(error),
-        }
+        // Marked under the lock its end takes too: it is either read while it arrives or a prefetch hit later.
+        let first_use = block.mark_read();
+        Ok(Found::Arriving { block, first_use })
     }
 
     fn now_ms(&self) -> u64 {
         self.epoch.elapsed().as_millis().min(u128::from(u64::MAX)) as u64
     }
 
-    /// A worker's fetch of one block. Speculation gets one attempt. A demand fetch retries any failure
-    /// once at once (a pooled connection the server closed fails its first request); after that a
-    /// transient failure retries with backoff while the outage's window lasts (retry_window.rs), and
-    /// anything else, or a spent window, belongs to playback recovery.
-    fn fetch_block(&self, index: u64, prefetch: bool) -> Result<Block, StreamError> {
+    /// The fetch of one block; `opening` is the opening request's answer, which brings the first one. A new
+    /// attempt goes on after the bytes the last one brought. Speculation gets one attempt. A demand fetch retries any
+    /// failure once at once (a pooled connection the server closed fails its first request); after that a transient
+    /// failure retries with backoff while the outage's window lasts (retry_window.rs), and anything else, or a spent
+    /// window, belongs to playback recovery.
+    fn fetch_block(
+        &self,
+        index: u64,
+        block: &Arriving,
+        mut opening: Option<Answer>,
+    ) -> Result<(), StreamError> {
         let start = index * BLOCK_SIZE;
-        let size = BLOCK_SIZE.min(self.length - start);
         let mut failures = 0;
         loop {
-            let failure = match self.fetch_once(start, size) {
-                Ok(block) => return Ok(block),
+            let answer = match opening.take() {
+                Some(answer) => Ok(answer),
+                None => self.request_block(start, block),
+            };
+            let failure = match answer.and_then(|answer| self.receive(answer, block)) {
+                Ok(()) => return Ok(()),
                 Err(failure) => failure,
             };
             failures += 1;
@@ -203,7 +280,7 @@ impl Shared {
                 StreamError::Disposed | StreamError::Unauthorized | StreamError::Busy => {
                     return Err(failure.error);
                 }
-                _ if prefetch => return Err(failure.error),
+                _ if block.ahead => return Err(failure.error),
                 _ if failures == 1 => continue,
                 _ if !failure.transient => return Err(failure.error),
                 _ => {}
@@ -226,106 +303,90 @@ impl Shared {
         }
     }
 
-    fn fetch_once(&self, start: u64, size: u64) -> Result<Block, Failure> {
-        if self.disposed.load(Ordering::Acquire) {
+    /// Asks for what the block, which starts at `start`, doesn't have yet.
+    fn request_block(&self, start: u64, block: &Arriving) -> Result<Answer, Failure> {
+        if self.is_disposed() {
             return Err(StreamError::Disposed.into());
         }
         self.counters.block_fetches.fetch_add(1, Ordering::Relaxed);
-        let response = self.request(&format!("bytes={}-{}", start, start + size - 1))?;
-        if !response.status().is_success() {
+        let from = start + block.len() as u64;
+        let last = start + block.size() as u64 - 1;
+        let answer = self.request(&format!("bytes={from}-{last}"))?;
+        if !answer.status().is_success() {
             return Err(Failure {
                 error: StreamError::Status,
-                transient: retryable_status(response.status().as_u16()),
+                transient: retryable_status(answer.status().as_u16()),
             });
         }
-        let content_range = response
-            .headers()
-            .get("content-range")
-            .and_then(|value| value.to_str().ok());
-        match (
-            response.status().as_u16(),
-            parse_content_range(content_range, start),
-        ) {
-            (206, Some((to, total))) if total == self.length && to == start + size - 1 => {}
-            _ => return Err(StreamError::InvalidRange.into()),
-        }
-        let mut data = if size == BLOCK_SIZE {
-            match lock(&self.state).free.pop() {
-                Some(buffer) => {
-                    self.counters.block_reuses.fetch_add(1, Ordering::Relaxed);
-                    buffer
-                }
-                None => {
-                    self.counters
-                        .block_allocations
-                        .fetch_add(1, Ordering::Relaxed);
-                    vec![0; BLOCK_SIZE as usize]
-                }
-            }
-        } else {
-            vec![0; size as usize]
-        };
-        let mut body = response
-            .into_body()
-            .into_with_config()
-            .limit(u64::MAX)
-            .reader();
-        let mut downloaded = 0;
-        let outcome = loop {
-            if downloaded == data.len() {
-                break Ok(());
-            }
-            if self.disposed.load(Ordering::Acquire) {
-                break Err(StreamError::Disposed.into());
-            }
-            match self.read_network(&mut body, &mut data[downloaded..]) {
-                // A body that ended early is a premature end, resumable for a direct play.
-                Ok(0) => {
-                    break Err(Failure {
-                        error: StreamError::ShortBody,
-                        transient: true,
-                    });
-                }
-                Ok(count) => downloaded += count,
-                Err(error) => break Err(error.into()),
-            }
-        };
-        // Read to the end of the response. ureq returns a connection to its pool only once a body
-        // reports its end; stopping at the last expected byte closed it, so every block paid a new
-        // TCP + TLS handshake and slow start (console: ~10x slower blocks, many more stream waits).
-        let outcome = outcome.and_then(|()| {
-            let mut end = [0u8; 1];
-            match body.read(&mut end) {
-                Ok(0) => Ok(()),
-                Ok(_) => Err(StreamError::InvalidRange.into()),
-                Err(_) => Err(StreamError::Network.into()),
-            }
-        });
-        match outcome {
-            Ok(()) => Ok(Arc::new(data)),
-            Err(error) => {
-                self.recycle(&mut lock(&self.state), data);
-                Err(error)
-            }
+        match (answer.status().as_u16(), range_of(&answer, from)) {
+            (206, Some((to, total))) if total == self.length && to == last => Ok(answer),
+            _ => Err(StreamError::InvalidRange.into()),
         }
     }
 
-    fn recycle(&self, state: &mut State, data: Vec<u8>) {
-        if data.len() as u64 == BLOCK_SIZE && state.free.len() < FREE_BLOCKS {
+    /// Hands an answer's bytes to the block as they arrive.
+    fn receive(&self, answer: Answer, block: &Arriving) -> Result<(), Failure> {
+        if !block.has_memory() {
+            block.begin(self.memory(block.size()));
+        }
+        let mut body = body_of(answer);
+        let mut piece = vec![0; PIECE];
+        let mut left = block.size() - block.len();
+        while left > 0 {
+            if self.is_disposed() {
+                return Err(StreamError::Disposed.into());
+            }
+            let count = self.read_network(&mut body, &mut piece[..left.min(PIECE)])?;
+            if count == 0 {
+                // A body that ended early is a premature end, resumable for a direct play.
+                return Err(Failure {
+                    error: StreamError::ShortBody,
+                    transient: true,
+                });
+            }
+            if !block.append(&piece[..count]) {
+                return Err(StreamError::Disposed.into());
+            }
+            left -= count;
+        }
+        // Read to the end of the response. ureq returns a connection to its pool only once a body
+        // reports its end; stopping at the last expected byte closed it, so every block paid a new
+        // TCP + TLS handshake and slow start (console: ~10x slower blocks, many more stream waits).
+        // The block has its bytes, so whatever this read says no longer matters.
+        let _ = body.read(&mut [0]);
+        Ok(())
+    }
+
+    fn memory(&self, size: usize) -> Vec<u8> {
+        if size as u64 == BLOCK_SIZE {
+            if let Some(buffer) = lock(&self.state).free.pop() {
+                self.counters.block_reuses.fetch_add(1, Ordering::Relaxed);
+                return buffer;
+            }
+            self.counters
+                .block_allocations
+                .fetch_add(1, Ordering::Relaxed);
+        }
+        Vec::with_capacity(size)
+    }
+
+    fn recycle(state: &mut State, mut data: Vec<u8>) {
+        if data.capacity() as u64 >= BLOCK_SIZE && state.free.len() < FREE_BLOCKS {
+            data.clear();
             state.free.push(data);
         }
     }
 
     /// Caches a fetched block, evicting the least recently used beyond capacity. An evicted block
     /// still held by a reader stays alive until that reader drops it.
-    fn add_block(&self, state: &mut State, index: u64, block: &Block, prefetch: bool) {
+    fn add_block(state: &mut State, index: u64, data: Block, prefetched: bool) {
         state.use_clock += 1;
         let clock = state.use_clock;
         state.cache.insert(
             index,
             CacheEntry {
-                data: block.clone(),
-                prefetched: prefetch,
+                data,
+                prefetched,
                 last_use: clock,
             },
         );
@@ -338,45 +399,62 @@ impl Shared {
             if let Some(evicted) = oldest.and_then(|oldest| state.cache.remove(&oldest))
                 && let Ok(data) = Arc::try_unwrap(evicted.data)
             {
-                self.recycle(state, data);
+                Self::recycle(state, data);
             }
         }
     }
 
-    /// One of the three fetch workers: takes queued fetches in order until the stream is disposed.
-    pub(super) fn work(self: Arc<Self>) {
+    /// Receives the opening request's answer, the first block. On a thread of its own: what else opening the film needs
+    /// doesn't wait for a worker until the rest of this block is here.
+    pub(super) fn receive_opening(&self, block: &Arriving, answer: Answer) {
+        let result = self.fetch_block(0, block, Some(answer));
+        self.end_fetch(0, block, result);
+    }
+
+    /// One of the three fetch workers: takes queued blocks in order until the stream is closed.
+    pub(super) fn work(&self) {
+        while let Some((index, block)) = self.next_fetch() {
+            let result = self.fetch_block(index, &block, None);
+            self.end_fetch(index, &block, result);
+        }
+    }
+
+    /// The next block to fetch; None once the stream is closed.
+    fn next_fetch(&self) -> Option<(u64, Arc<Arriving>)> {
+        let mut state = lock(&self.state);
         loop {
-            let (index, fetch) = {
-                let mut state = lock(&self.state);
-                loop {
-                    if self.disposed.load(Ordering::Acquire) {
-                        return;
-                    }
-                    if let Some(job) = state.queue.pop_front() {
-                        break job;
-                    }
-                    state = self
-                        .work
-                        .wait(state)
-                        .unwrap_or_else(PoisonError::into_inner);
-                }
-            };
-            let result = self.fetch_block(index, fetch.prefetch);
-            if let Ok(block) = &result {
-                lock(&self.retry).delivered(self.now_ms(), block.len() as u64);
+            if self.is_disposed() {
+                return None;
             }
-            {
-                let mut state = lock(&self.state);
-                state.in_flight.remove(&index);
-                let result = match result {
-                    Ok(block) if !self.disposed.load(Ordering::Acquire) => {
-                        self.add_block(&mut state, index, &block, fetch.prefetch);
-                        Ok(block)
-                    }
-                    Ok(_) => Err(StreamError::Disposed),
-                    Err(error) => Err(error),
-                };
-                fetch.finish(result);
+            if let Some(next) = state.queue.pop_front() {
+                return Some(next);
+            }
+            state = self
+                .work
+                .wait(state)
+                .unwrap_or_else(PoisonError::into_inner);
+        }
+    }
+
+    /// Puts a fetched block into the cache, or ends its reads with the error.
+    fn end_fetch(&self, index: u64, block: &Arriving, result: Result<(), StreamError>) {
+        if result.is_ok() {
+            lock(&self.retry).delivered(self.now_ms(), block.size() as u64);
+        }
+        let mut state = lock(&self.state);
+        if self.is_disposed() {
+            // Closing already ended it.
+            return;
+        }
+        state.in_flight.remove(&index);
+        match result {
+            Ok(()) => {
+                let unread = block.ahead && !block.was_read();
+                Self::add_block(&mut state, index, block.complete(), unread);
+            }
+            Err(error) => {
+                let memory = block.fail(error);
+                Self::recycle(&mut state, memory);
             }
         }
     }

@@ -5,7 +5,7 @@ namespace Bale.Core.Tests;
 
 /// <summary>
 /// The Rust range stream against wrong or failing answers, and a server that ignores ranges. The outage retry window is
-/// tested in native/bale-core/src/range_stream.rs and retry_window.rs.
+/// tested in native/bale-core/src/range_stream/tests.rs and retry_window.rs.
 /// </summary>
 public sealed class RustRangeStreamFaultTests
 {
@@ -13,24 +13,22 @@ public sealed class RustRangeStreamFaultTests
     private static readonly byte[] Data = PlaybackMediaTestSupport.Data;
 
     [Fact]
-    public async Task ACutBlockIsFetchedAgainWholeReusingItsBufferAndCountingItsBytes()
+    public async Task ACutBlockGoesOnAfterTheBytesThatArrived()
     {
         using var server = new LoopbackMediaServer(Data[..BlockSize])
         {
-            // Request 1 is the open's probe, request 2 the block's first attempt.
-            ChangeAnswer = (number, answer) => number == 2 ? answer with { Sent = 8192 } : answer,
+            ChangeAnswer = (number, answer) => number == 1 ? answer with { Sent = 8192 } : answer,
         };
         using var client = Client(server);
         await using var stream = await OpenAsync(client);
         var bytes = new byte[BlockSize];
         await stream.ReadExactlyAsync(bytes);
         Assert.True(Data.AsSpan(0, BlockSize).SequenceEqual(bytes));
-        Assert.Equal(2, BlockRequests(server, 0));
+        Assert.Equal(["bytes=0-1048575", "bytes=8192-1048575"], server.Requests.Select(request => request.Range));
         Assert.Equal(2, stream.BlockFetches);
-        Assert.Equal(BlockSize + 8192, stream.DownloadedBytes);
+        Assert.Equal(BlockSize, stream.DownloadedBytes);
         Assert.Equal(BlockSize, stream.BytesRead);
         Assert.Equal(1, stream.BlockAllocations);
-        Assert.Equal(1, stream.BlockReuses);
     }
 
     [Fact]
@@ -189,7 +187,7 @@ public sealed class RustRangeStreamFaultTests
             await stream.ReadExactlyAsync(bytes);
             Assert.Equal(Data[position..(position + bytes.Length)], bytes);
         }
-        Assert.Equal(["bytes=0-", "bytes=0-", "bytes=0-"], server.Requests.Select(request => request.Range));
+        Assert.Equal(["bytes=0-1048575", "bytes=0-", "bytes=0-"], server.Requests.Select(request => request.Range));
     }
 
     [Theory]
@@ -207,7 +205,7 @@ public sealed class RustRangeStreamFaultTests
         using var output = new MemoryStream();
         await stream.CopyToAsync(output, 8192);
         Assert.True(output.ToArray().AsSpan().SequenceEqual(Data.AsSpan(position)));
-        Assert.Equal(["bytes=0-", "bytes=0-"], server.Requests.Select(request => request.Range));
+        Assert.Equal(["bytes=0-1048575", "bytes=0-"], server.Requests.Select(request => request.Range));
     }
 
     [Fact]
