@@ -50,7 +50,8 @@
 //! ABI 59 adds `explore` to a card of a Detail section: the Explore all card that ends the row.
 //! ABI 60 adds `play_sign` to a Detail section: every card carries the play sign (the trailers); `kind`: what the
 //! section is, so that a late one above it doesn't cost it its focus and scroll; and `accessible_count` to a season tab.
-//! ABI 61 makes the text of the Detail page's events 1 and 3 say what they are about, and adds `number` to a season tab.
+//! ABI 61 makes the text of the Detail page's events 1 and 3 say what they are about, and adds `number` to a season tab;
+//! events 7 (Select on a season tab) and 8 (a press at the end of the episodes).
 
 //! ## The grid pages (ABI 4, unchanged in 5)
 //!
@@ -197,7 +198,9 @@
 //!   `text` its kind); 5 Select on the synopsis (open the
 //!   reader); 6 the state's button. Back, and Up from the first zone (to the host's back bar, TB-9), are `bale_ui_key`'s
 //!   replies.
-//! - ABI 61, `text` of 1 and 3: what the event is about, since its indices may belong to an older drawing. A card
+//!   ABI 61: 7 Select on a season tab (`first` the tab; focus stays); 8 a new press Left (`first` -1) on the first or
+//!   Right (1) on the last card of a section with tabs, where nothing moves (never the repeats of a held key).
+//! - ABI 61, `text` of 1, 3 and 7: what the event is about, since its indices may belong to an older drawing. A card
 //!   `{"row": its section's "kind" or null, "item": its id, "column", "slot": the visible slot it rests in, "name"}`, the
 //!   facts the same with "item" null; an action `{"action": its kind, "name"}`; a season tab `{"tab": its "number", or its
 //!   index without one, "name"}`; the synopsis `{"synopsis": true, "name"}`; the state's button and nothing `{"name"}`.

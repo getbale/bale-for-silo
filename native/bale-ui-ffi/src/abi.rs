@@ -614,7 +614,7 @@ pub extern "C" fn bale_ui_key(handle: u64, key: i32, is_down: i32, is_repeat: i3
                 Some(moved) => (moved != LandingMove::Nothing, landing_reply(moved)),
                 None => return E_UNEXPECTED,
             },
-            Kind::Detail => match detail::with("key", |view| view.input(action)) {
+            Kind::Detail => match detail::with("key", |view| view.input(action, is_repeat != 0)) {
                 Some(moved) => (
                     moved != DetailMove::Nothing,
                     match moved {
@@ -1473,6 +1473,8 @@ fn deliver_detail(handle: u64, events: Events, event: DetailEvent) {
         DetailEvent::Action { index: at, kind } => (4, index(at), -1, kind.to_owned()),
         DetailEvent::Synopsis => (5, -1, -1, String::new()),
         DetailEvent::Button => (6, -1, -1, String::new()),
+        DetailEvent::Tab(tab) => (7, tab.second, -1, event_text(&tab)),
+        DetailEvent::Edge(direction) => (8, direction, -1, String::new()),
     };
     events(kind, first, second, text.as_ptr(), text.len());
 }

@@ -81,6 +81,10 @@ pub enum Event {
     Focus(Subject),
     /// The error's button.
     Button,
+    /// Select on a season tab.
+    Tab(Subject),
+    /// A new press Left (-1) or Right (1) at that end of a row with season tabs.
+    Edge(i32),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -363,15 +367,15 @@ impl DetailView {
         Ok(view)
     }
 
-    /// Handles a key: what it did.
-    pub fn input(&mut self, action: Action) -> Result<Move> {
+    /// Handles a key, `repeat` while it is held: what it did.
+    pub fn input(&mut self, action: Action, repeat: bool) -> Result<Move> {
         if self.state != State::Content {
             if matches!(self.state, State::Error { .. }) && action == Action::Select {
                 self.send(Event::Button);
             }
             return Ok(without_content(action));
         }
-        let moved = self.model.apply(action);
+        let moved = self.model.press(action, repeat);
         match moved {
             Move::Moved => self.refresh(true)?,
             Move::Synopsis => self.send(Event::Synopsis),
@@ -393,7 +397,13 @@ impl DetailView {
                     self.send(Event::Card(card));
                 }
             }
-            _ => {}
+            Move::Tab => {
+                if let Some(tab) = self.focused() {
+                    self.send(Event::Tab(tab));
+                }
+            }
+            Move::Edge(direction) => self.send(Event::Edge(direction)),
+            Move::Nothing | Move::Back | Move::LeaveUp => {}
         }
         Ok(moved)
     }

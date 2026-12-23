@@ -16,7 +16,8 @@
 //! - PM-Series-1/4/7: a section with season tabs (the episodes) takes focus on its tabs from above, on the selected
 //!   one, and on its cards from below; Up from the cards goes to the tabs, Down from the tabs to the remembered card.
 //!   Left/Right on the tabs move tab by tab and stop at the ends. The selected tab is the focused (or remembered)
-//!   episode's season, else the host's. Selecting a season is the host's (PM-Series-2 dwell).
+//!   episode's season, else the host's. Selecting a season is the host's (PM-Series-2 dwell); Select on a tab and a new
+//!   press at either end of the episodes are told, and move nothing.
 //! - Back is the host's (BK-1).
 
 use crate::input::Action;
@@ -45,6 +46,10 @@ pub enum Move {
     Action(usize),
     /// Select on card (section, column).
     Card(usize, usize),
+    /// Select on the focused season tab: focus stays there.
+    Tab,
+    /// Left (-1) or Right (1) at the end of a row with season tabs: nothing moved, but its next season may be on its way.
+    Edge(i32),
     /// Back: the host's.
     Back,
     /// Up from the first zone: the host's back bar (TB-9).
@@ -379,7 +384,15 @@ impl Detail {
         true
     }
 
-    pub fn apply(&mut self, action: Action) -> Move {
+    /// A key, `repeat` while it is held: only a new press tells of the end of the episodes.
+    pub fn press(&mut self, action: Action, repeat: bool) -> Move {
+        match self.apply(action) {
+            Move::Edge(_) if repeat => Move::Nothing,
+            moved => moved,
+        }
+    }
+
+    fn apply(&mut self, action: Action) -> Move {
         use Action::*;
         match (self.zone, action) {
             (_, Back) => Move::Back,
@@ -422,8 +435,9 @@ impl Detail {
                 None => Move::Nothing,
             },
             (Zone::Tabs, Up) => self.up_from(self.row),
-            (Zone::Sections, Left) => moved(self.rails[self.row].step(-1)),
-            (Zone::Sections, Right) => moved(self.rails[self.row].step(1)),
+            (Zone::Tabs, Select) => Move::Tab,
+            (Zone::Sections, Left) => self.along(-1),
+            (Zone::Sections, Right) => self.along(1),
             (Zone::Sections, Select) => Move::Card(self.row, self.rails[self.row].focus()),
             (Zone::Sections, Down) => match self.next_with_cards(self.row + 1, 1) {
                 Some(row) => self.enter(row, true),
@@ -435,6 +449,17 @@ impl Detail {
             }
             (Zone::Sections, Up) => self.up_from(self.row),
             _ => Move::Nothing,
+        }
+    }
+
+    /// One card along the focused row.
+    fn along(&mut self, step: i32) -> Move {
+        if self.rails[self.row].step(step) {
+            Move::Moved
+        } else if self.sections[self.row].tabs > 0 {
+            Move::Edge(step)
+        } else {
+            Move::Nothing
         }
     }
 
@@ -487,10 +512,6 @@ impl Detail {
         }
         None
     }
-}
-
-fn moved(yes: bool) -> Move {
-    if yes { Move::Moved } else { Move::Nothing }
 }
 
 #[cfg(test)]
@@ -553,6 +574,40 @@ mod tests {
         assert_eq!(page.card(), Some((1, 0)));
         page.apply(Up);
         assert_eq!(page.card(), Some((0, 7)));
+    }
+
+    #[test]
+    fn select_on_a_season_tab_is_told_and_moves_nothing() {
+        let mut page = page();
+        page.set_sections(&[episodes(), section(12, 168.0)]);
+        page.remember(0, 5, Some(1));
+        page.apply(Down);
+        page.apply(Right);
+        let before = page.clone();
+        assert_eq!(page.tab(), Some((0, 2)));
+        assert_eq!(page.press(Select, false), Move::Tab);
+        assert_eq!(page, before);
+    }
+
+    #[test]
+    fn a_new_press_at_either_end_of_the_episodes_is_told_and_moves_nothing() {
+        let mut page = page();
+        page.set_sections(&[episodes(), section(3, 168.0)]);
+        for (column, key, direction) in [(0, Left, -1), (11, Right, 1)] {
+            assert!(page.focus_card(0, column));
+            let before = page.clone();
+            assert_eq!(page.press(key, false), Move::Edge(direction));
+            // Held on from there, or on the way there: only a press is told.
+            assert_eq!(page.press(key, true), Move::Nothing);
+            assert_eq!(page, before);
+        }
+        // Not between the ends, on the tabs, or in a row without them.
+        assert_eq!(page.press(Left, false), Move::Moved);
+        page.apply(Up);
+        assert_eq!(page.tab(), Some((0, 2)));
+        assert_eq!(page.press(Right, false), Move::Nothing);
+        assert!(page.focus_card(1, 0));
+        assert_eq!(page.press(Left, false), Move::Nothing);
     }
 
     #[test]

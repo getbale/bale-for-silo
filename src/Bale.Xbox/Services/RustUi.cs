@@ -119,8 +119,9 @@ internal sealed unsafe partial class RustUi : IDisposable
     /// <summary>What a landing shows (bale_ui_landing_set_state).</summary>
     internal enum LandingState { Content = 0, Loading = 1, Empty = 2, Error = 3 }
 
-    /// <summary>The Detail page's event (the DLL's Detail event kinds), on the UI thread.</summary>
-    internal enum DetailEventKind { Card = 1, WantPictures = 2, Focus = 3, Action = 4, Synopsis = 5, Button = 6 }
+    /// <summary>The Detail page's event (the DLL's Detail event kinds), on the UI thread. Tab: Select on a season tab. Edge: a
+    /// new press Left (-1) or Right (1) at that end of the episodes. No page uses those two yet.</summary>
+    internal enum DetailEventKind { Card = 1, WantPictures = 2, Focus = 3, Action = 4, Synopsis = 5, Button = 6, Tab = 7, Edge = 8 }
 
     /// <summary>What the Detail page shows (bale_ui_detail_set_state).</summary>
     internal enum DetailState { Content = 0, Loading = 1, Error = 3 }
@@ -1040,7 +1041,8 @@ internal sealed unsafe partial class RustUi : IDisposable
         {
             var value = length == 0 ? string.Empty : Encoding.UTF8.GetString(text, checked((int)length));
             var what = (DetailEventKind)kind;
-            var subject = what is DetailEventKind.Card or DetailEventKind.Focus ? RustDetailSubject.Read(value) : RustDetailSubject.None;
+            var subject = what is DetailEventKind.Card or DetailEventKind.Focus or DetailEventKind.Tab
+                ? RustDetailSubject.Read(value) : RustDetailSubject.None;
             Current?._detailEvents?.Invoke(what, first, second, value, subject);
         }
         catch (Exception ex)

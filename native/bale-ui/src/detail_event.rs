@@ -150,7 +150,7 @@ mod tests {
 
     fn press(page: &mut Detail, keys: &[Action]) {
         for &key in keys {
-            page.apply(key);
+            page.press(key, false);
         }
     }
 

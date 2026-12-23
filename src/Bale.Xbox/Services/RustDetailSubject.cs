@@ -3,7 +3,7 @@ using System.Text.Json;
 namespace Bale.Xbox.Services;
 
 /// <summary>
-/// What a title page event is about: the text of bale_ui's events 1 and 3 (native/bale-ui-ffi/src/lib.rs, "The Detail
+/// What a title page event is about: the text of bale_ui's events 1, 3 and 7 (native/bale-ui-ffi/src/lib.rs, "The Detail
 /// page"). The events are posted, so their indices can belong to an older drawing; what is named here can't. A member
 /// that doesn't apply is null: a card has <paramref name="Row"/> to <paramref name="Slot"/>, a button
 /// <paramref name="Action"/>, a season tab <paramref name="Tab"/>.
