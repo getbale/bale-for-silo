@@ -90,7 +90,7 @@ public class DetailSectionsTests
             LastAirDate = new Date(2025, 5, 4),
         })).Details;
         Assert.Equal(["Director", "Writer", "Studio", "Network", "Country", "Genres", "Released", "First Aired", "Last Aired"], facts.Select(fact => fact.Label));
-        Assert.Equal(["Amy, Zed", "A, B, C, …", "S1, S2, S3", "N", "C", "Drama, Comedy, Action, Thriller", "March 2, 2025", "April 3, 2025", "May 4, 2025"], facts.Select(fact => fact.Value));
+        Assert.Equal(["Amy, Zed", "A, B, C, D", "S1, S2, S3", "N", "C", "Drama, Comedy, Action, Thriller", "March 2, 2025", "April 3, 2025", "May 4, 2025"], facts.Select(fact => fact.Value));
     }
 
     [Fact]
