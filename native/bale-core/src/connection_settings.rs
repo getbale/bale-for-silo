@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 const TICKS_PER_SECOND: f64 = 10_000_000.0;
 const TICKS_PER_MINUTE: f64 = 600_000_000.0;
 
-const MONTHS: [&str; 12] = [
+pub const MONTHS: [&str; 12] = [
     "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
 ];
 

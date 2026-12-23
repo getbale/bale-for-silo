@@ -825,7 +825,7 @@ Calendar, which keep the C# card until their own step.
 |---|---|---|
 | 1 | Cards, rows, badges and the landing page's JSON in `catalog/`, behind `abi_page.rs`; compared with C# on random and hand-written answers. The app doesn't use it yet | done: `wire.rs` reads the answers, `card.rs` and `rows.rs` build the rows, `landing_json.rs` writes them with badges and heroes, `edits.rs` has the card menu's edits; C# reaches them through `BaleCorePage` |
 | 2 | API calls in Rust; Home, For You and a library's Recommended load through them; `RustLandingPage` shows a native page; the C# landing feed is deleted | done: the request layer (`api.rs`) and the three reads (`landing_calls.rs`, reached through `LandingFeed`) give the page its `LandingRows`, whose questions and edits also serve the card menu, the Home rows editor, the rav1g prewarm and the CLI; see below |
-| 3 | Grids (Explore all, Browse, History, Watchlist, Favorites, Collections), Search and Person | |
+| 3 | Grids (Explore all, Browse, History, Watchlist, Favorites, Collections), Search and Person | under way; the reads of the grids, Search and Person and the grid's JSON (`grid_calls.rs`, reached through `GridFeed`) are done and compared with today's C# loaders, the app does not use them yet |
 | 4 | Detail | |
 | 5 | Calendar, Requests, Settings, profiles and sign-in; then the generated client goes | |
 

@@ -9,10 +9,7 @@ use std::sync::{Mutex, PoisonError};
 
 use serde::Deserialize;
 
-use super::{
-    ITEM_LIMIT, KnownItemLimit, LandingAnswer, Widths, ends_call, finish, read_answer,
-    read_sections,
-};
+use super::{ITEM_LIMIT, KnownItemLimit, LandingAnswer, finish, read_sections};
 use crate::api::{Api, ApiError, encoded};
 use crate::artwork_settings::EpisodeImages;
 use crate::catalog::collections::SECTION_TYPE as COLLECTIONS;
@@ -20,6 +17,7 @@ use crate::catalog::rows::{self, SectionsOptions};
 use crate::catalog::wire::{CatalogPage, Section};
 use crate::catalog_browse::in_media_scope;
 use crate::dotnet::is_blank;
+use crate::page_calls::{Widths, ends_call, read_answer};
 
 /// Rows refilled at once.
 const REFILLS: usize = 3;

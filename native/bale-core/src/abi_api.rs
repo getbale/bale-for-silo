@@ -12,6 +12,7 @@ use crate::abi::bytes;
 use crate::api::{Api, ApiError, Refusal, Stop};
 use crate::artwork_settings::{self, KnownContract};
 use crate::catalog::Page;
+use crate::grid_calls::{self, GridAnswer};
 use crate::landing_calls::{self, KnownItemLimit, LandingAnswer};
 
 /// One server, and what calls to it remember for each other. The login is not part of it: every call brings its own.
@@ -52,6 +53,10 @@ enum Failed {
     },
     Refused(Refusal),
     Unreadable,
+    Invalid {
+        message: &'static str,
+    },
+    OtherQuery,
     /// Bale's own mistake: an unknown call, or a panic.
     Broken {
         message: String,
@@ -67,6 +72,8 @@ impl From<ApiError> for Failed {
             },
             ApiError::Refused(refusal) => Failed::Refused(refusal),
             ApiError::Unreadable => Failed::Unreadable,
+            ApiError::Invalid(message) => Failed::Invalid { message },
+            ApiError::OtherQuery => Failed::OtherQuery,
         }
     }
 }
@@ -97,6 +104,13 @@ fn run(session: &ApiSession, start: &Start, stop: &Stop) -> Result<Answer, Faile
             &arguments(start)?,
         )?),
         "landing.for_you" => landing(landing_calls::for_you(api, &arguments(start)?)?),
+        "grid.page" => grid(grid_calls::page(api, &arguments(start)?)?),
+        "library.collections" => grid(grid_calls::collections(api, &arguments(start)?)?),
+        "search.people" => plain(&grid_calls::search(api, &arguments(start)?)?),
+        "people.resolve" => plain(&grid_calls::resolve(api, &arguments(start)?)?),
+        "person.profile" => plain(&grid_calls::profile(api, &arguments(start)?)?),
+        "person.filters" => plain(&grid_calls::media_types(api, &arguments(start)?)?),
+        "catalog.filters" => plain(&grid_calls::facets(api, &arguments(start)?)?),
         name => Err(broken(format!("unknown call {name}"))),
     }
 }
@@ -109,6 +123,15 @@ fn arguments<'a, T: Deserialize<'a>>(start: &'a Start) -> Result<T, Failed> {
 
 fn landing(answer: LandingAnswer) -> Result<Answer, Failed> {
     Ok((json(&answer.facts)?, answer.page))
+}
+
+fn grid(answer: GridAnswer) -> Result<Answer, Failed> {
+    Ok((json(&answer.facts)?, answer.page))
+}
+
+/// A result without a page.
+fn plain(result: &impl Serialize) -> Result<Answer, Failed> {
+    Ok((json(result)?, None))
 }
 
 fn json(value: &impl Serialize) -> Result<Vec<u8>, Failed> {

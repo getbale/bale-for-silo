@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use super::artwork::{Art, ArtKind};
 use super::badges::{Badge, BadgeStyle, Badges};
 use super::card::Card;
+use super::grid_json::Face;
 use super::hero::Hero;
 use super::landing::EXPLORE_ALL_KEY;
 use super::rows::Row;
@@ -54,17 +55,11 @@ struct LandingRow<'a> {
 
 #[derive(Serialize)]
 struct LandingCard<'a> {
-    id: &'a str,
-    title: &'a str,
-    name: &'a str,
-    picture: Option<&'a str>,
+    #[serde(flatten)]
+    face: Face<'a>,
     /// On a wide card without a covering picture.
     #[serde(skip_serializing_if = "Option::is_none")]
     art: Option<CardArt<'a>>,
-    progress: Option<f64>,
-    watched: bool,
-    episodes_left: Option<i64>,
-    badges: Vec<Badge>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     explore: bool,
     hero: Hero<'a>,
@@ -101,15 +96,8 @@ impl<'a> CardArt<'a> {
 impl<'a> LandingCard<'a> {
     fn new(card: &'a Card, badges: Vec<Badge>) -> Self {
         Self {
-            id: &card.content_id,
-            title: &card.title,
-            name: &card.title,
-            picture: card.image.as_ref().map(|image| image.key()),
+            face: Face::new(card, badges),
             art: card.art.as_ref().and_then(CardArt::of),
-            progress: card.progress.filter(|&progress| progress > 0.0),
-            watched: card.played,
-            episodes_left: card.episodes_left.filter(|_| !card.played),
-            badges,
             explore: false,
             hero: Hero::of(card),
         }
@@ -118,15 +106,17 @@ impl<'a> LandingCard<'a> {
     /// The row's end card names no title; the hero keeps the row's last card.
     fn explore_all(hero: Hero<'a>) -> Self {
         Self {
-            id: EXPLORE_ALL_KEY,
-            title: "Explore all",
-            name: "Explore all",
-            picture: None,
+            face: Face {
+                id: EXPLORE_ALL_KEY,
+                title: "Explore all",
+                name: "Explore all",
+                picture: None,
+                progress: None,
+                watched: false,
+                episodes_left: None,
+                badges: Vec::new(),
+            },
             art: None,
-            progress: None,
-            watched: false,
-            episodes_left: None,
-            badges: Vec::new(),
             explore: true,
             hero,
         }
