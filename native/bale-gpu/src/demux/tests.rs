@@ -418,6 +418,92 @@ fn start_times_and_first_keyframe_stay_queued() {
     assert_ne!(starts[0], NOPTS);
 }
 
+/// A film as `file`, with a third track of picture subtitles whose first packet comes after 60 clusters, and an
+/// attachment of a kind FFmpeg has no codec for.
+fn file_with_a_late_subtitle() -> Vec<u8> {
+    let subtitle = [
+        uint_el(0xD7, 3),
+        uint_el(0x83, 0x11),
+        str_el(0x86, "S_HDMV/PGS"),
+    ]
+    .concat();
+    let attachment = el(
+        0x1941A469,
+        &el(
+            0x61A7,
+            &[
+                str_el(0x466E, "notes.txt"),
+                str_el(0x4660, "application/x-notes"),
+                el(0x465C, b"notes"),
+            ]
+            .concat(),
+        ),
+    );
+    // Tracks is a master element: its body is followed by one more TrackEntry.
+    let mut tracks = tracks();
+    let body = tracks.split_off(4 + 8);
+    let tracks = el(0x1654AE6B, &[body, el(0xAE, &subtitle)].concat());
+    let mut segment = [
+        el(0x1549A966, &uint_el(0x2AD7B1, 1_000_000)),
+        tracks,
+        attachment,
+    ]
+    .concat();
+    for index in 0..80 {
+        let mut blocks = vec![
+            simple_block(1, 0, true, &[7; 100]),
+            simple_block(2, 0, true, &[0; 192]),
+        ];
+        if index == 60 {
+            // A display set begins with its presentation composition segment: 1920x1080.
+            let set = [0x16, 0, 11, 0x07, 0x80, 0x04, 0x38, 0x10, 0, 0, 0, 0, 0, 0];
+            blocks.push(simple_block(3, 0, true, &set));
+        }
+        segment.extend(cluster(index * 40, &blocks));
+    }
+    [
+        el(0x1A45DFA3, &str_el(0x4282, "matroska")),
+        el(0x18538067, &segment),
+    ]
+    .concat()
+}
+
+/// FFmpeg reads on until a picture subtitle track has a packet, and to its bounds for an attachment it has no codec
+/// for: up to 5 MB of a film before it can start. Playback needs neither.
+#[test]
+fn opening_reads_on_for_a_late_subtitle_only_to_compare_with_ffmpeg() {
+    let read = |whole_probe| {
+        let limits = Limits {
+            read_chunk: 4096,
+            whole_probe,
+            ..Limits::default()
+        };
+        let source = MemSource::new(file_with_a_late_subtitle(), false);
+        let (mut h, live) = open_with(source, limits);
+        let kinds: Vec<Kind> = h.tracks().iter().map(|t| t.kind).collect();
+        assert_eq!(
+            kinds,
+            [Kind::Video, Kind::Audio, Kind::Subtitle, Kind::Attachment]
+        );
+        let timings = h.timings().clone();
+        let bytes = h.ctx.reader.stats.read_bytes;
+        let (rows, _) = drain(&mut h, &live);
+        assert_eq!(rows.len(), 161);
+        (timings, bytes)
+    };
+    let (played, few) = read(false);
+    let (compared, all) = read(true);
+    assert_eq!(played.size[2], None);
+    assert_eq!(compared.size[2], Some((1920, 1080)));
+    assert!(few <= 8192, "{few} bytes");
+    assert!(all > 4 * few, "{all} bytes");
+    // The film's own start and length are the same; the subtitle's is the film's until its first packet is read.
+    assert_eq!(played.starts.1, compared.starts.1);
+    assert_eq!(played.starts.0, [0, 0, 0, 0]);
+    assert_eq!(compared.starts.0[..3], [0, 0, 60 * 40]);
+    assert_eq!(played.format_duration, compared.format_duration);
+}
+
 #[test]
 fn attachments_are_lazy_and_cover_art_readable() {
     let font = vec![7u8; 5000];

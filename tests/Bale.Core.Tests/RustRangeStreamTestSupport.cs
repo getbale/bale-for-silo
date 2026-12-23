@@ -45,7 +45,10 @@ internal static class RustRangeStreamTestSupport
     public static Task SettleAsync() => Task.Delay(200);
 }
 
-/// <summary>Holds the server's answers to block requests (all, or those <paramref name="holds"/> picks by block) and counts the open ones.</summary>
+/// <summary>
+/// Holds the server's answers to block requests (all, or those <paramref name="holds"/> picks by block) and counts the open ones.
+/// The first block's never waits: a stream opens with it.
+/// </summary>
 internal sealed class FetchGate(Func<long, bool>? holds = null)
 {
     private readonly TaskCompletionSource _release = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -60,7 +63,7 @@ internal sealed class FetchGate(Func<long, bool>? holds = null)
 
     public async Task BeforeAnswer(string? range)
     {
-        if (RustRangeStreamTestSupport.BlockStart(range) is not { } start) return;
+        if (RustRangeStreamTestSupport.BlockStart(range) is not { } start || start == 0) return;
         var hold = holds?.Invoke(start / RustRangeStreamTestSupport.BlockSize) ?? true;
         lock (_lock)
         {

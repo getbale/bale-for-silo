@@ -103,20 +103,18 @@ impl Demux {
             alloc: Some(alloc),
             release: Some(release),
         };
+        // Every value is compared with FFmpeg's.
+        let config = BaleDemuxConfig {
+            struct_size: CONFIG_SIZE_1,
+            flags: CFG_WHOLE_PROBE,
+            ..Default::default()
+        };
         let mut h = ptr::null_mut();
         // SAFETY: valid structs; src and live outlive the handle.
         assert_eq!(
             // SAFETY: test: the I/O and allocator structs and the sources they point to are locals that outlive the
             // handle, and `h` is a writable out-slot.
-            unsafe {
-                bale_demux_open(
-                    &io,
-                    &al,
-                    ptr::null(),
-                    FORMAT_MATROSKA | FORMAT_MPEGTS,
-                    &mut h,
-                )
-            },
+            unsafe { bale_demux_open(&io, &al, &config, FORMAT_MATROSKA | FORMAT_MPEGTS, &mut h,) },
             OK
         );
         Self { h, src, live }

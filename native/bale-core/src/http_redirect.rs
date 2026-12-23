@@ -122,9 +122,11 @@ fn without_dot_segments(path_and_query: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
     use super::*;
     use crate::progressive_stream::ProgressiveStream;
-    use crate::range_stream::RangeStream;
+    use crate::range_stream::{BLOCK_SIZE, RangeStream};
     use crate::test_http::{Reply, Request, TestServer};
 
     const PRIVATE: [&str; 4] = [
@@ -170,11 +172,17 @@ mod tests {
 
     #[test]
     fn a_range_stream_redirected_to_another_server_takes_no_app_headers_along() {
+        // The opening brings the first block; the second is a request of its own.
+        let mut film = vec![0; BLOCK_SIZE as usize];
+        film.extend_from_slice(b"0123456789");
+        let film: &'static [u8] = film.leak();
         for status in [301, 302, 303, 307, 308] {
-            let (silo, other) = redirecting(status, b"0123456789");
-            let stream = RangeStream::open(format!("{}/f", silo.base), app_headers(), 2).unwrap();
+            let (silo, other) = redirecting(status, film);
+            let stream =
+                RangeStream::open(format!("{}/f", silo.base), app_headers(), 2, Duration::ZERO)
+                    .unwrap();
             let mut buffer = [0; 4];
-            assert_eq!(stream.read(3, &mut buffer), Ok(4));
+            assert_eq!(stream.read(BLOCK_SIZE + 3, &mut buffer), Ok(4));
             assert_eq!(&buffer, b"3456");
             let seen = other.requests();
             assert_eq!(seen.len(), 2);

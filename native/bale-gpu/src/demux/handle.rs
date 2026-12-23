@@ -15,7 +15,7 @@ use std::collections::VecDeque;
 const PROBE_PACKETS_PER_TRACK: u32 = 8;
 /// Probe bound: packets in total.
 const PROBE_MAX_PACKETS: usize = 2000;
-/// Probe bound while reading on for PGS, extradata or MPEG-TS starts (FFmpeg's 5 s analyzeduration and 5 MB
+/// Probe bound while reading on for extradata, MPEG-TS starts or PGS (FFmpeg's 5 s analyzeduration and 5 MB
 /// probesize decide first; up to 4.5 MB of 4K video plus two TrueHD tracks were ~12000 packets).
 const LATE_MAX_PACKETS: usize = 20000;
 /// FFmpeg's default probesize: bytes of packet data find_stream_info reads at most.
@@ -49,7 +49,7 @@ pub struct Timings {
     /// Extradata taken from the first packet where the container has none (FFmpeg's extract_extradata).
     pub extradata: Vec<Option<Vec<u8>>>,
     /// PGS tracks whose size the container does not state: the video size from the presentation composition
-    /// segment of their first packet in the window (FFmpeg decodes one for it).
+    /// segment of their first packet, when the window has one (FFmpeg decodes one for it).
     pub size: Vec<Option<(u32, u32)>>,
 }
 
@@ -216,35 +216,38 @@ impl Handle {
         self.timings.as_ref().expect("set above")
     }
 
-    /// What FFmpeg's avformat_find_stream_info reads: packets from the start until the start-time probe has its
-    /// packets ([`Self::probe_window`]). Returns how many queued packets that window holds.
+    /// Reads packets from the start until the timings have theirs, within the bounds of FFmpeg's
+    /// avformat_find_stream_info. Returns how many queued packets that window holds. FFmpeg reads on for two more
+    /// things, up to 5 MB, that playback has no use for: only with [`Limits::whole_probe`].
     fn probe_window(&mut self) -> usize {
         let infos = self.tracks();
         let n = infos.len();
         let ts = self.format().format == FORMAT_MPEGTS;
+        let whole = self.ctx.limits.whole_probe;
         // Audio/video tracks whose start the window gives: PROBE_PACKETS_PER_TRACK each (the old bound).
         let av: Vec<bool> = infos
             .iter()
             .map(|t| t.is_av() && !t.ms_compat && t.start_time == NOPTS)
             .collect();
-        // Tracks FFmpeg reads on for, within its own bounds (FFMPEG_PROBE_*): PGS needs a packet for its size
-        // (has_codec_parameters); MPEG-1/2/4 video without extradata extracts it from its first packet; MPEG-TS
-        // has no header (AVFMTCTX_NOHEADER), so FFmpeg always reads to the bound and every stream that shows up
-        // in it gets its own start.
+        // Tracks to read on for, within FFmpeg's own bounds (FFMPEG_PROBE_*): MPEG-1/2/4 video without extradata
+        // extracts it from its first packet; MPEG-TS has no header (AVFMTCTX_NOHEADER), so FFmpeg always reads to
+        // the bound and every stream that shows up in it gets its own start. PGS needs a packet for its size
+        // (has_codec_parameters), which every PGS packet states again.
         let late: Vec<bool> = infos
             .iter()
             .map(|t| {
                 t.start_time == NOPTS
-                    && (t.codec == ids::HDMV_PGS
+                    && ((whole && t.codec == ids::HDMV_PGS)
                         || (ts && t.kind != Kind::Attachment)
                         || wants_extradata(t))
             })
             .collect();
         // A stream FFmpeg has no codec for (an attachment of unknown MIME type, an unknown CodecID) never gets
         // its parameters: FFmpeg then reads to its bounds, and every stream seen on the way gets its own start.
-        let to_bound = infos
-            .iter()
-            .any(|t| t.kind != Kind::Data && ffmpeg_unknown(t));
+        let to_bound = whole
+            && infos
+                .iter()
+                .any(|t| t.kind != Kind::Data && ffmpeg_unknown(t));
         let mut count = vec![0u32; n];
         let mut span: Vec<Option<(i64, i64, i64)>> = vec![None; n]; // (first pts, last end, sum of durations)
         let mut bytes = 0usize;

@@ -58,6 +58,13 @@ pub enum Reply {
         ready: std::sync::mpsc::Sender<()>,
         resume: std::sync::mpsc::Receiver<()>,
     },
+    /// A 206's head and its first `sent` bytes, then the rest once the test sends (or drops its end).
+    Held {
+        headers: Vec<(String, String)>,
+        body: Vec<u8>,
+        sent: usize,
+        resume: std::sync::mpsc::Receiver<()>,
+    },
     /// The connection closes without an answer.
     Drop,
     /// The status line and part of the headers arrive before the connection closes.
@@ -242,6 +249,16 @@ fn serve(number: usize, connection: TcpStream, handler: &Handler, requests: &Mut
                 let _ = ready.send(());
                 let _ = resume.recv_timeout(Duration::from_secs(3));
                 writer.write_all(&body).is_ok()
+            }
+            Reply::Held {
+                headers,
+                body,
+                sent,
+                resume,
+            } => {
+                write(&mut writer, 206, &headers, &body, sent);
+                let _ = resume.recv_timeout(Duration::from_secs(10));
+                writer.write_all(&body[sent..]).is_ok()
             }
             Reply::Drop => false,
             Reply::PartialHead => {

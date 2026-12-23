@@ -28,7 +28,7 @@ internal sealed class LoopbackMediaServer : IDisposable
 
     public Uri Uri { get; }
     public bool IgnoreRanges { get; init; }
-    /// <summary>Block (ranged, non-open) requests never get a response.</summary>
+    /// <summary>Block requests never get a response, except the first block's: a stream opens with it.</summary>
     public bool StallBlockRequests { get; init; }
     /// <summary>Faults for the next ranged request starting at an offset, in order.</summary>
     public ConcurrentQueue<(long Start, MediaFault Fault)> Faults { get; } = new();
@@ -181,7 +181,7 @@ internal sealed class LoopbackMediaServer : IDisposable
             var parts = range![6..].Split('-');
             start = long.Parse(parts[0]);
             if (parts[1].Length > 0) end = Math.Min(long.Parse(parts[1]), total - 1);
-            if (parts[1].Length > 0 && StallBlockRequests)
+            if (start > 0 && StallBlockRequests)
             {
                 await Task.Delay(Timeout.Infinite, _stop.Token);
             }

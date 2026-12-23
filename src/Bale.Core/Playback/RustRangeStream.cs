@@ -37,7 +37,9 @@ public sealed class RustRangeStream : MediaRangeStream
         PrefetchBlocks = prefetchBlocks;
     }
 
-    internal static async Task<RustRangeStream> OpenAsync(PlaybackMedia media, CancellationToken ct, int prefetchBlocks)
+    /// <summary>Rust fetches what a film needs to start at <paramref name="startSeconds"/> while the player opens it.</summary>
+    internal static async Task<RustRangeStream> OpenAsync(PlaybackMedia media, CancellationToken ct, int prefetchBlocks,
+        double startSeconds)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(prefetchBlocks, DefaultPrefetchBlocks);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(prefetchBlocks, MaximumPrefetchBlocks);
@@ -46,11 +48,11 @@ public sealed class RustRangeStream : MediaRangeStream
         ct.ThrowIfCancellationRequested();
         // The open request blocks; keep it off the caller's thread. No callback exists yet, so a 401
         // here is refreshed and retried once from this side.
-        var (status, opened) = await Task.Run(() => Open(url, NativeHeaderRefresh.Json(headers), prefetchBlocks), ct).ConfigureAwait(false);
+        var (status, opened) = await Task.Run(() => Open(url, NativeHeaderRefresh.Json(headers), prefetchBlocks, startSeconds), ct).ConfigureAwait(false);
         if (status == Unauthorized && NativeHeaderRefresh.BearerToken(headers) is { } rejected)
         {
             headers = await media.NativeHeadersAsync(ct, rejected).ConfigureAwait(false);
-            (status, opened) = await Task.Run(() => Open(url, NativeHeaderRefresh.Json(headers), prefetchBlocks), ct).ConfigureAwait(false);
+            (status, opened) = await Task.Run(() => Open(url, NativeHeaderRefresh.Json(headers), prefetchBlocks, startSeconds), ct).ConfigureAwait(false);
         }
         ThrowFor(status);
         var stream = new RustRangeStream(opened!.Value.Handle, opened.Value.Length, opened.Value.SupportsRanges, prefetchBlocks,
@@ -60,7 +62,7 @@ public sealed class RustRangeStream : MediaRangeStream
     }
 
     private static unsafe (int Status, (RangeStreamHandle Handle, long Length, bool SupportsRanges)? Opened) Open(string url,
-        byte[] json, int prefetchBlocks)
+        byte[] json, int prefetchBlocks, double startSeconds)
     {
         BaleCoreNative.EnsureLoaded();
         var urlBytes = System.Text.Encoding.UTF8.GetBytes(url);
@@ -72,7 +74,7 @@ public sealed class RustRangeStream : MediaRangeStream
         fixed (byte* jsonPointer = json)
         {
             status = bale_core_range_open(urlPointer, (nuint)urlBytes.Length, jsonPointer, (nuint)json.Length, (uint)prefetchBlocks,
-                &raw, &length, &supports);
+                startSeconds, &raw, &length, &supports);
         }
         if (status != 0) return (status, null);
         var handle = new RangeStreamHandle();
@@ -246,7 +248,7 @@ public sealed class RustRangeStream : MediaRangeStream
     }
 
     private const string Library = "bale_core";
-    [DllImport(Library, ExactSpelling = true)] private static extern unsafe int bale_core_range_open(byte* url, nuint urlLength, byte* headers, nuint headersLength, uint prefetchBlocks, nint* handle, ulong* length, byte* supportsRanges);
+    [DllImport(Library, ExactSpelling = true)] private static extern unsafe int bale_core_range_open(byte* url, nuint urlLength, byte* headers, nuint headersLength, uint prefetchBlocks, double startSeconds, nint* handle, ulong* length, byte* supportsRanges);
     [DllImport(Library, ExactSpelling = true)] private static extern unsafe int bale_core_range_read(RangeStreamHandle handle, ulong position, byte* buffer, nuint length, nuint* read);
     [DllImport(Library, ExactSpelling = true)] private static extern unsafe int bale_core_range_stats(RangeStreamHandle handle, NativeRangeStats* stats);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_core_range_last_read_failed(RangeStreamHandle handle);

@@ -155,17 +155,16 @@ impl Demux {
             alloc: Some(alloc),
             release: Some(release),
         };
+        // Every value is compared with FFmpeg's.
+        let config = BaleDemuxConfig {
+            struct_size: CONFIG_SIZE_1,
+            flags: CFG_WHOLE_PROBE,
+            ..Default::default()
+        };
         let mut h = ptr::null_mut();
         // SAFETY: valid structs and callbacks; src outlives the handle (dropped after destroy).
-        let r = unsafe {
-            bale_demux_open(
-                &io,
-                &al,
-                ptr::null(),
-                FORMAT_MATROSKA | FORMAT_MPEGTS,
-                &mut h,
-            )
-        };
+        let r =
+            unsafe { bale_demux_open(&io, &al, &config, FORMAT_MATROSKA | FORMAT_MPEGTS, &mut h) };
         if r != OK {
             eprintln!("demux open failed: {r}");
             std::process::exit(3);

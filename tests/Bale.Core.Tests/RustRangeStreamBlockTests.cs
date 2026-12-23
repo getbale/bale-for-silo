@@ -21,11 +21,13 @@ public sealed class RustRangeStreamBlockTests
     }
 
     [Fact]
-    public async Task SequentialReadsRequestTheProbeThenEachAlignedBlockWithCredentials()
+    public async Task SequentialReadsRequestEachAlignedBlockOnceWithCredentials()
     {
         using var server = new LoopbackMediaServer(Data);
         using var client = Client(server);
         await using var stream = await OpenAsync(client);
+        // The opening request already brings the first block.
+        Assert.Equal("bytes=0-1048575", Assert.Single(server.Requests).Range);
         Assert.Equal(Data.Length, stream.Length);
         Assert.True(stream.CanRead);
         Assert.True(stream.CanSeek);
@@ -36,9 +38,8 @@ public sealed class RustRangeStreamBlockTests
         Assert.Equal(Data.Length, stream.Position);
         Assert.Equal(0, await stream.ReadAsync(new byte[1].AsMemory()));
         var requests = server.Requests.ToArray();
-        Assert.Equal("bytes=0-", requests[0].Range);
         Assert.Equal(["bytes=0-1048575", "bytes=1048576-2097151", "bytes=2097152-3145727"],
-            requests.Skip(1).OrderBy(request => BlockStart(request.Range)).Select(request => request.Range));
+            requests.OrderBy(request => BlockStart(request.Range)).Select(request => request.Range));
         Assert.All(requests, request =>
         {
             Assert.Equal("Bearer test-access", request.Headers.Single(header => header.Key == "authorization").Value);
@@ -49,14 +50,12 @@ public sealed class RustRangeStreamBlockTests
     }
 
     [Fact]
-    public async Task DownloadCountersLeaveOutCacheReadsAndTheProbesBody()
+    public async Task DownloadCountersLeaveOutCacheReads()
     {
         using var server = new LoopbackMediaServer(Data[..BlockSize]);
         using var client = Client(server);
         await using var stream = await OpenAsync(client);
-        Assert.Equal(0, stream.DownloadedBytes);
-        Assert.Equal(TimeSpan.Zero, stream.DownloadTime);
-        await stream.ReadExactlyAsync(new byte[100]);
+        await stream.ReadExactlyAsync(new byte[BlockSize]);
         Assert.Equal(BlockSize, stream.DownloadedBytes);
         var downloadTime = stream.DownloadTime;
         Assert.True(downloadTime > TimeSpan.Zero);
@@ -64,7 +63,7 @@ public sealed class RustRangeStreamBlockTests
         await stream.ReadExactlyAsync(new byte[100]);
         Assert.Equal(BlockSize, stream.DownloadedBytes);
         Assert.Equal(downloadTime, stream.DownloadTime);
-        Assert.Equal(200, stream.BytesRead);
+        Assert.Equal(BlockSize + 100, stream.BytesRead);
     }
 
     [Fact]
@@ -81,11 +80,12 @@ public sealed class RustRangeStreamBlockTests
             await stream.ReadExactlyAsync(bytes);
             Assert.True(LargePayload.AsSpan(position, bytes.Length).SequenceEqual(bytes));
         }
-        await EventuallyAsync(() => server.Requests.Count >= 7, "the prefetches");
+        await EventuallyAsync(() => server.Requests.Count >= 6, "the prefetches");
         // Two demanded blocks and their prefetches, each once.
         Assert.Equal([0, 1, 2, 10, 11, 12], RequestedBlocks(server));
         Assert.Equal(40, stream.Reads);
-        Assert.Equal(38, stream.CacheHits);
+        // The far block's first read waits, and the first block's may: the opening brings it.
+        Assert.InRange(stream.CacheHits, 38, 39);
         Assert.Equal(4096, stream.SmallestRead);
         Assert.Equal(40 * bytes.Length, stream.BytesRead);
     }
@@ -98,12 +98,11 @@ public sealed class RustRangeStreamBlockTests
         using var client = Client(server);
         await using var stream = await OpenAsync(client);
         var bytes = new byte[100];
-        var read = stream.ReadAsync(bytes.AsMemory()).AsTask();
-        await EventuallyAsync(() => gate.Held == 3, "three fetches at once");
+        await stream.ReadExactlyAsync(bytes);
+        Assert.Equal(Data[..bytes.Length], bytes);
+        await EventuallyAsync(() => gate.Held == 2, "two prefetches at once");
         Assert.Equal([0, 1, 2], RequestedBlocks(server));
         gate.Release();
-        Assert.Equal(bytes.Length, await read.WaitAsync(WaitLimit));
-        Assert.Equal(Data[..bytes.Length], bytes);
         await EventuallyAsync(() => stream.DownloadedBytes == Data.Length, "both prefetches");
         // The bytes are counted just before the block reaches the cache.
         await SettleAsync();
@@ -115,7 +114,7 @@ public sealed class RustRangeStreamBlockTests
         }
         Assert.Equal(2, stream.PrefetchHits);
         Assert.Equal(Data.Length, stream.DownloadedBytes);
-        Assert.Equal(4, server.Requests.Count);
+        Assert.Equal(3, server.Requests.Count);
     }
 
     [Theory]
@@ -129,16 +128,16 @@ public sealed class RustRangeStreamBlockTests
         using var client = Client(server);
         await using var stream = await OpenAsync(client, depth);
         Assert.Equal(depth, stream.PrefetchBlocks);
-        var read = stream.ReadAsync(new byte[1].AsMemory()).AsTask();
-        await EventuallyAsync(() => gate.Held == 3, "three fetches at once");
+        await stream.ReadExactlyAsync(new byte[1]);
+        var atOnce = Math.Min(depth, 3);
+        await EventuallyAsync(() => gate.Held == atOnce, "the fetches at once");
         await SettleAsync();
-        Assert.Equal([0, 1, 2], RequestedBlocks(server)); // Deeper speculation is queued.
+        Assert.Equal(Enumerable.Range(0, atOnce + 1).Select(block => (long)block), RequestedBlocks(server)); // Deeper speculation is queued.
         gate.Release();
-        Assert.Equal(1, await read.WaitAsync(WaitLimit));
         await EventuallyAsync(() => stream.DownloadedBytes >= (depth + 1L) * BlockSize, "every prefetch");
         await SettleAsync();
         Assert.Equal(Enumerable.Range(0, depth + 1).Select(block => (long)block), RequestedBlocks(server));
-        Assert.Equal(3, gate.Maximum);
+        Assert.Equal(atOnce, gate.Maximum);
     }
 
     [Fact]
@@ -196,12 +195,13 @@ public sealed class RustRangeStreamBlockTests
     public async Task DemandWaitsMeasureUnfinishedFetchesButNotCacheHitsEmptyReadsOrTheEnd()
     {
         var gate = new FetchGate();
-        using var server = new LoopbackMediaServer(Data[..32768]) { BeforeAnswer = gate.BeforeAnswer };
+        using var server = new LoopbackMediaServer(Data[..(BlockSize + 32768)]) { BeforeAnswer = gate.BeforeAnswer };
         using var client = Client(server);
         await using var stream = await OpenAsync(client);
         Assert.Equal(0, stream.DemandWaits);
         Assert.Equal(TimeSpan.Zero, stream.DemandWaitTime);
         Assert.Equal(TimeSpan.Zero, stream.MaxDemandWaitTime);
+        stream.Position = BlockSize;
         var read = stream.ReadAsync(new byte[100].AsMemory()).AsTask();
         await EventuallyAsync(() => stream.DemandWaits == 1, "the wait");
         Assert.Equal(TimeSpan.Zero, stream.DemandWaitTime); // Counted at once, timed when it ends.
@@ -210,7 +210,7 @@ public sealed class RustRangeStreamBlockTests
         var total = stream.DemandWaitTime;
         Assert.True(total > TimeSpan.Zero);
         Assert.Equal(total, stream.MaxDemandWaitTime);
-        stream.Position = 0;
+        stream.Position = BlockSize;
         await stream.ReadExactlyAsync(new byte[100]);
         Assert.Equal(0, await stream.ReadAsync(Memory<byte>.Empty));
         stream.Position = stream.Length;
@@ -223,26 +223,27 @@ public sealed class RustRangeStreamBlockTests
     [Fact]
     public async Task JoiningAnUnfinishedPrefetchIsOneWaitOnTheSameFetchAndNoPrefetchHit()
     {
-        var first = new FetchGate(block => block == 0);
-        var second = new FetchGate(block => block == 1);
+        var first = new FetchGate(block => block == 1);
+        var second = new FetchGate(block => block == 2);
         using var server = new LoopbackMediaServer(Data)
         {
             BeforeAnswer = range => Task.WhenAll(first.BeforeAnswer(range), second.BeforeAnswer(range)),
         };
         using var client = Client(server);
         await using var stream = await OpenAsync(client);
+        stream.Position = BlockSize;
         var read = stream.ReadAsync(new byte[1].AsMemory()).AsTask();
         await EventuallyAsync(() => first.Held == 1 && second.Held == 1 && stream.DemandWaits == 1, "the demanded block and its prefetch");
         first.Release();
         Assert.Equal(1, await read.WaitAsync(WaitLimit));
         var firstWait = stream.DemandWaitTime;
         Assert.True(firstWait > TimeSpan.Zero);
-        stream.Position = BlockSize;
+        stream.Position = 2 * BlockSize;
         read = stream.ReadAsync(new byte[1].AsMemory()).AsTask();
         await EventuallyAsync(() => stream.DemandWaits == 2, "the second wait");
         second.Release();
         Assert.Equal(1, await read.WaitAsync(WaitLimit));
-        Assert.Equal(1, BlockRequests(server, 1));
+        Assert.Equal(1, BlockRequests(server, 2));
         Assert.Equal(0, stream.PrefetchHits);
         Assert.Equal(2, stream.DemandWaits);
         Assert.True(stream.DemandWaitTime > firstWait);
@@ -261,7 +262,7 @@ public sealed class RustRangeStreamBlockTests
         var bytes = new byte[4096];
         Assert.Equal(bytes.Length, await stream.ReadAsync(bytes.AsMemory()));
         Assert.Equal(Data[(2 * BlockSize + 17)..(2 * BlockSize + 17 + bytes.Length)], bytes);
-        Assert.Equal(["bytes=0-", "bytes=2097152-3145727"], server.Requests.Select(request => request.Range));
+        Assert.Equal(["bytes=0-1048575", "bytes=2097152-3145727"], server.Requests.Select(request => request.Range));
     }
 
     [Fact]
@@ -285,7 +286,7 @@ public sealed class RustRangeStreamBlockTests
         Assert.Equal(Data.Length - 100, stream.Seek(-100, SeekOrigin.End));
         stream.ReadExactly(bytes);
         Assert.Equal(Data[^100..], bytes);
-        await EventuallyAsync(() => server.Requests.Count >= 4, "the prefetches");
+        await EventuallyAsync(() => server.Requests.Count >= 3, "the prefetches");
         Assert.Equal([0, 1, 2], RequestedBlocks(server));
     }
 
@@ -296,11 +297,8 @@ public sealed class RustRangeStreamBlockTests
         using var server = new LoopbackMediaServer(payload);
         using var client = Client(server);
         await using var stream = await OpenAsync(client);
-        foreach (var block in new[] { 0, 1, 2 })
-        {
-            stream.Position = block * BlockSize;
-            await stream.ReadExactlyAsync(new byte[1]);
-        }
+        await stream.ReadExactlyAsync(new byte[payload.Length]);
+        await SettleAsync(); // The last bytes are read just before their block reaches the cache.
         stream.Position = BlockSize - 17;
         var bytes = new byte[BlockSize + 200];
         Assert.Equal(BlockSize + 140, await stream.ReadAsync(bytes.AsMemory()));
@@ -343,6 +341,7 @@ public sealed class RustRangeStreamBlockTests
         Assert.True(stream.BlockReuses > 0);
         // The partial tail keeps its own length after full blocks were reused.
         await stream.ReadExactlyAsync(new byte[1]);
+        await SettleAsync();
         var tailStart = LargePayload.Length / BlockSize * BlockSize;
         stream.Position = tailStart - 17;
         var bytes = new byte[BlockSize];
@@ -428,14 +427,16 @@ public sealed class RustRangeStreamBlockTests
         using var server = new LoopbackMediaServer(LargePayload) { BeforeAnswer = gate.BeforeAnswer };
         using var client = Client(server);
         var stream = await OpenAsync(client, 4);
-        var read = stream.ReadAsync(new byte[100].AsMemory()).AsTask();
+        await stream.ReadExactlyAsync(new byte[1]);
         await EventuallyAsync(() => gate.Held == 3, "three fetches at once");
+        stream.Position = BlockSize;
+        var read = stream.ReadAsync(new byte[100].AsMemory()).AsTask();
         stream.Dispose();
         await Assert.ThrowsAsync<ObjectDisposedException>(() => read.WaitAsync(WaitLimit));
         gate.Release();
         await EventuallyAsync(() => gate.Held == 0, "the running fetches' answers");
         await SettleAsync();
-        Assert.Equal([0, 1, 2], RequestedBlocks(server));
+        Assert.Equal([0, 1, 2, 3], RequestedBlocks(server));
     }
 
     [Theory]
@@ -480,8 +481,8 @@ public sealed class RustRangeStreamBlockTests
             Assert.Equal("Bearer test-access", request.Headers.Single(header => header.Key == "authorization").Value);
         });
         // The old profile's media can't be opened again either.
-        var requests = server.Requests.Count(request => request.Range == "bytes=0-");
+        var requests = BlockRequests(server, 0);
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => media.OpenNativeStreamAsync(default));
-        Assert.Equal(requests, server.Requests.Count(request => request.Range == "bytes=0-"));
+        Assert.Equal(requests, BlockRequests(server, 0));
     }
 }

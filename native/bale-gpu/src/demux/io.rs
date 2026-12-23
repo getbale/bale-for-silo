@@ -111,6 +111,9 @@ pub struct Limits {
     pub read_chunk: usize,
     /// Read the seek index at open.
     pub eager_index: bool,
+    /// Read ahead for the timings as far as FFmpeg does, also for what only a comparison with it needs
+    /// (`BALE_DEMUX_CFG_WHOLE_PROBE`).
+    pub whole_probe: bool,
     /// Matroska without Cues: bytes a seek walks block headers past the scanned cluster looking for the
     /// keyframes around the target (not configurable through the ABI).
     pub max_key_walk_bytes: u64,
@@ -124,6 +127,7 @@ impl Default for Limits {
             max_index_entries: 1 << 20,
             read_chunk: 64 << 10,
             eager_index: false,
+            whole_probe: false,
             max_key_walk_bytes: 64 << 20,
         }
     }
