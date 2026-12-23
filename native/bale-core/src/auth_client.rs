@@ -7,6 +7,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
+use crate::http::Pool;
 use crate::range_stream::StreamError;
 
 /// How long a request rejected with 401 waits for the owner's refreshed headers.
@@ -127,7 +128,7 @@ impl AuthClient {
                 if crate::media_fault::outage() {
                     return Err(StreamError::Network);
                 }
-                crate::http_redirect::get(url, &headers, |request| {
+                crate::http_redirect::get(Pool::Film, url, &headers, |request| {
                     let mut request = configure(request);
                     if let Some(range) = range {
                         request = request.header("Range", range);

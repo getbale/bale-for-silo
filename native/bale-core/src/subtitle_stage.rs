@@ -23,7 +23,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Condvar, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use crate::http::{Retried, call_with_retry};
+use crate::http::{Pool, Retried, call_with_retry};
 
 /// Far above any real script; a guard against a runaway response, not a tuning value.
 /// Mirrors `PlaybackSubtitleText.MaxBytes`.
@@ -324,7 +324,7 @@ fn send_get(
             if crate::media_fault::outage() {
                 return Err(StageError::new(StageStatus::Network));
             }
-            crate::http_redirect::get(url, headers, |mut request| {
+            crate::http_redirect::get(Pool::Menus, url, headers, |mut request| {
                 if let Some(limit) = deadline {
                     // At least 1 ms: 0 would mean no time at all, and the check above saw some left.
                     let remaining = limit

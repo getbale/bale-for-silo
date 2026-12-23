@@ -1,5 +1,5 @@
-//! The shared HTTP client for Rust's media transport. Its connection pools share DNS and working
-//! addresses for the life of the app.
+//! The HTTP client of every Rust request. Its connection pools share DNS and working addresses for the
+//! life of the app.
 
 use std::collections::{HashMap, HashSet};
 use std::net::SocketAddr;
@@ -13,45 +13,106 @@ use rustls::crypto::ring::{
 };
 use ureq::tls::{RootCerts, TlsConfig};
 
+/// Whose connections a request takes.
+///
+/// ureq hands out the connection that has rested longest, so requests that share connections take turns on all of them.
+/// A film that shared the menus' came back to each only after seconds, and a server sends slowly at first on a
+/// connection that has rested (RFC 5681, section 4.1): on a far line every block took as long as on a new connection.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Pool {
+    Menus,
+    /// What plays, and nothing else.
+    Film,
+}
+
 /// Runs `call` with the agent for `url`'s host: the one with bundled roots, or, once it found
 /// an unknown issuer on this host, the one that asks the system (which can fetch an intermediate).
 pub fn with_agent<T>(
+    pool: Pool,
     url: &str,
     call: impl Fn(&ureq::Agent) -> Result<T, ureq::Error>,
 ) -> Result<T, ureq::Error> {
-    AGENTS.with_agent(url, call)
+    match pool {
+        Pool::Menus => MENUS.with_agent(url, call),
+        Pool::Film => FILM.with_agent(url, call),
+    }
 }
 
-static AGENTS: LazyLock<AgentPair> =
-    LazyLock::new(|| AgentPair::new(RootCerts::WebPki, RootCerts::PlatformVerifier));
+static HOSTS: LazyLock<Hosts> = LazyLock::new(Hosts::default);
+
+static MENUS: LazyLock<AgentPair> = LazyLock::new(|| AgentPair::of(Pool::Menus));
+static FILM: LazyLock<AgentPair> = LazyLock::new(|| AgentPair::of(Pool::Film));
 
 pub(crate) fn shared_resolver() -> CachingResolver {
-    AGENTS.resolver.clone()
+    HOSTS.resolver.clone()
+}
+
+/// What was learnt of the hosts that were asked.
+#[derive(Clone, Default)]
+struct Hosts {
+    resolver: CachingResolver,
+    /// Those whose issuer only the system knows.
+    platform: Arc<Mutex<HashSet<String>>>,
+}
+
+/// How many idle connections stay open.
+#[derive(Clone, Copy)]
+struct Idle {
+    per_host: usize,
+    all: usize,
+}
+
+impl Pool {
+    fn idle(self) -> Idle {
+        match self {
+            // A burst of API calls can leave a dozen connections ready for the next burst.
+            Pool::Menus => Idle {
+                per_host: 16,
+                all: 32,
+            },
+            // The film reader has three requests on their way (range_stream.rs), to the server or, when that sends
+            // them there, to a media node.
+            Pool::Film => Idle {
+                per_host: 3,
+                all: 6,
+            },
+        }
+    }
 }
 
 struct AgentPair {
     bundled: ureq::Agent,
     platform: OnceLock<ureq::Agent>,
     platform_roots: RootCerts,
-    resolver: CachingResolver,
-    platform_hosts: Mutex<HashSet<String>>,
+    idle: Idle,
+    hosts: Hosts,
 }
 
 impl AgentPair {
-    fn new(bundled_roots: RootCerts, platform_roots: RootCerts) -> Self {
-        let resolver = CachingResolver::default();
+    fn of(pool: Pool) -> Self {
+        Self::new(
+            HOSTS.clone(),
+            pool.idle(),
+            RootCerts::WebPki,
+            RootCerts::PlatformVerifier,
+        )
+    }
+
+    fn new(hosts: Hosts, idle: Idle, bundled_roots: RootCerts, platform_roots: RootCerts) -> Self {
         Self {
-            bundled: make_agent(resolver.clone(), bundled_roots),
+            bundled: make_agent(hosts.resolver.clone(), idle, bundled_roots),
             platform: OnceLock::new(),
             platform_roots,
-            resolver,
-            platform_hosts: Mutex::default(),
+            idle,
+            hosts,
         }
     }
 
     fn platform(&self) -> &ureq::Agent {
-        self.platform
-            .get_or_init(|| make_agent(self.resolver.clone(), self.platform_roots.clone()))
+        self.platform.get_or_init(|| {
+            let (resolver, roots) = (self.hosts.resolver.clone(), self.platform_roots.clone());
+            make_agent(resolver, self.idle, roots)
+        })
     }
 
     fn with_agent<T>(
@@ -66,7 +127,8 @@ impl AgentPair {
         };
         let host = host.to_ascii_lowercase();
         let prefers_platform = self
-            .platform_hosts
+            .hosts
+            .platform
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .contains(&host);
@@ -76,7 +138,8 @@ impl AgentPair {
         match call(&self.bundled) {
             Err(error) if unknown_issuer(&error) => {
                 // Certificate verification failed during TLS, before the request was sent.
-                self.platform_hosts
+                self.hosts
+                    .platform
                     .lock()
                     .unwrap_or_else(PoisonError::into_inner)
                     .insert(host);
@@ -121,7 +184,7 @@ fn tls_provider() -> CryptoProvider {
     }
 }
 
-fn make_agent(resolver: CachingResolver, roots: RootCerts) -> ureq::Agent {
+fn make_agent(resolver: CachingResolver, idle: Idle, roots: RootCerts) -> ureq::Agent {
     let tls = TlsConfig::builder()
         .root_certs(roots)
         // ureq is built without a provider and panics if it gets none.
@@ -132,9 +195,8 @@ fn make_agent(resolver: CachingResolver, roots: RootCerts) -> ureq::Agent {
         .timeout_global(Some(Duration::from_secs(30)))
         .http_status_as_error(false)
         .tls_config(tls)
-        // A burst of API calls can leave a dozen connections ready for the next burst.
-        .max_idle_connections(32)
-        .max_idle_connections_per_host(16)
+        .max_idle_connections(idle.all)
+        .max_idle_connections_per_host(idle.per_host)
         // SocketsHttpHandler's PooledConnectionIdleTimeout; ureq's default is 15 s, which let a
         // spare connection expire between seeks.
         .max_idle_age(Duration::from_secs(60))
@@ -256,11 +318,10 @@ impl ureq::unversioned::resolver::Resolver for CachingResolver {
     }
 }
 
-/// Opens a pooled connection to `url`'s host in the background: a small GET whose response is read
-/// to its end, so the connection returns to the pool. A progressive remux's connection is dropped
-/// at every seek (its body is unfinished), and the C# client's pool, shared with the API, still had
-/// a warm one; without this the next Rust open paid TCP and TLS handshakes (~0.4 s at 150 ms RTT).
-/// Failures are ignored; nothing is logged.
+/// Opens a connection for the film to `url`'s host in the background: a small GET whose response is read
+/// to its end, so the connection returns to the pool. Without it the film's first requests, and the one
+/// after every seek of a progressive remux (which drops its unfinished connection), pay TCP and TLS
+/// handshakes (~0.4 s at 150 ms RTT). Failures are ignored; nothing is logged.
 pub fn warm(url: String) {
     warming_add(&url, 1);
     let key = url.clone();
@@ -306,7 +367,7 @@ fn warming_add(url: &str, delta: isize) {
 fn warm_now(url: &str) {
     let started = Instant::now();
     let budget = Duration::from_secs(10);
-    if let Ok(response) = crate::http_redirect::get(url, &[], |request| {
+    if let Ok(response) = crate::http_redirect::get(Pool::Film, url, &[], |request| {
         request
             .config()
             .timeout_global(Some(budget.saturating_sub(started.elapsed())))
@@ -623,10 +684,15 @@ mod tls_tests {
         }
     }
 
+    fn agents(bundled_roots: RootCerts, platform_roots: RootCerts) -> AgentPair {
+        let idle = Pool::Menus.idle();
+        AgentPair::new(Hosts::default(), idle, bundled_roots, platform_roots)
+    }
+
     #[test]
     fn events_upgrade_is_sent_once_after_unknown_issuer() {
         let server = TlsServer::start("127.0.0.1", false);
-        let agents = AgentPair::new(RootCerts::WebPki, server.ca.clone());
+        let agents = agents(RootCerts::WebPki, server.ca.clone());
         let result = agents
             .with_agent(&server.url, |agent| {
                 crate::events_socket::test_upgrade(agent, &server.url)
@@ -639,7 +705,7 @@ mod tls_tests {
     #[test]
     fn unknown_issuer_falls_back_once_and_remembers_the_host() {
         let server = TlsServer::start("127.0.0.1", false);
-        let agents = AgentPair::new(RootCerts::WebPki, server.ca.clone());
+        let agents = agents(RootCerts::WebPki, server.ca.clone());
         assert!(agents.platform.get().is_none());
         let response = agents
             .with_agent(&server.url, |agent| agent.post(&server.url).send("test"))
@@ -657,7 +723,7 @@ mod tls_tests {
     #[test]
     fn refusal_by_both_agents_returns_the_certificate_error() {
         let server = TlsServer::start("127.0.0.1", false);
-        let agents = AgentPair::new(RootCerts::WebPki, RootCerts::WebPki);
+        let agents = agents(RootCerts::WebPki, RootCerts::WebPki);
         let error = agents
             .with_agent(&server.url, |agent| agent.get(&server.url).call())
             .unwrap_err();
@@ -669,7 +735,7 @@ mod tls_tests {
     fn expired_or_wrong_name_certificates_do_not_fall_back() {
         for (name, expired) in [("127.0.0.1", true), ("other.test", false)] {
             let server = TlsServer::start(name, expired);
-            let agents = AgentPair::new(server.ca.clone(), server.ca.clone());
+            let agents = agents(server.ca.clone(), server.ca.clone());
             let error = agents
                 .with_agent(&server.url, |agent| agent.get(&server.url).call())
                 .unwrap_err();
@@ -719,7 +785,8 @@ mod tls_tests {
         });
         // The server hangs up after the first message, so the request itself fails.
         let url = format!("https://{address}/");
-        assert!(with_agent(&url, |agent| agent.get(&url).call()).is_err());
+        let menus = Pool::Menus;
+        assert!(with_agent(menus, &url, |agent| agent.get(&url).call()).is_err());
         const X25519: u16 = 0x001d;
         assert_eq!(first_key_group(&hello.join().unwrap()), Some(X25519));
     }

@@ -15,6 +15,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
+use crate::http::Pool;
 use crate::range_stream::StreamError;
 
 pub const CHUNK_SIZE: usize = 64 * 1024;
@@ -289,7 +290,7 @@ impl ProgressiveStream {
                 if crate::media_fault::outage() {
                     return Err(StreamError::Network);
                 }
-                crate::http_redirect::get(url, headers, |request| {
+                crate::http_redirect::get(Pool::Film, url, headers, |request| {
                     let request = request
                         .config()
                         .timeout_global(None)

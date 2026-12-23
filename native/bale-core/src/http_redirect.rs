@@ -4,6 +4,7 @@
 //! page in front of the server) keeps none. The C# transport does the same (SameServerRedirectHandler.cs).
 
 use crate::hls::split_url;
+use crate::http::Pool;
 
 type Request = ureq::RequestBuilder<ureq::typestate::WithoutBody>;
 type Response = ureq::http::Response<ureq::Body>;
@@ -13,6 +14,7 @@ pub(crate) const MAX_REDIRECTS: usize = 10;
 /// GETs `url` with `headers`, following redirects. `configure` adds what every host may see (Range, timeouts); it
 /// runs again for each redirect.
 pub fn get(
+    pool: Pool,
     url: &str,
     headers: &[(String, String)],
     configure: impl Fn(Request) -> Request,
@@ -21,7 +23,7 @@ pub fn get(
     // Once a redirect leaves the server, a later one back to it gets no headers either.
     let mut headers = headers;
     for _ in 0..=MAX_REDIRECTS {
-        let response = crate::http::with_agent(&url, |agent| {
+        let response = crate::http::with_agent(pool, &url, |agent| {
             let mut request = configure(agent.get(&url));
             for (name, value) in headers {
                 request = request.header(name, value);
@@ -217,7 +219,7 @@ mod tests {
             _ => Reply::ok(b"new".to_vec()),
         });
         let url = format!("{}/a/old", silo.base);
-        let response = get(&url, &app_headers(), |request| request).unwrap();
+        let response = get(Pool::Menus, &url, &app_headers(), |request| request).unwrap();
         assert_eq!(response.status().as_u16(), 200);
         let last = silo.requests().pop().unwrap();
         assert_eq!(last.target, "/b/new?q=1");
@@ -235,7 +237,13 @@ mod tests {
             _ => Reply::ok(Vec::new()),
         });
         home.set(format!("{}/back", silo.base)).unwrap();
-        get(&format!("{}/f", silo.base), &app_headers(), |r| r).unwrap();
+        get(
+            Pool::Menus,
+            &format!("{}/f", silo.base),
+            &app_headers(),
+            |r| r,
+        )
+        .unwrap();
         assert!(private_headers(&silo.requests()[1]).is_empty());
     }
 
@@ -245,7 +253,7 @@ mod tests {
             "/loop" => redirect(302, "/loop"),
             _ => redirect(302, "file:///etc/x"),
         });
-        let get = |path: &str| get(&format!("{}{path}", silo.base), &[], |r| r);
+        let get = |path: &str| get(Pool::Menus, &format!("{}{path}", silo.base), &[], |r| r);
         assert!(matches!(get("/loop"), Err(ureq::Error::TooManyRedirects)));
         assert_eq!(silo.requests().len(), MAX_REDIRECTS + 1);
         assert!(matches!(get("/file"), Err(ureq::Error::BadUri(_))));

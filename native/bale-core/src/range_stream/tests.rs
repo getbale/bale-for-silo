@@ -1,6 +1,7 @@
 use super::parse_content_range as parse;
 use super::resume_ahead::tests::{LONG, Layout, Made, make};
 use super::{BLOCK_SIZE, RangeStream, StreamError};
+use crate::http::{Pool, with_agent};
 use crate::media_fault;
 use crate::retry_window::Policy;
 use crate::test_http::{Reply, Request, TestServer};
@@ -139,6 +140,28 @@ fn opening_brings_the_first_block() {
         server.requests()[0].range.as_deref(),
         Some("bytes=0-1048575")
     );
+}
+
+#[test]
+fn a_film_leaves_the_menus_connections_alone() {
+    let _faults = media_fault::tests::exclusive();
+    let data = payload(4 * MIB as usize);
+    let server = server(&data, Vec::new());
+    let menu = format!("{}/menu", server.base);
+    let ask = || {
+        let answer = with_agent(Pool::Menus, &menu, |agent| agent.get(&menu).call());
+        answer.unwrap().into_body().read_to_vec().unwrap();
+    };
+    ask();
+    let stream = open(&server, Policy::DIRECT_PLAY);
+    for block in 0..4 {
+        read_whole_block(&stream, &data, block * MIB);
+    }
+    ask();
+    for request in server.requests() {
+        let from_menus = request.target == "/menu";
+        assert_eq!(request.connection == 0, from_menus, "{request:?}");
+    }
 }
 
 #[test]

@@ -1,3 +1,4 @@
+use crate::http::{Pool, with_agent};
 use std::io::{self, Read};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -97,7 +98,7 @@ pub(crate) fn send(
     timeout: Duration,
 ) -> Result<ureq::http::Response<ureq::Body>, ureq::Error> {
     use ureq::config::AutoHeaderValue;
-    crate::http::with_agent(&request.url, |agent| {
+    with_agent(Pool::Menus, &request.url, |agent| {
         let mut builder = ureq::http::Request::builder()
             .method(request.method.as_str())
             .uri(&request.url);

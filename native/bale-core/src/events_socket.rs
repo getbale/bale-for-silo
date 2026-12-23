@@ -5,6 +5,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, Weak, mpsc};
 use std::time::{Duration, Instant};
 
+use crate::http::{Pool, with_agent};
 use serde::Deserialize;
 use tungstenite::client::IntoClientRequest;
 use tungstenite::error::{ProtocolError, SubProtocolError};
@@ -152,8 +153,10 @@ fn connect(request: &Request, state: &Arc<SocketState>) -> Result<Option<Connect
     let url = format!("{scheme}://{rest}");
     let uri = url.parse().map_err(|_| 0)?;
     let deadline = Instant::now() + Duration::from_secs(15);
-    crate::http::with_agent(&url, |agent| upgrade(agent, request, &uri, deadline, state))
-        .unwrap_or(Err(0))
+    with_agent(Pool::Menus, &url, |agent| {
+        upgrade(agent, request, &uri, deadline, state)
+    })
+    .unwrap_or(Err(0))
 }
 
 #[cfg(test)]

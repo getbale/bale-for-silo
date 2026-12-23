@@ -1,4 +1,5 @@
-use crate::{hls::split_url, http, http_redirect};
+use crate::http::{self, Pool};
+use crate::{hls::split_url, http_redirect};
 use sha2::{Digest, Sha256};
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -316,7 +317,7 @@ impl Store {
         // The redirect helper calls this before every hop and drops the previous
         // response first. Keep the final permit alive while streaming its body.
         let connection = RefCell::new(None);
-        let mut response = http_redirect::get(url, &[], |request| {
+        let mut response = http_redirect::get(Pool::Menus, url, &[], |request| {
             connection.replace(None);
             let host = request.uri_ref().and_then(|uri| uri.host());
             let Some(permit) =
