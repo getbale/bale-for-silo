@@ -247,12 +247,21 @@ public sealed class PlaybackUpNextState
 
 /// <summary>
 /// SeriesPlaybackReturn (tvOS) / Android e727c9af5: the episode the series page selects when the player closes. The
-/// episode on screen, or the Up Next episode once the one on screen reached its credits or end.
+/// episode on screen, or the Up Next episode once the one on screen is finished.
 /// </summary>
 public sealed record SeriesPlaybackReturn(string SeriesId, string EpisodeId, long? SeasonNumber)
 {
+    // Where the server counts a title as watched, by default (silo-server userstore/threshold.go WatchedFraction).
+    private const double WatchedFraction = 0.9;
+
     /// <summary>The finished episode's number if the player still lacked a numbered next episode on Back.</summary>
     public long? UnresolvedFinishedEpisodeNumber { get; init; }
+
+    /// <summary>
+    /// A stop here finishes the episode although its credits weren't reached (tvOS reachesWatched): the server counts it as
+    /// watched, so it isn't one to come back to.
+    /// </summary>
+    public static bool ReachesWatched(double position, double? duration) => duration is > 0 and { } end && position / end > WatchedFraction;
 
     public static SeriesPlaybackReturn? For(string? seriesId, string? episodeId, long? seasonNumber, bool finished, EpisodeCard? next,
         long? episodeNumber = null)

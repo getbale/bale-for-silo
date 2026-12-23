@@ -29,8 +29,10 @@ public sealed partial class PlayerPage
         try
         {
             var detail = _attempt?.Request.Detail ?? _request?.Detail;
+            var finished = _upNext.Finished
+                || _attempt is { } attempt && SeriesPlaybackReturn.ReachesWatched(SourcePosition(attempt), _duration);
             SeriesReturn.Record(detail?.Type == "episode"
-                ? SeriesPlaybackReturn.For(detail.SeriesId, detail.ContentId, detail.SeasonNumber, _upNext.Finished, _nextEpisode, detail.EpisodeNumber)
+                ? SeriesPlaybackReturn.For(detail.SeriesId, detail.ContentId, detail.SeasonNumber, finished, _nextEpisode, detail.EpisodeNumber)
                 : null);
         }
         catch (Exception ex) { LogFailure("series return", ex); }

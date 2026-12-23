@@ -255,6 +255,16 @@ public class PlaybackUpNextTests
         Assert.True(state.Finished);
     }
 
+    [Theory]
+    [InlineData(3304, 3538d, true)]
+    [InlineData(3185, 3538d, true)]
+    [InlineData(3184, 3538d, false)]
+    [InlineData(3304, 0d, false)]
+    [InlineData(3304, double.NaN, false)]
+    [InlineData(3304, null, false)]
+    public void PM_Series_5_AStopPastTheServersWatchedLimitFinishesTheEpisode(double position, double? duration, bool finished) =>
+        Assert.Equal(finished, SeriesPlaybackReturn.ReachesWatched(position, duration));
+
     [Fact]
     public async Task PM_Series_5_TheSeriesPageLandsOnWhatPlayedOrOnTheNextNumberedEpisode()
     {
