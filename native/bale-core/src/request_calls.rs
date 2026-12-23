@@ -1,31 +1,49 @@
 //! What the Requests pages read and change, as calls of `abi_api.rs` (in C#: `RequestsFeed`; docs/ui/behavior-spec.md
 //! PM-Req and PM-ReqList). A request that starts a download is never sent twice by itself: `writes.rs`.
 
-#[expect(
-    dead_code,
-    reason = "the next change brings the pages, which use it all"
-)]
+mod card;
+mod detail_page;
 mod memory;
-#[expect(
-    dead_code,
-    reason = "the next change brings the pages, which use it all"
-)]
 mod own_requests;
+mod requests_page;
+mod rules;
+#[cfg(feature = "debug-probes")]
+mod sample;
 mod writes;
+
+use std::panic::resume_unwind;
 
 use serde::{Deserialize, Serialize};
 
-use crate::api::{Api, ApiError};
-use crate::catalog::wire::requests::{FeatureState, RequestsStatus};
-use crate::page_calls::read_answer;
-use memory::Features;
+use crate::api::{Api, ApiError, encoded};
+use crate::catalog::wire::requests::{
+    DiscoverSection, Discovery, FeatureState, RequestDetail, RequestsStatus,
+};
+use crate::dotnet::is_blank;
+use crate::page_calls::{ends_call, read_answer, unless_ended};
+use memory::{Features, TitleId};
+use own_requests::own_requests;
 
+pub use detail_page::RequestDetailPage;
 pub use memory::RequestsMemory;
+pub use requests_page::RequestsPage;
+#[cfg(feature = "debug-probes")]
+pub use sample::sample;
 pub use writes::{cancel, create, follow, remove};
 
 #[derive(Deserialize)]
-pub struct StatusArguments {
+pub struct ViewerArguments {
     viewer: u64,
+}
+
+#[derive(Deserialize)]
+pub struct TitleArguments {
+    viewer: u64,
+    #[serde(rename = "type")]
+    media_type: String,
+    id: i64,
+    /// Reads the own requests also when the last read still counts.
+    force: bool,
 }
 
 /// What the server lets the viewer do, and its own words for `GET /rust-requests`.
@@ -41,7 +59,7 @@ pub struct Status {
 pub fn status(
     api: Api,
     memory: &RequestsMemory,
-    arguments: &StatusArguments,
+    arguments: &ViewerArguments,
 ) -> Result<Status, ApiError> {
     let viewer = memory.viewer(arguments.viewer)?;
     let answer = api.get_bytes("/api/v2/requests/status", &[]);
@@ -81,6 +99,68 @@ fn summary(answer: &RequestsStatus) -> String {
         flag(answer.follow_supported),
         flag(answer.remove_failed_supported),
     )
+}
+
+/// The viewer's own requests, read anew, and the discover shelves. The page waits for both: a row that came later would
+/// push a card with focus down (TvRequestsPage.kt).
+pub fn list(
+    api: Api,
+    memory: &RequestsMemory,
+    arguments: &ViewerArguments,
+) -> Result<RequestsPage, ApiError> {
+    const INCOMPLETE: ApiError =
+        ApiError::Invalid("The server returned incomplete request discovery.");
+    let viewer = memory.viewer(arguments.viewer)?;
+    let (discovery, own) = std::thread::scope(|scope| {
+        let own = scope.spawn(|| own_requests(api, &viewer, true));
+        let discovery = api.get_bytes("/api/v2/requests/discover", &[]);
+        let discovery = discovery.and_then(|answer| read_answer::<Discovery>(&answer));
+        let own = own.join().unwrap_or_else(|panic| resume_unwind(panic));
+        (discovery, own)
+    });
+    viewer.check()?;
+    let own = match own {
+        // Before an error of discover, which a new login may not have.
+        Err(error) if ends_call(&error) => return Err(error),
+        own => own,
+    };
+    let (discovery, own) = (discovery?, own?);
+    let is_complete =
+        |section: &DiscoverSection| section.results.is_some() && !is_blank(section.key.as_deref());
+    let sections = discovery.items.as_ref().ok_or(INCOMPLETE)?;
+    if !sections.0.iter().all(is_complete) {
+        return Err(INCOMPLETE);
+    }
+    Ok(RequestsPage::of(viewer, &own, &discovery))
+}
+
+/// A title that can be requested, and the viewer's own requests as they count or, with `force`, read anew.
+pub fn title(
+    api: Api,
+    memory: &RequestsMemory,
+    arguments: &TitleArguments,
+) -> Result<RequestDetailPage, ApiError> {
+    let viewer = memory.viewer(arguments.viewer)?;
+    let id = TitleId {
+        media_type: arguments.media_type.clone(),
+        tmdb_id: arguments.id,
+    };
+    let media_type = encoded(&id.media_type);
+    let path = format!("/api/v2/requests/detail/{media_type}/{}", id.tmdb_id);
+    let answer = api.get_bytes(&path, &[]);
+    viewer.check()?;
+    let detail: RequestDetail = read_answer(&answer?)?;
+    let is_asked = detail.tmdb_id == Some(id.tmdb_id)
+        && detail.media_type.as_deref() == Some(id.media_type.as_str());
+    if !is_asked || detail.request.is_none() || is_blank(detail.title.as_deref()) {
+        return Err(ApiError::Invalid(
+            "The server returned incomplete request details.",
+        ));
+    }
+    // The title is of use without them (RequestDetailViewModel.kt).
+    unless_ended(own_requests(api, &viewer, arguments.force))?;
+    viewer.check()?;
+    Ok(RequestDetailPage::new(viewer, id, detail))
 }
 
 #[cfg(test)]

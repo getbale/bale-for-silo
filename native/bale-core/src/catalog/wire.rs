@@ -229,10 +229,6 @@ macro_rules! wire_object {
 }
 
 // After the macro it uses.
-#[expect(
-    dead_code,
-    reason = "the next change brings the pages, which use it all"
-)]
 pub mod requests;
 
 wire_object! {

@@ -8,10 +8,12 @@ use serde::{Deserialize, Serialize};
 
 use super::memory::{RequestsMemory, State, TitleId, Viewer, Write};
 use super::own_requests::OwnRequest;
+use super::rules::media_state;
 use crate::api::{Api, ApiError, Problem, Rules, encoded};
 use crate::catalog::wire::requests::{MediaRequest, RequestState};
 use crate::http_request::Failure;
 use crate::page_calls::read_answer;
+use crate::request_presentation::MediaState;
 
 /// How a change went when the call didn't fail.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
@@ -74,19 +76,7 @@ pub struct FollowArguments {
 pub struct Followed {
     outcome: Outcome,
     /// How the title stands now, for the page's edit `request`; None once it isn't followed any more.
-    request: Option<FollowState>,
-}
-
-/// The server's `RequestMediaState` on its way through C#.
-#[derive(Debug, Deserialize, Serialize)]
-pub struct FollowState {
-    pub state: Option<String>,
-    pub status: Option<String>,
-    pub reason: Option<String>,
-    pub requestable: Option<bool>,
-    pub requested_by_viewer: Option<bool>,
-    pub request_id: Option<String>,
-    pub following: bool,
+    request: Option<MediaState>,
 }
 
 pub fn create(
@@ -195,7 +185,7 @@ pub fn follow(
     let request = if arguments.on {
         let answer = api.put_bytes(&path, b"");
         viewer.check()?;
-        Some(FollowState::read(&answer?)?)
+        Some(followed(&answer?)?)
     } else {
         let answer = api.delete(&path);
         viewer.check()?;
@@ -274,28 +264,14 @@ fn problem_code(problem: &Problem) -> Option<&str> {
     problem.kind.as_deref()?.rsplit(['/', ':']).next()
 }
 
-impl FollowState {
-    fn read(answer: &[u8]) -> Result<Self, ApiError> {
-        let RequestState {
-            state,
-            status,
-            reason,
-            requestable,
-            requested_by_viewer,
-            request_id,
-            following,
-        } = read_answer(answer)?;
-        Ok(Self {
-            state,
-            status,
-            reason,
-            requestable,
-            requested_by_viewer,
-            request_id,
-            following: following.ok_or(ApiError::Invalid(
-                "The server returned an incomplete follow response.",
-            ))?,
-        })
+/// The state a follow is answered with, which must say whether the title is followed.
+fn followed(answer: &[u8]) -> Result<MediaState, ApiError> {
+    let state: RequestState = read_answer(answer)?;
+    match state.following {
+        Some(_) => Ok(media_state(&state)),
+        None => Err(ApiError::Invalid(
+            "The server returned an incomplete follow response.",
+        )),
     }
 }
 

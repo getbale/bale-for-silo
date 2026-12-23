@@ -122,7 +122,7 @@ pub struct Record {
 }
 
 /// The fields of the server's `RequestMediaState` these rules read.
-#[derive(Debug, Clone, Default, Deserialize)]
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
 pub struct MediaState {
     pub state: Option<String>,
     pub status: Option<String>,

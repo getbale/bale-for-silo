@@ -221,3 +221,235 @@ fn a_read_for_a_viewer_who_left_ends_and_leaves_nothing() {
     let viewer = memory.viewer(2).unwrap();
     assert!(viewer.state().unwrap().own().is_empty());
 }
+
+fn read_list(server: &TestServer, memory: &RequestsMemory) -> Result<RequestsPage, ApiError> {
+    let arguments = arguments(json!({ "viewer": 1 }));
+    list(api(server, &Stop::default()), memory, &arguments)
+}
+
+/// Answers the read of the own requests with `own` and every other one with `other`.
+fn beside_the_own_list(
+    own: impl Fn() -> Reply + Send + Sync + 'static,
+    other: impl Fn() -> Reply + Send + Sync + 'static,
+) -> TestServer {
+    TestServer::start(move |request| {
+        if request.target.starts_with("/api/v2/requests/mine") {
+            own()
+        } else {
+            other()
+        }
+    })
+}
+
+fn no_requests() -> Reply {
+    ok(json!({ "items": [], "page": { "has_more": false } }))
+}
+
+fn rows(page: &RequestsPage) -> Value {
+    serde_json::from_slice(&page.answer("rows", b"null").unwrap().unwrap()).unwrap()
+}
+
+#[test]
+fn the_list_is_made_of_the_shelves_and_the_own_requests_read_anew() {
+    let shelf = json!({ "key": "new", "title": "New", "results": [{ "media_type": "movie", "tmdb_id": 8 }] });
+    let server = beside_the_own_list(
+        || ok(json!({ "items": [own("a")], "page": { "has_more": false } })),
+        move || ok(json!({ "items": [shelf.clone()], "row_order": [{ "key": "new" }] })),
+    );
+    let memory = RequestsMemory::default();
+    for reads in 1..=2 {
+        let page = read_list(&server, &memory).unwrap();
+        assert_eq!(
+            rows(&page),
+            json!([{ "key": "mine", "cards": 1 }, { "key": "discover:new", "cards": 1 }])
+        );
+        let mut targets: Vec<_> = server.requests().iter().map(|r| r.target.clone()).collect();
+        targets.sort();
+        targets.dedup();
+        assert_eq!(
+            targets,
+            [
+                "/api/v2/requests/discover",
+                "/api/v2/requests/mine?limit=50"
+            ]
+        );
+        assert_eq!(server.requests().len(), 2 * reads);
+    }
+}
+
+#[test]
+fn shelves_that_miss_something_are_refused() {
+    for discovery in [
+        json!({}),
+        json!({ "items": [{ "key": "new" }] }),
+        json!({ "items": [{ "key": " ", "results": [] }] }),
+        json!({ "items": [{ "key": "new", "results": [] }, null] }),
+    ] {
+        let shown = discovery.to_string();
+        let server = beside_the_own_list(no_requests, move || ok(discovery.clone()));
+        let page = read_list(&server, &RequestsMemory::default());
+        let Err(ApiError::Invalid(message)) = page else {
+            panic!("{shown}");
+        };
+        assert_eq!(message, "The server returned incomplete request discovery.");
+    }
+}
+
+#[test]
+fn a_refused_login_counts_before_the_other_reads_error() {
+    let refused = |status| move || Reply::status(status);
+    let status = |own, discovery| {
+        let server = beside_the_own_list(refused(own), refused(discovery));
+        match read_list(&server, &RequestsMemory::default()) {
+            Err(ApiError::Refused(refusal)) => refusal.status,
+            other => panic!("{:?}", other.map(|_| ())),
+        }
+    };
+    assert_eq!(status(401, 404), 401);
+    assert_eq!(status(404, 401), 401);
+    // Else the shelves' error comes first.
+    assert_eq!(status(404, 403), 403);
+    let server = beside_the_own_list(refused(404), || ok(json!({ "items": [] })));
+    let page = read_list(&server, &RequestsMemory::default());
+    assert!(matches!(page, Err(ApiError::Refused(_))));
+}
+
+fn read_title(
+    server: &TestServer,
+    memory: &RequestsMemory,
+    force: bool,
+) -> Result<RequestDetailPage, ApiError> {
+    let arguments = arguments(json!({ "viewer": 1, "type": "movie", "id": 7, "force": force }));
+    title(api(server, &Stop::default()), memory, &arguments)
+}
+
+fn detail() -> Value {
+    json!({ "media_type": "movie", "tmdb_id": 7, "title": "T", "request": { "requestable": true } })
+}
+
+/// What the page's first button says.
+fn button(page: &RequestDetailPage) -> Value {
+    let options = json!({ "days": {}, "submitting": false, "cancelling": false, "alert": null });
+    let drawn = page.answer("draw", options.to_string().as_bytes());
+    let drawn: Value = serde_json::from_slice(&drawn.unwrap().unwrap()).unwrap();
+    drawn["actions"][0]["label"].clone()
+}
+
+#[test]
+fn a_title_comes_with_the_viewers_own_request_for_it() {
+    let server = beside_the_own_list(
+        || ok(json!({ "items": [own("a")], "page": { "has_more": false } })),
+        || ok(detail()),
+    );
+    let memory = RequestsMemory::default();
+    let targets = |from: usize| {
+        let requests = server.requests();
+        let targets = requests[from..].iter().map(|r| r.target.clone());
+        targets.collect::<Vec<_>>()
+    };
+    let page = read_title(&server, &memory, false).unwrap();
+    assert_eq!(button(&page), "Requested · Pending");
+    let (of_title, mine) = (
+        "/api/v2/requests/detail/movie/7",
+        "/api/v2/requests/mine?limit=50",
+    );
+    assert_eq!(targets(0), [of_title, mine]);
+    read_title(&server, &memory, false).unwrap();
+    assert_eq!(targets(2), [of_title]);
+    read_title(&server, &memory, true).unwrap();
+    assert_eq!(targets(3), [of_title, mine]);
+}
+
+#[test]
+fn a_title_does_without_the_own_list_but_not_without_a_login() {
+    let read = |status| {
+        let server = beside_the_own_list(move || Reply::status(status), || ok(detail()));
+        read_title(&server, &RequestsMemory::default(), true)
+    };
+    assert_eq!(button(&read(404).unwrap()), "Request");
+    assert!(matches!(read(401), Err(ApiError::Refused(refusal)) if refusal.status == 401));
+}
+
+#[test]
+fn a_title_that_isnt_the_one_asked_for_is_refused() {
+    for (name, value) in [
+        ("tmdb_id", json!(8)),
+        ("media_type", json!("Movie")),
+        ("title", json!(" ")),
+        ("title", Value::Null),
+        ("request", Value::Null),
+    ] {
+        let mut answer = detail();
+        answer[name] = value;
+        let server = beside_the_own_list(no_requests, move || ok(answer.clone()));
+        let page = read_title(&server, &RequestsMemory::default(), true);
+        let Err(ApiError::Invalid(message)) = page else {
+            panic!("{name}");
+        };
+        assert_eq!(message, "The server returned incomplete request details.");
+        assert_eq!(server.requests().len(), 1);
+    }
+}
+
+#[test]
+fn a_page_read_for_a_viewer_who_left_never_opens() {
+    let memory = Arc::new(RequestsMemory::default());
+    let inner = Arc::clone(&memory);
+    let server = beside_the_own_list(no_requests, move || {
+        inner.viewer(2).unwrap();
+        ok(detail())
+    });
+    let title = read_title(&server, &memory, true);
+    assert!(matches!(title, Err(ApiError::Stopped)));
+    assert_eq!(server.requests().len(), 1);
+    // The next one isn't even sent.
+    let list = read_list(&server, &memory);
+    assert!(matches!(list, Err(ApiError::Stopped)));
+    assert_eq!(server.requests().len(), 1);
+}
+
+#[cfg(feature = "debug-probes")]
+#[test]
+fn the_sample_page_offers_what_its_own_requests_allow() {
+    let page = sample().unwrap();
+    assert_eq!(
+        rows(&page),
+        json!([{ "key": "sample-mine", "cards": 5 }, { "key": "sample-trending", "cards": 4 }])
+    );
+    let card = |row, column| -> Value {
+        let place = json!({ "row": row, "column": column }).to_string();
+        let card = page.answer("card", place.as_bytes());
+        serde_json::from_slice(&card.unwrap().unwrap()).unwrap()
+    };
+    let offers = [0, 1, 2, 3, 4].map(|column| {
+        let card = card(0, column);
+        (card["key"].clone(), card["offer"]["action"].clone())
+    });
+    let expected = [
+        ("p1", json!("cancel")),
+        ("d1", Value::Null),
+        ("f1", json!("remove")),
+        ("a1", Value::Null),
+        ("x1", Value::Null),
+    ];
+    assert_eq!(offers, expected.map(|(key, action)| (json!(key), action)));
+    assert_eq!(card(1, 3)["key"], "t4");
+    let drawing = page.answer("draw", br#"{ "row": null, "cards": {} }"#);
+    let drawing: Value = serde_json::from_slice(&drawing.unwrap().unwrap()).unwrap();
+    let details = |row: usize| -> Vec<Value> {
+        let cards = drawing["rows"][row]["cards"].as_array().unwrap().iter();
+        cards.map(|card| card["hero"]["details"].clone()).collect()
+    };
+    assert_eq!(
+        details(0),
+        [
+            "Requested · Pending",
+            "Downloading",
+            "Request failed · This title is no longer available",
+            "In your library",
+            "Declined",
+        ]
+    );
+    let another = "Requested by another member";
+    assert_eq!(details(1), ["", another, another, "In your library"]);
+}

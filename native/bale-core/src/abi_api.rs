@@ -182,6 +182,16 @@ fn run(session: &ApiSession, start: &Start, stop: &Stop) -> Result<Answer, Faile
 fn requests(api: Api, memory: &RequestsMemory, start: &Start) -> Result<Answer, Failed> {
     match start.call.as_str() {
         "requests.status" => plain(&request_calls::status(api, memory, &arguments(start)?)?),
+        "requests.list" => {
+            let page = request_calls::list(api, memory, &arguments(start)?)?;
+            only_page(Page::Requests(page))
+        }
+        "requests.title" => {
+            let title = request_calls::title(api, memory, &arguments(start)?)?;
+            only_page(Page::RequestTitle(title))
+        }
+        #[cfg(feature = "debug-probes")]
+        "requests.sample" => only_page(Page::Requests(request_calls::sample()?)),
         "requests.create" => plain(&request_calls::create(api, memory, &arguments(start)?)?),
         "requests.cancel" => plain(&request_calls::cancel(api, memory, &arguments(start)?)?),
         "requests.remove" => plain(&request_calls::remove(api, memory, &arguments(start)?)?),

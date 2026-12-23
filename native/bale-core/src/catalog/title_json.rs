@@ -15,7 +15,8 @@ use super::ratings::DisplayRating;
 use super::title::Title;
 use crate::card_overlay::CardOverlayPreferencesData;
 
-use actions::{Action, actions};
+pub use actions::Action;
+use actions::actions;
 pub use sections::{
     CollectionsSection, EXPLORE_COLLECTION_KEY, EpisodesSection, Section, SectionKind, Sections,
     cast_key,
