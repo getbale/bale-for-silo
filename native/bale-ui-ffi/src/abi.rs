@@ -41,7 +41,7 @@ use ui::win::calendar_day::{
 use ui::win::calendar_picker::{Picker, PickerCell, Shade};
 use ui::win::detail::{
     self, ActionItem, ActionKind, DetailView, Event as DetailEvent, Page as DetailPage,
-    Section as DetailSection, SectionCard, SectionShape, State as DetailState,
+    SectionCard, State as DetailState,
 };
 use ui::win::grid::{
     self, Control, Event, GridView, Header, Item, Letters, More, Person, PersonItem,
@@ -86,7 +86,7 @@ use windows_numerics::Vector3;
 
 use crate::Reply;
 use crate::art_json::{parse_art, parse_landing_art, parse_title_art};
-use crate::detail_json::{card_mark, season_tab};
+use crate::detail_json::{self, card_mark};
 use crate::look::parse_look;
 #[cfg(feature = "debug-probes")]
 use crate::reply;
@@ -1698,28 +1698,6 @@ fn parse_detail(json: &str) -> Option<DetailPage> {
     let sections = list("sections")?
         .iter()
         .map(|section| {
-            let shape = match section.get("shape").and_then(Value::as_str) {
-                Some("poster") | None => SectionShape::Poster,
-                Some("wide") => SectionShape::Wide,
-                Some("cast") => SectionShape::Cast,
-                Some("facts") => SectionShape::Facts,
-                Some(_) => return None,
-            };
-            let facts = section
-                .get("facts")
-                .and_then(Value::as_array)
-                .map(|facts| {
-                    facts
-                        .iter()
-                        .map(|fact| {
-                            Some((
-                                fact.get("label")?.as_str()?.to_owned(),
-                                fact.get("value")?.as_str()?.to_owned(),
-                            ))
-                        })
-                        .collect::<Option<Vec<_>>>()
-                })
-                .unwrap_or(Some(Vec::new()))?;
             let cards = section
                 .get("cards")
                 .and_then(Value::as_array)
@@ -1754,44 +1732,7 @@ fn parse_detail(json: &str) -> Option<DetailPage> {
                     })
                 })
                 .collect::<Option<Vec<_>>>()?;
-            Some(DetailSection {
-                kind: section
-                    .get("kind")
-                    .and_then(Value::as_str)
-                    .map(str::to_owned),
-                title: section.get("title")?.as_str()?.to_owned(),
-                count: section
-                    .get("count")
-                    .and_then(Value::as_str)
-                    .map(str::to_owned),
-                shape,
-                cards,
-                facts,
-                tabs: section
-                    .get("tabs")
-                    .and_then(Value::as_array)
-                    .map(|tabs| tabs.iter().map(season_tab).collect::<Option<Vec<_>>>())
-                    .unwrap_or(Some(Vec::new()))?,
-                selected: section.get("selected").and_then(Value::as_u64).unwrap_or(0) as usize,
-                remember: section
-                    .get("remember")
-                    .and_then(Value::as_u64)
-                    .map(|c| c as usize),
-                skeletons: (
-                    section
-                        .get("skeletons_before")
-                        .and_then(Value::as_u64)
-                        .unwrap_or(0) as usize,
-                    section
-                        .get("skeletons_after")
-                        .and_then(Value::as_u64)
-                        .unwrap_or(0) as usize,
-                ),
-                remember_slot: section
-                    .get("remember_slot")
-                    .and_then(Value::as_u64)
-                    .map(|c| c as usize),
-            })
+            detail_json::section(section, cards)
         })
         .collect::<Option<Vec<_>>>()?;
     Some(DetailPage {

@@ -2,7 +2,46 @@
 
 use serde_json::Value;
 use ui::card::Mark;
-use ui::detail_page::SeasonTab;
+use ui::detail_page::{SeasonTab, Section, SectionCard, SectionShape};
+
+/// A section with its `cards`, which the caller reads. `None` without a title, and for a shape, a fact or a tab that
+/// can't be shown.
+pub fn section(section: &Value, cards: Vec<SectionCard>) -> Option<Section> {
+    let text = |key: &str| section.get(key).and_then(Value::as_str);
+    let index = |key: &str| section.get(key).and_then(Value::as_u64).map(|n| n as usize);
+    let list = |key: &str| {
+        let list = section.get(key).and_then(Value::as_array);
+        list.map_or(&[][..], Vec::as_slice).iter()
+    };
+    Some(Section {
+        kind: text("kind").map(str::to_owned),
+        title: text("title")?.to_owned(),
+        count: text("count").map(str::to_owned),
+        shape: match text("shape") {
+            Some("poster") | None => SectionShape::Poster,
+            Some("wide") => SectionShape::Wide,
+            Some("cast") => SectionShape::Cast,
+            Some("facts") => SectionShape::Facts,
+            Some(_) => return None,
+        },
+        cards,
+        facts: list("facts").map(fact).collect::<Option<_>>()?,
+        tabs: list("tabs").map(season_tab).collect::<Option<_>>()?,
+        selected: index("selected").unwrap_or(0),
+        remember: index("remember"),
+        remember_slot: index("remember_slot"),
+        skeletons: (
+            index("skeletons_before").unwrap_or(0),
+            index("skeletons_after").unwrap_or(0),
+        ),
+    })
+}
+
+/// A row of the Details facts: its label and value.
+fn fact(fact: &Value) -> Option<(String, String)> {
+    let text = |key: &str| Some(fact.get(key)?.as_str()?.to_owned());
+    Some((text("label")?, text("value")?))
+}
 
 /// What `card` of the row `section` carries on its picture (ui-components.md "Watched mark", "Play sign"): every card of
 /// a row with `play_sign` that sign, a watched episode (a card with a `season`) the check.
@@ -33,6 +72,69 @@ pub fn season_tab(tab: &Value) -> Option<SeasonTab> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn a_section_reads_every_member_and_needs_only_a_title() {
+        let cards = vec![SectionCard::default(); 3];
+        let episodes = json!({
+            "kind": "episodes", "title": "Episodes", "count": "3", "shape": "wide",
+            "tabs": [{"name": "Season 1"}, {"name": "Season 2"}], "selected": 1,
+            "remember": 2, "remember_slot": 1, "skeletons_before": 4, "skeletons_after": 5,
+        });
+        let tab = |name: &str| SeasonTab {
+            name: name.into(),
+            ..SeasonTab::default()
+        };
+        assert_eq!(
+            section(&episodes, cards.clone()),
+            Some(Section {
+                kind: Some("episodes".into()),
+                title: "Episodes".into(),
+                count: Some("3".into()),
+                shape: SectionShape::Wide,
+                cards,
+                facts: Vec::new(),
+                tabs: vec![tab("Season 1"), tab("Season 2")],
+                selected: 1,
+                remember: Some(2),
+                remember_slot: Some(1),
+                skeletons: (4, 5),
+            })
+        );
+        let bare = Section {
+            title: "Related".into(),
+            ..Section::default()
+        };
+        assert_eq!(
+            section(&json!({"title": "Related"}), Vec::new()),
+            Some(bare)
+        );
+        assert_eq!(section(&json!({"shape": "wide"}), Vec::new()), None);
+    }
+
+    #[test]
+    fn a_section_with_a_shape_a_fact_or_a_tab_it_cannot_show_is_refused() {
+        let read = |section_json: Value| section(&section_json, Vec::new());
+        for (shape, read_as) in [
+            ("poster", SectionShape::Poster),
+            ("wide", SectionShape::Wide),
+            ("cast", SectionShape::Cast),
+            ("facts", SectionShape::Facts),
+        ] {
+            let section = read(json!({"title": "t", "shape": shape})).unwrap();
+            assert_eq!(section.shape, read_as);
+        }
+        assert_eq!(read(json!({"title": "t", "shape": "circle"})), None);
+        let facts = |facts: Value| read(json!({"title": "t", "shape": "facts", "facts": facts}));
+        assert_eq!(
+            facts(json!([{"label": "Director", "value": "A"}]))
+                .unwrap()
+                .facts,
+            [("Director".to_owned(), "A".to_owned())]
+        );
+        assert_eq!(facts(json!([{"label": "Director"}])), None);
+        assert_eq!(read(json!({"title": "t", "tabs": [{"count": "8"}]})), None);
+    }
 
     #[test]
     fn a_watched_episode_gets_the_check_and_no_other_card_does() {
