@@ -26,7 +26,11 @@ public sealed partial class PlayerPage
         public PlaybackMedia Transport { get; set; }
         public CancellationTokenSource Cancellation { get; }
         public CancellationToken Token { get; }
-        public double StartPosition { get; set; }
+        public double StartPosition => Start.Place;
+        /// <summary>Where the mount plays from, and the keyframes near it that will do.</summary>
+        public PlaybackStartWindow Start { get; set; }
+        /// <summary>The source itself opens where the mount plays, a forward-only stream always: nobody has to seek there.</summary>
+        public bool OpensAtStart { get => field || Progressive is not null; set; }
         public bool StartPaused { get; set; }
         public TaskCompletionSource<bool> Opening { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public bool Opened { get; set; }
@@ -207,7 +211,7 @@ public sealed partial class PlayerPage
 #endif
             new Mount(transport, attempt.Cancellation.Token)
         {
-            StartPosition = playerStart,
+            Start = StartWindow(attempt, playerStart),
             StartPaused = paused,
             StartBudget = NewStartBudget(),
 #if DEBUG_SERVER
@@ -324,10 +328,10 @@ public sealed partial class PlayerPage
 #if DEBUG_SERVER
                 var prefetch = media.Route.UseFfmpeg ? attempt.FfmpegTuning.Prefetch ?? RustRangeStream.DefaultPrefetchBlocks
                     : RustRangeStream.DefaultPrefetchBlocks;
-                media.Stream = await OpenStepAsync(transport.OpenNativeStreamAsync(media.Token, prefetch, playerStart), media.Token);
+                media.Stream = await OpenStepAsync(transport.OpenNativeStreamAsync(media.Token, prefetch, media.Start.To), media.Token);
 #else
                 // Rust reads (docs/rust-port.md, slice 7) never wait on the GC.
-                media.Stream = await OpenStepAsync(transport.OpenNativeStreamAsync(media.Token, startSeconds: playerStart), media.Token);
+                media.Stream = await OpenStepAsync(transport.OpenNativeStreamAsync(media.Token, startSeconds: media.Start.To), media.Token);
 #endif
             }
             media.Token.ThrowIfCancellationRequested();
@@ -404,6 +408,14 @@ public sealed partial class PlayerPage
                 // The engine gives FFmpegInteropX no MediaPlayer session; wrapper bale.30's opt-in FastSeek lands on
                 // the keyframe without one (reported via SetActualStartPosition).
                 if (engineSource) config.FFmpegOptions["bale_fast_seek_without_session"] = "1";
+                if (engineSource && media.Progressive is null && playerStart > 0)
+                {
+                    FfmpegSource.ApplyStart(config, media.Start);
+                    media.OpensAtStart = true;
+#if DEBUG_SERVER
+                    media.OpensAtStart = FfmpegSource.ApplyOpenAt(config, attempt.FfmpegTuning.OpenAt);
+#endif
+                }
                 // Open a direct play on its planned audio: a switch right after open hits a wrapper re-seek loop (12-08).
                 // A debug play-url has no catalog (OpenOrdinal is null) and keeps FFmpeg's best stream.
                 {
@@ -781,9 +793,8 @@ public sealed partial class PlayerPage
         // Before the open: the engine pulls its preroll samples while it opens. Its clock follows the open.
         AttachEngineFrameDelivery(attempt, media, engine);
 #endif
-        // Forward-only mounts open where they play (player 0); seekable ones at the mount's start.
         var opened = await engine.OpenAsync(source, type, canSeek: media.Progressive is null,
-            start: media.Progressive is null ? media.StartPosition : 0, target: target);
+            start: media.OpensAtStart ? 0 : media.StartPosition, target: target);
         foreach (var line in engine.Report.Split('\n', StringSplitOptions.RemoveEmptyEntries)) Log.Info("engine: " + line);
 #if DEBUG_SERVER
         if (opened && ReferenceEquals(attempt.Media, media) && media.FrameDelivery is NativeFrameDelivery frames)
@@ -954,9 +965,9 @@ public sealed partial class PlayerPage
             if (RecoverEmbeddedSubtitle(attempt, media)) return;
             // TvVideoPlaybackStarter.kt's player coordinate may be zero on reanchored HLS even
             // when the source is minutes into the title. Set it once, only after native opening.
-            // A forward-only progressive input cannot seek: it plays from its origin (player 0).
-            // Forward-only mounts (progressive remux, HLS through FFmpeg) already open where they play.
-            if (media.Progressive is null) sender.PlaybackSession.Position = TimeSpan.FromSeconds(media.StartPosition);
+            // Not on a source that opens there: a forward-only one (progressive remux, HLS through FFmpeg) can't seek, and
+            // another may have found a better place near it.
+            if (!media.OpensAtStart) sender.PlaybackSession.Position = TimeSpan.FromSeconds(media.StartPosition);
             media.Opened = true;
             Log.Info("player: opened");
             // A pick made in the player is the viewer's choice once a plan that plays it opens: the track change's own

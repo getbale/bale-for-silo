@@ -1,4 +1,5 @@
 using Bale.Core.Playback;
+using Bale.Xbox.Services;
 
 namespace Bale.Xbox;
 
@@ -22,7 +23,7 @@ public sealed partial class PlayerPage
         var transport = attempt.Client.Playback.OpenMedia(attempt.Plan!);
         if (transport.IsHls || transport.IsProgressive) return;
         attempt.EarlyStream = new(attempt.Plan!, playerStart, transport,
-            transport.OpenNativeStreamAsync(attempt.Cancellation.Token, startSeconds: playerStart));
+            transport.OpenNativeStreamAsync(attempt.Cancellation.Token, startSeconds: StartWindow(attempt, playerStart).To));
     }
 
     /// <summary>The attempt's early stream if this mount is the one it was opened for. Any other mount closes it.</summary>
@@ -38,5 +39,15 @@ public sealed partial class PlayerPage
         if (attempt.EarlyStream is not { } early) return;
         attempt.EarlyStream = null;
         Abandon(early.Opening);
+    }
+
+    /// <summary>Where a mount at <paramref name="playerStart"/> opens. Only the attempt's resume may do so beside its place.</summary>
+    private static PlaybackStartWindow StartWindow(Attempt attempt, double playerStart)
+    {
+        var resume = attempt.ResumesAt == playerStart;
+#if DEBUG_SERVER
+        resume = attempt.FfmpegTuning.OpenAt switch { DebugOpenAt.Window => true, DebugOpenAt.Exact => false, _ => resume };
+#endif
+        return resume ? PlaybackStartWindow.Resume(playerStart) : PlaybackStartWindow.Exact(playerStart);
     }
 }

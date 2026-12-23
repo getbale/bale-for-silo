@@ -46,4 +46,8 @@ public static class PlaybackStartPosition
         var position = ResolveRequestPosition(overridePosition, detailPosition);
         return position is { } p ? ApplyResumeRewind(p, IsExplicitStartOver(overridePosition), rewindSeconds) : null;
     }
+
+    /// <summary>Whether <paramref name="start"/> (<see cref="ForStartRequest"/>) is a resume that starts earlier than the viewer stopped.</summary>
+    public static bool Rewinds(double? overridePosition, double? detailPosition, double? start) =>
+        overridePosition is null && start < detailPosition;
 }

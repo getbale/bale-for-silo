@@ -125,7 +125,7 @@ public sealed partial class PlayerPage
             // A forward-only mount (progressive remux, HLS through FFmpeg) already opens where it plays,
             // on a clock that starts at 0 there; only seekable sources take the start position
             // (as OnMediaOpened does for MediaPlayer).
-            var start = media.Progressive is null ? media.StartPosition : 0;
+            var start = media.OpensAtStart ? 0 : media.StartPosition;
             var paused = media.StartPaused;
             if (media.FfmpegSource is { } ffmpeg)
             {

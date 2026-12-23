@@ -38,6 +38,22 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
     }
 
     [Fact]
+    public void OpenAtTakesFourWaysOrDefault()
+    {
+        foreach (var (value, way) in new[] { ("window", DebugOpenAt.Window), ("exact", DebugOpenAt.Exact), ("seek", DebugOpenAt.Seek), ("off", DebugOpenAt.Off) })
+        {
+            Assert.True(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["openat"] = value }, out var set));
+            Assert.Equal(way, set.OpenAt);
+            Assert.EndsWith(" openat=" + value, set.Description);
+        }
+        foreach (var invalid in new[] { "on", "", "0", "1", "Window", "exact,off" })
+            Assert.False(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["openat"] = invalid }, out _));
+        Assert.True(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["openat"] = "default" }, out var cleared));
+        Assert.Null(cleared.OpenAt);
+        Assert.Contains("[openat=window|exact|seek|off|default]", DebugFfmpegInputTuning.Usage);
+    }
+
+    [Fact]
     public void DecoderPoolTakesStreamFfmpegOrDefaultAndReachesTheWrapperOption()
     {
         Assert.True(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["pool"] = "stream" }, out var stream));

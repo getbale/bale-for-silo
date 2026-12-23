@@ -133,6 +133,32 @@ internal static class FfmpegSource
     }
 
     /// <summary>
+    /// The source opens where the mount plays (wrapper bale.146), before it gives its first picture. Otherwise the engine first
+    /// reads and shows itself the film's beginning, and then jumps.
+    /// </summary>
+    internal static void ApplyStart(MediaSourceConfig config, PlaybackStartWindow start)
+    {
+        // Software video lands on a keyframe wherever it goes (Configuration): any before the place will do. 0 would mean unset.
+        var from = config.General.FastSeek ? 0.001 : start.From;
+        config.FFmpegOptions["bale_start_ms"] = Milliseconds(start.Place);
+        config.FFmpegOptions["bale_start_from_ms"] = Milliseconds(from);
+        config.FFmpegOptions["bale_start_to_ms"] = Milliseconds(start.To);
+
+        static string Milliseconds(double seconds) => Math.Round(seconds * 1000).ToString("0", CultureInfo.InvariantCulture);
+    }
+
+#if DEBUG_SERVER
+    /// <summary>ffmpeg-tune openat=, after <see cref="ApplyStart"/>. False: the player has to seek to its start.</summary>
+    internal static bool ApplyOpenAt(MediaSourceConfig config, DebugOpenAt? way)
+    {
+        if (way == DebugOpenAt.Seek) config.FFmpegOptions["bale_start_mode"] = "1";
+        if (way == DebugOpenAt.Off)
+            foreach (var key in new[] { "bale_start_ms", "bale_start_from_ms", "bale_start_to_ms" }) config.FFmpegOptions.Remove(key);
+        return way is not (DebugOpenAt.Seek or DebugOpenAt.Off);
+    }
+#endif
+
+    /// <summary>
     /// Settings › Playback › SDR Brightness (owner, 2026-11-24): the SDR white the console tone map maps HDR to on an SDR TV,
     /// the same for Bale's stage and rav1g's display pass (fork key <c>bale_tonemap_white_nits</c>, wrapper bale.77). Only on
     /// mounts that configure that tone map (<c>bale_tonemap</c>: the stage route, HDR or the SDR downscale, and the rav1g

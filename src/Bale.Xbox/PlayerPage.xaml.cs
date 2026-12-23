@@ -69,6 +69,8 @@ public sealed partial class PlayerPage : Page, IBackHandler
         /// <summary>The SDR downscale stage failed once: later mounts of this attempt use the system decoder.</summary>
         public bool SdrDownscaleDeclined { get; set; }
         public double Position { get; set; }
+        /// <summary>The player second at which the film goes on where the viewer left it, less the rewind. Null for any other start.</summary>
+        public double? ResumesAt { get; set; }
         /// <summary>
         /// A skip reached the end of the file and ended playback there (PlayerPage.SkipMarkers.cs EndAtSkip): the source
         /// time it ended at, which every position read reports from then on, wherever the paused player sits.
@@ -325,6 +327,8 @@ public sealed partial class PlayerPage : Page, IBackHandler
                 try
                 {
                     var playerStart = PlaybackProgressive.MountPlayerStart(attempt.Plan, timeline.PlayerStart(request.OverridePosition));
+                    if (PlaybackStartPosition.Rewinds(request.OverridePosition, request.Detail.PlaybackPositionSeconds, startPosition))
+                        attempt.ResumesAt = playerStart;
                     OpenStreamEarly(attempt, playerStart);
                     await MountPlanAsync(attempt, playerStart, paused: request.StartPaused);
                 }

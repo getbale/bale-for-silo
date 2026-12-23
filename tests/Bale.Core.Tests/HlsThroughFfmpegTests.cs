@@ -30,7 +30,7 @@ public sealed class HlsThroughFfmpegTests
         Assert.DoesNotContain("HlsReaderRefused", media);
         Assert.Contains("var hls = await OpenStepAsync(transport.OpenNativeHlsAsync(playerStart, media.Token), media.Token);", media);
         Assert.Contains("transport.StartPlayerClockAt(hls.SegmentStartSeconds);", media);
-        Assert.Contains("if (media.Progressive is null) sender.PlaybackSession.Position", media);
+        Assert.Contains("if (!media.OpensAtStart) sender.PlaybackSession.Position", media);
         Assert.Contains("hlsThroughFfmpeg: attempt.HlsThroughFfmpeg", media);
         var seek = Read("PlayerPage.Seek.cs.txt");
         Assert.Contains("var remount = forwardHls && request.CanSeekInMount(attempt.Plan!, isHls: true, canSeek: true);", seek);

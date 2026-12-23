@@ -186,7 +186,12 @@ impl Session {
         };
         match result {
             Ok((engine, engine_ex, width, height)) => {
-                let _ = writeln!(report, "Session: open, {width}x{height}, start {start:.3}s");
+                // SAFETY: live engine.
+                let at = unsafe { engine.GetCurrentTime() };
+                let _ = writeln!(
+                    report,
+                    "Session: open, {width}x{height}, start {start:.3}s, at {at:.3}s"
+                );
                 let session = Box::new(Session {
                     inner: Mutex::new(Inner {
                         engine,
