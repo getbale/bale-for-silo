@@ -115,7 +115,7 @@ impl Show {
         may_fail.extend(["similar", "collections", "art"].map(str::to_owned));
         if !changes {
             may_fail.extend(["title s", "seasons", "state"].map(str::to_owned));
-            may_fail.extend(show.ids().iter().map(|id| format!("episode {id}")));
+            may_fail.extend(show.ids().iter().map(|id| format!("title {id}")));
         }
         let failing = may_fail.into_iter().filter(|_| random.one_in(8));
         show.failing = failing.collect();
@@ -199,7 +199,8 @@ impl Show {
         let what = read["what"].as_str().unwrap();
         let id = read["id"].as_str().unwrap_or_default();
         let name = match what {
-            "title" | "episode" => format!("{what} {id}"),
+            // The page may have opened with this episode.
+            "title" | "episode" => format!("title {id}"),
             "episodes" => format!("{what} {}", read["season"]),
             _ => what.to_owned(),
         };
@@ -220,7 +221,7 @@ impl Show {
             }
             "state" => {
                 // One part that fails fails it all.
-                let playing = read["playing"].as_str().map(|id| format!("episode {id}"));
+                let playing = read["playing"].as_str().map(|id| format!("title {id}"));
                 if playing.is_some_and(|own| self.failing.contains(&own)) {
                     return None;
                 }
