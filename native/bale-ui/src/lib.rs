@@ -18,6 +18,7 @@ pub mod detail;
 pub mod detail_event;
 pub mod detail_loading;
 pub mod detail_page;
+pub mod detail_place;
 pub mod detail_rows;
 pub mod dialog;
 pub mod edit;

@@ -40,14 +40,15 @@ use super::system::{GpuMemory, Memory, UiThread};
 use super::text::{Font, Text};
 use crate::card::BadgeStyle;
 use crate::card_art::CardArtLook;
-use crate::detail::{Detail, Move, Section as ModelSection, Zone, without_content};
+use crate::detail::{Detail, Move, Zone, without_content};
 use crate::detail_event::Subject;
 use crate::detail_loading::{LoadingShape, episodes, skeleton};
 pub use crate::detail_page::{
     ActionItem, ActionKind, SeasonTab, Section, SectionCard, SectionShape, lead,
 };
 use crate::detail_page::{LogoDecode, LogoWait, focusable_kinds};
-use crate::detail_rows::{art_top, card_left, model_section, rail_height, slots, tab_height};
+use crate::detail_place::place_rows;
+use crate::detail_rows::{art_top, card_left, rail_height, slots, tab_height};
 use crate::input::Action;
 use crate::layout::{Layout, XBOX, color, scale_for, timing};
 use crate::log;
@@ -418,17 +419,8 @@ impl DetailView {
         let layout = Layout::new(XBOX);
         self.model.set_synopsis(!page.hero.synopsis.is_empty());
         self.model.set_actions(&focusable_kinds(&page.actions));
-        let sections: Vec<ModelSection> = page
-            .sections
-            .iter()
-            .map(|s| model_section(&layout, s, section_height(&self.gfx, &layout, s)))
-            .collect();
-        self.model.set_sections(&sections);
-        for (index, s) in page.sections.iter().enumerate() {
-            if let Some(column) = s.remember {
-                self.model.remember(index, column, s.remember_slot);
-            }
-        }
+        let height = |section: &Section| section_height(&self.gfx, &layout, section);
+        place_rows(&mut self.model, &layout, &page.sections, height);
         if let Some((section, column)) = focus {
             self.model.focus_card(section, column);
         }

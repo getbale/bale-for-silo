@@ -195,6 +195,8 @@
 //!   known: the "series" skeleton's pill and cards, in the same places, where the tabs and the cards then come. It has
 //!   no heading and takes no focus. A section with `"empty": text`, tabs and no cards says the text where its cards would
 //!   start (and shows no skeleton cards); the row keeps its height and only its tabs take focus.
+//! - "remember" and "remember_slot" (ABI 9) are any section's, in the page's first drawing as in every other. A section
+//!   that differs in nothing else keeps its visuals and moves to the place (ABI 61: it was drawn again).
 //! - `bale_ui_detail_picture(handle, key, path, cached)` as the grid's; `bale_ui_detail_focus_action(handle, index)`.
 //! - ABI 9: `bale_ui_detail_set_top(handle, json)`: the hero and the actions alone, from `bale_ui_detail_set`'s shape
 //!   (its sections ignored); a section's "remember_slot" puts the remembered card in that visible slot once, and
