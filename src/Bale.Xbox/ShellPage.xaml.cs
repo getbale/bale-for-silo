@@ -132,7 +132,9 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
             return;
         }
 
+        // A new session (this page is cached for good): what the last one would have returned to is gone, too.
         _settingsReturnHome = false;
+        _personalReturnToProfile = false;
         ShowProfileHeader();
 
         _rootTabs.Clear();
