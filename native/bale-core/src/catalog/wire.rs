@@ -325,9 +325,11 @@ wire_object! {
 }
 
 wire_object! {
-    /// GET /catalog (`CatalogItemCollection`).
+    /// GET /catalog, POST /catalog/query (`CatalogBrowseCollection`) and GET /history.
     CatalogPage {
         items = "items": Vec<CatalogItem>,
+        total = "total": i64,
+        total_exact = "total_exact": bool,
         page = "page": PagePosition,
     }
 }

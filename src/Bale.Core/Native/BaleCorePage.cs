@@ -41,6 +41,10 @@ internal sealed unsafe class BaleCorePage : SafeHandleZeroOrMinusOneIsInvalid
     public BaleCoreBuffer Landing(PageLandingOptions options) =>
         Ask("landing", JsonSerializer.SerializeToUtf8Bytes(options, BaleCoreJson.Default.PageLandingOptions));
 
+    /// <summary>What bale_ui_grid_set_items reads, in Rust's own buffer: dispose it after handing it on.</summary>
+    public BaleCoreBuffer Grid(PageGridOptions options) =>
+        Ask("grid", JsonSerializer.SerializeToUtf8Bytes(options, BaleCoreJson.Default.PageGridOptions));
+
     /// <summary>The cards' original languages, whose names <see cref="PageLandingOptions.LanguageNames"/> takes.</summary>
     public string[] Languages() => Ask("languages", "null"u8, BaleCoreJson.Default.StringArray)!;
 
@@ -67,6 +71,9 @@ internal sealed unsafe class BaleCorePage : SafeHandleZeroOrMinusOneIsInvalid
     /// <summary>A new page without the card at this place in its progress rows (<see cref="HomeCardDismissal"/>).</summary>
     public BaleCorePage WithoutDismissed(int row, int column) =>
         Edit("dismiss", null, JsonSerializer.SerializeToUtf8Bytes(new PagePosition(row, column), BaleCoreJson.Default.PagePosition));
+
+    /// <summary>A new page with a grid's cards, then those of its next page that it doesn't have yet.</summary>
+    public BaleCorePage WithAppended(BaleCorePage next) => Edit("append", next, "null"u8);
 
     protected override bool ReleaseHandle()
     {
@@ -216,6 +223,12 @@ internal sealed record PageDiscoverOptions(string Server);
 /// <param name="LanguageNames">Language code to its name on screen, for the original-language badge; a code that isn't here shows itself.</param>
 internal sealed record PageLandingOptions(CardOverlayPreferencesDto? Preferences, double PosterWidth, double WideWidth, double RasterScale,
     IReadOnlyDictionary<string, PageRowFocus> Remembered, IReadOnlyDictionary<string, string> LanguageNames);
+
+/// <param name="From">The cards before this one are on screen already.</param>
+/// <param name="Preferences">Null: no badges.</param>
+/// <param name="LanguageNames">As in <see cref="PageLandingOptions"/>.</param>
+internal sealed record PageGridOptions(int From, CardOverlayPreferencesDto? Preferences, double PosterWidth, double RasterScale,
+    IReadOnlyDictionary<string, string> LanguageNames);
 
 /// <param name="Key">The card's identity (<see cref="BrowseReturnTarget.ItemId"/>); null for the first card.</param>
 internal sealed record PageRowFocus(string? Key, int Slot);

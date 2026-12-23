@@ -67,6 +67,7 @@ pub mod focus_router;
 pub mod formatting;
 #[cfg(any(test, feature = "debug-probes"))]
 pub mod frames;
+mod grid_calls;
 pub mod hardware;
 pub mod hls;
 pub mod home_events;
@@ -86,6 +87,7 @@ pub mod media_fault;
 pub mod meters;
 pub mod models;
 pub mod outage_budget;
+mod page_calls;
 pub mod pgs_schedule;
 mod pictures;
 pub mod playback_closed_captions;

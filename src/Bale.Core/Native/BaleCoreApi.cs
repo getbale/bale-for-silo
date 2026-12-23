@@ -99,6 +99,8 @@ internal sealed class BaleCoreApi : IDisposable
             Type = failure.Type, Title = failure.Title, Detail = failure.Detail,
         },
         "unreadable" => new JsonException("The server's answer could not be read."),
+        "invalid" => new InvalidDataException(failure.Message),
+        "other_query" => new InvalidOperationException("The query changed. Reload from the first page."),
         _ => new BaleCoreException(failure.Message ?? failure.Error),
     };
 
@@ -201,6 +203,7 @@ internal sealed record BaleCoreApiFailure(string Error, uint? Failure = null, in
 [JsonSerializable(typeof(BaleCoreApiFailure))]
 [JsonSerializable(typeof(ArtworkSettings))]
 [JsonSerializable(typeof(LandingAnswer))]
+[JsonSerializable(typeof(GridAnswer))]
 internal sealed partial class BaleCoreApiJson : JsonSerializerContext;
 
 /// <summary>The call <c>settings.artwork</c> (artwork_settings.rs).</summary>
@@ -213,3 +216,10 @@ internal sealed record ArtworkSettings(bool? TitleArt, string EpisodeImages);
 /// <param name="Unchanged">The page of the digest that was sent is still right, and there is no new one.</param>
 /// <param name="TitleArt">As in <see cref="ArtworkSettings"/>; only from Home, like <paramref name="EpisodeImages"/>.</param>
 internal sealed record LandingAnswer(string Digest, bool Unchanged, bool Incomplete, bool? TitleArt = null, string? EpisodeImages = null);
+
+/// <summary>The call <c>grid.page</c> (grid_calls.rs). Its cards are in the page that comes with it.</summary>
+/// <param name="Next">What the next read hands back unchanged; null at the end.</param>
+/// <param name="Total">Null when a library doesn't say.</param>
+/// <param name="LibraryHasItems">Only for a library's empty first page: whether its filter hides titles.</param>
+/// <param name="Digest">As in <see cref="LandingAnswer"/>, like <paramref name="Unchanged"/>.</param>
+internal sealed record GridAnswer(JsonElement? Next, long? Total, bool TotalExact, bool? LibraryHasItems, string Digest, bool Unchanged);

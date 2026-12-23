@@ -1,5 +1,6 @@
-//! The edits of a landing page. Each makes new rows that share every untouched card with the old ones.
+//! The edits of a page. Each makes new rows that share every untouched card with the old ones.
 
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use serde::Deserialize;
@@ -120,6 +121,23 @@ pub fn dismiss(rows: &[Row], at: Position) -> Vec<Row> {
     }
     rows.retain(|row| !row.cards.is_empty());
     rows
+}
+
+/// A grid's row with the cards of its `next` page that it doesn't have yet (`CatalogGrid::apply`).
+pub fn append(rows: &[Row], next: &[Row]) -> Vec<Row> {
+    let Some(more) = next.first() else {
+        return rows.to_vec();
+    };
+    let Some(row) = rows.first() else {
+        return next.to_vec();
+    };
+    let ids: HashSet<&str> = row.cards.iter().map(|card| &*card.content_id).collect();
+    let new = |card: &&Arc<Card>| !ids.contains(&*card.content_id);
+    let new = more.cards.iter().filter(new);
+    vec![Row {
+        cards: row.cards.iter().chain(new).cloned().collect(),
+        ..Row::clone(row)
+    }]
 }
 
 fn present(id: Option<&str>) -> Option<&str> {

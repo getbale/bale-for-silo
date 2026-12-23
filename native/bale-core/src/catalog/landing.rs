@@ -1,4 +1,4 @@
-//! A landing page (Home, a library's Recommended, For You): its rows and the questions about them.
+//! A page's rows and the questions about them: a landing (Home, a library's Recommended, For You) or a grid.
 
 use std::collections::{HashMap, HashSet};
 
@@ -7,6 +7,7 @@ use serde_json::Value;
 
 use super::card::Card;
 use super::edits;
+use super::grid_json::{GridOptions, grid_json};
 use super::landing_json::{LandingOptions, landing_json};
 use super::rows::Row;
 use crate::rail::focus::{self, ReturnTarget, resolve_return};
@@ -48,9 +49,19 @@ struct PictureKeys {
     keys: Vec<String>,
 }
 
+/// How the rows are drawn.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Layout {
+    /// A landing's rows, each a rail, under the focused card's hero.
+    Rows,
+    /// The cards of the only row, line after line.
+    Grid,
+}
+
 #[derive(Debug)]
 pub struct Landing {
     pub rows: Vec<Row>,
+    pub layout: Layout,
 }
 
 impl Landing {
@@ -72,6 +83,9 @@ impl Landing {
             }),
             "landing" => answer(name, input, |options: LandingOptions| {
                 landing_json(&self.rows, &options)
+            }),
+            "grid" => answer(name, input, |options: GridOptions| {
+                grid_json(&self.rows, false, &options)
             }),
             "languages" => answer(name, input, |(): ()| self.languages()),
             "pictures" => answer(name, input, |asked: PictureKeys| self.pictures(&asked.keys)),
@@ -98,10 +112,19 @@ impl Landing {
                 }
                 None => Err(format!("{name} needs a page to take cards from")),
             },
+            "append" => match other {
+                Some(other) if self.layout == Layout::Grid && other.layout == Layout::Grid => {
+                    Ok(edits::append(rows, &other.rows))
+                }
+                _ => Err(format!("{name} needs two pages of a grid")),
+            },
             "dismiss" => argument(name, input).map(|at| edits::dismiss(rows, at)),
             _ => return None,
         };
-        Some(edited.map(|rows| Self { rows }))
+        Some(edited.map(|rows| Self {
+            rows,
+            layout: self.layout,
+        }))
     }
 
     /// The original languages of the cards, each code once.
@@ -119,12 +142,16 @@ impl Landing {
         let addresses: HashMap<&str, &str> = self
             .cards()
             .flat_map(|card| {
+                // A grid draws nothing else of a card.
+                if self.layout != Layout::Rows {
+                    return [card.image.as_ref(), None, None, None, None];
+                }
                 let (art, poster) = match &card.art {
                     Some(art) => (Some(&art.address), art.poster.as_ref()),
                     None => (None, None),
                 };
-                let hero = [card.logo.as_ref(), card.backdrop.as_ref()];
-                [card.image.as_ref(), art, poster].into_iter().chain(hero)
+                let (logo, backdrop) = (card.logo.as_ref(), card.backdrop.as_ref());
+                [card.image.as_ref(), art, poster, logo, backdrop]
             })
             .flatten()
             .map(|address| (address.key(), address.url()))

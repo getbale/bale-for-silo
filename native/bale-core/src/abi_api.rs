@@ -12,6 +12,7 @@ use crate::abi::bytes;
 use crate::api::{Api, ApiError, Refusal, Stop};
 use crate::artwork_settings::{self, KnownContract};
 use crate::catalog::Page;
+use crate::grid_calls;
 use crate::landing_calls::{self, KnownItemLimit, LandingAnswer};
 
 /// One server, and what calls to it remember for each other. The login is not part of it: every call brings its own.
@@ -52,6 +53,10 @@ enum Failed {
     },
     Refused(Refusal),
     Unreadable,
+    Invalid {
+        message: &'static str,
+    },
+    OtherQuery,
     /// Bale's own mistake: an unknown call, or a panic.
     Broken {
         message: String,
@@ -67,6 +72,8 @@ impl From<ApiError> for Failed {
             },
             ApiError::Refused(refusal) => Failed::Refused(refusal),
             ApiError::Unreadable => Failed::Unreadable,
+            ApiError::Invalid(message) => Failed::Invalid { message },
+            ApiError::OtherQuery => Failed::OtherQuery,
         }
     }
 }
@@ -97,6 +104,10 @@ fn run(session: &ApiSession, start: &Start, stop: &Stop) -> Result<Answer, Faile
             &arguments(start)?,
         )?),
         "landing.for_you" => landing(landing_calls::for_you(api, &arguments(start)?)?),
+        "grid.page" => {
+            let answer = grid_calls::page(api, &arguments(start)?)?;
+            Ok((json(&answer.facts)?, answer.page))
+        }
         name => Err(broken(format!("unknown call {name}"))),
     }
 }

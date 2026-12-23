@@ -212,6 +212,35 @@ internal sealed class CatalogAnswerGenerator(Random rng)
         return Written(new JsonObject { ["items"] = rows });
     }
 
+    /// <summary>
+    /// The pages of a grid, page n behind the cursor "pn": some empty, some with hidden titles only, some totals missing.
+    /// </summary>
+    public string[] GridPages(int count)
+    {
+        var pages = new string[count];
+        for (var i = 0; i < count; i++)
+        {
+            var items = new JsonArray();
+            // An empty page would end every grid but History's.
+            for (int item = 0, size = i == count - 1 ? rng.Next(0, 5) : rng.Next(1, 7); item < size; item++)
+            {
+                var card = Item(i * 10 + item);
+                if (Chance(25)) card["type"] = Pick("ebook", " Comics", "audiobook", "series", "movie");
+                items.Add(card);
+            }
+            var answer = new JsonObject
+            {
+                ["items"] = items,
+                ["page"] = i == count - 1 ? new JsonObject { ["has_more"] = false }
+                    : new JsonObject { ["has_more"] = true, ["next_cursor"] = "p" + (i + 1) },
+            };
+            Set(answer, "total", 70, () => Pick(Integers));
+            if (Chance(70)) SetFlag(answer, "total_exact", 80);
+            pages[i] = Written(answer);
+        }
+        return pages;
+    }
+
     private static readonly string[] BadgeIds =
     [
         "resolution", "hdr", "resolution_hdr", "resolution_hdr_audio", "audio", "audio_channels", "video_codec", "container", "aspect_ratio",
@@ -220,7 +249,7 @@ internal sealed class CatalogAnswerGenerator(Random rng)
     ];
 
     /// <summary>A profile's card-overlays document; <paramref name="image"/> is an image the server has.</summary>
-    public string Overlays(string image)
+    public string Overlays(string image, string? preset = null)
     {
         var items = new JsonObject();
         foreach (var id in BadgeIds)
@@ -235,7 +264,7 @@ internal sealed class CatalogAnswerGenerator(Random rng)
         var document = new JsonObject
         {
             ["version"] = 2,
-            ["preset"] = Pick("minimal", "classic", "vibrant", "pill", "square", "plate", "band"),
+            ["preset"] = preset ?? Pick("minimal", "classic", "vibrant", "pill", "square", "plate", "band"),
             ["items"] = items,
             ["order"] = new JsonArray(Pick(BadgeIds), Pick(BadgeIds), Pick(BadgeIds)),
         };

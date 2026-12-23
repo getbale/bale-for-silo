@@ -7,7 +7,7 @@
 mod library;
 
 use std::collections::{HashMap, HashSet};
-use std::hash::{DefaultHasher, Hash, Hasher};
+use std::hash::{DefaultHasher, Hash};
 use std::panic::resume_unwind;
 use std::sync::{Mutex, PoisonError};
 
@@ -19,22 +19,14 @@ use crate::artwork_settings::{self, ArtworkSettings, EpisodeImages, KnownContrac
 use crate::catalog::Page;
 use crate::catalog::collections::hold_server_collections;
 use crate::catalog::rows::{self, DiscoverOptions, Row, SectionsOptions, is_visible_type};
-use crate::catalog::wire::{self, Section, SectionCollection, UserLibraries, Wire};
+use crate::catalog::wire::{Section, SectionCollection, UserLibraries};
 use crate::dotnet::is_blank;
+use crate::page_calls::{Widths, digest_text, ends_call, read_answer};
 
 pub use library::library;
 
 /// SectionRowLimits.kt: full sections live on their paged "Explore all" screen.
 const ITEM_LIMIT: i64 = 20;
-
-/// The widths pictures are asked for in (`ArtworkWidths`).
-#[derive(Hash, Deserialize)]
-struct Widths {
-    poster: i32,
-    backdrop: i32,
-    logo: i32,
-    still: i32,
-}
 
 #[derive(Deserialize)]
 pub struct HomeArguments {
@@ -182,7 +174,7 @@ fn finish(
     incomplete: bool,
     rows: impl FnOnce() -> Result<Vec<Row>, ApiError>,
 ) -> Result<LandingAnswer, ApiError> {
-    let digest = format!("{:016x}", digest.finish());
+    let digest = digest_text(digest);
     let unchanged = shown == Some(digest.as_str());
     let page = if unchanged {
         None
@@ -238,38 +230,5 @@ fn section_item_limit(api: Api, known: &KnownItemLimit) -> Result<Option<i64>, A
         .map(|maximum| maximum.min(ITEM_LIMIT)))
 }
 
-/// The errors no part of a call may swallow: the caller renews the login or no longer waits.
-fn ends_call(error: &ApiError) -> bool {
-    error.is_login_rejected() || matches!(error, ApiError::Stopped)
-}
-
-fn read_answer<T: Wire + Default>(body: &[u8]) -> Result<T, ApiError> {
-    wire::read(body).map_err(|_| ApiError::Unreadable)
-}
-
-struct Query(Vec<(&'static str, String)>);
-
-impl Query {
-    fn get(&self, api: Api, path: &str) -> Result<Vec<u8>, ApiError> {
-        let query: Vec<_> = self
-            .0
-            .iter()
-            .map(|(name, value)| (*name, value.as_str()))
-            .collect();
-        api.get_bytes(path, &query)
-    }
-}
-
-impl Widths {
-    fn query(&self) -> Query {
-        Query(vec![
-            ("poster_width", self.poster.to_string()),
-            ("backdrop_width", self.backdrop.to_string()),
-            ("logo_width", self.logo.to_string()),
-            ("still_width", self.still.to_string()),
-        ])
-    }
-}
-
 #[cfg(test)]
-mod tests;
+pub mod tests;

@@ -257,6 +257,16 @@ fn recommendation_row(row: RecommendationRow, resolver: &Resolver) -> Row {
     }
 }
 
+/// `BrowseFeed.IsVisibleTvType`: audiobooks only with `show_audiobooks`.
+pub fn is_visible_with(kind: Option<&str>, show_audiobooks: bool) -> bool {
+    is_visible_type(kind)
+        && (show_audiobooks
+            || !matches!(
+                trim_lower(kind).as_deref(),
+                Some("audiobook" | "audiobooks")
+            ))
+}
+
 /// TvMediaTypeFilters.kt / MediaMode.kt: TV has no ebook, comic or manga reader (`BrowseFeed.IsVisibleTvType` with
 /// audiobooks shown).
 pub fn is_visible_type(kind: Option<&str>) -> bool {

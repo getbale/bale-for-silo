@@ -9,6 +9,8 @@ mod badges;
 mod card;
 pub mod collections;
 mod edits;
+pub mod grid;
+mod grid_json;
 mod hero;
 mod landing;
 mod landing_json;
@@ -20,7 +22,7 @@ pub mod wire;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
-use landing::Landing;
+use landing::{Landing, Layout};
 use rows::Row;
 
 /// An opened page. Usable from several threads at once: nothing in it changes.
@@ -53,7 +55,10 @@ impl Page {
     }
 
     pub fn of_rows(rows: Vec<Row>) -> Self {
-        Self::Landing(Landing { rows })
+        Self::Landing(Landing {
+            rows,
+            layout: Layout::Rows,
+        })
     }
 
     /// Answers the question `name` with JSON.

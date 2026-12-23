@@ -58,6 +58,10 @@ pub enum ApiError {
     Refused(Refusal),
     /// The server's answer is 2xx, but not the JSON it should be.
     Unreadable,
+    /// The answer is JSON, but says what it must not say.
+    Invalid(&'static str),
+    /// The caller asked to go on from a page of another query.
+    OtherQuery,
 }
 
 impl ApiError {
@@ -121,6 +125,26 @@ impl Api<'_> {
     }
 
     pub fn get_bytes(&self, path: &str, query: &[(&str, &str)]) -> Result<Vec<u8>, ApiError> {
+        self.ask(path, query, None)
+    }
+
+    /// Reads the answer to a question that is JSON. It must be safe to send twice: a busy server gets it again.
+    pub fn post_bytes(
+        &self,
+        path: &str,
+        query: &[(&str, &str)],
+        body: &[u8],
+    ) -> Result<Vec<u8>, ApiError> {
+        self.ask(path, query, Some(body))
+    }
+
+    /// Without a `body` a GET, with one a POST.
+    fn ask(
+        &self,
+        path: &str,
+        query: &[(&str, &str)],
+        body: Option<&[u8]>,
+    ) -> Result<Vec<u8>, ApiError> {
         let mut url = format!("{}{path}", self.server);
         for (index, (name, value)) in query.iter().enumerate() {
             url.push(if index == 0 { '?' } else { '&' });
@@ -131,7 +155,7 @@ impl Api<'_> {
         let deadline = Instant::now() + REQUEST_LIMIT;
         let mut attempt = 0;
         loop {
-            let (response, same_server) = self.follow(&url, attempt, deadline)?;
+            let (response, same_server) = self.follow(&url, body, attempt, deadline)?;
             let status = response.status;
             if (200..300).contains(&status) {
                 return Ok(response.body);
@@ -160,6 +184,7 @@ impl Api<'_> {
     fn follow(
         &self,
         url: &str,
+        mut body: Option<&[u8]>,
         attempt: u32,
         deadline: Instant,
     ) -> Result<(Response, bool), ApiError> {
@@ -175,12 +200,15 @@ impl Api<'_> {
                 headers.retain(|(name, _)| name.eq_ignore_ascii_case("user-agent"));
             }
             headers.push(("Accept".into(), "application/json".into()));
+            if body.is_some() {
+                headers.push(("Content-Type".into(), "application/json".into()));
+            }
             if attempt > 0 {
                 headers.push(("Retry-Attempt".into(), attempt.to_string()));
             }
             let left = deadline.saturating_duration_since(Instant::now());
             let request = Request {
-                method: "GET".into(),
+                method: if body.is_some() { "POST" } else { "GET" }.into(),
                 url: url.clone(),
                 headers,
                 timeout_ms: left.as_millis() as u64,
@@ -188,13 +216,12 @@ impl Api<'_> {
                 truncate: false,
                 speed_test: None,
             };
-            let response =
-                http_request::execute(request, &[], &self.stop.stopped).map_err(|failure| {
-                    match failure {
-                        Failure::Cancelled => ApiError::Stopped,
-                        failure => ApiError::NoAnswer(failure),
-                    }
-                })?;
+            let answer =
+                http_request::execute(request, body.unwrap_or_default(), &self.stop.stopped);
+            let response = answer.map_err(|failure| match failure {
+                Failure::Cancelled => ApiError::Stopped,
+                failure => ApiError::NoAnswer(failure),
+            })?;
             let target = matches!(response.status, 301 | 302 | 303 | 307 | 308)
                 .then(|| response.header("location"))
                 .flatten()
@@ -205,7 +232,13 @@ impl Api<'_> {
             if url.starts_with("https:") && !target.starts_with("https:") {
                 return Err(ApiError::NoAnswer(Failure::Other));
             }
+            if matches!(response.status, 301..=303) {
+                body = None;
+            }
             same_server &= is_same_server(&url, &target);
+            if !same_server && body.is_some() {
+                return Err(ApiError::NoAnswer(Failure::Other));
+            }
             url = target;
         }
         Err(ApiError::NoAnswer(Failure::Other))
@@ -389,6 +422,49 @@ mod tests {
             get(&server, "/loop", &[]),
             Err(ApiError::NoAnswer(Failure::Other))
         ));
+    }
+
+    #[test]
+    fn a_question_is_sent_again_but_never_to_another_server() {
+        let other = TestServer::start(|_| reply(200, &[], json!({})));
+        let target = format!("{}/away", other.base);
+        let server = TestServer::start(move |request| {
+            let retried = sent(request, "retry-attempt").is_some();
+            match request.path() {
+                "/busy" if !retried => reply(503, &[("Retry-After", "0")], json!({})),
+                "/kept" => reply(307, &[("Location", "/here")], json!({})),
+                "/seen" => reply(302, &[("Location", "/here")], json!({})),
+                "/left" => reply(308, &[("Location", &target)], json!({})),
+                _ => reply(200, &[], json!(1)),
+            }
+        });
+        let stop = Stop::default();
+        let api = Api {
+            server: &server.base,
+            headers: &login(),
+            stop: &stop,
+        };
+        let post = |path: &str| api.post_bytes(path, &[("w", "1")], b"{}");
+        for (path, method, body) in [
+            ("/busy", "POST", "{}"),
+            ("/kept", "POST", "{}"),
+            ("/seen", "GET", ""),
+        ] {
+            assert_eq!(post(path).unwrap(), b"1", "{path}");
+            let requests = server.requests();
+            let [.., first, last] = &requests[..] else {
+                panic!("{path}")
+            };
+            assert_eq!((&*first.method, &*first.body), ("POST", &b"{}"[..]));
+            assert_eq!(sent(first, "content-type"), Some("application/json"));
+            assert_eq!(first.target, format!("{path}?w=1"));
+            assert_eq!((&*last.method, &*last.body), (method, body.as_bytes()));
+        }
+        assert!(matches!(
+            post("/left"),
+            Err(ApiError::NoAnswer(Failure::Other))
+        ));
+        assert!(other.requests().is_empty());
     }
 
     #[test]
