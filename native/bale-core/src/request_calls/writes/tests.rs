@@ -97,6 +97,15 @@ fn problem(status: u16, kind: &str) -> Reply {
     }
 }
 
+/// What a proxy says instead of the server.
+fn page(status: u16) -> Reply {
+    Reply::Full {
+        status,
+        headers: Vec::new(),
+        body: b"<html>".into(),
+    }
+}
+
 /// The server's answer to a new request and to a cancellation.
 fn answer(id: &str) -> Reply {
     Reply::ok(
@@ -134,7 +143,7 @@ fn a_change_is_sent_as_the_generated_client_sent_it() {
 fn whatever_the_answer_a_press_sends_one_request() {
     type Answers = fn() -> Reply;
     // The answer, and what comes of the press: None for a refusal in the server's own words.
-    let answers: [(&str, Answers, Option<Outcome>); 10] = [
+    let answers: [(&str, Answers, Option<Outcome>); 15] = [
         ("429", || problem(429, ""), None),
         (
             "429 with a problem",
@@ -146,6 +155,20 @@ fn whatever_the_answer_a_press_sends_one_request() {
         ("503", || problem(503, ""), Some(Outcome::Unconfirmed)),
         ("504", || problem(504, ""), Some(Outcome::Unconfirmed)),
         ("503 with a problem", || problem(503, "urn:busy"), None),
+        // No words of the server's: these are a proxy's, whatever they say.
+        (
+            "502 with a problem",
+            || problem(502, "urn:down"),
+            Some(Outcome::Unconfirmed),
+        ),
+        (
+            "504 with a problem",
+            || problem(504, "urn:late"),
+            Some(Outcome::Unconfirmed),
+        ),
+        ("520 with a problem", || problem(520, "urn:odd"), None),
+        ("403 with a page", || page(403), Some(Outcome::Unconfirmed)),
+        ("404 with a page", || page(404), Some(Outcome::Unconfirmed)),
         (
             "a dropped connection",
             || Reply::Drop,
@@ -183,6 +206,44 @@ fn whatever_the_answer_a_press_sends_one_request() {
             let is_not_sent = matches!(again, Ok(Outcome::NotSent));
             assert_eq!(is_not_sent, is_held, "{press:?}: {name}");
             assert_eq!(server.requests().len(), if is_held { 1 } else { 2 });
+        }
+    }
+}
+
+#[test]
+fn only_the_servers_own_words_are_passed_on() {
+    let words = |button: Press, status: u16| {
+        let server = TestServer::start(move |_| problem(status, "urn:words"));
+        match pressed(button, &server, &memory()) {
+            Err(ApiError::Refused(refusal)) => {
+                assert_eq!(refusal.status, status);
+                refusal.problem.kind
+            }
+            other => panic!("{button:?}: {status}: {other:?}"),
+        }
+    };
+    for button in PRESSES {
+        for status in [400, 403, 422, 429, 500, 503] {
+            assert_eq!(words(button, status).as_deref(), Some("urn:words"));
+        }
+        for status in [402, 405, 410, 501, 520, 530] {
+            assert_eq!(words(button, status), None, "{button:?}: {status}");
+        }
+    }
+    // A request without a body can't be too large.
+    assert!(words(Press::Create, 413).is_some() && words(Press::Remove, 413).is_none());
+}
+
+#[test]
+fn a_redirect_to_nowhere_is_an_answer_without_content() {
+    for status in [301, 302, 304] {
+        for button in PRESSES {
+            let server = TestServer::start(move |_| Reply::status(status));
+            let outcome = pressed(button, &server, &memory()).unwrap();
+            let is_removal = button == Press::Remove;
+            let expected = [Outcome::Unconfirmed, Outcome::Done][usize::from(is_removal)];
+            assert_eq!(outcome, expected, "{button:?}: {status}");
+            assert_eq!(server.requests().len(), 1);
         }
     }
 }

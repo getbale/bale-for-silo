@@ -1,6 +1,7 @@
 //! What the Requests pages read and change, as calls of `abi_api.rs` (in C#: `RequestsFeed`; docs/ui/behavior-spec.md
 //! PM-Req and PM-ReqList). A request that starts a download is never sent twice by itself: `writes.rs`.
 
+mod answers;
 mod card;
 mod detail_page;
 mod memory;
@@ -62,7 +63,7 @@ pub fn status(
     arguments: &ViewerArguments,
 ) -> Result<Status, ApiError> {
     let viewer = memory.viewer(arguments.viewer)?;
-    let answer = api.get_bytes("/api/v2/requests/status", &[]);
+    let answer = answers::read(api, "/api/v2/requests/status", &[]);
     viewer.check()?;
     let answer = answer?;
     if answer.is_empty() {
@@ -113,7 +114,7 @@ pub fn list(
     let viewer = memory.viewer(arguments.viewer)?;
     let (discovery, own) = std::thread::scope(|scope| {
         let own = scope.spawn(|| own_requests(api, &viewer, true));
-        let discovery = api.get_bytes("/api/v2/requests/discover", &[]);
+        let discovery = answers::read(api, "/api/v2/requests/discover", &[]);
         let discovery = discovery.and_then(|answer| read_answer::<Discovery>(&answer));
         let own = own.join().unwrap_or_else(|panic| resume_unwind(panic));
         (discovery, own)
@@ -147,7 +148,7 @@ pub fn title(
     };
     let media_type = encoded(&id.media_type);
     let path = format!("/api/v2/requests/detail/{media_type}/{}", id.tmdb_id);
-    let answer = api.get_bytes(&path, &[]);
+    let answer = answers::read(api, &path, &[]);
     viewer.check()?;
     let detail: RequestDetail = read_answer(&answer?)?;
     let is_asked = detail.tmdb_id == Some(id.tmdb_id)

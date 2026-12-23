@@ -6,6 +6,7 @@ use std::time::Instant;
 
 use serde::{Deserialize, Serialize};
 
+use super::answers::{send, send_once};
 use super::memory::{RequestsMemory, State, TitleId, Viewer, Write};
 use super::own_requests::OwnRequest;
 use super::rules::media_state;
@@ -182,33 +183,15 @@ pub fn follow(
     };
     let media_type = encoded(&arguments.media_type);
     let path = format!("/api/v2/requests/follows/{media_type}/{}", arguments.id);
-    let request = if arguments.on {
-        let answer = api.put_bytes(&path, b"");
-        viewer.check()?;
-        Some(followed(&answer?)?)
-    } else {
-        let answer = api.delete(&path);
-        viewer.check()?;
-        answer?;
-        None
-    };
+    let method = if arguments.on { "PUT" } else { "DELETE" };
+    let answer = send(api, &Rules::USUAL, method, &path, b"");
+    viewer.check()?;
+    let answer = answer?;
+    let request = arguments.on.then(|| followed(&answer)).transpose()?;
     Ok(Followed {
         outcome: Outcome::Done,
         request,
     })
-}
-
-/// Sends a request at most once. The outer error: nothing was sent.
-fn send_once(
-    api: Api,
-    method: &str,
-    path: &str,
-    body: &[u8],
-) -> Result<Result<Vec<u8>, ApiError>, ApiError> {
-    if api.stop.is_stopped() {
-        return Err(ApiError::Stopped);
-    }
-    Ok(api.ask(&Rules::ONCE, method, path, &[], body))
 }
 
 /// Notes the request the server answered with. `hold` notes that it may have acted without saying so.
@@ -246,7 +229,7 @@ fn is_uncertain(error: &ApiError) -> bool {
     match error {
         ApiError::Refused(refusal) => {
             let kind = refusal.problem.kind.as_deref();
-            // Between Bale and the server something gave up waiting; the server itself names the problem.
+            // Something between Bale and the server gave up waiting. A 503 of the server's own names the problem.
             matches!(refusal.status, 502..=504) && kind.is_none_or(str::is_empty)
         }
         ApiError::NoAnswer(failure) => !matches!(

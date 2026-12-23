@@ -4,6 +4,7 @@ use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::Instant;
 
+use super::answers;
 use super::memory::{TitleId, Viewer};
 use crate::api::{Api, ApiError};
 use crate::catalog::wire::Stamp;
@@ -123,7 +124,7 @@ fn read_list(api: Api, viewer: &Viewer) -> Result<Vec<Arc<OwnRequest>>, ApiError
         viewer.check()?;
         let mut query: Vec<_> = cursor.iter().map(|at| ("cursor", at.as_str())).collect();
         query.push(("limit", PAGE_LENGTH));
-        let answer = api.get_bytes("/api/v2/requests/mine", &query)?;
+        let answer = answers::read(api, "/api/v2/requests/mine", &query)?;
         let answer: OwnRequests = read_answer(&answer)?;
         let (Some(items), Some(page)) = (answer.items, answer.page) else {
             return Err(INCOMPLETE);

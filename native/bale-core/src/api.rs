@@ -113,7 +113,7 @@ impl Answer {
         self.response.status == 401 && self.same_server
     }
 
-    fn refusal(&self) -> Refusal {
+    pub fn refusal(&self) -> Refusal {
         Refusal {
             status: self.response.status,
             login_rejected: self.is_login_rejected(),
@@ -183,7 +183,7 @@ impl Api<'_> {
     }
 
     /// The body of a 2xx answer.
-    pub fn ask(
+    fn ask(
         &self,
         rules: &Rules,
         method: &str,

@@ -278,6 +278,32 @@ fn the_list_is_made_of_the_shelves_and_the_own_requests_read_anew() {
 }
 
 #[test]
+fn a_read_passes_only_the_servers_own_words_on() {
+    for (status, has_words) in [(403, true), (500, true), (502, false), (520, false)] {
+        let server = TestServer::start(move |_| Reply::Full {
+            status,
+            headers: Vec::new(),
+            body: json!({ "detail": "Words" }).to_string().into_bytes(),
+        });
+        let memory = RequestsMemory::default();
+        let errors = [
+            read_status(&server, &memory).err(),
+            read_list(&server, &memory).err(),
+            read_title(&server, &memory, false).err(),
+        ];
+        for error in errors {
+            let Some(ApiError::Refused(refusal)) = error else {
+                panic!("{status}: {error:?}");
+            };
+            assert_eq!(
+                (refusal.status, refusal.problem.detail.is_some()),
+                (status, has_words)
+            );
+        }
+    }
+}
+
+#[test]
 fn shelves_that_miss_something_are_refused() {
     for discovery in [
         json!({}),
