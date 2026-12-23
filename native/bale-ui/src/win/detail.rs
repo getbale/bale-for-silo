@@ -35,11 +35,11 @@ use super::system::{GpuMemory, Memory, UiThread};
 use super::text::{Font, Text};
 use crate::card::BadgeStyle;
 use crate::card_art::CardArtLook;
-use crate::detail::{Detail, Move, Section as ModelSection, Zone};
-use crate::detail_page::LogoDecode;
+use crate::detail::{Detail, Move, Section as ModelSection, Zone, without_content};
 pub use crate::detail_page::{
     ActionItem, ActionKind, SeasonTab, Section, SectionCard, SectionShape, lead,
 };
+use crate::detail_page::{LogoDecode, focusable_kinds};
 use crate::input::Action;
 use crate::layout::{Layout, Slots, XBOX, color, scale_for, timing};
 use crate::log;
@@ -377,14 +377,10 @@ impl DetailView {
     /// Handles a key: what it did.
     pub fn input(&mut self, action: Action) -> Result<Move> {
         if self.state != State::Content {
-            return Ok(match (&self.state, action) {
-                (_, Action::Back) => Move::Back,
-                (State::Error { .. }, Action::Select) => {
-                    self.send(Event::Button);
-                    Move::Nothing
-                }
-                _ => Move::Nothing,
-            });
+            if matches!(self.state, State::Error { .. }) && action == Action::Select {
+                self.send(Event::Button);
+            }
+            return Ok(without_content(action));
         }
         let moved = self.model.apply(action);
         match moved {
@@ -423,17 +419,17 @@ impl DetailView {
         Ok(moved)
     }
 
-    /// The title's page. Focus stays where it was when the same parts are there (a section whose card count is
-    /// unchanged keeps its card); `focus`: a card to put focus on (a return), else none.
+    /// The title's page. Focus stays on the button or the card it was on while its button or section is there, wherever
+    /// that stands now; `focus`: a card to put focus on (a return), else none.
     pub fn set_page(&mut self, page: Page, focus: Option<(usize, usize)>) -> Result<()> {
         let layout = Layout::new(XBOX);
         self.model.set_synopsis(!page.hero.synopsis.is_empty());
-        self.model
-            .set_actions(page.actions.len() - lead(&page.actions));
+        self.model.set_actions(&focusable_kinds(&page.actions));
         let sections: Vec<ModelSection> = page
             .sections
             .iter()
             .map(|s| ModelSection {
+                kind: s.kind.clone(),
                 slots: if s.shape == SectionShape::Facts {
                     1
                 } else {
@@ -484,24 +480,8 @@ impl DetailView {
         if self.state != State::Content {
             return Ok(());
         }
-        let focused_action = (self.model.zone() == Zone::Actions)
-            .then(|| {
-                self.page
-                    .actions
-                    .get(lead(&self.page.actions) + self.model.action())
-            })
-            .flatten()
-            .map(|action| action.kind);
         self.model.set_synopsis(!hero.synopsis.is_empty());
-        self.model.set_actions(actions.len() - lead(&actions));
-        if let Some(kind) = focused_action
-            && let Some(index) = actions
-                .iter()
-                .skip(lead(&actions))
-                .position(|a| a.kind == kind)
-        {
-            self.model.focus_action(index);
-        }
+        self.model.set_actions(&focusable_kinds(&actions));
         self.model.settle();
         let text_changed = hero != self.page.hero;
         self.page.hero = hero;
@@ -522,7 +502,7 @@ impl DetailView {
         if self.state != State::Content {
             self.page = Page::default();
             self.model.set_sections(&[]);
-            self.model.set_actions(0);
+            self.model.set_actions(&[]);
             self.model.set_synopsis(false);
             self.drop_sections()?;
             self.show_hero()?;
@@ -1244,7 +1224,7 @@ impl DetailView {
             }
             (State::Content, Zone::Tabs) => match self.model.tab() {
                 Some((s, t)) => match self.page.sections[s].tabs.get(t) {
-                    Some(tab) => ((-4, t as i32), format!("{}, {}", tab.name, tab.count)),
+                    Some(tab) => ((-4, t as i32), tab.accessible_name()),
                     None => return,
                 },
                 None => return,

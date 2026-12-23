@@ -40,7 +40,7 @@ use ui::win::calendar_day::{
 };
 use ui::win::calendar_picker::{Picker, PickerCell, Shade};
 use ui::win::detail::{
-    self, ActionItem, ActionKind, DetailView, Event as DetailEvent, Page as DetailPage, SeasonTab,
+    self, ActionItem, ActionKind, DetailView, Event as DetailEvent, Page as DetailPage,
     Section as DetailSection, SectionCard, SectionShape, State as DetailState,
 };
 use ui::win::grid::{
@@ -86,7 +86,7 @@ use windows_numerics::Vector3;
 
 use crate::Reply;
 use crate::art_json::{parse_art, parse_landing_art, parse_title_art};
-use crate::detail_json::card_mark;
+use crate::detail_json::{card_mark, season_tab};
 use crate::look::parse_look;
 #[cfg(feature = "debug-probes")]
 use crate::reply;
@@ -1755,6 +1755,10 @@ fn parse_detail(json: &str) -> Option<DetailPage> {
                 })
                 .collect::<Option<Vec<_>>>()?;
             Some(DetailSection {
+                kind: section
+                    .get("kind")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned),
                 title: section.get("title")?.as_str()?.to_owned(),
                 count: section
                     .get("count")
@@ -1766,25 +1770,7 @@ fn parse_detail(json: &str) -> Option<DetailPage> {
                 tabs: section
                     .get("tabs")
                     .and_then(Value::as_array)
-                    .map(|tabs| {
-                        tabs.iter()
-                            .map(|tab| {
-                                Some(SeasonTab {
-                                    name: tab.get("name")?.as_str()?.to_owned(),
-                                    count: tab
-                                        .get("count")
-                                        .and_then(Value::as_str)
-                                        .unwrap_or_default()
-                                        .to_owned(),
-                                    watched: tab
-                                        .get("watched")
-                                        .and_then(Value::as_f64)
-                                        .unwrap_or(0.0)
-                                        as f32,
-                                })
-                            })
-                            .collect::<Option<Vec<_>>>()
-                    })
+                    .map(|tabs| tabs.iter().map(season_tab).collect::<Option<Vec<_>>>())
                     .unwrap_or(Some(Vec::new()))?,
                 selected: section.get("selected").and_then(Value::as_u64).unwrap_or(0) as usize,
                 remember: section

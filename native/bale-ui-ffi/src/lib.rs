@@ -48,7 +48,8 @@
 //! ABI 57 adds the Options shelf opener glyph and removes the player button rect export.
 //! ABI 58 adds `bale_ui_bar_open`'s kind (the back bar in its own slot), the bar's tagline and anchored tabs.
 //! ABI 59 adds `explore` to a card of a Detail section: the Explore all card that ends the row.
-//! ABI 60 adds `play_sign` to a Detail section: every card carries the play sign (the trailers).
+//! ABI 60 adds `play_sign` to a Detail section: every card carries the play sign (the trailers); `kind`: what the
+//! section is, so that a late one above it doesn't cost it its focus and scroll; and `accessible_count` to a season tab.
 
 //! ## The grid pages (ABI 4, unchanged in 5)
 //!
@@ -171,15 +172,18 @@
 //!   page starts with its skeleton.
 //! - `bale_ui_detail_set(handle, json, section, column)`: `{"badge_style": {...} | null, "hero": {as a landing card's},
 //!   "actions": [{"kind": "play" | "restart" | "trailer" | "watchlist" | "more" | "coming-soon", "label", "detail" (Resume's time
-//!   left, or null), "progress" (0 to 1, or null), "on" (watchlist: on the list)}], "sections": [{"title", "count"
+//!   left, or null), "progress" (0 to 1, or null), "on" (watchlist: on the list)}], "sections": [{"kind" (what the
+//!   section is, any text; none: it is known by its place and card count), "title", "count"
 //!   (text, or null), "shape": "cast" | "poster" | "wide" | "facts", "cards": [grid items, cast cards with "role"],
 //!   "facts": [{"label", "value"}] (the Details facts, one focus stop; no cards), "tabs": [{"name", "count",
+//!   "accessible_count" (the count in the tab's name for the host; none: "count"),
 //!   "watched" (0 to 1)}] (the episodes' season tabs, in place of the heading; a card's "season" is its tab; a card
 //!   with no "picture" may have "title_art": {"logo", "background" (or none)}, the logo over the background blurred;
 //!   "explore": the Explore all card that ends a poster row), "play_sign" (every card carries the play sign),
 //!   "selected" (the selected tab), "remember" (the card the rail rests on)}]}`. Focus on a tab is told as
 //!   first -4, second the tab. Focus
-//!   goes to card (`section`, `column`) when both are 0 or more, else stays where it was (first: the action row).
+//!   goes to card (`section`, `column`) when both are 0 or more, else stays on its button or card, wherever that is
+//!   now (first: the action row; one that is gone: Play).
 //! - `bale_ui_detail_set_state(handle, state, heading, label)`: 0 the content, 1 the skeleton, 3 error (heading, and
 //!   the button `label`).
 //! - `bale_ui_detail_picture(handle, key, path, cached)` as the grid's; `bale_ui_detail_focus_action(handle, index)`.

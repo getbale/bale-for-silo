@@ -12,7 +12,7 @@ namespace Bale.Xbox
         public string ContentId { get; } = contentId;
         public string? EpisodeId { get; set; }
         public (string Kind, int Column)? Card { get; set; }
-        public int Action { get; set; } = -1;
+        public string? Action { get; set; }
     }
 
     public sealed partial class RustDetailPage

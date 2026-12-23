@@ -200,6 +200,44 @@ public class RustDetailItemsTests
     }
 
     [Fact]
+    public void EveryRowSaysWhatItIs()
+    {
+        var tabs = RustDetailItems.SeasonTabs([new SeasonChoice(1, "Season 1", 1)]);
+        var episodes = RustDetailItems.Episodes(tabs, [], 0, null, Movie() with { Type = "series" }, true, EpisodeImagePreference.Unknown);
+        Assert.Equal(["episodes", "cast", "trailers", "collections", "related", "details"],
+            SectionField([episodes, .. AllRows()], "kind").Select(section => section.Value));
+    }
+
+    [Fact]
+    public void ASeasonTabTellsNarratorTheFullCount()
+    {
+        var tabs = RustDetailItems.SeasonTabs([
+            new SeasonChoice(11, "Season 11", 13) { WatchedCount = 9, UnplayedCount = 4 },
+            new SeasonChoice(12, "Season 12", 1),
+        ]);
+        var section = new RustDetailSection("Episodes", null, "wide", [], []) { Tabs = tabs };
+        using var json = JsonDocument.Parse(RustDetailItems.Json(RustDetailItems.Hero(Movie(), ""), [], [section], null,
+            CardOverlayPreset.Classic));
+        var sent = json.RootElement.GetProperty("sections")[0].GetProperty("tabs");
+        Assert.Equal(["4 left", "1 episode"], sent.EnumerateArray().Select(tab => tab.GetProperty("count").GetString()));
+        Assert.Equal(["4 episodes left", "1 episode"], sent.EnumerateArray().Select(tab =>
+            tab.TryGetProperty("accessible_count", out var count) ? count.GetString() : null));
+    }
+
+    [Fact]
+    public void AButtonThatHadFocusIsFoundAgainByItsKind()
+    {
+        var fresh = RustDetailItems.Actions(Movie(), hasTrailer: true);
+        var started = RustDetailItems.Actions(Movie(600), hasTrailer: true);
+        // Start Over came: Watchlist is one further.
+        Assert.Equal((2, 3), (RustDetailItems.ActionOf(fresh, "watchlist"), RustDetailItems.ActionOf(started, "watchlist")));
+        // It is gone: Play.
+        Assert.Equal((1, 0), (RustDetailItems.ActionOf(started, "restart"), RustDetailItems.ActionOf(fresh, "restart")));
+        Assert.Null(RustDetailItems.ActionOf(fresh, null));
+        Assert.Null(RustDetailItems.ActionOf([], "play"));
+    }
+
+    [Fact]
     public void AFocusWhoseSectionIsMissingOrShorterIsNone()
     {
         Assert.Null(RustDetailItems.FocusOf(["cast"], [Posters("c", 9)], ("related", 1)));

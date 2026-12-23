@@ -55,6 +55,8 @@ pub enum Move {
 /// captions) and the gap to the next section.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Section {
+    /// What the section is ("cast", "related"): it is known by this wherever it stands. None: by its place.
+    pub kind: Option<String>,
     pub slots: usize,
     pub count: usize,
     pub height: f32,
@@ -69,10 +71,21 @@ pub struct Section {
     pub seasons: Vec<usize>,
 }
 
+/// What a key does while the page loads or shows an error, as on the other pages (TB-9, ST-1); Select on the error's
+/// button is the view's.
+pub fn without_content(action: Action) -> Move {
+    match action {
+        Action::Back => Move::Back,
+        Action::Up => Move::LeaveUp,
+        _ => Move::Nothing,
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Detail {
     synopsis: bool,
-    actions: usize,
+    /// The buttons that take focus, by their kinds' names.
+    actions: Vec<&'static str>,
     action: usize,
     sections: Vec<Section>,
     rails: Vec<Rail>,
@@ -94,7 +107,7 @@ impl Detail {
     pub fn new(room: f32, lift: f32) -> Self {
         Self {
             synopsis: false,
-            actions: 0,
+            actions: Vec::new(),
             action: 0,
             sections: Vec::new(),
             rails: Vec::new(),
@@ -115,46 +128,69 @@ impl Detail {
         }
     }
 
-    /// `count` actions; the remembered one stays when it is still there, else the first.
-    pub fn set_actions(&mut self, count: usize) {
-        self.actions = count;
-        if self.action >= count {
-            self.action = 0;
-        }
+    /// The buttons that take focus, by their kinds' names. The remembered one stays, wherever it stands now; one that is
+    /// gone gives way to the first.
+    pub fn set_actions(&mut self, kinds: &[&'static str]) {
+        let remembered = self.actions.get(self.action);
+        self.action = kinds
+            .iter()
+            .position(|kind| Some(kind) == remembered)
+            .unwrap_or(0);
+        self.actions = kinds.to_vec();
     }
 
-    /// New sections. A section whose card count is unchanged keeps its card and scroll; one whose seasons changed keeps the
-    /// slot its card was in (PM-Series-6: a neighbouring season arrives before or after it), for [`Self::remember`] and
-    /// [`Self::focus_card`]. Focus on a section that has no cards now goes back to the actions.
+    /// New sections. One of a kind that was there keeps its card and scroll wherever it stands now, as far as its cards
+    /// go; one without a kind, in the same place with as many cards. One whose seasons changed keeps the slot its card
+    /// was in (PM-Series-6: a neighbouring season arrives before or after it), for [`Self::remember`] and
+    /// [`Self::focus_card`]. Focus goes with its section; when that is gone, or has no cards now, back to the actions.
     pub fn set_sections(&mut self, sections: &[Section]) {
-        let old: Vec<(usize, Rail)> = self
-            .sections
-            .iter()
-            .zip(&self.rails)
-            .map(|(s, r)| (s.count, *r))
-            .collect();
-        self.rails = sections
+        // Where each section stood: by its kind, else in the same place.
+        let stood: Vec<Option<usize>> = sections
             .iter()
             .enumerate()
-            .map(|(i, s)| match old.get(i) {
-                Some(&(count, rail)) if count == s.count => rail,
+            .map(|(i, s)| match &s.kind {
+                Some(_) => self.sections.iter().position(|old| old.kind == s.kind),
+                None => (i < self.sections.len()).then_some(i),
+            })
+            .collect();
+        let before = |i: usize| stood[i].map(|at| (&self.sections[at], self.rails[at]));
+        let rails = sections
+            .iter()
+            .enumerate()
+            .map(|(i, s)| match before(i) {
+                Some((old, rail)) if old.count == s.count => rail,
+                // The host names the episode to rest on.
+                Some((_, rail)) if s.kind.is_some() && s.tabs == 0 => rail.resized(s.count),
                 _ => Rail::new(s.slots, s.count),
             })
             .collect();
-        self.kept_slots = sections
+        let kept_slots = sections
             .iter()
             .enumerate()
             .map(|(i, s)| {
-                let (before, (count, rail)) = (self.sections.get(i)?, old.get(i)?);
-                let episodes = before.tabs > 0 && s.tabs > 0 && *count > 0;
-                let moved = episodes && before.seasons != s.seasons;
+                let (old, rail) = before(i)?;
+                let episodes = old.tabs > 0 && s.tabs > 0 && old.count > 0;
+                let moved = episodes && old.seasons != s.seasons;
                 moved.then(|| rail.focus() - rail.first())
             })
             .collect();
-        self.sections = sections.to_vec();
-        if self.row >= self.sections.len() {
+        // With focus above the rails the first one shows, whichever that is now: only a focused row is followed.
+        let in_rails = matches!(self.zone, Zone::Tabs | Zone::Sections);
+        let named = self
+            .sections
+            .get(self.row)
+            .is_some_and(|s| s.kind.is_some());
+        if in_rails && named {
+            match stood.iter().position(|&at| at == Some(self.row)) {
+                Some(row) => self.row = row,
+                None => (self.row, self.zone) = (0, Zone::Actions),
+            }
+        } else if self.row >= sections.len() {
             self.row = 0;
         }
+        self.rails = rails;
+        self.kept_slots = kept_slots;
+        self.sections = sections.to_vec();
         let tabs = self.sections.get(self.row).map_or(0, |s| s.tabs);
         if self.zone == Zone::Sections && !self.has_cards(self.row)
             || self.zone == Zone::Tabs && tabs == 0
@@ -206,7 +242,7 @@ impl Detail {
     /// Focus on the actions with none of them left (PM-Req-1, PM-Req-3: a status pill alone) goes to the first section
     /// with cards, else the synopsis; it stays when there is neither (the host's back bar takes it).
     pub fn settle(&mut self) {
-        if self.zone != Zone::Actions || self.actions > 0 {
+        if self.zone != Zone::Actions || !self.actions.is_empty() {
             return;
         }
         if let Some(row) = self.next_with_cards(0, 1) {
@@ -222,12 +258,12 @@ impl Detail {
     }
 
     pub fn actions(&self) -> usize {
-        self.actions
+        self.actions.len()
     }
 
     /// The action shown expanded: the focused one, none while focus is elsewhere.
     pub fn expanded(&self) -> Option<usize> {
-        (self.zone == Zone::Actions && self.action < self.actions).then_some(self.action)
+        (self.zone == Zone::Actions && self.action < self.actions.len()).then_some(self.action)
     }
 
     /// The focused section, or the one focus comes back to.
@@ -324,7 +360,7 @@ impl Detail {
 
     /// Puts focus on an action without a slide (a return to the page).
     pub fn focus_action(&mut self, index: usize) -> bool {
-        if index >= self.actions {
+        if index >= self.actions.len() {
             return false;
         }
         self.action = index;
@@ -349,7 +385,7 @@ impl Detail {
             (_, Back) => Move::Back,
             (Zone::Synopsis, Select) => Move::Synopsis,
             (Zone::Synopsis, Up) => Move::LeaveUp,
-            (Zone::Synopsis, Down) if self.actions > 0 => self.go(Zone::Actions),
+            (Zone::Synopsis, Down) if !self.actions.is_empty() => self.go(Zone::Actions),
             // No focusable action (Request Detail's status pill alone, PM-Req-2): the rail.
             (Zone::Synopsis, Down) => match self.next_with_cards(0, 1) {
                 Some(row) => self.enter(row, true),
@@ -359,11 +395,13 @@ impl Detail {
                 self.action -= 1;
                 Move::Moved
             }
-            (Zone::Actions, Right) if self.action + 1 < self.actions => {
+            (Zone::Actions, Right) if self.action + 1 < self.actions.len() => {
                 self.action += 1;
                 Move::Moved
             }
-            (Zone::Actions, Select) if self.action < self.actions => Move::Action(self.action),
+            (Zone::Actions, Select) if self.action < self.actions.len() => {
+                Move::Action(self.action)
+            }
             (Zone::Actions, Up) if self.synopsis => self.go(Zone::Synopsis),
             (Zone::Actions, Up) => Move::LeaveUp,
             (Zone::Actions, Down) => match self.next_with_cards(0, 1) {
@@ -420,7 +458,7 @@ impl Detail {
             .and_then(|from| self.next_with_cards(from, -1))
         {
             Some(above) => self.enter(above, false),
-            None if self.actions > 0 => self.go(Zone::Actions),
+            None if !self.actions.is_empty() => self.go(Zone::Actions),
             None if self.synopsis => self.go(Zone::Synopsis),
             None => Move::LeaveUp,
         }
@@ -582,7 +620,115 @@ mod tests {
         assert_eq!(place(&page), (6, 4));
     }
 
-    /// Only the episodes: other rows are matched by their place, and a late one takes the place of the next.
+    fn named(kind: &str, count: usize) -> Section {
+        Section {
+            kind: Some(kind.to_owned()),
+            ..section(count, 168.0)
+        }
+    }
+
+    /// The focused card of row `row` and the one in its first slot.
+    fn rests(page: &Detail, row: usize) -> (usize, usize) {
+        (page.rail(row).focus(), page.rail(row).first())
+    }
+
+    #[test]
+    fn a_row_keeps_its_card_and_scroll_when_another_arrives_above_it() {
+        let mut page = page();
+        page.set_sections(&[named("cast", 12), named("related", 20)]);
+        page.apply(Down);
+        page.apply(Down);
+        (0..10).for_each(|_| assert_eq!(page.apply(Right), Move::Moved));
+        (0..2).for_each(|_| assert_eq!(page.apply(Left), Move::Moved));
+        assert_eq!((page.card(), rests(&page, 1)), (Some((1, 8)), (8, 3)));
+        page.set_sections(&[
+            named("cast", 12),
+            named("collections", 20),
+            named("related", 20),
+        ]);
+        assert_eq!((page.card(), rests(&page, 2)), (Some((2, 8)), (8, 3)));
+        assert_eq!(rests(&page, 1), (0, 0));
+        page.set_sections(&[named("cast", 12), named("related", 20)]);
+        assert_eq!((page.card(), rests(&page, 1)), (Some((1, 8)), (8, 3)));
+    }
+
+    #[test]
+    fn with_focus_above_the_rails_a_row_remembers_its_card_and_the_new_first_one_shows() {
+        let mut page = page();
+        page.set_sections(&[named("cast", 12), named("related", 12)]);
+        page.apply(Down);
+        (0..3).for_each(|_| assert_eq!(page.apply(Right), Move::Moved));
+        page.apply(Up);
+        let episodes = Section {
+            kind: Some("episodes".to_owned()),
+            ..episodes()
+        };
+        page.set_sections(&[episodes, named("cast", 12), named("related", 12)]);
+        assert_eq!((page.zone(), page.row()), (Zone::Actions, 0));
+        assert_eq!(rests(&page, 1), (3, 0));
+    }
+
+    #[test]
+    fn a_row_with_other_cards_keeps_its_place_as_far_as_they_go() {
+        let mut page = page();
+        page.set_sections(&[named("related", 12)]);
+        assert!(page.focus_card(0, 11));
+        page.apply(Left);
+        assert_eq!(rests(&page, 0), (10, 4));
+        page.set_sections(&[named("related", 14)]);
+        assert_eq!((page.card(), rests(&page, 0)), (Some((0, 10)), (10, 4)));
+        page.set_sections(&[named("related", 5)]);
+        assert_eq!((page.card(), rests(&page, 0)), (Some((0, 4)), (4, 0)));
+    }
+
+    #[test]
+    fn focus_on_a_row_that_is_gone_goes_to_the_actions_and_not_to_the_row_in_its_place() {
+        let mut page = page();
+        page.set_sections(&[
+            named("cast", 12),
+            named("collections", 9),
+            named("related", 12),
+        ]);
+        assert!(page.focus_card(1, 5));
+        page.set_sections(&[named("cast", 12), named("related", 12)]);
+        assert_eq!((page.zone(), page.row()), (Zone::Actions, 0));
+        assert_eq!(rests(&page, 1), (0, 0));
+    }
+
+    #[test]
+    fn the_action_row_remembers_a_button_by_what_it_is() {
+        let (fresh, started) = (
+            ["play", "watchlist", "more"],
+            ["play", "restart", "watchlist", "more"],
+        );
+        let mut page = page();
+        page.set_actions(&fresh);
+        page.apply(Right);
+        // Start Over comes before the focused Watchlist, and goes while focus is on a rail.
+        page.set_actions(&started);
+        assert_eq!(page.expanded(), Some(2));
+        page.apply(Down);
+        page.set_actions(&fresh);
+        page.apply(Up);
+        assert_eq!(page.expanded(), Some(1));
+        // The focused button itself goes: Play.
+        page.set_actions(&started);
+        page.apply(Left);
+        assert_eq!(page.expanded(), Some(1));
+        page.set_actions(&fresh);
+        assert_eq!(page.expanded(), Some(0));
+    }
+
+    #[test]
+    fn up_reaches_the_back_bar_while_the_page_loads_and_from_its_error() {
+        assert_eq!(without_content(Up), Move::LeaveUp);
+        assert_eq!(without_content(Back), Move::Back);
+        for key in [Down, Left, Right, Select] {
+            assert_eq!(without_content(key), Move::Nothing);
+        }
+    }
+
+    /// Without kinds: a row is matched by its place, and a late one takes the place of the next.
     #[test]
     fn a_late_row_does_not_get_the_slot_of_the_row_it_moved() {
         let row = |cards: usize| Section {
@@ -631,7 +777,7 @@ mod tests {
     fn page() -> Detail {
         let mut page = Detail::new(198.5, 242.0);
         page.set_synopsis(true);
-        page.set_actions(4);
+        page.set_actions(&["play", "trailer", "watchlist", "more"]);
         page.set_sections(&[section(12, 168.0), section(0, 120.0), section(12, 189.0)]);
         page
     }
@@ -763,12 +909,12 @@ mod tests {
     fn request_detail_without_actions_enters_on_the_rail() {
         let mut page = Detail::new(198.5, 242.0);
         page.set_synopsis(true);
-        page.set_actions(1);
+        page.set_actions(&["request"]);
         page.set_sections(&[section(12, 168.0)]);
         page.settle();
         assert_eq!(page.expanded(), Some(0));
         // Request answered: the pill alone.
-        page.set_actions(0);
+        page.set_actions(&[]);
         page.settle();
         assert_eq!(page.card(), Some((0, 0)));
         assert_eq!(page.apply(Up), Move::Moved);

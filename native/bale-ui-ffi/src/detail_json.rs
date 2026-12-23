@@ -2,6 +2,7 @@
 
 use serde_json::Value;
 use ui::card::Mark;
+use ui::detail_page::SeasonTab;
 
 /// What `card` of the row `section` carries on its picture (ui-components.md "Watched mark", "Play sign"): every card of
 /// a row with `play_sign` that sign, a watched episode (a card with a `season`) the check.
@@ -14,6 +15,18 @@ pub fn card_mark(section: &Value, card: &Value) -> Option<Mark> {
     } else {
         None
     }
+}
+
+/// A season tab. A host that has no `accessible_count` means the count on the tab.
+pub fn season_tab(tab: &Value) -> Option<SeasonTab> {
+    let text = |key: &str| tab.get(key).and_then(Value::as_str);
+    let count = text("count").unwrap_or_default();
+    Some(SeasonTab {
+        name: text("name")?.to_owned(),
+        count: count.to_owned(),
+        accessible_count: text("accessible_count").unwrap_or(count).to_owned(),
+        watched: tab.get("watched").and_then(Value::as_f64).unwrap_or(0.0) as f32,
+    })
 }
 
 #[cfg(test)]
@@ -32,6 +45,18 @@ mod tests {
         assert_eq!(mark(json!({"season": 3})), None);
         // No episode: a poster has its own corner, and a wide card elsewhere none.
         assert_eq!(mark(json!({"watched": true})), None);
+    }
+
+    #[test]
+    fn a_season_tab_shows_the_short_count_and_names_the_whole_one() {
+        let json = json!({"name": "Season 11", "count": "4 left", "accessible_count": "4 episodes left", "watched": 0.5});
+        let tab = season_tab(&json).unwrap();
+        assert_eq!((tab.count.as_str(), tab.watched), ("4 left", 0.5));
+        assert_eq!(tab.accessible_name(), "Season 11, 4 episodes left");
+        // An older host, and a season without a count.
+        let old = season_tab(&json!({"name": "Season 1", "count": "4 left"})).unwrap();
+        assert_eq!(old.accessible_name(), "Season 1, 4 left");
+        assert_eq!(season_tab(&json!({"count": "4 left"})), None);
     }
 
     #[test]

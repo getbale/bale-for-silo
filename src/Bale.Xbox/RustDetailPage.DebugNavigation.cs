@@ -85,7 +85,7 @@ public sealed partial class RustDetailPage
             if (_actions[i].Kind == "play") { play = i; break; }
         if (play < 0) return ("409 Conflict", "Detail has no Play\n");
         _entry.Card = null;
-        _entry.Action = play;
+        _entry.Action = "play";
         rust.FocusAction(play);
         return ("200 OK", "");
     }

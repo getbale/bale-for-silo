@@ -142,6 +142,12 @@ pub fn lead(actions: &[ActionItem]) -> usize {
     actions.iter().take_while(|a| !a.kind.focusable()).count()
 }
 
+/// The kinds of the actions that take focus, in their order.
+pub fn focusable_kinds(actions: &[ActionItem]) -> Vec<&'static str> {
+    let focusable = &actions[lead(actions)..];
+    focusable.iter().map(|action| action.kind.name()).collect()
+}
+
 /// One button of the action row (B.1 "Action row").
 #[derive(Clone, Debug, PartialEq)]
 pub struct ActionItem {
@@ -181,16 +187,27 @@ pub struct SectionCard {
 }
 
 /// A season tab (ui-components B.4 Season tabs): its name, the count shown while it has focus ("8 episodes",
-/// "3 left"), and a started season's watched share (0 when new or finished: no shade).
+/// "3 left") and as Narrator says it ("3 episodes left"), and a started season's watched share (0 when new or
+/// finished: no shade).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct SeasonTab {
     pub name: String,
     pub count: String,
+    pub accessible_count: String,
     pub watched: f32,
+}
+
+impl SeasonTab {
+    /// Its name for the host: "Season 11, 4 episodes left".
+    pub fn accessible_name(&self) -> String {
+        format!("{}, {}", self.name, self.accessible_count)
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Section {
+    /// What the section is ("cast", "related"), when the host says: a late row above it doesn't cost it its place.
+    pub kind: Option<String>,
     pub title: String,
     /// The count after the title (B.1 "Row headings on Detail"), when the host shows one.
     pub count: Option<String>,
@@ -291,6 +308,31 @@ mod tests {
         assert_eq!(retained_sections(&old, &new), [Some(1), Some(2), None]);
         row.cards[0].art = CardArt::Cover("changed".into());
         assert_eq!(retained_sections(&old, &[row]), [None, None, None]);
+    }
+
+    #[test]
+    fn the_status_pill_is_not_among_the_buttons_that_take_focus() {
+        let action = |kind| ActionItem {
+            kind,
+            label: String::new(),
+            detail: None,
+            progress: None,
+        };
+        let pill = action(ActionKind::Status { icon: Icon::Clock });
+        let row = [pill.clone(), action(ActionKind::Follow { on: true })];
+        assert_eq!(focusable_kinds(&row), ["follow"]);
+        assert!(focusable_kinds(&[pill]).is_empty());
+    }
+
+    #[test]
+    fn a_season_tab_is_named_with_its_whole_count() {
+        let tab = SeasonTab {
+            name: "Season 11".into(),
+            count: "4 left".into(),
+            accessible_count: "4 episodes left".into(),
+            ..SeasonTab::default()
+        };
+        assert_eq!(tab.accessible_name(), "Season 11, 4 episodes left");
     }
 
     #[test]
