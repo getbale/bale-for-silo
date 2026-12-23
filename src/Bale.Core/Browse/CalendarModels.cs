@@ -39,6 +39,9 @@ public sealed record CalendarItem(
 {
     public bool IsEpisode => Type == "episode";
 
+    /// <summary>A whole season, listed by its own date while its first episode has none. <see cref="ContentId"/> is the season's.</summary>
+    public bool IsSeasonPremiere => Type == "season_premiere";
+
     /// <summary>TvCalendarScreen uses prose, not Home's zero-padded TvEpisodeTag.</summary>
     public string? Subtitle
     {

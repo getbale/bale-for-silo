@@ -25,6 +25,25 @@ public static class CalendarLocale
         : item.Badges.Contains("PHYSICAL") ? CalendarLabel.Physical
         : CalendarLabel.Movie, culture);
 
+    /// <summary>
+    /// The line under a release's title: an episode's code or a premiering season, with the time it airs; a movie's
+    /// release kind.
+    /// </summary>
+    public static string Caption(CalendarItem item, CultureInfo culture)
+    {
+        if (item.Type == "movie") return Movie(item, culture);
+        var release = item switch
+        {
+            { IsEpisode: true, EpisodeNumber: { } episode } => Detail.EpisodeCode.Format(item.SeasonNumber, episode),
+            { IsSeasonPremiere: true, SeasonNumber: { } season } => Season(season, culture),
+            _ => null,
+        };
+        return string.Join(" · ", new[] { release, item.AirTime }.Where(text => !string.IsNullOrEmpty(text)));
+    }
+
+    private static string Season(long number, CultureInfo culture) => BaleCoreCalendarLocale.Label(CalendarLabel.Season, culture)
+        .Replace("{season}", number.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal);
+
     public static string Empty(CultureInfo culture) => BaleCoreCalendarLocale.Label(CalendarLabel.Empty, culture);
     public static string Day(DateOnly date, CultureInfo culture) => BaleCoreCalendarLocale.Date(CalendarDateText.Day, date, culture);
     public static string FullDate(DateOnly date, CultureInfo culture) => BaleCoreCalendarLocale.Date(CalendarDateText.FullDate, date, culture);

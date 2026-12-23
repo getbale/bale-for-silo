@@ -19,7 +19,10 @@ public partial class RustPortCalendarLocaleDifferentialTests
         .. new[] { "PT-br", "zh-TW", "zh-HK", "zh-CN", "zh-Hant-TW", "sr-Latn-RS", "xx", "xx-YY" }.Select(CultureInfo.GetCultureInfo),
     ];
 
-    /// <summary>Every string of every locale, whether or not a pattern uses it, read from the generated Rust source.</summary>
+    /// <summary>
+    /// Every string of every locale, whether or not a pattern uses it, read from the generated Rust source. The season
+    /// label is newer than the C# table.
+    /// </summary>
     [Fact]
     public void TheGeneratedTableHoldsTheSameStringsAsTheOldOne()
     {
@@ -41,7 +44,11 @@ public partial class RustPortCalendarLocaleDifferentialTests
                 if (value is string[] list) expected.AddRange(list);
                 else expected.Add((string?)value);
             }
-            Assert.Equal(expected, rows[locale]);
+            var strings = rows[locale].ToList();
+            int season = strings.IndexOf("season:");
+            Assert.Contains("{season}", strings[season + 1]);
+            strings.RemoveRange(season, 2);
+            Assert.Equal(expected, strings);
         }
     }
 

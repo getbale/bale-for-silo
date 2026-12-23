@@ -155,7 +155,7 @@ public sealed class CalendarArtwork
     {
         var id = item.Type switch
         {
-            "episode" => item.SeriesId?.Trim(),
+            "episode" or "season_premiere" => item.SeriesId?.Trim(),
             "movie" => item.ContentId,
             _ => null,
         };

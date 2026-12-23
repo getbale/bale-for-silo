@@ -38,6 +38,24 @@ public class CalendarArtworkTests
         Assert.Null(empty);
     }
 
+    /// <summary>A season listed before its first episode has a date: its card shows its series, not only the poster.</summary>
+    [Fact]
+    public async Task ASeasonPremiereShowsItsSeriesArt()
+    {
+        var calls = new List<string>();
+        var artwork = new CalendarArtwork(key =>
+        {
+            calls.Add(key.Id);
+            return Task.FromResult(new CalendarArtwork.Result(Backdrop));
+        }, TimeProvider.System);
+        var premiere = Episode("season", "series") with { Type = "season_premiere", PosterUrl = new("https://example.com/poster.webp") };
+
+        var images = await LoadAsync(artwork, premiere);
+
+        Assert.Equal(["series"], calls);
+        Assert.Equal(new CalendarArtwork.CardArt(Backdrop, Wide), images[0]);
+    }
+
     [Fact]
     public async Task AnOlderDayCannotApplyItsResultAndTheCurrentDaySharesAnInFlightTitle()
     {

@@ -5,7 +5,7 @@ using System.Runtime.InteropServices;
 namespace Bale.Core.Native;
 
 /// <summary>The fixed Calendar labels, numbered as <c>Label</c> in calendar_locale.rs.</summary>
-internal enum CalendarLabel { Following, Trending, All, Today, Movie, Digital, Physical, Retry, SignedOut, Empty }
+internal enum CalendarLabel { Following, Trending, All, Today, Movie, Digital, Physical, Retry, SignedOut, Empty, Season }
 
 /// <summary>The Calendar texts made from a date, numbered as <c>DateText</c> in calendar_locale.rs.</summary>
 internal enum CalendarDateText { Day, FullDate, MonthYear, FullMonthYear, ShortMonth, FullMonth, Weekday }

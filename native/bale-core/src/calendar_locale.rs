@@ -18,6 +18,8 @@ pub struct CalendarCopy {
     pub signed_out: Option<&'static str>,
     pub digital: &'static str,
     pub physical: &'static str,
+    /// "Season {season}".
+    pub season: &'static str,
     pub empty: &'static str,
     pub month_year: &'static str,
     pub full_month_year: &'static str,
@@ -48,6 +50,7 @@ pub enum Label {
     Retry,
     SignedOut,
     Empty,
+    Season,
 }
 
 impl Label {
@@ -63,6 +66,7 @@ impl Label {
             Self::Retry,
             Self::SignedOut,
             Self::Empty,
+            Self::Season,
         ]
         .into_iter()
         .find(|&label| label as i32 == number)
@@ -127,6 +131,7 @@ pub fn label(copy: &'static CalendarCopy, label: Label) -> &'static str {
         Label::Retry => copy.retry,
         Label::SignedOut => copy.signed_out,
         Label::Empty => Some(copy.empty),
+        Label::Season => Some(copy.season),
     };
     pick(copy)
         .or_else(|| pick(&LOCALES[find([])].1))
@@ -266,11 +271,11 @@ mod tests {
     #[test]
     fn english_has_every_fallback_label() {
         let english = copy(find(["en"])).unwrap();
-        for number in 0..10 {
+        for number in 0..11 {
             let text = label(english, Label::from_number(number).unwrap());
             assert!(!text.is_empty(), "label {number}");
         }
-        assert_eq!(Label::from_number(10), None);
+        assert_eq!(Label::from_number(11), None);
         assert_eq!(DateText::from_number(7), None);
     }
 
@@ -285,6 +290,15 @@ mod tests {
         assert!(shown(12).starts_with("12:05") && shown(12).ends_with("PM"));
         assert!(shown(23).starts_with("11:05"));
         assert_eq!(time(english, 0, 0, false, &[], &[]), None);
+    }
+
+    #[test]
+    fn every_language_names_a_season_by_its_number() {
+        for (language, copy) in &LOCALES {
+            let parts: Vec<_> = copy.season.split("{season}").collect();
+            assert_eq!(parts.len(), 2, "{language}: {}", copy.season);
+            assert_ne!(parts.concat().trim(), "", "{language}");
+        }
     }
 
     /// The names come from a generator that once gave 22 languages Hebrew's months.

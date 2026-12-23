@@ -54,10 +54,9 @@ def copy(language):
 
 
 def entry(language, web, labels):
-    empty = "".join(node["value"] if node["type"] == 0 else "{date}"
-                    for node in web["web.calendar.nothingScheduledFor"])
-    def badge(kind):
-        return "".join(node["value"] for node in web[f"web.calendar.event.badge.{kind}"])
+    def text(key, field=""):
+        """A web string, with its argument (if it has one) as {field}."""
+        return "".join(node["value"] if node["type"] == 0 else "{" + field + "}" for node in web[f"web.calendar.{key}"])
 
     # Babel's languages share the data they inherit, and reading one can change it for the next (Hebrew's stand-alone
     # month names ended up in 22 others): each starts from fresh data, and they run one at a time.
@@ -85,11 +84,11 @@ def entry(language, web, labels):
                                      ("abbreviated", "stand-alone"), ("wide", "stand-alone")]]
     weekdays = [[get_day_names(width, "stand-alone", locale)[day] for day in range(7)]
                 for width in ("short", "wide")]
-    return [*(labels.get(key) or None for key in KEYS), badge("digital"), badge("physical"),
-            empty, *formats, *months, *weekdays]
+    return [*(labels.get(key) or None for key in KEYS), text("event.badge.digital"), text("event.badge.physical"),
+            text("event.season", "season"), text("nothingScheduledFor", "date"), *formats, *months, *weekdays]
 
 
-FIELDS = """following trending all today movie retry signed_out digital physical empty month_year
+FIELDS = """following trending all today movie retry signed_out digital physical season empty month_year
 full_month_year day empty_date clock short_months full_months standalone_short_months standalone_full_months
 short_weekdays full_weekdays""".split()
 OPTIONAL = len(KEYS)  # The Android labels, which fall back to English.

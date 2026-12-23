@@ -189,8 +189,7 @@ public sealed partial class CalendarPage : Page, IRestoresFocus
             _cards.Clear();
             foreach (var item in items)
             {
-                string? caption = item.IsEpisode ? EpisodeCaption(item) : CalendarLocale.Movie(item, UiCulture);
-                var card = new MediaCard(item.ContentId, item.Type, item.Title, caption, null,
+                var card = new MediaCard(item.ContentId, item.Type, item.Title, CalendarLocale.Caption(item, UiCulture), null,
                     null, null, null, null, null, null, null, item.SeriesId, [], null, null, null).WithPlayed(item.Watched);
                 var view = new CalendarCard(card);
                 ApplyCachedArtwork(view, item);
@@ -221,12 +220,6 @@ public sealed partial class CalendarPage : Page, IRestoresFocus
     }
 
     private bool _refreshCards = true;
-
-    private static string EpisodeCaption(CalendarItem item)
-    {
-        var code = item.EpisodeNumber is { } episode ? Bale.Core.Detail.EpisodeCode.Format(item.SeasonNumber, episode) : null;
-        return string.Join(" · ", new[] { code, item.AirTime }.Where(value => !string.IsNullOrEmpty(value)));
-    }
 
     private void OpenRelease(CalendarCard view)
     {
