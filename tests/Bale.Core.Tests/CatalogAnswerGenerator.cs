@@ -212,5 +212,50 @@ internal sealed class CatalogAnswerGenerator(Random rng)
         return Written(new JsonObject { ["items"] = rows });
     }
 
+    private static readonly string[] BadgeIds =
+    [
+        "resolution", "hdr", "resolution_hdr", "resolution_hdr_audio", "audio", "audio_channels", "video_codec", "container", "aspect_ratio",
+        "release_type", "edition", "multi_audio", "multi_sub", "rating_imdb", "rating_tmdb", "rating_rt", "rating_rt_audience", "content_rating",
+        "advisory_age", "year", "runtime", "original_language", "studio", "network", "show_status", "request_status", "availability",
+    ];
+
+    /// <summary>A profile's card-overlays document; <paramref name="image"/> is an image the server has.</summary>
+    public string Overlays(string image)
+    {
+        var items = new JsonObject();
+        foreach (var id in BadgeIds)
+        {
+            if (Chance(20)) continue;
+            var item = new JsonObject { ["enabled"] = Chance(60) };
+            if (Chance(60)) item["position"] = Pick("top-left", "bottom-left", "bottom-right", "left-edge", "right-edge");
+            if (Chance(40)) item["accentColor"] = Color(6);
+            if (Chance(25)) item["image"] = image;
+            items[id] = item;
+        }
+        var document = new JsonObject
+        {
+            ["version"] = 2,
+            ["preset"] = Pick("minimal", "classic", "vibrant", "pill", "square", "plate", "band"),
+            ["items"] = items,
+            ["order"] = new JsonArray(Pick(BadgeIds), Pick(BadgeIds), Pick(BadgeIds)),
+        };
+        if (Chance(60))
+        {
+            var style = new JsonObject();
+            if (Chance(50)) style["size"] = Pick(0.75, 1, 1.3, 2);
+            if (Chance(50)) style["shape"] = Pick("pill", "rounded", "square");
+            if (Chance(50)) style["background"] = Color(8);
+            if (Chance(30)) style["textColor"] = Color(6);
+            if (Chance(30)) style["borderColor"] = Color(8);
+            if (Chance(50)) style["borderWidth"] = Pick(0, 1, 3);
+            if (Chance(50)) style["fontWeight"] = Pick("regular", "semibold", "extrabold");
+            if (Chance(50)) style["uppercase"] = Chance(50);
+            document["style"] = style;
+        }
+        return Written(document);
+    }
+
+    private string Color(int digits) => "#" + string.Concat(Enumerable.Range(0, digits).Select(_ => "0123456789abcdefABCDEF"[rng.Next(22)]));
+
     private static string Written(JsonObject answer) => answer.ToJsonString(JsonSerializerOptions.Default);
 }

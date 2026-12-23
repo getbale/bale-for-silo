@@ -5,9 +5,12 @@
 
 mod address;
 mod artwork;
+mod badges;
 mod card;
 mod collections;
+mod hero;
 mod landing;
+mod landing_json;
 mod metadata;
 mod ratings;
 mod rows;

@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
+using Bale.Core.Browse;
 using Bale.Core.Settings;
 using Microsoft.Win32.SafeHandles;
 
@@ -32,6 +33,25 @@ internal sealed unsafe class BaleCorePage : SafeHandleZeroOrMinusOneIsInvalid
     /// <summary>The facts of one card, or null where there is none.</summary>
     public PageCard? Card(int row, int column) => Ask("card",
         JsonSerializer.SerializeToUtf8Bytes(new PagePosition(row, column), BaleCoreJson.Default.PagePosition), BaleCoreJson.Default.PageCard);
+
+    /// <summary>What bale_ui_landing_set_rows reads, in Rust's own buffer: dispose it after handing it on.</summary>
+    public BaleCoreBuffer Landing(PageLandingOptions options) =>
+        Ask("landing", JsonSerializer.SerializeToUtf8Bytes(options, BaleCoreJson.Default.PageLandingOptions));
+
+    /// <summary>The cards' original languages, whose names <see cref="PageLandingOptions.LanguageNames"/> takes.</summary>
+    public string[] Languages() => Ask("languages", "null"u8, BaleCoreJson.Default.StringArray)!;
+
+    /// <summary>The address behind each of the landing's picture keys, null for a key it doesn't have.</summary>
+    public Uri?[] Pictures(string[] keys) => Ask("pictures",
+        JsonSerializer.SerializeToUtf8Bytes(new PagePictureKeys(keys), BaleCoreJson.Default.PagePictureKeys), BaleCoreJson.Default.UriArray)!;
+
+    /// <summary>Where focus goes for a remembered card: the card itself, else the nearest; null for the first one.</summary>
+    public PagePosition? Focus(BrowseReturnTarget? remembered) => Ask("focus",
+        JsonSerializer.SerializeToUtf8Bytes(remembered, BaleCoreJson.Default.BrowseReturnTarget), BaleCoreJson.Default.NullablePagePosition);
+
+    /// <summary>What to remember about the card at this place, or null where there is none.</summary>
+    public BrowseReturnTarget? Target(int row, int column) => Ask("target",
+        JsonSerializer.SerializeToUtf8Bytes(new PagePosition(row, column), BaleCoreJson.Default.PagePosition), BaleCoreJson.Default.BrowseReturnTarget);
 
     protected override bool ReleaseHandle()
     {
@@ -147,6 +167,17 @@ internal sealed record PageSectionsOptions(string Server, string? LibraryId, boo
 
 internal sealed record PageDiscoverOptions(string Server);
 
+/// <param name="Preferences">Null: no badges.</param>
+/// <param name="Remembered">Row id to the card focus was last on.</param>
+/// <param name="LanguageNames">Language code to its name on screen, for the original-language badge; a code that isn't here shows itself.</param>
+internal sealed record PageLandingOptions(CardOverlayPreferencesDto? Preferences, double PosterWidth, double WideWidth, double RasterScale,
+    IReadOnlyDictionary<string, PageRowFocus> Remembered, IReadOnlyDictionary<string, string> LanguageNames);
+
+/// <param name="Key">The card's identity (<see cref="BrowseReturnTarget.ItemId"/>); null for the first card.</param>
+internal sealed record PageRowFocus(string? Key, int Slot);
+
+internal sealed record PagePictureKeys(string[] Keys);
+
 /// <summary>A card's place; Explore all is the column after the last card.</summary>
 internal readonly record struct PagePosition(int Row, int Column);
 
@@ -157,14 +188,14 @@ internal sealed record PageRow(string Id, string Title, string SectionType, bool
     public string? LibraryId { get; init; }
 }
 
-/// <summary>What C# needs to know about one card (<see cref="Browse.MediaCard"/>'s fields that are still read).</summary>
+/// <summary>What C# needs to know about one card (<see cref="MediaCard"/>'s fields that are still read).</summary>
 /// <param name="ProgressUpdatedAt">The server's own text, to send back unchanged.</param>
 /// <param name="Metadata">Null on a collection's card.</param>
 /// <param name="Collection">What a collection's card opens; its content id names no title.</param>
 internal sealed record PageCard(string ContentId, string Type, string Title, string? EpisodeTitle, string? Overview,
     Uri? ImageUrl, Uri? BackdropUrl, Uri? LogoUrl, PageArt? Art, double? Progress, double? PositionSeconds, int? EpisodesLeft,
     string? ProgressUpdatedAt, string? PlayContentId, string? SeriesId, bool InWatchlist, bool Favorite, bool Played,
-    string? Resolution, string? AudioChannels, string? VideoCodec, PageMetadata? Metadata, Browse.CollectionTarget? Collection);
+    string? Resolution, string? AudioChannels, string? VideoCodec, PageMetadata? Metadata, CollectionTarget? Collection);
 
 /// <param name="Kind">"still", "wide", "logo" or "poster".</param>
 /// <param name="PosterUrl">The poster behind a logo.</param>
