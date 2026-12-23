@@ -30,6 +30,7 @@ public sealed partial class CalendarPage
     private const int RustGrid = 3;
     private RustPageFailure _failure = null!;
     private RustCardMenuHost? _rustCardMenu;
+    private TitleReadAhead _ahead = null!;
     private int _rustCard = -1;
     private ContainerVisual? _rustContainer;
     private RustUi? _rust;
@@ -65,7 +66,12 @@ public sealed partial class CalendarPage
             if (_rustCardMenu?.KeyUp(e) == true) return;
             if (_rust?.Key(e.OriginalKey, down: false, repeat: false) == RustUi.KeyReply.Handled) e.Handled = true;
         };
-        Host.GotFocus += (_, _) => _rust?.SetFocused(true);
+        _ahead = new TitleReadAhead(ReadAhead);
+        Host.GotFocus += (_, _) =>
+        {
+            _rust?.SetFocused(true);
+            _ahead.Focus(_rustCard);
+        };
         Host.LostFocus += (_, _) => _rust?.SetFocused(false);
         _rustCardMenu = new RustCardMenuHost(this, Root, Host, () => _rust, RustCalendarCardTarget);
     }
@@ -154,6 +160,7 @@ public sealed partial class CalendarPage
         _rustLife?.Dispose();
         _rustLife = null;
         _rustCard = -1;
+        _ahead.Focus(-1);
     }
 
     private void OnRustSuspending(object sender, SuspendingEventArgs e) => _rust?.Suspend();
@@ -323,6 +330,7 @@ public sealed partial class CalendarPage
             case RustUi.CalendarEventKind.Focus:
                 _rustAt = first;
                 _rustCard = first == RustGrid ? second : -1;
+                _ahead.Focus(_rustCard);
                 Host.FocusChanged(second, text);
                 break;
             case RustUi.CalendarEventKind.Open:
@@ -348,6 +356,13 @@ public sealed partial class CalendarPage
                 EnterGrid();
                 break;
         }
+    }
+
+    /// <summary>PM-Grid-4: focus has rested on this card. An episode's opens its series' page (OpenRelease).</summary>
+    private void ReadAhead(int index)
+    {
+        if (Session.Client is { } client && Host.FocusState != FocusState.Unfocused && ShownRelease(index) is { } release)
+            client.Detail.PreloadPage(release.Series?.SeriesId ?? release.ContentId);
     }
 
     private RustCardTarget? RustCalendarCardTarget()
