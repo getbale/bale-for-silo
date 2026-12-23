@@ -264,24 +264,29 @@ public sealed partial class PlayerPage
         return true;
     }
 
-    private float _subtitleLift = float.NaN;
+    private bool _subtitlesCovered;
 
     /// <summary>
-    /// TvPlayerScreen.kt liftSubtitlesClearOfControls: while the controls are up (not under the Options
-    /// panel or Up Next) cues rise clear of the title, bar and buttons, which reach about 216 dp up; while
-    /// the Options panel is open or the start screen is up they are hidden, so nothing reads through either. A composited
-    /// translation of
-    /// the whole layer (a cue placed at the top moves with it).
+    /// TvPlayerScreen.kt liftSubtitlesClearOfControls: while the controls are up (not under the Options panel or Up
+    /// Next) the lines they would cover rise clear of the title, bar and buttons (PL-9); while the Options panel is
+    /// open or the start screen is up subtitles are hidden, so nothing reads through either.
     /// </summary>
     private void UpdateSubtitleLift()
     {
-        const float lift = 190; // 216 dp reach minus the cues' own bottom margin (~5% of 540).
-        var target = _controls.Visible && !OptionsOpen && !UpNextVisible ? -lift : 0f;
         SubtitleLayer.Opacity = !_layerFailed && (OptionsOpen || _startVisible) ? 0 : 1;
-        if (target == _subtitleLift) return;
-        _subtitleLift = target;
-        SubtitleLayer.TranslationTransition ??= new Vector3Transition { Duration = TimeSpan.FromMilliseconds(160) };
-        SubtitleLayer.Translation = new System.Numerics.Vector3(0, target, 0);
+        var covered = _controls.Visible && !OptionsOpen && !UpNextVisible;
+        if (covered == _subtitlesCovered) return;
+        _subtitlesCovered = covered;
+        CoverSubtitles(_startMotion.AnimationsEnabled ? 160u : 0);
+    }
+
+    /// <summary>What the controls cover now, for the overlay: its lines get there within <paramref name="milliseconds"/>.</summary>
+    private void CoverSubtitles(uint milliseconds)
+    {
+        const float reach = 216;
+        const float rise = 190; // The reach minus the lines' own bottom margin (~5% of 540).
+        if (_subtitlesCovered) _subtitles?.SetCover(reach, rise, milliseconds);
+        else _subtitles?.SetCover(0, 0, milliseconds);
     }
 
     /// <summary>OnTick: times and bar a few times a second, and the 5 s hide.</summary>

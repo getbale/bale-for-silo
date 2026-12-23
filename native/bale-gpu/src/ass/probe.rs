@@ -245,8 +245,8 @@ pub fn probe_png(font: &[u8], time_ms: u32) -> Option<Vec<u8>> {
     session.ensure_fonts();
     let track = session.track(PROBE_SCRIPT.as_bytes())?;
     let mut canvas = Canvas::new(WIDTH, HEIGHT);
-    session.render(&track, i64::from(time_ms), true, |image| {
-        canvas.blend(image)
+    session.render(&track, i64::from(time_ms), true, |images| {
+        images.for_each(|image| canvas.blend(image))
     });
     Some(png::encode_rgb(
         canvas.width as u32,

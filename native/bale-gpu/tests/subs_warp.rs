@@ -5,8 +5,9 @@ use std::time::{Duration, Instant};
 
 use bale_gpu::subs::bitmap::{BaleSubBitmapEvent, BaleSubBitmapRect, E_NOT_FOUND};
 use bale_gpu::subs::convert::{ConvertOptions, FORMAT_SRT, FORMAT_VTT, TextStyle, to_ass_script};
+use bale_gpu::subs::lift::Cover;
 use bale_gpu::subs::overlay::{Capture, Overlay};
-use bale_gpu::subs::{Layout, S_OK};
+use bale_gpu::subs::{E_INVALIDARG, Layout, S_OK};
 use windows::Win32::Graphics::Direct3D::D3D_DRIVER_TYPE_WARP;
 
 const WIDTH: u32 = 640;
@@ -71,10 +72,7 @@ fn renders_a_line_at_the_clock_and_clears_after_it() {
     assert_eq!(covered_rows(&gone, 0..HEIGHT), 0, "line still shown");
     assert_eq!(overlay.stats().images, 0);
 
-    assert_eq!(
-        overlay.load(b"not a subtitle script"),
-        bale_gpu::subs::E_INVALIDARG
-    );
+    assert_eq!(overlay.load(b"not a subtitle script"), E_INVALIDARG);
     assert_eq!(overlay.clear(), S_OK);
 }
 
@@ -113,6 +111,43 @@ fn converted_srt_and_vtt_load_through_libass() {
         );
     }
     assert_eq!(overlay.clear(), S_OK);
+}
+
+#[test]
+fn a_line_behind_the_controls_rises_and_one_at_the_top_stays() {
+    // SAFETY: a null panel renders offscreen.
+    let overlay = unsafe {
+        Overlay::create_with_driver(std::ptr::null_mut(), WIDTH, HEIGHT, D3D_DRIVER_TYPE_WARP)
+    }
+    .expect("create overlay on WARP");
+    assert_eq!(overlay.set_layout(Layout::full(WIDTH, HEIGHT)), S_OK);
+    assert_eq!(overlay.set_clock(2000, 1.0, false), S_OK);
+    let script = to_ass_script(FORMAT_SRT, SRT.as_bytes(), &ConvertOptions::default())
+        .expect("known format");
+    assert_eq!(overlay.load(&script), S_OK);
+    let (top, bottom) = (0..HEIGHT / 4, HEIGHT * 3 / 4..HEIGHT);
+    let at_rest = overlay.capture().expect("capture at rest");
+    let top_rows = covered_rows(&at_rest, top.clone());
+    assert!(top_rows > 0 && covered_rows(&at_rest, bottom.clone()) > 0);
+
+    let cover = Cover {
+        reach: HEIGHT as f32 * 0.4,
+        rise: HEIGHT as f32 * 0.35,
+    };
+    assert_eq!(overlay.set_cover(cover, Duration::ZERO), S_OK);
+    let raised = overlay.capture().expect("capture with the controls up");
+    assert_eq!(covered_rows(&raised, bottom), 0, "a line behind them");
+    assert!(covered_rows(&raised, HEIGHT / 4..HEIGHT * 3 / 4) > 0);
+    assert_eq!(covered_rows(&raised, top), top_rows, "the top line moved");
+
+    assert_eq!(overlay.set_cover(Cover::default(), Duration::ZERO), S_OK);
+    let back = overlay.capture().expect("capture without them");
+    assert!(back.bgra == at_rest.bgra, "not back in place");
+    let bad = Cover {
+        reach: -1.0,
+        rise: 0.0,
+    };
+    assert_eq!(overlay.set_cover(bad, Duration::ZERO), E_INVALIDARG);
 }
 
 /// The premultiplied BGRA pixel at (`x`, `y`).

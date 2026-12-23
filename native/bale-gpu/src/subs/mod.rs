@@ -5,8 +5,8 @@
 //! a track's picture can change, `convert` turns SubRip and WebVTT into ASS scripts, `bitmap`
 //! queues and places image subtitles (PGS, DVD, DVB) pushed by the demuxer, `cc` decodes in-band
 //! CEA-608 closed captions (caption ABI, `bale_cc_*`) into a live track, `fallback` names the font
-//! for characters a script's own fonts don't have, and `overlay` is the Direct3D 11 renderer and its
-//! thread.
+//! for characters a script's own fonts don't have, `lift` keeps subtitles clear of the player's
+//! controls, and `overlay` is the Direct3D 11 renderer and its thread.
 
 pub mod bitmap;
 #[cfg(feature = "debug-probes")]
@@ -16,6 +16,7 @@ pub mod convert;
 pub mod dvb;
 pub mod dvd;
 pub mod fallback;
+pub mod lift;
 #[cfg(windows)]
 pub mod overlay;
 pub mod pgs;
@@ -23,9 +24,9 @@ pub mod schedule;
 
 use std::time::Duration;
 
-/// Returned by `bale_sub_abi_version`; bumped whenever a `bale_sub_*` export changes. 4 added
-/// `bale_sub_overlay_load_text_styled` (text subtitles in the profile's subtitle appearance).
-pub const SUB_ABI_VERSION: u32 = 4;
+/// Returned by `bale_sub_abi_version`; bumped whenever a `bale_sub_*` export changes. 5 added
+/// `bale_sub_overlay_set_cover` (subtitles rise above the player's controls).
+pub const SUB_ABI_VERSION: u32 = 5;
 
 pub const S_OK: i32 = 0;
 pub const E_NOTIMPL: i32 = 0x8000_4001u32 as i32;

@@ -12,6 +12,9 @@
 //! caption decoder's header, and the decoder, on the FFmpegInteropX tap's thread, queues event
 //! changes through [`LiveSink`]; the render thread adds them to the libass track as they come.
 //!
+//! While the player's controls are up ([`Overlay::set_cover`]), what they would cover is drawn above
+//! them (`lift`), whatever its kind.
+//!
 //! Subtitle text and URLs are never logged; nothing here logs at all.
 
 use std::collections::VecDeque;
@@ -43,12 +46,13 @@ use windows::core::{Error, IUnknown, Interface, PCSTR, Result};
 use super::bitmap::{self, Event as BitmapEvent, Queue, Sink};
 use super::cc::{LiveCommand, LiveSink};
 use super::fallback::{DEFAULT_FAMILY, family_for};
+use super::lift::{Cover, Motion, Raised};
 use super::schedule::{Next, Schedule};
 use super::{
     ATLAS_START, BaleSubStats, Clock, E_FAIL, E_INVALIDARG, Layout, S_OK, Shelves, atlas_size_for,
     premultiplied,
 };
-use crate::ass::{Image, Session, Track};
+use crate::ass::{Image, Images, Session, Track};
 
 const VERTEX_SHADER: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/sub_vs.cso"));
 const PIXEL_SHADER: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/sub_ps.cso"));
@@ -107,6 +111,8 @@ struct State {
     /// The render thread is gone (stopped or panicked).
     exited: bool,
     layout: Option<Layout>,
+    /// What the player's controls cover now, and how long the way there takes.
+    cover: Option<(Cover, Duration)>,
     commands: VecDeque<Command>,
     /// Fonts added since the last load, handed to libass by the next one.
     fonts: Vec<(String, Vec<u8>)>,
@@ -361,6 +367,7 @@ impl Overlay {
                 stop: false,
                 exited: false,
                 layout: None,
+                cover: None,
                 commands: VecDeque::new(),
                 fonts: Vec::new(),
                 clock: Clock {
@@ -425,6 +432,15 @@ impl Overlay {
             return E_INVALIDARG;
         }
         self.shared.post(|state| state.layout = Some(layout))
+    }
+
+    /// The player's controls come up over the lowest `cover.reach` of the panel, or go away
+    /// (`reach` 0): what they cover rises, or returns, within `time`.
+    pub fn set_cover(&self, cover: Cover, time: Duration) -> i32 {
+        if !cover.is_valid() {
+            return E_INVALIDARG;
+        }
+        self.shared.post(|state| state.cover = Some((cover, time)))
     }
 
     /// Replaces the track. Waits for the render thread to parse `script`: `E_INVALIDARG` when
@@ -610,6 +626,7 @@ impl Drop for Exit<'_> {
 struct Work {
     stop: bool,
     layout: Option<Layout>,
+    cover: Option<(Cover, Duration)>,
     commands: VecDeque<Command>,
     fonts: Vec<(String, Vec<u8>)>,
     clock: Clock,
@@ -673,6 +690,7 @@ fn take_work(shared: &Shared, pace: Pace) -> Work {
     Work {
         stop: state.stop,
         layout: state.layout.take(),
+        cover: state.cover.take(),
         commands: std::mem::take(&mut state.commands),
         fonts: std::mem::take(&mut state.fonts),
         clock: state.clock,
@@ -722,6 +740,12 @@ fn run(shared: &Shared, mut gpu: Gpu, mut layout: Layout) {
     let mut rects_drawn = 0;
     let mut failure: Option<i32> = None;
     let mut on_screen = false;
+    // The controls' last cover, the rise above it since `cover_since`, and how far up the frame on
+    // screen was drawn.
+    let mut cover = Cover::default();
+    let mut motion = Motion::default();
+    let mut cover_since = Instant::now();
+    let mut share_drawn = 0.0;
     // The waitable object starts signalled once; consuming that keeps later waits one per present.
     let mut latency_owed = true;
     let mut pace = Pace::Idle;
@@ -863,6 +887,22 @@ fn run(shared: &Shared, mut gpu: Gpu, mut layout: Layout) {
         if let Some(event) = shown.as_deref().filter(|_| replaced || moved) {
             gpu.place_bitmaps(event, &layout);
         }
+        if let Some((next, time)) = work.cover {
+            let up = next.reach > 0.0;
+            motion = Motion::start(motion.share(cover_since.elapsed()), up, time);
+            cover_since = Instant::now();
+            // On the way back the lines still stand where the last cover put them.
+            if up {
+                cover = next;
+            }
+        }
+        let showing = on_screen || rects_drawn > 0;
+        if !showing {
+            motion.end();
+        }
+        let share = motion.share(cover_since.elapsed());
+        gpu.raised = cover.scaled(layout.scale_y, share);
+        force |= showing && share != share_drawn;
         let mut presented = false;
         let mut capture = None;
         if failure.is_none() {
@@ -891,6 +931,7 @@ fn run(shared: &Shared, mut gpu: Gpu, mut layout: Layout) {
                     latency_owed = true;
                     on_screen = drawn.images > 0;
                     rects_drawn = gpu.bitmaps_drawn();
+                    share_drawn = share;
                     stats.presents += 1;
                     if track.is_some() {
                         let micros = u32::try_from(drawn.elapsed.as_micros()).unwrap_or(u32::MAX);
@@ -920,7 +961,13 @@ fn run(shared: &Shared, mut gpu: Gpu, mut layout: Layout) {
             shared.done.notify_all();
         }
         drop(state);
-        pace = if failure.is_some() || (track.is_none() && bitmap_boundary.is_none()) {
+        let rising =
+            failure.is_none() && (on_screen || rects_drawn > 0) && share != motion.target();
+        pace = if rising && presented {
+            Pace::Presented
+        } else if rising {
+            Pace::Frame
+        } else if failure.is_some() || (track.is_none() && bitmap_boundary.is_none()) {
             Pace::Idle
         } else {
             match schedule.next_with(now, &work.clock, bitmap_boundary) {
@@ -1012,9 +1059,30 @@ struct Bitmap {
     source: (i32, i32, u32, u32),
     /// Where it is drawn: x, y, width, height in frame pixels.
     rect: [f32; 4],
+    /// Its rows that show anything (`bitmap::Rect::shown_rows`).
+    shown_rows: Vec<(u32, u32)>,
 }
 
 impl Bitmap {
+    /// The quad of its rows between `top` and `bottom` (pixels below its top edge), `offset` pixels
+    /// from its place: see `shaders/sub_rgba_ps.hlsl` for the last two fields.
+    fn quad(&self, (top, bottom): (f32, f32), offset: f32) -> Instance {
+        let [x, y, w, h] = self.rect;
+        Instance {
+            rect: [x, y + top + offset, w, bottom - top],
+            atlas: [0.0, top],
+            color: [1.0 / w.max(1.0), 1.0 / h.max(1.0), 0.0, 0.0],
+        }
+    }
+
+    /// The rows that show anything, as pixels below its top edge.
+    fn shown(&self) -> impl Iterator<Item = (f32, f32)> {
+        let scale = self.rect[3] / self.source.3.max(1) as f32;
+        self.shown_rows.iter().map(move |&(top, bottom)| {
+            ((top as f32 * scale).floor(), (bottom as f32 * scale).ceil())
+        })
+    }
+
     fn is_drawn(&self) -> bool {
         self.rect[2] >= 1.0 && self.rect[3] >= 1.0
     }
@@ -1044,6 +1112,8 @@ struct Gpu {
     instance_capacity: usize,
     width: u32,
     height: u32,
+    /// How far this frame's subtitles rise above the player's controls.
+    raised: Raised,
     // Per-frame batching state.
     /// The mapped atlas of the open batch: first byte and row pitch.
     mapped: Option<(*mut u8, usize)>,
@@ -1223,6 +1293,7 @@ impl Gpu {
             instance_capacity: 0,
             width,
             height,
+            raised: Raised::default(),
             mapped: None,
             shelves: Shelves::new(0, 0),
             pending: Vec::new(),
@@ -1323,6 +1394,7 @@ impl Gpu {
                 view: view.ok_or_else(fail)?,
                 source: (rect.x, rect.y, rect.w, rect.h),
                 rect: [0.0; 4],
+                shown_rows: rect.shown_rows(),
             });
         }
         Ok(())
@@ -1345,38 +1417,52 @@ impl Gpu {
             .count() as u32
     }
 
-    /// Draws the image subtitle rectangles, one textured quad each, and leaves the pipeline set
-    /// for the libass quads that go on top.
-    fn draw_bitmaps(&mut self) -> Result<()> {
-        if self.bitmaps_drawn() == 0 {
-            return Ok(());
+    /// The image subtitles' quads, with the bitmap each is cut from: one per picture, or one per
+    /// line of text in it while some of them stand above the player's controls.
+    fn bitmap_quads(&self) -> (Vec<usize>, Vec<Instance>) {
+        let drawn = || {
+            let bitmaps = self.bitmaps.iter().enumerate();
+            bitmaps.filter(|(_, bitmap)| bitmap.is_drawn())
+        };
+        if self.raised.is_at_rest() {
+            return drawn()
+                .map(|(at, bitmap)| (at, bitmap.quad((0.0, bitmap.rect[3]), 0.0)))
+                .unzip();
         }
-        let instances: Vec<Instance> = self
-            .bitmaps
+        let lines: Vec<(usize, (f32, f32))> = drawn()
+            .flat_map(|(at, bitmap)| bitmap.shown().map(move |rows| (at, rows)))
+            .collect();
+        let pieces: Vec<(f32, f32)> = lines
             .iter()
-            .map(|bitmap| Instance {
-                rect: bitmap.rect,
-                atlas: [0.0; 2],
-                color: [
-                    1.0 / bitmap.rect[2].max(1.0),
-                    1.0 / bitmap.rect[3].max(1.0),
-                    0.0,
-                    0.0,
-                ],
+            .map(|&(at, (top, bottom))| {
+                let y = self.bitmaps[at].rect[1];
+                (y + top, y + bottom)
             })
             .collect();
-        self.bind_instances(&instances)?;
+        let offsets = self.raised.offsets(&pieces, self.height as f32);
+        lines
+            .into_iter()
+            .zip(offsets)
+            .map(|((at, rows), offset)| (at, self.bitmaps[at].quad(rows, offset)))
+            .unzip()
+    }
+
+    /// Draws the image subtitles and leaves the pipeline set for the libass quads that go on top.
+    fn draw_bitmaps(&mut self) -> Result<()> {
+        let (sources, quads) = self.bitmap_quads();
+        if quads.is_empty() {
+            return Ok(());
+        }
+        self.bind_instances(&quads)?;
         // SAFETY: live interfaces on their owning thread; the binding arrays outlive the calls,
-        // and instance `at` is inside the buffer just bound.
+        // and `quad` is inside the buffer just bound.
         unsafe {
             let context = &self.context;
             context.PSSetShader(&self.rgba_shader, None);
             context.PSSetSamplers(0, Some(&[Some(self.sampler.clone())]));
-            for (at, bitmap) in self.bitmaps.iter().enumerate() {
-                if bitmap.is_drawn() {
-                    context.PSSetShaderResources(0, Some(&[Some(bitmap.view.clone())]));
-                    context.DrawInstanced(4, 1, 0, at as u32);
-                }
+            for (quad, &at) in sources.iter().enumerate() {
+                context.PSSetShaderResources(0, Some(&[Some(self.bitmaps[at].view.clone())]));
+                context.DrawInstanced(4, 1, 0, quad as u32);
             }
             context.PSSetShader(&self.pixel_shader, None);
         }
@@ -1423,9 +1509,9 @@ impl Gpu {
         self.draw_bitmaps()
     }
 
-    /// Copies one image's coverage into the atlas and queues its quad, drawing the open batch
-    /// first when the atlas is full.
-    fn push(&mut self, image: &Image) -> Result<()> {
+    /// Copies one image's coverage into the atlas and queues its quad, `offset` pixels from its
+    /// place, drawing the open batch first when the atlas is full.
+    fn push(&mut self, image: &Image, offset: f32) -> Result<()> {
         let (w, h) = (image.w as u32, image.h as u32);
         self.sizes.push((w, h));
         if w > self.atlas.width || h > self.atlas.height {
@@ -1453,7 +1539,12 @@ impl Gpu {
             }
         }
         self.pending.push(Instance {
-            rect: [image.dst_x as f32, image.dst_y as f32, w as f32, h as f32],
+            rect: [
+                image.dst_x as f32,
+                image.dst_y as f32 + offset,
+                w as f32,
+                h as f32,
+            ],
             atlas: [x as f32, y as f32],
             color: premultiplied(image.color),
         });
@@ -1585,36 +1676,38 @@ impl Gpu {
         force: bool,
     ) -> Result<Option<Drawn>> {
         let start = Instant::now();
-        let mut begun = false;
-        let mut error = None;
-        let rendered = session.render(track, now_ms, force, |image| {
-            if error.is_some() {
-                return;
-            }
-            let mut step = || {
-                if !std::mem::replace(&mut begun, true) {
-                    self.begin_frame()?;
-                }
-                self.push(image)
-            };
-            error = step().err();
+        let mut drawn = None;
+        let rendered = session.render(track, now_ms, force, |images| {
+            drawn = Some(self.draw_images(images));
         });
-        if let Some(error) = error {
-            let _ = self.flush();
-            return Err(error);
+        match drawn {
+            None => return Ok(None),
+            Some(Err(error)) => {
+                let _ = self.flush();
+                return Err(error);
+            }
+            Some(Ok(())) => self.end_frame()?,
         }
-        if rendered.changed == 0 && !force {
-            return Ok(None);
-        }
-        if !begun {
-            // The change is that nothing is shown any more.
-            self.begin_frame()?;
-        }
-        self.end_frame()?;
         Ok(Some(Drawn {
             images: rendered.images,
             elapsed: start.elapsed(),
         }))
+    }
+
+    /// A new frame with `images` in it; none are left when a line has just gone.
+    fn draw_images(&mut self, images: Images<'_>) -> Result<()> {
+        self.begin_frame()?;
+        let offsets = if self.raised.is_at_rest() {
+            Vec::new()
+        } else {
+            let edges = |image: &Image| (image.dst_y as f32, (image.dst_y + image.h) as f32);
+            let pieces: Vec<(f32, f32)> = images.map(edges).collect();
+            self.raised.offsets(&pieces, self.height as f32)
+        };
+        for (at, image) in images.enumerate() {
+            self.push(image, offsets.get(at).copied().unwrap_or(0.0))?;
+        }
+        Ok(())
     }
 
     /// A frame without libass images: transparent but for the image subtitles.

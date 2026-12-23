@@ -114,6 +114,28 @@ impl Rect {
         }
         rgba
     }
+
+    /// The runs of rows that show anything, first row and the one after the last: usually the lines
+    /// of text. A disc's picture can be as large as the video and hold one at the top and another
+    /// at the bottom.
+    pub fn shown_rows(&self) -> Vec<(u32, u32)> {
+        let shows = |&index: &u8| {
+            self.palette
+                .get(usize::from(index))
+                .is_some_and(|color| color[3] != 0)
+        };
+        let mut runs: Vec<(u32, u32)> = Vec::new();
+        for (row, indices) in (0u32..).zip(self.indices.chunks_exact(self.w.max(1) as usize)) {
+            if !indices.iter().any(shows) {
+                continue;
+            }
+            match runs.last_mut() {
+                Some(run) if run.1 == row => run.1 = row + 1,
+                _ => runs.push((row, row + 1)),
+            }
+        }
+        runs
+    }
 }
 
 /// A PAL8 palette entry (`0xAARRGGBB`, straight alpha) as premultiplied RGBA bytes.
@@ -523,6 +545,28 @@ mod tests {
                 .map(|at| Rect::new(at as i32, 0, 1, 1, vec![0], &[0xFFFF_FFFF]))
                 .collect(),
         }
+    }
+
+    #[test]
+    fn shown_rows_are_the_runs_of_rows_with_a_visible_pixel() {
+        // Index 0 is transparent, 1 opaque, 2 past the palette.
+        let palette = [0x00FF_FFFF, 0xFFFF_FFFF];
+        #[rustfmt::skip]
+        let indices = vec![
+            0, 0, 0,
+            0, 1, 0,
+            1, 1, 0,
+            0, 0, 0,
+            2, 0, 2,
+            0, 0, 1,
+        ];
+        let rect = Rect::new(0, 0, 3, 6, indices, &palette);
+        assert_eq!(rect.shown_rows(), [(1, 3), (5, 6)]);
+        assert!(
+            Rect::new(0, 0, 2, 1, vec![0, 0], &palette)
+                .shown_rows()
+                .is_empty()
+        );
     }
 
     fn queue(events: &[(i64, i64, usize)]) -> Queue {

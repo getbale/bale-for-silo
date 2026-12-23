@@ -91,6 +91,29 @@ impl Image {
     }
 }
 
+/// One frame's images with something in them, in drawing order; valid until the next render.
+#[derive(Clone, Copy)]
+pub(crate) struct Images<'a> {
+    next: *const Image,
+    frame: PhantomData<&'a Image>,
+}
+
+impl<'a> Iterator for Images<'a> {
+    type Item = &'a Image;
+
+    fn next(&mut self) -> Option<&'a Image> {
+        while !self.next.is_null() {
+            // SAFETY: libass returns a valid list until the next render call.
+            let image = unsafe { &*self.next };
+            self.next = image.next;
+            if image.w > 0 && image.h > 0 {
+                return Some(image);
+            }
+        }
+        None
+    }
+}
+
 type MessageCallback =
     unsafe extern "C" fn(level: c_int, format: *const c_char, args: *mut c_void, data: *mut c_void);
 
@@ -375,21 +398,21 @@ impl Session {
         parsed.then_some(track)
     }
 
-    /// Renders `track` at `now_ms` and passes every non-empty image to `each`, in drawing order;
-    /// with `always` false only when libass reports a change from the previous render. The image
-    /// list is only valid until the next render, so it is consumed here.
+    /// Renders `track` at `now_ms` and passes the images to `draw`; with `always` false only when
+    /// libass reports a change from the previous render. They are only valid until the next render,
+    /// so they are consumed here.
     pub(crate) fn render(
         &self,
         track: &Track<'_>,
         now_ms: i64,
         always: bool,
-        mut each: impl FnMut(&Image),
+        draw: impl FnOnce(Images<'_>),
     ) -> RenderStats {
         debug_assert!(self.fonts_ready.get(), "ensure_fonts before rendering");
         let mut changed: c_int = 0;
         let start = Instant::now();
         // SAFETY: renderer and track belong to this session.
-        let mut image = unsafe { ass_render_frame(self.renderer, track.raw, now_ms, &mut changed) };
+        let first = unsafe { ass_render_frame(self.renderer, track.raw, now_ms, &mut changed) };
         let elapsed = start.elapsed();
         let mut stats = RenderStats {
             elapsed,
@@ -399,22 +422,20 @@ impl Session {
         if changed == 0 && !always {
             return stats;
         }
-        while !image.is_null() {
-            // SAFETY: libass returns a valid list until the next render call.
-            let current = unsafe { &*image };
-            image = current.next;
-            if current.w <= 0 || current.h <= 0 {
-                continue;
-            }
+        let images = Images {
+            next: first,
+            frame: PhantomData,
+        };
+        for image in images {
             stats.images += 1;
-            let (x0, y0) = (current.dst_x, current.dst_y);
-            let (x1, y1) = (x0 + current.w, y0 + current.h);
+            let (x0, y0) = (image.dst_x, image.dst_y);
+            let (x1, y1) = (x0 + image.w, y0 + image.h);
             stats.bounds = Some(match stats.bounds {
                 Some((a, b, c, d)) => (a.min(x0), b.min(y0), c.max(x1), d.max(y1)),
                 None => (x0, y0, x1, y1),
             });
-            each(current);
         }
+        draw(images);
         stats
     }
 }

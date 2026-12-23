@@ -51,13 +51,14 @@ internal struct BaleSubTextStyle
 /// </summary>
 internal sealed unsafe partial class SubtitleOverlay : IDisposable
 {
-    private const uint ExpectedAbi = 4;
+    private const uint ExpectedAbi = 5;
     private const int InvalidArgument = unchecked((int)0x80070057);
     private const int Disposed = unchecked((int)0x80000013); // RO_E_CLOSED
 
     [DllImport("bale_gpu.dll", ExactSpelling = true)] private static extern uint bale_sub_abi_version();
     [DllImport("bale_gpu.dll", ExactSpelling = true)] private static extern int bale_sub_overlay_create(nint panel, uint width, uint height, nint* overlay);
     [DllImport("bale_gpu.dll", ExactSpelling = true)] private static extern int bale_sub_overlay_set_layout(nint overlay, uint width, uint height, float scaleX, float scaleY, float videoX, float videoY, float videoW, float videoH);
+    [DllImport("bale_gpu.dll", ExactSpelling = true)] private static extern int bale_sub_overlay_set_cover(nint overlay, float reach, float rise, uint milliseconds);
     [DllImport("bale_gpu.dll", ExactSpelling = true)] private static extern int bale_sub_overlay_load_text_styled(nint overlay, uint format, byte* data, nuint length, BaleSubTextStyle* style, byte* fontName, nuint fontNameLength);
     [DllImport("bale_gpu.dll", ExactSpelling = true)] private static extern int bale_sub_overlay_add_font(nint overlay, byte* name, nuint nameLength, byte* data, nuint length);
     [DllImport("bale_gpu.dll", ExactSpelling = true)] private static extern int bale_sub_overlay_clear(nint overlay);
@@ -128,6 +129,13 @@ internal sealed unsafe partial class SubtitleOverlay : IDisposable
     internal int SetLayout(SubtitleOverlayLayout layout) => Call("layout", overlay => bale_sub_overlay_set_layout(overlay,
         Math.Max(layout.Width, 1), Math.Max(layout.Height, 1), layout.ScaleX, layout.ScaleY,
         layout.VideoX, layout.VideoY, layout.VideoWidth, layout.VideoHeight));
+
+    /// <summary>
+    /// The player's controls cover the lowest <paramref name="reach"/> epx of the panel (0: they are away): what the
+    /// subtitles have there rises by <paramref name="rise"/>, or returns, within <paramref name="milliseconds"/>; the rest stays.
+    /// </summary>
+    internal int SetCover(float reach, float rise, uint milliseconds) =>
+        Call("cover", overlay => bale_sub_overlay_set_cover(overlay, reach, rise, milliseconds));
 
     /// <summary>
     /// Replaces the track with UTF-8 subtitle text in a PlaybackSubtitleSource format (0 ASS/SSA, 1 SubRip,

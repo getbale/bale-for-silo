@@ -985,6 +985,27 @@ pub unsafe extern "C" fn bale_sub_overlay_set_layout(
     unsafe { with_overlay(overlay, |overlay| overlay.set_layout(layout)) }
 }
 
+/// The player's controls cover the lowest `reach` of the panel (0: they are away): what a subtitle
+/// has in that part rises by `rise`, or returns, within `time_ms`; the rest of it stays. Both
+/// sizes are in the panel's own units, before the composition scale. `E_INVALIDARG` for a negative
+/// or non-finite one.
+///
+/// # Safety
+/// `overlay` must be null or a live handle from [`bale_sub_overlay_create`].
+#[unsafe(no_mangle)]
+#[cfg(windows)]
+pub unsafe extern "C" fn bale_sub_overlay_set_cover(
+    overlay: *mut subs::overlay::Overlay,
+    reach: f32,
+    rise: f32,
+    time_ms: u32,
+) -> i32 {
+    let cover = subs::lift::Cover { reach, rise };
+    let time = std::time::Duration::from_millis(u64::from(time_ms));
+    // SAFETY: forwarded contract.
+    unsafe { with_overlay(overlay, |overlay| overlay.set_cover(cover, time)) }
+}
+
 /// Replaces the current track with subtitle file text: `format` 0 = ASS/SSA, 1 = SubRip, 2 = WebVTT.
 /// Waits for the render thread; `E_INVALIDARG` for any other format, empty data, or a script libass
 /// cannot parse. SubRip and WebVTT are converted to ASS, drawn in `style` and the font family

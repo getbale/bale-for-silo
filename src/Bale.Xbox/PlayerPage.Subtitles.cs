@@ -157,7 +157,12 @@ public sealed partial class PlayerPage
     {
         if (_subtitles is { } existing) return existing;
         var overlay = _subtitles = SubtitleOverlay.Create(SubtitleLayer, CurrentSubtitleLayout());
-        if (overlay is not null) _subtitleClock.Reset();
+        if (overlay is not null)
+        {
+            _subtitleClock.Reset();
+            // The controls may be up already.
+            CoverSubtitles(milliseconds: 0);
+        }
         return overlay;
     }
 
