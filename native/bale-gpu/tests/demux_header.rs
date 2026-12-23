@@ -212,6 +212,7 @@ fn c_and_cpp_header_match_rust() {
         ("BALE_DEMUX_KIND_ATTACHMENT", Kind::Attachment as i64),
         ("BALE_DEMUX_IO_SEEKABLE", IO_SEEKABLE as i64),
         ("BALE_DEMUX_CFG_EAGER_INDEX", CFG_EAGER_INDEX as i64),
+        ("BALE_DEMUX_CFG_WHOLE_PROBE", CFG_WHOLE_PROBE as i64),
         ("BALE_DEMUX_FMT_INDEX", FMT_INDEX as i64),
         ("BALE_DEMUX_FMT_LIVE", FMT_LIVE as i64),
         ("BALE_DEMUX_TRACK_ATTACHED_PIC", TRACK_ATTACHED_PIC as i64),

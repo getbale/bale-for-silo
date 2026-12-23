@@ -22,6 +22,7 @@ pub const E_DATA: i32 = -2;
 
 pub const IO_SEEKABLE: u32 = 1;
 pub const CFG_EAGER_INDEX: u32 = 1;
+pub const CFG_WHOLE_PROBE: u32 = 2;
 pub const SEEK_ANY: u32 = 1;
 pub const UNKNOWN_SIZE: u64 = u64::MAX;
 
@@ -410,6 +411,7 @@ pub unsafe extern "C" fn bale_demux_open(
             read_chunk: pick(cfg.read_chunk, def.read_chunk)
                 .clamp(MIN_READ_CHUNK as usize, MAX_READ_CHUNK as usize),
             eager_index: cfg.flags & CFG_EAGER_INDEX != 0,
+            whole_probe: cfg.flags & CFG_WHOLE_PROBE != 0,
             ..def
         };
         let r = catch_unwind(AssertUnwindSafe(|| {

@@ -60,11 +60,12 @@
 
    Stream timings (start_time, duration, format start/duration) are FFmpeg's after avformat_find_stream_info
    (measured with ffprobe 9.0.2 on real files; libavformat's update_stream_timings/fill_all_stream_timings):
-   - the probe window is what find_stream_info reads: from the start until every audio/video track has 8
-     packets (at most 2000 packets or max_packet_bytes queued) and, within FFmpeg's default bounds (5 MB of
-     packet data, one audio/video stream spanning 5 s, at most 20000 packets), until every PGS track (FFmpeg
-     decodes one for its size) and every MPEG-1/2/4 video track without extradata has a packet; MPEG-TS, and
-     files with a stream FFmpeg has no codec for (an attachment of another MIME type), read to those bounds.
+   - the probe window: from the start until every audio/video track has 8 packets (at most 2000 packets or
+     max_packet_bytes queued) and, within FFmpeg's default bounds (5 MB of packet data, one audio/video stream
+     spanning 5 s, at most 20000 packets), until every MPEG-1/2/4 video track without extradata has a packet;
+     MPEG-TS reads to those bounds. FFmpeg also reads on until every PGS track has a packet (it decodes one for
+     its size), and to the bounds in a file with a stream it has no codec for (an attachment of another MIME
+     type): only with BALE_DEMUX_CFG_WHOLE_PROBE, for comparisons, as playback needs neither.
      The window's packets stay queued for read_packet; on a forward-only source nothing is read twice;
    - own start: audio/video, the earliest pts among the track's first packets plus its skipped samples
      (rescaled, rounded); subtitles and data, their first packet's pts in the window; MPEG-TS audio/video,
@@ -241,6 +242,8 @@ typedef struct BaleDemuxAlloc {
 /* BaleDemuxConfig.flags */
 #define BALE_DEMUX_CFG_EAGER_INDEX 1u /* read the seek index (Cues) at open; default: on the first seek, as
                                          FFmpeg (saves one remote range read at open on direct play) */
+#define BALE_DEMUX_CFG_WHOLE_PROBE 2u /* read FFmpeg's whole probe window ("Stream timings" above), up to 5 MB
+                                         more at open: to compare every value with FFmpeg's */
 
 /* Limits; 0 = the default given. Each is a bound for malformed input, not a buffer that is allocated. */
 typedef struct BaleDemuxConfig {
@@ -328,7 +331,8 @@ typedef struct BaleDemuxTrack {
     uint32_t trailing_padding;       /* 120: samples, 0 (MKV states it per block, see packet) */
     uint32_t seek_preroll;           /* 124: samples (SeekPreRoll), = codecpar.seek_preroll */
     uint32_t width;                  /* 128: video PixelWidth; VobSub canvas (CodecPrivate "size:"); PGS: the
-                                             video size of its first packet in the probe window; 0 for cover
+                                             video size of its first packet, 0 when the probe window has
+                                             none (each packet states it, too); 0 for cover
                                              art (its bytes are not read at open) */
     uint32_t height;                 /* 132 */
     int32_t rotation;                /* 136: display matrix degrees, av_display_rotation_get sign (MKV
