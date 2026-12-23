@@ -228,6 +228,13 @@ macro_rules! wire_object {
     };
 }
 
+// After the macro it uses.
+#[expect(
+    dead_code,
+    reason = "the next change brings the pages, which use it all"
+)]
+pub mod requests;
+
 wire_object! {
     /// GET /home/sections and /library/{id}/sections (`SectionCollection`).
     SectionCollection {
@@ -790,6 +797,13 @@ impl Date {
 pub struct Stamp {
     pub text: String,
     instant: i64,
+}
+
+impl Stamp {
+    /// Ticks since 1970.
+    pub fn instant(&self) -> i64 {
+        self.instant
+    }
 }
 
 impl PartialEq for Stamp {

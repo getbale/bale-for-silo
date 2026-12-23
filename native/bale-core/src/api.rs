@@ -183,7 +183,7 @@ impl Api<'_> {
     }
 
     /// The body of a 2xx answer.
-    fn ask(
+    pub fn ask(
         &self,
         rules: &Rules,
         method: &str,

@@ -26,6 +26,14 @@ impl Address {
         })
     }
 
+    /// An address on the web as it came; None for anything else, a path on the server too.
+    pub fn web(url: &str) -> Option<Self> {
+        let url = url.trim();
+        let scheme = scheme(url)?;
+        let is_web = ["http", "https"].contains(&scheme.to_ascii_lowercase().as_str());
+        is_web.then(|| Self::absolute(url.to_owned())).flatten()
+    }
+
     pub fn url(&self) -> &str {
         &self.url
     }
@@ -351,6 +359,16 @@ mod tests {
             "data:,x",
         ] {
             assert!(resolve(absent).is_none(), "{absent}");
+        }
+    }
+
+    #[test]
+    fn an_address_on_the_web_belongs_to_no_server() {
+        let web = |url| Address::web(url).map(|address| address.url().to_owned());
+        assert_eq!(web(" HTTPS://H/x.jpg "), Some("HTTPS://H/x.jpg".into()));
+        assert_eq!(web("http://h/x y"), Some("http://h/x y".into()));
+        for other in ["", "/x.jpg", "x.jpg", "ftp://h/x", "file:///x", "https://"] {
+            assert_eq!(web(other), None, "{other}");
         }
     }
 
