@@ -1,7 +1,6 @@
 using System.Text.Json;
 using Bale.Core.Native;
 using Bale.Core.Playback;
-using Microsoft.Kiota.Abstractions.Serialization;
 
 namespace Bale.Core.Settings;
 
@@ -299,30 +298,6 @@ public sealed partial class PlaybackSettingsFeed
         await RefreshAsync(cancellationToken).ConfigureAwait(false);
         return BufferingQuality;
     }
-
-    internal static bool? Boolean(UntypedNode? node) => node switch
-    {
-        UntypedBoolean value => value.GetValue(),
-        UntypedString text when bool.TryParse(text.GetValue(), out var parsed) => parsed,
-        _ => null,
-    };
-
-    internal static string? Text(UntypedNode? node) => node is UntypedString text ? text.GetValue() : null;
-
-    /// <summary>
-    /// A whole number: the JSON parser types one as an integer or long, and <c>30.0</c> as a decimal. A fraction
-    /// or anything else is not one.
-    /// </summary>
-    internal static long? Integer(UntypedNode? node) => node switch
-    {
-        UntypedInteger value => value.GetValue(),
-        UntypedLong value => value.GetValue(),
-        UntypedDecimal value when decimal.Truncate(value.GetValue()) == value.GetValue() =>
-            (long)Math.Clamp(value.GetValue(), long.MinValue, long.MaxValue),
-        UntypedString text when long.TryParse(text.GetValue(), System.Globalization.NumberStyles.Integer,
-            System.Globalization.CultureInfo.InvariantCulture, out var parsed) => parsed,
-        _ => null,
-    };
 
     /// <summary>Tests: adopt a mode without a read.</summary>
     internal void StoreBufferingQuality(BufferingQualitySetting setting)

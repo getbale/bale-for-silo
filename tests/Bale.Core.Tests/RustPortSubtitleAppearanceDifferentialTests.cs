@@ -1,7 +1,8 @@
+using System.Globalization;
 using System.Text;
+using System.Text.Json;
 using Bale.Core.Settings;
 using Bale.Core.Tests.Reference;
-using Microsoft.Kiota.Abstractions.Serialization;
 
 namespace Bale.Core.Tests;
 
@@ -44,39 +45,45 @@ public class RustPortSubtitleAppearanceDifferentialTests
         return builder.ToString();
     }
 
-    private static UntypedNode RandomNode(Random random) => random.Next(9) switch
+    /// <summary>A stored property's value, in JSON.</summary>
+    private static string RandomValue(Random random) => random.Next(9) switch
     {
-        0 => new UntypedBoolean(random.Next(2) == 0),
-        1 => new UntypedInteger(random.Next(-300, 300)),
-        2 => new UntypedLong(random.Next(2) == 0 ? random.NextInt64() : long.MinValue + random.Next(3)),
-        3 => new UntypedDecimal(random.Next(4) switch
+        0 => random.Next(2) == 0 ? "true" : "false",
+        1 => random.Next(-300, 300).ToString(CultureInfo.InvariantCulture),
+        2 => (random.Next(2) == 0 ? random.NextInt64() : long.MinValue + random.Next(3)).ToString(CultureInfo.InvariantCulture),
+        3 => random.Next(5) switch
         {
-            0 => random.Next(-200, 200),
-            1 => random.Next(-200, 200) + 0.5m,
-            2 => decimal.MaxValue,
-            _ => 30.0m,
-        }),
-        4 => new UntypedDouble(random.NextDouble() * 100),
-        5 => new UntypedNull(),
-        6 => new UntypedArray(new UntypedNode[] { new UntypedString("x") }),
-        _ => new UntypedString(RandomText(random)),
+            0 => random.Next(-200, 200) + ".0",
+            1 => random.Next(-200, 200) + ".5",
+            2 => decimal.MaxValue.ToString(CultureInfo.InvariantCulture),
+            3 => "1e300",
+            _ => "3.0e1",
+        },
+        4 => (random.NextDouble() * 100).ToString("R", CultureInfo.InvariantCulture),
+        5 => "null",
+        6 => random.Next(2) == 0 ? "[\"x\"]" : "{\"x\":1}",
+        _ => JsonSerializer.Serialize(RandomText(random)),
     };
 
+    /// <summary>Stored appearances of any shape, read by today's feed and by the one that calls Rust.</summary>
     [Fact]
-    public void FromWireMatchesReferenceOnRandomObjects()
+    public async Task FromWireMatchesReferenceOnRandomObjects()
     {
         var random = new Random(18);
-        UntypedNode?[] fixedNodes = [null, new UntypedNull(), new UntypedString("x"), new UntypedArray(Array.Empty<UntypedNode>()), new UntypedObject(new Dictionary<string, UntypedNode>())];
-        foreach (var node in fixedNodes)
-            Assert.Equal(ReferenceSubtitleAppearance.FromWire(node), SubtitleAppearance.FromWire(node));
-
-        for (var i = 0; i < 3000; i++)
+        var stored = "";
+        using var both = new SubtitleSettingsFeedTests.Both(_ =>
+            (200, $$"""{"items":[{"key":"playback.subtitle_appearance","value":{{stored}},"scope":"profile"}],"revision":30}"""));
+        foreach (var value in new[] { "null", "\"x\"", "[]", "{}", "1" })
         {
-            var fields = new Dictionary<string, UntypedNode>();
-            var count = random.Next(0, 10);
-            for (var j = 0; j < count; j++) fields[Names[random.Next(Names.Length)]] = RandomNode(random);
-            var node = new UntypedObject(fields);
-            Assert.Equal(ReferenceSubtitleAppearance.FromWire(node), SubtitleAppearance.FromWire(node));
+            stored = value;
+            await both.SameAsync(feed => feed.RefreshAsync(), feed => feed.RefreshAsync());
+        }
+
+        for (var i = 0; i < 1000; i++)
+        {
+            var fields = Enumerable.Range(0, random.Next(0, 10)).Select(_ => $"\"{Names[random.Next(Names.Length)]}\":{RandomValue(random)}");
+            stored = "{" + string.Join(',', fields) + "}";
+            await both.SameAsync(feed => feed.RefreshAsync(), feed => feed.RefreshAsync());
         }
     }
 
@@ -116,10 +123,14 @@ public class RustPortSubtitleAppearanceDifferentialTests
     }
 
     [Fact]
-    public void SupportsTextOpacityMatchesReference()
+    public async Task SupportsTextOpacityMatchesReference()
     {
-        long?[] revisions = [null, long.MinValue, -1, 0, 13, 14, 15, long.MaxValue];
-        foreach (var revision in revisions)
-            Assert.Equal(ReferenceSubtitleAppearance.SupportsTextOpacity(revision), SubtitleAppearance.SupportsTextOpacity(revision));
+        var revision = "";
+        using var both = new SubtitleSettingsFeedTests.Both(_ => (200, $$"""{"items":[],"revision":{{revision}}}"""));
+        foreach (var value in new[] { "null", "-9223372036854775808", "-1", "0", "13", "14", "15", "9223372036854775807", "\"13\"" })
+        {
+            revision = value;
+            await both.SameAsync(feed => feed.RefreshAsync(), feed => feed.RefreshAsync());
+        }
     }
 }

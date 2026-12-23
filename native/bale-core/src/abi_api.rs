@@ -95,6 +95,7 @@ fn run(session: &ApiSession, start: &Start, stop: &Stop) -> Result<Answer, Faile
             Ok((json(&settings)?, None))
         }
         "settings.playback" => plain(&settings_calls::playback(api)?),
+        "settings.subtitles" => plain(&settings_calls::subtitles(api)?),
         "settings.write" => plain(&settings_calls::write(api, &arguments(start)?)?),
         "settings.clear" => plain(&settings_calls::clear(api, &arguments(start)?)?),
         "landing.home" => landing(landing_calls::home(

@@ -10,7 +10,7 @@ internal static partial class ReferenceSubtitleAppearance
 {
     private static SubtitleAppearance Default => SubtitleAppearance.Default;
 
-    public static bool SupportsTextOpacity(long? contractRevision) => contractRevision is not { } revision || revision >= SubtitleAppearance.TextOpacityRevision;
+    public static bool SupportsTextOpacity(long? contractRevision) => contractRevision is not { } revision || revision >= 14;
 
     public static SubtitleAppearance Sanitized(SubtitleAppearance value) => value with
     {
@@ -35,12 +35,35 @@ internal static partial class ReferenceSubtitleAppearance
             appearance = appearance with { BackgroundStyle = backgroundStyle };
         if (Number(fields, "backgroundOpacity") is { } backgroundOpacity) appearance = appearance with { BackgroundOpacity = (int)Math.Clamp(backgroundOpacity, 0, 100) };
         if (Number(fields, "textOpacity") is { } textOpacity) appearance = appearance with { TextOpacity = (int)Math.Clamp(textOpacity, 1, 100) };
-        if (fields.TryGetValue("textOutline", out var outline) && PlaybackSettingsFeed.Boolean(outline) is { } textOutline)
+        if (fields.TryGetValue("textOutline", out var outline) && SettingValueReference.Boolean(outline) is { } textOutline)
             appearance = appearance with { TextOutline = textOutline };
         if (Hex(Text(fields, "textOutlineColor")) is { } outlineColor) appearance = appearance with { TextOutlineColor = outlineColor };
         if (Text(fields, "position") is { } position && SubtitleAppearance.PositionFromWire(position) is { } subtitlePosition)
             appearance = appearance with { Position = subtitlePosition };
         return appearance;
+    }
+
+    /// <summary>
+    /// The complete object a write sends (SubtitleAppearance.kt toJsonString of sanitized()), in the schema's property
+    /// order; without textOpacity for a server older than revision 14 (wireObjectForRevision).
+    /// </summary>
+    public static UntypedObject ToWire(SubtitleAppearance appearance, bool includeTextOpacity)
+    {
+        var safe = Sanitized(appearance);
+        var fields = new Dictionary<string, UntypedNode>
+        {
+            ["fontSize"] = new UntypedString(SubtitleAppearance.Wire(safe.FontSize)),
+            ["fontFamily"] = new UntypedString(safe.FontFamily),
+            ["fontColor"] = new UntypedString(safe.FontColor),
+            ["backgroundColor"] = new UntypedString(safe.BackgroundColor),
+            ["backgroundStyle"] = new UntypedString(SubtitleAppearance.Wire(safe.BackgroundStyle)),
+            ["backgroundOpacity"] = new UntypedInteger(safe.BackgroundOpacity),
+        };
+        if (includeTextOpacity) fields["textOpacity"] = new UntypedInteger(safe.TextOpacity);
+        fields["textOutline"] = new UntypedBoolean(safe.TextOutline);
+        fields["textOutlineColor"] = new UntypedString(safe.TextOutlineColor);
+        fields["position"] = new UntypedString(SubtitleAppearance.Wire(safe.Position));
+        return new UntypedObject(fields);
     }
 
     /// <summary>A schema hexColor (#rrggbb) in lower case, the spelling the TV palettes use; null otherwise.</summary>
@@ -50,10 +73,10 @@ internal static partial class ReferenceSubtitleAppearance
     public static bool ValidFamily(string? value) => value is { Length: > 0 and <= 64 } && FamilyName().IsMatch(value);
 
     private static string? Text(IDictionary<string, UntypedNode> fields, string name) =>
-        fields.TryGetValue(name, out var node) ? PlaybackSettingsFeed.Text(node) : null;
+        fields.TryGetValue(name, out var node) ? SettingValueReference.Text(node) : null;
 
     private static long? Number(IDictionary<string, UntypedNode> fields, string name) =>
-        fields.TryGetValue(name, out var node) ? PlaybackSettingsFeed.Integer(node) : null;
+        fields.TryGetValue(name, out var node) ? SettingValueReference.Integer(node) : null;
 
     /// <summary>The red, green and blue of a #rrggbb colour (callers pass a sanitized one).</summary>
     public static (byte Red, byte Green, byte Blue) Rgb(string hex)

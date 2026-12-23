@@ -722,9 +722,6 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
                 home_sections::overrides::overrides(&a)
             })
         }
-        "subtitle_appearance.from_wire" => with_json(name, input, |a: AppearanceFieldsArg| {
-            crate::subtitle_appearance::from_wire(a.fields.as_ref())
-        }),
         "subtitle_appearance.sanitized" => {
             with_json(name, input, crate::subtitle_appearance::sanitized)
         }
@@ -736,9 +733,6 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
         }),
         "subtitle_appearance.rgb" => with_json(name, input, |a: StringInputArg| {
             crate::subtitle_appearance::rgb(&a.input)
-        }),
-        "subtitle_appearance.supports_text_opacity" => with_json(name, input, |a: RevisionArg| {
-            crate::subtitle_appearance::supports_text_opacity(a.revision)
         }),
         "catalog_sort.fields" => with_json(name, input, |_: serde::de::IgnoredAny| {
             catalog_browse::fields()
@@ -1027,18 +1021,8 @@ struct DeviceNamesArg {
 }
 
 #[derive(serde::Deserialize)]
-struct AppearanceFieldsArg {
-    fields: Option<serde_json::Map<String, serde_json::Value>>,
-}
-
-#[derive(serde::Deserialize)]
 struct StringInputArg {
     input: String,
-}
-
-#[derive(serde::Deserialize)]
-struct RevisionArg {
-    revision: Option<i64>,
 }
 
 #[derive(serde::Deserialize)]

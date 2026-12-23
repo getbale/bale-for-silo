@@ -1,6 +1,7 @@
 use super::*;
 use crate::api::Stop;
 use crate::landing_calls::tests::{api, ok};
+use crate::subtitle_appearance::Appearance;
 use crate::test_http::{Reply, TestServer};
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -98,6 +99,86 @@ fn a_server_without_the_buffering_mode_is_asked_again_for_the_others() {
         format!("{others}&keys=playback.buffering_quality_mode"),
         *every_key
     );
+}
+
+/// What Settings › Subtitles gets from these rows, the language's first.
+fn subtitle_settings(rows: Value, revision: Value) -> Value {
+    let server = TestServer::start(move |_| {
+        ok(json!({ "items": rows.clone(), "revision": revision.clone() }))
+    });
+    let (answer, asked) = asked(&server, subtitles);
+    assert_eq!(
+        asked,
+        [
+            "GET /api/v2/settings/values/effective?keys=playback.subtitle_language&keys=playback.subtitle_mode\
+             &keys=playback.show_forced_subtitles&keys=playback.subtitle_appearance"
+        ]
+    );
+    answer.unwrap()
+}
+
+#[test]
+fn the_subtitle_settings_come_as_the_picker_and_the_player_take_them() {
+    let rows = json!([
+        { "key": "playback.subtitle_language", "value": " pt-BR ", "suggested_values": ["en", " ", 1, "ja"] },
+        { "key": "playback.subtitle_mode", "value": " ALWAYS" },
+        { "key": "playback.show_forced_subtitles", "value": "false" },
+        { "key": "playback.subtitle_appearance", "value": { "fontSize": "small" }, "scope": "profile_device" },
+    ]);
+    let answer = subtitle_settings(rows, json!(13));
+    assert_eq!(answer["language"], "pt-BR");
+    assert_eq!(answer["suggestions"], json!(["en", "ja"]));
+    assert_eq!(answer["mode"], "always");
+    assert_eq!(answer["show_forced"], false);
+    assert_eq!(answer["text_opacity_supported"], false);
+    let appearance = Appearance {
+        font_size: "small".into(),
+        ..Appearance::default()
+    };
+    assert_eq!(
+        answer["appearance"],
+        json!({ "value": appearance, "device_override": true })
+    );
+}
+
+#[test]
+fn subtitle_settings_nobody_set_are_the_defaults() {
+    let answer = subtitle_settings(json!([]), json!(null));
+    assert_eq!(
+        answer,
+        json!({
+            "language": "",
+            "suggestions": [],
+            "mode": "auto",
+            "show_forced": true,
+            "appearance": { "value": Appearance::default(), "device_override": false },
+            "text_opacity_supported": true,
+        })
+    );
+}
+
+#[test]
+fn only_a_language_tag_is_a_language() {
+    for (value, expected) in [
+        ("en", "en"),
+        ("en_US", "en_US"),
+        ("eng-Latn-US\n", "eng-Latn-US"),
+        ("und-US", "und-US"),
+        ("Off", ""),
+        ("UND", ""),
+        ("Default", ""),
+        ("e", ""),
+        ("en--US", ""),
+        ("\u{e9}n", ""),
+        ("en-123456789", ""),
+    ] {
+        let rows = json!([{ "key": "playback.subtitle_language", "value": value }]);
+        assert_eq!(
+            subtitle_settings(rows, json!(30))["language"],
+            expected,
+            "{value}"
+        );
+    }
 }
 
 #[test]

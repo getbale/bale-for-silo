@@ -211,6 +211,7 @@ internal sealed record BaleCoreApiFailure(string Error, uint? Failure = null, in
 [JsonSerializable(typeof(BaleCoreApiFailure))]
 [JsonSerializable(typeof(ArtworkSettings))]
 [JsonSerializable(typeof(PlaybackSettingsAnswer))]
+[JsonSerializable(typeof(SubtitleSettingsAnswer))]
 [JsonSerializable(typeof(LandingAnswer))]
 [JsonSerializable(typeof(GridAnswer))]
 [JsonSerializable(typeof(FoundPerson[]))]

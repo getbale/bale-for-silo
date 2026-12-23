@@ -34,3 +34,13 @@ internal sealed record SettingAnswer<T>(T Value, bool DeviceOverride);
 /// <param name="BufferingQualityMode">Null on a server without the setting.</param>
 internal sealed record PlaybackSettingsAnswer(SettingAnswer<bool> AutoPlayNext, SettingAnswer<int> NextUpPromptSeconds,
     SettingAnswer<string> IntroSkipMode, SettingAnswer<bool> AutoSkipCredits, SettingAnswer<string>? BufferingQualityMode);
+
+/// <summary>The call <c>settings.subtitles</c> (settings_calls/subtitles.rs).</summary>
+/// <param name="Language">Empty for no preference.</param>
+/// <param name="Suggestions">The languages seen in the library.</param>
+internal sealed record SubtitleSettingsAnswer(string Language, string[] Suggestions, string Mode, bool ShowForced,
+    SettingAnswer<SubtitleAppearanceAnswer> Appearance, bool TextOpacitySupported);
+
+/// <summary>A complete appearance in the server's words (subtitle_appearance.rs).</summary>
+internal sealed record SubtitleAppearanceAnswer(string FontSize, string FontFamily, string FontColor, int TextOpacity, string BackgroundColor,
+    string BackgroundStyle, int BackgroundOpacity, bool TextOutline, string TextOutlineColor, string Position);

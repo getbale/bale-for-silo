@@ -1,8 +1,7 @@
-using Bale.Core.Api;
-using Bale.Core.Api.Api.V2.Settings.Values.Item;
+using System.Text.Json;
 using Bale.Core.Api.Models;
 using Bale.Core.Detail;
-using Microsoft.Kiota.Abstractions.Serialization;
+using Bale.Core.Native;
 
 namespace Bale.Core.Settings;
 
@@ -44,24 +43,24 @@ public sealed record SubtitleAppearanceSetting(SubtitleAppearance Value, bool De
     bool TextOpacitySupported = true);
 
 /// <summary>
-/// Settings › Subtitles' values, read together from <c>/api/v2/settings/values/effective</c> (every key came with the
-/// first settings manifest, so no server answers 404). Language, Behavior and Show Forced Subtitles are profile
-/// preferences: a change writes scope=profile and re-resolves, keeping the optimistic value if only that read fails
-/// (ProfileSettingsController.kt). The appearance writes the profile's value unless Only on This Device is on, which
-/// keeps this device's own (AndroidPlayerSettingsStore.kt setSubtitleDeviceOverrideEnabled). Use Device Settings is a
-/// device-local switch per server and profile (setSubtitleMatchesDevice, a local write).
+/// Settings › Subtitles' values, read together and changed by Rust (settings_calls.rs); the last known ones stay here.
+/// Language, Behavior and Show Forced Subtitles are profile preferences: a change writes scope=profile and re-resolves,
+/// keeping the optimistic value if only that read fails (ProfileSettingsController.kt). The appearance writes the
+/// profile's value unless Only on This Device is on, which keeps this device's own (AndroidPlayerSettingsStore.kt
+/// setSubtitleDeviceOverrideEnabled). Use Device Settings is a device-local switch per server and profile
+/// (setSubtitleMatchesDevice, a local write).
 /// </summary>
-public sealed class SubtitleSettingsFeed(SiloApiClient api)
+public sealed class SubtitleSettingsFeed
 {
     public const string LanguageKey = SettingsLanguages.SubtitleLanguageKey;
     public const string ModeKey = SubtitleModes.Key;
     public const string ShowForcedKey = "playback.show_forced_subtitles";
     public const string AppearanceKey = SubtitleAppearance.Key;
     public const string DeviceScope = PlaybackSettingsFeed.DeviceScope;
-
-    private static readonly string[] Keys = [LanguageKey, ModeKey, ShowForcedKey, AppearanceKey];
+    private const string ProfileScope = "profile";
 
     private readonly object _sync = new();
+    private readonly BaleCoreApi _native;
     private readonly Func<string?>? _scope;
     private SubtitlePreferences _preferences = new();
     private IReadOnlyList<string> _suggestions = [];
@@ -69,7 +68,11 @@ public sealed class SubtitleSettingsFeed(SiloApiClient api)
     private int _generation;
 
     /// <param name="scope">The server and profile the values belong to (null while no profile is active).</param>
-    public SubtitleSettingsFeed(SiloApiClient api, Func<string?>? scope) : this(api) => _scope = scope;
+    internal SubtitleSettingsFeed(BaleCoreApi native, Func<string?>? scope = null)
+    {
+        _native = native;
+        _scope = scope;
+    }
 
     /// <summary>Device-local storage for Use Device Settings; the playback feed's memory unless set (tests use their own).</summary>
     public ISettingsMemory? Memory { get; set; } = PlaybackSettingsFeed.DefaultMemory;
@@ -125,25 +128,17 @@ public sealed class SubtitleSettingsFeed(SiloApiClient api)
     public async Task<SubtitlePreferences> RefreshAsync(CancellationToken cancellationToken = default)
     {
         var generation = Generation();
-        var collection = await api.Api.V2.Settings.Values.Effective.GetAsync(c => c.QueryParameters.Keys = Keys, cancellationToken)
+        var read = await _native.CallAsync("settings.subtitles", BaleCoreApiJson.Default.SubtitleSettingsAnswer, cancellationToken)
             .ConfigureAwait(false);
-        var items = collection?.Items ?? [];
-        var language = items.FirstOrDefault(item => item.Key == LanguageKey);
-        var tag = PlaybackSettingsFeed.Text(language?.Value)?.Trim();
-        var preferences = new SubtitlePreferences(
-            SettingsLanguages.IsPreservable(tag) ? tag! : string.Empty,
-            SubtitleModes.FromWire(PlaybackSettingsFeed.Text(items.FirstOrDefault(item => item.Key == ModeKey)?.Value)) ?? SubtitleModes.Default,
-            PlaybackSettingsFeed.Boolean(items.FirstOrDefault(item => item.Key == ShowForcedKey)?.Value) ?? true,
-            true);
-        var appearanceRow = items.FirstOrDefault(item => item.Key == AppearanceKey);
-        var appearance = new SubtitleAppearanceSetting(SubtitleAppearance.FromWire(appearanceRow?.Value),
-            appearanceRow?.Scope == DeviceScope, true, SubtitleAppearance.SupportsTextOpacity(collection?.Revision));
+        var preferences = new SubtitlePreferences(read.Language, SubtitleModes.FromWire(read.Mode) ?? SubtitleModes.Default, read.ShowForced, true);
+        var appearance = new SubtitleAppearanceSetting(BaleCoreSubtitleAppearance.FromAnswer(read.Appearance.Value),
+            read.Appearance.DeviceOverride, true, read.TextOpacitySupported);
         lock (_sync)
         {
             if (generation == _generation)
             {
                 _preferences = preferences;
-                _suggestions = language?.SuggestedValues?.Where(value => !string.IsNullOrWhiteSpace(value)).ToList() ?? [];
+                _suggestions = read.Suggestions;
                 _appearance = appearance;
             }
             return _preferences;
@@ -165,10 +160,8 @@ public sealed class SubtitleSettingsFeed(SiloApiClient api)
     {
         var value = tag.Trim();
         var generation = Generation();
-        if (value.Length == 0)
-            await api.Api.V2.Settings.Values[LanguageKey].DeleteAsync(c => c.QueryParameters.Scope = DeleteScopeQueryParameterType.Profile,
-                cancellationToken).ConfigureAwait(false);
-        else await PutProfileAsync(LanguageKey, new UntypedString(value), cancellationToken).ConfigureAwait(false);
+        if (value.Length == 0) await _native.ClearSettingAsync(LanguageKey, ProfileScope, cancellationToken).ConfigureAwait(false);
+        else await PutProfileAsync(LanguageKey, json => json.WriteStringValue(value), cancellationToken).ConfigureAwait(false);
         Adopt(generation, preferences => preferences with { Language = value, Known = true });
         return await ReresolveAsync(cancellationToken).ConfigureAwait(false);
     }
@@ -176,7 +169,7 @@ public sealed class SubtitleSettingsFeed(SiloApiClient api)
     public async Task<SubtitlePreferences> SetModeAsync(SubtitleMode mode, CancellationToken cancellationToken = default)
     {
         var generation = Generation();
-        await PutProfileAsync(ModeKey, new UntypedString(SubtitleModes.Wire(mode)), cancellationToken).ConfigureAwait(false);
+        await PutProfileAsync(ModeKey, json => json.WriteStringValue(SubtitleModes.Wire(mode)), cancellationToken).ConfigureAwait(false);
         Adopt(generation, preferences => preferences with { Mode = mode, Known = true });
         return await ReresolveAsync(cancellationToken).ConfigureAwait(false);
     }
@@ -184,7 +177,7 @@ public sealed class SubtitleSettingsFeed(SiloApiClient api)
     public async Task<SubtitlePreferences> SetShowForcedAsync(bool on, CancellationToken cancellationToken = default)
     {
         var generation = Generation();
-        await PutProfileAsync(ShowForcedKey, new UntypedBoolean(on), cancellationToken).ConfigureAwait(false);
+        await PutProfileAsync(ShowForcedKey, json => json.WriteBooleanValue(on), cancellationToken).ConfigureAwait(false);
         Adopt(generation, preferences => preferences with { ShowForced = on, Known = true });
         return await ReresolveAsync(cancellationToken).ConfigureAwait(false);
     }
@@ -199,9 +192,8 @@ public sealed class SubtitleSettingsFeed(SiloApiClient api)
         var generation = Generation();
         var current = Appearance;
         var safe = next.Sanitized();
-        await api.Api.V2.Settings.Values[AppearanceKey].PutAsync(new SettingValueWrite { Value = safe.ToWire(current.TextOpacitySupported) },
-            c => c.QueryParameters.Scope = current.DeviceOverride ? PutScopeQueryParameterType.Profile_device : PutScopeQueryParameterType.Profile,
-            cancellationToken).ConfigureAwait(false);
+        await _native.WriteSettingAsync(AppearanceKey, current.DeviceOverride ? DeviceScope : ProfileScope,
+            json => safe.Write(json, current.TextOpacitySupported), cancellationToken).ConfigureAwait(false);
         return AdoptAppearance(generation, current with { Value = safe, Known = true });
     }
 
@@ -215,21 +207,18 @@ public sealed class SubtitleSettingsFeed(SiloApiClient api)
         var current = Appearance;
         if (on)
         {
-            await api.Api.V2.Settings.Values[AppearanceKey].PutAsync(
-                new SettingValueWrite { Value = current.Value.ToWire(current.TextOpacitySupported) },
-                c => c.QueryParameters.Scope = PutScopeQueryParameterType.Profile_device, cancellationToken).ConfigureAwait(false);
+            await _native.WriteSettingAsync(AppearanceKey, DeviceScope, json => current.Value.Write(json, current.TextOpacitySupported),
+                cancellationToken).ConfigureAwait(false);
             return AdoptAppearance(generation, current with { DeviceOverride = true, Known = true });
         }
-        await api.Api.V2.Settings.Values[AppearanceKey].DeleteAsync(c => c.QueryParameters.Scope = DeleteScopeQueryParameterType.Profile_device,
-            cancellationToken).ConfigureAwait(false);
+        await _native.ClearSettingAsync(AppearanceKey, DeviceScope, cancellationToken).ConfigureAwait(false);
         AdoptAppearance(generation, current with { DeviceOverride = false });
         await ReresolveAsync(cancellationToken).ConfigureAwait(false);
         return Appearance;
     }
 
-    private Task PutProfileAsync(string key, UntypedNode value, CancellationToken cancellationToken) =>
-        api.Api.V2.Settings.Values[key].PutAsync(new SettingValueWrite { Value = value },
-            c => c.QueryParameters.Scope = PutScopeQueryParameterType.Profile, cancellationToken);
+    private Task PutProfileAsync(string key, Action<Utf8JsonWriter> value, CancellationToken cancellationToken) =>
+        _native.WriteSettingAsync(key, ProfileScope, value, cancellationToken);
 
     /// <summary>
     /// ProfileSettingsController.kt reresolve: a stored value is not necessarily the effective one (a device row outranks

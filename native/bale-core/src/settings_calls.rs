@@ -1,7 +1,8 @@
-//! What Settings reads and changes, as calls of `abi_api.rs` (`PlaybackSettingsFeed`).
+//! What Settings reads and changes, as calls of `abi_api.rs` (`PlaybackSettingsFeed`, `SubtitleSettingsFeed`).
 
 mod fields;
 mod playback;
+mod subtitles;
 #[cfg(test)]
 mod tests;
 mod writes;
@@ -13,6 +14,7 @@ use crate::api::{Api, ApiError};
 use fields::Fields;
 
 pub use playback::playback;
+pub use subtitles::subtitles;
 pub use writes::{clear, write};
 
 /// The scope of a value that counts on this device only. It outranks the profile's.
@@ -27,10 +29,9 @@ pub struct Setting<T> {
 }
 
 impl<T> Setting<T> {
-    /// From the first of `rows` that is `key`'s. `default` stands in for a value `read` can't use, and for a missing row.
+    /// `default` stands in for a value `read` can't use, and for a missing row.
     fn of(rows: &[Fields], key: &str, default: T, read: impl Fn(&Value) -> Option<T>) -> Self {
-        let mut rows = rows.iter();
-        let row = rows.find(|row| row.get::<String>("key").as_deref() == Some(key));
+        let row = row(rows, key);
         let value = row.and_then(|row| row.get("value"));
         let scope: Option<String> = row.and_then(|row| row.get("scope"));
         Setting {
@@ -38,6 +39,12 @@ impl<T> Setting<T> {
             device_override: scope.as_deref() == Some(DEVICE_SCOPE),
         }
     }
+}
+
+/// The first row of a setting counts.
+fn row<'r, 'a>(rows: &'r [Fields<'a>], key: &str) -> Option<&'r Fields<'a>> {
+    let mut rows = rows.iter();
+    rows.find(|row| row.get::<String>("key").as_deref() == Some(key))
 }
 
 /// What the server resolves `keys` to. It answers 404 for all of them when it doesn't know one.
