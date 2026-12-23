@@ -1,4 +1,5 @@
 using Bale.Core.Api.Models;
+using Bale.Core.Native;
 using Bale.Core.Playback;
 
 namespace Bale.Core.Tests;
@@ -136,13 +137,19 @@ public sealed class Rav1gPolicyTests
     [Fact]
     public void ARestingHomePrewarmsOnlyWithAnAv1Title()
     {
-        Assert.True(Rav1gPolicy.PrewarmHome("rav1g", libraryUsable: true, softwareVideo: true, ["H.265", null, "AV1"]));
-        Assert.False(Rav1gPolicy.PrewarmHome("rav1g", true, true, ["H.264", "H.265", null]));
-        Assert.False(Rav1gPolicy.PrewarmHome("rav1g", true, true, []));
+        static uint? Bits(Av1Title? title, string selected = "rav1g", bool libraryUsable = true, bool softwareVideo = true, bool sdrDisplay = true) =>
+            Rav1gPolicy.PrewarmHome(selected, libraryUsable, softwareVideo, title, 1920, 1080, sdrDisplay);
+        // rav1g.h: BIT_DEPTH_8 = 1, BIT_DEPTH_10 = 2, DISPLAY_SDR = 4, DISPLAY_PQ = 8; never PREPARE_ONLY.
+        var hd = new Av1Title("1080P", null);
+        Assert.Equal(1u, Bits(hd));
+        Assert.Equal(1u | 4u, Bits(new("4K", null)));
+        Assert.Equal(2u | 8u, Bits(new("4K", "HDR10")));
+        Assert.Equal(2u, Bits(new("4K", "HDR10"), sdrDisplay: false));
+        Assert.Null(Bits(null));
         // As the Detail page's: only where a playback would take rav1g.
-        Assert.False(Rav1gPolicy.PrewarmHome("dav1d", true, true, ["AV1"]));
-        Assert.False(Rav1gPolicy.PrewarmHome("rav1g", libraryUsable: false, true, ["AV1"]));
-        Assert.False(Rav1gPolicy.PrewarmHome("rav1g", true, softwareVideo: false, ["AV1"]));
+        Assert.Null(Bits(hd, selected: "dav1d"));
+        Assert.Null(Bits(hd, libraryUsable: false));
+        Assert.Null(Bits(hd, softwareVideo: false));
     }
 
     [Fact]

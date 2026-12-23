@@ -164,15 +164,16 @@ public sealed partial class RustPortCatalogDifferentialTests
         }
     }
 
-    /// <summary>Where focus goes, what is preloaded and which codecs are asked for, as RustLandingPage found them in its rows.</summary>
+    /// <summary>Where focus goes, what is preloaded and the first AV1 title, as the C# rows have them.</summary>
     private static void AssertSameAnswers(IReadOnlyList<MediaRow> expected, LandingRows rows)
     {
         Assert.Null(rows.Focus(null));
         if (expected.Count > 0 && RustLandingItems.Target(expected, expected.Count - 1, 0) is { } last)
             Assert.Equal(RustLandingItems.Focus(expected, last), rows.Focus(last));
 
-        Assert.Equal(expected.SelectMany(row => row.Cards).Select(card => card.OverlayValues.TryGetValue("video_codec", out var codec) ? codec.Label : null)
-            .OfType<string>().Distinct().Order(StringComparer.Ordinal), rows.VideoCodecs());
+        static string? Badge(MediaCard card, string id) => card.OverlayValues.TryGetValue(id, out var value) ? value.Label : null;
+        var av1 = expected.SelectMany(row => row.Cards).FirstOrDefault(card => string.Equals(Badge(card, "video_codec"), "AV1", StringComparison.OrdinalIgnoreCase));
+        Assert.Equal(av1 is null ? null : new Av1Title(Badge(av1, "resolution"), Badge(av1, "hdr")), rows.Av1Title());
 
         var previews = rows.Previews();
         Assert.Equal(expected.Select(row => (row.Id, row.Title, row.TotalCount > 0 ? row.TotalCount : row.Cards.Count)),

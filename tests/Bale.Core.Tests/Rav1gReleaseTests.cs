@@ -287,13 +287,14 @@ public sealed class Rav1gReleaseTests
         // As the Detail page's: the decision and everything after it on the pool, once, never beside a playback.
         var steps = new[]
         {
-            "if (Requested) return;",
+            "if (Requested || rows.Av1Title() is not { } title) return;",
+            "var display = DisplayFacts() ?? default;",
             "_ = Task.Run(async () =>",
             "var library = await Rav1gLibrary.Status.ConfigureAwait(false);",
-            "if (!Rav1gPolicy.PrewarmHome(Decoder, library.Usable, DeviceIdentity.SoftwareVideoSupported, codecs)) return;",
-            "if (PlaybackResources.Lifetime.Active) return;",
+            "var prepare = Rav1gPolicy.PrewarmHome(Decoder, library.Usable, DeviceIdentity.SoftwareVideoSupported, title,",
+            "if (prepare is null || PlaybackResources.Lifetime.Active) return;",
             "if (Interlocked.Exchange(ref _requested, 1) != 0) return;",
-            "Request(null);",
+            "Request(prepare);",
         };
         var at = steps.Select(step => forHome.IndexOf(step, StringComparison.Ordinal)).ToArray();
         Assert.All(at, index => Assert.True(index > 0));

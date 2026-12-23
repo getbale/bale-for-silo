@@ -371,28 +371,69 @@ fn takes_av1(selected: &str, library_usable: bool, software_video: bool) -> bool
     selected == "rav1g" && library_usable && software_video
 }
 
+/// An AV1 title on Home, as the badges of its best file name it.
+#[derive(Deserialize)]
+pub struct HomeTitle {
+    /// "4K", "1080P".
+    pub resolution: Option<String>,
+    /// "HDR10", "DV HDR10", "HLG"; `None` for SDR.
+    pub hdr: Option<String>,
+}
+
 #[derive(Deserialize)]
 pub struct HomePrewarmArgs {
     /// As [`PrewarmArgs::selected`], [`PrewarmArgs::library_usable`] and [`PrewarmArgs::software_video`].
     pub selected: String,
     pub library_usable: bool,
     pub software_video: bool,
-    /// The video codecs of the titles on Home, as the server names each title's best file for its card
-    /// ("AV1", "H.265"); `None` for a card without one.
-    pub codecs: Vec<Option<String>>,
+    /// Home's first AV1 title; `None` when it has none.
+    pub title: Option<HomeTitle>,
+    /// As in [`PrepareArgs`].
+    pub display_width: i64,
+    pub display_height: i64,
+    pub sdr_display: bool,
 }
 
-/// Whether a resting Home starts rav1g's prewarm (owner, 2026-12-22), ahead of any Detail page: rav1g
-/// would play AV1 here, and at least one title on Home is AV1, so a library without AV1 pays nothing.
-/// Every pipeline state is prepared, since the title is not chosen yet. A title rav1g will not get after
-/// all (its bitrate and profile are not on the card) costs one build nobody needed, never a failure.
-pub fn prewarm_home(args: &HomePrewarmArgs) -> bool {
-    takes_av1(&args.selected, args.library_usable, args.software_video)
-        && args
-            .codecs
-            .iter()
-            .flatten()
-            .any(|codec| codec.trim().eq_ignore_ascii_case("av1"))
+/// The `prepare` bits a resting Home starts rav1g's prewarm with (owner, 2026-12-22), ahead of any Detail
+/// page; `None` when it starts none: rav1g has to play AV1 here and Home to have an AV1 title, so a
+/// library without AV1 pays nothing. Every pipeline state is prepared, since the title is not chosen yet.
+/// The bits, without RAV1G_PREPARE_ONLY, name the ones to compile first (rav1g 0.9.0-alpha.5; earlier
+/// ones ignore them), for a title played while the rest still compiles: those of Home's first AV1 title,
+/// in a row of started titles if there is one. Its card names no bit depth, so HDR counts as 10-bit and
+/// SDR as 8-bit. A wrong guess, or a title rav1g will not get after all (its bitrate and profile are not
+/// on the card either), costs time, never a failure.
+pub fn prewarm_home(args: &HomePrewarmArgs) -> Option<u32> {
+    if !takes_av1(&args.selected, args.library_usable, args.software_video) {
+        return None;
+    }
+    let title = args.title.as_ref()?;
+    let (depth, display) = match title.hdr.as_deref() {
+        Some(_) if !args.sdr_display => (PREPARE_BIT_DEPTH_10, 0),
+        Some(hdr) if hdr.to_ascii_uppercase().contains("HLG") => {
+            (PREPARE_BIT_DEPTH_10, PREPARE_DISPLAY_HLG)
+        }
+        Some(_) => (PREPARE_BIT_DEPTH_10, PREPARE_DISPLAY_PQ),
+        None => {
+            let size = title.resolution.as_deref().and_then(badge_size);
+            let (width, height) = size.unwrap_or_default();
+            let (display_width, display_height) = (args.display_width, args.display_height);
+            let downscale =
+                crate::tone_map::downscale_to_display(width, height, display_width, display_height);
+            let display = if downscale { PREPARE_DISPLAY_SDR } else { 0 };
+            (PREPARE_BIT_DEPTH_8, display)
+        }
+    };
+    Some(depth | display)
+}
+
+/// The 16:9 frame a resolution badge stands for ("4K", "1080P").
+fn badge_size(label: &str) -> Option<(i64, i64)> {
+    let height: i64 = match label {
+        "4K" => 2160,
+        "8K" => 4320,
+        lines => lines.strip_suffix('P')?.parse().ok()?,
+    };
+    Some((height * 16 / 9, height))
 }
 
 /// The delivered file's facts: the plan's source, joined to its catalog version (the file actually
@@ -940,27 +981,66 @@ mod tests {
 
     #[test]
     fn a_resting_home_prewarms_only_with_an_av1_title_that_rav1g_would_play() {
-        let home = |codecs: &[Option<&str>]| HomePrewarmArgs {
-            selected: "rav1g".into(),
-            library_usable: true,
-            software_video: true,
-            codecs: codecs.iter().map(|codec| codec.map(Into::into)).collect(),
-        };
-        assert!(prewarm_home(&home(&[Some("H.265"), None, Some("AV1")])));
-        assert!(prewarm_home(&home(&[Some(" av1 ")])));
-        // No AV1 on Home, or nothing known about its titles: nobody pays for programs they may never use.
-        for codecs in [&[][..], &[None], &[Some("H.264"), Some("VP9"), Some("")]] {
-            assert!(!prewarm_home(&home(codecs)), "{codecs:?}");
-        }
+        assert!(prewarm_home(&home_args(Some("1080P"), None)).is_some());
         for change in [
             |args: &mut HomePrewarmArgs| args.selected = "dav1d".into(),
             |args: &mut HomePrewarmArgs| args.library_usable = false,
             |args: &mut HomePrewarmArgs| args.software_video = false,
+            // No AV1 on Home: nobody pays for programs they may never use.
+            |args: &mut HomePrewarmArgs| args.title = None,
         ] {
-            let mut args = home(&[Some("AV1")]);
+            let mut args = home_args(Some("1080P"), None);
             change(&mut args);
-            assert!(!prewarm_home(&args));
+            assert_eq!(prewarm_home(&args), None);
         }
+    }
+
+    /// An AV1 title with these badges on Home, on a 1080p SDR display.
+    fn home_args(resolution: Option<&str>, hdr: Option<&str>) -> HomePrewarmArgs {
+        HomePrewarmArgs {
+            selected: "rav1g".into(),
+            library_usable: true,
+            software_video: true,
+            title: Some(HomeTitle {
+                resolution: resolution.map(Into::into),
+                hdr: hdr.map(Into::into),
+            }),
+            display_width: 1920,
+            display_height: 1080,
+            sdr_display: true,
+        }
+    }
+
+    #[test]
+    fn a_resting_home_compiles_what_its_first_av1_title_needs_first() {
+        let bits = |resolution, hdr| prewarm_home(&home_args(resolution, hdr)).unwrap();
+        assert_eq!(bits(Some("1080P"), None), PREPARE_BIT_DEPTH_8);
+        assert_eq!(bits(None, None), PREPARE_BIT_DEPTH_8);
+        // Scaled down to the display.
+        for resolution in ["4K", "1440P", "8K"] {
+            let expected = PREPARE_BIT_DEPTH_8 | PREPARE_DISPLAY_SDR;
+            assert_eq!(bits(Some(resolution), None), expected, "{resolution}");
+        }
+        for hdr in ["HDR10", "DV HDR10", "HDR10+", "DV"] {
+            let expected = PREPARE_BIT_DEPTH_10 | PREPARE_DISPLAY_PQ;
+            assert_eq!(bits(Some("4K"), Some(hdr)), expected, "{hdr}");
+        }
+        assert_eq!(
+            bits(Some("4K"), Some("HLG")),
+            PREPARE_BIT_DEPTH_10 | PREPARE_DISPLAY_HLG
+        );
+
+        // An HDR display takes HDR as it is; a 4K one takes 4K as it is.
+        let mut hdr_tv = home_args(Some("4K"), Some("HDR10"));
+        hdr_tv.sdr_display = false;
+        assert_eq!(prewarm_home(&hdr_tv), Some(PREPARE_BIT_DEPTH_10));
+        let mut uhd_tv = home_args(Some("4K"), None);
+        (uhd_tv.display_width, uhd_tv.display_height) = (3840, 2160);
+        assert_eq!(prewarm_home(&uhd_tv), Some(PREPARE_BIT_DEPTH_8));
+        // A display that could not be read: no display pass is named.
+        let mut unknown = home_args(Some("4K"), None);
+        (unknown.display_width, unknown.display_height) = (0, 0);
+        assert_eq!(prewarm_home(&unknown), Some(PREPARE_BIT_DEPTH_8));
     }
 
     #[test]

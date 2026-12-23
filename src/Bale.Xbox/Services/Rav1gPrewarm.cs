@@ -22,7 +22,8 @@ internal static class Rav1gPrewarm
     private static extern int bale_rav1g_prewarm();
 
     // Wrapper 2.1.0-bale.86 (rav1g interface 4): the same, compiling only the states of rav1g.h's RAV1G_PREPARE_* bits
-    // (RAV1G_PREPARE_ONLY set) instead of all 96; the first prewarm or stream decides the device.
+    // (RAV1G_PREPARE_ONLY set) instead of all 96, or those first and then the rest (not set; rav1g 0.9.0-alpha.5, earlier
+    // ones compile all in their own order). The first prewarm or stream decides the device.
     [DllImport("FFmpegInteropX.dll", ExactSpelling = true)]
     private static extern int bale_rav1g_prewarm_prepare(uint prepare);
 
@@ -71,22 +72,24 @@ internal static class Rav1gPrewarm
 
     /// <summary>
     /// Home rests with <paramref name="rows"/> on screen (RustLandingPage; UI thread). Returns at once; on the thread pool,
-    /// a Home with an AV1 title asks the fork for every pipeline state, since which title will be played isn't known yet.
+    /// a Home with an AV1 title asks the fork for every pipeline state, since which title will be played isn't known yet,
+    /// beginning with what its first AV1 title needs.
     /// </summary>
     internal static void ForHome(LandingRows rows)
     {
-        if (Requested) return;
-        // The codec of each title's best file, which the server sends with the card (CardOverlayValues).
-        var codecs = rows.VideoCodecs();
+        // The server names the codec of each title's best file with its card, so a Home without AV1 ends here.
+        if (Requested || rows.Av1Title() is not { } title) return;
+        var display = DisplayFacts() ?? default;
         _ = Task.Run(async () =>
         {
             try
             {
                 var library = await Rav1gLibrary.Status.ConfigureAwait(false);
-                if (!Rav1gPolicy.PrewarmHome(Decoder, library.Usable, DeviceIdentity.SoftwareVideoSupported, codecs)) return;
-                if (PlaybackResources.Lifetime.Active) return;
+                var prepare = Rav1gPolicy.PrewarmHome(Decoder, library.Usable, DeviceIdentity.SoftwareVideoSupported, title,
+                    display.Width, display.Height, display.SdrDisplay);
+                if (prepare is null || PlaybackResources.Lifetime.Active) return;
                 if (Interlocked.Exchange(ref _requested, 1) != 0) return;
-                Request(null);
+                Request(prepare);
             }
             catch (Exception ex) { Log.Info($"player: rav1g prewarm failed ({ex.GetType().Name})"); }
         });
@@ -119,7 +122,8 @@ internal static class Rav1gPrewarm
 
     /// <summary>
     /// Asks the fork on the calling pool thread and logs its answer in one fixed line; never throws. <paramref name="prepare"/>:
-    /// rav1g's prepare bits (<see cref="Rav1gPolicy.PrewarmPrepare"/>) with wrapper bale.86+, null for every state.
+    /// rav1g's prepare bits (<see cref="Rav1gPolicy.PrewarmPrepare"/>, <see cref="Rav1gPolicy.PrewarmHome"/>) with wrapper
+    /// bale.86+, null for every state.
     /// </summary>
     private static void Request(uint? prepare)
     {

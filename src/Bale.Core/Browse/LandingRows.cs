@@ -87,8 +87,8 @@ public sealed class LandingRows : IDisposable
     /// <summary>The titles whose details the hero may need next: this card's and its neighbours', with an episode's series.</summary>
     public string[] TitlesAround(int row, int column) => Page.Around(row, column);
 
-    /// <summary>The video codecs of the titles' best files, each once ("AV1").</summary>
-    public string[] VideoCodecs() => Page.Codecs();
+    /// <summary>The first title whose best file is AV1, from the top row on; null when there is none.</summary>
+    public Av1Title? Av1Title() => Page.Av1Title();
 
     /// <summary>What the Home rows editor shows of each row.</summary>
     public LandingRowPreview[] Previews() => Page.Previews();
