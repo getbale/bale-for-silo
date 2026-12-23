@@ -1,5 +1,5 @@
-//! The Person page's header and the media types it offers (`PersonFeed`, `PersonProfile`; TvPersonDetailViewModel.kt,
-//! PersonHeader in TvPersonDetailScreen.kt).
+//! The Person page's header and the media types it offers (in C#: `PeopleReference`, `PersonProfile`;
+//! TvPersonDetailViewModel.kt, PersonHeader in TvPersonDetailScreen.kt).
 
 use std::borrow::Cow;
 

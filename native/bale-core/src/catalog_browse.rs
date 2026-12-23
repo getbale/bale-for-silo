@@ -1,11 +1,4 @@
-//! Catalog sort options and grid paging state (`Browse/CatalogSort.cs`, `CatalogGrid.cs`).
-//!
-//! Only ids and paging flags live here: the cards themselves (Kiota models), continuations and
-//! error messages stay in C#, which keeps them in step with the flags this state reports. Ids are
-//! UTF-16 code units so the de-duplication matches .NET's ordinal comparer exactly, even for text
-//! that isn't valid Unicode.
-
-use std::collections::HashSet;
+//! Catalog sort options (`Browse/CatalogSort.cs`), and the types of titles that a Movies or Series page shows.
 
 use serde::{Deserialize, Serialize};
 
@@ -465,16 +458,9 @@ pub fn options_call(args: &OptionsArgs) -> Vec<usize> {
     )
 }
 
-// ---- Paging state ----
+// ---- Media scope ----
 
-/// [`in_media_scope`] on UTF-16 text; null is `None`.
-pub fn matches_media_scope(media_scope: Option<&[u16]>, kind: Option<&[u16]>) -> bool {
-    let media_scope = media_scope.map(String::from_utf16_lossy);
-    let kind = kind.map(String::from_utf16_lossy);
-    in_media_scope(media_scope.as_deref(), kind.as_deref())
-}
-
-/// `SectionBrowseSource.MatchesMediaScope`: whether a title's type belongs on a Movies- or Series-scoped page.
+/// Whether a title's type belongs on a Movies- or Series-scoped page.
 pub fn in_media_scope(media_scope: Option<&str>, kind: Option<&str>) -> bool {
     let lowered = dotnet::trim_lower(kind);
     match media_scope {
@@ -487,199 +473,9 @@ pub fn in_media_scope(media_scope: Option<&str>, kind: Option<&str>) -> bool {
     }
 }
 
-/// Ordered ids plus the de-duplication set. The set only grows between `clear` calls: a replaced
-/// card keeps its old id in the set, as the C# `HashSet` does.
-#[derive(Debug, Default)]
-struct IdList {
-    order: Vec<Vec<u16>>,
-    seen: HashSet<Vec<u16>>,
-}
-
-impl IdList {
-    fn clear(&mut self) {
-        self.order.clear();
-        self.seen.clear();
-    }
-
-    fn add_unique(&mut self, ids: &[&[u16]], added: &mut [u8]) {
-        for (id, slot) in ids.iter().zip(added.iter_mut()) {
-            let new = self.seen.insert(id.to_vec());
-            if new {
-                self.order.push(id.to_vec());
-            }
-            *slot = u8::from(new);
-        }
-    }
-
-    fn add_all(&mut self, ids: &[&[u16]], added: &mut [u8]) {
-        for (id, slot) in ids.iter().zip(added.iter_mut()) {
-            self.order.push(id.to_vec());
-            *slot = 1;
-        }
-    }
-
-    fn index_of(&self, id: &[u16]) -> i32 {
-        self.order
-            .iter()
-            .position(|item| item.as_slice() == id)
-            .and_then(|i| i32::try_from(i).ok())
-            .unwrap_or(-1)
-    }
-
-    fn replace(&mut self, index: i32, id: &[u16]) {
-        if let Some(slot) = usize::try_from(index)
-            .ok()
-            .and_then(|i| self.order.get_mut(i))
-        {
-            *slot = id.to_vec();
-        }
-    }
-}
-
-/// What C# reads back after each call on a `CatalogGridResults`.
-#[repr(C)]
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
-pub struct CatalogGridSnapshot {
-    pub generation: i32,
-    pub count: i32,
-    pub has_continuation: u8,
-    pub has_loaded: u8,
-    pub is_loading: u8,
-    pub unavailable: u8,
-    pub error: u8,
-    pub load_more_error: u8,
-    pub has_collection_sections: u8,
-    pub pad: u8,
-}
-
-/// Fail outcomes: rejected (stale), accepted with no message to keep, accepted and the C# side
-/// keeps `errorMessage` (the full-load error).
-pub const FAIL_STALE: u8 = 0;
-pub const FAIL_ACCEPTED: u8 = 1;
-pub const FAIL_ERROR_SET: u8 = 2;
-
-/// `CatalogGridResults` without the cards.
-#[derive(Debug, Default)]
-pub struct CatalogGrid {
-    ids: IdList,
-    generation: i32,
-    collection_sections: bool,
-    has_continuation: bool,
-    has_loaded: bool,
-    is_loading: bool,
-    unavailable: bool,
-    error: bool,
-    load_more_error: bool,
-}
-
-impl CatalogGrid {
-    pub fn snapshot(&self) -> CatalogGridSnapshot {
-        CatalogGridSnapshot {
-            generation: self.generation,
-            count: i32::try_from(self.ids.order.len()).unwrap_or(i32::MAX),
-            has_continuation: u8::from(self.has_continuation),
-            has_loaded: u8::from(self.has_loaded),
-            is_loading: u8::from(self.is_loading),
-            unavailable: u8::from(self.unavailable),
-            error: u8::from(self.error),
-            load_more_error: u8::from(self.load_more_error),
-            has_collection_sections: u8::from(self.collection_sections),
-            pad: 0,
-        }
-    }
-
-    fn has_more(&self) -> bool {
-        self.has_continuation && !self.unavailable
-    }
-
-    pub fn begin(&mut self) -> i32 {
-        self.generation = self.generation.wrapping_add(1);
-        self.ids.clear();
-        self.collection_sections = false;
-        self.has_continuation = false;
-        self.has_loaded = false;
-        self.unavailable = false;
-        self.error = false;
-        self.load_more_error = false;
-        self.is_loading = true;
-        self.generation
-    }
-
-    pub fn begin_more(&mut self, retry: bool) -> bool {
-        if self.is_loading || !self.has_more() || (self.load_more_error && !retry) {
-            return false;
-        }
-        self.is_loading = true;
-        self.load_more_error = false;
-        true
-    }
-
-    /// `Apply`: `added[i]` says whether card `i` joined the list.
-    pub fn apply(
-        &mut self,
-        generation: i32,
-        append: bool,
-        ids: &[&[u16]],
-        collection_sections: bool,
-        has_continuation: bool,
-        added: &mut [u8],
-    ) -> bool {
-        if generation != self.generation {
-            return false;
-        }
-        let before = self.ids.order.len();
-        self.collection_sections = collection_sections;
-        if collection_sections {
-            self.ids.add_all(ids, added);
-        } else {
-            self.ids.add_unique(ids, added);
-        }
-        self.has_continuation = has_continuation;
-        self.is_loading = false;
-        self.has_loaded = true;
-        self.error = false;
-        self.load_more_error = append && has_continuation && before == self.ids.order.len();
-        true
-    }
-
-    pub fn fail(&mut self, generation: i32, append: bool, not_found: bool) -> u8 {
-        if generation != self.generation {
-            return FAIL_STALE;
-        }
-        self.is_loading = false;
-        self.unavailable = not_found;
-        if not_found {
-            self.has_continuation = false;
-        } else if append {
-            self.load_more_error = true;
-        } else {
-            self.error = true;
-            return FAIL_ERROR_SET;
-        }
-        FAIL_ACCEPTED
-    }
-
-    pub fn index_of(&self, id: &[u16]) -> i32 {
-        self.ids.index_of(id)
-    }
-
-    pub fn replace(&mut self, index: i32, id: &[u16]) {
-        self.ids.replace(index, id);
-    }
-
-    pub fn stop_loading(&mut self) {
-        self.generation = self.generation.wrapping_add(1);
-        self.is_loading = false;
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn u(text: &str) -> Vec<u16> {
-        text.encode_utf16().collect()
-    }
 
     #[test]
     fn relevance_for_library_types_and_sides() {
@@ -745,64 +541,14 @@ mod tests {
     }
 
     #[test]
-    fn grid_dedupes_fences_and_pauses_empty_pages() {
-        let mut grid = CatalogGrid::default();
-        let generation = grid.begin();
-        let (a, b) = (u("a"), u("b"));
-        let mut added = [0u8; 3];
-        assert!(grid.apply(generation, false, &[&a, &b, &a], false, true, &mut added));
-        assert_eq!(added, [1, 1, 0]);
-        assert!(grid.begin_more(false));
-        let mut added = [0u8; 1];
-        assert!(grid.apply(generation, true, &[&a], false, true, &mut added));
-        assert_eq!(grid.snapshot().load_more_error, 1);
-        assert!(!grid.begin_more(false));
-        assert!(grid.begin_more(true));
-        grid.stop_loading();
-        assert!(!grid.apply(generation, true, &[&b], false, false, &mut added));
-        assert_eq!(grid.fail(generation, false, false), FAIL_STALE);
-        assert_eq!(grid.snapshot().count, 2);
-    }
-
-    #[test]
-    fn grid_collections_keep_duplicates_and_replace_keeps_seen_ids() {
-        let mut grid = CatalogGrid::default();
-        let generation = grid.begin();
-        let (a, z) = (u("a"), u("z"));
-        let mut added = [0u8; 2];
-        assert!(grid.apply(generation, false, &[&a, &a], true, false, &mut added));
-        assert_eq!(added, [1, 1]);
-        grid.replace(0, &z);
-        assert_eq!(grid.index_of(&z), 0);
-        assert_eq!(grid.index_of(&a), 1);
-        grid.replace(5, &z);
-        grid.replace(-1, &z);
-        assert_eq!(grid.fail(generation, false, true), FAIL_ACCEPTED);
-        assert_eq!(grid.snapshot().unavailable, 1);
-        assert!(!grid.begin_more(true));
-    }
-
-    #[test]
-    fn grid_ids_compare_as_utf16_units() {
-        let mut grid = CatalogGrid::default();
-        let generation = grid.begin();
-        // Two different lone surrogates must stay two ids (lossy UTF-8 would merge them).
-        let (x, y) = (vec![0xD800u16], vec![0xD801u16]);
-        let mut added = [0u8; 2];
-        grid.apply(generation, false, &[&x, &y], false, false, &mut added);
-        assert_eq!(added, [1, 1]);
-    }
-
-    #[test]
     fn media_scope_matches_types() {
-        let movie = u("movie");
-        assert!(matches_media_scope(Some(&movie), Some(&u(" Film "))));
-        assert!(!matches_media_scope(Some(&movie), None));
+        assert!(in_media_scope(Some("movie"), Some(" Film ")));
+        assert!(!in_media_scope(Some("movie"), None));
         assert!(
-            matches_media_scope(Some(&u("Movie")), None),
+            in_media_scope(Some("Movie"), None),
             "scope compares ordinally"
         );
-        assert!(matches_media_scope(Some(&u("series")), Some(&u("EPISODE"))));
-        assert!(matches_media_scope(None, None));
+        assert!(in_media_scope(Some("series"), Some("EPISODE")));
+        assert!(in_media_scope(None, None));
     }
 }

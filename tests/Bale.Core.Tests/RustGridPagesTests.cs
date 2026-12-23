@@ -80,15 +80,6 @@ public class RustGridPagesTests
     }
 
     [Fact]
-    public void SectionsAreWrittenWithEachItemsShelf()
-    {
-        var item = new RustGridItem("a", "A", "A", null, null, false, null, []) { Section = 1 };
-        using var doc = JsonDocument.Parse(RustGridItems.Json([item], null, CardOverlayPreset.Band, ["Shelf", null]));
-        Assert.Equal(1, doc.RootElement.GetProperty("items")[0].GetProperty("section").GetInt32());
-        Assert.Equal(JsonValueKind.Null, doc.RootElement.GetProperty("sections")[1].ValueKind);
-    }
-
-    [Fact]
     public async Task ShelvesSkipEmptySectionsAndLeaveTheUnnamedOneWithoutAName()
     {
         using var pages = new TestGridPages();

@@ -1,5 +1,4 @@
 using System.Runtime.CompilerServices;
-using Bale.Core.Browse;
 using Bale.Xbox.Services;
 using Bale.Xbox.Views;
 
@@ -122,9 +121,6 @@ public sealed class PlaybackMenuTests
         state.Register(menu);
         return new(menu);
     }
-
-    private static MediaRow Row(string id, params string[] keys) => new(id, id, "recently_added", false, CardShape.Poster,
-        keys.Select(key => new MediaCard(key, "movie", key, null, null, null, null, null, null, null, null, null, null, [], null, null, null)).ToList());
 
     [Fact]
     public void ProductionWiringTearsDownAfterFadeBeforePlayerAllocationAndRebuildsOnReturn()

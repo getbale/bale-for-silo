@@ -1,6 +1,4 @@
-using System.Globalization;
 using Bale.Core.Browse;
-using Bale.Core.Layout;
 
 namespace Bale.Core.Tests;
 
@@ -18,94 +16,6 @@ public class LibraryCollectionsTests
         Assert.Equal(LibrarySections.For(type, null), LibrarySections.For(type, true));
         Assert.Equal([LibrarySection.Recommended, LibrarySection.Browse], LibrarySections.For(type, false));
         Assert.DoesNotContain(LibrarySection.Collections, LibrarySections.For(LibraryTabType.Music, true));
-    }
-
-    [Fact]
-    public void EveryNonEmptySectionStartsOnItsOwnRowIncludingTheUnnamedSection()
-    {
-        var grid = new LibraryCollectionsGrid([
-            new("Empty", []),
-            new("First", [Collection("1"), Collection("2")]),
-            new("", [Collection("3")]),
-            new("Last", [Collection("4")]),
-        ], columns: 6);
-
-        Assert.Equal([0, 1, 6, 12], grid.Cells.Select(cell => cell.Slot));
-        Assert.Equal([0, 2, 3], grid.FocusRowStarts);
-        Assert.Equal([1, 1, 2, 3], grid.Cells.Select(cell => cell.SectionIndex));
-        Assert.Equal(["First", "First", null, "Last"], grid.Cells.Select(cell => cell.ShelfName));
-        Assert.Equal(["1", "2", "3", "4"], grid.Cells.Select(cell => cell.Collection.Id));
-        Assert.Equal(13, grid.SlotCount);
-
-        var empty = new LibraryCollectionsGrid([new("Empty", [])], columns: 6);
-        Assert.Empty(empty.Cells);
-        Assert.Empty(empty.FocusRowStarts);
-        Assert.Equal(0, empty.SlotCount);
-        Assert.Throws<ArgumentOutOfRangeException>(() => new LibraryCollectionsGrid([], 0));
-    }
-
-    [Fact]
-    public void EightColumnGridKeepsFullRowsAndAddsPaddingOnlyBetweenSections()
-    {
-        var columns = LayoutTokens.Xbox.Poster.Count;
-        Assert.Equal(8, columns);
-        var first = Enumerable.Range(0, 10).Select(i => Collection(i.ToString())).ToList();
-        var second = Enumerable.Range(10, 9).Select(i => Collection(i.ToString())).ToList();
-
-        var grouped = new LibraryCollectionsGrid([new("First", first), new("Second", second)], columns);
-        Assert.Equal([0, 8, 10, 18], grouped.FocusRowStarts);
-        Assert.Equal(Enumerable.Range(0, 10).Concat(Enumerable.Range(16, 9)), grouped.Cells.Select(cell => cell.Slot));
-        Assert.Equal(25, grouped.SlotCount);
-
-        var ungrouped = new LibraryCollectionsGrid([new("", first)], columns);
-        Assert.Equal([0, 8], ungrouped.FocusRowStarts);
-        Assert.Equal(Enumerable.Range(0, 10), ungrouped.Cells.Select(cell => cell.Slot));
-        Assert.All(ungrouped.Cells, cell => Assert.Null(cell.ShelfName));
-        Assert.Equal(10, ungrouped.SlotCount);
-    }
-
-    [Fact]
-    public void HeaderCountFormatsTotalCollectionsAcrossAllGroups()
-    {
-        var enUs = CultureInfo.GetCultureInfo("en-US");
-        Assert.Null(LibraryCollectionsGrid.CountLabel(0, enUs));
-        Assert.Equal("1 collection", LibraryCollectionsGrid.CountLabel(1, enUs));
-        Assert.Equal("84 collections", LibraryCollectionsGrid.CountLabel(84, enUs));
-        Assert.Equal("1,234 collections", LibraryCollectionsGrid.CountLabel(1234, enUs));
-
-        var empty = new LibraryCollectionsGrid([new("Empty", [])], LayoutTokens.Xbox.Poster.Count);
-        Assert.Null(empty.CountText);
-
-        var grouped = new LibraryCollectionsGrid([
-            new("Library", [Collection("1"), Collection("2")]),
-            new("Personal", [Collection("3")]),
-        ], LayoutTokens.Xbox.Poster.Count);
-        Assert.Equal("3 collections", grouped.CountText);
-    }
-
-    [Fact]
-    public void ShelfSlotsRestOnTheSharedGridLinesEvenWithVeryShortSections()
-    {
-        var tokens = LayoutTokens.Xbox;
-        var columns = tokens.Poster.Count;
-        var pitch = tokens.GridRowPitch;
-        var grid = new LibraryCollectionsGrid([
-            new("First", [Collection("1")]),
-            new("Second", [Collection("2")]),
-            new("", [Collection("3")]),
-            new("Last", [Collection("4")]),
-        ], columns);
-
-        double Rest(int card, double destination) =>
-            Reference.CatalogGridLayoutReference.RestingOffset(grid.Cells[card].Slot, grid.SlotCount, columns, pitch, 0, 0, destination);
-
-        Assert.Equal(0, Rest(0, 0));
-        Assert.Equal(0, Rest(1, 0));
-        Assert.Equal(pitch, Rest(2, 0));
-        Assert.Equal(2 * pitch, Rest(3, pitch));
-        Assert.Equal(2 * pitch, Rest(2, 2 * pitch));
-        Assert.Equal(pitch, Rest(1, 2 * pitch));
-        Assert.Equal(0, Rest(0, pitch));
     }
 
     [Fact]

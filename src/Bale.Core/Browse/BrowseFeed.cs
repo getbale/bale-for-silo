@@ -1,21 +1,16 @@
 using System.Globalization;
 using Bale.Core.Api;
-using Bale.Core.Api.Api.V2.Catalog;
-using Bale.Core.Api.Api.V2.Catalog.People;
 using Bale.Core.Api.Models;
 using Microsoft.Kiota.Abstractions;
 
 namespace Bale.Core.Browse;
 
 /// <summary>
-/// Titles from the catalog: search results, a section's full grid and a person's works. The rows of Home, For You and a
-/// library's Recommended are read in Rust (<see cref="LandingFeed"/>).
+/// What browsing still reads in C#: the profile's libraries, the makers of collections, a Home dismissal, and a title as the
+/// card of a title page. Rows and grids are read in Rust (<see cref="LandingFeed"/>, <see cref="GridFeed"/>).
 /// </summary>
-public sealed partial class BrowseFeed
+public sealed class BrowseFeed
 {
-    /// <summary>SectionRowLimits.kt: full sections live on their paged "Explore all" screen.</summary>
-    public const int CardsPerRow = 20;
-
     private readonly SiloApiClient _api;
     private readonly Uri _server;
 
@@ -118,99 +113,6 @@ public sealed partial class BrowseFeed
         }, cancellationToken: cancellationToken);
     }
 
-    /// <summary>First-page convenience for the CLI; the TV uses <see cref="SearchPageAsync"/>.</summary>
-    public async Task<IReadOnlyList<MediaCard>> SearchAsync(string query, ArtworkWidths widths, string? type = null, int limit = 40, CancellationToken cancellationToken = default) =>
-        (await SearchPageAsync(query, widths, type, showAudiobooks: true, limit: limit, cancellationToken: cancellationToken).ConfigureAwait(false)).Cards;
-
-    /// <summary>
-    /// TvSearchViewModel.kt pages source=query in batches of 40 using the opaque page.next_cursor,
-    /// never an offset/seek. Drain hidden-only pages: an empty grid cannot trigger its own load-more.
-    /// </summary>
-    public Task<SearchResultPage> SearchPageAsync(string query, ArtworkWidths widths, string? type = null,
-        SearchContinuation? continuation = null, bool showAudiobooks = false, int limit = 40, CancellationToken cancellationToken = default) =>
-        CatalogPageAsync(GetSourceQueryParameterType.Query, query.Trim(), null, widths, type, continuation, showAudiobooks, limit, cancellationToken);
-
-    /// <summary>TvPersonDetailViewModel uses the same opaque catalog pagination, with source=person and sixty-card pages.</summary>
-    internal Task<SearchResultPage> PersonWorksPageAsync(string personId, ArtworkWidths widths, string? type,
-        SearchContinuation? continuation, bool showAudiobooks, CancellationToken cancellationToken) =>
-        CatalogPageAsync(GetSourceQueryParameterType.Person, null, personId, widths, type, continuation, showAudiobooks, 60, cancellationToken);
-
-    /// <summary>SectionApi.kt: source=section, explicit home/library scope, opaque cursors, fifty-item pages.</summary>
-    public Task<SearchResultPage> SectionPageAsync(SectionBrowseSource section, ArtworkWidths widths,
-        SearchContinuation? continuation = null, CancellationToken cancellationToken = default)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(section.SectionId);
-        if (section.LibraryId is { } libraryId && (!long.TryParse(libraryId, out var id) || id <= 0))
-        {
-            throw new ArgumentException("Invalid section library.", nameof(section));
-        }
-
-        // SectionBrowseViewModel applies mediaScope locally; changing the catalog query's type would change the row.
-        // The TV section page hides reading media, but unlike Search it does not hide audiobooks.
-        return CatalogPageAsync(GetSourceQueryParameterType.Section, null, null, widths, null, continuation,
-            showAudiobooks: true, 50, cancellationToken, section);
-    }
-
-    private async Task<SearchResultPage> CatalogPageAsync(GetSourceQueryParameterType source, string? query, string? personId,
-        ArtworkWidths widths, string? type, SearchContinuation? continuation, bool showAudiobooks, int limit, CancellationToken cancellationToken,
-        SectionBrowseSource? section = null)
-    {
-        var cursor = continuation?.Cursor;
-        var seen = new HashSet<string>(continuation?.Seen ?? [], StringComparer.Ordinal);
-        while (true)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            var response = await _api.Api.V2.Catalog.GetAsync(config =>
-            {
-                config.QueryParameters.Source = source;
-                config.QueryParameters.Q = query;
-                config.QueryParameters.PersonId = personId;
-                if (section is not null)
-                {
-                    config.QueryParameters.SectionId = section.SectionId;
-                    config.QueryParameters.Scope = section.LibraryId is null ? GetScopeQueryParameterType.Home : GetScopeQueryParameterType.Library;
-                    config.QueryParameters.LibraryId = section.LibraryId;
-                }
-
-                config.QueryParameters.Type = type;
-                config.QueryParameters.Cursor = cursor;
-                config.QueryParameters.Limit = limit;
-                config.QueryParameters.PosterWidth = widths.Poster;
-                config.QueryParameters.BackdropWidth = widths.Backdrop;
-                config.QueryParameters.LogoWidth = widths.Logo;
-                config.QueryParameters.StillWidth = widths.Still;
-            }, cancellationToken).ConfigureAwait(false);
-            cancellationToken.ThrowIfCancellationRequested();
-
-            var items = response?.Items ?? [];
-            SearchContinuation? next = null;
-            if (response?.Page?.HasMore == true && items.Count > 0)
-            {
-                var nextCursor = response.Page.NextCursor;
-                // CatalogV2Api.kt rejects missing/repeated cursors, rather than looping the console.
-                if (string.IsNullOrWhiteSpace(nextCursor) || !seen.Add(nextCursor))
-                {
-                    throw new InvalidDataException("Invalid catalog continuation.");
-                }
-
-                next = new SearchContinuation(nextCursor, seen);
-            }
-
-            var cards = items.Where(item => IsVisibleTvType(item.Type, showAudiobooks) && (section?.MatchesMediaScope(item.Type) ?? true))
-                .Select(item => ToCard(item) is var card && item.Type == "episode" && !string.IsNullOrWhiteSpace(item.Title)
-                    ? card with { Title = item.Title!, Subtitle = item.Year is > 0 ? item.Year.Value.ToString(CultureInfo.InvariantCulture) : null }
-                    : card)
-                .ToList();
-            if (cards.Count == 0 && next is not null)
-            {
-                cursor = next.Cursor;
-                continue;
-            }
-
-            return new SearchResultPage(cards, response?.Total ?? cards.Count, response?.TotalExact == true, next);
-        }
-    }
-
     internal static bool IsVisibleTvType(string? type, bool showAudiobooks) => type?.Trim().ToLowerInvariant() switch
     {
         // TvMediaTypeFilters.kt / MediaMode.kt: TV has no ebook, comic or manga reader.
@@ -218,97 +120,6 @@ public sealed partial class BrowseFeed
         "audiobook" or "audiobooks" => showAudiobooks,
         _ => true,
     };
-
-    /// <summary>
-    /// SearchPeople.kt gates every lookup on people_media_scope; old servers otherwise leak people
-    /// outside the viewer's libraries. A slow/failed people lookup never fails the title search.
-    /// </summary>
-    public async Task<IReadOnlyList<SearchPerson>> SearchPeopleAsync(string query, string? type = null,
-        bool showAudiobooks = false, CancellationToken cancellationToken = default)
-    {
-        query = query.Trim();
-        if (query.Length == 0)
-        {
-            return [];
-        }
-
-        try
-        {
-            var capabilities = await _api.Api.V2.Catalog.Search.Capabilities.GetAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
-            cancellationToken.ThrowIfCancellationRequested();
-            if (capabilities?.PeopleMediaScope != true)
-            {
-                return [];
-            }
-
-            GetMedia_scopeQueryParameterType[] scopes = type switch
-            {
-                "movie" => [GetMedia_scopeQueryParameterType.Movie],
-                "series" => [GetMedia_scopeQueryParameterType.Series],
-                "audiobook" => [GetMedia_scopeQueryParameterType.Audiobook],
-                _ when showAudiobooks => [GetMedia_scopeQueryParameterType.Video, GetMedia_scopeQueryParameterType.Audiobook],
-                _ => [GetMedia_scopeQueryParameterType.Video],
-            };
-            var lists = await Task.WhenAll(scopes.Select(scope => SearchPeopleScopeAsync(query, scope, cancellationToken))).ConfigureAwait(false);
-            cancellationToken.ThrowIfCancellationRequested();
-            return MergePeople(query, lists.OfType<IReadOnlyList<SearchPerson>>().ToList());
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            throw;
-        }
-        catch
-        {
-            return [];
-        }
-    }
-
-    private async Task<IReadOnlyList<SearchPerson>?> SearchPeopleScopeAsync(string query, GetMedia_scopeQueryParameterType scope, CancellationToken cancellationToken)
-    {
-        try
-        {
-            var response = await _api.Api.V2.Catalog.People.GetAsync(config =>
-            {
-                config.QueryParameters.Q = query;
-                config.QueryParameters.MediaScope = scope;
-                config.QueryParameters.Limit = 20;
-            }, cancellationToken).ConfigureAwait(false);
-            cancellationToken.ThrowIfCancellationRequested();
-            // CatalogV2Api.kt refuses partial envelopes on this bounded, non-pageable endpoint.
-            if (response?.Page?.HasMore == true || !string.IsNullOrWhiteSpace(response?.Page?.NextCursor))
-            {
-                return null;
-            }
-
-            return (response?.Items ?? []).Where(person => !string.IsNullOrEmpty(person.Id))
-                .Select(person => new SearchPerson(person.Id!, person.Name ?? string.Empty, Resolve(person.PhotoUrl))).ToList();
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            throw;
-        }
-        catch
-        {
-            return null;
-        }
-    }
-
-    internal static IReadOnlyList<SearchPerson> MergePeople(string query, IReadOnlyList<IReadOnlyList<SearchPerson>> lists)
-    {
-        // SearchPeople.kt keeps a single scope's server ranking; multiple scopes rank exact names,
-        // then name and numeric person ID, and deduplicate before taking the 20-card TV limit.
-        if (lists.Count == 1)
-        {
-            return lists[0].Take(20).ToList();
-        }
-
-        return lists.SelectMany(list => list).DistinctBy(person => person.Id)
-            .OrderBy(person => !person.Name.Trim().Equals(query.Trim(), StringComparison.OrdinalIgnoreCase))
-            .ThenBy(person => person.Name, StringComparer.OrdinalIgnoreCase)
-            .ThenBy(person => long.TryParse(person.Id, NumberStyles.None, CultureInfo.InvariantCulture, out var id) ? id : long.MaxValue)
-            .ThenBy(person => person.Id, StringComparer.Ordinal)
-            .Take(20).ToList();
-    }
 
     /// <summary>The libraries this profile can see, grouped into the top bar's content-type tabs.</summary>
     public async Task<IReadOnlyList<LibraryTab>> LoadLibraryTabsAsync(CancellationToken cancellationToken = default)

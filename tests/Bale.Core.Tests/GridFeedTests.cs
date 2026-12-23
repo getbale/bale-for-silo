@@ -30,29 +30,31 @@ public sealed partial class GridFeedTests
         Func<SiloClient, GridContinuation?, string?, CancellationToken, Task<GridPageResult>> Now)
     {
         public static Grid Section(SectionBrowseSource section, ArtworkWidths? widths = null) => new(
-            async (client, after, cancel) => Page.Of(await client.Browse.SectionPageAsync(section, widths ?? Widths, (SearchContinuation?)after, cancel)),
+            async (client, after, cancel) => Page.Of(await GridLoaderReference.Of(client).SectionPageAsync(section, widths ?? Widths, (SearchContinuation?)after, cancel)),
             (client, after, shown, cancel) => client.Grids.SectionAsync(section, widths ?? Widths, after, shown, cancel));
 
         public static Grid Search(string query, string? type = null, bool audiobooks = false) => new(
-            async (client, after, cancel) => Page.Of(await client.Browse.SearchPageAsync(query, Widths, type, (SearchContinuation?)after, audiobooks,
-                cancellationToken: cancel)),
+            async (client, after, cancel) => Page.Of(await GridLoaderReference.Of(client).SearchPageAsync(query, Widths, type, (SearchContinuation?)after,
+                audiobooks, cancellationToken: cancel)),
             (client, after, shown, cancel) => client.Grids.SearchAsync(query, type, audiobooks, Widths, after, shown, cancel));
 
         public static Grid Person(string id, string? type = null, bool audiobooks = false) => new(
-            async (client, after, cancel) => Page.Of(await client.Browse.PersonWorksPageAsync(id, Widths, type, (SearchContinuation?)after, audiobooks, cancel)),
+            async (client, after, cancel) => Page.Of(await GridLoaderReference.Of(client).PersonWorksPageAsync(id, Widths, type, (SearchContinuation?)after,
+                audiobooks, cancel)),
             (client, after, shown, cancel) => client.Grids.PersonAsync(id, type, audiobooks, Widths, after, shown, cancel));
 
         public static Grid History(ArtworkWidths? widths = null)
         {
             var source = new HistoryCatalogSourceReference();
-            return new(async (client, after, cancel) => Page.Of(await source.LoadPageAsync(client.Browse, widths ?? Widths, (SearchContinuation?)after, cancel)),
+            return new(async (client, after, cancel) => Page.Of(await source.LoadPageAsync(GridLoaderReference.Of(client), widths ?? Widths,
+                    (SearchContinuation?)after, cancel)),
                 (client, after, shown, cancel) => client.Grids.HistoryAsync(widths ?? Widths, after, shown, cancel));
         }
 
         public static Grid Browse(LibraryBrowseQuery query, ArtworkWidths? widths = null) => new(
             async (client, after, cancel) =>
             {
-                var page = await client.LibraryBrowse.LoadAsync(query, widths ?? Widths, (LibraryBrowseContinuation?)after, cancel);
+                var page = await LibraryLoaderReference.Of(client).LoadAsync(query, widths ?? Widths, (LibraryBrowseContinuation?)after, cancel);
                 return new Page(page.Cards, page.Total, page.Total is not null, page.LibraryHasItems, page.Continuation);
             },
             (client, after, shown, cancel) => client.Grids.BrowseAsync(query, widths ?? Widths, after, shown, cancel));
@@ -357,9 +359,15 @@ public sealed partial class GridFeedTests
     [InlineData("movie")]
     [InlineData("series")]
     [InlineData("audiobook")]
+    [InlineData("music")]
+    [InlineData("Movie")]
+    [InlineData(" series")]
+    [InlineData("")]
     public async Task ASectionShowsItsScopeOnly(string? scope)
     {
-        var types = new[] { "movie", " Movies ", "film", "series", "show", " SHOWS ", "tv", "episode", "season", "audiobook", "audiobooks", "ebook", "music", "" };
+        // Lower case as .NET has it: a dotted capital I stays, a Kelvin sign is a k.
+        var types = new[] { "movie", " Movies ", "FILM", "mov\u0130e", "f\u0130lm", "series", "Show", " SHOWS ", "TV ", "\u212Av", "episode", "season", "audiobook",
+            "audiobooks", "ebook", "music", "mixed", "" };
         var items = string.Join(",", types.Select((type, index) => Item("i" + index, type)));
         using var read = await SameAsync(_ => (200, PageJson(items)), Grid.Section(new("mixed", "New", "12", scope)));
         Assert.NotEmpty(read.Ids);

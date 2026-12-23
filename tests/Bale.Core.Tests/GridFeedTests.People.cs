@@ -47,7 +47,7 @@ public sealed partial class GridFeedTests
     }
 
     private static Task<IReadOnlyList<SearchPerson>?> SamePeopleAsync(Answer answer, string query, string? type = null, bool audiobooks = false) =>
-        SameCallAsync(answer, client => client.Browse.SearchPeopleAsync(query, type, audiobooks), client => client.Grids.SearchPeopleAsync(query, type, audiobooks));
+        SameCallAsync(answer, client => PeopleReference.Of(client).SearchPeopleAsync(query, type, audiobooks), client => client.Grids.SearchPeopleAsync(query, type, audiobooks));
 
     /// <summary>A server that scopes people, with these for the videos and those for the audiobooks.</summary>
     private static Answer People(string video, string? audiobook = null, string capabilities = """{"people_media_scope":true}""") => request =>
@@ -121,15 +121,15 @@ public sealed partial class GridFeedTests
     public async Task ACreditFindsItsPersonByName(string json, string? id)
     {
         var member = new CastMember("Näme O'x", null, null);
-        Assert.Equal(id, await SameCallAsync(_ => (200, json), client => client.People.ResolveAsync(member),
+        Assert.Equal(id, await SameCallAsync(_ => (200, json), client => PeopleReference.Of(client).ResolveAsync(member),
             client => client.Grids.ResolvePersonAsync(member)));
-        Assert.Null(await SameCallAsync(_ => (500, """{"title":"Down"}"""), client => client.People.ResolveAsync(member),
+        Assert.Null(await SameCallAsync(_ => (500, """{"title":"Down"}"""), client => PeopleReference.Of(client).ResolveAsync(member),
             client => client.Grids.ResolvePersonAsync(member)));
     }
 
     private static async Task<PersonFacts> ProfileTodayAsync(SiloClient client, string id)
     {
-        var person = await client.People.GetAsync(id);
+        var person = await PeopleReference.Of(client).ProfileAsync(id);
         return new(person.Id, person.Name, person.PhotoUrl, person.Bio, person.Metadata(Today).ToArray());
     }
 
@@ -198,7 +198,8 @@ public sealed partial class GridFeedTests
             Answer answer = request => request.Path.EndsWith("/libraries", StringComparison.Ordinal) ? Of(library)
                 : Of(found[request.Query["type"]] is ['!', ..] failure ? failure : "{\"total\":" + found[request.Query["type"]] + "}");
             var audiobooks = rng.Next(3) != 0;
-            var filters = await SameCallAsync(answer, client => client.People.FiltersAsync("p/1", audiobooks), client => client.Grids.PersonFiltersAsync("p/1", audiobooks));
+            var filters = await SameCallAsync(answer, client => PeopleReference.Of(client).FiltersAsync("p/1", audiobooks),
+                client => client.Grids.PersonFiltersAsync("p/1", audiobooks));
             Assert.Equal(PersonMediaFilter.All, filters![0]);
         }
     }
@@ -217,7 +218,7 @@ public sealed partial class GridFeedTests
              "authors":["A"],"narrators":["R"],"series":["E"],"technical":{"resolutions":["4K"],"audio_languages":["de"],"subtitle_languages":["fr","é"]}}
             """;
         Task<LibraryFacetValues?> SameAsync(int status, string json) => SameCallAsync(_ => (status, json),
-            async client => LibraryFacetsReference.Values(await client.LibraryBrowse.FiltersAsync(libraryId, collectionId, user, default, list)),
+            async client => LibraryFacetsReference.Values(await LibraryLoaderReference.Of(client).FiltersAsync(libraryId, collectionId, user, default, list)),
             client => client.Grids.FiltersAsync(libraryId, collectionId, user, list));
         Assert.Equal("fr", (await SameAsync(200, All))!.SubtitleLanguages[0]);
         foreach (var json in new[] { "{}", "null", "", """{"genres":null,"technical":null,"series":[]}""" })

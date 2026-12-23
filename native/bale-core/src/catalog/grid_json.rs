@@ -1,5 +1,5 @@
 //! `{"badge_style": ..., "items": [...], "sections": [...]}`, as `bale_ui_grid_set_items` reads it
-//! (`RustGridItems.Json` for the items of `RustGridPage.Show`).
+//! (in C#: `RustGridItemsReference.Json`).
 
 use std::collections::HashMap;
 

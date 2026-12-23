@@ -124,7 +124,7 @@ impl Card {
         }
     }
 
-    /// Whether the card can stand for its show in a progress row (`BrowseFocus.CardKey`): the show's id.
+    /// Whether the card can stand for its show in a progress row (`Row::card_key`): the show's id.
     pub fn show_id(&self) -> Option<&str> {
         let is_episode = eq_ignore_case(Some(self.kind.trim()), "episode");
         let id = self.series_id.as_deref().filter(|_| is_episode);

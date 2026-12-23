@@ -77,6 +77,15 @@ impl Page {
         })
     }
 
+    /// A grid's page with the cards of its `next` page that it doesn't have yet. Only a grid has one.
+    pub fn append(&self, next: &Self) -> Result<Self, String> {
+        let (Self::Landing(page), Self::Landing(next)) = (self, next);
+        if page.layout != Layout::Grid || next.layout != Layout::Grid {
+            return Err("only a grid has a next page".to_owned());
+        }
+        Ok(self.with_rows(edits::append(&page.rows, &next.rows)))
+    }
+
     /// Answers the question `name` with JSON.
     pub fn call(&self, name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
         let Self::Landing(landing) = self;

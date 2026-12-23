@@ -1,5 +1,5 @@
-//! A library's Sort and Filter as the server's query (`LibraryBrowsePreferences.Serialize`,
-//! `LibraryFacetSelection.ToQueryGroups`).
+//! A library's Sort and Filter as the server's query (what C# hands over is `LibraryBrowsePreferences.Serialize`'s; the
+//! rules were `LibraryLoaderReference.QueryGroups`).
 
 use std::collections::BTreeMap;
 

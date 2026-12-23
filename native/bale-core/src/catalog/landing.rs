@@ -162,12 +162,6 @@ impl Landing {
                 }
                 None => Err(format!("{name} needs a page to take cards from")),
             },
-            "append" => match other {
-                Some(other) if self.layout == Layout::Grid && other.layout == Layout::Grid => {
-                    Ok(edits::append(rows, &other.rows))
-                }
-                _ => Err(format!("{name} needs two pages of a grid")),
-            },
             "dismiss" => argument(name, input).map(|at| {
                 let pressed = other.map_or(rows, |other| &other.rows);
                 edits::dismiss(rows, pressed, at)
@@ -259,10 +253,7 @@ impl Landing {
                 cards: row
                     .cards
                     .iter()
-                    .map(|card| focus::Card {
-                        content_id: utf16(&card.content_id),
-                        key: utf16(&row.card_key(card)),
-                    })
+                    .map(|card| utf16(&row.card_key(card)))
                     .collect(),
                 explore_all: row.offers_explore_all(),
             })

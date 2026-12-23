@@ -55,17 +55,6 @@ public class CardYearsTests
     }
 
     [Fact]
-    public async Task HistoryCardsKeepTheSeriesYears()
-    {
-        var stub = new StubHandler().Enqueue("""
-            {"items":[{"content_id":"series:years","type":"series","title":"Synthetic","year":2021,"show_status":"returning",
-            "last_air_date":"2025-12-28"}],"page":{"has_more":false}}
-            """);
-        var page = await Feed(stub).HistoryPageAsync(ArtworkWidths.Tv1080, null, [], default);
-        Assert.Equal("2021 – Present", Assert.Single(page.Cards).Subtitle);
-    }
-
-    [Fact]
     public void CatalogCardsCaptionTheYearsASeriesRan()
     {
         var feed = Feed(new StubHandler());

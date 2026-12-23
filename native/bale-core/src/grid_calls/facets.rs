@@ -1,4 +1,4 @@
-//! The values the Filter panel offers (`LibraryBrowseFeed.FiltersAsync`, `LibraryFacets.Options`).
+//! The values the Filter panel offers (in C#: `LibraryLoaderReference.FiltersAsync`, `LibraryFacetsReference`).
 
 use serde::{Deserialize, Serialize};
 

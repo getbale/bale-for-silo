@@ -46,7 +46,7 @@ internal static class RustLandingItemsReference
     {
         if (row < 0 || row >= rows.Count || column < 0) return null;
         var section = rows[row];
-        var key = column < section.Cards.Count ? Browse.BrowseFocus.CardKey(section, section.Cards[column])
+        var key = column < section.Cards.Count ? BrowseFocus.CardKey(section, section.Cards[column])
             : section.OffersExploreAll && column == section.Cards.Count ? Browse.BrowseFocus.ExploreAllKey : null;
         return key is null ? null : new Browse.BrowseReturnTarget(section.Id, key, row, column);
     }

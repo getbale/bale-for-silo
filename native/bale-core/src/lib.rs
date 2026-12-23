@@ -15,7 +15,6 @@ pub mod abi_buffering;
 pub mod abi_calendar_locale;
 pub mod abi_calendar_view;
 pub mod abi_card_overlay;
-pub mod abi_catalog_browse;
 pub mod abi_events_socket;
 pub mod abi_focus_router;
 pub mod abi_grid_list;

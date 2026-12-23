@@ -111,6 +111,38 @@ public class LandingRowsTests
     }
 
     [Theory]
+    [InlineData(false, 1, true, true)]
+    [InlineData(false, 20, true, true)]
+    [InlineData(true, 1, true, false)]
+    [InlineData(false, 1, false, false)]
+    public void EveryNonemptyNonfeaturedSectionOffersExploreEvenWhenShort(bool featured, int count, bool section, bool expected)
+    {
+        // For You's rows have no section, so no page of their own.
+        var row = Section(section ? "row" : "", "recent", Enumerable.Range(1, count).Select(id => Movie(id.ToString())).ToArray());
+        row["featured"] = featured;
+        using var rows = Home(Section("empty", "recent"), row);
+        Assert.Equal(expected, Assert.Single(rows.Rows).ExploreAll);
+    }
+
+    // tvOS SectionRow.swift showsWholeSection (owner 2026-12-04).
+    [Theory]
+    [InlineData("continue_watching", 1, 1, 0, false)] // whole list: the page would repeat it
+    [InlineData("next_up", 3, 3, 10, true)]             // tvOS: Next Up always keeps it
+    [InlineData("in_progress", 2, 0, 0, true)]          // no total_count proves nothing
+    [InlineData("continue_watching", 2, 5, 0, true)]    // more than it shows
+    [InlineData("continue_watching", 20, 20, 0, true)]  // filled to the cap: cut there
+    [InlineData("next_up", 10, 10, 10, true)]           // filled to its item_limit
+    [InlineData("recent", 1, 1, 0, true)]               // only playback rows count their own list
+    public void APlaybackRowThatShowsItsWholeListOffersNoExploreAll(string type, int cards, long total, long limit, bool expected)
+    {
+        var row = Section("row", type, Enumerable.Range(1, cards).Select(id => Movie(id.ToString())).ToArray());
+        row["total_count"] = total;
+        row["item_limit"] = limit;
+        using var rows = Home(row);
+        Assert.Equal(expected, rows.Rows[0].ExploreAll);
+    }
+
+    [Theory]
     [InlineData("episode")]
     [InlineData("episodes")]
     [InlineData("series")]

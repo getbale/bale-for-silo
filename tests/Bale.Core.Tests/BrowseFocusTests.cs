@@ -34,12 +34,9 @@ public class BrowseFocusTests
         Assert.Equal((0, 0), Focus(target, ("cw", "continue_watching", false, [Episode("b5", "b"), Episode("a1", "a")])));
 
         // Ordinary rows still key by content.
-        using var recent = Landing(Row("recent", "m1"));
-        Assert.Equal("m1", recent.Target(0, 0)!.ItemId);
-        var row = new MediaRow("cw", "Continue Watching", "continue_watching", false, CardShape.Landscape, []);
-        var card = new MediaCard("b4", "episode", "b4", null, null, null, null, null, null, null, null, null, "b", [], null, null, null);
-        Assert.Equal(target.ItemId, BrowseFocus.CardKey(row, card));
-        Assert.Equal("b4", BrowseFocus.CardKey(row with { SectionType = "recently_added" }, card));
+        using var recent = Landing(("recent", "recently_added", false, [Episode("b4", "b"), new { content_id = "m1", type = "movie" }]));
+        Assert.Equal(["b4", "m1"], new[] { recent.Target(0, 0)!.ItemId, recent.Target(0, 1)!.ItemId });
+        Assert.Equal("\0series:b", target.ItemId);
     }
 
     [Fact]

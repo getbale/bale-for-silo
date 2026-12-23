@@ -147,7 +147,7 @@ impl Source {
         matches!(self, Self::History {})
     }
 
-    /// Whether an episode shows its own title (`BrowseFeed.CatalogPageAsync`).
+    /// Whether an episode shows its own title instead of its series'.
     pub fn has_own_episode_titles(&self) -> bool {
         !matches!(self, Self::History {} | Self::Browse(_))
     }

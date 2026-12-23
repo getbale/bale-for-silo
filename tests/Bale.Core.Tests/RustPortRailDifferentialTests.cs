@@ -6,8 +6,7 @@ namespace Bale.Core.Tests;
 
 /// <summary>
 /// The rail model slice of the Rust port (docs/rust-port.md, "Rail model (phase 1)"): the Rust-backed slot layout,
-/// artwork windows, Browse's return and the focus-memory store against their C# originals in Reference/, fed
-/// the same random inputs.
+/// artwork windows and the focus-memory store against their C# originals in Reference/, fed the same random inputs.
 /// </summary>
 public class RustPortRailDifferentialTests
 {
@@ -94,72 +93,47 @@ public class RustPortRailDifferentialTests
             var actual = new FocusMemory();
             for (var step = 0; step < 60; step++)
             {
-                var rows = RandomRows(random);
-                switch (random.Next(6))
+                var rails = RandomRails(random);
+                switch (random.Next(4))
                 {
                     case 0:
                         expected.NoteInput();
                         actual.NoteInput();
                         break;
                     case 1:
-                    case 2:
-                        if (rows.Count == 0) break;
-                        var rowIndex = random.Next(rows.Count);
-                        var itemIndex = random.Next(-1, FocusMemory.ItemCount(rows[rowIndex]) + 2);
+                        var rail = random.Next(rails.Count);
+                        if (rails[rail].Cards.Count == 0) break;
+                        var item = random.Next(rails[rail].Cards.Count);
                         var slot = random.Next(-2, 12);
-                        Assert.Equal(
-                            Outcome(() => { expected.Remember(rows, rowIndex, itemIndex, slot, referenceLayout); return 0; }),
-                            Outcome(() => { actual.Remember(rows, rowIndex, itemIndex, slot, layout); return 0; }));
-                        break;
-                    case 3:
-                        expected.ObserveRows(rows);
-                        actual.ObserveRows(rows);
+                        expected.Remember(rails, rail, item, slot, referenceLayout);
+                        actual.RememberRail(rails[rail].Id, rails[rail].Cards[item].ContentId, item, slot, layout, focused: true);
                         break;
                     default:
-                        Assert.Equal(expected.ResolveZone(rows), actual.ResolveZone(rows));
-                        foreach (var row in rows)
+                        foreach (var row in rails)
                         {
-                            Assert.Equal(Reference.FocusMemory.ItemCount(row), FocusMemory.ItemCount(row));
                             var e = expected.ResolveItem(row, referenceLayout);
-                            Assert.Equal((e.Index, e.Slot, e.Offset), Tuple(actual.ResolveItem(row, layout)));
+                            // A rail without cards, or that nothing is remembered of, has no place.
+                            FocusMemoryPosition? place = expected.Zones.ContainsKey(row.Id) && row.Cards.Count > 0
+                                ? new(e.Index, e.Slot, e.Offset) : null;
+                            Assert.Equal(place, actual.ResolveRail(row.Id, row.Cards.Select(card => card.ContentId).ToArray(), layout));
                         }
                         break;
                 }
                 Assert.Equal(expected.FocusedZone, actual.FocusedZone);
                 Assert.Equal(expected.HasInput, actual.HasInput);
                 Assert.Equal(
-                    expected.Zones.OrderBy(z => z.Key, StringComparer.Ordinal).Select(z => (z.Key, z.Value.ItemId, z.Value.IndexHint, z.Value.SlotHint, z.Value.ProgressKey)),
-                    actual.Zones.OrderBy(z => z.Key, StringComparer.Ordinal).Select(z => (z.Key, z.Value.ItemId, z.Value.IndexHint, z.Value.SlotHint, z.Value.ProgressKey)));
+                    expected.Zones.OrderBy(z => z.Key, StringComparer.Ordinal).Select(z => (z.Key, z.Value.ItemId, z.Value.IndexHint, z.Value.SlotHint)),
+                    actual.Zones.OrderBy(z => z.Key, StringComparer.Ordinal).Select(z => (z.Key, z.Value.ItemId, z.Value.IndexHint, z.Value.SlotHint)));
             }
         }
     }
 
-    private static (int, int, double) Tuple(FocusMemoryPosition position) => (position.Index, position.Slot, position.Offset);
-
-    private static List<MediaRow> RandomRows(Random random)
-    {
-        var ids = new[] { "recent", "cw", "next_up_1", "other", "\0x", "" };
-        return Enumerable.Range(0, random.Next(0, 5)).Select(_ =>
-        {
-            var type = Pick(random, ["recently_added", "continue_watching", "next_up", "genre"]);
-            var cards = Enumerable.Range(0, random.Next(0, 24)).Select(_ =>
-            {
-                var id = PickId(random, ["m1", "m2", "m3", "m4", "m5", "m6", "m7", "m8", "m9", "e1", "e2", $"m{random.Next(10, 40)}"]);
-                var episode = random.Next(3) == 0;
-                return new MediaCard(id, episode ? Pick(random, ["episode", " Episode "]) : "movie", id,
-                    null, null, null, null, null, null, null, null, null, null, [], null, null, null)
-                {
-                    SeriesId = episode ? Pick(random, ["s1", "s2", null, " "]) : null,
-                };
-            }).ToList();
-            return new MediaRow(PickId(random, ids), "Row", type, random.Next(6) == 0, CardShape.Poster, cards)
-            {
-                ExploreSource = random.Next(2) == 0 ? new SectionBrowseSource("section", "Row") : null,
-            };
-        }).ToList();
-    }
-
-    private static string PickId(Random random, string[] ids) => ids[random.Next(ids.Length)];
+    /// <summary>The same rails, each with other cards every time; no card is in a rail twice.</summary>
+    private static List<Reference.MediaRow> RandomRails(Random random) => new[] { "recent", "cw", "next_up_1", "\0x", "" }.Select(id =>
+        new Reference.MediaRow(id, "Row", "genre", false, Reference.CardShape.Poster, Enumerable.Range(0, random.Next(0, 24))
+            .Select(_ => $"m{random.Next(0, 40)}").Distinct()
+            .Select(card => new MediaCard(card, "movie", card, null, null, null, null, null, null, null, null, null, null, [], null, null, null))
+            .ToList())).ToList();
 
     private static IEnumerable<RailSlotLayout> Layouts(Random random)
     {

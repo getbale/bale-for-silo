@@ -11,7 +11,6 @@ use std::sync::Mutex;
 use serde::Serialize;
 
 use crate::abi_meters::{create, destroy, with};
-use crate::rail::focus::{self, Card, Row};
 use crate::rail::layout::{self, MeasureError, SlotMetrics};
 use crate::rail::{ArtworkWindow, FocusMemory, FocusPosition, Id, SlotLayout};
 
@@ -31,18 +30,6 @@ pub struct Utf16List {
     pub chars: *const u16,
     pub lengths: *const i32,
     pub count: i32,
-}
-
-/// Rows as C# sees them: `ids` (one per row), `card_counts` and `explore_all` (one per row), and every row's cards in
-/// order as `content_ids` and `keys` (`BrowseFocus.CardKey`), `card_counts[i]` of them for row i.
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct RowsArg {
-    pub ids: Utf16List,
-    pub card_counts: *const i32,
-    pub explore_all: *const u8,
-    pub content_ids: Utf16List,
-    pub keys: Utf16List,
 }
 
 // ---- reading arguments ----
@@ -81,48 +68,6 @@ unsafe fn list(value: &Utf16List) -> Vec<Id> {
             let id = chars[at.min(end)..end].to_vec();
             at = end;
             id
-        })
-        .collect()
-}
-
-unsafe fn rows(value: *const RowsArg) -> Vec<Row> {
-    // SAFETY: the caller passes `value` null or pointing to a readable value for the length of this call (# Safety);
-    // as_ref() turns null into None.
-    let Some(value) = (unsafe { value.as_ref() }) else {
-        return Vec::new();
-    };
-    // SAFETY: the Utf16List came from the caller's argument, which keeps `count` lengths and their code units readable
-    // for this call; list() reads through slice(), which ignores null.
-    let ids = unsafe { list(&value.ids) };
-    let count = i32::try_from(ids.len()).unwrap_or(0);
-    // SAFETY: RowsArg's per-row arrays hold one entry per row id, `count` of them (the caller's contract); slice()
-    // returns empty for null.
-    let card_counts = unsafe { slice(value.card_counts, count) };
-    // SAFETY: RowsArg's per-row arrays hold one entry per row id, `count` of them (the caller's contract); slice()
-    // returns empty for null.
-    let explore = unsafe { slice(value.explore_all, count) };
-    // SAFETY: the Utf16List came from the caller's argument, which keeps `count` lengths and their code units readable
-    // for this call; list() reads through slice(), which ignores null.
-    let mut content_ids = unsafe { list(&value.content_ids) }.into_iter();
-    // SAFETY: the Utf16List came from the caller's argument, which keeps `count` lengths and their code units readable
-    // for this call; list() reads through slice(), which ignores null.
-    let mut keys = unsafe { list(&value.keys) }.into_iter();
-    ids.into_iter()
-        .enumerate()
-        .map(|(i, id)| {
-            let cards = (0..card_counts.get(i).copied().unwrap_or(0).max(0))
-                .map_while(|_| {
-                    Some(Card {
-                        content_id: content_ids.next()?,
-                        key: keys.next()?,
-                    })
-                })
-                .collect();
-            Row {
-                id,
-                cards,
-                explore_all: explore.get(i).is_some_and(|&e| e != 0),
-            }
         })
         .collect()
 }
@@ -356,23 +301,6 @@ pub unsafe extern "C" fn bale_core_rail_artwork_window(
     })
 }
 
-// ---- rows ----
-
-/// The focusable items of the first row of `rows` (`FocusMemory.ItemCount`): cards deduplicated by key, plus
-/// Explore all. 0 without a row.
-///
-/// # Safety
-/// `rows` as [`RowsArg`].
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_core_rail_item_count(rows_arg: *const RowsArg) -> i32 {
-    // SAFETY: the caller passes `rows_arg` null or a RowsArg whose arrays match its counts (# Safety above); rows()
-    // checks null.
-    let rows = unsafe { rows(rows_arg) };
-    rows.first().map_or(0, |row| {
-        i32::try_from(focus::items(row).len()).unwrap_or(i32::MAX)
-    })
-}
-
 // ---- focus memory ----
 
 #[unsafe(no_mangle)]
@@ -407,49 +335,7 @@ pub unsafe extern "C" fn bale_core_rail_memory_has_input(handle: *mut Mutex<Focu
     unsafe { with(handle, 0, |m| u8::from(m.has_input())) }
 }
 
-/// Remembers item `item_index` of row `row_index` in `slot`: 0, or −1 for a row index outside `rows`, −2 for an item
-/// index outside the row's items, −3 for a null handle, layout or a panic.
-///
-/// # Safety
-/// A live handle; `rows` as [`RowsArg`]; `layout` readable.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_core_rail_memory_remember(
-    handle: *mut Mutex<FocusMemory>,
-    rows_arg: *const RowsArg,
-    row_index: i32,
-    item_index: i32,
-    slot: i32,
-    layout: *const SlotLayout,
-) -> i32 {
-    // SAFETY: the caller passes `layout` null or pointing to a readable SlotLayout (# Safety above); layout_at() copies
-    // it after a null check.
-    let Some(layout) = (unsafe { layout_at(layout) }) else {
-        return -3;
-    };
-    // SAFETY: the caller passes `rows_arg` null or a RowsArg whose arrays match its counts (# Safety above); rows()
-    // checks null.
-    let rows = unsafe { rows(rows_arg) };
-    let Some(row) = usize::try_from(row_index).ok().and_then(|i| rows.get(i)) else {
-        return -1;
-    };
-    let Some(item) = usize::try_from(item_index)
-        .ok()
-        .and_then(|i| focus::items(row).into_iter().nth(i))
-    else {
-        return -2;
-    };
-    let order: Vec<Id> = rows.iter().map(|r| r.id.clone()).collect();
-    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
-    // with() turns null into the fallback and locks the handle's Mutex.
-    unsafe {
-        with(handle, -3, |m| {
-            m.remember(&order, &row.id, item, item_index, slot, &layout);
-            0
-        })
-    }
-}
-
-/// Remember an item in Detail's already ordered rail (no Home card deduplication).
+/// Remembers a card of a rail by its id, place and slot; `focused` says that focus is in this rail.
 ///
 /// # Safety
 /// A live handle, readable UTF-16 ids and layout.
@@ -477,7 +363,7 @@ pub unsafe extern "C" fn bale_core_rail_memory_remember_card(
     // with() turns null into the fallback and locks the handle's Mutex.
     unsafe {
         with(handle, 0, |memory| {
-            memory.remember_card(&zone, (item, None), index, slot, &layout, focused != 0);
+            memory.remember_card(&zone, item, index, slot, &layout, focused != 0);
             1
         })
     }
@@ -511,10 +397,7 @@ pub unsafe extern "C" fn bale_core_rail_memory_resolve_cards(
     };
     // SAFETY: the Utf16List came from the caller's argument, which keeps `count` lengths and their code units readable
     // for this call; list() reads through slice(), which ignores null.
-    let items: Vec<_> = unsafe { list(ids) }
-        .into_iter()
-        .map(|id| (id, None))
-        .collect();
+    let items = unsafe { list(ids) };
     // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
     // with() turns null into the fallback and locks the handle's Mutex.
     unsafe {
@@ -525,88 +408,6 @@ pub unsafe extern "C" fn bale_core_rail_memory_resolve_cards(
             out.write(memory.resolve_item(&zone, &items, &layout));
             1
         })
-    }
-}
-
-/// # Safety
-/// A live handle; `ids` as [`Utf16List`].
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_core_rail_memory_observe_rows(
-    handle: *mut Mutex<FocusMemory>,
-    ids: *const Utf16List,
-) {
-    // SAFETY: the caller passes `ids` null or pointing to a readable value for the length of this call (# Safety);
-    // as_ref() turns null into None.
-    let Some(ids) = (unsafe { ids.as_ref() }) else {
-        return;
-    };
-    // SAFETY: the Utf16List came from the caller's argument, which keeps `count` lengths and their code units readable
-    // for this call; list() reads through slice(), which ignores null.
-    let ids = unsafe { list(ids) };
-    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
-    // with() turns null into the fallback and locks the handle's Mutex.
-    unsafe { with(handle, (), |m| m.observe_rows(&ids)) }
-}
-
-/// The row index to enter, or −1 for an empty page (C#'s null) or a null handle.
-///
-/// # Safety
-/// A live handle; `ids` as [`Utf16List`].
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_core_rail_memory_resolve_zone(
-    handle: *mut Mutex<FocusMemory>,
-    ids: *const Utf16List,
-) -> i32 {
-    // SAFETY: the caller passes `ids` null or pointing to a readable value for the length of this call (# Safety);
-    // as_ref() turns null into None.
-    let ids = unsafe { ids.as_ref() }
-        // SAFETY: the Utf16List came from the caller's argument, which keeps `count` lengths and their code units
-        // readable for this call; list() reads through slice(), which ignores null.
-        .map(|ids| unsafe { list(ids) })
-        .unwrap_or_default();
-    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
-    // with() turns null into the fallback and locks the handle's Mutex.
-    unsafe { with(handle, -1, |m| m.resolve_zone(&ids).unwrap_or(-1)) }
-}
-
-/// The remembered position in the first row of `rows` (only that row is read). 1 and `out` written, else 0.
-///
-/// # Safety
-/// A live handle; `rows` as [`RowsArg`]; `layout` readable; `out` writable.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_core_rail_memory_resolve_item(
-    handle: *mut Mutex<FocusMemory>,
-    rows_arg: *const RowsArg,
-    layout: *const SlotLayout,
-    out: *mut FocusPosition,
-) -> u8 {
-    // SAFETY: the caller passes `layout` null or pointing to a readable SlotLayout (# Safety above); layout_at() copies
-    // it after a null check.
-    let (Some(layout), false) = (unsafe { layout_at(layout) }, out.is_null()) else {
-        return 0;
-    };
-    // SAFETY: the caller passes `rows_arg` null or a RowsArg whose arrays match its counts (# Safety above); rows()
-    // checks null.
-    let rows = unsafe { rows(rows_arg) };
-    let Some(row) = rows.first() else {
-        return 0;
-    };
-    let items = focus::items(row);
-    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
-    // with() turns null into the fallback and locks the handle's Mutex.
-    let position = unsafe {
-        with(handle, None, |m| {
-            Some(m.resolve_item(&row.id, &items, &layout))
-        })
-    };
-    match position {
-        Some(position) => {
-            // SAFETY: `out` was checked non-null (match guard or early return above); the caller guarantees it is
-            // writable.
-            unsafe { out.write(position) };
-            1
-        }
-        None => 0,
     }
 }
 
@@ -641,11 +442,10 @@ struct ZoneJson {
     item_id: String,
     index_hint: i32,
     slot_hint: i32,
-    progress_key: Option<String>,
 }
 
-/// The remembered zones as JSON (`[{zone, item_id, index_hint, slot_hint, progress_key}]`), for the debug read-out
-/// (§6.7 rule 7): a buffer for `bale_core_free`. Ids with unpaired surrogates come out with U+FFFD. 1, or 0.
+/// The remembered zones as JSON (`[{zone, item_id, index_hint, slot_hint}]`), for the debug read-out (§6.7 rule 7): a
+/// buffer for `bale_core_free`. Ids with unpaired surrogates come out with U+FFFD. 1, or 0.
 ///
 /// # Safety
 /// A live handle; `output` and `output_len` writable.
@@ -667,7 +467,6 @@ pub unsafe extern "C" fn bale_core_rail_memory_zones(
                     item_id: String::from_utf16_lossy(&item.item_id),
                     index_hint: item.index_hint,
                     slot_hint: item.slot_hint,
-                    progress_key: item.progress_key.as_deref().map(String::from_utf16_lossy),
                 })
                 .collect();
             serde_json::to_vec(&zones).ok()
@@ -779,62 +578,43 @@ pub extern "C" fn bale_core_rail_season_offset_delta(
 mod tests {
     use super::*;
 
-    fn utf16(text: &str) -> Vec<u16> {
-        text.encode_utf16().collect()
+    /// `value` lives as long as what the result is passed to.
+    fn text_of(value: &[u16]) -> Utf16 {
+        Utf16 {
+            chars: value.as_ptr(),
+            len: value.len() as i32,
+        }
     }
 
     #[test]
     fn the_memory_handle_remembers_by_utf16_identity() {
         let layout = SlotLayout::home_poster();
-        let ids = [utf16("recent")];
-        let lengths: Vec<i32> = ids.iter().map(|id| id.len() as i32).collect();
-        let cards = [utf16("a"), utf16("b")];
-        let card_lengths: Vec<i32> = cards.iter().map(|id| id.len() as i32).collect();
-        let joined: Vec<u16> = ids.concat();
-        let joined_cards: Vec<u16> = cards.concat();
-        let card_list = Utf16List {
-            chars: joined_cards.as_ptr(),
-            lengths: card_lengths.as_ptr(),
-            count: 2,
+        let zone: Vec<u16> = "recent".encode_utf16().collect();
+        // Two different unpaired surrogates are two ids.
+        let cards = [vec![0x61], vec![0xD800], vec![0xD801]];
+        let (joined, lengths) = (cards.concat(), [1, 1, 1]);
+        let ids = Utf16List {
+            chars: joined.as_ptr(),
+            lengths: lengths.as_ptr(),
+            count: 3,
         };
-        let rows = RowsArg {
-            ids: Utf16List {
-                chars: joined.as_ptr(),
-                lengths: lengths.as_ptr(),
-                count: 1,
-            },
-            card_counts: [2].as_ptr(),
-            explore_all: [1u8].as_ptr(),
-            content_ids: card_list,
-            keys: card_list,
-        };
+        let (zone, card) = (text_of(&zone), text_of(&cards[2]));
         // SAFETY: test: every handle comes from the matching create call above and is destroyed once at the end;
         // pointer arguments point to locals that outlive each call.
         unsafe {
             let memory = bale_core_rail_memory_create();
-            bale_core_rail_memory_note_input(memory);
-            assert_eq!(
-                bale_core_rail_memory_remember(memory, &rows, 0, 2, 2, &layout),
-                0
-            );
-            assert_eq!(
-                bale_core_rail_memory_remember(memory, &rows, 0, 3, 0, &layout),
-                -2
-            );
-            assert_eq!(
-                bale_core_rail_memory_remember(memory, &rows, 1, 0, 0, &layout),
-                -1
-            );
             let mut position = FocusPosition::default();
-            assert_eq!(
-                bale_core_rail_memory_resolve_item(memory, &rows, &layout, &mut position),
-                1
-            );
+            let resolve =
+                |out| bale_core_rail_memory_resolve_cards(memory, zone, &ids, &layout, out);
+            assert_eq!(resolve(&mut position), 0, "nothing is remembered yet");
+            let remembered =
+                bale_core_rail_memory_remember_card(memory, zone, card, 0, 2, &layout, 1);
+            assert_eq!(remembered, 1);
+            assert_eq!(resolve(&mut position), 1);
             assert_eq!(
                 (position.index, position.slot, position.offset),
                 (2, 2, 0.0)
             );
-            assert_eq!(bale_core_rail_memory_resolve_zone(memory, &rows.ids), 0);
             let (mut buffer, mut len) = (std::ptr::null_mut(), 0usize);
             assert_eq!(
                 bale_core_rail_memory_focused_zone(memory, &mut buffer, &mut len),
@@ -850,7 +630,10 @@ mod tests {
                 .unwrap()
                 .to_owned();
             crate::abi::bale_core_free(buffer, len);
-            assert!(json.contains("\\u0000explore-all"), "{json}");
+            assert_eq!(
+                json,
+                "[{\"zone\":\"recent\",\"item_id\":\"\u{fffd}\",\"index_hint\":0,\"slot_hint\":2}]"
+            );
             bale_core_rail_memory_destroy(memory);
         }
     }

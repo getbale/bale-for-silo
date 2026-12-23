@@ -8,12 +8,15 @@ public class RustGridItemsTests
     private static MediaCard Card(string id, double? progress = null, Uri? image = null) =>
         new(id, "series", "Title " + id, null, image, null, null, null, null, progress, null, null, null, [], null, null, null);
 
-    [Fact]
-    public void AStartedCardShowsProgressAndAPictureKeyedByItsId()
-    {
-        var item = RustGridItems.From(Card("a", 0.4, new Uri("https://example.invalid/a.jpg")), []);
+    private static string Json(RustLandingCard card, CardOverlayMetrics? metrics, CardOverlayPreset preset) =>
+        RustLandingItems.Json([new("Row", [card])], metrics, preset);
 
-        Assert.Equal("a", item.Picture);
+    [Fact]
+    public void AStartedCardShowsProgressAndAPictureKeyedByItsAddress()
+    {
+        var item = RustLandingItems.Item(Card("a", 0.4, new Uri("https://example.invalid/a.jpg")), []);
+
+        Assert.Equal("https://example.invalid/a.jpg", item.Picture);
         Assert.Equal(0.4, item.Progress);
         Assert.False(item.Watched);
         Assert.Null(item.EpisodesLeft);
@@ -22,7 +25,7 @@ public class RustGridItemsTests
     [Fact]
     public void AnUnstartedCardWithoutArtHasNoProgressAndNoPicture()
     {
-        var item = RustGridItems.From(Card("b", 0), []);
+        var item = RustLandingItems.Item(Card("b", 0), []);
 
         Assert.Null(item.Picture);
         Assert.Null(item.Progress);
@@ -34,9 +37,9 @@ public class RustGridItemsTests
         var watched = Card("c") with { Flags = new Bale.Core.Detail.ItemFlags(false, false, true), EpisodesLeft = 3 };
         var unwatched = Card("d") with { EpisodesLeft = 3 };
 
-        Assert.True(RustGridItems.From(watched, []).Watched);
-        Assert.Null(RustGridItems.From(watched, []).EpisodesLeft);
-        Assert.Equal(3, RustGridItems.From(unwatched, []).EpisodesLeft);
+        Assert.True(RustLandingItems.Item(watched, []).Watched);
+        Assert.Null(RustLandingItems.Item(watched, []).EpisodesLeft);
+        Assert.Equal(3, RustLandingItems.Item(unwatched, []).EpisodesLeft);
     }
 
     [Fact]
@@ -50,7 +53,7 @@ public class RustGridItemsTests
     {
         var metrics = new CardOverlayMetrics(0.5, 10, 4, 2, 1, 3, 2, 8, 2, 700, 100, true, false, false);
         var badge = new RustGridBadge(CardOverlayPosition.LeftEdge, "4K", 1, 2, 3);
-        var json = RustGridItems.Json([RustGridItems.From(Card("e"), [badge])], metrics, CardOverlayPreset.Pill);
+        var json = Json(new(RustLandingItems.Item(Card("e"), [badge]), RustLandingItems.Hero(Card("e"))), metrics, CardOverlayPreset.Pill);
 
         using var doc = JsonDocument.Parse(json);
         var style = doc.RootElement.GetProperty("badge_style");
@@ -58,7 +61,7 @@ public class RustGridItemsTests
         Assert.False(style.GetProperty("band").GetBoolean());
         Assert.Equal(1, style.GetProperty("tracking").GetDouble(), 6);
         Assert.Equal(16, style.GetProperty("height").GetDouble(), 6);
-        var item = doc.RootElement.GetProperty("items")[0];
+        var item = doc.RootElement.GetProperty("rows")[0].GetProperty("cards")[0];
         Assert.Equal("e", item.GetProperty("id").GetString());
         Assert.Equal(JsonValueKind.Null, item.GetProperty("picture").ValueKind);
         var written = item.GetProperty("badges")[0];
@@ -69,7 +72,8 @@ public class RustGridItemsTests
     [Fact]
     public void WithoutMetricsTheBadgeStyleIsNull()
     {
-        using var doc = JsonDocument.Parse(RustGridItems.Json([], null, CardOverlayPreset.Band));
+        using var doc = JsonDocument.Parse(Json(new(RustLandingItems.Item(Card("f"), []), RustLandingItems.Hero(Card("f"))), null,
+            CardOverlayPreset.Band));
         Assert.Equal(JsonValueKind.Null, doc.RootElement.GetProperty("badge_style").ValueKind);
     }
 

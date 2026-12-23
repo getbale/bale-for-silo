@@ -301,7 +301,7 @@ impl GridList {
             let had = self.count();
             let (page, edited) = self.with_edits(page);
             self.show(match &self.page {
-                Some(cards) => cards.edit(Some(&page), "append", b"null")?,
+                Some(cards) => cards.append(&page)?,
                 None => page,
             });
             let end = self.count();

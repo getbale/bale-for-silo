@@ -4,11 +4,11 @@ using Bale.Core.Native;
 
 namespace Bale.Core.Browse;
 
-public sealed record FocusMemoryItem(string ItemId, int IndexHint, int SlotHint, string? ProgressKey = null);
+public sealed record FocusMemoryItem(string ItemId, int IndexHint, int SlotHint);
 public readonly record struct FocusMemoryPosition(int Index, int Slot, double Offset);
 
 /// <summary>
-/// Focus for one landing page entry. Holds only identities and hints, independent of its visual tree. The store lives
+/// Focus for one page entry (Calendar). Holds only identities and hints, independent of its visual tree. The store lives
 /// in Rust (native/bale-core/src/rail/focus.rs, behavior-spec RT-1); ids cross as UTF-16, so they compare ordinally.
 /// </summary>
 public sealed class FocusMemory
@@ -42,7 +42,7 @@ public sealed class FocusMemory
             nuint length;
             if (BaleCoreRail.bale_core_rail_memory_zones(_handle, &buffer, &length) == 0) return new Dictionary<string, FocusMemoryItem>();
             var zones = JsonSerializer.Deserialize(BaleCoreRail.Take(buffer, length), BaleCoreRailJson.Default.RailZoneJsonArray) ?? [];
-            return zones.ToDictionary(zone => zone.Zone, zone => new FocusMemoryItem(zone.ItemId, zone.IndexHint, zone.SlotHint, zone.ProgressKey),
+            return zones.ToDictionary(zone => zone.Zone, zone => new FocusMemoryItem(zone.ItemId, zone.IndexHint, zone.SlotHint),
                 StringComparer.Ordinal);
         }
     }
@@ -50,22 +50,6 @@ public sealed class FocusMemory
     public bool HasInput => BaleCoreRail.bale_core_rail_memory_has_input(_handle) != 0;
 
     public void NoteInput() => BaleCoreRail.bale_core_rail_memory_note_input(_handle);
-
-    /// <summary>Call after a viewer move or an explicit restore takes focus.</summary>
-    public unsafe void Remember(IReadOnlyList<MediaRow> rows, int rowIndex, int itemIndex, int slot, RailSlotLayout layout)
-    {
-        _ = rows[rowIndex];
-        using var pins = new PinnedIds();
-        var native = pins.Rows(rows);
-        var nativeLayout = NativeSlotLayout.From(layout);
-        switch (BaleCoreRail.bale_core_rail_memory_remember(_handle, &native, rowIndex, itemIndex, slot, &nativeLayout))
-        {
-            case 0: return;
-            case -1: throw new ArgumentOutOfRangeException(nameof(rowIndex));
-            case -2: throw new ArgumentOutOfRangeException("index");
-            default: throw new BaleCoreException("focus memory remember failed");
-        }
-    }
 
     /// <summary>RT-3: capture the identity and slot of a card in an already ordered rail.</summary>
     public unsafe void RememberRail(string zone, string item, int index, int slot, RailSlotLayout layout, bool focused)
@@ -86,42 +70,5 @@ public sealed class FocusMemory
         NativeFocusPosition position;
         return BaleCoreRail.bale_core_rail_memory_resolve_cards(_handle, pins.Text(zone), &ids, &nativeLayout, &position) != 0
             ? new(position.Index, position.Slot, position.Offset) : null;
-    }
-
-    /// <summary>Keep the latest order containing the focused row for the neighbour rule.</summary>
-    public unsafe void ObserveRows(IReadOnlyList<MediaRow> rows)
-    {
-        using var pins = new PinnedIds();
-        var ids = pins.List(rows.Select(row => row.Id).ToArray());
-        BaleCoreRail.bale_core_rail_memory_observe_rows(_handle, &ids);
-    }
-
-    /// <summary>Index in the supplied visible rows, or null for an empty page.</summary>
-    public unsafe int? ResolveZone(IReadOnlyList<MediaRow> rows)
-    {
-        using var pins = new PinnedIds();
-        var ids = pins.List(rows.Select(row => row.Id).ToArray());
-        var index = BaleCoreRail.bale_core_rail_memory_resolve_zone(_handle, &ids);
-        return index >= 0 ? index : null;
-    }
-
-    /// <summary>Cards deduplicated by <see cref="BrowseFocus.CardKey"/>, plus Explore all.</summary>
-    public static unsafe int ItemCount(MediaRow row)
-    {
-        BaleCoreNative.EnsureLoaded();
-        using var pins = new PinnedIds();
-        var native = pins.Rows([row]);
-        return BaleCoreRail.bale_core_rail_item_count(&native);
-    }
-
-    public unsafe FocusMemoryPosition ResolveItem(MediaRow row, RailSlotLayout layout)
-    {
-        using var pins = new PinnedIds();
-        var native = pins.Rows([row]);
-        var nativeLayout = NativeSlotLayout.From(layout);
-        NativeFocusPosition position;
-        return BaleCoreRail.bale_core_rail_memory_resolve_item(_handle, &native, &nativeLayout, &position) != 0
-            ? new(position.Index, position.Slot, position.Offset)
-            : throw new BaleCoreException("focus memory resolve failed");
     }
 }

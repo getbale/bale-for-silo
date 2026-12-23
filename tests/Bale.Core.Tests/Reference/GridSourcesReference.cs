@@ -9,22 +9,22 @@ namespace Bale.Core.Tests.Reference;
 
 internal sealed class HistoryCatalogSourceReference
 {
-    private sealed record Request(BrowseFeed Feed, ArtworkWidths Widths, IReadOnlyCollection<string> ContentIds);
+    private sealed record Request(GridLoaderReference Loader, ArtworkWidths Widths, IReadOnlyCollection<string> ContentIds);
     private readonly ConditionalWeakTable<SearchContinuation, Request> _continuations = new();
 
-    public async Task<SearchResultPage> LoadPageAsync(BrowseFeed feed, ArtworkWidths widths, SearchContinuation? continuation,
+    public async Task<SearchResultPage> LoadPageAsync(GridLoaderReference loader, ArtworkWidths widths, SearchContinuation? continuation,
         CancellationToken cancellationToken = default)
     {
         Request? request = null;
         if (continuation is not null && (!_continuations.TryGetValue(continuation, out request)
-            || !ReferenceEquals(request.Feed, feed) || request.Widths != widths))
+            || !ReferenceEquals(request.Loader, loader) || request.Widths != widths))
         {
             throw new InvalidOperationException("This continuation belongs to another history request.");
         }
 
         var seen = new HashSet<string>(request?.ContentIds ?? [], StringComparer.Ordinal);
-        var page = await feed.HistoryPageAsync(widths, continuation, seen, cancellationToken).ConfigureAwait(false);
-        if (page.Continuation is { } next) _continuations.Add(next, new Request(feed, widths, seen));
+        var page = await loader.HistoryPageAsync(widths, continuation, seen, cancellationToken).ConfigureAwait(false);
+        if (page.Continuation is { } next) _continuations.Add(next, new Request(loader, widths, seen));
         return page;
     }
 }
@@ -32,7 +32,7 @@ internal sealed class HistoryCatalogSourceReference
 /// <summary>A Collections list as today's grid had it: every shelf's cards after another, and the shelves beside them.</summary>
 internal sealed record CollectionsPageReference(IReadOnlyList<MediaCard> Cards, IReadOnlyList<LibraryCollectionSection> Sections)
 {
-    public static async Task<CollectionsPageReference> LoadAsync(LibraryBrowseFeed library, string libraryId, CancellationToken cancellationToken = default)
+    public static async Task<CollectionsPageReference> LoadAsync(LibraryLoaderReference library, string libraryId, CancellationToken cancellationToken = default)
     {
         var sections = await library.CollectionsAsync(libraryId, cancellationToken).ConfigureAwait(false);
         return new(sections.SelectMany(section => section.Collections.Select(collection =>

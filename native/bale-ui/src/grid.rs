@@ -1042,6 +1042,17 @@ mod tests {
     }
 
     #[test]
+    fn shelves_of_one_card_rest_on_the_same_two_lines() {
+        let mut grid = Grid::new(8, 4);
+        grid.set_sections(&[1, 1, 1, 1]);
+        let rests = [Down, Down, Down, Up, Up, Up].map(|action| {
+            grid.apply(action);
+            (grid.focus(), grid.top())
+        });
+        assert_eq!(rests, [(1, 0), (2, 1), (3, 2), (2, 2), (1, 1), (0, 0)]);
+    }
+
+    #[test]
     fn the_header_takes_up_and_gives_back_the_remembered_card() {
         let mut grid = Grid::new(8, 20);
         grid.set_controls(2);

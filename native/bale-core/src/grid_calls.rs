@@ -1,5 +1,6 @@
 //! The reads of the grid pages (Explore all, a library's Browse, History, the saved lists, a Collection), of Search and
-//! of the Person page as calls of `abi_api.rs` (`BrowseFeed`, `LibraryBrowseFeed`).
+//! of the Person page as calls of `abi_api.rs` (in C#: `GridLoaderReference`, `LibraryLoaderReference`,
+//! `PeopleReference`).
 //!
 //! A grid is read page by page. What the next read needs to know of the ones before is in `next`, which the caller hands
 //! back unchanged.

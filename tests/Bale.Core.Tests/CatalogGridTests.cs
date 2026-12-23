@@ -9,71 +9,10 @@ public sealed class CatalogGridTests : IDisposable
 
     public void Dispose() => _pages.Dispose();
 
-    private static MediaCard Card(string id, string type = "movie") =>
-        new(id, type, id, null, null, null, null, null, null, null, null, null, null, [], null, null, null);
-
     private Task<GridPageResult> PageAsync(bool more, params string[] titles) => _pages.PageAsync(titles, more ? "next" : null);
 
     private static void AssertGoesOnAfter(GridPageResult page, GridRequest? request) =>
         Assert.True(JsonElement.DeepEquals(page.Next!.Next, request!.After!.Next));
-
-    [Theory]
-    [InlineData(false, 1, true, true)]
-    [InlineData(false, 20, true, true)]
-    [InlineData(true, 1, true, false)]
-    [InlineData(false, 0, true, false)]
-    [InlineData(false, 1, false, false)]
-    public void EveryNonemptyNonfeaturedSectionOffersExploreEvenWhenShort(bool featured, int count, bool section, bool expected)
-    {
-        var row = new MediaRow("row", "Row", "recent", featured, CardShape.Poster,
-            Enumerable.Range(1, count).Select(id => Card(id.ToString())).ToList())
-        {
-            ExploreSource = section ? new SectionBrowseSource("row", "Row") : null,
-        };
-
-        Assert.Equal(expected, row.OffersExploreAll);
-    }
-
-    // tvOS SectionRow.swift showsWholeSection (owner 2026-12-04).
-    [Theory]
-    [InlineData("continue_watching", 1, 1, 0, false)] // whole list: the page would repeat it
-    [InlineData("next_up", 3, 3, 10, true)]             // tvOS: Next Up always keeps it
-    [InlineData("in_progress", 2, 0, 0, true)]          // no total_count proves nothing
-    [InlineData("continue_watching", 2, 5, 0, true)]    // more than it shows
-    [InlineData("continue_watching", 20, 20, 0, true)]  // filled to the cap: cut there
-    [InlineData("next_up", 10, 10, 10, true)]           // filled to its item_limit
-    [InlineData("recent", 1, 1, 0, true)]               // only playback rows count their own list
-    public void APlaybackRowThatShowsItsWholeListOffersNoExploreAll(string type, int cards, long total, long limit, bool expected)
-    {
-        var row = new MediaRow("row", "Row", type, false, CardShape.Landscape,
-            Enumerable.Range(1, cards).Select(id => Card(id.ToString())).ToList())
-        {
-            ExploreSource = new SectionBrowseSource("row", "Row"),
-            TotalCount = total,
-            ItemLimit = limit,
-        };
-
-        Assert.Equal(expected, row.OffersExploreAll);
-    }
-
-    [Theory]
-    [InlineData("for_you", "Anything", true)]
-    [InlineData("FORYOU", "Anything", true)]
-    [InlineData("recommendations", "Anything", true)]
-    [InlineData("custom", "For You", true)]
-    [InlineData("custom", "RECOMMENDED FOR YOU", true)]
-    [InlineData("recent", "Recently Added", false)]
-    public void SeeAllIsOnlyTheHomeForYouShortcut(string type, string title, bool expected)
-    {
-        var row = new MediaRow("row", title, type, false, CardShape.Poster, [Card("1")])
-        {
-            ExploreSource = new SectionBrowseSource("row", title),
-        };
-
-        Assert.Equal(expected, row.OffersSeeAll);
-        Assert.False((row with { ExploreSource = new SectionBrowseSource("row", title, "12") }).OffersSeeAll);
-        Assert.False((row with { ExploreSource = null }).OffersSeeAll);
-    }
 
     [Theory]
     [InlineData("audiobook", 1)]
@@ -82,7 +21,8 @@ public sealed class CatalogGridTests : IDisposable
     [InlineData("series", 2d / 3)]
     [InlineData("episode", 2d / 3)]
     public void ArtworkKeepsSquareAudiobookCovers(string type, double expected) =>
-        Assert.Equal(expected, Card("1", type).PosterAspectRatio);
+        Assert.Equal(expected, new MediaCard("1", type, "1", null, null, null, null, null, null, null, null, null, null, [], null, null, null)
+            .PosterAspectRatio);
 
     [Fact]
     public async Task PagesDeduplicateInOrderWithoutReplacingExistingCards()

@@ -2,15 +2,6 @@ using System.Text.Json;
 
 namespace Bale.Core.Browse;
 
-public enum CardShape
-{
-    /// <summary>2:3 poster art: movies and series.</summary>
-    Poster,
-
-    /// <summary>16:9 art with a progress bar: Continue Watching and Next Up.</summary>
-    Landscape,
-}
-
 /// <summary>One card on a home row, already resolved to what the TV draws.</summary>
 /// <param name="Title">Main line: the movie or series title.</param>
 /// <param name="Subtitle">Second caption line: the episode's title, or the year.</param>
@@ -139,54 +130,6 @@ public sealed record MediaCard(
             return string.Join(" · ", parts);
         }
     }
-}
-
-public sealed record MediaRow(string Id, string Title, string SectionType, bool Featured, CardShape Shape, IReadOnlyList<MediaCard> Cards)
-{
-    /// <summary>Only server-defined Home/library sections have a full section page; discovery rows do not.</summary>
-    public SectionBrowseSource? ExploreSource { get; init; }
-
-    /// <summary>The section's <c>total_count</c>; 0 when absent, which proves nothing.</summary>
-    public long TotalCount { get; init; }
-
-    /// <summary>The section's <c>item_limit</c>; 0 when absent.</summary>
-    public long ItemLimit { get; init; }
-
-    /// <summary>
-    /// tvOS SectionRow.swift showsWholeSection (owner 2026-12-04: match tvOS): only Continue Watching and In Progress
-    /// count their own list. Next Up keeps Explore all, because it is cut at its limit before dismissed series are
-    /// dropped (Android's SectionRowLimits.kt also counts Next Up). The row must report a total no larger than its
-    /// cards and hold fewer cards than its limit (item_limit when positive, capped at 20), because a row filled to
-    /// its limit was cut there.
-    /// </summary>
-    public bool ShowsWholeList
-    {
-        get
-        {
-            if (SectionType.Trim().ToLowerInvariant() is not ("continue_watching" or "in_progress")) return false;
-            var limit = ItemLimit > 0 ? Math.Min(BrowseFeed.CardsPerRow, ItemLimit) : BrowseFeed.CardsPerRow;
-            return Cards.Count < limit && TotalCount >= 1 && TotalCount <= Cards.Count;
-        }
-    }
-
-    // SectionRowLimits.kt offersExploreAll: even a short row can have titles hidden by Home's cross-row
-    // deduplication, unless it is a playback row known to hold its whole list.
-    // TvSkylineSectionFeed.kt: a row of collections shows every card and has no Explore all.
-    public bool OffersExploreAll => ExploreSource is not null && !Featured && !IsCollectionRow && Cards.Count > 0 && !ShowsWholeList;
-
-    /// <summary>A row whose cards are collections, not titles (<c>collection_posters</c>).</summary>
-    public bool IsCollectionRow => SectionType == CollectionRows.SectionType;
-
-    /// <summary>TvHomeSectionsEditor.kt: "3 items", or "3 collections" for a row of collections.</summary>
-    public string CountText => IsCollectionRow
-        ? Cards.Count == 1 ? "1 collection" : $"{Cards.Count} collections"
-        : Cards.Count == 1 ? "1 item" : $"{Cards.Count} items";
-
-    /// <summary>TvHomeScreen.kt: only Home's For You row has the header shortcut to the For You tab.</summary>
-    public bool OffersSeeAll => ExploreSource is { LibraryId: null } &&
-        (SectionType.ToLowerInvariant() is "for_you" or "foryou" or "recommendations"
-         || Title.Equals("for you", StringComparison.OrdinalIgnoreCase)
-         || Title.Equals("recommended for you", StringComparison.OrdinalIgnoreCase));
 }
 
 /// <summary>Device-pixel widths the TV draws each kind of art at, so the server sends the right size.</summary>

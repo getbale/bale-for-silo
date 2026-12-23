@@ -24,9 +24,6 @@ public sealed record SectionBrowseSource(string SectionId, string Title, string?
     public Task<GridPageResult> LoadPageAsync(GridFeed grids, ArtworkWidths widths, GridRequest request,
         CancellationToken cancellationToken = default) =>
         grids.SectionAsync(this, widths, request.After, request.Shown, cancellationToken);
-
-    // LibraryMediaScope.kt: section sources forbid type overlays; scope is applied after each page.
-    internal bool MatchesMediaScope(string? type) => BaleCoreCatalogBrowse.MatchesMediaScope(MediaScope, type);
 }
 
 /// <summary>SectionBrowseViewModel.kt's retained, deduplicated pages, retry and removed-row state.</summary>

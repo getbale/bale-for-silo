@@ -1,4 +1,3 @@
-using System.Net;
 using System.Text.Json;
 using Bale.Core.Api.Models;
 using Bale.Core.Browse;

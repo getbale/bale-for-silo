@@ -1,86 +1,8 @@
-using System.Globalization;
 using Bale.Core.Browse;
 using Bale.Core.Native;
 using Bale.Core.Text;
 
 namespace Bale.Core.People;
-
-/// <summary>PersonHeader in TvPersonDetailScreen.kt; no homepage/provider badges are shown on TV.</summary>
-public sealed record PersonProfile(string Id, string Name, Uri? PhotoUrl, string? Bio, DateOnly? BirthDate, DateOnly? DeathDate, string? Birthplace)
-{
-    public string Initials => string.Concat(Name.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(word => char.ToUpperInvariant(word[0]))) is { Length: > 0 } initials ? initials : "?";
-
-    public IReadOnlyList<string> Metadata(DateOnly today)
-    {
-        var badges = new List<string>();
-        var english = CultureInfo.GetCultureInfo("en-US");
-        if (BirthDate is { } birth)
-        {
-            badges.Add("Born " + birth.ToString("MMM d, yyyy", english));
-        }
-
-        var age = Age(BirthDate, DeathDate ?? today);
-        if (DeathDate is { } death)
-        {
-            badges.Add("Died " + death.ToString("MMM d, yyyy", english) + (age is null ? string.Empty : $" (age {age})"));
-        }
-        else if (age is not null)
-        {
-            badges.Add($"{age} years old");
-        }
-
-        if (!string.IsNullOrWhiteSpace(Birthplace))
-        {
-            badges.Add(Birthplace.Trim());
-        }
-
-        return badges;
-    }
-
-    internal static int? Age(DateOnly? birthDate, DateOnly end)
-    {
-        if (birthDate is not { } birth)
-        {
-            return null;
-        }
-
-        var age = end.Year - birth.Year;
-        if (end.Month < birth.Month || (end.Month == birth.Month && end.Day < birth.Day))
-        {
-            age--;
-        }
-
-        return age >= 0 ? age : null;
-    }
-
-    /// <summary>cleanPersonBio strips TMDB's Wikipedia attribution and trailing truncation markers, not genuine sentence punctuation.</summary>
-    public static string? CleanBio(string? raw)
-    {
-        var text = raw?.Trim() ?? string.Empty;
-        var attribution = text.IndexOf("Description above from the Wikipedia", StringComparison.OrdinalIgnoreCase);
-        if (attribution > 0)
-        {
-            text = text[..attribution].Trim();
-        }
-
-        if (text.EndsWith('…') || text.EndsWith("...", StringComparison.Ordinal))
-        {
-            var end = text.Length;
-            while (end > 0 && (text[end - 1] is '.' or '…' || char.IsWhiteSpace(text[end - 1])))
-            {
-                end--;
-            }
-
-            text = text[..end];
-            if (text.Length > 0 && char.IsLetterOrDigit(text[^1]))
-            {
-                text += ".";
-            }
-        }
-
-        return text.Length > 0 ? text : null;
-    }
-}
 
 public sealed record PersonMediaFilter(string Label, string? Type)
 {

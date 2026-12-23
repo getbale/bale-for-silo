@@ -284,7 +284,7 @@ impl SlotLayout {
     }
 
     /// The offset that shows `index` in `slot` (0 … slots − 1, clamped), on the row's whole-slot range: §6.7 rule 4,
-    /// `FocusMemory.ResolveItem`'s offset. Returns the slot it ends up in and the offset.
+    /// `FocusMemory.ResolveRail`'s offset. Returns the slot it ends up in and the offset.
     pub fn offset_for_slot(&self, index: i32, slot: i32, item_count: i32) -> (i32, f64) {
         let slot = slot.min(self.visible_slots - 1);
         let first = clamp_i64(

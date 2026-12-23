@@ -97,9 +97,6 @@ internal sealed unsafe class BaleCorePage : SafeHandleZeroOrMinusOneIsInvalid
     public BaleCorePage WithoutDismissed(BaleCorePage pressed, int row, int column) =>
         Edit("dismiss", pressed, JsonSerializer.SerializeToUtf8Bytes(new PagePosition(row, column), BaleCoreJson.Default.PagePosition));
 
-    /// <summary>A new page with a grid's cards, then those of its next page that it doesn't have yet.</summary>
-    public BaleCorePage WithAppended(BaleCorePage next) => Edit("append", next, "null"u8);
-
     protected override bool ReleaseHandle()
     {
         bale_core_page_free(handle);

@@ -216,18 +216,4 @@ public sealed class RustPortCatalogBrowseDifferentialTests
             return request;
         }
     }
-
-    [Fact]
-    public void ScopeMatchesReference()
-    {
-        string?[] scopes = [null, "", "movie", "series", "Movie", " series", "music"];
-        foreach (var scope in scopes)
-        {
-            foreach (var type in Words)
-            {
-                Assert.Equal(SectionBrowseSourceReference.MatchesMediaScope(scope, type),
-                    new SectionBrowseSource("row", "Row", MediaScope: scope).MatchesMediaScope(type));
-            }
-        }
-    }
 }

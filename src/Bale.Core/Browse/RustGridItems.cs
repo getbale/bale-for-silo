@@ -1,31 +1,17 @@
-using System.Text;
 using System.Text.Json;
 
 namespace Bale.Core.Browse;
 
-/// <summary>A badge as bale_ui.dll's grid draws it: resolved text (uppercased if the style says so) and colours.</summary>
+/// <summary>A badge as bale_ui.dll draws it: resolved text (uppercased if the style says so) and colours.</summary>
 public sealed record RustGridBadge(CardOverlayPosition Position, string Text, uint Fill, uint Ink, uint Edge);
 
-/// <summary>One card of bale_ui.dll's grid page (native/bale-ui-ffi, `bale_ui_grid_set_items`).</summary>
+/// <summary>One card that C# fills for bale_ui.dll, on a title page or in Requests.</summary>
 public sealed record RustGridItem(string Id, string Title, string Name, string? Picture, double? Progress, bool Watched,
-    int? EpisodesLeft, IReadOnlyList<RustGridBadge> Badges)
-{
-    /// <summary>The card's shelf: an index into the sections <see cref="RustGridItems.Json"/> is given.</summary>
-    public int Section { get; init; }
-}
+    int? EpisodesLeft, IReadOnlyList<RustGridBadge> Badges);
 
-/// <summary>
-/// The JSON of bale_ui.dll's grid items: what the XAML MediaCard shows of a <see cref="MediaCard"/>, for the Rust grid
-/// page (debug switch rust-grid). The picture key is the card's content id; the host maps it back to the image URL.
-/// </summary>
+/// <summary>The JSON of such a card and of its badges. Rust writes the grids' and landings' own (<see cref="GridCards"/>, <see cref="LandingRows"/>).</summary>
 public static class RustGridItems
 {
-    /// <summary>A poster card's face as the XAML card shows it: progress when started, the watch-status corner.</summary>
-    public static RustGridItem From(MediaCard card, IReadOnlyList<RustGridBadge> badges) => new(
-        card.ContentId, card.Title, card.Title, card.ImageUrl is null ? null : card.ContentId,
-        card.Progress is > 0 ? Math.Min(1, card.Progress.Value) : null, card.Flags.Played,
-        !card.Flags.Played && card.EpisodesLeft is > 0 ? card.EpisodesLeft : null, badges);
-
     /// <summary>Colours as bale_ui.dll reads them: 0xAARRGGBB.</summary>
     public static uint Argb(CardOverlayColor color) =>
         (uint)color.A << 24 | (uint)color.R << 16 | (uint)color.G << 8 | color.B;
@@ -36,41 +22,6 @@ public static class RustGridItems
         var label = badge.IconImage is not null && badge.SourceMark is not null && preset != CardOverlayPreset.Plate
             ? badge.SourceMark + " " + badge.Label : badge.Label;
         return uppercase ? label.ToUpperInvariant() : label;
-    }
-
-    /// <summary>
-    /// `{"badge_style": ..., "items": [...], "sections": [...]}`; <paramref name="metrics"/> null when the page shows no
-    /// badges; <paramref name="sections"/> the shelves' names (null: the unnamed shelf), or null for a page without.
-    /// </summary>
-    public static string Json(IEnumerable<RustGridItem> items, CardOverlayMetrics? metrics, CardOverlayPreset preset,
-        IReadOnlyList<string?>? sections = null)
-    {
-        using var stream = new MemoryStream();
-        using (var json = new Utf8JsonWriter(stream))
-        {
-            json.WriteStartObject();
-            WriteStyle(json, metrics, preset);
-            json.WriteStartArray("items");
-            foreach (var item in items)
-            {
-                json.WriteStartObject();
-                WriteItem(json, item);
-                json.WriteEndObject();
-            }
-            json.WriteEndArray();
-            if (sections is not null)
-            {
-                json.WriteStartArray("sections");
-                foreach (var name in sections)
-                {
-                    if (name is null) json.WriteNullValue();
-                    else json.WriteStringValue(name);
-                }
-                json.WriteEndArray();
-            }
-            json.WriteEndObject();
-        }
-        return Encoding.UTF8.GetString(stream.ToArray());
     }
 
     /// <summary>`"badge_style": {...} | null`.</summary>
@@ -114,7 +65,6 @@ public static class RustGridItems
         if (item.Progress is { } progress) json.WriteNumber("progress", progress);
         else json.WriteNull("progress");
         json.WriteBoolean("watched", item.Watched);
-        if (item.Section != 0) json.WriteNumber("section", item.Section);
         if (item.EpisodesLeft is { } left) json.WriteNumber("episodes_left", left);
         else json.WriteNull("episodes_left");
         json.WriteStartArray("badges");

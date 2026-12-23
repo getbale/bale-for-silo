@@ -46,7 +46,7 @@ public class ItemCollectionsTests
             return route(path);
         }));
         var browse = new BrowseFeed(connection.Api, server) { ActiveProfileId = () => profile };
-        return (new DetailFeed(connection.Api, browse), new LibraryBrowseFeed(connection.Api, browse), seen);
+        return (new DetailFeed(connection.Api, browse), new LibraryBrowseFeed(connection.Api), seen);
     }
 
     /// <summary>A server answering the capability, <paramref name="collections"/> on the title's read, and the profile's libraries.</summary>

@@ -31,26 +31,6 @@ public sealed record SearchMediaFilter(string Label, string? Type)
     }
 }
 
-/// <summary>An opaque catalog cursor plus its history, so a looping server cannot spin forever.</summary>
-public sealed class SearchContinuation
-{
-    internal SearchContinuation(string cursor, IEnumerable<string> seen)
-    {
-        Cursor = cursor;
-        Seen = new HashSet<string>(seen, StringComparer.Ordinal);
-    }
-
-    public string Cursor { get; }
-
-    internal IReadOnlyCollection<string> Seen { get; }
-}
-
-public sealed record SearchResultPage(IReadOnlyList<MediaCard> Cards, long Total, bool TotalExact, SearchContinuation? Continuation)
-{
-    public bool HasMore => Continuation is not null;
-    internal IReadOnlyList<LibraryCollectionSection>? CollectionSections { get; init; }
-}
-
 public sealed record SearchPerson(string Id, string Name, Uri? PhotoUrl);
 
 /// <summary>A request belongs to one query/filter generation, including load-more requests.</summary>

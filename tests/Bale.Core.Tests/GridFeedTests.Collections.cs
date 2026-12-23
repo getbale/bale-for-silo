@@ -10,7 +10,7 @@ public sealed partial class GridFeedTests
     private static async Task<GridPageResult> SameCollectionsAsync(LoopbackApiServer server, SiloClient old, SiloClient client, string libraryId = "7", string? json = null)
     {
         var start = server.Requests.Length;
-        var expected = await CollectionsPageReference.LoadAsync(old.LibraryBrowse, libraryId);
+        var expected = await CollectionsPageReference.LoadAsync(LibraryLoaderReference.Of(old), libraryId);
         var middle = server.Requests.Length;
         var actual = await client.Grids.CollectionsAsync(libraryId);
         Assert.Equal(Asked(server.Requests[start..middle]), Asked(server.Requests[middle..]));
@@ -69,7 +69,7 @@ public sealed partial class GridFeedTests
         using var server = new LoopbackApiServer(_ => (403, """{"title":"Forbidden","detail":"Not for this profile"}"""));
         using var old = SignedIn(server);
         using var client = SignedIn(server);
-        var expected = await Assert.ThrowsAnyAsync<ApiException>(() => old.LibraryBrowse.CollectionsAsync("7"));
+        var expected = await Assert.ThrowsAnyAsync<ApiException>(() => LibraryLoaderReference.Of(old).CollectionsAsync("7"));
         AssertSameError(expected, await Assert.ThrowsAnyAsync<ApiException>(() => client.Grids.CollectionsAsync("7")));
         using var cancelled = new CancellationTokenSource();
         cancelled.Cancel();
