@@ -1,6 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
-using Bale.Core.Api.Models;
+using Bale.Core.Auth;
 using Bale.Core.Browse;
 using Bale.Core.Connection;
 using Bale.Core.Native;
