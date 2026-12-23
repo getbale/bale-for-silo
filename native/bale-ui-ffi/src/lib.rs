@@ -51,7 +51,8 @@
 //! ABI 60 adds `play_sign` to a Detail section: every card carries the play sign (the trailers); `kind`: what the
 //! section is, so that a late one above it doesn't cost it its focus and scroll; and `accessible_count` to a season tab.
 //! ABI 61 makes the text of the Detail page's events 1 and 3 say what they are about, and adds `number` to a season tab;
-//! events 7 (Select on a season tab) and 8 (a press at the end of the episodes).
+//! events 7 (Select on a season tab) and 8 (a press at the end of the episodes); the shape of a loading page's skeleton;
+//! and `loading` to a section, the episodes of a title whose seasons aren't known yet.
 
 //! ## The grid pages (ABI 4, unchanged in 5)
 //!
@@ -187,7 +188,12 @@
 //!   goes to card (`section`, `column`) when both are 0 or more, else stays on its button or card, wherever that is
 //!   now (first: the action row; one that is gone: Play).
 //! - `bale_ui_detail_set_state(handle, state, heading, label)`: 0 the content, 1 the skeleton, 3 error (heading, and
-//!   the button `label`).
+//!   the button `label`). ABI 61: with 1, `heading` is what the skeleton has under the action row: "movie" (or empty)
+//!   the cast, "series" the episodes (a pill for the season tabs over wide cards), "none" nothing. Another one while the
+//!   page loads draws the skeleton again; any other text is E_INVALIDARG.
+//! - ABI 61: a section with `"loading": true` and no tabs, cards or skeletons is the episodes before their seasons are
+//!   known: the "series" skeleton's pill and cards, in the same places, where the tabs and the cards then come. It has
+//!   no heading and takes no focus.
 //! - `bale_ui_detail_picture(handle, key, path, cached)` as the grid's; `bale_ui_detail_focus_action(handle, index)`.
 //! - ABI 9: `bale_ui_detail_set_top(handle, json)`: the hero and the actions alone, from `bale_ui_detail_set`'s shape
 //!   (its sections ignored); a section's "remember_slot" puts the remembered card in that visible slot once, and

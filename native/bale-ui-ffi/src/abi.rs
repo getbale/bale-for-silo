@@ -14,6 +14,7 @@ use ui::calendar::{PickerFocus, PickerLevel, PickerMetrics};
 use ui::card::{Badge, BadgePosition, BadgeStyle, Face};
 use ui::card_art::CardArt;
 use ui::detail::Move as DetailMove;
+use ui::detail_loading::LoadingShape;
 use ui::grid::Move;
 #[cfg(feature = "debug-probes")]
 use ui::home_sections::At as SectionsAt;
@@ -1540,7 +1541,8 @@ pub unsafe extern "C" fn bale_ui_detail_set_top(
     on_detail(handle, "top", |view| view.set_top(page.hero, page.actions))
 }
 
-/// What the Detail page shows: 0 its content, 1 its skeleton, 3 the error (`heading`, and `label` on its button).
+/// What the Detail page shows: 0 its content, 1 its skeleton (`heading`: its shape, `series`, `movie` or `none`; empty:
+/// `movie`), 3 the error (`heading`, and `label` on its button).
 ///
 /// # Safety
 /// The texts point to their lengths' bytes, or are null.
@@ -1562,7 +1564,10 @@ pub unsafe extern "C" fn bale_ui_detail_set_state(
     };
     let state = match state {
         0 => DetailState::Content,
-        1 => DetailState::Loading,
+        1 => match LoadingShape::named(&heading) {
+            Some(shape) => DetailState::Loading(shape),
+            None => return E_INVALIDARG,
+        },
         3 => DetailState::Error {
             message: heading,
             button: label,

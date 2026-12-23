@@ -16,6 +16,7 @@ pub mod card_art;
 pub mod cascade;
 pub mod detail;
 pub mod detail_event;
+pub mod detail_loading;
 pub mod detail_page;
 pub mod detail_rows;
 pub mod dialog;

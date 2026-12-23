@@ -7,14 +7,14 @@ use ui::detail_page::{SeasonTab, Section, SectionCard, SectionShape};
 
 /// A section with its `cards`, which the caller reads. `None` without a title, and for a shape, a fact or a tab that
 /// can't be shown.
-pub fn section(section: &Value, cards: Vec<SectionCard>) -> Option<Section> {
-    let text = |key: &str| section.get(key).and_then(Value::as_str);
-    let index = |key: &str| section.get(key).and_then(Value::as_u64).map(|n| n as usize);
+pub fn section(json: &Value, cards: Vec<SectionCard>) -> Option<Section> {
+    let text = |key: &str| json.get(key).and_then(Value::as_str);
+    let index = |key: &str| json.get(key).and_then(Value::as_u64).map(|n| n as usize);
     let list = |key: &str| {
-        let list = section.get(key).and_then(Value::as_array);
+        let list = json.get(key).and_then(Value::as_array);
         list.map_or(&[][..], Vec::as_slice).iter()
     };
-    Some(Section {
+    let mut section = Section {
         kind: text("kind").map(str::to_owned),
         title: text("title")?.to_owned(),
         count: text("count").map(str::to_owned),
@@ -35,7 +35,17 @@ pub fn section(section: &Value, cards: Vec<SectionCard>) -> Option<Section> {
             index("skeletons_before").unwrap_or(0),
             index("skeletons_after").unwrap_or(0),
         ),
-    })
+        awaited: false,
+    };
+    // Once it has anything of its own to show, `loading` says nothing more.
+    if flag(json, "loading") && !section.shown() && !section.has_placeholders() {
+        (section.awaited, section.shape) = (true, SectionShape::Wide);
+    }
+    Some(section)
+}
+
+fn flag(value: &Value, key: &str) -> bool {
+    value.get(key).and_then(Value::as_bool) == Some(true)
 }
 
 /// A row of the Details facts: its label and value.
@@ -47,7 +57,6 @@ fn fact(fact: &Value) -> Option<(String, String)> {
 /// What `card` of the row `section` carries on its picture (ui-components.md "Watched mark", "Play sign"): every card of
 /// a row with `play_sign` that sign, a watched episode (a card with a `season`) the check.
 pub fn card_mark(section: &Value, card: &Value) -> Option<Mark> {
-    let flag = |value: &Value, key: &str| value.get(key).and_then(Value::as_bool) == Some(true);
     if flag(section, "play_sign") {
         Some(Mark::Play)
     } else if card.get("season").is_some_and(Value::is_u64) && flag(card, "watched") {
@@ -172,6 +181,7 @@ mod tests {
                 remember: Some(2),
                 remember_slot: Some(1),
                 skeletons: (4, 5),
+                awaited: false,
             })
         );
         let bare = Section {
@@ -183,6 +193,37 @@ mod tests {
             Some(bare)
         );
         assert_eq!(section(&json!({"shape": "wide"}), Vec::new()), None);
+    }
+
+    #[test]
+    fn a_loading_section_waits_for_its_episodes_until_it_has_something_to_show() {
+        let read = |section_json: Value, cards: usize| {
+            section(&section_json, vec![SectionCard::default(); cards]).unwrap()
+        };
+        let waiting = read(
+            json!({"kind": "episodes", "title": "Episodes", "loading": true}),
+            0,
+        );
+        // Its places are the episodes', whatever shape the host names.
+        assert!(waiting.awaited);
+        assert_eq!(waiting.shape, SectionShape::Wide);
+        for (json, cards) in [
+            (json!({"title": "t", "loading": false}), 0),
+            (json!({"title": "t"}), 0),
+            (json!({"title": "t", "loading": true}), 3),
+            (
+                json!({"title": "t", "loading": true, "tabs": [{"name": "Season 1"}]}),
+                0,
+            ),
+            (
+                json!({"title": "t", "loading": true, "skeletons_after": 8}),
+                0,
+            ),
+        ] {
+            let section = read(json, cards);
+            assert!(!section.awaited);
+            assert_eq!(section.shape, SectionShape::Poster);
+        }
     }
 
     #[test]

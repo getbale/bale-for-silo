@@ -123,7 +123,8 @@ internal sealed unsafe partial class RustUi : IDisposable
     /// new press Left (-1) or Right (1) at that end of the episodes. No page uses those two yet.</summary>
     internal enum DetailEventKind { Card = 1, WantPictures = 2, Focus = 3, Action = 4, Synopsis = 5, Button = 6, Tab = 7, Edge = 8 }
 
-    /// <summary>What the Detail page shows (bale_ui_detail_set_state).</summary>
+    /// <summary>What the Detail page shows (bale_ui_detail_set_state). Loading's heading is what its skeleton expects under the
+    /// buttons: "series", "movie" or "none"; without one, a movie.</summary>
     internal enum DetailState { Content = 0, Loading = 1, Error = 3 }
 
     /// <summary>The Settings page's event (the DLL's Settings event kinds), on the UI thread.</summary>

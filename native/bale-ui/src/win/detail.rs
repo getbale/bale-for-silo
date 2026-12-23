@@ -20,9 +20,11 @@ use windows_numerics::Vector2;
 mod actions;
 mod cast;
 mod pill;
+mod skeleton;
 mod tabs;
 use actions::ActionRow;
 use cast::{CastCard, cast_card};
+use skeleton::{light, show_placeholders};
 pub(super) use tabs::{TAB_REST, season_pill};
 use tabs::{TabRow, show_tabs};
 
@@ -40,13 +42,14 @@ use crate::card::BadgeStyle;
 use crate::card_art::CardArtLook;
 use crate::detail::{Detail, Move, Section as ModelSection, Zone, without_content};
 use crate::detail_event::Subject;
+use crate::detail_loading::{LoadingShape, episodes, skeleton};
 pub use crate::detail_page::{
     ActionItem, ActionKind, SeasonTab, Section, SectionCard, SectionShape, lead,
 };
 use crate::detail_page::{LogoDecode, LogoWait, focusable_kinds};
-use crate::detail_rows::{art_top, model_section, slots, tab_height};
+use crate::detail_rows::{art_top, card_left, model_section, slots, tab_height};
 use crate::input::Action;
-use crate::layout::{Layout, Slots, XBOX, color, scale_for, timing};
+use crate::layout::{Layout, XBOX, color, scale_for, timing};
 use crate::log;
 use crate::trueline::{CardParts, Item, Rect, Screen, push_card};
 
@@ -61,9 +64,13 @@ pub struct Page {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum State {
-    Loading,
+    /// The skeleton, in the shape the host expects.
+    Loading(LoadingShape),
     Content,
-    Error { message: String, button: String },
+    Error {
+        message: String,
+        button: String,
+    },
 }
 
 /// What the page tells its host.
@@ -160,8 +167,6 @@ struct SectionView {
     _facts: Vec<Drawn>,
     /// The episodes' season tabs, in place of the heading.
     tabs: Option<TabRow>,
-    /// The skeleton cards' light (PM-Series-6), while there are any.
-    _sweep: Option<windows::UI::Composition::CompositionPropertySet>,
 }
 
 struct Scene {
@@ -187,7 +192,8 @@ struct Scene {
     _edges: Vec<EdgeFade>,
     overlay: ContainerVisual,
     _overlay: Vec<Drawn>,
-    sweep: Option<windows::UI::Composition::CompositionPropertySet>,
+    /// The placeholders' light, while there are any: the skeleton's, or a section's.
+    sweep: Option<Sweep>,
     hero_marks: Vec<Mark>,
     logo_marks: Vec<Mark>,
     logo_request: LogoDecode,
@@ -345,7 +351,7 @@ impl DetailView {
             ui,
             events,
             page: Page::default(),
-            state: State::Loading,
+            state: State::Loading(LoadingShape::default()),
             model: Detail::new(
                 layout.safe_bottom - layout.first_row_line,
                 layout.first_row_line - layout.logo.top,
@@ -572,7 +578,7 @@ impl DetailView {
         };
         Where {
             state: match self.state {
-                State::Loading => "loading",
+                State::Loading(_) => "loading",
                 State::Content => "content",
                 State::Error { .. } => "error",
             }
@@ -794,85 +800,15 @@ impl DetailView {
         let children = scene.overlay.Children()?;
         children.RemoveAll()?;
         scene._overlay.clear();
-        scene.sweep = None;
         match &self.state {
+            // Sections that still wait keep the light; `realise` puts it out.
             State::Content => {}
-            State::Loading => {
-                // The info box's lines, the action row and the first section, in their final places.
-                let sweep = Sweep::new(gfx, width)?;
-                let line = layout.body.size;
-                let lift = (layout.body.line - line) / 2.0;
-                let left = layout.content_left;
-                let mut shapes = vec![
-                    (
-                        left,
-                        layout.logo.bottom - layout.logo.height() / 2.0,
-                        layout.logo_width / 2.0,
-                        layout.logo.height() / 2.0,
-                        line / 2.0,
-                    ),
-                    (
-                        left,
-                        layout.metadata.top + lift,
-                        layout.synopsis_width / 2.0,
-                        line,
-                        line / 2.0,
-                    ),
-                    (
-                        left,
-                        layout.synopsis.top + lift,
-                        layout.synopsis_width,
-                        line,
-                        line / 2.0,
-                    ),
-                    (
-                        left,
-                        layout.synopsis.top + layout.body.line + lift,
-                        layout.synopsis_width * 0.75,
-                        line,
-                        line / 2.0,
-                    ),
-                    (
-                        left,
-                        layout.details.top + lift,
-                        layout.synopsis_width / 3.0,
-                        line,
-                        line / 2.0,
-                    ),
-                ];
-                let h = layout.button_height;
-                let mut x = left;
-                for w in [h * 3.0, h, h, h] {
-                    shapes.push((x, layout.buttons.top, w, h, h / 2.0));
-                    x += w + layout.gap_s;
-                }
-                let top = layout.first_row_line;
-                let heading = (layout.heading.line - layout.heading.size) / 2.0;
-                shapes.push((
-                    left,
-                    top + heading,
-                    layout.synopsis_width / 3.0,
-                    layout.heading.size,
-                    layout.heading.size / 2.0,
-                ));
-                let cast = layout.cast;
-                for column in 0..cast.count {
-                    let x = cast.left + column as f32 * cast.pitch;
-                    shapes.push((
-                        x,
-                        top + layout.heading_to_art,
-                        cast.width,
-                        cast.height,
-                        cast.radius,
-                    ));
-                }
-                for (x, y, w, h, radius) in shapes {
-                    let tile = sweep.tile(gfx, (px(x), px(y)), (px(w), px(h)), px(radius))?;
-                    children.InsertAtTop(&tile)?;
-                }
-                scene.sweep = Some(sweep.clock);
+            State::Loading(shape) => {
+                let sweep = light(&mut scene.sweep, gfx, width)?;
+                show_placeholders(gfx, &children, sweep, &skeleton(&layout, scale, *shape))?;
             }
             State::Error { message, button } => {
+                scene.sweep = None;
                 scene._overlay = draw_error(
                     gfx,
                     &children,
@@ -1029,7 +965,8 @@ impl DetailView {
             if !scene.views.contains_key(&index) {
                 log::write(&format!("detail row rebuilt {index}"));
                 let tabs = scene.kept_tabs.take_if(|_| !data.tabs.is_empty());
-                let view = section_view(gfx, &layout, scale, data, slots, self.window.0, tabs)?;
+                let sweep = &mut scene.sweep;
+                let view = section_view(gfx, &layout, scale, data, self.window.0, tabs, sweep)?;
                 view.visual.SetOffset(point(
                     0.0,
                     px(layout.first_row_line + self.model.rest(index).y),
@@ -1058,7 +995,7 @@ impl DetailView {
                         self.page.badges.as_ref(),
                     )?),
                 };
-                let x = px(slots.left + column as f32 * slots.pitch);
+                let x = px(card_left(slots, column as f32));
                 kind.visual().SetOffset(point(x, 0.0))?;
                 view.strip.Children()?.InsertAtTop(kind.visual())?;
                 view.cards.insert(column, kind);
@@ -1066,6 +1003,9 @@ impl DetailView {
             view.rings.raise(&view.strip)?;
         }
         scene.kept_tabs = None;
+        if !self.page.sections.iter().any(Section::has_placeholders) {
+            scene.sweep = None;
+        }
         Ok(())
     }
 
@@ -1134,7 +1074,7 @@ impl DetailView {
                     if let Some(card) = view.focused.and_then(|old| view.cards.get(&old)) {
                         set_card_focus(gfx, motion, card, false)?;
                     }
-                    let at = focused.map(|new| (px(slots.left + new as f32 * slots.pitch), 0.0));
+                    let at = focused.map(|new| (px(card_left(slots, new as f32)), 0.0));
                     view.rings.show(motion, at)?;
                     if let Some(card) = focused.and_then(|new| view.cards.get(&new)) {
                         set_card_focus(gfx, motion, card, true)?;
@@ -1216,7 +1156,7 @@ impl DetailView {
         let page = &self.page;
         match &self.state {
             State::Error { button, .. } => Some(Subject::button(button)),
-            State::Loading => None,
+            State::Loading(_) => None,
             State::Content => Subject::focused(
                 &self.model,
                 &page.hero.synopsis,
@@ -1565,7 +1505,9 @@ impl DetailView {
                     }
                     screen.push(item);
                 }
-            } else if let Ok(heading) = view.heading.rect() {
+            } else if section.has_heading()
+                && let Ok(heading) = view.heading.rect()
+            {
                 screen.push(
                     Item::new(
                         format!("{id}-heading"),
@@ -1710,17 +1652,18 @@ fn set_card_focus(gfx: &Graphics, motion: &Motion, card: &CardKind, focused: boo
 }
 
 /// A section's heading (with its count after one S gap, body size, tertiary) or its season tabs (`tabs`: the ones it
-/// had), its strip and its rings.
+/// had), its strip and its rings; placeholders for what it waits for, under the page's light.
 fn section_view(
     gfx: &Graphics,
     layout: &Layout,
     scale: f32,
     data: &Section,
-    slots: &Slots,
     window: f32,
     tabs: Option<TabRow>,
+    sweep: &mut Option<Sweep>,
 ) -> Result<SectionView> {
     let px = |epx: f32| (epx * scale).round();
+    let slots = slots(layout, data.shape);
     let visual = gfx.compositor.CreateContainerVisual()?;
     let heading = gfx.text(&Text {
         text: &data.title,
@@ -1733,7 +1676,7 @@ fn section_view(
         spacing: 0.0,
     })?;
     heading.place(px(layout.content_left), 0.0)?;
-    if data.tabs.is_empty() {
+    if data.has_heading() {
         visual.Children()?.InsertAtTop(&heading.visual)?;
     }
     // B.1 "Row headings on Detail": a count when the row holds more cards than its visible slots.
@@ -1775,27 +1718,28 @@ fn section_view(
         Some(tabs)
     };
     let rings = Rings::new(gfx, &strip, layout, scale, slots)?;
+    if data.awaited {
+        let places = episodes(layout, scale);
+        show_placeholders(
+            gfx,
+            &visual.Children()?,
+            light(sweep, gfx, window)?,
+            &places,
+        )?;
+    }
     // PM-Series-6: a season still loading shows skeleton cards at the rail's ends (ui-components Loading), in the
     // card columns before the first card and after the last.
     let (before, after) = data.skeletons;
-    let sweep = if before + after > 0 {
-        let sweep = Sweep::new(gfx, window)?;
-        let count = data.cards.len() as i64;
-        let columns = (-(before as i64)..0).chain(count..count + after as i64);
-        for column in columns {
-            let x = slots.left + column as f32 * slots.pitch;
-            let tile = sweep.tile(
-                gfx,
-                (px(x), 0.0),
-                (px(slots.width), px(slots.height)),
-                px(slots.radius),
-            )?;
-            strip.Children()?.InsertAtBottom(&tile)?;
-        }
-        Some(sweep.clock)
-    } else {
-        None
-    };
+    let cards = data.cards.len() as i64;
+    for column in (-(before as i64)..0).chain(cards..cards + after as i64) {
+        let tile = light(sweep, gfx, window)?.tile(
+            gfx,
+            (px(card_left(slots, column as f32)), 0.0),
+            (px(slots.width), px(slots.height)),
+            px(slots.radius),
+        )?;
+        strip.Children()?.InsertAtBottom(&tile)?;
+    }
     let (glow, facts) = if data.shape == SectionShape::Facts {
         let (glow, hairlines, facts) = facts_block(gfx, layout, scale, &data.facts)?;
         visual.Children()?.InsertAtBottom(&glow)?;
@@ -1820,7 +1764,6 @@ fn section_view(
         glow,
         _facts: facts,
         tabs,
-        _sweep: sweep,
     })
 }
 

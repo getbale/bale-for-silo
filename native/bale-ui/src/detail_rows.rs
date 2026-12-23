@@ -17,11 +17,16 @@ pub fn slots(layout: &Layout, shape: SectionShape) -> &Slots {
 /// From a section's top to its cards: the heading and the gap M, or the season tabs and the gap M (tokens
 /// `rows.episodes`).
 pub fn art_top(layout: &Layout, section: &Section) -> f32 {
-    if section.tabs.is_empty() {
+    if section.has_heading() {
         layout.heading_to_art
     } else {
         tab_height(layout) + layout.gap_m
     }
+}
+
+/// Where card `column` of a row starts while the row isn't scrolled.
+pub fn card_left(slots: &Slots, column: f32) -> f32 {
+    slots.left + column * slots.pitch
 }
 
 /// Tokens `tab_height`: 14u.
@@ -48,6 +53,7 @@ pub fn model_section(layout: &Layout, section: &Section, height: f32) -> ModelSe
         tabs: section.tabs.len(),
         selected: section.selected,
         seasons: section.cards.iter().map(season).collect(),
+        awaited: section.awaited,
     }
 }
 
@@ -65,6 +71,12 @@ mod tests {
         section.tabs = vec![SeasonTab::default()];
         assert_eq!(tab_height(&layout), 28.0);
         assert_eq!(art_top(&layout, &section), 28.0 + layout.gap_m);
+        // Before the seasons are known, too.
+        let awaited = Section {
+            awaited: true,
+            ..Section::default()
+        };
+        assert_eq!(art_top(&layout, &awaited), art_top(&layout, &section));
     }
 
     #[test]
@@ -88,6 +100,18 @@ mod tests {
         assert_eq!((model.slots, model.count, model.height), (4, 3, 180.0));
         assert_eq!((model.tabs, model.selected, model.block), (3, 1, false));
         assert_eq!(model.seasons, [0, 2, 1]);
+    }
+
+    #[test]
+    fn the_model_gets_episodes_still_to_come_as_a_row_without_stops() {
+        let layout = Layout::new(XBOX);
+        let awaited = Section {
+            shape: SectionShape::Wide,
+            awaited: true,
+            ..Section::default()
+        };
+        let model = model_section(&layout, &awaited, 180.0);
+        assert_eq!((model.count, model.tabs, model.awaited), (0, 0, true));
     }
 
     #[test]

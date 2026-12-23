@@ -266,6 +266,9 @@ pub struct Section {
     /// Skeleton cards before the first card and after the last (PM-Series-6: a neighbouring season still loading);
     /// they take no focus.
     pub skeletons: (usize, usize),
+    /// The episodes of a title whose seasons aren't known yet, without tabs, cards or skeleton cards:
+    /// [`crate::detail_loading::episodes`] stand in their places, and take no focus.
+    pub awaited: bool,
 }
 
 /// A late supporting row can move the rows after it. Match each old view at most once,
@@ -294,9 +297,19 @@ impl Section {
         }
     }
 
-    /// It is on the page: it has stops, or season tabs (a season still loading).
+    /// It is on the page: it has stops, or season tabs (a season still loading), or waits for them.
     pub fn shown(&self) -> bool {
-        self.stops() > 0 || !self.tabs.is_empty()
+        self.stops() > 0 || !self.tabs.is_empty() || self.awaited
+    }
+
+    /// Its heading shows: season tabs, or what waits for them, stand in its place.
+    pub fn has_heading(&self) -> bool {
+        self.tabs.is_empty() && !self.awaited
+    }
+
+    /// Something of it is still loading, with placeholders where it comes.
+    pub fn has_placeholders(&self) -> bool {
+        self.awaited || self.skeletons != (0, 0)
     }
 
     /// The cards among `columns` (the realised ones): none for the facts block, whose stop is no card.
@@ -419,8 +432,28 @@ mod tests {
             ..Section::default()
         };
         assert_eq!(loading.stops(), 0);
-        assert!(loading.shown());
+        assert!(loading.shown() && !loading.has_heading());
         assert!(!Section::default().shown());
+    }
+
+    #[test]
+    fn episodes_still_to_come_are_on_the_page_without_a_heading_or_a_stop() {
+        let awaited = Section {
+            title: "Episodes".into(),
+            awaited: true,
+            ..Section::default()
+        };
+        assert_eq!(awaited.stops(), 0);
+        assert!(awaited.shown() && !awaited.has_heading() && awaited.has_placeholders());
+        // A neighbouring season on its way has placeholders too; a row that is all there has none.
+        let mut row = Section {
+            cards: vec![SectionCard::default()],
+            skeletons: (0, 8),
+            ..Section::default()
+        };
+        assert!(row.has_placeholders());
+        row.skeletons = (0, 0);
+        assert!(!row.has_placeholders());
     }
 
     #[test]
