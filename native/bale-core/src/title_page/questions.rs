@@ -8,7 +8,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::TitlePage;
-use super::collections::cards_of;
+use super::events::Extent;
+use super::other_titles::OtherTitles;
 use super::part::Part;
 use crate::catalog::address::Address;
 use crate::catalog::card::Card;
@@ -62,14 +63,8 @@ impl TitlePage {
     /// only.
     pub fn call(&mut self, name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
         match name {
-            "draw" => {
-                let options = argument(name, input)?;
-                self.draw(&options)
-            }
-            "top" => {
-                let options = argument(name, input)?;
-                self.draw_top(&options)
-            }
+            "draw" => self.draw(Extent::All, &argument(name, input)?),
+            "top" => self.draw(Extent::Top, &argument(name, input)?),
             "line" => answer(name, input, |_: Empty| self.line()),
             "play" => answer(name, input, |_: Empty| self.play_target()),
             "card" => answer(name, input, |card: CardName| self.card(&card)),
@@ -127,12 +122,15 @@ impl TitlePage {
                 let row = self.collections.get()?.as_ref()?;
                 let card = match item.as_str() {
                     EXPLORE_COLLECTION_KEY => row.facts.collection.clone()?,
-                    _ => named(cards_of(&row.cards))?,
+                    _ => named(row.titles.cards())?,
                 };
                 let library_type = row.library_type(&card);
                 Some(json!({ "library_type": library_type, "card": card }))
             }
-            SectionKind::Related => Some(json!({ "card": named(cards_of(self.similar.get()?))? })),
+            SectionKind::Related => {
+                let card = named(self.similar.get()?.cards())?;
+                Some(json!({ "card": card }))
+            }
             SectionKind::Details => None,
         }
     }
@@ -140,8 +138,8 @@ impl TitlePage {
     /// The cards of other titles, which are the only ones with badges.
     fn other_titles(&self) -> impl Iterator<Item = &Card> {
         let collections = self.collections.get().and_then(Option::as_ref);
-        let collections = collections.map_or(&[][..], |row| cards_of(&row.cards));
-        let similar = self.similar.get().map_or(&[][..], cards_of);
+        let collections = collections.map_or(&[][..], |row| row.titles.cards());
+        let similar = self.similar.get().map_or(&[][..], OtherTitles::cards);
         collections.iter().chain(similar).map(|card| &**card)
     }
 

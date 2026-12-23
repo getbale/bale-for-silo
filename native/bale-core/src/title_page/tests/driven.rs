@@ -6,11 +6,11 @@ use std::sync::Arc;
 use serde_json::{Value, json};
 
 use crate::catalog::address::Resolver;
-use crate::catalog::episodes::{episodes, seasons};
+use crate::catalog::episodes::{Episode, Season, episodes, seasons};
 use crate::catalog::rows::{Row, posters};
 use crate::catalog::title::Title;
 use crate::catalog::title_json::TitleJson;
-use crate::catalog::{Page, wire};
+use crate::catalog::{Page, TitleState, wire};
 use crate::title_page::TitlePage;
 
 /// What the server answers, by the name of the read ([`name_of`]). A read without an answer fails.
@@ -47,6 +47,8 @@ impl Server {
             "art",
             json!({ "title_art": true, "episode_images": "show" }),
         );
+        // Fails without this, and otherwise has what the other answers say.
+        server.put("state", Value::Null);
         server
     }
 
@@ -59,35 +61,91 @@ impl Server {
         self.0.get_mut(read).unwrap()[field] = value;
     }
 
-    pub fn refuse(&mut self, read: &str) {
-        assert!(self.0.remove(read).is_some(), "{read} fails already");
+    /// This read fails from now on. Gives the answer it had.
+    pub fn refuse(&mut self, read: &str) -> Value {
+        let answer = self.0.remove(read);
+        answer.unwrap_or_else(|| panic!("{read} fails already"))
+    }
+
+    /// The viewer has watched these episodes.
+    pub fn watch(&mut self, ids: &[&str]) {
+        for id in ids {
+            let watched = json!({ "played": true });
+            self.set(&format!("title {id}"), "user_state", watched.clone());
+            self.episode(id)["user_data"] = watched;
+        }
+    }
+
+    /// An episode in its season's list.
+    pub fn episode(&mut self, id: &str) -> &mut Value {
+        let season = id.split_once('.').unwrap().0;
+        let rows = self.0.get_mut(&format!("episodes {season}")).unwrap();
+        let mut rows = rows["items"].as_array_mut().unwrap().iter_mut();
+        rows.find(|row| row["content_id"] == id).unwrap()
     }
 
     /// The facts and the page of an answer; None when the read fails.
     fn answer(&self, read: &Value) -> Option<(Value, Option<Page>)> {
         let resolver = Resolver::new("https://s");
-        let answer = self.0.get(&name_of(read).replace("episode ", "title "))?;
-        let bytes = answer.to_string().into_bytes();
+        let id = || read["id"].as_str().unwrap();
         let page = match read["what"].as_str().unwrap() {
-            "title" | "episode" => {
-                let title = Title::read(&bytes, "https://s").unwrap();
-                Page::Title(Arc::new(title))
-            }
-            "seasons" => Page::Seasons(seasons(wire::read(&bytes).unwrap())),
-            "episodes" => {
-                let season = read["season"].as_i64().unwrap();
-                let rows = episodes(wire::read(&bytes).unwrap(), season, &resolver);
-                Page::Episodes(rows.into_iter().map(Arc::new).collect())
-            }
-            "similar" => row_of(answer, &resolver),
-            "collections" if answer.is_null() => return Some((Value::Null, None)),
-            "collections" => {
-                let cards = row_of(&answer["cards"], &resolver);
-                return Some((answer["facts"].clone(), Some(cards)));
-            }
-            _ => return Some((answer.clone(), None)),
+            "title" | "episode" => Page::Title(self.title(id())?),
+            "seasons" => Page::Seasons(self.seasons()?),
+            "episodes" => Page::Episodes(self.episodes(read["season"].as_i64().unwrap())?),
+            "similar" => row_of(self.0.get("similar")?, &resolver),
+            "collections" => match self.0.get("collections")? {
+                Value::Null => return Some((Value::Null, None)),
+                row => {
+                    let cards = row_of(&row["cards"], &resolver);
+                    return Some((row["facts"].clone(), Some(cards)));
+                }
+            },
+            "art" => return Some((self.0.get("art")?.clone(), None)),
+            "state" => Page::TitleState(Box::new(self.state(id(), read)?)),
+            what => panic!("there is no read {what}"),
         };
         Some((Value::Null, Some(page)))
+    }
+
+    fn bytes(&self, read: &str) -> Option<Vec<u8>> {
+        Some(self.0.get(read)?.to_string().into_bytes())
+    }
+
+    fn title(&self, id: &str) -> Option<Arc<Title>> {
+        let answer = self.bytes(&format!("title {id}"))?;
+        Some(Arc::new(Title::read(&answer, "https://s").unwrap()))
+    }
+
+    fn seasons(&self) -> Option<Vec<Season>> {
+        Some(seasons(wire::read(&self.bytes("seasons")?).unwrap()))
+    }
+
+    fn episodes(&self, season: i64) -> Option<Vec<Arc<Episode>>> {
+        let answer = wire::read(&self.bytes(&format!("episodes {season}"))?).unwrap();
+        let rows = episodes(answer, season, &Resolver::new("https://s"));
+        Some(rows.into_iter().map(Arc::new).collect())
+    }
+
+    /// As `title.state` reads it: one part that fails fails it all.
+    fn state(&self, id: &str, read: &Value) -> Option<TitleState> {
+        self.0.get("state")?;
+        let mut state = TitleState {
+            title: self.title(id)?,
+            playing: None,
+            seasons: Vec::new(),
+            episodes: Vec::new(),
+        };
+        if let Some(playing) = read["playing"].as_str() {
+            state.playing = Some(self.title(playing)?);
+        }
+        if !read["series"].is_null() {
+            state.seasons = self.seasons()?;
+            for season in read["seasons"].as_array().unwrap() {
+                let season = season.as_i64().unwrap();
+                state.episodes.push((season, self.episodes(season)?));
+            }
+        }
+        Some(state)
     }
 }
 
@@ -141,12 +199,18 @@ pub struct Driven {
     pub server: Server,
     /// The reads the page waits for, each with its number.
     pub asked: Vec<(u32, Value)>,
+    /// Those it no longer waits for, whose answers may still come.
+    pub dropped: Vec<(u32, Value)>,
+    /// The write the page waits for.
+    pub write: Option<(u32, Value)>,
     /// What the last event drew: "all", "top" or nothing.
     pub drew: String,
     /// The last event's other steps.
     pub steps: Vec<Value>,
     /// What is on screen. A drawing of the top leaves the sections as they are.
     pub screen: Value,
+    /// What has focus, as the view tells it; null while it shows no page.
+    at: Value,
 }
 
 impl Driven {
@@ -155,9 +219,12 @@ impl Driven {
             page: TitlePage::default(),
             server,
             asked: Vec::new(),
+            dropped: Vec::new(),
+            write: None,
             drew: String::new(),
             steps: Vec::new(),
             screen: Value::Null,
+            at: Value::Null,
         }
     }
 
@@ -201,16 +268,68 @@ impl Driven {
         }
     }
 
+    /// The server takes the write, or refuses it.
+    pub fn end_write(&mut self, is_taken: bool) {
+        let (ask, _) = self.write.take().expect("the page writes something");
+        self.event(if is_taken {
+            json!({ "event": "answer", "ask": ask })
+        } else {
+            json!({ "event": "failed", "ask": ask, "not_found": false, "message": "It failed." })
+        });
+    }
+
     pub fn answer_all(&mut self) {
         while !self.asked.is_empty() {
             self.answer_at(0);
         }
     }
 
+    /// The page takes the event, and the view tells its focus after each drawing.
     fn step(&mut self, event: &Value, answer: Option<&Page>) {
+        self.take(event, answer);
+        if self.steps.iter().any(|step| step["step"] == "state") {
+            self.at = Value::Null;
+        }
+        if !self.drew.is_empty() {
+            let (drew, steps) = (self.drew.clone(), self.steps.clone());
+            self.keep_focus();
+            (self.drew, self.steps) = (drew, steps);
+        }
+    }
+
+    /// As `bale_ui` does with a drawing: focus goes where that says, else it stays on what has it, wherever that is now. A
+    /// new view starts on the first button. Then it tells the page.
+    fn keep_focus(&mut self) {
+        let to = &self.screen["focus"];
+        if let Some(action) = to["action"].as_u64() {
+            self.at = json!({ "action": self.buttons()[action as usize] });
+        } else if let Some(section) = to["section"].as_u64() {
+            let row = &self.screen["sections"][section as usize];
+            let card = &row["cards"][to["column"].as_u64().unwrap() as usize];
+            self.at = json!({ "row": row["kind"], "item": text(&card["id"]), "column": to["column"],
+                "slot": row["remember_slot"].as_u64().unwrap_or_default() });
+        } else if self.at.is_null() {
+            self.at = json!({ "action": self.buttons()[0] });
+        } else if let Some(row) = self.at["row"].as_str() {
+            let ids = self.cards(row);
+            let column = ids.iter().position(|id| self.at["item"] == *id);
+            assert!(column.is_some() || row == "details", "{} is lost", self.at);
+            self.at["column"] = json!(column.unwrap_or_default());
+        } else if let Some(kind) = self.at["action"].as_str() {
+            assert!(self.buttons().contains(&kind.to_owned()), "{kind} is lost");
+        }
+        let mut told = self.at.clone();
+        told["event"] = json!("focus");
+        self.take(&told, None);
+    }
+
+    fn take(&mut self, event: &Value, answer: Option<&Page>) {
         let before = self.shown();
         let steps = self.page.step(event.to_string().as_bytes(), answer);
         let steps: Vec<Value> = serde_json::from_slice(&steps.unwrap()).unwrap();
+        let reads = &self.page.reads;
+        let dropped = self.asked.extract_if(.., |(ask, _)| !reads.waits_for(*ask));
+        self.dropped.extend(dropped);
         self.drew = String::new();
         self.steps.clear();
         for step in steps {
@@ -222,13 +341,17 @@ impl Driven {
                     let ask = step["ask"].as_u64().unwrap() as u32;
                     self.asked.push((ask, step));
                 }
+                "write" => {
+                    let ask = step["ask"].as_u64().unwrap() as u32;
+                    assert!(self.write.replace((ask, step)).is_none());
+                }
                 "draw" => step["what"].as_str().unwrap().clone_into(&mut self.drew),
                 _ => self.steps.push(step),
             }
         }
         self.check_drawn(&before, event);
         match self.drew.as_str() {
-            "all" => self.screen = self.ask("draw", options()),
+            "all" => self.draw(),
             "top" => {
                 let mut top = self.ask("top", options());
                 top["sections"] = self.screen["sections"].take();
@@ -271,6 +394,16 @@ impl Driven {
         );
     }
 
+    fn draw(&mut self) {
+        self.screen = self.ask("draw", options());
+    }
+
+    /// Draws the whole page, as C# does by itself when the details line changes.
+    pub fn draw_again(&mut self) {
+        self.draw();
+        self.keep_focus();
+    }
+
     /// The answer to a question.
     pub fn ask(&mut self, question: &str, input: Value) -> Value {
         let answer = self.page.call(question, input.to_string().as_bytes());
@@ -282,9 +415,26 @@ impl Driven {
         let ids = self.cards(row);
         let column = ids.iter().position(|id| id == item);
         let column = column.unwrap_or_else(|| panic!("{item} isn't in {ids:?}"));
-        self.event(
-            json!({ "event": "focus", "row": row, "item": item, "column": column, "slot": slot }),
-        );
+        self.focus_on(json!({ "row": row, "item": item, "column": column, "slot": slot }));
+    }
+
+    /// The viewer moves focus, or it was there already.
+    pub fn focus_on(&mut self, spot: Value) {
+        let mut event = spot.clone();
+        event["event"] = json!("focus");
+        self.at = spot;
+        self.event(event);
+    }
+
+    pub fn toggle(&mut self, flag: &str) {
+        self.event(json!({ "event": "toggle", "flag": flag }));
+    }
+
+    /// The viewer leaves the page and comes back to it, to a new view.
+    pub fn leave_and_return(&mut self, changed: bool, played: Value) {
+        self.event(json!({ "event": "left" }));
+        self.at = Value::Null;
+        self.event(json!({ "event": "back", "changed": changed, "played": played }));
     }
 
     pub fn on_episode(&mut self, id: &str) {
@@ -293,11 +443,11 @@ impl Driven {
 
     pub fn on_button(&mut self, kind: &str) {
         assert!(self.buttons().contains(&kind.to_owned()));
-        self.event(json!({ "event": "focus", "action": kind }));
+        self.focus_on(json!({ "action": kind }));
     }
 
     pub fn on_tab(&mut self, season: i64) {
-        self.event(json!({ "event": "focus", "tab": season }));
+        self.focus_on(json!({ "tab": season }));
     }
 
     /// Focus moves to a season's tab and rests on it.
@@ -310,7 +460,7 @@ impl Driven {
         self.event(json!({ "event": "chosen", "tab": season }));
     }
 
-    fn section(&self, kind: &str) -> Option<&Value> {
+    pub fn section(&self, kind: &str) -> Option<&Value> {
         let mut sections = self.screen["sections"].as_array()?.iter();
         sections.find(|section| section["kind"] == kind)
     }
@@ -335,6 +485,11 @@ impl Driven {
     /// The label of Play.
     pub fn play(&self) -> String {
         text(&self.screen["actions"][0]["label"])
+    }
+
+    /// The failure in the place of the details line.
+    pub fn alert(&self) -> String {
+        text(&self.screen["hero"]["alert"])
     }
 
     pub fn synopsis(&self) -> String {
@@ -384,19 +539,27 @@ impl Driven {
         rail
     }
 
-    /// Where the last drawing puts focus: "related m1", "play"; empty when it stays where it is.
+    /// The watched episodes in the rail.
+    pub fn watched(&self) -> Vec<String> {
+        let rail = self.section("episodes").map(|rail| &rail["cards"]);
+        let cards = rail.and_then(Value::as_array).into_iter().flatten();
+        let watched = cards.filter(|card| card["watched"] == true);
+        watched.map(|card| text(&card["id"])).collect()
+    }
+
+    /// What has focus: "related m1", "play", "S2" for a tab.
     pub fn focus(&self) -> String {
-        let focus = &self.screen["focus"];
-        if focus.is_null() {
-            return String::new();
+        if let Some(row) = self.at["row"].as_str() {
+            let focus = format!("{row} {}", text(&self.at["item"]));
+            return focus.trim_end().to_owned();
         }
-        let at = |name: &str| focus[name].as_u64().map(|at| at as usize);
-        if let Some(action) = at("action") {
-            return self.buttons().swap_remove(action);
-        }
-        let section = &self.screen["sections"][at("section").unwrap()];
-        let card = &section["cards"][at("column").unwrap()];
-        format!("{} {}", text(&section["kind"]), text(&card["id"]))
+        let tab = self.at["tab"].as_i64().map(|tab| format!("S{tab}"));
+        tab.unwrap_or_else(|| text(&self.at["action"]))
+    }
+
+    /// The last drawing sends focus somewhere.
+    pub fn sends_focus(&self) -> bool {
+        !self.screen["focus"].is_null()
     }
 }
 

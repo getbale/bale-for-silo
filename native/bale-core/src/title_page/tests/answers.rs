@@ -45,16 +45,15 @@ fn an_answer_with_an_outdated_number_changes_nothing() {
     let mut page = Driven::new(Server::series(&[4]));
     page.open("s", "series");
     page.answer("title s");
-    let old = page.asked.clone();
-    // Retry, or the page's next life.
-    page.asked.clear();
+    // Retry: nothing the page asked for before counts any more.
     page.open("s", "series");
     page.answer("title s");
-    let now = page.asked.clone();
-    for (ask, read) in old {
-        page.asked = vec![(ask, read)];
+    let now = std::mem::take(&mut page.asked);
+    page.asked = std::mem::take(&mut page.dropped);
+    assert_eq!(page.asked.len(), 4);
+    while !page.asked.is_empty() {
         page.answer_at(0);
-        assert_eq!((page.drew.as_str(), page.asked()), ("", names(&[])));
+        assert_eq!((page.drew.as_str(), page.steps.len()), ("", 0));
     }
     let failed = json!({ "event": "failed", "ask": 99, "not_found": true, "message": "" });
     page.event(failed);

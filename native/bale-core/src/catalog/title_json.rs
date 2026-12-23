@@ -56,7 +56,7 @@ pub struct TitleJson<'a> {
     hero: Hero<'a>,
     actions: Vec<Action>,
     pub sections: Vec<Section<'a>>,
-    /// Where focus goes; None: it stays where it is.
+    /// Where focus has to go; None: it stays on what has it, wherever that is now.
     pub focus: Option<Place>,
 }
 
@@ -108,6 +108,10 @@ impl<'a> TitleJson<'a> {
     /// Where the button of this kind is.
     pub fn action(&self, kind: &str) -> Option<usize> {
         self.actions.iter().position(|action| action.kind() == kind)
+    }
+
+    pub fn action_kind(&self, action: usize) -> &'static str {
+        self.actions[action].kind()
     }
 }
 

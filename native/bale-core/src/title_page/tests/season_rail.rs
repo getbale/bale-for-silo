@@ -66,7 +66,7 @@ fn a_picked_season_is_shown_at_once_and_takes_over_when_its_episodes_are_here() 
     assert!(page.rail().starts_with("S3: +2 [3.1]@0 3.2"));
     assert_eq!(page.synopsis(), "Episode 3.1");
     assert_eq!(page.play(), "Play S03E01");
-    assert_eq!(page.focus(), "");
+    assert!(!page.sends_focus());
 
     // One whose episodes are here takes over at once.
     page.answer_all();
@@ -167,6 +167,22 @@ fn an_empty_season_says_so_and_play_keeps_its_episode() {
     assert_eq!(page.play(), "Play S01E02");
     assert_eq!(page.ask("play", json!({}))["id"], "1.2");
 
+    // The season picked before it may still be on its way: Play gets that one's first episode then.
+    let mut page = listed(Server::series(&[4, 4, 0]));
+    page.answer("episodes 1");
+    page.rest_on_tab(2);
+    page.rest_on_tab(3);
+    page.answer("episodes 3");
+    assert_eq!(
+        (page.rail().as_str(), page.play().as_str()),
+        ("S3: empty", "Play S01E02")
+    );
+    page.answer("episodes 2");
+    assert_eq!(
+        (page.rail().as_str(), page.play().as_str()),
+        ("S3: empty", "Play S02E01")
+    );
+
     // Also when the season a page opens with can't be read: there is none to go back to.
     let mut server = Server::series(&[4]);
     server.refuse("episodes 1");
@@ -199,6 +215,20 @@ fn the_seasons_around_the_shown_one_are_read_one_at_a_time_left_first() {
     }
     assert_eq!(read, ["5", "4", "3", "6", "7"]);
     assert!(!page.rail().contains('+'));
+
+    // One the viewer has gone away from is still waited for before the next.
+    let mut page = listed(Server::series(&[2; 9]));
+    page.answer("episodes 1");
+    page.rest_on_tab(8);
+    page.answer("episodes 8");
+    let neighbours = |page: &Driven| {
+        let asked = page.asked().into_iter();
+        let seasons = asked.filter(|name| name.starts_with("episodes"));
+        seasons.collect::<Vec<_>>()
+    };
+    assert_eq!(neighbours(&page), ["episodes 2"]);
+    page.answer("episodes 2");
+    assert_eq!(neighbours(&page), ["episodes 7"]);
 }
 
 #[test]
@@ -237,9 +267,15 @@ fn a_season_far_from_the_shown_one_is_dropped_unless_play_plays_from_it() {
     };
     let mut page = series(&[2, 2, 2, 2, 2, 2, 2, 2, 0]);
     assert_eq!(loaded(&page), [1, 2, 3, 4, 5]);
-    // The empty one leaves Play its episode.
+    // The empty one leaves Play its episode, whose season isn't read again.
     page.choose(9);
-    page.answer_all();
+    let mut read = Vec::new();
+    while let Some(next) = page.asked().into_iter().next() {
+        page.answer(&next);
+        read.push(next);
+    }
+    let seasons = ["episodes 9", "episodes 8", "episodes 7", "episodes 6"];
+    assert_eq!(read, seasons);
     assert_eq!(page.rail(), "S9: empty");
     assert_eq!(loaded(&page), [1, 5, 6, 7, 8, 9]);
     assert_eq!(page.play(), "Play S01E02");

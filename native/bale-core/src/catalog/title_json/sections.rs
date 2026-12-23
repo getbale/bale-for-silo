@@ -286,6 +286,11 @@ impl<'a> Section<'a> {
         }
     }
 
+    /// What names the card in this column; empty for the details.
+    pub fn card_id(&self, column: usize) -> &str {
+        self.cards.get(column).map_or("", |card| &card.face.id)
+    }
+
     /// Where the card `id` is: one title may have two, so its old place goes first.
     pub fn column_of(&self, id: &str, old: usize) -> Option<usize> {
         if self.kind == SectionKind::Details {

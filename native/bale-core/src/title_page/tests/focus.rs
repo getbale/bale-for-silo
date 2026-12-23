@@ -1,4 +1,4 @@
-//! Focus on an episode, the hero that follows it, and where a drawing puts focus.
+//! Focus on an episode, the hero that follows it, and where a drawing sends focus.
 
 use serde_json::{Value, json};
 
@@ -18,7 +18,7 @@ fn an_episode_with_focus_is_the_one_play_plays_and_the_hero_shows() {
     assert_eq!(page.play(), "Play S02E03");
     assert_eq!(page.ask("play", json!({}))["id"], "2.3");
     // The rail rests on it from now on, and its season is the shown one.
-    page.screen = page.ask("draw", driven::options());
+    page.draw_again();
     assert_eq!(page.rail(), "S2: 1.1 1.2 1.3 1.4 2.1 2.2 [2.3] 2.4");
     // Focus elsewhere leaves it so.
     page.on_button("play");
@@ -41,7 +41,7 @@ fn show_series_info_goes_back_to_how_the_page_would_open() {
     assert_eq!(page.scores(), "series");
     assert_eq!(page.play(), "Play S01E02");
     assert!(page.rail().starts_with("S1: 1.1 [1.2]@1 1.3"));
-    assert_eq!(page.focus(), "");
+    assert!(!page.sends_focus());
 
     // Before the seasons are here too.
     let mut page = Driven::new(Server::series(&[4, 4]));
@@ -127,6 +127,7 @@ fn a_folded_episode_is_known_by_the_row_that_plays_it() {
     assert_eq!(page.ask("play", json!({})), plays);
 }
 
+/// `bale_ui` keeps focus on its card. The page says nothing about it: it may not know yet that focus has moved on.
 #[test]
 fn no_answer_takes_focus_from_its_card() {
     let mut server = Server::series(&[4, 4]);
@@ -146,16 +147,12 @@ fn no_answer_takes_focus_from_its_card() {
         page.sections(),
         names(&["episodes", "cast", "collections", "related", "details"])
     );
-    assert_eq!(page.focus(), "related m2");
+    assert!(!page.sends_focus());
     // A season arrives before the rail's cards.
     page.on_episode("2.1");
     page.answer("episodes 1");
     assert_eq!(page.rail(), "S2: 1.1 1.2 1.3 1.4 [2.1] 2.2 2.3 2.4");
-    assert_eq!(page.focus(), "episodes 2.1");
-    // Nothing has to be said about what can't move.
-    page.on_button("more");
-    page.screen = page.ask("draw", driven::options());
-    assert_eq!(page.focus(), "");
+    assert!(!page.sends_focus());
 }
 
 #[test]
@@ -167,15 +164,17 @@ fn a_button_that_is_gone_gives_focus_to_play() {
         json!({ "content_id": "m", "type": "movie", "user_data": started }),
     );
     let mut page = Driven::opened(server, "m", "movie");
-    page.on_button("restart");
     let mut options = driven::options();
     for question in ["draw", "top"] {
-        options["same_clock"] = json!(true);
-        assert_eq!(page.ask(question, options.clone())["focus"], Value::Null);
-        options["same_clock"] = json!(false);
-        assert_eq!(
-            page.ask(question, options.clone())["focus"],
-            json!({ "action": 0 })
-        );
+        page.on_button("restart");
+        let mut focus = |same_clock: bool| {
+            options["same_clock"] = json!(same_clock);
+            page.ask(question, options.clone())["focus"].take()
+        };
+        assert_eq!(focus(true), Value::Null);
+        assert_eq!(focus(false), json!({ "action": 0 }));
+        // Play has it now, though the view hasn't told so yet; also when the button is there again.
+        assert_eq!(focus(false), Value::Null);
+        assert_eq!(focus(true), Value::Null);
     }
 }

@@ -5,8 +5,9 @@ use std::sync::LazyLock;
 use serde::Serialize;
 
 use super::TitlePage;
-use super::collections::cards_of;
-use super::focus::Rows;
+use super::events::Extent;
+use super::focus::Outlook;
+use super::other_titles::OtherTitles;
 use super::seasons::Rail;
 use crate::artwork_settings::EpisodeImages;
 use crate::catalog::artwork::WideArtRules;
@@ -42,31 +43,43 @@ pub struct Line<'a> {
 }
 
 impl TitlePage {
-    /// The whole page; null before its title is here. A slot is only in the first drawing that has its card.
-    pub(super) fn draw(&mut self, options: &DrawOptions) -> Result<Vec<u8>, String> {
-        let Some(top) = self.top() else {
-            return Ok(b"null".to_vec());
-        };
-        let mut drawing = TitleJson::all(top, self.sections(), options);
-        let placed = self.focus.place_rows(&mut drawing.sections);
-        let rows = Rows {
-            is_series: top.title.is_series(),
-            to_come: self.rows_to_come(),
-        };
-        drawing.focus = self.focus.place(&drawing, Some(&rows));
-        let drawn = json(&drawing)?;
-        self.focus.drawn(&placed);
-        Ok(drawn)
+    /// The whole page, or the hero and the buttons alone; null before its title is here.
+    pub(super) fn draw(&mut self, what: Extent, options: &DrawOptions) -> Result<Vec<u8>, String> {
+        let json = self.drawing(what, options, |drawing| serde_json::to_vec(drawing));
+        json.unwrap_or_else(|| Ok(b"null".to_vec()))
+            .map_err(|_| "a title page's drawing is no JSON".to_owned())
     }
 
-    /// The hero and the buttons alone.
-    pub(super) fn draw_top(&mut self, options: &DrawOptions) -> Result<Vec<u8>, String> {
-        let Some(top) = self.top() else {
-            return Ok(b"null".to_vec());
+    /// Lets `read` have the page's drawing. What is for one drawing only is in the first that has a place for it: a slot, and
+    /// focus that is put back.
+    pub(super) fn drawing<T>(
+        &mut self,
+        what: Extent,
+        options: &DrawOptions,
+        read: impl FnOnce(&TitleJson) -> T,
+    ) -> Option<T> {
+        let top = self.top()?;
+        let mut drawing = match what {
+            Extent::All => TitleJson::all(top, self.sections(), options),
+            Extent::Top => TitleJson::top(top, options),
         };
-        let mut drawing = TitleJson::top(top, options);
-        drawing.focus = self.focus.place(&drawing, None);
-        json(&drawing)
+        let placed = self.focus.place_rows(&mut drawing.sections);
+        let outlook = self.outlook(what == Extent::All);
+        let back = self.focus.place_back(&drawing, &outlook);
+        drawing.focus = back.or_else(|| self.focus.place(&drawing, &outlook));
+        let to = drawing.focus.map(|to| self.focus.spot_at(to, &drawing));
+        let read = read(&drawing);
+        self.focus.drawn(&placed, back.is_some(), to);
+        Some(read)
+    }
+
+    fn outlook(&self, has_rows: bool) -> Outlook {
+        let is_loading = self.series_id().is_some() && self.seasons.is_loading();
+        Outlook {
+            is_series: self.title().is_some_and(|title| title.is_series()),
+            rows_to_come: has_rows.then(|| self.rows_to_come()),
+            buttons_to_come: is_loading && self.play_episode().is_none(),
+        }
     }
 
     pub(super) fn top(&self) -> Option<Top<'_>> {
@@ -78,7 +91,7 @@ impl TitlePage {
             episode_scores: self
                 .hero_episode()
                 .map(|_| own.map_or(&[][..], |own| &own.ratings)),
-            alert: "",
+            alert: &self.alert,
         })
     }
 
@@ -88,10 +101,10 @@ impl TitlePage {
             episodes: self.episodes_section(),
             collections: collections.map(|row| CollectionsSection {
                 title: &row.facts.title,
-                cards: cards_of(&row.cards),
+                cards: row.titles.cards(),
                 is_preview: row.facts.collection.is_some(),
             }),
-            similar: self.similar.get().map_or(&[], cards_of),
+            similar: self.similar.get().map_or(&[], OtherTitles::cards),
         }
     }
 
@@ -148,8 +161,4 @@ impl TitlePage {
             transitioning,
         })
     }
-}
-
-fn json(drawing: &TitleJson) -> Result<Vec<u8>, String> {
-    serde_json::to_vec(drawing).map_err(|_| "a title page's drawing is no JSON".to_owned())
 }

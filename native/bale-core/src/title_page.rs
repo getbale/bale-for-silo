@@ -6,32 +6,36 @@
 //! does what is shown: an answer changes a part, never the page around it. That is why the order of the answers makes no
 //! difference.
 
-mod collections;
 mod draw;
 mod events;
 mod focus;
+mod other_titles;
 mod part;
 mod questions;
 mod reads;
+mod returns;
 mod seasons;
+mod writes;
 
 use std::sync::Arc;
 
 use crate::catalog::artwork::WideArtRules;
+use crate::catalog::edits;
 use crate::catalog::episodes::{playing, suggested};
-use crate::catalog::landing::Landing;
 use crate::catalog::play_episode::PlayEpisode;
 use crate::catalog::title::Title;
 use crate::catalog::title_json::SectionKind;
 use crate::catalog::{Page, argument};
 
-use collections::Collections;
 use draw::middle_slot;
 use events::{Event, Extent, Loading, Step};
 use focus::{CardSpot, Focus, Spot};
+use other_titles::{Collections, OtherTitles};
 use part::Part;
 use reads::Reads;
-use seasons::{Pick, Seasons, Start};
+use returns::PlayerReturn;
+use seasons::{Seasons, Start};
+use writes::{Outdated, Writes};
 
 #[derive(Debug, Default)]
 pub struct TitlePage {
@@ -48,10 +52,22 @@ pub struct TitlePage {
     episode_in_hero: bool,
     art: Part<WideArtRules>,
     collections: Part<Option<Collections>>,
-    similar: Part<Landing>,
+    similar: Part<OtherTitles>,
     focus: Focus,
+    /// The page's shape until its title is here.
+    loading: Loading,
     /// Why there is no title: the server has none.
     not_found: bool,
+    /// The last action's failure, which stands in the place of the details line; empty: none.
+    alert: String,
+    writes: Writes,
+    /// The server may have another state than the page shows.
+    outdated: Option<Outdated>,
+    is_away: bool,
+    /// What a return reads again although it is here or has failed; it stays on screen meanwhile.
+    is_art_due: bool,
+    are_collections_due: bool,
+    player_return: Option<PlayerReturn>,
     reads: Reads,
     /// What has changed since the last step.
     redraw: Option<Extent>,
@@ -72,21 +88,25 @@ impl TitlePage {
             Event::Open { id, kind } => {
                 *self = Self {
                     id,
+                    loading: Loading::of(kind.as_deref()),
                     reads: self.reads.forgotten(),
                     ..Self::default()
                 };
                 steps.push(Step::State {
-                    loading: Some(Loading::of(kind.as_deref())),
+                    loading: Some(self.loading),
                     error: None,
                 });
             }
+            Event::Answer { ask, .. } if self.write_ended(ask, true) => {}
             Event::Answer { ask, facts } => self.answered(ask, facts, answer, &mut steps)?,
+            Event::Failed { ask, .. } if self.write_ended(ask, false) => {}
             Event::Failed {
                 ask,
                 not_found,
                 message,
             } => self.failed(ask, not_found, message, &mut steps),
             Event::Focus(moved) => self.focus_moved(moved.into()),
+            Event::Key => self.key_pressed(),
             Event::Rested { tab } if self.focus.is_on_tab(tab) => self.pick_season(tab, false),
             Event::Rested { .. } => {}
             Event::Chosen { tab } => self.pick_season(tab, true),
@@ -95,6 +115,26 @@ impl TitlePage {
                 self.show_if(is_wanted_again);
             }
             Event::Info => self.show_series_info(),
+            Event::Toggle { flag } => self.toggle(flag, &mut steps),
+            Event::ToggleSeason => self.toggle_season(&mut steps),
+            Event::CardFlags {
+                id,
+                watchlist,
+                favorite,
+                played,
+                clear_progress,
+            } => self.change_card(&edits::Flags {
+                content_id: id,
+                in_watchlist: watchlist,
+                favorite,
+                played,
+                clear_progress,
+            }),
+            Event::CardRestore { id } => self.restore_card(&id),
+            Event::CardWatched { id } => self.card_watched(&id),
+            Event::Alert { text } => self.say(&text),
+            Event::Left => self.left(),
+            Event::Back { changed, played } => self.came_back(changed, played, &mut steps),
         }
         self.settle();
         self.ask(&mut steps);
@@ -113,6 +153,22 @@ impl TitlePage {
             Part::Here(series) => Some(series),
             Part::Failed => Some(opened),
         }
+    }
+
+    /// To change it. A clone shares its files.
+    fn title_mut(&mut self) -> Option<&mut Title> {
+        self.title()?;
+        let title = match &mut self.series {
+            Part::Here(series) => series,
+            Part::Missing | Part::Failed => self.opened.get_mut()?,
+        };
+        Some(Arc::make_mut(title))
+    }
+
+    fn other_titles_mut(&mut self) -> impl Iterator<Item = &mut OtherTitles> {
+        let collections = self.collections.get_mut().and_then(Option::as_mut);
+        let collections = collections.map(|row| &mut row.titles);
+        collections.into_iter().chain(self.similar.get_mut())
     }
 
     /// The series whose seasons and episodes the page shows: its own, or that of a season that stayed.
@@ -170,15 +226,18 @@ impl TitlePage {
             self.show(Extent::Top);
         }
         self.episode_in_hero = true;
+        self.episode_chosen();
         self.focus.remember(card);
-        let picks_end = self.seasons.enter(season);
-        self.show_if(picks_end);
+        let is_new = self.seasons.enter(season);
+        self.show_if(is_new);
     }
 
     fn pick_season(&mut self, number: i64, chosen: bool) {
-        if let Some(season) = self.seasons.numbered(number) {
-            let is_picked = self.seasons.pick(season, chosen);
-            self.show_if(is_picked);
+        if let Some(season) = self.seasons.numbered(number)
+            && self.seasons.pick(season, chosen)
+        {
+            self.player_return = None;
+            self.show(Extent::All);
         }
     }
 
@@ -187,6 +246,7 @@ impl TitlePage {
         self.show(Extent::All);
         self.episode_in_hero = false;
         self.route_season = None;
+        self.player_return = None;
         if self.seasons.are_missing() {
             self.focus.forget(SectionKind::Episodes);
         } else {
@@ -208,37 +268,32 @@ impl TitlePage {
         if self.seasons.shown().is_none() {
             self.open_season(Start::Remembered);
         }
-        if let Some(pick) = self.seasons.settle() {
-            self.start_season(pick);
+        if let Some((season, start)) = self.seasons.settle() {
+            self.start_season(season, start);
         }
+        self.episode_in_hero |= self.seasons.has_come_to_a_pick();
+        self.land();
         self.follow_play_episode();
-        // What is still on screen may still get focus.
-        if self.redraw == Some(Extent::All) {
-            let remembered = self.focus.remembered(SectionKind::Episodes);
-            let playing = remembered.and_then(|id| self.seasons.playing(id));
-            let season = playing.map(|(season, _)| season);
-            self.seasons.forget_distant(season);
+        // What is still on screen may still get focus, and a return looks for its episode from season to season.
+        if self.redraw == Some(Extent::All) && self.player_return.is_none() {
+            self.seasons.forget_distant();
         }
     }
 
-    /// The shown season's episodes are here: the rail rests on one of them, which Play then plays (PM-Series-1 and 4). A season
-    /// without episodes leaves Play the one it has.
-    fn start_season(&mut self, pick: Pick) {
-        let episodes = self.seasons.rows()[pick.season].episodes.get();
+    /// The season's episodes are here: the rail rests on one of them, which Play then plays (PM-Series-1 and 4).
+    fn start_season(&mut self, season: usize, start: Start) {
+        let episodes = self.seasons.rows()[season].episodes.get();
         let episodes = episodes.map_or(&[][..], Vec::as_slice);
         let remembered = || playing(episodes, self.focus.remembered(SectionKind::Episodes)?);
         let first = (!episodes.is_empty()).then_some(0);
-        let episode = match pick.start {
+        let episode = match start {
             Start::First => first,
             Start::Suggested => suggested(episodes),
             Start::Remembered => remembered().or_else(|| suggested(episodes)),
         };
         let id = episode.map(|at| episodes[at].content_id.clone());
-        if pick.start == Start::First {
-            self.episode_in_hero = true;
-        }
         match id {
-            Some(id) if pick.start == Start::First => {
+            Some(id) if start == Start::First => {
                 self.focus.rest(SectionKind::Episodes, &id, 0);
             }
             Some(id) => self.focus.rest(SectionKind::Episodes, &id, middle_slot()),

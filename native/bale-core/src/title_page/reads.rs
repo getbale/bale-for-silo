@@ -7,9 +7,9 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
-use super::collections::Collections;
 use super::draw::middle_slot;
 use super::events::{Extent, Read, Step};
+use super::other_titles::{Collections, OtherTitles};
 use super::part::Part;
 use super::{OwnTitle, TitlePage};
 use crate::artwork_settings::EpisodeImages;
@@ -19,7 +19,7 @@ use crate::catalog::episodes::Season;
 use crate::catalog::title::Title;
 use crate::catalog::title_json::SectionKind;
 
-/// The reads that are under way, each with its number. A number is never used twice.
+/// The reads that are under way, each with its number. A number is never used twice, nor for a write.
 #[derive(Debug, Default)]
 pub struct Reads {
     last: u32,
@@ -35,17 +35,39 @@ impl Reads {
         }
     }
 
+    /// What the server knows of the viewer has changed: the reads that tell it are no longer waited for.
+    pub fn drop_watched(&mut self) {
+        self.under_way.retain(|(_, read)| {
+            matches!(
+                read,
+                Read::Art | Read::Similar { .. } | Read::Collections { .. }
+            )
+        });
+    }
+
+    pub fn number(&mut self) -> u32 {
+        self.last += 1;
+        self.last
+    }
+
+    #[cfg(test)]
+    pub fn waits_for(&self, ask: u32) -> bool {
+        self.under_way.iter().any(|(number, _)| *number == ask)
+    }
+
     fn is_under_way(&self, read: &Read) -> bool {
         self.under_way.iter().any(|(_, other)| other == read)
     }
 
+    fn has_state(&self) -> bool {
+        let mut reads = self.under_way.iter();
+        reads.any(|(_, read)| matches!(read, Read::State { .. }))
+    }
+
     fn start(&mut self, read: Read) -> Step {
-        self.last += 1;
-        self.under_way.push((self.last, read.clone()));
-        Step::Read {
-            ask: self.last,
-            read,
-        }
+        let ask = self.number();
+        self.under_way.push((ask, read.clone()));
+        Step::Read { ask, read }
     }
 
     fn end(&mut self, ask: u32) -> Option<Read> {
@@ -65,12 +87,22 @@ struct ArtFacts {
 }
 
 impl TitlePage {
+    /// While the viewer is away nothing new is read.
     pub(super) fn ask(&mut self, steps: &mut Vec<Step>) {
-        for read in self.wanted() {
-            if !self.reads.is_under_way(&read) {
-                steps.push(self.reads.start(read));
-            }
+        if self.is_away {
+            return;
         }
+        for read in self.wanted() {
+            if self.reads.is_under_way(&read) {
+                continue;
+            }
+            if matches!(read, Read::State { .. }) {
+                self.writes.state_asked();
+            }
+            steps.push(self.reads.start(read));
+        }
+        self.is_art_due = false;
+        self.are_collections_due = false;
     }
 
     fn wanted(&self) -> Vec<Read> {
@@ -83,20 +115,30 @@ impl TitlePage {
             reads.extend(self.seasons.are_missing().then(|| Read::Seasons {
                 id: series.to_owned(),
             }));
-            reads.extend(self.art.is_missing().then_some(Read::Art));
-            let episodes = |season: &Season| Read::Episodes {
+            let is_art_wanted = self.art.is_missing() || self.is_art_due;
+            reads.extend(is_art_wanted.then_some(Read::Art));
+            let episodes = |season: i64| Read::Episodes {
                 id: series.to_owned(),
-                season: season.number,
+                season,
             };
-            let is_read = |season: &Season| self.reads.is_under_way(&episodes(season));
-            reads.extend(self.seasons.next_read(is_read).map(episodes));
+            let to_land_on = self.season_to_land_on();
+            let is_read = |season: &Season| {
+                let number = season.number;
+                to_land_on == Some(number) || self.reads.is_under_way(&episodes(number))
+            };
+            let next = self.seasons.next_read(is_read).map(|season| season.number);
+            reads.extend(to_land_on.into_iter().chain(next).map(episodes));
+        }
+        if self.outdated.is_some() && !self.reads.has_state() {
+            reads.push(self.state_read(title));
         }
         if let Some(own) = &self.own
             && own.title.is_missing()
         {
             reads.push(Read::Episode { id: own.id.clone() });
         }
-        if title.asks_for_collections() && self.collections.is_missing() {
+        let are_collections_wanted = self.collections.is_missing() || self.are_collections_due;
+        if title.asks_for_collections() && are_collections_wanted {
             let kind = title.kind.clone();
             reads.push(Read::Collections { id: id(), kind });
         }
@@ -150,16 +192,23 @@ impl TitlePage {
             }
             (Read::Similar { .. }, Some(Page::Landing(cards))) => {
                 self.show_if(!cards.rows.is_empty());
-                self.similar = Part::Here(cards.clone());
+                self.similar = Part::Here(OtherTitles::from(cards));
             }
             (Read::Collections { .. }, Some(Page::Landing(cards))) => {
                 self.collections = Part::Here(Some(Collections {
                     facts: read_facts(facts)?,
-                    cards: cards.clone(),
+                    titles: OtherTitles::from(cards),
                 }));
                 self.show(Extent::All);
             }
-            (Read::Collections { .. }, None) => self.collections = Part::Here(None),
+            (Read::Collections { .. }, None) => {
+                self.show_if(matches!(self.collections, Part::Here(Some(_))));
+                self.collections = Part::Here(None);
+            }
+            (Read::State { playing, .. }, Some(Page::TitleState(state))) => {
+                self.take_state(playing.as_deref(), state);
+                steps.push(self.keep());
+            }
             (Read::Art, None) => {
                 let ArtFacts {
                     title_art,
@@ -173,6 +222,7 @@ impl TitlePage {
             }
             _ => return Err("an answer is of another kind than its read".to_owned()),
         }
+        self.show_if(self.focus.is_waiting());
         Ok(())
     }
 
@@ -184,9 +234,11 @@ impl TitlePage {
         message: String,
         steps: &mut Vec<Step>,
     ) {
-        match self.reads.end(ask) {
-            None => {}
-            Some(Read::Title { .. }) if self.opened.is_missing() => {
+        let Some(read) = self.reads.end(ask) else {
+            return;
+        };
+        match read {
+            Read::Title { .. } if self.opened.is_missing() => {
                 self.opened.fail();
                 self.not_found = not_found;
                 let message = if not_found {
@@ -199,8 +251,8 @@ impl TitlePage {
                     error: Some(message),
                 });
             }
-            Some(Read::Title { .. }) => self.stays(),
-            Some(Read::Episode { id }) => {
+            Read::Title { .. } => self.stays(),
+            Read::Episode { id } => {
                 let own = self.own.as_mut().filter(|own| own.id == id);
                 if let Some(own) = own {
                     own.title.fail();
@@ -208,21 +260,24 @@ impl TitlePage {
                     self.show(Extent::Top);
                 }
             }
-            Some(Read::Seasons { .. }) => {
+            Read::Seasons { .. } => {
                 self.seasons.fail();
                 self.show(Extent::All);
             }
-            Some(Read::Episodes { season, .. }) => {
+            Read::Episodes { season, .. } => {
                 self.show_if(self.seasons.shows(season));
                 self.seasons.episodes_failed(season);
             }
-            Some(Read::Similar { .. }) => self.similar.fail(),
-            Some(Read::Collections { .. }) => self.collections.fail(),
-            Some(Read::Art) => {
+            Read::Similar { .. } => self.similar.fail(),
+            Read::Collections { .. } => self.collections.fail(),
+            Read::Art => {
+                self.show_if(self.art.is_missing() && !self.seasons.is_loading());
                 self.art.fail();
-                self.show_if(!self.seasons.is_loading());
             }
+            Read::State { .. } => self.state_failed(),
         }
+        // A row it waits for may be one that never comes.
+        self.show_if(self.title().is_some() && self.focus.is_waiting());
     }
 
     /// An episode or a season that can name its series waits for that; the series then takes its place.

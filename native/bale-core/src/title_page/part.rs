@@ -18,6 +18,13 @@ impl<T> Part<T> {
         }
     }
 
+    pub fn get_mut(&mut self) -> Option<&mut T> {
+        match self {
+            Self::Here(value) => Some(value),
+            Self::Missing | Self::Failed => None,
+        }
+    }
+
     pub fn is_missing(&self) -> bool {
         matches!(self, Self::Missing)
     }
@@ -29,9 +36,13 @@ impl<T> Part<T> {
         }
     }
 
+    pub fn has_failed(&self) -> bool {
+        matches!(self, Self::Failed)
+    }
+
     /// After a failure it is wanted again.
     pub fn retry(&mut self) {
-        if matches!(self, Self::Failed) {
+        if self.has_failed() {
             *self = Self::Missing;
         }
     }

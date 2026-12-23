@@ -10,7 +10,7 @@ mod trailers;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
 
 use super::address::{Address, Resolver};
@@ -88,6 +88,16 @@ pub struct Flags {
     pub in_watchlist: bool,
     pub is_favorite: bool,
     pub played: bool,
+}
+
+/// One of them, as events and writes name it.
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Flag {
+    Watchlist,
+    Favorite,
+    /// Of a season or a series: all its episodes.
+    Watched,
 }
 
 impl Title {
@@ -195,6 +205,21 @@ impl Title {
         }
     }
 
+    /// Takes the watched state of a later read (`WithWatchedState` in C#): what Play starts and where, and the flags but
+    /// for `kept`, which may be newer than that read. Text, files and tracks stay.
+    pub fn take_watched(&mut self, read: &Self, kept: &[Flag]) {
+        let shown = std::mem::replace(&mut self.flags, read.flags);
+        for &flag in kept {
+            self.flags.set(flag, shown.get(flag));
+        }
+        self.play_target_id.clone_from(&read.play_target_id);
+        self.play_season_number = read.play_season_number;
+        self.resume_seconds = read.resume_seconds;
+        self.playback_position_seconds = read.playback_position_seconds;
+        self.last_file_id.clone_from(&read.last_file_id);
+        self.last_edition_key.clone_from(&read.last_edition_key);
+    }
+
     /// Answers the question `name` with JSON; None when there is no such question.
     pub fn answer(&self, name: &str) -> Option<Vec<u8>> {
         // What serde_json can't hold in a text or a number, .NET can't read either: only that value may be lost.
@@ -212,6 +237,22 @@ impl Flags {
             is_favorite: flag(|state| state.is_favorite),
             played: flag(|state| state.played),
         }
+    }
+
+    pub fn get(self, flag: Flag) -> bool {
+        match flag {
+            Flag::Watchlist => self.in_watchlist,
+            Flag::Favorite => self.is_favorite,
+            Flag::Watched => self.played,
+        }
+    }
+
+    pub fn set(&mut self, flag: Flag, on: bool) {
+        *match flag {
+            Flag::Watchlist => &mut self.in_watchlist,
+            Flag::Favorite => &mut self.is_favorite,
+            Flag::Watched => &mut self.played,
+        } = on;
     }
 }
 

@@ -1,10 +1,12 @@
 //! A series' seasons on its page: the one that is shown, the loaded ones around it, and what stands in for one that is still
 //! to come (behavior-spec.md PM-Series-2 to 4, 6 and 9). A season's place is its place in the server's list, which stays.
 
+use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
 use super::events::Side;
 use super::part::Part;
+use crate::catalog::TitleState;
 use crate::catalog::episodes::{Episode, Season, opening_season};
 use crate::rail::seasons::{loaded, wanted};
 
@@ -12,6 +14,24 @@ use crate::rail::seasons::{loaded, wanted};
 pub struct SeasonRow {
     pub season: Season,
     pub episodes: Part<Vec<Arc<Episode>>>,
+    /// Each episode the card menu changed, before its last change.
+    before: HashMap<String, Arc<Episode>>,
+}
+
+impl SeasonRow {
+    fn put(&mut self, episodes: &[Arc<Episode>]) {
+        self.episodes = Part::Here(episodes.to_vec());
+        self.before.clear();
+    }
+
+    fn has_any(&self) -> bool {
+        self.episodes.get().is_some_and(|list| !list.is_empty())
+    }
+
+    fn find(&mut self, id: &str) -> Option<&mut Arc<Episode>> {
+        let mut episodes = self.episodes.get_mut()?.iter_mut();
+        episodes.find(|episode| episode.content_id == id)
+    }
 }
 
 /// The episode a season starts with once it is shown.
@@ -24,10 +44,13 @@ pub enum Start {
     First,
 }
 
+/// A season the page has gone to.
 #[derive(Clone, Copy, Debug)]
-pub struct Pick {
-    pub season: usize,
-    pub start: Start,
+struct Visit {
+    season: usize,
+    /// The episode it starts with, until that is Play's.
+    start: Option<Start>,
+    is_picked: bool,
 }
 
 /// What the rail draws under the tabs.
@@ -44,11 +67,9 @@ pub struct Rail<'a> {
 #[derive(Debug, Default)]
 pub struct Seasons {
     list: Part<Vec<SeasonRow>>,
-    /// The season the page has come to rest on.
-    settled: Option<usize>,
-    /// The seasons picked since then, whose episodes aren't here yet. The last one is shown; if its read fails, the one
-    /// before it is.
-    picks: Vec<Pick>,
+    /// The shown season last. Before it are those the page goes back to when that one can't be read, down to the last one
+    /// that has episodes: Play plays from there.
+    trail: Vec<Visit>,
 }
 
 impl Seasons {
@@ -56,12 +77,21 @@ impl Seasons {
         let rows = seasons.into_iter().map(|season| SeasonRow {
             season,
             episodes: Part::Missing,
+            before: HashMap::new(),
         });
         self.list = Part::Here(rows.collect());
     }
 
     pub fn fail(&mut self) {
         self.list.fail();
+    }
+
+    /// What failed is wanted again.
+    pub fn retry(&mut self) {
+        self.list.retry();
+        for row in self.rows_mut() {
+            row.episodes.retry();
+        }
     }
 
     /// False until the list has been read, or that has failed.
@@ -81,8 +111,7 @@ impl Seasons {
     }
 
     pub fn shown(&self) -> Option<usize> {
-        let picked = self.picks.last().map(|pick| pick.season);
-        picked.or(self.settled)
+        self.trail.last().map(|visit| visit.season)
     }
 
     /// The place of the season with this number.
@@ -97,8 +126,14 @@ impl Seasons {
         let seasons = self.rows().iter().map(|row| &row.season);
         let season = route.and_then(|number| self.numbered(number));
         let season = season.or_else(|| opening_season(seasons, play_season));
-        self.picks
-            .extend(season.map(|season| Pick { season, start }));
+        for visit in &mut self.trail {
+            visit.is_picked = false;
+        }
+        self.trail.extend(season.map(|season| Visit {
+            season,
+            start: Some(start),
+            is_picked: false,
+        }));
     }
 
     /// The viewer picked a season by its tab. One whose read failed is read again; with `chosen`, by a press, also when it
@@ -116,49 +151,67 @@ impl Seasons {
         } else if is_shown {
             return false;
         }
-        let start = Start::First;
-        match self.picks.last_mut() {
-            Some(last) if last.season == season => last.start = start,
-            _ => self.picks.push(Pick { season, start }),
-        }
+        self.trail.pop_if(|last| last.season == season);
+        self.trail.push(Visit {
+            season,
+            start: Some(Start::First),
+            is_picked: true,
+        });
         true
     }
 
-    /// The page comes to rest on this season. True when that ends the wait for a picked one.
+    /// Play plays an episode of this season now, whatever was picked before. True when its episodes weren't on screen.
     pub fn enter(&mut self, season: usize) -> bool {
-        let waited = !self.picks.is_empty();
-        self.settled = Some(season);
-        self.picks.clear();
-        waited
+        let had_cards = self.shown().is_some_and(|at| self.rows()[at].has_any());
+        self.trail = vec![Visit {
+            season,
+            start: None,
+            is_picked: false,
+        }];
+        !had_cards
     }
 
-    /// Goes back from a picked season that can't be read to the one shown before it, and gives the pick the page comes to
-    /// rest on, once.
-    pub fn settle(&mut self) -> Option<Pick> {
-        while let Some(&pick) = self.picks.last() {
-            match self.rows()[pick.season].episodes {
-                Part::Missing => break,
-                Part::Here(_) => {
-                    self.enter(pick.season);
-                    return Some(pick);
-                }
-                // The season a page opens with has none before it.
-                Part::Failed if self.settled.is_none() && self.picks.len() == 1 => break,
-                Part::Failed => drop(self.picks.pop()),
+    /// Goes back from a season that can't be read. Gives the season Play plays from now on and the episode it starts with,
+    /// once: the last one that has any, unless one after it is still being read.
+    pub fn settle(&mut self) -> Option<(usize, Start)> {
+        let rows = self.list.get()?;
+        let row = |visit: &Visit| &rows[visit.season];
+        // The season a page opens with has none before it.
+        while self.trail.len() > 1 {
+            let shown = self.trail.pop_if(|last| row(last).episodes.has_failed());
+            if shown.is_none() {
+                break;
             }
         }
-        None
+        let mut last = self.trail.iter();
+        let last =
+            last.rposition(|visit| row(visit).episodes.is_missing() || row(visit).has_any())?;
+        if row(&self.trail[last]).episodes.is_missing() {
+            return None;
+        }
+        self.trail.drain(..last);
+        let Visit { season, start, .. } = &mut self.trail[0];
+        Some((*season, start.take()?))
     }
 
-    /// The season to read next: the shown one, else the nearest missing one beside the loaded ones, left first. Those are
-    /// read one at a time.
+    /// The viewer picked the shown season, and its episodes are here.
+    pub fn has_come_to_a_pick(&self) -> bool {
+        let shown = self.trail.last().filter(|visit| visit.is_picked);
+        shown.is_some_and(|visit| self.rows()[visit.season].episodes.get().is_some())
+    }
+
+    /// The season to read next: the shown one, else the one Play waits for, else the nearest missing one beside the loaded
+    /// ones, left first. Those are read one at a time.
     pub fn next_read(&self, is_read: impl Fn(&Season) -> bool) -> Option<&Season> {
         let rows = self.rows();
         let shown = &rows[self.shown()?];
-        match &shown.episodes {
-            Part::Missing => return Some(&shown.season),
-            Part::Failed => return None,
-            Part::Here(_) => {}
+        let visited = self.trail.iter().rev().map(|visit| &rows[visit.season]);
+        let mut played = visited.take_while(|row| !row.has_any());
+        if let Some(row) = played.find(|row| row.episodes.is_missing()) {
+            return Some(&row.season);
+        }
+        if shown.episodes.has_failed() {
+            return None;
         }
         if rows.iter().any(|row| is_read(&row.season)) {
             return None;
@@ -169,10 +222,9 @@ impl Seasons {
     }
 
     pub fn episodes_came(&mut self, number: i64, episodes: &[Arc<Episode>]) {
-        for row in self.rows_mut().iter_mut() {
-            if row.season.number == number && row.episodes.is_missing() {
-                row.episodes = Part::Here(episodes.to_vec());
-            }
+        let rows = self.rows_mut().iter_mut();
+        for row in rows.filter(|row| row.season.number == number) {
+            row.put(episodes);
         }
     }
 
@@ -181,6 +233,60 @@ impl Seasons {
         for row in rows.filter(|row| row.season.number == number) {
             row.episodes.fail();
         }
+    }
+
+    /// The numbers of the seasons whose episodes are here.
+    pub fn loaded_numbers(&self) -> Vec<i64> {
+        let loaded = self.rows().iter();
+        let loaded = loaded.filter(|row| row.episodes.get().is_some());
+        let numbers: BTreeSet<i64> = loaded.map(|row| row.season.number).collect();
+        numbers.into_iter().collect()
+    }
+
+    /// Takes the server's new counts and episodes. Every season keeps its place, and one that was dropped since stays so.
+    pub fn take_watched(&mut self, state: &TitleState) {
+        for row in self.rows_mut() {
+            let number = row.season.number;
+            let mut seasons = state.seasons.iter();
+            if let Some(season) = seasons.find(|season| season.number == number) {
+                row.season = season.clone();
+            }
+            let mut episodes = state
+                .episodes
+                .iter()
+                .filter(|(season, _)| *season == number);
+            if let Some((_, episodes)) = episodes.next()
+                && row.episodes.get().is_some()
+            {
+                row.put(episodes);
+            }
+        }
+    }
+
+    /// The card menu marked an episode watched or unwatched. False when it isn't here.
+    pub fn mark(&mut self, id: &str, played: bool) -> bool {
+        for row in self.rows_mut() {
+            if let Some(episode) = row.find(id) {
+                let marked = Arc::new(episode.with_played(played));
+                let before = std::mem::replace(episode, marked);
+                row.before.insert(id.to_owned(), before);
+                return true;
+            }
+        }
+        false
+    }
+
+    /// The server refused that.
+    pub fn restore(&mut self, id: &str) -> bool {
+        for row in self.rows_mut() {
+            if let Some(before) = row.before.remove(id)
+                && let Some(episode) = row.find(id)
+            {
+                *episode = before;
+                return true;
+            }
+        }
+        false
     }
 
     /// The viewer pressed on at an end of the cards: a season there that couldn't be read is wanted again. False when there
@@ -196,7 +302,7 @@ impl Seasons {
             Side::Right => right,
         };
         let row = season.map(|at| &mut self.rows_mut()[at]);
-        let failed = row.filter(|row| matches!(row.episodes, Part::Failed));
+        let failed = row.filter(|row| row.episodes.has_failed());
         failed.map(|row| row.episodes.retry()).is_some()
     }
 
@@ -293,18 +399,24 @@ impl Seasons {
         self.episodes().find(own).or_else(|| playing.next())
     }
 
-    /// Forgets the episodes of the seasons far from the shown one, but for those the page may still go back to and the one
-    /// of `kept`, the episode Play plays.
-    pub fn forget_distant(&mut self, kept: Option<usize>) {
+    /// The season's place and the column in it of the row that plays `id`.
+    pub fn place_of(&self, id: &str) -> Option<(usize, usize)> {
+        let (season, row) = self.playing(id)?;
+        let mut episodes = self.rows()[season].episodes.get()?.iter();
+        let column = episodes.position(|episode| episode.content_id == row.content_id)?;
+        Some((season, column))
+    }
+
+    /// Forgets the episodes of the seasons far from the shown one, but for those the page may still go back to: Play plays
+    /// from one of them.
+    pub fn forget_distant(&mut self) {
         let Some(shown) = self.shown() else {
             return;
         };
         let near = wanted(self.rows().len(), shown);
-        let picked: Vec<usize> = self.picks.iter().map(|pick| pick.season).collect();
-        let settled = self.settled;
+        let visited: Vec<usize> = self.trail.iter().map(|visit| visit.season).collect();
         for (at, row) in self.rows_mut().iter_mut().enumerate() {
-            let is_needed = Some(at) == settled || Some(at) == kept || picked.contains(&at);
-            if !near.contains(&at) && !is_needed {
+            if !near.contains(&at) && !visited.contains(&at) {
                 row.episodes = Part::Missing;
             }
         }

@@ -4,6 +4,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::focus::{CardSpot, Spot};
+use super::returns::Played;
+use crate::catalog::title::Flag;
 use crate::catalog::title_json::SectionKind;
 use crate::dotnet::trim_lower;
 
@@ -31,6 +33,8 @@ pub enum Event {
         message: String,
     },
     Focus(FocusMoved),
+    /// The viewer pressed a direction.
+    Key,
     /// Focus has rested on a season's tab for TM-10's time. A tab is its season's number.
     Rested {
         tab: i64,
@@ -45,6 +49,40 @@ pub enum Event {
     },
     /// "Show Series Info".
     Info,
+    /// A button or a "…" row of the title's.
+    Toggle {
+        flag: Flag,
+    },
+    /// "Mark Season 2 Watched", for the shown season.
+    ToggleSeason,
+    /// The card menu on an episode or another title: these are its flags now, before the server has answered.
+    CardFlags {
+        id: String,
+        watchlist: bool,
+        favorite: bool,
+        played: bool,
+        /// It was marked watched or unwatched: either clears where it would resume.
+        clear_progress: bool,
+    },
+    /// The server refused the last change of this card.
+    CardRestore {
+        id: String,
+    },
+    /// This card was marked watched or unwatched, and the server took it.
+    CardWatched {
+        id: String,
+    },
+    /// An action of C#'s failed: it couldn't start the player, or save a track. Empty: the next one has started.
+    Alert {
+        text: String,
+    },
+    /// The viewer left the page, for another one or for the player.
+    Left,
+    Back {
+        /// Playback, or a write elsewhere, may have changed the title.
+        changed: bool,
+        played: Option<Played>,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
@@ -104,6 +142,11 @@ pub enum Step {
         #[serde(flatten)]
         read: Read,
     },
+    Write {
+        ask: u32,
+        #[serde(flatten)]
+        write: Write,
+    },
     /// The title just brought is in use. C# keeps its own record of these titles and of no others.
     Keep { titles: Vec<String> },
     /// The page's shape while it loads, or its error with Retry.
@@ -146,6 +189,21 @@ pub enum Read {
     },
     /// The settings that say what an episode's card may show.
     Art,
+    /// The title, its play episode and the loaded seasons, after something about them was watched.
+    State {
+        id: String,
+        series: Option<String>,
+        playing: Option<String>,
+        seasons: Vec<i64>,
+    },
+}
+
+/// A flag of the title or of one of its seasons.
+#[derive(Clone, Debug, Serialize)]
+pub struct Write {
+    pub id: String,
+    pub flag: Flag,
+    pub on: bool,
 }
 
 /// How much of the page is drawn. `Top` is the hero and the buttons: a full drawing ends a running slide.
