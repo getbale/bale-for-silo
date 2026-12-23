@@ -1,5 +1,5 @@
-//! The reads of the landing pages (Home, a library's Recommended, For You) as calls of `abi_api.rs`: the requests, and the finished page from
-//! their answers (`BrowseFeed.LoadHomeAsync`, `LoadForYouAsync`).
+//! The reads of the landing pages (Home, a library's Recommended, For You) as calls of `abi_api.rs`: the requests, and
+//! the finished page from their answers (`BrowseFeed.LoadHomeAsync`, `LoadForYouAsync`).
 //!
 //! Every answer has a digest of all the page was built from. The caller sends the digest of the page on screen, and a
 //! read that finds the same again builds no cards.
