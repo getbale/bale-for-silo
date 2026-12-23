@@ -190,6 +190,18 @@ public class ItemCollectionsTests
     }
 
     [Fact]
+    public async Task WithoutTheProfileListAnUnknownMakersCollectionShowsItsCount()
+    {
+        var server = Server(Body([Card("c1", count: 1), Card("shared", source: "user", library: null, creator: "other", count: 1200)]));
+        var (feed, _, seen) = Create(path => path == "/api/v2/profiles" ? null : server(path));
+
+        var row = Assert.IsType<ItemCollectionsRow>(await feed.CollectionsAsync(Detail()));
+
+        Assert.Equal(["1 item", "1,200 items"], row.Cards.Select(card => card.Subtitle));
+        Assert.Contains(seen, request => request.Path == "/api/v2/profiles");
+    }
+
+    [Fact]
     public async Task UnopenableAndRepeatedCardsAndBlankTitlesAreLeftOut()
     {
         var cards = new[]
