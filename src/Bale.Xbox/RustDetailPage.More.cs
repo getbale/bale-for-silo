@@ -1,4 +1,5 @@
 using Bale.Core;
+using Bale.Core.Browse;
 using Bale.Core.Detail;
 using Bale.Xbox.Controls;
 using Bale.Xbox.Services;
@@ -24,7 +25,6 @@ public sealed partial class RustDetailPage
     private DetailMoreAction? _selectorParent;
     private ItemDetail? _selectorDetail;
     private int _trackChoiceRevision;
-    private bool _busy;
 
     /// <summary>DetailPage.PlaybackDetail: a series' Play episode's own detail (never the container's files).</summary>
     private ItemDetail? PlaybackDetail => _detail is { } detail
@@ -192,12 +192,10 @@ public sealed partial class RustDetailPage
                 if (_rust is { } rust) ShowTop(rust);
                 break;
             case DetailMoreAction.ToggleFavorite:
-                _ = ToggleAsync(flags => flags with { IsFavorite = !flags.IsFavorite },
-                    (feed, id, flags) => feed.SetFavoriteAsync(id, flags.IsFavorite));
+                _ = ToggleAsync(CardAction.Favorite);
                 break;
             case DetailMoreAction.ToggleWatched:
-                _ = ToggleAsync(flags => flags with { Played = !flags.Played },
-                    (feed, id, flags) => feed.SetPlayedAsync(id, flags.Played));
+                _ = ToggleAsync(CardAction.Watched);
                 break;
             case DetailMoreAction.ToggleSeasonWatched:
                 _ = ToggleSeasonWatchedAsync();
@@ -280,16 +278,18 @@ public sealed partial class RustDetailPage
         try
         {
             client.Detail.Forget(detail.ContentId);
-            var refreshed = await client.Detail.GetAsync(detail.ContentId);
-            if (revision != _trackChoiceRevision || _detail?.ContentId != owner.ContentId || _rust is not { } current) return;
-            if (owner.PlaysEpisodes)
+            var refreshed = await _writes.ReadAsync(() => client.Detail.GetAsync(detail.ContentId));
+            if (revision != _trackChoiceRevision || _detail is not { } shown || shown.ContentId != owner.ContentId
+                || _rust is not { } current) return;
+            if (shown.PlaysEpisodes)
             {
                 if (_episodeId != detail.ContentId) return;
                 _playDetail = refreshed;
             }
             else
             {
-                _detail = owner with
+                // The title as it is now: its flags may have changed since the pick.
+                _detail = shown with
                 {
                     Versions = refreshed.Versions,
                     PlaybackVariants = refreshed.PlaybackVariants,
@@ -323,56 +323,6 @@ public sealed partial class RustDetailPage
                 automaticAudioTrackOrdinal: automaticAudio, subtitleAutoContext: _subtitleAutoContext,
                 selectedEditionId: selection.EditionId),
         };
-    }
-
-    /// <summary>DetailPage.ToggleAsync for Favorites and Watched: the title's flag on the server, then the page.</summary>
-    private async Task ToggleAsync(Func<ItemFlags, ItemFlags> change, Func<DetailFeed, string, ItemFlags, Task> write)
-    {
-        if (_busy || _detail is not { } detail || Session.Client is not { } client) return;
-        _busy = true;
-        try
-        {
-            var flags = change(detail.Flags);
-            await write(client.Detail, detail.ContentId, flags);
-            if (_detail?.ContentId != detail.ContentId || _rust is not { } rust) return;
-            _detail = _detail with { Flags = flags };
-            Show(rust);
-        }
-        catch (Exception ex)
-        {
-            Log.Error("Rust detail: toggle", ex);
-        }
-        finally
-        {
-            _busy = false;
-        }
-    }
-
-    /// <summary>DetailPage.ToggleSeasonWatchedAsync: one write for the season (the server expands it), then its episodes.</summary>
-    private async Task ToggleSeasonWatchedAsync()
-    {
-        if (_busy || _detail is not { } detail || _shown < 0 || _shown >= _seasons.Count || Session.Client is not { } client) return;
-        var index = _shown;
-        var season = _seasons[index];
-        if (season.ContentId.Length == 0) return;
-        _busy = true;
-        try
-        {
-            await client.Detail.SetPlayedAsync(season.ContentId, !season.Played);
-            if (_detail?.ContentId != detail.ContentId || _rust is not { } rust || _life is not { } life) return;
-            var seasons = await client.Detail.SeasonsAsync(detail.ContentId, life.Token);
-            _seasons = seasons;
-            _episodes.Remove(index);
-            await SelectSeasonAsync(rust, detail, index, firstEpisode: false, life.Token);
-        }
-        catch (Exception ex)
-        {
-            Log.Error("Rust detail: season watched", ex);
-        }
-        finally
-        {
-            _busy = false;
-        }
     }
 }
 

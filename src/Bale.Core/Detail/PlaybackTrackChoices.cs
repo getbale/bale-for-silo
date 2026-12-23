@@ -91,7 +91,7 @@ public sealed partial class DetailFeed
         {
             // Other episode details can contain this series' old effective preference, even after
             // an uncertain write. Do not let the preload cache resurrect it on the next episode.
-            lock (_cacheLock) _cache.Clear();
+            ForgetAll();
             _trackChoiceWrites.Release();
         }
     }

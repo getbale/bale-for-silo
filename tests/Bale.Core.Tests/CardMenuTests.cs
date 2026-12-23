@@ -148,6 +148,39 @@ public class CardMenuTests
     }
 
     [Fact]
+    public async Task AnEpisodesWriteAlsoReadsItsSeriesAgain()
+    {
+        const string series = """{"content_id":"show","type":"series"}""";
+        var handler = new StubHandler().Enqueue(series).Enqueue(HttpStatusCode.NoContent, "").Enqueue(series);
+        var (_, detail) = Feeds(handler);
+        await detail.GetAsync("show");
+        await CardMenu.ToggleAsync(detail, "episode", new(false, false, false), CardAction.Watched);
+        await detail.GetAsync("show");
+        Assert.Equal(3, handler.Requests.Count);
+    }
+
+    [Fact]
+    public void ARefusedToggleLeavesTheRowAsItWas()
+    {
+        MediaCard[] row = [Card("a"), Card("b") with { Flags = new(true, false, false), PositionSeconds = 60 }, Card("c")];
+        var flags = CardMenu.Toggle(row[1].Flags, CardAction.Watched);
+        var toggled = CardMenu.Put(row, CardMenu.Toggled(row[1], flags, CardAction.Watched));
+        Assert.Equal(new[] { "a", "b", "c" }, toggled.Select(card => card.ContentId));
+        Assert.Equal(new ItemFlags(true, false, true), toggled[1].Flags);
+        Assert.Equal(0, toggled[1].PositionSeconds);
+        // The menu's card comes back by its id, also where the row has changed under it.
+        Assert.Equal(row, CardMenu.Put(toggled, row[1]));
+        Assert.Equal(new[] { row[1], row[0] }, CardMenu.Put(new[] { toggled[1], toggled[0] }, row[1]));
+        Assert.Equal(60, CardMenu.Toggled(row[1], flags, CardAction.Favorite).PositionSeconds);
+
+        EpisodeCard Episode(string id) => new(id, 1, 1, id, null, null, null, 45, 0.4, Played: false) { ResumeSeconds = 900 };
+        EpisodeCard[] season = [Episode("e1"), Episode("e2")];
+        var watched = CardMenu.Put(season, season[1].WithPlayed(true));
+        Assert.Equal(new[] { false, true }, watched.Select(episode => episode.Played));
+        Assert.Equal(season, CardMenu.Put(watched, season[1]));
+    }
+
+    [Fact]
     public async Task FailedWritePropagatesWithoutChangingTheSnapshot()
     {
         var handler = new StubHandler().Enqueue(HttpStatusCode.InternalServerError, """{"title":"Write failed","status":500}""");

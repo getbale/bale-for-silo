@@ -10,7 +10,10 @@ using Windows.UI.Xaml.Input;
 
 namespace Bale.Xbox.Services;
 
-/// <summary>Target card for <see cref="RustCardMenuHost"/>: entries, anchor rect, optimistic update and rollback.</summary>
+/// <summary>
+/// Target card for <see cref="RustCardMenuHost"/>: entries, anchor rect, optimistic update and rollback, and what the page
+/// does once the server took the write.
+/// </summary>
 internal sealed record RustCardTarget(
     string ContentId,
     ItemFlags Flags,
@@ -19,7 +22,8 @@ internal sealed record RustCardTarget(
     Action Restore,
     Rect? Anchor,
     Func<CancellationToken, Task<ItemFlags>>? FetchFlags = null,
-    Func<ItemFlags, IReadOnlyList<CardMenuEntry>>? EntriesForFlags = null);
+    Func<ItemFlags, IReadOnlyList<CardMenuEntry>>? EntriesForFlags = null,
+    Action<CardAction>? Written = null);
 
 /// <summary>
 /// Shared Menu/Application/hold-Select card menu host for Rust pages (<see cref="CalendarPage"/>, <see cref="RustGridPage"/>,
@@ -232,6 +236,7 @@ internal sealed class RustCardMenuHost
             var updated = CardMenu.Toggle(target.Flags, action);
             target.Apply(updated, action);
             await CardMenu.ToggleAsync(client.Detail, target.ContentId, target.Flags, action);
+            target.Written?.Invoke(action);
         }
         catch (Exception ex)
         {
