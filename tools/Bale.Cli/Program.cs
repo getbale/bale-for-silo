@@ -345,10 +345,11 @@ switch (command)
                 if (!string.IsNullOrEmpty(version.EditionKey) || !string.IsNullOrEmpty(version.PresentationGroupKey) || !string.IsNullOrEmpty(version.PresentationKind))
                     Console.WriteLine($"    edition={version.EditionKey} group={version.PresentationGroupKey} kind={version.PresentationKind} part={version.PresentationPartIndex}");
                 var audio = version.AudioTracks ?? [];
-                for (var i = 0; i < audio.Count; i++)
+                foreach (var row in PlaybackFormatting.SelectorOptions(PlaybackSelectorKind.Audio, detail, new(version.FileId)))
                 {
+                    if (row.TrackIndex is not { } i) continue;
                     var track = audio[i];
-                    Console.WriteLine($"    audio #{i} codec={track.Codec} lang={track.Language} layout={track.Layout} title=\"{track.Title}\": {PlaybackFormatting.AudioValueLabel(version, i)}");
+                    Console.WriteLine($"    audio #{i} codec={track.Codec} lang={track.Language} layout={track.Layout} title=\"{track.Title}\": {row.Title}, {row.Detail}");
                 }
                 var subtitles = version.SubtitleTracks ?? [];
                 for (var i = 0; i < subtitles.Count; i++)
