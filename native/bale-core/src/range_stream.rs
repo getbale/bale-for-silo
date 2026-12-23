@@ -5,6 +5,9 @@
 //! as they arrive, before the rest of their block. A server without range support gets a single sequential
 //! body that is reopened for backward or far-forward seeks.
 //!
+//! Opening asks for the first block at once, and what else opening the film at its place needs follows as soon as the
+//! film's head tells where it is (resume_ahead.rs).
+//!
 //! A block the player waits for rides out an outage: a failure retries at once, then a transient one
 //! retries with backoff while the outage's retry window lasts, and a later outage after sustained
 //! progress gets a window of its own (retry_window.rs, silo-android `bb59172f8`).
@@ -16,7 +19,7 @@
 use std::io::Read;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use crate::media_fault;
 use crate::retry_window::{Policy, RetryWindow};
@@ -26,6 +29,7 @@ use sequential::Sequential;
 
 mod arriving;
 mod blocks;
+mod resume_ahead;
 mod sequential;
 
 pub const BLOCK_SIZE: u64 = 1024 * 1024;
@@ -209,12 +213,14 @@ impl Shared {
 impl RangeStream {
     /// Opens by asking for the first block. A 206 gives the total length, and its body is that block, still
     /// arriving; a 200 with a length means the server ignores ranges, and its body becomes the sequential reader.
+    /// `place` is where the player will start, zero for the film's start.
     pub fn open(
         url: String,
         headers: Vec<(String, String)>,
         prefetch_blocks: u32,
+        place: Duration,
     ) -> Result<Self, StreamError> {
-        Self::open_with_policy(url, headers, prefetch_blocks, Policy::DIRECT_PLAY)
+        Self::open_with_policy(url, headers, prefetch_blocks, place, Policy::DIRECT_PLAY)
     }
 
     /// [`RangeStream::open`] with another retry window (tests scale it down).
@@ -222,6 +228,7 @@ impl RangeStream {
         url: String,
         headers: Vec<(String, String)>,
         prefetch_blocks: u32,
+        place: Duration,
         policy: Policy,
     ) -> Result<Self, StreamError> {
         let prefetch_blocks =
@@ -286,6 +293,9 @@ impl RangeStream {
             if let Some((block, answer)) = opening {
                 stream.start("bale-range-open", move |shared| {
                     shared.receive_opening(&block, answer);
+                })?;
+                stream.start("bale-range-ahead", move |shared| {
+                    resume_ahead::run(&*shared, BLOCK_SIZE, place);
                 })?;
             }
             for _ in 0..FETCH_SLOTS {

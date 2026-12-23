@@ -7,6 +7,7 @@ use std::sync::{Arc, PoisonError};
 use std::time::{Duration, Instant};
 
 use super::arriving::Arriving;
+use super::resume_ahead::Film;
 use super::{
     Answer, BLOCK_SIZE, Block, Shared, StreamError, body_of, copy_from, lock, micros, range_of,
 };
@@ -16,6 +17,8 @@ const CACHE_CAPACITY: usize = 32;
 const FREE_BLOCKS: usize = 4;
 /// The most taken from the network before readers get it.
 const PIECE: usize = 64 * 1024;
+/// The most blocks one element of a film's head or index may ask for early.
+const EARLY_BLOCKS: u64 = 8;
 
 struct CacheEntry {
     data: Block,
@@ -31,15 +34,21 @@ pub(super) struct State {
     in_flight: HashMap<u64, Arc<Arriving>>,
     /// Blocks waiting for one of the three workers, the next one first.
     queue: VecDeque<(u64, Arc<Arriving>)>,
+    /// Blocks only read to open the film (its head, its index): nothing is fetched after them.
+    quiet: Vec<u64>,
+    /// A read of the first block fetched nothing after it because the block is quiet.
+    held_back: bool,
     /// Full-size block buffers reclaimed from evicted blocks no reader still holds.
     free: Vec<Vec<u8>>,
 }
 
 impl State {
-    /// The first block, which the opening request already asked for.
+    /// The first block, which the opening request already asked for. It is quiet until its head says whether the player
+    /// reads on from it (resume_ahead.rs).
     pub(super) fn opening(block: &Arc<Arriving>) -> State {
         State {
             in_flight: HashMap::from([(0, block.clone())]),
+            quiet: vec![0],
             ..State::default()
         }
     }
@@ -53,6 +62,17 @@ impl State {
             block.fail(StreamError::Disposed);
         }
     }
+}
+
+/// How soon a block is needed.
+#[derive(Clone, Copy, PartialEq)]
+enum Need {
+    /// The player waits for it.
+    Now,
+    /// Opening the film will ask for it.
+    Soon,
+    /// It follows what the player reads.
+    Next,
 }
 
 /// Where a read finds its block.
@@ -196,15 +216,14 @@ impl Shared {
         Ok(self.find_cached(&mut state, index))
     }
 
-    fn start_fetch(&self, state: &mut State, index: u64, ahead: bool) -> Arc<Arriving> {
+    fn start_fetch(&self, state: &mut State, index: u64, need: Need) -> Arc<Arriving> {
         let size = BLOCK_SIZE.min(self.length - index * BLOCK_SIZE);
-        let block = Arriving::new(size as usize, ahead);
+        let block = Arriving::new(size as usize, need != Need::Now);
         state.in_flight.insert(index, block.clone());
-        // What the player waits for goes before what follows its last place.
-        if ahead {
-            state.queue.push_back((index, block.clone()));
-        } else {
-            state.queue.push_front((index, block.clone()));
+        // What the player waits for, or will at once, goes before what follows its last place.
+        match need {
+            Need::Now | Need::Soon => state.queue.push_front((index, block.clone())),
+            Need::Next => state.queue.push_back((index, block.clone())),
         }
         self.work.notify_one();
         block
@@ -215,10 +234,18 @@ impl Shared {
         if self.is_disposed() {
             return;
         }
+        if state.quiet.contains(&index) {
+            state.held_back |= index == 0;
+            return;
+        }
+        if index > 0 {
+            // The film is open and plays.
+            state.quiet.clear();
+        }
         let last = (index + self.prefetch_blocks).min(self.last_block());
         for next in index + 1..=last {
             if !state.cache.contains_key(&next) && !state.in_flight.contains_key(&next) {
-                self.start_fetch(&mut state, next, true);
+                self.start_fetch(&mut state, next, Need::Next);
             }
         }
     }
@@ -240,7 +267,7 @@ impl Shared {
                 }
                 existing
             }
-            None => self.start_fetch(&mut state, index, false),
+            None => self.start_fetch(&mut state, index, Need::Now),
         };
         // Marked under the lock its end takes too: it is either read while it arrives or a prefetch hit later.
         let first_use = block.mark_read();
@@ -455,6 +482,82 @@ impl Shared {
             Err(error) => {
                 let memory = block.fail(error);
                 Self::recycle(&mut state, memory);
+            }
+        }
+    }
+}
+
+/// The film for [`super::resume_ahead`], whose reads count nowhere and start no fetch.
+impl Film for Shared {
+    fn length(&self) -> u64 {
+        self.length
+    }
+
+    fn read(&self, position: u64, buffer: &mut [u8]) -> usize {
+        let mut copied = 0;
+        while copied < buffer.len() {
+            let (index, offset) = place(position + copied as u64);
+            let (ready, arriving) = {
+                let state = lock(&self.state);
+                let ready = state.cache.get(&index).map(|entry| entry.data.clone());
+                (ready, state.in_flight.get(&index).cloned())
+            };
+            let rest = &mut buffer[copied..];
+            let count = match (ready, arriving) {
+                (Some(block), _) => copy_from(&block, offset, rest),
+                (None, Some(block)) => block.copy(offset, rest).unwrap_or(0),
+                (None, None) => 0,
+            };
+            if count == 0 {
+                break;
+            }
+            copied += count;
+        }
+        copied
+    }
+
+    fn want(&self, from: u64, to: u64) {
+        self.fetch_early(from, to, EARLY_BLOCKS, true);
+    }
+
+    fn want_place(&self, from: u64, to: u64) {
+        self.fetch_early(from, to, 1 + self.prefetch_blocks, false);
+    }
+
+    fn read_on(&self) {
+        let held_back = {
+            let mut state = lock(&self.state);
+            state.quiet.retain(|block| *block != 0);
+            std::mem::take(&mut state.held_back)
+        };
+        if held_back {
+            self.prefetch_following(0);
+        }
+    }
+}
+
+impl Shared {
+    /// Fetches the blocks of `from..to`, `most` of them, before any other.
+    fn fetch_early(&self, from: u64, to: u64, most: u64, quiet: bool) {
+        let to = to.min(self.length);
+        if from >= to {
+            return;
+        }
+        let first = from / BLOCK_SIZE;
+        let last = ((to - 1) / BLOCK_SIZE).min(first + most - 1);
+        let mut state = lock(&self.state);
+        if self.is_disposed() {
+            return;
+        }
+        for index in (first..=last).rev() {
+            if !quiet {
+                state.quiet.retain(|block| *block != index);
+            }
+            if !state.cache.contains_key(&index) && !state.in_flight.contains_key(&index) {
+                if quiet {
+                    state.quiet.push(index);
+                }
+                self.start_fetch(&mut state, index, Need::Soon);
             }
         }
     }

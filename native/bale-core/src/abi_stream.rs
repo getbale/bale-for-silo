@@ -8,8 +8,8 @@
 //! `bale_core_range_winrt` holds its own reference, so it outlives the handle safely.
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
-
 use std::sync::Arc;
+use std::time::Duration;
 
 use crate::range_stream::{RangeStats, RangeStream, StreamError};
 
@@ -36,7 +36,8 @@ fn headers(json: &[u8]) -> Option<Vec<(String, String)>> {
     serde_json::from_slice(json).ok()
 }
 
-/// Opens a stream: an open-ended range request, then three fetch workers when ranges are supported.
+/// Opens a stream by asking for its first block, then three fetch workers when ranges are supported. What a film
+/// needs to start at `start_seconds` (0: its start) is fetched ahead.
 ///
 /// # Safety
 /// `url` and `headers_json` point to readable UTF-8 bytes of the given lengths (headers as
@@ -48,6 +49,7 @@ pub unsafe extern "C" fn bale_core_range_open(
     headers_json: *const u8,
     headers_len: usize,
     prefetch_blocks: u32,
+    start_seconds: f64,
     out_handle: *mut *mut RangeStream,
     out_length: *mut u64,
     out_supports_ranges: *mut u8,
@@ -65,8 +67,9 @@ pub unsafe extern "C" fn bale_core_range_open(
         return INVALID;
     };
     let url = url.to_owned();
+    let place = Duration::try_from_secs_f64(start_seconds).unwrap_or_default();
     match catch_unwind(AssertUnwindSafe(|| {
-        RangeStream::open(url, headers, prefetch_blocks)
+        RangeStream::open(url, headers, prefetch_blocks, place)
     })) {
         Ok(Ok(stream)) => {
             // SAFETY: checked non-null; the caller guarantees they are writable.

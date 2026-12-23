@@ -316,10 +316,10 @@ public sealed partial class PlayerPage
 #if DEBUG_SERVER
                 var prefetch = media.Route.UseFfmpeg ? attempt.FfmpegTuning.Prefetch ?? RustRangeStream.DefaultPrefetchBlocks
                     : RustRangeStream.DefaultPrefetchBlocks;
-                media.Stream = await OpenStepAsync(transport.OpenNativeStreamAsync(media.Token, prefetch), media.Token);
+                media.Stream = await OpenStepAsync(transport.OpenNativeStreamAsync(media.Token, prefetch, playerStart), media.Token);
 #else
                 // Rust reads (docs/rust-port.md, slice 7) never wait on the GC.
-                media.Stream = await OpenStepAsync(transport.OpenNativeStreamAsync(media.Token), media.Token);
+                media.Stream = await OpenStepAsync(transport.OpenNativeStreamAsync(media.Token, startSeconds: playerStart), media.Token);
 #endif
             }
             media.Token.ThrowIfCancellationRequested();
