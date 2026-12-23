@@ -52,7 +52,7 @@
 //! section is, so that a late one above it doesn't cost it its focus and scroll; and `accessible_count` to a season tab.
 //! ABI 61 makes the text of the Detail page's events 1 and 3 say what they are about, and adds `number` to a season tab;
 //! events 7 (Select on a season tab) and 8 (a press at the end of the episodes); the shape of a loading page's skeleton;
-//! and `loading` to a section, the episodes of a title whose seasons aren't known yet.
+//! and to a section `loading`, the episodes of a title whose seasons aren't known yet, and `empty`, a season without any.
 
 //! ## The grid pages (ABI 4, unchanged in 5)
 //!
@@ -193,7 +193,8 @@
 //!   page loads draws the skeleton again; any other text is E_INVALIDARG.
 //! - ABI 61: a section with `"loading": true` and no tabs, cards or skeletons is the episodes before their seasons are
 //!   known: the "series" skeleton's pill and cards, in the same places, where the tabs and the cards then come. It has
-//!   no heading and takes no focus.
+//!   no heading and takes no focus. A section with `"empty": text`, tabs and no cards says the text where its cards would
+//!   start (and shows no skeleton cards); the row keeps its height and only its tabs take focus.
 //! - `bale_ui_detail_picture(handle, key, path, cached)` as the grid's; `bale_ui_detail_focus_action(handle, index)`.
 //! - ABI 9: `bale_ui_detail_set_top(handle, json)`: the hero and the actions alone, from `bale_ui_detail_set`'s shape
 //!   (its sections ignored); a section's "remember_slot" puts the remembered card in that visible slot once, and

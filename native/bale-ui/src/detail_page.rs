@@ -269,6 +269,8 @@ pub struct Section {
     /// The episodes of a title whose seasons aren't known yet, without tabs, cards or skeleton cards:
     /// [`crate::detail_loading::episodes`] stand in their places, and take no focus.
     pub awaited: bool,
+    /// What a season without episodes says where its cards would start (PM-Series-9): a section with tabs and no cards.
+    pub empty: Option<String>,
 }
 
 /// A late supporting row can move the rows after it. Match each old view at most once,

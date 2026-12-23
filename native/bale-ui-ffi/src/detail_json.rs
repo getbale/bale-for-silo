@@ -36,10 +36,18 @@ pub fn section(json: &Value, cards: Vec<SectionCard>) -> Option<Section> {
             index("skeletons_after").unwrap_or(0),
         ),
         awaited: false,
+        empty: None,
     };
     // Once it has anything of its own to show, `loading` says nothing more.
     if flag(json, "loading") && !section.shown() && !section.has_placeholders() {
         (section.awaited, section.shape) = (true, SectionShape::Wide);
+    }
+    // The text of a picked season without episodes, in the place its cards and any skeleton cards would have.
+    if section.cards.is_empty() && !section.tabs.is_empty() {
+        section.empty = text("empty").map(str::to_owned);
+        if section.empty.is_some() {
+            section.skeletons = (0, 0);
+        }
     }
     Some(section)
 }
@@ -100,6 +108,10 @@ pub fn event_text(subject: &Subject) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ui::detail::Detail;
+    use ui::detail_rows::{model_section, rail_height};
+    use ui::input::Action;
+    use ui::layout::{Layout, XBOX};
 
     /// The C# side reads the same file (RustDetailSubjectTests).
     #[test]
@@ -182,6 +194,7 @@ mod tests {
                 remember_slot: Some(1),
                 skeletons: (4, 5),
                 awaited: false,
+                empty: None,
             })
         );
         let bare = Section {
@@ -224,6 +237,47 @@ mod tests {
             assert!(!section.awaited);
             assert_eq!(section.shape, SectionShape::Poster);
         }
+    }
+
+    #[test]
+    fn an_empty_season_says_so_and_down_goes_past_it() {
+        let season = |more: Value, cards: usize| {
+            let mut json = json!({"kind": "episodes", "title": "Episodes", "shape": "wide",
+                "tabs": [{"name": "Season 1"}, {"name": "Season 2"}], "selected": 1, "empty": "No episodes available"});
+            let members = more.as_object().unwrap().clone();
+            json.as_object_mut().unwrap().extend(members);
+            section(&json, vec![SectionCard::default(); cards]).unwrap()
+        };
+        let empty = season(json!({}), 0);
+        assert_eq!(empty.empty.as_deref(), Some("No episodes available"));
+        assert_eq!((empty.stops(), empty.awaited), (0, false));
+        // The text is the season's own: no skeleton cards of a neighbour under it.
+        let neighbour = season(json!({"skeletons_after": 8}), 0);
+        assert_eq!(
+            (neighbour.empty, neighbour.skeletons),
+            (empty.empty.clone(), (0, 0))
+        );
+        // Episodes, or no tabs: no text.
+        assert_eq!(season(json!({}), 3).empty, None);
+        assert_eq!(season(json!({"tabs": []}), 0).empty, None);
+
+        // The tabs take focus, the text doesn't.
+        let layout = Layout::new(XBOX);
+        let cast = section(
+            &json!({"kind": "cast", "title": "Cast", "shape": "cast"}),
+            vec![SectionCard::default(); 3],
+        );
+        let rows =
+            [empty, cast.unwrap()].map(|s| model_section(&layout, &s, rail_height(&layout, &s)));
+        let mut page = Detail::new(198.5, 242.0);
+        page.set_actions(&["play"]);
+        page.set_sections(&rows);
+        page.press(Action::Down, false);
+        assert_eq!(page.tab(), Some((0, 1)));
+        page.press(Action::Down, false);
+        assert_eq!(page.card(), Some((1, 0)));
+        page.press(Action::Up, false);
+        assert_eq!(page.tab(), Some((0, 1)));
     }
 
     #[test]

@@ -47,7 +47,7 @@ pub use crate::detail_page::{
     ActionItem, ActionKind, SeasonTab, Section, SectionCard, SectionShape, lead,
 };
 use crate::detail_page::{LogoDecode, LogoWait, focusable_kinds};
-use crate::detail_rows::{art_top, card_left, model_section, slots, tab_height};
+use crate::detail_rows::{art_top, card_left, model_section, rail_height, slots, tab_height};
 use crate::input::Action;
 use crate::layout::{Layout, XBOX, color, scale_for, timing};
 use crate::log;
@@ -167,6 +167,8 @@ struct SectionView {
     _facts: Vec<Drawn>,
     /// The episodes' season tabs, in place of the heading.
     tabs: Option<TabRow>,
+    /// What a season without episodes says in their place.
+    empty: Option<Drawn>,
 }
 
 struct Scene {
@@ -259,11 +261,7 @@ fn section_height(gfx: &Graphics, layout: &Layout, section: &Section) -> f32 {
                 .sum();
             layout.heading.line + layout.gap_m + rows
         }
-        SectionShape::Cast => layout.row_height(&layout.cast) + layout.caption.line,
-        shape => {
-            layout.row_height(slots(layout, shape)) - layout.heading_to_art
-                + art_top(layout, section)
-        }
+        _ => rail_height(layout, section),
     }
 }
 
@@ -1531,6 +1529,14 @@ impl DetailView {
                     .with("ink", true),
                 );
             }
+            if let Some(Ok(empty)) = view.empty.as_ref().map(Drawn::rect) {
+                let rect = Rect::from_px(empty, scale, (0.0, y));
+                screen.push(
+                    Item::new(format!("{id}-empty"), "text", "no episodes", rect)
+                        .with("in", id.as_str())
+                        .with("edge", "left"),
+                );
+            }
             if section.shape == SectionShape::Facts {
                 let top = layout.heading.line + layout.gap_m;
                 let block = Rect::new(
@@ -1652,7 +1658,8 @@ fn set_card_focus(gfx: &Graphics, motion: &Motion, card: &CardKind, focused: boo
 }
 
 /// A section's heading (with its count after one S gap, body size, tertiary) or its season tabs (`tabs`: the ones it
-/// had), its strip and its rings; placeholders for what it waits for, under the page's light.
+/// had), its strip and its rings; placeholders for what it waits for, under the page's light, or the text of a season
+/// without episodes.
 fn section_view(
     gfx: &Graphics,
     layout: &Layout,
@@ -1740,6 +1747,23 @@ fn section_view(
         )?;
         strip.Children()?.InsertAtBottom(&tile)?;
     }
+    let empty = match &data.empty {
+        Some(text) => {
+            let (left, right) = (px(layout.content_left), px(layout.content_right));
+            let drawn = gfx.text(&one_line(
+                text,
+                Font::Regular,
+                layout.body.size * scale,
+                px(layout.body.line),
+                color::SECONDARY,
+                right - left,
+            ))?;
+            drawn.place(left, px(art_top(layout, data)))?;
+            visual.Children()?.InsertAtTop(&drawn.visual)?;
+            Some(drawn)
+        }
+        None => None,
+    };
     let (glow, facts) = if data.shape == SectionShape::Facts {
         let (glow, hairlines, facts) = facts_block(gfx, layout, scale, &data.facts)?;
         visual.Children()?.InsertAtBottom(&glow)?;
@@ -1764,6 +1788,7 @@ fn section_view(
         glow,
         _facts: facts,
         tabs,
+        empty,
     })
 }
 

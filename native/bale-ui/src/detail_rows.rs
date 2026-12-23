@@ -24,6 +24,17 @@ pub fn art_top(layout: &Layout, section: &Section) -> f32 {
     }
 }
 
+/// A rail's height from its top to the end of its captions (cast: the role line too). A season without episodes, or with
+/// none here yet, is as high as one with them.
+pub fn rail_height(layout: &Layout, section: &Section) -> f32 {
+    let row = layout.row_height(slots(layout, section.shape));
+    if section.shape == SectionShape::Cast {
+        row + layout.caption.line
+    } else {
+        row - layout.heading_to_art + art_top(layout, section)
+    }
+}
+
 /// Where card `column` of a row starts while the row isn't scrolled.
 pub fn card_left(slots: &Slots, column: f32) -> f32 {
     slots.left + column * slots.pitch
@@ -77,6 +88,36 @@ mod tests {
             ..Section::default()
         };
         assert_eq!(art_top(&layout, &awaited), art_top(&layout, &section));
+    }
+
+    #[test]
+    fn a_season_is_as_high_without_episodes_as_with_them() {
+        let layout = Layout::new(XBOX);
+        let season = |cards: usize, empty: Option<&str>| Section {
+            shape: SectionShape::Wide,
+            tabs: vec![SeasonTab::default()],
+            cards: vec![SectionCard::default(); cards],
+            empty: empty.map(str::to_owned),
+            ..Section::default()
+        };
+        let full = rail_height(&layout, &season(9, None));
+        assert_eq!(rail_height(&layout, &season(0, Some("No episodes"))), full);
+        assert_eq!(rail_height(&layout, &season(0, None)), full);
+        let awaited = Section {
+            shape: SectionShape::Wide,
+            awaited: true,
+            ..Section::default()
+        };
+        assert_eq!(rail_height(&layout, &awaited), full);
+        // The other rows are a landing's, the cast a role line higher.
+        let row = |shape| Section {
+            shape,
+            ..Section::default()
+        };
+        let posters = rail_height(&layout, &row(SectionShape::Poster));
+        assert_eq!(posters, layout.row_height(&layout.poster));
+        let cast = rail_height(&layout, &row(SectionShape::Cast));
+        assert_eq!(cast, layout.row_height(&layout.cast) + layout.caption.line);
     }
 
     #[test]
