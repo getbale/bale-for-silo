@@ -2,6 +2,8 @@
 //! resolved them (ui-tokens.md §2.3 rule 5), placed as Bale's XAML `CardOverlayLayer` places them. Plain Rust: the
 //! backend measures each badge's text and draws what this says.
 
+use crate::layout::Layout;
+
 /// A focused caption that doesn't fit scrolls, as Bale's XAML cards do (Bale.Core `CaptionScroll`, Xbox
 /// `CardCaptionScroll`): after [`CAPTION_START_DELAY`] it moves left at [`CAPTION_SPEED`] until its end shows, rests
 /// [`CAPTION_END_REST`], then moves on until the copy [`CAPTION_GAP`] behind it is where it started, and repeats.
@@ -48,6 +50,40 @@ pub fn caption_scroll(title: f32, viewport: f32, scale: f32) -> Option<CaptionSc
         after_rest: at_end + CAPTION_END_REST,
         duration: repeat / speed + CAPTION_END_REST,
     })
+}
+
+/// Where a line of text `drawn` wide goes when it is centred on a photo `side` wide, and its room to scroll in: from
+/// there to the end of the text's box, `room` wide and centred on the photo too.
+pub fn centred_line(side: f32, room: f32, drawn: f32) -> (f32, f32) {
+    let left = ((side - drawn) / 2.0).round();
+    (left, ((side + room) / 2.0).round() - left)
+}
+
+/// A mark in a circle on a wide card of the title page (ui-components.md B.4, decision 47).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mark {
+    /// A watched episode: the posters' green check, in the top-right corner.
+    Watched,
+    /// A trailer: the play sign, in the middle.
+    Play,
+}
+
+impl Mark {
+    /// On a card `width` x `height`: its circle's left, top and side, and its icon's side, in epx.
+    pub fn place(self, layout: &Layout, (width, height): (f32, f32)) -> ([f32; 3], f32) {
+        match self {
+            Self::Watched => {
+                let side = layout.watch_badge;
+                let left = width - layout.gap_m - side;
+                ([left, layout.gap_m, side], layout.body.size)
+            }
+            Self::Play => {
+                let side = layout.play_sign;
+                let at = |length: f32| (length - side) / 2.0;
+                ([at(width), at(height), side], layout.play_sign_icon)
+            }
+        }
+    }
 }
 
 /// Where a badge sits on a card (the server's overlay positions).
@@ -105,7 +141,16 @@ pub struct Face {
     pub watched: bool,
     /// The watch-status corner of a series with episodes left (not played).
     pub episodes_left: Option<u32>,
+    /// The title page's mark on a wide card; none elsewhere.
+    pub mark: Option<Mark>,
     pub badges: Vec<Badge>,
+}
+
+impl Face {
+    /// The share its progress bar shows; a watched episode has no bar, also when a position is saved.
+    pub fn bar(&self) -> Option<f32> {
+        self.progress.filter(|_| self.mark != Some(Mark::Watched))
+    }
 }
 
 /// Where the badges of a card go, in epx from the art's top left. `None`: no room left for that badge.
@@ -294,7 +339,47 @@ fn band(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::layout::XBOX;
     use BadgePosition::*;
+
+    /// Decision 47, on the episode rail's 201 x 113 epx card.
+    #[test]
+    fn a_wide_cards_mark_has_its_place_and_size_from_the_tokens() {
+        let layout = Layout::new(XBOX);
+        let card = (layout.wide.width, layout.wide.height);
+        // 20 across, one gap M (16) from the top and the right, the check at the body size.
+        assert_eq!(
+            Mark::Watched.place(&layout, card),
+            ([165.0, 16.0, 20.0], 12.0)
+        );
+        // 30 across in the middle, the triangle 14.
+        assert_eq!(Mark::Play.place(&layout, card), ([85.5, 41.5, 30.0], 14.0));
+    }
+
+    #[test]
+    fn a_watched_episode_has_no_progress_bar_even_with_a_saved_position() {
+        let face = |mark| Face {
+            progress: Some(0.4),
+            watched: true,
+            mark,
+            ..Face::default()
+        };
+        assert_eq!(face(Some(Mark::Watched)).bar(), None);
+        // The progress rows on Home and the libraries keep theirs, and so does a trailer.
+        assert_eq!(face(None).bar(), Some(0.4));
+        assert_eq!(face(Some(Mark::Play)).bar(), Some(0.4));
+    }
+
+    #[test]
+    fn a_cut_centred_name_scrolls_from_its_own_left_to_the_end_of_the_texts_width() {
+        // The photo is 184 px wide, its text's box 185: a name cut at 181 px starts 2 px in.
+        let (left, room) = centred_line(184.0, 185.0, 181.0);
+        assert_eq!((left, left + room), (2.0, 185.0));
+        // At the end of the scroll the name's end is the box's end.
+        let scroll = caption_scroll(300.0, room, 2.0).unwrap();
+        assert_eq!(left + 300.0 - scroll.overflow, 185.0);
+        assert_eq!(centred_line(184.0, 185.0, 60.0).0, 62.0);
+    }
 
     // The server default on Bale's poster (ui-tokens §2.3 rule 5): Classic.
     const CLASSIC: BadgeStyle = BadgeStyle {

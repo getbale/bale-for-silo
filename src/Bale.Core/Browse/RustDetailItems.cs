@@ -57,6 +57,9 @@ public sealed record RustDetailSection(string Title, string? Count, string Shape
     /// <summary>The last card is the Explore all card (a collection's preview).</summary>
     public bool EndsWithExploreAll { get; init; }
 
+    /// <summary>Every card carries the play sign (the trailers; ui-components.md "Play sign").</summary>
+    public bool PlaySign { get; init; }
+
     /// <summary>Sent to bale_ui: it has stops, or season tabs (a season still loading).</summary>
     public bool Shown => Stops > 0 || Tabs.Count > 0;
 }
@@ -138,12 +141,15 @@ public static class RustDetailItems
         return new("Cast & Crew", Count(cards.Count), "cast", cards, members.Select(member => member.Role ?? string.Empty).ToList());
     }
 
-    /// <summary>DetailPage.ShowSupportingSections: Trailers &amp; More as wide cards, keyed by the trailer's key, with its count.</summary>
+    /// <summary>
+    /// DetailPage.ShowSupportingSections: Trailers &amp; More as wide cards with the play sign, keyed by the trailer's key,
+    /// with its count.
+    /// </summary>
     public static RustDetailSection Trailers(ItemDetail detail)
     {
         var cards = detail.Trailers.Select(card => new RustGridItem(card.Key, card.Title, card.Title, card.ThumbnailUrl?.ToString(),
             null, false, null, Array.Empty<RustGridBadge>())).ToList();
-        return new("Trailers & More", Count(cards.Count), "wide", cards, Array.Empty<string>());
+        return new("Trailers & More", Count(cards.Count), "wide", cards, Array.Empty<string>()) { PlaySign = true };
     }
 
     /// <summary>
@@ -295,6 +301,7 @@ public static class RustDetailItems
                 if (section.Count is { } count) json.WriteString("count", count);
                 else json.WriteNull("count");
                 json.WriteString("shape", section.Shape);
+                if (section.PlaySign) json.WriteBoolean("play_sign", true);
                 json.WriteStartArray("cards");
                 for (var i = 0; i < section.Cards.Count; i++)
                 {

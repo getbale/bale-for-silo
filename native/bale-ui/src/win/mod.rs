@@ -6,6 +6,7 @@ pub mod backbar;
 pub mod calendar;
 pub mod calendar_day;
 pub mod calendar_picker;
+mod caption;
 mod card;
 pub mod detail;
 pub mod dialog;

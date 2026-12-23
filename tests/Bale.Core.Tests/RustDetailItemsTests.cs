@@ -173,6 +173,32 @@ public class RustDetailItemsTests
             string.Join(' ', RustDetailItems.Supporting(detail, null, [], _ => []).Select(entry => entry.Kind)));
     }
 
+    /// <summary>Each section's heading in the page's JSON, and its <paramref name="field"/> when it has one.</summary>
+    private static IEnumerable<(string? Title, string? Value)> SectionField(IReadOnlyList<RustDetailSection> sections, string field)
+    {
+        using var json = JsonDocument.Parse(RustDetailItems.Json(RustDetailItems.Hero(Movie(), ""), [], sections, null,
+            CardOverlayPreset.Classic));
+        return json.RootElement.GetProperty("sections").EnumerateArray().Select(section =>
+            (section.GetProperty("title").GetString(), section.TryGetProperty(field, out var value) ? value.ToString() : null)).ToList();
+    }
+
+    private static List<RustDetailSection> AllRows()
+    {
+        var detail = Movie(null, false, new CastMember("Ann", null, null)) with
+        {
+            Trailers = [new TrailerCard("t", "Teaser", null, null, new RemoteVideoSource("YouTube", "k"))],
+            Details = [new DetailFact("Studio", "B")],
+        };
+        return RustDetailItems.Supporting(detail, Collections(null), [Card("r")], _ => []).Select(entry => entry.Section).ToList();
+    }
+
+    [Fact]
+    public void OnlyTheTrailersCarryThePlaySign()
+    {
+        Assert.Equal([("Cast & Crew", null), ("Trailers & More", "True"), (ItemCollectionsRow.AlsoInTitle, null),
+            (Movie().SimilarTitle, null), ("Details", null)], SectionField(AllRows(), "play_sign"));
+    }
+
     [Fact]
     public void AFocusWhoseSectionIsMissingOrShorterIsNone()
     {

@@ -2,32 +2,26 @@
 //! arrives, the progress bar, the watch-status corner, Silo's badges and the one-line caption; and the focus ring that
 //! moves between cards.
 
-use std::cell::RefCell;
-use std::time::Duration;
-
-use windows::UI::Composition::{
-    AnimationIterationBehavior, CompositionClip, ContainerVisual, InsetClip, ShapeVisual,
-    SpriteVisual,
-};
-use windows_core::{Interface, Result, h};
+use windows::UI::Composition::{ContainerVisual, ShapeVisual};
+use windows_core::{Interface, Result};
 use windows_numerics::Vector2;
 
+use super::caption::Caption;
 use super::gfx::{Drawn, Graphics, point};
 use super::motion::Motion;
 use super::text::{Font, Text};
-use crate::card::{
-    BadgeStyle, CAPTION_START_DELAY, CaptionScroll, Face, badge_limit, caption_scroll, place_badges,
-};
-use crate::icon::Icon;
+use crate::card::{BadgeStyle, Face, Mark, badge_limit, place_badges};
+use crate::icon::{Glyph, Icon};
 use crate::layout::{Layout, Slots, color, timing};
 use crate::trueline::{CardParts, Rect};
 
-/// The watch-status corner's look, as Bale's XAML card draws it (Themes/MediaCards.xaml).
+/// The marks' look: the watch-status corner as Bale's XAML card draws it (Themes/MediaCards.xaml), and the play sign.
 mod status {
     pub const WATCHED: u32 = 0xFF00_BC7D;
     pub const WATCHED_EDGE: u32 = 0x59FF_FFFF;
     pub const LEFT: u32 = 0xA600_0000;
     pub const LEFT_EDGE: u32 = 0x33FF_FFFF;
+    pub const PLAY: u32 = 0x8C00_0000;
     /// A band's separator and scrim.
     pub const SEPARATOR: u32 = 0x40FF_FFFF;
     pub const SCRIM: u32 = 0xBF00_0000;
@@ -37,13 +31,7 @@ pub struct CardView {
     pub visual: ContainerVisual,
     pub art: ContainerVisual,
     picture: Option<Drawn>,
-    caption: Drawn,
-    /// The caption's text and box, for its scroll.
-    title: String,
-    caption_box: CaptionBox,
-    /// How the caption scrolls while focused; `None` when it fits.
-    scroll: Option<CaptionScroll>,
-    scrolling: RefCell<Option<Scrolling>>,
+    caption: Caption,
     /// The picture asked for and not shown yet.
     pub request: Option<u64>,
     /// Badge texts and icons: their surfaces live as long as the card.
@@ -53,27 +41,12 @@ pub struct CardView {
     badges_at: Vec<BadgeAt>,
     /// The watch-status corner's box and its mark, and whether the mark is text (a count) or the check.
     status_at: Option<(BadgeAt, bool)>,
+    /// The play sign's circle and its triangle.
+    play_at: Option<BadgeAt>,
 }
 
-/// A badge's box and its label's, in pixels on the art.
+/// A badge's box and its label's, or a mark's circle and its icon's, in pixels on the art.
 type BadgeAt = ([f32; 4], [f32; 4]);
-
-/// Where the caption is drawn, in pixels, and its type.
-#[derive(Clone, Copy)]
-struct CaptionBox {
-    top: f32,
-    width: f32,
-    size: f32,
-    line: f32,
-}
-
-/// A focused caption's scroll: two copies of the whole title in a clip over the caption, and the clip hiding the cut one.
-struct Scrolling {
-    clip: ContainerVisual,
-    _title: Drawn,
-    _copy: SpriteVisual,
-    hide: InsetClip,
-}
 
 impl CardView {
     /// A card of `slots`' size; `badges`: the overlay sizes, when the page shows badges.
@@ -97,7 +70,7 @@ impl CardView {
         let parts = art.Children()?;
         parts.InsertAtBottom(&gfx.fill(color::PANEL, width, height)?)?;
         let mut progress_at = None;
-        if let Some(progress) = face.progress {
+        if let Some(progress) = face.bar() {
             let inset = px(layout.gap_m);
             let (track, bar) = (width - 2.0 * inset, px(layout.progress_height));
             let top = crate::layout::progress_bar_top(height, inset, bar);
@@ -125,37 +98,45 @@ impl CardView {
                 (&mut marks, &mut badges_at),
             )?;
         }
-        let mut status_at = None;
-        if slots.height >= slots.width {
+        let (mut status_at, mut play_at) = (None, None);
+        if let Some(mark) = face.mark {
+            let at = draw_mark(gfx, &art, layout, scale, slots, mark, &mut marks)?;
+            match mark {
+                Mark::Watched => status_at = Some((at, false)),
+                Mark::Play => play_at = Some(at),
+            }
+        } else if slots.height >= slots.width {
             status_at = draw_status(gfx, &art, scale, slots.width, face, &mut marks)?;
         }
         visual.Children()?.InsertAtTop(&art)?;
-        let caption_box = CaptionBox {
-            top: height + px(layout.gap_s),
-            width,
+        let style = Text {
+            text: "",
+            font: Font::Regular,
             size: layout.body.size * scale,
             line: px(layout.body.line),
+            color: color::PRIMARY,
+            max_width: width,
+            max_lines: 1,
+            spacing: 0.0,
         };
-        let text = caption_text(&face.title, &caption_box, width);
-        let caption = gfx.text(&text)?;
-        caption.place(0.0, caption_box.top)?;
-        let scroll = caption_scroll(gfx.text_width(&text)?, width, scale);
-        caption.visual.SetOpacity(color::TERTIARY_OPACITY)?;
-        visual.Children()?.InsertAtTop(&caption.visual)?;
+        let line = gfx.text(&Text {
+            text: &face.title,
+            ..style
+        })?;
+        let at = (0.0, height + px(layout.gap_s));
+        let caption = Caption::new(gfx, scale, (&face.title, style), line, at, width)?;
+        visual.Children()?.InsertAtTop(&caption.line.visual)?;
         Ok(Self {
             visual,
             art,
             picture: None,
             caption,
-            title: face.title.clone(),
-            caption_box,
-            scroll,
-            scrolling: RefCell::new(None),
             request: None,
             _marks: marks,
             progress_at,
             badges_at,
             status_at,
+            play_at,
         })
     }
 
@@ -172,7 +153,7 @@ impl CardView {
         Ok(CardParts {
             art,
             corner: slots.radius,
-            caption: Some(at(self.caption.rect()?)),
+            caption: Some(at(self.caption.line.rect()?)),
             progress: self.progress_at.map(at),
             badges: self
                 .badges_at
@@ -181,6 +162,9 @@ impl CardView {
                 .collect(),
             ring: ring.map(|r| Rect::new(art.x - r, art.y - r, art.w + 2.0 * r, art.h + 2.0 * r)),
             status: self.status_at.map(|((b, l), text)| (at(b), at(l), text)),
+            play: self
+                .play_at
+                .map(|(circle, triangle)| (at(circle), at(triangle))),
             bleed: false,
         })
     }
@@ -221,96 +205,7 @@ impl CardView {
     /// The caption bright (focused) or at rest; a focused caption that doesn't fit scrolls. Calling it again with the
     /// same `focused` changes nothing.
     pub fn set_focused(&self, gfx: &Graphics, motion: &Motion, focused: bool) -> Result<()> {
-        let to = if focused {
-            1.0
-        } else {
-            color::TERTIARY_OPACITY
-        };
-        motion.fade(&self.caption.visual.cast()?, to, timing::FOCUS)?;
-        if focused {
-            if self.scrolling.borrow().is_none()
-                && let Some(scroll) = self.scroll
-            {
-                let started = self.start_scroll(gfx, &scroll)?;
-                *self.scrolling.borrow_mut() = Some(started);
-            }
-        } else if let Some(scrolling) = self.scrolling.borrow_mut().take() {
-            self.visual.Children()?.Remove(&scrolling.clip)?;
-            scrolling.hide.StopAnimation(h!("RightInset"))?;
-            self.caption.visual.SetClip(None::<&CompositionClip>)?;
-        }
-        Ok(())
-    }
-
-    // As CardCaptionScroll: the cut caption shows for the start delay, then the whole title in its place moves.
-    fn start_scroll(&self, gfx: &Graphics, scroll: &CaptionScroll) -> Result<Scrolling> {
-        let compositor = &gfx.compositor;
-        let caption = &self.caption_box;
-        let mut text = caption_text(&self.title, caption, scroll.repeat);
-        text.color = color::PRIMARY;
-        let title = gfx.text(&text)?;
-        let inset = title.inset as f32;
-        let size = title.visual.Size()?;
-        let clip = compositor.CreateContainerVisual()?;
-        clip.SetSize(Vector2 {
-            X: caption.width,
-            Y: size.Y,
-        })?;
-        clip.SetOffset(point(0.0, caption.top - inset))?;
-        clip.SetClip(&compositor.CreateInsetClip()?)?;
-        let strip = compositor.CreateContainerVisual()?;
-        strip.SetOffset(point(0.0, inset))?;
-        title.place(0.0, 0.0)?;
-        let copy = compositor.CreateSpriteVisual()?;
-        copy.SetBrush(&title.visual.Brush()?)?;
-        copy.SetSize(size)?;
-        copy.SetOffset(point(scroll.repeat - inset, -inset))?;
-        strip.Children()?.InsertAtTop(&title.visual)?;
-        strip.Children()?.InsertAtTop(&copy)?;
-        clip.Children()?.InsertAtTop(&strip)?;
-        clip.SetOpacity(0.0)?;
-        self.visual.Children()?.InsertAtTop(&clip)?;
-
-        let delay: windows::Foundation::TimeSpan =
-            Duration::from_secs_f32(CAPTION_START_DELAY).into();
-        let linear = compositor.CreateLinearEasingFunction()?;
-        // The swap: the copy shows and the cut caption is clipped away at the same frame.
-        let show = compositor.CreateScalarKeyFrameAnimation()?;
-        show.InsertKeyFrameWithEasingFunction(1.0, 1.0, &linear)?;
-        show.SetDuration(Duration::from_millis(1).into())?;
-        show.SetDelayTime(delay)?;
-        clip.StartAnimation(h!("Opacity"), &show)?;
-        let hide = compositor.CreateInsetClip()?;
-        self.caption.visual.SetClip(&hide)?;
-        let away = compositor.CreateScalarKeyFrameAnimation()?;
-        away.InsertKeyFrameWithEasingFunction(1.0, size.X + caption.width, &linear)?;
-        away.SetDuration(Duration::from_millis(1).into())?;
-        away.SetDelayTime(delay)?;
-        hide.StartAnimation(h!("RightInset"), &away)?;
-
-        let turn = compositor.CreateScalarKeyFrameAnimation()?;
-        turn.InsertKeyFrameWithEasingFunction(0.0, 0.0, &linear)?;
-        turn.InsertKeyFrameWithEasingFunction(
-            scroll.at_end / scroll.duration,
-            -scroll.overflow,
-            &linear,
-        )?;
-        turn.InsertKeyFrameWithEasingFunction(
-            scroll.after_rest / scroll.duration,
-            -scroll.overflow,
-            &linear,
-        )?;
-        turn.InsertKeyFrameWithEasingFunction(1.0, -scroll.repeat, &linear)?;
-        turn.SetDuration(Duration::from_secs_f32(scroll.duration).into())?;
-        turn.SetDelayTime(delay)?;
-        turn.SetIterationBehavior(AnimationIterationBehavior::Forever)?;
-        strip.StartAnimation(h!("Offset.X"), &turn)?;
-        Ok(Scrolling {
-            clip,
-            _title: title,
-            _copy: copy,
-            hide,
-        })
+        self.caption.set_focused(gfx, motion, &self.visual, focused)
     }
 
     /// Presses the art in and out: the card was activated.
@@ -320,20 +215,6 @@ impl CardView {
             Y: slots.height * scale,
         };
         motion.pulse(&self.art.cast()?, size, timing::FOCUS)
-    }
-}
-
-/// The caption's one line, at most `max_width` pixels wide.
-fn caption_text<'a>(title: &'a str, caption: &CaptionBox, max_width: f32) -> Text<'a> {
-    Text {
-        text: title,
-        font: Font::Regular,
-        size: caption.size,
-        line: caption.line,
-        color: color::PRIMARY,
-        max_width,
-        max_lines: 1,
-        spacing: 0.0,
     }
 }
 
@@ -514,8 +395,7 @@ fn draw_status(
     let px = |epx: f32| (epx * scale).round();
     let side = (width * 0.24).clamp(20.0, 32.0);
     let inset = (width * 0.06).clamp(4.0, 8.0);
-    let (h, line) = (px(side), px(1.0));
-    let parts = art.Children()?;
+    let h = px(side);
     let (fill, edge, label) = match (face.watched, face.episodes_left) {
         (true, _) => (status::WATCHED, status::WATCHED_EDGE, None),
         (false, Some(left)) if left > 0 => {
@@ -541,35 +421,94 @@ fn draw_status(
         let ink = text.visual.Size()?.X - 2.0 * text.inset as f32;
         Ok((ink + 2.0 * px(5.0)).max(h))
     })?;
-    let frame = gfx.compositor.CreateContainerVisual()?;
-    let at = (px(width - inset) - w, px(inset));
-    frame.SetOffset(point(at.0, at.1))?;
     let is_text = text.is_some();
-    let shape = gfx.fill(fill, w, h)?;
-    shape.SetClip(&gfx.rounded_clip(w, h, h / 2.0)?)?;
-    frame.Children()?.InsertAtTop(&shape)?;
-    frame
-        .Children()?
-        .InsertAtTop(&gfx.outline_in(edge, w, h, h / 2.0, line)?)?;
-    let mark = match text {
+    let (mark, mark_at) = match text {
         Some(text) => {
             let ink = text.visual.Size()?.X - 2.0 * text.inset as f32;
-            text.place(((w - ink) / 2.0).round(), 0.0)?;
-            text
+            (text, (((w - ink) / 2.0).round(), 0.0))
         }
         None => {
             let size = (h * 0.55).round();
-            let icon = gfx.icon(Icon::Check, size, color::PRIMARY)?;
-            icon.place(((h - size) / 2.0).round(), ((h - size) / 2.0).round())?;
-            icon
+            let inset = ((h - size) / 2.0).round();
+            let check = gfx.icon(Icon::Check, size, color::PRIMARY)?;
+            (check, (inset, inset))
         }
     };
-    frame.Children()?.InsertAtTop(&mark.visual)?;
-    parts.InsertAtTop(&frame)?;
-    let m = mark.rect()?;
-    marks.push(mark);
-    Ok(Some((
-        ([at.0, at.1, w, h], [at.0 + m[0], at.1 + m[1], m[2], m[3]]),
-        is_text,
-    )))
+    let disc = Disc {
+        at: [px(width - inset) - w, px(inset), w, h],
+        fill,
+        edge: Some((edge, px(1.0))),
+    };
+    let at = disc.draw(gfx, art, mark, mark_at, marks)?;
+    Ok(Some((at, is_text)))
+}
+
+/// The title page's mark on a wide card (ui-components.md "Watched mark", "Play sign").
+fn draw_mark(
+    gfx: &Graphics,
+    art: &ContainerVisual,
+    layout: &Layout,
+    scale: f32,
+    slots: &Slots,
+    mark: Mark,
+    marks: &mut Vec<Drawn>,
+) -> Result<BadgeAt> {
+    let px = |epx: f32| (epx * scale).round();
+    let ([left, top, side], icon) = mark.place(layout, (slots.width, slots.height));
+    let [left, top, side, icon] = [left, top, side, icon].map(px);
+    let (fill, edge, drawn) = match mark {
+        Mark::Watched => (
+            status::WATCHED,
+            Some((status::WATCHED_EDGE, px(1.0))),
+            gfx.icon(Icon::Check, icon, color::PRIMARY)?,
+        ),
+        Mark::Play => (
+            status::PLAY,
+            None,
+            gfx.glyph(Glyph::Play, icon, color::PRIMARY)?,
+        ),
+    };
+    let disc = Disc {
+        at: [left, top, side, side],
+        fill,
+        edge,
+    };
+    let inset = ((side - icon) / 2.0).round();
+    disc.draw(gfx, art, drawn, (inset, inset), marks)
+}
+
+/// The circle, or pill, under a mark, in pixels on the art; `edge`: a line inside it, its colour and width.
+struct Disc {
+    at: [f32; 4],
+    fill: u32,
+    edge: Option<(u32, f32)>,
+}
+
+impl Disc {
+    /// Over everything on the art, `mark` at `mark_at` in it.
+    fn draw(
+        &self,
+        gfx: &Graphics,
+        art: &ContainerVisual,
+        mark: Drawn,
+        mark_at: (f32, f32),
+        marks: &mut Vec<Drawn>,
+    ) -> Result<BadgeAt> {
+        let [x, y, w, h] = self.at;
+        let frame = gfx.compositor.CreateContainerVisual()?;
+        frame.SetOffset(point(x, y))?;
+        let parts = frame.Children()?;
+        let shape = gfx.fill(self.fill, w, h)?;
+        shape.SetClip(&gfx.rounded_clip(w, h, h / 2.0)?)?;
+        parts.InsertAtTop(&shape)?;
+        if let Some((color, line)) = self.edge {
+            parts.InsertAtTop(&gfx.outline_in(color, w, h, h / 2.0, line)?)?;
+        }
+        mark.place(mark_at.0, mark_at.1)?;
+        parts.InsertAtTop(&mark.visual)?;
+        art.Children()?.InsertAtTop(&frame)?;
+        let m = mark.rect()?;
+        marks.push(mark);
+        Ok((self.at, [x + m[0], y + m[1], m[2], m[3]]))
+    }
 }

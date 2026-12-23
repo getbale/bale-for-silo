@@ -194,6 +194,16 @@ struct Scene {
     backdrop_request: Option<(u64, String)>,
 }
 
+impl Scene {
+    /// The card that asked for picture `id`, while it is there.
+    fn card(&mut self, section: usize, column: usize, id: u64) -> Option<&mut CardKind> {
+        let cards = &mut self.views.get_mut(&section)?.cards;
+        cards
+            .get_mut(&column)
+            .filter(|card| card.request() == Some(id))
+    }
+}
+
 pub struct DetailView {
     gfx: Graphics,
     motion: Motion,
@@ -1341,6 +1351,11 @@ impl DetailView {
                     self.loader
                         .request_card_art(&entry.art, &self.files, &look, size, priority)
                 else {
+                    if let CardKind::Cast(card) = card
+                        && entry.art.lost(&self.files)
+                    {
+                        card.show_person(&self.gfx)?;
+                    }
                     continue;
                 };
                 self.requests.insert(id, Target::Card(s, column));
@@ -1369,14 +1384,28 @@ impl DetailView {
                 Ok(pixels) => self.show_picture(id, target, &pixels)?,
                 Err(error) => {
                     log::write(&format!("detail picture decode failed: {error}"));
-                    if let Target::Logo(key) = target
-                        && let Some(scene) = &mut self.scene
-                        && scene
-                            .logo_request
-                            .finish(id, self.page.hero.logo.as_deref(), false)
-                    {
-                        self.files.insert(key, None);
-                        self.show_logo_slot()?;
+                    match target {
+                        Target::Logo(key) => {
+                            if let Some(scene) = &mut self.scene
+                                && scene.logo_request.finish(
+                                    id,
+                                    self.page.hero.logo.as_deref(),
+                                    false,
+                                )
+                            {
+                                self.files.insert(key, None);
+                                self.show_logo_slot()?;
+                            }
+                        }
+                        // The card keeps its request, so the photo isn't tried again.
+                        Target::Card(section, column) => {
+                            if let Some(scene) = &mut self.scene
+                                && let Some(CardKind::Cast(card)) = scene.card(section, column, id)
+                            {
+                                card.show_person(&self.gfx)?;
+                            }
+                        }
+                        Target::Backdrop(_) => {}
                     }
                 }
             }
@@ -1396,31 +1425,19 @@ impl DetailView {
         };
         match target {
             Target::Card(section, column) => {
-                let Some(card) = scene
-                    .views
-                    .get_mut(&section)
-                    .and_then(|view| view.cards.get_mut(&column))
-                    .filter(|card| card.request() == Some(id))
-                else {
+                let Some(card) = scene.card(section, column, id) else {
                     return Ok(());
                 };
                 card.set_request(None);
                 let drawn = self.gfx.picture(pixels)?;
                 let entry = &self.page.sections[section].cards[column];
                 let cached = entry.art.keys().all(|key| self.disk_hits.contains(key));
+                let motion = (!cached).then_some(&self.motion);
                 match card {
                     CardKind::Media(card) | CardKind::Explore(card, _) => {
-                        card.attach_picture((!cached).then_some(&self.motion), drawn)?
+                        card.attach_picture(motion, drawn)?
                     }
-                    CardKind::Cast(card) => {
-                        if !cached {
-                            drawn.visual.SetOpacity(0.0)?;
-                            self.motion
-                                .fade(&drawn.visual.cast()?, 1.0, timing::FOCUS)?;
-                        }
-                        card.art.Children()?.InsertAtTop(&drawn.visual)?;
-                        card.picture = Some(drawn);
-                    }
+                    CardKind::Cast(card) => card.attach_picture(motion, drawn)?,
                 }
                 log::write(&format!(
                     "detail card {section}/{column} shown {}",
@@ -1676,7 +1693,7 @@ impl DetailView {
                             continue;
                         }
                         for (part, name, drawn) in [
-                            ("name", "cast name", Some(&card.name)),
+                            ("name", "cast name", Some(&card.name.line)),
                             ("role", "cast role", card.role.as_ref()),
                         ] {
                             if let Some(Ok(r)) = drawn.map(Drawn::rect) {
@@ -1725,14 +1742,7 @@ fn set_card_focus(gfx: &Graphics, motion: &Motion, card: &CardKind, focused: boo
             card.set_focused(gfx, motion, focused)?;
             parts.set_focused(motion, focused)
         }
-        CardKind::Cast(card) => {
-            let to = if focused {
-                1.0
-            } else {
-                color::TERTIARY_OPACITY
-            };
-            motion.fade(&card.name.visual.cast()?, to, timing::FOCUS)
-        }
+        CardKind::Cast(card) => card.name.set_focused(gfx, motion, &card.visual, focused),
     }
 }
 

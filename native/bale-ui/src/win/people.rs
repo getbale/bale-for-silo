@@ -219,6 +219,15 @@ impl PeopleRow {
     }
 }
 
+/// The contact mark in the middle of the circle, `side` pixels across, of someone without a photo.
+pub(super) fn person_mark(gfx: &Graphics, side: f32) -> Result<Drawn> {
+    let mark = (side * 0.4).round();
+    let icon = gfx.icon(Icon::User, mark, color::QUATERNARY)?;
+    let inset = ((side - mark) / 2.0).round();
+    icon.place(inset, inset)?;
+    Ok(icon)
+}
+
 /// Detail's cast card without the role (its name may take the role's line): the circle (the panel fill, and the contact mark while there is no photo),
 /// and the name centred under it in the poster slot's width.
 fn person_card(
@@ -237,9 +246,7 @@ fn person_card(
     art.Children()?
         .InsertAtBottom(&gfx.fill(color::PANEL, side, side)?)?;
     let placeholder = if person.picture.is_none() {
-        let mark = (side * 0.4).round();
-        let icon = gfx.icon(Icon::User, mark, color::QUATERNARY)?;
-        icon.place(((side - mark) / 2.0).round(), ((side - mark) / 2.0).round())?;
+        let icon = person_mark(gfx, side)?;
         art.Children()?.InsertAtTop(&icon.visual)?;
         Some(icon)
     } else {

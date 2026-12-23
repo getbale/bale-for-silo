@@ -86,6 +86,7 @@ use windows_numerics::Vector3;
 
 use crate::Reply;
 use crate::art_json::{parse_art, parse_landing_art, parse_title_art};
+use crate::detail_json::card_mark;
 use crate::look::parse_look;
 #[cfg(feature = "debug-probes")]
 use crate::reply;
@@ -112,7 +113,7 @@ mod field_abi;
 #[path = "toast_abi.rs"]
 mod toast_abi;
 
-const ABI_VERSION: u32 = 59;
+const ABI_VERSION: u32 = 60;
 
 const OK: i32 = 0;
 const S_FALSE: i32 = 1;
@@ -1729,7 +1730,10 @@ fn parse_detail(json: &str) -> Option<DetailPage> {
                     Some(SectionCard {
                         id: item.id,
                         name: item.name,
-                        face: item.face,
+                        face: Face {
+                            mark: card_mark(section, card),
+                            ..item.face
+                        },
                         art: match item.picture {
                             Some(key) => CardArt::Cover(key),
                             None => parse_title_art(card.get("title_art")),
@@ -2059,6 +2063,7 @@ fn parse_item(item: &Value) -> Option<Item> {
                 .get("episodes_left")
                 .and_then(Value::as_u64)
                 .and_then(|n| u32::try_from(n).ok()),
+            mark: None,
             badges,
         },
     })

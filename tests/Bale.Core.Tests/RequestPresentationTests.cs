@@ -304,6 +304,8 @@ public class RequestPresentationTests
         Assert.False(cards[0].GetProperty("watched").GetBoolean());
         Assert.True(cards[1].GetProperty("watched").GetBoolean());
         Assert.Empty(cards[1].GetProperty("badges").EnumerateArray());
+        // None of the title page's marks.
+        Assert.False(section.TryGetProperty("play_sign", out _));
         // No recommendations: no section, so no heading.
         Assert.False(RustRequestDetailItems.Rail([]).Shown);
         Assert.False(RustRequestDetailItems.Hero(state).Alert.Length > 0);
