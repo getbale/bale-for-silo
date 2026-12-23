@@ -1,4 +1,5 @@
 using Bale.Core.Browse;
+using Bale.Core.Detail;
 using Bale.Xbox.Controls;
 using Bale.Xbox.Services;
 using Bale.Xbox.Views;
@@ -73,6 +74,7 @@ public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus, I
     private int? _control;
     private readonly RustPageFailure _failure;
     private readonly RustCardMenuHost _cardMenu;
+    private readonly TitleReadAhead _ahead;
     private int _focusedCard = -1;
 
     public RustGridPage()
@@ -85,7 +87,11 @@ public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus, I
         Host.SizeChanged += OnHostSizeChanged;
         Host.KeyDown += OnHostKey;
         Host.KeyUp += OnHostKeyUp;
-        Host.GotFocus += (_, _) => _rust?.SetFocused(true);
+        Host.GotFocus += (_, _) =>
+        {
+            _rust?.SetFocused(true);
+            _ahead.Focus(_focusedCard);
+        };
         Host.LostFocus += (_, _) => _rust?.SetFocused(false);
 #if DEBUG_SERVER
         Host.LosingFocus += (_, e) =>
@@ -95,6 +101,7 @@ public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus, I
         };
 #endif
         _cardMenu = new RustCardMenuHost(this, Root, Host, () => _rust, FocusedCardTarget);
+        _ahead = new TitleReadAhead(ReadAhead);
     }
 
 
@@ -240,6 +247,7 @@ public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus, I
         _life?.Dispose();
         _life = null;
         _quietRead = null;
+        _ahead.Focus(-1);
         _entry?.Results.StopLoading();
         _layer?.Detach();
         _layer = null;
@@ -459,7 +467,7 @@ public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus, I
                 // While the page reloads, Rust holds focus on the first pill only because nothing else can take it:
                 // not the user's choice, so not the pill to come back to (an A–Z pick from a card, PM-Grid-3).
                 if (!_restoring) _control = first;
-                _focusedCard = -1;
+                FocusOnCard(-1);
                 Host.FocusChanged(-1, text);
                 break;
             case RustUi.GridEventKind.WantPictures:
@@ -471,7 +479,7 @@ public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus, I
                 break;
             case RustUi.GridEventKind.Focus:
                 _control = null;
-                _focusedCard = first;
+                FocusOnCard(first);
                 if (!_restoring && entry.Results.Cards?.ContentId(first) is { } focused)
                 {
                     entry.ReturnItemIndex = first;
@@ -544,6 +552,20 @@ public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus, I
         if (_cardMenu.KeyUp(e)) return;
         // A press that leaves belongs to Bale to its end.
         if (!_leaving && _rust?.Key(e.OriginalKey, down: false, repeat: false) == RustUi.KeyReply.Handled) e.Handled = true;
+    }
+
+    /// <summary>Focus is on this card, or (−1) on none.</summary>
+    private void FocusOnCard(int index)
+    {
+        _focusedCard = index;
+        _ahead.Focus(index);
+    }
+
+    /// <summary>PM-Grid-4: focus has rested on this card. Not while the page's focus waits under the top bar's.</summary>
+    private void ReadAhead(int index)
+    {
+        if (_entry is { } entry && entry.IsCurrent(Session.Client) && Host.FocusState != FocusState.Unfocused
+            && RustGridCards.Opens(entry.Results.Cards, index) is { } title) entry.Client.Detail.PreloadPage(title);
     }
 
     // By title, as the list can be another one by the time the server has answered. During a quiet read both get the change.

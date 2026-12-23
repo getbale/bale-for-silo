@@ -56,9 +56,14 @@ public sealed partial class RustPersonPage : Page, IBackHandler, IRestoresFocus,
         Host.SizeChanged += (_, e) => _rust?.Resize((float)e.NewSize.Width, (float)e.NewSize.Height, PixelScale);
         Host.KeyDown += OnHostKey;
         Host.KeyUp += OnHostKeyUp;
-        Host.GotFocus += (_, _) => _rust?.SetFocused(true);
+        Host.GotFocus += (_, _) =>
+        {
+            _rust?.SetFocused(true);
+            _ahead.Focus(_focusedCard);
+        };
         Host.LostFocus += (_, _) => _rust?.SetFocused(false);
         _cardMenu = new RustCardMenuHost(this, Root, Host, () => _rust, FocusedCardTarget);
+        _ahead = new TitleReadAhead(ReadAhead);
         BiographyReader.Dismissed += RestoreFocus;
     }
 
@@ -150,6 +155,7 @@ public sealed partial class RustPersonPage : Page, IBackHandler, IRestoresFocus,
         _life?.Cancel();
         _life?.Dispose();
         _life = null;
+        _ahead.Focus(-1);
         _entry?.Works.StopLoading();
         _layer?.Detach();
         _layer = null;
@@ -327,6 +333,7 @@ public sealed partial class RustPersonPage : Page, IBackHandler, IRestoresFocus,
                 if (first >= 0 && first < entry.Filters.Count) _ = ApplyFilterAsync(rust, entry.Filters[first], life.Token);
                 break;
             case RustUi.GridEventKind.ControlFocus:
+                FocusOnCard(-1);
                 Host.FocusChanged(-1, text);
                 break;
             case RustUi.GridEventKind.Bio:
@@ -337,6 +344,7 @@ public sealed partial class RustPersonPage : Page, IBackHandler, IRestoresFocus,
                 }
                 break;
             case RustUi.GridEventKind.BioFocus:
+                FocusOnCard(-1);
                 Host.FocusChanged(-1, text);
                 break;
             case RustUi.GridEventKind.WantPictures:
@@ -347,7 +355,7 @@ public sealed partial class RustPersonPage : Page, IBackHandler, IRestoresFocus,
                 }
                 break;
             case RustUi.GridEventKind.Focus:
-                _focusedCard = first;
+                FocusOnCard(first);
                 if (!_restoring && entry.Works.Cards?.ContentId(first) is { } focused)
                 {
                     entry.ReturnItemIndex = first;
@@ -411,7 +419,22 @@ public sealed partial class RustPersonPage : Page, IBackHandler, IRestoresFocus,
     }
 
     private readonly RustCardMenuHost _cardMenu;
+    private readonly TitleReadAhead _ahead;
     private int _focusedCard = -1;
+
+    /// <summary>Focus is on this card, or (−1) on none.</summary>
+    private void FocusOnCard(int index)
+    {
+        _focusedCard = index;
+        _ahead.Focus(index);
+    }
+
+    /// <summary>PM-Grid-4: focus has rested on this card.</summary>
+    private void ReadAhead(int index)
+    {
+        if (Session.Client is { } client && Host.FocusState != FocusState.Unfocused
+            && RustGridCards.Opens(_entry?.Works.Cards, index) is { } title) client.Detail.PreloadPage(title);
+    }
 
     private RustCardTarget? FocusedCardTarget() => _entry is not { Works: var works } ? null
         : RustGridCards.MenuTarget(works.Cards, _focusedCard, works.SetFlags, works.RestoreFlags, _rust?.FocusedArt());

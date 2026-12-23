@@ -66,6 +66,25 @@ public sealed partial class DetailFeed
     /// <summary>Start loading a detail the user is likely to open; failures are left for the real open to retry.</summary>
     public void Preload(string contentId) => _ = GetAsync(contentId).ContinueWith(task => _ = task.Exception, TaskScheduler.Default);
 
+    /// <summary>
+    /// Start loading what this title's page reads first: the title and, for an episode or a season, the series the page
+    /// becomes. Failures are left for the real open to retry.
+    /// </summary>
+    public void PreloadPage(string contentId) => _ = PreloadPageAsync(contentId);
+
+    internal async Task PreloadPageAsync(string contentId)
+    {
+        try
+        {
+            var detail = await GetAsync(contentId).ConfigureAwait(false);
+            if (detail.SeriesEntry is { } entry) await GetAsync(entry.SeriesId).ConfigureAwait(false);
+        }
+        catch (Exception)
+        {
+            // The page's own read shows what went wrong.
+        }
+    }
+
     /// <summary>Drop a cached detail whose next read must be fresh (the player may have moved its position).</summary>
     public void Forget(string contentId)
     {

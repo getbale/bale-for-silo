@@ -1,4 +1,6 @@
 using Bale.Core.Browse;
+using Bale.Core.Detail;
+using Bale.Core.Native;
 using Bale.Xbox.Controls;
 using Bale.Xbox.Services;
 using Bale.Xbox.Views;
@@ -76,7 +78,11 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus,
         Host.KeyDown += OnHostKey;
         Host.KeyUp += OnHostKeyUp;
         // Rust draws the grid's focus only while Host has focus and the field doesn't.
-        Host.GotFocus += (_, _) => _rust?.SetFocused(_fields.Active is null);
+        Host.GotFocus += (_, _) =>
+        {
+            _rust?.SetFocused(_fields.Active is null);
+            _ahead.Focus(_focusedCard);
+        };
         Host.LostFocus += (_, _) =>
         {
             _rust?.SetFocused(false);
@@ -102,6 +108,7 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus,
         };
         QueryBox.SizeChanged += (_, _) => _fields.Sync();
         _cardMenu = new RustCardMenuHost(this, Root, Host, () => _rust, FocusedCardTarget);
+        _ahead = new TitleReadAhead(ReadAhead);
         QueryBox.GotFocus += (_, _) => _focus.NoteZone(FocusMap.SearchField);
         ClearButton.GotFocus += (_, _) => _focus.NoteZone(FocusMap.SearchField);
         _typing.Tick += async (_, _) =>
@@ -310,6 +317,7 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus,
         Application.Current.Resuming -= OnResuming;
         _typing.Stop();
         _life?.Cancel();
+        _ahead.Focus(-1);
         CancelSearch();
         _state.StopLoading();
         _life?.Dispose();
@@ -538,12 +546,13 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus,
                 if (_state.Cards?.Card(first) is not { } card || card.ContentId != text) return;
                 _focus.RememberResult(text, first);
                 _focus.NoteOpened(FocusMap.SearchResults);
-                ShellPage.Current?.OpenDetail(card.Type == "episode" && card.SeriesId is { } series ? series : card.ContentId);
+                ShellPage.Current?.OpenDetail(Opens(card));
                 break;
             case RustUi.GridEventKind.Control:
                 if (first >= 0 && first < _filters.Count) _ = ApplyFilterAsync(_filters[first]);
                 break;
             case RustUi.GridEventKind.ControlFocus:
+                FocusOnCard(-1);
                 // FocusField parks Rust's focus on the selected filter: that is not a move while the field types.
                 if (_fields.Active is not null) break;
                 _focus.NoteZone(FocusMap.SearchFilters);
@@ -557,6 +566,7 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus,
                 ShellPage.Current?.Frame.Navigate(typeof(RustPersonPage), entry);
                 break;
             case RustUi.GridEventKind.PersonFocus:
+                FocusOnCard(-1);
                 if (first >= 0 && first < _people.Count) _focus.RememberPerson(_people[first].Id, first);
                 Host.FocusChanged(-1, text);
                 break;
@@ -568,7 +578,7 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus,
                 }
                 break;
             case RustUi.GridEventKind.Focus:
-                _focusedCard = first;
+                FocusOnCard(first);
                 if (!_returning)
                 {
                     if (_state.Cards?.ContentId(first) is { } focused) _focus.RememberResult(focused, first);
@@ -686,7 +696,25 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus,
     }
 
     private readonly RustCardMenuHost _cardMenu;
+    private readonly TitleReadAhead _ahead;
     private int _focusedCard = -1;
+
+    /// <summary>Focus is on this card, or (−1) on none.</summary>
+    private void FocusOnCard(int index)
+    {
+        _focusedCard = index;
+        _ahead.Focus(index);
+    }
+
+    /// <summary>The title a result opens: an episode's opens its series.</summary>
+    private static string Opens(PageCard card) => card.Type == "episode" && card.SeriesId is { } series ? series : card.ContentId;
+
+    /// <summary>PM-Grid-4: focus has rested on this result.</summary>
+    private void ReadAhead(int index)
+    {
+        if (Session.Client is { } client && _fields.Active is null && Host.FocusState != FocusState.Unfocused
+            && _state.Cards?.Card(index) is { } card) client.Detail.PreloadPage(Opens(card));
+    }
 
     private RustCardTarget? FocusedCardTarget() =>
         RustGridCards.MenuTarget(_state.Cards, _focusedCard, _state.SetFlags, _state.RestoreFlags, _rust?.FocusedArt());

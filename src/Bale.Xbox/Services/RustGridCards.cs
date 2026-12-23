@@ -54,4 +54,9 @@ internal static class RustGridCards
                 ClearProgress: action == CardAction.Watched)),
             () => restore(card.ContentId), anchor);
     }
+
+    /// <summary>
+    /// The title this card opens; null where there is no card, and for a collection's, which opens a grid.
+    /// </summary>
+    internal static string? Opens(GridCards? cards, int index) => cards?.Card(index) is { Collection: null } card ? card.ContentId : null;
 }
