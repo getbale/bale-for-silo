@@ -9,10 +9,11 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::address::Resolver;
-use super::artwork::{EpisodeImages, WideArtRules};
+use super::artwork::WideArtRules;
 use super::card::Card;
 use super::collections;
-use super::wire::{RecommendationRow, RecommendationRowCollection, Section, SectionCollection};
+use super::wire::{RecommendationRow, RecommendationRowCollection, Section};
+use crate::artwork_settings::EpisodeImages;
 use crate::dotnet::{contains_ignore_case, is_blank, trim_lower};
 
 /// SectionRowLimits.kt: full sections live on their paged "Explore all" screen.
@@ -117,19 +118,19 @@ fn is_progress_type(section_type: &str) -> bool {
 /// (`active_profile_id`, `owners`, `show_counts`) may be given too; nothing shown depends on them (collections.rs).
 #[derive(Deserialize)]
 pub struct SectionsOptions {
-    server: String,
+    pub server: String,
     /// Absent on Home.
     #[serde(default)]
-    library_id: Option<String>,
+    pub library_id: Option<String>,
     #[serde(default = "shown")]
-    show_title_art: bool,
+    pub show_title_art: bool,
     #[serde(default)]
-    episode_images: EpisodeImages,
+    pub episode_images: EpisodeImages,
     #[serde(default)]
-    logos: HashMap<String, String>,
+    pub logos: HashMap<String, String>,
     /// The libraries TV shows the profile; absent while they aren't known.
     #[serde(default)]
-    shown_library_ids: Option<HashSet<String>>,
+    pub shown_library_ids: Option<HashSet<String>>,
 }
 
 fn shown() -> bool {
@@ -138,18 +139,18 @@ fn shown() -> bool {
 
 #[derive(Deserialize)]
 pub struct DiscoverOptions {
-    server: String,
+    pub server: String,
 }
 
 /// The rows of Home or of a library's landing.
-pub fn from_sections(answer: SectionCollection, options: &SectionsOptions) -> Vec<Row> {
+pub fn from_sections(sections: Vec<Section>, options: &SectionsOptions) -> Vec<Row> {
     let resolver = Resolver::new(&options.server);
     let art_rules = WideArtRules {
         show_title_art: options.show_title_art,
         episode_images: options.episode_images,
         logos: &options.logos,
     };
-    let rows = answer.sections.into_iter().flatten().map(|section| {
+    let rows = sections.into_iter().map(|section| {
         if section.section_type.as_deref() == Some(collections::SECTION_TYPE) {
             collection_row(section, options, &resolver)
         } else {
@@ -238,7 +239,7 @@ fn recommendation_row(row: RecommendationRow, resolver: &Resolver) -> Row {
 
 /// TvMediaTypeFilters.kt / MediaMode.kt: TV has no ebook, comic or manga reader (`BrowseFeed.IsVisibleTvType` with
 /// audiobooks shown).
-fn is_visible_type(kind: Option<&str>) -> bool {
+pub fn is_visible_type(kind: Option<&str>) -> bool {
     !matches!(
         trim_lower(kind).as_deref(),
         Some("ebook" | "ebooks" | "book" | "books" | "comic" | "comics" | "manga" | "reading")

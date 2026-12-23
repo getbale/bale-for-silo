@@ -10,7 +10,7 @@ use serde::Serialize;
 
 use super::address::Resolver;
 use super::card::Card;
-use super::wire::{CollectionSource, SectionCollectionCard};
+use super::wire::{CollectionSource, Section, SectionCollectionCard};
 use crate::dotnet::is_blank;
 
 pub const SECTION_TYPE: &str = "collection_posters";
@@ -46,6 +46,16 @@ pub fn cards(
         })
         .map(|(target, collection)| card(target, collection, resolver))
         .collect()
+}
+
+/// Whether a row has a server collection this client could open: Home then has to know the libraries TV shows.
+pub fn hold_server_collections(sections: &[Section]) -> bool {
+    let rows = sections
+        .iter()
+        .filter(|section| section.section_type.as_deref() == Some(SECTION_TYPE));
+    rows.flat_map(|section| section.collections.iter().flatten())
+        .filter_map(target)
+        .any(|target| !target.user_collection)
 }
 
 fn target(collection: &SectionCollectionCard) -> Option<CollectionTarget> {

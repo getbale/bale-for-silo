@@ -3,7 +3,7 @@
 
 use std::ffi::c_void;
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -11,11 +11,14 @@ use serde_json::Value;
 use crate::abi::bytes;
 use crate::api::{Api, ApiError, Refusal, Stop};
 use crate::artwork_settings::{self, KnownContract};
+use crate::catalog::Page;
+use crate::landing_calls::{self, KnownItemLimit, LandingAnswer};
 
 /// One server, and what calls to it remember for each other. The login is not part of it: every call brings its own.
 pub struct ApiSession {
     server: String,
     settings_contract: KnownContract,
+    item_limit: KnownItemLimit,
 }
 
 pub struct ApiCall {
@@ -26,6 +29,8 @@ pub struct ApiCall {
 struct CallResult {
     succeeded: bool,
     json: Vec<u8>,
+    /// The page a landing call made, until the caller takes it.
+    page: Mutex<Option<Page>>,
 }
 
 #[derive(Deserialize)]
@@ -33,7 +38,6 @@ struct Start {
     call: String,
     headers: Vec<(String, String)>,
     #[serde(default)]
-    #[allow(dead_code)] // The first call takes none.
     arguments: Value,
 }
 
@@ -67,16 +71,39 @@ impl From<ApiError> for Failed {
     }
 }
 
-fn run(session: &ApiSession, start: &Start, stop: &Stop) -> Result<Vec<u8>, Failed> {
+/// A call's JSON result, and the page that goes to C# as a handle instead.
+type Answer = (Vec<u8>, Option<Page>);
+
+fn run(session: &ApiSession, start: &Start, stop: &Stop) -> Result<Answer, Failed> {
     let api = Api {
         server: &session.server,
         headers: &start.headers,
         stop,
     };
     match start.call.as_str() {
-        "settings.artwork" => json(&artwork_settings::read(api, &session.settings_contract)?),
+        "settings.artwork" => {
+            let settings = artwork_settings::read(api, &session.settings_contract)?;
+            Ok((json(&settings)?, None))
+        }
+        "landing.home" => landing(landing_calls::home(
+            api,
+            &session.settings_contract,
+            &session.item_limit,
+            &arguments(start)?,
+        )?),
+        "landing.for_you" => landing(landing_calls::for_you(api, &arguments(start)?)?),
         name => Err(broken(format!("unknown call {name}"))),
     }
+}
+
+/// The error names only the call, never its arguments.
+fn arguments<'a, T: Deserialize<'a>>(start: &'a Start) -> Result<T, Failed> {
+    T::deserialize(&start.arguments)
+        .map_err(|_| broken(format!("{}: the arguments don't fit this call", start.call)))
+}
+
+fn landing(answer: LandingAnswer) -> Result<Answer, Failed> {
+    Ok((json(&answer.facts)?, answer.page))
 }
 
 fn json(value: &impl Serialize) -> Result<Vec<u8>, Failed> {
@@ -107,6 +134,7 @@ pub unsafe extern "C" fn bale_core_api_open(
     Arc::into_raw(Arc::new(ApiSession {
         server: server.to_owned(),
         settings_contract: KnownContract::default(),
+        item_limit: KnownItemLimit::default(),
     }))
 }
 
@@ -167,13 +195,15 @@ pub unsafe extern "C" fn bale_core_api_start(
             let result = catch_unwind(AssertUnwindSafe(|| run(&session, &start, &worker.stop)))
                 .unwrap_or_else(|_| Err(broken(format!("{} panicked", start.call))));
             let _ = worker.result.set(match result {
-                Ok(json) => CallResult {
+                Ok((json, page)) => CallResult {
                     succeeded: true,
                     json,
+                    page: Mutex::new(page),
                 },
                 Err(failed) => CallResult {
                     succeeded: false,
                     json: serde_json::to_vec(&failed).unwrap_or_default(),
+                    page: Mutex::new(None),
                 },
             });
             done(context as *mut c_void);
@@ -224,6 +254,23 @@ pub unsafe extern "C" fn bale_core_api_result(
         json_len.write(result.json.len());
     }
     i32::from(!result.succeeded)
+}
+
+/// Hands out the page the call made, once, to be released with `bale_core_page_free`. Null when there is none, when it
+/// was taken already, or while the call runs. A page nobody takes is freed with the call.
+///
+/// # Safety
+///
+/// A non-null `call` must be live.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_core_api_page(call: *const ApiCall) -> *const Page {
+    // SAFETY: a non-null call is live by the ABI contract.
+    let result = unsafe { call.as_ref() }.and_then(|call| call.result.get());
+    let page = result.and_then(|result| {
+        let mut page = result.page.lock().unwrap_or_else(PoisonError::into_inner);
+        page.take()
+    });
+    page.map_or(std::ptr::null(), |page| Box::into_raw(Box::new(page)))
 }
 
 /// # Safety
@@ -280,6 +327,50 @@ mod tests {
             bale_core_api_free(call);
             (status, result)
         }
+    }
+
+    #[test]
+    fn a_page_is_handed_out_once() {
+        let server = TestServer::start(|_| {
+            Reply::ok(br#"{"items": [{"key": "k", "items": [{"title": "T"}]}]}"#.to_vec())
+        });
+        let widths = json!({ "poster": 1, "backdrop": 2, "logo": 3, "still": 4 });
+        let start = json!({ "call": "landing.for_you", "headers": [],
+            "arguments": { "widths": widths, "shown": null } });
+        let start = start.to_string();
+        let (sender, done) = mpsc::channel::<()>();
+        // SAFETY: as in `call`; the page is asked once and freed once.
+        unsafe {
+            let session = bale_core_api_open(server.base.as_ptr(), server.base.len());
+            let mut call = std::ptr::null();
+            let context = Box::into_raw(Box::new(sender)).cast();
+            let (json, len) = (start.as_ptr(), start.len());
+            let started = bale_core_api_start(session, json, len, Some(notify), context, &mut call);
+            assert_eq!(started, 0);
+            bale_core_api_close(session);
+            done.recv_timeout(Duration::from_secs(10)).unwrap();
+            let page = bale_core_api_page(call);
+            assert!(bale_core_api_page(call).is_null());
+            bale_core_api_free(call);
+            // It outlives the call.
+            let rows = page.as_ref().unwrap().call("rows", b"null").unwrap();
+            assert!(String::from_utf8(rows).unwrap().contains(r#""id":"k""#));
+            crate::abi_page::bale_core_page_free(page);
+            assert!(bale_core_api_page(std::ptr::null()).is_null());
+        }
+    }
+
+    #[test]
+    fn wrong_arguments_are_named_without_their_values() {
+        let server = TestServer::start(|_| Reply::ok(b"{}".to_vec()));
+        let start =
+            json!({ "call": "landing.home", "headers": [], "arguments": { "widths": "secret" } });
+        let message = "landing.home: the arguments don't fit this call";
+        assert_eq!(
+            call(&server.base, start, false),
+            (1, json!({ "error": "broken", "message": message }))
+        );
+        assert!(server.requests().is_empty());
     }
 
     #[test]

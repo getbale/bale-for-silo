@@ -11,10 +11,12 @@ use crate::api::{Api, ApiError};
 const TITLE_ART: &str = "ui.title_art";
 const HIDE_EPISODE_IMAGES: &str = "catalog.hide_unwatched_episode_images";
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+/// The profile's "episode images" setting, as far as it is known.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum EpisodeImages {
     /// Not read: the caller keeps what it knew.
+    #[default]
     Unknown,
     Unsupported,
     Show,

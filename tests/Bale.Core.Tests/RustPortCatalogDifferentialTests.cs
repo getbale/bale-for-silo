@@ -110,7 +110,7 @@ public sealed partial class RustPortCatalogDifferentialTests
         return new BrowseFeed(connection.Api, new Uri(Server)).LoadForYouAsync(ArtworkWidths.Tv1080).GetAwaiter().GetResult();
     }
 
-    private static void AssertSameRows(IReadOnlyList<MediaRow> expected, BaleCorePage page)
+    internal static void AssertSameRows(IReadOnlyList<MediaRow> expected, BaleCorePage page)
     {
         Assert.Equal(expected.Select(row => new PageRow(row.Id, row.Title, row.SectionType, row.Featured, row.Shape == CardShape.Landscape,
             row.Cards.Count, row.OffersExploreAll, row.IsCollectionRow) { LibraryId = row.ExploreSource?.LibraryId }), page.Rows());
