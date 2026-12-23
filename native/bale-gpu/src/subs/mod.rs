@@ -4,8 +4,9 @@
 //! platform-independent parts (ABI types, clock, layout and atlas packing), `schedule` knows when
 //! a track's picture can change, `convert` turns SubRip and WebVTT into ASS scripts, `bitmap`
 //! queues and places image subtitles (PGS, DVD, DVB) pushed by the demuxer, `cc` decodes in-band
-//! CEA-608 closed captions (caption ABI, `bale_cc_*`) into a live track, and `overlay` is the
-//! Direct3D 11 renderer and its thread.
+//! CEA-608 closed captions (caption ABI, `bale_cc_*`) into a live track, `fallback` names the font
+//! for characters a script's own fonts don't have, and `overlay` is the Direct3D 11 renderer and its
+//! thread.
 
 pub mod bitmap;
 #[cfg(feature = "debug-probes")]
@@ -14,6 +15,7 @@ pub mod cc;
 pub mod convert;
 pub mod dvb;
 pub mod dvd;
+pub mod fallback;
 #[cfg(windows)]
 pub mod overlay;
 pub mod pgs;

@@ -11,6 +11,7 @@ use std::ptr;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
+use crate::subs::fallback::DEFAULT_FAMILY;
 use crate::subs::schedule::{Event, Schedule, motion};
 
 #[repr(C)]
@@ -214,8 +215,11 @@ pub(crate) struct Session {
     library: *mut Library,
     renderer: *mut Renderer,
     log: Box<Mutex<Vec<Message>>>,
-    /// False until `ass_set_fonts` has run with every added font.
+    /// False until `ass_set_fonts` has run with every added font and [`Session::default_family`].
     fonts_ready: Cell<bool>,
+    /// Drawn from when a script's own family is missing or lacks a character, before the system
+    /// picks one.
+    default_family: Cell<&'static CStr>,
 }
 
 impl Session {
@@ -237,6 +241,7 @@ impl Session {
             renderer: ptr::null_mut(),
             log,
             fonts_ready: Cell::new(false),
+            default_family: Cell::new(DEFAULT_FAMILY),
         };
         let data = ptr::from_ref(&*session.log).cast_mut().cast();
         // SAFETY: the boxed log stays at this address until after `ass_library_done` (see Drop).
@@ -269,8 +274,16 @@ impl Session {
         self.fonts_ready.set(false);
     }
 
-    /// Starts (or restarts, after [`Session::add_font`]) the font provider; a no-op when it is
-    /// current. Returns the time `ass_set_fonts` took.
+    /// The family for what a script's own fonts don't have (`subs::fallback`). It is picked up by the
+    /// next [`Session::ensure_fonts`].
+    pub(crate) fn set_default_family(&self, family: &'static CStr) {
+        if self.default_family.replace(family) != family {
+            self.fonts_ready.set(false);
+        }
+    }
+
+    /// Starts (or restarts, after [`Session::add_font`] or another default family) the font
+    /// provider; a no-op when it is current. Returns the time `ass_set_fonts` took.
     pub(crate) fn ensure_fonts(&self) -> Duration {
         if self.fonts_ready.replace(true) {
             return Duration::ZERO;
@@ -281,7 +294,7 @@ impl Session {
             ass_set_fonts(
                 self.renderer,
                 ptr::null(),
-                c"Arial".as_ptr(),
+                self.default_family.get().as_ptr(),
                 FONTPROVIDER_AUTODETECT,
                 ptr::null(),
                 1,

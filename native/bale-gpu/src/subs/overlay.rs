@@ -42,6 +42,7 @@ use windows::core::{Error, IUnknown, Interface, PCSTR, Result};
 
 use super::bitmap::{self, Event as BitmapEvent, Queue, Sink};
 use super::cc::{LiveCommand, LiveSink};
+use super::fallback::{DEFAULT_FAMILY, family_for};
 use super::schedule::{Next, Schedule};
 use super::{
     ATLAS_START, BaleSubStats, Clock, E_FAIL, E_INVALIDARG, Layout, S_OK, Shelves, atlas_size_for,
@@ -767,6 +768,7 @@ fn run(shared: &Shared, mut gpu: Gpu, mut layout: Layout) {
                             for (name, bytes) in fonts.drain(..) {
                                 session.add_font(&name, &bytes);
                             }
+                            session.set_default_family(family_for(&script));
                             match session.track(&script) {
                                 Some(parsed) => {
                                     track_events = parsed.events();
@@ -789,6 +791,7 @@ fn run(shared: &Shared, mut gpu: Gpu, mut layout: Layout) {
                         for (name, bytes) in fonts.drain(..) {
                             session.add_font(&name, &bytes);
                         }
+                        session.set_default_family(DEFAULT_FAMILY);
                         if let Some(parsed) = session.live_track(&header) {
                             track = Some(parsed);
                             live_generation = generation;
