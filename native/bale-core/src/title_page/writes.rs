@@ -144,7 +144,7 @@ impl TitlePage {
 
     /// What the page shows of another title says nothing about this one.
     pub(super) fn card_watched(&mut self, id: &str) {
-        if self.seasons.playing(id).is_some() {
+        if self.seasons.knows(id) {
             self.is_outdated(Outdated::ByWrite);
         }
     }

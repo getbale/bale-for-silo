@@ -85,16 +85,16 @@ fn a_toggle_while_another_write_runs_does_nothing() {
 fn a_writes_answer_counts_after_the_viewer_has_left() {
     let mut page = movie();
     page.toggle("watchlist");
-    page.event(json!({ "event": "left" }));
+    page.leave();
     page.end_write(false);
-    page.event(json!({ "event": "back", "changed": false, "played": null }));
+    page.come_back(false, Value::Null);
     assert!(!is_on_watchlist(&page));
     page.toggle("watched");
-    page.event(json!({ "event": "left" }));
+    page.leave();
     page.end_write(true);
     // Read when the viewer is back, though nothing has changed elsewhere.
     assert!(!page.asked().contains(&"state".to_owned()));
-    page.event(json!({ "event": "back", "changed": false, "played": null }));
+    page.come_back(false, Value::Null);
     assert!(page.asked().contains(&"state".to_owned()));
 }
 
@@ -333,6 +333,20 @@ fn the_card_menus_change_shows_at_once_and_goes_back_when_it_is_refused() {
     page.server.watch(&["1.3"]);
     page.answer("state");
     assert_eq!(page.watched(), names(&["1.1", "1.3"]));
+}
+
+#[test]
+fn a_marked_episode_is_read_again_though_its_season_was_dropped_meanwhile() {
+    let mut page = series(&[2; 7]);
+    page.event(card_flags("1.2", true, true));
+    page.rest_on_tab(7);
+    page.answer_all();
+    page.rest_on_tab(1);
+    assert_eq!(page.asked(), names(&["episodes 1"]));
+    page.event(json!({ "event": "card_watched", "id": "1.2" }));
+    // The answer that was on its way may be from before the write.
+    assert_eq!(page.dropped.len(), 1);
+    assert_eq!(page.asked(), names(&["episodes 1", "state"]));
 }
 
 #[test]

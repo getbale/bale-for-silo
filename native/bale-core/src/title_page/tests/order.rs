@@ -196,7 +196,11 @@ impl Visit {
         if let Some(Spot::Card(CardSpot { row, item, .. })) = &self.at {
             assert!(self.column_of(*row, item).is_some(), "{item} is lost");
         }
+        let told = self.log.len();
         self.tell_focus();
+        // The page has said where focus goes, or it's where it was. No row goes away here.
+        let news = &self.log[told + 1..];
+        assert!(news.is_empty(), "the view's own word brings {news:?}");
     }
 
     fn tell_focus(&mut self) {
@@ -332,7 +336,7 @@ impl Run {
     }
 
     fn act(&mut self) {
-        match self.random.below(16) {
+        match self.random.below(18) {
             0..=3 => self.move_to_card(&[SectionKind::Episodes]),
             4 => self.move_to_card(&[
                 SectionKind::Related,
@@ -362,7 +366,13 @@ impl Run {
             }
             12 => self.toggle(),
             13 => self.mark_card(),
-            14 => self.leave_and_return(),
+            14..=16 => {
+                self.leave_and_return();
+                // The viewer often leaves again before the page has read what the return asks for.
+                if self.random.one_in(2) {
+                    self.leave_and_return();
+                }
+            }
             // C# has something new to say in the details line.
             _ => {
                 self.late.draw(Extent::All);
@@ -512,7 +522,8 @@ impl Run {
     fn any_playback(&mut self) -> Option<Value> {
         let page = &self.late.page;
         let started = page.play_episode()?.id().to_owned();
-        if page.player_return.is_some() || self.random.one_in(3) {
+        // A page that has read a season before the library lost an episode of it may still go on to that one.
+        if self.has_lost_one || page.player_return.is_some() || self.random.one_in(3) {
             return None;
         }
         let ids = self.late.show.ids();
@@ -580,7 +591,7 @@ fn difference(late: &Value, prompt: &Value) -> String {
 
 #[test]
 fn late_answers_in_any_order_end_on_the_same_page() {
-    const RUNS: usize = 3000;
+    const RUNS: usize = 4000;
     // Other tests run beside this one.
     let threads = std::thread::available_parallelism()
         .map_or(1, NonZero::get)

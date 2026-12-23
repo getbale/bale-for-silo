@@ -211,6 +211,8 @@ pub struct Driven {
     pub screen: Value,
     /// What has focus, as the view tells it; null while it shows no page.
     at: Value,
+    /// While the viewer is away there is no view, and nothing is drawn.
+    is_away: bool,
 }
 
 impl Driven {
@@ -225,6 +227,7 @@ impl Driven {
             steps: Vec::new(),
             screen: Value::Null,
             at: Value::Null,
+            is_away: false,
         }
     }
 
@@ -290,7 +293,7 @@ impl Driven {
         if self.steps.iter().any(|step| step["step"] == "state") {
             self.at = Value::Null;
         }
-        if !self.drew.is_empty() {
+        if !self.drew.is_empty() && !self.is_away {
             let (drew, steps) = (self.drew.clone(), self.steps.clone());
             self.keep_focus();
             (self.drew, self.steps) = (drew, steps);
@@ -351,8 +354,8 @@ impl Driven {
         }
         self.check_drawn(&before, event);
         match self.drew.as_str() {
-            "all" => self.draw(),
-            "top" => {
+            "all" if !self.is_away => self.draw(),
+            "top" if !self.is_away => {
                 let mut top = self.ask("top", options());
                 top["sections"] = self.screen["sections"].take();
                 self.screen = top;
@@ -430,10 +433,19 @@ impl Driven {
         self.event(json!({ "event": "toggle", "flag": flag }));
     }
 
-    /// The viewer leaves the page and comes back to it, to a new view.
     pub fn leave_and_return(&mut self, changed: bool, played: Value) {
+        self.leave();
+        self.come_back(changed, played);
+    }
+
+    pub fn leave(&mut self) {
+        self.is_away = true;
         self.event(json!({ "event": "left" }));
-        self.at = Value::Null;
+    }
+
+    /// The viewer is on the page again, on a new view.
+    pub fn come_back(&mut self, changed: bool, played: Value) {
+        (self.is_away, self.at) = (false, Value::Null);
         self.event(json!({ "event": "back", "changed": changed, "played": played }));
     }
 

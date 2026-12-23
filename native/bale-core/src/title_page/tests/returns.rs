@@ -23,6 +23,23 @@ fn looking_up() -> Driven {
     page
 }
 
+/// What follows 1.2 has to be read after a return from the player. It comes when the viewer has left again.
+fn away_after_a_look_up(is_on_play: bool) -> Driven {
+    let mut server = Server::series(&[2, 2]);
+    let second = server.refuse("episodes 2");
+    let mut page = Driven::opened(server, "s", "series");
+    page.on_episode("1.2");
+    if is_on_play {
+        page.on_button("play");
+    }
+    page.server.put("episodes 2", second);
+    page.leave_and_return(true, finished("1.2", "1.2"));
+    assert_eq!(page.play(), "Play S01E02");
+    page.leave();
+    page.answer("episodes 2");
+    page
+}
+
 /// The same when `id` was finished and the player didn't know what follows it.
 fn finished(started: &str, id: &str) -> Value {
     let mut played = played(started, id);
@@ -63,10 +80,10 @@ fn a_return_draws_the_page_as_it_was_left_with_every_row_in_its_place() {
 fn nothing_new_is_read_while_the_viewer_is_away() {
     let mut page = Driven::new(Server::series(&[2, 2]));
     page.open("s", "series");
-    page.event(json!({ "event": "left" }));
+    page.leave();
     page.answer("title s");
     assert_eq!(page.asked(), names(&[]));
-    page.event(json!({ "event": "back", "changed": false, "played": null }));
+    page.come_back(false, Value::Null);
     let missing = ["seasons", "art", "collections", "similar"];
     assert_eq!(page.asked(), names(&missing));
 }
@@ -305,6 +322,28 @@ fn a_look_up_goes_on_when_the_viewer_leaves_and_comes_back() {
     assert_eq!(
         (page.play().as_str(), page.focus().as_str()),
         ("Play S07E01", "episodes 7.1")
+    );
+}
+
+#[test]
+fn a_look_up_that_ends_while_the_viewer_is_away_is_followed_on_their_return() {
+    let mut page = away_after_a_look_up(false);
+    page.come_back(false, Value::Null);
+    assert_eq!(
+        (page.play().as_str(), page.focus().as_str()),
+        ("Play S02E01", "episodes 2.1")
+    );
+    assert_eq!(page.rail(), "S2: 1.1 1.2 [2.1]@2 2.2");
+}
+
+#[test]
+fn what_the_player_recorded_last_counts_after_a_look_up_too() {
+    // They have played the same episode again, and stopped in it.
+    let mut page = away_after_a_look_up(true);
+    page.come_back(true, played("1.2", "1.2"));
+    assert_eq!(
+        (page.play().as_str(), page.focus().as_str()),
+        ("Play S01E02", "play")
     );
 }
 

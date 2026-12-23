@@ -392,6 +392,12 @@ impl Seasons {
         })
     }
 
+    /// Whether it is one of the loaded episodes, or was one when the card menu changed it.
+    pub fn knows(&self, id: &str) -> bool {
+        let mut rows = self.rows().iter();
+        self.playing(id).is_some() || rows.any(|row| row.before.contains_key(id))
+    }
+
     /// The row that plays `id`: its own, else the one whose file holds it.
     pub fn playing(&self, id: &str) -> Option<(usize, &Episode)> {
         let own = |(_, episode): &(usize, &Episode)| !id.is_empty() && episode.content_id == id;
