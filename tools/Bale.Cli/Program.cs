@@ -344,6 +344,12 @@ switch (command)
                 // Silo's alternate-version fallback only moves between files with matching keys.
                 if (!string.IsNullOrEmpty(version.EditionKey) || !string.IsNullOrEmpty(version.PresentationGroupKey) || !string.IsNullOrEmpty(version.PresentationKind))
                     Console.WriteLine($"    edition={version.EditionKey} group={version.PresentationGroupKey} kind={version.PresentationKind} part={version.PresentationPartIndex}");
+                var audio = version.AudioTracks ?? [];
+                for (var i = 0; i < audio.Count; i++)
+                {
+                    var track = audio[i];
+                    Console.WriteLine($"    audio #{i} codec={track.Codec} lang={track.Language} layout={track.Layout} title=\"{track.Title}\": {PlaybackFormatting.AudioValueLabel(version, i)}");
+                }
                 var subtitles = version.SubtitleTracks ?? [];
                 for (var i = 0; i < subtitles.Count; i++)
                 {
