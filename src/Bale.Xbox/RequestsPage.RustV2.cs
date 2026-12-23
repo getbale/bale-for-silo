@@ -1,6 +1,6 @@
 using System.Text.Json;
+using Bale.Core.Native;
 using Bale.Core.Requests;
-using Bale.Core.Browse;
 using Bale.Xbox.Controls;
 using Bale.Xbox.Services;
 using Bale.Xbox.Views;
@@ -15,7 +15,7 @@ using Windows.UI.Xaml.Input;
 namespace Bale.Xbox;
 
 /// <summary>
-/// Request rows in the shared Rust landing, drawn in Host. This page owns the feed, timed Select, navigation, toast and
+/// Request rows in the shared Rust landing, drawn in Host. This page owns the rows, timed Select, navigation, toast and
 /// action dialog; the landing owns rail movement, focus and the hero dwell. A failed open shows the error state
 /// (RustPageFailure, behavior-spec ST-6).
 /// </summary>
@@ -27,13 +27,11 @@ public sealed partial class RequestsPage
     private bool _rustWaitingForSize;
     private bool _rustEventsAttached;
     private (int Row, int Card) _rustFocus = (-1, -1);
-    private RequestCardView? _rustPressed;
-    private readonly Dictionary<string, Uri> _rustPictures = [];
+    private (string Row, string Card)? _rustPressed;
     private CancellationTokenSource? _rustLife;
 
-    private readonly Dictionary<string, int> _rustSlots = new();
-    private readonly Dictionary<string, RustLandingHero> _rustHeroes = new();
-    private string? _rustRowsJson;
+    /// <summary>The rows as the landing has them, to draw them only when something changed.</summary>
+    private BaleCoreBuffer? _rustDrawn;
     private int _rustHeroVersion;
 
     private static float PixelScale => (float)DisplayInformation.GetForCurrentView().RawPixelsPerViewPixel;
@@ -141,12 +139,18 @@ public sealed partial class RequestsPage
         _rustLife?.Cancel();
         _rustLife?.Dispose();
         _rustLife = null;
-        _rustPictures.Clear();
-        _rustHeroes.Clear();
-        _rustRowsJson = null;
-        _rustHeroVersion++;
+        _rows?.ForgetTitles();
+        ForgetRustDrawing();
         _rustFocus = (-1, -1);
         _rustPressed = null;
+    }
+
+    /// <summary>The next drawing goes to the landing whatever it is; a title that is still read for the hero comes too late.</summary>
+    private void ForgetRustDrawing()
+    {
+        _rustDrawn?.Dispose();
+        _rustDrawn = null;
+        _rustHeroVersion++;
     }
 
     private void OnRustSuspending(object sender, SuspendingEventArgs e) => _rust?.Suspend();
@@ -163,27 +167,22 @@ public sealed partial class RequestsPage
                 "Use Search to find a movie or series to request");
         else if (_state == PageState.Loading)
             rust.SetLandingState(RustUi.LandingState.Loading);
-        else if (_rows.Count > 0)
+        else if (_rows is { } rows)
         {
-            var rows = _rows.Select(row => new RustLandingRow(row.Title,
-                row.Cards.Select(card => RustRequestDetailItems.LandingCard(card.Item, _rustHeroes.GetValueOrDefault(card.Item.Key))).ToArray(),
-                RememberedColumn(row), _rustSlots.GetValueOrDefault(row.Key)));
-            var json = RustLandingItems.Json(rows, null, CardOverlayPreset.Classic,
-                pictureKey: url => RustUi.PictureKey(_rustPictures, url));
-            if (json != _rustRowsJson)
+            var drawing = rows.Draw(_focus);
+            if (_rustDrawn is { } drawn && drawing.Span.SequenceEqual(drawn.Span)) drawing.Dispose();
+            else
             {
-                _rustRowsJson = json;
-                var row = _lastRow is { } last && _rows.Contains(last) ? last : _rows[0];
-                rust.SetRows(json, _rows.IndexOf(row), RememberedColumn(row));
+                _rustDrawn?.Dispose();
+                _rustDrawn = drawing;
+                rust.SetRows(drawing.Span, _focus.At.Row, _focus.At.Column);
             }
             rust.SetLandingState(RustUi.LandingState.Content);
         }
     }
 
-    private static int RememberedColumn(RequestRowView row) =>
-        row.LastFocused is { } remembered ? Math.Max(0, row.Cards.IndexOf(remembered)) : 0;
-
-    private async Task EnrichRustHeroAsync(RustUi rust, RequestTitle item, CancellationToken token)
+    /// <summary>Focus rests on a card: its title, read for the hero, and in the library that title's logo.</summary>
+    private async Task EnrichRustHeroAsync(RustUi rust, RequestCard card, CancellationToken token)
     {
 #if DEBUG_SERVER
         if (DebugRequestsSample.Active) return;
@@ -192,37 +191,42 @@ public sealed partial class RequestsPage
         var version = ++_rustHeroVersion;
         try
         {
-            var state = await client.Requests.LoadDetailAsync(item.MediaType, item.TmdbId, cancellationToken: token);
-            var hero = RustRequestDetailItems.LandingHero(item, state);
-            if (item.LibraryItemToOpen is { } id)
+            using var title = await client.Requests.LoadDetailAsync(card.Type, card.TmdbId, cancellationToken: token);
+            Uri? logo = null;
+            if (card.Library is { } library)
             {
                 try
                 {
-                    var detail = await client.Detail.GetAsync(id);
-                    hero = hero with { Logo = detail.LogoUrl?.AbsoluteUri };
+                    logo = (await client.Detail.GetAsync(library)).LogoUrl;
                 }
                 catch (Exception ex) { Log.Error("Rust requests library artwork", ex); }
             }
             if (token.IsCancellationRequested || version != _rustHeroVersion || !ReferenceEquals(rust, _rust)
                 || !ReferenceEquals(client, Session.Client)) return;
-            if (_rustHeroes.TryGetValue(item.Key, out var previous)
-                && RustLandingItems.HeroJson(item.Key, previous) == RustLandingItems.HeroJson(item.Key, hero)
-                && previous.Logo == hero.Logo) return;
-            _rustHeroes[item.Key] = hero;
-            if (hero.Logo is { } url) hero = hero with { Logo = RustUi.PictureKey(_rustPictures, url) };
-            rust.SetHero(RustLandingItems.HeroJson(item.Key, hero, includeLogo: true));
+            using var hero = _rows?.SetTitle(card.Key, title, logo);
+            if (hero is not null) rust.SetHero(hero.Span);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception ex) { Log.Error("Rust requests hero", ex); }
     }
 
+    /// <summary>Fetches the pictures the landing asks for by their keys (a JSON array); one the rows don't have is answered at once.</summary>
+    private void DeliverRustPictures(RustUi rust, string wanted, CancellationToken cancellation)
+    {
+        string[] keys;
+        using (var parsed = JsonDocument.Parse(wanted))
+            keys = parsed.RootElement.EnumerateArray().Select(element => element.GetString() ?? string.Empty).ToArray();
+        var addresses = _rows?.Pictures(keys) ?? new Uri?[keys.Length];
+        for (var i = 0; i < keys.Length; i++) _ = DeliverRustPictureAsync(rust, keys[i], addresses[i], cancellation);
+    }
+
     /// <summary>A poster through the artwork cache; null when it can't be had.</summary>
-    private async Task DeliverRustPictureAsync(RustUi rust, string key, CancellationToken cancellation)
+    private async Task DeliverRustPictureAsync(RustUi rust, string key, Uri? address, CancellationToken cancellation)
     {
         string? path = null;
         try
         {
-            if (_rustPictures.GetValueOrDefault(key) is { } uri) path = await Artwork.CachedFileAsync(uri);
+            if (address is not null) path = await Artwork.CachedFileAsync(address);
         }
         catch (Exception ex)
         {
@@ -236,22 +240,20 @@ public sealed partial class RequestsPage
     private bool FocusRust(bool first = false)
     {
         if (_rust is not { } rust) return false;
-        if (_rows.Count > 0)
+        if (_rows is not null)
         {
             if (first) rust.FocusCard(0, 0);
-            else
-            {
-                var row = _lastRow is { } last && _rows.Contains(last) ? last : _rows[0];
-                var card = row.LastFocused is { } remembered ? Math.Max(0, row.Cards.IndexOf(remembered)) : 0;
-                rust.FocusCard(_rows.IndexOf(row), card);
-            }
+            else rust.FocusCard(_focus.At.Row, _focus.At.Column);
         }
         return Host.Focus(FocusState.Programmatic) && Host.FocusState != FocusState.Unfocused;
     }
 
-    private RequestCardView? RustCard() =>
-        _rustFocus is var (row, card) && row >= 0 && row < _rows.Count && card >= 0 && card < _rows[row].Cards.Count
-            ? _rows[row].Cards[card] : null;
+    /// <summary>The card with focus, as it stands at this moment.</summary>
+    private RequestCard? RustCard() => _rows?.Card(_rustFocus.Row, _rustFocus.Card);
+
+    /// <summary>Its row and itself, by the keys that a read again keeps; null without one.</summary>
+    private (string Row, string Card)? RustCardKeys() =>
+        _rows is { } rows && RustCard() is { } card ? (rows.Rows[_rustFocus.Row].Key, card.Key) : null;
 
     /// <summary>The page's preview key handler while the Rust page has focus: Select and Menu on a card are timed
     /// here; directions go to the host. False when the Rust page doesn't have focus.</summary>
@@ -272,7 +274,7 @@ public sealed partial class RequestsPage
                 args.Handled = true;
                 if (!args.KeyStatus.WasKeyDown) ShowActions(card);
                 return true;
-            case VirtualKey.Enter or VirtualKey.Space or VirtualKey.GamepadA when RustCard() is { } card:
+            case VirtualKey.Enter or VirtualKey.Space or VirtualKey.GamepadA when RustCardKeys() is { } card:
                 args.Handled = true;
                 if (args.KeyStatus.WasKeyDown || _heldKey is not null) return true;
                 _rustPressed = card;
@@ -291,7 +293,7 @@ public sealed partial class RequestsPage
         if (_rust is null || _rustPressed is null) return false;
         if (_heldKey != args.Key) return true;
         args.Handled = true;
-        var card = !_longPress && ReferenceEquals(RustCard(), _rustPressed) ? _rustPressed : null;
+        var card = !_longPress && RustCardKeys() == _rustPressed ? RustCard() : null;
         CancelPress();
         _rustPressed = null;
         if (card is not null) OpenCard(card);
@@ -301,8 +303,8 @@ public sealed partial class RequestsPage
     /// <summary>The hold elapsed on a Rust card: the action dialog for it.</summary>
     private void RustHoldElapsed()
     {
-        if (_rust is null || _rustPressed is not { } card) return;
-        if (ReferenceEquals(RustCard(), card)) ShowActions(card);
+        if (_rust is null || _rustPressed is null || RustCardKeys() != _rustPressed) return;
+        if (RustCard() is { } card) ShowActions(card);
     }
 
     private void OnRustKey(object sender, KeyRoutedEventArgs e)
@@ -328,28 +330,22 @@ public sealed partial class RequestsPage
         {
             case RustUi.LandingEventKind.Focus:
                 _rustFocus = (first, second);
-                var flat = first >= 0 && first < _rows.Count && second >= 0
-                    ? _rows.Take(first).Sum(row => row.Cards.Count) + second : -1;
+                var flat = _rows is { } rows && first >= 0 && first < rows.Rows.Count && second >= 0
+                    ? rows.Rows.Take(first).Sum(row => row.Cards) + second : -1;
                 Host.FocusChanged(flat, text);
                 // Only a move the viewer made: the page's own sends must not move the remembered card.
-                if (!RustFocused || _updating || _leaving || RustCard() is not { } card) break;
-                var focusedRow = _rows[first];
-                _lastRow = focusedRow;
-                focusedRow.LastFocused = card;
-                _rustSlots[focusedRow.Key] = rust.ReturnSlot;
+                if (!RustFocused || _leaving || RustCardKeys() is not { } moved) break;
+                _focus = _focus.MovedTo(moved.Row, moved.Card, new(first, second), rust.ReturnSlot);
                 break;
             case RustUi.LandingEventKind.Hero:
-                if (first >= 0 && first < _rows.Count && second >= 0 && second < _rows[first].Cards.Count
-                    && _rows[first].Cards[second].Item is { } item && item.Key == text)
-                    _ = EnrichRustHeroAsync(rust, item, _rustLife?.Token ?? CancellationToken.None);
+                if (_rows?.Card(first, second) is { } card && card.Key == text)
+                    _ = EnrichRustHeroAsync(rust, card, _rustLife?.Token ?? CancellationToken.None);
                 break;
             case RustUi.LandingEventKind.Button:
                 OnRetry();
                 break;
             case RustUi.LandingEventKind.WantPictures:
-                using (var keys = JsonDocument.Parse(text))
-                    foreach (var key in keys.RootElement.EnumerateArray().Select(element => element.GetString() ?? string.Empty))
-                        _ = DeliverRustPictureAsync(rust, key, _rustLife?.Token ?? CancellationToken.None);
+                DeliverRustPictures(rust, text, _rustLife?.Token ?? CancellationToken.None);
                 break;
         }
     }

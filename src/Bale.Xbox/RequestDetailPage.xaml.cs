@@ -11,13 +11,13 @@ namespace Bale.Xbox;
 
 /// <summary>
 /// TvRequestDetailScreen.kt: a full-screen detail route with explicit viewer-only actions, drawn by native/bale-ui's
-/// Detail page (RequestDetailPage.RustV2.cs). This page keeps the data, every server call (Request, Cancel, Notify),
-/// the synopsis reader and navigation.
+/// Detail page (RequestDetailPage.RustV2.cs). This page keeps the title, starts every server call (Request, Cancel,
+/// Notify), and has the synopsis reader and navigation.
 /// </summary>
 public sealed partial class RequestDetailPage : Page, IRestoresFocus, IBackHandler
 {
     private RequestDetailEntry? _entry;
-    private RequestDetailState? _state;
+    private RequestDetail? _title;
     private SiloClient? _client;
     private string? _profile;
     private CancellationTokenSource? _load;
@@ -57,6 +57,8 @@ public sealed partial class RequestDetailPage : Page, IRestoresFocus, IBackHandl
         }
         _active = false;
         _load?.Cancel();
+        _title?.Dispose();
+        _title = null;
         base.OnNavigatedFrom(args);
     }
 
@@ -88,16 +90,21 @@ public sealed partial class RequestDetailPage : Page, IRestoresFocus, IBackHandl
         var cancellation = new CancellationTokenSource();
         _load = cancellation;
         var version = ++_version;
-        if (_state is null) FocusTarget();
+        if (_title is null) FocusTarget();
         try
         {
 #if DEBUG_SERVER
             DebugServer.ThrowIfRequestDetailFaulted();
 #endif
             // No action is taken by a read, including on recommendation Back and Retry.
-            var state = await client.Requests.LoadDetailAsync(entry.MediaType, entry.TmdbId, forceMine: true, cancellation.Token);
-            if (!IsCurrent()) return;
-            _state = state;
+            var title = await client.Requests.LoadDetailAsync(entry.MediaType, entry.TmdbId, forceMine: true, cancellation.Token);
+            if (!IsCurrent())
+            {
+                title.Dispose();
+                return;
+            }
+            if (_title is null) _title = title;
+            else _title.Renew(title);
             ShowRust();
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
@@ -105,7 +112,7 @@ public sealed partial class RequestDetailPage : Page, IRestoresFocus, IBackHandl
         {
             if (!IsCurrent()) return;
             Log.Error("Request detail load", ex);
-            if (_state is null)
+            if (_title is null)
             {
                 ShowRustError(RequestsFeed.ErrorMessage(ex));
                 return;
@@ -120,20 +127,25 @@ public sealed partial class RequestDetailPage : Page, IRestoresFocus, IBackHandl
 
     private async void OnPrimaryClick()
     {
-        if (_submitting || _state is not { } state || _client is not { } client) return;
-        if (state.LibraryItemToOpen is { } library)
+        if (_submitting || _title is not { } title || _client is not { } client) return;
+        if (_rustDrawn?.Library is { } library)
         {
             DetailRoute.Navigate(Frame, library);
             return;
         }
-        if (state.PrimaryAction != RequestPrimaryAction.Request || !client.Requests.Capability.Enabled) return;
+        if (!client.Requests.Capability.Enabled) return;
+        if (title.NewRequest() is not { } request)
+        {
+            // Requested meanwhile, from another page: this one shows that now.
+            ShowNotice(null);
+            return;
+        }
         _submitting = true;
         ShowNotice(null);
         var profile = _profile;
-        var result = await client.Requests.CreateAsync(state.Detail);
+        var result = await client.Requests.CreateAsync(request);
         _submitting = false;
         if (!IsCurrent(client, profile)) return;
-        _state = client.Requests.StateFor(state.Detail);
         ShowRust();
         ShowResult(result);
         if (result.Succeeded || result.Unconfirmed) await LoadAsync();
@@ -141,15 +153,14 @@ public sealed partial class RequestDetailPage : Page, IRestoresFocus, IBackHandl
 
     private async void OnCancelClick()
     {
-        if (_cancelling || _state is not { CanCancel: true, Record: { } record } state || _client is not { } client) return;
+        if (_cancelling || _rustDrawn?.Cancel is not { } request || _client is not { } client) return;
         // Like the official detail pill, this explicit press IS confirmation; there is no second dialog.
         _cancelling = true;
         ShowNotice(null);
         var profile = _profile;
-        var result = await client.Requests.CancelAsync(record);
+        var result = await client.Requests.CancelAsync(request);
         _cancelling = false;
         if (!IsCurrent(client, profile)) return;
-        _state = client.Requests.StateFor(state.Detail);
         ShowRust();
         ShowResult(result);
         if (result.Succeeded || result.Unconfirmed) await LoadAsync();
@@ -157,14 +168,14 @@ public sealed partial class RequestDetailPage : Page, IRestoresFocus, IBackHandl
 
     private async void OnFollowClick()
     {
-        if (_following || _state is not { CanFollow: true } state || _client is not { } client) return;
+        if (_following || _title is not { } title || _client is not { } client
+            || _rustDrawn?.Actions.FirstOrDefault(action => action.Kind == "follow") is not { } follow) return;
         _following = true;
         ShowNotice(null);
         var profile = _profile;
-        var result = await client.Requests.ToggleFollowAsync(state);
+        var result = await client.Requests.FollowAsync(title, on: !follow.On);
         _following = false;
         if (!IsCurrent(client, profile)) return;
-        _state = client.Requests.StateFor(state.Detail);
         ShowRust();
         ShowResult(result);
     }

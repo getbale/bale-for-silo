@@ -22,6 +22,9 @@ public class RequestsFeedTests
     private const string Created = """{"id":"r1","media_type":"movie","tmdb_id":1,"title":"A title","status":"pending","state":"pending","outcome":"active","updated_at":"2026-11-02T03:00:00Z"}""";
     private const string Detail = """{"media_type":"movie","tmdb_id":1,"title":"A title","availability":"missing","request":{"requestable":true}}""";
     private const string Pending = """{"id":"r1","media_type":"movie","tmdb_id":1,"state":"pending","status":"pending","outcome":"active"}""";
+    private const string Others = """{"media_type":"movie","tmdb_id":1,"title":"A title","request":{"state":"pending","reason":"already_requested","request_id":"someone-else"}}""";
+    private const string Follows = "/silo/api/v2/requests/follows/movie/1";
+    private const string Following = """{"following":true,"requestable":false,"requested_by_viewer":false,"reason":"already_requested","state":"pending"}""";
     private const string Failed = """{"id":"r1","media_type":"movie","tmdb_id":1,"title":"Gone","status":"failed","state":"failed","outcome":"failed"}""";
 
     /// <summary>A Silo server that has no requests until a test says what an address answers.</summary>
@@ -36,7 +39,7 @@ public class RequestsFeedTests
             Answers(Mine, (200, EmptyMine));
             Answers(Discover, (200, NoShelves));
             Answers(Movie, (200, Detail));
-            _loopback = new(Answer);
+            _loopback = new(Answer) { Wait = request => Waits(request) };
             Client = new SiloClient(new Uri(_loopback.Uri, "silo/"), new ClientIdentity("device", "TV", "xbox", "Bale"));
             Client.SignIn(new TokenPair { AccessToken = "token", RefreshToken = "refresh", ExpiresIn = 3600 }, "me", "proof");
         }
@@ -45,6 +48,9 @@ public class RequestsFeedTests
         public RequestsFeed Feed => Client.Requests;
         public LoopbackApiRequest[] Requests => _loopback.Requests;
         public LoopbackApiRequest[] Changes => Requests.Where(request => request.Method != "GET").ToArray();
+
+        /// <summary>What the answer to a request waits for.</summary>
+        public Func<LoopbackApiRequest, Task> Waits { get; set; } = _ => Task.CompletedTask;
 
         /// <summary>What an address answers from now on, one after the other; the last one stays.</summary>
         public void Answers(string path, params (int Status, string Json)[] answers)
@@ -74,6 +80,8 @@ public class RequestsFeedTests
 
     /// <summary>The buttons of a title's page: "status:Requested · Pending" and so on.</summary>
     private static string[] Buttons(RequestDetail title) => title.Draw()!.Actions.Select(action => $"{action.Kind}:{action.Label}").ToArray();
+
+    private static string? Heading(RequestDetail title) => title.Draw()!.Drawing.GetProperty("hero").GetProperty("title").GetString();
 
     private static JsonElement Drawing(RequestRows rows)
     {
@@ -265,13 +273,11 @@ public class RequestsFeedTests
     [Fact]
     public async Task FollowAndUnfollowAreExplicitAndPreserveTheStableState()
     {
-        const string others = """{"media_type":"movie","tmdb_id":1,"title":"A title","request":{"state":"pending","reason":"already_requested","request_id":"someone-else"}}""";
-        const string follows = "/silo/api/v2/requests/follows/movie/1";
         using var server = new Server();
-        server.Answers(Movie, (200, others));
+        server.Answers(Movie, (200, Others));
         // The viewer's own request ended. It shows only while the title doesn't name another one, so also that must last.
         server.Answers(Mine, (200, OwnList(Pending.Replace("pending", "declined").Replace("active", "declined"))));
-        server.Answers(follows, (200, """{"following":true,"requestable":false,"requested_by_viewer":false,"reason":"already_requested","state":"pending"}"""), (204, ""));
+        server.Answers(Follows, (200, Following), (204, ""));
         var feed = server.Feed;
         await feed.RefreshCapabilityAsync();
         using var title = await feed.LoadDetailAsync("movie", 1);
@@ -283,7 +289,46 @@ public class RequestsFeedTests
         Assert.Equal(new(true, "Notification turned off"), await feed.FollowAsync(title, on: false));
         Assert.Equal(["status:Requested · Pending", "follow:Notify me when available"], Buttons(title));
         Assert.False(title.Draw()!.Actions[1].On);
-        Assert.Equal([("PUT", follows), ("DELETE", follows)], server.Changes.Select(request => (request.Method, request.Target)));
+        Assert.Equal([("PUT", Follows), ("DELETE", Follows)], server.Changes.Select(request => (request.Method, request.Target)));
+    }
+
+    /// <summary>The page read its title again before the server answered "Notify me": the answer shows all the same.</summary>
+    [Fact]
+    public async Task AFollowShowsOnTheTitleThatWasReadMeanwhile()
+    {
+        var answers = new TaskCompletionSource();
+        using var server = new Server { Waits = request => request.Method == "PUT" ? answers.Task : Task.CompletedTask };
+        server.Answers(Movie, (200, Others), (200, Others.Replace("A title", "Its new title")));
+        server.Answers(Follows, (200, Following));
+        var feed = server.Feed;
+        await feed.RefreshCapabilityAsync();
+        using var title = await feed.LoadDetailAsync("movie", 1);
+        var follow = feed.FollowAsync(title, on: true);
+        title.Renew(await feed.LoadDetailAsync("movie", 1, forceMine: true));
+        Assert.Equal("ITS NEW TITLE", Heading(title));
+        Assert.Equal(["status:Requested · Pending", "follow:Notify me when available"], Buttons(title));
+        answers.SetResult();
+        Assert.True((await follow).Succeeded);
+        Assert.Equal("ITS NEW TITLE", Heading(title));
+        Assert.Equal(["status:Requested · Pending", "follow:Stop notifying me"], Buttons(title));
+    }
+
+    [Fact]
+    public async Task ATitleWhosePageIsGoneShowsNothingWhateverComesLater()
+    {
+        using var server = new Server();
+        server.Answers(Movie, (200, Others));
+        server.Answers(Follows, (200, Following));
+        var feed = server.Feed;
+        await feed.RefreshCapabilityAsync();
+        var title = await feed.LoadDetailAsync("movie", 1);
+        title.Dispose();
+        title.Renew(await feed.LoadDetailAsync("movie", 1));
+        Assert.True((await feed.FollowAsync(title, on: true)).Succeeded);
+        Assert.Null(title.Draw());
+        Assert.Null(title.NewRequest());
+        Assert.Null(title.Reader());
+        Assert.Equal(new Uri?[] { null }, title.Pictures(["p"]));
     }
 
     [Fact]

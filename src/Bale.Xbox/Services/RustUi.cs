@@ -900,10 +900,12 @@ internal sealed unsafe partial class RustUi : IDisposable
     }
 
     /// <summary>What was learned of a card later (ratings, the credit): <see cref="Bale.Core.Browse.RustLandingItems.HeroJson"/>.</summary>
-    internal void SetHero(string json)
+    internal void SetHero(string json) => SetHero(Encoding.UTF8.GetBytes(json));
+
+    /// <summary>The same from UTF-8 bytes, read before this returns: <see cref="Bale.Core.Requests.RequestRows.SetTitle"/>.</summary>
+    internal void SetHero(ReadOnlySpan<byte> json)
     {
-        var bytes = Encoding.UTF8.GetBytes(json);
-        fixed (byte* text = bytes) Check("hero", bale_ui_landing_set_hero(_handle, text, (nuint)bytes.Length));
+        fixed (byte* text = json) Check("hero", bale_ui_landing_set_hero(_handle, text, (nuint)json.Length));
     }
 
     internal void LandingPicture(string key, string? path, bool cached = false)

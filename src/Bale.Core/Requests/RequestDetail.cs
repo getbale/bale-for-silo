@@ -7,8 +7,8 @@ namespace Bale.Core.Requests;
 
 /// <summary>
 /// A title that can be requested, read and held by Rust (native/bale-core/src/request_calls/detail_page.rs). Only an
-/// answered follow changes it: how the viewer's own request for it stands, each drawing finds out anew. Whoever asked for
-/// it disposes it: then it has nothing to show.
+/// answered follow and a newer read (<see cref="Renew"/>) change it: how the viewer's own request for it stands, each
+/// drawing finds out anew. Whoever asked for it disposes it: then it has nothing to show.
 /// </summary>
 public sealed class RequestDetail : IDisposable
 {
@@ -59,12 +59,30 @@ public sealed class RequestDetail : IDisposable
         }
     }
 
-    public void Dispose()
+    /// <summary>
+    /// Shows the title as <paramref name="read"/> has it from now on, and disposes that one. A follow that is still under way
+    /// then changes what was read meanwhile.
+    /// </summary>
+    public void Renew(RequestDetail read)
+    {
+        var page = read.Release();
+        lock (_gate)
+        {
+            // Once disposed it stays empty, and what was read goes.
+            if (_page is not null) (_page, page) = (page, _page);
+        }
+        page?.Dispose();
+    }
+
+    public void Dispose() => Release()?.Dispose();
+
+    private BaleCorePage? Release()
     {
         lock (_gate)
         {
-            _page?.Dispose();
+            var page = _page;
             _page = null;
+            return page;
         }
     }
 
