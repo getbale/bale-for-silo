@@ -43,6 +43,7 @@ pub use crate::detail_page::{
     ActionItem, ActionKind, SeasonTab, Section, SectionCard, SectionShape, lead,
 };
 use crate::detail_page::{LogoDecode, LogoWait, focusable_kinds};
+use crate::detail_rows::{art_top, model_section, slots, tab_height};
 use crate::input::Action;
 use crate::layout::{Layout, Slots, XBOX, color, scale_for, timing};
 use crate::log;
@@ -245,14 +246,6 @@ impl Drop for DetailView {
 // The host owns the root through the outgoing fade. Drop the loader and scene normally,
 // leaving the compositor's references intact until the host detaches the root.
 
-fn slots(layout: &Layout, shape: SectionShape) -> &Slots {
-    match shape {
-        SectionShape::Poster | SectionShape::Facts => &layout.poster,
-        SectionShape::Wide => &layout.wide,
-        SectionShape::Cast => &layout.cast,
-    }
-}
-
 /// A section's height from its heading to the end of its captions (cast: the role line too), or of its last fact.
 fn section_height(gfx: &Graphics, layout: &Layout, section: &Section) -> f32 {
     match section.shape {
@@ -270,22 +263,6 @@ fn section_height(gfx: &Graphics, layout: &Layout, section: &Section) -> f32 {
                 + art_top(layout, section)
         }
     }
-}
-
-/// From a section's top to its cards: the heading and the gap M, or the season tabs and the gap M (tokens
-/// `rows.episodes`).
-fn art_top(layout: &Layout, section: &Section) -> f32 {
-    if section.tabs.is_empty() {
-        layout.heading_to_art
-    } else {
-        tab_height(layout) + layout.gap_m
-    }
-}
-
-/// Tokens `tab_height`: 14u.
-fn tab_height(layout: &Layout) -> f32 {
-    let unit = layout.platform.height / 270.0;
-    (14.0 * unit / layout.platform.step + 0.001).floor() * layout.platform.step
 }
 
 /// The Details facts (DetailPage.xaml's Details list, Skyline SkylineDetailFact*): each row a label column (caption,
@@ -448,25 +425,7 @@ impl DetailView {
         let sections: Vec<ModelSection> = page
             .sections
             .iter()
-            .map(|s| ModelSection {
-                kind: s.kind.clone(),
-                slots: if s.shape == SectionShape::Facts {
-                    1
-                } else {
-                    slots(&layout, s.shape).count
-                },
-                count: s.stops(),
-                height: section_height(&self.gfx, &layout, s),
-                gap: layout.gap_l,
-                block: s.shape == SectionShape::Facts,
-                tabs: s.tabs.len(),
-                selected: s.selected,
-                seasons: s
-                    .cards
-                    .iter()
-                    .map(|c| c.season.unwrap_or(s.selected))
-                    .collect(),
-            })
+            .map(|s| model_section(&layout, s, section_height(&self.gfx, &layout, s)))
             .collect();
         self.model.set_sections(&sections);
         for (index, s) in page.sections.iter().enumerate() {
