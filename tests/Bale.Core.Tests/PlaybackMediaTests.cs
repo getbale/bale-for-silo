@@ -89,8 +89,8 @@ public class PlaybackMediaTests
         var media = client.Playback.OpenMedia(plan);
         plan.Stream.Headers["X-Plan-Header"] = "mutated";
         await using (var stream = await media.OpenNativeStreamAsync(default)) await stream.ReadExactlyAsync(new byte[1]);
-        // The open, and the block that was read.
-        Assert.True(server.Requests.Count >= 2);
+        // The open brings the first block along.
+        Assert.NotEmpty(server.Requests);
         Assert.All(server.Requests, request =>
         {
             string[] Values(string name) => request.Headers.Where(header => header.Key == name).Select(header => header.Value).ToArray();
