@@ -62,14 +62,16 @@ public sealed class FilePlaybackJournalTests : IDisposable
     public async Task NewProcessReplaysTheLastDurablePositionAsAStop()
     {
         var journal = new FilePlaybackJournal(JournalPath);
-        using (var first = Create(new RecoveryHandler()))
+        var transport = new RecoveryHandler();
+        using var server = HandlerServer.Answering(() => transport);
+        using (var first = Create(server))
         {
             var reporter = first.Playback.CreateProgressReporter(new Installation(), journal, "login");
             await reporter.AttachSessionAsync("session");
             await reporter.RecordPositionAsync("session", 42.5, true);
         }
-        var transport = new RecoveryHandler();
-        using var restored = Create(transport);
+        transport = new RecoveryHandler();
+        using var restored = Create(server);
         var recovery = restored.Playback.CreateProgressReporter(new Installation(), new FilePlaybackJournal(JournalPath), "login");
 
         Assert.Equal(1, await recovery.ReplayAsync());

@@ -17,13 +17,13 @@ public class PlaybackPlanLogTests
             ActiveQuality = "1080p",
             DegradationWarnings =
             [
-                new DegradationWarningV3 { Code = "quality_reduction_unavailable", Message = "Could not reduce quality." },
-                new DegradationWarningV3 { Code = "subtitle_track_unavailable", Message = "Playing without it." },
+                new DegradationWarning { Code = "quality_reduction_unavailable" },
+                new DegradationWarning { Code = "subtitle_track_unavailable" },
             ],
             Transformations =
             [
-                new TransformationV3 { Name = "server_dv7_to_hdr10", Executor = "server", RecipeVersion = "2", ValidatedClaims = ["hdr10"] },
-                new TransformationV3 { Name = "audio_to_aac" },
+                new Transformation { Name = "server_dv7_to_hdr10", Executor = "server", RecipeVersion = "2", ValidatedClaims = ["hdr10"] },
+                new Transformation { Name = "audio_to_aac" },
             ],
         };
         Assert.Equal("plan delivery=original_http reason=quality_device_limit requested=202779 effective=24796 "
@@ -43,7 +43,7 @@ public class PlaybackPlanLogTests
             RequestedMediaFileId = "7",
             EffectiveMediaFileId = "",
             DegradationWarnings = [],
-            Transformations = [new TransformationV3 { Executor = "server" }, new TransformationV3 { Name = "  " }],
+            Transformations = [new Transformation { Executor = "server" }, new Transformation { Name = "  " }],
         };
         Assert.Equal("plan delivery=server_transcode_hls requested=7", PlaybackPlanLog.Describe(plan));
     }
@@ -63,8 +63,8 @@ public class PlaybackPlanLogTests
             RequestedMediaFileId = unsafeValue,
             EffectiveMediaFileId = unsafeValue,
             ActiveQuality = unsafeValue,
-            DegradationWarnings = [new DegradationWarningV3 { Code = unsafeValue }, new DegradationWarningV3 { Code = "kept_code" }],
-            Transformations = [new TransformationV3 { Name = unsafeValue }],
+            DegradationWarnings = [new DegradationWarning { Code = unsafeValue }, new DegradationWarning { Code = "kept_code" }],
+            Transformations = [new Transformation { Name = unsafeValue }],
         };
         Assert.Equal("plan delivery=? reason=? requested=? effective=? quality=? warnings=?,kept_code transformations=?",
             PlaybackPlanLog.Describe(plan));
@@ -80,10 +80,10 @@ public class PlaybackPlanLogTests
             PlanId = "plan-secret",
             SessionId = "session-secret",
             PlanAttemptKey = "key-secret",
-            DegradationWarnings = [new DegradationWarningV3 { Code = "audio_track_unavailable", Message = "The secret track is not on this file." }],
-            Transformations = [new TransformationV3 { Name = "video_to_h264", Executor = "secret", RecipeVersion = "secret", ValidatedClaims = ["secret"] }],
+            DegradationWarnings = [new DegradationWarning { Code = "audio_track_unavailable" }],
+            Transformations = [new Transformation { Name = "video_to_h264", Executor = "secret", RecipeVersion = "secret", ValidatedClaims = ["secret"] }],
             RuntimeCorrections = ["secret"],
-            AppliedQuirks = [new AppliedQuirkV3 { Id = "secret", Reason = "secret" }],
+            AppliedQuirks = [new AppliedQuirk { Id = "secret", Reason = "secret" }],
             Source = new PlaybackSource { Container = "secret", VideoCodec = "secret" },
             Stream = new StreamV3 { Url = "https://example.invalid/video?st=secret", Protocol = "secret" },
         };
@@ -97,7 +97,7 @@ public class PlaybackPlanLogTests
     {
         var plan = new PlaybackPlan
         {
-            DegradationWarnings = [.. Enumerable.Range(1, 11).Select(i => new DegradationWarningV3 { Code = $"w{i}" })],
+            DegradationWarnings = [.. Enumerable.Range(1, 11).Select(i => new DegradationWarning { Code = $"w{i}" })],
         };
         Assert.Equal("plan warnings=w1,w2,w3,w4,w5,w6,w7,w8,+3", PlaybackPlanLog.Describe(plan));
     }

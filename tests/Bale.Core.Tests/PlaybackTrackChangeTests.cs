@@ -88,8 +88,8 @@ public class PlaybackTrackChangeTests
         {
             var plan = Plan();
             plan.Stream!.Url = "/api/v2/stream/session/original";
-            plan.SelectedTracks!.Audio = new TrackIdentityV3 { Id = "file:file:audio:2", Index = 2 };
-            plan.EffectiveRecipe = new EffectiveRecipeV3 { VideoCodec = "hevc", AudioCodec = "eac3", AudioChannels = 6 };
+            plan.SelectedTracks!.Audio = new TrackIdentity { Id = "file:file:audio:2", Index = 2 };
+            plan.EffectiveRecipe = new EffectiveRecipe { VideoCodec = "hevc", AudioCodec = "eac3", AudioChannels = 6 };
             return plan;
         }
         PlaybackPlan Answer(Action<PlaybackPlan>? change = null)
@@ -110,9 +110,9 @@ public class PlaybackTrackChangeTests
         Assert.Equal("delivery", PlaybackReplan.AudioReportChange(playing, Answer(plan => plan.Delivery = "server_transcode_hls")));
         Assert.Equal("stream.url", PlaybackReplan.AudioReportChange(playing, Answer(plan => plan.Stream!.Url = "/api/v2/stream/other/original")));
         Assert.Equal("effective_recipe.video", PlaybackReplan.AudioReportChange(playing, Answer(plan => plan.EffectiveRecipe!.VideoCodec = "h264")));
-        Assert.Equal("subtitle", PlaybackReplan.AudioReportChange(playing, Answer(plan => plan.Subtitle = new SubtitleDecisionV3 { Mode = "render", TrackId = "t9" })));
+        Assert.Equal("subtitle", PlaybackReplan.AudioReportChange(playing, Answer(plan => plan.Subtitle = new SubtitleDecision { Mode = "render", TrackId = "t9" })));
         Assert.Equal("subtitle", PlaybackReplan.AudioReportChange(playing,
-            Answer(plan => plan.SelectedTracks!.Subtitle = new TrackIdentityV3 { Id = "file:file:subtitle:0", Index = 0 })));
+            Answer(plan => plan.SelectedTracks!.Subtitle = new TrackIdentity { Id = "file:file:subtitle:0", Index = 0 })));
     }
 
     [Theory]
@@ -131,30 +131,30 @@ public class PlaybackTrackChangeTests
             var plan = Plan();
             plan.PlanId = "plan-2";
             plan.Stream!.Url = "/api/v2/stream/session/original";
-            plan.Subtitle = new SubtitleDecisionV3 { Mode = "render", TrackId = "t2" };
-            plan.SelectedTracks!.Subtitle = new TrackIdentityV3 { Id = "file:file:subtitle:2", Index = 2 };
+            plan.Subtitle = new SubtitleDecision { Mode = "render", TrackId = "t2" };
+            plan.SelectedTracks!.Subtitle = new TrackIdentity { Id = "file:file:subtitle:2", Index = 2 };
             change?.Invoke(plan);
             return plan;
         }
         var playing = Plan();
         playing.Stream!.Url = "/api/v2/stream/session/original";
-        playing.Subtitle = new SubtitleDecisionV3 { Mode = "render", TrackId = "t3" };
+        playing.Subtitle = new SubtitleDecision { Mode = "render", TrackId = "t3" };
         Assert.True(PlaybackReplan.KeepsTransport(playing, Answer()));
         // A freshly signed stream token is the same stream.
         Assert.True(PlaybackReplan.KeepsTransport(playing, Answer(plan => plan.Stream!.Url = "/api/v2/stream/session/original?st=fresh")));
         Assert.Equal("stream.url", PlaybackReplan.TransportChange(playing, Answer(plan => plan.Stream!.Url = "/api/v2/stream/other/original?st=x")));
-        Assert.True(PlaybackReplan.KeepsTransport(playing, Answer(plan => plan.Subtitle = new SubtitleDecisionV3 { Mode = "off" })));
+        Assert.True(PlaybackReplan.KeepsTransport(playing, Answer(plan => plan.Subtitle = new SubtitleDecision { Mode = "off" })));
         // Anything the mount is built from changes: remount.
         Assert.False(PlaybackReplan.KeepsTransport(playing, Answer(plan => plan.Subtitle!.Mode = "burn_in")));
         Assert.False(PlaybackReplan.KeepsTransport(playing, Answer(plan => plan.Delivery = "server_transcode_hls")));
         Assert.False(PlaybackReplan.KeepsTransport(playing, Answer(plan => plan.Stream!.Url = "/api/v2/stream/other/original")));
         Assert.False(PlaybackReplan.KeepsTransport(playing, Answer(plan => plan.SelectedTracks!.Audio!.Index = 2)));
         Assert.False(PlaybackReplan.KeepsTransport(playing, Answer(plan => plan.Timeline = new TimelineV3 { StreamOriginSeconds = 600 })));
-        Assert.False(PlaybackReplan.KeepsTransport(playing, Answer(plan => plan.EffectiveRecipe = new EffectiveRecipeV3 { VideoCodec = "h264" })));
+        Assert.False(PlaybackReplan.KeepsTransport(playing, Answer(plan => plan.EffectiveRecipe = new EffectiveRecipe { VideoCodec = "h264" })));
         Assert.False(PlaybackReplan.KeepsTransport(playing, Answer(plan => plan.Source!.MediaFileId = "other")));
         var burnedIn = Plan();
         burnedIn.Stream!.Url = "/api/v2/stream/session/original";
-        burnedIn.Subtitle = new SubtitleDecisionV3 { Mode = "burn_in" };
+        burnedIn.Subtitle = new SubtitleDecision { Mode = "burn_in" };
         Assert.False(PlaybackReplan.KeepsTransport(burnedIn, Answer()));
     }
 
@@ -166,10 +166,10 @@ public class PlaybackTrackChangeTests
         PlanId = "plan", PlanAttemptKey = "plan-key", Delivery = "original_http",
         Source = new PlaybackSource { Container = "mkv", VideoCodec = "hevc", AudioCodec = "eac3", Width = 1920, Height = 1080 },
         Stream = new StreamV3 { Container = "mkv", Protocol = "http_progressive" },
-        SelectedTracks = new SelectedTracksV3
+        SelectedTracks = new SelectedTracks
         {
-            Audio = new TrackIdentityV3 { Id = "file:file:audio:1", Index = 1 },
-            Subtitle = new TrackIdentityV3 { Id = "file:file:subtitle:3", Index = 3 },
+            Audio = new TrackIdentity { Id = "file:file:audio:1", Index = 1 },
+            Subtitle = new TrackIdentity { Id = "file:file:subtitle:3", Index = 3 },
         },
     };
 }

@@ -4,9 +4,9 @@
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-use super::answer::Document;
 use super::ask;
 use super::session::Tokens;
+use crate::api::answer::Document;
 use crate::api::{Api, ApiError, Rules};
 
 /// The ways to sign in that a server offers.

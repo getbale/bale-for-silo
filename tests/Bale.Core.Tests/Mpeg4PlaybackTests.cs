@@ -190,6 +190,6 @@ public class Mpeg4PlaybackTests
         PlanId = "plan", PlanAttemptKey = "plan-key", Delivery = "original_http",
         Source = new PlaybackSource { Container = container, VideoCodec = video, AudioCodec = "mp3", Width = 1920, Height = 1080 },
         Stream = new StreamV3 { Container = container, Protocol = "http_progressive" },
-        SelectedTracks = new SelectedTracksV3 { Audio = new TrackIdentityV3 { Id = "file:file:audio:1", Index = 1 } },
+        SelectedTracks = new SelectedTracks { Audio = new TrackIdentity { Id = "file:file:audio:1", Index = 1 } },
     };
 }

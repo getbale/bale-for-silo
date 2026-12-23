@@ -93,6 +93,10 @@ internal static unsafe class BaleCoreSkipMarkers
         double previewStart,
         double previewEnd);
 
+    /// <summary>The markers that the call playback.markers read, out of its page.</summary>
+    [DllImport(Library, ExactSpelling = true)]
+    public static extern MarkerTimelineHandle bale_core_page_markers(BaleCorePage page);
+
     [DllImport(Library, ExactSpelling = true)]
     public static extern void bale_core_marker_timeline_destroy(nint handle);
 

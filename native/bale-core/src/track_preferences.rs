@@ -1083,7 +1083,9 @@ mod tests {
                     track_id: Some("file:42:subtitle:1".to_owned()),
                     language: Some("eng".to_owned()),
                     codec: Some("subrip".to_owned()),
+                    ..Default::default()
                 })]),
+                ..Default::default()
             }),
             ..Default::default()
         };

@@ -4,7 +4,6 @@ using System.Text.Json;
 using Bale.Core.Api.Models;
 using Bale.Core.Playback;
 using Bale.Xbox;
-using Microsoft.Kiota.Serialization.Json;
 using Windows.Media.Playback;
 using static Bale.Core.Tests.PlaybackTestSupport;
 
@@ -273,7 +272,7 @@ public class PlaybackHlsStartOverTests
                 * (delivery == "server_remux_hls" ? 8 : 2);
             var plan = new PlaybackPlan
             {
-                ProtocolVersion = 3, PlanId = "plan-0123456789", PlanAttemptKey = "v3:0123456789abcdef", SessionId = "session", Delivery = delivery,
+                PlanId = "plan-0123456789", PlanAttemptKey = "v3:0123456789abcdef", SessionId = "session", Delivery = delivery,
                 RequestedMediaFileId = "file", EffectiveMediaFileId = "file",
                 Stream = new() { Url = $"/api/v2/playback/transcode/session-{Reanchors.Count}/master.m3u8",
                     Protocol = "hls", MimeType = "application/vnd.apple.mpegurl", Container = "hls", HeaderRefresh = "none" },
@@ -282,7 +281,6 @@ public class PlaybackHlsStartOverTests
                     SourceStartSeconds = source, PlayerStartSeconds = source - origin, StreamOriginSeconds = origin,
                     TimelineOffsetSeconds = origin, CanSeekAnywhere = completeVod,
                     SeekWindowStartSeconds = completeVod ? null : origin,
-                    SeekRestoration = completeVod ? "player_position" : "source_position",
                 },
                 // Encoded HLS grows only for unknown/oversized media. Exceed the server's
                 // 50,000 two-second segment bound; ordinary known durations use full VOD.
@@ -290,15 +288,11 @@ public class PlaybackHlsStartOverTests
                 EffectiveRecipe = new() { VideoCodec = "h264", AudioCodec = "aac", DynamicRange = "sdr", Height = 1080 },
                 SelectedTracks = new() { Audio = new() { Id = "file:file:audio:1", Index = 1 } },
             };
-            var decision = new PlaybackDecision
+            return ServerJson(new()
             {
-                ProtocolVersion = 3, Outcome = "playable", SessionId = "session", PlaybackPlan = plan,
+                Outcome = "playable", SessionId = "session", PlaybackPlan = plan,
                 ServerFeatures = ["playback_plan_v3", "neutral_playback_v3_contract_v1", PlaybackSeekReanchor.Feature],
-            };
-            using var writer = new JsonSerializationWriter();
-            writer.WriteObjectValue(null, decision);
-            using var reader = new StreamReader(writer.GetSerializedContent());
-            return reader.ReadToEnd();
+            });
         }
 
         private static HttpResponseMessage Json(string json, HttpStatusCode status = HttpStatusCode.OK) =>

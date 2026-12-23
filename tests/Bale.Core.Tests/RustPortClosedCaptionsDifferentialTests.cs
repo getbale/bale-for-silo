@@ -41,9 +41,9 @@ public sealed class RustPortClosedCaptionsDifferentialTests
         [
             null,
             new PlaybackPlan(),
-            new PlaybackPlan { SelectedTracks = new SelectedTracksV3 { Subtitle = new TrackIdentityV3 { Id = "sub-1" } } },
-            new PlaybackPlan { SelectedTracks = new SelectedTracksV3 { Subtitle = new TrackIdentityV3 { Index = 0 } } },
-            new PlaybackPlan { SelectedTracks = new SelectedTracksV3 { Subtitle = new TrackIdentityV3 { Index = -1 } } },
+            new PlaybackPlan { SelectedTracks = new SelectedTracks { Subtitle = new TrackIdentity { Id = "sub-1" } } },
+            new PlaybackPlan { SelectedTracks = new SelectedTracks { Subtitle = new TrackIdentity { Index = 0 } } },
+            new PlaybackPlan { SelectedTracks = new SelectedTracks { Subtitle = new TrackIdentity { Index = -1 } } },
         ];
         PlaybackSelectorOption[] baseOptions =
         [

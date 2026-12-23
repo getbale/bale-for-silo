@@ -1,3 +1,5 @@
+using Bale.Core.Native;
+
 namespace Bale.Core.Playback;
 
 public sealed partial class PlaybackClient
@@ -12,9 +14,14 @@ public sealed partial class PlaybackClient
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(fileId);
         var scope = _captureScope();
-        var markers = await _api.Api.V2.Markers.Files[fileId].GetAsync(config => config.Options.Add(scope.Request), cancellationToken)
-            .ConfigureAwait(false);
-        scope.Request.CheckCurrent();
-        return markers is null ? throw new InvalidDataException("The server returned no markers.") : MarkerTimeline.From(markers);
+        // Their page holds the timeline as Rust made it of the answer (playback_calls/markers.rs).
+        var (_, page) = await _native.CallForPageAsync("playback.markers", BaleCoreApiJson.Default.JsonElement, cancellationToken,
+            arguments => arguments.WriteString("file", fileId), scope.Request).ConfigureAwait(false);
+        using (page)
+        {
+            scope.Request.CheckCurrent();
+            return page is null ? throw new InvalidDataException("The server returned no markers.")
+                : new MarkerTimeline(BaleCoreSkipMarkers.bale_core_page_markers(page));
+        }
     }
 }

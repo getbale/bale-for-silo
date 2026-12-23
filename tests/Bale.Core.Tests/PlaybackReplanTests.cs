@@ -38,7 +38,7 @@ public class PlaybackReplanTests
         var start = Start(new PlaybackSelection(AudioIndex: 1, SubtitleIndex: 2));
         var plan = PlaybackRoutePolicyTests.Plan("original_http", video, audio);
         plan.Source!.Container = container;
-        plan.SelectedTracks!.Subtitle = new TrackIdentityV3 { Id = "subtitle", Index = 2 };
+        plan.SelectedTracks!.Subtitle = new TrackIdentity { Id = "subtitle", Index = 2 };
         var request = PlaybackReplan.ForFailure(start, plan, "plan-attempt", ["prior"], 1, 42,
             new(PlaybackAudioSelectionException.Classification), PlaybackRoutePolicy.Decide(plan, false));
         Assert.Equal("failure_recovery", request.Operation);
@@ -69,10 +69,10 @@ public class PlaybackReplanTests
     private static PlaybackPlan Plan() => new()
     {
         PlanId = "failed-plan", PlanAttemptKey = "opaque-key",
-        SelectedTracks = new SelectedTracksV3
+        SelectedTracks = new SelectedTracks
         {
-            Audio = new TrackIdentityV3 { Id = "selected-audio", Index = 7 },
-            Subtitle = new TrackIdentityV3 { Id = "selected-subtitle", Index = 8 },
+            Audio = new TrackIdentity { Id = "selected-audio", Index = 7 },
+            Subtitle = new TrackIdentity { Id = "selected-subtitle", Index = 8 },
         },
     };
 
@@ -143,7 +143,7 @@ public class PlaybackReplanTests
     {
         var start = Start(new PlaybackSelection(AudioIndex: 1, SubtitleIndex: 3));
         var plan = Plan();
-        plan.SelectedTracks = new SelectedTracksV3 { Audio = new TrackIdentityV3(), Subtitle = new TrackIdentityV3() };
+        plan.SelectedTracks = new SelectedTracks { Audio = new TrackIdentity(), Subtitle = new TrackIdentity() };
         var request = PlaybackReplan.ForFailure(start, plan, "attempt", [], 1, 0, new("player_failure"));
         Assert.Equal(new PlaybackTrackIdentityV3(start.AudioTrackId!, 1), request.SelectedTracks.Audio);
         Assert.Equal(new PlaybackTrackIdentityV3(start.SubtitleTrackId!, 3), request.SelectedTracks.Subtitle);

@@ -1,3 +1,5 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using Bale.Core.Auth;
 using Bale.Core.Connection;
 using Bale.Core.Detail;
@@ -19,12 +21,20 @@ internal static class PlaybackTestSupport
          "outcome":"playable","session_id":"session"}
         """;
 
-    public static SiloClient Create(HttpMessageHandler transport, string profile = "profile", string account = "account") =>
-        SignedIn(new SiloClient(new Uri("https://silo.example.com"), Identity, transport), profile, account, refreshToken: null);
+    /// <summary>A client whose server answers as <paramref name="transport"/> does.</summary>
+    public static SiloClient Create(HttpMessageHandler transport, string profile = "profile", string account = "account")
+    {
+        var server = new HandlerServer(transport);
+        return SignedIn(new SiloClient(server.Uri, Identity, server), profile, account, refreshToken: null);
+    }
 
-    /// <summary>With a login that can be renewed. Rust asks for that, so a stub would never see the request.</summary>
-    public static SiloClient Create(LoopbackApiServer server) =>
-        SignedIn(new SiloClient(server.Uri, Identity), "profile", "account", "test-refresh");
+    /// <summary>For tests about addresses: nothing is asked through Rust there.</summary>
+    public static SiloClient CreateAt(Uri server, HttpMessageHandler transport) =>
+        SignedIn(new SiloClient(server, Identity, transport), "profile", "account", refreshToken: null);
+
+    /// <summary>With a login that can be renewed.</summary>
+    public static SiloClient Create(LoopbackApiServer server, TimeProvider? time = null) =>
+        SignedIn(new SiloClient(server.Uri, Identity, time: time), "profile", "account", "test-refresh");
 
     private static SiloClient SignedIn(SiloClient client, string profile, string account, string? refreshToken)
     {
@@ -35,6 +45,14 @@ internal static class PlaybackTestSupport
         }, profileId: profile, profileToken: "test-profile-proof");
         return client;
     }
+
+    /// <summary>A decision as the server sends it.</summary>
+    public static string ServerJson(PlaybackDecision decision) => JsonSerializer.Serialize(decision, AsServer);
+
+    private static readonly JsonSerializerOptions AsServer = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+    };
 
     public static PlaybackStartRequestV3 Start(PlaybackSelection? selection = null, double? position = 0) =>
         PlaybackStartBuilder.Build("file", "profile", "attempt-id", position, selection ?? PlaybackSelection.Auto,

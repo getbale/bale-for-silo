@@ -1,7 +1,4 @@
-using Bale.Core.Api.Models;
-using Microsoft.Kiota.Abstractions.Serialization;
-using Microsoft.Kiota.Serialization.Json;
-
+using System.Text.Json;
 using Bale.Core.Playback;
 
 // The C# originals, before the Rust port (docs/rust-port.md), for differential tests only.
@@ -42,20 +39,11 @@ internal static class PlaybackSeekReanchor
             && (next.RuntimeCorrections ?? []).ToHashSet(StringComparer.Ordinal).SetEquals(current.RuntimeCorrections ?? []);
     }
 
-    // Kiota's generated serializers are AOT-safe. Compare only route identity, not rotating stream
-    // grants, headers, timeline or expiration. These values stay in memory and must never be logged.
-    private static bool Same(IParsable? left, IParsable? right) => ReferenceEquals(left, right)
-        || left is not null && right is not null && Value(left) == Value(right);
+    // Compare only route identity, not rotating stream grants, headers, timeline or expiration.
+    private static bool Same<T>(T? left, T? right) where T : class => ReferenceEquals(left, right)
+        || left is not null && right is not null && JsonSerializer.Serialize(left) == JsonSerializer.Serialize(right);
 
-    private static bool SameSet<T>(IReadOnlyList<T>? left, IReadOnlyList<T>? right) where T : IParsable =>
-        (left ?? []).Select(value => Value(value)).ToHashSet(StringComparer.Ordinal)
-            .SetEquals((right ?? []).Select(value => Value(value)));
-
-    private static string Value(IParsable value)
-    {
-        using var writer = new JsonSerializationWriter();
-        writer.WriteObjectValue(null, value);
-        using var reader = new StreamReader(writer.GetSerializedContent());
-        return reader.ReadToEnd();
-    }
+    private static bool SameSet<T>(IReadOnlyList<T>? left, IReadOnlyList<T>? right) where T : class =>
+        (left ?? []).Select(value => JsonSerializer.Serialize(value)).ToHashSet(StringComparer.Ordinal)
+            .SetEquals((right ?? []).Select(value => JsonSerializer.Serialize(value)));
 }

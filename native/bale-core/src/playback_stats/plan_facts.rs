@@ -13,7 +13,7 @@ const CLIENT_MANAGED_DYNAMIC_RANGE: &str = "client_managed_dynamic_range";
 /// The longest version label a swap names; longer ones are not a readout label.
 const MAX_VERSION_LABEL: usize = 40;
 
-#[derive(Debug, Deserialize)]
+#[derive(Deserialize)]
 pub struct PlanFactsArgs {
     plan: PlaybackPlan,
     /// The mounted transport, when known; else the plan's protocol decides.

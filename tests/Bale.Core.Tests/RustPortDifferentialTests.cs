@@ -244,7 +244,7 @@ public class RustPortDifferentialTests
                 return version;
             }).ToList();
             var plan = Plan(random);
-            plan.DegradationWarnings = random.Next(5) == 0 ? [new DegradationWarningV3 { Code = "bandwidth_cap_applied" }] : null;
+            plan.DegradationWarnings = random.Next(5) == 0 ? [new DegradationWarning { Code = "bandwidth_cap_applied" }] : null;
             plan.DecisionReason = Pick(random, new string?[] { null, "QUALITY_BANDWIDTH_CAP", "quality_bandwidth_limit", "quality_fixed_rung",
                 "quality_device_limit", "validated_original_playback" });
             var selection = new PlaybackSelection(Pick(random, FileIds.Concat(["", " "]).ToArray()));
@@ -270,10 +270,10 @@ public class RustPortDifferentialTests
         for (var run = 0; run < Runs; run++)
         {
             var plan = Plan(random);
-            plan.Subtitle = random.Next(4) == 0 ? null : new SubtitleDecisionV3
+            plan.Subtitle = random.Next(4) == 0 ? null : new SubtitleDecision
             {
                 Mode = Pick(random, new string?[] { null, "render", "Render", "convert", "off", "burn_in" }),
-                Embedded = random.Next(3) == 0 ? null : new EmbeddedSubtitleV3 { StreamIndex = Pick(random, new long?[] { null, -1, 0, 3, 65535, 65536 }) },
+                Embedded = random.Next(3) == 0 ? null : new EmbeddedSubtitle { StreamIndex = Pick(random, new long?[] { null, -1, 0, 3, 65535, 65536 }) },
             };
             Assert.Equal(Reference.PlaybackSubtitleResolver.ResolveEmbedded(plan)?.StreamIndex,
                 PlaybackSubtitleResolver.ResolveEmbedded(plan)?.StreamIndex);
@@ -431,7 +431,7 @@ public class RustPortDifferentialTests
                 Hdr10Plus = Pick(random, Flags),
                 FrameRate = Pick(random, new double?[] { null, 23.976, double.NaN }),
             },
-            EffectiveRecipe = random.Next(3) == 0 ? null : new EffectiveRecipeV3
+            EffectiveRecipe = random.Next(3) == 0 ? null : new EffectiveRecipe
             {
                 VideoCodec = Pick(random, VideoCodecs),
                 AudioCodec = Pick(random, AudioCodecs),
@@ -440,13 +440,13 @@ public class RustPortDifferentialTests
                 DynamicRange = Pick(random, Ranges),
             },
             Stream = random.Next(3) == 0 ? null : new StreamV3 { Protocol = Pick(random, Protocols), Container = Pick(random, Containers) },
-            SelectedTracks = random.Next(3) == 0 ? null : new SelectedTracksV3
+            SelectedTracks = random.Next(3) == 0 ? null : new SelectedTracks
             {
-                Audio = random.Next(4) == 0 ? null : new TrackIdentityV3 { Index = Pick(random, new long?[] { null, 0, 1, 3 }) },
+                Audio = random.Next(4) == 0 ? null : new TrackIdentity { Index = Pick(random, new long?[] { null, 0, 1, 3 }) },
             },
-            Claims = random.Next(3) == 0 ? null : new ValidationClaimsV3
+            Claims = random.Next(3) == 0 ? null : new ValidationClaims
             {
-                Video = new VideoClaimsV3
+                Video = new VideoClaims
                 {
                     Hdr10 = Pick(random, Flags), Hdr10Plus = Pick(random, Flags), Hlg = Pick(random, Flags), DolbyVision = Pick(random, Flags),
                 },
@@ -454,7 +454,7 @@ public class RustPortDifferentialTests
         };
         if (random.Next(3) == 0)
         {
-            plan.Transformations = Enumerable.Range(0, random.Next(3)).Select(_ => new TransformationV3
+            plan.Transformations = Enumerable.Range(0, random.Next(3)).Select(_ => new Transformation
             {
                 Name = Pick(random, new string?[] { null, PlaybackProtocol.ClientDolbyVision7ToHdr10, "other" }),
                 Executor = Pick(random, new string?[] { null, "client", "server", "Client" }),

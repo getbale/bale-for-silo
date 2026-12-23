@@ -271,7 +271,7 @@ public sealed class EngineOutputPolicyTests
     public void RemuxesKeepTheSourceDepth(string delivery, bool isHls)
     {
         var plan = Plan(delivery, "hevc", 10);
-        plan.EffectiveRecipe = new EffectiveRecipeV3 { VideoCodec = "hevc", AudioCodec = "aac" };
+        plan.EffectiveRecipe = new EffectiveRecipe { VideoCodec = "hevc", AudioCodec = "aac" };
         var route = PlaybackRoutePolicy.Decide(plan, isHls, hlsThroughFfmpeg: isHls);
         Assert.True(route.UseFfmpeg);
         Assert.Equal("rgb10", Engine(plan, route).Target);
@@ -281,7 +281,7 @@ public sealed class EngineOutputPolicyTests
     public void ServerTranscodesAre8Bit()
     {
         var plan = Plan("server_transcode_hls", "hevc", 10, "hdr10");
-        plan.EffectiveRecipe = new EffectiveRecipeV3 { VideoCodec = "h264", AudioCodec = "aac", DynamicRange = "sdr" };
+        plan.EffectiveRecipe = new EffectiveRecipe { VideoCodec = "h264", AudioCodec = "aac", DynamicRange = "sdr" };
         var route = PlaybackRoutePolicy.Decide(plan, true, hlsThroughFfmpeg: true);
         Assert.Equal(("bgra", "nv12"), (Engine(plan, route).Target, Engine(plan, route).Frames));
     }

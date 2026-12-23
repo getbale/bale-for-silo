@@ -98,6 +98,7 @@ internal sealed class LoopbackApiServer : IDisposable
         {
             // Headers and body are two writes: without this the second waits 40 ms for the first one's acknowledgement.
             client.NoDelay = true;
+            var answering = false;
             try
             {
                 // It speaks no TLS: a greeting for that ends the connection.
@@ -107,6 +108,7 @@ internal sealed class LoopbackApiServer : IDisposable
                 using var reader = new StreamReader(stream, Encoding.Latin1, leaveOpen: true);
                 while (await reader.ReadLineAsync(_stop.Token) is { Length: > 0 } line)
                 {
+                    answering = true;
                     var headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
                     while (await reader.ReadLineAsync(_stop.Token) is { Length: > 0 } header)
                     {
@@ -134,10 +136,14 @@ internal sealed class LoopbackApiServer : IDisposable
                     foreach (var more in Headers?.Invoke(request) ?? []) head.Append($"{more}\r\n");
                     await stream.WriteAsync(Encoding.ASCII.GetBytes(head.Append("\r\n").ToString()), _stop.Token);
                     await stream.WriteAsync(content, _stop.Token);
+                    answering = false;
                 }
             }
             catch (Exception) when (_stop.IsCancellationRequested) { }
             catch (IOException) { }
+            // Nobody waits for more: a reset instead of a goodbye. After a goodbye one side keeps its port for a minute, and the
+            // tests that compare every answer make more connections in a minute than there are ports.
+            if (!answering) client.LingerState = new LingerOption(true, 0);
         }
     }
 

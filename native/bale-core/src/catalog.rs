@@ -33,6 +33,7 @@ use serde::de::DeserializeOwned;
 
 use crate::calendar_calls::Month;
 use crate::request_calls::{RequestDetailPage, RequestsPage};
+use crate::skip_markers::MarkerTimeline;
 use episodes::{Episode, Season};
 use landing::{Landing, Layout};
 use rows::Row;
@@ -52,6 +53,8 @@ pub enum Page {
     Requests(RequestsPage),
     /// A title that can be requested.
     RequestTitle(RequestDetailPage),
+    /// No page of cards: the player takes these markers out (`bale_core_page_markers`), and they answer no questions.
+    Markers(MarkerTimeline),
 }
 
 /// What a title's page takes from the server after something on it was marked watched.
@@ -100,7 +103,7 @@ impl Page {
         let answer = match self {
             Self::Landing(landing) => landing.answer(name, input),
             Self::Title(title) => title.answer(name).map(Ok),
-            Self::Seasons(_) | Self::Episodes(_) | Self::TitleState(_) => None,
+            Self::Seasons(_) | Self::Episodes(_) | Self::TitleState(_) | Self::Markers(_) => None,
             Self::Calendar(month) => month.answer(name, input),
             Self::Requests(page) => page.answer(name, input),
             Self::RequestTitle(title) => title.answer(name, input),

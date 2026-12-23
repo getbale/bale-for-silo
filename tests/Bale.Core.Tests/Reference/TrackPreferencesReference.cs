@@ -248,7 +248,7 @@ internal sealed class ReferencePlayerTrackPreferences
             && string.Equals(track.Codec?.Trim(), entry.Codec?.Trim(), StringComparison.OrdinalIgnoreCase) ? ordinal : -1;
     }
 
-    private static SubtitleInventoryItemV3? InventoryEntry(PlaybackPlan plan)
+    private static SubtitleInventoryItem? InventoryEntry(PlaybackPlan plan)
     {
         if (plan.SelectedTracks?.Subtitle is not { } selected || plan.Subtitle?.Inventory is not { } inventory) return null;
         foreach (var entry in inventory)
@@ -263,7 +263,7 @@ internal sealed class ReferencePlayerTrackPreferences
         return null;
     }
 
-    private static bool Names(TrackIdentityV3? track) => track is not null && (!string.IsNullOrEmpty(track.Id) || track.Index is >= 0);
+    private static bool Names(TrackIdentity? track) => track is not null && (!string.IsNullOrEmpty(track.Id) || track.Index is >= 0);
 
     private static string? PlayingFileId(PlaybackPlan plan, string? requestedFileId) =>
         NonBlank(plan.Source?.MediaFileId) ?? NonBlank(plan.EffectiveMediaFileId) ?? NonBlank(requestedFileId);

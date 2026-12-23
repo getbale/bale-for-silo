@@ -3,8 +3,8 @@
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-use super::answer::{self, Document};
 use super::ask;
+use crate::api::answer::{self, Document};
 use crate::api::{Api, ApiError, Rules, encoded};
 use crate::dotnet::is_blank;
 

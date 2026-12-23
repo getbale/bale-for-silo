@@ -1,6 +1,5 @@
 using System.Globalization;
 #if DEBUG_SERVER
-using Bale.Core.Api.Models;
 using Bale.Core.Playback;
 #endif
 using Windows.Graphics.Display;

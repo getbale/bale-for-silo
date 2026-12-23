@@ -5,7 +5,6 @@
 //! What these calls send and get holds tokens, passwords and PINs. So nothing here has a `Debug`, and an error says no more than the
 //! server's own problem document.
 
-mod answer;
 pub mod device;
 pub mod profiles;
 pub mod session;
@@ -13,8 +12,8 @@ pub mod sign_in;
 #[cfg(test)]
 mod tests;
 
+use crate::api::answer::{self, Document};
 use crate::api::{Api, ApiError, Rules};
-use answer::Document;
 
 /// Sends a request by `rules` and reads its answer. An empty `body` is none.
 /// `problems`: as [`answer::read`] takes them.

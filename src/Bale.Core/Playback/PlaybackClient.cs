@@ -1,11 +1,7 @@
+using System.Buffers;
 using System.Text.Json;
-using System.Text.Json.Serialization.Metadata;
-using Bale.Core.Api;
-using Bale.Core.Api.Models;
 using Bale.Core.Connection;
-using Microsoft.Kiota.Abstractions;
-using Microsoft.Kiota.Abstractions.Serialization;
-using Microsoft.Kiota.Http.HttpClientLibrary.Middleware.Options;
+using Bale.Core.Native;
 
 namespace Bale.Core.Playback;
 
@@ -22,28 +18,31 @@ internal sealed record PlaybackRequestScope(string? AccountId, string ProfileId,
 
 /// <summary>
 /// Solo v2 video exchanges, following shared/src/commonMain/kotlin/org/siloserver/silo/network/apiv2/PlaybackV2Api.kt.
-/// Uses the same authenticated adapter, profile proofs and bearer refresh path as the other Core feeds.
+/// What a start or a replan asks for is decided here; the requests run in Rust (native/bale-core/src/playback_calls.rs). Each one is
+/// sent as the profile whose play it is, and its answer counts only while that profile is still the acting one.
 /// </summary>
 public sealed partial class PlaybackClient
 {
-    private readonly SiloApiClient _api;
-    private readonly IRequestAdapter _adapter;
-    private readonly HttpClient _http;
+    private readonly BaleCoreApi _native;
     private readonly Func<PlaybackRequestScope> _captureScope;
     private readonly PlaybackMedia.HeaderCapture? _captureHeaders;
     /// <summary>The last start's server-negotiated features (one player plays at a time).</summary>
     private volatile NegotiatedStartFeatures? _negotiated;
     internal Uri Server { get; }
 
+    /// <summary>For the age of a head start's answer and <see cref="LastStart"/>.</summary>
+    internal TimeProvider Time { get; init; } = TimeProvider.System;
+
+    /// <summary>How long the server took for the last start it decided on (one player plays at a time).</summary>
+    public PlaybackStartTimes? LastStart { get; private set; }
+
     /// <summary>The profile's buffering-quality mode for this device; SiloClient wires it to its settings feed.</summary>
     internal Func<Settings.BufferingQualityMode> BufferingQualityMode { get; set; } = () => Settings.BufferingQualityModes.Default;
 
-    internal PlaybackClient(SiloApiClient api, IRequestAdapter adapter, HttpClient http, Uri server, Func<PlaybackRequestScope> captureScope,
+    internal PlaybackClient(BaleCoreApi native, Uri server, Func<PlaybackRequestScope> captureScope,
         PlaybackMedia.HeaderCapture? captureHeaders = null)
     {
-        _api = api;
-        _adapter = adapter;
-        _http = http;
+        _native = native;
         Server = server;
         _captureScope = captureScope;
         _captureHeaders = captureHeaders;
@@ -55,7 +54,7 @@ public sealed partial class PlaybackClient
         var scope = _captureScope();
         var uri = PlaybackMediaUrl.Resolve(plan.Stream?.Url, Server)
             ?? throw new InvalidDataException("The playback plan has no playable stream.");
-        return new(_http, Server, scope, plan, uri, _captureHeaders);
+        return new(Server, scope, plan, uri, _captureHeaders);
     }
 
     /// <summary>The sidecar Bale's overlay should draw for this plan, or null (off, burned in, unusable).</summary>
@@ -66,26 +65,58 @@ public sealed partial class PlaybackClient
     /// <summary>The in-container image track Bale's overlay should draw for this plan, or null.</summary>
     public PlaybackEmbeddedSubtitle? ResolveEmbeddedSubtitles(PlaybackPlan plan) => PlaybackSubtitleResolver.ResolveEmbedded(plan);
 
-    public Task<PlaybackCapabilities> GetCapabilitiesAsync(CancellationToken cancellationToken = default) =>
+    public Task<ServerPlaybackCapabilities> GetCapabilitiesAsync(CancellationToken cancellationToken = default) =>
         GetCapabilitiesAsync(_captureScope(), cancellationToken);
 
-    internal async Task<PlaybackCapabilities> GetCapabilitiesAsync(PlaybackRequestScope scope, CancellationToken cancellationToken)
+    internal async Task<ServerPlaybackCapabilities> GetCapabilitiesAsync(PlaybackRequestScope scope, CancellationToken cancellationToken)
     {
-        var response = await _api.Api.V2.Playback.Capabilities.GetAsync(config => config.Options.Add(scope.Request), cancellationToken)
-            .ConfigureAwait(false);
+        var response = await _native.CallAsync("playback.capabilities", BaleCoreApiJson.Default.ServerPlaybackCapabilities, cancellationToken,
+            profile: scope.Request).ConfigureAwait(false);
         scope.Request.CheckCurrent();
         return response ?? throw new InvalidDataException("The server returned no playback capabilities.");
     }
 
+    /// <summary>
+    /// Sends the first request of a start now, before the player knows the rest of it. <see cref="StartAsync(PlaybackStartRequestV3,
+    /// IPlaybackInstallationId, PlaybackHeadStart?, CancellationToken)"/> takes what comes of it. Never fails.
+    /// </summary>
+    /// <param name="calledOff">Ends the request when the start won't happen.</param>
+    public PlaybackHeadStart BeginStart(CancellationToken calledOff)
+    {
+        PlaybackRequestScope? scope = null;
+        try { scope = _captureScope(); }
+        catch (InvalidOperationException) { /* Nobody is signed in: the start itself says so. */ }
+        return new(this, scope, calledOff);
+    }
+
+    /// <summary>What the server offers: <paramref name="headStart"/>'s answer, or asked for now when that doesn't count.</summary>
+    public async Task<ServerPlaybackCapabilities> GetCapabilitiesAsync(PlaybackHeadStart? headStart, CancellationToken cancellationToken = default) =>
+        (await GetCapabilitiesAsync(headStart, _captureScope(), cancellationToken).ConfigureAwait(false)).Capabilities;
+
+    /// <returns>Took: how long the server took for the answer.</returns>
+    private async Task<(ServerPlaybackCapabilities Capabilities, bool Early, TimeSpan Took)> GetCapabilitiesAsync(PlaybackHeadStart? headStart,
+        PlaybackRequestScope scope, CancellationToken cancellationToken)
+    {
+        if (headStart is not null && await headStart.AnswerAsync(this, cancellationToken).ConfigureAwait(false) is { } early)
+            return (early, true, headStart.Took);
+        var asked = Time.GetTimestamp();
+        var capabilities = await GetCapabilitiesAsync(scope, cancellationToken).ConfigureAwait(false);
+        return (capabilities, false, Time.GetElapsedTime(asked));
+    }
+
+    public Task<PlaybackDecision> StartAsync(PlaybackStartRequestV3 request, IPlaybackInstallationId installation,
+        CancellationToken cancellationToken = default) => StartAsync(request, installation, null, cancellationToken);
+
+    /// <param name="headStart">What was asked for this start already (<see cref="BeginStart"/>).</param>
     public async Task<PlaybackDecision> StartAsync(PlaybackStartRequestV3 request, IPlaybackInstallationId installation,
-        CancellationToken cancellationToken = default)
+        PlaybackHeadStart? headStart, CancellationToken cancellationToken)
     {
         var scope = _captureScope();
         if (request.ProfileId != scope.ProfileId) throw new InvalidOperationException("The playback profile changed.");
         var installationId = InstallationId(installation);
-        var capabilities = await GetCapabilitiesAsync(scope, cancellationToken).ConfigureAwait(false);
+        var (capabilities, early, took) = await GetCapabilitiesAsync(headStart, scope, cancellationToken).ConfigureAwait(false);
         // repository/SequencedPlayback.kt admits only v3 + sequenced progress; never fall back to v1.
-        if (capabilities.Allowed != true || capabilities.State != PlaybackCapabilities_state.Available
+        if (capabilities.Allowed != true || capabilities.State != ServerPlaybackState.Available
             || capabilities.ProtocolVersions?.Contains(PlaybackProtocol.Version) != true
             || capabilities.Features?.Contains(PlaybackProtocol.SequencedProgressFeature) != true)
             throw new InvalidOperationException("Sequenced video playback is unavailable for this profile.");
@@ -107,7 +138,8 @@ public sealed partial class PlaybackClient
         {
             BandwidthEstimateKbps = estimate,
         };
-        return await PostAsync("/api/v2/playback/start", request with
+        var asked = Time.GetTimestamp();
+        var decision = await PlanAsync("playback.start", null, JsonSerializer.SerializeToUtf8Bytes(request with
             {
                 InstallationId = installationId,
                 ClientFeatures = features,
@@ -116,7 +148,9 @@ public sealed partial class PlaybackClient
                 LearnedLimit = PlaybackProtocol.LearnedLimit(features, BufferingQualityMode(), IgnoredLimit(request.LearnedLimit)),
                 ClientPlaybackContext = request.ClientPlaybackContext.WithoutInactiveClientTransformations(),
             },
-            PlaybackJson.Default.PlaybackStartRequestV3, scope, cancellationToken).ConfigureAwait(false);
+            PlaybackJson.Default.PlaybackStartRequestV3), scope, cancellationToken).ConfigureAwait(false);
+        LastStart = new(took, early, Time.GetElapsedTime(asked));
+        return decision;
     }
 
     /// <summary>
@@ -148,79 +182,76 @@ public sealed partial class PlaybackClient
         ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
         var features = PlaybackProtocol.ReplanFeatures(request, _negotiated);
         if (Speed.IgnoreLimits) request = request with { BandwidthEstimateKbps = null };
-        return PostAsync($"/api/v2/playback/{Uri.EscapeDataString(sessionId)}/replan",
+        return PlanAsync("playback.replan", sessionId, JsonSerializer.SerializeToUtf8Bytes(
             PlaybackProtocol.BufferingQualityFields(request, features) with
             {
                 InstallationId = InstallationId(installation),
                 ClientFeatures = features,
                 LearnedLimit = PlaybackProtocol.LearnedLimit(features, BufferingQualityMode(), IgnoredLimit(request.LearnedLimit)),
                 ClientPlaybackContext = request.ClientPlaybackContext.WithoutInactiveClientTransformations(),
-            }, PlaybackJson.Default.PlaybackReplanRequestV3,
+            }, PlaybackJson.Default.PlaybackReplanRequestV3),
             _captureScope(), cancellationToken);
     }
 
     private string? IgnoredLimit(string? requested) => Speed.IgnoreLimits ? PlaybackProtocol.LearnedLimitIgnore : requested;
 
-    private async Task<PlaybackDecision> PostAsync<T>(string path, T body, JsonTypeInfo<T> type,
-        PlaybackRequestScope scope, CancellationToken cancellationToken)
+    /// <summary>
+    /// Asks for a plan, once: whatever becomes of the request, a rejected login included, only the player may send another
+    /// (PlaybackV2Api.kt singleAttempt). The session of a start is null.
+    /// </summary>
+    private async Task<PlaybackDecision> PlanAsync(string call, string? sessionId, byte[] body, PlaybackRequestScope scope,
+        CancellationToken cancellationToken)
     {
-        // Kiota loses DeliveryCapabilityV3 inside the deliveries dictionary (AdditionalData only).
-        // Keep the fallback body typed and AOT-safe, but retain the existing authenticated HttpClient.
-        using var stream = new MemoryStream(JsonSerializer.SerializeToUtf8Bytes(body, type));
-        var request = new RequestInformation(Method.POST, "{+baseurl}" + path,
-            new Dictionary<string, object> { ["baseurl"] = _adapter.BaseUrl! });
-        request.Headers.TryAdd("Accept", "application/json");
-        request.SetStreamContent(stream, "application/json");
-        request.AddRequestOptions(new IRequestOption[] { scope.Request, new RetryHandlerOption { MaxRetry = 0 }, new SingleAttemptRequestOption() });
-        var response = await _adapter.SendAsync(request, PlaybackDecision.CreateFromDiscriminatorValue, ProblemErrors,
-            cancellationToken).ConfigureAwait(false);
+        var response = await _native.CallAsync(call, BaleCoreApiJson.Default.PlaybackDecision, cancellationToken, arguments =>
+        {
+            if (sessionId is not null) arguments.WriteString("session", sessionId);
+            arguments.WriteString("body", body);
+        }, scope.Request, renewsLogin: false).ConfigureAwait(false);
         scope.Request.CheckCurrent();
         return response ?? throw new InvalidDataException("The server returned no playback decision.");
     }
 
-    /// <summary>Every error answer as a v2 problem, so its type stays readable.</summary>
-    private static readonly Dictionary<string, ParsableFactory<IParsable>> ProblemErrors = new()
-    {
-        ["4XX"] = Problem.CreateFromDiscriminatorValue,
-        ["5XX"] = Problem.CreateFromDiscriminatorValue,
-    };
-
+    /// <summary>The reporter sends a sample again if it must; only a renewed login sends this one again here.</summary>
     internal async Task<PlaybackMutation> ProgressAsync(string sessionId, PlaybackProgressV2 progress, PlaybackRequestScope scope,
+        CancellationToken cancellationToken) =>
+        await ReportAsync("playback.progress", sessionId, SampleJson(progress.InstallationId, progress.Sequence, progress.Position, progress.IsPaused),
+            renewsLogin: true, scope, cancellationToken).ConfigureAwait(false)
+        ?? throw new InvalidDataException("The server returned no playback progress receipt.");
+
+    /// <summary>Sent once, as <see cref="PlanAsync"/>.</summary>
+    internal async Task<PlaybackMutation> StopAsync(string sessionId, PlaybackStopV2 stop, PlaybackRequestScope scope,
+        CancellationToken cancellationToken) =>
+        await ReportAsync("playback.stop", sessionId, SampleJson(stop.InstallationId, stop.Sequence, stop.Position, stop.IsPaused, stop.StopId),
+            renewsLogin: false, scope, cancellationToken).ConfigureAwait(false)
+        ?? throw new InvalidDataException("The server returned no playback stop receipt.");
+
+    private async Task<PlaybackMutation?> ReportAsync(string call, string sessionId, byte[] body, bool renewsLogin, PlaybackRequestScope scope,
         CancellationToken cancellationToken)
     {
-        // The generated builder maps only the contract's listed codes, and the contract lists no 410 for progress, so a
-        // server end (PlaybackServerEnds) would arrive without its problem type. Send its own request with every error
-        // read as a problem instead, as start and replan do.
-        var request = _api.Api.V2.Playback[sessionId].Progress.ToPostRequestInformation(new PlaybackProgressBody
+        var response = await _native.CallAsync(call, BaleCoreApiJson.Default.PlaybackMutation, cancellationToken, arguments =>
         {
-            InstallationId = progress.InstallationId, Sequence = progress.Sequence,
-            Position = progress.Position, IsPaused = progress.IsPaused,
-        }, config =>
-        {
-            config.Options.Add(scope.Request);
-            config.Options.Add(new RetryHandlerOption { MaxRetry = 0 });
-        });
-        var response = await _adapter.SendAsync(request, PlaybackMutation.CreateFromDiscriminatorValue, ProblemErrors,
-            cancellationToken).ConfigureAwait(false);
+            arguments.WriteString("session", sessionId);
+            arguments.WriteString("body", body);
+        }, scope.Request, renewsLogin).ConfigureAwait(false);
         scope.Request.CheckCurrent();
-        return response ?? throw new InvalidDataException("The server returned no playback progress receipt.");
+        return response;
     }
 
-    internal async Task<PlaybackMutation> StopAsync(string sessionId, PlaybackStopV2 stop, PlaybackRequestScope scope,
-        CancellationToken cancellationToken)
+    /// <summary>Where a play is (apiv2 PlaybackProgressBody) or, with the id of its stop, where it ended (PlaybackStopBody).</summary>
+    private static byte[] SampleJson(string installationId, long? sequence, double? position, bool? isPaused, string? stopId = null)
     {
-        var response = await _api.Api.V2.Playback[sessionId].DeleteAsync(new PlaybackStopBody
+        var body = new ArrayBufferWriter<byte>();
+        using (var json = new Utf8JsonWriter(body))
         {
-            InstallationId = stop.InstallationId, StopId = stop.StopId, Sequence = stop.Sequence,
-            Position = stop.Position, IsPaused = stop.IsPaused,
-        }, config =>
-        {
-            config.Options.Add(scope.Request);
-            config.Options.Add(new RetryHandlerOption { MaxRetry = 0 });
-            config.Options.Add(new SingleAttemptRequestOption());
-        }, cancellationToken).ConfigureAwait(false);
-        scope.Request.CheckCurrent();
-        return response ?? throw new InvalidDataException("The server returned no playback stop receipt.");
+            json.WriteStartObject();
+            json.WriteString("installation_id", installationId);
+            if (isPaused is { } paused) json.WriteBoolean("is_paused", paused);
+            if (position is { } seconds) json.WriteNumber("position", seconds);
+            if (sequence is { } number) json.WriteNumber("sequence", number);
+            if (stopId is not null) json.WriteString("stop_id", stopId);
+            json.WriteEndObject();
+        }
+        return body.WrittenSpan.ToArray();
     }
 
     internal static string InstallationId(IPlaybackInstallationId installation)

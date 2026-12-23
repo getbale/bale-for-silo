@@ -13,10 +13,9 @@ using TokenPair = Bale.Core.Auth.TokenPair;
 namespace Bale.Core.Tests;
 
 /// <summary>
-/// Slice 11 of the Rust port (docs/rust-port.md): loopback HTTP differential tests comparing
-/// Rust-staged PGS <c>.sup</c> window fetches (<see cref="PlaybackMedia.StagePgsSubtitlesAsync"/>)
-/// against the C# path (<see cref="PlaybackMedia.GetPgsSubtitlesAsync"/>), covering binary fidelity,
-/// viewer headers, 401 refresh-once, 16 MiB caps (Content-Length and chunked), cooperative
+/// Slice 11 of the Rust port (docs/rust-port.md): loopback HTTP tests of the Rust-staged PGS
+/// <c>.sup</c> window fetches (<see cref="PlaybackMedia.StagePgsSubtitlesAsync"/>), covering binary
+/// fidelity, viewer headers, 401 refresh-once, 16 MiB caps (Content-Length and chunked), cooperative
 /// cancellation, Xbox wiring, and an opt-in 16 MiB memory benchmark.
 /// </summary>
 public sealed class RustPortPgsStagingDifferentialTests(ITestOutputHelper output)
@@ -28,7 +27,7 @@ public sealed class RustPortPgsStagingDifferentialTests(ITestOutputHelper output
     private static extern ulong bale_core_debug_heap_bytes();
 
     [Fact]
-    public async Task StagePgsSubtitlesMatchesGetPgsSubtitlesAcrossBinaryPayloads()
+    public async Task StagePgsSubtitlesKeepsBinaryPayloadsAsTheServerSentThem()
     {
         var rng = new Random(1101);
         var randomPayload = new byte[4096];
@@ -51,7 +50,7 @@ public sealed class RustPortPgsStagingDifferentialTests(ITestOutputHelper output
         });
         using var client = CreateClient(server);
         var plan = CreatePgsPlan();
-        plan.Stream!.Headers = new StreamV3_headers { AdditionalData = { ["X-Stream-Grant"] = "grant" } };
+        plan.Stream!.Headers = new() { ["X-Stream-Grant"] = "grant" };
         var media = client.Playback.OpenMedia(plan);
         var source = client.Playback.ResolveSubtitles(plan)!;
         var range = PgsSubtitleRange.At(1500);
@@ -59,14 +58,12 @@ public sealed class RustPortPgsStagingDifferentialTests(ITestOutputHelper output
         for (var i = 0; i < payloads.Length; i++)
         {
             Volatile.Write(ref index, i);
-            var expected = await media.GetPgsSubtitlesAsync(source, range, CancellationToken.None);
             using var staged = await media.StagePgsSubtitlesAsync(source, range, CancellationToken.None);
-            var actual = ReadStagedBytes(staged);
-            Assert.Equal(expected.Length, staged.Length);
-            Assert.Equal(expected, actual);
+            Assert.Equal(payloads[i].Length, staged.Length);
+            Assert.Equal(payloads[i], ReadStagedBytes(staged));
         }
 
-        Assert.Equal(payloads.Length * 2, server.Requests.Count);
+        Assert.Equal(payloads.Length, server.Requests.Count);
         Assert.All(server.Requests, req =>
         {
             Assert.Equal(SupBasePath + "?file_id=42&windowed=1&position=1470&duration=180", req.Path);
@@ -187,11 +184,11 @@ public sealed class RustPortPgsStagingDifferentialTests(ITestOutputHelper output
         using var server = new LoopbackPgsServer((_, _) => (200, [], false));
         using var client = CreateClient(server);
         var plan = PlaybackMediaTestSupport.Plan();
-        plan.Subtitle = new SubtitleDecisionV3
+        plan.Subtitle = new SubtitleDecision
         {
             Mode = "render",
             TrackId = "file:42:subtitle:0",
-            Artifact = new SubtitleArtifactV3 { Url = "/api/v2/stream/session/subtitles/0.ass?file_id=42", Format = "ass", MimeType = "text/x-ssa" },
+            Artifact = new SubtitleArtifact { Url = "/api/v2/stream/session/subtitles/0.ass?file_id=42", Format = "ass", MimeType = "text/x-ssa" },
         };
         var media = client.Playback.OpenMedia(plan);
         var source = client.Playback.ResolveSubtitles(plan)!;
@@ -216,9 +213,9 @@ public sealed class RustPortPgsStagingDifferentialTests(ITestOutputHelper output
     }
 
     /// <summary>
-    /// Opt-in 16 MiB PGS <c>.sup</c> window benchmark comparing C# <see cref="PlaybackMedia.GetPgsSubtitlesAsync"/>
-    /// against Rust <see cref="PlaybackMedia.StagePgsSubtitlesAsync"/>. Skipped by default to keep the normal
-    /// test suite fast; run with <c>BALE_SUBTITLE_BENCH=1 dotnet test --filter PgsStagingMemoryBenchmark</c>.
+    /// Opt-in 16 MiB PGS <c>.sup</c> window benchmark of <see cref="PlaybackMedia.StagePgsSubtitlesAsync"/>.
+    /// Skipped by default to keep the normal test suite fast; run with
+    /// <c>BALE_SUBTITLE_BENCH=1 dotnet test --filter PgsStagingMemoryBenchmark</c>.
     /// </summary>
     [Fact]
     public async Task PgsStagingMemoryBenchmark()
@@ -245,23 +242,6 @@ public sealed class RustPortPgsStagingDifferentialTests(ITestOutputHelper output
             Assert.Equal(windowBytes.Length, warm.Length);
         }
 
-        // --- Before: C# GetPgsSubtitlesAsync ---
-        GC.Collect();
-        GC.WaitForPendingFinalizers();
-        GC.Collect();
-        var csAllocBefore = GC.GetTotalAllocatedBytes(precise: true);
-        var csMemBefore = GC.GetTotalMemory(forceFullCollection: true);
-        var csBytes = await media.GetPgsSubtitlesAsync(source, range, CancellationToken.None);
-        var csAllocDelta = GC.GetTotalAllocatedBytes(precise: true) - csAllocBefore;
-        GC.Collect();
-        GC.WaitForPendingFinalizers();
-        GC.Collect();
-        var csRetained = GC.GetTotalMemory(forceFullCollection: true) - csMemBefore;
-        Assert.Equal(windowBytes.Length, csBytes.Length);
-        GC.KeepAlive(csBytes);
-        csBytes = null!;
-
-        // --- After: Rust StagePgsSubtitlesAsync ---
         GC.Collect();
         GC.WaitForPendingFinalizers();
         GC.Collect();
@@ -289,7 +269,6 @@ public sealed class RustPortPgsStagingDifferentialTests(ITestOutputHelper output
             Assert.Equal(windowBytes.Length, staged.Length);
 
             var line = $"PGS_BENCH window={windowBytes.Length / (1024.0 * 1024.0):F2}MiB | "
-                + $"C# alloc={csAllocDelta / (1024.0 * 1024.0):F2}MiB retained={csRetained / (1024.0 * 1024.0):F2}MiB | "
                 + $"Rust managed_alloc={rsAllocDelta / (1024.0 * 1024.0):F3}MiB managed_retained={rsRetained / (1024.0 * 1024.0):F3}MiB "
                 + $"native_live={(nativeLive > nativeBefore ? nativeLive - nativeBefore : 0) / (1024.0 * 1024.0):F2}MiB "
                 + $"native_peak={(nativePeak > nativeBefore ? nativePeak - nativeBefore : 0) / (1024.0 * 1024.0):F2}MiB";
@@ -326,11 +305,11 @@ public sealed class RustPortPgsStagingDifferentialTests(ITestOutputHelper output
     private static PlaybackPlan CreatePgsPlan()
     {
         var plan = PlaybackMediaTestSupport.Plan();
-        plan.Subtitle = new SubtitleDecisionV3
+        plan.Subtitle = new SubtitleDecision
         {
             Mode = "render",
             TrackId = "file:42:subtitle:3",
-            Artifact = new SubtitleArtifactV3 { Url = SupPlanUrl, Format = "sup", MimeType = "application/octet-stream", TimingOriginSeconds = 0 },
+            Artifact = new SubtitleArtifact { Url = SupPlanUrl, Format = "sup", MimeType = "application/octet-stream", TimingOriginSeconds = 0 },
         };
         return plan;
     }

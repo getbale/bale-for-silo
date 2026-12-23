@@ -17,6 +17,7 @@ use crate::catalog::Page;
 use crate::events_ticket;
 use crate::grid_calls::{self, GridAnswer};
 use crate::landing_calls::{self, KnownItemLimit, LandingAnswer};
+use crate::playback_calls::{connection, markers, session as playback};
 use crate::rating_sources;
 use crate::request_calls::{self, RequestsMemory};
 use crate::server_probe;
@@ -193,6 +194,20 @@ fn run(session: &ApiSession, start: &Start, stop: &Stop) -> Result<Answer, Faile
         "profiles.create" => plain(&account_calls::profiles::create(api, &arguments(start)?)?),
         "profiles.update" => plain(&account_calls::profiles::update(api, &arguments(start)?)?),
         "profiles.delete" => plain(&account_calls::profiles::delete(api, &arguments(start)?)?),
+        "playback.capabilities" => plain(&playback::capabilities(api)?),
+        "playback.start" => plain(&playback::start(api, &arguments(start)?)?),
+        "playback.replan" => plain(&playback::replan(api, &arguments(start)?)?),
+        "playback.progress" => plain(&playback::progress(api, &arguments(start)?)?),
+        "playback.stop" => plain(&playback::stop(api, &arguments(start)?)?),
+        "playback.markers" => {
+            let markers = markers::of_file(api, &arguments(start)?)?;
+            Ok((json(&())?, markers.map(Page::Markers)))
+        }
+        "playback.connection" => plain(&connection::state(api)?),
+        "playback.speed_test" => plain(&connection::speed_test(api, &arguments(start)?)?),
+        "playback.speed_report" => plain(&connection::report_speed(api, &arguments(start)?)?),
+        "playback.reset_limit" => plain(&connection::reset_limit(api)?),
+        "playback.route_event" => plain(&connection::report_route(api, &arguments(start)?)?),
         "server.info" => plain(&server_probe::info(api)?),
         "server.version" => plain(&server_probe::version(api)?),
         "server.identity" => plain(&server_probe::identity(api)?),
@@ -518,6 +533,10 @@ mod tests {
             ("profiles.verify_pin", json!({ "pin": "secret" })),
             ("profiles.create", json!({ "body": { "pin": "secret" } })),
             ("profiles.update", json!({ "id": 7, "body": "secret" })),
+            ("playback.start", json!({ "body": ["secret"] })),
+            ("playback.replan", json!({ "body": "secret" })),
+            ("playback.stop", json!({ "session": 7, "body": "secret" })),
+            ("playback.speed_test", json!({ "address": "secret" })),
         ] {
             let start = json!({ "call": name, "headers": [], "arguments": arguments });
             let message = format!("{name}: the arguments don't fit this call");

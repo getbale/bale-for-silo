@@ -15,8 +15,9 @@ internal sealed class ProfileRequestOption(string? profileId = null, string? pro
     public string? ProfileToken { get; } = profileToken;
     /// <summary>Send the session's X-Profile-Token instead of <see cref="ProfileToken"/>.</summary>
     public bool KeepsSessionToken { get; private init; }
+    public bool IsCurrent => isCurrent?.Invoke() != false;
     public void CheckCurrent()
     {
-        if (isCurrent?.Invoke() == false) throw new OperationCanceledException("The profile management account changed.");
+        if (!IsCurrent) throw new OperationCanceledException("The profile management account changed.");
     }
 }

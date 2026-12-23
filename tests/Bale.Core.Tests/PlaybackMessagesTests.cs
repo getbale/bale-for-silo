@@ -66,7 +66,7 @@ public class PlaybackMessagesTests
         var result = PlaybackMessages.ValidatePlayable(new PlaybackDecision
         {
             Outcome = "adaptation_unavailable",
-            Terminal = new TerminalV3 { Message = "  No compatible stream. \n", Retryable = retryable },
+            Terminal = new Terminal { Message = "  No compatible stream. \n", Retryable = retryable },
         });
         Assert.False(result.IsPlayable);
         Assert.Equal("No compatible stream.", result.Message);

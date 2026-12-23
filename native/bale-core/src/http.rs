@@ -356,6 +356,24 @@ pub fn retry_delay(
     Some(delay.min(RETRY_CAP))
 }
 
+/// A Retry-After, which is in seconds or a date, in milliseconds from `now` (since 1970); none when it is neither. For
+/// callers that wait by themselves instead of by [`retry_delay`].
+pub(crate) fn retry_after_ms(value: &str, now: Duration) -> Option<i64> {
+    let value = value.trim();
+    if !value.is_empty() && value.bytes().all(|byte| byte.is_ascii_digit()) {
+        let seconds: i64 = value.parse().ok()?;
+        return Some(seconds.min(i64::MAX / 1000) * 1000);
+    }
+    let wait = Duration::from_secs(http_date(value)?).saturating_sub(now);
+    i64::try_from(wait.as_millis()).ok()
+}
+
+pub(crate) fn since_1970() -> Duration {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+}
+
 /// An IMF-fixdate (`Sun, 06 Nov 1994 08:49:37 GMT`) as Unix seconds.
 pub fn http_date(value: &str) -> Option<u64> {
     let mut parts = value.split_whitespace();
@@ -466,6 +484,26 @@ mod retry_tests {
             http_date("Tue, 29 Feb 2028 00:00:00 GMT"),
             Some(1_835_395_200)
         );
+    }
+
+    #[test]
+    fn a_wait_is_in_seconds_or_a_date() {
+        let now = Duration::from_millis(1_764_072_000_250);
+        for (value, wait) in [
+            ("5", Some(5000)),
+            (" 30 ", Some(30_000)),
+            ("9223372036854775807", Some(9_223_372_036_854_775_000)),
+            ("Tue, 25 Nov 2025 12:01:30 GMT", Some(89_750)),
+            ("Tue, 25 Nov 2025 11:00:00 GMT", Some(0)),
+            ("9223372036854775808", None),
+            ("-5", None),
+            ("+5", None),
+            ("1.5", None),
+            ("soon", None),
+            ("", None),
+        ] {
+            assert_eq!(retry_after_ms(value, now), wait, "{value}");
+        }
     }
 }
 

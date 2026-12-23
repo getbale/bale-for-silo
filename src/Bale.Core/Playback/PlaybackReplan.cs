@@ -1,4 +1,3 @@
-using Bale.Core.Api.Models;
 
 namespace Bale.Core.Playback;
 
@@ -249,8 +248,8 @@ public static class PlaybackReplan
     {
         ArgumentOutOfRangeException.ThrowIfNegative(audioIndex);
         var id = $"file:{start.FileId}:audio:{audioIndex}";
-        plan.SelectedTracks ??= new SelectedTracksV3();
-        plan.SelectedTracks.Audio = new TrackIdentityV3 { Id = id, Index = audioIndex };
+        plan.SelectedTracks ??= new SelectedTracks();
+        plan.SelectedTracks.Audio = new TrackIdentity { Id = id, Index = audioIndex };
         return start with { AudioTrackId = id, AudioTrackIndex = audioIndex };
     }
 
@@ -343,7 +342,7 @@ public static class PlaybackReplan
         isDecoderError ? "decoder_failure" : isNetworkError ? "http_failure" : "player_failure",
         hresult is { } code ? $"MediaFailed 0x{code:X8}" : "MediaFailed");
 
-    private static PlaybackTrackIdentityV3? Track(TrackIdentityV3? selected, string? fallbackId, int? fallbackIndex, bool subtitle = false)
+    private static PlaybackTrackIdentityV3? Track(TrackIdentity? selected, string? fallbackId, int? fallbackIndex, bool subtitle = false)
     {
         var index = selected?.Index ?? fallbackIndex;
         if (subtitle && index is < 0) return null;

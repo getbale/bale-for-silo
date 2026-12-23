@@ -1,6 +1,6 @@
+using System.Diagnostics;
 using System.Globalization;
 using Bale.Core;
-using Bale.Core.Api.Models;
 using Bale.Core.Playback;
 using Bale.Core.Settings;
 using Bale.Xbox.Services;
@@ -213,13 +213,16 @@ public sealed partial class PlayerPage : Page, IBackHandler
         if (_starting) return;
         _starting = true;
         UpdateSpinner();
+        var headStart = BeginHeadStart();
         await _lifecycle.WaitAsync();
         try
         {
             if (!_active || _leaving || _suspended) return;
             // Keep outgoing art intact during PageFrame's fade. Once the player covers it,
             // release cached UI before allocating a decoder/presenter in Xbox's shared pool.
+            var fading = Stopwatch.GetTimestamp();
             if (Frame is PageFrame pageFrame) await pageFrame.WhenTransitionSettledAsync();
+            var fade = Stopwatch.GetElapsedTime(fading);
             if (!_active || _leaving || _suspended) return;
             UiResidency.EnterPlayback();
             _resourceLease ??= PlaybackResources.Lifetime.EnterPlayer();
@@ -267,17 +270,17 @@ public sealed partial class PlayerPage : Page, IBackHandler
             attempt.SubtitleAppearanceRead = ReadSubtitleAppearanceAsync(client);
             try
             {
-                Log.Info("player: start");
 #if DEBUG_SERVER
                 if (attempt.DebugUrl is not null)
                 {
+                    Log.Info("player: start");
                     await StartDebugUrlAsync(attempt);
                     return;
                 }
 #endif
                 // The Rust pool has no API traffic to keep it warm: connect during the plan request.
                 RustTransport.WarmConnection(client.Server);
-                var services = attempt.Services = await PlaybackSessions.PrepareAsync(client);
+                var services = attempt.Services = await PrepareStartAsync(client, headStart, fade);
                 ct.ThrowIfCancellationRequested();
                 // TvVideoPlaybackStarter.kt uses the leaf's user-data position. ResumeSeconds is
                 // only PlayLabel's thresholded display value; never use a series container's clock.
@@ -301,7 +304,7 @@ public sealed partial class PlayerPage : Page, IBackHandler
                 client.Playback.Speed.IgnoreLimits = DebugNetworkLimits.Ignored;
                 if (DebugNetworkLimits.Ignored) Log.Info("player: network limits off (debugging)");
 #endif
-                var decision = await client.Playback.StartAsync(start, services.Installation, ct);
+                var decision = await client.Playback.StartAsync(start, services.Installation, headStart, ct);
 #if DEBUG_SERVER
                 DebugRecordPlaybackDecision(decision);
 #endif
@@ -311,6 +314,7 @@ public sealed partial class PlayerPage : Page, IBackHandler
                     await ShowErrorAsync(validation.Message ?? PlaybackMessages.NoSession);
                     return;
                 }
+                Log.Info($"player: admitted | {client.Playback.LastStart}");
 
                 attempt.SessionId = decision.SessionId!;
                 attempt.Plan = decision.PlaybackPlan!;
@@ -356,6 +360,7 @@ public sealed partial class PlayerPage : Page, IBackHandler
         }
         finally
         {
+            EndHeadStart();
             _starting = false;
             _lifecycle.Release();
         }
@@ -882,6 +887,7 @@ public sealed partial class PlayerPage : Page, IBackHandler
             _speedMediaActive = false;
             ConnectionSpeedService.MediaEnded();
         }
+        EndHeadStart();
         _attempt?.Cancellation.Cancel();
         if (_attempt is { } attempt)
         {

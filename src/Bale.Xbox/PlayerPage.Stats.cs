@@ -3,7 +3,6 @@ using System.Diagnostics;
 using Windows.Foundation;
 using static Bale.Xbox.Services.RustOverlayPieces;
 using System.Globalization;
-using Bale.Core.Api.Models;
 using Bale.Core.Playback;
 using Bale.Xbox.Services;
 using Windows.Media.Playback;

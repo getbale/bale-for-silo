@@ -246,16 +246,16 @@ public class RustPortMetersDifferentialTests
             Protocol = Pick(random, new string?[] { "http", "hls" }), MimeType = "video/mp4", Container = Pick(random, new string?[] { "mkv", "mp4" }),
             HeaderRefresh = Pick(random, new string?[] { null, "auto" }), Url = $"/api/v2/stream/{random.Next()}",
         },
-        SelectedTracks = random.Next(3) == 0 ? null : new SelectedTracksV3 { Audio = new TrackIdentityV3 { Id = "a", Index = random.Next(2) } },
-        EffectiveRecipe = random.Next(3) == 0 ? null : new EffectiveRecipeV3 { VideoCodec = Pick(random, new string?[] { "hevc", "h264" }), Height = 1080 },
-        Claims = random.Next(3) == 0 ? null : new ValidationClaimsV3 { Video = new VideoClaimsV3 { Hdr10 = random.Next(2) == 0 } },
-        Subtitle = random.Next(3) == 0 ? null : new SubtitleDecisionV3
+        SelectedTracks = random.Next(3) == 0 ? null : new SelectedTracks { Audio = new TrackIdentity { Id = "a", Index = random.Next(2) } },
+        EffectiveRecipe = random.Next(3) == 0 ? null : new EffectiveRecipe { VideoCodec = Pick(random, new string?[] { "hevc", "h264" }), Height = 1080 },
+        Claims = random.Next(3) == 0 ? null : new ValidationClaims { Video = new VideoClaims { Hdr10 = random.Next(2) == 0 } },
+        Subtitle = random.Next(3) == 0 ? null : new SubtitleDecision
         {
             Mode = Pick(random, new string?[] { "render", "off" }), TrackId = Pick(random, new string?[] { null, "t1" }),
-            Artifact = random.Next(2) == 0 ? null : new SubtitleArtifactV3 { MimeType = "text/x-ssa", Format = Pick(random, new string?[] { "ass", "srt" }) },
+            Artifact = random.Next(2) == 0 ? null : new SubtitleArtifact { MimeType = "text/x-ssa", Format = Pick(random, new string?[] { "ass", "srt" }) },
         },
         SubtitleFidelityPolicy = Pick(random, new string?[] { null, "preserve" }),
-        Transformations = random.Next(2) == 0 ? null : [new TransformationV3 { Name = Pick(random, new string?[] { "a", "b" }), Executor = "client" }],
+        Transformations = random.Next(2) == 0 ? null : [new Transformation { Name = Pick(random, new string?[] { "a", "b" }), Executor = "client" }],
         RuntimeCorrections = random.Next(2) == 0 ? null : Pick(random, new List<string>[] { ["x"], ["x", "y"], ["y", "x", "x"], [] }),
     };
 

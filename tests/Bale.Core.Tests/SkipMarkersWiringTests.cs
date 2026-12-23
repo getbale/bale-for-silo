@@ -108,7 +108,8 @@ public class SkipMarkersWiringTests
             "if (_controls.Visible) FocusControl(\"bar\");", "else if (!FocusBufferingPill()) Focus(FocusState.Programmatic);");
 
         var lifecycle = Read("PlayerPage.cs.txt");
-        InOrder(lifecycle, "_bufferingController?.NewAttempt();", "ResetSkipMarkers();", "Log.Info(\"player: start\");");
+        InOrder(lifecycle, "_bufferingController?.NewAttempt();", "ResetSkipMarkers();", "Log.Info(\"player: start\");",
+            "await PrepareStartAsync(client, headStart, fade);");
         InOrder(Section(lifecycle, "private async void OnTick(", "if (_recording || _seeking) return;"),
             "UpdateUpNext();", "UpdateControls();", "UpdateSkipMarkers();", "UpdateBufferingQuality();");
         // The buffering pill waits while a skip pill shows (TvPlayerScreen.kt bufferingPillBlocked).

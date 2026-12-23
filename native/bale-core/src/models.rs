@@ -1,133 +1,15 @@
-//! The JSON shapes the C# side sends. Server models (plan, file versions) arrive in the server's
-//! own wire format, written by Kiota's JSON serializer; Bale's records arrive snake_case. Only the
-//! fields the ported logic reads are declared; serde ignores the rest. Never log these: plans carry
-//! stream URLs and headers, and file versions carry server paths.
+//! The JSON shapes the C# side sends. Server models arrive in the server's own wire format: the plan as
+//! `playback_plan.rs` has it, and file versions as Kiota's JSON serializer writes them. Bale's records arrive snake_case.
+//! Only the fields the ported logic reads are declared; serde ignores the rest. Never log these: plans carry stream URLs
+//! and headers, and file versions carry server paths.
 
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Default, Clone, Deserialize)]
-#[serde(default)]
-pub struct PlaybackPlan {
-    pub delivery: Option<String>,
-    pub decision_reason: Option<String>,
-    pub requested_media_file_id: Option<String>,
-    pub effective_media_file_id: Option<String>,
-    pub source: Option<PlaybackSource>,
-    pub effective_recipe: Option<EffectiveRecipe>,
-    pub stream: Option<StreamInfo>,
-    pub selected_tracks: Option<SelectedTracks>,
-    pub claims: Option<ValidationClaims>,
-    pub transformations: Option<Vec<Transformation>>,
-    pub subtitle: Option<SubtitleDecision>,
-    pub degradation_warnings: Option<Vec<DegradationWarning>>,
-}
-
-#[derive(Debug, Default, Clone, Deserialize)]
-#[serde(default)]
-pub struct SubtitleDecision {
-    pub mode: Option<String>,
-    pub embedded: Option<EmbeddedSubtitle>,
-    pub inventory: Option<Vec<Option<SubtitleInventoryItem>>>,
-}
-
-#[derive(Debug, Default, Clone, Deserialize)]
-#[serde(default)]
-pub struct SubtitleInventoryItem {
-    pub source: Option<String>,
-    pub stream_index: Option<i64>,
-    pub combined_index: Option<i64>,
-    pub track_id: Option<String>,
-    pub language: Option<String>,
-    pub codec: Option<String>,
-}
-
-#[derive(Debug, Default, Clone, Deserialize)]
-#[serde(default)]
-pub struct EmbeddedSubtitle {
-    pub stream_index: Option<i64>,
-}
-
-#[derive(Debug, Default, Clone, Deserialize)]
-#[serde(default)]
-pub struct DegradationWarning {
-    pub code: Option<String>,
-}
-
-#[derive(Debug, Default, Clone, Deserialize)]
-#[serde(default)]
-pub struct PlaybackSource {
-    pub media_file_id: Option<String>,
-    pub container: Option<String>,
-    pub video_codec: Option<String>,
-    pub audio_codec: Option<String>,
-    pub audio_channels: Option<i64>,
-    pub width: Option<i64>,
-    pub height: Option<i64>,
-    pub bit_depth: Option<i64>,
-    /// ffprobe's profile name ("high 10", "main 4:2:2 10", "profile 1"), lower-cased by the server.
-    pub video_profile: Option<String>,
-    pub dynamic_range: Option<String>,
-    pub dolby_vision_profile: Option<i64>,
-    pub dv_bl_compat_id: Option<i64>,
-    pub hdr10_plus: Option<bool>,
-}
-
-#[derive(Debug, Default, Clone, Deserialize)]
-#[serde(default)]
-pub struct EffectiveRecipe {
-    pub video_codec: Option<String>,
-    pub audio_codec: Option<String>,
-    pub audio_channels: Option<i64>,
-    pub width: Option<i64>,
-    pub height: Option<i64>,
-    pub dynamic_range: Option<String>,
-    pub bitrate_kbps: Option<i64>,
-}
-
-#[derive(Debug, Default, Clone, Deserialize)]
-#[serde(default)]
-pub struct StreamInfo {
-    pub protocol: Option<String>,
-    pub container: Option<String>,
-}
-
-#[derive(Debug, Default, Clone, Deserialize)]
-#[serde(default)]
-pub struct SelectedTracks {
-    pub audio: Option<TrackIdentity>,
-    pub subtitle: Option<TrackIdentity>,
-}
-
-#[derive(Debug, Default, Clone, Deserialize)]
-#[serde(default)]
-pub struct TrackIdentity {
-    pub id: Option<String>,
-    pub index: Option<i64>,
-}
-
-#[derive(Debug, Default, Clone, Deserialize)]
-#[serde(default)]
-pub struct ValidationClaims {
-    pub video: Option<VideoClaims>,
-}
-
-#[derive(Debug, Default, Clone, Deserialize)]
-#[serde(default)]
-pub struct VideoClaims {
-    pub hdr10: Option<bool>,
-    pub hdr10_plus: Option<bool>,
-    pub hlg: Option<bool>,
-    pub dolby_vision: Option<bool>,
-}
-
-#[derive(Debug, Default, Clone, Deserialize)]
-#[serde(default)]
-pub struct Transformation {
-    pub name: Option<String>,
-    pub executor: Option<String>,
-    pub recipe_version: Option<String>,
-    pub validated_claims: Option<Vec<String>>,
-}
+pub use crate::playback_plan::{
+    DegradationWarning, EffectiveRecipe, EmbeddedSubtitle, PlaybackPlan, PlaybackSource,
+    SelectedTracks, StreamInfo, SubtitleDecision, SubtitleInventoryItem, TrackIdentity,
+    Transformation, ValidationClaims, VideoClaims,
+};
 
 #[derive(Debug, Default, Clone, Deserialize)]
 #[serde(default)]

@@ -22,8 +22,6 @@ public sealed unsafe class ConnectionSpeedMeter
     public const int MaxKbps = 1_000_000;
     public const long QuickBytes = 100_000_000;
     public const long AccurateBytes = 1_000_000_000;
-    /// <summary>A test whose first byte has not arrived this long after the request is abandoned.</summary>
-    public static readonly TimeSpan FirstByteTimeout = TimeSpan.FromSeconds(10);
 
     private readonly SpeedHandle _handle;
 

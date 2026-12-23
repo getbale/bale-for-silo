@@ -136,6 +136,13 @@ public class DebugNavigationTests
         Assert.EndsWith("player opening\n", DebugNavigationHistory.Shared.Last(1));
         DebugNavigationHistory.PlayerEvent("player: opened");
         Assert.EndsWith("player open\n", DebugNavigationHistory.Shared.Last(1));
+        // A real start's line, and others that begin like it.
+        DebugNavigationHistory.PlayerEvent("player: start | fade=410ms prepare=3ms");
+        Assert.EndsWith("player opening\n", DebugNavigationHistory.Shared.Last(1));
+        DebugNavigationHistory.PlayerEvent("player: opened");
+        var afterOpening = DebugNavigationHistory.Shared.Last(1);
+        DebugNavigationHistory.PlayerEvent("player: start timeline request=0");
+        Assert.Equal(afterOpening, DebugNavigationHistory.Shared.Last(1));
         var opened = DebugNavigationHistory.Shared.Last(1);
         DebugNavigationHistory.PlayerEvent("native failure https://example.org/?token=private");
         Assert.Equal(opened, DebugNavigationHistory.Shared.Last(1));

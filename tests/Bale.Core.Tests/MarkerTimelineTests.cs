@@ -1,7 +1,6 @@
 using System.Text.Json;
 using Bale.Core.Api.Models;
 using Bale.Core.Playback;
-using Microsoft.Kiota.Abstractions.Serialization;
 using Microsoft.Kiota.Serialization.Json;
 
 namespace Bale.Core.Tests;
@@ -99,16 +98,16 @@ public class MarkerTimelineTests
     }
 
     [Fact]
-    public void TheFileMarkersReadGivesEveryOccurrence()
+    public async Task TheFileMarkersReadGivesEveryOccurrence()
     {
         // getFileMarkers: marker_segments lists both credits ranges; the singular credits projects only the first.
-        var markers = MarkerTimeline.From(Markers("""
+        var markers = await MarkersAsync("""
             {"file_id":"7","intro":{"start_seconds":30,"end_seconds":90,"source":"online"},
              "credits":{"start_seconds":2975.5,"end_seconds":3167.4},"recap":{},"preview":{},
              "marker_segments":[{"kind":"intro","start_seconds":30,"end_seconds":90},
                {"kind":"credits","start_seconds":2975.5,"end_seconds":3167.4,"thumbnail_url":"/t.jpg"},
                {"kind":"credits","start_seconds":3189,"end_seconds":3300},{"kind":"chapter","start_seconds":0,"end_seconds":5}]}
-            """));
+            """);
         Assert.Equal(2, markers.Count(MarkerKind.Credits));
         Assert.Equal(new MarkerRange(3189, 3300), markers.Active(MarkerKind.Credits, 3200));
         Assert.Equal(new MarkerRange(30, 90), markers.Active(MarkerKind.Intro, 31));
@@ -117,19 +116,22 @@ public class MarkerTimelineTests
         Assert.Equal(1, markers.Count(MarkerKind.Intro));
         Assert.Equal(0, markers.Count(MarkerKind.Recap) + markers.Count(MarkerKind.Preview));
         // A server that leaves the list out: the singular fields stand in; an empty list clears them.
-        var legacy = MarkerTimeline.From(Markers("""{"file_id":"7","intro":{"start_seconds":30,"end_seconds":90}}"""));
+        var legacy = await MarkersAsync("""{"file_id":"7","intro":{"start_seconds":30,"end_seconds":90}}""");
         Assert.Equal(new MarkerRange(30, 90), legacy.Active(MarkerKind.Intro, 31));
-        Assert.True(MarkerTimeline.From(Markers(
+        Assert.True((await MarkersAsync(
             """{"file_id":"7","intro":{"start_seconds":30,"end_seconds":90},"marker_segments":[]}""")).IsEmpty);
     }
 
-    private static FileVersion Version(string json) => Parse(json, FileVersion.CreateFromDiscriminatorValue);
-
-    private static FileMarkers Markers(string json) => Parse(json, FileMarkers.CreateFromDiscriminatorValue);
-
     /// <summary>Through Kiota's own JSON parser, so the wire names are the generated client's.</summary>
-    private static T Parse<T>(string json, ParsableFactory<T> factory) where T : IParsable =>
-        new JsonParseNode(JsonDocument.Parse(json).RootElement).GetObjectValue(factory)!;
+    private static FileVersion Version(string json) =>
+        new JsonParseNode(JsonDocument.Parse(json).RootElement).GetObjectValue(FileVersion.CreateFromDiscriminatorValue)!;
+
+    /// <summary>What the player gets when the server answers its read with this.</summary>
+    private static async Task<MarkerTimeline> MarkersAsync(string json)
+    {
+        using var client = PlaybackTestSupport.Create(new StubHandler().Enqueue(json));
+        return await client.Playback.FileMarkersAsync("7");
+    }
 }
 
 /// <summary>The playing file's markers read (getFileMarkers), as the player sends it.</summary>

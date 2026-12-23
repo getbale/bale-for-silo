@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Bale.Core.Api.Models;
 using Bale.Core.Playback;
+using PlaybackPlan = Bale.Core.Playback.PlaybackPlan;
 
 namespace Bale.Core.Native;
 
@@ -146,7 +147,7 @@ internal static class BaleCorePlaybackStats
         writer.WriteEndObject();
     }
 
-    /// <summary>The members of Rust's <c>models::PlaybackPlan</c> that the stats and Info rules read, and no others.</summary>
+    /// <summary>The members of a plan that the stats and Info rules read, and no others.</summary>
     private static void WritePlan(Utf8JsonWriter writer, PlaybackPlan plan, LoneSurrogates? texts = null)
     {
         var text = texts ?? new LoneSurrogates();

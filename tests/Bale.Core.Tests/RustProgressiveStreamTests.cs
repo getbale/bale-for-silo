@@ -31,7 +31,7 @@ public sealed class RustProgressiveStreamTests
             Protocol = "http_progressive", MimeType = "video/mp4", Container = "mp4",
         },
         Source = new PlaybackSource { DurationSeconds = 1800, VideoCodec = "hevc", AudioCodec = "truehd", Container = "m2ts" },
-        EffectiveRecipe = new EffectiveRecipeV3 { VideoCodec = "hevc", AudioCodec = "aac" },
+        EffectiveRecipe = new EffectiveRecipe { VideoCodec = "hevc", AudioCodec = "aac" },
     };
 
     private static async Task<RustProgressiveStream> Open(SiloClient client)

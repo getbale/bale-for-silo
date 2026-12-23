@@ -41,7 +41,12 @@ pub fn validate_plan(plan: &PlaybackPlan) -> Result<bool, &'static str> {
         .filter(|t| t.executor.as_deref() == Some("client"))
         .collect();
     // C# compares the claims as sorted sequences; sorted ordinal multisets agree for real names.
-    let expected = sorted(VALIDATED_CLAIMS.iter().map(|c| c.to_string()).collect());
+    let expected = sorted(
+        VALIDATED_CLAIMS
+            .iter()
+            .map(|c| Some(c.to_string()))
+            .collect(),
+    );
     let unsupported = recipes.iter().any(|t| {
         t.name.as_deref() != Some(RECIPE)
             || t.recipe_version.as_deref() != Some(RECIPE_VERSION)
@@ -83,7 +88,7 @@ pub fn has_duplicates(values: &[i32]) -> bool {
     values.iter().any(|value| !seen.insert(value))
 }
 
-fn sorted(mut values: Vec<String>) -> Vec<String> {
+fn sorted(mut values: Vec<Option<String>>) -> Vec<Option<String>> {
     values.sort();
     values
 }

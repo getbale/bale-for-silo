@@ -8,6 +8,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Mutex;
 
 use crate::abi_meters::{create, destroy, with};
+use crate::catalog::Page;
 use crate::skip_markers::{
     IntroPromptPill, IntroSkipMode, IntroSkipPrompt, MarkerKind, MarkerRange, MarkerTimeline,
     PlaybackSkipMarkers, PromptActivity, SkipMarkerSeek, SkipPillState, ends_playback,
@@ -182,8 +183,22 @@ pub unsafe extern "C" fn bale_core_marker_timeline_create(
     .unwrap_or(std::ptr::null_mut())
 }
 
+/// The markers that the call `playback.markers` read, out of its page. To be released with
+/// [`bale_core_marker_timeline_destroy`]; the page stays. Null, which is an empty timeline, for any other page.
+///
 /// # Safety
-/// A handle from `bale_core_marker_timeline_create`, released once.
+/// A non-null `page` must be open and stay open until this returns.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_core_page_markers(page: *const Page) -> *mut MarkerTimeline {
+    // SAFETY: a non-null page is open by the ABI contract.
+    match unsafe { page.as_ref() } {
+        Some(Page::Markers(markers)) => Box::into_raw(Box::new(markers.clone())),
+        _ => std::ptr::null_mut(),
+    }
+}
+
+/// # Safety
+/// A handle from `bale_core_marker_timeline_create` or [`bale_core_page_markers`], released once.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bale_core_marker_timeline_destroy(handle: *mut MarkerTimeline) {
     if !handle.is_null() {
@@ -558,6 +573,21 @@ pub extern "C" fn bale_core_skip_markers_ends_playback(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_page_gives_its_markers_as_often_as_asked() {
+        let intro = MarkerRange::new(1.0, 9.5);
+        let page = Page::Markers(MarkerTimeline::resolve(None, Some(intro), None, None, None));
+        // SAFETY: test: the pages outlive each call, and every handle is destroyed once.
+        unsafe {
+            let (first, second) = (bale_core_page_markers(&page), bale_core_page_markers(&page));
+            bale_core_marker_timeline_destroy(first);
+            assert_eq!(timeline_ref(second).ranges(MarkerKind::Intro), [intro]);
+            bale_core_marker_timeline_destroy(second);
+            assert!(bale_core_page_markers(&Page::Seasons(Vec::new())).is_null());
+            assert!(bale_core_page_markers(std::ptr::null()).is_null());
+        }
+    }
 
     #[test]
     fn handles_roundtrip_and_null_safety() {

@@ -1,8 +1,11 @@
 //! An answer as the generated client (Kiota) takes it. The account's calls keep to that exactly, because it decides who is
 //! signed out: `SiloClient` ends the session when its renewal is refused with 400, 401 or 403, but not when a proxy
-//! answers with a page of its own (`session::refresh` is stricter there than the generated client was).
+//! answers with a page of its own (`session::refresh` is stricter there than the generated client was). So do the player's:
+//! a refusal's type decides whether a play is over (`PlaybackServerEnds`).
 
-use serde::de::DeserializeOwned;
+use std::collections::BTreeMap;
+
+use serde::Deserialize;
 use serde_json::Value;
 
 use crate::api::{Answer, ApiError, Problem, Refusal};
@@ -15,8 +18,8 @@ pub struct Document(Value);
 
 impl Document {
     /// None when the field is missing, null or of another type.
-    pub fn get<T: DeserializeOwned>(&self, name: &str) -> Option<T> {
-        T::deserialize(self.0.get(name)?).ok()
+    pub fn get<T: Field>(&self, name: &str) -> Option<T> {
+        field(&self.0, name)
     }
 
     /// Which of `names` a text says. As the generated client reads names: without case or surrounding space.
@@ -28,27 +31,88 @@ impl Document {
 
     /// An object in this one. Something else than an object, but not null, is one without fields.
     pub fn object(&self, name: &str) -> Option<Document> {
-        let value = self.0.get(name).filter(|value| !value.is_null())?;
-        Some(Self(value.clone()))
+        self.get(name)
     }
 
     /// The entries of a list of objects. One that is no object is an entry without fields.
     pub fn list(&self, name: &str) -> Vec<Document> {
-        let entries = self.0.get(name).and_then(Value::as_array);
-        entries.into_iter().flatten().cloned().map(Self).collect()
+        self.get(name).unwrap_or_default()
     }
 
     /// The entries of a list of texts, None for one that is no text. Anything but a list is an empty one.
     pub fn texts(&self, name: &str) -> Option<Vec<Option<String>>> {
-        let entries = self.0.get(name).filter(|value| !value.is_null())?;
-        let entries = entries.as_array().into_iter().flatten();
-        Some(
-            entries
-                .map(|entry| entry.as_str().map(str::to_owned))
-                .collect(),
-        )
+        self.get(name)
+    }
+
+    /// The whole document as another type.
+    pub fn read_as<T: Field>(&self) -> Option<T> {
+        T::of(&self.0)
     }
 }
+
+/// What a field of an answer can hold.
+pub trait Field: Sized {
+    /// None when `value` is of another type. It is null only as an entry of a list.
+    fn of(value: &Value) -> Option<Self>;
+}
+
+/// A field of `object`. None when it is missing, null or of another type.
+pub fn field<T: Field>(object: &Value, name: &str) -> Option<T> {
+    T::of(object.get(name).filter(|value| !value.is_null())?)
+}
+
+macro_rules! plain_fields {
+    ($($kind:ty),*) => {$(
+        impl Field for $kind {
+            fn of(value: &Value) -> Option<Self> {
+                Self::deserialize(value).ok()
+            }
+        }
+    )*};
+}
+plain_fields!(String, bool, i64, f64);
+
+/// Anything but an object is one without fields.
+impl Field for Document {
+    fn of(value: &Value) -> Option<Self> {
+        Some(Self(value.clone()))
+    }
+}
+
+/// An entry of a list that keeps those it can't read.
+impl<T: Field> Field for Option<T> {
+    fn of(value: &Value) -> Option<Self> {
+        Some(T::of(value))
+    }
+}
+
+/// Anything but a list is an empty one.
+impl<T: Field> Field for Vec<T> {
+    fn of(value: &Value) -> Option<Self> {
+        let entries = value.as_array().into_iter().flatten();
+        Some(entries.filter_map(T::of).collect())
+    }
+}
+
+/// An object whose names the server chooses. A value that is no text is left out.
+impl Field for BTreeMap<String, String> {
+    fn of(value: &Value) -> Option<Self> {
+        let entries = value.as_object().into_iter().flatten();
+        let texts = entries.filter_map(|(name, value)| Some((name.clone(), String::of(value)?)));
+        Some(texts.collect())
+    }
+}
+
+/// Every failure: for a request whose failures are all read as problem documents, whatever openapi.json lists.
+pub const EVERY_FAILURE: [u16; 200] = {
+    let mut statuses = [400; 200];
+    let mut index = 0;
+    while index < statuses.len() {
+        statuses[index] += index as u16;
+        index += 1;
+    }
+    statuses
+};
 
 /// The JSON of an answer that is no failure, or None when it has none.
 ///
@@ -70,6 +134,7 @@ pub fn accept(answer: &Answer, problems: &[u16]) -> Result<(), ApiError> {
         login_rejected: status == 401 && answer.same_server,
         unreadable: false,
         problem: Problem::default(),
+        errors: Vec::new(),
     };
     if problems.contains(&status) {
         match document(&answer.response) {
@@ -81,7 +146,8 @@ pub fn accept(answer: &Answer, problems: &[u16]) -> Result<(), ApiError> {
     Err(ApiError::Refused(refusal))
 }
 
-fn document(response: &Response) -> Result<Option<Document>, ApiError> {
+/// The JSON of an answer, whatever its status, or None when it has none.
+pub fn document(response: &Response) -> Result<Option<Document>, ApiError> {
     let has_body = !response.body.is_empty() && !matches!(response.status, 204 | 304);
     let Some(media_type) = response.media_type().filter(|_| has_body) else {
         return Ok(None);

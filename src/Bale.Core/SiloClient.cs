@@ -57,10 +57,10 @@ public sealed partial class SiloClient : IDisposable
         Detail = new DetailFeed(_native, detailBackdropWidth);
         Requests = new Requests.RequestsFeed(_native);
         SubtitleSettings = new Settings.SubtitleSettingsFeed(_native, () => ProfileId is { Length: > 0 } profile ? Server.AbsoluteUri + "\n" + profile : null);
-        Playback = new Playback.PlaybackClient(_connection.Api, _connection.RequestAdapter, _connection.Http, server, CapturePlaybackScope,
-            CaptureHeadersAsync)
+        Playback = new Playback.PlaybackClient(_native, server, CapturePlaybackScope, CaptureHeadersAsync)
         {
             BufferingQualityMode = () => Settings.BufferingQuality.Value,
+            Time = _time,
         };
         Profiles = new Profiles.ProfileRepository(_native, () => Interlocked.Read(ref _accountGeneration), id =>
         {

@@ -347,7 +347,7 @@ public sealed partial class PlayerPage
     /// Sends the replan, resending it once with the same body (and replan_request_id, so the server replays its decision)
     /// when it got no response.
     /// </summary>
-    private static async Task<Bale.Core.Api.Models.PlaybackDecision> SendBufferingReplanAsync(Attempt attempt, PlaybackReplanRequestV3 request)
+    private static async Task<PlaybackDecision> SendBufferingReplanAsync(Attempt attempt, PlaybackReplanRequestV3 request)
     {
         for (var tries = 0; ; tries++)
         {

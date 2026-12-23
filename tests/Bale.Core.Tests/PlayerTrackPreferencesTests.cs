@@ -241,7 +241,7 @@ public class PlayerTrackPreferencesTests
         // A plan that names no id is compared by index; one that names no file plays the file the start asked for.
         var bare = Plan();
         bare.Source = null;
-        bare.SelectedTracks = new SelectedTracksV3 { Audio = new TrackIdentityV3 { Index = 1 } };
+        bare.SelectedTracks = new SelectedTracks { Audio = new TrackIdentity { Index = 1 } };
         Assert.True(PlayerTrackPreferences.Plays(Audio(1), bare, FileId));
         Assert.False(PlayerTrackPreferences.Plays(Audio(1), bare, "43"));
         // The id wins over a disagreeing index.
@@ -382,12 +382,12 @@ public class PlayerTrackPreferencesTests
     private static PlaybackPlan Plan(int? audio = 0, int? subtitle = null, string? mode = null, string file = FileId) => new()
     {
         Source = new PlaybackSource { MediaFileId = file },
-        SelectedTracks = new SelectedTracksV3
+        SelectedTracks = new SelectedTracks
         {
-            Audio = audio is { } a ? new TrackIdentityV3 { Id = $"file:{file}:audio:{a}", Index = a } : null,
-            Subtitle = subtitle is { } s ? new TrackIdentityV3 { Id = $"file:{file}:subtitle:{s}", Index = s } : null,
+            Audio = audio is { } a ? new TrackIdentity { Id = $"file:{file}:audio:{a}", Index = a } : null,
+            Subtitle = subtitle is { } s ? new TrackIdentity { Id = $"file:{file}:subtitle:{s}", Index = s } : null,
         },
-        Subtitle = new SubtitleDecisionV3
+        Subtitle = new SubtitleDecision
         {
             Mode = mode ?? (subtitle is null ? "off" : "render"),
             TrackId = subtitle is { } t ? $"file:{file}:subtitle:{t}" : null,
@@ -395,8 +395,8 @@ public class PlayerTrackPreferencesTests
             [
                 new() { TrackId = $"file:{file}:subtitle:0", CombinedIndex = 0, Source = "external", Language = "fr", Codec = "subrip" },
                 new() { TrackId = $"file:{file}:subtitle:1", CombinedIndex = 1, Source = "embedded", StreamIndex = 3, Language = "en", Codec = "hdmv_pgs_subtitle" },
-                new() { TrackId = $"file:{file}:subtitle:2", CombinedIndex = 2, Source = "embedded", StreamIndex = 4, Language = "en", Codec = "subrip", HearingImpaired = true },
-                new() { TrackId = $"file:{file}:subtitle:3", CombinedIndex = 3, Source = "downloaded", Language = "de", Codec = "subrip", StoredSubtitleId = 9 },
+                new() { TrackId = $"file:{file}:subtitle:2", CombinedIndex = 2, Source = "embedded", StreamIndex = 4, Language = "en", Codec = "subrip" },
+                new() { TrackId = $"file:{file}:subtitle:3", CombinedIndex = 3, Source = "downloaded", Language = "de", Codec = "subrip" },
             ],
         },
     };

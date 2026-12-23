@@ -13,6 +13,7 @@ use serde::de::DeserializeOwned;
 use crate::http_redirect::{MAX_REDIRECTS, is_same_server, resolve};
 use crate::http_request::{self, Failure, Request, Response};
 
+pub mod answer;
 mod rules;
 pub use rules::{Repeat, Rules};
 
@@ -33,6 +34,11 @@ impl Stop {
 
     pub fn is_stopped(&self) -> bool {
         self.stopped.load(Ordering::Acquire)
+    }
+
+    /// For a request that [`Api`] doesn't send itself.
+    pub fn flag(&self) -> &AtomicBool {
+        &self.stopped
     }
 
     /// Waits for `delay`. False once stopped.
@@ -63,6 +69,15 @@ pub enum ApiError {
     OtherQuery,
 }
 
+impl From<Failure> for ApiError {
+    fn from(failure: Failure) -> Self {
+        match failure {
+            Failure::Cancelled => ApiError::Stopped,
+            failure => ApiError::NoAnswer(failure),
+        }
+    }
+}
+
 impl ApiError {
     /// A refused login ends the whole call, whatever the request was for: the caller renews it and starts again.
     pub fn is_login_rejected(&self) -> bool {
@@ -76,11 +91,21 @@ pub struct Refusal {
     /// The server itself said 401. Another host's 401, after a redirect, says nothing about this login.
     pub login_rejected: bool,
     /// It should have been a problem document, but can't be read, or a renewal's refusal isn't the server's own. Only the
-    /// account's calls say so (account_calls/answer.rs and session.rs).
+    /// account's and the player's calls say so (api/answer.rs and account_calls/session.rs).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub unreadable: bool,
     #[serde(flatten)]
     pub problem: Problem,
+    /// The parts of the request that the server found wrong. Only the player's calls say so (playback_calls.rs).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub errors: Vec<RequestError>,
+}
+
+/// Where a request is wrong, and how. The server also repeats the value it was sent, which stays out of here.
+#[derive(Debug, PartialEq, serde::Serialize)]
+pub struct RequestError {
+    pub location: Option<String>,
+    pub code: Option<String>,
 }
 
 /// The parts of a problem document (RFC 9457) that Bale shows or acts on.
@@ -128,6 +153,7 @@ impl Answer {
             login_rejected: self.is_login_rejected(),
             unreadable: false,
             problem: Problem::read(&self.response.body),
+            errors: Vec::new(),
         }
     }
 }
@@ -193,7 +219,7 @@ impl Api<'_> {
     }
 
     /// The body of a 2xx answer.
-    fn ask(
+    pub fn ask(
         &self,
         rules: &Rules,
         method: &str,
@@ -291,11 +317,7 @@ impl Api<'_> {
                 speed_test: None,
                 once: rules.repeat == Repeat::Never,
             };
-            let answer = http_request::execute(request, body, &self.stop.stopped);
-            let response = answer.map_err(|failure| match failure {
-                Failure::Cancelled => ApiError::Stopped,
-                failure => ApiError::NoAnswer(failure),
-            })?;
+            let response = http_request::execute(request, body, self.stop.flag())?;
             let moved = rules.redirects && matches!(response.status, 301 | 302 | 303 | 307 | 308);
             let target = moved
                 .then(|| response.header("location"))
