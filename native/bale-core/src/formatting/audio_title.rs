@@ -224,7 +224,13 @@ fn number(title: &str, pieces: &[Range<usize>]) -> (usize, bool) {
     (count, is_layout && gap(count) != Some(""))
 }
 
-/// `text` without empty brackets and separators at its ends; "(Commentary)" loses its brackets.
+/// What stands between the parts of a title.
+fn is_separator(c: char) -> bool {
+    "-–—:/|,·•".contains(c)
+}
+
+/// `text` without what the words that went leave behind: empty brackets, separators at its ends or next to each other
+/// ("Latino / / BD"), and brackets that a part now starts with ("(US) (Original)" reads "US (Original)").
 fn tidy(text: &str) -> String {
     let mut tidied = String::new();
     for c in text.chars() {
@@ -241,14 +247,40 @@ fn tidy(text: &str) -> String {
             tidied.push(' ');
         }
     }
-    let words: Vec<&str> = tidied.split_whitespace().collect();
-    let words = words.join(" ");
-    let trimmed = words.trim_matches(|c: char| c.is_whitespace() || "-–—_:/|,.+·•@".contains(c));
-    let inner = trimmed
-        .strip_prefix(['(', '['])
-        .and_then(|inner| inner.strip_suffix([')', ']']))
-        .filter(|inner| !inner.contains(['(', ')', '[', ']']));
-    inner.map_or(trimmed, str::trim).to_owned()
+    let ends = |c: char| c.is_whitespace() || is_separator(c) || "_.+@".contains(c);
+    let mut words: Vec<&str> = Vec::new();
+    for word in tidied.trim_matches(ends).split_whitespace() {
+        let follows_one = words
+            .last()
+            .is_some_and(|last| last.ends_with(is_separator));
+        if !(follows_one && word.chars().all(is_separator)) {
+            words.push(word);
+        }
+    }
+    let mut starts_part = true;
+    for at in 0..words.len() {
+        if starts_part && let Some(count) = bracketed(&words[at..]) {
+            words[at] = &words[at][1..];
+            let last = &mut words[at + count - 1];
+            *last = &last[..last.len() - 1];
+        }
+        starts_part = words[at].chars().all(is_separator);
+    }
+    // "( Commentary )"
+    words.retain(|word| !word.is_empty());
+    words.join(" ")
+}
+
+/// How many words the brackets take that the first one opens; None without any or with others inside.
+fn bracketed(words: &[&str]) -> Option<usize> {
+    let close = match words.first()?.chars().next()? {
+        '(' => ')',
+        '[' => ']',
+        _ => return None,
+    };
+    let count = words.iter().position(|word| word.ends_with(close))? + 1;
+    let brackets = words[..count].iter().flat_map(|word| word.chars());
+    (brackets.filter(|c| "()[]".contains(*c)).count() == 2).then_some(count)
 }
 
 /// "Track 2", "Audio Track 2".
@@ -331,6 +363,43 @@ mod tests {
             ),
             ("Mix 10.5.1", "Mix 10.5.1"),
             ("5.1th Anniversary", "5.1th Anniversary"),
+        ] {
+            assert_eq!(title(own, Some("eng")).as_deref(), Some(expected), "{own}");
+        }
+    }
+
+    /// Titles as files have them.
+    #[test]
+    fn what_goes_leaves_no_separators_or_brackets_behind() {
+        for (own, expected) in [
+            ("Latino / DD 5.1 / BD (FHD)", "Latino / BD (FHD)"),
+            ("Dub / DTS-HD MA 5.1 / Original / BD", "Dub / Original / BD"),
+            ("Dub, AC-3, 5.1, Original", "Dub, Original"),
+            ("English (United States)", "United States"),
+            (
+                "English (United States) (Original)",
+                "United States (Original)",
+            ),
+            (
+                "English (United States) - DDP 5.1 Atmos",
+                "United States - Atmos",
+            ),
+            (
+                "Original | English (United States)",
+                "Original | United States",
+            ),
+            ("English [US] (AAC 2.0)", "US"),
+            (
+                "Español (Latinoamérica) - DDP 5.1",
+                "Español (Latinoamérica)",
+            ),
+            ("( Commentary )", "Commentary"),
+            // Its own brackets and separators stay.
+            ("Dub (Mix (2003))", "Dub (Mix (2003))"),
+            ("(Mix (2003)) Dub", "(Mix (2003)) Dub"),
+            ("(Dub", "(Dub"),
+            ("Dub - Part 1: Original", "Dub - Part 1: Original"),
+            ("feat. - Original", "feat. - Original"),
         ] {
             assert_eq!(title(own, Some("eng")).as_deref(), Some(expected), "{own}");
         }

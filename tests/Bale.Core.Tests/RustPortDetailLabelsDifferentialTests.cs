@@ -24,9 +24,10 @@ public class RustPortDetailLabelsDifferentialTests
     private static readonly string?[] Ranges =
         [null, "", "SDR", "HDR10", "hlg", "HDR10+", "DOVI", "Dolby Vision", "DV", "pq/dv", "advanced", " dv ", "xdvx", "bt\u0130dv"];
 
+    // Without PCM, which C# wrote as the file has it ("PCM_S16LE").
     private static readonly string?[] AudioCodecs =
     [
-        null, "", " ", "eac3", "E-AC-3", "ec-3", "ac3", "AC-3", "aac_lc", "mp3", "truehd", "dts-hd ma", "FLAC", "opus", "pcm_s16le", "ſ", "ß",
+        null, "", " ", "eac3", "E-AC-3", "ec-3", "ac3", "AC-3", "aac_lc", "mp3", "truehd", "dts-hd ma", "FLAC", "opus", "adpcm_ms", "ſ", "ß",
     ];
 
     private static readonly string?[] Layouts =

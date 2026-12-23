@@ -281,6 +281,8 @@ pub(super) fn normalized_audio_codec(codec: Option<&str>) -> Option<String> {
         "DTS"
     } else if has("flac") {
         "FLAC"
+    } else if value.starts_with("pcm") || value == "lpcm" {
+        "PCM"
     } else {
         return Some(upper(&value));
     };
@@ -381,6 +383,13 @@ mod tests {
         assert_eq!(value(None, None).label, "Auto: Director");
         assert_eq!(value(Some(9), Some(2)).label, "Track 3");
         assert_eq!(value(Some(-1), Some(0)).label, "English · EAC3 · Atmos");
+    }
+
+    #[test]
+    fn every_kind_of_pcm_is_pcm() {
+        let names = ["pcm_s24le", "PCM_BLURAY", "lpcm", "adpcm_ms"]
+            .map(|codec| normalized_audio_codec(Some(codec)).unwrap());
+        assert_eq!(names, ["PCM", "PCM", "PCM", "ADPCM_MS"]);
     }
 
     #[test]
