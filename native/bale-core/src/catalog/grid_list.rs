@@ -34,7 +34,8 @@ enum Step {
     More {
         retry: bool,
     },
-    /// Asks a second list's next read, until it has the title `until`, or its first page when no title is given.
+    /// Asks a second list's next read, until it has the title `until`, or its first page when no title is given. Once a
+    /// page has changed it ends without the title at as many cards as were on screen.
     Again {
         until: Option<String>,
     },
@@ -106,6 +107,8 @@ pub struct GridList {
     compared: Option<Compared>,
     /// Only in a second list, until it is read: the edits since it was made. A page that is on its way may lack them.
     edits: Option<Vec<Flags>>,
+    /// Only in a second list: how many cards were on screen when it was made.
+    on_screen: usize,
 }
 
 /// What a list says after each step.
@@ -157,6 +160,7 @@ impl GridList {
             before: self.before.clone(),
             compared: Some(Compared::default()),
             edits: Some(Vec::new()),
+            on_screen: self.count(),
             ..Self::default()
         }
     }
@@ -227,11 +231,11 @@ impl GridList {
         true
     }
 
-    /// The pages on screen come first, up to the one with the title; from the first changed one on the list is read as any
-    /// other.
+    /// The pages on screen come first, up to the one with the title. From the first changed one on the list is read as any
+    /// other, but no further than what was on screen: a title that is gone would have it read to its end.
     fn again(&mut self, until: Option<&str>) -> bool {
         let found = until.and_then(|title| self.find(title));
-        let is_stopped = self.loading.is_some() || self.failed.is_some();
+        let is_stopped = self.loading.is_some() || self.failed.is_some() || self.unavailable;
         let asks = match (&self.compared, until, &found) {
             _ if is_stopped => false,
             (Some(Compared { pages: 0, .. }), ..) => true,
@@ -240,7 +244,10 @@ impl GridList {
                 self.reads[compared.pages - 1].end <= *index
             }
             (Some(compared), Some(_), None) => compared.pages < self.reads.len(),
-            (None, until, found) => until.is_some() && found.is_none() && self.has_more(),
+            (None, until, found) => {
+                let is_missing = until.is_some() && found.is_none();
+                is_missing && self.has_more() && self.count() < self.on_screen
+            }
         };
         if asks {
             let is_first = matches!(self.compared, Some(Compared { pages: 0, .. }));

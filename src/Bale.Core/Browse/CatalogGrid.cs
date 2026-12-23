@@ -30,9 +30,13 @@ public sealed record SectionBrowseSource(string SectionId, string Title, string?
 }
 
 /// <summary>SectionBrowseViewModel.kt's retained, deduplicated pages, retry and removed-row state.</summary>
-public sealed class CatalogGridResults() : GridList(BaleCoreGridList.Open())
+public sealed class CatalogGridResults : GridList
 {
     private string? _error;
+
+    public CatalogGridResults() : base(BaleCoreGridList.Open()) { }
+
+    private CatalogGridResults(BaleCoreGridList list) : base(list) { }
 
     /// <summary>The row is gone from the server.</summary>
     public bool Unavailable => State.Unavailable;
@@ -46,6 +50,21 @@ public sealed class CatalogGridResults() : GridList(BaleCoreGridList.Open())
     public GridRequest Begin() => ReadFirst(keep: false);
 
     public GridRequest? BeginMore(bool retry = false) => ReadNext(retry);
+
+    /// <summary>
+    /// A second list with these cards, to read their pages again with <see cref="ReadOn"/> while this one stays on screen. It
+    /// takes this one's place if a page has changed; else, while it is the <see cref="Same"/>, it has nothing new to show.
+    /// </summary>
+    public CatalogGridResults Refresh() => new(OpenAgain());
+
+    /// <summary>Every page a second list has read is as on screen.</summary>
+    public bool Same => State.Same;
+
+    /// <summary>
+    /// Asks for a second list's next page, up to the one with the title to come back to (only the first when there is none).
+    /// Once a page has changed, a title that isn't found ends it at as many cards as were on screen.
+    /// </summary>
+    public GridRequest? ReadOn(string? title) => ReadAgain(title);
 
     public bool Apply(GridRequest request, GridPageResult page) => Accept(request, page);
 

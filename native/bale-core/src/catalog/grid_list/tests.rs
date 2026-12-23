@@ -348,6 +348,14 @@ fn from_the_first_changed_page_on_the_list_is_new() {
             titles: "abcefg",
         },
         Case {
+            // As many cards are read as were on screen, not the rest of the list.
+            name: "the title is gone from the first of three pages of a longer list",
+            server: Server(&[&["b", "c"], &["d", "e"], &["f", "g"], &["h", "i"], &["j"]]),
+            until: "a",
+            asked: &[(0, true), (1, false), (2, false)],
+            titles: "bcdefg",
+        },
+        Case {
             name: "fewer pages",
             server: Server(&[&["a", "b"], &["c"]]),
             until: "e",
@@ -393,7 +401,13 @@ fn a_failed_read_ends_the_second_list() {
     list.fail(false);
     assert_eq!(list.state["failed"], "more");
     assert!(!list.step(again(Some("f"))));
-    // So does a page that adds nothing while others follow.
+    // So does a grid that is gone from the server,
+    let mut list = Driven::new(on_screen.list.refresh());
+    list.step(again(Some("f")));
+    list.fail(true);
+    assert_eq!(list.state["unavailable"], true);
+    assert!(!list.step(again(Some("f"))));
+    // and a page that adds nothing while others follow.
     let stuck = Server(&[&["a", "b"], &["b", "a"], &["c"]]);
     let (list, asked) = stuck.read_again(&on_screen, Some("c"));
     assert_eq!(asked.len(), 2);
@@ -451,10 +465,11 @@ fn edits_during_the_second_read_stay() {
 }
 
 #[test]
-fn any_list_reads_on_until_a_title_but_only_a_second_one_compares() {
+fn only_a_second_list_has_pages_to_read_again() {
     let mut list = FOUR.list(1);
-    assert!(!list.step(again(None)) && !list.step(again(Some("b"))));
-    assert_eq!(FOUR.read_on(&mut list, Some("e")), [(1, false), (2, false)]);
+    for until in [None, Some("b"), Some("e")] {
+        assert!(!list.step(again(until)), "{until:?}");
+    }
     assert_eq!(list.state["same"], false);
 
     list.step(more(false));
@@ -463,7 +478,7 @@ fn any_list_reads_on_until_a_title_but_only_a_second_one_compares() {
             "unchanged": unchanged });
         assert!(list.try_step(answer, None).is_err());
     }
-    assert!(list.answer(&json!(1), &["g"], Value::Null));
+    assert!(list.answer(&json!(1), &["c"], Value::Null));
 }
 
 #[test]

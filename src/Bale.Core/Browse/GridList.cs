@@ -73,6 +73,16 @@ public abstract class GridList : IDisposable
         return Asked();
     }
 
+    /// <summary>The list that a second one starts from, to read its pages again.</summary>
+    private protected BaleCoreGridList OpenAgain() => _list.OpenAgain();
+
+    /// <summary>Asks for the next page of such a second list; null when it has the title or as much as it needs, and after a failure.</summary>
+    private protected GridRequest? ReadAgain(string? title)
+    {
+        Step("again", json => json.WriteString("until", title));
+        return Asked();
+    }
+
     /// <summary>Takes the page a request asked for; false when it doesn't count.</summary>
     private protected bool Accept(GridRequest request, GridPageResult page)
     {

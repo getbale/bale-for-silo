@@ -58,7 +58,10 @@ public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus, I
     // While the list reloads and pages to the return card: Rust's focus (on its first card until then) isn't the card to
     // come back to.
     private bool _restoring;
+    // The second list of a return to History or a saved list, while its pages are read; nothing is paged meanwhile.
     private CatalogGridResults? _quietRead;
+    // Focus came near the end during the quiet read, which bale_ui.dll says only once.
+    private bool _nearEnd;
     private long _usedBackAt = -SamePressMs;
     private bool _leaving;
     // OnNavigatedTo since the last Loaded: a personal list reloads on such a visit (CatalogGridPage.OnNavigatedTo), not
@@ -324,27 +327,35 @@ public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus, I
         return RefreshAsync(rust, life.Token);
     }
 
-    // History and saved lists refresh on return. Keep the displayed data and its activation targets
-    // together until the new results include the remembered card, even when it is several pages in.
+    /// <summary>
+    /// History and the saved lists can have changed while a title was open: their pages are read again, up to the remembered
+    /// card's. While those are the same, the cards on screen stay, with focus, scrolling and what they are activated with.
+    /// From the first changed page on a new list is read, and shown in their place at once, on that card. A failure changes
+    /// nothing.
+    /// </summary>
     private async Task RefreshReturnAsync(RustUi rust, CatalogGridEntry entry, CancellationToken cancellation)
     {
-        var fresh = new CatalogGridResults();
+        var fresh = entry.Results.Refresh();
         _quietRead = fresh;
+        _nearEnd = false;
         try
         {
-            var request = fresh.Begin();
-            while (true)
+            while (fresh.ReadOn(entry.ReturnItemId) is { } request)
             {
                 await LoadAsync(rust, request, cancellation, fresh);
                 if (cancellation.IsCancellationRequested || !ReferenceEquals(_quietRead, fresh)
                     || !ReferenceEquals(rust, _rust) || !entry.IsCurrent(Session.Client)) return;
-                if (fresh.Error is not null || fresh.LoadMoreError is not null) return;
-                if (HasReturnCard(entry, fresh) || fresh.BeginMore() is not { } next) break;
-                request = next;
             }
-            entry.Results.Dispose();
-            entry.Results = fresh;
-            Show(rust, entry, append: false);
+            if (fresh.Error is not null || fresh.LoadMoreError is not null) return;
+            if (!fresh.Same)
+            {
+                entry.Results.Dispose();
+                entry.Results = fresh;
+                Show(rust, entry, append: false);
+            }
+            // What drawing the list again would start: the next page if its turn came meanwhile, or if its read had failed.
+            else if ((_nearEnd || entry.Results.LoadMoreError is not null) && entry.Results.BeginMore(retry: true) is { } more)
+                _ = LoadAsync(rust, more, cancellation);
         }
         finally
         {
@@ -473,7 +484,8 @@ public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus, I
                 Host.FocusChanged(first, text);
                 break;
             case RustUi.GridEventKind.NearEnd:
-                if (_quietRead is null && entry.Results.BeginMore() is { } more) _ = LoadAsync(rust, more, life.Token);
+                if (_quietRead is not null) _nearEnd = true;
+                else if (entry.Results.BeginMore() is { } more) _ = LoadAsync(rust, more, life.Token);
                 break;
             case RustUi.GridEventKind.Retry:
                 _ = RefreshAsync(rust, life.Token);
@@ -537,9 +549,17 @@ public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus, I
         if (!_leaving && _rust?.Key(e.OriginalKey, down: false, repeat: false) == RustUi.KeyReply.Handled) e.Handled = true;
     }
 
+    // By title, as the list can be another one by the time the server has answered. During a quiet read both get the change.
     private RustCardTarget? FocusedCardTarget() => _entry is not { } entry || _control is not null ? null
-        : RustGridCards.MenuTarget(entry.Results.Cards, _focusedCard, flags => entry.Results.SetFlags(flags),
-            contentId => entry.Results.RestoreFlags(contentId), _rust?.FocusedArt());
+        : RustGridCards.MenuTarget(entry.Results.Cards, _focusedCard, flags =>
+        {
+            entry.Results.SetFlags(flags);
+            _quietRead?.SetFlags(flags);
+        }, contentId =>
+        {
+            entry.Results.RestoreFlags(contentId);
+            _quietRead?.RestoreFlags(contentId);
+        }, _rust?.FocusedArt());
 
     /// <summary>The count, caption and pills as CatalogGridPage shows them (its toolbar, media kinds and caption).</summary>
     private void SendHeader()
