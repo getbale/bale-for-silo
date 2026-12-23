@@ -94,14 +94,18 @@ public sealed partial class PlayerPage
         try { return await step.WaitAsync(token); }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
-            _ = step.ContinueWith(static late =>
-            {
-                if (late.IsCompletedSuccessfully) Cleanup("close abandoned stream", late.Result.Dispose);
-                else _ = late.Exception;
-            }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+            Abandon(step);
             throw;
         }
     }
+
+    /// <summary>Closes what an open that nobody waits for any more still returns.</summary>
+    private static void Abandon<T>(Task<T> step) where T : class, IDisposable =>
+        _ = step.ContinueWith(static late =>
+        {
+            if (late.IsCompletedSuccessfully) Cleanup("close abandoned stream", late.Result.Dispose);
+            else _ = late.Exception;
+        }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
 
     /// <summary>
     /// The held start-deadline failure after the controller's lowering was refused, failed or never adopted: the mount

@@ -137,7 +137,7 @@ public class DebugNavigationTests
         DebugNavigationHistory.PlayerEvent("player: opened");
         Assert.EndsWith("player open\n", DebugNavigationHistory.Shared.Last(1));
         // A real start's line, and others that begin like it.
-        DebugNavigationHistory.PlayerEvent("player: start | fade=410ms prepare=3ms");
+        DebugNavigationHistory.PlayerEvent("player: start | prepare=3ms");
         Assert.EndsWith("player opening\n", DebugNavigationHistory.Shared.Last(1));
         DebugNavigationHistory.PlayerEvent("player: opened");
         var afterOpening = DebugNavigationHistory.Shared.Last(1);

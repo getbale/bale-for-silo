@@ -109,7 +109,7 @@ public class SkipMarkersWiringTests
 
         var lifecycle = Read("PlayerPage.cs.txt");
         InOrder(lifecycle, "_bufferingController?.NewAttempt();", "ResetSkipMarkers();", "Log.Info(\"player: start\");",
-            "await PrepareStartAsync(client, headStart, fade);");
+            "await PrepareStartAsync(client, headStart);");
         InOrder(Section(lifecycle, "private async void OnTick(", "if (_recording || _seeking) return;"),
             "UpdateUpNext();", "UpdateControls();", "UpdateSkipMarkers();", "UpdateBufferingQuality();");
         // The buffering pill waits while a skip pill shows (TvPlayerScreen.kt bufferingPillBlocked).

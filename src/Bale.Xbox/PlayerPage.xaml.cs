@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Globalization;
 using Bale.Core;
 using Bale.Core.Playback;
@@ -54,6 +53,8 @@ public sealed partial class PlayerPage : Page, IBackHandler
         public PlayerRequest Request { get; set; } = request;
         public SiloClient Client { get; } = client;
         public CancellationTokenSource Cancellation { get; } = new();
+        /// <summary>The plan's stream, opened before its mount (PlayerPage.EarlyStream.cs).</summary>
+        public EarlyStream? EarlyStream { get; set; }
         public PlaybackSessionServices? Services { get; set; }
         public PlaybackStartRequestV3? Start { get; set; }
         public PlaybackPlan? Plan { get; set; }
@@ -218,20 +219,12 @@ public sealed partial class PlayerPage : Page, IBackHandler
         try
         {
             if (!_active || _leaving || _suspended) return;
-            // Keep outgoing art intact during PageFrame's fade. Once the player covers it,
-            // release cached UI before allocating a decoder/presenter in Xbox's shared pool.
-            var fading = Stopwatch.GetTimestamp();
-            if (Frame is PageFrame pageFrame) await pageFrame.WhenTransitionSettledAsync();
-            var fade = Stopwatch.GetElapsedTime(fading);
-            if (!_active || _leaving || _suspended) return;
-            UiResidency.EnterPlayback();
             _resourceLease ??= PlaybackResources.Lifetime.EnterPlayer();
             _gcLatencyLease ??= PlaybackGcLatency.Shared.Acquire();
             await StopAttemptAsync();
-            // A previous attempt or page may still hold its decoder memory; 4K starts on top of it can OOM.
-            if (!await PlaybackMemoryRelease.Shared.WaitAsync(PlaybackMemoryRelease.StartWaitLimit))
-                Log.Info("player: previous playback memory release still running");
             if (!_active || _leaving || _suspended) return;
+            // The page may still fade in. The server and the film needn't wait for that, only a mount (PlayerPage.HeadStart.cs).
+            _room = MakeRoomAsync();
             _rustError?.Dispose();
             _rustError = null;
             _errorText = string.Empty;
@@ -278,9 +271,8 @@ public sealed partial class PlayerPage : Page, IBackHandler
                     return;
                 }
 #endif
-                // The Rust pool has no API traffic to keep it warm: connect during the plan request.
-                RustTransport.WarmConnection(client.Server);
-                var services = attempt.Services = await PrepareStartAsync(client, headStart, fade);
+                WarmConnections(client);
+                var services = attempt.Services = await PrepareStartAsync(client, headStart);
                 ct.ThrowIfCancellationRequested();
                 // TvVideoPlaybackStarter.kt uses the leaf's user-data position. ResumeSeconds is
                 // only PlayLabel's thresholded display value; never use a series container's clock.
@@ -333,8 +325,9 @@ public sealed partial class PlayerPage : Page, IBackHandler
                 AdoptBufferingPlan(attempt, controllerInitiated: false, client.Playback.StartEstimateKbps(start.PlaybackAttemptId));
                 try
                 {
-                    await MountPlanAsync(attempt, PlaybackProgressive.MountPlayerStart(attempt.Plan, timeline.PlayerStart(request.OverridePosition)),
-                        paused: request.StartPaused);
+                    var playerStart = PlaybackProgressive.MountPlayerStart(attempt.Plan, timeline.PlayerStart(request.OverridePosition));
+                    OpenStreamEarly(attempt, playerStart);
+                    await MountPlanAsync(attempt, playerStart, paused: request.StartPaused);
                 }
                 catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
                 catch (Exception ex)
@@ -723,6 +716,8 @@ public sealed partial class PlayerPage : Page, IBackHandler
 
     private async Task ShowErrorAsync(string message)
     {
+        // A start can fail while the page still fades in.
+        await _room.ConfigureAwait(ConfigureAwaitOptions.ContinueOnCapturedContext | ConfigureAwaitOptions.SuppressThrowing);
         _state = "error";
         _errorText = message;
         SetLoading(false);
@@ -831,6 +826,7 @@ public sealed partial class PlayerPage : Page, IBackHandler
         finally
         {
             attempt.Client.Detail.NoteChange();
+            DropEarlyStream(attempt);
             DisposeMount(attempt);
             StopWatchingSeek();
             Cleanup("dispose seek watchdog", () => attempt.SeekWatchdog?.Dispose());

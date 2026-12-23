@@ -146,6 +146,8 @@ public sealed partial class PlayerPage
     private async Task MountPlanAsync(Attempt attempt, double playerStart, bool paused = false, bool rangeRefused = false)
     {
         // Every accepted plan mounts here: the start, the failure replan and each seek reanchor.
+        await _room;
+        attempt.Cancellation.Token.ThrowIfCancellationRequested();
         // The line carries protocol ids only (PlaybackPlanLog), never the URL or warning text.
         Log.Info("player: " + PlaybackPlanLog.Describe(attempt.Plan));
         // The mount this one replaces closes on the thread pool (DisposeMount); open after its decoders are gone.
@@ -193,11 +195,12 @@ public sealed partial class PlayerPage
         // A kept overlay (seek reanchor) must not show the previous mount's track over this one;
         // StartSubtitles below reloads this plan's track for the new mount.
         ClearSubtitles();
+        var early = EarlyStreamFor(attempt, playerStart);
         var transport =
 #if DEBUG_SERVER
             debugMedia?.Transport ??
 #endif
-            attempt.Client.Playback.OpenMedia(attempt.Plan!);
+            early?.Transport ?? attempt.Client.Playback.OpenMedia(attempt.Plan!);
         var media = attempt.Media =
 #if DEBUG_SERVER
             debugMedia ??
@@ -310,6 +313,11 @@ public sealed partial class PlayerPage
                 media.Progressive = hls;
                 transport.StartPlayerClockAt(hls.SegmentStartSeconds);
                 media.ForwardInput = NativeInputStream(media.Progressive);
+            }
+            else if (attempt.EarlyStream is { } early)
+            {
+                attempt.EarlyStream = null;
+                media.Stream = await OpenStepAsync(early.Opening, media.Token);
             }
             else if (media.Stream is null)
             {

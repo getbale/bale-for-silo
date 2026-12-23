@@ -85,11 +85,13 @@ public class PlaybackMemoryReleaseTests
 
         var start = player[player.IndexOf("private async Task StartAttemptAsync()", StringComparison.Ordinal)
             ..player.IndexOf("private async Task AttachSessionAsync", StringComparison.Ordinal)];
+        // The wait is part of making room, which every mount waits for (PlaybackHeadStartTests).
         var stopCall = start.IndexOf("await StopAttemptAsync()", StringComparison.Ordinal);
-        var wait = start.IndexOf("PlaybackMemoryRelease.Shared.WaitAsync(PlaybackMemoryRelease.StartWaitLimit)",
-            StringComparison.Ordinal);
-        Assert.True(stopCall >= 0 && stopCall < wait);
-        Assert.True(wait < start.IndexOf("new Attempt(request, client)", StringComparison.Ordinal));
-        Assert.True(wait < start.IndexOf("#if DEBUG_SERVER", StringComparison.Ordinal));
+        var room = start.IndexOf("_room = MakeRoomAsync();", StringComparison.Ordinal);
+        Assert.True(stopCall >= 0 && stopCall < room);
+        Assert.True(room < start.IndexOf("new Attempt(request, client)", StringComparison.Ordinal));
+        Assert.True(room < start.IndexOf("#if DEBUG_SERVER", StringComparison.Ordinal));
+        Assert.Contains("PlaybackMemoryRelease.Shared.WaitAsync(PlaybackMemoryRelease.StartWaitLimit)",
+            File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "xbox-src", "PlayerPage.HeadStart.cs")));
     }
 }

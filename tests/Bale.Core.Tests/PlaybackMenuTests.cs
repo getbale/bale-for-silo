@@ -126,11 +126,11 @@ public sealed class PlaybackMenuTests
     public void ProductionWiringTearsDownAfterFadeBeforePlayerAllocationAndRebuildsOnReturn()
     {
         static string Source(string file) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "xbox-src", file));
-        var player = Source("PlayerPage.xaml.cs");
+        var player = Source("PlayerPage.HeadStart.cs");
         var fade = player.IndexOf("await pageFrame.WhenTransitionSettledAsync();", StringComparison.Ordinal);
         var enter = player.IndexOf("UiResidency.EnterPlayback();", StringComparison.Ordinal);
         Assert.True(fade >= 0 && fade < enter);
-        Assert.True(enter < player.IndexOf("_resourceLease ??=", StringComparison.Ordinal));
+        // A mount waits for that (PlaybackHeadStartTests).
         var residency = Source("Services/UiResidency.cs");
         Assert.True(residency.IndexOf("PlaybackMenus.TakeOver();", StringComparison.Ordinal)
             < residency.IndexOf("_ = PlaybackMemoryRelease.Shared.Schedule();", StringComparison.Ordinal));

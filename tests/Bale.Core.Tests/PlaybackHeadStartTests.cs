@@ -325,10 +325,11 @@ public sealed class PlaybackHeadStartTests
 
         var page = Source("PlayerPage.xaml.cs");
         InOrder(Section(page, "private async Task StartAttemptAsync()", "private async Task AttachSessionAsync("),
-            "var headStart = BeginHeadStart();", "await _lifecycle.WaitAsync();", "await pageFrame.WhenTransitionSettledAsync();",
-            "await StopAttemptAsync();", "PlaybackMemoryRelease.Shared.WaitAsync(", "await PrepareStartAsync(client, headStart, fade);",
+            "var headStart = BeginHeadStart();", "await _lifecycle.WaitAsync();", "await StopAttemptAsync();", "_room = MakeRoomAsync();",
+            "WarmConnections(client);", "await PrepareStartAsync(client, headStart);",
             "await DetectClaimsAsync(attempt);", "await client.Playback.StartAsync(start, services.Installation, headStart, ct);",
             "PlaybackMessages.ValidatePlayable(decision)", "Log.Info($\"player: admitted | {client.Playback.LastStart}\");",
+            "await AttachSessionAsync(attempt);", "OpenStreamEarly(attempt, playerStart);", "await MountPlanAsync(attempt, playerStart,",
             "        finally\n        {\n            EndHeadStart();\n            _starting = false;");
         // Back, the next episode, another page and leaving the app all shut the player down, also before there is an attempt.
         InOrder(Section(page, "private Task ShutdownAsync()", "private async Task ShutdownCoreAsync()"),
@@ -347,5 +348,19 @@ public sealed class PlaybackHeadStartTests
         Assert.Equal(1, page.Split("new Attempt(request, client)").Length - 1);
         Assert.Equal(2, page.Split("await StartAttemptAsync();").Length - 1);
         Assert.Contains("await StartAttemptAsync();", Source("PlayerPage.SessionRenewal.cs"));
+
+        // Only what needs the menus' room waits for the page's fade: a mount, and the error screen.
+        InOrder(Section(headStart, "private async Task MakeRoomAsync()", "private PlaybackHeadStart? BeginHeadStart()"),
+            "await pageFrame.WhenTransitionSettledAsync();", "if (!_active || _leaving || _suspended) return;", "UiResidency.EnterPlayback();",
+            "PlaybackMemoryRelease.Shared.WaitAsync(");
+        var media = Source("PlayerPage.Media.cs");
+        InOrder(Section(media, "private async Task MountPlanAsync(", "private async Task OpenMountAsync("),
+            "await _room;", "await WaitForMountCloseAsync(\"mount\");", "_hdrOutput.", "EarlyStreamFor(attempt, playerStart);", "new Mount(");
+        InOrder(Section(page, "private async Task ShowErrorAsync(", "private void SetLoading("), "await _room.", "_state = \"error\";");
+        // The stream opened early is this mount's or nobody's.
+        InOrder(Section(media, "private async Task OpenMountAsync(", "Log.Info(\"player: FFmpeg before create stream\");"),
+            "else if (attempt.EarlyStream is { } early)", "attempt.EarlyStream = null;", "await OpenStepAsync(early.Opening, media.Token);");
+        InOrder(Section(page, "private async Task StopAttemptAsync()", "public bool OnBack()"),
+            "attempt.Cancellation.Cancel();", "finally", "DropEarlyStream(attempt);", "attempt.Cancellation.Dispose();");
     }
 }
