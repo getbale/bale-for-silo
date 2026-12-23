@@ -206,8 +206,7 @@ public static class PlaybackReplan
         if (playing.Subtitle?.Mode == "burn_in" || answer.Subtitle?.Mode == "burn_in") return "burn_in";
         if (!Same(playing.Delivery, answer.Delivery) || answer.Delivery is null) return "delivery";
         if (playing.Stream is not { } a || answer.Stream is not { } b || string.IsNullOrEmpty(b.Url)) return "stream";
-        // The server signs a fresh stream token on every plan (?st=...); the path names the stream.
-        if (!Same(UrlPath(a.Url), UrlPath(b.Url))) return "stream.url";
+        if (!Same(StreamPath(a.Url), StreamPath(b.Url))) return "stream.url";
         if (!Same(a.Protocol, b.Protocol)) return "stream.protocol";
         if (!Same(a.Container, b.Container)) return "stream.container";
         if (!Same(a.MimeType, b.MimeType)) return "stream.mime_type";
@@ -228,7 +227,14 @@ public static class PlaybackReplan
         return null;
 
         static bool Same(string? left, string? right) => string.Equals(left, right, StringComparison.Ordinal);
-        static string? UrlPath(string? url) => url?.Split('?', '#')[0];
+        // The path names the stream. The server signs a fresh token on every plan: ?st=…, for a transcode …/st/<token>/….
+        static string? StreamPath(string? url)
+        {
+            if (url?.Split('?', '#')[0].Split('/') is not { } parts) return null;
+            var token = Array.IndexOf(parts, "st") + 1;
+            if (token > 0 && token < parts.Length) parts[token] = "";
+            return string.Join('/', parts);
+        }
     }
 
     /// <summary>

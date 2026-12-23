@@ -115,6 +115,26 @@ public class PlaybackTrackChangeTests
             Answer(plan => plan.SelectedTracks!.Subtitle = new TrackIdentity { Id = "file:file:subtitle:0", Index = 0 })));
     }
 
+    /// <summary>A subtitle pick on a transcode only swaps the overlay: its address differs in the token alone.</summary>
+    [Theory]
+    [InlineData("/api/v2/playback/transcode/s1/st/fresh/master.m3u8", null)]
+    [InlineData("/api/v2/playback/transcode/s1/st/fresh/master.m3u8?x=1", null)]
+    [InlineData("/api/v2/playback/transcode/s2/st/first/master.m3u8", "stream.url")]
+    [InlineData("/api/v2/playback/transcode/s1/st/first/other.m3u8", "stream.url")]
+    [InlineData("/api/v2/playback/transcode/s1/master.m3u8", "stream.url")]
+    [InlineData("/api/v2/playback/transcode/s1/st", "stream.url")]
+    public void ATokenInThePathIsNoOtherStream(string url, string? change)
+    {
+        PlaybackPlan On(string address)
+        {
+            var plan = Plan();
+            plan.Delivery = "server_transcode_hls";
+            plan.Stream!.Url = address;
+            return plan;
+        }
+        Assert.Equal(change, PlaybackReplan.TransportChange(On("/api/v2/playback/transcode/s1/st/first/master.m3u8"), On(url)));
+    }
+
     [Theory]
     [InlineData(40_845, 40_000, 0, true)]
     [InlineData(50_000, 40_000, 0, false)]

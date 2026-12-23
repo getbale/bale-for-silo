@@ -18,6 +18,7 @@ pub fn mask_credentials(text: &[u16]) -> Option<Vec<u16>> {
         text,
         &[
             credential_parameters,
+            credential_segments,
             credential_json,
             authorization_headers,
             bearer_tokens,
@@ -33,6 +34,7 @@ pub fn for_production(text: &[u16]) -> Option<Vec<u16>> {
             absolute_urls,
             path_queries,
             credential_parameters,
+            credential_segments,
             credential_json,
             authorization_headers,
             bearer_tokens,
@@ -122,6 +124,25 @@ fn credential_parameters(text: &[u16]) -> Option<Vec<u16>> {
         }
         i += 1;
         run_start = i;
+    }
+    result.finish()
+}
+
+// (?<=/st/)[^/?\s"'<>;,)\]]+
+// The stream grant in the path of Silo's transcode addresses: the entries of a playlist would lose it from a query.
+fn credential_segments(text: &[u16]) -> Option<Vec<u16>> {
+    let mut result = Replacer::new(text);
+    let mut i = 0;
+    while let Some(slash) = find(text, i, b'/') {
+        // The next one to look at may be the '/' behind "st".
+        i = slash + 1;
+        if unit_is(text, i, b's') && unit_is(text, i + 1, b't') && unit_is(text, i + 2, b'/') {
+            let value = i + 3;
+            let end = run_end(text, value, |u| !is_space(u) && !is_any(u, b"/?\"'<>;,)]"));
+            if end > value {
+                result.replace(value, end, REDACTED);
+            }
+        }
     }
     result.finish()
 }
@@ -492,6 +513,10 @@ mod tests {
                 "?st=[redacted]&start=5;my_TO\u{212A}EN=[redacted],z",
             ),
             ("best=1 key=GamepadB st=", "best=1 key=GamepadB st="),
+            (
+                "/s1/st/abc/master.m3u8 /st/st/x, /st/ /ST/abc /st",
+                "/s1/st/[redacted]/master.m3u8 /st/[redacted]/[redacted], /st/ /ST/abc /st",
+            ),
             (
                 "{\"a_token\" : \"x y\",\"token\":\"open",
                 "{\"a_token\":\"[redacted]\",\"token\":\"open",

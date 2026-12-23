@@ -4,7 +4,8 @@ namespace Bale.Core.Text;
 
 /// <summary>
 /// What bale.log may hold (the Xbox app's Services/Log.cs runs every line through here). Credentials never: token-style
-/// query and JSON values, Authorization headers and Bearer tokens are masked in every build. Production builds also drop
+/// query and JSON values, the stream grant in an address's path (/st/…), Authorization headers and Bearer tokens are masked
+/// in every build. Production builds also drop
 /// what identifies a server or a title: absolute URLs keep only their scheme, query strings go, IPv4 addresses and
 /// host:port pairs (socket error text) lose the host, and an API problem keeps its status and title but not the
 /// server's detail. Debug-server builds keep those for diagnosis. AGENTS.md's rule stands: code logs only fixed
@@ -29,7 +30,7 @@ public static class LogRedaction
         !string.IsNullOrEmpty(text) && (text.AsSpan().ContainsAny('?', '.', ':') || MayHoldCredentials(text))
             ? BaleCoreLogRedaction.Mask(text, mask) : text;
 
-    private static bool MayHoldCredentials(string text) => text.AsSpan().ContainsAny('=', '"')
+    private static bool MayHoldCredentials(string text) => text.AsSpan().ContainsAny('=', '"') || text.Contains("/st/", StringComparison.Ordinal)
         || text.Contains("uthorization", StringComparison.OrdinalIgnoreCase) || text.Contains("earer", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>

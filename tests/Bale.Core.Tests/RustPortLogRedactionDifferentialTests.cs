@@ -29,6 +29,7 @@ public unsafe class RustPortLogRedactionDifferentialTests
     public static readonly TheoryData<string, string[]> Patterns = new()
     {
         { "parameter", ["token", "=", "fake1", "&", "access_token", "=", "ST", "st", "sig", "signature", "api_key", "apikey", "password", "secret", "to\u212Aen", "api_\u212Aey", "tokens", "best", "key=GamepadB"] },
+        { "segment", ["/st/", "fake1", "/", "/st/fake1/master.m3u8", "st/", "/st", "/st/st/", "/ST/", "s1", "?st=a", ")", ";", "/s\u017F/", "\u00A0", "//st//"] },
         { "json", ["\"", "token", "\"", ":", "\"", "fake1", "\"", " : ", "\"refresh_token\"", "\"password\":", "\"secret\" :", "\"\"", "\"passwords\"", "to\u212Aen", "a\"b"] },
         { "authorization", ["authorization", ": ", "Bearer", " ", "fake1", "Proxy-Authorization", "=", ":", " = ", "Basic ", "authorization: Bearer fake1", "AUTHORIZATION:", "\u212A", ", ", "'"] },
         { "bearer", ["bearer", " ", "fake.1", "==", "Bearer ", "BEARER  ", "forbearer ", "bearer [redacted]", "[REDACTED]", "\u212A", "a=b", "=", "\u200D", "\u00E9"] },
@@ -109,7 +110,7 @@ public unsafe class RustPortLogRedactionDifferentialTests
     [Fact]
     public void VeryLongLinesMatch()
     {
-        foreach (var unit in new[] { "token", "\"token\" ", "authorization", "authorization ", "bearer ", "a://", "/?", "1.", "1.1.1.1 ", "a.", "a.b:1 ", "st=1 ", "\"", " " })
+        foreach (var unit in new[] { "token", "\"token\" ", "authorization", "authorization ", "bearer ", "a://", "/?", "1.", "1.1.1.1 ", "a.", "a.b:1 ", "st=1 ", "/st", "/st/a", "\"", " " })
             Same(string.Concat(Enumerable.Repeat(unit, 20_000 / unit.Length)));
     }
 

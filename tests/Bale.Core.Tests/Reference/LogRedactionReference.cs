@@ -13,6 +13,8 @@ internal static partial class ReferenceLogRedaction
         if (string.IsNullOrEmpty(text)) return text;
         if (text.Contains('=', StringComparison.Ordinal))
             text = CredentialParameter().Replace(text, match => $"{match.Groups[1].Value}={Redacted}");
+        if (text.Contains("/st/", StringComparison.Ordinal))
+            text = CredentialSegment().Replace(text, Redacted);
         if (text.Contains('"', StringComparison.Ordinal))
             text = CredentialJson().Replace(text, match => $"\"{match.Groups[1].Value}\":\"{Redacted}\"");
         if (text.Contains("uthorization", StringComparison.OrdinalIgnoreCase))
@@ -42,6 +44,10 @@ internal static partial class ReferenceLogRedaction
     [GeneratedRegex(@"(?<![A-Za-z0-9_])((?:[A-Za-z0-9_]*token|st|sig|signature|api_key|apikey|password|secret))=[^&\s""'<>;,)\]]+",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     internal static partial Regex CredentialParameter();
+
+    // Added 2026-12-23: the server carries a transcode's stream grant in its path.
+    [GeneratedRegex(@"(?<=/st/)[^/?\s""'<>;,)\]]+", RegexOptions.CultureInvariant)]
+    internal static partial Regex CredentialSegment();
 
     [GeneratedRegex(@"""([A-Za-z0-9_]*token|password|secret)""\s*:\s*""[^""]*""", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     internal static partial Regex CredentialJson();

@@ -13,6 +13,7 @@ public sealed class LogRedactionTests
     [Theory]
     [InlineData("stream https://media.example.com/api/v2/stream/s/f?st=abc123&start=5",
         "stream https://media.example.com/api/v2/stream/s/f?st=[redacted]&start=5")]
+    [InlineData("hls /api/v2/playback/transcode/s1/st/abc123/master.m3u8 404", "hls /api/v2/playback/transcode/s1/st/[redacted]/master.m3u8 404")]
     [InlineData("retry ?access_token=eyJ.x.y;refresh_token=r1 id_token=i2", "retry ?access_token=[redacted];refresh_token=[redacted] id_token=[redacted]")]
     [InlineData("Authorization: Bearer eyJhbGciOi.payload.signature", "Authorization: [redacted]")]
     [InlineData("headers authorization=abc, accept=*/*", "headers authorization=[redacted], accept=*/*")]
