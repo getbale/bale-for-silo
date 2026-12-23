@@ -23,11 +23,11 @@ use super::pictures::{Fit, Loader, Pixels, UploadBudget};
 use super::rows::Fading;
 use super::system::{GpuMemory, Memory, UiThread};
 use super::text::{Font, Text};
-use crate::art::TitleArtLook;
 use crate::card::BadgeStyle;
+use crate::card_art::CardArtLook;
 use crate::detail::{Detail, Move, Section as ModelSection, Zone};
 use crate::detail_page::LogoDecode;
-pub use crate::detail_page::{SeasonTab, Section, SectionCard, SectionShape, TitleArtKeys};
+pub use crate::detail_page::{SeasonTab, Section, SectionCard, SectionShape};
 use crate::icon::Icon;
 use crate::input::Action;
 use crate::layout::{Layout, Slots, XBOX, color, scale_for, timing};
@@ -1560,14 +1560,7 @@ impl DetailView {
                 continue;
             }
             for column in self.model.rail(s).realised() {
-                let card = &section.cards[column];
-                let art = card.title_art.as_ref().filter(|_| card.picture.is_none());
-                let keys = card.picture.iter().chain(
-                    art.into_iter()
-                        .flat_map(|art| std::iter::once(&art.logo).chain(&art.background))
-                        .filter(|key| !key.is_empty()),
-                );
-                for key in keys {
+                for key in section.cards[column].art.keys() {
                     if !wanted.contains(key) {
                         wanted.push(key.clone());
                     }
@@ -1615,6 +1608,7 @@ impl DetailView {
             self.requests.insert(id, Target::Logo(key.clone()));
             scene.logo_request = LogoDecode::Pending(id, key.clone());
         }
+        let look = CardArtLook::new(&layout, scale);
         let focus = self.model.row();
         for (&s, view) in &mut scene.views {
             let section = &self.page.sections[s];
@@ -1628,37 +1622,10 @@ impl DetailView {
                 let priority =
                     2 * s.abs_diff(focus) as u32 + u32::from(!on_screen.contains(&column)) + 1;
                 let entry = &section.cards[column];
-                let id = if let Some(key) = &entry.picture {
-                    let Some(path) = file(key) else {
-                        continue;
-                    };
-                    self.loader.request(&path, size, Fit::Centre, priority)
-                } else if let Some(art) = &entry.title_art {
-                    // Both files settled (a background that could not be had leaves the rest fill).
-                    // An empty logo key: title art off, the background alone.
-                    let logo = if art.logo.is_empty() {
-                        None
-                    } else {
-                        let Some(Some(logo)) = self.files.get(&art.logo) else {
-                            continue;
-                        };
-                        Some(logo.as_path())
-                    };
-                    let background = match &art.background {
-                        None => None,
-                        Some(key) => match self.files.get(key) {
-                            None => continue,
-                            Some(path) => path.as_deref(),
-                        },
-                    };
-                    self.loader.request_title_art(
-                        background,
-                        logo,
-                        size,
-                        title_art_look(&layout, scale),
-                        priority,
-                    )
-                } else {
+                let Some(id) =
+                    self.loader
+                        .request_card_art(&entry.art, &self.files, &look, size, priority)
+                else {
                     continue;
                 };
                 self.requests.insert(id, Target::Card(s, column));
@@ -1725,18 +1692,7 @@ impl DetailView {
                 card.set_request(None);
                 let drawn = self.gfx.picture(pixels)?;
                 let entry = &self.page.sections[section].cards[column];
-                let cached = entry.picture.as_ref().map_or_else(
-                    || {
-                        entry.title_art.as_ref().is_some_and(|art| {
-                            (art.logo.is_empty() || self.disk_hits.contains(&art.logo))
-                                && art
-                                    .background
-                                    .as_ref()
-                                    .is_none_or(|k| self.disk_hits.contains(k))
-                        })
-                    },
-                    |key| self.disk_hits.contains(key),
-                );
+                let cached = entry.art.keys().all(|key| self.disk_hits.contains(key));
                 match card {
                     CardKind::Media(card) => {
                         card.attach_picture((!cached).then_some(&self.motion), drawn)?
@@ -2445,17 +2401,4 @@ fn cast_card(gfx: &Graphics, layout: &Layout, scale: f32, card: &SectionCard) ->
         role,
         request: None,
     })
-}
-
-/// Wide card art's look (ui-components.md, ui-pages.md B.2 item 6): the logo in 70 % x 60 % of the card, the
-/// background blurred 16 epx and dimmed to 40 %, the logo's shadow black 50 % with the artwork shadow's 1.5u blur. A
-/// composition blur radius is taken as two standard deviations.
-fn title_art_look(layout: &Layout, scale: f32) -> TitleArtLook {
-    TitleArtLook {
-        logo_box: (0.70, 0.60),
-        blur: 16.0 * scale,
-        brightness: 0.40,
-        shadow_blur: layout.artwork_shadow_blur * scale / 2.0,
-        shadow_opacity: 0.50,
-    }
 }

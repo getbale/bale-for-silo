@@ -1,7 +1,6 @@
 //! The Calendar's day under the strip (ui-pages.md B.2 item 6; CalendarPage): the selected day's releases as a grid of
 //! wide cards (title, then the episode code and time), or the loading tiles, the empty day, or the error with Retry.
-//! The host chooses each card's art (CalendarArtwork) and sends it by key: a picture covering the card (a still or wide
-//! art), the poster fitted inside it, or a logo over its poster blurred and dimmed. Focus and scroll are the grid
+//! The host chooses each card's art (CalendarArtwork) and sends it by key (crate::card_art). Focus and scroll are the grid
 //! pages' (crate::grid): rows rest on two lines and scroll by whole rows.
 
 use std::collections::{BTreeMap, HashMap};
@@ -15,10 +14,10 @@ use super::card::{CardView, Rings};
 use super::gfx::{Drawn, Graphics, point};
 use super::grid::{Sweep, pill};
 use super::motion::Motion;
-use super::pictures::{Fit, Loader, Pixels};
+use super::pictures::{Loader, Pixels};
 use super::text::{Font, Text};
-use crate::art::TitleArtLook;
 use crate::card::Face;
+use crate::card_art::{CardArt, CardArtLook};
 use crate::grid::{Body as GridBody, Grid, Move};
 use crate::icon::Icon;
 use crate::input::Action;
@@ -31,23 +30,6 @@ const EMPTY_ICON_ALPHA: f32 = 0.50;
 /// LoadingSkeleton.Rows: the rows of tiles while a day loads.
 const LOADING_ROWS: usize = 3;
 
-/// A card's art as the host chose it.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub enum Art {
-    /// Nothing (yet): the card's rest fill.
-    #[default]
-    None,
-    /// An episode's still or the title's wide art, covering the card.
-    Cover(String),
-    /// The whole poster, fitted inside the card (no logo to show).
-    Poster(String),
-    /// The title's logo centred over its poster blurred and dimmed, or over the rest fill.
-    Title {
-        logo: String,
-        background: Option<String>,
-    },
-}
-
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Release {
     pub id: String,
@@ -55,7 +37,7 @@ pub struct Release {
     /// "S03E05 · 9:00 PM", a movie's release kind.
     pub caption: String,
     pub name: String,
-    pub art: Art,
+    pub art: CardArt,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -531,15 +513,7 @@ impl DayGrid {
         };
         let mut keys = Vec::new();
         for i in self.model.wanted(1) {
-            let art = &releases[i].art;
-            let mine: Vec<&String> = match art {
-                Art::None => vec![],
-                Art::Cover(k) | Art::Poster(k) => vec![k],
-                Art::Title { logo, background } => {
-                    std::iter::once(logo).chain(background).collect()
-                }
-            };
-            for key in mine {
+            for key in releases[i].art.keys() {
                 if !self.files.contains_key(key) && !self.asked.contains(key) && !keys.contains(key)
                 {
                     keys.push(key.clone());
@@ -567,6 +541,7 @@ impl DayGrid {
             px(self.day.places.card.0) as u32,
             px(self.day.places.card.1) as u32,
         );
+        let look = CardArtLook::new(layout, scale);
         let focus_row = self.model.row();
         let columns = self.model.columns();
         for (&i, placed) in &mut self.cards {
@@ -574,36 +549,12 @@ impl DayGrid {
                 continue;
             }
             let priority = (i / columns).abs_diff(focus_row) as u32;
-            let file = |key: &String| self.files.get(key).cloned().flatten();
-            let id = match &releases[i].art {
-                Art::None => continue,
-                Art::Cover(key) => {
-                    let Some(path) = file(key) else { continue };
-                    self.loader.request(&path, size, Fit::Centre, priority)
-                }
-                Art::Poster(key) => {
-                    let Some(path) = file(key) else { continue };
-                    self.loader.request(&path, size, Fit::Inside, priority)
-                }
-                Art::Title { logo, background } => {
-                    let Some(Some(logo)) = self.files.get(logo) else {
-                        continue;
-                    };
-                    let background = match background {
-                        None => None,
-                        Some(key) => match self.files.get(key) {
-                            None => continue,
-                            Some(path) => path.as_deref(),
-                        },
-                    };
-                    self.loader.request_title_art(
-                        background,
-                        Some(logo),
-                        size,
-                        title_art_look(layout, scale),
-                        priority,
-                    )
-                }
+            let art = &releases[i].art;
+            let Some(id) = self
+                .loader
+                .request_card_art(art, &self.files, &look, size, priority)
+            else {
+                continue;
             };
             placed.card.request = Some(id);
             self.requests.insert(id, i);
@@ -630,15 +581,6 @@ impl DayGrid {
         };
         placed.card.request = None;
         let drawn = gfx.picture(pixels)?;
-        // A poster fitted inside sits centred on the card.
-        let (w, h) = (pixels.width as f32, pixels.height as f32);
-        let size = placed.card.art.Size()?;
-        if w < size.X || h < size.Y {
-            drawn.visual.SetOffset(point(
-                ((size.X - w) / 2.0).round(),
-                ((size.Y - h) / 2.0).round(),
-            ))?;
-        }
         placed.card.show_picture(motion, drawn)
     }
 
@@ -796,17 +738,5 @@ impl DayGrid {
                 )
             })
             .collect())
-    }
-}
-
-/// Wide card art's look, as the detail page's (ui-pages.md B.2 item 6): the logo in 70 % x 60 % of the card, the
-/// poster blurred 16 epx and dimmed to 40 %, the logo's shadow black 50 % with the artwork shadow's 1.5u blur.
-fn title_art_look(layout: &Layout, scale: f32) -> TitleArtLook {
-    TitleArtLook {
-        logo_box: (0.70, 0.60),
-        blur: 16.0 * scale,
-        brightness: 0.40,
-        shadow_blur: layout.artwork_shadow_blur * scale / 2.0,
-        shadow_opacity: 0.50,
     }
 }

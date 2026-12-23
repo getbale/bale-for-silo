@@ -1,0 +1,85 @@
+//! JSON parsers for a wide card's art. Plain Rust, tested on Linux.
+//!
+//! `art` (the Calendar's day):
+//!
+//! `{"kind": "cover" | "poster", "key"}`, `{"kind": "title", "logo", "background" (or none)}` or `{"kind": "none"}`; the
+//! values are picture keys. `title_art` (Detail's episodes): `{"logo", "background" (or none)}`, an empty logo when title
+//! art is off.
+
+use serde_json::Value;
+use ui::card_art::CardArt;
+
+/// The art of an `art` member (absent, or of a kind not known here: nothing); `None` when a key is missing.
+pub fn parse_art(art: Option<&Value>) -> Option<CardArt> {
+    let key = |name: &str| art?.get(name)?.as_str().map(str::to_owned);
+    Some(match key("kind").as_deref() {
+        Some("cover") => CardArt::Cover(key("key")?),
+        Some("poster") => CardArt::Poster(key("key")?),
+        Some("title") => CardArt::Title {
+            logo: Some(key("logo")?),
+            background: key("background"),
+        },
+        _ => CardArt::None,
+    })
+}
+
+/// The art of a `title_art` member; nothing when it is absent or has no logo member.
+pub fn parse_title_art(art: Option<&Value>) -> CardArt {
+    let key = |name: &str| art?.get(name)?.as_str().map(str::to_owned);
+    match key("logo") {
+        Some(logo) => CardArt::Title {
+            logo: Some(logo).filter(|logo| !logo.is_empty()),
+            background: key("background"),
+        },
+        None => CardArt::None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn parse(art: Value) -> Option<CardArt> {
+        parse_art(Some(&art))
+    }
+
+    #[test]
+    fn reads_every_kind_and_refuses_one_without_its_key() {
+        let title = |background: Option<&str>| CardArt::Title {
+            logo: Some("l".into()),
+            background: background.map(str::to_owned),
+        };
+        assert_eq!(parse_art(None), Some(CardArt::None));
+        for nothing in [json!({"kind": "none"}), json!({"kind": 5}), json!(null)] {
+            assert_eq!(parse(nothing), Some(CardArt::None));
+        }
+        let cover = json!({"kind": "cover", "key": "c"});
+        assert_eq!(parse(cover), Some(CardArt::Cover("c".into())));
+        let poster = json!({"kind": "poster", "key": "p"});
+        assert_eq!(parse(poster), Some(CardArt::Poster("p".into())));
+        let over = json!({"kind": "title", "logo": "l", "background": "b"});
+        assert_eq!(parse(over), Some(title(Some("b"))));
+        let alone = json!({"kind": "title", "logo": "l"});
+        assert_eq!(parse(alone), Some(title(None)));
+        for kind in ["cover", "poster", "title"] {
+            assert_eq!(parse(json!({"kind": kind, "background": "b"})), None);
+        }
+    }
+
+    #[test]
+    fn an_empty_logo_of_an_episode_is_its_background_alone() {
+        let parse = |art: Value| parse_title_art(Some(&art));
+        let title = |logo: Option<&str>, background: Option<&str>| CardArt::Title {
+            logo: logo.map(str::to_owned),
+            background: background.map(str::to_owned),
+        };
+        let both = json!({"logo": "l", "background": "b"});
+        assert_eq!(parse(both), title(Some("l"), Some("b")));
+        assert_eq!(parse(json!({"logo": "l"})), title(Some("l"), None));
+        let off = json!({"logo": "", "background": "b"});
+        assert_eq!(parse(off), title(None, Some("b")));
+        assert_eq!(parse(json!({"background": "b"})), CardArt::None);
+        assert_eq!(parse_title_art(None), CardArt::None);
+    }
+}

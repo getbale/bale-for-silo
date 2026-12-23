@@ -225,6 +225,8 @@
 #[cfg(windows)]
 mod abi;
 #[cfg(any(windows, test))]
+mod art_json;
+#[cfg(any(windows, test))]
 mod dialog_json;
 #[cfg(any(windows, test))]
 mod look;

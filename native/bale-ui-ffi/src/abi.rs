@@ -12,6 +12,7 @@ use ui::avatars::{At as PicturesAt, Move as PicturesMove};
 use ui::calendar::{At as CalendarAt, Move as CalendarMove};
 use ui::calendar::{PickerFocus, PickerLevel, PickerMetrics};
 use ui::card::{Badge, BadgePosition, BadgeStyle, Face};
+use ui::card_art::CardArt;
 use ui::detail::Move as DetailMove;
 use ui::grid::Move;
 #[cfg(feature = "debug-probes")]
@@ -35,12 +36,12 @@ use ui::win::calendar::{
     Places as CalendarPlaces,
 };
 use ui::win::calendar_day::{
-    Art as ReleaseArt, Body as DayBody, Day as CalendarDayContent, Places as DayPlaces, Release,
+    Body as DayBody, Day as CalendarDayContent, Places as DayPlaces, Release,
 };
 use ui::win::calendar_picker::{Picker, PickerCell, Shade};
 use ui::win::detail::{
     self, ActionItem, ActionKind, DetailView, Event as DetailEvent, Page as DetailPage, SeasonTab,
-    Section as DetailSection, SectionCard, SectionShape, State as DetailState, TitleArtKeys,
+    Section as DetailSection, SectionCard, SectionShape, State as DetailState,
 };
 use ui::win::grid::{
     self, Control, Event, GridView, Header, Item, Letters, More, Person, PersonItem,
@@ -84,6 +85,7 @@ use windows_core::{IInspectable, Interface, Result};
 use windows_numerics::Vector3;
 
 use crate::Reply;
+use crate::art_json::{parse_art, parse_title_art};
 use crate::look::parse_look;
 #[cfg(feature = "debug-probes")]
 use crate::reply;
@@ -1728,7 +1730,10 @@ fn parse_detail(json: &str) -> Option<DetailPage> {
                         id: item.id,
                         name: item.name,
                         face: item.face,
-                        picture: item.picture,
+                        art: match item.picture {
+                            Some(key) => CardArt::Cover(key),
+                            None => parse_title_art(card.get("title_art")),
+                        },
                         role: card
                             .get("role")
                             .and_then(Value::as_str)
@@ -1738,15 +1743,6 @@ fn parse_detail(json: &str) -> Option<DetailPage> {
                             .get("season")
                             .and_then(Value::as_u64)
                             .map(|s| s as usize),
-                        title_art: card.get("title_art").and_then(|art| {
-                            Some(TitleArtKeys {
-                                logo: art.get("logo")?.as_str()?.to_owned(),
-                                background: art
-                                    .get("background")
-                                    .and_then(Value::as_str)
-                                    .map(str::to_owned),
-                            })
-                        }),
                     })
                 })
                 .collect::<Option<Vec<_>>>()?;
@@ -4790,7 +4786,6 @@ pub unsafe extern "C" fn bale_ui_calendar_picture(
 fn parse_calendar_day(json: &str) -> Option<CalendarDayContent> {
     let value: Value = serde_json::from_str(json).ok()?;
     let string = |v: &Value, key: &str| v.get(key).and_then(Value::as_str).unwrap_or("").to_owned();
-    let optional = |v: &Value, key: &str| v.get(key).and_then(Value::as_str).map(str::to_owned);
     let number = |v: &Value, key: &str| v.get(key).and_then(Value::as_f64).map(|n| n as f32);
     let numbers = |v: &Value, key: &str| -> Option<Vec<f32>> {
         v.get(key)?
@@ -4818,22 +4813,12 @@ fn parse_calendar_day(json: &str) -> Option<CalendarDayContent> {
                 .as_array()?
                 .iter()
                 .map(|c| {
-                    let art = c.get("art");
-                    let art = match art.and_then(|a| a.get("kind")).and_then(Value::as_str) {
-                        Some("cover") => ReleaseArt::Cover(optional(art?, "key")?),
-                        Some("poster") => ReleaseArt::Poster(optional(art?, "key")?),
-                        Some("title") => ReleaseArt::Title {
-                            logo: optional(art?, "logo")?,
-                            background: optional(art?, "background"),
-                        },
-                        _ => ReleaseArt::None,
-                    };
                     Some(Release {
                         id: string(c, "id"),
                         title: string(c, "title"),
                         caption: string(c, "caption"),
                         name: string(c, "name"),
-                        art,
+                        art: parse_art(c.get("art"))?,
                     })
                 })
                 .collect::<Option<Vec<_>>>()?,
@@ -5236,8 +5221,8 @@ mod calendar_tests {
         assert_eq!(list.len(), 2);
         assert_eq!(
             list[0].art,
-            ReleaseArt::Title {
-                logo: "l".into(),
+            CardArt::Title {
+                logo: Some("l".into()),
                 background: Some("p".into())
             }
         );
