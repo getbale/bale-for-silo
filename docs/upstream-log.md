@@ -16,10 +16,10 @@ part Bale hasn't built yet; check when building it), **deviation** (Bale differs
 
 | Repo | Commit | Reviewed |
 |---|---|---|
-| silo-android | `d3962e4fc6a4` | 2026-12-22 |
-| silo-apple | `f3337d0def9d` | 2026-12-22 |
-| silo-server | `f599790e5622` | 2026-12-22 |
-| silo-roku | `2225098aad61` | 2026-12-22 |
+| silo-android | `8e22ef128347` | 2026-12-23 |
+| silo-apple | `70858e763aa9` | 2026-12-23 |
+| silo-server | `c90f6599d1ff` | 2026-12-23 |
+| silo-roku | `65b16fb45966` | 2026-12-23 |
 
 The first review (2026-11-10) started from the commit each local clone was made at.
 
@@ -427,12 +427,118 @@ Deferred for now: playback comes first (2026-11-10). Grouped by area, newest rev
   origins (`PlaybackMediaUrl.cs`). The apps use the silo-direct Go library (no release yet); Bale needs a client for its
   protocol that runs in the UWP sandbox within the console's limits. Large: decide and plan as its own task.
 
+- **Title-page Details by whole job (2026-12-23):** Android's Details rows (now shared `DetailFacts.kt`, Android
+  `b3257889c`) match Director, Writer and Written by against the whole job, so "Art Director" or "Director of
+  Photography" no longer land in Director, and write an episode's Aired date out in full. Bale's `DetailSections.cs`
+  `Credits` matches substrings and Aired uses "MMM d, yyyy".
+
+- **Audio track titles (2026-12-23):** Android (`58b45d7a0`, following Apple's `TrackLabels.audioTitle`) keeps an
+  audio title's own words and strips codec, channel, bit-rate, sample-rate and language words as whole words ("TrueHD
+  Atmos 7.1" → "Atmos", "Commentary (AC-3)" → "Commentary", JOC → Atmos; release names and "Track N" give none). Bale's
+  `useful_audio_title` (`track_labels.rs`) drops any title that contains a codec term, even inside a word ("Isaac").
+
 - ~~**Commentary subtitles rank last in Auto (Android `478a6b98a`, Apple `5856f438`):**~~ Done 2026-12-21:
   commentary ranks last in `best`, and the remembered role ranks first.
 
 - ~~**Up Next labels (Android `f91885807`):**~~ Done 2026-12-21: the button reads "Play Next Up".
 
 ## Reviews
+
+### 2026-12-23
+
+Two act items, both from Android's shared title-page and player code: Details names crew by whole job and writes
+episode air dates in full, and audio track titles drop codec words as whole words only. The server now signs farm
+profile pictures (all three apps follow; Bale passes the link through, so the Farm avatars item gains the signed catalog
+field) and turns direct connections on by default (planned only when a start asks for it; Bale doesn't). The rest of the
+server's 84 commits are memory, database and scanner work.
+
+#### silo-android (`d3962e4fc6a4..8e22ef128347`, 28 commits, 2 act, 8 later, 1 deviation, 17 none)
+
+- `b3257889c` act: the TV and phone Details rows now come from shared `DetailFacts.kt`. Director and the writer rows match
+  the whole job (an "Art Director" or "Director of Photography" is no director; Writer when a job is exactly
+  "Screenplay", else Written by; up to three names), where TV matched substrings before; an episode's Aired date is
+  written out in full like Released. Bale matches substrings (`DetailSections.cs` `Credits`) and writes Aired as
+  "MMM d, yyyy". See Open items.
+- `58b45d7a0` act: audio track titles keep their own words and drop codec, channel, bit-rate, sample-rate and language
+  words as whole words ("TrueHD Atmos 7.1" reads "Atmos", "Commentary (AC-3)" reads "Commentary", "Commentary by
+  Isaac" stays; JOC reads Atmos; release names and "Track 2" give none); it follows Apple's `TrackLabels.audioTitle`.
+  Bale's `useful_audio_title` (`track_labels.rs`) drops the whole title when a codec term appears anywhere in it, so
+  all three examples lose their title. See Open items.
+- `98a68af9f` later (check): a quick trip to Home that ends before the player closes now plays the film on unless the
+  viewer had paused it. Bale stops the player on suspend and offers Retry (`App.xaml.cs`); check what a Guide or Home
+  press and return does on the console.
+- `58994f738` later: on the phone series page Watched marks the shown episode, a later episode of a multi-episode file
+  writes to the row that holds the file's watch state, and a second change waits for the first. Bale's Watched actions
+  are named More entries already; the write-target rule extends the multi-episode files item. Bale drops a second change
+  while a write runs (`DetailWrites.cs`) where Android queues it.
+- `99373c2ca` later (check): a resumed remote Matroska file opens its own HTTP/1.1 connections for the parallel range
+  reader (OkHttp shares none with the HTTP/2 ones opened ahead). Extends the remote Direct Play throughput check.
+- `221c53deb` later: the silo-direct bundle is a release now (0.1.1, a 32-bit crash fix). Extends the Silo Direct item.
+- `5b95c7859` later: farm pictures load through the signed links (server `fd27a07ba`), and avatar choices wait for the
+  server's list. Extends the Farm avatars item.
+- `55030d21e`, `a77f8036e`, `45cbd4dab` later (held): an audiobook resumes from the newest place (not the page's), a
+  finished book offers Resume on a second listen, Next Chapter in the last chapter no longer jumps back. Extends the
+  held Audiobook player item.
+- `8d4f43590` deviation: TV Calendar moves focus to the nearest scheduled day; Bale keeps its Calendar focus rule
+  (`docs/deviations.md`).
+- None for Bale: the Next Up countdown stopping when Auto-play is turned off (`c33202324`; `playback_up_next.rs`
+  already does), per-person tabs (`a2de852cc`; Bale builds a new shell per profile), For You tab picks, Down from the
+  password field, Android 15 Back in dialogs, launcher Continue Watching, slow-box subtitle reads, phone-only fixes
+  (posters, PiP, series page, Find trailers, pairing, push), translations and tests.
+
+#### silo-apple (`f3337d0def9d..70858e763aa9`, 9 commits, 0 act, 3 later, 6 none)
+
+- `5f3eec9b` later: profile tiles and the editor load the catalog's signed `image_url` (accepted only under the
+  server's own `/api/v2/profile-avatars/{id}.` path, else the old `url`) and show the initial while a picture fails.
+  Extends the Farm avatars item.
+- `4f191290` later (check): the font bundle is registered for every embedded ASS track the player binds, not only the
+  one picked at the start, so a track switched to mid-play keeps its authored fonts. Bale passes the picked track's
+  `FontBundle` per subtitle source (`PlaybackSubtitles.cs`); check a mid-play switch to another embedded ASS track on
+  the console.
+- `52d71443` later (held): with Profile Selection After 1 Hour or After 12 Hours, the time someone left survives the
+  app being ended in the background, so a protected profile no longer reopens without its PIN. Bale offers only
+  Automatic and Every Time (`ProfileLaunch.cs`).
+- None for Bale: a failed request no longer marks the server unreachable until a health check within 5 s agrees, and a
+  refresh after recovery rests 30 s (`e2c772a3`; Bale's verdict comes from its own periodic probe,
+  `ServerReachabilityMonitor.cs`, not from failed requests); Back from Up Next no longer shows the tvOS controls
+  (`31ab5756`; Bale's `DismissUpNext` shows none); "No new trailers found" (`a7cfb253`; Bale has no Find Trailers);
+  the menu's profile and account switcher (`70858e76`, iPhone, iPad and Mac), tvOS row performance and iPad keyboard
+  layout.
+
+#### silo-roku (`2225098aad61..65b16fb45966`, 1 commit, 1 later)
+
+- `65b16fb` later: profile creation and the picker load farm pictures through the signed links. Extends the Farm
+  avatars item.
+
+#### silo-server (`f599790e5622..c90f6599d1ff`, 84 commits, 0 act, 9 later, 1 consider, 74 none)
+
+- `fd27a07ba` later (check, contract): farm profile pictures are signed links: a profile's `avatar_url` reads
+  `/api/v2/profile-avatars/<id>.<revision>.png?exp=…&sig=…`, the catalog's presets gain `image_url` and `url` (the
+  public `/profile-avatars/` files) is deprecated. The image request takes no credentials; a link holds up to 72 h and
+  its picture never changes, so cache it under the path without its query; an expired link is 404, then read the
+  profile or catalog again. Bale passes `avatar_url` through (`ProfileAvatars.cs`) and caches by host and path
+  (`ArtworkIdentity.cs`), so today's pictures should load; check on the console. Extends the Farm avatars item.
+- `b2053c648` later (check): direct connections default to on where no administrator chose; a start or replan plans
+  Direct only when it asks `media_transport: direct` (omitted means regular). Bale sends none; check a start on a
+  default server still plans regular. Extends the Silo Direct item.
+- `740b71310` later (check): with Redis stalled, a stop waits up to 2 s for its deny marker and retries it for 30 s, and
+  a process that read a denial keeps it for the token's life. Extends the stream cut-off check.
+- `3fd7c91a8` later (check): a transcode stops right at its throttle limit and resumes once the gap closes by a tenth;
+  check a long pause, resume and a seek back on a transcode (`hls.rs`).
+- `ea87207ef`, `1cce187e0` later (check): a partial last word matches title words that start with it, and Meilisearch
+  matches titles typed without apostrophes or spaces. Bale sends the query as typed; extends the held search check.
+- `37a48e3e6` later (held): subtitle search scoring ignores punctuation in titles. Extends the held Subtitle search item.
+- `a37b8fef4` later (check): favourites and the watchlist leave out a title whose file a library's removal grace holds;
+  check Bale's Watchlist and Favorites rows with such a title.
+- `6ceeb7aa1` later (contract): `POST /api/v2/notifications/push/devices/{device_id}/reset` and
+  `installation_reset_available` (Android push only); regenerate at the next pin move. `f374cb494`, `2f8e32d61`,
+  `b1450d3f4`, `40754b31d` change admin routes only.
+- `4230a6d7e` consider: the web app takes TV-remote and arrow-key navigation.
+- None for Bale: transcode and GPU paths (NVIDIA image subtitles, HEVC through VAAPI on QSV, HDR and caption cost on
+  Intel and AMD), subtitle index memory, the progress write in fewer statements (same responses), Home and section
+  reads with the same rows, the early file check of a start, the app build shown in admin (Bale already sends
+  `X-Silo-Client-Build`), and scanner, metadata, artwork, intro markers, backups, plugins, database, memory, build and
+  CI.
 
 ### 2026-12-22
 
