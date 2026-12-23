@@ -30,6 +30,9 @@ public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
     /// <summary>A system Back this soon after the page used a Back key is the same press.</summary>
     private const long SamePressMs = 500;
 
+    /// <summary>Home rests once its rows have been shown, and no button pressed, for this long (Rav1gPrewarm.ForHome).</summary>
+    private const long HomeRestMs = 2000;
+
     private enum Feed { Home, Library, ForYou }
 
     private readonly HomeFeedState _home = new();
@@ -57,6 +60,9 @@ public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
     private HomeWatchState? _homeWatch;
     private CancellationTokenSource? _homeLoad;
     private HomeLoadRequest? _homeRequest;
+    // Looks twice a second whether Home rests, from its rows' showing until it has rested once.
+    private readonly DispatcherTimer _rest = new() { Interval = TimeSpan.FromMilliseconds(500) };
+    private long _rowsShownAt;
     // The card under focus while the rows have it (Rust's Focus event), for the card menu; -1 when none.
     private int _focusRow = -1;
     private int _focusColumn = -1;
@@ -72,6 +78,7 @@ public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
         Host.KeyUp += OnHostKeyUp;
         Host.GotFocus += (_, _) => _rust?.SetFocused(true);
         Host.LostFocus += (_, _) => _rust?.SetFocused(false);
+        _rest.Tick += (_, _) => OnHomeRest();
         InitMenu();
     }
 
@@ -182,6 +189,7 @@ public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
     {
         CloseMenu(restore: false);
         StopHomeWatch();
+        _rest.Stop();
         _home.OnHidden();
         // HomeViewModel.onHidden drops a quiet read; the one filling an empty Home goes on, for the next showing.
         if (_homeRequest is { Quiet: true }) _homeLoad?.Cancel();
@@ -436,6 +444,19 @@ public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
             focus?.Row ?? 0, focus?.Column ?? rows[0].Column);
         rust.SetLandingState(RustUi.LandingState.Content);
         Host.SetItems(Array.Empty<string>(), append: false);
+        if (IsHome && !Rav1gPrewarm.Requested)
+        {
+            _rowsShownAt = Environment.TickCount64;
+            _rest.Start();
+        }
+    }
+
+    /// <summary>Once Home rests, AV1's GPU programs are built ahead of the title that will need them.</summary>
+    private void OnHomeRest()
+    {
+        if (Environment.TickCount64 - Math.Max(_rowsShownAt, UiCollection.LastInput) < HomeRestMs) return;
+        _rest.Stop();
+        Rav1gPrewarm.ForHome(_rows);
     }
 
     private static int ColumnOf(MediaRow row, string? key)

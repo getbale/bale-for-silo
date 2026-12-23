@@ -99,10 +99,12 @@
   `scripts/check-rav1g-package.ps1` requires it, hash-checked with its licences, in debug-server and production
   packages alike (`scripts/test-rav1g-checks.ps1` covers both). A manual CI run's `rav1g_test_*` inputs package another
   release in the debug-server package alone, never production, without editing the pin (docs/player-plan.md, "rav1g",
-  "Test build"). **Prewarm (every build, owner 2026-11-26):** the Detail
-  page starts rav1g's device and pipeline compiles (`bale_rav1g_prewarm`, ~6.5 s on a Series X) when its selected or
-  Auto version will play on rav1g (`Rav1gPolicy.PrewarmCandidate`, Rust `av1_decoder::prewarm_candidate`): once per
-  process, on the thread pool, never at app start or on Home, never while a playback runs (`Rav1gPrewarm`). Debug-only:
+  "Test build"). **Prewarm (every build):** a resting Home with an AV1 title on it (owner 2026-12-22;
+  `Rav1gPolicy.PrewarmHome`, Rust `av1_decoder::prewarm_home`) starts rav1g's device and pipeline compiles
+  (`bale_rav1g_prewarm`, ~6.5 s on a Series X), else the Detail page when its selected or
+  Auto version will play on rav1g (owner 2026-11-26; `Rav1gPolicy.PrewarmCandidate`, Rust
+  `av1_decoder::prewarm_candidate`): once per process, on the thread pool, never at app start, never while a playback
+  runs (`Rav1gPrewarm`). Debug-only:
   `av1-decoder dav1d|rav1g` (rav1g also prewarms at once) and `av1-claim 1080|2160|2160-dav1d` (defaults rav1g and
   2160, the release behaviour; 1080 forces 1080p60), `rav1g-tune` and the rav1g perf logs. See docs/player-plan.md, "rav1g".
 - All builds tune dav1d's software AV1 with `bale_decode_ahead_frames=16` and a 1000 ms

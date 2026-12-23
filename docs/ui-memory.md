@@ -84,8 +84,8 @@ the source header and one decode dimension to preserve aspect ratio (a failed lo
 text-title fallback). Card/photo/still/trailer bounds
 and MaskedArt's host-sized decodes were already present and remain.
 
-One separate bounded allocation is deliberate: an eligible AV1 Detail can request **process-wide
-rav1g prewarm**. It does not own the page, and this change preserves the owner's playback policy.
+One separate bounded allocation is deliberate: a resting Home with an AV1 title on it, or an eligible AV1 Detail,
+can request **process-wide rav1g prewarm**. It does not own the page, and this change preserves the owner's playback policy.
 Its historical estimate is about 77 MiB (`Rav1gPrewarm`), not a measurement of the current package.
 Use the new `rav1g-prewarm=requested|not-requested` diagnostic and native ledger to distinguish it
 from repeated-page growth; `requested` is not a completion or byte count.
@@ -954,10 +954,9 @@ Numbers here are illustrative, not console measurements. Components:
   samples. Zero remains a valid reading (Home's GPU calls can leave no live Rust allocations). Engine/tone-map/
   overlay COM objects and D3D allocations do not imply a large Rust heap. Core's playback transport/read-ahead
   buffers are Rust allocations; transient browse/policy calls need not leave a live heap at Home.
-- **rav1g:** `n/a`. The pinned `v0.9.0-alpha.2` header has memory requirements/configuration APIs, not a live Rust
-  heap byte read-out. That DLL/repo is unchanged. It would need a thread-safe, allocation-free `uint64_t` read-out
-  of live global-allocator requested bytes (same alloc/free/realloc semantics, excluding GPU resource sizes).
-  Until available, its Rust heap stays in other. `Rust … counted` means the sum of available heaps; a missing heap
+- **rav1g:** `n/a`. The version pinned at the time had no read-out of its live Rust heap. Since 0.9.0-alpha.3 there is
+  `av1_heap_bytes` (live allocator bytes, without GPU resources), which Bale doesn't read yet.
+  Until it does, rav1g's Rust heap stays in other. `Rust … counted` means the sum of available heaps; a missing heap
   is spelled `n/a`. If all are unavailable, Rust itself is `n/a`.
 - **.NET:** `GC.GetGCMemoryInfo().TotalCommittedBytes`, the same committed value as the existing managed line.
 - **artwork ~:** an **approximation** from Bale's weak UI residency registrations, counted once per resource.

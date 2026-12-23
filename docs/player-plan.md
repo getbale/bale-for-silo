@@ -2706,7 +2706,17 @@ matching counts the same entries, so a 4K display now prefers a 4K AV1 version w
 - **Prewarm (every build since 2026-11-26, owner; wrapper bale.48):** the fork's plain C export
   `int bale_rav1g_prewarm(void)` from FFmpegInteropX.dll (`Rav1gPrewarm`, DllImport with ExactSpelling) creates rav1g's
   process device and starts its ~99 pipeline compiles (about 6.5 s and 77 MiB on a Series X, 6 compile threads), so the
-  first rav1g open does not do them itself (with 2 threads, inside the 45 s start budget). **Trigger: the Detail page**,
+  first rav1g open does not do them itself (with 2 threads, inside the 45 s start budget). **First trigger: a resting
+  Home** (owner, 2026-12-22; until then never on Home). Its rows have been on screen, and no button pressed anywhere in
+  the app, for two seconds (`RustLandingPage.OnHomeRest`, `UiCollection.LastInput`), and at least one title on it is AV1:
+  the server names the codec of each title's best file with its card (`overlay_summary.video_codec`), so nothing extra is
+  asked for and a library without AV1 never pays (`Rav1gPolicy.PrewarmHome`, Rust `av1_decoder::prewarm_home`). It
+  prepares every pipeline state, since the title isn't chosen yet. It needs rav1g 0.9.0-alpha.4, whose threads build at
+  the lowest priority and raise only the states a stream waits for. Measured on a Series X (2026-12-22): 2 UI calls over
+  33 ms during the build, none over 100 (alpha.2: 21 and 1); a key press takes 177 ms at the 95th percentile (174
+  without a build, alpha.2 336); an HD film opened as the build starts opens as fast as without one, a 4K AV1 film in
+  7.5-8.0 s instead of 4.2-5.0 (alpha.2 8.8). **Second trigger: the Detail page**, for a title Home
+  doesn't show or one opened before Home rested,
   when it shows a playable item whose selected or Auto version (the readout's `PlaybackFormatting.SelectDisplayVersion`)
   will play on rav1g. `Rav1gPolicy.PrewarmCandidate` (Rust `av1_decoder::prewarm_candidate`) decides it as a playback's
   claims and route would: the decoder is rav1g, software AV1 is claimed (a measured console), rav1g.dll is usable (the
@@ -2716,7 +2726,7 @@ matching counts the same entries, so a 4K display now prefers a 4K AV1 version w
   process-wide flag besides the fork's own idempotence, so a later Detail page costs one read), on the thread pool (the
   UI thread reads the flag and queues the rest), never while a player holds playback resources
   (`PlaybackResources.Lifetime.Active`: a rav1g playback's own open makes the device, and beside any other playback the
-  6 compile threads would only compete with it), never at app start or on Home (`Rav1gReleaseTests` scans every Xbox
+  6 compile threads would only compete with it), never at app start (`Rav1gReleaseTests` scans every Xbox
   source for callers), never with an unusable library. Debug builds pass the captured `av1-decoder` switch and
   `av1-claim` (2160 carries rav1g's entry) and keep the switch's own trigger: `bale-debug.sh av1-decoder rav1g` asks at
   once. Skipped when the pinned wrapper is older than bale.48 (`Rav1gPolicy.PrewarmSupported`) or rav1g.dll is not
@@ -2762,7 +2772,7 @@ matching counts the same entries, so a 4K display now prefers a 4K AV1 version w
   | `CreateMediaPlaybackItem`, `GetMediaStreamSource` (BufferTime, guard, `MediaDevice`, frame delivery, media type, engine and present-engine sources) | `PlayerPage.Media.cs`, `PlayerPage.Present.cs`, services' constructors | Open time, before `player.Source` or the engine open |
   | `Close` via `FfmpegSource.Dispose` and via the item `MediaSource.Dispose` (MSS Closed → `Close(true)`) | `DisposeMount` | Was the UI thread at stop/seek/replan, while a sample request may wait; now a thread-pool continuation in the old order (item source, source, FFmpeg, streams, renderer device, cancellation), serialized across mounts; `MountPlanAsync` and the page's shutdown (before the idle trim) await it for up to 5 s without blocking, then log and continue |
   | `CurrentVideoStream`, `CurrentAudioStream`, `CreateMediaPlaybackItem`, `PlaybackSession =`, `AddExternalSubtitleAsync`, `Dispose` in the `playtest-ffmpeg`, subtitle and engine probes | `DebugServer.Ffmpeg.cs`, `DebugServer.Subtitles.cs`, `DebugServer.Engine.cs` | Debug-server request threads (UI work hops through `OnFfmpegUiAsync`): they can delay that probe's reply, never the UI |
-  | `bale_rav1g_prewarm` (a plain C export, no `FFmpegMediaSource` member, so no source lock) | `Rav1gPrewarm` (the Detail page; debug `av1-decoder rav1g`) | Thread pool, never while a playback runs; it returns at once (the device and compiles run on the fork's own threads) |
+  | `bale_rav1g_prewarm` (a plain C export, no `FFmpegMediaSource` member, so no source lock) | `Rav1gPrewarm` (a resting Home, the Detail page; debug `av1-decoder rav1g`) | Thread pool, never while a playback runs; it returns at once (the device and compiles run on the fork's own threads) |
   | `MetadataTags`, `PlaybackItem`, `StartBuffering`, `ExtractThumbnail`, filter setters | none | Not called |
 
   Not on the lock: `VideoStreams`, `AudioStreams`, `SubtitleStreams` (read in MediaOpened) return the open-time lists.
@@ -2837,7 +2847,10 @@ matching counts the same entries, so a 4K display now prefers a 4K AV1 version w
   7. Detail prewarm, each from a fresh launch without the `av1-decoder` call (it prewarms by itself): `open <id>` of a
      title whose Auto version is AV1 logs `player: rav1g prewarm started (return 0)` once and the fork's `prewarm ready
      ms=N`, and a later `play` opens without the compiles; a second AV1 Detail page logs nothing more; an HEVC-only
-     title's Detail page and Home log none; `mem` before and after the prewarm.
+     title's Detail page logs none; `mem` before and after the prewarm.
+  8. Home prewarm, from a fresh launch: Home with an AV1 title in its rows logs the same two lines about 2 s after the
+     last key press, and never while keys keep coming; a Home without one logs none. `ui-delay` with keys pressed
+     during the build shows whether browsing still feels the same.
 
 ## Debug: IMFMediaEngine rendering mode (windowless swap chain)
 
@@ -3012,7 +3025,7 @@ reports `BALE_TONEMAP_OUTPUT_NV12_DITHERED`, `engine_output.rs` returns `stage_o
 excepted (owner, 2026-11-26): on the rav1g route the tone map is the route's own `ConsoleToneMap` and the SDR
 downscale rav1g's display pass (`Rav1gRouteDecision.DownscaleStage`, `rav1g_downscale`, since route.rs keeps AV1
 off the console downscale), and with depth 8 rav1g's display pass writes ordered-dithered NV12 itself, after grain
-and tone map (rav1g 0.7.0-alpha.1+, pinned 0.9.0-alpha.2; the fork's BaleRav1g.h maps the key into the pass's depth).
+and tone map (rav1g 0.7.0-alpha.1+, pinned 0.9.0-alpha.4; the fork's BaleRav1g.h maps the key into the pass's depth).
 Its threshold is R2 quasirandom, and since 2026-11-26 bale_gpu's stage dithers with the same R2 threshold by default
 (owner), so both routes write the same 8-bit codes for the same value. A rav1g mount without a stage (the source
 fits the display, no tone map) keeps its direct output at the source depth, and the engine's B8G8R8A8/R10G10B10A2

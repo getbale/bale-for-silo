@@ -65,7 +65,7 @@ public sealed class Rav1gPlayerTests
         Assert.Contains("[DllImport(\"FFmpegInteropX.dll\", ExactSpelling = true)]\n    private static extern int bale_rav1g_prewarm();", prewarm);
         Assert.Contains("Rav1gPolicy.PrewarmSupported(FfmpegWrapperVersion.Value)", prewarm);
         Assert.Contains("catch (EntryPointNotFoundException)", prewarm);
-        // Never at app start: the switch handler and the Detail page call it.
+        // Never at app start: the switch handler, a resting Home and the Detail page call it.
         Assert.DoesNotContain("Rav1gPrewarm", File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "App.cs.txt")));
     }
 

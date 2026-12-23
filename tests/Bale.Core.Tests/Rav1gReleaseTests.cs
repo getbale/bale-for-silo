@@ -215,7 +215,7 @@ public sealed class Rav1gReleaseTests
         Assert.Contains("private static int _maxHeight = 2160;", Read("DebugAv1ClaimSwitch.cs.txt"));
         Assert.Equal("rav1g", DebugAv1DecoderSwitch.Mode);
         Assert.Equal(2160, DebugAv1ClaimSwitch.MaxHeight);
-        // Neither the switches nor the prewarm reach the release player: the Detail page asks for the prewarm.
+        // Neither the switches nor the prewarm reach the release player: Home and the Detail page ask for the prewarm.
         foreach (var file in new[] { "PlayerPage.cs.txt", "PlayerPage.Media.cs.txt", "PlaybackClaims.cs.txt", "Rav1gPrewarm.cs.txt" })
         {
             var release = Release(file);
@@ -269,16 +269,48 @@ public sealed class Rav1gReleaseTests
     }
 
     [Fact]
-    public void OnlyTheDetailPageAndTheDebugSwitchAskForThePrewarm()
+    public void ARestingHomePrewarmsRav1gOnceOffTheUiThreadInEveryBuild()
     {
-        // Never at app start or on Home: a scan of every Xbox source for calls into Rav1gPrewarm.
+        // Home asks once its rows have been on screen, and no button pressed, for two seconds (owner, 2026-12-22).
+        var landing = Release("xbox-src/RustLandingPage.xaml.cs");
+        Assert.Contains("private const long HomeRestMs = 2000;", landing);
+        Assert.Contains("if (IsHome && !Rav1gPrewarm.Requested)\n        {\n            _rowsShownAt = Environment.TickCount64;\n            _rest.Start();", landing);
+        Assert.Contains("if (Environment.TickCount64 - Math.Max(_rowsShownAt, UiCollection.LastInput) < HomeRestMs) return;\n        _rest.Stop();\n        Rav1gPrewarm.ForHome(_rows);", landing);
+        // A Home that is left does not ask any more.
+        var close = landing[landing.IndexOf("private void Close()", StringComparison.Ordinal)..];
+        Assert.Contains("_rest.Stop();", close[..close.IndexOf("\n    }\n", StringComparison.Ordinal)]);
+        // The app's key hook notes every press, the top bar's too.
+        Assert.Contains("UiCollection.NoteInput();", Release("App.cs.txt"));
+        var prewarm = Release("Rav1gPrewarm.cs.txt");
+        var forHome = prewarm[prewarm.IndexOf("internal static void ForHome(IReadOnlyList<MediaRow> rows)", StringComparison.Ordinal)..];
+        forHome = forHome[..forHome.IndexOf("\n    }\n", StringComparison.Ordinal)];
+        // As the Detail page's: the decision and everything after it on the pool, once, never beside a playback.
+        var steps = new[]
+        {
+            "if (Requested) return;",
+            "_ = Task.Run(async () =>",
+            "var library = await Rav1gLibrary.Status.ConfigureAwait(false);",
+            "if (!Rav1gPolicy.PrewarmHome(Decoder, library.Usable, DeviceIdentity.SoftwareVideoSupported, codecs)) return;",
+            "if (PlaybackResources.Lifetime.Active) return;",
+            "if (Interlocked.Exchange(ref _requested, 1) != 0) return;",
+            "Request(null);",
+        };
+        var at = steps.Select(step => forHome.IndexOf(step, StringComparison.Ordinal)).ToArray();
+        Assert.All(at, index => Assert.True(index > 0));
+        Assert.Equal(at.Order(), at);
+    }
+
+    [Fact]
+    public void OnlyARestingHomeTheDetailPageAndTheDebugSwitchAskForThePrewarm()
+    {
+        // Never at app start: a scan of every Xbox source for calls into Rav1gPrewarm.
         var root = Path.Combine(AppContext.BaseDirectory, "xbox-src");
         var files = Directory.GetFiles(root, "*.cs", SearchOption.AllDirectories);
         Assert.True(files.Length >= 200, $"only {files.Length} Xbox sources found");
         var calls = files.SelectMany(file => System.Text.RegularExpressions.Regex.Matches(File.ReadAllText(file), @"\bRav1gPrewarm\.(\w+)\(")
             .Select(call => $"{Path.GetRelativePath(root, file).Replace('\\', '/')}: {call.Groups[1].Value}")).Order().ToArray();
-        Assert.Equal(new[] { "RustDetailPage.xaml.cs: ForDetail", "Services/DebugServer.cs: Start" }, calls);
-        // The debug server compiles only with DEBUG_SERVER (DebugSourceGuardTests), so release builds have the Detail call alone.
+        Assert.Equal(new[] { "RustDetailPage.xaml.cs: ForDetail", "RustLandingPage.xaml.cs: ForHome", "Services/DebugServer.cs: Start" }, calls);
+        // The debug server compiles only with DEBUG_SERVER (DebugSourceGuardTests), so release builds have the pages' calls alone.
         Assert.StartsWith("#if DEBUG_SERVER", Read("DebugServer.cs.txt"));
     }
 

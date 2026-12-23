@@ -399,6 +399,11 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
                 crate::av1_decoder::prewarm_candidate(&a)
             })
         }
+        "av1_decoder.prewarm_home" => {
+            with_json(name, input, |a: crate::av1_decoder::HomePrewarmArgs| {
+                crate::av1_decoder::prewarm_home(&a)
+            })
+        }
         "route.is_matroska" => with_json(name, input, |c: Option<String>| {
             route::is_matroska(c.as_deref())
         }),

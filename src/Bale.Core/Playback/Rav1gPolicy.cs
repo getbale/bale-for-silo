@@ -157,6 +157,22 @@ public static class Rav1gPolicy
             writer.Server("version", version);
         }, BaleCoreJson.Default.Boolean);
 
+    /// <summary>
+    /// Whether a resting Home starts rav1g's prewarm, of every pipeline state (owner, 2026-12-22): rav1g would play AV1
+    /// here, and at least one title on Home is AV1. Without one, the Detail page still asks for its own version.
+    /// </summary>
+    /// <param name="codecs">The video codec the server names for each title on Home ("AV1", "H.265"); null where it names none.</param>
+    public static bool PrewarmHome(string selected, bool libraryUsable, bool softwareVideo, IReadOnlyList<string?> codecs) =>
+        BaleCoreNative.Call("av1_decoder.prewarm_home", writer =>
+        {
+            writer.WriteString("selected", selected);
+            writer.WriteBoolean("library_usable", libraryUsable);
+            writer.WriteBoolean("software_video", softwareVideo);
+            writer.WriteStartArray("codecs");
+            foreach (var codec in codecs) writer.WriteStringValue(codec);
+            writer.WriteEndArray();
+        }, BaleCoreJson.Default.Boolean);
+
     /// <summary>The stats/where row: which decoder the open actually used, from the engine, the guard's mark and the logs.</summary>
     /// <param name="library">Why rav1g.dll is not usable (<see cref="Rav1gLibraryStatus.Detail"/>); null when it is.</param>
     public static string Describe(string selected, bool rav1gRoute, string? library, bool? gpuEngine, string? verdict,
