@@ -301,6 +301,28 @@ fn a_resumed_film_is_on_its_way_before_anything_reads_it() {
 }
 
 #[test]
+fn the_first_second_at_a_resumed_place_has_the_line_to_itself() {
+    let _faults = media_fault::tests::exclusive();
+    let made = make(&LONG);
+    let data = Arc::new(made.bytes);
+    let place = made.clusters[12];
+    let (server, resume) = holding_from(&data, &[place], 10_000);
+    let stream = open_at(&server, 125.0, Policy::DIRECT_PLAY);
+    let opening = [0, place, made.chapters];
+    wait_until("the place", || starts(&server) == opening);
+    read_block(&stream, &data, place).expect("its first bytes");
+    std::thread::sleep(Duration::from_millis(50));
+    assert_eq!(starts(&server), opening);
+    resume[0].send(()).unwrap();
+    wait_until("the rest of its block", || stream.shared.is_ready(place));
+    read_block(&stream, &data, place).expect("the place");
+    let (after, end) = (place / MIB, made.chapters / MIB);
+    wait_until("the blocks after it", || {
+        blocks(&server) == [0, after, after + 1, after + 2, end]
+    });
+}
+
+#[test]
 fn a_film_from_its_start_reads_on_from_the_first_block() {
     let _faults = media_fault::tests::exclusive();
     let made = make(&LONG);

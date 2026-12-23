@@ -43,6 +43,9 @@ pub(super) struct State {
     /// The film is read on from wherever the player goes in it (Matroska), so a block is fetched from there. What lies
     /// before the place in its block, half a megabyte on average, would only come first.
     goes_forward: bool,
+    /// The last block of the first second at the place a film is resumed at. Until a block up to there is here, nothing
+    /// beyond it takes a part of the line from it.
+    first_second: Option<u64>,
     /// Full-size block buffers reclaimed from evicted blocks no reader still holds.
     free: Vec<Vec<u8>>,
 }
@@ -268,7 +271,12 @@ impl Shared {
             // The film is open and plays.
             state.quiet.clear();
         }
-        let last = (index + self.prefetch_blocks).min(self.last_block());
+        let mut last = (index + self.prefetch_blocks).min(self.last_block());
+        if state.in_flight.contains_key(&index)
+            && let Some(end) = state.first_second.filter(|end| index <= *end)
+        {
+            last = last.min(end);
+        }
         for next in index + 1..=last {
             if !state.has(next, 0) {
                 self.start_fetch(&mut state, next, 0, Need::Next);
@@ -581,6 +589,7 @@ impl Film for Shared {
     }
 
     fn want_place(&self, from: u64, to: u64) {
+        lock(&self.state).first_second = Some(to.saturating_sub(1) / BLOCK_SIZE);
         self.fetch_early(from, to, 1 + self.prefetch_blocks, false);
     }
 
