@@ -389,6 +389,22 @@ wire_object! {
 }
 
 wire_object! {
+    /// The part of the same answer that chooses a Calendar card's art.
+    ArtDetail {
+        kind = "type": String,
+        poster_url = "poster_url": String,
+        backdrop_url = "backdrop_url": String,
+        logo_url = "logo_url": String,
+        series_backdrop_url = "series_backdrop_url": String,
+        poster_is_episode_still = "poster_is_episode_still": bool,
+        backdrop_is_episode_still = "backdrop_is_episode_still": bool,
+        position_seconds = "position_seconds": f64,
+        user_state = "user_state": CatalogItemUserState,
+        user_data = "user_data": WatchRollup,
+    }
+}
+
+wire_object! {
     CatalogRating {
         source = "source": String,
         name = "name": String,
@@ -683,6 +699,7 @@ wire_object! {
         badges = "badges": Vec<String>,
         air_at = "air_at": Moment,
         air_time = "air_time": String,
+        poster_url = "poster_url": String,
     }
 }
 

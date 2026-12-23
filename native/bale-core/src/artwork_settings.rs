@@ -30,6 +30,19 @@ pub struct ArtworkSettings {
     pub episode_images: EpisodeImages,
 }
 
+impl ArtworkSettings {
+    /// These, and what is `known` in place of what could not be read.
+    pub fn or(self, known: Self) -> Self {
+        Self {
+            title_art: self.title_art.or(known.title_art),
+            episode_images: match self.episode_images {
+                EpisodeImages::Unknown => known.episode_images,
+                read => read,
+            },
+        }
+    }
+}
+
 /// What the server says about its settings. Remembered while it knows both of them: a server only gains settings.
 #[derive(Clone, Copy, Debug)]
 struct Contract {

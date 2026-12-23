@@ -4,7 +4,7 @@
 //! A [`Page`] never changes: an edit makes a new one that shares the untouched cards.
 
 pub mod address;
-mod artwork;
+pub mod artwork;
 mod badges;
 pub mod card;
 pub mod collections;
@@ -81,16 +81,19 @@ impl Page {
     /// A new page with the edit `name` applied. `other` is a page the edit takes cards from.
     pub fn edit(&self, other: Option<&Self>, name: &str, input: &[u8]) -> Result<Self, String> {
         let edited = match (self, other) {
-            (Self::Landing(landing), None) => landing.edit(None, name, input),
-            (Self::Landing(landing), Some(Self::Landing(other))) => {
-                landing.edit(Some(other), name, input)
-            }
+            (Self::Landing(landing), None) => landing
+                .edit(None, name, input)
+                .map(|edited| edited.map(Self::Landing)),
+            (Self::Landing(landing), Some(Self::Landing(other))) => landing
+                .edit(Some(other), name, input)
+                .map(|edited| edited.map(Self::Landing)),
+            (Self::Calendar(month), None) => month
+                .edit(name, input)
+                .map(|edited| edited.map(Self::Calendar)),
             // A title has no edits.
             _ => None,
         };
-        edited
-            .unwrap_or_else(|| Err(format!("unknown edit {name}")))
-            .map(Self::Landing)
+        edited.unwrap_or_else(|| Err(format!("unknown edit {name}")))
     }
 }
 

@@ -1,7 +1,9 @@
 //! The Calendar's reads as calls of `abi_api.rs` (docs/rust-port.md, "Page data"; in C#: `CalendarFeed`).
 
 mod air_time;
+mod art;
 mod clock;
+mod memory;
 mod month;
 
 use std::panic::resume_unwind;
@@ -11,11 +13,15 @@ use serde::{Deserialize, Serialize};
 use crate::api::{Api, ApiError};
 use crate::artwork_settings::{self, ArtworkSettings, KnownContract};
 use crate::calendar_view::civil;
+use crate::catalog::address::Resolver;
 use crate::catalog::wire::Date;
-use crate::page_calls::{Query, read_answer};
+use crate::page_calls::{Query, Widths, read_answer};
 
 use air_time::Offsets;
+use art::ArtRules;
 
+pub use art::art;
+pub use memory::ArtMemory;
 pub use month::Month;
 
 #[derive(Deserialize)]
@@ -26,8 +32,11 @@ pub struct MonthArguments {
     filter: String,
     timezone: String,
     offsets: Offsets,
+    widths: Widths,
     /// What this visit to the Calendar has read already.
     settings: Option<ArtworkSettings>,
+    /// What C# last knew of the settings, for when they can't be read now.
+    known: ArtworkSettings,
 }
 
 #[derive(Serialize)]
@@ -39,10 +48,12 @@ pub struct MonthFacts {
     settings: ArtworkSettings,
 }
 
-/// One month, and at the same time the settings its cards' art depends on.
+/// One month, and at the same time the settings its cards' art depends on. The art `memory` knows is in the month from
+/// the start.
 pub fn month(
     api: Api,
     contract: &KnownContract,
+    memory: &ArtMemory,
     arguments: &MonthArguments,
 ) -> Result<(MonthFacts, Month), ApiError> {
     let (month, settings) = std::thread::scope(|scope| {
@@ -55,10 +66,17 @@ pub fn month(
             settings.or_else(|read| read.join().unwrap_or_else(|panic| resume_unwind(panic)));
         (month, settings)
     });
-    let month = month?;
+    let (month, settings) = (month?, settings?);
+    let rules = ArtRules::new(&arguments.widths, settings.or(arguments.known));
+    let month = month.with_known_art(|card| {
+        art::choose(card, &rules, |lookup| {
+            memory.known(api, &lookup).map(Some).ok_or(())
+        })
+        .ok()
+    });
     let facts = MonthFacts {
         releases: month.releases(),
-        settings: settings?,
+        settings,
     };
     Ok((facts, month))
 }
@@ -73,7 +91,8 @@ fn releases(api: Api, arguments: &MonthArguments) -> Result<Month, ApiError> {
     ]);
     let answer = read_answer(&query.get(api, "/api/v2/calendar")?)?;
     let days = (arguments.start..=arguments.end).map(date);
-    Month::of(answer, days, &arguments.offsets).ok_or(ApiError::Invalid(
+    let resolver = Resolver::new(api.server);
+    Month::of(answer, days, &arguments.offsets, &resolver).ok_or(ApiError::Invalid(
         "The server returned an incomplete calendar response.",
     ))
 }

@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::api::{Api, ApiError};
-use crate::artwork_settings::{self, ArtworkSettings, EpisodeImages, KnownContract};
+use crate::artwork_settings::{self, ArtworkSettings, KnownContract};
 use crate::catalog::Page;
 use crate::catalog::collections::hold_server_collections;
 use crate::catalog::rows::{self, DiscoverOptions, Row, SectionsOptions};
@@ -30,15 +30,9 @@ const ITEM_LIMIT: i64 = 20;
 #[derive(Deserialize)]
 pub struct HomeArguments {
     widths: Widths,
-    known: KnownArtwork,
+    /// What C# last knew of the artwork settings, for when they can't be read now.
+    known: ArtworkSettings,
     shown: Option<String>,
-}
-
-/// What C# last knew of the artwork settings, for when they can't be read now.
-#[derive(Deserialize)]
-struct KnownArtwork {
-    title_art: Option<bool>,
-    episode_images: EpisodeImages,
 }
 
 #[derive(Deserialize)]
@@ -86,12 +80,9 @@ pub fn home(
     let (sections, shown_library_ids) = page?;
     let artwork = artwork?;
 
-    let known = &arguments.known;
-    let show_title_art = artwork.title_art.or(known.title_art).unwrap_or(true);
-    let episode_images = match artwork.episode_images {
-        EpisodeImages::Unknown => known.episode_images,
-        read => read,
-    };
+    let shown_settings = artwork.or(arguments.known);
+    let show_title_art = shown_settings.title_art.unwrap_or(true);
+    let episode_images = shown_settings.episode_images;
     (show_title_art, episode_images).hash(&mut digest);
     let shown = arguments.shown.as_deref();
     let mut answer = finish(&digest, shown, false, || {

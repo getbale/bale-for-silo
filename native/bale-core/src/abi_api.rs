@@ -11,7 +11,7 @@ use serde_json::Value;
 use crate::abi::bytes;
 use crate::api::{Api, ApiError, Refusal, Stop};
 use crate::artwork_settings::{self, KnownContract};
-use crate::calendar_calls;
+use crate::calendar_calls::{self, ArtMemory};
 use crate::catalog::Page;
 use crate::grid_calls::{self, GridAnswer};
 use crate::landing_calls::{self, KnownItemLimit, LandingAnswer};
@@ -23,6 +23,7 @@ pub struct ApiSession {
     server: String,
     settings_contract: KnownContract,
     item_limit: KnownItemLimit,
+    calendar_art: ArtMemory,
 }
 
 pub struct ApiCall {
@@ -140,10 +141,15 @@ fn run(session: &ApiSession, start: &Start, stop: &Stop) -> Result<Answer, Faile
         "title.flag" => plain(&title_calls::set_flag(api, &arguments(start)?)?),
         "title.track_choice" => plain(&title_calls::choose_track(api, &arguments(start)?)?),
         "calendar.month" => {
-            let (facts, month) =
-                calendar_calls::month(api, &session.settings_contract, &arguments(start)?)?;
+            let (contract, memory) = (&session.settings_contract, &session.calendar_art);
+            let (facts, month) = calendar_calls::month(api, contract, memory, &arguments(start)?)?;
             Ok((json(&facts)?, Some(Page::Calendar(month))))
         }
+        "calendar.art" => plain(&calendar_calls::art(
+            api,
+            &session.calendar_art,
+            &arguments(start)?,
+        )?),
         name => Err(broken(format!("unknown call {name}"))),
     }
 }
@@ -196,6 +202,7 @@ pub unsafe extern "C" fn bale_core_api_open(
         server: server.to_owned(),
         settings_contract: KnownContract::default(),
         item_limit: KnownItemLimit::default(),
+        calendar_art: ArtMemory::default(),
     }))
 }
 

@@ -5,10 +5,13 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 
 use super::air_time::{AirTime, Offsets};
+use super::art::{ArtCard, CardArt};
 use super::clock::Clock;
 use crate::calendar_locale::{self, Label};
-use crate::catalog::answer;
+use crate::catalog::address::Resolver;
+use crate::catalog::artwork::{Art, ArtKind};
 use crate::catalog::wire::{Calendar, CalendarEvent, Date};
+use crate::catalog::{answer, argument};
 use crate::dotnet::{is_blank, ordinal_cmp, trim_lower};
 
 /// It never changes: an edit makes a new one that shares the other days.
@@ -21,21 +24,19 @@ pub struct Month {
 #[derive(Clone, Debug)]
 struct Card {
     release: Arc<Release>,
+    /// None until it was looked for.
+    art: Option<CardArt>,
 }
 
 #[derive(Debug)]
 struct Release {
-    content_id: String,
-    /// Trimmed, in lower case.
-    kind: String,
+    card: ArtCard,
     title: String,
-    series_id: Option<String>,
     season: Option<i64>,
     episode: Option<i64>,
     /// What a movie's release is called.
     movie: Label,
     air_time: Option<AirTime>,
-    watched: bool,
 }
 
 #[derive(Deserialize)]
@@ -59,6 +60,20 @@ struct FindQuestion {
     index: usize,
 }
 
+#[derive(Deserialize)]
+struct WantedQuestion {
+    day: usize,
+    /// Unix seconds.
+    now: i64,
+}
+
+#[derive(Deserialize)]
+struct ArtEdit {
+    day: usize,
+    id: String,
+    art: CardArt,
+}
+
 /// A card as `parse_calendar_day` of `bale-ui-ffi` reads it.
 #[derive(Serialize)]
 struct DrawnCard<'a> {
@@ -67,13 +82,25 @@ struct DrawnCard<'a> {
     caption: String,
     /// What Narrator reads.
     name: String,
-    art: DrawnArt,
+    art: DrawnArt<'a>,
 }
 
+/// The pictures are named by their addresses.
 #[derive(Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
-enum DrawnArt {
+enum DrawnArt<'a> {
     None,
+    Cover {
+        key: &'a str,
+    },
+    Poster {
+        key: &'a str,
+    },
+    Title {
+        logo: &'a str,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        background: Option<&'a str>,
+    },
 }
 
 /// What opening a card and its menu need.
@@ -86,6 +113,10 @@ struct ReleaseFacts<'a> {
     caption: String,
     played: bool,
     series: Option<SeriesEntry<'a>>,
+    /// The art's kind, "none" without one, for bale-cli.
+    art: &'static str,
+    /// The art is a logo with the poster behind it.
+    art_over_poster: bool,
 }
 
 /// The season page an episode opens on (`SeriesDetailEntry`).
@@ -103,6 +134,7 @@ impl Month {
         answer: Calendar,
         days: impl Iterator<Item = Date>,
         offsets: &Offsets,
+        resolver: &Resolver,
     ) -> Option<Self> {
         let mut read = Vec::new();
         for day in answer.events?.0 {
@@ -120,11 +152,26 @@ impl Month {
             let events = read.iter_mut().find(|(day, _)| *day == date);
             let events = events.map(|(_, events)| std::mem::take(events));
             let releases = events.into_iter().flatten();
-            Arc::new(in_order(releases.map(|event| Release::new(event, offsets))))
+            Arc::new(in_order(
+                releases.map(|event| Release::new(event, offsets, resolver)),
+            ))
         });
         Some(Self {
             days: days.collect(),
         })
+    }
+
+    /// The month with the art `known` has for its cards.
+    pub fn with_known_art(self, known: impl Fn(&ArtCard) -> Option<CardArt>) -> Self {
+        let with_art = |card: &Card| Card {
+            art: known(&card.release.card),
+            ..card.clone()
+        };
+        let days = self.days.iter();
+        let days = days.map(|day| Arc::new(day.iter().map(with_art).collect()));
+        Self {
+            days: days.collect(),
+        }
     }
 
     /// How many releases each day has.
@@ -140,11 +187,38 @@ impl Month {
             }),
             "release" => answer(name, input, |ReleaseQuestion { day, index, clock }| {
                 let card = self.day(day).get(index);
-                card.map(|card| card.release.facts(&clock))
+                card.map(|card| card.facts(&clock))
             }),
             "find" => answer(name, input, |question| self.find(&question)),
+            "wanted" => answer(name, input, |question| self.wanted(&question)),
             _ => return None,
         })
+    }
+
+    /// Applies the edit `name`; None when a month has no such edit.
+    pub fn edit(&self, name: &str, input: &[u8]) -> Option<Result<Self, String>> {
+        (name == "art").then(|| argument(name, input).map(|edit| self.with_art(&edit)))
+    }
+
+    /// A card that isn't there changes nothing.
+    fn with_art(&self, edit: &ArtEdit) -> Self {
+        let mut days = self.days.clone();
+        if let Some(day) = days.get_mut(edit.day) {
+            let cards = Arc::make_mut(day).iter_mut();
+            for card in cards.filter(|card| card.release.card.id == edit.id) {
+                card.art = Some(edit.art.clone());
+            }
+        }
+        Self { days }
+    }
+
+    /// The cards of a day whose art isn't known, is only a stand-in or can't be loaded any more: what `calendar.art`
+    /// takes, in the day's order.
+    fn wanted(&self, WantedQuestion { day, now }: &WantedQuestion) -> Vec<&ArtCard> {
+        let is_good = |art: &CardArt| !art.stand_in && !art.has_expired(*now);
+        let cards = self.day(*day).iter();
+        let wanted = cards.filter(|card| !card.art.as_ref().is_some_and(is_good));
+        wanted.map(|card| &card.release.card).collect()
     }
 
     /// The cards of a day; none for a day outside the window.
@@ -157,7 +231,7 @@ impl Month {
         let cards = self.day(*day);
         cards
             .iter()
-            .position(|card| card.release.content_id == *id)
+            .position(|card| card.release.card.id == *id)
             .or_else(|| Some((*index).min(cards.len().checked_sub(1)?)))
     }
 }
@@ -169,7 +243,8 @@ fn in_order(releases: impl Iterator<Item = Release>) -> Vec<Card> {
         releases.partition(|release| release.air_time.is_some());
     untimed.sort_by(|a, b| ordinal_cmp(Some(&a.title), Some(&b.title)));
     let releases = timed.into_iter().chain(untimed).map(Arc::new);
-    releases.map(|release| Card { release }).collect()
+    let cards = releases.map(|release| Card { release, art: None });
+    cards.collect()
 }
 
 impl Card {
@@ -177,7 +252,7 @@ impl Card {
         let title = self.release.title.as_str();
         let caption = self.release.caption(clock);
         DrawnCard {
-            id: &self.release.content_id,
+            id: &self.release.card.id,
             title,
             name: if caption.is_empty() {
                 title.to_owned()
@@ -185,13 +260,46 @@ impl Card {
                 format!("{title}, {caption}")
             },
             caption,
-            art: DrawnArt::None,
+            art: self.chosen().map_or(DrawnArt::None, DrawnArt::of),
+        }
+    }
+
+    fn chosen(&self) -> Option<&Art> {
+        self.art.as_ref()?.art.as_ref()
+    }
+
+    fn facts(&self, clock: &Clock) -> ReleaseFacts<'_> {
+        let art = self.chosen();
+        let release = &*self.release;
+        ReleaseFacts {
+            content_id: &release.card.id,
+            kind: &release.card.kind,
+            title: &release.title,
+            caption: release.caption(clock),
+            played: release.card.watched,
+            series: release.series_entry(),
+            art: art.map_or("none", |art| art.kind.name()),
+            art_over_poster: art.is_some_and(|art| art.poster.is_some()),
+        }
+    }
+}
+
+impl<'a> DrawnArt<'a> {
+    fn of(art: &'a Art) -> Self {
+        let key = art.address.url();
+        match art.kind {
+            ArtKind::Still | ArtKind::Wide => Self::Cover { key },
+            ArtKind::Poster => Self::Poster { key },
+            ArtKind::Logo => Self::Title {
+                logo: key,
+                background: art.poster.as_ref().map(|poster| poster.url()),
+            },
         }
     }
 }
 
 impl Release {
-    fn new(event: CalendarEvent, offsets: &Offsets) -> Self {
+    fn new(event: CalendarEvent, offsets: &Offsets, resolver: &Resolver) -> Self {
         let has = |badge: &str| event.badges.iter().flatten().any(|one| one == badge);
         Self {
             // A movie is listed on its first home release (Android 64ae5f08c, Apple a82ff603).
@@ -203,20 +311,23 @@ impl Release {
                 Label::Movie
             },
             air_time: AirTime::of(event.air_at, event.air_time.as_deref(), offsets),
-            kind: trim_lower(event.kind.as_deref()).unwrap_or_default(),
-            content_id: event.content_id.unwrap_or_default(),
+            card: ArtCard {
+                id: event.content_id.unwrap_or_default(),
+                kind: trim_lower(event.kind.as_deref()).unwrap_or_default(),
+                series_id: event.series_id,
+                watched: event.watched == Some(true),
+                poster: resolver.resolve(event.poster_url.as_deref()),
+            },
             title: event.title.unwrap_or_default(),
-            series_id: event.series_id,
             season: event.season_number,
             episode: event.episode_number,
-            watched: event.watched == Some(true),
         }
     }
 
     /// The line under the title: an episode's code or a premiering season, with the time it airs; a movie's release.
     fn caption(&self, clock: &Clock) -> String {
         let copy = clock.copy();
-        let release = match (self.kind.as_str(), self.season, self.episode) {
+        let release = match (self.card.kind.as_str(), self.season, self.episode) {
             ("movie", ..) => return calendar_locale::label(copy, self.movie).to_owned(),
             ("episode", season, Some(episode)) => Some(episode_code(season, episode)),
             // A whole season, listed by its own date while its first episode has none.
@@ -234,24 +345,13 @@ impl Release {
         parts.join(" · ")
     }
 
-    fn facts(&self, clock: &Clock) -> ReleaseFacts<'_> {
-        ReleaseFacts {
-            content_id: &self.content_id,
-            kind: &self.kind,
-            title: &self.title,
-            caption: self.caption(clock),
-            played: self.watched,
-            series: self.series_entry(),
-        }
-    }
-
     /// tvCalendarDetailTarget: an episode without its series or season opens itself.
     fn series_entry(&self) -> Option<SeriesEntry<'_>> {
-        let series_id = self.series_id.as_deref()?.trim();
-        (self.kind == "episode" && !series_id.is_empty()).then_some(SeriesEntry {
+        let series_id = self.card.series_id.as_deref()?.trim();
+        (self.card.kind == "episode" && !series_id.is_empty()).then_some(SeriesEntry {
             series_id,
             season_number: self.season?,
-            episode_id: &self.content_id,
+            episode_id: &self.card.id,
         })
     }
 }

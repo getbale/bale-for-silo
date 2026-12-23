@@ -17,8 +17,9 @@ internal static class CalendarTestSupport
     public static SiloClient Client(LoopbackApiServer server) =>
         new(new Uri(server.Uri, "silo/"), new ClientIdentity("device", "Test Xbox", "xbox", "Bale"));
 
-    /// <summary>The month of a day, read by Rust.</summary>
-    public static async Task<BaleCorePage> ReadAsync(BaleCoreApi api, DateOnly date, CalendarFilter filter = CalendarFilter.All, TimeZoneInfo? zone = null)
+    /// <summary>The month of a day, read by Rust with these settings.</summary>
+    public static async Task<BaleCorePage> ReadAsync(BaleCoreApi api, DateOnly date, CalendarFilter filter = CalendarFilter.All, TimeZoneInfo? zone = null,
+        ArtworkWidths? widths = null, EpisodeImagePreference images = EpisodeImagePreference.Show, bool titleArt = true)
     {
         zone ??= TimeZoneInfo.Utc;
         var month = CalendarDayViewState.Month(date);
@@ -37,9 +38,11 @@ internal static class CalendarTestSupport
                 json.WriteEndArray();
             }
             json.WriteEndArray();
-            WriteSettings(json, "settings", true, EpisodeImagePreference.Show);
+            (widths ?? ArtworkWidths.Tv1080).Write(json);
+            WriteSettings(json, "settings", titleArt, images);
+            WriteSettings(json, "known", !titleArt, EpisodeImagePreference.Unknown);
         });
-        Assert.Equal((true, "show"), (answer.TitleArt, answer.EpisodeImages));
+        Assert.Equal((titleArt, PageSectionsOptions.EpisodeImagesName(images)), (answer.TitleArt, answer.EpisodeImages));
         // The page itself says what each day has.
         for (var day = 0; day < answer.Releases.Length; day++) Assert.Equal(answer.Releases[day], Releases(page!, day).Length);
         Assert.Empty(Releases(page!, answer.Releases.Length));
