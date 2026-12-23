@@ -13,6 +13,15 @@ namespace Bale.Xbox;
 public sealed partial class RustDetailPage
 {
     private readonly DetailWrites _writes = new();
+    // The last action's failure, on the details line until the next action starts (ui-pages B.2 item 4); empty: none.
+    private string _alert = string.Empty;
+
+    private void ShowAlert(string text)
+    {
+        if (_alert == text) return;
+        _alert = text;
+        if (_rust is { } rust) ShowTop(rust);
+    }
 
     /// <summary>Shows the change at once; it goes back when the server refuses it.</summary>
     private async Task ToggleAsync(CardAction action)
@@ -20,20 +29,21 @@ public sealed partial class RustDetailPage
         if (_detail is not { } detail || Session.Client is not { } client) return;
         var before = detail.Flags;
         var written = await _writes.RunAsync(
-            () => ShowFlags(CardMenu.Toggle(before, action)),
+            () => ShowFlags(CardMenu.Toggle(before, action), alert: string.Empty),
             () => CardMenu.ToggleAsync(client.Detail, detail.ContentId, before, action),
             ex =>
             {
                 Log.Error("Rust detail: toggle", ex);
-                ShowFlags(before);
+                ShowFlags(before, DetailWrites.FailedMessage);
             });
         if (written && action == CardAction.Watched) await RefreshWatchedAsync();
     }
 
-    private void ShowFlags(ItemFlags flags)
+    private void ShowFlags(ItemFlags flags, string alert)
     {
         if (_detail is not { } detail) return;
         _detail = detail with { Flags = flags };
+        _alert = alert;
         if (_rust is { } rust) ShowTop(rust);
     }
 
@@ -44,9 +54,13 @@ public sealed partial class RustDetailPage
         var season = _seasons[_shown];
         if (season.ContentId.Length == 0) return;
         var written = await _writes.RunAsync(
-            () => { },
+            () => ShowAlert(string.Empty),
             () => client.Detail.SetPlayedAsync(season.ContentId, !season.Played),
-            ex => Log.Error("Rust detail: season watched", ex));
+            ex =>
+            {
+                Log.Error("Rust detail: season watched", ex);
+                ShowAlert(DetailWrites.FailedMessage);
+            });
         if (written) await RefreshWatchedAsync();
     }
 
@@ -83,24 +97,32 @@ public sealed partial class RustDetailPage
         catch (Exception ex)
         {
             Log.Error("Rust detail: watched refresh", ex);
+            if (_writes.IsLatest(landed)) ShowAlert(DetailWatchedState.FailedMessage(detail));
         }
     }
 
     private void PutEpisode(EpisodeCard episode)
     {
         foreach (var index in _episodes.Keys.ToArray()) _episodes[index] = CardMenu.Put(_episodes[index], episode);
-        if (_rust is { } rust) Show(rust);
+        ShowPutCard();
     }
 
     private void PutRelated(MediaCard card)
     {
         _similar = CardMenu.Put(_similar, card);
-        if (_rust is { } rust) Show(rust);
+        ShowPutCard();
     }
 
     private void PutCollectionTitle(MediaCard card)
     {
         if (_collections is { } row) _collections = row with { Cards = CardMenu.Put(row.Cards, card) };
+        ShowPutCard();
+    }
+
+    /// <summary>The card menu started an action of its own; its failure shows in the menu's status.</summary>
+    private void ShowPutCard()
+    {
+        _alert = string.Empty;
         if (_rust is { } rust) Show(rust);
     }
 }

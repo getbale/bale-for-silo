@@ -90,6 +90,19 @@ public class DetailWatchedStateTests
         await Assert.ThrowsAnyAsync<ApiException>(() => DetailWatchedState.ReadAsync(feed, series, "e2", new long[] { 1 }));
     }
 
+    [Fact]
+    public async Task AFailedReReadNamesWhatIsStillOld()
+    {
+        var server = new Server
+        {
+            ["items/show"] = """{"content_id":"show","type":"series"}""",
+            ["items/m"] = """{"content_id":"m","type":"movie"}""",
+        };
+        var feed = Feed(server);
+        Assert.Equal("Updated, but couldn't refresh episodes. Try again.", DetailWatchedState.FailedMessage(await feed.GetAsync("show")));
+        Assert.Equal("Updated, but couldn't refresh this title. Try again.", DetailWatchedState.FailedMessage(await feed.GetAsync("m")));
+    }
+
     private static IEnumerable<string> Buttons(ItemDetail detail) =>
         RustDetailItems.Actions(detail, hasTrailer: false).Select(action => action.Kind);
 

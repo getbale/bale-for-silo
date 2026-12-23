@@ -259,6 +259,7 @@ public sealed partial class RustDetailPage
         if (detail is null || PlaybackDetail?.ContentId != detail.ContentId || _rust is not { } rust) return;
         var kind = _selectorKind;
         var selection = _selections.Select(detail, kind, option);
+        _alert = string.Empty;
         ShowTop(rust);
         if (kind is PlaybackSelectorKind.Edition or PlaybackSelectorKind.Version || Session.Client is not { } client
             || PlaybackFormatting.SelectDisplayVersion(detail, selection) is not { } version) return;
@@ -270,6 +271,7 @@ public sealed partial class RustDetailPage
         catch (Exception ex)
         {
             Log.Error("Rust detail playback choice", ex);
+            if (revision == _trackChoiceRevision) ShowAlert(PlaybackTrackChoices.SaveFailedMessage);
             return;
         }
         if (revision != _trackChoiceRevision || _detail is not { } owner
@@ -306,6 +308,7 @@ public sealed partial class RustDetailPage
         catch (Exception ex)
         {
             Log.Error("Rust detail playback choice refresh", ex);
+            if (revision == _trackChoiceRevision) ShowAlert(PlaybackTrackChoices.RefreshFailedMessage);
         }
     }
 

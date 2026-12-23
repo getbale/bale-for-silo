@@ -7,6 +7,11 @@ namespace Bale.Core.Detail;
 public sealed record DetailWatchedState(ItemDetail Title, ItemDetail? Playing, IReadOnlyList<SeasonChoice> Seasons,
     IReadOnlyDictionary<long, IReadOnlyList<EpisodeCard>> Episodes)
 {
+    /// <summary>What the page says when this read fails: the write itself stands.</summary>
+    public static string FailedMessage(ItemDetail title) => title.PlaysEpisodes
+        ? "Updated, but couldn't refresh episodes. Try again."
+        : "Updated, but couldn't refresh this title. Try again.";
+
     /// <param name="playing">The episode Play plays: the player starts at the position in its own detail.</param>
     /// <param name="loaded">The numbers of the seasons whose episodes are on the page.</param>
     public static async Task<DetailWatchedState> ReadAsync(DetailFeed feed, ItemDetail title, string? playing,

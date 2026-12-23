@@ -6,6 +6,9 @@ namespace Bale.Core.Detail;
 /// </summary>
 public sealed class DetailWrites
 {
+    /// <summary>What the page says when the server refused the write.</summary>
+    public const string FailedMessage = "Couldn't update that. Try again.";
+
     private int _watched;
 
     /// <summary>True while a write waits for its answer; the flags on the page are that write's.</summary>

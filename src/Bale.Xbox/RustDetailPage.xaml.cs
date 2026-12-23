@@ -633,7 +633,7 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
         var episode = detail.IsSeries && !_seriesOverview ? playEpisode : null;
         var editorial = episode is null ? detail
             : detail with { Ratings = _playDetail?.ContentId == episode.ContentId ? _playDetail.Ratings : [] };
-        return (RustDetailItems.Hero(editorial, DetailsLine(detail), episode, detail.CreditLine), playEpisode);
+        return (RustDetailItems.Hero(editorial, DetailsLine(detail), episode, detail.CreditLine) with { Alert = _alert }, playEpisode);
     }
 
     /// <summary>DetailPage.LoadNextUpPlaybackDetailAsync: the Play episode's own detail, for its tracks and scores.</summary>
@@ -804,6 +804,7 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
     {
         // An audiobook shows the coming-soon pill instead (bale_ui sends no event for it); never play one.
         if (_opening || !Playability.CanPlay(detail.Type)) return;
+        ShowAlert(string.Empty);
         _opening = true;
         try
         {
@@ -818,6 +819,7 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
         catch (Exception ex)
         {
             Log.Error("Rust detail: player handoff", ex);
+            ShowAlert(CardPlayback.LoadFailed);
         }
         finally
         {
@@ -832,10 +834,12 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
     private async Task PlayTrailerAsync(TrailerCard card)
     {
         if (_opening || Session.Client is not { } client) return;
+        ShowAlert(string.Empty);
+        var action = TrailerLaunch.For(card);
         _opening = true;
         try
         {
-            switch (TrailerLaunch.For(card))
+            switch (action)
             {
                 case ExtraPlayback extra:
                     var playable = await client.Detail.GetAsync(extra.ContentId);
@@ -843,20 +847,21 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
                     if (TrailerLaunch.Selection(playable, extra) is { } selection)
                         Frame.Navigate(typeof(PlayerPage), new PlayerRequest(playable, LaunchSelection(playable, selection, pendingAudio: null),
                             TrailerLaunch.StartPosition));
-                    else Toasts.Show("Couldn't load playback details. Try again.");
+                    else Toasts.Show(CardPlayback.LoadFailed);
                     break;
                 case TrailerLink link:
                     if (!(TrailerLaunch.IsAllowedLink(link.Link) && await Launcher.LaunchUriAsync(link.Link)))
                         Toasts.Show(TrailerLaunch.NoAppMessage);
                     break;
                 default:
-                    Toasts.Show("Couldn't load playback details. Try again.");
+                    Toasts.Show(CardPlayback.LoadFailed);
                     break;
             }
         }
         catch (Exception ex)
         {
             Log.Info($"Rust detail trailer type={ex.GetType().Name} hr=0x{unchecked((uint)ex.HResult):X8}");
+            if (_rust is not null) Toasts.Show(action is TrailerLink ? TrailerLaunch.NoAppMessage : CardPlayback.LoadFailed);
         }
         finally
         {
@@ -937,6 +942,7 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
     private async Task PlayEpisodeAsync(SiloClient client, string id)
     {
         if (_opening) return;
+        ShowAlert(string.Empty);
         _opening = true;
         try
         {
@@ -947,6 +953,7 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
         catch (Exception ex)
         {
             Log.Error("Rust detail: episode handoff", ex);
+            ShowAlert(CardPlayback.LoadFailed);
         }
         finally
         {

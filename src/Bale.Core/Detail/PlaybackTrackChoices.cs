@@ -7,6 +7,12 @@ namespace Bale.Core.Detail;
 /// <summary>SeriesAudioChoice.kt / SeriesSubtitleChoice.kt: server choices use catalog signatures, not rendered labels.</summary>
 public static partial class PlaybackTrackChoices
 {
+    /// <summary>What the title page says when the server refused a choice.</summary>
+    public const string SaveFailedMessage = "Couldn't save that playback choice. Try again.";
+
+    /// <summary>What it says when the choice landed and reading the title's tracks again failed.</summary>
+    public const string RefreshFailedMessage = "Saved, but couldn't refresh playback choices. Try again.";
+
     public static string OwnerId(ItemDetail detail) => BaleCoreTracks.DetailOwnerId(detail);
 
     public static AudioPreferenceUpdate Audio(FileVersion version, int ordinal) =>
