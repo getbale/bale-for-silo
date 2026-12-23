@@ -77,9 +77,10 @@ fn replace(
 
 /// Takes a card out of the progress rows after its dismissal (`HomeCardDismissal.Remove`; HomeDismissal.kt): an
 /// episode or series takes its whole show along, but never from ordinary rows. Nothing changes when the card can't be
-/// dismissed or no progress row shows it.
-pub fn dismiss(rows: &[Row], at: Position) -> Vec<Row> {
-    let Some(dismissed) = at.card_in(rows) else {
+/// dismissed or no progress row shows it. `at` is its place in `pressed`, the rows it was dismissed from: others may
+/// have come on screen while the server took the dismissal.
+pub fn dismiss(rows: &[Row], pressed: &[Row], at: Position) -> Vec<Row> {
+    let Some(dismissed) = at.card_in(pressed) else {
         return rows.to_vec();
     };
     let series_id = present(dismissed.series_id.as_deref());

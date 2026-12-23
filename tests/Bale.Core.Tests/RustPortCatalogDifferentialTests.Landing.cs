@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Bale.Core.Browse;
+using Bale.Core.Detail;
 using Bale.Core.Layout;
 using Bale.Core.Native;
 using Bale.Core.Settings;
@@ -92,6 +93,12 @@ public sealed partial class RustPortCatalogDifferentialTests
         var languages = page.Languages();
         Assert.Equal(expected.SelectMany(row => row.Cards).Select(card => card.OverlayValues.TryGetValue("original_language", out var value) ? value.Key : null)
             .OfType<string>().Distinct(), languages);
+        // LandingRows gives the page the same options.
+        using (var rows = new LandingRows(page, incomplete: false, digest: null).Hold())
+        using (var asked = rows.Landing(LayoutTokens.Xbox, overlays?.Preferences, raster, remembered))
+        using (var again = page.Landing(new(overlays?.Dto, LayoutTokens.Xbox.Poster.Width, LayoutTokens.Xbox.Wide.Width, raster, remembered,
+            languages.ToDictionary(code => code, LanguageName))))
+            Assert.True(asked.Span.SequenceEqual(again.Span));
         using var landing = page.Landing(new(overlays?.Dto, LayoutTokens.Xbox.Poster.Width, LayoutTokens.Xbox.Wide.Width, raster, remembered,
             languages.ToDictionary(code => code, LanguageName)));
         using var expectedDocument = JsonDocument.Parse(expectedJson);
@@ -157,6 +164,54 @@ public sealed partial class RustPortCatalogDifferentialTests
         }
     }
 
+    /// <summary>Where focus goes, what is preloaded and which codecs are asked for, as RustLandingPage found them in its rows.</summary>
+    private static void AssertSameAnswers(IReadOnlyList<MediaRow> expected, LandingRows rows)
+    {
+        Assert.Null(rows.Focus(null));
+        if (expected.Count > 0 && RustLandingItems.Target(expected, expected.Count - 1, 0) is { } last)
+            Assert.Equal(RustLandingItems.Focus(expected, last), rows.Focus(last));
+
+        Assert.Equal(expected.SelectMany(row => row.Cards).Select(card => card.OverlayValues.TryGetValue("video_codec", out var codec) ? codec.Label : null)
+            .OfType<string>().Distinct().Order(StringComparer.Ordinal), rows.VideoCodecs());
+
+        var previews = rows.Previews();
+        Assert.Equal(expected.Select(row => (row.Id, row.Title, row.TotalCount > 0 ? row.TotalCount : row.Cards.Count)),
+            previews.Select(preview => (preview.Id, preview.Title, preview.Count)));
+        Assert.Equal(expected.Select(row => row.Cards.Select(card => card.BackdropUrl ?? card.ImageUrl).OfType<Uri>().Take(3)),
+            previews.Select(preview => preview.Pictures));
+
+        for (var row = 0; row < expected.Count; row++)
+        {
+            var cards = expected[row].Cards;
+            for (var column = 0; column < cards.Count; column++)
+            {
+                var around = new List<string>();
+                for (var i = Math.Max(0, column - 2); i <= Math.Min(cards.Count - 1, column + 2); i++)
+                {
+                    if (!cards[i].IsCollection) around.Add(cards[i].ContentId);
+                    if (cards[i].Type == "episode" && cards[i].SeriesId is { } series) around.Add(series);
+                }
+                Assert.Equal(around, rows.TitlesAround(row, column));
+                AssertSameUses(expected[row], cards[column], rows.MediaCard(row, column));
+            }
+            Assert.Null(rows.MediaCard(row, cards.Count));
+        }
+        Assert.Empty(rows.TitlesAround(expected.Count, 0));
+    }
+
+    /// <summary>The hero, the menu, the reader and the player make the same of both cards.</summary>
+    private static void AssertSameUses(MediaRow row, MediaCard expected, MediaCard? actual)
+    {
+        Assert.NotNull(actual);
+        Assert.Equal(JsonSerializer.Serialize(RustLandingItems.Hero(expected)), JsonSerializer.Serialize(RustLandingItems.Hero(actual)));
+        Assert.Equal(CardMenu.ForCard(expected, home: true, row.SectionType, landing: true), CardMenu.ForCard(actual, home: true, row.SectionType, landing: true));
+        Assert.Equal(HomeCardDismissal.For(expected), HomeCardDismissal.For(actual));
+        Assert.Equal(SynopsisReaderContent.FromCard(expected), SynopsisReaderContent.FromCard(actual));
+        Assert.Equal(CardMenu.PlayTarget(expected), CardMenu.PlayTarget(actual));
+        Assert.Equal((expected.ContentId, expected.SeriesId, expected.ProgressUpdatedAt, expected.Collection),
+            (actual.ContentId, actual.SeriesId, actual.ProgressUpdatedAt, actual.Collection));
+    }
+
     private static Overlays RandomOverlays(CatalogAnswerGenerator answers) =>
         Overlays.Parse(answers.Overlays(BadgeImage), enabled: answers.Pick(true, true, true, true, false));
 
@@ -187,8 +242,10 @@ public sealed partial class RustPortCatalogDifferentialTests
             var sections = RandomCase(rng, answers);
             var expected = sections.Expected();
             using var page = sections.Open();
-            var landing = AssertSameLanding(expected, page, rng.Next(8) == 0 ? null : RandomOverlays(answers), answers.Pick(1, 1.5, 2),
-                RandomRemembered(expected, answers));
+            var remembered = RandomRemembered(expected, answers);
+            var landing = AssertSameLanding(expected, page, rng.Next(8) == 0 ? null : RandomOverlays(answers), answers.Pick(1, 1.5, 2), remembered);
+            using var rows = new LandingRows(page, incomplete: false, digest: null);
+            AssertSameAnswers(expected, rows);
             arts.UnionWith(ArtKinds(landing));
             AssertSameFocus(expected, page, rng);
         }
@@ -234,7 +291,10 @@ public sealed partial class RustPortCatalogDifferentialTests
             var json = answers.Discover();
             var expected = ExpectedDiscover(json);
             using var page = BaleCorePage.OpenDiscover(System.Text.Encoding.UTF8.GetBytes(json), new(Server));
-            AssertSameLanding(expected, page, RandomOverlays(answers), remembered: RandomRemembered(expected, answers));
+            var remembered = RandomRemembered(expected, answers);
+            AssertSameLanding(expected, page, RandomOverlays(answers), remembered: remembered);
+            using var rows = new LandingRows(page, incomplete: false, digest: null);
+            AssertSameAnswers(expected, rows);
             AssertSameFocus(expected, page, rng);
         }
     }

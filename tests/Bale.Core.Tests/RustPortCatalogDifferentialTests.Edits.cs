@@ -40,8 +40,11 @@ public sealed partial class RustPortCatalogDifferentialTests
                 AssertSameRows(expected, edited);
                 AssertSameLanding(expected, edited, null);
 
-                using var dismissed = edited.WithoutDismissed(row, column);
+                using var dismissed = edited.WithoutDismissed(edited, row, column);
                 AssertSameRows(HomeCardDismissal.Remove(expected, expected[row].Cards[column]), dismissed);
+                // Pressed in one set of rows, dismissed from another.
+                using var later = edited.WithoutDismissed(page, row, column);
+                AssertSameRows(HomeCardDismissal.Remove(expected, pressed), later);
             }
             AssertSameRows(before, page);
         }
@@ -89,7 +92,7 @@ public sealed partial class RustPortCatalogDifferentialTests
         using var page = sections.Open();
         void Leaves(int row, int column, params string[] cards)
         {
-            using var after = page.WithoutDismissed(row, column);
+            using var after = page.WithoutDismissed(page, row, column);
             var pressed = row < before.Count && column < before[row].Cards.Count ? before[row].Cards[column] : null;
             AssertSameRows(pressed is null ? before : HomeCardDismissal.Remove(before, pressed), after);
             Assert.Equal(cards, after.Rows().Select((shown, index) =>

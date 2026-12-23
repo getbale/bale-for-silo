@@ -133,7 +133,12 @@ impl Card {
 
     /// The language code of the original_language badge.
     pub fn original_language(&self) -> Option<&str> {
-        self.overlay.get("original_language")?.key.as_deref()
+        self.badge("original_language")?.key.as_deref()
+    }
+
+    /// What the badge `id` can show.
+    pub fn badge(&self, id: &str) -> Option<&CardOverlayValue> {
+        self.overlay.get(id)
     }
 
     /// Every fact the C# callers of `MediaCard` read.

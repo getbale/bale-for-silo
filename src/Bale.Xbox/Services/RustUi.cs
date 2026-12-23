@@ -871,11 +871,16 @@ internal sealed unsafe partial class RustUi : IDisposable
     }
 
     /// <summary>The landing's rows: <see cref="Bale.Core.Browse.RustLandingItems"/>' JSON; focus on (row, column) when
-    /// there is such a card (-1: the first).</summary>
+    /// there is such a card (-1: the first row, on its own column).</summary>
     internal void SetRows(string json, int row, int column)
     {
-        var bytes = Encoding.UTF8.GetBytes(json);
-        fixed (byte* text = bytes) Check("rows", bale_ui_landing_set_rows(_handle, text, (nuint)bytes.Length, row, column));
+        SetRows(Encoding.UTF8.GetBytes(json), row, column);
+    }
+
+    /// <summary>The same from UTF-8 bytes, read before this returns: <see cref="Bale.Core.Browse.LandingRows.Landing"/>.</summary>
+    internal void SetRows(ReadOnlySpan<byte> json, int row, int column)
+    {
+        fixed (byte* text = json) Check("rows", bale_ui_landing_set_rows(_handle, text, (nuint)json.Length, row, column));
     }
 
     internal void SetLandingState(LandingState state, string? heading = null, string? hint = null, string? button = null)

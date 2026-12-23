@@ -39,7 +39,7 @@ internal static class CardOverlayValues
             AvailabilityTotal: item.Availability?.Total));
     }
 
-    private static string? LanguageName(string? code)
+    internal static string? LanguageName(string? code)
     {
         if (string.IsNullOrWhiteSpace(code)) return null;
         try { return CultureInfo.GetCultureInfo(code).DisplayName; }

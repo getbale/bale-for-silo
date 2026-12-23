@@ -1,19 +1,29 @@
+using System.Text.Json;
 using Bale.Core.Browse;
+using Bale.Core.Native;
 
 namespace Bale.Core.Tests;
 
 public class HomeFeedStateTests
 {
-    private static MediaRow Row(string id = "recent") => new(id, id, "recently_added", false, CardShape.Poster,
-        [new MediaCard("m1", "movie", "One", null, null, null, null, null, null, null, null, null, null, [], null, null, null)]);
+    /// <summary>Home's rows with these ids, each with one title.</summary>
+    private static LandingRows Rows(params string[] ids) => LandingRowsOf(ids.Select(id => (id, 1)).ToArray());
 
-    private static HomeFeedState Loaded(params MediaRow[] rows)
+    internal static LandingRows LandingRowsOf(params (string Id, int Cards)[] rows) => new(BaleCorePage.OpenSections(
+        JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            sections = rows.Select(row => new { id = row.Id, items = Enumerable.Range(0, row.Cards).Select(card => new { content_id = $"{row.Id}-{card}" }) }),
+        }), new("https://silo.example", null, true, "show", new Dictionary<string, string>(), null)), incomplete: false, digest: "read");
+
+    private static HomeFeedState Loaded(params string[] rows)
     {
         var state = new HomeFeedState();
         Assert.Null(state.OnShown());
-        Assert.True(state.Apply(state.BeginLoad()!, rows));
+        Assert.True(state.Apply(state.BeginLoad()!, Rows(rows)));
         return state;
     }
+
+    private static bool IsDisposed(LandingRows rows) => rows.Page.IsClosed;
 
     [Fact]
     public void FirstShownDoesNotDuplicateAnInitialRead()
@@ -23,7 +33,7 @@ public class HomeFeedStateTests
         Assert.Equal(HomeFeedStatus.Loading, state.Status);
         Assert.Null(state.OnShown());
         Assert.Null(state.BeginLoad());
-        Assert.True(state.Apply(initial, [Row()]));
+        Assert.True(state.Apply(initial, Rows("recent")));
         Assert.Null(state.OnShown());
         Assert.Null(state.TakePendingRefresh());
         Assert.False(state.IsBusy);
@@ -34,7 +44,7 @@ public class HomeFeedStateTests
     public void InitialResultBeforeLoadedDoesNotCauseASecondRead()
     {
         var state = new HomeFeedState();
-        Assert.True(state.Apply(state.BeginLoad()!, [Row()]));
+        Assert.True(state.Apply(state.BeginLoad()!, Rows("recent")));
         Assert.Null(state.OnShown());
         Assert.Null(state.TakePendingRefresh());
     }
@@ -42,8 +52,8 @@ public class HomeFeedStateTests
     [Fact]
     public void DetailReturnWaitsForFocusBeforeStartingItsQuietRead()
     {
-        var row = Row();
-        var state = Loaded(row);
+        var state = Loaded("recent");
+        var rows = state.Rows;
         state.OnHidden();
         Assert.Null(state.OnShown(deferUntilFocusRestored: true));
         Assert.Null(state.OnShown());
@@ -51,7 +61,7 @@ public class HomeFeedStateTests
         Assert.False(state.IsBusy);
         var refresh = Assert.IsType<HomeLoadRequest>(state.OnFocusRestored());
         Assert.True(refresh.Quiet);
-        Assert.Same(row, Assert.Single(state.Rows));
+        Assert.Same(rows, state.Rows);
         Assert.Equal(HomeFeedStatus.Content, state.Status);
         Assert.Null(state.OnFocusRestored());
     }
@@ -59,7 +69,7 @@ public class HomeFeedStateTests
     [Fact]
     public void ReturningFromBackgroundRefreshesOnlyOnceWithoutAContentFocusMove()
     {
-        var state = Loaded(Row());
+        var state = Loaded("recent");
         state.OnHidden();
         var refresh = Assert.IsType<HomeLoadRequest>(state.OnShown());
         Assert.True(refresh.Quiet);
@@ -76,47 +86,48 @@ public class HomeFeedStateTests
         state.OnShown();
         state.OnHidden();
         Assert.Null(state.OnShown());
-        Assert.True(state.Apply(initial, [Row()]));
+        Assert.True(state.Apply(initial, Rows("recent")));
         Assert.Null(state.TakePendingRefresh());
     }
 
     [Fact]
     public void FreshnessSignalsCoalesceIntoOneFollowupRead()
     {
-        var state = Loaded(Row());
+        var state = Loaded("recent");
         var refresh = state.RequestRefresh()!;
         Assert.Null(state.RequestRefresh());
         Assert.Null(state.RequestRefresh());
         Assert.Null(state.BeginLoad());
-        Assert.True(state.Apply(refresh, [Row("new")]));
+        Assert.True(state.Apply(refresh, Rows("new")));
         var followup = Assert.IsType<HomeLoadRequest>(state.TakePendingRefresh());
         Assert.True(followup.Quiet);
         Assert.True(followup.Generation > refresh.Generation);
-        Assert.True(state.Apply(followup, [Row("latest")]));
+        Assert.True(state.Apply(followup, Rows("latest")));
         Assert.Null(state.TakePendingRefresh());
     }
 
     [Fact]
     public void HiddenRefreshCannotPublishOverItsSuccessor()
     {
-        var state = Loaded(Row());
+        var state = Loaded("recent");
         var old = state.RequestRefresh()!;
         state.OnHidden();
         Assert.False(state.IsCurrent(old));
         Assert.False(state.IsBusy);
         var current = state.OnShown()!;
         Assert.True(state.IsCurrent(current));
-        Assert.False(state.Apply(old, []));
+        using var late = Rows();
+        Assert.False(state.Apply(old, late));
         Assert.False(state.Fail(old, new HttpRequestException()));
-        Assert.True(state.Apply(current, [Row("new")]));
-        Assert.Equal("new", Assert.Single(state.Rows).Id);
+        Assert.True(state.Apply(current, Rows("new")));
+        Assert.Equal("new", Assert.Single(state.Rows!.Rows).Id);
         Assert.Null(state.Error);
     }
 
     [Fact]
     public void HiddenSignalsWaitUntilHomeIsShown()
     {
-        var state = Loaded(Row());
+        var state = Loaded("recent");
         state.OnHidden();
         Assert.Null(state.RequestRefresh());
         Assert.Null(state.OnFocusRestored());
@@ -128,10 +139,10 @@ public class HomeFeedStateTests
     [Fact]
     public void QuietFailureKeepsRowsAndDoesNotBecomeABlockingError()
     {
-        var row = Row();
-        var state = Loaded(row);
+        var state = Loaded("recent");
+        var rows = state.Rows;
         Assert.True(state.Fail(state.RequestRefresh()!, new HttpRequestException()));
-        Assert.Same(row, Assert.Single(state.Rows));
+        Assert.Same(rows, state.Rows);
         Assert.Equal(HomeFeedStatus.Content, state.Status);
         Assert.Null(state.Error);
         Assert.False(state.IsLoading);
@@ -152,25 +163,54 @@ public class HomeFeedStateTests
         Assert.False(retry.Quiet);
         Assert.Equal(HomeFeedStatus.Loading, state.Status);
         Assert.Null(state.Error);
-        Assert.True(state.Apply(retry, [Row()]));
+        Assert.True(state.Apply(retry, Rows("recent")));
         Assert.Equal(HomeFeedStatus.Content, state.Status);
     }
 
     [Fact]
     public void EmptyRowsAreRemovedAndOptimisticDismissalUpdatesTheEmptyState()
     {
-        var row = Row();
-        var state = Loaded(row, row with { Id = "empty", Cards = [] });
-        Assert.Single(state.Rows);
-        state.SetRows([]);
+        var state = new HomeFeedState();
+        Assert.Equal(0, state.RowCount);
+        Assert.True(state.Apply(state.BeginLoad()!, LandingRowsOf(("recent", 1), ("empty", 0))));
+        Assert.Equal(1, state.RowCount);
+        state.SetRows(LandingRows.Empty());
         Assert.Equal(HomeFeedStatus.Empty, state.Status);
+    }
+
+    [Fact]
+    public void ReplacedRowsAreDisposedAndAnUnchangedAnswerKeepsThem()
+    {
+        var state = Loaded("recent");
+        var shown = state.Rows!;
+        // The feed's answer when nothing changed: the same rows, held once more.
+        Assert.True(state.Apply(state.RequestRefresh()!, shown.Hold()));
+        Assert.Same(shown, state.Rows);
+        Assert.Equal("recent", shown.Rows[0].Id);
+        Assert.False(IsDisposed(shown));
+
+        // An edit while a read runs: the read's answer still wins, and it may be the rows from before the edit.
+        var read = state.RequestRefresh()!;
+        using (var held = shown.Hold())
+        {
+            var edited = shown.WithFlags(new("recent-0", InWatchlist: true, Favorite: false, Played: false, ClearProgress: false));
+            state.SetRows(edited);
+            Assert.False(IsDisposed(shown));
+            Assert.True(state.Apply(read, held.Hold()));
+            Assert.True(IsDisposed(edited));
+        }
+        Assert.False(state.Rows!.Card(0, 0)!.InWatchlist);
+
+        state.SetRows(Rows("new"));
+        Assert.True(IsDisposed(shown));
+        Assert.Throws<ObjectDisposedException>(() => shown.Hold());
     }
 
     [Fact]
     public void AQuietReadThatFailsTransientlyIsReadAgainAfterOneTwoAndFourSeconds()
     {
-        var row = Row();
-        var state = Loaded(row);
+        var state = Loaded("recent");
+        var rows = state.Rows;
         var read = state.RequestRefresh()!;
         var delays = new List<TimeSpan>();
         for (var retry = 0; retry < HomeFeedState.MaxRetries; retry++)
@@ -194,18 +234,18 @@ public class HomeFeedStateTests
         Assert.Null(state.PendingRetry);
         Assert.Null(state.TakePendingRefresh());
         // The rows stayed throughout, with no blocking error.
-        Assert.Same(row, Assert.Single(state.Rows));
+        Assert.Same(rows, state.Rows);
         Assert.Equal(HomeFeedStatus.Content, state.Status);
     }
 
     [Fact]
     public void ASuccessfulRetryEndsTheChainAndALaterFailureStartsANewOne()
     {
-        var state = Loaded(Row());
+        var state = Loaded("recent");
         var read = state.RequestRefresh()!;
         Assert.True(state.Fail(read, new TimeoutException()));
         var retry = state.StartRetry(state.PendingRetry!)!;
-        Assert.True(state.Apply(retry, [Row("new")]));
+        Assert.True(state.Apply(retry, Rows("new")));
         Assert.Null(state.PendingRetry);
         var next = state.RequestRefresh()!;
         Assert.Equal(0, next.Retry);
@@ -225,7 +265,7 @@ public class HomeFeedStateTests
     [MemberData(nameof(LastingFailures))]
     public void OnlyATransientFailureIsRetried(Exception error)
     {
-        var state = Loaded(Row());
+        var state = Loaded("recent");
         Assert.True(state.Fail(state.RequestRefresh()!, error));
         Assert.Null(state.PendingRetry);
     }
@@ -245,7 +285,7 @@ public class HomeFeedStateTests
     [Fact]
     public void HidingDropsAWaitingRetryAndTheReturnReadsAgain()
     {
-        var state = Loaded(Row());
+        var state = Loaded("recent");
         Assert.True(state.Fail(state.RequestRefresh()!, new HttpRequestException()));
         var waiting = state.PendingRetry!;
         state.OnHidden();
@@ -269,7 +309,7 @@ public class HomeFeedStateTests
         Assert.False(load.Quiet);
         Assert.Null(state.PendingRetry);
         Assert.Null(state.StartRetry(waiting));
-        Assert.True(state.Apply(load, [Row()]));
+        Assert.True(state.Apply(load, Rows("recent")));
         Assert.Null(state.TakePendingRefresh());
     }
 
@@ -280,34 +320,9 @@ public class HomeFeedStateTests
         var initial = state.BeginLoad()!;
         state.OnShown();
         state.OnHidden();
-        Assert.True(state.Apply(initial, [Row()]));
+        Assert.True(state.Apply(initial, Rows("recent")));
         Assert.Null(state.TakePendingRefresh());
         Assert.False(state.IsShown);
         Assert.True(state.OnShown()!.Quiet);
-    }
-
-    [Fact]
-    public void RowsReadAfterPlaybackStandInForTheReturnRefresh()
-    {
-        var state = Loaded(Row());
-        state.OnHidden();
-        // Detail return: the refresh waits for focus restoration; prefetched rows replace it.
-        Assert.Null(state.OnShown(deferUntilFocusRestored: true));
-        Assert.True(state.ApplyPrefetched([Row("continue")]));
-        Assert.Equal("continue", Assert.Single(state.Rows).Id);
-        Assert.Null(state.OnFocusRestored());
-        // A later freshness signal (the events socket) still reads.
-        Assert.NotNull(state.RequestRefresh());
-    }
-
-    [Fact]
-    public void PrefetchedRowsNeverReplaceTheFirstLoadOrARunningRead()
-    {
-        var fresh = new HomeFeedState();
-        Assert.False(fresh.ApplyPrefetched([Row()]));
-        var state = Loaded(Row());
-        var read = state.RequestRefresh()!;
-        Assert.False(state.ApplyPrefetched([Row("continue")]));
-        Assert.True(state.Apply(read, [Row()]));
     }
 }

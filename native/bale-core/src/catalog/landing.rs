@@ -1,6 +1,6 @@
 //! A landing page (Home, a library's Recommended, For You): its rows and the questions about them.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -48,6 +48,34 @@ struct PictureKeys {
     keys: Vec<String>,
 }
 
+/// What the Home rows editor shows of a row (TvHomeSectionsEditor.kt).
+#[derive(Serialize)]
+struct Preview<'a> {
+    id: &'a str,
+    title: &'a str,
+    /// The section's own count, else that of its cards.
+    count: i64,
+    pictures: Vec<&'a str>,
+}
+
+impl<'a> Preview<'a> {
+    fn of(row: &'a Row) -> Self {
+        let pictures = row.cards.iter().filter_map(|card| {
+            let picture = card.backdrop.as_ref().or(card.image.as_ref())?;
+            Some(picture.url())
+        });
+        Self {
+            id: &row.id,
+            title: &row.title,
+            count: match row.total_count {
+                1.. => row.total_count,
+                _ => row.cards.len() as i64,
+            },
+            pictures: pictures.take(3).collect(),
+        }
+    }
+}
+
 #[derive(Debug)]
 pub struct Landing {
     pub rows: Vec<Row>,
@@ -74,6 +102,11 @@ impl Landing {
                 landing_json(&self.rows, &options)
             }),
             "languages" => answer(name, input, |(): ()| self.languages()),
+            "codecs" => answer(name, input, |(): ()| self.codecs()),
+            "around" => answer(name, input, |at: Position| self.around(at)),
+            "previews" => answer(name, input, |(): ()| {
+                self.rows.iter().map(Preview::of).collect::<Vec<_>>()
+            }),
             "pictures" => answer(name, input, |asked: PictureKeys| self.pictures(&asked.keys)),
             "focus" => answer(name, input, |target: Option<Target>| self.focus(target?)),
             "target" => answer(name, input, |at: Position| self.target(at)),
@@ -81,7 +114,8 @@ impl Landing {
         })
     }
 
-    /// The page after the edit `name`; `None` when there is no such edit. `other` is a page the edit takes cards from.
+    /// The page after the edit `name`; `None` when there is no such edit. `other` is a page the edit takes cards from, or the one
+    /// the dismissed card was pressed in when it isn't this one.
     pub fn edit(
         &self,
         other: Option<&Self>,
@@ -98,7 +132,10 @@ impl Landing {
                 }
                 None => Err(format!("{name} needs a page to take cards from")),
             },
-            "dismiss" => argument(name, input).map(|at| edits::dismiss(rows, at)),
+            "dismiss" => argument(name, input).map(|at| {
+                let pressed = other.map_or(rows, |other| &other.rows);
+                edits::dismiss(rows, pressed, at)
+            }),
             _ => return None,
         };
         Some(edited.map(|rows| Self { rows }))
@@ -110,6 +147,31 @@ impl Landing {
         self.cards()
             .filter_map(Card::original_language)
             .filter(|code| seen.insert(*code))
+            .collect()
+    }
+
+    /// The video codecs of the cards' files as their badges name them, each once.
+    fn codecs(&self) -> BTreeSet<&str> {
+        let codec = |card| Some(Card::badge(card, "video_codec")?.label.as_str());
+        self.cards().filter_map(codec).collect()
+    }
+
+    /// The titles whose details a hero may need next: those of the card at this place and of the two on each side of
+    /// it, with an episode's series. A collection's id names no title (TvSkylineSectionFeed.kt fetchDetail).
+    fn around(&self, at: Position) -> Vec<&str> {
+        const EACH_SIDE: i32 = 2;
+        let columns = at.column.saturating_sub(EACH_SIDE)..=at.column.saturating_add(EACH_SIDE);
+        columns
+            .filter_map(|column| Position { column, ..at }.card_in(&self.rows))
+            .filter(|card| card.collection.is_none())
+            .flat_map(|card| {
+                let series = card.series_id.as_deref();
+                [
+                    Some(card.content_id.as_str()),
+                    series.filter(|_| card.kind == "episode"),
+                ]
+            })
+            .flatten()
             .collect()
     }
 

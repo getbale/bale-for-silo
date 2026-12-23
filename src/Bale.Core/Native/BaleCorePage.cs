@@ -44,6 +44,16 @@ internal sealed unsafe class BaleCorePage : SafeHandleZeroOrMinusOneIsInvalid
     /// <summary>The cards' original languages, whose names <see cref="PageLandingOptions.LanguageNames"/> takes.</summary>
     public string[] Languages() => Ask("languages", "null"u8, BaleCoreJson.Default.StringArray)!;
 
+    /// <summary>The video codecs of the cards' files as their badges name them, each once.</summary>
+    public string[] Codecs() => Ask("codecs", "null"u8, BaleCoreJson.Default.StringArray)!;
+
+    /// <summary>The titles whose details the hero may need around this place: the card's and its neighbours', with an episode's series.</summary>
+    public string[] Around(int row, int column) => Ask("around",
+        JsonSerializer.SerializeToUtf8Bytes(new PagePosition(row, column), BaleCoreJson.Default.PagePosition), BaleCoreJson.Default.StringArray)!;
+
+    /// <summary>What the Home rows editor shows of each row.</summary>
+    public LandingRowPreview[] Previews() => Ask("previews", "null"u8, BaleCoreJson.Default.LandingRowPreviewArray)!;
+
     /// <summary>The address behind each of the landing's picture keys, null for a key it doesn't have.</summary>
     public Uri?[] Pictures(string[] keys) => Ask("pictures",
         JsonSerializer.SerializeToUtf8Bytes(new PagePictureKeys(keys), BaleCoreJson.Default.PagePictureKeys), BaleCoreJson.Default.UriArray)!;
@@ -64,9 +74,12 @@ internal sealed unsafe class BaleCorePage : SafeHandleZeroOrMinusOneIsInvalid
     public BaleCorePage WithCardsFrom(BaleCorePage other, string contentId) =>
         Edit("restore", other, JsonSerializer.SerializeToUtf8Bytes(new PageRestore(contentId), BaleCoreJson.Default.PageRestore));
 
-    /// <summary>A new page without the card at this place in its progress rows (<see cref="HomeCardDismissal"/>).</summary>
-    public BaleCorePage WithoutDismissed(int row, int column) =>
-        Edit("dismiss", null, JsonSerializer.SerializeToUtf8Bytes(new PagePosition(row, column), BaleCoreJson.Default.PagePosition));
+    /// <summary>
+    /// A new page without a dismissed card in its progress rows (<see cref="HomeCardDismissal"/>): the one at this place
+    /// in <paramref name="pressed"/>.
+    /// </summary>
+    public BaleCorePage WithoutDismissed(BaleCorePage pressed, int row, int column) =>
+        Edit("dismiss", pressed, JsonSerializer.SerializeToUtf8Bytes(new PagePosition(row, column), BaleCoreJson.Default.PagePosition));
 
     protected override bool ReleaseHandle()
     {
@@ -172,15 +185,15 @@ internal sealed unsafe class BaleCorePage : SafeHandleZeroOrMinusOneIsInvalid
 }
 
 /// <summary>A buffer Rust handed out, released on dispose. Its bytes are never copied into managed memory.</summary>
-internal sealed unsafe class BaleCoreBuffer : SafeHandleZeroOrMinusOneIsInvalid
+public sealed unsafe class BaleCoreBuffer : SafeHandleZeroOrMinusOneIsInvalid
 {
-    public BaleCoreBuffer(byte* pointer, nuint length) : base(true)
+    internal BaleCoreBuffer(byte* pointer, nuint length) : base(true)
     {
         SetHandle((nint)pointer);
         Length = checked((int)length);
     }
 
-    public byte* Pointer => (byte*)handle;
+    internal byte* Pointer => (byte*)handle;
     public int Length { get; }
 
     /// <summary>Valid until dispose.</summary>
@@ -218,7 +231,7 @@ internal sealed record PageLandingOptions(CardOverlayPreferencesDto? Preferences
     IReadOnlyDictionary<string, PageRowFocus> Remembered, IReadOnlyDictionary<string, string> LanguageNames);
 
 /// <param name="Key">The card's identity (<see cref="BrowseReturnTarget.ItemId"/>); null for the first card.</param>
-internal sealed record PageRowFocus(string? Key, int Slot);
+public sealed record PageRowFocus(string? Key, int Slot);
 
 internal sealed record PagePictureKeys(string[] Keys);
 
@@ -253,6 +266,11 @@ public sealed record PageCard(string ContentId, string Type, string Title, strin
     Uri? ImageUrl, Uri? BackdropUrl, Uri? LogoUrl, PageArt? Art, double? Progress, double? PositionSeconds, int? EpisodesLeft,
     string? ProgressUpdatedAt, string? PlayContentId, string? SeriesId, bool InWatchlist, bool Favorite, bool Played,
     string? Resolution, string? AudioChannels, string? VideoCodec, PageMetadata? Metadata, CollectionTarget? Collection);
+
+/// <summary>What the Home rows editor shows of a row.</summary>
+/// <param name="Count">The section's own count, else that of its cards.</param>
+/// <param name="Pictures">Of its first cards, up to three.</param>
+public sealed record LandingRowPreview(string Id, string Title, long Count, Uri[] Pictures);
 
 /// <param name="Kind">"still", "wide", "logo" or "poster".</param>
 /// <param name="PosterUrl">The poster behind a logo.</param>

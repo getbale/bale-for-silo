@@ -299,7 +299,7 @@ public sealed partial class LandingFeedTests
         Assert.Equal(("Recent", "recent"), (shown.Rows[2].Title, changed.Rows[2].Title));
 
         // Edited rows are not what the server said, even when the edit changed nothing.
-        using var edited = changed.WithoutDismissed(2, 0);
+        using var edited = changed.WithoutDismissed(changed, 2, 0);
         Assert.Equal(changed.Rows, edited.Rows);
         using var replaced = await client.Landing.HomeAsync(Widths, edited);
         Assert.NotSame(edited, replaced);

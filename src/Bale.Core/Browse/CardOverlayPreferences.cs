@@ -22,10 +22,11 @@ public sealed class CardOverlayPreferences
 
     public static CardOverlayPreferences Default { get; } = FromResponses(default, default);
 
-    private CardOverlayPreferences(bool enabled, string source, string? sourceDocument, CardOverlayPreset preset,
+    private CardOverlayPreferences(CardOverlayPreferencesDto native, bool enabled, string source, string? sourceDocument, CardOverlayPreset preset,
         CardOverlayStyle? style, Dictionary<string, CardOverlayItemConfigDto> items, string[] order,
         IReadOnlyDictionary<string, CardOverlayImage> images)
     {
+        Native = native;
         Enabled = enabled;
         Source = source;
         SourceDocument = sourceDocument;
@@ -36,6 +37,8 @@ public sealed class CardOverlayPreferences
         Images = images;
     }
 
+    /// <summary>The same preferences as Rust reads them (<see cref="PageLandingOptions"/>).</summary>
+    internal CardOverlayPreferencesDto Native { get; }
     public bool Enabled { get; }
     public string Source { get; }
     public string? SourceDocument { get; }
@@ -51,6 +54,7 @@ public sealed class CardOverlayPreferences
             images[key] = value.ToManaged();
 
         return new(
+            dto,
             dto.Enabled,
             dto.Source,
             dto.SourceDocument,
