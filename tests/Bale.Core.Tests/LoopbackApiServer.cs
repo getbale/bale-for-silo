@@ -88,6 +88,9 @@ internal sealed class LoopbackApiServer : IDisposable
             client.NoDelay = true;
             try
             {
+                // It speaks no TLS: a greeting for that ends the connection.
+                var first = new byte[1];
+                if (await client.Client.ReceiveAsync(first, SocketFlags.Peek, _stop.Token) > 0 && first[0] == 0x16) return;
                 var stream = client.GetStream();
                 using var reader = new StreamReader(stream, Encoding.Latin1, leaveOpen: true);
                 while (await reader.ReadLineAsync(_stop.Token) is { Length: > 0 } line)

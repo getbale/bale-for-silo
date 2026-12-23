@@ -111,6 +111,7 @@ pub mod route;
 pub mod saved_servers;
 pub mod seek_watchdog;
 pub mod segment_media;
+mod server_probe;
 mod setting_value;
 mod settings_calls;
 pub mod shell_model;

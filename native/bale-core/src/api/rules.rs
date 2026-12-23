@@ -36,16 +36,7 @@ impl Rules {
         max_answer: 64 * 1024 * 1024,
         cut: false,
     };
-}
 
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "the calls of docs/rust-port.md's step 5c use them"
-    )
-)]
-impl Rules {
     /// For a change that must not be made twice: one request, whatever becomes of it.
     pub const ONCE: Rules = Rules {
         repeat: Repeat::Never,

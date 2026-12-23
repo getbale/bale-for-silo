@@ -537,6 +537,9 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
         "server_address.id_for" => {
             with_json(name, input, |a: UrlArg| saved_servers::id_for(&a.url))
         }
+        "server_address.asset" => with_json(name, input, |a: ServerAssetArg| {
+            crate::server_probe::asset(&a.server, &a.address)
+        }),
         "server_address.display_name" => with_json(name, input, |a: ServerDisplayNameArg| {
             saved_servers::server_display_name(
                 &a.url,
@@ -1036,6 +1039,12 @@ struct OptStringArg {
 #[derive(serde::Deserialize)]
 struct UrlArg {
     url: String,
+}
+
+#[derive(serde::Deserialize)]
+struct ServerAssetArg {
+    server: String,
+    address: String,
 }
 
 #[derive(serde::Deserialize)]

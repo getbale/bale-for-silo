@@ -15,6 +15,7 @@ use crate::artwork_settings::{self, KnownContract};
 use crate::catalog::Page;
 use crate::grid_calls::{self, GridAnswer};
 use crate::landing_calls::{self, KnownItemLimit, LandingAnswer};
+use crate::server_probe;
 use crate::settings_calls;
 use crate::title_calls;
 
@@ -157,6 +158,12 @@ fn run(session: &ApiSession, start: &Start, stop: &Stop) -> Result<Answer, Faile
         "profiles.create" => plain(&account_calls::profiles::create(api, &arguments(start)?)?),
         "profiles.update" => plain(&account_calls::profiles::update(api, &arguments(start)?)?),
         "profiles.delete" => plain(&account_calls::profiles::delete(api, &arguments(start)?)?),
+        "server.info" => plain(&server_probe::info(api)?),
+        "server.version" => plain(&server_probe::version(api)?),
+        "server.identity" => plain(&server_probe::identity(api)?),
+        "server.name" => plain(&server_probe::name(api)?),
+        "server.branding" => plain(&server_probe::branding(api)?),
+        "server.setup" => plain(&server_probe::setup(api, &arguments(start)?)?),
         name => Err(broken(format!("unknown call {name}"))),
     }
 }

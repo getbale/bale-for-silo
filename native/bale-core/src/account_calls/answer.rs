@@ -82,11 +82,10 @@ pub fn accept(answer: &Answer, problems: &[u16]) -> Result<(), ApiError> {
 }
 
 fn document(response: &Response) -> Result<Option<Document>, ApiError> {
-    let media_type = response.header("content-type").unwrap_or_default();
-    let media_type = media_type.split(';').next().unwrap_or_default().trim();
-    if media_type.is_empty() || response.body.is_empty() || matches!(response.status, 204 | 304) {
+    let has_body = !response.body.is_empty() && !matches!(response.status, 204 | 304);
+    let Some(media_type) = response.media_type().filter(|_| has_body) else {
         return Ok(None);
-    }
+    };
     let media_type = media_type.to_ascii_lowercase();
     let is_json = match media_type.strip_prefix("application/") {
         // Such as `application/problem+json`.
