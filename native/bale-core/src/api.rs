@@ -75,6 +75,9 @@ pub struct Refusal {
     pub status: u16,
     /// The server itself said 401. Another host's 401, after a redirect, says nothing about this login.
     pub login_rejected: bool,
+    /// It should have been a problem document, but can't be read. Only the account's calls say so (account_calls/answer.rs).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub unreadable: bool,
     #[serde(flatten)]
     pub problem: Problem,
 }
@@ -91,7 +94,10 @@ pub struct Problem {
 impl Problem {
     /// An answer that is no problem document, such as a proxy's page, says nothing.
     fn read(body: &[u8]) -> Problem {
-        let document: serde_json::Value = serde_json::from_slice(body).unwrap_or_default();
+        Problem::of(&serde_json::from_slice(body).unwrap_or_default())
+    }
+
+    pub fn of(document: &serde_json::Value) -> Problem {
         let text = |name| document.get(name)?.as_str().map(str::to_owned);
         Problem {
             kind: text("type"),
@@ -106,6 +112,8 @@ pub struct Answer {
     pub response: Response,
     /// The server's own, not that of a host it sent the request to.
     pub same_server: bool,
+    /// The server was still busy after every repeat that the rules allow.
+    pub stayed_busy: bool,
 }
 
 /// A Silo server as one call may use it.
@@ -181,6 +189,7 @@ impl Api<'_> {
         let Answer {
             response,
             same_server,
+            ..
         } = self.answer(rules, method, path, query, body)?;
         let status = response.status;
         if (200..300).contains(&status) {
@@ -189,6 +198,7 @@ impl Api<'_> {
         Err(ApiError::Refused(Refusal {
             status,
             login_rejected: status == 401 && same_server,
+            unreadable: false,
             problem: Problem::read(&response.body),
         }))
     }
@@ -212,7 +222,7 @@ impl Api<'_> {
         let deadline = Instant::now() + rules.limit;
         let mut attempt = 0;
         loop {
-            let answer = self.follow(rules, method, &url, body, attempt, deadline)?;
+            let mut answer = self.follow(rules, method, &url, body, attempt, deadline)?;
             if rules.repeat != Repeat::WhenLostOrBusy {
                 return Ok(answer);
             }
@@ -227,7 +237,10 @@ impl Api<'_> {
             match delay.filter(|delay| Instant::now() + *delay < deadline) {
                 Some(delay) if self.stop.wait(delay) => {}
                 Some(_) => return Err(ApiError::Stopped),
-                None => return Ok(answer),
+                None => {
+                    answer.stayed_busy = crate::http::is_busy(status);
+                    return Ok(answer);
+                }
             }
         }
     }
@@ -287,6 +300,7 @@ impl Api<'_> {
                 return Ok(Answer {
                     response,
                     same_server,
+                    stayed_busy: false,
                 });
             };
             if url.starts_with("https:") && !target.starts_with("https:") {

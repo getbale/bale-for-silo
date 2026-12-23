@@ -1,7 +1,7 @@
 using System.Text.Json;
-using Bale.Core.Api.Models;
 using Bale.Core.Detail;
 using Bale.Core.Native;
+using Bale.Core.Profiles;
 
 namespace Bale.Core.Settings;
 

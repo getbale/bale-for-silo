@@ -1,4 +1,4 @@
-using Bale.Core.Api.Models;
+using Bale.Core.Auth;
 
 namespace Bale.Core.Settings;
 
@@ -9,7 +9,7 @@ public sealed record SettingsAccount(string Name, string Subtitle)
     {
         var username = NonBlank(account?.Username) ?? NonBlank(cachedUsername);
         return new SettingsAccount(NonBlank(profileName) ?? username ?? "Silo",
-            account?.Role == Account_role.Admin ? "Administrator" : username ?? "Signed in");
+            account?.Role == AccountRole.Admin ? "Administrator" : username ?? "Signed in");
     }
 
     private static string? NonBlank(string? text) => string.IsNullOrWhiteSpace(text) ? null : text;

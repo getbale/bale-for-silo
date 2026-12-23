@@ -4,6 +4,7 @@ using Bale.Core.Api.Models;
 using Bale.Core.Connection;
 using Bale.Core.Playback;
 using Microsoft.Kiota.Http.HttpClientLibrary.Extensions;
+using TokenPair = Bale.Core.Auth.TokenPair;
 using static Bale.Core.Tests.PlaybackMediaTestSupport;
 using static Bale.Core.Tests.PlaybackTestSupport;
 
@@ -190,17 +191,16 @@ public class PlaybackMediaTests
     [Fact]
     public async Task Media401UsesTheExistingBearerRefreshPathOnce()
     {
-        var handler = new StubHandler().Enqueue(HttpStatusCode.Unauthorized, """{"status":401}""")
-            .Enqueue("""{"access_token":"rotated-test-access","refresh_token":"rotated-test-refresh","expires_in":3600}""")
-            .Enqueue("media bytes");
-        using var client = Create(handler, refresh: true);
+        using var server = LoopbackApiServer.InOrder(new(401, """{"status":401}"""),
+            """{"access_token":"rotated-test-access","refresh_token":"rotated-test-refresh","expires_in":3600}""", "media bytes");
+        using var client = Create(server);
         var media = client.Playback.OpenMedia(Plan());
         var (bytes, _) = await media.GetBytesAsync(media.Uri, null, null, default);
         Assert.Equal("media bytes", Encoding.UTF8.GetString(bytes));
-        Assert.Equal(3, handler.Requests.Count);
-        Assert.EndsWith("/api/v2/auth/refresh", handler.Requests[1].RequestUri!.AbsolutePath);
-        Assert.Equal("Bearer rotated-test-access", handler.Requests[2].Headers.Authorization!.ToString());
-        Assert.Equal("profile", Assert.Single(handler.Requests[2].Headers.GetValues("X-Profile-Id")));
-        Assert.Equal("test-profile-proof", Assert.Single(handler.Requests[2].Headers.GetValues("X-Profile-Token")));
+        Assert.Equal(3, server.Requests.Length);
+        Assert.EndsWith("/api/v2/auth/refresh", server.Requests[1].Path);
+        Assert.Equal("Bearer rotated-test-access", server.Requests[2].Headers["Authorization"]);
+        Assert.Equal("profile", server.Requests[2].Headers["X-Profile-Id"]);
+        Assert.Equal("test-profile-proof", server.Requests[2].Headers["X-Profile-Token"]);
     }
 }

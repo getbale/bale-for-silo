@@ -37,7 +37,7 @@ internal static class CardPlayback
         if (client.ProfileId is { } profileId)
         {
             var preferences = client.SubtitleSettings.ReadPreferencesAsync();
-            Bale.Core.Api.Models.Profile? profile = null;
+            Bale.Core.Profiles.Profile? profile = null;
             try { profile = (await client.GetProfilesAsync()).FirstOrDefault(item => item.Id == profileId); }
             catch (Exception ex) { Log.Error("Continue Watching track policy", ex); }
             language = profile?.Language;

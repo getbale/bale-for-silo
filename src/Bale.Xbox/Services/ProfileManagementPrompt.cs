@@ -1,4 +1,3 @@
-using Bale.Core.Api.Models;
 using Bale.Core.Profiles;
 using Bale.Xbox.Controls;
 using Bale.Xbox.Views;

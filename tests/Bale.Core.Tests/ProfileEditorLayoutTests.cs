@@ -1,5 +1,4 @@
 using System.Xml.Linq;
-using Bale.Core.Api.Models;
 using Bale.Core.Profiles;
 
 namespace Bale.Core.Tests;

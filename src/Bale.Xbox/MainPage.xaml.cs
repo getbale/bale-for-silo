@@ -1,5 +1,4 @@
 using Bale.Core;
-using Bale.Core.Api.Models;
 using Bale.Core.Auth;
 using Bale.Core.Connection;
 using Bale.Xbox.Controls;
@@ -9,6 +8,7 @@ using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Input;
 using Windows.UI.Xaml.Navigation;
+using DeviceLoginCapability_state = Bale.Core.Api.Models.DeviceLoginCapability_state;
 
 namespace Bale.Xbox;
 

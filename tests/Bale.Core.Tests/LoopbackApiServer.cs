@@ -19,6 +19,20 @@ internal sealed record LoopbackApiRequest(string Method, string Target, IReadOnl
         ? value[7..] : null;
 }
 
+/// <param name="ContentType">Null sends none.</param>
+internal sealed record LoopbackApiAnswer(int Status, string Body, string? ContentType)
+{
+    public LoopbackApiAnswer(int status, string json = "") : this(status, json, status >= 400 ? "application/problem+json" : "application/json") { }
+
+    /// <summary>The server takes the request and closes the connection.</summary>
+    public static LoopbackApiAnswer Lost { get; } = new(0);
+
+    /// <summary>More headers, such as where a redirect goes.</summary>
+    public (string Name, string Value)[] Headers { get; init; } = [];
+
+    public static implicit operator LoopbackApiAnswer(string json) => new(200, json);
+}
+
 /// <summary>
 /// A Silo server on this machine for the calls that run in Rust, which a <see cref="StubHandler"/> can't answer. Rust asks
 /// for several things at once, so the answer is chosen by request, not by order; null never answers.
@@ -27,10 +41,24 @@ internal sealed class LoopbackApiServer : IDisposable
 {
     private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
     private readonly CancellationTokenSource _stop = new();
-    private readonly Func<LoopbackApiRequest, (int Status, string Json)?> _answer;
+    private readonly Func<LoopbackApiRequest, Task<LoopbackApiAnswer?>> _answer;
     private readonly ConcurrentQueue<LoopbackApiRequest> _requests = new();
 
     public LoopbackApiServer(Func<LoopbackApiRequest, (int Status, string Json)?> answer)
+        : this(request => Task.FromResult(answer(request) is { } given ? new LoopbackApiAnswer(given.Status, given.Json) : null)) { }
+
+    /// <summary>For answers that take their time or are more than a status and JSON.</summary>
+    public static LoopbackApiServer Of(Func<LoopbackApiRequest, Task<LoopbackApiAnswer?>> answer) => new(answer);
+
+    /// <summary>Gives the answers one after the other; a request after the last is refused with 418.</summary>
+    public static LoopbackApiServer InOrder(params LoopbackApiAnswer[] answers)
+    {
+        var next = -1;
+        return Of(_ => Task.FromResult<LoopbackApiAnswer?>(
+            Interlocked.Increment(ref next) is var index && index < answers.Length ? answers[index] : new(418)));
+    }
+
+    private LoopbackApiServer(Func<LoopbackApiRequest, Task<LoopbackApiAnswer?>> answer)
     {
         _answer = answer;
         _listener.Start();
@@ -68,23 +96,26 @@ internal sealed class LoopbackApiServer : IDisposable
                     while (await reader.ReadLineAsync(_stop.Token) is { Length: > 0 } header)
                     {
                         var colon = header.IndexOf(':');
-                        headers[header[..colon]] = header[(colon + 1)..].Trim();
+                        var (name, value) = (header[..colon], header[(colon + 1)..].Trim());
+                        headers[name] = headers.TryGetValue(name, out var before) ? $"{before}, {value}" : value;
                     }
                     var body = new char[int.Parse(headers.GetValueOrDefault("Content-Length", "0"))];
                     if (body.Length > 0) await reader.ReadBlockAsync(body, _stop.Token);
                     var parts = line.Split(' ');
                     var request = new LoopbackApiRequest(parts[0], parts[1], headers, Encoding.UTF8.GetString(Encoding.Latin1.GetBytes(body)));
                     _requests.Enqueue(request);
-                    if (_answer(request) is not { } answer)
+                    if (await _answer(request) is not { } answer)
                     {
                         await Task.Delay(Timeout.Infinite, _stop.Token);
                         return;
                     }
-                    var json = Encoding.UTF8.GetBytes(answer.Json);
-                    var type = answer.Status >= 400 ? "application/problem+json" : "application/json";
-                    await stream.WriteAsync(Encoding.ASCII.GetBytes(
-                        $"HTTP/1.1 {answer.Status} Test\r\nContent-Type: {type}\r\nContent-Length: {json.Length}\r\n\r\n"), _stop.Token);
-                    await stream.WriteAsync(json, _stop.Token);
+                    if (answer == LoopbackApiAnswer.Lost) return;
+                    var content = Encoding.UTF8.GetBytes(answer.Body);
+                    var head = new StringBuilder($"HTTP/1.1 {answer.Status} Test\r\nContent-Length: {content.Length}\r\n");
+                    if (answer.ContentType is { } type) head.Append($"Content-Type: {type}\r\n");
+                    foreach (var (name, value) in answer.Headers) head.Append($"{name}: {value}\r\n");
+                    await stream.WriteAsync(Encoding.ASCII.GetBytes(head.Append("\r\n").ToString()), _stop.Token);
+                    await stream.WriteAsync(content, _stop.Token);
                 }
             }
             catch (Exception) when (_stop.IsCancellationRequested) { }

@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Text;
-using Bale.Core.Api.Models;
 using Bale.Core.Auth;
 using Bale.Core.Native;
 using Bale.Core.Profiles;

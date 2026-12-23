@@ -343,12 +343,11 @@ public class PlaybackStartTests
     [Fact]
     public async Task StartIsSingleAttemptIncludingAuthRejection()
     {
-        var stub = new StubHandler().Enqueue(Capabilities)
-            .Enqueue(HttpStatusCode.Unauthorized, """{"title":"Unauthorized","status":401}""");
-        using var client = Create(stub, refresh: true);
+        using var server = LoopbackApiServer.InOrder(Capabilities, new(401, """{"title":"Unauthorized","status":401}"""));
+        using var client = Create(server);
         await Assert.ThrowsAnyAsync<ApiException>(() => client.Playback.StartAsync(Start(), new Installation()));
-        Assert.Equal(2, stub.Requests.Count);
-        Assert.DoesNotContain(stub.Requests, request => request.RequestUri!.AbsolutePath.Contains("refresh"));
+        Assert.Equal(2, server.Requests.Length);
+        Assert.DoesNotContain(server.Requests, request => request.Path.Contains("refresh"));
     }
 
     [Theory]

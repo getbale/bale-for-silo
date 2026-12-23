@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::abi::bytes;
+use crate::account_calls;
 use crate::api::{Api, ApiError, Refusal, Stop};
 use crate::artwork_settings::{self, KnownContract};
 use crate::catalog::Page;
@@ -138,6 +139,18 @@ fn run(session: &ApiSession, start: &Start, stop: &Stop) -> Result<Answer, Faile
         "title.favorite" => plain(&title_calls::is_favorite(api, &arguments(start)?)?),
         "title.flag" => plain(&title_calls::set_flag(api, &arguments(start)?)?),
         "title.track_choice" => plain(&title_calls::choose_track(api, &arguments(start)?)?),
+        "session.refresh" => plain(&account_calls::session::refresh(api, &arguments(start)?)?),
+        "session.logout" => plain(&account_calls::session::logout(api)?),
+        "account.me" => plain(&account_calls::session::account(api)?),
+        "account.libraries" => plain(&account_calls::profiles::libraries(api)?),
+        "profiles.list" => plain(&account_calls::profiles::list(api)?),
+        "profiles.verify_pin" => plain(&account_calls::profiles::verify_pin(
+            api,
+            &arguments(start)?,
+        )?),
+        "profiles.create" => plain(&account_calls::profiles::create(api, &arguments(start)?)?),
+        "profiles.update" => plain(&account_calls::profiles::update(api, &arguments(start)?)?),
+        "profiles.delete" => plain(&account_calls::profiles::delete(api, &arguments(start)?)?),
         name => Err(broken(format!("unknown call {name}"))),
     }
 }
@@ -418,13 +431,20 @@ mod tests {
     #[test]
     fn wrong_arguments_are_named_without_their_values() {
         let server = TestServer::start(|_| Reply::ok(b"{}".to_vec()));
-        let start =
-            json!({ "call": "landing.home", "headers": [], "arguments": { "widths": "secret" } });
-        let message = "landing.home: the arguments don't fit this call";
-        assert_eq!(
-            call(&server.base, start, false),
-            (1, json!({ "error": "broken", "message": message }))
-        );
+        for (name, arguments) in [
+            ("landing.home", json!({ "widths": "secret" })),
+            ("session.refresh", json!({ "refresh_token": ["secret"] })),
+            ("profiles.verify_pin", json!({ "pin": "secret" })),
+            ("profiles.create", json!({ "body": { "pin": "secret" } })),
+            ("profiles.update", json!({ "id": 7, "body": "secret" })),
+        ] {
+            let start = json!({ "call": name, "headers": [], "arguments": arguments });
+            let message = format!("{name}: the arguments don't fit this call");
+            assert_eq!(
+                call(&server.base, start, false),
+                (1, json!({ "error": "broken", "message": message }))
+            );
+        }
         assert!(server.requests().is_empty());
     }
 

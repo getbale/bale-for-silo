@@ -83,7 +83,7 @@ public sealed class PasswordSignIn : IDisposable
                 config => config.Options.Add(new RetryHandlerOption { MaxRetry = 0 }), cancellationToken).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
             return string.IsNullOrWhiteSpace(tokens?.AccessToken) || string.IsNullOrWhiteSpace(tokens.RefreshToken)
-                ? new(null, "Login failed") : new(tokens, null);
+                ? new(null, "Login failed") : new(TokenPair.From(tokens), null);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (ApiException ex)

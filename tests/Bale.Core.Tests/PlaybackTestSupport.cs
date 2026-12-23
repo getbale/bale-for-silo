@@ -1,4 +1,4 @@
-using Bale.Core.Api.Models;
+using Bale.Core.Auth;
 using Bale.Core.Connection;
 using Bale.Core.Detail;
 using Bale.Core.Playback;
@@ -19,13 +19,18 @@ internal static class PlaybackTestSupport
          "outcome":"playable","session_id":"session"}
         """;
 
-    public static SiloClient Create(HttpMessageHandler transport, string profile = "profile", string account = "account",
-        bool refresh = false)
+    public static SiloClient Create(HttpMessageHandler transport, string profile = "profile", string account = "account") =>
+        SignedIn(new SiloClient(new Uri("https://silo.example.com"), Identity, transport), profile, account, refreshToken: null);
+
+    /// <summary>With a login that can be renewed. Rust asks for that, so a stub would never see the request.</summary>
+    public static SiloClient Create(LoopbackApiServer server) =>
+        SignedIn(new SiloClient(server.Uri, Identity), "profile", "account", "test-refresh");
+
+    private static SiloClient SignedIn(SiloClient client, string profile, string account, string? refreshToken)
     {
-        var client = new SiloClient(new Uri("https://silo.example.com"), Identity, transport);
         client.SignIn(new TokenPair
         {
-            AccessToken = "test-access", RefreshToken = refresh ? "test-refresh" : null, ExpiresIn = 3600,
+            AccessToken = "test-access", RefreshToken = refreshToken, ExpiresIn = 3600,
             User = new Account { Id = account },
         }, profileId: profile, profileToken: "test-profile-proof");
         return client;

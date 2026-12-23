@@ -1,6 +1,4 @@
 using System.Collections.Concurrent;
-using System.Net;
-using System.Text;
 using System.Text.Json;
 using Bale.Core.Connection;
 
@@ -8,7 +6,7 @@ namespace Bale.Core.Tests;
 
 public class AccountProfilesRefresherTests
 {
-    private const string Unauthorized = """{"title":"Unauthorized","status":401}""";
+    private static readonly LoopbackApiAnswer Unauthorized = new(401, """{"title":"Unauthorized","status":401}""");
 
     private sealed class Storage : ISavedServerStorage
     {
@@ -32,52 +30,51 @@ public class AccountProfilesRefresherTests
 
     /// <summary>
     /// A fake Silo per access token: <see cref="Profiles"/> answers the profile list, a token missing there gets 401,
-    /// and a refresh succeeds only for a refresh token in <see cref="Refreshes"/>.
+    /// and a refresh succeeds only for a refresh token in <see cref="Refreshes"/>. Each saved server is one on this machine
+    /// (<see cref="At"/>).
     /// </summary>
-    private sealed class Server : HttpMessageHandler
+    private sealed class Server : IDisposable
     {
+        private readonly ConcurrentDictionary<string, LoopbackApiServer> _hosts = new();
         public readonly ConcurrentDictionary<string, int> Profiles = new();
         public readonly ConcurrentDictionary<string, string> Refreshes = new();
         public readonly ConcurrentQueue<(string Host, string Path, string? Bearer)> Requests = new();
         public HashSet<string> Unreachable { get; } = [];
         public TaskCompletionSource? Gate;
 
-        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        /// <summary>The server that stands in for the one at <paramref name="url"/>.</summary>
+        public Uri At(Uri url) => _hosts.GetOrAdd(url.Host, host => LoopbackApiServer.Of(request => AnswerAsync(host, request))).Uri;
+
+        private async Task<LoopbackApiAnswer?> AnswerAsync(string host, LoopbackApiRequest request)
         {
-            var bearer = request.Headers.Authorization?.Parameter;
-            Requests.Enqueue((request.RequestUri!.Host, request.RequestUri.AbsolutePath, bearer));
-            if (Gate is { } gate) await gate.Task.WaitAsync(cancellationToken);
-            if (Unreachable.Contains(request.RequestUri.Host)) throw new HttpRequestException("No route to host.");
-            if (request.RequestUri.AbsolutePath.EndsWith("/auth/refresh", StringComparison.Ordinal))
+            Requests.Enqueue((host, request.Path, request.Bearer));
+            if (Gate is { } gate) await gate.Task;
+            if (Unreachable.Contains(host)) return LoopbackApiAnswer.Lost;
+            if (request.Path.EndsWith("/auth/refresh", StringComparison.Ordinal))
             {
-                var body = await request.Content!.ReadAsStringAsync(cancellationToken);
-                var token = JsonDocument.Parse(body).RootElement.GetProperty("refresh_token").GetString()!;
+                var token = JsonDocument.Parse(request.Body).RootElement.GetProperty("refresh_token").GetString()!;
                 return Refreshes.TryGetValue(token, out var access)
-                    ? Json(HttpStatusCode.OK, $$"""{"access_token":"{{access}}","refresh_token":"{{token}}-next","expires_in":3600}""", request)
-                    : Json(HttpStatusCode.Unauthorized, Unauthorized, request);
+                    ? $$"""{"access_token":"{{access}}","refresh_token":"{{token}}-next","expires_in":3600}""" : Unauthorized;
             }
-            if (bearer is not null && Profiles.TryGetValue(bearer, out var count))
-            {
-                var items = string.Join(",", Enumerable.Range(0, count).Select(i => $$"""{"id":"p{{i}}"}"""));
-                return Json(HttpStatusCode.OK, $$"""{"items":[{{items}}]}""", request);
-            }
-            return Json(HttpStatusCode.Unauthorized, Unauthorized, request);
+            if (request.Bearer is not { } bearer || !Profiles.TryGetValue(bearer, out var count)) return Unauthorized;
+            return $$"""{"items":[{{string.Join(",", Enumerable.Range(0, count).Select(i => $$"""{"id":"p{{i}}"}"""))}}]}""";
         }
 
-        private static HttpResponseMessage Json(HttpStatusCode status, string json, HttpRequestMessage request) => new(status)
+        public void Dispose()
         {
-            RequestMessage = request,
-            Content = new StringContent(json, Encoding.UTF8, (int)status >= 400 ? "application/problem+json" : "application/json"),
-        };
+            foreach (var host in _hosts.Values) host.Dispose();
+        }
     }
 
     private sealed record Fixture(SavedServerRegistry Registry, Vault Vault, Server Server, SavedAccount Alex, SavedAccount Sam,
-        SavedAccount Robin, SavedAccount Kim)
+        SavedAccount Robin, SavedAccount Kim) : IDisposable
     {
         public AccountProfilesRefresher Refresher() => new(Registry, AccountProfilesRefresher.FromSavedSessions(Registry, Vault,
-            url => new SiloClient(url, new ClientIdentity("d", "Test Xbox", "xbox", "Bale"), Server)));
+            url => new SiloClient(Server.At(url), new ClientIdentity("d", "Test Xbox", "xbox", "Bale"))));
 
         public SavedAccount Get(SavedAccount account) => Registry.Snapshot.Accounts.Single(a => a.Id == account.Id);
+
+        public void Dispose() => Server.Dispose();
     }
 
     /// <summary>
@@ -119,7 +116,7 @@ public class AccountProfilesRefresherTests
     [Fact]
     public async Task RefreshesEverySignedInAccountWithItsOwnTokensAndSkipsSignInAgain()
     {
-        var f = Create();
+        using var f = Create();
         Assert.Equal(f.Alex.Id, f.Registry.ActiveAccount!.Id);
 
         var changed = await f.Refresher().RefreshAllAsync();
@@ -146,7 +143,7 @@ public class AccountProfilesRefresherTests
     [Fact]
     public async Task UnreachableServersAndRefusedSessionsKeepTheirCountAndAreNeverSignedOut()
     {
-        var f = Create();
+        using var f = Create();
         f.Server.Unreachable.Add("cabin.example.com");
         f.Server.Profiles.TryRemove("at-sam", out _); // sam's access token is refused and so is the refresh.
         var before = f.Registry.Snapshot;
@@ -168,7 +165,7 @@ public class AccountProfilesRefresherTests
     [Fact]
     public async Task AnExpiredAccessTokenRefreshesIntoThatAccountsOwnSlot()
     {
-        var f = Create();
+        using var f = Create();
         f.Registry.UpdateAccount(f.Sam.Id, a => a with { AccessTokenExpiresAt = DateTimeOffset.UtcNow.AddMinutes(-5) });
         f.Server.Profiles.TryRemove("at-sam", out _);
         f.Server.Refreshes["rt-sam"] = "at-sam-2";
@@ -186,7 +183,7 @@ public class AccountProfilesRefresherTests
     [Fact]
     public async Task TheOpenAccountsSlotBelongsToTheLiveSession()
     {
-        var f = Create();
+        using var f = Create();
         f.Registry.UpdateAccount(f.Alex.Id, a => a with { AccessTokenExpiresAt = DateTimeOffset.UtcNow.AddMinutes(-5) });
         f.Server.Profiles.TryRemove("at-alex", out _);
         f.Server.Refreshes["rt-alex"] = "at-alex-2";
@@ -202,7 +199,7 @@ public class AccountProfilesRefresherTests
     [Fact]
     public async Task RotatedTokensNeverOverwriteASlotThatChangedOrAnAccountThatLeft()
     {
-        var f = Create();
+        using var f = Create();
         foreach (var account in new[] { f.Sam, f.Kim })
         {
             f.Registry.UpdateAccount(account.Id, a => a with { AccessTokenExpiresAt = DateTimeOffset.UtcNow.AddMinutes(-5) });
@@ -236,10 +233,10 @@ public class AccountProfilesRefresherTests
         vault.Slots[http.CredentialKey] = ("rt", "at");
         registry.AddAndActivate(new Uri("https://example.com"));
         registry.AdoptSignIn("u2", "sam"); // no vault slot
-        var server = new Server();
+        using var server = new Server();
         server.Profiles["at"] = 2;
         var refresher = new AccountProfilesRefresher(registry, AccountProfilesRefresher.FromSavedSessions(registry, vault,
-            url => new SiloClient(url, new ClientIdentity("d", "Test Xbox", "xbox", "Bale"), server)));
+            url => new SiloClient(server.At(url), new ClientIdentity("d", "Test Xbox", "xbox", "Bale"))));
 
         Assert.Empty(await refresher.RefreshAllAsync());
         Assert.Empty(server.Requests);
@@ -252,7 +249,7 @@ public class AccountProfilesRefresherTests
     [Fact]
     public async Task ACancelledRefreshRecordsNothing()
     {
-        var f = Create();
+        using var f = Create();
         f.Server.Gate = new TaskCompletionSource();
         using var cancel = new CancellationTokenSource();
         var refresh = f.Refresher().RefreshAllAsync(cancel.Token);

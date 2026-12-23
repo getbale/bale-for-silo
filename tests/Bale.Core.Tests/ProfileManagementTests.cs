@@ -1,8 +1,9 @@
 using System.Net;
 using System.Text.Json;
-using Bale.Core.Api.Models;
+using Bale.Core.Auth;
 using Bale.Core.Connection;
 using Bale.Core.Profiles;
+using Problem = Bale.Core.Api.Models.Problem;
 
 namespace Bale.Core.Tests;
 
@@ -12,9 +13,9 @@ public class ProfileManagementTests
     private const string Stale = """{"type":"https://siloserver.org/docs/api/v2/problems/profile_verification_required","title":"Verify profile","status":403,"detail":"Verify again"}""";
     private const string Saved = """{"id":"child","name":"Kids","has_pin":false,"is_child":true}""";
 
-    private static SiloClient Create(StubHandler stub)
+    private static SiloClient Create(LoopbackApiServer server)
     {
-        var client = new SiloClient(new Uri("https://media.example.com/"), new ClientIdentity("d", "Test Xbox", "xbox", "Bale"), stub);
+        var client = new SiloClient(server.Uri, new ClientIdentity("d", "Test Xbox", "xbox", "Bale"));
         client.RestoreSession("refresh", "access", DateTimeOffset.UtcNow.AddHours(1), "viewer", "viewer-proof");
         return client;
     }
@@ -64,18 +65,18 @@ public class ProfileManagementTests
     [Fact]
     public async Task ManagerHeadersReplaceTheViewerButNeverChangeItsSelection()
     {
-        var stub = new StubHandler().Enqueue(HttpStatusCode.Created, Saved).Enqueue(Saved).Enqueue("""{"items":[]}""");
-        using var client = Create(stub);
+        using var server = LoopbackApiServer.InOrder(new(201, Saved), Saved, """{"items":[]}""");
+        using var client = Create(server);
         client.Profiles.Management.Begin(Primary, "manager-proof");
         await client.Profiles.CreateAsync(new ProfileForm { Name = "Kids" }.BuildCreate());
         await client.Profiles.UpdateAsync("child", new ProfileForm(new Profile { Id = "child", Name = "Kids" }).BuildUpdate());
         await client.GetProfilesAsync();
-        Assert.Equal("primary", stub.Requests[0].Headers.GetValues("X-Profile-Id").Single());
-        Assert.Equal("manager-proof", stub.Requests[1].Headers.GetValues("X-Profile-Token").Single());
-        Assert.Equal(HttpMethod.Patch, stub.Requests[1].Method);
+        Assert.Equal("primary", server.Requests[0].Headers["X-Profile-Id"]);
+        Assert.Equal("manager-proof", server.Requests[1].Headers["X-Profile-Token"]);
+        Assert.Equal("PATCH", server.Requests[1].Method);
         // Apple b5c73e3a: the account's list names no profile but keeps the viewer's PIN proof.
-        Assert.False(stub.Requests[2].Headers.Contains("X-Profile-Id"));
-        Assert.Equal("viewer-proof", stub.Requests[2].Headers.GetValues("X-Profile-Token").Single());
+        Assert.False(server.Requests[2].Headers.ContainsKey("X-Profile-Id"));
+        Assert.Equal("viewer-proof", server.Requests[2].Headers["X-Profile-Token"]);
         Assert.Equal("viewer", client.ProfileId);
         Assert.Equal("viewer-proof", client.ProfileToken);
     }
@@ -83,14 +84,14 @@ public class ProfileManagementTests
     [Fact]
     public async Task ExplicitPinAndRatingClearsAreNullOnV2NotEmptyOrOmitted()
     {
-        var stub = new StubHandler().Enqueue(Saved);
-        using var client = Create(stub);
+        using var server = LoopbackApiServer.InOrder(Saved);
+        using var client = Create(server);
         client.Profiles.Management.Begin(Primary, "proof");
         var form = new ProfileForm(new Profile { Id = "child", Name = "Kids", HasPin = true, MaxContentRating = "PG" });
         form.TogglePin(false);
         form.Access = form.Access.WithRating(null);
         await client.Profiles.UpdateAsync("child", form.BuildUpdate());
-        using var json = JsonDocument.Parse(stub.RequestBodies[0]!);
+        using var json = JsonDocument.Parse(server.Requests[0].Body);
         Assert.Equal(JsonValueKind.Null, json.RootElement.GetProperty("pin").ValueKind);
         Assert.Equal(JsonValueKind.Null, json.RootElement.GetProperty("max_content_rating").ValueKind);
         Assert.False(json.RootElement.TryGetProperty("allowed_library_ids", out _));
@@ -101,15 +102,15 @@ public class ProfileManagementTests
     [Fact]
     public async Task UnchangedPinIsAbsentAndNewPinIsAString()
     {
-        var stub = new StubHandler().Enqueue(Saved).Enqueue(Saved);
-        using var client = Create(stub);
+        using var server = LoopbackApiServer.InOrder(Saved, Saved);
+        using var client = Create(server);
         client.Profiles.Management.Begin(Primary, "proof");
         var form = new ProfileForm(new Profile { Id = "child", Name = "Kids", HasPin = true });
         await client.Profiles.UpdateAsync("child", form.BuildUpdate());
         form.ConfirmPin("9876");
         await client.Profiles.UpdateAsync("child", form.BuildUpdate());
-        using var first = JsonDocument.Parse(stub.RequestBodies[0]!);
-        using var second = JsonDocument.Parse(stub.RequestBodies[1]!);
+        using var first = JsonDocument.Parse(server.Requests[0].Body);
+        using var second = JsonDocument.Parse(server.Requests[1].Body);
         Assert.False(first.RootElement.TryGetProperty("pin", out _));
         Assert.Equal("9876", second.RootElement.GetProperty("pin").GetString());
     }
@@ -117,16 +118,17 @@ public class ProfileManagementTests
     [Fact]
     public async Task LibraryAndPinRequestsHaveNoProfileHeadersEvenWithAStaleViewer()
     {
-        var stub = new StubHandler().Enqueue("""{"items":[{"id":"b","sort_order":2},{"id":"a","sort_order":1}]}""")
-            .Enqueue("""{"valid":true,"profile_token":"primary-proof"}""");
-        using var client = Create(stub);
+        using var server = LoopbackApiServer.InOrder("""{"items":[{"id":"b","sort_order":2},{"id":"a","sort_order":1}]}""",
+            """{"valid":true,"profile_token":"primary-proof"}""");
+        using var client = Create(server);
         Assert.Equal(new[] { "a", "b" }, (await client.Profiles.ListLibrariesAsync()).Select(library => library.Id));
         Assert.Equal("primary-proof", await client.Profiles.VerifyPinAsync("primary", "1234"));
-        Assert.All(stub.Requests, request =>
+        Assert.Equal(2, server.Requests.Length);
+        Assert.All(server.Requests, request =>
         {
-            Assert.False(request.Headers.Contains("X-Profile-Id"));
-            Assert.False(request.Headers.Contains("X-Profile-Token"));
-            Assert.Equal("Bearer access", request.Headers.Authorization!.ToString());
+            Assert.False(request.Headers.ContainsKey("X-Profile-Id"));
+            Assert.False(request.Headers.ContainsKey("X-Profile-Token"));
+            Assert.Equal("Bearer access", request.Headers["Authorization"]);
         });
         Assert.Equal("viewer", client.ProfileId);
     }
@@ -134,23 +136,21 @@ public class ProfileManagementTests
     [Fact]
     public async Task ManagerOverrideSurvivesACentralBearerRefresh()
     {
-        var stub = new StubHandler().Enqueue(HttpStatusCode.Unauthorized, """{"status":401,"title":"Unauthorized"}""")
-            .Enqueue("""{"access_token":"fresh-access","refresh_token":"fresh-refresh","expires_in":3600}""")
-            .Enqueue(Saved);
-        using var client = Create(stub);
+        using var server = LoopbackApiServer.InOrder(new(401, """{"status":401,"title":"Unauthorized"}"""),
+            """{"access_token":"fresh-access","refresh_token":"fresh-refresh","expires_in":3600}""", Saved);
+        using var client = Create(server);
         client.Profiles.Management.Begin(Primary, "proof");
         await client.Profiles.UpdateAsync("child", new ProfilePatch { Name = "Kids" });
-        Assert.Equal("Bearer fresh-access", stub.Requests[2].Headers.Authorization!.ToString());
-        Assert.Equal("primary", stub.Requests[2].Headers.GetValues("X-Profile-Id").Single());
-        Assert.Equal("proof", stub.Requests[2].Headers.GetValues("X-Profile-Token").Single());
+        Assert.Equal("Bearer fresh-access", server.Requests[2].Headers["Authorization"]);
+        Assert.Equal("primary", server.Requests[2].Headers["X-Profile-Id"]);
+        Assert.Equal("proof", server.Requests[2].Headers["X-Profile-Token"]);
     }
 
     [Fact]
     public async Task StaleManagerReasksWrongPinThenRetriesTheRefusedWriteOnce()
     {
-        var stub = new StubHandler().Enqueue(HttpStatusCode.Forbidden, Stale)
-            .Enqueue("""{"valid":false}""").Enqueue("""{"valid":true,"profile_token":"fresh"}""").Enqueue(Saved);
-        using var client = Create(stub);
+        using var server = LoopbackApiServer.InOrder(new(403, Stale), """{"valid":false}""", """{"valid":true,"profile_token":"fresh"}""", Saved);
+        using var client = Create(server);
         var session = client.Profiles.Management;
         session.Begin(Primary, "old");
         var prompted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -163,16 +163,16 @@ public class ProfileManagementTests
         Assert.Equal("child", (await save).Id);
         Assert.Null(session.Reverify);
         Assert.True(session.IsActive);
-        Assert.Equal("fresh", stub.Requests.Last().Headers.GetValues("X-Profile-Token").Single());
-        Assert.Equal(stub.RequestBodies[0], stub.RequestBodies[3]);
+        Assert.Equal("fresh", server.Requests.Last().Headers["X-Profile-Token"]);
+        Assert.Equal(server.Requests[0].Body, server.Requests[3].Body);
         Assert.Equal("viewer", client.ProfileId);
     }
 
     [Fact]
     public async Task CancelReverificationEndsManageModeWithoutASecondWrite()
     {
-        var stub = new StubHandler().Enqueue(HttpStatusCode.Forbidden, Stale);
-        using var client = Create(stub);
+        using var server = LoopbackApiServer.InOrder(new LoopbackApiAnswer(403, Stale));
+        using var client = Create(server);
         var session = client.Profiles.Management;
         session.Begin(Primary, "old");
         var prompted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -182,7 +182,7 @@ public class ProfileManagementTests
         session.End();
         await Assert.ThrowsAsync<InvalidOperationException>(() => save);
         Assert.False(session.IsActive);
-        Assert.Single(stub.Requests);
+        Assert.Single(server.Requests);
     }
 
     [Theory]
@@ -190,40 +190,42 @@ public class ProfileManagementTests
     [InlineData(HttpStatusCode.ServiceUnavailable)]
     public async Task OtherFailuresAreNotReplayedOrReverified(HttpStatusCode status)
     {
-        var stub = new StubHandler().Enqueue(status, """{"status":403,"type":"https://siloserver.org/docs/api/v2/problems/forbidden","detail":"Not allowed"}""");
-        using var client = Create(stub);
+        using var server = LoopbackApiServer.InOrder(new LoopbackApiAnswer((int)status,
+            """{"status":403,"type":"https://siloserver.org/docs/api/v2/problems/forbidden","detail":"Not allowed"}"""));
+        using var client = Create(server);
         client.Profiles.Management.Begin(Primary, "proof");
         var error = await Assert.ThrowsAsync<Problem>(() => client.Profiles.CreateAsync(new ProfileCreate { Name = "Kids" }));
         Assert.Equal("Not allowed", ProfileRepository.ErrorMessage(error, "Failed"));
         Assert.Equal("Failed", ProfileRepository.ErrorMessage(new InvalidDataException("private response details"), "Failed"));
         Assert.Null(client.Profiles.Management.Reverify);
-        Assert.Single(stub.Requests);
+        Assert.Single(server.Requests);
     }
 
     [Fact]
     public async Task DeletingTheSelectedProfileClearsOnlySelectionBeforeTheNextRead()
     {
-        var stub = new StubHandler().Enqueue(HttpStatusCode.NoContent, "").Enqueue("""{"items":[]}""");
-        using var client = Create(stub);
+        using var server = LoopbackApiServer.InOrder(new(204), """{"items":[]}""");
+        using var client = Create(server);
         client.Profiles.Management.Begin(Primary, "proof");
         await client.Profiles.DeleteAsync("viewer");
         Assert.Null(client.ProfileId);
         Assert.Null(client.ProfileToken);
         Assert.True(client.Profiles.Management.IsActive);
         await client.GetProfilesAsync();
-        Assert.False(stub.Requests[1].Headers.Contains("X-Profile-Id"));
+        Assert.Equal("DELETE /api/v2/profiles/viewer", $"{server.Requests[0].Method} {server.Requests[0].Target}");
+        Assert.False(server.Requests[1].Headers.ContainsKey("X-Profile-Id"));
     }
 
     [Fact]
     public async Task AccountReplacementDropsManageProofBeforeAnyWrite()
     {
-        var stub = new StubHandler();
-        using var client = Create(stub);
+        using var server = LoopbackApiServer.InOrder();
+        using var client = Create(server);
         client.Profiles.Management.Begin(Primary, "proof");
         client.SignIn(new TokenPair { AccessToken = "new-account", RefreshToken = "new-refresh" });
         Assert.False(client.Profiles.Management.IsActive);
         await Assert.ThrowsAsync<InvalidOperationException>(() => client.Profiles.CreateAsync(new ProfileCreate { Name = "Kids" }));
-        Assert.Empty(stub.Requests);
+        Assert.Empty(server.Requests);
     }
 
     [Fact]
@@ -251,15 +253,16 @@ public class ProfileManagementTests
     {
         // TvProfilePasswordChangeTest.kt: the 403 password_change_required problem, in v2's problem shape
         // (internal/apiv2 renders the middleware's refusal so), and the max_profiles a list carries.
-        var problem = new StubHandler().Enqueue(HttpStatusCode.Forbidden,
-            """{"type":"https://siloserver.org/docs/api/v2/problems/password_change_required","title":"Password change required","status":403}""");
-        var error = await Assert.ThrowsAnyAsync<Exception>(() => Create(problem).Profiles.ListAsync());
+        using var server = LoopbackApiServer.InOrder(
+            new(403, """{"type":"https://siloserver.org/docs/api/v2/problems/password_change_required","title":"Password change required","status":403}"""),
+            """{"items":[{"id":"a"}],"max_profiles":1}""");
+        using var client = Create(server);
+        var error = await Assert.ThrowsAnyAsync<Exception>(() => client.Profiles.ListAsync());
         Assert.True(ProfileRepository.IsPasswordChangeRequired(error));
         Assert.Equal(ProfileRepository.PasswordChangeRequiredMessage, ProfileRepository.ErrorMessage(error, "fallback"));
         Assert.False(ProfileRepository.IsPasswordChangeRequired(new Problem { Type = "https://siloserver.org/docs/api/v2/problems/forbidden" }));
 
-        var listed = Create(new StubHandler().Enqueue("""{"items":[{"id":"a"}],"max_profiles":1}""")).Profiles;
-        Assert.Single(await listed.ListAsync());
-        Assert.Equal(1, listed.MaxProfiles);
+        Assert.Single(await client.Profiles.ListAsync());
+        Assert.Equal(1, client.Profiles.MaxProfiles);
     }
 }

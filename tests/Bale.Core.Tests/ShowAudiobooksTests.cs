@@ -4,6 +4,7 @@ using Bale.Core.Browse;
 using Bale.Core.Connection;
 using Bale.Core.People;
 using Bale.Core.Settings;
+using UserLibrary = Bale.Core.Profiles.UserLibrary;
 
 namespace Bale.Core.Tests;
 

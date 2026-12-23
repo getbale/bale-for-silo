@@ -1,6 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
-using Bale.Core.Api.Models;
+using Bale.Core.Auth;
 using Bale.Core.Playback;
 
 namespace Bale.Core.Tests;

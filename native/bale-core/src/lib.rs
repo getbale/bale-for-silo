@@ -41,6 +41,7 @@ pub mod abi_start_budget;
 pub mod abi_stream;
 pub mod abi_subtitle_stage;
 pub mod abi_throughput;
+mod account_calls;
 mod api;
 mod artwork_settings;
 pub mod audio_selection;

@@ -1,6 +1,4 @@
-using Bale.Core.Api.Models;
 using Bale.Core.Native;
-using Microsoft.Kiota.Abstractions.Serialization;
 
 namespace Bale.Core.Profiles;
 
@@ -147,18 +145,5 @@ public sealed class ProfileForm
             QualityPreference = QualityPreference,
             SubtitleMode = SubtitleMode,
         };
-    }
-}
-
-/// <summary>ProfileApi.kt toProfileUpdate: preserve omission versus an explicit v2 PATCH null without editing generated models.</summary>
-public sealed class ProfilePatch : ProfileUpdate
-{
-    public bool ClearPin { get; init; }
-    public bool ClearRating { get; init; }
-    public override void Serialize(ISerializationWriter writer)
-    {
-        base.Serialize(writer);
-        if (ClearPin) writer.WriteNullValue("pin");
-        if (ClearRating) writer.WriteNullValue("max_content_rating");
     }
 }

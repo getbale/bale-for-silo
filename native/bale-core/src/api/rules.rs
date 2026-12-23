@@ -141,7 +141,10 @@ mod tests {
                     let sent = server.requests().len() - before;
                     assert_eq!(sent, count, "{method} {path} {rules:?}");
                     match answer {
-                        Ok(answer) => assert_eq!(Some(answer.response.status), status),
+                        Ok(answer) => {
+                            assert_eq!(Some(answer.response.status), status);
+                            assert_eq!(answer.stayed_busy, count > 1);
+                        }
                         Err(error) => {
                             assert!(matches!(error, ApiError::NoAnswer(Failure::Lost)));
                             assert_eq!(status, None);

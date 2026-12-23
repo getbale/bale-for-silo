@@ -118,7 +118,7 @@ public sealed class DeviceLoginFlow
             switch (poll.Status)
             {
                 case DeviceLoginPoll_status.Approved when poll.Tokens is not null:
-                    return new DeviceLoginResult(DeviceLoginOutcome.Approved, poll.Tokens, NullIfEmpty(poll.ProfileId), NullIfEmpty(poll.ProfileToken));
+                    return new DeviceLoginResult(DeviceLoginOutcome.Approved, TokenPair.From(poll.Tokens), NullIfEmpty(poll.ProfileId), NullIfEmpty(poll.ProfileToken));
                 case DeviceLoginPoll_status.Denied:
                     return new DeviceLoginResult(DeviceLoginOutcome.Denied);
                 case DeviceLoginPoll_status.Canceled:
