@@ -142,6 +142,23 @@ public class PlaybackReplanSeekTests
     }
 
     [Fact]
+    public async Task UntilItsFirstPictureAStreamThatOpensAtItsPlaceIsWhereItWasToStart()
+    {
+        using var fixture = await Fixture.CreateAsync();
+        var player = fixture.Player;
+        // The player's clock reads 0 until the first picture sets it.
+        player.OpenSession = (_, _) => new(0) { CanSeek = true, CompleteVod = true };
+        var requested = await player.BeginReplanAsync();
+        player.Skip(forward: true);
+        Assert.Equal(32, await player.MountReplanAsync(Original(), requested), 6);
+        player.SetMountReadiness(opened: true, started: false, opensAtStart: true);
+        // Whoever leaves now has seen the title up to here, not up to its beginning.
+        Assert.Equal(32, player.Source, 6);
+        player.SetMountReadiness(opened: true, started: true, opensAtStart: true);
+        Assert.Equal(0, player.Source, 6);
+    }
+
+    [Fact]
     public async Task ADebugSeekDuringAChangeIsKeptNotRefused()
     {
         using var fixture = await Fixture.CreateAsync();

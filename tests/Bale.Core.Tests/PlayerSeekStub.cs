@@ -52,6 +52,7 @@ namespace Bale.Xbox
             public MediaPlayer Player { get; }
             public bool Opened { get; set; } = true;
             public bool Started { get; set; } = true;
+            public bool OpensAtStart { get; set; }
             public bool FailureQueued { get; } = false;
             public CancellationTokenSource Cancellation { get; } = new();
             public CancellationToken Token { get; }
@@ -89,10 +90,11 @@ namespace Bale.Xbox
         internal bool IsSeeking => _seeking;
         internal SemaphoreSlim Lifecycle => _lifecycle;
         internal int StateUpdates { get; private set; }
-        internal void SetMountReadiness(bool opened, bool started)
+        internal void SetMountReadiness(bool opened, bool started, bool opensAtStart = false)
         {
             _attempt.Media!.Opened = opened;
             _attempt.Media.Started = started;
+            _attempt.Media.OpensAtStart = opensAtStart;
         }
         internal void Unmount() => DisposeMount(_attempt);
         internal void UseDebugFileSession() => _attempt.DebugUrl = new(new("https://example.invalid/clip.mp4"), null);

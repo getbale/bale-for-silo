@@ -32,8 +32,10 @@ public sealed partial class PlayerPage
             // where the title is, for Up Next, the server's progress and the final report, as at the stream's own end.
             if (attempt.EndedAt is { } ended) attempt.Position = ended;
             // After a failed range read the player runs on to a false end of file (PlaybackTransportStall): keep the
-            // position where the stream gave up, for the recovery, Retry and the server's progress.
+            // position where the stream gave up, for the recovery, Retry and the server's progress. A source that opens
+            // where the mount plays puts the player's clock there with its first picture: until then the planned start counts.
             else if (attempt.Media is { Opened: true, Player: { } player } media && !StreamGaveUp(media)
+                && (media.Started || !media.OpensAtStart)
                 && media.Transport.Timeline.SourceForPlayer(player.PlaybackSession.Position.TotalSeconds) is { } source)
                 attempt.Position = source;
         }

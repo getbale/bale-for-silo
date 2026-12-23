@@ -82,7 +82,7 @@ public sealed class PlaybackStartWindowTests
     }
 
     private static MediaSourceConfig Configured(string video) =>
-        FfmpegSource.Configuration(new(true, video == "av1", null, null, null, video, null));
+        FfmpegSource.Configuration(new(true, video == "av1", video, "aac", 0, 1920, 1080));
 
     private static string Page(string file) =>
         File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "xbox-src", file)).ReplaceLineEndings("\n");
