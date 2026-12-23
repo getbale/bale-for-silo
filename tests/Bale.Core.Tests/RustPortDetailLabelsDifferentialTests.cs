@@ -180,7 +180,7 @@ public class RustPortDetailLabelsDifferentialTests
             Assert.Equal(compact, PlaybackFormatting.VersionCompactLabel(version));
             Assert.Equal(Original.PlaybackFormatting.VersionShortLabel(version), PlaybackFormatting.VersionShortLabel(version));
             Assert.Equal(Original.PlaybackFormatting.VersionDetailLabel(version), PlaybackFormatting.VersionDetailLabel(version));
-            Assert.Equal(Original.LayoutV2Editorial.Quality(version), LayoutV2Editorial.Quality(version));
+            Assert.Equal(Original.LayoutV2Editorial.Quality(version), BaleCoreDetailLabels.Version(version).Quality);
             seen.UnionWith(compact.Split(" · "));
             seen.Add(Original.LayoutV2Editorial.Quality(version));
         }

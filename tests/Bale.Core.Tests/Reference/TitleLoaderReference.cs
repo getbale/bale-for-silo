@@ -9,7 +9,7 @@ using Microsoft.Kiota.Abstractions;
 
 namespace Bale.Core.Tests.Reference;
 
-internal sealed class TitleLoaderReference(SiloApiClient api, BrowseFeed browse, int backdropWidth = 1920)
+internal sealed partial class TitleLoaderReference(SiloApiClient api, BrowseFeed browse, int backdropWidth = 1920)
 {
     private const int LogoWidth = 650;
     private const int PhotoWidth = 200;

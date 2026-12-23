@@ -36,7 +36,7 @@ internal sealed class LandingLoaderReference(SiloApiClient api, BrowseFeed feed,
         // TvMainShell.kt: Home shows a server collection only once the libraries TV shows are known.
         var libraries = sections.Where(LandingRowsReference.IsCollectionRow).SelectMany(LandingRowsReference.OpenableCards)
             .Any(card => card.Source == SectionCollectionCard_source.Library)
-            ? (await feed.ShownLibrariesAsync(cancellationToken).ConfigureAwait(false))?.Keys.ToHashSet(StringComparer.Ordinal) : null;
+            ? (await CollectionRowsReference.ShownLibrariesAsync(api, cancellationToken).ConfigureAwait(false))?.Keys.ToHashSet(StringComparer.Ordinal) : null;
 
         var showTitleArt = true;
         var episodeImages = EpisodeImagePreference.Unknown;

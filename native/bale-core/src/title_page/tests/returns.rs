@@ -309,6 +309,22 @@ fn a_finished_episode_without_a_known_next_one_is_looked_up() {
 }
 
 #[test]
+fn after_a_finished_special_comes_the_first_season_and_specials_come_after_none() {
+    let mut server = Server::series(&[2, 2]);
+    let specials = json!({ "season_number": 0, "episode_count": 1, "content_id": "season-0" });
+    let seasons = server.0.get_mut("seasons").unwrap();
+    seasons["items"].as_array_mut().unwrap().push(specials);
+    let special = json!({ "content_id": "0.1", "episode_number": 1, "title": "Episode 0.1" });
+    server.put("episodes 0", json!({ "items": [special] }));
+    let mut page = Driven::opened(server, "s", "series");
+    page.on_episode("0.1");
+    page.leave_and_return(true, finished("0.1", "0.1"));
+    assert_eq!(page.play(), "Play S01E01");
+    page.leave_and_return(true, finished("1.1", "2.2"));
+    assert_eq!(page.play(), "Play S02E02");
+}
+
+#[test]
 fn a_look_up_goes_on_when_the_viewer_leaves_and_comes_back() {
     let mut page = looking_up();
     page.answer("episodes 6");
@@ -470,6 +486,36 @@ fn start_over_gets_focus_back_when_its_episode_is_here() {
     page.answer_all();
     page.draw_again();
     assert_eq!(page.focus(), "play");
+}
+
+#[test]
+fn a_return_from_the_whole_collection_goes_back_to_explore_all() {
+    let row = |collection: Value, cards: &[&str]| {
+        let cards: Vec<Value> = cards.iter().map(|id| driven::movie_card(id)).collect();
+        let facts = json!({ "title": "The set", "collection": collection, "library_types": {} });
+        json!({ "facts": facts, "cards": cards })
+    };
+    let collection = json!({ "content_id": "c", "type": "collection" });
+    let mut server = Server::series(&[2]);
+    server.put("collections", row(collection.clone(), &["a"]));
+    let mut page = Driven::opened(server, "s", "series");
+    let explore = "\0collections-explore-all";
+    page.on_card("collections", explore, 1);
+    // It is the last card, also when there are more titles now.
+    page.server
+        .put("collections", row(collection, &["a", "b", "c"]));
+    page.leave_and_return(false, Value::Null);
+    assert_eq!(page.cards("collections"), names(&["a", explore]));
+    assert_eq!(page.focus(), format!("collections {explore}"));
+    page.answer("collections");
+    assert_eq!(page.cards("collections"), names(&["a", "b", "c", explore]));
+    assert_eq!(page.focus(), format!("collections {explore}"));
+    // The title is in several collections now, which have no such card.
+    page.server
+        .put("collections", row(Value::Null, &["one", "other"]));
+    page.leave_and_return(false, Value::Null);
+    page.answer("collections");
+    assert_eq!(page.focus(), "collections other");
 }
 
 #[test]

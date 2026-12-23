@@ -221,7 +221,7 @@ public class PlaybackUpNextTests
     }
 
     [Fact]
-    public async Task PM_Series_5_FinishedBeforeUpNextRead_CrossesSeasonsAndNeverReturnsToSpecials()
+    public void PM_Series_5_FinishedBeforeUpNextReadLeavesTheNextOneToTheSeriesPage()
     {
         var state = new PlaybackUpNextState();
         state.NoteCredits(995, 990);
@@ -231,18 +231,6 @@ public class PlaybackUpNextTests
         var landing = SeriesPlaybackReturn.For("show", "e1-4", 1, state.Finished, special, episodeNumber: 4);
         Assert.Equal(4, landing!.UnresolvedFinishedEpisodeNumber);
         Assert.Equal("e1-4", landing.EpisodeId);
-
-        Task<IReadOnlyList<SeasonChoice>> Seasons() => Task.FromResult<IReadOnlyList<SeasonChoice>>([Season(0), Season(1), Season(2), Season(3)]);
-        Task<IReadOnlyList<EpisodeCard>> Episodes(long number) => Task.FromResult<IReadOnlyList<EpisodeCard>>(number switch
-        {
-            1 => [Episode(1, 4)],
-            2 => [],
-            3 => [Episode(3, 2), Episode(3, 1)],
-            _ => throw new InvalidOperationException("Specials must not be read as a successor."),
-        });
-        Assert.Equal(Episode(3, 1), await PlaybackUpNext.NextForReturnAsync(1, 4, Seasons, Episodes));
-        Assert.Equal(Episode(1, 4), await PlaybackUpNext.NextForReturnAsync(0, 1, Seasons, Episodes));
-        Assert.Null(await PlaybackUpNext.NextForReturnAsync(3, 2, Seasons, Episodes));
     }
 
     [Fact]
@@ -265,36 +253,6 @@ public class PlaybackUpNextTests
     [InlineData(3304, null, false)]
     public void PM_Series_5_AStopPastTheServersWatchedLimitFinishesTheEpisode(double position, double? duration, bool finished) =>
         Assert.Equal(finished, SeriesPlaybackReturn.ReachesWatched(position, duration));
-
-    [Fact]
-    public async Task PM_Series_5_TheSeriesPageLandsOnWhatPlayedOrOnTheNextNumberedEpisode()
-    {
-        SeasonChoice[] seasons = [Season(0), Season(1), Season(2)];
-        var read = new List<long>();
-        Task<IReadOnlyList<EpisodeCard>> Episodes(long number)
-        {
-            read.Add(number);
-            return Task.FromResult<IReadOnlyList<EpisodeCard>>(number == 1 ? [Episode(1, 1), Episode(1, 2)] : [Episode(number, 1)]);
-        }
-        async Task<(string, long?)> Land(long season, long episode, bool finished, EpisodeCard? next = null)
-        {
-            var played = SeriesPlaybackReturn.For("show", $"e{season}-{episode}", season, finished, next, episode)!;
-            var landing = await PlaybackUpNext.LandingAsync(played, seasons, Episodes);
-            return (landing.EpisodeId, landing.SeasonNumber);
-        }
-
-        // Partly watched, or finished with the next one known: the player's own answer, nothing to read.
-        Assert.Equal(("e1-1", 1), await Land(1, 1, finished: false, Episode(1, 2)));
-        Assert.Equal(("e2-1", 2), await Land(1, 2, finished: true, Episode(2, 1)));
-        Assert.Empty(read);
-        // Finished before the player knew the next one: in its season, else in the next numbered one.
-        Assert.Equal(("e1-2", 1), await Land(1, 1, finished: true));
-        Assert.Equal(("e2-1", 2), await Land(1, 2, finished: true));
-        Assert.Equal(("e1-1", 1), await Land(0, 1, finished: true));
-        // Nothing comes after the last one, Specials least of all: it stays selected.
-        Assert.Equal(("e2-1", 2), await Land(2, 1, finished: true));
-        Assert.DoesNotContain(0, read);
-    }
 
     [Fact]
     public void TheSeriesReturnIsTakenOnceAndOnlyByItsOwnSeries()

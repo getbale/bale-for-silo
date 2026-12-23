@@ -1,5 +1,4 @@
 using Bale.Core.Api.Models;
-using Bale.Core.Connection;
 using Bale.Core.Detail;
 using Microsoft.Kiota.Abstractions;
 using static Bale.Core.Tests.TitleTestSupport;
@@ -8,8 +7,6 @@ namespace Bale.Core.Tests;
 
 public class DetailSectionsTests
 {
-    private static SiloClient Client(StubHandler stub) => new(new Uri("https://silo.example.com"), new ClientIdentity("d", "Test", "xbox", "Bale"), stub);
-
     [Fact]
     public async Task TrailersKeepLocalFirstServerOrderAndDeduplicateNamespacedKeys()
     {
@@ -56,9 +53,6 @@ public class DetailSectionsTests
         var cast = Assert.Single(detail.Cast);
         Assert.Equal("person-1", cast.PersonId);
         Assert.Equal("One", cast.Role);
-        Assert.Equal("Recommended Series", detail.SimilarTitle);
-        Assert.Equal("Related Movies", (detail with { Type = "movie" }).SimilarTitle);
-        Assert.False((detail with { Type = "audiobook" }).ShowsSupportingSections);
     }
 
     [Fact]
@@ -137,12 +131,12 @@ public class DetailSectionsTests
     [Fact]
     public async Task RelatedCardsKeepRankExcludeTheSourceAndTvHiddenTypesAndUseTheTypedEndpoint()
     {
-        var stub = new StubHandler().Enqueue("""{"items":[{"content_id":"self","type":"movie"},{"content_id":"z","type":"movie"},{"content_id":"book","type":"ebook"},{"content_id":"a","type":"series"},{"content_id":"z","type":"movie"}],"page":{"has_more":false}}""");
-        using var client = Client(stub);
-        var cards = await client.Detail.SimilarAsync("self");
-        Assert.Equal(["z", "a"], cards.Select(card => card.ContentId));
-        Assert.Equal("/api/v2/recommendations/similar/self", Assert.Single(stub.Requests).RequestUri!.AbsolutePath);
-        Assert.Contains("limit=12", stub.Requests[0].RequestUri!.Query);
-        Assert.Contains("poster_width=260", stub.Requests[0].RequestUri!.Query);
+        using var server = InOrder("""{"items":[{"content_id":"self","type":"movie"},{"content_id":"z","type":"movie"},{"content_id":"book","type":"ebook"},{"content_id":"a","type":"series"},{"content_id":"z","type":"movie"}],"page":{"has_more":false}}""");
+        using var client = GridFeedTests.SignedIn(server);
+        using var page = await client.Detail.SimilarPageAsync("self", CancellationToken.None);
+        Assert.Equal(["z", "a"], Enumerable.Range(0, Assert.Single(page.Rows()).Cards).Select(column => page.Card(0, column)!.ContentId));
+        var request = Assert.Single(server.Requests);
+        Assert.Equal("/api/v2/recommendations/similar/self", request.Path);
+        Assert.Equal(["limit=12", "poster_width=260"], request.Parameters.Order(StringComparer.Ordinal));
     }
 }

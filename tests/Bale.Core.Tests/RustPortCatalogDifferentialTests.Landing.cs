@@ -70,8 +70,8 @@ public sealed partial class RustPortCatalogDifferentialTests
         return prefs.Resolve(card.OverlayValues).Select(badge =>
         {
             var (fill, ink, edge) = CardOverlayColors.ColorsFor(prefs, badge);
-            return new RustGridBadge(badge.Position, RustGridItems.BadgeText(badge, prefs.Preset, m.Uppercase),
-                RustGridItems.Argb(fill), RustGridItems.Argb(ink), RustGridItems.Argb(edge));
+            return new RustGridBadge(badge.Position, RustGridItemsReference.BadgeText(badge, prefs.Preset, m.Uppercase),
+                RustGridItemsReference.Argb(fill), RustGridItemsReference.Argb(ink), RustGridItemsReference.Argb(edge));
         }).ToList();
     }
 

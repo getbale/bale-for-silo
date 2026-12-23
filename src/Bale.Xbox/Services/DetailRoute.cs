@@ -5,7 +5,7 @@ namespace Bale.Xbox.Services;
 
 /// <summary>
 /// Where a title's Detail opens: always RustDetailPage (ui-pages B.1 "Other item types", decisions #42), also for a title
-/// opened without a known type, which loads and then takes its type's layout (<see cref="DetailRouting"/>). Episodes and
+/// opened without a known type, which loads and then takes its type's layout (<see cref="TitlePage"/>). Episodes and
 /// seasons resolve their parent series in place. Collections open a Collection grid via <see cref="GridPages"/>.
 /// </summary>
 internal static class DetailRoute

@@ -71,12 +71,4 @@ public sealed class RatingBoxesTests
             box => Assert.Null(box.WidthSample));
         Assert.Null(RatingBoxes.Choose([R("kinopoisk", "Kinopoisk", "7.9")])[0].WidthSample);
     }
-
-    [Theory]
-    [InlineData(500, 3, 2)] // All of it.
-    [InlineData(200, 3, 1)] // 150 of text and one 40 box.
-    [InlineData(150, 2, 1)]
-    [InlineData(60, 1, 1)] // Not even the minimum: the text gives way, the score stays.
-    public void ALongMetadataLineDropsTheSecondScoreThenGenres(double width, int genres, int boxes) =>
-        Assert.Equal((genres, boxes), LayoutV2Editorial.FitMetadata(3, 2, width, count => 50 * count, count => 40 * count));
 }

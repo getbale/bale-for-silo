@@ -1,5 +1,5 @@
 //! What a hero shows (ui-pages.md B.1): on a landing a card before its title's detail has loaded
-//! (`RustLandingItems.Hero`), on a title's page the title or an episode of it (`RustDetailItems.Hero`).
+//! (`RustLandingItems.Hero`), on a title's page the title or an episode of it (in C#: `RustDetailItemsReference.Hero`).
 
 use serde::Serialize;
 

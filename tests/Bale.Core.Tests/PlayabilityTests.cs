@@ -11,33 +11,20 @@ public class PlayabilityTests
     [InlineData("audiobooks", true)]
     [InlineData(" AudioBook ", true)]
     [InlineData("movie", false)]
+    [InlineData("series", false)]
+    [InlineData("season", false)]
     [InlineData("episode", false)]
+    [InlineData("video", false)]
+    [InlineData("music", false)]
+    [InlineData("books", false)]
     [InlineData("ebook", false)]
+    [InlineData("unknown", false)]
     [InlineData("", false)]
     [InlineData(null, false)]
     public void AudiobooksAreTheItemsThatCannotPlay(string? type, bool audiobook)
     {
         Assert.Equal(audiobook, Playability.IsAudiobook(type));
         Assert.Equal(!audiobook, Playability.CanPlay(type));
-    }
-
-    [Fact]
-    public void TheComingSoonLabelIsTheSpecsText() => Assert.Equal("Audiobooks coming soon", Playability.ComingSoonLabel);
-
-    [Theory]
-    [InlineData(null, false, false)]
-    [InlineData(1500.0, true, true)]
-    public void AnAudiobooksDetailShowsOnlyTheComingSoonPillWatchlistAndMore(double? resume, bool onList, bool trailer)
-    {
-        var book = new ItemDetail("b", "audiobook", "Book", null, null, null, null, "Overview", [], null, [], [], "By X", [], null,
-            "b", null, resume, new(onList, false, false), []) { DurationSeconds = 6000 };
-        var actions = RustDetailItems.Actions(book, hasTrailer: trailer);
-        Assert.Equal(["coming-soon", "watchlist", "more"], actions.Select(action => action.Kind));
-        Assert.Equal("Audiobooks coming soon", actions[0].Label);
-        Assert.Null(actions[0].Detail);
-        Assert.Null(actions[0].Progress);
-        Assert.Null(actions[0].Icon);
-        Assert.Equal(onList, actions[1].On);
     }
 
     [Theory]

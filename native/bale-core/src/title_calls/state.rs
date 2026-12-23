@@ -1,5 +1,5 @@
-//! What a title's page takes after something on it was marked watched, read side by side
-//! (`DetailWatchedState.ReadAsync`). One read that fails fails them all: the page never mixes two states.
+//! What a title's page takes after something on it was marked watched, read side by side. One read that fails fails them
+//! all: the page never mixes two states.
 
 use std::sync::Arc;
 

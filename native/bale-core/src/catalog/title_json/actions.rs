@@ -1,4 +1,4 @@
-//! The buttons under a title's hero (`RustDetailItems.Actions`, `PlayLabel`).
+//! The buttons under a title's hero (in C#: `RustDetailItemsReference.Actions`).
 
 use serde::Serialize;
 
@@ -81,8 +81,7 @@ pub fn actions(title: &Title, play: Option<PlayEpisode>, same_clock: bool) -> Ve
     first.chain([watchlist, more]).collect()
 }
 
-/// "12 min left" and the watched share; None when the position doesn't lie in the length
-/// (`LayoutV2Editorial.Resume`).
+/// "12 min left" and the watched share; None when the position doesn't lie in the length.
 fn time_left(position: f64, duration: f64) -> Option<(String, f64)> {
     if !(position > 0.0 && position < duration && duration.is_finite()) {
         return None;

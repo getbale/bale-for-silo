@@ -110,27 +110,6 @@ public class CardMenuTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void EitherWatchedDirectionClearsCardAndEpisodeResume(bool played)
-    {
-        var card = (Card() with { PositionSeconds = 80, Progress = 0.5, RemainingMinutes = 20, Flags = new(true, true, !played) }).WithPlayed(played);
-        Assert.Equal(new(true, true, played), card.Flags);
-        Assert.Equal(0, card.PositionSeconds);
-        Assert.Null(card.Progress);
-        Assert.Null(card.RemainingMinutes);
-        var episode = new EpisodeCard("e", 1, 2, "Title", null, null, null, 40, 0.5, !played)
-        {
-            ResumeSeconds = 80,
-            IsInProgress = true,
-        }.WithPlayed(played);
-        Assert.Equal(played, episode.Played);
-        Assert.Null(episode.Progress);
-        Assert.Null(episode.ResumeSeconds);
-        Assert.False(episode.IsInProgress);
-    }
-
-    [Theory]
     [InlineData(CardAction.Watched, false, "POST", "watched")]
     [InlineData(CardAction.Watched, true, "DELETE", "watched")]
     [InlineData(CardAction.Favorite, false, "PUT", "favorites")]
@@ -157,27 +136,6 @@ public class CardMenuTests
         await CardMenu.ToggleAsync(client.Detail, "episode", new(false, false, false), CardAction.Watched);
         await client.Detail.GetAsync("show");
         Assert.Equal(3, server.Requests.Length);
-    }
-
-    [Fact]
-    public void ARefusedToggleLeavesTheRowAsItWas()
-    {
-        MediaCard[] row = [Card("a"), Card("b") with { Flags = new(true, false, false), PositionSeconds = 60 }, Card("c")];
-        var flags = CardMenu.Toggle(row[1].Flags, CardAction.Watched);
-        var toggled = CardMenu.Put(row, CardMenu.Toggled(row[1], flags, CardAction.Watched));
-        Assert.Equal(new[] { "a", "b", "c" }, toggled.Select(card => card.ContentId));
-        Assert.Equal(new ItemFlags(true, false, true), toggled[1].Flags);
-        Assert.Equal(0, toggled[1].PositionSeconds);
-        // The menu's card comes back by its id, also where the row has changed under it.
-        Assert.Equal(row, CardMenu.Put(toggled, row[1]));
-        Assert.Equal(new[] { row[1], row[0] }, CardMenu.Put(new[] { toggled[1], toggled[0] }, row[1]));
-        Assert.Equal(60, CardMenu.Toggled(row[1], flags, CardAction.Favorite).PositionSeconds);
-
-        EpisodeCard Episode(string id) => new(id, 1, 1, id, null, null, null, 45, 0.4, Played: false) { ResumeSeconds = 900 };
-        EpisodeCard[] season = [Episode("e1"), Episode("e2")];
-        var watched = CardMenu.Put(season, season[1].WithPlayed(true));
-        Assert.Equal(new[] { false, true }, watched.Select(episode => episode.Played));
-        Assert.Equal(season, CardMenu.Put(watched, season[1]));
     }
 
     [Fact]

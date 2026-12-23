@@ -1,5 +1,5 @@
 using Bale.Core.Api.Models;
-using Bale.Core.Browse;
+using Bale.Core.Detail;
 
 namespace Bale.Core.Tests;
 

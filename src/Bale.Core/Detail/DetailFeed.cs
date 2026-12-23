@@ -1,7 +1,4 @@
 using System.Globalization;
-using Bale.Core.Api;
-using Bale.Core.Api.Models;
-using Bale.Core.Browse;
 using Bale.Core.Native;
 
 namespace Bale.Core.Detail;
@@ -12,21 +9,14 @@ namespace Bale.Core.Detail;
 /// </summary>
 public sealed partial class DetailFeed
 {
-    /// <summary>TvArtworkLayout's SIMILAR surface, for the body's poster rails: 130dp posters at 1080p's 2x density.</summary>
-    private const int RailPosterWidth = 260;
-
     private readonly BaleCoreApi _native;
-    private readonly SiloApiClient _api;
-    private readonly BrowseFeed _browse;
 
     private readonly int _backdropWidth;
 
     /// <param name="backdropWidth">The page's backdrop box in device pixels.</param>
-    internal DetailFeed(BaleCoreApi native, SiloApiClient api, BrowseFeed browse, int backdropWidth = 1920)
+    internal DetailFeed(BaleCoreApi native, int backdropWidth = 1920)
     {
         _native = native;
-        _api = api;
-        _browse = browse;
         _backdropWidth = backdropWidth;
     }
 
@@ -136,20 +126,6 @@ public sealed partial class DetailFeed
             json.WriteString("series_id", seriesId);
             json.WriteNumber("season", seasonNumber);
         }).ConfigureAwait(false);
-
-    /// <summary>TvItemDetailViewModel loads twelve ranked cards independently of the hero, excluding the source and TV-hidden types.</summary>
-    public async Task<IReadOnlyList<MediaCard>> SimilarAsync(string contentId, CancellationToken cancellationToken = default)
-    {
-        var response = await _api.Api.V2.Recommendations.Similar[contentId].GetAsync(config =>
-        {
-            config.QueryParameters.Limit = 12;
-            config.QueryParameters.PosterWidth = RailPosterWidth;
-        }, cancellationToken).ConfigureAwait(false);
-        return (response?.Items ?? [])
-            .Where(item => !string.IsNullOrWhiteSpace(item.ContentId) && item.ContentId != contentId && BrowseFeed.IsVisibleTvType(item.Type, showAudiobooks: true))
-            .DistinctBy(item => item.ContentId)
-            .Select(item => _browse.ToCard(item)).ToList();
-    }
 
     public Task SetWatchlistAsync(string contentId, bool on, CancellationToken cancellationToken = default) =>
         WriteFlagAsync(contentId, "watchlist", on, cancellationToken);

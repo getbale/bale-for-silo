@@ -49,5 +49,5 @@ internal sealed record MediaRow(string Id, string Title, string SectionType, boo
     public bool OffersExploreAll => ExploreSource is not null && !Featured && !IsCollectionRow && Cards.Count > 0 && !ShowsWholeList;
 
     /// <summary>A row whose cards are collections, not titles (<c>collection_posters</c>).</summary>
-    public bool IsCollectionRow => SectionType == CollectionRows.SectionType;
+    public bool IsCollectionRow => SectionType == CollectionRowsReference.SectionType;
 }

@@ -22,7 +22,7 @@ public sealed partial class RustPortCatalogDifferentialTests
             prefs?.Preset ?? CardOverlayPreset.Classic);
     }
 
-    private static RustGridItem Item(MediaCard card, IReadOnlyList<RustGridBadge> badges) => RustLandingItems.Item(card, badges) with
+    private static RustGridItem Item(MediaCard card, IReadOnlyList<RustGridBadge> badges) => RustGridItemsReference.Item(card, badges) with
     {
         Picture = card.ImageUrl is { } image ? ArtworkIdentity.Of(image) : null,
     };
@@ -59,7 +59,7 @@ public sealed partial class RustPortCatalogDifferentialTests
             Collection = new CollectionTarget(card.ContentId, collections[index].UserCollection, collections[index].UserCollection ? null : libraryId, null),
         }).ToList();
         AssertSameRows(names.Select((name, row) => LandingRow.Of(new MediaRow(row.ToString(CultureInfo.InvariantCulture), name ?? "",
-            CollectionRows.SectionType, false, CardShape.Poster, cards.Where((_, index) => shelf[index] == row).ToList()))).ToList(), page);
+            CollectionRowsReference.SectionType, false, CardShape.Poster, cards.Where((_, index) => shelf[index] == row).ToList()))).ToList(), page);
 
         // Badges are asked for as for any grid, and not shown.
         var overlays = Overlays.Parse("""{"version": 2, "preset": "band", "items": {"year": {"enabled": true}}}""");

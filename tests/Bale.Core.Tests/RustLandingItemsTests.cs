@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Bale.Core.Browse;
 using Bale.Core.Detail;
+using Bale.Core.Tests.Reference;
 
 namespace Bale.Core.Tests;
 
@@ -10,7 +11,7 @@ public class RustLandingItemsTests
         new Uri($"https://art.example/{id}.jpg"), new Uri($"https://art.example/{id}-wide.jpg"), null, "Overview " + id, null,
         null, null, null, null, [], null, "Pilot", null);
 
-    private static RustLandingCard Shown(MediaCard card) => new(RustLandingItems.Item(card, []), RustLandingItems.Hero(card));
+    private static RustLandingCard Shown(MediaCard card) => new(RustGridItemsReference.Item(card, []), RustLandingItems.Hero(card));
 
     [Fact]
     public void PictureKeysAreTheArtworkAndTheHeroFollowsCompactHeroLayer()

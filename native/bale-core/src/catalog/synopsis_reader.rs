@@ -1,4 +1,4 @@
-//! The full text behind a title page's synopsis (`SynopsisReaderContent.FromDetail`).
+//! The full text behind a title page's synopsis (in C#: `TitleDrawingReference.Reader`).
 
 use serde::Serialize;
 

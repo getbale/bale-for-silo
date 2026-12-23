@@ -102,6 +102,28 @@ public class LibraryCollectionsTests
         Assert.Throws<ArgumentException>(() => LibraryCatalogSource.FromTitlePage(card with { Collection = null }, null, silo.Client.LibraryBrowse));
     }
 
+    [Theory]
+    [InlineData("movies", "movie")]
+    [InlineData("Film", "movie")]
+    [InlineData("shows", "series")]
+    [InlineData("tv", "series")]
+    [InlineData("audiobooks", "audiobook")]
+    [InlineData("mixed", null)]
+    [InlineData("music", null)]
+    [InlineData(null, null)]
+    public void ALibrarysTypePicksTheControlsOfItsCollections(string? libraryType, string? controls) =>
+        Assert.Equal(controls, LibraryCatalogSource.ControlsForLibrary(libraryType));
+
+    [Fact]
+    public void ACollectionsTabScopeStillWinsOverTheControlsType()
+    {
+        using var silo = new TestSilo();
+        var scoped = LibraryCatalogSource.Collection("7", "movie", Collection("c1"), silo.Client.LibraryBrowse, "series");
+        Assert.Equal("movie", scoped.ControlsMediaType);
+        Assert.Equal(new LibraryBrowseQuery("7", "movie", scoped.Query.Filter, "c1", false), scoped.Query);
+        Assert.Null(LibraryCatalogSource.Collection("7", null, Collection("c1"), silo.Client.LibraryBrowse).ControlsMediaType);
+    }
+
     [Fact]
     public async Task CollectionMembersKeepSquareAudiobooksAndDrainEbookOnlyPages()
     {

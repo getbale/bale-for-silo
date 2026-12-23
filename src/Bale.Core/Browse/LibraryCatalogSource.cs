@@ -1,4 +1,3 @@
-using Bale.Core.Detail;
 using Bale.Core.Native;
 
 namespace Bale.Core.Browse;
@@ -74,8 +73,20 @@ public sealed class LibraryCatalogSource(string title, LibraryBrowseQuery query,
     {
         var target = card.Collection ?? throw new ArgumentException("Not a collection card.", nameof(card));
         return Collection(target.LibraryId ?? string.Empty, null, target.ToLibraryCollection(card.Title, card.ImageUrl), library,
-            ItemCollectionsRow.ControlsMediaType(libraryType));
+            ControlsForLibrary(libraryType));
     }
+
+    /// <summary>
+    /// The collection page's Sort and Filter vocabulary for its library's type, as CatalogSort.forLibrary and
+    /// TvLibraryBrowseFacets.availableFor read that type; null keeps the all-video set (a mixed library).
+    /// </summary>
+    internal static string? ControlsForLibrary(string? libraryType) => libraryType?.Trim().ToLowerInvariant() switch
+    {
+        "movie" or "movies" or "film" => "movie",
+        "series" or "show" or "shows" or "tv" => "series",
+        "audiobook" or "audiobooks" => "audiobook",
+        _ => null,
+    };
 
     /// <summary>PersonalListViewModels.kt: cross-library, forty cards, server's stored list order.</summary>
     public static LibraryCatalogSource Personal(string kind, LibraryBrowseFeed library) => kind switch

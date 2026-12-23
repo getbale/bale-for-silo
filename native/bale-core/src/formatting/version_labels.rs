@@ -1,5 +1,5 @@
-//! A version's label text (`PlaybackFormatting.VersionCompactLabel`, `VersionShortLabel`, `VersionDetailLabel` and
-//! `LayoutV2Editorial.Quality` in src/Bale.Core/Detail; TvPlaybackFormatting.kt).
+//! A version's label text (`PlaybackFormatting.VersionCompactLabel`, `VersionShortLabel` and `VersionDetailLabel` in
+//! src/Bale.Core/Detail; TvPlaybackFormatting.kt) and its quality, "4K" (`DetailsLine.Landing`).
 
 use serde::{Deserialize, Serialize};
 

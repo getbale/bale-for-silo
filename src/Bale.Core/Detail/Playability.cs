@@ -7,9 +7,6 @@ namespace Bale.Core.Detail;
 /// </summary>
 public static class Playability
 {
-    /// <summary>The label of the pill in Play's place on an audiobook's Detail; also its accessible name.</summary>
-    public const string ComingSoonLabel = "Audiobooks coming soon";
-
     /// <summary>Whether <paramref name="type"/> is an audiobook (<c>audiobook</c> or <c>audiobooks</c>, any case or spacing).</summary>
     public static bool IsAudiobook(string? type) => type?.Trim().ToLowerInvariant() is "audiobook" or "audiobooks";
 

@@ -12,9 +12,10 @@ namespace Bale.Core.Tests.Reference;
 /// <param name="Spoiler">Both choices of a protected episode, so a watched toggle can update the card in place.</param>
 internal sealed record LandingCard(MediaCard Card, CardArt? Art = null, SpoilerArtwork? Spoiler = null)
 {
+    /// <summary>Both watched and unwatched clear resume progress (CatalogModels.withWatched).</summary>
     public LandingCard WithPlayed(bool played)
     {
-        var card = Card.WithPlayed(played);
+        var card = Card with { Flags = Card.Flags with { Played = played }, PositionSeconds = 0, Progress = null, RemainingMinutes = null };
         if (Spoiler is null) return this with { Card = card };
         // After either toggle there is no resume progress, so only the played flag can reveal the still.
         var art = Spoiler.Select(started: played);
@@ -114,15 +115,15 @@ internal static class LandingRowsReference
         }
     }
 
-    public static bool IsCollectionRow(Section section) => section.SectionType == CollectionRows.SectionType;
+    public static bool IsCollectionRow(Section section) => section.SectionType == CollectionRowsReference.SectionType;
 
     /// <summary>
     /// decodeSectionV2: the cards this client can open (a known source, and a library for a server
     /// collection), in the row's order, one per source and id.
     /// </summary>
     public static IReadOnlyList<SectionCollectionCard> OpenableCards(Section section) => (section.Collections ?? [])
-        .Where(CollectionRows.IsOpenable)
-        .DistinctBy(CollectionRows.RowKey)
+        .Where(CollectionRowsReference.IsOpenable)
+        .DistinctBy(CollectionRowsReference.RowKey)
         .ToList();
 
     /// <summary>
@@ -132,7 +133,7 @@ internal static class LandingRowsReference
     /// </summary>
     private static IReadOnlyList<SectionCollectionCard> ShownOnHome(IReadOnlyList<SectionCollectionCard> cards, IReadOnlySet<string>? shownLibraryIds) =>
         cards.Where(card => card.Source == SectionCollectionCard_source.User
-            || (shownLibraryIds is not null && CollectionRows.LibraryId(card) is { } library && shownLibraryIds.Contains(library))).ToList();
+            || (shownLibraryIds is not null && CollectionRowsReference.LibraryId(card) is { } library && shownLibraryIds.Contains(library))).ToList();
 
     /// <summary>
     /// A row of collections, or null when it has no card to show: every card (never capped to the 20-card row limit), no
@@ -143,8 +144,8 @@ internal static class LandingRowsReference
         var cards = OpenableCards(section);
         if (home) cards = ShownOnHome(cards, shownLibraryIds);
         return cards.Count == 0 ? null : LandingRow.Of(new MediaRow(section.Id ?? string.Empty, section.Title ?? string.Empty,
-            CollectionRows.SectionType, false, CardShape.Poster,
-            cards.Select(card => CollectionRows.ToCard(card, feed.Resolve, showCounts: false, CollectionOwners.None)).ToList()));
+            CollectionRowsReference.SectionType, false, CardShape.Poster,
+            cards.Select(card => CollectionRowsReference.ToCard(card, feed.Resolve)).ToList()));
     }
 
     /// <summary>TvLibraryDetailScreen.RecommendedTab and LibraryMediaScope.kt: no featured rows, scoped cards.</summary>

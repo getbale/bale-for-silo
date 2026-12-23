@@ -1,4 +1,6 @@
+using Bale.Core.Api.Models;
 using Bale.Core.Detail;
+using Bale.Core.Native;
 
 namespace Bale.Core.Tests;
 
@@ -51,5 +53,5 @@ public sealed class DetailsLineTests
     [InlineData(719L, null)]
     [InlineData(0L, null)]
     public void QualityNamesHdFrom720LinesAnd4KFrom2160(long height, string? quality) =>
-        Assert.Equal(quality, LayoutV2Editorial.QualityForHeight(height));
+        Assert.Equal(quality, BaleCoreDetailLabels.Version(new FileVersion { VideoTracks = [new VideoTrack { Height = height }] }).Quality);
 }
