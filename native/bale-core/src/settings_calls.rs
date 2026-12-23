@@ -1,7 +1,10 @@
-//! What Settings reads and changes, as calls of `abi_api.rs` (`PlaybackSettingsFeed`, `SubtitleSettingsFeed`).
+//! What Settings reads and changes, as calls of `abi_api.rs` (in C#: `PlaybackSettingsFeed`, `SubtitleSettingsFeed`,
+//! `HomeSectionsFeed`).
 
 mod fields;
+pub mod home_rows;
 mod playback;
+mod row_choices;
 mod subtitles;
 #[cfg(test)]
 mod tests;
@@ -14,6 +17,7 @@ use crate::api::{Api, ApiError};
 use fields::Fields;
 
 pub use playback::playback;
+pub use row_choices::{choices, curated_recipes};
 pub use subtitles::subtitles;
 pub use writes::{clear, write};
 

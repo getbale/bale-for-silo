@@ -18,29 +18,41 @@ internal static class SettingsTestSupport
     /// <param name="values">What a row can have as its value, in JSON.</param>
     public static string OddValues(Random rng, string[] keys, string[] values)
     {
-        string Pick(params string[] choices) => choices[rng.Next(choices.Length)];
-        bool Chance(int percent) => rng.Next(100) < percent;
+        var usual = Enumerable.Repeat(keys, 10).SelectMany(all => all).Select(key => $"\"{key}\"");
+        string[] keyValues = [.. usual, "1", "\"x\"", "{}", $"\"{keys[0].ToUpperInvariant()}\""];
+        return OddItems(rng, 9, _ => OddObject(rng, ("key", keyValues), ("value", values),
+            ("scope", ["\"profile_device\"", "\"profile\"", "\"default\"", "\"Profile_Device\"", "null", "1", "{}"]),
+            ("suggested_values", ["[\"en\",\"\",\" \",null,\" ja \",1,true,{},\"en\",\"\\u00a0\"]", "[]", "null", "\"en\"", "{}"]),
+            ("unknown", ["[1,{\"value\":2}]", "1.5"])),
+            extra: $",\"revision\":{new[] { "3", "13", "14", "30", "null", "\"13\"", "{}" }[rng.Next(7)]}");
+    }
 
-        string Row()
+    /// <summary>An answer with a list of up to <paramref name="most"/> entries, now and then something else entirely.</summary>
+    /// <param name="extra">More of the answer's fields, after a comma.</param>
+    public static string OddItems(Random rng, int most, Func<int, string> entry, string name = "items", string extra = "")
+    {
+        string[] odd = ["", "null", "[]", "\"x\"", "1", "{}", $"{{\"{name}\":null}}", $"{{\"{name}\":{{}}}}", $"{{\"{name}\":\"x\"}}"];
+        return rng.Next(100) < 3 ? odd[rng.Next(odd.Length)] : $"{{\"{name}\":{OddList(rng, most, entry)}{extra}}}";
+    }
+
+    /// <summary>A list in JSON; now and then an entry is no object.</summary>
+    public static string OddList(Random rng, int most, Func<int, string> entry)
+    {
+        string[] odd = ["null", "1", "\"x\"", "[]", "true", "{}"];
+        return "[" + string.Join(',', Enumerable.Range(0, rng.Next(most + 1)).Select(index => rng.Next(100) < 3 ? odd[rng.Next(odd.Length)] : entry(index))) + "]";
+    }
+
+    /// <summary>An object in JSON; now and then a field is missing or there twice.</summary>
+    /// <param name="fields">Each with the values it can have, in JSON.</param>
+    public static string OddObject(Random rng, params (string Name, string[] Values)[] fields)
+    {
+        var members = new List<string>();
+        foreach (var (name, values) in fields)
         {
-            if (Chance(4)) return Pick("null", "1", "\"x\"", "[]", "true", "{}");
-            var fields = new List<string>();
-            void Add(string name, int present, Func<string> value)
-            {
-                if (Chance(present)) fields.Add($"\"{name}\":{value()}");
-                if (Chance(3)) fields.Add($"\"{name}\":{Pick("null", value())}");
-            }
-            Add("key", 97, () => Chance(95) ? $"\"{Pick(keys)}\"" : Pick("null", "1", "\"x\"", "{}", $"\"{Pick(keys).ToUpperInvariant()}\""));
-            Add("value", 95, () => Pick(values));
-            Add("scope", 90, () => Pick("\"profile_device\"", "\"profile\"", "\"default\"", "\"Profile_Device\"", "null", "1", "{}"));
-            Add("suggested_values", 20, () => Pick("[\"en\",\"\",\" \",null,\" ja \",1,true,{},\"en\",\"\\u00a0\"]", "[]", "null", "\"en\"", "{}"));
-            Add("unknown", 10, () => Pick("[1,{\"value\":2}]", "1.5"));
-            return "{" + string.Join(',', fields.OrderBy(_ => rng.Next())) + "}";
+            if (rng.Next(100) < 96) members.Add($"\"{name}\":{values[rng.Next(values.Length)]}");
+            if (rng.Next(100) < 3) members.Add($"\"{name}\":{(rng.Next(2) == 0 ? "null" : values[rng.Next(values.Length)])}");
         }
-
-        if (Chance(3)) return Pick("", "null", "[]", "\"x\"", "1", "{}", "{\"items\":null}", "{\"items\":{}}", "{\"items\":\"x\"}");
-        var rows = string.Join(',', Enumerable.Range(0, rng.Next(10)).Select(_ => Row()));
-        return $"{{\"items\":[{rows}],\"revision\":{Pick("3", "13", "14", "30", "null", "\"13\"", "{}")}}}";
+        return "{" + string.Join(',', members.OrderBy(_ => rng.Next())) + "}";
     }
 }
 

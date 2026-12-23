@@ -131,22 +131,32 @@ public class RustPortHomeSectionsDifferentialTests
         Assert.Equal(ReferenceSectionConfig.Single("", ""), SectionConfig.Single("", ""));
     }
 
+    /// <summary>
+    /// A layout's configs are read as canonical JSON and go back as that, to the letter. What the generated client made of
+    /// them is in HomeSectionsFeedTests.
+    /// </summary>
     [Fact]
-    public void WireValuesMatchReference()
+    public async Task WireValuesMatchReference()
     {
         var random = new Random(2121);
-        for (var i = 0; i < 1000; i++)
-        {
-            var json = ReferenceSectionConfig.Canonical(RandomObject(random))!;
-            // Repeated names can't be in a Kiota bag.
-            if (Outcome(() => ReferenceSectionConfig.ToWire(json)) is not Dictionary<string, object> wire) continue;
-            wire["text"] = RandomText(random);
-            wire["number"] = random.Next(3) switch { 0 => 1.5, 1 => 7m, _ => (object)random.Next() };
-            // 1e400 reads as infinity, which can't be written: both sides refuse it.
-            Assert.Equal(Outcome(() => ReferenceSectionConfig.FromWire(wire)), Outcome(() => SectionConfig.FromWire(wire)));
-        }
-        Assert.Null(SectionConfig.FromWire(null));
-        Assert.Equal("{}", SectionConfig.FromWire(new Dictionary<string, object>()));
+        // A layout with 1e400 is refused, as the generated client refuses it.
+        var configs = Enumerable.Range(0, 1000).Select(_ => (string?)RandomObject(random))
+            .Where(json => !json!.Contains("1e400", StringComparison.Ordinal)).Append("{}").Append(null).ToList();
+        var entries = configs.Select((json, index) => $$"""{"id":"{{index}}","config":{{json ?? "null"}}}""");
+        var answer = $$"""{"items":[{{string.Join(',', entries)}}]}""";
+        using var server = new LoopbackApiServer(request => request.Method == "GET" ? (200, answer) : (204, ""));
+        using var api = SettingsTestSupport.Connect(server);
+        var feed = new HomeSectionsFeed(api);
+
+        var layout = await feed.LoadAsync();
+        var expected = configs.Select(ReferenceSectionConfig.Canonical).ToList();
+        Assert.Equal(expected, layout.Rows.Select(row => row.Config));
+        Assert.Equal(expected, layout.Saved.Select(entry => entry.Config));
+
+        await feed.SaveAsync(layout.Saved);
+        using var body = JsonDocument.Parse(server.Requests.Single(request => request.Method == "PUT").Body);
+        Assert.Equal(expected, body.RootElement.GetProperty("overrides").EnumerateArray()
+            .Select(entry => entry.TryGetProperty("config", out var config) ? config.GetRawText() : null));
     }
 
     /// <summary>

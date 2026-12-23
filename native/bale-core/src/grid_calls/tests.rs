@@ -103,7 +103,7 @@ fn historys_earlier_titles_are_part_of_the_digest() {
 }
 
 /// A server that answers the requests for these paths only once `count` of them have arrived.
-fn together(count: usize, paths: &'static [&str], answer: fn(&Request) -> Reply) -> TestServer {
+pub fn together(count: usize, paths: &'static [&str], answer: fn(&Request) -> Reply) -> TestServer {
     let arrived = (Mutex::new(0), Condvar::new());
     TestServer::start(move |request| {
         if paths.contains(&request.path()) {

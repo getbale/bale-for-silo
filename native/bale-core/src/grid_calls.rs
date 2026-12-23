@@ -25,7 +25,7 @@ use crate::dotnet::is_blank;
 use crate::page_calls::{Widths, digest_text, read_answer};
 use source::Source;
 
-pub use collections::collections;
+pub use collections::{collections, library_shelves};
 pub use facets::facets;
 pub use people::{resolve, search};
 pub use person::{media_types, profile};
@@ -182,4 +182,4 @@ fn cards(mut items: Vec<CatalogItem>, source: &Source, server: &str) -> Landing 
 }
 
 #[cfg(test)]
-mod tests;
+pub mod tests;

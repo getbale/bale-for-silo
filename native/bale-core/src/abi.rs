@@ -692,8 +692,11 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
                 card_overlay::values_from_catalog(&arg)
             })
         }
-        "home_sections.canonical_configs" => with_json(name, input, |a: Vec<Option<String>>| {
-            home_sections::canonical_configs(&a)
+        "home_sections.canonical_config" => with_json(name, input, |json: Option<String>| {
+            home_sections::canonical_config(json.as_deref())
+        }),
+        "home_sections.curated_recipes" => with_json(name, input, |_: serde::de::IgnoredAny| {
+            crate::settings_calls::curated_recipes()
         }),
         "home_sections.config_string" => {
             with_json(name, input, |a: home_sections::ConfigStringArgs| {

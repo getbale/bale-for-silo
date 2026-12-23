@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Bale.Core.Settings.HomeSections;
 
 namespace Bale.Core.Native;
 
@@ -44,3 +45,12 @@ internal sealed record SubtitleSettingsAnswer(string Language, string[] Suggesti
 /// <summary>A complete appearance in the server's words (subtitle_appearance.rs).</summary>
 internal sealed record SubtitleAppearanceAnswer(string FontSize, string FontFamily, string FontColor, int TextOpacity, string BackgroundColor,
     string BackgroundStyle, int BackgroundOpacity, bool TextOutline, string TextOutlineColor, string Position);
+
+/// <summary>The call <c>home_rows.choices</c> (settings_calls/row_choices.rs): what doesn't depend on the viewer's language.</summary>
+/// <param name="Recipes">Under the official headings, in their order.</param>
+/// <param name="OtherRecipes">Under headings of the server's own, still to be sorted by them.</param>
+/// <param name="Server">Still to be sorted by title.</param>
+internal sealed record RowChoicesAnswer(RecipeChoice[] Recipes, RecipeChoice[] OtherRecipes, OwnCollectionAnswer[] Own, CollectionChoice[] Server);
+
+/// <param name="ItemCount">0 also when the server doesn't say.</param>
+internal sealed record OwnCollectionAnswer(string Id, string Name, long ItemCount);

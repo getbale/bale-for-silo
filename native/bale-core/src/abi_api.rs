@@ -98,6 +98,10 @@ fn run(session: &ApiSession, start: &Start, stop: &Stop) -> Result<Answer, Faile
         "settings.subtitles" => plain(&settings_calls::subtitles(api)?),
         "settings.write" => plain(&settings_calls::write(api, &arguments(start)?)?),
         "settings.clear" => plain(&settings_calls::clear(api, &arguments(start)?)?),
+        "home_rows.load" => plain(&settings_calls::home_rows::load(api)?),
+        "home_rows.save" => plain(&settings_calls::home_rows::save(api, &arguments(start)?)?),
+        "home_rows.reset" => plain(&settings_calls::home_rows::reset(api)?),
+        "home_rows.choices" => plain(&settings_calls::choices(api)?),
         "landing.home" => landing(landing_calls::home(
             api,
             &session.settings_contract,

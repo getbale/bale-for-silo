@@ -12,12 +12,12 @@ internal static class BaleCoreHomeSections
 {
     private static BaleCoreHomeSectionsJson Json => BaleCoreHomeSectionsJson.Default;
 
-    public static IReadOnlyList<string?> Canonical(IReadOnlyList<string?> configs)
-    {
-        if (configs.All(json => json is null)) return configs;
-        var results = BaleCoreNative.Call("home_sections.canonical_configs", configs.ToArray(), Json.StringArray, Json.ConfigTextArray);
-        return results.Select((result, index) => Read(result, configs[index])).ToArray();
-    }
+    public static string? Canonical(string? json) => json is null ? null : Read(
+        BaleCoreNative.Call("home_sections.canonical_config", json, Json.String, Json.ConfigText), json);
+
+    /// <summary>The recipes Add row offers when the server's own can't be read (settings_calls/row_choices.rs).</summary>
+    public static RecipeChoice[] CuratedRecipes() =>
+        BaleCoreNative.Call("home_sections.curated_recipes", _ => { }, Json.RecipeChoiceArray);
 
     public static string? ConfigString(string? json, string key) => json is null ? null : Read(
         BaleCoreNative.Call("home_sections.config_string", writer =>
@@ -229,9 +229,9 @@ internal struct RowFactsCache : IEquatable<RowFactsCache>
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower,
     UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, RespectRequiredConstructorParameters = true)]
-[JsonSerializable(typeof(string[]))]
 [JsonSerializable(typeof(long[]))]
-[JsonSerializable(typeof(ConfigText[]))]
+[JsonSerializable(typeof(ConfigText))]
+[JsonSerializable(typeof(RecipeChoice[]))]
 [JsonSerializable(typeof(RowFactsArgs[]))]
 [JsonSerializable(typeof(RowFacts[]))]
 [JsonSerializable(typeof(RowEdit))]

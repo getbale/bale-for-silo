@@ -1,8 +1,8 @@
-using System.Net;
-using System.Text;
 using System.Text.Json;
 using Bale.Core.Connection;
 using Bale.Core.Settings.HomeSections;
+using static Bale.Core.Tests.SettingsTestSupport;
+using static Bale.Core.Tests.TitleTestSupport;
 
 namespace Bale.Core.Tests;
 
@@ -119,8 +119,11 @@ public class ProfileHomeLayoutTests
             UserConfig = """{"mood":"date_night"}""",
         };
 
-        using var json = await SerializeAsync(HomeSectionsFeed.Write(entry));
-        var root = json.RootElement;
+        using var server = InOrder((204, ""));
+        using var api = Connect(server);
+        await new HomeSectionsFeed(api).SaveAsync([entry]);
+        using var json = JsonDocument.Parse(Assert.Single(server.Requests).Body);
+        var root = Assert.Single(json.RootElement.GetProperty("overrides").EnumerateArray());
 
         Assert.False(root.TryGetProperty("section_id", out _));
         Assert.False(root.TryGetProperty("config", out _));
@@ -375,37 +378,40 @@ public class ProfileHomeLayoutTests
     }
 
     [Fact]
-    public void ConfigsKeepTheirKeysAndCanonicalOrder()
+    public async Task ConfigsKeepTheirKeysAndCanonicalOrder()
     {
         Assert.Null(SectionConfig.Canonical(null));
         Assert.Equal("""{"a":{"x":1,"y":[2,1]},"b":"t"}""", SectionConfig.Canonical("""{"b":"t","a":{"y":[2,1],"x":1}}"""));
-        var wire = SectionConfig.ToWire("""{"user_collection_id":"c","n":3,"f":1.5,"on":true,"list":[1,"x"],"nested":{"k":null}}""");
-        Assert.Equal("""{"f":1.5,"list":[1,"x"],"n":3,"nested":{"k":null},"on":true,"user_collection_id":"c"}""", SectionConfig.FromWire(wire));
+
+        // Saved, and read back as the server got it.
+        var saved = "{}";
+        using var server = new LoopbackApiServer(request => request.Method != "GET" ? (204, "")
+            : (200, request.Path.EndsWith("/settings", StringComparison.Ordinal) ? "{}" : saved));
+        using var api = Connect(server);
+        var feed = new HomeSectionsFeed(api);
+        await feed.SaveAsync([new("o", "", null, false) { UserConfig = """{"user_collection_id":"c","n":3,"f":1.5,"on":true,"list":[1,"x"],"nested":{"k":null}}""" }]);
+        saved = Assert.Single(server.Requests).Body.Replace("\"overrides\"", "\"items\"", StringComparison.Ordinal);
+        Assert.Equal("""{"f":1.5,"list":[1,"x"],"n":3,"nested":{"k":null},"on":true,"user_collection_id":"c"}""",
+            Assert.Single((await feed.LoadAsync()).Saved).UserConfig);
     }
 
     [Fact]
     public async Task TheFeedReadsBothListsAndSavesTheWholeSetForHome()
     {
-        var requests = new List<(string Method, string Path, string Query, string? Body)>();
-        using var handler = new RouteHandler(async request =>
+        using var server = new LoopbackApiServer(request => request.Path switch
         {
-            var body = request.Content is null ? null : await request.Content.ReadAsStringAsync();
-            requests.Add((request.Method.Method, request.RequestUri!.AbsolutePath, request.RequestUri.Query, body));
-            return request.RequestUri.AbsolutePath switch
-            {
-                "/api/v2/profile/sections/settings" => (HttpStatusCode.OK, """
-                    {"items":[
-                      {"id":"sec-a","section_type":"recently_added","title":"A","default_title":"A","featured":false,"item_limit":20,"hidden":false,"is_custom":false,"customized":false,"position":0},
-                      {"id":"mine","section_type":"collection","title":"Mine","default_title":"","featured":false,"item_limit":20,"hidden":false,"is_custom":true,"customized":true,"position":1,"config":{"user_collection_id":"c1","filter_library_ids":[2,1]}}
-                    ]}
-                    """),
-                "/api/v2/profile/sections" when request.Method == HttpMethod.Get => (HttpStatusCode.OK, """
-                    {"items":[{"id":"mine","section_id":"","hidden":false,"removed":false,"section_type":"","title":"","is_user_added":true,"user_section_type":"collection","user_title":"Mine","position":1,"user_config":{"user_collection_id":"c1"},"created_at":"2026-12-01T00:00:00Z"}]}
-                    """),
-                _ => (HttpStatusCode.NoContent, ""),
-            };
+            "/api/v2/profile/sections/settings" => (200, """
+                {"items":[
+                  {"id":"sec-a","section_type":"recently_added","title":"A","default_title":"A","featured":false,"item_limit":20,"hidden":false,"is_custom":false,"customized":false,"position":0},
+                  {"id":"mine","section_type":"collection","title":"Mine","default_title":"","featured":false,"item_limit":20,"hidden":false,"is_custom":true,"customized":true,"position":1,"config":{"user_collection_id":"c1","filter_library_ids":[2,1]}}
+                ]}
+                """),
+            "/api/v2/profile/sections" when request.Method == "GET" => (200, """
+                {"items":[{"id":"mine","section_id":"","hidden":false,"removed":false,"section_type":"","title":"","is_user_added":true,"user_section_type":"collection","user_title":"Mine","position":1,"user_config":{"user_collection_id":"c1"},"created_at":"2026-12-01T00:00:00Z"}]}
+                """),
+            _ => (204, ""),
         });
-        using var client = Create(handler);
+        using var client = Create(server);
 
         var read = await client.HomeSections.LoadAsync();
         Assert.Equal(["sec-a", "mine"], read.Rows.Select(row => row.Id));
@@ -418,9 +424,10 @@ public class ProfileHomeLayoutTests
         await client.HomeSections.SaveAsync(editor.Overrides());
         await client.HomeSections.ResetAsync();
 
-        Assert.All(requests, request => Assert.Contains("scope=home", request.Query));
+        var requests = server.Requests;
+        Assert.All(requests, request => Assert.Equal(["scope=home"], request.Parameters));
         var put = requests.Single(request => request.Method == "PUT");
-        using var body = JsonDocument.Parse(put.Body!);
+        using var body = JsonDocument.Parse(put.Body);
         var sent = body.RootElement.GetProperty("overrides").EnumerateArray().ToList();
         Assert.Equal(2, sent.Count);
         Assert.Equal("mine", sent[0].GetProperty("id").GetString());
@@ -435,16 +442,16 @@ public class ProfileHomeLayoutTests
     [Fact]
     public async Task TheFeedRefusesALayoutWithRepeatedIds()
     {
-        using var handler = new RouteHandler(request => Task.FromResult(request.RequestUri!.AbsolutePath.EndsWith("/settings")
-            ? (HttpStatusCode.OK, """{"items":[{"id":"a","section_type":"x","title":"A","default_title":"","featured":false,"item_limit":20,"hidden":false,"is_custom":false,"customized":false,"position":0},{"id":"a","section_type":"x","title":"A","default_title":"","featured":false,"item_limit":20,"hidden":false,"is_custom":false,"customized":false,"position":1}]}""")
-            : (HttpStatusCode.OK, """{"items":[]}""")));
-        using var client = Create(handler);
+        using var server = new LoopbackApiServer(request => (200, request.Path.EndsWith("/settings", StringComparison.Ordinal)
+            ? """{"items":[{"id":"a","section_type":"x","title":"A","default_title":"","featured":false,"item_limit":20,"hidden":false,"is_custom":false,"customized":false,"position":0},{"id":"a","section_type":"x","title":"A","default_title":"","featured":false,"item_limit":20,"hidden":false,"is_custom":false,"customized":false,"position":1}]}"""
+            : """{"items":[]}"""));
+        using var client = Create(server);
 
         await Assert.ThrowsAsync<InvalidDataException>(() => client.HomeSections.LoadAsync());
     }
 
     [Fact]
-    public void RecipeChoicesFollowTheOfficialPickerFilterAndGroupOrder()
+    public async Task RecipeChoicesFollowTheOfficialPickerFilterAndGroupOrder()
     {
         var catalog = new Api.Models.RecipeCatalog
         {
@@ -457,7 +464,9 @@ public class ProfileHomeLayoutTests
             ],
         };
 
-        var choices = HomeSectionsFeed.RecipeChoices(catalog.Categories);
+        using var server = new LoopbackApiServer(request => (200, request.Path == "/api/v2/sections/recipes" ? Json(catalog) : "{}"));
+        using var client = Create(server);
+        var choices = (await client.HomeSections.AddRowCatalogAsync()).Recipes;
 
         Assert.Equal(["continue_watching", "most_watched", "random"], choices.Select(choice => choice.Key));
         Assert.Equal(["Keep Watching", "Popular", "Zany Extras"], choices.Select(choice => choice.Group));
@@ -485,7 +494,7 @@ public class ProfileHomeLayoutTests
             "library/2/collections" => (200, """{"collections":[{"id":"c1","title":"Zebra"},{"id":"c2","title":"alpha"}]}"""),
             _ => (500, """{"title":"Down"}"""),
         });
-        using var client = new SiloClient(server.Uri, new ClientIdentity("d", "Test Xbox", "xbox", "Bale"));
+        using var client = Create(server);
 
         var catalog = await client.HomeSections.AddRowCatalogAsync();
 
@@ -495,28 +504,7 @@ public class ProfileHomeLayoutTests
         Assert.DoesNotContain(server.Requests, request => request.Path.Contains("library/3", StringComparison.Ordinal));
     }
 
-    private static SiloClient Create(HttpMessageHandler handler)
-    {
-        ServerAddress.TryParse("silo.example.com", out var server);
-        return new SiloClient(server, new ClientIdentity("d", "Test Xbox", "xbox", "Bale"), handler);
-    }
-
-    private static async Task<JsonDocument> SerializeAsync(Api.Models.SectionOverrideWrite write)
-    {
-        using var writer = new Microsoft.Kiota.Serialization.Json.JsonSerializationWriter();
-        writer.WriteObjectValue(null, write);
-        using var stream = writer.GetSerializedContent();
-        return await JsonDocument.ParseAsync(stream);
-    }
-
-    private sealed class RouteHandler(Func<HttpRequestMessage, Task<(HttpStatusCode Status, string Body)>> respond) : HttpMessageHandler
-    {
-        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-        {
-            var (status, body) = await respond(request);
-            return new(status) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
-        }
-    }
+    private static SiloClient Create(LoopbackApiServer server) => new(server.Uri, new ClientIdentity("d", "Test Xbox", "xbox", "Bale"));
 }
 
 /// <summary>The editor's sizes match the generator's x-home-edit renders for Xbox (ui-layout-pages.py home_editor).</summary>

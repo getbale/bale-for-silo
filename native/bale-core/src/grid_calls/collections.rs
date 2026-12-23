@@ -20,8 +20,7 @@ pub struct CollectionsArguments {
 
 pub fn collections(api: Api, arguments: &CollectionsArguments) -> Result<GridAnswer, ApiError> {
     let library_id = arguments.library_id.as_str();
-    let path = format!("/api/v2/library/{}/collections", encoded(library_id));
-    let body = api.get_bytes(&path, &[])?;
+    let body = answer(api, library_id)?;
     let mut digest = DefaultHasher::new();
     ("library.collections", library_id, &body).hash(&mut digest);
     let digest = digest_text(&digest);
@@ -40,6 +39,16 @@ pub fn collections(api: Api, arguments: &CollectionsArguments) -> Result<GridAns
             unchanged,
         },
     })
+}
+
+/// A library's collections for a list that isn't of cards.
+pub fn library_shelves(api: Api, library_id: &str) -> Result<Vec<Shelf>, ApiError> {
+    read_answer(&answer(api, library_id)?).map(shelves)
+}
+
+fn answer(api: Api, library_id: &str) -> Result<Vec<u8>, ApiError> {
+    let path = format!("/api/v2/library/{}/collections", encoded(library_id));
+    api.get_bytes(&path, &[])
 }
 
 /// The shelves with a collection in the server's order, the ungrouped collections woven in as a shelf without a name.

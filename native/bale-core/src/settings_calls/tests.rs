@@ -7,7 +7,7 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
 /// The call's answer as C# gets it, and what it asked.
-fn asked<T: Serialize>(
+pub fn asked<T: Serialize>(
     server: &TestServer,
     call: impl Fn(Api) -> Result<T, ApiError>,
 ) -> (Result<Value, ApiError>, Vec<String>) {
@@ -24,7 +24,7 @@ fn asked<T: Serialize>(
     )
 }
 
-fn arguments<T: DeserializeOwned>(json: Value) -> T {
+pub fn arguments<T: DeserializeOwned>(json: Value) -> T {
     serde_json::from_value(json).unwrap()
 }
 
