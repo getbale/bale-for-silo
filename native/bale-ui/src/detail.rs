@@ -76,6 +76,8 @@ pub struct Detail {
     action: usize,
     sections: Vec<Section>,
     rails: Vec<Rail>,
+    /// Per section whose seasons changed, the slot its card was in, until the host says which column that card is now.
+    kept_slots: Vec<Option<usize>>,
     row: usize,
     zone: Zone,
     /// The focused season tab, while focus is on the tabs.
@@ -96,6 +98,7 @@ impl Detail {
             action: 0,
             sections: Vec::new(),
             rails: Vec::new(),
+            kept_slots: Vec::new(),
             row: 0,
             zone: Zone::Actions,
             tab: 0,
@@ -120,8 +123,9 @@ impl Detail {
         }
     }
 
-    /// New sections. A section whose card count is unchanged keeps its card and scroll; focus on a section that has
-    /// no cards now goes back to the actions.
+    /// New sections. A section whose card count is unchanged keeps its card and scroll; one whose seasons changed keeps the
+    /// slot its card was in (PM-Series-6: a neighbouring season arrives before or after it), for [`Self::remember`] and
+    /// [`Self::focus_card`]. Focus on a section that has no cards now goes back to the actions.
     pub fn set_sections(&mut self, sections: &[Section]) {
         let old: Vec<(usize, Rail)> = self
             .sections
@@ -135,6 +139,16 @@ impl Detail {
             .map(|(i, s)| match old.get(i) {
                 Some(&(count, rail)) if count == s.count => rail,
                 _ => Rail::new(s.slots, s.count),
+            })
+            .collect();
+        self.kept_slots = sections
+            .iter()
+            .enumerate()
+            .map(|(i, s)| {
+                let (before, (count, rail)) = (self.sections.get(i)?, old.get(i)?);
+                let episodes = before.tabs > 0 && s.tabs > 0 && *count > 0;
+                let moved = episodes && before.seasons != s.seasons;
+                moved.then(|| rail.focus() - rail.first())
             })
             .collect();
         self.sections = sections.to_vec();
@@ -152,12 +166,13 @@ impl Detail {
 
     /// Rests section `section`'s rail on `column` (the host's remembered card) without moving focus there: in visible
     /// slot `slot` when given (a season picked: its first episode in the first slot, as DetailPage.PlaceEpisode),
-    /// else by the fewest steps.
+    /// else in the slot it was in before the seasons changed, else by the fewest steps.
     pub fn remember(&mut self, section: usize, column: usize, slot: Option<usize>) {
+        let kept = self.kept_slots.get_mut(section).and_then(Option::take);
         if let Some(rail) = self.rails.get_mut(section)
             && column < rail.count()
         {
-            if let Some(slot) = slot {
+            if let Some(slot) = slot.or(kept) {
                 rail.place(column, slot);
             }
             while rail.focus() != column {
@@ -319,15 +334,10 @@ impl Detail {
 
     /// Puts focus on a card without a slide (a return to the page). False when there is no such card.
     pub fn focus_card(&mut self, section: usize, column: usize) -> bool {
-        let Some(rail) = self.rails.get_mut(section) else {
-            return false;
-        };
-        if column >= rail.count() {
+        if self.rails.get(section).is_none_or(|r| column >= r.count()) {
             return false;
         }
-        while rail.focus() != column {
-            rail.step(if rail.focus() < column { 1 } else { -1 });
-        }
+        self.remember(section, column, None);
         self.row = section;
         self.zone = Zone::Sections;
         true
@@ -531,6 +541,60 @@ mod tests {
         page.apply(Down);
         page.apply(Down);
         assert_eq!(page.card(), Some((0, 57)));
+    }
+
+    /// PM-Series-6: a neighbouring season arrives without moving focus or the offset.
+    #[test]
+    fn a_neighbouring_season_leaves_the_episode_in_its_slot() {
+        let run = |seasons: &[usize]| Section {
+            count: seasons.len(),
+            seasons: seasons.to_vec(),
+            ..episodes()
+        };
+        let place = |page: &Detail| (page.rail(0).focus(), page.rail(0).first());
+        let mut page = page();
+        // The opening season alone, its next-up episode in the second slot.
+        page.set_sections(&[run(&[1; 13])]);
+        page.remember(0, 6, Some(1));
+        assert_eq!(place(&page), (6, 5));
+        // The season before it, then the one after.
+        page.set_sections(&[run(&[vec![0; 80], vec![1; 13]].concat())]);
+        page.remember(0, 86, None);
+        assert_eq!(place(&page), (86, 85));
+        page.set_sections(&[run(&[vec![0; 80], vec![1; 13], vec![2; 22]].concat())]);
+        page.remember(0, 86, None);
+        assert_eq!(place(&page), (86, 85));
+        // Focus on the rail, and the first season let go: the host names the card twice.
+        page.apply(Down);
+        page.apply(Down);
+        page.apply(Right);
+        assert_eq!(place(&page), (87, 85));
+        page.set_sections(&[run(&[vec![1; 13], vec![2; 22]].concat())]);
+        page.remember(0, 7, None);
+        assert!(page.focus_card(0, 7));
+        assert_eq!((page.card(), place(&page)), (Some((0, 7)), (7, 5)));
+        // As many episodes leave as arrive.
+        (0..13).for_each(|_| assert_eq!(page.apply(Right), Move::Moved));
+        page.apply(Left);
+        assert_eq!(place(&page), (19, 17));
+        page.set_sections(&[run(&[vec![2; 22], vec![3; 13]].concat())]);
+        assert!(page.focus_card(0, 6));
+        assert_eq!(place(&page), (6, 4));
+    }
+
+    /// Only the episodes: other rows are matched by their place, and a late one takes the place of the next.
+    #[test]
+    fn a_late_row_does_not_get_the_slot_of_the_row_it_moved() {
+        let row = |cards: usize| Section {
+            seasons: vec![0; cards],
+            ..section(cards, 168.0)
+        };
+        let mut page = page();
+        page.set_sections(&[episodes(), row(12), row(1)]);
+        assert!(page.focus_card(1, 5));
+        page.set_sections(&[episodes(), row(3), row(12), row(1)]);
+        assert!(page.focus_card(2, 5));
+        assert_eq!((page.rail(2).focus(), page.rail(2).first()), (5, 0));
     }
 
     #[test]
