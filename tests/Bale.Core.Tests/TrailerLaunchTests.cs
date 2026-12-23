@@ -127,10 +127,9 @@ public class TrailerLaunchTests
     }
 
     [Fact]
-    public void TheExtrasOwnDetailCarriesItsTypeSeriesAndFiles()
+    public async Task TheExtrasOwnDetailCarriesItsTypeSeriesAndFiles()
     {
-        using var client = new SiloClient(new Uri("https://silo.example.com"), new ClientIdentity("d", "Test", "xbox", "Bale"), new StubHandler());
-        var detail = client.Detail.ToDetail(new CatalogItemDetail
+        var detail = await TitleTestSupport.LoadedAsync(new CatalogItemDetail
         {
             ContentId = "local-1", Type = "extra", Title = "Making Of", SeriesId = "series-tvdb-1", SeriesTitle = " Example Show ",
             Versions = [new FileVersion { FileId = "5" }],
@@ -140,7 +139,7 @@ public class TrailerLaunchTests
         Assert.Equal("Example Show", detail.SeriesTitle);
         Assert.Equal(new PlaybackSelection("5"), TrailerLaunch.Selection(detail, new ExtraPlayback("local-1", "5")));
         // A movie carries no series title.
-        Assert.Null(client.Detail.ToDetail(new CatalogItemDetail { ContentId = "m", Type = "movie", SeriesTitle = " " }).SeriesTitle);
+        Assert.Null((await TitleTestSupport.LoadedAsync(new CatalogItemDetail { ContentId = "m", Type = "movie", SeriesTitle = " " })).SeriesTitle);
     }
 
     private static TrailerCard Card(TrailerSource source) => new("key", "Trailer", null, null, source);

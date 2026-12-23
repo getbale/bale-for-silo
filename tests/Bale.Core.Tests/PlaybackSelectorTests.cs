@@ -236,10 +236,9 @@ public class PlaybackSelectorTests
     [Fact]
     public async Task NextUpPicksWriteSeriesSignaturesAndAutoDeletesWithoutStartingPlayback()
     {
-        var handler = new StubHandler().Enqueue("{}").Enqueue("{}").Enqueue(HttpStatusCode.NoContent, "").Enqueue(HttpStatusCode.NoContent, "");
-        var address = new Uri("https://silo.example.com");
-        var connection = new SiloConnection(address, new ClientIdentity("d", "x", "xbox", "Bale"), transport: handler);
-        var feed = new DetailFeed(connection.Api, new BrowseFeed(connection.Api, address));
+        using var server = TitleTestSupport.InOrder((200, "{}"), (200, "{}"), (204, ""), (204, ""));
+        using var client = GridFeedTests.SignedIn(server);
+        var feed = client.Detail;
         var detail = Detail("episode-42") with { Type = "episode", SeriesId = "show" };
         var version = Version();
         version.SubtitleTracks = [new() { Index = 10, Language = "eng", Codec = "srt" },
@@ -249,13 +248,13 @@ public class PlaybackSelectorTests
         await feed.SaveTrackChoiceAsync(detail, version, PlaybackSelectorKind.Audio, null);
         await feed.SaveTrackChoiceAsync(detail, version, PlaybackSelectorKind.Subtitles, null);
         Assert.Equal(new[] { "/api/v2/audio-prefs/show", "/api/v2/subtitle-prefs/show", "/api/v2/audio-prefs/show", "/api/v2/subtitle-prefs/show" },
-            handler.Requests.Select(request => request.RequestUri!.AbsolutePath));
-        Assert.Equal(new[] { HttpMethod.Put, HttpMethod.Put, HttpMethod.Delete, HttpMethod.Delete }, handler.Requests.Select(request => request.Method));
-        using var audio = JsonDocument.Parse(handler.RequestBodies[0]!);
+            server.Requests.Select(request => request.Target));
+        Assert.Equal(new[] { "PUT", "PUT", "DELETE", "DELETE" }, server.Requests.Select(request => request.Method));
+        using var audio = JsonDocument.Parse(server.Requests[0].Body);
         Assert.Equal(1, audio.RootElement.GetProperty("audio_track_index").GetInt32());
         Assert.Equal("jpn", audio.RootElement.GetProperty("track_signature").GetProperty("language").GetString());
         Assert.False(audio.RootElement.GetProperty("track_signature").TryGetProperty("default", out _));
-        using var subtitle = JsonDocument.Parse(handler.RequestBodies[1]!);
+        using var subtitle = JsonDocument.Parse(server.Requests[1].Body);
         Assert.Equal(0, subtitle.RootElement.GetProperty("subtitle_track_index").GetInt32());
         Assert.Equal("external", subtitle.RootElement.GetProperty("track_signature").GetProperty("source").GetString());
         Assert.True(subtitle.RootElement.GetProperty("track_signature").GetProperty("hearing_impaired").GetBoolean());
@@ -292,15 +291,14 @@ public class PlaybackSelectorTests
     [Fact]
     public async Task ContainerVersionAndEditionSelectionsNeverWriteServerPreferences()
     {
-        var handler = new StubHandler();
-        var address = new Uri("https://silo.example.com");
-        var connection = new SiloConnection(address, new ClientIdentity("d", "x", "xbox", "Bale"), transport: handler);
-        var feed = new DetailFeed(connection.Api, new BrowseFeed(connection.Api, address));
+        using var server = TitleTestSupport.InOrder((204, ""));
+        using var client = GridFeedTests.SignedIn(server);
+        var feed = client.Detail;
         await feed.SaveTrackChoiceAsync(Detail("show") with { Type = "series" }, Version(), PlaybackSelectorKind.Audio, 1);
         await feed.SaveTrackChoiceAsync(Detail("season") with { Type = "season", SeriesId = "show" }, Version(), PlaybackSelectorKind.Subtitles, -1);
         await feed.SaveTrackChoiceAsync(Detail("movie"), Version(), PlaybackSelectorKind.Version, null);
         await feed.SaveTrackChoiceAsync(Detail("movie"), Version(), PlaybackSelectorKind.Edition, null);
-        Assert.Empty(handler.Requests);
+        Assert.Empty(server.Requests);
     }
 
     private static FileVersion Version() => new()

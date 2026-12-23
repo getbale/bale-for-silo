@@ -94,15 +94,4 @@ public class MarqueeFieldsTests
         Assert.Equal("S01E02", BrowseFeed.EpisodeTag(1, 2));
         Assert.Equal("S03", BrowseFeed.EpisodeTag(3, null));
     }
-
-    [Fact]
-    public void MarqueeLineNamesTheFirstThreeBilled()
-    {
-        var item = new CatalogItemDetail
-        {
-            Cast = [new CastCredit { Name = "C", Order = 2 }, new CastCredit { Name = "A", Order = 0 }, new CastCredit { Name = "B", Order = 1 }, new CastCredit { Name = "D", Order = 3 }],
-        };
-        Assert.Equal("A, B, C", Bale.Core.Detail.DetailFeed.MarqueeLine(item));
-        Assert.Null(Bale.Core.Detail.DetailFeed.MarqueeLine(new CatalogItemDetail()));
-    }
 }

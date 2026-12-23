@@ -51,6 +51,8 @@ internal sealed class LoopbackApiServer : IDisposable
     {
         using (client)
         {
+            // Headers and body are two writes: without this the second waits 40 ms for the first one's acknowledgement.
+            client.NoDelay = true;
             try
             {
                 var stream = client.GetStream();

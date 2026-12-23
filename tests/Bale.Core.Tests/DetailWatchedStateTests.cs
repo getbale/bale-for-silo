@@ -1,7 +1,5 @@
-using System.Net;
-using System.Text;
+using System.Collections.Concurrent;
 using Bale.Core.Browse;
-using Bale.Core.Connection;
 using Bale.Core.Detail;
 using Microsoft.Kiota.Abstractions;
 
@@ -12,14 +10,14 @@ public class DetailWatchedStateTests
     [Fact]
     public async Task AWatchedMovieLosesResumeAndStartOverAndKeepsEverythingElse()
     {
-        var server = new Server
+        using var server = new Server
         {
             ["items/m"] = """
                 {"content_id":"m","type":"movie","title":"Shown","versions":[{"file_id":"f1"},{"file_id":"f2"}],
                 "user_data":{"position_seconds":600,"duration_seconds":6000,"last_file_id":"f1"}}
                 """,
         };
-        var feed = Feed(server);
+        var feed = server.Feed;
         var shown = await feed.GetAsync("m");
         Assert.Equal(new[] { "play", "restart", "watchlist", "more" }, Buttons(shown));
 
@@ -44,7 +42,7 @@ public class DetailWatchedStateTests
     [Fact]
     public async Task AWatchedSeriesBringsItsCountsItsEpisodesAndPlaysPosition()
     {
-        var server = new Server
+        using var server = new Server
         {
             ["items/show"] = """{"content_id":"show","type":"series"}""",
             ["items/e2"] = """{"content_id":"e2","type":"episode","series_id":"show","user_data":{"position_seconds":0}}""",
@@ -58,7 +56,7 @@ public class DetailWatchedStateTests
                 {"content_id":"e2","episode_number":2,"user_data":{"played":true}}]}
                 """,
         };
-        var feed = Feed(server);
+        var feed = server.Feed;
         var state = await DetailWatchedState.ReadAsync(feed, await feed.GetAsync("show"), "e2", new long[] { 1 });
         Assert.Equal(0, state.Playing?.PlaybackPositionSeconds);
         Assert.All(Assert.Single(state.Episodes).Value, episode => Assert.True(episode.Played));
@@ -76,14 +74,14 @@ public class DetailWatchedStateTests
     [InlineData("series/show/seasons/1/episodes")]
     public async Task APartThatCannotBeReadFailsTheWholeRead(string missing)
     {
-        var server = new Server
+        using var server = new Server
         {
             ["items/show"] = """{"content_id":"show","type":"series"}""",
             ["items/e2"] = """{"content_id":"e2","type":"episode"}""",
             ["series/show/seasons"] = """{"items":[]}""",
             ["series/show/seasons/1/episodes"] = """{"items":[]}""",
         };
-        var feed = Feed(server);
+        var feed = server.Feed;
         var series = await feed.GetAsync("show");
         feed.ForgetAll();
         server.Remove(missing);
@@ -93,12 +91,12 @@ public class DetailWatchedStateTests
     [Fact]
     public async Task AFailedReReadNamesWhatIsStillOld()
     {
-        var server = new Server
+        using var server = new Server
         {
             ["items/show"] = """{"content_id":"show","type":"series"}""",
             ["items/m"] = """{"content_id":"m","type":"movie"}""",
         };
-        var feed = Feed(server);
+        var feed = server.Feed;
         Assert.Equal("Updated, but couldn't refresh episodes. Try again.", DetailWatchedState.FailedMessage(await feed.GetAsync("show")));
         Assert.Equal("Updated, but couldn't refresh this title. Try again.", DetailWatchedState.FailedMessage(await feed.GetAsync("m")));
     }
@@ -106,34 +104,33 @@ public class DetailWatchedStateTests
     private static IEnumerable<string> Buttons(ItemDetail detail) =>
         RustDetailItems.Actions(detail, hasTrailer: false).Select(action => action.Kind);
 
-    private static DetailFeed Feed(Server server)
-    {
-        var address = new Uri("https://silo.example.com");
-        var connection = new SiloConnection(address, new ClientIdentity("d", "x", "xbox", "Bale"), transport: server);
-        return new DetailFeed(connection.Api, new BrowseFeed(connection.Api, address));
-    }
-
     /// <summary>Answers catalog reads by path, in any order; a path without an answer fails.</summary>
-    private sealed class Server : HttpMessageHandler
+    private sealed class Server : IDisposable
     {
-        private readonly Dictionary<string, string> _answers = new();
+        private readonly ConcurrentDictionary<string, string> _answers = new();
+        private readonly LoopbackApiServer _server;
+        private readonly SiloClient _client;
 
-        public List<string> Asked { get; } = [];
+        public Server()
+        {
+            _server = new(request => _answers.TryGetValue(Path(request), out var json) ? (200, json) : (500, "{}"));
+            _client = GridFeedTests.SignedIn(_server);
+        }
+
+        public DetailFeed Feed => _client.Detail;
+
+        public IEnumerable<string> Asked => _server.Requests.Select(Path);
 
         public string this[string path] { set => _answers[path] = value; }
 
-        public void Remove(string path) => _answers.Remove(path);
+        public void Remove(string path) => _answers.TryRemove(path, out _);
 
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        public void Dispose()
         {
-            var path = request.RequestUri!.AbsolutePath.Replace("/api/v2/catalog/", string.Empty);
-            Asked.Add(path);
-            var found = _answers.TryGetValue(path, out var json);
-            return Task.FromResult(new HttpResponseMessage(found ? HttpStatusCode.OK : HttpStatusCode.InternalServerError)
-            {
-                Content = new StringContent(found ? json! : "{}", Encoding.UTF8, found ? "application/json" : "application/problem+json"),
-                RequestMessage = request,
-            });
+            _client.Dispose();
+            _server.Dispose();
         }
+
+        private static string Path(LoopbackApiRequest request) => request.Path.Replace("/api/v2/catalog/", string.Empty);
     }
 }

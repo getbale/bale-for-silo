@@ -18,6 +18,7 @@ mod metadata;
 mod ratings;
 pub mod rows;
 pub mod shelves;
+pub mod title;
 pub mod wire;
 
 use serde::Serialize;
@@ -25,11 +26,13 @@ use serde::de::DeserializeOwned;
 
 use landing::{Landing, Layout};
 use rows::Row;
+use title::Title;
 
 /// An opened page. Usable from several threads at once: nothing in it changes.
 #[derive(Debug)]
 pub enum Page {
     Landing(Landing),
+    Title(Box<Title>),
 }
 
 const _: () = {
@@ -64,18 +67,24 @@ impl Page {
 
     /// Answers the question `name` with JSON.
     pub fn call(&self, name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
-        let Self::Landing(landing) = self;
-        landing
-            .answer(name, input)
-            .unwrap_or_else(|| Err(format!("unknown question {name}")))
+        let answer = match self {
+            Self::Landing(landing) => landing.answer(name, input),
+            Self::Title(title) => title.answer(name).map(Ok),
+        };
+        answer.unwrap_or_else(|| Err(format!("unknown question {name}")))
     }
 
     /// A new page with the edit `name` applied. `other` is a page the edit takes cards from.
     pub fn edit(&self, other: Option<&Self>, name: &str, input: &[u8]) -> Result<Self, String> {
-        let Self::Landing(landing) = self;
-        let other = other.map(|Self::Landing(other)| other);
-        landing
-            .edit(other, name, input)
+        let edited = match (self, other) {
+            (Self::Landing(landing), None) => landing.edit(None, name, input),
+            (Self::Landing(landing), Some(Self::Landing(other))) => {
+                landing.edit(Some(other), name, input)
+            }
+            // A title has no edits.
+            _ => None,
+        };
+        edited
             .unwrap_or_else(|| Err(format!("unknown edit {name}")))
             .map(Self::Landing)
     }

@@ -60,13 +60,75 @@ pub fn trim_lower(value: Option<&str>) -> Option<String> {
 /// `ToUpperInvariant` of a whole string: one character to one, as the ordinal mapping, but ſ becomes S.
 /// Unlike `char.ToUpperInvariant` it sees a character outside the BMP whole.
 pub fn upper(value: &str) -> String {
-    let whole = |c: char| match c {
+    value.chars().map(invariant_upper).collect()
+}
+
+fn invariant_upper(c: char) -> char {
+    match c {
         '\u{17f}' => 'S',
         // Pairs newer than .NET's ordinal table, which its casing data does have.
         '\u{16ebb}'..='\u{16ed3}' => c.to_uppercase().next().unwrap_or(c),
         _ => simple_upper(c),
+    }
+}
+
+/// `CultureInfo.InvariantCulture.TextInfo.ToTitleCase`: each word starts with a capital and goes on in lower case, but one
+/// without a lower-case letter stays as it is ("USA"). What follows an apostrophe always goes on in lower case.
+pub fn title_case(value: &str) -> String {
+    use unicode_general_category::GeneralCategory::*;
+    use unicode_general_category::get_general_category as category;
+    let is_letter = |c: char| {
+        matches!(
+            category(c),
+            UppercaseLetter | LowercaseLetter | TitlecaseLetter | ModifierLetter | OtherLetter
+        )
     };
-    value.chars().map(whole).collect()
+    let goes_on = |c: char| {
+        is_letter(c)
+            || c == '\''
+            || matches!(
+                category(c),
+                NonspacingMark
+                    | SpacingMark
+                    | EnclosingMark
+                    | DecimalNumber
+                    | LetterNumber
+                    | OtherNumber
+                    | PrivateUse
+                    | Unassigned
+            )
+    };
+    let mut text = String::with_capacity(value.len());
+    let mut rest = value;
+    while let Some(first) = rest.chars().next() {
+        rest = &rest[first.len_utf8()..];
+        if !is_letter(first) {
+            text.push(first);
+            continue;
+        }
+        text.push(match first {
+            'Ǆ'..='ǆ' => 'ǅ',
+            'Ǉ'..='ǉ' => 'ǈ',
+            'Ǌ'..='ǌ' => 'ǋ',
+            'Ǳ'..='ǳ' => 'ǲ',
+            _ => invariant_upper(first),
+        });
+        let end = rest.find(|c| !goes_on(c)).unwrap_or(rest.len());
+        let (word, after) = rest.split_at(end);
+        let is_lower = |c: char| category(c) == LowercaseLetter;
+        let mut has_lower_case = is_lower(first);
+        for part in word.split_inclusive('\'') {
+            has_lower_case |= part.chars().any(is_lower);
+            text.push_str(&if has_lower_case {
+                lower(part)
+            } else {
+                part.to_owned()
+            });
+            has_lower_case = true;
+        }
+        rest = after;
+    }
+    text
 }
 
 /// `value?.Contains(token, StringComparison.OrdinalIgnoreCase) == true`.
@@ -465,6 +527,20 @@ mod tests {
         assert_eq!(ordinal_ignore_case_cmp(Some("b"), Some("A")), Greater);
         assert_eq!(ordinal_ignore_case_cmp(Some("a"), Some("A")), Equal);
         assert_eq!(ordinal_ignore_case_cmp(None, Some("")), Less);
+    }
+
+    // Compared with .NET for every character by TitleFeedTests.
+    #[test]
+    fn title_case_leaves_words_without_a_lower_case_letter() {
+        for (value, expected) in [
+            ("behind the SCENES", "Behind The SCENES"),
+            ("tv-show o'BRIEN'S mCDONALD", "Tv-Show O'brien's Mcdonald"),
+            ("USA'S 3d x2Y a_b", "USA's 3D X2y A_B"),
+            ("ǆ ßa e\u{301}É", "ǅ ßa E\u{301}é"),
+            ("", ""),
+        ] {
+            assert_eq!(title_case(value), expected, "{value}");
+        }
     }
 
     #[test]

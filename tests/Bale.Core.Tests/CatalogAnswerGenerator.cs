@@ -9,7 +9,7 @@ namespace Bale.Core.Tests;
 /// real-looking values, those that trip ports (blank, padded, mixed case, non-ASCII, title separators, extreme numbers) and
 /// values of another JSON type. Never what makes the generated client throw: there Rust goes on by design.
 /// </summary>
-internal sealed class CatalogAnswerGenerator(Random rng)
+internal sealed partial class CatalogAnswerGenerator(Random rng)
 {
     private static readonly string[] Texts =
     [

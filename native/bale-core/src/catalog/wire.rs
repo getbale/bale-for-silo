@@ -313,6 +313,125 @@ wire_object! {
 }
 
 wire_object! {
+    /// GET /catalog/items/{id}, without its files, which stay the server's own JSON (title.rs).
+    CatalogItemDetail {
+        content_id = "content_id": String,
+        kind = "type": String,
+        title = "title": String,
+        series_id = "series_id": String,
+        series_title = "series_title": String,
+        season_number = "season_number": i64,
+        episode_number = "episode_number": i64,
+        season_count = "season_count": i64,
+        play_content_id = "play_content_id": String,
+        play_season_number = "play_season_number": i64,
+        tagline = "tagline": String,
+        overview = "overview": String,
+        year = "year": i64,
+        runtime = "runtime": i64,
+        duration_seconds = "duration_seconds": f64,
+        content_rating = "content_rating": String,
+        poster_url = "poster_url": String,
+        backdrop_url = "backdrop_url": String,
+        logo_url = "logo_url": String,
+        series_poster_url = "series_poster_url": String,
+        series_backdrop_url = "series_backdrop_url": String,
+        genres = "genres": Vec<String>,
+        studios = "studios": Vec<String>,
+        networks = "networks": Vec<String>,
+        countries = "countries": Vec<String>,
+        air_date = "air_date": Date,
+        release_date = "release_date": Date,
+        first_air_date = "first_air_date": Date,
+        last_air_date = "last_air_date": Date,
+        ratings = "ratings": Vec<CatalogRating>,
+        rating_imdb = "rating_imdb": f64,
+        rating_tmdb = "rating_tmdb": f64,
+        cast = "cast": Vec<CastCredit>,
+        crew = "crew": Vec<CrewCredit>,
+        extras = "extras": Vec<ItemExtra>,
+        videos = "videos": Vec<ItemVideo>,
+        overlay_summary = "overlay_summary": CatalogItemOverlay,
+        user_state = "user_state": CatalogItemUserState,
+        user_data = "user_data": WatchRollup,
+        effective_subtitle_language = "effective_subtitle_language": String,
+        effective_subtitle_mode = "effective_subtitle_mode": String,
+        effective_show_forced_subtitles = "effective_show_forced_subtitles": bool,
+        effective_subtitle_track_signature = "effective_subtitle_track_signature": SubtitleSignature,
+    }
+}
+
+wire_object! {
+    CatalogRating {
+        source = "source": String,
+        name = "name": String,
+        display = "display": String,
+    }
+}
+
+wire_object! {
+    CastCredit {
+        name = "name": String,
+        character = "character": String,
+        order = "order": i64,
+        person_id = "person_id": String,
+        photo_url = "photo_url": String,
+    }
+}
+
+wire_object! {
+    CrewCredit {
+        name = "name": String,
+        job = "job": String,
+    }
+}
+
+wire_object! {
+    /// `ItemExtraInfo`: a file beside the title's own, such as a trailer.
+    ItemExtra {
+        content_id = "content_id": String,
+        file_id = "file_id": i64,
+        title = "title": String,
+        kind = "kind": String,
+        duration_seconds = "duration_seconds": i64,
+        still_url = "still_url": String,
+    }
+}
+
+wire_object! {
+    /// `ItemVideoInfo`: a video on another site.
+    ItemVideo {
+        site = "site": String,
+        site_key = "site_key": String,
+        name = "name": String,
+        kind = "kind": String,
+    }
+}
+
+wire_object! {
+    /// The viewer's progress in a title.
+    WatchRollup {
+        position_seconds = "position_seconds": f64,
+        duration_seconds = "duration_seconds": f64,
+        last_file_id = "last_file_id": String,
+        last_edition_key = "last_edition_key": String,
+    }
+}
+
+wire_object! {
+    /// `WatchSubtitleSignature`, which C# gets as it came.
+    #[derive(Clone, serde::Serialize)]
+    SubtitleSignature {
+        source = "source": String,
+        language = "language": String,
+        codec = "codec": String,
+        label = "label": String,
+        forced = "forced": bool,
+        hearing_impaired = "hearing_impaired": bool,
+    }
+}
+
+wire_object! {
     SectionCollectionCard {
         id = "id": String,
         source = "source": CollectionSource,
@@ -572,6 +691,11 @@ fn digits(text: &str, count: usize) -> Option<(i64, &str)> {
     let (number, rest) = text.split_at_checked(count)?;
     let all_digits = number.bytes().all(|b| b.is_ascii_digit());
     all_digits.then(|| number.parse().ok().map(|number| (number, rest)))?
+}
+
+/// `json` without the values no Rust type can hold: half a surrogate pair, a number beyond any double.
+pub fn readable(json: &[u8]) -> Cow<'_, [u8]> {
+    repair::blank_unreadable(json).map_or(Cow::Borrowed(json), Cow::Owned)
 }
 
 /// Reads a whole answer. An empty body, null, or anything but an object is an answer without fields, as for the

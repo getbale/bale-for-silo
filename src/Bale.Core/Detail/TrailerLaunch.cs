@@ -1,6 +1,11 @@
+using System.Text.Json.Serialization;
+
 namespace Bale.Core.Detail;
 
 /// <summary>Where a Trailers &amp; More card's video lives (TrailerRailEntry.kt: Local or Remote).</summary>
+[JsonPolymorphic(TypeDiscriminatorPropertyName = "kind")]
+[JsonDerivedType(typeof(LocalExtraSource), "local")]
+[JsonDerivedType(typeof(RemoteVideoSource), "remote")]
 public abstract record TrailerSource;
 
 /// <summary>A scanned extras file (ItemExtraInfo): the content id Silo plays it by and, when the server sends it, its file.</summary>

@@ -38,15 +38,15 @@ public class ItemCollectionsTests
     {
         ServerAddress.TryParse("silo.example.com", out var server);
         var seen = new List<Seen>();
-        var connection = new SiloConnection(server, new ClientIdentity("d", "x", "xbox", "Bale"), transport: new Handler(request =>
+        var client = new SiloClient(server, new ClientIdentity("d", "x", "xbox", "Bale"), new Handler(request =>
         {
             var uri = request.RequestUri!;
             var path = Uri.UnescapeDataString(uri.AbsolutePath);
             lock (seen) seen.Add(new(path, uri.Query));
             return route(path);
         }));
-        var browse = new BrowseFeed(connection.Api, server) { ActiveProfileId = () => profile };
-        return (new DetailFeed(connection.Api, browse), new LibraryBrowseFeed(connection.Api, browse), seen);
+        client.UseProfile(profile);
+        return (client.Detail, client.LibraryBrowse, seen);
     }
 
     /// <summary>A server answering the capability, <paramref name="collections"/> on the title's read, and the profile's libraries.</summary>

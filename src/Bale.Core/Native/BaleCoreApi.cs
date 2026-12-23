@@ -9,6 +9,7 @@ using System.Text.Json.Serialization.Metadata;
 using Bale.Core.Api.Models;
 using Bale.Core.Browse;
 using Bale.Core.Connection;
+using Bale.Core.Detail;
 using Bale.Core.Playback;
 using Microsoft.Kiota.Abstractions;
 
@@ -210,6 +211,7 @@ internal sealed record BaleCoreApiFailure(string Error, uint? Failure = null, in
 [JsonSerializable(typeof(PersonFacts))]
 [JsonSerializable(typeof(string[]))]
 [JsonSerializable(typeof(LibraryFacetValues))]
+[JsonSerializable(typeof(ItemDetail))]
 internal sealed partial class BaleCoreApiJson : JsonSerializerContext;
 
 /// <summary>The call <c>settings.artwork</c> (artwork_settings.rs).</summary>

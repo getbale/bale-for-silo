@@ -1,0 +1,287 @@
+//! A title as its page, the player and Home's hero show it (`ItemDetail`), from the server's detail of it. Its texts are
+//! finished; its files stay the server's own JSON until something plays them.
+//!
+//! Wording and order follow Silo's Android TV app (TvDetailMetadata, TvDetailHero, TvItemDetailScreen).
+
+mod credits;
+mod trailers;
+
+use std::collections::HashMap;
+
+use serde::Serialize;
+use serde_json::value::RawValue;
+
+use super::address::{Address, Resolver};
+use super::metadata::{facts, raw_ratings, source_tokens};
+use super::ratings::DisplayRating;
+use super::wire::{
+    self, CatalogItemDetail, CatalogItemOverlay, CatalogItemUserState, CatalogRating,
+    SubtitleSignature,
+};
+use crate::dotnet::{contains_ignore_case, is_blank, non_empty};
+
+use credits::{CastMember, DetailFact};
+use trailers::Trailer;
+
+/// Serializes as C# reads it (`ItemDetail`).
+#[derive(Debug, Serialize)]
+pub struct Title {
+    content_id: String,
+    #[serde(rename = "type")]
+    kind: String,
+    /// On an episode its series'.
+    title: String,
+    /// An episode's own title.
+    subtitle: Option<String>,
+    logo_url: Option<Address>,
+    backdrop_url: Option<Address>,
+    tagline: Option<String>,
+    overview: Option<String>,
+    /// "Movie", "Documentary"; "Season 1", "Episode 2", "Drama".
+    source_tokens: Vec<String>,
+    content_rating: Option<String>,
+    /// "1997", "29 Seasons"; "2026", "1h 19m".
+    facts: Vec<String>,
+    /// "4K", "DOLBY VISION", "5.1".
+    quality_badges: Vec<&'static str>,
+    /// "Starring A, B, C" on a series, "Directed by X" on everything else.
+    credit_line: Option<String>,
+    cast: Vec<CastMember>,
+    series_id: Option<String>,
+    /// What Play starts: a series' next episode, everything else itself.
+    play_target_id: String,
+    play_season_number: Option<i64>,
+    /// Where Play resumes.
+    resume_seconds: Option<f64>,
+    flags: Flags,
+    ratings: Vec<DisplayRating>,
+    /// An episode's air date and length.
+    compact_episode_facts: Option<Vec<String>>,
+    genres: Vec<String>,
+    series_poster_url: Option<Address>,
+    episode_rail_backdrop_url: Option<Address>,
+    series_title: Option<String>,
+    season_number: Option<i64>,
+    episode_number: Option<i64>,
+    year: Option<i64>,
+    last_file_id: Option<String>,
+    /// "" names the unnamed edition.
+    last_edition_key: Option<String>,
+    /// The saved position as it is, where `resume_seconds` leaves out the start and the end.
+    playback_position_seconds: Option<f64>,
+    duration_seconds: Option<f64>,
+    effective_subtitle_language: Option<String>,
+    effective_subtitle_mode: Option<String>,
+    effective_show_forced_subtitles: Option<bool>,
+    effective_subtitle_track_signature: Option<SubtitleSignature>,
+    trailers: Vec<Trailer>,
+    details: Vec<DetailFact>,
+    #[serde(skip)]
+    files: String,
+}
+
+/// The viewer's own flags.
+#[derive(Debug, Serialize)]
+struct Flags {
+    in_watchlist: bool,
+    is_favorite: bool,
+    played: bool,
+}
+
+impl Title {
+    pub fn read(answer: &[u8], server: &str) -> Result<Self, String> {
+        let item = wire::read(answer)?;
+        Ok(Self::new(&item, files(answer), &Resolver::new(server)))
+    }
+
+    fn new(item: &CatalogItemDetail, files: String, resolver: &Resolver) -> Self {
+        let kind = item.kind.as_deref();
+        let is_episode = kind == Some("episode");
+        let is_series = kind == Some("series");
+        let of_series = |series: &Option<String>, own: &Option<String>| {
+            resolver.resolve(if is_series { own } else { series }.as_deref())
+        };
+        let series_title = item.series_title.as_ref();
+        let series_backdrop = item.series_backdrop_url.as_ref().filter(|_| is_episode);
+        let genres = item.genres.as_deref().unwrap_or_default();
+        let cast = item.cast.as_deref().unwrap_or_default();
+        let crew = item.crew.as_deref().unwrap_or_default();
+        let watched = item.user_data.as_ref();
+        // What a series or a season has is its episodes' and says nothing about where to start.
+        let position = watched
+            .and_then(|watched| watched.position_seconds)
+            .filter(|_| !is_series && kind != Some("season"));
+        let watched_duration = watched.and_then(|watched| watched.duration_seconds);
+        Self {
+            content_id: item.content_id.clone().unwrap_or_default(),
+            kind: item.kind.clone().unwrap_or_default(),
+            title: series_title
+                .filter(|title| is_episode && !title.is_empty())
+                .or(item.title.as_ref())
+                .cloned()
+                .unwrap_or_default(),
+            subtitle: item.title.clone().filter(|_| is_episode),
+            logo_url: resolver.resolve(item.logo_url.as_deref()),
+            backdrop_url: resolver.resolve(
+                series_backdrop
+                    .or(item.backdrop_url.as_ref())
+                    .map(String::as_str),
+            ),
+            tagline: item
+                .tagline
+                .clone()
+                .filter(|tagline| !is_blank(Some(tagline))),
+            overview: item.overview.clone(),
+            source_tokens: if is_episode {
+                episode_tokens(item.season_number, item.episode_number, genres)
+            } else {
+                source_tokens(kind, genres)
+            },
+            content_rating: non_empty(item.content_rating.as_deref()).map(str::to_owned),
+            facts: facts(kind, None, item.year, item.runtime, item.season_count),
+            quality_badges: item
+                .overlay_summary
+                .as_ref()
+                .map(quality_badges)
+                .unwrap_or_default(),
+            credit_line: if is_series {
+                credits::starring(cast)
+            } else {
+                credits::directed_by(crew)
+            },
+            cast: credits::cast(cast, resolver),
+            series_id: if is_series {
+                item.content_id.clone()
+            } else {
+                item.series_id.clone()
+            },
+            play_target_id: item
+                .play_content_id
+                .as_ref()
+                .or(item.content_id.as_ref())
+                .cloned()
+                .unwrap_or_default(),
+            play_season_number: item.play_season_number,
+            resume_seconds: resume_position(position, watched_duration),
+            flags: Flags::new(item.user_state.as_ref()),
+            ratings: match &item.ratings {
+                Some(ratings) => ratings.iter().filter_map(rating).collect(),
+                None => raw_ratings(item.rating_imdb, item.rating_tmdb),
+            },
+            compact_episode_facts: is_episode.then(|| {
+                let aired = item.air_date.or(item.release_date);
+                facts(kind, aired, item.year, item.runtime, None)
+            }),
+            genres: known(genres).map(str::to_owned).collect(),
+            series_poster_url: of_series(&item.series_poster_url, &item.poster_url),
+            episode_rail_backdrop_url: of_series(&item.series_backdrop_url, &item.backdrop_url),
+            series_title: non_empty(series_title.map(String::as_str)).map(str::to_owned),
+            season_number: item.season_number,
+            episode_number: item.episode_number,
+            year: item.year,
+            last_file_id: watched.and_then(|watched| watched.last_file_id.clone()),
+            last_edition_key: watched.and_then(|watched| watched.last_edition_key.clone()),
+            playback_position_seconds: position,
+            duration_seconds: item.duration_seconds.or(watched_duration),
+            effective_subtitle_language: item.effective_subtitle_language.clone(),
+            effective_subtitle_mode: item.effective_subtitle_mode.clone(),
+            effective_show_forced_subtitles: item.effective_show_forced_subtitles,
+            effective_subtitle_track_signature: item.effective_subtitle_track_signature.clone(),
+            trailers: trailers::trailers(item, resolver),
+            details: credits::details(item),
+            files,
+        }
+    }
+
+    /// Answers the question `name` with JSON; None when there is no such question.
+    pub fn answer(&self, name: &str) -> Option<Vec<u8>> {
+        // What serde_json can't hold in a text or a number, .NET can't read either: only that value may be lost.
+        (name == "playback").then(|| wire::readable(self.files.as_bytes()).into_owned())
+    }
+}
+
+impl Flags {
+    fn new(state: Option<&CatalogItemUserState>) -> Self {
+        let flag = |flag: fn(&CatalogItemUserState) -> Option<bool>| {
+            state.and_then(flag).unwrap_or_default()
+        };
+        Self {
+            in_watchlist: flag(|state| state.in_watchlist),
+            is_favorite: flag(|state| state.is_favorite),
+            played: flag(|state| state.played),
+        }
+    }
+}
+
+/// The lists of files in the server's own words, as an object C# reads with the generated client's types.
+fn files(answer: &[u8]) -> String {
+    let fields: HashMap<String, &RawValue> = serde_json::from_slice(answer).unwrap_or_default();
+    let list = |name| fields.get(name).map_or("null", |list| list.get());
+    format!(
+        r#"{{"versions":{},"playback_variants":{}}}"#,
+        list("versions"),
+        list("playback_variants")
+    )
+}
+
+/// The values that aren't blank, as they came.
+fn known(values: &[String]) -> impl Iterator<Item = &str> {
+    let values = values.iter().map(String::as_str);
+    values.filter(|value| !is_blank(Some(value)))
+}
+
+/// "Season 1", "Episode 2", "Drama": an episode's first genre only.
+fn episode_tokens(season: Option<i64>, episode: Option<i64>, genres: &[String]) -> Vec<String> {
+    let season = season.map(season_name);
+    let episode = episode.filter(|&number| number > 0);
+    let episode = episode.map(|number| format!("Episode {number}"));
+    let genre = known(genres).next().map(str::to_owned);
+    season.into_iter().chain(episode).chain(genre).collect()
+}
+
+/// "Specials" for season zero.
+pub fn season_name(number: i64) -> String {
+    match number {
+        0 => "Specials".to_owned(),
+        number => format!("Season {number}"),
+    }
+}
+
+/// "4K", "DOLBY VISION", "5.1", from what the server sums up of the title's files.
+fn quality_badges(overlay: &CatalogItemOverlay) -> Vec<&'static str> {
+    let resolution = match overlay.resolution.as_deref() {
+        Some("2160p") => Some("4K"),
+        Some("1080p" | "720p") => Some("HD"),
+        _ => None,
+    };
+    let hdr = match overlay.hdr.as_deref().unwrap_or_default() {
+        "" => None,
+        hdr if contains_ignore_case(Some(hdr), "DV") => Some("DOLBY VISION"),
+        _ => Some("HDR"),
+    };
+    let channels = match overlay.audio_channels.as_deref() {
+        Some("5.1") => Some("5.1"),
+        Some("7.1") => Some("7.1"),
+        _ => None,
+    };
+    [resolution, hdr, channels].into_iter().flatten().collect()
+}
+
+/// One of the server's own ratings, as it formats it.
+fn rating(rating: &CatalogRating) -> Option<DisplayRating> {
+    let shown = |text: &Option<String>| text.clone().filter(|text| !is_blank(Some(text)));
+    Some(DisplayRating {
+        source: rating.source.clone().unwrap_or_default().into(),
+        name: shown(&rating.name)?.into(),
+        display: shown(&rating.display)?,
+    })
+}
+
+/// `PlayLabel.ResumePosition`: none in the first 30 seconds and the last five (TvItemDetailScreen.resumePositionSeconds).
+pub fn resume_position(position: Option<f64>, duration: Option<f64>) -> Option<f64> {
+    let duration = duration.filter(|&duration| duration > 0.0)?;
+    position.filter(|&position| position > 30.0 && position < duration - 5.0)
+}
+
+#[cfg(test)]
+mod tests;

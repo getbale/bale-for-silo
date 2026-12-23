@@ -3,6 +3,8 @@
 
 use std::sync::Arc;
 
+use serde::{Serialize, Serializer};
+
 /// An address a picture can be loaded from, and the picture it names. Cheap to copy.
 #[derive(Clone, Debug)]
 pub struct Address {
@@ -27,6 +29,12 @@ impl PartialEq for Address {
     fn eq(&self, other: &Self) -> bool {
         self.url == other.url
             || self.key == other.key && Parts::of(&self.url) == Parts::of(&other.url)
+    }
+}
+
+impl Serialize for Address {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(&self.url)
     }
 }
 

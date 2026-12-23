@@ -1,0 +1,33 @@
+//! What a title's page reads, as calls of `abi_api.rs` (in C#: `TitleLoaderReference`).
+
+use serde::Deserialize;
+
+use crate::api::{Api, ApiError, encoded};
+use crate::catalog::title::Title;
+
+// Device pixels on a 1080p TV: the 325-wide logo, 100 dp cast photos, 180 dp stills.
+const LOGO_WIDTH: &str = "650";
+const PHOTO_WIDTH: &str = "200";
+const STILL_WIDTH: &str = "360";
+
+#[derive(Deserialize)]
+pub struct TitleArguments {
+    id: String,
+    backdrop_width: i32,
+}
+
+/// The title with all its page shows but the episodes and the rows of other titles.
+pub fn title(api: Api, arguments: &TitleArguments) -> Result<Title, ApiError> {
+    let path = format!("/api/v2/catalog/items/{}", encoded(&arguments.id));
+    let widths = [
+        ("backdrop_width", &*arguments.backdrop_width.to_string()),
+        ("logo_width", LOGO_WIDTH),
+        ("photo_width", PHOTO_WIDTH),
+        ("still_width", STILL_WIDTH),
+    ];
+    let body = api.get_bytes(&path, &widths)?;
+    if body.is_empty() {
+        return Err(ApiError::Invalid("The server returned no title."));
+    }
+    Title::read(&body, api.server).map_err(|_| ApiError::Unreadable)
+}

@@ -54,7 +54,7 @@ public sealed partial class SiloClient : IDisposable
         CalendarArtwork = CreateCalendarArtwork();
         LibraryBrowse = new LibraryBrowseFeed(_connection.Api, Browse);
         HomeSections = new Settings.HomeSections.HomeSectionsFeed(_connection.Api, LibraryBrowse);
-        Detail = new DetailFeed(_connection.Api, Browse, detailBackdropWidth);
+        Detail = new DetailFeed(_native, _connection.Api, Browse, detailBackdropWidth);
         People = new People.PersonFeed(_connection.Api, Browse);
         Requests = new Requests.RequestsFeed(_connection.Api, _time);
         SubtitleSettings = new Settings.SubtitleSettingsFeed(_connection.Api, () => ProfileId is { Length: > 0 } profile ? Server.AbsoluteUri + "\n" + profile : null);

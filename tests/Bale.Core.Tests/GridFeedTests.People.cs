@@ -22,7 +22,7 @@ public sealed partial class GridFeedTests
     }
 
     /// <summary>Asks both; they give the same, whatever the order of the requests, or fail the same way.</summary>
-    private static async Task<T?> SameCallAsync<T>(LoopbackApiServer server, SiloClient old, SiloClient client, Func<SiloClient, Task<T>> today,
+    internal static async Task<T?> SameCallAsync<T>(LoopbackApiServer server, SiloClient old, SiloClient client, Func<SiloClient, Task<T>> today,
         Func<SiloClient, Task<T>> now)
     {
         T? expected = default, actual = default;
@@ -37,7 +37,7 @@ public sealed partial class GridFeedTests
         return actual;
     }
 
-    private static async Task<T?> SameCallAsync<T>(Answer answer, Func<SiloClient, Task<T>> today, Func<SiloClient, Task<T>> now)
+    internal static async Task<T?> SameCallAsync<T>(Answer answer, Func<SiloClient, Task<T>> today, Func<SiloClient, Task<T>> now)
     {
         using var server = new LoopbackApiServer(request => answer(request));
         using var old = SignedIn(server);

@@ -11,6 +11,13 @@ fn sections(answer: Value) -> Page {
     Page::open("landing.sections", options, answer.to_string().as_bytes()).unwrap()
 }
 
+fn landing(page: &Page) -> &Landing {
+    match page {
+        Page::Landing(landing) => landing,
+        Page::Title(_) => panic!("a title has no rows"),
+    }
+}
+
 fn ask(page: &Page, name: &str, input: Value) -> Value {
     let answer = page.call(name, input.to_string().as_bytes()).unwrap();
     serde_json::from_slice(&answer).unwrap()
@@ -79,7 +86,7 @@ fn an_edit_makes_a_new_page_that_shares_the_other_cards() {
     let edited = page
         .edit(None, "flags", edit.to_string().as_bytes())
         .unwrap();
-    let (Page::Landing(before), Page::Landing(after)) = (&page, &edited);
+    let (before, after) = (landing(&page), landing(&edited));
     assert!(Arc::ptr_eq(
         &before.rows[0].cards[1],
         &after.rows[0].cards[1]
@@ -87,8 +94,7 @@ fn an_edit_makes_a_new_page_that_shares_the_other_cards() {
     assert!(!before.rows[1].cards[0].played && after.rows[1].cards[0].played);
 
     let back = edited.edit(Some(&page), "restore", br#"{ "content_id": "x" }"#);
-    let Page::Landing(back) = &back.unwrap();
-    for (row, old) in back.rows.iter().zip(&before.rows) {
+    for (row, old) in landing(&back.unwrap()).rows.iter().zip(&before.rows) {
         assert!(Arc::ptr_eq(&row.cards[0], &old.cards[0]));
     }
 }

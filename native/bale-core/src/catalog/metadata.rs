@@ -1,9 +1,9 @@
-//! A card's facts for the hero's metadata line (`HeroMetadata.FromCard`): content rating, year or air date and length,
-//! scores, type and genres.
+//! The facts of the hero's metadata line (`HeroMetadata`): content rating, year or air date and length, scores, type and
+//! genres. A card has them all ([`Metadata`]); a title's page takes them one by one (title.rs).
 
 use super::ratings::DisplayRating;
 use super::wire::{CatalogItem, Date};
-use crate::dotnet::{format_fixed, is_blank, non_empty, upper};
+use crate::dotnet::{format_fixed, is_blank, non_empty, title_case, upper};
 
 #[derive(Clone, Debug, Default)]
 pub struct Metadata {
@@ -16,21 +16,32 @@ pub struct Metadata {
     pub trailing: Vec<String>,
 }
 
+const MONTHS: [&str; 12] = [
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+];
+
 impl Metadata {
     pub fn of(item: &CatalogItem) -> Self {
         Self {
             content_rating: non_empty(item.content_rating.as_deref()).map(upper),
             leading: leading(item),
-            // List rows carry no server-chosen ratings list, only the raw scores: IMDb then TMDB, never Rotten
-            // Tomatoes (DisplayRating.swift fallback).
-            ratings: [
-                out_of_ten("imdb", "IMDb", item.rating_imdb),
-                out_of_ten("tmdb", "TMDB", item.rating_tmdb),
-            ]
-            .into_iter()
-            .flatten()
-            .collect(),
-            trailing: trailing(item),
+            // List rows carry no server-chosen ratings list, only the raw scores.
+            ratings: raw_ratings(item.rating_imdb, item.rating_tmdb),
+            trailing: source_tokens(
+                item.kind.as_deref(),
+                item.genres.as_deref().unwrap_or_default(),
+            ),
         }
     }
 
@@ -67,27 +78,47 @@ pub fn join<'a>(parts: impl IntoIterator<Item = &'a str>) -> String {
 fn leading(item: &CatalogItem) -> Vec<String> {
     let kind = item.kind.as_deref();
     let aired = item.release_date.filter(|_| kind == Some("episode"));
-    let when = match aired {
-        Some(date) => Some(air_date(date)),
-        None => item
-            .year
-            .filter(|&year| year > 0)
-            .map(|year| year.to_string()),
-    };
-    // A series shows its number of seasons, which a card doesn't have.
+    // A card doesn't have a series' number of seasons.
+    facts(kind, aired, item.year, Some(length_minutes(item)), None)
+}
+
+/// `HeroMetadata.Facts`: the air date, else the year; then the length, which for a series is its number of seasons.
+pub fn facts(
+    kind: Option<&str>,
+    aired: Option<Date>,
+    year: Option<i64>,
+    minutes: Option<i64>,
+    seasons: Option<i64>,
+) -> Vec<String> {
+    let year = year.filter(|&year| year > 0);
+    let when = aired
+        .map(short_date)
+        .or_else(|| year.map(|year| year.to_string()));
     let length = match kind {
-        Some("series") => None,
-        _ => runtime(Some(length_minutes(item))),
+        Some("series") => seasons.filter(|&count| count > 0).map(|count| {
+            let plural = if count == 1 { "" } else { "s" };
+            format!("{count} Season{plural}")
+        }),
+        _ => runtime(minutes),
     };
     when.into_iter().chain(length).collect()
 }
 
-/// "May 6, 2024".
-fn air_date(date: Date) -> String {
-    const MONTHS: [&str; 12] = [
-        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-    ];
-    let month = MONTHS[usize::from(date.month) - 1];
+/// "Dec 6, 2024".
+pub fn short_date(date: Date) -> String {
+    written_date(&month(date)[..3], date)
+}
+
+/// "December 6, 2024".
+pub fn long_date(date: Date) -> String {
+    written_date(month(date), date)
+}
+
+fn month(date: Date) -> &'static str {
+    MONTHS[usize::from(date.month) - 1]
+}
+
+fn written_date(month: &str, date: Date) -> String {
     format!("{month} {}, {:04}", date.day, date.year)
 }
 
@@ -109,6 +140,15 @@ pub fn runtime(minutes: Option<i64>) -> Option<String> {
     }
 }
 
+/// IMDb then TMDB, never Rotten Tomatoes (DisplayRating.swift fallback): for an answer without the server's own list.
+pub fn raw_ratings(imdb: Option<f64>, tmdb: Option<f64>) -> Vec<DisplayRating> {
+    let ratings = [
+        out_of_ten("imdb", "IMDb", imdb),
+        out_of_ten("tmdb", "TMDB", tmdb),
+    ];
+    ratings.into_iter().flatten().collect()
+}
+
 /// `DetailFeed.OutOfTen`: a score between 0 and 10 with one decimal.
 fn out_of_ten(
     source: &'static str,
@@ -123,14 +163,14 @@ fn out_of_ten(
     })
 }
 
-/// `HeroMetadata.SourceTokens`. The type is only a placeholder here: no landing shows it.
-fn trailing(item: &CatalogItem) -> Vec<String> {
-    let label = match item.kind.as_deref() {
-        Some("series" | "episode") => Some("TV Show"),
-        Some("movie") => Some("Movie"),
-        other => other.filter(|label| !is_blank(Some(label))),
+/// `HeroMetadata.SourceTokens`: the type and up to two genres.
+pub fn source_tokens(kind: Option<&str>, genres: &[String]) -> Vec<String> {
+    let label = match kind.unwrap_or_default() {
+        "series" | "episode" => "TV Show".to_owned(),
+        "movie" => "Movie".to_owned(),
+        other => title_case(other),
     };
-    let genres = item.genres.iter().flatten().map(String::as_str);
-    let genres = genres.filter(|genre| !is_blank(Some(genre))).take(2);
-    label.into_iter().chain(genres).map(str::to_owned).collect()
+    let genres = genres.iter().filter(|genre| !is_blank(Some(genre))).take(2);
+    let label = Some(label).filter(|label| !is_blank(Some(label)));
+    label.into_iter().chain(genres.cloned()).collect()
 }
