@@ -117,24 +117,17 @@ switch (command)
         var profile = (await client.GetProfilesAsync(cts.Token)).FirstOrDefault(p => p.Name == profileName);
         if (profile?.Id is null) { Console.Error.WriteLine($"No profile named {profileName}."); return 1; }
         client.UseProfile(profile.Id);
-        var item = client.Api.Api.V2.Settings.Values[args[1]];
+        var path = $"/api/v2/settings/values/{Uri.EscapeDataString(args[1])}?scope=profile";
         if (args[2] == "clear")
         {
-            await item.DeleteAsync(c => c.QueryParameters.Scope = Bale.Core.Api.Api.V2.Settings.Values.Item.DeleteScopeQueryParameterType.Profile, cts.Token);
+            await CliHttp.ApiAsync<JsonElement>(client, HttpMethod.Delete, path, null, cts.Token);
             Console.WriteLine($"{args[1]} cleared for {profileName}");
             return 0;
         }
         using var parsed = JsonDocument.Parse(args[2]);
-        Microsoft.Kiota.Abstractions.Serialization.UntypedNode value = parsed.RootElement.ValueKind switch
-        {
-            JsonValueKind.True => new Microsoft.Kiota.Abstractions.Serialization.UntypedBoolean(true),
-            JsonValueKind.False => new Microsoft.Kiota.Abstractions.Serialization.UntypedBoolean(false),
-            JsonValueKind.String => new Microsoft.Kiota.Abstractions.Serialization.UntypedString(parsed.RootElement.GetString()),
-            JsonValueKind.Number => new Microsoft.Kiota.Abstractions.Serialization.UntypedDouble(parsed.RootElement.GetDouble()),
-            _ => throw new ArgumentException("value must be true, false, a number or a JSON string"),
-        };
-        _ = await item.PutAsync(new Bale.Core.Api.Models.SettingValueWrite { Value = value },
-            c => c.QueryParameters.Scope = Bale.Core.Api.Api.V2.Settings.Values.Item.PutScopeQueryParameterType.Profile, cts.Token);
+        if (parsed.RootElement.ValueKind is not (JsonValueKind.True or JsonValueKind.False or JsonValueKind.String or JsonValueKind.Number))
+            throw new ArgumentException("value must be true, false, a number or a JSON string");
+        await CliHttp.ApiAsync<JsonElement>(client, HttpMethod.Put, path, $$"""{"value":{{parsed.RootElement.GetRawText()}}}""", cts.Token);
         Console.WriteLine($"{args[1]} set for {profileName}");
         return 0;
     }
@@ -238,6 +231,7 @@ switch (command)
         {
             // Read-only, counts only: pages GET /api/v2/catalog per type and buckets each item's
             // overlay_summary.container (the server's best file). Never prints item details.
+            if (client.ProfileId is null) { Console.Error.WriteLine("Name a profile in BALE_PROFILE."); return 1; }
             var census = new ContainerCensus();
             var clock = System.Diagnostics.Stopwatch.StartNew();
             var requests = 0;
@@ -247,13 +241,8 @@ switch (command)
                 var seenCursors = new HashSet<string>();
                 do
                 {
-                    var page = await client.Api.Api.V2.Catalog.GetAsync(config =>
-                    {
-                        config.QueryParameters.Source = Bale.Core.Api.Api.V2.Catalog.GetSourceQueryParameterType.Query;
-                        config.QueryParameters.Type = kind;
-                        config.QueryParameters.Limit = 100;
-                        config.QueryParameters.Cursor = cursor;
-                    }, cts.Token);
+                    var after = cursor is null ? "" : $"&cursor={Uri.EscapeDataString(cursor)}";
+                    var page = await CliHttp.ApiAsync<CatalogTitles>(client, HttpMethod.Get, $"/api/v2/catalog?source=query&type={kind}&limit=100{after}", null, cts.Token);
                     requests++;
                     Console.Error.WriteLine($"{kind}: page {requests} items={page?.Items?.Count ?? 0} total={page?.Total} ms={clock.ElapsedMilliseconds}");
                     foreach (var item in page?.Items ?? []) census.Add(kind, item.OverlaySummary?.Container);
@@ -443,6 +432,11 @@ catch (Exception ex) when (command == "play-plan")
 catch (Bale.Core.Api.Models.Problem problem)
 {
     Console.Error.WriteLine($"Server said {problem.Status}: {problem.Title}. {problem.Detail}");
+    return 1;
+}
+catch (HttpRequestException refused) when (refused.StatusCode is not null)
+{
+    Console.Error.WriteLine(refused.Message);
     return 1;
 }
 

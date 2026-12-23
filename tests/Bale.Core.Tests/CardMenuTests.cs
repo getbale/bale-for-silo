@@ -1,7 +1,5 @@
-using System.Net;
 using System.Text.Json;
 using Bale.Core.Browse;
-using Bale.Core.Connection;
 using Bale.Core.Detail;
 using Bale.Core.People;
 using Microsoft.Kiota.Abstractions;
@@ -196,14 +194,14 @@ public class CardMenuTests
     [InlineData(false)]
     public async Task DismissalSendsOnlyTheCorrectObservedAnchor(bool progress)
     {
-        var handler = new StubHandler().Enqueue(HttpStatusCode.NoContent, "");
-        var browse = Feed(handler);
+        using var server = InOrder((204, ""));
+        using var client = GridFeedTests.SignedIn(server);
         var card = Card("episode", "episode", "show") with { ProgressUpdatedAt = progress ? Stamp : null };
-        await browse.DismissFromHomeAsync(card);
-        var request = handler.Requests.Single();
-        Assert.Equal(HttpMethod.Put, request.Method);
-        Assert.Equal($"/api/v2/home/dismissals/{(progress ? "continue_watching" : "next_up")}/episode", request.RequestUri!.AbsolutePath);
-        using var body = JsonDocument.Parse(handler.RequestBodies.Single()!);
+        await client.Browse.DismissFromHomeAsync(card);
+        var request = server.Requests.Single();
+        Assert.Equal("PUT", request.Method);
+        Assert.Equal($"/api/v2/home/dismissals/{(progress ? "continue_watching" : "next_up")}/episode", request.Target);
+        using var body = JsonDocument.Parse(request.Body);
         if (progress)
         {
             Assert.Equal(Stamp, body.RootElement.GetProperty("progress_updated_at").GetDateTimeOffset());
@@ -219,13 +217,13 @@ public class CardMenuTests
     [Fact]
     public async Task InvalidDismissalNeverSendsARequestAndFailedDismissalPropagates()
     {
-        var handler = new StubHandler().Enqueue(HttpStatusCode.Conflict, """{"title":"Progress changed","status":409}""");
-        var browse = Feed(handler);
-        await Assert.ThrowsAsync<ArgumentException>(() => browse.DismissFromHomeAsync(Card()));
-        await Assert.ThrowsAsync<ArgumentException>(() => browse.DismissFromHomeAsync(Card("") with { ProgressUpdatedAt = Stamp }));
-        Assert.Empty(handler.Requests);
-        await Assert.ThrowsAnyAsync<ApiException>(() => browse.DismissFromHomeAsync(Card() with { ProgressUpdatedAt = Stamp }));
-        Assert.Single(handler.Requests);
+        using var server = InOrder((409, """{"title":"Progress changed","status":409}"""));
+        using var client = GridFeedTests.SignedIn(server);
+        await Assert.ThrowsAsync<ArgumentException>(() => client.Browse.DismissFromHomeAsync(Card()));
+        await Assert.ThrowsAsync<ArgumentException>(() => client.Browse.DismissFromHomeAsync(Card("") with { ProgressUpdatedAt = Stamp }));
+        Assert.Empty(server.Requests);
+        await Assert.ThrowsAnyAsync<ApiException>(() => client.Browse.DismissFromHomeAsync(Card() with { ProgressUpdatedAt = Stamp }));
+        Assert.Single(server.Requests);
     }
 
     [Fact]
@@ -241,8 +239,8 @@ public class CardMenuTests
     [Fact]
     public void CatalogConversionPreservesMenuFlagsAndDismissalAnchors()
     {
-        var browse = Feed(new StubHandler());
-        var card = browse.ToCard(new Api.Models.CatalogItem
+        using var client = PlaybackTestSupport.CreateAt(new Uri("https://silo.example.com"), new StubHandler());
+        var card = client.Browse.ToCard(new Api.Models.CatalogItem
         {
             ContentId = "e",
             Type = "episode",
@@ -288,12 +286,5 @@ public class CardMenuTests
         Assert.Equal(100, works.Total);
         Assert.True(JsonElement.DeepEquals(page.Next!.Next, search.BeginMore()!.Read.After!.Next));
         Assert.True(JsonElement.DeepEquals(page.Next.Next, works.BeginMore()!.Read.After!.Next));
-    }
-
-    private static BrowseFeed Feed(StubHandler handler)
-    {
-        var server = new Uri("https://silo.example.com");
-        var connection = new SiloConnection(server, new ClientIdentity("d", "x", "xbox", "Bale"), transport: handler);
-        return new BrowseFeed(connection.Api, server);
     }
 }

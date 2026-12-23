@@ -50,8 +50,7 @@ public class CardYearsTests
     private static BrowseFeed Feed(StubHandler stub)
     {
         ServerAddress.TryParse("silo.example.com", out var address);
-        var connection = new SiloConnection(address, new ClientIdentity("d", "x", "xbox", "Bale"), transport: stub);
-        return new BrowseFeed(connection.Api, address);
+        return PlaybackTestSupport.CreateAt(address, stub).Browse;
     }
 
     [Fact]

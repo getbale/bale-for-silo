@@ -46,9 +46,11 @@ public sealed class CardOverlayPreferences
     public CardOverlayStyle? Style { get; }
     public IReadOnlyDictionary<string, CardOverlayImage> Images { get; }
 
-    public static CardOverlayPreferences FromResponses(JsonElement effective, JsonElement config)
+    public static CardOverlayPreferences FromResponses(JsonElement effective, JsonElement config) =>
+        Of(BaleCoreCardOverlay.FromResponses(effective, config));
+
+    internal static CardOverlayPreferences Of(CardOverlayPreferencesDto dto)
     {
-        var dto = BaleCoreCardOverlay.FromResponses(effective, config);
         var images = new Dictionary<string, CardOverlayImage>(dto.Images.Count, StringComparer.Ordinal);
         foreach (var (key, value) in dto.Images)
             images[key] = value.ToManaged();

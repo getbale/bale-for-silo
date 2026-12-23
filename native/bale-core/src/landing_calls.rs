@@ -14,7 +14,7 @@ use std::sync::{Mutex, PoisonError};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::api::{Api, ApiError};
+use crate::api::{Api, ApiError, encoded};
 use crate::artwork_settings::{self, ArtworkSettings, KnownContract};
 use crate::catalog::Page;
 use crate::catalog::collections::hold_server_collections;
@@ -135,6 +135,22 @@ pub fn for_you(api: Api, arguments: &ForYouArguments) -> Result<LandingAnswer, A
         };
         Ok(rows::from_recommendations(read_answer(&body)?, &options))
     })
+}
+
+#[derive(Deserialize)]
+pub struct DismissArguments {
+    /// Which of Home's rows it is in: "continue_watching" or "next_up".
+    surface: String,
+    id: String,
+    /// The progress stamp or the series that the viewer saw when they dismissed it.
+    body: Value,
+}
+
+/// Takes a title out of Home's progress rows.
+pub fn dismiss(api: Api, arguments: &DismissArguments) -> Result<(), ApiError> {
+    let (surface, id) = (encoded(&arguments.surface), encoded(&arguments.id));
+    let path = format!("/api/v2/home/dismissals/{surface}/{id}");
+    api.put(&path, arguments.body.to_string().as_bytes())
 }
 
 /// The answer with this digest. `rows` runs only when the page on screen has another.

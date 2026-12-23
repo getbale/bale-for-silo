@@ -1,21 +1,25 @@
 using System.Globalization;
 using Bale.Core.Api;
 using Bale.Core.Api.Models;
+using Bale.Core.Native;
 using Microsoft.Kiota.Abstractions;
 
 namespace Bale.Core.Browse;
 
 /// <summary>
-/// What browsing still reads in C#: the profile's libraries, the makers of collections, a Home dismissal, and a title as the
-/// card of a title page. Rows and grids are read in Rust (<see cref="LandingFeed"/>, <see cref="GridFeed"/>).
+/// What browsing needs beside its rows and grids (<see cref="LandingFeed"/>, <see cref="GridFeed"/>): the profile's libraries,
+/// a Home dismissal, the makers of collections, and a title as the card of a title page.
 /// </summary>
 public sealed class BrowseFeed
 {
+    private readonly BaleCoreApi _native;
     private readonly SiloApiClient _api;
     private readonly Uri _server;
 
-    public BrowseFeed(SiloApiClient api, Uri server)
+    /// <param name="api">For what a title page still reads in C#: <see cref="ShownLibrariesAsync"/> and <see cref="CollectionOwnersAsync"/>.</param>
+    internal BrowseFeed(BaleCoreApi native, SiloApiClient api, Uri server)
     {
+        _native = native;
         _api = api;
         _server = server;
     }
@@ -106,11 +110,15 @@ public sealed class BrowseFeed
             throw new ArgumentException("A Home dismissal needs a content ID.", nameof(card));
         }
 
-        return _api.Api.V2.Home.Dismissals[dismissal.Surface][card.ContentId].PutAsync(new Api.Models.HomeDismissal
+        return _native.RunAsync("landing.dismiss", cancellationToken, json =>
         {
-            ProgressUpdatedAt = dismissal.Surface == "continue_watching" ? card.ProgressUpdatedAt : null,
-            SeriesId = dismissal.Surface == "next_up" ? card.SeriesId : null,
-        }, cancellationToken: cancellationToken);
+            json.WriteString("surface", dismissal.Surface);
+            json.WriteString("id", card.ContentId);
+            json.WriteStartObject("body");
+            if (card.ProgressUpdatedAt is { } stamp) json.WriteString("progress_updated_at", stamp);
+            else json.WriteString("series_id", card.SeriesId);
+            json.WriteEndObject();
+        });
     }
 
     internal static bool IsVisibleTvType(string? type, bool showAudiobooks) => type?.Trim().ToLowerInvariant() switch
@@ -124,9 +132,8 @@ public sealed class BrowseFeed
     /// <summary>The libraries this profile can see, grouped into the top bar's content-type tabs.</summary>
     public async Task<IReadOnlyList<LibraryTab>> LoadLibraryTabsAsync(CancellationToken cancellationToken = default)
     {
-        var response = await _api.Api.V2.User.Libraries.GetAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
-        return LibraryTabs.From((response?.Items ?? []).Select(library =>
-            new Profiles.UserLibrary { Id = library.Id, Name = library.Name, Type = library.Type, SortOrder = library.SortOrder }));
+        var libraries = await _native.CallAsync("account.libraries", BaleCoreApiJson.Default.UserLibraryArray, cancellationToken).ConfigureAwait(false);
+        return LibraryTabs.From(libraries ?? []);
     }
 
     /// <summary>CardWatchStatus.of: a count only for a started, unfinished series or season; never on a watched one.</summary>
