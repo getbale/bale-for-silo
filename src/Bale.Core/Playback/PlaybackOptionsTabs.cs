@@ -7,7 +7,12 @@ public enum PlaybackOptionsTab { Info, Stats, Video, Audio, Subtitles, Chapters 
 
 /// <summary>A track row in the Audio or Subtitles tab: name, attributes, whether it plays now, and the pick it sends.</summary>
 /// <summary>A disabled row (a subtitle no route can show) is listed dimmed, out of focus and Select (TvPlayerHud.kt).</summary>
-public sealed record PlaybackTrackRow(string Name, string? Attributes, bool IsSelected, int TrackIndex, bool IsEnabled = true);
+public sealed record PlaybackTrackRow(string Name, string? Attributes, bool IsSelected, int TrackIndex, bool IsEnabled = true)
+{
+    /// <summary>What Narrator says, as for a menu's row: tracks of one language differ only in their attributes.</summary>
+    public string SpokenName => string.Join(", ",
+        new[] { Name, Attributes, IsSelected ? "Selected" : null }.Where(part => !string.IsNullOrWhiteSpace(part)));
+}
 
 /// <summary>
 /// Which Options tabs show, the Audio / Subtitles track rows, and D-pad moves inside the panel.

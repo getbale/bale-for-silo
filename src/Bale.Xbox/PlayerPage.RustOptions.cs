@@ -162,7 +162,7 @@ public sealed partial class PlayerPage
             string name = onStats ? PlaybackOptionsShelf.PageLabel(_shelfStatsPage, _shelfStatsPages.Count)
                 : item < 0 ? _optionsTab.ToString()
                 : _optionsTab == PlaybackOptionsTab.Video ? "Auto-play next " + (_upNext.AutoPlay ? "On" : "Off")
-                : ShelfTracks?.ElementAtOrDefault(item)?.Name ?? PlayingChapters().ElementAtOrDefault(item)?.Title ?? $"Chapter {item + 1}";
+                : ShelfTracks?.ElementAtOrDefault(item)?.SpokenName ?? PlayingChapters().ElementAtOrDefault(item)?.Title ?? $"Chapter {item + 1}";
             if (_rustControlsHost is { } host && host.FocusedName != name) host.FocusChanged(-1, name);
             _rustShelfSent = model;
             if (_optionsTab == PlaybackOptionsTab.Chapters && !_shelfPicturesAsked) _ = SendShelfPicturesAsync();

@@ -36,6 +36,8 @@ public class PlaybackOptionsTabsTests
             new PlaybackTrackRow("English", "SRT · External", true, 4),
             new PlaybackTrackRow("French", null, false, 2),
         ], rows);
+        // Narrator tells tracks of one language apart as the screen does, and hears the pick.
+        Assert.Equal(["Off", "English, SRT · External, Selected", "French"], rows.Select(row => row.SpokenName));
         Assert.Equal(2, PlaybackOptionsTabs.TrackCount(rows));
         Assert.Equal(0, PlaybackOptionsTabs.TrackCount(PlaybackOptionsTabs.TrackRows(
             [new PlaybackSelectorOption("Off", "No subtitles", true, TrackIndex: -1)])));
@@ -88,6 +90,7 @@ public class PlaybackOptionsTabsTests
         Assert.Contains("PlaybackOptionsShelf.MoveInRow(_shelfItem, count, key, enabled)", shelf);
         Assert.Contains("foreach (var tab in _optionsTabs) json.WriteStringValue(ShelfTabName(tab))", shelf);
         Assert.Contains("rust.PlayerShelf(model);", shelf);
+        Assert.Contains("ShelfTracks?.ElementAtOrDefault(item)?.SpokenName", shelf);
         foreach (var tab in Enum.GetValues<PlaybackOptionsTab>())
             Assert.Contains($"PlaybackOptionsTab.{tab}", shelf);
 
