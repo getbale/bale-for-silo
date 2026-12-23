@@ -38,6 +38,8 @@ pub(super) trait Film {
     fn length(&self) -> u64;
     /// Fills `buffer` from `position` on as far as the film is on its way, waiting for the bytes; the count.
     fn read(&self, position: u64, buffer: &mut [u8]) -> usize;
+    /// From wherever the player goes in the film it reads on, never a little before: a fetch may begin right there.
+    fn goes_forward(&self);
     /// Fetches what holds `from..to` before anything else. The player reads it to open the film, and not on from there.
     fn want(&self, from: u64, to: u64);
     /// Fetches the place, as [`Film::want`]; the player reads on from there.
@@ -67,20 +69,25 @@ pub(super) fn run(film: &impl Film, block: u64, place: Duration) {
 fn ask(film: &impl Film, block: u64, place: Duration) -> Option<()> {
     let mut elements = Elements::new(film);
     let head = Head::read(&mut elements)?;
+    film.goes_forward();
+    let mut wants: Vec<(u64, u64)> = Vec::new();
     for (target, position) in &head.targets {
-        // Those the demuxer follows when it opens.
-        if matches!(
-            *target,
-            id::INFO | id::TRACKS | id::CHAPTERS | id::ATTACHMENTS
-        ) {
-            film.want(*position, position.saturating_add(READ));
+        match *target {
+            // Those the demuxer follows when it opens.
+            id::INFO | id::TRACKS | id::CHAPTERS | id::ATTACHMENTS => wants.push((*position, READ)),
+            id::CUES if !place.is_zero() => wants.push((*position, INDEX)),
+            _ => {}
         }
+    }
+    // The first one in a block first: its fetch brings the others too.
+    wants.sort_unstable();
+    for (position, size) in wants {
+        film.want(position, position.saturating_add(size));
     }
     if place.is_zero() {
         return None;
     }
     let index = head.target(id::CUES)?;
-    film.want(index, index.saturating_add(INDEX));
     let first_seconds = head
         .duration_ns
         .filter(|ns| *ns > 0.0)

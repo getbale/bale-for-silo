@@ -3,9 +3,10 @@ use std::cell::{Cell, RefCell};
 
 const BLOCK: u64 = 1024 * 1024;
 
-/// A film in memory. Like the stream it only has the first block and what was asked for, block by block.
+/// A film in memory. Like the stream it only has the first block and what was asked for, from there to its block's end.
 struct InMemory {
     bytes: Vec<u8>,
+    goes_forward: Cell<bool>,
     wants: RefCell<Vec<(u64, u64)>>,
     place: Cell<Option<(u64, u64)>>,
     reads_on: Cell<bool>,
@@ -15,6 +16,7 @@ impl InMemory {
     fn new(bytes: Vec<u8>) -> InMemory {
         InMemory {
             bytes,
+            goes_forward: Cell::default(),
             wants: RefCell::default(),
             place: Cell::default(),
             reads_on: Cell::default(),
@@ -30,9 +32,10 @@ impl InMemory {
         self.wants.borrow().iter().any(holds)
     }
 
-    fn is_on_its_way(&self, block: u64) -> bool {
-        let holds = |(from, to): &(u64, u64)| (from / BLOCK..=(to - 1) / BLOCK).contains(&block);
-        block == 0 || self.wants.borrow().iter().any(holds)
+    fn is_on_its_way(&self, position: u64) -> bool {
+        let holds =
+            |(from, to): &(u64, u64)| (*from..to.next_multiple_of(BLOCK)).contains(&position);
+        position < BLOCK || self.wants.borrow().iter().any(holds)
     }
 }
 
@@ -44,12 +47,16 @@ impl Film for InMemory {
     fn read(&self, position: u64, buffer: &mut [u8]) -> usize {
         let wanted = (position + buffer.len() as u64).min(self.length());
         let mut end = position;
-        while end < wanted && self.is_on_its_way(end / BLOCK) {
+        while end < wanted && self.is_on_its_way(end) {
             end = ((end / BLOCK + 1) * BLOCK).min(wanted);
         }
         let (from, count) = (position as usize, (end - position) as usize);
         buffer[..count].copy_from_slice(&self.bytes[from..from + count]);
         count
+    }
+
+    fn goes_forward(&self) {
+        self.goes_forward.set(true);
     }
 
     fn want(&self, from: u64, to: u64) {
@@ -155,11 +162,12 @@ pub(in crate::range_stream) fn make(layout: &Layout) -> Made {
     let tracks = element(id::TRACKS, &[track(1, 2), track(2, 1)].concat());
     let head = |chapters: u64, index: u64| {
         let mut seeks = vec![seek(id::INFO, 0), seek(id::TRACKS, 0)];
-        if layout.chapters > 0 {
-            seeks.push(seek(id::CHAPTERS, chapters));
-        }
+        // Not in the order of the film.
         if layout.index {
             seeks.push(seek(id::CUES, index));
+        }
+        if layout.chapters > 0 {
+            seeks.push(seek(id::CHAPTERS, chapters));
         }
         element(id::SEEK_HEAD, &seeks.concat())
     };
@@ -206,8 +214,16 @@ fn a_resumed_film_gets_its_chapters_index_and_place() {
     let made = make(&LONG);
     let film = InMemory::new(made.bytes);
     film.open(125.0);
-    assert!(film.wanted(made.chapters));
-    assert!(film.wanted(made.index));
+    assert!(film.goes_forward.get());
+    // Of what follows the clusters the first one comes first: a fetch brings what follows its start, not what lies before.
+    let wants = film.wants.borrow();
+    let behind: Vec<_> = wants
+        .iter()
+        .map(|want| want.0)
+        .filter(|from| *from > made.clusters[0])
+        .collect();
+    assert_eq!(behind[..2], [made.chapters, made.index]);
+    drop(wants);
     assert!(film.wanted(film.length() - 1), "all of the index");
     // The keyframe before the place, and a second of film after it.
     let (from, to) = film.place.get().unwrap();
@@ -301,7 +317,7 @@ fn anything_else_is_left_to_its_demuxer() {
         let film = InMemory::new(bytes);
         film.open(100.0);
         assert!(film.wants.borrow().is_empty() && film.place.get().is_none());
-        assert!(film.reads_on.get());
+        assert!(film.reads_on.get() && !film.goes_forward.get());
     }
 }
 

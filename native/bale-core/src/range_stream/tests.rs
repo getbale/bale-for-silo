@@ -1,5 +1,5 @@
 use super::parse_content_range as parse;
-use super::resume_ahead::tests::{LONG, Layout, make};
+use super::resume_ahead::tests::{LONG, Layout, Made, make};
 use super::{BLOCK_SIZE, RangeStream, StreamError};
 use crate::media_fault;
 use crate::retry_window::Policy;
@@ -44,9 +44,19 @@ fn server(payload: &Arc<Vec<u8>>, faults: Vec<Fault>) -> TestServer {
 
 /// A server that holds back the rest of some blocks after their first `sent` bytes, each until the test sends.
 fn holding(payload: &Arc<Vec<u8>>, blocks: &[u64], sent: usize) -> (TestServer, Vec<Sender<()>>) {
+    let starts: Vec<_> = blocks.iter().map(|block| block * MIB).collect();
+    holding_from(payload, &starts, sent)
+}
+
+/// [`holding`] for the requests that start at `starts`.
+fn holding_from(
+    payload: &Arc<Vec<u8>>,
+    starts: &[u64],
+    sent: usize,
+) -> (TestServer, Vec<Sender<()>>) {
     let payload = payload.clone();
-    let (resume, held): (Vec<_>, Vec<_>) = blocks.iter().map(|_| channel()).unzip();
-    let held: Vec<(u64, Mutex<Option<Receiver<()>>>)> = blocks
+    let (resume, held): (Vec<_>, Vec<_>) = starts.iter().map(|_| channel()).unzip();
+    let held: Vec<(u64, Mutex<Option<Receiver<()>>>)> = starts
         .iter()
         .copied()
         .zip(held.into_iter().map(|held| Mutex::new(Some(held))))
@@ -54,7 +64,7 @@ fn holding(payload: &Arc<Vec<u8>>, blocks: &[u64], sent: usize) -> (TestServer, 
     let server = TestServer::start(move |request| {
         let resume = held
             .iter()
-            .find(|(block, _)| start(request) == Some(block * MIB))
+            .find(|(from, _)| start(request) == Some(*from))
             .and_then(|(_, held)| held.lock().unwrap().take());
         match (Reply::ranged(&payload, request.range.as_deref()), resume) {
             (Reply::Full { headers, body, .. }, Some(resume)) => Reply::Held {
@@ -251,16 +261,16 @@ fn a_block_the_player_waits_for_goes_before_those_fetched_ahead() {
     }
 }
 
+/// Where the requests so far start, in ascending order.
+fn starts(server: &TestServer) -> Vec<u64> {
+    let mut starts: Vec<_> = server.requests().iter().filter_map(start).collect();
+    starts.sort_unstable();
+    starts
+}
+
 /// The blocks asked for so far, in ascending order.
 fn blocks(server: &TestServer) -> Vec<u64> {
-    let requests = server.requests();
-    let mut blocks: Vec<_> = requests
-        .iter()
-        .filter_map(start)
-        .map(|at| at / MIB)
-        .collect();
-    blocks.sort_unstable();
-    blocks
+    starts(server).iter().map(|at| at / MIB).collect()
 }
 
 #[test]
@@ -272,9 +282,10 @@ fn a_resumed_film_is_on_its_way_before_anything_reads_it() {
     let stream = open_at(&server, 125.0, Policy::DIRECT_PLAY);
     let (place, end) = (made.clusters[12], made.index / MIB);
     assert_eq!(made.chapters / MIB, end);
-    // The head, what follows the clusters, and the place.
+    // The head, what follows the clusters, and the place, each from its first byte on.
     let needed = [0, place / MIB, end];
     wait_until("the three blocks", || blocks(&server) == needed);
+    assert_eq!(starts(&server), [0, place, made.chapters]);
     // The demuxer reads these to open the film: nothing comes twice, and nothing it doesn't need.
     for at in [0, made.chapters, made.index, 60_000] {
         read_block(&stream, &data, at).expect("what opening the film reads");
@@ -338,6 +349,132 @@ fn a_place_in_the_first_block_is_read_on_from() {
     read_block(&stream, &data, made.clusters[1]).expect("the place");
     wait_until("the blocks after the place", || {
         blocks(&server) == [0, 1, 2, end]
+    });
+}
+
+/// A film whose head the look-ahead has understood, from its start; the server's faults name blocks.
+fn matroska(faults: Vec<Fault>) -> (Made, Arc<Vec<u8>>, TestServer, RangeStream) {
+    let mut made = make(&LONG);
+    let data = Arc::new(std::mem::take(&mut made.bytes));
+    let server = server(&data, faults);
+    let stream = open(&server, quick(2_000));
+    wait_until("the chapters", || starts(&server) == [0, made.chapters]);
+    (made, data, server, stream)
+}
+
+#[test]
+fn a_jump_in_matroska_is_fetched_from_its_place_on() {
+    let _faults = media_fault::tests::exclusive();
+    let (made, data, server, stream) = matroska(Vec::new());
+    let place = made.clusters[19];
+    let block = place / MIB;
+    assert!((300_000..700_000).contains(&(place % MIB)));
+    read_block(&stream, &data, place).expect("the place");
+    let expected = [
+        0,
+        place,
+        (block + 1) * MIB,
+        (block + 2) * MIB,
+        made.chapters,
+    ];
+    wait_until("the blocks after it", || starts(&server) == expected);
+    // It is read on from there, and played again without a request.
+    let rest = ((block + 1) * MIB - place) as usize;
+    let mut buffer = vec![0; rest];
+    assert_eq!(stream.read(place, &mut buffer), Ok(rest));
+    assert!(buffer == data[place as usize..][..rest]);
+    read_block(&stream, &data, place).expect("the place again");
+    assert_eq!(server.requests().len(), 5);
+}
+
+#[test]
+fn what_lies_before_a_place_is_fetched_when_it_is_read() {
+    let _faults = media_fault::tests::exclusive();
+    let (made, data, server, stream) = matroska(Vec::new());
+    let place = made.clusters[19];
+    let block = place / MIB;
+    read_block(&stream, &data, place).expect("the place");
+    let before = place - 100_000;
+    read_block(&stream, &data, before).expect("a little before it");
+    // Now it holds the block from there on, the place too.
+    let rest = ((block + 1) * MIB - before) as usize;
+    let mut buffer = vec![0; rest];
+    assert_eq!(stream.read(before, &mut buffer), Ok(rest));
+    assert!(buffer == data[before as usize..][..rest]);
+    read_block(&stream, &data, place).expect("the place again");
+    // Playing on into the block needs all of it, and it is fetched ahead as if nothing were there.
+    read_block(&stream, &data, (block - 1) * MIB).expect("the block before");
+    wait_until("the whole block", || {
+        starts(&server).contains(&(block * MIB))
+    });
+    read_whole_block(&stream, &data, block * MIB);
+    for at in [before, place, block * MIB] {
+        assert_eq!(server.count(|r| start(r) == Some(at)), 1);
+    }
+}
+
+#[test]
+fn a_read_before_a_place_does_not_wait_for_the_place() {
+    let _faults = media_fault::tests::exclusive();
+    let made = make(&LONG);
+    let data = Arc::new(made.bytes);
+    let place = made.clusters[19];
+    let (server, resume) = holding_from(&data, &[place], 10_000);
+    let stream = open(&server, Policy::DIRECT_PLAY);
+    wait_until("the chapters", || starts(&server) == [0, made.chapters]);
+    read_block(&stream, &data, place).expect("its first bytes");
+    let before = place - 100_000;
+    read_block(&stream, &data, before).expect("a little before it");
+    wait_until("the block from there on", || stream.shared.is_ready(before));
+    // The first fetch ends later and has less of the block.
+    resume[0].send(()).unwrap();
+    std::thread::sleep(Duration::from_millis(50));
+    let requests = server.requests().len();
+    read_block(&stream, &data, before).expect("what the second fetch brought");
+    read_block(&stream, &data, place + 50_000).expect("what both brought");
+    assert_eq!(server.requests().len(), requests);
+}
+
+#[test]
+fn a_cut_block_that_began_at_its_place_goes_on_after_what_arrived() {
+    let _faults = media_fault::tests::exclusive();
+    let place = make(&LONG).clusters[19];
+    let (_, data, server, stream) = matroska(vec![(place / MIB, 2, cut)]);
+    read_block(&stream, &data, place).expect("the place");
+    let of_the_block = |at: &u64| at / MIB == place / MIB;
+    let starts: Vec<_> = starts(&server).into_iter().filter(of_the_block).collect();
+    assert_eq!(starts, [place, place + 1000, place + 2000]);
+}
+
+/// Where else a demuxer reads a little before its last place, as an MP4's does between sound and picture.
+#[test]
+fn a_jump_in_another_container_brings_the_whole_block() {
+    let _faults = media_fault::tests::exclusive();
+    let data = payload(4 * MIB as usize);
+    let server = server(&data, Vec::new());
+    let stream = open(&server, Policy::DIRECT_PLAY);
+    read_block(&stream, &data, 2 * MIB + 500_000).expect("the place");
+    assert_eq!(
+        blocks(&server).iter().filter(|block| **block == 2).count(),
+        1
+    );
+    assert!(starts(&server).contains(&(2 * MIB)));
+}
+
+#[test]
+fn closing_ends_a_look_ahead_whose_block_was_fetched_anew() {
+    let _faults = media_fault::tests::exclusive();
+    let made = make(&LONG);
+    let data = Arc::new(made.bytes);
+    // The index doesn't arrive, and the look-ahead waits for it.
+    let (server, resume) = holding_from(&data, &[made.chapters], 100);
+    let stream = open_at(&server, 125.0, Policy::DIRECT_PLAY);
+    wait_until("the chapters", || starts(&server) == [0, made.chapters]);
+    read_block(&stream, &data, made.chapters - 5_000).expect("the end of the clusters");
+    stream.close();
+    resume[0].send(()).unwrap();
+    wait_until("every thread's end", || {
+        Arc::strong_count(&stream.shared) == 1
     });
 }
 

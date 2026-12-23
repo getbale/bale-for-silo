@@ -10,6 +10,8 @@ use super::{Block, StreamError, copy_from, lock};
 
 /// Shared by every reader of the block and by the worker fetching it.
 pub(super) struct Arriving {
+    /// Where in the block the fetch began (blocks.rs `State::goes_forward`): what lies before it never arrives.
+    pub(super) from: usize,
     /// Fetched ahead of the player: it gets one attempt, and a read that needs it then asks anew.
     pub(super) ahead: bool,
     size: usize,
@@ -24,14 +26,15 @@ pub(super) struct Arriving {
 
 #[derive(Default)]
 struct State {
-    /// What is there, from the block's start; empty once the block has ended.
+    /// What is there, from the block's start (zeros before `from`); empty once the block has ended.
     data: Vec<u8>,
     end: Option<Result<Block, StreamError>>,
 }
 
 impl Arriving {
-    pub(super) fn new(size: usize, ahead: bool) -> Arc<Self> {
+    pub(super) fn new(size: usize, from: usize, ahead: bool) -> Arc<Self> {
         Arc::new(Arriving {
+            from,
             ahead,
             size,
             state: Mutex::default(),
@@ -46,9 +49,9 @@ impl Arriving {
         self.size
     }
 
-    /// How much is there. A broken attempt leaves its bytes, and the next one goes on after them.
+    /// How far the block is there. A broken attempt leaves its bytes, and the next one goes on after them.
     pub(super) fn len(&self) -> usize {
-        lock(&self.state).data.len()
+        lock(&self.state).data.len().max(self.from)
     }
 
     /// False until [`Arriving::begin`]; the memory of a broken attempt serves the next one.
@@ -56,7 +59,8 @@ impl Arriving {
         lock(&self.state).data.capacity() > 0
     }
 
-    pub(super) fn begin(&self, memory: Vec<u8>) {
+    pub(super) fn begin(&self, mut memory: Vec<u8>) {
+        memory.resize(self.from, 0);
         lock(&self.state).data = memory;
     }
 
@@ -145,7 +149,7 @@ mod tests {
     use std::time::Duration;
 
     fn block(size: usize) -> Arc<Arriving> {
-        let block = Arriving::new(size, false);
+        let block = Arriving::new(size, 0, false);
         block.begin(Vec::with_capacity(size));
         block
     }
@@ -205,7 +209,7 @@ mod tests {
 
     #[test]
     fn a_new_attempt_keeps_what_the_broken_one_brought() {
-        let block = Arriving::new(4, false);
+        let block = Arriving::new(4, 0, false);
         assert!(!block.has_memory());
         block.begin(Vec::with_capacity(4));
         block.append(&[1, 2]);
@@ -213,6 +217,22 @@ mod tests {
         assert_eq!(block.len(), 2);
         block.append(&[3, 4]);
         assert_eq!(*block.complete(), [1, 2, 3, 4]);
+    }
+
+    #[test]
+    fn a_block_fetched_from_a_place_has_what_follows_it() {
+        let block = Arriving::new(6, 3, false);
+        assert_eq!(block.len(), 3);
+        block.begin(Vec::with_capacity(6));
+        assert_eq!(block.len(), 3);
+        assert!(!block.has(3, 1));
+        block.append(&[4, 5]);
+        assert!(block.has(3, 2));
+        let mut buffer = [0; 2];
+        assert_eq!(block.copy(3, &mut buffer), Ok(2));
+        assert_eq!(buffer, [4, 5]);
+        block.append(&[6]);
+        assert_eq!(block.complete()[3..], [4, 5, 6]);
     }
 
     #[test]

@@ -22,6 +22,8 @@ const EARLY_BLOCKS: u64 = 8;
 
 struct CacheEntry {
     data: Block,
+    /// Where in the block its fetch began.
+    from: usize,
     /// Fetched ahead and not yet read: its first use counts as a prefetch hit.
     prefetched: bool,
     last_use: u64,
@@ -38,6 +40,9 @@ pub(super) struct State {
     quiet: Vec<u64>,
     /// A read of the first block fetched nothing after it because the block is quiet.
     held_back: bool,
+    /// The film is read on from wherever the player goes in it (Matroska), so a block is fetched from there. What lies
+    /// before the place in its block, half a megabyte on average, would only come first.
+    goes_forward: bool,
     /// Full-size block buffers reclaimed from evicted blocks no reader still holds.
     free: Vec<Vec<u8>>,
 }
@@ -51,6 +56,13 @@ impl State {
             quiet: vec![0],
             ..State::default()
         }
+    }
+
+    /// Whether the block is there from `offset` on, or on its way.
+    fn has(&self, index: u64, offset: usize) -> bool {
+        let (cached, arriving) = (self.cache.get(&index), self.in_flight.get(&index));
+        cached.is_some_and(|block| block.from <= offset)
+            || arriving.is_some_and(|block| block.from <= offset)
     }
 
     /// Drops everything and ends every read that waits.
@@ -129,7 +141,7 @@ impl Shared {
         buffer: &mut [u8],
     ) -> Result<usize, StreamError> {
         let (index, offset) = place(position);
-        let found = self.get_block(index)?;
+        let found = self.get_block(index, offset)?;
         self.prefetch_following(index);
         let mut copied = match found {
             Found::Ready(block) => copy_from(&block, offset, buffer),
@@ -139,7 +151,7 @@ impl Shared {
         };
         while copied < buffer.len() && position + (copied as u64) < self.length {
             let (index, offset) = place(position + copied as u64);
-            let Some(block) = self.cached(index)? else {
+            let Some(block) = self.cached(index, offset)? else {
                 break;
             };
             self.prefetch_following(index);
@@ -170,10 +182,12 @@ impl Shared {
             }
             match block.copy(offset, buffer) {
                 // Speculation gets one attempt; the read asks for the block itself.
-                Err(_) if block.ahead && !self.is_disposed() => match self.get_block(index)? {
-                    Found::Ready(block) => break Ok(copy_from(&block, offset, buffer)),
-                    Found::Arriving { block: anew, .. } => block = anew,
-                },
+                Err(_) if block.ahead && !self.is_disposed() => {
+                    match self.get_block(index, offset)? {
+                        Found::Ready(block) => break Ok(copy_from(&block, offset, buffer)),
+                        Found::Arriving { block: anew, .. } => block = anew,
+                    }
+                }
                 result => break result,
             }
         };
@@ -194,11 +208,14 @@ impl Shared {
         result
     }
 
-    /// Looks a block up for a read, counting a cache hit and a first-use prefetch hit.
-    fn find_cached(&self, state: &mut State, index: u64) -> Option<Block> {
+    /// Looks a block up for a read from `offset` on, counting a cache hit and a first-use prefetch hit.
+    fn find_cached(&self, state: &mut State, index: u64, offset: usize) -> Option<Block> {
         state.use_clock += 1;
         let clock = state.use_clock;
         let entry = state.cache.get_mut(&index)?;
+        if entry.from > offset {
+            return None;
+        }
         entry.last_use = clock;
         self.counters.cache_hits.fetch_add(1, Ordering::Relaxed);
         if entry.prefetched {
@@ -208,17 +225,26 @@ impl Shared {
         Some(entry.data.clone())
     }
 
-    fn cached(&self, index: u64) -> Result<Option<Block>, StreamError> {
+    fn cached(&self, index: u64, offset: usize) -> Result<Option<Block>, StreamError> {
         let mut state = lock(&self.state);
         if self.is_disposed() {
             return Err(StreamError::Disposed);
         }
-        Ok(self.find_cached(&mut state, index))
+        Ok(self.find_cached(&mut state, index, offset))
     }
 
-    fn start_fetch(&self, state: &mut State, index: u64, need: Need) -> Arc<Arriving> {
+    /// Fetches a block for a read from `offset` on. One already there or on its way that begins later stays with those
+    /// who read it, and this one takes its place.
+    fn start_fetch(
+        &self,
+        state: &mut State,
+        index: u64,
+        offset: usize,
+        need: Need,
+    ) -> Arc<Arriving> {
         let size = BLOCK_SIZE.min(self.length - index * BLOCK_SIZE);
-        let block = Arriving::new(size as usize, need != Need::Now);
+        let from = if state.goes_forward { offset } else { 0 };
+        let block = Arriving::new(size as usize, from, need != Need::Now);
         state.in_flight.insert(index, block.clone());
         // What the player waits for, or will at once, goes before what follows its last place.
         match need {
@@ -244,30 +270,32 @@ impl Shared {
         }
         let last = (index + self.prefetch_blocks).min(self.last_block());
         for next in index + 1..=last {
-            if !state.cache.contains_key(&next) && !state.in_flight.contains_key(&next) {
-                self.start_fetch(&mut state, next, Need::Next);
+            if !state.has(next, 0) {
+                self.start_fetch(&mut state, next, 0, Need::Next);
             }
         }
     }
 
-    /// A ready block, or one on its way (joined, or asked for now).
-    fn get_block(&self, index: u64) -> Result<Found, StreamError> {
+    /// A ready block, or one on its way (joined, or asked for now), for a read from `offset` on.
+    fn get_block(&self, index: u64, offset: usize) -> Result<Found, StreamError> {
         let mut state = lock(&self.state);
         if self.is_disposed() {
             return Err(StreamError::Disposed);
         }
-        if let Some(block) = self.find_cached(&mut state, index) {
+        if let Some(block) = self.find_cached(&mut state, index, offset) {
             return Ok(Found::Ready(block));
         }
-        let block = match state.in_flight.get(&index).cloned() {
+        let arriving = state.in_flight.get(&index);
+        let block = match arriving.filter(|block| block.from <= offset).cloned() {
             Some(existing) => {
-                let queued = state.queue.iter().position(|(queued, _)| *queued == index);
+                let mut queue = state.queue.iter();
+                let queued = queue.position(|(_, queued)| Arc::ptr_eq(queued, &existing));
                 if let Some(next) = queued.and_then(|queued| state.queue.remove(queued)) {
                     state.queue.push_front(next);
                 }
                 existing
             }
-            None => self.start_fetch(&mut state, index, Need::Now),
+            None => self.start_fetch(&mut state, index, offset, Need::Now),
         };
         // Marked under the lock its end takes too: it is either read while it arrives or a prefetch hit later.
         let first_use = block.mark_read();
@@ -330,7 +358,7 @@ impl Shared {
         }
     }
 
-    /// Asks for what the block, which starts at `start`, doesn't have yet.
+    /// Asks for what the block, which lies at `start`, doesn't have yet.
     fn request_block(&self, start: u64, block: &Arriving) -> Result<Answer, Failure> {
         if self.is_disposed() {
             return Err(StreamError::Disposed.into());
@@ -406,13 +434,22 @@ impl Shared {
 
     /// Caches a fetched block, evicting the least recently used beyond capacity. An evicted block
     /// still held by a reader stays alive until that reader drops it.
-    fn add_block(state: &mut State, index: u64, data: Block, prefetched: bool) {
+    fn add_block(state: &mut State, index: u64, from: usize, data: Block, prefetched: bool) {
+        if state
+            .cache
+            .get(&index)
+            .is_some_and(|there| there.from <= from)
+        {
+            // Another fetch of the block brought more of it.
+            return;
+        }
         state.use_clock += 1;
         let clock = state.use_clock;
         state.cache.insert(
             index,
             CacheEntry {
                 data,
+                from,
                 prefetched,
                 last_use: clock,
             },
@@ -466,24 +503,39 @@ impl Shared {
     /// Puts a fetched block into the cache, or ends its reads with the error.
     fn end_fetch(&self, index: u64, block: &Arriving, result: Result<(), StreamError>) {
         if result.is_ok() {
-            lock(&self.retry).delivered(self.now_ms(), block.size() as u64);
+            let bytes = (block.size() - block.from) as u64;
+            lock(&self.retry).delivered(self.now_ms(), bytes);
         }
         let mut state = lock(&self.state);
         if self.is_disposed() {
-            // Closing already ended it.
+            // Closing already ended it, unless another fetch of the block had taken its place.
+            block.fail(StreamError::Disposed);
             return;
         }
-        state.in_flight.remove(&index);
+        let current = state.in_flight.get(&index);
+        if current.is_some_and(|current| std::ptr::eq(Arc::as_ptr(current), block)) {
+            state.in_flight.remove(&index);
+        }
         match result {
             Ok(()) => {
                 let unread = block.ahead && !block.was_read();
-                Self::add_block(&mut state, index, block.complete(), unread);
+                Self::add_block(&mut state, index, block.from, block.complete(), unread);
             }
             Err(error) => {
                 let memory = block.fail(error);
                 Self::recycle(&mut state, memory);
             }
         }
+    }
+}
+
+#[cfg(test)]
+impl Shared {
+    pub(super) fn is_ready(&self, position: u64) -> bool {
+        let (index, offset) = place(position);
+        let state = lock(&self.state);
+        let there = state.cache.get(&index);
+        there.is_some_and(|block| block.from <= offset)
     }
 }
 
@@ -499,8 +551,12 @@ impl Film for Shared {
             let (index, offset) = place(position + copied as u64);
             let (ready, arriving) = {
                 let state = lock(&self.state);
-                let ready = state.cache.get(&index).map(|entry| entry.data.clone());
-                (ready, state.in_flight.get(&index).cloned())
+                let ready = state.cache.get(&index).filter(|there| there.from <= offset);
+                let arriving = state.in_flight.get(&index);
+                (
+                    ready.map(|there| there.data.clone()),
+                    arriving.filter(|block| block.from <= offset).cloned(),
+                )
             };
             let rest = &mut buffer[copied..];
             let count = match (ready, arriving) {
@@ -514,6 +570,10 @@ impl Film for Shared {
             copied += count;
         }
         copied
+    }
+
+    fn goes_forward(&self) {
+        lock(&self.state).goes_forward = true;
     }
 
     fn want(&self, from: u64, to: u64) {
@@ -543,7 +603,7 @@ impl Shared {
         if from >= to {
             return;
         }
-        let first = from / BLOCK_SIZE;
+        let (first, offset) = place(from);
         let last = ((to - 1) / BLOCK_SIZE).min(first + most - 1);
         let mut state = lock(&self.state);
         if self.is_disposed() {
@@ -553,11 +613,12 @@ impl Shared {
             if !quiet {
                 state.quiet.retain(|block| *block != index);
             }
-            if !state.cache.contains_key(&index) && !state.in_flight.contains_key(&index) {
+            let offset = if index == first { offset } else { 0 };
+            if !state.has(index, offset) {
                 if quiet {
                     state.quiet.push(index);
                 }
-                self.start_fetch(&mut state, index, Need::Soon);
+                self.start_fetch(&mut state, index, offset, Need::Soon);
             }
         }
     }

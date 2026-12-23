@@ -264,7 +264,7 @@ impl RangeStream {
                 let size = total.min(BLOCK_SIZE);
                 // Any other range is dropped: the first block is then fetched when it is asked for.
                 if to == size - 1 {
-                    let block = Arriving::new(size as usize, false);
+                    let block = Arriving::new(size as usize, 0, false);
                     shared
                         .counters
                         .block_fetches
