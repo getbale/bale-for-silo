@@ -183,6 +183,12 @@ public sealed partial class ChangeAccountPage
         }
     }
 
+    private void KeepPlace(int category, int row)
+    {
+        _place = (category, row);
+        _lastKey = AccountsSettings.PlaceKey(_groups, category, row);
+    }
+
     private void OnRustEvent(RustUi.SettingsEventKind kind, int first, int second, string text)
     {
         if (!_active || _rust is null || first < 0 || first > _groups.Count) return;
@@ -190,12 +196,12 @@ public sealed partial class ChangeAccountPage
         switch (kind)
         {
             case RustUi.SettingsEventKind.CategoryFocus:
-                _place = (first, -1);
+                KeepPlace(first, -1);
                 Host.FocusChanged(-1, text);
                 break;
             case RustUi.SettingsEventKind.RowFocus:
                 if (group is null || second < 0 || second > group.Accounts.Count) return;
-                _place = (first, second);
+                KeepPlace(first, second);
                 Host.FocusChanged(-1, text);
                 break;
             case RustUi.SettingsEventKind.Select:

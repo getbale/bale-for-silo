@@ -3,6 +3,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:Bale.Xbox.Controls"
+    NavigationCacheMode="Required"
     FontFamily="{StaticResource SkylineFont}">
   <!-- ui-pages.md B.2 item 10, "Change account": the saved servers, and the shown server's accounts beside them. Rust
        (native/bale-ui) draws the page in Host and moves its own focus; Host speaks for it. The error line is drawn by

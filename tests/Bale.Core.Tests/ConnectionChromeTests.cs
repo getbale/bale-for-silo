@@ -27,6 +27,17 @@ public class ConnectionChromeTests
         Assert.Contains("BackBar.FocusFrom(Host);", rust);
     }
 
+    [Fact]
+    public void ChangeAccountComesBackFromSignInWhereItWasLeft()
+    {
+        // behavior-spec RT-5: the page is kept with its place, which a new opening forgets.
+        Assert.Equal("Required", Attribute(Document("ChangeAccountPage.xaml").Root!, "NavigationCacheMode"));
+        var page = Source("ChangeAccountPage.xaml.cs");
+        Assert.Contains("if (!returning) _lastKey = null;", page);
+        Assert.Contains("if (AccountsSettings.PlaceOf(_groups, _lastKey) is { } kept) _place = kept;", page);
+        Assert.Contains("_lastKey = AccountsSettings.PlaceKey(_groups, category, row);", Source("ChangeAccountPage.RustV2.cs"));
+    }
+
     [Theory]
     [InlineData("SkylineAuthFieldStyle", "TextBox")]
     [InlineData("SkylineAuthPasswordStyle", "PasswordBox")]

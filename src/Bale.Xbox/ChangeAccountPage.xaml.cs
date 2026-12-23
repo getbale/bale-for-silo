@@ -22,6 +22,8 @@ public sealed partial class ChangeAccountPage : Page, IBackHandler, IRestoresFoc
     // Focus memory in the Rust page: a server (Row -1; Category = the server count for "Add a server") or a row of the
     // shown server's accounts ("Add an account" after them).
     private (int Category, int Row) _place;
+    // The same by identity, for the way back from sign-in (behavior-spec RT-2, RT-5).
+    private string? _lastKey;
     private bool _active;
     private bool _changing;
 #if DEBUG_SERVER
@@ -56,9 +58,11 @@ public sealed partial class ChangeAccountPage : Page, IBackHandler, IRestoresFoc
         _preview = navigation?.Preview; // Back navigation restores the same parameter.
 #endif
         ErrorText.Visibility = Visibility.Collapsed;
-        Populate(args.NavigationMode == NavigationMode.Back ? null : navigation?.AddAccountOn);
+        var returning = args.NavigationMode == NavigationMode.Back;
+        if (!returning) _lastKey = null;
+        Populate(returning ? null : navigation?.AddAccountOn);
         // Once per opening, as the ViewModel's init: coming Back to this screen keeps the counts already read.
-        if (args.NavigationMode != NavigationMode.Back) RefreshProfileCounts();
+        if (!returning) RefreshProfileCounts();
     }
 
     protected override void OnNavigatedFrom(NavigationEventArgs args)
@@ -117,9 +121,11 @@ public sealed partial class ChangeAccountPage : Page, IBackHandler, IRestoresFoc
     private void Populate(string? addAccountOn)
     {
         _groups = Servers.Groups;
-        // Focus starts on the open account, or with addAccountOn on that server's "Add an account".
+        // Focus returns to where it was, else starts on the open account, or with addAccountOn on that server's "Add an
+        // account".
         var shown = _groups.FirstOrDefault(g => g.Server.Id == addAccountOn) ?? _groups.FirstOrDefault();
-        if (shown is null) _place = (_groups.Count, -1);
+        if (AccountsSettings.PlaceOf(_groups, _lastKey) is { } kept) _place = kept;
+        else if (shown is null) _place = (_groups.Count, -1);
         else
         {
             var category = _groups.ToList().IndexOf(shown);
