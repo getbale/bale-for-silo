@@ -120,17 +120,17 @@ public sealed partial class GridFeedTests
     [InlineData("""{"items":[{"id":"a","name":"näme o'x"}],"page":{"next_cursor":"n"}}""", null)]
     public async Task ACreditFindsItsPersonByName(string json, string? id)
     {
-        const string Name = "Näme O'x";
-        Assert.Equal(id, await SameCallAsync(_ => (200, json), client => client.People.ResolveAsync(new CastMember(Name, null, null)),
-            client => client.Grids.ResolvePersonAsync(Name)));
-        Assert.Null(await SameCallAsync(_ => (500, """{"title":"Down"}"""), client => client.People.ResolveAsync(new CastMember(Name, null, null)),
-            client => client.Grids.ResolvePersonAsync(Name)));
+        var member = new CastMember("Näme O'x", null, null);
+        Assert.Equal(id, await SameCallAsync(_ => (200, json), client => client.People.ResolveAsync(member),
+            client => client.Grids.ResolvePersonAsync(member)));
+        Assert.Null(await SameCallAsync(_ => (500, """{"title":"Down"}"""), client => client.People.ResolveAsync(member),
+            client => client.Grids.ResolvePersonAsync(member)));
     }
 
     private static async Task<PersonFacts> ProfileTodayAsync(SiloClient client, string id)
     {
         var person = await client.People.GetAsync(id);
-        return new(person.Id, person.Name, person.Initials, person.PhotoUrl, person.Bio, person.Metadata(Today).ToArray());
+        return new(person.Id, person.Name, person.PhotoUrl, person.Bio, person.Metadata(Today).ToArray());
     }
 
     private static Task<PersonFacts?> SameProfileAsync(string json, string id = "p/1") => SameCallAsync(_ => (200, json),
@@ -165,11 +165,9 @@ public sealed partial class GridFeedTests
         string? Date() => answers.Pick(null, $"{rng.Next(1, 2060):D4}-{rng.Next(1, 13):D2}-{rng.Next(1, 29):D2}");
         for (var i = 0; i < 300; i++)
         {
-            // C# takes half of a character outside the BMP as an initial, which no text can carry.
-            var name = answers.Text().Replace("😀", "").Replace("𐐨", "");
             json = JsonSerializer.Serialize(new
             {
-                id = answers.Pick(null, "9", ""), name, photo_url = answers.Pick(null, answers.Url()), birthplace = answers.Text(),
+                id = answers.Pick(null, "9", ""), name = answers.Text(), photo_url = answers.Pick(null, answers.Url()), birthplace = answers.Text(),
                 bio = string.Concat(Enumerable.Range(0, rng.Next(0, 6)).Select(_ => answers.Pick(parts))), birth_date = Date(), death_date = Date(),
             });
             await SameCallAsync(server, old, client, c => ProfileTodayAsync(c, "p"), c => c.Grids.PersonProfileAsync("p", Today));
@@ -236,7 +234,7 @@ public sealed partial class GridFeedTests
         cancelled.Cancel();
         foreach (var call in new Func<CancellationToken, Task>[]
         {
-            cancel => client.Grids.SearchPeopleAsync("x", null, true, cancel), cancel => client.Grids.ResolvePersonAsync("x", cancel),
+            cancel => client.Grids.SearchPeopleAsync("x", null, true, cancel), cancel => client.Grids.ResolvePersonAsync(new CastMember("x", null, null), cancel),
             cancel => client.Grids.PersonProfileAsync("p", Today, cancel), cancel => client.Grids.PersonFiltersAsync("p", true, cancel),
             cancel => client.Grids.FiltersAsync("7", cancellationToken: cancel),
         }) await Assert.ThrowsAnyAsync<OperationCanceledException>(() => call(cancelled.Token));

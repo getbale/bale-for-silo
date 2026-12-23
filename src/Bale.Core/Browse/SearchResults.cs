@@ -1,4 +1,5 @@
 using Bale.Core.Api.Models;
+using Bale.Core.Native;
 
 namespace Bale.Core.Browse;
 
@@ -53,7 +54,7 @@ public sealed record SearchResultPage(IReadOnlyList<MediaCard> Cards, long Total
 public sealed record SearchPerson(string Id, string Name, Uri? PhotoUrl);
 
 /// <summary>A request belongs to one query/filter generation, including load-more requests.</summary>
-public sealed record SearchRequest(int Generation, string Query, string? Type, SearchContinuation? Continuation, bool Append);
+public sealed record SearchRequest(string Query, string? Type, GridRequest Read);
 
 /// <summary>TvSearchScreen.kt's feedback row; only errors have a recovery action.</summary>
 public sealed record SearchFeedback(string Title, string Body, string? ActionLabel = null);
@@ -65,36 +66,27 @@ public enum SearchContentTarget { Filters, People, Titles, Retry }
 /// Search's platform-independent state. TvSearchViewModel.kt keeps old titles during a reset, but
 /// rejects pages and people from superseded queries, even if their network calls ignore cancellation.
 /// </summary>
-public sealed class SearchResults
+public sealed class SearchResults() : GridList(BaleCoreGridList.Open())
 {
-    private readonly List<MediaCard> _items = [];
-    private readonly HashSet<string> _ids = new(StringComparer.Ordinal);
-    private int _resultsGeneration = -1;
+    private string? _error;
 
-    public int Generation { get; private set; }
+    /// <summary>Of the query and filter; <see cref="ApplyPeople"/> takes only the people asked for in it.</summary>
+    public int Generation => State.Generation;
     public string Query { get; private set; } = string.Empty;
     public SearchMediaFilter Filter { get; private set; } = SearchMediaFilter.All;
-    public IReadOnlyList<MediaCard> Items => _items;
-
-    public void Replace(int index, MediaCard card)
-    {
-        if (index >= 0 && index < _items.Count) _items[index] = card;
-    }
     public IReadOnlyList<SearchPerson> People { get; private set; } = [];
-    public SearchContinuation? Continuation { get; private set; }
-    public bool HasMore => Continuation is not null;
     public long Total { get; private set; }
     public bool TotalExact { get; private set; }
-    public bool IsSearching { get; private set; }
-    public bool IsLoadingMore { get; private set; }
-    public string? Error { get; private set; }
+    public bool IsSearching => State.Loading == GridListState.First;
+    public bool IsLoadingMore => State.Loading == GridListState.More;
+    public string? Error => State.Failed is null ? null : _error;
 
     public string? Status => SearchText.Status(Query, Total, IsSearching, Error,
         Filter.Type is null && HasMore, !TotalExact, People.Count > 0);
 
     // TvSearchScreen.kt: people are nearest the chips, then titles, then the error action.
     public SearchContentTarget FirstContentTarget => People.Count > 0 ? SearchContentTarget.People
-        : _items.Count > 0 ? SearchContentTarget.Titles
+        : Count > 0 ? SearchContentTarget.Titles
         : Error is not null ? SearchContentTarget.Retry
         : SearchContentTarget.Filters;
 
@@ -104,96 +96,36 @@ public sealed class SearchResults
     /// </summary>
     public SearchFeedback? Feedback(IReadOnlyList<SearchMediaFilter> filters) => Query.Length == 0
         ? new("Search your library", SearchText.Description(filters))
-        : IsSearching || _items.Count > 0 ? null
+        : IsSearching || Count > 0 ? null
         : Error is { } error ? new("Search is unavailable", error, "Try again")
         : People.Count > 0 ? null
         : new($"No matches for “{Query}”", "Try a shorter title or a different filter.");
 
-    /// <summary>Personal card actions preserve result order, generation and paging.</summary>
-    public void UpdateCard(MediaCard card)
-    {
-        var index = _items.FindIndex(item => item.ContentId == card.ContentId);
-        if (index >= 0) _items[index] = card;
-    }
-
     /// <summary>Invalidate immediately, before the debounce, so an old page cannot land mid-keystroke.</summary>
     public void ChangeQuery(string query, SearchMediaFilter filter)
     {
-        Generation++;
-        Query = query.Trim();
-        Filter = filter;
-        _resultsGeneration = -1;
-        Continuation = null;
-        IsSearching = false;
-        IsLoadingMore = false;
-        Error = null;
-        People = [];
-        if (Query.Length == 0)
-        {
-            _items.Clear();
-            _ids.Clear();
-            Total = 0;
-            TotalExact = false;
-        }
+        SetQuery(query, filter);
+        ChangeQuery(keep: Query.Length > 0);
     }
 
     public SearchRequest? BeginSearch(string query, SearchMediaFilter filter)
     {
-        ChangeQuery(query, filter);
-        if (Query.Length == 0)
-        {
-            return null;
-        }
-
-        IsSearching = true;
-        return new SearchRequest(Generation, Query, filter.Type, null, false);
+        SetQuery(query, filter);
+        if (Query.Length > 0) return new SearchRequest(Query, filter.Type, ReadFirst(keep: true));
+        ChangeQuery(keep: false);
+        return null;
     }
 
-    /// <summary>Unloading cancels work without discarding the cards and continuation used on return.</summary>
-    public void CancelPending()
+    public SearchRequest? BeginMore(bool retry = false) => ReadNext(retry) is { } read ? new(Query, Filter.Type, read) : null;
+
+    public bool ApplyPage(SearchRequest request, GridPageResult page)
     {
-        if (_resultsGeneration == Generation) _resultsGeneration = Generation + 1;
-        Generation++;
-        IsSearching = false;
-        IsLoadingMore = false;
-    }
-
-    public SearchRequest? BeginMore(bool retry = false)
-    {
-        if (IsSearching || IsLoadingMore || !HasMore || _resultsGeneration != Generation || (Error is not null && !retry))
-        {
-            return null;
-        }
-
-        IsLoadingMore = true;
-        Error = null;
-        return new SearchRequest(Generation, Query, Filter.Type, Continuation, true);
-    }
-
-    public bool ApplyPage(SearchRequest request, SearchResultPage page)
-    {
-        if (request.Generation != Generation || (request.Append && _resultsGeneration != Generation))
-        {
-            return false;
-        }
-
-        if (!request.Append)
-        {
-            _items.Clear();
-            _ids.Clear();
-        }
-
-        var previousCount = _items.Count;
-        _items.AddRange(page.Cards.Where(card => _ids.Add(card.ContentId)));
-        _resultsGeneration = Generation;
-        Continuation = page.Continuation;
-        IsSearching = false;
-        IsLoadingMore = false;
+        if (!Accept(request.Read, page)) return false;
         // All can include reading titles hidden on TV: TvSearchViewModel.kt counts rendered titles.
-        Total = Filter.Type is null ? _items.Count : page.Total;
-        TotalExact = Filter.Type is null ? !page.HasMore : page.TotalExact;
+        Total = Filter.Type is null ? Count : page.Total ?? 0;
+        TotalExact = Filter.Type is null ? !HasMore : page.TotalExact;
         // TvCatalogGrid.kt latches a page that did not grow the list until an explicit retry.
-        Error = request.Append && page.HasMore && _items.Count == previousCount ? "Couldn't load more" : null;
+        _error = "Couldn't load more";
         return true;
     }
 
@@ -210,20 +142,24 @@ public sealed class SearchResults
 
     public bool Fail(SearchRequest request, Exception error)
     {
-        if (request.Generation != Generation)
-        {
-            return false;
-        }
-
-        IsSearching = false;
-        IsLoadingMore = false;
-        Error = SearchText.ErrorMessage(error);
+        if (!AcceptFailure(request.Read)) return false;
+        _error = SearchText.ErrorMessage(error);
         return true;
     }
 
     /// <summary>TvCatalogGrid.kt prefetches within six visible items of the end.</summary>
     public static bool IsNearEnd(int lastVisibleIndex, int count) =>
         count > 0 && lastVisibleIndex >= 0 && lastVisibleIndex >= count - 6;
+
+    private void SetQuery(string query, SearchMediaFilter filter)
+    {
+        Query = query.Trim();
+        Filter = filter;
+        People = [];
+        if (Query.Length > 0) return;
+        Total = 0;
+        TotalExact = false;
+    }
 }
 
 /// <summary>Exact copy and precedence from TvSearchScreen.kt, independent of XAML.</summary>

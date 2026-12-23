@@ -306,13 +306,8 @@ public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus, I
         if (index >= 0) rust.FocusItem(index);
     }
 
-    private static int ReturnIndex(CatalogGridEntry entry)
-    {
-        var results = entry.Results;
-        if (results.Count == 0) return -1;
-        var index = entry.ReturnItemId is { } id ? results.Cards?.IndexOf(id) ?? -1 : -1;
-        return index >= 0 ? index : Math.Clamp(entry.ReturnItemIndex, 0, results.Count - 1);
-    }
+    private static int ReturnIndex(CatalogGridEntry entry) =>
+        entry.Results.Cards?.ReturnIndex(entry.ReturnItemId, entry.ReturnItemIndex) ?? -1;
 
     /// <summary>The card to come back to is among these, or there is none.</summary>
     private static bool HasReturnCard(CatalogGridEntry entry, CatalogGridResults results) =>

@@ -804,10 +804,10 @@ internal sealed unsafe partial class RustUi : IDisposable
 
     internal void Resume() => Check("resume", bale_ui_resume(_handle));
 
-    /// <summary>Gives the grid <see cref="Bale.Core.Browse.RustGridItems"/>' JSON: replacing its items, or after them.</summary>
-    internal void SetItems(string json, bool append) => SetItems(Encoding.UTF8.GetBytes(json), append);
-
-    /// <summary>The same from UTF-8 bytes, read before this returns: <see cref="Bale.Core.Browse.GridCards.Grid"/>.</summary>
+    /// <summary>
+    /// Gives the grid the UTF-8 JSON of <see cref="Bale.Core.Browse.GridCards.Grid"/>, read before this returns: replacing its
+    /// items, or after them.
+    /// </summary>
     internal void SetItems(ReadOnlySpan<byte> json, bool append, int focus = -1, int line = 0)
     {
         fixed (byte* text = json) Check("items", bale_ui_grid_set_items(_handle, text, (nuint)json.Length, append ? 1 : 0, focus, line));

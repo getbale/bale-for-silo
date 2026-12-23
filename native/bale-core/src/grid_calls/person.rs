@@ -10,9 +10,7 @@ use crate::api::{Api, ApiError, encoded};
 use crate::catalog::address::Resolver;
 use crate::catalog::wire::{CatalogPage, Date, Person, UserLibraries, Wire};
 use crate::connection_settings::MONTHS;
-use crate::dotnet::{
-    char_to_upper_invariant, is_letter_or_digit, lower, non_empty, starts_with_ignore_case,
-};
+use crate::dotnet::{is_letter_or_digit, lower, non_empty, starts_with_ignore_case};
 use crate::page_calls::{Query, at_once, ends_call, read_answer};
 
 #[derive(Deserialize)]
@@ -31,8 +29,6 @@ fn date<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Date, D::Error> {
 pub struct Profile {
     id: String,
     name: String,
-    /// In place of a photo.
-    initials: String,
     photo: Option<String>,
     bio: Option<String>,
     /// Born, died or age, and the birthplace, as they are drawn.
@@ -48,26 +44,13 @@ pub fn profile(api: Api, arguments: &ProfileArguments) -> Result<Profile, ApiErr
     }
     let person: Person = read_answer(&body)?;
     let photo = Resolver::new(api.server).resolve(person.photo_url.as_deref());
-    let name = person.name.as_deref().unwrap_or_default();
     Ok(Profile {
-        initials: initials(name),
-        name: name.to_owned(),
         photo: photo.map(|photo| photo.url().to_owned()),
         bio: clean_bio(person.bio.as_deref().unwrap_or_default()),
         metadata: metadata(&person, arguments.today),
+        name: person.name.unwrap_or_default(),
         id: person.id.unwrap_or_else(|| person_id.to_owned()),
     })
-}
-
-fn initials(name: &str) -> String {
-    let words = name.split(' ').filter(|word| !word.is_empty());
-    let firsts = words.take(2).filter_map(|word| word.chars().next());
-    let initials: String = firsts.map(char_to_upper_invariant).collect();
-    if initials.is_empty() {
-        "?".to_owned()
-    } else {
-        initials
-    }
 }
 
 fn metadata(person: &Person, today: Date) -> Vec<String> {

@@ -126,8 +126,14 @@ public sealed class SearchFocusMapTests
 
     // RT-2…RT-4: returns resolve by content id, including after the results reload in a new order.
     [Fact]
-    public void ReturnFindsTheResultById()
+    public async Task ReturnFindsTheResultById()
     {
+        using var pages = new TestGridPages();
+        using var shown = await pages.PageAsync(["a", "b", "c"]);
+        using var moved = await pages.PageAsync(["x", "y", "a", "b"]);
+        using var gone = await pages.PageAsync(["a", "c", "d"]);
+        using var fewer = await pages.PageAsync(["z"]);
+        using var none = await pages.PageAsync([]);
         var memory = new SearchFocus();
         memory.RememberResult("b", 1);
         memory.NoteOpened(FocusMap.SearchResults);
@@ -136,14 +142,15 @@ public sealed class SearchFocusMapTests
         // A portrait taking focus while the page leaves does not change the return target.
         memory.RememberPerson("p0", 0);
         Assert.True(memory.ReturnsToResult);
-        Assert.Equal(1, memory.ResolveResult(["a", "b", "c"]));
-        Assert.Equal(3, memory.ResolveResult(["x", "y", "a", "b"]));
+        Assert.Equal(1, memory.ResolveResult(shown.Cards));
+        Assert.Equal(3, memory.ResolveResult(moved.Cards));
         // Gone: its neighbour at the old index.
-        Assert.Equal(1, memory.ResolveResult(["a", "c", "d"]));
-        Assert.Equal(0, memory.ResolveResult(["z"]));
-        Assert.Null(memory.ResolveResult([]));
+        Assert.Equal(1, memory.ResolveResult(gone.Cards));
+        Assert.Equal(0, memory.ResolveResult(fewer.Cards));
+        Assert.Null(memory.ResolveResult(none.Cards));
+        Assert.Null(memory.ResolveResult(null));
 
-        var map = Map(remembered: memory.ResolveResult(["x", "y", "a", "b"])) with
+        var map = Map(remembered: memory.ResolveResult(moved.Cards)) with
         {
             RememberedContent = new(FocusMap.SearchResults, 3),
         };
@@ -152,8 +159,10 @@ public sealed class SearchFocusMapTests
 
     // RT-5: from a person page → that person, by id; a person is never swapped for a neighbour.
     [Fact]
-    public void ReturnFindsThePersonById()
+    public async Task ReturnFindsThePersonById()
     {
+        using var pages = new TestGridPages();
+        using var results = await pages.PageAsync(["a", "b"]);
         var memory = new SearchFocus();
         memory.RememberResult("b", 1);
         memory.RememberPerson("p2", 1);
@@ -162,7 +171,7 @@ public sealed class SearchFocusMapTests
         Assert.Equal(2, memory.ResolvePerson(["p0", "p1", "p2"]));
         Assert.Null(memory.ResolvePerson(["p0", "p1"]));
         // The result stays remembered for Down from People.
-        Assert.Equal(1, memory.ResolveResult(["a", "b"]));
+        Assert.Equal(1, memory.ResolveResult(results.Cards));
 
         memory.NoteZone(FocusMap.SearchFilters);
         Assert.True(memory.ReturnsToPerson);
@@ -170,7 +179,7 @@ public sealed class SearchFocusMapTests
 
         memory.Reset();
         Assert.False(memory.ReturnsToPerson);
-        Assert.Null(memory.ResolveResult(["a", "b"]));
+        Assert.Null(memory.ResolveResult(results.Cards));
         Assert.Null(memory.ResolvePerson(["p2"]));
     }
 

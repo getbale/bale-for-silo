@@ -280,6 +280,21 @@ public sealed class CatalogGridTests : IDisposable
         Assert.Equal(["1", "2"], state.Cards.Ids());
     }
 
+    [Theory]
+    [InlineData("2", 0, 1)]
+    [InlineData("gone", 1, 1)]
+    [InlineData("gone", 9, 2)]
+    [InlineData("gone", -1, 0)]
+    [InlineData(null, 1, 1)]
+    public async Task FocusComesBackToTheTitleElseToThePlaceItHad(string? title, int index, int expected)
+    {
+        using var page = await PageAsync(false, "1", "2", "3");
+        using var none = await PageAsync(false);
+
+        Assert.Equal(expected, page.Cards!.ReturnIndex(title, index));
+        Assert.Equal(-1, none.Cards!.ReturnIndex(title, index));
+    }
+
     [Fact]
     public async Task MediaActionsUpdateTheRetainedCardWithoutChangingPagingOrAddingUnknownCards()
     {

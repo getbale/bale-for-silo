@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Net;
+using System.Text.Json;
 using Bale.Core.Browse;
 using Bale.Core.Connection;
 using Bale.Core.Detail;
@@ -8,58 +10,68 @@ namespace Bale.Core.Tests;
 
 public class PersonFeedTests
 {
-    private static SiloClient Client(StubHandler stub) => new(new Uri("https://silo.example.com"), new ClientIdentity("d", "Test", "xbox", "Bale"), stub);
-    private static Dictionary<string, string> Query(HttpRequestMessage request) => request.RequestUri!.Query.TrimStart('?')
-        .Split('&').Select(pair => pair.Split('=', 2))
-        .ToDictionary(pair => Uri.UnescapeDataString(pair[0]), pair => Uri.UnescapeDataString(pair[1]));
+    private static readonly DateOnly Today = new(2026, 10, 31);
+
+    private static Task<GridPageResult> WorksAsync(TestSilo silo, string personId, PersonMediaFilter filter, GridPageResult? before = null,
+        bool showAudiobooks = true, CancellationToken cancellationToken = default) => silo.Client.Grids.PersonAsync(personId, filter.Type,
+            showAudiobooks, ArtworkWidths.Tv1080, before?.Next, cancellationToken: cancellationToken);
+
+    /// <summary>
+    /// The filters of the person "p" and what was asked for them, all at once: the libraries, and one title of each type.
+    /// </summary>
+    private static async Task<(IReadOnlyList<PersonMediaFilter> Filters, LoopbackApiRequest[] Probes)> FiltersAsync(
+        (int Status, string Json) libraries, Func<string, (int Status, string Json)> probe)
+    {
+        using var server = new LoopbackApiServer(request => request.Path.EndsWith("/user/libraries", StringComparison.Ordinal)
+            ? libraries : probe(request.Query["type"]));
+        using var client = new SiloClient(server.Uri, new ClientIdentity("d", "Test", "xbox", "Bale"));
+        var filters = await client.Grids.PersonFiltersAsync("p");
+        Assert.Single(server.Requests, request => request.Path.EndsWith("/user/libraries", StringComparison.Ordinal));
+        return (filters, server.Requests.Where(request => request.Query.ContainsKey("type")).ToArray());
+    }
 
     [Fact]
     public async Task ProfileUsesTypedPersonEndpointAndNormalizesPresentationFields()
     {
-        var stub = new StubHandler().Enqueue("""{"id":"person-7","name":"A Person","photo_url":"/art/person.jpg","bio":" A biography... ","birth_date":"1940-04-25","death_date":"2020-03-24","birthplace":"New York"}""");
-        using var client = Client(stub);
+        using var silo = new TestSilo("""{"id":"person-7","name":"A Person","photo_url":"/art/person.jpg","bio":" A biography... ","birth_date":"1940-04-25","death_date":"2020-03-24","birthplace":"New York"}""");
 
-        var person = await client.People.GetAsync("person-7");
+        var person = await silo.Client.Grids.PersonProfileAsync("person-7", Today);
 
-        Assert.Equal("/api/v2/catalog/people/person-7", Assert.Single(stub.Requests).RequestUri!.AbsolutePath);
+        Assert.Equal("/api/v2/catalog/people/person-7", Assert.Single(silo.Requests).Path);
         Assert.Equal("person-7", person.Id);
         Assert.Equal("A Person", person.Name);
-        Assert.Equal("https://silo.example.com/art/person.jpg", person.PhotoUrl!.AbsoluteUri);
+        Assert.Equal(new Uri(silo.Client.Server, "/art/person.jpg"), person.Photo);
         Assert.Equal("A biography.", person.Bio);
-        Assert.Equal(new DateOnly(1940, 4, 25), person.BirthDate);
-        Assert.Equal(new DateOnly(2020, 3, 24), person.DeathDate);
-        Assert.Equal("New York", person.Birthplace);
+        Assert.Equal(["Born Apr 25, 1940", "Died Mar 24, 2020 (age 79)", "New York"], person.Metadata);
     }
 
     [Fact]
     public async Task ProfileRetainsRequestedOpaqueIdWhenServerOmitsIt()
     {
-        using var client = Client(new StubHandler().Enqueue("{}"));
-        var person = await client.People.GetAsync("opaque-id");
+        using var silo = new TestSilo("{}");
+        var person = await silo.Client.Grids.PersonProfileAsync("opaque-id", Today);
         Assert.Equal("opaque-id", person.Id);
+        Assert.Equal("", person.Name);
         Assert.Null(person.Bio);
-        Assert.Null(person.PhotoUrl);
-        Assert.Null(person.BirthDate);
-        Assert.Null(person.DeathDate);
-        Assert.Equal("?", person.Initials);
+        Assert.Null(person.Photo);
+        Assert.Empty(person.Metadata);
     }
 
     [Fact]
     public async Task WorksUseSixtyItemPersonCursorPagesWithoutSearchQueryOrOffset()
     {
-        var stub = new StubHandler()
-            .Enqueue("""{"items":[{"content_id":"m1","type":"movie"}],"total":100,"page":{"has_more":true,"next_cursor":"opaque +/=?&"}}""")
-            .Enqueue("""{"items":[{"content_id":"m2","type":"movie"}],"total":100,"page":{"has_more":false}}""");
-        using var client = Client(stub);
+        using var silo = new TestSilo(
+            """{"items":[{"content_id":"m1","type":"movie"}],"total":100,"page":{"has_more":true,"next_cursor":"opaque +/=?&"}}""",
+            """{"items":[{"content_id":"m2","type":"movie"}],"total":100,"page":{"has_more":false}}""");
 
-        var first = await client.People.WorksAsync("person-7", PersonMediaFilter.Movies, ArtworkWidths.Tv1080);
-        var last = await client.People.WorksAsync("person-7", PersonMediaFilter.Movies, ArtworkWidths.Tv1080, first.Continuation);
+        using var first = await WorksAsync(silo, "person-7", PersonMediaFilter.Movies);
+        using var last = await WorksAsync(silo, "person-7", PersonMediaFilter.Movies, first);
 
-        Assert.Equal("m1", Assert.Single(first.Cards).ContentId);
+        Assert.Equal("m1", Assert.Single(first.Cards.Ids()));
         Assert.Equal(100, first.Total);
-        Assert.Equal("m2", Assert.Single(last.Cards).ContentId);
-        Assert.False(last.HasMore);
-        var query = Query(stub.Requests[0]);
+        Assert.Equal("m2", Assert.Single(last.Cards.Ids()));
+        Assert.Null(last.Next);
+        var query = silo.Requests[0].Query;
         Assert.Equal("person", query["source"]);
         Assert.Equal("person-7", query["person_id"]);
         Assert.Equal("movie", query["type"]);
@@ -68,53 +80,46 @@ public class PersonFeedTests
         Assert.False(query.ContainsKey("q"));
         Assert.False(query.ContainsKey("cursor"));
         Assert.False(query.ContainsKey("seek"));
-        Assert.Equal("opaque +/=?&", Query(stub.Requests[1])["cursor"]);
+        Assert.Equal("opaque +/=?&", silo.Requests[1].Query["cursor"]);
     }
 
     [Fact]
     public async Task AllWorksDrainHiddenReadingPagesAndHonorAudiobookVisibility()
     {
         const string visiblePage = """{"items":[{"content_id":"a","type":"audiobook"},{"content_id":"s","type":"series"}],"page":{"has_more":false}}""";
-        var stub = new StubHandler()
-            .Enqueue("""{"items":[{"content_id":"b","type":"ebook"},{"content_id":"c","type":"comic"},{"content_id":"m","type":"manga"}],"page":{"has_more":true,"next_cursor":"after-reading"}}""")
-            .Enqueue(visiblePage)
-            .Enqueue(visiblePage);
-        using var client = Client(stub);
+        using var silo = new TestSilo(
+            """{"items":[{"content_id":"b","type":"ebook"},{"content_id":"c","type":"comic"},{"content_id":"m","type":"manga"}],"page":{"has_more":true,"next_cursor":"after-reading"}}""",
+            visiblePage, visiblePage);
 
-        Assert.Equal(["a", "s"], (await client.People.WorksAsync("p", PersonMediaFilter.All, ArtworkWidths.Tv1080)).Cards.Select(card => card.ContentId));
-        Assert.Equal("after-reading", Query(stub.Requests[1])["cursor"]);
-        Assert.False(Query(stub.Requests[0]).ContainsKey("type"));
-        Assert.Equal("s", Assert.Single((await client.People.WorksAsync("p", PersonMediaFilter.All, ArtworkWidths.Tv1080, showAudiobooks: false)).Cards).ContentId);
+        using var all = await WorksAsync(silo, "p", PersonMediaFilter.All);
+        using var withoutAudiobooks = await WorksAsync(silo, "p", PersonMediaFilter.All, showAudiobooks: false);
+
+        Assert.Equal(["a", "s"], all.Cards.Ids());
+        Assert.Equal("after-reading", silo.Requests[1].Query["cursor"]);
+        Assert.False(silo.Requests[0].Query.ContainsKey("type"));
+        Assert.Equal("s", Assert.Single(withoutAudiobooks.Cards.Ids()));
     }
 
     [Fact]
     public async Task PersonPagingRejectsRepeatedCursor()
     {
-        var stub = new StubHandler()
-            .Enqueue("""{"items":[{"content_id":"1","type":"movie"}],"page":{"has_more":true,"next_cursor":"same"}}""")
-            .Enqueue("""{"items":[{"content_id":"2","type":"movie"}],"page":{"has_more":true,"next_cursor":"same"}}""");
-        using var client = Client(stub);
-        var first = await client.People.WorksAsync("p", PersonMediaFilter.All, ArtworkWidths.Tv1080);
-        await Assert.ThrowsAsync<InvalidDataException>(() => client.People.WorksAsync("p", PersonMediaFilter.All, ArtworkWidths.Tv1080, first.Continuation));
+        using var silo = new TestSilo(
+            """{"items":[{"content_id":"1","type":"movie"}],"page":{"has_more":true,"next_cursor":"same"}}""",
+            """{"items":[{"content_id":"2","type":"movie"}],"page":{"has_more":true,"next_cursor":"same"}}""");
+        using var first = await WorksAsync(silo, "p", PersonMediaFilter.All);
+        await Assert.ThrowsAsync<InvalidDataException>(() => WorksAsync(silo, "p", PersonMediaFilter.All, first));
     }
 
     [Fact]
     public async Task FiltersRequireLibrariesForOptionalTypesAndHideSuccessfulEmptyProbes()
     {
-        var stub = new StubHandler()
-            .Enqueue("""{"items":[{"type":"audiobooks"}]}""")
-            .Enqueue("""{"total":2}""")
-            .Enqueue("""{"total":0}""")
-            .Enqueue("""{"total":1}""")
-            .Enqueue("""{"total":5}""");
-        using var client = Client(stub);
+        var (filters, probes) = await FiltersAsync((200, """{"items":[{"type":"audiobooks"}]}"""),
+            type => (200, type switch { "movie" => """{"total":2}""", "series" => """{"total":0}""", "audiobook" => """{"total":1}""", _ => """{"total":5}""" }));
 
-        Assert.Equal([PersonMediaFilter.All, PersonMediaFilter.Movies, PersonMediaFilter.Audiobooks], await client.People.FiltersAsync("p"));
-        Assert.EndsWith("/user/libraries", stub.Requests[0].RequestUri!.AbsolutePath);
-        Assert.Equal(["movie", "series", "audiobook", "music"], stub.Requests.Skip(1).Select(request => Query(request)["type"]));
-        foreach (var request in stub.Requests.Skip(1))
+        Assert.Equal([PersonMediaFilter.All, PersonMediaFilter.Movies, PersonMediaFilter.Audiobooks], filters);
+        Assert.Equal(["audiobook", "movie", "music", "series"], probes.Select(request => request.Query["type"]).Order());
+        foreach (var query in probes.Select(request => request.Query))
         {
-            var query = Query(request);
             Assert.Equal("person", query["source"]);
             Assert.Equal("p", query["person_id"]);
             Assert.Equal("1", query["limit"]);
@@ -122,44 +127,37 @@ public class PersonFeedTests
     }
 
     [Fact]
-    public async Task EmptyLibraryAccessHidesOptionalFiltersEvenWhenTheyHaveContent()
-    {
-        var stub = new StubHandler().Enqueue("""{"items":[]}""")
-            .Enqueue("""{"total":1}""").Enqueue("""{"total":1}""").Enqueue("""{"total":1}""").Enqueue("""{"total":1}""");
-        using var client = Client(stub);
-        Assert.Equal([PersonMediaFilter.All, PersonMediaFilter.Movies, PersonMediaFilter.Series], await client.People.FiltersAsync("p"));
-    }
+    public async Task EmptyLibraryAccessHidesOptionalFiltersEvenWhenTheyHaveContent() =>
+        Assert.Equal([PersonMediaFilter.All, PersonMediaFilter.Movies, PersonMediaFilter.Series],
+            (await FiltersAsync((200, """{"items":[]}"""), _ => (200, """{"total":1}"""))).Filters);
 
     [Fact]
     public async Task FailedLibraryAndTypeProbesRetainFiltersRatherThanHideUnknownContent()
     {
-        var stub = new StubHandler().Enqueue(HttpStatusCode.InternalServerError, """{"status":500}""")
-            .Enqueue(HttpStatusCode.InternalServerError, """{"status":500}""")
-            .Enqueue("""{"total":0}""").Enqueue("""{"total":1}""").Enqueue("""{"total":1}""");
-        using var client = Client(stub);
-        Assert.Equal([PersonMediaFilter.All, PersonMediaFilter.Movies, PersonMediaFilter.Audiobooks, PersonMediaFilter.Music], await client.People.FiltersAsync("p"));
+        var failed = (500, """{"status":500}""");
+        var (filters, _) = await FiltersAsync(failed,
+            type => type switch { "movie" => failed, "series" => (200, """{"total":0}"""), _ => (200, """{"total":1}""") });
+        Assert.Equal([PersonMediaFilter.All, PersonMediaFilter.Movies, PersonMediaFilter.Audiobooks, PersonMediaFilter.Music], filters);
     }
 
     [Fact]
     public async Task CastWithPersonIdDoesNotSearch()
     {
-        var stub = new StubHandler();
-        using var client = Client(stub);
-        Assert.Equal("opaque-id", await client.People.ResolveAsync(new CastMember("Name", null, null) { PersonId = "opaque-id" }));
-        Assert.Empty(stub.Requests);
+        using var silo = new TestSilo();
+        Assert.Equal("opaque-id", await silo.Client.Grids.ResolvePersonAsync(new CastMember("Name", null, null) { PersonId = "opaque-id" }));
+        Assert.Empty(silo.Requests);
     }
 
     [Fact]
     public async Task CastLookupPrefersExactCaseInsensitiveNameThenServerFirstResult()
     {
-        var stub = new StubHandler()
-            .Enqueue("""{"items":[{"id":"first","name":"Similar Name"},{"id":"exact","name":"NAME"}]}""")
-            .Enqueue("""{"items":[{"id":"first","name":"Similar Name"},{"id":"second","name":"Other"}]}""");
-        using var client = Client(stub);
-        Assert.Equal("exact", await client.People.ResolveAsync(new CastMember("Name", null, null)));
-        Assert.Equal("first", await client.People.ResolveAsync(new CastMember("Name", null, null)));
-        Assert.Equal("Name", Query(stub.Requests[0])["q"]);
-        Assert.Equal("20", Query(stub.Requests[0])["limit"]);
+        using var silo = new TestSilo(
+            """{"items":[{"id":"first","name":"Similar Name"},{"id":"exact","name":"NAME"}]}""",
+            """{"items":[{"id":"first","name":"Similar Name"},{"id":"second","name":"Other"}]}""");
+        Assert.Equal("exact", await silo.Client.Grids.ResolvePersonAsync(new CastMember("Name", null, null)));
+        Assert.Equal("first", await silo.Client.Grids.ResolvePersonAsync(new CastMember("Name", null, null) { PersonId = " " }));
+        Assert.Equal("Name", silo.Requests[0].Query["q"]);
+        Assert.Equal("20", silo.Requests[0].Query["limit"]);
     }
 
     [Theory]
@@ -167,59 +165,63 @@ public class PersonFeedTests
     [InlineData("{\"items\":[{\"id\":\"partial\",\"name\":\"Name\"}],\"page\":{\"has_more\":true,\"next_cursor\":\"next\"}}")]
     public async Task UnresolvedAndPartialCastSearchesDoNotNavigate(string response)
     {
-        using var client = Client(new StubHandler().Enqueue(response));
-        Assert.Null(await client.People.ResolveAsync(new CastMember("Name", null, null)));
+        using var silo = new TestSilo(response);
+        Assert.Null(await silo.Client.Grids.ResolvePersonAsync(new CastMember("Name", null, null)));
     }
 
     [Fact]
     public async Task FailedCastLookupIsHarmless()
     {
-        using var client = Client(new StubHandler().Enqueue(HttpStatusCode.Forbidden, """{"status":403}"""));
-        Assert.Null(await client.People.ResolveAsync(new CastMember("Name", null, null)));
+        using var silo = new TestSilo().Enqueue("""{"status":403}""", HttpStatusCode.Forbidden);
+        Assert.Null(await silo.Client.Grids.ResolvePersonAsync(new CastMember("Name", null, null)));
     }
 
     [Fact]
     public async Task CanceledWorksDoesNotSendRequests()
     {
-        var stub = new StubHandler();
-        using var client = Client(stub);
+        using var silo = new TestSilo();
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => client.People.WorksAsync("p", PersonMediaFilter.All, ArtworkWidths.Tv1080, cancellationToken: cancellation.Token));
-        Assert.Empty(stub.Requests);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => WorksAsync(silo, "p", PersonMediaFilter.All, cancellationToken: cancellation.Token));
+        Assert.Empty(silo.Requests);
     }
 }
 
 public class PersonPresentationTests
 {
-    private static PersonProfile Profile(string name = "A Person", DateOnly? birth = null, DateOnly? death = null, string? birthplace = null) =>
-        new("p", name, null, null, birth, death, birthplace);
+    /// <summary>The badges of a person whose page is opened on a day.</summary>
+    private static async Task<string[]> MetadataAsync(DateOnly today, string? birth = null, string? death = null, string? birthplace = null)
+    {
+        using var silo = new TestSilo(JsonSerializer.Serialize(new { id = "p", name = "A Person", birth_date = birth, death_date = death, birthplace }));
+        return (await silo.Client.Grids.PersonProfileAsync("p", today)).Metadata;
+    }
 
     [Theory]
     [InlineData(" a person third ", "AP")]
     [InlineData("single", "S")]
-    [InlineData("", "?")]
-    public void PortraitInitialsUseAtMostTwoWords(string name, string initials) => Assert.Equal(initials, Profile(name).Initials);
+    [InlineData("", "")]
+    public void PortraitInitialsUseAtMostTwoWords(string name, string initials) =>
+        Assert.Equal(initials, RustPersonItems.Initials(name, CultureInfo.InvariantCulture));
 
     [Fact]
-    public void LivingMetadataUsesBirthdayAwareAgeAndOfficialBadgeOrder()
+    public async Task LivingMetadataUsesBirthdayAwareAgeAndOfficialBadgeOrder()
     {
-        var person = Profile(birth: new DateOnly(1940, 4, 25), birthplace: " New York ");
-        Assert.Equal(["Born Apr 25, 1940", "85 years old", "New York"], person.Metadata(new DateOnly(2026, 4, 24)));
-        Assert.Equal(["Born Apr 25, 1940", "86 years old", "New York"], person.Metadata(new DateOnly(2026, 4, 25)));
+        Assert.Equal(["Born Apr 25, 1940", "85 years old", "New York"], await MetadataAsync(new DateOnly(2026, 4, 24), "1940-04-25", birthplace: " New York "));
+        Assert.Equal(["Born Apr 25, 1940", "86 years old", "New York"], await MetadataAsync(new DateOnly(2026, 4, 25), "1940-04-25", birthplace: " New York "));
     }
 
     [Fact]
-    public void DeceasedMetadataUsesAgeAtDeathInsteadOfCurrentAge()
+    public async Task DeceasedMetadataUsesAgeAtDeathInsteadOfCurrentAge()
     {
-        var person = Profile(birth: new DateOnly(1940, 4, 25), death: new DateOnly(2020, 3, 24));
-        Assert.Equal(["Born Apr 25, 1940", "Died Mar 24, 2020 (age 79)"], person.Metadata(new DateOnly(2026, 10, 31)));
-        Assert.Equal(["Died Mar 24, 2020"], Profile(death: new DateOnly(2020, 3, 24)).Metadata(new DateOnly(2026, 10, 31)));
-        Assert.Empty(Profile().Metadata(new DateOnly(2026, 10, 31)));
+        var today = new DateOnly(2026, 10, 31);
+        Assert.Equal(["Born Apr 25, 1940", "Died Mar 24, 2020 (age 79)"], await MetadataAsync(today, "1940-04-25", "2020-03-24"));
+        Assert.Equal(["Died Mar 24, 2020"], await MetadataAsync(today, death: "2020-03-24"));
+        Assert.Empty(await MetadataAsync(today));
     }
 
     [Fact]
-    public void FutureBirthDoesNotProduceNegativeAge() => Assert.Equal(["Born Jan 1, 2030"], Profile(birth: new DateOnly(2030, 1, 1)).Metadata(new DateOnly(2026, 10, 31)));
+    public async Task FutureBirthDoesNotProduceNegativeAge() =>
+        Assert.Equal(["Born Jan 1, 2030"], await MetadataAsync(new DateOnly(2026, 10, 31), "2030-01-01"));
 
     [Theory]
     [InlineData(null, null)]
@@ -231,27 +233,38 @@ public class PersonPresentationTests
     [InlineData("A biography?…", "A biography?")]
     [InlineData("...", null)]
     [InlineData("Biography.\n\nDescription above from the Wikipedia article, licensed under CC-BY-SA.", "Biography.")]
-    public void BioCleanupMatchesOfficialAttributionAndTruncationRules(string? input, string? expected) => Assert.Equal(expected, PersonProfile.CleanBio(input));
+    public async Task BioCleanupMatchesOfficialAttributionAndTruncationRules(string? input, string? expected)
+    {
+        using var silo = new TestSilo(JsonSerializer.Serialize(new { bio = input }));
+        Assert.Equal(expected, (await silo.Client.Grids.PersonProfileAsync("p", new DateOnly(2026, 10, 31))).Bio);
+    }
 }
 
-public class PersonWorksTests
+public sealed class PersonWorksTests : IDisposable
 {
-    private static MediaCard Card(string id) => new(id, "movie", id, null, null, null, null, null, null, null, null, null, null, [], null, null, null);
-    private static SearchResultPage Page(bool more, long total, params MediaCard[] cards) =>
-        new(cards, total, total > 0, more ? new SearchContinuation("next", ["next"]) : null);
+    private readonly TestGridPages _pages = new();
+
+    public void Dispose() => _pages.Dispose();
+
+    /// <param name="total">0: the server knows none.</param>
+    private Task<GridPageResult> PageAsync(bool more, long total, params string[] titles) =>
+        _pages.PageAsync(titles, more ? "next" : null, total, totalExact: total > 0);
 
     [Fact]
-    public void PagingDeduplicatesWithoutReplacingExistingCardsAndPreservesKnownTotal()
+    public async Task PagingDeduplicatesWithoutReplacingExistingCardsAndPreservesKnownTotal()
     {
-        var state = new PersonWorks();
-        var firstCard = Card("1");
-        Assert.True(state.Apply(state.Begin(PersonMediaFilter.All), Page(true, 100, firstCard, Card("2"))));
+        using var state = new PersonWorks();
+        using var one = await PageAsync(true, 100, "1", "2");
+        Assert.True(state.Apply(state.Begin(PersonMediaFilter.All, showAudiobooks: true), one));
         Assert.Equal("100 titles", state.CountLabel);
+        // Marks the card, so that another one of the same title would show.
+        state.SetFlags(new("2", InWatchlist: true, Favorite: false, Played: false, ClearProgress: false));
         var more = state.BeginMore()!;
         Assert.Null(state.BeginMore());
-        Assert.True(state.Apply(more, Page(false, 100, Card("2"), Card("3"))));
-        Assert.Equal(["1", "2", "3"], state.Items.Select(card => card.ContentId));
-        Assert.Same(firstCard, state.Items[0]);
+        using var two = await PageAsync(false, 100, "2", "3");
+        Assert.True(state.Apply(more, two));
+        Assert.Equal(["1", "2", "3"], state.Cards.Ids());
+        Assert.True(state.Cards!.Card(1)!.InWatchlist);
         Assert.False(state.HasMore);
         Assert.False(state.IsLoading);
         Assert.True(state.HasLoaded);
@@ -259,78 +272,121 @@ public class PersonWorksTests
     }
 
     [Fact]
-    public void FilterGenerationRejectsLatePagesAndFailures()
+    public async Task FilterGenerationRejectsLatePagesAndFailures()
     {
-        var state = new PersonWorks();
-        var old = state.Begin(PersonMediaFilter.Movies);
-        var current = state.Begin(PersonMediaFilter.Series);
-        Assert.False(state.Apply(old, Page(false, 1, Card("old"))));
+        using var state = new PersonWorks();
+        var old = state.Begin(PersonMediaFilter.Movies, showAudiobooks: true);
+        var current = state.Begin(PersonMediaFilter.Series, showAudiobooks: true);
+        using var late = await PageAsync(false, 1, "old");
+        Assert.False(state.Apply(old, late));
         Assert.False(state.Fail(old));
         Assert.True(state.IsLoading);
-        Assert.True(state.Apply(current, Page(false, 1, Card("current"))));
+        using var page = await PageAsync(false, 1, "current");
+        Assert.True(state.Apply(current, page));
         Assert.Equal(PersonMediaFilter.Series, state.Filter);
-        Assert.Equal("current", Assert.Single(state.Items).ContentId);
+        Assert.Equal(["current"], state.Cards.Ids());
         Assert.Equal("1 title", state.CountLabel);
         Assert.Null(state.Error);
     }
 
     [Fact]
-    public void FirstPageFailureRemainsRetryableInsteadOfAppearingAsEmptyFilmography()
+    public async Task ChangingTheFilterClearsTheTitlesAtOnce()
     {
-        var state = new PersonWorks();
-        Assert.True(state.Fail(state.Begin(PersonMediaFilter.All)));
+        using var state = new PersonWorks();
+        using var one = await PageAsync(true, 100, "1");
+        state.Apply(state.Begin(PersonMediaFilter.All, showAudiobooks: true), one);
+        state.Begin(PersonMediaFilter.Movies, showAudiobooks: true);
+        Assert.Null(state.Cards);
+        Assert.Equal((0, 0L, false, true), (state.Count, state.Total, state.HasLoaded, state.IsLoading));
+        Assert.Null(state.CountLabel);
+    }
+
+    [Fact]
+    public async Task FirstPageFailureRemainsRetryableInsteadOfAppearingAsEmptyFilmography()
+    {
+        using var state = new PersonWorks();
+        Assert.True(state.Fail(state.Begin(PersonMediaFilter.All, showAudiobooks: true)));
         Assert.False(state.HasLoaded);
         Assert.False(state.IsLoading);
-        Assert.NotNull(state.Error);
+        Assert.Equal("Couldn't load works. Try again.", state.Error);
         Assert.Null(state.CountLabel);
         Assert.Null(state.BeginMore());
-        Assert.True(state.Apply(state.Begin(state.Filter), Page(false, 0)));
+        using var none = await PageAsync(false, 0);
+        Assert.True(state.Apply(state.Begin(state.Filter, showAudiobooks: true), none));
         Assert.True(state.HasLoaded);
         Assert.Null(state.Error);
     }
 
     [Fact]
-    public void AppendFailureLatchesAutomaticPagingAndManualRetryKeepsCardsAndCursor()
+    public async Task AppendFailureLatchesAutomaticPagingAndManualRetryKeepsCardsAndCursor()
     {
-        var state = new PersonWorks();
-        state.Apply(state.Begin(PersonMediaFilter.All), Page(true, 0, Card("1")));
+        using var state = new PersonWorks();
+        using var one = await PageAsync(true, 0, "1");
+        state.Apply(state.Begin(PersonMediaFilter.All, showAudiobooks: true), one);
         Assert.Equal("1+ titles", state.CountLabel);
         var more = state.BeginMore()!;
         Assert.True(state.Fail(more));
         Assert.Null(state.BeginMore());
         var retry = state.BeginMore(retry: true)!;
-        Assert.True(retry.Append);
-        Assert.Equal(more.Continuation, retry.Continuation);
+        Assert.True(retry.Read.Append);
+        Assert.True(JsonElement.DeepEquals(more.Read.After!.Next, retry.Read.After!.Next));
         Assert.Null(state.Error);
-        Assert.Single(state.Items);
-        state.Apply(retry, Page(false, 0, Card("2")));
+        Assert.Equal(["1"], state.Cards.Ids());
+        using var two = await PageAsync(false, 0, "2");
+        state.Apply(retry, two);
         Assert.Equal("2 titles", state.CountLabel);
     }
 
     [Fact]
-    public void NoGrowthPageCannotTriggerAnAutomaticPagingLoop()
+    public async Task NoGrowthPageCannotTriggerAnAutomaticPagingLoop()
     {
-        var state = new PersonWorks();
-        state.Apply(state.Begin(PersonMediaFilter.All), Page(true, 0, Card("1")));
-        state.Apply(state.BeginMore()!, Page(true, 0, Card("1")));
-        Assert.NotNull(state.Error);
+        using var state = new PersonWorks();
+        using var one = await PageAsync(true, 0, "1");
+        state.Apply(state.Begin(PersonMediaFilter.All, showAudiobooks: true), one);
+        using var same = await PageAsync(true, 0, "1");
+        state.Apply(state.BeginMore()!, same);
+        Assert.Equal("Couldn't load more works. Try again.", state.Error);
         Assert.Null(state.BeginMore());
         Assert.NotNull(state.BeginMore(retry: true));
     }
 
+    /// <summary>The person's filters arrive when they like, and with them the setting for the next works.</summary>
     [Fact]
-    public void LeavingRouteFencesLateTransportAndPreservesAlreadyLoadedCardsForBack()
+    public async Task EveryPageIsAskedForWithTheAudiobookSettingOfTheFirst()
     {
-        var state = new PersonWorks();
-        state.Apply(state.Begin(PersonMediaFilter.All), Page(true, 0, Card("1")));
+        using var silo = new TestSilo("""{"items":[{"content_id":"1","type":"movie"}],"page":{"has_more":true,"next_cursor":"next"}}""",
+            """{"items":[{"content_id":"2","type":"movie"},{"content_id":"a","type":"audiobook"}],"page":{"has_more":false}}""");
+        Task<GridPageResult> ReadAsync(PersonWorksRequest request) => silo.Client.Grids.PersonAsync("p", request.Filter.Type,
+            request.ShowAudiobooks, ArtworkWidths.Tv1080, request.Read.After, request.Read.Shown);
+        using var state = new PersonWorks();
+        var first = state.Begin(PersonMediaFilter.All, showAudiobooks: false);
+        using var one = await ReadAsync(first);
+        state.Apply(first, one);
+
+        var more = state.BeginMore()!;
+        using var two = await ReadAsync(more);
+
+        Assert.False(more.ShowAudiobooks);
+        Assert.True(state.Apply(more, two));
+        Assert.Equal(["1", "2"], state.Cards.Ids());
+        Assert.True(state.Begin(PersonMediaFilter.All, showAudiobooks: true).ShowAudiobooks);
+    }
+
+    [Fact]
+    public async Task LeavingRouteFencesLateTransportAndPreservesAlreadyLoadedCardsForBack()
+    {
+        using var state = new PersonWorks();
+        using var one = await PageAsync(true, 0, "1");
+        state.Apply(state.Begin(PersonMediaFilter.All, showAudiobooks: true), one);
         var pending = state.BeginMore()!;
         state.StopLoading();
         Assert.False(state.IsLoading);
         Assert.True(state.HasLoaded);
         Assert.True(state.HasMore);
-        Assert.False(state.Apply(pending, Page(false, 1, Card("late"))));
+        using var late = await PageAsync(false, 1, "late");
+        Assert.False(state.Apply(pending, late));
         Assert.False(state.Fail(pending));
-        Assert.Equal("1", Assert.Single(state.Items).ContentId);
+        Assert.Equal(["1"], state.Cards.Ids());
         Assert.NotNull(state.BeginMore());
     }
 }

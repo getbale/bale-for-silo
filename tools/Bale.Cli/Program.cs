@@ -303,7 +303,9 @@ switch (command)
                 return Usage();
             }
 
-            foreach (var card in await client.Browse.SearchAsync(string.Join(' ', args.Skip(1)), ArtworkWidths.Tv1080, cancellationToken: cts.Token))
+            using var found = await client.Grids.SearchAsync(string.Join(' ', args.Skip(1)), null, showAudiobooks: true, ArtworkWidths.Tv1080,
+                cancellationToken: cts.Token);
+            for (var i = 0; found.Cards?.Card(i) is { } card; i++)
             {
                 Console.WriteLine($"{card.Title} [{card.Type} {card.ContentId}]");
                 Console.WriteLine($"  image: {card.ImageUrl?.ToString() ?? "(none)"}");

@@ -33,6 +33,14 @@ public sealed class GridCards : IDisposable
     /// <summary>The place of a title's card, or -1 when it has none.</summary>
     public int IndexOf(string contentId) => Page.Index(contentId) ?? -1;
 
+    /// <summary>Where focus comes back to: the title's card, else the one now at the place it had; -1 without a card.</summary>
+    public int ReturnIndex(string? contentId, int index)
+    {
+        if (Count == 0) return -1;
+        var found = contentId is null ? -1 : IndexOf(contentId);
+        return found >= 0 ? found : Math.Clamp(index, 0, Count - 1);
+    }
+
     /// <summary>What Narrator calls the cards from this one on.</summary>
     public string[] Names(int from) => Page.Names(from);
 
