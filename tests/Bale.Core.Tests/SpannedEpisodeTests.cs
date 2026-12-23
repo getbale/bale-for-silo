@@ -75,4 +75,18 @@ public sealed class SpannedEpisodeTests
             new ItemFlags(false, false, false), []) { SeasonNumber = 12, EpisodeNumber = 15, EpisodeNumberEnd = 16 };
         Assert.Equal("SHOW · S12E15–E16", PlaybackControlsText.Eyebrow(detail));
     }
+
+    [Fact]
+    public void AnEpisodeStartedFromItsSeasonsListKeepsTheRange()
+    {
+        ItemDetail Started(string id, long number, string type = "episode") => DetailEpisodes.WithRange(
+            new ItemDetail(id, type, "Show", null, null, null, null, null, [], null, [], [], null, [], "series", id, null, null,
+                new ItemFlags(false, false, false), []) { SeasonNumber = 12, EpisodeNumber = number }, Season);
+        Assert.Equal("SHOW · S12E15–E16", PlaybackControlsText.Eyebrow(Started("e15", 15)));
+        // One number, a folded episode started by its own id, and one that isn't in the list keep their own number.
+        Assert.Null(Started("e14", 14).EpisodeNumberEnd);
+        Assert.Null(Started("e16", 16).EpisodeNumberEnd);
+        Assert.Null(Started("e20", 20).EpisodeNumberEnd);
+        Assert.Null(Started("e15", 15, "movie").EpisodeNumberEnd);
+    }
 }

@@ -34,6 +34,19 @@ public sealed class PlaybackEntryWiringTests
     }
 
     [Fact]
+    public void ASeriesPageLandsOnWhatThePlayerRecorded()
+    {
+        // PM-Series-5: the rule is PlaybackUpNext.LandingAsync's and the record SeriesReturn's; the page has to ask both.
+        var detail = Read("RustDetailPage.cs.txt");
+        Assert.Contains("TakeLanding();", Section(detail, "protected override void OnNavigatedTo(", "private void OnLoaded("));
+        Assert.Contains("await LandAsync(client, detail, seasons, token);",
+            Section(detail, "private async Task LoadSeasonsAsync(", "private async Task SelectSeasonAsync("));
+        var landing = Read("xbox-src/RustDetailPage.Return.cs");
+        Assert.Contains("SeriesReturn.Take(_entry.ContentId);", landing);
+        Assert.Contains("await PlaybackUpNext.LandingAsync(landing, seasons,", landing);
+    }
+
+    [Fact]
     public void ContinueWatchingPlayStartsTheCardWithoutDetail()
     {
         var landing = Read("xbox-src/RustLandingPage.Menu.cs");

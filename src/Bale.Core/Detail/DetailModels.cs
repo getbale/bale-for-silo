@@ -296,6 +296,14 @@ public static class DetailEpisodes
         }
         return folded;
     }
+
+    /// <summary>
+    /// An episode's detail with the range its season's list gives it ("E15–E16"): the detail itself lacks
+    /// episode_number_end, and the player names the episode by it.
+    /// </summary>
+    public static ItemDetail WithRange(ItemDetail detail, IEnumerable<EpisodeCard> episodes) =>
+        detail.Type == "episode" && episodes.FirstOrDefault(row => row.ContentId == detail.ContentId)?.EpisodeNumberEnd is { } end
+            ? detail with { EpisodeNumberEnd = end } : detail;
 }
 
 /// <summary>A later episode a multi-episode file plays (spanned_episodes).</summary>

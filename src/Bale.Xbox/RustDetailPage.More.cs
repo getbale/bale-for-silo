@@ -310,20 +310,8 @@ public sealed partial class RustDetailPage
     }
 
     /// <summary>DetailPage.LaunchSelection: start on exactly what the Subtitles value shows, Auto preview included.</summary>
-    private PlaybackSelection LaunchSelection(ItemDetail playable)
-    {
-        var selection = _selections.For(playable);
-        var version = PlaybackFormatting.SelectDisplayVersion(playable, selection);
-        var automaticAudio = PlaybackAudioSelection.AutomaticAudioOrdinal(version, _preferredAudioLanguage,
-            _audioCapabilities, _selections.PendingAudioChoiceFor(playable));
-        return selection with
-        {
-            SubtitleIndex = PlaybackSummaryValues.SubtitleLaunchIndex(playable, selection.FileId, selection.AudioIndex,
-                selection.SubtitleIndex, automaticAudioResolutionKnown: _audioCapabilities is not null,
-                automaticAudioTrackOrdinal: automaticAudio, subtitleAutoContext: _subtitleAutoContext,
-                selectedEditionId: selection.EditionId),
-        };
-    }
+    private PlaybackSelection LaunchSelection(ItemDetail playable, PlaybackSelection selection, PendingSeriesAudioChoice? pendingAudio) =>
+        PlaybackLaunchTracks.For(playable, selection, _preferredAudioLanguage, _audioCapabilities, _subtitleAutoContext, pendingAudio);
 }
 
 public enum DetailMoreAction

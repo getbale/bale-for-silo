@@ -137,6 +137,7 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
             string contentId => new RustDetailEntry(contentId),
             _ => new RustDetailEntry(string.Empty),
         };
+        TakeLanding();
         _detail = null;
         _similar = Array.Empty<MediaCard>();
         _collections = null;
@@ -247,6 +248,8 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
                     await client.Detail.WhenTrackChoicesSavedAsync(DetailFeed.TrackChoiceSettleTimeout).WaitAsync(token);
                 client.Detail.Forget(_entry.ContentId);
                 if (_entry.EpisodeId is { } episode) client.Detail.Forget(episode);
+                // Up Next may have played several episodes: their cached details hold old positions.
+                if (_landing is not null) client.Detail.ForgetAll();
             }
 #if DEBUG_SERVER
             var read = client.Detail.GetAsync(_entry.ContentId);
@@ -342,12 +345,14 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
             }
             var seasons = await seasonRead;
             if (!Owns(rust, detail, token) || seasons.Count == 0) return;
+            var landed = await LandAsync(client, detail, seasons, token);
+            if (!Owns(rust, detail, token)) return;
             _seasons = seasons;
             var play = seasons.Select((season, index) => (season, index))
                 .FirstOrDefault(entry => !entry.season.IsSpecials && entry.season.Number == detail.PlaySeasonNumber, (null!, -1)).index;
             if (play < 0) play = seasons.Select((season, index) => (season, index)).FirstOrDefault(entry => !entry.season.IsSpecials, (null!, 0)).index;
             // A return keeps its episode's season.
-            if (_entry.EpisodeSeason is { } number && seasons.ToList().FindIndex(season => season.Number == number) is var back and >= 0)
+            if ((landed ?? _entry.EpisodeSeason) is { } number && seasons.ToList().FindIndex(season => season.Number == number) is var back and >= 0)
                 play = back;
             await SelectSeasonAsync(rust, detail, play, firstEpisode: false, token);
         }
@@ -836,7 +841,8 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
                     var playable = await client.Detail.GetAsync(extra.ContentId);
                     if (_rust is null) return;
                     if (TrailerLaunch.Selection(playable, extra) is { } selection)
-                        Frame.Navigate(typeof(PlayerPage), new PlayerRequest(playable, selection, TrailerLaunch.StartPosition));
+                        Frame.Navigate(typeof(PlayerPage), new PlayerRequest(playable, LaunchSelection(playable, selection, pendingAudio: null),
+                            TrailerLaunch.StartPosition));
                     else Toasts.Show("Couldn't load playback details. Try again.");
                     break;
                 case TrailerLink link:
@@ -918,9 +924,12 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
         }
     }
 
+    /// <summary>The start of a title this page plays; the entry keeps which one, for the return (LandAsync).</summary>
     private PlayerRequest DetailPlayerRequest(ItemDetail playable, double? start = null)
     {
-        var selection = LaunchSelection(playable);
+        _entry.Played = playable.ContentId;
+        playable = DetailEpisodes.WithRange(playable, _episodes.Values.SelectMany(list => list));
+        var selection = LaunchSelection(playable, _selections.For(playable), _selections.PendingAudioChoiceFor(playable));
         return new PlayerRequest(playable, selection, start ?? PlayLabel.StartOverrideFor(playable, selection));
     }
 
@@ -1076,6 +1085,9 @@ internal sealed class RustDetailEntry(string contentId)
 
     /// <summary>Its season's number.</summary>
     public long? EpisodeSeason { get; set; }
+
+    /// <summary>The title the page last started the player with.</summary>
+    public string? Played { get; set; }
 
     /// <summary>Re-targets an episode or season entry to its parent series in place.</summary>
     public void Retarget(SeriesDetailEntry redirect)

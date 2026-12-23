@@ -213,6 +213,46 @@ public class PlaybackSummaryTests
         Assert.Null(PlaybackLaunchTracks.ForAuto(saved, "en", null, null).SubtitleIndex);
     }
 
+    [Fact]
+    public void AnExtraStartsOnItsFileWithTheSubtitleTheSettingsResolveTo()
+    {
+        var caps = new ClientAudioCapabilities(["eac3"]);
+        var extra = Item("extra", "extra");
+        var file = TrailerLaunch.Selection(extra, new ExtraPlayback("extra", "file"))!;
+        // No subtitle index at all is what a start without subtitles sends.
+        Assert.Null(file.SubtitleIndex);
+        Assert.Equal(new PlaybackSelection("file", SubtitleIndex: 0),
+            PlaybackLaunchTracks.For(extra, file, "en", caps, new("en", "always")));
+        Assert.Equal(new PlaybackSelection("file", SubtitleIndex: -1), PlaybackLaunchTracks.For(extra, file, "en", caps, null));
+    }
+
+    [Fact]
+    public void AStartKeepsThePagesPicksAndResolvesOnlyAnAutoSubtitle()
+    {
+        var caps = new ClientAudioCapabilities(["eac3"]);
+        var picked = new PlaybackSelection("file", AudioIndex: 0, SubtitleIndex: -1, EditionId: "cut");
+        Assert.Equal(picked, PlaybackLaunchTracks.For(Item("movie"), picked, "en", caps, new("en", "always")));
+        Assert.Equal(picked with { SubtitleIndex = 0 },
+            PlaybackLaunchTracks.For(Item("movie"), picked with { SubtitleIndex = null }, "en", caps, new("en", "always")));
+
+        // "Subtitles for foreign audio only" follows the audio that will play: a pick for the series the server hasn't
+        // answered with yet decides it, and an extra, which starts without that pick, isn't changed by it.
+        var episode = Item("e1", "episode");
+        episode = episode with
+        {
+            Versions = [new FileVersion
+            {
+                FileId = "file",
+                AudioTracks = [new AudioTrack { Language = "eng", Codec = "eac3" }, new AudioTrack { Language = "jpn", Codec = "eac3" }],
+                SubtitleTracks = [new VersionSubtitleTrack { Language = "eng", Codec = "subrip" }],
+            }],
+        };
+        var foreign = new SubtitleAutoContext("en", "auto");
+        var japanese = new PendingSeriesAudioChoice(PlaybackTrackChoices.Audio(episode.Versions[0], 1));
+        Assert.Equal(-1, PlaybackLaunchTracks.For(episode, PlaybackSelection.Auto, "en", caps, foreign).SubtitleIndex);
+        Assert.Equal(0, PlaybackLaunchTracks.For(episode, PlaybackSelection.Auto, "en", caps, foreign, japanese).SubtitleIndex);
+    }
+
     private static ItemDetail Item(string id, string type = "movie") =>
         new(id, type, "Title", null, null, null, null, null, [], null, [], [], null, [], null, id, null, null, new(false, false, false), [])
         {
