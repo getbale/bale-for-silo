@@ -13,6 +13,7 @@ use serde::de::DeserializeOwned;
 use crate::http_redirect::{MAX_REDIRECTS, is_same_server, resolve};
 use crate::http_request::{self, Failure, Request, Response};
 
+pub mod answer;
 mod rules;
 pub use rules::{Repeat, Rules};
 
@@ -75,7 +76,7 @@ pub struct Refusal {
     pub status: u16,
     /// The server itself said 401. Another host's 401, after a redirect, says nothing about this login.
     pub login_rejected: bool,
-    /// It should have been a problem document, but can't be read. Only the account's calls say so (account_calls/answer.rs).
+    /// It should have been a problem document, but can't be read. Only the account's calls say so (api/answer.rs).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub unreadable: bool,
     #[serde(flatten)]
