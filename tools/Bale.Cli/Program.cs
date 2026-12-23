@@ -7,6 +7,7 @@
 //   bale-cli home [--json] [--for-you]         print the home rows Bale would show
 //   bale-cli detail <content-id>   print a title's detail page as Bale shows it
 //   bale-cli search <query>        print search results and their artwork
+//   bale-cli calendar [YYYY-MM-DD] [days] [following|trending|all]   print those days' releases (default: a week from today, all) and the art each card gets
 //   bale-cli play-plan <content-id> [Bale Test] [--file <fileId>] [--subtitle <index|-1>] [--av1-max-height <1080|2160>] [--hdr10] [--fallback-claims] [--delivery auto|hls|remux] [--url-file <path>] [--save-head <path> <MiB>] [--save-range <path> <offset> <bytes>] [--hold <seconds>]
 //       Bale Test only; private original_http URL file, hold 0–3600 s then stop (also on Ctrl+C)
 //       Plans as a Series X on a 1080p SDR display (decoder report + console tone map); --hdr10 = HDR10 display, --fallback-claims = failed decoder probe
@@ -174,7 +175,7 @@ switch (command)
         return 0;
     }
 
-    case "profiles" or "home" or "logout" or "detail" or "search" or "overlays" or "library-collections" or "library-containers":
+    case "profiles" or "home" or "logout" or "detail" or "search" or "overlays" or "library-collections" or "library-containers" or "calendar":
     {
         using var client = await CliSession.ResumeAsync(identity, cts.Token);
         if (client is null)
@@ -284,6 +285,17 @@ switch (command)
             return 0;
         }
 
+        if (command == "calendar")
+        {
+            if (!CalendarCommand.TryParse(args.Skip(1), out var calendar))
+            {
+                return Usage();
+            }
+
+            await calendar.RunAsync(client, cts.Token);
+            return 0;
+        }
+
         if (command == "search")
         {
             if (args.Length < 2)
@@ -322,6 +334,11 @@ switch (command)
                     PlaybackFormatting.VersionCompactLabel(version), PlaybackFormatting.VersionDetailLabel(version),
                 }.Where(label => !string.IsNullOrWhiteSpace(label)));
                 Console.WriteLine($"  version file={version.FileId} {summary}");
+                foreach (var track in version.VideoTracks ?? [])
+                {
+                    Console.WriteLine($"    video codec={track.Codec} {track.Width}x{track.Height} bits={track.BitDepth} transfer={track.ColorTransfer} fps={track.FrameRate}");
+                }
+
                 // Silo's alternate-version fallback only moves between files with matching keys.
                 if (!string.IsNullOrEmpty(version.EditionKey) || !string.IsNullOrEmpty(version.PresentationGroupKey) || !string.IsNullOrEmpty(version.PresentationKind))
                     Console.WriteLine($"    edition={version.EditionKey} group={version.PresentationGroupKey} kind={version.PresentationKind} part={version.PresentationPartIndex}");
@@ -417,7 +434,7 @@ catch (Bale.Core.Api.Models.Problem problem)
 
 static int Usage()
 {
-    Console.Error.WriteLine("usage: bale-cli <capability|pair-test|login> <server> | <profiles|home [--json] [--for-you]|detail <id>|search <query>|overlays|library-collections|library-containers|play-plan <id> [Bale Test] [--file <fileId>] [--subtitle <index|-1>] [--av1-max-height <1080|2160>] [--hdr10] [--fallback-claims] [--delivery auto|hls|remux] [--start <seconds>] [--reanchor <seconds>] [--inspect-hls] [--url-file <path>] [--save-head <path> <MiB>] [--save-range <path> <offset> <bytes>] [--hold <seconds>]|setting <key> <json-value|clear>|logout>");
+    Console.Error.WriteLine("usage: bale-cli <capability|pair-test|login> <server> | <profiles|home [--json] [--for-you]|detail <id>|search <query>|calendar [YYYY-MM-DD] [days] [following|trending|all]|overlays|library-collections|library-containers|play-plan <id> [Bale Test] [--file <fileId>] [--subtitle <index|-1>] [--av1-max-height <1080|2160>] [--hdr10] [--fallback-claims] [--delivery auto|hls|remux] [--start <seconds>] [--reanchor <seconds>] [--inspect-hls] [--url-file <path>] [--save-head <path> <MiB>] [--save-range <path> <offset> <bytes>] [--hold <seconds>]|setting <key> <json-value|clear>|logout>");
     return 2;
 }
 
