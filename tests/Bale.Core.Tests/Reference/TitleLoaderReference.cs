@@ -299,7 +299,7 @@ internal sealed class TitleLoaderReference(SiloApiClient api, BrowseFeed browse,
                 .Distinct().Order(StringComparer.Ordinal).ToList();
             if (names.Count > 0)
             {
-                facts.Add(new DetailFact(label, string.Join(", ", names.Take(3)) + (names.Count > 3 ? ", …" : string.Empty)));
+                facts.Add(new DetailFact(label, string.Join(", ", names)));
             }
         }
 

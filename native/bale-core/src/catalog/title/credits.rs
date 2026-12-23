@@ -61,7 +61,8 @@ pub fn directed_by(crew: &[CrewCredit]) -> Option<String> {
     Some(format!("Directed by {names}"))
 }
 
-/// Labels, matching of jobs, sorted credits, the limit of three names and written-out dates as DetailFacts.kt has them.
+/// Labels, matching of jobs, sorted credits, the limit of three (studios, networks, countries) and written-out dates as
+/// DetailFacts.kt has them.
 pub fn details(item: &CatalogItemDetail) -> Vec<DetailFact> {
     const WRITING: [&str; 4] = ["writer", "screenplay", "story", "teleplay"];
     let crew = item.crew.as_deref().unwrap_or_default();
@@ -102,15 +103,12 @@ pub fn details(item: &CatalogItemDetail) -> Vec<DetailFact> {
         .collect()
 }
 
-/// The names behind these jobs in alphabetical order, the first three of them.
+/// The names behind these jobs in alphabetical order. All of them, as the row has four lines (ui-pages.md B.1, Details):
+/// Android's limit of three left a "…" alone on the second.
 fn credits(crew: &[CrewCredit], jobs: &[&str]) -> Option<String> {
     let credits = crew.iter().filter(|credit| has_job(credit, jobs));
     let mut names = distinct(credits.map(|credit| credit.name.as_deref()));
     names.sort_by(|a, b| ordinal_cmp(Some(a), Some(b)));
-    if names.len() > 3 {
-        names.truncate(3);
-        names.push("…");
-    }
     joined(names)
 }
 
