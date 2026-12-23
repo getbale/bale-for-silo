@@ -69,8 +69,8 @@ public sealed partial class ShellPage
             if (probe.IsCancellationRequested || !ReferenceEquals(client, Session.Client) || client.ProfileId != profileId) return;
             try
             {
-                var sections = await client.LibraryBrowse.CollectionsAsync(library.Id!, probe.Token);
-                if (sections.Any(section => section.Collections.Count > 0)) ids.Add(library.Id!);
+                using var page = await client.Grids.CollectionsAsync(library.Id!, cancellationToken: probe.Token);
+                if (page.Cards is { Count: > 0 }) ids.Add(library.Id!);
             }
             catch (OperationCanceledException) when (probe.IsCancellationRequested) { return; }
             catch (Exception ex) { Log.Error("Library collections probe", ex); }

@@ -77,7 +77,8 @@ public static class LibraryFacets
         _ => facet.ToString(),
     };
 
-    public static IReadOnlyList<LibraryFacetOption> Options(this LibraryFacet facet, CatalogFilters? options) => facet switch
+    /// <param name="options">What the server offers; without it only the fixed facets have values.</param>
+    public static IReadOnlyList<LibraryFacetOption> Options(this LibraryFacet facet, LibraryFacetValues? options) => facet switch
     {
         LibraryFacet.Decade => new[] { 2020, 2010, 2000, 1990, 1980, 1970, 1960 }
             .Select(year => new LibraryFacetOption(year.ToString(CultureInfo.InvariantCulture), $"{year}s")).ToList(),
@@ -87,12 +88,12 @@ public static class LibraryFacets
         {
             LibraryFacet.Genre => options?.Genres,
             LibraryFacet.ContentRating => options?.ContentRatings,
-            LibraryFacet.Resolution => options?.Technical?.Resolutions,
+            LibraryFacet.Resolution => options?.Resolutions,
             LibraryFacet.Studio => options?.Studios,
             LibraryFacet.Network => options?.Networks,
             LibraryFacet.Country => options?.Countries,
-            LibraryFacet.AudioLanguage => options?.Technical?.AudioLanguages,
-            LibraryFacet.SubtitleLanguage => options?.Technical?.SubtitleLanguages,
+            LibraryFacet.AudioLanguage => options?.AudioLanguages,
+            LibraryFacet.SubtitleLanguage => options?.SubtitleLanguages,
             LibraryFacet.OriginalLanguage => options?.OriginalLanguages,
             LibraryFacet.Author => options?.Authors,
             LibraryFacet.Narrator => options?.Narrators,

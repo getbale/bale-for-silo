@@ -5,138 +5,55 @@ namespace Bale.Core.Browse;
 /// <summary>
 /// A paged grid's item source, separate from its presentation (no sort/filter UI assumptions).
 /// The page retains one source per navigation entry. A source may own mutable query state; changing
-/// it must restart the grid, never reuse a continuation from the previous query.
+/// it must restart the grid: Rust refuses a continuation from the previous query.
 /// </summary>
 public interface ICatalogGridSource
 {
     string Title { get; }
 
     /// <summary>
-    /// Null continuation starts a query; later calls receive only this source's opaque continuation.
-    /// Return poster cards in server order and drain filtered-only pages until a card or the end.
-    /// Honor cancellation; the page also fences late responses, so an old query cannot replace a new one.
+    /// Reads the page a list asked for, in server order, which the caller disposes.
+    /// Honor cancellation; the list also fences late responses, so an old query cannot replace a new one.
     /// </summary>
-    Task<SearchResultPage> LoadPageAsync(BrowseFeed feed, ArtworkWidths widths, SearchContinuation? continuation,
-        CancellationToken cancellationToken = default);
+    Task<GridPageResult> LoadPageAsync(GridFeed grids, ArtworkWidths widths, GridRequest request, CancellationToken cancellationToken = default);
 }
 
 /// <summary>SectionBrowseArgs / SectionApi.kt: a Home row, or a row on a particular library page.</summary>
 public sealed record SectionBrowseSource(string SectionId, string Title, string? LibraryId = null, string? MediaScope = null) : ICatalogGridSource
 {
-    public Task<SearchResultPage> LoadPageAsync(BrowseFeed feed, ArtworkWidths widths, SearchContinuation? continuation,
-        CancellationToken cancellationToken = default) => feed.SectionPageAsync(this, widths, continuation, cancellationToken);
+    public Task<GridPageResult> LoadPageAsync(GridFeed grids, ArtworkWidths widths, GridRequest request,
+        CancellationToken cancellationToken = default) =>
+        grids.SectionAsync(this, widths, request.After, request.Shown, cancellationToken);
 
     // LibraryMediaScope.kt: section sources forbid type overlays; scope is applied after each page.
     internal bool MatchesMediaScope(string? type) => BaleCoreCatalogBrowse.MatchesMediaScope(MediaScope, type);
 }
 
-public sealed record CatalogGridRequest(int Generation, SearchContinuation? Continuation, bool Append);
-
 /// <summary>SectionBrowseViewModel.kt's retained, deduplicated pages, retry and removed-row state.</summary>
-public sealed class CatalogGridResults
+public sealed class CatalogGridResults() : GridList(BaleCoreGridList.Open())
 {
-    // Ids, generation and paging flags live in Rust (catalog_browse.rs CatalogGrid); the cards,
-    // continuation, Collections shelves and error text stay here, shown while Rust's flags say so.
-    private readonly CatalogGridHandle _handle = BaleCoreCatalogBrowse.CreateGrid();
-    private readonly List<MediaCard> _items = [];
-    private NativeCatalogGridSnapshot _state;
-    private SearchContinuation? _continuation;
-    private IReadOnlyList<LibraryCollectionSection>? _collectionSections;
     private string? _error;
 
-    public IReadOnlyList<MediaCard> Items => _items;
+    /// <summary>The row is gone from the server.</summary>
+    public bool Unavailable => State.Unavailable;
 
-    public unsafe void Replace(int index, MediaCard card)
-    {
-        if (index < 0 || index >= _items.Count) return;
-        _items[index] = card;
-        fixed (char* id = card.ContentId)
-        {
-            BaleCoreCatalogBrowse.bale_core_catalog_grid_replace(_handle, index, (ushort*)id, (nuint)card.ContentId.Length);
-        }
-    }
-    public IReadOnlyList<LibraryCollectionSection>? CollectionSections => _state.HasCollectionSections != 0 ? _collectionSections : null;
-    public SearchContinuation? Continuation => _state.HasContinuation != 0 ? _continuation : null;
-    public bool HasMore => _state.HasContinuation != 0 && _state.Unavailable == 0;
-    public bool HasLoaded => _state.HasLoaded != 0;
-    public bool IsLoading => _state.IsLoading != 0;
-    public bool Unavailable => _state.Unavailable != 0;
-    public string? Error => _state.Error != 0 ? _error : null;
-    public string? LoadMoreError => _state.LoadMoreError != 0 ? "Couldn't load more" : null;
+    /// <summary>The first page failed.</summary>
+    public string? Error => State.Failed == GridListState.First ? _error : null;
 
-    public unsafe CatalogGridRequest Begin()
-    {
-        fixed (NativeCatalogGridSnapshot* state = &_state) BaleCoreCatalogBrowse.bale_core_catalog_grid_begin(_handle, state);
-        _items.Clear();
-        _continuation = null;
-        _collectionSections = null;
-        _error = null;
-        return new CatalogGridRequest(_state.Generation, null, false);
-    }
+    /// <summary>A later page failed, or added nothing although more follow (TvCatalogGrid.kt pauses the paging then).</summary>
+    public string? LoadMoreError => State.Failed == GridListState.More ? "Couldn't load more" : null;
 
-    public unsafe CatalogGridRequest? BeginMore(bool retry = false)
-    {
-        byte ok;
-        fixed (NativeCatalogGridSnapshot* state = &_state) ok = BaleCoreCatalogBrowse.bale_core_catalog_grid_begin_more(_handle, Convert.ToByte(retry), state);
-        return ok != 0 ? new CatalogGridRequest(_state.Generation, Continuation, true) : null;
-    }
+    public GridRequest Begin() => ReadFirst(keep: false);
 
-    public unsafe bool Apply(CatalogGridRequest request, SearchResultPage page)
+    public GridRequest? BeginMore(bool retry = false) => ReadNext(retry);
+
+    public bool Apply(GridRequest request, GridPageResult page) => Accept(request, page);
+
+    public bool Fail(GridRequest request, bool notFound = false, string? errorMessage = null)
     {
-        var cards = page.Cards;
-        var ids = new string[cards.Count];
-        for (var i = 0; i < ids.Length; i++) ids[i] = cards[i].ContentId;
-        var (units, lengths) = BaleCoreCatalogBrowse.Pack(ids);
-        var added = new byte[ids.Length];
-        byte accepted;
-        // The complete Collections listing preserves the server's card slots and shelf membership.
-        fixed (char* unitPointer = units)
-        fixed (uint* lengthPointer = lengths)
-        fixed (byte* addedPointer = added)
-        fixed (NativeCatalogGridSnapshot* state = &_state)
-        {
-            accepted = BaleCoreCatalogBrowse.bale_core_catalog_grid_apply(_handle, request.Generation, Convert.ToByte(request.Append),
-                (ushort*)unitPointer, (nuint)units.Length, lengthPointer, (nuint)ids.Length,
-                Convert.ToByte(page.CollectionSections is not null), Convert.ToByte(page.HasMore), addedPointer, state);
-        }
-        if (accepted == 0) return false;
-        for (var i = 0; i < added.Length; i++)
-        {
-            if (added[i] != 0) _items.Add(cards[i]);
-        }
-        _collectionSections = page.CollectionSections;
-        _continuation = page.Continuation;
-        // TvCatalogGrid.kt pauses automatic paging if a successful page adds nothing; Retry re-arms it (Rust decides).
+        if (!AcceptFailure(request, notFound)) return false;
+        _error = errorMessage ?? "Couldn't load this row.";
         return true;
-    }
-
-    public unsafe bool Fail(CatalogGridRequest request, bool notFound = false, string? errorMessage = null)
-    {
-        byte outcome;
-        fixed (NativeCatalogGridSnapshot* state = &_state)
-        {
-            outcome = BaleCoreCatalogBrowse.bale_core_catalog_grid_fail(_handle, request.Generation, Convert.ToByte(request.Append),
-                Convert.ToByte(notFound), state);
-        }
-        if (outcome == BaleCoreCatalogBrowse.FailStale) return false;
-        if (outcome == BaleCoreCatalogBrowse.FailErrorSet) _error = errorMessage ?? "Couldn't load this row.";
-        return true;
-    }
-
-    public unsafe void UpdateCard(MediaCard card)
-    {
-        int index;
-        fixed (char* id = card.ContentId)
-        {
-            index = BaleCoreCatalogBrowse.bale_core_catalog_grid_index_of(_handle, (ushort*)id, (nuint)card.ContentId.Length);
-        }
-        if (index >= 0 && index < _items.Count) _items[index] = card;
-    }
-
-    /// <summary>Navigation cancels transport and fences late responses, but retains pages for Back.</summary>
-    public unsafe void StopLoading()
-    {
-        fixed (NativeCatalogGridSnapshot* state = &_state) BaleCoreCatalogBrowse.bale_core_catalog_grid_stop_loading(_handle, state);
     }
 }
 

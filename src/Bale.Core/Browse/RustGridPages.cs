@@ -107,14 +107,13 @@ public static class RustGridPages
         };
 
     /// <summary>The count after the title: a saved list's total, a Collection's cards once all are in, the Collections.</summary>
-    public static string? Count(ICatalogGridSource source, CatalogGridResults results, int collections = 0) => source switch
+    public static string? Count(ICatalogGridSource source, CatalogGridResults results) => source switch
     {
         LibraryCatalogSource { IsPersonal: true } personal => results.HasLoaded && results.Error is null
             && personal.Total is > 0 and var total ? CountFormat.Noun(total, "item", "items") : null,
         LibraryCatalogSource { IsCollection: true } => results is { HasLoaded: true, IsLoading: false, HasMore: false,
-            Error: null, LoadMoreError: null } && results.Items.Count > 0
-            ? CountFormat.Noun(results.Items.Count, "item", "items") : null,
-        LibraryCollectionsSource => LibraryCollectionsGrid.CountLabel(collections),
+            Error: null, LoadMoreError: null, Count: > 0 } ? CountFormat.Noun(results.Count, "item", "items") : null,
+        LibraryCollectionsSource => results.Count > 0 ? CountFormat.Noun(results.Count, "collection", "collections") : null,
         // The library's total, once loaded (LibraryBrowseToolbar.UpdateCount).
         LibraryCatalogSource browse => results.HasLoaded && browse.Total is > 0 and var total
             ? CountFormat.Noun(total, "item", "items") : null,
@@ -149,30 +148,6 @@ public static class RustGridPages
         if (IsLibraryBrowse(source))
             controls.Add(new(RustGridControlKind.Jump, "Jump to letter", null, RustGridGlyph.None, null, false, "Jump to letter"));
         return controls;
-    }
-
-    /// <summary>
-    /// A Collections list's shelves in the server's order, empty ones left out: each card's shelf (an index into the
-    /// names; the cards come in the same order as LibraryCollectionsSource gives them), each shelf's name (null: the
-    /// unnamed one), and the collection each card opens.
-    /// </summary>
-    public static (IReadOnlyList<int> Shelf, IReadOnlyList<string?> Names, IReadOnlyList<LibraryCollection> Collections) Shelves(
-        IReadOnlyList<LibraryCollectionSection> sections)
-    {
-        var shelf = new List<int>();
-        var names = new List<string?>();
-        var collections = new List<LibraryCollection>();
-        foreach (var section in sections)
-        {
-            if (section.Collections.Count == 0) continue;
-            foreach (var collection in section.Collections)
-            {
-                shelf.Add(names.Count);
-                collections.Add(collection);
-            }
-            names.Add(section.Name.Length > 0 ? section.Name : null);
-        }
-        return (shelf, names, collections);
     }
 
     /// <summary>bale_ui_grid_set_header's JSON.</summary>

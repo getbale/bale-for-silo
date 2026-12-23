@@ -4,6 +4,7 @@ using Bale.Core.Api.Models;
 using Bale.Core.Browse;
 using Bale.Core.Connection;
 using Bale.Core.Native;
+using Bale.Core.Tests.Reference;
 using Microsoft.Kiota.Abstractions;
 
 namespace Bale.Core.Tests;
@@ -43,7 +44,7 @@ public sealed partial class GridFeedTests
 
         public static Grid History(ArtworkWidths? widths = null)
         {
-            var source = new HistoryCatalogSource();
+            var source = new HistoryCatalogSourceReference();
             return new(async (client, after, cancel) => Page.Of(await source.LoadPageAsync(client.Browse, widths ?? Widths, (SearchContinuation?)after, cancel)),
                 (client, after, shown, cancel) => client.Grids.HistoryAsync(widths ?? Widths, after, shown, cancel));
         }
@@ -66,24 +67,19 @@ public sealed partial class GridFeedTests
 
     /// <summary>What a server was asked, in order; a body as its JSON, members in their order.</summary>
     private static string[] Asked(IEnumerable<LoopbackApiRequest> requests) => requests.Select(request =>
-        $"{request.Method} {request.Path} {string.Join(' ', Parameters(request).Order(StringComparer.Ordinal))} "
+        $"{request.Method} {request.Path} {string.Join(' ', request.Parameters.Order(StringComparer.Ordinal))} "
         + (request.Body.Length == 0 ? "" : JsonNode.Parse(request.Body)!.ToJsonString())).ToArray();
-
-    private static IEnumerable<string> Parameters(LoopbackApiRequest request) =>
-        request.Target.Split('?').Skip(1).SelectMany(query => query.Split('&')).Select(Uri.UnescapeDataString);
-
-    private static Dictionary<string, string> Query(LoopbackApiRequest request) =>
-        Parameters(request).Select(parameter => parameter.Split('=', 2)).ToDictionary(pair => pair[0], pair => pair[1]);
 
     /// <summary>What reading a grid to its end gave: its cards, its pages' facts, and how it failed.</summary>
     private sealed class Read : IDisposable
     {
-        public GridCards? Cards { get; set; }
+        public CatalogGridResults Results { get; } = new();
+        public GridCards? Cards => Results.Cards;
         public List<GridPageResult> Pages { get; } = [];
         public List<LoopbackApiRequest> Requests { get; } = [];
         public Exception? Error { get; set; }
-        public string[] Ids => Enumerable.Range(0, Cards?.Count ?? 0).Select(index => Cards!.Card(0, index)!.ContentId).ToArray();
-        public void Dispose() => Cards?.Dispose();
+        public string[] Ids => Cards.Ids();
+        public void Dispose() => Results.Dispose();
     }
 
     private static async Task<Read> SameAsync(Answer answer, Grid grid)
@@ -102,10 +98,10 @@ public sealed partial class GridFeedTests
         Action<IReadOnlyList<MediaCard>, BaleCorePage>? compare = null)
     {
         var read = new Read();
-        var today = new CatalogGridResults();
-        var request = today.Begin();
+        // Each title once, as today's lists have them.
+        var today = new List<MediaCard>();
+        var request = read.Results.Begin();
         object? before = null;
-        GridContinuation? after = null;
         for (var pages = 0; pages < 50; pages++)
         {
             var start = server.Requests.Length;
@@ -113,7 +109,7 @@ public sealed partial class GridFeedTests
             GridPageResult? actual = null;
             var expectedError = await Record.ExceptionAsync(async () => expected = await grid.Today(old, before, default));
             var middle = server.Requests.Length;
-            read.Error = await Record.ExceptionAsync(async () => actual = await grid.Now(client, after, null, default));
+            read.Error = await Record.ExceptionAsync(async () => actual = await grid.Now(client, request.After, request.Shown, default));
             var asked = server.Requests;
             Assert.Equal(string.Join('\n', Asked(asked[start..middle])), string.Join('\n', Asked(asked[middle..])));
             read.Requests.AddRange(asked[middle..]);
@@ -126,20 +122,13 @@ public sealed partial class GridFeedTests
             RustPortCatalogDifferentialTests.AssertSameGridCards(expected.Cards.DistinctBy(card => card.ContentId).ToList(), actual.Cards!.Page);
             read.Pages.Add(actual);
 
-            var had = today.Items.Count;
-            Assert.True(today.Apply(request with { Append = pages > 0 }, new SearchResultPage(expected.Cards, 0, false, expected.Next as SearchContinuation)));
-            if (read.Cards is { } cards)
-            {
-                (read.Cards, var added) = cards.Append(actual.Cards);
-                Assert.Equal(today.Items.Count - had, added);
-                cards.Dispose();
-                actual.Cards.Dispose();
-            }
-            else read.Cards = actual.Cards;
-            RustPortCatalogDifferentialTests.AssertSameGridCards(today.Items, read.Cards.Page);
-            compare?.Invoke(today.Items, read.Cards.Page);
-            if (actual.Next is null) return read;
-            (before, after) = (expected.Next, actual.Next);
+            today.AddRange(expected.Cards.DistinctBy(card => card.ContentId).ExceptBy(today.Select(card => card.ContentId), card => card.ContentId));
+            Assert.True(read.Results.Apply(request, actual));
+            actual.Dispose();
+            RustPortCatalogDifferentialTests.AssertSameGridCards(today, read.Cards!.Page);
+            compare?.Invoke(today, read.Cards.Page);
+            if (read.Results.BeginMore(retry: true) is not { } next) return read;
+            (before, request) = (expected.Next, next);
         }
         throw new InvalidOperationException("The grid doesn't end.");
     }
@@ -157,7 +146,7 @@ public sealed partial class GridFeedTests
     private static Answer Paged(params string[] pages) => request => (200, pages[CursorOf(request) is { } cursor ? int.Parse(cursor[1..]) : 0]);
 
     private static string? CursorOf(LoopbackApiRequest request) => request.Body.Length > 0
-        ? JsonNode.Parse(request.Body)!["cursor"]?.GetValue<string>() : Query(request).GetValueOrDefault("cursor");
+        ? JsonNode.Parse(request.Body)!["cursor"]?.GetValue<string>() : request.Query.GetValueOrDefault("cursor");
 
     private static string PageJson(string items, string? next = null, string extra = "") =>
         $$"""{"items":[{{items}}],"page":{"has_more":{{(next is null ? "false" : "true")}},"next_cursor":{{JsonSerializer.Serialize(next)}}}{{extra}}}""";
@@ -299,7 +288,7 @@ public sealed partial class GridFeedTests
             title = "b";
             var changed = await grid.Now(client, null, first.Digest, default);
             Assert.False(changed.Unchanged);
-            Assert.Equal("b", changed.Cards!.Card(0, 0)!.ContentId);
+            Assert.Equal("b", changed.Cards!.ContentId(0));
             first.Cards!.Dispose();
             changed.Cards.Dispose();
         }
@@ -374,7 +363,7 @@ public sealed partial class GridFeedTests
         var items = string.Join(",", types.Select((type, index) => Item("i" + index, type)));
         using var read = await SameAsync(_ => (200, PageJson(items)), Grid.Section(new("mixed", "New", "12", scope)));
         Assert.NotEmpty(read.Ids);
-        Assert.DoesNotContain("type", Query(Assert.Single(read.Requests)).Keys);
+        Assert.DoesNotContain("type", Assert.Single(read.Requests).Query.Keys);
     }
 
     [Fact]
@@ -388,10 +377,10 @@ public sealed partial class GridFeedTests
         foreach (var grid in EveryKind())
         {
             using var read = await SameAsync(_ => (200, PageJson(Episodes)), grid);
-            if (read.Ids.Contains("e") && read.Requests[0].Path.EndsWith("/history", StringComparison.Ordinal)) Assert.Equal("Show", read.Cards!.Card(0, 0)!.Title);
+            if (read.Ids.Contains("e") && read.Requests[0].Path.EndsWith("/history", StringComparison.Ordinal)) Assert.Equal("Show", read.Cards!.Card(0)!.Title);
         }
         using var found = await SameAsync(_ => (200, PageJson(Episodes)), Grid.Search("x"));
-        Assert.Equal("Pilot", found.Cards!.Card(0, 0)!.Title);
+        Assert.Equal("Pilot", found.Cards!.Card(0)!.Title);
     }
 
     [Fact]
@@ -410,7 +399,7 @@ public sealed partial class GridFeedTests
     [InlineData("{}", false)]
     public async Task AnEmptyFilteredLibraryIsAskedWhetherItHasTitles(string probe, bool has)
     {
-        Answer answer = request => (200, Query(request).GetValueOrDefault("limit") == "1" ? probe : """{"items":[]}""");
+        Answer answer = request => (200, request.Query.GetValueOrDefault("limit") == "1" ? probe : """{"items":[]}""");
         foreach (var filter in new[] { new() { NamePrefix = "A" }, Facets(LibraryFacet.Genre, "Drama"), Facets(LibraryFacet.Decade, "x") })
         {
             using var library = await SameAsync(answer, Grid.Browse(Library(filter)));
@@ -426,7 +415,7 @@ public sealed partial class GridFeedTests
         // A library of hidden titles only has titles.
         using var hidden = await SameAsync(_ => (200, PageJson(Item("e", "ebook"))), Grid.Browse(Library()));
         Assert.True(hidden.Pages[0].LibraryHasItems);
-        using var failed = await SameAsync(request => Query(request).GetValueOrDefault("limit") == "1" ? (500, """{"title":"Down"}""") : (200, "{}"),
+        using var failed = await SameAsync(request => request.Query.GetValueOrDefault("limit") == "1" ? (500, """{"title":"Down"}""") : (200, "{}"),
             Grid.Browse(Library(new() { NamePrefix = "A" })));
         Assert.IsAssignableFrom<ApiException>(failed.Error);
     }
@@ -442,7 +431,7 @@ public sealed partial class GridFeedTests
         var filter = new LibraryBrowseFilter { Sort = LibrarySortOption.Title, Descending = false, NamePrefix = "0-9", Facets = new() { MatchAll = false, Values = values } };
         using var read = await SameAsync(Paged(PageJson(Item("a"), "p1"), PageJson(Item("b"))), Grid.Browse(Library(filter)));
         Assert.All(read.Requests, request => Assert.Equal("POST /api/v2/catalog/query", request.Method + " " + request.Path));
-        Assert.All(read.Requests, request => Assert.Equal(4, Query(request).Count));
+        Assert.All(read.Requests, request => Assert.Equal(4, request.Query.Count));
         var body = JsonNode.Parse(read.Requests[1].Body)!;
         Assert.Equal(("p1", "any", "asc", "title"), ((string)body["cursor"]!, (string)body["match"]!, (string)body["order"]!, (string)body["sort"]!));
         Assert.Equal("""["1990","1999"]""", body["groups"]![2]!["rules"]![0]!["value"]!.ToJsonString());
@@ -454,12 +443,13 @@ public sealed partial class GridFeedTests
     public async Task FlagsAndRollbackWorkOnAGrid()
     {
         using var read = await SameAsync(Paged(PageJson(Item("a"), "p1"), PageJson(Item("b"))), Grid.Browse(Library()));
-        using var flagged = read.Cards!.WithFlags(new("b", InWatchlist: true, Favorite: false, Played: false, ClearProgress: false));
-        using var restored = flagged.WithCardsFrom(read.Cards, "b");
-        Assert.Equal((false, true, false), (read.Cards.Card(0, 1)!.InWatchlist, flagged.Card(0, 1)!.InWatchlist, restored.Card(0, 1)!.InWatchlist));
-        // An edited grid still takes its next page.
-        var (more, added) = flagged.Append(restored);
-        using (more) Assert.Equal((0, 2, true), (added, more.Count, more.Card(0, 1)!.InWatchlist));
+        bool Listed() => read.Cards!.Card(1)!.InWatchlist;
+        Assert.False(Listed());
+        read.Results.SetFlags(new("b", InWatchlist: true, Favorite: false, Played: false, ClearProgress: false));
+        Assert.True(Listed());
+        read.Results.RestoreFlags("b");
+        Assert.False(Listed());
+        Assert.Equal(["a", "b"], read.Ids);
     }
 
     private static LibraryBrowseQuery RandomQuery(CatalogAnswerGenerator answers, Random rng)

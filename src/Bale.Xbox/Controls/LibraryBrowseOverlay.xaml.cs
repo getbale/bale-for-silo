@@ -1,4 +1,3 @@
-using Bale.Core.Api.Models;
 using Bale.Core.Browse;
 using Bale.Xbox.Views;
 using Windows.UI.Xaml.Controls;
@@ -11,7 +10,7 @@ public sealed partial class LibraryBrowseOverlay : UserControl
     private readonly List<LibraryPanelRow> _rows = [];
     private readonly Dictionary<string, Action<LibraryPanelRow>> _updates = [];
     private LibraryCatalogSource? _source;
-    private CatalogFilters? _options;
+    private LibraryFacetValues? _options;
     private LibraryFacetSelection _draft = new();
     private LibraryFacet? _facet;
     private bool _filterPanel;
@@ -65,7 +64,7 @@ public sealed partial class LibraryBrowseOverlay : UserControl
         Show(Math.Max(0, _rows.FindIndex(row => row.Key == current.Field)));
     }
 
-    public void OpenFilter(CatalogFilters? options)
+    public void OpenFilter(LibraryFacetValues? options)
     {
         if (_source is null) return;
         _options = options;

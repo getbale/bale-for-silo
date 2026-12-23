@@ -222,8 +222,8 @@ switch (command)
             {
                 try
                 {
-                    var sections = await client.LibraryBrowse.CollectionsAsync(library.Id!, cts.Token);
-                    Console.WriteLine($"{library.Name} [{library.Type}]: {sections.Count} sections, {sections.Sum(section => section.Collections.Count)} collections");
+                    using var page = await client.Grids.CollectionsAsync(library.Id!, cancellationToken: cts.Token);
+                    Console.WriteLine($"{library.Name} [{library.Type}]: {page.Cards?.Rows.Count ?? 0} sections, {page.Cards?.Count ?? 0} collections");
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {

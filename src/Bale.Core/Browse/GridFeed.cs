@@ -12,15 +12,18 @@ public sealed class GridContinuation
     internal JsonElement Next { get; }
 }
 
-/// <summary>One page of a grid.</summary>
-/// <param name="Cards">Null when <paramref name="Unchanged"/>, else the caller disposes them.</param>
+/// <summary>One page of a grid, which whoever read it disposes.</summary>
+/// <param name="Cards">Null when <paramref name="Unchanged"/>.</param>
 /// <param name="Next">Null at the end.</param>
 /// <param name="Total">Of the whole query; null for a library that doesn't say.</param>
 /// <param name="LibraryHasItems">Only for a library's empty first page: whether its filter hides titles.</param>
 /// <param name="Digest">What the page was built from; sent back with the next read of the same page.</param>
 /// <param name="Unchanged">The page of the digest that was sent is still what the server says.</param>
 public sealed record GridPageResult(GridCards? Cards, GridContinuation? Next, long? Total, bool TotalExact, bool? LibraryHasItems,
-    string Digest, bool Unchanged);
+    string Digest, bool Unchanged) : IDisposable
+{
+    public void Dispose() => Cards?.Dispose();
+}
 
 /// <summary>
 /// The cards of the grid pages, of Search and of the Person page, read and built by Rust (native/bale-core/src/grid_calls.rs).

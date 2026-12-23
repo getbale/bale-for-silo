@@ -4,6 +4,7 @@ using Bale.Core.Api.Models;
 using Bale.Core.Browse;
 using Bale.Core.Detail;
 using Bale.Core.People;
+using Bale.Core.Tests.Reference;
 using Microsoft.Kiota.Abstractions;
 
 namespace Bale.Core.Tests;
@@ -51,7 +52,7 @@ public sealed partial class GridFeedTests
     /// <summary>A server that scopes people, with these for the videos and those for the audiobooks.</summary>
     private static Answer People(string video, string? audiobook = null, string capabilities = """{"people_media_scope":true}""") => request =>
         (200, request.Path.EndsWith("/capabilities", StringComparison.Ordinal) ? capabilities
-            : Query(request)["media_scope"] == "audiobook" ? audiobook ?? video : video);
+            : request.Query["media_scope"] == "audiobook" ? audiobook ?? video : video);
 
     [Theory]
     [InlineData(null, false, "video")]
@@ -66,7 +67,7 @@ public sealed partial class GridFeedTests
         var answer = People("""{"items":[{"id":"7","name":"Nolan","photo_url":"/art/p.jpg?sig=1"},{"id":"","name":"No id"},{"name":"None"},{"id":"8"}]}""");
         var people = await SamePeopleAsync(request =>
         {
-            if (Query(request).TryGetValue("media_scope", out var scope)) asked.Add(scope);
+            if (request.Query.TryGetValue("media_scope", out var scope)) asked.Add(scope);
             return answer(request);
         }, " nolan  é&", type, audiobooks);
         Assert.Equal(["7", "8"], people!.Select(person => person.Id).Order());
@@ -197,19 +198,11 @@ public sealed partial class GridFeedTests
             var library = libraries[i % libraries.Length];
             var found = new[] { "movie", "series", "audiobook", "music" }.ToDictionary(type => type, _ => totals[rng.Next(totals.Length)]);
             Answer answer = request => request.Path.EndsWith("/libraries", StringComparison.Ordinal) ? Of(library)
-                : Of(found[Query(request)["type"]] is ['!', ..] failure ? failure : "{\"total\":" + found[Query(request)["type"]] + "}");
+                : Of(found[request.Query["type"]] is ['!', ..] failure ? failure : "{\"total\":" + found[request.Query["type"]] + "}");
             var audiobooks = rng.Next(3) != 0;
             var filters = await SameCallAsync(answer, client => client.People.FiltersAsync("p/1", audiobooks), client => client.Grids.PersonFiltersAsync("p/1", audiobooks));
             Assert.Equal(PersonMediaFilter.All, filters![0]);
         }
-    }
-
-    private static LibraryFacetValues Values(CatalogFilters? filters)
-    {
-        string[] Of(LibraryFacet facet) => facet.Options(filters).Select(option => option.Value).ToArray();
-        return new(Of(LibraryFacet.Genre), Of(LibraryFacet.ContentRating), Of(LibraryFacet.Resolution), Of(LibraryFacet.Studio), Of(LibraryFacet.Network),
-            Of(LibraryFacet.Country), Of(LibraryFacet.AudioLanguage), Of(LibraryFacet.SubtitleLanguage), Of(LibraryFacet.OriginalLanguage),
-            Of(LibraryFacet.Author), Of(LibraryFacet.Narrator), Of(LibraryFacet.Series));
     }
 
     [Theory]
@@ -226,7 +219,7 @@ public sealed partial class GridFeedTests
              "authors":["A"],"narrators":["R"],"series":["E"],"technical":{"resolutions":["4K"],"audio_languages":["de"],"subtitle_languages":["fr","é"]}}
             """;
         Task<LibraryFacetValues?> SameAsync(int status, string json) => SameCallAsync(_ => (status, json),
-            async client => Values(await client.LibraryBrowse.FiltersAsync(libraryId, collectionId, user, default, list)),
+            async client => LibraryFacetsReference.Values(await client.LibraryBrowse.FiltersAsync(libraryId, collectionId, user, default, list)),
             client => client.Grids.FiltersAsync(libraryId, collectionId, user, list));
         Assert.Equal("fr", (await SameAsync(200, All))!.SubtitleLanguages[0]);
         foreach (var json in new[] { "{}", "null", "", """{"genres":null,"technical":null,"series":[]}""" })

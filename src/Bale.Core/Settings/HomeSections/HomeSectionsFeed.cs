@@ -24,7 +24,7 @@ public sealed record AddRowCatalog(IReadOnlyList<RecipeChoice> Recipes, IReadOnl
 /// <c>/api/v2/profile/sections/settings</c> and <c>/api/v2/profile/sections</c> with scope home, and the recipe gallery
 /// <c>/api/v2/sections/recipes</c>. Nothing is stored on the device.
 /// </summary>
-public sealed class HomeSectionsFeed(SiloApiClient api, LibraryBrowseFeed libraries)
+public sealed class HomeSectionsFeed(SiloApiClient api, GridFeed grids)
 {
     public async Task<ProfileLayoutRead> LoadAsync(CancellationToken cancellationToken = default)
     {
@@ -112,11 +112,14 @@ public sealed class HomeSectionsFeed(SiloApiClient api, LibraryBrowseFeed librar
             {
                 try
                 {
-                    var sections = await libraries.CollectionsAsync(library.Id!, cancellationToken).ConfigureAwait(false);
-                    return sections.SelectMany(section => section.Collections)
-                        .Where(collection => collection.Id.Length > 0)
-                        .Select(collection => new CollectionChoice(collection.Id, collection.Title, collection.UserCollection,
-                            library.Name ?? string.Empty)).ToList();
+                    using var page = await grids.CollectionsAsync(library.Id!, cancellationToken: cancellationToken).ConfigureAwait(false);
+                    var choices = new List<CollectionChoice>();
+                    for (var i = 0; page.Cards?.Card(i) is { } card; i++)
+                    {
+                        if (card.Collection is { Id.Length: > 0 } collection)
+                            choices.Add(new(collection.Id, card.Title, collection.UserCollection, library.Name ?? string.Empty));
+                    }
+                    return choices;
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
                 catch (Exception) { return []; }

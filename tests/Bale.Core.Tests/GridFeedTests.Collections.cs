@@ -1,5 +1,5 @@
 using Bale.Core.Browse;
-using Bale.Core.Native;
+using Bale.Core.Tests.Reference;
 using Microsoft.Kiota.Abstractions;
 
 namespace Bale.Core.Tests;
@@ -10,11 +10,11 @@ public sealed partial class GridFeedTests
     private static async Task<GridPageResult> SameCollectionsAsync(LoopbackApiServer server, SiloClient old, SiloClient client, string libraryId = "7", string? json = null)
     {
         var start = server.Requests.Length;
-        var expected = await new LibraryCollectionsSource(libraryId, "Library", null, old.LibraryBrowse).LoadPageAsync(old.Browse, Widths, null);
+        var expected = await CollectionsPageReference.LoadAsync(old.LibraryBrowse, libraryId);
         var middle = server.Requests.Length;
         var actual = await client.Grids.CollectionsAsync(libraryId);
         Assert.Equal(Asked(server.Requests[start..middle]), Asked(server.Requests[middle..]));
-        Assert.True((expected.Total, expected.TotalExact) == (actual.Total!.Value, actual.TotalExact), $"{expected.Total} is not {actual.Total}: {json}");
+        Assert.True((expected.Cards.Count, true) == (actual.Total!.Value, actual.TotalExact), $"{expected.Cards.Count} is not {actual.Total}: {json}");
         Assert.True(actual is { Next: null, LibraryHasItems: null, Unchanged: false });
         RustPortCatalogDifferentialTests.AssertSameShelves(expected, libraryId, actual.Cards!.Page);
         return actual;
@@ -76,14 +76,5 @@ public sealed partial class GridFeedTests
         var asked = server.Requests.Length;
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => client.Grids.CollectionsAsync("7", cancellationToken: cancelled.Token));
         Assert.Equal(asked, server.Requests.Length);
-    }
-
-    [Fact]
-    public async Task ShelvesTakeNoNextPage()
-    {
-        using var server = new LoopbackApiServer(_ => (200, """{"collections":[{"id":"1"}]}"""));
-        using var client = SignedIn(server);
-        using var cards = (await client.Grids.CollectionsAsync("7")).Cards!;
-        Assert.Throws<BaleCoreException>(() => cards.Append(cards));
     }
 }

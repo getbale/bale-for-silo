@@ -47,10 +47,10 @@ public sealed partial class RustPortCatalogDifferentialTests
         AssertSamePictures(expected.Select(card => card.ImageUrl), page);
     }
 
-    /// <summary>A Collections list: the shelves of <see cref="RustGridPages.Shelves"/> as rows, and the JSON with their names.</summary>
-    internal static void AssertSameShelves(SearchResultPage expected, string libraryId, BaleCorePage page)
+    /// <summary>A Collections list: the shelves with their names as rows, and the JSON with the same.</summary>
+    internal static void AssertSameShelves(CollectionsPageReference expected, string libraryId, BaleCorePage page)
     {
-        var (shelf, names, collections) = RustGridPages.Shelves(expected.CollectionSections!);
+        var (shelf, names, collections) = expected.Shelves();
         var cards = expected.Cards.Select((card, index) => card with
         {
             Collection = new CollectionTarget(card.ContentId, collections[index].UserCollection, collections[index].UserCollection ? null : libraryId, null),

@@ -1,6 +1,5 @@
 using System.Globalization;
 using Bale.Core.Browse;
-using Bale.Core.Connection;
 using Bale.Core.Layout;
 
 namespace Bale.Core.Tests;
@@ -112,8 +111,7 @@ public class LibraryCollectionsTests
     [Fact]
     public async Task CatalogSourceReadsAllShelvesInServerOrderAndRetainsTheirCards()
     {
-        ServerAddress.TryParse("silo.example.com", out var server);
-        var stub = new StubHandler().Enqueue("""
+        using var silo = new TestSilo("""
             {
               "groups": [
                 {"name":"Later","sort_order":3,"kind":"user_collections","collections":[{"id":"2","title":"User"}]},
@@ -122,22 +120,19 @@ public class LibraryCollectionsTests
               "ungrouped":{"sort_order":2,"collections":[{"id":"3","title":"Ungrouped"}]}
             }
             """);
-        using var client = new SiloClient(server, new ClientIdentity("d", "Test Xbox", "xbox", "Bale"), stub);
-        var source = new LibraryCollectionsSource("7", "Library", "movie", client.LibraryBrowse);
-        var results = new CatalogGridResults();
+        var source = new LibraryCollectionsSource("7", "Library", "movie", silo.Client.LibraryBrowse);
+        using var results = new CatalogGridResults();
         var request = results.Begin();
-        var page = await source.LoadPageAsync(client.Browse, ArtworkWidths.Tv1080, request.Continuation);
+        using var page = await source.LoadPageAsync(silo.Client.Grids, ArtworkWidths.Tv1080, request);
 
-        Assert.Equal("/api/v2/library/7/collections", Assert.Single(stub.Requests).RequestUri!.AbsolutePath);
+        Assert.Equal("/api/v2/library/7/collections", Assert.Single(silo.Requests).Path);
         Assert.True(results.Apply(request, page));
         Assert.False(results.HasMore);
-        Assert.Equal(["1", "3", "2"], results.Items.Select(card => card.ContentId));
-        Assert.All(results.Items, card => Assert.Empty(card.OverlayValues));
-        var layout = new LibraryCollectionsGrid(results.CollectionSections!, LayoutTokens.Xbox.Poster.Count);
-        Assert.Equal(["Earlier", null, "Later"], layout.Cells.Select(cell => cell.ShelfName));
-        Assert.True(source.OpenCollection(layout.Cells[2].Collection).Query.UserCollection);
+        Assert.Equal(["1", "3", "2"], results.Cards.Ids());
+        Assert.Equal([("Earlier", 1), ("", 1), ("Later", 1)], results.Cards!.Rows.Select(row => (row.Title, row.Cards)));
+        Assert.Equal([false, false, true], Enumerable.Range(0, 3).Select(card => results.Cards.Card(card)!.Collection!.UserCollection));
         results.Begin();
-        Assert.Null(results.CollectionSections);
+        Assert.Null(results.Cards);
     }
 
     [Theory]
@@ -147,14 +142,11 @@ public class LibraryCollectionsTests
     [InlineData(true, "audiobook")]
     public async Task DetailDefaultsToCollectionOrderAndUsesTheCorrectSourceAndScope(bool user, string? mediaScope)
     {
-        ServerAddress.TryParse("silo.example.com", out var server);
-        var stub = new StubHandler().Enqueue("""{"items":[{"content_id":"1","title":"One","type":"movie"}],"page":{"has_more":false}}""")
-            .Enqueue("""{"genres":["Drama"]}""");
-        using var client = new SiloClient(server, new ClientIdentity("d", "Test Xbox", "xbox", "Bale"), stub);
-        var source = LibraryCatalogSource.Collection("7", mediaScope, Collection("12", user), client.LibraryBrowse);
-        await source.LoadPageAsync(client.Browse, ArtworkWidths.Tv1080, null);
-        await source.FiltersAsync();
-        var query = Query(stub.Requests[0]);
+        using var silo = new TestSilo("""{"items":[{"content_id":"1","title":"One","type":"movie"}],"page":{"has_more":false}}""", """{"genres":["Drama"]}""");
+        var source = LibraryCatalogSource.Collection("7", mediaScope, Collection("12", user), silo.Client.LibraryBrowse);
+        using var page = await source.LoadAsync(silo);
+        await source.FiltersAsync(silo.Client.Grids);
+        var query = silo.Requests[0].Query;
         Assert.Equal(user ? "user_collection" : "library_collection", query["source"]);
         Assert.Equal("12", query["collection_id"]);
         Assert.Equal("60", query["limit"]);
@@ -174,7 +166,7 @@ public class LibraryCollectionsTests
         Assert.Same(source.Query.Filter, selected);
         source.SetFilter(selected.SelectSort(LibrarySortOption.Title));
         Assert.False(source.ShowsAlphabet);
-        var facets = Query(stub.Requests[1]);
+        var facets = silo.Requests[1].Query;
         Assert.Equal(user ? "user_collection" : "library_collection", facets["source"]);
         Assert.Equal("12", facets["collection_id"]);
         Assert.False(facets.ContainsKey("library_id"));
@@ -184,18 +176,14 @@ public class LibraryCollectionsTests
     [Fact]
     public async Task CollectionMembersKeepSquareAudiobooksAndDrainEbookOnlyPages()
     {
-        ServerAddress.TryParse("silo.example.com", out var server);
-        var stub = new StubHandler().Enqueue("""{"items":[{"content_id":"hidden","type":"ebook"}],"page":{"has_more":true,"next_cursor":"audio"}}""")
-            .Enqueue("""{"items":[{"content_id":"audio","type":"audiobook","title":"A book"}],"page":{"has_more":false}}""");
-        using var client = new SiloClient(server, new ClientIdentity("d", "Test Xbox", "xbox", "Bale"), stub);
-        var source = LibraryCatalogSource.Collection("7", null, Collection("12", true), client.LibraryBrowse);
-        var page = await source.LoadPageAsync(client.Browse, ArtworkWidths.Tv1080, null);
-        Assert.Equal("audio", Assert.Single(page.Cards).ContentId);
-        Assert.Equal(1, page.Cards[0].PosterAspectRatio);
-        Assert.Equal("audio", Query(stub.Requests[1])["cursor"]);
-        Assert.False(page.HasMore);
+        using var silo = new TestSilo("""{"items":[{"content_id":"hidden","type":"ebook"}],"page":{"has_more":true,"next_cursor":"audio"}}""",
+            """{"items":[{"content_id":"audio","type":"audiobook","title":"A book"}],"page":{"has_more":false}}""");
+        var source = LibraryCatalogSource.Collection("7", null, Collection("12", true), silo.Client.LibraryBrowse);
+        using var page = await source.LoadAsync(silo);
+        Assert.Equal("audio", Assert.Single(page.Cards.Ids()));
+        // The grid draws a square cover for this type.
+        Assert.Equal("audiobook", page.Cards!.Card(0)!.Type);
+        Assert.Equal("audio", silo.Requests[1].Query["cursor"]);
+        Assert.Null(page.Next);
     }
-
-    private static Dictionary<string, string> Query(HttpRequestMessage request) => request.RequestUri!.Query.TrimStart('?')
-        .Split('&').Select(pair => pair.Split('=', 2)).ToDictionary(pair => Uri.UnescapeDataString(pair[0]), pair => Uri.UnescapeDataString(pair[1]));
 }

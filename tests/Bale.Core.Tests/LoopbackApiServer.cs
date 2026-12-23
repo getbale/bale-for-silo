@@ -10,6 +10,11 @@ internal sealed record LoopbackApiRequest(string Method, string Target, IReadOnl
     /// <summary>The target without its query.</summary>
     public string Path => Target.Split('?')[0];
 
+    /// <summary>The query's parameters as "name=value", unescaped, in their order.</summary>
+    public IEnumerable<string> Parameters => Target.Split('?').Skip(1).SelectMany(query => query.Split('&')).Select(Uri.UnescapeDataString);
+
+    public Dictionary<string, string> Query => Parameters.Select(parameter => parameter.Split('=', 2)).ToDictionary(pair => pair[0], pair => pair[1]);
+
     public string? Bearer => Headers.GetValueOrDefault("Authorization") is { } value && value.StartsWith("Bearer ", StringComparison.Ordinal)
         ? value[7..] : null;
 }

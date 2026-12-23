@@ -53,7 +53,7 @@ public sealed partial class SiloClient : IDisposable
         Grids = new GridFeed(_native);
         CalendarArtwork = CreateCalendarArtwork();
         LibraryBrowse = new LibraryBrowseFeed(_connection.Api, Browse);
-        HomeSections = new Settings.HomeSections.HomeSectionsFeed(_connection.Api, LibraryBrowse);
+        HomeSections = new Settings.HomeSections.HomeSectionsFeed(_connection.Api, Grids);
         Detail = new DetailFeed(_connection.Api, Browse, detailBackdropWidth);
         People = new People.PersonFeed(_connection.Api, Browse);
         Requests = new Requests.RequestsFeed(_connection.Api, _time);

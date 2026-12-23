@@ -1,4 +1,6 @@
+using System.Text.Json;
 using Bale.Core.Browse;
+using Bale.Core.Detail;
 using Bale.Core.Tests.Reference;
 
 namespace Bale.Core.Tests;
@@ -91,18 +93,15 @@ public sealed class RustPortCatalogBrowseDifferentialTests
     private static MediaCard Card(string id) =>
         new(id, "movie", id, null, null, null, null, null, null, null, null, null, null, [], null, null, null);
 
-    // Ids include case variants and lone surrogates, which ordinal comparison keeps apart.
-    private static readonly string[] Ids = ["a", "b", "c", "d", "A", "e", "\uD800", "\uD801", "f", "g", "h"];
+    private static readonly string[] Ids = ["a", "b", "c", "d", "A", "e", "é", "É", "f", "g", "h"];
 
-    private static MediaCard[] RandomCards(Random rng) =>
-        Enumerable.Range(0, rng.Next(0, 6)).Select(_ => Card(Ids[rng.Next(Ids.Length)])).ToArray();
+    /// <summary>One answer as either list takes it.</summary>
+    private sealed record Answer(SearchResultPage Reference, GridPageResult Page);
 
     private static void AssertSame(CatalogGridResultsReference expected, CatalogGridResults actual)
     {
-        Assert.Equal(expected.Items.Count, actual.Items.Count);
-        for (var i = 0; i < expected.Items.Count; i++) Assert.Same(expected.Items[i], actual.Items[i]);
-        Assert.Same(expected.Continuation, actual.Continuation);
-        Assert.Same(expected.CollectionSections, actual.CollectionSections);
+        Assert.Equal(expected.Items.Select(card => card.ContentId), actual.Cards?.Names(0) ?? []);
+        Assert.Equal(expected.Items.Count, actual.Count);
         Assert.Equal(expected.HasMore, actual.HasMore);
         Assert.Equal(expected.HasLoaded, actual.HasLoaded);
         Assert.Equal(expected.IsLoading, actual.IsLoading);
@@ -111,76 +110,93 @@ public sealed class RustPortCatalogBrowseDifferentialTests
         Assert.Equal(expected.LoadMoreError, actual.LoadMoreError);
     }
 
+    /// <summary>The list the grid pages use against the C# one it replaced, after every step.</summary>
     [Fact]
-    public void GridResultsMatchReferenceOverRandomSequences()
+    public async Task GridResultsMatchReferenceOverRandomSequences()
     {
         var rng = new Random(0x5EED_1902);
-        IReadOnlyList<LibraryCollectionSection> shelves = [new LibraryCollectionSection("Shelf", [])];
-        for (var trial = 0; trial < 300; trial++)
+        using var made = new TestGridPages();
+        var pages = new List<Answer>();
+        var shelves = new List<Answer>();
+        for (var i = 0; i < 60; i++)
+        {
+            var ids = Enumerable.Range(0, rng.Next(0, 6)).Select(_ => Ids[rng.Next(Ids.Length)]).ToArray();
+            // An empty page ends its query.
+            var next = ids.Length == 0 || rng.Next(3) == 0 ? null : i.ToString();
+            var cards = ids.Select(Card).ToArray();
+            pages.Add(new(new SearchResultPage(cards, 100, true, next is null ? null : new SearchContinuation(next, [next])),
+                await made.PageAsync(ids, next)));
+            // A Collections list is whole, and shows a collection once on every shelf.
+            if (i % 10 == 0)
+                shelves.Add(new(new SearchResultPage(cards, 100, true, null) { CollectionSections = [new LibraryCollectionSection("Shelf", [])] },
+                    await made.CollectionsAsync(("Shelf", ids))));
+        }
+
+        for (var trial = 0; trial < 250; trial++)
         {
             var expected = new CatalogGridResultsReference();
-            var actual = new CatalogGridResults();
-            var requests = new List<(CatalogGridRequest Expected, CatalogGridRequest Actual)>();
+            using var actual = new CatalogGridResults();
+            var requests = new List<(CatalogGridRequestReference Expected, GridRequest Actual)>();
+            // Each edited card as it was before its last edit.
+            var before = new Dictionary<string, MediaCard>();
             for (var step = 0; step < 40; step++)
             {
                 switch (rng.Next(9))
                 {
                     case 0:
                         requests.Add((expected.Begin(), actual.Begin()));
+                        before.Clear();
                         break;
-                    case 1:
+                    case 1 or 2:
                     {
                         var retry = rng.Next(2) == 0;
                         var (e, a) = (expected.BeginMore(retry), actual.BeginMore(retry));
                         Assert.Equal(e is null, a is null);
-                        if (e is not null && a is not null)
-                        {
-                            Assert.Equal(e.Generation, a.Generation);
-                            Assert.Same(e.Continuation, a.Continuation);
-                            requests.Add((e, a));
-                        }
+                        if (e is null || a is null) break;
+                        Assert.Equal((e.Generation, e.Append), (a.Generation, a.Append));
+                        Assert.True(JsonElement.DeepEquals(pages[int.Parse(e.Continuation!.Cursor)].Page.Next!.Next, a.After!.Next));
+                        requests.Add((e, a));
                         break;
                     }
-                    case 2:
-                    case 3:
-                    case 4:
+                    case 3 or 4 or 5 when requests.Count > 0:
                     {
-                        if (requests.Count == 0) break;
-                        var (e, a) = requests[rng.Next(requests.Count)];
-                        var cards = RandomCards(rng);
-                        var continuation = rng.Next(3) == 0 ? null : new SearchContinuation("next", ["next"]);
-                        var page = new SearchResultPage(cards, 100, true, continuation)
-                        {
-                            CollectionSections = rng.Next(5) == 0 ? shelves : null,
-                        };
-                        Assert.Equal(expected.Apply(e, page), actual.Apply(a, page));
+                        // Each request is answered once, maybe long after its query.
+                        var (e, a) = Take(requests);
+                        var answer = !e.Append && rng.Next(5) == 0 ? shelves[rng.Next(shelves.Count)] : pages[rng.Next(pages.Count)];
+                        Assert.Equal(expected.Apply(e, answer.Reference), actual.Apply(a, answer.Page));
                         break;
                     }
-                    case 5:
+                    case 6 when requests.Count > 0:
                     {
-                        if (requests.Count == 0) break;
-                        var (e, a) = requests[rng.Next(requests.Count)];
+                        var (e, a) = Take(requests);
                         var notFound = rng.Next(4) == 0;
                         var message = rng.Next(2) == 0 ? null : "Server said no";
                         Assert.Equal(expected.Fail(e, notFound, message), actual.Fail(a, notFound, message));
                         break;
                     }
-                    case 6:
+                    case 7 when expected.CollectionSections is null:
                     {
-                        var card = Card(Ids[rng.Next(Ids.Length)]);
-                        expected.UpdateCard(card);
-                        actual.UpdateCard(card);
+                        var id = Ids[rng.Next(Ids.Length)];
+                        if (rng.Next(3) == 0)
+                        {
+                            actual.RestoreFlags(id);
+                            if (before.Remove(id, out var old)) expected.UpdateCard(old);
+                        }
+                        else
+                        {
+                            var flags = new ItemFlags(rng.Next(2) == 0, rng.Next(2) == 0, rng.Next(2) == 0);
+                            actual.SetFlags(new(id, flags.InWatchlist, flags.IsFavorite, flags.Played, ClearProgress: false));
+                            if (expected.Items.FirstOrDefault(card => card.ContentId == id) is { } card)
+                            {
+                                before[id] = card;
+                                expected.UpdateCard(card with { Flags = flags });
+                            }
+                        }
+                        Assert.Equal(expected.Items.Select(card => card.Flags), Enumerable.Range(0, actual.Count)
+                            .Select(index => actual.Cards!.Card(index)!).Select(card => new ItemFlags(card.InWatchlist, card.Favorite, card.Played)));
                         break;
                     }
-                    case 7:
-                    {
-                        var card = Card(Ids[rng.Next(Ids.Length)]);
-                        var index = rng.Next(-1, 8);
-                        expected.Replace(index, card);
-                        actual.Replace(index, card);
-                        break;
-                    }
-                    default:
+                    case 8:
                         expected.StopLoading();
                         actual.StopLoading();
                         break;
@@ -188,6 +204,16 @@ public sealed class RustPortCatalogBrowseDifferentialTests
 
                 AssertSame(expected, actual);
             }
+        }
+
+        foreach (var answer in pages.Concat(shelves)) answer.Page.Dispose();
+
+        (CatalogGridRequestReference, GridRequest) Take(List<(CatalogGridRequestReference, GridRequest)> requests)
+        {
+            var index = rng.Next(requests.Count);
+            var request = requests[index];
+            requests.RemoveAt(index);
+            return request;
         }
     }
 

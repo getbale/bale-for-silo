@@ -1,14 +1,21 @@
+using System.Text.Json;
 using Bale.Core.Browse;
 
 namespace Bale.Core.Tests;
 
-public class CatalogGridTests
+public sealed class CatalogGridTests : IDisposable
 {
+    private readonly TestGridPages _pages = new();
+
+    public void Dispose() => _pages.Dispose();
+
     private static MediaCard Card(string id, string type = "movie") =>
         new(id, type, id, null, null, null, null, null, null, null, null, null, null, [], null, null, null);
 
-    private static SearchResultPage Page(bool more, params MediaCard[] cards) =>
-        new(cards, 100, true, more ? new SearchContinuation("next", ["next"]) : null);
+    private Task<GridPageResult> PageAsync(bool more, params string[] titles) => _pages.PageAsync(titles, more ? "next" : null);
+
+    private static void AssertGoesOnAfter(GridPageResult page, GridRequest? request) =>
+        Assert.True(JsonElement.DeepEquals(page.Next!.Next, request!.After!.Next));
 
     [Theory]
     [InlineData(false, 1, true, true)]
@@ -78,26 +85,29 @@ public class CatalogGridTests
         Assert.Equal(expected, Card("1", type).PosterAspectRatio);
 
     [Fact]
-    public void PagesDeduplicateInOrderWithoutReplacingExistingCards()
+    public async Task PagesDeduplicateInOrderWithoutReplacingExistingCards()
     {
-        var state = new CatalogGridResults();
-        var firstCard = Card("1");
+        using var state = new CatalogGridResults();
         var first = state.Begin();
         Assert.True(state.IsLoading);
         Assert.False(state.HasLoaded);
         Assert.False(first.Append);
-        Assert.Null(first.Continuation);
+        Assert.Null(first.After);
         Assert.Null(state.BeginMore());
-        Assert.True(state.Apply(first, Page(true, firstCard, Card("1"), Card("2"))));
+        using var one = await PageAsync(true, "1", "1", "2");
+        Assert.True(state.Apply(first, one));
+        // Marks the card, so that another one of the same title would show.
+        state.SetFlags(new("2", InWatchlist: true, Favorite: false, Played: false, ClearProgress: false));
         var more = state.BeginMore()!;
         Assert.True(more.Append);
-        Assert.Same(state.Continuation, more.Continuation);
+        AssertGoesOnAfter(one, more);
         Assert.Null(state.BeginMore());
 
-        Assert.True(state.Apply(more, Page(false, Card("2"), Card("3"))));
+        using var two = await PageAsync(false, "2", "3");
+        Assert.True(state.Apply(more, two));
 
-        Assert.Equal(["1", "2", "3"], state.Items.Select(card => card.ContentId));
-        Assert.Same(firstCard, state.Items[0]);
+        Assert.Equal(["1", "2", "3"], state.Cards.Ids());
+        Assert.True(state.Cards!.Card(1)!.InWatchlist);
         Assert.True(state.HasLoaded);
         Assert.False(state.IsLoading);
         Assert.False(state.HasMore);
@@ -107,9 +117,9 @@ public class CatalogGridTests
     }
 
     [Fact]
-    public void InitialFailureAndRetryDoNotBecomeAPagingError()
+    public async Task InitialFailureAndRetryDoNotBecomeAPagingError()
     {
-        var state = new CatalogGridResults();
+        using var state = new CatalogGridResults();
 
         Assert.True(state.Fail(state.Begin()));
 
@@ -121,16 +131,17 @@ public class CatalogGridTests
         var retry = state.Begin();
         Assert.Null(state.Error);
         Assert.True(state.IsLoading);
-        Assert.True(state.Apply(retry, Page(false)));
+        using var page = await PageAsync(false);
+        Assert.True(state.Apply(retry, page));
         Assert.True(state.HasLoaded);
-        Assert.Empty(state.Items);
+        Assert.Equal(0, state.Count);
         Assert.Null(state.Error);
     }
 
     [Fact]
-    public void InitialFailureRetainsSourceCopyUntilRetryAndRejectsStaleFailures()
+    public async Task InitialFailureRetainsSourceCopyUntilRetryAndRejectsStaleFailures()
     {
-        var state = new CatalogGridResults();
+        using var state = new CatalogGridResults();
         var failed = state.Begin();
 
         Assert.True(state.Fail(failed, errorMessage: "Network error: Offline"));
@@ -143,43 +154,48 @@ public class CatalogGridTests
         Assert.False(state.Fail(failed, errorMessage: "Stale server message"));
         Assert.Null(state.Error);
         Assert.True(state.IsLoading);
-        Assert.True(state.Apply(retry, Page(false)));
+        using var page = await PageAsync(false);
+        Assert.True(state.Apply(retry, page));
         Assert.Null(state.Error);
     }
 
     [Fact]
-    public void FailedAppendKeepsCardsAndCursorAndRequiresExplicitRetry()
+    public async Task FailedAppendKeepsCardsAndCursorAndRequiresExplicitRetry()
     {
-        var state = new CatalogGridResults();
-        state.Apply(state.Begin(), Page(true, Card("1")));
+        using var state = new CatalogGridResults();
+        using var one = await PageAsync(true, "1");
+        state.Apply(state.Begin(), one);
         var more = state.BeginMore()!;
 
         Assert.True(state.Fail(more, errorMessage: "Initial-page copy does not replace paging feedback"));
 
-        Assert.Equal("1", Assert.Single(state.Items).ContentId);
+        Assert.Equal(["1"], state.Cards.Ids());
         Assert.Null(state.Error);
         Assert.Equal("Couldn't load more", state.LoadMoreError);
         Assert.True(state.HasMore);
         Assert.False(state.IsLoading);
         Assert.Null(state.BeginMore());
         var retry = state.BeginMore(retry: true)!;
-        Assert.Same(more.Continuation, retry.Continuation);
+        AssertGoesOnAfter(one, retry);
         Assert.Null(state.LoadMoreError);
-        Assert.True(state.Apply(retry, Page(false, Card("2"))));
-        Assert.Equal(["1", "2"], state.Items.Select(card => card.ContentId));
+        using var two = await PageAsync(false, "2");
+        Assert.True(state.Apply(retry, two));
+        Assert.Equal(["1", "2"], state.Cards.Ids());
     }
 
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void DuplicateOnlyPagesPauseAutomaticPagingOnlyWhenMorePagesRemain(bool hasMore)
+    public async Task DuplicateOnlyPagesPauseAutomaticPagingOnlyWhenMorePagesRemain(bool hasMore)
     {
-        var state = new CatalogGridResults();
-        state.Apply(state.Begin(), Page(true, Card("1")));
+        using var state = new CatalogGridResults();
+        using var one = await PageAsync(true, "1");
+        state.Apply(state.Begin(), one);
 
-        state.Apply(state.BeginMore()!, Page(hasMore, Card("1")));
+        using var same = await PageAsync(hasMore, "1");
+        state.Apply(state.BeginMore()!, same);
 
-        Assert.Single(state.Items);
+        Assert.Equal(1, state.Count);
         Assert.Null(state.Error);
         Assert.Null(state.BeginMore());
         Assert.Equal(hasMore, state.LoadMoreError is not null);
@@ -189,13 +205,14 @@ public class CatalogGridTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void NotFoundMarksTheSectionUnavailableRatherThanRetryable(bool append)
+    public async Task NotFoundMarksTheSectionUnavailableRatherThanRetryable(bool append)
     {
-        var state = new CatalogGridResults();
+        using var state = new CatalogGridResults();
         var request = state.Begin();
         if (append)
         {
-            state.Apply(request, Page(true, Card("1")));
+            using var one = await PageAsync(true, "1");
+            state.Apply(request, one);
             request = state.BeginMore()!;
         }
 
@@ -204,42 +221,46 @@ public class CatalogGridTests
         Assert.True(state.Unavailable);
         Assert.False(state.HasMore);
         Assert.False(state.IsLoading);
-        Assert.Null(state.Continuation);
         Assert.Null(state.Error);
         Assert.Null(state.LoadMoreError);
         Assert.Null(state.BeginMore(retry: true));
         state.Begin();
         Assert.False(state.Unavailable);
-        Assert.Empty(state.Items);
+        Assert.Equal(0, state.Count);
     }
 
     [Fact]
-    public void ReloadClearsCardsAndRejectsThePreviousQueriesSuccessAndFailure()
+    public async Task ReloadClearsCardsAndRejectsThePreviousQueriesSuccessAndFailure()
     {
-        var state = new CatalogGridResults();
-        state.Apply(state.Begin(), Page(true, Card("old")));
+        using var state = new CatalogGridResults();
+        using var before = await PageAsync(true, "old");
+        state.Apply(state.Begin(), before);
         var old = state.BeginMore()!;
 
         var current = state.Begin();
 
-        Assert.Empty(state.Items);
-        Assert.Null(state.Continuation);
+        Assert.Null(state.Cards);
+        Assert.Equal(0, state.Count);
+        Assert.False(state.HasMore);
         Assert.True(state.IsLoading);
         Assert.False(state.HasLoaded);
-        Assert.False(state.Apply(old, Page(false, Card("stale"))));
+        using var stale = await PageAsync(false, "stale");
+        Assert.False(state.Apply(old, stale));
         Assert.False(state.Fail(old, notFound: true));
         Assert.True(state.IsLoading);
         Assert.False(state.Unavailable);
-        Assert.True(state.Apply(current, Page(false, Card("current"))));
-        Assert.Equal("current", Assert.Single(state.Items).ContentId);
+        using var page = await PageAsync(false, "current");
+        Assert.True(state.Apply(current, page));
+        Assert.Equal(["current"], state.Cards.Ids());
     }
 
     [Fact]
-    public void LeavingRetainsPagesForBackButFencesInFlightRequests()
+    public async Task LeavingRetainsPagesForBackButFencesInFlightRequests()
     {
-        var state = new CatalogGridResults();
-        var card = Card("1");
-        state.Apply(state.Begin(), Page(true, card));
+        using var state = new CatalogGridResults();
+        using var one = await PageAsync(true, "1");
+        state.Apply(state.Begin(), one);
+        var cards = state.Cards;
         var interrupted = state.BeginMore()!;
 
         state.StopLoading();
@@ -247,31 +268,56 @@ public class CatalogGridTests
         Assert.True(state.HasLoaded);
         Assert.True(state.HasMore);
         Assert.False(state.IsLoading);
-        Assert.Same(card, Assert.Single(state.Items));
-        Assert.Same(interrupted.Continuation, state.Continuation);
-        Assert.False(state.Apply(interrupted, Page(false, Card("stale"))));
+        Assert.Same(cards, state.Cards);
+        Assert.Equal(["1"], cards.Ids());
+        using var stale = await PageAsync(false, "stale");
+        Assert.False(state.Apply(interrupted, stale));
         Assert.False(state.Fail(interrupted));
         var resumed = state.BeginMore()!;
-        Assert.Same(interrupted.Continuation, resumed.Continuation);
-        Assert.True(state.Apply(resumed, Page(false, Card("2"))));
-        Assert.Equal(["1", "2"], state.Items.Select(item => item.ContentId));
+        AssertGoesOnAfter(one, resumed);
+        using var two = await PageAsync(false, "2");
+        Assert.True(state.Apply(resumed, two));
+        Assert.Equal(["1", "2"], state.Cards.Ids());
     }
 
     [Fact]
-    public void MediaActionsUpdateTheRetainedCardWithoutChangingPagingOrAddingUnknownCards()
+    public async Task MediaActionsUpdateTheRetainedCardWithoutChangingPagingOrAddingUnknownCards()
+    {
+        using var state = new CatalogGridResults();
+        using var one = await PageAsync(true, "1", "2");
+        state.Apply(state.Begin(), one);
+
+        state.SetFlags(new("1", InWatchlist: false, Favorite: false, Played: true, ClearProgress: true));
+        state.SetFlags(new("unknown", InWatchlist: true, Favorite: true, Played: true, ClearProgress: true));
+
+        Assert.True(state.Cards!.Card(0)!.Played);
+        Assert.False(state.Cards.Card(1)!.Played);
+        Assert.Equal(["1", "2"], state.Cards.Ids());
+        Assert.True(state.HasMore);
+
+        state.RestoreFlags("unknown");
+        state.RestoreFlags("1");
+
+        Assert.False(state.Cards!.Card(0)!.Played);
+        AssertGoesOnAfter(one, state.BeginMore());
+    }
+
+    [Fact]
+    public async Task ADisposedListTakesNoAnswerAndHasNoCards()
     {
         var state = new CatalogGridResults();
-        state.Apply(state.Begin(), Page(true, Card("1"), Card("2")));
-        var continuation = state.Continuation;
-        var updated = state.Items[0].WithPlayed(true);
+        using var one = await PageAsync(true, "1");
+        state.Apply(state.Begin(), one);
+        var late = state.BeginMore()!;
 
-        state.UpdateCard(updated);
-        state.UpdateCard(Card("unknown"));
+        state.Dispose();
 
-        Assert.Same(updated, state.Items[0]);
-        Assert.True(state.Items[0].Flags.Played);
-        Assert.Equal(["1", "2"], state.Items.Select(card => card.ContentId));
-        Assert.Same(continuation, state.Continuation);
-        Assert.True(state.HasMore);
+        Assert.False(state.Apply(late, one));
+        Assert.False(state.Fail(late));
+        state.StopLoading();
+        state.SetFlags(new("1", true, true, true, true));
+        Assert.Null(state.BeginMore(retry: true));
+        Assert.Null(state.Cards);
+        Assert.Equal((0, false, false), (state.Count, state.IsLoading, state.HasMore));
     }
 }
