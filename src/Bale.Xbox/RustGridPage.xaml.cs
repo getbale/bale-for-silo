@@ -64,9 +64,6 @@ public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus, I
     private bool _nearEnd;
     private long _usedBackAt = -SamePressMs;
     private bool _leaving;
-    // OnNavigatedTo since the last Loaded: a personal list reloads on such a visit (CatalogGridPage.OnNavigatedTo), not
-    // when the shell's frame only reloads its content.
-    private bool _navigated;
     // The saved lists' and a Collection's sort and filters.
     private LibraryCatalogSource? _library;
     private LibraryBrowseOverlay? _overlay;
@@ -123,7 +120,6 @@ public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus, I
     {
         base.OnNavigatedTo(e);
         _entry = e.Parameter as CatalogGridEntry;
-        _navigated = true;
     }
 
     protected override void OnNavigatedFrom(NavigationEventArgs e)
@@ -165,8 +161,6 @@ public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus, I
     {
         if (_rust is { IsOpen: false }) Close();
         if (_rust is not null || _entry is not { } entry) return;
-        var navigated = _navigated;
-        _navigated = false;
         var compositor = Window.Current.Compositor;
         _container = compositor.CreateContainerVisual();
         var container = _container;
@@ -198,7 +192,8 @@ public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus, I
         {
             // Back from Detail (or the shell's frame coming back): the results kept, focus on the card left.
             Show(_rust, entry, append: false);
-            if (navigated && RustGridPages.RefreshesOnReturn(entry.Source))
+            // Also in the shell, whose frame isn't navigated on a return: For You's saved lists are there.
+            if (RustGridPages.RefreshesOnReturn(entry.Source))
             {
                 await RefreshReturnAsync(_rust, entry, _life.Token);
                 return;
