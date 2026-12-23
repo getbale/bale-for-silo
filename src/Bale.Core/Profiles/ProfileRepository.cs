@@ -115,6 +115,6 @@ public sealed class ProfileRepository : IProfileRepository
         _ when IsPasswordChangeRequired(error) => PasswordChangeRequiredMessage,
         Problem { Detail: { Length: > 0 } detail } => detail,
         Problem { Title: { Length: > 0 } title } => title,
-        _ => string.IsNullOrWhiteSpace(error.Message) ? fallback : error.Message,
+        _ => fallback,
     };
 }

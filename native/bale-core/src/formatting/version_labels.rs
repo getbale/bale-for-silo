@@ -94,9 +94,18 @@ pub struct LandingParts {
 
 /// The parts a landing card's overlay values give its details line (`DetailsLine.Landing`).
 pub fn landing_parts(args: &LandingArgs) -> LandingParts {
-    let resolution = args.resolution.as_deref();
+    card_parts(args.resolution.as_deref(), args.audio_channels.as_deref())
+}
+
+/// The details line a landing card's overlay values make: "5.1 · 4K".
+pub fn landing_line(resolution: Option<&str>, audio_channels: Option<&str>) -> String {
+    let parts = card_parts(resolution, audio_channels);
+    join_tokens([parts.audio, parts.quality.map(str::to_owned)])
+}
+
+fn card_parts(resolution: Option<&str>, audio_channels: Option<&str>) -> LandingParts {
     LandingParts {
-        audio: compact_layout(args.audio_channels.as_deref(), None, false),
+        audio: compact_layout(audio_channels, None, false),
         quality: quality_for_height(i64::from(resolution_rank(resolution))),
     }
 }

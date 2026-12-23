@@ -367,23 +367,35 @@ fn parse_document(
 }
 
 pub fn resolve(args: &ResolveArgs) -> Vec<CardOverlayBadge> {
-    if !args.enabled || args.values.is_empty() {
+    resolve_badges(
+        args.enabled,
+        args.preset,
+        &args.items,
+        &args.order,
+        &args.values,
+    )
+}
+
+pub fn resolve_badges(
+    enabled: bool,
+    preset: CardOverlayPreset,
+    items: &BTreeMap<String, CardOverlayItemConfig>,
+    order: &[String],
+    values: &BTreeMap<String, CardOverlayValue>,
+) -> Vec<CardOverlayBadge> {
+    if !enabled || values.is_empty() {
         return Vec::new();
     }
-    let combined = args
-        .items
-        .get("resolution_hdr")
-        .is_some_and(|item| item.enabled);
-    let full = args
-        .items
+    let combined = items.get("resolution_hdr").is_some_and(|item| item.enabled);
+    let full = items
         .get("resolution_hdr_audio")
         .is_some_and(|item| item.enabled);
 
     let mut badges = Vec::new();
     let mut counts = [0usize; 5];
 
-    for id in &args.order {
-        let Some(item) = args.items.get(id) else {
+    for id in order {
+        let Some(item) = items.get(id) else {
             continue;
         };
         if !item.enabled
@@ -392,7 +404,7 @@ pub fn resolve(args: &ResolveArgs) -> Vec<CardOverlayBadge> {
         {
             continue;
         }
-        let Some(value) = args.values.get(id) else {
+        let Some(value) = values.get(id) else {
             continue;
         };
         let position = item.position;
@@ -407,7 +419,7 @@ pub fn resolve(args: &ResolveArgs) -> Vec<CardOverlayBadge> {
             .and_then(|key| item.value_images.get(key))
             .cloned();
         let label = match value.score.as_deref() {
-            Some(score) if item.image.is_some() || args.preset == CardOverlayPreset::Plate => {
+            Some(score) if item.image.is_some() || preset == CardOverlayPreset::Plate => {
                 score.to_owned()
             }
             _ => value.label.clone(),

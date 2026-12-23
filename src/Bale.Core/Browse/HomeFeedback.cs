@@ -1,5 +1,3 @@
-using Bale.Core.Api.Models;
-
 namespace Bale.Core.Browse;
 
 public enum HomeFeedStatus { Loading, Content, Empty, Error }
@@ -18,14 +16,7 @@ public static class HomeFeedback
         ? HomeFeedStatus.Content : isLoading ? HomeFeedStatus.Loading
         : error is not null ? HomeFeedStatus.Error : HomeFeedStatus.Empty;
 
-    // HomeViewModel.kt: show API feedback or the fixed network message, never a raw exception/URL.
-    public static string ErrorMessage(Exception error) => error switch
-    {
-        Problem { Detail: { } detail } when !string.IsNullOrWhiteSpace(detail) => detail,
-        Problem { Title: { } title } when !string.IsNullOrWhiteSpace(title) => title,
-        HttpRequestException or OperationCanceledException or TimeoutException => "Network error. Check your connection.",
-        _ => "Failed to load home sections",
-    };
+    public static string ErrorMessage(Exception error) => FailureText.For(error, "Failed to load home sections");
 
     /// <summary>
     /// HomeSectionHydrator.kt isTransientHomeReadFailure (1b4732d90): a 408, 429 or 5xx answer, or no answer at all. Home's

@@ -195,6 +195,7 @@ public class ProfileManagementTests
         client.Profiles.Management.Begin(Primary, "proof");
         var error = await Assert.ThrowsAsync<Problem>(() => client.Profiles.CreateAsync(new ProfileCreate { Name = "Kids" }));
         Assert.Equal("Not allowed", ProfileRepository.ErrorMessage(error, "Failed"));
+        Assert.Equal("Failed", ProfileRepository.ErrorMessage(new InvalidDataException("private response details"), "Failed"));
         Assert.Null(client.Profiles.Management.Reverify);
         Assert.Single(stub.Requests);
     }

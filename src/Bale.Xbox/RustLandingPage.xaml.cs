@@ -248,8 +248,9 @@ public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
             Log.Error(_feed == Feed.Library ? $"Rust landing: library {_libraryId} load" : "Rust landing: For You load", ex);
             if (token.IsCancellationRequested || !ReferenceEquals(rust, _rust)) return;
             // As BrowsePage did: a page with rows keeps them, a library's under its refill warning.
-            if (_rows.Count == 0) ShowError(rust, $"Couldn't load this page. {ex.Message}");
-            else if (_feed == Feed.Library) ShowLibraryWarning($"Couldn't load this page. {ex.Message}");
+            var message = FailureText.For(ex, "Couldn't load this page.");
+            if (_rows.Count == 0) ShowError(rust, message);
+            else if (_feed == Feed.Library) ShowLibraryWarning(message);
         }
         finally
         {

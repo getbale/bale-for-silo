@@ -54,14 +54,24 @@ pub unsafe extern "C" fn bale_core_call(
         Ok(body) => (CALL_OK, body),
         Err(message) => (CALL_FAILED, error_body(&message)),
     };
+    // SAFETY: checked non-null above; the caller guarantees they are writable.
+    unsafe { hand_out(body, output, output_len) };
+    status
+}
+
+/// Gives the caller `body` as a buffer to release with [`bale_core_free`].
+///
+/// # Safety
+///
+/// `output` and `output_len` must be valid for writes.
+pub(crate) unsafe fn hand_out(body: Vec<u8>, output: *mut *mut u8, output_len: *mut usize) {
     let len = body.len();
     let body = Box::into_raw(body.into_boxed_slice());
-    // SAFETY: checked non-null above; the caller guarantees they are writable.
+    // SAFETY: the caller guarantees both are writable.
     unsafe {
         *output_len = len;
         *output = body.cast();
     }
-    status
 }
 
 /// Releases a buffer returned by [`bale_core_call`]. A null pointer is ignored.

@@ -238,7 +238,7 @@ internal sealed class RustCardMenuHost
             Log.Error("Rust card menu action", ex);
             if (!ReferenceEquals(client, Session.Client) || client.ProfileId != profile) return;
             target.Restore();
-            _menu.ShowStatus($"Couldn't update. {ex.Message}");
+            _menu.ShowStatus($"Couldn't update. {FailureText.For(ex, "Try again.")}");
         }
         finally
         {
