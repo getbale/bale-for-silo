@@ -167,7 +167,15 @@ public sealed partial class DetailFeed
 
     /// <summary>A flag's write; the server may have taken one that failed too, so the cache goes either way.</summary>
     /// <param name="flag">"watchlist", "favorite" or "watched".</param>
-    internal async Task WriteFlagAsync(string contentId, string flag, bool on, CancellationToken cancellationToken = default)
+    internal Task WriteFlagAsync(string contentId, string flag, bool on, CancellationToken cancellationToken = default)
+    {
+        NoteChange();
+        var write = SendFlagAsync(contentId, flag, on, cancellationToken);
+        KeepFlagWrite(write);
+        return write;
+    }
+
+    private async Task SendFlagAsync(string contentId, string flag, bool on, CancellationToken cancellationToken)
     {
         try
         {
@@ -181,6 +189,7 @@ public sealed partial class DetailFeed
         finally
         {
             ForgetAll();
+            NoteChange();
         }
     }
 

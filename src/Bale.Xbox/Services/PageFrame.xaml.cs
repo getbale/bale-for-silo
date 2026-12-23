@@ -1,4 +1,5 @@
 using System.Numerics;
+using Bale.Core.Browse;
 using Windows.UI.Composition;
 using Windows.UI.Core;
 using Windows.UI.Xaml;
@@ -30,6 +31,8 @@ public sealed partial class PageFrame : Frame
     private bool _wasHitTestVisible;
     private int _generation;
     private TaskCompletionSource<bool>? _transitionFinished;
+    // The entries this frame has shown that hold something, until nothing brings them back.
+    private readonly List<IDisposable> _entries = [];
 #if DEBUG_SERVER
     // Re-entry ablation "fade" for the newest navigation (docs/ui-memory.md): cut to the returning shell once prepared.
     private bool _debugCut;
@@ -81,6 +84,7 @@ public sealed partial class PageFrame : Frame
         ContentTransitions = new TransitionCollection();
         Navigating += OnNavigating;
         Navigated += OnNavigated;
+        Navigated += EndEntries;
 #if DEBUG_SERVER
         DebugDetailOpenTiming.Shared.Completed ??= DebugServer.RecordDetailOpen;
 #endif
@@ -215,6 +219,30 @@ public sealed partial class PageFrame : Frame
         _preparing = new CancellationTokenSource();
         _ = PrepareFadeAsync((FrameworkElement)e.Content, e.NavigationMode == NavigationMode.Back,
             _generation, _preparing.Token);
+    }
+
+    /// <summary>
+    /// The one place that ends an entry, whether Back left it or a page cleared the journal: those that clear it do so right
+    /// after they navigate, so its entries end at the next navigation. A frame that is dropped whole leaves its own to the
+    /// finalizers.
+    /// </summary>
+    private void EndEntries(object sender, NavigationEventArgs e)
+    {
+        if (!ReferenceEquals(e.Content, Content)) return;
+        try
+        {
+            if (e.Parameter is IDisposable shown && !_entries.Contains(shown)) _entries.Add(shown);
+            var backStack = BackStack.Select(page => page.Parameter).ToArray();
+            foreach (var ended in PageEntries.Ended(_entries, e.Parameter, backStack, Session.ProfileSwitchEntries))
+            {
+                _entries.Remove(ended);
+                ended.Dispose();
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Page entries", ex);
+        }
     }
 
     private async Task PrepareFadeAsync(FrameworkElement page, bool restoreFocus, int generation, CancellationToken cancellation)

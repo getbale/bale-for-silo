@@ -11,7 +11,7 @@ namespace Bale.Core.Tests;
 /// The C# side of a title's page: one event at a time, its reads and writes, and the records for the player. What it shows and
 /// why is tested in native/bale-core/src/title_page/tests.
 /// </summary>
-public sealed class TitlePageTests
+public sealed partial class TitlePageTests
 {
     private const string Series = "show";
 
@@ -115,7 +115,6 @@ public sealed class TitlePageTests
         page.Tell(new TitlePageEvent.Focus("episodes", "1-1", Column: 0, Slot: 1));
         page.Detach();
         silo.Watch("1-1");
-        silo.Client.Detail.ForgetAll();
 
         var view = new View();
         page.Attach(view, changed: true, new SeriesPlaybackReturn(Series, "1-2", 1), started: "1-1");
@@ -136,7 +135,6 @@ public sealed class TitlePageTests
         await silo.ShowAsync(page);
         page.Detach();
         silo.Language = "fr";
-        silo.Client.Detail.ForgetAll();
         var view = new View();
         page.Attach(view, changed: true);
         string? Language() => page.Line()!.Playing!.EffectiveSubtitleLanguage;
@@ -148,6 +146,31 @@ public sealed class TitlePageTests
         page.TakeTracks(read);
         Assert.Equal("de", Language());
         Assert.Equal("top", Assert.Single(view.Shown));
+    });
+
+    /// <summary>The page's title keeps what the viewer may have changed since; the episode Play plays is the newer one.</summary>
+    [Fact]
+    public void ANewerRecordIsLaidOverTheOneThePageHas() => PageThread.Run(async () =>
+    {
+        using var silo = new Silo();
+        using var page = silo.Page();
+        await silo.ShowAsync(page);
+        silo.Watch(Series);
+        silo.Language = "de";
+        var (title, playing) = (await silo.Client.Detail.LoadAsync(Series), await silo.Client.Detail.LoadAsync("1-1"));
+        title = title with { PlaybackPositionSeconds = 7 };
+        Assert.True(title.Flags.Played && playing.Flags.Played);
+
+        page.TakeTracks(playing);
+        Assert.Same(playing, page.Line()!.Playing);
+        page.TakeTracks(title);
+        var shown = page.Line()!.Title;
+        Assert.Equal(("de", false), (shown.EffectiveSubtitleLanguage, shown.Flags.Played));
+        Assert.NotEqual(7, shown.PlaybackPositionSeconds);
+        page.TakeTracks(title, withPosition: true);
+        Assert.Equal(7, page.Line()!.Title.PlaybackPositionSeconds);
+        page.TakeTracks(title with { ContentId = "gone" });
+        Assert.Equal((Series, "1-1"), (page.Line()!.Title.ContentId, page.Line()!.Playing!.ContentId));
     });
 
     /// <summary>A title from the cache answers while the first steps are carried out, and bale_ui tells its focus after each drawing.</summary>
@@ -184,7 +207,7 @@ public sealed class TitlePageTests
         var first = new View();
         page.Attach(first);
         page.Detach();
-        title.Set();
+        title.SetResult();
         await UntilAsync(() => page.Line() is not null);
         page.DrawAll();
         Assert.Equal("loading series", Assert.Single(first.Shown));
@@ -210,8 +233,8 @@ public sealed class TitlePageTests
         page.Dispose();
         page.Tell(new TitlePageEvent.Info());
         page.DrawAll();
-        season.Set();
-        write.Set();
+        season.SetResult();
+        write.SetResult();
         // The write drops the title from the cache once it has its answer.
         await UntilAsync(() =>
         {
@@ -269,7 +292,7 @@ public sealed class TitlePageTests
         var answer = silo.Hold("catalog/items/show");
         var read = feed.StateAsync(Series, Series, "1-1", [1], CancellationToken.None);
         if (hasForgotten) feed.Forget("film");
-        answer.Set();
+        answer.SetResult();
         var (titles, state) = await read;
         state.Dispose();
         Assert.Equal(new[] { Series, "1-1" }, titles.Select(title => title.ContentId));
@@ -400,12 +423,13 @@ public sealed class TitlePageTests
         private readonly ConcurrentDictionary<string, bool> _watched = new();
         // By path, without its first part.
         private readonly ConcurrentDictionary<string, int> _statuses = new();
-        private readonly ConcurrentDictionary<string, ManualResetEventSlim> _held = new();
+        private readonly ConcurrentDictionary<string, TaskCompletionSource> _held = new();
         private readonly ConcurrentQueue<string> _failures = new();
 
         public Silo()
         {
-            _server = new(Answer);
+            // Waiting must not hold the page's thread, on which the server runs as well.
+            _server = new(Answer) { Wait = request => _held.TryGetValue(Path(request), out var held) ? held.Task : Task.CompletedTask };
             Client = GridFeedTests.SignedIn(_server);
         }
 
@@ -432,8 +456,8 @@ public sealed class TitlePageTests
 
         public void Refuse(string path, int status = 500) => _statuses[path] = status;
 
-        /// <summary>No answer from this path before the event is set.</summary>
-        public ManualResetEventSlim Hold(string path) => _held[path] = new();
+        /// <summary>No answer from this path before the task is done.</summary>
+        public TaskCompletionSource Hold(string path) => _held[path] = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         public void Watch(string id)
         {
@@ -445,7 +469,6 @@ public sealed class TitlePageTests
         private (int Status, string Json)? Answer(LoopbackApiRequest request)
         {
             var path = Path(request);
-            if (_held.TryGetValue(path, out var held)) held.Wait(TimeSpan.FromSeconds(30));
             if (_statuses.TryGetValue(path, out var status) && status != 200) return (status, """{"title":"Down for repairs"}""");
             if (request.Method == "POST" && path.StartsWith("watched/", StringComparison.Ordinal)) Watch(path["watched/".Length..]);
             return (200, path.Split('/') switch
@@ -476,7 +499,7 @@ public sealed class TitlePageTests
 
         public void Dispose()
         {
-            foreach (var held in _held.Values) held.Set();
+            foreach (var held in _held.Values) held.TrySetResult();
             Client.Dispose();
             _server.Dispose();
         }

@@ -74,6 +74,7 @@ public sealed partial class DetailFeed
     /// <param name="choice">Null takes the choice back.</param>
     private async Task WriteTrackChoiceAsync(string ownerId, PlaybackSelectorKind kind, IParsable? choice, CancellationToken cancellationToken)
     {
+        NoteChange();
         await _trackChoiceWrites.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -89,6 +90,7 @@ public sealed partial class DetailFeed
             // Other episode details can contain this series' old effective preference, even after
             // an uncertain write. Do not let the preload cache resurrect it on the next episode.
             ForgetAll();
+            NoteChange();
             _trackChoiceWrites.Release();
         }
     }
