@@ -12,7 +12,7 @@ use crate::abi::bytes;
 use crate::api::{Api, ApiError, Refusal, Stop};
 use crate::artwork_settings::{self, KnownContract};
 use crate::catalog::Page;
-use crate::grid_calls;
+use crate::grid_calls::{self, GridAnswer};
 use crate::landing_calls::{self, KnownItemLimit, LandingAnswer};
 
 /// One server, and what calls to it remember for each other. The login is not part of it: every call brings its own.
@@ -104,10 +104,8 @@ fn run(session: &ApiSession, start: &Start, stop: &Stop) -> Result<Answer, Faile
             &arguments(start)?,
         )?),
         "landing.for_you" => landing(landing_calls::for_you(api, &arguments(start)?)?),
-        "grid.page" => {
-            let answer = grid_calls::page(api, &arguments(start)?)?;
-            Ok((json(&answer.facts)?, answer.page))
-        }
+        "grid.page" => grid(grid_calls::page(api, &arguments(start)?)?),
+        "library.collections" => grid(grid_calls::collections(api, &arguments(start)?)?),
         name => Err(broken(format!("unknown call {name}"))),
     }
 }
@@ -119,6 +117,10 @@ fn arguments<'a, T: Deserialize<'a>>(start: &'a Start) -> Result<T, Failed> {
 }
 
 fn landing(answer: LandingAnswer) -> Result<Answer, Failed> {
+    Ok((json(&answer.facts)?, answer.page))
+}
+
+fn grid(answer: GridAnswer) -> Result<Answer, Failed> {
     Ok((json(&answer.facts)?, answer.page))
 }
 

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using Bale.Core.Browse;
 using Bale.Core.Layout;
@@ -43,6 +44,33 @@ public sealed partial class RustPortCatalogDifferentialTests
             AssertSameJson(expectedDocument.RootElement, actualDocument.RootElement, "$");
         }
         AssertSamePictures(expected.Select(card => card.ImageUrl), page);
+    }
+
+    /// <summary>A Collections list: the shelves of <see cref="RustGridPages.Shelves"/> as rows, and the JSON with their names.</summary>
+    internal static void AssertSameShelves(SearchResultPage expected, string libraryId, BaleCorePage page)
+    {
+        var (shelf, names, collections) = RustGridPages.Shelves(expected.CollectionSections!);
+        var cards = expected.Cards.Select((card, index) => card with
+        {
+            Collection = new CollectionTarget(card.ContentId, collections[index].UserCollection, collections[index].UserCollection ? null : libraryId, null),
+        }).ToList();
+        AssertSameRows(names.Select((name, row) => new MediaRow(row.ToString(CultureInfo.InvariantCulture), name ?? "", CollectionRows.SectionType,
+            false, CardShape.Poster, cards.Where((_, index) => shelf[index] == row).ToList())).ToList(), page);
+
+        // Badges are asked for as for any grid, and not shown.
+        var overlays = Overlays.Parse("""{"version": 2, "preset": "band", "items": {"year": {"enabled": true}}}""");
+        foreach (var from in new[] { 0, cards.Count / 2 })
+        {
+            var json = RustGridItems.Json(cards.Select((card, index) => RustGridItems.From(card, []) with
+            {
+                Picture = card.ImageUrl is { } image ? ArtworkIdentity.Of(image) : null, Section = shelf[index],
+            }).Skip(from), null, CardOverlayPreset.Classic, names);
+            using var grid = page.Grid(new(from, overlays.Dto, LayoutTokens.Xbox.Poster.Width, 1.5, new Dictionary<string, string>()));
+            using var expectedDocument = JsonDocument.Parse(json);
+            using var actualDocument = JsonDocument.Parse(grid.Span.ToArray());
+            AssertSameJson(expectedDocument.RootElement, actualDocument.RootElement, "$");
+        }
+        AssertSamePictures(cards.Select(card => card.ImageUrl), page);
     }
 
     private static void AssertSamePictures(IEnumerable<Uri?> images, BaleCorePage page)

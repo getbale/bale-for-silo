@@ -4,6 +4,7 @@
 //! A grid is read page by page. What the next read needs to know of the ones before is in `next`, which the caller hands
 //! back unchanged.
 
+mod collections;
 mod filter;
 mod source;
 
@@ -18,6 +19,8 @@ use crate::catalog::{Page, grid};
 use crate::dotnet::is_blank;
 use crate::page_calls::{Widths, digest_text, read_answer};
 use source::Source;
+
+pub use collections::collections;
 
 #[derive(Deserialize)]
 pub struct PageArguments {

@@ -17,6 +17,7 @@ mod landing_json;
 mod metadata;
 mod ratings;
 pub mod rows;
+pub mod shelves;
 pub mod wire;
 
 use serde::Serialize;

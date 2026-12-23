@@ -14,7 +14,7 @@ public sealed class GridCards : IDisposable
 
     internal BaleCorePage Page { get; }
 
-    /// <summary>One row, or none without a card.</summary>
+    /// <summary>One row, or none without a card; in a library's Collections list one per shelf, its title empty for the unnamed one.</summary>
     public IReadOnlyList<PageRow> Rows => _rows ??= Page.Rows();
 
     public int Count => Rows.Sum(row => row.Cards);

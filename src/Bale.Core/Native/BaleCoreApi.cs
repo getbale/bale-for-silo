@@ -217,7 +217,7 @@ internal sealed record ArtworkSettings(bool? TitleArt, string EpisodeImages);
 /// <param name="TitleArt">As in <see cref="ArtworkSettings"/>; only from Home, like <paramref name="EpisodeImages"/>.</param>
 internal sealed record LandingAnswer(string Digest, bool Unchanged, bool Incomplete, bool? TitleArt = null, string? EpisodeImages = null);
 
-/// <summary>The call <c>grid.page</c> (grid_calls.rs). Its cards are in the page that comes with it.</summary>
+/// <summary>The calls <c>grid.page</c> and <c>library.collections</c> (grid_calls.rs). Their cards are in the page that comes with it.</summary>
 /// <param name="Next">What the next read hands back unchanged; null at the end.</param>
 /// <param name="Total">Null when a library doesn't say.</param>
 /// <param name="LibraryHasItems">Only for a library's empty first page: whether its filter hides titles.</param>

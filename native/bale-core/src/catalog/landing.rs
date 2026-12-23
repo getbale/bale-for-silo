@@ -56,6 +56,8 @@ pub enum Layout {
     Rows,
     /// The cards of the only row, line after line.
     Grid,
+    /// A grid's rows, each a shelf of collections under its name.
+    Shelves,
 }
 
 #[derive(Debug)]
@@ -85,7 +87,7 @@ impl Landing {
                 landing_json(&self.rows, &options)
             }),
             "grid" => answer(name, input, |options: GridOptions| {
-                grid_json(&self.rows, false, &options)
+                grid_json(&self.rows, self.layout == Layout::Shelves, &options)
             }),
             "languages" => answer(name, input, |(): ()| self.languages()),
             "pictures" => answer(name, input, |asked: PictureKeys| self.pictures(&asked.keys)),

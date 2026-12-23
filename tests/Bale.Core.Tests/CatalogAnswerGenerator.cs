@@ -212,6 +212,34 @@ internal sealed class CatalogAnswerGenerator(Random rng)
         return Written(new JsonObject { ["items"] = rows });
     }
 
+    /// <summary>A library's Collections list, with groups or, from an older server, without.</summary>
+    public string CollectionShelves()
+    {
+        var answer = new JsonObject();
+        if (Chance(80)) Set(answer, "groups", 90, () => new JsonArray(Enumerable.Range(0, rng.Next(0, 5)).Select(_ => (JsonNode)Shelf()).ToArray()));
+        // Not through Set: the generated client makes an empty shelf of a value that is no object, which hides the flat list.
+        if (Chance(60)) answer["ungrouped"] = Chance(90) ? Shelf() : null;
+        if (Chance(60)) answer["collections"] = Shelf()["collections"]?.DeepClone();
+        return Written(answer);
+
+        JsonObject Shelf()
+        {
+            var shelf = new JsonObject();
+            Set(shelf, "name", 90, () => Text());
+            Set(shelf, "kind", 60, () => Pick("user_collections", "user_collections", "User_Collections", "genre", ""));
+            Set(shelf, "sort_order", 80, () => Pick(0, 1, 2, -1));
+            Set(shelf, "collections", 95, () => new JsonArray(Enumerable.Range(0, rng.Next(0, 4)).Select(_ =>
+            {
+                var collection = new JsonObject();
+                Set(collection, "id", 95, () => Pick("1", "2", "3", "", "é"));
+                Set(collection, "title", 90, () => Text());
+                Set(collection, "poster_url", 70, () => Url());
+                return (JsonNode)collection;
+            }).ToArray()));
+            return shelf;
+        }
+    }
+
     /// <summary>
     /// The pages of a grid, page n behind the cursor "pn": some empty, some with hidden titles only, some totals missing.
     /// </summary>

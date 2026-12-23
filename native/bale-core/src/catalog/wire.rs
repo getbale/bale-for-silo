@@ -342,6 +342,33 @@ wire_object! {
 }
 
 wire_object! {
+    /// GET /library/{id}/collections (`LibraryCollectionTab`).
+    LibraryCollections {
+        groups = "groups": Vec<LibraryCollectionGroup>,
+        ungrouped = "ungrouped": LibraryCollectionGroup,
+        // From servers without groups.
+        collections = "collections": Vec<LibraryCollectionCard>,
+    }
+}
+
+wire_object! {
+    LibraryCollectionGroup {
+        name = "name": String,
+        kind = "kind": String,
+        sort_order = "sort_order": i64,
+        collections = "collections": Vec<LibraryCollectionCard>,
+    }
+}
+
+wire_object! {
+    LibraryCollectionCard {
+        id = "id": String,
+        title = "title": String,
+        poster_url = "poster_url": String,
+    }
+}
+
+wire_object! {
     /// GET /user/libraries (`UserLibraryCollection`).
     UserLibraries {
         items = "items": Vec<UserLibrary>,

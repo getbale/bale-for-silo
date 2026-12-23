@@ -95,11 +95,16 @@ public sealed class GridFeed
         }, widths, after, shown, cancellationToken);
     }
 
-    private async Task<GridPageResult> PageAsync(Action<Utf8JsonWriter> source, ArtworkWidths widths, GridContinuation? after, string? shown,
-        CancellationToken cancellationToken)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        var (answer, page) = await _native.CallForPageAsync("grid.page", BaleCoreApiJson.Default.GridAnswer, cancellationToken, json =>
+    /// <summary>A library's Collections list, whole: a row per shelf in the server's order. <see cref="PageCard.Collection"/> is what a card opens.</summary>
+    public Task<GridPageResult> CollectionsAsync(string libraryId, string? shown = null, CancellationToken cancellationToken = default) =>
+        ReadAsync("library.collections", json =>
+        {
+            json.WriteString("library_id", libraryId);
+            json.WriteString("shown", shown);
+        }, cancellationToken);
+
+    private Task<GridPageResult> PageAsync(Action<Utf8JsonWriter> source, ArtworkWidths widths, GridContinuation? after, string? shown,
+        CancellationToken cancellationToken) => ReadAsync("grid.page", json =>
         {
             json.WriteStartObject("widths");
             json.WriteNumber("poster", widths.Poster);
@@ -114,7 +119,13 @@ public sealed class GridFeed
             if (after is null) json.WriteNullValue();
             else after.Next.WriteTo(json);
             json.WriteString("shown", shown);
-        }).ConfigureAwait(false);
+        }, cancellationToken);
+
+    private async Task<GridPageResult> ReadAsync(string call, Action<Utf8JsonWriter> arguments, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var (answer, page) = await _native.CallForPageAsync(call, BaleCoreApiJson.Default.GridAnswer, cancellationToken, arguments)
+            .ConfigureAwait(false);
         return new GridPageResult(page is null ? null : new GridCards(page), answer.Next is { } next ? new GridContinuation(next) : null,
             answer.Total, answer.TotalExact, answer.LibraryHasItems, answer.Digest, answer.Unchanged);
     }
