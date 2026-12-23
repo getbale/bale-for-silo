@@ -564,15 +564,7 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
             if (at >= 0) _placeSlot = null;
         }
         if (DetailRouting.ShowsDetailSupportingSections(detail))
-        {
-            sections.Add(("cast", RustDetailItems.Cast(detail)));
-            sections.Add(("trailers", RustDetailItems.Trailers(detail)));
-            if (_collections is { } row) sections.Add(("collections", RustDetailItems.Posters(row.Title, row.Cards, CardBadges)));
-            sections.Add(("related", RustDetailItems.Posters(detail.SimilarTitle, _similar, CardBadges)));
-            // DetailPage's DetailsSection, shown with the supporting sections: last, under the rows (a large block:
-            // it scrolls the page, ui-pages B.1).
-            sections.Add(("details", RustDetailItems.Facts(detail)));
-        }
+            sections.AddRange(RustDetailItems.Supporting(detail, _collections, _similar, CardBadges));
         sections.RemoveAll(entry => !entry.Section.Shown);
         _kinds.Clear();
         _kinds.AddRange(sections.Select(entry => entry.Kind));
@@ -886,7 +878,10 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
                 if (_similar.FirstOrDefault(card => card.ContentId == id) is { } related) OpenTitle(related);
                 break;
             case "collections":
-                if (_collections is not { } row || row.Cards.FirstOrDefault(card => card.ContentId == id) is not { } card) return;
+                // Explore all, after a preview's titles, opens the collection itself.
+                if (_collections is not { } row) return;
+                var card = column == row.Cards.Count ? row.Collection : row.Cards.FirstOrDefault(title => title.ContentId == id);
+                if (card is null) return;
                 if (card.IsCollection)
                 {
                     var source = row.Open(card, client.LibraryBrowse);

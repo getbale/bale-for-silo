@@ -15,6 +15,7 @@ use windows_core::{Interface, Result};
 use windows_numerics::Vector2;
 
 use super::card::{CardView, Rings};
+use super::explore::{ExploreParts, explore_card};
 use super::gfx::{Drawn, EdgeFade, Fade, Graphics, point};
 use super::grid::{Sweep, draw_error};
 use super::landing::{Hero, Mark, Part, backdrop_layers, hero_items, hero_text, title};
@@ -228,34 +229,36 @@ struct CastCard {
 
 enum CardKind {
     Media(CardView),
+    /// The Explore all card that ends a collection's preview.
+    Explore(CardView, ExploreParts),
     Cast(CastCard),
 }
 
 impl CardKind {
     fn visual(&self) -> &ContainerVisual {
         match self {
-            Self::Media(card) => &card.visual,
+            Self::Media(card) | Self::Explore(card, _) => &card.visual,
             Self::Cast(card) => &card.visual,
         }
     }
 
     fn has_picture(&self) -> bool {
         match self {
-            Self::Media(card) => card.has_picture(),
+            Self::Media(card) | Self::Explore(card, _) => card.has_picture(),
             Self::Cast(card) => card.picture.is_some(),
         }
     }
 
     fn request(&self) -> Option<u64> {
         match self {
-            Self::Media(card) => card.request,
+            Self::Media(card) | Self::Explore(card, _) => card.request,
             Self::Cast(card) => card.request,
         }
     }
 
     fn set_request(&mut self, id: Option<u64>) {
         match self {
-            Self::Media(card) => card.request = id,
+            Self::Media(card) | Self::Explore(card, _) => card.request = id,
             Self::Cast(card) => card.request = id,
         }
     }
@@ -1352,6 +1355,10 @@ impl DetailView {
                 }
                 let kind = match data.shape {
                     SectionShape::Cast => CardKind::Cast(cast_card(gfx, &layout, scale, card)?),
+                    _ if card.explore => {
+                        let (card, parts) = explore_card(gfx, &layout, scale, slots)?;
+                        CardKind::Explore(card, parts)
+                    }
                     _ => CardKind::Media(CardView::new(
                         gfx,
                         &layout,
@@ -1485,7 +1492,7 @@ impl DetailView {
         let Some(scene) = &self.scene else {
             return Ok(());
         };
-        if let Some(CardKind::Media(card)) =
+        if let Some(CardKind::Media(card) | CardKind::Explore(card, _)) =
             scene.views.get(&section).and_then(|v| v.cards.get(&column))
         {
             let slots = slots(&scene.layout, self.page.sections[section].shape);
@@ -1694,7 +1701,7 @@ impl DetailView {
                 let entry = &self.page.sections[section].cards[column];
                 let cached = entry.art.keys().all(|key| self.disk_hits.contains(key));
                 match card {
-                    CardKind::Media(card) => {
+                    CardKind::Media(card) | CardKind::Explore(card, _) => {
                         card.attach_picture((!cached).then_some(&self.motion), drawn)?
                     }
                     CardKind::Cast(card) => {
@@ -1929,7 +1936,7 @@ impl DetailView {
                 let ring = focused.then_some(layout.focus_reach);
                 let card_id = format!("{id}-card{column}");
                 match card {
-                    CardKind::Media(card) => {
+                    CardKind::Media(card) | CardKind::Explore(card, _) => {
                         if let Ok(parts) = card.trueline_parts(scale, art_at, slots, ring) {
                             push_card(&mut screen, &card_id, &id, &parts);
                         }
@@ -2006,6 +2013,10 @@ const SYNOPSIS_GLOW_RADIUS: f32 = 18.0;
 fn set_card_focus(gfx: &Graphics, motion: &Motion, card: &CardKind, focused: bool) -> Result<()> {
     match card {
         CardKind::Media(card) => card.set_focused(gfx, motion, focused),
+        CardKind::Explore(card, parts) => {
+            card.set_focused(gfx, motion, focused)?;
+            parts.set_focused(motion, focused)
+        }
         CardKind::Cast(card) => {
             let to = if focused {
                 1.0

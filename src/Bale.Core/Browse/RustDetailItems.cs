@@ -54,6 +54,9 @@ public sealed record RustDetailSection(string Title, string? Count, string Shape
     /// <summary>The card the rail rests on and focus comes back to.</summary>
     public int? Remember { get; init; }
 
+    /// <summary>The last card is the Explore all card (a collection's preview).</summary>
+    public bool EndsWithExploreAll { get; init; }
+
     /// <summary>Sent to bale_ui: it has stops, or season tabs (a season still loading).</summary>
     public bool Shown => Stops > 0 || Tabs.Count > 0;
 }
@@ -229,6 +232,35 @@ public static class RustDetailItems
         Func<MediaCard, IReadOnlyList<RustGridBadge>> badges) =>
         new(title, null, "poster", cards.Select(card => RustLandingItems.Item(card, badges(card))).ToList(), Array.Empty<string>());
 
+    /// <summary>
+    /// The collections row (ui-pages.md B.1): one collection's other titles, ended by the Explore all card that opens
+    /// it; or "Also in" with a card for every collection.
+    /// </summary>
+    private static RustDetailSection Collections(ItemCollectionsRow row, Func<MediaCard, IReadOnlyList<RustGridBadge>> badges)
+    {
+        var section = Posters(row.Title, row.Cards, badges);
+        if (!row.IsPreview) return section;
+        var explore = new RustGridItem(ItemCollectionsRow.ExploreAllKey, "Explore all", "Explore all", null, null, false, null,
+            Array.Empty<RustGridBadge>());
+        return section with { Cards = [.. section.Cards, explore], EndsWithExploreAll = true };
+    }
+
+    /// <summary>
+    /// The supporting rows under a title, each with its kind, in the page's order (ui-pages.md B.1): a series has its
+    /// collections after the cast, every other title after the trailers. A row without cards is among them: the page
+    /// leaves it out (<see cref="RustDetailSection.Shown"/>).
+    /// </summary>
+    public static IReadOnlyList<(string Kind, RustDetailSection Section)> Supporting(ItemDetail detail, ItemCollectionsRow? collections,
+        IReadOnlyList<MediaCard> similar, Func<MediaCard, IReadOnlyList<RustGridBadge>> badges)
+    {
+        var rows = new List<(string Kind, RustDetailSection Section)> { ("cast", Cast(detail)), ("trailers", Trailers(detail)) };
+        if (collections is not null) rows.Insert(detail.IsSeries ? 1 : 2, ("collections", Collections(collections, badges)));
+        rows.Add(("related", Posters(detail.SimilarTitle, similar, badges)));
+        // Last, under the rows: a large block, which scrolls the page.
+        rows.Add(("details", Facts(detail)));
+        return rows;
+    }
+
     /// <summary>`{"badge_style", "hero", "actions", "sections"}`, as `bale_ui_detail_set` reads it.</summary>
     public static string Json(RustLandingHero hero, IReadOnlyList<RustDetailAction> actions, IReadOnlyList<RustDetailSection> sections,
         CardOverlayMetrics? metrics, CardOverlayPreset preset, Func<string, string>? pictureKey = null)
@@ -270,6 +302,7 @@ public static class RustDetailItems
                     RustGridItems.WriteItem(json, section.Cards[i], pictureKey);
                     if (i < section.Roles.Count) json.WriteString("role", section.Roles[i]);
                     if (i < section.Seasons.Count) json.WriteNumber("season", section.Seasons[i]);
+                    if (section.EndsWithExploreAll && i == section.Cards.Count - 1) json.WriteBoolean("explore", true);
                     if (i < section.TitleArt.Count && section.TitleArt[i] is { } art)
                     {
                         json.WriteStartObject("title_art");

@@ -10,6 +10,7 @@ mod card;
 pub mod detail;
 pub mod dialog;
 pub mod entry;
+mod explore;
 mod field;
 pub mod fields;
 mod gfx;
