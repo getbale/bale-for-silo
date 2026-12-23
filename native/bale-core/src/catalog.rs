@@ -17,10 +17,17 @@ mod hero;
 pub mod landing;
 mod landing_json;
 mod metadata;
+#[allow(dead_code)]
+mod play_episode;
 mod ratings;
 pub mod rows;
 pub mod shelves;
+// What draws and opens them, the page's object, comes next.
+#[allow(dead_code)]
+mod synopsis_reader;
 pub mod title;
+#[allow(dead_code, unused_imports)]
+mod title_json;
 pub mod wire;
 
 use std::sync::Arc;

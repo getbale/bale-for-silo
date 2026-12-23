@@ -3,7 +3,8 @@
 //!
 //! Wording and order follow Silo's Android TV app (TvDetailMetadata, TvDetailHero, TvItemDetailScreen).
 
-mod credits;
+pub mod credits;
+mod kind;
 mod trailers;
 
 use std::collections::HashMap;
