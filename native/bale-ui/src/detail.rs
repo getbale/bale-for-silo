@@ -16,7 +16,11 @@
 //! - PM-Series-1/4/7: a section with season tabs (the episodes) takes focus on its tabs from above, on the selected
 //!   one, and on its cards from below; Up from the cards goes to the tabs, Down from the tabs to the remembered card.
 //!   Left/Right on the tabs move tab by tab and stop at the ends. The selected tab is the focused (or remembered)
-//!   episode's season, else the host's. Selecting a season is the host's (PM-Series-2 dwell).
+//!   episode's season, else the host's. Selecting a season is the host's (PM-Series-2 dwell); Select on a tab and a new
+//!   press at either end of the episodes are told, and move nothing.
+//! - Episodes whose seasons aren't known yet are on the page and take no focus: Up and Down pass them. They are the page's
+//!   first rail, so Up from the rail after them brings them back under the info box.
+//! - PM-Series-9: a season without episodes has focus on its tab alone, also when focus was on an episode that goes.
 //! - Back is the host's (BK-1).
 
 use crate::input::Action;
@@ -45,6 +49,10 @@ pub enum Move {
     Action(usize),
     /// Select on card (section, column).
     Card(usize, usize),
+    /// Select on the focused season tab: focus stays there.
+    Tab,
+    /// Left (-1) or Right (1) at the end of a row with season tabs: nothing moved, but its next season may be on its way.
+    Edge(i32),
     /// Back: the host's.
     Back,
     /// Up from the first zone: the host's back bar (TB-9).
@@ -69,6 +77,10 @@ pub struct Section {
     pub selected: usize,
     /// Each card's season tab (the episodes), empty for other sections.
     pub seasons: Vec<usize>,
+    /// Shown without cards or tabs, which aren't known yet: it takes no focus.
+    pub awaited: bool,
+    /// A season without episodes, which a text says: no cards will come, so its tabs alone take focus.
+    pub empty: bool,
 }
 
 /// What a key does while the page loads or shows an error, as on the other pages (TB-9, ST-1); Select on the error's
@@ -142,7 +154,8 @@ impl Detail {
     /// New sections. One of a kind that was there keeps its card and scroll wherever it stands now, as far as its cards
     /// go; one without a kind, in the same place with as many cards. One whose seasons changed keeps the slot its card
     /// was in (PM-Series-6: a neighbouring season arrives before or after it), for [`Self::remember`] and
-    /// [`Self::focus_card`]. Focus goes with its section; when that is gone, or has no cards now, back to the actions.
+    /// [`Self::focus_card`]. Focus goes with its section; when that is gone, or has no cards now, back to the actions; to
+    /// the season's tab when a text says it has no episodes.
     pub fn set_sections(&mut self, sections: &[Section]) {
         // Where each section stood: by its kind, else in the same place.
         let stood: Vec<Option<usize>> = sections
@@ -198,6 +211,10 @@ impl Detail {
             self.zone = Zone::Actions;
         }
         self.tab = self.tab.min(tabs.saturating_sub(1));
+        let empty = self.sections.get(self.row).is_some_and(|s| s.empty);
+        if self.zone == Zone::Sections && empty {
+            self.enter(self.row, true);
+        }
     }
 
     /// Rests section `section`'s rail on `column` (the host's remembered card) without moving focus there: in visible
@@ -279,6 +296,12 @@ impl Detail {
         &self.rails[section]
     }
 
+    /// Whether section `section` has a card `column`; a block is one card.
+    pub fn is_card(&self, section: usize, column: usize) -> bool {
+        let rail = self.rails.get(section);
+        rail.is_some_and(|rail| column < rail.count())
+    }
+
     /// The card under focus while a section has it.
     pub fn card(&self) -> Option<(usize, usize)> {
         (self.zone == Zone::Sections)
@@ -351,11 +374,9 @@ impl Detail {
         crate::stack::rest(section, focused, self.step(section), self.held())
     }
 
-    /// The section with cards before `section`.
+    /// The section on the page before `section`.
     fn shown_before(&self, section: usize) -> Option<usize> {
-        section
-            .checked_sub(1)
-            .and_then(|from| self.next_with_cards(from, -1))
+        (0..section).rev().find(|&s| self.shows(s))
     }
 
     /// Puts focus on an action without a slide (a return to the page).
@@ -370,7 +391,7 @@ impl Detail {
 
     /// Puts focus on a card without a slide (a return to the page). False when there is no such card.
     pub fn focus_card(&mut self, section: usize, column: usize) -> bool {
-        if self.rails.get(section).is_none_or(|r| column >= r.count()) {
+        if !self.is_card(section, column) {
             return false;
         }
         self.remember(section, column, None);
@@ -379,7 +400,15 @@ impl Detail {
         true
     }
 
-    pub fn apply(&mut self, action: Action) -> Move {
+    /// A key, `repeat` while it is held: only a new press tells of the end of the episodes.
+    pub fn press(&mut self, action: Action, repeat: bool) -> Move {
+        match self.apply(action) {
+            Move::Edge(_) if repeat => Move::Nothing,
+            moved => moved,
+        }
+    }
+
+    fn apply(&mut self, action: Action) -> Move {
         use Action::*;
         match (self.zone, action) {
             (_, Back) => Move::Back,
@@ -422,8 +451,9 @@ impl Detail {
                 None => Move::Nothing,
             },
             (Zone::Tabs, Up) => self.up_from(self.row),
-            (Zone::Sections, Left) => moved(self.rails[self.row].step(-1)),
-            (Zone::Sections, Right) => moved(self.rails[self.row].step(1)),
+            (Zone::Tabs, Select) => Move::Tab,
+            (Zone::Sections, Left) => self.along(-1),
+            (Zone::Sections, Right) => self.along(1),
             (Zone::Sections, Select) => Move::Card(self.row, self.rails[self.row].focus()),
             (Zone::Sections, Down) => match self.next_with_cards(self.row + 1, 1) {
                 Some(row) => self.enter(row, true),
@@ -435,6 +465,17 @@ impl Detail {
             }
             (Zone::Sections, Up) => self.up_from(self.row),
             _ => Move::Nothing,
+        }
+    }
+
+    /// One card along the focused row.
+    fn along(&mut self, step: i32) -> Move {
+        if self.rails[self.row].step(step) {
+            Move::Moved
+        } else if self.sections[self.row].tabs > 0 {
+            Move::Edge(step)
+        } else {
+            Move::Nothing
         }
     }
 
@@ -453,15 +494,21 @@ impl Detail {
 
     /// Up from section `row` (its tabs, or its cards when it has none): the section above, else the info box.
     fn up_from(&mut self, row: usize) -> Move {
-        match row
+        let above = row
             .checked_sub(1)
-            .and_then(|from| self.next_with_cards(from, -1))
-        {
-            Some(above) => self.enter(above, false),
-            None if !self.actions.is_empty() => self.go(Zone::Actions),
-            None if self.synopsis => self.go(Zone::Synopsis),
-            None => Move::LeaveUp,
+            .and_then(|from| self.next_with_cards(from, -1));
+        if let Some(above) = above {
+            return self.enter(above, false);
         }
+        let zone = if !self.actions.is_empty() {
+            Zone::Actions
+        } else if self.synopsis {
+            Zone::Synopsis
+        } else {
+            return Move::LeaveUp;
+        };
+        self.row = (0..row).find(|&s| self.shows(s)).unwrap_or(row);
+        self.go(zone)
     }
 
     fn go(&mut self, zone: Zone) -> Move {
@@ -476,6 +523,11 @@ impl Detail {
             .is_some_and(|s| s.count > 0 || s.tabs > 0)
     }
 
+    /// A section on the page: it takes focus, or will.
+    fn shows(&self, section: usize) -> bool {
+        self.has_cards(section) || self.sections.get(section).is_some_and(|s| s.awaited)
+    }
+
     /// The first section with cards from `from` in `step`'s direction.
     fn next_with_cards(&self, from: usize, step: i32) -> Option<usize> {
         let mut at = from as i64;
@@ -487,10 +539,6 @@ impl Detail {
         }
         None
     }
-}
-
-fn moved(yes: bool) -> Move {
-    if yes { Move::Moved } else { Move::Nothing }
 }
 
 #[cfg(test)]
@@ -553,6 +601,40 @@ mod tests {
         assert_eq!(page.card(), Some((1, 0)));
         page.apply(Up);
         assert_eq!(page.card(), Some((0, 7)));
+    }
+
+    #[test]
+    fn select_on_a_season_tab_is_told_and_moves_nothing() {
+        let mut page = page();
+        page.set_sections(&[episodes(), section(12, 168.0)]);
+        page.remember(0, 5, Some(1));
+        page.apply(Down);
+        page.apply(Right);
+        let before = page.clone();
+        assert_eq!(page.tab(), Some((0, 2)));
+        assert_eq!(page.press(Select, false), Move::Tab);
+        assert_eq!(page, before);
+    }
+
+    #[test]
+    fn a_new_press_at_either_end_of_the_episodes_is_told_and_moves_nothing() {
+        let mut page = page();
+        page.set_sections(&[episodes(), section(3, 168.0)]);
+        for (column, key, direction) in [(0, Left, -1), (11, Right, 1)] {
+            assert!(page.focus_card(0, column));
+            let before = page.clone();
+            assert_eq!(page.press(key, false), Move::Edge(direction));
+            // Held on from there, or on the way there: only a press is told.
+            assert_eq!(page.press(key, true), Move::Nothing);
+            assert_eq!(page, before);
+        }
+        // Not between the ends, on the tabs, or in a row without them.
+        assert_eq!(page.press(Left, false), Move::Moved);
+        page.apply(Up);
+        assert_eq!(page.tab(), Some((0, 2)));
+        assert_eq!(page.press(Right, false), Move::Nothing);
+        assert!(page.focus_card(1, 0));
+        assert_eq!(page.press(Left, false), Move::Nothing);
     }
 
     #[test]
@@ -761,6 +843,91 @@ mod tests {
         // The season arrives: focus stays on the tabs.
         page.set_sections(&[episodes(), section(12, 168.0)]);
         assert_eq!(page.tab(), Some((0, 1)));
+    }
+
+    /// The episodes before their seasons are known.
+    fn awaited() -> Section {
+        Section {
+            kind: Some("episodes".to_owned()),
+            slots: 4,
+            height: 180.0,
+            gap: 16.0,
+            awaited: true,
+            ..Section::default()
+        }
+    }
+
+    fn known_episodes() -> Section {
+        Section {
+            kind: Some("episodes".to_owned()),
+            ..episodes()
+        }
+    }
+
+    #[test]
+    fn episodes_still_to_come_show_first_and_up_and_down_pass_them() {
+        let mut page = page();
+        page.set_sections(&[awaited(), named("cast", 12), named("related", 12)]);
+        let shown = |page: &Detail| (0..3).position(|s| page.rest(s).opacity == 1.0);
+        assert_eq!((page.zone(), shown(&page)), (Zone::Actions, Some(0)));
+        assert_eq!(page.apply(Down), Move::Moved);
+        assert_eq!((page.card(), shown(&page)), (Some((1, 0)), Some(1)));
+        page.apply(Down);
+        page.apply(Up);
+        assert_eq!(page.card(), Some((1, 0)));
+        // Up from the first rail that takes focus: the actions, and the page as it was entered.
+        assert_eq!(page.apply(Up), Move::Moved);
+        assert_eq!((page.zone(), shown(&page)), (Zone::Actions, Some(0)));
+        // Nothing to focus there, also when the host asks for it.
+        let before = page.clone();
+        assert!(!page.focus_card(0, 0));
+        assert_eq!(page, before);
+        // Alone on the page.
+        page.set_sections(&[awaited()]);
+        assert_eq!(page.apply(Down), Move::Nothing);
+        assert_eq!(page.zone(), Zone::Actions);
+    }
+
+    #[test]
+    fn focus_stays_where_it_is_when_the_episodes_come() {
+        // On the actions: the episodes show in the place that waited for them.
+        let mut above = page();
+        above.set_sections(&[awaited(), named("cast", 12)]);
+        above.apply(Right);
+        above.apply(Down);
+        above.apply(Up);
+        above.set_sections(&[known_episodes(), named("cast", 12)]);
+        assert_eq!((above.expanded(), above.row()), (Some(1), 0));
+        above.apply(Down);
+        assert_eq!(above.tab(), Some((0, 0)));
+        // On the cast: its card, and the cast is still what shows.
+        let mut below = page();
+        below.set_sections(&[awaited(), named("cast", 12)]);
+        below.apply(Down);
+        (0..3).for_each(|_| assert_eq!(below.apply(Right), Move::Moved));
+        below.set_sections(&[known_episodes(), named("cast", 12)]);
+        assert_eq!((below.card(), below.rest(1).opacity), (Some((1, 3)), 1.0));
+        below.apply(Up);
+        assert_eq!(below.card(), Some((0, 0)));
+        // A title without episodes after all.
+        below.set_sections(&[named("cast", 12)]);
+        assert_eq!(below.zone(), Zone::Actions);
+    }
+
+    #[test]
+    fn a_large_block_after_episodes_still_to_come_sits_under_them() {
+        let mut page = page();
+        page.set_sections(&[awaited(), facts()]);
+        assert_eq!(page.top(1), 196.0);
+        page.apply(Down);
+        assert_eq!(page.card(), Some((1, 0)));
+        // They leave with the page.
+        assert_eq!((page.held(), page.offset()), (Some(0), 196.0 + 242.0));
+        page.apply(Up);
+        assert_eq!(
+            (page.zone(), page.row(), page.offset()),
+            (Zone::Actions, 0, 0.0)
+        );
     }
 
     fn facts() -> Section {

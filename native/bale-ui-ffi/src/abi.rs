@@ -14,6 +14,8 @@ use ui::calendar::{PickerFocus, PickerLevel, PickerMetrics};
 use ui::card::{Badge, BadgePosition, BadgeStyle, Face};
 use ui::card_art::CardArt;
 use ui::detail::Move as DetailMove;
+use ui::detail_loading::LoadingShape;
+use ui::detail_place::FocusPlace;
 use ui::grid::Move;
 #[cfg(feature = "debug-probes")]
 use ui::home_sections::At as SectionsAt;
@@ -41,7 +43,7 @@ use ui::win::calendar_day::{
 use ui::win::calendar_picker::{Picker, PickerCell, Shade};
 use ui::win::detail::{
     self, ActionItem, ActionKind, DetailView, Event as DetailEvent, Page as DetailPage,
-    Section as DetailSection, SectionCard, SectionShape, State as DetailState,
+    SectionCard, State as DetailState,
 };
 use ui::win::grid::{
     self, Control, Event, GridView, Header, Item, Letters, More, Person, PersonItem,
@@ -86,7 +88,7 @@ use windows_numerics::Vector3;
 
 use crate::Reply;
 use crate::art_json::{parse_art, parse_landing_art, parse_title_art};
-use crate::detail_json::{card_mark, season_tab};
+use crate::detail_json::{self, card_mark, event_text};
 use crate::look::parse_look;
 #[cfg(feature = "debug-probes")]
 use crate::reply;
@@ -113,7 +115,7 @@ mod field_abi;
 #[path = "toast_abi.rs"]
 mod toast_abi;
 
-const ABI_VERSION: u32 = 60;
+const ABI_VERSION: u32 = 61;
 
 const OK: i32 = 0;
 const S_FALSE: i32 = 1;
@@ -614,7 +616,7 @@ pub extern "C" fn bale_ui_key(handle: u64, key: i32, is_down: i32, is_repeat: i3
                 Some(moved) => (moved != LandingMove::Nothing, landing_reply(moved)),
                 None => return E_UNEXPECTED,
             },
-            Kind::Detail => match detail::with("key", |view| view.input(action)) {
+            Kind::Detail => match detail::with("key", |view| view.input(action, is_repeat != 0)) {
                 Some(moved) => (
                     moved != DetailMove::Nothing,
                     match moved {
@@ -1467,20 +1469,14 @@ fn deliver_detail(handle: u64, events: Events, event: DetailEvent) {
     }
     let index = |index: usize| i32::try_from(index).unwrap_or(i32::MAX);
     let (kind, first, second, text) = match event {
-        DetailEvent::Card {
-            section,
-            column,
-            id,
-        } => (1, index(section), index(column), id),
+        DetailEvent::Card(card) => (1, card.first, card.second, event_text(&card)),
         DetailEvent::WantPictures(keys) => (2, -1, -1, json!(keys).to_string()),
-        DetailEvent::Focus {
-            first,
-            second,
-            name,
-        } => (3, first, second, name),
+        DetailEvent::Focus(place) => (3, place.first, place.second, event_text(&place)),
         DetailEvent::Action { index: at, kind } => (4, index(at), -1, kind.to_owned()),
         DetailEvent::Synopsis => (5, -1, -1, String::new()),
         DetailEvent::Button => (6, -1, -1, String::new()),
+        DetailEvent::Tab(tab) => (7, tab.second, -1, event_text(&tab)),
+        DetailEvent::Edge(direction) => (8, direction, -1, String::new()),
     };
     events(kind, first, second, text.as_ptr(), text.len());
 }
@@ -1499,8 +1495,8 @@ fn on_detail(handle: u64, what: &str, work: impl FnOnce(&mut DetailView) -> Resu
     })
 }
 
-/// Sets the title's page from UTF-8 JSON (the crate's documentation has its shape); focus on card (`section`,
-/// `column`) when both are 0 or more (a return), else where it was.
+/// Sets the title's page from UTF-8 JSON (the crate's documentation has its shape); focus where that puts it, else on card
+/// (`section`, `column`) when both are 0 or more (a return), else where it was.
 ///
 /// # Safety
 /// `json` points to `json_length` bytes.
@@ -1516,17 +1512,19 @@ pub unsafe extern "C" fn bale_ui_detail_set(
     let Some(json) = (unsafe { text(json, json_length) }) else {
         return E_POINTER;
     };
-    let Some(page) = parse_detail(json) else {
+    let Some((page, focus)) = parse_detail(json) else {
         return E_INVALIDARG;
     };
-    let focus = usize::try_from(section)
-        .ok()
-        .zip(usize::try_from(column).ok());
+    let card = || {
+        let (section, column) = (section.try_into().ok()?, column.try_into().ok()?);
+        Some(FocusPlace::Card { section, column })
+    };
+    let focus = focus.or_else(card);
     on_detail(handle, "page", |view| view.set_page(page, focus))
 }
 
 /// The hero and the action row alone, from the same JSON as [`bale_ui_detail_set`] (its sections ignored): the
-/// sections, their visuals and focus stay (ABI 9).
+/// sections and their visuals stay (ABI 9), and focus, unless the JSON puts it on an action.
 ///
 /// # Safety
 /// `json` points to `json_length` bytes.
@@ -1540,13 +1538,21 @@ pub unsafe extern "C" fn bale_ui_detail_set_top(
     let Some(json) = (unsafe { text(json, json_length) }) else {
         return E_POINTER;
     };
-    let Some(page) = parse_detail(json) else {
+    let Some((page, focus)) = parse_detail(json) else {
         return E_INVALIDARG;
     };
-    on_detail(handle, "top", |view| view.set_top(page.hero, page.actions))
+    // A card's indices would be those of sections that aren't there.
+    let action = match focus {
+        Some(FocusPlace::Action(index)) => Some(index),
+        _ => None,
+    };
+    on_detail(handle, "top", |view| {
+        view.set_top(page.hero, page.actions, action)
+    })
 }
 
-/// What the Detail page shows: 0 its content, 1 its skeleton, 3 the error (`heading`, and `label` on its button).
+/// What the Detail page shows: 0 its content, 1 its skeleton (`heading`: its shape, `series`, `movie` or `none`; empty:
+/// `movie`), 3 the error (`heading`, and `label` on its button).
 ///
 /// # Safety
 /// The texts point to their lengths' bytes, or are null.
@@ -1568,7 +1574,10 @@ pub unsafe extern "C" fn bale_ui_detail_set_state(
     };
     let state = match state {
         0 => DetailState::Content,
-        1 => DetailState::Loading,
+        1 => match LoadingShape::named(&heading) {
+            Some(shape) => DetailState::Loading(shape),
+            None => return E_INVALIDARG,
+        },
         3 => DetailState::Error {
             message: heading,
             button: label,
@@ -1641,7 +1650,8 @@ pub unsafe extern "C" fn bale_ui_detail_action_rect(
     OK
 }
 
-fn parse_detail(json: &str) -> Option<DetailPage> {
+/// A title's page, and where it puts focus.
+fn parse_detail(json: &str) -> Option<(DetailPage, Option<FocusPlace>)> {
     let value: Value = serde_json::from_str(json).ok()?;
     let badges = match value.get("badge_style") {
         None | Some(Value::Null) => None,
@@ -1698,28 +1708,6 @@ fn parse_detail(json: &str) -> Option<DetailPage> {
     let sections = list("sections")?
         .iter()
         .map(|section| {
-            let shape = match section.get("shape").and_then(Value::as_str) {
-                Some("poster") | None => SectionShape::Poster,
-                Some("wide") => SectionShape::Wide,
-                Some("cast") => SectionShape::Cast,
-                Some("facts") => SectionShape::Facts,
-                Some(_) => return None,
-            };
-            let facts = section
-                .get("facts")
-                .and_then(Value::as_array)
-                .map(|facts| {
-                    facts
-                        .iter()
-                        .map(|fact| {
-                            Some((
-                                fact.get("label")?.as_str()?.to_owned(),
-                                fact.get("value")?.as_str()?.to_owned(),
-                            ))
-                        })
-                        .collect::<Option<Vec<_>>>()
-                })
-                .unwrap_or(Some(Vec::new()))?;
             let cards = section
                 .get("cards")
                 .and_then(Value::as_array)
@@ -1754,52 +1742,16 @@ fn parse_detail(json: &str) -> Option<DetailPage> {
                     })
                 })
                 .collect::<Option<Vec<_>>>()?;
-            Some(DetailSection {
-                kind: section
-                    .get("kind")
-                    .and_then(Value::as_str)
-                    .map(str::to_owned),
-                title: section.get("title")?.as_str()?.to_owned(),
-                count: section
-                    .get("count")
-                    .and_then(Value::as_str)
-                    .map(str::to_owned),
-                shape,
-                cards,
-                facts,
-                tabs: section
-                    .get("tabs")
-                    .and_then(Value::as_array)
-                    .map(|tabs| tabs.iter().map(season_tab).collect::<Option<Vec<_>>>())
-                    .unwrap_or(Some(Vec::new()))?,
-                selected: section.get("selected").and_then(Value::as_u64).unwrap_or(0) as usize,
-                remember: section
-                    .get("remember")
-                    .and_then(Value::as_u64)
-                    .map(|c| c as usize),
-                skeletons: (
-                    section
-                        .get("skeletons_before")
-                        .and_then(Value::as_u64)
-                        .unwrap_or(0) as usize,
-                    section
-                        .get("skeletons_after")
-                        .and_then(Value::as_u64)
-                        .unwrap_or(0) as usize,
-                ),
-                remember_slot: section
-                    .get("remember_slot")
-                    .and_then(Value::as_u64)
-                    .map(|c| c as usize),
-            })
+            detail_json::section(section, cards)
         })
         .collect::<Option<Vec<_>>>()?;
-    Some(DetailPage {
+    let page = DetailPage {
         hero,
         actions,
         sections,
         badges,
-    })
+    };
+    Some((page, detail_json::focus(&value)))
 }
 
 fn parse_landing_rows(json: &str) -> Option<(Vec<LandingRow>, Option<BadgeStyle>)> {
@@ -2281,6 +2233,9 @@ fn page_stats(open: &Open) -> Option<Value> {
         return Some(json!({
             "kind": "detail",
             "state": at.state,
+            "loading_shape": at.loading_shape,
+            "loading_section": at.loading_section,
+            "empty_section": at.empty_section,
             "zone": at.zone,
             "action": at.action,
             "section": at.section,

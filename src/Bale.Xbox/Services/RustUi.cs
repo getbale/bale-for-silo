@@ -11,7 +11,7 @@ namespace Bale.Xbox.Services;
 /// </summary>
 internal sealed unsafe partial class RustUi : IDisposable
 {
-    internal const uint ExpectedAbi = 60;
+    internal const uint ExpectedAbi = 61;
     private const string Library = "bale_ui.dll";
 
     /// <summary>What became of a key (the DLL's Reply).</summary>
@@ -119,10 +119,12 @@ internal sealed unsafe partial class RustUi : IDisposable
     /// <summary>What a landing shows (bale_ui_landing_set_state).</summary>
     internal enum LandingState { Content = 0, Loading = 1, Empty = 2, Error = 3 }
 
-    /// <summary>The Detail page's event (the DLL's Detail event kinds), on the UI thread.</summary>
-    internal enum DetailEventKind { Card = 1, WantPictures = 2, Focus = 3, Action = 4, Synopsis = 5, Button = 6 }
+    /// <summary>The Detail page's event (the DLL's Detail event kinds), on the UI thread. Tab: Select on a season tab. Edge: a
+    /// new press Left (-1) or Right (1) at that end of the episodes. No page uses those two yet.</summary>
+    internal enum DetailEventKind { Card = 1, WantPictures = 2, Focus = 3, Action = 4, Synopsis = 5, Button = 6, Tab = 7, Edge = 8 }
 
-    /// <summary>What the Detail page shows (bale_ui_detail_set_state).</summary>
+    /// <summary>What the Detail page shows (bale_ui_detail_set_state). Loading's heading is what its skeleton expects under the
+    /// buttons: "series", "movie" or "none"; without one, a movie.</summary>
     internal enum DetailState { Content = 0, Loading = 1, Error = 3 }
 
     /// <summary>The Settings page's event (the DLL's Settings event kinds), on the UI thread.</summary>
@@ -151,7 +153,7 @@ internal sealed unsafe partial class RustUi : IDisposable
     private ulong _handle;
     private Action<GridEventKind, int, int, string>? _events;
     private Action<LandingEventKind, int, int, string>? _landingEvents;
-    private Action<DetailEventKind, int, int, string>? _detailEvents;
+    private Action<DetailEventKind, int, int, string, RustDetailSubject>? _detailEvents;
     private Action<SettingsEventKind, int, int, string>? _settingsEvents;
     private Action<ProfilesEventKind, int, int, string>? _profilesEvents;
     private Action<SignInEventKind, int, int, string>? _signInEvents;
@@ -215,7 +217,7 @@ internal sealed unsafe partial class RustUi : IDisposable
     /// a call to the DLL. Null (and logged) when it can't.
     /// </summary>
     internal static RustUi? OpenDetail(Windows.UI.Composition.Compositor compositor, Windows.UI.Composition.ContainerVisual container,
-        float width, float height, float scale, Action<DetailEventKind, int, int, string> events)
+        float width, float height, float scale, Action<DetailEventKind, int, int, string, RustDetailSubject> events)
     {
         var page = OpenPage(PageKind.Detail, compositor, container, width, height, scale, null);
         if (page is not null) page._detailEvents = events;
@@ -924,15 +926,16 @@ internal sealed unsafe partial class RustUi : IDisposable
 
     internal void FocusCard(int row, int column) => Check("focus card", bale_ui_landing_focus_card(_handle, row, column));
 
-    /// <summary>The Detail page's title: <see cref="Bale.Core.Browse.RustDetailItems"/>' JSON; focus on card (section,
-    /// column) when both are 0 or more, else where it was.</summary>
-    /// <summary>The hero and the actions alone (ABI 9), from the same JSON; the sections and focus stay.</summary>
+    /// <summary>The hero and the actions alone (ABI 9), from the same JSON; the sections stay, and focus unless the JSON puts
+    /// it on an action.</summary>
     internal void SetDetailTop(string json)
     {
         var bytes = Encoding.UTF8.GetBytes(json);
         fixed (byte* text = bytes) Check("detail top", bale_ui_detail_set_top(_handle, text, (nuint)bytes.Length));
     }
 
+    /// <summary>The Detail page's title: <see cref="Bale.Core.Browse.RustDetailItems"/>' JSON; focus where that puts it, else
+    /// on card (section, column) when both are 0 or more, else where it was.</summary>
     internal void SetDetail(string json, int section = -1, int column = -1)
     {
         var bytes = Encoding.UTF8.GetBytes(json);
@@ -1039,7 +1042,10 @@ internal sealed unsafe partial class RustUi : IDisposable
         try
         {
             var value = length == 0 ? string.Empty : Encoding.UTF8.GetString(text, checked((int)length));
-            Current?._detailEvents?.Invoke((DetailEventKind)kind, first, second, value);
+            var what = (DetailEventKind)kind;
+            var subject = what is DetailEventKind.Card or DetailEventKind.Focus or DetailEventKind.Tab
+                ? RustDetailSubject.Read(value) : RustDetailSubject.None;
+            Current?._detailEvents?.Invoke(what, first, second, value, subject);
         }
         catch (Exception ex)
         {

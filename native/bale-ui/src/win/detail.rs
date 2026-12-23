@@ -20,9 +20,11 @@ use windows_numerics::Vector2;
 mod actions;
 mod cast;
 mod pill;
+mod skeleton;
 mod tabs;
 use actions::ActionRow;
 use cast::{CastCard, cast_card};
+use skeleton::{light, show_placeholders};
 pub(super) use tabs::{TAB_REST, season_pill};
 use tabs::{TabRow, show_tabs};
 
@@ -38,13 +40,17 @@ use super::system::{GpuMemory, Memory, UiThread};
 use super::text::{Font, Text};
 use crate::card::BadgeStyle;
 use crate::card_art::CardArtLook;
-use crate::detail::{Detail, Move, Section as ModelSection, Zone, without_content};
+use crate::detail::{Detail, Move, Zone, without_content};
+use crate::detail_event::Subject;
+use crate::detail_loading::{LoadingShape, episodes, push_placeholders, skeleton, skeleton_screen};
 pub use crate::detail_page::{
     ActionItem, ActionKind, SeasonTab, Section, SectionCard, SectionShape, lead,
 };
 use crate::detail_page::{LogoDecode, LogoWait, focusable_kinds};
+use crate::detail_place::{Drawing, FocusPlace, place_drawing, place_focus};
+use crate::detail_rows::{art_top, card_left, rail_height, slots, tab_height};
 use crate::input::Action;
-use crate::layout::{Layout, Slots, XBOX, color, scale_for, timing};
+use crate::layout::{Layout, XBOX, color, scale_for, timing};
 use crate::log;
 use crate::trueline::{CardParts, Item, Rect, Screen, push_card};
 
@@ -59,9 +65,13 @@ pub struct Page {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum State {
-    Loading,
+    /// The skeleton, in the shape the host expects.
+    Loading(LoadingShape),
     Content,
-    Error { message: String, button: String },
+    Error {
+        message: String,
+        button: String,
+    },
 }
 
 /// What the page tells its host.
@@ -70,24 +80,19 @@ pub enum Event {
     /// An action was chosen (its index and kind).
     Action { index: usize, kind: &'static str },
     /// A card was chosen.
-    Card {
-        section: usize,
-        column: usize,
-        id: String,
-    },
+    Card(Subject),
     /// Select on the synopsis: the host opens its reader (PM-Movie-2).
     Synopsis,
     /// The pictures wanted now, nearest first.
     WantPictures(Vec<String>),
-    /// Focus moved: `first` -2 the synopsis, -1 action `second`, -3 the state's button, -4 season tab `second`, -5
-    /// nothing on the page takes focus (the host's back bar does), else card (first, second).
-    Focus {
-        first: i32,
-        second: i32,
-        name: String,
-    },
+    /// Focus moved.
+    Focus(Subject),
     /// The error's button.
     Button,
+    /// Select on a season tab.
+    Tab(Subject),
+    /// A new press Left (-1) or Right (1) at that end of a row with season tabs.
+    Edge(i32),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -101,6 +106,11 @@ enum Target {
 #[derive(Clone, Debug)]
 pub struct Where {
     pub state: String,
+    /// What the skeleton expects, while there is one.
+    pub loading_shape: Option<&'static str>,
+    /// The section that waits for its episodes, and the one that says it has none.
+    pub loading_section: Option<usize>,
+    pub empty_section: Option<usize>,
     pub zone: String,
     pub action: usize,
     pub section: usize,
@@ -163,8 +173,8 @@ struct SectionView {
     _facts: Vec<Drawn>,
     /// The episodes' season tabs, in place of the heading.
     tabs: Option<TabRow>,
-    /// The skeleton cards' light (PM-Series-6), while there are any.
-    _sweep: Option<windows::UI::Composition::CompositionPropertySet>,
+    /// What a season without episodes says in their place.
+    empty: Option<Drawn>,
 }
 
 struct Scene {
@@ -190,7 +200,8 @@ struct Scene {
     _edges: Vec<EdgeFade>,
     overlay: ContainerVisual,
     _overlay: Vec<Drawn>,
-    sweep: Option<windows::UI::Composition::CompositionPropertySet>,
+    /// The placeholders' light, while there are any: the skeleton's, or a section's.
+    sweep: Option<Sweep>,
     hero_marks: Vec<Mark>,
     logo_marks: Vec<Mark>,
     logo_request: LogoDecode,
@@ -245,14 +256,6 @@ impl Drop for DetailView {
 // The host owns the root through the outgoing fade. Drop the loader and scene normally,
 // leaving the compositor's references intact until the host detaches the root.
 
-fn slots(layout: &Layout, shape: SectionShape) -> &Slots {
-    match shape {
-        SectionShape::Poster | SectionShape::Facts => &layout.poster,
-        SectionShape::Wide => &layout.wide,
-        SectionShape::Cast => &layout.cast,
-    }
-}
-
 /// A section's height from its heading to the end of its captions (cast: the role line too), or of its last fact.
 fn section_height(gfx: &Graphics, layout: &Layout, section: &Section) -> f32 {
     match section.shape {
@@ -264,28 +267,8 @@ fn section_height(gfx: &Graphics, layout: &Layout, section: &Section) -> f32 {
                 .sum();
             layout.heading.line + layout.gap_m + rows
         }
-        SectionShape::Cast => layout.row_height(&layout.cast) + layout.caption.line,
-        shape => {
-            layout.row_height(slots(layout, shape)) - layout.heading_to_art
-                + art_top(layout, section)
-        }
+        _ => rail_height(layout, section),
     }
-}
-
-/// From a section's top to its cards: the heading and the gap M, or the season tabs and the gap M (tokens
-/// `rows.episodes`).
-fn art_top(layout: &Layout, section: &Section) -> f32 {
-    if section.tabs.is_empty() {
-        layout.heading_to_art
-    } else {
-        tab_height(layout) + layout.gap_m
-    }
-}
-
-/// Tokens `tab_height`: 14u.
-fn tab_height(layout: &Layout) -> f32 {
-    let unit = layout.platform.height / 270.0;
-    (14.0 * unit / layout.platform.step + 0.001).floor() * layout.platform.step
 }
 
 /// The Details facts (DetailPage.xaml's Details list, Skyline SkylineDetailFact*): each row a label column (caption,
@@ -372,7 +355,7 @@ impl DetailView {
             ui,
             events,
             page: Page::default(),
-            state: State::Loading,
+            state: State::Loading(LoadingShape::default()),
             model: Detail::new(
                 layout.safe_bottom - layout.first_row_line,
                 layout.first_row_line - layout.logo.top,
@@ -394,15 +377,15 @@ impl DetailView {
         Ok(view)
     }
 
-    /// Handles a key: what it did.
-    pub fn input(&mut self, action: Action) -> Result<Move> {
+    /// Handles a key, `repeat` while it is held: what it did.
+    pub fn input(&mut self, action: Action, repeat: bool) -> Result<Move> {
         if self.state != State::Content {
             if matches!(self.state, State::Error { .. }) && action == Action::Select {
                 self.send(Event::Button);
             }
             return Ok(without_content(action));
         }
-        let moved = self.model.apply(action);
+        let moved = self.model.press(action, repeat);
         match moved {
             Move::Moved => self.refresh(true)?,
             Move::Synopsis => self.send(Event::Synopsis),
@@ -418,65 +401,36 @@ impl DetailView {
                 }
             }
             Move::Card(section, column) => {
-                if let Some(card) = self
-                    .page
-                    .sections
-                    .get(section)
-                    .and_then(|s| s.cards.get(column))
-                {
-                    let id = card.id.clone();
+                if let Some(card) = self.focused().filter(Subject::is_card) {
                     log::write(&format!("detail selected {section}/{column}"));
                     self.pulse(section, column)?;
-                    self.send(Event::Card {
-                        section,
-                        column,
-                        id,
-                    });
+                    self.send(Event::Card(card));
                 }
             }
-            _ => {}
+            Move::Tab => {
+                if let Some(tab) = self.focused() {
+                    self.send(Event::Tab(tab));
+                }
+            }
+            Move::Edge(direction) => self.send(Event::Edge(direction)),
+            Move::Nothing | Move::Back | Move::LeaveUp => {}
         }
         Ok(moved)
     }
 
-    /// The title's page. Focus stays on the button or the card it was on while its button or section is there, wherever
-    /// that stands now; `focus`: a card to put focus on (a return), else none.
-    pub fn set_page(&mut self, page: Page, focus: Option<(usize, usize)>) -> Result<()> {
+    /// The title's page. Focus stays on the button or the card it was on, wherever that stands now ([`place_drawing`]);
+    /// `focus`: where the host puts it instead (a return).
+    pub fn set_page(&mut self, page: Page, focus: Option<FocusPlace>) -> Result<()> {
         let layout = Layout::new(XBOX);
         self.model.set_synopsis(!page.hero.synopsis.is_empty());
         self.model.set_actions(&focusable_kinds(&page.actions));
-        let sections: Vec<ModelSection> = page
-            .sections
-            .iter()
-            .map(|s| ModelSection {
-                kind: s.kind.clone(),
-                slots: if s.shape == SectionShape::Facts {
-                    1
-                } else {
-                    slots(&layout, s.shape).count
-                },
-                count: s.stops(),
-                height: section_height(&self.gfx, &layout, s),
-                gap: layout.gap_l,
-                block: s.shape == SectionShape::Facts,
-                tabs: s.tabs.len(),
-                selected: s.selected,
-                seasons: s
-                    .cards
-                    .iter()
-                    .map(|c| c.season.unwrap_or(s.selected))
-                    .collect(),
-            })
-            .collect();
-        self.model.set_sections(&sections);
-        for (index, s) in page.sections.iter().enumerate() {
-            if let Some(column) = s.remember {
-                self.model.remember(index, column, s.remember_slot);
-            }
-        }
-        if let Some((section, column)) = focus {
-            self.model.focus_card(section, column);
-        }
+        let height = |section: &Section| section_height(&self.gfx, &layout, section);
+        let new = Drawing {
+            actions: &page.actions,
+            sections: &page.sections,
+            focus,
+        };
+        place_drawing(&mut self.model, &layout, &self.page.sections, new, height);
         self.model.settle();
         let first = self.state != State::Content;
         let hero_changed = first || self.page.hero != page.hero;
@@ -495,13 +449,20 @@ impl DetailView {
     }
 
     /// The hero and the action row alone (a series' focused episode: its text and "Play S01E02"), the sections kept as
-    /// they are.
-    pub fn set_top(&mut self, hero: Hero, actions: Vec<ActionItem>) -> Result<()> {
+    /// they are; `focus`: the action the host puts focus on, without a slide.
+    pub fn set_top(
+        &mut self,
+        hero: Hero,
+        actions: Vec<ActionItem>,
+        focus: Option<usize>,
+    ) -> Result<()> {
         if self.state != State::Content {
             return Ok(());
         }
         self.model.set_synopsis(!hero.synopsis.is_empty());
         self.model.set_actions(&focusable_kinds(&actions));
+        let placed = focus
+            .is_some_and(|index| place_focus(&mut self.model, &actions, FocusPlace::Action(index)));
         self.model.settle();
         let text_changed = hero != self.page.hero;
         self.page.hero = hero;
@@ -510,7 +471,7 @@ impl DetailView {
         if text_changed {
             self.show_hero()?;
         }
-        self.refresh(true)
+        self.refresh(!placed)
     }
 
     pub fn set_state(&mut self, state: State) -> Result<()> {
@@ -545,10 +506,8 @@ impl DetailView {
 
     /// Focus on action `index` of the row (the status pill takes none).
     pub fn focus_action(&mut self, index: usize) -> Result<()> {
-        let Some(index) = index.checked_sub(lead(&self.page.actions)) else {
-            return Ok(());
-        };
-        if self.model.focus_action(index) {
+        let place = FocusPlace::Action(index);
+        if place_focus(&mut self.model, &self.page.actions, place) {
             self.refresh(false)?;
         }
         Ok(())
@@ -619,13 +578,20 @@ impl DetailView {
                 .flat_map(|s| s.views.values())
                 .flat_map(|v| v.cards.values())
         };
+        let section = |is: fn(&Section) -> bool| self.page.sections.iter().position(is);
         Where {
             state: match self.state {
-                State::Loading => "loading",
+                State::Loading(_) => "loading",
                 State::Content => "content",
                 State::Error { .. } => "error",
             }
             .to_owned(),
+            loading_shape: match self.state {
+                State::Loading(shape) => Some(shape.name()),
+                _ => None,
+            },
+            loading_section: section(|s| s.awaited),
+            empty_section: section(|s| s.empty.is_some()),
             zone: format!("{:?}", self.model.zone()).to_lowercase(),
             action: self.model.action() + lead(&self.page.actions),
             section: self.model.row(),
@@ -843,85 +809,15 @@ impl DetailView {
         let children = scene.overlay.Children()?;
         children.RemoveAll()?;
         scene._overlay.clear();
-        scene.sweep = None;
         match &self.state {
+            // Sections that still wait keep the light; `realise` puts it out.
             State::Content => {}
-            State::Loading => {
-                // The info box's lines, the action row and the first section, in their final places.
-                let sweep = Sweep::new(gfx, width)?;
-                let line = layout.body.size;
-                let lift = (layout.body.line - line) / 2.0;
-                let left = layout.content_left;
-                let mut shapes = vec![
-                    (
-                        left,
-                        layout.logo.bottom - layout.logo.height() / 2.0,
-                        layout.logo_width / 2.0,
-                        layout.logo.height() / 2.0,
-                        line / 2.0,
-                    ),
-                    (
-                        left,
-                        layout.metadata.top + lift,
-                        layout.synopsis_width / 2.0,
-                        line,
-                        line / 2.0,
-                    ),
-                    (
-                        left,
-                        layout.synopsis.top + lift,
-                        layout.synopsis_width,
-                        line,
-                        line / 2.0,
-                    ),
-                    (
-                        left,
-                        layout.synopsis.top + layout.body.line + lift,
-                        layout.synopsis_width * 0.75,
-                        line,
-                        line / 2.0,
-                    ),
-                    (
-                        left,
-                        layout.details.top + lift,
-                        layout.synopsis_width / 3.0,
-                        line,
-                        line / 2.0,
-                    ),
-                ];
-                let h = layout.button_height;
-                let mut x = left;
-                for w in [h * 3.0, h, h, h] {
-                    shapes.push((x, layout.buttons.top, w, h, h / 2.0));
-                    x += w + layout.gap_s;
-                }
-                let top = layout.first_row_line;
-                let heading = (layout.heading.line - layout.heading.size) / 2.0;
-                shapes.push((
-                    left,
-                    top + heading,
-                    layout.synopsis_width / 3.0,
-                    layout.heading.size,
-                    layout.heading.size / 2.0,
-                ));
-                let cast = layout.cast;
-                for column in 0..cast.count {
-                    let x = cast.left + column as f32 * cast.pitch;
-                    shapes.push((
-                        x,
-                        top + layout.heading_to_art,
-                        cast.width,
-                        cast.height,
-                        cast.radius,
-                    ));
-                }
-                for (x, y, w, h, radius) in shapes {
-                    let tile = sweep.tile(gfx, (px(x), px(y)), (px(w), px(h)), px(radius))?;
-                    children.InsertAtTop(&tile)?;
-                }
-                scene.sweep = Some(sweep.clock);
+            State::Loading(shape) => {
+                let sweep = light(&mut scene.sweep, gfx, width)?;
+                show_placeholders(gfx, &children, sweep, &skeleton(&layout, scale, *shape))?;
             }
             State::Error { message, button } => {
+                scene.sweep = None;
                 scene._overlay = draw_error(
                     gfx,
                     &children,
@@ -1078,7 +974,8 @@ impl DetailView {
             if !scene.views.contains_key(&index) {
                 log::write(&format!("detail row rebuilt {index}"));
                 let tabs = scene.kept_tabs.take_if(|_| !data.tabs.is_empty());
-                let view = section_view(gfx, &layout, scale, data, slots, self.window.0, tabs)?;
+                let sweep = &mut scene.sweep;
+                let view = section_view(gfx, &layout, scale, data, self.window.0, tabs, sweep)?;
                 view.visual.SetOffset(point(
                     0.0,
                     px(layout.first_row_line + self.model.rest(index).y),
@@ -1107,7 +1004,7 @@ impl DetailView {
                         self.page.badges.as_ref(),
                     )?),
                 };
-                let x = px(slots.left + column as f32 * slots.pitch);
+                let x = px(card_left(slots, column as f32));
                 kind.visual().SetOffset(point(x, 0.0))?;
                 view.strip.Children()?.InsertAtTop(kind.visual())?;
                 view.cards.insert(column, kind);
@@ -1115,6 +1012,9 @@ impl DetailView {
             view.rings.raise(&view.strip)?;
         }
         scene.kept_tabs = None;
+        if !self.page.sections.iter().any(Section::has_placeholders) {
+            scene.sweep = None;
+        }
         Ok(())
     }
 
@@ -1183,7 +1083,7 @@ impl DetailView {
                     if let Some(card) = view.focused.and_then(|old| view.cards.get(&old)) {
                         set_card_focus(gfx, motion, card, false)?;
                     }
-                    let at = focused.map(|new| (px(slots.left + new as f32 * slots.pitch), 0.0));
+                    let at = focused.map(|new| (px(card_left(slots, new as f32)), 0.0));
                     view.rings.show(motion, at)?;
                     if let Some(card) = focused.and_then(|new| view.cards.get(&new)) {
                         set_card_focus(gfx, motion, card, true)?;
@@ -1250,44 +1150,28 @@ impl DetailView {
             self.wanted = wanted.clone();
             self.send(Event::WantPictures(wanted));
         }
-        let (focus, name) = match (&self.state, self.model.zone()) {
-            (State::Error { button, .. }, _) => ((-3, 0), button.clone()),
-            (State::Loading, _) => return,
-            (State::Content, Zone::Synopsis) => ((-2, 0), self.page.hero.synopsis.clone()),
-            (State::Content, Zone::Actions) if self.model.actions() > 0 => {
-                let index = self.model.action() + lead(&self.page.actions);
-                let name = self
-                    .page
-                    .actions
-                    .get(index)
-                    .map(|a| a.label.clone())
-                    .unwrap_or_default();
-                ((-1, index as i32), name)
-            }
-            (State::Content, Zone::Tabs) => match self.model.tab() {
-                Some((s, t)) => match self.page.sections[s].tabs.get(t) {
-                    Some(tab) => ((-4, t as i32), tab.accessible_name()),
-                    None => return,
-                },
-                None => return,
-            },
-            (State::Content, Zone::Sections) => match self.model.card() {
-                Some((s, c)) => {
-                    let name = self.page.sections[s].stop_name(c).to_owned();
-                    ((s as i32, c as i32), name)
-                }
-                None => return,
-            },
-            // Nothing on the page takes focus (a status pill alone, no synopsis, no rail): the host's back bar.
-            (State::Content, Zone::Actions) => ((-5, 0), String::new()),
+        let Some(subject) = self.focused() else {
+            return;
         };
-        if self.told != Some(focus) {
-            self.told = Some(focus);
-            self.send(Event::Focus {
-                first: focus.0,
-                second: focus.1,
-                name,
-            });
+        let place = (subject.first, subject.second);
+        if self.told != Some(place) {
+            self.told = Some(place);
+            self.send(Event::Focus(subject));
+        }
+    }
+
+    /// What has focus, for the host: nothing while the page loads.
+    fn focused(&self) -> Option<Subject> {
+        let page = &self.page;
+        match &self.state {
+            State::Error { button, .. } => Some(Subject::button(button)),
+            State::Loading(_) => None,
+            State::Content => Subject::focused(
+                &self.model,
+                &page.hero.synopsis,
+                &page.actions,
+                &page.sections,
+            ),
         }
     }
 
@@ -1558,6 +1442,9 @@ impl DetailView {
         let scene = self.scene.as_ref()?;
         let (layout, scale) = (&scene.layout, scene.scale);
         let size = (self.window.0 / scale, self.window.1 / scale);
+        if let State::Loading(shape) = self.state {
+            return Some(skeleton_screen(layout, scale, size, shape).to_json());
+        }
         let mut screen = Screen::new("Rust detail", layout, size, true);
         let scroll = self.model.offset();
         let at = |px: [f32; 4]| Rect::from_px(px, scale, (0.0, -scroll));
@@ -1609,12 +1496,16 @@ impl DetailView {
                 continue;
             }
             let id = format!("row{index}");
+            let loading = if section.awaited { ", loading" } else { "" };
             screen.push(Item::new(
                 &id,
                 "row",
-                format!("section {}", index + 1),
+                format!("section {}{loading}", index + 1),
                 row_box,
             ));
+            if section.awaited {
+                push_placeholders(&mut screen, &id, &episodes(layout, scale), scale, y);
+            }
             if let Some(tabs) = &view.tabs {
                 let height = tab_height(layout);
                 for (k, (&(x, w), tab)) in tabs.boxes.iter().zip(&section.tabs).enumerate() {
@@ -1630,7 +1521,9 @@ impl DetailView {
                     }
                     screen.push(item);
                 }
-            } else if let Ok(heading) = view.heading.rect() {
+            } else if section.has_heading()
+                && let Ok(heading) = view.heading.rect()
+            {
                 screen.push(
                     Item::new(
                         format!("{id}-heading"),
@@ -1652,6 +1545,14 @@ impl DetailView {
                     )
                     .with("level", format!("{id}-heading"))
                     .with("ink", true),
+                );
+            }
+            if let Some(Ok(empty)) = view.empty.as_ref().map(Drawn::rect) {
+                let rect = Rect::from_px(empty, scale, (0.0, y));
+                screen.push(
+                    Item::new(format!("{id}-empty"), "text", "no episodes", rect)
+                        .with("in", id.as_str())
+                        .with("edge", "left"),
                 );
             }
             if section.shape == SectionShape::Facts {
@@ -1775,17 +1676,19 @@ fn set_card_focus(gfx: &Graphics, motion: &Motion, card: &CardKind, focused: boo
 }
 
 /// A section's heading (with its count after one S gap, body size, tertiary) or its season tabs (`tabs`: the ones it
-/// had), its strip and its rings.
+/// had), its strip and its rings; placeholders for what it waits for, under the page's light, or the text of a season
+/// without episodes.
 fn section_view(
     gfx: &Graphics,
     layout: &Layout,
     scale: f32,
     data: &Section,
-    slots: &Slots,
     window: f32,
     tabs: Option<TabRow>,
+    sweep: &mut Option<Sweep>,
 ) -> Result<SectionView> {
     let px = |epx: f32| (epx * scale).round();
+    let slots = slots(layout, data.shape);
     let visual = gfx.compositor.CreateContainerVisual()?;
     let heading = gfx.text(&Text {
         text: &data.title,
@@ -1798,7 +1701,7 @@ fn section_view(
         spacing: 0.0,
     })?;
     heading.place(px(layout.content_left), 0.0)?;
-    if data.tabs.is_empty() {
+    if data.has_heading() {
         visual.Children()?.InsertAtTop(&heading.visual)?;
     }
     // B.1 "Row headings on Detail": a count when the row holds more cards than its visible slots.
@@ -1840,26 +1743,44 @@ fn section_view(
         Some(tabs)
     };
     let rings = Rings::new(gfx, &strip, layout, scale, slots)?;
+    if data.awaited {
+        let places = episodes(layout, scale);
+        show_placeholders(
+            gfx,
+            &visual.Children()?,
+            light(sweep, gfx, window)?,
+            &places,
+        )?;
+    }
     // PM-Series-6: a season still loading shows skeleton cards at the rail's ends (ui-components Loading), in the
     // card columns before the first card and after the last.
     let (before, after) = data.skeletons;
-    let sweep = if before + after > 0 {
-        let sweep = Sweep::new(gfx, window)?;
-        let count = data.cards.len() as i64;
-        let columns = (-(before as i64)..0).chain(count..count + after as i64);
-        for column in columns {
-            let x = slots.left + column as f32 * slots.pitch;
-            let tile = sweep.tile(
-                gfx,
-                (px(x), 0.0),
-                (px(slots.width), px(slots.height)),
-                px(slots.radius),
-            )?;
-            strip.Children()?.InsertAtBottom(&tile)?;
+    let cards = data.cards.len() as i64;
+    for column in (-(before as i64)..0).chain(cards..cards + after as i64) {
+        let tile = light(sweep, gfx, window)?.tile(
+            gfx,
+            (px(card_left(slots, column as f32)), 0.0),
+            (px(slots.width), px(slots.height)),
+            px(slots.radius),
+        )?;
+        strip.Children()?.InsertAtBottom(&tile)?;
+    }
+    let empty = match &data.empty {
+        Some(text) => {
+            let (left, right) = (px(layout.content_left), px(layout.content_right));
+            let drawn = gfx.text(&one_line(
+                text,
+                Font::Regular,
+                layout.body.size * scale,
+                px(layout.body.line),
+                color::SECONDARY,
+                right - left,
+            ))?;
+            drawn.place(left, px(art_top(layout, data)))?;
+            visual.Children()?.InsertAtTop(&drawn.visual)?;
+            Some(drawn)
         }
-        Some(sweep.clock)
-    } else {
-        None
+        None => None,
     };
     let (glow, facts) = if data.shape == SectionShape::Facts {
         let (glow, hairlines, facts) = facts_block(gfx, layout, scale, &data.facts)?;
@@ -1885,7 +1806,7 @@ fn section_view(
         glow,
         _facts: facts,
         tabs,
-        _sweep: sweep,
+        empty,
     })
 }
 

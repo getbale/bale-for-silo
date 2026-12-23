@@ -44,6 +44,8 @@
     <Compile Include="../../src/Bale.Xbox/Views/BrowseViews.cs" Link="BrowseViews.cs" />
     <Compile Include="../../src/Bale.Xbox/Views/BrowseTileViews.cs" Link="BrowseTileViews.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/ArtworkIdentity.cs" Link="ArtworkIdentity.cs" />
+    <!-- What a title page event is about, against the JSON bale_ui's own tests write. -->
+    <Compile Include="../../src/Bale.Xbox/Services/RustDetailSubject.cs" Link="RustDetailSubject.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/DebugUiMemory.cs" Link="DebugUiMemory.cs" />
     <!-- Xbox's conservative audio snapshot has no UWP/reflection dependency. -->
     <Compile Include="../../src/Bale.Xbox/Services/XboxAudioCapabilities.cs" Link="XboxAudioCapabilities.cs" />

@@ -230,6 +230,8 @@ pub struct SectionCard {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct SeasonTab {
     pub name: String,
+    /// The season's number, by which events name the tab; without one, its index.
+    pub number: Option<i64>,
     pub count: String,
     pub accessible_count: String,
     pub watched: f32,
@@ -264,10 +266,16 @@ pub struct Section {
     /// Skeleton cards before the first card and after the last (PM-Series-6: a neighbouring season still loading);
     /// they take no focus.
     pub skeletons: (usize, usize),
+    /// The episodes of a title whose seasons aren't known yet, without tabs, cards or skeleton cards:
+    /// [`crate::detail_loading::episodes`] stand in their places, and take no focus.
+    pub awaited: bool,
+    /// What a season without episodes says where its cards would start (PM-Series-9): a section with tabs and no cards.
+    pub empty: Option<String>,
 }
 
 /// A late supporting row can move the rows after it. Match each old view at most once,
 /// including its in-flight decodes, only when all the content it draws is still the same.
+/// The place its rail rests in is not drawn: the view moves there.
 pub fn retained_sections(old: &[Section], new: &[Section]) -> Vec<Option<usize>> {
     let mut used = vec![false; new.len()];
     old.iter()
@@ -275,7 +283,7 @@ pub fn retained_sections(old: &[Section], new: &[Section]) -> Vec<Option<usize>>
             let at = new
                 .iter()
                 .enumerate()
-                .position(|(i, next)| !used[i] && section == next)?;
+                .position(|(i, next)| !used[i] && section.draws_like(next))?;
             used[at] = true;
             Some(at)
         })
@@ -283,6 +291,35 @@ pub fn retained_sections(old: &[Section], new: &[Section]) -> Vec<Option<usize>>
 }
 
 impl Section {
+    /// All but the card its rail rests on and that card's slot are the same.
+    fn draws_like(&self, other: &Self) -> bool {
+        let Self {
+            kind,
+            title,
+            count,
+            shape,
+            cards,
+            facts,
+            tabs,
+            selected,
+            remember: _,
+            remember_slot: _,
+            skeletons,
+            awaited,
+            empty,
+        } = self;
+        (kind, title, count, shape) == (&other.kind, &other.title, &other.count, &other.shape)
+            && (tabs, selected, skeletons, awaited, empty)
+                == (
+                    &other.tabs,
+                    &other.selected,
+                    &other.skeletons,
+                    &other.awaited,
+                    &other.empty,
+                )
+            && (cards, facts) == (&other.cards, &other.facts)
+    }
+
     /// Its focus stops: the cards, or the facts block as one.
     pub fn stops(&self) -> usize {
         if self.shape == SectionShape::Facts {
@@ -292,9 +329,19 @@ impl Section {
         }
     }
 
-    /// It is on the page: it has stops, or season tabs (a season still loading).
+    /// It is on the page: it has stops, or season tabs (a season still loading), or waits for them.
     pub fn shown(&self) -> bool {
-        self.stops() > 0 || !self.tabs.is_empty()
+        self.stops() > 0 || !self.tabs.is_empty() || self.awaited
+    }
+
+    /// Its heading shows: season tabs, or what waits for them, stand in its place.
+    pub fn has_heading(&self) -> bool {
+        self.tabs.is_empty() && !self.awaited
+    }
+
+    /// Something of it is still loading, with placeholders where it comes.
+    pub fn has_placeholders(&self) -> bool {
+        self.awaited || self.skeletons != (0, 0)
     }
 
     /// The cards among `columns` (the realised ones): none for the facts block, whose stop is no card.
@@ -386,6 +433,38 @@ mod tests {
     }
 
     #[test]
+    fn a_row_that_differs_in_anything_but_its_place_is_drawn_again() {
+        let old = Section {
+            cards: vec![SectionCard::default(); 3],
+            ..Default::default()
+        };
+        let kept = |change: fn(&mut Section)| {
+            let mut new = old.clone();
+            change(&mut new);
+            retained_sections(std::slice::from_ref(&old), &[new]) == [Some(0)]
+        };
+        assert!(kept(|_| {}));
+        assert!(kept(|s| s.remember = Some(2)));
+        assert!(kept(|s| (s.remember, s.remember_slot) = (Some(2), Some(1))));
+        let changes: [fn(&mut Section); 11] = [
+            |s| s.kind = Some("cast".into()),
+            |s| s.title = "Cast".into(),
+            |s| s.count = Some("3".into()),
+            |s| s.shape = SectionShape::Cast,
+            |s| s.cards[2].id = "id".into(),
+            |s| s.facts = vec![("Studio".into(), "Name".into())],
+            |s| s.tabs = vec![SeasonTab::default()],
+            |s| s.selected = 1,
+            |s| s.skeletons = (0, 8),
+            |s| s.awaited = true,
+            |s| s.empty = Some("No episodes".into()),
+        ];
+        for (k, change) in changes.into_iter().enumerate() {
+            assert!(!kept(change), "change {k}");
+        }
+    }
+
+    #[test]
     fn the_status_pill_is_not_among_the_buttons_that_take_focus() {
         let action = |kind| ActionItem {
             kind,
@@ -417,8 +496,28 @@ mod tests {
             ..Section::default()
         };
         assert_eq!(loading.stops(), 0);
-        assert!(loading.shown());
+        assert!(loading.shown() && !loading.has_heading());
         assert!(!Section::default().shown());
+    }
+
+    #[test]
+    fn episodes_still_to_come_are_on_the_page_without_a_heading_or_a_stop() {
+        let awaited = Section {
+            title: "Episodes".into(),
+            awaited: true,
+            ..Section::default()
+        };
+        assert_eq!(awaited.stops(), 0);
+        assert!(awaited.shown() && !awaited.has_heading() && awaited.has_placeholders());
+        // A neighbouring season on its way has placeholders too; a row that is all there has none.
+        let mut row = Section {
+            cards: vec![SectionCard::default()],
+            skeletons: (0, 8),
+            ..Section::default()
+        };
+        assert!(row.has_placeholders());
+        row.skeletons = (0, 0);
+        assert!(!row.has_placeholders());
     }
 
     #[test]
