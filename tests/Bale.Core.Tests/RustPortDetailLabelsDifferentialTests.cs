@@ -40,8 +40,9 @@ public class RustPortDetailLabelsDifferentialTests
         "mis", "mul", "zxx", "fil", "\u212aor", "İng",
     ];
 
+    // Titles both rules read alike: Rust's newer one keeps the rest of a title that names a codec (audio_title.rs).
     private static readonly string?[] AudioTitles =
-        [null, "", " ", "Commentary", "English", "Dolby AC-3 5.1", "DTS", "a/52", "Auto: odd", " Director ", "cc", "VTT", "Track 1", "FLÁC", "日本語"];
+        [null, "", " ", "Commentary", "English", "Dolby AC-3 5.1", "DTS", "a/52", "Auto: odd", " Director ", "cc", "VTT", "FLÁC", "日本語"];
 
     private static readonly string?[] SubtitleTitles =
     [

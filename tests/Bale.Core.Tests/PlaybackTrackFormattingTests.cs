@@ -60,6 +60,8 @@ public class PlaybackTrackFormattingTests
     {
         var version = new FileVersion { AudioTracks = [new AudioTrack { Title = "Director Commentary" }] };
         Assert.Equal("Director Commentary", PlaybackFormatting.AudioValueLabel(version, 0));
+        version.AudioTracks[0].Title = "Commentary (AC-3)";
+        Assert.Equal("Commentary", PlaybackFormatting.AudioValueLabel(version, 0));
         version.AudioTracks[0].Title = "ATSC A/52 AC-3";
         Assert.Equal("Track 1", PlaybackFormatting.AudioValueLabel(version, 0));
     }

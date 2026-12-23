@@ -3,14 +3,14 @@
 
 use serde::{Deserialize, Serialize};
 
+use super::audio_title::useful_audio_title;
 use super::track_labels::{
     audio_layout, is_forced, is_unplayable_subtitle, meaningful_subtitle_title,
     normalized_audio_codec, normalized_subtitle_codec, numbered_track, title_is_hearing_impaired,
-    useful_audio_title,
 };
 use super::version_labels::{detail_label, join_tokens, short_label};
 use super::{Edition, SelectArgs, playback_editions, select_version, select_version_for};
-use crate::dotnet::{lower, non_empty, ordinal_cmp, ordinal_ignore_case_cmp};
+use crate::dotnet::{eq_ignore_case, lower, non_empty, ordinal_cmp, ordinal_ignore_case_cmp};
 use crate::language::{LanguageNames, subtitle_language_key};
 use crate::models::{AudioTrack, FileVersion, VersionSubtitleTrack};
 use crate::track_preferences::combined_subtitle_selection_indexes;
@@ -221,15 +221,18 @@ fn audio_row(
     preferred: bool,
     names: &LanguageNames,
 ) -> (String, String) {
-    let own_title = useful_audio_title(track.title.as_deref());
+    let own_title = useful_audio_title(track, names);
     let title = names
         .display(track.language.as_deref())
         .or_else(|| own_title.clone())
         .unwrap_or_else(|| numbered_track(ordinal));
+    let layout = audio_layout(track, true);
+    // An own title of "Atmos" says nothing the layout "Atmos" doesn't.
+    let adds = |own: &String| *own != title && !eq_ignore_case(layout.as_deref(), own);
     let detail = join_tokens([
-        own_title.filter(|own| *own != title),
+        own_title.filter(adds),
         normalized_audio_codec(track.codec.as_deref()),
-        audio_layout(track, true),
+        layout,
         badge(track.default == Some(true), "Default"),
         badge(preferred, "Preferred"),
     ]);

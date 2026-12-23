@@ -2,6 +2,7 @@
 //! the decode check Bale's version matching shares with the server, and Dolby Vision detection.
 //! The Detail page's label text is in the submodules.
 
+mod audio_title;
 pub mod auto_subtitle;
 pub mod options;
 pub mod summary;

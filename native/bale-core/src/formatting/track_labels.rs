@@ -2,6 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use super::audio_title::useful_audio_title;
 use super::auto_subtitle::{AutoContext, auto_subtitle_ordinal};
 use crate::dotnet::{contains_ignore_case, is_blank, lower, non_empty, upper};
 use crate::language::LanguageNames;
@@ -84,7 +85,7 @@ pub fn audio_value_label(
     ];
     let tokens = tokens.into_iter().flatten().collect::<Vec<_>>();
     let summary = if tokens.is_empty() {
-        useful_audio_title(track.title.as_deref()).unwrap_or_else(|| numbered_track(ordinal))
+        useful_audio_title(track, names).unwrap_or_else(|| numbered_track(ordinal))
     } else {
         tokens.join(" · ")
     };
@@ -252,19 +253,7 @@ pub(super) fn meaningful_subtitle_title(
     Some(display_title(title))
 }
 
-/// An audio title that isn't a codec name.
-pub(super) fn useful_audio_title(value: Option<&str>) -> Option<String> {
-    const CODEC_TERMS: [&str; 9] = [
-        "atsc", "a/52", "ac-3", "e-ac-3", "eac3", "truehd", "dts", "aac", "flac",
-    ];
-    let title = non_empty(value)?;
-    let names_codec = CODEC_TERMS
-        .iter()
-        .any(|term| contains_ignore_case(Some(title), term));
-    (!names_codec).then(|| display_title(title))
-}
-
-fn display_title(trimmed: &str) -> String {
+pub(super) fn display_title(trimmed: &str) -> String {
     match lower(trimmed).as_str() {
         "sdh" => "SDH",
         "cc" => "CC",
