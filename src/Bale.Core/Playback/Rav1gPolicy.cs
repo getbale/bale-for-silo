@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Bale.Core.Api.Models;
 using Bale.Core.Native;
 
@@ -158,20 +159,25 @@ public static class Rav1gPolicy
         }, BaleCoreJson.Default.Boolean);
 
     /// <summary>
-    /// Whether a resting Home starts rav1g's prewarm, of every pipeline state (owner, 2026-12-22): rav1g would play AV1
-    /// here, and at least one title on Home is AV1. Without one, the Detail page still asks for its own version.
+    /// rav1g's <c>prepare</c> bits for the prewarm a resting Home starts (owner, 2026-12-22), or null to start none: rav1g
+    /// has to play AV1 here and Home to have an AV1 title. Without one, the Detail page still asks for its own version. Every
+    /// pipeline state is prepared; the bits name those to compile first, which <paramref name="title"/> needs.
     /// </summary>
-    /// <param name="codecs">The video codec the server names for each title on Home ("AV1", "H.265"); null where it names none.</param>
-    public static bool PrewarmHome(string selected, bool libraryUsable, bool softwareVideo, IReadOnlyList<string?> codecs) =>
+    /// <param name="title">Home's first AV1 title (<see cref="Browse.LandingRows.Av1Title"/>).</param>
+    /// <param name="displayWidth">As <see cref="PrewarmPrepare"/>'s.</param>
+    public static uint? PrewarmHome(string selected, bool libraryUsable, bool softwareVideo, Av1Title? title,
+        int displayWidth, int displayHeight, bool sdrDisplay) =>
         BaleCoreNative.Call("av1_decoder.prewarm_home", writer =>
         {
             writer.WriteString("selected", selected);
             writer.WriteBoolean("library_usable", libraryUsable);
             writer.WriteBoolean("software_video", softwareVideo);
-            writer.WriteStartArray("codecs");
-            foreach (var codec in codecs) writer.WriteStringValue(codec);
-            writer.WriteEndArray();
-        }, BaleCoreJson.Default.Boolean);
+            writer.WritePropertyName("title");
+            JsonSerializer.Serialize(writer, title, BaleCoreJson.Default.Av1Title);
+            writer.WriteNumber("display_width", displayWidth);
+            writer.WriteNumber("display_height", displayHeight);
+            writer.WriteBoolean("sdr_display", sdrDisplay);
+        }, BaleCoreJson.Default.NullableUInt32);
 
     /// <summary>The stats/where row: which decoder the open actually used, from the engine, the guard's mark and the logs.</summary>
     /// <param name="library">Why rav1g.dll is not usable (<see cref="Rav1gLibraryStatus.Detail"/>); null when it is.</param>

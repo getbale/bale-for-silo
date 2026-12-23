@@ -44,8 +44,8 @@ internal sealed unsafe class BaleCorePage : SafeHandleZeroOrMinusOneIsInvalid
     /// <summary>The cards' original languages, whose names <see cref="PageLandingOptions.LanguageNames"/> takes.</summary>
     public string[] Languages() => Ask("languages", "null"u8, BaleCoreJson.Default.StringArray)!;
 
-    /// <summary>The video codecs of the cards' files as their badges name them, each once.</summary>
-    public string[] Codecs() => Ask("codecs", "null"u8, BaleCoreJson.Default.StringArray)!;
+    /// <summary>The first AV1 title, from the top row on; null when there is none.</summary>
+    public Av1Title? Av1Title() => Ask("av1_title", "null"u8, BaleCoreJson.Default.Av1Title);
 
     /// <summary>The titles whose details the hero may need around this place: the card's and its neighbours', with an episode's series.</summary>
     public string[] Around(int row, int column) => Ask("around",
@@ -270,6 +270,9 @@ public sealed record PageCard(string ContentId, string Type, string Title, strin
 /// <param name="Count">The section's own count, else that of its cards.</param>
 /// <param name="Pictures">Of its first cards, up to three.</param>
 public sealed record LandingRowPreview(string Id, string Title, long Count, Uri[] Pictures);
+
+/// <summary>An AV1 title as the badges of its best file name it ("4K", "HDR10"; <paramref name="Hdr"/> null for SDR).</summary>
+public sealed record Av1Title(string? Resolution, string? Hdr);
 
 /// <param name="Kind">"still", "wide", "logo" or "poster".</param>
 /// <param name="PosterUrl">The poster behind a logo.</param>

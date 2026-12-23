@@ -1,6 +1,6 @@
 //! A landing page (Home, a library's Recommended, For You): its rows and the questions about them.
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -76,6 +76,13 @@ impl<'a> Preview<'a> {
     }
 }
 
+/// An AV1 title as the badges of its best file name it ("4K", "HDR10"; no HDR badge for SDR).
+#[derive(Serialize)]
+struct Av1Title<'a> {
+    resolution: Option<&'a str>,
+    hdr: Option<&'a str>,
+}
+
 #[derive(Debug)]
 pub struct Landing {
     pub rows: Vec<Row>,
@@ -102,7 +109,7 @@ impl Landing {
                 landing_json(&self.rows, &options)
             }),
             "languages" => answer(name, input, |(): ()| self.languages()),
-            "codecs" => answer(name, input, |(): ()| self.codecs()),
+            "av1_title" => answer(name, input, |(): ()| self.av1_title()),
             "around" => answer(name, input, |at: Position| self.around(at)),
             "previews" => answer(name, input, |(): ()| {
                 self.rows.iter().map(Preview::of).collect::<Vec<_>>()
@@ -150,10 +157,19 @@ impl Landing {
             .collect()
     }
 
-    /// The video codecs of the cards' files as their badges name them, each once.
-    fn codecs(&self) -> BTreeSet<&str> {
-        let codec = |card| Some(Card::badge(card, "video_codec")?.label.as_str());
-        self.cards().filter_map(codec).collect()
+    /// The first AV1 title, from the top row on.
+    fn av1_title(&self) -> Option<Av1Title<'_>> {
+        fn label<'a>(card: &'a Card, badge: &str) -> Option<&'a str> {
+            Some(card.badge(badge)?.label.as_str())
+        }
+        let is_av1 = |card: &&Card| {
+            label(card, "video_codec").is_some_and(|codec| codec.eq_ignore_ascii_case("av1"))
+        };
+        let card = self.cards().find(is_av1)?;
+        Some(Av1Title {
+            resolution: label(card, "resolution"),
+            hdr: label(card, "hdr"),
+        })
     }
 
     /// The titles whose details a hero may need next: those of the card at this place and of the two on each side of
