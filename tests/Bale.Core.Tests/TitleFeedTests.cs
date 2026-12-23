@@ -181,13 +181,22 @@ public sealed partial class TitleFeedTests
     }
 
     [Fact]
-    public async Task AStoppedReadSendsNothing()
+    public async Task AStoppedCallSendsNothing()
     {
         using var server = InOrder("{}");
         using var client = SignedIn(server);
         using var cancelled = new CancellationTokenSource();
         cancelled.Cancel();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => client.Detail.LoadAsync("m", cancelled.Token));
+        var (feed, token) = (client.Detail, cancelled.Token);
+        foreach (var call in new Func<Task>[]
+        {
+            () => feed.LoadAsync("m", token), () => feed.SeasonsAsync("m", token), () => feed.EpisodesAsync("m", 1, token),
+            () => feed.IsFavoriteAsync("m", token), () => feed.SetWatchlistAsync("m", true, token),
+            () => feed.SaveTrackChoiceAsync(Movie("m"), File, PlaybackSelectorKind.Audio, null, token),
+        })
+        {
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(call);
+        }
         Assert.Empty(server.Requests);
     }
 }

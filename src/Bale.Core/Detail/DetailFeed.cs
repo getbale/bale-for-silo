@@ -124,37 +124,30 @@ public sealed partial class DetailFeed
     }
 
     public Task SetWatchlistAsync(string contentId, bool on, CancellationToken cancellationToken = default) =>
-        WriteFlagAsync(on ? _api.Api.V2.Watchlist[contentId].PutAsync(cancellationToken: cancellationToken)
-           : _api.Api.V2.Watchlist[contentId].DeleteAsync(cancellationToken: cancellationToken));
+        WriteFlagAsync(contentId, "watchlist", on, cancellationToken);
 
-    /// <summary>Episode lists have no membership flags; read the existing favorite endpoint before opening their menu.</summary>
-    public async Task<bool> IsFavoriteAsync(string contentId, CancellationToken cancellationToken = default)
-    {
-        try
-        {
-            return await _api.Api.V2.Favorites[contentId].GetAsync(cancellationToken: cancellationToken).ConfigureAwait(false) is not null;
-        }
-        catch (Microsoft.Kiota.Abstractions.ApiException ex) when (ex.ResponseStatusCode == 404)
-        {
-            return false;
-        }
-    }
+    /// <summary>Episode lists have no membership flags; this one is read before opening their menu.</summary>
+    public Task<bool> IsFavoriteAsync(string contentId, CancellationToken cancellationToken = default) =>
+        _native.CallAsync("title.favorite", BaleCoreApiJson.Default.Boolean, cancellationToken, json => json.WriteString("id", contentId));
 
     public Task SetFavoriteAsync(string contentId, bool on, CancellationToken cancellationToken = default) =>
-        WriteFlagAsync(on ? _api.Api.V2.Favorites[contentId].PutAsync(cancellationToken: cancellationToken)
-           : _api.Api.V2.Favorites[contentId].DeleteAsync(cancellationToken: cancellationToken));
+        WriteFlagAsync(contentId, "favorite", on, cancellationToken);
 
-    /// <summary>The generated watched/{id} endpoint expands season and series IDs to their episodes.</summary>
+    /// <summary>The server expands season and series IDs to their episodes.</summary>
     public Task SetPlayedAsync(string contentId, bool on, CancellationToken cancellationToken = default) =>
-        WriteFlagAsync(on ? _api.Api.V2.Watched[contentId].PostAsync(cancellationToken: cancellationToken)
-           : _api.Api.V2.Watched[contentId].DeleteAsync(cancellationToken: cancellationToken));
+        WriteFlagAsync(contentId, "watched", on, cancellationToken);
 
     /// <summary>A flag's write; the server may have taken one that failed too, so the cache goes either way.</summary>
-    private async Task WriteFlagAsync(Task write)
+    private async Task WriteFlagAsync(string contentId, string flag, bool on, CancellationToken cancellationToken)
     {
         try
         {
-            await write.ConfigureAwait(false);
+            await _native.RunAsync("title.flag", cancellationToken, json =>
+            {
+                json.WriteString("id", contentId);
+                json.WriteString("flag", flag);
+                json.WriteBoolean("on", on);
+            }).ConfigureAwait(false);
         }
         finally
         {

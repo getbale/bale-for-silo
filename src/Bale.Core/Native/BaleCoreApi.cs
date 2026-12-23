@@ -42,6 +42,11 @@ internal sealed class BaleCoreApi : IDisposable
         Action<Utf8JsonWriter>? arguments = null) =>
         (await CallForPageAsync(name, resultType, cancellationToken, arguments).ConfigureAwait(false)).Result;
 
+    /// <summary>Runs the call <paramref name="name"/>, which has no result.</summary>
+    /// <param name="arguments">Writes the members of the call's argument object.</param>
+    public Task RunAsync(string name, CancellationToken cancellationToken, Action<Utf8JsonWriter> arguments) =>
+        CallAsync(name, BaleCoreApiJson.Default.JsonElement, cancellationToken, arguments);
+
     /// <summary>Runs the call <paramref name="name"/> and reads its result and the page it made, which the caller disposes.</summary>
     /// <param name="arguments">Writes the members of the call's argument object.</param>
     /// <returns>Page: null when the call made none.</returns>

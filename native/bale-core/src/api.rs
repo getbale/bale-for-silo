@@ -125,7 +125,7 @@ impl Api<'_> {
     }
 
     pub fn get_bytes(&self, path: &str, query: &[(&str, &str)]) -> Result<Vec<u8>, ApiError> {
-        self.ask(path, query, None)
+        self.ask("GET", path, query, b"")
     }
 
     /// Reads the answer to a question that is JSON. It must be safe to send twice: a busy server gets it again.
@@ -135,15 +135,25 @@ impl Api<'_> {
         query: &[(&str, &str)],
         body: &[u8],
     ) -> Result<Vec<u8>, ApiError> {
-        self.ask(path, query, Some(body))
+        self.ask("POST", path, query, body)
     }
 
-    /// Without a `body` a GET, with one a POST.
+    /// Writes `body`, which is JSON, or just that `path` is so.
+    pub fn put(&self, path: &str, body: &[u8]) -> Result<(), ApiError> {
+        self.ask("PUT", path, &[], body).map(drop)
+    }
+
+    pub fn delete(&self, path: &str) -> Result<(), ApiError> {
+        self.ask("DELETE", path, &[], b"").map(drop)
+    }
+
+    /// An empty `body` is none.
     fn ask(
         &self,
+        method: &str,
         path: &str,
         query: &[(&str, &str)],
-        body: Option<&[u8]>,
+        body: &[u8],
     ) -> Result<Vec<u8>, ApiError> {
         let mut url = format!("{}{path}", self.server);
         for (index, (name, value)) in query.iter().enumerate() {
@@ -155,7 +165,7 @@ impl Api<'_> {
         let deadline = Instant::now() + REQUEST_LIMIT;
         let mut attempt = 0;
         loop {
-            let (response, same_server) = self.follow(&url, body, attempt, deadline)?;
+            let (response, same_server) = self.follow(method, &url, body, attempt, deadline)?;
             let status = response.status;
             if (200..300).contains(&status) {
                 return Ok(response.body);
@@ -183,8 +193,9 @@ impl Api<'_> {
     /// The answer at the end of the redirects, and whether it is still the server's own.
     fn follow(
         &self,
+        mut method: &str,
         url: &str,
-        mut body: Option<&[u8]>,
+        mut body: &[u8],
         attempt: u32,
         deadline: Instant,
     ) -> Result<(Response, bool), ApiError> {
@@ -200,7 +211,7 @@ impl Api<'_> {
                 headers.retain(|(name, _)| name.eq_ignore_ascii_case("user-agent"));
             }
             headers.push(("Accept".into(), "application/json".into()));
-            if body.is_some() {
+            if !body.is_empty() {
                 headers.push(("Content-Type".into(), "application/json".into()));
             }
             if attempt > 0 {
@@ -208,7 +219,7 @@ impl Api<'_> {
             }
             let left = deadline.saturating_duration_since(Instant::now());
             let request = Request {
-                method: if body.is_some() { "POST" } else { "GET" }.into(),
+                method: method.into(),
                 url: url.clone(),
                 headers,
                 timeout_ms: left.as_millis() as u64,
@@ -216,8 +227,7 @@ impl Api<'_> {
                 truncate: false,
                 speed_test: None,
             };
-            let answer =
-                http_request::execute(request, body.unwrap_or_default(), &self.stop.stopped);
+            let answer = http_request::execute(request, body, &self.stop.stopped);
             let response = answer.map_err(|failure| match failure {
                 Failure::Cancelled => ApiError::Stopped,
                 failure => ApiError::NoAnswer(failure),
@@ -232,11 +242,12 @@ impl Api<'_> {
             if url.starts_with("https:") && !target.starts_with("https:") {
                 return Err(ApiError::NoAnswer(Failure::Other));
             }
-            if matches!(response.status, 301..=303) {
-                body = None;
+            // As .NET does it: "see other" is always read, and only a POST that moved becomes a read too.
+            if response.status == 303 || matches!(response.status, 301 | 302) && method == "POST" {
+                (method, body) = ("GET", b"");
             }
             same_server &= is_same_server(&url, &target);
-            if !same_server && body.is_some() {
+            if !same_server && !body.is_empty() {
                 return Err(ApiError::NoAnswer(Failure::Other));
             }
             url = target;
@@ -465,6 +476,53 @@ mod tests {
             Err(ApiError::NoAnswer(Failure::Other))
         ));
         assert!(other.requests().is_empty());
+    }
+
+    #[test]
+    fn a_write_keeps_its_method_and_says_only_what_it_has() {
+        let server = TestServer::start(|request| {
+            let retried = sent(request, "retry-attempt").is_some();
+            match request.path() {
+                "/busy" if !retried => reply(503, &[("Retry-After", "0")], json!({})),
+                "/moved" => reply(302, &[("Location", "/here")], json!({})),
+                "/seen" => reply(303, &[("Location", "/here")], json!({})),
+                "/gone" => reply(404, &[], json!({ "title": "Not found" })),
+                _ => Reply::status(204),
+            }
+        });
+        let stop = Stop::default();
+        let api = Api {
+            server: &server.base,
+            headers: &login(),
+            stop: &stop,
+        };
+        for body in ["", r#"{"a":1}"#] {
+            for (path, last) in [
+                ("/set", ("PUT", body)),
+                ("/busy", ("PUT", body)),
+                ("/moved", ("PUT", body)),
+                ("/seen", ("GET", "")),
+            ] {
+                api.put(path, body.as_bytes()).unwrap();
+                let requests = server.requests();
+                let request = requests.last().unwrap();
+                assert_eq!(
+                    (&*request.method, &*request.body),
+                    (last.0, last.1.as_bytes()),
+                    "{path}"
+                );
+                let has_type = sent(request, "content-type").is_some();
+                assert_eq!(has_type, !last.1.is_empty(), "{path}");
+            }
+        }
+        for path in ["/set", "/moved"] {
+            api.delete(path).unwrap();
+            let requests = server.requests();
+            let request = requests.last().unwrap();
+            assert_eq!((&*request.method, &*request.body), ("DELETE", &b""[..]));
+        }
+        let refused = api.delete("/gone");
+        assert!(matches!(refused, Err(ApiError::Refused(refusal)) if refusal.status == 404));
     }
 
     #[test]

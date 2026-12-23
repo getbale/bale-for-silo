@@ -118,6 +118,9 @@ fn run(session: &ApiSession, start: &Start, stop: &Stop) -> Result<Answer, Faile
         }
         "title.seasons" => plain(&title_calls::seasons(api, &arguments(start)?)?),
         "title.episodes" => plain(&title_calls::episodes(api, &arguments(start)?)?),
+        "title.favorite" => plain(&title_calls::is_favorite(api, &arguments(start)?)?),
+        "title.flag" => plain(&title_calls::set_flag(api, &arguments(start)?)?),
+        "title.track_choice" => plain(&title_calls::choose_track(api, &arguments(start)?)?),
         name => Err(broken(format!("unknown call {name}"))),
     }
 }

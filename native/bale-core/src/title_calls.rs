@@ -1,6 +1,7 @@
-//! What a title's page reads, as calls of `abi_api.rs` (`DetailFeed`).
+//! What a title's page reads and changes, as calls of `abi_api.rs` (`DetailFeed`).
 
 mod episodes;
+mod writes;
 
 use serde::Deserialize;
 
@@ -8,6 +9,7 @@ use crate::api::{Api, ApiError, encoded};
 use crate::catalog::title::Title;
 
 pub use episodes::{episodes, seasons};
+pub use writes::{choose_track, is_favorite, set_flag};
 
 // Device pixels on a 1080p TV: the 325-wide logo, 100 dp cast photos, 180 dp stills.
 const LOGO_WIDTH: &str = "650";
