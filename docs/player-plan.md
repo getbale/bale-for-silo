@@ -2715,9 +2715,12 @@ matching counts the same entries, so a 4K display now prefers a 4K AV1 version w
   the lowest priority and raise only the states a stream waits for. Measured on a Series X (2026-12-22): 2 UI calls over
   33 ms during the build, none over 100 (alpha.2: 21 and 1); a key press takes 177 ms at the 95th percentile (174
   without a build, alpha.2 336); an HD film opened as the build starts opens as fast as without one, a 4K AV1 film in
-  7.5-8.0 s instead of 4.2-5.0 (alpha.2 8.8). **Second trigger: the Detail page**, for a title Home
-  doesn't show or one opened before Home rested,
-  when it shows a playable item whose selected or Auto version (the readout's `PlaybackFormatting.SelectDisplayVersion`)
+  7.5-8.0 s instead of 4.2-5.0 (alpha.2 8.8). The prepare bits below, without `RAV1G_PREPARE_ONLY`, name the states Home's
+  first AV1 title needs; rav1g builds those first from 0.9.0-alpha.5 on, earlier ones ignore them. Measured with its
+  candidate the same day, on a film whose decoder asks 3 s into the build: a 1080p SDR one waits 0.55-0.63 s (without the
+  bits 1.8), a 4K HDR10 one 0.95-0.99 s (without 2.0, alpha.4 3.1), and no frame is missed while the rest builds.
+  **Second trigger: the Detail page**, for a title Home doesn't show or one opened before Home rested, when it shows a
+  playable item whose selected or Auto version (the readout's `PlaybackFormatting.SelectDisplayVersion`)
   will play on rav1g. `Rav1gPolicy.PrewarmCandidate` (Rust `av1_decoder::prewarm_candidate`) decides it as a playback's
   claims and route would: the decoder is rav1g, software AV1 is claimed (a measured console), rav1g.dll is usable (the
   library check, awaited on the pool) and the AV1 claims admit the version (`formatting::decodes` over dav1d's 1080p60
