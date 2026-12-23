@@ -1,8 +1,13 @@
 //! The Detail page's content, platform-neutral: its actions, its sections and their focus stops.
 
+#[cfg(any(windows, test))]
+use std::time::{Duration, Instant};
+
 use crate::card::Face;
 use crate::card_art::CardArt;
 use crate::icon::Icon;
+#[cfg(any(windows, test))]
+use crate::layout::timing;
 
 /// The host redelivers the hero files whenever a rail's wanted window changes.
 /// A failed logo stays settled until the hero changes or the scene is rebuilt.
@@ -35,6 +40,39 @@ impl LogoDecode {
             *self = Self::Failed(key);
         }
         true
+    }
+}
+
+/// The wait for the title's logo (ui-pages.md B.1 "Title slot on Detail"). It belongs to the logo: the page is set
+/// several times while its rows arrive.
+#[cfg(any(windows, test))]
+#[derive(Default)]
+pub(crate) struct LogoWait(Option<(String, Instant)>);
+
+#[cfg(any(windows, test))]
+impl LogoWait {
+    const LENGTH: Duration = Duration::from_millis(timing::LOGO_WAIT);
+
+    /// The page shows its content with `logo` (none: a title without one, or no content). True when that starts a wait.
+    pub fn begin(&mut self, logo: Option<&str>, now: Instant) -> bool {
+        if self.0.as_ref().map(|(key, _)| key.as_str()) == logo {
+            return false;
+        }
+        self.0 = logo.map(|key| (key.to_owned(), now));
+        self.0.is_some()
+    }
+
+    /// What is left of the wait.
+    pub fn left(&self, now: Instant) -> Duration {
+        self.0.as_ref().map_or(Duration::ZERO, |(_, since)| {
+            Self::LENGTH.saturating_sub(now.saturating_duration_since(*since))
+        })
+    }
+
+    /// Whether the slot shows the title as text: there is no logo, it is `lost` (it can't be had or read), or the wait
+    /// is over and it still isn't `shown`.
+    pub fn wants_text(&self, shown: bool, lost: bool, now: Instant) -> bool {
+        !shown && (lost || self.left(now).is_zero())
     }
 }
 
@@ -291,6 +329,43 @@ mod tests {
         logo = LogoDecode::Pending(3, "old".into());
         assert!(!logo.finish(3, Some("new"), false));
         assert!(matches!(logo, LogoDecode::Idle));
+    }
+
+    #[test]
+    fn a_slow_logo_gives_way_to_the_title_after_the_wait_and_a_quick_one_never_does() {
+        let start = Instant::now();
+        let at = |ms| start + Duration::from_millis(ms);
+        let mut wait = LogoWait::default();
+        // A title without a logo.
+        assert!(!wait.begin(None, start));
+        assert!(wait.wants_text(false, false, start));
+        assert!(wait.begin(Some("logo"), start));
+        assert!(!wait.wants_text(false, false, at(699)));
+        assert_eq!(wait.left(at(699)), Duration::from_millis(1));
+        assert!(wait.wants_text(false, false, at(700)));
+        // Decoded in time or late, the logo is what shows; one that can't be had doesn't wait.
+        assert!(!wait.wants_text(true, false, at(10)));
+        assert!(!wait.wants_text(true, false, at(900)));
+        assert!(wait.wants_text(false, true, at(10)));
+    }
+
+    #[test]
+    fn the_wait_is_the_logos_own() {
+        let start = Instant::now();
+        let at = |ms| start + Duration::from_millis(ms);
+        let mut wait = LogoWait::default();
+        assert!(wait.begin(Some("first"), start));
+        // The page set again with its next rows: the same wait goes on.
+        assert!(!wait.begin(Some("first"), at(600)));
+        assert!(wait.wants_text(false, false, at(700)));
+        // Another logo has its own.
+        assert!(wait.begin(Some("second"), at(800)));
+        assert!(!wait.wants_text(false, false, at(1499)));
+        assert!(wait.wants_text(false, false, at(1500)));
+        // An error ends it; Retry with the same title waits again.
+        assert!(!wait.begin(None, at(1600)));
+        assert!(wait.begin(Some("second"), at(2000)));
+        assert!(!wait.wants_text(false, false, at(2699)));
     }
 
     #[test]

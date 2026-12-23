@@ -428,6 +428,8 @@ pub mod timing {
     pub const BAR: u64 = 150;
     /// Backdrop crossfade (today's Bale, MaskedArt.Fade).
     pub const BACKDROP: u64 = 500;
+    /// TM-18: wait for a slow logo on Detail before the title shows as text.
+    pub const LOGO_WAIT: u64 = 700;
 }
 
 /// The accent a page draws with: the host's colour once it has sent one, [`color::ACCENT_FALLBACK`] before.

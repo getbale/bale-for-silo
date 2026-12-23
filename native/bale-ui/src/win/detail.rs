@@ -7,7 +7,10 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
+use windows::Foundation::TypedEventHandler;
+use windows::System::{DispatcherQueue, DispatcherQueueTimer};
 use windows::UI::Composition::{
     CompositionScopedBatch, Compositor, ContainerVisual, InsetClip, Visual,
 };
@@ -39,7 +42,7 @@ use crate::detail::{Detail, Move, Section as ModelSection, Zone, without_content
 pub use crate::detail_page::{
     ActionItem, ActionKind, SeasonTab, Section, SectionCard, SectionShape, lead,
 };
-use crate::detail_page::{LogoDecode, focusable_kinds};
+use crate::detail_page::{LogoDecode, LogoWait, focusable_kinds};
 use crate::input::Action;
 use crate::layout::{Layout, Slots, XBOX, color, scale_for, timing};
 use crate::log;
@@ -191,6 +194,7 @@ struct Scene {
     hero_marks: Vec<Mark>,
     logo_marks: Vec<Mark>,
     logo_request: LogoDecode,
+    logo_wait: LogoWait,
     backdrop_request: Option<(u64, String)>,
 }
 
@@ -224,10 +228,19 @@ pub struct DetailView {
     told: Option<(i32, i32)>,
     // The token lives exactly as long as the current slide, even across page replacement.
     move_batch: Option<(CompositionScopedBatch, Arc<()>)>,
+    /// Ends [`Scene::logo_wait`].
+    logo_timer: DispatcherQueueTimer,
     rebuilding: bool,
 }
 
 super::slot::page_slot!(DetailView);
+
+impl Drop for DetailView {
+    fn drop(&mut self) {
+        // The outgoing slot still owns the visual tree until the end of the page fade.
+        let _ = self.logo_timer.Stop();
+    }
+}
 
 // The host owns the root through the outgoing fade. Drop the loader and scene normally,
 // leaving the compositor's references intact until the host detaches the root.
@@ -336,6 +349,12 @@ impl DetailView {
         ui: UiThread,
         events: Arc<dyn Fn(Event) + Send + Sync>,
     ) -> Result<Self> {
+        let logo_timer = DispatcherQueue::GetForCurrentThread()?.CreateTimer()?;
+        logo_timer.SetIsRepeating(false)?;
+        logo_timer.Tick(&TypedEventHandler::new(|_, _| {
+            with("logo wait", DetailView::logo_waited);
+            Ok(())
+        }))?;
         let notify = ui.clone();
         let loader = Loader::new(move || {
             notify.post_idle(|| {
@@ -368,6 +387,7 @@ impl DetailView {
             wanted: Vec::new(),
             told: None,
             move_batch: None,
+            logo_timer,
             rebuilding: false,
         };
         view.build()?;
@@ -803,6 +823,7 @@ impl DetailView {
             hero_marks: Vec::new(),
             logo_marks: Vec::new(),
             logo_request: LogoDecode::Idle,
+            logo_wait: LogoWait::default(),
             backdrop_request: None,
         });
         self.show_overlay()?;
@@ -954,12 +975,21 @@ impl DetailView {
         };
         let (layout, scale) = (scene.layout, scene.scale);
         let hero = &self.page.hero;
-        // The logo slot: the logo once decoded; the title while there is none or it failed.
+        let content = self.state == State::Content;
+        let now = Instant::now();
+        if scene
+            .logo_wait
+            .begin(hero.logo.as_deref().filter(|_| content), now)
+        {
+            restart(&self.logo_timer, scene.logo_wait.left(now))?;
+        }
+        // The logo slot: the logo once decoded; the title while there is none, it failed or it is slow.
         let failed = hero.logo.as_ref().is_some_and(|key| {
             matches!(self.files.get(key), Some(None))
                 || matches!(&scene.logo_request, LogoDecode::Failed(k) if k == key)
         });
-        let wants_title = self.state == State::Content && (hero.logo.is_none() || failed);
+        let shown = hero.logo.is_some() && scene.logo_shown.as_ref() == Some(&hero.logo);
+        let wants_title = content && scene.logo_wait.wants_text(shown, failed, now);
         let showing_title = scene.logo_shown == Some(None);
         if wants_title && !showing_title {
             let mut marks = Vec::new();
@@ -984,6 +1014,18 @@ impl DetailView {
             scene.logo_shown = None;
         }
         Ok(())
+    }
+
+    /// The wait for the logo is over, unless the tick is early or from before another logo.
+    fn logo_waited(&mut self) -> Result<()> {
+        let left = self
+            .scene
+            .as_ref()
+            .map_or(Duration::ZERO, |scene| scene.logo_wait.left(Instant::now()));
+        if left.is_zero() {
+            return self.show_logo_slot();
+        }
+        restart(&self.logo_timer, left)
     }
 
     /// The synopsis while it has focus: a soft highlight behind it (as DetailPage's synopsis button).
@@ -1696,6 +1738,12 @@ impl DetailView {
         }
         Some(screen.to_json())
     }
+}
+
+fn restart(timer: &DispatcherQueueTimer, after: Duration) -> Result<()> {
+    timer.Stop()?;
+    timer.SetInterval(after.into())?;
+    timer.Start()
 }
 
 /// One line of text, cut to `max_width`.
