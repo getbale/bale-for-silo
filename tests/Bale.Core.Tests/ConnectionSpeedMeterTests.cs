@@ -28,7 +28,6 @@ public class ConnectionSpeedMeterTests
         Assert.Equal(ConnectionSpeedMeter.AccurateBytes, c.GetProperty("ACCURATE_PROBE_BYTES").GetInt64());
         Assert.Equal(new ConnectionSpeedMeter(ConnectionSpeedTestMode.Quick, null).LimitMs, c.GetProperty("QUICK_PROBE_MAX_MS").GetInt32());
         Assert.Equal(new ConnectionSpeedMeter(ConnectionSpeedTestMode.Accurate, null).LimitMs, c.GetProperty("ACCURATE_PROBE_MAX_MS").GetInt32());
-        Assert.Equal(ConnectionSpeedMeter.FirstByteTimeout.TotalMilliseconds, c.GetProperty("PROBE_FIRST_BYTE_DEADLINE_MS").GetInt32());
         Assert.Equal(ConnectionSpeedMeter.MinKbps, c.GetProperty("MIN_PROBE_KBPS").GetInt32());
         Assert.Equal(ConnectionSpeedMeter.MaxKbps, c.GetProperty("MAX_PROBE_KBPS").GetInt32());
     }

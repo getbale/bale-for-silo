@@ -1,6 +1,5 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using Microsoft.Kiota.Http.HttpClientLibrary.Middleware.Options;
 
 namespace Bale.Core.Playback;
 
@@ -81,15 +80,7 @@ public sealed partial class PlaybackClient
         var scope = _captureScope();
         try
         {
-            using var request = Request(HttpMethod.Post, new Uri(Server, "/api/v2/playback/route-events"), scope);
-            // A 429 means drop (PlaybackRouteEventBody): never let the retry handler resend it.
-            request.Options.Set(new HttpRequestOptionsKey<RetryHandlerOption>(typeof(RetryHandlerOption).FullName!),
-                new RetryHandlerOption { MaxRetry = 0 });
-            request.Content = new ByteArrayContent(PlaybackRouteEvents.Serialize(routeEvent));
-            request.Content.Headers.ContentType = new("application/json");
-            using var response = await _http.SendAsync(request, cancellationToken).ConfigureAwait(false);
-            scope.Request.CheckCurrent();
-            return response.IsSuccessStatusCode;
+            return await TellAsync("playback.route_event", PlaybackRouteEvents.Serialize(routeEvent), scope, cancellationToken).ConfigureAwait(false) is null;
         }
         catch (Exception ex) when (ex is HttpRequestException or IOException or OperationCanceledException && !cancellationToken.IsCancellationRequested)
         {

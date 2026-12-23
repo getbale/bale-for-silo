@@ -331,8 +331,32 @@ internal sealed class PlaybackClientReference
         var markers = await _api.Api.V2.Markers.Files[fileId].GetAsync(config => config.Options.Add(scope.Request), cancellationToken)
             .ConfigureAwait(false);
         scope.Request.CheckCurrent();
-        return markers is null ? throw new InvalidDataException("The server returned no markers.") : MarkerTimeline.From(markers);
+        return markers is null ? throw new InvalidDataException("The server returned no markers.") : Timeline(markers);
     }
+
+    /// <summary>
+    /// The file's effective markers (getFileMarkers): every occurrence from <c>marker_segments</c>; the singular fields
+    /// stand in only when a server leaves the list out.
+    /// </summary>
+    private static MarkerTimeline Timeline(FileMarkers markers)
+    {
+        var segments = markers.MarkerSegments?
+            .Where(segment => segment.Kind is not null && segment.StartSeconds is not null && segment.EndSeconds is not null)
+            .Select(segment => (Kind(segment.Kind!.Value), segment.StartSeconds!.Value, segment.EndSeconds!.Value))
+            .ToList();
+        return MarkerTimeline.Resolve(segments, Range(markers.Intro), Range(markers.Credits), Range(markers.Recap), Range(markers.Preview));
+    }
+
+    private static MarkerRange? Range(MarkerSegment? segment) =>
+        segment is { StartSeconds: { } start, EndSeconds: { } end } ? new MarkerRange(start, end) : null;
+
+    private static MarkerKind Kind(MarkerOccurrence_kind kind) => kind switch
+    {
+        MarkerOccurrence_kind.Intro => MarkerKind.Intro,
+        MarkerOccurrence_kind.Credits => MarkerKind.Credits,
+        MarkerOccurrence_kind.Recap => MarkerKind.Recap,
+        _ => MarkerKind.Preview,
+    };
 
     /// <summary>
     /// Posts one route event. Best effort: a failure is reported, never thrown for network or HTTP errors, and nothing

@@ -11,7 +11,7 @@ use crate::http_request::{self, Request};
 use crate::speed_test::SpeedTest;
 
 /// A probe that sends nothing for so long measures nothing.
-const FIRST_BYTE_MS: u64 = 10_000;
+pub(super) const FIRST_BYTE_MS: u64 = 10_000;
 
 /// What the server knows of this connection, in its own words: C# reads them strictly (`ConnectionStateV2`).
 pub fn state(api: Api) -> Result<Box<RawValue>, ApiError> {

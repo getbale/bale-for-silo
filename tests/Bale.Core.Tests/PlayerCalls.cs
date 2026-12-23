@@ -20,6 +20,13 @@ internal interface IPlayerCalls
     Task<object?> ReplanAsync(string sessionId, PlaybackReplanRequestV3 request);
     Task<object?> ProgressAsync(string sessionId, PlaybackProgressV2 sample);
     Task<object?> StopAsync(string sessionId, PlaybackStopV2 stop);
+    Task<MarkerTimeline> MarkersAsync(string fileId);
+    Task<ConnectionStateV2?> ConnectionAsync();
+    /// <param name="probe">Its path on the server.</param>
+    Task<ConnectionSpeedTestOutcome> SpeedTestAsync(string probe, ConnectionSpeedTestMode mode, int? targetKbps);
+    Task<ConnectionSpeedReport> ReportSpeedAsync(ConnectionProbeReportV2 report);
+    Task<bool> ResetLimitAsync();
+    Task<bool> ReportRouteAsync(PlaybackRouteEventV2 routeEvent);
 }
 
 /// <param name="scope">Whose play it is, for the calls that a reporter makes.</param>
@@ -35,6 +42,16 @@ internal sealed class PlayerCalls(PlaybackClient player, Func<PlaybackRequestSco
     public async Task<object?> ProgressAsync(string sessionId, PlaybackProgressV2 sample) =>
         PlayerJson.Of(await player.ProgressAsync(sessionId, sample, scope(), default));
     public async Task<object?> StopAsync(string sessionId, PlaybackStopV2 stop) => PlayerJson.Of(await player.StopAsync(sessionId, stop, scope(), default));
+    public Task<MarkerTimeline> MarkersAsync(string fileId) => player.FileMarkersAsync(fileId);
+    public Task<ConnectionStateV2?> ConnectionAsync() => player.RefreshConnectionAsync();
+    public Task<ConnectionSpeedTestOutcome> SpeedTestAsync(string probe, ConnectionSpeedTestMode mode, int? targetKbps) =>
+        player.RunSpeedTestAsync(Schedule(player.Server, probe, targetKbps), mode, default);
+    public Task<ConnectionSpeedReport> ReportSpeedAsync(ConnectionProbeReportV2 report) => player.ReportSpeedTestAsync(report, default);
+    public Task<bool> ResetLimitAsync() => player.ResetLearnedLimitAsync(default);
+    public Task<bool> ReportRouteAsync(PlaybackRouteEventV2 routeEvent) => player.ReportRouteEventAsync(routeEvent);
+
+    public static ConnectionSpeedSchedule Schedule(Uri server, string probe, int? targetKbps) =>
+        new(new Uri(server, probe), targetKbps, true, TimeSpan.FromDays(7));
 
     /// <summary>As a reporter captures it: the acting profile, for as long as it is that.</summary>
     public static PlaybackRequestScope Scope(Func<string?> acting, string? proof)
@@ -56,6 +73,13 @@ internal sealed class PlayerCallsReference(PlaybackClientReference player, Func<
     public async Task<object?> ProgressAsync(string sessionId, PlaybackProgressV2 sample) =>
         PlayerJson.Of(await player.ProgressAsync(sessionId, sample, scope(), default));
     public async Task<object?> StopAsync(string sessionId, PlaybackStopV2 stop) => PlayerJson.Of(await player.StopAsync(sessionId, stop, scope(), default));
+    public Task<MarkerTimeline> MarkersAsync(string fileId) => player.FileMarkersAsync(fileId);
+    public Task<ConnectionStateV2?> ConnectionAsync() => player.RefreshConnectionAsync();
+    public Task<ConnectionSpeedTestOutcome> SpeedTestAsync(string probe, ConnectionSpeedTestMode mode, int? targetKbps) =>
+        player.RunSpeedTestAsync(PlayerCalls.Schedule(player.Server, probe, targetKbps), mode, default);
+    public Task<ConnectionSpeedReport> ReportSpeedAsync(ConnectionProbeReportV2 report) => player.ReportSpeedTestAsync(report, default);
+    public Task<bool> ResetLimitAsync() => player.ResetLearnedLimitAsync(default);
+    public Task<bool> ReportRouteAsync(PlaybackRouteEventV2 routeEvent) => player.ReportRouteEventAsync(routeEvent);
 }
 
 /// <summary>

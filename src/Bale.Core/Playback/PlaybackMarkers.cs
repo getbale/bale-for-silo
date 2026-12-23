@@ -24,7 +24,7 @@ public sealed class MarkerTimeline
 {
     internal MarkerTimelineHandle Handle { get; }
 
-    private MarkerTimeline(MarkerTimelineHandle handle) => Handle = handle;
+    internal MarkerTimeline(MarkerTimelineHandle handle) => Handle = handle;
 
     public static MarkerTimeline Empty { get; } = new(MarkerTimelineHandle.Null);
 
@@ -73,20 +73,6 @@ public sealed class MarkerTimeline
     public static MarkerTimeline From(FileVersion? version) => version is null ? Empty
         : Resolve(null, Range(version.Intro), Range(version.Credits), Range(version.Recap), Range(version.Preview));
 
-    /// <summary>
-    /// The file's effective markers (getFileMarkers): every occurrence from <c>marker_segments</c>; the singular fields
-    /// stand in only when a server leaves the list out.
-    /// </summary>
-    public static MarkerTimeline From(FileMarkers markers)
-    {
-        ArgumentNullException.ThrowIfNull(markers);
-        var segments = markers.MarkerSegments?
-            .Where(segment => segment.Kind is not null && segment.StartSeconds is not null && segment.EndSeconds is not null)
-            .Select(segment => (Kind(segment.Kind!.Value), segment.StartSeconds!.Value, segment.EndSeconds!.Value))
-            .ToList();
-        return Resolve(segments, Range(markers.Intro), Range(markers.Credits), Range(markers.Recap), Range(markers.Preview));
-    }
-
     /// <summary>Valid occurrences of <paramref name="kind"/>, ordered by start then end.</summary>
     public unsafe IReadOnlyList<MarkerRange> Ranges(MarkerKind kind)
     {
@@ -132,15 +118,4 @@ public sealed class MarkerTimeline
 
     private static MarkerRange? Range(Marker? marker) =>
         marker is { Start: { } start, End: { } end } ? new MarkerRange(start, end) : null;
-
-    private static MarkerRange? Range(MarkerSegment? segment) =>
-        segment is { StartSeconds: { } start, EndSeconds: { } end } ? new MarkerRange(start, end) : null;
-
-    private static MarkerKind Kind(MarkerOccurrence_kind kind) => kind switch
-    {
-        MarkerOccurrence_kind.Intro => MarkerKind.Intro,
-        MarkerOccurrence_kind.Credits => MarkerKind.Credits,
-        MarkerOccurrence_kind.Recap => MarkerKind.Recap,
-        _ => MarkerKind.Preview,
-    };
 }

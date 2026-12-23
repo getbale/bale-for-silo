@@ -25,7 +25,8 @@ public sealed class PlayerCallsTests
          "access_token":"new-at","refresh_token":"new-rt","expires_in":3600,
          "allowed":true,"state":"available","protocol_versions":[2,3],"features":["sequenced_progress_v1"],"installation_id":"installation",
          "deliveries":["hls"],"revision":"1","bandwidth_probe_url":"/probe","bandwidth_probe_automatic":true,"bandwidth_probe_target_kbps":100000,
-         "bandwidth_probe_max_age_seconds":60,"stop_id":"stop","accepted":{"sequence":7,"position":12.25,"is_paused":true},"history_id":"h"}
+         "bandwidth_probe_max_age_seconds":60,"stop_id":"stop","accepted":{"sequence":7,"position":12.25,"is_paused":true},"history_id":"h",
+         "file_id":"7","intro":{"start_seconds":1,"end_seconds":9.5},"marker_segments":[{"kind":"credits","start_seconds":80,"end_seconds":95.5}]}
         """);
 
     private static readonly PlaybackStartRequestV3 Start = PlaybackStartBuilder.Build("file", "viewer", "attempt-id", 12.5,
@@ -46,7 +47,10 @@ public sealed class PlayerCallsTests
         ["playback.stop"] = ("DELETE", Play, player => player.StopAsync(Session, new("installation", "stop \"<é>\"", long.MaxValue, 1e-7, false))),
         // What the journal has when the play never reported anything.
         ["playback.stop of a play without a report"] = ("DELETE", Play, player => player.StopAsync(Session, new("installation", "stop"))),
+        ["playback.markers"] = ("GET", "/api/v2/markers/files/7%2F1%20%C3%A9", async player => Ranges(await player.MarkersAsync("7/1 é"))),
     };
+
+    private static MarkerRange[][] Ranges(MarkerTimeline markers) => Enum.GetValues<MarkerKind>().Select(kind => markers.Ranges(kind).ToArray()).ToArray();
 
     public static TheoryData<string> CallNames => new(Calls.Keys);
 
@@ -147,6 +151,7 @@ public sealed class PlayerCallsTests
     public async Task OddFieldsAreReadAsBefore(string name)
     {
         var (_, path, run) = Calls[name];
+        var results = new HashSet<string>();
         for (var seed = 0; seed < 250; seed++)
         {
             var generator = new CatalogAnswerGenerator(new Random(seed));
@@ -154,10 +159,12 @@ public sealed class PlayerCallsTests
             {
                 "playback.capabilities" => generator.Capabilities(),
                 "playback.start" or "playback.replan" => generator.Decision(),
+                "playback.markers" => generator.Markers(),
                 _ => generator.Receipt(),
             };
-            await SameAsync($"seed {seed}: {answer}", request => request.Path == path ? answer : Document, run);
+            results.Add((await SameAsync($"seed {seed}: {answer}", request => request.Path == path ? answer : Document, run)).Result);
         }
+        Assert.InRange(results.Count, 40, 250);
     }
 
     /// <summary>A start asks for what the server offers, and a replan of its play repeats it.</summary>
@@ -190,10 +197,18 @@ public sealed class PlayerCallsTests
 
     [Theory]
     [MemberData(nameof(CallNames))]
-    public async Task ARedirectIsFollowedAsBefore(string name)
+    public Task ARedirectIsFollowedAsBefore(string name)
     {
         var (_, path, run) = Calls[name];
-        LoopbackApiAnswer[] ends = [Document, new(200), new(401, Document), new(410, Document), new(200, "<html>", "text/html")];
+        return SameWhenRedirectedAsync(path, Document, (about, answer) => SameAsync(about, answer, run));
+    }
+
+    /// <summary>Every redirect of a call, on the server and to another host, with what may be at its end.</summary>
+    /// <param name="document">A good answer to the call, and to what else it asks.</param>
+    /// <param name="same">Compares the call before and now with these answers.</param>
+    internal static async Task SameWhenRedirectedAsync(string path, string document, Func<object, Func<LoopbackApiRequest, LoopbackApiAnswer?>, Task> same)
+    {
+        LoopbackApiAnswer[] ends = [document, new(200), new(401, document), new(410, document), new(200, "<html>", "text/html")];
         foreach (var end in ends)
         {
             var asked = 0;
@@ -203,8 +218,7 @@ public sealed class PlayerCallsTests
                 foreach (var status in new[] { 301, 302, 303, 307, 308 })
                 {
                     var answer = new LoopbackApiAnswer(status) { Headers = [("Location", target)] };
-                    await SameAsync((answer, target, end), request =>
-                        request.Path == path ? answer : request.Path == "/moved" ? end : Document, run);
+                    await same((answer, target, end), request => request.Path == path ? answer : request.Path == "/moved" ? end : document);
                     // What reached the other host is the same, and nothing of the login or the play is in it.
                     var there = other.Requests[asked..];
                     asked += there.Length;
@@ -226,6 +240,18 @@ public sealed class PlayerCallsTests
         if (method == "DELETE") return;
         var outcome = await SameAsync(name, request => request.Path == path ? LoopbackApiAnswer.Lost : Document, run);
         Assert.IsType<HttpRequestException>(outcome.Error);
+    }
+
+    /// <summary>Only the player sends a start, a replan or a stop again. For any other call a rejected login is renewed.</summary>
+    [Theory]
+    [MemberData(nameof(CallNames))]
+    public async Task ARejectedLoginIsTakenAsBefore(string name)
+    {
+        var (_, path, run) = Calls[name];
+        var outcome = await SameAsync(name, request => request.Path == path && request.Bearer == "old-at" ? new LoopbackApiAnswer(401, Document) : Document, run);
+        var isRenewed = name is "playback.capabilities" or "playback.progress" or "playback.markers";
+        Assert.Equal(isRenewed ? 2 : 1, outcome.Requests.Count(request => request.Path == path));
+        Assert.Equal(isRenewed, outcome.Error is null);
     }
 
     /// <summary>The viewer changes while the server thinks: the answer is nobody's, but a refusal is told.</summary>

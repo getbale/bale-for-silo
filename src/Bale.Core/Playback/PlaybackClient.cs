@@ -1,6 +1,5 @@
 using System.Buffers;
 using System.Text.Json;
-using Bale.Core.Api;
 using Bale.Core.Connection;
 using Bale.Core.Native;
 
@@ -25,7 +24,6 @@ internal sealed record PlaybackRequestScope(string? AccountId, string ProfileId,
 public sealed partial class PlaybackClient
 {
     private readonly BaleCoreApi _native;
-    private readonly SiloApiClient _api;
     private readonly HttpClient _http;
     private readonly Func<PlaybackRequestScope> _captureScope;
     private readonly PlaybackMedia.HeaderCapture? _captureHeaders;
@@ -42,11 +40,10 @@ public sealed partial class PlaybackClient
     /// <summary>The profile's buffering-quality mode for this device; SiloClient wires it to its settings feed.</summary>
     internal Func<Settings.BufferingQualityMode> BufferingQualityMode { get; set; } = () => Settings.BufferingQualityModes.Default;
 
-    internal PlaybackClient(BaleCoreApi native, SiloApiClient api, HttpClient http, Uri server, Func<PlaybackRequestScope> captureScope,
+    internal PlaybackClient(BaleCoreApi native, HttpClient http, Uri server, Func<PlaybackRequestScope> captureScope,
         PlaybackMedia.HeaderCapture? captureHeaders = null)
     {
         _native = native;
-        _api = api;
         _http = http;
         Server = server;
         _captureScope = captureScope;

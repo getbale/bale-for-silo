@@ -1,8 +1,7 @@
 using System.Globalization;
-using System.Net;
 using System.Text.Json;
 using Bale.Core.Connection;
-using Microsoft.Kiota.Http.HttpClientLibrary.Middleware.Options;
+using Bale.Core.Native;
 
 namespace Bale.Core.Playback;
 
@@ -110,17 +109,10 @@ public sealed partial class PlaybackClient
             Speed.Update(null, null);
             return null;
         }
-        using var request = Request(HttpMethod.Get, new Uri(Server, "/api/v2/playback/connection"), scope);
-        using var response = await _http.SendAsync(request, cancellationToken).ConfigureAwait(false);
+        // Any refusal means that there is no state to show, not that the read failed.
+        var state = await _native.CallAsync("playback.connection", ConnectionSpeedJson.Default.ConnectionStateV2, cancellationToken,
+            profile: scope.Request, refused: _ => null).ConfigureAwait(false);
         scope.Request.CheckCurrent();
-        if (!response.IsSuccessStatusCode)
-        {
-            Speed.Update(schedule, null);
-            return null;
-        }
-        var body = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
-        var state = await JsonSerializer.DeserializeAsync(body, ConnectionSpeedJson.Default.ConnectionStateV2, cancellationToken)
-            .ConfigureAwait(false);
         Speed.Update(schedule, state);
         return state;
     }
@@ -134,29 +126,21 @@ public sealed partial class PlaybackClient
     {
         var scope = _captureScope();
         var quick = mode == ConnectionSpeedTestMode.Quick;
-        using var request = Request(HttpMethod.Get,
-            WithSize(schedule.ProbeUrl, quick ? ConnectionSpeedMeter.QuickBytes : ConnectionSpeedMeter.AccurateBytes), scope);
-        request.Headers.CacheControl = new() { NoCache = true, NoStore = true };
-        request.Headers.AcceptEncoding.ParseAdd("identity");
-        // The bytes are counted natively as they arrive and never reach .NET; the answer is the reading.
-        request.Options.Set(RustHttpHandler.SpeedTest,
-            new(quick, quick ? schedule.TargetKbps : null, (int)ConnectionSpeedMeter.FirstByteTimeout.TotalMilliseconds));
-        // A 429 holds the next test; the retry handler would wait and repeat this one.
-        request.Options.Set(new HttpRequestOptionsKey<RetryHandlerOption>(typeof(RetryHandlerOption).FullName!),
-            new RetryHandlerOption { MaxRetry = 0 });
+        var probe = WithSize(schedule.ProbeUrl, quick ? ConnectionSpeedMeter.QuickBytes : ConnectionSpeedMeter.AccurateBytes);
         try
         {
-            using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
-            if (response.StatusCode == HttpStatusCode.TooManyRequests)
+            // The bytes are counted as they arrive and never reach .NET; the answer is the reading.
+            var answer = await _native.CallAsync("playback.speed_test", BaleCoreApiJson.Default.SpeedTestAnswer, cancellationToken, arguments =>
             {
-                var retry = response.Headers.RetryAfter is { } header
-                    ? header.Delta ?? (header.Date is { } date ? date - DateTimeOffset.UtcNow : (TimeSpan?)null) : null;
-                return new(null, retry is { } wait ? (wait < TimeSpan.FromSeconds(1) ? TimeSpan.FromSeconds(1) : wait) : ConnectionSpeed.DefaultRetryAfter);
-            }
-            if (!response.IsSuccessStatusCode) return new(null);
-            await using var body = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
-            var report = await JsonSerializer.DeserializeAsync(body, RustHttpJson.Default.RustSpeedReport, cancellationToken).ConfigureAwait(false);
-            return new(report?.Result) { WindowKbps = report?.WindowKbps ?? [] };
+                arguments.WriteString("address", NativeAddress.Of(probe));
+                arguments.WriteBoolean("quick", quick);
+                if (quick && schedule.TargetKbps is { } target) arguments.WriteNumber("target_kbps", target);
+            }, scope.Request, refused: _ => null).ConfigureAwait(false);
+            if (answer is null) return new(null);
+            if (answer.Report is { } report) return new(report.Result) { WindowKbps = report.WindowKbps };
+            // A 429 holds the next test. As .NET reads the header, more seconds than an int holds are none.
+            return new(null, answer.RetryAfterMs is { } wait and <= int.MaxValue * 1000L
+                ? TimeSpan.FromMilliseconds(Math.Max(wait, 1000)) : ConnectionSpeed.DefaultRetryAfter);
         }
         catch (Exception ex) when (ex is HttpRequestException or IOException or JsonException
             or OperationCanceledException && !cancellationToken.IsCancellationRequested)
@@ -171,13 +155,13 @@ public sealed partial class PlaybackClient
         var scope = _captureScope();
         try
         {
-            using var request = Request(HttpMethod.Post, new Uri(Server, "/api/v2/playback/bandwidth-probe/results"), scope);
-            request.Content = new ByteArrayContent(JsonSerializer.SerializeToUtf8Bytes(report, ConnectionSpeedJson.Default.ConnectionProbeReportV2));
-            request.Content.Headers.ContentType = new("application/json");
-            using var response = await _http.SendAsync(request, cancellationToken).ConfigureAwait(false);
-            scope.Request.CheckCurrent();
-            if (response.IsSuccessStatusCode) return ConnectionSpeedReport.Accepted;
-            return (int)response.StatusCode >= 500 ? ConnectionSpeedReport.TransportFailure : ConnectionSpeedReport.Refused;
+            return await TellAsync("playback.speed_report", JsonSerializer.SerializeToUtf8Bytes(report, ConnectionSpeedJson.Default.ConnectionProbeReportV2),
+                scope, cancellationToken).ConfigureAwait(false) switch
+            {
+                null => ConnectionSpeedReport.Accepted,
+                >= 500 => ConnectionSpeedReport.TransportFailure,
+                _ => ConnectionSpeedReport.Refused,
+            };
         }
         catch (Exception ex) when (ex is HttpRequestException or IOException or OperationCanceledException && !cancellationToken.IsCancellationRequested)
         {
@@ -188,21 +172,19 @@ public sealed partial class PlaybackClient
     /// <summary>DELETE /api/v2/playback/connection/learned-limit (Settings → Reset).</summary>
     public async Task<bool> ResetLearnedLimitAsync(CancellationToken cancellationToken)
     {
-        var scope = _captureScope();
-        using var request = Request(HttpMethod.Delete, new Uri(Server, "/api/v2/playback/connection/learned-limit"), scope);
-        using var response = await _http.SendAsync(request, cancellationToken).ConfigureAwait(false);
-        scope.Request.CheckCurrent();
-        if (response.IsSuccessStatusCode) Speed.ForgetLearnedLimit();
-        return response.IsSuccessStatusCode;
+        if (await TellAsync("playback.reset_limit", null, _captureScope(), cancellationToken).ConfigureAwait(false) is not null) return false;
+        Speed.ForgetLearnedLimit();
+        return true;
     }
 
-    private static HttpRequestMessage Request(HttpMethod method, Uri uri, PlaybackRequestScope scope)
+    /// <summary>Tells the server something that no play depends on.</summary>
+    /// <returns>The status it refused that with, or null when it took it.</returns>
+    private async Task<int?> TellAsync(string call, byte[]? body, PlaybackRequestScope scope, CancellationToken cancellationToken)
     {
-        var request = new HttpRequestMessage(method, uri);
-        request.Headers.Accept.ParseAdd("application/json");
-        // Kiota 2.1.2 HttpRequestMessageExtensions.GetRequestOption<T> uses the type's FullName.
-        request.Options.Set(new HttpRequestOptionsKey<ProfileRequestOption>(typeof(ProfileRequestOption).FullName!), scope.Request);
-        return request;
+        var refusal = await _native.CallAsync(call, BaleCoreApiJson.Default.NullableInt32, cancellationToken,
+            arguments => { if (body is not null) arguments.WriteString("body", body); }, scope.Request, refused: status => status).ConfigureAwait(false);
+        scope.Request.CheckCurrent();
+        return refusal;
     }
 
     private static Uri WithSize(Uri probe, long size)

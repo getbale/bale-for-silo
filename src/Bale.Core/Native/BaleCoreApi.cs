@@ -57,9 +57,12 @@ internal sealed class BaleCoreApi : IDisposable
     /// <param name="arguments">Writes the members of the call's argument object.</param>
     /// <param name="profile">Whose call it is, when it is not the acting profile's.</param>
     /// <param name="renewsLogin">False: a 401 is the answer. For a request that nobody but its owner may send again.</param>
+    /// <param name="refused">
+    /// Makes a result of a refusal's status, for a call whose refusal is an answer like any other. Without it a refusal throws.
+    /// </param>
     public async Task<T> CallAsync<T>(string name, JsonTypeInfo<T> resultType, CancellationToken cancellationToken = default,
-        Action<Utf8JsonWriter>? arguments = null, ProfileRequestOption? profile = null, bool renewsLogin = true) =>
-        (await CallForPageAsync(name, resultType, cancellationToken, arguments, profile, renewsLogin).ConfigureAwait(false)).Result;
+        Action<Utf8JsonWriter>? arguments = null, ProfileRequestOption? profile = null, bool renewsLogin = true, Func<int, T?>? refused = null) =>
+        (await CallForPageAsync(name, resultType, cancellationToken, arguments, profile, renewsLogin, refused).ConfigureAwait(false)).Result;
 
     /// <summary>Runs the call <paramref name="name"/>, which has no result.</summary>
     /// <param name="arguments">Writes the members of the call's argument object.</param>
@@ -71,18 +74,18 @@ internal sealed class BaleCoreApi : IDisposable
     /// <summary>Runs the call <paramref name="name"/> and reads its result and the page it made, which the caller disposes.</summary>
     /// <param name="arguments">Writes the members of the call's argument object.</param>
     /// <param name="profile">Whose call it is, when it is not the acting profile's.</param>
-    /// <param name="renewsLogin">As for <see cref="CallAsync"/>.</param>
+    /// <param name="renewsLogin">As for <see cref="CallAsync"/>, like <paramref name="refused"/>.</param>
     /// <returns>Page: null when the call made none.</returns>
     public async Task<(T Result, BaleCorePage? Page)> CallForPageAsync<T>(string name, JsonTypeInfo<T> resultType,
         CancellationToken cancellationToken = default, Action<Utf8JsonWriter>? arguments = null, ProfileRequestOption? profile = null,
-        bool renewsLogin = true)
+        bool renewsLogin = true, Func<int, T?>? refused = null)
     {
         ObjectDisposedException.ThrowIf(_lifetime.IsCancellationRequested, this);
         cancellationToken.ThrowIfCancellationRequested();
         using var ended = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _lifetime.Token);
         try
         {
-            return await CallUntilAnsweredAsync(name, resultType, arguments, profile, renewsLogin, ended.Token).ConfigureAwait(false);
+            return await CallUntilAnsweredAsync(name, resultType, arguments, profile, renewsLogin, refused, ended.Token).ConfigureAwait(false);
         }
         catch (OperationCanceledException error) when (cancellationToken.IsCancellationRequested && error.CancellationToken != cancellationToken)
         {
@@ -92,7 +95,8 @@ internal sealed class BaleCoreApi : IDisposable
     }
 
     private async Task<(T Result, BaleCorePage? Page)> CallUntilAnsweredAsync<T>(string name, JsonTypeInfo<T> resultType,
-        Action<Utf8JsonWriter>? arguments, ProfileRequestOption? profile, bool renewsLogin, CancellationToken cancellationToken)
+        Action<Utf8JsonWriter>? arguments, ProfileRequestOption? profile, bool renewsLogin, Func<int, T?>? refused,
+        CancellationToken cancellationToken)
     {
         var headers = await _headers(profile, null, cancellationToken).ConfigureAwait(false);
         for (var renewed = false; ; renewed = true)
@@ -110,11 +114,14 @@ internal sealed class BaleCoreApi : IDisposable
 
             if (Read(call, resultType, out var result) is not { } failure) return (result!, BaleCorePage.Own(bale_core_api_page(call)));
             if (failure.LoginRejected != true || !renewsLogin || renewed || NativeHeaderRefresh.BearerToken(headers) is not { } rejected)
-                throw Exception(failure, cancellationToken);
+                return (ResultOf(failure), null);
             headers = await _headers(profile, rejected, cancellationToken).ConfigureAwait(false);
             // Signed out while the login was being renewed: the 401 is the answer, as in SiloRequestHandler.
-            if (NativeHeaderRefresh.BearerToken(headers) is null) throw Exception(failure, cancellationToken);
+            if (NativeHeaderRefresh.BearerToken(headers) is null) return (ResultOf(failure), null);
         }
+
+        T ResultOf(BaleCoreApiFailure failure) =>
+            failure.Error == "refused" && refused is not null ? refused(failure.Status ?? 0)! : throw Exception(failure, cancellationToken);
     }
 
     /// <summary>Also ends the calls under way, as disposing an HttpClient does.</summary>
@@ -300,6 +307,8 @@ internal sealed record RequestError(string? Location, string? Code);
 [JsonSerializable(typeof(ServerPlaybackCapabilities))]
 [JsonSerializable(typeof(PlaybackDecision))]
 [JsonSerializable(typeof(PlaybackMutation))]
+[JsonSerializable(typeof(SpeedTestAnswer))]
+[JsonSerializable(typeof(int?))]
 internal sealed partial class BaleCoreApiJson : JsonSerializerContext;
 
 /// <summary>The call <c>settings.artwork</c> (artwork_settings.rs).</summary>

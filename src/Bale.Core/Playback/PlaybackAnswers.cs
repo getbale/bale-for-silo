@@ -1,7 +1,8 @@
 using System.Text.Json.Serialization;
+using Bale.Core.Connection;
 
-// What the server answers the player besides its plans (PlaybackPlan.cs), as native/bale-core/src/playback_calls/session.rs
-// reads it. A field the server left out, or sent as something else, is null.
+// What the server answers the player besides its plans (PlaybackPlan.cs), as native/bale-core/src/playback_calls reads it. A
+// field the server left out, or sent as something else, is null.
 namespace Bale.Core.Playback;
 
 /// <summary>What the server offers this profile's player. Bale's own claims are <see cref="DeviceCapabilities"/>.</summary>
@@ -44,3 +45,8 @@ public sealed class PlaybackAccepted
     public double? Position { get; set; }
     public bool? IsPaused { get; set; }
 }
+
+/// <summary>The call <c>playback.speed_test</c> (playback_calls/connection.rs).</summary>
+/// <param name="Report">What was measured; null when the server is too busy for a test.</param>
+/// <param name="RetryAfterMs">How long the server then wants to be left alone, if it says so.</param>
+internal sealed record SpeedTestAnswer(RustSpeedReport? Report, long? RetryAfterMs);

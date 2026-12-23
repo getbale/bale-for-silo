@@ -288,6 +288,28 @@ internal sealed partial class CatalogAnswerGenerator
         return answer.ToJsonString();
     }
 
+    /// <summary>Where a file has its intro, recap, credits and preview.</summary>
+    public string Markers()
+    {
+        _whole = false;
+        string[] kinds = ["intro", "credits", "recap", "preview"];
+        var answer = new JsonObject { ["unknown_field"] = 1 };
+        void Fill(JsonObject marker)
+        {
+            Put(marker, "start_seconds", () => Chance(80) ? Pick(0, 12.5, 30, 1200) : Pick(Seconds));
+            Put(marker, "end_seconds", () => Chance(80) ? Pick(29.5, 90, 1290, 5400.5) : Pick(Seconds));
+            PutTexts(marker, Url, "thumbnail_url");
+        }
+        PutTexts(answer, Text, "file_id");
+        foreach (var kind in kinds) PutObject(answer, kind, Fill);
+        PutList(answer, "marker_segments", segment =>
+        {
+            PutName(segment, "kind", kinds);
+            Fill(segment);
+        });
+        return answer.ToJsonString();
+    }
+
     /// <summary>The receipt for a progress report or a stop.</summary>
     public string Receipt()
     {

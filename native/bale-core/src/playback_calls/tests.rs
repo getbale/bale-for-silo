@@ -532,6 +532,17 @@ fn a_speed_test_gives_its_reading_or_the_servers_wait() {
     assert_eq!(server.requests().len() - before, 4);
 }
 
+#[test]
+fn a_speed_test_waits_as_long_as_the_server_says() {
+    // As every client of silo-server does (its buffering-quality v1 vectors).
+    let vectors = include_str!(
+        "../../../../tests/Bale.Core.Tests/Fixtures/buffering-quality-v1-probe-vectors.json"
+    );
+    let vectors: Value = serde_json::from_str(vectors).unwrap();
+    let wait = &vectors["probe_constants"]["PROBE_FIRST_BYTE_DEADLINE_MS"];
+    assert_eq!(*wait, json!(connection::FIRST_BYTE_MS));
+}
+
 /// Its request carries the login.
 #[test]
 fn a_speed_test_stays_on_the_server() {
