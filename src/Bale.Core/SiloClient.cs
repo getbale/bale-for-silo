@@ -1,4 +1,3 @@
-using System.Net;
 using Bale.Core.Api;
 using Bale.Core.Api.Models;
 using Bale.Core.Auth;
@@ -39,7 +38,7 @@ public sealed partial class SiloClient : IDisposable
         _onSessionExpired = onSessionExpired;
         _connection = new SiloConnection(server, identity, CurrentCredentialsAsync, transport, RefreshRejectedCredentialsAsync);
         _native = new Native.BaleCoreApi(ServerAddress.ToBaseUrl(server),
-            (rejected, cancellationToken) => CaptureHeadersAsync(server, null, rejected, cancellationToken));
+            (profile, rejected, cancellationToken) => CaptureHeadersAsync(server, profile, rejected, cancellationToken));
         DeviceLogin = new DeviceLoginFlow(_connection.Api, time);
         Settings = new Settings.PlaybackSettingsFeed(_native, () => ProfileId is { Length: > 0 } profile ? Server.AbsoluteUri + "\n" + profile : null);
         Browse = new BrowseFeed(_connection.Api, server)
@@ -384,40 +383,29 @@ public sealed partial class SiloClient : IDisposable
 
     /// <summary>
     /// The headers this client would send to <paramref name="uri"/> for <paramref name="profile"/> (null: the
-    /// acting one): the Silo client headers, bearer token and profile proof, from the same handler and credential
-    /// source as every other request, without sending anything. For the requests Rust sends. Credentials.
+    /// acting one): the Silo client headers, bearer token and profile proof, by the rules of
+    /// <see cref="SiloRequestHandler"/>, without sending anything. For the requests Rust sends. Credentials.
     /// <paramref name="rejectedAccessToken"/>, the bearer a 401 rejected, first refreshes the session
     /// unless another request already rotated that token.
     /// </summary>
+    /// <returns>Without a bearer when nobody is signed in, or not anymore after the refresh.</returns>
     internal async Task<IReadOnlyList<KeyValuePair<string, string>>> CaptureHeadersAsync(Uri uri, ProfileRequestOption? profile,
         string? rejectedAccessToken, CancellationToken cancellationToken)
     {
-        // A 401 on the Rust transport: the same refresh-once rule as SiloRequestHandler.
+        RequestCredentials? credentials = null;
         if (rejectedAccessToken is not null)
-            await RefreshRejectedCredentialsAsync(rejectedAccessToken, cancellationToken).ConfigureAwait(false);
-        var capture = new HeaderCapture();
-        // Kiota's default handlers wrap the Silo handler as in SiloConnection, so the User-Agent matches
-        // too. Accept-Encoding comes from the socket handler, not this chain: media is identity-encoded.
-        using var invoker = Microsoft.Kiota.Http.HttpClientLibrary.KiotaClientFactory.Create(
-            new SiloRequestHandler(_identity, CurrentCredentialsAsync, capture));
-        using var request = new HttpRequestMessage(HttpMethod.Get, uri);
-        if (profile is not null)
-            request.Options.Set(new HttpRequestOptionsKey<ProfileRequestOption>(typeof(ProfileRequestOption).FullName!), profile);
-        using var _ = await invoker.SendAsync(request, cancellationToken).ConfigureAwait(false);
-        return capture.Headers;
-    }
-
-    private sealed class HeaderCapture : HttpMessageHandler
-    {
-        public IReadOnlyList<KeyValuePair<string, string>> Headers { get; private set; } = [];
-
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            Headers = request.Headers
-                .Where(header => !header.Key.Equals("Accept-Encoding", StringComparison.OrdinalIgnoreCase))
-                .Select(header => KeyValuePair.Create(header.Key, string.Join(", ", header.Value))).ToArray();
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NoContent));
+            // A 401 on the Rust transport: the same refresh-once rule as SiloRequestHandler.
+            credentials = await RefreshRejectedCredentialsAsync(rejectedAccessToken, cancellationToken).ConfigureAwait(false);
         }
+        else
+        {
+            profile?.CheckCurrent();
+            if (!SiloRequestHandler.IsAnonymousAuth(uri)) credentials = await CurrentCredentialsAsync(cancellationToken).ConfigureAwait(false);
+        }
+        if (credentials is not { AccessToken.Length: > 0 }) return SiloRequestHeaders.All(_identity);
+        profile?.CheckCurrent();
+        return SiloRequestHeaders.All(_identity, credentials, profile);
     }
 
     private Playback.PlaybackRequestScope CapturePlaybackScope()

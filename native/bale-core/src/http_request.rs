@@ -12,6 +12,9 @@ pub(crate) struct Request {
     pub truncate: bool,
     /// Measures the download instead of keeping it; the answer's body is the report.
     pub speed_test: Option<crate::speed_test::SpeedTest>,
+    /// Never sent again, whatever its method and whatever became of it.
+    #[serde(default)]
+    pub once: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -57,7 +60,8 @@ pub(crate) fn execute(
     }
     // A disconnect before ureq returns a complete head may include partial headers.
     // Only idempotent requests may be replayed at that point.
-    let retry = matches!(request.method.as_str(), "GET" | "HEAD" | "PUT" | "DELETE");
+    let retry =
+        !request.once && matches!(request.method.as_str(), "GET" | "HEAD" | "PUT" | "DELETE");
     let timeout = Duration::from_millis(request.timeout_ms);
     let start = Instant::now();
     for attempt in 0..=1 {
@@ -300,6 +304,7 @@ mod tests {
             max_body: 1024,
             truncate: false,
             speed_test: None,
+            once: false,
         }
     }
 
@@ -370,6 +375,11 @@ mod tests {
                 Some(Failure::Lost)
             );
             assert_eq!(server.requests().len(), attempts, "{method}");
+            let mut once = request(&server, method);
+            once.once = true;
+            let lost = execute(once, b"", &AtomicBool::new(false)).err();
+            assert_eq!(lost, Some(Failure::Lost));
+            assert_eq!(server.requests().len(), attempts + 1, "{method}");
         }
         let partial = TestServer::start(|_| Reply::PartialHead);
         assert_eq!(

@@ -1,7 +1,8 @@
 //! Requests to the Silo API whose answers stay in Rust (docs/rust-port.md, "Page data"). The caller hands over the
 //! headers that carry the login; a 401 ends the call, and the caller renews the login and starts it again. On the way a
 //! request gets what the C# client's handlers give it: Kiota's retries of a busy server (`http::retry_delay`), and
-//! redirects that keep the headers on the same server only (SameServerRedirectHandler.cs).
+//! redirects that keep the headers on the same server only (SameServerRedirectHandler.cs). [`Rules`] are how much of that
+//! it gets.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Condvar, Mutex, PoisonError};
@@ -12,10 +13,8 @@ use serde::de::DeserializeOwned;
 use crate::http_redirect::{MAX_REDIRECTS, is_same_server, resolve};
 use crate::http_request::{self, Failure, Request, Response};
 
-/// How long one request may take with its retries and redirects (HttpClient's own limit).
-const REQUEST_LIMIT: Duration = Duration::from_secs(100);
-/// The largest decoded answer, as `RustHttpHandler.MaxBodyBytes`.
-const MAX_ANSWER: usize = 64 * 1024 * 1024;
+mod rules;
+pub use rules::{Repeat, Rules};
 
 /// The caller's wish to end a call. It ends a wait at once and a request at its next bytes.
 #[derive(Default)]
@@ -102,6 +101,13 @@ impl Problem {
     }
 }
 
+/// The last answer to a request, whatever its status.
+pub struct Answer {
+    pub response: Response,
+    /// The server's own, not that of a host it sent the request to.
+    pub same_server: bool,
+}
+
 /// A Silo server as one call may use it.
 #[derive(Clone, Copy)]
 pub struct Api<'a> {
@@ -125,7 +131,7 @@ impl Api<'_> {
     }
 
     pub fn get_bytes(&self, path: &str, query: &[(&str, &str)]) -> Result<Vec<u8>, ApiError> {
-        self.ask("GET", path, query, b"")
+        self.ask(&Rules::USUAL, "GET", path, query, b"")
     }
 
     /// Reads the answer to a question that is JSON. It must be safe to send twice: a busy server gets it again.
@@ -135,7 +141,18 @@ impl Api<'_> {
         query: &[(&str, &str)],
         body: &[u8],
     ) -> Result<Vec<u8>, ApiError> {
-        self.ask("POST", path, query, body)
+        self.ask(&Rules::USUAL, "POST", path, query, body)
+    }
+
+    /// [`post_bytes`](Self::post_bytes) for what must not be sent twice.
+    #[cfg_attr(not(test), expect(dead_code, reason = "the Calendar's POST uses it"))]
+    pub fn post_once(
+        &self,
+        path: &str,
+        query: &[(&str, &str)],
+        body: &[u8],
+    ) -> Result<Vec<u8>, ApiError> {
+        self.ask(&Rules::ONCE, "POST", path, query, body)
     }
 
     /// Writes `body`, which is JSON, or just that `path` is so.
@@ -145,21 +162,46 @@ impl Api<'_> {
 
     /// [`put`](Self::put), with the server's answer.
     pub fn put_bytes(&self, path: &str, body: &[u8]) -> Result<Vec<u8>, ApiError> {
-        self.ask("PUT", path, &[], body)
+        self.ask(&Rules::USUAL, "PUT", path, &[], body)
     }
 
     pub fn delete(&self, path: &str) -> Result<(), ApiError> {
-        self.ask("DELETE", path, &[], b"").map(drop)
+        self.ask(&Rules::USUAL, "DELETE", path, &[], b"").map(drop)
     }
 
-    /// An empty `body` is none.
+    /// The body of a 2xx answer.
     fn ask(
         &self,
+        rules: &Rules,
         method: &str,
         path: &str,
         query: &[(&str, &str)],
         body: &[u8],
     ) -> Result<Vec<u8>, ApiError> {
+        let Answer {
+            response,
+            same_server,
+        } = self.answer(rules, method, path, query, body)?;
+        let status = response.status;
+        if (200..300).contains(&status) {
+            return Ok(response.body);
+        }
+        Err(ApiError::Refused(Refusal {
+            status,
+            login_rejected: status == 401 && same_server,
+            problem: Problem::read(&response.body),
+        }))
+    }
+
+    /// Sends a request by `rules`. An empty `body` is none.
+    pub fn answer(
+        &self,
+        rules: &Rules,
+        method: &str,
+        path: &str,
+        query: &[(&str, &str)],
+        body: &[u8],
+    ) -> Result<Answer, ApiError> {
         let mut url = format!("{}{path}", self.server);
         for (index, (name, value)) in query.iter().enumerate() {
             url.push(if index == 0 { '?' } else { '&' });
@@ -167,43 +209,39 @@ impl Api<'_> {
             url.push('=');
             url.push_str(&encoded(value));
         }
-        let deadline = Instant::now() + REQUEST_LIMIT;
+        let deadline = Instant::now() + rules.limit;
         let mut attempt = 0;
         loop {
-            let (response, same_server) = self.follow(method, &url, body, attempt, deadline)?;
-            let status = response.status;
-            if (200..300).contains(&status) {
-                return Ok(response.body);
+            let answer = self.follow(rules, method, &url, body, attempt, deadline)?;
+            if rules.repeat != Repeat::WhenLostOrBusy {
+                return Ok(answer);
             }
             attempt += 1;
-            let retry_after = response.header("retry-after");
-            let delay =
-                crate::http::retry_delay(status, retry_after, attempt, crate::http::unix_now());
+            let (status, after) = (
+                answer.response.status,
+                answer.response.header("retry-after"),
+            );
+            let delay = crate::http::retry_delay(status, after, attempt, crate::http::unix_now());
             // After the last retry, or before a wait that is longer than the request may take, the server's own words
             // are the result.
             match delay.filter(|delay| Instant::now() + *delay < deadline) {
                 Some(delay) if self.stop.wait(delay) => {}
                 Some(_) => return Err(ApiError::Stopped),
-                None => {
-                    return Err(ApiError::Refused(Refusal {
-                        status,
-                        login_rejected: status == 401 && same_server,
-                        problem: Problem::read(&response.body),
-                    }));
-                }
+                None => return Ok(answer),
             }
         }
     }
 
-    /// The answer at the end of the redirects, and whether it is still the server's own.
+    /// The answer at the end of the redirects.
     fn follow(
         &self,
+        rules: &Rules,
         mut method: &str,
         url: &str,
         mut body: &[u8],
         attempt: u32,
         deadline: Instant,
-    ) -> Result<(Response, bool), ApiError> {
+    ) -> Result<Answer, ApiError> {
         let mut url = url.to_owned();
         let mut same_server = true;
         for _ in 0..=MAX_REDIRECTS {
@@ -213,7 +251,9 @@ impl Api<'_> {
             let mut headers: Vec<_> = self.headers.to_vec();
             if !same_server {
                 // Nothing about the user leaves the server, not even back to it from elsewhere.
-                headers.retain(|(name, _)| name.eq_ignore_ascii_case("user-agent"));
+                headers.retain(|(name, _)| {
+                    ["user-agent", "cache-control"].contains(&name.to_ascii_lowercase().as_str())
+                });
             }
             headers.push(("Accept".into(), "application/json".into()));
             if !body.is_empty() {
@@ -228,21 +268,26 @@ impl Api<'_> {
                 url: url.clone(),
                 headers,
                 timeout_ms: left.as_millis() as u64,
-                max_body: MAX_ANSWER,
-                truncate: false,
+                max_body: rules.max_answer,
+                truncate: rules.cut,
                 speed_test: None,
+                once: rules.repeat == Repeat::Never,
             };
             let answer = http_request::execute(request, body, &self.stop.stopped);
             let response = answer.map_err(|failure| match failure {
                 Failure::Cancelled => ApiError::Stopped,
                 failure => ApiError::NoAnswer(failure),
             })?;
-            let target = matches!(response.status, 301 | 302 | 303 | 307 | 308)
+            let moved = rules.redirects && matches!(response.status, 301 | 302 | 303 | 307 | 308);
+            let target = moved
                 .then(|| response.header("location"))
                 .flatten()
                 .and_then(|location| resolve(&url, location));
             let Some(target) = target else {
-                return Ok((response, same_server));
+                return Ok(Answer {
+                    response,
+                    same_server,
+                });
             };
             if url.starts_with("https:") && !target.starts_with("https:") {
                 return Err(ApiError::NoAnswer(Failure::Other));
@@ -285,6 +330,7 @@ mod tests {
             ("Authorization", "Bearer a"),
             ("X-Profile-Id", "p"),
             ("User-Agent", "Bale test"),
+            ("Cache-Control", "no-store"),
         ]
         .map(|(name, value)| (name.to_owned(), value.to_owned()))
         .to_vec()
@@ -434,6 +480,7 @@ mod tests {
         assert_eq!(sent(away, "authorization"), None);
         assert_eq!(sent(away, "x-profile-id"), None);
         assert_eq!(sent(away, "user-agent"), Some("Bale test"));
+        assert_eq!(sent(away, "cache-control"), Some("no-store"));
         assert!(matches!(
             get(&server, "/loop", &[]),
             Err(ApiError::NoAnswer(Failure::Other))
