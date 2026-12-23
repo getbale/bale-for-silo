@@ -286,14 +286,15 @@ internal sealed class TitleLoaderReference(SiloApiClient api, BrowseFeed browse,
         };
     }
 
-    /// <summary>TvDetailFactsTable.assembleFacts: labels, token matching, sorted credits, three-name limits and full genres.</summary>
+    /// <summary>DetailFacts.kt: labels, whole jobs, sorted credits, three-name limits, full genres and written-out dates.</summary>
     internal static IReadOnlyList<DetailFact> DetailFacts(CatalogItemDetail item)
     {
         var facts = new List<DetailFact>();
         var crew = item.Crew ?? [];
+        static bool HasJob(CrewCredit member, string job) => string.Equals(member.Job?.Trim(), job, StringComparison.OrdinalIgnoreCase);
         void Credits(string label, params string[] jobs)
         {
-            var names = crew.Where(member => jobs.Any(job => (member.Job ?? string.Empty).Contains(job, StringComparison.OrdinalIgnoreCase)))
+            var names = crew.Where(member => jobs.Any(job => HasJob(member, job)))
                 .Select(member => member.Name?.Trim()).OfType<string>().Where(name => name.Length > 0)
                 .Distinct().Order(StringComparer.Ordinal).ToList();
             if (names.Count > 0)
@@ -311,17 +312,16 @@ internal sealed class TitleLoaderReference(SiloApiClient api, BrowseFeed browse,
             }
         }
 
-        void Date(string label, Date? date, string format)
+        void Date(string label, Date? date)
         {
             if (date is { } value)
             {
-                facts.Add(new DetailFact(label, new DateOnly(value.Year, value.Month, value.Day).ToString(format, CultureInfo.GetCultureInfo("en-US"))));
+                facts.Add(new DetailFact(label, new DateOnly(value.Year, value.Month, value.Day).ToString("MMMM d, yyyy", CultureInfo.GetCultureInfo("en-US"))));
             }
         }
 
         Credits("Director", "director");
-        Credits(crew.Any(member => (member.Job ?? string.Empty).Contains("screenplay", StringComparison.OrdinalIgnoreCase)) ? "Writer" : "Written by",
-            "writer", "screenplay", "story", "teleplay");
+        Credits(crew.Any(member => HasJob(member, "screenplay")) ? "Writer" : "Written by", "writer", "screenplay", "story", "teleplay");
         // Owner decision 28 (ui-pages.md B.1 Details section): the whole cast, top-billed first, so the names the
         // details line cuts short are readable in full.
         Names("Starring", CastNames(item), int.MaxValue);
@@ -331,13 +331,13 @@ internal sealed class TitleLoaderReference(SiloApiClient api, BrowseFeed browse,
         Names("Genres", item.Genres, int.MaxValue);
         if (string.Equals(item.Type, "episode", StringComparison.OrdinalIgnoreCase))
         {
-            Date("Aired", item.AirDate ?? item.ReleaseDate, "MMM d, yyyy");
+            Date("Aired", item.AirDate ?? item.ReleaseDate);
         }
         else
         {
-            Date("Released", item.ReleaseDate, "MMMM d, yyyy");
-            Date("First Aired", item.FirstAirDate, "MMMM d, yyyy");
-            Date("Last Aired", item.LastAirDate, "MMMM d, yyyy");
+            Date("Released", item.ReleaseDate);
+            Date("First Aired", item.FirstAirDate);
+            Date("Last Aired", item.LastAirDate);
         }
 
         return facts;

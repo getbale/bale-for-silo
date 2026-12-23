@@ -427,15 +427,11 @@ Deferred for now: playback comes first (2026-11-10). Grouped by area, newest rev
   origins (`PlaybackMediaUrl.cs`). The apps use the silo-direct Go library (no release yet); Bale needs a client for its
   protocol that runs in the UWP sandbox within the console's limits. Large: decide and plan as its own task.
 
-- **Title-page Details by whole job (2026-12-23):** Android's Details rows (now shared `DetailFacts.kt`, Android
-  `b3257889c`) match Director, Writer and Written by against the whole job, so "Art Director" or "Director of
-  Photography" no longer land in Director, and write an episode's Aired date out in full. Bale's `DetailSections.cs`
-  `Credits` matches substrings and Aired uses "MMM d, yyyy".
+- ~~**Title-page Details by whole job (Android `b3257889c`):**~~ Done 2026-12-23: Director, Writer and Written by match
+  the whole job, and Aired is written out in full (`catalog/title/credits.rs`).
 
-- **Audio track titles (2026-12-23):** Android (`58b45d7a0`, following Apple's `TrackLabels.audioTitle`) keeps an
-  audio title's own words and strips codec, channel, bit-rate, sample-rate and language words as whole words ("TrueHD
-  Atmos 7.1" → "Atmos", "Commentary (AC-3)" → "Commentary", JOC → Atmos; release names and "Track N" give none). Bale's
-  `useful_audio_title` (`track_labels.rs`) drops any title that contains a codec term, even inside a word ("Isaac").
+- ~~**Audio track titles (Android `58b45d7a0`):**~~ Done 2026-12-23: a title keeps its own words and loses codec, channel,
+  rate and language words (`formatting/audio_title.rs`).
 
 - ~~**Commentary subtitles rank last in Auto (Android `478a6b98a`, Apple `5856f438`):**~~ Done 2026-12-21:
   commentary ranks last in `best`, and the remembered role ranks first.

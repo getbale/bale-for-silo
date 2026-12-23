@@ -6,9 +6,9 @@ use serde::Serialize;
 
 use super::known;
 use crate::catalog::address::{Address, Resolver};
-use crate::catalog::metadata::{long_date, short_date};
+use crate::catalog::metadata::long_date;
 use crate::catalog::wire::{CastCredit, CatalogItemDetail, CrewCredit};
-use crate::dotnet::{contains_ignore_case, eq_ignore_case, non_empty, ordinal_cmp};
+use crate::dotnet::{eq_ignore_case, non_empty, ordinal_cmp};
 
 #[derive(Debug, Serialize)]
 pub struct CastMember {
@@ -61,7 +61,7 @@ pub fn directed_by(crew: &[CrewCredit]) -> Option<String> {
     Some(format!("Directed by {names}"))
 }
 
-/// Labels, matching of jobs, sorted credits and the limit of three names as TvDetailFactsTable.assembleFacts has them.
+/// Labels, matching of jobs, sorted credits, the limit of three names and written-out dates as DetailFacts.kt has them.
 pub fn details(item: &CatalogItemDetail) -> Vec<DetailFact> {
     const WRITING: [&str; 4] = ["writer", "screenplay", "story", "teleplay"];
     let crew = item.crew.as_deref().unwrap_or_default();
@@ -89,7 +89,7 @@ pub fn details(item: &CatalogItemDetail) -> Vec<DetailFact> {
     ];
     if eq_ignore_case(item.kind.as_deref(), "episode") {
         let aired = item.air_date.or(item.release_date);
-        rows.push(("Aired", aired.map(short_date)));
+        rows.push(("Aired", aired.map(long_date)));
     } else {
         rows.extend([
             ("Released", item.release_date.map(long_date)),
@@ -114,10 +114,10 @@ fn credits(crew: &[CrewCredit], jobs: &[&str]) -> Option<String> {
     joined(names)
 }
 
-/// "Co-Director" is a "director" too.
+/// The whole job, so an "Art Director" is no director.
 fn has_job(credit: &CrewCredit, jobs: &[&str]) -> bool {
-    let job = credit.job.as_deref();
-    jobs.iter().any(|name| contains_ignore_case(job, name))
+    let job = non_empty(credit.job.as_deref());
+    jobs.iter().any(|name| eq_ignore_case(job, name))
 }
 
 /// The cast's names, top-billed first.

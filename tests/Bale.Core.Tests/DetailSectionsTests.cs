@@ -62,7 +62,7 @@ public class DetailSectionsTests
     }
 
     [Fact]
-    public async Task FactsMatchOfficialLabelsOrderingCreditTokenMatchingAndLimits()
+    public async Task FactsMatchOfficialLabelsOrderingWholeJobsAndLimits()
     {
         var facts = (await LoadedAsync(new CatalogItemDetail
         {
@@ -70,7 +70,10 @@ public class DetailSectionsTests
             Crew =
             [
                 new CrewCredit { Name = " Zed ", Job = "Director" },
-                new CrewCredit { Name = "Amy", Job = "Co-Director" },
+                new CrewCredit { Name = "Amy", Job = " director " },
+                new CrewCredit { Name = "Art", Job = "Art Director" },
+                new CrewCredit { Name = "Photo", Job = "Director of Photography" },
+                new CrewCredit { Name = "Editor", Job = "Story Editor" },
                 new CrewCredit { Name = "Zed", Job = "Director" },
                 new CrewCredit { Name = "D", Job = "Screenplay" },
                 new CrewCredit { Name = "C", Job = "Story" },
@@ -116,7 +119,7 @@ public class DetailSectionsTests
     }
 
     [Fact]
-    public async Task EpisodeFactsUseOneAbbreviatedAirDateAndWrittenByWithoutScreenplay()
+    public async Task EpisodeFactsUseOneAirDateAndWrittenByWithoutScreenplay()
     {
         var item = new CatalogItemDetail
         {
@@ -126,9 +129,9 @@ public class DetailSectionsTests
             AirDate = new Date(2025, 2, 3),
             FirstAirDate = new Date(2000, 1, 1),
         };
-        Assert.Equal([new DetailFact("Written by", "A"), new DetailFact("Aired", "Feb 3, 2025")], (await LoadedAsync(item)).Details);
+        Assert.Equal([new DetailFact("Written by", "A"), new DetailFact("Aired", "February 3, 2025")], (await LoadedAsync(item)).Details);
         item.AirDate = null;
-        Assert.Equal("Jan 1, 2025", (await LoadedAsync(item)).Details[1].Value);
+        Assert.Equal("January 1, 2025", (await LoadedAsync(item)).Details[1].Value);
     }
 
     [Fact]
