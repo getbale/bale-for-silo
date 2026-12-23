@@ -16,7 +16,7 @@ export PATH="$HOME/.cargo/bin:$PATH"
 export CARGO_INCREMENTAL=0
 
 # Pushing only deletions or tags: nothing to check.
-needed=0 cswinrt=0 fxc=0 docs_only=1 core_tests=0 gpu_tests=0 ui_tokens=0
+needed=0 cswinrt=0 fxc=0 docs_only=1 core_tests=0 gpu_tests=0 ui_tests=0 ui_tokens=0
 # The UI spec is the getbale/bale-spec submodule at docs/ui: a change to it is a new submodule commit, so any change
 # there reruns the token check and the .NET tests (they compare the code with the spec's tokens and text).
 token_paths=(docs/ui)
@@ -29,7 +29,7 @@ while read -r _local_ref local_sha _remote_ref remote_sha; do
   needed=1
   # CsWinRT/FXC pre-checks only when the pushed commits touch their inputs (or the remote ref is new).
   if [[ "$remote_sha" =~ ^0+$ ]] || ! git cat-file -e "$remote_sha^{commit}" 2>/dev/null; then
-    cswinrt=1 fxc=1 docs_only=0 core_tests=1 gpu_tests=1
+    cswinrt=1 fxc=1 docs_only=0 core_tests=1 gpu_tests=1 ui_tests=1
     # With no old tip, look for token changes in commits new to the remote.
     token_commit=$(git log -1 --format=%H "$local_sha" --not --remotes="${1:-*}" -- "${token_paths[@]}")
     [[ -n "$token_commit" ]] && ui_tokens=1
@@ -49,6 +49,7 @@ while read -r _local_ref local_sha _remote_ref remote_sha; do
   # Rust unit tests (GitHub CI's former Linux jobs, owner 2026-12-04): per crate, when its inputs changed.
   grep -qE '^(native/bale-core/|native/rust-toolchain|native/\.cargo/|rust-toolchain)' <<<"$changed" && core_tests=1
   grep -qE '^(native/bale-gpu/|scripts/libass-native\.json|native/rust-toolchain|native/\.cargo/|rust-toolchain)' <<<"$changed" && gpu_tests=1
+  grep -qE '^(native/bale-ui/|native/bale-ui-ffi/|native/rust-toolchain|native/\.cargo/|rust-toolchain)' <<<"$changed" && ui_tests=1
   grep -qE '^(native/bale-gpu/(shaders/|tests/shaders/|build\.rs)|scripts/(check-fxc\.sh|fxc-wine\.sh|fxc-tool\.json|fxc/))' <<<"$changed" && fxc=1
 done
 [[ $needed -eq 1 ]] || exit 0
@@ -181,6 +182,13 @@ fi
 if [[ $gpu_tests -eq 1 ]]; then
   echo "pre-push: testing native/bale-gpu (release, stage-timing + debug-probes)..." >&2
   (cd native/bale-gpu && cargo test --release --locked -q --features stage-timing,debug-probes) >&2
+fi
+# The UI's layout, focus and JSON tests (owner 2026-12-22); its drawing code is Windows only, so these need no console.
+if [[ $ui_tests -eq 1 ]]; then
+  for crate in native/bale-ui native/bale-ui-ffi; do
+    echo "pre-push: testing $crate..." >&2
+    (cd "$crate" && cargo test --locked -q) >&2
+  done
 fi
 
 echo "pre-push: running .NET tests..." >&2
