@@ -1,4 +1,5 @@
-using Bale.Core.Detail;
+using Bale.Core.Api.Models;
+using Bale.Core.Browse;
 
 namespace Bale.Core.Tests;
 
@@ -15,16 +16,19 @@ public sealed class SeasonTabPresentationTests
     [InlineData(8L, 2L, null, false, "6 left", "6 episodes left", .25)]
     [InlineData(0L, 2L, 1L, false, "1 left", "1 episode left", 0)]
     [InlineData(0L, null, null, false, "0 episodes", "0 episodes", 0)]
-    public void UsesTheSeasonRollup(long total, long? watched, long? unplayed, bool played,
+    public async Task UsesTheSeasonRollup(long total, long? watched, long? unplayed, bool played,
         string label, string accessibleCount, double fraction)
     {
-        var season = new SeasonChoice(1, "Season 1", total)
+        var season = new Season
         {
-            Played = played,
-            WatchedCount = watched,
-            UnplayedCount = unplayed,
+            SeasonNumber = 1,
+            EpisodeCount = total,
+            UserData = new WatchRollup { Played = played, WatchedCount = watched, UnplayedCount = unplayed },
         };
+        using var server = TitleTestSupport.InOrder(TitleTestSupport.Json(new SeasonCollection { Items = [season] }));
+        using var client = GridFeedTests.SignedIn(server);
 
-        Assert.Equal(new SeasonTabPresentation(label, accessibleCount, fraction), SeasonTabPresentation.For(season));
+        var tab = Assert.Single(await client.Detail.SeasonsAsync("show")).Tab;
+        Assert.Equal(new RustSeasonTab("Season 1", label, fraction, accessibleCount), tab);
     }
 }

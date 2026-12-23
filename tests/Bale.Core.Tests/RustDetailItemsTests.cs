@@ -202,7 +202,7 @@ public class RustDetailItemsTests
     [Fact]
     public void EveryRowSaysWhatItIs()
     {
-        var tabs = RustDetailItems.SeasonTabs([new SeasonChoice(1, "Season 1", 1)]);
+        RustSeasonTab[] tabs = [new("Season 1", "1 episode", 0, "1 episode")];
         var episodes = RustDetailItems.Episodes(tabs, [], 0, null, Movie() with { Type = "series" }, true, EpisodeImagePreference.Unknown);
         Assert.Equal(["episodes", "cast", "trailers", "collections", "related", "details"],
             SectionField([episodes, .. AllRows()], "kind").Select(section => section.Value));
@@ -212,8 +212,8 @@ public class RustDetailItemsTests
     public void ASeasonTabTellsNarratorTheFullCount()
     {
         var tabs = RustDetailItems.SeasonTabs([
-            new SeasonChoice(11, "Season 11", 13) { WatchedCount = 9, UnplayedCount = 4 },
-            new SeasonChoice(12, "Season 12", 1),
+            new SeasonChoice(11, "Season 11", 13) { Tab = new("Season 11", "4 left", 9 / 13d, "4 episodes left") },
+            new SeasonChoice(12, "Season 12", 1) { Tab = new("Season 12", "1 episode", 0, "1 episode") },
         ]);
         var section = new RustDetailSection("Episodes", null, "wide", [], []) { Tabs = tabs };
         using var json = JsonDocument.Parse(RustDetailItems.Json(RustDetailItems.Hero(Movie(), ""), [], [section], null,
@@ -279,12 +279,7 @@ public class RustDetailItemsTests
     public void TheEpisodeRailCarriesItsTabsSeasonsAndRememberedCard()
     {
         var series = Movie() with { Type = "series" };
-        var tabs = RustDetailItems.SeasonTabs([
-            new SeasonChoice(1, "Season 1", 2) { WatchedCount = 1, UnplayedCount = 1 },
-            new SeasonChoice(2, "Season 2", 1),
-        ]);
-        Assert.Equal(("1 left", 0.5), (tabs[0].Count, tabs[0].Watched));
-        Assert.Equal(("1 episode", 0.0), (tabs[1].Count, tabs[1].Watched));
+        RustSeasonTab[] tabs = [new("Season 1", "1 left", 0.5, "1 episode left"), new("Season 2", "1 episode", 0, "1 episode")];
         EpisodeCard Episode(long season, long number) =>
             new($"e{season}{number}", season, number, $"T{number}", null, null, null, null, null, false);
         var section = RustDetailItems.Episodes(tabs, [(0, Episode(1, 1)), (0, Episode(1, 2)), (1, Episode(2, 1))], 1, 2, series, true,
@@ -315,7 +310,7 @@ public class RustDetailItemsTests
         var wide = new Uri("https://example.test/wide.jpg");
         var poster = new Uri("https://example.test/poster.jpg");
         var series = Movie() with { Type = "series", LogoUrl = logo, SeriesPosterUrl = poster, EpisodeRailBackdropUrl = wide };
-        var tabs = RustDetailItems.SeasonTabs([new SeasonChoice(1, "Season 1", 1)]);
+        RustSeasonTab[] tabs = [new("Season 1", "1 episode", 0, "1 episode")];
         var episode = new EpisodeCard("e", 1, 1, "T", null, null, null, null, null, false);
         RustDetailSection Rail(ItemDetail s, bool titleArt = true) =>
             RustDetailItems.Episodes(tabs, [(0, episode)], 0, null, s, titleArt, EpisodeImagePreference.Unknown);

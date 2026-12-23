@@ -116,6 +116,8 @@ fn run(session: &ApiSession, start: &Start, stop: &Stop) -> Result<Answer, Faile
             let title = title_calls::title(api, &arguments(start)?)?;
             Ok((json(&title)?, Some(Page::Title(Box::new(title)))))
         }
+        "title.seasons" => plain(&title_calls::seasons(api, &arguments(start)?)?),
+        "title.episodes" => plain(&title_calls::episodes(api, &arguments(start)?)?),
         name => Err(broken(format!("unknown call {name}"))),
     }
 }

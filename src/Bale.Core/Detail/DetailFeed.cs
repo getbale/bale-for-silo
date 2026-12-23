@@ -12,9 +12,6 @@ namespace Bale.Core.Detail;
 /// </summary>
 public sealed partial class DetailFeed
 {
-    /// <summary>180 dp stills in device pixels on a 1080p TV.</summary>
-    private const int StillWidth = 360;
-
     /// <summary>TvArtworkLayout's SIMILAR surface, for the body's poster rails: 130dp posters at 1080p's 2x density.</summary>
     private const int RailPosterWidth = 260;
 
@@ -92,7 +89,6 @@ public sealed partial class DetailFeed
 
     public async Task<ItemDetail> LoadAsync(string contentId, CancellationToken cancellationToken = default)
     {
-        cancellationToken.ThrowIfCancellationRequested();
         var (detail, title) = await _native.CallForPageAsync("title.read", BaleCoreApiJson.Default.ItemDetail, cancellationToken, json =>
         {
             json.WriteString("id", contentId);
@@ -101,41 +97,17 @@ public sealed partial class DetailFeed
         return detail with { Files = new TitleFiles(title!) };
     }
 
-    /// <summary>
-    /// A series' seasons in display order (CatalogModels.kt sortedForDisplay): Specials first as season
-    /// zero, then numbered seasons ascending, matching the server, web and the other Silo clients.
-    /// </summary>
-    public async Task<IReadOnlyList<SeasonChoice>> SeasonsAsync(string seriesId, CancellationToken cancellationToken = default)
-    {
-        var seasons = await _api.Api.V2.Catalog.Series[seriesId].Seasons.GetAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
-        return (seasons?.Items ?? [])
-            .Where(season => season.SeasonNumber is not null)
-            .Select(season => new SeasonChoice(
-                season.SeasonNumber!.Value,
-                season.SeasonNumber == 0 ? "Specials" : $"Season {season.SeasonNumber}",
-                season.EpisodeCount ?? 0)
-            {
-                ContentId = season.ContentId ?? string.Empty,
-                Played = season.UserData?.Played == true,
-                WatchedCount = season.UserData?.WatchedCount,
-                UnplayedCount = season.UserData?.UnplayedCount,
-                IsSpecials = season.IsSpecials == true || season.SeasonNumber == 0,
-            })
-            .OrderByDescending(season => season.IsSpecials)
-            .ThenBy(season => season.Number)
-            .ThenBy(season => season.Title, StringComparer.Ordinal)
-            .ThenBy(season => season.ContentId, StringComparer.Ordinal)
-            .ToList();
-    }
+    /// <summary>A series' seasons in display order: Specials first as season zero, then numbered seasons ascending.</summary>
+    public async Task<IReadOnlyList<SeasonChoice>> SeasonsAsync(string seriesId, CancellationToken cancellationToken = default) =>
+        await _native.CallAsync("title.seasons", BaleCoreApiJson.Default.SeasonChoiceArray, cancellationToken,
+            json => json.WriteString("series_id", seriesId)).ConfigureAwait(false);
 
-    public async Task<IReadOnlyList<EpisodeCard>> EpisodesAsync(string seriesId, long seasonNumber, CancellationToken cancellationToken = default)
-    {
-        var episodes = await _api.Api.V2.Catalog.Series[seriesId].Seasons[seasonNumber].Episodes.GetAsync(config =>
+    public async Task<IReadOnlyList<EpisodeCard>> EpisodesAsync(string seriesId, long seasonNumber, CancellationToken cancellationToken = default) =>
+        await _native.CallAsync("title.episodes", BaleCoreApiJson.Default.EpisodeCardArray, cancellationToken, json =>
         {
-            config.QueryParameters.StillWidth = StillWidth;
-        }, cancellationToken).ConfigureAwait(false);
-        return (episodes?.Items ?? []).Select(episode => ToEpisode(episode, seasonNumber)).ToList();
-    }
+            json.WriteString("series_id", seriesId);
+            json.WriteNumber("season", seasonNumber);
+        }).ConfigureAwait(false);
 
     /// <summary>TvItemDetailViewModel loads twelve ranked cards independently of the hero, excluding the source and TV-hidden types.</summary>
     public async Task<IReadOnlyList<MediaCard>> SimilarAsync(string contentId, CancellationToken cancellationToken = default)
@@ -194,37 +166,4 @@ public sealed partial class DetailFeed
         value is > 0 and <= 10 && double.IsFinite(value.Value)
             ? new DisplayRating(source, name, (Math.Round(value.Value * 10, MidpointRounding.AwayFromZero) / 10).ToString("0.0", CultureInfo.InvariantCulture))
             : null;
-
-    internal EpisodeCard ToEpisode(Episode episode, long seasonNumber)
-    {
-        var number = episode.EpisodeNumber ?? 0;
-        var data = episode.UserData;
-        var progress = data?.PositionSeconds is > 0 && data.DurationSeconds is > 0
-            ? Math.Min(1, data.PositionSeconds.Value / data.DurationSeconds.Value)
-            : (double?)null;
-
-        return new EpisodeCard(
-            episode.ContentId ?? string.Empty,
-            seasonNumber,
-            number,
-            episode.Title ?? string.Empty,
-            episode.Overview,
-            _browse.Resolve(episode.StillUrl),
-            episode.AirDate is { } aired ? new DateOnly(aired.Year, aired.Month, aired.Day) : null,
-            episode.Runtime is > 0 ? episode.Runtime : null,
-            progress,
-            data?.Played == true)
-        {
-            DurationSeconds = data?.DurationSeconds,
-            ResumeSeconds = PlayLabel.ResumePosition(data?.PositionSeconds, data?.DurationSeconds),
-            IsInProgress = data?.IsInProgress == true,
-            PositionSeconds = data?.PositionSeconds,
-            EpisodeNumberEnd = episode.EpisodeNumberEnd is { } end && end > number ? end : null,
-            SpannedEpisodes = (episode.SpannedEpisodes ?? [])
-                .Where(spanned => !string.IsNullOrWhiteSpace(spanned.ContentId))
-                .Select(spanned => new SpannedEpisodeInfo(spanned.ContentId!, spanned.EpisodeNumber ?? 0,
-                    spanned.Title ?? string.Empty, spanned.Overview))
-                .ToArray(),
-        };
-    }
 }

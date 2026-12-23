@@ -30,6 +30,79 @@ internal sealed class TitleLoaderReference(SiloApiClient api, BrowseFeed browse,
         return ToDetail(item);
     }
 
+    /// <summary>
+    /// A series' seasons in display order (CatalogModels.kt sortedForDisplay): Specials first as season
+    /// zero, then numbered seasons ascending, matching the server, web and the other Silo clients.
+    /// </summary>
+    public async Task<IReadOnlyList<SeasonChoice>> SeasonsAsync(string seriesId, CancellationToken cancellationToken = default)
+    {
+        var seasons = await api.Api.V2.Catalog.Series[seriesId].Seasons.GetAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
+        return (seasons?.Items ?? [])
+            .Where(season => season.SeasonNumber is not null)
+            .Select(season => new SeasonChoice(
+                season.SeasonNumber!.Value,
+                season.SeasonNumber == 0 ? "Specials" : $"Season {season.SeasonNumber}",
+                season.EpisodeCount ?? 0)
+            {
+                ContentId = season.ContentId ?? string.Empty,
+                Played = season.UserData?.Played == true,
+                IsSpecials = season.IsSpecials == true || season.SeasonNumber == 0,
+                Tab = SeasonTabPresentation.For(season.SeasonNumber == 0 ? "Specials" : $"Season {season.SeasonNumber}", season),
+            })
+            .OrderByDescending(season => season.IsSpecials)
+            .ThenBy(season => season.Number)
+            .ThenBy(season => season.Title, StringComparer.Ordinal)
+            .ThenBy(season => season.ContentId, StringComparer.Ordinal)
+            .ToList();
+    }
+
+    public async Task<IReadOnlyList<EpisodeCard>> EpisodesAsync(string seriesId, long seasonNumber, CancellationToken cancellationToken = default)
+    {
+        var episodes = await api.Api.V2.Catalog.Series[seriesId].Seasons[seasonNumber].Episodes.GetAsync(config =>
+        {
+            config.QueryParameters.StillWidth = StillWidth;
+        }, cancellationToken).ConfigureAwait(false);
+        return (episodes?.Items ?? []).Select(episode => ToEpisode(episode, seasonNumber)).ToList();
+    }
+
+    private EpisodeCard ToEpisode(Episode episode, long seasonNumber)
+    {
+        var number = episode.EpisodeNumber ?? 0;
+        var data = episode.UserData;
+        var progress = data?.PositionSeconds is > 0 && data.DurationSeconds is > 0
+            ? Math.Min(1, data.PositionSeconds.Value / data.DurationSeconds.Value)
+            : (double?)null;
+
+        return new EpisodeCard(
+            episode.ContentId ?? string.Empty,
+            seasonNumber,
+            number,
+            episode.Title ?? string.Empty,
+            episode.Overview,
+            browse.Resolve(episode.StillUrl),
+            episode.AirDate is { } aired ? new DateOnly(aired.Year, aired.Month, aired.Day) : null,
+            episode.Runtime is > 0 ? episode.Runtime : null,
+            progress,
+            data?.Played == true)
+        {
+            DurationSeconds = data?.DurationSeconds,
+            ResumeSeconds = ResumePosition(data?.PositionSeconds, data?.DurationSeconds),
+            IsInProgress = data?.IsInProgress == true,
+            PositionSeconds = data?.PositionSeconds,
+            EpisodeNumberEnd = episode.EpisodeNumberEnd is { } end && end > number ? end : null,
+            SpannedEpisodes = (episode.SpannedEpisodes ?? [])
+                .Where(spanned => !string.IsNullOrWhiteSpace(spanned.ContentId))
+                .Select(spanned => new SpannedEpisodeInfo(spanned.ContentId!, spanned.EpisodeNumber ?? 0,
+                    spanned.Title ?? string.Empty, spanned.Overview))
+                .ToArray(),
+        };
+    }
+
+    /// <summary>Ignore the opening 30 seconds and final five, as TvItemDetailScreen.resumePositionSeconds does.</summary>
+    private static double? ResumePosition(double? position, double? duration) =>
+        position is > 30 && duration is > 0 && double.IsFinite(position.Value) && double.IsFinite(duration.Value)
+            && position < duration - 5 ? position : null;
+
     internal ItemDetail ToDetail(CatalogItemDetail item)
     {
         var type = item.Type ?? string.Empty;
@@ -58,7 +131,7 @@ internal sealed class TitleLoaderReference(SiloApiClient api, BrowseFeed browse,
             item.PlayContentId ?? item.ContentId ?? string.Empty,
             item.PlaySeasonNumber,
             // TvItemDetailScreen.HeroActionRow takes a container's resume only for leaf items.
-            isSeries || type == "season" ? null : PlayLabel.ResumePosition(item.UserData?.PositionSeconds, item.UserData?.DurationSeconds),
+            isSeries || type == "season" ? null : ResumePosition(item.UserData?.PositionSeconds, item.UserData?.DurationSeconds),
             new ItemFlags(
                 item.UserState?.InWatchlist == true,
                 item.UserState?.IsFavorite == true,

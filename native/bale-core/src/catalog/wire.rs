@@ -9,8 +9,8 @@ use std::borrow::Cow;
 use std::fmt;
 use std::marker::PhantomData;
 
-use serde::Deserialize;
 use serde::de::{Deserializer, Error, IgnoredAny, MapAccess, SeqAccess, Visitor};
+use serde::{Deserialize, Serialize, Serializer};
 
 /// A type that can say what each kind of JSON value means to it; everything it doesn't take is absent.
 pub trait Wire: Sized {
@@ -409,18 +409,70 @@ wire_object! {
 }
 
 wire_object! {
-    /// The viewer's progress in a title.
+    /// The viewer's progress in a title; the counts are a season's.
     WatchRollup {
+        played = "played": bool,
+        is_in_progress = "is_in_progress": bool,
         position_seconds = "position_seconds": f64,
         duration_seconds = "duration_seconds": f64,
         last_file_id = "last_file_id": String,
         last_edition_key = "last_edition_key": String,
+        watched_count = "watched_count": i64,
+        unplayed_count = "unplayed_count": i64,
+    }
+}
+
+wire_object! {
+    /// GET /catalog/series/{id}/seasons (`SeasonCollection`).
+    Seasons {
+        items = "items": Vec<Season>,
+    }
+}
+
+wire_object! {
+    Season {
+        content_id = "content_id": String,
+        season_number = "season_number": i64,
+        episode_count = "episode_count": i64,
+        is_specials = "is_specials": bool,
+        user_data = "user_data": WatchRollup,
+    }
+}
+
+wire_object! {
+    /// GET /catalog/series/{id}/seasons/{number}/episodes (`EpisodeCollection`).
+    Episodes {
+        items = "items": Vec<Episode>,
+    }
+}
+
+wire_object! {
+    Episode {
+        content_id = "content_id": String,
+        episode_number = "episode_number": i64,
+        episode_number_end = "episode_number_end": i64,
+        spanned_episodes = "spanned_episodes": Vec<SpannedEpisode>,
+        title = "title": String,
+        overview = "overview": String,
+        still_url = "still_url": String,
+        air_date = "air_date": Date,
+        runtime = "runtime": i64,
+        user_data = "user_data": WatchRollup,
+    }
+}
+
+wire_object! {
+    SpannedEpisode {
+        content_id = "content_id": String,
+        episode_number = "episode_number": i64,
+        title = "title": String,
+        overview = "overview": String,
     }
 }
 
 wire_object! {
     /// `WatchSubtitleSignature`, which C# gets as it came.
-    #[derive(Clone, serde::Serialize)]
+    #[derive(Clone, Serialize)]
     SubtitleSignature {
         source = "source": String,
         language = "language": String,
@@ -580,6 +632,13 @@ pub struct Date {
     pub year: i64,
     pub month: u8,
     pub day: u8,
+}
+
+impl Serialize for Date {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let Self { year, month, day } = self;
+        serializer.collect_str(&format_args!("{year:04}-{month:02}-{day:02}"))
+    }
 }
 
 impl Wire for Date {

@@ -54,6 +54,48 @@ public sealed partial class TitleFeedTests
         }
     }
 
+    private static Task<IReadOnlyList<SeasonChoice>?> SameSeasonsAsync(LoopbackApiServer server, SiloClient old, SiloClient client, string series) =>
+        SameCallAsync(server, old, client, c => TitleLoaderReference.Of(c).SeasonsAsync(series), c => c.Detail.SeasonsAsync(series));
+
+    private static Task<IReadOnlyList<EpisodeCard>?> SameEpisodesAsync(LoopbackApiServer server, SiloClient old, SiloClient client,
+        string series, long season) => SameCallAsync(server, old, client, c => TitleLoaderReference.Of(c).EpisodesAsync(series, season),
+        c => c.Detail.EpisodesAsync(series, season));
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task RandomSeasonsAndEpisodesAreTheSame(int seed)
+    {
+        var answers = new CatalogAnswerGenerator(new Random(60_000 + seed));
+        var json = "";
+        using var server = new LoopbackApiServer(_ => (200, json));
+        using var old = SignedIn(server);
+        using var client = SignedIn(server);
+        for (var i = 0; i < 400; i++)
+        {
+            var series = answers.Pick("show", "a b/c?d=é&%41", "series:show");
+            json = answers.Seasons();
+            await SameSeasonsAsync(server, old, client, series);
+            json = answers.Episodes();
+            await SameEpisodesAsync(server, old, client, series, answers.Pick(0, 1, 12, -1, long.MaxValue, long.MinValue));
+        }
+    }
+
+    [Fact]
+    public async Task ASeriesWithoutSeasonsOrThatCannotBeReadIsTheSame()
+    {
+        foreach (var (status, json) in new[] { (200, "{}"), (200, "null"), (200, "[]"), (200, ""), (200, """{"items":null}"""), (200, """{"items":[]}"""),
+            (404, """{"title":"Not found","detail":"No such series"}"""), (500, """{"title":"Down"}""") })
+        {
+            using var server = new LoopbackApiServer(_ => (status, json));
+            using var old = SignedIn(server);
+            using var client = SignedIn(server);
+            var seasons = await SameSeasonsAsync(server, old, client, "show");
+            var episodes = await SameEpisodesAsync(server, old, client, "show", 1);
+            Assert.Equal((status == 200 ? 0 : null, status == 200 ? 0 : null), (seasons?.Count, episodes?.Count));
+        }
+    }
+
     [Theory]
     [InlineData("{}")]
     [InlineData("null")]

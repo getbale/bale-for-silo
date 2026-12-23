@@ -48,6 +48,7 @@ internal sealed class BaleCoreApi : IDisposable
     public async Task<(T Result, BaleCorePage? Page)> CallForPageAsync<T>(string name, JsonTypeInfo<T> resultType,
         CancellationToken cancellationToken = default, Action<Utf8JsonWriter>? arguments = null)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var headers = await _headers(null, cancellationToken).ConfigureAwait(false);
         for (var renewed = false; ; renewed = true)
         {
@@ -212,6 +213,8 @@ internal sealed record BaleCoreApiFailure(string Error, uint? Failure = null, in
 [JsonSerializable(typeof(string[]))]
 [JsonSerializable(typeof(LibraryFacetValues))]
 [JsonSerializable(typeof(ItemDetail))]
+[JsonSerializable(typeof(SeasonChoice[]))]
+[JsonSerializable(typeof(EpisodeCard[]))]
 internal sealed partial class BaleCoreApiJson : JsonSerializerContext;
 
 /// <summary>The call <c>settings.artwork</c> (artwork_settings.rs).</summary>

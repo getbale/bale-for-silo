@@ -277,7 +277,7 @@ fn rating(rating: &CatalogRating) -> Option<DisplayRating> {
     })
 }
 
-/// `PlayLabel.ResumePosition`: none in the first 30 seconds and the last five (TvItemDetailScreen.resumePositionSeconds).
+/// Where Play resumes: nowhere in the first 30 seconds and the last five (TvItemDetailScreen.resumePositionSeconds).
 pub fn resume_position(position: Option<f64>, duration: Option<f64>) -> Option<f64> {
     let duration = duration.filter(|&duration| duration > 0.0)?;
     position.filter(|&position| position > 30.0 && position < duration - 5.0)

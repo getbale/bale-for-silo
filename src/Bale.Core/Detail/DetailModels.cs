@@ -194,11 +194,11 @@ public sealed record SeasonChoice(long Number, string Title, long EpisodeCount)
     public string ContentId { get; init; } = string.Empty;
 
     public bool Played { get; init; }
-    public long? WatchedCount { get; init; }
-    public long? UnplayedCount { get; init; }
 
     /// <summary>Season.isSpecialsForDisplay: the server's is_specials flag or season zero.</summary>
     public bool IsSpecials { get; init; }
+
+    public RustSeasonTab Tab { get; init; } = new(string.Empty, string.Empty, 0, string.Empty);
 }
 
 /// <summary>An episode card on the series page (TvDetailEpisodeRail), and the hero it shows when focused.</summary>
@@ -221,6 +221,7 @@ public sealed record EpisodeCard(
 
     public bool IsInProgress { get; init; }
 
+    [JsonInclude]
     internal double? PositionSeconds { get; init; }
 
     /// <summary>The last episode this row's file plays (episode_number_end); null for a single episode.</summary>
@@ -423,11 +424,6 @@ public static class PlayLabel
 
         static bool IsMultipart(FileVersion file) => file.PresentationPartTotal > 1 || file.PresentationPartIndex > 1;
     }
-
-    /// <summary>Ignore the opening 30 seconds and final five, as TvItemDetailScreen.resumePositionSeconds does.</summary>
-    internal static double? ResumePosition(double? position, double? duration) =>
-        position is > 30 && duration is > 0 && double.IsFinite(position.Value) && double.IsFinite(duration.Value)
-            && position < duration - 5 ? position : null;
 
     /// <summary>"1:02:05" over an hour, "12:34" under.</summary>
     internal static string Clock(double seconds)

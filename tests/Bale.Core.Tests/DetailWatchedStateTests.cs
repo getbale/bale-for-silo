@@ -64,7 +64,8 @@ public class DetailWatchedStateTests
         // The page's seasons stay where they are, also one the answer doesn't name; a new one waits for the next visit.
         var seasons = state.SeasonsFor(new SeasonChoice[] { new(0, "Specials", 1), new(1, "Season 1", 2), new(2, "Season 2", 1) });
         Assert.Equal(new long[] { 0, 1, 2 }, seasons.Select(season => season.Number));
-        Assert.Equal(new long?[] { null, 2, 1 }, seasons.Select(season => season.WatchedCount));
+        Assert.Equal(new[] { false, true, true }, seasons.Select(season => season.Played));
+        Assert.Equal(new[] { "", "2 episodes", "1 episode" }, seasons.Select(season => season.Tab.Count));
     }
 
     [Theory]

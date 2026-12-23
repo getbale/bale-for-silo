@@ -1,9 +1,13 @@
-//! What a title's page reads, as calls of `abi_api.rs` (in C#: `TitleLoaderReference`).
+//! What a title's page reads, as calls of `abi_api.rs` (`DetailFeed`).
+
+mod episodes;
 
 use serde::Deserialize;
 
 use crate::api::{Api, ApiError, encoded};
 use crate::catalog::title::Title;
+
+pub use episodes::{episodes, seasons};
 
 // Device pixels on a 1080p TV: the 325-wide logo, 100 dp cast photos, 180 dp stills.
 const LOGO_WIDTH: &str = "650";

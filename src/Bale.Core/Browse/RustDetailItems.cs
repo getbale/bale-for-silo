@@ -190,13 +190,7 @@ public static class RustDetailItems
     public static RustDetailSection Facts(ItemDetail detail) =>
         new("Details", null, "facts", Array.Empty<RustGridItem>(), Array.Empty<string>(), detail.Details);
 
-    /// <summary>DetailPage's season tabs: the season's title, SeasonTabPresentation's count and shade.</summary>
-    public static IReadOnlyList<RustSeasonTab> SeasonTabs(IReadOnlyList<SeasonChoice> seasons) =>
-        seasons.Select(season =>
-        {
-            var tab = SeasonTabPresentation.For(season);
-            return new RustSeasonTab(season.Title, tab.CountLabel, tab.WatchedFraction, tab.AccessibleCount);
-        }).ToList();
+    public static IReadOnlyList<RustSeasonTab> SeasonTabs(IReadOnlyList<SeasonChoice> seasons) => seasons.Select(season => season.Tab).ToList();
 
     /// <summary>
     /// The episode rail (PM-Series-3): the loaded seasons' episodes back to back, each card's caption as DetailPage's

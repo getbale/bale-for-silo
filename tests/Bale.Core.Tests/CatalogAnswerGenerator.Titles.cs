@@ -59,6 +59,51 @@ internal sealed partial class CatalogAnswerGenerator
         return Written(title);
     }
 
+    /// <summary>A series' seasons.</summary>
+    public string Seasons()
+    {
+        var answer = new JsonObject();
+        Set(answer, "items", 97, () => Entries(8, () =>
+        {
+            var season = new JsonObject();
+            Set(season, "content_id", 90, () => Pick("s1", "s2", "S1", "é", "", " ", "\U0001F600"));
+            Set(season, "season_number", 95, () => Chance(80) ? Pick(0L, 1L, 2L, 3L) : Pick(Integers));
+            Set(season, "episode_count", 90, () => Chance(80) ? Pick(0L, 1L, 2L, 5L, 13L) : Pick(Integers));
+            if (Chance(50)) SetFlag(season, "is_specials", 80);
+            Set(season, "title", 50, () => Text());
+            Set(season, "user_data", 85, WatchState);
+            return season;
+        }));
+        return Written(answer);
+    }
+
+    /// <summary>A season's episodes.</summary>
+    public string Episodes()
+    {
+        var answer = new JsonObject();
+        Set(answer, "items", 97, () => Entries(8, () =>
+        {
+            var episode = new JsonObject();
+            Set(episode, "content_id", 92, () => Pick("e1", "e2", "", " ", "日本"));
+            foreach (var name in new[] { "season_number", "episode_number", "episode_number_end", "runtime" })
+                Set(episode, name, 80, () => Chance(50) ? Pick(1L, 2L, 3L) : Pick(Integers));
+            foreach (var name in new[] { "title", "overview" }) Set(episode, name, 85, () => Words());
+            Set(episode, "still_url", 80, () => Url());
+            Set(episode, "air_date", 80, () => Pick(Dates));
+            Set(episode, "user_data", 80, WatchState);
+            Set(episode, "spanned_episodes", 50, () => Entries(3, () =>
+            {
+                var spanned = new JsonObject();
+                Set(spanned, "content_id", 90, () => Pick("e2", "e3", "", " "));
+                Set(spanned, "episode_number", 90, () => Pick(Integers));
+                foreach (var name in new[] { "title", "overview" }) Set(spanned, name, 80, () => Words());
+                return spanned;
+            }));
+            return episode;
+        }));
+        return Written(answer);
+    }
+
     private JsonArray Entries(int most, Func<JsonObject> entry) => new(Enumerable.Range(0, rng.Next(0, most + 1)).Select(_ => (JsonNode)entry()).ToArray());
 
     private JsonObject Rating()
