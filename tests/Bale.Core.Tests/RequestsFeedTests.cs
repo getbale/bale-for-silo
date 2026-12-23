@@ -1,9 +1,9 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Bale.Core.Api.Models;
 using Bale.Core.Auth;
 using Bale.Core.Connection;
 using Bale.Core.Requests;
+using Problem = Bale.Core.Api.Models.Problem;
 
 namespace Bale.Core.Tests;
 
