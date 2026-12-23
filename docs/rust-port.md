@@ -491,8 +491,10 @@ rail control on it in Home rows.
   live in Rust now ("Page data" below), and `catalog/landing.rs` calls `resolve_return` itself.
 - **Removed 2026-12-23**: the focus store's rules for rows of cards (`FocusMemory.Remember`, `ObserveRows`, `ResolveZone`,
   `ResolveItem`, `ItemCount`, the progress key and `RowsArg`; `bale_core_rail_item_count` and
-  `bale_core_rail_memory_remember`/`observe_rows`/`resolve_zone`/`resolve_item`). Only Calendar still keeps a store, and
-  its rail hands over plain ids. `BrowseFocus.CardKey` is `Row::card_key` in `catalog/rows.rs`.
+  `bale_core_rail_memory_remember`/`observe_rows`/`resolve_zone`/`resolve_item`). `BrowseFocus.CardKey` is
+  `Row::card_key` in `catalog/rows.rs`. The rest of the store went the same day (`FocusMemory`, `CalendarFocus`, the other
+  `bale_core_rail_memory_*` exports, `offset_for_slot` and `bale-debug.sh focus-memory`): Calendar was its last user, and
+  its month finds the card to return to by itself ("Page data", `calendar_calls/month.rs`).
 
 #### Rail model (phase 2) (2026-12-03)
 

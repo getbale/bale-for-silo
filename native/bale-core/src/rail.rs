@@ -1,9 +1,9 @@
 //! Rail model (ui-spec §2.3 rule 7, docs/rust-port.md "Rail model"): the slot grid of TV card rails, which cards a
-//! rail loads, and the §6.7 focus-memory store. Nothing here reads a size
-//! back from a UI toolkit: every position comes from the slot layout and the item count.
+//! rail loads, and which card a return to a page's rows lands on. Nothing here reads a size back from a UI toolkit:
+//! every position comes from the slot layout and the item count.
 //!
-//! Ported from `src/Bale.Core/Browse` (`RailSlotLayout`, `ArtworkWindow`, `FocusMemory`, `BrowseFocus`); the C#
-//! originals are the differential tests' reference.
+//! Ported from `src/Bale.Core/Browse` (`RailSlotLayout`, `ArtworkWindow`, `BrowseFocus`); the C# originals are the
+//! differential tests' reference.
 
 pub mod artwork;
 pub mod focus;
@@ -11,7 +11,6 @@ pub mod layout;
 pub mod seasons;
 
 pub use artwork::ArtworkWindow;
-pub use focus::{FocusMemory, FocusMemoryItem, FocusPosition, Id};
 pub use layout::SlotLayout;
 
 /// .NET's `Math.Max` for doubles: NaN wins, unlike `f64::max`.

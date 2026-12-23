@@ -1,11 +1,9 @@
 using System.Runtime.InteropServices;
-using System.Text.Json.Serialization;
 using Bale.Core.Browse;
-using Microsoft.Win32.SafeHandles;
 
 namespace Bale.Core.Native;
 
-// The rail model's handle ABI (native/bale-core/src/abi_rail.rs): #[repr(C)] structs, numbers and UTF-16 ids.
+// The rail model's ABI (native/bale-core/src/abi_rail.rs): #[repr(C)] structs and numbers.
 
 [StructLayout(LayoutKind.Sequential)]
 internal struct NativeSlotLayout
@@ -56,72 +54,6 @@ internal struct NativeWindow
     public static NativeWindow From(ArtworkWindow window) => new() { Start = window.Start, End = window.End };
 }
 
-[StructLayout(LayoutKind.Sequential)]
-internal unsafe struct NativeUtf16
-{
-    public char* Chars;
-    public int Length;
-}
-
-[StructLayout(LayoutKind.Sequential)]
-internal unsafe struct NativeUtf16List
-{
-    public char* Chars;
-    public int* Lengths;
-    public int Count;
-}
-
-[StructLayout(LayoutKind.Sequential)]
-internal struct NativeFocusPosition
-{
-    public int Index;
-    public int Slot;
-    public double Offset;
-}
-
-/// <summary>One remembered zone in the store's debug read-out (abi_rail.rs <c>ZoneJson</c>).</summary>
-internal sealed record RailZoneJson(string Zone, string ItemId, int IndexHint, int SlotHint);
-
-[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower,
-    UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, RespectRequiredConstructorParameters = true)]
-[JsonSerializable(typeof(RailZoneJson[]))]
-internal sealed partial class BaleCoreRailJson : JsonSerializerContext;
-
-internal sealed class FocusMemoryHandle() : SafeHandleZeroOrMinusOneIsInvalid(true)
-{
-    protected override bool ReleaseHandle() { BaleCoreRail.bale_core_rail_memory_destroy(handle); return true; }
-}
-
-/// <summary>
-/// Pins UTF-16 id lists for one call: C#'s own strings go to Rust unchanged, so ids compare ordinally on both sides.
-/// </summary>
-internal sealed unsafe class PinnedIds : IDisposable
-{
-    private readonly List<GCHandle> _pins = [];
-
-    public NativeUtf16List List(IReadOnlyCollection<string> values)
-    {
-        var chars = string.Concat(values).ToCharArray();
-        var lengths = values.Select(value => value.Length).ToArray();
-        return new() { Chars = (char*)Pin(chars), Lengths = (int*)Pin(lengths), Count = lengths.Length };
-    }
-
-    public NativeUtf16 Text(string value) => new() { Chars = (char*)Pin(value), Length = value.Length };
-
-    public void* Pin(object value)
-    {
-        var handle = GCHandle.Alloc(value, GCHandleType.Pinned);
-        _pins.Add(handle);
-        return (void*)handle.AddrOfPinnedObject();
-    }
-
-    public void Dispose()
-    {
-        foreach (var pin in _pins) pin.Free();
-        _pins.Clear();
-    }
-}
-
 internal static unsafe class BaleCoreRail
 {
     private const string Library = "bale_core";
@@ -147,21 +79,4 @@ internal static unsafe class BaleCoreRail
     [DllImport(Library, ExactSpelling = true)] public static extern double bale_core_rail_layout_scroll_offset(NativeSlotLayout* layout, int itemIndex, int itemCount, double currentOffset);
     [DllImport(Library, ExactSpelling = true)] public static extern byte bale_core_rail_layout_restore_offset(NativeSlotLayout* layout, double savedOffset, int itemIndex, int itemCount, double scrollableWidth, byte force, double* output);
     [DllImport(Library, ExactSpelling = true)] public static extern NativeWindow bale_core_rail_artwork_window(NativeSlotLayout* layout, int count, double offset, double viewportWidth);
-
-    [DllImport(Library, ExactSpelling = true)] public static extern FocusMemoryHandle bale_core_rail_memory_create();
-    [DllImport(Library, ExactSpelling = true)] public static extern void bale_core_rail_memory_destroy(nint handle);
-    [DllImport(Library, ExactSpelling = true)] public static extern void bale_core_rail_memory_note_input(FocusMemoryHandle handle);
-    [DllImport(Library, ExactSpelling = true)] public static extern byte bale_core_rail_memory_has_input(FocusMemoryHandle handle);
-    [DllImport(Library, ExactSpelling = true)] public static extern byte bale_core_rail_memory_remember_card(FocusMemoryHandle handle, NativeUtf16 zone, NativeUtf16 item, int index, int slot, NativeSlotLayout* layout, byte focused);
-    [DllImport(Library, ExactSpelling = true)] public static extern byte bale_core_rail_memory_resolve_cards(FocusMemoryHandle handle, NativeUtf16 zone, NativeUtf16List* items, NativeSlotLayout* layout, NativeFocusPosition* output);
-    [DllImport(Library, ExactSpelling = true)] public static extern byte bale_core_rail_memory_focused_zone(FocusMemoryHandle handle, byte** output, nuint* outputLength);
-    [DllImport(Library, ExactSpelling = true)] public static extern byte bale_core_rail_memory_zones(FocusMemoryHandle handle, byte** output, nuint* outputLength);
-
-
-    /// <summary>Takes a buffer the library handed out, releasing it.</summary>
-    public static byte[] Take(byte* buffer, nuint length)
-    {
-        try { return new ReadOnlySpan<byte>(buffer, checked((int)length)).ToArray(); }
-        finally { BaleCoreNative.Free(buffer, length); }
-    }
 }

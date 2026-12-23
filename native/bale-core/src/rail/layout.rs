@@ -282,21 +282,6 @@ impl SlotLayout {
         };
         clamp_i64(target, 0, self.max_first_slot(item_count)) as f64 * self.pitch()
     }
-
-    /// The offset that shows `index` in `slot` (0 … slots − 1, clamped), on the row's whole-slot range: §6.7 rule 4,
-    /// `FocusMemory.ResolveRail`'s offset. Returns the slot it ends up in and the offset.
-    pub fn offset_for_slot(&self, index: i32, slot: i32, item_count: i32) -> (i32, f64) {
-        let slot = slot.min(self.visible_slots - 1);
-        let first = clamp_i64(
-            i64::from(index) - i64::from(slot),
-            0,
-            self.max_first_slot(item_count),
-        );
-        (
-            (i64::from(index) - first) as i32,
-            first as f64 * self.pitch(),
-        )
-    }
 }
 
 #[cfg(test)]
