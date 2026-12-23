@@ -346,15 +346,17 @@ public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus, I
                 if (cancellation.IsCancellationRequested || !ReferenceEquals(_quietRead, fresh)
                     || !ReferenceEquals(rust, _rust) || !entry.IsCurrent(Session.Client)) return;
             }
-            if (fresh.Error is not null || fresh.LoadMoreError is not null) return;
-            if (!fresh.Same)
+            var failed = fresh.Error is not null || fresh.LoadMoreError is not null;
+            if (!failed && !fresh.Same)
             {
                 entry.Results.Dispose();
                 entry.Results = fresh;
                 Show(rust, entry, append: false);
             }
-            // What drawing the list again would start: the next page if its turn came meanwhile, or if its read had failed.
-            else if ((_nearEnd || entry.Results.LoadMoreError is not null) && entry.Results.BeginMore(retry: true) is { } more)
+            // The next page if its turn came meanwhile; after an unchanged list also one whose read had failed, as drawing the
+            // list again would.
+            else if ((_nearEnd || (!failed && entry.Results.LoadMoreError is not null))
+                && entry.Results.BeginMore(retry: !failed) is { } more)
                 _ = LoadAsync(rust, more, cancellation);
         }
         finally
