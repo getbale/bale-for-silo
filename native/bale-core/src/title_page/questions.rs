@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use super::TitlePage;
 use super::events::Extent;
@@ -13,7 +13,10 @@ use super::other_titles::OtherTitles;
 use super::part::Part;
 use crate::catalog::address::Address;
 use crate::catalog::card::Card;
+use crate::catalog::episodes::Episode;
 use crate::catalog::synopsis_reader::reader_content;
+use crate::catalog::title::credits::CastMember;
+use crate::catalog::title::trailers::Trailer;
 use crate::catalog::title::{Title, season_name};
 use crate::catalog::title_json::{EXPLORE_COLLECTION_KEY, SectionKind, cast_key};
 use crate::catalog::{answer, argument};
@@ -31,6 +34,22 @@ struct Target<'a> {
 struct CardName {
     row: SectionKind,
     item: String,
+}
+
+/// What opening a card and its menu need. Built from the types themselves: a `Value` in between would sort the members, and C#
+/// needs the kind of a trailer's source first.
+#[derive(Serialize)]
+#[serde(rename_all = "snake_case")]
+enum CardFacts<'a> {
+    Episode(&'a Episode),
+    Person(&'a CastMember),
+    Trailer(&'a Trailer),
+    /// In the collections row it may be a collection, which opens in a library of this type.
+    #[serde(untagged)]
+    Title {
+        card: Value,
+        library_type: Option<&'a str>,
+    },
 }
 
 #[derive(Deserialize)]
@@ -95,8 +114,7 @@ impl TitlePage {
         })
     }
 
-    /// The facts of a card, for opening it and for its menu.
-    fn card(&self, CardName { row, item }: &CardName) -> Option<Value> {
+    fn card(&self, CardName { row, item }: &CardName) -> Option<CardFacts<'_>> {
         let title = self.title()?;
         let named = |cards: &[Arc<Card>]| {
             let mut cards = cards.iter();
@@ -107,16 +125,18 @@ impl TitlePage {
             SectionKind::Episodes => {
                 let mut episodes = self.seasons.episodes();
                 let (_, episode) = episodes.find(|(_, episode)| episode.content_id == *item)?;
-                Some(json!({ "episode": episode }))
+                Some(CardFacts::Episode(episode))
             }
             SectionKind::Cast => {
                 let mut cast = title.cast.iter().enumerate();
                 let (_, member) = cast.find(|(at, member)| cast_key(*at, member) == *item)?;
-                Some(json!({ "person": member }))
+                Some(CardFacts::Person(member))
             }
             SectionKind::Trailers => {
-                let trailer = title.trailers.iter().find(|card| card.key == *item)?;
-                Some(json!({ "trailer": trailer }))
+                let mut trailers = title.trailers.iter();
+                trailers
+                    .find(|trailer| trailer.key == *item)
+                    .map(CardFacts::Trailer)
             }
             SectionKind::Collections => {
                 let row = self.collections.get()?.as_ref()?;
@@ -124,12 +144,17 @@ impl TitlePage {
                     EXPLORE_COLLECTION_KEY => row.facts.collection.clone()?,
                     _ => named(row.titles.cards())?,
                 };
-                let library_type = row.library_type(&card);
-                Some(json!({ "library_type": library_type, "card": card }))
+                Some(CardFacts::Title {
+                    library_type: row.library_type(&card),
+                    card,
+                })
             }
             SectionKind::Related => {
                 let card = named(self.similar.get()?.cards())?;
-                Some(json!({ "card": card }))
+                Some(CardFacts::Title {
+                    card,
+                    library_type: None,
+                })
             }
             SectionKind::Details => None,
         }

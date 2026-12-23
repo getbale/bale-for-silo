@@ -52,6 +52,14 @@ fn a_card_has_what_opening_it_and_its_menu_need() {
     let trailer = page.ask("card", json!({ "row": "trailers", "item": trailers[0] }));
     assert_eq!(trailer["trailer"]["title"], "First look");
     assert_eq!(page.ask("trailer", json!({})), trailer["trailer"]);
+    // C# reads what a source is before the rest of it.
+    let name = json!({ "row": "trailers", "item": trailers[0] }).to_string();
+    let written = page.page.call("card", name.as_bytes()).unwrap();
+    let written = String::from_utf8(written).unwrap();
+    assert!(
+        written.contains(r#""source":{"kind":"remote""#),
+        "{written}"
+    );
 }
 
 #[test]

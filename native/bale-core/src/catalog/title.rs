@@ -5,7 +5,7 @@
 
 pub mod credits;
 mod kind;
-mod trailers;
+pub mod trailers;
 
 use std::collections::HashMap;
 use std::sync::Arc;
