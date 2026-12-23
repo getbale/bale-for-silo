@@ -52,8 +52,8 @@
 //! section is, so that a late one above it doesn't cost it its focus and scroll; and `accessible_count` to a season tab.
 //! ABI 61 makes the text of the Detail page's events 1 and 3 say what they are about, and adds `number` to a season tab;
 //! events 7 (Select on a season tab) and 8 (a press at the end of the episodes); the shape of a loading page's skeleton;
-//! to a section `loading`, the episodes of a title whose seasons aren't known yet, and `empty`, a season without any; and
-//! to the page's JSON `focus`.
+//! to a section `loading`, the episodes of a title whose seasons aren't known yet, and `empty`, a season without any; to
+//! the page's JSON `focus`; and focus on a card stays on it by the card's id.
 
 //! ## The grid pages (ABI 4, unchanged in 5)
 //!
@@ -201,6 +201,11 @@
 //! - ABI 61: `"focus"` in the JSON puts focus somewhere in the same drawing: `{"section", "column"}` as the call's two
 //!   numbers, which it goes before, or `{"action": index in this JSON's "actions"}` as `bale_ui_detail_focus_action` right
 //!   after the call. `bale_ui_detail_set_top` takes the action alone. Null, none, or a place that isn't there: it stays.
+//! - ABI 61: focus that stays on a card stays on the one with its "id" in the section of the same "kind", wherever that is
+//!   now, in the visible slot it had. The host need not name it: it learns of focus from posted events, so what it knows
+//!   may be a press behind, and a "remember" without "remember_slot" doesn't move the row that has focus. What goes before
+//!   this, if it is there: `"focus"`, the call's two numbers, that row's "remember" with "remember_slot". A card that is
+//!   gone, or has no "id" or no "kind" to know it by: the row goes where "remember" says, as before.
 //! - `bale_ui_detail_picture(handle, key, path, cached)` as the grid's; `bale_ui_detail_focus_action(handle, index)`.
 //! - ABI 9: `bale_ui_detail_set_top(handle, json)`: the hero and the actions alone, from `bale_ui_detail_set`'s shape
 //!   (its sections ignored); a section's "remember_slot" puts the remembered card in that visible slot once, and

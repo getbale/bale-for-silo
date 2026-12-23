@@ -47,7 +47,7 @@ pub use crate::detail_page::{
     ActionItem, ActionKind, SeasonTab, Section, SectionCard, SectionShape, lead,
 };
 use crate::detail_page::{LogoDecode, LogoWait, focusable_kinds};
-use crate::detail_place::{FocusPlace, place_focus, place_rows};
+use crate::detail_place::{Drawing, FocusPlace, place_drawing, place_focus};
 use crate::detail_rows::{art_top, card_left, rail_height, slots, tab_height};
 use crate::input::Action;
 use crate::layout::{Layout, XBOX, color, scale_for, timing};
@@ -418,17 +418,19 @@ impl DetailView {
         Ok(moved)
     }
 
-    /// The title's page. Focus stays on the button or the card it was on while its button or section is there, wherever
-    /// that stands now; `focus`: where the host puts it instead (a return).
+    /// The title's page. Focus stays on the button or the card it was on, wherever that stands now ([`place_drawing`]);
+    /// `focus`: where the host puts it instead (a return).
     pub fn set_page(&mut self, page: Page, focus: Option<FocusPlace>) -> Result<()> {
         let layout = Layout::new(XBOX);
         self.model.set_synopsis(!page.hero.synopsis.is_empty());
         self.model.set_actions(&focusable_kinds(&page.actions));
         let height = |section: &Section| section_height(&self.gfx, &layout, section);
-        place_rows(&mut self.model, &layout, &page.sections, height);
-        if let Some(place) = focus {
-            place_focus(&mut self.model, &page.actions, place);
-        }
+        let new = Drawing {
+            actions: &page.actions,
+            sections: &page.sections,
+            focus,
+        };
+        place_drawing(&mut self.model, &layout, &self.page.sections, new, height);
         self.model.settle();
         let first = self.state != State::Content;
         let hero_changed = first || self.page.hero != page.hero;

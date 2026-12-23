@@ -288,6 +288,12 @@ impl Detail {
         &self.rails[section]
     }
 
+    /// Whether section `section` has a card `column`; a block is one card.
+    pub fn is_card(&self, section: usize, column: usize) -> bool {
+        let rail = self.rails.get(section);
+        rail.is_some_and(|rail| column < rail.count())
+    }
+
     /// The card under focus while a section has it.
     pub fn card(&self) -> Option<(usize, usize)> {
         (self.zone == Zone::Sections)
@@ -377,7 +383,7 @@ impl Detail {
 
     /// Puts focus on a card without a slide (a return to the page). False when there is no such card.
     pub fn focus_card(&mut self, section: usize, column: usize) -> bool {
-        if self.rails.get(section).is_none_or(|r| column >= r.count()) {
+        if !self.is_card(section, column) {
             return false;
         }
         self.remember(section, column, None);
