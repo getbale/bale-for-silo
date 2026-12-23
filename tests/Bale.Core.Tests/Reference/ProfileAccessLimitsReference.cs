@@ -1,5 +1,5 @@
 // The C# original before slice 24 (docs/rust-port.md), kept for RustPortProfilesDifferentialTests.
-using Bale.Core.Api.Models;
+using Bale.Core.Profiles;
 
 namespace Bale.Core.Tests.Reference;
 

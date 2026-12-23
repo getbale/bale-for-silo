@@ -26,6 +26,14 @@ internal static class BaleCoreConnection
             writer.WriteString("url", url);
         }, BaleCoreJson.Default.String);
 
+    /// <param name="server">In the form the native library needs (<see cref="NativeAddress.OfServer"/>).</param>
+    public static string? ServerAsset(string server, string address) =>
+        BaleCoreNative.Call("server_address.asset", writer =>
+        {
+            writer.WriteString("server", server);
+            writer.WriteString("address", address);
+        }, BaleCoreJson.Default.String);
+
     public static string IdFor(string url) =>
         BaleCoreNative.Call("server_address.id_for", writer =>
         {

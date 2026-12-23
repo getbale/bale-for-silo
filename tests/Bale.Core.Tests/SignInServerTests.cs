@@ -1,4 +1,3 @@
-using System.Net;
 using Bale.Core.Auth;
 
 namespace Bale.Core.Tests;
@@ -35,14 +34,14 @@ public class SignInServerTests
     [Fact]
     public async Task ReadsThePublicBrandingWithoutCredentialsAndPreservesTheServerPath()
     {
-        var stub = new StubHandler().Enqueue("""{"server_name":"  Family Media  ","accent_color":"#123456"}""");
+        using var server = LoopbackApiServer.InOrder("""{"server_name":"  Family Media  ","accent_color":"#123456"}""");
 
-        var name = await SignInServer.FetchNameAsync(new Uri("https://media.example.com/silo/"), transport: stub);
+        var name = await SignInServer.FetchNameAsync(new Uri(server.Uri, "silo/"));
 
         Assert.Equal("Family Media", name);
-        var request = Assert.Single(stub.Requests);
-        Assert.Equal("https://media.example.com/silo/api/v2/theme/branding", request.RequestUri!.AbsoluteUri);
-        Assert.Null(request.Headers.Authorization);
+        var request = Assert.Single(server.Requests);
+        Assert.Equal("/silo/api/v2/theme/branding", request.Target);
+        Assert.False(request.Headers.ContainsKey("Authorization"));
     }
 
     [Theory]
@@ -54,41 +53,36 @@ public class SignInServerTests
     [InlineData("not JSON")]
     public async Task MissingOrMalformedBrandingLeavesTheSavedNameAvailable(string json)
     {
-        var stub = new StubHandler().Enqueue(json);
+        using var server = LoopbackApiServer.InOrder(json);
 
-        Assert.Null(await SignInServer.FetchNameAsync(new Uri("https://media.example.com/"), transport: stub));
+        Assert.Null(await SignInServer.FetchNameAsync(server.Uri));
+        Assert.Single(server.Requests);
     }
 
     [Fact]
     public async Task AnUnavailableBrandingEndpointIsOptional()
     {
-        var stub = new StubHandler().Enqueue(HttpStatusCode.NotFound, "{}");
+        using var server = LoopbackApiServer.InOrder(new LoopbackApiAnswer(404, "{}"));
 
-        Assert.Null(await SignInServer.FetchNameAsync(new Uri("https://media.example.com/"), transport: stub));
+        Assert.Null(await SignInServer.FetchNameAsync(server.Uri));
     }
 
     [Fact]
     public async Task OfflineBrandingIsOptional()
     {
-        Assert.Null(await SignInServer.FetchNameAsync(new Uri("https://media.example.com/"), transport: new UnavailableHandler()));
+        using var nobody = new LoopbackRefusingPort();
+
+        Assert.Null(await SignInServer.FetchNameAsync(nobody.Uri));
     }
 
     [Fact]
     public async Task LeavingTheScreenCancelsBranding()
     {
+        using var server = LoopbackApiServer.InOrder("{}");
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => SignInServer.FetchNameAsync(
-            new Uri("https://media.example.com/"), cancellation.Token, new UnavailableHandler()));
-    }
-
-    private sealed class UnavailableHandler : HttpMessageHandler
-    {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            throw new HttpRequestException("Offline");
-        }
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => SignInServer.FetchNameAsync(server.Uri, cancellation.Token));
+        Assert.Empty(server.Requests);
     }
 }

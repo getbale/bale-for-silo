@@ -2,6 +2,7 @@ using System.Text.Json;
 using Bale.Core.Api.Models;
 using Bale.Core.Browse;
 using Bale.Core.Connection;
+using UserLibrary = Bale.Core.Profiles.UserLibrary;
 
 namespace Bale.Core.Tests;
 

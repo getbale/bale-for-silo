@@ -1,5 +1,7 @@
 using Bale.Core.Api.Models;
 using Bale.Core.Playback;
+using Account = Bale.Core.Auth.Account;
+using TokenPair = Bale.Core.Auth.TokenPair;
 
 namespace Bale.Core.Tests;
 

@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::abi::bytes;
+use crate::account_calls;
 use crate::api::{Api, ApiError, Refusal, Stop};
 use crate::artwork_settings::{self, KnownContract};
 use crate::calendar_calls::{self, ArtMemory};
@@ -17,6 +18,7 @@ use crate::events_ticket;
 use crate::grid_calls::{self, GridAnswer};
 use crate::landing_calls::{self, KnownItemLimit, LandingAnswer};
 use crate::rating_sources;
+use crate::server_probe;
 use crate::settings_calls;
 use crate::title_calls::{self, EpisodesArguments, SeasonsArguments, StateFacts};
 
@@ -171,6 +173,30 @@ fn run(session: &ApiSession, start: &Start, stop: &Stop) -> Result<Answer, Faile
         )?),
         "ratings.sources" => plain(&rating_sources::shown(api)?),
         "events.ticket" => plain(&events_ticket::mint(api)?),
+        "session.refresh" => plain(&account_calls::session::refresh(api, &arguments(start)?)?),
+        "sign_in.providers" => plain(&account_calls::sign_in::providers(api)?),
+        "sign_in.password" => plain(&account_calls::sign_in::password(api, &arguments(start)?)?),
+        "device.capability" => plain(&account_calls::device::capability(api)?),
+        "device.start" => plain(&account_calls::device::start(api, &arguments(start)?)?),
+        "device.poll" => plain(&account_calls::device::poll(api, &arguments(start)?)?),
+        "device.cancel" => plain(&account_calls::device::cancel(api, &arguments(start)?)?),
+        "session.logout" => plain(&account_calls::session::logout(api)?),
+        "account.me" => plain(&account_calls::session::account(api)?),
+        "account.libraries" => plain(&account_calls::profiles::libraries(api)?),
+        "profiles.list" => plain(&account_calls::profiles::list(api)?),
+        "profiles.verify_pin" => plain(&account_calls::profiles::verify_pin(
+            api,
+            &arguments(start)?,
+        )?),
+        "profiles.create" => plain(&account_calls::profiles::create(api, &arguments(start)?)?),
+        "profiles.update" => plain(&account_calls::profiles::update(api, &arguments(start)?)?),
+        "profiles.delete" => plain(&account_calls::profiles::delete(api, &arguments(start)?)?),
+        "server.info" => plain(&server_probe::info(api)?),
+        "server.version" => plain(&server_probe::version(api)?),
+        "server.identity" => plain(&server_probe::identity(api)?),
+        "server.name" => plain(&server_probe::name(api)?),
+        "server.branding" => plain(&server_probe::branding(api)?),
+        "server.setup" => plain(&server_probe::setup(api, &arguments(start)?)?),
         name => Err(broken(format!("unknown call {name}"))),
     }
 }
@@ -457,13 +483,23 @@ mod tests {
     #[test]
     fn wrong_arguments_are_named_without_their_values() {
         let server = TestServer::start(|_| Reply::ok(b"{}".to_vec()));
-        let start =
-            json!({ "call": "landing.home", "headers": [], "arguments": { "widths": "secret" } });
-        let message = "landing.home: the arguments don't fit this call";
-        assert_eq!(
-            call(&server.base, start, false),
-            (1, json!({ "error": "broken", "message": message }))
-        );
+        for (name, arguments) in [
+            ("landing.home", json!({ "widths": "secret" })),
+            ("sign_in.password", json!({ "username": "secret" })),
+            ("sign_in.password", json!({ "password": ["secret"] })),
+            ("device.poll", json!({ "code": { "secret": 1 } })),
+            ("session.refresh", json!({ "refresh_token": ["secret"] })),
+            ("profiles.verify_pin", json!({ "pin": "secret" })),
+            ("profiles.create", json!({ "body": { "pin": "secret" } })),
+            ("profiles.update", json!({ "id": 7, "body": "secret" })),
+        ] {
+            let start = json!({ "call": name, "headers": [], "arguments": arguments });
+            let message = format!("{name}: the arguments don't fit this call");
+            assert_eq!(
+                call(&server.base, start, false),
+                (1, json!({ "error": "broken", "message": message }))
+            );
+        }
         assert!(server.requests().is_empty());
     }
 

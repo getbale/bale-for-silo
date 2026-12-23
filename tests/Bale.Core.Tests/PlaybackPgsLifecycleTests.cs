@@ -8,6 +8,8 @@ using Bale.Core.Playback;
 using Bale.Xbox;
 using Bale.Xbox.Services;
 using Windows.Media.Playback;
+using Account = Bale.Core.Auth.Account;
+using TokenPair = Bale.Core.Auth.TokenPair;
 using static Bale.Core.Tests.PlaybackTestSupport;
 
 namespace Bale.Core.Tests;

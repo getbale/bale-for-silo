@@ -498,7 +498,7 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
             if (profileId is not null)
             {
                 var subtitles = client.SubtitleSettings.ReadPreferencesAsync(token);
-                Bale.Core.Api.Models.Profile? profile = null;
+                Bale.Core.Profiles.Profile? profile = null;
                 try { profile = (await client.GetProfilesAsync(token)).FirstOrDefault(item => item.Id == profileId); }
                 catch (OperationCanceledException) when (token.IsCancellationRequested) { return; }
                 catch (Exception ex) { Log.Error("Rust detail audio policy", ex); }

@@ -181,7 +181,7 @@ public sealed partial class PlayerPage
         if (attempt.Client.ProfileId is { } profileId)
         {
             var preferences = attempt.Client.SubtitleSettings.ReadPreferencesAsync();
-            Bale.Core.Api.Models.Profile? profile = null;
+            Bale.Core.Profiles.Profile? profile = null;
             try { profile = (await attempt.Client.GetProfilesAsync()).FirstOrDefault(item => item.Id == profileId); }
             catch (Exception ex) { LogFailure("up next track policy", ex); }
             language = profile?.Language;

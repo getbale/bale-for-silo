@@ -1,5 +1,5 @@
-using Bale.Core.Api.Models;
 using Bale.Core.Auth;
+using Bale.Core.Profiles;
 
 namespace Bale.Core.Tests;
 

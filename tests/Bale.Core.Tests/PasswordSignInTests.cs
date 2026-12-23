@@ -1,4 +1,3 @@
-using System.Net;
 using System.Text.Json;
 using Bale.Core.Auth;
 using Bale.Core.Connection;
@@ -40,15 +39,16 @@ public class PasswordSignInTests
         var refresh = Guid.NewGuid().ToString();
         var username = " viewer ";
         var password = " " + Guid.NewGuid() + " ";
-        var handler = new StubHandler().Enqueue(JsonSerializer.Serialize(new { access_token = access, refresh_token = refresh, expires_in = 3600 }));
-        using var flow = new PasswordSignIn(new Uri("https://example.com/prefix"), Identity, handler);
+        using var server = LoopbackApiServer.InOrder(JsonSerializer.Serialize(new { access_token = access, refresh_token = refresh, expires_in = 3600 }));
+        using var flow = new PasswordSignIn(new Uri(server.Uri, "prefix"), Identity);
         var result = await flow.SubmitAsync(username, password, new SignInOptions());
         Assert.Null(result.Error);
         Assert.Equal(access, result.Tokens!.AccessToken);
         Assert.Equal(refresh, result.Tokens.RefreshToken);
-        Assert.Equal("/prefix/api/v2/auth/login", Assert.Single(handler.Requests).RequestUri!.AbsolutePath);
-        Assert.Null(handler.Requests[0].Headers.Authorization);
-        using var body = JsonDocument.Parse(handler.RequestBodies[0]!);
+        var request = Assert.Single(server.Requests);
+        Assert.Equal("/prefix/api/v2/auth/login", request.Path);
+        Assert.False(request.Headers.ContainsKey("Authorization"));
+        using var body = JsonDocument.Parse(request.Body);
         Assert.Equal(username, body.RootElement.GetProperty("username").GetString());
         Assert.Equal(password, body.RootElement.GetProperty("password").GetString());
     }
@@ -56,20 +56,20 @@ public class PasswordSignInTests
     [Fact]
     public async Task UncertainServerFailureNeverRetriesLogin()
     {
-        var handler = new StubHandler().Enqueue(HttpStatusCode.ServiceUnavailable, "{}");
-        using var flow = new PasswordSignIn(new Uri("https://example.com"), Identity, handler);
+        using var server = LoopbackApiServer.InOrder(new LoopbackApiAnswer(503, "{}"));
+        using var flow = new PasswordSignIn(server.Uri, Identity);
         var result = await flow.SubmitAsync("viewer", Guid.NewGuid().ToString(), new SignInOptions());
         Assert.Null(result.Tokens);
         Assert.Equal("The sign-in service can't be reached right now. Try again later.", result.Error);
-        Assert.Single(handler.Requests);
+        Assert.Single(server.Requests);
     }
 
     [Fact]
     public async Task PasswordDisabledAndOauthOnlyDiscoveryHaveOfficialGates()
     {
-        var handler = new StubHandler().Enqueue("""{"password_login":false,"items":[{"id":"oauth","mode":"oauth","display_name":"Example","default":true}]}""")
-            .Enqueue(HttpStatusCode.Forbidden, """{"type":"https://example.com/problems/local_login_disabled","status":403}""");
-        using var flow = new PasswordSignIn(new Uri("https://example.com"), Identity, handler);
+        using var server = LoopbackApiServer.InOrder("""{"password_login":false,"items":[{"id":"oauth","mode":"oauth","display_name":"Example","default":true}]}""",
+            new(403, """{"type":"https://example.com/problems/local_login_disabled","status":403}"""));
+        using var flow = new PasswordSignIn(server.Uri, Identity);
         var options = await flow.GetOptionsAsync();
         Assert.False(options.PasswordAvailable);
         Assert.Equal("Example", options.ProviderName);

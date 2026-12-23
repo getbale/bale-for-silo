@@ -329,6 +329,11 @@ pub const MAX_RETRIES: u32 = 3;
 const RETRY_BASE: Duration = Duration::from_secs(3);
 const RETRY_CAP: Duration = Duration::from_secs(180);
 
+/// A server that asks to be left alone for a while: the statuses Kiota's RetryHandler retries.
+pub fn is_busy(status: u16) -> bool {
+    matches!(status, 429 | 503 | 504)
+}
+
 /// The wait before retry `attempt` (1-based) of a response with `status`, or None when it is not
 /// retried. `now` is the Unix time in seconds, for a Retry-After date.
 pub fn retry_delay(
@@ -337,7 +342,7 @@ pub fn retry_delay(
     attempt: u32,
     now: u64,
 ) -> Option<Duration> {
-    if !matches!(status, 429 | 503 | 504) || attempt == 0 || attempt > MAX_RETRIES {
+    if !is_busy(status) || attempt == 0 || attempt > MAX_RETRIES {
         return None;
     }
     let after = retry_after.map(str::trim).and_then(|value| {

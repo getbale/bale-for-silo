@@ -36,16 +36,7 @@ impl Rules {
         max_answer: 64 * 1024 * 1024,
         cut: false,
     };
-}
 
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "the calls of docs/rust-port.md's step 5c use them"
-    )
-)]
-impl Rules {
     /// For a change that must not be made twice: one request, whatever becomes of it.
     pub const ONCE: Rules = Rules {
         repeat: Repeat::Never,
@@ -141,7 +132,10 @@ mod tests {
                     let sent = server.requests().len() - before;
                     assert_eq!(sent, count, "{method} {path} {rules:?}");
                     match answer {
-                        Ok(answer) => assert_eq!(Some(answer.response.status), status),
+                        Ok(answer) => {
+                            assert_eq!(Some(answer.response.status), status);
+                            assert_eq!(answer.stayed_busy, count > 1);
+                        }
                         Err(error) => {
                             assert!(matches!(error, ApiError::NoAnswer(Failure::Lost)));
                             assert_eq!(status, None);

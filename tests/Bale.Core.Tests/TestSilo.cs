@@ -1,6 +1,6 @@
 using System.Collections.Concurrent;
 using System.Net;
-using Bale.Core.Api.Models;
+using Bale.Core.Auth;
 using Bale.Core.Browse;
 using Bale.Core.Connection;
 

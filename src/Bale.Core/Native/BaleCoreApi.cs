@@ -6,13 +6,15 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
-using Bale.Core.Api.Models;
+using Bale.Core.Auth;
 using Bale.Core.Browse;
 using Bale.Core.Connection;
 using Bale.Core.Detail;
 using Bale.Core.Playback;
+using Bale.Core.Profiles;
 using Bale.Core.Settings.HomeSections;
 using Microsoft.Kiota.Abstractions;
+using Problem = Bale.Core.Api.Models.Problem;
 
 namespace Bale.Core.Native;
 
@@ -139,6 +141,8 @@ internal sealed class BaleCoreApi : IDisposable
     {
         "stopped" => new OperationCanceledException(cancellationToken),
         "no_answer" => RustHttpHandler.Failure(failure.Failure ?? 0),
+        // A page of some other machine: not a refusal by the server (SiloClient.RejectsRefresh).
+        "refused" when failure.Unreadable == true => new JsonException($"The server answered {failure.Status} with something else than a problem document."),
         // Kiota: an answer without a problem document is a bare ApiException.
         "refused" when (failure.Title ?? failure.Detail ?? failure.Type) is null =>
             new ApiException($"The server answered {failure.Status}.") { ResponseStatusCode = failure.Status ?? 0 },
@@ -156,7 +160,7 @@ internal sealed class BaleCoreApi : IDisposable
     private static unsafe SessionHandle Open(string server)
     {
         BaleCoreNative.EnsureLoaded();
-        var address = Encoding.UTF8.GetBytes(server);
+        var address = Encoding.UTF8.GetBytes(NativeAddress.OfServer(server));
         fixed (byte* data = address) return new SessionHandle(bale_core_api_open(data, (nuint)address.Length));
     }
 
@@ -244,8 +248,9 @@ internal sealed class BaleCoreApi : IDisposable
 
 /// <summary>abi_api.rs's <c>Failed</c>; which members are set depends on <paramref name="Error"/>.</summary>
 /// <param name="Failure">http_request.rs's <c>Failure</c>.</param>
+/// <param name="Unreadable">A refusal whose problem document can't be read; only of the account's calls.</param>
 internal sealed record BaleCoreApiFailure(string Error, uint? Failure = null, int? Status = null, bool? LoginRejected = null,
-    string? Type = null, string? Title = null, string? Detail = null, string? Message = null);
+    string? Type = null, string? Title = null, string? Detail = null, string? Message = null, bool? Unreadable = null);
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower,
     UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, RespectRequiredConstructorParameters = true)]
@@ -269,6 +274,19 @@ internal sealed record BaleCoreApiFailure(string Error, uint? Failure = null, in
 [JsonSerializable(typeof(CalendarMonthAnswer))]
 [JsonSerializable(typeof(ShownRatingSources))]
 [JsonSerializable(typeof(HomeEventsMint))]
+[JsonSerializable(typeof(string))]
+[JsonSerializable(typeof(bool))]
+[JsonSerializable(typeof(ServerSetupAnswer))]
+[JsonSerializable(typeof(ServerBrandingAnswer))]
+[JsonSerializable(typeof(SignInOptions))]
+[JsonSerializable(typeof(DeviceLoginCapability))]
+[JsonSerializable(typeof(DeviceLoginCode))]
+[JsonSerializable(typeof(DeviceLoginPoll))]
+[JsonSerializable(typeof(TokenPair))]
+[JsonSerializable(typeof(Account))]
+[JsonSerializable(typeof(Profile))]
+[JsonSerializable(typeof(ProfileList))]
+[JsonSerializable(typeof(UserLibrary[]))]
 internal sealed partial class BaleCoreApiJson : JsonSerializerContext;
 
 /// <summary>The call <c>settings.artwork</c> (artwork_settings.rs).</summary>
@@ -294,6 +312,10 @@ internal sealed record TitleStateAnswer(ItemDetail Title, ItemDetail? Playing);
 
 /// <summary>An entry of the call <c>search.people</c> (grid_calls/people.rs).</summary>
 internal sealed record FoundPerson(string Id, string Name, Uri? Photo);
+
+/// <summary>The call <c>profiles.list</c> (account_calls/profiles.rs).</summary>
+/// <param name="MaxProfiles">How many the account can have; null when the server doesn't say.</param>
+internal sealed record ProfileList(Profile[] Profiles, long? MaxProfiles);
 
 /// <summary>The call <c>people.resolve</c>.</summary>
 internal sealed record ResolvedPerson(string? Id);

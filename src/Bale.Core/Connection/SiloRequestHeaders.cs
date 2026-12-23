@@ -24,6 +24,13 @@ internal static class SiloRequestHeaders
         return headers;
     }
 
+    /// <summary>
+    /// For what a server tells everyone. The request says nothing about who asks, and wants the server's own answer, not a
+    /// proxy's copy.
+    /// </summary>
+    public static IReadOnlyList<KeyValuePair<string, string>> Uncached { get; } =
+        new KeyValuePair<string, string>[] { new("Cache-Control", "no-store, no-cache") };
+
     /// <summary>Which install of Bale this is.</summary>
     public static IEnumerable<KeyValuePair<string, string>> Device(ClientIdentity identity)
     {

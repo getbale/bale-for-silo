@@ -1,5 +1,4 @@
 using System.Net;
-using System.Text;
 using Bale.Core.Api.Models;
 using Bale.Core.Connection;
 using Microsoft.Kiota.Abstractions;
@@ -8,12 +7,12 @@ namespace Bale.Core.Tests;
 
 public class SessionExpiryTests
 {
-    private const string Unauthorized = """{"title":"Unauthorized","status":401}""";
+    private static readonly LoopbackApiAnswer Unauthorized = new(401, """{"title":"Unauthorized","status":401}""");
     private const string Refreshed = """{"access_token":"new-at","refresh_token":"new-rt","expires_in":3600}""";
 
-    private static SiloClient Restore(HttpMessageHandler transport)
+    private static SiloClient Restore(LoopbackApiServer server)
     {
-        var client = new SiloClient(new Uri("https://media.example.com/"), new ClientIdentity("d", "Test Xbox", "xbox", "Bale"), transport);
+        var client = new SiloClient(server.Uri, new ClientIdentity("d", "Test Xbox", "xbox", "Bale"));
         client.RestoreSession("old-rt", "old-at", DateTimeOffset.UtcNow.AddHours(1), "p", "proof");
         return client;
     }
@@ -27,9 +26,8 @@ public class SessionExpiryTests
     [InlineData("calendar")]
     public async Task ARejectedRefreshReportsExpiryFromEveryApiSurface(string surface)
     {
-        var stub = new StubHandler().Enqueue(HttpStatusCode.Unauthorized, Unauthorized)
-            .Enqueue(HttpStatusCode.Unauthorized, Unauthorized);
-        using var client = Restore(stub);
+        using var server = LoopbackApiServer.InOrder(Unauthorized, Unauthorized);
+        using var client = Restore(server);
         var expired = 0;
         client.SessionExpired += (_, _) =>
         {
@@ -43,9 +41,9 @@ public class SessionExpiryTests
         await Assert.ThrowsAnyAsync<ApiException>(() => client.GetProfilesAsync());
 
         Assert.Equal(1, expired);
-        Assert.Equal(2, stub.Requests.Count);
-        Assert.EndsWith("/api/v2/auth/refresh", stub.Requests[1].RequestUri!.AbsolutePath);
-        Assert.Null(stub.Requests[1].Headers.Authorization);
+        Assert.Equal(2, server.Requests.Length);
+        Assert.EndsWith("/api/v2/auth/refresh", server.Requests[1].Target);
+        Assert.False(server.Requests[1].Headers.ContainsKey("Authorization"));
     }
 
     [Theory]
@@ -53,9 +51,8 @@ public class SessionExpiryTests
     [InlineData(HttpStatusCode.Forbidden)]
     public async Task ARejectedRefreshInvalidatesTheSessionAfterABearer401(HttpStatusCode status)
     {
-        var stub = new StubHandler().Enqueue(HttpStatusCode.Unauthorized, Unauthorized)
-            .Enqueue(status, """{"title":"Rejected refresh"}""");
-        using var client = Restore(stub);
+        using var server = LoopbackApiServer.InOrder(Unauthorized, new((int)status, """{"title":"Rejected refresh"}"""));
+        using var client = Restore(server);
         var expired = 0;
         client.SessionExpired += (_, _) => expired++;
 
@@ -63,7 +60,7 @@ public class SessionExpiryTests
 
         Assert.False(client.IsSignedIn);
         Assert.Equal(1, expired);
-        Assert.Equal(2, stub.Requests.Count);
+        Assert.Equal(2, server.Requests.Length);
     }
 
     [Theory]
@@ -73,10 +70,10 @@ public class SessionExpiryTests
     {
         var enteredNavigation = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var finishNavigation = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var transport = new ConcurrentRejectionHandler(rejectRefresh: true);
+        using var server = Rejecting(rejectRefresh: true);
         var navigations = 0;
-        using var client = new SiloClient(new Uri("https://media.example.com/"),
-            new ClientIdentity("d", "Test Xbox", "xbox", "Bale"), transport, onSessionExpired: _ =>
+        using var client = new SiloClient(server.Uri,
+            new ClientIdentity("d", "Test Xbox", "xbox", "Bale"), onSessionExpired: _ =>
             {
                 Interlocked.Increment(ref navigations);
                 enteredNavigation.SetResult();
@@ -101,15 +98,14 @@ public class SessionExpiryTests
             await Assert.ThrowsAnyAsync<ApiException>(() => request);
         }
         Assert.Equal(1, navigations);
-        Assert.Equal(1, transport.RefreshCount);
+        Assert.Equal(1, RefreshCount(server));
     }
 
     [Fact]
     public async Task ARejectedBearerRefreshesAndRetriesWithoutSigningOut()
     {
-        var stub = new StubHandler().Enqueue(HttpStatusCode.Unauthorized, Unauthorized)
-            .Enqueue(Refreshed).Enqueue("""{"items":[]}""");
-        using var client = Restore(stub);
+        using var server = LoopbackApiServer.InOrder(Unauthorized, Refreshed, """{"items":[]}""");
+        using var client = Restore(server);
         var expired = false;
         client.SessionExpired += (_, _) => expired = true;
 
@@ -117,29 +113,28 @@ public class SessionExpiryTests
 
         Assert.False(expired);
         Assert.Equal("new-rt", client.RefreshToken);
-        Assert.Equal("Bearer old-at", stub.Requests[0].Headers.Authorization!.ToString());
-        var retry = stub.Requests[2];
-        Assert.Equal(stub.Requests[0].RequestUri, retry.RequestUri);
-        Assert.Equal("Bearer new-at", retry.Headers.Authorization!.ToString());
+        Assert.Equal("Bearer old-at", server.Requests[0].Headers["Authorization"]);
+        var retry = server.Requests[2];
+        Assert.Equal(server.Requests[0].Target, retry.Target);
+        Assert.Equal("Bearer new-at", retry.Headers["Authorization"]);
         // The household list stays account-only on the retry and keeps the PIN proof (Apple b5c73e3a).
-        Assert.False(retry.Headers.Contains("X-Profile-Id"));
-        Assert.Equal("proof", Assert.Single(retry.Headers.GetValues("X-Profile-Token")));
-        Assert.Equal("d", Assert.Single(retry.Headers.GetValues("X-Silo-Device-Id")));
+        Assert.False(retry.Headers.ContainsKey("X-Profile-Id"));
+        Assert.Equal("proof", retry.Headers["X-Profile-Token"]);
+        Assert.Equal("d", retry.Headers["X-Silo-Device-Id"]);
     }
 
     [Fact]
     public async Task APostRetryPreservesItsBodyAndHeaders()
     {
-        var stub = new StubHandler().Enqueue(HttpStatusCode.Unauthorized, Unauthorized)
-            .Enqueue(Refreshed).Enqueue("""{"valid":true,"profile_token":"new-proof"}""");
-        using var client = Restore(stub);
+        using var server = LoopbackApiServer.InOrder(Unauthorized, Refreshed, """{"valid":true,"profile_token":"new-proof"}""");
+        using var client = Restore(server);
 
         Assert.True(await client.VerifyPinAsync("p", "1234"));
 
-        Assert.Equal(HttpMethod.Post, stub.Requests[2].Method);
-        Assert.Equal(stub.RequestBodies[0], stub.RequestBodies[2]);
-        Assert.Contains("1234", stub.RequestBodies[2]);
-        Assert.Equal(stub.Requests[0].Content!.Headers.ContentType, stub.Requests[2].Content!.Headers.ContentType);
+        Assert.Equal("POST", server.Requests[2].Method);
+        Assert.Equal(server.Requests[0].Body, server.Requests[2].Body);
+        Assert.Contains("1234", server.Requests[2].Body);
+        Assert.Equal(server.Requests[0].Headers["Content-Type"], server.Requests[2].Headers["Content-Type"]);
         Assert.Equal("new-proof", client.ProfileToken);
     }
 
@@ -148,9 +143,8 @@ public class SessionExpiryTests
     [InlineData(HttpStatusCode.BadGateway)]
     public async Task ATransientRefreshFailureKeepsTheSession(HttpStatusCode status)
     {
-        var stub = new StubHandler().Enqueue(HttpStatusCode.Unauthorized, Unauthorized)
-            .Enqueue(status, """{"title":"Unavailable"}""");
-        using var client = Restore(stub);
+        using var server = LoopbackApiServer.InOrder(Unauthorized, new((int)status, """{"title":"Unavailable"}"""));
+        using var client = Restore(server);
         var expired = false;
         client.SessionExpired += (_, _) => expired = true;
 
@@ -159,15 +153,14 @@ public class SessionExpiryTests
         Assert.False(expired);
         Assert.Equal("old-rt", client.RefreshToken);
         Assert.Equal("proof", client.ProfileToken);
-        Assert.Equal(2, stub.Requests.Count);
+        Assert.Equal(2, server.Requests.Length);
     }
 
     [Fact]
     public async Task ASecond401DoesNotLoopOrGuessThatTheRefreshTokenIsInvalid()
     {
-        var stub = new StubHandler().Enqueue(HttpStatusCode.Unauthorized, Unauthorized)
-            .Enqueue(Refreshed).Enqueue(HttpStatusCode.Unauthorized, Unauthorized);
-        using var client = Restore(stub);
+        using var server = LoopbackApiServer.InOrder(Unauthorized, Refreshed, Unauthorized);
+        using var client = Restore(server);
         var expired = false;
         client.SessionExpired += (_, _) => expired = true;
 
@@ -175,27 +168,33 @@ public class SessionExpiryTests
 
         Assert.False(expired);
         Assert.Equal("new-rt", client.RefreshToken);
-        Assert.Equal(3, stub.Requests.Count);
+        Assert.Equal(3, server.Requests.Length);
     }
 
     [Fact]
     public async Task Concurrent401sShareOneRefresh()
     {
-        var transport = new ConcurrentRejectionHandler();
-        using var client = Restore(transport);
+        using var server = Rejecting(rejectRefresh: false);
+        using var client = Restore(server);
 
         await Task.WhenAll(client.GetProfilesAsync(), client.GetProfilesAsync());
 
-        Assert.Equal(1, transport.RefreshCount);
+        Assert.Equal(1, RefreshCount(server));
         Assert.Equal("new-rt", client.RefreshToken);
     }
 
     [Fact]
     public async Task SigningOutWhileARefreshIsInFlightCannotResurrectTheSession()
     {
-        var transport = new CallbackRefreshHandler();
-        using var signingOut = Restore(transport);
-        transport.DuringRefresh = signingOut.ForgetSession;
+        Action? duringRefresh = null;
+        using var server = LoopbackApiServer.Of(request =>
+        {
+            var refresh = request.Path.EndsWith("/auth/refresh", StringComparison.Ordinal);
+            if (refresh) duringRefresh!();
+            return Task.FromResult<LoopbackApiAnswer?>(refresh ? Refreshed : Unauthorized);
+        });
+        using var signingOut = Restore(server);
+        duringRefresh = signingOut.ForgetSession;
         var expired = false;
         signingOut.SessionExpired += (_, _) => expired = true;
 
@@ -204,41 +203,22 @@ public class SessionExpiryTests
         Assert.False(signingOut.IsSignedIn);
         Assert.Null(signingOut.ProfileToken);
         Assert.False(expired);
-        Assert.Equal(2, transport.RequestCount);
+        Assert.Equal(2, server.Requests.Length);
     }
 
     [Fact]
     public async Task ADeviceCodeRequestDoesNotSpendOrReplaceTheSavedCredentials()
     {
-        var stub = new StubHandler().Enqueue("""{"state":"available"}""");
-        using var client = Restore(stub);
+        using var server = LoopbackApiServer.InOrder("""{"state":"available"}""");
+        using var client = Restore(server);
 
         await client.DeviceLogin.GetCapabilityAsync();
 
-        Assert.Null(Assert.Single(stub.Requests).Headers.Authorization);
+        Assert.False(Assert.Single(server.Requests).Headers.ContainsKey("Authorization"));
         Assert.Equal("old-at", client.AccessToken);
         Assert.Equal("old-rt", client.RefreshToken);
         Assert.Equal("p", client.ProfileId);
         Assert.Equal("proof", client.ProfileToken);
-    }
-
-    private sealed class CallbackRefreshHandler : HttpMessageHandler
-    {
-        public Action? DuringRefresh { get; set; }
-        public int RequestCount { get; private set; }
-
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-        {
-            RequestCount++;
-            var refresh = request.RequestUri!.AbsolutePath.EndsWith("/auth/refresh", StringComparison.Ordinal);
-            if (refresh) DuringRefresh?.Invoke();
-            return Task.FromResult(new HttpResponseMessage(refresh ? HttpStatusCode.OK : HttpStatusCode.Unauthorized)
-            {
-                RequestMessage = request,
-                Content = new StringContent(refresh ? Refreshed : Unauthorized, Encoding.UTF8,
-                    refresh ? "application/json" : "application/problem+json"),
-            });
-        }
     }
 
     private static Task ReadAsync(SiloClient client, string surface) => surface switch
@@ -251,25 +231,11 @@ public class SessionExpiryTests
         _ => client.GetProfilesAsync(),
     };
 
-    private sealed class ConcurrentRejectionHandler(bool rejectRefresh = false) : HttpMessageHandler
-    {
-        public int RefreshCount;
+    /// <summary>Rejects the old bearer, and the renewal too when asked to.</summary>
+    private static LoopbackApiServer Rejecting(bool rejectRefresh) => LoopbackApiServer.Of(request => Task.FromResult<LoopbackApiAnswer?>(
+        request.Path.EndsWith("/auth/refresh", StringComparison.Ordinal) ? rejectRefresh ? Unauthorized : Refreshed
+            : request.Bearer == "old-at" ? Unauthorized : """{"items":[]}"""));
 
-        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-        {
-            var refresh = request.RequestUri!.AbsolutePath.EndsWith("/auth/refresh", StringComparison.Ordinal);
-            if (refresh)
-            {
-                Interlocked.Increment(ref RefreshCount);
-                await Task.Yield();
-            }
-            var rejected = refresh ? rejectRefresh : request.Headers.Authorization?.Parameter == "old-at";
-            return new HttpResponseMessage(rejected ? HttpStatusCode.Unauthorized : HttpStatusCode.OK)
-            {
-                RequestMessage = request,
-                Content = new StringContent(refresh ? Refreshed : rejected ? Unauthorized : """{"items":[]}""", Encoding.UTF8,
-                    rejected ? "application/problem+json" : "application/json"),
-            };
-        }
-    }
+    private static int RefreshCount(LoopbackApiServer server) =>
+        server.Requests.Count(request => request.Path.EndsWith("/auth/refresh", StringComparison.Ordinal));
 }

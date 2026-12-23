@@ -1,4 +1,3 @@
-using System.Net;
 using System.Threading.Channels;
 using Bale.Core.Connection;
 
@@ -6,7 +5,6 @@ namespace Bale.Core.Tests;
 
 public class ServerReachabilityTests
 {
-    private static readonly Uri Server = new("https://silo.example.test/base");
     private const string Info = """
         {"server_version":"test","api_major":2,"contract_digest":"digest","links":{"openapi":"/openapi","capabilities":"/capabilities"}}
         """;
@@ -14,38 +12,37 @@ public class ServerReachabilityTests
     [Fact]
     public async Task FreshDiscoveryIsPublicUncachedAndPreservesTheConfiguredBasePath()
     {
-        var stub = new StubHandler().Enqueue(Info);
+        using var server = LoopbackApiServer.InOrder(Info);
         var checkedAt = new DateTimeOffset(2026, 10, 31, 0, 0, 0, TimeSpan.Zero);
-        using var monitor = new ServerReachabilityMonitor(Server, stub, new FixedClock(checkedAt));
+        using var monitor = new ServerReachabilityMonitor(new Uri(server.Uri, "base"), new FixedClock(checkedAt));
         Assert.Equal(ServerReachabilityStatus.Unknown, monitor.State.Status);
         Assert.True(monitor.State.CanUseServer);
-        Assert.Empty(stub.Requests);
+        Assert.Empty(server.Requests);
 
         var state = await monitor.RetryNowAsync();
 
         Assert.Equal(ServerReachabilityStatus.Reachable, state.Status);
         Assert.Equal(checkedAt, state.LastCheckedAt);
-        var request = Assert.Single(stub.Requests);
-        Assert.Equal("/base/api/v2/system/info", request.RequestUri!.AbsolutePath);
-        Assert.Equal(HttpMethod.Get, request.Method);
-        Assert.Null(request.Headers.Authorization);
-        Assert.False(request.Headers.Contains("X-Profile-Id"));
-        Assert.True(request.Headers.CacheControl!.NoCache);
-        Assert.True(request.Headers.CacheControl.NoStore);
+        var request = Assert.Single(server.Requests);
+        Assert.Equal("/base/api/v2/system/info", request.Target);
+        Assert.Equal("GET", request.Method);
+        Assert.False(request.Headers.ContainsKey("Authorization"));
+        Assert.False(request.Headers.ContainsKey("X-Profile-Id"));
+        Assert.Equal("no-store, no-cache", request.Headers["Cache-Control"]);
     }
 
     [Theory]
-    [InlineData(HttpStatusCode.NotFound)]
-    [InlineData(HttpStatusCode.Unauthorized)]
-    [InlineData(HttpStatusCode.Forbidden)]
-    [InlineData(HttpStatusCode.TooManyRequests)]
-    [InlineData(HttpStatusCode.InternalServerError)]
-    [InlineData(HttpStatusCode.ServiceUnavailable)]
-    [InlineData(HttpStatusCode.NoContent)]
-    public async Task NonSuccessDiscoveryIsUnreachable(HttpStatusCode status)
+    [InlineData(404)]
+    [InlineData(401)]
+    [InlineData(403)]
+    [InlineData(429)]
+    [InlineData(500)]
+    [InlineData(503)]
+    [InlineData(204)]
+    public async Task NonSuccessDiscoveryIsUnreachable(int status)
     {
-        var stub = new StubHandler().Enqueue(status, Info);
-        using var monitor = new ServerReachabilityMonitor(Server, stub);
+        using var server = LoopbackApiServer.InOrder(new LoopbackApiAnswer(status, status == 204 ? "" : Info));
+        using var monitor = new ServerReachabilityMonitor(server.Uri);
         Assert.Equal(ServerReachabilityStatus.Unreachable, (await monitor.RetryNowAsync()).Status);
         Assert.False(monitor.State.CanUseServer);
     }
@@ -63,7 +60,8 @@ public class ServerReachabilityTests
     [InlineData("{\"server_version\":null,\"api_major\":2,\"contract_digest\":\"d\",\"links\":{\"openapi\":\"o\",\"capabilities\":\"c\"}}")]
     public async Task MalformedOrIncompatibleDiscoveryIsNotAReconnect(string body)
     {
-        using var monitor = new ServerReachabilityMonitor(Server, new StubHandler().Enqueue(body));
+        using var server = LoopbackApiServer.InOrder(body);
+        using var monitor = new ServerReachabilityMonitor(server.Uri);
         Assert.Equal(ServerReachabilityStatus.Unreachable, (await monitor.RetryNowAsync()).Status);
     }
 
@@ -73,14 +71,17 @@ public class ServerReachabilityTests
     [InlineData("timeout")]
     public async Task NetworkFailuresAreUnreachableNotSessionFailures(string failure)
     {
-        using var monitor = new ServerReachabilityMonitor(Server, new FailureHandler(failure));
+        using var server = LoopbackApiServer.Of(_ => Task.FromResult(failure == "io" ? LoopbackApiAnswer.Lost : null));
+        using var nobody = new LoopbackRefusingPort();
+        using var monitor = new ServerReachabilityMonitor(failure == "connection" ? nobody.Uri : server.Uri);
         Assert.Equal(ServerReachabilityStatus.Unreachable, (await monitor.RetryNowAsync()).Status);
     }
 
     [Fact]
     public async Task CallerCancellationDoesNotPublishAnOfflineVerdict()
     {
-        using var monitor = new ServerReachabilityMonitor(Server, new StubHandler());
+        using var server = LoopbackApiServer.InOrder(Info);
+        using var monitor = new ServerReachabilityMonitor(server.Uri);
         using var canceled = new CancellationTokenSource();
         canceled.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => monitor.RetryNowAsync(canceled.Token));
@@ -179,17 +180,6 @@ public class ServerReachabilityTests
     private sealed class FixedClock(DateTimeOffset now) : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => now;
-    }
-
-    private sealed class FailureHandler(string failure) : HttpMessageHandler
-    {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            throw failure switch
-            {
-                "connection" => new HttpRequestException("Discovery connection failed"),
-                "io" => new IOException("Discovery stream closed"),
-                _ => new TaskCanceledException("Discovery timed out"),
-            };
     }
 
     private sealed class ManualDelays

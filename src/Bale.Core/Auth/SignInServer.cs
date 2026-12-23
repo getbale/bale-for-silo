@@ -17,7 +17,6 @@ public sealed record SignInServer(Uri Server, string? SavedName = null, ServerBr
 
     public Uri? MarkUrl => Branding?.MarkUrl;
 
-    public static async Task<string?> FetchNameAsync(Uri server, CancellationToken cancellationToken = default,
-        HttpMessageHandler? transport = null) =>
-        (await ServerBranding.FetchAsync(server, cancellationToken, transport).ConfigureAwait(false))?.ServerName;
+    public static async Task<string?> FetchNameAsync(Uri server, CancellationToken cancellationToken = default) =>
+        (await ServerBranding.FetchAsync(server, cancellationToken).ConfigureAwait(false))?.ServerName;
 }
