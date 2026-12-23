@@ -225,6 +225,18 @@ public class RustDetailItemsTests
     }
 
     [Fact]
+    public void AFailedActionsMessageTakesTheDetailsLine()
+    {
+        var hero = RustDetailItems.Hero(Movie(), "Directed by X · English 5.1 · Subtitles off · HD", credit: "Directed by X");
+        Assert.Same(hero, hero.WithAlert(string.Empty));
+        using var json = JsonDocument.Parse(RustDetailItems.Json(hero.WithAlert("Couldn't update that. Try again."), [], [], null,
+            CardOverlayPreset.Classic));
+        var sent = json.RootElement.GetProperty("hero");
+        Assert.Equal("Couldn't update that. Try again.", sent.GetProperty("alert").GetString());
+        Assert.Equal(["", ""], new[] { "details", "credit" }.Select(key => sent.TryGetProperty(key, out var text) ? text.GetString() : ""));
+    }
+
+    [Fact]
     public void AButtonThatHadFocusIsFoundAgainByItsKind()
     {
         var fresh = RustDetailItems.Actions(Movie(), hasTrailer: true);

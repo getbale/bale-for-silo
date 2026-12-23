@@ -633,7 +633,7 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
         var episode = detail.IsSeries && !_seriesOverview ? playEpisode : null;
         var editorial = episode is null ? detail
             : detail with { Ratings = _playDetail?.ContentId == episode.ContentId ? _playDetail.Ratings : [] };
-        return (RustDetailItems.Hero(editorial, DetailsLine(detail), episode, detail.CreditLine) with { Alert = _alert }, playEpisode);
+        return (RustDetailItems.Hero(editorial, DetailsLine(detail), episode, detail.CreditLine).WithAlert(_alert), playEpisode);
     }
 
     /// <summary>DetailPage.LoadNextUpPlaybackDetailAsync: the Play episode's own detail, for its tracks and scores.</summary>

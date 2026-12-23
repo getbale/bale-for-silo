@@ -14,8 +14,15 @@ public sealed record RustLandingRating(string Text, string? Sample, uint Fill, u
 public sealed record RustLandingHero(string Title, string? Logo, string? Backdrop, IReadOnlyList<string> Metadata,
     IReadOnlyList<RustLandingRating> Ratings, string Synopsis, string Details, string Subtitle = "", string Credit = "")
 {
-    /// <summary>A failed action's message, last on the details line in Destructive (Request Detail); empty if none.</summary>
+    /// <summary>A failed action's message, last on the details line in Destructive; empty if none.</summary>
     public string Alert { get; init; } = string.Empty;
+
+    /// <summary>
+    /// A title page's hero with a failed action's message (empty: none) in the details line's place: the playback parts
+    /// leave it no room (ui-pages B.2 item 4).
+    /// </summary>
+    public RustLandingHero WithAlert(string alert) =>
+        alert.Length == 0 ? this : this with { Details = string.Empty, Credit = string.Empty, Alert = alert };
 }
 
 /// <summary>One card of a landing row that C# fills (Requests).</summary>
