@@ -1,6 +1,7 @@
 //! The Detail page's content, platform-neutral: its sections and their focus stops.
 
 use crate::card::Face;
+use crate::card_art::CardArt;
 
 /// The host redelivers the hero files whenever a rail's wanted window changes.
 /// A failed logo stays settled until the hero changes or the scene is rebuilt.
@@ -51,20 +52,12 @@ pub struct SectionCard {
     pub id: String,
     pub name: String,
     pub face: Face,
-    pub picture: Option<String>,
+    /// An episode without a still has the series' logo over its wide art or poster (ui-components.md "Wide card art").
+    pub art: CardArt,
     /// A cast card's role, under the name.
     pub role: String,
     /// An episode's season: its index among the section's tabs.
     pub season: Option<usize>,
-    /// With no `picture`: the series' logo centred over its wide art or poster (ui-components.md "Wide card art").
-    pub title_art: Option<TitleArtKeys>,
-}
-
-/// The host's keys of a title-art card: the logo, and the background blurred under it (none: the rest fill).
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct TitleArtKeys {
-    pub logo: String,
-    pub background: Option<String>,
 }
 
 /// A season tab (ui-components B.4 Season tabs): its name, the count shown while it has focus ("8 episodes",
@@ -171,7 +164,7 @@ mod tests {
         let old = [cast.clone(), row.clone(), row.clone()];
         let new = [Section::default(), cast, row.clone()];
         assert_eq!(retained_sections(&old, &new), [Some(1), Some(2), None]);
-        row.cards[0].picture = Some("changed".into());
+        row.cards[0].art = CardArt::Cover("changed".into());
         assert_eq!(retained_sections(&old, &[row]), [None, None, None]);
     }
 

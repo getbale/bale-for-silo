@@ -1,6 +1,6 @@
 //! Pictures read, decoded and scaled to their drawn size by WIC on worker threads. The UI thread only uploads.
 
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
@@ -15,7 +15,8 @@ use windows::Win32::System::Com::{
     CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, CoUninitialize,
 };
 
-use crate::art::{self, Image, TitleArtLook, logo_box};
+use crate::art::{self, Image, PosterLook, TitleArtLook, logo_box};
+use crate::card_art::{CardArt, CardArtFiles, CardArtLook};
 use crate::log;
 use crate::queue::Queue;
 
@@ -37,6 +38,26 @@ pub struct Pixels {
     pub data: Vec<u8>,
 }
 
+impl From<Pixels> for Image {
+    fn from(pixels: Pixels) -> Self {
+        Self {
+            width: pixels.width as usize,
+            height: pixels.height as usize,
+            data: pixels.data,
+        }
+    }
+}
+
+impl From<Image> for Pixels {
+    fn from(image: Image) -> Self {
+        Self {
+            width: image.width as u32,
+            height: image.height as u32,
+            data: image.data,
+        }
+    }
+}
+
 /// How a picture meets its box.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Fit {
@@ -49,12 +70,20 @@ pub enum Fit {
 }
 
 struct Job {
-    path: PathBuf,
     width: u32,
     height: u32,
-    fit: Fit,
-    /// A title-art card (ui-components.md "Wide card art"): `path` is the logo, this the background and the look.
-    title_art: Option<(Option<PathBuf>, TitleArtLook)>,
+    draw: Draw,
+}
+
+/// What a job makes; the last two are cards made from other art (ui-components.md "Wide card art").
+enum Draw {
+    Picture(PathBuf, Fit),
+    Title {
+        logo: Option<PathBuf>,
+        background: Option<PathBuf>,
+        look: TitleArtLook,
+    },
+    Poster(PathBuf, PosterLook),
 }
 
 type Finished = (u64, Result<Pixels, String>);
@@ -103,13 +132,37 @@ impl Loader {
         priority: u32,
     ) -> u64 {
         let job = Job {
-            path: path.to_owned(),
             width,
             height,
-            fit,
-            title_art: None,
+            draw: Draw::Picture(path.to_owned(), fit),
         };
         self.push(job, priority)
+    }
+
+    /// Asks for `art` drawn `size` large from the files the host has answered; `None` when there is nothing to draw
+    /// (yet).
+    pub fn request_card_art(
+        &mut self,
+        art: &CardArt,
+        answered: &HashMap<String, Option<PathBuf>>,
+        look: &CardArtLook,
+        size: (u32, u32),
+        priority: u32,
+    ) -> Option<u64> {
+        Some(match art.files(answered)? {
+            CardArtFiles::Cover(path) => self.request(path, size, Fit::Centre, priority),
+            CardArtFiles::Poster(path) => {
+                let job = Job {
+                    width: size.0,
+                    height: size.1,
+                    draw: Draw::Poster(path.to_owned(), look.poster),
+                };
+                self.push(job, priority)
+            }
+            CardArtFiles::Title { logo, background } => {
+                self.request_title_art(background, logo, size, look.title, priority)
+            }
+        })
     }
 
     /// Asks for a title-art card `width` x `height`: `logo` centred over `background` (blurred and dimmed), or over
@@ -123,11 +176,13 @@ impl Loader {
         priority: u32,
     ) -> u64 {
         let job = Job {
-            path: logo.map(Path::to_owned).unwrap_or_default(),
             width,
             height,
-            fit: Fit::Inside,
-            title_art: Some((background.map(Path::to_owned), look)),
+            draw: Draw::Title {
+                logo: logo.map(Path::to_owned),
+                background: background.map(Path::to_owned),
+                look,
+            },
         };
         self.push(job, priority)
     }
@@ -210,9 +265,18 @@ fn work(shared: &Shared) {
                 }
             }
         };
-        let picture = match &job.title_art {
-            None => load(&factory, &job.path, (job.width, job.height), job.fit),
-            Some((background, look)) => title_art(&factory, &job, background.as_deref(), look),
+        let size = (job.width, job.height);
+        let picture = match &job.draw {
+            Draw::Picture(path, fit) => load(&factory, path, size, *fit),
+            Draw::Title {
+                logo,
+                background,
+                look,
+            } => title_art(&factory, logo.as_deref(), background.as_deref(), size, look),
+            Draw::Poster(path, look) => load(&factory, path, size, Fit::Inside).map(|poster| {
+                let card = (size.0 as usize, size.1 as usize);
+                art::whole_poster(&poster.into(), card, look).into()
+            }),
         };
         lock(&shared.finished).push_back((id, picture));
         (shared.notify)();
@@ -240,39 +304,26 @@ fn load(
 }
 
 /// The logo (fitted inside its box) over the background (covering the card) blurred and dimmed; a background that
-/// can't be had leaves the card clear, as one there is none.
+/// can't be had leaves the card clear, as one there is none. No logo (title art off): the background alone.
 fn title_art(
     factory: &IWICImagingFactory,
-    job: &Job,
+    logo: Option<&Path>,
     background: Option<&Path>,
+    size: (u32, u32),
     look: &TitleArtLook,
 ) -> Result<Pixels, String> {
-    let (width, height) = (job.width as usize, job.height as usize);
-    let image = |pixels: Pixels| Image {
-        width: pixels.width as usize,
-        height: pixels.height as usize,
-        data: pixels.data,
-    };
+    let card = (size.0 as usize, size.1 as usize);
     let background = background
-        .and_then(|path| load(factory, path, (job.width, job.height), Fit::Centre).ok())
-        .map(image);
-    // An empty path: no logo, the background alone (title art off).
-    let logo = if job.path.as_os_str().is_empty() {
-        None
-    } else {
-        Some(image(load(
-            factory,
-            &job.path,
-            logo_box(look, width, height),
-            Fit::Inside,
-        )?))
+        .and_then(|path| load(factory, path, size, Fit::Centre).ok())
+        .map(Image::from);
+    let logo = match logo {
+        Some(path) => {
+            let fitted = load(factory, path, logo_box(look, card.0, card.1), Fit::Inside)?;
+            Some(Image::from(fitted))
+        }
+        None => None,
     };
-    let card = art::title_art(background, logo.as_ref(), (width, height), look);
-    Ok(Pixels {
-        width: job.width,
-        height: job.height,
-        data: card.data,
-    })
+    Ok(art::title_art(background, logo.as_ref(), card, look).into())
 }
 
 fn decode(

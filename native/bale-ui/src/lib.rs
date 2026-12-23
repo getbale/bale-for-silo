@@ -12,6 +12,7 @@ pub mod avatars;
 pub mod bar;
 pub mod calendar;
 pub mod card;
+pub mod card_art;
 pub mod cascade;
 pub mod detail;
 pub mod detail_page;

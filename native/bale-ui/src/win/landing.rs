@@ -29,6 +29,7 @@ use super::rows::{Fading, RowView};
 use super::system::{GpuMemory, Memory, UiThread};
 use super::text::{Font, Text};
 use crate::card::{BadgeStyle, Face};
+use crate::card_art::{CardArt, CardArtLook};
 use crate::icon::Glyph;
 use crate::input::Action;
 use crate::landing::{Body, Landing, Move};
@@ -109,7 +110,7 @@ pub struct Card {
     /// What a screen reader says.
     pub name: String,
     pub face: Face,
-    pub picture: Option<String>,
+    pub art: CardArt,
     /// The row's Explore all end card.
     pub explore: bool,
     pub hero: Hero,
@@ -782,7 +783,7 @@ impl LandingView {
         &mut self,
         rows: &[Row],
         badges: Option<&BadgeStyle>,
-    ) -> Result<Vec<(Shape, String, Drawn)>> {
+    ) -> Result<Vec<(Shape, CardArt, Drawn)>> {
         let mut pictures = Vec::new();
         let Some(scene) = &mut self.scene else {
             return Ok(pictures);
@@ -798,7 +799,7 @@ impl LandingView {
                         new.cards.get(c).is_some_and(|card| {
                             let prev = &old.cards[c];
                             prev.face == card.face
-                                && prev.picture == card.picture
+                                && prev.art == card.art
                                 && prev.explore == card.explore
                         })
                     })
@@ -813,8 +814,8 @@ impl LandingView {
                     self.loader.cancel(id);
                     self.requests.remove(&id);
                 }
-                if let (Some(key), Some(drawn)) = (&old.cards[*c].picture, card.take_picture()?) {
-                    pictures.push((old.shape, key.clone(), drawn));
+                if let Some(drawn) = card.take_picture()? {
+                    pictures.push((old.shape, old.cards[*c].art.clone(), drawn));
                 }
             }
         }
@@ -834,9 +835,9 @@ impl LandingView {
                 *r == self.model.row()
                     && self.model.rail(*r).on_screen().contains(c)
                     && self.rows[*r].cards[*c]
-                        .picture
-                        .as_ref()
-                        .is_some_and(|key| self.disk_hits.contains(key))
+                        .art
+                        .keys()
+                        .all(|key| self.disk_hits.contains(key))
             }
             Target::Ahead(_) => false,
         })
@@ -1139,7 +1140,7 @@ impl LandingView {
             self.model
                 .rail(row)
                 .realised()
-                .filter_map(move |column| self.rows[row].cards[column].picture.clone())
+                .flat_map(move |column| self.rows[row].cards[column].art.keys().cloned())
         };
         let mut rest = rows.into_iter();
         if let Some(first) = rest.next() {
@@ -1239,7 +1240,7 @@ impl LandingView {
     }
 
     /// Adds the rows and cards the target shows or may show next.
-    fn realise(&mut self, pictures: &mut Vec<(Shape, String, Drawn)>) -> Result<()> {
+    fn realise(&mut self, pictures: &mut Vec<(Shape, CardArt, Drawn)>) -> Result<()> {
         let Some(scene) = &mut self.scene else {
             return Ok(());
         };
@@ -1287,10 +1288,9 @@ impl LandingView {
                         data.badges.as_ref().or(self.badges.as_ref()),
                     )?
                 };
-                if let Some(key) = &card.picture
-                    && let Some(at) = pictures
-                        .iter()
-                        .position(|(shape, k, _)| *shape == data.shape && k == key)
+                if let Some(at) = pictures
+                    .iter()
+                    .position(|(shape, art, _)| *shape == data.shape && *art == card.art)
                 {
                     card_view.attach_picture(None, pictures.swap_remove(at).2)?;
                     log::write(&format!("landing card {row}/{column} shown retained"));
@@ -1363,6 +1363,7 @@ impl LandingView {
         };
         let (layout, scale) = (scene.layout, scene.scale);
         let px = |epx: f32| (epx * scale).round();
+        let look = CardArtLook::new(&layout, scale);
         let focus_row = self.model.row();
         for (&row, view) in &mut scene.rows {
             let slots = slots(&layout, self.rows[row].shape);
@@ -1372,15 +1373,13 @@ impl LandingView {
                 if card.has_picture() || card.request.is_some() {
                     continue;
                 }
-                let path = self.rows[row].cards[column]
-                    .picture
-                    .as_ref()
-                    .and_then(|key| self.files.get(key))
-                    .and_then(Option::as_ref);
-                if let Some(path) = path {
-                    let distance = row.abs_diff(focus_row) as u32;
-                    let priority = 2 * distance + u32::from(!on_screen.contains(&column)) + 1;
-                    let id = self.loader.request(path, size, Fit::Centre, priority);
+                let distance = row.abs_diff(focus_row) as u32;
+                let priority = 2 * distance + u32::from(!on_screen.contains(&column)) + 1;
+                let art = &self.rows[row].cards[column].art;
+                if let Some(id) =
+                    self.loader
+                        .request_card_art(art, &self.files, &look, size, priority)
+                {
                     self.requests.insert(id, Target::Card(row, column));
                     card.request = Some(id);
                 }
@@ -1703,9 +1702,9 @@ impl LandingView {
                 if let Some(card) = card {
                     card.request = None;
                     let cached = self.rows[row].cards[column]
-                        .picture
-                        .as_ref()
-                        .is_some_and(|key| self.disk_hits.contains(key));
+                        .art
+                        .keys()
+                        .all(|key| self.disk_hits.contains(key));
                     card.attach_picture(
                         (!cached).then_some(&self.motion),
                         self.gfx.picture(pixels)?,

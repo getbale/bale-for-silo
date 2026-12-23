@@ -1,5 +1,6 @@
 //! Card art made from other art (ui-components.md "Wide card art", ui-pages.md B.2 item 6): a title's logo centred over
-//! its wide art (or poster) blurred and dimmed, the logo under a soft shadow. Pixels are premultiplied BGRA rows.
+//! its wide art (or poster) blurred and dimmed, the logo under a soft shadow; or its whole poster over its own edges.
+//! Pixels are premultiplied BGRA rows.
 
 /// A picture: `height` rows of `width` premultiplied BGRA pixels.
 #[derive(Clone, Debug, PartialEq)]
@@ -28,6 +29,14 @@ pub struct TitleArtLook {
     pub brightness: f32,
     pub shadow_blur: f32,
     pub shadow_opacity: f32,
+}
+
+/// The sides of a whole poster's card: the blur (a Gaussian's standard deviation in pixels) and brightness of the
+/// poster's edges.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PosterLook {
+    pub blur: f32,
+    pub brightness: f32,
 }
 
 /// The logo box's size in a `width` x `height` card.
@@ -63,6 +72,35 @@ pub fn title_art(
     let (shadow, pad) = shadow(logo, look.shadow_blur, look.shadow_opacity);
     over(&mut card, &shadow, x - pad as isize, y - pad as isize);
     over(&mut card, logo, x, y);
+    card
+}
+
+/// The card: `poster` (already fitted inside it) sharp in its centre, each side filled with the poster's outermost
+/// column there stretched across, blurred and dimmed. What a lower poster leaves above and below stays clear, as do
+/// the poster's own clear pixels (the card's rest fill shows through).
+pub fn whole_poster(poster: &Image, (width, height): (usize, usize), look: &PosterLook) -> Image {
+    let mut card = Image::clear(width, height);
+    if poster.width == 0 || poster.height == 0 {
+        return card;
+    }
+    let x = (width as isize - poster.width as isize) / 2;
+    let y = (height as isize - poster.height as isize) / 2;
+    let left = x.max(0) as usize;
+    let right = width.saturating_sub(left + poster.width);
+    for (column, at, across) in [(0, 0, left), (poster.width - 1, width - right, right)] {
+        // Every pixel of a row is the same, so blurring the column and then stretching it is the strip blurred.
+        let mut edge = Image::clear(1, poster.height);
+        for (row, pixel) in edge.data.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+            let from = (row * poster.width + column) * 4;
+            pixel.copy_from_slice(&poster.data[from..from + 4]);
+        }
+        blur(&mut edge, look.blur);
+        darken(&mut edge, look.brightness);
+        for i in 0..across {
+            over(&mut card, &edge, (at + i) as isize, y);
+        }
+    }
+    over(&mut card, poster, x, y);
     card
 }
 
@@ -136,11 +174,18 @@ fn box_pass(image: &mut Image, radius: usize, across: bool) {
 
 /// Colours times `brightness`, made opaque: a dimmed background.
 pub fn dim(image: &mut Image, brightness: f32) {
+    darken(image, brightness);
+    for pixel in image.data.as_chunks_mut::<4>().0 {
+        pixel[3] = 255;
+    }
+}
+
+/// Colours times `brightness` (at most 1), as opaque as they were.
+fn darken(image: &mut Image, brightness: f32) {
     for pixel in image.data.as_chunks_mut::<4>().0 {
         for channel in &mut pixel[..3] {
             *channel = (f32::from(*channel) * brightness).round().min(255.0) as u8;
         }
-        pixel[3] = 255;
     }
 }
 
@@ -276,6 +321,88 @@ mod tests {
             &LOOK,
         );
         assert!(card.data.chunks(4).all(|p| p == [80, 80, 80, 255]));
+    }
+
+    const POSTER: PosterLook = PosterLook {
+        blur: 6.0,
+        brightness: 0.55,
+    };
+
+    fn pixel(image: &Image, x: usize, y: usize) -> [u8; 4] {
+        let at = (y * image.width + x) * 4;
+        image.data[at..at + 4].try_into().unwrap()
+    }
+
+    /// `width` columns: the first and the last in their own colours, white between them.
+    fn poster(width: usize, height: usize, first: [u8; 4], last: [u8; 4]) -> Image {
+        let mut image = filled(width, height, [255; 4]);
+        for y in 0..height {
+            let row = y * width * 4;
+            image.data[row..row + 4].copy_from_slice(&first);
+            image.data[row + (width - 1) * 4..row + width * 4].copy_from_slice(&last);
+        }
+        image
+    }
+
+    #[test]
+    fn a_whole_posters_sides_are_its_own_edges_dimmed_and_the_poster_stays_as_it_is() {
+        // 11 pixels are left beside it: 5 and 6.
+        let art = poster(9, 40, [200, 0, 0, 255], [0, 0, 100, 255]);
+        let card = whole_poster(&art, (20, 40), &POSTER);
+        assert_eq!((card.width, card.height), (20, 40));
+        for y in 0..40 {
+            for x in 0..20 {
+                let expected = match x {
+                    0..5 => [110, 0, 0, 255],
+                    5..14 => pixel(&art, x - 5, y),
+                    _ => [0, 0, 55, 255],
+                };
+                assert_eq!(pixel(&card, x, y), expected, "{x},{y}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_whole_posters_sides_are_blurred_along_their_height() {
+        let mut art = filled(10, 60, [0, 0, 0, 255]);
+        art.data[10 * 30 * 4..].fill(255);
+        let card = whole_poster(&art, (40, 60), &POSTER);
+        let column = |x: usize| (0..60).map(|y| pixel(&card, x, y)[0]).collect::<Vec<_>>();
+        let side = column(0);
+        assert!(side.is_sorted());
+        assert_eq!((side[0], side[59]), (0, 140));
+        assert!(side[27] > 0 && side[32] < 140);
+        // Flat across, on both sides.
+        assert!([7, 14, 25, 39].iter().all(|&x| column(x) == side));
+    }
+
+    #[test]
+    fn a_poster_as_wide_as_the_card_has_no_sides_and_keeps_the_rest_clear() {
+        let art = poster(20, 6, [200, 0, 0, 255], [0, 0, 100, 255]);
+        let card = whole_poster(&art, (20, 10), &POSTER);
+        let mut expected = Image::clear(20, 10);
+        over(&mut expected, &art, 0, 2);
+        assert_eq!(card, expected);
+    }
+
+    #[test]
+    fn a_whole_poster_fits_any_card() {
+        let one = filled(1, 3, [9, 8, 7, 255]);
+        assert_eq!(whole_poster(&one, (1, 3), &POSTER), one);
+        let card = whole_poster(&one, (2, 3), &POSTER);
+        assert_eq!(pixel(&card, 0, 1), [9, 8, 7, 255]);
+        assert_eq!(pixel(&card, 1, 1), [5, 4, 4, 255]);
+        let nothing = whole_poster(&Image::clear(0, 0), (4, 4), &POSTER);
+        assert_eq!(nothing, Image::clear(4, 4));
+    }
+
+    #[test]
+    fn a_posters_clear_edge_leaves_its_side_clear() {
+        let art = poster(4, 8, [0; 4], [100, 100, 100, 128]);
+        let card = whole_poster(&art, (10, 8), &POSTER);
+        assert_eq!(pixel(&card, 0, 4), [0; 4]);
+        assert_eq!(pixel(&card, 3, 4), [0; 4]);
+        assert_eq!(pixel(&card, 9, 4), [55, 55, 55, 128]);
     }
 
     #[test]
