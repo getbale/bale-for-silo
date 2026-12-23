@@ -3030,7 +3030,7 @@ reports `BALE_TONEMAP_OUTPUT_NV12_DITHERED`, `engine_output.rs` returns `stage_o
 excepted (owner, 2026-11-26): on the rav1g route the tone map is the route's own `ConsoleToneMap` and the SDR
 downscale rav1g's display pass (`Rav1gRouteDecision.DownscaleStage`, `rav1g_downscale`, since route.rs keeps AV1
 off the console downscale), and with depth 8 rav1g's display pass writes ordered-dithered NV12 itself, after grain
-and tone map (rav1g 0.7.0-alpha.1+, pinned 0.9.0-alpha.9; the fork's BaleRav1g.h maps the key into the pass's depth).
+and tone map (rav1g 0.7.0-alpha.1+, pinned 0.9.0-alpha.10; the fork's BaleRav1g.h maps the key into the pass's depth).
 Its threshold is R2 quasirandom, and since 2026-11-26 bale_gpu's stage dithers with the same R2 threshold by default
 (owner), so both routes write the same 8-bit codes for the same value. A rav1g mount without a stage (the source
 fits the display, no tone map) keeps its direct output at the source depth, and the engine's B8G8R8A8/R10G10B10A2
