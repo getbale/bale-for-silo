@@ -73,6 +73,16 @@ public sealed class TitlePageWiringTests
             "if (opened && way == SimilarTitle.TakesThePlace) frame.BackStack.RemoveAt(frame.BackStack.Count - 1);");
     }
 
+    /// <summary>PM-Grid-4, for the rows of other titles.</summary>
+    [Fact]
+    public void TheTitleOfACardThatFocusRestsOnIsReadAhead()
+    {
+        var page = Read("RustDetailPage.xaml.cs");
+        InOrder(page, "private void Leave()", "_ahead.Focus(-1);", "private void Close()");
+        InOrder(page, "private void OnFocusMoved(", "_ahead.Focus(subject.Item is null ? -1 : subject.Column ?? 0);", "private void OnSeasonDwell(");
+        InOrder(Read("RustDetailPage.Open.cs"), "private void ReadAhead()", "is { Card: { Collection: null } title }", "client.Detail.PreloadPage(title.ContentId);");
+    }
+
     /// <summary>What a pick of a track changes at the server is read after its write, and only for the newest pick.</summary>
     [Fact]
     public void ASavedTrackIsReadBackForItsOwnPickOnly() =>

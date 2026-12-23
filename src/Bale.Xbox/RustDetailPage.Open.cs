@@ -70,6 +70,13 @@ public sealed partial class RustDetailPage
         }
     }
 
+    /// <summary>PM-Grid-4: focus has rested on a card. The page itself reads the title of an episode it rests on.</summary>
+    private void ReadAhead()
+    {
+        if (_page is { } page && Session.Client is { } client && _focused is { Row: { } row, Item: { } item }
+            && page.Card(row, item) is { Card: { Collection: null } title }) client.Detail.PreloadPage(title.ContentId);
+    }
+
     /// <summary>Starts the player with the title <paramref name="id"/>, on the tracks and the file its page shows.</summary>
     /// <param name="numberEnd">The last episode its file plays, which its own title doesn't say.</param>
     /// <param name="start">Where it starts in seconds; null: where it resumes.</param>

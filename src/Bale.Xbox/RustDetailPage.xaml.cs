@@ -47,6 +47,7 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
     private RustDetailSubject _focused = RustDetailSubject.None;
     private readonly SeasonTabDwell _dwell = new();
     private readonly DispatcherTimer _dwellTimer = new() { Interval = TimeSpan.FromMilliseconds(SeasonTabDwell.Milliseconds) };
+    private readonly TitleReadAhead _ahead;
 
     public RustDetailPage()
     {
@@ -60,6 +61,7 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
         Host.GotFocus += (_, _) => _rust?.SetFocused(true);
         Host.LostFocus += (_, _) => _rust?.SetFocused(false);
         _dwellTimer.Tick += OnSeasonDwell;
+        _ahead = new TitleReadAhead(_ => ReadAhead());
         InitPanels();
         _cardMenu = new RustCardMenuHost(this, Root, Host, () => _rust, FocusedCardTarget);
     }
@@ -151,6 +153,7 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
         _page?.Detach();
         _page = null;
         StopDwell();
+        _ahead.Focus(-1);
     }
 
     private void Close()
@@ -216,6 +219,7 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
         page.Tell(new TitlePageEvent.Focus(subject.Row, subject.Item, subject.Column ?? 0, subject.Slot ?? 0, subject.Action,
             subject.Tab, subject.Synopsis));
         StopDwell();
+        _ahead.Focus(subject.Item is null ? -1 : subject.Column ?? 0);
         if (subject.Tab is not { } season) return;
         // PM-Series-2: a season's tab shows its season once focus has rested on it.
         _dwell.Begin(season, Environment.TickCount64);
