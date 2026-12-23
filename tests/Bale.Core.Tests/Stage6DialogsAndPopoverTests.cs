@@ -63,6 +63,9 @@ public sealed class Stage6DialogsAndPopoverTests
         Assert.Contains("AccountsSettings.SignOutTitle(account)", dialog, StringComparison.Ordinal);
         Assert.Contains("Dialog.Show(title, AccountsSettings.SignOutMessage(RemovesServer), AccountsSettings.SignOut);", dialog, StringComparison.Ordinal);
         Assert.Contains("SignOutRequested?.Invoke(RemovesServer);", dialog, StringComparison.Ordinal);
+        // Settings' hint promises what the dialog does: there is no choice to keep the server.
+        Assert.Contains("SignOut => AccountsSettings.AccountDescription,", File.ReadAllText(Path.Combine(XboxSrcRoot, "SettingsTextV2.cs")),
+            StringComparison.Ordinal);
         Assert.DoesNotContain("AdditionalDestructive", File.ReadAllText(Path.Combine(XboxSrcRoot, "Controls", "SkylineModalDialog.cs")), StringComparison.Ordinal);
     }
 

@@ -1,3 +1,5 @@
+using Bale.Core.Connection;
+
 namespace Bale.Xbox;
 
 internal static class SettingsTextV2
@@ -72,7 +74,7 @@ internal static class SettingsTextV2
         Accounts => "Manage saved accounts and servers, or sign in to another one.",
         Profile => "Switch to another profile on the current account.",
         ProfileLaunch => "Choose whether Bale opens the last profile automatically or asks you to pick one at launch.",
-        SignOut => "Sign out of this account on this Xbox. You can choose whether to keep the server saved.",
+        SignOut => AccountsSettings.AccountDescription,
         BufferingQuality => "Choose when Bale asks the server for a lower quality stream if playback keeps pausing to buffer.",
         ResetSpeed => "Clear the connection speed the server learned from past playback so it can learn it again.",
         TestSpeed => "Measure the connection speed between this Xbox and the server. The result appears below.",
