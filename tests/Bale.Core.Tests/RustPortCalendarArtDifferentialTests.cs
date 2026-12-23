@@ -5,7 +5,8 @@ using Bale.Core.Browse;
 using Bale.Core.Connection;
 using Bale.Core.Native;
 using Bale.Core.Settings;
-using static Bale.Core.Browse.CalendarArtwork;
+using Bale.Core.Tests.Reference;
+using static Bale.Core.Tests.Reference.CalendarArtwork;
 
 namespace Bale.Core.Tests;
 
@@ -140,7 +141,7 @@ public class RustPortCalendarArtDifferentialTests
             using var client = CalendarTestSupport.Client(oldServer);
             using var api = SettingsTestSupport.Connect(server);
             var artwork = new CalendarArtwork(client.Api, client.Browse, TimeProvider.System);
-            var items = (await new CalendarFeed(client.Api, client.Browse).LoadMonthAsync(October, CalendarFilter.All, TimeZoneInfo.Utc,
+            var items = (await new CalendarFeedReference(client.Api, client.Browse).LoadMonthAsync(October, CalendarFilter.All, TimeZoneInfo.Utc,
                 CalendarTestSupport.EnglishCulture)).Days[0].Items;
 
             // The second visit finds what the first one kept, and reads again what failed or ran out.
@@ -181,7 +182,7 @@ public class RustPortCalendarArtDifferentialTests
         using var client = CalendarTestSupport.Client(server);
         using var api = SettingsTestSupport.Connect(server);
         var artwork = new CalendarArtwork(client.Api, client.Browse, TimeProvider.System);
-        var items = (await new CalendarFeed(client.Api, client.Browse).LoadMonthAsync(October, CalendarFilter.All, TimeZoneInfo.Utc,
+        var items = (await new CalendarFeedReference(client.Api, client.Browse).LoadMonthAsync(October, CalendarFilter.All, TimeZoneInfo.Utc,
             CalendarTestSupport.EnglishCulture)).Days[0].Items;
         using var month = await CalendarTestSupport.ReadAsync(api, October, widths: Widths);
         var cards = month.CalendarWanted(0, Always);

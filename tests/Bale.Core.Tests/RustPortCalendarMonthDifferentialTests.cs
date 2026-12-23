@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json.Nodes;
 using Bale.Core.Browse;
 using Bale.Core.Native;
+using Bale.Core.Tests.Reference;
 
 namespace Bale.Core.Tests;
 
@@ -23,10 +24,10 @@ public class RustPortCalendarMonthDifferentialTests
         return await CalendarTestSupport.ReadAsync(api, date, zone: zone);
     }
 
-    internal static async Task<CalendarMonth> ReadOldAsync(LoopbackApiServer server, DateOnly date, TimeZoneInfo zone, CultureInfo culture)
+    internal static async Task<CalendarMonthReference> ReadOldAsync(LoopbackApiServer server, DateOnly date, TimeZoneInfo zone, CultureInfo culture)
     {
         using var client = CalendarTestSupport.Client(server);
-        return await new CalendarFeed(client.Api, client.Browse).LoadMonthAsync(date, CalendarFilter.All, zone, culture);
+        return await new CalendarFeedReference(client.Api, client.Browse).LoadMonthAsync(date, CalendarFilter.All, zone, culture);
     }
 
     internal static JsonArray Cards(BaleCorePage page, int day, CalendarClock clock)
@@ -48,7 +49,7 @@ public class RustPortCalendarMonthDifferentialTests
         using var oldServer = new LoopbackApiServer(_ => (200, readable));
         using var api = SettingsTestSupport.Connect(server);
         using var client = CalendarTestSupport.Client(oldServer);
-        var feed = new CalendarFeed(client.Api, client.Browse);
+        var feed = new CalendarFeedReference(client.Api, client.Browse);
         for (var seed = 0; seed < 400; seed++)
         {
             var rng = new Random(seed);
@@ -59,7 +60,7 @@ public class RustPortCalendarMonthDifferentialTests
             var filter = (CalendarFilter)rng.Next(3);
             (json, readable) = CalendarAnswers.Month(rng, window.Start, window.End.DayNumber - window.Start.DayNumber + 1);
 
-            CalendarMonth? old = null;
+            CalendarMonthReference? old = null;
             var expected = await Record.ExceptionAsync(async () => old = await feed.LoadMonthAsync(date, filter, zone, culture));
             BaleCorePage? read = null;
             var actual = await Record.ExceptionAsync(async () => read = await CalendarTestSupport.ReadAsync(api, date, filter, zone));
@@ -81,7 +82,7 @@ public class RustPortCalendarMonthDifferentialTests
                 var releases = old.Days[day].Items;
                 Assert.Equal(releases.Select(release => Card(release, culture)), Cards(page, day, clock).Select(WithoutArt));
                 Assert.Equal(releases.Select(release => new CalendarRelease(release.ContentId, release.Type, release.Title,
-                    CalendarLocale.Caption(release, culture), release.Watched, release.SeriesEntry, "", false)),
+                    ReferenceCalendarLocale.Caption(release, culture), release.Watched, release.SeriesEntry, "", false)),
                     CalendarTestSupport.Releases(page, day, clock).Select(release => release with { Art = "", ArtOverPoster = false }));
             }
             Assert.Empty(CalendarTestSupport.Releases(page, old.Days.Count));
@@ -98,7 +99,7 @@ public class RustPortCalendarMonthDifferentialTests
         // What the page wrote for a card.
         static string Card(CalendarItem release, CultureInfo culture)
         {
-            var caption = CalendarLocale.Caption(release, culture);
+            var caption = ReferenceCalendarLocale.Caption(release, culture);
             return new JsonObject
             {
                 ["id"] = release.ContentId, ["title"] = release.Title, ["caption"] = caption,

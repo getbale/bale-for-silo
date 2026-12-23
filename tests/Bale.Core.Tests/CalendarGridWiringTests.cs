@@ -46,10 +46,9 @@ public class CalendarGridWiringTests
     public void CalendarUsesTheWideSlotsAndRecordsFocusByDay()
     {
         Assert.Equal((201d, 113d, 4), (Slots.CardWidth, Slots.CardHeight, Slots.VisibleSlots));
-        var page = Source("CalendarPage.xaml.cs") + Source("CalendarPage.RustV2.cs");
-        Assert.Contains("private static RailSlotLayout Slots => LayoutV2.Wide;", page);
-        Assert.Contains("_memory.RememberRail(CalendarFocus.DayZone(_selectedDay)", page);
-        Assert.Contains("_memory.ResolveRail(CalendarFocus.DayZone(_selectedDay)", page);
+        var page = Source("CalendarPage.xaml.cs");
+        Assert.Contains("_return = (release.ContentId, index);", page);
+        Assert.Contains("month.Find(day, id, index)", page);
     }
 
     [Fact]

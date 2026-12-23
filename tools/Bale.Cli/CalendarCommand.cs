@@ -1,6 +1,8 @@
 using System.Globalization;
 using Bale.Core;
 using Bale.Core.Browse;
+using Bale.Core.Layout;
+using Bale.Core.Native;
 
 /// <summary>bale-cli calendar: the releases of some days, as Bale's Calendar orders them, with the art each card gets.</summary>
 internal sealed record CalendarCommand(DateOnly Start, int Days, CalendarFilter Filter)
@@ -26,36 +28,29 @@ internal sealed record CalendarCommand(DateOnly Start, int Days, CalendarFilter 
 
     internal async Task RunAsync(SiloClient client, CancellationToken cancellationToken)
     {
-        var feed = new CalendarFeed(client.Api, client.Browse);
+        var card = ArtworkWidths.Tv1080;
+        var widths = card with { Logo = (int)Math.Ceiling(card.Backdrop * LayoutTokens.CalendarLogoWidth) };
+        var clock = CalendarClock.Of(CultureInfo.CurrentCulture);
         var totals = new SortedDictionary<string, int>(StringComparer.Ordinal);
-        CalendarMonth? month = null;
-        for (var offset = 0; offset < Days; offset++)
+        for (var day = Start; day < Start.AddDays(Days);)
         {
-            var day = Start.AddDays(offset);
-            if (month is null || (month.Start.Year, month.Start.Month) != (day.Year, day.Month))
-                month = await feed.LoadMonthAsync(day, Filter, TimeZoneInfo.Local, CultureInfo.CurrentCulture, cancellationToken);
-            var items = month.Releases(day);
-            var art = new CalendarArtwork.CardArt?[items.Count];
-            await client.CalendarArtwork.LoadDayAsync(items, ArtworkWidths.Tv1080.Backdrop, client.Settings.RefreshEpisodeImagesAsync(),
-                () => !cancellationToken.IsCancellationRequested, (index, image) => art[index] = image, client.Settings.RefreshTitleArtAsync());
-            cancellationToken.ThrowIfCancellationRequested();
-
-            Console.WriteLine($"## {day:yyyy-MM-dd}  ({items.Count} releases)");
-            foreach (var (item, image) in items.Zip(art))
+            using var month = await client.Calendar.LoadMonthAsync(day, Filter, TimeZoneInfo.Local, widths, cancellationToken: cancellationToken);
+            for (; day < Start.AddDays(Days) && day.Month == month.Start.Month; day = day.AddDays(1))
             {
-                var kind = Kind(image);
-                totals[kind] = totals.GetValueOrDefault(kind) + 1;
-                Console.WriteLine($"   {kind,-17} {item.Title} — {CalendarLocale.Caption(item, CultureInfo.CurrentCulture)}  [{item.Type} {item.ContentId}]");
+                await month.LoadArtAsync(day, () => !cancellationToken.IsCancellationRequested, () => { });
+                cancellationToken.ThrowIfCancellationRequested();
+
+                Console.WriteLine($"## {day:yyyy-MM-dd}  ({month.Releases(day)} releases)");
+                for (var index = 0; index < month.Releases(day); index++)
+                {
+                    var release = month.Release(day, index, clock)!;
+                    var kind = release.ArtOverPoster ? release.Art + " over poster" : release.Art;
+                    totals[kind] = totals.GetValueOrDefault(kind) + 1;
+                    Console.WriteLine($"   {kind,-17} {release.Title} — {release.Caption}  [{release.Type} {release.ContentId}]");
+                }
             }
         }
 
         Console.WriteLine($"art: {string.Join(", ", totals.Select(total => $"{total.Key} {total.Value}"))}");
     }
-
-    private static string Kind(CalendarArtwork.CardArt? art) => art switch
-    {
-        null => "none",
-        { Kind: CalendarArtwork.ArtKind.Logo, PosterUrl: not null } => "logo over poster",
-        { Kind: var kind } => kind.ToString().ToLowerInvariant(),
-    };
 }

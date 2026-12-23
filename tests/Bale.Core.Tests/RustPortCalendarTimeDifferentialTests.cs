@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json.Nodes;
 using Bale.Core.Browse;
 using Bale.Core.Native;
+using Bale.Core.Tests.Reference;
 using static Bale.Core.Tests.RustPortCalendarMonthDifferentialTests;
 
 namespace Bale.Core.Tests;
@@ -35,17 +36,50 @@ public class RustPortCalendarTimeDifferentialTests
         }
     }
 
+    /// <summary>A movie's release kind, a season, an episode and times, as each language writes them.</summary>
     [Fact]
-    public async Task EveryCultureWritesTheSameTimes()
+    public async Task EveryCultureWritesTheSameCaptions()
     {
-        TimeOnly[] times = [new(0, 0), new(0, 5), new(9, 5), new(11, 59), new(12, 0), new(13, 30), new(20, 0), new(23, 59)];
+        string[] releases =
+        [
+            .. new[] { "[]", "[\"digital\"]", "[\"physical\"]", "[\"physical\",\"digital\"]", "[\"DIGITAL\"]", "[\"finale\"]" }
+                .Select((badges, index) => $"{{\"content_id\":\"m{index}\",\"type\":\"movie\",\"title\":\"\",\"badges\":{badges}}}"),
+            """{"content_id":"s","type":"season_premiere","season_number":12,"air_time":"09:05"}""",
+            """{"content_id":"e","type":"episode","season_number":3,"episode_number":45,"air_time":"13:30"}""",
+            .. new[] { "0:00", "0:05", "11:59", "12:00", "20:00", "23:59" }
+                .Select(time => $"{{\"content_id\":\"{time}\",\"type\":\"special\",\"air_time\":\"{time}\"}}"),
+        ];
+        using var server = new LoopbackApiServer(_ => (200, CalendarAnswers.Answer([CalendarAnswers.Bucket(October, releases)])));
+        using var page = await ReadAsync(server, October, TimeZoneInfo.Utc);
+        using var client = CalendarTestSupport.Client(server);
+        var old = new CalendarFeedReference(client.Api, client.Browse);
+        foreach (var culture in RustPortCalendarLocaleDifferentialTests.Cultures)
+        {
+            var expected = (await old.LoadMonthAsync(October, CalendarFilter.All, TimeZoneInfo.Utc, culture)).Days[0].Items;
+            Assert.Equal(releases.Length, expected.Count);
+            Assert.True(expected.Select(release => $"{release.ContentId} {ReferenceCalendarLocale.Caption(release, culture)}")
+                .SequenceEqual(Cards(page, 0, CalendarClock.Of(culture)).Select(card => $"{card!["id"]} {card["caption"]}")), culture.Name);
+        }
+    }
+
+    /// <summary>A region can change its clock and its AM/PM names, to any text and length.</summary>
+    [Fact]
+    public async Task ARegionsOwnClockCountsInEveryLanguage()
+    {
+        TimeOnly[] times = [new(0, 0), new(11, 59), new(12, 0), new(23, 7)];
         using var server = new LoopbackApiServer(_ => (200, Airings("air_at", times.Select(time => $"2026-10-01T{time:HH:mm}:00Z"))));
         using var page = await ReadAsync(server, October, TimeZoneInfo.Utc);
-        foreach (var culture in CultureInfo.GetCultures(CultureTypes.AllCultures))
-        {
-            var captions = Captions(page, 0, CalendarClock.Of(culture));
-            Assert.True(times.Select(time => CalendarLocale.Time(time, culture)).SequenceEqual(times.Select((_, index) => captions[$"{index}"])), culture.Name);
-        }
+        foreach (var locale in ReferenceCalendarLocale.Locales.Keys)
+            foreach (var pattern in new[] { "h:mm tt", "HH:mm", "H 'h' mm" })
+                foreach (var designator in new[] { "", "a", "ΜΜ😀", "{h}", new('x', 127), new('é', 500) })
+                {
+                    var culture = new CultureInfo(locale);
+                    culture.DateTimeFormat.ShortTimePattern = pattern;
+                    culture.DateTimeFormat.AMDesignator = designator;
+                    culture.DateTimeFormat.PMDesignator = designator + "p";
+                    var captions = Captions(page, 0, CalendarClock.Of(culture));
+                    Assert.Equal(times.Select(time => ReferenceCalendarLocale.Time(time, culture)), times.Select((_, index) => captions[$"{index}"]));
+                }
     }
 
     [Fact]
@@ -116,7 +150,7 @@ public class RustPortCalendarTimeDifferentialTests
         var captions = Captions(page, 0, CalendarClock.Of(Culture("en-US")));
         for (var index = 0; index < texts.Length; index++)
         {
-            var expected = CalendarFeed.DisplayAirTime(null, texts[index], TimeZoneInfo.Utc, Culture("en-US")) ?? "";
+            var expected = CalendarFeedReference.DisplayAirTime(null, texts[index], TimeZoneInfo.Utc, Culture("en-US")) ?? "";
             Assert.True(expected == captions[$"{index}"], $"'{texts[index]}': {expected} is not {captions[$"{index}"]}");
         }
     }

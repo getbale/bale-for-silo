@@ -43,7 +43,6 @@ public sealed partial class CalendarPage
         AppSettings.CalendarFilter = CalendarFilters.Preference(filter);
         var previous = _months.Keys.ToArray();
         ResetMonths();
-        _refreshCards = true;
         UpdateFilterLabel();
         UpdateStrip();
         _ = LoadDayAsync(previous);

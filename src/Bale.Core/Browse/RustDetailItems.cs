@@ -210,8 +210,8 @@ public static class RustDetailItems
             var art = episode.RailArtwork(series, showTitleArt, images);
             var picture = art switch
             {
-                { Kind: CalendarArtwork.ArtKind.Still } still => still.Url,
-                { Kind: CalendarArtwork.ArtKind.Logo or CalendarArtwork.ArtKind.BlurredWide } => null,
+                { Kind: ArtKind.Still } still => still.Url,
+                { Kind: ArtKind.Logo or ArtKind.BlurredWide } => null,
                 // Title art on but no logo: the series' wide art as before; title art off without wide art: empty.
                 null when showTitleArt => series.EpisodeRailBackdropUrl,
                 _ => null,
@@ -235,11 +235,11 @@ public static class RustDetailItems
     /// Steps 2–4 of the episode rail's art: the logo over the series' wide art, else over its poster, else on the rest
     /// fill; with title art off, the wide art blurred and dimmed with no logo (Logo empty); null for a still or none.
     /// </summary>
-    internal static RustTitleArt? TitleArt(CalendarArtwork.CardArt? art) => art switch
+    internal static RustTitleArt? TitleArt(CardArt? art) => art switch
     {
-        { Kind: CalendarArtwork.ArtKind.Logo } logo => new(logo.Url.ToString(), (logo.WideBackgroundUrl ?? logo.PosterUrl)?.ToString()),
+        { Kind: ArtKind.Logo } logo => new(logo.Url.ToString(), (logo.WideBackgroundUrl ?? logo.PosterUrl)?.ToString()),
         // No logo ("" for none): the wide art alone, blurred and dimmed as under a logo.
-        { Kind: CalendarArtwork.ArtKind.BlurredWide } wide => new(string.Empty, wide.Url.ToString()),
+        { Kind: ArtKind.BlurredWide } wide => new(string.Empty, wide.Url.ToString()),
         _ => null,
     };
 

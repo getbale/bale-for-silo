@@ -1,8 +1,6 @@
-using System.Globalization;
 using Bale.Core;
 using Bale.Core.Browse;
 using Bale.Core.Layout;
-using Bale.Core.Settings;
 using Bale.Xbox.Services;
 using Windows.UI.Xaml;
 
@@ -10,16 +8,16 @@ namespace Bale.Xbox;
 
 public sealed partial class CalendarPage
 {
+    /// <summary>The months around the selected day. One that leaves goes through <see cref="LetGo"/>.</summary>
     private readonly Dictionary<DateOnly, Task<CalendarMonth>> _months = new();
+    /// <summary>What this visit began with: it reads the settings the cards' art follows, and the other months take them from it.</summary>
+    private Task<CalendarMonth>? _firstMonth;
     private SiloClient? _client;
     private string? _profile;
-    private CalendarFeed? _feed;
     private CancellationTokenSource? _monthLifetime;
     private int _loadVersion;
     private readonly DispatcherTimer _dayDwellTimer = new();
     private long? _dayDwellUntil;
-    private Task<EpisodeImagePreference>? _episodeImages;
-    private Task<bool>? _showTitleArt;
 
     private void ResetMonths()
     {
@@ -27,9 +25,22 @@ public sealed partial class CalendarPage
         _monthLifetime?.Cancel();
         _monthLifetime?.Dispose();
         _monthLifetime = null;
+        foreach (var month in _months.Values) LetGo(month);
         _months.Clear();
-        _episodeImages = null;
-        _showTitleArt = null;
+        _firstMonth = null;
+    }
+
+    /// <summary>Disposes of a month the page has no more use for, once it is there. The cards on screen may be its own: whoever
+    /// calls this shows the next state in the same turn.</summary>
+    private void LetGo(Task<CalendarMonth> load)
+    {
+        if (load.IsCompletedSuccessfully && ReferenceEquals(load.Result, _shown?.Month))
+        {
+            _shown = null;
+            if (_dayState == DayState.Cards) _dayState = DayState.Loading;
+        }
+        _ = load.ContinueWith(static done => done.Result.Dispose(), CancellationToken.None,
+            TaskContinuationOptions.OnlyOnRanToCompletion | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
     }
 
     private bool PrepareMonths()
@@ -40,10 +51,9 @@ public sealed partial class CalendarPage
             ResetMonths();
             _client = client;
             _profile = client?.ProfileId;
-            _feed = client is null ? null : new CalendarFeed(client.Api, client.Browse);
         }
 
-        return _feed is not null;
+        return client is not null;
     }
 
     private Task<CalendarMonth> RequestMonth(DateOnly start)
@@ -51,9 +61,19 @@ public sealed partial class CalendarPage
         if (_months.TryGetValue(start, out var existing) && !existing.IsFaulted && !existing.IsCanceled)
             return existing;
 
+        return _months[start] = LoadMonth(start);
+    }
+
+    private Task<CalendarMonth> LoadMonth(DateOnly start)
+    {
         _monthLifetime ??= new CancellationTokenSource();
-        return _months[start] = _feed!.LoadMonthAsync(start, _filter, TimeZoneInfo.Local,
-            CultureInfo.CurrentUICulture, _monthLifetime.Token);
+        var widths = LayoutV2.LandingArtwork with
+        {
+            Logo = (int)Math.Ceiling(LayoutV2.Wide.CardWidth * LayoutTokens.CalendarLogoWidth * (XamlRoot?.RasterizationScale ?? 2)),
+        };
+        var load = _client!.Calendar.LoadMonthAsync(start, _filter, TimeZoneInfo.Local, widths, _firstMonth, _monthLifetime.Token);
+        if (_firstMonth is null or { IsFaulted: true } or { IsCanceled: true }) _firstMonth = load;
+        return load;
     }
 
     private CalendarMonth? LoadedMonth(DateOnly day)
@@ -62,7 +82,7 @@ public sealed partial class CalendarPage
         return _months.TryGetValue(start, out var task) && task.IsCompletedSuccessfully ? task.Result : null;
     }
 
-    private bool HasRelease(DateOnly date) => LoadedMonth(date)?.Releases(date).Count > 0;
+    private bool HasRelease(DateOnly date) => LoadedMonth(date)?.Releases(date) > 0;
 
     private void BeginDayDwell()
     {
@@ -107,7 +127,7 @@ public sealed partial class CalendarPage
         version = _loadVersion;
         var keep = CalendarDayViewState.CacheMonths(day);
         foreach (var month in _months.Keys.Where(month => !keep.Contains(month)).ToArray())
-            _months.Remove(month);
+            if (_months.Remove(month, out var load)) LetGo(load);
 
         var requests = CalendarDayViewState.RequestMonths(day)
             .Concat((reload ?? []).Where(keep.Contains)).Distinct().Select(RequestMonth).ToArray();
@@ -117,25 +137,12 @@ public sealed partial class CalendarPage
             var selected = await requests[0];
             if (Current())
             {
-                var items = selected.Releases(day);
-                var client = _client!;
-                var artwork = client.CalendarArtwork;
-                var episodeImages = items.Any(item => item.IsEpisode)
-                    ? _episodeImages ??= client.Settings.RefreshEpisodeImagesAsync()
-                    : Task.FromResult(EpisodeImagePreference.Unknown);
-                var showTitleArt = items.Count > 0 ? _showTitleArt ??= client.Settings.RefreshTitleArtAsync() : null;
-                var logoWidth = (int)Math.Ceiling(LayoutV2.Wide.CardWidth * LayoutTokens.CalendarLogoWidth
-                    * (XamlRoot?.RasterizationScale ?? 2));
-                ShowReleases(items, artwork, episodeImages.IsCompletedSuccessfully ? episodeImages.Result : null,
-                    showTitleArt is { IsCompletedSuccessfully: true } ? showTitleArt.Result : null, logoWidth);
+                ShowReleases(selected, day);
                 if (enterGrid && RustStripFocused) FocusDayGrid();
-                _ = artwork.LoadDayAsync(items, LayoutV2.LandingArtwork.Backdrop, episodeImages,
-                    () => Current() && ReferenceEquals(artwork, client.CalendarArtwork),
-                    (index, image) =>
-                    {
-                        _cards[index].UpdateArt(image);
-                        SendRustDay();
-                    }, showTitleArt, logoWidth);
+                _ = selected.LoadArtAsync(day, Current, () =>
+                {
+                    if (_shown == (selected, day)) SendRustDay();
+                });
             }
         }
         catch (Exception ex)

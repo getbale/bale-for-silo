@@ -1,4 +1,4 @@
-//! When a release airs, as the viewer's clock shows it (CalendarTimeFormatter.kt; in C#: `CalendarFeed.DisplayAirTime`).
+//! When a release airs, as the viewer's clock shows it (CalendarTimeFormatter.kt; in C#: `CalendarFeedReference.DisplayAirTime`).
 
 use serde::Deserialize;
 

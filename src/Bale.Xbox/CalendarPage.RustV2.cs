@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using Bale.Core.Browse;
+using Bale.Core.Detail;
 using Bale.Core.Layout;
 using Bale.Xbox.Controls;
 using Bale.Xbox.Services;
@@ -18,8 +19,8 @@ namespace Bale.Xbox;
 
 /// <summary>
 /// native/bale-ui draws the Calendar's header (the month button, the filter and the day strip) and the selected day
-/// under it (the release cards with the art CalendarArtwork chose, the loading tiles, the empty day, the error with
-/// Retry) in Host and moves its own focus. The page keeps the data and the actions: the month button opens the picker,
+/// under it (the release cards as the month writes them, the loading tiles, the empty day, the error with Retry) in Host
+/// and moves its own focus. The page keeps the selection and the actions: the month button opens the picker,
 /// the filter opens the shared menu at the button's place, a day step or Down on the strip goes through SelectDay and
 /// EnterGrid, a card opens through OpenRelease and Retry through OnRetry. A failed open shows ST-6 (RustPageFailure).
 /// </summary>
@@ -36,7 +37,6 @@ public sealed partial class CalendarPage
     private bool _rustEventsAttached;
     /// <summary>How many days the selection moved since the header was last sent: the strip slides that far.</summary>
     private int _rustSlide;
-    private readonly Dictionary<string, Uri> _rustPictures = [];
     private CancellationTokenSource? _rustLife;
 
     private static float PixelScale => (float)DisplayInformation.GetForCurrentView().RawPixelsPerViewPixel;
@@ -153,7 +153,6 @@ public sealed partial class CalendarPage
         _rustLife?.Cancel();
         _rustLife?.Dispose();
         _rustLife = null;
-        _rustPictures.Clear();
         _rustCard = -1;
     }
 
@@ -242,39 +241,16 @@ public sealed partial class CalendarPage
             }
             json.WriteString("error", _errorText);
             json.WriteString("retry", CalendarLocale.Retry(UiCulture));
-            json.WriteStartArray("cards");
-            if (state == "cards")
-                foreach (var card in _cards)
-                {
-                    json.WriteStartObject();
-                    json.WriteString("id", card.Key);
-                    json.WriteString("title", card.Title);
-                    json.WriteString("caption", card.Subtitle);
-                    json.WriteString("name", string.IsNullOrEmpty(card.Subtitle) ? card.Title : card.Title + ", " + card.Subtitle);
-                    json.WriteStartObject("art");
-                    switch (card.ArtPending ? null : card.Art)
-                    {
-                        case { Kind: CalendarArtwork.ArtKind.Still or CalendarArtwork.ArtKind.Wide } art:
-                            json.WriteString("kind", "cover");
-                            json.WriteString("key", RustKey(art.Url));
-                            break;
-                        case { Kind: CalendarArtwork.ArtKind.Poster } art:
-                            json.WriteString("kind", "poster");
-                            json.WriteString("key", RustKey(art.Url));
-                            break;
-                        case { Kind: CalendarArtwork.ArtKind.Logo } art:
-                            json.WriteString("kind", "title");
-                            json.WriteString("logo", RustKey(art.Url));
-                            if (art.PosterUrl is { } poster) json.WriteString("background", RustKey(poster));
-                            break;
-                        default:
-                            json.WriteString("kind", "none");
-                            break;
-                    }
-                    json.WriteEndObject();
-                    json.WriteEndObject();
-                }
-            json.WriteEndArray();
+            json.WritePropertyName("cards");
+            if (_dayState == DayState.Cards && _shown is var (month, day))
+            {
+                month.WriteCards(json, day, Clock);
+            }
+            else
+            {
+                json.WriteStartArray();
+                json.WriteEndArray();
+            }
             json.WriteStartObject("places");
             json.WriteNumber("top", Tokens.CalendarGridTop);
             json.WriteStartArray("lefts");
@@ -295,21 +271,15 @@ public sealed partial class CalendarPage
             json.WriteEndObject();
         }
         rust.SetCalendarDay(Encoding.UTF8.GetString(stream.ToArray()));
-
-        string RustKey(Uri uri)
-        {
-            _rustPictures[uri.AbsoluteUri] = uri;
-            return uri.AbsoluteUri;
-        }
     }
 
-    /// <summary>A picture through the artwork cache; null when it can't be had.</summary>
+    /// <summary>A picture through the artwork cache; null when it can't be had. Its key is its address.</summary>
     private async Task DeliverRustPictureAsync(RustUi rust, string key, CancellationToken cancellation)
     {
         string? path = null;
         try
         {
-            if (_rustPictures.GetValueOrDefault(key) is { } uri) path = await Artwork.CachedFileAsync(uri);
+            if (Uri.TryCreate(key, UriKind.Absolute, out var uri)) path = await Artwork.CachedFileAsync(uri);
         }
         catch (Exception ex)
         {
@@ -354,12 +324,9 @@ public sealed partial class CalendarPage
                 _rustAt = first;
                 _rustCard = first == RustGrid ? second : -1;
                 Host.FocusChanged(second, text);
-                if (first == RustGrid && second >= 0 && second < _cards.Count)
-                    _memory.RememberRail(CalendarFocus.DayZone(_selectedDay), _cards[second].Key, second,
-                        second % Columns, Slots, focused: true);
                 break;
             case RustUi.CalendarEventKind.Open:
-                if (first >= 0 && first < _cards.Count) OpenRelease(_cards[first]);
+                OpenRelease(first);
                 break;
             case RustUi.CalendarEventKind.Retry:
                 OnRetry();
@@ -385,27 +352,17 @@ public sealed partial class CalendarPage
 
     private RustCardTarget? RustCalendarCardTarget()
     {
-        if (_rustAt != RustGrid || _rustCard < 0 || _rustCard >= _cards.Count
-            || Session.Client is not { } client) return null;
-        var index = _rustCard;
-        var view = _cards[index];
-        var before = view.Card;
+        if (_rustAt != RustGrid || Session.Client is not { } client || ShownRelease(_rustCard) is not { } release) return null;
+        var id = release.ContentId;
+        var before = _menuFlags.GetValueOrDefault(id) ?? new ItemFlags(false, false, release.Played);
         return new RustCardTarget(
-            before.ContentId,
-            before.Flags,
-            CardMenu.ForFlags(before.Flags),
-            (updated, action) =>
-            {
-                view.UpdateCard((action == CardAction.Watched ? before.WithPlayed(updated.Played) : before) with { Flags = updated });
-                SendRustDay();
-            },
-            () =>
-            {
-                view.UpdateCard(before);
-                SendRustDay();
-            },
+            id,
+            before,
+            CardMenu.ForFlags(before),
+            (updated, _) => _menuFlags[id] = updated,
+            () => _menuFlags[id] = before,
             _rust?.FocusedArt(),
-            async ct => (await client.Detail.GetAsync(before.ContentId).WaitAsync(ct)).Flags with { Played = before.Flags.Played },
+            async ct => (await client.Detail.GetAsync(id).WaitAsync(ct)).Flags with { Played = before.Played },
             flags => CardMenu.ForFlags(flags));
     }
 

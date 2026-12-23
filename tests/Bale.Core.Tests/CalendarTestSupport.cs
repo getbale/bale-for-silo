@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using Bale.Core.Api.Models;
 using Bale.Core.Browse;
 using Bale.Core.Connection;
 using Bale.Core.Native;
@@ -16,6 +17,24 @@ internal static class CalendarTestSupport
     /// <summary>A client without a login for the Silo server <see cref="SettingsTestSupport.Connect"/> calls.</summary>
     public static SiloClient Client(LoopbackApiServer server) =>
         new(new Uri(server.Uri, "silo/"), new ClientIdentity("device", "Test Xbox", "xbox", "Bale"));
+
+    /// <summary>The same client with a login.</summary>
+    public static SiloClient SignedIn(LoopbackApiServer server)
+    {
+        var client = Client(server);
+        client.SignIn(new TokenPair { AccessToken = "access", RefreshToken = "refresh", ExpiresIn = 3600 }, "me", "proof");
+        return client;
+    }
+
+    /// <summary>A server with one Calendar answer for every month and nothing else.</summary>
+    public static LoopbackApiServer Server(string calendar) =>
+        new(request => IsCalendar(request) ? (200, calendar) : (404, "{}"));
+
+    public static bool IsCalendar(LoopbackApiRequest request) => request.Path == "/silo/api/v2/calendar";
+
+    /// <summary>The releases of a day as the page asks for them.</summary>
+    public static CalendarRelease[] Releases(CalendarMonth month, DateOnly day, CalendarClock? clock = null) =>
+        Enumerable.Range(0, month.Releases(day)).Select(index => month.Release(day, index, clock ?? English)!).ToArray();
 
     /// <summary>The month of a day, read by Rust with these settings.</summary>
     public static async Task<BaleCorePage> ReadAsync(BaleCoreApi api, DateOnly date, CalendarFilter filter = CalendarFilter.All, TimeZoneInfo? zone = null,

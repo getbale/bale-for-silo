@@ -1,14 +1,17 @@
+// The C# originals of the Calendar's art before the Rust port (docs/rust-port.md, "Page data"), for differential tests
+// only: CalendarArtwork and WideCardArtwork.
 using System.Globalization;
 using System.Web;
 using Bale.Core.Api;
-using Bale.Core.Settings;
+using Bale.Core.Browse;
 using Bale.Core.Layout;
+using Bale.Core.Settings;
 using Microsoft.Kiota.Abstractions;
 
-namespace Bale.Core.Browse;
+namespace Bale.Core.Tests.Reference;
 
 /// <summary>Artwork for one server and viewer session. Retain URLs and watch flags only.</summary>
-public sealed class CalendarArtwork
+internal sealed class CalendarArtwork
 {
     /// <summary>A card's art. <see cref="ArtKind.BlurredWide"/>: the series' wide art blurred and dimmed with no logo (an
     /// episode without a still when title art is off; ui-components "Wide card art"), its Url the wide art.</summary>
@@ -220,4 +223,14 @@ public sealed class CalendarArtwork
             && long.TryParse(query["X-Amz-Expires"], CultureInfo.InvariantCulture, out var seconds)
             && seconds <= (now - signed).TotalSeconds;
     }
+}
+
+/// <summary>Artwork order shared by Calendar and wide title cards.</summary>
+internal static class WideCardArtwork
+{
+    internal static CalendarArtwork.CardArt? Title(Uri? still, Uri? wide, Uri? logo, Uri? poster, bool showLogo) =>
+        still is not null ? new CalendarArtwork.CardArt(still, CalendarArtwork.ArtKind.Still)
+        : wide is not null ? new CalendarArtwork.CardArt(wide, CalendarArtwork.ArtKind.Wide)
+        : showLogo && logo is not null ? new CalendarArtwork.CardArt(logo, CalendarArtwork.ArtKind.Logo, poster)
+        : poster is not null ? new CalendarArtwork.CardArt(poster, CalendarArtwork.ArtKind.Poster) : null;
 }

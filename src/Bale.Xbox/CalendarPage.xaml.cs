@@ -1,7 +1,8 @@
 using System.Globalization;
 using Bale.Core.Browse;
-using Bale.Core.Settings;
+using Bale.Core.Detail;
 using Bale.Core.Layout;
+using Bale.Core.Native;
 using Bale.Xbox.Services;
 using Windows.UI;
 using Windows.UI.ViewManagement;
@@ -13,8 +14,8 @@ namespace Bale.Xbox;
 
 /// <summary>
 /// The provisional day-view Calendar (UI spec B.2.6). native/bale-ui draws the header, the day strip and the selected
-/// day (CalendarPage.RustV2.cs) and the month picker (CalendarPage.Picker.RustV2.cs); this page keeps the data, the
-/// selection, focus memory and every action.
+/// day (CalendarPage.RustV2.cs) and the month picker (CalendarPage.Picker.RustV2.cs); bale-core reads and holds the
+/// months (CalendarMonth). This page keeps the selection, the card to return to and every action.
 /// </summary>
 public sealed partial class CalendarPage : Page, IRestoresFocus
 {
@@ -23,11 +24,9 @@ public sealed partial class CalendarPage : Page, IRestoresFocus
 
     private static LayoutTokens Tokens => LayoutV2.Tokens;
     private static CultureInfo UiCulture => CultureInfo.CurrentUICulture;
-    // The day's grid: the Calendar's wide cards in their slots (the Wide token rows).
-    private static RailSlotLayout Slots => LayoutV2.Wide;
-    private static int Columns => Slots.VisibleSlots;
-    private readonly List<CalendarCard> _cards = new();
-    private readonly FocusMemory _memory = new();
+    private static CalendarClock Clock => CalendarClock.Of(UiCulture);
+    /// <summary>What the card menu changed on the cards of the shown day, by content id.</summary>
+    private readonly Dictionary<string, ItemFlags> _menuFlags = new(StringComparer.Ordinal);
     private readonly UISettings _uiSettings = new();
     private Panel? _overlayHome;
     private readonly AccessibilitySettings _accessibility = new();
@@ -37,31 +36,14 @@ public sealed partial class CalendarPage : Page, IRestoresFocus
     private CalendarFilter _filter = CalendarFilters.FromPreference(AppSettings.CalendarFilter);
     private DateOnly _today = DateOnly.FromDateTime(DateTime.Now);
     private DateOnly _selectedDay;
-    private DateOnly? _renderedDay;
+    /// <summary>The day whose cards are on screen: while a newly selected day dwells, still the one before.</summary>
+    private (CalendarMonth Month, DateOnly Day)? _shown;
     private DayState _dayState = DayState.Loading;
     private string _errorText = string.Empty;
-    private string? _returnId;
+    /// <summary>The card that was opened, by its id and its place then: focus returns to it.</summary>
+    private (string Id, int Index)? _return;
     private bool _active;
     private bool _refreshOnReturn;
-
-    /// <summary>One release card of the selected day: its card and the art CalendarArtwork chose so far.</summary>
-    private sealed class CalendarCard(MediaCard card)
-    {
-        public MediaCard Card { get; private set; } = card;
-        public string Key => Card.ContentId;
-        public string Title => Card.Title;
-        public string Subtitle => Card.Subtitle ?? string.Empty;
-        public CalendarArtwork.CardArt? Art { get; private set; }
-        public bool ArtPending { get; private set; }
-
-        public void UpdateCard(MediaCard card) => Card = card;
-
-        public void UpdateArt(CalendarArtwork.CardArt? art, bool pending = false)
-        {
-            Art = art;
-            ArtPending = pending;
-        }
-    }
 
     public CalendarPage()
     {
@@ -127,7 +109,7 @@ public sealed partial class CalendarPage : Page, IRestoresFocus
         if (day != _selectedDay)
         {
             int distance = day.DayNumber - _selectedDay.DayNumber;
-            _returnId = null;
+            _return = null;
             _selectedDay = day;
             _rustSlide += distance;
             UpdateStrip();
@@ -180,75 +162,42 @@ public sealed partial class CalendarPage : Page, IRestoresFocus
         SendRustDay();
     }
 
-    private void ShowReleases(IReadOnlyList<CalendarItem> items, CalendarArtwork artwork,
-        EpisodeImagePreference? episodeImages, bool? showTitleArt, int logoWidth)
+    private void ShowReleases(CalendarMonth month, DateOnly day)
     {
-        if (_renderedDay != _selectedDay || !_cards.Select(card => card.Key).SequenceEqual(items.Select(item => item.ContentId))
-            || _refreshCards)
-        {
-            _cards.Clear();
-            foreach (var item in items)
-            {
-                var card = new MediaCard(item.ContentId, item.Type, item.Title, CalendarLocale.Caption(item, UiCulture), null,
-                    null, null, null, null, null, null, null, item.SeriesId, [], null, null, null).WithPlayed(item.Watched);
-                var view = new CalendarCard(card);
-                ApplyCachedArtwork(view, item);
-                _cards.Add(view);
-            }
-            _renderedDay = _selectedDay;
-            _refreshCards = false;
-        }
-        else
-        {
-            // A cached day can still hold a still from an earlier settings read.
-            for (int index = 0; index < items.Count; index++)
-            {
-                ApplyCachedArtwork(_cards[index], items[index]);
-            }
-        }
-
+        // A month read anew has what the menu changed.
+        if (_shown != (month, day)) _menuFlags.Clear();
+        _shown = (month, day);
         UpdateStrip();
-        SetState(_cards.Count == 0 ? DayState.Empty : DayState.Cards);
+        SetState(month.Releases(day) == 0 ? DayState.Empty : DayState.Cards);
         RestoreRelease();
-
-        void ApplyCachedArtwork(CalendarCard view, CalendarItem item)
-        {
-            bool ready = artwork.TryGetCachedImage(item, LayoutV2.LandingArtwork.Backdrop,
-                episodeImages, showTitleArt, logoWidth, out var art);
-            view.UpdateArt(art, pending: !ready);
-        }
     }
 
-    private bool _refreshCards = true;
+    /// <summary>The release of a card on screen; null where there is none.</summary>
+    private CalendarRelease? ShownRelease(int index) => _shown is var (month, day) ? month.Release(day, index, Clock) : null;
 
-    private void OpenRelease(CalendarCard view)
+    private void OpenRelease(int index)
     {
-        if (ShellPage.Current is not { } shell) return;
-        var release = LoadedMonth(_selectedDay)?.Releases(_selectedDay).FirstOrDefault(candidate => candidate.ContentId == view.Key);
-        if (release is null) return;
-        _returnId = view.Key;
-        _refreshOnReturn = _refreshCards = true;
-        if (release.SeriesEntry is { } series) shell.OpenDetail(series);
+        // While a newly selected day dwells, the cards on screen aren't its own.
+        if (ShellPage.Current is not { } shell || _shown?.Day != _selectedDay || ShownRelease(index) is not { } release) return;
+        _return = (release.ContentId, index);
+        _refreshOnReturn = true;
+        if (release.Series is { } series) shell.OpenDetail(series);
         else shell.OpenDetail(release.ContentId);
     }
 
     public void RestoreFocus()
     {
         UpdateStrip();
-        if (_returnId is null) FocusContent();
-        else if (LoadedMonth(_selectedDay) is not null) RestoreRelease();
+        if (_return is null) FocusContent();
+        // A day still on its way does it when it shows.
+        else if (_shown is not null) RestoreRelease();
     }
 
     private void RestoreRelease()
     {
-        if (_returnId is null) return;
-        var index = _memory.ResolveRail(CalendarFocus.DayZone(_selectedDay), _cards.Select(card => card.Key).ToArray(), Slots)?.Index;
-        _returnId = null;
-        if (index is { } card && _cards.Count > 0 && FocusRust(RustGrid, card)) return;
+        if (_return is not var (id, index) || _shown is not var (month, day)) return;
+        _return = null;
+        if (month.Find(day, id, index) is { } card && FocusRust(RustGrid, card)) return;
         FocusContent();
     }
-
-#if DEBUG_SERVER
-    internal string DescribeFocusMemory() => XamlFocusRouter.DescribeMemory("Calendar", _memory);
-#endif
 }

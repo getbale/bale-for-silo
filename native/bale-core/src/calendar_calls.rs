@@ -1,4 +1,4 @@
-//! The Calendar's reads as calls of `abi_api.rs` (docs/rust-port.md, "Page data"; in C#: `CalendarFeed`).
+//! The Calendar's reads as calls of `abi_api.rs` (docs/rust-port.md, "Page data"; in C#: `CalendarFeedReference`).
 
 mod air_time;
 mod art;

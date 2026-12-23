@@ -111,7 +111,6 @@ namespace Bale.Xbox.Services;
 ///   GET  /overlays        card overlays: source (profile|server-default|built-in), enabled, preset, the source document,
 ///                         computed badge sizes for poster and wide cards (and the displayed card), and the focused card's badges per position
 ///   GET  /artwork-loads   native picture-cache measurements for recent page loads
-///   GET  /focus-memory    show the open XAML Detail or Calendar page's card memory
 ///   GET  /reentry         re-entry memory ablations, each on|off (docs/ui-memory.md, "Home re-entry bisect")
 ///   POST /reentry?fade=off&overlap=on…  change any of them (memory only; all on after a restart); reset=1 turns all on
 ///   GET  /mem?gc=1        managed GC heap vs app memory (with its level), held pressure, memory events; gc=1 first forces a full collection + finalizers
@@ -583,11 +582,6 @@ internal sealed partial class DebugServer
             case ("GET", "/artwork-loads"):
                 if (query.Count != 0) return ("400 Bad Request", "usage: GET /artwork-loads\n");
                 return ("200 OK", await OnUiAsync(DebugArtworkLoads.Describe));
-
-            case ("GET", "/focus-memory"):
-                if (query.Count != 0) return ("400 Bad Request", "usage: GET /focus-memory\n");
-                return ("200 OK", await OnUiAsync(() => (CurrentPage(out _) as CalendarPage)?.DescribeFocusMemory()
-                    ?? "focus-memory: the page keeps none (Calendar does)\n"));
 
             case ("GET", "/reentry"):
                 if (query.Count != 0) return ("400 Bad Request", "usage: GET /reentry\n");

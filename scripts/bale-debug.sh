@@ -115,7 +115,6 @@
 #   scripts/bale-debug.sh overlays             card overlays as Silo's settings say: source (profile|server-default|built-in), preset,
 #                                               the document, computed badge sizes for poster and wide cards, the focused card's badges per position
 #   scripts/bale-debug.sh artwork-loads [clear]       native picture-cache measurements for recent page loads
-#   scripts/bale-debug.sh focus-memory                show the open XAML Detail or Calendar page's remembered card ids and hints
 #   scripts/bale-debug.sh reentry [reset|<name>=on|off ...]   Home re-entry memory ablations (cached shell coming back on Back): each name=off drops one piece of the return work; art-reuse=off brings back the old signed-URL art comparison everywhere; shell-cache=off builds a fresh shell and Home on every Back instead of putting the cached one back; playback-teardown=off keeps cached menu trees during video; memory only, all on after a restart; reset = production defaults; no args = status; names: art-reuse fade overlap residency shell-cache playback-teardown (docs/ui-memory.md, "Home re-entry bisect", "Fresh shell and Home tree")
 #   scripts/bale-debug.sh output-depth [display|source]   next engine mount's output: display (default, as in release) caps SDR P010 at HDMI depth (AV1 too since 11-26), keeps HDR passthrough at rgb10; source always gives P010 rgb10; NV12/unknown stay bgra; memory only; no args = status
 #   scripts/bale-debug.sh av1-decoder [dav1d|rav1g]   next playback attempt's software AV1 decoder: rav1g (default, as in release since 11-26) = GPU decode on the fork's provider (bale_av1_decoder=1, 250 ms BufferTime, dav1d remount once at <=1080p on failure), only with a usable rav1g.dll | dav1d = CPU buffers/grain on D3D11, capped at 1080p; memory only; no args = status (+ whether rav1g.dll is packaged and usable)
@@ -779,13 +778,6 @@ case "${1:-}" in
       echo 'usage: scripts/bale-debug.sh artwork-loads [clear]' >&2
       exit 2
     fi
-    ;;
-  focus-memory)
-    if [[ $# -ne 1 ]]; then
-      echo 'usage: scripts/bale-debug.sh focus-memory' >&2
-      exit 2
-    fi
-    curl --fail-with-body -sS --max-time 5 "$BASE/focus-memory"
     ;;
   reentry)
     reentry_usage='usage: scripts/bale-debug.sh reentry [reset|<name>=on|off ...]; names: art-reuse fade overlap residency shell-cache playback-teardown'

@@ -40,6 +40,9 @@ internal sealed class LoopbackApiServer : IDisposable
 
     public Uri Uri { get; }
 
+    /// <summary>What the answer to a request waits for.</summary>
+    public Func<LoopbackApiRequest, Task>? Wait { get; init; }
+
     /// <summary>Every request so far, in the order they arrived.</summary>
     public LoopbackApiRequest[] Requests => _requests.ToArray();
 
@@ -75,6 +78,7 @@ internal sealed class LoopbackApiServer : IDisposable
                     var parts = line.Split(' ');
                     var request = new LoopbackApiRequest(parts[0], parts[1], headers, Encoding.UTF8.GetString(Encoding.Latin1.GetBytes(body)));
                     _requests.Enqueue(request);
+                    if (Wait is { } wait) await wait(request).WaitAsync(_stop.Token);
                     if (_answer(request) is not { } answer)
                     {
                         await Task.Delay(Timeout.Infinite, _stop.Token);

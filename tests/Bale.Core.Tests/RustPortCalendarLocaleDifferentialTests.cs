@@ -12,7 +12,7 @@ namespace Bale.Core.Tests;
 /// </summary>
 public partial class RustPortCalendarLocaleDifferentialTests
 {
-    private static readonly CultureInfo[] Cultures =
+    internal static readonly CultureInfo[] Cultures =
     [
         .. CultureInfo.GetCultures(CultureTypes.AllCultures),
         .. ReferenceCalendarLocale.Locales.Keys.Select(CultureInfo.GetCultureInfo),
@@ -56,7 +56,6 @@ public partial class RustPortCalendarLocaleDifferentialTests
     public void LabelsMatchTheReferenceInEveryCulture()
     {
         Assert.True(Cultures.Length > 300, "the runtime has no culture data");
-        string[][] badges = [[], ["DIGITAL"], ["PHYSICAL"], ["PHYSICAL", "DIGITAL"], ["digital"], ["FINALE"]];
         foreach (var culture in Cultures)
         {
             foreach (var filter in new[] { CalendarFilter.Following, CalendarFilter.Trending, CalendarFilter.All, (CalendarFilter)9 })
@@ -66,11 +65,6 @@ public partial class RustPortCalendarLocaleDifferentialTests
             Assert.Equal(ReferenceCalendarLocale.SignedOut(culture), CalendarLocale.SignedOut(culture));
             Assert.Equal(ReferenceCalendarLocale.Empty(culture), CalendarLocale.Empty(culture));
             Assert.Equal(ReferenceCalendarLocale.YearFirst(culture), CalendarLocale.YearFirst(culture));
-            foreach (var list in badges)
-            {
-                var item = new CalendarItem("id", "movie", "", null, null, null, null, null, null, false, list, null);
-                Assert.Equal(ReferenceCalendarLocale.Movie(item, culture), CalendarLocale.Movie(item, culture));
-            }
         }
     }
 
@@ -96,36 +90,6 @@ public partial class RustPortCalendarLocaleDifferentialTests
                 Assert.Equal(ReferenceCalendarLocale.Weekday(date, culture), CalendarLocale.Weekday(date, culture));
             }
         }
-    }
-
-    [Fact]
-    public void TimesMatchTheReferenceInEveryCulture()
-    {
-        int[] minutes = [0, 5, 59];
-        foreach (var culture in Cultures)
-            for (int hour = 0; hour < 24; hour++)
-            {
-                var time = new TimeOnly(hour, minutes[hour % 3], 31);
-                Assert.Equal(ReferenceCalendarLocale.Time(time, culture), CalendarLocale.Time(time, culture));
-            }
-    }
-
-    /// <summary>A region can change its clock and its AM/PM names, to any text and length.</summary>
-    [Fact]
-    public void TimesMatchTheReferenceWithARegionsOwnClock()
-    {
-        string[] designators = ["", "a", "ΜΜ😀", "\uD83D", "{h}", new('x', 127), new('é', 500)];
-        foreach (var locale in ReferenceCalendarLocale.Locales.Keys)
-            foreach (var pattern in new[] { "h:mm tt", "HH:mm", "H 'h' mm" })
-                foreach (var designator in designators)
-                {
-                    var culture = new CultureInfo(locale);
-                    culture.DateTimeFormat.ShortTimePattern = pattern;
-                    culture.DateTimeFormat.AMDesignator = designator;
-                    culture.DateTimeFormat.PMDesignator = designator + "p";
-                    foreach (var time in new[] { new TimeOnly(0, 0), new TimeOnly(11, 59), new TimeOnly(12, 0), new TimeOnly(23, 7) })
-                        Assert.Equal(ReferenceCalendarLocale.Time(time, culture), CalendarLocale.Time(time, culture));
-                }
     }
 
     /// <summary>Rust writes the numbers: no culture may give a day, month or year other digits.</summary>
