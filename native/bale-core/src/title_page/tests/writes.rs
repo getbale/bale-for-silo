@@ -336,6 +336,20 @@ fn the_card_menus_change_shows_at_once_and_goes_back_when_it_is_refused() {
 }
 
 #[test]
+fn a_marked_episode_is_read_again_though_its_season_was_dropped_meanwhile() {
+    let mut page = series(&[2; 7]);
+    page.event(card_flags("1.2", true, true));
+    page.rest_on_tab(7);
+    page.answer_all();
+    page.rest_on_tab(1);
+    assert_eq!(page.asked(), names(&["episodes 1"]));
+    page.event(json!({ "event": "card_watched", "id": "1.2" }));
+    // The answer that was on its way may be from before the write.
+    assert_eq!(page.dropped.len(), 1);
+    assert_eq!(page.asked(), names(&["episodes 1", "state"]));
+}
+
+#[test]
 fn a_change_of_another_titles_card_reads_nothing() {
     let mut server = Server::series(&[]);
     let facts = json!({ "title": "The set", "collection": null, "library_types": {} });
