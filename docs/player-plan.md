@@ -2753,6 +2753,8 @@ matching counts the same entries, so a 4K display now prefers a 4K AV1 version w
   reader dropped video packets, so the decoder ran on after a gap of units and its parse desynced (the 600 s resume
   fell back to dav1d). The feeder now pauses on a cancel and keeps its packets; a unit still lost forces drain +
   flush + wait for a key frame (`resync (units lost)`), and a corrupt frame resyncs the same way instead of failing.
+  **Damage (bale.145, rav1g 0.9.0-alpha.6):** a corrupt frame no longer resyncs. Only the frames that depend on it are
+  missing and the next unit is fed as usual (`decoding goes on`); 60 failed units in a row without a frame resync as before.
   **Seek flush (bale.86):** after a seek's drain the fork calls `rav1g_decoder_flush`, which drops the frames in flight
   and every reference, so a resume's first frames never name a cancelled frame (0.2.810's first-open
   `CORRUPT_FRAME`, hr=0x80042B27); `Bale rav1g: flush failed (hr=..)` only on error. **Memory:** the device and pipelines stay resident for the process (the
