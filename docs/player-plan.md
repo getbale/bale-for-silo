@@ -2711,7 +2711,11 @@ matching counts the same entries, so a 4K display now prefers a 4K AV1 version w
   the app, for two seconds (`RustLandingPage.OnHomeRest`, `UiCollection.LastInput`), and at least one title on it is AV1:
   the server names the codec of each title's best file with its card (`overlay_summary.video_codec`), so nothing extra is
   asked for and a library without AV1 never pays (`Rav1gPolicy.PrewarmHome`, Rust `av1_decoder::prewarm_home`). It
-  prepares every pipeline state, since the title isn't chosen yet. **Second trigger: the Detail page**, for a title Home
+  prepares every pipeline state, since the title isn't chosen yet. It needs rav1g 0.9.0-alpha.4, whose threads build at
+  the lowest priority and raise only the states a stream waits for. Measured on a Series X (2026-12-22): 2 UI calls over
+  33 ms during the build, none over 100 (alpha.2: 21 and 1); a key press takes 177 ms at the 95th percentile (174
+  without a build, alpha.2 336); an HD film opened as the build starts opens as fast as without one, a 4K AV1 film in
+  7.5-8.0 s instead of 4.2-5.0 (alpha.2 8.8). **Second trigger: the Detail page**, for a title Home
   doesn't show or one opened before Home rested,
   when it shows a playable item whose selected or Auto version (the readout's `PlaybackFormatting.SelectDisplayVersion`)
   will play on rav1g. `Rav1gPolicy.PrewarmCandidate` (Rust `av1_decoder::prewarm_candidate`) decides it as a playback's
@@ -3021,7 +3025,7 @@ reports `BALE_TONEMAP_OUTPUT_NV12_DITHERED`, `engine_output.rs` returns `stage_o
 excepted (owner, 2026-11-26): on the rav1g route the tone map is the route's own `ConsoleToneMap` and the SDR
 downscale rav1g's display pass (`Rav1gRouteDecision.DownscaleStage`, `rav1g_downscale`, since route.rs keeps AV1
 off the console downscale), and with depth 8 rav1g's display pass writes ordered-dithered NV12 itself, after grain
-and tone map (rav1g 0.7.0-alpha.1+, pinned 0.9.0-alpha.2; the fork's BaleRav1g.h maps the key into the pass's depth).
+and tone map (rav1g 0.7.0-alpha.1+, pinned 0.9.0-alpha.4; the fork's BaleRav1g.h maps the key into the pass's depth).
 Its threshold is R2 quasirandom, and since 2026-11-26 bale_gpu's stage dithers with the same R2 threshold by default
 (owner), so both routes write the same 8-bit codes for the same value. A rav1g mount without a stage (the source
 fits the display, no tone map) keeps its direct output at the source depth, and the engine's B8G8R8A8/R10G10B10A2
