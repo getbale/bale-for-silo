@@ -156,7 +156,7 @@ public class DisplayHdrPolicyTests
         {
             Delivery = delivery,
             Source = new PlaybackSource { DynamicRange = sourceRange },
-            EffectiveRecipe = new EffectiveRecipeV3 { DynamicRange = outputRange },
+            EffectiveRecipe = new EffectiveRecipe { DynamicRange = outputRange },
         };
         Assert.Equal(expected, DisplayHdrPolicy.RequiresHdr10(plan));
         plan.Stream = new StreamV3 { Protocol = "hls" };
@@ -170,7 +170,7 @@ public class DisplayHdrPolicyTests
     {
         var plan = new PlaybackPlan { Delivery = "original_http", Source = new PlaybackSource { DynamicRange = sourceRange } };
         Assert.False(DisplayHdrPolicy.RequiresHdr10(plan));
-        plan.Claims = new ValidationClaimsV3 { Video = new VideoClaimsV3 { Hdr10 = true } };
+        plan.Claims = new ValidationClaims { Video = new VideoClaims { Hdr10 = true } };
         Assert.True(DisplayHdrPolicy.RequiresHdr10(plan));
     }
 

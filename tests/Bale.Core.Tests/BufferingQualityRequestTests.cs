@@ -424,7 +424,7 @@ public sealed class BufferingQualityPlansTests
     [Fact]
     public void ThePlanMapsDeliveredBitrateRungsAndWarnings()
     {
-        var plan = new Bale.Core.Api.Models.PlaybackPlan
+        var plan = new PlaybackPlan
         {
             PlanId = "plan-0123456789",
             Source = new() { BitrateKbps = 63_000 },

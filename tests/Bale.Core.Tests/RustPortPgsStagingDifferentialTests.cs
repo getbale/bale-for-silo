@@ -51,7 +51,7 @@ public sealed class RustPortPgsStagingDifferentialTests(ITestOutputHelper output
         });
         using var client = CreateClient(server);
         var plan = CreatePgsPlan();
-        plan.Stream!.Headers = new StreamV3_headers { AdditionalData = { ["X-Stream-Grant"] = "grant" } };
+        plan.Stream!.Headers = new() { ["X-Stream-Grant"] = "grant" };
         var media = client.Playback.OpenMedia(plan);
         var source = client.Playback.ResolveSubtitles(plan)!;
         var range = PgsSubtitleRange.At(1500);
@@ -187,11 +187,11 @@ public sealed class RustPortPgsStagingDifferentialTests(ITestOutputHelper output
         using var server = new LoopbackPgsServer((_, _) => (200, [], false));
         using var client = CreateClient(server);
         var plan = PlaybackMediaTestSupport.Plan();
-        plan.Subtitle = new SubtitleDecisionV3
+        plan.Subtitle = new SubtitleDecision
         {
             Mode = "render",
             TrackId = "file:42:subtitle:0",
-            Artifact = new SubtitleArtifactV3 { Url = "/api/v2/stream/session/subtitles/0.ass?file_id=42", Format = "ass", MimeType = "text/x-ssa" },
+            Artifact = new SubtitleArtifact { Url = "/api/v2/stream/session/subtitles/0.ass?file_id=42", Format = "ass", MimeType = "text/x-ssa" },
         };
         var media = client.Playback.OpenMedia(plan);
         var source = client.Playback.ResolveSubtitles(plan)!;
@@ -326,11 +326,11 @@ public sealed class RustPortPgsStagingDifferentialTests(ITestOutputHelper output
     private static PlaybackPlan CreatePgsPlan()
     {
         var plan = PlaybackMediaTestSupport.Plan();
-        plan.Subtitle = new SubtitleDecisionV3
+        plan.Subtitle = new SubtitleDecision
         {
             Mode = "render",
             TrackId = "file:42:subtitle:3",
-            Artifact = new SubtitleArtifactV3 { Url = SupPlanUrl, Format = "sup", MimeType = "application/octet-stream", TimingOriginSeconds = 0 },
+            Artifact = new SubtitleArtifact { Url = SupPlanUrl, Format = "sup", MimeType = "application/octet-stream", TimingOriginSeconds = 0 },
         };
         return plan;
     }

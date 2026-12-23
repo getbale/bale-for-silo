@@ -250,11 +250,11 @@ public class RustPortTrackPreferencesDifferentialTests
         var audioId = rng.Next(3) == 0 ? null : $"file:{fileId ?? "file-1"}:audio:{audioIndex}";
 
         var invCount = rng.Next(0, 4);
-        var inventory = new List<SubtitleInventoryItemV3>(invCount);
+        var inventory = new List<SubtitleInventoryItem>(invCount);
         string?[] sources = [null, "", "embedded", "EMBEDDED", "external", " External ", "downloaded"];
         for (var i = 0; i < invCount; i++)
         {
-            inventory.Add(new SubtitleInventoryItemV3
+            inventory.Add(new SubtitleInventoryItem
             {
                 Source = Pick(rng, sources),
                 StreamIndex = rng.Next(4) == 0 ? null : rng.Next(0, 5),
@@ -269,12 +269,12 @@ public class RustPortTrackPreferencesDifferentialTests
         {
             EffectiveMediaFileId = Pick(rng, FileIds),
             Source = rng.Next(4) == 0 ? null : new PlaybackSource { MediaFileId = fileId },
-            SelectedTracks = rng.Next(5) == 0 ? null : new SelectedTracksV3
+            SelectedTracks = rng.Next(5) == 0 ? null : new SelectedTracks
             {
-                Audio = rng.Next(3) == 0 ? null : new TrackIdentityV3 { Id = audioId, Index = audioIndex },
-                Subtitle = rng.Next(3) == 0 ? null : new TrackIdentityV3 { Id = subId, Index = subIndex },
+                Audio = rng.Next(3) == 0 ? null : new TrackIdentity { Id = audioId, Index = audioIndex },
+                Subtitle = rng.Next(3) == 0 ? null : new TrackIdentity { Id = subId, Index = subIndex },
             },
-            Subtitle = rng.Next(4) == 0 ? null : new SubtitleDecisionV3 { Inventory = inventory },
+            Subtitle = rng.Next(4) == 0 ? null : new SubtitleDecision { Inventory = inventory },
         };
     }
 

@@ -40,7 +40,7 @@ internal sealed record DebugPlayUrlRequest(Uri Url, double? StartSeconds, int? S
     // Records otherwise include every property, including a possibly signed URL.
     public override string ToString() => "play-url [redacted-url]";
 
-    internal PlaybackPlan Plan(DebugFileProbe? probe = null) => new()
+    internal Bale.Core.Playback.PlaybackPlan Plan(DebugFileProbe? probe = null) => new()
     {
         Delivery = "original_http",
         EffectiveMediaFileId = FileId,
@@ -51,7 +51,7 @@ internal sealed record DebugPlayUrlRequest(Uri Url, double? StartSeconds, int? S
             MediaFileId = FileId, Container = probe?.Container,
             VideoCodec = probe?.Video.Codec, Width = probe?.Video.Width, Height = probe?.Video.Height,
             BitDepth = probe?.Video.BitDepth, VideoProfile = probe?.Video.Profile,
-            FrameRate = probe?.FrameRate, DynamicRange = probe?.DynamicRange, ColorRange = probe?.Video.ColorRange,
+            FrameRate = probe?.FrameRate, DynamicRange = probe?.DynamicRange,
             AudioCodec = probe?.AudioCodec, DurationSeconds = probe?.DurationSeconds,
         },
         Timeline = new() { SourceStartSeconds = 0, PlayerStartSeconds = 0, TimelineOffsetSeconds = 0 },

@@ -147,7 +147,7 @@ internal static class PlayPlanCommand
         }
     }
 
-    private static async Task InspectHlsAsync(SiloClient client, Bale.Core.Api.Models.PlaybackPlan plan, CancellationToken ct)
+    private static async Task InspectHlsAsync(SiloClient client, PlaybackPlan plan, CancellationToken ct)
     {
         var media = client.Playback.OpenMedia(plan);
         if (!media.IsHls) throw new InvalidOperationException("HLS inspection requires an HLS plan.");

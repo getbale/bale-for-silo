@@ -27,7 +27,7 @@ public sealed record PlanSummaryContext(string PlaybackAttemptId, string? Sessio
     public string? QuirkRegistryRevision { get; init; }
 
     /// <summary>The identity of <paramref name="plan"/> as the page adopted it.</summary>
-    public static PlanSummaryContext From(string playbackAttemptId, string? sessionId, Api.Models.PlaybackPlan plan,
+    public static PlanSummaryContext From(string playbackAttemptId, string? sessionId, PlaybackPlan plan,
         string planAttemptId, IReadOnlyList<string>? serverFeatures) =>
         new(playbackAttemptId, sessionId, plan.PlanId, planAttemptId, plan.PlanAttemptKey, serverFeatures ?? [])
         {

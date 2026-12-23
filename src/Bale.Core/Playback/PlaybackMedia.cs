@@ -1,5 +1,4 @@
 using System.Net.Http.Headers;
-using Bale.Core.Api.Models;
 using Bale.Core.Connection;
 using Bale.Core.Native;
 
@@ -28,9 +27,9 @@ public sealed partial class PlaybackMedia
         _http = http;
         _server = server;
         _scope = scope;
-        _headers = plan.Stream?.Headers?.AdditionalData
-            .Where(header => header.Value is string && !header.Key.Equals("Authorization", StringComparison.OrdinalIgnoreCase))
-            .ToDictionary(header => header.Key, header => (string)header.Value) ?? [];
+        _headers = plan.Stream?.Headers?
+            .Where(header => !header.Key.Equals("Authorization", StringComparison.OrdinalIgnoreCase))
+            .ToDictionary(header => header.Key, header => header.Value) ?? [];
         Uri = uri;
         MimeType = plan.Stream?.MimeType;
         Container = plan.Stream?.Container;

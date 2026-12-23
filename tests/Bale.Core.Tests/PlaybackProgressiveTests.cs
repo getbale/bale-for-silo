@@ -5,7 +5,6 @@ using Bale.Core.Api.Models;
 using Bale.Core.Playback;
 using Bale.Xbox;
 using Bale.Xbox.Services;
-using Microsoft.Kiota.Serialization.Json;
 using Windows.Media.Playback;
 using static Bale.Core.Tests.PlaybackMediaTestSupport;
 using static Bale.Core.Tests.PlaybackTestSupport;
@@ -25,7 +24,7 @@ public class PlaybackProgressiveTests
             Protocol = "http_progressive", MimeType = "video/mp4", Container = "mp4",
         },
         Source = new PlaybackSource { DurationSeconds = 1800, VideoCodec = "hevc", AudioCodec = "truehd", Container = "m2ts" },
-        EffectiveRecipe = new EffectiveRecipeV3 { VideoCodec = "hevc", AudioCodec = "aac" },
+        EffectiveRecipe = new EffectiveRecipe { VideoCodec = "hevc", AudioCodec = "aac" },
         Timeline = Timeline(source, origin),
     };
 
@@ -33,7 +32,7 @@ public class PlaybackProgressiveTests
     private static TimelineV3 Timeline(double source, double origin) => new()
     {
         SourceStartSeconds = source, PlayerStartSeconds = Math.Max(0, source - origin), StreamOriginSeconds = origin,
-        TimelineOffsetSeconds = origin, SeekWindowStartSeconds = origin, CanSeekAnywhere = false, SeekRestoration = "source_position",
+        TimelineOffsetSeconds = origin, SeekWindowStartSeconds = origin, CanSeekAnywhere = false,
     };
 
     private static IEnumerable<string?> Strings(JsonElement array) => array.EnumerateArray().Select(element => element.GetString());
@@ -348,7 +347,7 @@ public class PlaybackProgressiveTests
             var origin = Math.Floor(source / 4) * 4;
             var plan = new PlaybackPlan
             {
-                ProtocolVersion = 3, PlanId = "plan-0123456789", PlanAttemptKey = "v3:0123456789abcdef", SessionId = "session",
+                PlanId = "plan-0123456789", PlanAttemptKey = "v3:0123456789abcdef", SessionId = "session",
                 Delivery = PlaybackProgressive.Delivery, RequestedMediaFileId = "file", EffectiveMediaFileId = "file",
                 Stream = new()
                 {
@@ -360,15 +359,11 @@ public class PlaybackProgressiveTests
                 EffectiveRecipe = new() { VideoCodec = "hevc", AudioCodec = "eac3", DynamicRange = "sdr", Height = 2160 },
                 SelectedTracks = new() { Audio = new() { Id = "file:file:audio:1", Index = 1 } },
             };
-            var decision = new PlaybackDecision
+            return ServerJson(new()
             {
-                ProtocolVersion = 3, Outcome = "playable", SessionId = "session", PlaybackPlan = plan,
+                Outcome = "playable", SessionId = "session", PlaybackPlan = plan,
                 ServerFeatures = ["playback_plan_v3", "neutral_playback_v3_contract_v1", PlaybackSeekReanchor.Feature],
-            };
-            using var writer = new JsonSerializationWriter();
-            writer.WriteObjectValue(null, decision);
-            using var reader = new StreamReader(writer.GetSerializedContent());
-            return reader.ReadToEnd();
+            });
         }
 
         private static HttpResponseMessage Json(string json, HttpStatusCode status = HttpStatusCode.OK) =>

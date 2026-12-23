@@ -186,7 +186,9 @@ public class PlaybackProgressReporterTests
     public async Task CrashReplayStopsAtTheLastJournaledPositionEvenAfterAnAcknowledgedProgress(bool acknowledged)
     {
         var journal = new InMemoryPlaybackJournal();
-        using (var oldClient = Create(new MutationHandler()))
+        var handler = new MutationHandler();
+        using var server = HandlerServer.Answering(() => handler);
+        using (var oldClient = Create(server))
         {
             var oldReporter = oldClient.Playback.CreateProgressReporter(new Installation(), journal, "login");
             await oldReporter.AttachSessionAsync("session");
@@ -194,8 +196,8 @@ public class PlaybackProgressReporterTests
             else await oldReporter.RecordPositionAsync("session", 10, false);
             await oldReporter.RecordPositionAsync("session", 15, false);
         }
-        var handler = new MutationHandler();
-        using var client = Create(handler);
+        handler = new MutationHandler();
+        using var client = Create(server);
         var reporter = client.Playback.CreateProgressReporter(new Installation(), journal, "login");
         Assert.Equal(1, await reporter.ReplayAsync());
         Assert.Equal(new[] { HttpMethod.Get, HttpMethod.Delete }, handler.Requests.Select(request => request.Method));
@@ -214,7 +216,9 @@ public class PlaybackProgressReporterTests
         {
             OnSend = (_, _) => MutationHandler.Json(HttpStatusCode.OK, """{"outcome":"stopped","stop_id":"wrong-stop"}"""),
         };
-        using (var oldClient = Create(oldHandler))
+        var handler = oldHandler;
+        using var server = HandlerServer.Answering(() => handler);
+        using (var oldClient = Create(server))
         {
             var oldReporter = oldClient.Playback.CreateProgressReporter(new Installation(), journal, "login");
             await oldReporter.AttachSessionAsync("session");
@@ -222,8 +226,8 @@ public class PlaybackProgressReporterTests
             Assert.False(Assert.Single(await journal.ReadAsync()).Terminal);
             await Assert.ThrowsAsync<InvalidOperationException>(() => oldReporter.ReportProgressAsync("session", 50, false));
         }
-        var handler = new MutationHandler();
-        using var client = Create(handler);
+        handler = new MutationHandler();
+        using var client = Create(server);
         var reporter = client.Playback.CreateProgressReporter(new Installation(), journal, "login");
         Assert.Equal(1, await reporter.ReplayAsync());
         Assert.Equal(oldHandler.Bodies[0], handler.Bodies[1]);
@@ -238,7 +242,9 @@ public class PlaybackProgressReporterTests
     [InlineData("installation")]
     public async Task ReplayNeverSendsAnotherAuthoritysJournal(string changed)
     {
-        var owner = new PlaybackJournalOwner("https://silo.example.com/", "login", "account", "profile", "installation");
+        var handler = new MutationHandler();
+        using var client = Create(handler);
+        var owner = new PlaybackJournalOwner(client.Server.AbsoluteUri, "login", "account", "profile", "installation");
         owner = changed switch
         {
             "origin" => owner with { Origin = "https://other.example.com/" },
@@ -249,8 +255,6 @@ public class PlaybackProgressReporterTests
         };
         var journal = new InMemoryPlaybackJournal();
         await journal.WriteAsync([new(owner, "session") { LastPosition = new(10, false) }]);
-        var handler = new MutationHandler();
-        using var client = Create(handler);
         var reporter = client.Playback.CreateProgressReporter(new Installation(), journal, "login");
         Assert.Equal(0, await reporter.ReplayAsync());
         Assert.Empty(handler.Requests);

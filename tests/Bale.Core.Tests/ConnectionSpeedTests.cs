@@ -124,7 +124,7 @@ public class ConnectionSpeedTests
     public void AProbeOnAnotherHostIsNeverUsed()
     {
         using var client = Create(new StubHandler());
-        var caps = new Bale.Core.Api.Models.PlaybackCapabilities
+        var caps = new ServerPlaybackCapabilities
         {
             Features = ["connection_speed_v1", "buffering_quality_v1"], BandwidthProbeUrl = "https://elsewhere.example.net/api/v2/playback/bandwidth-probe",
         };

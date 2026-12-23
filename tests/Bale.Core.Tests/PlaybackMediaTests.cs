@@ -12,6 +12,8 @@ namespace Bale.Core.Tests;
 
 public class PlaybackMediaTests
 {
+    private static SiloClient Create(HttpMessageHandler transport) => CreateAt(new("https://silo.example.com"), transport);
+
     [Fact]
     public void OpenMediaCapturesSourceMetadataAndTheTwoClocks()
     {
@@ -77,25 +79,20 @@ public class PlaybackMediaTests
         var handler = new RangeHandler();
         using var client = Create(handler);
         var plan = Plan();
-        plan.Stream!.Headers = new StreamV3_headers
+        plan.Stream!.Headers = new()
         {
-            AdditionalData = new Dictionary<string, object>
-            {
-                ["aUtHoRiZaTiOn"] = "untrusted-plan-bearer",
-                ["X-Profile-Id"] = "untrusted-profile",
-                ["X-Profile-Token"] = "untrusted-proof",
-                ["X-Plan-Header"] = "original",
-                ["X-Not-A-String"] = 42,
-            },
+            ["aUtHoRiZaTiOn"] = "untrusted-plan-bearer",
+            ["X-Profile-Id"] = "untrusted-profile",
+            ["X-Profile-Token"] = "untrusted-proof",
+            ["X-Plan-Header"] = "original",
         };
         var media = client.Playback.OpenMedia(plan);
-        plan.Stream.Headers.AdditionalData["X-Plan-Header"] = "mutated";
+        plan.Stream.Headers["X-Plan-Header"] = "mutated";
         using var response = await media.SendAsync(media.Uri, 10, 20, HttpCompletionOption.ResponseHeadersRead, default);
         var request = Assert.Single(handler.Requests);
         Assert.Equal(HttpMethod.Get, request.Method);
         Assert.Equal("bytes=10-29", request.Headers.Range!.ToString());
         Assert.Equal("original", Assert.Single(request.Headers.GetValues("X-Plan-Header")));
-        Assert.False(request.Headers.Contains("X-Not-A-String"));
         Assert.Equal("Bearer test-access", request.Headers.Authorization!.ToString());
         Assert.Equal("profile", Assert.Single(request.Headers.GetValues("X-Profile-Id")));
         Assert.Equal("test-profile-proof", Assert.Single(request.Headers.GetValues("X-Profile-Token")));
@@ -193,7 +190,7 @@ public class PlaybackMediaTests
     {
         using var server = LoopbackApiServer.InOrder(new(401, """{"status":401}"""),
             """{"access_token":"rotated-test-access","refresh_token":"rotated-test-refresh","expires_in":3600}""", "media bytes");
-        using var client = Create(server);
+        using var client = PlaybackTestSupport.Create(server);
         var media = client.Playback.OpenMedia(Plan());
         var (bytes, _) = await media.GetBytesAsync(media.Uri, null, null, default);
         Assert.Equal("media bytes", Encoding.UTF8.GetString(bytes));

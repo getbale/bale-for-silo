@@ -97,15 +97,15 @@ public class RustPortPlaybackStatsDifferentialTests
             BitDepth = Pick(random, Counts), Width = Pick(random, Heights), Height = Pick(random, Heights), AudioChannels = Pick(random, Counts),
             FrameRate = Number(random), DolbyVisionProfile = Pick(random, new long?[] { null, 5, 7, 7, 8 }), BitrateKbps = 1,
         },
-        EffectiveRecipe = random.Next(3) == 0 ? null : new EffectiveRecipeV3
+        EffectiveRecipe = random.Next(3) == 0 ? null : new EffectiveRecipe
         {
             VideoCodec = Text(random, VideoCodecs), AudioCodec = Text(random, AudioCodecs), DynamicRange = Text(random, Ranges),
             AudioChannels = Pick(random, Counts), Height = Pick(random, Heights), BitrateKbps = Pick(random, Counts), FrameRate = Number(random),
         },
         DegradationWarnings = random.Next(3) == 0 ? null
-            : [.. Enumerable.Range(0, random.Next(4)).Select(_ => new DegradationWarningV3 { Code = Text(random, Reasons), Message = Secret })],
+            : [.. Enumerable.Range(0, random.Next(4)).Select(_ => new DegradationWarning { Code = Text(random, Reasons) })],
         Transformations = random.Next(3) == 0 ? null
-            : [.. Enumerable.Range(0, random.Next(3)).Select(_ => new TransformationV3
+            : [.. Enumerable.Range(0, random.Next(3)).Select(_ => new Transformation
             {
                 Name = Text(random, ["client_dv7_to_hdr10", "Client_dv7_to_hdr10", "x"]), Executor = Text(random, ["client", "server", "Client"]),
             })],

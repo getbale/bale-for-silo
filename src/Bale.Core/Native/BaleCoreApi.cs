@@ -15,6 +15,7 @@ using Bale.Core.Profiles;
 using Bale.Core.Settings.HomeSections;
 using Microsoft.Kiota.Abstractions;
 using Problem = Bale.Core.Api.Models.Problem;
+using ProblemError = Bale.Core.Api.Models.ProblemError;
 
 namespace Bale.Core.Native;
 
@@ -55,9 +56,10 @@ internal sealed class BaleCoreApi : IDisposable
     /// <summary>Runs the call <paramref name="name"/> and reads its result.</summary>
     /// <param name="arguments">Writes the members of the call's argument object.</param>
     /// <param name="profile">Whose call it is, when it is not the acting profile's.</param>
+    /// <param name="renewsLogin">False: a 401 is the answer. For a request that nobody but its owner may send again.</param>
     public async Task<T> CallAsync<T>(string name, JsonTypeInfo<T> resultType, CancellationToken cancellationToken = default,
-        Action<Utf8JsonWriter>? arguments = null, ProfileRequestOption? profile = null) =>
-        (await CallForPageAsync(name, resultType, cancellationToken, arguments, profile).ConfigureAwait(false)).Result;
+        Action<Utf8JsonWriter>? arguments = null, ProfileRequestOption? profile = null, bool renewsLogin = true) =>
+        (await CallForPageAsync(name, resultType, cancellationToken, arguments, profile, renewsLogin).ConfigureAwait(false)).Result;
 
     /// <summary>Runs the call <paramref name="name"/>, which has no result.</summary>
     /// <param name="arguments">Writes the members of the call's argument object.</param>
@@ -69,16 +71,18 @@ internal sealed class BaleCoreApi : IDisposable
     /// <summary>Runs the call <paramref name="name"/> and reads its result and the page it made, which the caller disposes.</summary>
     /// <param name="arguments">Writes the members of the call's argument object.</param>
     /// <param name="profile">Whose call it is, when it is not the acting profile's.</param>
+    /// <param name="renewsLogin">As for <see cref="CallAsync"/>.</param>
     /// <returns>Page: null when the call made none.</returns>
     public async Task<(T Result, BaleCorePage? Page)> CallForPageAsync<T>(string name, JsonTypeInfo<T> resultType,
-        CancellationToken cancellationToken = default, Action<Utf8JsonWriter>? arguments = null, ProfileRequestOption? profile = null)
+        CancellationToken cancellationToken = default, Action<Utf8JsonWriter>? arguments = null, ProfileRequestOption? profile = null,
+        bool renewsLogin = true)
     {
         ObjectDisposedException.ThrowIf(_lifetime.IsCancellationRequested, this);
         cancellationToken.ThrowIfCancellationRequested();
         using var ended = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _lifetime.Token);
         try
         {
-            return await CallUntilAnsweredAsync(name, resultType, arguments, profile, ended.Token).ConfigureAwait(false);
+            return await CallUntilAnsweredAsync(name, resultType, arguments, profile, renewsLogin, ended.Token).ConfigureAwait(false);
         }
         catch (OperationCanceledException error) when (cancellationToken.IsCancellationRequested && error.CancellationToken != cancellationToken)
         {
@@ -88,7 +92,7 @@ internal sealed class BaleCoreApi : IDisposable
     }
 
     private async Task<(T Result, BaleCorePage? Page)> CallUntilAnsweredAsync<T>(string name, JsonTypeInfo<T> resultType,
-        Action<Utf8JsonWriter>? arguments, ProfileRequestOption? profile, CancellationToken cancellationToken)
+        Action<Utf8JsonWriter>? arguments, ProfileRequestOption? profile, bool renewsLogin, CancellationToken cancellationToken)
     {
         var headers = await _headers(profile, null, cancellationToken).ConfigureAwait(false);
         for (var renewed = false; ; renewed = true)
@@ -105,7 +109,7 @@ internal sealed class BaleCoreApi : IDisposable
             }
 
             if (Read(call, resultType, out var result) is not { } failure) return (result!, BaleCorePage.Own(bale_core_api_page(call)));
-            if (failure.LoginRejected != true || renewed || NativeHeaderRefresh.BearerToken(headers) is not { } rejected)
+            if (failure.LoginRejected != true || !renewsLogin || renewed || NativeHeaderRefresh.BearerToken(headers) is not { } rejected)
                 throw Exception(failure, cancellationToken);
             headers = await _headers(profile, rejected, cancellationToken).ConfigureAwait(false);
             // Signed out while the login was being renewed: the 401 is the answer, as in SiloRequestHandler.
@@ -150,6 +154,7 @@ internal sealed class BaleCoreApi : IDisposable
         {
             Status = failure.Status, ResponseStatusCode = failure.Status ?? 0,
             Type = failure.Type, Title = failure.Title, Detail = failure.Detail,
+            Errors = failure.Errors?.Select(error => new ProblemError { Location = error.Location, Code = error.Code }).ToList(),
         },
         "unreadable" => new JsonException("The server's answer could not be read."),
         "invalid" => new InvalidDataException(failure.Message),
@@ -248,9 +253,14 @@ internal sealed class BaleCoreApi : IDisposable
 
 /// <summary>abi_api.rs's <c>Failed</c>; which members are set depends on <paramref name="Error"/>.</summary>
 /// <param name="Failure">http_request.rs's <c>Failure</c>.</param>
-/// <param name="Unreadable">A refusal whose problem document can't be read; only of the account's calls.</param>
+/// <param name="Unreadable">A refusal whose problem document can't be read; only of the account's and the player's calls.</param>
+/// <param name="Errors">The fields the server found wrong; only of the player's calls.</param>
 internal sealed record BaleCoreApiFailure(string Error, uint? Failure = null, int? Status = null, bool? LoginRejected = null,
-    string? Type = null, string? Title = null, string? Detail = null, string? Message = null, bool? Unreadable = null);
+    string? Type = null, string? Title = null, string? Detail = null, string? Message = null, bool? Unreadable = null,
+    RequestError[]? Errors = null);
+
+/// <summary>What is wrong with one field of a request (api.rs's <c>RequestError</c>).</summary>
+internal sealed record RequestError(string? Location, string? Code);
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower,
     UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, RespectRequiredConstructorParameters = true)]
@@ -287,6 +297,9 @@ internal sealed record BaleCoreApiFailure(string Error, uint? Failure = null, in
 [JsonSerializable(typeof(Profile))]
 [JsonSerializable(typeof(ProfileList))]
 [JsonSerializable(typeof(UserLibrary[]))]
+[JsonSerializable(typeof(ServerPlaybackCapabilities))]
+[JsonSerializable(typeof(PlaybackDecision))]
+[JsonSerializable(typeof(PlaybackMutation))]
 internal sealed partial class BaleCoreApiJson : JsonSerializerContext;
 
 /// <summary>The call <c>settings.artwork</c> (artwork_settings.rs).</summary>

@@ -11,7 +11,8 @@ namespace Bale.Core.Tests.Reference;
 
 /// <summary>
 /// SiloClient as it was on the generated client, as far as it holds the login: the renewal and its rules, the account, the
-/// profiles and the closed profile. Without the feeds, and what a change of the profile or the login resets in them.
+/// profiles, the closed profile and the player's calls. Without the feeds, and what a change of the profile or the login resets
+/// in them.
 /// </summary>
 internal sealed class SiloClientReference : IDisposable
 {
@@ -37,11 +38,14 @@ internal sealed class SiloClientReference : IDisposable
         {
             if (ProfileId == id) UseProfile(null);
         });
+        Playback = new(_connection.Api, _connection.RequestAdapter, _connection.Http, server, CapturePlaybackScope);
     }
 
     public SiloApiClient Api => _connection.Api;
 
     public ProfileRepositoryReference Profiles { get; }
+
+    public PlaybackClientReference Playback { get; }
 
     public string? AccessToken { get; private set; }
 
@@ -248,6 +252,19 @@ internal sealed class SiloClientReference : IDisposable
         Profiles.Management.End();
         _connection.Dispose();
         _refreshLock.Dispose();
+    }
+
+    private Bale.Core.Playback.PlaybackRequestScope CapturePlaybackScope()
+    {
+        if (!IsSignedIn || string.IsNullOrWhiteSpace(ProfileId))
+            throw new InvalidOperationException("Playback needs a signed-in profile.");
+        var generation = Interlocked.Read(ref _accountGeneration);
+        var profileGeneration = Interlocked.Read(ref _playbackProfileGeneration);
+        var profileId = ProfileId;
+        // repository/SequencedPlayback.kt fences every playback mutation after a viewer/login change.
+        return new(Account?.Id, profileId, new ProfileRequestOption(profileId, ProfileToken,
+            () => generation == Interlocked.Read(ref _accountGeneration)
+                && profileGeneration == Interlocked.Read(ref _playbackProfileGeneration) && ProfileId == profileId && IsSignedIn));
     }
 
     private async Task<RequestCredentials?> CurrentCredentialsAsync(CancellationToken cancellationToken)

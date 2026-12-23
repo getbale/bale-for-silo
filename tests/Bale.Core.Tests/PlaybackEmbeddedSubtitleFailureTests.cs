@@ -12,12 +12,12 @@ public class PlaybackEmbeddedSubtitleFailureTests
     {
         var plan = PlaybackRoutePolicyTests.Plan(delivery, "hevc", "eac3");
         plan.Source!.Container = "mkv";
-        plan.SelectedTracks!.Subtitle = new TrackIdentityV3 { Id = "file:file:subtitle:2", Index = 2 };
-        plan.Subtitle = new SubtitleDecisionV3
+        plan.SelectedTracks!.Subtitle = new TrackIdentity { Id = "file:file:subtitle:2", Index = 2 };
+        plan.Subtitle = new SubtitleDecision
         {
             Mode = mode,
             TrackId = "file:file:subtitle:2",
-            Embedded = new EmbeddedSubtitleV3 { StreamIndex = index, ContainerTrackId = "4" },
+            Embedded = new EmbeddedSubtitle { StreamIndex = index },
         };
         return plan;
     }
@@ -25,11 +25,11 @@ public class PlaybackEmbeddedSubtitleFailureTests
     private static PlaybackPlan SidecarPlan(string mode = "render")
     {
         var plan = PlaybackRoutePolicyTests.Plan("original_http", "hevc", "eac3");
-        plan.Subtitle = new SubtitleDecisionV3
+        plan.Subtitle = new SubtitleDecision
         {
             Mode = mode,
             TrackId = "file:file:subtitle:2",
-            Artifact = mode == "burn_in" ? null : new SubtitleArtifactV3 { Url = "/api/v2/stream/s/subtitles/2.vtt", Format = "vtt" },
+            Artifact = mode == "burn_in" ? null : new SubtitleArtifact { Url = "/api/v2/stream/s/subtitles/2.vtt", Format = "vtt" },
         };
         return plan;
     }

@@ -94,7 +94,6 @@ public class PlaybackSeekTests
         var current = Plan();
         var next = Plan();
         next.Timeline = new TimelineV3 { SourceStartSeconds = 80, TimelineOffsetSeconds = 80 };
-        next.ExpiresAt = "later";
         next.Stream!.Url = "/api/v2/playback/rotated/stream";
         var decision = Decision(next);
         Assert.True(PlaybackSeekReanchor.Matches(current, decision, "session", "file"));
@@ -153,8 +152,8 @@ public class PlaybackSeekTests
         RequestedMediaFileId = "file", EffectiveMediaFileId = "file",
         Source = new PlaybackSource { DurationSeconds = 1000 },
         Stream = new StreamV3 { Protocol = "hls", MimeType = "application/vnd.apple.mpegurl" },
-        EffectiveRecipe = new EffectiveRecipeV3 { VideoCodec = "h264", AudioCodec = "aac", DynamicRange = "sdr", Height = 1080 },
-        SelectedTracks = new SelectedTracksV3 { Audio = new TrackIdentityV3 { Id = "audio", Index = 0 } },
+        EffectiveRecipe = new EffectiveRecipe { VideoCodec = "h264", AudioCodec = "aac", DynamicRange = "sdr", Height = 1080 },
+        SelectedTracks = new SelectedTracks { Audio = new TrackIdentity { Id = "audio", Index = 0 } },
     };
 
     private static PlaybackDecision Decision(PlaybackPlan plan) => new()

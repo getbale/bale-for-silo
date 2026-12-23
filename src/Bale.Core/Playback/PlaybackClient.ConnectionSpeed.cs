@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Net;
 using System.Text.Json;
-using Bale.Core.Api.Models;
 using Bale.Core.Connection;
 using Microsoft.Kiota.Http.HttpClientLibrary.Middleware.Options;
 
@@ -88,7 +87,7 @@ public sealed partial class PlaybackClient
     /// The capability response's schedule, or null without connection_speed_v1. The probe must be on this
     /// server's origin: the authenticated client never sends credentials to another host.
     /// </summary>
-    public ConnectionSpeedSchedule? Schedule(PlaybackCapabilities capabilities)
+    public ConnectionSpeedSchedule? Schedule(ServerPlaybackCapabilities capabilities)
     {
         if (!ConnectionSpeed.Offered(capabilities.Features) || string.IsNullOrWhiteSpace(capabilities.BandwidthProbeUrl)) return null;
         if (!Uri.TryCreate(Server, capabilities.BandwidthProbeUrl, out var probe)

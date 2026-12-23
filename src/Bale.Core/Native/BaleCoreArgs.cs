@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
+using Bale.Core.Playback;
 using Microsoft.Kiota.Abstractions.Serialization;
 using Microsoft.Kiota.Serialization.Json;
 
@@ -25,10 +26,14 @@ internal static class BaleCoreArgs
         }
     }
 
-    /// <summary>
-    /// A server model in the server's own JSON shape, from Kiota's AOT-safe generated serializer.
-    /// Plans carry stream URLs and headers; they stay in memory, and the Rust side never logs them.
-    /// </summary>
+    /// <summary>A plan as Rust read it. It carries stream URLs and headers: it stays in memory, and the Rust side never logs it.</summary>
+    public static void Server(this Utf8JsonWriter writer, string name, PlaybackPlan? plan)
+    {
+        if (plan is null) writer.WriteNull(name);
+        else writer.Record(name, plan, PlaybackPlanJson.Default.PlaybackPlan);
+    }
+
+    /// <summary>A server model in the server's own JSON shape, from Kiota's AOT-safe generated serializer.</summary>
     public static void Server(this Utf8JsonWriter writer, string name, IParsable? value)
     {
         writer.WritePropertyName(name);
@@ -101,7 +106,7 @@ internal static class BaleCoreArgs
     }
 
     /// <summary>Video decode claims as (codec, hardware), the part the filters read.</summary>
-    public static void VideoDecode(this Utf8JsonWriter writer, string name, IEnumerable<Playback.VideoDecodeCapability> decode)
+    public static void VideoDecode(this Utf8JsonWriter writer, string name, IEnumerable<VideoDecodeCapability> decode)
     {
         writer.WriteStartArray(name);
         foreach (var claim in decode)
@@ -116,8 +121,8 @@ internal static class BaleCoreArgs
         writer.WriteEndArray();
     }
 
-    // Kiota's own options plus named NaN/Infinity: tests and replans can put non-finite doubles in
-    // a plan, which the original C# logic tolerated. The server never sends them.
+    // Kiota's own options plus named NaN/Infinity: tests can put non-finite doubles in a model, which the original C#
+    // logic tolerated. The server never sends them.
     private static readonly KiotaJsonSerializationContext Context = new(
         new JsonSerializerOptions(KiotaJsonSerializationContext.Default.Options)
         {

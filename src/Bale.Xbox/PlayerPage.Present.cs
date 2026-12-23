@@ -19,7 +19,7 @@ namespace Bale.Xbox;
 /// </summary>
 public sealed partial class PlayerPage
 {
-    private async Task PresentThroughEngineAsync(Mount media, string mime, int seconds, Bale.Core.Api.Models.PlaybackPlan plan)
+    private async Task PresentThroughEngineAsync(Mount media, string mime, int seconds, PlaybackPlan plan)
     {
         var present = DebugPresentEngineSwitch.Mode != "frames";
         var frameRate = PlaybackStats.FromPlan(plan).FrameRate is { } fps && double.IsFinite(fps) && fps > 0 ? fps : 0;

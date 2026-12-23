@@ -186,9 +186,6 @@ public sealed class RustPortProgressDifferentialTests
     public async Task RandomReporterSequencesMatchReferenceBitForBit()
     {
         var random = new Random(702);
-        var owner = new PlaybackJournalOwner("https://silo.example.com/", "login", "account", "profile", "installation");
-        var otherOwner = owner with { AccountId = "other-account" };
-
         var rustJournal = new CountingJournal();
         var refJournal = new CountingJournal();
         var rustClock = new InstantDelayClock();
@@ -198,6 +195,8 @@ public sealed class RustPortProgressDifferentialTests
 
         using var rustClient = Create(rustHandler);
         using var refClient = Create(refHandler);
+        var owner = new PlaybackJournalOwner(rustClient.Server.AbsoluteUri, "login", "account", "profile", "installation");
+        var otherOwner = owner with { AccountId = "other-account" };
 
         var rustReporter = rustClient.Playback.CreateProgressReporter(new Installation(), rustJournal, "login", rustClock);
         var refReporter = CreateReference(refClient, refJournal, owner, refClock);

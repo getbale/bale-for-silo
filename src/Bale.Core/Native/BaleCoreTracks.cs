@@ -2,6 +2,7 @@ using System.Text.Json;
 using Bale.Core.Api.Models;
 using Bale.Core.Detail;
 using Bale.Core.Playback;
+using PlaybackPlan = Bale.Core.Playback.PlaybackPlan;
 
 namespace Bale.Core.Native;
 

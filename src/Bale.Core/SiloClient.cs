@@ -56,8 +56,7 @@ public sealed partial class SiloClient : IDisposable
         Detail = new DetailFeed(_native, _connection.Api, Browse, detailBackdropWidth);
         Requests = new Requests.RequestsFeed(_connection.Api, _time);
         SubtitleSettings = new Settings.SubtitleSettingsFeed(_native, () => ProfileId is { Length: > 0 } profile ? Server.AbsoluteUri + "\n" + profile : null);
-        Playback = new Playback.PlaybackClient(_connection.Api, _connection.RequestAdapter, _connection.Http, server, CapturePlaybackScope,
-            CaptureHeadersAsync)
+        Playback = new Playback.PlaybackClient(_native, _connection.Api, _connection.Http, server, CapturePlaybackScope, CaptureHeadersAsync)
         {
             BufferingQualityMode = () => Settings.BufferingQuality.Value,
         };

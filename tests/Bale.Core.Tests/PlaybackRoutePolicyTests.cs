@@ -187,7 +187,7 @@ public class PlaybackRoutePolicyTests
     public void OriginalUsesTheSelectedSourceCodecAndProgressiveUsesItsActualRecipe()
     {
         var plan = Plan("original_http", "av1", "dts");
-        plan.EffectiveRecipe = new EffectiveRecipeV3 { VideoCodec = "hevc", AudioCodec = "aac" };
+        plan.EffectiveRecipe = new EffectiveRecipe { VideoCodec = "hevc", AudioCodec = "aac" };
         Assert.True(PlaybackRoutePolicy.Decide(plan, false).SoftwareVideo);
         plan.Delivery = "progressive";
         Assert.False(PlaybackRoutePolicy.Decide(plan, false).UseFfmpeg);
@@ -208,7 +208,7 @@ public class PlaybackRoutePolicyTests
         var plan = Plan(delivery, "av1", "aac");
         plan.Source!.Width = 3840;
         plan.Source.Height = 2160;
-        plan.EffectiveRecipe = new EffectiveRecipeV3 { VideoCodec = "av1", Width = 1280, Height = 720 };
+        plan.EffectiveRecipe = new EffectiveRecipe { VideoCodec = "av1", Width = 1280, Height = 720 };
         var route = PlaybackRoutePolicy.Decide(plan, false);
         Assert.Equal(width, route.VideoWidth);
         Assert.Equal(height, route.VideoHeight);
@@ -229,7 +229,7 @@ public class PlaybackRoutePolicyTests
         var plan = Plan(delivery, "av1", "aac");
         plan.Source!.Width = 3840;
         plan.Source.Height = 2160;
-        plan.EffectiveRecipe = new EffectiveRecipeV3 { Width = recipeWidth, Height = recipeHeight };
+        plan.EffectiveRecipe = new EffectiveRecipe { Width = recipeWidth, Height = recipeHeight };
         var route = PlaybackRoutePolicy.Decide(plan, false);
         Assert.Equal(width, route.VideoWidth);
         Assert.Equal(height, route.VideoHeight);
@@ -243,7 +243,7 @@ public class PlaybackRoutePolicyTests
     public void OriginalDoesNotUseRecipeDimensionsWhenSourceDimensionsAreUnknown()
     {
         var plan = Plan("original_http", "av1", "aac");
-        plan.EffectiveRecipe = new EffectiveRecipeV3 { Width = 3840, Height = 2160 };
+        plan.EffectiveRecipe = new EffectiveRecipe { Width = 3840, Height = 2160 };
         var route = PlaybackRoutePolicy.Decide(plan, false);
         Assert.Null(route.VideoWidth);
         Assert.Null(route.VideoHeight);
@@ -255,7 +255,7 @@ public class PlaybackRoutePolicyTests
         var plan = new PlaybackPlan
         {
             Delivery = "progressive",
-            EffectiveRecipe = new EffectiveRecipeV3 { VideoCodec = "av1", Width = 3840, Height = 2160 },
+            EffectiveRecipe = new EffectiveRecipe { VideoCodec = "av1", Width = 3840, Height = 2160 },
         };
         var route = PlaybackRoutePolicy.Decide(plan, false);
         Assert.Equal(3840, route.VideoWidth);
@@ -416,6 +416,6 @@ public class PlaybackRoutePolicyTests
     {
         PlanId = "plan", PlanAttemptKey = "attempt-key", Delivery = delivery,
         Source = new PlaybackSource { VideoCodec = video, AudioCodec = audio },
-        SelectedTracks = new SelectedTracksV3 { Audio = new TrackIdentityV3 { Id = "audio-3", Index = 3 } },
+        SelectedTracks = new SelectedTracks { Audio = new TrackIdentity { Id = "audio-3", Index = 3 } },
     };
 }

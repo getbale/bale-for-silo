@@ -86,7 +86,7 @@ public class PlaybackStatsTests
             Delivery = "original_http",
             Stream = new StreamV3 { Protocol = "HLS" },
             Source = new PlaybackSource { FrameRate = 23.976 },
-            EffectiveRecipe = new EffectiveRecipeV3 { FrameRate = 24 },
+            EffectiveRecipe = new EffectiveRecipe { FrameRate = 24 },
         };
         var stats = PlaybackStats.FromPlan(plan);
         Assert.Equal("HLS", stats.BackendRoute);
@@ -116,7 +116,7 @@ public class PlaybackStatsTests
         var plan = new PlaybackPlan
         {
             Delivery = isHls ? "server_transcode_hls" : "original_http",
-            EffectiveRecipe = new EffectiveRecipeV3 { FrameRate = recipeFrameRate },
+            EffectiveRecipe = new EffectiveRecipe { FrameRate = recipeFrameRate },
             Source = new PlaybackSource { FrameRate = sourceFrameRate },
         };
         Assert.Equal(expected, PlaybackStats.ResolveFrameRate(plan, isHls, trackFrameRate));
@@ -134,8 +134,8 @@ public class PlaybackStatsTests
                 Width = 3840, Height = 2160, AudioCodec = "eac3", AudioChannels = 6,
                 DynamicRange = "hdr10", BitrateKbps = 50000,
             },
-            EffectiveRecipe = new EffectiveRecipeV3 { DynamicRange = "sdr", BitrateKbps = 19000 },
-            Subtitle = new SubtitleDecisionV3 { Mode = "burn_in" },
+            EffectiveRecipe = new EffectiveRecipe { DynamicRange = "sdr", BitrateKbps = 19000 },
+            Subtitle = new SubtitleDecision { Mode = "burn_in" },
         };
         var stats = PlaybackStats.FromPlan(plan);
         Assert.Equal("mkv · hevc · Main 10 · 10-bit · 3840x2160 · eac3 6 ch", stats.Source);
@@ -161,7 +161,7 @@ public class PlaybackStatsTests
         Assert.Null(stats.Decision);
         Assert.Null(stats.FrameRate);
         Assert.Null(stats.MediaBitrateBps);
-        Assert.Null(PlaybackStats.FromPlan(new PlaybackPlan { EffectiveRecipe = new EffectiveRecipeV3 { BitrateKbps = long.MaxValue } }).MediaBitrateBps);
+        Assert.Null(PlaybackStats.FromPlan(new PlaybackPlan { EffectiveRecipe = new EffectiveRecipe { BitrateKbps = long.MaxValue } }).MediaBitrateBps);
     }
 
     [Fact]

@@ -197,7 +197,7 @@ public sealed class RustPortSubtitleStagingDifferentialTests(ITestOutputHelper o
         });
         using var client = CreateClient(server);
         var plan = CreatePlan();
-        plan.Stream!.Headers = new StreamV3_headers { AdditionalData = { ["X-Stream-Grant"] = "grant" } };
+        plan.Stream!.Headers = new() { ["X-Stream-Grant"] = "grant" };
         var media = client.Playback.OpenMedia(plan);
         var source = client.Playback.ResolveSubtitles(plan)!;
 
@@ -476,12 +476,12 @@ public sealed class RustPortSubtitleStagingDifferentialTests(ITestOutputHelper o
     private static PlaybackPlan CreatePlan(string? fonts = FontsUrl)
     {
         var plan = PlaybackMediaTestSupport.Plan();
-        plan.Subtitle = new SubtitleDecisionV3
+        plan.Subtitle = new SubtitleDecision
         {
             Mode = "render",
             TrackId = "file:42:subtitle:3",
-            Artifact = new SubtitleArtifactV3 { Url = AssUrl, Format = "ass", MimeType = "text/x-ssa", TimingOriginSeconds = 0 },
-            Inventory = [new SubtitleInventoryItemV3 { TrackId = "file:42:subtitle:3", FontBundleUrl = fonts }],
+            Artifact = new SubtitleArtifact { Url = AssUrl, Format = "ass", MimeType = "text/x-ssa", TimingOriginSeconds = 0 },
+            Inventory = [new SubtitleInventoryItem { TrackId = "file:42:subtitle:3", FontBundleUrl = fonts }],
         };
         return plan;
     }

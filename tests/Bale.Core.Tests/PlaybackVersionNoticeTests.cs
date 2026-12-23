@@ -93,7 +93,7 @@ public sealed class PlaybackVersionNoticeTests
     public void BandwidthWarningSurvivesAnotherDecisionReasonWithoutEchoingItsMessage()
     {
         var plan = Plan();
-        plan.DegradationWarnings = [new() { Code = "bandwidth_cap_applied", Message = "private-value" }];
+        plan.DegradationWarnings = [new() { Code = "bandwidth_cap_applied" }];
         Assert.Equal("Playing 1080p — limited by the playback bandwidth cap.",
             PlaybackVersionNotice.Describe(plan, Picked, Versions, Decode));
     }
@@ -103,7 +103,7 @@ public sealed class PlaybackVersionNoticeTests
     {
         var plan = Plan(reason: "private-value");
         plan.Source!.Height = null;
-        plan.DegradationWarnings = [new() { Code = "private-value", Message = "private-value" }];
+        plan.DegradationWarnings = [new() { Code = "private-value" }];
         var versions = Versions;
         foreach (var version in versions)
         {

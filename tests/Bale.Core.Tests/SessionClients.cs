@@ -22,6 +22,8 @@ internal interface ISessionClient : IDisposable
     /// <summary>"refreshed" and "expired", as they were raised.</summary>
     IReadOnlyCollection<string> Events { get; }
 
+    IPlayerCalls Player { get; }
+
     void Restore(string refreshToken, string? accessToken, DateTimeOffset? until, string? profileId = null, string? proof = null);
     void SignIn(string accessToken, string refreshToken);
     void UseProfile(string? profileId);
@@ -59,6 +61,7 @@ internal sealed class SessionClient : ISessionClient
     public object Login => (_client.AccessToken, _client.RefreshToken, _client.AccessTokenExpiresAt, _client.ProfileId, _client.ProfileToken,
         _client.IsSignedIn, Management.IsActive, _client.Account);
     public IReadOnlyCollection<string> Events => _events;
+    public IPlayerCalls Player => new PlayerCalls(_client.Playback, () => PlayerCalls.Scope(() => _client.ProfileId, _client.ProfileToken));
     public void Restore(string refreshToken, string? accessToken, DateTimeOffset? until, string? profileId, string? proof) =>
         _client.RestoreSession(refreshToken, accessToken, until, profileId, proof);
     public void SignIn(string accessToken, string refreshToken) =>
@@ -102,6 +105,7 @@ internal sealed class SessionClientReference : ISessionClient
     public object Login => (_client.AccessToken, _client.RefreshToken, _client.AccessTokenExpiresAt, _client.ProfileId, _client.ProfileToken,
         _client.IsSignedIn, Management.IsActive, Copy<Account>(_client.Account));
     public IReadOnlyCollection<string> Events => _events;
+    public IPlayerCalls Player => new PlayerCallsReference(_client.Playback, () => PlayerCalls.Scope(() => _client.ProfileId, _client.ProfileToken));
     public void Restore(string refreshToken, string? accessToken, DateTimeOffset? until, string? profileId, string? proof) =>
         _client.RestoreSession(refreshToken, accessToken, until, profileId, proof);
     public void SignIn(string accessToken, string refreshToken) =>

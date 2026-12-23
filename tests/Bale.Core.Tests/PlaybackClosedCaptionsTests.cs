@@ -267,14 +267,14 @@ public class PlaybackClosedCaptionsTests
         Assert.False(PlaybackClosedCaptions.ServerSubtitleShows(PlanPlaying(subtitle: null)));
         Assert.False(PlaybackClosedCaptions.ServerSubtitleShows(new PlaybackPlan
         {
-            SelectedTracks = new SelectedTracksV3 { Subtitle = new TrackIdentityV3 { Index = -1 } },
+            SelectedTracks = new SelectedTracks { Subtitle = new TrackIdentity { Index = -1 } },
         }));
         Assert.True(PlaybackClosedCaptions.ServerSubtitleShows(PlanPlaying(subtitle: 0)));
         // A burn-in names its track too.
         Assert.True(PlaybackClosedCaptions.ServerSubtitleShows(new PlaybackPlan
         {
-            SelectedTracks = new SelectedTracksV3 { Subtitle = new TrackIdentityV3 { Id = "file:file:subtitle:3" } },
-            Subtitle = new SubtitleDecisionV3 { Mode = "burn_in" },
+            SelectedTracks = new SelectedTracks { Subtitle = new TrackIdentity { Id = "file:file:subtitle:3" } },
+            Subtitle = new SubtitleDecision { Mode = "burn_in" },
         }));
     }
 
@@ -297,8 +297,8 @@ public class PlaybackClosedCaptionsTests
     {
         var plan = PlaybackRoutePolicyTests.Plan("original_http", "h264", "aac");
         plan.Source!.MediaFileId = "file";
-        plan.SelectedTracks!.Subtitle = subtitle is { } index ? new TrackIdentityV3 { Id = $"file:file:subtitle:{index}", Index = index } : null;
-        plan.Subtitle = new SubtitleDecisionV3 { Mode = subtitle is null ? "off" : "render" };
+        plan.SelectedTracks!.Subtitle = subtitle is { } index ? new TrackIdentity { Id = $"file:file:subtitle:{index}", Index = index } : null;
+        plan.Subtitle = new SubtitleDecision { Mode = subtitle is null ? "off" : "render" };
         return plan;
     }
 }

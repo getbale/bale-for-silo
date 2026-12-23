@@ -10,6 +10,8 @@ namespace Bale.Core.Tests;
 public class PlaybackSubtitlesTests
 {
     private static readonly Uri Server = new("https://silo.example.com");
+
+    private static SiloClient Create(HttpMessageHandler transport) => CreateAt(Server, transport);
     private const string AssUrl = "/api/v2/stream/session/subtitles/3.ass?file_id=42";
     private const string FontsUrl = "/api/v2/stream/session/subtitles/3/fonts?file_id=42";
 
@@ -17,15 +19,15 @@ public class PlaybackSubtitlesTests
         string? mime = "text/x-ssa", string? fonts = FontsUrl, double? origin = 0)
     {
         var plan = PlaybackMediaTestSupport.Plan();
-        plan.Subtitle = new SubtitleDecisionV3
+        plan.Subtitle = new SubtitleDecision
         {
             Mode = mode,
             TrackId = "file:42:subtitle:3",
-            Artifact = url is null ? null : new SubtitleArtifactV3 { Url = url, Format = format, MimeType = mime, TimingOriginSeconds = origin },
+            Artifact = url is null ? null : new SubtitleArtifact { Url = url, Format = format, MimeType = mime, TimingOriginSeconds = origin },
             Inventory =
             [
-                new SubtitleInventoryItemV3 { TrackId = "file:42:subtitle:2", FontBundleUrl = "/api/v2/stream/session/subtitles/2/fonts?file_id=42" },
-                new SubtitleInventoryItemV3 { TrackId = "file:42:subtitle:3", FontBundleUrl = fonts },
+                new SubtitleInventoryItem { TrackId = "file:42:subtitle:2", FontBundleUrl = "/api/v2/stream/session/subtitles/2/fonts?file_id=42" },
+                new SubtitleInventoryItem { TrackId = "file:42:subtitle:3", FontBundleUrl = fonts },
             ],
         };
         return plan;
@@ -63,18 +65,18 @@ public class PlaybackSubtitlesTests
         Assert.Null(PlaybackSubtitleResolver.Resolve(PlaybackMediaTestSupport.Plan(), Server));
         Assert.Null(PlaybackSubtitleResolver.Resolve(Plan(url: null), Server));
         var embedded = Plan();
-        embedded.Subtitle!.Embedded = new EmbeddedSubtitleV3 { StreamIndex = 2 };
+        embedded.Subtitle!.Embedded = new EmbeddedSubtitle { StreamIndex = 2 };
         Assert.Null(PlaybackSubtitleResolver.Resolve(embedded, Server));
     }
 
     private static PlaybackPlan EmbeddedPlan(string? mode, long? index)
     {
         var plan = PlaybackMediaTestSupport.Plan();
-        plan.Subtitle = new SubtitleDecisionV3
+        plan.Subtitle = new SubtitleDecision
         {
             Mode = mode,
             TrackId = "file:42:subtitle:1",
-            Embedded = new EmbeddedSubtitleV3 { StreamIndex = index, ContainerTrackId = "3" },
+            Embedded = new EmbeddedSubtitle { StreamIndex = index },
         };
         return plan;
     }
@@ -109,8 +111,8 @@ public class PlaybackSubtitlesTests
         var plan = EmbeddedPlan(mode, index);
         plan.Subtitle!.Inventory =
         [
-            new SubtitleInventoryItemV3 { TrackId = "file:42:subtitle:0", Codec = "hdmv_pgs_subtitle", Url = "/api/v2/stream/session/subtitles/0.sup" },
-            new SubtitleInventoryItemV3 { TrackId = rowTrack, Codec = codec, Url = url },
+            new SubtitleInventoryItem { TrackId = "file:42:subtitle:0", Codec = "hdmv_pgs_subtitle", Url = "/api/v2/stream/session/subtitles/0.sup" },
+            new SubtitleInventoryItem { TrackId = rowTrack, Codec = codec, Url = url },
         ];
         return plan;
     }
@@ -316,7 +318,7 @@ public class PlaybackSubtitlesTests
         var stub = new StubHandler().Enqueue("[Script Info]\n").Enqueue(fontJson);
         using var client = Create(stub);
         var plan = Plan();
-        plan.Stream!.Headers = new StreamV3_headers { AdditionalData = { ["X-Stream-Grant"] = "grant" } };
+        plan.Stream!.Headers = new() { ["X-Stream-Grant"] = "grant" };
         var media = client.Playback.OpenMedia(plan);
         var source = client.Playback.ResolveSubtitles(plan)!;
 
@@ -344,7 +346,7 @@ public class PlaybackSubtitlesTests
         using var client = Create(stub);
         var plan = Plan(format: "sup", mime: "application/octet-stream",
             url: "/api/v2/stream/session/subtitles/3.sup?file_id=42&windowed=1&position=0&duration=180");
-        plan.Stream!.Headers = new StreamV3_headers { AdditionalData = { ["X-Stream-Grant"] = "grant" } };
+        plan.Stream!.Headers = new() { ["X-Stream-Grant"] = "grant" };
         var media = client.Playback.OpenMedia(plan);
         var source = client.Playback.ResolveSubtitles(plan)!;
         Assert.True(source.IsBitmap);

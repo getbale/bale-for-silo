@@ -1,6 +1,5 @@
 using System.Globalization;
 using Bale.Core;
-using Bale.Core.Api.Models;
 using Bale.Core.Playback;
 using Bale.Core.Settings;
 using Bale.Xbox.Services;

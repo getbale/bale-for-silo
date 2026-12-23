@@ -331,7 +331,7 @@ public sealed partial class PlayerPage
     /// Mounts a track_change answer in place of the playing stream, at <paramref name="position"/> or the viewer's newer seek.
     /// Call under the lifecycle gate with the seek and remount flags set.
     /// </summary>
-    private async Task RemountOnTracksAnswerAsync(Attempt attempt, Bale.Core.Api.Models.PlaybackDecision decision,
+    private async Task RemountOnTracksAnswerAsync(Attempt attempt, PlaybackDecision decision,
         PlaybackReplanRequestV3 request, double position, bool paused)
     {
         Pause(attempt);
@@ -358,7 +358,7 @@ public sealed partial class PlayerPage
     /// An audio report's answer that changes the stream: the server has already committed it and stops serving the one that
     /// plays, so it is mounted (silo-server playback_v3.go ApplyReplacement).
     /// </summary>
-    private async Task RemountOnAudioReportAsync(Attempt attempt, Mount media, Bale.Core.Api.Models.PlaybackDecision decision,
+    private async Task RemountOnAudioReportAsync(Attempt attempt, Mount media, PlaybackDecision decision,
         PlaybackReplanRequestV3 request)
     {
         _seeking = true;
@@ -381,7 +381,7 @@ public sealed partial class PlayerPage
     /// report replan). An embedded image track the FFmpeg sink must draw is bound when the mount opens, so such
     /// an answer still remounts.
     /// </summary>
-    private bool TryAdoptSubtitleInPlace(Attempt attempt, Mount media, Bale.Core.Api.Models.PlaybackDecision decision,
+    private bool TryAdoptSubtitleInPlace(Attempt attempt, Mount media, PlaybackDecision decision,
         PlaybackReplanRequestV3 request, int? audioIndex)
     {
         if (audioIndex is not null || decision.PlaybackPlan is not { } answer) return false;
