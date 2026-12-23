@@ -1041,7 +1041,7 @@ impl DetailView {
         let px = |epx: f32| (epx * scale).round();
         let gfx = &self.gfx;
         for (index, data) in self.page.sections.iter().enumerate() {
-            if data.stops() == 0 {
+            if !data.shown() {
                 continue;
             }
             let slots = slots(&layout, data.shape);

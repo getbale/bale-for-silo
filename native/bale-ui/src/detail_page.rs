@@ -119,6 +119,11 @@ impl Section {
         }
     }
 
+    /// It is on the page: it has stops, or season tabs (a season still loading).
+    pub fn shown(&self) -> bool {
+        self.stops() > 0 || !self.tabs.is_empty()
+    }
+
     /// The cards among `columns` (the realised ones): none for the facts block, whose stop is no card.
     pub fn cards_in(
         &self,
@@ -168,6 +173,17 @@ mod tests {
         assert_eq!(retained_sections(&old, &new), [Some(1), Some(2), None]);
         row.cards[0].art = CardArt::Cover("changed".into());
         assert_eq!(retained_sections(&old, &[row]), [None, None, None]);
+    }
+
+    #[test]
+    fn a_season_still_loading_keeps_its_tabs_on_the_page() {
+        let loading = Section {
+            tabs: vec![SeasonTab::default()],
+            ..Section::default()
+        };
+        assert_eq!(loading.stops(), 0);
+        assert!(loading.shown());
+        assert!(!Section::default().shown());
     }
 
     #[test]
