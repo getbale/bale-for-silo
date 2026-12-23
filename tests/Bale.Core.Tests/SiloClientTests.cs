@@ -138,6 +138,25 @@ public class SiloClientTests
         Assert.Null(client.RefreshToken);
         Assert.Equal("POST /api/v2/auth/logout", $"{server.Requests[2].Method} {server.Requests[2].Target}");
     }
+
+    /// <summary>The page signs out in an event handler, so what this let through ended the app.</summary>
+    [Theory]
+    [InlineData(200)]
+    [InlineData(401)]
+    [InlineData(403)]
+    [InlineData(500)]
+    [InlineData(502)]
+    public async Task SignOutForgetsSessionWhenAProxyAnswersWithAPageOfItsOwn(int status)
+    {
+        using var server = LoopbackApiServer.InOrder("""{"access_token":"at","refresh_token":"rt","expires_in":3600}""", AccountJson,
+            new(status, "<html>", "text/html"));
+        using var client = Create(server);
+        await client.ResumeAsync("rt");
+
+        await client.SignOutAsync();
+
+        Assert.False(client.IsSignedIn);
+    }
 }
 
 public class SiloClientRefreshTests

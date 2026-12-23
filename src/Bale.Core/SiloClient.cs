@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using Bale.Core.Api;
 using Bale.Core.Auth;
@@ -333,9 +334,9 @@ public sealed partial class SiloClient : IDisposable
                 await _native.RunAsync("session.logout", cancellationToken).ConfigureAwait(false);
             }
         }
-        catch (Exception e) when (e is ApiException or HttpRequestException or OperationCanceledException)
+        catch (Exception e) when (e is ApiException or HttpRequestException or OperationCanceledException or JsonException)
         {
-            // Offline and already revoked sessions must still sign out locally.
+            // Offline and already revoked sessions must still sign out locally, also when a proxy answers with a page of its own.
         }
         finally
         {
@@ -490,13 +491,24 @@ public sealed partial class SiloClient : IDisposable
     }
 
     // AuthInterceptorImpl.kt shouldInvalidateSessionAfterRefreshFailure: only auth rejection
-    // (including invalid/forbidden refresh tokens), never an outage, proves the session is dead.
+    // (including invalid/forbidden refresh tokens), never an outage, proves the session is dead. What a proxy or another
+    // host says is no such rejection, and arrives as a JsonException (native/bale-core/src/account_calls/session.rs).
     private static bool RejectsRefresh(ApiException error) => error.ResponseStatusCode is 400 or 401 or 403;
 
-    /// <summary>One refresh at a time; requests that queue behind it reuse its result.</summary>
+    /// <summary>
+    /// One refresh at a time; requests that queue behind it reuse its result. It goes on when the page that asked for it is
+    /// left (silo-apple HTTPClient.swift runs it detached): the server may have renewed the login by then, and its answer
+    /// would be lost.
+    /// </summary>
     private async Task RefreshNowAsync(CancellationToken cancellationToken, string? rejectedAccessToken = null)
     {
         await _refreshLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        await RefreshInTurnAsync(rejectedAccessToken).WaitAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>The refresh of whoever holds the lock, which it releases.</summary>
+    private async Task RefreshInTurnAsync(string? rejectedAccessToken)
+    {
         try
         {
             await ThrowIfSessionExpiredAsync().ConfigureAwait(false);
@@ -508,7 +520,7 @@ public sealed partial class SiloClient : IDisposable
             var current = RefreshToken!;
             try
             {
-                var refreshed = await RequestRefreshAsync(current, cancellationToken).ConfigureAwait(false);
+                var refreshed = await RequestRefreshAsync(current, CancellationToken.None).ConfigureAwait(false);
                 if (refreshed?.AccessToken is null)
                 {
                     throw new InvalidOperationException("The server returned an empty refresh response.");

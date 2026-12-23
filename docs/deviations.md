@@ -56,6 +56,10 @@ Layout and look are not listed here: `docs/ui/ui-spec.md` is their source.
   a blank title hides the embedded one there; Bale keeps a PGS pick PGS, as the server's track resolver does, and
   reads "Forced" or "SDH" from the embedded title when the title is blank (owner, 2026-12-19). A Version pick
   keeps an audio ordinal the new file has; an Edition pick that changes the file drops it.
+- **A proxy's block doesn't sign out** (2026-12-23): when the login's renewal is answered with 403, both official apps end the
+  session, whoever said it. Silo itself never answers a renewal with 403; a proxy in front of it that blocks a request does. Bale
+  ends the session only on the server's own refusal: 400 or 401 from the server, or a 403 with a problem document
+  (`session.refresh`, native/bale-core/src/account_calls/session.rs).
 - **Closed caption channels:** the subtitle menus offer every CEA-608 channel the stream carries, a row each (CC1 to
   CC4; a stream with CC1 alone keeps one "CC" row), where Android TV and AetherEngine show one CC1 track (owner,
   2026-11-26; `PlaybackClosedCaptions`, docs/closed-captions.md).

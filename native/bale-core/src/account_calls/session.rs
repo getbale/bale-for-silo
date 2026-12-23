@@ -5,7 +5,7 @@ use serde_json::json;
 
 use super::answer::{self, Document};
 use super::ask;
-use crate::api::{Api, ApiError, Rules};
+use crate::api::{Api, ApiError, Problem, Refusal, Rules};
 
 /// A login as the server hands it out.
 #[derive(Serialize)]
@@ -61,13 +61,23 @@ pub struct RefreshArguments {
     refresh_token: String,
 }
 
-/// `SiloClient` signs out when this is refused with 400, 401 or 403.
+/// `SiloClient` signs out when this is refused with 400, 401 or 403, so only the server's own word may count as a refusal.
 pub fn refresh(api: Api, arguments: &RefreshArguments) -> Result<Option<Tokens>, ApiError> {
     let body = json!({ "refresh_token": arguments.refresh_token }).to_string();
-    let problems = [400, 401, 406, 408, 413, 415, 422, 500, 503];
     let path = "/api/v2/auth/refresh";
-    let answer = ask(api, &Rules::USUAL, "POST", path, body.as_bytes(), &problems)?;
-    Ok(answer.as_ref().map(Tokens::from))
+    let answer = api.answer(&Rules::USUAL, "POST", path, &[], body.as_bytes())?;
+    let problems = [400, 401, 403, 406, 408, 413, 415, 422, 500, 503];
+    match answer::read(&answer, &problems) {
+        Err(ApiError::Refused(refusal)) => {
+            // The server has no 403 for a renewal. A proxy that blocks the request has.
+            let blocked = refusal.status == 403 && refusal.problem == Problem::default();
+            Err(ApiError::Refused(Refusal {
+                unreadable: refusal.unreadable || blocked || !answer.same_server,
+                ..refusal
+            }))
+        }
+        read => Ok(read?.as_ref().map(Tokens::from)),
+    }
 }
 
 pub fn logout(api: Api) -> Result<(), ApiError> {

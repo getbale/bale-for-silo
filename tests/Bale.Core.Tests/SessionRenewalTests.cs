@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Bale.Core.Profiles;
 using Microsoft.Kiota.Abstractions;
 
@@ -104,7 +105,7 @@ public sealed class SessionRenewalTests
     [MemberData(nameof(MeanwhileNames))]
     public async Task WhoeverIsSignedInMeanwhileStays(string meanwhile)
     {
-        LoopbackApiAnswer[] renewals = [Renewed, Unauthorized, new(400), new(403), new(500), new(200), new(401, "<html>", "text/html"), LoopbackApiAnswer.Lost];
+        LoopbackApiAnswer[] renewals = [Renewed, Unauthorized, new(400), new(500), new(200), new(401, "<html>", "text/html"), LoopbackApiAnswer.Lost];
         // The call the bearer was rejected for: one of the account, one of the profile, one of its management.
         Func<ISessionClient, Task<object?>>[] calls =
         [
@@ -142,16 +143,13 @@ public sealed class SessionRenewalTests
         }
     }
 
-    /// <summary>
-    /// A machine between the app and the server may answer with a page of its own: only the server's refusal ends the login. Its
-    /// contract knows no 403 for a renewal, so under that one nobody looks at the body.
-    /// </summary>
+    /// <summary>A machine between the app and the server may answer with a page of its own: only the server's refusal ends the login.</summary>
     [Theory]
     [InlineData(400, "application/problem+json", "{}", false)]
     [InlineData(401, "application/problem+json", "{}", false)]
     [InlineData(401, "application/json", "", false)]
     [InlineData(401, null, "", false)]
-    [InlineData(403, "text/html", "<html>", false)]
+    [InlineData(403, "application/problem+json", "{\"title\":\"Blocked\"}", false)]
     [InlineData(400, "text/html", "<html>", true)]
     [InlineData(401, "text/html", "<html>", true)]
     [InlineData(401, "application/json", "{", true)]
@@ -175,6 +173,52 @@ public sealed class SessionRenewalTests
         }
     }
 
+    /// <summary>
+    /// Unlike before, and unlike Silo's own apps: a 403 without a problem document is a proxy's block. The server never says it to a
+    /// renewal, and the login is still good when the block is gone.
+    /// </summary>
+    [Theory]
+    [InlineData("text/html", "<html>")]
+    [InlineData("application/json", "{}")]
+    [InlineData(null, "")]
+    public async Task AProxysBlockKeepsTheLogin(string? contentType, string body)
+    {
+        var blocked = true;
+        using var server = LoopbackApiServer.Of(request => Task.FromResult<LoopbackApiAnswer?>(
+            request.Path != Refresh ? request.Bearer == "new-at" ? Profiles : Unauthorized
+                : blocked ? new LoopbackApiAnswer(403, body, contentType) : Renewed));
+        using var client = SessionComparison.SignedIn(false, server.Uri);
+        var before = client.Login;
+
+        await Assert.ThrowsAsync<JsonException>(() => client.GetProfilesAsync());
+
+        Assert.Equal(before, client.Login);
+        Assert.Empty(client.Events);
+        blocked = false;
+        Assert.Single(await client.GetProfilesAsync());
+        Assert.Equal(["refreshed"], client.Events);
+    }
+
+    /// <summary>A renewal sent on to another host, such as a proxy's sign-in page: what that host says is not about this login.</summary>
+    [Theory]
+    [InlineData(400)]
+    [InlineData(401)]
+    [InlineData(403)]
+    public async Task AnotherHostsRefusalKeepsTheLogin(int status)
+    {
+        using var other = LoopbackApiServer.Of(_ => Task.FromResult<LoopbackApiAnswer?>(new(status, """{"title":"Sign in"}""")));
+        using var server = LoopbackApiServer.Of(request => Task.FromResult<LoopbackApiAnswer?>(
+            request.Path == Refresh ? new(302) { Headers = [("Location", other.Uri + "login")] } : Unauthorized));
+        using var client = SessionComparison.SignedIn(false, server.Uri);
+        var before = client.Login;
+
+        await Assert.ThrowsAsync<JsonException>(() => client.GetProfilesAsync());
+
+        Assert.Equal(before, client.Login);
+        Assert.Empty(client.Events);
+        Assert.Single(other.Requests);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -196,23 +240,25 @@ public sealed class SessionRenewalTests
         Assert.Equal(["refreshed"], client.Events);
     }
 
-    /// <summary>The page that asked is left: its renewal ends with it, and the next caller starts one of its own.</summary>
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task ACancelledRenewalKeepsTheLoginAndLetsTheNextCallRenew(bool today)
+    /// <summary>
+    /// The page that asked is left while the server renews: the renewal goes on, and whoever asks next takes its answer. Before, it
+    /// ended with the page, and the new tokens were lost.
+    /// </summary>
+    [Fact]
+    public async Task ARenewalGoesOnWhenThePageThatAskedIsLeft()
     {
         var renewals = 0;
         var asked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        using var server = LoopbackApiServer.Of(request =>
+        var answer = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var server = LoopbackApiServer.Of(async request =>
         {
-            if (request.Path != Refresh) return Task.FromResult<LoopbackApiAnswer?>(request.Bearer == "new-at" ? Profiles : Unauthorized);
-            if (++renewals > 1) return Task.FromResult<LoopbackApiAnswer?>(Renewed);
-            asked.SetResult();
-            return Task.FromResult<LoopbackApiAnswer?>(null);
+            if (request.Path != Refresh) return request.Bearer == "new-at" ? Profiles : Unauthorized;
+            renewals++;
+            asked.TrySetResult();
+            await answer.Task;
+            return Renewed;
         });
-        using var client = SessionComparison.SignedIn(today, server.Uri);
-        var before = client.Login;
+        using var client = SessionComparison.SignedIn(false, server.Uri);
         using var left = new CancellationTokenSource();
 
         var first = client.GetProfilesAsync(left.Token);
@@ -220,10 +266,43 @@ public sealed class SessionRenewalTests
         var second = client.GetProfilesAsync();
         left.Cancel();
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => first);
+        // The page doesn't wait for the server.
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => first.WaitAsync(TimeSpan.FromSeconds(60)));
+        Assert.Empty(client.Events);
+        answer.SetResult();
         Assert.Single(await second.WaitAsync(TimeSpan.FromSeconds(60)));
-        Assert.Equal(2, renewals);
+        Assert.Equal(1, renewals);
         Assert.Equal(["refreshed"], client.Events);
-        Assert.NotEqual(before, client.Login);
+    }
+
+    /// <summary>A page that waits for its turn and is left takes its place in the queue with it.</summary>
+    [Fact]
+    public async Task WhoeverLeftTheQueueStartsNoRenewal()
+    {
+        var renewals = 0;
+        var asked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var answer = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var server = LoopbackApiServer.Of(async request =>
+        {
+            if (request.Path != Refresh) return Unauthorized;
+            renewals++;
+            asked.TrySetResult();
+            await answer.Task;
+            return new(500, "{}");
+        });
+        using var client = SessionComparison.SignedIn(false, server.Uri);
+        using var left = new CancellationTokenSource();
+
+        var first = client.GetProfilesAsync();
+        await asked.Task.WaitAsync(TimeSpan.FromSeconds(60));
+        var queued = Enumerable.Range(0, 5).Select(_ => client.GetProfilesAsync(left.Token)).ToArray();
+        while (server.Requests.Count(request => request.Path != Refresh) < 6) await Task.Delay(10);
+        await Task.Delay(100);
+        left.Cancel();
+        foreach (var call in queued) await Assert.ThrowsAnyAsync<OperationCanceledException>(() => call.WaitAsync(TimeSpan.FromSeconds(60)));
+        answer.SetResult();
+
+        await Assert.ThrowsAnyAsync<ApiException>(() => first.WaitAsync(TimeSpan.FromSeconds(60)));
+        Assert.Equal(1, renewals);
     }
 }

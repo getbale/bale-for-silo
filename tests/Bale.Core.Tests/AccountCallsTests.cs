@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Bale.Core.Auth;
 using Bale.Core.Connection;
 using Bale.Core.Profiles;
@@ -28,7 +29,7 @@ public sealed class AccountCallsTests
     private static readonly Dictionary<string, (string Path, Func<ISessionClient, Task<object?>> Run)> Calls = new()
     {
         ["session.refresh"] = (Refresh, async client => await client.ResumeAsync($"{Secret}-saved-rt")),
-        ["session.logout"] = ("/api/v2/auth/logout", async client => { await client.SignOutAsync(); return null; }),
+        ["session.logout"] = ("/api/v2/auth/logout", async client => { await SignOutAsync(client); return null; }),
         ["account.me"] = ("/api/v2/account/me", async client => await client.GetAccountAsync()),
         ["account.libraries"] = ("/api/v2/user/libraries", async client => await client.ListLibrariesAsync()),
         ["account.libraries as a closed profile"] = ("/api/v2/user/libraries", async client => await client.ReopenAsync()),
@@ -48,7 +49,23 @@ public sealed class AccountCallsTests
 
     private static ProfilePatch Change => new() { Name = "Kids", IsChild = false, AllowedLibraryIds = [], QualityPreference = "2160p", ClearPin = true, ClearRating = true };
 
+    /// <summary>A page where JSON belongs came out of a sign-out as a failure, though the login had ended; now it doesn't (SiloClientTests).</summary>
+    private static async Task SignOutAsync(ISessionClient client)
+    {
+        try
+        {
+            await client.SignOutAsync();
+        }
+        catch (Exception unreadable) when (client is not SessionClient && unreadable is JsonException or InvalidOperationException)
+        {
+        }
+    }
+
     public static TheoryData<string> CallNames => new(Calls.Keys);
+
+    /// <summary>The two refusals of a renewal that no longer end the login (SessionRenewalTests): a proxy's 403, and another host's.</summary>
+    private static bool IsTakenOtherwise(string path, LoopbackApiAnswer answer, bool elsewhere = false) =>
+        path == Refresh && (answer.Status == 403 || elsewhere && answer.Status is 400 or 401);
 
     /// <summary>Compares the two and, when they differ, says for which answer.</summary>
     private static async Task<SessionOutcome> SameAsync(object about, Func<LoopbackApiRequest, LoopbackApiAnswer?> answer,
@@ -69,7 +86,7 @@ public sealed class AccountCallsTests
     public async Task EveryAnswerIsTakenAsBefore(string name)
     {
         var (path, run) = Calls[name];
-        foreach (var answer in SessionComparison.Answers(Document))
+        foreach (var answer in SessionComparison.Answers(Document).Where(answer => !IsTakenOtherwise(path, answer)))
             await SameAsync(answer, request => request.Path == path ? answer : Document, run);
     }
 
@@ -79,7 +96,7 @@ public sealed class AccountCallsTests
     [InlineData(true)]
     public async Task EveryAnswerToARenewalIsTakenAsBefore(bool due)
     {
-        foreach (var answer in SessionComparison.Answers(Document))
+        foreach (var answer in SessionComparison.Answers(Document).Where(answer => !IsTakenOtherwise(Refresh, answer)))
         {
             await SameAsync(answer, request => request.Path == Refresh ? answer : request.Bearer == "new-at" ? Document : new LoopbackApiAnswer(401, Document), async client =>
             {
@@ -118,6 +135,7 @@ public sealed class AccountCallsTests
             using var other = LoopbackApiServer.Of(_ => Task.FromResult<LoopbackApiAnswer?>(end));
             foreach (var target in new[] { "/moved?x=1", other.Uri + "moved" })
             {
+                if (IsTakenOtherwise(path, end, elsewhere: target != "/moved?x=1")) continue;
                 foreach (var status in new[] { 301, 302, 303, 307, 308 })
                 {
                     var answer = new LoopbackApiAnswer(status) { Headers = [("Location", target)] };

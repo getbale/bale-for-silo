@@ -324,26 +324,53 @@ fn a_pin_is_right_only_with_a_proof() {
     }
 }
 
-/// The renewal ends the session only on a refusal that the server meant (`SiloClient.RejectsRefresh`), so a page some
-/// other machine put under its number is told apart.
+/// The renewal ends the session only on a refusal that the server meant (`SiloClient.RejectsRefresh`), so what some other
+/// machine put under its number is told apart.
 #[test]
-fn a_page_instead_of_a_problem_is_no_refusal_of_the_login() {
+fn only_the_servers_own_refusal_ends_the_login() {
+    let blocked = r#"{ "title": "Blocked" }"#;
     for (status, content_type, body, unreadable) in [
         (400, "application/problem+json", "{}", false),
         (401, "application/json", "", false),
         (400, "text/html", "<html>", true),
         (401, "text/html", "<html>", true),
         (401, "application/json", "{", true),
-        // openapi.json knows no 403 of the renewal, so nobody looks at its body.
-        (403, "text/html", "<html>", false),
+        // The server never says 403 to a renewal; a proxy that blocks the request does.
+        (403, "text/html", "<html>", true),
+        (403, "application/json", "", true),
+        (403, "application/json", "{}", true),
+        (403, "application/problem+json", blocked, false),
     ] {
         let server = TestServer::start(move |_| reply(status, content_type, body));
-        match call("session.refresh", &server.base) {
-            Err(ApiError::Refused(refusal)) => {
-                assert_eq!((refusal.status, refusal.unreadable), (status, unreadable));
-            }
-            _ => panic!("{status} {body}"),
-        }
+        assert_eq!(
+            refused_renewal(&server.base),
+            (status, unreadable),
+            "{body}"
+        );
+    }
+}
+
+/// Another host, where a renewal was sent on to, knows nothing about this login.
+#[test]
+fn another_hosts_refusal_does_not_end_the_login() {
+    for status in [400, 401, 403] {
+        let problem = r#"{ "title": "Sign in" }"#;
+        let other = TestServer::start(move |_| reply(status, "application/problem+json", problem));
+        let target = format!("{}/login", other.base);
+        let server = TestServer::start(move |_| Reply::Full {
+            status: 302,
+            headers: vec![("location".into(), target.clone())],
+            body: Vec::new(),
+        });
+        assert_eq!(refused_renewal(&server.base), (status, true));
+    }
+}
+
+/// The status of a renewal's refusal, and whether it is somebody else's.
+fn refused_renewal(server: &str) -> (u16, bool) {
+    match call("session.refresh", server) {
+        Err(ApiError::Refused(refusal)) => (refusal.status, refusal.unreadable),
+        _ => panic!("not refused"),
     }
 }
 

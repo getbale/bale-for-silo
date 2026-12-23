@@ -1,6 +1,6 @@
 //! An answer as the generated client (Kiota) takes it. The account's calls keep to that exactly, because it decides who is
 //! signed out: `SiloClient` ends the session when its renewal is refused with 400, 401 or 403, but not when a proxy
-//! answers with a page of its own under one of the first two numbers.
+//! answers with a page of its own (`session::refresh` is stricter there than the generated client was).
 
 use serde::de::DeserializeOwned;
 use serde_json::Value;

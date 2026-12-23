@@ -75,7 +75,8 @@ pub struct Refusal {
     pub status: u16,
     /// The server itself said 401. Another host's 401, after a redirect, says nothing about this login.
     pub login_rejected: bool,
-    /// It should have been a problem document, but can't be read. Only the account's calls say so (account_calls/answer.rs).
+    /// It should have been a problem document, but can't be read, or a renewal's refusal isn't the server's own. Only the
+    /// account's calls say so (account_calls/answer.rs and session.rs).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub unreadable: bool,
     #[serde(flatten)]
