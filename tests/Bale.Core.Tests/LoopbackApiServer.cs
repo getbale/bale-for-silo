@@ -43,6 +43,9 @@ internal sealed class LoopbackApiServer : IDisposable
     /// <summary>The header lines an answer has besides its own.</summary>
     public Func<LoopbackApiRequest, string[]>? Headers { get; init; }
 
+    /// <summary>The content type of an answer that isn't the JSON of a Silo server; null: it is.</summary>
+    public Func<LoopbackApiRequest, string?>? Type { get; init; }
+
     /// <summary>Whether the connection ends after a request instead of answering it.</summary>
     public Func<LoopbackApiRequest, bool>? Drops { get; init; }
 
@@ -92,7 +95,7 @@ internal sealed class LoopbackApiServer : IDisposable
                         return;
                     }
                     var json = Encoding.UTF8.GetBytes(answer.Json);
-                    var type = answer.Status >= 400 ? "application/problem+json" : "application/json";
+                    var type = Type?.Invoke(request) ?? (answer.Status >= 400 ? "application/problem+json" : "application/json");
                     string[] head = [$"HTTP/1.1 {answer.Status} Test", $"Content-Type: {type}", $"Content-Length: {json.Length}",
                         .. Headers?.Invoke(request) ?? []];
                     await stream.WriteAsync(Encoding.ASCII.GetBytes(string.Join("\r\n", head) + "\r\n\r\n"), _stop.Token);

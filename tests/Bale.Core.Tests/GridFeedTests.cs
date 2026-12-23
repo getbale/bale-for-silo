@@ -68,7 +68,7 @@ public sealed partial class GridFeedTests
     }
 
     /// <summary>What a server was asked, in order; a body as its JSON, members in their order.</summary>
-    private static string[] Asked(IEnumerable<LoopbackApiRequest> requests) => requests.Select(request =>
+    internal static string[] Asked(IEnumerable<LoopbackApiRequest> requests) => requests.Select(request =>
         $"{request.Method} {request.Path} {string.Join(' ', request.Parameters.Order(StringComparer.Ordinal))} "
         + (request.Body.Length == 0 ? "" : JsonNode.Parse(request.Body)!.ToJsonString())).ToArray();
 
