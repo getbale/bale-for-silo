@@ -56,7 +56,7 @@ public class BrowseFocusTests
 
     [Fact]
     public void EmptyRowsAndDuplicateCardsUseTheRenderedCoordinateSpace() =>
-        Assert.Equal((0, 1), Focus(new("recent", "m2", 0, 1), Row("empty"), Row("recent", "m1", "m1", "m2")));
+        Assert.Equal((0, 2), Focus(new("recent", "m2", 0, 1), Row("empty"), Row("recent", "m1", "m1", "m2")));
 
     [Fact]
     public void ExploreAllRemainsTheTargetWhenTheRowChangesLength()

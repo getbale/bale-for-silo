@@ -9,7 +9,7 @@ internal readonly record struct BrowseReturnPosition(int SectionIndex, int ItemI
 /// <summary>TvSkylineSectionFeed.kt: resolve against rendered rows, by identity before index.</summary>
 internal static class BrowseFocus
 {
-    // TvMediaRow.kt includes Explore all as a focusable slot after the deduplicated media cards.
+    // TvMediaRow.kt includes Explore all as a focusable slot after the media cards.
     public const string ExploreAllKey = "\0explore-all";
 
     /// <summary>
@@ -33,12 +33,14 @@ internal static class BrowseFocus
         var sameSection = sectionIndex >= 0;
         if (!sameSection) sectionIndex = Math.Clamp(target.SectionIndex, 0, visible.Count - 1);
         var section = visible[sectionIndex];
-        var keys = section.Cards.Select(card => CardKey(section, card)).Distinct(StringComparer.Ordinal).ToList();
+        // Changed after the port, with the Rust rule: the XAML rail dropped a row's repeated titles, the Rust page draws them
+        // all, so each counts and the remembered place wins between two of the same.
+        var keys = section.Cards.Select(card => CardKey(section, card)).ToList();
         if (section.OffersExploreAll) keys.Add(ExploreAllKey);
 
         // Home rows overlap. Never follow a removed section's title into a copy in another row.
-        var itemIndex = sameSection ? keys.IndexOf(target.ItemId) : -1;
-        if (itemIndex < 0) itemIndex = Math.Clamp(target.ItemIndex, 0, keys.Count - 1);
-        return new(sectionIndex, itemIndex);
+        var remembered = Math.Clamp(target.ItemIndex, 0, keys.Count - 1);
+        var itemIndex = !sameSection || keys[remembered] == target.ItemId ? remembered : keys.IndexOf(target.ItemId);
+        return new(sectionIndex, itemIndex < 0 ? remembered : itemIndex);
     }
 }
