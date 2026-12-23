@@ -88,12 +88,13 @@ public sealed partial class RustDetailPage
         _opening = true;
         try
         {
+            var headStart = Session.Client is { } client ? PlayerRequest.BeginStart(client) : null;
             var playable = await page.ReadToPlayAsync(id);
             if (!ReferenceEquals(page, _page) || playable.PlaysEpisodes) return;
             if (numberEnd is { } end) playable = playable with { EpisodeNumberEnd = end };
             var picks = _entry.Picks.For(playable);
             var request = new PlayerRequest(playable, LaunchSelection(playable, picks, _entry.Picks.PendingAudioChoiceFor(playable)),
-                start ?? PlayLabel.StartOverrideFor(playable, picks), SuppressResumeRewind: exactStart);
+                start ?? PlayLabel.StartOverrideFor(playable, picks), SuppressResumeRewind: exactStart) { HeadStart = headStart };
             _entry.Starts(id);
             Frame.Navigate(typeof(PlayerPage), request);
         }
@@ -130,13 +131,14 @@ public sealed partial class RustDetailPage
             switch (action)
             {
                 case ExtraPlayback extra:
+                    var headStart = PlayerRequest.BeginStart(client);
                     var playable = await client.Detail.GetAsync(extra.ContentId);
                     if (!ReferenceEquals(page, _page)) return;
                     if (TrailerLaunch.Selection(playable, extra) is { } selection)
                     {
                         _entry.Starts(extra.ContentId);
                         Frame.Navigate(typeof(PlayerPage), new PlayerRequest(playable, LaunchSelection(playable, selection, pendingAudio: null),
-                            TrailerLaunch.StartPosition));
+                            TrailerLaunch.StartPosition) { HeadStart = headStart });
                     }
                     else Toasts.Show(CardPlayback.LoadFailed);
                     break;

@@ -18,11 +18,12 @@ internal static class CardPlayback
     public static async Task<PlayerRequest?> RequestAsync(SiloClient client, MediaCard card)
     {
         var target = CardMenu.PlayTarget(card);
+        var headStart = PlayerRequest.BeginStart(client);
         // Detail reads are cached for five minutes, and the player resumes from this leaf's saved position: read it fresh.
         client.Detail.Forget(target);
         var detail = await client.Detail.GetAsync(target);
         if (detail.PlaysEpisodes) return null;
-        return new PlayerRequest(detail, await AutoSelectionAsync(client, detail));
+        return new PlayerRequest(detail, await AutoSelectionAsync(client, detail)) { HeadStart = headStart };
     }
 
     /// <summary>

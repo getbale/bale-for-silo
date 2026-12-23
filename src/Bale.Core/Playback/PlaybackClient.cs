@@ -80,13 +80,12 @@ public sealed partial class PlaybackClient
     /// Sends the first request of a start now, before the player knows the rest of it. <see cref="StartAsync(PlaybackStartRequestV3,
     /// IPlaybackInstallationId, PlaybackHeadStart?, CancellationToken)"/> takes what comes of it. Never fails.
     /// </summary>
-    /// <param name="calledOff">Ends the request when the start won't happen.</param>
-    public PlaybackHeadStart BeginStart(CancellationToken calledOff)
+    public PlaybackHeadStart BeginStart()
     {
         PlaybackRequestScope? scope = null;
         try { scope = _captureScope(); }
         catch (InvalidOperationException) { /* Nobody is signed in: the start itself says so. */ }
-        return new(this, scope, calledOff);
+        return new(this, scope);
     }
 
     /// <summary>What the server offers: <paramref name="headStart"/>'s answer, or asked for now when that doesn't count.</summary>

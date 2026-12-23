@@ -204,6 +204,7 @@ public sealed partial class PlayerPage
         try
         {
             Log.Info("player: up next advance");
+            var headStart = PlayerRequest.BeginStart(attempt.Client);
             // A track picked during this episode is being saved as the series' preference: let the write land first, so the
             // next episode's detail and start answer with it (tvOS settlePendingWrites; the server resolves an omitted audio
             // track from the saved preference).
@@ -219,7 +220,7 @@ public sealed partial class PlayerPage
             HideUpNext();
             await ShutdownAsync();
             if (!ReferenceEquals(frame?.Content, this)) return;
-            if (frame.Navigate(typeof(PlayerPage), new PlayerRequest(detail, selection)) && frame.BackStack.Count > 0)
+            if (frame.Navigate(typeof(PlayerPage), new PlayerRequest(detail, selection) { HeadStart = headStart }) && frame.BackStack.Count > 0)
                 frame.BackStack.RemoveAt(frame.BackStack.Count - 1);
         }
         catch (Exception ex)

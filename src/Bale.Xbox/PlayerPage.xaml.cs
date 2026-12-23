@@ -271,7 +271,6 @@ public sealed partial class PlayerPage : Page, IBackHandler
                     return;
                 }
 #endif
-                WarmConnections(client);
                 var services = attempt.Services = await PrepareStartAsync(client, headStart);
                 ct.ThrowIfCancellationRequested();
                 // TvVideoPlaybackStarter.kt uses the leaf's user-data position. ResumeSeconds is

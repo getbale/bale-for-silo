@@ -53,7 +53,7 @@ public sealed class PlaybackHeadStartTests
         using var server = Server();
         using var client = Create(server);
 
-        var headStart = client.Playback.BeginStart(default);
+        var headStart = client.Playback.BeginStart();
         // Before the rest of the start is known.
         await HasBeenAskedAsync(server, 1);
         // The session's services take the installation from it, on the first play.
@@ -82,7 +82,7 @@ public sealed class PlaybackHeadStartTests
             client.Playback.Speed.EstimatesEnabled = true;
             client.Playback.Speed.Update(null, new() { Probe = new(48_000, false, DateTimeOffset.UtcNow.AddHours(-1), "wifi") });
 
-            await StartAsync(client, early ? client.Playback.BeginStart(default) : null);
+            await StartAsync(client, early ? client.Playback.BeginStart() : null);
 
             requests.Add([.. server.Requests.Select(request => string.Join('\n', request.Headers
                 .Where(header => !header.Key.Equals("Host", StringComparison.OrdinalIgnoreCase)).Select(header => $"{header.Key}: {header.Value}")
@@ -105,7 +105,7 @@ public sealed class PlaybackHeadStartTests
         });
         using var client = Create(server);
 
-        var start = StartAsync(client, client.Playback.BeginStart(default));
+        var start = StartAsync(client, client.Playback.BeginStart());
         await Task.WhenAny(start, Task.Delay(200));
         Assert.False(start.IsCompleted);
         Assert.Equal([Read], Asked(server));
@@ -130,7 +130,7 @@ public sealed class PlaybackHeadStartTests
             using var server = Server(read => read <= times ? failure : Capabilities);
             using var client = Create(server);
 
-            var decision = await StartAsync(client, client.Playback.BeginStart(default));
+            var decision = await StartAsync(client, client.Playback.BeginStart());
 
             Assert.Equal("session", decision.SessionId);
             Assert.Equal([.. Enumerable.Repeat(Read, times + 1), Post], Asked(server));
@@ -144,7 +144,7 @@ public sealed class PlaybackHeadStartTests
         using var server = Server(read => read == 1 ? new(500, """{"title":"First"}""") : new(403, """{"title":"Second"}"""));
         using var client = Create(server);
 
-        var error = await Assert.ThrowsAsync<Problem>(() => StartAsync(client, client.Playback.BeginStart(default)));
+        var error = await Assert.ThrowsAsync<Problem>(() => StartAsync(client, client.Playback.BeginStart()));
 
         Assert.Equal("Second", error.Title);
         Assert.Equal([Read, Read], Asked(server));
@@ -167,7 +167,7 @@ public sealed class PlaybackHeadStartTests
         });
         using var client = Create(server);
 
-        var headStart = client.Playback.BeginStart(default);
+        var headStart = client.Playback.BeginStart();
         if (answered) await client.Playback.GetCapabilitiesAsync(headStart);
         else await HasBeenAskedAsync(server, 1);
         client.UseProfile("other");
@@ -189,7 +189,7 @@ public sealed class PlaybackHeadStartTests
         using var left = Create(before);
         using var client = Create(server);
 
-        await StartAsync(client, left.Playback.BeginStart(default));
+        await StartAsync(client, left.Playback.BeginStart());
 
         Assert.Equal([Read, Post], Asked(server));
         Assert.False(client.Playback.LastStart!.Early);
@@ -203,7 +203,7 @@ public sealed class PlaybackHeadStartTests
         var clock = new ManualClock();
         using var server = Server();
         using var client = Create(server, clock);
-        var headStart = client.Playback.BeginStart(default);
+        var headStart = client.Playback.BeginStart();
         await client.Playback.GetCapabilitiesAsync(headStart);
 
         clock.Advance(seconds);
@@ -219,7 +219,7 @@ public sealed class PlaybackHeadStartTests
         var clock = new ManualClock();
         using var server = Server(read => read == 1 ? (LoopbackApiAnswer?)null : Capabilities);
         using var client = Create(server, clock);
-        var headStart = client.Playback.BeginStart(default);
+        var headStart = client.Playback.BeginStart();
         await HasBeenAskedAsync(server, 1);
 
         clock.Advance(30);
@@ -237,14 +237,13 @@ public sealed class PlaybackHeadStartTests
     {
         using var server = Server(_ => answer switch { 200 => Capabilities, 503 => Busy, _ => null });
         using var client = Create(server);
-        using var leaving = new CancellationTokenSource();
-        var headStart = client.Playback.BeginStart(leaving.Token);
+        var headStart = client.Playback.BeginStart();
         await HasBeenAskedAsync(server, 1);
         // The session's services wait for the answer without a token of their own.
         var services = client.Playback.GetCapabilitiesAsync(headStart);
         if (answer == 200) await services;
 
-        leaving.Cancel();
+        headStart.CallOff();
 
         if (answer != 200) await Assert.ThrowsAnyAsync<OperationCanceledException>(() => services);
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => client.Playback.GetCapabilitiesAsync(headStart));
@@ -260,7 +259,7 @@ public sealed class PlaybackHeadStartTests
         using var server = Server(_ => (LoopbackApiAnswer?)null);
         using var client = Create(server);
         using var attempt = new CancellationTokenSource();
-        var start = StartAsync(client, client.Playback.BeginStart(default), cancellationToken: attempt.Token);
+        var start = StartAsync(client, client.Playback.BeginStart(), cancellationToken: attempt.Token);
 
         attempt.Cancel();
 
@@ -274,7 +273,7 @@ public sealed class PlaybackHeadStartTests
         using var server = Server();
         using var client = new SiloClient(server.Uri, Identity);
 
-        var headStart = client.Playback.BeginStart(default);
+        var headStart = client.Playback.BeginStart();
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => StartAsync(client, headStart));
         Assert.Empty(server.Requests);
@@ -296,7 +295,7 @@ public sealed class PlaybackHeadStartTests
         });
         using var client = Create(server, clock);
 
-        await StartAsync(client, client.Playback.BeginStart(default));
+        await StartAsync(client, client.Playback.BeginStart());
 
         Assert.Equal(line, client.Playback.LastStart!.ToString());
     }
@@ -326,7 +325,7 @@ public sealed class PlaybackHeadStartTests
         var page = Source("PlayerPage.xaml.cs");
         InOrder(Section(page, "private async Task StartAttemptAsync()", "private async Task AttachSessionAsync("),
             "var headStart = BeginHeadStart();", "await _lifecycle.WaitAsync();", "await StopAttemptAsync();", "_room = MakeRoomAsync();",
-            "WarmConnections(client);", "await PrepareStartAsync(client, headStart);",
+            "await PrepareStartAsync(client, headStart);",
             "await DetectClaimsAsync(attempt);", "await client.Playback.StartAsync(start, services.Installation, headStart, ct);",
             "PlaybackMessages.ValidatePlayable(decision)", "Log.Info($\"player: admitted | {client.Playback.LastStart}\");",
             "await AttachSessionAsync(attempt);", "OpenStreamEarly(attempt, playerStart);", "await MountPlanAsync(attempt, playerStart,",
@@ -340,14 +339,23 @@ public sealed class PlaybackHeadStartTests
             "if (!_active || _leaving || _suspended || _request is not { } request) return null;",
             "if (request.DebugUrl is not null) return null;",
             "if (Session.Client is not { IsSignedIn: true, ProfileId: not null } client) return null;",
-            "return client.Playback.BeginStart(_headStart.Token);");
-        Assert.Contains("_headStart?.Cancel();", headStart);
+            "_headStart = request.HeadStart ?? PlayerRequest.BeginStart(client);", "_request = request with { HeadStart = null };");
+        Assert.Contains("_headStart?.CallOff();", headStart);
         Assert.Contains("await PlaybackSessions.PrepareAsync(client, headStart);", headStart);
         Assert.Contains("await client.Playback.GetCapabilitiesAsync(headStart);", Source("Services/PlaybackSessions.cs"));
         // The first start, a retry and a renewed session are this method; the next episode opens a new player.
         Assert.Equal(1, page.Split("new Attempt(request, client)").Length - 1);
         Assert.Equal(2, page.Split("await StartAttemptAsync();").Length - 1);
         Assert.Contains("await StartAttemptAsync();", Source("PlayerPage.SessionRenewal.cs"));
+
+        // Whoever opens the player asks before it reads the title.
+        InOrder(Section(Source("RustDetailPage.Open.cs"), "private async Task PlayAsync(", "private PlaybackSelection LaunchSelection("),
+            "PlayerRequest.BeginStart(client)", "await page.ReadToPlayAsync(id);", "{ HeadStart = headStart };", "Frame.Navigate(typeof(PlayerPage), request);");
+        InOrder(Section(Source("RustDetailPage.Open.cs"), "case ExtraPlayback extra:", "case TrailerLink link:"),
+            "PlayerRequest.BeginStart(client);", "await client.Detail.GetAsync(", "{ HeadStart = headStart }");
+        InOrder(Source("Services/CardPlayback.cs"), "PlayerRequest.BeginStart(client);", "await client.Detail.GetAsync(target);", "{ HeadStart = headStart };");
+        InOrder(Section(Source("PlayerPage.UpNext.cs"), "private async Task AdvanceToNextAsync()", "catch (Exception ex)"),
+            "PlayerRequest.BeginStart(attempt.Client);", "await attempt.Client.Detail.GetAsync(next.ContentId);", "{ HeadStart = headStart }");
 
         // Only what needs the menus' room waits for the page's fade: a mount, and the error screen.
         InOrder(Section(headStart, "private async Task MakeRoomAsync()", "private PlaybackHeadStart? BeginHeadStart()"),

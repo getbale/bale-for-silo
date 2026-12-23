@@ -5,9 +5,9 @@ namespace Bale.Core.Playback;
 
 /// <summary>
 /// The first request of a start, sent before the rest of the start is known (<see cref="PlaybackClient.BeginStart"/>): what the
-/// server offers this viewer. Nothing the player does until its start changes that answer, neither the page's fade nor the last
-/// play's stop or memory, so it needn't wait for them. The answer counts for the viewer who asked, and not for long. A read that
-/// fails is nobody's failure: the start asks again, and that answer counts.
+/// server offers this viewer. Nothing that happens until the start changes that answer, neither the title's read nor the player's
+/// fade nor the last play's stop, so it needn't wait for them. The answer counts for the viewer who asked, and not for long. A
+/// read that fails is nobody's failure: the start asks again, and that answer counts.
 /// </summary>
 public sealed class PlaybackHeadStart
 {
@@ -16,19 +16,21 @@ public sealed class PlaybackHeadStart
 
     private readonly PlaybackClient _client;
     private readonly ProfileRequestOption? _viewer;
-    private readonly CancellationToken _calledOff;
+    private readonly CancellationTokenSource _calledOff = new();
     private readonly long _asked;
     private readonly Task<ServerPlaybackCapabilities?> _answer;
 
     /// <param name="scope">Who starts. Without a viewer nothing is asked.</param>
-    internal PlaybackHeadStart(PlaybackClient client, PlaybackRequestScope? scope, CancellationToken calledOff)
+    internal PlaybackHeadStart(PlaybackClient client, PlaybackRequestScope? scope)
     {
         _client = client;
         _viewer = scope?.Request;
-        _calledOff = calledOff;
         _asked = client.Time.GetTimestamp();
         _answer = scope is null ? Task.FromResult<ServerPlaybackCapabilities?>(null) : ReadAsync(scope);
     }
+
+    /// <summary>The start won't happen: the request ends, and nothing is asked for it any more.</summary>
+    public void CallOff() => _calledOff.Cancel();
 
     /// <summary>How long the server took to answer.</summary>
     internal TimeSpan Took { get; private set; }
@@ -41,10 +43,10 @@ public sealed class PlaybackHeadStart
     /// <exception cref="OperationCanceledException">The start was called off: nothing is asked for it anymore.</exception>
     internal async Task<ServerPlaybackCapabilities?> AnswerAsync(PlaybackClient client, CancellationToken cancellationToken)
     {
-        _calledOff.ThrowIfCancellationRequested();
+        _calledOff.Token.ThrowIfCancellationRequested();
         if (client != _client || _viewer is not { IsCurrent: true } || client.Time.GetElapsedTime(_asked) >= Lifetime) return null;
         var answer = await _answer.WaitAsync(cancellationToken).ConfigureAwait(false);
-        _calledOff.ThrowIfCancellationRequested();
+        _calledOff.Token.ThrowIfCancellationRequested();
         return answer;
     }
 
@@ -53,7 +55,7 @@ public sealed class PlaybackHeadStart
     {
         try
         {
-            var capabilities = await _client.GetCapabilitiesAsync(scope, _calledOff).ConfigureAwait(false);
+            var capabilities = await _client.GetCapabilitiesAsync(scope, _calledOff.Token).ConfigureAwait(false);
             Took = _client.Time.GetElapsedTime(_asked);
             return capabilities;
         }

@@ -7,26 +7,15 @@ using Bale.Xbox.Services;
 namespace Bale.Xbox;
 
 /// <summary>
-/// A start asks the server while the player still fades in. Its first request goes out before anything else is known
-/// (<see cref="PlaybackHeadStart"/>): what the server answers depends on nothing the player does until its start. Only a mount
-/// has to wait for the fade, because it needs the room the menus take.
+/// A start asks the server while the player still fades in. Its first request goes out before anything else is known, at the key
+/// press where the page before asked already (<see cref="PlayerRequest.BeginStart"/>). Only a mount has to wait for the fade,
+/// because it needs the room the menus take.
 /// </summary>
 public sealed partial class PlayerPage
 {
-    private CancellationTokenSource? _headStart;
+    private PlaybackHeadStart? _headStart;
     /// <summary>The current start's <see cref="MakeRoomAsync"/>: neither a mount nor an error screen comes before it is through.</summary>
     private Task _room = Task.CompletedTask;
-
-    /// <summary>
-    /// Opening a film sends up to three requests at once (range_stream.rs). Each saves the time a new connection takes, two to
-    /// four trips to the server and back.
-    /// </summary>
-    private const int WarmedConnections = 3;
-
-    private static void WarmConnections(SiloClient client)
-    {
-        for (var i = 0; i < WarmedConnections; i++) RustTransport.WarmConnection(client.Server);
-    }
 
     /// <summary>Waits until the player covers the page before it, and frees what the menus and the last play hold.</summary>
     private async Task MakeRoomAsync()
@@ -53,15 +42,16 @@ public sealed partial class PlayerPage
         if (request.DebugUrl is not null) return null;
 #endif
         if (Session.Client is not { IsSignedIn: true, ProfileId: not null } client) return null;
-        _headStart = new CancellationTokenSource();
-        return client.Playback.BeginStart(_headStart.Token);
+        _headStart = request.HeadStart ?? PlayerRequest.BeginStart(client);
+        // A retry asks anew.
+        _request = request with { HeadStart = null };
+        return _headStart;
     }
 
     /// <summary>The attempt is started, failed or called off. Every way out of it ends here, so that nothing is asked for it afterwards.</summary>
     private void EndHeadStart()
     {
-        _headStart?.Cancel();
-        _headStart?.Dispose();
+        _headStart?.CallOff();
         _headStart = null;
     }
 
