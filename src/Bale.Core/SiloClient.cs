@@ -48,8 +48,6 @@ public sealed partial class SiloClient : IDisposable
         Browse = new BrowseFeed(_connection.Api, server)
         {
             ActiveProfileId = () => ProfileId,
-            Settings = Settings,
-            CalendarArtworkCache = () => CalendarArtwork,
         };
         Landing = new LandingFeed(_native, Settings);
         CalendarArtwork = CreateCalendarArtwork();

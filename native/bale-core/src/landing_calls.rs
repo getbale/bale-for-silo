@@ -1,12 +1,12 @@
 //! The reads of the landing pages (Home, a library's Recommended, For You) as calls of `abi_api.rs`: the requests, and
-//! the finished page from their answers (`BrowseFeed.LoadHomeAsync`, `LoadForYouAsync`).
+//! the finished page from their answers (in C#: `LandingLoaderReference`).
 //!
 //! Every answer has a digest of all the page was built from. The caller sends the digest of the page on screen, and a
 //! read that finds the same again builds no cards.
 
 mod library;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::panic::resume_unwind;
 use std::sync::{Mutex, PoisonError};
@@ -110,7 +110,6 @@ pub fn home(
             media_scope: None,
             show_title_art,
             episode_images,
-            logos: HashMap::new(),
             shown_library_ids,
         };
         Ok(rows::from_sections(sections, &options))

@@ -11,7 +11,7 @@ pub mod layout;
 pub mod seasons;
 
 pub use artwork::ArtworkWindow;
-pub use focus::{FocusMemory, FocusMemoryItem, FocusPosition, Id, ReturnPosition, ReturnTarget};
+pub use focus::{FocusMemory, FocusMemoryItem, FocusPosition, Id};
 pub use layout::SlotLayout;
 
 /// .NET's `Math.Max` for doubles: NaN wins, unlike `f64::max`.

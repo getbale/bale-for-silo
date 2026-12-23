@@ -1,8 +1,8 @@
-//! A library's Recommended (`BrowseFeed.LoadLibraryRecommendedAsync`; TvLibraryDetailViewModel.kt,
+//! A library's Recommended (TvLibraryDetailViewModel.kt,
 //! LibraryMediaScope.kt): its sections without the featured ones. On a Movies- or Series-scoped page a row that the
 //! scope leaves short is refilled from the catalog.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::panic::resume_unwind;
 use std::sync::{Mutex, PoisonError};
@@ -90,7 +90,6 @@ pub fn library(
             media_scope: arguments.media_scope.clone(),
             show_title_art: true,
             episode_images: EpisodeImages::Unknown,
-            logos: HashMap::new(),
             shown_library_ids: None,
         };
         let rows = rows::from_sections(sections, &options);

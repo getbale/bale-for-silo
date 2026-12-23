@@ -102,7 +102,7 @@ public sealed class LibraryBrowseFeed(SiloApiClient api, BrowseFeed browse)
             // screens/library/TvLibraryCollectionDetailViewModel.kt uses visibleOnTv: keep audiobook
             // members even in an unscoped personal collection, but never show ebook-only members.
             var cards = items.Where(item => BrowseFeed.IsVisibleTvType(item.Type, query.MediaType == "audiobook" || query.CollectionId is not null))
-                .Select(item => browse.ToCard(item, CardShape.Poster)).ToList();
+                .Select(item => browse.ToCard(item)).ToList();
             if (cards.Count == 0 && next is not null)
             {
                 // An all-hidden page cannot trigger its own load-more. Never advance by a visible count.

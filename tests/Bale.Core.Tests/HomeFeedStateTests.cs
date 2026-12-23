@@ -13,7 +13,7 @@ public class HomeFeedStateTests
         JsonSerializer.SerializeToUtf8Bytes(new
         {
             sections = rows.Select(row => new { id = row.Id, items = Enumerable.Range(0, row.Cards).Select(card => new { content_id = $"{row.Id}-{card}" }) }),
-        }), new("https://silo.example", null, true, "show", new Dictionary<string, string>(), null)), incomplete: false, digest: "read");
+        }), new("https://silo.example", null, true, "show", null)), incomplete: false, digest: "read");
 
     private static HomeFeedState Loaded(params string[] rows)
     {

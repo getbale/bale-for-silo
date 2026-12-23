@@ -208,10 +208,9 @@ public sealed unsafe class BaleCoreBuffer : SafeHandleZeroOrMinusOneIsInvalid
 
 /// <param name="LibraryId">Null on Home.</param>
 /// <param name="EpisodeImages">See <see cref="EpisodeImagesName"/>.</param>
-/// <param name="Logos">Content id to logo address: the logos that are loaded already.</param>
 /// <param name="ShownLibraryIds">The libraries TV shows the profile; null while unknown, which holds server collections back on Home.</param>
 internal sealed record PageSectionsOptions(string Server, string? LibraryId, bool ShowTitleArt, string EpisodeImages,
-    IReadOnlyDictionary<string, string> Logos, IReadOnlyCollection<string>? ShownLibraryIds)
+    IReadOnlyCollection<string>? ShownLibraryIds)
 {
     public static string EpisodeImagesName(EpisodeImagePreference preference) => preference switch
     {

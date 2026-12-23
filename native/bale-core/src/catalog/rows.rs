@@ -1,8 +1,8 @@
-//! A page's rows (`BrowseFeed.ToRowsAsync`, `ToRow`, `LoadForYouAsync`, `MediaRow`). Order and contents are the
-//! server's; a row without a card is left out.
+//! A page's rows (`MediaRow`; `LandingRowsReference` in the tests is the C# they were ported from). Order and contents
+//! are the server's; a row without a card is left out.
 
 use std::borrow::Cow;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use serde::Deserialize;
@@ -133,8 +133,6 @@ pub struct SectionsOptions {
     pub show_title_art: bool,
     #[serde(default)]
     pub episode_images: EpisodeImages,
-    #[serde(default)]
-    pub logos: HashMap<String, String>,
     /// The libraries TV shows the profile; absent while they aren't known.
     #[serde(default)]
     pub shown_library_ids: Option<HashSet<String>>,
@@ -155,7 +153,6 @@ pub fn from_sections(sections: Vec<Section>, options: &SectionsOptions) -> Vec<R
     let art_rules = WideArtRules {
         show_title_art: options.show_title_art,
         episode_images: options.episode_images,
-        logos: &options.logos,
     };
     let rows = sections.into_iter().map(|section| {
         if section.section_type.as_deref() == Some(collections::SECTION_TYPE) {
@@ -218,7 +215,7 @@ fn collection_row(section: Section, options: &SectionsOptions, resolver: &Resolv
     }
 }
 
-/// What a library's Recommended shows of its rows (`LibraryRecommendedRows.For`): none of the featured ones, and only
+/// What a library's Recommended shows of its rows (TvLibraryDetailScreen.kt): none of the featured ones, and only
 /// the scope's titles. A row of collections keeps its cards, which name no media type.
 pub fn recommended(mut rows: Vec<Row>, media_scope: Option<&str>) -> Vec<Row> {
     for row in rows.iter_mut().filter(|row| !row.is_collections()) {

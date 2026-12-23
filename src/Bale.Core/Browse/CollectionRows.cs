@@ -42,17 +42,6 @@ public static class CollectionRows
     /// <summary>A collection card's id prefix: content ids never contain it, so no title request can name a collection.</summary>
     public const string CardIdPrefix = "collection:";
 
-    public static bool IsCollectionRow(Section section) => section.SectionType == SectionType;
-
-    /// <summary>
-    /// decodeSectionV2: the cards this client can open (a known source, and a library for a server
-    /// collection), in the row's order, one per source and id.
-    /// </summary>
-    public static IReadOnlyList<SectionCollectionCard> OpenableCards(Section section) => (section.Collections ?? [])
-        .Where(IsOpenable)
-        .DistinctBy(RowKey)
-        .ToList();
-
     /// <summary>SectionCollectionCard.isOpenable.</summary>
     public static bool IsOpenable(SectionCollectionCard card) => !string.IsNullOrWhiteSpace(card.Id) && card.Source switch
     {
@@ -69,15 +58,6 @@ public static class CollectionRows
     public static string? LibraryId(SectionCollectionCard card) =>
         card.Source == SectionCollectionCard_source.Library && long.TryParse(card.LibraryId, NumberStyles.None, CultureInfo.InvariantCulture, out var id) && id > 0
             ? id.ToString(CultureInfo.InvariantCulture) : null;
-
-    /// <summary>
-    /// TvHomeSections.withTvShownCollections: Home keeps a server collection only when its library is one TV
-    /// shows the profile (never an ebook library); null means not known yet, which holds every server card
-    /// back. Personal collections always stay. A row left with no cards is dropped.
-    /// </summary>
-    public static IReadOnlyList<SectionCollectionCard> ShownOnHome(IReadOnlyList<SectionCollectionCard> cards, IReadOnlySet<string>? shownLibraryIds) =>
-        cards.Where(card => card.Source == SectionCollectionCard_source.User
-            || (shownLibraryIds is not null && LibraryId(card) is { } library && shownLibraryIds.Contains(library))).ToList();
 
     /// <summary>
     /// TvCollectionRow.kt: the card's one caption line, "by Name" for another profile's shared collection,
@@ -110,20 +90,7 @@ public static class CollectionRows
         };
     }
 
-    /// <summary>
-    /// A row of collections as a Skyline poster rail: every card (never capped to the 20-card row limit), no
-    /// Explore all, and never the hero, so a featured flag is ignored (TvLibraryDetailViewModel.kt).
-    /// </summary>
-    public static MediaRow ToRow(Section section, IReadOnlyList<SectionCollectionCard> cards, Func<string?, Uri?> resolve,
-        bool showCounts, CollectionOwners owners) =>
-        new(section.Id ?? string.Empty, section.Title ?? string.Empty, SectionType, false, CardShape.Poster,
-            cards.Select(card => ToCard(card, resolve, showCounts, owners)).ToList());
-
     /// <summary>Whether any card is another profile's collection, so naming makers needs the profile list.</summary>
-    public static bool NeedsOwners(IEnumerable<Section> sections, string? activeProfileId) =>
-        NeedsOwners(sections.Where(IsCollectionRow).SelectMany(OpenableCards), activeProfileId);
-
-    /// <inheritdoc cref="NeedsOwners(IEnumerable{Section}, string?)"/>
     public static bool NeedsOwners(IEnumerable<SectionCollectionCard> cards, string? activeProfileId) => activeProfileId is not null
         && cards.Any(card => card.Source == SectionCollectionCard_source.User
             && !string.IsNullOrWhiteSpace(card.CreatorProfileId) && card.CreatorProfileId != activeProfileId);

@@ -3,13 +3,14 @@ using Bale.Core.Api.Models;
 using Bale.Core.Browse;
 using Bale.Core.Connection;
 using Bale.Core.Settings;
+using Bale.Core.Tests.Reference;
 using Microsoft.Kiota.Abstractions;
 
 namespace Bale.Core.Tests;
 
 /// <summary>
-/// The landing pages' reads in Rust (native/bale-core/src/landing_calls.rs) against today's C# loaders: one server answers
-/// both, and rows, cards and requests must be the same.
+/// The landing pages' reads in Rust (native/bale-core/src/landing_calls.rs) against the C# loaders they replaced: one server
+/// answers both, and rows, cards and requests must be the same.
 /// </summary>
 public sealed partial class LandingFeedTests
 {
@@ -19,7 +20,7 @@ public sealed partial class LandingFeedTests
 
     private delegate (int Status, string Json)? Answer(LoopbackApiRequest request);
 
-    private sealed record Loaded(IReadOnlyList<MediaRow> Rows, bool Incomplete = false);
+    private sealed record Loaded(IReadOnlyList<LandingRow> Rows, bool Incomplete = false);
 
     private static SiloClient SignedIn(LoopbackApiServer server)
     {
@@ -30,10 +31,10 @@ public sealed partial class LandingFeedTests
 
     /// <summary>
     /// What a server was asked, whatever the order. The settings are left out (Rust reads them on every Home, C# only for
-    /// a progress row), and so is the profile list (only for captions, which no landing shows).
+    /// a progress row).
     /// </summary>
     private static string[] Asked(IEnumerable<LoopbackApiRequest> requests) => requests
-        .Where(request => !request.Path.StartsWith("/api/v2/settings/", StringComparison.Ordinal) && request.Path != "/api/v2/profiles")
+        .Where(request => !request.Path.StartsWith("/api/v2/settings/", StringComparison.Ordinal))
         .Select(request => $"{request.Method} {request.Path} " + string.Join(' ', Parameters(request).Order(StringComparer.Ordinal)))
         .Order(StringComparer.Ordinal).ToArray();
 
@@ -76,11 +77,11 @@ public sealed partial class LandingFeedTests
         return error;
     }
 
-    private static async Task<Loaded> HomeTodayAsync(SiloClient client) => new(await client.Browse.LoadHomeAsync(Widths));
+    private static async Task<Loaded> HomeTodayAsync(SiloClient client) => new(await LandingLoaderReference.Of(client).HomeAsync(Widths));
     private static Task<LandingRows> HomeNowAsync(SiloClient client) => client.Landing.HomeAsync(Widths);
     private static Task<LandingRows> SameHomeAsync(Answer answer) => SameAsync(answer, HomeTodayAsync, HomeNowAsync);
 
-    private static async Task<Loaded> ForYouTodayAsync(SiloClient client) => new(await client.Browse.LoadForYouAsync(Widths));
+    private static async Task<Loaded> ForYouTodayAsync(SiloClient client) => new(await LandingLoaderReference.Of(client).ForYouAsync(Widths));
     private static Task<LandingRows> ForYouNowAsync(SiloClient client) => client.Landing.ForYouAsync(Widths);
     private static Task<LandingRows> SameForYouAsync(string json) => SameAsync(_ => (200, json), ForYouTodayAsync, ForYouNowAsync);
 
@@ -255,7 +256,7 @@ public sealed partial class LandingFeedTests
         using var ended = SignedIn(rejecting);
         var error = await Assert.ThrowsAsync<Problem>(() => HomeNowAsync(ended));
         Assert.Equal((401, "Not you"), (error.ResponseStatusCode, error.Detail));
-        // Today's settings read swallows a 401; the next request then ends the session.
+        // The C# settings read swallows a 401; the next request then ends the session.
         if (!path.StartsWith("/settings/", StringComparison.Ordinal)) await SameFailureAsync(rejected, HomeTodayAsync, HomeNowAsync);
     }
 

@@ -36,8 +36,7 @@ public sealed class LandingRows : IDisposable
 
     /// <summary>A page without rows.</summary>
     public static LandingRows Empty() =>
-        new(BaleCorePage.OpenSections("{}"u8, new(string.Empty, null, true, PageSectionsOptions.EpisodeImagesName(default),
-            new Dictionary<string, string>(), null)), incomplete: false, digest: null);
+        new(BaleCorePage.OpenSections("{}"u8, new(string.Empty, null, true, PageSectionsOptions.EpisodeImagesName(default), null)), incomplete: false, digest: null);
 
     /// <summary>These rows for one more user, who disposes them too: a menu or a read that outlasts their time on screen.</summary>
     public LandingRows Hold()

@@ -196,7 +196,7 @@ impl Landing {
             .collect()
     }
 
-    /// Where focus goes: the remembered card by its row and identity, else the nearest (`RustLandingItems.Focus`).
+    /// Where focus goes: the remembered card by its row and identity, else the nearest (`rail/focus.rs`).
     fn focus(&self, target: Target) -> Option<Position> {
         let utf16 = |text: &str| text.encode_utf16().collect::<Vec<u16>>();
         let rows: Vec<focus::Row> = self
@@ -227,7 +227,7 @@ impl Landing {
         })
     }
 
-    /// What identifies the card at this place (`RustLandingItems.Target`).
+    /// What identifies the card at this place.
     fn target(&self, at: Position) -> Option<Target> {
         let row = at.row_in(&self.rows)?;
         let column = usize::try_from(at.column).ok()?;

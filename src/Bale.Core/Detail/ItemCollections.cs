@@ -149,7 +149,7 @@ public sealed record ItemCollectionsRow(string Title, IReadOnlyList<MediaCard> C
         return collections switch
         {
             ItemCollections.Preview preview => new(preview.Collection.Title ?? string.Empty,
-                preview.Items.Select(item => browse.ToCard(item, CardShape.Poster)).DistinctBy(card => card.ContentId).ToList(),
+                preview.Items.Select(item => browse.ToCard(item)).DistinctBy(card => card.ContentId).ToList(),
                 Card(preview.Collection), types),
             ItemCollections.AlsoIn alsoIn => new(AlsoInTitle, alsoIn.Cards.Select(Card).ToList(), null, types),
             _ => throw new ArgumentOutOfRangeException(nameof(collections)),

@@ -1,4 +1,4 @@
-//! The §6.7 focus-memory store (`FocusMemory`) and Browse's return resolution (`BrowseFocus.Resolve`). Ids are kept
+//! The §6.7 focus-memory store (`FocusMemory`) and Browse's return resolution (`resolve_return`). Ids are kept
 //! as UTF-16 code units, exactly as C# holds them, so every comparison is .NET's ordinal comparison.
 
 use std::collections::HashSet;

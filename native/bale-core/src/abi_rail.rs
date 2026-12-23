@@ -6,7 +6,6 @@
 //! behind a handle (`create`/`with`/`destroy` from `abi_meters`), a `Mutex`; a null handle or a caught panic
 //! returns the call's fallback (NaN, 0 or −1).
 
-use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Mutex;
 
 use serde::Serialize;
@@ -14,9 +13,7 @@ use serde::Serialize;
 use crate::abi_meters::{create, destroy, with};
 use crate::rail::focus::{self, Card, Row};
 use crate::rail::layout::{self, MeasureError, SlotMetrics};
-use crate::rail::{
-    ArtworkWindow, FocusMemory, FocusPosition, Id, ReturnPosition, ReturnTarget, SlotLayout,
-};
+use crate::rail::{ArtworkWindow, FocusMemory, FocusPosition, Id, SlotLayout};
 
 /// A UTF-16 string: `len` code units at `chars` (dangling allowed when `len` is 0). A null `chars` with `len` −1 is
 /// C#'s null.
@@ -46,16 +43,6 @@ pub struct RowsArg {
     pub explore_all: *const u8,
     pub content_ids: Utf16List,
     pub keys: Utf16List,
-}
-
-/// `BrowseReturnTarget`.
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct ReturnTargetArg {
-    pub section_id: Utf16,
-    pub item_id: Utf16,
-    pub section_index: i32,
-    pub item_index: i32,
 }
 
 // ---- reading arguments ----
@@ -138,10 +125,6 @@ unsafe fn rows(value: *const RowsArg) -> Vec<Row> {
             }
         })
         .collect()
-}
-
-fn guarded<R>(fallback: R, f: impl FnOnce() -> R) -> R {
-    catch_unwind(AssertUnwindSafe(f)).unwrap_or(fallback)
 }
 
 unsafe fn layout_at(layout: *const SlotLayout) -> Option<SlotLayout> {
@@ -373,43 +356,7 @@ pub unsafe extern "C" fn bale_core_rail_artwork_window(
     })
 }
 
-// ---- Browse's return ----
-
-/// 1 and `out` written; 0 when no row has cards (C#'s null). A null `target` is C#'s null target.
-///
-/// # Safety
-/// `rows` and `target` null or readable as documented on their types; `out` null or writable.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_core_rail_browse_resolve(
-    rows_arg: *const RowsArg,
-    target: *const ReturnTargetArg,
-    out: *mut ReturnPosition,
-) -> u8 {
-    // SAFETY: the caller passes `rows_arg` null or a RowsArg whose arrays match its counts (# Safety above); rows()
-    // checks null.
-    let rows = unsafe { rows(rows_arg) };
-    // SAFETY: the caller passes `target` null or pointing to a readable value for the length of this call (# Safety);
-    // as_ref() turns null into None.
-    let target = unsafe { target.as_ref() }.map(|t| ReturnTarget {
-        // SAFETY: the caller's Utf16 arguments point to `len` readable code units or carry len -1 for null (# Safety
-        // above); text() checks len first.
-        section_id: unsafe { text(t.section_id) }.unwrap_or_default(),
-        // SAFETY: the caller's Utf16 arguments point to `len` readable code units or carry len -1 for null (# Safety
-        // above); text() checks len first.
-        item_id: unsafe { text(t.item_id) }.unwrap_or_default(),
-        section_index: t.section_index,
-        item_index: t.item_index,
-    });
-    match guarded(None, || focus::resolve_return(&rows, target.as_ref())) {
-        Some(position) if !out.is_null() => {
-            // SAFETY: `out` was checked non-null (match guard or early return above); the caller guarantees it is
-            // writable.
-            unsafe { out.write(position) };
-            1
-        }
-        _ => 0,
-    }
-}
+// ---- rows ----
 
 /// The focusable items of the first row of `rows` (`FocusMemory.ItemCount`): cards deduplicated by key, plus
 /// Explore all. 0 without a row.

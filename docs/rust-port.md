@@ -487,6 +487,8 @@ rail control on it in Home rows.
 - **Removed later (2026-12-19)** as unused once the Rust UI (`native/bale-ui`) replaced the XAML rails: the rail
   model (`model.rs`, C# `RailModel`, the `bale_core_rail_model_*` exports) and `MenuArtworkBudget`/`MenuArtworkPlan`
   (the `bale_core_rail_artwork_capacity`/`headroom`/`plan` exports), with their tests. bale-ui keeps its own copies.
+- **Removed 2026-12-22**: the C# `BrowseFocus.Resolve` and its export `bale_core_rail_browse_resolve`. The landing's rows
+  live in Rust now ("Page data" below), and `catalog/landing.rs` calls `resolve_return` itself.
 
 #### Rail model (phase 2) (2026-12-03)
 
@@ -822,10 +824,17 @@ Calendar, which keep the C# card until their own step.
 | Step | What | State |
 |---|---|---|
 | 1 | Cards, rows, badges and the landing page's JSON in `catalog/`, behind `abi_page.rs`; compared with C# on random and hand-written answers. The app doesn't use it yet | done: `wire.rs` reads the answers, `card.rs` and `rows.rs` build the rows, `landing_json.rs` writes them with badges and heroes, `edits.rs` has the card menu's edits; C# reaches them through `BaleCorePage` |
-| 2 | API calls in Rust; Home, For You and a library's Recommended load through them; `RustLandingPage` shows a native page; the C# landing feed is deleted | under way; the request layer (`api.rs`) and the three landing reads (`landing_calls.rs`, reached through `LandingFeed`) are done and compared with today's C# loaders, the app does not use them yet |
+| 2 | API calls in Rust; Home, For You and a library's Recommended load through them; `RustLandingPage` shows a native page; the C# landing feed is deleted | done: the request layer (`api.rs`) and the three reads (`landing_calls.rs`, reached through `LandingFeed`) give the page its `LandingRows`, whose questions and edits also serve the card menu, the Home rows editor, the rav1g prewarm and the CLI; see below |
 | 3 | Grids (Explore all, Browse, History, Watchlist, Favorites, Collections), Search and Person | |
 | 4 | Detail | |
 | 5 | Calendar, Requests, Settings, profiles and sign-in; then the generated client goes | |
+
+**Step 2, what stayed and what changed.** C# keeps the page's states, the card menu, the hero's details and
+`BrowseFeed.ToCard`, which makes the poster cards of grids, Search, Person and Detail until step 3 and 4. The C# loaders,
+rows, wide-card art, dismissals and landing JSON live on in `tests/Bale.Core.Tests/Reference` (`LandingLoaderReference`,
+`LandingRowsReference`, `RustLandingItemsReference`), where the differential tests read them. Two differences: a progress
+card no longer borrows a logo Calendar had loaded, and a rollback gives every card of the title its own row's art back.
+`LandingRows` counts its holders: whoever gets rows from a read or an edit, or takes a `Hold`, disposes them once.
 
 Each step ends with the app working, measured on the console against the step before (time from the answer to the drawn
 rows, UI-thread time, managed bytes allocated).

@@ -13,8 +13,8 @@ using BrowseReturnTarget = Bale.Core.Browse.BrowseReturnTarget;
 
 namespace Bale.Core.Tests;
 
-// The landing's JSON, focus and picture addresses. RustLandingPage.xaml.cs, which this project can't reference, has the
-// glue around RustLandingItems: ShowRows, ColumnOf and Badges, and RustUi.PictureKey.
+// The landing's JSON, focus and picture addresses. The glue around RustLandingItemsReference (ShowRows, ColumnOf and
+// Badges) was RustLandingPage.xaml.cs's; RustUi.PictureKey is still there.
 public sealed partial class RustPortCatalogDifferentialTests
 {
     private const string BadgeImage = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef.webp";
@@ -32,21 +32,21 @@ public sealed partial class RustPortCatalogDifferentialTests
     }
 
     /// <summary>What ShowRows hands to bale_ui, and the picture addresses it keeps.</summary>
-    private static string ExpectedLanding(IReadOnlyList<MediaRow> media, CardOverlayPreferences? prefs, double raster,
+    private static string ExpectedLanding(IReadOnlyList<LandingRow> media, CardOverlayPreferences? prefs, double raster,
         IReadOnlyDictionary<string, PageRowFocus> remembered, Dictionary<string, Uri> pictures)
     {
         var poster = LayoutTokens.Xbox.Poster.Width;
         CardOverlayMetrics? metrics = prefs is null ? null : CardOverlayMetrics.Measure(prefs.Preset, prefs.Style, poster, false, poster, raster);
         CardOverlayMetrics? wideMetrics = prefs is null ? null
             : CardOverlayMetrics.Measure(prefs.Preset, prefs.Style, LayoutTokens.Xbox.Wide.Width, true, poster, raster);
-        var rows = media.Select(row => RustLandingItems.Row(row, card => card.IsCollection ? []
-            : Badges(card, prefs, row.Shape == CardShape.Poster ? metrics : wideMetrics))).ToList();
+        var rows = media.Select(row => RustLandingItemsReference.Row(row, card => card.IsCollection ? []
+            : Badges(card, prefs, row.Shell.Shape == CardShape.Poster ? metrics : wideMetrics))).ToList();
         for (var i = 0; i < rows.Count; i++)
         {
-            if (remembered.TryGetValue(media[i].Id, out var saved))
-                rows[i] = rows[i] with { Column = ColumnOf(media[i], saved.Key), Slot = saved.Slot };
+            if (remembered.TryGetValue(media[i].Shell.Id, out var saved))
+                rows[i] = rows[i] with { Column = ColumnOf(media[i].Row, saved.Key), Slot = saved.Slot };
         }
-        return RustLandingItems.Json(rows, metrics, prefs?.Preset ?? CardOverlayPreset.Classic, wideMetrics, url =>
+        return RustLandingItemsReference.Json(rows, metrics, prefs?.Preset ?? CardOverlayPreset.Classic, wideMetrics, url =>
         {
             if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)) return url;
             var key = ArtworkIdentity.Of(uri);
@@ -83,7 +83,7 @@ public sealed partial class RustPortCatalogDifferentialTests
     }
 
     /// <summary>The landing both sides agree on.</summary>
-    private static JsonElement AssertSameLanding(IReadOnlyList<MediaRow> expected, BaleCorePage page, Overlays? overlays, double raster = 1.5,
+    private static JsonElement AssertSameLanding(IReadOnlyList<LandingRow> expected, BaleCorePage page, Overlays? overlays, double raster = 1.5,
         IReadOnlyDictionary<string, PageRowFocus>? remembered = null)
     {
         remembered ??= new Dictionary<string, PageRowFocus>();
@@ -91,7 +91,7 @@ public sealed partial class RustPortCatalogDifferentialTests
         var expectedJson = ExpectedLanding(expected, overlays?.Preferences, raster, remembered, pictures);
 
         var languages = page.Languages();
-        Assert.Equal(expected.SelectMany(row => row.Cards).Select(card => card.OverlayValues.TryGetValue("original_language", out var value) ? value.Key : null)
+        Assert.Equal(expected.SelectMany(row => row.Cards).Select(card => card.Card.OverlayValues.TryGetValue("original_language", out var value) ? value.Key : null)
             .OfType<string>().Distinct(), languages);
         // LandingRows gives the page the same options.
         using (var rows = new LandingRows(page, incomplete: false, digest: null).Hold())
@@ -142,22 +142,23 @@ public sealed partial class RustPortCatalogDifferentialTests
         }
     }
 
-    private static void AssertSameFocus(IReadOnlyList<MediaRow> expected, BaleCorePage page, Random rng)
+    private static void AssertSameFocus(IReadOnlyList<LandingRow> landing, BaleCorePage page, Random rng)
     {
+        var expected = landing.Select(row => row.Row).ToList();
         Assert.Null(page.Focus(null));
         for (var row = -1; row <= expected.Count; row++)
         {
             var cards = row >= 0 && row < expected.Count ? expected[row].Cards.Count : 0;
             for (var column = -1; column <= cards + 1; column++)
             {
-                var target = RustLandingItems.Target(expected, row, column);
+                var target = RustLandingItemsReference.Target(expected, row, column);
                 Assert.Equal(target, page.Target(row, column));
                 if (target is null) continue;
                 // As remembered, after the row went, after the card went, and with indexes from another time.
                 foreach (var remembered in new[] { target, target with { SectionId = "gone" }, target with { ItemId = "gone" },
                     target with { SectionIndex = rng.Next(-2, 9), ItemIndex = rng.Next(-2, 30), ItemId = rng.Next(2) == 0 ? target.ItemId : "gone" } })
                 {
-                    Assert.Equal(RustLandingItems.Focus(expected, remembered),
+                    Assert.Equal(RustLandingItemsReference.Focus(expected, remembered),
                         page.Focus(remembered) is { } position ? (position.Row, position.Column) : null);
                 }
             }
@@ -165,11 +166,12 @@ public sealed partial class RustPortCatalogDifferentialTests
     }
 
     /// <summary>Where focus goes, what is preloaded and which codecs are asked for, as RustLandingPage found them in its rows.</summary>
-    private static void AssertSameAnswers(IReadOnlyList<MediaRow> expected, LandingRows rows)
+    private static void AssertSameAnswers(IReadOnlyList<LandingRow> landing, LandingRows rows)
     {
+        var expected = landing.Select(row => row.Row).ToList();
         Assert.Null(rows.Focus(null));
-        if (expected.Count > 0 && RustLandingItems.Target(expected, expected.Count - 1, 0) is { } last)
-            Assert.Equal(RustLandingItems.Focus(expected, last), rows.Focus(last));
+        if (expected.Count > 0 && RustLandingItemsReference.Target(expected, expected.Count - 1, 0) is { } last)
+            Assert.Equal(RustLandingItemsReference.Focus(expected, last), rows.Focus(last));
 
         Assert.Equal(expected.SelectMany(row => row.Cards).Select(card => card.OverlayValues.TryGetValue("video_codec", out var codec) ? codec.Label : null)
             .OfType<string>().Distinct().Order(StringComparer.Ordinal), rows.VideoCodecs());
@@ -215,10 +217,10 @@ public sealed partial class RustPortCatalogDifferentialTests
     private static Overlays RandomOverlays(CatalogAnswerGenerator answers) =>
         Overlays.Parse(answers.Overlays(BadgeImage), enabled: answers.Pick(true, true, true, true, false));
 
-    private static Dictionary<string, PageRowFocus> RandomRemembered(IReadOnlyList<MediaRow> rows, CatalogAnswerGenerator answers)
+    private static Dictionary<string, PageRowFocus> RandomRemembered(IReadOnlyList<LandingRow> rows, CatalogAnswerGenerator answers)
     {
         var remembered = new Dictionary<string, PageRowFocus> { ["gone"] = new("x", 3) };
-        foreach (var row in rows)
+        foreach (var row in rows.Select(landing => landing.Row))
         {
             if (answers.Pick(true, false)) continue;
             remembered[row.Id] = new(answers.Pick(null, "gone", BrowseFocus.ExploreAllKey, BrowseFocus.CardKey(row, answers.Pick(row.Cards.ToArray()))),
