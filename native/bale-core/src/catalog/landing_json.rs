@@ -5,6 +5,7 @@ use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
 
+use super::artwork::{Art, ArtKind};
 use super::badges::{Badge, BadgeStyle, Badges};
 use super::card::Card;
 use super::hero::Hero;
@@ -57,6 +58,9 @@ struct LandingCard<'a> {
     title: &'a str,
     name: &'a str,
     picture: Option<&'a str>,
+    /// On a wide card without a covering picture.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    art: Option<CardArt<'a>>,
     progress: Option<f64>,
     watched: bool,
     episodes_left: Option<i64>,
@@ -66,6 +70,34 @@ struct LandingCard<'a> {
     hero: Hero<'a>,
 }
 
+/// What a wide card draws of other art, by picture keys (`bale_ui`'s `card_art`).
+#[derive(Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+enum CardArt<'a> {
+    Title {
+        logo: &'a str,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        background: Option<&'a str>,
+    },
+    Poster {
+        key: &'a str,
+    },
+}
+
+impl<'a> CardArt<'a> {
+    fn of(art: &'a Art) -> Option<Self> {
+        let key = art.address.key();
+        match art.kind {
+            ArtKind::Still | ArtKind::Wide => None,
+            ArtKind::Logo => Some(Self::Title {
+                logo: key,
+                background: art.poster.as_ref().map(|poster| poster.key()),
+            }),
+            ArtKind::Poster => Some(Self::Poster { key }),
+        }
+    }
+}
+
 impl<'a> LandingCard<'a> {
     fn new(card: &'a Card, badges: Vec<Badge>) -> Self {
         Self {
@@ -73,6 +105,7 @@ impl<'a> LandingCard<'a> {
             title: &card.title,
             name: &card.title,
             picture: card.image.as_ref().map(|image| image.key()),
+            art: card.art.as_ref().and_then(CardArt::of),
             progress: card.progress.filter(|&progress| progress > 0.0),
             watched: card.played,
             episodes_left: card.episodes_left.filter(|_| !card.played),
@@ -89,6 +122,7 @@ impl<'a> LandingCard<'a> {
             title: "Explore all",
             name: "Explore all",
             picture: None,
+            art: None,
             progress: None,
             watched: false,
             episodes_left: None,

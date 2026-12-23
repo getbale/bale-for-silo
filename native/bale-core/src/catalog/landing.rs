@@ -118,7 +118,14 @@ impl Landing {
     fn pictures(&self, keys: &[String]) -> Vec<Option<&str>> {
         let addresses: HashMap<&str, &str> = self
             .cards()
-            .flat_map(|card| [&card.image, &card.logo, &card.backdrop])
+            .flat_map(|card| {
+                let (art, poster) = match &card.art {
+                    Some(art) => (Some(&art.address), art.poster.as_ref()),
+                    None => (None, None),
+                };
+                let hero = [card.logo.as_ref(), card.backdrop.as_ref()];
+                [card.image.as_ref(), art, poster].into_iter().chain(hero)
+            })
             .flatten()
             .map(|address| (address.key(), address.url()))
             .collect();

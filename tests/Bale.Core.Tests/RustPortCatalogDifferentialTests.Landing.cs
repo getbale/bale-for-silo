@@ -81,7 +81,8 @@ public sealed partial class RustPortCatalogDifferentialTests
         catch (CultureNotFoundException) { return code; }
     }
 
-    private static void AssertSameLanding(IReadOnlyList<MediaRow> expected, BaleCorePage page, Overlays? overlays, double raster = 1.5,
+    /// <summary>The landing both sides agree on.</summary>
+    private static JsonElement AssertSameLanding(IReadOnlyList<MediaRow> expected, BaleCorePage page, Overlays? overlays, double raster = 1.5,
         IReadOnlyDictionary<string, PageRowFocus>? remembered = null)
     {
         remembered ??= new Dictionary<string, PageRowFocus>();
@@ -99,7 +100,16 @@ public sealed partial class RustPortCatalogDifferentialTests
 
         var keys = pictures.Keys.Append("nowhere/x.png").ToArray();
         Assert.Equal(keys.Select(key => pictures.GetValueOrDefault(key)?.AbsoluteUri), page.Pictures(keys).Select(uri => uri?.AbsoluteUri));
+        return expectedDocument.RootElement.Clone();
     }
+
+    /// <summary>What a landing's cards draw of other art: "poster", "title" or "title with background", one per card.</summary>
+    private static IEnumerable<string> ArtKinds(JsonElement landing) =>
+        from row in landing.GetProperty("rows").EnumerateArray()
+        from card in row.GetProperty("cards").EnumerateArray()
+        where card.TryGetProperty("art", out _)
+        let art = card.GetProperty("art")
+        select art.GetProperty("kind").GetString() + (art.TryGetProperty("background", out _) ? " with background" : "");
 
     /// <summary>The same JSON value: members in any order, numbers as doubles.</summary>
     private static void AssertSameJson(JsonElement expected, JsonElement actual, string path)
@@ -171,15 +181,47 @@ public sealed partial class RustPortCatalogDifferentialTests
     {
         var rng = new Random(31000 + seed);
         var answers = new CatalogAnswerGenerator(rng);
+        var arts = new HashSet<string>();
         for (var i = 0; i < 200; i++)
         {
             var sections = RandomCase(rng, answers);
             var expected = sections.Expected();
             using var page = sections.Open();
-            AssertSameLanding(expected, page, rng.Next(8) == 0 ? null : RandomOverlays(answers), answers.Pick(1, 1.5, 2),
+            var landing = AssertSameLanding(expected, page, rng.Next(8) == 0 ? null : RandomOverlays(answers), answers.Pick(1, 1.5, 2),
                 RandomRemembered(expected, answers));
+            arts.UnionWith(ArtKinds(landing));
             AssertSameFocus(expected, page, rng);
         }
+        Assert.Equal(["poster", "title", "title with background"], arts.Order());
+    }
+
+    /// <summary>
+    /// A wide card without a covering picture carries its logo, over its poster when it has one, else its whole poster;
+    /// <paramref name="art"/> names each member's address.
+    /// </summary>
+    [Theory]
+    [InlineData("continue_watching", """ "logo_url": "/l.png?sig=1", "poster_url": "/p.jpg?sig=1" """, "title logo=/l.png?sig=1 background=/p.jpg?sig=1")]
+    [InlineData("continue_watching", """ "logo_url": "/l.png" """, "title logo=/l.png")]
+    [InlineData("continue_watching", """ "poster_url": "/p.jpg?sig=1" """, "poster key=/p.jpg?sig=1")]
+    [InlineData("continue_watching", """ "backdrop_url": "/w.jpg", "logo_url": "/l.png", "poster_url": "/p.jpg" """, null)]
+    [InlineData("continue_watching", """ "title": "M" """, null)]
+    [InlineData("genre", """ "logo_url": "/l.png" """, null)]
+    public void OnlyAWideCardWithoutACoveringPictureCarriesOtherArt(string type, string fields, string? art)
+    {
+        var sections = new SectionsCase(Section(type, """{"content_id": "m", "type": "movie",""" + fields + "}"));
+        using var page = sections.Open();
+        var card = AssertSameLanding(sections.Expected(), page, null).GetProperty("rows")[0].GetProperty("cards")[0];
+        if (art is null)
+        {
+            Assert.False(card.TryGetProperty("art", out _));
+            return;
+        }
+        Assert.Equal(JsonValueKind.Null, card.GetProperty("picture").ValueKind);
+        var parts = art.Split(' ');
+        var expected = parts.Skip(1).Select(part => part.Split('=', 2))
+            .ToDictionary(part => part[0], part => ArtworkIdentity.Of(Feed().Resolve(part[1])!));
+        expected["kind"] = parts[0];
+        Assert.Equal(expected, card.GetProperty("art").EnumerateObject().ToDictionary(member => member.Name, member => member.Value.GetString()!));
     }
 
     [Fact]

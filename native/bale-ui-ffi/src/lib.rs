@@ -138,7 +138,10 @@
 //!   page starts with its skeleton.
 //! - `bale_ui_landing_set_rows(handle, json, row, column)`: `{"badge_style": {...} | null, "rows": [{"title", "shape":
 //!   "poster" | "wide", "column": remembered card, "slot": visible slot, "cards": [...]}]}`. A card is a grid item (`id`, `title`, `name`, `picture`, `progress`,
-//!   `watched`, `episodes_left`, `badges`) with `explore` (the row's Explore all end card) and `hero`: `{"title",
+//!   `watched`, `episodes_left`, `badges`) with `explore` (the row's Explore all end card), `art` and `hero`. `art`, on a
+//!   wide card without a `picture` (absent: the card's fill): `{"kind": "title", "logo": key, "background": key or
+//!   absent}`, the logo over the background blurred, or `{"kind": "poster", "key": key}`, the whole poster over its own
+//!   edges. `hero`: `{"title",
 //!   "logo" (a picture key, or null), "backdrop" (a key, or null), "metadata": [the line's text, then with one genre
 //!   fewer each], "ratings": [{"text", "sample" (the source's longest score, or null), "fill", "ink", "outline"}],
 //!   "synopsis", "details", "credit" (the details line's first part when it is the credit, which gives way to the

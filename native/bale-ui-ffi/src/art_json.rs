@@ -1,6 +1,6 @@
 //! JSON parsers for a wide card's art. Plain Rust, tested on Linux.
 //!
-//! `art` (the Calendar's day):
+//! `art` (the Calendar's day; a landing card without a `picture`):
 //!
 //! `{"kind": "cover" | "poster", "key"}`, `{"kind": "title", "logo", "background" (or none)}` or `{"kind": "none"}`; the
 //! values are picture keys. `title_art` (Detail's episodes): `{"logo", "background" (or none)}`, an empty logo when title
@@ -21,6 +21,15 @@ pub fn parse_art(art: Option<&Value>) -> Option<CardArt> {
         },
         _ => CardArt::None,
     })
+}
+
+/// A landing card's art: its `picture`, else its `art` member. One that can't be read is no art, so that it doesn't
+/// cost the page.
+pub fn parse_landing_art(picture: Option<String>, art: Option<&Value>) -> CardArt {
+    match picture {
+        Some(key) => CardArt::Cover(key),
+        None => parse_art(art).unwrap_or_default(),
+    }
 }
 
 /// The art of a `title_art` member; nothing when it is absent or has no logo member.
@@ -64,6 +73,35 @@ mod tests {
         assert_eq!(parse(alone), Some(title(None)));
         for kind in ["cover", "poster", "title"] {
             assert_eq!(parse(json!({"kind": kind, "background": "b"})), None);
+        }
+    }
+
+    #[test]
+    fn a_landing_card_shows_its_picture_else_its_art_and_a_broken_one_is_no_art() {
+        let parse = |art: Value| parse_landing_art(None, Some(&art));
+        let poster = json!({"kind": "poster", "key": "p"});
+        let cover = CardArt::Cover("c".into());
+        assert_eq!(parse_landing_art(Some("c".into()), None), cover);
+        assert_eq!(parse_landing_art(Some("c".into()), Some(&poster)), cover);
+        assert_eq!(parse_landing_art(None, None), CardArt::None);
+        assert_eq!(parse(poster), CardArt::Poster("p".into()));
+        for background in [Some("b"), None] {
+            assert_eq!(
+                parse(json!({"kind": "title", "logo": "l", "background": background})),
+                CardArt::Title {
+                    logo: Some("l".into()),
+                    background: background.map(str::to_owned),
+                }
+            );
+        }
+        for broken in [
+            json!({"kind": "poster"}),
+            json!({"kind": "title", "background": "b"}),
+            json!({"kind": "poster", "key": 5}),
+            json!("poster"),
+            json!(null),
+        ] {
+            assert_eq!(parse(broken), CardArt::None);
         }
     }
 

@@ -85,7 +85,7 @@ use windows_core::{IInspectable, Interface, Result};
 use windows_numerics::Vector3;
 
 use crate::Reply;
-use crate::art_json::{parse_art, parse_title_art};
+use crate::art_json::{parse_art, parse_landing_art, parse_title_art};
 use crate::look::parse_look;
 #[cfg(feature = "debug-probes")]
 use crate::reply;
@@ -1852,7 +1852,7 @@ fn parse_landing_card(card: &Value) -> Option<LandingCard> {
         id: item.id,
         name: item.name,
         face: item.face,
-        picture: item.picture,
+        art: parse_landing_art(item.picture, card.get("art")),
         explore: card
             .get("explore")
             .and_then(Value::as_bool)
