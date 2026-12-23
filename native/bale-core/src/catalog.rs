@@ -8,6 +8,7 @@ mod artwork;
 mod badges;
 mod card;
 mod collections;
+mod edits;
 mod hero;
 mod landing;
 mod landing_json;
@@ -55,6 +56,16 @@ impl Page {
         landing
             .answer(name, input)
             .unwrap_or_else(|| Err(format!("unknown question {name}")))
+    }
+
+    /// A new page with the edit `name` applied. `other` is a page the edit takes cards from.
+    pub fn edit(&self, other: Option<&Self>, name: &str, input: &[u8]) -> Result<Self, String> {
+        let Self::Landing(landing) = self;
+        let other = other.map(|Self::Landing(other)| other);
+        landing
+            .edit(other, name, input)
+            .unwrap_or_else(|| Err(format!("unknown edit {name}")))
+            .map(Self::Landing)
     }
 }
 

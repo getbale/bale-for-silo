@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::card::Card;
+use super::edits;
 use super::landing_json::{LandingOptions, landing_json};
 use super::rows::Row;
 use crate::rail::focus::{self, ReturnTarget, resolve_return};
@@ -15,9 +16,22 @@ pub const EXPLORE_ALL_KEY: &str = "\0explore-all";
 
 /// A card by its place; Explore all is the column after the last card.
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize, Serialize)]
-struct Position {
+pub struct Position {
     row: i32,
     column: i32,
+}
+
+impl Position {
+    fn row_in(self, rows: &[Row]) -> Option<&Row> {
+        rows.get(usize::try_from(self.row).ok()?)
+    }
+
+    pub fn card_in(self, rows: &[Row]) -> Option<&Card> {
+        let cards = &self.row_in(rows)?.cards;
+        cards
+            .get(usize::try_from(self.column).ok()?)
+            .map(|card| &**card)
+    }
 }
 
 /// A card's identity, to find it again in other rows (`BrowseReturnTarget`).
@@ -40,17 +54,6 @@ pub struct Landing {
 }
 
 impl Landing {
-    fn row(&self, row: i32) -> Option<&Row> {
-        self.rows.get(usize::try_from(row).ok()?)
-    }
-
-    fn card(&self, at: Position) -> Option<&Card> {
-        let cards = &self.row(at.row)?.cards;
-        cards
-            .get(usize::try_from(at.column).ok()?)
-            .map(|card| &**card)
-    }
-
     fn cards(&self) -> impl Iterator<Item = &Card> {
         self.rows
             .iter()
@@ -64,7 +67,9 @@ impl Landing {
             "rows" => answer(name, input, |(): ()| {
                 self.rows.iter().map(Row::facts).collect::<Vec<Value>>()
             }),
-            "card" => answer(name, input, |at: Position| self.card(at).map(Card::facts)),
+            "card" => answer(name, input, |at: Position| {
+                at.card_in(&self.rows).map(Card::facts)
+            }),
             "landing" => answer(name, input, |options: LandingOptions| {
                 landing_json(&self.rows, &options)
             }),
@@ -74,6 +79,29 @@ impl Landing {
             "target" => answer(name, input, |at: Position| self.target(at)),
             _ => return None,
         })
+    }
+
+    /// The page after the edit `name`; `None` when there is no such edit. `other` is a page the edit takes cards from.
+    pub fn edit(
+        &self,
+        other: Option<&Self>,
+        name: &str,
+        input: &[u8],
+    ) -> Option<Result<Self, String>> {
+        use super::argument;
+        let rows = &self.rows;
+        let edited = match name {
+            "flags" => argument(name, input).map(|edit| edits::flags(rows, &edit)),
+            "restore" => match other {
+                Some(other) => {
+                    argument(name, input).map(|edit| edits::restore(rows, &other.rows, &edit))
+                }
+                None => Err(format!("{name} needs a page to take cards from")),
+            },
+            "dismiss" => argument(name, input).map(|at| edits::dismiss(rows, at)),
+            _ => return None,
+        };
+        Some(edited.map(|rows| Self { rows }))
     }
 
     /// The original languages of the cards, each code once.
@@ -132,7 +160,7 @@ impl Landing {
 
     /// What identifies the card at this place (`RustLandingItems.Target`).
     fn target(&self, at: Position) -> Option<Target> {
-        let row = self.row(at.row)?;
+        let row = at.row_in(&self.rows)?;
         let column = usize::try_from(at.column).ok()?;
         let item_id = match row.cards.get(column) {
             Some(card) => row.card_key(card).into_owned(),

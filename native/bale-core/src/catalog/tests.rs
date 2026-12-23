@@ -1,5 +1,7 @@
 //! Behaviour the comparison with C# (RustPortCatalogDifferentialTests) does not reach.
 
+use std::sync::Arc;
+
 use serde_json::{Value, json};
 
 use super::*;
@@ -64,5 +66,41 @@ fn failures_quote_no_argument() {
         sections(json!({})).call("card", b"\"secret\"").unwrap_err(),
     ] {
         assert!(!error.is_empty() && !error.contains("secret"), "{error}");
+    }
+}
+
+#[test]
+fn an_edit_makes_a_new_page_that_shares_the_other_cards() {
+    let page = sections(json!({ "sections": [
+        { "id": "a", "items": [{ "content_id": "x" }, { "content_id": "y" }] },
+        { "id": "b", "items": [{ "content_id": "x" }] },
+    ] }));
+    let edit = json!({ "content_id": "x", "in_watchlist": true, "favorite": false, "played": true, "clear_progress": true });
+    let edited = page
+        .edit(None, "flags", edit.to_string().as_bytes())
+        .unwrap();
+    let (Page::Landing(before), Page::Landing(after)) = (&page, &edited);
+    assert!(Arc::ptr_eq(
+        &before.rows[0].cards[1],
+        &after.rows[0].cards[1]
+    ));
+    assert!(!before.rows[1].cards[0].played && after.rows[1].cards[0].played);
+
+    let back = edited.edit(Some(&page), "restore", br#"{ "content_id": "x" }"#);
+    let Page::Landing(back) = &back.unwrap();
+    for (row, old) in back.rows.iter().zip(&before.rows) {
+        assert!(Arc::ptr_eq(&row.cards[0], &old.cards[0]));
+    }
+}
+
+#[test]
+fn an_edit_that_cannot_be_made_is_an_error() {
+    let page = sections(json!({}));
+    for (name, input) in [
+        ("flags", "{}"),
+        ("restore", r#"{ "content_id": "x" }"#),
+        ("nope", "{}"),
+    ] {
+        assert!(page.edit(None, name, input.as_bytes()).is_err(), "{name}");
     }
 }

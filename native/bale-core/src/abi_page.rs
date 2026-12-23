@@ -115,6 +115,40 @@ pub unsafe extern "C" fn bale_core_page_call(
     status
 }
 
+/// Makes a new page with the edit `name` applied to `page`, which stays as it is. Results as [`bale_core_page_open`].
+///
+/// # Safety
+///
+/// `page` must be null or an open page, and so must `other`, a page the edit takes cards from; both stay open until this
+/// returns. The rest as [`bale_core_page_open`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_core_page_edit(
+    page: *const Page,
+    other: *const Page,
+    name: *const u8,
+    name_len: usize,
+    input: *const u8,
+    input_len: usize,
+    out: *mut *const Page,
+    error: *mut *mut u8,
+    error_len: *mut usize,
+) -> i32 {
+    if out.is_null() || error.is_null() || error_len.is_null() {
+        return CALL_INVALID_ARGUMENT;
+    }
+    // SAFETY: the caller guarantees the pages are open and both ranges are readable.
+    let (arguments, other) = unsafe {
+        let arguments = (page.as_ref(), text(name, name_len), bytes(input, input_len));
+        (arguments, other.as_ref())
+    };
+    let (Some(page), Some(name), Some(input)) = arguments else {
+        return CALL_INVALID_ARGUMENT;
+    };
+    let edited = guarded(name, || page.edit(other, name, input));
+    // SAFETY: checked non-null above; the caller guarantees they are writable.
+    unsafe { hand_out_page(edited, out, error, error_len) }
+}
+
 /// Releases a page. Null is ignored.
 ///
 /// # Safety
@@ -169,6 +203,25 @@ mod tests {
         (status, take(output, output_len))
     }
 
+    fn edit(page: *const Page, name: &str, input: &str) -> (i32, *const Page, String) {
+        let (mut out, mut error, mut error_len) = (std::ptr::null(), std::ptr::null_mut(), 0);
+        // SAFETY: test: as in open(); `page` is null or open, and no other page is given.
+        let status = unsafe {
+            bale_core_page_edit(
+                page,
+                std::ptr::null(),
+                name.as_ptr(),
+                name.len(),
+                input.as_ptr(),
+                input.len(),
+                &mut out,
+                &mut error,
+                &mut error_len,
+            )
+        };
+        (status, out, take(error, error_len))
+    }
+
     fn take(buffer: *mut u8, len: usize) -> String {
         // SAFETY: test: a buffer the library just handed out (or null with length 0), released once after the copy.
         unsafe {
@@ -186,8 +239,18 @@ mod tests {
         let (status, rows) = call(page, "rows", "null");
         assert!(status == CALL_OK && rows.contains(r#""id":"k""#), "{rows}");
         assert_eq!(call(page, "nope", "null").0, CALL_FAILED);
-        // SAFETY: test: the page is open and not used again.
-        unsafe { bale_core_page_free(page) };
+
+        let (status, edited, _) = edit(page, "dismiss", r#"{"row": 0, "column": 0}"#);
+        assert_eq!(status, CALL_OK);
+        let (status, none, error) = edit(page, "nope", "null");
+        assert!(status == CALL_FAILED && none.is_null() && !error.is_empty());
+        // SAFETY: test: both pages are open and not used again.
+        unsafe {
+            bale_core_page_free(page);
+            // The edited page lives on without the one it was made from.
+            assert_eq!(call(edited, "rows", "null"), (CALL_OK, rows));
+            bale_core_page_free(edited);
+        }
     }
 
     #[test]
@@ -196,6 +259,10 @@ mod tests {
         assert!(status == CALL_FAILED && page.is_null() && !error.is_empty());
         assert_eq!(
             call(std::ptr::null(), "rows", "null").0,
+            CALL_INVALID_ARGUMENT
+        );
+        assert_eq!(
+            edit(std::ptr::null(), "flags", "{}").0,
             CALL_INVALID_ARGUMENT
         );
         // SAFETY: test: null is allowed.

@@ -53,6 +53,18 @@ internal sealed unsafe class BaleCorePage : SafeHandleZeroOrMinusOneIsInvalid
     public BrowseReturnTarget? Target(int row, int column) => Ask("target",
         JsonSerializer.SerializeToUtf8Bytes(new PagePosition(row, column), BaleCoreJson.Default.PagePosition), BaleCoreJson.Default.BrowseReturnTarget);
 
+    /// <summary>A new page with a title's flags set on every card it has.</summary>
+    public BaleCorePage WithFlags(PageFlags flags) =>
+        Edit("flags", null, JsonSerializer.SerializeToUtf8Bytes(flags, BaleCoreJson.Default.PageFlags));
+
+    /// <summary>A new page with a title's cards as <paramref name="other"/> has them: the rollback of a failed edit.</summary>
+    public BaleCorePage WithCardsFrom(BaleCorePage other, string contentId) =>
+        Edit("restore", other, JsonSerializer.SerializeToUtf8Bytes(new PageRestore(contentId), BaleCoreJson.Default.PageRestore));
+
+    /// <summary>A new page without the card at this place in its progress rows (<see cref="HomeCardDismissal"/>).</summary>
+    public BaleCorePage WithoutDismissed(int row, int column) =>
+        Edit("dismiss", null, JsonSerializer.SerializeToUtf8Bytes(new PagePosition(row, column), BaleCoreJson.Default.PagePosition));
+
     protected override bool ReleaseHandle()
     {
         bale_core_page_free(handle);
@@ -73,6 +85,31 @@ internal sealed unsafe class BaleCorePage : SafeHandleZeroOrMinusOneIsInvalid
                 answerPointer, (nuint)answer.Length, &page, &error, &errorLength);
         }
         return Opened(name, status, page, error, errorLength);
+    }
+
+    private BaleCorePage Edit(string name, BaleCorePage? other, ReadOnlySpan<byte> input)
+    {
+        var nameBytes = Encoding.UTF8.GetBytes(name);
+        nint page = 0;
+        byte* error = null;
+        nuint errorLength = 0;
+        // The marshaller takes no null SafeHandle.
+        var otherHeld = false;
+        try
+        {
+            other?.DangerousAddRef(ref otherHeld);
+            int status;
+            fixed (byte* namePointer = nameBytes, inputPointer = input)
+            {
+                status = bale_core_page_edit(this, other?.handle ?? 0, namePointer, (nuint)nameBytes.Length, inputPointer, (nuint)input.Length,
+                    &page, &error, &errorLength);
+            }
+            return Opened(name, status, page, error, errorLength);
+        }
+        finally
+        {
+            if (otherHeld) other!.DangerousRelease();
+        }
     }
 
     private static BaleCorePage Opened(string name, int status, nint page, byte* error, nuint errorLength)
@@ -122,6 +159,10 @@ internal sealed unsafe class BaleCorePage : SafeHandleZeroOrMinusOneIsInvalid
     [DllImport(Library, ExactSpelling = true)]
     private static extern int bale_core_page_call(BaleCorePage page, byte* name, nuint nameLength, byte* input,
         nuint inputLength, byte** output, nuint* outputLength);
+
+    [DllImport(Library, ExactSpelling = true)]
+    private static extern int bale_core_page_edit(BaleCorePage page, nint other, byte* name, nuint nameLength, byte* input,
+        nuint inputLength, nint* edited, byte** error, nuint* errorLength);
 
     [DllImport(Library, ExactSpelling = true)]
     private static extern void bale_core_page_free(nint page);
@@ -177,6 +218,11 @@ internal sealed record PageLandingOptions(CardOverlayPreferencesDto? Preferences
 internal sealed record PageRowFocus(string? Key, int Slot);
 
 internal sealed record PagePictureKeys(string[] Keys);
+
+/// <param name="ClearProgress">The title was marked watched or unwatched: either clears its resume progress.</param>
+internal sealed record PageFlags(string ContentId, bool InWatchlist, bool Favorite, bool Played, bool ClearProgress);
+
+internal sealed record PageRestore(string ContentId);
 
 /// <summary>A card's place; Explore all is the column after the last card.</summary>
 internal readonly record struct PagePosition(int Row, int Column);

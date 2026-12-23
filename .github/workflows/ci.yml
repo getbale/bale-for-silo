@@ -736,7 +736,7 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect packaged bale_core.dll exports' }
             # JSON calls, then the handle ABIs (native/bale-core/src/abi_meters.rs, abi_buffering.rs) the C# wrappers import.
             $coreCommon = @('bale_core_abi_version', 'bale_core_call', 'bale_core_free',
-              'bale_core_page_open', 'bale_core_page_call', 'bale_core_page_free',
+              'bale_core_page_open', 'bale_core_page_call', 'bale_core_page_edit', 'bale_core_page_free',
               'bale_video_output_guard_create', 'bale_video_output_guard_destroy',
               'bale_video_output_guard_stats', 'bale_video_output_guard_log',
               'bale_core_throughput_create', 'bale_core_throughput_destroy',

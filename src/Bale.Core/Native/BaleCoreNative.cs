@@ -204,6 +204,8 @@ public sealed record BaleCoreChecked<T>(T? Ok = default, string? InvalidData = n
 [JsonSerializable(typeof(PageCard))]
 [JsonSerializable(typeof(PageLandingOptions))]
 [JsonSerializable(typeof(PagePictureKeys))]
+[JsonSerializable(typeof(PageFlags))]
+[JsonSerializable(typeof(PageRestore))]
 [JsonSerializable(typeof(PagePosition?))]
 [JsonSerializable(typeof(Uri[]))]
 [JsonSerializable(typeof(Browse.BrowseReturnTarget))]

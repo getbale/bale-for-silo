@@ -820,8 +820,8 @@ Calendar, which keep the C# card until their own step.
 
 | Step | What | State |
 |---|---|---|
-| 1 | Cards, rows, badges and the landing page's JSON in `catalog/`, behind `abi_page.rs`; compared with C# on random and hand-written answers. The app doesn't use it yet | next |
-| 2 | API calls in Rust; Home, For You and a library's Recommended load through them; `RustLandingPage` shows a native page; the C# landing feed is deleted | |
+| 1 | Cards, rows, badges and the landing page's JSON in `catalog/`, behind `abi_page.rs`; compared with C# on random and hand-written answers. The app doesn't use it yet | done: `wire.rs` reads the answers, `card.rs` and `rows.rs` build the rows, `landing_json.rs` writes them with badges and heroes, `edits.rs` has the card menu's edits; C# reaches them through `BaleCorePage` |
+| 2 | API calls in Rust; Home, For You and a library's Recommended load through them; `RustLandingPage` shows a native page; the C# landing feed is deleted | next |
 | 3 | Grids (Explore all, Browse, History, Watchlist, Favorites, Collections), Search and Person | |
 | 4 | Detail | |
 | 5 | Calendar, Requests, Settings, profiles and sign-in; then the generated client goes | |
