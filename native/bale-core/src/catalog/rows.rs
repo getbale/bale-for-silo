@@ -14,6 +14,7 @@ use super::card::Card;
 use super::collections;
 use super::wire::{RecommendationRow, RecommendationRowCollection, Section};
 use crate::artwork_settings::EpisodeImages;
+use crate::catalog_browse::in_media_scope;
 use crate::dotnet::{contains_ignore_case, is_blank, trim_lower};
 
 /// SectionRowLimits.kt: full sections live on their paged "Explore all" screen.
@@ -40,6 +41,8 @@ pub struct Row {
 pub struct ExploreSource {
     /// Absent for a section of Home.
     pub library_id: Option<String>,
+    /// "movie" or "series" on a page of a mixed library that shows only those.
+    pub media_scope: Option<String>,
 }
 
 impl Row {
@@ -102,6 +105,7 @@ impl Row {
         });
         if let Some(explore) = &self.explore {
             facts["library_id"] = json!(explore.library_id);
+            facts["media_scope"] = json!(explore.media_scope);
         }
         facts
     }
@@ -122,6 +126,9 @@ pub struct SectionsOptions {
     /// Absent on Home.
     #[serde(default)]
     pub library_id: Option<String>,
+    /// What the library's page shows of it: "movie", "series" or, absent, all.
+    #[serde(default)]
+    pub media_scope: Option<String>,
     #[serde(default = "shown")]
     pub show_title_art: bool,
     #[serde(default)]
@@ -176,6 +183,7 @@ fn section_row(
         items.iter().any(|item| marked(&item.item_source)) || is_progress_type(&section_type);
     let explore = (!is_blank(section.id.as_deref())).then(|| ExploreSource {
         library_id: options.library_id.clone(),
+        media_scope: options.media_scope.clone(),
     });
     Row {
         id: section.id.unwrap_or_default(),
@@ -208,6 +216,18 @@ fn collection_row(section: Section, options: &SectionsOptions, resolver: &Resolv
         cards: cards.into_iter().map(Arc::new).collect(),
         ..Row::default()
     }
+}
+
+/// What a library's Recommended shows of its rows (`LibraryRecommendedRows.For`): none of the featured ones, and only
+/// the scope's titles. A row of collections keeps its cards, which name no media type.
+pub fn recommended(mut rows: Vec<Row>, media_scope: Option<&str>) -> Vec<Row> {
+    for row in rows.iter_mut().filter(|row| !row.is_collections()) {
+        row.cards.retain(|card| {
+            is_visible_type(Some(&card.kind)) && in_media_scope(media_scope, Some(&card.kind))
+        });
+    }
+    rows.retain(|row| !row.featured && !row.cards.is_empty());
+    rows
 }
 
 /// For You's rows. A row whose titles the TV can't open is left out, so that only visible rows decide whether For You

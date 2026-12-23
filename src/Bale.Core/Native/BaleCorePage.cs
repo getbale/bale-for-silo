@@ -240,6 +240,9 @@ public sealed record PageRow(string Id, string Title, string SectionType, bool F
 {
     /// <summary>The library whose section Explore all opens; null for Home's.</summary>
     public string? LibraryId { get; init; }
+
+    /// <summary>"movie" or "series" when Explore all shows only those of its section.</summary>
+    public string? MediaScope { get; init; }
 }
 
 /// <summary>What C# needs to know about one card (<see cref="MediaCard"/>'s fields that are still read).</summary>

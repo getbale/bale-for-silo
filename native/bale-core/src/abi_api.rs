@@ -91,6 +91,11 @@ fn run(session: &ApiSession, start: &Start, stop: &Stop) -> Result<Answer, Faile
             &session.item_limit,
             &arguments(start)?,
         )?),
+        "landing.library" => landing(landing_calls::library(
+            api,
+            &session.item_limit,
+            &arguments(start)?,
+        )?),
         "landing.for_you" => landing(landing_calls::for_you(api, &arguments(start)?)?),
         name => Err(broken(format!("unknown call {name}"))),
     }

@@ -216,6 +216,8 @@ wire_object! {
         featured = "featured": bool,
         item_limit = "item_limit": i64,
         total_count = "total_count": i64,
+        customized = "customized": bool,
+        is_custom = "is_custom": bool,
         items = "items": Vec<CatalogItem>,
         collections = "collections": Vec<SectionCollectionCard>,
     }
@@ -319,6 +321,21 @@ wire_object! {
         title = "title": String,
         poster_url = "poster_url": String,
         backdrop_url = "backdrop_url": String,
+    }
+}
+
+wire_object! {
+    /// GET /catalog (`CatalogItemCollection`).
+    CatalogPage {
+        items = "items": Vec<CatalogItem>,
+        page = "page": PagePosition,
+    }
+}
+
+wire_object! {
+    PagePosition {
+        has_more = "has_more": bool,
+        next_cursor = "next_cursor": String,
     }
 }
 

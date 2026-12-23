@@ -5,7 +5,7 @@ using Bale.Core.Settings;
 namespace Bale.Core.Browse;
 
 /// <summary>
-/// The rows of Home and For You, read and built by Rust (native/bale-core/src/landing_calls.rs). Row order and contents
+/// The rows of Home, a library's Recommended and For You, read and built by Rust (native/bale-core/src/landing_calls.rs). Row order and contents
 /// are the server's. Failures are the generated client's exceptions.
 /// </summary>
 public sealed class LandingFeed
@@ -35,6 +35,20 @@ public sealed class LandingFeed
         _settings.KeepArtwork(known.Generation, new ArtworkSettings(answer.TitleArt, answer.EpisodeImages ?? "unknown"));
         return rows;
     }
+
+    /// <summary>
+    /// A library's Recommended: its rows without the featured ones, refilled from the catalog where a scope leaves one
+    /// short. A row that could not be refilled keeps what it has and sets <see cref="LandingRows.Incomplete"/>.
+    /// </summary>
+    /// <param name="mediaScope">"movie" or "series" for a page of a mixed library that shows only those; null for all.</param>
+    /// <param name="shown">The rows on screen: when nothing changed, they are the result.</param>
+    public async Task<LandingRows> LibraryAsync(string libraryId, string? mediaScope, ArtworkWidths widths, LandingRows? shown = null,
+        CancellationToken cancellationToken = default) =>
+        (await ReadAsync("landing.library", widths, shown, json =>
+        {
+            json.WriteString("library_id", libraryId);
+            json.WriteString("media_scope", mediaScope);
+        }, cancellationToken).ConfigureAwait(false)).Rows;
 
     /// <summary>For You: the server's recommendation rows (TvRecommendationsScreen). No rows is a success.</summary>
     /// <param name="shown">The rows on screen: when nothing changed, they are the result.</param>

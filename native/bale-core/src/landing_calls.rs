@@ -1,8 +1,10 @@
-//! The reads of the landing pages (Home, For You) as calls of `abi_api.rs`: the requests, and the finished page from
+//! The reads of the landing pages (Home, a library's Recommended, For You) as calls of `abi_api.rs`: the requests, and the finished page from
 //! their answers (`BrowseFeed.LoadHomeAsync`, `LoadForYouAsync`).
 //!
 //! Every answer has a digest of all the page was built from. The caller sends the digest of the page on screen, and a
 //! read that finds the same again builds no cards.
+
+mod library;
 
 use std::collections::{HashMap, HashSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -19,6 +21,8 @@ use crate::catalog::collections::hold_server_collections;
 use crate::catalog::rows::{self, DiscoverOptions, Row, SectionsOptions, is_visible_type};
 use crate::catalog::wire::{self, Section, SectionCollection, UserLibraries, Wire};
 use crate::dotnet::is_blank;
+
+pub use library::library;
 
 /// SectionRowLimits.kt: full sections live on their paged "Explore all" screen.
 const ITEM_LIMIT: i64 = 20;
@@ -103,6 +107,7 @@ pub fn home(
         let options = SectionsOptions {
             server: api.server.to_owned(),
             library_id: None,
+            media_scope: None,
             show_title_art,
             episode_images,
             logos: HashMap::new(),

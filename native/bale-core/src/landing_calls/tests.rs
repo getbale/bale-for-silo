@@ -23,7 +23,7 @@ pub fn widths() -> Value {
     json!({ "poster": 1, "backdrop": 2, "logo": 3, "still": 4 })
 }
 
-fn ok(body: Value) -> Reply {
+pub fn ok(body: Value) -> Reply {
     Reply::ok(body.to_string().into_bytes())
 }
 
