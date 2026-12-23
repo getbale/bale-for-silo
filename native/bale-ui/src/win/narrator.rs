@@ -455,10 +455,10 @@ impl IValueProvider_Impl for Element_Impl {
         let Some(Place::Field(field)) = Place::of(self.id) else {
             return Err(gone());
         };
-        // SAFETY: UI Automation passes a string that ends in a zero, or null.
         let text = if value.is_null() {
             String::new()
         } else {
+            // SAFETY: UI Automation passes a string that ends in a zero.
             unsafe { value.to_string() }.map_err(|_| nothing())?
         };
         self.shared.ui.post(move || {
