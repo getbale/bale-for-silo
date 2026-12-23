@@ -1,11 +1,14 @@
-//! What the landing's hero shows for a card before the title's detail has loaded (`RustLandingItems.Hero`,
-//! ui-pages.md B.1).
+//! What a hero shows (ui-pages.md B.1): on a landing a card before its title's detail has loaded
+//! (`RustLandingItems.Hero`), on a title's page the title or an episode of it (`RustDetailItems.Hero`).
 
 use serde::Serialize;
 
 use super::card::Card;
+use super::episodes::synopsis;
 use super::metadata::{Metadata, join};
-use super::ratings::{ScoreBox, score_boxes};
+use super::play_episode::PlayEpisode;
+use super::ratings::{DisplayRating, ScoreBox, score_boxes};
+use super::title::Title;
 use crate::dotnet::{is_blank, upper};
 use crate::formatting::version_labels::landing_line;
 
@@ -22,8 +25,19 @@ pub struct Hero<'a> {
     ratings: Vec<ScoreBox>,
     synopsis: String,
     details: String,
-    /// Known only from the title's detail.
-    credit: &'static str,
+    /// The part `details` starts with when it is the credit, which gives way to the others; empty without one. Known
+    /// only from the title's detail.
+    credit: &'a str,
+    /// A failed action's message, in the place of `details`.
+    #[serde(skip_serializing_if = "str::is_empty")]
+    alert: &'a str,
+}
+
+/// The episode a series' hero shows in its place, with the scores of the episode's own title: none before that is here.
+#[derive(Clone, Copy)]
+pub struct HeroEpisode<'a> {
+    pub episode: PlayEpisode<'a>,
+    pub scores: &'a [DisplayRating],
 }
 
 impl<'a> Hero<'a> {
@@ -41,12 +55,44 @@ impl<'a> Hero<'a> {
                 .map(|metadata| score_boxes(&metadata.ratings))
                 .unwrap_or_default(),
             synopsis: if card.kind == "episode" {
-                join(card.episode_title.as_deref().into_iter().chain(overview))
+                synopsis(card.episode_title.as_deref(), overview)
             } else {
                 overview.unwrap_or_default().to_owned()
             },
             details: details(card.resolution.as_deref(), card.audio_channels.as_deref()),
             credit: "",
+            alert: "",
+        }
+    }
+
+    /// `playback`: the parts of the details line that say what would play.
+    pub fn of_title(
+        title: &'a Title,
+        episode: Option<HeroEpisode<'a>>,
+        playback: &str,
+        alert: &'a str,
+    ) -> Self {
+        let (head, tail) = split_title(&title.title);
+        let overview = title.overview.as_deref();
+        // The playback parts would leave an alert no room (ui-pages.md B.2 item 4).
+        let credit = title.credit_line.as_deref().filter(|_| alert.is_empty());
+        let playback = alert.is_empty().then_some(playback);
+        Self {
+            title: upper(head),
+            subtitle: tail.map(upper).unwrap_or_default(),
+            logo: title.logo_url.as_ref().map(|logo| logo.key()),
+            backdrop: title.backdrop_url.as_ref().map(|backdrop| backdrop.key()),
+            // An episode's too: the line is its series'.
+            metadata: Metadata::of_title(title, None).texts(),
+            ratings: score_boxes(episode.map_or(&title.ratings, |shown| shown.scores)),
+            synopsis: match episode {
+                Some(shown) => shown.episode.synopsis(),
+                None if title.kind == "episode" => synopsis(title.subtitle.as_deref(), overview),
+                None => overview.unwrap_or_default().to_owned(),
+            },
+            details: join(credit.into_iter().chain(playback)),
+            credit: credit.unwrap_or_default(),
+            alert,
         }
     }
 }

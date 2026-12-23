@@ -3,12 +3,14 @@
 //!
 //! Wording and order follow Silo's Android TV app (TvDetailMetadata, TvDetailHero, TvItemDetailScreen).
 
-mod credits;
-mod trailers;
+pub mod credits;
+mod kind;
+pub mod trailers;
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
 
 use super::address::{Address, Resolver};
@@ -23,69 +25,79 @@ use crate::dotnet::{contains_ignore_case, is_blank, non_empty};
 use credits::{CastMember, DetailFact};
 use trailers::Trailer;
 
-/// Serializes as C# reads it (`ItemDetail`).
-#[derive(Debug, Serialize)]
+/// Serializes as C# reads it (`ItemDetail`). A clone shares the files.
+#[derive(Clone, Debug, Serialize)]
 pub struct Title {
-    content_id: String,
+    pub content_id: String,
     #[serde(rename = "type")]
-    kind: String,
+    pub kind: String,
     /// On an episode its series'.
-    title: String,
+    pub title: String,
     /// An episode's own title.
-    subtitle: Option<String>,
-    logo_url: Option<Address>,
-    backdrop_url: Option<Address>,
-    tagline: Option<String>,
-    overview: Option<String>,
+    pub subtitle: Option<String>,
+    pub logo_url: Option<Address>,
+    pub backdrop_url: Option<Address>,
+    pub tagline: Option<String>,
+    pub overview: Option<String>,
     /// "Movie", "Documentary"; "Season 1", "Episode 2", "Drama".
-    source_tokens: Vec<String>,
-    content_rating: Option<String>,
+    pub source_tokens: Vec<String>,
+    pub content_rating: Option<String>,
     /// "1997", "29 Seasons"; "2026", "1h 19m".
-    facts: Vec<String>,
+    pub facts: Vec<String>,
     /// "4K", "DOLBY VISION", "5.1".
-    quality_badges: Vec<&'static str>,
+    pub quality_badges: Vec<&'static str>,
     /// "Starring A, B, C" on a series, "Directed by X" on everything else.
-    credit_line: Option<String>,
-    cast: Vec<CastMember>,
-    series_id: Option<String>,
+    pub credit_line: Option<String>,
+    pub cast: Vec<CastMember>,
+    pub series_id: Option<String>,
     /// What Play starts: a series' next episode, everything else itself.
-    play_target_id: String,
-    play_season_number: Option<i64>,
+    pub play_target_id: String,
+    pub play_season_number: Option<i64>,
     /// Where Play resumes.
-    resume_seconds: Option<f64>,
-    flags: Flags,
-    ratings: Vec<DisplayRating>,
+    pub resume_seconds: Option<f64>,
+    pub flags: Flags,
+    pub ratings: Vec<DisplayRating>,
     /// An episode's air date and length.
-    compact_episode_facts: Option<Vec<String>>,
-    genres: Vec<String>,
-    series_poster_url: Option<Address>,
-    episode_rail_backdrop_url: Option<Address>,
-    series_title: Option<String>,
-    season_number: Option<i64>,
-    episode_number: Option<i64>,
-    year: Option<i64>,
-    last_file_id: Option<String>,
+    pub compact_episode_facts: Option<Vec<String>>,
+    pub genres: Vec<String>,
+    pub series_poster_url: Option<Address>,
+    pub episode_rail_backdrop_url: Option<Address>,
+    pub series_title: Option<String>,
+    pub season_number: Option<i64>,
+    pub episode_number: Option<i64>,
+    pub year: Option<i64>,
+    pub last_file_id: Option<String>,
     /// "" names the unnamed edition.
-    last_edition_key: Option<String>,
+    pub last_edition_key: Option<String>,
     /// The saved position as it is, where `resume_seconds` leaves out the start and the end.
-    playback_position_seconds: Option<f64>,
-    duration_seconds: Option<f64>,
-    effective_subtitle_language: Option<String>,
-    effective_subtitle_mode: Option<String>,
-    effective_show_forced_subtitles: Option<bool>,
-    effective_subtitle_track_signature: Option<SubtitleSignature>,
-    trailers: Vec<Trailer>,
-    details: Vec<DetailFact>,
+    pub playback_position_seconds: Option<f64>,
+    pub duration_seconds: Option<f64>,
+    pub effective_subtitle_language: Option<String>,
+    pub effective_subtitle_mode: Option<String>,
+    pub effective_show_forced_subtitles: Option<bool>,
+    pub effective_subtitle_track_signature: Option<SubtitleSignature>,
+    pub trailers: Vec<Trailer>,
+    pub details: Vec<DetailFact>,
     #[serde(skip)]
-    files: String,
+    files: Arc<str>,
 }
 
 /// The viewer's own flags.
-#[derive(Debug, Serialize)]
-struct Flags {
-    in_watchlist: bool,
-    is_favorite: bool,
-    played: bool,
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+pub struct Flags {
+    pub in_watchlist: bool,
+    pub is_favorite: bool,
+    pub played: bool,
+}
+
+/// One of them, as events and writes name it.
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Flag {
+    Watchlist,
+    Favorite,
+    /// Of a season or a series: all its episodes.
+    Watched,
 }
 
 impl Title {
@@ -94,7 +106,7 @@ impl Title {
         Ok(Self::new(&item, files(answer), &Resolver::new(server)))
     }
 
-    fn new(item: &CatalogItemDetail, files: String, resolver: &Resolver) -> Self {
+    fn new(item: &CatalogItemDetail, files: Arc<str>, resolver: &Resolver) -> Self {
         let kind = item.kind.as_deref();
         let is_episode = kind == Some("episode");
         let is_series = kind == Some("series");
@@ -193,6 +205,21 @@ impl Title {
         }
     }
 
+    /// Takes the watched state of a later read (`WithWatchedState` in C#): what Play starts and where, and the flags but
+    /// for `kept`, which may be newer than that read. Text, files and tracks stay.
+    pub fn take_watched(&mut self, read: &Self, kept: &[Flag]) {
+        let shown = std::mem::replace(&mut self.flags, read.flags);
+        for &flag in kept {
+            self.flags.set(flag, shown.get(flag));
+        }
+        self.play_target_id.clone_from(&read.play_target_id);
+        self.play_season_number = read.play_season_number;
+        self.resume_seconds = read.resume_seconds;
+        self.playback_position_seconds = read.playback_position_seconds;
+        self.last_file_id.clone_from(&read.last_file_id);
+        self.last_edition_key.clone_from(&read.last_edition_key);
+    }
+
     /// Answers the question `name` with JSON; None when there is no such question.
     pub fn answer(&self, name: &str) -> Option<Vec<u8>> {
         // What serde_json can't hold in a text or a number, .NET can't read either: only that value may be lost.
@@ -211,10 +238,26 @@ impl Flags {
             played: flag(|state| state.played),
         }
     }
+
+    pub fn get(self, flag: Flag) -> bool {
+        match flag {
+            Flag::Watchlist => self.in_watchlist,
+            Flag::Favorite => self.is_favorite,
+            Flag::Watched => self.played,
+        }
+    }
+
+    pub fn set(&mut self, flag: Flag, on: bool) {
+        *match flag {
+            Flag::Watchlist => &mut self.in_watchlist,
+            Flag::Favorite => &mut self.is_favorite,
+            Flag::Watched => &mut self.played,
+        } = on;
+    }
 }
 
 /// The lists of files in the server's own words, as an object C# reads with the generated client's types.
-fn files(answer: &[u8]) -> String {
+fn files(answer: &[u8]) -> Arc<str> {
     let fields: HashMap<String, &RawValue> = serde_json::from_slice(answer).unwrap_or_default();
     let list = |name| fields.get(name).map_or("null", |list| list.get());
     format!(
@@ -222,6 +265,7 @@ fn files(answer: &[u8]) -> String {
         list("versions"),
         list("playback_variants")
     )
+    .into()
 }
 
 /// The values that aren't blank, as they came.

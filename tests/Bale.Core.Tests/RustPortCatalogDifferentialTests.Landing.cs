@@ -20,7 +20,7 @@ public sealed partial class RustPortCatalogDifferentialTests
     private const string BadgeImage = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef.webp";
 
     /// <summary>The profile's badge settings for both sides.</summary>
-    private sealed record Overlays(CardOverlayPreferences Preferences, CardOverlayPreferencesDto Dto)
+    internal sealed record Overlays(CardOverlayPreferences Preferences, CardOverlayPreferencesDto Dto)
     {
         public static Overlays Parse(string document, bool enabled = true)
         {
@@ -64,7 +64,7 @@ public sealed partial class RustPortCatalogDifferentialTests
         return 0;
     }
 
-    private static IReadOnlyList<RustGridBadge> Badges(MediaCard card, CardOverlayPreferences? prefs, CardOverlayMetrics? metrics)
+    internal static IReadOnlyList<RustGridBadge> Badges(MediaCard card, CardOverlayPreferences? prefs, CardOverlayMetrics? metrics)
     {
         if (prefs is null || metrics is not { } m) return [];
         return prefs.Resolve(card.OverlayValues).Select(badge =>
@@ -76,7 +76,7 @@ public sealed partial class RustPortCatalogDifferentialTests
     }
 
     /// <summary>CardOverlayValues.LanguageName for a code that isn't blank.</summary>
-    private static string LanguageName(string code)
+    internal static string LanguageName(string code)
     {
         try { return CultureInfo.GetCultureInfo(code).DisplayName; }
         catch (CultureNotFoundException) { return code; }
@@ -119,7 +119,7 @@ public sealed partial class RustPortCatalogDifferentialTests
         select art.GetProperty("kind").GetString() + (art.TryGetProperty("background", out _) ? " with background" : "");
 
     /// <summary>The same JSON value: members in any order, numbers as doubles.</summary>
-    private static void AssertSameJson(JsonElement expected, JsonElement actual, string path)
+    internal static void AssertSameJson(JsonElement expected, JsonElement actual, string path)
     {
         Assert.True(expected.ValueKind == actual.ValueKind, $"{path}: {expected} is not {actual}");
         switch (expected.ValueKind)
@@ -215,7 +215,7 @@ public sealed partial class RustPortCatalogDifferentialTests
             (actual.ContentId, actual.SeriesId, actual.ProgressUpdatedAt, actual.Collection));
     }
 
-    private static Overlays RandomOverlays(CatalogAnswerGenerator answers) =>
+    internal static Overlays RandomOverlays(CatalogAnswerGenerator answers) =>
         Overlays.Parse(answers.Overlays(BadgeImage), enabled: answers.Pick(true, true, true, true, false));
 
     private static Dictionary<string, PageRowFocus> RandomRemembered(IReadOnlyList<LandingRow> rows, CatalogAnswerGenerator answers)

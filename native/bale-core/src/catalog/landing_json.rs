@@ -106,16 +106,7 @@ impl<'a> LandingCard<'a> {
     /// The row's end card names no title; the hero keeps the row's last card.
     fn explore_all(hero: Hero<'a>) -> Self {
         Self {
-            face: Face {
-                id: EXPLORE_ALL_KEY,
-                title: "Explore all",
-                name: "Explore all",
-                picture: None,
-                progress: None,
-                watched: false,
-                episodes_left: None,
-                badges: Vec::new(),
-            },
+            face: Face::plain(EXPLORE_ALL_KEY, "Explore all", None),
             art: None,
             explore: true,
             hero,

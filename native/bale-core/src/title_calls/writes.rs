@@ -6,6 +6,7 @@ use serde::de::IgnoredAny;
 use serde_json::Value;
 
 use crate::api::{Api, ApiError, encoded};
+use crate::catalog::title::Flag;
 
 #[derive(Deserialize)]
 pub struct FavoriteArguments {
@@ -32,15 +33,6 @@ pub struct FlagArguments {
     id: String,
     flag: Flag,
     on: bool,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "snake_case")]
-enum Flag {
-    Watchlist,
-    Favorite,
-    /// Of a season or a series: all its episodes.
-    Watched,
 }
 
 pub fn set_flag(api: Api, arguments: &FlagArguments) -> Result<(), ApiError> {

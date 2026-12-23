@@ -1,0 +1,298 @@
+//! What C# asks about the page besides its drawing: what Play plays, what a card opens, the rows of "…", the text of the
+//! synopsis reader.
+
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use super::TitlePage;
+use super::events::Extent;
+use super::other_titles::OtherTitles;
+use super::part::Part;
+use crate::catalog::address::Address;
+use crate::catalog::card::Card;
+use crate::catalog::episodes::Episode;
+use crate::catalog::synopsis_reader::reader_content;
+use crate::catalog::title::credits::CastMember;
+use crate::catalog::title::trailers::Trailer;
+use crate::catalog::title::{Title, season_name};
+use crate::catalog::title_json::{EXPLORE_COLLECTION_KEY, SectionKind, cast_key};
+use crate::catalog::{answer, argument};
+use crate::dotnet::is_blank;
+
+/// What Play plays.
+#[derive(Serialize)]
+struct Target<'a> {
+    id: &'a str,
+    /// The last episode its file plays, which its own title doesn't say.
+    episode_number_end: Option<i64>,
+}
+
+#[derive(Deserialize)]
+struct CardName {
+    row: SectionKind,
+    item: String,
+}
+
+/// What opening a card and its menu need. Built from the types themselves: a `Value` in between would sort the members, and C#
+/// needs the kind of a trailer's source first.
+#[derive(Serialize)]
+#[serde(rename_all = "snake_case")]
+enum CardFacts<'a> {
+    Episode(&'a Episode),
+    Person(&'a CastMember),
+    Trailer(&'a Trailer),
+    /// In the collections row it may be a collection, which opens in a library of this type.
+    #[serde(untagged)]
+    Title {
+        card: Value,
+        library_type: Option<&'a str>,
+    },
+}
+
+#[derive(Deserialize)]
+struct PictureKeys {
+    keys: Vec<String>,
+}
+
+/// A row this page adds to "…".
+#[derive(Default, Serialize)]
+struct MoreRow<'a> {
+    action: &'static str,
+    label: String,
+    /// What a "Go to" row opens.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    series_id: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    season: Option<i64>,
+}
+
+/// For the debug server, which waits for the title and Play's episode.
+#[derive(Serialize)]
+struct Progress {
+    state: &'static str,
+    seasons_read: bool,
+    play_loading: bool,
+}
+
+impl TitlePage {
+    /// Answers the question `name` with JSON; null when the page has no title yet. A drawing uses up what is for one drawing
+    /// only.
+    pub fn call(&mut self, name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
+        match name {
+            "draw" => self.draw(Extent::All, &argument(name, input)?),
+            "top" => self.draw(Extent::Top, &argument(name, input)?),
+            "line" => answer(name, input, |_: Empty| self.line()),
+            "play" => answer(name, input, |_: Empty| self.play_target()),
+            "card" => answer(name, input, |card: CardName| self.card(&card)),
+            "pictures" => answer(name, input, |asked: PictureKeys| self.pictures(&asked.keys)),
+            "languages" => answer(name, input, |_: Empty| self.languages()),
+            "more" => answer(name, input, |_: Empty| self.more_rows()),
+            "reader" => answer(name, input, |_: Empty| {
+                reader_content(self.title()?, self.hero_episode())
+            }),
+            "trailer" => answer(name, input, |_: Empty| self.title()?.hero_trailer()),
+            "debug" => answer(name, input, |_: Empty| self.progress()),
+            _ => Err(format!("unknown question {name}")),
+        }
+    }
+
+    fn play_target(&self) -> Option<Target<'_>> {
+        let title = self.title().filter(|title| title.can_play())?;
+        if !title.plays_episodes() {
+            return Some(Target {
+                id: &title.play_target_id,
+                episode_number_end: None,
+            });
+        }
+        let episode = self.play_episode()?;
+        Some(Target {
+            id: episode.id(),
+            episode_number_end: episode.number_end(),
+        })
+    }
+
+    fn card(&self, CardName { row, item }: &CardName) -> Option<CardFacts<'_>> {
+        let title = self.title()?;
+        let named = |cards: &[Arc<Card>]| {
+            let mut cards = cards.iter();
+            let card = cards.find(|card| card.content_id == *item)?;
+            Some(card.facts())
+        };
+        match row {
+            SectionKind::Episodes => {
+                let mut episodes = self.seasons.episodes();
+                let (_, episode) = episodes.find(|(_, episode)| episode.content_id == *item)?;
+                Some(CardFacts::Episode(episode))
+            }
+            SectionKind::Cast => {
+                let mut cast = title.cast.iter().enumerate();
+                let (_, member) = cast.find(|(at, member)| cast_key(*at, member) == *item)?;
+                Some(CardFacts::Person(member))
+            }
+            SectionKind::Trailers => {
+                let mut trailers = title.trailers.iter();
+                trailers
+                    .find(|trailer| trailer.key == *item)
+                    .map(CardFacts::Trailer)
+            }
+            SectionKind::Collections => {
+                let row = self.collections.get()?.as_ref()?;
+                let card = match item.as_str() {
+                    EXPLORE_COLLECTION_KEY => row.facts.collection.clone()?,
+                    _ => named(row.titles.cards())?,
+                };
+                Some(CardFacts::Title {
+                    library_type: row.library_type(&card),
+                    card,
+                })
+            }
+            SectionKind::Related => {
+                let card = named(self.similar.get()?.cards())?;
+                Some(CardFacts::Title {
+                    card,
+                    library_type: None,
+                })
+            }
+            SectionKind::Details => None,
+        }
+    }
+
+    /// The cards of other titles, which are the only ones with badges.
+    fn other_titles(&self) -> impl Iterator<Item = &Card> {
+        let collections = self.collections.get().and_then(Option::as_ref);
+        let collections = collections.map_or(&[][..], |row| row.titles.cards());
+        let similar = self.similar.get().map_or(&[][..], OtherTitles::cards);
+        collections.iter().chain(similar).map(|card| &**card)
+    }
+
+    /// The original languages of the cards, each code once.
+    fn languages(&self) -> Vec<&str> {
+        let mut seen = HashSet::new();
+        let codes = self.other_titles().filter_map(Card::original_language);
+        codes.filter(|code| seen.insert(*code)).collect()
+    }
+
+    /// The address each picture key stands for. One picture may have several, signed at different times.
+    fn pictures(&self, keys: &[String]) -> Vec<Option<&str>> {
+        let of_title = self.title().into_iter().flat_map(|title| {
+            let art = [
+                &title.logo_url,
+                &title.backdrop_url,
+                &title.series_poster_url,
+                &title.episode_rail_backdrop_url,
+            ];
+            let photos = title.cast.iter().map(|member| &member.photo_url);
+            let trailers = title.trailers.iter().map(|trailer| &trailer.thumbnail_url);
+            art.into_iter().chain(photos).chain(trailers)
+        });
+        let stills = self
+            .seasons
+            .episodes()
+            .map(|(_, episode)| &episode.still_url);
+        let posters = self.other_titles().map(|card| &card.image);
+        let all = of_title.chain(stills).chain(posters);
+        let addresses = all.filter_map(Option::as_ref);
+        let addresses: HashMap<&str, &str> = addresses
+            .map(|address: &Address| (address.key(), address.url()))
+            .collect();
+        let address = |key: &String| addresses.get(key.as_str()).copied();
+        keys.iter().map(address).collect()
+    }
+
+    /// `ShowMoreMenu` in C#, without the rows for tracks and versions.
+    fn more_rows(&self) -> Vec<MoreRow<'_>> {
+        let Some(title) = self.title() else {
+            return Vec::new();
+        };
+        let row = |action, label: String| MoreRow {
+            action,
+            label,
+            ..MoreRow::default()
+        };
+        let is_episode_shown = title.is_series() && self.episode_in_hero;
+        let info = || row("show_series_info", "Show Series Info".to_owned());
+        let favorite = if title.flags.is_favorite {
+            "Remove from Favorites"
+        } else {
+            "Add to Favorites"
+        };
+        let mut rows = Vec::from_iter(is_episode_shown.then(info));
+        rows.push(row("toggle_favorite", favorite.to_owned()));
+        let watched = mark(watched_name(&title.kind), title.flags.played);
+        rows.push(row("toggle_watched", watched));
+        let season = self
+            .seasons
+            .shown()
+            .map(|at| &self.seasons.rows()[at].season);
+        let season = season.filter(|season| {
+            is_episode_shown && season.episode_count > 0 && !season.content_id.is_empty()
+        });
+        rows.extend(season.map(|season| {
+            let label = mark(&season.title, season.played);
+            row("toggle_season_watched", label)
+        }));
+        rows.extend(go_to_rows(title));
+        rows
+    }
+
+    fn progress(&self) -> Progress {
+        let is_loading = self.series_id().is_some() && self.seasons.is_loading();
+        let own = self.own.as_ref();
+        Progress {
+            state: match &self.opened {
+                Part::Failed if self.not_found => "not-found",
+                Part::Failed => "failed",
+                _ if self.title().is_some() => "loaded",
+                _ => "loading",
+            },
+            seasons_read: self.title().is_some() && !is_loading,
+            play_loading: own.is_some_and(|own| own.title.is_missing()),
+        }
+    }
+}
+
+/// C# sends `{}` with a question that needs nothing.
+#[derive(Deserialize)]
+struct Empty {}
+
+/// `DetailActions.WatchedLabel`.
+fn watched_name(kind: &str) -> &'static str {
+    match kind {
+        "series" => "Series",
+        "season" => "Season",
+        "episode" => "Episode",
+        "movie" => "Movie",
+        _ => "as",
+    }
+}
+
+fn mark(name: &str, played: bool) -> String {
+    let state = if played { "Unwatched" } else { "Watched" };
+    format!("Mark {name} {state}")
+}
+
+/// For an episode or a season whose series didn't take its place (`DetailRouting.ShowsGoToSeason`, `ShowsGoToSeries`).
+fn go_to_rows(title: &Title) -> impl Iterator<Item = MoreRow<'_>> {
+    let kind = title.normal_kind();
+    let series_id = title.series_id.as_deref();
+    let series_id = series_id.filter(|id| !is_blank(Some(id)));
+    let series_id = series_id.filter(|_| matches!(kind.as_str(), "episode" | "season"));
+    let season = title.season_number.filter(|&season| season > 0);
+    let season = season.filter(|_| series_id.is_some() && kind == "episode");
+    let to_season = season.map(|season| MoreRow {
+        action: "go_to_season",
+        label: format!("Go to {}", season_name(season)),
+        series_id,
+        season: Some(season),
+    });
+    let to_series = series_id.map(|_| MoreRow {
+        action: "go_to_series",
+        label: "Go to Series".to_owned(),
+        series_id,
+        season: None,
+    });
+    to_season.into_iter().chain(to_series)
+}

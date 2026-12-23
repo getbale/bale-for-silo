@@ -75,6 +75,7 @@ impl SpoilerArtwork {
 }
 
 /// What a wide card's art depends on besides the item.
+#[derive(Debug)]
 pub struct WideArtRules {
     pub show_title_art: bool,
     pub episode_images: EpisodeImages,

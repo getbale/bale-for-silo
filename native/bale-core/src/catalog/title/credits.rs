@@ -10,17 +10,17 @@ use crate::catalog::metadata::long_date;
 use crate::catalog::wire::{CastCredit, CatalogItemDetail, CrewCredit};
 use crate::dotnet::{eq_ignore_case, non_empty, ordinal_cmp};
 
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 pub struct CastMember {
-    name: String,
+    pub name: String,
     /// The first of the parts they play.
-    role: Option<String>,
-    photo_url: Option<Address>,
-    person_id: Option<String>,
+    pub role: Option<String>,
+    pub photo_url: Option<Address>,
+    pub person_id: Option<String>,
 }
 
 /// A row of the Details table.
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 pub struct DetailFact {
     label: &'static str,
     value: String,

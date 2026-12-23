@@ -7,22 +7,23 @@ use serde::Serialize;
 
 use crate::api::encoded;
 use crate::catalog::address::{Address, Resolver};
+use crate::catalog::title::Title;
 use crate::catalog::wire::{CatalogItemDetail, ItemExtra, ItemVideo};
 use crate::dotnet::{eq_ignore_case, is_blank, lower, non_empty, title_case};
 
 /// `TrailerCard`.
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 pub struct Trailer {
-    key: String,
-    title: String,
+    pub key: String,
+    pub title: String,
     /// An extra's length, or the site a video is on.
-    secondary: Option<String>,
-    thumbnail_url: Option<Address>,
+    pub secondary: Option<String>,
+    pub thumbnail_url: Option<Address>,
     source: Source,
 }
 
 /// Where the video lives (`TrailerSource`).
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 enum Source {
     Local {
@@ -33,6 +34,32 @@ enum Source {
         site: String,
         key: String,
     },
+}
+
+impl Title {
+    /// What the Trailer button plays: the first YouTube video, else the first extra.
+    pub fn hero_trailer(&self) -> Option<&Trailer> {
+        let first = |wanted: fn(&Source) -> bool| {
+            let mut trailers = self.trailers.iter();
+            trailers.find(|trailer| wanted(&trailer.source))
+        };
+        first(|source| matches!(source, Source::Remote { .. })).or_else(|| first(Source::plays))
+    }
+}
+
+impl Source {
+    /// Whether an extra's id is one the server plays: a single path segment (`TrailerLaunch.ServerContentId`).
+    fn plays(&self) -> bool {
+        const LONGEST: usize = 256;
+        let Self::Local { content_id, .. } = self else {
+            return false;
+        };
+        let id = content_id.trim();
+        let is_known = |c: char| c.is_ascii_alphanumeric();
+        id.len() <= LONGEST
+            && id.contains(is_known)
+            && id.chars().all(|c| is_known(c) || "-._~:".contains(c))
+    }
 }
 
 pub fn trailers(item: &CatalogItemDetail, resolver: &Resolver) -> Vec<Trailer> {

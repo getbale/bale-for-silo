@@ -17,7 +17,7 @@ pub(crate) fn guarded<T>(
 /// # Safety
 ///
 /// `name` must point to `len` readable bytes unless `len` is 0.
-unsafe fn text<'a>(name: *const u8, len: usize) -> Option<&'a str> {
+pub(crate) unsafe fn text<'a>(name: *const u8, len: usize) -> Option<&'a str> {
     // SAFETY: as this function's.
     std::str::from_utf8(unsafe { bytes(name, len) }?).ok()
 }

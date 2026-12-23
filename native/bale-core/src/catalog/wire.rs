@@ -492,7 +492,6 @@ wire_object! {
         title = "title": String,
         poster_url = "poster_url": String,
         backdrop_url = "backdrop_url": String,
-        item_count = "item_count": i64,
     }
 }
 
@@ -612,20 +611,6 @@ wire_object! {
     UserLibrary {
         id = "id": String,
         kind = "type": String,
-    }
-}
-
-wire_object! {
-    /// GET /profiles (`ProfileCollection`).
-    Profiles {
-        items = "items": Vec<Profile>,
-    }
-}
-
-wire_object! {
-    Profile {
-        id = "id": String,
-        name = "name": String,
     }
 }
 

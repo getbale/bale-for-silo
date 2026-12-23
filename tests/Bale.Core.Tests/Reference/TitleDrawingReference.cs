@@ -1,0 +1,227 @@
+// How today's page puts a title's drawing together (docs/rust-port.md, "Page data"), for differential tests only: Show, ShowTop,
+// Top and what they use of src/Bale.Xbox/RustDetailPage.xaml.cs, the parts of LoadSeasonsAsync, SelectSeasonAsync and
+// FillWindowAsync that choose a season and an episode, and ShowMoreMenu's own rows. The page's fields are properties here. Left
+// out: where focus goes, which the page in Rust says in its own way.
+using Bale.Core.Browse;
+using Bale.Core.Detail;
+using Bale.Core.Layout;
+using Bale.Core.Settings;
+
+namespace Bale.Core.Tests.Reference;
+
+internal sealed class TitleDrawingReference(ItemDetail detail)
+{
+    private static readonly LayoutTokens Tokens = LayoutTokens.Xbox;
+
+    private readonly Dictionary<int, IReadOnlyList<EpisodeCard>> _episodes = new();
+    private int _shown = -1;
+    private int? _placeSlot;
+    // The shown season's episodes are still to come: SelectSeasonAsync goes on then.
+    private bool _selecting;
+    private bool _firstEpisode;
+    private bool _anew;
+    private string? _playDetailFor;
+    private ItemDetail? _playDetail;
+    private string? _openedBy;
+
+    public ItemDetail Detail { get; } = detail;
+
+    public IReadOnlyList<SeasonChoice> Seasons { get; private set; } = [];
+
+    /// <summary>The remembered episode: the one a page was opened with, before its season is here.</summary>
+    public string? EpisodeId { get; set; }
+
+    /// <summary>The season a page was opened with.</summary>
+    public long? EpisodeSeason { get; set; }
+
+    public bool SeriesOverview { get; set; } = true;
+
+    public ItemCollectionsRow? Collections { get; set; }
+
+    public IReadOnlyList<MediaCard> Similar { get; set; } = [];
+
+    public bool TitleArt { get; set; } = true;
+
+    public EpisodeImagePreference EpisodeImages { get; set; } = EpisodeImagePreference.Unknown;
+
+    public string Alert { get; set; } = string.Empty;
+
+    public PlaybackSummaryValues Playback { get; set; } = PlaybackSummaryValues.Empty;
+
+    public PlaybackSelection Selection { get; set; } = PlaybackSelection.Auto;
+
+    /// <summary>The shown season's position; -1 without seasons.</summary>
+    public int Shown => _shown;
+
+    /// <summary>LoadSeasonsAsync: the season the page opens with.</summary>
+    /// <param name="anew">"Show Series Info", which goes back to that in Rust: the remembered episode doesn't matter then.</param>
+    public void Open(IReadOnlyList<SeasonChoice> seasons, bool anew = false)
+    {
+        Seasons = seasons;
+        if (seasons.Count == 0) return;
+        var play = seasons.Select((season, index) => (season, index))
+            .FirstOrDefault(entry => !entry.season.IsSpecials && entry.season.Number == Detail.PlaySeasonNumber, (null!, -1)).index;
+        if (play < 0) play = seasons.Select((season, index) => (season, index)).FirstOrDefault(entry => !entry.season.IsSpecials, (null!, 0)).index;
+        if (EpisodeSeason is { } number && seasons.ToList().FindIndex(season => season.Number == number) is var back and >= 0) play = back;
+        Select(play, firstEpisode: false, anew);
+    }
+
+    /// <summary>SelectSeasonAsync; the rest of it follows once the season's episodes are here.</summary>
+    public void Select(int index, bool firstEpisode, bool anew = false)
+    {
+        (_shown, _selecting, _firstEpisode, _anew) = (index, true, firstEpisode, anew);
+        if (_episodes.ContainsKey(index)) Selected();
+    }
+
+    /// <summary>ReadSeasonAsync.</summary>
+    public void EpisodesCame(long season, IReadOnlyList<EpisodeCard> episodes)
+    {
+        var index = Seasons.ToList().FindIndex(entry => entry.Number == season);
+        _episodes[index] = episodes;
+        if (_selecting && index == _shown) Selected();
+    }
+
+    private void Selected()
+    {
+        _selecting = false;
+        var episodes = _episodes[_shown];
+        if (_firstEpisode) SeriesOverview = false;
+        // New in Rust: a season without episodes shows no cards, so its rail rests on none.
+        if (episodes.Count > 0) _placeSlot = _firstEpisode ? 0 : (Tokens.Wide.Count - 1) / 2;
+        var remembered = _firstEpisode || _anew ? null : episodes.FirstOrDefault(episode => episode.Plays(EpisodeId));
+        EpisodeId = (remembered ?? (_firstEpisode ? null : DetailEpisodes.NextUp(episodes)) ?? episodes.FirstOrDefault())?.ContentId ?? EpisodeId;
+        FollowPlayEpisode();
+    }
+
+    /// <summary>OnFocus, on an episode.</summary>
+    public void Focus(string episode, int season)
+    {
+        EpisodeId = episode;
+        SeriesOverview = false;
+        _shown = season;
+        FollowPlayEpisode();
+    }
+
+    /// <summary>FillWindowAsync's first step. The season of Play's episode stays: that is new in Rust.</summary>
+    public void DropDistantSeasons()
+    {
+        if (!_episodes.ContainsKey(_shown)) return;
+        var window = SeasonWindow();
+        foreach (var index in _episodes.Keys.Where(index => !window.Wants(index) && !_episodes[index].Any(episode => episode.Plays(EpisodeId))).ToArray())
+            _episodes.Remove(index);
+    }
+
+    /// <summary>LoadPlayDetailAsync.</summary>
+    public void PlayDetailCame(string episodeId, ItemDetail loaded)
+    {
+        if (_playDetailFor == episodeId) _playDetail = loaded;
+    }
+
+    /// <summary>LoadAsync, when an episode gives way to its series.</summary>
+    public void PlayDetailIsHere(ItemDetail episode) =>
+        (_openedBy, _playDetailFor, _playDetail) = (episode.ContentId, episode.ContentId, episode);
+
+    /// <summary>Top's first step.</summary>
+    private void FollowPlayEpisode()
+    {
+        if (!Detail.PlaysEpisodes || PlayEpisode?.ContentId == _playDetailFor) return;
+        (_playDetailFor, _playDetail) = (PlayEpisode?.ContentId, null);
+    }
+
+    public EpisodeCard? PlayEpisode =>
+        EpisodeId is null ? null : _episodes.Values.SelectMany(list => list).FirstOrDefault(episode => episode.Plays(EpisodeId));
+
+    public EpisodeCard? HeroEpisode => Detail.IsSeries && !SeriesOverview ? PlayEpisode : null;
+
+    /// <summary>
+    /// The episode that opened the page is in none of the seasons that are here. The page in Rust shows and plays it all the
+    /// same; today's has nothing to play.
+    /// </summary>
+    public bool HasOnlyItsEpisode => _openedBy is not null && EpisodeId == _openedBy && PlayEpisode is null;
+
+    public ItemDetail? PlaybackDetail => Detail.PlaysEpisodes
+        ? _playDetail is { } episode && episode.ContentId == EpisodeId ? episode : null : Detail;
+
+    /// <summary>PlayTarget, and the range OpenPlayerAsync adds to it.</summary>
+    public (string Id, long? EpisodeNumberEnd)? PlayTarget => !Playability.CanPlay(Detail.Type) ? null
+        : !Detail.PlaysEpisodes ? (Detail.PlayTargetId, null)
+        : PlayEpisode is { } episode ? (episode.ContentId, episode.EpisodeNumberEnd) : null;
+
+    /// <summary>The loaded run of seasons, their episodes back to back with each one's season position.</summary>
+    public List<(int Season, EpisodeCard Episode)> EpisodeRun()
+    {
+        var run = new List<(int, EpisodeCard)>();
+        if (_shown < 0 || !_episodes.ContainsKey(_shown)) return run;
+        var window = SeasonWindow();
+        for (var index = window.LoadedFirst; index < window.LoadedEnd; index++)
+            if (_episodes.TryGetValue(index, out var list)) run.AddRange(list.Select(episode => (index, episode)));
+        return run;
+    }
+
+    /// <summary>The shown season has episodes on screen.</summary>
+    public bool ShowsEpisodes => _episodes.TryGetValue(_shown, out var episodes) && episodes.Count > 0;
+
+    private EpisodeSeasonWindow SeasonWindow() => EpisodeSeasonWindow.Plan(
+        Enumerable.Range(0, Seasons.Count).Select(index => _episodes.TryGetValue(index, out var list) ? list.Count : -1).ToArray(),
+        Math.Max(0, _shown));
+
+    private int Skeletons(int? season) =>
+        season is { } index && index < Seasons.Count ? (int)Math.Clamp(Seasons[index].EpisodeCount, 1, Tokens.Wide.Count - 1) : 0;
+
+    /// <param name="badges">CardBadges, for a card that is no collection.</param>
+    public string Show(CardOverlayMetrics? metrics, CardOverlayPreset preset, Func<MediaCard, IReadOnlyList<RustGridBadge>> badges,
+        Func<string, string> pictureKey)
+    {
+        var (hero, actions) = Top();
+        var sections = new List<(string Kind, RustDetailSection Section)>();
+        if (Seasons.Count > 0)
+        {
+            var run = EpisodeRun();
+            var at = run.FindIndex(entry => entry.Episode.Plays(EpisodeId));
+            sections.Add(("episodes", RustDetailItems.Episodes(RustDetailItems.SeasonTabs(Seasons), run, Math.Max(0, _shown),
+                at >= 0 ? at : null, Detail, TitleArt, EpisodeImages) with
+                {
+                    RememberSlot = at >= 0 ? _placeSlot : null,
+                    Skeletons = run.Count == 0 ? (0, 0) : (Skeletons(SeasonWindow().FetchLeft), Skeletons(SeasonWindow().FetchRight)),
+                }));
+            if (at >= 0) _placeSlot = null;
+        }
+        if (DetailRouting.ShowsDetailSupportingSections(Detail))
+            sections.AddRange(RustDetailItems.Supporting(Detail, Collections, Similar, card => card.IsCollection ? [] : badges(card)));
+        sections.RemoveAll(entry => !entry.Section.Shown);
+        return RustDetailItems.Json(hero, actions, sections.Select(entry => entry.Section).ToList(), metrics, preset, pictureKey);
+    }
+
+    public string ShowTop(Func<string, string> pictureKey)
+    {
+        var (hero, actions) = Top();
+        return RustDetailItems.Json(hero, actions, [], null, CardOverlayPreset.Classic, pictureKey);
+    }
+
+    private (RustLandingHero Hero, IReadOnlyList<RustDetailAction> Actions) Top()
+    {
+        var episode = HeroEpisode;
+        var editorial = episode is null ? Detail
+            : Detail with { Ratings = _playDetail?.ContentId == episode.ContentId ? _playDetail.Ratings : [] };
+        var details = LayoutV2Editorial.Details(Detail.CreditLine, Playback);
+        return (RustDetailItems.Hero(editorial, details, episode, Detail.CreditLine).WithAlert(Alert),
+            RustDetailItems.Actions(Detail, HeroTrailer is not null, PlayEpisode, PlaybackDetail, Selection));
+    }
+
+    public TrailerCard? HeroTrailer => Detail.Trailers.FirstOrDefault(card => TrailerLaunch.For(card) is TrailerLink)
+        ?? Detail.Trailers.FirstOrDefault(card => TrailerLaunch.For(card) is ExtraPlayback);
+
+    /// <summary>ShowMoreMenu, without the rows for tracks and versions.</summary>
+    public IEnumerable<string> More()
+    {
+        var season = _shown >= 0 && _shown < Seasons.Count ? Seasons[_shown] : null;
+        var episodeShown = Detail.IsSeries && !SeriesOverview;
+        if (episodeShown) yield return "Show Series Info";
+        yield return Detail.Flags.IsFavorite ? "Remove from Favorites" : "Add to Favorites";
+        yield return DetailActions.WatchedLabel(Detail.Type, Detail.Flags.Played);
+        if (episodeShown && season is { EpisodeCount: > 0, ContentId.Length: > 0 })
+            yield return $"Mark {season.Title} {(season.Played ? "Unwatched" : "Watched")}";
+        if (DetailRouting.ShowsGoToSeason(Detail)) yield return $"Go to Season {Detail.SeasonNumber}";
+        if (DetailRouting.ShowsGoToSeries(Detail)) yield return "Go to Series";
+    }
+}

@@ -4,11 +4,12 @@
 //! A [`Page`] never changes: an edit makes a new one that shares the untouched cards.
 
 pub mod address;
-mod artwork;
+pub mod artwork;
 mod badges;
 pub mod card;
 pub mod collections;
-mod edits;
+pub mod edits;
+pub mod episodes;
 pub mod grid;
 mod grid_json;
 pub mod grid_list;
@@ -16,15 +17,21 @@ mod hero;
 pub mod landing;
 mod landing_json;
 mod metadata;
+pub mod play_episode;
 mod ratings;
 pub mod rows;
 pub mod shelves;
+pub mod synopsis_reader;
 pub mod title;
+pub mod title_json;
 pub mod wire;
+
+use std::sync::Arc;
 
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
+use episodes::{Episode, Season};
 use landing::{Landing, Layout};
 use rows::Row;
 use title::Title;
@@ -33,7 +40,23 @@ use title::Title;
 #[derive(Debug)]
 pub enum Page {
     Landing(Landing),
-    Title(Box<Title>),
+    Title(Arc<Title>),
+    /// What only a title's page takes, so these answer no questions: a series' seasons, the episodes of one, and what
+    /// is read after a Watched write.
+    Seasons(Vec<Season>),
+    Episodes(Vec<Arc<Episode>>),
+    TitleState(Box<TitleState>),
+}
+
+/// What a title's page takes from the server after something on it was marked watched (`DetailWatchedState`).
+#[derive(Debug)]
+pub struct TitleState {
+    pub title: Arc<Title>,
+    /// The episode Play plays: the player starts at the position in its own title.
+    pub playing: Option<Arc<Title>>,
+    pub seasons: Vec<Season>,
+    /// The episodes of the seasons that were asked for, by the season's number.
+    pub episodes: Vec<(i64, Vec<Arc<Episode>>)>,
 }
 
 const _: () = {
@@ -71,6 +94,7 @@ impl Page {
         let answer = match self {
             Self::Landing(landing) => landing.answer(name, input),
             Self::Title(title) => title.answer(name).map(Ok),
+            Self::Seasons(_) | Self::Episodes(_) | Self::TitleState(_) => None,
         };
         answer.unwrap_or_else(|| Err(format!("unknown question {name}")))
     }
@@ -82,7 +106,7 @@ impl Page {
             (Self::Landing(landing), Some(Self::Landing(other))) => {
                 landing.edit(Some(other), name, input)
             }
-            // A title has no edits.
+            (Self::TitleState(state), None) => return state.own_page(name),
             _ => None,
         };
         edited
@@ -91,19 +115,32 @@ impl Page {
     }
 }
 
+impl TitleState {
+    /// One of its titles as a page of its own, which C# keeps with the title's record.
+    fn own_page(&self, name: &str) -> Result<Page, String> {
+        let title = match name {
+            "title" => Some(&self.title),
+            "playing" => self.playing.as_ref(),
+            _ => return Err(format!("unknown edit {name}")),
+        };
+        let title = title.ok_or_else(|| format!("the state has no {name}"))?;
+        Ok(Page::Title(Arc::clone(title)))
+    }
+}
+
 fn in_page(name: &str) -> impl Fn(String) -> String {
     move |message| format!("{name}: {message}")
 }
 
 /// Reads an argument C# wrote. serde_json's messages quote unexpected input, so only the place is reported.
-fn argument<T: DeserializeOwned>(name: &str, input: &[u8]) -> Result<T, String> {
+pub(crate) fn argument<T: DeserializeOwned>(name: &str, input: &[u8]) -> Result<T, String> {
     serde_json::from_slice(input).map_err(|error| {
         let (line, column) = (error.line(), error.column());
         format!("{name}: argument is not valid JSON for this call (line {line}, column {column})")
     })
 }
 
-fn answer<I: DeserializeOwned, O: Serialize>(
+pub(crate) fn answer<I: DeserializeOwned, O: Serialize>(
     name: &str,
     input: &[u8],
     question: impl FnOnce(I) -> O,

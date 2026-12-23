@@ -15,7 +15,7 @@ use crate::catalog::Page;
 use crate::grid_calls::{self, GridAnswer};
 use crate::landing_calls::{self, KnownItemLimit, LandingAnswer};
 use crate::settings_calls;
-use crate::title_calls;
+use crate::title_calls::{self, EpisodesArguments, SeasonsArguments, StateFacts};
 
 /// One server, and what calls to it remember for each other. The login is not part of it: every call brings its own.
 pub struct ApiSession {
@@ -123,14 +123,31 @@ fn run(session: &ApiSession, start: &Start, stop: &Stop) -> Result<Answer, Faile
         "catalog.filters" => plain(&grid_calls::facets(api, &arguments(start)?)?),
         "title.read" => {
             let title = title_calls::title(api, &arguments(start)?)?;
-            Ok((json(&title)?, Some(Page::Title(Box::new(title)))))
+            Ok((json(&title)?, Some(Page::Title(Arc::new(title)))))
         }
-        "title.seasons" => plain(&title_calls::seasons(api, &arguments(start)?)?),
-        "title.episodes" => plain(&title_calls::episodes(api, &arguments(start)?)?),
-        "title.similar" => {
-            let page = title_calls::similar(api, &arguments(start)?)?;
-            Ok((json(&())?, Some(page)))
+        "title.seasons" => {
+            let arguments: SeasonsArguments = arguments(start)?;
+            let seasons = title_calls::seasons(api, &arguments)?;
+            if arguments.native {
+                return only_page(Page::Seasons(seasons));
+            }
+            plain(&seasons)
         }
+        "title.episodes" => {
+            let arguments: EpisodesArguments = arguments(start)?;
+            let episodes = title_calls::episodes(api, &arguments)?;
+            if arguments.native {
+                let episodes = episodes.into_iter().map(Arc::new).collect();
+                return only_page(Page::Episodes(episodes));
+            }
+            plain(&episodes)
+        }
+        "title.state" => {
+            let state = title_calls::state(api, &arguments(start)?)?;
+            let facts = json(&StateFacts::from(&state))?;
+            Ok((facts, Some(Page::TitleState(Box::new(state)))))
+        }
+        "title.similar" => only_page(title_calls::similar(api, &arguments(start)?)?),
         "title.collections" => {
             let (row, page) = title_calls::collections(api, &arguments(start)?)?.unzip();
             Ok((json(&row)?, page))
@@ -159,6 +176,11 @@ fn grid(answer: GridAnswer) -> Result<Answer, Failed> {
 /// A result without a page.
 fn plain(result: &impl Serialize) -> Result<Answer, Failed> {
     Ok((json(result)?, None))
+}
+
+/// A result C# only hands on.
+fn only_page(page: Page) -> Result<Answer, Failed> {
+    Ok((json(&())?, Some(page)))
 }
 
 fn json(value: &impl Serialize) -> Result<Vec<u8>, Failed> {

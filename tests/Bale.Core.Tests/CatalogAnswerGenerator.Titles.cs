@@ -146,20 +146,6 @@ internal sealed partial class CatalogAnswerGenerator
         return Written(answer);
     }
 
-    /// <summary>The household's profiles, among them those of <see cref="Collection"/>.</summary>
-    public string Profiles()
-    {
-        var answer = new JsonObject();
-        Set(answer, "items", 97, () => Entries(4, () =>
-        {
-            var profile = new JsonObject();
-            Set(profile, "id", 95, () => Pick("me", "other", "other", "third", "", " "));
-            Set(profile, "name", 95, () => Words());
-            return profile;
-        }));
-        return Written(answer);
-    }
-
     private JsonArray Entries(int most, Func<JsonObject> entry) => new(Enumerable.Range(0, rng.Next(0, most + 1)).Select(_ => (JsonNode)entry()).ToArray());
 
     private JsonObject Rating()

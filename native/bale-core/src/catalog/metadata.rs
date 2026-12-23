@@ -1,7 +1,9 @@
 //! The facts of the hero's metadata line (`HeroMetadata`): content rating, year or air date and length, scores, type and
 //! genres. A card has them all ([`Metadata`]); a title's page takes them one by one (title.rs).
 
-use super::ratings::DisplayRating;
+use super::play_episode::PlayEpisode;
+use super::ratings::{DisplayRating, score_texts};
+use super::title::Title;
 use super::wire::{CatalogItem, Date};
 use crate::dotnet::{format_fixed, is_blank, non_empty, title_case, upper};
 
@@ -43,6 +45,29 @@ impl Metadata {
                 item.genres.as_deref().unwrap_or_default(),
             ),
         }
+    }
+
+    /// Of a title's page (`HeroMetadata.FromDetail`), or of an episode on it: its date and length for the title's.
+    pub fn of_title(title: &Title, episode: Option<PlayEpisode>) -> Self {
+        let own = title.compact_episode_facts.as_ref().unwrap_or(&title.facts);
+        Self {
+            content_rating: title.content_rating.as_deref().map(upper),
+            leading: episode.map_or_else(|| own.clone(), PlayEpisode::facts),
+            ratings: title.ratings.clone(),
+            trailing: if episode.is_some() || title.kind == "episode" {
+                source_tokens(Some("episode"), &title.genres)
+            } else {
+                title.source_tokens.clone()
+            },
+        }
+    }
+
+    /// The metadata line as plain text, for places that draw no boxes (`LayoutV2Editorial.MetadataText`).
+    pub fn plain_text(&self) -> String {
+        let line = self.text(usize::MAX);
+        let scores = score_texts(&self.ratings);
+        let scores = scores.iter().map(String::as_str);
+        join([line.as_str()].into_iter().chain(scores))
     }
 
     /// The metadata line with all genres, then with one fewer each, down to the first

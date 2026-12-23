@@ -52,7 +52,7 @@ pub unsafe extern "C" fn bale_core_grid_list_step(
     let stepped = guarded("a grid list step", || {
         let page = match page {
             Some(Page::Landing(cards)) => Some(cards),
-            Some(Page::Title(_)) => return Err("a title has no cards for a list".to_owned()),
+            Some(_) => return Err("this page has no cards for a list".to_owned()),
             None => None,
         };
         let mut list = list.lock().unwrap_or_else(PoisonError::into_inner);
@@ -86,6 +86,8 @@ pub unsafe extern "C" fn bale_core_grid_list_free(list: *mut Mutex<GridList>) {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use super::*;
     use crate::abi::bale_core_free;
     use crate::abi_page::bale_core_page_free;
@@ -147,7 +149,7 @@ mod tests {
 
     #[test]
     fn a_title_is_no_page_of_cards() {
-        let title = Page::Title(Box::new(Title::read(b"{}", "https://s").unwrap()));
+        let title = Page::Title(Arc::new(Title::read(b"{}", "https://s").unwrap()));
         // SAFETY: test: as above.
         unsafe {
             let list = bale_core_grid_list_open(std::ptr::null_mut());

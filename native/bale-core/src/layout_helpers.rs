@@ -713,13 +713,7 @@ mod tests {
     use super::*;
     use crate::layout_tokens::{LayoutPlatform, compute};
 
-    const XBOX: LayoutPlatform = LayoutPlatform {
-        width: 960.0,
-        height: 540.0,
-        safe_side: 48.0,
-        safe_top: 27.0,
-        step: 0.5,
-    };
+    const XBOX: LayoutPlatform = LayoutPlatform::XBOX;
 
     fn utf16(s: &str) -> Vec<u16> {
         s.encode_utf16().collect()

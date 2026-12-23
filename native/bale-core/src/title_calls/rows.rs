@@ -15,11 +15,10 @@ use crate::catalog::card::Card;
 use crate::catalog::collections::{CollectionTarget, SECTION_TYPE, card, openable};
 use crate::catalog::rows::{Row, posters};
 use crate::catalog::wire::{
-    CatalogItem, CatalogPage, ItemCollections, Profiles, SearchCapabilities, SectionCollectionCard,
+    CatalogItem, CatalogPage, ItemCollections, SearchCapabilities, SectionCollectionCard,
 };
 use crate::dotnet::{is_blank, trim_lower};
-use crate::page_calls::{ends_call, read_answer, shown_libraries};
-use crate::playback_stats::labels::grouped_count;
+use crate::page_calls::{read_answer, shown_libraries};
 
 /// ITEM_COLLECTION_PREVIEW_LIMIT: the titles one collection's preview shows, as the web does.
 const PREVIEW_TITLES: usize = 6;
@@ -54,8 +53,6 @@ pub struct CollectionsRow {
     /// The card of the one collection whose titles the row previews, for Explore all; None when the cards are
     /// collections.
     collection: Option<Value>,
-    /// The line under each collection's card, which no page draws yet; empty for a preview.
-    captions: Vec<String>,
     /// The type of each library the row's collections open in, by its id.
     library_types: HashMap<String, String>,
 }
@@ -87,14 +84,13 @@ pub fn collections(
     let resolver = Resolver::new(api.server);
     let titles = distinct_posters(preview, &resolver);
     if titles.is_empty() {
-        return also_in(api, collections, library_types, &resolver).map(Some);
+        return Ok(Some(also_in(collections, library_types, &resolver)));
     }
     let (target, collection) = collections.remove(0);
     let collection = card(target, collection, &resolver);
     let row = CollectionsRow {
         title: collection.title.clone(),
         collection: Some(collection.facts()),
-        captions: Vec::new(),
         library_types,
     };
     Ok(Some((row, page(titles, ""))))
@@ -149,74 +145,18 @@ fn keep_shown(
 /// Every collection under "Also in", never capped. A preview whose titles TV can't open ends here too, so that its
 /// collection still can be.
 fn also_in(
-    api: Api,
     collections: Collections,
     library_types: HashMap<String, String>,
     resolver: &Resolver,
-) -> Result<(CollectionsRow, Page), ApiError> {
-    let captions = captions(api, &collections)?;
+) -> (CollectionsRow, Page) {
     let cards = collections.into_iter();
     let cards = cards.map(|(target, collection)| Arc::new(card(target, collection, resolver)));
     let row = CollectionsRow {
         title: "Also in".to_owned(),
         collection: None,
-        captions,
         library_types,
     };
-    Ok((row, page(cards.collect(), SECTION_TYPE)))
-}
-
-/// "by Alex" for a collection of another profile, else "3 items" (TvCollectionRow.kt). The profiles are read only for
-/// one of another; a maker who has no name there gets no line of their own.
-fn captions(api: Api, collections: &Collections) -> Result<Vec<String>, ApiError> {
-    let profile = active_profile(api);
-    let makers = collections.iter().map(|(target, _)| {
-        let maker = target.creator_profile_id.as_ref();
-        maker.filter(|&maker| target.user_collection && profile.is_some_and(|me| me != maker))
-    });
-    let makers: Vec<Option<&String>> = makers.collect();
-    let names = if makers.iter().any(Option::is_some) {
-        profile_names(api)?
-    } else {
-        HashMap::new()
-    };
-    let items = collections
-        .iter()
-        .map(|(_, collection)| collection.item_count);
-    let captions = makers.into_iter().zip(items).map(|(maker, items)| {
-        if let Some(name) = maker.and_then(|maker| names.get(maker)) {
-            return format!("by {name}");
-        }
-        let count = items.unwrap_or(0).max(0);
-        let noun = if count == 1 { "item" } else { "items" };
-        format!("{} {noun}", grouped_count(Some(count)).unwrap_or_default())
-    });
-    Ok(captions.collect())
-}
-
-/// The profile this call is made as.
-fn active_profile<'a>(api: Api<'a>) -> Option<&'a str> {
-    let mut headers = api.headers.iter();
-    let (_, id) = headers.find(|(name, _)| name.eq_ignore_ascii_case("X-Profile-Id"))?;
-    Some(id)
-}
-
-/// The household's names by profile id; none when they can't be read.
-fn profile_names(api: Api) -> Result<HashMap<String, String>, ApiError> {
-    let profiles = api
-        .get_bytes("/api/v2/profiles", &[])
-        .and_then(|answer| read_answer::<Profiles>(&answer));
-    let profiles = match profiles {
-        Err(error) if ends_call(&error) => return Err(error),
-        Err(_) => None,
-        Ok(profiles) => profiles.items,
-    };
-    let names = profiles.into_iter().flatten();
-    let names = names.filter_map(|profile| Some((profile.id?, profile.name?)));
-    let is_known = |text: &String| !is_blank(Some(text));
-    Ok(names
-        .filter(|(id, name)| is_known(id) && is_known(name))
-        .collect())
+    (row, page(cards.collect(), SECTION_TYPE))
 }
 
 fn has_id(item: &CatalogItem) -> bool {

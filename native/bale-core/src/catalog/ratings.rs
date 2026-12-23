@@ -77,32 +77,66 @@ pub struct ScoreBox {
     outline: u32,
 }
 
-/// Each score in its source's colours, with the source's name only where the colours don't tell it.
-pub fn score_boxes(ratings: &[DisplayRating]) -> Vec<ScoreBox> {
-    let shown: Vec<(&DisplayRating, Option<Colors>)> = ratings
+/// One of the scores that show.
+struct Shown<'a> {
+    rating: &'a DisplayRating,
+    /// None for a source without colours of its own.
+    colors: Option<Colors>,
+    /// The other score has the same colours.
+    shares_colors: bool,
+}
+
+fn shown(ratings: &[DisplayRating]) -> Vec<Shown<'_>> {
+    let ratings = ratings
         .iter()
-        .filter(|rating| !is_blank(Some(&rating.display)))
+        .filter(|rating| !is_blank(Some(&rating.display)));
+    let mut shown: Vec<Shown> = ratings
         .take(MAX_SHOWN)
-        .map(|rating| (rating, Colors::of(&rating.source)))
+        .map(|rating| Shown {
+            rating,
+            colors: Colors::of(&rating.source),
+            shares_colors: false,
+        })
         .collect();
-    let boxes = shown.iter().enumerate().map(|(index, (rating, own))| {
-        let shares_colors = shown
-            .iter()
-            .enumerate()
-            .any(|(other, (_, colors))| other != index && colors == own);
-        let score = match rating.display.trim() {
+    if let [first, second] = &mut shown[..] {
+        first.shares_colors = first.colors == second.colors;
+        second.shares_colors = first.shares_colors;
+    }
+    shown
+}
+
+impl<'a> Shown<'a> {
+    fn name(&self) -> &'a str {
+        match &*self.rating.source {
+            // Both Rotten Tomatoes scores: short names, whatever the server calls them (owner 12-11).
+            "rt_critic" if self.shares_colors => "RT",
+            "rt_audience" if self.shares_colors => "RTA",
+            source if is_blank(Some(&self.rating.name)) => source.trim(),
+            _ => self.rating.name.trim(),
+        }
+    }
+
+    fn score(&self) -> &'a str {
+        match self.rating.display.trim() {
             // So that a perfect score fits its source's box.
             "10.0" => "10",
             score => score,
-        };
-        let name = Some(shown_name(rating, shares_colors))
-            .filter(|name| !name.is_empty() && (own.is_none() || shares_colors));
-        let colors = own.unwrap_or(Colors::OTHER);
+        }
+    }
+}
+
+/// Each score in its source's colours, with the source's name only where the colours don't tell it.
+pub fn score_boxes(ratings: &[DisplayRating]) -> Vec<ScoreBox> {
+    let boxes = shown(ratings).into_iter().map(|shown| {
+        let score = shown.score();
+        let name = Some(shown.name())
+            .filter(|name| !name.is_empty() && (shown.colors.is_none() || shown.shares_colors));
+        let colors = shown.colors.unwrap_or(Colors::OTHER);
         ScoreBox {
             text: name.map_or_else(|| score.to_owned(), |name| format!("{name} {score}")),
             sample: match name {
                 Some(_) => None,
-                None => widest_score(&rating.source),
+                None => widest_score(&shown.rating.source),
             },
             fill: colors.fill,
             ink: colors.ink,
@@ -113,14 +147,11 @@ pub fn score_boxes(ratings: &[DisplayRating]) -> Vec<ScoreBox> {
     boxes.collect()
 }
 
-fn shown_name(rating: &DisplayRating, shares_colors: bool) -> &str {
-    match &*rating.source {
-        // Both Rotten Tomatoes scores: short names, whatever the server calls them (owner 12-11).
-        "rt_critic" if shares_colors => "RT",
-        "rt_audience" if shares_colors => "RTA",
-        source if is_blank(Some(&rating.name)) => source.trim(),
-        _ => rating.name.trim(),
-    }
+/// The same scores where no box is drawn: "IMDb 7.6".
+pub fn score_texts(ratings: &[DisplayRating]) -> Vec<String> {
+    let texts = shown(ratings).into_iter();
+    let texts = texts.map(|shown| format!("{} {}", shown.name(), shown.score()));
+    texts.collect()
 }
 
 /// 4 is Inter's widest figure.

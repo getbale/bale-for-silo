@@ -13,11 +13,11 @@ use crate::dotnet::{is_blank, trim_lower};
 #[derive(Deserialize)]
 pub struct Flags {
     pub content_id: String,
-    in_watchlist: bool,
-    favorite: bool,
-    played: bool,
+    pub in_watchlist: bool,
+    pub favorite: bool,
+    pub played: bool,
     /// The title was marked watched or unwatched: either clears its resume progress.
-    clear_progress: bool,
+    pub clear_progress: bool,
 }
 
 #[derive(Deserialize)]
