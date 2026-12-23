@@ -119,6 +119,10 @@ pub fn copy(index: usize) -> Option<&'static CalendarCopy> {
     LOCALES.get(index).map(|(_, copy)| copy)
 }
 
+pub fn english() -> &'static CalendarCopy {
+    &LOCALES[find([])].1
+}
+
 pub fn label(copy: &'static CalendarCopy, label: Label) -> &'static str {
     let pick = |copy: &'static CalendarCopy| match label {
         Label::Following => copy.following,
@@ -133,9 +137,7 @@ pub fn label(copy: &'static CalendarCopy, label: Label) -> &'static str {
         Label::Empty => Some(copy.empty),
         Label::Season => Some(copy.season),
     };
-    pick(copy)
-        .or_else(|| pick(&LOCALES[find([])].1))
-        .unwrap_or_default()
+    pick(copy).or_else(|| pick(english())).unwrap_or_default()
 }
 
 /// The language writes the year before the month.

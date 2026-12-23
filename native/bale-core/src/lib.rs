@@ -48,6 +48,7 @@ pub mod auth_client;
 pub mod av1_decoder;
 pub mod avatar_presets;
 pub mod buffering;
+mod calendar_calls;
 pub mod calendar_locale;
 mod calendar_locale_table;
 pub mod calendar_view;

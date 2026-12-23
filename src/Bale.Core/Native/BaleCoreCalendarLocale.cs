@@ -58,7 +58,7 @@ internal static unsafe class BaleCoreCalendarLocale
     }
 
     /// <summary>The culture's place in the locale table, found by its name and then each parent's.</summary>
-    private static int Index(CultureInfo culture)
+    internal static int Index(CultureInfo culture)
     {
         if (Indexes.TryGetValue(culture.Name, out int known)) return known;
         BaleCoreNative.EnsureLoaded();

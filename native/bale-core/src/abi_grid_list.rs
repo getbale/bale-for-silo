@@ -52,7 +52,9 @@ pub unsafe extern "C" fn bale_core_grid_list_step(
     let stepped = guarded("a grid list step", || {
         let page = match page {
             Some(Page::Landing(cards)) => Some(cards),
-            Some(Page::Title(_)) => return Err("a title has no cards for a list".to_owned()),
+            Some(Page::Title(_) | Page::Calendar(_)) => {
+                return Err("this page has no cards for a list".to_owned());
+            }
             None => None,
         };
         let mut list = list.lock().unwrap_or_else(PoisonError::into_inner);

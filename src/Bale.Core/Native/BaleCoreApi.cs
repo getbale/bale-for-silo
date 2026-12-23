@@ -225,6 +225,7 @@ internal sealed record BaleCoreApiFailure(string Error, uint? Failure = null, in
 [JsonSerializable(typeof(ItemDetail))]
 [JsonSerializable(typeof(SeasonChoice[]))]
 [JsonSerializable(typeof(EpisodeCard[]))]
+[JsonSerializable(typeof(CalendarMonthAnswer))]
 internal sealed partial class BaleCoreApiJson : JsonSerializerContext;
 
 /// <summary>The call <c>settings.artwork</c> (artwork_settings.rs).</summary>
@@ -250,3 +251,8 @@ internal sealed record FoundPerson(string Id, string Name, Uri? Photo);
 
 /// <summary>The call <c>people.resolve</c>.</summary>
 internal sealed record ResolvedPerson(string? Id);
+
+/// <summary>The call <c>calendar.month</c> (calendar_calls.rs). The releases are in the page that comes with it.</summary>
+/// <param name="Releases">How many each day has.</param>
+/// <param name="TitleArt">As in <see cref="ArtworkSettings"/>, like <paramref name="EpisodeImages"/>.</param>
+internal sealed record CalendarMonthAnswer(int[] Releases, bool? TitleArt, string EpisodeImages);

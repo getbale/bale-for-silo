@@ -1,0 +1,63 @@
+using System.Globalization;
+using System.Text.Json;
+using Bale.Core.Browse;
+using Bale.Core.Connection;
+using Bale.Core.Native;
+using Bale.Core.Settings;
+
+namespace Bale.Core.Tests;
+
+/// <summary>What the tests of the Calendar's data share.</summary>
+internal static class CalendarTestSupport
+{
+    public static CultureInfo EnglishCulture { get; } = CultureInfo.GetCultureInfo("en-US");
+    public static CalendarClock English { get; } = CalendarClock.Of(EnglishCulture);
+
+    /// <summary>A client without a login for the Silo server <see cref="SettingsTestSupport.Connect"/> calls.</summary>
+    public static SiloClient Client(LoopbackApiServer server) =>
+        new(new Uri(server.Uri, "silo/"), new ClientIdentity("device", "Test Xbox", "xbox", "Bale"));
+
+    /// <summary>The month of a day, read by Rust.</summary>
+    public static async Task<BaleCorePage> ReadAsync(BaleCoreApi api, DateOnly date, CalendarFilter filter = CalendarFilter.All, TimeZoneInfo? zone = null)
+    {
+        zone ??= TimeZoneInfo.Utc;
+        var month = CalendarDayViewState.Month(date);
+        var (answer, page) = await api.CallForPageAsync("calendar.month", BaleCoreApiJson.Default.CalendarMonthAnswer, default, json =>
+        {
+            json.WriteNumber("start", month.Start.DayNumber);
+            json.WriteNumber("end", month.End.DayNumber);
+            json.WriteString("filter", CalendarFilters.Preference(filter));
+            json.WriteString("timezone", CalendarFeed.TimezoneId(zone));
+            json.WriteStartArray("offsets");
+            foreach (var (from, minutes) in CalendarOffsets.Of(zone, month.Start, month.End))
+            {
+                json.WriteStartArray();
+                json.WriteNumberValue(from);
+                json.WriteNumberValue(minutes);
+                json.WriteEndArray();
+            }
+            json.WriteEndArray();
+            WriteSettings(json, "settings", true, EpisodeImagePreference.Show);
+        });
+        Assert.Equal((true, "show"), (answer.TitleArt, answer.EpisodeImages));
+        // The page itself says what each day has.
+        for (var day = 0; day < answer.Releases.Length; day++) Assert.Equal(answer.Releases[day], Releases(page!, day).Length);
+        Assert.Empty(Releases(page!, answer.Releases.Length));
+        return page!;
+    }
+
+    public static CalendarRelease[] Releases(BaleCorePage month, int day, CalendarClock? clock = null)
+    {
+        var releases = new List<CalendarRelease>();
+        while (month.CalendarRelease(day, releases.Count, clock ?? English) is { } release) releases.Add(release);
+        return [.. releases];
+    }
+
+    public static void WriteSettings(Utf8JsonWriter json, string name, bool titleArt, EpisodeImagePreference images)
+    {
+        json.WriteStartObject(name);
+        json.WriteBoolean("title_art", titleArt);
+        json.WriteString("episode_images", PageSectionsOptions.EpisodeImagesName(images));
+        json.WriteEndObject();
+    }
+}

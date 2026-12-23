@@ -11,6 +11,7 @@ use serde_json::Value;
 use crate::abi::bytes;
 use crate::api::{Api, ApiError, Refusal, Stop};
 use crate::artwork_settings::{self, KnownContract};
+use crate::calendar_calls;
 use crate::catalog::Page;
 use crate::grid_calls::{self, GridAnswer};
 use crate::landing_calls::{self, KnownItemLimit, LandingAnswer};
@@ -138,6 +139,11 @@ fn run(session: &ApiSession, start: &Start, stop: &Stop) -> Result<Answer, Faile
         "title.favorite" => plain(&title_calls::is_favorite(api, &arguments(start)?)?),
         "title.flag" => plain(&title_calls::set_flag(api, &arguments(start)?)?),
         "title.track_choice" => plain(&title_calls::choose_track(api, &arguments(start)?)?),
+        "calendar.month" => {
+            let (facts, month) =
+                calendar_calls::month(api, &session.settings_contract, &arguments(start)?)?;
+            Ok((json(&facts)?, Some(Page::Calendar(month))))
+        }
         name => Err(broken(format!("unknown call {name}"))),
     }
 }

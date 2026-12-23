@@ -25,6 +25,7 @@ pub mod wire;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
+use crate::calendar_calls::Month;
 use landing::{Landing, Layout};
 use rows::Row;
 use title::Title;
@@ -34,6 +35,7 @@ use title::Title;
 pub enum Page {
     Landing(Landing),
     Title(Box<Title>),
+    Calendar(Month),
 }
 
 const _: () = {
@@ -71,6 +73,7 @@ impl Page {
         let answer = match self {
             Self::Landing(landing) => landing.answer(name, input),
             Self::Title(title) => title.answer(name).map(Ok),
+            Self::Calendar(month) => month.answer(name, input),
         };
         answer.unwrap_or_else(|| Err(format!("unknown question {name}")))
     }
@@ -96,14 +99,14 @@ fn in_page(name: &str) -> impl Fn(String) -> String {
 }
 
 /// Reads an argument C# wrote. serde_json's messages quote unexpected input, so only the place is reported.
-fn argument<T: DeserializeOwned>(name: &str, input: &[u8]) -> Result<T, String> {
+pub(crate) fn argument<T: DeserializeOwned>(name: &str, input: &[u8]) -> Result<T, String> {
     serde_json::from_slice(input).map_err(|error| {
         let (line, column) = (error.line(), error.column());
         format!("{name}: argument is not valid JSON for this call (line {line}, column {column})")
     })
 }
 
-fn answer<I: DeserializeOwned, O: Serialize>(
+pub(crate) fn answer<I: DeserializeOwned, O: Serialize>(
     name: &str,
     input: &[u8],
     question: impl FnOnce(I) -> O,

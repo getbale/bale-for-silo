@@ -14,30 +14,35 @@ use serde::{Deserialize, Serialize, Serializer};
 
 /// A type that can say what each kind of JSON value means to it; everything it doesn't take is absent.
 pub trait Wire: Sized {
-    fn text(_: Cow<'_, str>) -> Option<Self> {
+    /// A value of a kind it doesn't take.
+    fn other() -> Option<Self> {
         None
+    }
+
+    fn text(_: Cow<'_, str>) -> Option<Self> {
+        Self::other()
     }
 
     fn boolean(_: bool) -> Option<Self> {
-        None
+        Self::other()
     }
 
     fn integer(_: i64) -> Option<Self> {
-        None
+        Self::other()
     }
 
     fn real(_: f64) -> Option<Self> {
-        None
+        Self::other()
     }
 
     fn array<'de, A: SeqAccess<'de>>(mut entries: A) -> Result<Option<Self>, A::Error> {
         while entries.next_element::<IgnoredAny>()?.is_some() {}
-        Ok(None)
+        Ok(Self::other())
     }
 
     fn object<'de, A: MapAccess<'de>>(mut fields: A) -> Result<Option<Self>, A::Error> {
         while fields.next_entry::<IgnoredAny, IgnoredAny>()?.is_some() {}
-        Ok(None)
+        Ok(Self::other())
     }
 }
 
@@ -145,6 +150,28 @@ impl<T: Wire> Wire for Vec<T> {
             }
         }
         Ok(Some(read))
+    }
+}
+
+/// A list for a reader that has to notice what is missing: an entry that can't be read stays, without any field, and
+/// anything else in the list's place is an empty one, as for the generated client.
+#[derive(Debug)]
+pub struct Every<T>(pub Vec<T>);
+
+impl<T: Wire + Default> Wire for Every<T> {
+    fn other() -> Option<Self> {
+        Some(Self(Vec::new()))
+    }
+
+    fn array<'de, A: SeqAccess<'de>>(mut entries: A) -> Result<Option<Self>, A::Error> {
+        let mut read = Vec::new();
+        while let Some(entry) = entries.next_element::<Slot<T>>()? {
+            read.push(match entry {
+                Slot::Read(Some(entry)) => entry,
+                Slot::Read(None) | Slot::Null => T::default(),
+            });
+        }
+        Ok(Some(Self(read)))
     }
 }
 
@@ -629,6 +656,36 @@ wire_object! {
     }
 }
 
+wire_object! {
+    /// GET /calendar (`Calendar`).
+    Calendar {
+        events = "events": Every<CalendarDay>,
+    }
+}
+
+wire_object! {
+    /// The server's own grouping by the viewer's local days.
+    CalendarDay {
+        date = "date": Date,
+        items = "items": Every<CalendarEvent>,
+    }
+}
+
+wire_object! {
+    CalendarEvent {
+        content_id = "content_id": String,
+        kind = "type": String,
+        title = "title": String,
+        series_id = "series_id": String,
+        season_number = "season_number": i64,
+        episode_number = "episode_number": i64,
+        watched = "watched": bool,
+        badges = "badges": Vec<String>,
+        air_at = "air_at": Moment,
+        air_time = "air_time": String,
+    }
+}
+
 /// `SectionCollectionCard_source`: a server collection or a personal one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CollectionSource {
@@ -658,10 +715,16 @@ pub struct Date {
     pub day: u8,
 }
 
+impl fmt::Display for Date {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let Self { year, month, day } = self;
+        write!(formatter, "{year:04}-{month:02}-{day:02}")
+    }
+}
+
 impl Serialize for Date {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        let Self { year, month, day } = self;
-        serializer.collect_str(&format_args!("{year:04}-{month:02}-{day:02}"))
+        serializer.collect_str(self)
     }
 }
 
@@ -722,16 +785,52 @@ impl PartialEq for Stamp {
 
 impl Wire for Stamp {
     fn text(value: Cow<'_, str>) -> Option<Self> {
-        let instant = instant(value.trim())?;
+        // Without an offset both sides of a comparison miss it alike.
+        let (ticks, offset) = date_and_time(value.trim())?;
         Some(Self {
             text: value.into_owned(),
-            instant,
+            instant: ticks - offset.unwrap_or(0) * TICKS_PER_MINUTE,
         })
     }
 }
 
-/// RFC 3339, the seconds and the offset optional; without an offset both sides of a comparison miss it alike.
-fn instant(text: &str) -> Option<i64> {
+/// A point in time to show on the viewer's clock.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Moment {
+    /// Unix seconds.
+    Instant(i64),
+    /// Without an offset, .NET takes a time for one on this device's own clock.
+    Local { hour: u32, minute: u32 },
+}
+
+impl Wire for Moment {
+    fn text(value: Cow<'_, str>) -> Option<Self> {
+        let value = value.trim();
+        if let Some((_, "")) = Date::parse(value) {
+            return Some(Self::Local { hour: 0, minute: 0 });
+        }
+        let (ticks, offset) = date_and_time(value)?;
+        Some(match offset {
+            Some(offset) => {
+                Self::Instant((ticks - offset * TICKS_PER_MINUTE).div_euclid(TICKS_PER_SECOND))
+            }
+            None => {
+                let minute = ticks.div_euclid(TICKS_PER_MINUTE).rem_euclid(1440) as u32;
+                Self::Local {
+                    hour: minute / 60,
+                    minute: minute % 60,
+                }
+            }
+        })
+    }
+}
+
+const TICKS_PER_SECOND: i64 = 10_000_000;
+const TICKS_PER_MINUTE: i64 = 60 * TICKS_PER_SECOND;
+
+/// RFC 3339, the seconds and the offset optional: what the text's own clock shows, in ticks since 1970, and that
+/// clock's offset in minutes.
+fn date_and_time(text: &str) -> Option<(i64, Option<i64>)> {
     let (date, rest) = Date::parse(text)?;
     let (hour, rest) = digits(rest.strip_prefix(['T', 't', ' '])?, 2)?;
     let (minute, mut rest) = digits(rest.strip_prefix(':')?, 2)?;
@@ -749,8 +848,8 @@ fn instant(text: &str) -> Option<i64> {
         }
     }
     let offset = match rest.as_bytes().first() {
-        None => 0,
-        Some(b'Z' | b'z') if rest.len() == 1 => 0,
+        None => None,
+        Some(b'Z' | b'z') if rest.len() == 1 => Some(0),
         Some(sign @ (b'+' | b'-')) => {
             let (hours, after) = digits(&rest[1..], 2)?;
             let (minutes, after) = digits(after.strip_prefix(':').unwrap_or(after), 2)?;
@@ -758,15 +857,18 @@ fn instant(text: &str) -> Option<i64> {
             if !after.is_empty() || minutes > 59 || offset > 14 * 60 {
                 return None;
             }
-            if *sign == b'-' { -offset } else { offset }
+            Some(if *sign == b'-' { -offset } else { offset })
         }
         Some(_) => return None,
     };
-    if hour > 23 || minute > 59 || second > 59 {
+    // Hour 24 is the end of the day, as .NET 11 reads it.
+    let end_of_day = hour == 24 && minute == 0 && second == 0 && ticks == 0;
+    if (hour > 23 && !end_of_day) || minute > 59 || second > 59 {
         return None;
     }
-    let minutes = date.days() * 1440 + hour * 60 + minute - offset;
-    Some((minutes * 60 + second) * 10_000_000 + ticks)
+    let minutes = date.days() * 1440 + hour * 60 + minute;
+    let ticks = minutes * TICKS_PER_MINUTE + second * TICKS_PER_SECOND + ticks;
+    Some((ticks, offset))
 }
 
 /// Exactly `count` ASCII digits at the start of `text`, and what follows them.

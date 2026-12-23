@@ -10,10 +10,11 @@ using Microsoft.Win32.SafeHandles;
 namespace Bale.Core.Native;
 
 /// <summary>
-/// The data of a page of cards or of a title, held by Rust (native/bale-core/src/catalog.rs, abi_page.rs): opened from the
-/// server's answer and asked for what a press needs. It never changes, so any thread may use it.
+/// The data of a page of cards, of a title or of a Calendar month (BaleCorePage.Calendar.cs), held by Rust
+/// (native/bale-core/src/catalog.rs, abi_page.rs): opened from the server's answer and asked for what a press needs. It
+/// never changes, so any thread may use it.
 /// </summary>
-internal sealed unsafe class BaleCorePage : SafeHandleZeroOrMinusOneIsInvalid
+internal sealed unsafe partial class BaleCorePage : SafeHandleZeroOrMinusOneIsInvalid
 {
     private const string Library = "bale_core";
     private const int CallOk = 0;

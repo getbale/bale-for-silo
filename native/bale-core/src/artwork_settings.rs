@@ -23,7 +23,7 @@ pub enum EpisodeImages {
     HideUnwatched,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ArtworkSettings {
     /// None when it could not be read: the caller keeps what it knew.
     pub title_art: Option<bool>,

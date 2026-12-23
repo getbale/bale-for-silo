@@ -14,7 +14,7 @@ fn sections(answer: Value) -> Page {
 fn landing(page: &Page) -> &Landing {
     match page {
         Page::Landing(landing) => landing,
-        Page::Title(_) => panic!("a title has no rows"),
+        Page::Title(_) | Page::Calendar(_) => panic!("this page has no rows"),
     }
 }
 
