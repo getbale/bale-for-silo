@@ -8,7 +8,7 @@ use super::plan_facts::plain_decision;
 use crate::dotnet::{is_blank, lower, non_empty, upper};
 use crate::models::{AudioTrack, PlaybackPlan};
 
-#[derive(Debug, Deserialize)]
+#[derive(Deserialize)]
 pub struct OptionsFactsArgs {
     plan: PlaybackPlan,
     /// The length as a clock, when it is known.

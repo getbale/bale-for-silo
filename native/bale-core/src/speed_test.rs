@@ -12,10 +12,10 @@ use crate::meters::{SpeedMeter, SpeedResult};
 
 #[derive(Clone, Copy, serde::Deserialize)]
 pub(crate) struct SpeedTest {
-    quick: bool,
-    target_kbps: Option<i32>,
+    pub quick: bool,
+    pub target_kbps: Option<i32>,
     /// A test whose first byte takes longer measures nothing.
-    first_byte_ms: u64,
+    pub first_byte_ms: u64,
 }
 
 enum Event {

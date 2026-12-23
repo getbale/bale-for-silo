@@ -32,6 +32,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 
 use crate::calendar_calls::Month;
+use crate::skip_markers::MarkerTimeline;
 use episodes::{Episode, Season};
 use landing::{Landing, Layout};
 use rows::Row;
@@ -48,6 +49,8 @@ pub enum Page {
     Episodes(Vec<Arc<Episode>>),
     TitleState(Box<TitleState>),
     Calendar(Month),
+    /// No page of cards: the player takes these markers out (`bale_core_page_markers`), and they answer no questions.
+    Markers(MarkerTimeline),
 }
 
 /// What a title's page takes from the server after something on it was marked watched (`DetailWatchedState`).
@@ -96,7 +99,7 @@ impl Page {
         let answer = match self {
             Self::Landing(landing) => landing.answer(name, input),
             Self::Title(title) => title.answer(name).map(Ok),
-            Self::Seasons(_) | Self::Episodes(_) | Self::TitleState(_) => None,
+            Self::Seasons(_) | Self::Episodes(_) | Self::TitleState(_) | Self::Markers(_) => None,
             Self::Calendar(month) => month.answer(name, input),
         };
         answer.unwrap_or_else(|| Err(format!("unknown question {name}")))
