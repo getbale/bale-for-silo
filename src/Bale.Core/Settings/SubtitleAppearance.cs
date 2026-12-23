@@ -1,5 +1,5 @@
+using System.Text.Json;
 using Bale.Core.Native;
-using Microsoft.Kiota.Abstractions.Serialization;
 
 namespace Bale.Core.Settings;
 
@@ -41,42 +41,28 @@ public sealed record SubtitleAppearance(
     /// </summary>
     public static SubtitleAppearance Default { get; } = new();
 
-    /// <summary>Contract revision 14 added textOpacity; an older server refuses an object that carries it (SubtitleAppearance.kt).</summary>
-    public const int TextOpacityRevision = 14;
-
-    /// <summary>SubtitleAppearance.kt supportsTextOpacity: an unknown revision counts as supported.</summary>
-    public static bool SupportsTextOpacity(long? contractRevision) => BaleCoreSubtitleAppearance.SupportsTextOpacity(contractRevision);
-
     /// <summary>SubtitleAppearance.kt sanitized(): hex colours, background opacity 0–100 and text opacity 1–100.</summary>
     public SubtitleAppearance Sanitized() => BaleCoreSubtitleAppearance.Sanitized(this);
 
     /// <summary>
-    /// A stored or effective value: each property present and valid replaces the default's, anything else (a missing
-    /// property, a wrong type, a value outside the schema) keeps the default's, so one bad field never drops the rest.
+    /// Writes the complete object a write sends (SubtitleAppearance.kt toJsonString of sanitized()); without textOpacity
+    /// for a server older than revision 14, which refuses it (wireObjectForRevision).
     /// </summary>
-    public static SubtitleAppearance FromWire(UntypedNode? node) => BaleCoreSubtitleAppearance.FromWire(node);
-
-    /// <summary>
-    /// The complete object a write sends (SubtitleAppearance.kt toJsonString of sanitized()), in the schema's property
-    /// order; without textOpacity for a server older than revision 14 (wireObjectForRevision).
-    /// </summary>
-    public UntypedObject ToWire(bool includeTextOpacity = true)
+    internal void Write(Utf8JsonWriter json, bool includeTextOpacity)
     {
         var safe = Sanitized();
-        var fields = new Dictionary<string, UntypedNode>
-        {
-            ["fontSize"] = new UntypedString(Wire(safe.FontSize)),
-            ["fontFamily"] = new UntypedString(safe.FontFamily),
-            ["fontColor"] = new UntypedString(safe.FontColor),
-            ["backgroundColor"] = new UntypedString(safe.BackgroundColor),
-            ["backgroundStyle"] = new UntypedString(Wire(safe.BackgroundStyle)),
-            ["backgroundOpacity"] = new UntypedInteger(safe.BackgroundOpacity),
-        };
-        if (includeTextOpacity) fields["textOpacity"] = new UntypedInteger(safe.TextOpacity);
-        fields["textOutline"] = new UntypedBoolean(safe.TextOutline);
-        fields["textOutlineColor"] = new UntypedString(safe.TextOutlineColor);
-        fields["position"] = new UntypedString(Wire(safe.Position));
-        return new UntypedObject(fields);
+        json.WriteStartObject();
+        json.WriteString("fontSize", Wire(safe.FontSize));
+        json.WriteString("fontFamily", safe.FontFamily);
+        json.WriteString("fontColor", safe.FontColor);
+        json.WriteString("backgroundColor", safe.BackgroundColor);
+        json.WriteString("backgroundStyle", Wire(safe.BackgroundStyle));
+        json.WriteNumber("backgroundOpacity", safe.BackgroundOpacity);
+        if (includeTextOpacity) json.WriteNumber("textOpacity", safe.TextOpacity);
+        json.WriteBoolean("textOutline", safe.TextOutline);
+        json.WriteString("textOutlineColor", safe.TextOutlineColor);
+        json.WriteString("position", Wire(safe.Position));
+        json.WriteEndObject();
     }
 
     public static string Wire(SubtitleFontSize size) => size switch

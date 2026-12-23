@@ -1,5 +1,7 @@
+using System.Text.Json.Nodes;
 using Bale.Core.Settings;
-using Microsoft.Kiota.Abstractions.Serialization;
+using static Bale.Core.Tests.SettingsTestSupport;
+using static Bale.Core.Tests.TitleTestSupport;
 
 namespace Bale.Core.Tests;
 
@@ -10,8 +12,15 @@ namespace Bale.Core.Tests;
 /// </summary>
 public class SubtitleAppearanceTests
 {
-    private static UntypedObject Object(params (string Key, UntypedNode Value)[] fields) =>
-        new(fields.ToDictionary(field => field.Key, field => field.Value));
+    /// <summary>What the feed makes of a stored appearance, given as its JSON.</summary>
+    private static async Task<SubtitleAppearanceSetting> ReadAsync(string stored, string revision = "30")
+    {
+        using var server = InOrder($$"""{"items":[{"key":"playback.subtitle_appearance","value":{{stored}}}],"revision":{{revision}}}""");
+        using var api = Connect(server);
+        var feed = new SubtitleSettingsFeed(api);
+        await feed.RefreshAsync();
+        return feed.Appearance;
+    }
 
     [Fact]
     public void TheDefaultIsTheManifestsBoxAtSeventyFivePercent()
@@ -23,20 +32,18 @@ public class SubtitleAppearanceTests
     }
 
     [Fact]
-    public void AStoredObjectIsASparseOverrideAndABadFieldKeepsOnlyItsOwnDefault()
+    public async Task AStoredObjectIsASparseOverrideAndABadFieldKeepsOnlyItsOwnDefault()
     {
-        var appearance = SubtitleAppearance.FromWire(Object(
-            ("fontSize", new UntypedString("xxlarge")), ("fontFamily", new UntypedString("Helvetica Neue")),
-            ("fontColor", new UntypedString("#FF0000")), ("textOpacity", new UntypedInteger(0)), ("backgroundColor", new UntypedString("red")),
-            ("backgroundStyle", new UntypedString("outline")), ("backgroundOpacity", new UntypedInteger(140)), ("textOutline", new UntypedBoolean(true)),
-            ("textOutlineColor", new UntypedString("#1E3A5F")), ("position", new UntypedString("lower-third")), ("extra", new UntypedString("x"))));
+        var appearance = await ReadAsync("""
+            {"fontSize":"xxlarge","fontFamily":"Helvetica Neue","fontColor":"#FF0000","textOpacity":0,"backgroundColor":"red","backgroundStyle":"outline",
+            "backgroundOpacity":140,"textOutline":true,"textOutlineColor":"#1E3A5F","position":"lower-third","extra":"x"}
+            """);
         Assert.Equal(new SubtitleAppearance(SubtitleFontSize.XXLarge, "Helvetica Neue", "#ff0000", 1, "#000000", SubtitleBackgroundStyle.Outline,
-            100, true, "#1e3a5f", SubtitlePosition.LowerThird), appearance);
+            100, true, "#1e3a5f", SubtitlePosition.LowerThird), appearance.Value);
         Assert.Equal(SubtitleAppearance.Default with { Position = SubtitlePosition.Top },
-            SubtitleAppearance.FromWire(Object(("position", new UntypedString("top")), ("fontSize", new UntypedString("huge")),
-                ("fontFamily", new UntypedString("a;b")), ("textOutline", new UntypedString("yes")))));
-        Assert.Equal(SubtitleAppearance.Default, SubtitleAppearance.FromWire(null));
-        Assert.Equal(SubtitleAppearance.Default, SubtitleAppearance.FromWire(new UntypedString("box")));
+            (await ReadAsync("""{"position":"top","fontSize":"huge","fontFamily":"a;b","textOutline":"yes"}""")).Value);
+        Assert.Equal(SubtitleAppearance.Default, (await ReadAsync("null")).Value);
+        Assert.Equal(SubtitleAppearance.Default, (await ReadAsync("\"box\"")).Value);
     }
 
     [Fact]
@@ -53,18 +60,31 @@ public class SubtitleAppearanceTests
     }
 
     [Fact]
-    public void TheWireObjectIsCompleteAndDropsTextOpacityForAnOlderServer()
+    public async Task TheWireObjectIsCompleteAndDropsTextOpacityForAnOlderServer()
     {
-        var fields = SubtitleAppearance.Default.ToWire().GetValue();
-        Assert.Equal(["fontSize", "fontFamily", "fontColor", "backgroundColor", "backgroundStyle", "backgroundOpacity", "textOpacity", "textOutline",
-            "textOutlineColor", "position"], fields.Keys);
-        Assert.DoesNotContain("textOpacity", SubtitleAppearance.Default.ToWire(includeTextOpacity: false).GetValue().Keys);
-        Assert.True(SubtitleAppearance.SupportsTextOpacity(null));
-        Assert.True(SubtitleAppearance.SupportsTextOpacity(14));
-        Assert.False(SubtitleAppearance.SupportsTextOpacity(13));
+        string[] complete = ["backgroundColor", "backgroundOpacity", "backgroundStyle", "fontColor", "fontFamily", "fontSize", "position", "textOpacity",
+            "textOutline", "textOutlineColor"];
+        Assert.Equal(complete, Names(await WrittenAsync(SubtitleAppearance.Default, "14")));
+        Assert.Equal(complete.Except(["textOpacity"]), Names(await WrittenAsync(SubtitleAppearance.Default, "13")));
+        Assert.True((await ReadAsync("{}", "null")).TextOpacitySupported);
+        Assert.True((await ReadAsync("{}", "14")).TextOpacitySupported);
+        Assert.False((await ReadAsync("{}", "13")).TextOpacitySupported);
         var round = new SubtitleAppearance(SubtitleFontSize.Small, "monospace", "#22c55e", 55, "#7f1d1d", SubtitleBackgroundStyle.None, 20, true,
             "#14532d", SubtitlePosition.Top);
-        Assert.Equal(round, SubtitleAppearance.FromWire(round.ToWire()));
+        Assert.Equal(round, (await ReadAsync((await WrittenAsync(round, "30")).ToJsonString())).Value);
+
+        static IEnumerable<string> Names(JsonObject written) => written.Select(field => field.Key).Order(StringComparer.Ordinal);
+
+        // The value sent to a server whose settings are of this revision.
+        static async Task<JsonObject> WrittenAsync(SubtitleAppearance appearance, string revision)
+        {
+            using var server = InOrder($$"""{"revision":{{revision}}}""", "{}");
+            using var api = Connect(server);
+            var feed = new SubtitleSettingsFeed(api);
+            await feed.RefreshAsync();
+            await feed.SetAppearanceAsync(appearance);
+            return JsonNode.Parse(server.Requests[1].Body)!["value"]!.AsObject();
+        }
     }
 
     [Fact]

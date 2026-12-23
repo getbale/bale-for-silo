@@ -11,7 +11,7 @@ use crate::api::{Api, ApiError};
 use crate::catalog::address::Resolver;
 use crate::catalog::wire::{People, Person, SearchCapabilities};
 use crate::dotnet::{eq_ignore_case, is_blank, ordinal_cmp, ordinal_ignore_case_cmp};
-use crate::page_calls::{Query, at_once, ends_call, read_answer};
+use crate::page_calls::{Query, at_once, read_answer, unless_ended};
 
 /// The TV's row, and what is asked for.
 const MOST_PEOPLE: usize = 20;
@@ -102,14 +102,6 @@ fn people(api: Api, name: &str, scope: Option<&str>) -> Result<Option<Vec<Person
     let position = answer.page.unwrap_or_default();
     let is_partial = position.has_more == Some(true) || !is_blank(position.next_cursor.as_deref());
     Ok((!is_partial).then(|| answer.items.unwrap_or_default()))
-}
-
-fn unless_ended<T>(result: Result<T, ApiError>) -> Result<Option<T>, ApiError> {
-    match result {
-        Ok(value) => Ok(Some(value)),
-        Err(error) if ends_call(&error) => Err(error),
-        Err(_) => Ok(None),
-    }
 }
 
 /// SearchPeople.kt keeps a single scope's server ranking; several scopes rank exact names, then name and numeric person

@@ -41,10 +41,7 @@ public sealed partial class SiloClient : IDisposable
         _native = new Native.BaleCoreApi(ServerAddress.ToBaseUrl(server),
             (rejected, cancellationToken) => CaptureHeadersAsync(server, null, rejected, cancellationToken));
         DeviceLogin = new DeviceLoginFlow(_connection.Api, time);
-        Settings = new Settings.PlaybackSettingsFeed(_connection.Api, () => ProfileId is { Length: > 0 } profile ? Server.AbsoluteUri + "\n" + profile : null)
-        {
-            Native = _native,
-        };
+        Settings = new Settings.PlaybackSettingsFeed(_native, () => ProfileId is { Length: > 0 } profile ? Server.AbsoluteUri + "\n" + profile : null);
         Browse = new BrowseFeed(_connection.Api, server)
         {
             ActiveProfileId = () => ProfileId,
@@ -53,10 +50,10 @@ public sealed partial class SiloClient : IDisposable
         Grids = new GridFeed(_native);
         CalendarArtwork = CreateCalendarArtwork();
         LibraryBrowse = new LibraryBrowseFeed(_connection.Api);
-        HomeSections = new Settings.HomeSections.HomeSectionsFeed(_connection.Api, Grids);
+        HomeSections = new Settings.HomeSections.HomeSectionsFeed(_native);
         Detail = new DetailFeed(_native, _connection.Api, Browse, detailBackdropWidth);
         Requests = new Requests.RequestsFeed(_connection.Api, _time);
-        SubtitleSettings = new Settings.SubtitleSettingsFeed(_connection.Api, () => ProfileId is { Length: > 0 } profile ? Server.AbsoluteUri + "\n" + profile : null);
+        SubtitleSettings = new Settings.SubtitleSettingsFeed(_native, () => ProfileId is { Length: > 0 } profile ? Server.AbsoluteUri + "\n" + profile : null);
         Playback = new Playback.PlaybackClient(_connection.Api, _connection.RequestAdapter, _connection.Http, server, CapturePlaybackScope,
             CaptureHeadersAsync)
         {

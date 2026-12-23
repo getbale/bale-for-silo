@@ -14,6 +14,7 @@ use crate::artwork_settings::{self, KnownContract};
 use crate::catalog::Page;
 use crate::grid_calls::{self, GridAnswer};
 use crate::landing_calls::{self, KnownItemLimit, LandingAnswer};
+use crate::settings_calls;
 use crate::title_calls;
 
 /// One server, and what calls to it remember for each other. The login is not part of it: every call brings its own.
@@ -93,6 +94,14 @@ fn run(session: &ApiSession, start: &Start, stop: &Stop) -> Result<Answer, Faile
             let settings = artwork_settings::read(api, &session.settings_contract)?;
             Ok((json(&settings)?, None))
         }
+        "settings.playback" => plain(&settings_calls::playback(api)?),
+        "settings.subtitles" => plain(&settings_calls::subtitles(api)?),
+        "settings.write" => plain(&settings_calls::write(api, &arguments(start)?)?),
+        "settings.clear" => plain(&settings_calls::clear(api, &arguments(start)?)?),
+        "home_rows.load" => plain(&settings_calls::home_rows::load(api)?),
+        "home_rows.save" => plain(&settings_calls::home_rows::save(api, &arguments(start)?)?),
+        "home_rows.reset" => plain(&settings_calls::home_rows::reset(api)?),
+        "home_rows.choices" => plain(&settings_calls::choices(api)?),
         "landing.home" => landing(landing_calls::home(
             api,
             &session.settings_contract,

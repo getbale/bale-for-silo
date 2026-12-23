@@ -30,6 +30,15 @@ pub fn ends_call(error: &ApiError) -> bool {
     error.is_login_rejected() || matches!(error, ApiError::Stopped)
 }
 
+/// None for a part the call can do without.
+pub fn unless_ended<T>(part: Result<T, ApiError>) -> Result<Option<T>, ApiError> {
+    match part {
+        Ok(part) => Ok(Some(part)),
+        Err(error) if ends_call(&error) => Err(error),
+        Err(_) => Ok(None),
+    }
+}
+
 pub fn read_answer<T: Wire + Default>(body: &[u8]) -> Result<T, ApiError> {
     wire::read(body).map_err(|_| ApiError::Unreadable)
 }

@@ -11,6 +11,7 @@ using Bale.Core.Browse;
 using Bale.Core.Connection;
 using Bale.Core.Detail;
 using Bale.Core.Playback;
+using Bale.Core.Settings.HomeSections;
 using Microsoft.Kiota.Abstractions;
 
 namespace Bale.Core.Native;
@@ -210,6 +211,10 @@ internal sealed record BaleCoreApiFailure(string Error, uint? Failure = null, in
     UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, RespectRequiredConstructorParameters = true)]
 [JsonSerializable(typeof(BaleCoreApiFailure))]
 [JsonSerializable(typeof(ArtworkSettings))]
+[JsonSerializable(typeof(PlaybackSettingsAnswer))]
+[JsonSerializable(typeof(SubtitleSettingsAnswer))]
+[JsonSerializable(typeof(ProfileLayoutRead))]
+[JsonSerializable(typeof(RowChoicesAnswer))]
 [JsonSerializable(typeof(LandingAnswer))]
 [JsonSerializable(typeof(GridAnswer))]
 [JsonSerializable(typeof(FoundPerson[]))]

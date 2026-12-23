@@ -692,8 +692,11 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
                 card_overlay::values_from_catalog(&arg)
             })
         }
-        "home_sections.canonical_configs" => with_json(name, input, |a: Vec<Option<String>>| {
-            home_sections::canonical_configs(&a)
+        "home_sections.canonical_config" => with_json(name, input, |json: Option<String>| {
+            home_sections::canonical_config(json.as_deref())
+        }),
+        "home_sections.curated_recipes" => with_json(name, input, |_: serde::de::IgnoredAny| {
+            crate::settings_calls::curated_recipes()
         }),
         "home_sections.config_string" => {
             with_json(name, input, |a: home_sections::ConfigStringArgs| {
@@ -722,9 +725,6 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
                 home_sections::overrides::overrides(&a)
             })
         }
-        "subtitle_appearance.from_wire" => with_json(name, input, |a: AppearanceFieldsArg| {
-            crate::subtitle_appearance::from_wire(a.fields.as_ref())
-        }),
         "subtitle_appearance.sanitized" => {
             with_json(name, input, crate::subtitle_appearance::sanitized)
         }
@@ -736,9 +736,6 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
         }),
         "subtitle_appearance.rgb" => with_json(name, input, |a: StringInputArg| {
             crate::subtitle_appearance::rgb(&a.input)
-        }),
-        "subtitle_appearance.supports_text_opacity" => with_json(name, input, |a: RevisionArg| {
-            crate::subtitle_appearance::supports_text_opacity(a.revision)
         }),
         "catalog_sort.fields" => with_json(name, input, |_: serde::de::IgnoredAny| {
             catalog_browse::fields()
@@ -1027,18 +1024,8 @@ struct DeviceNamesArg {
 }
 
 #[derive(serde::Deserialize)]
-struct AppearanceFieldsArg {
-    fields: Option<serde_json::Map<String, serde_json::Value>>,
-}
-
-#[derive(serde::Deserialize)]
 struct StringInputArg {
     input: String,
-}
-
-#[derive(serde::Deserialize)]
-struct RevisionArg {
-    revision: Option<i64>,
 }
 
 #[derive(serde::Deserialize)]

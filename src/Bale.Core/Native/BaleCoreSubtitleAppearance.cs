@@ -1,22 +1,14 @@
 using System.Text.Json;
 using Bale.Core.Settings;
-using Microsoft.Kiota.Abstractions.Serialization;
 
 namespace Bale.Core.Native;
 
 /// <summary>
-/// Slice 18 (docs/rust-port.md): <see cref="SubtitleAppearance"/>'s decoding, sanitizing and schema checks in
-/// native/bale-core/src/subtitle_appearance.rs. The record, its enums and the Kiota nodes stay here.
+/// Slice 18 (docs/rust-port.md): <see cref="SubtitleAppearance"/>'s sanitizing and schema checks in
+/// native/bale-core/src/subtitle_appearance.rs, and the record from what Rust decoded. The record and its enums stay here.
 /// </summary>
 internal static class BaleCoreSubtitleAppearance
 {
-    public static bool SupportsTextOpacity(long? contractRevision) =>
-        BaleCoreNative.Call("subtitle_appearance.supports_text_opacity", writer =>
-        {
-            if (contractRevision is { } revision) writer.WriteNumber("revision", revision);
-            else writer.WriteNull("revision");
-        }, BaleCoreJson.Default.Boolean);
-
     public static string? Hex(string? value) =>
         BaleCoreNative.Call("subtitle_appearance.hex", writer => writer.Text("input", value), BaleCoreJson.Default.String);
 
@@ -52,72 +44,17 @@ internal static class BaleCoreSubtitleAppearance
         };
     }
 
-    public static SubtitleAppearance FromWire(UntypedNode? node)
-    {
-        var result = BaleCoreNative.Call("subtitle_appearance.from_wire", writer =>
-        {
-            if (node is not UntypedObject value)
-            {
-                writer.WriteNull("fields");
-                return;
-            }
-            writer.WriteStartObject("fields");
-            foreach (var (name, field) in value.GetValue())
-            {
-                writer.WriteStartObject(name);
-                WriteNode(writer, field);
-                writer.WriteEndObject();
-            }
-            writer.WriteEndObject();
-        }, BaleCoreJson.Default.JsonElement);
-        return new SubtitleAppearance(
-            SubtitleAppearance.FontSizeFromWire(Required(result, "font_size")) ?? throw Unexpected("font_size"),
-            Required(result, "font_family"),
-            Required(result, "font_color"),
-            result.GetProperty("text_opacity").GetInt32(),
-            Required(result, "background_color"),
-            SubtitleAppearance.BackgroundStyleFromWire(Required(result, "background_style")) ?? throw Unexpected("background_style"),
-            result.GetProperty("background_opacity").GetInt32(),
-            result.GetProperty("text_outline").GetBoolean(),
-            Required(result, "text_outline_color"),
-            SubtitleAppearance.PositionFromWire(Required(result, "position")) ?? throw Unexpected("position"));
-    }
-
-    /// <summary>
-    /// One property as a tagged value. Kiota's node types decide the tag; a decimal is reduced here to its whole
-    /// value (clamped to a long) or null, as <c>PlaybackSettingsFeed.Integer</c> reads it.
-    /// </summary>
-    private static void WriteNode(Utf8JsonWriter writer, UntypedNode? node)
-    {
-        switch (node)
-        {
-            case UntypedString text when text.GetValue() is { } content:
-                writer.WriteString("t", "string");
-                writer.WriteString("v", content);
-                break;
-            case UntypedBoolean flag:
-                writer.WriteString("t", "bool");
-                writer.WriteBoolean("v", flag.GetValue());
-                break;
-            case UntypedInteger number:
-                writer.WriteString("t", "integer");
-                writer.WriteNumber("v", number.GetValue());
-                break;
-            case UntypedLong number:
-                writer.WriteString("t", "integer");
-                writer.WriteNumber("v", number.GetValue());
-                break;
-            case UntypedDecimal number:
-                writer.WriteString("t", "whole");
-                var value = number.GetValue();
-                if (decimal.Truncate(value) == value) writer.WriteNumber("v", (long)Math.Clamp(value, long.MinValue, long.MaxValue));
-                else writer.WriteNull("v");
-                break;
-            default:
-                writer.WriteString("t", "other");
-                break;
-        }
-    }
+    public static SubtitleAppearance FromAnswer(SubtitleAppearanceAnswer answer) => new(
+        SubtitleAppearance.FontSizeFromWire(answer.FontSize) ?? throw Unexpected("font_size"),
+        answer.FontFamily,
+        answer.FontColor,
+        answer.TextOpacity,
+        answer.BackgroundColor,
+        SubtitleAppearance.BackgroundStyleFromWire(answer.BackgroundStyle) ?? throw Unexpected("background_style"),
+        answer.BackgroundOpacity,
+        answer.TextOutline,
+        answer.TextOutlineColor,
+        SubtitleAppearance.PositionFromWire(answer.Position) ?? throw Unexpected("position"));
 
     private static string Required(JsonElement element, string name) =>
         element.GetProperty(name).GetString() ?? throw Unexpected(name);

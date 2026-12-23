@@ -89,7 +89,6 @@ public class ArtworkSettingsTests
     {
         private readonly LoopbackApiServer _server;
         private readonly BaleCoreApi _api;
-        private readonly SiloConnection _connection;
 
         public SettingsServer(Func<(int, string)> values)
         {
@@ -97,17 +96,15 @@ public class ArtworkSettingsTests
                 request.Path.EndsWith("/capabilities", StringComparison.Ordinal) ? (200, Contract) : values());
             _api = new BaleCoreApi(ServerAddress.ToBaseUrl(_server.Uri),
                 (_, _) => Task.FromResult<IReadOnlyList<KeyValuePair<string, string>>>(Array.Empty<KeyValuePair<string, string>>()));
-            _connection = new SiloConnection(_server.Uri, new ClientIdentity("d", "x", "xbox", "Bale"));
         }
 
         public int Reads => _server.Requests.Count(request => request.Path.EndsWith("/effective", StringComparison.Ordinal));
 
         public PlaybackSettingsFeed Feed(Func<string?>? scope = null, ISettingsMemory? memory = null) =>
-            new(_connection.Api, scope) { Native = _api, Memory = memory };
+            new(_api, scope) { Memory = memory };
 
         public void Dispose()
         {
-            _connection.Dispose();
             _api.Dispose();
             _server.Dispose();
         }

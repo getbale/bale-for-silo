@@ -135,7 +135,7 @@ public sealed partial class GridFeedTests
         throw new InvalidOperationException("The grid doesn't end.");
     }
 
-    private static void AssertSameError(Exception? expected, Exception? actual)
+    internal static void AssertSameError(Exception? expected, Exception? actual)
     {
         Assert.True(expected?.GetType() == actual?.GetType(), $"{expected} is not {actual}");
         if (expected is InvalidDataException) Assert.Equal(expected.Message, actual!.Message);

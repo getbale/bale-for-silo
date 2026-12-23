@@ -29,11 +29,8 @@ impl From<Result<Option<String>, InvalidConfig>> for ConfigText {
     }
 }
 
-pub fn canonical_configs(configs: &[Option<String>]) -> Vec<ConfigText> {
-    configs
-        .iter()
-        .map(|json| config::canonical(json.as_deref()).into())
-        .collect()
+pub fn canonical_config(json: Option<&str>) -> ConfigText {
+    config::canonical(json).into()
 }
 
 #[derive(Deserialize)]
@@ -100,12 +97,12 @@ fn display_title(title: &str, default_title: &str, section_type: &str) -> String
         .into_iter()
         .map(str::trim)
         .find(|title| !title.is_empty())
-        .map_or_else(|| type_in_words(section_type), str::to_owned)
+        .map_or_else(|| in_words(section_type), str::to_owned)
 }
 
 /// "because_you_watched" as "Because You Watched".
-fn type_in_words(section_type: &str) -> String {
-    let words: Vec<String> = section_type
+pub fn in_words(name: &str) -> String {
+    let words: Vec<String> = name
         .split('_')
         .filter_map(|word| {
             let mut rest = word.chars();
