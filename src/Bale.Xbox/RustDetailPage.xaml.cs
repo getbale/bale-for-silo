@@ -878,7 +878,10 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
                 if (_similar.FirstOrDefault(card => card.ContentId == id) is { } related) OpenTitle(related);
                 break;
             case "collections":
-                if (_collections is not { } row || row.Cards.FirstOrDefault(card => card.ContentId == id) is not { } card) return;
+                // Explore all, after a preview's titles, opens the collection itself.
+                if (_collections is not { } row) return;
+                var card = column == row.Cards.Count ? row.Collection : row.Cards.FirstOrDefault(title => title.ContentId == id);
+                if (card is null) return;
                 if (card.IsCollection)
                 {
                     var source = row.Open(card, client.LibraryBrowse);

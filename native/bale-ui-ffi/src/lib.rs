@@ -47,6 +47,7 @@
 //! player's stats no longer carry `menu_open`.
 //! ABI 57 adds the Options shelf opener glyph and removes the player button rect export.
 //! ABI 58 adds `bale_ui_bar_open`'s kind (the back bar in its own slot), the bar's tagline and anchored tabs.
+//! ABI 59 adds `explore` to a card of a Detail section: the Explore all card that ends the row.
 
 //! ## The grid pages (ABI 4, unchanged in 5)
 //!
@@ -173,7 +174,8 @@
 //!   (text, or null), "shape": "cast" | "poster" | "wide" | "facts", "cards": [grid items, cast cards with "role"],
 //!   "facts": [{"label", "value"}] (the Details facts, one focus stop; no cards), "tabs": [{"name", "count",
 //!   "watched" (0 to 1)}] (the episodes' season tabs, in place of the heading; a card's "season" is its tab; a card
-//!   with no "picture" may have "title_art": {"logo", "background" (or none)}, the logo over the background blurred),
+//!   with no "picture" may have "title_art": {"logo", "background" (or none)}, the logo over the background blurred;
+//!   "explore": the Explore all card that ends a poster row),
 //!   "selected" (the selected tab), "remember" (the card the rail rests on)}]}`. Focus on a tab is told as
 //!   first -4, second the tab. Focus
 //!   goes to card (`section`, `column`) when both are 0 or more, else stays where it was (first: the action row).

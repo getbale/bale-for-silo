@@ -112,7 +112,7 @@ mod field_abi;
 #[path = "toast_abi.rs"]
 mod toast_abi;
 
-const ABI_VERSION: u32 = 58;
+const ABI_VERSION: u32 = 59;
 
 const OK: i32 = 0;
 const S_FALSE: i32 = 1;
@@ -1743,6 +1743,10 @@ fn parse_detail(json: &str) -> Option<DetailPage> {
                             .get("season")
                             .and_then(Value::as_u64)
                             .map(|s| s as usize),
+                        explore: card
+                            .get("explore")
+                            .and_then(Value::as_bool)
+                            .unwrap_or(false),
                     })
                 })
                 .collect::<Option<Vec<_>>>()?;

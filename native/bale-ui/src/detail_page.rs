@@ -58,6 +58,8 @@ pub struct SectionCard {
     pub role: String,
     /// An episode's season: its index among the section's tabs.
     pub season: Option<usize>,
+    /// The Explore all card that ends the row (a collection's preview): it has no picture and no caption.
+    pub explore: bool,
 }
 
 /// A season tab (ui-components B.4 Season tabs): its name, the count shown while it has focus ("8 episodes",

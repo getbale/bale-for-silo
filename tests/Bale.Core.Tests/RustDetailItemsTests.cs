@@ -136,6 +136,43 @@ public class RustDetailItemsTests
             [Posters("c", 9), Posters("t", 9), Posters("a", 3), Posters("r", 12)], focus));
     }
 
+    private static MediaCard Card(string id) =>
+        new(id, "movie", id, null, null, null, null, null, null, null, null, null, null, [], null, null, null);
+
+    private static ItemCollectionsRow Collections(MediaCard? preview) =>
+        new(preview is null ? ItemCollectionsRow.AlsoInTitle : "Set", [Card("a"), Card("b")], preview, new Dictionary<string, string>());
+
+    private static RustDetailSection CollectionsSection(ItemCollectionsRow row) =>
+        RustDetailItems.Supporting(Movie(), row, [], _ => []).Single(entry => entry.Kind == "collections").Section;
+
+    [Fact]
+    public void OneCollectionsPreviewEndsWithExploreAllWhichBackReturnsTo()
+    {
+        var preview = CollectionsSection(Collections(Card("set")));
+        Assert.Equal(["a", "b", ItemCollectionsRow.ExploreAllKey], preview.Cards.Select(card => card.Id));
+        Assert.Equal((0, 2), RustDetailItems.FocusOf(["collections"], [preview], ("collections", 2)));
+        using var json = JsonDocument.Parse(RustDetailItems.Json(RustDetailItems.Hero(Movie(), ""), [], [preview], null,
+            CardOverlayPreset.Classic));
+        var cards = json.RootElement.GetProperty("sections")[0].GetProperty("cards").EnumerateArray();
+        Assert.Equal([false, false, true], cards.Select(card => card.TryGetProperty("explore", out var explore) && explore.GetBoolean()));
+
+        // "Also in" shows every collection: nothing more to open.
+        Assert.Equal(["a", "b"], CollectionsSection(Collections(null)).Cards.Select(card => card.Id));
+    }
+
+    // Owner, 2026-12-02: a leaf page's first row is cast if present, else trailers; Collections and More Like This
+    // (posters) follow them, and the Details facts come last. A series has its collections after the cast (ui-pages B.1).
+    [Theory]
+    [InlineData("movie", "cast trailers collections related details")]
+    [InlineData("series", "cast collections trailers related details")]
+    public void ASeriesShowsItsCollectionsAfterTheCastAndAMovieAfterItsTrailers(string type, string order)
+    {
+        var detail = Movie() with { Type = type };
+        Assert.Equal(order, string.Join(' ', RustDetailItems.Supporting(detail, Collections(null), [], _ => []).Select(entry => entry.Kind)));
+        Assert.Equal("cast trailers related details",
+            string.Join(' ', RustDetailItems.Supporting(detail, null, [], _ => []).Select(entry => entry.Kind)));
+    }
+
     [Fact]
     public void AFocusWhoseSectionIsMissingOrShorterIsNone()
     {
