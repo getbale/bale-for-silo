@@ -28,6 +28,7 @@ pub mod layout;
 pub mod line;
 pub mod log;
 pub mod panel;
+pub mod pills;
 pub mod player;
 pub mod profile_menu;
 pub mod profiles;

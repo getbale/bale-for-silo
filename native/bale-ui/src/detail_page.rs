@@ -1,7 +1,8 @@
-//! The Detail page's content, platform-neutral: its sections and their focus stops.
+//! The Detail page's content, platform-neutral: its actions, its sections and their focus stops.
 
 use crate::card::Face;
 use crate::card_art::CardArt;
+use crate::icon::Icon;
 
 /// The host redelivers the hero files whenever a rail's wanted window changes.
 /// A failed logo stays settled until the hero changes or the scene is rebuilt.
@@ -35,6 +36,123 @@ impl LogoDecode {
         }
         true
     }
+}
+
+/// What an action does; the host names it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ActionKind {
+    Play,
+    Restart,
+    Trailer,
+    /// Watchlist, its state shown by the icon (plus, or check when on the list).
+    Watchlist {
+        on: bool,
+    },
+    More,
+    /// Request Detail (ui-pages B.2 item 11): Request, white and labelled.
+    Request,
+    /// Request while it sends: the same white button, "Requesting…"; it takes no input.
+    Requesting,
+    /// Request after an ended request.
+    RequestAgain,
+    /// Open in Library: the title's Detail page.
+    OpenInLibrary,
+    /// A request in progress: the status pill, icon and long label in the rest fill. Information: it takes no focus.
+    Status {
+        icon: Icon,
+    },
+    /// Cancel request: rest fill, always labelled.
+    Cancel,
+    /// Notify me when available / Stop notifying me (`on`): rest fill, always labelled.
+    Follow {
+        on: bool,
+    },
+    /// "Audiobooks coming soon" in Play's place (ui-pages B.1, decisions #41): white and labelled, no icon, no
+    /// progress tint or time left; it takes focus, and Select does nothing.
+    ComingSoon,
+}
+
+impl ActionKind {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Play => "play",
+            Self::Restart => "restart",
+            Self::Trailer => "trailer",
+            Self::Watchlist { .. } => "watchlist",
+            Self::More => "more",
+            Self::Request => "request",
+            Self::Requesting => "requesting",
+            Self::RequestAgain => "request-again",
+            Self::OpenInLibrary => "open",
+            Self::Status { .. } => "status",
+            Self::Cancel => "cancel",
+            Self::Follow { .. } => "follow",
+            Self::ComingSoon => "coming-soon",
+        }
+    }
+
+    /// The button's icon; none for the coming-soon pill.
+    pub fn icon(self) -> Option<Icon> {
+        Some(match self {
+            Self::Play => Icon::Play,
+            Self::Restart | Self::RequestAgain => Icon::RotateCcw,
+            Self::Trailer => Icon::SquarePlay,
+            Self::Watchlist { on: false } | Self::Request | Self::Requesting => Icon::Plus,
+            Self::Watchlist { on: true } => Icon::Check,
+            Self::More => Icon::Ellipsis,
+            Self::OpenInLibrary => Icon::Film,
+            Self::Status { icon } => icon,
+            Self::Cancel => Icon::X,
+            Self::Follow { on: false } => Icon::Bell,
+            Self::Follow { on: true } => Icon::BellOff,
+            Self::ComingSoon => return None,
+        })
+    }
+
+    /// The white, labelled first place (Play, and Request Detail's actions).
+    pub fn white(self) -> bool {
+        matches!(
+            self,
+            Self::Play
+                | Self::Request
+                | Self::Requesting
+                | Self::RequestAgain
+                | Self::OpenInLibrary
+                | Self::ComingSoon
+        )
+    }
+
+    /// Labelled at rest, not a circle (ui-pages B.2 item 11: Request Detail's actions always read).
+    pub fn labelled(self) -> bool {
+        self.white()
+            || matches!(
+                self,
+                Self::Status { .. } | Self::Cancel | Self::Follow { .. }
+            )
+    }
+
+    /// Takes focus (the status pill does not).
+    pub fn focusable(self) -> bool {
+        !matches!(self, Self::Status { .. })
+    }
+}
+
+/// How many actions at the row's start take no focus (the status pill): the model's action `i` is the row's `i + lead`.
+pub fn lead(actions: &[ActionItem]) -> usize {
+    actions.iter().take_while(|a| !a.kind.focusable()).count()
+}
+
+/// One button of the action row (B.1 "Action row").
+#[derive(Clone, Debug, PartialEq)]
+pub struct ActionItem {
+    pub kind: ActionKind,
+    /// Play's label (Play, Resume, Play S1:E2), or the label a secondary action shows while it has focus; also its
+    /// accessible name.
+    pub label: String,
+    /// Resume's time left, in secondary ink after the label.
+    pub detail: Option<String>,
+    /// Resume's watched share (0 to 1): the tint inside the white button.
+    pub progress: Option<f32>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

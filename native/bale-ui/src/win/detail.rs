@@ -15,9 +15,9 @@ use windows_core::{Interface, Result};
 use windows_numerics::Vector2;
 
 mod actions;
+mod pill;
 mod tabs;
-use actions::ActionView;
-pub use actions::{ActionItem, ActionKind, lead};
+use actions::ActionRow;
 pub(super) use tabs::{TAB_REST, season_pill};
 use tabs::{TabRow, show_tabs};
 
@@ -35,8 +35,9 @@ use crate::card::BadgeStyle;
 use crate::card_art::CardArtLook;
 use crate::detail::{Detail, Move, Section as ModelSection, Zone};
 use crate::detail_page::LogoDecode;
-pub use crate::detail_page::{SeasonTab, Section, SectionCard, SectionShape};
-use crate::icon::Icon;
+pub use crate::detail_page::{
+    ActionItem, ActionKind, SeasonTab, Section, SectionCard, SectionShape, lead,
+};
 use crate::input::Action;
 use crate::layout::{Layout, Slots, XBOX, color, scale_for, timing};
 use crate::log;
@@ -185,10 +186,11 @@ struct Scene {
     text_drawn: Vec<Drawn>,
     glow: ContainerVisual,
     actions: ContainerVisual,
-    action_views: Vec<ActionView>,
-    action_ring: Option<[f32; 4]>,
+    action_row: ActionRow,
     sections: ContainerVisual,
     views: BTreeMap<usize, SectionView>,
+    /// The season tabs of an episode row that is being drawn again: they stay as they are, on their way or not.
+    kept_tabs: Option<TabRow>,
     _clip: InsetClip,
     _edges: Vec<EdgeFade>,
     overlay: ContainerVisual,
@@ -675,8 +677,12 @@ impl DetailView {
         for (old, view) in std::mem::take(&mut scene.views) {
             if let Some(new) = keep[old] {
                 scene.views.insert(new, view);
-            } else {
-                scene.sections.Children()?.Remove(&view.visual)?;
+                continue;
+            }
+            scene.sections.Children()?.Remove(&view.visual)?;
+            if let Some(tabs) = view.tabs {
+                view.visual.Children()?.Remove(&tabs.row)?;
+                scene.kept_tabs = Some(tabs);
             }
         }
         self.requests.retain(|&id, target| {
@@ -803,10 +809,10 @@ impl DetailView {
             text_drawn: Vec::new(),
             glow,
             actions,
-            action_views: Vec::new(),
-            action_ring: None,
+            action_row: ActionRow::default(),
             sections,
             views: BTreeMap::new(),
+            kept_tabs: None,
             _clip: clip,
             _edges: edges,
             overlay,
@@ -1047,7 +1053,8 @@ impl DetailView {
             let slots = slots(&layout, data.shape);
             if !scene.views.contains_key(&index) {
                 log::write(&format!("detail row rebuilt {index}"));
-                let view = section_view(gfx, &layout, scale, data, slots, self.window.0)?;
+                let tabs = scene.kept_tabs.take_if(|_| !data.tabs.is_empty());
+                let view = section_view(gfx, &layout, scale, data, slots, self.window.0, tabs)?;
                 view.visual.SetOffset(point(
                     0.0,
                     px(layout.first_row_line + self.model.rest(index).y),
@@ -1083,6 +1090,7 @@ impl DetailView {
             }
             view.rings.raise(&view.strip)?;
         }
+        scene.kept_tabs = None;
         Ok(())
     }
 
@@ -1507,7 +1515,7 @@ impl DetailView {
     /// The action's resting rect, with each coordinate expressed as a fraction of the page width.
     pub fn action_rect(&self, index: usize) -> Option<[f32; 4]> {
         let scene = self.scene.as_ref()?;
-        let [x, y, width, height] = scene.action_views.get(index)?.rect;
+        let [x, y, width, height] = scene.action_row.views.get(index)?.rect;
         let page_width = self.window.0;
         let scroll = self.model.offset() * scene.scale;
         Some([x, y - scroll, width, height].map(|value| value / page_width))
@@ -1523,7 +1531,7 @@ impl DetailView {
         let scroll = self.model.offset();
         let at = |px: [f32; 4]| Rect::from_px(px, scale, (0.0, -scroll));
         hero_items(&mut screen, &scene.logo_marks, &scene.hero_marks, at);
-        for (k, view) in scene.action_views.iter().enumerate() {
+        for (k, view) in scene.action_row.views.iter().enumerate() {
             let id = format!("action{k}");
             let mut button = Item::new(&id, "button", format!("action {}", k + 1), at(view.rect))
                 .with("spaced", "actions");
@@ -1531,8 +1539,8 @@ impl DetailView {
                 button = button.with("edge", "left");
             }
             screen.push(button);
-            let icon_centre = if view.label.is_some() { "y" } else { "xy" };
-            if let Some(icon) = view.icon {
+            let icon_centre = if view.label().is_some() { "y" } else { "xy" };
+            if let Some(icon) = view.icon() {
                 screen.push(
                     Item::new(format!("{id}-icon"), "icon", "action icon", at(icon))
                         .with("in", id.as_str())
@@ -1540,18 +1548,18 @@ impl DetailView {
                         .with("ink", true),
                 );
             }
-            if let Some(label) = view.label {
+            if let Some(label) = view.label() {
                 let mut item = Item::new(format!("{id}-label"), "text", "action label", at(label))
                     .with("in", id.as_str())
                     .with("centre", "y")
                     .with("ink", true);
-                if let Some((capital, low)) = view.letters {
+                if let Some((capital, low)) = view.letters() {
                     item = item.with("capital", at(capital)).with("low", at(low));
                 }
                 screen.push(item);
             }
         }
-        if let Some(ring) = scene.action_ring {
+        if let Some(ring) = scene.action_row.ring((layout.focus_reach * scale).round()) {
             screen.push(Item::new("action-ring", "ring", "focus ring", at(ring)));
         }
         let shown = (0.0, 0.0, size.0, layout.safe_bottom.min(size.1));
@@ -1736,7 +1744,8 @@ fn set_card_focus(gfx: &Graphics, motion: &Motion, card: &CardKind, focused: boo
     }
 }
 
-/// A section's heading (with its count after one S gap, body size, tertiary), its strip and its rings.
+/// A section's heading (with its count after one S gap, body size, tertiary) or its season tabs (`tabs`: the ones it
+/// had), its strip and its rings.
 fn section_view(
     gfx: &Graphics,
     layout: &Layout,
@@ -1744,6 +1753,7 @@ fn section_view(
     data: &Section,
     slots: &Slots,
     window: f32,
+    tabs: Option<TabRow>,
 ) -> Result<SectionView> {
     let px = |epx: f32| (epx * scale).round();
     let visual = gfx.compositor.CreateContainerVisual()?;
@@ -1795,15 +1805,9 @@ fn section_view(
     let tabs = if data.tabs.is_empty() {
         None
     } else {
-        let row = gfx.compositor.CreateContainerVisual()?;
-        visual.Children()?.InsertAtTop(&row)?;
-        Some(TabRow {
-            row,
-            boxes: Vec::new(),
-            state: None,
-            scroll: 0.0,
-            _drawn: Vec::new(),
-        })
+        let tabs = tabs.map_or_else(|| TabRow::new(gfx), Ok)?;
+        visual.Children()?.InsertAtTop(&tabs.row)?;
+        Some(tabs)
     };
     let rings = Rings::new(gfx, &strip, layout, scale, slots)?;
     // PM-Series-6: a season still loading shows skeleton cards at the rail's ends (ui-components Loading), in the
