@@ -69,12 +69,13 @@ public class CalendarFeedTests
 
         Assert.Equal(["e2", "e1"], month.Releases(Today).Select(item => item.ContentId));
         var episode = month.Releases(Today)[0];
-        Assert.Equal("S02E02 · Second", episode.Subtitle);
+        Assert.Equal("S02E02", CalendarLocale.Caption(episode, English));
+        Assert.Equal("Second", episode.EpisodeTitle);
         Assert.Equal("https://example.com/silo/api/v2/artwork/poster.jpg?sig=example", episode.PosterUrl!.ToString());
         Assert.Equal("hash", episode.PosterThumbhash);
         Assert.True(episode.Watched);
         Assert.Equal(["PREMIERE", "NEW SEASON", "FINALE"], episode.Badges);
-        Assert.Equal("Movie", Assert.Single(month.Releases(new DateOnly(2026, 10, 27))).Subtitle);
+        Assert.Equal("Movie", CalendarLocale.Caption(Assert.Single(month.Releases(new DateOnly(2026, 10, 27))), English));
         Assert.Empty(month.Releases(new DateOnly(2026, 11, 1)));
         Assert.Equal(3, month.Days.Sum(day => day.Items.Count));
     }
@@ -137,23 +138,6 @@ public class CalendarFeedTests
             Assert.Null(item.SeriesEntry);
             Assert.Equal("event", item.ContentId);
         }
-    }
-
-    [Theory]
-    [InlineData(1L, 2L, "Pilot", "S01E02 · Pilot")]
-    [InlineData(null, 2L, "Pilot", "Pilot")]
-    [InlineData(1L, null, " ", null)]
-    [InlineData(0L, 1L, null, "S00E01")]
-    public void EpisodeCaptionUsesCalendarProseNotTheHomeEpisodeTag(long? season, long? episode, string? title, string? expected)
-    {
-        var (connection, feed) = Create(new StubHandler());
-        using var _ = connection;
-        var item = feed.ToItem(new CalendarEvent
-        {
-            ContentId = "episode", Type = "episode", SeasonNumber = season, EpisodeNumber = episode, EpisodeTitle = title,
-        }, TimeZoneInfo.Utc);
-
-        Assert.Equal(expected, item.Subtitle);
     }
 
     [Fact]

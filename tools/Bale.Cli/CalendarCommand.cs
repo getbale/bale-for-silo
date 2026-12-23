@@ -45,7 +45,7 @@ internal sealed record CalendarCommand(DateOnly Start, int Days, CalendarFilter 
             {
                 var kind = Kind(image);
                 totals[kind] = totals.GetValueOrDefault(kind) + 1;
-                Console.WriteLine($"   {kind,-17} {item.Title}{(item.Subtitle is null ? "" : " — " + item.Subtitle)}  [{item.Type} {item.ContentId}]");
+                Console.WriteLine($"   {kind,-17} {item.Title} — {CalendarLocale.Caption(item, CultureInfo.CurrentCulture)}  [{item.Type} {item.ContentId}]");
             }
         }
 

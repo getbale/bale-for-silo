@@ -42,33 +42,6 @@ public sealed record CalendarItem(
     /// <summary>A whole season, listed by its own date while its first episode has none. <see cref="ContentId"/> is the season's.</summary>
     public bool IsSeasonPremiere => Type == "season_premiere";
 
-    /// <summary>TvCalendarScreen uses prose, not Home's zero-padded TvEpisodeTag.</summary>
-    public string? Subtitle
-    {
-        get
-        {
-            var parts = new List<string>();
-            if (IsEpisode)
-            {
-                if (SeasonNumber is { } season && EpisodeNumber is { } episode)
-                {
-                    parts.Add(Detail.EpisodeCode.Format(season, episode));
-                }
-
-                if (!string.IsNullOrWhiteSpace(EpisodeTitle))
-                {
-                    parts.Add(EpisodeTitle);
-                }
-            }
-            else if (Type == "movie")
-            {
-                parts.Add("Movie");
-            }
-
-            return parts.Count > 0 ? string.Join(" · ", parts) : null;
-        }
-    }
-
     /// <summary>tvCalendarDetailTarget: incomplete episode hierarchies open the item itself.</summary>
     public SeriesDetailEntry? SeriesEntry =>
         IsEpisode && SeriesId?.Trim() is { Length: > 0 } series && SeasonNumber is { } season
