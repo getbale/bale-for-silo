@@ -229,11 +229,11 @@ public sealed class Rav1gReleaseTests
     public void TheDetailPagePrewarmsRav1gOnceOffTheUiThreadInEveryBuild()
     {
         // The readout's selected or Auto version goes to the prewarm, outside DEBUG_SERVER.
-        var detail = Release("RustDetailPage.cs.txt");
-        var summary = detail[detail.IndexOf("private string DetailsLine(ItemDetail detail)", StringComparison.Ordinal)..];
+        var detail = Release("xbox-src/RustDetailPage.View.cs");
+        var summary = detail[detail.IndexOf("private string DetailsLine(TitlePageLine line, PlaybackSelection picks)", StringComparison.Ordinal)..];
         summary = summary[..summary.IndexOf("\n    }\n", StringComparison.Ordinal)];
-        Assert.Contains("var version = playback is null ? null : PlaybackFormatting.SelectDisplayVersion(playback, selection);", summary);
-        Assert.Contains("if (_rust is not null) Rav1gPrewarm.ForDetail(version);", summary);
+        Assert.Contains("var version = line.Playable is { } playable ? PlaybackFormatting.SelectDisplayVersion(playable, picks) : null;", summary);
+        Assert.Contains("Rav1gPrewarm.ForDetail(version);", summary);
         // Release code with the release decoder and claim; the debug trigger and switches are gated.
         var prewarm = Release("Rav1gPrewarm.cs.txt");
         Assert.Contains("private const string Decoder = \"rav1g\";", prewarm);
@@ -310,7 +310,7 @@ public sealed class Rav1gReleaseTests
         Assert.True(files.Length >= 200, $"only {files.Length} Xbox sources found");
         var calls = files.SelectMany(file => System.Text.RegularExpressions.Regex.Matches(File.ReadAllText(file), @"\bRav1gPrewarm\.(\w+)\(")
             .Select(call => $"{Path.GetRelativePath(root, file).Replace('\\', '/')}: {call.Groups[1].Value}")).Order().ToArray();
-        Assert.Equal(new[] { "RustDetailPage.xaml.cs: ForDetail", "RustLandingPage.xaml.cs: ForHome", "Services/DebugServer.cs: Start" }, calls);
+        Assert.Equal(new[] { "RustDetailPage.View.cs: ForDetail", "RustLandingPage.xaml.cs: ForHome", "Services/DebugServer.cs: Start" }, calls);
         // The debug server compiles only with DEBUG_SERVER (DebugSourceGuardTests), so release builds have the pages' calls alone.
         Assert.StartsWith("#if DEBUG_SERVER", Read("DebugServer.cs.txt"));
     }

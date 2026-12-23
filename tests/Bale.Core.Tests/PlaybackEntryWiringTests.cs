@@ -2,7 +2,7 @@ namespace Bale.Core.Tests;
 
 /// <summary>
 /// The two playback entries that used to show a placeholder: an episode card's A press on Detail, and Continue Watching's
-/// Play/Resume on Home. Both start playback through the path a Detail page uses (RustDetailPage.cs.txt), and Home's Play
+/// Play/Resume on Home. Both start playback through the path a Detail page uses (RustDetailPage.Open.cs), and Home's Play
 /// pushes the player over the shell without a Detail page (RustLandingPage.Menu.cs, ShellPage.cs.txt). The Xbox pages compile
 /// only on Windows, so these read their sources, as the other wiring tests do.
 /// </summary>
@@ -26,24 +26,20 @@ public sealed class PlaybackEntryWiringTests
     [Fact]
     public void AnEpisodeCardsAPressAndAClickPlayTheSameEpisodePath()
     {
-        // Rust's episode rail sends one card event for Select and for a tap: it plays that episode.
-        var detail = Read("RustDetailPage.cs.txt");
-        var episodes = Section(detail, "case \"episodes\":", "break;");
-        Assert.Contains("_ = PlayEpisodeAsync(client, id);", episodes);
-        Assert.Contains("private async Task PlayEpisodeAsync(SiloClient client, string id)", detail);
+        // Rust's episode rail sends one card event for Select and for a tap: it plays that episode, as Play does its own.
+        var detail = Read("xbox-src/RustDetailPage.Open.cs");
+        Assert.Contains("_ = PlayAsync(page, episode.ContentId, episode.EpisodeNumberEnd);", Section(detail, "case { Episode: { } episode }:", "break;"));
+        Assert.Contains("_ = PlayAsync(page, play.Id, play.EpisodeNumberEnd, ", Section(detail, "case \"play\" or \"restart\":", "break;"));
     }
 
     [Fact]
     public void ASeriesPageLandsOnWhatThePlayerRecorded()
     {
-        // PM-Series-5: the rule is PlaybackUpNext.LandingAsync's and the record SeriesReturn's; the page has to ask both.
+        // PM-Series-5: the rule is native/bale-core/src/title_page/returns.rs's, and RustDetailEntryTests runs what the entry
+        // does with SeriesReturn's record; the page has to ask it, first of all pages shown after the player.
         var detail = Read("RustDetailPage.cs.txt");
-        Assert.Contains("TakeLanding();", Section(detail, "protected override void OnNavigatedTo(", "private void OnLoaded("));
-        Assert.Contains("await LandAsync(client, detail, seasons, token);",
-            Section(detail, "private async Task LoadSeasonsAsync(", "private async Task SelectSeasonAsync("));
-        var landing = Read("xbox-src/RustDetailPage.Return.cs");
-        Assert.Contains("SeriesReturn.Take(_entry.ContentId);", landing);
-        Assert.Contains("await PlaybackUpNext.LandingAsync(landing, seasons,", landing);
+        Assert.Contains("_entry.TakeReturn();", Section(detail, "protected override void OnNavigatedTo(", "protected override void OnNavigatedFrom("));
+        Assert.Contains("_page = _entry.Show(client, this);", Section(detail, "private void OnLoaded(", "private void OnFirstSize("));
     }
 
     [Fact]

@@ -69,6 +69,31 @@ public sealed class DetailFeedChangesTests : IDisposable
         Assert.NotEqual(before, Feed.Changes);
     }
 
+    /// <summary>A choice of track that starts while the title is read may be missing in the answer.</summary>
+    [Fact]
+    public async Task ATitleReadAgainHasEveryWriteUntilThen()
+    {
+        var reads = 0;
+        var second = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var server = LoopbackApiServer.Of(async request =>
+        {
+            if (request.Method != "GET") return new(204);
+            var read = Interlocked.Increment(ref reads);
+            if (read == 2) await second.Task;
+            return $$"""{"content_id":"film","type":"movie","title":"Read {{read}}"}""";
+        });
+        using var client = GridFeedTests.SignedIn(server);
+        var feed = client.Detail;
+        Assert.Equal("Read 1", (await feed.GetAsync("film")).Title);
+        var again = feed.ReadAgainAsync("film");
+        while (Volatile.Read(ref reads) < 2) await Task.Delay(1);
+        await feed.SetFavoriteAsync("film", true);
+        second.SetResult();
+        var title = await again.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal("Read 3", title.Title);
+        Assert.Same(title, await feed.GetAsync("film"));
+    }
+
     private Task WriteAsync(string what) => what switch
     {
         "watchlist" => Feed.SetWatchlistAsync("film", true),

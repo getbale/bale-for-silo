@@ -1,71 +1,46 @@
 using Bale.Core;
-using Bale.Core.Browse;
 using Bale.Core.Detail;
+using Bale.Core.Tests;
 using Bale.Xbox.Services;
 
-// Run the real RustDetailPage.DebugNavigation.cs orchestration on Linux. Only the page state, the Rust visual and the
-// player navigation are stand-ins; inventory reads use the real authenticated client.
+// Run the real RustDetailPage.DebugNavigation.cs orchestration on Linux, with a real entry and its title's page. Only what is
+// drawn, bale_ui's focus and the player navigation are stand-ins; inventory reads use the real authenticated client.
 namespace Bale.Xbox
 {
-    internal sealed class RustDetailEntry(string contentId)
+    public sealed partial class RustDetailPage : IDisposable
     {
-        public string ContentId { get; } = contentId;
-        public string? EpisodeId { get; set; }
-        public (string Kind, int Column)? Card { get; set; }
-        public string? Action { get; set; }
-    }
+        private readonly RustUi? _rust = new();
+        private readonly RustDetailEntry _entry;
+        private TitlePage? _page;
 
-    public sealed partial class RustDetailPage
-    {
-        private RustUi? _rust = new();
-        private ItemDetail? _detail;
-        private ItemDetail? _playDetail;
-        private string? _playDetailFor;
-        private string? _targetId;
-        private int _trackChoiceRevision;
-        private readonly bool _playDetailLoading = false;
-        private readonly object _audioCapabilities = new();
-        private readonly PlaybackSelectionState _selections = new();
-        private IReadOnlyList<RustDetailAction> _actions = [new("play", "Play"), new("more", "More")];
-        private readonly RustDetailEntry _entry = new("movie-1");
-        internal string LoadState { get; private set; } = "loaded";
-        internal bool SeasonsRead { get; } = true;
-        private string? PlayTarget => _targetId;
-        private ItemDetail? PlaybackDetail => _detail?.PlaysEpisodes == true ? _playDetail : _detail;
-
-        internal RustDetailPage(ItemDetail owner, ItemDetail? episode = null)
+        internal RustDetailPage(SiloClient client, string id, string kind)
         {
-            _detail = owner;
-            _playDetail = episode;
-            _targetId = episode?.ContentId ?? owner.PlayTargetId;
+            // It is known what Auto goes by, whatever that is.
+            _entry = new(id, kind) { Auto = new(null, null, new([])) };
+            _page = Page = _entry.Show(client, View);
         }
 
-        internal ItemDetail Inventory => PlaybackDetail!;
-        internal PlaybackSelection Selection => _selections.For(PlaybackDetail);
-        internal ItemDetail Owner => _detail!;
-        internal PlaybackSelectionState Selections => _selections;
+        /// <summary>The title's page, which stays when the viewer leaves.</summary>
+        internal TitlePage Page { get; }
+        internal TitlePageTests.View View { get; } = new();
+        internal PlaybackSelectionState Picks => _entry.Picks;
+        internal ItemDetail Inventory => Page.Line()!.Playable!;
+        internal PlaybackSelection Selection => Picks.For(Inventory);
         internal (ItemDetail Detail, PlaybackSelection Selection, double? Start, bool Exact)? Handoff { get; private set; }
-        internal bool HasPlay { set => _actions = value ? [new("play", "Play")] : [new("coming-soon", "Soon")]; }
-        internal int FocusedAction => _rust?.Focused ?? -1;
-        internal int Summaries { get; private set; }
-        internal string? PlayDetailFor => _playDetailFor;
-        internal void Leave() => _rust = null;
-        internal void ChangeTarget(string target) => _targetId = target;
-        internal void ReloadPlayback() => LoadState = "loading";
-        internal void ChangeTracks() => _trackChoiceRevision++;
-        internal void ChangeFlags() => _detail = _detail! with { Flags = new(true, true, true) };
+        internal int FocusedAction => _rust!.Focused;
 
-        private void Show(RustUi rust)
+        internal void Leave()
         {
-            _ = _selections.For(PlaybackDetail);
-            Summaries++;
+            Page.Detach();
+            _page = null;
         }
 
-        private Task OpenPlayerAsync(ItemDetail detail, SiloClient client, double? start, bool exactStart = false)
-        {
-            Handoff = (PlaybackDetail!, Selection, start, exactStart);
-            return Task.CompletedTask;
-        }
+        internal void PickATrack() => _entry.TrackPicks++;
+
+        private async Task PlayAsync(TitlePage page, string id, long? numberEnd, double? start, bool exactStart) =>
+            Handoff = (await page.ReadToPlayAsync(id), Selection, start, exactStart);
+
+        public void Dispose() => _entry.Dispose();
     }
 }
 

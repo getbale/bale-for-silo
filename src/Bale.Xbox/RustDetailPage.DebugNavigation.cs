@@ -13,31 +13,37 @@ public sealed partial class RustDetailPage
 {
     /// <summary>The navlog line's parameters for a Detail entry.</summary>
     internal static string DebugHistoryParameters(object? parameter) => parameter is RustDetailEntry entry
-        ? $"content={DebugNavigationHistory.Identity(entry.ContentId)} episode={DebugNavigationHistory.Identity(entry.EpisodeId ?? "none")}"
+        ? $"content={DebugNavigationHistory.Identity(entry.Line?.Title.ContentId ?? entry.ContentId)} episode={DebugNavigationHistory.Identity(entry.Episode ?? "none")}"
         : string.Empty;
 
     /// <summary>
     /// loading, loaded, not-found or failed; "loaded" once the title, a series' seasons and Play's own detail are in and
-    /// the audio capabilities are known (as the C# page's state).
+    /// it is known what Auto goes by.
     /// </summary>
-    internal string DebugNavigationState => LoadState != "loaded" ? LoadState
-        : _rust is null || !SeasonsRead || _playDetailLoading || _audioCapabilities is null ? "loading" : "loaded";
+    internal string DebugNavigationState
+    {
+        get
+        {
+            if (_rust is null || _page?.Progress() is not { } progress) return "loading";
+            var waits = !progress.SeasonsRead || progress.PlayLoading || _entry.Auto is null;
+            return progress.State == "loaded" && waits ? "loading" : progress.State;
+        }
+    }
 
     internal async Task<(string Status, string Body)> DebugSelectPlaybackAsync(DebugNavigationRequest request, CancellationToken cancellation)
     {
-        if (DebugNavigationState != "loaded" || _detail is not { } detail || _rust is not { } rust)
+        if (DebugNavigationState != "loaded" || _page is not { } page || _rust is not { } rust)
             return ("409 Conflict", "Detail is not ready\n");
-        if (!request.MatchesTarget(detail.ContentId, PlayTarget))
+        if (!request.MatchesTarget(page.Line()?.Title.ContentId, page.Play()?.Id))
             return ("409 Conflict", "requested content is not the Detail Play target\n");
         if (request.FileId is not null)
         {
-            if (Session.Client is not { } client || PlayTarget is not { } target)
+            if (Session.Client is not { } client || page.Play()?.Id is not { } target)
                 return ("409 Conflict", "Detail Play target is not ready\n");
             var profile = client.ProfileId;
-            var revision = _trackChoiceRevision;
-            bool Current() => ReferenceEquals(rust, _rust) && DebugNavigationState == "loaded" && _detail?.ContentId == detail.ContentId
-                && PlayTarget == target && revision == _trackChoiceRevision && ReferenceEquals(client, Session.Client)
-                && profile == client.ProfileId;
+            var picks = _entry.TrackPicks;
+            bool Current() => ReferenceEquals(page, _page) && DebugNavigationState == "loaded" && page.Play()?.Id == target
+                && picks == _entry.TrackPicks && ReferenceEquals(client, Session.Client) && profile == client.ProfileId;
 
             ItemDetail refreshed;
             try
@@ -57,45 +63,23 @@ public sealed partial class RustDetailPage
             if (!Current()) return ("409 Conflict", "Detail target, playback choices or profile changed during file refresh\n");
             if (refreshed.ContentId != target || refreshed.PlaysEpisodes)
                 return ("409 Conflict", "server detail does not describe the Detail Play target\n");
-            if (!request.SelectFile(refreshed, _selections))
+            if (!request.SelectFile(refreshed, _entry.Picks))
                 return ("404 Not Found", "unknown file id for the Detail Play target (checked fresh server detail)\n");
 
-            // Keep the details line, the selectors and Play on the same inventory; keep concurrent flag edits.
-            if (detail.PlaysEpisodes)
-            {
-                _playDetail = refreshed;
-                _playDetailFor = refreshed.ContentId;
-            }
-            else _detail = _detail! with
-            {
-                Versions = refreshed.Versions,
-                PlaybackVariants = refreshed.PlaybackVariants,
-                LastFileId = refreshed.LastFileId,
-                LastEditionKey = refreshed.LastEditionKey,
-                PlaybackPositionSeconds = refreshed.PlaybackPositionSeconds,
-                EffectiveSubtitleLanguage = refreshed.EffectiveSubtitleLanguage,
-                EffectiveSubtitleMode = refreshed.EffectiveSubtitleMode,
-                EffectiveShowForcedSubtitles = refreshed.EffectiveShowForcedSubtitles,
-                EffectiveSubtitleTrackSignature = refreshed.EffectiveSubtitleTrackSignature,
-            };
+            // Keep the details line, the selectors and Play on the same inventory.
+            page.TakeTracks(refreshed, withPosition: true);
         }
-        Show(rust);
-        var play = -1;
-        for (var i = 0; i < _actions.Count; i++)
-            if (_actions[i].Kind == "play") { play = i; break; }
-        if (play < 0) return ("409 Conflict", "Detail has no Play\n");
-        _entry.Card = null;
-        _entry.Action = "play";
-        rust.FocusAction(play);
+        if (page.Play() is null) return ("409 Conflict", "Detail has no Play\n");
+        // The first button is Play where there is one.
+        rust.FocusAction(0);
         return ("200 OK", "");
     }
 
-    internal async Task DebugOpenPlayerAsync(DebugNavigationRequest request)
-    {
-        if (_detail is not { } detail || Session.Client is not { } client || PlayTarget is null || PlaybackDetail is null) return;
-        await OpenPlayerAsync(detail, client, request.StartSeconds, exactStart: request.StartSeconds is not null);
-    }
+    internal Task DebugOpenPlayerAsync(DebugNavigationRequest request) => _page is { } page && page.Play() is { } play
+        ? PlayAsync(page, play.Id, play.EpisodeNumberEnd, request.StartSeconds, exactStart: request.StartSeconds is not null)
+        : Task.CompletedTask;
 
-    internal string DebugSelection => $"Selection: content={PlayTarget ?? "none"} file={_selections.For(PlaybackDetail).FileId ?? "auto"}\n";
+    internal string DebugSelection =>
+        $"Selection: content={_page?.Play()?.Id ?? "none"} file={_entry.Picks.For(_page?.Line()?.Playable).FileId ?? "auto"}\n";
 }
 #endif

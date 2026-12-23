@@ -24,22 +24,6 @@ public class DetailSeriesLayoutTests
         Assert.Equal((48d, 6d, 0d, 6d), Thickness(StyleSetter("SkylineDetailEpisodeRailStyle", "services:RailLayout.ContentInset")));
     }
 
-    [Fact]
-    public void ASeriesPageOpensOnItsEpisodesWithTheSupportingRowsAfterThem()
-    {
-        // The supporting rows' own order: RustDetailItemsTests.
-        var code = Source("RustDetailPage.xaml.cs");
-        var show = code[code.IndexOf("private void Show(RustUi rust)", StringComparison.Ordinal)..];
-        var episodes = show.IndexOf("sections.Add((\"episodes\"", StringComparison.Ordinal);
-        var condition = show.IndexOf("if (DetailRouting.ShowsDetailSupportingSections(detail))", StringComparison.Ordinal);
-        var supporting = show.IndexOf("sections.AddRange(RustDetailItems.Supporting(", StringComparison.Ordinal);
-        Assert.True(episodes >= 0);
-        Assert.True(episodes < condition);
-        Assert.True(condition < supporting);
-    }
-
-    private static string Source(string file) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "xbox-src", file));
-
     private static XElement Resource(string key) =>
         Theme.Root!.Elements().Single(element => (string?)element.Attribute(Xaml + "Key") == key);
 

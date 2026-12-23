@@ -30,6 +30,43 @@ public sealed class TitlePageWiringTests
         InOrder(Read("RustGridPage.xaml.cs"), "private async Task RefreshReturnAsync(", "await entry.Client.Detail.WhenWritesSettledAsync();",
             "fresh.ReadOn(entry.ReturnItemId)");
 
+    /// <summary>bale_ui still asks and answers while the page fades out, and a title to play may only be here by then.</summary>
+    [Fact]
+    public void APageThatWasLeftTellsAndOpensNothing()
+    {
+        var page = Read("RustDetailPage.xaml.cs");
+        InOrder(page, "protected override void OnNavigatedFrom(", "_wasLeft = true;", "Leave();", "private void OnLoaded(", "|| _wasLeft) return;");
+        InOrder(page, "private void Leave()", "_page?.Detach();", "_page = null;", "StopDwell();", "private void Close()", "Leave();");
+        InOrder(page, "private void OnDetailEvent(", "if (_page is not { } page) return;", "switch (kind)");
+        var open = Read("RustDetailPage.Open.cs");
+        InOrder(open, "private async Task PlayAsync(", "var playable = await page.ReadToPlayAsync(id);",
+            "if (!ReferenceEquals(page, _page) || playable.PlaysEpisodes) return;", "_entry.Starts(id);", "Frame.Navigate(typeof(PlayerPage), request);");
+        InOrder(open, "private async Task PlayTrailerAsync(", "var playable = await client.Detail.GetAsync(extra.ContentId);",
+            "if (!ReferenceEquals(page, _page)) return;", "Frame.Navigate(typeof(PlayerPage),");
+        InOrder(open, "private async Task OpenPersonAsync(", "await client.Grids.ResolvePersonAsync(member);",
+            "if (!ReferenceEquals(page, _page) ", "Frame.Navigate(typeof(RustPersonPage),");
+    }
+
+    [Fact]
+    public void TheTitlesPageHearsOfDirectionsTabsAndEnds()
+    {
+        var page = Read("RustDetailPage.xaml.cs");
+        InOrder(page, "private void OnHostKey(", "if (XamlFocusRouter.Direction(e.OriginalKey) is not null) _page?.Tell(new TitlePageEvent.Key());",
+            "switch (_rust?.Key(e.OriginalKey,");
+        InOrder(page, "case RustUi.DetailEventKind.Tab:", "StopDwell();", "page.Tell(new TitlePageEvent.Chosen(season));",
+            "case RustUi.DetailEventKind.Edge:", "page.Tell(new TitlePageEvent.Edge(first < 0 ? \"left\" : \"right\"));");
+        // PM-Series-2, TM-10: a tab counts once focus has rested on it (SeasonTabDwellTests).
+        InOrder(page, "private void OnFocusMoved(", "StopDwell();", "_dwell.Begin(season, Environment.TickCount64);", "_dwellTimer.Start();",
+            "private void OnSeasonDwell(", "if (_dwell.Take(season, now) is not null)", "page.Tell(new TitlePageEvent.Rested(season));");
+    }
+
+    /// <summary>What a pick of a track changes at the server is read after its write, and only for the newest pick.</summary>
+    [Fact]
+    public void ASavedTrackIsReadBackForItsOwnPickOnly() =>
+        InOrder(Read("RustDetailPage.More.cs"), "private async void OnOptionChosen(", "var pick = ++entry.TrackPicks;",
+            "await client.Detail.SaveTrackChoiceAsync(playable, version, kind, option.TrackIndex);", "if (pick != entry.TrackPicks) return;",
+            "var read = await client.Detail.ReadAgainAsync(playable.ContentId);", "if (pick == entry.TrackPicks) page.TakeTracks(read);");
+
     private static string Read(string file) =>
         File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "xbox-src", file)).ReplaceLineEndings("\n");
 

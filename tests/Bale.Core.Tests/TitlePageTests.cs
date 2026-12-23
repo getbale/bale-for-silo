@@ -28,6 +28,8 @@ public sealed partial class TitlePageTests
         await view.UntilComplete(page);
         Assert.Equal(EpisodesOf(1, 5), view.Cards("episodes"));
         Assert.Equal(new[] { "other" }, view.Cards("related"));
+        // A series opens on its episodes, with the supporting rows after them (their order: title_page/tests/opening.rs).
+        Assert.Equal(new[] { "episodes", "related" }, view.Rows());
         Assert.Equal("plays 1-1", view.Hero("details"));
         var line = page.Line()!;
         Assert.Equal((Series, "1-1", "1-1", false), (line.Title.ContentId, line.Play, line.Playing!.ContentId, line.Transitioning));
@@ -318,7 +320,7 @@ public sealed partial class TitlePageTests
     }
 
     /// <summary>For what no view is told.</summary>
-    private static async Task UntilAsync(Func<bool> isSo)
+    internal static async Task UntilAsync(Func<bool> isSo)
     {
         for (var end = DateTime.UtcNow + TimeSpan.FromSeconds(30); !isSo(); await Task.Delay(1)) Assert.True(DateTime.UtcNow < end);
     }
@@ -328,7 +330,7 @@ public sealed partial class TitlePageTests
         Enumerable.Range(first, last - first + 1).SelectMany(season => new[] { $"{season}-1", $"{season}-2" });
 
     /// <summary>The app's UI thread: what was awaited goes on here, one after the other.</summary>
-    private sealed class PageThread : SynchronizationContext
+    internal sealed class PageThread : SynchronizationContext
     {
         private readonly BlockingCollection<(SendOrPostCallback Work, object? State)> _posted = new();
 
@@ -358,7 +360,7 @@ public sealed partial class TitlePageTests
     }
 
     /// <summary>Takes down what it is told to show.</summary>
-    private sealed class View : ITitlePageView
+    internal sealed class View : ITitlePageView
     {
         private TaskCompletionSource _next = Next();
         private bool _isDrawing;
@@ -422,6 +424,8 @@ public sealed partial class TitlePageTests
         public Task UntilComplete(TitlePage page) => Until(() => Cards("related").Length > 0 && Cards("episodes").Length == 10
             && page.Progress() is { SeasonsRead: true, PlayLoading: false });
 
+        public string[] Rows() => Page!["sections"]!.AsArray().Select(section => section!["kind"]!.GetValue<string>()).ToArray();
+
         public JsonNode? Row(string kind) => Page?["sections"]!.AsArray().FirstOrDefault(section => section!["kind"]!.GetValue<string>() == kind);
 
         public string[] Cards(string row) => Row(row)?["cards"]!.AsArray().Select(card => card!["id"]!.GetValue<string>()).ToArray() ?? [];
@@ -434,7 +438,7 @@ public sealed partial class TitlePageTests
     }
 
     /// <summary>A server with a series of eight seasons of two episodes ("2-1" is the first of the second), which knows what was watched.</summary>
-    private sealed class Silo : IDisposable
+    internal sealed class Silo : IDisposable
     {
         private readonly LoopbackApiServer _server;
         private readonly ConcurrentDictionary<string, bool> _watched = new();
@@ -493,8 +497,9 @@ public sealed partial class TitlePageTests
             {
                 ["catalog", "items", Series] => Titled(Series, "series", EpisodesOf(1, 8).All(_watched.ContainsKey),
                     """ "title":"Show","overview":"All about it","play_season_number":1 """),
-                ["catalog", "items", var episode] => Titled(episode, "episode", _watched.ContainsKey(episode),
-                    $$""" "title":"Part","series_id":"show","versions":[{"file_id":"f"}],"user_data":{{Progress(episode)}} """),
+                ["catalog", "items", var episode] => Titled(episode, "episode", _watched.ContainsKey(episode), $$"""
+                    "title":"Part","series_id":"show","season_number":{{episode[0]}},"versions":[{"file_id":"f"}],"user_data":{{Progress(episode)}}
+                    """),
                 ["catalog", "series", Series, "seasons"] => Items(Enumerable.Range(1, 8).Select(season =>
                     $$"""{"content_id":"s-{{season}}","season_number":{{season}},"episode_count":2}""")),
                 ["catalog", "series", Series, "seasons", var season, "episodes"] => Items(new[] { 1, 2 }.Select(number =>

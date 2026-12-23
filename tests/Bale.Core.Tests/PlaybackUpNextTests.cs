@@ -4,6 +4,7 @@ using Bale.Xbox.Services;
 
 namespace Bale.Core.Tests;
 
+[Collection("What the player left")]
 public class PlaybackUpNextTests
 {
     [Fact]

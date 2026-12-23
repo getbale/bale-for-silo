@@ -78,6 +78,35 @@ public sealed partial class TitlePageTests
         Assert.Empty(silo.Failures);
     });
 
+    /// <summary>The page is there before what a return reads: a Play pressed at once must not start at the old position.</summary>
+    [Fact]
+    public void PlayWaitsForWhatAReturnReads() => PageThread.Run(async () =>
+    {
+        using var silo = new Silo();
+        using var page = silo.Page();
+        await silo.ShowAsync(page);
+        Assert.Same(page.Line()!.Playing, await page.ReadToPlayAsync("1-1"));
+        Assert.Equal("7-2", (await page.ReadToPlayAsync("7-2")).ContentId);
+
+        page.Detach();
+        var answer = silo.Hold("watched/1-1");
+        var write = silo.Client.Detail.SetPlayedAsync("1-1", true);
+        var view = new View();
+        page.Attach(view);
+        Assert.Equal(600, page.Line()!.Playing!.PlaybackPositionSeconds);
+        var read = page.ReadToPlayAsync("1-1");
+        await UntilAsync(() => silo.Asked[^1] == "POST watched/1-1");
+        await Task.Delay(100);
+        Assert.False(read.IsCompleted);
+        answer.SetResult();
+        await write;
+        Assert.Equal(0, (await read).PlaybackPositionSeconds);
+
+        await UntilAsync(() => page.Line()!.Playing!.PlaybackPositionSeconds == 0);
+        Assert.Same(page.Line()!.Playing, await page.ReadToPlayAsync("1-1"));
+        Assert.Empty(silo.Failures);
+    });
+
     [Fact]
     public void APageThatFailedIsReadAgainOnAReturn() => PageThread.Run(async () =>
     {

@@ -546,7 +546,7 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus,
                 if (_state.Cards?.Card(first) is not { } card || card.ContentId != text) return;
                 _focus.RememberResult(text, first);
                 _focus.NoteOpened(FocusMap.SearchResults);
-                ShellPage.Current?.OpenDetail(Opens(card));
+                ShellPage.Current?.OpenDetail(Opens(card), card.Type);
                 break;
             case RustUi.GridEventKind.Control:
                 if (first >= 0 && first < _filters.Count) _ = ApplyFilterAsync(_filters[first]);

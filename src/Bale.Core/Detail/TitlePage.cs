@@ -32,7 +32,11 @@ public interface ITitlePageView
 /// <param name="Play">The episode Play plays; null without one, and for a title that plays itself.</param>
 /// <param name="Playing">That episode's own title, once it is here.</param>
 /// <param name="Transitioning">What Play plays, or its own title, is still to come: the line before this one stays.</param>
-public sealed record TitlePageLine(ItemDetail Title, string? Play, ItemDetail? Playing, bool Transitioning);
+public sealed record TitlePageLine(ItemDetail Title, string? Play, ItemDetail? Playing, bool Transitioning)
+{
+    /// <summary>What Play plays: a series' episode, null until its own title is here, and never the series' files.</summary>
+    public ItemDetail? Playable => Title.PlaysEpisodes ? Playing : Title;
+}
 
 /// <summary>What a drawing says that the page doesn't know.</summary>
 /// <param name="Overlays">Null: no badges.</param>
@@ -67,8 +71,8 @@ public sealed class TitlePage : IDisposable
     private Task _settled = Task.CompletedTask;
     // What the player, the selectors and the details line still need of the page's titles.
     private ItemDetail[] _records = [];
-    // The viewer may have chosen other tracks in the player since the records were read.
-    private bool _areTracksOld;
+    // Since they were read a title may have played, which moves where it resumes, and the viewer may have chosen other tracks.
+    private bool _areRecordsOld;
 
     /// <param name="kind">The type of the card that opens the page; null when nothing says it.</param>
     /// <param name="log">Is told what failed. An exception may name an address.</param>
@@ -130,7 +134,7 @@ public sealed class TitlePage : IDisposable
         changed |= _feed.Changes != _changesSeen;
         if (changed)
         {
-            _areTracksOld = true;
+            _areRecordsOld = true;
             _settled = SettleAsync();
         }
         Tell(new TitlePageEvent.Back(changed, played is null ? null
@@ -164,6 +168,17 @@ public sealed class TitlePage : IDisposable
     public void DrawTop() => InTurn(() => Draw(all: false));
 
     /// <summary>
+    /// The title <paramref name="id"/>, to start the player with. The page's own record will do, except after a return for which
+    /// the title is still being read again: that one is waited for.
+    /// </summary>
+    public async Task<ItemDetail> ReadToPlayAsync(string id)
+    {
+        if (!_areRecordsOld && Record(id) is { } record) return record;
+        await _settled;
+        return await _feed.GetAsync(id);
+    }
+
+    /// <summary>
     /// The server took the viewer's choice of a track, or a file is picked that the page didn't know yet, and
     /// <paramref name="read"/> is that title read after it. For the episode Play plays it takes the older record's place; the
     /// page's title takes the files and tracks alone, as its flags may have changed since.
@@ -180,7 +195,7 @@ public sealed class TitlePage : IDisposable
             return withPosition ? newer with { PlaybackPositionSeconds = read.PlaybackPositionSeconds } : newer;
         }
         _records = _records.Select(Newest).ToArray();
-        _areTracksOld = false;
+        _areRecordsOld = false;
         DrawTop();
     }
 
@@ -271,10 +286,10 @@ public sealed class TitlePage : IDisposable
             var now = Array.Find(read, title => title.ContentId == id);
             if (now is null || !isState || record is null) return now ?? record!;
             var renewed = record.WithWatchedState(now);
-            return _areTracksOld ? renewed.WithTracks(now) : renewed;
+            return _areRecordsOld ? renewed.WithTracks(now) : renewed;
         }
         _records = ids.Select(Newest).ToArray();
-        if (isState) _areTracksOld = false;
+        if (isState) _areRecordsOld = false;
     }
 
     /// <summary>Reads a part of the page and tells how that went.</summary>

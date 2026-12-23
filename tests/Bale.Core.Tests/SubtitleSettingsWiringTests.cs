@@ -120,9 +120,9 @@ public class SubtitleSettingsWiringTests
     [Fact]
     public void DetailAndUpNextStartAutoFromTheSubtitleSettings()
     {
-        var detail = Read("RustDetailPage.cs.txt");
+        var detail = Read("xbox-src/RustDetailPage.View.cs");
         InOrder(detail, "client.SubtitleSettings.ReadPreferencesAsync(token)", "client.GetProfilesAsync(token)",
-            "_subtitleAutoContext = SubtitlePreferences.AutoContextFor(resolved, profile);");
+            "subtitles = SubtitlePreferences.AutoContextFor(await preferences, profile);", "_entry.Auto = new(language, subtitles, ");
         Assert.DoesNotContain("new(profile.SubtitleLanguage", detail);
         var upNext = Section(Read("PlayerPage.UpNext.cs.txt"), "private static async Task<PlaybackSelection> NextEpisodeSelectionAsync(",
             "private async Task AdvanceToNextAsync(");

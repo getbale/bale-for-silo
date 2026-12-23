@@ -10,18 +10,19 @@ namespace Bale.Xbox.Services;
 /// </summary>
 internal static class DetailRoute
 {
-    /// <summary>The page and parameter that open <paramref name="contentId"/>; its type, when known, isn't needed to open it.</summary>
-    internal static (Type Page, object Parameter) Target(string contentId) =>
-        (typeof(RustDetailPage), new RustDetailEntry(contentId));
+    /// <summary>The page and parameter that open <paramref name="contentId"/>.</summary>
+    /// <param name="kind">Its type, when the caller has it: the page then loads in its type's shape.</param>
+    internal static (Type Page, object Parameter) Target(string contentId, string? kind = null) =>
+        (typeof(RustDetailPage), new RustDetailEntry(contentId, kind));
 
-    /// <summary>A series opened on one episode (the Calendar): the Rust page rests its rail on that episode.</summary>
+    /// <summary>A series opened on one season, and on one episode of it (the Calendar): the page rests its rail there.</summary>
     internal static (Type Page, object Parameter) Target(SeriesDetailEntry entry) =>
-        (typeof(RustDetailPage), new RustDetailEntry(entry.SeriesId) { EpisodeId = entry.EpisodeId, EpisodeSeason = entry.SeasonNumber });
+        (typeof(RustDetailPage), new RustDetailEntry(entry.SeriesId, "series", entry.SeasonNumber, entry.EpisodeId));
 
-    /// <summary>Navigates <paramref name="frame"/> to <see cref="Target(string)"/>.</summary>
-    internal static bool Navigate(Frame frame, string contentId)
+    /// <summary>Navigates <paramref name="frame"/> to <see cref="Target(string, string?)"/>.</summary>
+    internal static bool Navigate(Frame frame, string contentId, string? kind = null)
     {
-        var (page, parameter) = Target(contentId);
+        var (page, parameter) = Target(contentId, kind);
         return frame.Navigate(page, parameter);
     }
 }

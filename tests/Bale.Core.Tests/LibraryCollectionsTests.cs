@@ -1,4 +1,5 @@
 using Bale.Core.Browse;
+using Bale.Core.Native;
 
 namespace Bale.Core.Tests;
 
@@ -81,6 +82,24 @@ public class LibraryCollectionsTests
         Assert.Equal("12", facets["collection_id"]);
         Assert.False(facets.ContainsKey("library_id"));
         Assert.Equal(LibrarySortOption.CollectionOrder, LibrarySortOption.For(mediaScope, collection: true)[0]);
+    }
+
+    /// <summary>TvAppNavigation.kt onOpenCollection: its titles can live in other libraries, so its own one only names the choices.</summary>
+    [Theory]
+    [InlineData(false, "3", "shows", "series")]
+    [InlineData(false, "3", null, null)]
+    [InlineData(true, null, null, null)]
+    public void ACollectionOnATitlesPageOpensUnscoped(bool user, string? library, string? libraryType, string? controls)
+    {
+        using var silo = new TestSilo();
+        var card = new PageCard("collection", "", "Heists", null, null, new("https://silo.example.com/p/12.jpg"), null, null, null, null, null,
+            null, null, null, null, false, false, false, null, null, null, null, new("12", user, library, null));
+        var source = LibraryCatalogSource.FromTitlePage(card, libraryType, silo.Client.LibraryBrowse);
+        Assert.Equal("Heists", source.Title);
+        Assert.Equal(new LibraryBrowseQuery(null, null, source.Query.Filter, "12", user), source.Query);
+        Assert.Equal(LibrarySortOption.CollectionOrder, source.SortOptions[0]);
+        Assert.Equal(controls, source.ControlsMediaType);
+        Assert.Throws<ArgumentException>(() => LibraryCatalogSource.FromTitlePage(card with { Collection = null }, null, silo.Client.LibraryBrowse));
     }
 
     [Fact]

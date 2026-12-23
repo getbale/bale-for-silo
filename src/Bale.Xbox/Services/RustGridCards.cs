@@ -35,25 +35,33 @@ internal static class RustGridCards
     /// <param name="others">The page's pictures that are on no card.</param>
     internal static (string Key, Uri? Address)[] Pictures(string wanted, GridCards? cards, IReadOnlyDictionary<string, Uri>? others = null)
     {
-        string[] keys;
-        using (var parsed = JsonDocument.Parse(wanted))
-            keys = parsed.RootElement.EnumerateArray().Select(element => element.GetString() ?? string.Empty).ToArray();
+        var keys = PictureKeys(wanted);
         var addresses = cards?.Pictures(keys) ?? new Uri?[keys.Length];
         return keys.Select((key, i) => (key, addresses[i] ?? others?.GetValueOrDefault(key))).ToArray();
+    }
+
+    internal static string[] PictureKeys(string wanted)
+    {
+        using var parsed = JsonDocument.Parse(wanted);
+        return parsed.RootElement.EnumerateArray().Select(element => element.GetString() ?? string.Empty).ToArray();
     }
 
     /// <summary>A card for its menu; null where there is none, and for a collection's, which has no menu.</summary>
     /// <param name="set">Shows the menu's change before the server has answered.</param>
     /// <param name="restore">Takes it back for the title of this content id: the server refused it.</param>
-    internal static RustCardTarget? MenuTarget(GridCards? cards, int index, Action<PageFlags> set, Action<string> restore, Rect? anchor)
+    internal static RustCardTarget? MenuTarget(PageCard? shown, Action<PageFlags> set, Action<string> restore, Rect? anchor)
     {
-        if (cards?.Card(index) is not { Collection: null } card) return null;
+        if (shown is not { Collection: null } card) return null;
         var flags = new ItemFlags(card.InWatchlist, card.Favorite, card.Played);
         return new RustCardTarget(card.ContentId, flags, CardMenu.ForFlags(flags),
             (updated, action) => set(new PageFlags(card.ContentId, updated.InWatchlist, updated.IsFavorite, updated.Played,
                 ClearProgress: action == CardAction.Watched)),
             () => restore(card.ContentId), anchor);
     }
+
+    /// <summary>The same for the card in this place of a grid.</summary>
+    internal static RustCardTarget? MenuTarget(GridCards? cards, int index, Action<PageFlags> set, Action<string> restore, Rect? anchor) =>
+        MenuTarget(cards?.Card(index), set, restore, anchor);
 
     /// <summary>
     /// The title this card opens; null where there is no card, and for a collection's, which opens a grid.

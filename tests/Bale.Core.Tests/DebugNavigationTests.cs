@@ -168,8 +168,8 @@ public class DebugNavigationTests
         Assert.Equal(2, lifecycle.Split("DebugRecordPlaybackDecision(decision);").Length - 1); // Start and recovery.
         Assert.Contains("_debugNavigationFailure = null", lifecycle); // Retry cannot retain a prior refusal.
         Assert.Contains("DebugNavigationRequest.PlaybackFailure(decision)", player);
-        Assert.Contains("OpenPlayerAsync(detail, client, request.StartSeconds, exactStart: request.StartSeconds is not null)", page);
-        Assert.Contains("if (exactStart) request = request with { SuppressResumeRewind = true };", Read("RustDetailPage.cs.txt"));
+        Assert.Contains("PlayAsync(page, play.Id, play.EpisodeNumberEnd, request.StartSeconds, exactStart: request.StartSeconds is not null)", page);
+        Assert.Contains("SuppressResumeRewind: exactStart);", Read("xbox-src/RustDetailPage.Open.cs"));
         Assert.Contains("DebugServer.RecordNavigation(e)", Read("PageFrame.cs.txt"));
         Assert.Contains("DebugNavigationHistory.PlayerEvent(message)", Read("Log.cs.txt"));
         Assert.DoesNotContain("ex.Message", server + page + player);

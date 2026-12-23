@@ -68,7 +68,8 @@
     <Compile Include="../../src/Bale.Xbox/Services/DebugWaitCondition.cs" Link="DebugWaitCondition.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/DebugNavigationRequest.cs" Link="DebugNavigationRequest.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/DebugNavigationHistory.cs" Link="DebugNavigationHistory.cs" />
-    <!-- Execute debug file refresh/selection with a minimal page/session stand-in, without UWP. -->
+    <!-- A title page's entry in the back stack (no UWP), and its debug file refresh/selection on a stand-in for the page. -->
+    <Compile Include="../../src/Bale.Xbox/RustDetailEntry.cs" Link="RustDetailEntry.cs" />
     <Compile Include="../../src/Bale.Xbox/RustDetailPage.DebugNavigation.cs" Link="RustDetailPage.DebugNavigation.cs" />
     <None Include="../../src/Bale.Xbox/Services/DebugServer.Navigation.cs" Link="DebugServer.Navigation.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/RustDetailPage.DebugNavigation.cs" Link="RustDetailPage.DebugNavigation.cs.txt" CopyToOutputDirectory="PreserveNewest" />

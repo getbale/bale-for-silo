@@ -30,6 +30,18 @@ public sealed partial class DetailFeed
         await tracks.ConfigureAwait(false);
     }
 
+    /// <summary>A title as the server has it now: read anew, and once more when something is written meanwhile.</summary>
+    public async Task<ItemDetail> ReadAgainAsync(string contentId)
+    {
+        while (true)
+        {
+            var changes = Changes;
+            Forget(contentId);
+            var title = await GetAsync(contentId).ConfigureAwait(false);
+            if (changes == Changes) return title;
+        }
+    }
+
     private void KeepFlagWrite(Task write)
     {
         lock (_flagWrites)
