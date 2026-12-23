@@ -41,10 +41,7 @@ public sealed partial class SiloClient : IDisposable
         _native = new Native.BaleCoreApi(ServerAddress.ToBaseUrl(server),
             (rejected, cancellationToken) => CaptureHeadersAsync(server, null, rejected, cancellationToken));
         DeviceLogin = new DeviceLoginFlow(_connection.Api, time);
-        Settings = new Settings.PlaybackSettingsFeed(_connection.Api, () => ProfileId is { Length: > 0 } profile ? Server.AbsoluteUri + "\n" + profile : null)
-        {
-            Native = _native,
-        };
+        Settings = new Settings.PlaybackSettingsFeed(_native, () => ProfileId is { Length: > 0 } profile ? Server.AbsoluteUri + "\n" + profile : null);
         Browse = new BrowseFeed(_connection.Api, server)
         {
             ActiveProfileId = () => ProfileId,

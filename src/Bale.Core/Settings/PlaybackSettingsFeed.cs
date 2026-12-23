@@ -1,6 +1,5 @@
-using Bale.Core.Api;
-using Bale.Core.Api.Api.V2.Settings.Values.Item;
-using Bale.Core.Api.Models;
+using System.Text.Json;
+using Bale.Core.Native;
 using Bale.Core.Playback;
 using Microsoft.Kiota.Abstractions.Serialization;
 
@@ -34,11 +33,6 @@ public sealed record BufferingQualitySetting(BufferingQualityMode Value = Buffer
 /// <param name="Known">False until a read succeeded.</param>
 public sealed record IntroSkipSetting(IntroSkipMode Value = IntroSkipModes.Default, bool DeviceOverride = false, bool Known = false);
 
-/// <summary>
-/// The playback settings the player uses, read from <c>/api/v2/settings/values/effective</c>.
-/// Writes follow the Android TV app (PlayerSettingsStore.kt): a change on the TV stores a
-/// profile_device override, and "Use profile setting" deletes that override.
-/// </summary>
 /// <summary>Small device-local key/value storage for settings memory (local settings on the console).</summary>
 public interface ISettingsMemory
 {
@@ -46,7 +40,12 @@ public interface ISettingsMemory
     void Write(string key, string value);
 }
 
-public sealed partial class PlaybackSettingsFeed(SiloApiClient api)
+/// <summary>
+/// The playback settings the player uses, read and changed by Rust (settings_calls.rs); the last known values stay here.
+/// Writes follow the Android TV app (PlayerSettingsStore.kt): a change on the TV stores a
+/// profile_device override, and "Use profile setting" deletes that override.
+/// </summary>
+public sealed partial class PlaybackSettingsFeed
 {
     public const string AutoPlayNextKey = "playback.auto_play_next";
     public const string NextUpPromptSecondsKey = "playback.next_up_prompt_seconds";
@@ -54,12 +53,6 @@ public sealed partial class PlaybackSettingsFeed(SiloApiClient api)
     public const string AutoSkipCreditsKey = "playback.auto_skip_credits";
     public const string BufferingQualityModeKey = BufferingQualityModes.Key;
     public const string DeviceScope = "profile_device";
-
-    /// <summary>
-    /// Read on every refresh. All of them predate the v2 settings API (auto-play, the Show Next Up lead and Skip
-    /// Credits came with the first manifest, Skip Intros with revision 7), so no server answers 404 for them.
-    /// </summary>
-    private static readonly string[] BaseKeys = [AutoPlayNextKey, NextUpPromptSecondsKey, IntroSkipModeKey, AutoSkipCreditsKey];
 
     private readonly object _sync = new();
     private readonly Func<string?>? _scope;
@@ -105,7 +98,13 @@ public sealed partial class PlaybackSettingsFeed(SiloApiClient api)
     public ISettingsMemory? Memory { get; set; } = DefaultMemory;
 
     /// <param name="scope">The server and profile the values belong to (null while no profile is active).</param>
-    public PlaybackSettingsFeed(SiloApiClient api, Func<string?>? scope) : this(api) => _scope = scope;
+    internal PlaybackSettingsFeed(BaleCoreApi native, Func<string?>? scope = null)
+    {
+        Native = native;
+        _scope = scope;
+    }
+
+    internal BaleCoreApi Native { get; }
 
     /// <summary>
     /// Last known buffering-quality mode. A start never waits for a read: until one lands it plays the last mode seen
@@ -159,62 +158,38 @@ public sealed partial class PlaybackSettingsFeed(SiloApiClient api)
 
     /// <summary>
     /// Reads the effective values of auto-play, the Show Next Up lead, Skip Intros, Skip Credits and the
-    /// buffering-quality mode; a failed read keeps the last known values. A server whose manifest lacks the mode
-    /// answers 404 for the whole read, so that is retried without it and the mode marked unsupported.
+    /// buffering-quality mode; a failed read keeps the last known values.
     /// </summary>
     public async Task<BooleanSetting> RefreshAsync(CancellationToken cancellationToken = default)
     {
         var generation = Generation();
-        EffectiveSettingCollection? collection;
-        var supported = true;
-        try
-        {
-            collection = await api.Api.V2.Settings.Values.Effective.GetAsync(
-                c => c.QueryParameters.Keys = [.. BaseKeys, BufferingQualityModeKey], cancellationToken).ConfigureAwait(false);
-        }
-        catch (Problem problem) when (problem.ResponseStatusCode == 404)
-        {
-            supported = false;
-            collection = await api.Api.V2.Settings.Values.Effective.GetAsync(
-                c => c.QueryParameters.Keys = [.. BaseKeys], cancellationToken).ConfigureAwait(false);
-        }
-        var row = collection?.Items?.FirstOrDefault(item => item.Key == AutoPlayNextKey);
-        var setting = row is null ? new BooleanSetting(true, Known: true)
-            : new BooleanSetting(Boolean(row.Value) ?? true, row.Scope == DeviceScope, true);
-        var promptRow = collection?.Items?.FirstOrDefault(item => item.Key == NextUpPromptSecondsKey);
-        var prompt = new IntegerSetting(Integer(promptRow?.Value) is { } seconds ? NextUpPrompt.Clamp(seconds) : NextUpPrompt.DefaultSeconds,
-            promptRow?.Scope == DeviceScope, true);
-        var introRow = collection?.Items?.FirstOrDefault(item => item.Key == IntroSkipModeKey);
-        var intro = new IntroSkipSetting(IntroSkipModes.FromWire(Text(introRow?.Value)) ?? IntroSkipModes.Default,
-            introRow?.Scope == DeviceScope, true);
-        var creditsRow = collection?.Items?.FirstOrDefault(item => item.Key == AutoSkipCreditsKey);
-        var credits = new BooleanSetting(Boolean(creditsRow?.Value) ?? false, creditsRow?.Scope == DeviceScope, true);
-        var modeRow = supported ? collection?.Items?.FirstOrDefault(item => item.Key == BufferingQualityModeKey) : null;
-        var mode = supported
-            ? new BufferingQualitySetting(BufferingQualityModes.FromWire(Text(modeRow?.Value)) ?? BufferingQualityModes.Default,
-                modeRow?.Scope == DeviceScope, true)
+        var read = await Native.CallAsync("settings.playback", BaleCoreApiJson.Default.PlaybackSettingsAnswer, cancellationToken)
+            .ConfigureAwait(false);
+        var (prompt, intro, credits) = (read.NextUpPromptSeconds, read.IntroSkipMode, read.AutoSkipCredits);
+        var mode = read.BufferingQualityMode is { } buffering
+            ? new BufferingQualitySetting(BufferingQualityModes.FromWire(buffering.Value) ?? BufferingQualityModes.Default,
+                buffering.DeviceOverride, true)
             : new BufferingQualitySetting();
         lock (_sync)
         {
             if (generation == _generation)
             {
-                _nextUpPromptSeconds = prompt;
-                _introSkip = intro;
-                _autoSkipCredits = credits;
+                _nextUpPromptSeconds = new(prompt.Value, prompt.DeviceOverride, true);
+                _introSkip = new(IntroSkipModes.FromWire(intro.Value) ?? IntroSkipModes.Default, intro.DeviceOverride, true);
+                _autoSkipCredits = new(credits.Value, credits.DeviceOverride, true);
                 _bufferingQuality = mode;
                 _bufferingRead = true;
                 Remember(mode);
             }
         }
-        return Store(generation, setting);
+        return Store(generation, new BooleanSetting(read.AutoPlayNext.Value, read.AutoPlayNext.DeviceOverride, true));
     }
 
     /// <summary>Stores a device override (what toggling the switch on the TV does).</summary>
     public async Task<BooleanSetting> SetAutoPlayNextAsync(bool value, CancellationToken cancellationToken = default)
     {
         var generation = Generation();
-        await api.Api.V2.Settings.Values[AutoPlayNextKey].PutAsync(new SettingValueWrite { Value = new UntypedBoolean(value) },
-            c => c.QueryParameters.Scope = PutScopeQueryParameterType.Profile_device, cancellationToken).ConfigureAwait(false);
+        await PutDeviceValueAsync(AutoPlayNextKey, json => json.WriteBooleanValue(value), cancellationToken).ConfigureAwait(false);
         return Store(generation, new BooleanSetting(value, true, true));
     }
 
@@ -229,9 +204,7 @@ public sealed partial class PlaybackSettingsFeed(SiloApiClient api)
     public async Task<IntroSkipSetting> SetIntroSkipModeAsync(IntroSkipMode mode, CancellationToken cancellationToken = default)
     {
         var generation = Generation();
-        await api.Api.V2.Settings.Values[IntroSkipModeKey].PutAsync(
-            new SettingValueWrite { Value = new UntypedString(IntroSkipModes.Wire(mode)) },
-            c => c.QueryParameters.Scope = PutScopeQueryParameterType.Profile_device, cancellationToken).ConfigureAwait(false);
+        await PutDeviceValueAsync(IntroSkipModeKey, json => json.WriteStringValue(IntroSkipModes.Wire(mode)), cancellationToken).ConfigureAwait(false);
         var setting = new IntroSkipSetting(mode, true, true);
         lock (_sync)
         {
@@ -252,8 +225,7 @@ public sealed partial class PlaybackSettingsFeed(SiloApiClient api)
     public async Task<BooleanSetting> SetAutoSkipCreditsAsync(bool value, CancellationToken cancellationToken = default)
     {
         var generation = Generation();
-        await api.Api.V2.Settings.Values[AutoSkipCreditsKey].PutAsync(new SettingValueWrite { Value = new UntypedBoolean(value) },
-            c => c.QueryParameters.Scope = PutScopeQueryParameterType.Profile_device, cancellationToken).ConfigureAwait(false);
+        await PutDeviceValueAsync(AutoSkipCreditsKey, json => json.WriteBooleanValue(value), cancellationToken).ConfigureAwait(false);
         var setting = new BooleanSetting(value, true, true);
         lock (_sync)
         {
@@ -278,8 +250,7 @@ public sealed partial class PlaybackSettingsFeed(SiloApiClient api)
     {
         var value = NextUpPrompt.Clamp(seconds);
         var generation = Generation();
-        await api.Api.V2.Settings.Values[NextUpPromptSecondsKey].PutAsync(new SettingValueWrite { Value = new UntypedInteger(value) },
-            c => c.QueryParameters.Scope = PutScopeQueryParameterType.Profile_device, cancellationToken).ConfigureAwait(false);
+        await PutDeviceValueAsync(NextUpPromptSecondsKey, json => json.WriteNumberValue(value), cancellationToken).ConfigureAwait(false);
         var setting = new IntegerSetting(value, true, true);
         lock (_sync)
         {
@@ -296,18 +267,18 @@ public sealed partial class PlaybackSettingsFeed(SiloApiClient api)
         return NextUpPromptSeconds;
     }
 
+    private Task PutDeviceValueAsync(string key, Action<Utf8JsonWriter> value, CancellationToken cancellationToken) =>
+        Native.WriteSettingAsync(key, DeviceScope, value, cancellationToken);
+
     private Task DeleteDeviceValueAsync(string key, CancellationToken cancellationToken) =>
-        api.Api.V2.Settings.Values[key].DeleteAsync(
-            c => c.QueryParameters.Scope = DeleteScopeQueryParameterType.Profile_device, cancellationToken);
+        Native.ClearSettingAsync(key, DeviceScope, cancellationToken);
 
     /// <summary>Picking a mode on the TV stores a device override (TvSettingsScreen.kt's picker sheet).</summary>
     public async Task<BufferingQualitySetting> SetBufferingQualityModeAsync(BufferingQualityMode mode,
         CancellationToken cancellationToken = default)
     {
         var generation = Generation();
-        await api.Api.V2.Settings.Values[BufferingQualityModeKey].PutAsync(
-            new SettingValueWrite { Value = new UntypedString(BufferingQualityModes.Wire(mode)) },
-            c => c.QueryParameters.Scope = PutScopeQueryParameterType.Profile_device, cancellationToken).ConfigureAwait(false);
+        await PutDeviceValueAsync(BufferingQualityModeKey, json => json.WriteStringValue(BufferingQualityModes.Wire(mode)), cancellationToken).ConfigureAwait(false);
         var setting = new BufferingQualitySetting(mode, true, true);
         lock (_sync)
         {

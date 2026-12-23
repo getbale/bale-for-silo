@@ -23,8 +23,6 @@ public sealed partial class PlaybackSettingsFeed
     /// <summary>The read under way for the profile of the moment: both settings are usually wanted at once.</summary>
     private Task<(bool TitleArt, EpisodeImagePreference EpisodeImages)>? _artworkRead;
 
-    internal BaleCoreApi? Native { get; init; }
-
     /// <summary>The server-resolved title art preference (TitleArtPreferences.swift); on until the server says otherwise.</summary>
     public async Task<bool> RefreshTitleArtAsync() => (await RefreshArtworkAsync().ConfigureAwait(false)).TitleArt;
 
@@ -47,8 +45,7 @@ public sealed partial class PlaybackSettingsFeed
         ArtworkSettings? read = null;
         try
         {
-            if (Native is { } native)
-                read = await native.CallAsync("settings.artwork", BaleCoreApiJson.Default.ArtworkSettings).ConfigureAwait(false);
+            read = await Native.CallAsync("settings.artwork", BaleCoreApiJson.Default.ArtworkSettings).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is ApiException or HttpRequestException or OperationCanceledException
             or InvalidOperationException or JsonException or BaleCoreException)

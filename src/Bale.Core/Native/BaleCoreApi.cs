@@ -210,6 +210,7 @@ internal sealed record BaleCoreApiFailure(string Error, uint? Failure = null, in
     UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, RespectRequiredConstructorParameters = true)]
 [JsonSerializable(typeof(BaleCoreApiFailure))]
 [JsonSerializable(typeof(ArtworkSettings))]
+[JsonSerializable(typeof(PlaybackSettingsAnswer))]
 [JsonSerializable(typeof(LandingAnswer))]
 [JsonSerializable(typeof(GridAnswer))]
 [JsonSerializable(typeof(FoundPerson[]))]

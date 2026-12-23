@@ -349,6 +349,38 @@ pub fn parse_float(text: &str) -> Option<f64> {
     body.parse::<f64>().ok().map(|value| sign * value)
 }
 
+/// `bool.TryParse`: "true" or "false" ignoring case, with white space and NULs around it.
+pub fn parse_bool(text: &str) -> Option<bool> {
+    let word = text.trim_matches(|c: char| c.is_whitespace() || c == '\0');
+    [true, false]
+        .into_iter()
+        .find(|value| word.eq_ignore_ascii_case(if *value { "true" } else { "false" }))
+}
+
+/// `long.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture)`: optional ASCII white space around,
+/// one leading '+' or '-', decimal digits, trailing NULs allowed; overflow fails.
+pub fn parse_long(text: &str) -> Option<i64> {
+    let ws = |c: char| matches!(c, '\u{9}'..='\u{d}' | ' ');
+    let text = text.trim_end_matches('\0');
+    let text = text.trim_start_matches(ws).trim_end_matches(ws);
+    let (negative, digits) = match text.as_bytes().first() {
+        Some(b'-') => (true, &text[1..]),
+        Some(b'+') => (false, &text[1..]),
+        _ => (false, text),
+    };
+    if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let mut total: i128 = 0;
+    for b in digits.bytes() {
+        total = total * 10 + i128::from(b - b'0');
+        if total > i128::from(i64::MAX) + 1 {
+            return None;
+        }
+    }
+    i64::try_from(if negative { -total } else { total }).ok()
+}
+
 /// One UTF-16 code unit's general category, as .NET's char-based checks see it: characters outside
 /// the BMP are two surrogates (category Cs), never letters or digits.
 fn bmp_category(c: char) -> Option<unicode_general_category::GeneralCategory> {
@@ -478,6 +510,27 @@ mod tests {
         assert!(!starts_with_ignore_case("Xbox", "Xbox One"));
         assert!(is_blank(Some(" \u{a0}")) && is_blank(None) && !is_blank(Some("a")));
         assert_eq!(non_empty(Some("  x ")), Some("x"));
+    }
+
+    #[test]
+    fn long_parse_matches_dotnet() {
+        assert_eq!(parse_long("+42"), Some(42));
+        assert_eq!(parse_long("\t-9223372036854775808 "), Some(i64::MIN));
+        assert_eq!(parse_long("9223372036854775808"), None);
+        assert_eq!(parse_long("4 2"), None);
+        assert_eq!(parse_long("42\0\0"), Some(42));
+        assert_eq!(parse_long("\u{a0}42"), None);
+        assert_eq!(parse_long("-"), None);
+        assert_eq!(parse_long("1.0"), None);
+    }
+
+    #[test]
+    fn bool_parse_matches_dotnet() {
+        assert_eq!(parse_bool("\u{a0}TRUE\0"), Some(true));
+        assert_eq!(parse_bool(" False\t"), Some(false));
+        for text in ["", "1", "yes", "tr ue"] {
+            assert_eq!(parse_bool(text), None, "{text}");
+        }
     }
 
     #[test]

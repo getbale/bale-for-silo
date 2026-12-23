@@ -4,6 +4,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::dotnet::{parse_bool, parse_long};
+
 /// Contract revision 14 added textOpacity.
 pub const TEXT_OPACITY_REVISION: i64 = 14;
 
@@ -144,52 +146,10 @@ fn text(node: Option<&WireNode>) -> Option<&str> {
     }
 }
 
-/// .NET `char.IsWhiteSpace`.
-fn dotnet_white_space(c: char) -> bool {
-    matches!(c, '\u{9}'..='\u{d}' | ' ' | '\u{85}' | '\u{a0}' | '\u{1680}' | '\u{2000}'..='\u{200a}'
-        | '\u{2028}' | '\u{2029}' | '\u{202f}' | '\u{205f}' | '\u{3000}')
-}
-
-/// .NET `bool.TryParse`: "true"/"false" ignoring case, trimming white space and NULs at both ends.
-pub fn dotnet_parse_bool(value: &str) -> Option<bool> {
-    let trimmed = value.trim_matches(|c| dotnet_white_space(c) || c == '\0');
-    if trimmed.eq_ignore_ascii_case("true") {
-        Some(true)
-    } else if trimmed.eq_ignore_ascii_case("false") {
-        Some(false)
-    } else {
-        None
-    }
-}
-
-/// .NET `long.TryParse(NumberStyles.Integer, InvariantCulture)`: optional ASCII white space around,
-/// one leading '+' or '-', decimal digits, trailing NULs allowed; overflow fails.
-pub fn dotnet_parse_long(value: &str) -> Option<i64> {
-    let ws = |c: char| matches!(c, '\u{9}'..='\u{d}' | ' ');
-    let value = value.trim_end_matches('\0');
-    let value = value.trim_start_matches(ws).trim_end_matches(ws);
-    let (negative, digits) = match value.as_bytes().first() {
-        Some(b'-') => (true, &value[1..]),
-        Some(b'+') => (false, &value[1..]),
-        _ => (false, value),
-    };
-    if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
-        return None;
-    }
-    let mut total: i128 = 0;
-    for b in digits.bytes() {
-        total = total * 10 + i128::from(b - b'0');
-        if total > i128::from(i64::MAX) + 1 {
-            return None;
-        }
-    }
-    i64::try_from(if negative { -total } else { total }).ok()
-}
-
 fn boolean(node: Option<&WireNode>) -> Option<bool> {
     match node? {
         WireNode::Bool(value) => Some(*value),
-        WireNode::String(value) => dotnet_parse_bool(value),
+        WireNode::String(value) => parse_bool(value),
         _ => None,
     }
 }
@@ -198,7 +158,7 @@ fn integer(node: Option<&WireNode>) -> Option<i64> {
     match node? {
         WireNode::Integer(value) => Some(*value),
         WireNode::Whole(value) => *value,
-        WireNode::String(value) => dotnet_parse_long(value),
+        WireNode::String(value) => parse_long(value),
         _ => None,
     }
 }
@@ -342,18 +302,6 @@ mod tests {
         }));
         assert_eq!(appearance.background_opacity, 100);
         assert_eq!(appearance.text_opacity, 1);
-    }
-
-    #[test]
-    fn long_parse_matches_dotnet() {
-        assert_eq!(dotnet_parse_long("+42"), Some(42));
-        assert_eq!(dotnet_parse_long("\t-9223372036854775808 "), Some(i64::MIN));
-        assert_eq!(dotnet_parse_long("9223372036854775808"), None);
-        assert_eq!(dotnet_parse_long("4 2"), None);
-        assert_eq!(dotnet_parse_long("42\0\0"), Some(42));
-        assert_eq!(dotnet_parse_long("\u{a0}42"), None);
-        assert_eq!(dotnet_parse_long("-"), None);
-        assert_eq!(dotnet_parse_long("1.0"), None);
     }
 
     #[test]

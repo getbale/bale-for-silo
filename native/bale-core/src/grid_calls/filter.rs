@@ -5,8 +5,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::dotnet::ordinal_cmp;
-use crate::subtitle_appearance::dotnet_parse_long;
+use crate::dotnet::{ordinal_cmp, parse_long};
 
 /// As `LibraryBrowsePreferences.Serialize` writes it.
 #[derive(Hash, Deserialize)]
@@ -135,7 +134,7 @@ fn flag(field: &'static str, value: bool) -> Rule {
 
 /// The ten years from this one on.
 fn decade(value: &str) -> Option<Rule> {
-    let first = i32::try_from(dotnet_parse_long(value)?).ok()?;
+    let first = i32::try_from(parse_long(value)?).ok()?;
     let last = first.wrapping_add(9).to_string();
     Some(Rule {
         field: "year",

@@ -140,7 +140,12 @@ impl Api<'_> {
 
     /// Writes `body`, which is JSON, or just that `path` is so.
     pub fn put(&self, path: &str, body: &[u8]) -> Result<(), ApiError> {
-        self.ask("PUT", path, &[], body).map(drop)
+        self.put_bytes(path, body).map(drop)
+    }
+
+    /// [`put`](Self::put), with the server's answer.
+    pub fn put_bytes(&self, path: &str, body: &[u8]) -> Result<Vec<u8>, ApiError> {
+        self.ask("PUT", path, &[], body)
     }
 
     pub fn delete(&self, path: &str) -> Result<(), ApiError> {
