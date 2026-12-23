@@ -1,0 +1,253 @@
+using System.Globalization;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Bale.Core.Browse;
+using Bale.Core.Layout;
+using Bale.Core.Native;
+using Bale.Core.Settings;
+using Bale.Core.Tests.Reference;
+using Bale.Xbox.Services;
+using BrowseFocus = Bale.Core.Browse.BrowseFocus;
+using BrowseReturnTarget = Bale.Core.Browse.BrowseReturnTarget;
+
+namespace Bale.Core.Tests;
+
+// The landing's JSON, focus and picture addresses. RustLandingPage.xaml.cs, which this project can't reference, has the
+// glue around RustLandingItems: ShowRows, ColumnOf and Badges, and RustUi.PictureKey.
+public sealed partial class RustPortCatalogDifferentialTests
+{
+    private const string BadgeImage = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef.webp";
+
+    /// <summary>The profile's badge settings for both sides.</summary>
+    private sealed record Overlays(CardOverlayPreferences Preferences, CardOverlayPreferencesDto Dto)
+    {
+        public static Overlays Parse(string document, bool enabled = true)
+        {
+            var effective = JsonDocument.Parse("{\"items\": [{\"key\": \"ui.card_overlays\", \"value\": " + document
+                + "}, {\"key\": \"ui.card_overlays_enabled\", \"value\": " + (enabled ? "true" : "false") + "}]}").RootElement;
+            var config = JsonDocument.Parse("{\"images\": [{\"ref\": \"" + BadgeImage + "\", \"width\": 10, \"height\": 10}]}").RootElement;
+            return new(CardOverlayPreferences.FromResponses(effective, config), BaleCoreCardOverlay.FromResponses(effective, config));
+        }
+    }
+
+    /// <summary>What ShowRows hands to bale_ui, and the picture addresses it keeps.</summary>
+    private static string ExpectedLanding(IReadOnlyList<MediaRow> media, CardOverlayPreferences? prefs, double raster,
+        IReadOnlyDictionary<string, PageRowFocus> remembered, Dictionary<string, Uri> pictures)
+    {
+        var poster = LayoutTokens.Xbox.Poster.Width;
+        CardOverlayMetrics? metrics = prefs is null ? null : CardOverlayMetrics.Measure(prefs.Preset, prefs.Style, poster, false, poster, raster);
+        CardOverlayMetrics? wideMetrics = prefs is null ? null
+            : CardOverlayMetrics.Measure(prefs.Preset, prefs.Style, LayoutTokens.Xbox.Wide.Width, true, poster, raster);
+        var rows = media.Select(row => RustLandingItems.Row(row, card => card.IsCollection ? []
+            : Badges(card, prefs, row.Shape == CardShape.Poster ? metrics : wideMetrics))).ToList();
+        for (var i = 0; i < rows.Count; i++)
+        {
+            if (remembered.TryGetValue(media[i].Id, out var saved))
+                rows[i] = rows[i] with { Column = ColumnOf(media[i], saved.Key), Slot = saved.Slot };
+        }
+        return RustLandingItems.Json(rows, metrics, prefs?.Preset ?? CardOverlayPreset.Classic, wideMetrics, url =>
+        {
+            if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)) return url;
+            var key = ArtworkIdentity.Of(uri);
+            pictures[key] = uri;
+            return key;
+        });
+    }
+
+    private static int ColumnOf(MediaRow row, string? key)
+    {
+        if (key is null) return 0;
+        if (key == BrowseFocus.ExploreAllKey) return row.OffersExploreAll ? row.Cards.Count : 0;
+        for (var i = 0; i < row.Cards.Count; i++)
+            if (BrowseFocus.CardKey(row, row.Cards[i]) == key) return i;
+        return 0;
+    }
+
+    private static IReadOnlyList<RustGridBadge> Badges(MediaCard card, CardOverlayPreferences? prefs, CardOverlayMetrics? metrics)
+    {
+        if (prefs is null || metrics is not { } m) return [];
+        return prefs.Resolve(card.OverlayValues).Select(badge =>
+        {
+            var (fill, ink, edge) = CardOverlayColors.ColorsFor(prefs, badge);
+            return new RustGridBadge(badge.Position, RustGridItems.BadgeText(badge, prefs.Preset, m.Uppercase),
+                RustGridItems.Argb(fill), RustGridItems.Argb(ink), RustGridItems.Argb(edge));
+        }).ToList();
+    }
+
+    /// <summary>CardOverlayValues.LanguageName for a code that isn't blank.</summary>
+    private static string LanguageName(string code)
+    {
+        try { return CultureInfo.GetCultureInfo(code).DisplayName; }
+        catch (CultureNotFoundException) { return code; }
+    }
+
+    private static void AssertSameLanding(IReadOnlyList<MediaRow> expected, BaleCorePage page, Overlays? overlays, double raster = 1.5,
+        IReadOnlyDictionary<string, PageRowFocus>? remembered = null)
+    {
+        remembered ??= new Dictionary<string, PageRowFocus>();
+        var pictures = new Dictionary<string, Uri>();
+        var expectedJson = ExpectedLanding(expected, overlays?.Preferences, raster, remembered, pictures);
+
+        var languages = page.Languages();
+        Assert.Equal(expected.SelectMany(row => row.Cards).Select(card => card.OverlayValues.TryGetValue("original_language", out var value) ? value.Key : null)
+            .OfType<string>().Distinct(), languages);
+        using var landing = page.Landing(new(overlays?.Dto, LayoutTokens.Xbox.Poster.Width, LayoutTokens.Xbox.Wide.Width, raster, remembered,
+            languages.ToDictionary(code => code, LanguageName)));
+        using var expectedDocument = JsonDocument.Parse(expectedJson);
+        using var actualDocument = JsonDocument.Parse(landing.Span.ToArray());
+        AssertSameJson(expectedDocument.RootElement, actualDocument.RootElement, "$");
+
+        var keys = pictures.Keys.Append("nowhere/x.png").ToArray();
+        Assert.Equal(keys.Select(key => pictures.GetValueOrDefault(key)?.AbsoluteUri), page.Pictures(keys).Select(uri => uri?.AbsoluteUri));
+    }
+
+    /// <summary>The same JSON value: members in any order, numbers as doubles.</summary>
+    private static void AssertSameJson(JsonElement expected, JsonElement actual, string path)
+    {
+        Assert.True(expected.ValueKind == actual.ValueKind, $"{path}: {expected} is not {actual}");
+        switch (expected.ValueKind)
+        {
+            case JsonValueKind.Object:
+                Assert.True(expected.EnumerateObject().Select(member => member.Name).Order().SequenceEqual(
+                    actual.EnumerateObject().Select(member => member.Name).Order()), $"{path}: other members");
+                foreach (var member in expected.EnumerateObject()) AssertSameJson(member.Value, actual.GetProperty(member.Name), path + "." + member.Name);
+                break;
+            case JsonValueKind.Array:
+                Assert.True(expected.GetArrayLength() == actual.GetArrayLength(), $"{path}: {expected} is not {actual}");
+                for (var i = 0; i < expected.GetArrayLength(); i++) AssertSameJson(expected[i], actual[i], $"{path}[{i}]");
+                break;
+            case JsonValueKind.Number:
+                Assert.True(expected.GetDouble().Equals(actual.GetDouble()), $"{path}: {expected} is not {actual}");
+                break;
+            default:
+                Assert.True(expected.ToString() == actual.ToString(), $"{path}: {expected} is not {actual}");
+                break;
+        }
+    }
+
+    private static void AssertSameFocus(IReadOnlyList<MediaRow> expected, BaleCorePage page, Random rng)
+    {
+        Assert.Null(page.Focus(null));
+        for (var row = -1; row <= expected.Count; row++)
+        {
+            var cards = row >= 0 && row < expected.Count ? expected[row].Cards.Count : 0;
+            for (var column = -1; column <= cards + 1; column++)
+            {
+                var target = RustLandingItems.Target(expected, row, column);
+                Assert.Equal(target, page.Target(row, column));
+                if (target is null) continue;
+                // As remembered, after the row went, after the card went, and with indexes from another time.
+                foreach (var remembered in new[] { target, target with { SectionId = "gone" }, target with { ItemId = "gone" },
+                    target with { SectionIndex = rng.Next(-2, 9), ItemIndex = rng.Next(-2, 30), ItemId = rng.Next(2) == 0 ? target.ItemId : "gone" } })
+                {
+                    Assert.Equal(RustLandingItems.Focus(expected, remembered),
+                        page.Focus(remembered) is { } position ? (position.Row, position.Column) : null);
+                }
+            }
+        }
+    }
+
+    private static Overlays RandomOverlays(CatalogAnswerGenerator answers) =>
+        Overlays.Parse(answers.Overlays(BadgeImage), enabled: answers.Pick(true, true, true, true, false));
+
+    private static Dictionary<string, PageRowFocus> RandomRemembered(IReadOnlyList<MediaRow> rows, CatalogAnswerGenerator answers)
+    {
+        var remembered = new Dictionary<string, PageRowFocus> { ["gone"] = new("x", 3) };
+        foreach (var row in rows)
+        {
+            if (answers.Pick(true, false)) continue;
+            remembered[row.Id] = new(answers.Pick(null, "gone", BrowseFocus.ExploreAllKey, BrowseFocus.CardKey(row, answers.Pick(row.Cards.ToArray()))),
+                answers.Pick(0, 1, 6));
+        }
+        return remembered;
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    public void RandomLandingsGiveTheSameJsonFocusAndPictures(int seed)
+    {
+        var rng = new Random(31000 + seed);
+        var answers = new CatalogAnswerGenerator(rng);
+        for (var i = 0; i < 200; i++)
+        {
+            var sections = RandomCase(rng, answers);
+            var expected = sections.Expected();
+            using var page = sections.Open();
+            AssertSameLanding(expected, page, rng.Next(8) == 0 ? null : RandomOverlays(answers), answers.Pick(1, 1.5, 2),
+                RandomRemembered(expected, answers));
+            AssertSameFocus(expected, page, rng);
+        }
+    }
+
+    [Fact]
+    public void RandomDiscoverAnswersGiveTheSameLanding()
+    {
+        var rng = new Random(32000);
+        var answers = new CatalogAnswerGenerator(rng);
+        for (var i = 0; i < 150; i++)
+        {
+            var json = answers.Discover();
+            var expected = ExpectedDiscover(json);
+            using var page = BaleCorePage.OpenDiscover(System.Text.Encoding.UTF8.GetBytes(json), new(Server));
+            AssertSameLanding(expected, page, RandomOverlays(answers), remembered: RandomRemembered(expected, answers));
+            AssertSameFocus(expected, page, rng);
+        }
+    }
+
+    /// <summary>Every preset with accents from the server's values and the profile's, on poster and wide rows.</summary>
+    [Theory]
+    [InlineData("minimal")]
+    [InlineData("classic")]
+    [InlineData("vibrant")]
+    [InlineData("pill")]
+    [InlineData("square")]
+    [InlineData("plate")]
+    [InlineData("band")]
+    public void EveryPresetDrawsTheSameBadges(string preset)
+    {
+        const string Items = """
+            {"content_id": "m", "type": "movie", "title": "M", "poster_url": "/m.jpg", "backdrop_url": "/w.jpg", "year": 2024, "runtime": 100,
+             "rating_imdb": 7.6, "rating_tmdb": 7, "rating_rt_critic": 91, "original_language": "ja", "content_rating": "PG",
+             "availability": {"have": 2, "total": 5}, "overlay_summary": {"resolution": "2160p", "hdr": "DV", "audio": "Atmos", "release_type": "WEB-DL"}},
+            {"content_id": "n", "type": "movie", "title": "N", "availability": {"have": 5, "total": 5}}
+            """;
+        var sections = new SectionsCase("{\"sections\": [" + string.Join(",", new[] { "genre", "continue_watching" }.Select(type =>
+            $$"""{"id": "{{type}}", "title": "Row", "section_type": "{{type}}", "items": [{{Items}}]}""")) + "]}");
+        var expected = sections.Expected();
+        using var page = sections.Open();
+        foreach (var style in new[]
+        {
+            "null", "{}", """{"size": 1.5, "shape": "pill", "borderWidth": 2, "fontWeight": "extrabold", "uppercase": true}""",
+            """{"background": "#ffffffff", "shape": "square", "uppercase": false}""", """{"background": "#10203040", "borderColor": "#ff000080"}""",
+            """{"background": "#f59e0bff", "textColor": "#123456"}""", """{"background": "#0000007f"}""", """{"background": "#00000080", "shape": "rounded"}""",
+        })
+        {
+            foreach (var accent in new[] { "", ""","accentColor": "#e50914" """, ""","accentColor": "#101010", "image": "REF" """.Replace("REF", BadgeImage) })
+            {
+                var items = string.Join(",", new[] { "resolution", "hdr", "year", "rating_imdb", "rating_rt", "availability", "original_language", "content_rating" }
+                    .Select(id => $$"""  "{{id}}": {"enabled": true{{accent}}}"""));
+                var overlays = Overlays.Parse($$"""{"version": 2, "preset": "{{preset}}", "style": {{style}}, "items": { {{items}} } }""");
+                Assert.Equal(preset, overlays.Preferences.Preset.ToString().ToLowerInvariant());
+                AssertSameLanding(expected, page, overlays);
+            }
+        }
+    }
+
+    [Fact]
+    public void ALanguageWithoutANameShowsItsCode()
+    {
+        var sections = new SectionsCase(Section("genre", """{"content_id": "m", "original_language": "ja"}"""));
+        using var page = sections.Open();
+        var overlays = Overlays.Parse("""{"version": 2, "preset": "pill", "style": {"uppercase": false}, "items": {"original_language": {"enabled": true}}}""");
+        string Badge(Dictionary<string, string> names)
+        {
+            using var landing = page.Landing(new(overlays.Dto, 200, 300, 1, new Dictionary<string, PageRowFocus>(), names));
+            return JsonNode.Parse(landing.Span)!["rows"]![0]!["cards"]![0]!["badges"]![0]!["text"]!.GetValue<string>();
+        }
+        Assert.Equal("ja", Badge([]));
+        Assert.Equal("Japanese", Badge(new() { ["ja"] = "Japanese" }));
+    }
+}
