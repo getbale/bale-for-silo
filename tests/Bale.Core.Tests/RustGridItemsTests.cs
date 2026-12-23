@@ -8,8 +8,9 @@ public class RustGridItemsTests
     private static MediaCard Card(string id, double? progress = null, Uri? image = null) =>
         new(id, "series", "Title " + id, null, image, null, null, null, null, progress, null, null, null, [], null, null, null);
 
-    private static string Json(RustLandingCard card, CardOverlayMetrics? metrics, CardOverlayPreset preset) =>
-        RustLandingItems.Json([new("Row", [card])], metrics, preset);
+    /// <summary>A title page with one rail of one card.</summary>
+    private static string Json(RustGridItem card, CardOverlayMetrics? metrics, CardOverlayPreset preset) =>
+        RustDetailItems.Json(RustLandingItems.Hero(Card("page")), [], [new("Row", null, "poster", [card], [])], metrics, preset);
 
     [Fact]
     public void AStartedCardShowsProgressAndAPictureKeyedByItsAddress()
@@ -53,7 +54,7 @@ public class RustGridItemsTests
     {
         var metrics = new CardOverlayMetrics(0.5, 10, 4, 2, 1, 3, 2, 8, 2, 700, 100, true, false, false);
         var badge = new RustGridBadge(CardOverlayPosition.LeftEdge, "4K", 1, 2, 3);
-        var json = Json(new(RustLandingItems.Item(Card("e"), [badge]), RustLandingItems.Hero(Card("e"))), metrics, CardOverlayPreset.Pill);
+        var json = Json(RustLandingItems.Item(Card("e"), [badge]), metrics, CardOverlayPreset.Pill);
 
         using var doc = JsonDocument.Parse(json);
         var style = doc.RootElement.GetProperty("badge_style");
@@ -61,7 +62,7 @@ public class RustGridItemsTests
         Assert.False(style.GetProperty("band").GetBoolean());
         Assert.Equal(1, style.GetProperty("tracking").GetDouble(), 6);
         Assert.Equal(16, style.GetProperty("height").GetDouble(), 6);
-        var item = doc.RootElement.GetProperty("rows")[0].GetProperty("cards")[0];
+        var item = doc.RootElement.GetProperty("sections")[0].GetProperty("cards")[0];
         Assert.Equal("e", item.GetProperty("id").GetString());
         Assert.Equal(JsonValueKind.Null, item.GetProperty("picture").ValueKind);
         var written = item.GetProperty("badges")[0];
@@ -72,8 +73,7 @@ public class RustGridItemsTests
     [Fact]
     public void WithoutMetricsTheBadgeStyleIsNull()
     {
-        using var doc = JsonDocument.Parse(Json(new(RustLandingItems.Item(Card("f"), []), RustLandingItems.Hero(Card("f"))), null,
-            CardOverlayPreset.Band));
+        using var doc = JsonDocument.Parse(Json(RustLandingItems.Item(Card("f"), []), null, CardOverlayPreset.Band));
         Assert.Equal(JsonValueKind.Null, doc.RootElement.GetProperty("badge_style").ValueKind);
     }
 

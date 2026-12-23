@@ -10,11 +10,11 @@ use crate::dotnet::non_empty;
 /// Serializes as C# reads it (`SynopsisReaderContent`).
 #[derive(Debug, PartialEq, Serialize)]
 pub struct ReaderContent<'a> {
-    title: &'a str,
+    pub title: &'a str,
     /// The metadata line as text.
-    facts: Option<String>,
-    tagline: Option<&'a str>,
-    synopsis: &'a str,
+    pub facts: Option<String>,
+    pub tagline: Option<&'a str>,
+    pub synopsis: &'a str,
 }
 
 /// Of the title, or of the episode its hero shows; None when there is nothing to read.

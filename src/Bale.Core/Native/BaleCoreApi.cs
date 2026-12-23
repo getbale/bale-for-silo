@@ -287,6 +287,8 @@ internal sealed record BaleCoreApiFailure(string Error, uint? Failure = null, in
 [JsonSerializable(typeof(Profile))]
 [JsonSerializable(typeof(ProfileList))]
 [JsonSerializable(typeof(UserLibrary[]))]
+[JsonSerializable(typeof(RequestsStatusAnswer))]
+[JsonSerializable(typeof(FollowAnswer))]
 internal sealed partial class BaleCoreApiJson : JsonSerializerContext;
 
 /// <summary>The call <c>settings.artwork</c> (artwork_settings.rs).</summary>
@@ -327,3 +329,11 @@ internal sealed record CalendarMonthAnswer(int[] Releases, bool? TitleArt, strin
 
 /// <summary>The call <c>ratings.sources</c> (rating_sources.rs).</summary>
 internal sealed record ShownRatingSources(string[] Sources);
+
+/// <summary>The call <c>requests.status</c> (request_calls.rs).</summary>
+/// <param name="Summary">The server's own words.</param>
+internal sealed record RequestsStatusAnswer(bool Enabled, bool FollowSupported, bool RemoveSupported, string Summary);
+
+/// <summary>The call <c>requests.follow</c> (request_calls/writes.rs).</summary>
+/// <param name="Request">How the title stands since; a JSON null: it isn't followed any more.</param>
+internal sealed record FollowAnswer(string Outcome, JsonElement Request);

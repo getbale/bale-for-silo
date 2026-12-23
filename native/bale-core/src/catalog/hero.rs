@@ -1,5 +1,6 @@
 //! What a hero shows (ui-pages.md B.1): on a landing a card before its title's detail has loaded
-//! (`RustLandingItems.Hero`), on a title's page the title or an episode of it (`RustDetailItems.Hero`).
+//! (`RustLandingItems.Hero`), on a title's page the title or an episode of it (`RustDetailItems.Hero`). The heroes of
+//! Requests are put together in request_calls/.
 
 use serde::Serialize;
 
@@ -12,25 +13,25 @@ use super::title::Title;
 use crate::dotnet::{is_blank, upper};
 use crate::formatting::version_labels::landing_line;
 
-#[derive(Clone, Serialize)]
+#[derive(Clone, Default, Serialize)]
 pub struct Hero<'a> {
-    title: String,
+    pub title: String,
     /// The title's second part, on its own smaller line; empty if there is none.
-    subtitle: String,
+    pub subtitle: String,
     /// Picture keys, as the card's own picture.
-    logo: Option<&'a str>,
-    backdrop: Option<&'a str>,
+    pub logo: Option<&'a str>,
+    pub backdrop: Option<&'a str>,
     /// The metadata line, then with one genre fewer each.
-    metadata: Vec<String>,
-    ratings: Vec<ScoreBox>,
-    synopsis: String,
-    details: String,
+    pub metadata: Vec<String>,
+    pub ratings: Vec<ScoreBox>,
+    pub synopsis: String,
+    pub details: String,
     /// The part `details` starts with when it is the credit, which gives way to the others; empty without one. Known
     /// only from the title's detail.
-    credit: &'a str,
+    pub credit: &'a str,
     /// A failed action's message, in the place of `details`.
     #[serde(skip_serializing_if = "str::is_empty")]
-    alert: &'a str,
+    pub alert: &'a str,
 }
 
 /// The episode a series' hero shows in its place, with the scores of the episode's own title: none before that is here.
@@ -41,6 +42,16 @@ pub struct HeroEpisode<'a> {
 }
 
 impl<'a> Hero<'a> {
+    /// The title on its lines, and nothing else.
+    pub fn titled(title: &str) -> Self {
+        let (title, subtitle) = split_title(title);
+        Self {
+            title: upper(title),
+            subtitle: subtitle.map(upper).unwrap_or_default(),
+            ..Self::default()
+        }
+    }
+
     pub fn of(card: &'a Card) -> Self {
         let (title, subtitle) = split_title(&card.title);
         let metadata = card.metadata.as_ref();

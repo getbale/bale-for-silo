@@ -122,7 +122,7 @@ public sealed class LandingRows : IDisposable
     };
 
     /// <summary>As the generated client reads a time: DateTimeOffset.Parse would round a ninth digit up.</summary>
-    private static DateTimeOffset? Stamp(string? text)
+    internal static DateTimeOffset? Stamp(string? text)
     {
         if (text is null) return null;
         var json = new Utf8JsonReader(JsonSerializer.SerializeToUtf8Bytes(text.Trim(), BaleCoreJson.Default.String));

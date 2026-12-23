@@ -11,14 +11,14 @@ pub mod collections;
 pub mod edits;
 pub mod episodes;
 pub mod grid;
-mod grid_json;
+pub mod grid_json;
 pub mod grid_list;
-mod hero;
+pub mod hero;
 pub mod landing;
-mod landing_json;
-mod metadata;
+pub mod landing_json;
+pub mod metadata;
 pub mod play_episode;
-mod ratings;
+pub mod ratings;
 pub mod rows;
 pub mod shelves;
 pub mod synopsis_reader;
@@ -32,6 +32,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 
 use crate::calendar_calls::Month;
+use crate::request_calls::{RequestDetailPage, RequestsPage};
 use episodes::{Episode, Season};
 use landing::{Landing, Layout};
 use rows::Row;
@@ -48,6 +49,9 @@ pub enum Page {
     Episodes(Vec<Arc<Episode>>),
     TitleState(Box<TitleState>),
     Calendar(Month),
+    Requests(RequestsPage),
+    /// A title that can be requested.
+    RequestTitle(RequestDetailPage),
 }
 
 /// What a title's page takes from the server after something on it was marked watched (`DetailWatchedState`).
@@ -98,11 +102,13 @@ impl Page {
             Self::Title(title) => title.answer(name).map(Ok),
             Self::Seasons(_) | Self::Episodes(_) | Self::TitleState(_) => None,
             Self::Calendar(month) => month.answer(name, input),
+            Self::Requests(page) => page.answer(name, input),
+            Self::RequestTitle(title) => title.answer(name, input),
         };
         answer.unwrap_or_else(|| Err(format!("unknown question {name}")))
     }
 
-    /// A new page with the edit `name` applied. `other` is a page the edit takes cards from.
+    /// A new page with the edit `name` applied. `other` is a page the edit takes cards or a title from.
     pub fn edit(&self, other: Option<&Self>, name: &str, input: &[u8]) -> Result<Self, String> {
         let edited = match (self, other) {
             (Self::Landing(landing), None) => landing
@@ -114,6 +120,12 @@ impl Page {
             (Self::Calendar(month), None) => month
                 .edit(name, input)
                 .map(|edited| edited.map(Self::Calendar)),
+            (Self::Requests(page), Some(Self::RequestTitle(title))) => page
+                .edit(title, name, input)
+                .map(|edited| edited.map(Self::Requests)),
+            (Self::RequestTitle(title), None) => title
+                .edit(name, input)
+                .map(|edited| edited.map(Self::RequestTitle)),
             (Self::TitleState(state), None) => return state.own_page(name),
             _ => None,
         };

@@ -25,16 +25,11 @@ public sealed record RustLandingHero(string Title, string? Logo, string? Backdro
         alert.Length == 0 ? this : this with { Details = string.Empty, Credit = string.Empty, Alert = alert };
 }
 
-/// <summary>One card of a landing row that C# fills (Requests).</summary>
-public sealed record RustLandingCard(RustGridItem Item, RustLandingHero Hero);
-
-public sealed record RustLandingRow(string Title, IReadOnlyList<RustLandingCard> Cards, int Column = 0, int Slot = 0);
-
 /// <summary>
-/// What C# still gives bale_ui.dll's landing page (native/bale-ui-ffi): the hero as CompactHeroLayer.ShowLanding shows it,
-/// and the poster rows of Requests (`bale_ui_landing_set_rows`). Home, For You and Recommended get their rows from Rust
-/// (<see cref="LandingRows"/>). Picture keys are the artwork URLs themselves, so the host maps each key straight back to
-/// what it downloads.
+/// What C# still gives bale_ui.dll (native/bale-ui-ffi): what a landing's hero learns from its title's detail
+/// (`bale_ui_landing_set_hero`), and a title page's hero and cards. The rows of every landing are Rust's
+/// (<see cref="LandingRows"/>, <see cref="Requests.RequestRows"/>). Picture keys are the artwork URLs themselves, so the
+/// host maps each key straight back to what it downloads.
 /// </summary>
 public static class RustLandingItems
 {
@@ -95,43 +90,6 @@ public static class RustLandingItems
 
     private static uint WithAlpha(uint color, double opacity) =>
         (uint)Math.Round(Math.Clamp(opacity, 0, 1) * ((color >> 24) & 0xFF)) << 24 | (color & 0x00FF_FFFF);
-
-    /// <summary>
-    /// `{"badge_style": ..., "rows": [...]}`, as `bale_ui_landing_set_rows` reads it: rows of posters.
-    /// </summary>
-    public static string Json(IEnumerable<RustLandingRow> rows, CardOverlayMetrics? metrics, CardOverlayPreset preset,
-        Func<string, string>? pictureKey = null)
-    {
-        using var stream = new MemoryStream();
-        using (var json = new Utf8JsonWriter(stream))
-        {
-            json.WriteStartObject();
-            RustGridItems.WriteStyle(json, metrics, preset);
-            json.WriteStartArray("rows");
-            foreach (var row in rows)
-            {
-                json.WriteStartObject();
-                json.WriteString("title", row.Title);
-                json.WriteNumber("column", row.Column);
-                json.WriteNumber("slot", row.Slot);
-                json.WriteString("shape", "poster");
-                json.WriteStartArray("cards");
-                foreach (var card in row.Cards)
-                {
-                    json.WriteStartObject();
-                    RustGridItems.WriteItem(json, card.Item, pictureKey);
-                    json.WritePropertyName("hero");
-                    WriteHero(json, card.Hero, pictureKey);
-                    json.WriteEndObject();
-                }
-                json.WriteEndArray();
-                json.WriteEndObject();
-            }
-            json.WriteEndArray();
-            json.WriteEndObject();
-        }
-        return Encoding.UTF8.GetString(stream.ToArray());
-    }
 
     /// <summary>`{"id", "metadata", "ratings", "details"}`, as `bale_ui_landing_set_hero` reads it.</summary>
     public static string HeroJson(string id, RustLandingHero hero, bool includeLogo = false)

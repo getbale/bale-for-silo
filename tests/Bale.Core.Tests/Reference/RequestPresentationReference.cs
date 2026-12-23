@@ -1,4 +1,5 @@
-// C# original of slice 22 (docs/rust-port.md, Requests/RequestPresentation.cs) kept for differential testing.
+// C# original of slice 22 (docs/rust-port.md, Requests/RequestPresentation.cs) kept for differential testing. One change was
+// made to it since, with the port of the pages: a reason in the server's own words gets its capital by no language's rules.
 using System.Globalization;
 using System.Text.RegularExpressions;
 using Bale.Core.Api.Models;
@@ -223,7 +224,7 @@ public static class RequestPresentation
             "blocked" or "requesting_blocked" => "You can't request media right now",
             "validation_failed" => "That request couldn't be submitted", "invalid_state" => "This request can no longer be changed",
             "not_found" => "This title is no longer available", "request_unconfirmed" => "Not confirmed yet",
-            _ => Regex.IsMatch(value, "^[a-z0-9_]+$", RegexOptions.CultureInvariant) ? null : char.ToUpper(value[0], CultureInfo.CurrentCulture) + value[1..],
+            _ => Regex.IsMatch(value, "^[a-z0-9_]+$", RegexOptions.CultureInvariant) ? null : char.ToUpperInvariant(value[0]) + value[1..],
         };
     }
 }

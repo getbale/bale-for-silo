@@ -18,6 +18,7 @@ use crate::events_ticket;
 use crate::grid_calls::{self, GridAnswer};
 use crate::landing_calls::{self, KnownItemLimit, LandingAnswer};
 use crate::rating_sources;
+use crate::request_calls::{self, RequestsMemory};
 use crate::server_probe;
 use crate::settings_calls;
 use crate::title_calls::{self, EpisodesArguments, SeasonsArguments, StateFacts};
@@ -28,6 +29,7 @@ pub struct ApiSession {
     settings_contract: KnownContract,
     item_limit: KnownItemLimit,
     calendar_art: ArtMemory,
+    requests: RequestsMemory,
 }
 
 pub struct ApiCall {
@@ -197,6 +199,29 @@ fn run(session: &ApiSession, start: &Start, stop: &Stop) -> Result<Answer, Faile
         "server.name" => plain(&server_probe::name(api)?),
         "server.branding" => plain(&server_probe::branding(api)?),
         "server.setup" => plain(&server_probe::setup(api, &arguments(start)?)?),
+        name if name.starts_with("requests.") => requests(api, &session.requests, start),
+        name => Err(broken(format!("unknown call {name}"))),
+    }
+}
+
+/// The calls of request_calls.rs, which share what is known of the viewer's requests.
+fn requests(api: Api, memory: &RequestsMemory, start: &Start) -> Result<Answer, Failed> {
+    match start.call.as_str() {
+        "requests.status" => plain(&request_calls::status(api, memory, &arguments(start)?)?),
+        "requests.list" => {
+            let page = request_calls::list(api, memory, &arguments(start)?)?;
+            only_page(Page::Requests(page))
+        }
+        "requests.title" => {
+            let title = request_calls::title(api, memory, &arguments(start)?)?;
+            only_page(Page::RequestTitle(title))
+        }
+        #[cfg(feature = "debug-probes")]
+        "requests.sample" => only_page(Page::Requests(request_calls::sample()?)),
+        "requests.create" => plain(&request_calls::create(api, memory, &arguments(start)?)?),
+        "requests.cancel" => plain(&request_calls::cancel(api, memory, &arguments(start)?)?),
+        "requests.remove" => plain(&request_calls::remove(api, memory, &arguments(start)?)?),
+        "requests.follow" => plain(&request_calls::follow(api, memory, &arguments(start)?)?),
         name => Err(broken(format!("unknown call {name}"))),
     }
 }
@@ -255,6 +280,7 @@ pub unsafe extern "C" fn bale_core_api_open(
         settings_contract: KnownContract::default(),
         item_limit: KnownItemLimit::default(),
         calendar_art: ArtMemory::default(),
+        requests: RequestsMemory::default(),
     }))
 }
 

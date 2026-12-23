@@ -179,11 +179,6 @@ public sealed record BaleCoreChecked<T>(T? Ok = default, string? InvalidData = n
 [JsonSerializable(typeof(AvatarPresetDto[]))]
 [JsonSerializable(typeof(ProfileChildChangeDto))]
 [JsonSerializable(typeof(ProfileUpdateChangesDto))]
-[JsonSerializable(typeof(RequestCopyDto))]
-[JsonSerializable(typeof(RequestProgressDto))]
-[JsonSerializable(typeof(RequestRowItemDto[]))]
-[JsonSerializable(typeof(RequestRowDto[]))]
-[JsonSerializable(typeof(RequestDetailDto))]
 [JsonSerializable(typeof(string[][]))]
 [JsonSerializable(typeof(VersionLabelsDto))]
 [JsonSerializable(typeof(LandingPartsDto))]
@@ -220,6 +215,13 @@ public sealed record BaleCoreChecked<T>(T? Ok = default, string? InvalidData = n
 [JsonSerializable(typeof(CalendarWantedQuestion))]
 [JsonSerializable(typeof(CalendarArtEdit))]
 [JsonSerializable(typeof(CalendarRelease))]
+[JsonSerializable(typeof(Requests.RequestRowFacts[]))]
+[JsonSerializable(typeof(Requests.RequestsFocus))]
+[JsonSerializable(typeof(Requests.RequestCard))]
+[JsonSerializable(typeof(RequestHeroEdit))]
+[JsonSerializable(typeof(RequestDrawOptions))]
+[JsonSerializable(typeof(Requests.RequestDrawing))]
+[JsonSerializable(typeof(Detail.SynopsisReaderContent))]
 internal sealed partial class BaleCoreJson : JsonSerializerContext;
 
 internal sealed record SoftwareDecodeLists(string[] VideoCodecs, string[] FfmpegVideoCodecs, string[] PackagedVideoCodecs,

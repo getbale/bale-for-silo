@@ -1,7 +1,6 @@
 using System.Text.Json;
 using Bale.Core;
 using Bale.Core.Browse;
-using Bale.Core.Detail;
 using Bale.Core.Requests;
 using Bale.Xbox.Controls;
 using Bale.Xbox.Services;
@@ -23,14 +22,14 @@ public sealed partial class RequestDetailPage : IRustSurface
 {
     private static RequestDetailPage? s_shown;
 
-    private readonly Dictionary<string, Uri> _rustPictures = new(StringComparer.Ordinal);
     private RustPageFailure _failure = null!;
     private RustUi? _rust;
     private ContainerVisual? _rustContainer;
     private RustPageLayer? _rustLayer;
     private CancellationTokenSource? _rustLife;
-    private IReadOnlyList<RequestTitle> _rustCards = Array.Empty<RequestTitle>();
-    private IReadOnlyList<RequestAction> _rustActions = Array.Empty<RequestAction>();
+
+    /// <summary>The page as it was last drawn: what its buttons and cards do.</summary>
+    private RequestDrawing? _rustDrawn;
     private string _rustState = "loading";
     private string? _rustAlert;
     private string _rustFocus = "none";
@@ -50,7 +49,7 @@ public sealed partial class RequestDetailPage : IRustSurface
             _needFocus = true;
             OpenRust();
             // A first load that failed with the page closed: read again, so the page shows its content or its error.
-            if (_state is null && _rust is not null) _ = LoadAsync();
+            if (_title is null && _rust is not null) _ = LoadAsync();
         });
         Host.Title = "Request detail";
         Host.SizeChanged += OnRustHostSize;
@@ -99,7 +98,7 @@ public sealed partial class RequestDetailPage : IRustSurface
         _rustEventsAttached = true;
         s_shown = this;
         Host.Focus(FocusState.Programmatic);
-        if (_state is not null) ShowRust();
+        if (_title is not null) ShowRust();
     }
 
     private void OnRustFirstSize(object sender, SizeChangedEventArgs e)
@@ -135,7 +134,6 @@ public sealed partial class RequestDetailPage : IRustSurface
         _rust = null;
         _rustContainer?.Dispose();
         _rustContainer = null;
-        _rustPictures.Clear();
         Host.Clear();
         Host.Visibility = Visibility.Collapsed;
     }
@@ -151,18 +149,11 @@ public sealed partial class RequestDetailPage : IRustSurface
 
     private void OnRustHostBlur(object sender, RoutedEventArgs e) => _rust?.SetFocused(false);
 
-    /// <summary>The page as the state has it now: hero, action row, rail; focus stays where the Rust page has it.</summary>
+    /// <summary>The page as the title stands now: hero, action row, rail; focus stays where the Rust page has it.</summary>
     private void ShowRust()
     {
-        if (_rust is not { } rust || _state is not { } state) return;
-        var shown = state with { IsSubmitting = _submitting, IsCancelling = _cancelling };
-        _rustActions = shown.Actions;
-        _rustCards = shown.Recommendations;
-        _rustPictures.Clear();
-        var rail = RustRequestDetailItems.Rail(_rustCards);
-        var json = RustDetailItems.Json(RustRequestDetailItems.Hero(shown, _rustAlert), RustRequestDetailItems.Actions(shown),
-            rail.Shown ? new[] { rail } : Array.Empty<RustDetailSection>(), null, CardOverlayPreset.Classic,
-            url => RustUi.PictureKey(_rustPictures, url));
+        if (_rust is not { } rust || _title?.Draw(_submitting, _cancelling, _rustAlert) is not { } drawn) return;
+        _rustDrawn = drawn;
         // A return (Back from a title opened here, or bale_ui given back by a page pushed over this one) puts focus back
         // once: on its card, else on its action; else the Rust page's entry (PM-Req-1).
         var (section, column) = (-1, -1);
@@ -171,33 +162,19 @@ public sealed partial class RequestDetailPage : IRustSurface
         {
             _rustRestored = true;
             var key = _rustCard ?? (_restoring ? _entry?.RecommendationKey : null);
-            var at = _focusArea == "recommendations" && key is not null ? _rustCards.ToList().FindIndex(card => card.Key == key) : -1;
+            var at = _focusArea == "recommendations" && key is not null ? Array.FindIndex(drawn.Cards, card => card.Key == key) : -1;
             if (at >= 0) (section, column) = (0, at);
-            else action = RustActionIndex(_focusArea);
+            else action = Array.FindIndex(drawn.Actions, button => button.Focusable && RustArea(button.Kind) == _focusArea);
         }
-        rust.SetDetail(json, section, column);
+        rust.SetDetail(drawn.Drawing.GetRawText(), section, column);
         if (action >= 0) rust.FocusAction(action);
         rust.SetDetailState(RustUi.DetailState.Content);
         _rustState = "content";
         Host.SetItems(Array.Empty<string>(), append: false);
     }
 
-    /// <summary>The row's index of the action <paramref name="area"/> names (primary, cancel, follow); -1 if not there.</summary>
-    private int RustActionIndex(string area)
-    {
-        for (var i = 0; i < _rustActions.Count; i++)
-        {
-            if (RustArea(_rustActions[i].Kind) == area && _rustActions[i].Focusable) return i;
-        }
-        return -1;
-    }
-
-    private static string RustArea(RequestActionKind kind) => kind switch
-    {
-        RequestActionKind.Cancel => "cancel",
-        RequestActionKind.Follow => "follow",
-        _ => "primary",
-    };
+    /// <summary>What <see cref="RequestDetailEntry.FocusArea"/> calls a kind of action.</summary>
+    private static string RustArea(string action) => action is "cancel" or "follow" ? action : "primary";
 
     /// <summary>A failed first load: the standard error with Retry (ST-2).</summary>
     private void ShowRustError(string message)
@@ -217,12 +194,7 @@ public sealed partial class RequestDetailPage : IRustSurface
                 OpenRustCard(second);
                 break;
             case RustUi.DetailEventKind.WantPictures:
-                using (var keys = JsonDocument.Parse(text))
-                    foreach (var key in keys.RootElement.EnumerateArray().Select(element => element.GetString() ?? string.Empty))
-                    {
-                        if (_rustPictures.TryGetValue(key, out var uri)) _ = DeliverRustPictureAsync(rust, key, uri, life.Token);
-                        else rust.DetailPicture(key, null);
-                    }
+                DeliverRustPictures(rust, text, life.Token);
                 break;
             case RustUi.DetailEventKind.Focus:
                 OnRustFocus(first, second, subject.Name);
@@ -252,16 +224,16 @@ public sealed partial class RequestDetailPage : IRustSurface
             return;
         }
         Host.FocusChanged(first < -1 ? -1 : 0, name);
-        if (first >= 0 && second >= 0 && second < _rustCards.Count)
+        if (first >= 0 && RustCard(second) is { } card)
         {
-            _rustCard = _rustCards[second].Key;
+            _rustCard = card.Key;
             _focusArea = "recommendations";
             _rustFocus = "card " + second;
         }
-        else if (first == -1 && second >= 0 && second < _rustActions.Count)
+        else if (first == -1 && second >= 0 && _rustDrawn?.Actions.ElementAtOrDefault(second) is { } action)
         {
-            _focusArea = RustArea(_rustActions[second].Kind);
-            _rustFocus = "action " + second + " " + RustRequestDetailItems.Kind(_rustActions[second].Kind);
+            _focusArea = RustArea(action.Kind);
+            _rustFocus = "action " + second + " " + action.Kind;
         }
         else if (first == -2)
         {
@@ -291,24 +263,34 @@ public sealed partial class RequestDetailPage : IRustSurface
     /// <summary>PM-Req-4: a title in the library opens its Detail page, else its Request Detail (pushed).</summary>
     private void OpenRustCard(int column)
     {
-        if (column < 0 || column >= _rustCards.Count) return;
-        var card = _rustCards[column];
+        if (RustCard(column) is not { } card) return;
         _rustCard = card.Key;
         _focusArea = "recommendations";
-        if (card.LibraryItemToOpen is { } library) DetailRoute.Navigate(Frame, library);
-        else Frame.Navigate(typeof(RequestDetailPage), new RequestDetailEntry(card.MediaType, card.TmdbId));
+        if (card.Library is { } library) DetailRoute.Navigate(Frame, library);
+        else Frame.Navigate(typeof(RequestDetailPage), new RequestDetailEntry(card.Type, card.TmdbId));
     }
+
+    private RequestDetailCard? RustCard(int column) => column < 0 ? null : _rustDrawn?.Cards.ElementAtOrDefault(column);
 
     /// <summary>Detail's synopsis reader (PM-Movie-2) on the request title's text.</summary>
     private void OpenRustReader()
     {
-        if (_state is not { } state || Reader.IsOpen) return;
-        var detail = state.Detail;
-        var text = LayoutV2Editorial.MetadataText(HeroMetadata.FromRequest(detail));
-        var content = new SynopsisReaderContent(detail.Title ?? string.Empty, string.IsNullOrWhiteSpace(text) ? null : text, null,
-            string.IsNullOrWhiteSpace(detail.Overview) ? null : detail.Overview);
-        if (content.Synopsis is null) return;
+        if (Reader.IsOpen || _title?.Reader() is not { } content) return;
         Reader.ShowReader(content, () => Host.Focus(FocusState.Programmatic));
+    }
+
+    /// <summary>Fetches the pictures the Rust page asks for by their keys (a JSON array); one the title doesn't have is answered at once.</summary>
+    private void DeliverRustPictures(RustUi rust, string wanted, CancellationToken cancellation)
+    {
+        string[] keys;
+        using (var parsed = JsonDocument.Parse(wanted))
+            keys = parsed.RootElement.EnumerateArray().Select(element => element.GetString() ?? string.Empty).ToArray();
+        var addresses = _title?.Pictures(keys) ?? new Uri?[keys.Length];
+        for (var i = 0; i < keys.Length; i++)
+        {
+            if (addresses[i] is { } address) _ = DeliverRustPictureAsync(rust, keys[i], address, cancellation);
+            else rust.DetailPicture(keys[i], null);
+        }
     }
 
     private async Task DeliverRustPictureAsync(RustUi rust, string key, Uri uri, CancellationToken cancellation)
@@ -359,13 +341,13 @@ public sealed partial class RequestDetailPage : IRustSurface
     internal static string? RustStats()
     {
         if (s_shown is not { _rust: not null } page) return null;
-        static string Describe(RequestAction action) =>
-            $"{RustRequestDetailItems.Kind(action.Kind)} \"{action.Label}\"{(action.Icon is { } icon ? " " + icon : string.Empty)}";
-        var actions = page._rustActions;
-        var primary = actions.Count > 0 ? Describe(actions[0]) : "none";
-        var second = actions.Count > 1 ? Describe(actions[1]) : "none";
+        static string Describe(RequestDetailAction action) =>
+            $"{action.Kind} \"{action.Label}\"{(action.Icon is { } icon ? " " + icon : string.Empty)}";
+        var actions = page._rustDrawn?.Actions ?? [];
+        var primary = actions.Length > 0 ? Describe(actions[0]) : "none";
+        var second = actions.Length > 1 ? Describe(actions[1]) : "none";
         return $"state={page._rustState} primary={primary} second={second} focus={page._rustFocus} "
             + $"submitting={page._submitting} cancelling={page._cancelling} following={page._following} "
-            + $"rail={page._rustCards.Count} alert={(page._rustAlert is { } alert ? "\"" + alert + "\"" : "none")}";
+            + $"rail={page._rustDrawn?.Cards.Length ?? 0} alert={(page._rustAlert is { } alert ? "\"" + alert + "\"" : "none")}";
     }
 }

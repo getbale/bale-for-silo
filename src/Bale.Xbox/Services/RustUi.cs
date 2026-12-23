@@ -874,14 +874,11 @@ internal sealed unsafe partial class RustUi : IDisposable
         fixed (byte* text = bytes) Check("action", bale_ui_grid_set_action(_handle, text, (nuint)bytes.Length));
     }
 
-    /// <summary>The landing's rows: <see cref="Bale.Core.Browse.RustLandingItems"/>' JSON; focus on (row, column) when
-    /// there is such a card (-1: the first row, on its own column).</summary>
-    internal void SetRows(string json, int row, int column)
-    {
-        SetRows(Encoding.UTF8.GetBytes(json), row, column);
-    }
-
-    /// <summary>The same from UTF-8 bytes, read before this returns: <see cref="Bale.Core.Browse.LandingRows.Landing"/>.</summary>
+    /// <summary>
+    /// The landing's rows as UTF-8 JSON, read before this returns: <see cref="Bale.Core.Browse.LandingRows.Landing"/>,
+    /// <see cref="Bale.Core.Requests.RequestRows.Draw"/>; focus on (row, column) when there is such a card (-1: the first
+    /// row, on its own column).
+    /// </summary>
     internal void SetRows(ReadOnlySpan<byte> json, int row, int column)
     {
         fixed (byte* text = json) Check("rows", bale_ui_landing_set_rows(_handle, text, (nuint)json.Length, row, column));
@@ -900,10 +897,12 @@ internal sealed unsafe partial class RustUi : IDisposable
     }
 
     /// <summary>What was learned of a card later (ratings, the credit): <see cref="Bale.Core.Browse.RustLandingItems.HeroJson"/>.</summary>
-    internal void SetHero(string json)
+    internal void SetHero(string json) => SetHero(Encoding.UTF8.GetBytes(json));
+
+    /// <summary>The same from UTF-8 bytes, read before this returns: <see cref="Bale.Core.Requests.RequestRows.SetTitle"/>.</summary>
+    internal void SetHero(ReadOnlySpan<byte> json)
     {
-        var bytes = Encoding.UTF8.GetBytes(json);
-        fixed (byte* text = bytes) Check("hero", bale_ui_landing_set_hero(_handle, text, (nuint)bytes.Length));
+        fixed (byte* text = json) Check("hero", bale_ui_landing_set_hero(_handle, text, (nuint)json.Length));
     }
 
     internal void LandingPicture(string key, string? path, bool cached = false)

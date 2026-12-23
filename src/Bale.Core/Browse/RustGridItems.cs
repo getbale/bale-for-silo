@@ -5,7 +5,7 @@ namespace Bale.Core.Browse;
 /// <summary>A badge as bale_ui.dll draws it: resolved text (uppercased if the style says so) and colours.</summary>
 public sealed record RustGridBadge(CardOverlayPosition Position, string Text, uint Fill, uint Ink, uint Edge);
 
-/// <summary>One card that C# fills for bale_ui.dll, on a title page or in Requests.</summary>
+/// <summary>One card that C# fills for bale_ui.dll, on a title page.</summary>
 public sealed record RustGridItem(string Id, string Title, string Name, string? Picture, double? Progress, bool Watched,
     int? EpisodesLeft, IReadOnlyList<RustGridBadge> Badges);
 

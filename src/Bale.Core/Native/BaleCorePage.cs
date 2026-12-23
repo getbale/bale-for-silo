@@ -277,7 +277,7 @@ public sealed record PageFlags(string ContentId, bool InWatchlist, bool Favorite
 internal sealed record PageRestore(string ContentId);
 
 /// <summary>A card's place; Explore all is the column after the last card.</summary>
-internal readonly record struct PagePosition(int Row, int Column);
+public readonly record struct PagePosition(int Row, int Column);
 
 /// <summary>What C# needs to know about one row.</summary>
 /// <param name="Wide">16:9 cards: Continue Watching and Next Up.</param>

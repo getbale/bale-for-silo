@@ -50,7 +50,8 @@ fn is_first(section: &usize) -> bool {
 pub struct Face<'a> {
     pub id: Cow<'a, str>,
     title: Cow<'a, str>,
-    name: Cow<'a, str>,
+    /// What Narrator reads.
+    pub name: Cow<'a, str>,
     picture: Option<&'a str>,
     pub progress: Option<f64>,
     pub watched: bool,
