@@ -571,7 +571,7 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
         _sections = sections.Select(entry => entry.Section).ToList();
         _pictures.Clear();
         // The focused card by its section's kind, re-sent on every update: a section arriving late (the collections
-        // row) goes before others, and bale_ui keeps focus by index. A return's card first, once its section is there.
+        // row) goes before others. A return's card first, once its section is there.
         // An episode is kept by its id: the rail's columns move as neighbouring seasons load before it.
         (string Kind, int Column)? ByEpisode((string Kind, int Column)? card) =>
             card is ("episodes", _) && _sections.Count > 0 && _kinds.IndexOf("episodes") is var e && e >= 0
@@ -592,8 +592,8 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
         rust.SetDetail(RustDetailItems.Json(hero, _actions, _sections, metrics, prefs?.Preset ?? CardOverlayPreset.Classic,
             url => RustUi.PictureKey(_pictures, url)),
             focus.Item1, focus.Item2);
-        if (focus.Item1 < 0 && _restore is null && _entry.Card is null && _entry.Action >= 0 && _entry.Action < _actions.Count)
-            rust.FocusAction(_entry.Action);
+        if (focus.Item1 < 0 && _restore is null && _entry.Card is null && RustDetailItems.ActionOf(_actions, _entry.Action) is { } action)
+            rust.FocusAction(action);
         rust.SetDetailState(RustUi.DetailState.Content);
         Host.SetItems(Array.Empty<string>(), append: false);
 #if DEBUG_SERVER
@@ -695,12 +695,12 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
                 break;
             case RustUi.DetailEventKind.Focus:
                 _entry.Card = first >= 0 && first < _kinds.Count ? (_kinds[first], second) : null;
-                _entry.Action = first == -1 ? second : -1;
+                _entry.Action = first == -1 && second < _actions.Count ? _actions[second].Kind : null;
                 Host.FocusChanged(first < -1 ? -1 : 0, text);
                 OnFocusMoved(rust, life, first, second);
                 break;
             case RustUi.DetailEventKind.Action:
-                _ = RunActionAsync(first, text);
+                _ = RunActionAsync(text);
                 break;
             case RustUi.DetailEventKind.Synopsis:
                 OpenReader();
@@ -748,7 +748,7 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
     }
 
     /// <summary>DetailPage's action buttons: Play and Start Over to the player, Trailer, Watchlist toggled on the server.</summary>
-    private async Task RunActionAsync(int index, string kind)
+    private async Task RunActionAsync(string kind)
     {
         if (_detail is not { } detail || Session.Client is not { } client) return;
         switch (kind)
@@ -767,10 +767,10 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
                     await client.Detail.SetWatchlistAsync(detail.ContentId, on);
                     if (_detail?.ContentId != detail.ContentId || _rust is not { } rust) return;
                     _detail = _detail with { Flags = _detail.Flags with { InWatchlist = on } };
-                    _entry.Action = index;
+                    _entry.Action = kind;
                     _entry.Card = null;
                     Show(rust);
-                    rust.FocusAction(index);
+                    if (RustDetailItems.ActionOf(_actions, kind) is { } index) rust.FocusAction(index);
                 }
                 catch (Exception ex)
                 {
@@ -864,7 +864,7 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
     {
         if (section < 0 || section >= _kinds.Count || _detail is not { } detail || Session.Client is not { } client) return;
         _entry.Card = (_kinds[section], column);
-        _entry.Action = -1;
+        _entry.Action = null;
         switch (_kinds[section])
         {
             case "episodes":
@@ -1074,8 +1074,8 @@ internal sealed class RustDetailEntry(string contentId)
     /// <summary>The focused card: its section's kind (cast, trailers, collections, related) and column.</summary>
     public (string Kind, int Column)? Card { get; set; }
 
-    /// <summary>The focused action, or -1.</summary>
-    public int Action { get; set; } = -1;
+    /// <summary>The focused action's kind (play, watchlist), or null.</summary>
+    public string? Action { get; set; }
 
     /// <summary>A series' remembered episode: the rail rests on it again on a return.</summary>
     public string? EpisodeId { get; set; }

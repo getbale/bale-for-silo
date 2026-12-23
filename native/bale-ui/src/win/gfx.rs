@@ -10,8 +10,9 @@ use windows::Foundation::Size;
 use windows::Graphics::DirectX::{DirectXAlphaMode, DirectXPixelFormat};
 use windows::UI::Color;
 use windows::UI::Composition::{
-    CompositionClip, CompositionDrawingSurface, CompositionGraphicsDevice, CompositionStretch,
-    Compositor, ContainerVisual, ShapeVisual, SpriteVisual, Visual,
+    CompositionClip, CompositionDrawingSurface, CompositionGraphicsDevice,
+    CompositionRoundedRectangleGeometry, CompositionStretch, Compositor, ContainerVisual,
+    ShapeVisual, SpriteVisual, Visual,
 };
 use windows::Win32::Foundation::{HMODULE, POINT};
 use windows::Win32::Graphics::Direct2D::Common::{
@@ -1082,6 +1083,18 @@ impl Graphics {
         radius: f32,
         line: f32,
     ) -> Result<ShapeVisual> {
+        Ok(self.outline_shape(color, width, height, radius, line)?.0)
+    }
+
+    /// [`Self::outline_in`] with the shape it strokes, for an outline whose size moves (its path is `line` smaller).
+    pub fn outline_shape(
+        &self,
+        color: u32,
+        width: f32,
+        height: f32,
+        radius: f32,
+        line: f32,
+    ) -> Result<(ShapeVisual, CompositionRoundedRectangleGeometry)> {
         let geometry = self.compositor.CreateRoundedRectangleGeometry()?;
         let half = line / 2.0;
         geometry.SetOffset(Vector2 { X: half, Y: half })?;
@@ -1102,7 +1115,7 @@ impl Graphics {
             Y: height,
         })?;
         visual.Shapes()?.Append(&shape)?;
-        Ok(visual)
+        Ok((visual, geometry))
     }
 
     /// A rounded-rectangle clip. It needs no surface, unlike a mask brush (a mask surface per card size, and a

@@ -46,6 +46,11 @@ impl CardArt {
         first.into_iter().chain(second)
     }
 
+    /// No picture will come: it has no key, or the host has answered that there is none.
+    pub fn lost(&self, answered: &HashMap<String, Option<PathBuf>>) -> bool {
+        self.keys().all(|key| answered.get(key) == Some(&None))
+    }
+
     /// Its files among those the host has answered (`None` there: it could not be had). `None` while an answer is
     /// missing, and when the picture or the logo could not be had: the card stays on its rest fill. A background that
     /// could not be had is left out.
@@ -166,6 +171,15 @@ mod tests {
                 background
             })
         );
+    }
+
+    #[test]
+    fn a_picture_is_lost_without_a_key_or_once_the_host_has_none_and_not_while_it_is_on_its_way() {
+        let photo = CardArt::Cover("p".into());
+        assert!(CardArt::None.lost(&HashMap::new()));
+        assert!(!photo.lost(&HashMap::new()));
+        assert!(!photo.lost(&[("p".to_owned(), Some(PathBuf::from("p")))].into()));
+        assert!(photo.lost(&[("p".to_owned(), None)].into()));
     }
 
     /// Saves the cards of steps 3 and 5 at the console's size, made from drawn pictures, to the folder

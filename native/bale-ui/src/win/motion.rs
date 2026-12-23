@@ -1,19 +1,23 @@
 //! Key-frame animations, which the compositor runs off the UI thread. An animation has only an end key frame, so it
-//! starts from the value on screen: a new target retargets a running slide without a jump.
+//! starts from the value on screen: a new target retargets a running slide without a jump. With the system's animations
+//! off every change happens at once.
 
 use std::time::Duration;
 
 use windows::Foundation::TypedEventHandler;
 use windows::UI::Composition::{
     AnimationIterationBehavior, CompositionBatchTypes, CompositionEasingFunction,
-    CompositionScopedBatch, Compositor, Visual,
+    CompositionRoundedRectangleGeometry, CompositionScopedBatch, Compositor, Visual,
 };
+use windows::UI::ViewManagement::UISettings;
 use windows_core::{HSTRING, Interface, Result, h};
 use windows_numerics::{Vector2, Vector3};
 
 pub struct Motion {
     compositor: Compositor,
     ease_out: CompositionEasingFunction,
+    /// The system's animations are on.
+    animated: bool,
 }
 
 impl Motion {
@@ -26,7 +30,15 @@ impl Motion {
         Ok(Self {
             compositor: compositor.clone(),
             ease_out: ease_out.cast()?,
+            animated: UISettings::new()
+                .and_then(|settings| settings.AnimationsEnabled())
+                .unwrap_or(true),
         })
+    }
+
+    /// Composition refuses a duration under 1 ms; "at once" is 1 ms.
+    fn duration(&self, ms: u64) -> Duration {
+        Duration::from_millis(if self.animated { ms.max(1) } else { 1 })
     }
 
     pub fn slide_x(&self, visual: &Visual, to: f32, ms: u64) -> Result<()> {
@@ -50,9 +62,21 @@ impl Motion {
     fn animate(&self, visual: &Visual, property: &HSTRING, to: f32, ms: u64) -> Result<()> {
         let animation = self.compositor.CreateScalarKeyFrameAnimation()?;
         animation.InsertKeyFrameWithEasingFunction(1.0, to, &self.ease_out)?;
-        // Composition refuses a duration under 1 ms; "at once" is 1 ms.
-        animation.SetDuration(Duration::from_millis(ms.max(1)).into())?;
+        animation.SetDuration(self.duration(ms).into())?;
         visual.StartAnimation(property, &animation)
+    }
+
+    /// Grows or shrinks a rounded shape: a clip's edge, an outline.
+    pub fn resize(
+        &self,
+        shape: &CompositionRoundedRectangleGeometry,
+        to: Vector2,
+        ms: u64,
+    ) -> Result<()> {
+        let animation = self.compositor.CreateVector2KeyFrameAnimation()?;
+        animation.InsertKeyFrameWithEasingFunction(1.0, to, &self.ease_out)?;
+        animation.SetDuration(self.duration(ms).into())?;
+        shape.StartAnimation(h!("Size"), &animation)
     }
 
     /// Presses `visual` in and out around its centre.
@@ -66,7 +90,7 @@ impl Motion {
         let at = |s: f32| Vector3 { X: s, Y: s, Z: 1.0 };
         animation.InsertKeyFrameWithEasingFunction(0.5, at(0.95), &self.ease_out)?;
         animation.InsertKeyFrameWithEasingFunction(1.0, at(1.0), &self.ease_out)?;
-        animation.SetDuration(Duration::from_millis(ms * 2).into())?;
+        animation.SetDuration(self.duration(ms * 2).into())?;
         visual.StartAnimation(h!("Scale"), &animation)
     }
 

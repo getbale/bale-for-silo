@@ -7,12 +7,24 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
+use windows::Foundation::TypedEventHandler;
+use windows::System::{DispatcherQueue, DispatcherQueueTimer};
 use windows::UI::Composition::{
     CompositionScopedBatch, Compositor, ContainerVisual, InsetClip, Visual,
 };
 use windows_core::{Interface, Result};
 use windows_numerics::Vector2;
+
+mod actions;
+mod cast;
+mod pill;
+mod tabs;
+use actions::ActionRow;
+use cast::{CastCard, cast_card};
+pub(super) use tabs::{TAB_REST, season_pill};
+use tabs::{TabRow, show_tabs};
 
 use super::card::{CardView, Rings};
 use super::explore::{ExploreParts, explore_card};
@@ -26,131 +38,15 @@ use super::system::{GpuMemory, Memory, UiThread};
 use super::text::{Font, Text};
 use crate::card::BadgeStyle;
 use crate::card_art::CardArtLook;
-use crate::detail::{Detail, Move, Section as ModelSection, Zone};
-use crate::detail_page::LogoDecode;
-pub use crate::detail_page::{SeasonTab, Section, SectionCard, SectionShape};
-use crate::icon::Icon;
+use crate::detail::{Detail, Move, Section as ModelSection, Zone, without_content};
+pub use crate::detail_page::{
+    ActionItem, ActionKind, SeasonTab, Section, SectionCard, SectionShape, lead,
+};
+use crate::detail_page::{LogoDecode, LogoWait, focusable_kinds};
 use crate::input::Action;
 use crate::layout::{Layout, Slots, XBOX, color, scale_for, timing};
 use crate::log;
 use crate::trueline::{CardParts, Item, Rect, Screen, push_card};
-
-/// What an action does; the host names it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ActionKind {
-    Play,
-    Restart,
-    Trailer,
-    /// Watchlist, its state shown by the icon (plus, or check when on the list).
-    Watchlist {
-        on: bool,
-    },
-    More,
-    /// Request Detail (ui-pages B.2 item 11): Request, white and labelled.
-    Request,
-    /// Request while it sends: the same white button, "Requesting…"; it takes no input.
-    Requesting,
-    /// Request after an ended request.
-    RequestAgain,
-    /// Open in Library: the title's Detail page.
-    OpenInLibrary,
-    /// A request in progress: the status pill, icon and long label in the rest fill. Information: it takes no focus.
-    Status {
-        icon: Icon,
-    },
-    /// Cancel request: rest fill, always labelled.
-    Cancel,
-    /// Notify me when available / Stop notifying me (`on`): rest fill, always labelled.
-    Follow {
-        on: bool,
-    },
-    /// "Audiobooks coming soon" in Play's place (ui-pages B.1, decisions #41): white and labelled, no icon, no
-    /// progress tint or time left; it takes focus, and Select does nothing.
-    ComingSoon,
-}
-
-impl ActionKind {
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Play => "play",
-            Self::Restart => "restart",
-            Self::Trailer => "trailer",
-            Self::Watchlist { .. } => "watchlist",
-            Self::More => "more",
-            Self::Request => "request",
-            Self::Requesting => "requesting",
-            Self::RequestAgain => "request-again",
-            Self::OpenInLibrary => "open",
-            Self::Status { .. } => "status",
-            Self::Cancel => "cancel",
-            Self::Follow { .. } => "follow",
-            Self::ComingSoon => "coming-soon",
-        }
-    }
-
-    /// The button's icon; none for the coming-soon pill.
-    fn icon(self) -> Option<Icon> {
-        Some(match self {
-            Self::Play => Icon::Play,
-            Self::Restart | Self::RequestAgain => Icon::RotateCcw,
-            Self::Trailer => Icon::SquarePlay,
-            Self::Watchlist { on: false } | Self::Request | Self::Requesting => Icon::Plus,
-            Self::Watchlist { on: true } => Icon::Check,
-            Self::More => Icon::Ellipsis,
-            Self::OpenInLibrary => Icon::Film,
-            Self::Status { icon } => icon,
-            Self::Cancel => Icon::X,
-            Self::Follow { on: false } => Icon::Bell,
-            Self::Follow { on: true } => Icon::BellOff,
-            Self::ComingSoon => return None,
-        })
-    }
-
-    /// The white, labelled first place (Play, and Request Detail's actions).
-    pub fn white(self) -> bool {
-        matches!(
-            self,
-            Self::Play
-                | Self::Request
-                | Self::Requesting
-                | Self::RequestAgain
-                | Self::OpenInLibrary
-                | Self::ComingSoon
-        )
-    }
-
-    /// Labelled at rest, not a circle (ui-pages B.2 item 11: Request Detail's actions always read).
-    pub fn labelled(self) -> bool {
-        self.white()
-            || matches!(
-                self,
-                Self::Status { .. } | Self::Cancel | Self::Follow { .. }
-            )
-    }
-
-    /// Takes focus (the status pill does not).
-    pub fn focusable(self) -> bool {
-        !matches!(self, Self::Status { .. })
-    }
-}
-
-/// How many actions at the row's start take no focus (the status pill): the model's action `i` is the row's `i + lead`.
-pub fn lead(actions: &[ActionItem]) -> usize {
-    actions.iter().take_while(|a| !a.kind.focusable()).count()
-}
-
-/// One button of the action row (B.1 "Action row").
-#[derive(Clone, Debug, PartialEq)]
-pub struct ActionItem {
-    pub kind: ActionKind,
-    /// Play's label (Play, Resume, Play S1:E2), or the label a secondary action shows while it has focus; also its
-    /// accessible name.
-    pub label: String,
-    /// Resume's time left, in secondary ink after the label.
-    pub detail: Option<String>,
-    /// Resume's watched share (0 to 1): the tint inside the white button.
-    pub progress: Option<f32>,
-}
 
 /// Everything the page shows of a title.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -217,16 +113,6 @@ pub struct Where {
     pub wanted: usize,
 }
 
-/// A cast card: the circle with its photo, the name and the role centred under it in the slot's width.
-struct CastCard {
-    visual: ContainerVisual,
-    art: ContainerVisual,
-    picture: Option<Drawn>,
-    name: Drawn,
-    role: Option<Drawn>,
-    request: Option<u64>,
-}
-
 enum CardKind {
     Media(CardView),
     /// The Explore all card that ends a collection's preview.
@@ -281,28 +167,6 @@ struct SectionView {
     _sweep: Option<windows::UI::Composition::CompositionPropertySet>,
 }
 
-/// The season tab row (ui-components B.4 Season tabs): the pills from the content edge, scrolled only to keep the
-/// focused (else the selected) one whole inside the content edges.
-struct TabRow {
-    row: ContainerVisual,
-    /// Each pill's left and width in pixels, unscrolled.
-    boxes: Vec<(f32, f32)>,
-    /// What the pills show: (focused, selected); None before the first draw.
-    state: Option<(Option<usize>, usize)>,
-    scroll: f32,
-    _drawn: Vec<Drawn>,
-}
-
-/// One drawn button of the action row, its box in pixels in the page.
-struct ActionView {
-    rect: [f32; 4],
-    icon: Option<[f32; 4]>,
-    label: Option<[f32; 4]>,
-    /// The label's first capital and first plain small letter (Trueline's `capital` and `low`).
-    letters: Option<([f32; 4], [f32; 4])>,
-    _drawn: Vec<Drawn>,
-}
-
 struct Scene {
     layout: Layout,
     scale: f32,
@@ -317,10 +181,11 @@ struct Scene {
     text_drawn: Vec<Drawn>,
     glow: ContainerVisual,
     actions: ContainerVisual,
-    action_views: Vec<ActionView>,
-    action_ring: Option<[f32; 4]>,
+    action_row: ActionRow,
     sections: ContainerVisual,
     views: BTreeMap<usize, SectionView>,
+    /// The season tabs of an episode row that is being drawn again: they stay as they are, on their way or not.
+    kept_tabs: Option<TabRow>,
     _clip: InsetClip,
     _edges: Vec<EdgeFade>,
     overlay: ContainerVisual,
@@ -329,7 +194,18 @@ struct Scene {
     hero_marks: Vec<Mark>,
     logo_marks: Vec<Mark>,
     logo_request: LogoDecode,
+    logo_wait: LogoWait,
     backdrop_request: Option<(u64, String)>,
+}
+
+impl Scene {
+    /// The card that asked for picture `id`, while it is there.
+    fn card(&mut self, section: usize, column: usize, id: u64) -> Option<&mut CardKind> {
+        let cards = &mut self.views.get_mut(&section)?.cards;
+        cards
+            .get_mut(&column)
+            .filter(|card| card.request() == Some(id))
+    }
 }
 
 pub struct DetailView {
@@ -352,10 +228,19 @@ pub struct DetailView {
     told: Option<(i32, i32)>,
     // The token lives exactly as long as the current slide, even across page replacement.
     move_batch: Option<(CompositionScopedBatch, Arc<()>)>,
+    /// Ends [`Scene::logo_wait`].
+    logo_timer: DispatcherQueueTimer,
     rebuilding: bool,
 }
 
 super::slot::page_slot!(DetailView);
+
+impl Drop for DetailView {
+    fn drop(&mut self) {
+        // The outgoing slot still owns the visual tree until the end of the page fade.
+        let _ = self.logo_timer.Stop();
+    }
+}
 
 // The host owns the root through the outgoing fade. Drop the loader and scene normally,
 // leaving the compositor's references intact until the host detaches the root.
@@ -464,6 +349,12 @@ impl DetailView {
         ui: UiThread,
         events: Arc<dyn Fn(Event) + Send + Sync>,
     ) -> Result<Self> {
+        let logo_timer = DispatcherQueue::GetForCurrentThread()?.CreateTimer()?;
+        logo_timer.SetIsRepeating(false)?;
+        logo_timer.Tick(&TypedEventHandler::new(|_, _| {
+            with("logo wait", DetailView::logo_waited);
+            Ok(())
+        }))?;
         let notify = ui.clone();
         let loader = Loader::new(move || {
             notify.post_idle(|| {
@@ -496,6 +387,7 @@ impl DetailView {
             wanted: Vec::new(),
             told: None,
             move_batch: None,
+            logo_timer,
             rebuilding: false,
         };
         view.build()?;
@@ -505,14 +397,10 @@ impl DetailView {
     /// Handles a key: what it did.
     pub fn input(&mut self, action: Action) -> Result<Move> {
         if self.state != State::Content {
-            return Ok(match (&self.state, action) {
-                (_, Action::Back) => Move::Back,
-                (State::Error { .. }, Action::Select) => {
-                    self.send(Event::Button);
-                    Move::Nothing
-                }
-                _ => Move::Nothing,
-            });
+            if matches!(self.state, State::Error { .. }) && action == Action::Select {
+                self.send(Event::Button);
+            }
+            return Ok(without_content(action));
         }
         let moved = self.model.apply(action);
         match moved {
@@ -551,17 +439,17 @@ impl DetailView {
         Ok(moved)
     }
 
-    /// The title's page. Focus stays where it was when the same parts are there (a section whose card count is
-    /// unchanged keeps its card); `focus`: a card to put focus on (a return), else none.
+    /// The title's page. Focus stays on the button or the card it was on while its button or section is there, wherever
+    /// that stands now; `focus`: a card to put focus on (a return), else none.
     pub fn set_page(&mut self, page: Page, focus: Option<(usize, usize)>) -> Result<()> {
         let layout = Layout::new(XBOX);
         self.model.set_synopsis(!page.hero.synopsis.is_empty());
-        self.model
-            .set_actions(page.actions.len() - lead(&page.actions));
+        self.model.set_actions(&focusable_kinds(&page.actions));
         let sections: Vec<ModelSection> = page
             .sections
             .iter()
             .map(|s| ModelSection {
+                kind: s.kind.clone(),
                 slots: if s.shape == SectionShape::Facts {
                     1
                 } else {
@@ -612,24 +500,8 @@ impl DetailView {
         if self.state != State::Content {
             return Ok(());
         }
-        let focused_action = (self.model.zone() == Zone::Actions)
-            .then(|| {
-                self.page
-                    .actions
-                    .get(lead(&self.page.actions) + self.model.action())
-            })
-            .flatten()
-            .map(|action| action.kind);
         self.model.set_synopsis(!hero.synopsis.is_empty());
-        self.model.set_actions(actions.len() - lead(&actions));
-        if let Some(kind) = focused_action
-            && let Some(index) = actions
-                .iter()
-                .skip(lead(&actions))
-                .position(|a| a.kind == kind)
-        {
-            self.model.focus_action(index);
-        }
+        self.model.set_actions(&focusable_kinds(&actions));
         self.model.settle();
         let text_changed = hero != self.page.hero;
         self.page.hero = hero;
@@ -650,7 +522,7 @@ impl DetailView {
         if self.state != State::Content {
             self.page = Page::default();
             self.model.set_sections(&[]);
-            self.model.set_actions(0);
+            self.model.set_actions(&[]);
             self.model.set_synopsis(false);
             self.drop_sections()?;
             self.show_hero()?;
@@ -807,8 +679,12 @@ impl DetailView {
         for (old, view) in std::mem::take(&mut scene.views) {
             if let Some(new) = keep[old] {
                 scene.views.insert(new, view);
-            } else {
-                scene.sections.Children()?.Remove(&view.visual)?;
+                continue;
+            }
+            scene.sections.Children()?.Remove(&view.visual)?;
+            if let Some(tabs) = view.tabs {
+                view.visual.Children()?.Remove(&tabs.row)?;
+                scene.kept_tabs = Some(tabs);
             }
         }
         self.requests.retain(|&id, target| {
@@ -935,10 +811,10 @@ impl DetailView {
             text_drawn: Vec::new(),
             glow,
             actions,
-            action_views: Vec::new(),
-            action_ring: None,
+            action_row: ActionRow::default(),
             sections,
             views: BTreeMap::new(),
+            kept_tabs: None,
             _clip: clip,
             _edges: edges,
             overlay,
@@ -947,6 +823,7 @@ impl DetailView {
             hero_marks: Vec::new(),
             logo_marks: Vec::new(),
             logo_request: LogoDecode::Idle,
+            logo_wait: LogoWait::default(),
             backdrop_request: None,
         });
         self.show_overlay()?;
@@ -1098,12 +975,21 @@ impl DetailView {
         };
         let (layout, scale) = (scene.layout, scene.scale);
         let hero = &self.page.hero;
-        // The logo slot: the logo once decoded; the title while there is none or it failed.
+        let content = self.state == State::Content;
+        let now = Instant::now();
+        if scene
+            .logo_wait
+            .begin(hero.logo.as_deref().filter(|_| content), now)
+        {
+            restart(&self.logo_timer, scene.logo_wait.left(now))?;
+        }
+        // The logo slot: the logo once decoded; the title while there is none, it failed or it is slow.
         let failed = hero.logo.as_ref().is_some_and(|key| {
             matches!(self.files.get(key), Some(None))
                 || matches!(&scene.logo_request, LogoDecode::Failed(k) if k == key)
         });
-        let wants_title = self.state == State::Content && (hero.logo.is_none() || failed);
+        let shown = hero.logo.is_some() && scene.logo_shown.as_ref() == Some(&hero.logo);
+        let wants_title = content && scene.logo_wait.wants_text(shown, failed, now);
         let showing_title = scene.logo_shown == Some(None);
         if wants_title && !showing_title {
             let mut marks = Vec::new();
@@ -1130,164 +1016,16 @@ impl DetailView {
         Ok(())
     }
 
-    /// The action row (B.1 "Action row"): Play white and labelled; the others circles, the focused one expanded into
-    /// a labelled pill; the row laid out from Play, the ring on the focused button.
-    fn show_actions(&mut self) -> Result<()> {
-        let Some(scene) = &mut self.scene else {
-            return Ok(());
-        };
-        let (layout, scale) = (scene.layout, scene.scale);
-        let px = |epx: f32| (epx * scale).round();
-        let gfx = &self.gfx;
-        let children = scene.actions.Children()?;
-        children.RemoveAll()?;
-        scene.action_views.clear();
-        scene.action_ring = None;
-        let first = lead(&self.page.actions);
-        let expanded = self.model.expanded().map(|index| index + first);
-        let focused = expanded.filter(|_| self.active);
-        let (h, icon_side, pad, gap) = (
-            px(layout.button_height),
-            px(layout.button_icon),
-            px(layout.button_pad),
-            px(layout.gap_s),
-        );
-        let top = px(layout.buttons.top);
-        let lift = px(layout.label_lift);
-        let mut x = px(layout.content_left);
-        for (index, item) in self.page.actions.iter().enumerate() {
-            let play = item.kind == ActionKind::Play;
-            let (white, labelled) = (item.kind.white(), item.kind.labelled());
-            let ink = if white {
-                color::FILL_FOCUSED_TEXT
-            } else {
-                color::PRIMARY
-            };
-            let max_width = px(layout.content_right - layout.content_left);
-            let label_text = |text, color, font| {
-                one_line(text, font, layout.body.size * scale, h, color, max_width)
-            };
-            let show_label = labelled || (expanded == Some(index) && item.kind != ActionKind::More);
-            let label = show_label
-                .then(|| gfx.text(&label_text(&item.label, ink, Font::Semibold)))
-                .transpose()?;
-            let detail = (play && item.detail.is_some())
-                .then(|| {
-                    gfx.text(&label_text(
-                        item.detail.as_deref().unwrap_or_default(),
-                        color::TIME_LEFT,
-                        Font::Regular,
-                    ))
-                })
-                .transpose()?;
-            let ink_width =
-                |d: &Drawn| -> Result<f32> { Ok(d.visual.Size()?.X - 2.0 * d.inset as f32) };
-            // Play: its padding, icon, label (and time left); an expanded action: the icon at the circle's own inset.
-            let inset = if labelled {
-                pad
-            } else {
-                ((h - icon_side) / 2.0).round()
-            };
-            let glyph = item.kind.icon();
-            let has_icon = play || glyph.is_some();
-            let mut width = if has_icon { inset + icon_side } else { inset };
-            let mut label_at = None;
-            if let Some(label) = &label {
-                let lead_gap = if has_icon { gap } else { 0.0 };
-                label_at = Some(width + lead_gap);
-                width += lead_gap + ink_width(label)?;
-            }
-            let mut detail_at = None;
-            if let Some(detail) = &detail {
-                detail_at = Some(width + gap);
-                width += gap + ink_width(detail)?;
-            }
-            width = if label.is_some() { width + pad } else { h };
-            let button = gfx.compositor.CreateContainerVisual()?;
-            button.SetOffset(point(x, top))?;
-            button.SetClip(&gfx.rounded_clip(width, h, h / 2.0)?)?;
-            let fill = if white {
-                color::FILL_FOCUSED
-            } else {
-                color::FILL_REST
-            };
-            button.Children()?.InsertAtTop(&gfx.fill(fill, width, h)?)?;
-            if let Some(progress) = item.progress.filter(|_| play) {
-                let tint = (width * progress.clamp(0.0, 1.0)).round();
-                if tint > 0.0 {
-                    button
-                        .Children()?
-                        .InsertAtTop(&gfx.fill(color::PROGRESS_TINT, tint, h)?)?;
-                }
-            }
-            let mut drawn = Vec::new();
-            // B.1 (decisions #25): Play's triangle is filled; the other actions keep their outline icons.
-            let icon = if play {
-                Some(gfx.glyph(crate::icon::Glyph::Play, icon_side, ink)?)
-            } else {
-                glyph
-                    .map(|glyph| gfx.icon(glyph, icon_side, ink))
-                    .transpose()?
-            };
-            let mut icon_rect = None;
-            if let Some(icon) = icon {
-                let icon_x = if label.is_some() {
-                    inset
-                } else {
-                    ((h - icon_side) / 2.0).round()
-                };
-                let icon_y = ((h - icon_side) / 2.0).round();
-                icon.place(icon_x, icon_y)?;
-                button.Children()?.InsertAtTop(&icon.visual)?;
-                icon_rect = Some([x + icon_x, top + icon_y, icon_side, icon_side]);
-                drawn.push(icon);
-            }
-            let mut label_rect = None;
-            let mut letters = None;
-            for (text, at) in [(label, label_at), (detail, detail_at)] {
-                if let (Some(text), Some(at)) = (text, at) {
-                    text.place(at, -lift)?;
-                    button.Children()?.InsertAtTop(&text.visual)?;
-                    if label_rect.is_none() {
-                        let r = text.rect()?;
-                        label_rect = Some([x + r[0], top + r[1], r[2], r[3]]);
-                        if let Some((capital, low)) = crate::trueline::capital_and_low(&item.label)
-                        {
-                            let shown = label_text(&item.label, ink, Font::Semibold);
-                            let letter = |index| -> Result<[f32; 4]> {
-                                let b = gfx.letter_box(&shown, index)?;
-                                Ok([x + r[0] + b[0], top + r[1] + b[1], b[2], b[3]])
-                            };
-                            letters = Some((letter(capital)?, letter(low)?));
-                        }
-                    }
-                    drawn.push(text);
-                }
-            }
-            children.InsertAtTop(&button)?;
-            if focused == Some(index) {
-                let reach = px(layout.focus_reach);
-                let ring = gfx.outline(
-                    width + 2.0 * reach,
-                    h + 2.0 * reach,
-                    h / 2.0 + reach,
-                    px(layout.focus_line),
-                )?;
-                ring.SetOffset(point(x - reach, top - reach))?;
-                children.InsertAtTop(&ring)?;
-                scene.action_ring =
-                    Some([x - reach, top - reach, width + 2.0 * reach, h + 2.0 * reach]);
-            }
-            scene.action_views.push(ActionView {
-                rect: [x, top, width, h],
-                icon: icon_rect,
-                label: label_rect,
-                letters,
-                _drawn: drawn,
-            });
-            x += width + gap;
+    /// The wait for the logo is over, unless the tick is early or from before another logo.
+    fn logo_waited(&mut self) -> Result<()> {
+        let left = self
+            .scene
+            .as_ref()
+            .map_or(Duration::ZERO, |scene| scene.logo_wait.left(Instant::now()));
+        if left.is_zero() {
+            return self.show_logo_slot();
         }
-        Ok(())
+        restart(&self.logo_timer, left)
     }
 
     /// The synopsis while it has focus: a soft highlight behind it (as DetailPage's synopsis button).
@@ -1333,13 +1071,14 @@ impl DetailView {
         let px = |epx: f32| (epx * scale).round();
         let gfx = &self.gfx;
         for (index, data) in self.page.sections.iter().enumerate() {
-            if data.stops() == 0 {
+            if !data.shown() {
                 continue;
             }
             let slots = slots(&layout, data.shape);
             if !scene.views.contains_key(&index) {
                 log::write(&format!("detail row rebuilt {index}"));
-                let view = section_view(gfx, &layout, scale, data, slots, self.window.0)?;
+                let tabs = scene.kept_tabs.take_if(|_| !data.tabs.is_empty());
+                let view = section_view(gfx, &layout, scale, data, slots, self.window.0, tabs)?;
                 view.visual.SetOffset(point(
                     0.0,
                     px(layout.first_row_line + self.model.rest(index).y),
@@ -1375,6 +1114,7 @@ impl DetailView {
             }
             view.rings.raise(&view.strip)?;
         }
+        scene.kept_tabs = None;
         Ok(())
     }
 
@@ -1526,7 +1266,7 @@ impl DetailView {
             }
             (State::Content, Zone::Tabs) => match self.model.tab() {
                 Some((s, t)) => match self.page.sections[s].tabs.get(t) {
-                    Some(tab) => ((-4, t as i32), format!("{}, {}", tab.name, tab.count)),
+                    Some(tab) => ((-4, t as i32), tab.accessible_name()),
                     None => return,
                 },
                 None => return,
@@ -1633,6 +1373,11 @@ impl DetailView {
                     self.loader
                         .request_card_art(&entry.art, &self.files, &look, size, priority)
                 else {
+                    if let CardKind::Cast(card) = card
+                        && entry.art.lost(&self.files)
+                    {
+                        card.show_person(&self.gfx)?;
+                    }
                     continue;
                 };
                 self.requests.insert(id, Target::Card(s, column));
@@ -1661,14 +1406,28 @@ impl DetailView {
                 Ok(pixels) => self.show_picture(id, target, &pixels)?,
                 Err(error) => {
                     log::write(&format!("detail picture decode failed: {error}"));
-                    if let Target::Logo(key) = target
-                        && let Some(scene) = &mut self.scene
-                        && scene
-                            .logo_request
-                            .finish(id, self.page.hero.logo.as_deref(), false)
-                    {
-                        self.files.insert(key, None);
-                        self.show_logo_slot()?;
+                    match target {
+                        Target::Logo(key) => {
+                            if let Some(scene) = &mut self.scene
+                                && scene.logo_request.finish(
+                                    id,
+                                    self.page.hero.logo.as_deref(),
+                                    false,
+                                )
+                            {
+                                self.files.insert(key, None);
+                                self.show_logo_slot()?;
+                            }
+                        }
+                        // The card keeps its request, so the photo isn't tried again.
+                        Target::Card(section, column) => {
+                            if let Some(scene) = &mut self.scene
+                                && let Some(CardKind::Cast(card)) = scene.card(section, column, id)
+                            {
+                                card.show_person(&self.gfx)?;
+                            }
+                        }
+                        Target::Backdrop(_) => {}
                     }
                 }
             }
@@ -1688,31 +1447,19 @@ impl DetailView {
         };
         match target {
             Target::Card(section, column) => {
-                let Some(card) = scene
-                    .views
-                    .get_mut(&section)
-                    .and_then(|view| view.cards.get_mut(&column))
-                    .filter(|card| card.request() == Some(id))
-                else {
+                let Some(card) = scene.card(section, column, id) else {
                     return Ok(());
                 };
                 card.set_request(None);
                 let drawn = self.gfx.picture(pixels)?;
                 let entry = &self.page.sections[section].cards[column];
                 let cached = entry.art.keys().all(|key| self.disk_hits.contains(key));
+                let motion = (!cached).then_some(&self.motion);
                 match card {
                     CardKind::Media(card) | CardKind::Explore(card, _) => {
-                        card.attach_picture((!cached).then_some(&self.motion), drawn)?
+                        card.attach_picture(motion, drawn)?
                     }
-                    CardKind::Cast(card) => {
-                        if !cached {
-                            drawn.visual.SetOpacity(0.0)?;
-                            self.motion
-                                .fade(&drawn.visual.cast()?, 1.0, timing::FOCUS)?;
-                        }
-                        card.art.Children()?.InsertAtTop(&drawn.visual)?;
-                        card.picture = Some(drawn);
-                    }
+                    CardKind::Cast(card) => card.attach_picture(motion, drawn)?,
                 }
                 log::write(&format!(
                     "detail card {section}/{column} shown {}",
@@ -1799,7 +1546,7 @@ impl DetailView {
     /// The action's resting rect, with each coordinate expressed as a fraction of the page width.
     pub fn action_rect(&self, index: usize) -> Option<[f32; 4]> {
         let scene = self.scene.as_ref()?;
-        let [x, y, width, height] = scene.action_views.get(index)?.rect;
+        let [x, y, width, height] = scene.action_row.views.get(index)?.rect;
         let page_width = self.window.0;
         let scroll = self.model.offset() * scene.scale;
         Some([x, y - scroll, width, height].map(|value| value / page_width))
@@ -1815,7 +1562,7 @@ impl DetailView {
         let scroll = self.model.offset();
         let at = |px: [f32; 4]| Rect::from_px(px, scale, (0.0, -scroll));
         hero_items(&mut screen, &scene.logo_marks, &scene.hero_marks, at);
-        for (k, view) in scene.action_views.iter().enumerate() {
+        for (k, view) in scene.action_row.views.iter().enumerate() {
             let id = format!("action{k}");
             let mut button = Item::new(&id, "button", format!("action {}", k + 1), at(view.rect))
                 .with("spaced", "actions");
@@ -1823,8 +1570,8 @@ impl DetailView {
                 button = button.with("edge", "left");
             }
             screen.push(button);
-            let icon_centre = if view.label.is_some() { "y" } else { "xy" };
-            if let Some(icon) = view.icon {
+            let icon_centre = if view.label().is_some() { "y" } else { "xy" };
+            if let Some(icon) = view.icon() {
                 screen.push(
                     Item::new(format!("{id}-icon"), "icon", "action icon", at(icon))
                         .with("in", id.as_str())
@@ -1832,18 +1579,18 @@ impl DetailView {
                         .with("ink", true),
                 );
             }
-            if let Some(label) = view.label {
+            if let Some(label) = view.label() {
                 let mut item = Item::new(format!("{id}-label"), "text", "action label", at(label))
                     .with("in", id.as_str())
                     .with("centre", "y")
                     .with("ink", true);
-                if let Some((capital, low)) = view.letters {
+                if let Some((capital, low)) = view.letters() {
                     item = item.with("capital", at(capital)).with("low", at(low));
                 }
                 screen.push(item);
             }
         }
-        if let Some(ring) = scene.action_ring {
+        if let Some(ring) = scene.action_row.ring((layout.focus_reach * scale).round()) {
             screen.push(Item::new("action-ring", "ring", "focus ring", at(ring)));
         }
         let shown = (0.0, 0.0, size.0, layout.safe_bottom.min(size.1));
@@ -1968,7 +1715,7 @@ impl DetailView {
                             continue;
                         }
                         for (part, name, drawn) in [
-                            ("name", "cast name", Some(&card.name)),
+                            ("name", "cast name", Some(&card.name.line)),
                             ("role", "cast role", card.role.as_ref()),
                         ] {
                             if let Some(Ok(r)) = drawn.map(Drawn::rect) {
@@ -1991,6 +1738,12 @@ impl DetailView {
         }
         Some(screen.to_json())
     }
+}
+
+fn restart(timer: &DispatcherQueueTimer, after: Duration) -> Result<()> {
+    timer.Stop()?;
+    timer.SetInterval(after.into())?;
+    timer.Start()
 }
 
 /// One line of text, cut to `max_width`.
@@ -2017,18 +1770,12 @@ fn set_card_focus(gfx: &Graphics, motion: &Motion, card: &CardKind, focused: boo
             card.set_focused(gfx, motion, focused)?;
             parts.set_focused(motion, focused)
         }
-        CardKind::Cast(card) => {
-            let to = if focused {
-                1.0
-            } else {
-                color::TERTIARY_OPACITY
-            };
-            motion.fade(&card.name.visual.cast()?, to, timing::FOCUS)
-        }
+        CardKind::Cast(card) => card.name.set_focused(gfx, motion, &card.visual, focused),
     }
 }
 
-/// A section's heading (with its count after one S gap, body size, tertiary), its strip and its rings.
+/// A section's heading (with its count after one S gap, body size, tertiary) or its season tabs (`tabs`: the ones it
+/// had), its strip and its rings.
 fn section_view(
     gfx: &Graphics,
     layout: &Layout,
@@ -2036,6 +1783,7 @@ fn section_view(
     data: &Section,
     slots: &Slots,
     window: f32,
+    tabs: Option<TabRow>,
 ) -> Result<SectionView> {
     let px = |epx: f32| (epx * scale).round();
     let visual = gfx.compositor.CreateContainerVisual()?;
@@ -2087,15 +1835,9 @@ fn section_view(
     let tabs = if data.tabs.is_empty() {
         None
     } else {
-        let row = gfx.compositor.CreateContainerVisual()?;
-        visual.Children()?.InsertAtTop(&row)?;
-        Some(TabRow {
-            row,
-            boxes: Vec::new(),
-            state: None,
-            scroll: 0.0,
-            _drawn: Vec::new(),
-        })
+        let tabs = tabs.map_or_else(|| TabRow::new(gfx), Ok)?;
+        visual.Children()?.InsertAtTop(&tabs.row)?;
+        Some(tabs)
     };
     let rings = Rings::new(gfx, &strip, layout, scale, slots)?;
     // PM-Series-6: a season still loading shows skeleton cards at the rail's ends (ui-components Loading), in the
@@ -2147,149 +1889,6 @@ fn section_view(
     })
 }
 
-/// Redraws the season tabs when focus or the selection changed, and scrolls the row to keep the focused (else the
-/// selected) pill whole inside the content edges (PM-Series-7; TM-2 like a rail).
-#[allow(clippy::too_many_arguments)]
-fn show_tabs(
-    gfx: &Graphics,
-    motion: &Motion,
-    layout: &Layout,
-    scale: f32,
-    tabs: &[SeasonTab],
-    row: &mut TabRow,
-    state: (Option<usize>, usize),
-    animate: bool,
-) -> Result<()> {
-    if row.state == Some(state) {
-        return Ok(());
-    }
-    let first = row.state.is_none();
-    row.state = Some(state);
-    let px = |epx: f32| (epx * scale).round();
-    let children = row.row.Children()?;
-    children.RemoveAll()?;
-    row._drawn.clear();
-    row.boxes.clear();
-    let (focused, selected) = state;
-    let mut x = px(layout.content_left);
-    for (k, tab) in tabs.iter().enumerate() {
-        let (pill, width, drawn) =
-            season_pill(gfx, layout, scale, tab, focused == Some(k), selected == k)?;
-        pill.SetOffset(point(x, 0.0))?;
-        children.InsertAtTop(&pill)?;
-        row._drawn.extend(drawn);
-        row.boxes.push((x, width));
-        x += width + px(layout.gap_s);
-    }
-    let (left, right) = (px(layout.content_left), px(layout.content_right));
-    if let Some(&(x, w)) = row.boxes.get(focused.unwrap_or(selected)) {
-        if x + w - row.scroll > right {
-            row.scroll = x + w - right;
-        }
-        if x - row.scroll < left {
-            row.scroll = x - left;
-        }
-    }
-    if animate && !first {
-        motion.slide_x(&row.row.cast()?, -row.scroll, timing::SCROLL)
-    } else {
-        row.row.SetOffset(point(-row.scroll, 0.0))
-    }
-}
-
-/// A season tab: a B.4 pill at tab height (white 10 %, selected 20 %; label white 60 %, bright when selected or
-/// focused; focus the cursor line inside it), "<season> · <count>" while focused with the count in tertiary ink, and a
-/// started season's unwatched share shaded black 45 % inside its outline.
-pub(super) fn season_pill(
-    gfx: &Graphics,
-    layout: &Layout,
-    scale: f32,
-    tab: &SeasonTab,
-    focused: bool,
-    selected: bool,
-) -> Result<(ContainerVisual, f32, Vec<Drawn>)> {
-    let px = |epx: f32| (epx * scale).round();
-    let height = px(tab_height(layout));
-    let radius = height / 2.0;
-    let pad = px(layout.gap_m);
-    let ink = if focused || selected {
-        color::PRIMARY
-    } else {
-        color::with_alpha(color::PRIMARY, TAB_LABEL_REST)
-    };
-    let text = |text: &str, color: u32| {
-        gfx.text(&Text {
-            text,
-            font: Font::Regular,
-            size: layout.body.size * scale,
-            line: height,
-            color,
-            max_width: px(layout.content_right - layout.content_left),
-            max_lines: 1,
-            spacing: 0.0,
-        })
-    };
-    let ink_width =
-        |drawn: &Drawn| -> Result<f32> { Ok(drawn.visual.Size()?.X - 2.0 * drawn.inset as f32) };
-    let mut drawn = vec![text(&tab.name, ink)?];
-    drawn[0].place(pad, 0.0)?;
-    let mut x = pad + ink_width(&drawn[0])?;
-    if focused && !tab.count.is_empty() {
-        let count = text(
-            &format!(" \u{b7} {}", tab.count),
-            color::with_alpha(color::PRIMARY, color::TERTIARY_OPACITY),
-        )?;
-        count.place(x, 0.0)?;
-        x += ink_width(&count)?;
-        drawn.push(count);
-    }
-    let width = x + pad;
-    let visual = gfx.compositor.CreateContainerVisual()?;
-    visual.SetSize(Vector2 {
-        X: width,
-        Y: height,
-    })?;
-    let body = gfx.compositor.CreateContainerVisual()?;
-    body.SetSize(Vector2 {
-        X: width,
-        Y: height,
-    })?;
-    body.SetClip(&gfx.rounded_clip(width, height, radius)?)?;
-    let alpha = if selected { TAB_SELECTED } else { TAB_REST };
-    body.Children()?.InsertAtTop(&gfx.fill(
-        color::with_alpha(color::PRIMARY, alpha),
-        width,
-        height,
-    )?)?;
-    if tab.watched > 0.0 && tab.watched < 1.0 {
-        let from = (tab.watched * width).round();
-        let shade = gfx.fill(TAB_SHADE, width - from, height)?;
-        shade.SetOffset(point(from, 0.0))?;
-        body.Children()?.InsertAtTop(&shade)?;
-    }
-    visual.Children()?.InsertAtTop(&body)?;
-    for part in &drawn {
-        visual.Children()?.InsertAtTop(&part.visual)?;
-    }
-    if focused {
-        visual.Children()?.InsertAtTop(&gfx.outline_in(
-            color::PRIMARY,
-            width,
-            height,
-            radius,
-            px(layout.focus_line),
-        )?)?;
-    }
-    Ok((visual, width, drawn))
-}
-
-/// B.4 pills: white 10 % at rest, 20 % selected; the label white 60 % at rest.
-pub(super) const TAB_REST: f32 = 0.10;
-const TAB_SELECTED: f32 = 0.20;
-const TAB_LABEL_REST: f32 = 0.60;
-/// B.4 Season tabs: a started season's unwatched share, black 45 %.
-const TAB_SHADE: u32 = 0x7300_0000;
-
 /// The facts rows under the heading (the gap M between), their hairlines, and the block's focus highlight around
 /// them: white 6 %, the synopsis highlight's corner, padded M across and S down (C#: 20 and 12), hidden at rest.
 fn facts_block(
@@ -2337,79 +1936,3 @@ fn facts_block(
 
 /// The hairline between fact rows (Skyline's SkylineHairline: white 12 %).
 const FACT_HAIRLINE: u32 = 0x1FFF_FFFF;
-
-/// A cast card (ui-layout-gen.py `movie`): the circle, then the name (body, semibold) and the role (caption, quaternary) centred
-/// on the photo, each at most the poster slot's width, one line each; with no role the name may take two lines.
-fn cast_card(gfx: &Graphics, layout: &Layout, scale: f32, card: &SectionCard) -> Result<CastCard> {
-    let px = |epx: f32| (epx * scale).round();
-    let cast = layout.cast;
-    let side = px(cast.width);
-    let slot = px(layout.poster.width);
-    let visual = gfx.compositor.CreateContainerVisual()?;
-    let art = gfx.compositor.CreateContainerVisual()?;
-    art.SetSize(Vector2 { X: side, Y: side })?;
-    art.SetClip(&gfx.rounded_clip(side, side, side / 2.0)?)?;
-    art.Children()?
-        .InsertAtBottom(&gfx.fill(color::PANEL, side, side)?)?;
-    visual.Children()?.InsertAtTop(&art)?;
-    let line = |text, font, size: f32, height: f32, ink| {
-        one_line(text, font, size * scale, px(height), ink, slot)
-    };
-    // Centred on the photo (the text may be as wide as the slot), by its typeset advance: the drawn box ends on the
-    // next whole pixel (rule 8), which would put every odd one half a pixel left.
-    let centred = |drawn: &Drawn, text: &Text, top: f32| -> Result<()> {
-        // A cut line: its drawn width.
-        let drawn_width = drawn.visual.Size()?.X - 2.0 * drawn.inset as f32;
-        let advance = gfx.advance(text)?.min(drawn_width);
-        drawn.place(((side - advance) / 2.0).round(), top)
-    };
-    // B.1 (decisions #26): the name semibold, the role regular.
-    let mut name_text = line(
-        &card.face.title,
-        Font::Semibold,
-        layout.body.size,
-        layout.body.line,
-        color::PRIMARY,
-    );
-    // No role: the name may wrap into the role's line, two lines then "…", each centred (B.2 item 2, owner 12-12).
-    if card.role.is_empty() {
-        name_text.max_lines = 2;
-    }
-    let wraps = card.role.is_empty() && gfx.text_height(&name_text)? > name_text.line;
-    let name = if wraps {
-        gfx.text_centered(&name_text)?
-    } else {
-        gfx.text(&name_text)?
-    };
-    let name_top = side + px(layout.gap_s);
-    if wraps {
-        let drawn_width = name.visual.Size()?.X - 2.0 * name.inset as f32;
-        name.place(((side - drawn_width) / 2.0).round(), name_top)?;
-    } else {
-        centred(&name, &name_text, name_top)?;
-    }
-    name.visual.SetOpacity(color::TERTIARY_OPACITY)?;
-    visual.Children()?.InsertAtTop(&name.visual)?;
-    let role_text = line(
-        &card.role,
-        Font::Regular,
-        layout.caption.size,
-        layout.caption.line,
-        color::QUATERNARY,
-    );
-    let role = (!card.role.is_empty())
-        .then(|| gfx.text(&role_text))
-        .transpose()?;
-    if let Some(role) = &role {
-        centred(role, &role_text, name_top + px(layout.body.line))?;
-        visual.Children()?.InsertAtTop(&role.visual)?;
-    }
-    Ok(CastCard {
-        visual,
-        art,
-        picture: None,
-        name,
-        role,
-        request: None,
-    })
-}

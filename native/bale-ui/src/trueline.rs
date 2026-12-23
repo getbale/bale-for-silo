@@ -268,6 +268,8 @@ pub struct CardParts {
     /// The watch-status corner (a count's circle or pill, or the check's circle), its mark, and whether the mark is
     /// text.
     pub status: Option<(Rect, Rect, bool)>,
+    /// The play sign: its circle in the middle of the art, and its triangle.
+    pub play: Option<(Rect, Rect)>,
     /// The card may go past the safe area (a row the grid's bottom fade runs over).
     pub bleed: bool,
 }
@@ -321,6 +323,19 @@ pub fn push_card(screen: &mut Screen, id: &str, row: &str, card: &CardParts) {
                 .with("in", corner_id.as_str())
                 .with("centre", "xy")
                 .with("ink", true),
+        );
+    }
+    if let Some((circle, triangle)) = card.play {
+        let sign_id = format!("{id}-play");
+        screen.push(
+            Item::new(&sign_id, "badge", "play sign", circle)
+                .with("in", id)
+                .with("centre", "xy"),
+        );
+        screen.push(
+            Item::new(format!("{sign_id}-mark"), "icon", "play triangle", triangle)
+                .with("in", sign_id.as_str())
+                .with("centre", "xy"),
         );
     }
     if let Some(ring) = card.ring {
@@ -447,6 +462,10 @@ mod tests {
                 Rect::new(128.0, 336.0, 14.0, 12.0),
                 true,
             )),
+            play: Some((
+                Rect::new(89.0, 390.0, 30.0, 30.0),
+                Rect::new(97.0, 398.0, 14.0, 14.0),
+            )),
             bleed: false,
         };
         push_card(&mut s, "row0-card0", "row0", &card);
@@ -458,6 +477,8 @@ mod tests {
             "\"id\":\"row0-card0-badge0\",\"kind\":\"badge\"",
             "\"id\":\"row0-card0-badge0-label\",\"kind\":\"text\",\"name\":\"badge label\",\"x\":60,\"y\":335,\"w\":16,\"h\":6,\"in\":\"row0-card0-badge0\",\"centre\":\"y\",\"ink\":true}",
             "\"id\":\"row0-card0-ring\",\"kind\":\"ring\"",
+            "{\"id\":\"row0-card0-play\",\"kind\":\"badge\",\"name\":\"play sign\",\"x\":89,\"y\":390,\"w\":30,\"h\":30,\"in\":\"row0-card0\",\"centre\":\"xy\"}",
+            "{\"id\":\"row0-card0-play-mark\",\"kind\":\"icon\",\"name\":\"play triangle\",\"x\":97,\"y\":398,\"w\":14,\"h\":14,\"in\":\"row0-card0-play\",\"centre\":\"xy\"}",
             "{\"id\":\"row0-card0-status\",\"kind\":\"badge\",\"name\":\"watch status\",\"x\":120,\"y\":334,\"w\":30,\"h\":16,\"in\":\"row0-card0\"}",
             "{\"id\":\"row0-card0-status-mark\",\"kind\":\"text\",\"name\":\"episodes left\",\"x\":128,\"y\":336,\"w\":14,\"h\":12,\"in\":\"row0-card0-status\",\"centre\":\"xy\",\"ink\":true}",
         ] {
@@ -570,6 +591,7 @@ mod tests {
                         )
                     }),
                     status: None,
+                    play: None,
                     bleed: false,
                 },
             );

@@ -173,6 +173,70 @@ public class RustDetailItemsTests
             string.Join(' ', RustDetailItems.Supporting(detail, null, [], _ => []).Select(entry => entry.Kind)));
     }
 
+    /// <summary>Each section's heading in the page's JSON, and its <paramref name="field"/> when it has one.</summary>
+    private static IEnumerable<(string? Title, string? Value)> SectionField(IReadOnlyList<RustDetailSection> sections, string field)
+    {
+        using var json = JsonDocument.Parse(RustDetailItems.Json(RustDetailItems.Hero(Movie(), ""), [], sections, null,
+            CardOverlayPreset.Classic));
+        return json.RootElement.GetProperty("sections").EnumerateArray().Select(section =>
+            (section.GetProperty("title").GetString(), section.TryGetProperty(field, out var value) ? value.ToString() : null)).ToList();
+    }
+
+    private static List<RustDetailSection> AllRows()
+    {
+        var detail = Movie(null, false, new CastMember("Ann", null, null)) with
+        {
+            Trailers = [new TrailerCard("t", "Teaser", null, null, new RemoteVideoSource("YouTube", "k"))],
+            Details = [new DetailFact("Studio", "B")],
+        };
+        return RustDetailItems.Supporting(detail, Collections(null), [Card("r")], _ => []).Select(entry => entry.Section).ToList();
+    }
+
+    [Fact]
+    public void OnlyTheTrailersCarryThePlaySign()
+    {
+        Assert.Equal([("Cast & Crew", null), ("Trailers & More", "True"), (ItemCollectionsRow.AlsoInTitle, null),
+            (Movie().SimilarTitle, null), ("Details", null)], SectionField(AllRows(), "play_sign"));
+    }
+
+    [Fact]
+    public void EveryRowSaysWhatItIs()
+    {
+        var tabs = RustDetailItems.SeasonTabs([new SeasonChoice(1, "Season 1", 1)]);
+        var episodes = RustDetailItems.Episodes(tabs, [], 0, null, Movie() with { Type = "series" }, true, EpisodeImagePreference.Unknown);
+        Assert.Equal(["episodes", "cast", "trailers", "collections", "related", "details"],
+            SectionField([episodes, .. AllRows()], "kind").Select(section => section.Value));
+    }
+
+    [Fact]
+    public void ASeasonTabTellsNarratorTheFullCount()
+    {
+        var tabs = RustDetailItems.SeasonTabs([
+            new SeasonChoice(11, "Season 11", 13) { WatchedCount = 9, UnplayedCount = 4 },
+            new SeasonChoice(12, "Season 12", 1),
+        ]);
+        var section = new RustDetailSection("Episodes", null, "wide", [], []) { Tabs = tabs };
+        using var json = JsonDocument.Parse(RustDetailItems.Json(RustDetailItems.Hero(Movie(), ""), [], [section], null,
+            CardOverlayPreset.Classic));
+        var sent = json.RootElement.GetProperty("sections")[0].GetProperty("tabs");
+        Assert.Equal(["4 left", "1 episode"], sent.EnumerateArray().Select(tab => tab.GetProperty("count").GetString()));
+        Assert.Equal(["4 episodes left", "1 episode"], sent.EnumerateArray().Select(tab =>
+            tab.TryGetProperty("accessible_count", out var count) ? count.GetString() : null));
+    }
+
+    [Fact]
+    public void AButtonThatHadFocusIsFoundAgainByItsKind()
+    {
+        var fresh = RustDetailItems.Actions(Movie(), hasTrailer: true);
+        var started = RustDetailItems.Actions(Movie(600), hasTrailer: true);
+        // Start Over came: Watchlist is one further.
+        Assert.Equal((2, 3), (RustDetailItems.ActionOf(fresh, "watchlist"), RustDetailItems.ActionOf(started, "watchlist")));
+        // It is gone: Play.
+        Assert.Equal((1, 0), (RustDetailItems.ActionOf(started, "restart"), RustDetailItems.ActionOf(fresh, "restart")));
+        Assert.Null(RustDetailItems.ActionOf(fresh, null));
+        Assert.Null(RustDetailItems.ActionOf([], "play"));
+    }
+
     [Fact]
     public void AFocusWhoseSectionIsMissingOrShorterIsNone()
     {

@@ -124,6 +124,10 @@ pub struct Layout {
     pub logo_width: f32,
     pub backdrop: Backdrop,
     pub progress_height: f32,
+    /// tokens `watch_badge_size`: a watched episode's mark; and the play sign with its triangle (ui-components.md B.4).
+    pub watch_badge: f32,
+    pub play_sign: f32,
+    pub play_sign_icon: f32,
     pub top_bar_cursor: f32,
     pub top_bar_mark_height: f32,
     pub top_bar_icon: f32,
@@ -270,6 +274,9 @@ impl Layout {
                 row_y: first_row_line,
             },
             progress_height: u(1.5),
+            watch_badge: u(10.0),
+            play_sign: u(15.0),
+            play_sign_icon: u(7.0),
             top_bar_cursor: u(1.0),
             top_bar_mark_height: u(0.75),
             top_bar_icon: u(8.0),
@@ -421,6 +428,8 @@ pub mod timing {
     pub const BAR: u64 = 150;
     /// Backdrop crossfade (today's Bale, MaskedArt.Fade).
     pub const BACKDROP: u64 = 500;
+    /// TM-18: wait for a slow logo on Detail before the title shows as text.
+    pub const LOGO_WAIT: u64 = 700;
 }
 
 /// The accent a page draws with: the host's colour once it has sent one, [`color::ACCENT_FALLBACK`] before.

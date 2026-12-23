@@ -69,6 +69,16 @@ impl Rail {
         self.first = column.saturating_sub(slot).min(last_first).min(column);
     }
 
+    /// The same rail with `count` cards: its focus and scroll, as far as they go.
+    pub fn resized(self, count: usize) -> Self {
+        let mut rail = Self::new(self.slots, count);
+        rail.place(
+            self.focus.min(count.saturating_sub(1)),
+            self.focus - self.first,
+        );
+        rail
+    }
+
     /// Back to the first card, unscrolled.
     pub fn reset(&mut self) {
         (self.focus, self.first) = (0, 0);

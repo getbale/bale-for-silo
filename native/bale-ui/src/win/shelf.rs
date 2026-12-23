@@ -521,8 +521,7 @@ impl ShelfView {
                 for (i, pill) in pills.items.iter().enumerate() {
                     let tab = SeasonTab {
                         name: pill.label.clone(),
-                        count: String::new(),
-                        watched: 0.0,
+                        ..SeasonTab::default()
                     };
                     let (visual, w, parts) =
                         season_pill(gfx, layout, scale, &tab, focused == Some(i), pill.selected)?;

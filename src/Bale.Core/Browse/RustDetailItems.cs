@@ -57,12 +57,21 @@ public sealed record RustDetailSection(string Title, string? Count, string Shape
     /// <summary>The last card is the Explore all card (a collection's preview).</summary>
     public bool EndsWithExploreAll { get; init; }
 
+    /// <summary>Every card carries the play sign (the trailers; ui-components.md "Play sign").</summary>
+    public bool PlaySign { get; init; }
+
+    /// <summary>What the row is (cast, related): bale_ui knows it by this when a late row moves it. Null: by its place.</summary>
+    public string? Kind { get; init; }
+
     /// <summary>Sent to bale_ui: it has stops, or season tabs (a season still loading).</summary>
     public bool Shown => Stops > 0 || Tabs.Count > 0;
 }
 
-/// <summary>A season tab: its name, the count shown while focused, and a started season's watched share.</summary>
-public sealed record RustSeasonTab(string Name, string Count, double Watched);
+/// <summary>
+/// A season tab: its name, the count shown while focused, a started season's watched share, and the count as Narrator
+/// says it ("4 episodes left").
+/// </summary>
+public sealed record RustSeasonTab(string Name, string Count, double Watched, string AccessibleCount);
 
 /// <summary>
 /// The JSON of bale_ui.dll's Detail page (native/bale-ui-ffi, `bale_ui_detail_set`; debug switch rust-detail): the
@@ -138,12 +147,15 @@ public static class RustDetailItems
         return new("Cast & Crew", Count(cards.Count), "cast", cards, members.Select(member => member.Role ?? string.Empty).ToList());
     }
 
-    /// <summary>DetailPage.ShowSupportingSections: Trailers &amp; More as wide cards, keyed by the trailer's key, with its count.</summary>
+    /// <summary>
+    /// DetailPage.ShowSupportingSections: Trailers &amp; More as wide cards with the play sign, keyed by the trailer's key,
+    /// with its count.
+    /// </summary>
     public static RustDetailSection Trailers(ItemDetail detail)
     {
         var cards = detail.Trailers.Select(card => new RustGridItem(card.Key, card.Title, card.Title, card.ThumbnailUrl?.ToString(),
             null, false, null, Array.Empty<RustGridBadge>())).ToList();
-        return new("Trailers & More", Count(cards.Count), "wide", cards, Array.Empty<string>());
+        return new("Trailers & More", Count(cards.Count), "wide", cards, Array.Empty<string>()) { PlaySign = true };
     }
 
     /// <summary>
@@ -163,6 +175,18 @@ public static class RustDetailItems
             ? (section, focus.Column) : null;
     }
 
+    /// <summary>
+    /// Where the button that had focus is now: found by its kind, since the buttons come and go (Start Over). One that is
+    /// gone gives way to the first, Play. Null when no button had focus.
+    /// </summary>
+    public static int? ActionOf(IReadOnlyList<RustDetailAction> actions, string? kind)
+    {
+        if (kind is null || actions.Count == 0) return null;
+        for (var i = 0; i < actions.Count; i++)
+            if (actions[i].Kind == kind) return i;
+        return 0;
+    }
+
     /// <summary>The Details facts (DetailPage's DetailsSection: "Details", label and value rows).</summary>
     public static RustDetailSection Facts(ItemDetail detail) =>
         new("Details", null, "facts", Array.Empty<RustGridItem>(), Array.Empty<string>(), detail.Details);
@@ -172,7 +196,7 @@ public static class RustDetailItems
         seasons.Select(season =>
         {
             var tab = SeasonTabPresentation.For(season);
-            return new RustSeasonTab(season.Title, tab.CountLabel, tab.WatchedFraction);
+            return new RustSeasonTab(season.Title, tab.CountLabel, tab.WatchedFraction, tab.AccessibleCount);
         }).ToList();
 
     /// <summary>
@@ -210,6 +234,7 @@ public static class RustDetailItems
             TitleArt = titleArt,
             Selected = selected,
             Remember = remember,
+            Kind = "episodes",
         };
     }
 
@@ -258,7 +283,7 @@ public static class RustDetailItems
         rows.Add(("related", Posters(detail.SimilarTitle, similar, badges)));
         // Last, under the rows: a large block, which scrolls the page.
         rows.Add(("details", Facts(detail)));
-        return rows;
+        return rows.Select(row => (row.Kind, row.Section with { Kind = row.Kind })).ToList();
     }
 
     /// <summary>`{"badge_style", "hero", "actions", "sections"}`, as `bale_ui_detail_set` reads it.</summary>
@@ -291,10 +316,12 @@ public static class RustDetailItems
             foreach (var section in sections.Where(section => section.Shown))
             {
                 json.WriteStartObject();
+                if (section.Kind is { } kind) json.WriteString("kind", kind);
                 json.WriteString("title", section.Title);
                 if (section.Count is { } count) json.WriteString("count", count);
                 else json.WriteNull("count");
                 json.WriteString("shape", section.Shape);
+                if (section.PlaySign) json.WriteBoolean("play_sign", true);
                 json.WriteStartArray("cards");
                 for (var i = 0; i < section.Cards.Count; i++)
                 {
@@ -321,6 +348,7 @@ public static class RustDetailItems
                         json.WriteStartObject();
                         json.WriteString("name", tab.Name);
                         json.WriteString("count", tab.Count);
+                        json.WriteString("accessible_count", tab.AccessibleCount);
                         json.WriteNumber("watched", tab.Watched);
                         json.WriteEndObject();
                     }
