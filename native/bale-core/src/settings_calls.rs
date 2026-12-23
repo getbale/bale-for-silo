@@ -1,6 +1,7 @@
 //! What Settings reads and changes, as calls of `abi_api.rs` (in C#: `PlaybackSettingsFeed`, `SubtitleSettingsFeed`,
-//! `HomeSectionsFeed`).
+//! `HomeSectionsFeed`), and the badges on cards.
 
+mod card_overlays;
 mod fields;
 pub mod home_rows;
 mod playback;
@@ -16,6 +17,7 @@ use serde_json::Value;
 use crate::api::{Api, ApiError};
 use fields::Fields;
 
+pub use card_overlays::card_overlays;
 pub use playback::playback;
 pub use row_choices::{choices, curated_recipes};
 pub use subtitles::subtitles;

@@ -38,11 +38,10 @@ public sealed partial class RustPortCatalogDifferentialTests
         return new JsonParseNode(document.RootElement).GetObjectValue(factory)!;
     }
 
-    private static BrowseFeed Feed()
-    {
-        var connection = new SiloConnection(new Uri(Server), new ClientIdentity("d", "x", "xbox", "Bale"), transport: new StubHandler());
-        return new BrowseFeed(connection.Api, new Uri(Server));
-    }
+    /// <summary>It makes cards here and asks nothing.</summary>
+    private static readonly SiloClient Client = PlaybackTestSupport.CreateAt(new Uri(Server), new StubHandler());
+
+    private static BrowseFeed Feed() => Client.Browse;
 
     private static SectionsCase RandomCase(Random rng, CatalogAnswerGenerator answers) => new(answers.Sections(),
         LibraryId: answers.Pick(null, "3"),
@@ -83,7 +82,7 @@ public sealed partial class RustPortCatalogDifferentialTests
     private static IReadOnlyList<LandingRow> ExpectedDiscover(string json)
     {
         var connection = new SiloConnection(new Uri(Server), new ClientIdentity("d", "x", "xbox", "Bale"), transport: new StubHandler().Enqueue(json));
-        return new LandingLoaderReference(connection.Api, new BrowseFeed(connection.Api, new Uri(Server)), settings: null)
+        return new LandingLoaderReference(connection.Api, Feed(), settings: null)
             .ForYouAsync(ArtworkWidths.Tv1080).GetAwaiter().GetResult();
     }
 

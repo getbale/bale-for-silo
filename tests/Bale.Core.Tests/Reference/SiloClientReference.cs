@@ -43,6 +43,11 @@ internal sealed class SiloClientReference : IDisposable
 
     public SiloApiClient Api => _connection.Api;
 
+    public Uri Server => _connection.Server;
+
+    /// <summary>For requests without the generated client; the connection adds the login.</summary>
+    public HttpClient Http => _connection.Http;
+
     public ProfileRepositoryReference Profiles { get; }
 
     public PlaybackClientReference Playback { get; }
@@ -266,6 +271,9 @@ internal sealed class SiloClientReference : IDisposable
             () => generation == Interlocked.Read(ref _accountGeneration)
                 && profileGeneration == Interlocked.Read(ref _playbackProfileGeneration) && ProfileId == profileId && IsSignedIn));
     }
+
+    public ProfileRequestOption? CaptureProfileScope(string profileId) =>
+        IsSignedIn && !string.IsNullOrWhiteSpace(profileId) && ProfileId == profileId ? CapturePlaybackScope().Request : null;
 
     private async Task<RequestCredentials?> CurrentCredentialsAsync(CancellationToken cancellationToken)
     {

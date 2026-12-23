@@ -9,8 +9,7 @@ public class BrowseFeedTests
     private static BrowseFeed Feed(string server = "silo.example.com")
     {
         ServerAddress.TryParse(server, out var address);
-        var connection = new SiloConnection(address, new ClientIdentity("d", "x", "xbox", "Bale"), transport: new StubHandler());
-        return new BrowseFeed(connection.Api, address);
+        return PlaybackTestSupport.CreateAt(address, new StubHandler()).Browse;
     }
 
     [Fact]

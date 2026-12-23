@@ -1,3 +1,4 @@
+use super::card_overlays::CardOverlayArguments;
 use super::*;
 use crate::api::Stop;
 use crate::landing_calls::tests::{api, ok};
@@ -224,4 +225,74 @@ fn a_page_of_a_proxy_stored_nothing() {
         let written = write(api(&server, &Stop::default()), &arguments);
         assert_eq!(written.is_ok(), stored, "{body}");
     }
+}
+
+const OVERLAY_CONFIG: &str = "/api/v2/settings/overlay-config";
+const CHOSEN_OVERLAYS: &str =
+    "GET /api/v2/settings/values/effective?keys=ui.card_overlays&keys=ui.card_overlays_enabled";
+
+/// The badges as C# gets them, and what was asked for them, sorted: both are asked for at once.
+fn badges(
+    has_profile: bool,
+    config: impl Fn() -> Reply + Send + Sync + 'static,
+    chosen: impl Fn() -> Reply + Send + Sync + 'static,
+) -> (Result<Value, ApiError>, Vec<String>) {
+    let server = TestServer::start(move |request| match request.path() == OVERLAY_CONFIG {
+        true => config(),
+        false => chosen(),
+    });
+    let given: CardOverlayArguments = arguments(json!({ "has_profile": has_profile }));
+    let (answer, mut asked) = asked(&server, |api| card_overlays(api, &given));
+    asked.sort_unstable();
+    (answer, asked)
+}
+
+fn overlay_config() -> Reply {
+    ok(json!({ "enabled": true, "defaults": { "version": 2, "preset": "pill" } }))
+}
+
+fn chosen_overlays() -> Reply {
+    let document = json!({ "version": 2, "preset": "band" });
+    ok(json!({ "items": [{ "key": "ui.card_overlays", "value": document }] }))
+}
+
+#[test]
+fn the_profiles_badges_count_before_the_servers() {
+    let (answer, asked) = badges(true, overlay_config, chosen_overlays);
+    assert_eq!(answer.unwrap()["preset"], "band");
+    assert_eq!(
+        asked,
+        [&format!("GET {OVERLAY_CONFIG}")[..], CHOSEN_OVERLAYS]
+    );
+}
+
+#[test]
+fn without_a_profile_only_the_servers_badges_are_asked_for() {
+    let (answer, asked) = badges(false, overlay_config, chosen_overlays);
+    assert_eq!(answer.unwrap()["preset"], "pill");
+    assert_eq!(asked, [format!("GET {OVERLAY_CONFIG}")]);
+}
+
+#[test]
+fn a_server_that_knows_no_badges_has_chosen_none() {
+    for status in [404, 501] {
+        let (answer, _) = badges(true, overlay_config, move || Reply::status(status));
+        assert_eq!(answer.unwrap()["preset"], "pill");
+        let (answer, _) = badges(true, move || Reply::status(status), chosen_overlays);
+        assert_eq!(answer.unwrap()["preset"], "band");
+    }
+}
+
+#[test]
+fn any_other_failure_is_the_calls_and_the_servers_document_comes_first() {
+    let refused = |answer: Result<Value, ApiError>| match answer {
+        Err(ApiError::Refused(refusal)) => refusal.status,
+        _ => 0,
+    };
+    let (answer, _) = badges(true, overlay_config, || Reply::status(403));
+    assert_eq!(refused(answer), 403);
+    let (answer, _) = badges(true, || Reply::status(500), || Reply::status(403));
+    assert_eq!(refused(answer), 500);
+    let (answer, _) = badges(true, || Reply::ok(b"<html>".to_vec()), chosen_overlays);
+    assert!(matches!(answer, Err(ApiError::Unreadable)));
 }

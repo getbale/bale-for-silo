@@ -108,3 +108,25 @@ fn a_page_of_other_widths_or_another_call_is_another_page() {
     assert!(!read(2, Some(&digest)).facts.unchanged);
     assert!(!read_home(&server, unknown(), Some(&digest)).facts.unchanged);
 }
+
+#[test]
+fn a_dismissal_says_what_the_viewer_saw() {
+    let server = TestServer::start(|_| Reply::status(204));
+    let body = json!({ "series_id": "s \"1\"" });
+    let arguments = json!({ "surface": "next_up", "id": "e/1 é", "body": body });
+    let arguments = DismissArguments::deserialize(arguments).unwrap();
+    dismiss(api(&server, &Stop::default()), &arguments).unwrap();
+    let requests = server.requests();
+    let [request] = &requests[..] else {
+        panic!("{} requests", requests.len());
+    };
+    assert_eq!(request.method, "PUT");
+    assert_eq!(
+        request.target,
+        "/api/v2/home/dismissals/next_up/e%2F1%20%C3%A9"
+    );
+    assert_eq!(
+        serde_json::from_slice::<Value>(&request.body).unwrap(),
+        body
+    );
+}
