@@ -70,10 +70,9 @@ public class SignInServerTests
     [Fact]
     public async Task OfflineBrandingIsOptional()
     {
-        Uri gone;
-        using (var server = LoopbackApiServer.InOrder()) gone = server.Uri;
+        using var nobody = new LoopbackRefusingPort();
 
-        Assert.Null(await SignInServer.FetchNameAsync(gone));
+        Assert.Null(await SignInServer.FetchNameAsync(nobody.Uri));
     }
 
     [Fact]

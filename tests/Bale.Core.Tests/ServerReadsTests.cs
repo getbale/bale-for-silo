@@ -193,10 +193,9 @@ public class ServerReadsTests
     [Fact]
     public async Task AnAddressWithoutAnyServerIsLeftAsBefore()
     {
-        Uri gone;
-        using (var server = LoopbackApiServer.InOrder()) gone = server.Uri;
+        using var nobody = new LoopbackRefusingPort();
         using var silo = LoopbackApiServer.Of(_ => Task.FromResult<LoopbackApiAnswer?>(Document));
-        foreach (var candidates in new IReadOnlyList<Uri>[] { [gone], [gone, silo.Uri], ServerSetupAddress.Candidates(silo.Uri.Authority + "/x") })
+        foreach (var candidates in new IReadOnlyList<Uri>[] { [nobody.Uri], [nobody.Uri, silo.Uri], ServerSetupAddress.Candidates(silo.Uri.Authority + "/x") })
         {
             var (before, after) = (new List<string>(), new List<string>());
             using var reference = new ServerSetupProbeReference(before.Add);

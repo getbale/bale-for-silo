@@ -72,9 +72,8 @@ public class ServerReachabilityTests
     public async Task NetworkFailuresAreUnreachableNotSessionFailures(string failure)
     {
         using var server = LoopbackApiServer.Of(_ => Task.FromResult(failure == "io" ? LoopbackApiAnswer.Lost : null));
-        // Nobody listens there anymore.
-        if (failure == "connection") server.Dispose();
-        using var monitor = new ServerReachabilityMonitor(server.Uri);
+        using var nobody = new LoopbackRefusingPort();
+        using var monitor = new ServerReachabilityMonitor(failure == "connection" ? nobody.Uri : server.Uri);
         Assert.Equal(ServerReachabilityStatus.Unreachable, (await monitor.RetryNowAsync()).Status);
     }
 
