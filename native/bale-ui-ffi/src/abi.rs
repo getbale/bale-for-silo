@@ -86,7 +86,7 @@ use windows_numerics::Vector3;
 
 use crate::Reply;
 use crate::art_json::{parse_art, parse_landing_art, parse_title_art};
-use crate::detail_json::{self, card_mark};
+use crate::detail_json::{self, card_mark, event_text};
 use crate::look::parse_look;
 #[cfg(feature = "debug-probes")]
 use crate::reply;
@@ -113,7 +113,7 @@ mod field_abi;
 #[path = "toast_abi.rs"]
 mod toast_abi;
 
-const ABI_VERSION: u32 = 60;
+const ABI_VERSION: u32 = 61;
 
 const OK: i32 = 0;
 const S_FALSE: i32 = 1;
@@ -1467,17 +1467,9 @@ fn deliver_detail(handle: u64, events: Events, event: DetailEvent) {
     }
     let index = |index: usize| i32::try_from(index).unwrap_or(i32::MAX);
     let (kind, first, second, text) = match event {
-        DetailEvent::Card {
-            section,
-            column,
-            id,
-        } => (1, index(section), index(column), id),
+        DetailEvent::Card(card) => (1, card.first, card.second, event_text(&card)),
         DetailEvent::WantPictures(keys) => (2, -1, -1, json!(keys).to_string()),
-        DetailEvent::Focus {
-            first,
-            second,
-            name,
-        } => (3, first, second, name),
+        DetailEvent::Focus(place) => (3, place.first, place.second, event_text(&place)),
         DetailEvent::Action { index: at, kind } => (4, index(at), -1, kind.to_owned()),
         DetailEvent::Synopsis => (5, -1, -1, String::new()),
         DetailEvent::Button => (6, -1, -1, String::new()),

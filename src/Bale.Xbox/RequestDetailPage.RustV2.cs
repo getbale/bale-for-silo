@@ -208,7 +208,7 @@ public sealed partial class RequestDetailPage : IRustSurface
         Host.Clear();
     }
 
-    private void OnRustEvent(RustUi.DetailEventKind kind, int first, int second, string text)
+    private void OnRustEvent(RustUi.DetailEventKind kind, int first, int second, string text, RustDetailSubject subject)
     {
         if (_rust is not { } rust || _rustLife is not { } life) return;
         switch (kind)
@@ -225,7 +225,7 @@ public sealed partial class RequestDetailPage : IRustSurface
                     }
                 break;
             case RustUi.DetailEventKind.Focus:
-                OnRustFocus(first, second, text);
+                OnRustFocus(first, second, subject.Name);
                 break;
             case RustUi.DetailEventKind.Action:
                 OnRustAction(text);

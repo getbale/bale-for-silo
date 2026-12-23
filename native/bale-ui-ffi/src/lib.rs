@@ -50,6 +50,7 @@
 //! ABI 59 adds `explore` to a card of a Detail section: the Explore all card that ends the row.
 //! ABI 60 adds `play_sign` to a Detail section: every card carries the play sign (the trailers); `kind`: what the
 //! section is, so that a late one above it doesn't cost it its focus and scroll; and `accessible_count` to a season tab.
+//! ABI 61 makes the text of the Detail page's events 1 and 3 say what they are about, and adds `number` to a season tab.
 
 //! ## The grid pages (ABI 4, unchanged in 5)
 //!
@@ -175,13 +176,13 @@
 //!   left, or null), "progress" (0 to 1, or null), "on" (watchlist: on the list)}], "sections": [{"kind" (what the
 //!   section is, any text; none: it is known by its place and card count), "title", "count"
 //!   (text, or null), "shape": "cast" | "poster" | "wide" | "facts", "cards": [grid items, cast cards with "role"],
-//!   "facts": [{"label", "value"}] (the Details facts, one focus stop; no cards), "tabs": [{"name", "count",
+//!   "facts": [{"label", "value"}] (the Details facts, one focus stop; no cards), "tabs": [{"name", "number" (the
+//!   season's, by which the events name the tab), "count",
 //!   "accessible_count" (the count in the tab's name for the host; none: "count"),
 //!   "watched" (0 to 1)}] (the episodes' season tabs, in place of the heading; a card's "season" is its tab; a card
 //!   with no "picture" may have "title_art": {"logo", "background" (or none)}, the logo over the background blurred;
 //!   "explore": the Explore all card that ends a poster row), "play_sign" (every card carries the play sign),
-//!   "selected" (the selected tab), "remember" (the card the rail rests on)}]}`. Focus on a tab is told as
-//!   first -4, second the tab. Focus
+//!   "selected" (the selected tab), "remember" (the card the rail rests on)}]}`. Focus
 //!   goes to card (`section`, `column`) when both are 0 or more, else stays on its button or card, wherever that is
 //!   now (first: the action row; one that is gone: Play).
 //! - `bale_ui_detail_set_state(handle, state, heading, label)`: 0 the content, 1 the skeleton, 3 error (heading, and
@@ -190,11 +191,17 @@
 //! - ABI 9: `bale_ui_detail_set_top(handle, json)`: the hero and the actions alone, from `bale_ui_detail_set`'s shape
 //!   (its sections ignored); a section's "remember_slot" puts the remembered card in that visible slot once, and
 //!   "skeletons_before"/"skeletons_after" draw skeleton cards (no focus) at the rail's ends (a season loading).
-//! - `events(kind, first, second, text, length)`: 1 a card chosen (section, column, its id); 2 the pictures wanted now
-//!   (as the landing's); 3 focus (`first` -2 the synopsis, -1 action `second`, -3 the state's button, else section and
-//!   column; `text` its name); 4 an action chosen (its index, `text` its kind); 5 Select on the synopsis (open the
+//! - `events(kind, first, second, text, length)`: 1 a card chosen (section, column); 2 the pictures wanted now
+//!   (as the landing's); 3 focus (`first` -2 the synopsis, -1 action `second`, -3 the state's button, -4 season tab
+//!   `second`, -5 nothing on the page (the host's back bar), else section and column); 4 an action chosen (its index,
+//!   `text` its kind); 5 Select on the synopsis (open the
 //!   reader); 6 the state's button. Back, and Up from the first zone (to the host's back bar, TB-9), are `bale_ui_key`'s
 //!   replies.
+//! - ABI 61, `text` of 1 and 3: what the event is about, since its indices may belong to an older drawing. A card
+//!   `{"row": its section's "kind" or null, "item": its id, "column", "slot": the visible slot it rests in, "name"}`, the
+//!   facts the same with "item" null; an action `{"action": its kind, "name"}`; a season tab `{"tab": its "number", or its
+//!   index without one, "name"}`; the synopsis `{"synopsis": true, "name"}`; the state's button and nothing `{"name"}`.
+//!   "name" is what a screen reader says (`tests/data/detail-events.json` has one of each).
 //!
 //! ## Settings (ABI 12)
 //!

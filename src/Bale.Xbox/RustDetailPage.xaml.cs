@@ -693,13 +693,13 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
         }).ToList();
     }
 
-    private void OnDetailEvent(RustUi.DetailEventKind kind, int first, int second, string text)
+    private void OnDetailEvent(RustUi.DetailEventKind kind, int first, int second, string text, RustDetailSubject subject)
     {
         if (_rust is not { } rust || _life is not { } life) return;
         switch (kind)
         {
             case RustUi.DetailEventKind.Card:
-                OpenCard(first, second, text);
+                OpenCard(first, second, subject.Item ?? string.Empty);
                 break;
             case RustUi.DetailEventKind.WantPictures:
                 using (var keys = JsonDocument.Parse(text))
@@ -712,7 +712,7 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
             case RustUi.DetailEventKind.Focus:
                 _entry.Card = first >= 0 && first < _kinds.Count ? (_kinds[first], second) : null;
                 _entry.Action = first == -1 ? _actions.ElementAtOrDefault(second)?.Kind : null;
-                Host.FocusChanged(first < -1 ? -1 : 0, text);
+                Host.FocusChanged(first < -1 ? -1 : 0, subject.Name);
                 OnFocusMoved(rust, life, first, second);
                 break;
             case RustUi.DetailEventKind.Action:

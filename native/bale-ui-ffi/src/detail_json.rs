@@ -1,7 +1,8 @@
-//! JSON parsers for the title page's rows. Plain Rust, tested on Linux.
+//! JSON of the title page's rows and events. Plain Rust, tested on Linux.
 
-use serde_json::Value;
+use serde_json::{Value, json};
 use ui::card::Mark;
+use ui::detail_event::{About, Subject};
 use ui::detail_page::{SeasonTab, Section, SectionCard, SectionShape};
 
 /// A section with its `cards`, which the caller reads. `None` without a title, and for a shape, a fact or a tab that
@@ -62,16 +63,88 @@ pub fn season_tab(tab: &Value) -> Option<SeasonTab> {
     let count = text("count").unwrap_or_default();
     Some(SeasonTab {
         name: text("name")?.to_owned(),
+        number: tab.get("number").and_then(Value::as_i64),
         count: count.to_owned(),
         accessible_count: text("accessible_count").unwrap_or(count).to_owned(),
         watched: tab.get("watched").and_then(Value::as_f64).unwrap_or(0.0) as f32,
     })
 }
 
+/// The text of an event about `subject` (the crate's documentation, "The Detail page").
+pub fn event_text(subject: &Subject) -> String {
+    let name = &subject.name;
+    let about = match &subject.about {
+        About::Card {
+            row,
+            item,
+            column,
+            slot,
+        } => json!({"row": row, "item": item, "column": column, "slot": slot, "name": name}),
+        About::Action(kind) => json!({"action": kind, "name": name}),
+        About::Tab(number) => json!({"tab": number, "name": name}),
+        About::Synopsis => json!({"synopsis": true, "name": name}),
+        About::Nothing => json!({"name": name}),
+    };
+    about.to_string()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
+
+    /// The C# side reads the same file (RustDetailSubjectTests).
+    #[test]
+    fn an_event_says_what_it_is_about() {
+        let expected: Value =
+            serde_json::from_str(include_str!("../tests/data/detail-events.json")).unwrap();
+        let card = |row: Option<&str>, item: Option<&str>, column, slot| About::Card {
+            row: row.map(str::to_owned),
+            item: item.map(str::to_owned),
+            column,
+            slot,
+        };
+        let events = [
+            (
+                "card",
+                card(Some("episodes"), Some("e7"), 6, 1),
+                "Episode 7",
+            ),
+            ("facts", card(None, None, 0, 0), "Details"),
+            ("action", About::Action("play"), "Resume"),
+            ("tab", About::Tab(3), "Season 3, 8 episodes"),
+            ("synopsis", About::Synopsis, "A text."),
+            ("button", About::Nothing, "Retry"),
+        ];
+        assert_eq!(expected.as_object().unwrap().len(), events.len());
+        for (event, about, name) in events {
+            let subject = Subject {
+                first: 0,
+                second: 0,
+                about,
+                name: name.into(),
+            };
+            let text: Value = serde_json::from_str(&event_text(&subject)).unwrap();
+            assert_eq!(text, expected[event], "{event}");
+        }
+    }
+
+    #[test]
+    fn an_id_with_a_control_character_survives_the_text() {
+        // The Explore all card's id has one, so that no title's can equal it.
+        let subject = Subject {
+            first: 0,
+            second: 0,
+            about: About::Card {
+                row: None,
+                item: Some("\0all".into()),
+                column: 0,
+                slot: 0,
+            },
+            name: String::new(),
+        };
+        let text: Value = serde_json::from_str(&event_text(&subject)).unwrap();
+        assert_eq!(text["item"], "\0all");
+    }
 
     #[test]
     fn a_section_reads_every_member_and_needs_only_a_title() {
@@ -155,6 +228,9 @@ mod tests {
         let tab = season_tab(&json).unwrap();
         assert_eq!((tab.count.as_str(), tab.watched), ("4 left", 0.5));
         assert_eq!(tab.accessible_name(), "Season 11, 4 episodes left");
+        assert_eq!(tab.number, None);
+        let numbered = season_tab(&json!({"name": "Specials", "number": 0})).unwrap();
+        assert_eq!(numbered.number, Some(0));
         // An older host, and a season without a count.
         let old = season_tab(&json!({"name": "Season 1", "count": "4 left"})).unwrap();
         assert_eq!(old.accessible_name(), "Season 1, 4 left");

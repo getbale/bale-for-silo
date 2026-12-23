@@ -1,0 +1,8 @@
+{
+  "card": { "row": "episodes", "item": "e7", "column": 6, "slot": 1, "name": "Episode 7" },
+  "facts": { "row": null, "item": null, "column": 0, "slot": 0, "name": "Details" },
+  "action": { "action": "play", "name": "Resume" },
+  "tab": { "tab": 3, "name": "Season 3, 8 episodes" },
+  "synopsis": { "synopsis": true, "name": "A text." },
+  "button": { "name": "Retry" }
+}

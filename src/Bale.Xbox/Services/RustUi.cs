@@ -11,7 +11,7 @@ namespace Bale.Xbox.Services;
 /// </summary>
 internal sealed unsafe partial class RustUi : IDisposable
 {
-    internal const uint ExpectedAbi = 60;
+    internal const uint ExpectedAbi = 61;
     private const string Library = "bale_ui.dll";
 
     /// <summary>What became of a key (the DLL's Reply).</summary>
@@ -151,7 +151,7 @@ internal sealed unsafe partial class RustUi : IDisposable
     private ulong _handle;
     private Action<GridEventKind, int, int, string>? _events;
     private Action<LandingEventKind, int, int, string>? _landingEvents;
-    private Action<DetailEventKind, int, int, string>? _detailEvents;
+    private Action<DetailEventKind, int, int, string, RustDetailSubject>? _detailEvents;
     private Action<SettingsEventKind, int, int, string>? _settingsEvents;
     private Action<ProfilesEventKind, int, int, string>? _profilesEvents;
     private Action<SignInEventKind, int, int, string>? _signInEvents;
@@ -215,7 +215,7 @@ internal sealed unsafe partial class RustUi : IDisposable
     /// a call to the DLL. Null (and logged) when it can't.
     /// </summary>
     internal static RustUi? OpenDetail(Windows.UI.Composition.Compositor compositor, Windows.UI.Composition.ContainerVisual container,
-        float width, float height, float scale, Action<DetailEventKind, int, int, string> events)
+        float width, float height, float scale, Action<DetailEventKind, int, int, string, RustDetailSubject> events)
     {
         var page = OpenPage(PageKind.Detail, compositor, container, width, height, scale, null);
         if (page is not null) page._detailEvents = events;
@@ -1039,7 +1039,9 @@ internal sealed unsafe partial class RustUi : IDisposable
         try
         {
             var value = length == 0 ? string.Empty : Encoding.UTF8.GetString(text, checked((int)length));
-            Current?._detailEvents?.Invoke((DetailEventKind)kind, first, second, value);
+            var what = (DetailEventKind)kind;
+            var subject = what is DetailEventKind.Card or DetailEventKind.Focus ? RustDetailSubject.Read(value) : RustDetailSubject.None;
+            Current?._detailEvents?.Invoke(what, first, second, value, subject);
         }
         catch (Exception ex)
         {

@@ -39,6 +39,7 @@ use super::text::{Font, Text};
 use crate::card::BadgeStyle;
 use crate::card_art::CardArtLook;
 use crate::detail::{Detail, Move, Section as ModelSection, Zone, without_content};
+use crate::detail_event::Subject;
 pub use crate::detail_page::{
     ActionItem, ActionKind, SeasonTab, Section, SectionCard, SectionShape, lead,
 };
@@ -71,22 +72,13 @@ pub enum Event {
     /// An action was chosen (its index and kind).
     Action { index: usize, kind: &'static str },
     /// A card was chosen.
-    Card {
-        section: usize,
-        column: usize,
-        id: String,
-    },
+    Card(Subject),
     /// Select on the synopsis: the host opens its reader (PM-Movie-2).
     Synopsis,
     /// The pictures wanted now, nearest first.
     WantPictures(Vec<String>),
-    /// Focus moved: `first` -2 the synopsis, -1 action `second`, -3 the state's button, -4 season tab `second`, -5
-    /// nothing on the page takes focus (the host's back bar does), else card (first, second).
-    Focus {
-        first: i32,
-        second: i32,
-        name: String,
-    },
+    /// Focus moved.
+    Focus(Subject),
     /// The error's button.
     Button,
 }
@@ -395,20 +387,10 @@ impl DetailView {
                 }
             }
             Move::Card(section, column) => {
-                if let Some(card) = self
-                    .page
-                    .sections
-                    .get(section)
-                    .and_then(|s| s.cards.get(column))
-                {
-                    let id = card.id.clone();
+                if let Some(card) = self.focused().filter(Subject::is_card) {
                     log::write(&format!("detail selected {section}/{column}"));
                     self.pulse(section, column)?;
-                    self.send(Event::Card {
-                        section,
-                        column,
-                        id,
-                    });
+                    self.send(Event::Card(card));
                 }
             }
             _ => {}
@@ -1209,44 +1191,28 @@ impl DetailView {
             self.wanted = wanted.clone();
             self.send(Event::WantPictures(wanted));
         }
-        let (focus, name) = match (&self.state, self.model.zone()) {
-            (State::Error { button, .. }, _) => ((-3, 0), button.clone()),
-            (State::Loading, _) => return,
-            (State::Content, Zone::Synopsis) => ((-2, 0), self.page.hero.synopsis.clone()),
-            (State::Content, Zone::Actions) if self.model.actions() > 0 => {
-                let index = self.model.action() + lead(&self.page.actions);
-                let name = self
-                    .page
-                    .actions
-                    .get(index)
-                    .map(|a| a.label.clone())
-                    .unwrap_or_default();
-                ((-1, index as i32), name)
-            }
-            (State::Content, Zone::Tabs) => match self.model.tab() {
-                Some((s, t)) => match self.page.sections[s].tabs.get(t) {
-                    Some(tab) => ((-4, t as i32), tab.accessible_name()),
-                    None => return,
-                },
-                None => return,
-            },
-            (State::Content, Zone::Sections) => match self.model.card() {
-                Some((s, c)) => {
-                    let name = self.page.sections[s].stop_name(c).to_owned();
-                    ((s as i32, c as i32), name)
-                }
-                None => return,
-            },
-            // Nothing on the page takes focus (a status pill alone, no synopsis, no rail): the host's back bar.
-            (State::Content, Zone::Actions) => ((-5, 0), String::new()),
+        let Some(subject) = self.focused() else {
+            return;
         };
-        if self.told != Some(focus) {
-            self.told = Some(focus);
-            self.send(Event::Focus {
-                first: focus.0,
-                second: focus.1,
-                name,
-            });
+        let place = (subject.first, subject.second);
+        if self.told != Some(place) {
+            self.told = Some(place);
+            self.send(Event::Focus(subject));
+        }
+    }
+
+    /// What has focus, for the host: nothing while the page loads.
+    fn focused(&self) -> Option<Subject> {
+        let page = &self.page;
+        match &self.state {
+            State::Error { button, .. } => Some(Subject::button(button)),
+            State::Loading => None,
+            State::Content => Subject::focused(
+                &self.model,
+                &page.hero.synopsis,
+                &page.actions,
+                &page.sections,
+            ),
         }
     }
 

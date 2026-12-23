@@ -230,6 +230,8 @@ pub struct SectionCard {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct SeasonTab {
     pub name: String,
+    /// The season's number, by which events name the tab; without one, its index.
+    pub number: Option<i64>,
     pub count: String,
     pub accessible_count: String,
     pub watched: f32,
