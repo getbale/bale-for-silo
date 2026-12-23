@@ -1893,7 +1893,7 @@ The lifecycle audit found these ownership paths (code evidence, not a console he
 `App.EnteredBackground` and `App.Suspending` take deferrals, release decoded UI sources/surfaces,
 shut down an on-screen player using the same idempotent path as `PlayerPage.OnSuspending`, then
 retire idle native resources (UI release precedes Trim; see `docs/ui-memory.md`). A quick foreground
-return suppresses stale app-wide cleanup. Return to a stopped player shows Retry, as suspend already did; Retry reopens from the final source position. The
+return suppresses stale app-wide cleanup. A return to the app closes the stopped player to the page it was opened from (behavior-spec PL-8, 2026-12-23; before, it showed Retry). The
 existing post-close GC pass remains a backstop for unreachable WinRT wrappers, not a substitute
 for native Close/Trim. See Microsoft's [suspend guidance](https://learn.microsoft.com/en-us/windows/uwp/gaming/how-to-suspend-an-app-directx-and-cpp)
 and [Trim ordering](https://learn.microsoft.com/en-us/windows/win32/api/dxgi1_3/nf-dxgi1_3-idxgidevice3-trim).
@@ -1920,7 +1920,7 @@ Console verification (parent; no console test performed by the implementation ag
    Repeat several playback/Back cycles: Detail memory must not accumulate.
 4. Repeat with native MP4/HLS, AV1 8-bit and 10-bit (HDR where available), text subtitles,
    embedded bitmap subtitles and windowed PGS. Check seek/reanchor, Back, replay and background
-   while playing; foreground Retry must recreate playback/subtitles correctly. During 30 s of
+   while playing; Resume after the return must recreate playback/subtitles correctly. During 30 s of
    uninterrupted visible playback the idle-release/trim counters must not advance. Foreground
    browsing and artwork/focus navigation should retain their usual responsiveness.
 

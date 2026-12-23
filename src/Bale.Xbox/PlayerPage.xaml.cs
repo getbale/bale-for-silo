@@ -928,9 +928,11 @@ public sealed partial class PlayerPage : Page, IBackHandler
         finally { deferral.Complete(); }
     }
 
-    // EnteredBackground and Suspending share the same idempotent shutdown. No resume auto-play.
+    /// <summary>Leaving the app ends the viewing (behavior-spec PL-8). EnteredBackground and Suspending share this shutdown.</summary>
     internal Task SuspendPlaybackAsync()
     {
+        // What was played is known only until the session has stopped.
+        if (!_suspended && !_leaving) RecordSeriesReturn();
         _suspended = true;
         return ShutdownAsync();
     }
@@ -938,21 +940,21 @@ public sealed partial class PlayerPage : Page, IBackHandler
     private async void OnResuming(object? sender, object e)
         => await RestoreAfterBackgroundAsync();
 
+    /// <summary>
+    /// The viewer is back in the app: the player closes to the page it was opened from, as on Apple TV
+    /// (PlayerViewModel.swift closeForBackground) and Android TV (behavior-spec PL-8).
+    /// </summary>
     internal async Task RestoreAfterBackgroundAsync()
     {
         try
         {
             if (!_suspended) return;
             if (_shutdown is { } shutdown) await shutdown;
-            if (!_suspended || _leaving || Application.Current is App { IsInBackground: true }
-                || !ReferenceEquals(Frame?.Content, this)) return;
-            _suspended = false;
-            _active = true;
-            _shutdown = null;
-            _timer.Start();
-            // Suspension stops the session, rather than playing unexpectedly on resume. Retry
-            // starts a fresh attempt from the final source position (OnRetryClick).
-            await ShowErrorAsync(PlaybackMessages.PlaybackFailed);
+            if (_leaving || Application.Current is App { IsInBackground: true }
+                || Frame is not { CanGoBack: true } frame || !ReferenceEquals(frame.Content, this)) return;
+            _leaving = true;
+            Log.Info("player: closed after the app was left");
+            frame.GoBack();
         }
         catch (Exception ex) { LogFailure("resume", ex); }
     }

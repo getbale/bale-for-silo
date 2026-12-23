@@ -342,7 +342,7 @@ Items from the upstream reviews in `docs/upstream-log.md` (Open items there has 
 - [ ] PGS after a seek: windowed PGS may now start before the asked position so the current subtitle shows; check a PGS seek (Bale sends `windowed=1`, `PgsSubtitleRange.cs`) on the console. Server `1e809a871` (review 2026-12-22)
 - [ ] Transcode throttle: the server now stops a transcode right at its throttle limit and resumes once the gap closes by a tenth; check a long pause, resume and a seek back on a transcode (`hls.rs`). Server `3fd7c91a8` (review 2026-12-23)
 - [ ] Watchlist and Favorites leave out a title whose missing file a library's removal grace holds (reads by id still show it); check Bale's rows with such a title. Server `a37b8fef4` (review 2026-12-23)
-- [ ] A quick trip to the Xbox Home (Guide) during playback: Android TV now plays the film on after a quick trip to Home unless the viewer paused it; Bale stops the player on suspend and offers Retry (`App.xaml.cs`). Check what a Guide or Home press and return does on the console, then decide. Android `98a68af9f` (review 2026-12-23)
+- [x] A quick trip to the Xbox Home (Guide) during playback: Android TV now plays the film on after a quick trip to Home unless the viewer paused it. Android `98a68af9f` (review 2026-12-23). Checked on the console the same day: the Guide over a film changes nothing, but Home suspends Bale at once, and a return ended on "Playback failed" with Retry. The player now closes to the page it was opened from, as on tvOS (`eafce165`) and on Android TV once the app is gone (behavior-spec PL-8)
 
 ### Held (2026-11-18 onward)
 

@@ -213,6 +213,8 @@ public sealed partial class PlayerPage
             // The next episode starts on the subtitle its Detail page would show for Auto (the series' saved choice,
             // then the profile's settings): a start without a subtitle index means Off.
             var selection = await NextEpisodeSelectionAsync(attempt, detail);
+            // The viewer left the app meanwhile: nothing plays by itself on a return (PL-8).
+            if (_suspended) return;
             _leaving = true;
             HideUpNext();
             await ShutdownAsync();

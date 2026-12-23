@@ -699,8 +699,8 @@ teardown policy and its switch are unchanged.
   Home's existing playback prefetch and quiet return refresh still apply, including identity-first focus when a
   progress row moves. Detail's existing playback/series/track return rules still choose the played/next episode.
 - A replacement PlayerPage for auto-play/next episode keeps the gate closed. Pause, seek, retry, replan, an error screen,
-  background and suspend never rebuild menus. LeavingBackground to the stopped player's Retry screen keeps them torn
-  down; Back from Retry uses the same return path. Background-only menu residency behavior is unchanged.
+  background and suspend never rebuild menus. LeavingBackground closes a stopped player (behavior-spec PL-8), which
+  uses the same return path as Back. Background-only menu residency behavior is unchanged.
 - The artwork disk cache is unchanged (512 MB cap / 400 MB trim target). Returns decode from it; no disk data is cleared.
   The existing playback-start collection wait runs after teardown to reclaim abandoned XAML/WinRT wrappers before
   decoder allocations. No periodic foreground GC, new cache limit or player-buffer allocation is added; the change
@@ -745,8 +745,8 @@ play starts; read `mem` **25 s into playback** (well after the console's 10–15
    Capture focus/screenshots and timings from `navlog`; exercise a library Recommended root and For You too.
 4. Next episode/auto-play: sample `mem` before/after advancing. Detached totals stay unchanged, rebuilt totals stay zero.
    Back only then rebuilds the menus and follows the existing series playback return landing.
-5. Background/suspend during playback → resume: Retry shows with both trees still dropped, no rebuilt-counter change,
-   resident underlying art zero. Back from Retry restores Detail, then Home, with focus/scroll intact.
+5. Background/suspend during playback → resume: the player closes to Detail (behavior-spec PL-8), rebuilt like after
+   Back; Back then restores Home, with focus/scroll intact.
 6. **A/B control:** repeat A and B with `reentry playback-teardown=off` before play; the earlier memory gap should return
    and playback tree counters stay zero. Fresh launch/reset returns production defaults. Do one ordinary Home → Detail
    → Back and Home → Settings → Back without playback: no playback tree-counter changes; Home tree counters now increase
