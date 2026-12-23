@@ -58,8 +58,11 @@ impl TitlePage {
     ) {
         self.is_away = false;
         if self.title().is_none() {
-            // Its reads go on, or start again after a failure.
+            // Its reads go on, or start again after a failure; also when what they bring may be from before a change.
             self.opened.retry();
+            if has_changed {
+                self.reads.drop_watched();
+            }
             steps.push(Step::State {
                 loading: Some(self.loading),
                 error: None,

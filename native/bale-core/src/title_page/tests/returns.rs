@@ -94,6 +94,19 @@ fn a_return_before_the_title_is_here_shows_the_loading_shape_again() {
 }
 
 #[test]
+fn a_return_after_a_change_reads_a_title_that_is_still_to_come_again() {
+    let mut page = Driven::new(Server::series(&[2]));
+    page.open("s", "series");
+    page.leave_and_return(true, Value::Null);
+    // The first answer may be from before the change: it counts for nothing.
+    assert_eq!(page.asked(), names(&["title s", "title s"]));
+    page.answer_at(0);
+    assert_eq!(page.ask("debug", json!({}))["state"], "loading");
+    page.answer_all();
+    assert_eq!(page.play(), "Play S01E02");
+}
+
+#[test]
 fn what_failed_is_read_again_on_a_return() {
     let mut server = Server::series(&[2, 2]);
     let reads = ["art", "similar", "episodes 2", "title 1.2"];
