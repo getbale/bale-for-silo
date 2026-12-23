@@ -4,7 +4,7 @@
 //! A [`Page`] never changes: an edit makes a new one that shares the untouched cards.
 
 pub mod address;
-mod artwork;
+pub mod artwork;
 mod badges;
 pub mod card;
 pub mod collections;
@@ -17,17 +17,13 @@ mod hero;
 pub mod landing;
 mod landing_json;
 mod metadata;
-#[allow(dead_code)]
-mod play_episode;
+pub mod play_episode;
 mod ratings;
 pub mod rows;
 pub mod shelves;
-// What draws and opens them, the page's object, comes next.
-#[allow(dead_code)]
-mod synopsis_reader;
+pub mod synopsis_reader;
 pub mod title;
-#[allow(dead_code, unused_imports)]
-mod title_json;
+pub mod title_json;
 pub mod wire;
 
 use std::sync::Arc;
@@ -137,14 +133,14 @@ fn in_page(name: &str) -> impl Fn(String) -> String {
 }
 
 /// Reads an argument C# wrote. serde_json's messages quote unexpected input, so only the place is reported.
-fn argument<T: DeserializeOwned>(name: &str, input: &[u8]) -> Result<T, String> {
+pub(crate) fn argument<T: DeserializeOwned>(name: &str, input: &[u8]) -> Result<T, String> {
     serde_json::from_slice(input).map_err(|error| {
         let (line, column) = (error.line(), error.column());
         format!("{name}: argument is not valid JSON for this call (line {line}, column {column})")
     })
 }
 
-fn answer<I: DeserializeOwned, O: Serialize>(
+pub(crate) fn answer<I: DeserializeOwned, O: Serialize>(
     name: &str,
     input: &[u8],
     question: impl FnOnce(I) -> O,

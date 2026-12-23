@@ -123,6 +123,9 @@ pub mod subtitles;
 pub(crate) mod test_http;
 pub mod throughput;
 mod title_calls;
+// Its exports come next.
+#[allow(dead_code)]
+mod title_page;
 pub mod tone_map;
 pub mod track_preferences;
 pub mod version_notice;

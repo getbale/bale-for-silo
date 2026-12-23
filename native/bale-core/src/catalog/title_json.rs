@@ -16,7 +16,10 @@ use super::title::Title;
 use crate::card_overlay::CardOverlayPreferencesData;
 
 use actions::{Action, actions};
-pub use sections::{CollectionsSection, EpisodesSection, Section, SectionKind, Sections};
+pub use sections::{
+    CollectionsSection, EXPLORE_COLLECTION_KEY, EpisodesSection, Section, SectionKind, Sections,
+    cast_key,
+};
 
 /// What a drawing depends on besides the page.
 #[derive(Deserialize)]

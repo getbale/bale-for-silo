@@ -1,6 +1,7 @@
 //! The sections of a title's page (`RustDetailItems.Supporting` and `Episodes`). Each is known by its kind: a late one goes
 //! between others.
 
+use std::borrow::Cow;
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
@@ -11,7 +12,7 @@ use crate::catalog::card::Card;
 use crate::catalog::episodes::{Episode, RailArt, Season, Tab};
 use crate::catalog::grid_json::Face;
 use crate::catalog::title::Title;
-use crate::catalog::title::credits::DetailFact;
+use crate::catalog::title::credits::{CastMember, DetailFact};
 
 /// `ItemCollectionsRow.ExploreAllKey`: no content id has a NUL.
 pub const EXPLORE_COLLECTION_KEY: &str = "\0collections-explore-all";
@@ -28,6 +29,21 @@ pub enum SectionKind {
     Collections,
     Related,
     Details,
+}
+
+impl SectionKind {
+    /// Its place on the page: a series has its collections after the cast, every other title after the trailers.
+    pub fn order(self, is_series: bool) -> usize {
+        match self {
+            Self::Episodes => 0,
+            Self::Cast => 1,
+            Self::Collections if is_series => 2,
+            Self::Trailers => 3,
+            Self::Collections => 4,
+            Self::Related => 5,
+            Self::Details => 6,
+        }
+    }
 }
 
 #[derive(Serialize)]
@@ -47,7 +63,7 @@ pub struct Section<'a> {
     tabs: Vec<SeasonTab<'a>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     selected: Option<usize>,
-    /// The card the row rests on, and once the visible slot it is put in.
+    /// The card the row rests on, and once the visible slot it is put in. The page's focus sets both.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub remember: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -116,8 +132,6 @@ pub struct EpisodesSection<'a> {
     /// Each with its season's tab.
     pub run: Vec<(usize, &'a Episode)>,
     pub art: &'a WideArtRules,
-    pub remember: Option<usize>,
-    pub remember_slot: Option<usize>,
     /// Placeholders before and after the cards.
     pub skeletons: (usize, usize),
     pub loading: bool,
@@ -132,8 +146,7 @@ pub struct CollectionsSection<'a> {
 }
 
 impl<'a> Sections<'a> {
-    /// In the page's order, without the empty ones: a series has its collections after the cast, every other title after the
-    /// trailers.
+    /// In the page's order, without the empty ones.
     pub fn shown(self, title: &'a Title, badges: impl Fn(&Card) -> Vec<Badge>) -> Vec<Section<'a>> {
         let mut sections: Vec<Section> = Vec::new();
         sections.extend(self.episodes.map(|rail| Section::episodes(rail, title)));
@@ -146,26 +159,22 @@ impl<'a> Sections<'a> {
                 });
                 cards.collect()
             };
-            let collections = self.collections.map(|row| {
+            sections.extend([Section::cast(title), Section::trailers(title)]);
+            sections.extend(self.collections.map(|row| {
                 let mut cards: Vec<SectionCard> = posters(row.cards);
                 cards.extend(row.is_preview.then(SectionCard::explore_all));
                 Section::new(SectionKind::Collections, row.title, "poster", cards)
-            });
-            let (cast, trailers) = (Section::cast(title), Section::trailers(title));
-            let (first, related) = if title.is_series() {
-                let first = [Some(cast), collections, Some(trailers)];
-                (first, "Recommended Series")
+            }));
+            let related = if title.is_series() {
+                "Recommended Series"
             } else {
-                let first = [Some(cast), Some(trailers), collections];
-                (first, "Related Movies")
+                "Related Movies"
             };
-            sections.extend(first.into_iter().flatten());
-            let similar = posters(self.similar);
             sections.push(Section::new(
                 SectionKind::Related,
                 related,
                 "poster",
-                similar,
+                posters(self.similar),
             ));
             sections.push(Section {
                 facts: Some(&title.details),
@@ -173,7 +182,16 @@ impl<'a> Sections<'a> {
             });
         }
         sections.retain(Section::is_shown);
+        sections.sort_by_key(|section| section.kind.order(title.is_series()));
         sections
+    }
+}
+
+/// What names a cast member's card: the person, or a place in the cast when the server doesn't say who it is.
+pub fn cast_key(index: usize, member: &CastMember) -> Cow<'_, str> {
+    match &member.person_id {
+        Some(id) => id.into(),
+        None => format!("cast:{index}").into(),
     }
 }
 
@@ -207,13 +225,9 @@ impl<'a> Section<'a> {
         let members = title.cast.iter().take(CAST_SHOWN).enumerate();
         let cards = members.map(|(index, member)| {
             let photo = member.photo_url.as_ref().map(|photo| photo.key());
-            let face = match &member.person_id {
-                Some(id) => Face::plain(id, &member.name, photo),
-                None => Face::plain(format!("cast:{index}"), &member.name, photo),
-            };
             SectionCard {
                 role: Some(member.role.as_deref().unwrap_or_default()),
-                ..SectionCard::from(face)
+                ..SectionCard::from(Face::plain(cast_key(index, member), &member.name, photo))
             }
         });
         Self::new(SectionKind::Cast, "Cast & Crew", "cast", cards.collect()).counted()
@@ -243,8 +257,6 @@ impl<'a> Section<'a> {
         Self {
             selected: (!rail.seasons.is_empty()).then_some(rail.selected),
             tabs: tabs.collect(),
-            remember: rail.remember,
-            remember_slot: rail.remember_slot,
             skeletons_before: rail.skeletons.0,
             skeletons_after: rail.skeletons.1,
             loading: rail.loading,
@@ -284,11 +296,6 @@ impl<'a> Section<'a> {
             Some(card) if is_it(card) => Some(old),
             _ => self.cards.iter().position(is_it),
         }
-    }
-
-    /// The tab of the card at `column`; only an episode has one.
-    pub fn tab_of(&self, column: usize) -> Option<usize> {
-        self.cards.get(column)?.season
     }
 }
 

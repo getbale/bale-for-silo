@@ -34,6 +34,17 @@ pub struct LayoutPlatform {
     pub step: f64,
 }
 
+impl LayoutPlatform {
+    /// `LayoutPlatform.Xbox` in C#.
+    pub const XBOX: Self = Self {
+        width: 960.0,
+        height: 540.0,
+        safe_side: 48.0,
+        safe_top: 27.0,
+        step: 0.5,
+    };
+}
+
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct LayoutText {
@@ -853,13 +864,7 @@ pub fn compute(platform: LayoutPlatform) -> Result<LayoutTokensTable, LayoutErro
 mod tests {
     use super::*;
 
-    const XBOX: LayoutPlatform = LayoutPlatform {
-        width: 960.0,
-        height: 540.0,
-        safe_side: 48.0,
-        safe_top: 27.0,
-        step: 0.5,
-    };
+    const XBOX: LayoutPlatform = LayoutPlatform::XBOX;
 
     const TVOS: LayoutPlatform = LayoutPlatform {
         width: 1920.0,

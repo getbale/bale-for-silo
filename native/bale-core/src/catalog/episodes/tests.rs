@@ -34,7 +34,7 @@ fn a_series_opens_on_its_play_targets_season_and_never_on_specials_by_itself() {
             .collect();
         seasons_of(json!({ "items": items }))
     };
-    let opening = |all: &[i64], target| opening_season(&numbers(all), target);
+    let opening = |all: &[i64], target| opening_season(numbers(all).iter(), target);
     assert_eq!(opening(&[0, 1, 2], Some(2)), Some(2));
     assert_eq!(opening(&[0, 1, 2], Some(0)), Some(1));
     assert_eq!(opening(&[0, 1, 2], Some(9)), Some(1));

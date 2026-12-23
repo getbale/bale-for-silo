@@ -1,9 +1,6 @@
 //! A series' seasons and their episodes as its page and the player know them (`SeasonChoice`, `EpisodeCard`), and the
 //! rules of a season: which one opens, which of its episodes is suggested, what an episode is called and shows.
 
-// The rules wait for the title page's drawing and its object, which come next.
-#![allow(dead_code)]
-
 use std::sync::Arc;
 
 use serde::Serialize;
@@ -105,14 +102,17 @@ fn is_played(watched: Option<&wire::WatchRollup>) -> bool {
 
 /// The season a series opens on by itself: its play target's, else the first; Specials only when it has nothing else
 /// (PM-Series-2). None without seasons.
-pub fn opening_season(seasons: &[Season], play_season: Option<i64>) -> Option<usize> {
+pub fn opening_season<'a>(
+    seasons: impl Iterator<Item = &'a Season> + Clone,
+    play_season: Option<i64>,
+) -> Option<usize> {
     let numbered = |wanted: &dyn Fn(&Season) -> bool| {
-        let mut seasons = seasons.iter();
+        let mut seasons = seasons.clone();
         seasons.position(|season| !season.is_specials && wanted(season))
     };
     numbered(&|season| Some(season.number) == play_season)
         .or_else(|| numbered(&|_| true))
-        .or((!seasons.is_empty()).then_some(0))
+        .or_else(|| seasons.clone().next().map(|_| 0))
 }
 
 /// Serializes as C# reads it (`EpisodeCard`).

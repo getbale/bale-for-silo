@@ -301,8 +301,6 @@ fn the_episodes_say_whether_they_are_loading_or_there_are_none() {
         selected: 0,
         run: Vec::new(),
         art: &ART,
-        remember: None,
-        remember_slot: None,
         skeletons: (0, 0),
         loading: false,
         empty: false,
@@ -326,15 +324,11 @@ fn the_episodes_say_whether_they_are_loading_or_there_are_none() {
     let rows = episode_rows(json!([{ "content_id": "e", "episode_number": 1, "title": "Pilot" }]));
     let shown = EpisodesSection {
         run: vec![(0, &rows[0])],
-        remember: Some(0),
         skeletons: (0, 2),
         ..rail(vec![&seasons[0]])
     };
     let shown = section(shown);
     assert_eq!(shown["cards"][0]["title"], json!("1  Pilot"));
     assert_eq!(shown["cards"][0]["season"], json!(0));
-    assert_eq!(
-        (&shown["remember"], &shown["skeletons_after"]),
-        (&json!(0), &json!(2))
-    );
+    assert_eq!(shown["skeletons_after"], json!(2));
 }
