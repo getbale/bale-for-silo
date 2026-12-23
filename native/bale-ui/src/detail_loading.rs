@@ -2,8 +2,10 @@
 //! loading, and the episodes of a title whose seasons aren't known. Every placeholder is where the page draws what
 //! replaces it, rounded to pixels the same way, so that nothing moves when that comes.
 
-use crate::detail_rows::{card_left, tab_height};
+use crate::detail_page::{Section, SectionShape};
+use crate::detail_rows::{card_left, rail_height, tab_height};
 use crate::layout::{Layout, Slots};
+use crate::trueline::{CardParts, Item, Rect, Screen, push_card};
 
 /// What a loading page expects under its action row, when the host knows.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -165,6 +167,86 @@ pub fn episodes(layout: &Layout, scale: f32) -> Vec<Placeholder> {
     std::iter::once(pill).chain(cards).collect()
 }
 
+/// The skeleton as a Trueline screen of `size` epx: its lines, its buttons and the row `shape` expects.
+pub fn skeleton_screen(
+    layout: &Layout,
+    scale: f32,
+    size: (f32, f32),
+    shape: LoadingShape,
+) -> Screen {
+    let name = format!("Rust detail, loading ({})", shape.name());
+    let mut screen = Screen::new(name, layout, size, true);
+    let row = match shape {
+        LoadingShape::Movie => Some(SectionShape::Cast),
+        LoadingShape::Series => Some(SectionShape::Wide),
+        LoadingShape::Nothing => None,
+    };
+    if let Some(shape) = row {
+        let section = Section {
+            shape,
+            awaited: shape == SectionShape::Wide,
+            ..Section::default()
+        };
+        let height = rail_height(layout, &section);
+        let place = Rect::new(0.0, layout.first_row_line, size.0, height);
+        screen.push(Item::new("row0", "row", "section 1, loading", place));
+    }
+    let places = skeleton(layout, scale, shape);
+    push_placeholders(&mut screen, "row0", &places, scale, 0.0);
+    screen
+}
+
+/// Adds `places` to a Trueline screen, `y` epx further down; `row`: the item of the row that the tab, the cards and the
+/// photos are in.
+pub fn push_placeholders(
+    screen: &mut Screen,
+    row: &str,
+    places: &[Placeholder],
+    scale: f32,
+    y: f32,
+) {
+    for (at, place) in places.iter().enumerate() {
+        let before = places[..at].iter();
+        let k = before.filter(|p| p.stands == place.stands).count();
+        let rect = Rect::from_px(place.rect, scale, (0.0, y));
+        let item = |id: &str, kind, name| Item::new(format!("{id}{k}"), kind, name, rect);
+        let in_row = |id: &str, kind, name| {
+            let item = item(&format!("{row}-{id}"), kind, name);
+            item.with("in", row)
+        };
+        match place.stands {
+            Stands::Text => {
+                let line = item("loading-line", "placeholder", "loading line");
+                screen.push(line.with("edge", "left"));
+            }
+            Stands::Action => {
+                let button = item("loading-action", "button", "loading action");
+                let button = button.with("spaced", "actions");
+                screen.push(match k {
+                    0 => button.with("edge", "left"),
+                    _ => button,
+                });
+            }
+            Stands::Tab => {
+                let tab = in_row("loading-tab", "pill", "loading tab");
+                screen.push(tab.with("edge", "left"));
+            }
+            Stands::Photo => {
+                let photo = in_row("loading-photo", "mark", "loading photo");
+                screen.push(photo.with("spaced", "cast photos"));
+            }
+            Stands::Episode => {
+                let parts = CardParts {
+                    art: rect,
+                    corner: place.radius / scale,
+                    ..CardParts::default()
+                };
+                push_card(screen, &format!("{row}-loading-card{k}"), row, &parts);
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -266,6 +348,50 @@ mod tests {
             };
             let cards: Vec<_> = (0..layout.wide.count).map(card).collect();
             assert_eq!(standing(&waiting, Stands::Episode), cards);
+        }
+    }
+
+    #[test]
+    fn trueline_gets_the_skeleton_of_every_shape_as_the_page_it_stands_for() {
+        let layout = Layout::new(XBOX);
+        let size = (XBOX.width, XBOX.height);
+        let screen = |shape| skeleton_screen(&layout, 2.0, size, shape);
+        let ids = |shape| -> Vec<String> {
+            let items = screen(shape).items.into_iter();
+            items.map(|item| item.id).collect()
+        };
+        let numbered = |id: &str, count: usize| -> Vec<String> {
+            (0..count).map(|k| format!("{id}{k}")).collect()
+        };
+        let info = [numbered("loading-line", 5), numbered("loading-action", 4)].concat();
+        assert_eq!(ids(LoadingShape::Nothing), info);
+        let row = vec!["row0".to_owned()];
+        // The sixth line is the heading's.
+        let cast = [
+            vec!["loading-line5".to_owned()],
+            numbered("row0-loading-photo", 8),
+        ]
+        .concat();
+        assert_eq!(
+            ids(LoadingShape::Movie),
+            [row.clone(), info.clone(), cast].concat()
+        );
+        let episodes = [
+            numbered("row0-loading-tab", 1),
+            numbered("row0-loading-card", 4),
+        ]
+        .concat();
+        assert_eq!(ids(LoadingShape::Series), [row, info, episodes].concat());
+
+        // In epx, with the relations of a season tab and of the cards of a row.
+        let json = screen(LoadingShape::Series).to_json();
+        for part in [
+            r#""name":"Rust detail, loading (series)""#,
+            r#"{"id":"row0","kind":"row","name":"section 1, loading","x":0,"y":314.5,"w":960,"h":181}"#,
+            r#"{"id":"row0-loading-tab0","kind":"pill","name":"loading tab","x":54,"y":314.5,"w":84,"h":28,"in":"row0","edge":"left"}"#,
+            r#"{"id":"row0-loading-card3","kind":"card","name":"card","x":705,"y":358.5,"w":201,"h":113,"in":"row0","alike":"cards of row0","corner":"#,
+        ] {
+            assert!(json.contains(part), "{part} missing from {json}");
         }
     }
 

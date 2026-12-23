@@ -42,7 +42,7 @@ use crate::card::BadgeStyle;
 use crate::card_art::CardArtLook;
 use crate::detail::{Detail, Move, Zone, without_content};
 use crate::detail_event::Subject;
-use crate::detail_loading::{LoadingShape, episodes, skeleton};
+use crate::detail_loading::{LoadingShape, episodes, push_placeholders, skeleton, skeleton_screen};
 pub use crate::detail_page::{
     ActionItem, ActionKind, SeasonTab, Section, SectionCard, SectionShape, lead,
 };
@@ -106,6 +106,11 @@ enum Target {
 #[derive(Clone, Debug)]
 pub struct Where {
     pub state: String,
+    /// What the skeleton expects, while there is one.
+    pub loading_shape: Option<&'static str>,
+    /// The section that waits for its episodes, and the one that says it has none.
+    pub loading_section: Option<usize>,
+    pub empty_section: Option<usize>,
     pub zone: String,
     pub action: usize,
     pub section: usize,
@@ -571,6 +576,7 @@ impl DetailView {
                 .flat_map(|s| s.views.values())
                 .flat_map(|v| v.cards.values())
         };
+        let section = |is: fn(&Section) -> bool| self.page.sections.iter().position(is);
         Where {
             state: match self.state {
                 State::Loading(_) => "loading",
@@ -578,6 +584,12 @@ impl DetailView {
                 State::Error { .. } => "error",
             }
             .to_owned(),
+            loading_shape: match self.state {
+                State::Loading(shape) => Some(shape.name()),
+                _ => None,
+            },
+            loading_section: section(|s| s.awaited),
+            empty_section: section(|s| s.empty.is_some()),
             zone: format!("{:?}", self.model.zone()).to_lowercase(),
             action: self.model.action() + lead(&self.page.actions),
             section: self.model.row(),
@@ -1428,6 +1440,9 @@ impl DetailView {
         let scene = self.scene.as_ref()?;
         let (layout, scale) = (&scene.layout, scene.scale);
         let size = (self.window.0 / scale, self.window.1 / scale);
+        if let State::Loading(shape) = self.state {
+            return Some(skeleton_screen(layout, scale, size, shape).to_json());
+        }
         let mut screen = Screen::new("Rust detail", layout, size, true);
         let scroll = self.model.offset();
         let at = |px: [f32; 4]| Rect::from_px(px, scale, (0.0, -scroll));
@@ -1479,12 +1494,16 @@ impl DetailView {
                 continue;
             }
             let id = format!("row{index}");
+            let loading = if section.awaited { ", loading" } else { "" };
             screen.push(Item::new(
                 &id,
                 "row",
-                format!("section {}", index + 1),
+                format!("section {}{loading}", index + 1),
                 row_box,
             ));
+            if section.awaited {
+                push_placeholders(&mut screen, &id, &episodes(layout, scale), scale, y);
+            }
             if let Some(tabs) = &view.tabs {
                 let height = tab_height(layout);
                 for (k, (&(x, w), tab)) in tabs.boxes.iter().zip(&section.tabs).enumerate() {

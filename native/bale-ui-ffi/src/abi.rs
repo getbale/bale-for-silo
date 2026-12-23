@@ -2233,6 +2233,9 @@ fn page_stats(open: &Open) -> Option<Value> {
         return Some(json!({
             "kind": "detail",
             "state": at.state,
+            "loading_shape": at.loading_shape,
+            "loading_section": at.loading_section,
+            "empty_section": at.empty_section,
             "zone": at.zone,
             "action": at.action,
             "section": at.section,
