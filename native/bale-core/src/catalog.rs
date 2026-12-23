@@ -3,7 +3,7 @@
 //!
 //! A [`Page`] never changes: an edit makes a new one that shares the untouched cards.
 
-mod address;
+pub mod address;
 mod artwork;
 mod badges;
 mod card;

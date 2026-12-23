@@ -1,6 +1,7 @@
 //! What the calls that read pages share (landing_calls.rs, grid_calls.rs).
 
 use std::hash::{DefaultHasher, Hash, Hasher};
+use std::panic::resume_unwind;
 
 use serde::Deserialize;
 
@@ -28,6 +29,21 @@ pub fn ends_call(error: &ApiError) -> bool {
 
 pub fn read_answer<T: Wire + Default>(body: &[u8]) -> Result<T, ApiError> {
     wire::read(body).map_err(|_| ApiError::Unreadable)
+}
+
+/// Runs `read` for each of `items` at the same time; the results are in the items' order.
+pub fn at_once<T: Sync, R: Send>(items: &[T], read: impl Fn(&T) -> R + Sync) -> Vec<R> {
+    std::thread::scope(|scope| {
+        let read = &read;
+        let threads: Vec<_> = items
+            .iter()
+            .map(|item| scope.spawn(move || read(item)))
+            .collect();
+        let results = threads.into_iter().map(|thread| thread.join());
+        results
+            .map(|result| result.unwrap_or_else(|panic| resume_unwind(panic)))
+            .collect()
+    })
 }
 
 pub struct Query(pub Vec<(&'static str, String)>);

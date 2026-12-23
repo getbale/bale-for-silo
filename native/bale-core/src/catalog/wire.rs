@@ -369,6 +369,58 @@ wire_object! {
 }
 
 wire_object! {
+    /// GET /catalog/search/capabilities.
+    SearchCapabilities {
+        people_media_scope = "people_media_scope": bool,
+    }
+}
+
+wire_object! {
+    /// GET /catalog/people (`PersonCollection`).
+    People {
+        items = "items": Vec<Person>,
+        page = "page": PagePosition,
+    }
+}
+
+wire_object! {
+    /// GET /catalog/people/{id}, and an entry of the list, which has only the first three.
+    Person {
+        id = "id": String,
+        name = "name": String,
+        photo_url = "photo_url": String,
+        bio = "bio": String,
+        birth_date = "birth_date": Date,
+        death_date = "death_date": Date,
+        birthplace = "birthplace": String,
+    }
+}
+
+wire_object! {
+    /// GET /catalog/filters.
+    CatalogFilters {
+        genres = "genres": Vec<String>,
+        content_ratings = "content_ratings": Vec<String>,
+        studios = "studios": Vec<String>,
+        networks = "networks": Vec<String>,
+        countries = "countries": Vec<String>,
+        original_languages = "original_languages": Vec<String>,
+        authors = "authors": Vec<String>,
+        narrators = "narrators": Vec<String>,
+        series = "series": Vec<String>,
+        technical = "technical": CatalogTechnicalFilters,
+    }
+}
+
+wire_object! {
+    CatalogTechnicalFilters {
+        resolutions = "resolutions": Vec<String>,
+        audio_languages = "audio_languages": Vec<String>,
+        subtitle_languages = "subtitle_languages": Vec<String>,
+    }
+}
+
+wire_object! {
     /// GET /user/libraries (`UserLibraryCollection`).
     UserLibraries {
         items = "items": Vec<UserLibrary>,

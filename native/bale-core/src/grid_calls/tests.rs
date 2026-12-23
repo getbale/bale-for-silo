@@ -1,13 +1,14 @@
 //! What the comparison with C# (GridFeedTests.cs) does not see.
 
-use std::sync::Arc;
+use std::sync::{Arc, Condvar, Mutex};
+use std::time::Duration;
 
 use serde_json::{Value, json};
 
 use super::*;
 use crate::api::Stop;
 use crate::landing_calls::tests::{api, ok, widths};
-use crate::test_http::TestServer;
+use crate::test_http::{Reply, Request, TestServer};
 
 fn arguments(source: Value, after: Option<&Continuation>, shown: Option<&str>) -> PageArguments {
     let arguments = json!({ "widths": widths(), "source": source, "after": after, "shown": shown });
@@ -99,4 +100,89 @@ fn historys_earlier_titles_are_part_of_the_digest() {
     next.ids.insert("b".to_owned());
     let hidden = read(&server, &arguments(history(), Some(&next), digest)).unwrap();
     assert!(!hidden.facts.unchanged);
+}
+
+/// A server that answers the requests for these paths only once `count` of them have arrived.
+fn together(count: usize, paths: &'static [&str], answer: fn(&Request) -> Reply) -> TestServer {
+    let arrived = (Mutex::new(0), Condvar::new());
+    TestServer::start(move |request| {
+        if paths.contains(&request.path()) {
+            let mut number = arrived.0.lock().unwrap();
+            *number += 1;
+            arrived.1.notify_all();
+            let wait = Duration::from_secs(10);
+            let all = arrived.1.wait_timeout_while(number, wait, |n| *n < count);
+            if all.unwrap().1.timed_out() {
+                return Reply::status(400);
+            }
+        }
+        answer(request)
+    })
+}
+
+const CAPABILITIES: &str = "/api/v2/catalog/search/capabilities";
+const PEOPLE: &str = "/api/v2/catalog/people";
+const LIBRARIES: &str = "/api/v2/user/libraries";
+const TITLES: &str = "/api/v2/catalog";
+
+fn call<A: serde::de::DeserializeOwned, R: Serialize>(
+    server: &TestServer,
+    call: fn(Api, &A) -> Result<R, ApiError>,
+    arguments: Value,
+) -> Result<Value, ApiError> {
+    let arguments = serde_json::from_value(arguments).unwrap();
+    let result = call(api(server, &Stop::default()), &arguments)?;
+    Ok(serde_json::to_value(result).unwrap())
+}
+
+#[test]
+fn both_scopes_of_people_are_read_at_once() {
+    let server = together(2, &[PEOPLE], |request| match request.path() {
+        CAPABILITIES => ok(json!({ "people_media_scope": true })),
+        _ if request.target.contains("media_scope=video") => {
+            ok(json!({ "items": [{ "id": "1", "name": "A" }] }))
+        }
+        _ => ok(json!({ "items": [{ "id": "2", "name": "B" }] })),
+    });
+    let arguments = json!({ "query": "x", "type": null, "show_audiobooks": true });
+    let people = call(&server, search, arguments).unwrap();
+    assert_eq!(people.as_array().unwrap().len(), 2);
+}
+
+#[test]
+fn a_persons_media_types_are_read_at_once() {
+    let server = together(5, &[LIBRARIES, TITLES], |request| match request.path() {
+        LIBRARIES => ok(json!({ "items": [{ "type": "Music" }, { "type": "audiobooks" }] })),
+        _ => ok(json!({ "total": 1 })),
+    });
+    let arguments = json!({ "person_id": "p", "show_audiobooks": true });
+    let types = call(&server, media_types, arguments).unwrap();
+    let all = json!([null, "movie", "series", "audiobook", "music"]);
+    assert_eq!(types, all);
+}
+
+/// What today's C# counts as "not found" when renewing the login didn't help either.
+#[test]
+fn a_rejected_login_ends_every_lookup() {
+    let people = json!({ "query": "x", "type": null, "show_audiobooks": true });
+    let types = json!({ "person_id": "p", "show_audiobooks": true });
+    for rejected in [CAPABILITIES, PEOPLE, LIBRARIES, TITLES] {
+        let server = TestServer::start(move |request| match request.path() {
+            path if path == rejected => Reply::status(401),
+            CAPABILITIES => ok(json!({ "people_media_scope": true })),
+            _ => ok(json!({})),
+        });
+        let answers = [
+            call(&server, search, people.clone()),
+            call(&server, media_types, types.clone()),
+            call(&server, resolve, json!({ "name": "x" })),
+        ];
+        let ended = answers.map(|answer| answer.is_err_and(|error| error.is_login_rejected()));
+        let expected = match rejected {
+            CAPABILITIES => [true, false, false],
+            PEOPLE => [true, false, true],
+            _ => [false, true, false],
+        };
+        assert_eq!(ended, expected, "{rejected}");
+    }
 }

@@ -7,6 +7,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 using Bale.Core.Api.Models;
+using Bale.Core.Browse;
 using Bale.Core.Connection;
 using Bale.Core.Playback;
 using Microsoft.Kiota.Abstractions;
@@ -204,6 +205,11 @@ internal sealed record BaleCoreApiFailure(string Error, uint? Failure = null, in
 [JsonSerializable(typeof(ArtworkSettings))]
 [JsonSerializable(typeof(LandingAnswer))]
 [JsonSerializable(typeof(GridAnswer))]
+[JsonSerializable(typeof(FoundPerson[]))]
+[JsonSerializable(typeof(ResolvedPerson))]
+[JsonSerializable(typeof(PersonFacts))]
+[JsonSerializable(typeof(string[]))]
+[JsonSerializable(typeof(LibraryFacetValues))]
 internal sealed partial class BaleCoreApiJson : JsonSerializerContext;
 
 /// <summary>The call <c>settings.artwork</c> (artwork_settings.rs).</summary>
@@ -223,3 +229,9 @@ internal sealed record LandingAnswer(string Digest, bool Unchanged, bool Incompl
 /// <param name="LibraryHasItems">Only for a library's empty first page: whether its filter hides titles.</param>
 /// <param name="Digest">As in <see cref="LandingAnswer"/>, like <paramref name="Unchanged"/>.</param>
 internal sealed record GridAnswer(JsonElement? Next, long? Total, bool TotalExact, bool? LibraryHasItems, string Digest, bool Unchanged);
+
+/// <summary>An entry of the call <c>search.people</c> (grid_calls/people.rs).</summary>
+internal sealed record FoundPerson(string Id, string Name, Uri? Photo);
+
+/// <summary>The call <c>people.resolve</c>.</summary>
+internal sealed record ResolvedPerson(string? Id);

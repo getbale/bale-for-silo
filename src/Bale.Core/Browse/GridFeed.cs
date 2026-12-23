@@ -28,7 +28,7 @@ public sealed record GridPageResult(GridCards? Cards, GridContinuation? Next, lo
 /// Failures are the generated client's exceptions, and an <see cref="InvalidDataException"/> for a continuation of the server
 /// that leads nowhere.
 /// </summary>
-public sealed class GridFeed
+public sealed partial class GridFeed
 {
     private readonly BaleCoreApi _native;
 

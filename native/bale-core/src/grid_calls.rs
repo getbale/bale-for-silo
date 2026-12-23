@@ -5,7 +5,10 @@
 //! back unchanged.
 
 mod collections;
+mod facets;
 mod filter;
+mod people;
+mod person;
 mod source;
 
 use std::collections::{BTreeSet, HashSet};
@@ -21,6 +24,9 @@ use crate::page_calls::{Widths, digest_text, read_answer};
 use source::Source;
 
 pub use collections::collections;
+pub use facets::facets;
+pub use people::{resolve, search};
+pub use person::{media_types, profile};
 
 #[derive(Deserialize)]
 pub struct PageArguments {

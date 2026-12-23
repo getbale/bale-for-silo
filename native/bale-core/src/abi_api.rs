@@ -106,6 +106,11 @@ fn run(session: &ApiSession, start: &Start, stop: &Stop) -> Result<Answer, Faile
         "landing.for_you" => landing(landing_calls::for_you(api, &arguments(start)?)?),
         "grid.page" => grid(grid_calls::page(api, &arguments(start)?)?),
         "library.collections" => grid(grid_calls::collections(api, &arguments(start)?)?),
+        "search.people" => plain(&grid_calls::search(api, &arguments(start)?)?),
+        "people.resolve" => plain(&grid_calls::resolve(api, &arguments(start)?)?),
+        "person.profile" => plain(&grid_calls::profile(api, &arguments(start)?)?),
+        "person.filters" => plain(&grid_calls::media_types(api, &arguments(start)?)?),
+        "catalog.filters" => plain(&grid_calls::facets(api, &arguments(start)?)?),
         name => Err(broken(format!("unknown call {name}"))),
     }
 }
@@ -122,6 +127,11 @@ fn landing(answer: LandingAnswer) -> Result<Answer, Failed> {
 
 fn grid(answer: GridAnswer) -> Result<Answer, Failed> {
     Ok((json(&answer.facts)?, answer.page))
+}
+
+/// A result without a page.
+fn plain(result: &impl Serialize) -> Result<Answer, Failed> {
+    Ok((json(result)?, None))
 }
 
 fn json(value: &impl Serialize) -> Result<Vec<u8>, Failed> {
