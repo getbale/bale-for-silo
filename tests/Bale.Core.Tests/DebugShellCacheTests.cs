@@ -125,7 +125,7 @@ public sealed class DebugShellCacheTests
         }
         // The first entry draws the profile header through the method the fresh shell shares, in the same place as before.
         var shell = ReleaseView(Source("ShellPage.xaml.cs"));
-        Assert.Contains("        _settingsReturnHome = false;\n        ShowProfileHeader();\n\n        _rootTabs.Clear();", shell);
+        Assert.Contains("        _settingsReturnHome = false;\n        _personalReturnToProfile = false;\n        ShowProfileHeader();\n\n        _rootTabs.Clear();", shell);
         Assert.Equal(2, shell.Split("_ = RefreshProfileRowAsync();").Length);
         Assert.Contains("_ = RefreshProfileRowAsync();", Section(shell, "private void ShowProfileHeader()", "private async Task RefreshProfileRowAsync()"));
     }
