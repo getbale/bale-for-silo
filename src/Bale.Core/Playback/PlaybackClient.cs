@@ -33,6 +33,12 @@ public sealed partial class PlaybackClient
     private volatile NegotiatedStartFeatures? _negotiated;
     internal Uri Server { get; }
 
+    /// <summary>For the age of a head start's answer and <see cref="LastStart"/>.</summary>
+    internal TimeProvider Time { get; init; } = TimeProvider.System;
+
+    /// <summary>How long the server took for the last start it decided on (one player plays at a time).</summary>
+    public PlaybackStartTimes? LastStart { get; private set; }
+
     /// <summary>The profile's buffering-quality mode for this device; SiloClient wires it to its settings feed.</summary>
     internal Func<Settings.BufferingQualityMode> BufferingQualityMode { get; set; } = () => Settings.BufferingQualityModes.Default;
 
@@ -75,13 +81,45 @@ public sealed partial class PlaybackClient
         return response ?? throw new InvalidDataException("The server returned no playback capabilities.");
     }
 
+    /// <summary>
+    /// Sends the first request of a start now, before the player knows the rest of it. <see cref="StartAsync(PlaybackStartRequestV3,
+    /// IPlaybackInstallationId, PlaybackHeadStart?, CancellationToken)"/> takes what comes of it. Never fails.
+    /// </summary>
+    /// <param name="calledOff">Ends the request when the start won't happen.</param>
+    public PlaybackHeadStart BeginStart(CancellationToken calledOff)
+    {
+        PlaybackRequestScope? scope = null;
+        try { scope = _captureScope(); }
+        catch (InvalidOperationException) { /* Nobody is signed in: the start itself says so. */ }
+        return new(this, scope, calledOff);
+    }
+
+    /// <summary>What the server offers: <paramref name="headStart"/>'s answer, or asked for now when that doesn't count.</summary>
+    public async Task<ServerPlaybackCapabilities> GetCapabilitiesAsync(PlaybackHeadStart? headStart, CancellationToken cancellationToken = default) =>
+        (await GetCapabilitiesAsync(headStart, _captureScope(), cancellationToken).ConfigureAwait(false)).Capabilities;
+
+    /// <returns>Took: how long the server took for the answer.</returns>
+    private async Task<(ServerPlaybackCapabilities Capabilities, bool Early, TimeSpan Took)> GetCapabilitiesAsync(PlaybackHeadStart? headStart,
+        PlaybackRequestScope scope, CancellationToken cancellationToken)
+    {
+        if (headStart is not null && await headStart.AnswerAsync(this, cancellationToken).ConfigureAwait(false) is { } early)
+            return (early, true, headStart.Took);
+        var asked = Time.GetTimestamp();
+        var capabilities = await GetCapabilitiesAsync(scope, cancellationToken).ConfigureAwait(false);
+        return (capabilities, false, Time.GetElapsedTime(asked));
+    }
+
+    public Task<PlaybackDecision> StartAsync(PlaybackStartRequestV3 request, IPlaybackInstallationId installation,
+        CancellationToken cancellationToken = default) => StartAsync(request, installation, null, cancellationToken);
+
+    /// <param name="headStart">What was asked for this start already (<see cref="BeginStart"/>).</param>
     public async Task<PlaybackDecision> StartAsync(PlaybackStartRequestV3 request, IPlaybackInstallationId installation,
-        CancellationToken cancellationToken = default)
+        PlaybackHeadStart? headStart, CancellationToken cancellationToken)
     {
         var scope = _captureScope();
         if (request.ProfileId != scope.ProfileId) throw new InvalidOperationException("The playback profile changed.");
         var installationId = InstallationId(installation);
-        var capabilities = await GetCapabilitiesAsync(scope, cancellationToken).ConfigureAwait(false);
+        var (capabilities, early, took) = await GetCapabilitiesAsync(headStart, scope, cancellationToken).ConfigureAwait(false);
         // repository/SequencedPlayback.kt admits only v3 + sequenced progress; never fall back to v1.
         if (capabilities.Allowed != true || capabilities.State != ServerPlaybackState.Available
             || capabilities.ProtocolVersions?.Contains(PlaybackProtocol.Version) != true
@@ -105,7 +143,8 @@ public sealed partial class PlaybackClient
         {
             BandwidthEstimateKbps = estimate,
         };
-        return await PlanAsync("playback.start", null, JsonSerializer.SerializeToUtf8Bytes(request with
+        var asked = Time.GetTimestamp();
+        var decision = await PlanAsync("playback.start", null, JsonSerializer.SerializeToUtf8Bytes(request with
             {
                 InstallationId = installationId,
                 ClientFeatures = features,
@@ -115,6 +154,8 @@ public sealed partial class PlaybackClient
                 ClientPlaybackContext = request.ClientPlaybackContext.WithoutInactiveClientTransformations(),
             },
             PlaybackJson.Default.PlaybackStartRequestV3), scope, cancellationToken).ConfigureAwait(false);
+        LastStart = new(took, early, Time.GetElapsedTime(asked));
+        return decision;
     }
 
     /// <summary>

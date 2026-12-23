@@ -10,7 +10,8 @@ internal static class PlaybackSessions
     private static readonly SemaphoreSlim Gate = new(1, 1);
     private static PlaybackSessionServices? _current;
 
-    public static async Task<PlaybackSessionServices> PrepareAsync(SiloClient client)
+    /// <param name="headStart">What a start already asked for: the first play of a session then asks only once.</param>
+    public static async Task<PlaybackSessionServices> PrepareAsync(SiloClient client, PlaybackHeadStart? headStart = null)
     {
         await Gate.WaitAsync();
         try
@@ -30,7 +31,7 @@ internal static class PlaybackSessions
             // installation_id belongs to the server capability, not the TV's X-Silo-Device-Id.
             if (client.Account is null) await client.GetAccountAsync();
             CheckCurrent();
-            var capability = await client.Playback.GetCapabilitiesAsync();
+            var capability = await client.Playback.GetCapabilitiesAsync(headStart);
             CheckCurrent();
             var installation = new PlaybackInstallationId(capability.InstallationId);
             var journal = new FilePlaybackJournal(Path.Combine(ApplicationData.Current.LocalFolder.Path, "playback.v1.json"));
