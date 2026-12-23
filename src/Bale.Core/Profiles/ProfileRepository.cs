@@ -1,8 +1,7 @@
-using Bale.Core.Api;
-using Bale.Core.Api.Models;
 using Bale.Core.Connection;
+using Bale.Core.Native;
 using Microsoft.Kiota.Abstractions;
-using Microsoft.Kiota.Http.HttpClientLibrary.Middleware.Options;
+using Problem = Bale.Core.Api.Models.Problem;
 
 namespace Bale.Core.Profiles;
 
@@ -17,13 +16,16 @@ public interface IProfileRepository
     Task DeleteAsync(string profileId, CancellationToken cancellationToken = default);
 }
 
-/// <summary>ProfileRepository.kt / ProfileApi.kt: v2 mutations as the ephemeral primary; account-only PIN and library reads.</summary>
+/// <summary>
+/// ProfileRepository.kt / ProfileApi.kt: v2 mutations as the ephemeral primary; account-only PIN and library reads. The
+/// requests are in native/bale-core/src/account_calls/profiles.rs.
+/// </summary>
 public sealed class ProfileRepository : IProfileRepository
 {
-    private readonly SiloApiClient _api;
+    private readonly BaleCoreApi _api;
     private readonly Func<long> _accountGeneration;
     private readonly Action<string> _deleted;
-    public ProfileRepository(SiloApiClient api, Func<long> accountGeneration, Action<string> deleted)
+    internal ProfileRepository(BaleCoreApi api, Func<long> accountGeneration, Action<string> deleted)
     {
         _api = api;
         _accountGeneration = accountGeneration;
@@ -36,10 +38,10 @@ public sealed class ProfileRepository : IProfileRepository
     {
         // The list belongs to the account, and the server answers 404 not_found when a request names a deleted
         // profile, so this read names none (APIv2Client.swift householdProfileList, Apple b5c73e3a).
-        var collection = await _api.Api.V2.Profiles.GetAsync(config => config.Options.Add(ProfileRequestOption.AccountKeepingProof()),
-            cancellationToken).ConfigureAwait(false);
-        MaxProfiles = collection?.MaxProfiles;
-        return collection?.Items ?? [];
+        var list = await _api.CallAsync("profiles.list", BaleCoreApiJson.Default.ProfileList, cancellationToken,
+            profile: ProfileRequestOption.AccountKeepingProof()).ConfigureAwait(false);
+        MaxProfiles = list.MaxProfiles;
+        return list.Profiles;
     }
 
     /// <summary>The account's profile limit from the last list (<c>max_profiles</c>); null when not sent.</summary>
@@ -48,48 +50,51 @@ public sealed class ProfileRepository : IProfileRepository
     public async Task<IReadOnlyList<UserLibrary>> ListLibrariesAsync(CancellationToken cancellationToken = default)
     {
         var generation = _accountGeneration();
-        var response = await _api.Api.V2.User.Libraries.GetAsync(config =>
-            config.Options.Add(new ProfileRequestOption(isCurrent: () => generation == _accountGeneration())), cancellationToken).ConfigureAwait(false);
-        return response?.Items?.OrderBy(library => library.SortOrder).ToArray() ?? [];
+        return await _api.CallAsync("account.libraries", BaleCoreApiJson.Default.UserLibraryArray, cancellationToken,
+            profile: new(isCurrent: () => generation == _accountGeneration())).ConfigureAwait(false) ?? [];
     }
 
     public async Task<string?> VerifyPinAsync(string profileId, string pin, CancellationToken cancellationToken = default)
     {
         var generation = _accountGeneration();
-        var verification = await _api.Api.V2.Profiles[profileId].VerifyPin.PostAsync(new ProfilePINCheck { Pin = pin }, config =>
-            config.Options.Add(new ProfileRequestOption(isCurrent: () => generation == _accountGeneration())), cancellationToken).ConfigureAwait(false);
+        var proof = await _api.CallAsync("profiles.verify_pin", BaleCoreApiJson.Default.String, cancellationToken, arguments =>
+        {
+            arguments.WriteString("id", profileId);
+            arguments.WriteString("pin", pin);
+        }, new(isCurrent: () => generation == _accountGeneration())).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
         if (generation != _accountGeneration()) throw new OperationCanceledException("The profile management account changed.");
-        return verification is { Valid: true, ProfileToken.Length: > 0 } && !string.IsNullOrWhiteSpace(verification.ProfileToken)
-            ? verification.ProfileToken : null;
+        return proof;
     }
 
     public Task<Profile> CreateAsync(ProfileCreate payload, CancellationToken cancellationToken = default) =>
-        Management.RunAsync(async (id, token, generation) => await _api.Api.V2.Profiles.PostAsync(payload,
-            config => Configure(config, id, token, generation), cancellationToken).ConfigureAwait(false)
+        Management.RunAsync(async (id, token, generation) => await _api.CallAsync("profiles.create", BaleCoreApiJson.Default.Profile, cancellationToken,
+            arguments => arguments.WriteString("body", payload.ToJson()), As(id, token, generation)).ConfigureAwait(false)
             ?? throw new InvalidDataException("Failed to create profile"), cancellationToken);
 
     public Task<Profile> UpdateAsync(string profileId, ProfilePatch payload, CancellationToken cancellationToken = default) =>
-        Management.RunAsync(async (id, token, generation) => await _api.Api.V2.Profiles[profileId].PatchAsync(payload,
-            config => Configure(config, id, token, generation), cancellationToken).ConfigureAwait(false)
+        Management.RunAsync(async (id, token, generation) => await _api.CallAsync("profiles.update", BaleCoreApiJson.Default.Profile, cancellationToken,
+            arguments =>
+            {
+                arguments.WriteString("id", profileId);
+                arguments.WriteString("body", payload.ToJson());
+            }, As(id, token, generation)).ConfigureAwait(false)
             ?? throw new InvalidDataException("Failed to update profile"), cancellationToken);
 
     public async Task DeleteAsync(string profileId, CancellationToken cancellationToken = default)
     {
         await Management.RunAsync(async (id, token, generation) =>
         {
-            await _api.Api.V2.Profiles[profileId].DeleteAsync(config => Configure(config, id, token, generation), cancellationToken).ConfigureAwait(false);
+            await _api.RunAsync("profiles.delete", cancellationToken, arguments => arguments.WriteString("id", profileId),
+                As(id, token, generation)).ConfigureAwait(false);
             return true;
         }, cancellationToken).ConfigureAwait(false);
         // TvProfileSelectionViewModel.kt: clear a deleted selected profile before reloading the grid.
         _deleted(profileId);
     }
 
-    private void Configure<T>(RequestConfiguration<T> config, string id, string? token, long generation) where T : class, new()
-    {
-        config.Options.Add(new ProfileRequestOption(id, token, () => generation == _accountGeneration()));
-        config.Options.Add(new RetryHandlerOption { MaxRetry = 0 });
-    }
+    /// <summary>The profile that manages the others, for as long as its account is signed in.</summary>
+    private ProfileRequestOption As(string id, string? token, long generation) => new(id, token, () => generation == _accountGeneration());
 
     /// <summary>
     /// TvProfileSelectionViewModel.kt (65664d7ce): the TV has no form for a temporary password, so it

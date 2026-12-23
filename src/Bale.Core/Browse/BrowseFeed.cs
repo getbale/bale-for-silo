@@ -125,7 +125,8 @@ public sealed class BrowseFeed
     public async Task<IReadOnlyList<LibraryTab>> LoadLibraryTabsAsync(CancellationToken cancellationToken = default)
     {
         var response = await _api.Api.V2.User.Libraries.GetAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
-        return LibraryTabs.From(response?.Items ?? []);
+        return LibraryTabs.From((response?.Items ?? []).Select(library =>
+            new Profiles.UserLibrary { Id = library.Id, Name = library.Name, Type = library.Type, SortOrder = library.SortOrder }));
     }
 
     /// <summary>CardWatchStatus.of: a count only for a started, unfinished series or season; never on a watched one.</summary>

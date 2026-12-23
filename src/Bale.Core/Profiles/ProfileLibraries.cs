@@ -1,4 +1,3 @@
-using Bale.Core.Api.Models;
 using Bale.Core.Browse;
 
 namespace Bale.Core.Profiles;

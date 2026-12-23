@@ -1,6 +1,5 @@
 using System.Text.Json.Serialization.Metadata;
 using Bale.Core.Api;
-using Bale.Core.Api.Models;
 using Bale.Core.Auth;
 using Bale.Core.Connection;
 using Bale.Core.Detail;
@@ -21,6 +20,8 @@ public sealed partial class SiloClient : IDisposable
 
     private readonly SiloConnection _connection;
     private readonly Native.BaleCoreApi _native;
+    /// <summary>The same server without the login: for what this device asks, such as the login's renewal.</summary>
+    private readonly Native.BaleCoreApi _device;
     private readonly ClientIdentity _identity;
     private readonly TimeProvider _time;
     private readonly Func<SiloClient, Task>? _onSessionExpired;
@@ -40,7 +41,8 @@ public sealed partial class SiloClient : IDisposable
         _connection = new SiloConnection(server, identity, CurrentCredentialsAsync, transport, RefreshRejectedCredentialsAsync);
         _native = new Native.BaleCoreApi(ServerAddress.ToBaseUrl(server),
             (profile, rejected, cancellationToken) => CaptureHeadersAsync(server, profile, rejected, cancellationToken));
-        DeviceLogin = new DeviceLoginFlow(_connection.Api, time);
+        _device = new Native.BaleCoreApi(ServerAddress.ToBaseUrl(server), SiloRequestHeaders.All(identity));
+        DeviceLogin = new DeviceLoginFlow(_device, time);
         Settings = new Settings.PlaybackSettingsFeed(_native, () => ProfileId is { Length: > 0 } profile ? Server.AbsoluteUri + "\n" + profile : null);
         Browse = new BrowseFeed(_connection.Api, server)
         {
@@ -59,7 +61,7 @@ public sealed partial class SiloClient : IDisposable
         {
             BufferingQualityMode = () => Settings.BufferingQuality.Value,
         };
-        Profiles = new Profiles.ProfileRepository(_connection.Api, () => Interlocked.Read(ref _accountGeneration), id =>
+        Profiles = new Profiles.ProfileRepository(_native, () => Interlocked.Read(ref _accountGeneration), id =>
         {
             if (ProfileId == id) UseProfile(null);
         });
@@ -169,12 +171,10 @@ public sealed partial class SiloClient : IDisposable
     /// </summary>
     public async Task<bool> ResumeAsync(string refreshToken, CancellationToken cancellationToken = default)
     {
-        RefreshedTokens? refreshed;
+        TokenPair? refreshed;
         try
         {
-            refreshed = await Api.Api.V2.Auth.Refresh.PostAsync(
-                new RefreshSessionInputBody { RefreshToken = refreshToken },
-                cancellationToken: cancellationToken).ConfigureAwait(false);
+            refreshed = await RequestRefreshAsync(refreshToken, cancellationToken).ConfigureAwait(false);
         }
         catch (ApiException e) when (RejectsRefresh(e))
         {
@@ -196,7 +196,7 @@ public sealed partial class SiloClient : IDisposable
     /// <summary>The account name shown under Who's watching; loading it isn't a startup gate.</summary>
     public async Task<Account?> GetAccountAsync(CancellationToken cancellationToken = default)
     {
-        Account = await Api.Api.V2.Account.Me.GetAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
+        Account = await _native.CallAsync("account.me", Native.BaleCoreApiJson.Default.Account, cancellationToken).ConfigureAwait(false);
         return Account;
     }
 
@@ -283,8 +283,8 @@ public sealed partial class SiloClient : IDisposable
             cancellationToken.ThrowIfCancellationRequested();
             // The account-level picker list does not check the acting profile. The libraries route
             // uses the viewer gate, which rejects a deleted profile or stale PIN proof.
-            var libraries = await _client.Api.Api.V2.User.Libraries.GetAsync(config =>
-                config.Options.Add(new ProfileRequestOption(_id, _proof, CanReopen)), cancellationToken).ConfigureAwait(false);
+            var libraries = await _client._native.CallAsync("account.libraries", Native.BaleCoreApiJson.Default.UserLibraryArray, cancellationToken,
+                profile: new ProfileRequestOption(_id, _proof, CanReopen)).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
             return _verified = libraries is not null && CanReopen();
         }
@@ -330,7 +330,7 @@ public sealed partial class SiloClient : IDisposable
         {
             if (IsSignedIn)
             {
-                await Api.Api.V2.Auth.Logout.PostAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
+                await _native.RunAsync("session.logout", cancellationToken).ConfigureAwait(false);
             }
         }
         catch (Exception e) when (e is ApiException or HttpRequestException or OperationCanceledException)
@@ -364,6 +364,7 @@ public sealed partial class SiloClient : IDisposable
     {
         Profiles.Management.End();
         _native.Dispose();
+        _device.Dispose();
         _connection.Dispose();
         _refreshLock.Dispose();
     }
@@ -507,9 +508,7 @@ public sealed partial class SiloClient : IDisposable
             var current = RefreshToken!;
             try
             {
-                var refreshed = await Api.Api.V2.Auth.Refresh.PostAsync(
-                    new RefreshSessionInputBody { RefreshToken = current },
-                    cancellationToken: cancellationToken).ConfigureAwait(false);
+                var refreshed = await RequestRefreshAsync(current, cancellationToken).ConfigureAwait(false);
                 if (refreshed?.AccessToken is null)
                 {
                     throw new InvalidOperationException("The server returned an empty refresh response.");
@@ -531,7 +530,12 @@ public sealed partial class SiloClient : IDisposable
         }
     }
 
-    private void AdoptRefreshed(RefreshedTokens refreshed, string previousRefreshToken)
+    /// <returns>Null when the server answers with nothing.</returns>
+    private async Task<TokenPair?> RequestRefreshAsync(string refreshToken, CancellationToken cancellationToken) =>
+        await _device.CallAsync("session.refresh", Native.BaleCoreApiJson.Default.TokenPair, cancellationToken,
+            arguments => arguments.WriteString("refresh_token", refreshToken)).ConfigureAwait(false);
+
+    private void AdoptRefreshed(TokenPair refreshed, string previousRefreshToken)
     {
         AccessToken = refreshed.AccessToken;
         RefreshToken = refreshed.RefreshToken ?? previousRefreshToken;

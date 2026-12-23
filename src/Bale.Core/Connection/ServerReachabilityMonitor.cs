@@ -30,8 +30,8 @@ public sealed class ServerReachabilityMonitor : IDisposable
     private long _run;
     private bool _disposed;
 
-    public ServerReachabilityMonitor(Uri server, HttpMessageHandler? transport = null, TimeProvider? time = null)
-        : this(new ServerDiscoveryProbe(server, transport), time) { }
+    public ServerReachabilityMonitor(Uri server, TimeProvider? time = null)
+        : this(new ServerDiscoveryProbe(server), time) { }
 
     private ServerReachabilityMonitor(ServerDiscoveryProbe probe, TimeProvider? time)
         : this(probe.ProbeAsync, time) => _ownedProbe = probe;

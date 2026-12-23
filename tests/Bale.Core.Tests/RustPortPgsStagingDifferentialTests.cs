@@ -7,6 +7,8 @@ using Bale.Core.Api.Models;
 using Bale.Core.Native;
 using Bale.Core.Playback;
 using Xunit.Abstractions;
+using Account = Bale.Core.Auth.Account;
+using TokenPair = Bale.Core.Auth.TokenPair;
 
 namespace Bale.Core.Tests;
 

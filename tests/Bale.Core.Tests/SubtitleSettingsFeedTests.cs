@@ -1,5 +1,5 @@
 using System.Text.Json.Nodes;
-using Bale.Core.Api.Models;
+using Bale.Core.Profiles;
 using Bale.Core.Settings;
 using static Bale.Core.Tests.SettingsTestSupport;
 using static Bale.Core.Tests.TitleTestSupport;

@@ -1,5 +1,5 @@
-using Bale.Core.Api.Models;
 using Bale.Core.Browse;
+using Bale.Core.Profiles;
 using Bale.Xbox.Services;
 using Bale.Xbox.Views;
 using Windows.System;

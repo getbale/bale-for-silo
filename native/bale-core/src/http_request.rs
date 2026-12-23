@@ -48,6 +48,12 @@ impl Response {
             .find(|(key, _)| key == name)
             .map(|(_, value)| value.as_str())
     }
+
+    /// The content type without its parameters, as the server writes it.
+    pub fn media_type(&self) -> Option<&str> {
+        let media_type = self.header("content-type")?.split(';').next()?.trim();
+        (!media_type.is_empty()).then_some(media_type)
+    }
 }
 
 pub(crate) fn execute(

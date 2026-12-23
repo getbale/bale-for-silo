@@ -10,19 +10,16 @@ public class SiloClientTests
         {"id":"u1","username":"fox","email":"","role":"user","permissions":[],"download_allowed":true,"password_change_required":false}
         """;
 
-    private static SiloClient Create(StubHandler stub)
-    {
-        ServerAddress.TryParse("silo.example.com", out var server);
-        return new SiloClient(server, new ClientIdentity("d", "Test Xbox", "xbox", "Bale"), stub);
-    }
+    private static SiloClient Create(LoopbackApiServer server) =>
+        new(server.Uri, new ClientIdentity("d", "Test Xbox", "xbox", "Bale"));
 
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task ClosedProfileReopensOnlyAfterViewerGateAcceptsIt(bool pinProtected)
     {
-        var stub = new StubHandler().Enqueue("""{"items":[]}""");
-        using var client = Create(stub);
+        using var server = LoopbackApiServer.InOrder("""{"items":[]}""");
+        using var client = Create(server);
         var proof = pinProtected ? "fixture-proof" : null;
         client.RestoreSession("rt", "at", DateTimeOffset.MaxValue, "viewer", proof);
 
@@ -33,10 +30,10 @@ public class SiloClientTests
 
         Assert.True(await closed.VerifyAsync(CancellationToken.None));
         Assert.Null(client.ProfileId);
-        var request = Assert.Single(stub.Requests);
-        Assert.Equal("/api/v2/user/libraries", request.RequestUri!.AbsolutePath);
-        Assert.Equal("viewer", Assert.Single(request.Headers.GetValues("X-Profile-Id")));
-        Assert.Equal(proof, request.Headers.TryGetValues("X-Profile-Token", out var values) ? Assert.Single(values) : null);
+        var request = Assert.Single(server.Requests);
+        Assert.Equal("/api/v2/user/libraries", request.Target);
+        Assert.Equal("viewer", request.Headers["X-Profile-Id"]);
+        Assert.Equal(proof, request.Headers.GetValueOrDefault("X-Profile-Token"));
 
         Assert.True(closed.TryReopen());
         Assert.Equal("viewer", client.ProfileId);
@@ -49,8 +46,8 @@ public class SiloClientTests
     [InlineData(HttpStatusCode.NotFound)]
     public async Task RefusedProfileReturnLeavesThePickerWithoutAnotherAttempt(HttpStatusCode status)
     {
-        var stub = new StubHandler().Enqueue(status, """{"title":"Viewer refused"}""");
-        using var client = Create(stub);
+        using var server = LoopbackApiServer.InOrder(new LoopbackApiAnswer((int)status, """{"title":"Viewer refused"}"""));
+        using var client = Create(server);
         client.RestoreSession("rt", "at", DateTimeOffset.MaxValue, "viewer", "fixture-proof");
         var closed = Assert.IsType<SiloClient.ClosedProfile>(client.CloseProfileForSwitch());
 
@@ -60,13 +57,14 @@ public class SiloClientTests
         Assert.False(closed.TryReopen());
         Assert.Null(client.ProfileId);
         Assert.Null(client.ProfileToken);
-        Assert.Single(stub.Requests);
+        Assert.Single(server.Requests);
     }
 
     [Fact]
     public void PickerWithoutAnOpenViewerHasNoSwitchReturn()
     {
-        using var client = Create(new StubHandler());
+        using var server = LoopbackApiServer.InOrder();
+        using var client = Create(server);
         client.RestoreSession("rt");
 
         Assert.Null(client.CloseProfileForSwitch());
@@ -75,21 +73,22 @@ public class SiloClientTests
     [Fact]
     public async Task AccountReplacementInvalidatesTheClosedProfile()
     {
-        var stub = new StubHandler();
-        using var client = Create(stub);
+        using var server = LoopbackApiServer.InOrder();
+        using var client = Create(server);
         client.RestoreSession("rt", "at", DateTimeOffset.MaxValue, "viewer");
         var closed = Assert.IsType<SiloClient.ClosedProfile>(client.CloseProfileForSwitch());
         client.RestoreSession("next", "at", DateTimeOffset.MaxValue);
 
         Assert.False(await closed.VerifyAsync(CancellationToken.None));
         Assert.False(closed.TryReopen());
-        Assert.Empty(stub.Requests);
+        Assert.Empty(server.Requests);
     }
 
     [Fact]
     public async Task ANewSelectionWinsEvenAfterTheClosedProfileWasVerified()
     {
-        using var client = Create(new StubHandler().Enqueue("""{"items":[]}"""));
+        using var server = LoopbackApiServer.InOrder("""{"items":[]}""");
+        using var client = Create(server);
         client.RestoreSession("rt", "at", DateTimeOffset.MaxValue, "viewer");
         var closed = Assert.IsType<SiloClient.ClosedProfile>(client.CloseProfileForSwitch());
         Assert.True(await closed.VerifyAsync(CancellationToken.None));
@@ -104,24 +103,22 @@ public class SiloClientTests
     [Fact]
     public async Task ResumeRotatesRefreshTokenAndLoadsAccount()
     {
-        var stub = new StubHandler()
-            .Enqueue("""{"access_token":"at2","refresh_token":"rt2","expires_in":3600}""")
-            .Enqueue(AccountJson);
-        using var client = Create(stub);
+        using var server = LoopbackApiServer.InOrder("""{"access_token":"at2","refresh_token":"rt2","expires_in":3600}""", AccountJson);
+        using var client = Create(server);
 
         Assert.True(await client.ResumeAsync("rt1"));
 
         Assert.Equal("rt2", client.RefreshToken);
         Assert.Equal("fox", client.Account!.Username);
-        Assert.Null(stub.Requests[0].Headers.Authorization);
-        Assert.Equal("Bearer at2", stub.Requests[1].Headers.Authorization!.ToString());
+        Assert.False(server.Requests[0].Headers.ContainsKey("Authorization"));
+        Assert.Equal("Bearer at2", server.Requests[1].Headers["Authorization"]);
     }
 
     [Fact]
     public async Task ResumeWithRevokedTokenReturnsFalse()
     {
-        var stub = new StubHandler().Enqueue(HttpStatusCode.Unauthorized, """{"title":"Unauthorized","status":401}""");
-        using var client = Create(stub);
+        using var server = LoopbackApiServer.InOrder(new LoopbackApiAnswer(401, """{"title":"Unauthorized","status":401}"""));
+        using var client = Create(server);
 
         Assert.False(await client.ResumeAsync("revoked"));
         Assert.False(client.IsSignedIn);
@@ -130,17 +127,16 @@ public class SiloClientTests
     [Fact]
     public async Task SignOutForgetsSessionEvenIfServerFails()
     {
-        var stub = new StubHandler()
-            .Enqueue("""{"access_token":"at","refresh_token":"rt","expires_in":3600}""")
-            .Enqueue(AccountJson)
-            .Enqueue(HttpStatusCode.InternalServerError, """{"title":"Oops","status":500}""");
-        using var client = Create(stub);
+        using var server = LoopbackApiServer.InOrder("""{"access_token":"at","refresh_token":"rt","expires_in":3600}""", AccountJson,
+            new(500, """{"title":"Oops","status":500}"""));
+        using var client = Create(server);
         await client.ResumeAsync("rt");
 
         await client.SignOutAsync();
 
         Assert.False(client.IsSignedIn);
         Assert.Null(client.RefreshToken);
+        Assert.Equal("POST /api/v2/auth/logout", $"{server.Requests[2].Method} {server.Requests[2].Target}");
     }
 }
 
@@ -157,13 +153,12 @@ public class SiloClientRefreshTests
     public async Task RenewsAccessTokenShortlyBeforeItExpires()
     {
         var clock = new ManualClock(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
-        var stub = new StubHandler()
-            .Enqueue("""{"access_token":"at1","refresh_token":"rt1","expires_in":3600}""")
-            .Enqueue("""{"id":"u1","username":"fox","email":"","role":"user","permissions":[],"download_allowed":true,"password_change_required":false}""")
-            .Enqueue("""{"access_token":"at2","refresh_token":"rt2","expires_in":3600}""")
-            .Enqueue("""{"profile_id":"","items":[]}""");
-        ServerAddress.TryParse("silo.example.com", out var server);
-        using var client = new SiloClient(server, new ClientIdentity("d", "x", "xbox", "Bale"), stub, clock);
+        using var server = LoopbackApiServer.InOrder(
+            """{"access_token":"at1","refresh_token":"rt1","expires_in":3600}""",
+            """{"id":"u1","username":"fox","email":"","role":"user","permissions":[],"download_allowed":true,"password_change_required":false}""",
+            """{"access_token":"at2","refresh_token":"rt2","expires_in":3600}""",
+            """{"profile_id":"","items":[]}""");
+        using var client = new SiloClient(server.Uri, new ClientIdentity("d", "x", "xbox", "Bale"), time: clock);
         var rotations = 0;
         client.TokensRefreshed += (_, _) => rotations++;
         await client.ResumeAsync("rt0");
@@ -174,9 +169,9 @@ public class SiloClientRefreshTests
 
         Assert.Equal("rt2", client.RefreshToken);
         Assert.Equal(1, rotations);
-        Assert.EndsWith("/api/v2/auth/refresh", stub.Requests[2].RequestUri!.AbsolutePath);
-        Assert.Null(stub.Requests[2].Headers.Authorization);
-        Assert.Equal("Bearer at2", stub.Requests[3].Headers.Authorization!.ToString());
+        Assert.EndsWith("/api/v2/auth/refresh", server.Requests[2].Target);
+        Assert.False(server.Requests[2].Headers.ContainsKey("Authorization"));
+        Assert.Equal("Bearer at2", server.Requests[3].Headers["Authorization"]);
     }
 }
 

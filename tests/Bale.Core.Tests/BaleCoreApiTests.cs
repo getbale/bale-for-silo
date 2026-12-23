@@ -4,6 +4,7 @@ using Bale.Core.Api.Models;
 using Bale.Core.Connection;
 using Bale.Core.Native;
 using Microsoft.Kiota.Abstractions;
+using TokenPair = Bale.Core.Auth.TokenPair;
 
 namespace Bale.Core.Tests;
 

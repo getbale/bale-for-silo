@@ -1,4 +1,3 @@
-using System.Net;
 using Bale.Core.Auth;
 
 namespace Bale.Core.Tests;
@@ -8,16 +7,16 @@ public class ServerBrandingTests
     [Fact]
     public async Task PublicBrandingIncludesTheAccentAndResolvedMarkWithoutCredentials()
     {
-        var stub = new StubHandler().Enqueue("""{"server_name":" Family Media ","mark_url":" /assets/mark.png ","accent_color":"#123"}""");
+        using var server = LoopbackApiServer.InOrder("""{"server_name":" Family Media ","mark_url":" /assets/mark.png ","accent_color":"#123"}""");
 
-        var branding = await ServerBranding.FetchAsync(new Uri("https://media.example.com/silo/"), transport: stub);
+        var branding = await ServerBranding.FetchAsync(new Uri(server.Uri, "silo/"));
 
         Assert.Equal("Family Media", branding!.ServerName);
-        Assert.Equal("https://media.example.com/silo/assets/mark.png", branding.MarkUrl!.AbsoluteUri);
+        Assert.Equal(server.Uri + "silo/assets/mark.png", branding.MarkUrl!.AbsoluteUri);
         Assert.Equal("#123", branding.AccentColor);
-        var request = Assert.Single(stub.Requests);
-        Assert.Equal("https://media.example.com/silo/api/v2/theme/branding", request.RequestUri!.AbsoluteUri);
-        Assert.Null(request.Headers.Authorization);
+        var request = Assert.Single(server.Requests);
+        Assert.Equal("/silo/api/v2/theme/branding", request.Target);
+        Assert.False(request.Headers.ContainsKey("Authorization"));
     }
 
     [Theory]
@@ -51,9 +50,10 @@ public class ServerBrandingTests
     [InlineData("{\"mark_url\":\"https://other.example.com/mark.png\"}")]
     public async Task MissingOrRejectedMarkKeepsTheNameFallback(string document)
     {
-        var stub = new StubHandler().Enqueue(document);
-        var server = new SignInServer(new Uri("https://media.example.com/"), "Family Media",
-            await ServerBranding.FetchAsync(new Uri("https://media.example.com/"), transport: stub));
+        using var silo = LoopbackApiServer.InOrder(document);
+        var branding = await ServerBranding.FetchAsync(silo.Uri);
+        Assert.NotNull(branding);
+        var server = new SignInServer(silo.Uri, "Family Media", branding);
 
         Assert.Null(server.MarkUrl);
         Assert.Equal("Family Media", server.Name);
@@ -63,8 +63,8 @@ public class ServerBrandingTests
     [Fact]
     public async Task UnavailableBrandingDoesNotBlockTheFallback()
     {
-        var stub = new StubHandler().Enqueue(HttpStatusCode.NotFound, "{}");
+        using var server = LoopbackApiServer.InOrder(new LoopbackApiAnswer(404, "{}"));
 
-        Assert.Null(await ServerBranding.FetchAsync(new Uri("https://media.example.com/"), transport: stub));
+        Assert.Null(await ServerBranding.FetchAsync(server.Uri));
     }
 }
