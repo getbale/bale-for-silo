@@ -13,8 +13,10 @@ use crate::api::{Api, ApiError, Refusal, Stop};
 use crate::artwork_settings::{self, KnownContract};
 use crate::calendar_calls::{self, ArtMemory};
 use crate::catalog::Page;
+use crate::events_ticket;
 use crate::grid_calls::{self, GridAnswer};
 use crate::landing_calls::{self, KnownItemLimit, LandingAnswer};
+use crate::rating_sources;
 use crate::settings_calls;
 use crate::title_calls;
 
@@ -150,6 +152,8 @@ fn run(session: &ApiSession, start: &Start, stop: &Stop) -> Result<Answer, Faile
             &session.calendar_art,
             &arguments(start)?,
         )?),
+        "ratings.sources" => plain(&rating_sources::shown(api)?),
+        "events.ticket" => plain(&events_ticket::mint(api)?),
         name => Err(broken(format!("unknown call {name}"))),
     }
 }

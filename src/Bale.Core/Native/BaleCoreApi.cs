@@ -25,13 +25,14 @@ internal sealed class BaleCoreApi : IDisposable
 {
     private const string Library = "bale_core";
     private readonly SessionHandle _session;
-    private readonly Func<string?, CancellationToken, Task<IReadOnlyList<KeyValuePair<string, string>>>> _headers;
+    private readonly HeaderSource _headers;
+
+    /// <summary>What a request to the server carries now. Given the bearer a 401 rejected, it renews the login first.</summary>
+    internal delegate Task<IReadOnlyList<KeyValuePair<string, string>>> HeaderSource(string? rejected, CancellationToken cancellationToken);
 
     /// <param name="server">The server's address without a slash at its end (<see cref="ServerAddress.ToBaseUrl"/>).</param>
-    /// <param name="headers">
-    /// What a request to the server carries now. Given the bearer a 401 rejected, it renews the login first.
-    /// </param>
-    public BaleCoreApi(string server, Func<string?, CancellationToken, Task<IReadOnlyList<KeyValuePair<string, string>>>> headers)
+    /// <param name="headers">What the calls' requests carry.</param>
+    public BaleCoreApi(string server, HeaderSource headers)
     {
         _session = Open(server);
         _headers = headers;
@@ -39,9 +40,10 @@ internal sealed class BaleCoreApi : IDisposable
 
     /// <summary>Runs the call <paramref name="name"/> and reads its result.</summary>
     /// <param name="arguments">Writes the members of the call's argument object.</param>
+    /// <param name="headers">What this call's requests carry instead of the client's own headers.</param>
     public async Task<T> CallAsync<T>(string name, JsonTypeInfo<T> resultType, CancellationToken cancellationToken = default,
-        Action<Utf8JsonWriter>? arguments = null) =>
-        (await CallForPageAsync(name, resultType, cancellationToken, arguments).ConfigureAwait(false)).Result;
+        Action<Utf8JsonWriter>? arguments = null, HeaderSource? headers = null) =>
+        (await CallForPageAsync(name, resultType, cancellationToken, arguments, headers).ConfigureAwait(false)).Result;
 
     /// <summary>Runs the call <paramref name="name"/>, which has no result.</summary>
     /// <param name="arguments">Writes the members of the call's argument object.</param>
@@ -50,15 +52,17 @@ internal sealed class BaleCoreApi : IDisposable
 
     /// <summary>Runs the call <paramref name="name"/> and reads its result and the page it made, which the caller disposes.</summary>
     /// <param name="arguments">Writes the members of the call's argument object.</param>
+    /// <param name="headers">What this call's requests carry instead of the client's own headers.</param>
     /// <returns>Page: null when the call made none.</returns>
     public async Task<(T Result, BaleCorePage? Page)> CallForPageAsync<T>(string name, JsonTypeInfo<T> resultType,
-        CancellationToken cancellationToken = default, Action<Utf8JsonWriter>? arguments = null)
+        CancellationToken cancellationToken = default, Action<Utf8JsonWriter>? arguments = null, HeaderSource? headers = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var headers = await _headers(null, cancellationToken).ConfigureAwait(false);
+        var source = headers ?? _headers;
+        var carried = await source(null, cancellationToken).ConfigureAwait(false);
         for (var renewed = false; ; renewed = true)
         {
-            using var call = Start(_session, StartJson(name, headers, arguments), out var done);
+            using var call = Start(_session, StartJson(name, carried, arguments), out var done);
             try
             {
                 await done.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -70,9 +74,9 @@ internal sealed class BaleCoreApi : IDisposable
             }
 
             if (Read(call, resultType, out var result) is not { } failure) return (result!, BaleCorePage.Own(bale_core_api_page(call)));
-            if (failure.LoginRejected != true || renewed || NativeHeaderRefresh.BearerToken(headers) is not { } rejected)
+            if (failure.LoginRejected != true || renewed || NativeHeaderRefresh.BearerToken(carried) is not { } rejected)
                 throw Exception(failure, cancellationToken);
-            headers = await _headers(rejected, cancellationToken).ConfigureAwait(false);
+            carried = await source(rejected, cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -226,6 +230,8 @@ internal sealed record BaleCoreApiFailure(string Error, uint? Failure = null, in
 [JsonSerializable(typeof(SeasonChoice[]))]
 [JsonSerializable(typeof(EpisodeCard[]))]
 [JsonSerializable(typeof(CalendarMonthAnswer))]
+[JsonSerializable(typeof(ShownRatingSources))]
+[JsonSerializable(typeof(HomeEventsMint))]
 internal sealed partial class BaleCoreApiJson : JsonSerializerContext;
 
 /// <summary>The call <c>settings.artwork</c> (artwork_settings.rs).</summary>
@@ -256,3 +262,6 @@ internal sealed record ResolvedPerson(string? Id);
 /// <param name="Releases">How many each day has.</param>
 /// <param name="TitleArt">As in <see cref="ArtworkSettings"/>, like <paramref name="EpisodeImages"/>.</param>
 internal sealed record CalendarMonthAnswer(int[] Releases, bool? TitleArt, string EpisodeImages);
+
+/// <summary>The call <c>ratings.sources</c> (rating_sources.rs).</summary>
+internal sealed record ShownRatingSources(string[] Sources);

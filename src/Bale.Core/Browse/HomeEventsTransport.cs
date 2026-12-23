@@ -1,12 +1,19 @@
-using System.Globalization;
-using Bale.Core.Api.Models;
+using Bale.Core.Native;
 using Microsoft.Kiota.Abstractions;
-using Microsoft.Kiota.Http.HttpClientLibrary.Middleware.Options;
 
 namespace Bale.Core.Browse;
 
-/// <summary>What a ticket mint answered: the ticket, or the HTTP status (null: no answer) and its Retry-After.</summary>
-internal sealed record HomeEventsMint(EventsSocketTicket? Ticket, int? Status = null, long? RetryAfterMs = null);
+/// <summary>
+/// What a ticket mint answered (the call <c>events.ticket</c>, events_ticket.rs): the ticket, or the HTTP status (null: no
+/// answer) and its Retry-After.
+/// </summary>
+internal sealed record HomeEventsMint(EventsTicket? Ticket, int? Status = null, long? RetryAfterMs = null);
+
+/// <summary>The fields of the server's <c>EventsSocketTicket</c>. A credential: its text doesn't show them.</summary>
+internal sealed record EventsTicket(string? Ticket, long? ExpiresIn, long? MaxConnectionSeconds, string? Protocol)
+{
+    public override string ToString() => nameof(EventsTicket);
+}
 
 /// <summary>One open events socket.</summary>
 internal interface IHomeEventsConnection : IDisposable
@@ -42,9 +49,9 @@ internal sealed class HomeEventsConnectException(int? status, Exception inner) :
 }
 
 /// <summary>
-/// The real transport: <c>POST /api/v2/events/ws-ticket</c> through the client's own request pipeline (bearer refresh and
-/// the profile's identity and PIN proof, as every API call), and a Rust WebSocket whose only credential is
-/// the ticket in <c>Sec-WebSocket-Protocol</c> (docs/realtime-api.md, "Session-bound socket handshake").
+/// The real transport: Rust asks for the ticket (bearer refresh and the profile's identity and PIN proof, as every API
+/// call) and opens the WebSocket, whose only credential is the ticket in <c>Sec-WebSocket-Protocol</c>
+/// (docs/realtime-api.md, "Session-bound socket handshake").
 /// </summary>
 internal sealed class SiloHomeEventsTransport(SiloClient client, string profileId) : IHomeEventsTransport
 {
@@ -55,14 +62,7 @@ internal sealed class SiloHomeEventsTransport(SiloClient client, string profileI
         if (client.CaptureProfileScope(profileId) is not { } scope) return new(null);
         try
         {
-            var ticket = await client.Api.Api.V2.Events.WsTicket.PostAsync(config =>
-            {
-                config.Options.Add(scope);
-                // The subscription backs off by itself, Retry-After included (home_events.rs). Kiota's own retries would
-                // repeat a 503 the server sends when it cannot check the credential before Bale ever saw it.
-                config.Options.Add(new RetryHandlerOption { MaxRetry = 0 });
-            }, cancellationToken).ConfigureAwait(false);
-            return ticket is null ? new(null, 200) : new(ticket, 200);
+            return await client.CallAsAsync(scope, "events.ticket", BaleCoreApiJson.Default.HomeEventsMint, cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -70,7 +70,8 @@ internal sealed class SiloHomeEventsTransport(SiloClient client, string profileI
         }
         catch (ApiException error) when (error.ResponseStatusCode > 0)
         {
-            return new(null, error.ResponseStatusCode, RetryAfterMs(error.ResponseHeaders, DateTimeOffset.UtcNow));
+            // The server refuses the renewed login too.
+            return new(null, error.ResponseStatusCode);
         }
         catch (Exception)
         {
@@ -100,18 +101,5 @@ internal sealed class SiloHomeEventsTransport(SiloClient client, string profileI
         builder.Path = builder.Path.TrimEnd('/') + "/" + (query < 0 ? path : path[..query]);
         builder.Query = query < 0 ? string.Empty : path[(query + 1)..];
         return builder.Uri;
-    }
-
-    /// <summary>"Retry-After" in seconds or as an HTTP date, in milliseconds; null when absent or unreadable.</summary>
-    internal static long? RetryAfterMs(IDictionary<string, IEnumerable<string>>? headers, DateTimeOffset now)
-    {
-        var value = headers?.FirstOrDefault(header => header.Key.Equals("Retry-After", StringComparison.OrdinalIgnoreCase))
-            .Value?.FirstOrDefault()?.Trim();
-        if (string.IsNullOrEmpty(value)) return null;
-        if (long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var seconds))
-            return Math.Min(seconds, long.MaxValue / 1000) * 1000;
-        if (DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var at))
-            return Math.Max(0, (long)(at - now).TotalMilliseconds);
-        return null;
     }
 }

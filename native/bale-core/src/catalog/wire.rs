@@ -405,6 +405,19 @@ wire_object! {
 }
 
 wire_object! {
+    RatingsCapability {
+        state = "state": String,
+        sources = "sources": Vec<RatingSource>,
+    }
+}
+
+wire_object! {
+    RatingSource {
+        source = "source": String,
+    }
+}
+
+wire_object! {
     CatalogRating {
         source = "source": String,
         name = "name": String,

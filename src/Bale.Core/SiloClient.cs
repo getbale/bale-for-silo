@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.Json.Serialization.Metadata;
 using Bale.Core.Api;
 using Bale.Core.Api.Models;
 using Bale.Core.Auth;
@@ -49,7 +50,7 @@ public sealed partial class SiloClient : IDisposable
         Landing = new LandingFeed(_native, Settings);
         Grids = new GridFeed(_native);
         Calendar = new CalendarFeed(_native, Settings);
-        LibraryBrowse = new LibraryBrowseFeed(_connection.Api);
+        LibraryBrowse = new LibraryBrowseFeed(_native);
         HomeSections = new Settings.HomeSections.HomeSectionsFeed(_native);
         Detail = new DetailFeed(_native, _connection.Api, Browse, detailBackdropWidth);
         Requests = new Requests.RequestsFeed(_connection.Api, _time);
@@ -434,6 +435,10 @@ public sealed partial class SiloClient : IDisposable
     /// </summary>
     internal ProfileRequestOption? CaptureProfileScope(string profileId) =>
         IsSignedIn && !string.IsNullOrWhiteSpace(profileId) && ProfileId == profileId ? CapturePlaybackScope().Request : null;
+
+    /// <summary>Runs a call of bale-core as <paramref name="profile"/> (<see cref="CaptureProfileScope"/>), also after a renewed login.</summary>
+    internal Task<T> CallAsAsync<T>(ProfileRequestOption profile, string name, JsonTypeInfo<T> resultType, CancellationToken cancellationToken) =>
+        _native.CallAsync(name, resultType, cancellationToken, headers: (rejected, token) => CaptureHeadersAsync(Server, profile, rejected, token));
 
     private async Task<RequestCredentials?> CurrentCredentialsAsync(CancellationToken cancellationToken)
     {
