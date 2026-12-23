@@ -308,38 +308,44 @@ public class PlayerTrackPreferencesTests
     [Fact]
     public async Task APlayerWriteIsTheDetailPutAndReadsCanWaitForIt()
     {
-        var handler = new GateHandler();
-        var address = new Uri("https://silo.example.com");
-        var connection = new SiloConnection(address, new ClientIdentity("d", "x", "xbox", "Bale"), transport: handler);
-        var feed = new DetailFeed(connection.Api, new BrowseFeed(connection.Api, address));
+        var arrived = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var release = new ManualResetEventSlim();
+        using var server = new LoopbackApiServer(_ =>
+        {
+            arrived.TrySetResult();
+            release.Wait();
+            return (204, "");
+        });
+        using var client = GridFeedTests.SignedIn(server);
+        var feed = client.Detail;
         // Nothing on its way: no wait.
         await feed.WhenTrackChoicesSavedAsync(TimeSpan.FromSeconds(30)).WaitAsync(TimeSpan.FromSeconds(5));
 
         var audio = PlayerTrackPreferences.WriteFor(Episode(), Plan(audio: 1), Audio(1), FileId)!;
         var write = feed.SaveTrackPreferenceAsync(audio);
-        await handler.Arrived.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await arrived.Task.WaitAsync(TimeSpan.FromSeconds(5));
         // A read after the pick waits for the write in flight (tvOS settlePendingWrites), bounded by its timeout.
         var settled = feed.WhenTrackChoicesSavedAsync(TimeSpan.FromSeconds(30));
         await Task.Delay(50);
         Assert.False(settled.IsCompleted);
         await feed.WhenTrackChoicesSavedAsync(TimeSpan.FromMilliseconds(20)).WaitAsync(TimeSpan.FromSeconds(5));
-        handler.Release.SetResult();
+        release.Set();
         await write.WaitAsync(TimeSpan.FromSeconds(5));
         await settled.WaitAsync(TimeSpan.FromSeconds(5));
 
         await feed.SaveTrackPreferenceAsync(PlayerTrackPreferences.WriteFor(Episode(), Plan(subtitle: null), Subtitle(-1), FileId)!);
-        Assert.Equal(new[] { "/api/v2/audio-prefs/show", "/api/v2/subtitle-prefs/show" }, handler.Paths);
-        Assert.All(handler.Methods, method => Assert.Equal(HttpMethod.Put, method));
-        using var audioBody = JsonDocument.Parse(handler.Bodies[0]);
+        Assert.Equal(new[] { "PUT /api/v2/audio-prefs/show", "PUT /api/v2/subtitle-prefs/show" },
+            server.Requests.Select(request => $"{request.Method} {request.Target}"));
+        using var audioBody = JsonDocument.Parse(server.Requests[0].Body);
         Assert.Equal(1, audioBody.RootElement.GetProperty("audio_track_index").GetInt32());
         Assert.Equal("jpn", audioBody.RootElement.GetProperty("audio_language").GetString());
-        using var offBody = JsonDocument.Parse(handler.Bodies[1]);
+        using var offBody = JsonDocument.Parse(server.Requests[1].Body);
         Assert.Equal("off", offBody.RootElement.GetProperty("subtitle_mode").GetString());
         Assert.Equal(-1, offBody.RootElement.GetProperty("subtitle_track_index").GetInt32());
         Assert.False(offBody.RootElement.TryGetProperty("show_forced_subtitles", out _));
         // A write with no body is a caller bug, never a request.
         await Assert.ThrowsAsync<ArgumentException>(() => feed.SaveTrackPreferenceAsync(new PlayerTrackPreferenceWrite("show")));
-        Assert.Equal(2, handler.Paths.Count);
+        Assert.Equal(2, server.Requests.Length);
     }
 
     private static PlayerTrackPick Audio(int index) => new(PlayerTrackKind.Audio, index, FileId);
@@ -401,24 +407,5 @@ public class PlayerTrackPreferencesTests
         writer.WriteObjectValue(null, body);
         using var reader = new StreamReader(writer.GetSerializedContent());
         return reader.ReadToEnd();
-    }
-
-    /// <summary>Answers 204 to each request; the first waits for <see cref="Release"/>.</summary>
-    private sealed class GateHandler : HttpMessageHandler
-    {
-        public TaskCompletionSource Arrived { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public List<string> Paths { get; } = [];
-        public List<HttpMethod> Methods { get; } = [];
-        public List<string> Bodies { get; } = [];
-
-        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-        {
-            Paths.Add(request.RequestUri!.AbsolutePath);
-            Methods.Add(request.Method);
-            Bodies.Add(request.Content is { } content ? await content.ReadAsStringAsync(cancellationToken) : string.Empty);
-            if (Arrived.TrySetResult()) await Release.Task.WaitAsync(cancellationToken);
-            return new HttpResponseMessage(HttpStatusCode.NoContent) { Content = new StringContent(string.Empty, Encoding.UTF8), RequestMessage = request };
-        }
     }
 }

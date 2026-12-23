@@ -17,7 +17,7 @@ public sealed partial class GridFeedTests
 {
     private static readonly ArtworkWidths Widths = new(208, 1920, 880, 372);
 
-    private delegate (int Status, string Json)? Answer(LoopbackApiRequest request);
+    internal delegate (int Status, string Json)? Answer(LoopbackApiRequest request);
 
     /// <param name="Next">Today's continuation; null at the end.</param>
     private sealed record Page(IReadOnlyList<MediaCard> Cards, long? Total, bool TotalExact, bool? LibraryHasItems, object? Next)
@@ -60,7 +60,7 @@ public sealed partial class GridFeedTests
             (client, after, shown, cancel) => client.Grids.BrowseAsync(query, widths ?? Widths, after, shown, cancel));
     }
 
-    private static SiloClient SignedIn(LoopbackApiServer server)
+    internal static SiloClient SignedIn(LoopbackApiServer server)
     {
         var client = new SiloClient(server.Uri, new ClientIdentity("device", "Test Xbox", "xbox", "Bale"));
         client.SignIn(new TokenPair { AccessToken = "old", RefreshToken = "refresh", ExpiresIn = 3600 }, "me", "proof");

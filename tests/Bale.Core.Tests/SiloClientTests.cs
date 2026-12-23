@@ -189,7 +189,7 @@ public class NoContentAcceptTests
         ServerAddress.TryParse("silo.example.com", out var server);
         using var client = new SiloClient(server, new ClientIdentity("d", "x", "xbox", "Bale"), stub);
 
-        await client.Detail.SetWatchlistAsync("movie-1", on: false);
+        await client.Api.Api.V2.Watchlist["movie-1"].DeleteAsync();
 
         var accept = stub.Requests.Single().Headers.Accept.Select(value => value.MediaType).ToList();
         Assert.Contains("application/problem+json", accept);

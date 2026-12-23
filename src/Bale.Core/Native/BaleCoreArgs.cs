@@ -5,9 +5,26 @@ using Microsoft.Kiota.Serialization.Json;
 
 namespace Bale.Core.Native;
 
-/// <summary>Writers for the argument objects passed to bale_core (snake_case keys).</summary>
+/// <summary>Writers for the argument objects passed to bale_core (snake_case keys), and the reader of a server model it holds.</summary>
 internal static class BaleCoreArgs
 {
+    /// <summary>
+    /// A server model from the server's own JSON, as the generated client reads it; null when a value in it isn't what the
+    /// model says (a fraction for a whole number).
+    /// </summary>
+    public static T? Read<T>(ReadOnlySpan<byte> json, ParsableFactory<T> factory) where T : class, IParsable
+    {
+        var reader = new Utf8JsonReader(json);
+        try
+        {
+            return new JsonParseNode(JsonElement.ParseValue(ref reader), Context).GetObjectValue(factory);
+        }
+        catch (Exception error) when (error is JsonException or FormatException or InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>
     /// A server model in the server's own JSON shape, from Kiota's AOT-safe generated serializer.
     /// Plans carry stream URLs and headers; they stay in memory, and the Rust side never logs them.

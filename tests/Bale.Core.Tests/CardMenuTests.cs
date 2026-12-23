@@ -5,6 +5,7 @@ using Bale.Core.Connection;
 using Bale.Core.Detail;
 using Bale.Core.People;
 using Microsoft.Kiota.Abstractions;
+using static Bale.Core.Tests.TitleTestSupport;
 
 namespace Bale.Core.Tests;
 
@@ -138,25 +139,24 @@ public class CardMenuTests
     [InlineData(CardAction.Watchlist, true, "DELETE", "watchlist")]
     public async Task TogglesReuseDetailEndpoints(CardAction action, bool before, string method, string endpoint)
     {
-        var handler = new StubHandler().Enqueue(HttpStatusCode.NoContent, "");
-        var (browse, detail) = Feeds(handler);
+        using var server = InOrder((204, ""));
+        using var client = GridFeedTests.SignedIn(server);
         var flags = new ItemFlags(before, before, before);
-        var result = await CardMenu.ToggleAsync(detail, "item", flags, action);
+        var result = await CardMenu.ToggleAsync(client.Detail, "item", flags, action);
         Assert.Equal(CardMenu.Toggle(flags, action), result);
-        Assert.Equal(method, handler.Requests.Single().Method.Method);
-        Assert.Equal($"/api/v2/{endpoint}/item", handler.Requests.Single().RequestUri!.AbsolutePath);
+        Assert.Equal((method, $"/api/v2/{endpoint}/item"), (server.Requests.Single().Method, server.Requests.Single().Target));
     }
 
     [Fact]
     public async Task AnEpisodesWriteAlsoReadsItsSeriesAgain()
     {
         const string series = """{"content_id":"show","type":"series"}""";
-        var handler = new StubHandler().Enqueue(series).Enqueue(HttpStatusCode.NoContent, "").Enqueue(series);
-        var (_, detail) = Feeds(handler);
-        await detail.GetAsync("show");
-        await CardMenu.ToggleAsync(detail, "episode", new(false, false, false), CardAction.Watched);
-        await detail.GetAsync("show");
-        Assert.Equal(3, handler.Requests.Count);
+        using var server = InOrder((200, series), (204, ""), (200, series));
+        using var client = GridFeedTests.SignedIn(server);
+        await client.Detail.GetAsync("show");
+        await CardMenu.ToggleAsync(client.Detail, "episode", new(false, false, false), CardAction.Watched);
+        await client.Detail.GetAsync("show");
+        Assert.Equal(3, server.Requests.Length);
     }
 
     [Fact]
@@ -183,10 +183,10 @@ public class CardMenuTests
     [Fact]
     public async Task FailedWritePropagatesWithoutChangingTheSnapshot()
     {
-        var handler = new StubHandler().Enqueue(HttpStatusCode.InternalServerError, """{"title":"Write failed","status":500}""");
-        var (_, detail) = Feeds(handler);
+        using var server = InOrder((500, """{"title":"Write failed","status":500}"""));
+        using var client = GridFeedTests.SignedIn(server);
         var flags = new ItemFlags(false, false, false);
-        await Assert.ThrowsAnyAsync<ApiException>(() => CardMenu.ToggleAsync(detail, "item", flags, CardAction.Watched));
+        await Assert.ThrowsAnyAsync<ApiException>(() => CardMenu.ToggleAsync(client.Detail, "item", flags, CardAction.Watched));
         Assert.False(flags.Played);
         Assert.Throws<ArgumentOutOfRangeException>(() => CardMenu.Toggle(flags, CardAction.Play));
     }
@@ -197,7 +197,7 @@ public class CardMenuTests
     public async Task DismissalSendsOnlyTheCorrectObservedAnchor(bool progress)
     {
         var handler = new StubHandler().Enqueue(HttpStatusCode.NoContent, "");
-        var (browse, _) = Feeds(handler);
+        var browse = Feed(handler);
         var card = Card("episode", "episode", "show") with { ProgressUpdatedAt = progress ? Stamp : null };
         await browse.DismissFromHomeAsync(card);
         var request = handler.Requests.Single();
@@ -220,7 +220,7 @@ public class CardMenuTests
     public async Task InvalidDismissalNeverSendsARequestAndFailedDismissalPropagates()
     {
         var handler = new StubHandler().Enqueue(HttpStatusCode.Conflict, """{"title":"Progress changed","status":409}""");
-        var (browse, _) = Feeds(handler);
+        var browse = Feed(handler);
         await Assert.ThrowsAsync<ArgumentException>(() => browse.DismissFromHomeAsync(Card()));
         await Assert.ThrowsAsync<ArgumentException>(() => browse.DismissFromHomeAsync(Card("") with { ProgressUpdatedAt = Stamp }));
         Assert.Empty(handler.Requests);
@@ -231,20 +231,17 @@ public class CardMenuTests
     [Fact]
     public async Task EpisodeFavoriteReadsMembershipAndTreatsOnly404AsAbsent()
     {
-        var handler = new StubHandler()
-            .Enqueue("""{"item_id":"e"}""")
-            .Enqueue(HttpStatusCode.NotFound, """{"status":404}""")
-            .Enqueue(HttpStatusCode.InternalServerError, """{"status":500}""");
-        var (_, detail) = Feeds(handler);
-        Assert.True(await detail.IsFavoriteAsync("e"));
-        Assert.False(await detail.IsFavoriteAsync("e"));
-        await Assert.ThrowsAnyAsync<ApiException>(() => detail.IsFavoriteAsync("e"));
+        using var server = InOrder((200, """{"item_id":"e"}"""), (404, """{"status":404}"""), (500, """{"status":500}"""));
+        using var client = GridFeedTests.SignedIn(server);
+        Assert.True(await client.Detail.IsFavoriteAsync("e"));
+        Assert.False(await client.Detail.IsFavoriteAsync("e"));
+        await Assert.ThrowsAnyAsync<ApiException>(() => client.Detail.IsFavoriteAsync("e"));
     }
 
     [Fact]
     public void CatalogConversionPreservesMenuFlagsAndDismissalAnchors()
     {
-        var (browse, _) = Feeds(new StubHandler());
+        var browse = Feed(new StubHandler());
         var card = browse.ToCard(new Api.Models.CatalogItem
         {
             ContentId = "e",
@@ -293,11 +290,10 @@ public class CardMenuTests
         Assert.True(JsonElement.DeepEquals(page.Next.Next, works.BeginMore()!.Read.After!.Next));
     }
 
-    private static (BrowseFeed Browse, DetailFeed Detail) Feeds(StubHandler handler)
+    private static BrowseFeed Feed(StubHandler handler)
     {
         var server = new Uri("https://silo.example.com");
         var connection = new SiloConnection(server, new ClientIdentity("d", "x", "xbox", "Bale"), transport: handler);
-        var browse = new BrowseFeed(connection.Api, server);
-        return (browse, new DetailFeed(connection.Api, browse));
+        return new BrowseFeed(connection.Api, server);
     }
 }

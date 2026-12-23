@@ -6,19 +6,20 @@
 pub mod address;
 mod artwork;
 mod badges;
-mod card;
+pub mod card;
 pub mod collections;
 mod edits;
 pub mod grid;
 mod grid_json;
 pub mod grid_list;
 mod hero;
-mod landing;
+pub mod landing;
 mod landing_json;
 mod metadata;
 mod ratings;
 pub mod rows;
 pub mod shelves;
+pub mod title;
 pub mod wire;
 
 use serde::Serialize;
@@ -26,11 +27,13 @@ use serde::de::DeserializeOwned;
 
 use landing::{Landing, Layout};
 use rows::Row;
+use title::Title;
 
-/// An opened page. Usable from several threads at once: nothing in it changes. A clone shares the cards.
-#[derive(Clone, Debug)]
+/// An opened page. Usable from several threads at once: nothing in it changes.
+#[derive(Debug)]
 pub enum Page {
     Landing(Landing),
+    Title(Box<Title>),
 }
 
 const _: () = {
@@ -63,43 +66,26 @@ impl Page {
         })
     }
 
-    pub fn rows(&self) -> &[Row] {
-        let Self::Landing(landing) = self;
-        &landing.rows
-    }
-
-    /// The page with other rows, drawn as its own were.
-    pub fn with_rows(&self, rows: Vec<Row>) -> Self {
-        let Self::Landing(landing) = self;
-        Self::Landing(Landing {
-            rows,
-            layout: landing.layout,
-        })
-    }
-
-    /// A grid's page with the cards of its `next` page that it doesn't have yet. Only a grid has one.
-    pub fn append(&self, next: &Self) -> Result<Self, String> {
-        let (Self::Landing(page), Self::Landing(next)) = (self, next);
-        if page.layout != Layout::Grid || next.layout != Layout::Grid {
-            return Err("only a grid has a next page".to_owned());
-        }
-        Ok(self.with_rows(edits::append(&page.rows, &next.rows)))
-    }
-
     /// Answers the question `name` with JSON.
     pub fn call(&self, name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
-        let Self::Landing(landing) = self;
-        landing
-            .answer(name, input)
-            .unwrap_or_else(|| Err(format!("unknown question {name}")))
+        let answer = match self {
+            Self::Landing(landing) => landing.answer(name, input),
+            Self::Title(title) => title.answer(name).map(Ok),
+        };
+        answer.unwrap_or_else(|| Err(format!("unknown question {name}")))
     }
 
     /// A new page with the edit `name` applied. `other` is a page the edit takes cards from.
     pub fn edit(&self, other: Option<&Self>, name: &str, input: &[u8]) -> Result<Self, String> {
-        let Self::Landing(landing) = self;
-        let other = other.map(|Self::Landing(other)| other);
-        landing
-            .edit(other, name, input)
+        let edited = match (self, other) {
+            (Self::Landing(landing), None) => landing.edit(None, name, input),
+            (Self::Landing(landing), Some(Self::Landing(other))) => {
+                landing.edit(Some(other), name, input)
+            }
+            // A title has no edits.
+            _ => None,
+        };
+        edited
             .unwrap_or_else(|| Err(format!("unknown edit {name}")))
             .map(Self::Landing)
     }

@@ -100,13 +100,6 @@ public sealed record HeroMetadata(
         return string.IsNullOrWhiteSpace(label) ? usableGenres.Take(2).ToList() : [label, .. usableGenres.Take(2)];
     }
 
-    internal static IReadOnlyList<string> EpisodeTokens(long? season, long? episode, string? genre = null) => new[]
-    {
-        season is null ? null : season == 0 ? "Specials" : $"Season {season}",
-        episode is > 0 ? $"Episode {episode}" : null,
-        genre,
-    }.OfType<string>().ToList();
-
     /// <summary>TVDetailHero: release year and length, with the season count used for series.</summary>
     internal static IReadOnlyList<string> Facts(string? type, long? year, long? runtime, long? seasons = null, Microsoft.Kiota.Abstractions.Date? airDate = null)
     {

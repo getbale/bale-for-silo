@@ -1,12 +1,14 @@
+using System.Text.Json.Serialization;
 using Bale.Core.Api.Models;
 using Bale.Core.Browse;
+using Bale.Core.Native;
 using Bale.Core.Settings;
 
 namespace Bale.Core.Detail;
 
 /// <summary>
 /// A title's detail page, already shaped the way Silo's Android TV app presents it
-/// (TvDetailHero, TvDetailMetadata, TvItemDetailScreen).
+/// (TvDetailHero, TvDetailMetadata, TvItemDetailScreen). Rust makes it (native/bale-core/src/catalog/title.rs).
 /// </summary>
 /// <param name="Title">The title, or the series title on an episode.</param>
 /// <param name="Subtitle">Second title line: the episode title on an episode.</param>
@@ -40,8 +42,13 @@ public sealed record ItemDetail(
     ItemFlags Flags,
     IReadOnlyList<DisplayRating> Ratings)
 {
+    private readonly IReadOnlyList<FileVersion>? _versions;
+    private readonly IReadOnlyList<PlaybackVariant>? _playbackVariants;
+
+    [JsonInclude]
     internal IReadOnlyList<string>? CompactEpisodeFacts { get; init; }
 
+    [JsonInclude]
     internal IReadOnlyList<string> Genres { get; init; } = [];
 
     public Uri? SeriesPosterUrl { get; init; }
@@ -66,11 +73,24 @@ public sealed record ItemDetail(
     /// <summary>Release year (the player's "MOVIE · 2026" eyebrow).</summary>
     public long? Year { get; init; }
 
+    /// <summary>Where a loaded title has the two lists below; null on one made by hand.</summary>
+    internal TitleFiles? Files { get; init; }
+
     /// <summary>Playback inventory and last-played file used by TvDetailVersionSelection.kt.</summary>
-    public IReadOnlyList<FileVersion> Versions { get; init; } = [];
+    [JsonIgnore]
+    public IReadOnlyList<FileVersion> Versions
+    {
+        get => _versions ?? Files?.Versions ?? [];
+        init => _versions = value;
+    }
 
     /// <summary>Server edition/part groups from CatalogDetailReadV2Models.kt; absent on older servers.</summary>
-    public IReadOnlyList<PlaybackVariant> PlaybackVariants { get; init; } = [];
+    [JsonIgnore]
+    public IReadOnlyList<PlaybackVariant> PlaybackVariants
+    {
+        get => _playbackVariants ?? Files?.PlaybackVariants ?? [];
+        init => _playbackVariants = value;
+    }
 
     public string? LastFileId { get; init; }
 
@@ -113,12 +133,6 @@ public sealed record ItemDetail(
             : null;
 
     /// <summary>
-    /// The Home marquee's line under the synopsis once the detail has loaded: "Aired Mar 12, 2026 ·
-    /// Pedro Pascal, Bella Ramsey, Anna Torv" (TvMarqueeEnrichment.from). Null when both are empty.
-    /// </summary>
-    public string? MarqueeLine { get; init; }
-
-    /// <summary>
     /// The server's series_title: an episode's series, or the series that owns an extra (silo-server sets it only for a
     /// series' extras, never a movie's). The player's eyebrow names it (TvPlayerScreen.kt tvPlayerEyebrow).
     /// </summary>
@@ -137,6 +151,19 @@ public sealed record ItemDetail(
         LastFileId = read.LastFileId,
         LastEditionKey = read.LastEditionKey,
     };
+}
+
+/// <summary>
+/// The lists of files of a loaded title, which stay in Rust as the server wrote them until something plays or lists them:
+/// Home loads many titles it only shows.
+/// </summary>
+internal sealed class TitleFiles(BaleCorePage title)
+{
+    private readonly Lazy<CatalogItemDetail?> _lists = new(title.Playback);
+
+    public IReadOnlyList<FileVersion>? Versions => _lists.Value?.Versions;
+
+    public IReadOnlyList<PlaybackVariant>? PlaybackVariants => _lists.Value?.PlaybackVariants;
 }
 
 /// <summary>One external rating: the source's mark ("TMDB", "IMDb") and its score as the source writes it ("8.3").</summary>
@@ -167,11 +194,11 @@ public sealed record SeasonChoice(long Number, string Title, long EpisodeCount)
     public string ContentId { get; init; } = string.Empty;
 
     public bool Played { get; init; }
-    public long? WatchedCount { get; init; }
-    public long? UnplayedCount { get; init; }
 
     /// <summary>Season.isSpecialsForDisplay: the server's is_specials flag or season zero.</summary>
     public bool IsSpecials { get; init; }
+
+    public RustSeasonTab Tab { get; init; } = new(string.Empty, string.Empty, 0, string.Empty);
 }
 
 /// <summary>An episode card on the series page (TvDetailEpisodeRail), and the hero it shows when focused.</summary>
@@ -194,6 +221,7 @@ public sealed record EpisodeCard(
 
     public bool IsInProgress { get; init; }
 
+    [JsonInclude]
     internal double? PositionSeconds { get; init; }
 
     /// <summary>The last episode this row's file plays (episode_number_end); null for a single episode.</summary>
@@ -256,9 +284,6 @@ public sealed record EpisodeCard(
 
     /// <summary>The hero's facts while the episode has focus (TvDetailMetadata.seriesEpisodeFactsLine).</summary>
     public IReadOnlyList<string> HeroFacts => new[] { Date, Browse.BrowseFeed.Runtime(RuntimeMinutes) }.OfType<string>().ToList();
-
-    /// <summary>"Season 1", "Episode 1" after the rating.</summary>
-    public IReadOnlyList<string> HeroTokens => HeroMetadata.EpisodeTokens(SeasonNumber, EpisodeNumber);
 
     /// <summary>"Pilot · While the boys…": the hero synopsis names the episode first.</summary>
     public string HeroSynopsis => HeroMetadata.EpisodeSynopsis(Title, Overview);
@@ -399,11 +424,6 @@ public static class PlayLabel
 
         static bool IsMultipart(FileVersion file) => file.PresentationPartTotal > 1 || file.PresentationPartIndex > 1;
     }
-
-    /// <summary>Ignore the opening 30 seconds and final five, as TvItemDetailScreen.resumePositionSeconds does.</summary>
-    internal static double? ResumePosition(double? position, double? duration) =>
-        position is > 30 && duration is > 0 && double.IsFinite(position.Value) && double.IsFinite(duration.Value)
-            && position < duration - 5 ? position : null;
 
     /// <summary>"1:02:05" over an hour, "12:34" under.</summary>
     internal static string Clock(double seconds)

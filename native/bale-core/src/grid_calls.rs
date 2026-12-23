@@ -18,6 +18,7 @@ use std::hash::{DefaultHasher, Hash};
 use serde::{Deserialize, Serialize};
 
 use crate::api::{Api, ApiError};
+use crate::catalog::landing::Landing;
 use crate::catalog::wire::{CatalogItem, CatalogPage, PagePosition};
 use crate::catalog::{Page, grid};
 use crate::dotnet::is_blank;
@@ -117,7 +118,7 @@ pub fn page(api: Api, arguments: &PageArguments) -> Result<GridAnswer, ApiError>
         let digest = digest_text(&digest);
         let unchanged = arguments.shown.as_ref() == Some(&digest);
         return Ok(GridAnswer {
-            page: (!unchanged).then(|| cards(items, source, api.server)),
+            page: (!unchanged).then(|| Page::Landing(cards(items, source, api.server))),
             facts: GridFacts {
                 next: cursor.map(|cursor| Continuation {
                     cursor,
@@ -171,7 +172,7 @@ fn next_cursor(
 }
 
 /// The page's cards, each title once.
-fn cards(mut items: Vec<CatalogItem>, source: &Source, server: &str) -> Page {
+fn cards(mut items: Vec<CatalogItem>, source: &Source, server: &str) -> Landing {
     let mut ids = HashSet::new();
     items.retain(|item| ids.insert(item.content_id.clone().unwrap_or_default()));
     if source.is_history() {

@@ -5,9 +5,9 @@ use serde_json::json;
 use super::*;
 use crate::catalog::shelves::{self, Shelf};
 use crate::catalog::wire::{CatalogItem, LibraryCollectionCard};
-use crate::catalog::{Landing, Layout, grid};
+use crate::catalog::{Layout, Page, grid};
 
-fn page_of(titles: &[&str]) -> Page {
+fn page_of(titles: &[&str]) -> Landing {
     let item = |title: &&str| CatalogItem {
         content_id: Some((*title).to_owned()),
         ..CatalogItem::default()
@@ -35,7 +35,7 @@ impl Driven {
         }
     }
 
-    fn try_step(&mut self, step: Value, page: Option<&Page>) -> Result<(), String> {
+    fn try_step(&mut self, step: Value, page: Option<&Landing>) -> Result<(), String> {
         let stepped = self.list.step(step.to_string().as_bytes(), page)?;
         self.state = serde_json::from_slice(&stepped.state).unwrap();
         self.shown += usize::from(stepped.cards.is_some());
@@ -67,7 +67,7 @@ impl Driven {
     }
 
     fn titles(&self) -> String {
-        let rows = self.list.page.as_ref().map_or(&[][..], Page::rows);
+        let rows = self.list.page.as_ref().map_or(&[][..], |page| &page.rows);
         let cards = rows.iter().flat_map(|row| &row.cards);
         cards.map(|card| card.content_id.as_str()).collect()
     }
@@ -483,7 +483,7 @@ fn only_a_second_list_has_pages_to_read_again() {
 
 #[test]
 fn a_page_knows_its_titles_by_place_and_name() {
-    let mut rows = page_of(&["a", "b"]).rows().to_vec();
+    let mut rows = page_of(&["a", "b"]).rows;
     rows.push(rows[0].clone());
     let page = Page::Landing(Landing {
         rows,

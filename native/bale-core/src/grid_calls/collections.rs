@@ -7,6 +7,7 @@ use serde::Deserialize;
 
 use super::{GridAnswer, GridFacts};
 use crate::api::{Api, ApiError, encoded};
+use crate::catalog::Page;
 use crate::catalog::shelves::{self, Shelf};
 use crate::catalog::wire::LibraryCollections;
 use crate::page_calls::{digest_text, read_answer};
@@ -29,7 +30,7 @@ pub fn collections(api: Api, arguments: &CollectionsArguments) -> Result<GridAns
     let total = total.sum();
     let unchanged = arguments.shown.as_ref() == Some(&digest);
     Ok(GridAnswer {
-        page: (!unchanged).then(|| shelves::page(shelves, library_id, api.server)),
+        page: (!unchanged).then(|| Page::Landing(shelves::page(shelves, library_id, api.server))),
         facts: GridFacts {
             next: None,
             total: Some(total),

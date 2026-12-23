@@ -1,11 +1,10 @@
-using System.Net;
-using System.Text;
 using Bale.Core.Api.Models;
 using Bale.Core.Detail;
 using Bale.Core.Playback;
 using Bale.Xbox;
 using Bale.Xbox.Services;
 using static Bale.Core.Tests.PlaybackTestSupport;
+using static Bale.Core.Tests.TitleTestSupport;
 
 namespace Bale.Core.Tests;
 
@@ -27,8 +26,8 @@ public class DebugNavigationFileTests
     [InlineData(true)]
     public async Task ExactPickRefreshesPreloadedInventoryAndSurvivesSummaryAndPlay(bool pretendHdr)
     {
-        var handler = new StubHandler().Enqueue(Cached).Enqueue(Fresh);
-        using var client = Create(handler);
+        using var server = InOrder(Cached, Fresh);
+        using var client = GridFeedTests.SignedIn(server);
         Session.Client = client;
         var cached = await client.Detail.GetAsync("movie-1");
         var page = new RustDetailPage(cached);
@@ -38,8 +37,8 @@ public class DebugNavigationFileTests
         var result = await page.DebugSelectPlaybackAsync(request, CancellationToken.None);
 
         Assert.Equal("200 OK", result.Status);
-        Assert.Equal(2, handler.Requests.Count);
-        Assert.All(handler.Requests, sent => Assert.Equal("/api/v2/catalog/items/movie-1", sent.RequestUri!.AbsolutePath));
+        Assert.Equal(2, server.Requests.Length);
+        Assert.All(server.Requests, sent => Assert.Equal("/api/v2/catalog/items/movie-1", sent.Path));
         Assert.Equal(new PlaybackSelection("file-uhd"), page.Selection); // Clear old file's tracks, like the picker.
         Assert.Contains("file=file-uhd", page.DebugSelection);
         Assert.Equal(2, page.Inventory.Versions.Count);
@@ -70,8 +69,8 @@ public class DebugNavigationFileTests
     [InlineData("file-hd")]
     public async Task UnknownOrRemovedFileIs404OnlyAfterFreshReadAndNeverFallsBack(string file)
     {
-        var handler = new StubHandler().Enqueue(Cached).Enqueue(Fresh.Replace("file-hd", "file-replaced"));
-        using var client = Create(handler);
+        using var server = InOrder(Cached, Fresh.Replace("file-hd", "file-replaced"));
+        using var client = GridFeedTests.SignedIn(server);
         Session.Client = client;
         var page = new RustDetailPage(await client.Detail.GetAsync("movie-1"));
 
@@ -79,7 +78,7 @@ public class DebugNavigationFileTests
 
         Assert.Equal("404 Not Found", result.Status);
         Assert.Contains("checked fresh server detail", result.Body);
-        Assert.Equal(2, handler.Requests.Count);
+        Assert.Equal(2, server.Requests.Length);
         Assert.Equal(PlaybackSelection.Auto, page.Selection);
         Assert.Null(page.Handoff);
         Assert.Equal(0, page.Summaries);
@@ -88,13 +87,13 @@ public class DebugNavigationFileTests
     [Fact]
     public async Task NoFileKeepsTheNormalCachedAutoPath()
     {
-        var handler = new StubHandler().Enqueue(Cached);
-        using var client = Create(handler);
+        using var server = InOrder(Cached);
+        using var client = GridFeedTests.SignedIn(server);
         Session.Client = client;
         var cached = await client.Detail.GetAsync("movie-1");
         var page = new RustDetailPage(cached);
         Assert.Equal("200 OK", (await page.DebugSelectPlaybackAsync(new("movie-1", null, null), CancellationToken.None)).Status);
-        Assert.Single(handler.Requests);
+        Assert.Single(server.Requests);
         Assert.Same(cached, page.Inventory);
         Assert.Equal(PlaybackSelection.Auto, page.Selection);
         Assert.Equal(0, page.FocusedAction); // Play has focus, ready for `play`.
@@ -103,8 +102,8 @@ public class DebugNavigationFileTests
     [Fact]
     public async Task ATitleWithoutPlayIsAConflict()
     {
-        var handler = new StubHandler().Enqueue(Cached);
-        using var client = Create(handler);
+        using var server = InOrder(Cached);
+        using var client = GridFeedTests.SignedIn(server);
         Session.Client = client;
         var page = new RustDetailPage(await client.Detail.GetAsync("movie-1")) { HasPlay = false };
         var result = await page.DebugSelectPlaybackAsync(new("movie-1", null, null), CancellationToken.None);
@@ -115,8 +114,8 @@ public class DebugNavigationFileTests
     [Fact]
     public async Task DeletedContentReturns404FromTheAuthoritativeRead()
     {
-        var handler = new StubHandler().Enqueue(Cached).Enqueue(HttpStatusCode.NotFound, "{}");
-        using var client = Create(handler);
+        using var server = InOrder((200, Cached), (404, "{}"));
+        using var client = GridFeedTests.SignedIn(server);
         Session.Client = client;
         var page = new RustDetailPage(await client.Detail.GetAsync("movie-1"));
         var result = await page.DebugSelectPlaybackAsync(new("movie-1", "file-uhd", null), CancellationToken.None);
@@ -132,8 +131,8 @@ public class DebugNavigationFileTests
     {
         var response = Fresh.Replace("movie-1", responseId);
         if (container) response = response.Replace("\"type\":\"movie\"", "\"type\":\"series\"");
-        var handler = new StubHandler().Enqueue(Cached).Enqueue(response);
-        using var client = Create(handler);
+        using var server = InOrder(Cached, response);
+        using var client = GridFeedTests.SignedIn(server);
         Session.Client = client;
         var page = new RustDetailPage(await client.Detail.GetAsync("movie-1"));
         var result = await page.DebugSelectPlaybackAsync(new("movie-1", "file-uhd", null), CancellationToken.None);
@@ -147,8 +146,8 @@ public class DebugNavigationFileTests
     [InlineData("episode-1")]
     public async Task SeriesAndEpisodeRoutesRefreshOnlyTheActualPlayEpisode(string requestedId)
     {
-        var handler = new StubHandler().Enqueue(Cached).Enqueue(Fresh.Replace("movie-1", "episode-1").Replace("movie", "episode"));
-        using var client = Create(handler);
+        using var server = InOrder(Cached, Fresh.Replace("movie-1", "episode-1").Replace("movie", "episode"));
+        using var client = GridFeedTests.SignedIn(server);
         Session.Client = client;
         var model = await client.Detail.LoadAsync("movie-1");
         var owner = model with { ContentId = "series-1", Type = "series", PlayTargetId = "episode-1" };
@@ -157,7 +156,7 @@ public class DebugNavigationFileTests
         var result = await page.DebugSelectPlaybackAsync(new(requestedId, "file-uhd", null), CancellationToken.None);
 
         Assert.Equal("200 OK", result.Status);
-        Assert.Equal("/api/v2/catalog/items/episode-1", handler.Requests[1].RequestUri!.AbsolutePath);
+        Assert.Equal("/api/v2/catalog/items/episode-1", server.Requests[1].Path);
         Assert.Equal("episode-1", page.Inventory.ContentId);
         Assert.Same(owner, page.Owner);
         Assert.Equal("file-uhd", page.Selection.FileId);
@@ -170,8 +169,8 @@ public class DebugNavigationFileTests
         var response = Fresh
             .Replace("\"file_id\":\"file-hd\"", "\"file_id\":\"file-hd\",\"edition_key\":\"standard\",\"edition_raw\":\"Standard\"")
             .Replace("\"file_id\":\"file-uhd\"", "\"file_id\":\"file-uhd\",\"edition_key\":\"alternate\",\"edition_raw\":\"Alternate\"");
-        var handler = new StubHandler().Enqueue(response).Enqueue(response);
-        using var client = Create(handler);
+        using var server = InOrder(response, response);
+        using var client = GridFeedTests.SignedIn(server);
         Session.Client = client;
         var detail = await client.Detail.GetAsync("movie-1");
         var page = new RustDetailPage(detail);
@@ -198,13 +197,14 @@ public class DebugNavigationFileTests
     public async Task RefreshCannotApplyAfterNavigationProfileOrChoiceChanges(string change)
     {
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var finish = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        using var client = Create(new RefreshHandler(async cancellation =>
+        using var finish = new ManualResetEventSlim();
+        using var server = new LoopbackApiServer(_ =>
         {
             entered.SetResult();
-            await finish.Task.WaitAsync(cancellation);
-            return Fresh;
-        }));
+            finish.Wait();
+            return (200, Fresh);
+        });
+        using var client = GridFeedTests.SignedIn(server);
         using var otherClient = Create(new StubHandler());
         Session.Client = client;
         var owner = new ItemDetail("movie-1", "movie", "", null, null, null, null, null, [], null, [], [], null, [], null,
@@ -224,7 +224,7 @@ public class DebugNavigationFileTests
             case "cancel": cancel.Cancel(); break;
             case "flags": page.ChangeFlags(); break;
         }
-        finish.SetResult();
+        finish.Set();
         if (change == "cancel") await Assert.ThrowsAnyAsync<OperationCanceledException>(() => pending);
         else
         {
@@ -260,14 +260,5 @@ public class DebugNavigationFileTests
         Assert.False(PlaybackMessages.ValidatePlayable(decision).IsPlayable);
         Assert.Null(DebugNavigationRequest.PlaybackFailure(new() { Outcome = "playable", SessionId = "session", PlaybackPlan = new() }));
         Assert.Null(DebugNavigationRequest.PlaybackFailure(new())); // Invalid server replies keep the generic 500.
-    }
-
-    private sealed class RefreshHandler(Func<CancellationToken, Task<string>> read) : HttpMessageHandler
-    {
-        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) => new(HttpStatusCode.OK)
-        {
-            RequestMessage = request,
-            Content = new StringContent(await read(cancellationToken), Encoding.UTF8, "application/json"),
-        };
     }
 }

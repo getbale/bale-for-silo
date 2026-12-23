@@ -18,10 +18,9 @@ use crate::api::{Api, ApiError};
 use crate::artwork_settings::{self, ArtworkSettings, EpisodeImages, KnownContract};
 use crate::catalog::Page;
 use crate::catalog::collections::hold_server_collections;
-use crate::catalog::rows::{self, DiscoverOptions, Row, SectionsOptions, is_visible_type};
-use crate::catalog::wire::{Section, SectionCollection, UserLibraries};
-use crate::dotnet::is_blank;
-use crate::page_calls::{Widths, digest_text, ends_call, read_answer};
+use crate::catalog::rows::{self, DiscoverOptions, Row, SectionsOptions};
+use crate::catalog::wire::{Section, SectionCollection};
+use crate::page_calls::{Widths, digest_text, read_answer, shown_libraries};
 
 pub use library::library;
 
@@ -120,8 +119,8 @@ fn home_sections(
     let path = "/api/v2/home/sections";
     let sections = read_sections(api, item_limit, path, widths, digest)?;
     // TvMainShell.kt: Home shows a server collection only once the libraries TV shows are known.
-    let libraries = if hold_server_collections(&sections) {
-        shown_library_ids(api)?
+    let libraries: Option<HashSet<String>> = if hold_server_collections(&sections) {
+        shown_libraries(api)?.map(|libraries| libraries.into_keys().collect())
     } else {
         None
     };
@@ -131,25 +130,6 @@ fn home_sections(
         ids.hash(digest);
     }
     Ok((sections, libraries))
-}
-
-/// The libraries TV shows the profile (`BrowseFeed.ShownLibrariesAsync`); None when the list can't be read, which holds
-/// server collections back.
-fn shown_library_ids(api: Api) -> Result<Option<HashSet<String>>, ApiError> {
-    let libraries = api
-        .get_bytes("/api/v2/user/libraries", &[])
-        .and_then(|answer| read_answer::<UserLibraries>(&answer));
-    let libraries = match libraries {
-        Err(error) if ends_call(&error) => return Err(error),
-        Err(_) => return Ok(None),
-        Ok(libraries) => libraries.items.unwrap_or_default(),
-    };
-    let shown = libraries
-        .into_iter()
-        .filter(|library| is_visible_type(library.kind.as_deref()))
-        .filter_map(|library| library.id)
-        .filter(|id| !is_blank(Some(id)));
-    Ok(Some(shown.collect()))
 }
 
 /// For You: the server's recommendation rows (TvRecommendationsScreen).

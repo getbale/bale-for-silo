@@ -9,6 +9,7 @@ using System.Text.Json.Serialization.Metadata;
 using Bale.Core.Api.Models;
 using Bale.Core.Browse;
 using Bale.Core.Connection;
+using Bale.Core.Detail;
 using Bale.Core.Playback;
 using Microsoft.Kiota.Abstractions;
 
@@ -41,12 +42,18 @@ internal sealed class BaleCoreApi : IDisposable
         Action<Utf8JsonWriter>? arguments = null) =>
         (await CallForPageAsync(name, resultType, cancellationToken, arguments).ConfigureAwait(false)).Result;
 
+    /// <summary>Runs the call <paramref name="name"/>, which has no result.</summary>
+    /// <param name="arguments">Writes the members of the call's argument object.</param>
+    public Task RunAsync(string name, CancellationToken cancellationToken, Action<Utf8JsonWriter> arguments) =>
+        CallAsync(name, BaleCoreApiJson.Default.JsonElement, cancellationToken, arguments);
+
     /// <summary>Runs the call <paramref name="name"/> and reads its result and the page it made, which the caller disposes.</summary>
     /// <param name="arguments">Writes the members of the call's argument object.</param>
     /// <returns>Page: null when the call made none.</returns>
     public async Task<(T Result, BaleCorePage? Page)> CallForPageAsync<T>(string name, JsonTypeInfo<T> resultType,
         CancellationToken cancellationToken = default, Action<Utf8JsonWriter>? arguments = null)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var headers = await _headers(null, cancellationToken).ConfigureAwait(false);
         for (var renewed = false; ; renewed = true)
         {
@@ -210,6 +217,9 @@ internal sealed record BaleCoreApiFailure(string Error, uint? Failure = null, in
 [JsonSerializable(typeof(PersonFacts))]
 [JsonSerializable(typeof(string[]))]
 [JsonSerializable(typeof(LibraryFacetValues))]
+[JsonSerializable(typeof(ItemDetail))]
+[JsonSerializable(typeof(SeasonChoice[]))]
+[JsonSerializable(typeof(EpisodeCard[]))]
 internal sealed partial class BaleCoreApiJson : JsonSerializerContext;
 
 /// <summary>The call <c>settings.artwork</c> (artwork_settings.rs).</summary>

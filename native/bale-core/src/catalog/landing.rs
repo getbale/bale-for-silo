@@ -95,6 +95,7 @@ pub enum Layout {
     Shelves,
 }
 
+/// A clone shares the cards.
 #[derive(Clone, Debug)]
 pub struct Landing {
     pub rows: Vec<Row>,
@@ -102,6 +103,22 @@ pub struct Landing {
 }
 
 impl Landing {
+    /// The page with other rows, drawn as its own were.
+    pub fn with_rows(&self, rows: Vec<Row>) -> Self {
+        Self {
+            rows,
+            layout: self.layout,
+        }
+    }
+
+    /// A grid's page with the cards of its `next` page that it doesn't have yet. Only a grid has one.
+    pub fn append(&self, next: &Self) -> Result<Self, String> {
+        if self.layout != Layout::Grid || next.layout != Layout::Grid {
+            return Err("only a grid has a next page".to_owned());
+        }
+        Ok(self.with_rows(edits::append(&self.rows, &next.rows)))
+    }
+
     fn cards(&self) -> impl Iterator<Item = &Card> {
         self.rows
             .iter()

@@ -14,6 +14,7 @@ use crate::artwork_settings::{self, KnownContract};
 use crate::catalog::Page;
 use crate::grid_calls::{self, GridAnswer};
 use crate::landing_calls::{self, KnownItemLimit, LandingAnswer};
+use crate::title_calls;
 
 /// One server, and what calls to it remember for each other. The login is not part of it: every call brings its own.
 pub struct ApiSession {
@@ -111,6 +112,23 @@ fn run(session: &ApiSession, start: &Start, stop: &Stop) -> Result<Answer, Faile
         "person.profile" => plain(&grid_calls::profile(api, &arguments(start)?)?),
         "person.filters" => plain(&grid_calls::media_types(api, &arguments(start)?)?),
         "catalog.filters" => plain(&grid_calls::facets(api, &arguments(start)?)?),
+        "title.read" => {
+            let title = title_calls::title(api, &arguments(start)?)?;
+            Ok((json(&title)?, Some(Page::Title(Box::new(title)))))
+        }
+        "title.seasons" => plain(&title_calls::seasons(api, &arguments(start)?)?),
+        "title.episodes" => plain(&title_calls::episodes(api, &arguments(start)?)?),
+        "title.similar" => {
+            let page = title_calls::similar(api, &arguments(start)?)?;
+            Ok((json(&())?, Some(page)))
+        }
+        "title.collections" => {
+            let (row, page) = title_calls::collections(api, &arguments(start)?)?.unzip();
+            Ok((json(&row)?, page))
+        }
+        "title.favorite" => plain(&title_calls::is_favorite(api, &arguments(start)?)?),
+        "title.flag" => plain(&title_calls::set_flag(api, &arguments(start)?)?),
+        "title.track_choice" => plain(&title_calls::choose_track(api, &arguments(start)?)?),
         name => Err(broken(format!("unknown call {name}"))),
     }
 }

@@ -9,8 +9,8 @@ use std::borrow::Cow;
 use std::fmt;
 use std::marker::PhantomData;
 
-use serde::Deserialize;
 use serde::de::{Deserializer, Error, IgnoredAny, MapAccess, SeqAccess, Visitor};
+use serde::{Deserialize, Serialize, Serializer};
 
 /// A type that can say what each kind of JSON value means to it; everything it doesn't take is absent.
 pub trait Wire: Sized {
@@ -313,6 +313,177 @@ wire_object! {
 }
 
 wire_object! {
+    /// GET /catalog/items/{id}, without its files, which stay the server's own JSON (title.rs).
+    CatalogItemDetail {
+        content_id = "content_id": String,
+        kind = "type": String,
+        title = "title": String,
+        series_id = "series_id": String,
+        series_title = "series_title": String,
+        season_number = "season_number": i64,
+        episode_number = "episode_number": i64,
+        season_count = "season_count": i64,
+        play_content_id = "play_content_id": String,
+        play_season_number = "play_season_number": i64,
+        tagline = "tagline": String,
+        overview = "overview": String,
+        year = "year": i64,
+        runtime = "runtime": i64,
+        duration_seconds = "duration_seconds": f64,
+        content_rating = "content_rating": String,
+        poster_url = "poster_url": String,
+        backdrop_url = "backdrop_url": String,
+        logo_url = "logo_url": String,
+        series_poster_url = "series_poster_url": String,
+        series_backdrop_url = "series_backdrop_url": String,
+        genres = "genres": Vec<String>,
+        studios = "studios": Vec<String>,
+        networks = "networks": Vec<String>,
+        countries = "countries": Vec<String>,
+        air_date = "air_date": Date,
+        release_date = "release_date": Date,
+        first_air_date = "first_air_date": Date,
+        last_air_date = "last_air_date": Date,
+        ratings = "ratings": Vec<CatalogRating>,
+        rating_imdb = "rating_imdb": f64,
+        rating_tmdb = "rating_tmdb": f64,
+        cast = "cast": Vec<CastCredit>,
+        crew = "crew": Vec<CrewCredit>,
+        extras = "extras": Vec<ItemExtra>,
+        videos = "videos": Vec<ItemVideo>,
+        overlay_summary = "overlay_summary": CatalogItemOverlay,
+        user_state = "user_state": CatalogItemUserState,
+        user_data = "user_data": WatchRollup,
+        effective_subtitle_language = "effective_subtitle_language": String,
+        effective_subtitle_mode = "effective_subtitle_mode": String,
+        effective_show_forced_subtitles = "effective_show_forced_subtitles": bool,
+        effective_subtitle_track_signature = "effective_subtitle_track_signature": SubtitleSignature,
+    }
+}
+
+wire_object! {
+    CatalogRating {
+        source = "source": String,
+        name = "name": String,
+        display = "display": String,
+    }
+}
+
+wire_object! {
+    CastCredit {
+        name = "name": String,
+        character = "character": String,
+        order = "order": i64,
+        person_id = "person_id": String,
+        photo_url = "photo_url": String,
+    }
+}
+
+wire_object! {
+    CrewCredit {
+        name = "name": String,
+        job = "job": String,
+    }
+}
+
+wire_object! {
+    /// `ItemExtraInfo`: a file beside the title's own, such as a trailer.
+    ItemExtra {
+        content_id = "content_id": String,
+        file_id = "file_id": i64,
+        title = "title": String,
+        kind = "kind": String,
+        duration_seconds = "duration_seconds": i64,
+        still_url = "still_url": String,
+    }
+}
+
+wire_object! {
+    /// `ItemVideoInfo`: a video on another site.
+    ItemVideo {
+        site = "site": String,
+        site_key = "site_key": String,
+        name = "name": String,
+        kind = "kind": String,
+    }
+}
+
+wire_object! {
+    /// The viewer's progress in a title; the counts are a season's.
+    WatchRollup {
+        played = "played": bool,
+        is_in_progress = "is_in_progress": bool,
+        position_seconds = "position_seconds": f64,
+        duration_seconds = "duration_seconds": f64,
+        last_file_id = "last_file_id": String,
+        last_edition_key = "last_edition_key": String,
+        watched_count = "watched_count": i64,
+        unplayed_count = "unplayed_count": i64,
+    }
+}
+
+wire_object! {
+    /// GET /catalog/series/{id}/seasons (`SeasonCollection`).
+    Seasons {
+        items = "items": Vec<Season>,
+    }
+}
+
+wire_object! {
+    Season {
+        content_id = "content_id": String,
+        season_number = "season_number": i64,
+        episode_count = "episode_count": i64,
+        is_specials = "is_specials": bool,
+        user_data = "user_data": WatchRollup,
+    }
+}
+
+wire_object! {
+    /// GET /catalog/series/{id}/seasons/{number}/episodes (`EpisodeCollection`).
+    Episodes {
+        items = "items": Vec<Episode>,
+    }
+}
+
+wire_object! {
+    Episode {
+        content_id = "content_id": String,
+        episode_number = "episode_number": i64,
+        episode_number_end = "episode_number_end": i64,
+        spanned_episodes = "spanned_episodes": Vec<SpannedEpisode>,
+        title = "title": String,
+        overview = "overview": String,
+        still_url = "still_url": String,
+        air_date = "air_date": Date,
+        runtime = "runtime": i64,
+        user_data = "user_data": WatchRollup,
+    }
+}
+
+wire_object! {
+    SpannedEpisode {
+        content_id = "content_id": String,
+        episode_number = "episode_number": i64,
+        title = "title": String,
+        overview = "overview": String,
+    }
+}
+
+wire_object! {
+    /// `WatchSubtitleSignature`, which C# gets as it came.
+    #[derive(Clone, Serialize)]
+    SubtitleSignature {
+        source = "source": String,
+        language = "language": String,
+        codec = "codec": String,
+        label = "label": String,
+        forced = "forced": bool,
+        hearing_impaired = "hearing_impaired": bool,
+    }
+}
+
+wire_object! {
     SectionCollectionCard {
         id = "id": String,
         source = "source": CollectionSource,
@@ -321,11 +492,20 @@ wire_object! {
         title = "title": String,
         poster_url = "poster_url": String,
         backdrop_url = "backdrop_url": String,
+        item_count = "item_count": i64,
     }
 }
 
 wire_object! {
-    /// GET /catalog, POST /catalog/query (`CatalogBrowseCollection`) and GET /history.
+    /// GET /catalog/items/{id}/collections (`CatalogItemCollections`).
+    ItemCollections {
+        items = "items": Vec<SectionCollectionCard>,
+        preview_items = "preview_items": Vec<CatalogItem>,
+    }
+}
+
+wire_object! {
+    /// GET /catalog, POST /catalog/query (`CatalogBrowseCollection`), GET /history and GET /recommendations/similar/{id}.
     CatalogPage {
         items = "items": Vec<CatalogItem>,
         total = "total": i64,
@@ -372,6 +552,7 @@ wire_object! {
     /// GET /catalog/search/capabilities.
     SearchCapabilities {
         people_media_scope = "people_media_scope": bool,
+        item_collections = "item_collections": bool,
     }
 }
 
@@ -434,6 +615,20 @@ wire_object! {
     }
 }
 
+wire_object! {
+    /// GET /profiles (`ProfileCollection`).
+    Profiles {
+        items = "items": Vec<Profile>,
+    }
+}
+
+wire_object! {
+    Profile {
+        id = "id": String,
+        name = "name": String,
+    }
+}
+
 /// `SectionCollectionCard_source`: a server collection or a personal one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CollectionSource {
@@ -461,6 +656,13 @@ pub struct Date {
     pub year: i64,
     pub month: u8,
     pub day: u8,
+}
+
+impl Serialize for Date {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let Self { year, month, day } = self;
+        serializer.collect_str(&format_args!("{year:04}-{month:02}-{day:02}"))
+    }
 }
 
 impl Wire for Date {
@@ -572,6 +774,11 @@ fn digits(text: &str, count: usize) -> Option<(i64, &str)> {
     let (number, rest) = text.split_at_checked(count)?;
     let all_digits = number.bytes().all(|b| b.is_ascii_digit());
     all_digits.then(|| number.parse().ok().map(|number| (number, rest)))?
+}
+
+/// `json` without the values no Rust type can hold: half a surrogate pair, a number beyond any double.
+pub fn readable(json: &[u8]) -> Cow<'_, [u8]> {
+    repair::blank_unreadable(json).map_or(Cow::Borrowed(json), Cow::Owned)
 }
 
 /// Reads a whole answer. An empty body, null, or anything but an object is an answer without fields, as for the

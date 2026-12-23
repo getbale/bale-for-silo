@@ -122,6 +122,7 @@ pub mod subtitles;
 #[cfg(test)]
 pub(crate) mod test_http;
 pub mod throughput;
+mod title_calls;
 pub mod tone_map;
 pub mod track_preferences;
 pub mod version_notice;

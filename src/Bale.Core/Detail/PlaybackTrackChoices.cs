@@ -1,6 +1,7 @@
 using Bale.Core.Api.Models;
 using Bale.Core.Native;
 using Bale.Core.Playback;
+using Microsoft.Kiota.Abstractions.Serialization;
 
 namespace Bale.Core.Detail;
 
@@ -38,24 +39,9 @@ public sealed partial class DetailFeed
         int? trackIndex, CancellationToken cancellationToken = default)
     {
         if (kind is not (PlaybackSelectorKind.Audio or PlaybackSelectorKind.Subtitles) || detail.Type is not ("movie" or "episode")) return;
-        var ownerId = PlaybackTrackChoices.OwnerId(detail);
-        await WriteTrackChoiceAsync(async token =>
-        {
-            if (kind == PlaybackSelectorKind.Audio)
-            {
-                if (trackIndex is { } ordinal)
-                    await _api.Api.V2.AudioPrefs[ownerId].PutAsync(PlaybackTrackChoices.Audio(version, ordinal), cancellationToken: token).ConfigureAwait(false);
-                else
-                    await _api.Api.V2.AudioPrefs[ownerId].DeleteAsync(cancellationToken: token).ConfigureAwait(false);
-            }
-            else
-            {
-                if (trackIndex is { } index)
-                    await _api.Api.V2.SubtitlePrefs[ownerId].PutAsync(PlaybackTrackChoices.Subtitle(version, index), cancellationToken: token).ConfigureAwait(false);
-                else
-                    await _api.Api.V2.SubtitlePrefs[ownerId].DeleteAsync(cancellationToken: token).ConfigureAwait(false);
-            }
-        }, cancellationToken).ConfigureAwait(false);
+        IParsable? choice = trackIndex is not { } index ? null
+            : kind == PlaybackSelectorKind.Audio ? PlaybackTrackChoices.Audio(version, index) : PlaybackTrackChoices.Subtitle(version, index);
+        await WriteTrackChoiceAsync(PlaybackTrackChoices.OwnerId(detail), kind, choice, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -66,10 +52,9 @@ public sealed partial class DetailFeed
     public Task SaveTrackPreferenceAsync(PlayerTrackPreferenceWrite write, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(write);
-        if (write.Audio is { } audio)
-            return WriteTrackChoiceAsync(token => _api.Api.V2.AudioPrefs[write.OwnerId].PutAsync(audio, cancellationToken: token), cancellationToken);
+        if (write.Audio is { } audio) return WriteTrackChoiceAsync(write.OwnerId, PlaybackSelectorKind.Audio, audio, cancellationToken);
         if (write.Subtitle is not { } subtitle) throw new ArgumentException("The write has no body.", nameof(write));
-        return WriteTrackChoiceAsync(token => _api.Api.V2.SubtitlePrefs[write.OwnerId].PutAsync(subtitle, cancellationToken: token), cancellationToken);
+        return WriteTrackChoiceAsync(write.OwnerId, PlaybackSelectorKind.Subtitles, subtitle, cancellationToken);
     }
 
     /// <summary>SeriesTrackChoiceWriter.kt LOAD_FLUSH_TIMEOUT_MS: how long a read waits for the writes on their way.</summary>
@@ -86,12 +71,18 @@ public sealed partial class DetailFeed
     }
 
     /// <summary>One track preference write, in the line every write takes; the detail cache it made stale goes with it.</summary>
-    private async Task WriteTrackChoiceAsync(Func<CancellationToken, Task> write, CancellationToken cancellationToken)
+    /// <param name="choice">Null takes the choice back.</param>
+    private async Task WriteTrackChoiceAsync(string ownerId, PlaybackSelectorKind kind, IParsable? choice, CancellationToken cancellationToken)
     {
         await _trackChoiceWrites.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            await write(cancellationToken).ConfigureAwait(false);
+            await _native.RunAsync("title.track_choice", cancellationToken, json =>
+            {
+                json.WriteString("owner_id", ownerId);
+                json.WriteString("kind", kind == PlaybackSelectorKind.Audio ? "audio" : "subtitles");
+                json.Server("body", choice);
+            }).ConfigureAwait(false);
         }
         finally
         {

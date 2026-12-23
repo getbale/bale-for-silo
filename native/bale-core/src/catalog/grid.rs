@@ -2,7 +2,6 @@
 
 use std::sync::Arc;
 
-use super::Page;
 use super::address::Resolver;
 use super::card::Card;
 use super::landing::{Landing, Layout};
@@ -12,7 +11,7 @@ use crate::dotnet::is_blank;
 
 /// A page without a card has no row. `own_episode_titles`: an episode shows its own title instead of its series'
 /// (in C#: `GridLoaderReference.CatalogPageAsync`).
-pub fn page(items: Vec<CatalogItem>, server: &str, own_episode_titles: bool) -> Page {
+pub fn page(items: Vec<CatalogItem>, server: &str, own_episode_titles: bool) -> Landing {
     let resolver = Resolver::new(server);
     let cards = items.into_iter().map(|item| {
         let own = own_episode_titles && item.kind.as_deref() == Some("episode");
@@ -31,10 +30,10 @@ pub fn page(items: Vec<CatalogItem>, server: &str, own_episode_titles: bool) -> 
         ..Row::default()
     }];
     rows.retain(|row| !row.cards.is_empty());
-    Page::Landing(Landing {
+    Landing {
         rows,
         layout: Layout::Grid,
-    })
+    }
 }
 
 /// The fields of a history entry that its card shows (in C#: `GridLoaderReference.HistoryItem`); without the others it has

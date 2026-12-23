@@ -50,6 +50,11 @@ pub unsafe extern "C" fn bale_core_grid_list_step(
         return CALL_INVALID_ARGUMENT;
     };
     let stepped = guarded("a grid list step", || {
+        let page = match page {
+            Some(Page::Landing(cards)) => Some(cards),
+            Some(Page::Title(_)) => return Err("a title has no cards for a list".to_owned()),
+            None => None,
+        };
         let mut list = list.lock().unwrap_or_else(PoisonError::into_inner);
         list.step(step, page)
     });
@@ -57,8 +62,8 @@ pub unsafe extern "C" fn bale_core_grid_list_step(
         Ok(stepped) => (CALL_OK, stepped.state, stepped.cards),
         Err(message) => (CALL_FAILED, error_body(&message), None),
     };
-    let new = new.map_or(std::ptr::null(), |page| {
-        Box::into_raw(Box::new(page)).cast_const()
+    let new = new.map_or(std::ptr::null(), |cards| {
+        Box::into_raw(Box::new(Page::Landing(cards))).cast_const()
     });
     // SAFETY: checked non-null above; the caller guarantees they are writable.
     unsafe {
@@ -84,6 +89,7 @@ mod tests {
     use super::*;
     use crate::abi::bale_core_free;
     use crate::abi_page::bale_core_page_free;
+    use crate::catalog::title::Title;
 
     fn step(
         list: *mut Mutex<GridList>,
@@ -136,6 +142,21 @@ mod tests {
             }
             bale_core_grid_list_free(second);
             bale_core_grid_list_free(std::ptr::null_mut());
+        }
+    }
+
+    #[test]
+    fn a_title_is_no_page_of_cards() {
+        let title = Page::Title(Box::new(Title::read(b"{}", "https://s").unwrap()));
+        // SAFETY: test: as above.
+        unsafe {
+            let list = bale_core_grid_list_open(std::ptr::null_mut());
+            step(list, std::ptr::null(), r#"{"step":"begin","keep":false}"#);
+            let answer =
+                r#"{"step":"apply","generation":1,"next":null,"digest":"d","unchanged":false}"#;
+            let (status, cards, error) = step(list, &title, answer);
+            assert!(status == CALL_FAILED && cards.is_null(), "{error}");
+            bale_core_grid_list_free(list);
         }
     }
 

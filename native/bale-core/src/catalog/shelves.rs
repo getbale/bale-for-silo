@@ -2,7 +2,6 @@
 
 use std::sync::Arc;
 
-use super::Page;
 use super::address::Resolver;
 use super::card::Card;
 use super::collections::{CollectionTarget, SECTION_TYPE};
@@ -28,7 +27,7 @@ impl Shelf {
 }
 
 /// A collection may be on several shelves, and stays on each. A row's id is its number, as two shelves may share a name.
-pub fn page(shelves: Vec<Shelf>, library_id: &str, server: &str) -> Page {
+pub fn page(shelves: Vec<Shelf>, library_id: &str, server: &str) -> Landing {
     let resolver = Resolver::new(server);
     let rows = shelves.into_iter().enumerate().map(|(number, shelf)| {
         let cards = shelf.collections.into_iter().map(|collection| {
@@ -55,8 +54,8 @@ pub fn page(shelves: Vec<Shelf>, library_id: &str, server: &str) -> Page {
             ..Row::default()
         }
     });
-    Page::Landing(Landing {
+    Landing {
         rows: rows.collect(),
         layout: Layout::Shelves,
-    })
+    }
 }

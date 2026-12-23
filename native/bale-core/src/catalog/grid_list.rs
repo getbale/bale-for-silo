@@ -13,10 +13,11 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use super::argument;
 use super::card::Card;
 use super::edits::{self, Flags, Restore};
+use super::landing::Landing;
 use super::rows::Row;
-use super::{Page, argument};
 
 /// What a list can be told or asked for.
 #[derive(Deserialize)]
@@ -90,7 +91,7 @@ struct Compared {
 
 #[derive(Default)]
 pub struct GridList {
-    page: Option<Page>,
+    page: Option<Landing>,
     /// `page` was not handed out yet.
     is_new: bool,
     reads: Vec<Read>,
@@ -146,7 +147,7 @@ struct Request<'a> {
 #[derive(Debug)]
 pub struct Stepped {
     pub state: Vec<u8>,
-    pub cards: Option<Page>,
+    pub cards: Option<Landing>,
 }
 
 impl GridList {
@@ -166,7 +167,7 @@ impl GridList {
     }
 
     /// Takes one step. `page` holds the cards of the answer it brings.
-    pub fn step(&mut self, step: &[u8], page: Option<&Page>) -> Result<Stepped, String> {
+    pub fn step(&mut self, step: &[u8], page: Option<&Landing>) -> Result<Stepped, String> {
         let (mut asks, mut accepted) = (false, false);
         match argument("grid list step", step)? {
             Step::Reset { keep } => self.reset(keep),
@@ -277,7 +278,7 @@ impl GridList {
         }
     }
 
-    fn apply(&mut self, answer: Answer, page: Option<&Page>) -> Result<bool, String> {
+    fn apply(&mut self, answer: Answer, page: Option<&Landing>) -> Result<bool, String> {
         let Some(part) = self.awaited(answer.generation) else {
             return Ok(false);
         };
@@ -348,7 +349,7 @@ impl GridList {
             if let Some(read) = reads.find(|read| index < read.end) {
                 read.edited = true;
             }
-            self.show(page.with_rows(edits::flags(page.rows(), &edit)));
+            self.show(page.with_rows(edits::flags(&page.rows, &edit)));
         }
         if let Some(edits) = &mut self.edits {
             edits.push(edit);
@@ -370,18 +371,18 @@ impl GridList {
                 cards: vec![card],
                 ..Row::default()
             }];
-            self.show(page.with_rows(edits::restore(page.rows(), &before, edit)));
+            self.show(page.with_rows(edits::restore(&page.rows, &before, edit)));
         }
     }
 
     /// A page as it came, with the edits that were made meanwhile, and whether it has any of them.
-    fn with_edits(&mut self, page: &Page) -> (Page, bool) {
+    fn with_edits(&mut self, page: &Landing) -> (Landing, bool) {
         let mut page = page.clone();
         let mut edited = false;
         for edit in self.edits.iter().flatten() {
             if let Some((_, card)) = find(&page, &edit.content_id) {
                 self.before.insert(edit.content_id.clone(), card);
-                page = page.with_rows(edits::flags(page.rows(), edit));
+                page = page.with_rows(edits::flags(&page.rows, edit));
                 edited = true;
             }
         }
@@ -393,7 +394,7 @@ impl GridList {
         self.reads.truncate(pages);
         let end = self.reads.last().map_or(0, |read| read.end);
         if let Some(page) = &self.page {
-            let mut rows = page.rows().to_vec();
+            let mut rows = page.rows.clone();
             for card in rows.iter_mut().flat_map(|row| row.cards.drain(end..)) {
                 self.before.remove(&card.content_id);
             }
@@ -402,7 +403,7 @@ impl GridList {
         }
     }
 
-    fn show(&mut self, page: Page) {
+    fn show(&mut self, page: Landing) {
         self.page = Some(page);
         self.is_new = true;
     }
@@ -412,7 +413,7 @@ impl GridList {
     }
 
     fn count(&self) -> usize {
-        let rows = self.page.as_ref().map_or(&[][..], Page::rows);
+        let rows = self.page.as_ref().map_or(&[][..], |page| &page.rows);
         rows.iter().map(|row| row.cards.len()).sum()
     }
 
@@ -422,8 +423,8 @@ impl GridList {
 }
 
 /// A title's place among the cards of a page, and its card.
-fn find(page: &Page, content_id: &str) -> Option<(usize, Arc<Card>)> {
-    let cards = page.rows().iter().flat_map(|row| &row.cards);
+fn find(page: &Landing, content_id: &str) -> Option<(usize, Arc<Card>)> {
+    let cards = page.rows.iter().flat_map(|row| &row.cards);
     let mut cards = cards.enumerate();
     let (index, card) = cards.find(|(_, card)| card.content_id == content_id)?;
     Some((index, card.clone()))

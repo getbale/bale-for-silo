@@ -2,18 +2,18 @@ using Bale.Core.Api.Models;
 using Bale.Core.Connection;
 using Bale.Core.Detail;
 using Microsoft.Kiota.Abstractions;
+using static Bale.Core.Tests.TitleTestSupport;
 
 namespace Bale.Core.Tests;
 
 public class DetailSectionsTests
 {
-    private static SiloClient Client(StubHandler? stub = null) => new(new Uri("https://silo.example.com"), new ClientIdentity("d", "Test", "xbox", "Bale"), stub ?? new StubHandler());
+    private static SiloClient Client(StubHandler stub) => new(new Uri("https://silo.example.com"), new ClientIdentity("d", "Test", "xbox", "Bale"), stub);
 
     [Fact]
-    public void TrailersKeepLocalFirstServerOrderAndDeduplicateNamespacedKeys()
+    public async Task TrailersKeepLocalFirstServerOrderAndDeduplicateNamespacedKeys()
     {
-        using var client = Client();
-        var detail = client.Detail.ToDetail(new CatalogItemDetail
+        var detail = await LoadedAsync(new CatalogItemDetail
         {
             Extras =
             [
@@ -34,7 +34,7 @@ public class DetailSectionsTests
         Assert.Equal(["local:same", "local:second", "remote:YouTube:same", "remote:youtube:teaser"], detail.Trailers.Select(card => card.Key));
         Assert.Equal(["Making Of", "Behind the Scenes", "Trailer", "Teaser"], detail.Trailers.Select(card => card.Title));
         Assert.Equal(["1:05", "1:02:05", "YouTube", "YouTube"], detail.Trailers.Select(card => card.Secondary));
-        Assert.Equal("https://silo.example.com/art/extra.jpg", detail.Trailers[0].ThumbnailUrl!.AbsoluteUri);
+        Assert.Equal(("127.0.0.1", "/art/extra.jpg"), (detail.Trailers[0].ThumbnailUrl!.Host, detail.Trailers[0].ThumbnailUrl!.AbsolutePath));
         Assert.Null(detail.Trailers[1].ThumbnailUrl);
         Assert.Equal("https://i.ytimg.com/vi/same/hqdefault.jpg", detail.Trailers[2].ThumbnailUrl!.AbsoluteUri);
         // What each card plays: an extra by its content id and file (none for a missing or zero file id), a video by its key.
@@ -43,13 +43,12 @@ public class DetailSectionsTests
     }
 
     [Fact]
-    public void EmptySupportingDataCreatesNoSectionsAndCastRetainsRoutablePersonId()
+    public async Task EmptySupportingDataCreatesNoSectionsAndCastRetainsRoutablePersonId()
     {
-        using var client = Client();
-        var empty = client.Detail.ToDetail(new CatalogItemDetail());
+        var empty = await LoadedAsync(new CatalogItemDetail());
         Assert.Empty(empty.Trailers);
         Assert.Empty(empty.Details);
-        var detail = client.Detail.ToDetail(new CatalogItemDetail
+        var detail = await LoadedAsync(new CatalogItemDetail
         {
             Type = "series",
             Cast = [new CastCredit { Name = " A ", Character = "One|Two", PersonId = " person-1 " }],
@@ -63,9 +62,9 @@ public class DetailSectionsTests
     }
 
     [Fact]
-    public void FactsMatchOfficialLabelsOrderingCreditTokenMatchingAndLimits()
+    public async Task FactsMatchOfficialLabelsOrderingCreditTokenMatchingAndLimits()
     {
-        var facts = DetailFeed.DetailFacts(new CatalogItemDetail
+        var facts = (await LoadedAsync(new CatalogItemDetail
         {
             Type = "movie",
             Crew =
@@ -86,13 +85,13 @@ public class DetailSectionsTests
             ReleaseDate = new Date(2025, 3, 2),
             FirstAirDate = new Date(2025, 4, 3),
             LastAirDate = new Date(2025, 5, 4),
-        });
+        })).Details;
         Assert.Equal(["Director", "Writer", "Studio", "Network", "Country", "Genres", "Released", "First Aired", "Last Aired"], facts.Select(fact => fact.Label));
         Assert.Equal(["Amy, Zed", "A, B, C, …", "S1, S2, S3", "N", "C", "Drama, Comedy, Action, Thriller", "March 2, 2025", "April 3, 2025", "May 4, 2025"], facts.Select(fact => fact.Value));
     }
 
     [Fact]
-    public void StarringRowGivesTheWholeCastTopBilledFirstAfterWrittenBy()
+    public async Task StarringRowGivesTheWholeCastTopBilledFirstAfterWrittenBy()
     {
         var item = new CatalogItemDetail
         {
@@ -109,15 +108,15 @@ public class DetailSectionsTests
             ],
             Studios = ["S"],
         };
-        var facts = DetailFeed.DetailFacts(item);
+        var facts = (await LoadedAsync(item)).Details;
         Assert.Equal(["Written by", "Starring", "Studio"], facts.Select(fact => fact.Label));
         Assert.Equal("First, Second, Third, Fourth", facts[1].Value);
         item.Cast = [];
-        Assert.DoesNotContain(DetailFeed.DetailFacts(item), fact => fact.Label == "Starring");
+        Assert.DoesNotContain((await LoadedAsync(item)).Details, fact => fact.Label == "Starring");
     }
 
     [Fact]
-    public void EpisodeFactsUseOneAbbreviatedAirDateAndWrittenByWithoutScreenplay()
+    public async Task EpisodeFactsUseOneAbbreviatedAirDateAndWrittenByWithoutScreenplay()
     {
         var item = new CatalogItemDetail
         {
@@ -127,9 +126,9 @@ public class DetailSectionsTests
             AirDate = new Date(2025, 2, 3),
             FirstAirDate = new Date(2000, 1, 1),
         };
-        Assert.Equal([new DetailFact("Written by", "A"), new DetailFact("Aired", "Feb 3, 2025")], DetailFeed.DetailFacts(item));
+        Assert.Equal([new DetailFact("Written by", "A"), new DetailFact("Aired", "Feb 3, 2025")], (await LoadedAsync(item)).Details);
         item.AirDate = null;
-        Assert.Equal("Jan 1, 2025", DetailFeed.DetailFacts(item)[1].Value);
+        Assert.Equal("Jan 1, 2025", (await LoadedAsync(item)).Details[1].Value);
     }
 
     [Fact]

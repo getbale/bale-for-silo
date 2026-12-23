@@ -100,7 +100,7 @@ public sealed partial class RustPortCatalogDifferentialTests
         Assert.Null(page.Card(expected.Count, 0));
     }
 
-    private static void AssertSameCard(LandingCard landing, PageCard? actual)
+    internal static void AssertSameCard(LandingCard landing, PageCard? actual)
     {
         var expected = landing.Card;
         Assert.NotNull(actual);
@@ -131,11 +131,7 @@ public sealed partial class RustPortCatalogDifferentialTests
         Assert.Equal(metadata.ContentRating, actual.Metadata!.ContentRating);
         Assert.Equal(metadata.Leading, actual.Metadata.Leading);
         Assert.Equal(metadata.Ratings, actual.Metadata.Ratings);
-        // The first entry is the type, which no page shows: Rust doesn't title-case it. Without a type it is a genre.
-        Assert.Equal(metadata.Trailing.Count, actual.Metadata.Trailing.Length);
-        Assert.Equal(metadata.Trailing.Skip(1), actual.Metadata.Trailing.Skip(1));
-        if (string.IsNullOrWhiteSpace(expected.Type) || expected.Type is "movie" or "series" or "episode")
-            Assert.Equal(metadata.Trailing.Take(1), actual.Metadata.Trailing.Take(1));
+        Assert.Equal(metadata.Trailing, actual.Metadata.Trailing);
     }
 
     /// <summary>The server's stamp as the generated client reads it: DateTimeOffset.Parse would round a ninth digit up.</summary>
