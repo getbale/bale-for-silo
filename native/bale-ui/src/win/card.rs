@@ -279,6 +279,15 @@ impl Rings {
         Ok(())
     }
 
+    /// Takes the ring away at once: the card it was around is gone.
+    pub fn hide(&mut self) -> Result<()> {
+        for ring in &self.rings {
+            ring.SetOpacity(0.0)?;
+        }
+        self.at = None;
+        Ok(())
+    }
+
     /// Puts the rings back on top of `parent`'s children, above the cards added since.
     pub fn raise(&self, parent: &ContainerVisual) -> Result<()> {
         let children = parent.Children()?;

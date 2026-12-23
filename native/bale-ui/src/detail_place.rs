@@ -123,8 +123,9 @@ pub fn place_focus(model: &mut Detail, actions: &[ActionItem], place: FocusPlace
 mod tests {
     use super::*;
     use crate::detail::Zone;
+    use crate::detail_keep::{carry, retained_sections};
     use crate::detail_page::{ActionKind, focusable_kinds};
-    use crate::detail_page::{SeasonTab, SectionCard, SectionShape, retained_sections};
+    use crate::detail_page::{SeasonTab, SectionCard, SectionShape};
     use crate::detail_rows::rail_height;
     use crate::icon::Icon;
     use crate::input::Action;
@@ -472,6 +473,36 @@ mod tests {
                 row.remember = remember;
                 draw(&mut view, &[row, cast()]);
                 assert_eq!((view.card(), focused(&view)), (Some((0, column)), focus));
+            }
+        }
+    }
+
+    #[test]
+    fn the_episodes_stay_in_their_places_on_the_screen_when_a_season_comes_or_goes() {
+        let loaded = [1..2, 0..2, 1..3, 0..4, 1..4];
+        for (old, new) in loaded
+            .iter()
+            .flat_map(|old| loaded.iter().map(move |new| (old, new)))
+        {
+            let mut view = page();
+            draw(&mut view, &[seasons(old.clone())]);
+            press(&mut view, Action::Down, 2);
+            for _ in 0..old.len() * 8 {
+                let after = drawn(&view, &[seasons(new.clone())]);
+                let stays = focused(&after) == focused(&view);
+                // A season that goes can leave too few cards beside the focused one, or take it along.
+                assert!(stays || new.start > old.start || new.end < old.end);
+                if stays {
+                    let (row, now) = (view.rail(0), after.rail(0));
+                    let (from, to) = (&view.sections[0], &after.sections[0]);
+                    let carried = carry(from, to, row.realised(), Some(row.focus()));
+                    // Counted from the shifted column the strip is where it was, and so is every card in it.
+                    let shift = carried.shift.expect("the focused card stays");
+                    assert_eq!(now.first() as isize - shift, row.first() as isize);
+                    let moved = |(&was, &is): (&usize, &usize)| is as isize - was as isize;
+                    assert!(carried.cards.iter().map(moved).all(|by| by == shift));
+                }
+                press(&mut view, Action::Right, 1);
             }
         }
     }

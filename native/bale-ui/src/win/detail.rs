@@ -19,6 +19,7 @@ use windows_numerics::Vector2;
 
 mod actions;
 mod cast;
+mod keep;
 mod pill;
 mod skeleton;
 mod tabs;
@@ -39,7 +40,7 @@ use super::rows::Fading;
 use super::system::{GpuMemory, Memory, UiThread};
 use super::text::{Font, Text};
 use crate::card::BadgeStyle;
-use crate::card_art::CardArtLook;
+use crate::card_art::{CardArt, CardArtLook};
 use crate::detail::{Detail, Move, Zone, without_content};
 use crate::detail_event::Subject;
 use crate::detail_loading::{LoadingShape, episodes, push_placeholders, skeleton, skeleton_screen};
@@ -158,6 +159,14 @@ impl CardKind {
             Self::Cast(card) => card.request = id,
         }
     }
+
+    /// Its picture, for the card that is drawn in its place. Someone in the cast doesn't change.
+    fn take_picture(&mut self) -> Result<Option<Drawn>> {
+        match self {
+            Self::Media(card) | Self::Explore(card, _) => card.take_picture(),
+            Self::Cast(_) => Ok(None),
+        }
+    }
 }
 
 struct SectionView {
@@ -166,15 +175,23 @@ struct SectionView {
     rings: Rings,
     heading: Drawn,
     count: Option<Drawn>,
+    /// The column the strip's places count from: cards that come before the others don't move them.
+    origin: isize,
     cards: BTreeMap<usize, CardKind>,
+    /// The skeleton cards at the rail's ends, and where each starts in the strip.
+    skeletons: Vec<(f32, ContainerVisual)>,
     focused: Option<usize>,
+    /// Where the strip is or slides to, and the row's top and opacity: a drawing that changes none of them leaves a
+    /// slide on its way.
+    strip_at: Option<f32>,
+    rest_at: Option<(f32, f32)>,
     /// The facts block's focus highlight (one stop), and its rows' drawings.
     glow: Option<Sprite>,
     _facts: Vec<Drawn>,
     /// The episodes' season tabs, in place of the heading.
     tabs: Option<TabRow>,
     /// What a season without episodes says in their place.
-    empty: Option<Drawn>,
+    empty: Option<(String, Drawn)>,
 }
 
 struct Scene {
@@ -182,8 +199,9 @@ struct Scene {
     scale: f32,
     backdrop: Fading,
     backdrop_shown: Option<String>,
-    /// Everything that slides: the hero's text, the actions and the sections.
+    /// Everything that slides: the hero's text, the actions and the sections; and where it is or slides to.
     page: ContainerVisual,
+    page_at: Option<f32>,
     logo: ContainerVisual,
     logo_drawn: Vec<Drawn>,
     logo_shown: Option<Option<String>>,
@@ -194,8 +212,8 @@ struct Scene {
     action_row: ActionRow,
     sections: ContainerVisual,
     views: BTreeMap<usize, SectionView>,
-    /// The season tabs of an episode row that is being drawn again: they stay as they are, on their way or not.
-    kept_tabs: Option<TabRow>,
+    /// The pictures of cards that are gone, for the ones with the same art drawn in their place.
+    left: Vec<(SectionShape, CardArt, Drawn)>,
     _clip: InsetClip,
     _edges: Vec<EdgeFade>,
     overlay: ContainerVisual,
@@ -630,47 +648,6 @@ impl DetailView {
         Ok(())
     }
 
-    fn retain_sections(&mut self, page: &Page) -> Result<()> {
-        let Some(scene) = &mut self.scene else {
-            return Ok(());
-        };
-        let mut keep = crate::detail_page::retained_sections(&self.page.sections, &page.sections);
-        if self.page.badges != page.badges {
-            for (section, index) in self.page.sections.iter().zip(&mut keep) {
-                if matches!(section.shape, SectionShape::Wide | SectionShape::Poster) {
-                    *index = None;
-                }
-            }
-        }
-        for (old, view) in std::mem::take(&mut scene.views) {
-            if let Some(new) = keep[old] {
-                scene.views.insert(new, view);
-                continue;
-            }
-            scene.sections.Children()?.Remove(&view.visual)?;
-            if let Some(tabs) = view.tabs {
-                view.visual.Children()?.Remove(&tabs.row)?;
-                scene.kept_tabs = Some(tabs);
-            }
-        }
-        self.requests.retain(|&id, target| {
-            if let Target::Card(section, _) = target {
-                let Some(new) = keep[*section] else {
-                    self.loader.cancel(id);
-                    return false;
-                };
-                *section = new;
-            }
-            true
-        });
-        log::write(&format!(
-            "detail sections kept {} of {}",
-            scene.views.len(),
-            page.sections.len()
-        ));
-        Ok(())
-    }
-
     fn drop_sections(&mut self) -> Result<()> {
         let cards: Vec<u64> = self
             .requests
@@ -770,6 +747,7 @@ impl DetailView {
             backdrop,
             backdrop_shown: None,
             page,
+            page_at: None,
             logo,
             logo_drawn: Vec::new(),
             logo_shown: None,
@@ -780,7 +758,7 @@ impl DetailView {
             action_row: ActionRow::default(),
             sections,
             views: BTreeMap::new(),
-            kept_tabs: None,
+            left: Vec::new(),
             _clip: clip,
             _edges: edges,
             overlay,
@@ -973,9 +951,8 @@ impl DetailView {
             let slots = slots(&layout, data.shape);
             if !scene.views.contains_key(&index) {
                 log::write(&format!("detail row rebuilt {index}"));
-                let tabs = scene.kept_tabs.take_if(|_| !data.tabs.is_empty());
                 let sweep = &mut scene.sweep;
-                let view = section_view(gfx, &layout, scale, data, self.window.0, tabs, sweep)?;
+                let view = section_view(gfx, &layout, scale, data, self.window.0, sweep)?;
                 view.visual.SetOffset(point(
                     0.0,
                     px(layout.first_row_line + self.model.rest(index).y),
@@ -984,12 +961,15 @@ impl DetailView {
                 scene.views.insert(index, view);
             }
             let view = scene.views.get_mut(&index).expect("inserted");
+            let sweep = (&mut scene.sweep, self.window.0);
+            view.show_skeletons(gfx, data, slots, scale, sweep)?;
+            view.show_empty(gfx, &layout, scale, data)?;
             // The facts block: one focus stop and no cards (section_view drew it).
             for (column, card) in data.cards_in(self.model.rail(index).realised()) {
                 if view.cards.contains_key(&column) {
                     continue;
                 }
-                let kind = match data.shape {
+                let mut kind = match data.shape {
                     SectionShape::Cast => CardKind::Cast(cast_card(gfx, &layout, scale, card)?),
                     _ if card.explore => {
                         let (card, parts) = explore_card(gfx, &layout, scale, slots)?;
@@ -1004,14 +984,20 @@ impl DetailView {
                         self.page.badges.as_ref(),
                     )?),
                 };
-                let x = px(card_left(slots, column as f32));
+                let same = |(shape, art, _): &(_, _, _)| *shape == data.shape && *art == card.art;
+                if let CardKind::Media(media) = &mut kind
+                    && let Some(at) = scene.left.iter().position(same)
+                {
+                    media.attach_picture(None, scene.left.swap_remove(at).2)?;
+                }
+                let x = view.card_x(slots, scale, column as isize);
                 kind.visual().SetOffset(point(x, 0.0))?;
                 view.strip.Children()?.InsertAtTop(kind.visual())?;
                 view.cards.insert(column, kind);
             }
             view.rings.raise(&view.strip)?;
         }
-        scene.kept_tabs = None;
+        scene.left.clear();
         if !self.page.sections.iter().any(Section::has_placeholders) {
             scene.sweep = None;
         }
@@ -1027,24 +1013,26 @@ impl DetailView {
         let y = -px(self.model.offset());
         let (model, motion, gfx) = (&self.model, &self.motion, &self.gfx);
         let active = self.active;
-        let page = &scene.page;
+        let (page, page_at) = (&scene.page, &mut scene.page_at);
         let views = &mut scene.views;
         let sections = &self.page.sections;
         let mut start = || -> Result<()> {
             if animate {
                 motion.slide_y(&page.cast::<Visual>()?, y, timing::SCROLL)?;
-            } else {
+            } else if *page_at != Some(y) {
                 page.SetOffset(point(0.0, y))?;
             }
+            *page_at = Some(y);
             for (&index, view) in views.iter_mut() {
                 let slots = slots(&layout, sections[index].shape);
-                let x = -px(model.rail(index).first() as f32 * slots.pitch);
+                let x = view.strip_x(slots, scale, model.rail(index).first());
                 if animate {
                     motion.slide_x(&view.strip.cast()?, x, timing::SCROLL)?;
-                } else {
+                } else if view.strip_at != Some(x) {
                     view.strip
                         .SetOffset(point(x, px(art_top(&layout, &sections[index]))))?;
                 }
+                view.strip_at = Some(x);
                 // B.1 rails swap in place: every view retargets from where it is (FR-6/FR-7).
                 let rest = model.rest(index);
                 let at = px(layout.first_row_line + rest.y);
@@ -1052,10 +1040,11 @@ impl DetailView {
                     let visual = view.visual.cast::<Visual>()?;
                     motion.slide_y(&visual, at, timing::SCROLL)?;
                     motion.fade(&visual, rest.opacity, timing::SCROLL)?;
-                } else {
+                } else if view.rest_at != Some((at, rest.opacity)) {
                     view.visual.SetOffset(point(0.0, at))?;
                     view.visual.SetOpacity(rest.opacity)?;
                 }
+                view.rest_at = Some((at, rest.opacity));
                 if let Some(row) = &mut view.tabs {
                     let focused = model.tab().filter(|t| active && t.0 == index).map(|t| t.1);
                     let state = (focused, model.selected_tab(index));
@@ -1083,7 +1072,7 @@ impl DetailView {
                     if let Some(card) = view.focused.and_then(|old| view.cards.get(&old)) {
                         set_card_focus(gfx, motion, card, false)?;
                     }
-                    let at = focused.map(|new| (px(card_left(slots, new as f32)), 0.0));
+                    let at = focused.map(|new| (view.card_x(slots, scale, new as isize), 0.0));
                     view.rings.show(motion, at)?;
                     if let Some(card) = focused.and_then(|new| view.cards.get(&new)) {
                         set_card_focus(gfx, motion, card, true)?;
@@ -1093,22 +1082,27 @@ impl DetailView {
             }
             Ok(())
         };
-        self.move_batch = None;
         if animate {
             let token = Arc::new(());
             let current = Arc::downgrade(&token);
             let batch = motion.batch(start, move || {
                 // A replaced batch can still complete during the next slide.
                 if current.upgrade().is_some() {
-                    with("trim", DetailView::trim_cards);
+                    with("trim", |view| {
+                        view.move_batch = None;
+                        view.trim_cards()
+                    });
                 }
             })?;
             self.move_batch = Some((batch, token));
-            Ok(())
-        } else {
-            start()?;
-            self.trim_cards()
+            return Ok(());
         }
+        start()?;
+        // A slide that goes on trims at its end.
+        if self.move_batch.is_some() {
+            return Ok(());
+        }
+        self.trim_cards()
     }
 
     fn trim_cards(&mut self) -> Result<()> {
@@ -1547,7 +1541,7 @@ impl DetailView {
                     .with("ink", true),
                 );
             }
-            if let Some(Ok(empty)) = view.empty.as_ref().map(Drawn::rect) {
+            if let Some(Ok(empty)) = view.empty.as_ref().map(|(_, drawn)| drawn.rect()) {
                 let rect = Rect::from_px(empty, scale, (0.0, y));
                 screen.push(
                     Item::new(format!("{id}-empty"), "text", "no episodes", rect)
@@ -1675,16 +1669,14 @@ fn set_card_focus(gfx: &Graphics, motion: &Motion, card: &CardKind, focused: boo
     }
 }
 
-/// A section's heading (with its count after one S gap, body size, tertiary) or its season tabs (`tabs`: the ones it
-/// had), its strip and its rings; placeholders for what it waits for, under the page's light, or the text of a season
-/// without episodes.
+/// A section's heading (with its count after one S gap, body size, tertiary) or its season tabs, its strip and its
+/// rings; placeholders for what it waits for, under the page's light.
 fn section_view(
     gfx: &Graphics,
     layout: &Layout,
     scale: f32,
     data: &Section,
     window: f32,
-    tabs: Option<TabRow>,
     sweep: &mut Option<Sweep>,
 ) -> Result<SectionView> {
     let px = |epx: f32| (epx * scale).round();
@@ -1738,7 +1730,7 @@ fn section_view(
     let tabs = if data.tabs.is_empty() {
         None
     } else {
-        let tabs = tabs.map_or_else(|| TabRow::new(gfx), Ok)?;
+        let tabs = TabRow::new(gfx)?;
         visual.Children()?.InsertAtTop(&tabs.row)?;
         Some(tabs)
     };
@@ -1752,36 +1744,6 @@ fn section_view(
             &places,
         )?;
     }
-    // PM-Series-6: a season still loading shows skeleton cards at the rail's ends (ui-components Loading), in the
-    // card columns before the first card and after the last.
-    let (before, after) = data.skeletons;
-    let cards = data.cards.len() as i64;
-    for column in (-(before as i64)..0).chain(cards..cards + after as i64) {
-        let tile = light(sweep, gfx, window)?.tile(
-            gfx,
-            (px(card_left(slots, column as f32)), 0.0),
-            (px(slots.width), px(slots.height)),
-            px(slots.radius),
-        )?;
-        strip.Children()?.InsertAtBottom(&tile)?;
-    }
-    let empty = match &data.empty {
-        Some(text) => {
-            let (left, right) = (px(layout.content_left), px(layout.content_right));
-            let drawn = gfx.text(&one_line(
-                text,
-                Font::Regular,
-                layout.body.size * scale,
-                px(layout.body.line),
-                color::SECONDARY,
-                right - left,
-            ))?;
-            drawn.place(left, px(art_top(layout, data)))?;
-            visual.Children()?.InsertAtTop(&drawn.visual)?;
-            Some(drawn)
-        }
-        None => None,
-    };
     let (glow, facts) = if data.shape == SectionShape::Facts {
         let (glow, hairlines, facts) = facts_block(gfx, layout, scale, &data.facts)?;
         visual.Children()?.InsertAtBottom(&glow)?;
@@ -1801,12 +1763,16 @@ fn section_view(
         rings,
         heading,
         count,
+        origin: 0,
         cards: BTreeMap::new(),
+        skeletons: Vec::new(),
         focused: None,
+        strip_at: None,
+        rest_at: None,
         glow,
         _facts: facts,
         tabs,
-        empty,
+        empty: None,
     })
 }
 

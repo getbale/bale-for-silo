@@ -273,53 +273,7 @@ pub struct Section {
     pub empty: Option<String>,
 }
 
-/// A late supporting row can move the rows after it. Match each old view at most once,
-/// including its in-flight decodes, only when all the content it draws is still the same.
-/// The place its rail rests in is not drawn: the view moves there.
-pub fn retained_sections(old: &[Section], new: &[Section]) -> Vec<Option<usize>> {
-    let mut used = vec![false; new.len()];
-    old.iter()
-        .map(|section| {
-            let at = new
-                .iter()
-                .enumerate()
-                .position(|(i, next)| !used[i] && section.draws_like(next))?;
-            used[at] = true;
-            Some(at)
-        })
-        .collect()
-}
-
 impl Section {
-    /// All but the card its rail rests on and that card's slot are the same.
-    fn draws_like(&self, other: &Self) -> bool {
-        let Self {
-            kind,
-            title,
-            count,
-            shape,
-            cards,
-            facts,
-            tabs,
-            selected,
-            remember: _,
-            remember_slot: _,
-            skeletons,
-            awaited,
-            empty,
-        } = self;
-        (kind, title, count, shape) == (&other.kind, &other.title, &other.count, &other.shape)
-            && (tabs, selected, skeletons, awaited, empty)
-                == (
-                    &other.tabs,
-                    &other.selected,
-                    &other.skeletons,
-                    &other.awaited,
-                    &other.empty,
-                )
-            && (cards, facts) == (&other.cards, &other.facts)
-    }
-
     /// Its focus stops: the cards, or the facts block as one.
     pub fn stops(&self) -> usize {
         if self.shape == SectionShape::Facts {
@@ -413,55 +367,6 @@ mod tests {
         assert!(!wait.begin(None, at(1600)));
         assert!(wait.begin(Some("second"), at(2000)));
         assert!(!wait.wants_text(false, false, at(2699)));
-    }
-
-    #[test]
-    fn late_rows_keep_matching_sections_and_reject_changed_pictures() {
-        let cast = Section {
-            shape: SectionShape::Cast,
-            ..Default::default()
-        };
-        let mut row = Section {
-            cards: vec![SectionCard::default()],
-            ..Default::default()
-        };
-        let old = [cast.clone(), row.clone(), row.clone()];
-        let new = [Section::default(), cast, row.clone()];
-        assert_eq!(retained_sections(&old, &new), [Some(1), Some(2), None]);
-        row.cards[0].art = CardArt::Cover("changed".into());
-        assert_eq!(retained_sections(&old, &[row]), [None, None, None]);
-    }
-
-    #[test]
-    fn a_row_that_differs_in_anything_but_its_place_is_drawn_again() {
-        let old = Section {
-            cards: vec![SectionCard::default(); 3],
-            ..Default::default()
-        };
-        let kept = |change: fn(&mut Section)| {
-            let mut new = old.clone();
-            change(&mut new);
-            retained_sections(std::slice::from_ref(&old), &[new]) == [Some(0)]
-        };
-        assert!(kept(|_| {}));
-        assert!(kept(|s| s.remember = Some(2)));
-        assert!(kept(|s| (s.remember, s.remember_slot) = (Some(2), Some(1))));
-        let changes: [fn(&mut Section); 11] = [
-            |s| s.kind = Some("cast".into()),
-            |s| s.title = "Cast".into(),
-            |s| s.count = Some("3".into()),
-            |s| s.shape = SectionShape::Cast,
-            |s| s.cards[2].id = "id".into(),
-            |s| s.facts = vec![("Studio".into(), "Name".into())],
-            |s| s.tabs = vec![SeasonTab::default()],
-            |s| s.selected = 1,
-            |s| s.skeletons = (0, 8),
-            |s| s.awaited = true,
-            |s| s.empty = Some("No episodes".into()),
-        ];
-        for (k, change) in changes.into_iter().enumerate() {
-            assert!(!kept(change), "change {k}");
-        }
     }
 
     #[test]
