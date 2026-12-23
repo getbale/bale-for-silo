@@ -229,6 +229,21 @@ public static class RustDetailItems
         Func<MediaCard, IReadOnlyList<RustGridBadge>> badges) =>
         new(title, null, "poster", cards.Select(card => RustLandingItems.Item(card, badges(card))).ToList(), Array.Empty<string>());
 
+    /// <summary>
+    /// The supporting rows under a title, each with its kind, in the page's order (ui-pages.md B.1). A row without
+    /// cards is among them: the page leaves it out (<see cref="RustDetailSection.Shown"/>).
+    /// </summary>
+    public static IReadOnlyList<(string Kind, RustDetailSection Section)> Supporting(ItemDetail detail, ItemCollectionsRow? collections,
+        IReadOnlyList<MediaCard> similar, Func<MediaCard, IReadOnlyList<RustGridBadge>> badges)
+    {
+        var rows = new List<(string Kind, RustDetailSection Section)> { ("cast", Cast(detail)), ("trailers", Trailers(detail)) };
+        if (collections is not null) rows.Add(("collections", Posters(collections.Title, collections.Cards, badges)));
+        rows.Add(("related", Posters(detail.SimilarTitle, similar, badges)));
+        // Last, under the rows: a large block, which scrolls the page.
+        rows.Add(("details", Facts(detail)));
+        return rows;
+    }
+
     /// <summary>`{"badge_style", "hero", "actions", "sections"}`, as `bale_ui_detail_set` reads it.</summary>
     public static string Json(RustLandingHero hero, IReadOnlyList<RustDetailAction> actions, IReadOnlyList<RustDetailSection> sections,
         CardOverlayMetrics? metrics, CardOverlayPreset preset, Func<string, string>? pictureKey = null)

@@ -14,13 +14,13 @@ use std::time::Duration;
 use windows::Foundation::TypedEventHandler;
 use windows::System::{DispatcherQueue, DispatcherQueueTimer};
 use windows::UI::Composition::{
-    CompositionPropertySet, CompositionScopedBatch, Compositor, ContainerVisual, InsetClip,
-    SpriteVisual, Visual,
+    CompositionPropertySet, CompositionScopedBatch, Compositor, ContainerVisual, InsetClip, Visual,
 };
 use windows_core::{Interface, Result};
 use windows_numerics::Vector2;
 
 use super::card::CardView;
+use super::explore::{ExploreParts, explore_card};
 use super::gfx::{Drawn, EdgeFade, Fade, Graphics, Shade, point};
 use super::grid::{Sweep, centre, draw_error, message_line, pill};
 use super::motion::Motion;
@@ -30,7 +30,6 @@ use super::system::{GpuMemory, Memory, UiThread};
 use super::text::{Font, Text};
 use crate::card::{BadgeStyle, Face};
 use crate::card_art::{CardArt, CardArtLook};
-use crate::icon::Glyph;
 use crate::input::Action;
 use crate::landing::{Body, Landing, Move};
 use crate::layout::{Layout, Slots, XBOX, color, scale_for, timing};
@@ -45,20 +44,6 @@ const SUBTITLE_SPACING: f32 = 38.0 / 1000.0;
 
 /// The hero title's own shadow (TitleBlock.AttachTitleShadow): black at 0.55, blur 8, 2 down, in epx.
 const TITLE_SHADOW: (f32, f32, f32) = (0.55, 8.0, 2.0);
-
-/// The Explore all end card (Themes/Skyline.xaml SkylineExploreAllCardStyle): white over the page at rest and
-/// focused, its circle, and its label's opacity.
-mod explore {
-    pub const SURFACE: (f32, f32) = (0x14 as f32 / 255.0, 0x29 as f32 / 255.0);
-    pub const CIRCLE: (f32, f32) = (0x24 as f32 / 255.0, 0x3D as f32 / 255.0);
-    pub const LABEL: (f32, f32) = (0xD9 as f32 / 255.0, 1.0);
-    /// The circle's and the arrow's sides, and the gap to the label, in epx.
-    pub const CIRCLE_SIDE: f32 = 44.0;
-    pub const ARROW: f32 = 24.0;
-    pub const GAP: f32 = 10.0;
-    pub const LABEL_SIZE: f32 = 13.33;
-    pub const LABEL_LINE: f32 = 15.91;
-}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Shape {
@@ -197,14 +182,6 @@ enum Target {
     Backdrop(String),
     Logo(String),
     Ahead(String),
-}
-
-/// An Explore all card's parts that change with focus.
-struct ExploreParts {
-    surface: SpriteVisual,
-    circle: SpriteVisual,
-    label: Drawn,
-    _arrow: Drawn,
 }
 
 /// The visuals of a page, dropped and rebuilt as one (a resize, a lost device).
@@ -1273,9 +1250,7 @@ impl LandingView {
                 }
                 let card = &data.cards[column];
                 let mut card_view = if card.explore {
-                    let face = Face::default();
-                    let card_view = CardView::new(gfx, &layout, scale, slots, &face, None)?;
-                    let parts = ExploreParts::new(gfx, &card_view, slots, scale)?;
+                    let (card_view, parts) = explore_card(gfx, &layout, scale, slots)?;
                     scene.explore.insert((row, column), parts);
                     card_view
                 } else {
@@ -2217,66 +2192,6 @@ pub(super) fn metadata_line(
         drawn.push(label);
     }
     Ok(drawn)
-}
-
-impl ExploreParts {
-    /// Draws the Explore all card's face over `card`'s art: the surface, the circle with its arrow, the label.
-    fn new(gfx: &Graphics, card: &CardView, slots: &Slots, scale: f32) -> Result<Self> {
-        let px = |epx: f32| (epx * scale).round();
-        let (width, height) = (px(slots.width), px(slots.height));
-        let parts = card.art.Children()?;
-        // Over the page itself, not the card's rest fill.
-        parts.RemoveAll()?;
-        let surface = gfx.fill(color::PRIMARY, width, height)?;
-        surface.SetOpacity(explore::SURFACE.0)?;
-        parts.InsertAtTop(&surface)?;
-        let side = px(explore::CIRCLE_SIDE);
-        let label = gfx.text(&Text {
-            text: "Explore all",
-            font: Font::Semibold,
-            size: explore::LABEL_SIZE * scale,
-            line: px(explore::LABEL_LINE),
-            color: color::PRIMARY,
-            max_width: width,
-            max_lines: 1,
-            spacing: 0.0,
-        })?;
-        let block = side + px(explore::GAP) + px(explore::LABEL_LINE);
-        let top = ((height - block) / 2.0).round();
-        let circle = gfx.fill(color::PRIMARY, side, side)?;
-        circle.SetClip(&gfx.rounded_clip(side, side, side / 2.0)?)?;
-        circle.SetOffset(point(((width - side) / 2.0).round(), top))?;
-        circle.SetOpacity(explore::CIRCLE.0)?;
-        parts.InsertAtTop(&circle)?;
-        let arrow_side = px(explore::ARROW);
-        let arrow = gfx.glyph(Glyph::Arrow, arrow_side, color::PRIMARY)?;
-        arrow.place(
-            ((width - arrow_side) / 2.0).round(),
-            top + ((side - arrow_side) / 2.0).round(),
-        )?;
-        parts.InsertAtTop(&arrow.visual)?;
-        let ink = label.visual.Size()?.X - 2.0 * label.inset as f32;
-        label.place(((width - ink) / 2.0).round(), top + side + px(explore::GAP))?;
-        label.visual.SetOpacity(explore::LABEL.0)?;
-        parts.InsertAtTop(&label.visual)?;
-        Ok(Self {
-            surface,
-            circle,
-            label,
-            _arrow: arrow,
-        })
-    }
-
-    fn set_focused(&self, motion: &Motion, focused: bool) -> Result<()> {
-        let pick = |(rest, on): (f32, f32)| if focused { on } else { rest };
-        motion.fade(&self.surface.cast()?, pick(explore::SURFACE), timing::FOCUS)?;
-        motion.fade(&self.circle.cast()?, pick(explore::CIRCLE), timing::FOCUS)?;
-        motion.fade(
-            &self.label.visual.cast()?,
-            pick(explore::LABEL),
-            timing::FOCUS,
-        )
-    }
 }
 
 fn slots(layout: &Layout, shape: Shape) -> &Slots {

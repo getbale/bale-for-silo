@@ -25,18 +25,17 @@ public class DetailSeriesLayoutTests
     }
 
     [Fact]
-    public void DetailSectionsFollowCastTrailersCollectionsRelatedThenDetails()
+    public void ASeriesPageOpensOnItsEpisodesWithTheSupportingRowsAfterThem()
     {
-        // Owner, 2026-12-02: a leaf page's first row is cast if present, else trailers; Collections and More Like This
-        // (posters) follow them, and the Details facts come last. A series page opens on its episodes.
+        // The supporting rows' own order: RustDetailItemsTests.
         var code = Source("RustDetailPage.xaml.cs");
         var show = code[code.IndexOf("private void Show(RustUi rust)", StringComparison.Ordinal)..];
-        var order = new[] { "sections.Add((\"episodes\"", "sections.Add((\"cast\"", "sections.Add((\"trailers\"",
-            "sections.Add((\"collections\"", "sections.Add((\"related\"", "sections.Add((\"details\"" }
-            .Select(call => show.IndexOf(call, StringComparison.Ordinal)).ToArray();
-        Assert.All(order, index => Assert.True(index >= 0));
-        Assert.Equal(order.Order(), order);
-        Assert.Contains("if (DetailRouting.ShowsDetailSupportingSections(detail))", show);
+        var episodes = show.IndexOf("sections.Add((\"episodes\"", StringComparison.Ordinal);
+        var condition = show.IndexOf("if (DetailRouting.ShowsDetailSupportingSections(detail))", StringComparison.Ordinal);
+        var supporting = show.IndexOf("sections.AddRange(RustDetailItems.Supporting(", StringComparison.Ordinal);
+        Assert.True(episodes >= 0);
+        Assert.True(episodes < condition);
+        Assert.True(condition < supporting);
     }
 
     private static string Source(string file) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "xbox-src", file));
