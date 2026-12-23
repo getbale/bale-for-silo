@@ -395,22 +395,27 @@ switch (command)
             return 0;
         }
 
-        var rows = args.Contains("--for-you")
-            ? await client.Browse.LoadForYouAsync(ArtworkWidths.Tv1080, cts.Token)
-            : await client.Browse.LoadHomeAsync(ArtworkWidths.Tv1080, cts.Token);
+        using var landing = args.Contains("--for-you")
+            ? await client.Landing.ForYouAsync(ArtworkWidths.Tv1080, cancellationToken: cts.Token)
+            : await client.Landing.HomeAsync(ArtworkWidths.Tv1080, cancellationToken: cts.Token);
+        var rows = landing.Rows.Select((row, index) => new
+        {
+            Row = row,
+            Cards = Enumerable.Range(0, row.Cards).Select(column => landing.Card(index, column)!).ToArray(),
+        }).ToArray();
         if (args.Contains("--json"))
         {
             Console.WriteLine(JsonSerializer.Serialize(rows, new JsonSerializerOptions { WriteIndented = true }));
             return 0;
         }
 
-        foreach (var row in rows)
+        foreach (var (row, cards) in rows.Select(shown => (shown.Row, shown.Cards)))
         {
-            Console.WriteLine($"## {row.Title}  ({row.SectionType}, {row.Shape}{(row.Featured ? ", featured" : "")}, {row.Cards.Count} cards)");
-            foreach (var card in row.Cards.Take(5))
+            Console.WriteLine($"## {row.Title}  ({row.SectionType}, {(row.Wide ? "Landscape" : "Poster")}{(row.Featured ? ", featured" : "")}, {row.Cards} cards)");
+            foreach (var card in cards.Take(5))
             {
                 var progress = card.Progress is { } p ? $" {p:P0}" : "";
-                Console.WriteLine($"   {card.Title}{(card.Subtitle is null ? "" : " — " + card.Subtitle)}{progress}");
+                Console.WriteLine($"   {card.Title}{(card.EpisodeTitle is null ? "" : " — " + card.EpisodeTitle)}{progress}");
             }
         }
 

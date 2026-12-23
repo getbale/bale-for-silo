@@ -1,6 +1,7 @@
 using Bale.Core;
 using Bale.Core.Browse;
 using Bale.Core.Layout;
+using Bale.Core.Native;
 using Bale.Core.Settings.HomeSections;
 using Bale.Core.Text;
 using Bale.Xbox.Controls;
@@ -40,7 +41,7 @@ public sealed partial class HomeSectionsPage : Page, IBackHandler, IRestoresFocu
     private static readonly string[] PillLabels = ["Add row", "Options", "Done"];
 
     private readonly Dictionary<string, RowCard> _cards = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, MediaRow> _previews = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, LandingRowPreview> _previews = new(StringComparer.Ordinal);
 
     private SiloClient? _client;
     private string? _profileId;
@@ -140,7 +141,8 @@ public sealed partial class HomeSectionsPage : Page, IBackHandler, IRestoresFocu
     {
         try
         {
-            var rows = await client.Browse.LoadHomeAsync(LayoutV2.LandingArtwork, cancellation);
+            LandingRowPreview[] rows;
+            using (var home = await client.Landing.HomeAsync(LayoutV2.LandingArtwork, null, cancellation)) rows = home.Previews();
             if (!Owns || cancellation.IsCancellationRequested) return;
             HomeRowsSnapshot.Remember(client, _profileId, rows);
             Preview(rows);
@@ -152,7 +154,7 @@ public sealed partial class HomeSectionsPage : Page, IBackHandler, IRestoresFocu
         catch (OperationCanceledException) { }
     }
 
-    private void Preview(IReadOnlyList<MediaRow> rows)
+    private void Preview(IReadOnlyList<LandingRowPreview> rows)
     {
         foreach (var row in rows) _previews[row.Id] = row;
         foreach (var (id, card) in _cards)
@@ -526,13 +528,12 @@ public sealed partial class HomeSectionsPage : Page, IBackHandler, IRestoresFocu
 
         public void Update(ProfileSectionRow row) => Row = row;
 
-        public void SetPreview(MediaRow preview)
+        public void SetPreview(LandingRowPreview preview)
         {
             _homeTitle = preview.Title.Trim();
-            var count = preview.TotalCount > 0 ? preview.TotalCount : preview.Cards.Count;
-            Count = count > 0 ? CountFormat.Noun(count, "title", "titles") : string.Empty;
+            Count = preview.Count > 0 ? CountFormat.Noun(preview.Count, "title", "titles") : string.Empty;
             ThumbUrls.Clear();
-            ThumbUrls.AddRange(preview.Cards.Select(card => card.BackdropUrl ?? card.ImageUrl).OfType<Uri>().Take(3));
+            ThumbUrls.AddRange(preview.Pictures);
         }
     }
 }
