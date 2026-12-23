@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Bale.Core.Browse;
 using Bale.Core.Detail;
+using Bale.Core.Tests.Reference;
 
 namespace Bale.Core.Tests;
 
@@ -14,7 +15,7 @@ public class RustLandingItemsTests
     public void PictureKeysAreTheArtworkAndTheHeroFollowsCompactHeroLayer()
     {
         var card = Card("e", "episode");
-        Assert.Equal("https://art.example/e.jpg", RustLandingItems.Item(card, []).Picture);
+        Assert.Equal("https://art.example/e.jpg", RustGridItemsReference.Item(card, []).Picture);
         var hero = RustLandingItems.Hero(card);
         Assert.Equal("https://art.example/e-wide.jpg", hero.Backdrop);
         Assert.Null(hero.Logo);

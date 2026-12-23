@@ -1,5 +1,6 @@
 using Bale.Core.Api.Models;
 using Bale.Core.Detail;
+using Bale.Core.Native;
 
 namespace Bale.Core.Tests;
 
@@ -23,19 +24,9 @@ public sealed class LayoutV2EditorialTests
     [Fact]
     public void QualityReportsHdAnd4KAndMissingPlaybackLeavesOnlyCredit()
     {
-        Assert.Equal("4K", LayoutV2Editorial.Quality(new FileVersion { Resolution = "2160p" }));
-        Assert.Equal("HD", LayoutV2Editorial.Quality(new FileVersion { VideoTracks = [new VideoTrack { Height = 1080 }] }));
-        Assert.Null(LayoutV2Editorial.Quality(new FileVersion { Resolution = "480p" }));
-        Assert.Null(LayoutV2Editorial.Quality(null));
+        Assert.Equal("4K", BaleCoreDetailLabels.Version(new FileVersion { Resolution = "2160p" }).Quality);
+        Assert.Equal("HD", BaleCoreDetailLabels.Version(new FileVersion { VideoTracks = [new VideoTrack { Height = 1080 }] }).Quality);
+        Assert.Null(BaleCoreDetailLabels.Version(new FileVersion { Resolution = "480p" }).Quality);
         Assert.Equal("Directed by …", LayoutV2Editorial.Details("Directed by …", PlaybackSummaryValues.Empty));
-    }
-
-    [Fact]
-    public void ResumeUsesRemainingTimeAndAnInRangeFraction()
-    {
-        Assert.Equal(new ResumePresentation("2 min left", 0.75), LayoutV2Editorial.Resume(240, 320));
-        Assert.Equal(default, LayoutV2Editorial.Resume(10, null));
-        Assert.Equal(default, LayoutV2Editorial.Resume(30, 20));
-        Assert.Equal(default, LayoutV2Editorial.Resume(double.NaN, 30));
     }
 }

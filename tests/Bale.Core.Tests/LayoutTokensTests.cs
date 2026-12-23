@@ -228,16 +228,6 @@ public sealed class LayoutTokensTests
         Assert.Equal(340.5, tokens.LogoMaxWidth);
     }
 
-    [Theory]
-    [InlineData(46, 98.9)]
-    [InlineData(0, 0)]
-    public void ResumeTintSpansTheWatchedShareOfTheFullButton(int position, double tintWidth)
-    {
-        // The horizontal brush uses this fraction as a relative offset across the full 215 epx button.
-        var resume = LayoutV2Editorial.Resume(position, 100);
-        Assert.Equal(tintWidth, 215 * resume.Fraction, precision: 6);
-    }
-
     [Fact]
     public void InterConstantsMatchTheBundledFontTables()
     {

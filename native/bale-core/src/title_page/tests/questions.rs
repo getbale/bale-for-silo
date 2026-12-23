@@ -144,6 +144,33 @@ fn the_rows_of_more_follow_what_the_page_shows() {
 }
 
 #[test]
+fn an_episode_or_a_season_on_its_own_page_can_go_to_its_series() {
+    let go_to = |kind: &str, series: &str, season: Value| {
+        let mut server = Server::series(&[]);
+        server.refuse("title s");
+        let title = json!({ "content_id": "t", "type": kind, "series_id": series, "season_number": season });
+        server.put("title t", title);
+        let rows = Driven::opened(server, "t", kind).ask("more", json!({}));
+        let rows = rows.as_array().unwrap().iter();
+        let rows = rows.filter(|row| row["action"].as_str().unwrap().starts_with("go_to"));
+        let labels: Vec<_> = rows.map(|row| row["label"].as_str().unwrap()).collect();
+        labels.join(", ")
+    };
+    assert_eq!(
+        go_to("episode", "s", json!(2)),
+        "Go to Season 2, Go to Series"
+    );
+    for season in [json!(0), Value::Null] {
+        assert_eq!(go_to("episode", "s", season), "Go to Series");
+    }
+    assert_eq!(go_to("season", "s", json!(2)), "Go to Series");
+    assert_eq!(go_to("episode", " ", json!(2)), "");
+    for kind in ["movie", "video"] {
+        assert_eq!(go_to(kind, "s", json!(2)), "", "{kind}");
+    }
+}
+
+#[test]
 fn the_synopsis_reader_shows_what_the_hero_does() {
     let mut server = Server::series(&[2]);
     let rows = json!([{ "content_id": "1.1", "title": "Pilot", "overview": "It begins." }]);

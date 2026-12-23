@@ -46,9 +46,9 @@ public sealed record HeroMetadata(
         new[] { DetailFeed.OutOfTen("imdb", "IMDb", item.RatingImdb), DetailFeed.OutOfTen("tmdb", "TMDB", item.RatingTmdb) }
             .OfType<DisplayRating>().ToList();
 
-    public static HeroMetadata FromDetail(ItemDetail detail, EpisodeCard? episode = null) =>
-        Format(detail.ContentRating, episode?.HeroFacts ?? detail.CompactEpisodeFacts ?? detail.Facts, detail.Ratings,
-            episode is null && detail.Type != "episode" ? detail.SourceTokens : SourceTokens("episode", detail.Genres));
+    public static HeroMetadata FromDetail(ItemDetail detail) =>
+        Format(detail.ContentRating, detail.CompactEpisodeFacts ?? detail.Facts, detail.Ratings,
+            detail.Type != "episode" ? detail.SourceTokens : SourceTokens("episode", detail.Genres));
 
     public static HeroMetadata FromEpisode(ItemDetail episode, ItemDetail? series, bool useSeriesRatings = true) =>
         Format(series?.ContentRating ?? episode.ContentRating, episode.CompactEpisodeFacts ?? episode.Facts,

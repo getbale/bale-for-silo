@@ -182,7 +182,7 @@ public sealed partial class CalendarPage : Page, IRestoresFocus
         _return = (release.ContentId, index);
         _refreshOnReturn = true;
         if (release.Series is { } series) shell.OpenDetail(series);
-        else shell.OpenDetail(release.ContentId);
+        else shell.OpenDetail(release.ContentId, release.Type);
     }
 
     public void RestoreFocus()

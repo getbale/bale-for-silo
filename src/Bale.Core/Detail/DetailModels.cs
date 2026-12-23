@@ -1,8 +1,6 @@
 using System.Text.Json.Serialization;
 using Bale.Core.Api.Models;
-using Bale.Core.Browse;
 using Bale.Core.Native;
-using Bale.Core.Settings;
 
 namespace Bale.Core.Detail;
 
@@ -118,10 +116,6 @@ public sealed record ItemDetail(
 
     public IReadOnlyList<DetailFact> Details { get; init; } = [];
 
-    public bool ShowsSupportingSections => Type is not ("audiobook" or "audiobooks");
-
-    public string SimilarTitle => IsSeries ? "Recommended Series" : "Related Movies";
-
     /// <summary>
     /// TvItemDetailScreen.tvSeriesDetailRedirect keeps incomplete hierarchies standalone instead
     /// of redirecting to a missing parent or back to themselves.
@@ -142,10 +136,9 @@ public sealed record ItemDetail(
     /// This title with the watched state of a later read: Resume, time left and Start Over follow it. Text, files and tracks
     /// stay, and so do the other flags and playback choices, which may be newer than that read.
     /// </summary>
-    /// <param name="keepPlayed">A write is on its way: its flag stays.</param>
-    public ItemDetail WithWatchedState(ItemDetail read, bool keepPlayed = false) => this with
+    public ItemDetail WithWatchedState(ItemDetail read) => this with
     {
-        Flags = keepPlayed ? Flags : Flags with { Played = read.Flags.Played },
+        Flags = Flags with { Played = read.Flags.Played },
         ResumeSeconds = read.ResumeSeconds,
         PlaybackPositionSeconds = read.PlaybackPositionSeconds,
         LastFileId = read.LastFileId,
@@ -216,7 +209,13 @@ public sealed record SeasonChoice(long Number, string Title, long EpisodeCount)
     public RustSeasonTab Tab { get; init; } = new(string.Empty, string.Empty, 0, string.Empty);
 }
 
-/// <summary>An episode card on the series page (TvDetailEpisodeRail), and the hero it shows when focused.</summary>
+/// <summary>
+/// A season tab: its name, the count shown while focused, a started season's watched share, and the count as Narrator
+/// says it ("4 episodes left").
+/// </summary>
+public sealed record RustSeasonTab(string Name, string Count, double Watched, string AccessibleCount);
+
+/// <summary>An episode in its season's list (TvDetailEpisodeRail).</summary>
 public sealed record EpisodeCard(
     string ContentId,
     long SeasonNumber,
@@ -256,35 +255,6 @@ public sealed record EpisodeCard(
         !string.IsNullOrEmpty(contentId) && (ContentId == contentId
             || SpannedEpisodes.Any(spanned => spanned.ContentId == contentId));
 
-    public CardArt? RailArtwork(ItemDetail? series, bool showTitleArt, EpisodeImagePreference preference)
-    {
-        // Android EpisodeSpoilers.isUnwatched treats positive position or an explicit in-progress flag as started.
-        bool started = Played || IsInProgress || (PositionSeconds ?? Progress) > 0;
-        if (StillUrl is { } still && (preference != EpisodeImagePreference.HideUnwatched || started))
-            return new(still, ArtKind.Still);
-
-        if (showTitleArt)
-        {
-            return series?.LogoUrl is { } logo
-                ? new(logo, ArtKind.Logo, series.SeriesPosterUrl, series.EpisodeRailBackdropUrl)
-                : null;
-        }
-        // Title art off (owner 12-12): step 2 without the logo, the wide art blurred and dimmed; none, the empty card.
-        return series?.EpisodeRailBackdropUrl is { } wide
-            ? new(wide, ArtKind.BlurredWide, null, wide)
-            : null;
-    }
-
-    /// <summary>CatalogModels.withWatched clears resume state for either watched direction.</summary>
-    public EpisodeCard WithPlayed(bool played) => this with
-    {
-        Played = played,
-        Progress = null,
-        ResumeSeconds = null,
-        IsInProgress = false,
-        PositionSeconds = null,
-    };
-
     /// <summary>"S01E02 · Pilot", or the code alone (EpisodeCardCaption.title).</summary>
     public string Caption
     {
@@ -298,12 +268,6 @@ public sealed record EpisodeCard(
     /// <summary>"Aug 13, 1997  ·  22m" under the caption (EpisodeCardCaption.metadata).</summary>
     public string CaptionMeta => string.Join("  ·  ", new[] { Date, ShortRuntime }.OfType<string>());
 
-    /// <summary>The hero's facts while the episode has focus (TvDetailMetadata.seriesEpisodeFactsLine).</summary>
-    public IReadOnlyList<string> HeroFacts => new[] { Date, Browse.BrowseFeed.Runtime(RuntimeMinutes) }.OfType<string>().ToList();
-
-    /// <summary>"Pilot · While the boys…": the hero synopsis names the episode first.</summary>
-    public string HeroSynopsis => HeroMetadata.EpisodeSynopsis(Title, Overview);
-
     private string? Date => AirDate?.ToString("MMM d, yyyy", English);
 
     private string? ShortRuntime => RuntimeMinutes switch
@@ -314,14 +278,8 @@ public sealed record EpisodeCard(
     };
 }
 
-/// <summary>The season's suggested target, as TvItemDetailViewModel.resolveNextUpEpisode chooses it.</summary>
 public static class DetailEpisodes
 {
-    public static EpisodeCard? NextUp(IReadOnlyList<EpisodeCard> episodes) =>
-        episodes.FirstOrDefault(episode => episode.IsInProgress)
-        ?? episodes.FirstOrDefault(episode => !episode.Played)
-        ?? episodes.FirstOrDefault();
-
     /// <summary>
     /// The row that plays <paramref name="contentId"/>: the row itself, or the multi-episode row a folded episode
     /// lives in (the server gives folded episodes no rows; Apple 45978a13 selects the row that plays it).
@@ -337,35 +295,10 @@ public static class DetailEpisodes
         }
         return folded;
     }
-
-    /// <summary>
-    /// An episode's detail with the range its season's list gives it ("E15–E16"): the detail itself lacks
-    /// episode_number_end, and the player names the episode by it.
-    /// </summary>
-    public static ItemDetail WithRange(ItemDetail detail, IEnumerable<EpisodeCard> episodes) =>
-        detail.Type == "episode" && episodes.FirstOrDefault(row => row.ContentId == detail.ContentId)?.EpisodeNumberEnd is { } end
-            ? detail with { EpisodeNumberEnd = end } : detail;
 }
 
 /// <summary>A later episode a multi-episode file plays (spanned_episodes).</summary>
 public sealed record SpannedEpisodeInfo(string ContentId, long EpisodeNumber, string Title, string? Overview);
-
-/// <summary>The More menu's type-specific watched verbs (TvItemDetailScreen.watchedMarkLabel / watchedUnmarkLabel).</summary>
-public static class DetailActions
-{
-    public static string WatchedLabel(string type, bool played)
-    {
-        var kind = type switch
-        {
-            "series" => "Series",
-            "season" => "Season",
-            "episode" => "Episode",
-            "movie" => "Movie",
-            _ => "as",
-        };
-        return $"Mark {kind} {(played ? "Unwatched" : "Watched")}";
-    }
-}
 
 /// <summary>The no-logo title treatment from TvDetailHero.splitDisplayTitle.</summary>
 public static class DetailTitle
@@ -395,12 +328,14 @@ public static class DetailTitle
 /// <summary>Play button wording, as TvItemDetailScreen.playButtonLabel words it.</summary>
 public static class PlayLabel
 {
-    /// <summary>"Play S01E02" / "Resume S01E02" for a series' active episode, else "Play" or "Resume 12:34".</summary>
-    public static string For(ItemDetail detail, EpisodeCard? episode, ItemDetail? episodeDetail = null,
-        PlaybackSelection? selection = null) => ForResume(detail, episode, ResumeFor(detail, episode, episodeDetail, selection));
-
-    internal static string ForResume(ItemDetail detail, EpisodeCard? episode, double? resume)
+    /// <summary>
+    /// "Play S01E02" / "Resume S01E02" for a series' active episode, else "Play" or "Resume 12:34" (bale-cli). A series' own
+    /// progress must never leak into its episode's Play (TvItemDetailScreen.HeroActionRow).
+    /// </summary>
+    public static string For(ItemDetail detail, EpisodeCard? episode)
     {
+        var resume = detail.PlaysEpisodes ? episode?.ResumeSeconds
+            : StartOverrideFor(detail, null) == 0 ? null : detail.ResumeSeconds;
         if (detail.PlaysEpisodes && episode is not null)
         {
             var code = EpisodeCode.Format(detail.IsSeries ? episode.SeasonNumber : null, episode.EpisodeNumber, episode.EpisodeNumberEnd);
@@ -408,16 +343,6 @@ public static class PlayLabel
         }
 
         return resume is > 0 ? $"Resume {Clock(resume.Value)}" : "Play";
-    }
-
-    /// <summary>Container progress must never leak into an episode's Play or Start Over (TvItemDetailScreen.HeroActionRow).</summary>
-    public static double? ResumeFor(ItemDetail detail, EpisodeCard? episode, ItemDetail? episodeDetail = null,
-        PlaybackSelection? selection = null)
-    {
-        var playable = detail.PlaysEpisodes ? episodeDetail : detail;
-        // The episode card's own time: marking it watched clears the card, not the detail read earlier.
-        var resume = detail.PlaysEpisodes ? episode?.ResumeSeconds : detail.ResumeSeconds;
-        return resume is not null && playable is not null && StartOverrideFor(playable, selection) == 0 ? null : resume;
     }
 
     /// <summary>DetailResume.kt: another edition or presentation has a different playback clock.</summary>

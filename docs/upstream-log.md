@@ -466,7 +466,7 @@ server's 84 commits are memory, database and scanner work.
 - `58994f738` later: on the phone series page Watched marks the shown episode, a later episode of a multi-episode file
   writes to the row that holds the file's watch state, and a second change waits for the first. Bale's Watched actions
   are named More entries already; the write-target rule extends the multi-episode files item. Bale drops a second change
-  while a write runs (`DetailWrites.cs`) where Android queues it.
+  while a write runs (`title_page/writes.rs`) where Android queues it.
 - `99373c2ca` later (check): a resumed remote Matroska file opens its own HTTP/1.1 connections for the parallel range
   reader (OkHttp shares none with the HTTP/2 ones opened ahead). Extends the remote Direct Play throughput check.
 - `221c53deb` later: the silo-direct bundle is a release now (0.1.1, a 32-bit crash fix). Extends the Silo Direct item.

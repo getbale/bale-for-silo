@@ -145,8 +145,8 @@ impl TitlePage {
 }
 
 impl Seasons {
-    /// `PlaybackUpNext.LandingAsync`: the episode the player recorded, or the one after it when it was finished. With none
-    /// after it, or when that can't be read, the finished one stays.
+    /// The episode the player recorded, or the one after it when it was finished. With none after it, or when that can't
+    /// be read, the finished one stays.
     fn landing(&self, played: &Played) -> Landing {
         if self.are_missing() {
             return Landing::Waits;

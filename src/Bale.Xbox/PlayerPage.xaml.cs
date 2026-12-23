@@ -825,6 +825,7 @@ public sealed partial class PlayerPage : Page, IBackHandler
         }
         finally
         {
+            attempt.Client.Detail.NoteChange();
             DisposeMount(attempt);
             StopWatchingSeek();
             Cleanup("dispose seek watchdog", () => attempt.SeekWatchdog?.Dispose());

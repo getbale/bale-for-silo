@@ -323,11 +323,11 @@ public sealed partial class RustPersonPage : Page, IBackHandler, IRestoresFocus,
         switch (kind)
         {
             case RustUi.GridEventKind.Activate:
-                if (entry.Works.Cards?.ContentId(first) != text) return;
+                if (entry.Works.Cards?.Card(first) is not { } card || card.ContentId != text) return;
                 entry.ReturnItemId = text;
                 entry.ReturnItemIndex = first;
                 // Detail for the title (DetailRoute picks the page).
-                DetailRoute.Navigate(Frame, text);
+                DetailRoute.Navigate(Frame, text, card.Type);
                 break;
             case RustUi.GridEventKind.Control:
                 if (first >= 0 && first < entry.Filters.Count) _ = ApplyFilterAsync(rust, entry.Filters[first], life.Token);

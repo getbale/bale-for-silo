@@ -58,7 +58,7 @@ impl OtherTitles {
     }
 }
 
-/// The page's collections row, as `title.collections` gives it (`ItemCollectionsRow` in C#): the titles of the only
+/// The page's collections row, as `title.collections` gives it (in C#: `ItemCollectionsRow`): the titles of the only
 /// collection that holds the page's title, or a card for each collection.
 #[derive(Debug)]
 pub struct Collections {

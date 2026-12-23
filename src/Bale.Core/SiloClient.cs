@@ -54,7 +54,7 @@ public sealed partial class SiloClient : IDisposable
         Calendar = new CalendarFeed(_native, Settings);
         LibraryBrowse = new LibraryBrowseFeed(_native);
         HomeSections = new Settings.HomeSections.HomeSectionsFeed(_native);
-        Detail = new DetailFeed(_native, _connection.Api, Browse, detailBackdropWidth);
+        Detail = new DetailFeed(_native, detailBackdropWidth);
         Requests = new Requests.RequestsFeed(_native);
         SubtitleSettings = new Settings.SubtitleSettingsFeed(_native, () => ProfileId is { Length: > 0 } profile ? Server.AbsoluteUri + "\n" + profile : null);
         Playback = new Playback.PlaybackClient(_connection.Api, _connection.RequestAdapter, _connection.Http, server, CapturePlaybackScope,

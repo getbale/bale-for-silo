@@ -162,7 +162,10 @@ public abstract record TitlePageEvent
 {
     private TitlePageEvent() { }
 
-    internal sealed record Open(string Id, string? Kind) : TitlePageEvent;
+    /// <param name="Kind">The type of the card that opens the page.</param>
+    /// <param name="Season">The season a series opens on, whichever its play target is in.</param>
+    /// <param name="Episode">The episode of that season.</param>
+    internal sealed record Open(string Id, string? Kind, long? Season, string? Episode) : TitlePageEvent;
 
     /// <param name="Facts">What a read brings besides its page.</param>
     internal sealed record Answer(uint Ask, JsonElement? Facts = null) : TitlePageEvent;

@@ -1,6 +1,6 @@
 // The C# original, before the Rust port (docs/rust-port.md, "Page data"), for differential tests only.
 using Bale.Core.Api.Models;
-using Bale.Core.Browse;
+using Bale.Core.Detail;
 
 namespace Bale.Core.Tests.Reference;
 

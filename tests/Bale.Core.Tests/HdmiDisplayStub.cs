@@ -73,5 +73,6 @@ namespace Bale.Xbox.Services
     {
         internal static List<string> Messages { get; } = [];
         internal static void Info(string message) => Messages.Add(message);
+        internal static void Error(string what, Exception ex) { }
     }
 }

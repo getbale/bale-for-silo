@@ -382,6 +382,10 @@ internal static class Session
 
     public static bool IsReopeningProfile => _profileReopen is not null;
 
+    /// <summary>What the pages were opened with that Back from Who's watching puts back.</summary>
+    internal static object?[] ProfileSwitchEntries =>
+        _profileSwitchReturn is { } saved ? Array.ConvertAll(saved.Journal, page => page.Parameter) : [];
+
     public static void ForgetProfileSwitchReturn()
     {
         _profileSwitchReturn = null;

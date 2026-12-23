@@ -202,7 +202,7 @@ impl TitlePage {
         keys.iter().map(address).collect()
     }
 
-    /// `ShowMoreMenu` in C#, without the rows for tracks and versions.
+    /// The rows of "…" but those for tracks and versions, which C# puts between them (`ShowMoreMenu`).
     fn more_rows(&self) -> Vec<MoreRow<'_>> {
         let Some(title) = self.title() else {
             return Vec::new();
@@ -258,7 +258,7 @@ impl TitlePage {
 #[derive(Deserialize)]
 struct Empty {}
 
-/// `DetailActions.WatchedLabel`.
+/// The kinds that Watched names (TvItemDetailScreen.watchedMarkLabel).
 fn watched_name(kind: &str) -> &'static str {
     match kind {
         "series" => "Series",
@@ -274,7 +274,7 @@ fn mark(name: &str, played: bool) -> String {
     format!("Mark {name} {state}")
 }
 
-/// For an episode or a season whose series didn't take its place (`DetailRouting.ShowsGoToSeason`, `ShowsGoToSeries`).
+/// For an episode or a season whose series didn't take its place.
 fn go_to_rows(title: &Title) -> impl Iterator<Item = MoreRow<'_>> {
     let kind = title.normal_kind();
     let series_id = title.series_id.as_deref();

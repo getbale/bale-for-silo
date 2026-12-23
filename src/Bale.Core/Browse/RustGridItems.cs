@@ -2,28 +2,19 @@ using System.Text.Json;
 
 namespace Bale.Core.Browse;
 
-/// <summary>A badge as bale_ui.dll draws it: resolved text (uppercased if the style says so) and colours.</summary>
+/// <summary>A badge as bale_ui.dll draws it: resolved text (uppercased if the style says so) and colours (0xAARRGGBB).</summary>
 public sealed record RustGridBadge(CardOverlayPosition Position, string Text, uint Fill, uint Ink, uint Edge);
 
-/// <summary>One card that C# fills for bale_ui.dll, on a title page.</summary>
+/// <summary>One card that C# fills for bale_ui.dll.</summary>
 public sealed record RustGridItem(string Id, string Title, string Name, string? Picture, double? Progress, bool Watched,
     int? EpisodesLeft, IReadOnlyList<RustGridBadge> Badges);
 
-/// <summary>The JSON of such a card and of its badges. Rust writes the grids' and landings' own (<see cref="GridCards"/>, <see cref="LandingRows"/>).</summary>
+/// <summary>
+/// The JSON of such a card and of its badges. Rust writes the grids', the landings' and a title page's own
+/// (<see cref="GridCards"/>, <see cref="LandingRows"/>, <see cref="Detail.TitlePage"/>).
+/// </summary>
 public static class RustGridItems
 {
-    /// <summary>Colours as bale_ui.dll reads them: 0xAARRGGBB.</summary>
-    public static uint Argb(CardOverlayColor color) =>
-        (uint)color.A << 24 | (uint)color.R << 16 | (uint)color.G << 8 | color.B;
-
-    /// <summary>The badge text as drawn: the source mark before the label (not on Plate), uppercased if the style says so.</summary>
-    public static string BadgeText(CardOverlayBadge badge, CardOverlayPreset preset, bool uppercase)
-    {
-        var label = badge.IconImage is not null && badge.SourceMark is not null && preset != CardOverlayPreset.Plate
-            ? badge.SourceMark + " " + badge.Label : badge.Label;
-        return uppercase ? label.ToUpperInvariant() : label;
-    }
-
     /// <summary>`"badge_style": {...} | null`.</summary>
     internal static void WriteStyle(Utf8JsonWriter json, CardOverlayMetrics? metrics, CardOverlayPreset preset)
     {

@@ -1,5 +1,5 @@
-//! The sections of a title's page (`RustDetailItems.Supporting` and `Episodes`). Each is known by its kind: a late one goes
-//! between others.
+//! The sections of a title's page (in C#: `RustDetailItemsReference.Supporting` and `Episodes`). Each is known by its
+//! kind: a late one goes between others.
 
 use std::borrow::Cow;
 use std::sync::Arc;
@@ -14,7 +14,7 @@ use crate::catalog::grid_json::Face;
 use crate::catalog::title::Title;
 use crate::catalog::title::credits::{CastMember, DetailFact};
 
-/// `ItemCollectionsRow.ExploreAllKey`: no content id has a NUL.
+/// The card that opens the whole collection (TvCollectionsExploreAllReturnKey): no content id has a NUL.
 pub const EXPLORE_COLLECTION_KEY: &str = "\0collections-explore-all";
 
 /// TvCastCrewSection.kt.

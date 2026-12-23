@@ -74,34 +74,6 @@ public static class PlaybackUpNext
             return BaleCorePlaybackUpNext.bale_core_up_next_next_season(ptr, (nuint)count, season, out var next) != 0 ? next : null;
     }
 
-    /// <summary>PM-Series-5: resolve a numbered successor if playback finished before Up Next was ready.</summary>
-    public static async Task<EpisodeCard?> NextForReturnAsync(long season, long episode,
-        Func<Task<IReadOnlyList<SeasonChoice>>> seasons, Func<long, Task<IReadOnlyList<EpisodeCard>>> episodes,
-        string? contentId = null)
-    {
-        if (season > 0 && NextAfter(await episodes(season).ConfigureAwait(false), contentId, episode) is { } sameSeason)
-            return sameSeason;
-        var choices = await seasons().ConfigureAwait(false);
-        while (NextSeason(choices, season) is { } following)
-        {
-            if (First(await episodes(following).ConfigureAwait(false)) is { } first) return first;
-            season = following;
-        }
-        return null;
-    }
-
-    /// <summary>
-    /// PM-Series-5: the episode a series page selects on a return: what the player recorded, or the next numbered one when
-    /// playback finished before the player knew it. With nothing after it the finished one stays.
-    /// </summary>
-    public static async Task<SeriesPlaybackReturn> LandingAsync(SeriesPlaybackReturn played, IReadOnlyList<SeasonChoice> seasons,
-        Func<long, Task<IReadOnlyList<EpisodeCard>>> episodes)
-    {
-        if (played is not { UnresolvedFinishedEpisodeNumber: { } episode, SeasonNumber: { } season }) return played;
-        var next = await NextForReturnAsync(season, episode, () => Task.FromResult(seasons), episodes, played.EpisodeId).ConfigureAwait(false);
-        return next is null ? played : new(played.SeriesId, next.ContentId, next.SeasonNumber);
-    }
-
     /// <summary>The first episode of a season's list.</summary>
     public static unsafe EpisodeCard? First(IReadOnlyList<EpisodeCard> season)
     {

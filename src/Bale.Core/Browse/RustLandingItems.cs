@@ -16,13 +16,6 @@ public sealed record RustLandingHero(string Title, string? Logo, string? Backdro
 {
     /// <summary>A failed action's message, last on the details line in Destructive; empty if none.</summary>
     public string Alert { get; init; } = string.Empty;
-
-    /// <summary>
-    /// A title page's hero with a failed action's message (empty: none) in the details line's place: the playback parts
-    /// leave it no room (ui-pages B.2 item 4).
-    /// </summary>
-    public RustLandingHero WithAlert(string alert) =>
-        alert.Length == 0 ? this : this with { Details = string.Empty, Credit = string.Empty, Alert = alert };
 }
 
 /// <summary>
@@ -33,12 +26,6 @@ public sealed record RustLandingHero(string Title, string? Logo, string? Backdro
 /// </summary>
 public static class RustLandingItems
 {
-    /// <summary>A poster card's face as the XAML card showed it: progress when started, the watch-status corner.</summary>
-    public static RustGridItem Item(MediaCard card, IReadOnlyList<RustGridBadge> badges) => new(
-        card.ContentId, card.Title, card.Title, card.ImageUrl?.ToString(),
-        card.Progress is > 0 ? Math.Min(1, card.Progress.Value) : null, card.Flags.Played,
-        !card.Flags.Played && card.EpisodesLeft is > 0 ? card.EpisodesLeft : null, badges);
-
     /// <summary>
     /// The hero as CompactHeroLayer.ShowLanding shows it, before the title's detail has loaded: the card's own facts and
     /// scores; <see cref="Enriched"/> adds the detail's.

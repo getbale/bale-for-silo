@@ -29,41 +29,9 @@ pub fn loaded(counts: &[i32], shown: usize) -> Range<usize> {
     first..end
 }
 
-pub fn cards(counts: &[i32], season: usize) -> Option<Range<i32>> {
-    let count = *counts.get(season)?;
-    if count < 0 {
-        return None;
-    }
-    // Counts for the contiguous displayed run, with the leading placeholder count added by the view.
-    let start = counts[..season].iter().map(|&count| count.max(0)).sum();
-    Some(start..start + count)
-}
-
-pub fn season_at(counts: &[i32], index: i32) -> Option<usize> {
-    (0..counts.len())
-        .find(|&season| cards(counts, season).is_some_and(|range| range.contains(&index)))
-}
-
-/// PM-Series-6 / FR-11: shift the strip by the change in the anchor's index so it retains its slot.
-pub fn offset_delta(old_index: i32, new_index: i32, pitch: f64) -> f64 {
-    (f64::from(new_index) - f64::from(old_index)) * pitch
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn pm_series_3_and_4_cross_in_both_directions_and_stop_at_series_ends() {
-        let counts = [1, 2, 3, 4]; // Specials, S1, S2, S3
-        let s3e1 = cards(&counts, 3).unwrap().start;
-        assert_eq!(season_at(&counts, s3e1 - 1), Some(2));
-        assert_eq!(cards(&counts, 2).unwrap().end - 1, s3e1 - 1);
-        assert_eq!(season_at(&counts, s3e1), Some(3));
-        assert_eq!(season_at(&counts, -1), None);
-        assert_eq!(season_at(&counts, 10), None);
-        assert_eq!(season_at(&counts, 0), Some(0));
-    }
 
     #[test]
     fn pm_series_6_evicts_beyond_five_and_stops_at_unloaded_boundaries() {
@@ -75,17 +43,13 @@ mod tests {
         assert_eq!(loaded(&counts, 7), 3..8);
         assert_eq!(loaded(&counts, 2), 2..2);
         assert_eq!(loaded(&[], 0), 0..0);
-    }
 
-    #[test]
-    fn fr_11_prepend_and_evict_keep_the_focused_episode_in_its_slot() {
-        let (index, offset, pitch) = (5, 400., 100.);
-        for new_index in [2, 8] {
-            let new_offset = offset + offset_delta(index, new_index, pitch);
-            assert_eq!(
-                f64::from(index) * pitch - offset,
-                f64::from(new_index) * pitch - new_offset
-            );
-        }
+        // Holes on both sides, which are read next.
+        let counts = [5, -1, 8, 8, -1, -1];
+        assert_eq!((wanted(counts.len(), 2), loaded(&counts, 2)), (0..5, 2..4));
+        // An empty season is no hole.
+        let counts = [3, 3, 3, 0, 3, 3, 3, -1];
+        assert_eq!((wanted(counts.len(), 1), loaded(&counts, 1)), (0..5, 0..5));
+        assert_eq!((wanted(counts.len(), 5), loaded(&counts, 5)), (3..8, 3..7));
     }
 }

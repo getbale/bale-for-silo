@@ -1,5 +1,5 @@
-//! A title's page as `bale_ui_detail_set` and `bale_ui_detail_set_top` read it (`RustDetailItems`; ui-pages.md B.1): the
-//! hero, the buttons and the sections, in their order on the page.
+//! A title's page as `bale_ui_detail_set` and `bale_ui_detail_set_top` read it (in C#: `RustDetailItemsReference`;
+//! ui-pages.md B.1): the hero, the buttons and the sections, in their order on the page.
 
 mod actions;
 mod sections;

@@ -54,7 +54,7 @@ pub enum Page {
     RequestTitle(RequestDetailPage),
 }
 
-/// What a title's page takes from the server after something on it was marked watched (`DetailWatchedState`).
+/// What a title's page takes from the server after something on it was marked watched.
 #[derive(Debug)]
 pub struct TitleState {
     pub title: Arc<Title>,

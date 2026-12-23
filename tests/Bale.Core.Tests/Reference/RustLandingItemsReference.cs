@@ -19,7 +19,7 @@ internal static class RustLandingItemsReference
     {
         var row = landing.Row;
         var wide = row.Shape == CardShape.Landscape;
-        var cards = landing.Cards.Select(card => new LandingFace(RustLandingItems.Item(card.Card, badges(card.Card)), false,
+        var cards = landing.Cards.Select(card => new LandingFace(RustGridItemsReference.Item(card.Card, badges(card.Card)), false,
             RustLandingItems.Hero(card.Card), wide && card.Card.ImageUrl is null ? card.Art : null)).ToList();
         if (row.OffersExploreAll && cards.Count > 0)
         {

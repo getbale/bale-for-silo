@@ -112,8 +112,8 @@ impl Card {
         }
     }
 
-    /// After the title was marked watched or unwatched (`MediaCard.WithPlayed`): there is no resume progress any more, so
-    /// only the watched mark can reveal a protected still.
+    /// After the title was marked watched or unwatched (in C#: `LandingCard.WithPlayed`): there is no resume progress any
+    /// more, so only the watched mark can reveal a protected still.
     pub fn clear_progress(&mut self, played: bool) {
         self.position_seconds = Some(0.0);
         self.progress = None;

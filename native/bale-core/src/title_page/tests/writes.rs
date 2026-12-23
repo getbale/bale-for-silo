@@ -171,6 +171,30 @@ fn after_a_watched_write_the_new_state_is_put_in_place_in_one_drawing() {
 }
 
 #[test]
+fn a_re_read_changes_no_season_it_does_not_name_and_adds_none() {
+    let season = |number: i64, watched: i64| {
+        json!({ "season_number": number, "episode_count": 3, "content_id": format!("season-{number}"),
+            "user_data": { "watched_count": watched, "unplayed_count": 3 - watched } })
+    };
+    let mut server = Server::series(&[3, 3]);
+    server.put("seasons", json!({ "items": [season(1, 1), season(2, 1)] }));
+    let mut page = Driven::opened(server, "s", "series");
+    let tabs = |page: &Driven| {
+        let tabs = page.section("episodes").unwrap()["tabs"].clone();
+        let tabs = tabs.as_array().unwrap().iter();
+        let tabs = tabs.map(|tab| format!("{}: {}", tab["number"], tab["count"].as_str().unwrap()));
+        tabs.collect::<Vec<_>>()
+    };
+    assert_eq!(tabs(&page), ["1: 2 left", "2: 2 left"]);
+    page.toggle("watched");
+    page.end_write(true);
+    let items = json!({ "items": [season(3, 0), season(1, 2)] });
+    page.server.put("seasons", items);
+    page.answer("state");
+    assert_eq!(tabs(&page), ["1: 1 left", "2: 2 left"]);
+}
+
+#[test]
 fn a_title_without_episodes_draws_its_new_state_in_the_top_alone() {
     let mut page = movie();
     page.toggle("watched");
@@ -333,6 +357,23 @@ fn the_card_menus_change_shows_at_once_and_goes_back_when_it_is_refused() {
     page.server.watch(&["1.3"]);
     page.answer("state");
     assert_eq!(page.watched(), names(&["1.1", "1.3"]));
+}
+
+/// The episode's own title was read before that, and still says where it would resume.
+#[test]
+fn play_starts_an_episode_marked_in_the_card_menu_from_its_beginning() {
+    let mut server = Server::series(&[3]);
+    let started = json!({ "position_seconds": 600, "duration_seconds": 3600 });
+    server.episode("1.2")["user_data"] = started.clone();
+    server.set("title 1.2", "user_data", started);
+    let mut page = Driven::opened(server, "s", "series");
+    assert_eq!(page.play(), "Resume S01E02");
+    for played in [true, false] {
+        page.event(card_flags("1.2", played, true));
+        assert_eq!(page.play(), "Play S01E02");
+        page.event(json!({ "event": "card_restore", "id": "1.2" }));
+        assert_eq!(page.play(), "Resume S01E02");
+    }
 }
 
 #[test]

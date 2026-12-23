@@ -332,7 +332,8 @@ public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus, I
 
     /// <summary>
     /// History and the saved lists can have changed while a title was open: their pages are read again, up to the remembered
-    /// card's. While those are the same, the cards on screen stay, with focus, scrolling and what they are activated with.
+    /// card's, once the flags written there are saved. While those are the same, the cards on screen stay, with focus,
+    /// scrolling and what they are activated with.
     /// From the first changed page on a new list is read, and shown in their place at once, on that card. A failure changes
     /// nothing.
     /// </summary>
@@ -341,14 +342,14 @@ public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus, I
         var fresh = entry.Results.Refresh();
         _quietRead = fresh;
         _nearEnd = false;
+        bool IsWanted() => !cancellation.IsCancellationRequested && ReferenceEquals(_quietRead, fresh)
+            && ReferenceEquals(rust, _rust) && entry.IsCurrent(Session.Client);
         try
         {
-            while (fresh.ReadOn(entry.ReturnItemId) is { } request)
-            {
+            await entry.Client.Detail.WhenWritesSettledAsync();
+            while (IsWanted() && fresh.ReadOn(entry.ReturnItemId) is { } request)
                 await LoadAsync(rust, request, cancellation, fresh);
-                if (cancellation.IsCancellationRequested || !ReferenceEquals(_quietRead, fresh)
-                    || !ReferenceEquals(rust, _rust) || !entry.IsCurrent(Session.Client)) return;
-            }
+            if (!IsWanted()) return;
             var failed = fresh.Error is not null || fresh.LoadMoreError is not null;
             if (!failed && !fresh.Same)
             {
@@ -452,7 +453,7 @@ public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus, I
                     frame.Navigate(GridPages.For(source), new CatalogGridEntry(source, entry.Client));
                     return;
                 }
-                DetailRoute.Navigate(frame, text);
+                DetailRoute.Navigate(frame, text, card.Type);
                 break;
             case RustUi.GridEventKind.Control:
                 if (first >= 0 && first < _controls.Count) _ = UseControlAsync(first, _controls[first]);

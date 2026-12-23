@@ -1,6 +1,6 @@
 //! What the viewer changes: the title's flags, the shown season's Watched, and what the card menu does to a card. The page's
-//! own writes run one at a time; each shows at once and goes back when the server refuses it (`DetailWrites` in C#). After a
-//! Watched write the server's new state takes the place of what the page holds, nothing cleared (`DetailWatchedState`).
+//! own writes run one at a time; each shows at once and goes back when the server refuses it. After a Watched write the
+//! server's new state takes the place of what the page holds, nothing cleared.
 
 use std::sync::Arc;
 

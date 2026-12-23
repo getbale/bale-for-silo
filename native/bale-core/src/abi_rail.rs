@@ -7,14 +7,6 @@ use crate::rail::{ArtworkWindow, SlotLayout};
 
 // ---- reading arguments ----
 
-unsafe fn slice<'a, T>(ptr: *const T, len: i32) -> &'a [T] {
-    match usize::try_from(len) {
-        // SAFETY: the caller guarantees `len` readable elements at a non-null `ptr`.
-        Ok(len) if len > 0 && !ptr.is_null() => unsafe { std::slice::from_raw_parts(ptr, len) },
-        _ => &[],
-    }
-}
-
 unsafe fn layout_at(layout: *const SlotLayout) -> Option<SlotLayout> {
     // SAFETY: the caller of this unsafe fn passes `layout` null or pointing to a readable SlotLayout; as_ref() turns
     // null into None.
@@ -242,86 +234,4 @@ pub unsafe extern "C" fn bale_core_rail_artwork_window(
     unsafe { layout_at(layout) }.map_or_else(ArtworkWindow::default, |l| {
         ArtworkWindow::for_rail(&l, count, offset, viewport_width)
     })
-}
-
-// ---- PM-Series-3/4/6: continuous episode rail ----
-
-/// Writes wanted and contiguous loaded bounds (exclusive end), in that order.
-///
-/// # Safety
-/// `counts` points to `count` readable integers; `bounds` has four writable integers.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_core_rail_season_window(
-    counts: *const i32,
-    count: i32,
-    shown: i32,
-    bounds: *mut i32,
-) {
-    use crate::rail::seasons;
-    // SAFETY: the caller guarantees `count` readable elements at `counts` (# Safety above); slice() returns empty for
-    // null or a non-positive length.
-    let counts = unsafe { slice(counts, count) };
-    let shown = shown.clamp(0, count.saturating_sub(1).max(0)) as usize;
-    let wanted = seasons::wanted(counts.len(), shown);
-    let loaded = seasons::loaded(counts, shown);
-    // SAFETY: the caller supplies four writable elements.
-    unsafe {
-        bounds.copy_from_nonoverlapping(
-            [
-                wanted.start as i32,
-                wanted.end as i32,
-                loaded.start as i32,
-                loaded.end as i32,
-            ]
-            .as_ptr(),
-            4,
-        );
-    }
-}
-
-/// Writes a season's card range; returns zero for an unloaded or invalid season.
-///
-/// # Safety
-/// `counts` points to `count` readable integers; `bounds` has two writable integers.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_core_rail_season_cards(
-    counts: *const i32,
-    count: i32,
-    season: i32,
-    bounds: *mut i32,
-) -> i32 {
-    // SAFETY: the caller guarantees `count` readable elements at `counts` (# Safety above); slice() returns empty for
-    // null or a non-positive length.
-    let Some(range) = crate::rail::seasons::cards(unsafe { slice(counts, count) }, season as usize)
-    else {
-        return 0;
-    };
-    // SAFETY: the caller supplies two writable elements.
-    unsafe { bounds.copy_from_nonoverlapping([range.start, range.end].as_ptr(), 2) };
-    1
-}
-
-/// The season that contains an episode index, or −1.
-///
-/// # Safety
-/// `counts` points to `count` readable integers.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_core_rail_season_at(
-    counts: *const i32,
-    count: i32,
-    index: i32,
-) -> i32 {
-    // SAFETY: the caller guarantees `count` readable elements at `counts` (# Safety above); slice() returns empty for
-    // null or a non-positive length.
-    crate::rail::seasons::season_at(unsafe { slice(counts, count) }, index)
-        .map_or(-1, |season| season as i32)
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn bale_core_rail_season_offset_delta(
-    old_index: i32,
-    new_index: i32,
-    pitch: f64,
-) -> f64 {
-    crate::rail::seasons::offset_delta(old_index, new_index, pitch)
 }

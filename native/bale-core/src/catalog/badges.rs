@@ -1,5 +1,5 @@
-//! A card's badges as `bale_ui.dll` draws them: text, corner and colours (`CardOverlayColors.ColorsFor`,
-//! `RustGridItems.BadgeText`), and the measures all badges of one card shape share.
+//! A card's badges as `bale_ui.dll` draws them: text, corner and colours (in C#: `CardOverlayColors.ColorsFor`,
+//! `RustGridItemsReference.BadgeText`), and the measures all badges of one card shape share.
 
 use std::collections::HashMap;
 

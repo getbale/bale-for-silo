@@ -1,6 +1,6 @@
 using Bale.Core;
-using Bale.Core.Browse;
 using Bale.Core.Detail;
+using Bale.Core.Native;
 using Bale.Xbox.Controls;
 using Bale.Xbox.Services;
 using Windows.Foundation;
@@ -10,26 +10,16 @@ using Windows.UI.Xaml.Controls;
 namespace Bale.Xbox;
 
 /// <summary>
-/// DetailPage's own panels over the Rust Detail page, as the Rust landing hosts the card menu and the reader: the
-/// synopsis reader (Select on the synopsis), the "…" More popover (ui-pages B.1: on the right content edge, its bottom
-/// level with the buttons; the shared Rust menu panel places it from its anchor) with Audio, Subtitles, Version and
-/// Edition drilling into a selector in the same panel, Favorites, Watched and the season's Watched. The picks are DetailPage's
-/// PlaybackSelectionState; Play, Start Over and an episode play with them (LaunchSelection). The panels take XAML
+/// The panels over the Rust Detail page: the synopsis reader (Select on the synopsis), and the "…" popover (ui-pages B.1: on the
+/// right content edge, its bottom level with the buttons; the shared Rust menu panel places it from its anchor). Its rows are
+/// Audio, Subtitles, Edition and Version, each drilling into a selector in the same panel, then the title's page's own
+/// (<see cref="TitlePage.More"/>). Play, Start Over and an episode play with the picks (LaunchSelection). The panels take XAML
 /// focus while open; closing gives it back to Rust's page, its focus still on "…".
 /// </summary>
 public sealed partial class RustDetailPage
 {
-    private readonly PlaybackSelectionState _selections = new();
-    private PlaybackSummaryValues? _playback;
-    private PlaybackSelectorKind _selectorKind;
-    private DetailMoreAction? _selectorParent;
-    private ItemDetail? _selectorDetail;
-    private int _trackChoiceRevision;
-
-    /// <summary>DetailPage.PlaybackDetail: a series' Play episode's own detail (never the container's files).</summary>
-    private ItemDetail? PlaybackDetail => _detail is { } detail
-        ? detail.PlaysEpisodes ? (_playDetail is { } episode && episode.ContentId == _episodeId ? episode : null) : detail
-        : null;
+    // The open selector: Back in it goes to its row of "…".
+    private PlaybackSelectorKind? _selector;
 
     private bool PanelOpen => MoreMenu.IsOpen || SelectorMenu.IsOpen || SynopsisReader.IsOpen;
 
@@ -42,7 +32,7 @@ public sealed partial class RustDetailPage
         MoreMenu.Dismissed += () => DismissMore();
     }
 
-    /// <summary>Back closes the open panel first (DetailPage.OnBack).</summary>
+    /// <summary>Back closes the open panel first.</summary>
     private bool PanelBack()
     {
         if (SynopsisReader.Dismiss()) return true;
@@ -68,67 +58,38 @@ public sealed partial class RustDetailPage
         if (!PanelOpen && _rust is not null) Host.Focus(FocusState.Programmatic);
     }
 
-    /// <summary>DetailPage.OnSynopsisClick: every synopsis opens in the reader, the episode's when the hero shows it.</summary>
-    private void OpenReader()
+    /// <summary>Every synopsis opens in the reader, the episode's when the hero shows it.</summary>
+    private void OpenReader(TitlePage page)
     {
-        if (_detail is not { } detail || PanelOpen) return;
-        var episode = detail.IsSeries && !_seriesOverview ? PlayEpisode : null;
-        var content = SynopsisReaderContent.FromDetail(detail, episode);
-        if (content.Synopsis is null) return;
+        if (PanelOpen || page.Reader() is not { } content) return;
         SynopsisReader.ShowReader(content, () => Host.Focus(FocusState.Programmatic));
     }
 
-    /// <summary>DetailPage.ShowMoreMenu.</summary>
-    private void ShowMoreMenu(DetailMoreAction? preferred = null)
+    /// <param name="from">The selector the viewer comes back from: its row gets focus.</param>
+    private void ShowMoreMenu(PlaybackSelectorKind? from = null)
     {
-        if (_detail is not { } detail || PanelOpen || !PlaceMoreAnchor()) return;
-        var season = _shown >= 0 && _shown < _seasons.Count ? _seasons[_shown] : null;
-        var episodeShown = detail.IsSeries && !_seriesOverview;
-        var state = new DetailMoreState(
-            ShowSeriesInfo: episodeShown,
-            IsFavorite: detail.Flags.IsFavorite,
-            WatchedLabel: DetailActions.WatchedLabel(detail.Type, detail.Flags.Played),
-            ShowSeasonWatched: episodeShown && season is { EpisodeCount: > 0, ContentId.Length: > 0 },
-            SeasonWatchedLabel: season is null ? string.Empty : $"Mark {season.Title} {(season.Played ? "Unwatched" : "Watched")}",
-            // A standalone episode or season (its series didn't load in its place): the C# page's Go to rows.
-            ShowGoToSeason: DetailRouting.ShowsGoToSeason(detail),
-            GoToSeasonLabel: $"Go to Season {detail.SeasonNumber}",
-            ShowGoToSeries: DetailRouting.ShowsGoToSeries(detail));
-        var playbackActions = PlaybackActions();
-        var actions = new List<(DetailMoreAction Action, OverlayMenuRow Row)>();
-        foreach (var (action, label, value) in playbackActions) Add(action, label, value, drillIn: true);
-        if (state.ShowSeriesInfo) Add(DetailMoreAction.ShowSeriesInfo, "Show Series Info");
-        Add(DetailMoreAction.ToggleFavorite, state.IsFavorite ? "Remove from Favorites" : "Add to Favorites");
-        Add(DetailMoreAction.ToggleWatched, state.WatchedLabel);
-        if (state.ShowSeasonWatched) Add(DetailMoreAction.ToggleSeasonWatched, state.SeasonWatchedLabel);
-        if (state.ShowGoToSeason) Add(DetailMoreAction.GoToSeason, state.GoToSeasonLabel);
-        if (state.ShowGoToSeries) Add(DetailMoreAction.GoToSeries, "Go to Series");
+        if (_page is not { } page || page.Line() is not { } line || PanelOpen || !PlaceMoreAnchor()) return;
+        var playbackActions = PlaybackActions(line);
+        var rows = playbackActions
+            .Select(action => new OverlayMenuRow(action.Label, () => OpenSelector(page, action.Kind, action.Label), action.Value, DrillIn: true))
+            .Concat(page.More().Select(row => new OverlayMenuRow(row.Label, () => RunMoreAction(page, row))))
+            .ToArray();
         // ST-6a: when the panel can't open, the toast shows and focus stays on "…".
-        if (!MoreMenu.Show("More", actions.Select(entry => entry.Row).ToArray(), () => AnchorRect(MoreMenu),
-                initialRow: actions.FindIndex(entry => entry.Action == preferred), dividerBefore: playbackActions.Length))
+        if (!MoreMenu.Show("More", rows, () => AnchorRect(MoreMenu),
+                initialRow: Array.FindIndex(playbackActions, action => action.Kind == from), dividerBefore: playbackActions.Length))
             GiveFocusBack();
-
-        void Add(DetailMoreAction action, string label, string? value = null, bool drillIn = false) =>
-            actions.Add((action, new OverlayMenuRow(label, () => ChooseMore(action), value, DrillIn: drillIn)));
     }
 
     /// <summary>The "…" anchor in <paramref name="panel"/>'s coordinates.</summary>
     private Rect AnchorRect(UIElement panel) =>
         MoreAnchor.TransformToVisual(panel).TransformBounds(new Rect(0, 0, MoreAnchor.ActualWidth, MoreAnchor.ActualHeight));
 
-    private void ChooseMore(DetailMoreAction action)
-    {
-        if (!MoreMenu.IsOpen) return;
-        OnMoreAction(action);
-    }
-
-    /// <summary>Puts the invisible anchor on Rust's More action.</summary>
+    /// <summary>Puts the invisible anchor on Rust's "…", the last of its buttons.</summary>
     private bool PlaceMoreAnchor()
     {
-        var more = -1;
-        for (var i = 0; i < _actions.Count; i++)
-            if (_actions[i].Kind == "more") more = i;
-        if (more < 0 || _rust?.DetailActionRect(more) is not { } anchor) return false;
+        Rect? last = null;
+        for (var button = 0; _rust?.DetailActionRect(button) is { } rect; button++) last = rect;
+        if (last is not { } anchor) return false;
         try
         {
             var width = Host.ActualWidth;
@@ -147,92 +108,70 @@ public sealed partial class RustDetailPage
     }
 
     /// <summary>
-    /// DetailPage.V2PlaybackActions: the selectors that can open, with the values the details line shows; none on an item
-    /// that can't play (<see cref="Playability"/>).
+    /// The selectors that can open, with the values the details line shows; none on an item that can't play
+    /// (<see cref="Playability"/>).
     /// </summary>
-    private (DetailMoreAction Action, string Label, string? Value)[] PlaybackActions()
+    private (PlaybackSelectorKind Kind, string Label, string? Value)[] PlaybackActions(TitlePageLine line)
     {
         // An audiobook can't play yet: "…" keeps Favorite and Watched only (ui-pages B.1, decisions #41).
-        if (PlaybackDetail is not { } detail || !Playability.CanPlay(_detail?.Type)) return [];
-        var selection = _selections.For(detail);
-        var states = PlaybackFormatting.SelectorStates(detail, selection);
-        (PlaybackSelectorKind Kind, DetailMoreAction Action, string Label, string? Value)[] rows =
+        if (line.Playable is not { } playable || !Playability.CanPlay(line.Title.Type)) return [];
+        var states = PlaybackFormatting.SelectorStates(playable, _entry.Picks.For(playable));
+        (PlaybackSelectorKind Kind, string Label, string? Value)[] rows =
         [
-            (PlaybackSelectorKind.Audio, DetailMoreAction.Audio, "Audio", _playback?.Audio),
-            (PlaybackSelectorKind.Subtitles, DetailMoreAction.Subtitles, "Subtitles", _playback?.Subtitles),
+            (PlaybackSelectorKind.Audio, "Audio", _playback?.Audio),
+            (PlaybackSelectorKind.Subtitles, "Subtitles", _playback?.Subtitles),
             // Edition before Version, as Silo's web app: an edition holds its versions (decision 38).
-            (PlaybackSelectorKind.Edition, DetailMoreAction.Edition, "Edition", states.EditionLabel),
-            (PlaybackSelectorKind.Version, DetailMoreAction.Version, "Version", _playback?.Version),
+            (PlaybackSelectorKind.Edition, "Edition", states.EditionLabel),
+            (PlaybackSelectorKind.Version, "Version", _playback?.Version),
         ];
-        return rows.Where(row => states.CanOpen(row.Kind))
-            .Select(row => (row.Action, row.Label, row.Value)).ToArray();
+        return rows.Where(row => states.CanOpen(row.Kind)).ToArray();
     }
 
-    /// <summary>DetailPage.OnMoreActionSelected.</summary>
-    private void OnMoreAction(DetailMoreAction action)
+    private void RunMoreAction(TitlePage page, TitlePageMoreRow row)
     {
         MoreMenu.Hide();
-        switch (action)
+        switch (row.Action)
         {
-            case DetailMoreAction.Version:
-                OpenSelector(PlaybackSelectorKind.Version, "Version", action);
-                return;
-            case DetailMoreAction.Audio:
-                OpenSelector(PlaybackSelectorKind.Audio, "Audio", action);
-                return;
-            case DetailMoreAction.Subtitles:
-                OpenSelector(PlaybackSelectorKind.Subtitles, "Subtitles", action);
-                return;
-            case DetailMoreAction.Edition:
-                OpenSelector(PlaybackSelectorKind.Edition, "Edition", action);
-                return;
-            case DetailMoreAction.ShowSeriesInfo:
-                // DetailPage.ShowSeriesInfoAsync: the hero returns to the series.
-                _seriesOverview = true;
-                if (_rust is { } rust) ShowTop(rust);
+            case "show_series_info":
+                page.Tell(new TitlePageEvent.Info());
                 break;
-            case DetailMoreAction.ToggleFavorite:
-                _ = ToggleAsync(CardAction.Favorite);
+            case "toggle_favorite":
+                page.Tell(new TitlePageEvent.Toggle("favorite"));
                 break;
-            case DetailMoreAction.ToggleWatched:
-                _ = ToggleAsync(CardAction.Watched);
+            case "toggle_watched":
+                page.Tell(new TitlePageEvent.Toggle("watched"));
                 break;
-            case DetailMoreAction.ToggleSeasonWatched:
-                _ = ToggleSeasonWatchedAsync();
+            case "toggle_season_watched":
+                page.Tell(new TitlePageEvent.ToggleSeason());
                 break;
-            case DetailMoreAction.GoToSeason:
-                if (_detail is { SeriesId: { } seasonSeries, SeasonNumber: { } number })
-                {
-                    var (page, parameter) = DetailRoute.Target(new SeriesDetailEntry(seasonSeries, number, null));
-                    Frame.Navigate(page, parameter);
-                }
+            case "go_to_season" when row is { SeriesId: { } series, Season: { } season }:
+                var (target, entry) = DetailRoute.Target(new SeriesDetailEntry(series, season, null));
+                Frame.Navigate(target, entry);
                 return;
-            case DetailMoreAction.GoToSeries:
-                if (_detail?.SeriesId is { } series) DetailRoute.Navigate(Frame, series);
+            case "go_to_series" when row.SeriesId is { } series:
+                DetailRoute.Navigate(Frame, series, "series");
                 return;
         }
         GiveFocusBack();
     }
 
-    /// <summary>DetailPage.OpenSelectorMenu: only an interactive selector opens; else back to More on that row.</summary>
-    private void OpenSelector(PlaybackSelectorKind kind, string label, DetailMoreAction parent)
+    /// <summary>Only an interactive selector opens; else back to More on that row.</summary>
+    private void OpenSelector(TitlePage page, PlaybackSelectorKind kind, string label)
     {
-        if (PlaybackDetail is not { } detail
-            || PlaybackFormatting.InteractiveSelectorOptions(kind, detail, _selections.For(detail)) is not { } options)
+        MoreMenu.Hide();
+        if (page.Line()?.Playable is not { } playable
+            || PlaybackFormatting.InteractiveSelectorOptions(kind, playable, _entry.Picks.For(playable)) is not { } options)
         {
-            ShowMoreMenu(parent);
+            ShowMoreMenu(kind);
             return;
         }
-        _selectorKind = kind;
-        _selectorParent = parent;
-        _selectorDetail = detail;
-        var rows = options.Select(option => new OverlayMenuRow(option.Title, () => OnOptionChosen(option), option.Detail,
+        _selector = kind;
+        var rows = options.Select(option => new OverlayMenuRow(option.Title, () => OnOptionChosen(page, playable, kind, option), option.Detail,
             Selected: option.IsSelected, Enabled: option.IsEnabled)).ToArray();
         // ST-6a: when the panel can't open, the toast shows and focus goes back to "…", not to More.
         if (!SelectorMenu.Show(label, rows, () => AnchorRect(SelectorMenu), PlaybackSelectorNavigation.InitialIndex(options), drillIn: true))
         {
-            _selectorParent = null;
-            _selectorDetail = null;
+            _selector = null;
             GiveFocusBack();
         }
     }
@@ -240,104 +179,46 @@ public sealed partial class RustDetailPage
     /// <summary>Back in a selector: back to More on the row that opened it (TVActionPopoverMenu).</summary>
     private void DismissSelector()
     {
-        var parent = _selectorParent;
-        SelectorMenu.Hide();
-        _selectorParent = null;
-        _selectorDetail = null;
-        if (parent is { } row) ShowMoreMenu(row);
+        var from = _selector;
+        CloseSelector();
+        if (from is not null) ShowMoreMenu(from);
         else GiveFocusBack();
     }
 
-    /// <summary>DetailPage.OnPlaybackOptionChosen: the pick applies at once; audio and subtitles are saved as preferences.</summary>
-    private async void OnOptionChosen(PlaybackSelectorOption option)
+    private void CloseSelector()
     {
-        var detail = _selectorDetail;
         SelectorMenu.Hide();
-        _selectorParent = null;
-        _selectorDetail = null;
+        _selector = null;
+    }
+
+    /// <summary>The pick applies at once; audio and subtitles are saved as preferences.</summary>
+    /// <param name="playable">The title the selector was opened for.</param>
+    private async void OnOptionChosen(TitlePage page, ItemDetail playable, PlaybackSelectorKind kind, PlaybackSelectorOption option)
+    {
+        CloseSelector();
         GiveFocusBack();
-        if (detail is null || PlaybackDetail?.ContentId != detail.ContentId || _rust is not { } rust) return;
-        var kind = _selectorKind;
-        var selection = _selections.Select(detail, kind, option);
-        _alert = string.Empty;
-        ShowTop(rust);
+        if (page.Line()?.Playable?.ContentId != playable.ContentId) return;
+        var entry = _entry;
+        var picks = entry.Picks.Select(playable, kind, option);
+        page.Tell(new TitlePageEvent.Alert(string.Empty));
+        page.DrawTop();
         if (kind is PlaybackSelectorKind.Edition or PlaybackSelectorKind.Version || Session.Client is not { } client
-            || PlaybackFormatting.SelectDisplayVersion(detail, selection) is not { } version) return;
-        var revision = ++_trackChoiceRevision;
+            || PlaybackFormatting.SelectDisplayVersion(playable, picks) is not { } version) return;
+        var pick = ++entry.TrackPicks;
+        var failure = PlaybackTrackChoices.SaveFailedMessage;
         try
         {
-            await client.Detail.SaveTrackChoiceAsync(detail, version, kind, option.TrackIndex);
+            await client.Detail.SaveTrackChoiceAsync(playable, version, kind, option.TrackIndex);
+            if (pick != entry.TrackPicks) return;
+            // Its effective tracks are others now.
+            failure = PlaybackTrackChoices.RefreshFailedMessage;
+            var read = await client.Detail.ReadAgainAsync(playable.ContentId);
+            if (pick == entry.TrackPicks) page.TakeTracks(read);
         }
         catch (Exception ex)
         {
             Log.Error("Rust detail playback choice", ex);
-            if (revision == _trackChoiceRevision) ShowAlert(PlaybackTrackChoices.SaveFailedMessage);
-            return;
-        }
-        if (revision != _trackChoiceRevision || _detail is not { } owner
-            || PlaybackTrackChoices.OwnerId(owner) != PlaybackTrackChoices.OwnerId(detail)) return;
-        // DetailPage.RefreshPlaybackChoicesAsync: read the target again for its new effective tracks.
-        try
-        {
-            client.Detail.Forget(detail.ContentId);
-            var refreshed = await _writes.ReadAsync(() => client.Detail.GetAsync(detail.ContentId));
-            if (revision != _trackChoiceRevision || _detail is not { } shown || shown.ContentId != owner.ContentId
-                || _rust is not { } current) return;
-            if (shown.PlaysEpisodes)
-            {
-                if (_episodeId != detail.ContentId) return;
-                _playDetail = refreshed;
-            }
-            else
-            {
-                // The title as it is now: its flags may have changed since the pick.
-                _detail = shown with
-                {
-                    Versions = refreshed.Versions,
-                    PlaybackVariants = refreshed.PlaybackVariants,
-                    LastFileId = refreshed.LastFileId,
-                    LastEditionKey = refreshed.LastEditionKey,
-                    EffectiveSubtitleLanguage = refreshed.EffectiveSubtitleLanguage,
-                    EffectiveSubtitleMode = refreshed.EffectiveSubtitleMode,
-                    EffectiveShowForcedSubtitles = refreshed.EffectiveShowForcedSubtitles,
-                    EffectiveSubtitleTrackSignature = refreshed.EffectiveSubtitleTrackSignature,
-                };
-            }
-            ShowTop(current);
-        }
-        catch (Exception ex)
-        {
-            Log.Error("Rust detail playback choice refresh", ex);
-            if (revision == _trackChoiceRevision) ShowAlert(PlaybackTrackChoices.RefreshFailedMessage);
+            if (pick == entry.TrackPicks) page.Tell(new TitlePageEvent.Alert(failure));
         }
     }
-
-    /// <summary>DetailPage.LaunchSelection: start on exactly what the Subtitles value shows, Auto preview included.</summary>
-    private PlaybackSelection LaunchSelection(ItemDetail playable, PlaybackSelection selection, PendingSeriesAudioChoice? pendingAudio) =>
-        PlaybackLaunchTracks.For(playable, selection, _preferredAudioLanguage, _audioCapabilities, _subtitleAutoContext, pendingAudio);
 }
-
-public enum DetailMoreAction
-{
-    ShowSeriesInfo,
-    ToggleFavorite,
-    ToggleWatched,
-    ToggleSeasonWatched,
-    GoToSeason,
-    GoToSeries,
-    Version,
-    Audio,
-    Subtitles,
-    Edition,
-}
-
-/// <summary>What the Detail page's "…" More menu offers for the title shown.</summary>
-public sealed record DetailMoreState(
-    bool ShowSeriesInfo,
-    bool IsFavorite,
-    string WatchedLabel,
-    bool ShowSeasonWatched,
-    string SeasonWatchedLabel,
-    bool ShowGoToSeason,
-    string GoToSeasonLabel,
-    bool ShowGoToSeries);

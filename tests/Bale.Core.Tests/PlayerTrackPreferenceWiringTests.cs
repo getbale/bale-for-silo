@@ -9,6 +9,7 @@ namespace Bale.Core.Tests;
 /// once its change commits; silo-roku 3ae62aa: Detail reads its choices again after such a player). The pages compile
 /// only on Windows, so their wiring is pinned by source here; the decisions are PlayerTrackPreferencesTests.
 /// </summary>
+[Collection("What the player left")]
 public class PlayerTrackPreferenceWiringTests
 {
     private static string Read(string name) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, name)).ReplaceLineEndings("\n");
@@ -110,17 +111,12 @@ public class PlayerTrackPreferenceWiringTests
     [Fact]
     public void DetailPutsTheSavedKindsBackOnAutoAndReadsAfterThePlayersWrites()
     {
-        // A Back to Detail builds the page again (new picks, Auto), so the reads after the player's writes bring the
-        // choices the server now holds.
-        var page = Read("RustDetailPage.cs.txt");
-        InOrder(page, "_returning = e.NavigationMode == NavigationMode.Back;", "private async Task LoadAsync(");
-        var load = Section(page, "private async Task LoadAsync(", "private bool Owns(");
-        InOrder(load,
-            "if (_returning)",
-            "if (TrackChoiceReturn.Take(_entry.ContentId) is not null)",
-            "await client.Detail.WhenTrackChoicesSavedAsync(DetailFeed.TrackChoiceSettleTimeout).WaitAsync(token);",
-            "client.Detail.Forget(_entry.ContentId);",
-            "client.Detail.GetAsync(_entry.ContentId)");
+        // The picks are in the page's entry, which gives up those the player saved before the page is drawn again
+        // (RustDetailEntryTests); the title is read again after the player's writes (TitlePageTests), which brings the choices
+        // the server now holds.
+        InOrder(Read("RustDetailPage.cs.txt"), "protected override void OnNavigatedTo(", "_entry.TakeReturn();", "private void OnLoaded(",
+            "_page = _entry.Show(client, this);");
+        InOrder(Read("xbox-src/RustDetailEntry.cs"), "public void TakeReturn()", "TrackChoiceReturn.Take(", "Picks.ForgetTrackPicks(saved);");
     }
 
     [Fact]

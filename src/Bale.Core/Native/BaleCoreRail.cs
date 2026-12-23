@@ -61,11 +61,6 @@ internal static unsafe class BaleCoreRail
     // An explicit static constructor runs before the first extern call: the library's ABI version is checked first.
     static BaleCoreRail() => BaleCoreNative.EnsureLoaded();
 
-    [DllImport(Library, ExactSpelling = true)] public static extern void bale_core_rail_season_window(int* counts, int count, int shown, int* bounds);
-    [DllImport(Library, ExactSpelling = true)] public static extern int bale_core_rail_season_cards(int* counts, int count, int season, int* bounds);
-    [DllImport(Library, ExactSpelling = true)] public static extern int bale_core_rail_season_at(int* counts, int count, int index);
-    [DllImport(Library, ExactSpelling = true)] public static extern double bale_core_rail_season_offset_delta(int oldIndex, int newIndex, double pitch);
-
     [DllImport(Library, ExactSpelling = true)] public static extern int bale_core_rail_layout_measure(int visibleSlots, double gap, double minBreathing, double heightOverWidth, double canvasWidth, double safeInset, NativeSlotLayout* output);
     [DllImport(Library, ExactSpelling = true)] public static extern byte bale_core_rail_layout_metrics(NativeSlotLayout* layout, NativeSlotMetrics* output);
     [DllImport(Library, ExactSpelling = true)] public static extern double bale_core_rail_floor_to_half(double value);

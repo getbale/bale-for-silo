@@ -1,0 +1,137 @@
+using Bale.Core.Detail;
+using Bale.Core.Native;
+using Bale.Core.Playback;
+using Bale.Xbox;
+using Bale.Xbox.Services;
+using static Bale.Core.Tests.TitlePageTests;
+
+namespace Bale.Core.Tests;
+
+/// <summary>What a title page's entry in the back stack keeps for the next view, and what it takes from the player.</summary>
+[Collection("What the player left")]
+public sealed class RustDetailEntryTests
+{
+    /// <summary>
+    /// silo-roku 3ae62aa: the server holds the choice made in the player, so the page's older one must not play instead of it.
+    /// </summary>
+    [Theory]
+    [InlineData("show", "show", true)]
+    [InlineData("1-1", "show", true)]
+    [InlineData("show", "film", false)]
+    public void AChoiceThePlayerSavedClearsThePagesPick(string opened, string savedFor, bool isCleared) => PageThread.Run(async () =>
+    {
+        using var silo = new Silo();
+        using var entry = new RustDetailEntry(opened);
+        var page = await VisitAsync(entry, silo);
+        var episode = entry.Line!.Playable!;
+        entry.Picks.Select(episode, PlaybackSelectorKind.Subtitles, new("Off", "", false, TrackIndex: -1));
+        page.Detach();
+        // A visit to another title is none to the player.
+        entry.TakeReturn();
+        Assert.Equal(-1, entry.Picks.For(episode).SubtitleIndex);
+
+        TrackChoiceReturn.Record(new(savedFor, Subtitle: PlaybackTrackChoices.SubtitleOff()));
+        entry.TakeReturn();
+        Assert.Equal(isCleared ? null : -1, entry.Picks.For(episode).SubtitleIndex);
+        Assert.Null(TrackChoiceReturn.Take(savedFor));
+    });
+
+    [Theory]
+    [InlineData("show")]
+    [InlineData("1-1")]
+    public void ThePageLandsOnceOnWhatThePlayerLeft(string opened) => PageThread.Run(async () =>
+    {
+        using var silo = new Silo();
+        using var entry = new RustDetailEntry(opened);
+        (await VisitAsync(entry, silo)).Detach();
+        SeriesReturn.Record(new("show", "2-2", 2));
+        var page = await VisitAsync(entry, silo);
+        Assert.Equal("2-2", page.Play()!.Id);
+        page.Tell(new TitlePageEvent.Focus("episodes", "2-1", Column: 2));
+        page.Detach();
+        Assert.Equal("2-1", (await VisitAsync(entry, silo)).Play()!.Id);
+    });
+
+    [Fact]
+    public void WhatThePlayerLeftIsGoneOnceAnotherTitlesPageIsShown() => PageThread.Run(async () =>
+    {
+        using var silo = new Silo();
+        using var entry = new RustDetailEntry("show");
+        (await VisitAsync(entry, silo)).Detach();
+        SeriesReturn.Record(new("show", "2-2", 2));
+        using var other = new RustDetailEntry("film");
+        other.TakeReturn();
+        Assert.Equal("1-1", (await VisitAsync(entry, silo)).Play()!.Id);
+    });
+
+    [Fact]
+    public void AReturnFromThePlayerReadsTheTitleAgainAndTheNextOneDoesNot() => PageThread.Run(async () =>
+    {
+        using var silo = new Silo();
+        using var entry = new RustDetailEntry("show");
+        var page = await VisitAsync(entry, silo);
+        Task<int> Reads() => ReadsAsync(silo);
+        Assert.Equal(1, await Reads());
+        page.Detach();
+        page = await VisitAsync(entry, silo);
+        Assert.Equal(1, await Reads());
+
+        entry.Starts("1-1");
+        page.Detach();
+        page = await VisitAsync(entry, silo);
+        await UntilAsync(() => silo.Asked.Count(asked => asked == ReadsTheTitle) == 2);
+        page.Detach();
+        await VisitAsync(entry, silo);
+        Assert.Equal(2, await Reads());
+    });
+
+    [Fact]
+    public void ThePageOpensOnTheEpisodeTheEntryNames() => PageThread.Run(async () =>
+    {
+        using var silo = new Silo();
+        using var entry = new RustDetailEntry("show", "series", 4, "4-2");
+        Assert.Null(entry.Line);
+        Assert.Equal("4-2", entry.Episode);
+        var view = new View();
+        entry.TakeReturn();
+        var page = entry.Show(silo.Client, view);
+        Assert.Equal("loading series", Assert.Single(view.Shown));
+        await view.UntilComplete(page);
+        Assert.Equal(("show", "4-2"), (entry.Line!.Title.ContentId, page.Play()!.Id));
+        page.Tell(new TitlePageEvent.Focus("episodes", "5-1", Column: 6));
+        Assert.Equal("5-1", entry.Episode);
+    });
+
+    [Fact]
+    public void AnEntryThatIsEndedKeepsNoPage() => PageThread.Run(async () =>
+    {
+        using var silo = new Silo();
+        // Back before the page came on screen.
+        new RustDetailEntry("show").Dispose();
+        var entry = new RustDetailEntry("show");
+        var page = await VisitAsync(entry, silo);
+        entry.Dispose();
+        entry.Dispose();
+        Assert.Null(entry.Line);
+        Assert.Null(page.Play());
+    });
+
+    private const string ReadsTheTitle = "GET catalog/items/show";
+
+    /// <summary>How often the title was read, once what a visit reads would have been asked for.</summary>
+    private static async Task<int> ReadsAsync(Silo silo)
+    {
+        await silo.Client.Detail.LoadAsync("8-2");
+        return silo.Asked.Count(asked => asked == ReadsTheTitle);
+    }
+
+    /// <summary>What a page does with its entry each time it is shown.</summary>
+    private static async Task<TitlePage> VisitAsync(RustDetailEntry entry, Silo silo)
+    {
+        entry.TakeReturn();
+        var view = new View();
+        var page = entry.Show(silo.Client, view);
+        await view.UntilComplete(page);
+        return page;
+    }
+}

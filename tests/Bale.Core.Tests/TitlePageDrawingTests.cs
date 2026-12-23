@@ -12,7 +12,7 @@ using static Bale.Core.Tests.RustPortCatalogDifferentialTests;
 namespace Bale.Core.Tests;
 
 /// <summary>
-/// What a title's page draws and answers in Rust (native/bale-core/src/title_page.rs) against what the C# page makes of the same
+/// What a title's page draws and answers in Rust (native/bale-core/src/title_page.rs) against what the C# page made of the same
 /// answers of the server (<see cref="TitleDrawingReference"/>).
 /// </summary>
 public sealed class TitlePageDrawingTests
@@ -31,7 +31,7 @@ public sealed class TitlePageDrawingTests
             var answers = new CatalogAnswerGenerator(new Random(random));
             return (200, request.Path.Split('/')[3..] switch
             {
-                ["catalog", "search", "capabilities"] => ItemCollectionsTests.Capable,
+                ["catalog", "search", "capabilities"] => TitleFeedTests.Capable,
                 ["user", "libraries"] => answers.Libraries(),
                 ["recommendations", "similar", _] => answers.Similar(),
                 ["catalog", "items", _, "collections"] => Collections(answers.ItemCollections()),
@@ -113,7 +113,7 @@ public sealed class TitlePageDrawingTests
 
         public async Task OpenAsync(string id)
         {
-            Tell(new TitlePageEvent.Open(id, null));
+            Tell(new TitlePageEvent.Open(id, null, null, null));
             await AnswerAsync();
         }
 
@@ -158,11 +158,11 @@ public sealed class TitlePageDrawingTests
                     using (var episodes = await feed.EpisodesPageAsync(id, part.Season.Value, none)) Tell(answer, episodes);
                     break;
                 case "similar":
-                    Today.Similar = await feed.SimilarAsync(id);
+                    Today.Similar = await TitleLoaderReference.Of(client).SimilarAsync(id);
                     using (var similar = await feed.SimilarPageAsync(id, none)) Tell(answer, similar);
                     break;
                 case "collections":
-                    Today.Collections = await feed.CollectionsAsync(Today.Detail);
+                    Today.Collections = await TitleLoaderReference.Of(client).CollectionsAsync(id, Today.Detail.Type);
                     var (row, cards) = await feed.CollectionsPageAsync(id, part.Type!, none);
                     using (cards) Tell(answer with { Facts = row }, cards);
                     break;
@@ -349,7 +349,7 @@ public sealed class TitlePageDrawingTests
             Assert.Equal(Today.PlayTarget, _page.Play() is { } play ? (play.Id, play.EpisodeNumberEnd) : null);
             Assert.Equal(Today.HeroTrailer, _page.Trailer());
             // Without a synopsis today's page opens no reader.
-            var reader = SynopsisReaderContent.FromDetail(Today.Detail, Today.HeroEpisode);
+            var reader = Today.Reader();
             Assert.Equal(reader.Synopsis is null ? null : reader, _page.Reader());
             Assert.Equal(Today.More(), _page.More().Select(row => row.Label));
             Assert.Equal("loaded", _page.Progress().State);
@@ -388,7 +388,7 @@ public sealed class TitlePageDrawingTests
     {
         var library = new Library(0);
         using var server = new LoopbackApiServer(request => library.Answer(request));
-        using var client = TitleFeedTests.WithoutProfile(server);
+        using var client = GridFeedTests.SignedIn(server);
         var seen = new HashSet<string>();
         for (var i = 0; i < count; i++)
         {

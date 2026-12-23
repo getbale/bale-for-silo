@@ -120,7 +120,7 @@ internal sealed unsafe partial class RustUi : IDisposable
     internal enum LandingState { Content = 0, Loading = 1, Empty = 2, Error = 3 }
 
     /// <summary>The Detail page's event (the DLL's Detail event kinds), on the UI thread. Tab: Select on a season tab. Edge: a
-    /// new press Left (-1) or Right (1) at that end of the episodes. No page uses those two yet.</summary>
+    /// new press Left (-1) or Right (1) at that end of the episodes. A request's page has neither.</summary>
     internal enum DetailEventKind { Card = 1, WantPictures = 2, Focus = 3, Action = 4, Synopsis = 5, Button = 6, Tab = 7, Edge = 8 }
 
     /// <summary>What the Detail page shows (bale_ui_detail_set_state). Loading's heading is what its skeleton expects under the
@@ -925,20 +925,21 @@ internal sealed unsafe partial class RustUi : IDisposable
 
     internal void FocusCard(int row, int column) => Check("focus card", bale_ui_landing_focus_card(_handle, row, column));
 
-    /// <summary>The hero and the actions alone (ABI 9), from the same JSON; the sections stay, and focus unless the JSON puts
-    /// it on an action.</summary>
-    internal void SetDetailTop(string json)
+    /// <summary>The hero and the actions alone (ABI 9), from the same JSON, read before this returns; the sections stay, and
+    /// focus unless the JSON puts it on an action.</summary>
+    internal void SetDetailTop(ReadOnlySpan<byte> json)
     {
-        var bytes = Encoding.UTF8.GetBytes(json);
-        fixed (byte* text = bytes) Check("detail top", bale_ui_detail_set_top(_handle, text, (nuint)bytes.Length));
+        fixed (byte* text = json) Check("detail top", bale_ui_detail_set_top(_handle, text, (nuint)json.Length));
     }
 
     /// <summary>The Detail page's title: <see cref="Bale.Core.Browse.RustDetailItems"/>' JSON; focus where that puts it, else
     /// on card (section, column) when both are 0 or more, else where it was.</summary>
-    internal void SetDetail(string json, int section = -1, int column = -1)
+    internal void SetDetail(string json, int section = -1, int column = -1) => SetDetail(Encoding.UTF8.GetBytes(json), section, column);
+
+    /// <summary>The same from UTF-8 bytes, read before this returns: <see cref="Bale.Core.Detail.TitlePage"/>'s drawing.</summary>
+    internal void SetDetail(ReadOnlySpan<byte> json, int section = -1, int column = -1)
     {
-        var bytes = Encoding.UTF8.GetBytes(json);
-        fixed (byte* text = bytes) Check("detail", bale_ui_detail_set(_handle, text, (nuint)bytes.Length, section, column));
+        fixed (byte* text = json) Check("detail", bale_ui_detail_set(_handle, text, (nuint)json.Length, section, column));
     }
 
     internal void SetDetailState(DetailState state, string? heading = null, string? button = null)

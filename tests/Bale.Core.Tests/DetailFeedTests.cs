@@ -127,12 +127,9 @@ public class DetailFeedTests
         {
             Type = "series", ContentRating = "TV-14", RatingTmdb = 7.5, Genres = ["Drama", "", "Mystery", "Comedy"],
         });
-        var focused = new EpisodeCard("e", 0, 2, "Episode title", null, null, new DateOnly(2026, 3, 12), 22, null, false);
         var expected = new HeroMetadata("TV-14", ["Mar 12, 2026", "22 min"],
             [new DisplayRating("tmdb", "TMDB", "7.5")], ["TV Show", "Drama", "Mystery"]);
-        Assert.Equal(expected, HeroMetadata.FromDetail(parent, focused));
         Assert.Equal(expected, HeroMetadata.FromEpisode(leaf, parent));
-        Assert.Equal("Episode title", focused.HeroSynopsis);
         Assert.Equal(["Specials", "Episode 2", "Comedy"], leaf.SourceTokens);
     }
 
@@ -168,14 +165,31 @@ public class DetailFeedTests
     }
 
     [Fact]
+    public async Task ATitleTakesTheWatchedStateOfALaterReadAndKeepsEverythingElse()
+    {
+        var shown = await LoadedAsync("""
+            {"content_id":"m","type":"movie","title":"Shown","versions":[{"file_id":"f1"},{"file_id":"f2"}],
+            "user_data":{"position_seconds":600,"duration_seconds":6000,"last_file_id":"f1"}}
+            """);
+        Assert.Equal((600, 600), (shown.ResumeSeconds, shown.PlaybackPositionSeconds));
+        var read = await LoadedAsync("""
+            {"content_id":"m","type":"movie","title":"Read","user_data":{"last_file_id":"f2"},"user_state":{"played":true}}
+            """);
+        // Added to the watchlist while the read ran.
+        shown = shown with { Flags = shown.Flags with { InWatchlist = true } };
+        var after = shown.WithWatchedState(read);
+        Assert.Equal(new ItemFlags(true, false, true), after.Flags);
+        Assert.Equal((null, null), (after.ResumeSeconds, after.PlaybackPositionSeconds));
+        Assert.Equal(("f2", "Shown", 2), (after.LastFileId, after.Title, after.Versions.Count));
+    }
+
+    [Fact]
     public void EpisodeCaptionsReadLikeTheOfficialRail()
     {
         var episode = new EpisodeCard("e", 1, 1, "Cartman Gets an Anal Probe", "While the boys wait…", null, new DateOnly(1997, 8, 13), 22, null, false);
 
         Assert.Equal("S01E01 · Cartman Gets an Anal Probe", episode.Caption);
         Assert.Equal("Aug 13, 1997  ·  22m", episode.CaptionMeta);
-        Assert.Equal(["Aug 13, 1997", "22 min"], episode.HeroFacts);
-        Assert.Equal("Cartman Gets an Anal Probe · While the boys wait…", episode.HeroSynopsis);
         Assert.Equal("S00E03", (episode with { SeasonNumber = 0, EpisodeNumber = 3, Title = "" }).Caption);
         Assert.Equal("1h 5m", (episode with { AirDate = null, RuntimeMinutes = 65 }).CaptionMeta);
     }
@@ -228,16 +242,46 @@ public class DetailFeedTests
         var series = Movie() with { Type = "series", ResumeSeconds = 900 };
         var episode = new EpisodeCard("e", 2, 3, "Ep", null, null, null, null, null, false);
         Assert.Equal("Play S02E03", PlayLabel.For(series, episode));
-        Assert.Null(PlayLabel.ResumeFor(series, episode));
         Assert.Equal("Play", PlayLabel.For(series, null));
-        Assert.Null(PlayLabel.ResumeFor(series, null));
 
         episode = episode with { ResumeSeconds = 750 };
         series = series with { ResumeSeconds = null };
         Assert.Equal("Resume S02E03", PlayLabel.For(series, episode));
-        Assert.Equal(750, PlayLabel.ResumeFor(series, episode));
         Assert.Equal("Resume E03", PlayLabel.For(series with { Type = "season" }, episode));
         Assert.Equal("Resume 12:30", PlayLabel.For(Movie() with { ResumeSeconds = 750 }, null));
+    }
+
+    [Fact]
+    public void ASavedPointFollowsTheEditionAcrossVersions()
+    {
+        var original = new FileVersion { FileId = "1" };
+        var alternate = new FileVersion { FileId = "2" };
+        var extended = new FileVersion { FileId = "3", EditionKey = "extended" };
+        var saved = Movie() with { ResumeSeconds = 600, Versions = [original, alternate, extended], LastFileId = "1", LastEditionKey = "extended" };
+
+        // Auto plays the extended edition, which has another clock than the file the position is of.
+        Assert.Equal(0, PlayLabel.StartOverrideFor(saved, PlaybackSelection.Auto));
+        Assert.Equal("Play", PlayLabel.For(saved, null));
+        Assert.Null(PlayLabel.StartOverrideFor(saved, new PlaybackSelection(FileId: "2")));
+        Assert.Equal(0, PlayLabel.StartOverrideFor(saved, new PlaybackSelection(FileId: "3")));
+        Assert.Null(PlayLabel.StartOverrideFor(saved with { LastFileId = "4" }, null));
+        Assert.Equal(0, PlayLabel.StartOverrideFor(saved with { LastFileId = "4", LastEditionKey = "", Versions = [extended] }, null));
+    }
+
+    [Fact]
+    public void ASavedPointFollowsTheSamePartAndPresentationAcrossEncodes()
+    {
+        static FileVersion Part(string id, long index, string group) => new()
+        {
+            FileId = id, PresentationPartIndex = index, PresentationGroupKey = group, PresentationPartTotal = 2,
+        };
+        var saved = Movie() with
+        {
+            ResumeSeconds = 600, Versions = [Part("1", 1, "cut"), Part("2", 2, "cut"), Part("3", 2, "cut"), Part("4", 2, "other")], LastFileId = "2",
+        };
+        Assert.Equal(0, PlayLabel.StartOverrideFor(saved, new PlaybackSelection(FileId: "1")));
+        Assert.Equal(0, PlayLabel.StartOverrideFor(saved, new PlaybackSelection(FileId: "4")));
+        Assert.Null(PlayLabel.StartOverrideFor(saved, new PlaybackSelection(FileId: "3")));
     }
 
     [Theory]
@@ -264,18 +308,6 @@ public class DetailFeedTests
         Assert.Equal(expected, (await client.Detail.LoadAsync("movie")).ResumeSeconds);
         Assert.Null((await client.Detail.LoadAsync("series")).ResumeSeconds);
         Assert.Null((await client.Detail.LoadAsync("season")).ResumeSeconds);
-    }
-
-    [Fact]
-    public void NextUpPrefersInProgressThenUnwatchedThenTheFirstEpisode()
-    {
-        var first = new EpisodeCard("e1", 1, 1, "", null, null, null, null, null, true);
-        var second = first with { ContentId = "e2", EpisodeNumber = 2, Played = false };
-        var third = first with { ContentId = "e3", EpisodeNumber = 3, IsInProgress = true };
-        Assert.Same(third, DetailEpisodes.NextUp([first, second, third]));
-        Assert.Same(second, DetailEpisodes.NextUp([first, second]));
-        Assert.Same(first, DetailEpisodes.NextUp([first]));
-        Assert.Null(DetailEpisodes.NextUp([]));
     }
 
     [Theory]
@@ -319,10 +351,10 @@ public class DetailFeedTests
     [InlineData(60L, "1h 0m")]
     [InlineData(65L, "1h 5m")]
     [InlineData(125L, "2h 5m")]
-    public void EpisodeHeroRuntimeUsesHoursAtSixtyMinutes(long? minutes, string expected)
+    public async Task EpisodeHeroRuntimeUsesHoursAtSixtyMinutes(long? minutes, string expected)
     {
-        var episode = new EpisodeCard("e", 1, 1, "", null, null, null, minutes, null, false);
-        Assert.Equal(expected, string.Join("", episode.HeroFacts));
+        var episode = await LoadedAsync(new CatalogItemDetail { Type = "episode", Runtime = minutes });
+        Assert.Equal(expected, string.Join("", episode.CompactEpisodeFacts!));
     }
 
     [Theory]
@@ -335,18 +367,6 @@ public class DetailFeedTests
     [InlineData("A: ", "A: ", null)]
     public void TextTitlesSplitLikeTheOfficialHero(string raw, string title, string? subtitle) =>
         Assert.Equal((title, subtitle), DetailTitle.Split(raw));
-
-    [Theory]
-    [InlineData("series", "Series")]
-    [InlineData("season", "Season")]
-    [InlineData("episode", "Episode")]
-    [InlineData("movie", "Movie")]
-    [InlineData("other", "as")]
-    public void WatchedActionsUseTheOfficialTypeSpecificLabels(string type, string noun)
-    {
-        Assert.Equal($"Mark {noun} Watched", DetailActions.WatchedLabel(type, false));
-        Assert.Equal($"Mark {noun} Unwatched", DetailActions.WatchedLabel(type, true));
-    }
 
     [Fact]
     public async Task SeasonWatchedUsesTheExistingGeneratedEndpointWithTheSeasonsContentId()

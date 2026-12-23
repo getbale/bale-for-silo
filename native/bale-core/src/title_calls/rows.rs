@@ -1,5 +1,6 @@
 //! The rows under a title that lead away from it: titles like it, and the collections that hold it
-//! (`DetailFeed.SimilarAsync`, `CollectionsAsync`). The page of each has one row of posters, or none without a card.
+//! (in C#: `TitleLoaderReference.SimilarAsync`, `CollectionsAsync`). The page of each has one row of posters, or none
+//! without a card.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -46,7 +47,7 @@ pub struct CollectionsArguments {
     kind: String,
 }
 
-/// What the row says besides its cards (`ItemCollectionsRow`).
+/// What the row says besides its cards (in C#: `ItemCollectionsRow`).
 #[derive(Serialize)]
 pub struct CollectionsRow {
     title: String,

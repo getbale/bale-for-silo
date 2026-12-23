@@ -11,7 +11,7 @@ namespace Bale.Core.Tests;
 /// The C# side of a title's page: one event at a time, its reads and writes, and the records for the player. What it shows and
 /// why is tested in native/bale-core/src/title_page/tests.
 /// </summary>
-public sealed class TitlePageTests
+public sealed partial class TitlePageTests
 {
     private const string Series = "show";
 
@@ -28,6 +28,8 @@ public sealed class TitlePageTests
         await view.UntilComplete(page);
         Assert.Equal(EpisodesOf(1, 5), view.Cards("episodes"));
         Assert.Equal(new[] { "other" }, view.Cards("related"));
+        // A series opens on its episodes, with the supporting rows after them (their order: title_page/tests/opening.rs).
+        Assert.Equal(new[] { "episodes", "related" }, view.Rows());
         Assert.Equal("plays 1-1", view.Hero("details"));
         var line = page.Line()!;
         Assert.Equal((Series, "1-1", "1-1", false), (line.Title.ContentId, line.Play, line.Playing!.ContentId, line.Transitioning));
@@ -115,7 +117,6 @@ public sealed class TitlePageTests
         page.Tell(new TitlePageEvent.Focus("episodes", "1-1", Column: 0, Slot: 1));
         page.Detach();
         silo.Watch("1-1");
-        silo.Client.Detail.ForgetAll();
 
         var view = new View();
         page.Attach(view, changed: true, new SeriesPlaybackReturn(Series, "1-2", 1), started: "1-1");
@@ -136,7 +137,6 @@ public sealed class TitlePageTests
         await silo.ShowAsync(page);
         page.Detach();
         silo.Language = "fr";
-        silo.Client.Detail.ForgetAll();
         var view = new View();
         page.Attach(view, changed: true);
         string? Language() => page.Line()!.Playing!.EffectiveSubtitleLanguage;
@@ -148,6 +148,31 @@ public sealed class TitlePageTests
         page.TakeTracks(read);
         Assert.Equal("de", Language());
         Assert.Equal("top", Assert.Single(view.Shown));
+    });
+
+    /// <summary>The page's title keeps what the viewer may have changed since; the episode Play plays is the newer one.</summary>
+    [Fact]
+    public void ANewerRecordIsLaidOverTheOneThePageHas() => PageThread.Run(async () =>
+    {
+        using var silo = new Silo();
+        using var page = silo.Page();
+        await silo.ShowAsync(page);
+        silo.Watch(Series);
+        silo.Language = "de";
+        var (title, playing) = (await silo.Client.Detail.LoadAsync(Series), await silo.Client.Detail.LoadAsync("1-1"));
+        title = title with { PlaybackPositionSeconds = 7 };
+        Assert.True(title.Flags.Played && playing.Flags.Played);
+
+        page.TakeTracks(playing);
+        Assert.Same(playing, page.Line()!.Playing);
+        page.TakeTracks(title);
+        var shown = page.Line()!.Title;
+        Assert.Equal(("de", false), (shown.EffectiveSubtitleLanguage, shown.Flags.Played));
+        Assert.NotEqual(7, shown.PlaybackPositionSeconds);
+        page.TakeTracks(title, withPosition: true);
+        Assert.Equal(7, page.Line()!.Title.PlaybackPositionSeconds);
+        page.TakeTracks(title with { ContentId = "gone" });
+        Assert.Equal((Series, "1-1"), (page.Line()!.Title.ContentId, page.Line()!.Playing!.ContentId));
     });
 
     /// <summary>A title from the cache answers while the first steps are carried out, and bale_ui tells its focus after each drawing.</summary>
@@ -184,7 +209,7 @@ public sealed class TitlePageTests
         var first = new View();
         page.Attach(first);
         page.Detach();
-        title.Set();
+        title.SetResult();
         await UntilAsync(() => page.Line() is not null);
         page.DrawAll();
         Assert.Equal("loading series", Assert.Single(first.Shown));
@@ -210,8 +235,8 @@ public sealed class TitlePageTests
         page.Dispose();
         page.Tell(new TitlePageEvent.Info());
         page.DrawAll();
-        season.Set();
-        write.Set();
+        season.SetResult();
+        write.SetResult();
         // The write drops the title from the cache once it has its answer.
         await UntilAsync(() =>
         {
@@ -244,6 +269,23 @@ public sealed class TitlePageTests
         Assert.Equal("loading series", view.Shown[2]);
     });
 
+    /// <summary>A release in the Calendar opens its series there, also when that is only read the second time.</summary>
+    [Fact]
+    public void ASeriesOpensOnTheEpisodeItWasOpenedWith() => PageThread.Run(async () =>
+    {
+        using var silo = new Silo();
+        using var page = silo.Page(season: 4, episode: "4-2");
+        silo.Refuse("catalog/items/show");
+        var view = new View();
+        page.Attach(view);
+        await view.Until(() => view.Shown.Count > 1);
+        silo.Refuse("catalog/items/show", status: 200);
+        page.Retry();
+        await view.UntilComplete(page);
+        Assert.Equal(("4-2", 3), (page.Play()!.Id, view.Row("episodes")!["selected"]!.GetValue<int>()));
+        Assert.Equal(EpisodesOf(2, 6), view.Cards("episodes"));
+    });
+
     [Fact]
     public void AViewThatFailsMissesOneDrawing() => PageThread.Run(async () =>
     {
@@ -269,7 +311,7 @@ public sealed class TitlePageTests
         var answer = silo.Hold("catalog/items/show");
         var read = feed.StateAsync(Series, Series, "1-1", [1], CancellationToken.None);
         if (hasForgotten) feed.Forget("film");
-        answer.Set();
+        answer.SetResult();
         var (titles, state) = await read;
         state.Dispose();
         Assert.Equal(new[] { Series, "1-1" }, titles.Select(title => title.ContentId));
@@ -278,7 +320,7 @@ public sealed class TitlePageTests
     }
 
     /// <summary>For what no view is told.</summary>
-    private static async Task UntilAsync(Func<bool> isSo)
+    internal static async Task UntilAsync(Func<bool> isSo)
     {
         for (var end = DateTime.UtcNow + TimeSpan.FromSeconds(30); !isSo(); await Task.Delay(1)) Assert.True(DateTime.UtcNow < end);
     }
@@ -288,7 +330,7 @@ public sealed class TitlePageTests
         Enumerable.Range(first, last - first + 1).SelectMany(season => new[] { $"{season}-1", $"{season}-2" });
 
     /// <summary>The app's UI thread: what was awaited goes on here, one after the other.</summary>
-    private sealed class PageThread : SynchronizationContext
+    internal sealed class PageThread : SynchronizationContext
     {
         private readonly BlockingCollection<(SendOrPostCallback Work, object? State)> _posted = new();
 
@@ -318,7 +360,7 @@ public sealed class TitlePageTests
     }
 
     /// <summary>Takes down what it is told to show.</summary>
-    private sealed class View : ITitlePageView
+    internal sealed class View : ITitlePageView
     {
         private TaskCompletionSource _next = Next();
         private bool _isDrawing;
@@ -382,6 +424,8 @@ public sealed class TitlePageTests
         public Task UntilComplete(TitlePage page) => Until(() => Cards("related").Length > 0 && Cards("episodes").Length == 10
             && page.Progress() is { SeasonsRead: true, PlayLoading: false });
 
+        public string[] Rows() => Page!["sections"]!.AsArray().Select(section => section!["kind"]!.GetValue<string>()).ToArray();
+
         public JsonNode? Row(string kind) => Page?["sections"]!.AsArray().FirstOrDefault(section => section!["kind"]!.GetValue<string>() == kind);
 
         public string[] Cards(string row) => Row(row)?["cards"]!.AsArray().Select(card => card!["id"]!.GetValue<string>()).ToArray() ?? [];
@@ -394,18 +438,19 @@ public sealed class TitlePageTests
     }
 
     /// <summary>A server with a series of eight seasons of two episodes ("2-1" is the first of the second), which knows what was watched.</summary>
-    private sealed class Silo : IDisposable
+    internal sealed class Silo : IDisposable
     {
         private readonly LoopbackApiServer _server;
         private readonly ConcurrentDictionary<string, bool> _watched = new();
         // By path, without its first part.
         private readonly ConcurrentDictionary<string, int> _statuses = new();
-        private readonly ConcurrentDictionary<string, ManualResetEventSlim> _held = new();
+        private readonly ConcurrentDictionary<string, TaskCompletionSource> _held = new();
         private readonly ConcurrentQueue<string> _failures = new();
 
         public Silo()
         {
-            _server = new(Answer);
+            // Waiting must not hold the page's thread, on which the server runs as well.
+            _server = new(Answer) { Wait = request => _held.TryGetValue(Path(request), out var held) ? held.Task : Task.CompletedTask };
             Client = GridFeedTests.SignedIn(_server);
         }
 
@@ -419,7 +464,8 @@ public sealed class TitlePageTests
 
         public string[] Asked => _server.Requests.Select(request => $"{request.Method} {Path(request)}").ToArray();
 
-        public TitlePage Page() => new(Client, Series, "series", (what, _) => _failures.Enqueue(what));
+        public TitlePage Page(long? season = null, string? episode = null) =>
+            new(Client, Series, "series", (what, _) => _failures.Enqueue(what), season, episode);
 
         /// <summary>The page on a view, with all its parts.</summary>
         public async Task<View> ShowAsync(TitlePage page)
@@ -432,8 +478,8 @@ public sealed class TitlePageTests
 
         public void Refuse(string path, int status = 500) => _statuses[path] = status;
 
-        /// <summary>No answer from this path before the event is set.</summary>
-        public ManualResetEventSlim Hold(string path) => _held[path] = new();
+        /// <summary>No answer from this path before the task is done.</summary>
+        public TaskCompletionSource Hold(string path) => _held[path] = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         public void Watch(string id)
         {
@@ -445,15 +491,15 @@ public sealed class TitlePageTests
         private (int Status, string Json)? Answer(LoopbackApiRequest request)
         {
             var path = Path(request);
-            if (_held.TryGetValue(path, out var held)) held.Wait(TimeSpan.FromSeconds(30));
             if (_statuses.TryGetValue(path, out var status) && status != 200) return (status, """{"title":"Down for repairs"}""");
             if (request.Method == "POST" && path.StartsWith("watched/", StringComparison.Ordinal)) Watch(path["watched/".Length..]);
             return (200, path.Split('/') switch
             {
                 ["catalog", "items", Series] => Titled(Series, "series", EpisodesOf(1, 8).All(_watched.ContainsKey),
                     """ "title":"Show","overview":"All about it","play_season_number":1 """),
-                ["catalog", "items", var episode] => Titled(episode, "episode", _watched.ContainsKey(episode),
-                    $$""" "title":"Part","series_id":"show","versions":[{"file_id":"f"}],"user_data":{{Progress(episode)}} """),
+                ["catalog", "items", var episode] => Titled(episode, "episode", _watched.ContainsKey(episode), $$"""
+                    "title":"Part","series_id":"show","season_number":{{episode[0]}},"versions":[{"file_id":"f"}],"user_data":{{Progress(episode)}}
+                    """),
                 ["catalog", "series", Series, "seasons"] => Items(Enumerable.Range(1, 8).Select(season =>
                     $$"""{"content_id":"s-{{season}}","season_number":{{season}},"episode_count":2}""")),
                 ["catalog", "series", Series, "seasons", var season, "episodes"] => Items(new[] { 1, 2 }.Select(number =>
@@ -476,7 +522,7 @@ public sealed class TitlePageTests
 
         public void Dispose()
         {
-            foreach (var held in _held.Values) held.Set();
+            foreach (var held in _held.Values) held.TrySetResult();
             Client.Dispose();
             _server.Dispose();
         }

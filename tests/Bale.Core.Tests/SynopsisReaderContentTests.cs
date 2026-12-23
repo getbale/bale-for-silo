@@ -30,14 +30,16 @@ public class SynopsisReaderContentTests
     public void DetailReaderUsesTheHeroFactsOrderWithSeasonCount()
     {
         var series = Detail with { Type = "series", Facts = ["2026", "2 Seasons"], SourceTokens = ["TV Show", "Genre A"] };
-        Assert.Equal("2026 · 2 Seasons · PG · Genre A · TMDB 7.5", SynopsisReaderContent.FromDetail(series).Facts);
+        var card = Card with { Type = "series", CompactMetadata = null };
+        Assert.Equal("2026 · 2 Seasons · PG · Genre A · TMDB 7.5", SynopsisReaderContent.FromCard(card, series).Facts);
     }
 
     [Fact]
     public void CardReaderFillsMissingOverviewAndFactsFromDetail()
     {
         var card = Card with { Overview = " ", CompactMetadata = null };
-        Assert.Equal(SynopsisReaderContent.FromDetail(Detail), SynopsisReaderContent.FromCard(card, Detail));
+        Assert.Equal(new("Title", "2026 · 1h 30m · PG · Genre A · Genre B · TMDB 7.5", "Tagline", "Detail overview."),
+            SynopsisReaderContent.FromCard(card, Detail));
         Assert.Equal(new("Title", null, null, null), SynopsisReaderContent.FromCard(card));
     }
 
@@ -82,16 +84,11 @@ public class SynopsisReaderContentTests
     [Fact]
     public void EpisodeReaderUsesTheEpisodeTitleAndNeverBorrowsASeriesTagline()
     {
-        var series = Detail with { Type = "series", Title = "Series" };
         var episode = Detail with { Type = "episode", Title = "Series", Subtitle = "Episode", Tagline = null };
         var card = Card with { Type = "episode", Title = "Series", EpisodeTitle = "Episode", Overview = "Episode overview." };
         var fromCard = SynopsisReaderContent.FromCard(card, episode);
         Assert.Equal("Episode", fromCard.Title);
+        Assert.Null(fromCard.Tagline);
         Assert.Equal("Episode overview.", fromCard.Synopsis);
-
-        var fromDetail = SynopsisReaderContent.FromDetail(series, routedEpisode: episode);
-        Assert.Equal("Episode", fromDetail.Title);
-        Assert.Null(fromDetail.Tagline);
-        Assert.Equal(episode.Overview, fromDetail.Synopsis);
     }
 }

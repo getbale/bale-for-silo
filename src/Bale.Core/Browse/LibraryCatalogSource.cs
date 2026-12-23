@@ -1,3 +1,5 @@
+using Bale.Core.Native;
+
 namespace Bale.Core.Browse;
 
 /// <summary>
@@ -60,6 +62,31 @@ public sealed class LibraryCatalogSource(string title, LibraryBrowseQuery query,
         new(collection.Title, new(mediaScope is "movie" or "series" ? libraryId : null,
             mediaScope is "movie" or "series" ? mediaScope : null, new() { Sort = LibrarySortOption.CollectionOrder },
             collection.Id, collection.UserCollection), library) { ControlsMediaType = mediaScope ?? controlsMediaType };
+
+    /// <summary>
+    /// What a collection's card on a title's page opens (TvAppNavigation.kt onOpenCollection): a personal collection on its own, a
+    /// server collection in its library, with that library's type picking the page's Sort and Filter choices as a Home
+    /// collection card does. Never scoped to a media type: a collection's titles can live in other libraries.
+    /// </summary>
+    /// <param name="libraryType">Null when the server doesn't say it.</param>
+    public static LibraryCatalogSource FromTitlePage(PageCard card, string? libraryType, LibraryBrowseFeed library)
+    {
+        var target = card.Collection ?? throw new ArgumentException("Not a collection card.", nameof(card));
+        return Collection(target.LibraryId ?? string.Empty, null, target.ToLibraryCollection(card.Title, card.ImageUrl), library,
+            ControlsForLibrary(libraryType));
+    }
+
+    /// <summary>
+    /// The collection page's Sort and Filter vocabulary for its library's type, as CatalogSort.forLibrary and
+    /// TvLibraryBrowseFacets.availableFor read that type; null keeps the all-video set (a mixed library).
+    /// </summary>
+    internal static string? ControlsForLibrary(string? libraryType) => libraryType?.Trim().ToLowerInvariant() switch
+    {
+        "movie" or "movies" or "film" => "movie",
+        "series" or "show" or "shows" or "tv" => "series",
+        "audiobook" or "audiobooks" => "audiobook",
+        _ => null,
+    };
 
     /// <summary>PersonalListViewModels.kt: cross-library, forty cards, server's stored list order.</summary>
     public static LibraryCatalogSource Personal(string kind, LibraryBrowseFeed library) => kind switch
