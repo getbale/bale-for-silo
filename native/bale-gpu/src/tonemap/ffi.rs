@@ -46,8 +46,8 @@ pub extern "C" fn bale_tonemap_output_formats() -> u32 {
         | BALE_TONEMAP_OUTPUT_NV12_DITHERED
 }
 
-/// Create on the decoder thread, with caller-held D3D multithread protection. Includes a
-/// blocking tiny-pattern self-test. The handle retains the device, never caller textures.
+/// Create on the decoder thread, with caller-held D3D multithread protection. The handle retains the
+/// device, never caller textures.
 /// # Safety
 /// Non-null device is a live ID3D11Device; config points to a readable complete ABI 1 record.
 /// out is writable for one handle pointer and must not alias config. It is nulled on failure.
@@ -93,6 +93,9 @@ pub unsafe extern "C" fn bale_tonemap_create(
 /// Queue HDR P010 -> SDR NV12 work, restoring the context's pipeline state. No flush (a measured
 /// apply of a stage-timing build with timing on requests two submissions; it never waits for the GPU).
 /// Input readiness/synchronization and post-submit device-loss detection belong to caller.
+/// The first apply per output format draws a tiny pattern first, waits for it and compares it with the
+/// CPU's result: BALE_TONEMAP_E_SELFTEST says this GPU can't be trusted with the picture (the output is
+/// untouched).
 /// # Safety
 /// handle is live/exclusive; other non-null pointers are live COM interfaces or a readable
 /// frame record. Resources must be unmapped, same-device, and exclusively available until
@@ -179,7 +182,7 @@ pub unsafe extern "C" fn bale_tonemap_peak_read(
     })
 }
 
-/// Debug-package-only, additive exports. The flag is captured after each stage's create self-test;
+/// Debug-package-only, additive exports. The flag is captured by each stage's create;
 /// an active stage keeps its setting. No query objects exist in builds without stage-timing.
 #[cfg(feature = "stage-timing")]
 #[unsafe(no_mangle)]

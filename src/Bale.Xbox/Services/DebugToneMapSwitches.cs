@@ -9,8 +9,8 @@ internal static class DebugToneMapSwitches
 {
     // bayerdither (2026-11-26): the static 8x8 Bayer NV12 threshold in Bale's stage instead of rav1g's R2, which became
     // the default then (docs/gpu-tone-map.md); r2dither, its A/B word before, is retired. rav1g's display pass has no
-    // Bayer and no key for it: its NV12 stays R2.
-    private static readonly string[] Known = ["noselftest", "nostate", "nostaged", "gammachroma", "fixedpeak", "bilinearchroma", "bayerdither"];
+    // Bayer and no key for it: its NV12 stays R2. nostaged is retired too (2026-12-23): the stage has one path left.
+    private static readonly string[] Known = ["noselftest", "nostate", "gammachroma", "fixedpeak", "bilinearchroma", "bayerdither"];
 
     /// <summary>The known words, comma-separated, for usage messages.</summary>
     public static string Words { get; } = string.Join(',', Known);

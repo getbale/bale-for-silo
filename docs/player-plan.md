@@ -1213,7 +1213,7 @@ probe. Parked.
 
 **GPU tone-map pass:** `bale_gpu.dll` now provides tone-map ABI 1 (PQ P010 → limited
 BT.709 NV12), with BT.2390/Hable and defaults matching the server's peak/white/desat conventions.
-Create runs a fixed-pattern CPU/GPU self-test; mismatch returns `0x8004BA01`. The debug switch
+The first frame's apply runs a fixed-pattern CPU/GPU self-test; mismatch returns `0x8004BA01`. The debug switch
 `ffmpeg-tune decoder=auto tonemap=off|bt2390|hable|default` requires wrapper 2.1.0-bale.25+;
 the pinned .29 wrapper supports PQ and HLG. Older packages reject unknown `bale_*` keys and remain gated.
 Production uses BT.2390 on eligible SDR-output starts. See [GPU tone-map ABI and colour details](gpu-tone-map.md),
@@ -2296,16 +2296,20 @@ seeks there (the source opens at 0 first), and as before bale.146.
 
 ### The first play after Bale starts
 
-takes longer than the next ones, because the console prepares things on their first use (0.2.9032.326, key press to picture):
+takes longer than the next ones, because the console prepares things on their first use (key press to picture for the first
+title, "player: start" to picture for the second):
 
 | | first play | next play |
 |---|---|---|
-| H.264 1080p, resumed, server 130 ms away | 1.9 s | 1.1 s |
-| 4K HEVC on a 1080p display, from the local network | 5.0 s | 1.5 s |
+| H.264 1080p, resumed, server 130 ms away (0.2.9032.326) | 1.9 s | 1.1 s |
+| 4K HEVC on a 1080p display, from the local network (0.2.9032.327) | 4.4 s | 0.9 s |
+| the same since the stage tests only what it uses (0.2.9032.333) | 1.6 s | 0.9 s |
 
-3.0 s of the 4K film's start go into the shaders of the stage that scales and tone maps (`bale_tonemap_create`; 16 to 20 ms from
-then on), about 0.4 s of every first play into the film libraries and 0.25 s into the first handshakes with the server. AV1's
-programs are built while Home rests (`Rav1gPrewarm`); the rest could be prepared there too.
+2.9 s of the 4K film's first start went into the self-test of the stage that scales and tone maps: it drew with shaders the
+film never uses, and the driver compiles a shader at its first draw ([gpu-tone-map.md](gpu-tone-map.md#ownership-and-gpu-work)).
+What is left: 0.2 s for the stage's own two shaders, about 0.3 s more for the engine, the decoder and the FFmpeg stream than
+later on, and for a film from a server 0.25 s of first handshakes. AV1's programs are built while Home rests (`Rav1gPrewarm`);
+the rest could be prepared there too.
 
 ## Start budget (silo-apple `b9446d5d`), 2026-11-18
 

@@ -3,29 +3,13 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-/// (output name, source name, profile, preprocessor defines). The tone-map plane shaders are built
-/// again with `BALE_STAGED` for the downscale path, and both of those again with `BALE_DITHER_R2`
-/// for rav1g's NV12 threshold (the stage's default since 2026-11-26; the builds without it are the
-/// static Bayer ones of debug `bayerdither`).
-const SHADERS: [(&str, &str, &str, &[&str]); 15] = [
+/// (output name, source name, profile, preprocessor defines). The tone map's luma pass is built for a
+/// downscale (area average) and with `BALE_ONE_TO_ONE` for an output as large as the source; both passes
+/// are built again with `BALE_DITHER_R2` for rav1g's NV12 threshold (the stage's default since
+/// 2026-11-26; the builds without it are the static Bayer ones of debug `bayerdither`).
+const SHADERS: [(&str, &str, &str, &[&str]); 12] = [
     ("fullscreen_vs", "fullscreen_vs", "vs_5_0", &[]),
     ("tonemap_luma_ps", "tonemap_luma_ps", "ps_5_0", &[]),
-    ("tonemap_chroma_ps", "tonemap_chroma_ps", "ps_5_0", &[]),
-    // Downscale: one area pass into an fp32 intermediate, then plane passes that read it.
-    ("tonemap_area_ps", "tonemap_area_ps", "ps_5_0", &[]),
-    (
-        "tonemap_luma_staged_ps",
-        "tonemap_luma_ps",
-        "ps_5_0",
-        &["BALE_STAGED=1"],
-    ),
-    (
-        "tonemap_chroma_staged_ps",
-        "tonemap_chroma_ps",
-        "ps_5_0",
-        &["BALE_STAGED=1"],
-    ),
-    // The same four plane shaders with rav1g's R2 dither threshold instead of Bayer: the default set.
     (
         "tonemap_luma_r2_ps",
         "tonemap_luma_ps",
@@ -33,22 +17,23 @@ const SHADERS: [(&str, &str, &str, &[&str]); 15] = [
         &["BALE_DITHER_R2=1"],
     ),
     (
+        "tonemap_luma_one_ps",
+        "tonemap_luma_ps",
+        "ps_5_0",
+        &["BALE_ONE_TO_ONE=1"],
+    ),
+    (
+        "tonemap_luma_one_r2_ps",
+        "tonemap_luma_ps",
+        "ps_5_0",
+        &["BALE_ONE_TO_ONE=1", "BALE_DITHER_R2=1"],
+    ),
+    ("tonemap_chroma_ps", "tonemap_chroma_ps", "ps_5_0", &[]),
+    (
         "tonemap_chroma_r2_ps",
         "tonemap_chroma_ps",
         "ps_5_0",
         &["BALE_DITHER_R2=1"],
-    ),
-    (
-        "tonemap_luma_staged_r2_ps",
-        "tonemap_luma_ps",
-        "ps_5_0",
-        &["BALE_STAGED=1", "BALE_DITHER_R2=1"],
-    ),
-    (
-        "tonemap_chroma_staged_r2_ps",
-        "tonemap_chroma_ps",
-        "ps_5_0",
-        &["BALE_STAGED=1", "BALE_DITHER_R2=1"],
     ),
     ("grain_luma_ps", "grain_luma_ps", "ps_5_0", &[]),
     ("grain_chroma_ps", "grain_chroma_ps", "ps_5_0", &[]),

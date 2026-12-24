@@ -1,4 +1,5 @@
-//! Two D3D11.1 plane RTV passes. All fallible preparation precedes caller-output writes.
+//! Two D3D11.1 passes: luma, with each pixel's light into an intermediate on the side, then chroma from
+//! that intermediate. All fallible preparation precedes caller-output writes.
 //! The C owner serializes calls and holds the MF device's multithread protection.
 use super::{cpu, types::*};
 use crate::grain::gpu::{
@@ -15,31 +16,30 @@ use windows::Win32::Graphics::Dxgi::Common::*;
 use windows::core::{HRESULT, Interface, Result};
 
 const VS: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/fullscreen_vs.cso"));
-// The plane shaders built without BALE_DITHER_R2 quantise NV12 with the static 8x8 Bayer threshold:
+// The luma pass per NV12 dither: the area average of a downscale, and one source pixel per output
+// pixel ("one"). Built without BALE_DITHER_R2 they quantise NV12 with the static 8x8 Bayer threshold:
 // the stage's default from 2026-11-19, now only under debug `bayerdither`.
 const Y_PS: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/tonemap_luma_ps.cso"));
+const Y_ONE_PS: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/tonemap_luma_one_ps.cso"));
 const UV_PS: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/tonemap_chroma_ps.cso"));
-const AREA_PS: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/tonemap_area_ps.cso"));
-const Y_STAGED_PS: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/tonemap_luma_staged_ps.cso"));
-const UV_STAGED_PS: &[u8] =
-    include_bytes!(concat!(env!("OUT_DIR"), "/tonemap_chroma_staged_ps.cso"));
-// The same plane shaders built with BALE_DITHER_R2: rav1g's NV12 threshold, the stage's default set
-// since 2026-11-26.
+// The same built with BALE_DITHER_R2: rav1g's NV12 threshold, the stage's default since 2026-11-26.
 const Y_R2_PS: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/tonemap_luma_r2_ps.cso"));
+const Y_ONE_R2_PS: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/tonemap_luma_one_r2_ps.cso"));
 const UV_R2_PS: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/tonemap_chroma_r2_ps.cso"));
-const Y_STAGED_R2_PS: &[u8] =
-    include_bytes!(concat!(env!("OUT_DIR"), "/tonemap_luma_staged_r2_ps.cso"));
-const UV_STAGED_R2_PS: &[u8] =
-    include_bytes!(concat!(env!("OUT_DIR"), "/tonemap_chroma_staged_r2_ps.cso"));
-/// Downscale intermediate: area_value's float3 per output pixel (the unclipped linear average, or
-/// its encoded Y'CbCr under the legacy math), exact fp32 (16 B/pixel).
-const STAGED_FORMAT: DXGI_FORMAT = DXGI_FORMAT_R32G32B32A32_FLOAT;
+/// The intermediate between the passes: per output pixel its unclipped linear light (or its encoded
+/// Y'CbCr under the legacy math), as half floats. Only chroma reads it. Full floats, or finer ones packed
+/// into the same 8 bytes, cost the whole stage 30 to 60 % more GPU time at 4K 1:1 on the console
+/// (2026-12-23, docs/gpu-tone-map.md).
+const VALUES_FORMAT: DXGI_FORMAT = DXGI_FORMAT_R16G16B16A16_FLOAT;
+/// The self-test's output size; its source is the same, or twice as wide and high for a downscale.
+const SELF_TEST: (u32, u32) = (16, 8);
 
 #[repr(C)]
 #[derive(Clone, Copy, PartialEq)]
 struct Constants {
     geometry: [u32; 4],
     flags: [u32; 4],
+    tone_curve: [f32; 4],
     params: [f32; 4],
     output: [u32; 4],
 }
@@ -50,25 +50,26 @@ struct Scratch {
     texture: ID3D11Texture2D,
     views: [ID3D11ShaderResourceView; 2],
 }
-/// The luma and chroma pass shaders of one NV12 dither, per-plane and staged (the area pass has no
-/// quantisation). Only the stage's own dither is created: a dither is a shader permutation, not a
-/// cbuffer bit, so neither pays for the other (P010 output is the same in both).
+/// The two pass shaders of one NV12 dither, for the stage's own path (downscale or not): the driver
+/// compiles a shader when it is first drawn with, 0.1 to 0.2 s each on the console, so the stage
+/// creates and tests none that its film doesn't use. A dither is a shader permutation, not a cbuffer
+/// bit, so neither pays for the other (P010 output is the same in both).
 struct PlaneShaders {
     dither: cpu::Dither,
     y: ID3D11PixelShader,
     uv: ID3D11PixelShader,
-    y_staged: ID3D11PixelShader,
-    uv_staged: ID3D11PixelShader,
 }
 
 impl PlaneShaders {
-    fn create(device: &ID3D11Device1, dither: cpu::Dither) -> Result<Self> {
-        let blobs = match dither {
+    fn create(device: &ID3D11Device1, dither: cpu::Dither, downscale: bool) -> Result<Self> {
+        let blobs = match (dither, downscale) {
             // The default (owner, 2026-11-26): the codes rav1g's display pass writes.
-            cpu::Dither::R2 => [Y_R2_PS, UV_R2_PS, Y_STAGED_R2_PS, UV_STAGED_R2_PS],
-            cpu::Dither::Bayer => [Y_PS, UV_PS, Y_STAGED_PS, UV_STAGED_PS],
+            (cpu::Dither::R2, true) => [Y_R2_PS, UV_R2_PS],
+            (cpu::Dither::R2, false) => [Y_ONE_R2_PS, UV_R2_PS],
+            (cpu::Dither::Bayer, true) => [Y_PS, UV_PS],
+            (cpu::Dither::Bayer, false) => [Y_ONE_PS, UV_PS],
         };
-        let [y, uv, y_staged, uv_staged] = blobs.map(|blob| {
+        let [y, uv] = blobs.map(|blob| {
             let mut shader = None;
             // SAFETY: embedded fxc bytecode; local output slot on the retained device.
             unsafe { device.CreatePixelShader(blob, None, Some(&mut shader)) }
@@ -78,18 +79,23 @@ impl PlaneShaders {
             dither,
             y: y?,
             uv: uv?,
-            y_staged: y_staged?,
-            uv_staged: uv_staged?,
         })
     }
 }
-/// Output-sized fp32 intermediate of the downscale path, created and released with the stage.
-struct Staged {
-    width: u32,
-    height: u32,
+/// The intermediate between the two passes, as large as the output. The views keep it alive.
+#[derive(Clone)]
+struct Values {
     target: ID3D11RenderTargetView,
     view: ID3D11ShaderResourceView,
-    _texture: ID3D11Texture2D,
+}
+
+/// One picture to convert: what `apply` was given, or a self-test's.
+struct Job<'a> {
+    config: BaleToneMapConfig,
+    input: &'a ID3D11Texture2D,
+    subresource: u32,
+    output: &'a ID3D11Texture2D,
+    frame: &'a BaleToneMapFrameInfo,
 }
 
 /// Exclusive serialized C-ABI owner; retains the device, never the caller's textures.
@@ -99,14 +105,15 @@ pub struct ToneMapGpu {
     /// None under the debug `nostate` switch: explicit save/restore of our bindings instead.
     state: Option<ID3DDeviceContextState>,
     vs: ID3D11VertexShader,
-    area_ps: ID3D11PixelShader,
-    /// The plane passes of `options.dither`.
+    /// The passes of `options.dither`.
     planes: PlaneShaders,
     constants: ID3D11Buffer,
     scratch: Option<Scratch>,
-    /// Present when the configured output is smaller than the visible source and the debug
-    /// `nostaged` switch is off: one area pass per output pixel instead of one per plane read.
-    staged: Option<Staged>,
+    values: Values,
+    /// The output formats whose self-test has passed. It runs before the first frame of a format
+    /// (none under debug `noselftest`): only that frame says which format the film's output has.
+    tested: Vec<DXGI_FORMAT>,
+    self_test: bool,
     /// Current math, or the debug A/B words (`gammachroma`, `fixedpeak`, `bilinearchroma`,
     /// `bayerdither`).
     options: cpu::Options,
@@ -171,13 +178,10 @@ impl ToneMapGpu {
         {
             return Err(E_INVALIDARG.into());
         }
-        // SAFETY: `device` is a live borrowed device; GetImmediateContext returns an owned reference.
-        let context = unsafe { device.GetImmediateContext()? };
         let device: ID3D11Device1 = device.cast()?;
         let options = debug.options();
         let mut state = None;
         let mut vs = None;
-        let mut area_ps = None;
         let mut constants = None;
         // SAFETY: valid bytecode/initialized descriptor, local output slots, retained device.
         unsafe {
@@ -192,7 +196,6 @@ impl ToneMapGpu {
                 )?;
             }
             device.CreateVertexShader(VS, None, Some(&mut vs))?;
-            device.CreatePixelShader(AREA_PS, None, Some(&mut area_ps))?;
             device.CreateBuffer(
                 &D3D11_BUFFER_DESC {
                     ByteWidth: size_of::<Constants>() as u32,
@@ -206,11 +209,8 @@ impl ToneMapGpu {
         }
         let constants = constants.ok_or(E_FAIL)?;
         crate::memledger::track_buffer(&constants, crate::memledger::TONE_MAP)?;
-        let planes = PlaneShaders::create(&device, options.dither)?;
-        let staged = match !debug.no_staged && downscales(&config) {
-            true => Some(Staged::create(&device, config.width, config.height)?),
-            false => None,
-        };
+        let planes = PlaneShaders::create(&device, options.dither, downscales(&config))?;
+        let values = Values::create(&device, config.width, config.height)?;
         let mut gpu = Self {
             device,
             config,
@@ -220,11 +220,12 @@ impl ToneMapGpu {
                 (false, None) => return Err(E_FAIL.into()),
             },
             vs: vs.ok_or(E_FAIL)?,
-            area_ps: area_ps.ok_or(E_FAIL)?,
             planes,
             constants,
             scratch: None,
-            staged,
+            values,
+            tested: Vec::new(),
+            self_test: !debug.no_self_test,
             options,
             cosited_fast_path: true,
             uploaded: None,
@@ -235,11 +236,6 @@ impl ToneMapGpu {
             timing: None,
             _not_send_sync: PhantomData,
         };
-        if !debug.no_self_test {
-            gpu.self_test(&context)?;
-        }
-        // Do not keep the small self-test scratch; first decoder input chooses the cache size.
-        gpu.scratch = None;
         #[cfg(feature = "stage-timing")]
         {
             gpu.timing = super::timing_gpu::Timing::create(&gpu.device);
@@ -259,8 +255,20 @@ impl ToneMapGpu {
         output: &ID3D11Texture2D,
         frame: &BaleToneMapFrameInfo,
     ) -> Result<()> {
-        let config = self.config;
-        self.draw(&config, context, input, subresource, output, frame)?;
+        let job = Job {
+            config: self.config,
+            input,
+            subresource,
+            output,
+            frame,
+        };
+        let format = self.check(context, &job)?;
+        if self.self_test && !self.tested.contains(&format) {
+            self.run_self_test(context, format)?;
+            self.tested.push(format);
+        }
+        let values = self.values.clone();
+        self.draw(context, &job, &values)?;
         self.note_peak(frame);
         Ok(())
     }
@@ -278,21 +286,6 @@ impl ToneMapGpu {
         }
     }
 
-    /// Test hook: drop (false) or recreate (true) the downscale intermediate, so a WARP test can
-    /// render the same frame through the per-plane path and the staged path on one handle.
-    #[doc(hidden)]
-    pub fn set_staged_downscale(&mut self, on: bool) -> Result<()> {
-        self.staged = match on && downscales(&self.config) {
-            true => Some(Staged::create(
-                &self.device,
-                self.config.width,
-                self.config.height,
-            )?),
-            false => None,
-        };
-        Ok(())
-    }
-
     /// Test hook: switch between the current math and the legacy one (debug `gammachroma`) on one
     /// handle, so a WARP test can compare both on the same frame.
     #[doc(hidden)]
@@ -305,7 +298,8 @@ impl ToneMapGpu {
     #[doc(hidden)]
     pub fn set_options(&mut self, options: cpu::Options) -> Result<()> {
         if options.dither != self.planes.dither {
-            self.planes = PlaneShaders::create(&self.device, options.dither)?;
+            self.planes =
+                PlaneShaders::create(&self.device, options.dither, downscales(&self.config))?;
         }
         self.options = options;
         Ok(())
@@ -336,37 +330,35 @@ impl ToneMapGpu {
         self.uploads
     }
 
-    /// Whether the downscale intermediate exists (tests, and the ledger reading in docs).
-    #[doc(hidden)]
-    pub fn staged_downscale(&self) -> bool {
-        self.staged.is_some()
-    }
-
-    fn draw(
-        &mut self,
-        config: &BaleToneMapConfig,
-        context: &ID3D11DeviceContext,
-        input: &ID3D11Texture2D,
-        subresource: u32,
-        output: &ID3D11Texture2D,
-        frame: &BaleToneMapFrameInfo,
-    ) -> Result<()> {
-        frame.validate().map_err(HRESULT)?;
-        let mut src = D3D11_TEXTURE2D_DESC::default();
-        let mut dst = D3D11_TEXTURE2D_DESC::default();
-        // SAFETY: live borrowed resources; local descriptors and COM metadata queries only.
+    /// Everything `apply` can refuse, before any work; gives the output's format.
+    fn check(&self, context: &ID3D11DeviceContext, job: &Job) -> Result<DXGI_FORMAT> {
+        job.frame.validate().map_err(HRESULT)?;
+        // SAFETY: live borrowed resources; COM metadata queries only.
         unsafe {
-            input.GetDesc(&mut src);
-            output.GetDesc(&mut dst);
             if context.GetType() != D3D11_DEVICE_CONTEXT_IMMEDIATE
                 || !same_device(&self.device, &context.GetDevice()?)?
-                || !same_device(&self.device, &input.GetDevice()?)?
-                || !same_device(&self.device, &output.GetDevice()?)?
+                || !same_device(&self.device, &job.input.GetDevice()?)?
+                || !same_device(&self.device, &job.output.GetDevice()?)?
             {
                 return Err(E_INVALIDARG.into());
             }
         }
-        validate_descs(config, &src, &dst, subresource)?;
+        let (src, dst) = descriptions(job);
+        validate_descs(&job.config, &src, &dst, job.subresource)?;
+        Ok(dst.Format)
+    }
+
+    /// The two passes, for a job that passed [`Self::check`] (or a self-test's own textures), with an
+    /// intermediate as large as its output.
+    fn draw(&mut self, context: &ID3D11DeviceContext, job: &Job, values: &Values) -> Result<()> {
+        let Job {
+            config,
+            input,
+            subresource,
+            output,
+            frame,
+        } = job;
+        let (src, dst) = descriptions(job);
         let context: ID3D11DeviceContext1 = context.cast()?;
         let multithread: ID3D10Multithread = context.cast()?;
         // Views and all allocation are prepared before a copy, draw or context swap.
@@ -387,7 +379,7 @@ impl ToneMapGpu {
         let eight_bit_input = src.Format == DXGI_FORMAT_NV12;
         let direct = read_in_place(src.BindFlags);
         let views = if direct {
-            source_views(&self.device, input, subresource, eight_bit_input)?
+            source_views(&self.device, input, *subresource, eight_bit_input)?
         } else {
             if self.scratch.as_ref().is_none_or(|s| {
                 s.width != src.Width || s.height != src.Height || s.format != src.Format
@@ -415,16 +407,8 @@ impl ToneMapGpu {
             self.scratch.as_ref().ok_or(E_FAIL)?.views.clone()
         };
         let (source_width, source_height) = config.source_size();
-        // The self-test draws its own 1:1 config: only the configured downscale uses the intermediate.
-        let staged = self
-            .staged
-            .as_ref()
-            .filter(|s| s.width == config.width && s.height == config.height && downscales(config))
-            .map(|s| (s.target.clone(), s.view.clone()));
-        let shaders = match staged {
-            Some(_) => [&self.planes.y_staged, &self.planes.uv_staged],
-            None => [&self.planes.y, &self.planes.uv],
-        };
+        // PQ: the stream's MaxCLL / mastering peak (debug `fixedpeak`: the config's).
+        let (source_peak, _) = cpu::source_peak(config, frame, self.options.fixed_peak);
         let constants = Constants {
             geometry: [source_width, source_height, src.Width, src.Height],
             flags: [
@@ -433,12 +417,12 @@ impl ToneMapGpu {
                 u32::from(frame.full_range),
                 cpu::mode(frame.transfer),
             ],
+            tone_curve: cpu::curve_constants(source_peak, config.target_white_nits, config.curve),
             params: [
-                // PQ: the stream's MaxCLL / mastering peak (debug `fixedpeak`: the config's).
-                cpu::source_peak(config, frame, self.options.fixed_peak).0,
                 config.target_white_nits,
                 config.desat,
                 if ten_bit { 1.0 } else { 0.0 },
+                0.0,
             ],
             output: [
                 config.width,
@@ -480,7 +464,7 @@ impl ToneMapGpu {
         // (a measured apply of a stage-timing build requests two submissions, timing_gpu.rs).
         unsafe {
             if let Some(copy_source) = copy_source {
-                context.CopySubresourceRegion(copy_source, 0, 0, 0, 0, input, subresource, None);
+                context.CopySubresourceRegion(copy_source, 0, 0, 0, 0, *input, *subresource, None);
             }
             // The buffer keeps its contents across context-state swaps: upload only what changed.
             if self.uploaded != Some(constants) {
@@ -499,20 +483,7 @@ impl ToneMapGpu {
             context.VSSetShader(&self.vs, None);
             context.PSSetConstantBuffers(0, Some(&[Some(self.constants.clone())]));
             context.PSSetShaderResources(0, Some(&views.map(Some)));
-            // Downscale: each output pixel's area sum once.
-            if let Some((target, _)) = &staged {
-                context.RSSetViewports(Some(&[D3D11_VIEWPORT {
-                    Width: config.width as f32,
-                    Height: config.height as f32,
-                    MinDepth: 0.0,
-                    MaxDepth: 1.0,
-                    ..Default::default()
-                }]));
-                context.OMSetRenderTargets(Some(&[Some(target.clone())]), None);
-                context.PSSetShader(&self.area_ps, None);
-                context.Draw(3, 0);
-            }
-            for (plane, shader) in shaders.into_iter().enumerate() {
+            for (plane, shader) in [&self.planes.y, &self.planes.uv].into_iter().enumerate() {
                 context.RSSetViewports(Some(&[D3D11_VIEWPORT {
                     Width: (config.width >> plane) as f32,
                     Height: (config.height >> plane) as f32,
@@ -520,10 +491,13 @@ impl ToneMapGpu {
                     MaxDepth: 1.0,
                     ..Default::default()
                 }]));
-                context.OMSetRenderTargets(Some(&[Some(targets[plane].clone())]), None);
-                // Bound only once the intermediate is no longer a render target.
-                if let (0, Some((_, view))) = (plane, &staged) {
-                    context.PSSetShaderResources(2, Some(&[Some(view.clone())]));
+                let target = Some(targets[plane].clone());
+                if plane == 0 {
+                    context.OMSetRenderTargets(Some(&[target, Some(values.target.clone())]), None);
+                } else {
+                    context.OMSetRenderTargets(Some(&[target]), None);
+                    // Bound only now that the intermediate is no longer a render target.
+                    context.PSSetShaderResources(2, Some(&[Some(values.view.clone())]));
                 }
                 context.PSSetShader(shader, None);
                 context.Draw(3, 0);
@@ -537,15 +511,45 @@ impl ToneMapGpu {
         Ok(())
     }
 
-    fn self_test(&mut self, context: &ID3D11DeviceContext) -> Result<()> {
-        // Always 1:1: the self-test checks the curve, and its 16x8 input is smaller than any
-        // configured downscale source.
+    /// Draws a small pattern of known colours to an output of `format` and compares it with the CPU's
+    /// result, before the stage's first picture of that format. It takes the film's own path (the same
+    /// shaders, a downscale if the film has one), so what the driver compiles for it is what the film
+    /// needs, and nothing else: until 2026-12-23 every stage tested the 1:1 path, which a downscaled film
+    /// never used, and the first film after the app's start waited 2.9 s for those shaders on the console.
+    fn run_self_test(&mut self, context: &ID3D11DeviceContext, format: DXGI_FORMAT) -> Result<()> {
+        // Not a picture: no stage timing (it counts applies).
+        #[cfg(feature = "stage-timing")]
+        let timing = self.timing.take();
+        let result = self.self_test_draws(context, format);
+        // The film's first picture chooses the size of the copy that is kept.
+        self.scratch = None;
+        #[cfg(feature = "stage-timing")]
+        {
+            self.timing = timing;
+        }
+        result
+    }
+
+    fn self_test_draws(
+        &mut self,
+        context: &ID3D11DeviceContext,
+        format: DXGI_FORMAT,
+    ) -> Result<()> {
+        let (width, height) = SELF_TEST;
+        let ((source_width, source_height), reserved) = if downscales(&self.config) {
+            let source = (2 * width, 2 * height);
+            (source, [source.0, source.1, 0, 0])
+        } else {
+            (SELF_TEST, [0; 4])
+        };
         let config = BaleToneMapConfig {
-            width: 16,
-            height: 8,
-            reserved: [0; 4],
+            width,
+            height,
+            reserved,
             ..self.config
         };
+        let values = Values::create(&self.device, width, height)?;
+        let ten_bit = format == DXGI_FORMAT_P010;
         for full_range in [0, 1] {
             let frame = BaleToneMapFrameInfo {
                 transfer: 16,
@@ -554,56 +558,74 @@ impl ToneMapGpu {
                 full_range,
                 ..Default::default()
             };
-            let pattern = cpu::test_pattern(16, 8, true, full_range == 1);
-            let expected = cpu::reference_with(&config, &frame, &pattern, 16, 8, self.options)
-                .map_err(HRESULT)?;
-            let expected10 =
-                cpu::reference_p010_with(&config, &frame, &pattern, 16, 8, self.options)
-                    .map_err(HRESULT)?;
+            let pattern = cpu::test_pattern(source_width, source_height, true, full_range == 1);
             let data = D3D11_SUBRESOURCE_DATA {
                 pSysMem: pattern.as_ptr().cast(),
-                SysMemPitch: 32,
+                SysMemPitch: 2 * source_width,
                 SysMemSlicePitch: 0,
             };
             for bind in [0, D3D11_BIND_SHADER_RESOURCE.0 as u32] {
                 let input = texture(
                     crate::memledger::TONE_MAP,
                     &self.device,
-                    &texture_desc(16, 8, DXGI_FORMAT_P010, bind),
+                    &texture_desc(source_width, source_height, DXGI_FORMAT_P010, bind),
                     Some(&data),
                 )?;
-                for format in [DXGI_FORMAT_NV12, DXGI_FORMAT_P010] {
-                    let output = texture(
-                        crate::memledger::TONE_MAP,
-                        &self.device,
-                        &texture_desc(
-                            16,
-                            8,
-                            format,
-                            (D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE).0 as u32,
-                        ),
-                        None,
-                    )?;
-                    self.draw(&config, context, &input, 0, &output, &frame)?;
-                    let mut read_desc = texture_desc(16, 8, format, 0);
-                    read_desc.Usage = D3D11_USAGE_STAGING;
-                    read_desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ.0 as u32;
-                    let readback =
-                        texture(crate::memledger::TONE_MAP, &self.device, &read_desc, None)?;
-                    // SAFETY: private matching resources on the caller's protected immediate context.
-                    unsafe { context.CopyResource(&readback, &output) };
-                    if format == DXGI_FORMAT_P010 {
-                        let actual = readback_bytes(context, &readback, 32, 12)?;
-                        compare_self_test_p010(&actual, &expected10).map_err(HRESULT)?;
-                    } else {
-                        let actual = readback_bytes(context, &readback, 16, 12)?;
-                        compare_self_test(&actual, &expected).map_err(HRESULT)?;
-                    }
+                let output = texture(
+                    crate::memledger::TONE_MAP,
+                    &self.device,
+                    &texture_desc(
+                        width,
+                        height,
+                        format,
+                        (D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE).0 as u32,
+                    ),
+                    None,
+                )?;
+                let job = Job {
+                    config,
+                    input: &input,
+                    subresource: 0,
+                    output: &output,
+                    frame: &frame,
+                };
+                self.draw(context, &job, &values)?;
+                let mut read_desc = texture_desc(width, height, format, 0);
+                read_desc.Usage = D3D11_USAGE_STAGING;
+                read_desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ.0 as u32;
+                let readback = texture(crate::memledger::TONE_MAP, &self.device, &read_desc, None)?;
+                // SAFETY: private matching resources on the caller's protected immediate context.
+                unsafe { context.CopyResource(&readback, &output) };
+                let (bytes_per_row, rows) = (
+                    width as usize * if ten_bit { 2 } else { 1 },
+                    height as usize * 3 / 2,
+                );
+                let actual = readback_bytes(context, &readback, bytes_per_row, rows)?;
+                let (sw, sh, options) = (source_width, source_height, self.options);
+                if ten_bit {
+                    cpu::reference_p010_with(&config, &frame, &pattern, sw, sh, options)
+                        .and_then(|expected| compare_self_test_p010(&actual, &expected))
+                } else {
+                    cpu::reference_with(&config, &frame, &pattern, sw, sh, options)
+                        .and_then(|expected| compare_self_test(&actual, &expected))
                 }
+                .map_err(HRESULT)?;
             }
         }
         Ok(())
     }
+}
+
+/// The descriptions of a job's two textures.
+fn descriptions(job: &Job) -> (D3D11_TEXTURE2D_DESC, D3D11_TEXTURE2D_DESC) {
+    let mut src = D3D11_TEXTURE2D_DESC::default();
+    let mut dst = D3D11_TEXTURE2D_DESC::default();
+    // SAFETY: live borrowed textures; local descriptors.
+    unsafe {
+        job.input.GetDesc(&mut src);
+        job.output.GetDesc(&mut dst);
+    }
+    (src, dst)
 }
 
 /// The configured output is smaller than the visible source (area downscale).
@@ -611,7 +633,7 @@ fn downscales(config: &BaleToneMapConfig) -> bool {
     config.source_size() != (config.width, config.height)
 }
 
-impl Staged {
+impl Values {
     fn create(device: &ID3D11Device1, width: u32, height: u32) -> Result<Self> {
         let texture = texture(
             crate::memledger::TONE_MAP,
@@ -619,17 +641,14 @@ impl Staged {
             &texture_desc(
                 width,
                 height,
-                STAGED_FORMAT,
+                VALUES_FORMAT,
                 (D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE).0 as u32,
             ),
             None,
         )?;
         Ok(Self {
-            width,
-            height,
-            target: render_view(device, &texture, STAGED_FORMAT)?,
-            view: shader_view(device, &texture, STAGED_FORMAT)?,
-            _texture: texture,
+            target: render_view(device, &texture, VALUES_FORMAT)?,
+            view: shader_view(device, &texture, VALUES_FORMAT)?,
         })
     }
 }
@@ -810,21 +829,19 @@ mod tests {
 /// Debug-only switches for the opens-to-failure investigation (2026-11-17), read once per create
 /// from the process environment variable BALE_TONEMAP_DEBUG: `noselftest` skips the create-time
 /// self-test; `nostate` replaces the ID3DDeviceContextState swap with an explicit save/restore;
-/// `nostaged` (2026-11-22, GPU cost A/B) skips the downscale intermediate and evaluates the area
-/// sum in each plane pass as before; `gammachroma` (2026-11-22, quality/cost A/B) restores the
+/// `gammachroma` (2026-11-22, quality/cost A/B) restores the
 /// pre-2026-11-22 math: per-source-pixel clip, left input siting, output chroma filtered from
 /// encoded Cb/Cr ([`cpu::Method::Legacy`]); `fixedpeak` (2026-11-24, A/B) tone-maps PQ from the
 /// config's source peak as before, not from the stream's MaxCLL / mastering metadata;
 /// `bilinearchroma` (2026-11-24, quality/cost A/B) upsamples the input chroma bilinearly as before
 /// instead of with Catmull-Rom; `bayerdither` (2026-11-26, when rav1g's R2 threshold became the
 /// default, [`cpu::Dither::R2`]) dithers NV12 output with the static 8x8 Bayer threshold as before
-/// ([`cpu::Dither::Bayer`]). `r2dither`, the A/B word that chose R2 until then, is retired and
-/// ignored like any unknown word.
+/// ([`cpu::Dither::Bayer`]). Retired words are ignored like any unknown word: `r2dither` (it chose R2
+/// until then) and `nostaged` (until 2026-12-23: each plane evaluated the source for itself).
 #[derive(Clone, Copy, Default)]
 struct DebugSwitches {
     no_self_test: bool,
     no_state: bool,
-    no_staged: bool,
     gamma_chroma: bool,
     fixed_peak: bool,
     bilinear_chroma: bool,
@@ -846,7 +863,6 @@ impl DebugSwitches {
             match word {
                 "noselftest" => switches.no_self_test = true,
                 "nostate" => switches.no_state = true,
-                "nostaged" => switches.no_staged = true,
                 "gammachroma" => switches.gamma_chroma = true,
                 "fixedpeak" => switches.fixed_peak = true,
                 "bilinearchroma" => switches.bilinear_chroma = true,
@@ -1009,13 +1025,12 @@ mod debug_switch_tests {
         let none = DebugSwitches::parse("");
         assert!(!none.no_self_test && !none.no_state);
         let one = DebugSwitches::parse("nostate other");
-        assert!(!one.no_self_test && one.no_state && !one.no_staged);
-        assert!(DebugSwitches::parse("noselftest,nostaged").no_staged);
+        assert!(!one.no_self_test && one.no_state);
         assert!(!one.gamma_chroma);
-        let ab = DebugSwitches::parse("gammachroma,nostaged");
-        assert!(ab.gamma_chroma && ab.no_staged && !ab.no_state && !ab.fixed_peak);
+        let ab = DebugSwitches::parse("gammachroma,noselftest");
+        assert!(ab.gamma_chroma && ab.no_self_test && !ab.no_state && !ab.fixed_peak);
         let peak = DebugSwitches::parse("fixedpeak");
-        assert!(peak.fixed_peak && !peak.gamma_chroma && !peak.no_staged);
+        assert!(peak.fixed_peak && !peak.gamma_chroma && !peak.no_self_test);
         assert!(DebugSwitches::parse("gammachroma fixedpeak").fixed_peak);
         let chroma = DebugSwitches::parse("bilinearchroma,gammachroma");
         assert!(chroma.bilinear_chroma && chroma.gamma_chroma && !chroma.fixed_peak);
@@ -1025,8 +1040,8 @@ mod debug_switch_tests {
         assert_eq!(chroma.options().dither, super::cpu::Dither::R2);
         assert_eq!(none.options(), super::cpu::Options::default());
         assert_eq!(none.options().dither, super::cpu::Dither::R2);
-        let bayer = DebugSwitches::parse("nostaged bayerdither");
-        assert!(bayer.bayer_dither && bayer.no_staged && !bayer.bilinear_chroma);
+        let bayer = DebugSwitches::parse("nostate bayerdither");
+        assert!(bayer.bayer_dither && bayer.no_state && !bayer.bilinear_chroma);
         assert_eq!(
             bayer.options(),
             super::cpu::Options {
@@ -1035,8 +1050,8 @@ mod debug_switch_tests {
             }
         );
         assert!(!DebugSwitches::parse("bayer,dither,BayerDither").bayer_dither);
-        // The retired A/B word `r2dither` changes nothing: R2 is the default.
-        let retired = DebugSwitches::parse("r2dither");
+        // The retired A/B words change nothing.
+        let retired = DebugSwitches::parse("r2dither,nostaged");
         assert!(!retired.bayer_dither);
         assert_eq!(retired.options(), super::cpu::Options::default());
     }

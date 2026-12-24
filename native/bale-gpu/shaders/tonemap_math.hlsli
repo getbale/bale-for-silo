@@ -16,39 +16,36 @@ float pq_encode(float nits) {
 }
 // Future HLG EOTF (BT.2100 transfer 18) goes here; ABI 1 accepts PQ only.
 
+// Each curve below gives the factor for a pixel's light in nits, from constants the CPU computes once per stream
+// (cpu::CurveConstants): they are the same for every pixel, and three of BT.2390's took a PQ encode each.
 float hable(float x) {
     return (x * (0.15 * x + 0.05) + 0.004) / (x * (0.15 * x + 0.5) + 0.06) - 0.02 / 0.3;
 }
-float hable_tonemap(float nits, float source_peak_nits, float target_white_nits) {
-    return hable(min(min(max(nits, 0.0), source_peak_nits) / target_white_nits, 1e6))
-        / hable(clamp(source_peak_nits / target_white_nits, 1e-3, 1e6));
+// constants: source peak nits, target white nits, 1 / hable(source peak / target white).
+float hable_scale(float nits, float4 constants) {
+    return hable(min(min(max(nits, 0.0), constants.x) / constants.y, 1e6)) * constants.z / max(nits, 1e-6);
 }
 // Defaults: source_peak_nits=1000, target_white_nits=100. The ABI's SDR white 100
 // represents the server's internal 203-nit EETF endpoint; normalize its result to 1.
 // BT.2390 Hermite knee offset 1 matches the server (the report's example uses 0.5).
 // Above-peak inputs clamp to the EETF domain rather than extrapolating its cubic.
-float bt2390_eetf(float nits, float source_peak_nits, float target_white_nits) {
-    nits = min(max(nits, 0.0), source_peak_nits);
-    float target = min(target_white_nits * 2.03, 10000.0);
-    if (source_peak_nits <= target) return min(nits / target, 1.0);
-    float peak = pq_encode(source_peak_nits);
-    float s = pq_encode(nits) / peak;
-    float max_lum = pq_encode(target) / peak;
-    float knee = 2.0 * max_lum - 1.0;
-    float mapped = s;
-    if (s >= knee) {
-        float t = (s - knee) / (1.0 - knee);
+// constants: the source peak's PQ signal, the knee as a share of it, 1 / (1 - knee), the target's nits. A source no
+// brighter than the target has knee 1: no curve, only the clamp at its peak. signal is the pixel's PQ signal: a PQ
+// source has it at hand, so the curve needs no encode at all, and below the knee only the division by the target.
+float bt2390_scale(float signal, float nits, float4 constants) {
+    float knee = constants.y;
+    float s = min(signal / constants.x, 1.0);
+    float scale = 1.0 / constants.w;
+    [branch] if (s >= knee) {
+        float t = (s - knee) * constants.z;
         float t2 = t * t;
         float t3 = t2 * t;
-        mapped = (2.0 * t3 - 3.0 * t2 + 1.0) * knee
-               + (t3 - 2.0 * t2 + t) * (1.0 - knee)
-               + (-2.0 * t3 + 3.0 * t2) * max_lum;
+        float mapped = (2.0 * t3 - 3.0 * t2 + 1.0) * knee
+                     + (t3 - 2.0 * t2 + t) * (1.0 - knee)
+                     + (-2.0 * t3 + 3.0 * t2) * (0.5 * (knee + 1.0));
+        scale = clamp(pq_eotf(mapped * constants.x) / constants.w, 0.0, 1.0) / max(nits, 1e-6);
     }
-    return clamp(pq_eotf(mapped * peak) / target, 0.0, 1.0);
-}
-float tone_curve(float nits, float source_peak_nits, float target_white_nits, uint curve) {
-    return curve == 2 ? hable_tonemap(nits, source_peak_nits, target_white_nits)
-                      : bt2390_eetf(nits, source_peak_nits, target_white_nits);
+    return scale;
 }
 float3 luma_weights(bool bt2020) {
     return bt2020 ? float3(0.2627, 0.6780, 0.0593) : float3(0.2126, 0.7152, 0.0722);
@@ -73,7 +70,8 @@ float3 hlg_ootf(float3 scene) {
 // area average keeps it and the one late clip decides; magnitude capped at 1 for PQ (10000 nits)
 // and HLG, 1.5 for SDR. false is the pre-2026-11-22 per-pixel clip at 0 (debug `gammachroma`).
 // BT.709 SDR is signed either way (its scale-only pass never clipped).
-float3 source_decode(float y, float2 uv, bool bt2020, bool full_range, uint mode, bool extended) {
+// signal: the brightest channel's transfer signal, 0..1 (for a PQ source, what BT.2390 works in).
+float3 source_decode(float y, float2 uv, bool bt2020, bool full_range, uint mode, bool extended, out float signal) {
     float3 weights = luma_weights(bt2020);
     y = full_range ? y / 1023.0 : (y - 64.0) / 876.0;
     uv = (uv - 512.0) / (full_range ? 1023.0 : 896.0);
@@ -87,14 +85,23 @@ float3 source_decode(float y, float2 uv, bool bt2020, bool full_range, uint mode
     // the same values as pq_eotf_signed / hlg_inverse_oetf_signed / sdr_decode_signed.
     bool is_signed = extended || (mode == 1 && !bt2020);
     float3 e = float3(r, g, b);
+    signal = clamp(max(e.r, max(e.g, e.b)), 0.0, 1.0);
     float3 m = abs(e);
     float3 s = float3(sign(e));
     if (!is_signed) s = max(s, 0.0);
-    float3 decoded = s * float3(pq_eotf(m.r), pq_eotf(m.g), pq_eotf(m.b));
-    // abs() as the outermost call of pow's base: FXC's X3571 check doesn't see through a variable or
-    // a min() with a ternary cap. The base is already >= 0, so the outer abs() changes no value.
-    if (mode == 1) decoded = s * pow(abs(min(m, is_signed ? 1.5 : 1.0)), 2.4);
-    if (mode == 2) decoded = hlg_ootf(s * float3(hlg_inverse_oetf(m.r), hlg_inverse_oetf(m.g), hlg_inverse_oetf(m.b)));
+    // Uniform branches, not conditional assignments: FXC flattens those, and every pixel then pays for all three modes.
+    float3 decoded;
+    [branch] if (mode == 1) {
+        // abs() as the outermost call of pow's base: FXC's X3571 check doesn't see through a variable or
+        // a min() with a ternary cap. The base is already >= 0, so the outer abs() changes no value.
+        decoded = s * pow(abs(min(m, is_signed ? 1.5 : 1.0)), 2.4);
+    } else {
+        [branch] if (mode == 2) {
+            decoded = hlg_ootf(s * float3(hlg_inverse_oetf(m.r), hlg_inverse_oetf(m.g), hlg_inverse_oetf(m.b)));
+        } else {
+            decoded = s * float3(pq_eotf(m.r), pq_eotf(m.g), pq_eotf(m.b));
+        }
+    }
     return decoded;
 }
 float3 rgb2020_to_709(float3 rgb) {
@@ -132,11 +139,12 @@ float3 desaturate(float3 rgb, bool bt2020, float threshold_nits) {
 // extended (current): unclipped, may leave 0..1 (out-of-gamut colours, sub-black); finish_linear
 // clips the average once. !extended (debug `gammachroma`): clipped to 0..1 here, per source pixel.
 // Negative and >1 channels are safe below: the curves clamp their input at 0 and the peak, the
-// scale divides by max(sig, 1e-6), desaturate guards its divisions; no pow/log of a negative.
-float3 tone_map_linear(float y, float2 uv, float source_peak_nits, float target_white_nits,
+// scales divide by max(sig, 1e-6), desaturate guards its divisions; no pow/log of a negative.
+float3 tone_map_linear(float y, float2 uv, float4 curve_constants, float target_white_nits,
                        float desat, uint curve, bool bt2020, bool full_range, uint mode, bool extended) {
-    float3 rgb = source_decode(y, uv, bt2020, full_range, mode, extended);
-    if (mode == 1) {
+    float signal;
+    float3 rgb = source_decode(y, uv, bt2020, full_range, mode, extended, signal);
+    [branch] if (mode == 1) {
         // BT.2020 SDR: no tone curve, only BT.2020 -> BT.709 in linear light, clip, re-encode.
         // BT.709 SDR is scale only: no clip, so the final quantization alone limits the range.
         if (bt2020) rgb = rgb2020_to_709(rgb);
@@ -144,12 +152,19 @@ float3 tone_map_linear(float y, float2 uv, float source_peak_nits, float target_
     } else {
         float original = max(rgb.r, max(rgb.g, rgb.b));
         if (curve == 1 && bt2020) rgb = rgb2020_to_709(rgb);
-        if (desat > 0.0) {
+        [branch] if (desat > 0.0) {
             float white = curve == 1 ? target_white_nits * 2.03 : target_white_nits;
             rgb = desaturate(rgb, bt2020, desat * white);
         }
-        float sig = curve == 1 ? original : max(rgb.r, max(rgb.g, rgb.b));
-        rgb *= tone_curve(sig, source_peak_nits, target_white_nits, curve) / max(sig, 1e-6);
+        float scale;
+        [branch] if (curve == 2) {
+            scale = hable_scale(max(rgb.r, max(rgb.g, rgb.b)), curve_constants);
+        } else {
+            // HLG light has been through its OOTF: only then is the PQ signal still to be found.
+            [branch] if (mode == 2) signal = pq_encode(original);
+            scale = bt2390_scale(signal, original, curve_constants);
+        }
+        rgb *= scale;
         if (bt2020 && curve == 2) rgb = rgb2020_to_709(rgb);
         if (!extended) rgb = gamut_clip(rgb);
     }
@@ -160,9 +175,9 @@ float3 encode_linear(float3 rgb) {
     return rgb709_to_ycbcr(float3(sdr_encode_signed(rgb.r), sdr_encode_signed(rgb.g), sdr_encode_signed(rgb.b)));
 }
 // One pixel at 1:1 with the current math: extended decode, then the late clip on that pixel.
-float3 tone_map_pixel(float y, float2 uv, float source_peak_nits, float target_white_nits,
+float3 tone_map_pixel(float y, float2 uv, float4 curve_constants, float target_white_nits,
                       float desat, uint curve, bool bt2020, bool full_range, uint mode) {
-    return encode_linear(finish_linear(tone_map_linear(y, uv, source_peak_nits, target_white_nits, desat,
+    return encode_linear(finish_linear(tone_map_linear(y, uv, curve_constants, target_white_nits, desat,
                                                        curve, bt2020, full_range, mode, true), bt2020, mode));
 }
 // Catmull-Rom (Keys cubic, a = -0.5) weights of the taps at -1, 0, +1 and +2 for a sample the

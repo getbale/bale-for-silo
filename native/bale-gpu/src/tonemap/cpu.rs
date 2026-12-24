@@ -135,6 +135,42 @@ pub fn tone_curve(nits: f32, source_peak_nits: f32, target_white_nits: f32, curv
         bt2390_eetf(nits, source_peak_nits, target_white_nits)
     }
 }
+/// What the shader's curve functions need besides the pixel, the same for a whole stream (cbuffer
+/// `tone_curve`). BT.2390: the source peak's PQ signal, the knee as a share of it, 1 / (1 - knee) and
+/// the target's nits; a source no brighter than the target gets knee 1, which only clamps at its
+/// peak. Hable: the source peak, the target white and 1 / hable(peak / white).
+pub fn curve_constants(source_peak_nits: f32, target_white_nits: f32, curve: u32) -> [f32; 4] {
+    if curve == 2 {
+        let peak = (source_peak_nits / target_white_nits).clamp(1e-3, 1e6);
+        return [source_peak_nits, target_white_nits, 1.0 / hable(peak), 0.0];
+    }
+    let target = (target_white_nits * 2.03).min(10000.0);
+    let peak = pq_encode(source_peak_nits);
+    if source_peak_nits <= target {
+        return [peak, 1.0, 0.0, target];
+    }
+    let knee = 2.0 * (pq_encode(target) / peak) - 1.0;
+    [peak, knee, 1.0 / (1.0 - knee), target]
+}
+/// [`hable_tonemap`] as a factor for the pixel's light, from [`curve_constants`].
+pub fn hable_scale(nits: f32, [peak, white, per_peak, _]: [f32; 4]) -> f32 {
+    hable((nits.max(0.0).min(peak) / white).min(1e6)) * per_peak / nits.max(1e-6)
+}
+/// [`bt2390_eetf`] as a factor for the pixel's light, from [`curve_constants`] and the pixel's PQ
+/// signal: below the knee it is the division by the target alone.
+pub fn bt2390_scale(signal: f32, nits: f32, [peak, knee, per_rest, target]: [f32; 4]) -> f32 {
+    let s = (signal / peak).min(1.0);
+    if s < knee {
+        return 1.0 / target;
+    }
+    let t = (s - knee) * per_rest;
+    let t2 = t * t;
+    let t3 = t2 * t;
+    let mapped = (2.0 * t3 - 3.0 * t2 + 1.0) * knee
+        + (t3 - 2.0 * t2 + t) * (1.0 - knee)
+        + (-2.0 * t3 + 3.0 * t2) * (0.5 * (knee + 1.0));
+    (pq_eotf(mapped * peak) / target).clamp(0.0, 1.0) / nits.max(1e-6)
+}
 pub fn curve(config: &BaleToneMapConfig, nits: f32) -> f32 {
     tone_curve(
         nits,
@@ -272,7 +308,8 @@ pub fn hlg_ootf(scene: [f32; 3]) -> [f32; 3] {
     let gain = HLG_PEAK_NITS * ys.powf(0.2);
     scene.map(|v| v * gain)
 }
-/// `extended`: sign-preserving transfer decode (the current math); false is the per-pixel clip at 0
+/// Linear light, and the brightest channel's transfer signal (0..1; for a PQ source what BT.2390 works
+/// in). `extended`: sign-preserving transfer decode (the current math); false is the per-pixel clip at 0
 /// of [`Method::Legacy`]. BT.709 SDR is signed either way.
 pub fn source_decode(
     y: f32,
@@ -281,7 +318,7 @@ pub fn source_decode(
     full_range: bool,
     mode: u32,
     extended: bool,
-) -> [f32; 3] {
+) -> ([f32; 3], f32) {
     let [kr, kg, kb] = luma_weights(bt2020);
     let y = if full_range {
         y / 1023.0
@@ -292,14 +329,15 @@ pub fn source_decode(
     let r = y + 2.0 * (1.0 - kr) * uv[1];
     let b = y + 2.0 * (1.0 - kb) * uv[0];
     let g = (y - kr * r - kb * b) / kg;
-    match (mode, extended) {
+    let light = match (mode, extended) {
         (MODE_SDR, false) if bt2020 => [r, g, b].map(sdr_decode),
         (MODE_SDR, _) => [r, g, b].map(sdr_decode_signed),
         (MODE_HLG, true) => hlg_ootf([r, g, b].map(hlg_inverse_oetf_signed)),
         (MODE_HLG, false) => hlg_ootf([r, g, b].map(hlg_inverse_oetf)),
         (_, true) => [r, g, b].map(pq_eotf_signed),
         (_, false) => [r, g, b].map(pq_eotf),
-    }
+    };
+    (light, r.max(g).max(b).clamp(0.0, 1.0))
 }
 pub fn rgb2020_to_709(rgb: [f32; 3]) -> [f32; 3] {
     [
@@ -354,7 +392,7 @@ pub fn desaturate(rgb: [f32; 3], bt2020: bool, threshold_nits: f32) -> [f32; 3] 
 pub fn tone_map_pixel(
     y: f32,
     uv: [f32; 2],
-    source_peak_nits: f32,
+    curve_constants: [f32; 4],
     target_white_nits: f32,
     desat: f32,
     curve: u32,
@@ -367,7 +405,7 @@ pub fn tone_map_pixel(
         tone_map_linear(
             y,
             uv,
-            source_peak_nits,
+            curve_constants,
             target_white_nits,
             desat,
             curve,
@@ -390,13 +428,13 @@ pub fn encode_linear(rgb: [f32; 3]) -> [f32; 3] {
 /// `extended` (current math): unclipped, may leave 0..1 (out-of-gamut colours, sub-black);
 /// [`finish_linear`] clips the average once. `!extended` ([`Method::Legacy`]): clipped to 0..1
 /// here, per source pixel. Negative and >1 channels are safe: the curves clamp their input at 0
-/// and the peak, the scale divides by max(sig, 1e-6), desaturate guards its divisions, and no
+/// and the peak, the scales divide by max(sig, 1e-6), desaturate guards its divisions, and no
 /// pow/log ever sees a negative (the signed decodes take the magnitude).
 #[allow(clippy::too_many_arguments)]
 pub fn tone_map_linear(
     y: f32,
     uv: [f32; 2],
-    source_peak_nits: f32,
+    curve_constants: [f32; 4],
     target_white_nits: f32,
     desat: f32,
     curve: u32,
@@ -407,7 +445,7 @@ pub fn tone_map_linear(
 ) -> [f32; 3] {
     if mode == MODE_SDR {
         // BT.2020 SDR: no tone curve, only BT.2020 -> BT.709 in linear light, clip, re-encode.
-        let rgb = source_decode(y, uv, bt2020, full_range, MODE_SDR, extended);
+        let (rgb, _) = source_decode(y, uv, bt2020, full_range, MODE_SDR, extended);
         // BT.709 SDR is scale only: no clip, so the final quantization alone limits the range.
         return match (bt2020, extended) {
             (false, _) => rgb,
@@ -416,7 +454,7 @@ pub fn tone_map_linear(
         };
     }
     // PQ and HLG both arrive here as display light in nits.
-    let mut rgb = source_decode(y, uv, bt2020, full_range, mode, extended);
+    let (mut rgb, signal) = source_decode(y, uv, bt2020, full_range, mode, extended);
     let original = rgb.into_iter().fold(0.0f32, f32::max);
     // Match tonemapx's order for nonzero desat: convert primaries before desaturating,
     // but derive the scale from the original RGB. The scalar scale commutes with the matrix.
@@ -431,12 +469,17 @@ pub fn tone_map_linear(
         };
         rgb = desaturate(rgb, bt2020, desat * white);
     }
-    let sig = if curve == 1 {
-        original
+    let scale = if curve == 2 {
+        hable_scale(rgb.into_iter().fold(0.0f32, f32::max), curve_constants)
     } else {
-        rgb.into_iter().fold(0.0f32, f32::max)
+        // HLG light has been through its OOTF: only then is the PQ signal still to be found.
+        let signal = if mode == MODE_HLG {
+            pq_encode(original)
+        } else {
+            signal
+        };
+        bt2390_scale(signal, original, curve_constants)
     };
-    let scale = tone_curve(sig, source_peak_nits, target_white_nits, curve) / sig.max(1e-6);
     let rgb = rgb.map(|v| v * scale);
     let rgb = if bt2020 && curve == 2 {
         rgb2020_to_709(rgb)
@@ -620,6 +663,13 @@ impl ChromaPlane<'_> {
         })
     }
 }
+fn constants_of(config: &BaleToneMapConfig) -> [f32; 4] {
+    curve_constants(
+        config.source_peak_nits,
+        config.target_white_nits,
+        config.curve,
+    )
+}
 pub fn pixel_linear(
     config: &BaleToneMapConfig,
     frame: &BaleToneMapFrameInfo,
@@ -630,7 +680,7 @@ pub fn pixel_linear(
     tone_map_linear(
         y,
         uv,
-        config.source_peak_nits,
+        constants_of(config),
         config.target_white_nits,
         config.desat,
         config.curve,
@@ -649,7 +699,7 @@ pub fn pixel(
     tone_map_pixel(
         y,
         uv,
-        config.source_peak_nits,
+        constants_of(config),
         config.target_white_nits,
         config.desat,
         config.curve,
@@ -907,26 +957,23 @@ pub fn reference_encoded(
         }
         sum.map(|v| v / total.max(1e-6))
     };
-    // The shader's area_value: linear (current) or encoded (legacy) per output pixel, computed once
-    // per pixel like the staged intermediate.
+    // What the luma pass computes per output pixel: its luma from the exact value, and the value itself,
+    // linear (current) or encoded (legacy), for the chroma pass. Exact here; the stage's intermediate holds half
+    // floats, which moves a chroma value by up to 1/32 of a code.
     let encode_output = |rgb: [f32; 3]| encode_linear(finish_linear(rgb, bt2020, mode));
     let mut values = Vec::with_capacity(w * h);
+    let mut luma = Vec::with_capacity(w * h);
     for y in 0..h {
         for x in 0..w {
             let rgb = area_linear(x as i32, y as i32);
-            values.push(if legacy { encode_linear(rgb) } else { rgb });
+            let encoded = encode_output(rgb);
+            luma.push(encoded[0]);
+            values.push(if legacy { encoded } else { rgb });
         }
     }
     let value = |x: i32, y: i32| {
         values[y.clamp(0, h as i32 - 1) as usize * w + x.clamp(0, w as i32 - 1) as usize]
     };
-    let mut luma = Vec::with_capacity(w * h);
-    for y in 0..h {
-        for x in 0..w {
-            let v = value(x as i32, y as i32);
-            luma.push(if legacy { v[0] } else { encode_output(v)[0] });
-        }
-    }
     let mut chroma = Vec::with_capacity(w / 2 * (h / 2));
     for y in 0..h / 2 {
         for x in 0..w / 2 {
@@ -1065,6 +1112,41 @@ mod tests {
                 let v = curve(&c, nits as f32);
                 assert!(v >= previous - 0.0001 && (0.0..=1.0001).contains(&v));
                 previous = v;
+            }
+        }
+    }
+    /// The factors the shader computes from per-stream constants are the published curves above, for
+    /// sources brighter than the target and for one that isn't (no curve, only the clamp at its peak).
+    #[test]
+    fn curve_factors_from_constants_are_the_curves() {
+        for (peak, white) in [
+            (1000.0, 100.0),
+            (400.0, 100.0),
+            (10000.0, 100.0),
+            (4000.0, 400.0),
+            (203.0, 100.0),
+            (150.0, 100.0),
+            (1000.0, 6000.0),
+        ] {
+            for curve in [1, 2] {
+                let constants = curve_constants(peak, white, curve);
+                assert!(constants.iter().all(|v| v.is_finite()), "{constants:?}");
+                for step in 0..=1023 {
+                    let signal = step as f32 / 1023.0;
+                    let nits = pq_eotf(signal);
+                    let scale = if curve == 1 {
+                        bt2390_scale(signal, nits, constants)
+                    } else {
+                        hable_scale(nits, constants)
+                    };
+                    // The curve above encodes the light back to a signal, which costs it 4e-5.
+                    let expected = tone_curve(nits, peak, white, curve);
+                    assert!(
+                        (scale * nits - expected).abs() < 1e-4,
+                        "curve {curve}, peak {peak}, white {white}, {nits} nits: {} instead of {expected}",
+                        scale * nits
+                    );
+                }
             }
         }
     }
@@ -2364,7 +2446,16 @@ mod tests {
         for curve in [1, 2] {
             let tm = |y, uv, extended| {
                 tone_map_linear(
-                    y, uv, 1000.0, 100.0, 0.0, curve, true, false, MODE_PQ, extended,
+                    y,
+                    uv,
+                    curve_constants(1000.0, 100.0, curve),
+                    100.0,
+                    0.0,
+                    curve,
+                    true,
+                    false,
+                    MODE_PQ,
+                    extended,
                 )
             };
             let green = tm(y, uv, true);
@@ -2445,8 +2536,16 @@ mod tests {
                                 [512.0, 512.0],
                             ] {
                                 let rgb = tone_map_linear(
-                                    y as f32, uv, 1000.0, 100.0, desat, curve, bt2020, full_range,
-                                    mode, true,
+                                    y as f32,
+                                    uv,
+                                    curve_constants(1000.0, 100.0, curve),
+                                    100.0,
+                                    desat,
+                                    curve,
+                                    bt2020,
+                                    full_range,
+                                    mode,
+                                    true,
                                 );
                                 let out = encode_linear(finish_linear(rgb, bt2020, mode));
                                 assert!(

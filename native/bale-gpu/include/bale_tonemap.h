@@ -72,7 +72,9 @@ typedef struct BaleToneMapFrameInfo { /* H.273 code points, per frame */
 } BaleToneMapFrameInfo;
 HRESULT bale_tonemap_create(ID3D11Device* device, const BaleToneMapConfig* config, void** handle);
 /* input: P010, or NV12 with INPUT_NV12 (decoder array slice or SRV texture). output: NV12, or P010 when
-   bale_tonemap_output_formats() has BALE_TONEMAP_OUTPUT_P010; RENDER_TARGET|SHADER_RESOURCE, 1 slice. */
+   bale_tonemap_output_formats() has BALE_TONEMAP_OUTPUT_P010; RENDER_TARGET|SHADER_RESOURCE, 1 slice.
+   The first apply per output format tests the stage on a small pattern and waits for it (create did that
+   until 2026-12-23): BALE_TONEMAP_E_SELFTEST, output untouched, when the GPU's result is wrong. */
 HRESULT bale_tonemap_apply(void* handle, ID3D11DeviceContext* context, ID3D11Texture2D* input, uint32_t input_subresource, ID3D11Texture2D* output, const BaleToneMapFrameInfo* frame);
 void    bale_tonemap_destroy(void* handle);
 

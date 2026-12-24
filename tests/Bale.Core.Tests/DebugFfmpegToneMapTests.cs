@@ -81,19 +81,19 @@ public sealed class DebugFfmpegToneMapTests
 
     [Theory]
     [InlineData("", true)]
-    [InlineData("nostaged", true)]
+    [InlineData("nostate", true)]
     [InlineData("gammachroma", true)]
-    [InlineData("gammachroma,nostaged", true)]
-    [InlineData("noselftest,nostate,nostaged,gammachroma", true)]
+    [InlineData("gammachroma,nostate", true)]
+    [InlineData("noselftest,nostate,gammachroma", true)]
     [InlineData("fixedpeak", true)]
     [InlineData("gammachroma,fixedpeak", true)]
-    [InlineData("noselftest,nostate,nostaged,gammachroma,fixedpeak", true)]
+    [InlineData("noselftest,nostate,gammachroma,fixedpeak", true)]
     [InlineData("bilinearchroma", true)]
-    [InlineData("gammachroma,bilinearchroma,fixedpeak,nostaged", true)]
-    [InlineData("noselftest,nostate,nostaged,gammachroma,fixedpeak,bilinearchroma", true)]
+    [InlineData("gammachroma,bilinearchroma,fixedpeak,nostate", true)]
+    [InlineData("noselftest,nostate,gammachroma,fixedpeak,bilinearchroma", true)]
     [InlineData("bayerdither", true)]
-    [InlineData("bayerdither,nostaged", true)]
-    [InlineData("noselftest,nostate,nostaged,gammachroma,fixedpeak,bilinearchroma,bayerdither", true)]
+    [InlineData("bayerdither,nostate", true)]
+    [InlineData("noselftest,nostate,gammachroma,fixedpeak,bilinearchroma,bayerdither", true)]
     [InlineData("bilinear", false)]
     [InlineData("bayer", false)]
     [InlineData("dither=bayer", false)]
@@ -101,6 +101,8 @@ public sealed class DebugFfmpegToneMapTests
     // Retired 2026-11-26 when R2 became the default.
     [InlineData("r2dither", false)]
     [InlineData("r2dither,bayerdither", false)]
+    // Retired 2026-12-23: the stage no longer has a path that evaluates the source once per plane.
+    [InlineData("nostaged", false)]
     [InlineData("gammachroma,other", false)]
     [InlineData("FixedPeak", false)]
     [InlineData("GammaChroma", false)]
@@ -117,6 +119,7 @@ public sealed class DebugFfmpegToneMapTests
         Assert.Contains($"#   scripts/bale-debug.sh tonemap-debug [{DebugToneMapSwitches.Words}]  ", script);
         Assert.Contains("bayerdither", DebugToneMapSwitches.Words);
         Assert.DoesNotContain("r2dither", script);
+        Assert.DoesNotContain("nostaged", script);
     }
 
     [Theory]

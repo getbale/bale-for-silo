@@ -40,7 +40,8 @@ buffers, Media Foundation).
   every output pixel's area sum (~20.7 M full tone-map evaluations for 8.3 M source pixels). The stage now computes each
   output pixel once into a 1080p fp32 intermediate (31.6 MiB; output identical, 0 of 36 CI cases differ). 4K60 AV1 40 Mbps:
   47.1 → 57.6 fps from rav1g, missed frames 21.8% → 4.5%, image release waits 233 → 96 of 240. That equals the stage-off
-  run (57.5 fps / 5.0%), so the remaining ~4.5% isn't the stage. `tonemap-debug nostaged` restores the old path.
+  run (57.5 fps / 5.0%), so the remaining ~4.5% isn't the stage. (Since 2026-12-23 the intermediate takes half of that,
+  at every output size: [gpu-tone-map.md](gpu-tone-map.md#pass-structure-each-output-pixel-once-2026-11-22-at-every-size-since-2026-12-23).)
 - rav1g v0.6.0-alpha.2 in Bale (2026-11-23, fused output write; `play-url`, 45 s, two rounds, rav1g rate / missed
   frames): 40M 60.4, 60.1 / 1.3%, 0.8% (alpha.1: 57.6 / 4.5%); 60M 57.0, 57.5 / 5.5%, 4.9%; 100M 53.0, 53.3 / 12.2%, 12.0%;
   HDR10 60M 52.8, 53.1 / 12.4%, 12.2% (alpha.1: ~51.2 / 14.7-15.4%); HDR10 100M 51.2, 51.7 / 15.0%, 14.1%. 40 Mbps 4K60 is
@@ -114,15 +115,12 @@ playback, then **Stage GPU** / `Bale stage gpu:` (240-outcome avg/max windows of
 time, an upper bound from D3D11 event queries since 2026-11-24, when the timestamp version turned out to
 crash the console's driver; no per-pass parts). See
 [gpu-tone-map.md](gpu-tone-map.md#measure-the-stages-gpu-time-debug-packages).
-Open: collect idle-state 4K60 windows (check state, valid count and end resolution first) and test the
-stage's ~2 ms share against the rav1g release-fence waits; no stage cost is measured yet.
 
-Open (2026-11-22): the stage evaluates each output pixel's area sum once when downscaling
-([gpu-tone-map.md](gpu-tone-map.md#pass-structure-each-output-pixel-once-2026-11-22)): 20.7 M → 8.3 M
-full per-sample evaluations at 4K → 1080p, expected ~10 ms → ~4–4.5 ms of GPU per frame, for a 31.6 MiB
-fp32 intermediate at 1080p. Measure on the console at 4K60 AV1 against `tonemap-debug nostaged`: delivered
-fps (was ~48, stage off 57.5), missed frames/stalls, and rav1g image release waits. Still over the ~2 ms
-budget if the estimate holds.
+**What the stage costs** (2026-12-23, Series X, GPU timestamps of `tonemap-bench`, HDR10 to 8 bits): 6.3 ms per 4K
+frame shown at 4K, 5.9 ms on a 1080p display, 1.7 ms per 1080p frame; before that day 26.9, 8.3 and 6.8 ms
+([gpu-tone-map.md](gpu-tone-map.md#pass-structure-each-output-pixel-once-2026-11-22-at-every-size-since-2026-12-23)).
+4K is still over the ~2 ms share at 60 fps, on hardware-decoded video only (AV1 has rav1g's own display pass). A
+weaker console has less GPU for an app, so every further millisecond counts there.
 
 Open (2026-11-22): output chroma mixed in linear light, input siting from the stream and one late clip
 ([gpu-tone-map.md](gpu-tone-map.md#closer-to-true-area-scaling-in-linear-light-2026-11-22-part-1)). No

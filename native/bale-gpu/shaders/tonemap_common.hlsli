@@ -3,8 +3,8 @@
 cbuffer ToneMap : register(b0) {
     uint4 geometry; // visible source w/h, input texture w/h
     uint4 flags;    // curve, BT.2020, full range, source mode (0 PQ, 1 SDR gamut only, 2 HLG)
-    float4 params;  // source peak nits (PQ: the stream's metadata, cpu::source_peak), target white nits,
-                    // desat, output depth (0 NV12, 1 P010)
+    float4 tone_curve; // the tone curve's constants (cpu::curve_constants, from the stream's peak)
+    float4 params;  // target white nits, desat, output depth (0 NV12, 1 P010), unused
     uint4 output;   // output w/h (smaller than the visible source when downscaling), input 8-bit,
                     // method (cpu::method_word): bits 0-7 input AVChromaLocation, bit 8 legacy math (debug
                     // `gammachroma`), bit 9 bilinear input chroma (debug `bilinearchroma`), bits 10/11
@@ -96,14 +96,19 @@ float3 sample_linear(int2 p) {
     else uv = chroma_cubic(c);
     uint raw = input_y.Load(int4(p,0,0));
     float y = float(output.z != 0 ? raw << 2 : raw >> 6);
-    return tone_map_linear(y, uv, params.x, params.y, params.z, flags.x, flags.y != 0, flags.z != 0, flags.w,
+    return tone_map_linear(y, uv, tone_curve, params.x, params.y, flags.x, flags.y != 0, flags.z != 0, flags.w,
                            !legacy_math());
 }
-// One output pixel's area average in display-linear light, before the late clip. Each covered
-// source pixel is weighted by the overlap of its unit square with the output pixel's footprint.
-// At 1:1 the footprint is exactly one pixel with weight 1, the plain tone-mapped pixel.
-float3 area_linear(int2 o) {
-    o = clamp(o, int2(0,0), int2(output.xy)-1);
+// One output pixel in display-linear light, before the late clip.
+#ifdef BALE_ONE_TO_ONE
+// The output is as large as the visible source: the tone-mapped pixel itself. Not the average below with a footprint of
+// one pixel: its bounds come from a division, which a GPU doesn't round exactly even for x/x, so on a wide picture that
+// reads slivers of the neighbours (up to 7 codes off on the console) and samples up to four pixels instead of one.
+float3 output_linear(int2 o) { return sample_linear(o); }
+#else
+// The area average: each covered source pixel is weighted by the overlap of its unit square with the output pixel's
+// footprint.
+float3 output_linear(int2 o) {
     float2 scale = float2(geometry.xy) / float2(output.xy);
     float2 lo = float2(o) * scale;
     float2 hi = lo + scale;
@@ -121,32 +126,19 @@ float3 area_linear(int2 o) {
     }
     return sum / max(total, 1e-6);
 }
+#endif
 // Linear average (or footprint mix of them) -> the one late clip -> Y'CbCr, encoded once.
 float3 encode_output(float3 linear_rgb) {
     return encode_linear(finish_linear(linear_rgb, flags.y != 0, flags.w));
 }
-// The per-output-pixel value the plane passes combine: the linear area average (current math), or
-// the encoded Y'CbCr of that average (legacy_math: chroma then filters encoded Cb/Cr, as before).
-float3 area_value(int2 o) {
-    float3 v = area_linear(o);
-    [branch] if (legacy_math()) v = encode_linear(v);
-    return v;
-}
-// area_value -> encoded Y'CbCr of one output pixel (the luma pass).
-float3 encode_area_value(float3 v) { return legacy_math() ? v : encode_output(v); }
-#ifdef BALE_STAGED
-// Downscale: tonemap_area_ps has already written area_value(o) of every output pixel at full fp32,
-// so the plane passes read it instead of evaluating the area sum again (luma 1x, chroma 6x).
-// Same clamp as area_linear: an out-of-range neighbour reads the edge pixel, never Load's zero.
-Texture2D<float4> staged : register(t2);
-float3 staged_value(int2 o) {
+// What the luma pass leaves in the intermediate for the chroma pass, per output pixel: its unclipped linear light
+// (legacy_math: the encoded Y'CbCr, as chroma then filters encoded Cb/Cr), as half floats.
+Texture2D<float4> values : register(t2);
+// A neighbour outside the picture reads the edge pixel, never Load's zero.
+float3 value_at(int2 o) {
     o = clamp(o, int2(0,0), int2(output.xy)-1);
-    return staged.Load(int3(o,0)).xyz;
+    return values.Load(int3(o,0)).rgb;
 }
-#define AREA_VALUE staged_value
-#else
-#define AREA_VALUE area_value
-#endif
 // The NV12 plane passes' 8-bit quantisation: rav1g's R2 threshold in the permutation built with BALE_DITHER_R2,
 // the stage's default since 2026-11-26, or the static 8x8 Bayer threshold without it (debug `bayerdither`; gpu.rs
 // picks the blobs at create). A permutation rather than a cbuffer bit: neither dither pays for a branch or for the

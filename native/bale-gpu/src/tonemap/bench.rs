@@ -51,7 +51,7 @@ struct Case {
 /// 4K TV, 1080p HDR10 on a 1080p TV, and 4K SDR downscaled for a 1080p TV.
 const CASES: [Case; 4] = [
     Case {
-        name: "4K PQ -> 1080p (2:1, staged)",
+        name: "4K PQ -> 1080p (2:1)",
         source: (3840, 2160),
         output: (1920, 1080),
         pq: true,
@@ -69,7 +69,7 @@ const CASES: [Case; 4] = [
         pq: true,
     },
     Case {
-        name: "4K SDR -> 1080p (2:1, staged)",
+        name: "4K SDR -> 1080p (2:1)",
         source: (3840, 2160),
         output: (1920, 1080),
         pq: false,
@@ -582,10 +582,10 @@ mod tests {
             },
         ];
         let mut report = String::new();
-        run_on(&device, &cases, 3, 1, "nostaged,bayerdither", &mut report);
+        run_on(&device, &cases, 3, 1, "fixedpeak,bayerdither", &mut report);
         println!("{report}");
         assert!(
-            report.contains("other tonemap-debug words: nostaged\n"),
+            report.contains("other tonemap-debug words: fixedpeak\n"),
             "{report}"
         );
         assert!(!report.contains("FAILS"), "{report}");

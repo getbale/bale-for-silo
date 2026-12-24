@@ -27,8 +27,8 @@ Apply picks the output depth from the output texture's format and the input dept
 texture's format. The owner's rule is that processed video is always output in 10-bit, so the fork
 asks for P010 whenever bit 2 is present (bale.36+). Phase 2 of the bit-depth rule (2026-11-19): on an 8-bit
 SDR display Bale sets `bale_tonemap_output_depth=8` when bit 32 is present (not for AV1), and the fork's
-stage pool and media type become NV12 from the first frame. The create self-test checks NV12 and P010
-output at 1:1 (it never inherits a configured downscale source size).
+stage pool and media type become NV12 from the first frame. The self-test checks the film's own output format
+and path ("Ownership and GPU work" below).
 
 **Bit 64 is retired (2026-11-24, owner).** It let apply read shader-readable d3d11va decoder arrays in
 place instead of copying them; on the console (Bale 0.1.712, 4K HDR HEVC tone map) that saved the 23.9 MiB
@@ -65,7 +65,7 @@ default stage and a `bayerdither` one, Windows CI only).
 Owner (2026-11-26): Bale's stage writes the same 8-bit codes as rav1g's display pass, so that the rav1g
 route and Bale's routes vary less. R2 came in as the debug word `r2dither` so that its cost could be
 measured on the console first; the bench there found none ("Bayer against R2 on the console" below: R2 −
-Bayer on NV12, against the P010 control, about −0.03 ms on the 2:1 staged routes and about 0 at 1:1), and
+Bayer on NV12, against the P010 control, about −0.03 ms on the 2:1 routes and about 0 at 1:1), and
 the owner made R2 the default the same day. `r2dither` is retired; `scripts/bale-debug.sh tonemap-debug
 bayerdither` brings the Bayer threshold back from the next tone-map create (debug builds). Nothing else
 differs between the two: the same value `v` (`16 + 219 Y'` for luma, `128 + 224 C` for chroma, from the one
@@ -89,11 +89,10 @@ R2's 0.05); a 64x64 tile reaches all 256 levels, and a flat area keeps its level
 code at any fraction); and it is the same for every frame, so a still picture stays still.
 
 **How.** `shaders/tonemap_math.hlsli` `r2_threshold` / `quantize_luma_r2` / `quantize_chroma_r2`, chosen
-by a shader permutation, not a cbuffer bit: `build.rs` builds the luma and chroma passes (per-plane and
-staged) again with `BALE_DITHER_R2` (four more ps_5_0 blobs), and `gpu.rs` creates only the stage's own set
-(`PlaneShaders`): the `BALE_DITHER_R2` blobs by default, the Bayer ones (built without it) under
-`bayerdither`. So neither dither pays for a branch or for the other's arithmetic, and the Bayer blobs are
-byte-identical to the ones before R2 came in (checked with fxc). The threshold is written
+by a shader permutation, not a cbuffer bit: `build.rs` builds the luma and chroma passes again with
+`BALE_DITHER_R2`, and `gpu.rs` creates only the stage's own two (`PlaneShaders`): the `BALE_DITHER_R2` blobs
+by default, the Bayer ones (built without it) under `bayerdither`. So neither dither pays for a branch or
+for the other's arithmetic. The threshold is written
 `(((x * R2_X + y * R2_Y) >> 23) | 1) / 512`, the same value as rav1g's `mad(t8, 1/256, 0.5/256)`: fxc split
 that form into a mad and a separate add of 1/512 (two roundings of `v + t`), while the single exact
 product folds into the sum's one rounding, as in rav1g's formula. In DXBC it costs about 6 instructions a
@@ -114,13 +113,13 @@ the 2^32 wrap, for luma, Cb and transposed Cr; the constants derived from g; han
 `r2_reference_rounds_the_encoded_values_like_rav1g` (the default reference's codes equal rav1g's rounding of
 its encoded values, code for code, and `bayerdither`'s equal Bayer's rounding of the same values). WARP
 (Windows CI): `r2_nv12_rounds_like_rav1g_code_for_code` creates the default stage through `bale_tonemap_create`
-(its create self-test then checks the R2 codes) and compares the GPU's NV12 with rav1g's rounding of the
-reference's values (`cpu::reference_encoded`). It is exact for every code of uniform BT.709 SDR frames at 1:1 (quarter
-codes, so `v + t` is at least 1/512 from a step, about six times the largest expected WARP-vs-CPU float
-difference): three frames give every position the cuts 1/4, 1/2 and 3/4 in each plane, over a 128x128
-picture, a 3840-wide and a 2160-tall strip, plus both luma clamps. Downscaled ramps (2:1, 3:2, 2.4:1,
-staged and per-plane) reach every threshold level: exact wherever the value lies more than 1/256 from a
-step, one code at most otherwise. Against a `bayerdither` stage, P010 is bit-identical and NV12 within one
+(its self-test then checks the R2 codes) and compares the GPU's NV12 with rav1g's rounding of the
+reference's values (`cpu::reference_encoded`). On uniform BT.709 SDR frames at 1:1 every luma code is exact (quarter codes,
+so `v + t` is at least 1/512 from a step, about six times the largest expected WARP-vs-CPU float difference),
+and every chroma code but those within 1/32 of a step: three frames give every position the cuts 1/4, 1/2 and 3/4 in each plane, over a 128x128
+picture, a 3840-wide and a 2160-tall strip, plus both luma clamps. Downscaled ramps (2:1, 3:2, 2.4:1)
+reach every threshold level: exact wherever the value lies more than 1/256
+(chroma: 1/32, for the half floats of the intermediate) from a step, one code at most otherwise. Against a `bayerdither` stage, P010 is bit-identical and NV12 within one
 code, each stage's NV12 within tolerance of its own dither's reference; switching a live handle's dither
 gives the other created stage's output. Prints `r2 rounding:` lines.
 
@@ -129,9 +128,9 @@ gives the other created stage's output. Prints `r2 rounding:` lines.
 Owner's choice (2026-11-17), "area downscaling in linear light". Each output pixel averages the
 tone-mapped, display-linear BT.709 RGB of the source pixels its footprint covers, weighted by the
 overlap of each source pixel's unit square, then encodes (inverse BT.1886) and quantizes **once**.
-At 1:1 the footprint is exactly one pixel with weight 1. Output chroma (left-sited) mixes the output
+At 1:1 the output pixel is the source pixel (a build of its own, see "Pass structure"). Output chroma (left-sited) mixes the output
 pixels' linear RGB over a [1 2 1]/4 × [1 1]/2 footprint and encodes that once (below). There is no CPU
-work. `shaders/tonemap_common.hlsli` `area_linear` and `src/tonemap/cpu.rs` `reference_codes` implement
+work. `shaders/tonemap_common.hlsli` `output_linear` and `src/tonemap/cpu.rs` `reference_encoded` implement
 it identically. CPU tests cover validation, uniform pictures and linear-light blending; the WARP test
 compares GPU and CPU at 2:1, 2.4:1 and 3:1.
 
@@ -146,11 +145,10 @@ weights over display-linear light, encoded once. Part 1 moves three cheap points
    Cb/Cr. Now it mixes their linear RGB over the 2-luma-pixel footprint centred on the left-sited
    chroma position (1/4, 1/2, 1/4 across columns 2i−1..2i+1, 1/2, 1/2 over rows 2j, 2j+1), then clips
    and encodes once and keeps `.yz`. Averaging encoded Cb/Cr darkens and desaturates saturated fine
-   detail (red/green texture turns brownish); linear mixing keeps its hue and brightness. The staged
-   intermediate now holds the unclipped linear average (`area_value`), the luma pass encodes it and the
-   chroma pass mixes six of them, so the encode moves rather than multiplies (one extra encode per
-   chroma sample, a quarter of the output pixels). Luma is the same operations on the same value in
-   both paths.
+   detail (red/green texture turns brownish); linear mixing keeps its hue and brightness. The
+   intermediate holds the unclipped linear light, the luma pass encodes it and the chroma pass mixes six
+   of them, so the encode moves rather than multiplies (one extra encode per chroma sample, a quarter of
+   the output pixels).
 2. **Input chroma siting from the stream.** `BaleToneMapFrameInfo.chroma_location` (FFmpeg's
    AVChromaLocation, filled by the fork) now sets where the bilinear chroma upsampling reads: LEFT (1)
    and UNSPECIFIED (0) as before (co-sited horizontally, halfway between rows); CENTER (2) halfway both
@@ -166,7 +164,7 @@ weights over display-linear light, encoded once. Part 1 moves three cheap points
    `finish_linear` clips to 0..1 once per output pixel and once per chroma footprint, just before the
    encode. A sub-black or out-of-gamut pixel thus pulls its neighbourhood's average the way its light
    does instead of counting as 0/1. BT.709 SDR keeps its scale-only, never-clipped pass. The curves
-   clamp their own inputs at 0 and the peak, the scale divides by `max(sig, 1e-6)` and `desaturate`
+   clamp their own inputs at 0 and the peak, the scales divide by `max(sig, 1e-6)` and `desaturate`
    guards its divisions, so negative channels cannot produce NaN (`extended_math_stays_finite_...`).
 
 Expected visual differences: finer saturated colour detail (red/green, coloured text, foliage) stays
@@ -207,14 +205,13 @@ one axis is co-sited, 1 when both are, 16 otherwise. `cpu::cosited_bits` sets it
 full filter runs without the branch's divergence. Same codes either way
 (`cubic_chroma_fast_path_is_exact_and_both_filters_match_the_reference`, WARP).
 
-Cost (per evaluated source pixel; FXC ps_5_0 DXBC of `tonemap_area_ps`: 337 → 511 static instruction
-slots): bilinear read 4 chroma loads and ~50 instructions; the cubic 16 loads and ~110 on the full path,
+Cost as estimated then (per evaluated source pixel; FXC ps_5_0 DXBC of the area pass: 337 → 511 static
+instruction slots): bilinear read 4 chroma loads and ~50 instructions; the cubic 16 loads and ~110 on the full path,
 ~52 (4 loads) with one axis co-sited, ~39 (1 load) with both. Against the ~220-instruction loop
 body (plus its ~15 transcendentals) that is about **+27%** of the per-sample work on the full path,
 **+14%** for left-sited (or unspecified) streams at 2:1 and **+6%** for top-left-sited ones (UHD Blu-ray
 HDR10) at 2:1. Chroma texture reads per output pixel: 4K → 1080p 16 → 40 (left), 25 (top-left), 64
-(center); 4K → 720p (3:1, 9 source pixels per output pixel) 36 → 144; 1:1 (2.5 evaluations per output
-pixel, see "Pass structure") 10 → 40. No new memory. Expected: roughly +0.3–0.6 ms of the stage at 4K →
+(center); 4K → 720p (3:1, 9 source pixels per output pixel) 36 → 144; 1:1 4 → 16. No new memory. Expected: roughly +0.3–0.6 ms of the stage at 4K →
 1080p for left-sited HEVC (if the stage is ~4–4.5 ms as estimated there), and up to +1 ms on the full
 path; more if the area pass turns out texture-bound rather than ALU-bound on the console (11 instead of 5
 loads per source pixel at 2:1 left, 17 on the full path). Not measured on the console yet. Limits it is
@@ -228,52 +225,61 @@ that budget.
 `cubic_chroma_is_exact_on_curves_and_clamped_at_sharp_edges`,
 `reference_upsamples_chroma_with_catmull_rom_unless_bilinear_chroma`); WARP: both filters against the
 reference at 1:1, 2:1, 4:1 and 2.4:1/3:1, every siting class, P010/NV12 in and out, the fast-path
-identity and `cubic chroma:` lines counting the codes the cubic changes; the staged-identity test and
-the create self-test run the cubic.
+identity and `cubic chroma:` lines counting the codes the cubic changes; the wide-noise test and the
+self-test run the cubic.
 
-### Pass structure: each output pixel once (2026-11-22)
+### Pass structure: each output pixel once (2026-11-22, at every size since 2026-12-23)
 
-`output_pixel(o)` is the expensive part: for every covered source pixel a full `sample_linear` (input
-chroma, bilinear then and Catmull-Rom since 2026-11-24; decode, tone curve, gamut; several `pow` per
-channel). Before, both plane passes evaluated it
-from scratch: luma once per output pixel and chroma six times per chroma sample (the [1 2 1] × [1 1]
-taps), so 4K → 1080p cost 4 × 2.07 M (luma) + 24 × 0.52 M (chroma) = **20.7 M** `sample_linear` for
-8.3 M source pixels. On the console that was ~10 ms of GPU per 4K60 frame and made 4K60 AV1 GPU-bound
-at ~48 fps (stage off: 57.5 fps).
+The light of one output pixel is the expensive part: for every covered source pixel a full `sample_linear`
+(input chroma, decode, tone curve, gamut; several `pow` per channel). At first both planes evaluated it for
+themselves: luma once per output pixel and chroma six times per chroma sample (the [1 2 1] × [1 1] taps), 2.5
+evaluations per output pixel. Now the stage runs two passes at every size:
 
-When the output is smaller than the visible source the stage now runs three passes:
+1. **Luma** (`tonemap_luma_ps`) evaluates each output pixel once. It writes the luma code straight to the
+   output's plane, from the exact fp32 value, and the unclipped linear light (`gammachroma`: its encoded
+   Y'CbCr) to a second render target, an intermediate as large as the output.
+2. **Chroma** (`tonemap_chroma_ps`) reads six neighbours from the intermediate, mixes them, clips and encodes
+   the mix. A neighbour outside the picture is the edge pixel, never `Load`'s zero.
 
-1. `tonemap_area_ps` writes `area_value(o)` for every output pixel into an output-sized
-   `R32G32B32A32_FLOAT` intermediate: exact fp32, nothing rounded. Since part 1 above that is the
-   unclipped linear average (`gammachroma`: its encoded Y'CbCr, as before).
-2. The luma pass (`tonemap_luma_ps` built with `BALE_STAGED`) loads it once, clips and encodes.
-3. The chroma pass (`tonemap_chroma_ps` with `BALE_STAGED`) loads the same six neighbours with the
-   same weights and summation order, then clips and encodes the mix; `staged_value` clamps the
-   neighbour exactly like `area_linear`'s own `o = clamp(...)` (edge pixel, never `Load`'s zero).
+From 2026-11-22 to 2026-12-23 a downscale had three passes (light into a full-float intermediate, then each
+plane from it), and an output as large as the source kept the old two, because a full-float 4K intermediate
+takes 127 MiB. Four things changed on 2026-12-23, all measured with GPU timestamps on the Series X (HDR10 to
+NV12, `tonemap-bench`):
 
-Dithering and quantization are unchanged. 4K → 1080p now costs **8.3 M** `sample_linear` (one per
-source pixel, −60%); 3:1 (4K → 720p) the same; 1.5:1 (1080p → 720p) 3.7 M instead of 9.2 M. The price is
-one write and about one read of the intermediate per frame (~33 MB each at 1080p, the chroma pass's
-overlapping loads mostly hit the cache). Expected: the stage's ~10 ms at 4K → 1080p falls to roughly
-4–4.5 ms (ALU share scaled by 0.4, plus well under 1 ms of traffic); still above the ~2 ms budget, so
-cheaper per-sample math is the next step. Not measured on the console yet.
+| GPU time per frame | 4K at 4K | 1080p at 1080p | 4K on a 1080p display |
+|---|---|---|---|
+| before | 26.9 ms | 6.8 ms | 8.3 ms |
+| each pixel evaluated once at 1:1 too | 11.2 ms | 3.0 ms | 8.3 ms |
+| and luma written by the first pass | 9.9 ms | 2.6 ms | 7.9 ms |
+| and the curve's constants computed once per stream | 9.2 ms | 2.4 ms | 6.5 ms |
+| and 8 instead of 16 bytes per pixel in the intermediate | 6.3 ms | 1.7 ms | 5.9 ms |
 
-At 1:1 the old two-pass path stays: each output pixel is already evaluated once by luma, and chroma's
-six taps reuse no work, but a 4K fp32 intermediate would cost ~127 MiB.
+- **1:1 has its own build** (`BALE_ONE_TO_ONE`): the pixel itself instead of an area average with a footprint
+  of one pixel. The average's bounds come from `width / width` as a GPU divides it, which isn't exactly 1, so on
+  a wide picture the footprint took in slivers of the neighbours: up to four samples per pixel instead of one,
+  and codes up to 7 off the reference at 4K (3.6 % of a noise picture's samples; no test saw it, because WARP
+  divides exactly).
+- **The tone curve's constants** (`cpu::curve_constants`, cbuffer `tone_curve`): the source peak's PQ signal, the
+  knee and the target don't change within a stream, yet every pixel computed them, a PQ encode each. The pixel's
+  own PQ signal is known too, since a PQ source is decoded from it. Below the knee the curve is now one constant
+  factor; only brighter pixels evaluate the Hermite piece and one PQ decode. HLG still encodes its light once.
+- **The intermediate** holds half floats (`R16G16B16A16_FLOAT`). They move an ordinary chroma value by up to 1/32
+  of a code, far less than the dither spreads it, so a few chroma samples in a hundred take the neighbouring code;
+  luma never goes through them. Finer floats packed into the same 8 bytes were measured too and cost more: three of
+  21 bits in `R32G32_UINT` 8.2 ms at 4K, in `R16G16B16A16_UINT` 6.8 ms.
+- **Only the picture's own colour mode is worked out**: PQ, HLG and SDR are uniform branches (`[branch]`) in
+  `source_decode`. As plain conditional assignments FXC flattened them, and every pixel paid for all three.
 
-Intermediate memory (ledger category 1, created with the stage and released with it; only when
-downscaling): 1920×1080 31.6 MiB, 1280×720 14.1 MiB (a 4K output from an 8K source would be 126.6 MiB).
-It fits the measured limits (app 3328 MiB, DXGI budget 2857 MiB; the rest of Bale holds ~0.15 GB on the
-GPU at a 1080p display).
+Dithering and quantisation are unchanged.
 
-Identity: the WARP test `staged_downscale_matches_the_per_plane_path` renders PQ, BT.709 SDR and HLG
-frames (P010 and NV12 input, NV12 and P010 output) at 3840×2160 → 1920×1080, 3840×2160 → 1280×720 and
-1920×1080 → 1280×720 through both paths on one handle and prints `staged identity:` lines with the
-count of differing codes and the largest difference (target 0; fxc may compile `area_linear`
-differently in the area shader than inside the plane shaders, so at most one code is allowed), for the
-current math and for `gammachroma`. `method luma:` lines count the luma codes the current math changes
-against `gammachroma` (asserted 0 for BT.709 SDR). The per-plane path stays available on the console as
-the debug switch `nostaged`.
+Intermediate memory (ledger category 1, created with the stage and released with it): 3840×2160 63.3 MiB,
+1920×1080 15.8 MiB, 1280×720 7.0 MiB. An output as large as the source had none before 2026-12-23; a downscale
+took twice this. It fits the measured limits (app 3328 MiB, DXGI budget 2857 MiB).
+
+Tests: `wide_noise_matches_the_reference_at_every_ratio` compares pseudo-random pictures up to 3840 wide with
+the CPU reference (at most one code, in fewer than 1 % of the samples; about one chroma sample in a million
+may be two codes away) at 1:1, 2:1, 3:1 and 3:2, for PQ, HLG, SDR and `gammachroma`;
+`curve_factors_from_constants_are_the_curves` checks the constants on the CPU.
 
 ## BT.709 SDR scale-only pass
 
@@ -288,10 +294,19 @@ BT.2020 SDR keeps its gamut conversion and clip.
 
 Create on the decode thread with the MF D3D11 device while holding its multithread protection.
 Serialize create/apply/destroy and keep textures unmapped and available for all queued work.
-Create retains the device and runs a fixed 16×8 PQ self-test containing black, 100/203/1000/4000
-nits and saturated source colours. It checks both input ranges and direct/copy input paths
-against the Rust reference, with a tolerance of three NV12 codes (twelve P010 codes). A mismatch returns
-`BALE_TONEMAP_E_SELFTEST` (`0x8004BA01`, FACILITY_ITF) and a null handle.
+Create retains the device. The first apply for an output format runs a PQ self-test to a 16×8 picture
+containing black, 100/203/1000/4000 nits and saturated source colours. It takes the film's own path (from a
+32×16 source when the stage downscales, else 1:1, and only to the film's output format) and checks both input
+ranges and direct/copy input paths against the Rust reference, with a tolerance of three NV12 codes (twelve
+P010 codes). A mismatch returns `BALE_TONEMAP_E_SELFTEST` (`0x8004BA01`, FACILITY_ITF), before anything is
+drawn to the caller's output. A failing apply ends the stream as a failing create does, so Bale falls back the
+same way.
+
+Until 2026-12-23 create ran the self-test, always at 1:1 and to both output formats. The console's driver
+compiles a shader when it is first drawn with, and the 1:1 shaders of that time took it 3 s (the chroma pass
+with its six unrolled evaluations alone 1.4 s, twice), although a film larger than the display never uses
+them: the first such film after Bale's start waited for them, later ones didn't (the driver keeps its compiled
+shaders while the app runs). Now a stage compiles its own two, 0.2 s in all.
 
 Apply takes the caller's immediate context and a P010 (or, with INPUT_NV12, NV12) array subresource,
 reads only the visible source extent, and writes a caller-owned, exactly output-sized NV12 or P010
@@ -473,10 +488,9 @@ upscalers (Jinc, vendor Super Resolution); 1080p to 4K stays with the console's 
 - `scripts/bale-debug.sh tonemap-churn [N] [control]` runs bale_gpu's tone map alone N times on a
   fresh hardware device (create, five 4K applies, destroy; no MF or FFmpeg). It ran 40/40 on
   2026-11-17 and isolated the crash from bale_gpu.
-- `scripts/bale-debug.sh tonemap-debug [noselftest,nostate,nostaged,gammachroma,fixedpeak,bilinearchroma,bayerdither]`
-  skips the create self-test, replaces the private ID3DDeviceContextState swap with explicit save/restore
-  of what the draw touches, (`nostaged`) skips the downscale intermediate so each plane pass evaluates the
-  area sum itself (the pre-2026-11-22 path, for GPU-cost A/B), (`gammachroma`) runs the pre-2026-11-22
+- `scripts/bale-debug.sh tonemap-debug [noselftest,nostate,gammachroma,fixedpeak,bilinearchroma,bayerdither]`
+  skips the self-test, replaces the private ID3DDeviceContextState swap with explicit save/restore
+  of what the draw touches, (`gammachroma`) runs the pre-2026-11-22
   math: encoded chroma filter, left input siting, per-pixel clip (quality/cost A/B; the self-test checks
   that math), (`fixedpeak`) tone-maps PQ from the config peak (1000 nits) instead of the stream's MaxCLL /
   mastering metadata (the pre-2026-11-24 peak; the Tone-map peak row then says `debug fixedpeak`),
@@ -484,8 +498,9 @@ upscalers (Jinc, vendor Super Resolution); 1080p to 4K stays with the console's 
   filter, quality/cost A/B), or (`bayerdither`, 2026-11-26) dithers NV12 output with the static 8x8 Bayer
   threshold instead of rav1g's R2, the default since 2026-11-26 ("rav1g's R2 threshold" above; P010
   unchanged; the self-test checks the Bayer codes; rav1g's display pass has no Bayer, its NV12 stays R2).
-  `r2dither`, the word that chose R2 before it became the default, is retired: the app and the script refuse
-  it. Words combine (`gammachroma,bilinearchroma,fixedpeak,nostaged,bayerdither` is the fully old stage).
+  `r2dither`, the word that chose R2 before it became the default, and `nostaged` (each plane evaluating the
+  source for itself, gone since 2026-12-23) are retired: the app and the script refuse them. Words combine
+  (`gammachroma,bilinearchroma,fixedpeak,bayerdither` is all of the old math).
   Each applies from the next tone-map create, and stays set until cleared (`tonemap-debug` with no words) or
   the app restarts.
 - `bale-debug.sh mem` reports `D3D11 devices: watched N destroyed M alive K`: each engine device
@@ -552,7 +567,7 @@ Reset sets peak=current, preserving residency, history and underflow counters.
 | ID | Component |
 |---|---|
 | 0 | Unassigned |
-| 1 | bale_gpu tone map: constants, scratch, downscale intermediate, self-test textures, churn probe |
+| 1 | bale_gpu tone map: constants, scratch, the intermediate between its passes, self-test textures, churn probe |
 | 2 | bale_gpu film grain: GPU buffers/textures and probes |
 | 3 | bale_gpu subtitle overlay: swap-chain buffers (including resize), atlas, bitmap/staging textures, buffers |
 | 4 | bale_gpu engine target/staging textures (`engine.rs`) |
@@ -813,7 +828,7 @@ waits.
 thread cannot read while apply holds the device lock, on an idle GPU those boundaries would complete before the
 first read and time the CPU's recording rather than the passes. The ABI's `avg_ms` / `max_ms` slots now hold
 total, end resolution, 0, 0 (they were total, input copy, luma, chroma), and `disjoint` is always 0. For a pass's
-cost, compare totals against an A/B switch (`tonemap-debug nostaged`, `bilinearchroma`, ...).
+cost, compare totals against an A/B switch (`tonemap-debug bilinearchroma`, ...).
 
 **Console check (2026-11-24, 0.1.764, overlay on, not idle-state):** no crash on 4K HEVC HDR10 60 Mbps
 (local clip, 0 missed over 2+ min), a 4K HEVC HDR film (1 missed) and 4K AV1 on rav1g with Bale's stage
@@ -874,7 +889,7 @@ real GPU time.
 
 **Result (2026-11-26, Series X, Bale 0.1.795, three runs of `tonemap-bench 240`, i.e. 240 timed applies
 per arm):** R2 − Bayer on NV12, minus the P010 control's R2 − Bayer (P010 never dithers, so that is the
-noise), was about −0.03 ms on the 2:1 staged routes (4K PQ → 1080p, 4K SDR → 1080p) and about 0 at 1:1
+noise), was about −0.03 ms on the 2:1 routes (4K PQ → 1080p, 4K SDR → 1080p) and about 0 at 1:1
 (4K PQ, 1080p PQ). R2 costs nothing measurable, so the owner made it the stage's default that day ("rav1g's R2
 threshold" above). The bench still compares the two, Bayer through `bayerdither` and R2 as the default, with
 the same stages, arms and report, so later runs read like this one.
@@ -895,7 +910,7 @@ Media Foundation's device, whose video decode/process command lists they also co
 not timestamps" above); this device has none. For each route that writes dithered NV12 on an 8-bit SDR
 display (4K PQ to 1080p, 4K PQ 1:1, 1080p PQ 1:1, 4K BT.709 SDR to 1080p; PQ from the self-test's
 saturated 2x2 blocks, SDR a ramp), it creates a Bayer stage (`bayerdither`) and an R2 stage (the default),
-both with the other `tonemap-debug` words as set, so `nostaged` or `bilinearchroma` can be benched too (the
+both with the other `tonemap-debug` words as set, so `bilinearchroma` can be benched too (the
 bench sets the dither word itself), and applies the same frame in turn:
 NV12 Bayer and NV12 R2 interleaved apply by apply (drift hits both alike), then P010 Bayer and P010 R2 the
 same way (each stage's constants stay put within a phase), each apply flushed and waited for (the stage
@@ -904,7 +919,7 @@ passes, without the input copy of the decoder route. P010 never dithers, so its 
 the measurement's own noise. A header line, then two lines per route (the format):
 
 ```text
-  4K PQ -> 1080p (2:1, staged): NV12 Bayer m.mmm ms (p95 p.ppp, min n.nnn); NV12 R2 ...; P010 Bayer ...; P010 R2 ...;
+  4K PQ -> 1080p (2:1): NV12 Bayer m.mmm ms (p95 p.ppp, min n.nnn); NV12 R2 ...; P010 Bayer ...; P010 R2 ...;
     R2 - Bayer (medians): NV12 +d.ddd ms; P010 +d.ddd ms (no dither: the noise); 0 disjoint; w ms wall
 ```
 
@@ -912,7 +927,7 @@ The app logs each line (`debug: ...`). Read the NV12 difference against the P010
 second run; a difference inside them is no difference. Take it in the idle state like every reading (no
 controller or keyboard input for 15+ s before; debug-server calls are not input), the same for every run.
 About 1000 applies at the default, a few seconds; at most about 100 MiB per route (the 4K P010 input,
-both outputs, two staged intermediates at 1080p), released after each route.
+both outputs, two intermediates), released after each route.
 
 **2. In playback** (the same A/B through the real route, to confirm nothing else moves). The
 `stage-timing` build measures the stage whichever dither it runs (the R2 permutation is the same draws

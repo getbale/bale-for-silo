@@ -369,7 +369,7 @@ pub(super) struct Timing {
     report: Report,
 }
 impl Timing {
-    /// Called after the create self-test. Disabled instances stay latched; never retry per frame.
+    /// Called at the end of the stage's create; the self-test's draws aren't timed. Disabled instances stay latched; never retry per frame.
     pub fn create(device: &ID3D11Device) -> Option<Self> {
         let stats = timing::start()?;
         let mut timing = Self {
