@@ -14,7 +14,7 @@ internal sealed class ServerDiscoveryProbeReference : IDisposable
     public ServerDiscoveryProbeReference(Uri server)
     {
         _address = new Uri(ServerAddress.ToBaseUrl(server) + "/api/v2/system/info");
-        _http = new HttpClient(new SameServerRedirectHandler(new RustHttpHandler())) { Timeout = TimeSpan.FromSeconds(6) };
+        _http = new HttpClient(new SameServerRedirectHandler(new DotNetTransport())) { Timeout = TimeSpan.FromSeconds(6) };
         _http.DefaultRequestHeaders.CacheControl = new CacheControlHeaderValue { NoCache = true, NoStore = true };
         _http.DefaultRequestHeaders.Accept.ParseAdd("application/json");
     }

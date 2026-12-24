@@ -183,7 +183,7 @@ internal sealed class SiloClientReference : IDisposable
             // The account-level picker list does not check the acting profile. The libraries route
             // uses the viewer gate, which rejects a deleted profile or stale PIN proof.
             var libraries = await _client.Api.Api.V2.User.Libraries.GetAsync(config =>
-                config.Options.Add(new ProfileRequestOption(_id, _proof, CanReopen)), cancellationToken).ConfigureAwait(false);
+                config.Options.Add(new ActingProfileOption(new(_id, _proof, CanReopen))), cancellationToken).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
             return _verified = libraries is not null && CanReopen();
         }

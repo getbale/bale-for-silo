@@ -1,6 +1,6 @@
 //! The connection speed test's download: one GET on the same connections as the video, its bytes counted by
-//! `SpeedMeter` as they arrive and dropped. `PlaybackClient.RunSpeedTestAsync` asks for it with a request's
-//! `speed_test` and reads the report from the answer's body.
+//! `SpeedMeter` as they arrive and dropped. A request's `speed_test` asks for it (playback_calls/connection.rs), and the
+//! report is the answer's body.
 
 use std::io::Read;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use crate::http_request::{self, Failure, Request, Response};
 use crate::meters::{SpeedMeter, SpeedResult};
 
-#[derive(Clone, Copy, serde::Deserialize)]
+#[derive(Clone, Copy)]
 pub(crate) struct SpeedTest {
     pub quick: bool,
     pub target_kbps: Option<i32>,
@@ -61,7 +61,6 @@ pub(crate) fn run(request: Request, cancel: &AtomicBool) -> Result<Response, Fai
     let answer = |body| {
         Ok(Response {
             status,
-            version: 11,
             headers,
             body,
             truncated: false,
@@ -196,18 +195,23 @@ fn report(meter: &SpeedMeter, result: Option<SpeedResult>) -> Result<Vec<u8>, Fa
 mod tests {
     use super::*;
     use crate::test_http::{Reply, TestServer};
-    use serde_json::{Value, json};
+    use serde_json::Value;
 
-    /// Asked for as C# asks for it.
     fn test(url: &str, quick: bool, target_kbps: Option<i32>, first_byte_ms: u64) -> Request {
-        serde_json::from_value(json!({
-            "method": "GET", "url": url, "headers": [["Accept-Encoding", "identity"]],
-            "timeout_ms": 1, "max_body": 1, "truncate": false,
-            "speed_test": {
-                "quick": quick, "target_kbps": target_kbps, "first_byte_ms": first_byte_ms,
-            },
-        }))
-        .unwrap()
+        Request {
+            method: "GET".into(),
+            url: url.into(),
+            headers: vec![("Accept-Encoding".into(), "identity".into())],
+            timeout_ms: 1,
+            max_body: 1,
+            truncate: false,
+            speed_test: Some(SpeedTest {
+                quick,
+                target_kbps,
+                first_byte_ms,
+            }),
+            once: false,
+        }
     }
 
     fn quick(server: &TestServer) -> Result<Response, Failure> {

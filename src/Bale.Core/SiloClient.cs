@@ -1,6 +1,5 @@
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
-using Bale.Core.Api;
 using Bale.Core.Auth;
 using Bale.Core.Connection;
 using Bale.Core.Detail;
@@ -10,15 +9,14 @@ using Bale.Core.Profiles;
 namespace Bale.Core;
 
 /// <summary>
-/// One Silo server plus the signed-in session on it. Requests made through <see cref="Api"/>
-/// carry the current access token and acting profile automatically.
+/// One Silo server plus the signed-in session on it. Rust sends the requests (<see cref="Native.BaleCoreApi"/>); they carry
+/// the current access token and acting profile automatically.
 /// </summary>
 public sealed partial class SiloClient : IDisposable
 {
     /// <summary>Renew the access token this long before it expires.</summary>
     private static readonly TimeSpan RefreshMargin = TimeSpan.FromMinutes(2);
 
-    private readonly SiloConnection _connection;
     private readonly Native.BaleCoreApi _native;
     /// <summary>The same server without the login: for what this device asks, such as the login's renewal.</summary>
     private readonly Native.BaleCoreApi _device;
@@ -32,13 +30,13 @@ public sealed partial class SiloClient : IDisposable
     private long _playbackProfileGeneration;
 
     /// <param name="onSessionExpired">Finish root sign-in navigation before failed requests reach page error handlers.</param>
-    public SiloClient(Uri server, ClientIdentity identity, HttpMessageHandler? transport = null, TimeProvider? time = null,
-        Func<SiloClient, Task>? onSessionExpired = null, int detailBackdropWidth = 1920)
+    public SiloClient(Uri server, ClientIdentity identity, TimeProvider? time = null, Func<SiloClient, Task>? onSessionExpired = null,
+        int detailBackdropWidth = 1920)
     {
+        Server = server;
         _time = time ?? TimeProvider.System;
         _identity = identity;
         _onSessionExpired = onSessionExpired;
-        _connection = new SiloConnection(server, identity, CurrentCredentialsAsync, transport, RefreshRejectedCredentialsAsync);
         _native = new Native.BaleCoreApi(ServerAddress.ToBaseUrl(server),
             (profile, rejected, cancellationToken) => CaptureHeadersAsync(server, profile, rejected, cancellationToken));
         _device = new Native.BaleCoreApi(ServerAddress.ToBaseUrl(server), SiloRequestHeaders.All(identity));
@@ -64,9 +62,7 @@ public sealed partial class SiloClient : IDisposable
         });
     }
 
-    public Uri Server => _connection.Server;
-
-    public SiloApiClient Api => _connection.Api;
+    public Uri Server { get; }
 
     public DeviceLoginFlow DeviceLogin { get; }
 
@@ -364,7 +360,6 @@ public sealed partial class SiloClient : IDisposable
         Profiles.Management.End();
         _native.Dispose();
         _device.Dispose();
-        _connection.Dispose();
         _refreshLock.Dispose();
     }
 
@@ -378,8 +373,8 @@ public sealed partial class SiloClient : IDisposable
 
     /// <summary>
     /// The headers this client would send to <paramref name="uri"/> for <paramref name="profile"/> (null: the
-    /// acting one): the Silo client headers, bearer token and profile proof, by the rules of
-    /// <see cref="SiloRequestHandler"/>, without sending anything. For the requests Rust sends. Credentials.
+    /// acting one): the Silo client headers, bearer token and profile proof (<see cref="SiloRequestHeaders"/>), without
+    /// sending anything. Credentials.
     /// <paramref name="rejectedAccessToken"/>, the bearer a 401 rejected, first refreshes the session
     /// unless another request already rotated that token.
     /// </summary>
@@ -390,13 +385,13 @@ public sealed partial class SiloClient : IDisposable
         RequestCredentials? credentials = null;
         if (rejectedAccessToken is not null)
         {
-            // A 401 on the Rust transport: the same refresh-once rule as SiloRequestHandler.
+            // A 401: the session is refreshed once, whatever request found out.
             credentials = await RefreshRejectedCredentialsAsync(rejectedAccessToken, cancellationToken).ConfigureAwait(false);
         }
         else
         {
             profile?.CheckCurrent();
-            if (!SiloRequestHandler.IsAnonymousAuth(uri)) credentials = await CurrentCredentialsAsync(cancellationToken).ConfigureAwait(false);
+            if (!SiloRequestHeaders.IsAnonymousAuth(uri)) credentials = await CurrentCredentialsAsync(cancellationToken).ConfigureAwait(false);
         }
         if (credentials is not { AccessToken.Length: > 0 }) return SiloRequestHeaders.All(_identity);
         profile?.CheckCurrent();

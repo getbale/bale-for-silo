@@ -26,13 +26,13 @@ pub enum Repeat {
 }
 
 impl Rules {
-    /// As the C# client sends everything.
+    /// As the generated C# client sent everything.
     pub const USUAL: Rules = Rules {
         // HttpClient's own limit.
         limit: Duration::from_secs(100),
         repeat: Repeat::WhenLostOrBusy,
         redirects: true,
-        // `RustHttpHandler.MaxBodyBytes`.
+        // Far more than any good answer has.
         max_answer: 64 * 1024 * 1024,
         cut: false,
     };

@@ -1,7 +1,7 @@
 //! Redirects for requests that carry the app's headers. ureq drops only Authorization and Cookie when it follows
 //! one, so the profile token and the device details reached whatever host a redirect named. Here a redirect on the
 //! same server keeps every header, and one that leaves it (a Silo media node with its token in the URL, or a login
-//! page in front of the server) keeps none. The C# transport does the same (SameServerRedirectHandler.cs).
+//! page in front of the server) keeps none. The API's requests follow theirs by the same rules (`Api::follow`).
 
 use crate::hls::split_url;
 use crate::http::Pool;

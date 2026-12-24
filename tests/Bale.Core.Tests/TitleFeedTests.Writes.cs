@@ -30,7 +30,7 @@ public sealed partial class TitleFeedTests
         async Task SameAsync(Func<SiloApiClient, Task> today, Func<DetailFeed, Task> now)
         {
             var before = server.Requests.Length;
-            await SameCallAsync(server, old, client, c => Done(today(c.Api)), c => Done(now(c.Detail)));
+            await SameCallAsync(server, old, client, c => Done(today(GeneratedClient.Of(c))), c => Done(now(c.Detail)));
             // .NET escapes more characters of a body, so only that there is one can be compared.
             var sent = server.Requests[before..].Select(request => (request.Headers.GetValueOrDefault("Content-Type"),
                 request.Body.Length > 0 ? "some" : request.Headers.GetValueOrDefault("Content-Length"))).ToArray();
@@ -96,8 +96,8 @@ public sealed partial class TitleFeedTests
         {
             foreach (var id in Ids)
             {
-                var favorite = await SameCallAsync(_ => (status, json), client => MaybeAsync(TitleWritesReference.IsFavoriteAsync(client.Api, id)),
-                    client => MaybeAsync(client.Detail.IsFavoriteAsync(id)));
+                var favorite = await SameCallAsync(_ => (status, json),
+                    client => MaybeAsync(TitleWritesReference.IsFavoriteAsync(GeneratedClient.Of(client), id)), client => MaybeAsync(client.Detail.IsFavoriteAsync(id)));
                 Assert.Equal(expected, favorite);
             }
         }

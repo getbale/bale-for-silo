@@ -24,7 +24,7 @@ internal sealed partial class TitleLoaderReference(SiloApiClient api, BrowseFeed
     private const int PhotoWidth = 200;
     private const int StillWidth = 360;
 
-    public static TitleLoaderReference Of(SiloClient client) => new(client.Api, client.Browse);
+    public static TitleLoaderReference Of(SiloClient client) => new(GeneratedClient.Of(client), client.Browse);
 
     public async Task<ItemDetail> LoadAsync(string contentId, CancellationToken cancellationToken = default) =>
         (await PageAsync(contentId, cancellationToken).ConfigureAwait(false)).Title;

@@ -129,7 +129,8 @@ public class MarkerTimelineTests
     /// <summary>What the player gets when the server answers its read with this.</summary>
     private static async Task<MarkerTimeline> MarkersAsync(string json)
     {
-        using var client = PlaybackTestSupport.Create(new StubHandler().Enqueue(json));
+        using var server = new HandlerServer(new StubHandler().Enqueue(json));
+        using var client = PlaybackTestSupport.Create(server);
         return await client.Playback.FileMarkersAsync("7");
     }
 }
@@ -144,7 +145,8 @@ public class FileMarkersReadTests
             {"file_id":"42","intro":{},"credits":{},"recap":{},"preview":{},
              "marker_segments":[{"kind":"intro","start_seconds":12,"end_seconds":70}]}
             """);
-        using var client = PlaybackTestSupport.Create(stub);
+        using var server = new HandlerServer(stub);
+        using var client = PlaybackTestSupport.Create(server);
         var markers = await client.Playback.FileMarkersAsync("42");
         Assert.Equal(new MarkerRange(12, 70), markers.Active(MarkerKind.Intro, 20));
         var request = Assert.Single(stub.Requests);
@@ -157,7 +159,8 @@ public class FileMarkersReadTests
     public async Task AFailedReadThrowsSoThePlayerKeepsTheDetailMarkers()
     {
         var stub = new StubHandler().Enqueue(System.Net.HttpStatusCode.NotFound, """{"status":404,"title":"Not Found"}""");
-        using var client = PlaybackTestSupport.Create(stub);
+        using var server = new HandlerServer(stub);
+        using var client = PlaybackTestSupport.Create(server);
         await Assert.ThrowsAnyAsync<Exception>(() => client.Playback.FileMarkersAsync("42"));
         await Assert.ThrowsAsync<ArgumentException>(() => client.Playback.FileMarkersAsync(" "));
     }

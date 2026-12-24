@@ -43,7 +43,7 @@ public sealed class HomeSectionsFeedTests
         "zany_extras", "Zany_Extras", "apples", "\u00c4pples", "zebras", "_", "",
     ];
 
-    private static HomeSectionsFeedReference Today(SiloClient client) => new(client.Api, client.Grids);
+    private static HomeSectionsFeedReference Today(SiloClient client) => new(GeneratedClient.Of(client), client.Grids);
 
     private static async Task<bool> Done(Task write)
     {

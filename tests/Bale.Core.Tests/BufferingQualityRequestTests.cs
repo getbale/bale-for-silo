@@ -91,7 +91,8 @@ public sealed class BufferingQualityRequestTests
     public async Task ALoweringReachesTheWireWithItsEvidence(BufferingQualityMode mode)
     {
         var stub = new StubHandler().Enqueue(SpeedCapabilities).Enqueue(HttpStatusCode.Created, Decision).Enqueue(Decision);
-        using var client = Create(stub);
+        using var server = new HandlerServer(stub);
+        using var client = Create(server);
         client.Settings.StoreBufferingQuality(new(mode, Supported: true));
         var start = Start();
         await client.Playback.StartAsync(start, new Installation());
@@ -114,7 +115,8 @@ public sealed class BufferingQualityRequestTests
         // silo-server f503d7e: the server plans under an estimate with no source and learns no limit from it. Here the
         // reading was gone when the request was built (silo-android 878c972c4).
         var stub = new StubHandler().Enqueue(SpeedCapabilities).Enqueue(HttpStatusCode.Created, Decision).Enqueue(Decision);
-        using var client = Create(stub);
+        using var server = new HandlerServer(stub);
+        using var client = Create(server);
         client.Settings.StoreBufferingQuality(new(BufferingQualityMode.Always, Supported: true));
         var start = Start();
         await client.Playback.StartAsync(start, new Installation());
@@ -133,7 +135,8 @@ public sealed class BufferingQualityRequestTests
     public async Task RestoreQualitySendsClearAndNoEstimate()
     {
         var stub = new StubHandler().Enqueue(SpeedCapabilities).Enqueue(HttpStatusCode.Created, Decision).Enqueue(Decision);
-        using var client = Create(stub);
+        using var server = new HandlerServer(stub);
+        using var client = Create(server);
         client.Settings.StoreBufferingQuality(new(BufferingQualityMode.Always, Supported: true));
         var start = Start();
         await client.Playback.StartAsync(start, new Installation());
@@ -152,7 +155,8 @@ public sealed class BufferingQualityRequestTests
     {
         // A metered link leaves buffering_quality_v1 out of the start, so its replans may not name the new fields.
         var stub = new StubHandler().Enqueue(SpeedCapabilities).Enqueue(HttpStatusCode.Created, Decision).Enqueue(Decision);
-        using var client = Create(stub);
+        using var server = new HandlerServer(stub);
+        using var client = Create(server);
         client.Playback.Speed.Metered = true;
         var start = Start();
         await client.Playback.StartAsync(start, new Installation());
@@ -406,7 +410,8 @@ public sealed class BufferingQualityRequestTests
     public async Task TheRouteEventPostsToTheRouteEventsEndpoint()
     {
         var stub = new StubHandler().Enqueue(HttpStatusCode.Accepted, """{"event_id":"event-1","outcome":"accepted"}""");
-        using var client = Create(stub);
+        using var server = new HandlerServer(stub);
+        using var client = Create(server);
         var routeEvent = PlaybackRouteEvents.ForPlanSummary(Summary, Context(PlaybackProtocol.PlanSummaryFeature), "installation", "event-1")!;
         Assert.True(await client.Playback.ReportRouteEventAsync(routeEvent));
         Assert.Equal(HttpMethod.Post, stub.Requests[0].Method);
@@ -414,7 +419,8 @@ public sealed class BufferingQualityRequestTests
         Assert.Equal("event-1", JsonDocument.Parse(stub.RequestBodies[0]!).RootElement.GetProperty("event_id").GetString());
 
         var refused = new StubHandler().Enqueue(HttpStatusCode.TooManyRequests, """{"title":"slow down"}""");
-        using var other = Create(refused);
+        using var otherServer = new HandlerServer(refused);
+        using var other = Create(otherServer);
         Assert.False(await other.Playback.ReportRouteEventAsync(routeEvent));
     }
 }
@@ -464,7 +470,8 @@ public sealed class BufferingQualityPlansTests
              "bandwidth_probe_url":"/api/v2/playback/bandwidth-probe","bandwidth_probe_max_age_seconds":604800}
             """;
         var stub = new StubHandler().Enqueue(capabilities).Enqueue(System.Net.HttpStatusCode.Created, PlaybackTestSupport.Decision);
-        using var client = PlaybackTestSupport.Create(stub);
+        using var server = new HandlerServer(stub);
+        using var client = PlaybackTestSupport.Create(server);
         var start = PlaybackTestSupport.Start();
         await client.Playback.StartAsync(start, new PlaybackTestSupport.Installation());
         Assert.True(client.Playback.Negotiated(start.PlaybackAttemptId, ConnectionSpeed.BufferingQualityFeature));

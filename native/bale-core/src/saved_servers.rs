@@ -198,7 +198,7 @@ pub fn try_parse_server_address(input: Option<&str>) -> Option<String> {
     Some(out)
 }
 
-/// The Kiota base URL form: no trailing slash.
+/// The form that every request's address begins with: no trailing slash.
 pub fn to_base_url(url: &str) -> String {
     url.trim_end_matches('/').to_owned()
 }

@@ -1,5 +1,6 @@
 // The C# original of the player's server calls on the generated client, before they moved to native/bale-core/src/playback_calls.rs
 // (docs/rust-port.md, "Page data", step 5e1), for differential tests only. Without what asks the server nothing.
+using System.Diagnostics;
 using System.Globalization;
 using System.Net;
 using System.Text.Json;
@@ -41,7 +42,7 @@ internal sealed class PlaybackClientReference
 
     internal async Task<PlaybackCapabilities> GetCapabilitiesAsync(PlaybackRequestScope scope, CancellationToken cancellationToken)
     {
-        var response = await _api.Api.V2.Playback.Capabilities.GetAsync(config => config.Options.Add(scope.Request), cancellationToken)
+        var response = await _api.Api.V2.Playback.Capabilities.GetAsync(config => config.Options.Add(new ActingProfileOption(scope.Request)), cancellationToken)
             .ConfigureAwait(false);
         scope.Request.CheckCurrent();
         return response ?? throw new InvalidDataException("The server returned no playback capabilities.");
@@ -126,7 +127,7 @@ internal sealed class PlaybackClientReference
             new Dictionary<string, object> { ["baseurl"] = _adapter.BaseUrl! });
         request.Headers.TryAdd("Accept", "application/json");
         request.SetStreamContent(stream, "application/json");
-        request.AddRequestOptions(new IRequestOption[] { scope.Request, new RetryHandlerOption { MaxRetry = 0 }, new SingleAttemptRequestOption() });
+        request.AddRequestOptions(new IRequestOption[] { new ActingProfileOption(scope.Request), new RetryHandlerOption { MaxRetry = 0 }, new SingleAttemptRequestOption() });
         var response = await _adapter.SendAsync(request, Api.Models.PlaybackDecision.CreateFromDiscriminatorValue, ProblemErrors,
             cancellationToken).ConfigureAwait(false);
         scope.Request.CheckCurrent();
@@ -152,7 +153,7 @@ internal sealed class PlaybackClientReference
             Position = progress.Position, IsPaused = progress.IsPaused,
         }, config =>
         {
-            config.Options.Add(scope.Request);
+            config.Options.Add(new ActingProfileOption(scope.Request));
             config.Options.Add(new RetryHandlerOption { MaxRetry = 0 });
         });
         var response = await _adapter.SendAsync(request, Api.Models.PlaybackMutation.CreateFromDiscriminatorValue, ProblemErrors,
@@ -170,7 +171,7 @@ internal sealed class PlaybackClientReference
             Position = stop.Position, IsPaused = stop.IsPaused,
         }, config =>
         {
-            config.Options.Add(scope.Request);
+            config.Options.Add(new ActingProfileOption(scope.Request));
             config.Options.Add(new RetryHandlerOption { MaxRetry = 0 });
             config.Options.Add(new SingleAttemptRequestOption());
         }, cancellationToken).ConfigureAwait(false);
@@ -237,20 +238,20 @@ internal sealed class PlaybackClientReference
         CancellationToken cancellationToken)
     {
         var scope = _captureScope();
-        var quick = mode == ConnectionSpeedTestMode.Quick;
-        using var request = Request(HttpMethod.Get,
-            WithSize(schedule.ProbeUrl, quick ? ConnectionSpeedMeter.QuickBytes : ConnectionSpeedMeter.AccurateBytes), scope);
+        var meter = new ConnectionSpeedMeter(mode, mode == ConnectionSpeedTestMode.Quick ? schedule.TargetKbps : null);
+        using var request = Request(HttpMethod.Get, WithSize(schedule.ProbeUrl, meter.RequestedBytes), scope);
         request.Headers.CacheControl = new() { NoCache = true, NoStore = true };
         request.Headers.AcceptEncoding.ParseAdd("identity");
-        // The bytes are counted natively as they arrive and never reach .NET; the answer is the reading.
-        request.Options.Set(RustHttpHandler.SpeedTest,
-            new(quick, quick ? schedule.TargetKbps : null, (int)ConnectionSpeedMeter.FirstByteTimeout.TotalMilliseconds));
         // A 429 holds the next test; the retry handler would wait and repeat this one.
         request.Options.Set(new HttpRequestOptionsKey<RetryHandlerOption>(typeof(RetryHandlerOption).FullName!),
             new RetryHandlerOption { MaxRetry = 0 });
+        // Only the probe itself measures the way to the server.
+        request.Options.Set(DotNetTransport.KeepsRedirects, true);
+        using var firstByte = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        firstByte.CancelAfter(ConnectionSpeedMeter.FirstByteTimeout);
         try
         {
-            using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+            using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, firstByte.Token).ConfigureAwait(false);
             if (response.StatusCode == HttpStatusCode.TooManyRequests)
             {
                 var retry = response.Headers.RetryAfter is { } header
@@ -258,14 +259,46 @@ internal sealed class PlaybackClientReference
                 return new(null, retry is { } wait ? (wait < TimeSpan.FromSeconds(1) ? TimeSpan.FromSeconds(1) : wait) : ConnectionSpeed.DefaultRetryAfter);
             }
             if (!response.IsSuccessStatusCode) return new(null);
-            await using var body = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
-            var report = await JsonSerializer.DeserializeAsync(body, RustHttpJson.Default.RustSpeedReport, cancellationToken).ConfigureAwait(false);
-            return new(report?.Result) { WindowKbps = report?.WindowKbps ?? [] };
+            await using var body = await response.Content.ReadAsStreamAsync(firstByte.Token).ConfigureAwait(false);
+            return await MeasureAsync(body, response.Content.Headers.ContentLength, meter, firstByte.Token, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is HttpRequestException or IOException or JsonException
             or OperationCanceledException && !cancellationToken.IsCancellationRequested)
         {
             return new(null);
+        }
+    }
+
+    private static async Task<ConnectionSpeedTestOutcome> MeasureAsync(Stream body, long? expected, ConnectionSpeedMeter meter,
+        CancellationToken firstByte, CancellationToken cancellationToken)
+    {
+        var buffer = new byte[64 * 1024];
+        var read = await body.ReadAsync(buffer, firstByte).ConfigureAwait(false);
+        if (read == 0) return new(null);
+        var clock = Stopwatch.StartNew();
+        long received = read;
+        meter.Add(0, read);
+        // The limit closes silent windows too: a stalled transfer stops on the client's clock.
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        limit.CancelAfter(TimeSpan.FromMilliseconds(meter.LimitMs));
+        while (true)
+        {
+            int count;
+            try { count = await body.ReadAsync(buffer, limit.Token).ConfigureAwait(false); }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                return new(meter.Result(meter.StopAt(meter.LimitMs) ?? meter.LimitMs)) { WindowKbps = meter.WindowKbps };
+            }
+            var now = clock.ElapsedMilliseconds;
+            if (count == 0)
+            {
+                // A clean end; a body short of its Content-Length is a failed transfer.
+                if (expected is { } length && received < length) return new(null);
+                return new(meter.Result(meter.StopAt(now) ?? now, now)) { WindowKbps = meter.WindowKbps };
+            }
+            if (meter.StopAt(now) is { } stop && stop <= now) return new(meter.Result(stop)) { WindowKbps = meter.WindowKbps };
+            meter.Add(now, count);
+            received += count;
         }
     }
 
@@ -304,8 +337,7 @@ internal sealed class PlaybackClientReference
     {
         var request = new HttpRequestMessage(method, uri);
         request.Headers.Accept.ParseAdd("application/json");
-        // Kiota 2.1.2 HttpRequestMessageExtensions.GetRequestOption<T> uses the type's FullName.
-        request.Options.Set(new HttpRequestOptionsKey<ProfileRequestOption>(typeof(ProfileRequestOption).FullName!), scope.Request);
+        ActingProfileOption.Set(request, scope.Request);
         return request;
     }
 
@@ -328,7 +360,7 @@ internal sealed class PlaybackClientReference
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(fileId);
         var scope = _captureScope();
-        var markers = await _api.Api.V2.Markers.Files[fileId].GetAsync(config => config.Options.Add(scope.Request), cancellationToken)
+        var markers = await _api.Api.V2.Markers.Files[fileId].GetAsync(config => config.Options.Add(new ActingProfileOption(scope.Request)), cancellationToken)
             .ConfigureAwait(false);
         scope.Request.CheckCurrent();
         return markers is null ? throw new InvalidDataException("The server returned no markers.") : Timeline(markers);

@@ -34,7 +34,7 @@ internal sealed class LibraryLoaderReference(SiloApiClient api, BrowseFeed brows
 {
     private const int PageSize = 100;
 
-    public static LibraryLoaderReference Of(SiloClient client) => new(client.Api, client.Browse);
+    public static LibraryLoaderReference Of(SiloClient client) => new(GeneratedClient.Of(client), client.Browse);
 
     public async Task<LibraryBrowseResult> LoadAsync(LibraryBrowseQuery query, ArtworkWidths widths,
         LibraryBrowseContinuation? continuation = null, CancellationToken cancellationToken = default)

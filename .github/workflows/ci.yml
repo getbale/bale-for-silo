@@ -805,7 +805,6 @@ jobs:
               'bale_core_layout_top_bar_tab_state_resolve', 'bale_core_layout_top_bar_destination',
               'bale_core_layout_top_bar_icon_inset', 'bale_core_layout_top_bar_label_left',
               'bale_core_layout_top_bar_width', 'bale_core_layout_top_bar_mark',
-              'bale_core_http_start', 'bale_core_http_cancel', 'bale_core_http_response', 'bale_core_http_free',
               'bale_core_api_open', 'bale_core_api_close', 'bale_core_api_start', 'bale_core_api_stop', 'bale_core_api_result',
               'bale_core_api_page', 'bale_core_api_free',
               'bale_core_pictures_open', 'bale_core_pictures_get', 'bale_core_pictures_trim')

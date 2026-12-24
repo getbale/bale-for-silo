@@ -88,7 +88,8 @@ public class DebugPlaybackDeliveryTests
     {
         var response = Decision.TrimEnd()[..^1] + ",\"playback_plan\":{\"delivery\":\"" + delivery + "\"}}";
         var stub = new StubHandler().Enqueue(Capabilities).Enqueue(HttpStatusCode.Created, response);
-        using var client = Create(stub);
+        using var server = new HandlerServer(stub);
+        using var client = Create(server);
         var position = PlaybackStartPosition.ForStartRequest(0, 1560, suppressRewind ? 0 : PlaybackStartPosition.DefaultResumeRewindSeconds);
         var start = DebugPlaybackDelivery.Apply(mode, Start(new(AudioIndex: 1), position));
         var decision = await client.Playback.StartAsync(start, new Installation());

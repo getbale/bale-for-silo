@@ -41,7 +41,8 @@ public class PlaybackProgressiveTests
     public async Task StartEnablesProgressiveWithItsRangeRefusalFeatureAndHonestMp4Claims()
     {
         var stub = new StubHandler().Enqueue(Capabilities).Enqueue(HttpStatusCode.Created, Decision);
-        using var client = Create(stub);
+        using var server = new HandlerServer(stub);
+        using var client = Create(server);
         // A full hardware probe adds VP9/VC-1/MPEG-2; FFmpeg's demuxer reads them from the package too.
         var device = ConsoleEvidence.ForHardware(new HardwareDecodeLimits(new(3840, 2160), new(3840, 2160), new(3840, 2160),
             new(3840, 2160), new(3840, 2160), new(1920, 1080), new(1920, 1080)));
@@ -246,7 +247,8 @@ public class PlaybackProgressiveTests
     public async Task SkipsReanchorAndMountAtEachNewOriginReportingSourceTime(bool paused)
     {
         using var handler = new ProgressiveHandler();
-        using var client = Create(handler);
+        using var server = new HandlerServer(handler);
+        using var client = Create(server);
         var installation = new Installation();
         var start = Start(new(AudioIndex: 1), PlaybackStartPosition.ForStartRequest(null, 1500));
         var plan = (await client.Playback.StartAsync(start, installation)).PlaybackPlan!;

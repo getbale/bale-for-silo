@@ -12,7 +12,7 @@ namespace Bale.Core.Playback;
 /// The player's seekable HTTP body: 1 MiB blocks, a 32-block cache, prefetch and a sequential fallback, in Rust
 /// (native/bale-core/src/range_stream.rs) on native threads the .NET garbage collector never pauses.
 /// Reads block their thread; use them from the player's read thread.
-/// Credentials stay current two ways, matching the API transport's handler: a minute timer hands over
+/// Credentials stay current two ways, by the rule of <see cref="BaleCoreApi"/>'s calls: a minute timer hands over
 /// headers the session refreshed ahead of expiry, and a 401 makes Rust ask for a forced refresh
 /// (<see cref="RefreshAfterRejectionAsync"/>) and retry once.
 /// </summary>

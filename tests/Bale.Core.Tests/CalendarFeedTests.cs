@@ -228,7 +228,7 @@ public class CalendarFeedTests
     {
         for (uint failure = 1; failure < 11; failure++)
             Assert.Equal(failure == 3 ? "The server took too long to respond. Try again." : "Network error. Check your connection.",
-                CalendarFeed.ErrorMessage(RustHttpHandler.Failure(failure)));
+                CalendarFeed.ErrorMessage(BaleCoreApi.NetworkFailure(failure)));
     }
 
     [Fact]

@@ -1,9 +1,7 @@
-using Microsoft.Kiota.Abstractions;
-
 namespace Bale.Core.Connection;
 
 /// <summary>ProfileApi.kt actingAs / withoutProfile: override profile headers for this request, including after bearer refresh.</summary>
-internal sealed class ProfileRequestOption(string? profileId = null, string? profileToken = null, Func<bool>? isCurrent = null) : IRequestOption
+internal sealed class ProfileRequestOption(string? profileId = null, string? profileToken = null, Func<bool>? isCurrent = null)
 {
     /// <summary>
     /// APIv2Client.swift householdProfileList (Apple b5c73e3a): name no profile, so a deleted active profile cannot

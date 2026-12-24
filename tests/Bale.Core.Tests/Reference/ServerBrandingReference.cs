@@ -30,7 +30,7 @@ internal static class ServerBrandingReference
     /// </summary>
     public static async Task<ServerBranding?> FetchAsync(Uri server, CancellationToken cancellationToken = default)
     {
-        using var http = new HttpClient(new SameServerRedirectHandler(new RustHttpHandler())) { Timeout = TimeSpan.FromSeconds(6) };
+        using var http = new HttpClient(new SameServerRedirectHandler(new DotNetTransport())) { Timeout = TimeSpan.FromSeconds(6) };
         try
         {
             using var response = await http.GetAsync(ServerAddress.ToBaseUrl(server) + "/api/v2/theme/branding", cancellationToken).ConfigureAwait(false);

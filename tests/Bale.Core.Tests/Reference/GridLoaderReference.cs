@@ -34,7 +34,7 @@ internal sealed class GridLoaderReference(SiloApiClient api, BrowseFeed browse)
     private static readonly ConditionalWeakTable<SiloClient, GridLoaderReference> Loaders = [];
 
     /// <summary>The client's loader: a history cursor belongs to the loader that read it.</summary>
-    public static GridLoaderReference Of(SiloClient client) => Loaders.GetValue(client, client => new(client.Api, client.Browse));
+    public static GridLoaderReference Of(SiloClient client) => Loaders.GetValue(client, client => new(GeneratedClient.Of(client), client.Browse));
 
     /// <summary>
     /// TvSearchViewModel.kt pages source=query in batches of 40 using the opaque page.next_cursor,

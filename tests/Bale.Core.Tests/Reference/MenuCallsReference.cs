@@ -28,8 +28,7 @@ internal sealed class MenuCallsReference(SiloClientReference client) : IMenuCall
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, ServerAddress.ToBaseUrl(client.Server) + "/api/v2/" + route);
         request.Headers.Accept.ParseAdd("application/json");
-        if (scope is not null)
-            request.Options.Set(new HttpRequestOptionsKey<ProfileRequestOption>(typeof(ProfileRequestOption).FullName!), scope);
+        if (scope is not null) ActingProfileOption.Set(request, scope);
 
         using var reply = await SendAsync(request).ConfigureAwait(false);
         if (reply.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.NotImplemented) return default;

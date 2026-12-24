@@ -26,7 +26,7 @@ internal sealed class SiloRequestHandlerReference : DelegatingHandler
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         var headers = request.Headers;
-        var profile = request.GetRequestOption<ProfileRequestOption>();
+        var profile = request.GetRequestOption<ActingProfileOption>()?.Profile;
         profile?.CheckCurrent();
         headers.TryAddWithoutValidation("X-Silo-Device-Id", _identity.DeviceId);
         headers.TryAddWithoutValidation("X-Silo-Device-Name", _identity.DeviceName);
@@ -134,8 +134,7 @@ internal sealed class SiloRequestHandlerReference : DelegatingHandler
         var capture = new HeaderCapture();
         using var invoker = KiotaClientFactory.Create(new SiloRequestHandlerReference(identity, credentials, capture));
         using var request = new HttpRequestMessage(HttpMethod.Get, uri);
-        if (profile is not null)
-            request.Options.Set(new HttpRequestOptionsKey<ProfileRequestOption>(typeof(ProfileRequestOption).FullName!), profile);
+        if (profile is not null) ActingProfileOption.Set(request, profile);
         using var _ = await invoker.SendAsync(request);
         return capture.Headers;
     }

@@ -21,7 +21,7 @@ internal sealed class ServerSetupProbeReference : IDisposable
     public ServerSetupProbeReference(Action<string>? log = null)
     {
         // LanServerProbe: unsolicited addresses get no credentials/device headers, redirects, or unbounded bodies.
-        _http = new HttpClient(new RustHttpHandler { UseCookies = false, MaxBodyBytes = MaxBodyBytes + 1, TruncateBody = true })
+        _http = new HttpClient(new DotNetTransport())
         {
             Timeout = TimeSpan.FromSeconds(6),
         };

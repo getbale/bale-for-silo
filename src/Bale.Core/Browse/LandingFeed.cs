@@ -6,8 +6,8 @@ namespace Bale.Core.Browse;
 
 /// <summary>
 /// The rows of Home, a library's Recommended and For You, read and built by Rust (native/bale-core/src/landing_calls.rs).
-/// Row order and contents are the server's. Failures are the generated client's exceptions. Whoever asked holds the
-/// result and disposes it, also when it is <c>shown</c> again.
+/// Row order and contents are the server's. Failures are the exceptions of <see cref="BaleCoreApi"/>. Whoever asked holds
+/// the result and disposes it, also when it is <c>shown</c> again.
 /// </summary>
 public sealed class LandingFeed
 {

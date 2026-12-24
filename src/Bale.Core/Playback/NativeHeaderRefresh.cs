@@ -5,7 +5,7 @@ using System.Text.Json;
 namespace Bale.Core.Playback;
 
 /// <summary>
-/// Keeps a Rust media stream's credentials current, matching the API transport's handler: a minute timer
+/// Keeps a Rust media stream's credentials current, by the rule of the API's calls (BaleCoreApi): a minute timer
 /// hands over headers the session refreshed ahead of expiry, and a 401 makes Rust ask (through
 /// <see cref="Callback"/>) for a forced refresh with the rejected bearer, then retry once. Shared by the
 /// range stream and the HLS stream (docs/rust-port.md, slice 7). Credentials: never log them.

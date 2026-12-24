@@ -3,7 +3,7 @@ use std::io::{self, Read};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-#[derive(serde::Deserialize)]
+/// One request to the menus' servers, sent as it is: redirects, a busy server and the login are the caller's (api.rs).
 pub(crate) struct Request {
     pub method: String,
     pub url: String,
@@ -14,7 +14,6 @@ pub(crate) struct Request {
     /// Measures the download instead of keeping it; the answer's body is the report.
     pub speed_test: Option<crate::speed_test::SpeedTest>,
     /// Never sent again, whatever its method and whatever became of it.
-    #[serde(default)]
     pub once: bool,
 }
 
@@ -35,7 +34,6 @@ pub(crate) enum Failure {
 
 pub(crate) struct Response {
     pub status: u16,
-    pub version: u16,
     pub headers: Vec<(String, String)>,
     pub body: Vec<u8>,
     pub truncated: bool,
@@ -109,13 +107,7 @@ pub(crate) fn send(
         if !headers.is_some_and(|h| h.contains_key("accept-encoding")) {
             builder = builder.header("accept-encoding", "br, gzip");
         }
-        let supplied_length = builder.headers_ref().is_some_and(|h| {
-            h.contains_key("content-length") || h.contains_key("transfer-encoding")
-        });
-        if body.is_empty()
-            && !supplied_length
-            && matches!(request.method.as_str(), "POST" | "PUT" | "PATCH")
-        {
+        if body.is_empty() && matches!(request.method.as_str(), "POST" | "PUT" | "PATCH") {
             builder = builder.header("content-length", "0");
         }
         let request = agent
@@ -126,7 +118,7 @@ pub(crate) fn send(
             .accept(AutoHeaderValue::None)
             .accept_encoding(AutoHeaderValue::None)
             .build();
-        if body.is_empty() && !supplied_length {
+        if body.is_empty() {
             agent.run(request)
         } else {
             agent.run(request.map(|()| body))
@@ -200,11 +192,6 @@ fn receive(
     let (body, truncated) = outcome?;
     Ok(Response {
         status: parts.status.as_u16(),
-        version: if parts.version == ureq::http::Version::HTTP_10 {
-            10
-        } else {
-            11
-        },
         headers,
         body,
         truncated,
@@ -332,27 +319,26 @@ mod tests {
                         .iter()
                         .any(|(key, _)| key.eq_ignore_ascii_case("accept"))
                 );
-                assert_eq!(user_agents(&sent), ["Bale"]);
+                assert_eq!(all(&sent, "user-agent"), ["Bale"]);
                 assert!(
                     sent.headers
                         .iter()
                         .any(|(key, value)| key.eq_ignore_ascii_case("accept-encoding")
                             && value == "br, gzip")
                 );
-                if body.is_empty() && matches!(method, "POST" | "PUT" | "PATCH") {
-                    assert!(
-                        sent.headers
-                            .iter()
-                            .any(|(key, value)| key.eq_ignore_ascii_case("content-length")
-                                && value == "0")
-                    );
-                }
+                let length: &[&str] = match method {
+                    _ if !body.is_empty() => &["7"],
+                    "POST" | "PUT" | "PATCH" => &["0"],
+                    _ => &[],
+                };
+                assert_eq!(all(&sent, "content-length"), length, "{method}");
             }
         }
     }
 
-    fn user_agents(sent: &crate::test_http::Request) -> Vec<&str> {
-        let named = |(key, _): &&(String, String)| key.eq_ignore_ascii_case("user-agent");
+    /// Every header of that name.
+    fn all<'a>(sent: &'a crate::test_http::Request, name: &str) -> Vec<&'a str> {
+        let named = |(key, _): &&(String, String)| key.eq_ignore_ascii_case(name);
         let headers = sent.headers.iter();
         headers.filter(named).map(|(_, v)| v.as_str()).collect()
     }
@@ -363,7 +349,7 @@ mod tests {
         let mut named = request(&server, "GET");
         named.headers.push(("User-Agent".into(), "kiota".into()));
         execute(named, b"", &AtomicBool::new(false)).unwrap();
-        assert_eq!(user_agents(&server.requests()[0]), ["kiota"]);
+        assert_eq!(all(&server.requests()[0], "user-agent"), ["kiota"]);
     }
 
     #[test]
@@ -405,6 +391,38 @@ mod tests {
             Some(Failure::Lost)
         );
         assert_eq!(server.requests().len(), 1);
+    }
+
+    #[test]
+    fn every_header_of_an_answer_arrives_byte_by_byte() {
+        let server = TestServer::start(|_| Reply::Full {
+            status: 200,
+            headers: ["café", "autre"]
+                .map(|v| ("X-Label".into(), v.into()))
+                .into(),
+            body: Vec::new(),
+        });
+        let response = execute(request(&server, "GET"), b"", &AtomicBool::new(false)).unwrap();
+        let headers = response.headers.into_iter();
+        let labels = headers.filter(|(name, _)| name == "x-label");
+        let labels: Vec<_> = labels.map(|(_, value)| value).collect();
+        // The server writes an é in two bytes.
+        assert_eq!(labels, ["cafÃ©", "autre"]);
+    }
+
+    #[test]
+    fn an_answer_without_its_body_still_says_how_long_that_is() {
+        for (method, status) in [("HEAD", 200), ("GET", 304)] {
+            let server = TestServer::start(move |_| Reply::Cut {
+                status,
+                headers: Vec::new(),
+                body: vec![1; 123],
+                sent: 0,
+            });
+            let response = execute(request(&server, method), b"", &AtomicBool::new(false)).unwrap();
+            assert_eq!(response.header("content-length"), Some("123"), "{method}");
+            assert_eq!((response.status, response.body.len()), (status, 0));
+        }
     }
 
     #[test]
@@ -527,6 +545,44 @@ mod tests {
         request.url = "http://bale-test.invalid/".into();
         let result = execute(request, b"", &AtomicBool::new(false));
         assert_eq!(result.err(), Some(Failure::HostNotFound));
+    }
+
+    #[test]
+    fn a_port_where_nobody_listens_is_refused() {
+        let server = TestServer::start(|_| Reply::status(200));
+        // The near end of a connection: its port is taken, so no other test can listen there meanwhile.
+        let taken = std::net::TcpStream::connect(&server.base["http://".len()..]).unwrap();
+        let mut request = request(&server, "GET");
+        request.url = format!("http://{}/", taken.local_addr().unwrap());
+        let result = execute(request, b"", &AtomicBool::new(false));
+        assert_eq!(result.err(), Some(Failure::Refused));
+    }
+
+    #[test]
+    fn a_cancelled_answer_ends_early_and_keeps_its_connection() {
+        let (ready, seen) = std::sync::mpsc::channel();
+        let (resume, blocked) = std::sync::mpsc::channel();
+        let blocked = std::sync::Mutex::new(Some(blocked));
+        let server = TestServer::start(move |_| match blocked.lock().unwrap().take() {
+            Some(resume) => Reply::PausedBody {
+                body: vec![1, 2],
+                ready: ready.clone(),
+                resume,
+            },
+            None => Reply::status(204),
+        });
+        let cancel = AtomicBool::new(false);
+        let failure = std::thread::scope(|scope| {
+            let call = scope.spawn(|| execute(request(&server, "GET"), b"", &cancel).err());
+            seen.recv_timeout(Duration::from_secs(5)).unwrap();
+            cancel.store(true, Ordering::Release);
+            resume.send(()).unwrap();
+            call.join().unwrap()
+        });
+        assert_eq!(failure, Some(Failure::Cancelled));
+        execute(request(&server, "GET"), b"", &AtomicBool::new(false)).unwrap();
+        let connections: Vec<_> = server.requests().iter().map(|r| r.connection).collect();
+        assert_eq!(connections, [0, 0]);
     }
 
     #[test]

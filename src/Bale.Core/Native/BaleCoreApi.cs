@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Net.Http;
+using System.Net.Sockets;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -19,7 +20,8 @@ namespace Bale.Core.Native;
 /// <summary>
 /// The Silo API calls that run in Rust (native/bale-core/src/abi_api.rs; docs/rust-port.md, "Page data"). The login stays
 /// here: a call takes the headers of the moment, and one the server rejects with 401 is started once more with a renewed
-/// login, as <see cref="SiloRequestHandler"/> does it. Failures are the exceptions the generated client throws.
+/// login. Failures are the exceptions the generated client throws, <see cref="ApiException"/> and <see cref="Problem"/> in
+/// Bale's own classes, and .NET's for a request without an answer.
 /// </summary>
 internal sealed class BaleCoreApi : IDisposable
 {
@@ -113,7 +115,7 @@ internal sealed class BaleCoreApi : IDisposable
             if (failure.LoginRejected != true || !renewsLogin || renewed || NativeHeaderRefresh.BearerToken(headers) is not { } rejected)
                 return (ResultOf(failure), null);
             headers = await _headers(profile, rejected, cancellationToken).ConfigureAwait(false);
-            // Signed out while the login was being renewed: the 401 is the answer, as in SiloRequestHandler.
+            // Signed out while the login was being renewed: the 401 is the answer.
             if (NativeHeaderRefresh.BearerToken(headers) is null) return (ResultOf(failure), null);
         }
 
@@ -148,7 +150,7 @@ internal sealed class BaleCoreApi : IDisposable
     internal static Exception Exception(BaleCoreApiFailure failure, CancellationToken cancellationToken) => failure.Error switch
     {
         "stopped" => new OperationCanceledException(cancellationToken),
-        "no_answer" => RustHttpHandler.Failure(failure.Failure ?? 0),
+        "no_answer" => NetworkFailure(failure.Failure ?? 0),
         // A page of some other machine: not a refusal by the server (SiloClient.RejectsRefresh).
         "refused" when failure.Unreadable == true => new JsonException($"The server answered {failure.Status} with something else than a problem document."),
         // An answer without a problem document: nothing to tell but its status.
@@ -165,6 +167,30 @@ internal sealed class BaleCoreApi : IDisposable
         "other_query" => new InvalidOperationException("The query changed. Reload from the first page."),
         _ => new BaleCoreException(failure.Message ?? failure.Error),
     };
+
+    /// <summary>What .NET's own network code throws for a request that ended without an answer, from http_request.rs's <c>Failure</c>.</summary>
+    internal static HttpRequestException NetworkFailure(uint failure)
+    {
+        var socket = failure switch
+        {
+            2 => SocketError.TimedOut,
+            4 => SocketError.HostNotFound,
+            5 => SocketError.ConnectionRefused,
+            6 => SocketError.NetworkUnreachable,
+            _ => (SocketError?)null,
+        };
+        var error = failure switch
+        {
+            2 or 5 or 6 => HttpRequestError.ConnectionError,
+            4 => HttpRequestError.NameResolutionError,
+            7 => HttpRequestError.SecureConnectionError,
+            8 => HttpRequestError.ResponseEnded,
+            9 => HttpRequestError.ConfigurationLimitExceeded,
+            _ => HttpRequestError.Unknown,
+        };
+        return new HttpRequestException(error, "The HTTP exchange failed.",
+            socket is { } code ? new SocketException((int)code) : failure == 3 ? new TimeoutException() : null);
+    }
 
     private static unsafe SessionHandle Open(string server)
     {

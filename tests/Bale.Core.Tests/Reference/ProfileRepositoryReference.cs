@@ -32,7 +32,7 @@ internal sealed class ProfileRepositoryReference
     {
         // The list belongs to the account, and the server answers 404 not_found when a request names a deleted
         // profile, so this read names none (APIv2Client.swift householdProfileList, Apple b5c73e3a).
-        var collection = await _api.Api.V2.Profiles.GetAsync(config => config.Options.Add(ProfileRequestOption.AccountKeepingProof()),
+        var collection = await _api.Api.V2.Profiles.GetAsync(config => config.Options.Add(new ActingProfileOption(ProfileRequestOption.AccountKeepingProof())),
             cancellationToken).ConfigureAwait(false);
         MaxProfiles = collection?.MaxProfiles;
         return collection?.Items ?? [];
@@ -45,7 +45,7 @@ internal sealed class ProfileRepositoryReference
     {
         var generation = _accountGeneration();
         var response = await _api.Api.V2.User.Libraries.GetAsync(config =>
-            config.Options.Add(new ProfileRequestOption(isCurrent: () => generation == _accountGeneration())), cancellationToken).ConfigureAwait(false);
+            config.Options.Add(new ActingProfileOption(new(isCurrent: () => generation == _accountGeneration()))), cancellationToken).ConfigureAwait(false);
         return response?.Items?.OrderBy(library => library.SortOrder).ToArray() ?? [];
     }
 
@@ -53,7 +53,7 @@ internal sealed class ProfileRepositoryReference
     {
         var generation = _accountGeneration();
         var verification = await _api.Api.V2.Profiles[profileId].VerifyPin.PostAsync(new ProfilePINCheck { Pin = pin }, config =>
-            config.Options.Add(new ProfileRequestOption(isCurrent: () => generation == _accountGeneration())), cancellationToken).ConfigureAwait(false);
+            config.Options.Add(new ActingProfileOption(new(isCurrent: () => generation == _accountGeneration()))), cancellationToken).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
         if (generation != _accountGeneration()) throw new OperationCanceledException("The profile management account changed.");
         return verification is { Valid: true, ProfileToken.Length: > 0 } && !string.IsNullOrWhiteSpace(verification.ProfileToken)
@@ -83,7 +83,7 @@ internal sealed class ProfileRepositoryReference
 
     private void Configure<T>(RequestConfiguration<T> config, string id, string? token, long generation) where T : class, new()
     {
-        config.Options.Add(new ProfileRequestOption(id, token, () => generation == _accountGeneration()));
+        config.Options.Add(new ActingProfileOption(new(id, token, () => generation == _accountGeneration())));
         config.Options.Add(new RetryHandlerOption { MaxRetry = 0 });
     }
 }

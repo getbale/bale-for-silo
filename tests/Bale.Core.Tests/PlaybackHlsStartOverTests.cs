@@ -21,7 +21,8 @@ public class PlaybackHlsStartOverTests
         string delivery, double savedResume, bool paused)
     {
         using var handler = new HlsHandler(delivery);
-        using var client = Create(handler);
+        using var server = new HandlerServer(handler);
+        using var client = Create(server);
         var installation = new Installation();
         var start = Start(new(AudioIndex: 1), PlaybackStartPosition.ForStartRequest(0, savedResume));
         var decision = await client.Playback.StartAsync(start, installation);
@@ -76,7 +77,8 @@ public class PlaybackHlsStartOverTests
         {
             EndedAnswer = $$"""{"type":"https://siloserver.org/docs/api/v2/problems/{{code}}","title":"Ended","status":410}""",
         };
-        using var client = Create(handler);
+        using var server = new HandlerServer(handler);
+        using var client = Create(server);
         var installation = new Installation();
         var start = Start(new(AudioIndex: 1), 0);
         var plan = (await client.Playback.StartAsync(start, installation)).PlaybackPlan!;
@@ -99,7 +101,8 @@ public class PlaybackHlsStartOverTests
     public async Task AReanchorAfterALoweringRepeatsTheKeptEstimateAndAdoptsANewPlan()
     {
         using var handler = new HlsHandler("server_transcode_hls");
-        using var client = Create(handler);
+        using var server = new HandlerServer(handler);
+        using var client = Create(server);
         var installation = new Installation();
         var start = Start(new(AudioIndex: 1), 0);
         var plan = (await client.Playback.StartAsync(start, installation)).PlaybackPlan!;
@@ -123,7 +126,8 @@ public class PlaybackHlsStartOverTests
     public async Task StartOverSkipsUseNativeVodOrReanchorGrowingHlsDespiteSeekableRanges(string delivery, bool completeVod)
     {
         using var handler = new HlsHandler(delivery, completeVod);
-        using var client = Create(handler);
+        using var server = new HandlerServer(handler);
+        using var client = Create(server);
         var start = Start(new(AudioIndex: 1), PlaybackStartPosition.ForStartRequest(0, 1560));
         var installation = new Installation();
         var plan = (await client.Playback.StartAsync(start, installation)).PlaybackPlan!;
@@ -153,7 +157,8 @@ public class PlaybackHlsStartOverTests
     public async Task ResumeUsesTheRemuxOffsetExactlyOnce()
     {
         using var handler = new HlsHandler("server_remux_hls");
-        using var client = Create(handler);
+        using var server = new HandlerServer(handler);
+        using var client = Create(server);
         var start = Start(new(AudioIndex: 1), PlaybackStartPosition.ForStartRequest(null, 1500));
         var installation = new Installation();
         var plan = (await client.Playback.StartAsync(start, installation)).PlaybackPlan!;
@@ -184,7 +189,8 @@ public class PlaybackHlsStartOverTests
         double position, double offset, double target, double edge, bool paused)
     {
         using var handler = new HlsHandler("server_remux_hls");
-        using var client = Create(handler);
+        using var server = new HandlerServer(handler);
+        using var client = Create(server);
         var installation = new Installation();
         var start = Start(new(AudioIndex: 1), 0);
         var plan = (await client.Playback.StartAsync(start, installation)).PlaybackPlan!;

@@ -39,7 +39,7 @@ public sealed partial class RustPortCatalogDifferentialTests
     }
 
     /// <summary>It makes cards here and asks nothing.</summary>
-    private static readonly SiloClient Client = PlaybackTestSupport.CreateAt(new Uri(Server), new StubHandler());
+    private static readonly SiloClient Client = PlaybackTestSupport.CreateAt(new Uri(Server));
 
     private static BrowseFeed Feed() => Client.Browse;
 

@@ -52,7 +52,7 @@ public class RustPortCalendarTimeDifferentialTests
         using var server = new LoopbackApiServer(_ => (200, CalendarAnswers.Answer([CalendarAnswers.Bucket(October, releases)])));
         using var page = await ReadAsync(server, October, TimeZoneInfo.Utc);
         using var client = CalendarTestSupport.Client(server);
-        var old = new CalendarFeedReference(client.Api, client.Browse);
+        var old = new CalendarFeedReference(GeneratedClient.Of(client), client.Browse);
         foreach (var culture in RustPortCalendarLocaleDifferentialTests.Cultures)
         {
             var expected = (await old.LoadMonthAsync(October, CalendarFilter.All, TimeZoneInfo.Utc, culture)).Days[0].Items;

@@ -21,6 +21,6 @@ public static class ServerAddress
         return true;
     }
 
-    /// <summary>The Kiota base URL form: no trailing slash.</summary>
+    /// <summary>The form that every request's address begins with: no trailing slash.</summary>
     public static string ToBaseUrl(Uri address) => BaleCoreConnection.ToBaseUrl(address.ToString());
 }

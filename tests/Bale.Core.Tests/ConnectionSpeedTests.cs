@@ -73,7 +73,8 @@ public class ConnectionSpeedTests
     public async Task AStartDeclaresBufferingQualityAndSendsTheProbeEstimate()
     {
         var stub = new StubHandler().Enqueue(SpeedCapabilities).Enqueue(HttpStatusCode.Created, Decision);
-        using var client = Create(stub);
+        using var server = new HandlerServer(stub);
+        using var client = Create(server);
         client.Playback.Speed.EstimatesEnabled = true;
         client.Playback.Speed.Update(null, new() { Probe = new(48_000, false, DateTimeOffset.UtcNow.AddHours(-1), "wifi") });
 
@@ -93,7 +94,8 @@ public class ConnectionSpeedTests
     public async Task NoEstimateWithoutTheServerFeatureOrOnAMeteredLink(bool offered, bool metered)
     {
         var stub = new StubHandler().Enqueue(offered ? SpeedCapabilities : Capabilities).Enqueue(HttpStatusCode.Created, Decision);
-        using var client = Create(stub);
+        using var server = new HandlerServer(stub);
+        using var client = Create(server);
         client.Playback.Speed.Metered = metered;
         client.Playback.Speed.EstimatesEnabled = true;
         client.Playback.Speed.Update(null, new() { Probe = new(48_000, false, DateTimeOffset.UtcNow.AddHours(-1), "wifi") });
@@ -109,7 +111,8 @@ public class ConnectionSpeedTests
     public async Task IgnoringLimitsSendsNoEstimateAndAsksTheServerToIgnoreItsOwn()
     {
         var stub = new StubHandler().Enqueue(SpeedCapabilities).Enqueue(HttpStatusCode.Created, Decision);
-        using var client = Create(stub);
+        using var server = new HandlerServer(stub);
+        using var client = Create(server);
         client.Playback.Speed.IgnoreLimits = true;
         client.Playback.Speed.Update(null, new() { Probe = new(48_000, false, DateTimeOffset.UtcNow.AddHours(-1), "wifi") });
 
@@ -123,7 +126,7 @@ public class ConnectionSpeedTests
     [Fact]
     public void AProbeOnAnotherHostIsNeverUsed()
     {
-        using var client = Create(new StubHandler());
+        using var client = CreateAt(new("https://silo.example.com"));
         var caps = new ServerPlaybackCapabilities
         {
             Features = ["connection_speed_v1", "buffering_quality_v1"], BandwidthProbeUrl = "https://elsewhere.example.net/api/v2/playback/bandwidth-probe",
@@ -145,7 +148,8 @@ public class ConnectionSpeedGateTests
              "bandwidth_probe_url":"/api/v2/playback/bandwidth-probe","bandwidth_probe_max_age_seconds":604800}
             """;
         var stub = new StubHandler().Enqueue(caps).Enqueue(System.Net.HttpStatusCode.Created, Decision);
-        using var client = Create(stub);
+        using var server = new HandlerServer(stub);
+        using var client = Create(server);
         Assert.True(client.Playback.Speed.EstimatesEnabled);
         client.Playback.Speed.EstimatesEnabled = false;
         client.Playback.Speed.Update(null, new() { Probe = new(48_000, false, DateTimeOffset.UtcNow.AddHours(-1), "wifi") });

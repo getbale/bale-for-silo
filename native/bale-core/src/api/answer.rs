@@ -182,7 +182,6 @@ mod tests {
         Answer {
             response: Response {
                 status,
-                version: 11,
                 headers,
                 body: body.to_vec(),
                 truncated: false,

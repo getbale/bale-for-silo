@@ -205,7 +205,7 @@ public class DebugNavigationFileTests
     public void RefreshCannotApplyAfterNavigationProfileOrChoiceChanges(string change) => PageThread.Run(async () =>
     {
         using var silo = new Silo();
-        using var otherClient = Create(new StubHandler());
+        using var otherClient = CreateAt(new("https://silo.example.com"));
         using var page = await OpenAsync(silo.Client, "show", "series");
         // What the refresh brings: the page's own title of the episode is in English.
         silo.Language = "fr";
@@ -324,7 +324,8 @@ public class DebugNavigationFileTests
         var handler = new StubHandler().Enqueue(Capabilities).Enqueue("""
             {"outcome":"adaptation_unavailable","terminal":{"reason":"no_compatible_plan","message":"private diagnostic"}}
             """);
-        using var client = Create(handler);
+        using var server = new HandlerServer(handler);
+        using var client = Create(server);
         var decision = await client.Playback.StartAsync(Start(new("file-uhd")), new Installation());
         var failure = DebugNavigationRequest.PlaybackFailure(decision)!.Value;
         Assert.Equal("409 Conflict", failure.Status);

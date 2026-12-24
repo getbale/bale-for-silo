@@ -49,4 +49,9 @@ public sealed class PlaybackAccepted
 /// <summary>The call <c>playback.speed_test</c> (playback_calls/connection.rs).</summary>
 /// <param name="Report">What was measured; null when the server is too busy for a test.</param>
 /// <param name="RetryAfterMs">How long the server then wants to be left alone, if it says so.</param>
-internal sealed record SpeedTestAnswer(RustSpeedReport? Report, long? RetryAfterMs);
+internal sealed record SpeedTestAnswer(SpeedTestReport? Report, long? RetryAfterMs);
+
+/// <summary>What a speed test measured (speed_test.rs).</summary>
+/// <param name="Result">Null: the test measured nothing.</param>
+/// <param name="WindowKbps">The rate of each stretch of the download, for the log.</param>
+internal sealed record SpeedTestReport(ConnectionSpeedResult? Result, long[] WindowKbps);

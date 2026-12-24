@@ -18,7 +18,7 @@ internal sealed class LandingLoaderReference(SiloApiClient api, BrowseFeed feed,
 
     /// <summary>The client's loader: it reads the capabilities once, as the client's own feed did.</summary>
     public static LandingLoaderReference Of(SiloClient client) =>
-        Loaders.GetValue(client, client => new(client.Api, client.Browse, client.Settings));
+        Loaders.GetValue(client, client => new(GeneratedClient.Of(client), client.Browse, client.Settings));
 
     public async Task<IReadOnlyList<LandingRow>> HomeAsync(ArtworkWidths widths, CancellationToken cancellationToken = default)
     {

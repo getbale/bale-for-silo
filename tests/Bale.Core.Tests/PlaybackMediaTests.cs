@@ -8,12 +8,12 @@ namespace Bale.Core.Tests;
 
 public class PlaybackMediaTests
 {
-    private static SiloClient Create(HttpMessageHandler transport) => CreateAt(new("https://silo.example.com"), transport);
+    private static SiloClient Create() => CreateAt(new("https://silo.example.com"));
 
     [Fact]
     public void OpenMediaCapturesSourceMetadataAndTheTwoClocks()
     {
-        using var client = Create(new StubHandler());
+        using var client = Create();
         var media = client.Playback.OpenMedia(Plan());
         Assert.Equal(new Uri("https://silo.example.com/api/v2/stream/session/file.mp4"), media.Uri);
         Assert.Equal("video/mp4", media.MimeType);
@@ -27,7 +27,7 @@ public class PlaybackMediaTests
     [Fact]
     public void MissingSourceDurationRemainsUnknown()
     {
-        using var client = Create(new StubHandler());
+        using var client = Create();
         var plan = Plan();
         plan.Source = null;
         plan.Timeline = null;
@@ -43,7 +43,7 @@ public class PlaybackMediaTests
     [InlineData(null, null, "/api/v2/stream/session/master", false)]
     public void HlsDetectionUsesProtocolDeliveryOrPath(string? protocol, string? delivery, string url, bool expected)
     {
-        using var client = Create(new StubHandler());
+        using var client = Create();
         var plan = Plan(url);
         plan.Stream!.Protocol = protocol;
         plan.Delivery = delivery;
@@ -57,7 +57,7 @@ public class PlaybackMediaTests
     [InlineData("https://elsewhere.example.com/api/v2/stream/session/file.mp4")]
     public void OpenMediaRejectsAnUnplayableOrAbsoluteUrlWithoutEchoingIt(string? url)
     {
-        using var client = Create(new StubHandler());
+        using var client = Create();
         var error = Assert.Throws<InvalidDataException>(() => client.Playback.OpenMedia(Plan(url)));
         Assert.Equal("The playback plan has no playable stream.", error.Message);
     }
@@ -65,7 +65,7 @@ public class PlaybackMediaTests
     [Fact]
     public void OpenMediaRequiresASignedInProfile()
     {
-        using var client = new SiloClient(new Uri("https://silo.example.com"), Identity, new StubHandler());
+        using var client = new SiloClient(new Uri("https://silo.example.com"), Identity);
         Assert.Throws<InvalidOperationException>(() => client.Playback.OpenMedia(Plan()));
     }
 

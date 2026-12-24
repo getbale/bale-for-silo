@@ -8,7 +8,7 @@ public class BrowseFeedTests
     private static BrowseFeed Feed(string server = "silo.example.com")
     {
         ServerAddress.TryParse(server, out var address);
-        return PlaybackTestSupport.CreateAt(address, new StubHandler()).Browse;
+        return PlaybackTestSupport.CreateAt(address).Browse;
     }
 
     [Fact]

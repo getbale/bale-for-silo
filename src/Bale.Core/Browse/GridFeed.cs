@@ -28,8 +28,8 @@ public sealed record GridPageResult(GridCards? Cards, GridContinuation? Next, lo
 /// <summary>
 /// The cards of the grid pages, of Search and of the Person page, read and built by Rust (native/bale-core/src/grid_calls.rs).
 /// Every method takes the continuation of the page before (null for the first page) and the digest of the page on screen.
-/// Failures are the generated client's exceptions, and an <see cref="InvalidDataException"/> for a continuation of the server
-/// that leads nowhere.
+/// Failures are the exceptions of <see cref="BaleCoreApi"/>, and an <see cref="InvalidDataException"/> for a continuation of
+/// the server that leads nowhere.
 /// </summary>
 public sealed partial class GridFeed
 {

@@ -16,9 +16,9 @@ internal static class HomeEventsMintReference
         var seen = new HeadersInspectionHandlerOption { InspectResponseHeaders = true };
         try
         {
-            var ticket = await client.Api.Api.V2.Events.WsTicket.PostAsync(config =>
+            var ticket = await GeneratedClient.Of(client).Api.V2.Events.WsTicket.PostAsync(config =>
             {
-                config.Options.Add(scope);
+                config.Options.Add(new ActingProfileOption(scope));
                 config.Options.Add(seen);
                 // The subscription backs off by itself, Retry-After included (home_events.rs). Kiota's own retries would
                 // repeat a 503 the server sends when it cannot check the credential before Bale ever saw it.

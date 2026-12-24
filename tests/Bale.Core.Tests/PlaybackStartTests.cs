@@ -13,7 +13,8 @@ public class PlaybackStartTests
     public async Task StartUsesV2SnakeCaseStringIdsAndTheAuthenticatedConnection()
     {
         var stub = new StubHandler().Enqueue(Capabilities).Enqueue(HttpStatusCode.Created, Decision);
-        using var client = Create(stub);
+        using var server = new HandlerServer(stub);
+        using var client = Create(server);
 
         var response = await client.Playback.StartAsync(Start(position: 12.5), new Installation());
 
@@ -54,7 +55,8 @@ public class PlaybackStartTests
             ? Capabilities.Replace("\"sequenced_progress_v1\"", "\"sequenced_progress_v1\",\"subrip_sidecar_v1\"")
             : Capabilities;
         var stub = new StubHandler().Enqueue(capabilities).Enqueue(HttpStatusCode.Created, Decision);
-        using var client = Create(stub);
+        using var server = new HandlerServer(stub);
+        using var client = Create(server);
         var start = Start();
 
         await client.Playback.StartAsync(start, new Installation());
@@ -120,7 +122,8 @@ public class PlaybackStartTests
         // TvPlaybackSelectorRow.kt keeps Off=-1 locally; PlaybackSessionManager.kt must omit it on v3.
         var selection = new PlaybackSelection(SubtitleIndex: subtitle);
         var stub = new StubHandler().Enqueue(Capabilities).Enqueue(HttpStatusCode.Created, Decision);
-        using var client = Create(stub);
+        using var server = new HandlerServer(stub);
+        using var client = Create(server);
         await client.Playback.StartAsync(Start(selection), new Installation());
         using var json = JsonDocument.Parse(stub.RequestBodies[1]!);
         var body = json.RootElement;
@@ -136,7 +139,8 @@ public class PlaybackStartTests
     public async Task ExplicitVersionAndTrackOrdinalsAreNotRenumbered()
     {
         var stub = new StubHandler().Enqueue(Capabilities).Enqueue(HttpStatusCode.Created, Decision);
-        using var client = Create(stub);
+        using var server = new HandlerServer(stub);
+        using var client = Create(server);
         await client.Playback.StartAsync(Start(new("picked-file", 0, 7), position: null), new Installation());
         using var json = JsonDocument.Parse(stub.RequestBodies[1]!);
         var body = json.RootElement;
@@ -190,7 +194,8 @@ public class PlaybackStartTests
     public async Task ConsoleClaimsOnlyTheMeasuredBaselineInEveryDelivery()
     {
         var stub = new StubHandler().Enqueue(Capabilities).Enqueue(HttpStatusCode.Created, Decision);
-        using var client = Create(stub);
+        using var server = new HandlerServer(stub);
+        using var client = Create(server);
         await client.Playback.StartAsync(Start(), new Installation());
         using var json = JsonDocument.Parse(stub.RequestBodies[1]!);
         var caps = json.RootElement.GetProperty("client_capabilities");
@@ -304,7 +309,8 @@ public class PlaybackStartTests
     public async Task ReplanUsesTheSameTypedContextAndInjectsInstallationId()
     {
         var stub = new StubHandler().Enqueue(Decision);
-        using var client = Create(stub);
+        using var server = new HandlerServer(stub);
+        using var client = Create(server);
         var start = Start();
         var request = new PlaybackReplanRequestV3("attempt-id", "replan-id", "failed-plan", "plan-attempt", "opaque-key",
             ["opaque-key"], 1, 45.25, new(new("file:file:audio:0", 0)), start.ClientFeatures,
@@ -330,7 +336,8 @@ public class PlaybackStartTests
     public async Task AdmissionRejectsUnsupportedOrWrongInstallationBeforeStarting()
     {
         var stub = new StubHandler().Enqueue(Capabilities);
-        using var client = Create(stub);
+        using var server = new HandlerServer(stub);
+        using var client = Create(server);
         await Assert.ThrowsAsync<InvalidOperationException>(() => client.Playback.StartAsync(Start(), new Installation("other")));
         Assert.Single(stub.Requests);
         stub.Enqueue(Capabilities.Replace("sequenced_progress_v1", "other_feature"));

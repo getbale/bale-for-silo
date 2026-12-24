@@ -193,7 +193,7 @@ public class DebugPlaybackControlTests
 
     private static string Read(string file) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, file));
 
-    private sealed class Fixture(SiloClient client, PlayerPage player, InMemoryPlaybackJournal journal, ProgressHandler handler) : IDisposable
+    private sealed class Fixture(HandlerServer server, SiloClient client, PlayerPage player, InMemoryPlaybackJournal journal, ProgressHandler handler) : IDisposable
     {
         internal PlayerPage Player => player;
         internal InMemoryPlaybackJournal Journal => journal;
@@ -201,7 +201,8 @@ public class DebugPlaybackControlTests
         internal static async Task<Fixture> CreateAsync(string container = "mp4", double offset = 0)
         {
             var handler = new ProgressHandler();
-            var client = Create(handler);
+            var server = new HandlerServer(handler);
+            var client = Create(server);
             var installation = new Installation();
             var journal = new InMemoryPlaybackJournal();
             var reporter = client.Playback.CreateProgressReporter(installation, journal, "login");
@@ -214,9 +215,9 @@ public class DebugPlaybackControlTests
                 Source = new() { DurationSeconds = 1000 },
             };
             var session = new MediaPlaybackSession(2) { CanSeek = true, CompleteVod = true };
-            return new(client, new PlayerPage(client, Start(), plan, installation, reporter, session), journal, handler);
+            return new(server, client, new PlayerPage(client, Start(), plan, installation, reporter, session), journal, handler);
         }
-        public void Dispose() { player.Dispose(); client.Dispose(); }
+        public void Dispose() { player.Dispose(); client.Dispose(); server.Dispose(); }
     }
 
     private sealed class ProgressHandler : HttpMessageHandler

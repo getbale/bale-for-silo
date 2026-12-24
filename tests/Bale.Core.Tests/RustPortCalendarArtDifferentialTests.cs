@@ -140,8 +140,8 @@ public class RustPortCalendarArtDifferentialTests
             using var oldServer = Server(seed, releases);
             using var client = CalendarTestSupport.Client(oldServer);
             using var api = SettingsTestSupport.Connect(server);
-            var artwork = new CalendarArtwork(client.Api, client.Browse, TimeProvider.System);
-            var items = (await new CalendarFeedReference(client.Api, client.Browse).LoadMonthAsync(October, CalendarFilter.All, TimeZoneInfo.Utc,
+            var artwork = new CalendarArtwork(GeneratedClient.Of(client), client.Browse, TimeProvider.System);
+            var items = (await new CalendarFeedReference(GeneratedClient.Of(client), client.Browse).LoadMonthAsync(October, CalendarFilter.All, TimeZoneInfo.Utc,
                 CalendarTestSupport.EnglishCulture)).Days[0].Items;
 
             // The second visit finds what the first one kept, and reads again what failed or ran out.
@@ -181,8 +181,8 @@ public class RustPortCalendarArtDifferentialTests
         using var server = Server(1, releases);
         using var client = CalendarTestSupport.Client(server);
         using var api = SettingsTestSupport.Connect(server);
-        var artwork = new CalendarArtwork(client.Api, client.Browse, TimeProvider.System);
-        var items = (await new CalendarFeedReference(client.Api, client.Browse).LoadMonthAsync(October, CalendarFilter.All, TimeZoneInfo.Utc,
+        var artwork = new CalendarArtwork(GeneratedClient.Of(client), client.Browse, TimeProvider.System);
+        var items = (await new CalendarFeedReference(GeneratedClient.Of(client), client.Browse).LoadMonthAsync(October, CalendarFilter.All, TimeZoneInfo.Utc,
             CalendarTestSupport.EnglishCulture)).Days[0].Items;
         using var month = await CalendarTestSupport.ReadAsync(api, October, widths: Widths);
         var cards = month.CalendarWanted(0, Always);

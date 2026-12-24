@@ -50,7 +50,7 @@ public class SiloRequestHeadersTests
     {
         foreach (var (identity, login, option) in Requests)
         {
-            using var client = new SiloClient(Server, identity, new Wire());
+            using var client = new SiloClient(Server, identity);
             if (login is not null) client.RestoreSession("refresh", login.AccessToken, DateTimeOffset.MaxValue, login.ProfileId, login.ProfileToken);
             // RestoreSession keeps no proof without a profile.
             var held = login is { ProfileId: null } ? login with { ProfileToken = null } : login;
@@ -81,7 +81,7 @@ public class SiloRequestHeadersTests
     {
         using var invoker = new HttpMessageInvoker(handler);
         using var request = new HttpRequestMessage(HttpMethod.Post, Server) { Content = new StringContent("{}") };
-        if (option is not null) request.Options.Set(new HttpRequestOptionsKey<ProfileRequestOption>(typeof(ProfileRequestOption).FullName!), option);
+        if (option is not null) ActingProfileOption.Set(request, option);
         using var _ = await invoker.SendAsync(request, default);
     }
 

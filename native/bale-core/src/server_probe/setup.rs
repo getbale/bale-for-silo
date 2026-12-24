@@ -405,7 +405,6 @@ mod tests {
         let answer = |status, body: &str, truncated| {
             Ok(Response {
                 status,
-                version: 11,
                 headers: Vec::new(),
                 body: body.into(),
                 truncated,

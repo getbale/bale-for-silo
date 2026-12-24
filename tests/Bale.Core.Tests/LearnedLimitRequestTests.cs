@@ -47,7 +47,8 @@ public class LearnedLimitRequestTests
     public async Task StartsAndReplansCarryTheModesLearnedLimit(BufferingQualityMode mode, string? expected)
     {
         var stub = new StubHandler().Enqueue(SpeedCapabilities).Enqueue(HttpStatusCode.Created, Decision).Enqueue(Decision).Enqueue(Decision);
-        using var client = Create(stub);
+        using var server = new HandlerServer(stub);
+        using var client = Create(server);
         client.Settings.StoreBufferingQuality(new(mode, Supported: true));
         var start = Start();
 
@@ -66,7 +67,8 @@ public class LearnedLimitRequestTests
     {
         // A metered link (or a server without the feature) leaves buffering_quality_v1 out, so the field must go too.
         var stub = new StubHandler().Enqueue(SpeedCapabilities).Enqueue(HttpStatusCode.Created, Decision).Enqueue(Decision);
-        using var client = Create(stub);
+        using var server = new HandlerServer(stub);
+        using var client = Create(server);
         client.Playback.Speed.Metered = true;
         client.Settings.StoreBufferingQuality(new(BufferingQualityMode.Never, Supported: true));
         var start = Start();
@@ -82,7 +84,8 @@ public class LearnedLimitRequestTests
     public async Task AnExplicitClearRidesOnTheReplan()
     {
         var stub = new StubHandler().Enqueue(SpeedCapabilities).Enqueue(HttpStatusCode.Created, Decision).Enqueue(Decision);
-        using var client = Create(stub);
+        using var server = new HandlerServer(stub);
+        using var client = Create(server);
         client.Settings.StoreBufferingQuality(new(BufferingQualityMode.Always, Supported: true));
         var start = Start();
         await client.Playback.StartAsync(start, new Installation());

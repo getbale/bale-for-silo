@@ -37,7 +37,8 @@ public class InactiveClientTransformationTests
     {
         // silo-server answers 422 for a client recipe on a disabled delivery (debug force, audio-mapping replan).
         var stub = new StubHandler().Enqueue(Capabilities).Enqueue(HttpStatusCode.Created, Decision);
-        using var client = Create(stub);
+        using var server = new HandlerServer(stub);
+        using var client = Create(server);
         await client.Playback.StartAsync(WithOriginal(Start(), enabled: false), new Installation());
         Assert.Equal(["server_strip"], SentTransformations(stub.RequestBodies[1]!));
     }
@@ -46,7 +47,8 @@ public class InactiveClientTransformationTests
     public async Task AnEnabledDeliveryKeepsItsClientTransformation()
     {
         var stub = new StubHandler().Enqueue(Capabilities).Enqueue(HttpStatusCode.Created, Decision);
-        using var client = Create(stub);
+        using var server = new HandlerServer(stub);
+        using var client = Create(server);
         await client.Playback.StartAsync(WithOriginal(Start(), enabled: true), new Installation());
         Assert.Contains(PlaybackProtocol.ClientDolbyVision7ToHdr10, SentTransformations(stub.RequestBodies[1]!));
     }

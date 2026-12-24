@@ -30,6 +30,9 @@ internal sealed record LoopbackApiAnswer(int Status, string Body, string? Conten
     /// <summary>More headers, such as where a redirect goes.</summary>
     public (string Name, string Value)[] Headers { get; init; } = [];
 
+    /// <summary>The connection ends after so many bytes of the body; null: it is whole.</summary>
+    public int? CutAt { get; init; }
+
     public static implicit operator LoopbackApiAnswer(string json) => new(200, json);
 }
 
@@ -136,7 +139,8 @@ internal sealed class LoopbackApiServer : IDisposable
                     foreach (var (name, value) in answer.Headers) head.Append($"{name}: {value}\r\n");
                     foreach (var more in Headers?.Invoke(request) ?? []) head.Append($"{more}\r\n");
                     await stream.WriteAsync(Encoding.ASCII.GetBytes(head.Append("\r\n").ToString()), _stop.Token);
-                    await stream.WriteAsync(content, _stop.Token);
+                    await stream.WriteAsync(content.AsMemory(0, answer.CutAt ?? content.Length), _stop.Token);
+                    if (answer.CutAt is not null) return;
                     answering = false;
                 }
             }

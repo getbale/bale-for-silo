@@ -1,8 +1,7 @@
 //! Requests to the Silo API whose answers stay in Rust (docs/rust-port.md, "Page data"). The caller hands over the
 //! headers that carry the login; a 401 ends the call, and the caller renews the login and starts it again. On the way a
-//! request gets what the C# client's handlers give it: Kiota's retries of a busy server (`http::retry_delay`), and
-//! redirects that keep the headers on the same server only (SameServerRedirectHandler.cs). [`Rules`] are how much of that
-//! it gets.
+//! request gets what the generated C# client's handlers gave it: Kiota's retries of a busy server (`http::retry_delay`),
+//! and redirects that keep the headers on the same server only (http_redirect.rs). [`Rules`] are how much of that it gets.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Condvar, Mutex, PoisonError};
@@ -370,6 +369,10 @@ mod tests {
         [
             ("Authorization", "Bearer a"),
             ("X-Profile-Id", "p"),
+            ("X-Profile-Token", "proof"),
+            ("X-Silo-Device-Id", "device"),
+            ("X-Silo-Client", "Bale"),
+            ("X-Of-Another-Day", "private too"),
             ("User-Agent", "Bale test"),
             ("Cache-Control", "no-store"),
         ]
@@ -497,35 +500,66 @@ mod tests {
         }
     }
 
+    /// The names of a request's headers, sorted.
+    fn names(request: &test_http::Request) -> Vec<String> {
+        let names = request.headers.iter().map(|(name, _)| name);
+        let mut names: Vec<_> = names.map(|name| name.to_ascii_lowercase()).collect();
+        names.sort();
+        names
+    }
+
     #[test]
     fn a_redirect_that_leaves_the_server_takes_no_login_along() {
         let other = TestServer::start(|_| reply(401, &[], json!({})));
-        let target = format!("{}/away", other.base);
-        let server = TestServer::start(move |request| match request.path() {
-            "/moved" => reply(307, &[("Location", "/here")], json!({})),
-            "/here" => reply(200, &[], json!("here")),
-            "/loop" => reply(302, &[("Location", "/loop")], json!({})),
-            _ => reply(302, &[("Location", &target)], json!({})),
+        let target = format!("{}/away?token=t", other.base);
+        let server = TestServer::start(move |request| match &request.path()[1..] {
+            "loop" => reply(302, &[("Location", "/loop")], json!({})),
+            status => reply(status.parse().unwrap(), &[("Location", &target)], json!({})),
         });
-        assert_eq!(get(&server, "/moved", &[]).unwrap(), json!("here"));
-        assert_eq!(
-            sent(&server.requests()[1], "authorization"),
-            Some("Bearer a")
-        );
-        let Err(error) = get(&server, "/left", &[]) else {
-            panic!("another server's 401 is a refusal")
-        };
-        assert!(matches!(&error, ApiError::Refused(refusal) if refusal.status == 401));
-        assert!(!error.is_login_rejected());
-        let away = &other.requests()[0];
-        assert_eq!(sent(away, "authorization"), None);
-        assert_eq!(sent(away, "x-profile-id"), None);
-        assert_eq!(sent(away, "user-agent"), Some("Bale test"));
-        assert_eq!(sent(away, "cache-control"), Some("no-store"));
+        for status in [301, 302, 303, 307, 308] {
+            let error = get(&server, &format!("/{status}"), &[]).unwrap_err();
+            // Another server's 401 is a refusal, but not of this login.
+            assert!(matches!(&error, ApiError::Refused(refusal) if refusal.status == 401));
+            assert!(!error.is_login_rejected());
+            let asked = server.requests();
+            assert!(names(asked.last().unwrap()).contains(&"x-of-another-day".to_owned()));
+            let away = other.requests();
+            let away = away.last().unwrap();
+            assert_eq!((&*away.method, &*away.target), ("GET", "/away?token=t"));
+            let public = [
+                "accept",
+                "accept-encoding",
+                "cache-control",
+                "host",
+                "user-agent",
+            ];
+            assert_eq!(names(away), public, "{status}");
+            assert_eq!(sent(away, "user-agent"), Some("Bale test"));
+            assert_eq!(sent(away, "cache-control"), Some("no-store"));
+        }
+        assert_eq!(other.requests().len(), 5);
         assert!(matches!(
             get(&server, "/loop", &[]),
             Err(ApiError::NoAnswer(Failure::Other))
         ));
+    }
+
+    #[test]
+    fn a_redirect_on_the_same_server_keeps_the_login() {
+        let server = TestServer::start(move |request| match request.path() {
+            "/moved" => reply(307, &[("Location", "/here")], json!({})),
+            "/expired" => reply(302, &[("Location", "/login")], json!({})),
+            "/login" => reply(401, &[], json!({})),
+            _ => reply(200, &[], json!("here")),
+        });
+        assert_eq!(get(&server, "/moved", &[]).unwrap(), json!("here"));
+        // The caller renews the login and asks for the first address again.
+        let refused = get(&server, "/expired", &[]).unwrap_err();
+        assert!(refused.is_login_rejected());
+        for moved in server.requests().chunks(2) {
+            assert_eq!(sent(&moved[1], "authorization"), Some("Bearer a"));
+            assert_eq!(names(&moved[0]), names(&moved[1]));
+        }
     }
 
     #[test]
@@ -538,7 +572,8 @@ mod tests {
                 "/busy" if !retried => reply(503, &[("Retry-After", "0")], json!({})),
                 "/kept" => reply(307, &[("Location", "/here")], json!({})),
                 "/seen" => reply(302, &[("Location", "/here")], json!({})),
-                "/left" => reply(308, &[("Location", &target)], json!({})),
+                "/left/307" => reply(307, &[("Location", &target)], json!({})),
+                "/left/308" => reply(308, &[("Location", &target)], json!({})),
                 _ => reply(200, &[], json!(1)),
             }
         });
@@ -564,10 +599,10 @@ mod tests {
             assert_eq!(first.target, format!("{path}?w=1"));
             assert_eq!((&*last.method, &*last.body), (method, body.as_bytes()));
         }
-        assert!(matches!(
-            post("/left"),
-            Err(ApiError::NoAnswer(Failure::Other))
-        ));
+        for path in ["/left/307", "/left/308"] {
+            let kept = post(path);
+            assert!(matches!(kept, Err(ApiError::NoAnswer(Failure::Other))));
+        }
         assert!(other.requests().is_empty());
     }
 

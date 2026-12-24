@@ -192,8 +192,11 @@ public sealed class RustPortProgressDifferentialTests
         var rustHandler = new ScriptedMutationHandler();
         var refHandler = new ScriptedMutationHandler();
 
-        using var rustClient = Create(rustHandler);
-        using var refClient = Create(refHandler);
+        using var rustServer = new HandlerServer(rustHandler);
+
+        using var rustClient = Create(rustServer);
+        using var refServer = new HandlerServer(refHandler);
+        using var refClient = Create(refServer);
         var owner = new PlaybackJournalOwner(rustClient.Server.AbsoluteUri, "login", "account", "profile", "installation");
         var otherOwner = owner with { AccountId = "other-account" };
 

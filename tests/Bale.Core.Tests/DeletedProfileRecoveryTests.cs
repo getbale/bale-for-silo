@@ -1,5 +1,4 @@
-using System.Net;
-using Bale.Core.Api.Models;
+using Bale.Core.Browse;
 using Bale.Core.Connection;
 using Bale.Core.Profiles;
 using Profile = Bale.Core.Profiles.Profile;
@@ -13,11 +12,9 @@ public class DeletedProfileRecoveryTests
     private const string WithViewer = """{"items":[{"id":"primary"},{"id":"viewer"}]}""";
     private const string WithoutViewer = """{"items":[{"id":"primary"}]}""";
 
-    private static SiloClient Create(LoopbackApiServer server) => Create(server.Uri);
-
-    private static SiloClient Create(Uri server, StubHandler? stub = null)
+    private static SiloClient Create(LoopbackApiServer server)
     {
-        var client = new SiloClient(server, new ClientIdentity("d", "Test Xbox", "xbox", "Bale"), stub);
+        var client = new SiloClient(server.Uri, new ClientIdentity("d", "Test Xbox", "xbox", "Bale"));
         client.RestoreSession("refresh", "access", DateTimeOffset.UtcNow.AddHours(1), "viewer", "viewer-proof");
         return client;
     }
@@ -30,12 +27,13 @@ public class DeletedProfileRecoveryTests
     [Fact]
     public async Task HomesNotFoundProblemIsRecognised()
     {
-        var stub = new StubHandler().Enqueue(HttpStatusCode.NotFound, NotFound);
-        using var client = Create(new Uri("https://media.example.com/"), stub);
-        var error = await Assert.ThrowsAnyAsync<Exception>(() => client.Api.Api.V2.Home.Sections.GetAsync());
+        static bool IsHome(LoopbackApiRequest request) => request.Path == "/api/v2/home/sections";
+        using var server = new LoopbackApiServer(request => IsHome(request) ? (404, NotFound) : (200, "{}"));
+        using var client = Create(server);
+        var error = await Assert.ThrowsAnyAsync<Exception>(() => client.Landing.HomeAsync(ArtworkWidths.Tv1080));
         Assert.True(DeletedProfileRecovery.IsNotFound(error));
         // Home itself still names the acting profile; only the list read drops it.
-        Assert.Equal("viewer", stub.Requests[0].Headers.GetValues("X-Profile-Id").Single());
+        Assert.Equal("viewer", Assert.Single(server.Requests, IsHome).Headers["X-Profile-Id"]);
     }
 
     [Fact]

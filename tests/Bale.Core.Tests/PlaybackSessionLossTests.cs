@@ -98,7 +98,8 @@ public class PlaybackSessionLossTests
             "/api/v2/playback/session" => Count(ref stops),
             _ => Json(HttpStatusCode.OK, Capabilities),
         });
-        using var client = Create(handler);
+        using var server = new HandlerServer(handler);
+        using var client = Create(server);
         var journal = new InMemoryPlaybackJournal();
         var reporter = client.Playback.CreateProgressReporter(new Installation(), journal, "login", new ImmediateClock());
         await reporter.AttachSessionAsync("session", 42, true);
@@ -124,7 +125,8 @@ public class PlaybackSessionLossTests
         var handler = new Handler(request => request.Method == HttpMethod.Get ? Json(HttpStatusCode.OK, Capabilities)
             : ++sent < 3 ? Json(HttpStatusCode.NotFound, NotFound)
             : Json(HttpStatusCode.Gone, """{"type":"https://siloserver.org/docs/api/v2/problems/playback_session_ended","status":410}"""));
-        using var client = Create(handler);
+        using var server = new HandlerServer(handler);
+        using var client = Create(server);
         var reporter = client.Playback.CreateProgressReporter(new Installation(), new InMemoryPlaybackJournal(), "login",
             new ImmediateClock());
         await reporter.AttachSessionAsync("session");

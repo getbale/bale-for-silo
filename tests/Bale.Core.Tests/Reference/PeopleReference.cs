@@ -88,7 +88,7 @@ internal sealed record PersonProfile(string Id, string Name, Uri? PhotoUrl, stri
 
 internal sealed class PeopleReference(SiloApiClient api, BrowseFeed browse)
 {
-    public static PeopleReference Of(SiloClient client) => new(client.Api, client.Browse);
+    public static PeopleReference Of(SiloClient client) => new(GeneratedClient.Of(client), client.Browse);
 
     /// <summary>
     /// SearchPeople.kt gates every lookup on people_media_scope; old servers otherwise leak people

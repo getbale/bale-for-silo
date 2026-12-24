@@ -283,7 +283,7 @@ impl ProgressiveStream {
     /// this delivery does not have).
     pub fn open(url: &str, headers: &[(String, String)]) -> Result<Self, StreamError> {
         // One response for the whole title: no overall deadline, only a stall limit per read. Busy
-        // answers retry as in the C# handler; nothing can close the stream before it exists.
+        // answers are asked for again; nothing can close the stream before it exists.
         let retried = crate::http::call_with_retry(
             |attempt| {
                 // bale-debug.sh media-fault outage: the server is away.

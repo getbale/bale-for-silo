@@ -1,18 +1,18 @@
 namespace Bale.Core.Connection;
 
 /// <summary>
-/// The headers a request to a Silo server says its sender with, as plain lists: for <see cref="SiloRequestHandler"/>, and
-/// for the requests Rust sends. Header names match Silo's official clients.
+/// The headers a request to a Silo server says its sender with, as plain lists for the requests Rust sends. Header names
+/// match Silo's official clients.
 /// </summary>
 internal static class SiloRequestHeaders
 {
     /// <summary>
-    /// What the library of the generated client calls itself (Kiota's UserAgentHandler). It stays the same when that library
-    /// goes: servers have seen Bale under this name.
+    /// What the library of the generated client called itself (Kiota's UserAgentHandler) when the app sent its requests with
+    /// it. It stays the same without that library: servers have seen Bale under this name.
     /// </summary>
     public const string UserAgent = "kiota-dotnet/2.1.2";
 
-    /// <summary>All of them, in the order the generated client sends them.</summary>
+    /// <summary>All of them, in the order the generated client sent them.</summary>
     /// <param name="credentials">Null for a request without a login, which then doesn't say whose profile it is for either.</param>
     /// <param name="profile">As in <see cref="Login"/>.</param>
     public static IReadOnlyList<KeyValuePair<string, string>> All(ClientIdentity identity, RequestCredentials? credentials = null,
@@ -30,6 +30,14 @@ internal static class SiloRequestHeaders
     /// </summary>
     public static IReadOnlyList<KeyValuePair<string, string>> Uncached { get; } =
         new KeyValuePair<string, string>[] { new("Cache-Control", "no-store, no-cache") };
+
+    /// <summary>
+    /// Requests that carry no login: a refresh must not wait on itself, and re-pairing must still work after a refresh's 401.
+    /// </summary>
+    public static bool IsAnonymousAuth(Uri? request) =>
+        request?.AbsolutePath is { } path
+        && (path.EndsWith("/api/v2/auth/refresh", StringComparison.Ordinal)
+            || path.Contains("/api/v2/auth/device/", StringComparison.Ordinal));
 
     /// <summary>Which install of Bale this is.</summary>
     public static IEnumerable<KeyValuePair<string, string>> Device(ClientIdentity identity)

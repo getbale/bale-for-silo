@@ -3,6 +3,7 @@ using System.Net.Sockets;
 using System.Text;
 using Bale.Core.Auth;
 using Bale.Core.Connection;
+using Bale.Core.Tests.Reference;
 
 namespace Bale.Core.Tests;
 

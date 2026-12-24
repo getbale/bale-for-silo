@@ -1,8 +1,9 @@
 using System.Net;
 using System.Net.Http.Headers;
+using Bale.Core.Connection;
 using Microsoft.Kiota.Http.HttpClientLibrary.Extensions;
 
-namespace Bale.Core.Connection;
+namespace Bale.Core.Tests.Reference;
 
 /// <summary>
 /// Stamps the Silo client headers and, when signed in, the bearer token and acting profile onto every request
@@ -26,7 +27,7 @@ internal sealed class SiloRequestHandler : DelegatingHandler
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         var headers = request.Headers;
-        var profile = request.GetRequestOption<ProfileRequestOption>();
+        var profile = request.GetRequestOption<ActingProfileOption>()?.Profile;
         profile?.CheckCurrent();
         foreach (var (name, value) in SiloRequestHeaders.Device(_identity)) headers.TryAddWithoutValidation(name, value);
 
@@ -39,7 +40,7 @@ internal sealed class SiloRequestHandler : DelegatingHandler
 
         // Refresh must not wait on itself, and re-pairing must still work after a refresh 401.
         RequestCredentials? sent = null;
-        if (headers.Authorization is null && _credentials is not null && !IsAnonymousAuth(request.RequestUri)
+        if (headers.Authorization is null && _credentials is not null && !SiloRequestHeaders.IsAnonymousAuth(request.RequestUri)
             && await _credentials(cancellationToken).ConfigureAwait(false) is { AccessToken.Length: > 0 } credentials)
         {
             profile?.CheckCurrent();
@@ -95,11 +96,6 @@ internal sealed class SiloRequestHandler : DelegatingHandler
         // never a refresh loop or a page's guess that otherwise valid credentials must be deleted.
         return await base.SendAsync(retry, cancellationToken).ConfigureAwait(false);
     }
-
-    internal static bool IsAnonymousAuth(Uri? request) =>
-        request?.AbsolutePath is { } path
-        && (path.EndsWith("/api/v2/auth/refresh", StringComparison.Ordinal)
-            || path.Contains("/api/v2/auth/device/", StringComparison.Ordinal));
 
     private static void SetCredentials(HttpRequestHeaders headers, RequestCredentials credentials, ProfileRequestOption? profile)
     {

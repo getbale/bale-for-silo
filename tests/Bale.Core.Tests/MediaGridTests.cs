@@ -59,7 +59,7 @@ public sealed class MediaGridTests
     public void LibrarySourcesTellAnEmptyLibraryFromHiddenTitles()
     {
         ServerAddress.TryParse("silo.example.com", out var server);
-        using var client = new SiloClient(server, new ClientIdentity("d", "Test Xbox", "xbox", "Bale"), new StubHandler());
+        using var client = new SiloClient(server, new ClientIdentity("d", "Test Xbox", "xbox", "Bale"));
         var library = new LibraryCatalogSource("Movies", new LibraryBrowseQuery("lib", "movie", new()), client.LibraryBrowse);
         // BrowseEmptyReason.swift:15-25: without a known-empty library the no-match copy and Clear filters show.
         Assert.Equal(MediaGridEmptyState.LibraryNoMatches, library.EmptyState);

@@ -21,28 +21,22 @@ internal static class PlaybackTestSupport
          "outcome":"playable","session_id":"session"}
         """;
 
-    /// <summary>A client whose server answers as <paramref name="transport"/> does.</summary>
-    public static SiloClient Create(HttpMessageHandler transport, string profile = "profile", string account = "account")
-    {
-        var server = new HandlerServer(transport);
-        return SignedIn(new SiloClient(server.Uri, Identity, server), profile, account, refreshToken: null);
-    }
+    public static SiloClient Create(HandlerServer server) => CreateAt(server.Uri);
 
-    /// <summary>For tests about addresses: nothing is asked through Rust there.</summary>
-    public static SiloClient CreateAt(Uri server, HttpMessageHandler transport) =>
-        SignedIn(new SiloClient(server, Identity, transport), "profile", "account", refreshToken: null);
+    /// <summary>For tests about addresses too, which ask the server nothing.</summary>
+    public static SiloClient CreateAt(Uri server) => SignedIn(new SiloClient(server, Identity), refreshToken: null);
 
     /// <summary>With a login that can be renewed.</summary>
     public static SiloClient Create(LoopbackApiServer server, TimeProvider? time = null) =>
-        SignedIn(new SiloClient(server.Uri, Identity, time: time), "profile", "account", "test-refresh");
+        SignedIn(new SiloClient(server.Uri, Identity, time), "test-refresh");
 
-    private static SiloClient SignedIn(SiloClient client, string profile, string account, string? refreshToken)
+    private static SiloClient SignedIn(SiloClient client, string? refreshToken)
     {
         client.SignIn(new TokenPair
         {
             AccessToken = "test-access", RefreshToken = refreshToken, ExpiresIn = 3600,
-            User = new Account { Id = account },
-        }, profileId: profile, profileToken: "test-profile-proof");
+            User = new Account { Id = "account" },
+        }, profileId: "profile", profileToken: "test-profile-proof");
         return client;
     }
 

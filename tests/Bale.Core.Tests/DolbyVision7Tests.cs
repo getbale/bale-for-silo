@@ -47,7 +47,8 @@ public sealed class DolbyVision7Tests
     public async Task StartJsonDeclaresTheExactClientRecipeOnOriginalOnly(bool hdr)
     {
         var stub = new StubHandler().Enqueue(Capabilities).Enqueue(HttpStatusCode.Created, Decision);
-        using var client = Create(stub);
+        using var server = new HandlerServer(stub);
+        using var client = Create(server);
         var device = ConsoleEvidence.Default with { Hdr = new() { Hdr10 = hdr }, ProgressiveSupported = true };
         var start = PlaybackStartBuilder.Build("file", "profile", "attempt", 0, PlaybackSelection.Auto, device, Identity);
         await client.Playback.StartAsync(start, new Installation());

@@ -27,7 +27,7 @@ public class RustPortCalendarMonthDifferentialTests
     internal static async Task<CalendarMonthReference> ReadOldAsync(LoopbackApiServer server, DateOnly date, TimeZoneInfo zone, CultureInfo culture)
     {
         using var client = CalendarTestSupport.Client(server);
-        return await new CalendarFeedReference(client.Api, client.Browse).LoadMonthAsync(date, CalendarFilter.All, zone, culture);
+        return await new CalendarFeedReference(GeneratedClient.Of(client), client.Browse).LoadMonthAsync(date, CalendarFilter.All, zone, culture);
     }
 
     internal static JsonArray Cards(BaleCorePage page, int day, CalendarClock clock)
@@ -49,7 +49,7 @@ public class RustPortCalendarMonthDifferentialTests
         using var oldServer = new LoopbackApiServer(_ => (200, readable));
         using var api = SettingsTestSupport.Connect(server);
         using var client = CalendarTestSupport.Client(oldServer);
-        var feed = new CalendarFeedReference(client.Api, client.Browse);
+        var feed = new CalendarFeedReference(GeneratedClient.Of(client), client.Browse);
         for (var seed = 0; seed < 400; seed++)
         {
             var rng = new Random(seed);

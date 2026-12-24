@@ -3,16 +3,13 @@ using System.Text.Json;
 
 namespace Bale.Core.Tests;
 
-/// <summary>
-/// Lets a test's own handler answer what a client asks through Rust as well as what it asks from C#: it is the client's
-/// transport, and hands the handler the requests that arrive on a loopback server. It ends with the client.
-/// </summary>
-internal sealed class HandlerServer : DelegatingHandler
+/// <summary>A server on this machine whose answers a test's own handler gives.</summary>
+internal sealed class HandlerServer : IDisposable
 {
     private readonly CancellationTokenSource _ended = new();
     private readonly LoopbackApiServer _server;
 
-    public HandlerServer(HttpMessageHandler handler) : base(handler) => _server = Answering(() => handler, _ended.Token);
+    public HandlerServer(HttpMessageHandler handler) => _server = Answering(() => handler, _ended.Token);
 
     public Uri Uri => _server.Uri;
 
@@ -48,13 +45,9 @@ internal sealed class HandlerServer : DelegatingHandler
         }
     }
 
-    protected override void Dispose(bool disposing)
+    public void Dispose()
     {
-        if (disposing)
-        {
-            _ended.Cancel();
-            _server.Dispose();
-        }
-        base.Dispose(disposing);
+        _ended.Cancel();
+        _server.Dispose();
     }
 }

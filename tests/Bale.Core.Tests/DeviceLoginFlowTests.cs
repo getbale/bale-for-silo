@@ -1,6 +1,7 @@
 using Bale.Core.Auth;
 using Bale.Core.Connection;
 using Bale.Core.Native;
+using Bale.Core.Tests.Reference;
 
 namespace Bale.Core.Tests;
 

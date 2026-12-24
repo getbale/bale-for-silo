@@ -212,8 +212,8 @@ fn make_agent(resolver: CachingResolver, idle: Idle, roots: RootCerts) -> ureq::
 }
 
 /// ureq resolves the host before it looks in its connection pool, so every request paid a DNS
-/// lookup (on a spawned thread, with a timeout set) even on a warm connection; the C# handler takes a
-/// pooled connection without one. Resolve each host once a minute instead.
+/// lookup (on a spawned thread, with a timeout set) even on a warm connection; .NET takes a pooled
+/// connection without one. Resolve each host once a minute instead.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct CachingResolver(Arc<AddressCache>);
 
@@ -382,7 +382,7 @@ fn warm_now(url: &str) {
     }
 }
 
-/// Kiota's `RetryHandler` defaults, which every C# API request goes through: 429, 503 and 504 are
+/// Kiota's `RetryHandler` defaults, which every API request went through in C#: 429, 503 and 504 are
 /// retried up to three times, after the response's Retry-After (seconds or an HTTP date) or else
 /// 3 s doubling per attempt (3, 6, 12 s), never more than 180 s. Measured over a
 /// loopback server on the C# media stream this one replaced (docs/rust-port.md, slice 7 step 6).
@@ -478,8 +478,8 @@ pub fn unix_now() -> u64 {
 /// How a retried request ended.
 pub enum Retried {
     Response(ureq::http::Response<ureq::Body>),
-    /// 429/503/504 after every retry: the C# handler fails the request, and the stream's own demand
-    /// retry does not run.
+    /// 429/503/504 after every retry: the request has failed, and the stream's own demand retry does
+    /// not run.
     Exhausted,
     /// `wait` reported the stream closed.
     Stopped,
@@ -487,7 +487,7 @@ pub enum Retried {
 
 /// Sends a GET through `call` (which adds `Retry-Attempt: n` when given an attempt number) and
 /// retries 429/503/504 per `retry_delay`. `wait` sleeps for a delay and returns false once closed.
-/// Transport errors pass through unretried, as in the C# handler.
+/// Transport errors pass through unretried.
 pub fn call_with_retry<E>(
     mut call: impl FnMut(Option<u32>) -> Result<ureq::http::Response<ureq::Body>, E>,
     mut wait: impl FnMut(Duration) -> bool,

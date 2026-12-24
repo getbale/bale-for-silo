@@ -119,7 +119,8 @@ public class ConnectionSettingsTests
     public async Task ResetDropsTheLimitEvenBeforeTheNextRead()
     {
         var stub = new StubHandler().Enqueue(HttpStatusCode.NoContent, "");
-        using var client = Create(stub);
+        using var server = new HandlerServer(stub);
+        using var client = Create(server);
         client.Playback.Speed.Update(null, new() { LearnedLimit = Limit, AutoBudgetKbps = 35_280 });
         Assert.True(await client.Playback.ResetLearnedLimitAsync(CancellationToken.None));
         Assert.Equal(HttpMethod.Delete, stub.Requests[0].Method);
@@ -132,7 +133,8 @@ public class ConnectionSettingsTests
     public async Task AFailedResetKeepsTheLimit()
     {
         var stub = new StubHandler().Enqueue(HttpStatusCode.InternalServerError, """{"detail":"No"}""");
-        using var client = Create(stub);
+        using var server = new HandlerServer(stub);
+        using var client = Create(server);
         client.Playback.Speed.Update(null, new() { LearnedLimit = Limit });
         Assert.False(await client.Playback.ResetLearnedLimitAsync(CancellationToken.None));
         Assert.Equal(Limit, client.Playback.Speed.Connection!.LearnedLimit);

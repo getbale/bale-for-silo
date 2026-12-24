@@ -5,7 +5,7 @@ using Microsoft.Kiota.Abstractions.Store;
 using GeneratedProblem = Bale.Core.Api.Models.Problem;
 using KiotaApiException = Microsoft.Kiota.Abstractions.ApiException;
 
-namespace Bale.Core.Connection;
+namespace Bale.Core.Tests.Reference;
 
 /// <summary>
 /// The generated client's way to the server, with its two error classes turned into Bale's (<see cref="ApiException"/>,

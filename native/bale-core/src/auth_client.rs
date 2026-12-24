@@ -1,7 +1,7 @@
 //! The authenticated GET shared by the Rust media streams (range_stream.rs, the HLS mode of
-//! progressive_stream.rs): the owner's headers with a generation number, the C# `SiloRequestHandler`
-//! rule for 401 (ask the owner for fresh headers once, retry once), and Kiota's retries for
-//! 429/503/504 (`http::call_with_retry`). Nothing logs; headers are credentials.
+//! progressive_stream.rs): the owner's headers with a generation number, the app's rule for 401 (ask
+//! the owner for fresh headers once, retry once), and Kiota's retries for 429/503/504
+//! (`http::call_with_retry`). Nothing logs; headers are credentials.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
@@ -103,7 +103,7 @@ impl AuthClient {
         Ok(response)
     }
 
-    /// One request with the current headers, retried on 429/503/504 as the C# handler does.
+    /// One request with the current headers, retried on 429/503/504.
     fn send(
         &self,
         url: &str,

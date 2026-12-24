@@ -52,7 +52,8 @@ public class AppleProtocolParityTests
     public async Task AReplanRepeatsWhatItsStartNegotiated()
     {
         var stub = new StubHandler().Enqueue(SpeedCapabilities).Enqueue(HttpStatusCode.Created, Decision).Enqueue(Decision);
-        using var client = Create(stub);
+        using var server = new HandlerServer(stub);
+        using var client = Create(server);
         client.Playback.Speed.EstimatesEnabled = true;
         var start = Start();
 
@@ -75,7 +76,8 @@ public class AppleProtocolParityTests
     public async Task AnotherAttemptsReplanGetsNothingNegotiated()
     {
         var stub = new StubHandler().Enqueue(SpeedCapabilities).Enqueue(HttpStatusCode.Created, Decision).Enqueue(Decision);
-        using var client = Create(stub);
+        using var server = new HandlerServer(stub);
+        using var client = Create(server);
         client.Playback.Speed.EstimatesEnabled = true;
         var start = Start();
         await client.Playback.StartAsync(start, new Installation());
@@ -90,7 +92,8 @@ public class AppleProtocolParityTests
     public async Task AStartThatNegotiatedNothingAddsNothingToItsReplans()
     {
         var stub = new StubHandler().Enqueue(Capabilities).Enqueue(HttpStatusCode.Created, Decision).Enqueue(Decision);
-        using var client = Create(stub);
+        using var server = new HandlerServer(stub);
+        using var client = Create(server);
         var start = Start();
         await client.Playback.StartAsync(start, new Installation());
         await client.Playback.ReplanAsync("session", PlaybackReplan.ForSeek(start, Plan, "plan-attempt", [], 1, 30), new Installation());

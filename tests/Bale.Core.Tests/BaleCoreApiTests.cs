@@ -1,8 +1,10 @@
 using System.Net.Http;
+using System.Net.Sockets;
 using System.Text.Json;
 using Bale.Core.Api.Models;
 using Bale.Core.Connection;
 using Bale.Core.Native;
+using Bale.Core.Tests.Reference;
 using TokenPair = Bale.Core.Auth.TokenPair;
 
 namespace Bale.Core.Tests;
@@ -14,9 +16,13 @@ public class BaleCoreApiTests
     private const string Contract = """{"api_version":1,"manifest_revision":17,"supports_batched_effective":true}""";
     private const string Values = """{"items":[{"key":"ui.title_art","value":false},{"key":"catalog.hide_unwatched_episode_images","value":true}]}""";
 
-    private static SiloClient SignedIn(LoopbackApiServer server)
+    private static readonly ClientIdentity Identity = new("device", "Test Xbox", "xbox", "Bale");
+
+    private static SiloClient SignedIn(LoopbackApiServer server) => SignedIn(server.Uri);
+
+    private static SiloClient SignedIn(Uri server)
     {
-        var client = new SiloClient(server.Uri, new ClientIdentity("device", "Test Xbox", "xbox", "Bale"));
+        var client = new SiloClient(server, Identity);
         client.SignIn(new TokenPair { AccessToken = "old", RefreshToken = "refresh", ExpiresIn = 3600 }, "profile", "proof");
         return client;
     }
@@ -44,7 +50,8 @@ public class BaleCoreApiTests
             Assert.Equal("application/json", request.Headers["Accept"]);
         });
         var called = server.Requests.Length;
-        await client.Api.Api.V2.Home.Sections.GetAsync();
+        using var today = new SiloConnection(server.Uri, Identity, _ => Task.FromResult<RequestCredentials?>(new("old", "profile", "proof")));
+        await today.Api.Api.V2.Home.Sections.GetAsync();
         var generated = Assert.Single(server.Requests.Skip(called)).Headers;
         Assert.Equal(expected.Select(header => header.Key.ToLowerInvariant()).Order(),
             generated.Keys.Select(name => name.ToLowerInvariant()).Except(new[] { "accept", "accept-encoding", "host" }).Order());
@@ -192,6 +199,48 @@ public class BaleCoreApiTests
         Assert.Equal(2, server.Requests.Length);
     }
 
+    /// <summary>The server sends the call on, and where it ends up the login is rejected.</summary>
+    [Fact]
+    public async Task ARejectionAfterARedirectStartsTheCallAgainWithTheRenewedLogin()
+    {
+        using var server = LoopbackApiServer.Of(request => Task.FromResult<LoopbackApiAnswer?>(
+            request.Path == Refresh ? """{"access_token":"new","refresh_token":"next","expires_in":3600}"""
+                : request.Path != "/moved" ? new LoopbackApiAnswer(303) { Headers = [("Location", "/moved")] }
+                : request.Bearer == "new" ? """{"id":"u1"}""" : new LoopbackApiAnswer(401, "{}")));
+        using var client = SignedIn(server);
+        Assert.Equal("u1", (await client.GetAccountAsync())!.Id);
+        Assert.Equal(["/api/v2/account/me old", "/moved old", Refresh + " ", "/api/v2/account/me new", "/moved new"],
+            server.Requests.Select(request => $"{request.Path} {request.Bearer}"));
+    }
+
+    [Fact]
+    public async Task AnotherServersRejectionNeitherRenewsTheLoginNorLearnsIt()
+    {
+        using var other = new LoopbackApiServer(_ => (401, """{"title":"Elsewhere"}"""));
+        using var server = LoopbackApiServer.Of(_ => Task.FromResult<LoopbackApiAnswer?>(
+            new(307) { Headers = [("Location", other.Uri + "login?token=t")] }));
+        using var client = SignedIn(server);
+        var problem = await Assert.ThrowsAsync<Problem>(() => client.GetAccountAsync());
+        Assert.Equal((401, "Elsewhere"), (problem.ResponseStatusCode, problem.Title));
+        Assert.Equal(("old", "refresh"), (client.AccessToken, client.RefreshToken));
+        Assert.Single(server.Requests);
+        var away = Assert.Single(other.Requests);
+        Assert.Equal("/login?token=t", away.Target);
+        Assert.Equal(new[] { "accept", "accept-encoding", "host", "user-agent" }, away.Headers.Keys.Select(name => name.ToLowerInvariant()).Order());
+    }
+
+    [Fact]
+    public async Task ACallThatIsCancelledAlreadyAsksNothing()
+    {
+        using var server = new LoopbackApiServer(request => Answer(request));
+        using var client = SignedIn(server);
+        using var cancel = new CancellationTokenSource();
+        cancel.Cancel();
+        var error = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => ArtworkAsync(client, cancel.Token));
+        Assert.Equal(cancel.Token, error.CancellationToken);
+        Assert.Empty(server.Requests);
+    }
+
     [Fact]
     public async Task ACancelledCallReturnsAtOnce()
     {
@@ -228,6 +277,55 @@ public class BaleCoreApiTests
             client.Settings.Native!.CallAsync("nope", BaleCoreApiJson.Default.ArtworkSettings));
         Assert.Equal("unknown call nope", error.Message);
         Assert.Empty(server.Requests);
+    }
+
+    /// <summary>A server that gives no answer, or half of one, against what .NET's own network code says about it.</summary>
+    [Theory]
+    [InlineData("nobody listens", HttpRequestError.ConnectionError, SocketError.ConnectionRefused)]
+    [InlineData("no such host", HttpRequestError.NameResolutionError, SocketError.HostNotFound)]
+    [InlineData("no answer", HttpRequestError.ResponseEnded, null)]
+    [InlineData("half an answer", HttpRequestError.ResponseEnded, null)]
+    public async Task AMissingAnswerIsTheFailureThatDotNetHasForIt(string what, HttpRequestError expected, SocketError? socket)
+    {
+        using var nobody = new LoopbackRefusingPort();
+        using var server = LoopbackApiServer.Of(_ => Task.FromResult<LoopbackApiAnswer?>(
+            what == "no answer" ? LoopbackApiAnswer.Lost : new(200, """{"id":"u1"}""") { CutAt = 4 }));
+        var address = what switch
+        {
+            "nobody listens" => nobody.Uri,
+            "no such host" => new Uri("http://bale-test.invalid/"),
+            _ => server.Uri,
+        };
+        using var http = new HttpClient(new SocketsHttpHandler { UseProxy = false });
+        using var client = SignedIn(address);
+        foreach (var ask in new Func<Task>[] { () => http.GetAsync(address), () => client.GetAccountAsync() })
+        {
+            var error = await Assert.ThrowsAsync<HttpRequestException>(ask);
+            // .NET finds out about half an answer while it reads it.
+            Assert.Equal(expected, error.InnerException is HttpIOException body ? body.HttpRequestError : error.HttpRequestError);
+            Assert.Equal(socket, (error.InnerException as SocketException)?.SocketErrorCode);
+        }
+    }
+
+    /// <summary>Every value of http_request.rs's <c>Failure</c>, and one it doesn't have.</summary>
+    [Theory]
+    [InlineData(0, HttpRequestError.Unknown, null)]
+    [InlineData(2, HttpRequestError.ConnectionError, SocketError.TimedOut)]
+    [InlineData(3, HttpRequestError.Unknown, null)]
+    [InlineData(4, HttpRequestError.NameResolutionError, SocketError.HostNotFound)]
+    [InlineData(5, HttpRequestError.ConnectionError, SocketError.ConnectionRefused)]
+    [InlineData(6, HttpRequestError.ConnectionError, SocketError.NetworkUnreachable)]
+    [InlineData(7, HttpRequestError.SecureConnectionError, null)]
+    [InlineData(8, HttpRequestError.ResponseEnded, null)]
+    [InlineData(9, HttpRequestError.ConfigurationLimitExceeded, null)]
+    [InlineData(10, HttpRequestError.Unknown, null)]
+    public void ANetworksFailureKeepsItsMeaning(int failure, HttpRequestError expected, SocketError? socket)
+    {
+        var error = Assert.IsType<HttpRequestException>(BaleCoreApi.Exception(new("no_answer", Failure: (uint)failure), default));
+        Assert.Equal((expected, "The HTTP exchange failed."), (error.HttpRequestError, error.Message));
+        Assert.Equal(socket, (error.InnerException as SocketException)?.SocketErrorCode);
+        Assert.Equal(failure == 3, error.InnerException is TimeoutException);
+        Assert.Null(error.StatusCode);
     }
 
     [Fact]

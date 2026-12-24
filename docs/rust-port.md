@@ -272,10 +272,10 @@ Pure decision logic in `src/Bale.Core`, in slices. Each slice:
    mid-stream 401, a second 401, a 401 at open, the timer hand-over and a stale callback; removing the
    retry, the stale check or the hand-over fails them.
 
-   Redirects (2026-12-21, `http_redirect.rs`; C# `SameServerRedirectHandler`): both transports follow them
-   themselves. One on the same scheme, host and port (or from a default-port http address to its https) keeps
-   the headers; any other host gets no login, profile or device header and no request body, and its 401 never
-   refreshes the login. Tests: `RedirectCredentialTests` and the module's own.
+   Redirects (2026-12-21, `http_redirect.rs`; `Api::follow` for the API's requests): Rust follows them itself. One on
+   the same scheme, host and port (or from a default-port http address to its https) keeps the headers; any
+   other host gets no login, profile or device header and no request body, and its 401 never refreshes the
+   login. Tests: `RedirectCredentialTests`, `BaleCoreApiTests` and the modules' own.
 
    Step 5, the forward-only stream (`progressive_stream.rs`, `abi_progressive.rs`): one response with
    no Range, only a 200 accepted (409 `RangeRefused` = 8, 401 refreshed and retried once at open). A
@@ -802,15 +802,17 @@ bale-core side and in C#; prune matured `tests/Bale.Core.Tests/Reference/` origi
 
 ### API calls, sign-in and pictures (2026-12-22)
 
-.NET's own network code is no longer used for requests. `RustHttpHandler` sits below Kiota, the login renewal and
-`SameServerRedirectHandler`, which stay as they were, and hands each request to `http_request.rs`: the same agent as
-the video, so the same address race, certificate check and connections.
+.NET's own network code is no longer used for requests. The API's calls (`api.rs`, "Page data" below), the questions a
+server answers everyone (`server_probe.rs`) and the speed test send theirs through `http_request.rs`: the same agent as
+the video, so the same address race, certificate check and connections. Until 2026-12-24 C# classes sat in between, one
+to hand each request over and others for the login, its renewal and redirects. The tests keep the latter in
+`tests/Bale.Core.Tests/Reference`, on .NET's network code (`DotNetTransport`), as the old side of their comparisons.
 
-- One thread per request. The answer is complete when it arrives, at most 64 MiB decoded, and stays in native memory; C#
-  reads it through a stream, because large managed arrays make the menus stutter.
+- One thread per call. An answer is complete when it arrives, at most 64 MiB decoded, and is read in Rust: large managed
+  arrays make the menus stutter.
 - A cancelled call ends at once for its caller. The native request notices at its next bytes and stops.
 - Only these requests ask for compressed answers (gzip, br). A GET, HEAD, PUT or DELETE whose connection closed before
-  the answer is sent once more; a POST never is.
+  the answer is sent once more; a POST never is, nor what its caller sends once (`Rules::ONCE`).
 - The speed test (`speed_test.rs`) counts its bytes natively and answers with the reading.
 - Host names with letters outside ASCII go to native code in their punycode form (`NativeAddress`).
 - Pictures (`pictures.rs`, `BaleCorePictures`): one download per picture however many cards ask for it, at most 16 per

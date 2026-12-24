@@ -16,7 +16,8 @@ public class PlaybackReplanContractTests
     {
         var request = Request(activeAttempt);
         using var handler = new ContractHandler();
-        using var client = Create(handler);
+        using var server = new HandlerServer(handler);
+        using var client = Create(server);
         await client.Playback.ReplanAsync("session", request, new Installation());
         Assert.NotNull(handler.Body);
         using var body = JsonDocument.Parse(handler.Body);
@@ -39,7 +40,8 @@ public class PlaybackReplanContractTests
     public async Task LegacyZeroCountIsRejectedByServerValidationBeforeReplanning()
     {
         using var handler = new ContractHandler();
-        using var client = Create(handler);
+        using var server = new HandlerServer(handler);
+        using var client = Create(server);
         var problem = await Assert.ThrowsAsync<Problem>(() => client.Playback.ReplanAsync("session",
             Request(1) with { AttemptCount = 0 }, new Installation()));
         Assert.Equal(422, problem.ResponseStatusCode);

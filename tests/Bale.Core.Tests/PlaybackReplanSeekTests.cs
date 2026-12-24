@@ -202,13 +202,14 @@ public class PlaybackReplanSeekTests
 
     private static string Read(string name) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, name)).ReplaceLineEndings("\n");
 
-    private sealed class Fixture(SiloClient client, PlayerPage player) : IDisposable
+    private sealed class Fixture(HandlerServer server, SiloClient client, PlayerPage player) : IDisposable
     {
         internal PlayerPage Player => player;
 
         internal static async Task<Fixture> CreateAsync()
         {
-            var client = Create(new ProgressHandler());
+            var server = new HandlerServer(new ProgressHandler());
+            var client = Create(server);
             var installation = new Installation();
             var reporter = client.Playback.CreateProgressReporter(installation, new InMemoryPlaybackJournal(), "login");
             await reporter.AttachSessionAsync("session");
@@ -217,13 +218,14 @@ public class PlaybackReplanSeekTests
             {
                 OpenSession = (_, start) => new(start) { CanSeek = true, CompleteVod = true },
             };
-            return new(client, player);
+            return new(server, client, player);
         }
 
         public void Dispose()
         {
             player.Dispose();
             client.Dispose();
+            server.Dispose();
         }
     }
 

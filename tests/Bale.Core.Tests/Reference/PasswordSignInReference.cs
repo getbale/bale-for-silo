@@ -14,7 +14,7 @@ internal sealed class PasswordSignInReference : IDisposable
     public PasswordSignInReference(Uri server, ClientIdentity identity)
     {
         // A 307 must not forward a password to a different origin, even on a trusted LAN.
-        _connection = new SiloConnection(server, identity, transport: new RustHttpHandler());
+        _connection = new SiloConnection(server, identity, transport: new DotNetTransport());
     }
 
     public async Task<SignInOptions> GetOptionsAsync(CancellationToken cancellationToken = default)

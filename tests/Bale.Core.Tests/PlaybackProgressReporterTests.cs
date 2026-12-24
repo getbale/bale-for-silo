@@ -12,7 +12,8 @@ public class PlaybackProgressReporterTests
     public async Task ConcurrentProgressHasStrictlyIncreasingPerSessionSequences()
     {
         var handler = new MutationHandler();
-        using var client = Create(handler);
+        using var server = new HandlerServer(handler);
+        using var client = Create(server);
         var journal = new InMemoryPlaybackJournal();
         var reporter = client.Playback.CreateProgressReporter(new Installation(), journal, "login");
         await reporter.AttachSessionAsync("session");
@@ -37,7 +38,8 @@ public class PlaybackProgressReporterTests
     public async Task StopFollowsProgressAndCarriesAnExactFinalSample()
     {
         var handler = new MutationHandler();
-        using var client = Create(handler);
+        using var server = new HandlerServer(handler);
+        using var client = Create(server);
         var journal = new InMemoryPlaybackJournal();
         var reporter = client.Playback.CreateProgressReporter(new Installation(), journal, "login");
         await reporter.AttachSessionAsync("session");
@@ -66,7 +68,8 @@ public class PlaybackProgressReporterTests
     public async Task APlayLeftBeforeItsFirstPictureSaysPlaceZero()
     {
         var handler = new MutationHandler();
-        using var client = Create(handler);
+        using var server = new HandlerServer(handler);
+        using var client = Create(server);
         var journal = new InMemoryPlaybackJournal();
         var reporter = client.Playback.CreateProgressReporter(new Installation(), journal, "login");
         await reporter.AttachSessionAsync("session", 0, false);
@@ -87,7 +90,8 @@ public class PlaybackProgressReporterTests
         var handler = new MutationHandler();
         handler.OnSend = (_, _) => handler.Requests.Count == 1
             ? throw new HttpRequestException("Lost progress reply") : null;
-        using var client = Create(handler);
+        using var server = new HandlerServer(handler);
+        using var client = Create(server);
         var journal = new InMemoryPlaybackJournal();
         var reporter = client.Playback.CreateProgressReporter(new Installation(), journal, "login");
         await reporter.AttachSessionAsync("session");
@@ -113,7 +117,8 @@ public class PlaybackProgressReporterTests
     public async Task InconsistentProgressReceiptsLeaveTheSamplePending(string receipt)
     {
         var handler = new MutationHandler { OnSend = (_, _) => MutationHandler.Json(HttpStatusCode.OK, receipt) };
-        using var client = Create(handler);
+        using var server = new HandlerServer(handler);
+        using var client = Create(server);
         var journal = new InMemoryPlaybackJournal();
         var reporter = client.Playback.CreateProgressReporter(new Installation(), journal, "login");
         await reporter.AttachSessionAsync("session");
@@ -128,7 +133,8 @@ public class PlaybackProgressReporterTests
         var handler = new MutationHandler();
         handler.OnSend = (_, _) => handler.Requests.Count == 1 ? MutationHandler.Json(HttpStatusCode.OK,
             """{"outcome":"stale_sample","accepted":{"sequence":8,"position":40,"is_paused":true}}""") : null;
-        using var client = Create(handler);
+        using var server = new HandlerServer(handler);
+        using var client = Create(server);
         var reporter = client.Playback.CreateProgressReporter(new Installation(), new InMemoryPlaybackJournal(), "login");
         await reporter.AttachSessionAsync("session");
         await reporter.ReportProgressAsync("session", 10, false);
@@ -140,7 +146,8 @@ public class PlaybackProgressReporterTests
     public async Task PositionRecordingUsesContentMovementAndForcesPauseChanges()
     {
         var handler = new MutationHandler();
-        using var client = Create(handler);
+        using var server = new HandlerServer(handler);
+        using var client = Create(server);
         var journal = new CountingJournal();
         var reporter = client.Playback.CreateProgressReporter(new Installation(), journal, "login");
         await reporter.AttachSessionAsync("session");
@@ -162,7 +169,8 @@ public class PlaybackProgressReporterTests
     public async Task SeekFlushPersistsShortClampedSourceMovementAndPreservesPauseThroughStop()
     {
         var handler = new MutationHandler();
-        using var client = Create(handler);
+        using var server = new HandlerServer(handler);
+        using var client = Create(server);
         var journal = new InMemoryPlaybackJournal();
         var reporter = client.Playback.CreateProgressReporter(new Installation(), journal, "login");
         await reporter.AttachSessionAsync("session", 3, true);
@@ -180,7 +188,8 @@ public class PlaybackProgressReporterTests
     public async Task HeartbeatUsesTenWallSecondsIncludingPausedPlayback()
     {
         var handler = new MutationHandler();
-        using var client = Create(handler);
+        using var server = new HandlerServer(handler);
+        using var client = Create(server);
         var clock = new ManualClock();
         var reporter = client.Playback.CreateProgressReporter(new Installation(), new InMemoryPlaybackJournal(), "login", clock);
         await reporter.AttachSessionAsync("session", 42, true);
@@ -262,7 +271,8 @@ public class PlaybackProgressReporterTests
     public async Task ReplayNeverSendsAnotherAuthoritysJournal(string changed)
     {
         var handler = new MutationHandler();
-        using var client = Create(handler);
+        using var server = new HandlerServer(handler);
+        using var client = Create(server);
         var owner = new PlaybackJournalOwner(client.Server.AbsoluteUri, "login", "account", "profile", "installation");
         owner = changed switch
         {
@@ -285,7 +295,8 @@ public class PlaybackProgressReporterTests
     {
         var journal = new InMemoryPlaybackJournal();
         var handler = new MutationHandler();
-        using var client = Create(handler);
+        using var server = new HandlerServer(handler);
+        using var client = Create(server);
         var live = client.Playback.CreateProgressReporter(new Installation(), journal, "login");
         await live.AttachSessionAsync("session");
         Assert.Equal(0, await live.ReplayAsync());
@@ -301,7 +312,8 @@ public class PlaybackProgressReporterTests
     public async Task SwitchingAwayAndBackStillFencesAnOldReporter()
     {
         var handler = new MutationHandler();
-        using var client = Create(handler);
+        using var server = new HandlerServer(handler);
+        using var client = Create(server);
         var reporter = client.Playback.CreateProgressReporter(new Installation(), new InMemoryPlaybackJournal(), "login");
         await reporter.AttachSessionAsync("session");
         client.UseProfile("other");
@@ -315,7 +327,8 @@ public class PlaybackProgressReporterTests
     public async Task AFailedJournalWritePreventsDispatchAndDoesNotAdvanceTheSequence()
     {
         var handler = new MutationHandler();
-        using var client = Create(handler);
+        using var server = new HandlerServer(handler);
+        using var client = Create(server);
         var journal = new CountingJournal();
         var reporter = client.Playback.CreateProgressReporter(new Installation(), journal, "login");
         await reporter.AttachSessionAsync("session");
@@ -332,7 +345,8 @@ public class PlaybackProgressReporterTests
         var handler = new MutationHandler();
         handler.OnSend = (_, _) => handler.Requests.Count < 3
             ? MutationHandler.Json(HttpStatusCode.ServiceUnavailable, """{"title":"Unavailable","status":503}""") : null;
-        using var client = Create(handler);
+        using var server = new HandlerServer(handler);
+        using var client = Create(server);
         var journal = new InMemoryPlaybackJournal();
         var reporter = client.Playback.CreateProgressReporter(new Installation(), journal, "login");
         await reporter.AttachSessionAsync("session");
@@ -348,7 +362,8 @@ public class PlaybackProgressReporterTests
     public async Task ReplayedOrAlreadyForgottenStopsAreSettled(HttpStatusCode status, string response)
     {
         var handler = new MutationHandler { OnSend = (_, _) => MutationHandler.Json(status, response) };
-        using var client = Create(handler);
+        using var server = new HandlerServer(handler);
+        using var client = Create(server);
         var journal = new InMemoryPlaybackJournal();
         var reporter = client.Playback.CreateProgressReporter(new Installation(), journal, "login");
         await reporter.AttachSessionAsync("session");
@@ -364,7 +379,8 @@ public class PlaybackProgressReporterTests
     public async Task InvalidPositionsNeverReachTheJournalOrNetwork(double position)
     {
         var handler = new MutationHandler();
-        using var client = Create(handler);
+        using var server = new HandlerServer(handler);
+        using var client = Create(server);
         var journal = new InMemoryPlaybackJournal();
         var reporter = client.Playback.CreateProgressReporter(new Installation(), journal, "login");
         await reporter.AttachSessionAsync("session");

@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Bale.Core.Native;
 using Bale.Core.Requests;
+using Bale.Core.Tests.Reference;
 using Bale.Xbox.Services;
 using static Bale.Core.Tests.GridFeedTests;
 using Original = Bale.Core.Tests.Reference.Requests;
@@ -39,7 +40,7 @@ internal sealed class RequestsTwin : IDisposable
         _server = answers.Serve();
         _old = SignedIn(_server);
         _new = SignedIn(_server);
-        _today = new(_old.Api);
+        _today = new(GeneratedClient.Of(_old));
     }
 
     /// <summary>

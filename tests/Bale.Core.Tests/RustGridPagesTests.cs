@@ -10,7 +10,7 @@ public class RustGridPagesTests
     private static SiloClient Client()
     {
         ServerAddress.TryParse("silo.example.com", out var server);
-        return new SiloClient(server, new ClientIdentity("d", "Test Xbox", "xbox", "Bale"), new StubHandler());
+        return new SiloClient(server, new ClientIdentity("d", "Test Xbox", "xbox", "Bale"));
     }
 
     private static LibraryCatalogSource Personal(SiloClient client, string list, string? mediaType = null) =>

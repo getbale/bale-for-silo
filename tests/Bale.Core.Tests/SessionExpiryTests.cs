@@ -1,5 +1,5 @@
 using System.Net;
-using Bale.Core.Api.Models;
+using Bale.Core.Browse;
 using Bale.Core.Connection;
 
 namespace Bale.Core.Tests;
@@ -25,7 +25,7 @@ public class SessionExpiryTests
     [InlineData("calendar")]
     public async Task ARejectedRefreshReportsExpiryFromEveryApiSurface(string surface)
     {
-        using var server = LoopbackApiServer.InOrder(Unauthorized, Unauthorized);
+        using var server = Rejecting(rejectRefresh: true);
         using var client = Restore(server);
         var expired = 0;
         client.SessionExpired += (_, _) =>
@@ -37,12 +37,16 @@ public class SessionExpiryTests
         };
 
         await Assert.ThrowsAnyAsync<ApiException>(() => ReadAsync(client, surface));
+        Assert.NotEqual("/api/v2/auth/refresh", server.Requests[0].Target);
+        var profiles = server.Requests.Count(IsProfiles);
         await Assert.ThrowsAnyAsync<ApiException>(() => client.GetProfilesAsync());
 
+        // Nothing is asked without a login, not even whether it can be renewed after all.
+        Assert.Equal(profiles, server.Requests.Count(IsProfiles));
         Assert.Equal(1, expired);
-        Assert.Equal(2, server.Requests.Length);
-        Assert.EndsWith("/api/v2/auth/refresh", server.Requests[1].Target);
-        Assert.False(server.Requests[1].Headers.ContainsKey("Authorization"));
+        Assert.False(Assert.Single(server.Requests, IsRefresh).Headers.ContainsKey("Authorization"));
+
+        static bool IsProfiles(LoopbackApiRequest request) => request.Path == "/api/v2/profiles";
     }
 
     [Theory]
@@ -223,18 +227,19 @@ public class SessionExpiryTests
     private static Task ReadAsync(SiloClient client, string surface) => surface switch
     {
         "account" => client.GetAccountAsync(),
-        "home" => client.Api.Api.V2.Home.Sections.GetAsync(),
-        "search" => client.Api.Api.V2.Catalog.Query.PostAsync(new CatalogQuery()),
-        "detail" => client.Api.Api.V2.Catalog.Items["item"].GetAsync(),
-        "calendar" => client.Api.Api.V2.Calendar.GetAsync(),
+        "home" => client.Landing.HomeAsync(ArtworkWidths.Tv1080),
+        "search" => client.Grids.SearchAsync("words", null, false, ArtworkWidths.Tv1080),
+        "detail" => client.Detail.LoadAsync("item"),
+        "calendar" => client.Calendar.LoadMonthAsync(new(2026, 10, 1), CalendarFilter.All, TimeZoneInfo.Utc, ArtworkWidths.Tv1080),
         _ => client.GetProfilesAsync(),
     };
 
     /// <summary>Rejects the old bearer, and the renewal too when asked to.</summary>
     private static LoopbackApiServer Rejecting(bool rejectRefresh) => LoopbackApiServer.Of(request => Task.FromResult<LoopbackApiAnswer?>(
-        request.Path.EndsWith("/auth/refresh", StringComparison.Ordinal) ? rejectRefresh ? Unauthorized : Refreshed
+        IsRefresh(request) ? rejectRefresh ? Unauthorized : Refreshed
             : request.Bearer == "old-at" ? Unauthorized : """{"items":[]}"""));
 
-    private static int RefreshCount(LoopbackApiServer server) =>
-        server.Requests.Count(request => request.Path.EndsWith("/auth/refresh", StringComparison.Ordinal));
+    private static bool IsRefresh(LoopbackApiRequest request) => request.Path.EndsWith("/auth/refresh", StringComparison.Ordinal);
+
+    private static int RefreshCount(LoopbackApiServer server) => server.Requests.Count(IsRefresh);
 }

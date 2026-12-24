@@ -1,12 +1,12 @@
 using System.Net;
 
-namespace Bale.Core.Connection;
+namespace Bale.Core.Tests.Reference;
 
 /// <summary>
 /// Follows redirects for the Silo connection. .NET drops only Authorization on the way, so the profile token and
 /// the device details reached whatever host a redirect named. Here a redirect on the same server keeps every
 /// header, and one that leaves it (a Silo media node with its token in the URL, or a login page in front of the
-/// server) keeps only headers that say nothing about the user. The Rust transport does the same (http_redirect.rs).
+/// server) keeps only headers that say nothing about the user. Rust does the same (http_redirect.rs).
 /// </summary>
 /// <param name="transport">Must not follow redirects itself.</param>
 internal sealed class SameServerRedirectHandler(HttpMessageHandler transport) : DelegatingHandler(transport)

@@ -53,11 +53,11 @@ pub enum StreamError {
     Network = 5,
     /// The open response gave no usable total length.
     NoLength = 6,
-    /// 401 even after a header refresh, or no refresh arrived (the C# handler's refresh-once rule).
+    /// 401 even after a header refresh, or no refresh arrived (the refresh-once rule of auth_client.rs).
     Unauthorized = 7,
     /// A progressive remux refused the request's range (409): reopen at the current position.
     RangeRefused = 8,
-    /// 429/503/504 after every retry (the C# handler's give-up); not retried again.
+    /// 429/503/504 after every retry; not retried again.
     Busy = 9,
     /// An HLS playlist this reader won't play (encryption, byte ranges, a ladder, foreign URIs...):
     /// the caller keeps Windows' own HLS source.

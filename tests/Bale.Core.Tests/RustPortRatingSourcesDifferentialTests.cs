@@ -29,7 +29,7 @@ public class RustPortRatingSourcesDifferentialTests
     {
         using var server = new LoopbackApiServer(_ => (200, answer.Replace("$", Sources)));
         using var client = new SiloClient(server.Uri, new ClientIdentity("d", "Test Xbox", "xbox", "Bale"));
-        var old = await RatingSourcesReference.ReadAsync(client.Api);
+        var old = await RatingSourcesReference.ReadAsync(GeneratedClient.Of(client));
         Assert.Equal(old.Order(StringComparer.Ordinal), (await client.LibraryBrowse.RatingSources.RefreshAsync()).Order(StringComparer.Ordinal));
         Assert.Equal(server.Requests[0].Target, server.Requests[1].Target);
         Assert.Equal(2, server.Requests.Length);

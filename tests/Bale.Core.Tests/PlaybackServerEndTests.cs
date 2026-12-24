@@ -74,7 +74,8 @@ public class PlaybackServerEndTests
             "/api/v2/playback/session" => Stop(deletes, body),
             _ => Json(HttpStatusCode.OK, Capabilities),
         });
-        using var client = Create(handler);
+        using var server = new HandlerServer(handler);
+        using var client = Create(server);
         var journal = new InMemoryPlaybackJournal();
         var reporter = client.Playback.CreateProgressReporter(new Installation(), journal, "login");
         await reporter.AttachSessionAsync("session");
@@ -105,7 +106,8 @@ public class PlaybackServerEndTests
                 2 => new(HttpStatusCode.NotFound) { Content = new StringContent("404 page not found", Encoding.UTF8, "text/plain") },
                 _ => Json(HttpStatusCode.Gone, answer),
             });
-        using var client = Create(handler);
+        using var server = new HandlerServer(handler);
+        using var client = Create(server);
         var reporter = client.Playback.CreateProgressReporter(new Installation(), new InMemoryPlaybackJournal(), "login",
             new ImmediateClock());
         await reporter.AttachSessionAsync("session", 42, true);

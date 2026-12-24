@@ -196,17 +196,16 @@ public class SiloClientRefreshTests
 
 public class NoContentAcceptTests
 {
+    /// <summary>Silo refuses with 406 a request that takes nothing but a problem document.</summary>
     [Fact]
     public async Task NoContentCallsAlsoAcceptJson()
     {
-        var stub = new StubHandler().Enqueue(System.Net.HttpStatusCode.NoContent, "");
-        ServerAddress.TryParse("silo.example.com", out var server);
-        using var client = new SiloClient(server, new ClientIdentity("d", "x", "xbox", "Bale"), stub);
+        using var server = LoopbackApiServer.InOrder(new LoopbackApiAnswer(204));
+        using var client = new SiloClient(server.Uri, new ClientIdentity("d", "x", "xbox", "Bale"));
 
-        await client.Api.Api.V2.Watchlist["movie-1"].DeleteAsync();
+        await client.Detail.SetWatchlistAsync("movie-1", false);
 
-        var accept = stub.Requests.Single().Headers.Accept.Select(value => value.MediaType).ToList();
-        Assert.Contains("application/problem+json", accept);
-        Assert.Contains("application/json", accept);
+        var request = Assert.Single(server.Requests);
+        Assert.Equal(("DELETE", "/api/v2/watchlist/movie-1", "application/json"), (request.Method, request.Target, request.Headers["Accept"]));
     }
 }

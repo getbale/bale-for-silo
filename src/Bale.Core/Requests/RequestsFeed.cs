@@ -10,8 +10,8 @@ public sealed record RequestMutationResult(bool Succeeded, string? Message = nul
 /// <summary>
 /// The viewer's requests: what the server lets them do, the Requests page, a title's page, and the changes they make. Rust
 /// reads, sends each press once and remembers (native/bale-core/src/request_calls.rs); here is who is looking, and what a
-/// change that went wrong says. Failed reads are the generated client's exceptions, and an <see cref="InvalidDataException"/>
-/// for an answer that misses something.
+/// change that went wrong says. Failed reads are the exceptions of <see cref="BaleCoreApi"/>, and an
+/// <see cref="InvalidDataException"/> for an answer that misses something.
 /// </summary>
 public sealed class RequestsFeed
 {

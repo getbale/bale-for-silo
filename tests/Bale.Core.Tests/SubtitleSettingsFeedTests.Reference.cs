@@ -36,7 +36,7 @@ public sealed partial class SubtitleSettingsFeedTests
             _server = new LoopbackApiServer(request => answer(request));
             _old = SignedIn(_server);
             _client = SignedIn(_server);
-            _today = new SubtitleSettingsFeedReference(_old.Api);
+            _today = new SubtitleSettingsFeedReference(GeneratedClient.Of(_old));
         }
 
         public async Task SameAsync<T>(Func<SubtitleSettingsFeedReference, Task<T>> today, Func<SubtitleSettingsFeed, Task<T>> now)

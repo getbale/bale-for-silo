@@ -34,7 +34,7 @@ public sealed partial class PlaybackSettingsFeedTests
             _server = new LoopbackApiServer(request => answer(request));
             _old = SignedIn(_server);
             _client = SignedIn(_server);
-            _today = new PlaybackSettingsFeedReference(_old.Api);
+            _today = new PlaybackSettingsFeedReference(GeneratedClient.Of(_old));
         }
 
         public async Task SameAsync<T>(Func<PlaybackSettingsFeedReference, Task<T>> today, Func<PlaybackSettingsFeed, Task<T>> now)
