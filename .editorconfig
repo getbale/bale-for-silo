@@ -14,5 +14,5 @@ indent_size = 2
 [*.sh]
 indent_size = 2
 
-[src/Bale.Core/Api/**.cs]
+[tests/Bale.Core.Tests/Reference/Api/**.cs]
 generated_code = true

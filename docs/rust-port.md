@@ -40,9 +40,9 @@ Pure decision logic in `src/Bale.Core`, in slices. Each slice:
 
 ### Wire details
 
-- Server models (plans, file versions) cross in the server's own JSON, written by Kiota's
-  serializer; Rust declares only the fields it reads. Bale's records cross snake_case; Rust gives
-  them no defaults and C# rejects unknown result keys, so a misnamed field fails loudly.
+- A plan crosses under the server's own names (`PlaybackPlanJson`); Rust declares only the fields it
+  reads. Bale's records cross snake_case; Rust gives them no defaults and C# rejects unknown result
+  keys, so a misnamed field fails loudly.
 - Doubles may be NaN or infinite (tests and replans produce them): both sides use .NET's named
   literals ("NaN", "Infinity"), never `double.ToString()` ("∞").
 - Results deserialized into C# records must carry every init-only property: System.Text.Json's
@@ -318,7 +318,7 @@ Pure decision logic in `src/Bale.Core`, in slices. Each slice:
    the stream's own demand retry (four requests in all). Rust now does the same (`http::retry_delay`,
    `call_with_retry`, error `Busy` = 9 mapped to a 503 HttpRequestException) for block fetches, the
    open probe, the sequential reopen and the progressive open; a range stream's `close` cuts a retry
-   wait short. The User-Agent comes from capturing headers through Kiota's default handler chain.
+   wait short. The User-Agent is still the one Kiota's library sent (`SiloRequestHeaders.UserAgent`).
    Deliberately not copied: Accept-Encoding, since Silo serves media identity-encoded whatever the
    request asks (`apiv2/encoding.go`) and the Rust agent decodes nothing; and a C# quirk where a retry
    repeats the Silo identity headers (`X-Silo-Client: Bale, Bale`), because the retry passes through
@@ -405,7 +405,7 @@ Pure decision logic in `src/Bale.Core`, in slices. Each slice:
    `BufferingSignalMapper.swift` and the server's design (`docs/design/2026-10-17-buffering-quality.md`),
    comments and citations kept. The C# classes are thin wrappers with the same public surface, so the
    player page and the tests did not change. Stays C#: the records and enums the page reads, the
-   wire spellings (`BufferingQualityWire`), `BufferingQualityPlans.From` (it reads Kiota models),
+   wire spellings (`BufferingQualityWire`), `BufferingQualityPlans.From` (it reads a plan),
    `BufferingSignals.Apply`, the clock (`PolledBufferingQualityClock`), and the two meters keyed on
    the identity of C# stream objects, `PlanThroughput` and `MediaSilence`.
 
@@ -795,8 +795,6 @@ files and can run in parallel. Parity tests listed exist today.
 | 26 | Detail page playback labels (done) | ~690 | Detail/PlaybackFormatting.cs, .Options.cs, .Subtitles.cs, .Tracks.cs, PlaybackSummary.cs, DetailsLine.cs, LayoutV2Editorial.cs | Ported the version, audio and subtitle labels, the Auto subtitle preview and launch index, `SubtitleIndexAfterVersionPick`, the selector menus and `PlaybackSummary` to `formatting/` (`version_labels.rs`, `track_labels.rs`, `auto_subtitle.rs`, `options.rs`, `summary.rs`). One call per summary, menu, "…" menu (new `SelectorStates`) and launch index. Rust names the cultures it needs (`language.culture_codes`) and C# answers with `CultureInfo` names, cached per language tag. `dotnet.rs` gained whole-string upper case and `OrdinalIgnoreCase` order (by code point, not UTF-16 unit). Stays in C#: public signatures and records, `CultureInfo`, `DetailsLine.Format` and `LayoutV2Editorial.Join` (shared with the hero metadata), `PlaybackSelection.cs`, `PlaybackAudioSelection.cs`, and members without an app caller (`DetailsLine.Audio`, `IsUnplayableSubtitle`). Existing tests pass unchanged, plus `RustPortDetailLabelsDifferentialTests` | JSON over `bale_core_call` |
 | 27 | Log masking, playback problem log and device name (done) | ~220 | Text/LogRedaction.cs, Playback/PlaybackProblemLog.cs, Connection/DeviceNaming.cs | Ported `MaskCredentials` and `ForProduction` to `log_redaction.rs` (one linear scanner per former regex, exact .NET semantics) over a UTF-16 ABI (`abi_log_redaction.rs`); a line that can't be masked is withheld with the failure's type and HRESULT. Ported the problem tables and `Describe` to `problem_log.rs`, and `Choose`/`Fitted` to `device_naming.rs` (answers with a UTF-16 range). Stays in C#: the "contains" checks before the masking call, `LogRedaction.Describe` and `PlaybackSessionLoss` (exception types), `LanDiscoveryHealth`, and `LanDiscoveryRules` (needs .NET's `IPAddress` parsing and printing; the rest is smaller than a wrapper). Removed as unused: `PlaybackSessionLoss.DecideMedia`. Existing tests pass unchanged except the asserts for `DecideMedia`, plus `RustPortLogRedactionDifferentialTests`, `RustPortProblemLogDifferentialTests` and `RustPortDeviceNamingDifferentialTests` | UTF-16 buffers; JSON over `bale_core_call` |
 
-Possible later: Detail/PlaybackSelection.cs and PlaybackAudioSelection.cs (pure rules over Kiota model graphs).
-
 Tidy-ups while nearby: share `counting_allocator.rs` between the two crates; add `FrameRecord` layout assertions on the
 bale-core side and in C#; prune matured `tests/Bale.Core.Tests/Reference/` originals.
 
@@ -829,10 +827,10 @@ Measured against .NET 11 on a simulated 130 ms line (medians): the first call 45
 
 ### Page data (owner 2026-12-22: "move the page data to Rust next, starting with Home")
 
-Today a page's answer arrives in Rust (`http_request.rs`), is read by the generated API client into C# objects, turned
-into `MediaCard`s (each calls Rust again for its badge values) and written as JSON, which `bale_ui.dll` reads. After the
-move it stays in Rust: the feed sends its requests, reads the answers, builds the rows and hands the page over. C# keeps
-the page frame, navigation and playback, and asks for one card's facts when a press needs them.
+Before the move a page's answer arrived in Rust (`http_request.rs`), was read by an API client generated in C# (Kiota)
+into C# objects, turned into `MediaCard`s (each called Rust again for its badge values) and written as JSON, which
+`bale_ui.dll` read. Now it stays in Rust: the feed sends its requests, reads the answers, builds the rows and hands the
+page over. C# keeps the page frame, navigation and playback, and asks for one card's facts when a press needs them.
 
 **Shape.**
 
@@ -843,9 +841,10 @@ the page frame, navigation and playback, and asks for one card's facts when a pr
   edit (watched, favorite, removed from Home) answers with a new one that shares the untouched cards, so C#'s
   before/after logic keeps working.
 - API calls that run in Rust (`api.rs`, started through `abi_api.rs` and `BaleCoreApi`) take the caller's headers. A 401
-  ends the call: C# renews the login and starts it once more. The session, its tokens and the login renewal stay in C#
-  until sign-in itself moves. Failures reach the pages as the exceptions they handle today, with one difference: when a
-  busy server (429, 503, 504) stays busy through every retry, its own words arrive instead of Kiota's "too many retries".
+  ends the call: C# renews the login and starts it once more. The session, its tokens and the decision to renew them
+  stay in C# (`SiloClient`). Failures reach the pages as the exceptions they handled before, with one difference: when a
+  busy server (429, 503, 504) stays busy through every retry, its own words arrive instead of Kiota's "too many
+  retries".
 
 **Reading the server's JSON.** As the generated client does: an unknown field is ignored; a field that is missing, null
 or of another type counts as absent. One odd field must never cost the whole page.
@@ -860,7 +859,7 @@ or of another type counts as absent. One odd field must never cost the whole pag
 | 2 | API calls in Rust; Home, For You and a library's Recommended load through them; `RustLandingPage` shows a native page; the C# landing feed is deleted | done: the request layer (`api.rs`) and the three reads (`landing_calls.rs`, reached through `LandingFeed`) give the page its `LandingRows`, whose questions and edits also serve the card menu, the Home rows editor, the rav1g prewarm and the CLI; see below |
 | 3 | Grids (Explore all, Browse, History, Watchlist, Favorites, Collections), Search and Person | done: the reads (`grid_calls.rs`, reached through `GridFeed`) give the grid pages, Search and Person their `GridCards`, a list keeps its cards, pages and card-menu edits in `catalog/grid_list.rs`, and the C# loaders are deleted; see below |
 | 4 | Detail | done: a title and what its answer means, its seasons and episodes, the viewer's flags and track choices, and the rows of similar titles and of collections, go through Rust (`title_calls.rs`, reached through `DetailFeed`), and the page itself is one object (`title_page.rs`), which takes what happens and answers with what to read, write and draw; `TitlePage` in C# carries that out. Which file, audio and subtitles Play starts, and what the page says of them, is that object's too (`title_choice.rs`, `title_page/picks.rs`), and a title's files stay in Rust altogether: whoever needs something of them asks the title (`TitleFiles`, `catalog/title/questions.rs`). `RustDetailPage` keeps only what is the Xbox's (the view, keys, pictures, panels, starting the player), and the C# it was compared with lives on in the tests (`TitleDrawingReference`, `RustDetailItemsReference`, `TitleLoaderReference`, `TitlePageChoiceReference`, `TitleFilesReference`) |
-| 5 | Calendar, Requests, Settings, profiles and sign-in; then the generated client goes | under way; the playback and subtitle settings, the profile's Home rows and what Add row offers are read and changed through Rust (`settings_calls.rs`, reached through `PlaybackSettingsFeed`, `SubtitleSettingsFeed` and `HomeSectionsFeed`); so are the login's renewal, the account, its profiles and signing in (`account_calls.rs`), and what a server tells everyone (`server_probe.rs`), while who is signed in, and when a login is over, stays `SiloClient`'s; the Calendar's months with the art of their cards (`calendar_calls.rs`, reached through `CalendarFeed`), the rating sources and the ticket of Home's events come from Rust too; so do the player's calls and the types of their answers (`playback_calls.rs`, reached through `PlaybackClient`, which still decides what a start or a replan asks for), the badges on cards (`settings_calls/card_overlays.rs`), the library tabs and a dismissal from Home (`landing_calls.rs`); both pages of Requests are read, sent and worded by Rust (`request_calls.rs`, reached through `RequestsFeed`), which sends each press once |
+| 5 | Calendar, Requests, Settings, profiles and sign-in; then the generated client goes | done: the playback and subtitle settings, the profile's Home rows and what Add row offers are read and changed through Rust (`settings_calls.rs`, reached through `PlaybackSettingsFeed`, `SubtitleSettingsFeed` and `HomeSectionsFeed`); so are the login's renewal, the account, its profiles and signing in (`account_calls.rs`), and what a server tells everyone (`server_probe.rs`), while who is signed in, and when a login is over, stays `SiloClient`'s; the Calendar's months with the art of their cards (`calendar_calls.rs`, reached through `CalendarFeed`), the rating sources and the ticket of Home's events come from Rust too; so do the player's calls and the types of their answers (`playback_calls.rs`, reached through `PlaybackClient`, which still decides what a start or a replan asks for), the badges on cards (`settings_calls/card_overlays.rs`), the library tabs and a dismissal from Home (`landing_calls.rs`); both pages of Requests are read, sent and worded by Rust (`request_calls.rs`, reached through `RequestsFeed`), which sends each press once; the generated client left the app, see below |
 
 **Step 2, what stayed and what changed.** C# keeps the page's states, the card menu and the hero's details. The C#
 loaders, cards, rows, wide-card art, dismissals and landing JSON live on in `tests/Bale.Core.Tests/Reference`
@@ -875,14 +874,20 @@ live on in the tests (`GridLoaderReference`, `LibraryLoaderReference`, `PeopleRe
 differences: coming back to History, Watchlist or Favorites reads the list again behind the cards on screen and redraws it
 only if something changed, and a person's later pages are asked for with the audiobook setting of the first.
 
+**Step 5, how it ended (2026-12-24).** The generated client, its package (`Microsoft.Kiota.Bundle`) and the C# classes
+that sent its requests are the tests' now: `tests/Bale.Core.Tests/Reference/Api` with `SiloConnection` around it, on
+.NET's own network code, is the old side of the comparisons. `scripts/generate-api.sh` writes it from the server's
+contract at a pinned commit. C# keeps the errors the pages handle under their old names (`ServerErrors.cs`:
+`ApiException`, `Problem`) and the headers every request carries (`SiloRequestHeaders`). A new endpoint is written in
+Rust against silo-server's `contracts/api/v2/openapi.json`: a function beside its likes (`settings_calls.rs`,
+`account_calls.rs`, ...), its name in `abi_api.rs`, and the feed that starts it through `BaleCoreApi`.
+
 Each step ends with the app working, measured on the console against the step before (time from the answer to the drawn
 rows, UI-thread time, managed bytes allocated).
 
 ### Stays in C#
 
 - The app shell (`src/Bale.Xbox`): page frames, navigation, playback, and the C# that feeds the Rust UI.
-- The Kiota-generated Silo API client (`src/Bale.Core/Api`) and the feeds built on it, until "Page data" above reaches
-  them. Their requests are sent by Rust.
 - `DebugServer` (debug-only, mostly drives C# objects).
 - Logic that is only glue between C# objects.
 

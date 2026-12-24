@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
-# Regenerates src/Bale.Core/Api from Silo's published OpenAPI document.
-# Bump SILO_REF to pick up a newer server contract, then commit the result.
+# Regenerates the C# client that the tests compare the app's requests with (tests/Bale.Core.Tests/Reference/Api) from Silo's
+# published OpenAPI document. The app has no use for it: it sends its requests from native/bale-core/src.
+# Bump SILO_REF to compare with a newer server contract, then commit the result.
 set -euo pipefail
 
 SILO_REF="${SILO_REF:-a11f53a240aab4ea8a0ee976326b1fbeefb89139}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SPEC_DIR="$ROOT/.cache"
 SPEC="$SPEC_DIR/silo-openapi-$SILO_REF.json"
+OUTPUT=tests/Bale.Core.Tests/Reference/Api
 
 mkdir -p "$SPEC_DIR"
 if [[ ! -f "$SPEC" ]]; then
@@ -14,7 +16,7 @@ if [[ ! -f "$SPEC" ]]; then
     "https://raw.githubusercontent.com/Silo-Server/silo-server/$SILO_REF/contracts/api/v2/openapi.json"
 fi
 
-# Only the endpoints Bale uses today; add --include-path entries as features land.
+# The endpoints whose requests are compared; add an --include-path where a test needs another.
 cd "$ROOT"
 dotnet tool restore >/dev/null
 dotnet kiota generate \
@@ -22,7 +24,7 @@ dotnet kiota generate \
   --openapi "$SPEC" \
   --class-name SiloApiClient \
   --namespace-name Bale.Core.Api \
-  --output src/Bale.Core/Api \
+  --output "$OUTPUT" \
   --exclude-backward-compatible \
   --clean-output \
   --log-level Warning \
@@ -92,8 +94,8 @@ dotnet kiota generate \
   --include-path '/api/v2/collections#GET'
 
 # Kiota leaves trailing spaces on some class lines; the pre-push whitespace check refuses them.
-rg -l --null '[ \t]+$' src/Bale.Core/Api | xargs -0 -r sed -i 's/[ \t]*$//'
+rg -l --null '[ \t]+$' "$OUTPUT" | xargs -0 -r sed -i 's/[ \t]*$//'
 # In this namespace a bare ApiException is Bale's own class (ServerErrors.cs), not the one Kiota throws.
-sed -i 's/ : ApiException, IParsable/ : global::Microsoft.Kiota.Abstractions.ApiException, IParsable/' src/Bale.Core/Api/Models/Problem.cs
+sed -i 's/ : ApiException, IParsable/ : global::Microsoft.Kiota.Abstractions.ApiException, IParsable/' "$OUTPUT/Models/Problem.cs"
 
 echo "Generated client from Silo-Server/silo-server@$SILO_REF"

@@ -39,18 +39,19 @@ reference (owner, 2026-12-01)**; use Android TV as the second source, and for D-
 
 | Path | What |
 |---|---|
-| `src/Bale.Core` | Silo API client (Kiota, generated), sign-in, sessions, browse/search models, C# wrappers of the Rust logic |
-| `tests/Bale.Core.Tests` | xUnit tests for Core |
+| `src/Bale.Core` | Sign-in, sessions, browse/search models, C# wrappers of the Rust logic |
+| `tests/Bale.Core.Tests` | xUnit tests for Core. `Reference/`: what Rust is compared with, such as the generated C# client (Kiota) of the Silo API |
 | `tools/Bale.Cli` | `bale-cli`: runs Core against a real server (keeps a dev session) |
 | `src/Bale.Xbox` | The Xbox app: UWP on .NET 11, Native AOT; its pages host the Rust UI |
 | `native/bale-ui`, `native/bale-ui-ffi` | The UI, drawn in Rust on the system compositor, and its C ABI (`bale_ui.dll`) |
-| `native/bale-core` | Logic in Rust (`bale_core.dll` / `libbale_core.so`, C ABI; `docs/rust-port.md`) |
+| `native/bale-core` | Every request to the server, and logic, in Rust (`bale_core.dll` / `libbale_core.so`, C ABI; `docs/rust-port.md`) |
 | `native/bale-gpu` | Rust GPU/media layer (`bale_gpu.dll`, C ABI, static CRT) |
-| `scripts/` | API generation, deploy, logs, screenshots, remote control |
+| `scripts/` | Deploy, logs, screenshots, remote control, generating the tests' API client |
 
-Keep logic where it can be tested on Linux: `native/bale-core` or `Bale.Core`. Don't edit `src/Bale.Core/Api` by hand; add
-an `--include-path` to `scripts/generate-api.sh` and regenerate. The API contract is pinned to a silo-server commit in
-that script.
+Keep logic where it can be tested on Linux: `native/bale-core` or `Bale.Core`. Write a new endpoint in Rust
+(`native/bale-core/src`; `docs/rust-port.md`, "Page data") against silo-server's `contracts/api/v2/openapi.json`. The
+client in `tests/Bale.Core.Tests/Reference/Api` is only the tests' reference: don't edit it by hand,
+`scripts/generate-api.sh` writes it from the contract at a pinned silo-server commit.
 
 ## Developing (Linux only; nobody here has Windows)
 

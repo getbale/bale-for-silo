@@ -1,7 +1,7 @@
 //! Ported from `PlaybackSeekReanchor.Matches`: PlaybackSessionManager.kt seekReanchorMismatch /
 //! hasSameSeekReanchorBaseRoute. Whether a seek's new plan keeps the same route, so the player can
-//! re-anchor in place. Sub-objects are compared as the exact JSON text Kiota wrote, as the C#
-//! original compared Kiota-serialized strings. Plans carry stream grants: never log them.
+//! re-anchor in place. Sub-objects are compared as the exact JSON text C# writes (`PlaybackPlanJson`),
+//! as the C# original compared strings. Plans carry stream grants: never log them.
 
 use std::collections::HashSet;
 
@@ -134,7 +134,7 @@ pub fn matches(args: &MatchesArgs) -> bool {
         && string_set(&next.runtime_corrections) == string_set(&current.runtime_corrections)
 }
 
-/// Both absent, or both present with the same serialized text. A JSON `null` is absent: Kiota never
+/// Both absent, or both present with the same serialized text. A JSON `null` is absent: C# never
 /// writes null members.
 fn same(left: &Option<Box<RawValue>>, right: &Option<Box<RawValue>>) -> bool {
     match (left, right) {

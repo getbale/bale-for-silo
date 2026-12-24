@@ -29,9 +29,9 @@ script changed, to prove the check still sees errors.
   keep it on a Linux filesystem, not exFAT). The real checkout is never restored or built, so `packages.lock.json` stays
   untouched (the copy restores with its lock file redirected).
 - Uses the cache's real path. Through a symlinked cache (2026-12-02), MSBuild reached `Bale.Core` by its real path,
-  NuGet dropped it from `Bale.Xbox`'s restore, and the compile stopped at five CS0234 `Microsoft.Kiota` errors before
-  the analyzers ran: the check printed "no CsWinRT diagnostics" while `--self-test` failed. If `--all` ever shows only
-  CS0234 instead of thousands of CS0103, the copy's restore lost `Bale.Core` again.
+  NuGet dropped it from `Bale.Xbox`'s restore, and the compile stopped at five CS0234 errors (a package that came with
+  `Bale.Core` then) before the analyzers ran: the check printed "no CsWinRT diagnostics" while `--self-test` failed. If
+  `--all` ever shows only CS0234 instead of thousands of CS0103, the copy's restore lost `Bale.Core` again.
 - Fetches the pinned FFmpegInteropX packages (from `scripts/ffmpeginteropx-wrapper.json` and
   `scripts/ffmpeg-native.json`) into the copy's own feed, checking their SHA256.
 - Compiles the debug-server build (`-p:BaleDebugServer=true`, which holds nearly all code) unless `--release` asks for

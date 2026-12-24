@@ -481,7 +481,7 @@ $RECYCLE.BIN/
 # Vim temporary swap files
 *.swp
 .cache/
-src/Bale.Core/Api/.kiota.log
+tests/Bale.Core.Tests/Reference/Api/.kiota.log
 xbox-*.png
 .claude/worktrees/
 

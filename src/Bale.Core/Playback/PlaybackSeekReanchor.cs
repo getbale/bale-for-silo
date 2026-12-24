@@ -4,8 +4,8 @@ namespace Bale.Core.Playback;
 
 /// <summary>
 /// PlaybackSessionManager.kt seekReanchorMismatch/hasSameSeekReanchorBaseRoute. Implemented in Rust
-/// (native/bale-core/src/reanchor.rs), which compares the plans' route identity as Kiota-written JSON,
-/// not rotating stream grants, headers, timeline or expiration. Plans never get logged.
+/// (native/bale-core/src/reanchor.rs), which compares the plans' route identity as JSON, not
+/// rotating stream grants, headers, timeline or expiration. Plans never get logged.
 /// </summary>
 public static class PlaybackSeekReanchor
 {

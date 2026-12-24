@@ -2,6 +2,20 @@
   "version": 1,
   "dependencies": {
     "net11.0": {
+      "Microsoft.Kiota.Bundle": {
+        "type": "Direct",
+        "requested": "[2.1.2, )",
+        "resolved": "2.1.2",
+        "contentHash": "DfI5wrwP9/kYcKOExFkL9py/Odj2z9fYeZ4nbwRUahLQX02i6pymNuX+5+vzwDyxVowk1dEmazfGelQK2qUZ4w==",
+        "dependencies": {
+          "Microsoft.Kiota.Abstractions": "2.1.2",
+          "Microsoft.Kiota.Http.HttpClientLibrary": "2.1.2",
+          "Microsoft.Kiota.Serialization.Form": "2.1.2",
+          "Microsoft.Kiota.Serialization.Json": "2.1.2",
+          "Microsoft.Kiota.Serialization.Multipart": "2.1.2",
+          "Microsoft.Kiota.Serialization.Text": "2.1.2"
+        }
+      },
       "Microsoft.NET.Test.Sdk": {
         "type": "Direct",
         "requested": "[17.14.1, )",
@@ -45,19 +59,6 @@
         "contentHash": "2cPjDGVHxn0YCoPSxzCZSLUc7SQ4m299UqJibvGpZctvP3ixidpMk909BGgqOBpKpxEq+lJ6sTxp4xviLotuDA==",
         "dependencies": {
           "Std.UriTemplate": "2.0.12"
-        }
-      },
-      "Microsoft.Kiota.Bundle": {
-        "type": "Transitive",
-        "resolved": "2.1.2",
-        "contentHash": "DfI5wrwP9/kYcKOExFkL9py/Odj2z9fYeZ4nbwRUahLQX02i6pymNuX+5+vzwDyxVowk1dEmazfGelQK2qUZ4w==",
-        "dependencies": {
-          "Microsoft.Kiota.Abstractions": "2.1.2",
-          "Microsoft.Kiota.Http.HttpClientLibrary": "2.1.2",
-          "Microsoft.Kiota.Serialization.Form": "2.1.2",
-          "Microsoft.Kiota.Serialization.Json": "2.1.2",
-          "Microsoft.Kiota.Serialization.Multipart": "2.1.2",
-          "Microsoft.Kiota.Serialization.Text": "2.1.2"
         }
       },
       "Microsoft.Kiota.Http.HttpClientLibrary": {
@@ -176,7 +177,6 @@
       "bale.core": {
         "type": "Project",
         "dependencies": {
-          "Microsoft.Kiota.Bundle": "[2.1.2, )",
           "QRCoder": "[1.6.0, )"
         }
       }

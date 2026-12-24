@@ -1,6 +1,6 @@
 {
   "descriptionHash": "4BCE02DE4FF6059E40C115F0EC45B1D1CF9E0AFE8011BADBF16E4302328B2C83B97BB38324F1A7E1E403F97C17A8393DCC3C71D0669BC27B1D57EE255259726F",
-  "descriptionLocation": "../../../.cache/silo-openapi-a11f53a240aab4ea8a0ee976326b1fbeefb89139.json",
+  "descriptionLocation": "../../../../.cache/silo-openapi-a11f53a240aab4ea8a0ee976326b1fbeefb89139.json",
   "lockFileVersion": "1.0.0",
   "kiotaVersion": "1.36.1",
   "clientClassName": "SiloApiClient",
