@@ -184,6 +184,97 @@ public sealed partial class PlaybackSettingsFeedTests
         Assert.Equal("""{"value":120}""", server.Requests[3].Body);
     }
 
+    private const string Stored = """{"key":"k","value":true,"scope":"profile_device","revision":4}""";
+
+    private static string NextEpisodeRows(bool enabled, bool autoPlay, string enabledScope = "profile", string autoPlayScope = "profile") => $$"""
+        {"items":[{"key":"playback.auto_play_next","value":{{(autoPlay ? "true" : "false")}},"scope":"{{autoPlayScope}}"},
+        {"key":"playback.next_up_enabled","value":{{(enabled ? "true" : "false")}},"scope":"{{enabledScope}}"}],"revision":33}
+        """;
+
+    [Theory]
+    [InlineData(true, true, NextEpisodeMode.AutoPlay)]
+    [InlineData(true, false, NextEpisodeMode.Ask)]
+    [InlineData(false, true, NextEpisodeMode.Off)]
+    [InlineData(false, false, NextEpisodeMode.Off)]
+    public async Task NextEpisodeIsOneChoiceForBothSettings(bool enabled, bool autoPlay, NextEpisodeMode mode)
+    {
+        using var server = InOrder((200, NextEpisodeRows(enabled, autoPlay)), (200, NextEpisodeRows(enabled, autoPlay, "profile_device")));
+        using var api = Connect(server);
+        var feed = new PlaybackSettingsFeed(api);
+        Assert.Equal(new NextEpisodeSetting(), feed.NextEpisode);
+        await feed.RefreshAsync();
+        Assert.Equal(new NextEpisodeSetting(mode, false, true), feed.NextEpisode);
+        await feed.RefreshAsync();
+        Assert.Equal(new NextEpisodeSetting(mode, true, true), feed.NextEpisode);
+        feed.Reset();
+        Assert.Equal(new NextEpisodeSetting(), feed.NextEpisode);
+    }
+
+    private static string[] Changes(LoopbackApiServer server) => server.Requests.Where(request => request.Method != "GET")
+        .Select(request => $"{request.Method} {request.Path[(request.Path.LastIndexOf('.') + 1)..]} {request.Body}".TrimEnd()).ToArray();
+
+    [Theory]
+    [InlineData(NextEpisodeMode.Off, "PUT next_up_enabled {\"value\":false}", "PUT auto_play_next {\"value\":false}")]
+    [InlineData(NextEpisodeMode.Ask, "PUT auto_play_next {\"value\":false}", "PUT next_up_enabled {\"value\":true}")]
+    [InlineData(NextEpisodeMode.AutoPlay, "PUT auto_play_next {\"value\":true}", "PUT next_up_enabled {\"value\":true}")]
+    public async Task ANextEpisodeChoiceIsStoredForThisDevice(NextEpisodeMode mode, params string[] changes)
+    {
+        using var server = InOrder((200, NextEpisodeRows(true, true)), (200, Stored), (200, Stored));
+        using var api = Connect(server);
+        var feed = new PlaybackSettingsFeed(api);
+        await feed.RefreshAsync();
+        Assert.Equal(new NextEpisodeSetting(mode, true, true), await feed.SetNextEpisodeAsync(mode));
+        Assert.Equal(changes, Changes(server));
+        Assert.All(server.Requests.Skip(1), request => Assert.Contains("scope=profile_device", request.Parameters));
+    }
+
+    [Fact]
+    public async Task AServerWithoutOffGetsOnlyTheAutoPlayChoice()
+    {
+        using var server = InOrder((422, "{}"), (200, """{"items":[],"revision":30}"""), (200, Stored));
+        using var api = Connect(server);
+        var feed = new PlaybackSettingsFeed(api);
+        await feed.RefreshAsync();
+        Assert.Equal(new NextEpisodeSetting(NextEpisodeMode.AutoPlay), feed.NextEpisode);
+        Assert.True(feed.BufferingQuality.Supported);
+        Assert.Equal(new NextEpisodeSetting(NextEpisodeMode.AutoPlay), await feed.SetNextEpisodeAsync(NextEpisodeMode.Off));
+        Assert.Equal(new NextEpisodeSetting(NextEpisodeMode.Ask, true), await feed.SetNextEpisodeAsync(NextEpisodeMode.Ask));
+        Assert.Equal(["PUT auto_play_next {\"value\":false}"], Changes(server));
+    }
+
+    [Theory]
+    [InlineData(NextEpisodeMode.AutoPlay, 0, NextEpisodeMode.Off)]
+    [InlineData(NextEpisodeMode.AutoPlay, 1, NextEpisodeMode.Off)]
+    [InlineData(NextEpisodeMode.Ask, 1, NextEpisodeMode.Off)]
+    public async Task AFailedChoiceLeavesOffAsItWas(NextEpisodeMode mode, int stored, NextEpisodeMode left)
+    {
+        (int, string)[] answers = [(200, NextEpisodeRows(false, false)), .. Enumerable.Repeat((200, Stored), stored), (500, "{}")];
+        using var server = InOrder(answers);
+        using var api = Connect(server);
+        var feed = new PlaybackSettingsFeed(api);
+        await feed.RefreshAsync();
+        await Assert.ThrowsAnyAsync<Exception>(() => feed.SetNextEpisodeAsync(mode));
+        Assert.Equal(left, feed.NextEpisode.Mode);
+    }
+
+    [Theory]
+    [InlineData("profile_device", "profile", "DELETE next_up_enabled")]
+    [InlineData("profile", "profile_device", "DELETE auto_play_next")]
+    [InlineData("profile_device", "profile_device", "DELETE next_up_enabled", "DELETE auto_play_next")]
+    [InlineData("profile", "profile")]
+    public async Task UseProfileSettingDropsOnlyWhatThisDeviceStores(string enabledScope, string autoPlayScope, params string[] changes)
+    {
+        // The server answers 404 for a value it doesn't have.
+        (int, string)[] answers = [(200, NextEpisodeRows(false, false, enabledScope, autoPlayScope)), .. changes.Select(_ => (204, "")),
+            (200, NextEpisodeRows(true, false))];
+        using var server = InOrder(answers);
+        using var api = Connect(server);
+        var feed = new PlaybackSettingsFeed(api);
+        await feed.RefreshAsync();
+        Assert.Equal(new NextEpisodeSetting(NextEpisodeMode.Ask, false, true), await feed.UseProfileNextEpisodeAsync());
+        Assert.Equal(changes, Changes(server));
+    }
+
     [Fact]
     public void ShowNextUpOffersTheTvChoicesWithTheirLabels()
     {
@@ -301,24 +392,27 @@ public class BufferingQualitySettingTests
     }
 
     [Theory]
-    [InlineData("""{"status":404,"title":"Not Found","detail":"unknown setting key"}""")]
-    [InlineData("")]
-    public async Task AServerWithoutTheSettingHidesItAndStillReadsAutoPlay(string refusal)
+    [InlineData(422, """{"status":422,"title":"Validation failed","detail":"No setting named x exists in this server's contract"}""")]
+    [InlineData(404, """{"status":404,"title":"Not Found","detail":"unknown setting key"}""")]
+    [InlineData(404, "")]
+    public async Task AServerWithoutTheSettingHidesItAndStillReadsAutoPlay(int status, string refusal)
     {
         using var server = InOrder(
-            (404, refusal),
+            // Without Next episode's Off, then without this one too.
+            (status, refusal),
+            (status, refusal),
             (200, """{"items":[{"key":"playback.auto_play_next","value":false,"scope":"profile"}],"revision":20}"""));
         using var api = Connect(server);
         var feed = new PlaybackSettingsFeed(api);
         feed.StoreBufferingQuality(new(BufferingQualityMode.Never, true, true));
         Assert.Equal(new BooleanSetting(false, false, true), await feed.RefreshAsync());
         Assert.Equal(new BufferingQualitySetting(), feed.BufferingQuality);
-        Assert.DoesNotContain("keys=playback.buffering_quality_mode", server.Requests[1].Parameters);
+        Assert.DoesNotContain("keys=playback.buffering_quality_mode", server.Requests[2].Parameters);
         // The Show Next Up lead came with the first settings manifest, as auto-play did, so the retry keeps it; Skip
         // Credits did too, and Skip Intros (revision 7) predates the v2 settings API.
-        Assert.Contains("keys=playback.next_up_prompt_seconds", server.Requests[1].Parameters);
-        Assert.Contains("keys=playback.intro_skip_mode", server.Requests[1].Parameters);
-        Assert.Contains("keys=playback.auto_skip_credits", server.Requests[1].Parameters);
+        Assert.Contains("keys=playback.next_up_prompt_seconds", server.Requests[2].Parameters);
+        Assert.Contains("keys=playback.intro_skip_mode", server.Requests[2].Parameters);
+        Assert.Contains("keys=playback.auto_skip_credits", server.Requests[2].Parameters);
     }
 
     [Fact]

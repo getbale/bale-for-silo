@@ -32,6 +32,26 @@ public sealed record BufferingQualitySetting(BufferingQualityMode Value = Buffer
 /// <param name="Known">False until a read succeeded.</param>
 public sealed record IntroSkipSetting(IntroSkipMode Value = IntroSkipModes.Default, bool DeviceOverride = false, bool Known = false);
 
+/// <summary>
+/// What happens when an episode ends: one choice for <c>playback.next_up_enabled</c> and <c>playback.auto_play_next</c>, as in
+/// both TV apps (Android SettingsModes.kt, tvOS PlayerSettings.swift).
+/// </summary>
+public enum NextEpisodeMode
+{
+    /// <summary>The next episode starts after a countdown.</summary>
+    AutoPlay,
+    /// <summary>The Up Next card waits for the viewer.</summary>
+    Ask,
+    /// <summary>No card: the player closes at the end.</summary>
+    Off,
+}
+
+/// <summary>Next episode as the server resolves it for this profile and device.</summary>
+/// <param name="Mode">The effective mode; the default (auto-play) before a read.</param>
+/// <param name="DeviceOverride">True when this device stores its own value for either key (scope profile_device).</param>
+/// <param name="OffersOff">The server defines <c>playback.next_up_enabled</c>; without it there is no Off.</param>
+public sealed record NextEpisodeSetting(NextEpisodeMode Mode = NextEpisodeMode.AutoPlay, bool DeviceOverride = false, bool OffersOff = false);
+
 /// <summary>Small device-local key/value storage for settings memory (local settings on the console).</summary>
 public interface ISettingsMemory
 {
@@ -47,6 +67,7 @@ public interface ISettingsMemory
 public sealed partial class PlaybackSettingsFeed
 {
     public const string AutoPlayNextKey = "playback.auto_play_next";
+    public const string NextUpEnabledKey = "playback.next_up_enabled";
     public const string NextUpPromptSecondsKey = "playback.next_up_prompt_seconds";
     public const string IntroSkipModeKey = IntroSkipModes.Key;
     public const string AutoSkipCreditsKey = "playback.auto_skip_credits";
@@ -56,6 +77,8 @@ public sealed partial class PlaybackSettingsFeed
     private readonly object _sync = new();
     private readonly Func<string?>? _scope;
     private BooleanSetting _autoPlayNext = new(true);
+    /// <summary><c>playback.next_up_enabled</c>; Known only on a server that defines it.</summary>
+    private BooleanSetting _nextUpEnabled = new(true);
     private IntegerSetting _nextUpPromptSeconds = new(NextUpPrompt.DefaultSeconds);
     private IntroSkipSetting _introSkip = new();
     private BooleanSetting _autoSkipCredits = new(false);
@@ -65,6 +88,19 @@ public sealed partial class PlaybackSettingsFeed
 
     /// <summary>Last known auto-play value; defaults to on (the server's default) before a read.</summary>
     public BooleanSetting AutoPlayNext { get { lock (_sync) return _autoPlayNext; } }
+
+    /// <summary>Last known <c>playback.auto_play_next</c> and <c>playback.next_up_enabled</c> together.</summary>
+    public NextEpisodeSetting NextEpisode
+    {
+        get
+        {
+            lock (_sync)
+            {
+                return new(!_nextUpEnabled.Value ? NextEpisodeMode.Off : _autoPlayNext.Value ? NextEpisodeMode.AutoPlay : NextEpisodeMode.Ask,
+                    _autoPlayNext.DeviceOverride || _nextUpEnabled.DeviceOverride, _nextUpEnabled.Known);
+            }
+        }
+    }
 
     /// <summary>
     /// Last known Skip Intros mode (TvSettingsScreen.kt's picker); <c>ask</c>, the contract default, before a read, as
@@ -144,6 +180,7 @@ public sealed partial class PlaybackSettingsFeed
         {
             _generation++;
             _autoPlayNext = new(true);
+            _nextUpEnabled = new(true);
             _nextUpPromptSeconds = new(NextUpPrompt.DefaultSeconds);
             _introSkip = new();
             _autoSkipCredits = new(false);
@@ -156,7 +193,7 @@ public sealed partial class PlaybackSettingsFeed
     }
 
     /// <summary>
-    /// Reads the effective values of auto-play, the Show Next Up lead, Skip Intros, Skip Credits and the
+    /// Reads the effective values of Next episode, the Show Next Up lead, Skip Intros, Skip Credits and the
     /// buffering-quality mode; a failed read keeps the last known values.
     /// </summary>
     public async Task<BooleanSetting> RefreshAsync(CancellationToken cancellationToken = default)
@@ -169,10 +206,12 @@ public sealed partial class PlaybackSettingsFeed
             ? new BufferingQualitySetting(BufferingQualityModes.FromWire(buffering.Value) ?? BufferingQualityModes.Default,
                 buffering.DeviceOverride, true)
             : new BufferingQualitySetting();
+        var nextUp = read.NextUpEnabled is { } enabled ? new BooleanSetting(enabled.Value, enabled.DeviceOverride, true) : new BooleanSetting(true);
         lock (_sync)
         {
             if (generation == _generation)
             {
+                _nextUpEnabled = nextUp;
                 _nextUpPromptSeconds = new(prompt.Value, prompt.DeviceOverride, true);
                 _introSkip = new(IntroSkipModes.FromWire(intro.Value) ?? IntroSkipModes.Default, intro.DeviceOverride, true);
                 _autoSkipCredits = new(credits.Value, credits.DeviceOverride, true);
@@ -197,6 +236,47 @@ public sealed partial class PlaybackSettingsFeed
     {
         await DeleteDeviceValueAsync(AutoPlayNextKey, cancellationToken).ConfigureAwait(false);
         return await RefreshAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Stores a mode for this device: Off also turns auto-play off, and the others turn Next Up back on (setNextEpisodeMode in
+    /// both TV apps). The key that decides goes last, or first for Off, so that a failure in between leaves the old mode or
+    /// the new one.
+    /// </summary>
+    public async Task<NextEpisodeSetting> SetNextEpisodeAsync(NextEpisodeMode mode, CancellationToken cancellationToken = default)
+    {
+        var (generation, offers) = (Generation(), NextEpisode.OffersOff);
+        if (mode == NextEpisodeMode.Off)
+        {
+            if (!offers) return NextEpisode;
+            await SetNextUpEnabledAsync(false, generation, cancellationToken).ConfigureAwait(false);
+        }
+        await SetAutoPlayNextAsync(mode == NextEpisodeMode.AutoPlay, cancellationToken).ConfigureAwait(false);
+        if (mode != NextEpisodeMode.Off && offers) await SetNextUpEnabledAsync(true, generation, cancellationToken).ConfigureAwait(false);
+        return NextEpisode;
+    }
+
+    private async Task SetNextUpEnabledAsync(bool value, int generation, CancellationToken cancellationToken)
+    {
+        await PutDeviceValueAsync(NextUpEnabledKey, json => json.WriteBooleanValue(value), cancellationToken).ConfigureAwait(false);
+        lock (_sync)
+        {
+            if (generation == _generation) _nextUpEnabled = new(value, true, true);
+        }
+    }
+
+    /// <summary>
+    /// "Use profile setting" for Next episode: drop this device's values, then reread. The server refuses to drop one it
+    /// doesn't have (404).
+    /// </summary>
+    public async Task<NextEpisodeSetting> UseProfileNextEpisodeAsync(CancellationToken cancellationToken = default)
+    {
+        bool enabled, autoPlay;
+        lock (_sync) (enabled, autoPlay) = (_nextUpEnabled.DeviceOverride, _autoPlayNext.DeviceOverride);
+        if (enabled) await DeleteDeviceValueAsync(NextUpEnabledKey, cancellationToken).ConfigureAwait(false);
+        if (autoPlay) await DeleteDeviceValueAsync(AutoPlayNextKey, cancellationToken).ConfigureAwait(false);
+        await RefreshAsync(cancellationToken).ConfigureAwait(false);
+        return NextEpisode;
     }
 
     /// <summary>Picking a mode on the TV stores a device override (TvSettingsScreen.kt PlaybackPicker.IntroSkipMode).</summary>

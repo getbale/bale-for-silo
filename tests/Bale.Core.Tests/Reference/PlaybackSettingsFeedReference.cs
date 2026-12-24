@@ -1,5 +1,6 @@
 // The C# original of the playback settings' calls, before the Rust port (docs/rust-port.md, "Page data"), for differential
-// tests only: PlaybackSettingsFeed without its device memory, its generations and the artwork settings.
+// tests only: PlaybackSettingsFeed without its device memory, its generations and the artwork settings. Next episode's Off
+// (playback.next_up_enabled) is newer than the port and was added here for the comparison.
 using System.Globalization;
 using Bale.Core.Api;
 using Bale.Core.Api.Api.V2.Settings.Values.Item;
@@ -22,21 +23,34 @@ internal sealed class PlaybackSettingsFeedReference(SiloApiClient api)
     public IntroSkipSetting IntroSkip { get; private set; } = new();
     public BooleanSetting AutoSkipCredits { get; private set; } = new(false);
     public BufferingQualitySetting BufferingQuality { get; private set; } = new();
+    public BooleanSetting NextUpEnabled { get; private set; } = new(true);
+    public NextEpisodeSetting NextEpisode => new(!NextUpEnabled.Value ? NextEpisodeMode.Off : AutoPlayNext.Value ? NextEpisodeMode.AutoPlay : NextEpisodeMode.Ask,
+        AutoPlayNext.DeviceOverride || NextUpEnabled.DeviceOverride, NextUpEnabled.Known);
 
     public async Task<BooleanSetting> RefreshAsync()
     {
         EffectiveSettingCollection? collection;
-        var supported = true;
+        bool supported = true, offersOff = true;
         try
         {
-            collection = await api.Api.V2.Settings.Values.Effective.GetAsync(
-                c => c.QueryParameters.Keys = [.. BaseKeys, PlaybackSettingsFeed.BufferingQualityModeKey]);
+            collection = await ReadAsync([.. BaseKeys, PlaybackSettingsFeed.BufferingQualityModeKey, PlaybackSettingsFeed.NextUpEnabledKey]);
         }
-        catch (Problem problem) when (problem.ResponseStatusCode == 404)
+        catch (Problem newest) when (newest.ResponseStatusCode is 404 or 422)
         {
-            supported = false;
-            collection = await api.Api.V2.Settings.Values.Effective.GetAsync(c => c.QueryParameters.Keys = [.. BaseKeys]);
+            offersOff = false;
+            try
+            {
+                collection = await ReadAsync([.. BaseKeys, PlaybackSettingsFeed.BufferingQualityModeKey]);
+            }
+            catch (Problem problem) when (problem.ResponseStatusCode is 404 or 422)
+            {
+                supported = false;
+                collection = await ReadAsync(BaseKeys);
+            }
         }
+        var offRow = offersOff ? collection?.Items?.FirstOrDefault(item => item.Key == PlaybackSettingsFeed.NextUpEnabledKey) : null;
+        NextUpEnabled = offersOff
+            ? new BooleanSetting(SettingValueReference.Boolean(offRow?.Value) ?? true, offRow?.Scope == DeviceScope, true) : new BooleanSetting(true);
         var row = collection?.Items?.FirstOrDefault(item => item.Key == PlaybackSettingsFeed.AutoPlayNextKey);
         var setting = row is null ? new BooleanSetting(true, Known: true)
             : new BooleanSetting(SettingValueReference.Boolean(row.Value) ?? true, row.Scope == DeviceScope, true);
@@ -56,6 +70,9 @@ internal sealed class PlaybackSettingsFeedReference(SiloApiClient api)
             : new BufferingQualitySetting();
         return AutoPlayNext = setting;
     }
+
+    private Task<EffectiveSettingCollection?> ReadAsync(string[] keys) =>
+        api.Api.V2.Settings.Values.Effective.GetAsync(c => c.QueryParameters.Keys = keys);
 
     public async Task<BooleanSetting> SetAutoPlayNextAsync(bool value)
     {

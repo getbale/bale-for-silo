@@ -9,7 +9,7 @@ use crate::dotnet::{is_blank, trim_lower};
 use crate::setting_value::boolean;
 use crate::subtitle_appearance::{Appearance, from_wire, supports_text_opacity};
 
-// All of them came with the first settings manifest, so no server answers 404 for them.
+// All of them came with the first settings manifest, so every server knows them.
 const LANGUAGE: &str = "playback.subtitle_language";
 const MODE: &str = "playback.subtitle_mode";
 const SHOW_FORCED: &str = "playback.show_forced_subtitles";

@@ -184,6 +184,27 @@ public class PlaybackUpNextTests
     }
 
     [Fact]
+    public void WithNextEpisodeOffThePlayerClosesAtTheEnd()
+    {
+        var off = new PlaybackUpNextState(autoPlay: true);
+        Assert.False(off.SetEnabled(false));
+        Assert.False(off.OnPosition(2861.6, 2862.1, EpisodeLength, null, 30, seeking: false));
+        // Asked for, it still comes, but the end closes the player all the same.
+        Assert.True(off.CanShowNow && off.ShowNow());
+        Assert.False(off.SetEnabled(false));
+        Assert.True(off.Visible);
+        Assert.Equal(UpNextEnd.Leave, off.OnEnded(0));
+        Assert.True(off.Finished);
+
+        // The setting may be read while a card is up.
+        var card = new PlaybackUpNextState(autoPlay: true);
+        Assert.True(card.OnPosition(2861.6, 2862.1, EpisodeLength, null, 30, seeking: false));
+        Assert.True(card.SetEnabled(false));
+        Assert.False(card.Visible);
+        Assert.Equal(UpNextEnd.Leave, card.OnEnded(0));
+    }
+
+    [Fact]
     public void TheEpisodeIsFinishedAtItsCreditsOrEnd()
     {
         // Android e727c9af5: an Up Next opened by hand first still counts a later credits crossing.

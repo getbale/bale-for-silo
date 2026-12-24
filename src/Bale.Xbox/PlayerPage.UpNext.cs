@@ -1,5 +1,6 @@
 using Bale.Core.Detail;
 using Bale.Core.Playback;
+using Bale.Core.Settings;
 using Bale.Xbox.Services;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Media.Imaging;
@@ -68,9 +69,9 @@ public sealed partial class PlayerPage
             if (!_nextLoadStarted)
             {
                 _nextLoadStarted = true;
-                ApplyAutoPlay(attempt.Client.Settings.AutoPlayNext.Value);
+                ApplyNextEpisode(attempt.Client.Settings.NextEpisode.Mode);
                 _ = LoadNextEpisodeAsync(attempt);
-                _ = RefreshAutoPlayAsync(attempt);
+                _ = RefreshNextEpisodeAsync(attempt);
             }
             if (attempt.Request.Detail.Type != "episode") return;
             var position = SourcePosition(attempt);
@@ -126,26 +127,31 @@ public sealed partial class PlayerPage
     }
 
     /// <summary>
-    /// playback.auto_play_next and playback.next_up_prompt_seconds as the server resolves them now (another device
-    /// may have changed them); the prompt lead is read from the feed on each tick.
+    /// Next episode and playback.next_up_prompt_seconds as the server resolves them now (another device may have changed
+    /// them); the prompt lead is read from the feed on each tick.
     /// </summary>
-    private async Task RefreshAutoPlayAsync(Attempt attempt)
+    private async Task RefreshNextEpisodeAsync(Attempt attempt)
     {
         try
         {
-            var setting = await attempt.Client.Settings.RefreshAsync();
-            if (_active && !_leaving && ReferenceEquals(_attempt, attempt)) ApplyAutoPlay(setting.Value);
+            await attempt.Client.Settings.RefreshAsync();
+            if (_active && !_leaving && ReferenceEquals(_attempt, attempt)) ApplyNextEpisode(attempt.Client.Settings.NextEpisode.Mode);
         }
-        catch (Exception ex) { LogFailure("auto-play read", ex); }
+        catch (Exception ex) { LogFailure("next episode read", ex); }
     }
 
-    /// <summary>Off: the card shows without a countdown and waits (TvPlayerViewModel.kt autoCountdown).</summary>
-    private void ApplyAutoPlay(bool value)
+    /// <summary>
+    /// Ask: the card shows without a countdown and waits (TvPlayerViewModel.kt autoCountdown). Off: no card comes by itself, and
+    /// the player closes at the end; one that is up already goes.
+    /// </summary>
+    private void ApplyNextEpisode(NextEpisodeMode mode)
     {
         var position = _attempt is { } attempt ? SourcePosition(attempt) : 0;
-        _upNext.SetAutoPlay(value, Environment.TickCount64, position, _duration);
-        if (UpNextVisible) UpdateRustOverlay();
+        var closes = _upNext.SetEnabled(mode != NextEpisodeMode.Off);
+        _upNext.SetAutoPlay(mode == NextEpisodeMode.AutoPlay, Environment.TickCount64, position, _duration);
         UpdateAutoPlayRow();
+        if (closes) CloseUpNextCard();
+        else if (UpNextVisible) UpdateRustOverlay();
     }
 
     private void HideUpNext()
@@ -159,6 +165,11 @@ public sealed partial class PlayerPage
     private void DismissUpNext()
     {
         _upNext.Dismiss();
+        CloseUpNextCard();
+    }
+
+    private void CloseUpNextCard()
+    {
         HideUpNext();
         Focus(FocusState.Programmatic);
         // A card shown at the end has nothing left to play: leave, as without Up Next.

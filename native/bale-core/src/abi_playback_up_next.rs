@@ -147,6 +147,24 @@ pub unsafe extern "C" fn bale_core_up_next_state_set_auto_play(
 /// # Safety
 /// `state` must be valid for writes if non-null.
 #[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_core_up_next_state_set_enabled(
+    state: *mut UpNextState,
+    value: u8,
+) -> u8 {
+    catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: the caller passes `state` null or pointing to a writable value no one else touches during this call
+        // (# Safety); as_mut() turns null into None.
+        let Some(s) = (unsafe { state.as_mut() }) else {
+            return 0;
+        };
+        u8::from(s.set_enabled(value != 0))
+    }))
+    .unwrap_or(0)
+}
+
+/// # Safety
+/// `state` must be valid for writes if non-null.
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn bale_core_up_next_state_show_now(state: *mut UpNextState) -> u8 {
     catch_unwind(AssertUnwindSafe(|| {
         // SAFETY: the caller passes `state` null or pointing to a writable value no one else touches during this call

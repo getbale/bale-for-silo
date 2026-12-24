@@ -50,7 +50,9 @@ pub struct UpNextState {
     pub visible: u8,
     pub finished: u8,
     pub video_ended: u8,
-    pub _pad: [u8; 4],
+    /// `playback.next_up_enabled` is off.
+    pub off: u8,
+    pub _pad: [u8; 3],
 }
 
 /// Index of the next episode in the same season (smallest episode number > `episode_number`),
@@ -161,7 +163,8 @@ impl UpNextState {
             visible: 0,
             finished: 0,
             video_ended: 0,
-            _pad: [0; 4],
+            off: 0,
+            _pad: [0; 3],
         }
     }
 
@@ -210,6 +213,19 @@ impl UpNextState {
         }
     }
 
+    /// Off, an episode plays to its end and the player closes: the card comes only when the viewer asks for it, and not at
+    /// the end (tvOS `closesAtEndInsteadOfNextUp`, Android `skipAutomaticNextUp`). True when a card that opened by itself
+    /// closes for that.
+    pub fn set_enabled(&mut self, value: bool) -> bool {
+        self.off = u8::from(!value);
+        let closes = !value && self.visible != 0 && (self.requested == 0 || self.video_ended != 0);
+        if closes {
+            self.visible = 0;
+            self.set_countdown(None);
+        }
+        closes
+    }
+
     pub fn show_now(&mut self) -> bool {
         if self.visible != 0 {
             return false;
@@ -237,6 +253,7 @@ impl UpNextState {
             self.note_credits(current, credits_start);
         }
         if self.handled != 0
+            || self.off != 0
             || seeking
             || !crosses_prompt_point(previous, current, duration, prompt_seconds)
         {
@@ -269,7 +286,7 @@ impl UpNextState {
 
     pub fn on_ended(&mut self, now_ms: i64) -> UpNextEnd {
         self.note_ended();
-        if self.dismissed != 0 {
+        if self.dismissed != 0 || self.off != 0 {
             return UpNextEnd::Leave;
         }
         if self.visible != 0 && self.video_ended == 0 && self.has_countdown != 0 {
@@ -380,5 +397,35 @@ mod tests {
         assert_eq!(s.countdown(), Some(5));
         assert!(s.tick(11_000, 0.0, Some(600.0)));
         assert_eq!(s.countdown(), Some(0));
+    }
+
+    #[test]
+    fn off_leaves_at_the_end_and_shows_only_a_card_that_was_asked_for() {
+        let mut s = UpNextState::new(false);
+        assert!(!s.set_enabled(false));
+        assert!(!s.on_position(569.0, 571.0, Some(600.0), Some(560.0), 30, false));
+        assert_eq!((s.visible, s.finished), (0, 1));
+        assert!(s.show_now());
+        assert!(!s.set_enabled(false));
+        assert_eq!((s.visible, s.countdown()), (1, None));
+        assert_eq!(s.on_ended(1000), UpNextEnd::Leave);
+
+        // The setting is read while a card is up: the one before the end, then the one at the end.
+        let mut before = UpNextState::new(true);
+        assert!(before.on_position(569.0, 571.0, Some(600.0), None, 30, false));
+        let mut ended = UpNextState::new(true);
+        assert_eq!(ended.on_ended(1000), UpNextEnd::Show);
+        for mut card in [before, ended] {
+            assert!(!card.set_enabled(true));
+            assert!(card.set_enabled(false));
+            assert_eq!((card.visible, card.countdown()), (0, None));
+            assert!(!card.tick(60_000, 600.0, Some(600.0)));
+        }
+
+        // On again before the point: the card comes as usual.
+        let mut again = UpNextState::new(true);
+        again.set_enabled(false);
+        again.set_enabled(true);
+        assert!(again.on_position(569.0, 571.0, Some(600.0), None, 30, false));
     }
 }

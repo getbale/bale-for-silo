@@ -31,7 +31,7 @@ pub fn arguments<T: DeserializeOwned>(json: Value) -> T {
 
 const EVERY_PLAYBACK_KEY: &str = "GET /api/v2/settings/values/effective?keys=playback.auto_play_next\
     &keys=playback.next_up_prompt_seconds&keys=playback.intro_skip_mode&keys=playback.auto_skip_credits\
-    &keys=playback.buffering_quality_mode";
+    &keys=playback.buffering_quality_mode&keys=playback.next_up_enabled";
 
 #[test]
 fn the_playback_settings_come_with_who_set_them() {
@@ -42,6 +42,7 @@ fn the_playback_settings_come_with_who_set_them() {
             { "key": "playback.intro_skip_mode", "value": "never", "scope": "profile_device" },
             { "key": "playback.auto_skip_credits", "value": "True", "scope": "server" },
             { "key": "playback.buffering_quality_mode", "value": "ask" },
+            { "key": "playback.next_up_enabled", "value": false, "scope": "profile_device" },
             { "key": "playback.auto_play_next", "value": true, "scope": "profile" },
         ] }))
     });
@@ -54,6 +55,7 @@ fn the_playback_settings_come_with_who_set_them() {
             "intro_skip_mode": { "value": "never", "device_override": true },
             "auto_skip_credits": { "value": true, "device_override": false },
             "buffering_quality_mode": { "value": "ask", "device_override": false },
+            "next_up_enabled": { "value": false, "device_override": true },
         })
     );
     assert_eq!(asked, [EVERY_PLAYBACK_KEY]);
@@ -80,26 +82,42 @@ fn a_playback_value_of_another_kind_counts_as_the_default() {
             "intro_skip_mode": { "value": "ask", "device_override": false },
             "auto_skip_credits": { "value": false, "device_override": false },
             "buffering_quality_mode": { "value": "always", "device_override": false },
+            "next_up_enabled": { "value": true, "device_override": false },
         })
     );
 }
 
 #[test]
-fn a_server_without_the_buffering_mode_is_asked_again_for_the_others() {
-    let server = TestServer::start(|request| match request.target.contains("buffering") {
-        true => Reply::status(404),
-        false => ok(json!({ "items": [{ "key": "playback.auto_play_next", "value": false }] })),
-    });
+fn an_older_server_is_asked_again_without_what_it_does_not_know() {
+    for (unknown, status, buffering, requests) in [
+        ("next_up_enabled", 422, json!("always"), 2),
+        ("buffering", 422, Value::Null, 3),
+        ("buffering", 404, Value::Null, 3),
+    ] {
+        let server = TestServer::start(move |request| match request.target.contains(unknown) {
+            true => Reply::status(status),
+            false => ok(json!({ "items": [{ "key": "playback.auto_play_next", "value": false }] })),
+        });
+        let (answer, asked) = asked(&server, playback);
+        let answer = answer.unwrap();
+        assert_eq!(answer["next_up_enabled"], Value::Null);
+        assert_eq!(answer["buffering_quality_mode"]["value"], buffering);
+        assert_eq!(answer["auto_play_next"]["value"], json!(false));
+        let mut every_key = EVERY_PLAYBACK_KEY;
+        for asked in &asked {
+            assert_eq!(asked, every_key);
+            every_key = every_key.rsplit_once('&').unwrap().0;
+        }
+        assert_eq!(asked.len(), requests);
+    }
+}
+
+#[test]
+fn a_server_that_knows_none_of_the_playback_settings_is_not_asked_forever() {
+    let server = TestServer::start(|_| Reply::status(422));
     let (answer, asked) = asked(&server, playback);
-    let answer = answer.unwrap();
-    assert_eq!(answer["buffering_quality_mode"], Value::Null);
-    assert_eq!(answer["auto_play_next"]["value"], json!(false));
-    let (every_key, others) = (&asked[0], &asked[1]);
-    assert_eq!(every_key, EVERY_PLAYBACK_KEY);
-    assert_eq!(
-        format!("{others}&keys=playback.buffering_quality_mode"),
-        *every_key
-    );
+    assert!(answer.is_err());
+    assert_eq!(asked.len(), 3);
 }
 
 /// What Settings › Subtitles gets from these rows, the language's first.

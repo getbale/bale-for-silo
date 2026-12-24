@@ -32,10 +32,10 @@ internal struct NativeUpNextState
     public byte Visible;
     public byte Finished;
     public byte VideoEnded;
+    public byte Off;
     public byte Pad0;
     public byte Pad1;
     public byte Pad2;
-    public byte Pad3;
 }
 
 internal static unsafe class BaleCorePlaybackUpNext
@@ -62,6 +62,9 @@ internal static unsafe class BaleCorePlaybackUpNext
 
     [DllImport(Library, ExactSpelling = true)]
     public static extern void bale_core_up_next_state_set_auto_play(ref NativeUpNextState state, byte value, long nowMs, double position, byte hasDuration, double duration);
+
+    [DllImport(Library, ExactSpelling = true)]
+    public static extern byte bale_core_up_next_state_set_enabled(ref NativeUpNextState state, byte value);
 
     [DllImport(Library, ExactSpelling = true)]
     public static extern byte bale_core_up_next_state_show_now(ref NativeUpNextState state);

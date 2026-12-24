@@ -1,5 +1,6 @@
 using Bale.Core.Detail;
 using Bale.Core.Playback;
+using Bale.Core.Settings;
 using Bale.Xbox.Services;
 using Windows.System;
 using Windows.UI;
@@ -138,20 +139,23 @@ public sealed partial class PlayerPage
 
     private void UpdateAutoPlayRow() => QueueRustOptions();
 
-    /// <summary>TvPlayerHud.kt "Auto-play next": flips the setting for this device and the card on screen.</summary>
+    /// <summary>
+    /// TvPlayerHud.kt "Auto-play next": flips Next episode between Auto-play and Ask, for this device and for the card on screen.
+    /// From Off it goes to Auto-play.
+    /// </summary>
     private async void OnAutoPlayRowClick(object sender, RoutedEventArgs e)
     {
         if (!_active || _leaving || _attempt is not { } attempt) return;
 #if DEBUG_SERVER
         if (attempt.DebugUrl is not null) return;
 #endif
-        var value = !_upNext.AutoPlay;
-        ApplyAutoPlay(value);
-        try { await attempt.Client.Settings.SetAutoPlayNextAsync(value); }
+        var mode = _upNext.AutoPlay ? NextEpisodeMode.Ask : NextEpisodeMode.AutoPlay;
+        ApplyNextEpisode(mode);
+        try { await attempt.Client.Settings.SetNextEpisodeAsync(mode); }
         catch (Exception ex)
         {
-            LogFailure("auto-play write", ex);
-            if (_active && ReferenceEquals(_attempt, attempt)) ApplyAutoPlay(!value);
+            LogFailure("next episode write", ex);
+            if (_active && ReferenceEquals(_attempt, attempt)) ApplyNextEpisode(attempt.Client.Settings.NextEpisode.Mode);
         }
     }
 }

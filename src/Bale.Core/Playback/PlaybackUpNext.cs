@@ -126,7 +126,8 @@ public static class NextUpPrompt
 /// TvPlayerViewModel.kt's Up Next surface. Raised when playback crosses the prompt point
 /// (<see cref="NextUpPrompt"/>; never by a resume or seek that lands past it) with a countdown that mirrors
 /// the remaining playback, so the advance waits for the stream to end; or raised at the end with a 10 s
-/// wall-clock countdown. With auto-play off it shows without a countdown and never advances by itself.
+/// wall-clock countdown. With auto-play off it shows without a countdown and never advances by itself; with Next episode Off it
+/// doesn't show by itself, and the player closes at the end.
 /// </summary>
 public enum UpNextEnd
 {
@@ -157,6 +158,12 @@ public sealed class PlaybackUpNextState
     public void SetAutoPlay(bool value, long nowMs, double position, double? duration) =>
         BaleCorePlaybackUpNext.bale_core_up_next_state_set_auto_play(
             ref _state, (byte)(value ? 1 : 0), nowMs, position, (byte)(duration.HasValue ? 1 : 0), duration ?? 0);
+
+    /// <summary>
+    /// playback.next_up_enabled. Off, the episode plays to its end and the player closes: the card comes only when the viewer
+    /// asks for it (<see cref="ShowNow"/>). True when a card that opened by itself closes for that.
+    /// </summary>
+    public bool SetEnabled(bool value) => BaleCorePlaybackUpNext.bale_core_up_next_state_set_enabled(ref _state, (byte)(value ? 1 : 0)) != 0;
 
     /// <summary>The control bar's Up Next button is offered while the card is not up.</summary>
     public bool CanShowNow => !Visible;

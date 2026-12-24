@@ -33,8 +33,10 @@ internal sealed record SettingAnswer<T>(T Value, bool DeviceOverride);
 
 /// <summary>The call <c>settings.playback</c> (settings_calls/playback.rs).</summary>
 /// <param name="BufferingQualityMode">Null on a server without the setting.</param>
+/// <param name="NextUpEnabled">Null on a server without the setting.</param>
 internal sealed record PlaybackSettingsAnswer(SettingAnswer<bool> AutoPlayNext, SettingAnswer<int> NextUpPromptSeconds,
-    SettingAnswer<string> IntroSkipMode, SettingAnswer<bool> AutoSkipCredits, SettingAnswer<string>? BufferingQualityMode);
+    SettingAnswer<string> IntroSkipMode, SettingAnswer<bool> AutoSkipCredits, SettingAnswer<string>? BufferingQualityMode,
+    SettingAnswer<bool>? NextUpEnabled);
 
 /// <summary>The call <c>settings.subtitles</c> (settings_calls/subtitles.rs).</summary>
 /// <param name="Language">Empty for no preference.</param>

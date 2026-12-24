@@ -12,7 +12,8 @@ namespace Bale.Core.Tests;
 public sealed partial class PlaybackSettingsFeedTests
 {
     private static readonly string[] Keys = [PlaybackSettingsFeed.AutoPlayNextKey, PlaybackSettingsFeed.NextUpPromptSecondsKey,
-        PlaybackSettingsFeed.IntroSkipModeKey, PlaybackSettingsFeed.AutoSkipCreditsKey, PlaybackSettingsFeed.BufferingQualityModeKey];
+        PlaybackSettingsFeed.IntroSkipModeKey, PlaybackSettingsFeed.AutoSkipCreditsKey, PlaybackSettingsFeed.BufferingQualityModeKey,
+        PlaybackSettingsFeed.NextUpEnabledKey];
 
     private static readonly string[] Values =
     [
@@ -41,8 +42,10 @@ public sealed partial class PlaybackSettingsFeedTests
         {
             await SameCallAsync(_server, _old, _client, _ => today(_today), client => now(client.Settings));
             var feed = _client.Settings;
-            Assert.Equal((_today.AutoPlayNext, _today.NextUpPromptSeconds, _today.IntroSkip, _today.AutoSkipCredits, _today.BufferingQuality),
-                (feed.AutoPlayNext, feed.NextUpPromptSeconds, feed.IntroSkip, feed.AutoSkipCredits, feed.BufferingQuality));
+            Assert.Equal((_today.AutoPlayNext, _today.NextUpPromptSeconds, _today.IntroSkip, _today.AutoSkipCredits, _today.BufferingQuality,
+                    _today.NextEpisode),
+                (feed.AutoPlayNext, feed.NextUpPromptSeconds, feed.IntroSkip, feed.AutoSkipCredits, feed.BufferingQuality,
+                    feed.NextEpisode));
         }
 
         public void Dispose()
@@ -90,6 +93,7 @@ public sealed partial class PlaybackSettingsFeedTests
 
     [Theory]
     [InlineData(404, """{"title":"Not found","detail":"unknown setting key"}""")]
+    [InlineData(422, """{"title":"Validation failed","detail":"No setting named x exists in this server's contract"}""")]
     [InlineData(403, "")]
     [InlineData(500, """{"title":"Down"}""")]
     public async Task AChangeWhoseReadFailsIsTheSame(int status, string json)

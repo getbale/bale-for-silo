@@ -53,8 +53,13 @@ fn row<'r, 'a>(rows: &'r [Fields<'a>], key: &str) -> Option<&'r Fields<'a>> {
     rows.find(|row| row.get::<String>("key").as_deref() == Some(key))
 }
 
-/// What the server resolves `keys` to. It answers 404 for all of them when it doesn't know one.
+/// What the server resolves `keys` to. It refuses all of them when it doesn't know one ([`is_unknown_setting`]).
 fn effective(api: Api, keys: &[&str]) -> Result<Vec<u8>, ApiError> {
     let query: Vec<_> = keys.iter().map(|key| ("keys", *key)).collect();
     api.get_bytes("/api/v2/settings/values/effective", &query)
+}
+
+/// 422, which every other mistake in a request gets too (docs/settings-api.md); servers from before that rule say 404.
+fn is_unknown_setting(error: &ApiError) -> bool {
+    matches!(error, ApiError::Refused(refusal) if matches!(refusal.status, 404 | 422))
 }
