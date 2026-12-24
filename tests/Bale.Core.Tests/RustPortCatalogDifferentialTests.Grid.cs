@@ -42,8 +42,10 @@ public sealed partial class RustPortCatalogDifferentialTests
         foreach (var from in new[] { 0, expected.Count / 2, expected.Count })
         {
             var raster = answers.Pick(1, 1.5, 2);
-            using var grid = page.Grid(new(from, overlays?.Dto, LayoutTokens.Xbox.Poster.Width, raster, languages));
-            using var expectedDocument = JsonDocument.Parse(ExpectedGrid(expected, from, overlays?.Preferences, raster));
+            var count = answers.Pick<int?>(null, 1, 3);
+            using var grid = page.Grid(new(from, count, overlays?.Dto, LayoutTokens.Xbox.Poster.Width, raster, languages));
+            using var expectedDocument = JsonDocument.Parse(
+                ExpectedGrid(expected.Take(from + count ?? expected.Count).ToList(), from, overlays?.Preferences, raster));
             using var actualDocument = JsonDocument.Parse(grid.Span.ToArray());
             AssertSameJson(expectedDocument.RootElement, actualDocument.RootElement, "$");
         }
@@ -63,11 +65,11 @@ public sealed partial class RustPortCatalogDifferentialTests
 
         // Badges are asked for as for any grid, and not shown.
         var overlays = Overlays.Parse("""{"version": 2, "preset": "band", "items": {"year": {"enabled": true}}}""");
-        foreach (var from in new[] { 0, cards.Count / 2 })
+        foreach (var (from, count) in new (int, int?)[] { (0, null), (cards.Count / 2, null), (cards.Count / 2, 1) })
         {
-            var json = RustGridItemsReference.Json(cards.Skip(from).Select(card => Item(card, [])).ToList(), null, CardOverlayPreset.Classic,
-                (names, shelf.Skip(from).ToList()));
-            using var grid = page.Grid(new(from, overlays.Dto, LayoutTokens.Xbox.Poster.Width, 1.5, new Dictionary<string, string>()));
+            var asked = cards.Skip(from).Take(count ?? cards.Count).Select(card => Item(card, [])).ToList();
+            var json = RustGridItemsReference.Json(asked, null, CardOverlayPreset.Classic, (names, shelf.Skip(from).ToList()));
+            using var grid = page.Grid(new(from, count, overlays.Dto, LayoutTokens.Xbox.Poster.Width, 1.5, new Dictionary<string, string>()));
             using var expectedDocument = JsonDocument.Parse(json);
             using var actualDocument = JsonDocument.Parse(grid.Span.ToArray());
             AssertSameJson(expectedDocument.RootElement, actualDocument.RootElement, "$");

@@ -71,6 +71,8 @@
 //!   `status_reserve`, `scale`) and `band`, `flush_edges`. Shelves: `"sections": [name | null, ...]` and each item's
 //!   `section` (an index into it): each shelf starts a new row, the focused card's shelf is named in the controls
 //!   slot and the others are dimmed.
+//! - ABI 62: `bale_ui_grid_set_card(handle, index, json)`: one item anew in its place, the same JSON with that item alone,
+//!   after its menu changed it. Picture, focus and scroll stay.
 //! - `bale_ui_grid_set_header(handle, json)`: `{"count": text | null, "caption": text | null, "controls": [{"label",
 //!   "detail", "glyph": "sort" | "filter" | "clear" | null, "badge", "active", "name"}], "letters": {"jump": index |
 //!   null, "chosen": entry} | null}`: the count after the title,

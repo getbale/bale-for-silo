@@ -263,7 +263,7 @@ internal sealed record PageLandingOptions(CardOverlayPreferencesDto? Preferences
 /// <param name="From">The cards before this one are on screen already.</param>
 /// <param name="Preferences">Null: no badges.</param>
 /// <param name="LanguageNames">As in <see cref="PageLandingOptions"/>.</param>
-internal sealed record PageGridOptions(int From, CardOverlayPreferencesDto? Preferences, double PosterWidth, double RasterScale,
+internal sealed record PageGridOptions(int From, int? Count, CardOverlayPreferencesDto? Preferences, double PosterWidth, double RasterScale,
     IReadOnlyDictionary<string, string> LanguageNames);
 
 /// <param name="Key">The card's identity (<see cref="BrowseReturnTarget.ItemId"/>); null for the first card.</param>

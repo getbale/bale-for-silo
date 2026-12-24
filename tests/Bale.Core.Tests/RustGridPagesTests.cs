@@ -94,6 +94,17 @@ public class RustGridPagesTests
     }
 
     [Fact]
+    public void ACardMenusChangeIsDrawnAtOnceAndAgainWhenTheServerRefusesIt()
+    {
+        foreach (var page in new[] { "RustGridPage.xaml.cs", "RustSearchPage.xaml.cs", "RustPersonPage.xaml.cs" })
+        {
+            var source = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "xbox-src", page));
+            foreach (var change in new[] { @"\.SetFlags\(flags\);\s+DrawAgain\(.*flags\.ContentId\);", @"\.RestoreFlags\(contentId\);\s+DrawAgain\(.*contentId\);" })
+                Assert.Matches(change, source);
+        }
+    }
+
+    [Fact]
     public async Task ACollectionsListCountsItsCollectionsWhileItHasAny()
     {
         using var client = Client();

@@ -11,7 +11,7 @@ namespace Bale.Xbox.Services;
 /// </summary>
 internal sealed unsafe partial class RustUi : IDisposable
 {
-    internal const uint ExpectedAbi = 61;
+    internal const uint ExpectedAbi = 62;
     private const string Library = "bale_ui.dll";
 
     /// <summary>What became of a key (the DLL's Reply).</summary>
@@ -40,6 +40,7 @@ internal sealed unsafe partial class RustUi : IDisposable
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_close(ulong handle, int transition);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_grid_open(nint compositor, nint container, float width, float height, float scale, byte* assets, nuint assetsLength, byte* title, nuint titleLength, int cardKind, delegate* unmanaged<int, int, int, byte*, nuint, void> events, ulong* handle);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_grid_set_items(ulong handle, byte* json, nuint jsonLength, int append, int focus, int line);
+    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_grid_set_card(ulong handle, int index, byte* json, nuint jsonLength);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_grid_set_state(ulong handle, int state, byte* heading, nuint headingLength, byte* hint, nuint hintLength);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_grid_set_more(ulong handle, int more);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_grid_picture(ulong handle, byte* key, nuint keyLength, byte* path, nuint pathLength, int cached);
@@ -813,6 +814,12 @@ internal sealed unsafe partial class RustUi : IDisposable
     internal void SetItems(ReadOnlySpan<byte> json, bool append, int focus = -1, int line = 0)
     {
         fixed (byte* text = json) Check("items", bale_ui_grid_set_items(_handle, text, (nuint)json.Length, append ? 1 : 0, focus, line));
+    }
+
+    /// <summary>One item anew in its place: the same JSON with that item alone. Focus and the page's place stay.</summary>
+    internal void SetCard(int index, ReadOnlySpan<byte> json)
+    {
+        fixed (byte* text = json) Check("card", bale_ui_grid_set_card(_handle, index, text, (nuint)json.Length));
     }
 
     internal void SetState(GridState state, string? heading = null, string? hint = null)

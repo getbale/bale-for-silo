@@ -15,6 +15,8 @@ use crate::card_overlay::CardOverlayPreferencesData;
 pub struct GridOptions {
     /// The cards before this one are on screen already.
     from: usize,
+    /// As many cards; absent: all the others.
+    count: Option<usize>,
     /// Absent: no badges.
     preferences: Option<CardOverlayPreferencesData>,
     poster_width: f64,
@@ -104,7 +106,8 @@ pub fn grid_json<'a>(rows: &'a [Row], shelves: bool, options: &GridOptions) -> G
         .iter()
         .enumerate()
         .flat_map(|(section, row)| row.cards.iter().map(move |card| (section, card)));
-    let items = cards.skip(options.from).map(|(section, card)| {
+    let count = options.count.unwrap_or(usize::MAX);
+    let items = cards.skip(options.from).take(count).map(|(section, card)| {
         let badges = badges
             .as_ref()
             .map(|(badges, metrics)| badges.of(card, metrics));

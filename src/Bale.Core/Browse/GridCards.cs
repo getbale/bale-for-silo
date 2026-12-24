@@ -49,8 +49,9 @@ public sealed class GridCards : IDisposable
 
     /// <summary>What bale_ui_grid_set_items reads of the cards from this one on, in Rust's own buffer: dispose it after handing it on.</summary>
     /// <param name="overlays">Null: no badges.</param>
-    public BaleCoreBuffer Grid(int from, LayoutTokens tokens, CardOverlayPreferences? overlays, double rasterScale) =>
-        Page.Grid(new(from, overlays?.Native, tokens.Poster.Width, rasterScale, Page.LanguageNames()));
+    /// <param name="count">As many cards; null: all the others.</param>
+    public BaleCoreBuffer Grid(int from, LayoutTokens tokens, CardOverlayPreferences? overlays, double rasterScale, int? count = null) =>
+        Page.Grid(new(from, count, overlays?.Native, tokens.Poster.Width, rasterScale, Page.LanguageNames()));
 
     public void Dispose() => Page.Dispose();
 

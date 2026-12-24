@@ -115,7 +115,7 @@ mod field_abi;
 #[path = "toast_abi.rs"]
 mod toast_abi;
 
-const ABI_VERSION: u32 = 61;
+const ABI_VERSION: u32 = 62;
 
 const OK: i32 = 0;
 const S_FALSE: i32 = 1;
@@ -924,6 +924,32 @@ pub unsafe extern "C" fn bale_ui_grid_set_items(
             usize::try_from(focus).ok().zip(usize::try_from(line).ok()),
         )
     })
+}
+
+/// Draws the item at `index` anew after its menu changed it: UTF-8 JSON as for the items, with this one item. Its
+/// picture, the focus and the page's place stay. A place without an item is ignored.
+///
+/// # Safety
+/// `json` points to `json_length` bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_ui_grid_set_card(
+    handle: u64,
+    index: i32,
+    json: *const u8,
+    json_length: usize,
+) -> i32 {
+    // SAFETY: the caller's promise.
+    let Some(json) = (unsafe { text(json, json_length) }) else {
+        return E_POINTER;
+    };
+    let Some((mut items, ..)) = parse_items(json) else {
+        return E_INVALIDARG;
+    };
+    let (Ok(index), Some(item), true) = (usize::try_from(index), items.pop(), items.is_empty())
+    else {
+        return E_INVALIDARG;
+    };
+    on_grid(handle, "card", |view| view.set_card(index, item))
 }
 
 /// Sets what the grid shows: 0 its items, 1 its skeleton (loading), 2 the empty state (`heading` and `hint`), 3 the

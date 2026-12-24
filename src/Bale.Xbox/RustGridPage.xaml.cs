@@ -575,11 +575,20 @@ public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus, I
         {
             entry.Results.SetFlags(flags);
             _quietRead?.SetFlags(flags);
+            DrawAgain(entry, flags.ContentId);
         }, contentId =>
         {
             entry.Results.RestoreFlags(contentId);
             _quietRead?.RestoreFlags(contentId);
+            DrawAgain(entry, contentId);
         }, _rust?.FocusedArt());
+
+    private void DrawAgain(CatalogGridEntry entry, string contentId)
+    {
+        // The server can refuse a change after the page has moved on to another grid.
+        if (_rust is { } rust && ReferenceEquals(entry, _entry))
+            RustGridCards.DrawAgain(rust, Host, entry.Results.Cards, contentId, MenuCardOverlays.Current);
+    }
 
     /// <summary>The count, caption and pills as CatalogGridPage shows them (its toolbar, media kinds and caption).</summary>
     private void SendHeader()

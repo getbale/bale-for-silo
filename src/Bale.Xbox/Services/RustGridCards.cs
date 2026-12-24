@@ -25,10 +25,21 @@ internal static class RustGridCards
             host.SetItems(Array.Empty<string>(), append: false);
             return;
         }
-        using (var grid = cards.Grid(from, LayoutV2.Tokens, badges, host.XamlRoot?.RasterizationScale ?? RailSlotLayout.PixelScaleAt1080p))
+        using (var grid = cards.Grid(from, LayoutV2.Tokens, badges, Scale(host)))
             rust.SetItems(grid.Span, from > 0, focus, line);
         host.SetItems(cards.Names(from), from > 0);
     }
+
+    /// <summary>Draws a title's card anew in its place, after its menu changed it or the server refused the change.</summary>
+    /// <param name="badges">Null: none.</param>
+    internal static void DrawAgain(RustUi rust, RustGridHost host, GridCards? cards, string contentId, CardOverlayPreferences? badges)
+    {
+        if (cards?.IndexOf(contentId) is not (>= 0 and var index)) return;
+        using var grid = cards.Grid(index, LayoutV2.Tokens, badges, Scale(host), count: 1);
+        rust.SetCard(index, grid.Span);
+    }
+
+    private static double Scale(RustGridHost host) => host.XamlRoot?.RasterizationScale ?? RailSlotLayout.PixelScaleAt1080p;
 
     /// <summary>The pictures bale_ui.dll asks for by their keys; the address is null for a key the page doesn't have.</summary>
     /// <param name="wanted">Its JSON list of keys.</param>

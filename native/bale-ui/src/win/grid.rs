@@ -481,6 +481,16 @@ impl GridView {
         self.refresh_with(false, pictures)
     }
 
+    /// Draws one item anew in its place: its menu changed it. Its picture, the focus and the scroll stay.
+    pub fn set_card(&mut self, index: usize, item: Item) -> Result<()> {
+        if self.items.get(index).is_none_or(|shown| *shown == item) {
+            return Ok(());
+        }
+        let picture = self.take_card(index)?;
+        self.items[index] = item;
+        self.refresh_with(false, picture.into_iter().collect())
+    }
+
     /// The count, caption and controls around the title. Focus on a control stays on the same place.
     pub fn set_header(&mut self, header: Header) -> Result<()> {
         if header == self.header {
@@ -853,22 +863,33 @@ impl GridView {
         self.grid.row().saturating_sub(self.grid.top())
     }
 
+    /// Takes a card off the page, and gives its picture with its key to the one that comes in its place.
+    fn take_card(&mut self, index: usize) -> Result<Option<(String, Drawn)>> {
+        let Some(scene) = &mut self.scene else {
+            return Ok(None);
+        };
+        let Some(mut card) = scene.cards.remove(&index) else {
+            return Ok(None);
+        };
+        if let Some(id) = card.request.take() {
+            self.loader.cancel(id);
+            self.requests.remove(&id);
+        }
+        scene.scroll.Children()?.Remove(&card.visual)?;
+        Ok(self.items[index].picture.clone().zip(card.take_picture()?))
+    }
+
     fn take_cards(&mut self) -> Result<Vec<(String, Drawn)>> {
-        let mut pictures = Vec::new();
         // Only the result cards are replaced. The portrait and Search's People rail
         // still own their pending requests and must receive the completions.
-        if let Some(scene) = &mut self.scene {
-            for (index, mut card) in std::mem::take(&mut scene.cards) {
-                if let Some(id) = card.request.take() {
-                    self.loader.cancel(id);
-                    self.requests.remove(&id);
-                }
-                scene.scroll.Children()?.Remove(&card.visual)?;
-                if let (Some(key), Some(drawn)) = (&self.items[index].picture, card.take_picture()?)
-                {
-                    pictures.push((key.clone(), drawn));
-                }
-            }
+        let shown: Vec<usize> = self
+            .scene
+            .iter()
+            .flat_map(|scene| scene.cards.keys().copied())
+            .collect();
+        let mut pictures = Vec::new();
+        for index in shown {
+            pictures.extend(self.take_card(index)?);
         }
         log::write(&format!(
             "grid rows rebuilt pictures to move {}",

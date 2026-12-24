@@ -716,8 +716,20 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus,
             && _state.Cards?.Card(index) is { } card) client.Detail.PreloadPage(Opens(card));
     }
 
-    private RustCardTarget? FocusedCardTarget() =>
-        RustGridCards.MenuTarget(_state.Cards, _focusedCard, _state.SetFlags, _state.RestoreFlags, _rust?.FocusedArt());
+    private RustCardTarget? FocusedCardTarget() => RustGridCards.MenuTarget(_state.Cards, _focusedCard, flags =>
+    {
+        _state.SetFlags(flags);
+        DrawAgain(flags.ContentId);
+    }, contentId =>
+    {
+        _state.RestoreFlags(contentId);
+        DrawAgain(contentId);
+    }, _rust?.FocusedArt());
+
+    private void DrawAgain(string contentId)
+    {
+        if (_rust is { } rust) RustGridCards.DrawAgain(rust, Host, _state.Cards, contentId, MenuCardOverlays.Current);
+    }
 
     private void OnSuspending(object sender, SuspendingEventArgs e) => _rust?.Suspend();
 

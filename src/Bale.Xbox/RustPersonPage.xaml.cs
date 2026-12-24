@@ -437,7 +437,22 @@ public sealed partial class RustPersonPage : Page, IBackHandler, IRestoresFocus,
     }
 
     private RustCardTarget? FocusedCardTarget() => _entry is not { Works: var works } ? null
-        : RustGridCards.MenuTarget(works.Cards, _focusedCard, works.SetFlags, works.RestoreFlags, _rust?.FocusedArt());
+        : RustGridCards.MenuTarget(works.Cards, _focusedCard, flags =>
+        {
+            works.SetFlags(flags);
+            DrawAgain(works, flags.ContentId);
+        }, contentId =>
+        {
+            works.RestoreFlags(contentId);
+            DrawAgain(works, contentId);
+        }, _rust?.FocusedArt());
+
+    private void DrawAgain(PersonWorks works, string contentId)
+    {
+        // The server can refuse a change after the page has moved on to another person.
+        if (_rust is { } rust && ReferenceEquals(works, _entry?.Works))
+            RustGridCards.DrawAgain(rust, Host, works.Cards, contentId, MenuCardOverlays.Current);
+    }
 
     private void OnSuspending(object sender, SuspendingEventArgs e) => _rust?.Suspend();
 

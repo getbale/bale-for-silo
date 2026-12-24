@@ -51,6 +51,7 @@ REQUIRED = frozenset("""
     bale_ui_grid_open
     bale_ui_grid_picture
     bale_ui_grid_set_action
+    bale_ui_grid_set_card
     bale_ui_grid_set_header
     bale_ui_grid_set_items
     bale_ui_grid_set_more
