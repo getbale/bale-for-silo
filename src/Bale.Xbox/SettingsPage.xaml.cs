@@ -448,7 +448,7 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
         RefreshRowsV2();
     }
 
-    private async Task ChangeAutoPlayAsync(SiloClient client, Func<Task<BooleanSetting>> change)
+    private async Task ChangeAutoPlayAsync(SiloClient client, Func<Task> change)
     {
         _autoPlayBusy = true;
         _autoPlayRead?.Cancel();

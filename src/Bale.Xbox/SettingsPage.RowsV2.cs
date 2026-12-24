@@ -101,9 +101,14 @@ public sealed partial class SettingsPage
         AddValueRow(playback, SettingsTextV2.SdrBrightness, SdrBrightnessButton, OnSdrBrightnessClick);
 
         AddHeaderV2(playback, SettingsTextV2.Episodes);
-        AddBooleanPicker(SettingsTextV2.AutoPlay, AutoPlayButton, () => _client?.Settings.AutoPlayNext ?? new BooleanSetting(true),
+        AddBooleanPicker(SettingsTextV2.AutoPlay, AutoPlayButton, () =>
+            {
+                var next = _client?.Settings.NextEpisode ?? new NextEpisodeSetting();
+                return new BooleanSetting(next.Mode == NextEpisodeMode.AutoPlay, next.DeviceOverride);
+            },
             (client, id) => _autoPlayBusy ? Task.CompletedTask : ChangeAutoPlayAsync(client, () => id == SettingsChoice.UseProfileId
-                ? client.Settings.UseProfileSettingAsync() : client.Settings.SetAutoPlayNextAsync(id == "on")));
+                ? client.Settings.UseProfileNextEpisodeAsync()
+                : client.Settings.SetNextEpisodeAsync(id == "on" ? NextEpisodeMode.AutoPlay : NextEpisodeMode.Ask)));
         AddValueRow(playback, SettingsTextV2.NextUp, NextUpButton, OnNextUpClick);
         AddValueRow(playback, SettingsTextV2.SkipIntros, IntroSkipButton, OnIntroSkipClick);
         AddBooleanPicker(SettingsTextV2.SkipCredits, SkipCreditsButton, () => _client?.Settings.AutoSkipCredits ?? new BooleanSetting(false),
