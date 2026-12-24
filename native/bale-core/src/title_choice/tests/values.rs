@@ -130,6 +130,51 @@ fn pending_auto_reset_does_not_let_stale_effective_audio_replace_the_resolved_or
 }
 
 #[test]
+fn pending_choice_overlays_each_versions_effective_ordinal_and_auto_clears_the_old_server_choice() {
+    let english =
+        || json!({ "language": "eng", "codec": "truehd", "channels": 8, "layout": "7.1" });
+    let japanese =
+        || json!({ "language": "jpn", "codec": "aac", "channels": 2, "layout": "stereo" });
+    let of = |id: &str, effective: i64, tracks: [Value; 2]| {
+        let file = json!({ "file_id": id, "effective_audio_track_index": effective, "audio_tracks": tracks });
+        episode(id, json!([file]))
+    };
+    let first = of("e1", 0, [english(), japanese()]);
+    let second = of("e2", 1, [japanese(), english()]);
+    let automatic = |choice: &mut TitleChoice| {
+        [&first, &second].map(|title| choice.of(title).automatic_audio())
+    };
+    let mut choice = TitleChoice::default();
+    assert_eq!(automatic(&mut choice), [Some(0), Some(1)]);
+    choice.pick(&first, &audio(1));
+    assert_eq!(automatic(&mut choice), [Some(1), Some(0)]);
+    choice.pick(&first, &audio(None));
+    assert_eq!(automatic(&mut choice), [None, None]);
+    choice.set_viewer(viewer(json!("en"), Value::Null, &["aac"]));
+    assert_eq!(automatic(&mut choice), [Some(0), Some(1)]);
+}
+
+#[test]
+fn missing_pending_track_clears_server_choice_and_falls_back_to_the_device_language() {
+    let picked = episode(
+        "e1",
+        json!([{ "file_id": "a", "audio_tracks": [japanese()] }]),
+    );
+    let tracks =
+        json!([{ "language": "en", "codec": "aac" }, { "language": "es", "codec": "ac3" }]);
+    let without_it =
+        json!([{ "file_id": "b", "effective_audio_track_index": 1, "audio_tracks": tracks }]);
+    let without_it = episode("e2", without_it);
+    let mut choice = TitleChoice::default();
+    choice.pick(&picked, &audio(0));
+    assert_eq!(choice.of(&without_it).automatic_audio(), None);
+    choice.set_viewer(viewer(json!("en"), Value::Null, &["aac", "ac3"]));
+    assert_eq!(choice.of(&without_it).automatic_audio(), Some(0));
+    let no_tracks = episode("e3", json!([{ "file_id": "c" }]));
+    assert_eq!(choice.of(&no_tracks).automatic_audio(), None);
+}
+
+#[test]
 fn next_up_retains_settled_values_until_loading_ends_and_never_leaks_across_titles() {
     let mut choice = TitleChoice::default();
     for kind in ["series", "season"] {
@@ -140,7 +185,10 @@ fn next_up_retains_settled_values_until_loading_ends_and_never_leaks_across_titl
             title("e2", "episode", json!([{ "resolution": "1080p" }])),
         );
         let settled = choice.values(&series, Some(&first), false);
-        assert_eq!(shown(&settled).unwrap().0, "Auto · 4K · HDR");
+        assert_eq!(
+            shown(&settled),
+            Some(("Auto · 4K · HDR", "Auto", "English · SRT"))
+        );
         assert_eq!(choice.values(&series, None, true), settled);
         assert_eq!(choice.values(&series, Some(&second), true), settled);
         let next = choice.values(&series, Some(&second), false);
@@ -170,6 +218,40 @@ fn missing_version_has_no_values_but_missing_metadata_uses_auto() {
     let values = choice.values(&unknown, Some(&unknown), false);
     assert_eq!(shown(&values), Some(("Auto", "Auto", "Auto")));
     assert_eq!(values.unwrap().details_line(), "");
+}
+
+#[test]
+fn the_titles_history_and_resume_point_decide_autos_file() {
+    let shown = |title: &Title, picked: Option<&str>| {
+        let mut choice = TitleChoice::default();
+        if let Some(picked) = picked {
+            choice.pick(title, &edition(picked));
+        }
+        let file = choice.of(title).version().unwrap();
+        file.file_id.clone().unwrap()
+    };
+    let cut = |id: &str, resolution: &str, key: &str| json!({ "file_id": id, "resolution": resolution, "edition_key": key });
+    let played = |key: Option<&str>| {
+        let files = json!([
+            cut("3", "1080p", "extended"),
+            cut("1", "2160p", "theatrical"),
+            cut("2", "1080p", "theatrical")
+        ]);
+        let watched = json!({ "last_file_id": "3", "last_edition_key": key });
+        titled("m", "movie", files, json!({ "user_data": watched }))
+    };
+    assert_eq!(shown(&played(None), None), "3");
+    assert_eq!(shown(&played(Some("theatrical")), None), "1");
+    assert_eq!(shown(&played(None), Some("theatrical")), "1");
+
+    let part = |id: &str, index: i64| json!({ "file_id": id, "presentation_kind": "multipart_movie", "presentation_part_index": index });
+    let stopped = |position: f64| {
+        let watched = json!({ "last_file_id": "11", "position_seconds": position });
+        let files = json!([part("10", 1), part("11", 2)]);
+        titled("m", "movie", files, json!({ "user_data": watched }))
+    };
+    assert_eq!(shown(&stopped(600.0), None), "11");
+    assert_eq!(shown(&stopped(0.0), None), "10");
 }
 
 #[test]

@@ -108,6 +108,25 @@ fn a_start_keeps_the_pages_picks_and_resolves_only_an_auto_subtitle() {
 }
 
 #[test]
+fn an_extra_starts_on_its_file_with_the_subtitle_the_settings_resolve_to() {
+    let extra = film(json!({ "type": "extra" }));
+    let starts = |settings: Value, file: &str| -> Value {
+        let audio = json!({ "decode_codecs": ["eac3"], "passthrough": null });
+        let auto = json!({ "audio_language": "en", "subtitles": settings, "audio": audio });
+        let question = json!({ "viewer": { "match": null, "auto": auto }, "file": file });
+        let answer = extra.answer("launch", question.to_string().as_bytes());
+        serde_json::from_slice(&answer.unwrap().unwrap()).unwrap()
+    };
+    let english = || subtitles("en", "always");
+    let on_its_file = |subtitle| launch(Some("file"), None, None, Some(subtitle));
+    assert_eq!(starts(english(), "file"), on_its_file(0));
+    // No subtitle index at all is what a start without subtitles sends.
+    assert_eq!(starts(Value::Null, "file"), on_its_file(-1));
+    // A file that isn't there leaves it to Auto.
+    assert_eq!(starts(english(), "gone"), launch(None, None, None, Some(0)));
+}
+
+#[test]
 fn an_auto_subtitle_follows_the_audio_picked_for_the_series() {
     // "Subtitles for foreign audio only" follows the audio that will play: a pick for the series the server hasn't answered
     // with yet decides it.

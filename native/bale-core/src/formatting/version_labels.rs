@@ -207,9 +207,52 @@ mod tests {
     use serde_json::{Value, json};
 
     use super::*;
+    use crate::formatting::test_files::file;
 
     fn labels(version: Value) -> VersionLabels {
-        version_labels(&serde_json::from_value(version).unwrap())
+        version_labels(&file(version))
+    }
+
+    fn compact(version: Value) -> String {
+        compact_label(&file(version))
+    }
+
+    #[test]
+    fn compact_version_uses_display_resolution() {
+        for (resolution, expected) in [
+            (Some("8K"), "8K"),
+            (Some("4320p"), "8K"),
+            (Some("2160p"), "4K"),
+            (Some("4k"), "4K"),
+            (Some("UHD"), "4K"),
+            (Some("1080p"), "1080P"),
+            (Some("720p"), "720P"),
+            (None, "Auto"),
+            (Some("  "), "Auto"),
+        ] {
+            assert_eq!(compact(json!({ "resolution": resolution })), expected);
+        }
+    }
+
+    #[test]
+    fn compact_version_keeps_resolution_and_dynamic_range_only() {
+        let mut file = json!({ "resolution": "2160p", "codec_video": "hevc", "codec_audio": "truehd", "hdr": true });
+        assert_eq!(compact(file.clone()), "4K · HDR");
+        file["video_tracks"] =
+            json!([{ "codec": "hevc", "dolby_vision": "Profile 8", "dv_profile": 8 }]);
+        assert_eq!(compact(file), "4K · DV");
+    }
+
+    #[test]
+    fn compact_version_uses_available_track_dimensions_and_range() {
+        for (range, expected) in [
+            ("HDR10", "1080P · HDR"),
+            ("Dolby Vision", "1080P · DV"),
+            ("SDR", "1080P"),
+        ] {
+            let track = json!({ "height": 1080, "video_range_type": range });
+            assert_eq!(compact(json!({ "video_tracks": [track] })), expected);
+        }
     }
 
     #[test]

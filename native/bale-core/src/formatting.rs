@@ -6,6 +6,8 @@ mod audio_title;
 pub mod auto_subtitle;
 pub mod options;
 pub mod summary;
+#[cfg(test)]
+pub(crate) mod test_files;
 pub mod track_labels;
 pub mod version_labels;
 
@@ -200,7 +202,7 @@ pub struct DisplayMatch {
 }
 
 /// What the file that a page shows and Play starts is chosen from, and by.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Default)]
 pub struct VersionChoice<'a> {
     pub versions: &'a [FileVersion],
     pub variants: &'a [PlaybackVariant],
@@ -641,113 +643,4 @@ fn hardware_takes_profile(version: &FileVersion) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
-    use serde_json::{Value, json};
-
-    /// `select_version`'s pick as the file id, from a JSON `SelectArgs` (the C# wrapper's shape).
-    fn select(args: Value) -> Option<String> {
-        let args: super::SelectArgs = serde_json::from_value(args).unwrap();
-        args.choice().version()?.file_id.clone()
-    }
-
-    fn cut(id: &str, key: Option<&str>, resolution: &str, hdr: bool, size: i64) -> Value {
-        json!({ "file_id": id, "edition_key": key, "edition_raw": key, "resolution": resolution,
-                "hdr": hdr, "file_size": size })
-    }
-
-    fn opening(files: Vec<Value>, quality: &str) -> Option<String> {
-        select(json!({ "versions": files, "preferred_quality": quality }))
-    }
-
-    // DetailVersionSelectorTest.kt (Android ecd342310).
-    #[test]
-    fn opening_edition_follows_variant_order_then_catalog_order() {
-        let files = vec![
-            cut("2", Some("extended"), "2160p", true, 9),
-            cut("1", Some("standard"), "1080p", false, 1),
-        ];
-        let variants = json!([
-            { "edition_key": "standard", "parts": [{ "part_index": 1, "versions": [files[1]] }] },
-            { "edition_key": "extended", "parts": [{ "part_index": 1, "versions": [files[0]] }] }
-        ]);
-        assert_eq!(opening(files.clone(), "1080p").as_deref(), Some("2"));
-        assert_eq!(
-            select(json!({ "versions": files, "variants": variants })).as_deref(),
-            Some("1")
-        );
-    }
-
-    #[test]
-    fn auto_filters_known_files_in_server_order() {
-        let first = || cut("1", None, "1080p", false, 1);
-        let second = || cut("2", None, "2160p", true, 9);
-        let lower = || cut("3", None, "720p", false, 1);
-        let unknown = || cut("4", None, "", false, 1);
-        assert_eq!(
-            opening(vec![unknown(), first(), second()], "auto").as_deref(),
-            Some("1")
-        );
-        assert_eq!(
-            opening(vec![second(), first()], "auto").as_deref(),
-            Some("2")
-        );
-        assert_eq!(
-            opening(vec![second(), lower(), first()], "1080p").as_deref(),
-            Some("3")
-        );
-        assert_eq!(
-            opening(vec![second(), first(), unknown()], "720p").as_deref(),
-            Some("1")
-        );
-    }
-
-    // choice.spec.bs (Roku 3e7ee3a): a last played edition still wins, and Auto stays inside it.
-    #[test]
-    fn a_last_played_edition_still_wins_over_the_name() {
-        let files = json!([
-            { "file_id": "201", "edition_key": "standard", "edition_raw": "Standard", "resolution": "1080p" },
-            { "file_id": "202", "edition_key": "extended", "edition_raw": "Extended", "resolution": "2160p",
-              "hdr": true },
-            { "file_id": "203", "edition_key": "extended", "edition_raw": "Extended", "resolution": "720p" },
-        ]);
-        let with = |extra: Value| {
-            let mut args = json!({ "versions": files, "preferred_quality": "auto" });
-            args.as_object_mut()
-                .unwrap()
-                .extend(extra.as_object().unwrap().clone());
-            select(args)
-        };
-        assert_eq!(with(json!({})).as_deref(), Some("201"));
-        assert_eq!(
-            with(json!({ "last_edition_key": "extended" })).as_deref(),
-            Some("202")
-        );
-        assert_eq!(
-            with(json!({ "last_file_id": "203" })).as_deref(),
-            Some("202")
-        );
-        assert_eq!(
-            with(json!({ "edition_id": "extended" })).as_deref(),
-            Some("202")
-        );
-    }
-
-    // Bale's display matching keeps the official Edition rule: the opening edition comes before the display fit.
-    #[test]
-    fn display_matching_ranks_only_inside_the_opening_cut() {
-        let display = json!({ "display_max_height": 1080, "video_decode": [{
-            "codec": "hevc", "profiles": [], "bit_depths": [8, 10], "max_width": 3840, "max_height": 2160,
-            "max_frame_rate": 60, "max_bitrate_kbps": null, "hardware": true }] });
-        let files = json!([
-            { "file_id": "1", "edition_key": "extended", "edition_raw": "Extended", "resolution": "1080p",
-              "codec_video": "hevc" },
-            { "file_id": "2", "edition_key": "theatrical", "edition_raw": "Theatrical", "resolution": "2160p",
-              "codec_video": "hevc" },
-            { "file_id": "3", "edition_key": "theatrical", "edition_raw": "Theatrical", "resolution": "720p",
-              "codec_video": "hevc" },
-        ]);
-        // With Theatrical first, the display takes its 720p file despite the Extended cut fitting at 1080p.
-        let args = json!({ "versions": [files[1], files[2], files[0]], "match": display, "preferred_quality": null });
-        assert_eq!(select(args).as_deref(), Some("3"));
-    }
-}
+mod tests;

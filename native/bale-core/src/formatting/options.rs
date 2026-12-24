@@ -25,7 +25,7 @@ pub enum SelectorKind {
 }
 
 /// What a menu's rows depend on: the shown file, and the tracks picked on it. No pick is Auto.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Default)]
 pub struct MenuChoice<'a> {
     pub version: VersionChoice<'a>,
     /// An ordinal into the file's audio tracks.
@@ -385,93 +385,4 @@ fn subtitle_format_rank(codec: Option<&str>) -> u8 {
 }
 
 #[cfg(test)]
-mod tests {
-    use serde_json::{Value, json};
-
-    use super::*;
-
-    fn menu(kind: &str, select: Value, extra: Value) -> SelectorMenu {
-        let mut args = json!({ "kind": kind, "select": select, "audio_index": null, "subtitle_index": null,
-            "preferred_subtitle_language": null });
-        args.as_object_mut()
-            .unwrap()
-            .extend(extra.as_object().unwrap().clone());
-        let args: SelectorArgs = serde_json::from_value(args).unwrap();
-        args.menu()
-    }
-
-    fn titles(menu: &SelectorMenu) -> Vec<&str> {
-        menu.options
-            .iter()
-            .map(|option| option.title.as_str())
-            .collect()
-    }
-
-    #[test]
-    fn subtitles_sort_by_preference_then_name_then_format() {
-        let tracks = json!([{ "codec": "srt" }, { "language": "fr", "codec": "srt" }, { "language": "en", "codec": "pgs" },
-            { "language": "en", "codec": "srt", "title": "SDH" }, { "language": "en", "codec": "srt" },
-            { "language": "da" }]);
-        let select = json!({ "versions": [{ "file_id": "a", "subtitle_tracks": tracks }] });
-        let menu = menu(
-            "subtitles",
-            select,
-            json!({ "preferred_subtitle_language": "fre", "subtitle_index": 4 }),
-        );
-        assert_eq!(
-            titles(&menu),
-            [
-                "Auto", "Off", "French", "Danish", "English", "English", "English", "Track 1"
-            ]
-        );
-        let indexes: Vec<_> = menu
-            .options
-            .iter()
-            .map(|option| option.track_index)
-            .collect();
-        assert_eq!(indexes[2..], [1, 5, 4, 3, 2, 0].map(Some));
-        assert!(menu.options[4].is_selected && menu.options[5].detail == "SRT · SDH");
-        assert!(!menu.options[3].is_enabled && menu.options[3].detail == "Unsupported format");
-    }
-
-    #[test]
-    fn editions_show_their_auto_file_and_scope_the_versions() {
-        let select = || {
-            json!({ "versions": [
-                { "file_id": "1", "resolution": "1080p" }, { "file_id": "2", "resolution": "720p" },
-                { "file_id": "3", "resolution": "2160p", "edition_key": "imax", "edition_raw": "IMAX" }] })
-        };
-        let editions = menu("edition", select(), json!({}));
-        assert!(editions.interactive);
-        assert_eq!(titles(&editions), ["Standard", "IMAX"]);
-        assert_eq!(editions.options[0].detail, "1080P");
-        assert!(editions.options[0].is_selected && !editions.options[1].is_selected);
-        let versions = menu("version", select(), json!({}));
-        assert!(versions.interactive);
-        assert_eq!(titles(&versions), ["Auto", "1080P", "720P"]);
-    }
-
-    #[test]
-    fn nothing_is_interactive_without_a_version() {
-        let select: SelectArgs = serde_json::from_value(json!({ "versions": [] })).unwrap();
-        assert_eq!(selector_states(&select.choice()), SelectorStates::default());
-        assert_eq!(
-            titles(&menu("audio", json!({ "versions": [] }), json!({}))),
-            ["Auto"]
-        );
-    }
-
-    #[test]
-    fn audio_rows_name_the_track_and_its_badges() {
-        let select = json!({ "versions": [{ "file_id": "a", "effective_audio_track_index": 1, "audio_tracks": [
-            { "language": "en", "codec": "truehd", "layout": "7.1", "title": "Commentary", "default": true },
-            { "codec": "aac", "title": "AAC" }] }] });
-        let menu = menu("audio", select, json!({ "audio_index": 0 }));
-        assert_eq!(titles(&menu), ["Auto", "English", "Track 2"]);
-        assert_eq!(
-            menu.options[1].detail,
-            "Commentary · TrueHD · 7.1 · Default"
-        );
-        assert_eq!(menu.options[2].detail, "AAC · Preferred");
-    }
-}
+mod tests;

@@ -315,10 +315,12 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+    use crate::formatting::test_files::file;
 
     fn title(title: &str, language: Option<&str>) -> Option<String> {
         let track = json!({ "title": title, "language": language });
-        useful_audio_title(&serde_json::from_value(track).unwrap())
+        let file = file(json!({ "audio_tracks": [track] }));
+        useful_audio_title(&file.audio_tracks.unwrap()[0])
     }
 
     /// Android's AudioTrackTitleTest and Apple's TrackLabelsTests.

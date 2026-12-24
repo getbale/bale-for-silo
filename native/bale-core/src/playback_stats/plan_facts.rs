@@ -194,11 +194,11 @@ mod tests {
     use serde_json::{Value, json};
 
     use super::*;
+    use crate::formatting::test_files::files;
 
     fn facts(plan: Value, versions: Value) -> PlanFacts {
         let args = serde_json::from_value(json!({ "plan": plan, "is_hls": null })).unwrap();
-        let versions: Vec<FileVersion> = serde_json::from_value(versions).unwrap();
-        plan_facts(&args, &versions)
+        plan_facts(&args, &files(versions))
     }
 
     #[test]
