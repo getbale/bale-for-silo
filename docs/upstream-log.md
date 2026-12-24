@@ -346,11 +346,11 @@ Deferred for now: playback comes first (2026-11-10). Grouped by area, newest rev
   `LibraryBrowseModels.cs`), which the server matches only as a literal prefix, so the jump lists nothing. tvOS now
   leaves # out of its letter rail and clears a # prefix (Apple `3799c3d5`, `TVLibraryGridViewModel.swift`).
 
-- **HLS stream token in the path (2026-12-12):** transcode plans for clients without `hls_variable_substitution_v1`
+- ~~**HLS stream token in the path (2026-12-12):**~~ Done 2026-12-23 (`3d57fe86`): transcode plans for clients without `hls_variable_substitution_v1`
   now carry the signed token as a path segment, `/playback/transcode/{sid}/st/{token}/master.m3u8`, so media
   playlists stay small (server `ac5997c57`). Parsing already accepts it (`PlaybackMediaUrl.cs`, `hls.rs`), but
-  `PlaybackReplan.TransportChange` compares URL paths with only the query stripped, so every subtitle-only change on
-  a transcode now reads as `stream.url` and remounts; and `LogRedaction` masks only `st=` query values.
+  `PlaybackReplan.TransportChange` compared URL paths with only the query stripped, so every subtitle-only change on
+  a transcode read as `stream.url` and remounted; and `LogRedaction` masked only `st=` query values.
 
 - **Audio language "Original language" (2026-12-14):** with `playback.audio_language` unset, the server now picks
   the track in the item's original language (a movie's own, an episode's series'), then the default-flagged track,
