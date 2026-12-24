@@ -176,6 +176,17 @@ public sealed partial class App : Application
 #endif
 
     /// <summary>
+    /// While one page fades into another, keys go nowhere: one held or let go then was meant for the page before. Only Back
+    /// reaches a player that fades in. Its film starts meanwhile, and would come although the viewer has turned away.
+    /// </summary>
+    private static bool DropsInput(object sender, VirtualKey key) =>
+        PageFrame.IsTransitioning && !(IsBack(key) && sender is Frame { Content: PlayerPage });
+
+    /// <summary>The controller's B, a remote's Back, and Escape and Backspace.</summary>
+    private static bool IsBack(VirtualKey key) => key is VirtualKey.GamepadB or VirtualKey.NavigationCancel or VirtualKey.GoBack
+        or VirtualKey.Escape or VirtualKey.Back;
+
+    /// <summary>
     /// Bumpers, triggers and Page Up/Down never page a ScrollViewer away from focus. The player maps
     /// its transport keys first (PlaybackRemoteKeys: play/pause, stop, skips).
     /// Escape waits for OnBackKey on the bubbling pass so dialogs and text controls get first refusal.
@@ -183,7 +194,7 @@ public sealed partial class App : Application
     private static void OnPreviewKeyDown(object sender, KeyRoutedEventArgs e)
     {
         UiCollection.NoteInput();
-        if (PageFrame.IsTransitioning)
+        if (DropsInput(sender, e.Key))
             e.Handled = true;
         else if (sender is Frame { Content: PlayerPage transport } && transport.HandlePlayerKey(PlayerTransportKey(e), keyDown: true, firstDown: !e.KeyStatus.WasKeyDown))
             e.Handled = true;
@@ -217,7 +228,7 @@ public sealed partial class App : Application
     private static void OnPreviewKeyUp(object sender, KeyRoutedEventArgs e)
     {
         // A Select released after navigation must not activate the incoming page's first control.
-        if (PageFrame.IsTransitioning) e.Handled = true;
+        if (DropsInput(sender, e.Key)) e.Handled = true;
         else if (sender is Frame { Content: PlayerPage transport } && transport.HandlePlayerKey(PlayerTransportKey(e), keyDown: false, firstDown: false))
             e.Handled = true;
 #if DEBUG_SERVER
@@ -285,7 +296,8 @@ public sealed partial class App : Application
     /// <summary>Offers Back to the page before navigating, without returning to sign-in.</summary>
     internal static bool GoBack(Frame frame)
     {
-        if (PageFrame.IsTransitioning)
+        // Except for the player, as in DropsInput.
+        if (PageFrame.IsTransitioning && frame.Content is not PlayerPage)
         {
             return true;
         }

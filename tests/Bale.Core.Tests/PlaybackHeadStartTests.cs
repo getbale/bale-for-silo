@@ -300,28 +300,30 @@ public sealed class PlaybackHeadStartTests
         Assert.Equal(line, client.Playback.LastStart!.ToString());
     }
 
+    private static string Source(string file) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "xbox-src", file));
+
+    private static string Section(string text, string from, string to)
+    {
+        var start = text.IndexOf(from, StringComparison.Ordinal);
+        Assert.True(start >= 0, from);
+        return text[start..text.IndexOf(to, start, StringComparison.Ordinal)];
+    }
+
+    private static void InOrder(string text, params string[] parts)
+    {
+        var at = 0;
+        foreach (var part in parts)
+        {
+            var next = text.IndexOf(part, at, StringComparison.Ordinal);
+            Assert.True(next >= 0, part);
+            at = next + part.Length;
+        }
+    }
+
     /// <summary>The page itself runs on the console only.</summary>
     [Fact]
     public void ThePlayerAsksBeforeItsFadeAndEveryWayOutEndsIt()
     {
-        static string Source(string file) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "xbox-src", file));
-        static string Section(string text, string from, string to)
-        {
-            var start = text.IndexOf(from, StringComparison.Ordinal);
-            Assert.True(start >= 0, from);
-            return text[start..text.IndexOf(to, start, StringComparison.Ordinal)];
-        }
-        static void InOrder(string text, params string[] parts)
-        {
-            var at = 0;
-            foreach (var part in parts)
-            {
-                var next = text.IndexOf(part, at, StringComparison.Ordinal);
-                Assert.True(next >= 0, part);
-                at = next + part.Length;
-            }
-        }
-
         var page = Source("PlayerPage.xaml.cs");
         InOrder(Section(page, "private async Task StartAttemptAsync()", "private async Task AttachSessionAsync("),
             "var headStart = BeginHeadStart();", "await _lifecycle.WaitAsync();", "await StopAttemptAsync();", "_room = MakeRoomAsync();",
@@ -370,5 +372,17 @@ public sealed class PlaybackHeadStartTests
             "else if (attempt.EarlyStream is { } early)", "attempt.EarlyStream = null;", "await OpenStepAsync(early.Opening, media.Token);");
         InOrder(Section(page, "private async Task StopAttemptAsync()", "public bool OnBack()"),
             "attempt.Cancellation.Cancel();", "finally", "DropEarlyStream(attempt);", "attempt.Cancellation.Dispose();");
+    }
+
+    /// <summary>The film starts while the player fades in: a viewer who turns away at once must not get it all the same.</summary>
+    [Fact]
+    public void BackReachesAPlayerThatStillFadesIn()
+    {
+        var app = Source("App.xaml.cs");
+        Assert.Contains("PageFrame.IsTransitioning && !(IsBack(key) && sender is Frame { Content: PlayerPage });", app);
+        InOrder(Section(app, "private static void OnPreviewKeyDown(", "private static void OnPreviewKeyUp("), "if (DropsInput(sender, e.Key))", "e.Handled = true;");
+        InOrder(Section(app, "private static void OnPreviewKeyUp(", "private static VirtualKey PlayerTransportKey("), "if (DropsInput(sender, e.Key)) e.Handled = true;");
+        InOrder(Section(app, "internal static bool GoBack(Frame frame)", "XamlFocusRouter.TryBack(frame)"),
+            "if (PageFrame.IsTransitioning && frame.Content is not PlayerPage)", "return true;");
     }
 }
