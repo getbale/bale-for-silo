@@ -5,7 +5,7 @@ use std::ops::Range;
 
 use super::track_labels::display_title;
 use crate::dotnet::{contains_ignore_case, eq_ignore_case, lower, non_empty};
-use crate::language::{LanguageNames, subtitle_language_key};
+use crate::language::{display_name, subtitle_language_key};
 use crate::models::AudioTrack;
 
 /// Codecs with their qualifiers and channel words, and ffprobe's codec descriptions, which the server uses as the title
@@ -94,14 +94,14 @@ const RATE_UNITS: &[&str] = &[
 /// A track's title without the codec, channel layout, bit rate and language its row already shows: "Commentary (AC-3)"
 /// reads "Commentary" and "TrueHD Atmos 7.1" reads "Atmos". `None` when nothing else is left ("DTS-HD MA 5.1") and for
 /// a release name. Only whole words go, so "Commentary by Isaac" keeps its "aac".
-pub(super) fn useful_audio_title(track: &AudioTrack, names: &LanguageNames) -> Option<String> {
+pub(super) fn useful_audio_title(track: &AudioTrack) -> Option<String> {
     let title = non_empty(track.title.as_deref())?;
     let pieces = pieces(title);
     if is_release_name(title, &pieces) {
         return None;
     }
     let language = track.language.as_deref();
-    let (language_name, language_key) = (names.display(language), subtitle_language_key(language));
+    let (language_name, language_key) = (display_name(language), subtitle_language_key(language));
     // A code counts only when written as one ("ENG"), so "por" in a title stays.
     let names_language = |word: &str| {
         let is_code = matches!(word.len(), 2 | 3) && word.bytes().all(|b| b.is_ascii_uppercase());
@@ -317,13 +317,8 @@ mod tests {
     use super::*;
 
     fn title(title: &str, language: Option<&str>) -> Option<String> {
-        let names =
-            json!({ "en": "English", "de": "German", "ja": "Japanese", "pt": "Portuguese" });
         let track = json!({ "title": title, "language": language });
-        useful_audio_title(
-            &serde_json::from_value(track).unwrap(),
-            &serde_json::from_value(names).unwrap(),
-        )
+        useful_audio_title(&serde_json::from_value(track).unwrap())
     }
 
     /// Android's AudioTrackTitleTest and Apple's TrackLabelsTests.

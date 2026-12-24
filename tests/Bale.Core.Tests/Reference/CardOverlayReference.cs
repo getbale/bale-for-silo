@@ -331,7 +331,7 @@ internal static class CardOverlayValuesReference
     private static string? First(IEnumerable<string>? values) =>
         values?.FirstOrDefault(value => !string.IsNullOrWhiteSpace(value))?.Trim();
 
-    private static string? LanguageName(string? code)
+    internal static string? LanguageName(string? code)
     {
         if (string.IsNullOrWhiteSpace(code)) return null;
         try { return CultureInfo.GetCultureInfo(code).DisplayName; }

@@ -106,7 +106,6 @@ internal sealed record CardOverlayCatalogValuesArgsDto(
     long? Year,
     string? RuntimeLabel,
     string? OriginalLanguage,
-    string? OriginalLanguageName,
     string[]? Studios,
     string[]? Networks,
     string? ShowStatus,

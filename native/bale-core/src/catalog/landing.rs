@@ -1,6 +1,6 @@
 //! A page's rows and the questions about them: a landing (Home, a library's Recommended, For You) or a grid.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -148,7 +148,6 @@ impl Landing {
                 let names = self.cards().skip(from).map(|card| card.title.as_str());
                 names.collect::<Vec<_>>()
             }),
-            "languages" => answer(name, input, |(): ()| self.languages()),
             "av1_title" => answer(name, input, |(): ()| self.av1_title()),
             "around" => answer(name, input, |at: Position| self.around(at)),
             "previews" => answer(name, input, |(): ()| {
@@ -189,15 +188,6 @@ impl Landing {
             rows,
             layout: self.layout,
         }))
-    }
-
-    /// The original languages of the cards, each code once.
-    fn languages(&self) -> Vec<&str> {
-        let mut seen = HashSet::new();
-        self.cards()
-            .filter_map(Card::original_language)
-            .filter(|code| seen.insert(*code))
-            .collect()
     }
 
     /// The first AV1 title, from the top row on.

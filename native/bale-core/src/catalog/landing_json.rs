@@ -24,9 +24,6 @@ pub struct LandingOptions {
     /// Row id to the card focus was last on.
     #[serde(default)]
     remembered: HashMap<String, Remembered>,
-    /// Language code to its name on screen; a code that isn't here shows itself.
-    #[serde(default)]
-    language_names: HashMap<String, String>,
 }
 
 #[derive(Deserialize)]
@@ -149,10 +146,7 @@ impl<'a> LandingCard<'a> {
 }
 
 pub fn landing_json<'a>(rows: &'a [Row], options: &LandingOptions) -> LandingJson<'a> {
-    let badges = options
-        .preferences
-        .as_ref()
-        .map(|preferences| Badges::new(preferences, &options.language_names));
+    let badges = options.preferences.as_ref().map(Badges::new);
     // The badges of one card shape with their measures.
     let measured = |width: f64, wide: bool| {
         let badges = badges.as_ref()?;

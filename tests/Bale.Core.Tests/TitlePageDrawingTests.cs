@@ -267,10 +267,9 @@ public sealed class TitlePageDrawingTests
 
         private string Drawing(CardOverlayPreferencesDto? overlays, double raster, bool all)
         {
-            var languages = _page.Languages().ToDictionary(code => code, LanguageName);
             var today = Today;
             var isSameClock = today.PlaybackDetail is not { } playable || PlayLabel.StartOverrideFor(playable, today.Selection) != 0;
-            var options = new TitlePageDrawOptions(overlays, LayoutTokens.Xbox.Poster.Width, raster, languages,
+            var options = new TitlePageDrawOptions(overlays, LayoutTokens.Xbox.Poster.Width, raster,
                 LayoutV2Editorial.Details(null, today.Playback), isSameClock);
             using var drawing = all ? _page.Draw(options) : _page.DrawTop(options);
             return System.Text.Encoding.UTF8.GetString(drawing.Span);

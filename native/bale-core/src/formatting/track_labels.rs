@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use super::audio_title::useful_audio_title;
 use super::auto_subtitle::{AutoContext, auto_subtitle_ordinal};
 use crate::dotnet::{contains_ignore_case, is_blank, lower, non_empty, upper};
-use crate::language::LanguageNames;
+use crate::language::display_name;
 use crate::models::{AudioTrack, FileVersion, VersionSubtitleTrack};
 use crate::track_preferences::{combined_subtitle_selection_indexes, hearing_impaired_title};
 
@@ -38,7 +38,6 @@ pub struct AudioValueArgs {
     version: FileVersion,
     selected: Option<i32>,
     automatic: Option<i32>,
-    language_names: LanguageNames,
 }
 
 #[derive(Serialize)]
@@ -48,9 +47,8 @@ pub struct AudioValue {
 }
 
 pub fn audio_value(args: &AudioValueArgs) -> AudioValue {
-    let names = &args.language_names;
     AudioValue {
-        label: audio_value_label(&args.version, args.selected, args.automatic, names).label,
+        label: audio_value_label(&args.version, args.selected, args.automatic).label,
         ordinal: resolved_audio_ordinal(&args.version, args.selected, args.automatic),
     }
 }
@@ -60,14 +58,13 @@ pub fn audio_value_label(
     version: &FileVersion,
     selected: Option<i32>,
     automatic: Option<i32>,
-    names: &LanguageNames,
 ) -> ValueLabel {
     let tracks = version.audio_tracks.as_deref().unwrap_or_default();
     let Some(ordinal) = resolved_audio_ordinal(version, selected, automatic) else {
         return ValueLabel::plain("Unknown");
     };
     let track = &tracks[ordinal];
-    let language = names.display(track.language.as_deref());
+    let language = display_name(track.language.as_deref());
     let layout = audio_layout(track, true);
     let channels = if layout.as_deref() == Some("Atmos") {
         audio_layout(track, false)
@@ -85,7 +82,7 @@ pub fn audio_value_label(
     ];
     let tokens = tokens.into_iter().flatten().collect::<Vec<_>>();
     let summary = if tokens.is_empty() {
-        useful_audio_title(track, names).unwrap_or_else(|| numbered_track(ordinal))
+        useful_audio_title(track).unwrap_or_else(|| numbered_track(ordinal))
     } else {
         tokens.join(" · ")
     };
@@ -127,12 +124,11 @@ pub struct SubtitleValueArgs {
     version: FileVersion,
     selected: Option<i32>,
     auto_context: Option<AutoContext>,
-    language_names: LanguageNames,
 }
 
 pub fn subtitle_value(args: &SubtitleValueArgs) -> String {
     let context = args.auto_context.as_ref();
-    subtitle_value_label(&args.version, args.selected, context, &args.language_names).label
+    subtitle_value_label(&args.version, args.selected, context).label
 }
 
 /// No pick is Auto, -1 Off; other picks use the combined external-first index space, never the
@@ -141,7 +137,6 @@ pub fn subtitle_value_label(
     version: &FileVersion,
     selected: Option<i32>,
     auto_context: Option<&AutoContext>,
-    names: &LanguageNames,
 ) -> ValueLabel {
     let tracks = version.subtitle_tracks.as_deref();
     let Some(selected) = selected else {
@@ -150,7 +145,7 @@ pub fn subtitle_value_label(
             return auto_subtitle_ordinal(tracks, context).map_or_else(
                 || ValueLabel::off("Auto - None"),
                 |ordinal| {
-                    let summary = subtitle_summary(&tracks[ordinal], ordinal, names);
+                    let summary = subtitle_summary(&tracks[ordinal], ordinal);
                     ValueLabel {
                         label: format!("Auto - {}", summary.label),
                         ..summary
@@ -160,7 +155,7 @@ pub fn subtitle_value_label(
         }
         // Unknown resolution inputs must not guess from the catalog's Default flag.
         return match tracks {
-            [only] => subtitle_summary(only, 0, names),
+            [only] => subtitle_summary(only, 0),
             _ => ValueLabel::plain("Auto"),
         };
     };
@@ -172,20 +167,16 @@ pub fn subtitle_value_label(
     };
     let combined = combined_subtitle_selection_indexes(tracks);
     match combined.iter().position(|&index| index == selected) {
-        Some(ordinal) => subtitle_summary(&tracks[ordinal], ordinal, names),
+        Some(ordinal) => subtitle_summary(&tracks[ordinal], ordinal),
         None => ValueLabel::plain("On"),
     }
 }
 
-fn subtitle_summary(
-    track: &VersionSubtitleTrack,
-    ordinal: usize,
-    names: &LanguageNames,
-) -> ValueLabel {
-    let language = names.display(track.language.as_deref());
+fn subtitle_summary(track: &VersionSubtitleTrack, ordinal: usize) -> ValueLabel {
+    let language = display_name(track.language.as_deref());
     let mut name = language
         .clone()
-        .or_else(|| meaningful_subtitle_title(track, names))
+        .or_else(|| meaningful_subtitle_title(track))
         .unwrap_or_else(|| numbered_track(ordinal));
     if title_is_hearing_impaired(track) && !hearing_impaired_title(&name) {
         name.push_str(" (SDH)");
@@ -223,10 +214,7 @@ pub fn is_unplayable_subtitle(track: &VersionSubtitleTrack) -> bool {
 }
 
 /// A subtitle title that says more than the language, codec and badges already do.
-pub(super) fn meaningful_subtitle_title(
-    track: &VersionSubtitleTrack,
-    names: &LanguageNames,
-) -> Option<String> {
+pub(super) fn meaningful_subtitle_title(track: &VersionSubtitleTrack) -> Option<String> {
     let title = non_empty(track.title.as_deref())?;
     let lowered = lower(title);
     let language = track.language.as_deref();
@@ -240,7 +228,7 @@ pub(super) fn meaningful_subtitle_title(
         .iter()
         .any(|suffix| lowered.ends_with(suffix));
     if generic
-        || repeats(names.display(language))
+        || repeats(display_name(language))
         || repeats(non_empty(language).map(str::to_owned))
         || repeats(normalized_subtitle_codec(codec))
         || repeats(codec.map(str::to_owned))
@@ -359,10 +347,6 @@ mod tests {
 
     use super::*;
 
-    fn names() -> LanguageNames {
-        serde_json::from_value(json!({ "en": "English", "es": "Spanish" })).unwrap()
-    }
-
     fn version(value: Value) -> FileVersion {
         serde_json::from_value(value).unwrap()
     }
@@ -373,8 +357,7 @@ mod tests {
             { "language": "eng", "codec": "eac3", "layout": "5.1 Atmos", "channels": 6 },
             { "title": "Director", "default": true },
             { "title": "AAC stereo" }] }));
-        let value =
-            |selected, automatic| audio_value_label(&version, selected, automatic, &names());
+        let value = |selected, automatic| audio_value_label(&version, selected, automatic);
         assert_eq!(value(Some(0), None).label, "English · EAC3 · Atmos");
         assert_eq!(
             value(Some(0), None).editorial.as_deref(),
@@ -394,12 +377,7 @@ mod tests {
 
     #[test]
     fn no_audio_tracks_are_unknown() {
-        let value = audio_value_label(
-            &version(json!({ "audio_tracks": [] })),
-            None,
-            None,
-            &names(),
-        );
+        let value = audio_value_label(&version(json!({ "audio_tracks": [] })), None, None);
         assert_eq!(value, ValueLabel::plain("Unknown"));
     }
 
@@ -408,7 +386,7 @@ mod tests {
         let version = version(json!({ "subtitle_tracks": [
             { "language": "en", "codec": "subrip", "title": "English SDH" },
             { "language": "es", "codec": "ass", "external": true, "forced": true }] }));
-        let value = |selected| subtitle_value_label(&version, selected, None, &names());
+        let value = |selected| subtitle_value_label(&version, selected, None);
         assert_eq!(value(Some(0)).label, "Spanish (Forced) · ASS");
         assert_eq!(value(Some(1)).label, "English (SDH) · SRT");
         assert_eq!(value(Some(1)).editorial.as_deref(), Some("English"));
@@ -426,7 +404,7 @@ mod tests {
                 codec: Some("subrip".to_owned()),
                 ..Default::default()
             };
-            meaningful_subtitle_title(&track, &names())
+            meaningful_subtitle_title(&track)
         };
         for dropped in [
             "ENGLISH",

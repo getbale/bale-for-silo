@@ -84,6 +84,7 @@ mod http_tcp;
 pub mod iec61937;
 mod landing_calls;
 pub mod language;
+mod language_names_table;
 pub mod layout_helpers;
 pub mod layout_tokens;
 pub mod log_redaction;

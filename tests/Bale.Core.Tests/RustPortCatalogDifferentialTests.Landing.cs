@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Bale.Core.Browse;
@@ -75,13 +74,6 @@ public sealed partial class RustPortCatalogDifferentialTests
         }).ToList();
     }
 
-    /// <summary>CardOverlayValues.LanguageName for a code that isn't blank.</summary>
-    internal static string LanguageName(string code)
-    {
-        try { return CultureInfo.GetCultureInfo(code).DisplayName; }
-        catch (CultureNotFoundException) { return code; }
-    }
-
     /// <summary>The landing both sides agree on.</summary>
     private static JsonElement AssertSameLanding(IReadOnlyList<LandingRow> expected, BaleCorePage page, Overlays? overlays, double raster = 1.5,
         IReadOnlyDictionary<string, PageRowFocus>? remembered = null)
@@ -90,17 +82,12 @@ public sealed partial class RustPortCatalogDifferentialTests
         var pictures = new Dictionary<string, Uri>();
         var expectedJson = ExpectedLanding(expected, overlays?.Preferences, raster, remembered, pictures);
 
-        var languages = page.Languages();
-        Assert.Equal(expected.SelectMany(row => row.Cards).Select(card => card.Card.OverlayValues.TryGetValue("original_language", out var value) ? value.Key : null)
-            .OfType<string>().Distinct(), languages);
         // LandingRows gives the page the same options.
         using (var rows = new LandingRows(page, incomplete: false, digest: null).Hold())
         using (var asked = rows.Landing(LayoutTokens.Xbox, overlays?.Preferences, raster, remembered))
-        using (var again = page.Landing(new(overlays?.Dto, LayoutTokens.Xbox.Poster.Width, LayoutTokens.Xbox.Wide.Width, raster, remembered,
-            languages.ToDictionary(code => code, LanguageName))))
+        using (var again = page.Landing(new(overlays?.Dto, LayoutTokens.Xbox.Poster.Width, LayoutTokens.Xbox.Wide.Width, raster, remembered)))
             Assert.True(asked.Span.SequenceEqual(again.Span));
-        using var landing = page.Landing(new(overlays?.Dto, LayoutTokens.Xbox.Poster.Width, LayoutTokens.Xbox.Wide.Width, raster, remembered,
-            languages.ToDictionary(code => code, LanguageName)));
+        using var landing = page.Landing(new(overlays?.Dto, LayoutTokens.Xbox.Poster.Width, LayoutTokens.Xbox.Wide.Width, raster, remembered));
         using var expectedDocument = JsonDocument.Parse(expectedJson);
         using var actualDocument = JsonDocument.Parse(landing.Span.ToArray());
         AssertSameJson(expectedDocument.RootElement, actualDocument.RootElement, "$");
@@ -345,15 +332,15 @@ public sealed partial class RustPortCatalogDifferentialTests
     [Fact]
     public void ALanguageWithoutANameShowsItsCode()
     {
-        var sections = new SectionsCase(Section("genre", """{"content_id": "m", "original_language": "ja"}"""));
-        using var page = sections.Open();
         var overlays = Overlays.Parse("""{"version": 2, "preset": "pill", "style": {"uppercase": false}, "items": {"original_language": {"enabled": true}}}""");
-        string Badge(Dictionary<string, string> names)
+        string Badge(string language)
         {
-            using var landing = page.Landing(new(overlays.Dto, 200, 300, 1, new Dictionary<string, PageRowFocus>(), names));
+            var sections = new SectionsCase(Section("genre", $$"""{"content_id": "m", "original_language": "{{language}}"}"""));
+            using var page = sections.Open();
+            using var landing = page.Landing(new(overlays.Dto, 200, 300, 1, new Dictionary<string, PageRowFocus>()));
             return JsonNode.Parse(landing.Span)!["rows"]![0]!["cards"]![0]!["badges"]![0]!["text"]!.GetValue<string>();
         }
-        Assert.Equal("ja", Badge([]));
-        Assert.Equal("Japanese", Badge(new() { ["ja"] = "Japanese" }));
+        Assert.Equal("xx", Badge("xx"));
+        Assert.Equal("Japanese", Badge("ja"));
     }
 }

@@ -1,7 +1,7 @@
 //! What C# asks about the page besides its drawing: what Play plays, what a card opens, the rows of "…", the text of the
 //! synopsis reader.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
@@ -88,7 +88,6 @@ impl TitlePage {
             "play" => answer(name, input, |_: Empty| self.play_target()),
             "card" => answer(name, input, |card: CardName| self.card(&card)),
             "pictures" => answer(name, input, |asked: PictureKeys| self.pictures(&asked.keys)),
-            "languages" => answer(name, input, |_: Empty| self.languages()),
             "more" => answer(name, input, |_: Empty| self.more_rows()),
             "reader" => answer(name, input, |_: Empty| {
                 reader_content(self.title()?, self.hero_episode())
@@ -166,13 +165,6 @@ impl TitlePage {
         let collections = collections.map_or(&[][..], |row| row.titles.cards());
         let similar = self.similar.get().map_or(&[][..], OtherTitles::cards);
         collections.iter().chain(similar).map(|card| &**card)
-    }
-
-    /// The original languages of the cards, each code once.
-    fn languages(&self) -> Vec<&str> {
-        let mut seen = HashSet::new();
-        let codes = self.other_titles().filter_map(Card::original_language);
-        codes.filter(|code| seen.insert(*code)).collect()
     }
 
     /// The address each picture key stands for. One picture may have several, signed at different times.

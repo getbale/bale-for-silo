@@ -4,8 +4,6 @@
 mod actions;
 mod sections;
 
-use std::collections::HashMap;
-
 use serde::{Deserialize, Serialize};
 
 use super::badges::{BadgeStyle, Badges};
@@ -29,9 +27,6 @@ pub struct DrawOptions {
     preferences: Option<CardOverlayPreferencesData>,
     poster_width: f64,
     raster_scale: f64,
-    /// Language code to its name on screen; a code that isn't here shows itself.
-    #[serde(default)]
-    language_names: HashMap<String, String>,
     /// What would play, as the details line says it after the credit (`DetailsLine.Format`).
     playback: String,
     /// False when another edition or part is chosen than the saved position's, whose clock says nothing about that one
@@ -91,7 +86,7 @@ impl<'a> TitleJson<'a> {
 
     pub fn all(top: Top<'a>, sections: Sections<'a>, options: &DrawOptions) -> Self {
         let badges = options.preferences.as_ref().map(|preferences| {
-            let badges = Badges::new(preferences, &options.language_names);
+            let badges = Badges::new(preferences);
             let width = options.poster_width;
             let metrics = badges.metrics(width, false, width, options.raster_scale);
             (badges, metrics)

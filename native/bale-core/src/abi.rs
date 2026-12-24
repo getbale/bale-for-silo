@@ -281,11 +281,6 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
             formatting::playback_editions(&a.versions, &a.variants)
         }),
         // Slice 26: the Detail page's playback labels and menus.
-        "language.culture_codes" => with_json(name, input, |tags: Vec<String>| {
-            tags.iter()
-                .map(|tag| language::culture_codes(tag))
-                .collect::<Vec<_>>()
-        }),
         "formatting.version_labels" => with_json(name, input, |a: Version| {
             formatting::version_labels::version_labels(&a.version)
         }),
@@ -473,6 +468,12 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
         }
         "display.pick_mode" => with_json(name, input, |a: display::PickModeArgs| {
             display::pick_mode(&a)
+        }),
+        // Debug only (bale-debug.sh language-names): what a label and a badge say for each tag, to compare with .NET.
+        #[cfg(feature = "debug-probes")]
+        "language.names" => with_json(name, input, |tags: Vec<String>| {
+            let names = |tag: &String| [language::display_name(Some(tag)), language::tag_name(tag)];
+            tags.iter().map(names).collect::<Vec<_>>()
         }),
         // Debug only (bale-debug.sh media-fault): memory-only media faults and the recovery counters.
         #[cfg(feature = "debug-probes")]

@@ -488,13 +488,17 @@ WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
 ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
 OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 
-## Calendar localization
+## Calendar localization and language names
 
 Calendar labels and empty-day text in `native/bale-core/src/calendar_locale_table.rs`
 come from the AGPL-3.0 Silo Android and Silo web catalogs. The pinned catalog
 revisions are in `scripts/generate-calendar-locales.py`. The localized date
 patterns and names come from Unicode CLDR 47, distributed under Unicode License
 v3 and extracted with Babel 2.18.0.
+
+The English names of languages, scripts and regions in
+`native/bale-core/src/language_names_table.rs` come from Unicode CLDR 48 under the
+same license, through ICU 78 and .NET (`scripts/generate-language-names.cs`).
 
 ```text
 UNICODE LICENSE V3

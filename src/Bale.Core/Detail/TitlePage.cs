@@ -265,10 +265,8 @@ public sealed class TitlePage : IDisposable
     {
         if (_view is not { } view || Line() is not { } line) return;
         var look = view.Look(line);
-        // Only the cards have badges, which name a language.
-        var languages = all ? _page.Languages() : [];
-        var options = new TitlePageDrawOptions(look.Overlays?.Native, look.Tokens.Poster.Width, look.RasterScale,
-            languages.ToDictionary(code => code, code => CardOverlayValues.LanguageName(code) ?? code), look.Playback, look.SameClock);
+        var options = new TitlePageDrawOptions(look.Overlays?.Native, look.Tokens.Poster.Width, look.RasterScale, look.Playback,
+            look.SameClock);
         using var drawing = all ? _page.Draw(options) : _page.DrawTop(options);
         if (all) view.DrawAll(drawing.Span);
         else view.DrawTop(drawing.Span);

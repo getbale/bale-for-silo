@@ -8,7 +8,6 @@ use super::track_labels::{audio_value_label, resolved_audio_ordinal, subtitle_va
 use super::version_labels::{compact_label, quality};
 use super::{SelectArgs, select_version};
 use crate::dotnet::is_blank;
-use crate::language::LanguageNames;
 use crate::models::{FileVersion, SubtitleTrackSignature};
 use crate::track_preferences::combined_subtitle_selection_indexes;
 
@@ -26,7 +25,6 @@ pub struct SummaryArgs {
     effective_show_forced: Option<bool>,
     effective_track_signature: Option<SubtitleTrackSignature>,
     auto_context: Option<AutoContext>,
-    language_names: LanguageNames,
 }
 
 #[derive(Debug, PartialEq, Serialize)]
@@ -42,18 +40,17 @@ pub struct Summary {
 /// `None` without a version: the page shows a skeleton.
 pub fn summary(args: &SummaryArgs) -> Option<Summary> {
     let version = shown_version(args)?;
-    let names = &args.language_names;
     // TvItemDetailScreen.kt passes automaticAudioOrdinal after server/pending-choice resolution.
     // Do not replace it with the stale effective index that a pending pick/reset just overlaid.
     let (audio, editorial_audio) = if audio_is_unknown(args) {
         ("Auto".to_owned(), None)
     } else {
         let (pick, automatic) = (args.audio_index, args.automatic_audio_ordinal);
-        let value = audio_value_label(version, pick, automatic, names);
+        let value = audio_value_label(version, pick, automatic);
         (value.label.replace("Auto: ", "Auto · "), value.editorial)
     };
     let context = auto_context(args, version);
-    let subtitles = subtitle_value_label(version, args.subtitle_index, context.as_ref(), names);
+    let subtitles = subtitle_value_label(version, args.subtitle_index, context.as_ref());
     Some(Summary {
         version: version_value(args, version),
         audio,
@@ -139,8 +136,7 @@ mod tests {
                     { "language": "en", "codec": "srt" }] }] },
             "audio_index": null, "subtitle_index": null, "automatic_audio_known": true,
             "automatic_audio_ordinal": null, "effective_subtitle_language": " ", "effective_subtitle_mode": null,
-            "effective_show_forced": null, "effective_track_signature": null, "auto_context": null,
-            "language_names": { "en": "English", "fr": "French" } });
+            "effective_show_forced": null, "effective_track_signature": null, "auto_context": null });
         args.as_object_mut()
             .unwrap()
             .extend(extra.as_object().unwrap().clone());

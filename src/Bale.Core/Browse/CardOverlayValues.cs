@@ -1,4 +1,3 @@
-using System.Globalization;
 using Bale.Core.Api.Models;
 using Bale.Core.Native;
 
@@ -31,18 +30,10 @@ internal static class CardOverlayValues
             Year: item.Year,
             RuntimeLabel: BrowseFeed.Runtime(item.Runtime),
             OriginalLanguage: item.OriginalLanguage,
-            OriginalLanguageName: LanguageName(item.OriginalLanguage),
             Studios: item.Studios?.ToArray(),
             Networks: item.Networks?.ToArray(),
             ShowStatus: item.ShowStatus,
             AvailabilityHave: item.Availability?.Have,
             AvailabilityTotal: item.Availability?.Total));
-    }
-
-    internal static string? LanguageName(string? code)
-    {
-        if (string.IsNullOrWhiteSpace(code)) return null;
-        try { return CultureInfo.GetCultureInfo(code).DisplayName; }
-        catch (CultureNotFoundException) { return code; }
     }
 }

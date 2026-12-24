@@ -11,7 +11,7 @@ use super::track_labels::{
 use super::version_labels::{detail_label, join_tokens, short_label};
 use super::{Edition, SelectArgs, playback_editions, select_version, select_version_for};
 use crate::dotnet::{eq_ignore_case, lower, non_empty, ordinal_cmp, ordinal_ignore_case_cmp};
-use crate::language::{LanguageNames, subtitle_language_key};
+use crate::language::{display_name, subtitle_language_key};
 use crate::models::{AudioTrack, FileVersion, VersionSubtitleTrack};
 use crate::track_preferences::combined_subtitle_selection_indexes;
 
@@ -31,7 +31,6 @@ pub struct SelectorArgs {
     audio_index: Option<i32>,
     subtitle_index: Option<i32>,
     preferred_subtitle_language: Option<String>,
-    language_names: LanguageNames,
 }
 
 /// C#'s `PlaybackSelectorOption`.
@@ -206,7 +205,7 @@ fn audio_options(page: &Page, args: &SelectorArgs) -> Vec<SelectorOption> {
         .map(|(ordinal, track)| {
             let index = ordinal as i32;
             let preferred = effective == Some(i64::from(index));
-            let (title, detail) = audio_row(track, ordinal, preferred, &args.language_names);
+            let (title, detail) = audio_row(track, ordinal, preferred);
             SelectorOption {
                 track_index: Some(index),
                 ..SelectorOption::new(title, detail, selected == Some(index))
@@ -215,15 +214,9 @@ fn audio_options(page: &Page, args: &SelectorArgs) -> Vec<SelectorOption> {
     std::iter::once(auto).chain(rows).collect()
 }
 
-fn audio_row(
-    track: &AudioTrack,
-    ordinal: usize,
-    preferred: bool,
-    names: &LanguageNames,
-) -> (String, String) {
-    let own_title = useful_audio_title(track, names);
-    let title = names
-        .display(track.language.as_deref())
+fn audio_row(track: &AudioTrack, ordinal: usize, preferred: bool) -> (String, String) {
+    let own_title = useful_audio_title(track);
+    let title = display_name(track.language.as_deref())
         .or_else(|| own_title.clone())
         .unwrap_or_else(|| numbered_track(ordinal));
     let layout = audio_layout(track, true);
@@ -241,7 +234,6 @@ fn audio_row(
 
 fn subtitle_options(page: &Page, args: &SelectorArgs) -> Vec<SelectorOption> {
     let selected = args.subtitle_index;
-    let names = &args.language_names;
     let auto = SelectorOption::new("Auto", "Use your subtitle preferences", selected.is_none());
     let off = SelectorOption {
         track_index: Some(-1),
@@ -253,19 +245,18 @@ fn subtitle_options(page: &Page, args: &SelectorArgs) -> Vec<SelectorOption> {
     let tracks = tracks.unwrap_or_default();
     let combined = combined_subtitle_selection_indexes(tracks);
     let preferred = subtitle_language_key(args.preferred_subtitle_language.as_deref());
-    let rows = subtitle_order(tracks, preferred.as_deref(), names)
+    let rows = subtitle_order(tracks, preferred.as_deref())
         .into_iter()
         .map(|i| {
             let track = &tracks[i];
-            let title = names
-                .display(track.language.as_deref())
-                .or_else(|| meaningful_subtitle_title(track, names))
+            let title = display_name(track.language.as_deref())
+                .or_else(|| meaningful_subtitle_title(track))
                 .unwrap_or_else(|| numbered_track(i));
             let playable = !is_unplayable_subtitle(track);
             // strings.xml subtitle_track_unsupported_format (Android 461240c6d). The row stays, so combined indexes
             // keep their places.
             let detail = if playable {
-                subtitle_detail(track, names)
+                subtitle_detail(track)
             } else {
                 "Unsupported format".to_owned()
             };
@@ -280,11 +271,7 @@ fn subtitle_options(page: &Page, args: &SelectorArgs) -> Vec<SelectorOption> {
 
 /// TvPlaybackFormatting.kt: preferred language, alphabetical language groups (unknown last), text format,
 /// full/forced/SDH, Default, then stable catalog order. Never sort the identities.
-fn subtitle_order(
-    tracks: &[VersionSubtitleTrack],
-    preferred: Option<&str>,
-    names: &LanguageNames,
-) -> Vec<usize> {
+fn subtitle_order(tracks: &[VersionSubtitleTrack], preferred: Option<&str>) -> Vec<usize> {
     struct SortKey {
         group: u8,
         name: Option<String>,
@@ -304,7 +291,7 @@ fn subtitle_order(
                 known if known == preferred => 0,
                 _ => 1,
             },
-            name: names.display(language.as_deref()),
+            name: display_name(language.as_deref()),
             language,
             rest: (
                 subtitle_format_rank(track.codec.as_deref()),
@@ -324,9 +311,9 @@ fn subtitle_order(
     ordered.into_iter().map(|(_, i)| i).collect()
 }
 
-fn subtitle_detail(track: &VersionSubtitleTrack, names: &LanguageNames) -> String {
+fn subtitle_detail(track: &VersionSubtitleTrack) -> String {
     join_tokens([
-        meaningful_subtitle_title(track, names),
+        meaningful_subtitle_title(track),
         normalized_subtitle_codec(track.codec.as_deref()),
         badge(is_forced(track), "Forced"),
         badge(title_is_hearing_impaired(track), "SDH"),
@@ -369,7 +356,7 @@ mod tests {
 
     fn menu(kind: &str, select: Value, extra: Value) -> SelectorMenu {
         let mut args = json!({ "kind": kind, "select": select, "audio_index": null, "subtitle_index": null,
-            "preferred_subtitle_language": null, "language_names": { "en": "English", "fr": "French", "da": "Danish" } });
+            "preferred_subtitle_language": null });
         args.as_object_mut()
             .unwrap()
             .extend(extra.as_object().unwrap().clone());

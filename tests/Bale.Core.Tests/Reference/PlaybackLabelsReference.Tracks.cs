@@ -211,7 +211,7 @@ internal static partial class PlaybackFormatting
         _ => value.Trim(),
     };
 
-    private static string? LanguageDisplayName(string? value)
+    internal static string? LanguageDisplayName(string? value)
     {
         var trimmed = NonEmpty(value);
         if (trimmed is null) return null;

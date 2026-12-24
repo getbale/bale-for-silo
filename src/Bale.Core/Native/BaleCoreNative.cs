@@ -179,7 +179,9 @@ public sealed record BaleCoreChecked<T>(T? Ok = default, string? InvalidData = n
 [JsonSerializable(typeof(AvatarPresetDto[]))]
 [JsonSerializable(typeof(ProfileChildChangeDto))]
 [JsonSerializable(typeof(ProfileUpdateChangesDto))]
+#if DEBUG_SERVER
 [JsonSerializable(typeof(string[][]))]
+#endif
 [JsonSerializable(typeof(VersionLabelsDto))]
 [JsonSerializable(typeof(LandingPartsDto))]
 [JsonSerializable(typeof(AudioValueDto))]

@@ -73,9 +73,6 @@ internal sealed unsafe class BaleCoreTitlePage : SafeHandleZeroOrMinusOneIsInval
     public Uri?[] Pictures(string[] keys) => Ask("pictures",
         JsonSerializer.SerializeToUtf8Bytes(new PagePictureKeys(keys), TitlePageJson.Default.PagePictureKeys), TitlePageJson.Default.UriArray)!;
 
-    /// <summary>The cards' original languages, whose names <see cref="TitlePageDrawOptions.LanguageNames"/> takes.</summary>
-    public string[] Languages() => Ask("languages", "{}"u8, TitlePageJson.Default.StringArray)!;
-
     public TitlePageMoreRow[] More() => Ask("more", "{}"u8, TitlePageJson.Default.TitlePageMoreRowArray)!;
 
     /// <summary>The whole text behind the synopsis the hero shows; null without one.</summary>
@@ -261,10 +258,9 @@ internal abstract record TitlePageStep
 }
 
 /// <param name="Preferences">Null: no badges.</param>
-/// <param name="LanguageNames">As in <see cref="PageLandingOptions"/>.</param>
 /// <param name="Playback">See <see cref="TitlePageLook"/>, like <paramref name="SameClock"/>.</param>
 internal sealed record TitlePageDrawOptions(CardOverlayPreferencesDto? Preferences, double PosterWidth, double RasterScale,
-    IReadOnlyDictionary<string, string> LanguageNames, string Playback, bool SameClock);
+    string Playback, bool SameClock);
 
 /// <summary><see cref="TitlePageLine"/> with the ids of its titles.</summary>
 internal sealed record TitlePageLineIds(string Title, string? Play, bool Transitioning);

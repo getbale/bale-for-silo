@@ -131,11 +131,6 @@ impl Card {
         id.filter(|id| !is_blank(Some(id)))
     }
 
-    /// The language code of the original_language badge.
-    pub fn original_language(&self) -> Option<&str> {
-        self.badge("original_language")?.key.as_deref()
-    }
-
     /// What the badge `id` can show.
     pub fn badge(&self, id: &str) -> Option<&CardOverlayValue> {
         self.overlay.get(id)
@@ -209,7 +204,7 @@ fn pretty_resolution(value: &str) -> Option<String> {
     }
 }
 
-/// `CardOverlayValues.FromCatalog`, with the original language's code for its name.
+/// `CardOverlayValues.FromCatalog`.
 fn overlay_values(item: &CatalogItem) -> BTreeMap<String, CardOverlayValue> {
     let none = Default::default();
     let overlay = item.overlay_summary.as_ref().unwrap_or(&none);
@@ -236,7 +231,6 @@ fn overlay_values(item: &CatalogItem) -> BTreeMap<String, CardOverlayValue> {
         year: item.year,
         runtime_label: runtime(item.runtime),
         original_language: item.original_language.clone(),
-        original_language_name: item.original_language.clone(),
         studios: item.studios.clone(),
         networks: item.networks.clone(),
         show_status: item.show_status.clone(),

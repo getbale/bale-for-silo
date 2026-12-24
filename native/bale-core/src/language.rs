@@ -1,10 +1,8 @@
-//! Ported from `PlaybackFormatting.SubtitleLanguageKey` and `LanguageDisplayName` (src/Bale.Core/Detail).
+//! The languages of tracks and cards: the key by which two tags are the same language, and their English names, which are
+//! .NET's (`language_names_table.rs`), as they were when C# made the labels.
 
-use std::collections::HashMap;
-
-use serde::Deserialize;
-
-use crate::dotnet::{char_to_upper_invariant, eq_ignore_case, lower, non_empty, upper};
+use crate::dotnet::{char_to_upper_invariant, lower, non_empty, upper};
+use crate::language_names_table::{LANGUAGES, REGIONS, SCRIPTS};
 
 /// The comparable primary language of a tag: lower-cased, region dropped, ISO 639-2 folded to
 /// 639-1. `None` for missing, blank or "und".
@@ -24,66 +22,79 @@ pub fn subtitle_language_key(value: Option<&str>) -> Option<String> {
     )
 }
 
-/// The English names C# read from its culture data, by the codes [`culture_codes`] asked for: a null
-/// name is an unknown culture, "" the invariant one.
-#[derive(Debug, Default, Deserialize)]
-pub struct LanguageNames(HashMap<String, Option<String>>);
-
-impl LanguageNames {
-    /// A track language as the labels show it ("English", "Portuguese"); `None` for a missing or
-    /// undetermined one.
-    pub fn display(&self, value: Option<&str>) -> Option<String> {
-        let trimmed = non_empty(value)?;
-        let code = match label_code(trimmed) {
-            LabelCode::Words => return Some(capitalize_words(trimmed)),
-            LabelCode::Undetermined => return None,
-            LabelCode::Culture(code) => code,
-        };
-        match self.0.get(&code).and_then(Option::as_deref) {
-            Some("") => None,
-            Some(name) if !eq_ignore_case(Some(name), &code) => Some(capitalize_words(name)),
-            _ => Some(upper(trimmed)),
-        }
-    }
-}
-
-/// The culture codes whose English names the labels need for a track language: the tag's own, and
-/// that of its [`subtitle_language_key`], which the Subtitles menu sorts by.
-pub fn culture_codes(tag: &str) -> Vec<String> {
-    let mut codes = Vec::new();
-    for value in [Some(tag.to_owned()), subtitle_language_key(Some(tag))] {
-        if let Some(LabelCode::Culture(code)) = non_empty(value.as_deref()).map(label_code)
-            && !codes.contains(&code)
-        {
-            codes.push(code);
-        }
-    }
-    codes
-}
-
-enum LabelCode {
-    /// Longer than a language code: a name in words, shown as it is.
-    Words,
-    Undetermined,
-    Culture(String),
-}
-
-fn label_code(trimmed: &str) -> LabelCode {
+/// A track language as the labels show it ("English", "Portuguese"), without its region; `None` for a missing or
+/// undetermined one.
+pub fn display_name(value: Option<&str>) -> Option<String> {
+    let trimmed = non_empty(value)?;
     let tag = lower(trimmed).replace('_', "-");
     let primary = tag.split('-').next().unwrap_or_default();
+    // Longer than a language code: a name in words, shown as it is.
     if primary.encode_utf16().count() > 3 {
-        return LabelCode::Words;
+        return Some(capitalize_words(trimmed));
     }
     let code = LABEL_ALIASES
         .iter()
         .find(|(alias, _)| *alias == primary)
         .map_or(primary, |(_, code)| *code);
-    // "und" is ISO 639's "undetermined"; "iv" names .NET's invariant culture ("Invariant Language" on Windows).
-    if matches!(code, "und" | "iv") {
-        LabelCode::Undetermined
-    } else {
-        LabelCode::Culture(code.to_owned())
+    // "und" is ISO 639's "undetermined". .NET's invariant culture is "iv", and that of a tag without a language.
+    if matches!(code, "" | "und" | "iv") {
+        return None;
     }
+    // A language that is called like its code ("ewe") shows as a code does.
+    let name = name_of(LANGUAGES, code).filter(|name| !name.eq_ignore_ascii_case(code));
+    Some(name.map_or_else(|| upper(trimmed), capitalize_words))
+}
+
+/// A title's original language as its badge shows it, which is .NET's `DisplayName` of the whole tag: "Portuguese (Brazil)",
+/// "Chinese (Simplified, Taiwan)". Most titles have a bare code; the tag of a book is its file's own, may be a word, which
+/// .NET takes for a code ("english"), and may have parts without a name ("en-draft" is "English (DRAFT)"). `None` for what
+/// isn't a tag: it shows itself.
+pub fn tag_name(tag: &str) -> Option<String> {
+    // .NET takes one underscore, not two. A part of a single letter starts an extension of the tag, which has no name.
+    let is_part =
+        |part: &str| part.len() > 1 && part.bytes().all(|byte| byte.is_ascii_alphanumeric());
+    if !tag.split(['-', '_']).all(is_part) || tag.matches('_').count() > 1 {
+        return None;
+    }
+    let mut parts = tag.split(['-', '_']).peekable();
+    let language = parts.next()?.to_ascii_lowercase();
+    if language.len() > 11 {
+        return None;
+    }
+    let script = parts
+        .next_if(|part| part.len() == 4 && part.bytes().all(|byte| byte.is_ascii_alphabetic()));
+    let script = script.map(|script| capitalize_words(&script.to_ascii_lowercase()));
+    let region = parts
+        .next_if(|part| part.len() < 4)
+        .map(str::to_ascii_uppercase);
+    let others = parts
+        .map(str::to_ascii_uppercase)
+        .collect::<Vec<_>>()
+        .join("_");
+
+    let script = script.as_deref().map(|code| named(SCRIPTS, code));
+    let region = region.as_deref().map(|code| named(REGIONS, code));
+    let others = Some(others.as_str()).filter(|others| !others.is_empty());
+    let variety: Vec<&str> = script.into_iter().chain(region).chain(others).collect();
+    let language = match (language.as_str(), variety.is_empty()) {
+        ("und", false) => "Unknown language",
+        (code, _) => named(LANGUAGES, code),
+    };
+    Some(if variety.is_empty() {
+        language.to_owned()
+    } else {
+        format!("{language} ({})", variety.join(", "))
+    })
+}
+
+fn name_of(table: &'static [(&str, &str)], code: &str) -> Option<&'static str> {
+    let at = table.binary_search_by_key(&code, |(code, _)| code).ok()?;
+    Some(table[at].1)
+}
+
+/// The code itself when the table lacks it.
+fn named<'a>(table: &'static [(&str, &str)], code: &'a str) -> &'a str {
+    name_of(table, code).unwrap_or(code)
 }
 
 fn capitalize_words(value: &str) -> String {
@@ -337,36 +348,71 @@ const ALIASES: &[(&str, &str)] = &[
 
 #[cfg(test)]
 mod tests {
-    use super::{LanguageNames, culture_codes, subtitle_language_key as key};
+    use super::subtitle_language_key as key;
+    use super::*;
 
     #[test]
-    fn asks_for_the_label_and_the_sort_code() {
-        assert_eq!(culture_codes(" ENG_us "), ["en"]);
-        // "ces" has no label alias, but sorts as "cs".
-        assert_eq!(culture_codes("ces"), ["ces", "cs"]);
-        assert!(culture_codes("und").is_empty() && culture_codes("iv").is_empty());
-        assert!(culture_codes("Portuguese").is_empty() && culture_codes(" ").is_empty());
-        assert_eq!(culture_codes("-x"), [""]);
-    }
-
-    #[test]
-    fn names_languages_from_the_callers_culture_data() {
-        let names: LanguageNames = serde_json::from_str(
-            r#"{"en":"English","qq":null,"xx":"XX","nb":"norwegian bokmål","":""}"#,
-        )
-        .unwrap();
-        let display = |tag: &str| names.display(Some(tag));
+    fn labels_name_the_language_of_a_tag() {
+        let display = |tag: &str| display_name(Some(tag));
         assert_eq!(display(" eng-US").as_deref(), Some("English"));
-        assert_eq!(display("nb").as_deref(), Some("Norwegian Bokmål"));
+        assert_eq!(display("pt_BR").as_deref(), Some("Portuguese"));
+        assert_eq!(display("nob").as_deref(), Some("Norwegian Bokmål"));
+        assert_eq!(display("ces").as_deref(), Some("Czech"));
         assert_eq!(
             display("brazilian  portuguese").as_deref(),
             Some("Brazilian  Portuguese")
         );
         assert_eq!(display("qq-a").as_deref(), Some("QQ-A"));
-        assert_eq!(display("xx").as_deref(), Some("XX"));
-        assert_eq!(display("-x"), None);
-        assert_eq!(display("und"), None);
-        assert_eq!(names.display(None), None);
+        // Its name is its code.
+        assert_eq!(display("ewe").as_deref(), Some("EWE"));
+        for undetermined in ["und", "iv", "-x", " "] {
+            assert_eq!(display(undetermined), None, "{undetermined}");
+        }
+        assert_eq!(display_name(None), None);
+    }
+
+    #[test]
+    fn a_badge_names_the_whole_tag() {
+        let names = [
+            ("en", "English"),
+            ("ENG", "English"),
+            ("ewe", "Ewe"),
+            // What TMDB calls Cantonese, and no language.
+            ("cn", "cn"),
+            ("xx", "xx"),
+            ("en-GB", "English (United Kingdom)"),
+            ("pt_br", "Portuguese (Brazil)"),
+            ("es-419", "Spanish (Latin America)"),
+            ("zh-Hans", "Chinese (Simplified)"),
+            ("ZH-hant-tw", "Chinese (Traditional, Taiwan)"),
+            ("xx-abcd-qx", "xx (Abcd, QX)"),
+            ("und-US", "Unknown language (United States)"),
+            ("English", "english"),
+            ("en-GB-oed", "English (United Kingdom, OED)"),
+            ("xx-invalid-code", "xx (INVALID_CODE)"),
+        ];
+        for (tag, name) in names {
+            assert_eq!(tag_name(tag).as_deref(), Some(name), "{tag}");
+        }
+        for itself in [
+            "",
+            "e",
+            "English (US)",
+            "日本語",
+            "en-",
+            "zh_Hans_CN",
+            "en-x-own",
+            "SimplifiedChinese",
+        ] {
+            assert_eq!(tag_name(itself), None, "{itself}");
+        }
+    }
+
+    #[test]
+    fn the_tables_are_sorted() {
+        for table in [LANGUAGES, SCRIPTS, REGIONS] {
+            assert!(table.is_sorted_by(|(a, _), (b, _)| a < b));
+        }
     }
 
     #[test]
