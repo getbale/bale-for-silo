@@ -255,7 +255,8 @@ can decode its video (system codecs, the software allowlist, or no video); anyth
 Windows' source, and debug `ffmpeg off` brings Windows' sources back. The same day **fast seek
 went off** (`General.FastSeek = false`): upstream's fast seek jumps to the nearest keyframe, which
 landed 4.5–10 s off and often late (resume at 900 started at 904.5 on the MP4 and 910.1 on an HEVC
-MKV). Console A/B on 0.1.557, same targets:
+MKV). (Since 2026-12-23 a resume may open on a keyframe again, but only on one 4 to 12 s before the place
+where the viewer stopped: "How a play starts".) Console A/B on 0.1.557, same targets:
 
 | | Windows' MP4 source | FFmpeg, fast seek | FFmpeg, normal seek (now) |
 |---|---|---|---|
@@ -2220,6 +2221,91 @@ Bale lowers quality when playback keeps buffering, as silo-server's design
   reads as a network stall; the spec's AVPlayer route has the same gap); waiting out an outage instead of failure recovery; keeping a summary on the device for
   the next launch when the app is killed; quality picks, Watch Party suspension and Wi-Fi/cellular pairs (Bale has no
   quality menu, rooms or cellular).
+
+## How a play starts, 2026-12-23
+
+A play used to take 2.4 to 2.6 s from the key press to the picture on the console, with a server 130 ms away, and 3.9 s for a
+resumed H.264 film. Everything waited for the thing before it: the page's fade, the server's two answers, the opening of the film
+in a chain of requests, a first picture at 0:00, the jump to the place, and the film between the last keyframe and that place.
+Now what doesn't need the other runs side by side:
+
+1. The key press asks the server what it offers this viewer and opens three connections for the film (`PlayerRequest.BeginStart`).
+   Beside that the title is read anew and the player's page is made: neither changes the question. The request carries the
+   answer to come (`PlaybackHeadStart`); a retry asks anew.
+2. The page fades in for half a second. `MakeRoomAsync` (PlayerPage.HeadStart.cs) waits for that, takes the menus down and waits
+   until the memory they and the last play held is free. Only a mount and the error screen need that.
+3. Meanwhile the start goes to the server. As soon as its plan is accepted, the film's stream opens (PlayerPage.EarlyStream.cs):
+   its first block, its index and the film at its place come in while the page still fades (docs/rust-port.md, "How a film
+   opens").
+4. `MountPlanAsync` waits for step 2 and takes that stream. What the demuxer asks for is there already.
+5. The film opens where it plays.
+
+Back works from the first moment, also while the page still fades in (App.xaml.cs, `DropsInput`). A film left before its first
+picture stays where it was: until then Silo hears place 0 (`PlaceToReport`), for which it saves nothing. Without any place it saves
+the one the start had named, 7 s before the viewer's, so that every such visit moved a resumed film further back. Retry and a
+renewed session repeat the same start when no picture had shown. A place the viewer chose (Start Over) counts at once.
+
+The log says how long each part took: `player: room | fade=… release=…`, `player: start | prepare=…`, `player: admitted |
+capabilities=… start=…`, and the wrapper's `Bale start: …` line.
+
+Key press to picture on the console, medians (server 130 ms away; before: 0.2.9032.321 and 322, 5 and 3 plays; now:
+0.2.9032.323, 3 to 4 plays):
+
+| | before | now, opened at 0:00 and sought | now, opened where it plays |
+|---|---|---|---|
+| AV1 1080p, resumed, first film | 2.51 s | 1.18 s | 1.17 s |
+| AV1 1080p, resumed, second film | 2.62 s | 1.28 s | 1.09 s |
+| H.264 1080p, resumed | 3.90 s | 1.57 s | 1.22 s |
+
+The page is through its fade after 0.65 s and the film has opened after 0.77 s. What follows is the landing and the decoder's
+first pictures.
+
+### A film opens where it plays
+
+The media engine opens every source at its beginning, decodes a picture there and takes a jump only then. A source of ours can
+start elsewhere: with `bale_start_ms` (wrapper bale.146) it seeks in the file on the engine's first `Starting`, before it gives a
+sample, and names the place with `SetActualStartPosition`. `FfmpegSource.ApplyStart` sets it on every seekable direct mount that
+doesn't begin at 0; the engine then opens at 0 and nobody seeks (`Mount.OpensAtStart`). The player's clock stands at 0 until the
+first picture, so until then the planned start is the position. A mount that is to stay paused (a change of quality during a
+pause) seeks as before: its position is read from the clock at once.
+
+Where the film may open is a window (`PlaybackStartWindow`):
+
+- **Exactly at the place** for everything a viewer or the player asked for: a jump, a chapter, a track or quality change, a debug
+  start. Windows shows no picture before the exact place it was sent to. It decodes all film from the last keyframe on and throws
+  it away, and all of that has to come over the line first.
+- **On a keyframe near it** for a resume. That starts 7 s before where the viewer stopped, so that they find back into the
+  story, and 4 to 12 s do that as well. The film starts on the last keyframe in that window. When there is none, it starts at the
+  place itself. This is not the fast seek that went off in November (above): that one landed up to 10 s away on either side, this
+  one always lands before the place where the viewer stopped.
+
+A 4K film (HEVC, 30 Mbit/s, a keyframe every 4 s) from two simulated lines, seconds from the start to the picture. The places lie
+1.5, 0.5 and 0.5 s behind a keyframe; the further behind, the more an exact start costs, and many films have one only every 10 s:
+
+| Place | 190 Mbit/s, 130 ms: exact | on a keyframe | 50 Mbit/s, 30 ms: exact | on a keyframe |
+|---|---|---|---|---|
+| 101.5 s | 2.8 | 1.9 | 3.1 | 1.6 |
+| 104.5 s | 2.7 | 2.1 | 2.0 | 1.6 |
+| 108.5 s | 2.8 | 2.7 | 2.0 | 1.7 |
+
+Software video (AV1, MPEG-4 Part 2) lands on a keyframe wherever it goes, so there any keyframe up to the window's end will do.
+The Windows player that takes over when the engine can't open a film seeks as before.
+
+`ffmpeg-tune openat=window|exact|seek|off` compares the ways: in the window whatever the start, exactly, only once the engine
+seeks there (the source opens at 0 first), and as before bale.146.
+
+### The first play after Bale starts
+
+takes longer than the next ones, because the console prepares things on their first use (0.2.9032.326, key press to picture):
+
+| | first play | next play |
+|---|---|---|
+| H.264 1080p, resumed, server 130 ms away | 1.9 s | 1.1 s |
+| 4K HEVC on a 1080p display, from the local network | 5.0 s | 1.5 s |
+
+3.0 s of the 4K film's start go into the shaders of the stage that scales and tone maps (`bale_tonemap_create`; 16 to 20 ms from
+then on), about 0.4 s of every first play into the film libraries and 0.25 s into the first handshakes with the server. AV1's
+programs are built while Home rests (`Rav1gPrewarm`); the rest could be prepared there too.
 
 ## Start budget (silo-apple `b9446d5d`), 2026-11-18
 

@@ -184,6 +184,34 @@ Pure decision logic in `src/Bale.Core`, in slices. Each slice:
    stalled read, and identical identity/credential headers. Deliberately breaking prefetch, the demand
    retry or the Content-Range check fails them.
 
+   How a film opens, since 2026-12-23. Opening and resuming a film used to be a chain of requests, each sent once the one before
+   was answered and a whole MiB of it was there: the length, the head, what the head points to behind the clusters, the index,
+   the place. Now:
+
+   - The opening asks for the first block (`bytes=0-1048575`) and keeps it. Before, it asked for everything, took the length from
+     the answer and dropped the rest.
+   - A read has its bytes as they arrive (`range_stream/arriving.rs`), not once the block is complete. What the player waits for
+     goes before blocks fetched ahead, and a fetch that breaks off goes on at the byte it had reached.
+   - A look-ahead (`range_stream/resume_ahead.rs`) reads the same few Matroska elements as the demuxer, as they arrive, and asks for
+     what the demuxer will want next: the elements behind the clusters that the SeekHead names, the index, and the block of the
+     last cue at or before the player's start, which `bale_core_range_open` is told. It only fetches blocks early. When it doesn't
+     understand a file it ends, and all goes as without it.
+   - In Matroska a block is fetched from the place the player goes to, not from its beginning: half a MiB of film before the place
+     came first. In other containers sound and picture lie apart, so there blocks stay whole.
+   - Nothing is fetched after blocks that only serve the opening (the head of a resumed film, the index), and at a resumed place
+     nothing beyond its first second until that is there: what follows shared the line with what the viewer waits for.
+   - The demuxer no longer reads on, up to 5 MB, until every PGS track has a packet: FFmpeg wants its picture size, which each
+     packet states again (`BALE_DEMUX_CFG_WHOLE_PROBE` brings it back for comparisons).
+   - A play opens three connections at the key press, beside its first question to the server (`PlayerRequest.BeginStart`,
+     `RustTransport.WarmConnection`), so that these requests don't each begin with a handshake.
+   - What plays has connections of its own, three per server (`http.rs`, `Pool::Film`). ureq hands out the connection that has
+     rested longest. In one pool with the menus a film's requests took turns on all of theirs and came back to each only after
+     seconds, and a server starts slowly again on a connection that has rested (RFC 5681, section 4.1). With eight of the menus'
+     connections resting, a line of 100 Mbit/s and 130 ms gave a film 22 to 25 Mbit/s, now 48 to 60. A film of 60 Mbit/s on that
+     line stood still for 16 to 18 s of 30, now for 3 s on average (0 to 8 s in seven runs).
+   - Two blocks ahead stay the measure: three, five or eight brought no steady gain on far or tight lines, and a skip's first
+     picture came after 0.34, 0.55 and 0.80 s instead of 0.20 s, because the blocks ahead share the line with it.
+
    Tried on 2026-12-22 on simulated lines and not kept (a film read at its own pace, 25 to 45 s per run):
 
    - More look-ahead (up to 16 blocks, five rules for when to grow it), a second fetch for a slow block, closing slow
@@ -191,7 +219,7 @@ Pure decision logic in `src/Bale.Core`, in slices. Each slice:
      whose round trip rose from 20 to 200 ms, but on a tight line (60 Mbit/s film, 100 Mbit/s, 130 ms) all of them
      stopped for longer (up to 16 s) than the reader as it is (0 to 6 s).
    - The opening request's answer as the first block, on its own: the first picture came 200 to 500 ms earlier, but
-     skips on a near line took 0.5 to 0.6 s instead of 0.33 s.
+     skips on a near line took 0.5 to 0.6 s instead of 0.33 s. (Kept since 2026-12-23, together with the rest above.)
 
    The cause of both is one request per block: every connection idles for a round trip per block, and the three
    share a tight line evenly only by chance. One long request per read position had no stops on the tight line, but
