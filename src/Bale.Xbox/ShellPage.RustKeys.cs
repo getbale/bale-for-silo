@@ -99,6 +99,8 @@ public sealed partial class ShellPage
     private void OnShellHostFocus(object sender, RoutedEventArgs e)
     {
         if (_shellMoving || _shellModel is null) return;
+        // The event comes after the change. XAML gives a closing dialog's focus to the bar, and the page has it back by now.
+        if (!ShellHasFocus) return;
         // XAML put focus here itself (directional navigation from a page): the selected tab (the avatar from Requests).
         var (focus, _) = _shellModel.State;
         if (focus.X is 1 or 2 or 3) return;

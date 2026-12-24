@@ -29,6 +29,17 @@ public sealed class TopMenuDropdownWiringTests
     }
 
     [Fact]
+    public void TheBarLetsGoOfFocusThatHasMovedOn()
+    {
+        // XAML gives the focus of a closing dialog to the bar and raises its event later, when the page has focus back (OV-3).
+        var keys = Source("ShellPage.RustKeys.cs");
+        var handler = keys[keys.IndexOf("private void OnShellHostFocus(", StringComparison.Ordinal)..];
+        handler = handler[..handler.IndexOf("private void OnShellHostBlur(", StringComparison.Ordinal)];
+        var check = handler.IndexOf("if (!ShellHasFocus) return;", StringComparison.Ordinal);
+        Assert.InRange(check, 0, handler.IndexOf("EnterShell(", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void DropdownsFloatOverContentWithoutADarkeningLayer()
     {
         var root = Markup("ShellPage.xaml").Descendants(Ui + "Grid")
