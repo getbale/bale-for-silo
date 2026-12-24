@@ -1,10 +1,22 @@
 // The C# originals of what the landing page made of its rows, before the Rust port (docs/rust-port.md, "Page data"), for
-// differential tests only: RustLandingItems.Row, Json with wide rows and art, Focus and Target.
+// differential tests only: RustLandingItems.Hero, WriteHero, HeroJson with a logo, Row, Json with wide rows and art, Focus and
+// Target.
 using System.Text;
 using System.Text.Json;
 using Bale.Core.Browse;
+using Bale.Core.Detail;
 
 namespace Bale.Core.Tests.Reference;
+
+/// <summary>What a hero shows (ui-pages.md B.1).</summary>
+/// <param name="Metadata">The metadata line's text, then with one genre fewer each, down to the first.</param>
+/// <param name="Subtitle">The title's second part (DetailTitle.Split), on its own smaller line under it; empty if none.</param>
+internal sealed record RustLandingHero(string Title, string? Logo, string? Backdrop, IReadOnlyList<string> Metadata,
+    IReadOnlyList<RustLandingRating> Ratings, string Synopsis, string Details, string Subtitle = "", string Credit = "")
+{
+    /// <summary>A failed action's message, last on the details line in Destructive; empty if none.</summary>
+    public string Alert { get; init; } = string.Empty;
+}
 
 /// <param name="Explore">The row's Explore all end card.</param>
 /// <param name="Art">A wide card's logo or whole poster, when it has no covering picture.</param>
@@ -14,13 +26,75 @@ internal sealed record LandingFaceRow(string Title, bool Wide, IReadOnlyList<Lan
 
 internal static class RustLandingItemsReference
 {
+    /// <summary>
+    /// The hero as CompactHeroLayer.ShowLanding shows it, before the title's detail has loaded: the card's own facts and
+    /// scores.
+    /// </summary>
+    public static RustLandingHero Hero(MediaCard card)
+    {
+        var (title, subtitle) = DetailTitle.Split(card.Title);
+        return new(
+            title.ToUpperInvariant(),
+            card.LogoUrl?.ToString(),
+            card.BackdropUrl?.ToString(),
+            RustLandingItems.MetadataTexts(card.CompactMetadata),
+            RustLandingItems.Ratings(card.CompactMetadata),
+            (card.Type == "episode" ? EpisodeSynopsis(card.EpisodeTitle, card.Overview) : card.Overview) ?? string.Empty,
+            DetailsLine.Landing(null, card.OverlayResolution, card.OverlayAudioChannels),
+            subtitle?.ToUpperInvariant() ?? string.Empty);
+    }
+
+    /// <summary>HeroMetadata.EpisodeSynopsis.</summary>
+    public static string EpisodeSynopsis(string? title, string? overview) =>
+        string.Join(" · ", new[] { title?.Trim(), overview?.Trim() }.Where(part => !string.IsNullOrEmpty(part)));
+
+    /// <summary>`"hero": {...}`: the object of a hero, on a landing's cards and a page's top.</summary>
+    public static void WriteHero(Utf8JsonWriter json, RustLandingHero hero, Func<string, string>? pictureKey = null)
+    {
+        json.WriteStartObject();
+        json.WriteString("title", hero.Title);
+        json.WriteString("subtitle", hero.Subtitle);
+        if (hero.Logo is { } logo) json.WriteString("logo", pictureKey?.Invoke(logo) ?? logo);
+        else json.WriteNull("logo");
+        if (hero.Backdrop is { } backdrop) json.WriteString("backdrop", pictureKey?.Invoke(backdrop) ?? backdrop);
+        else json.WriteNull("backdrop");
+        RustLandingItems.WriteTexts(json, "metadata", hero.Metadata);
+        RustLandingItems.WriteRatings(json, hero.Ratings);
+        json.WriteString("synopsis", hero.Synopsis);
+        json.WriteString("details", hero.Details);
+        json.WriteString("credit", hero.Credit);
+        if (hero.Alert.Length > 0) json.WriteString("alert", hero.Alert);
+        json.WriteEndObject();
+    }
+
+    /// <summary>
+    /// `{"id", "metadata", "ratings", "details", "credit", "logo"}`, as `bale_ui_landing_set_hero` reads what a request's
+    /// title learned later.
+    /// </summary>
+    public static string HeroJson(string id, RustLandingHero hero)
+    {
+        using var stream = new MemoryStream();
+        using (var json = new Utf8JsonWriter(stream))
+        {
+            json.WriteStartObject();
+            json.WriteString("id", id);
+            RustLandingItems.WriteTexts(json, "metadata", hero.Metadata);
+            RustLandingItems.WriteRatings(json, hero.Ratings);
+            json.WriteString("details", hero.Details);
+            json.WriteString("credit", hero.Credit);
+            json.WriteString("logo", hero.Logo);
+            json.WriteEndObject();
+        }
+        return Encoding.UTF8.GetString(stream.ToArray());
+    }
+
     /// <summary>A row as BrowsePage's rail draws it: its cards, then Explore all when the row offers it.</summary>
     public static LandingFaceRow Row(LandingRow landing, Func<MediaCard, IReadOnlyList<RustGridBadge>> badges)
     {
         var row = landing.Row;
         var wide = row.Shape == CardShape.Landscape;
         var cards = landing.Cards.Select(card => new LandingFace(RustGridItemsReference.Item(card.Card, badges(card.Card)), false,
-            RustLandingItems.Hero(card.Card), wide && card.Card.ImageUrl is null ? card.Art : null)).ToList();
+            Hero(card.Card), wide && card.Card.ImageUrl is null ? card.Art : null)).ToList();
         if (row.OffersExploreAll && cards.Count > 0)
         {
             // The end card names no title; the hero keeps the row's last card.
@@ -80,7 +154,7 @@ internal static class RustLandingItemsReference
                     WriteArt(json, card.Art, pictureKey);
                     if (card.Explore) json.WriteBoolean("explore", true);
                     json.WritePropertyName("hero");
-                    RustLandingItems.WriteHero(json, card.Hero, pictureKey);
+                    WriteHero(json, card.Hero, pictureKey);
                     json.WriteEndObject();
                 }
                 json.WriteEndArray();

@@ -92,8 +92,8 @@ internal static class RustDetailItemsReference
             detail.BackdropUrl?.ToString(),
             RustLandingItems.MetadataTexts(metadata),
             RustLandingItems.Ratings(metadata),
-            (episode is not null ? HeroMetadata.EpisodeSynopsis(episode.Title, episode.Overview)
-                : detail.Type == "episode" ? HeroMetadata.EpisodeSynopsis(detail.Subtitle, detail.Overview) : detail.Overview) ?? string.Empty,
+            (episode is not null ? RustLandingItemsReference.EpisodeSynopsis(episode.Title, episode.Overview)
+                : detail.Type == "episode" ? RustLandingItemsReference.EpisodeSynopsis(detail.Subtitle, detail.Overview) : detail.Overview) ?? string.Empty,
             details,
             subtitle?.ToUpperInvariant() ?? string.Empty,
             RustLandingItems.CreditPart(credit));
@@ -290,7 +290,7 @@ internal static class RustDetailItemsReference
             json.WriteStartObject();
             RustGridItems.WriteStyle(json, metrics, preset);
             json.WritePropertyName("hero");
-            RustLandingItems.WriteHero(json, hero, pictureKey);
+            RustLandingItemsReference.WriteHero(json, hero, pictureKey);
             json.WriteStartArray("actions");
             foreach (var action in actions)
             {

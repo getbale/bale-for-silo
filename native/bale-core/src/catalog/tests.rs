@@ -53,6 +53,40 @@ fn a_place_without_a_card_has_none() {
 }
 
 #[test]
+fn a_cards_hero_shows_the_cards_own_facts() {
+    let page = sections(json!({ "sections": [{ "id": "a", "items": [
+        { "content_id": "m", "type": "movie", "title": "Harbor: the sequel", "overview": "Overview",
+          "poster_url": "/m.jpg", "backdrop_url": "/m-wide.jpg", "logo_url": "/m.png" },
+        { "content_id": "e", "type": "episode", "title": "Pilot", "series_title": "Harbor", "overview": "Overview" },
+    ] }] }));
+    let options = json!({ "preferences": null, "poster_width": 88, "wide_width": 186, "raster_scale": 1.5, "remembered": {} });
+    let landing = ask(&page, "landing", options);
+    assert!(landing["badge_style"].is_null());
+    let cards = &landing["rows"][0]["cards"];
+    let film = &cards[0]["hero"];
+    assert_eq!(cards[0]["picture"], "s.example/m.jpg");
+    assert_eq!(
+        (&film["title"], &film["subtitle"], &film["synopsis"]),
+        (&json!("HARBOR"), &json!("THE SEQUEL"), &json!("Overview"))
+    );
+    assert_eq!(
+        (&film["backdrop"], &film["logo"]),
+        (&json!("s.example/m-wide.jpg"), &json!("s.example/m.png"))
+    );
+    // The credit comes with the title's detail.
+    assert_eq!(
+        (&film["details"], &film["credit"]),
+        (&json!(""), &json!(""))
+    );
+    let episode = &cards[1]["hero"];
+    assert_eq!(
+        (&episode["title"], &episode["synopsis"]),
+        (&json!("HARBOR"), &json!("Pilot · Overview"))
+    );
+    assert!(episode["backdrop"].is_null() && episode["logo"].is_null());
+}
+
+#[test]
 fn failures_quote_no_argument() {
     let open = |name: &str, options: &str, answer: &str| {
         Page::open(name, options.as_bytes(), answer.as_bytes()).unwrap_err()

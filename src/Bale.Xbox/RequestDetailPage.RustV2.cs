@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using Bale.Core;
 using Bale.Core.Browse;
@@ -166,7 +167,7 @@ public sealed partial class RequestDetailPage : IRustSurface
             if (at >= 0) (section, column) = (0, at);
             else action = Array.FindIndex(drawn.Actions, button => button.Focusable && RustArea(button.Kind) == _focusArea);
         }
-        rust.SetDetail(drawn.Drawing.GetRawText(), section, column);
+        rust.SetDetail(JsonMarshal.GetRawUtf8Value(drawn.Drawing), section, column);
         if (action >= 0) rust.FocusAction(action);
         rust.SetDetailState(RustUi.DetailState.Content);
         _rustState = "content";

@@ -225,7 +225,7 @@ impl Landing {
     }
 
     /// The address each picture key stands for. One picture may have several, signed at different times: the last one
-    /// drawn counts, as in `RustUi.PictureKey`.
+    /// drawn counts.
     fn pictures(&self, keys: &[String]) -> Vec<Option<&str>> {
         let addresses: HashMap<&str, &str> = self
             .cards()

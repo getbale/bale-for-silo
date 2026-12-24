@@ -13,7 +13,7 @@ using BrowseReturnTarget = Bale.Core.Browse.BrowseReturnTarget;
 namespace Bale.Core.Tests;
 
 // The landing's JSON, focus and picture addresses. The glue around RustLandingItemsReference (ShowRows, ColumnOf and
-// Badges) was RustLandingPage.xaml.cs's; RustUi.PictureKey is still there.
+// Badges) was RustLandingPage.xaml.cs's, the picture keys RustUi's.
 public sealed partial class RustPortCatalogDifferentialTests
 {
     private const string BadgeImage = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef.webp";
@@ -193,7 +193,7 @@ public sealed partial class RustPortCatalogDifferentialTests
     private static void AssertSameUses(MediaRow row, MediaCard expected, MediaCard? actual)
     {
         Assert.NotNull(actual);
-        Assert.Equal(JsonSerializer.Serialize(RustLandingItems.Hero(expected)), JsonSerializer.Serialize(RustLandingItems.Hero(actual)));
+        Assert.Equal(JsonSerializer.Serialize(RustLandingItemsReference.Hero(expected)), JsonSerializer.Serialize(RustLandingItemsReference.Hero(actual)));
         Assert.Equal(CardMenu.ForCard(expected, home: true, row.SectionType, landing: true), CardMenu.ForCard(actual, home: true, row.SectionType, landing: true));
         Assert.Equal(HomeCardDismissal.For(expected), HomeCardDismissal.For(actual));
         Assert.Equal(SynopsisReaderContent.FromCard(expected), SynopsisReaderContent.FromCard(actual));

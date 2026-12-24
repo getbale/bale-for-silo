@@ -1,5 +1,5 @@
-//! `{"badge_style": ..., "rows": [...]}`, as `bale_ui_landing_set_rows` reads it (`RustLandingItems.Json` for the
-//! rows of `RustLandingPage.ShowRows`).
+//! `{"badge_style": ..., "rows": [...]}`, as `bale_ui_landing_set_rows` reads it (in C#:
+//! `RustLandingItemsReference.Json`).
 
 use std::collections::HashMap;
 

@@ -1,27 +1,47 @@
 using System.Text.Json;
 using Bale.Core.Browse;
 using Bale.Core.Detail;
-using Bale.Core.Tests.Reference;
 
 namespace Bale.Core.Tests;
 
+/// <summary>What a landing's hero learns from its title's detail. What the card alone gives it is Rust's (catalog/hero.rs).</summary>
 public class RustLandingItemsTests
 {
-    private static MediaCard Card(string id, string type = "movie") => new(id, type, id + ": the sequel", null,
-        new Uri($"https://art.example/{id}.jpg"), new Uri($"https://art.example/{id}-wide.jpg"), null, "Overview " + id, null,
-        null, null, null, null, [], null, "Pilot", null);
+    private static readonly MediaCard Card = new("a", "movie", "A Title", null, null, null, null, "Overview", null, null, null, null, null, [], null,
+        null, null)
+    {
+        CompactMetadata = new("PG", ["2024", "2h"], [new("tmdb", "TMDB", "7.1")], ["Movie", "Drama"]),
+        OverlayResolution = "2160p",
+        OverlayAudioChannels = "5.1",
+    };
+
+    private static readonly ItemDetail Detail = new("a", "movie", "A Title", null, null, null, null, null, ["Movie", "Comedy"], "R", ["2023", "1h"],
+        [], "Directed by A", [], null, "a", null, null, new(false, false, false), Ratings: [new("imdb", "IMDb", "8.1")]);
 
     [Fact]
-    public void PictureKeysAreTheArtworkAndTheHeroFollowsCompactHeroLayer()
+    public void TheDetailBringsItsRatingsAndCreditAndTheCardKeepsItsFacts()
     {
-        var card = Card("e", "episode");
-        Assert.Equal("https://art.example/e.jpg", RustGridItemsReference.Item(card, []).Picture);
-        var hero = RustLandingItems.Hero(card);
-        Assert.Equal("https://art.example/e-wide.jpg", hero.Backdrop);
-        Assert.Null(hero.Logo);
-        // The no-logo title treatment: the part before the subtitle, upper case.
-        Assert.Equal("E", hero.Title);
-        Assert.Equal("Pilot · Overview e", hero.Synopsis);
+        var hero = RustLandingItems.Enriched(Card, Detail);
+        Assert.Equal(["2024 · 2h · PG · Drama"], hero.Metadata);
+        Assert.Equal(["8.1"], hero.Ratings.Select(rating => rating.Text));
+        Assert.Equal(("Directed by A · 5.1 · 4K", "Directed by A"), (hero.Details, hero.Credit));
+        Assert.Empty(RustLandingItems.Enriched(Card with { CompactMetadata = null }, Detail).Metadata);
+    }
+
+    [Fact]
+    public void AnEpisodeShowsItsSeriesCreditAndRatingChipWithItsOwnScores()
+    {
+        var card = Card with { Type = "episode", CompactMetadata = null };
+        var episode = Detail with { Type = "episode", CompactEpisodeFacts = ["Jan 5, 2024", "52 min"], CreditLine = "Directed by B", Genres = ["Mystery"] };
+        var alone = RustLandingItems.Enriched(card, episode);
+        Assert.Equal(["Jan 5, 2024 · 52 min · R · Mystery"], alone.Metadata);
+        Assert.Equal("Directed by B", alone.Credit);
+
+        var series = Detail with { Type = "series", ContentRating = "TV-MA", CreditLine = "Starring C", Genres = ["Comedy", "Crime"], Ratings = [new("tmdb", "TMDB", "9.9")] };
+        var hero = RustLandingItems.Enriched(card, episode, series);
+        Assert.Equal(["Jan 5, 2024 · 52 min · TV-MA · Comedy · Crime", "Jan 5, 2024 · 52 min · TV-MA · Comedy"], hero.Metadata);
+        Assert.Equal(["8.1"], hero.Ratings.Select(rating => rating.Text));
+        Assert.Equal(("Starring C · 5.1 · 4K", "Starring C"), (hero.Details, hero.Credit));
     }
 
     [Fact]
@@ -53,24 +73,17 @@ public class RustLandingItemsTests
     [Fact]
     public void TheJsonHasTheShapeTheDllReads()
     {
-        using var hero = JsonDocument.Parse(RustLandingItems.HeroJson("a", RustLandingItems.Hero(Card("a"))));
+        using var hero = JsonDocument.Parse(RustLandingItems.HeroJson("a", RustLandingItems.Enriched(Card, Detail)));
+        Assert.Equal(["id", "metadata", "ratings", "details", "credit"], hero.RootElement.EnumerateObject().Select(member => member.Name));
         Assert.Equal("a", hero.RootElement.GetProperty("id").GetString());
         Assert.Equal(JsonValueKind.String, hero.RootElement.GetProperty("details").ValueKind);
-    }
-
-    [Fact]
-    public void ASplitTitleGivesItsSubtitle()
-    {
-        var hero = RustLandingItems.Hero(Card("a"));
-        Assert.Equal("A", hero.Title);
-        Assert.Equal("THE SEQUEL", hero.Subtitle);
     }
 
     [Fact]
     public void AScoreCarriesTheEndOfItsInk()
     {
         var rating = new RustLandingRating("8.1", null, 1, 2, 3, 4);
-        var hero = RustLandingItems.Hero(Card("a")) with { Ratings = [rating] };
+        var hero = RustLandingItems.Enriched(Card, Detail) with { Ratings = [rating] };
         using var json = JsonDocument.Parse(RustLandingItems.HeroJson("a", hero));
         var score = json.RootElement.GetProperty("ratings")[0];
         Assert.Equal(2u, score.GetProperty("ink").GetUInt32());
@@ -80,10 +93,10 @@ public class RustLandingItemsTests
     [Fact]
     public void TheCreditGoesWithTheDetailsLineSoItCanGiveWay()
     {
-        var hero = RustLandingItems.Hero(Card("a")) with { Details = "Starring A, B, C · 5.1 · 4K", Credit = RustLandingItems.CreditPart("Starring A, B, C") };
-        using var json = JsonDocument.Parse(RustLandingItems.HeroJson("a", hero));
+        using var json = JsonDocument.Parse(RustLandingItems.HeroJson("a", RustLandingItems.Enriched(Card, Detail with { CreditLine = "Starring A, B, C" })));
+        Assert.Equal("Starring A, B, C · 5.1 · 4K", json.RootElement.GetProperty("details").GetString());
         Assert.Equal("Starring A, B, C", json.RootElement.GetProperty("credit").GetString());
         Assert.Equal(string.Empty, RustLandingItems.CreditPart("  "));
-        Assert.Equal(string.Empty, RustLandingItems.Hero(Card("a")).Credit);
+        Assert.Equal(string.Empty, RustLandingItems.Enriched(Card, Detail with { CreditLine = null }).Credit);
     }
 }

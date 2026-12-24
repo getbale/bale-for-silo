@@ -117,11 +117,10 @@ internal sealed class RequestsPageReference
         var hero = RequestDrawingReference.LandingHero(item, state);
         if (item.LibraryItemToOpen is not null) hero = hero with { Logo = logo?.AbsoluteUri };
         if (_rustHeroes.TryGetValue(item.Key, out var previous)
-            && RustLandingItems.HeroJson(item.Key, previous) == RustLandingItems.HeroJson(item.Key, hero)
-            && previous.Logo == hero.Logo) return null;
+            && RustLandingItemsReference.HeroJson(item.Key, previous) == RustLandingItemsReference.HeroJson(item.Key, hero)) return null;
         _rustHeroes[item.Key] = hero;
         if (hero.Logo is { } url) hero = hero with { Logo = pictureKey(url) };
-        return RustLandingItems.HeroJson(item.Key, hero, includeLogo: true);
+        return RustLandingItemsReference.HeroJson(item.Key, hero);
     }
 
     private static int RememberedColumn(RequestRowView row) =>

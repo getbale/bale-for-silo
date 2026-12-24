@@ -1,5 +1,5 @@
-//! What a hero shows (ui-pages.md B.1): on a landing a card before its title's detail has loaded
-//! (`RustLandingItems.Hero`), on a title's page the title or an episode of it (in C#: `RustDetailItemsReference.Hero`).
+//! What a hero shows (ui-pages.md B.1): on a landing a card before its title's detail has loaded (in C#:
+//! `RustLandingItemsReference.Hero`), on a title's page the title or an episode of it (`RustDetailItemsReference.Hero`).
 //! The heroes of Requests are put together in request_calls/.
 
 use serde::Serialize;
@@ -108,7 +108,7 @@ impl<'a> Hero<'a> {
     }
 }
 
-/// `DetailTitle.Split`: "Dune: Part Two" is a title and a subtitle.
+/// "Dune: Part Two" is a title and a subtitle (TvDetailHero.splitDisplayTitle).
 fn split_title(title: &str) -> (&str, Option<&str>) {
     for separator in [": ", " — ", " – ", " - "] {
         let Some((head, tail)) = title.split_once(separator) else {
@@ -129,4 +129,24 @@ fn details(resolution: Option<&str>, audio_channels: Option<&str>) -> String {
         return String::new();
     }
     landing_line(resolution, audio_channels)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::split_title;
+
+    #[test]
+    fn a_title_splits_where_text_stands_on_both_sides() {
+        for (title, head, tail) in [
+            ("A: B", "A", Some("B")),
+            ("A — B", "A", Some("B")),
+            ("A – B", "A", Some("B")),
+            ("A - B", "A", Some("B")),
+            ("A", "A", None),
+            (": B", ": B", None),
+            ("A: ", "A: ", None),
+        ] {
+            assert_eq!(split_title(title), (head, tail), "{title}");
+        }
+    }
 }

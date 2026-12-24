@@ -1,5 +1,6 @@
 // The C# originals of a grid's items for bale_ui.dll, before the Rust port (docs/rust-port.md, "Page data"), for differential
-// tests only: RustGridItems.Json, BadgeText and Argb, and RustLandingItems.Item, which made the cards of every page.
+// tests only: RustGridItems.Json, BadgeText and Argb, and RustLandingItems.Item, which made the cards of every page. What
+// writes one card is RustGridItems.cs's.
 using System.Text;
 using System.Text.Json;
 using Bale.Core.Browse;

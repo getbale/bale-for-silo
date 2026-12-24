@@ -230,31 +230,6 @@ public static class DetailEpisodes
 /// <summary>A later episode a multi-episode file plays (spanned_episodes).</summary>
 public sealed record SpannedEpisodeInfo(string ContentId, long EpisodeNumber, string Title, string? Overview);
 
-/// <summary>The no-logo title treatment from TvDetailHero.splitDisplayTitle.</summary>
-public static class DetailTitle
-{
-    public static (string Title, string? Subtitle) Split(string title)
-    {
-        foreach (var separator in new[] { ": ", " — ", " – ", " - " })
-        {
-            var index = title.IndexOf(separator, StringComparison.Ordinal);
-            if (index <= 0)
-            {
-                continue;
-            }
-
-            var head = title[..index].Trim();
-            var tail = title[(index + separator.Length)..].Trim();
-            if (head.Length > 0 && tail.Length > 0)
-            {
-                return (head, tail);
-            }
-        }
-
-        return (title, null);
-    }
-}
-
 /// <summary>Play button wording, as TvItemDetailScreen.playButtonLabel words it.</summary>
 public static class PlayLabel
 {

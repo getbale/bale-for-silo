@@ -180,7 +180,7 @@ fn argb(color: CardOverlayColor) -> u32 {
     u32::from_be_bytes([color.a, color.r, color.g, color.b])
 }
 
-/// `badge_style` (`RustGridItems.WriteStyle`).
+/// `badge_style` (in C#: `RustGridItems.WriteStyle`).
 #[derive(Clone, Copy, Serialize)]
 pub struct BadgeStyle {
     band: bool,

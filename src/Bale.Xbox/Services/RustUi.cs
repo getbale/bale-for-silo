@@ -171,16 +171,6 @@ internal sealed unsafe partial class RustUi : IDisposable
     /// <summary>False once closed, also when a newer page took the DLL's one page (OpenPage).</summary>
     internal bool IsOpen => _handle != 0;
 
-    // A refresh can re-sign every URL. Use the disk cache's identity for comparisons in Rust
-    // and keep the newest signed URL here for any downloads.
-    internal static string PictureKey(Dictionary<string, Uri> pictures, string url)
-    {
-        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)) return url;
-        var key = ArtworkIdentity.Of(uri);
-        pictures[key] = uri;
-        return key;
-    }
-
     internal int ReturnSlot => Math.Max(0, bale_ui_return_slot(_handle));
     internal bool ArtworkPending => IsOpen && bale_ui_artwork_pending(_handle) == 1;
 
@@ -939,11 +929,9 @@ internal sealed unsafe partial class RustUi : IDisposable
         fixed (byte* text = json) Check("detail top", bale_ui_detail_set_top(_handle, text, (nuint)json.Length));
     }
 
-    /// <summary>The Detail page's title: <see cref="Bale.Core.Browse.RustDetailItems"/>' JSON; focus where that puts it, else
-    /// on card (section, column) when both are 0 or more, else where it was.</summary>
-    internal void SetDetail(string json, int section = -1, int column = -1) => SetDetail(Encoding.UTF8.GetBytes(json), section, column);
-
-    /// <summary>The same from UTF-8 bytes, read before this returns: <see cref="Bale.Core.Detail.TitlePage"/>'s drawing.</summary>
+    /// <summary>The Detail page, from its JSON as UTF-8, read before this returns: the drawing of
+    /// <see cref="Bale.Core.Detail.TitlePage"/> or of Request Detail. Focus where that puts it, else on card (section, column)
+    /// when both are 0 or more, else where it was.</summary>
     internal void SetDetail(ReadOnlySpan<byte> json, int section = -1, int column = -1)
     {
         fixed (byte* text = json) Check("detail", bale_ui_detail_set(_handle, text, (nuint)json.Length, section, column));

@@ -1,19 +1,19 @@
+// The C# original of a card and its badges for bale_ui.dll, before the Rust port (docs/rust-port.md, "Page data"), for
+// differential tests only: the grids', the landings', the title page's and Request Detail's references draw their cards with it.
 using System.Text.Json;
+using Bale.Core.Browse;
 
-namespace Bale.Core.Browse;
+namespace Bale.Core.Tests.Reference;
 
 /// <summary>A badge as bale_ui.dll draws it: resolved text (uppercased if the style says so) and colours (0xAARRGGBB).</summary>
-public sealed record RustGridBadge(CardOverlayPosition Position, string Text, uint Fill, uint Ink, uint Edge);
+internal sealed record RustGridBadge(CardOverlayPosition Position, string Text, uint Fill, uint Ink, uint Edge);
 
-/// <summary>One card that C# fills for bale_ui.dll.</summary>
-public sealed record RustGridItem(string Id, string Title, string Name, string? Picture, double? Progress, bool Watched,
+/// <summary>One card as bale_ui.dll reads it.</summary>
+internal sealed record RustGridItem(string Id, string Title, string Name, string? Picture, double? Progress, bool Watched,
     int? EpisodesLeft, IReadOnlyList<RustGridBadge> Badges);
 
-/// <summary>
-/// The JSON of such a card and of its badges. Rust writes the grids', the landings' and a title page's own
-/// (<see cref="GridCards"/>, <see cref="LandingRows"/>, <see cref="Detail.TitlePage"/>).
-/// </summary>
-public static class RustGridItems
+/// <summary>The JSON of such a card and of its badges.</summary>
+internal static class RustGridItems
 {
     /// <summary>`"badge_style": {...} | null`.</summary>
     internal static void WriteStyle(Utf8JsonWriter json, CardOverlayMetrics? metrics, CardOverlayPreset preset)

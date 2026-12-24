@@ -309,17 +309,6 @@ public class DetailFeedTests
         Assert.Equal(expected, string.Join("", episode.CompactEpisodeFacts!));
     }
 
-    [Theory]
-    [InlineData("A: B", "A", "B")]
-    [InlineData("A — B", "A", "B")]
-    [InlineData("A – B", "A", "B")]
-    [InlineData("A - B", "A", "B")]
-    [InlineData("A", "A", null)]
-    [InlineData(": B", ": B", null)]
-    [InlineData("A: ", "A: ", null)]
-    public void TextTitlesSplitLikeTheOfficialHero(string raw, string title, string? subtitle) =>
-        Assert.Equal((title, subtitle), DetailTitle.Split(raw));
-
     [Fact]
     public async Task SeasonWatchedUsesTheExistingGeneratedEndpointWithTheSeasonsContentId()
     {

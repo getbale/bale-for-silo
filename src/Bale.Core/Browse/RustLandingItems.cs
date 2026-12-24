@@ -8,56 +8,26 @@ namespace Bale.Core.Browse;
 /// <param name="InkTo">The score's ink at its right end (RatingBoxView's two-tone gradient); <paramref name="Ink"/> when plain.</param>
 public sealed record RustLandingRating(string Text, string? Sample, uint Fill, uint Ink, uint Outline, uint InkTo);
 
-/// <summary>What the Rust landing's hero shows for a card (ui-pages.md B.1).</summary>
+/// <summary>The parts of a landing's hero that its title's detail completes (ui-pages.md B.1).</summary>
 /// <param name="Metadata">The metadata line's text, then with one genre fewer each, down to the first.</param>
-/// <param name="Subtitle">The title's second part (DetailTitle.Split), on its own smaller line under it; empty if none.</param>
-public sealed record RustLandingHero(string Title, string? Logo, string? Backdrop, IReadOnlyList<string> Metadata,
-    IReadOnlyList<RustLandingRating> Ratings, string Synopsis, string Details, string Subtitle = "", string Credit = "")
-{
-    /// <summary>A failed action's message, last on the details line in Destructive; empty if none.</summary>
-    public string Alert { get; init; } = string.Empty;
-}
+/// <param name="Credit">The credit <paramref name="Details"/> starts with, which gives way to its other parts; empty if none.</param>
+public sealed record LandingHeroDetail(IReadOnlyList<string> Metadata, IReadOnlyList<RustLandingRating> Ratings, string Details, string Credit);
 
 /// <summary>
-/// What C# still gives bale_ui.dll (native/bale-ui-ffi): what a landing's hero learns from its title's detail
-/// (`bale_ui_landing_set_hero`), and a title page's hero and cards. The rows of every landing are Rust's
-/// (<see cref="LandingRows"/>, <see cref="Requests.RequestRows"/>). Picture keys are the artwork URLs themselves, so the
-/// host maps each key straight back to what it downloads.
+/// What C# still gives a landing of bale_ui.dll (native/bale-ui-ffi): what its hero learns from the title's detail
+/// (`bale_ui_landing_set_hero`). The rows, and the hero before that, are Rust's (<see cref="LandingRows"/>).
 /// </summary>
 public static class RustLandingItems
 {
-    /// <summary>
-    /// The hero as CompactHeroLayer.ShowLanding shows it, before the title's detail has loaded: the card's own facts and
-    /// scores; <see cref="Enriched"/> adds the detail's.
-    /// </summary>
-    public static RustLandingHero Hero(MediaCard card)
-    {
-        var (title, subtitle) = DetailTitle.Split(card.Title);
-        return new(
-            title.ToUpperInvariant(),
-            card.LogoUrl?.ToString(),
-            card.BackdropUrl?.ToString(),
-            MetadataTexts(card.CompactMetadata),
-            Ratings(card.CompactMetadata),
-            (card.Type == "episode" ? HeroMetadata.EpisodeSynopsis(card.EpisodeTitle, card.Overview) : card.Overview) ?? string.Empty,
-            DetailsLine.Landing(null, card.OverlayResolution, card.OverlayAudioChannels),
-            subtitle?.ToUpperInvariant() ?? string.Empty);
-    }
-
     /// <summary>CompactHeroLayer.EnrichLanding: the title's own ratings and credit (an episode's series credit).</summary>
-    public static RustLandingHero Enriched(MediaCard card, ItemDetail detail, ItemDetail? parent = null)
+    public static LandingHeroDetail Enriched(MediaCard card, ItemDetail detail, ItemDetail? parent = null)
     {
         var metadata = detail.Type == "episode" ? HeroMetadata.FromEpisode(detail, parent, useSeriesRatings: false) : null;
         metadata ??= card.CompactMetadata;
         if (metadata is not null) metadata = metadata with { Ratings = detail.Ratings };
         var credit = parent is null ? detail.CreditLine : parent.CreditLine;
-        return Hero(card) with
-        {
-            Metadata = MetadataTexts(metadata),
-            Ratings = Ratings(metadata),
-            Details = DetailsLine.Landing(credit, card.OverlayResolution, card.OverlayAudioChannels),
-            Credit = CreditPart(credit),
-        };
+        return new(MetadataTexts(metadata), Ratings(metadata),
+            DetailsLine.Landing(credit, card.OverlayResolution, card.OverlayAudioChannels), CreditPart(credit));
     }
 
     /// <summary>TitleBlock.SetMetadata's choices as texts: all genres, then one fewer each, down to the first.</summary>
@@ -78,8 +48,8 @@ public static class RustLandingItems
     private static uint WithAlpha(uint color, double opacity) =>
         (uint)Math.Round(Math.Clamp(opacity, 0, 1) * ((color >> 24) & 0xFF)) << 24 | (color & 0x00FF_FFFF);
 
-    /// <summary>`{"id", "metadata", "ratings", "details"}`, as `bale_ui_landing_set_hero` reads it.</summary>
-    public static string HeroJson(string id, RustLandingHero hero, bool includeLogo = false)
+    /// <summary>`{"id", "metadata", "ratings", "details", "credit"}`, as `bale_ui_landing_set_hero` reads it.</summary>
+    public static string HeroJson(string id, LandingHeroDetail hero)
     {
         using var stream = new MemoryStream();
         using (var json = new Utf8JsonWriter(stream))
@@ -90,41 +60,22 @@ public static class RustLandingItems
             WriteRatings(json, hero.Ratings);
             json.WriteString("details", hero.Details);
             json.WriteString("credit", hero.Credit);
-            if (includeLogo) json.WriteString("logo", hero.Logo);
             json.WriteEndObject();
         }
         return Encoding.UTF8.GetString(stream.ToArray());
     }
 
-    internal static void WriteHero(Utf8JsonWriter json, RustLandingHero hero, Func<string, string>? pictureKey = null)
-    {
-        json.WriteStartObject();
-        json.WriteString("title", hero.Title);
-        json.WriteString("subtitle", hero.Subtitle);
-        if (hero.Logo is { } logo) json.WriteString("logo", pictureKey?.Invoke(logo) ?? logo);
-        else json.WriteNull("logo");
-        if (hero.Backdrop is { } backdrop) json.WriteString("backdrop", pictureKey?.Invoke(backdrop) ?? backdrop);
-        else json.WriteNull("backdrop");
-        WriteTexts(json, "metadata", hero.Metadata);
-        WriteRatings(json, hero.Ratings);
-        json.WriteString("synopsis", hero.Synopsis);
-        json.WriteString("details", hero.Details);
-        json.WriteString("credit", hero.Credit);
-        if (hero.Alert.Length > 0) json.WriteString("alert", hero.Alert);
-        json.WriteEndObject();
-    }
-
     /// <summary>The details line's credit part as DetailsLine.Landing puts it first, or empty when it has none.</summary>
     public static string CreditPart(string? credit) => string.IsNullOrWhiteSpace(credit) ? string.Empty : credit;
 
-    private static void WriteTexts(Utf8JsonWriter json, string name, IReadOnlyList<string> texts)
+    internal static void WriteTexts(Utf8JsonWriter json, string name, IReadOnlyList<string> texts)
     {
         json.WriteStartArray(name);
         foreach (var text in texts) json.WriteStringValue(text);
         json.WriteEndArray();
     }
 
-    private static void WriteRatings(Utf8JsonWriter json, IReadOnlyList<RustLandingRating> ratings)
+    internal static void WriteRatings(Utf8JsonWriter json, IReadOnlyList<RustLandingRating> ratings)
     {
         json.WriteStartArray("ratings");
         foreach (var rating in ratings)
