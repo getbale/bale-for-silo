@@ -9,12 +9,12 @@ namespace Bale.Xbox.Services;
 internal static class AutoTrackPolicy
 {
     /// <summary>The console's own settings, while the viewer's can't be read.</summary>
-    public static AutoTracks Unread => For(profile: null, subtitles: null);
+    public static AutoTracks Unread => For(language: null, subtitles: null);
 
     /// <summary>
-    /// The language of Settings, then the active profile's; the subtitle settings as the server resolves them (what Settings ›
-    /// Subtitles writes), else the profile's own fields. Without the profile the rest still counts; a failed read of the
-    /// subtitle settings is thrown.
+    /// The audio language, for a file whose track the server didn't choose, and the subtitle settings, both as the server
+    /// resolves them, else the profile's own fields. Without the profile the rest still counts; a failed read of the subtitle
+    /// settings is thrown.
     /// </summary>
     /// <param name="profileFailed">Is told why the profile couldn't be read.</param>
     public static async Task<AutoTracks> ReadAsync(SiloClient client, Action<Exception> profileFailed, CancellationToken cancellation = default)
@@ -24,10 +24,10 @@ internal static class AutoTrackPolicy
         Profile? profile = null;
         try { profile = (await client.GetProfilesAsync(cancellation)).FirstOrDefault(item => item.Id == profileId); }
         catch (Exception ex) when (!cancellation.IsCancellationRequested) { profileFailed(ex); }
-        return For(profile, SubtitlePreferences.AutoContextFor(await preferences, profile));
+        var language = client.Settings.AudioLanguage is { Known: true } resolved ? resolved.Language : profile?.Language;
+        return For(language, SubtitlePreferences.AutoContextFor(await preferences, profile));
     }
 
-    private static AutoTracks For(Profile? profile, SubtitleAutoContext? subtitles) => new(
-        PlaybackAudioSelection.EffectivePreferredAudioLanguage(AppSettings.AudioLanguage, profile?.Language), subtitles,
-        XboxAudioCapabilities.Current);
+    private static AutoTracks For(string? language, SubtitleAutoContext? subtitles) =>
+        new(string.IsNullOrWhiteSpace(language) ? null : language.Trim(), subtitles, XboxAudioCapabilities.Current);
 }

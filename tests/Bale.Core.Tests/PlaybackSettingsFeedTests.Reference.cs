@@ -12,14 +12,14 @@ namespace Bale.Core.Tests;
 public sealed partial class PlaybackSettingsFeedTests
 {
     private static readonly string[] Keys = [PlaybackSettingsFeed.AutoPlayNextKey, PlaybackSettingsFeed.NextUpPromptSecondsKey,
-        PlaybackSettingsFeed.IntroSkipModeKey, PlaybackSettingsFeed.AutoSkipCreditsKey, PlaybackSettingsFeed.BufferingQualityModeKey,
-        PlaybackSettingsFeed.NextUpEnabledKey];
+        PlaybackSettingsFeed.IntroSkipModeKey, PlaybackSettingsFeed.AutoSkipCreditsKey, PlaybackSettingsFeed.AudioLanguageKey,
+        PlaybackSettingsFeed.BufferingQualityModeKey, PlaybackSettingsFeed.NextUpEnabledKey];
 
     private static readonly string[] Values =
     [
         "true", "false", "\"true\"", "\" FALSE \"", "\"yes\"", "0", "1", "10", "10.0", "1e2", "1.2e1", "12.5", "-5", "300", "9999999999", "1e28", "-1e28",
         "1e300", "\"45\"", "\" 45 \"", "\"45.0\"", "\"1e2\"", "\"never\"", "\"never\"", "\"ask\"", "\"ask\"", "\"always\"", "\"always\"", "\"Always\"",
-        "\" ask \"", "\"\"", "null", "{}", "[]", "[true]", "{\"value\":true}",
+        "\" ask \"", "\"\"", "\"es\"", "\" pt-BR \"", "\"x-silo-original\"", "null", "{}", "[]", "[true]", "{\"value\":true}",
     ];
 
     /// <summary>One server, asked by today's feed and by the feed that calls Rust.</summary>
@@ -43,9 +43,9 @@ public sealed partial class PlaybackSettingsFeedTests
             await SameCallAsync(_server, _old, _client, _ => today(_today), client => now(client.Settings));
             var feed = _client.Settings;
             Assert.Equal((_today.AutoPlayNext, _today.NextUpPromptSeconds, _today.IntroSkip, _today.AutoSkipCredits, _today.BufferingQuality,
-                    _today.NextEpisode),
+                    _today.NextEpisode, _today.AudioLanguage),
                 (feed.AutoPlayNext, feed.NextUpPromptSeconds, feed.IntroSkip, feed.AutoSkipCredits, feed.BufferingQuality,
-                    feed.NextEpisode));
+                    feed.NextEpisode, feed.AudioLanguage));
         }
 
         public void Dispose()
@@ -116,7 +116,10 @@ public sealed partial class PlaybackSettingsFeedTests
         foreach (var mode in BufferingQualityModes.All)
             await both.SameAsync(feed => feed.SetBufferingQualityModeAsync(mode), feed => feed.SetBufferingQualityModeAsync(mode));
 
+        await both.SameAsync(feed => feed.SetAudioLanguageAsync("ja"), feed => feed.SetAudioLanguageAsync("ja"));
+
         await both.SameAsync(feed => feed.UseProfileSettingAsync(), feed => feed.UseProfileSettingAsync());
+        await both.SameAsync(feed => feed.UseProfileAudioLanguageAsync(), feed => feed.UseProfileAudioLanguageAsync());
         await both.SameAsync(feed => feed.UseProfileAutoSkipCreditsAsync(), feed => feed.UseProfileAutoSkipCreditsAsync());
         await both.SameAsync(feed => feed.UseProfileNextUpPromptSecondsAsync(), feed => feed.UseProfileNextUpPromptSecondsAsync());
         await both.SameAsync(feed => feed.UseProfileIntroSkipModeAsync(), feed => feed.UseProfileIntroSkipModeAsync());

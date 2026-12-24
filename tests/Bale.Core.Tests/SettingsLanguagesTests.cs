@@ -35,9 +35,21 @@ public class SettingsLanguagesTests
     }
 
     [Fact]
+    public void TheAudioLanguagesAreTheSubtitlesOnesWithoutNone()
+    {
+        string[] suggested = ["ja", "ko", "x-klingon", "pt-BR"];
+        Assert.Equal(SettingsLanguages.SubtitleOptions(null, suggested).Skip(1), SettingsLanguages.AudioOptions(null, suggested));
+        // The original language, "", is no entry of the list.
+        Assert.Equal(SettingsLanguages.SubtitleFloor.Count, SettingsLanguages.AudioOptions("", null).Count);
+        Assert.Contains("eng", SettingsLanguages.AudioOptions("eng", null).Select(option => option.Id));
+    }
+
+    [Fact]
     public void LabelsAreEnglishLanguageNamesAndNoneForNoPreference()
     {
         Assert.Equal("None", SettingsLanguages.SubtitleLabel(null));
+        Assert.Equal("Original language", SettingsLanguages.AudioLabel(""));
+        Assert.Equal("Japanese", SettingsLanguages.AudioLabel("ja"));
         Assert.Equal("None", SettingsLanguages.SubtitleLabel(""));
         Assert.Equal("None", SettingsLanguages.SubtitleLabel("Off"));
         Assert.Equal("English", SettingsLanguages.SubtitleLabel("en"));

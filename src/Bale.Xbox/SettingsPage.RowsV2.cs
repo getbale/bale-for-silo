@@ -34,6 +34,7 @@ public sealed partial class SettingsPage
     private readonly SettingsValueRow HardwareDecodingButton = new();
     private readonly SettingsValueRow SdrBrightnessButton = new() { Label = "SDR Brightness" };
     private readonly TextBlock PlaybackError = new() { Visibility = Visibility.Collapsed };
+    private readonly TextBlock AudioError = new() { Visibility = Visibility.Collapsed };
     private readonly SettingsValueRow SubtitleLanguageButton = new() { Label = "Language", Tag = "Language" };
     private readonly SettingsValueRow SubtitleModeButton = new() { Label = "Behavior", Tag = "Behavior" };
     private readonly SettingsValueRow ForcedSubtitlesButton = new() { Label = "Show Forced Subtitles" };
@@ -111,7 +112,9 @@ public sealed partial class SettingsPage
         AddResult(playback, () => (PlaybackError.Text, PlaybackError.Visibility));
 
         Add(audio, SettingsTextV2.AudioLanguage, RowKindV2.Panel, select: ShowAudioLanguageV2,
-            value: () => AppSettings.AudioLanguage is { } language ? SettingsLanguages.SubtitleLabel(language) : SettingsTextV2.ProfileSetting);
+            value: () => _client?.Settings.AudioLanguage is { DeviceOverride: true } own
+                ? SettingsLanguages.AudioLabel(own.Language) : SettingsTextV2.ProfileSetting);
+        AddResult(audio, () => (AudioError.Text, AudioError.Visibility));
 
         AddValueRow(subtitles, SettingsTextV2.SubtitleMode, SubtitleModeButton, OnSubtitlePickerClick);
         AddValueRow(subtitles, SettingsTextV2.SubtitleLanguage, SubtitleLanguageButton, OnSubtitlePickerClick);
@@ -208,14 +211,36 @@ public sealed partial class SettingsPage
 
     private void ShowAudioLanguageV2()
     {
-        var current = AppSettings.AudioLanguage;
-        SettingsChoice[] choices =
-            [new(SettingsLanguages.Unset, SettingsTextV2.ProfileSetting), .. SettingsLanguages.SubtitleOptions(current, null).Skip(1)];
-        OpenRustChoice(new(SettingsTextV2.AudioLanguage, choices, current ?? SettingsLanguages.Unset), id =>
-            {
-                try { AppSettings.AudioLanguage = id == SettingsLanguages.Unset ? null : id; }
-                catch (Exception error) { Log.Error("Settings audio language", error); }
-                RefreshRowsV2();
-            }, null);
+        if (_client is not { } client) return;
+        var own = client.Settings.AudioLanguage is { DeviceOverride: true } setting ? setting.Language : null;
+        SettingsChoice[] choices = [new(SettingsChoice.UseProfileId, SettingsTextV2.ProfileSetting),
+            .. SettingsLanguages.AudioOptions(own, client.Settings.AudioLanguageSuggestions)];
+        OpenRustChoice(new(SettingsTextV2.AudioLanguage, choices, own ?? SettingsChoice.UseProfileId),
+            async id => await ChangeAudioLanguageAsync(client, id), null);
+    }
+
+    /// <summary>A language stores this Xbox's own value (profile_device); "Use profile setting" deletes it and rereads.</summary>
+    private async Task ChangeAudioLanguageAsync(Bale.Core.SiloClient client, string id)
+    {
+        if (_audioBusy) return;
+        _audioBusy = true;
+        // A read that started before this write must not land after it with the old value.
+        _autoPlayRead?.Cancel();
+        var profileId = _profileId;
+        var saved = false;
+        try
+        {
+            await (id == SettingsChoice.UseProfileId
+                ? client.Settings.UseProfileAudioLanguageAsync() : client.Settings.SetAudioLanguageAsync(id));
+            saved = true;
+        }
+        catch (Exception error) { Log.Error("Settings audio language write", error); }
+        finally { _audioBusy = false; }
+        // The server's choice of track stands in every title that was read before.
+        client.Detail.ForgetAll();
+        if (!OwnsSettings || client.ProfileId != profileId) return;
+        AudioError.Text = "Bale couldn’t save Audio language on the server. Try again.";
+        AudioError.Visibility = saved ? Visibility.Collapsed : Visibility.Visible;
+        RefreshRowsV2();
     }
 }

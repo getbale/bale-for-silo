@@ -270,6 +270,27 @@ public sealed partial class PlaybackSettingsFeedTests
     }
 
     [Fact]
+    public async Task TheAudioLanguageIsStoredOnTheServerForThisDevice()
+    {
+        static string Row(string value, string scope) =>
+            $$"""{"items":[{"key":"playback.audio_language","value":{{value}},"scope":"{{scope}}","suggested_values":["en","ko"]}],"revision":35}""";
+        using var server = InOrder((200, Row("\"en\"", "profile")), (200, Stored), (204, ""), (200, Row("null", "default")));
+        using var api = Connect(server);
+        var feed = new PlaybackSettingsFeed(api);
+        Assert.Equal(new AudioLanguageSetting(), feed.AudioLanguage);
+        await feed.RefreshAsync();
+        Assert.Equal(new AudioLanguageSetting("en", false, true, true), feed.AudioLanguage);
+        Assert.Equal(["en", "ko"], feed.AudioLanguageSuggestions);
+        Assert.Equal(new AudioLanguageSetting("ja", true, true, true), await feed.SetAudioLanguageAsync("ja"));
+        Assert.Equal(new AudioLanguageSetting("", false, true, true), await feed.UseProfileAudioLanguageAsync());
+        Assert.Equal(["PUT audio_language {\"value\":\"ja\"}", "DELETE audio_language"], Changes(server));
+        Assert.All(server.Requests.Skip(1).Take(2), request => Assert.Contains("scope=profile_device", request.Parameters));
+        feed.Reset();
+        Assert.Equal(new AudioLanguageSetting(), feed.AudioLanguage);
+        Assert.Empty(feed.AudioLanguageSuggestions);
+    }
+
+    [Fact]
     public void ShowNextUpOffersTheTvChoicesWithTheirLabels()
     {
         // TvSettingsScreen.kt NextUpPromptOptions and nextUpPromptLabel (settings_nextUp_atEnd and the plurals).

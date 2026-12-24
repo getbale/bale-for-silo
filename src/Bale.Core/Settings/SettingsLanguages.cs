@@ -19,6 +19,9 @@ public static partial class SettingsLanguages
     /// <summary>The manifest's unset_label for <c>playback.subtitle_language</c>.</summary>
     public const string SubtitleUnsetLabel = "None";
 
+    /// <summary>The manifest's unset_label for <c>playback.audio_language</c> since revision 35.</summary>
+    public const string AudioUnsetLabel = "Original language";
+
     /// <summary>Settings › Subtitles › Profile: the row and the picker title (settings_control_language).</summary>
     public const string SubtitleTitle = "Language";
 
@@ -40,6 +43,12 @@ public static partial class SettingsLanguages
     /// <summary>LanguageOptions.label: the unset label for no preference or a value that is not a language tag.</summary>
     public static string SubtitleLabel(string? tag) =>
         string.IsNullOrWhiteSpace(tag) || !IsPreservable(tag) ? SubtitleUnsetLabel : Name(tag.Trim());
+
+    /// <summary>The spoken languages to choose from: the manifest's <c>playback_audio_languages</c> are the subtitles' ones.</summary>
+    public static IReadOnlyList<SettingsChoice> AudioOptions(string? current, IEnumerable<string>? suggested) => Named(SubtitleFloor, current, suggested);
+
+    /// <summary>This device's own audio language; none is the title's original language (the manifest's unset_label).</summary>
+    public static string AudioLabel(string tag) => tag.Length == 0 ? AudioUnsetLabel : Name(tag);
 
     /// <summary>
     /// LanguageOptions.namedOptions: each language once by its alias-aware identity. A suggestion never replaces a floor

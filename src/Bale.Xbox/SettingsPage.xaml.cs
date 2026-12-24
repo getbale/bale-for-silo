@@ -31,6 +31,7 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
     private CancellationTokenSource? _autoPlayRead;
     // Show Next Up / Skip Intros / Skip Credits (TvSettingsScreen.kt:1395, :1403, :1408): one write at a time, as for Auto-Play.
     private bool _episodeBusy;
+    private bool _audioBusy;
     // Settings › Subtitles (TvSettingsScreen.kt TvSubtitleSettingsPane): one write at a time.
     private bool _subtitleBusy;
     private CancellationTokenSource? _subtitleRead;
@@ -96,6 +97,7 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
         TraceFocus($"navigated {e.NavigationMode}");
 #endif
         PlaybackError.Visibility = Visibility.Collapsed;
+        AudioError.Visibility = Visibility.Collapsed;
         SubtitlesError.Visibility = Visibility.Collapsed;
         _notice = null;
         _resetFailed = _speedResetV2 = false;
@@ -706,6 +708,8 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
         finally
         {
             _subtitleBusy = false;
+            // The language and the behavior also stand in every title that was read before.
+            client.Detail.ForgetAll();
             if (OwnsSettings && client.ProfileId == profileId) UpdateSubtitles();
         }
     }

@@ -52,6 +52,15 @@ public enum NextEpisodeMode
 /// <param name="OffersOff">The server defines <c>playback.next_up_enabled</c>; without it there is no Off.</param>
 public sealed record NextEpisodeSetting(NextEpisodeMode Mode = NextEpisodeMode.AutoPlay, bool DeviceOverride = false, bool OffersOff = false);
 
+/// <summary><c>playback.audio_language</c>: the server picks each file's audio track by it, as it stands in the title's answer.</summary>
+/// <param name="Language">
+/// A language tag; "" for none: the title's original language, or the file's own default on a server from before that.
+/// </param>
+/// <param name="DeviceOverride">True when this device stores its own value (scope profile_device).</param>
+/// <param name="OffersOriginal">The server knows the original language as a choice of its own.</param>
+/// <param name="Known">False until a read succeeded.</param>
+public sealed record AudioLanguageSetting(string Language = "", bool DeviceOverride = false, bool OffersOriginal = false, bool Known = false);
+
 /// <summary>Small device-local key/value storage for settings memory (local settings on the console).</summary>
 public interface ISettingsMemory
 {
@@ -71,6 +80,7 @@ public sealed partial class PlaybackSettingsFeed
     public const string NextUpPromptSecondsKey = "playback.next_up_prompt_seconds";
     public const string IntroSkipModeKey = IntroSkipModes.Key;
     public const string AutoSkipCreditsKey = "playback.auto_skip_credits";
+    public const string AudioLanguageKey = "playback.audio_language";
     public const string BufferingQualityModeKey = BufferingQualityModes.Key;
     public const string DeviceScope = "profile_device";
 
@@ -82,6 +92,8 @@ public sealed partial class PlaybackSettingsFeed
     private IntegerSetting _nextUpPromptSeconds = new(NextUpPrompt.DefaultSeconds);
     private IntroSkipSetting _introSkip = new();
     private BooleanSetting _autoSkipCredits = new(false);
+    private AudioLanguageSetting _audioLanguage = new();
+    private IReadOnlyList<string> _audioLanguageSuggestions = [];
     private BufferingQualitySetting _bufferingQuality = new();
     private bool _bufferingRead;
     private int _generation;
@@ -114,6 +126,12 @@ public sealed partial class PlaybackSettingsFeed
     /// credits occurrence by itself once (silo-apple PlayerViewModel.swift CreditsAutoSkipPolicy).
     /// </summary>
     public BooleanSetting AutoSkipCredits { get { lock (_sync) return _autoSkipCredits; } }
+
+    /// <summary>Last known audio language.</summary>
+    public AudioLanguageSetting AudioLanguage { get { lock (_sync) return _audioLanguage; } }
+
+    /// <summary>The spoken languages seen in the library.</summary>
+    public IReadOnlyList<string> AudioLanguageSuggestions { get { lock (_sync) return _audioLanguageSuggestions; } }
 
     /// <summary>
     /// Last known Show Next Up lead: seconds before the end of the file the Up Next card opens (0 = only at the end).
@@ -184,6 +202,8 @@ public sealed partial class PlaybackSettingsFeed
             _nextUpPromptSeconds = new(NextUpPrompt.DefaultSeconds);
             _introSkip = new();
             _autoSkipCredits = new(false);
+            _audioLanguage = new();
+            _audioLanguageSuggestions = [];
             _bufferingQuality = new();
             _bufferingRead = false;
             _episodeImages = EpisodeImagePreference.Unknown;
@@ -193,8 +213,8 @@ public sealed partial class PlaybackSettingsFeed
     }
 
     /// <summary>
-    /// Reads the effective values of Next episode, the Show Next Up lead, Skip Intros, Skip Credits and the
-    /// buffering-quality mode; a failed read keeps the last known values.
+    /// Reads the effective values of Next episode, the Show Next Up lead, Skip Intros, Skip Credits, the audio language and
+    /// the buffering-quality mode; a failed read keeps the last known values.
     /// </summary>
     public async Task<BooleanSetting> RefreshAsync(CancellationToken cancellationToken = default)
     {
@@ -215,6 +235,8 @@ public sealed partial class PlaybackSettingsFeed
                 _nextUpPromptSeconds = new(prompt.Value, prompt.DeviceOverride, true);
                 _introSkip = new(IntroSkipModes.FromWire(intro.Value) ?? IntroSkipModes.Default, intro.DeviceOverride, true);
                 _autoSkipCredits = new(credits.Value, credits.DeviceOverride, true);
+                _audioLanguage = new(read.AudioLanguage.Value, read.AudioLanguage.DeviceOverride, read.OffersOriginalLanguage, true);
+                _audioLanguageSuggestions = read.AudioLanguageSuggestions;
                 _bufferingQuality = mode;
                 _bufferingRead = true;
                 Remember(mode);
@@ -314,6 +336,28 @@ public sealed partial class PlaybackSettingsFeed
         await DeleteDeviceValueAsync(AutoSkipCreditsKey, cancellationToken).ConfigureAwait(false);
         await RefreshAsync(cancellationToken).ConfigureAwait(false);
         return AutoSkipCredits;
+    }
+
+    /// <summary>Picking a language stores a device override (TVPlaybackSettingsView.swift, SettingsPlayback.kt).</summary>
+    /// <param name="language">A language tag.</param>
+    public async Task<AudioLanguageSetting> SetAudioLanguageAsync(string language, CancellationToken cancellationToken = default)
+    {
+        var generation = Generation();
+        await PutDeviceValueAsync(AudioLanguageKey, json => json.WriteStringValue(language), cancellationToken).ConfigureAwait(false);
+        lock (_sync)
+        {
+            var setting = _audioLanguage with { Language = language, DeviceOverride = true, Known = true };
+            if (generation == _generation) _audioLanguage = setting;
+            return setting;
+        }
+    }
+
+    /// <summary>"Use profile setting" for the audio language: drop this device's value, then reread.</summary>
+    public async Task<AudioLanguageSetting> UseProfileAudioLanguageAsync(CancellationToken cancellationToken = default)
+    {
+        await DeleteDeviceValueAsync(AudioLanguageKey, cancellationToken).ConfigureAwait(false);
+        await RefreshAsync(cancellationToken).ConfigureAwait(false);
+        return AudioLanguage;
     }
 
     /// <summary>

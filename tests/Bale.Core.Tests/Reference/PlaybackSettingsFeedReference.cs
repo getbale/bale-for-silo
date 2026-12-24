@@ -1,6 +1,6 @@
 // The C# original of the playback settings' calls, before the Rust port (docs/rust-port.md, "Page data"), for differential
 // tests only: PlaybackSettingsFeed without its device memory, its generations and the artwork settings. Next episode's Off
-// (playback.next_up_enabled) is newer than the port and was added here for the comparison.
+// (playback.next_up_enabled) and the audio language are newer than the port and were added here for the comparison.
 using System.Globalization;
 using Bale.Core.Api;
 using Bale.Core.Api.Api.V2.Settings.Values.Item;
@@ -16,13 +16,14 @@ internal sealed class PlaybackSettingsFeedReference(SiloApiClient api)
     private const string DeviceScope = PlaybackSettingsFeed.DeviceScope;
 
     private static readonly string[] BaseKeys = [PlaybackSettingsFeed.AutoPlayNextKey, PlaybackSettingsFeed.NextUpPromptSecondsKey,
-        PlaybackSettingsFeed.IntroSkipModeKey, PlaybackSettingsFeed.AutoSkipCreditsKey];
+        PlaybackSettingsFeed.IntroSkipModeKey, PlaybackSettingsFeed.AutoSkipCreditsKey, PlaybackSettingsFeed.AudioLanguageKey];
 
     public BooleanSetting AutoPlayNext { get; private set; } = new(true);
     public IntegerSetting NextUpPromptSeconds { get; private set; } = new(NextUpPrompt.DefaultSeconds);
     public IntroSkipSetting IntroSkip { get; private set; } = new();
     public BooleanSetting AutoSkipCredits { get; private set; } = new(false);
     public BufferingQualitySetting BufferingQuality { get; private set; } = new();
+    public AudioLanguageSetting AudioLanguage { get; private set; } = new();
     public BooleanSetting NextUpEnabled { get; private set; } = new(true);
     public NextEpisodeSetting NextEpisode => new(!NextUpEnabled.Value ? NextEpisodeMode.Off : AutoPlayNext.Value ? NextEpisodeMode.AutoPlay : NextEpisodeMode.Ask,
         AutoPlayNext.DeviceOverride || NextUpEnabled.DeviceOverride, NextUpEnabled.Known);
@@ -63,6 +64,10 @@ internal sealed class PlaybackSettingsFeedReference(SiloApiClient api)
             introRow?.Scope == DeviceScope, true);
         var creditsRow = collection?.Items?.FirstOrDefault(item => item.Key == PlaybackSettingsFeed.AutoSkipCreditsKey);
         AutoSkipCredits = new BooleanSetting(SettingValueReference.Boolean(creditsRow?.Value) ?? false, creditsRow?.Scope == DeviceScope, true);
+        var languageRow = collection?.Items?.FirstOrDefault(item => item.Key == PlaybackSettingsFeed.AudioLanguageKey);
+        var language = SettingValueReference.Text(languageRow?.Value)?.Trim();
+        AudioLanguage = new AudioLanguageSetting(SettingsLanguages.IsPreservable(language) ? language! : "", languageRow?.Scope == DeviceScope,
+            collection?.Revision >= 35, true);
         var modeRow = supported ? collection?.Items?.FirstOrDefault(item => item.Key == PlaybackSettingsFeed.BufferingQualityModeKey) : null;
         BufferingQuality = supported
             ? new BufferingQualitySetting(BufferingQualityModes.FromWire(SettingValueReference.Text(modeRow?.Value)) ?? BufferingQualityModes.Default,
@@ -110,6 +115,19 @@ internal sealed class PlaybackSettingsFeedReference(SiloApiClient api)
         await DeleteAsync(PlaybackSettingsFeed.AutoSkipCreditsKey);
         await RefreshAsync();
         return AutoSkipCredits;
+    }
+
+    public async Task<AudioLanguageSetting> SetAudioLanguageAsync(string language)
+    {
+        await PutAsync(PlaybackSettingsFeed.AudioLanguageKey, new UntypedString(language));
+        return AudioLanguage = AudioLanguage with { Language = language, DeviceOverride = true, Known = true };
+    }
+
+    public async Task<AudioLanguageSetting> UseProfileAudioLanguageAsync()
+    {
+        await DeleteAsync(PlaybackSettingsFeed.AudioLanguageKey);
+        await RefreshAsync();
+        return AudioLanguage;
     }
 
     public async Task<IntegerSetting> SetNextUpPromptSecondsAsync(int seconds)

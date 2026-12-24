@@ -180,14 +180,6 @@ internal static class AppSettings
         if (Servers.ActiveAccount is { } account) Local.Values[$"ServerScope.{account.ServerScope}.{profileId}.{tab}"] = libraryId;
     }
 
-    // TrackSelectionPresets.kt: a device audio-language setting overrides the active profile's language.
-    // Bale has no Playback settings editor yet, so an unset value follows the profile (then English).
-    public static string? AudioLanguage
-    {
-        get => Local.Values[nameof(AudioLanguage)] as string;
-        set => Local.Values[nameof(AudioLanguage)] = value;
-    }
-
     /// <summary>CalendarViewModel remembers the Following / Trending / All view across launches.</summary>
     public static string? CalendarFilter
     {

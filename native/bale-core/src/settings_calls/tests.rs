@@ -31,7 +31,7 @@ pub fn arguments<T: DeserializeOwned>(json: Value) -> T {
 
 const EVERY_PLAYBACK_KEY: &str = "GET /api/v2/settings/values/effective?keys=playback.auto_play_next\
     &keys=playback.next_up_prompt_seconds&keys=playback.intro_skip_mode&keys=playback.auto_skip_credits\
-    &keys=playback.buffering_quality_mode&keys=playback.next_up_enabled";
+    &keys=playback.audio_language&keys=playback.buffering_quality_mode&keys=playback.next_up_enabled";
 
 #[test]
 fn the_playback_settings_come_with_who_set_them() {
@@ -44,7 +44,8 @@ fn the_playback_settings_come_with_who_set_them() {
             { "key": "playback.buffering_quality_mode", "value": "ask" },
             { "key": "playback.next_up_enabled", "value": false, "scope": "profile_device" },
             { "key": "playback.auto_play_next", "value": true, "scope": "profile" },
-        ] }))
+            { "key": "playback.audio_language", "value": " pt-BR ", "scope": "profile_device", "suggested_values": ["en", " ", 1, "ja"] },
+        ], "revision": 34 }))
     });
     let (answer, asked) = asked(&server, playback);
     assert_eq!(
@@ -54,6 +55,9 @@ fn the_playback_settings_come_with_who_set_them() {
             "next_up_prompt_seconds": { "value": 120, "device_override": false },
             "intro_skip_mode": { "value": "never", "device_override": true },
             "auto_skip_credits": { "value": true, "device_override": false },
+            "audio_language": { "value": "pt-BR", "device_override": true },
+            "audio_language_suggestions": ["en", "ja"],
+            "offers_original_language": false,
             "buffering_quality_mode": { "value": "ask", "device_override": false },
             "next_up_enabled": { "value": false, "device_override": true },
         })
@@ -81,6 +85,9 @@ fn a_playback_value_of_another_kind_counts_as_the_default() {
             "next_up_prompt_seconds": { "value": 30, "device_override": false },
             "intro_skip_mode": { "value": "ask", "device_override": false },
             "auto_skip_credits": { "value": false, "device_override": false },
+            "audio_language": { "value": "", "device_override": false },
+            "audio_language_suggestions": [],
+            "offers_original_language": false,
             "buffering_quality_mode": { "value": "always", "device_override": false },
             "next_up_enabled": { "value": true, "device_override": false },
         })
@@ -118,6 +125,28 @@ fn a_server_that_knows_none_of_the_playback_settings_is_not_asked_forever() {
     let (answer, asked) = asked(&server, playback);
     assert!(answer.is_err());
     assert_eq!(asked.len(), 3);
+}
+
+#[test]
+fn the_original_language_is_no_language_however_it_is_stored() {
+    for value in [
+        json!(null),
+        json!("x-silo-original"),
+        json!("original"),
+        json!("OriginalLanguage"),
+    ] {
+        let row =
+            json!({ "key": "playback.audio_language", "value": value, "scope": "profile_device" });
+        let server =
+            TestServer::start(move |_| ok(json!({ "items": [row.clone()], "revision": 35 })));
+        let (answer, _) = asked(&server, playback);
+        let answer = answer.unwrap();
+        assert_eq!(
+            answer["audio_language"],
+            json!({ "value": "", "device_override": true })
+        );
+        assert_eq!(answer["offers_original_language"], json!(true));
+    }
 }
 
 /// What Settings › Subtitles gets from these rows, the language's first.

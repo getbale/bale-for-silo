@@ -4,6 +4,7 @@
 mod card_overlays;
 mod fields;
 pub mod home_rows;
+mod languages;
 mod playback;
 mod row_choices;
 mod subtitles;
