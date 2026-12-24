@@ -1,11 +1,12 @@
 using System.Text;
 using System.Text.Json;
-using Bale.Core.Playback;
 
 namespace Bale.Core.Tests.Reference;
 
 // Unmodified C# originals of PlaybackSubtitleText and SubtitleFontBundle before the Rust port
 // (docs/rust-port.md), kept for differential testing.
+
+internal sealed record SubtitleFont(string Name, byte[] Data);
 
 internal static class PlaybackSubtitleTextReference
 {

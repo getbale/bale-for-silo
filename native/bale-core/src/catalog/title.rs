@@ -27,8 +27,8 @@ use credits::{CastMember, DetailFact};
 use files::Files;
 use trailers::Trailer;
 
-/// Serializes as C# reads it (`ItemDetail`), without what only the choice of a file and its tracks goes by. A clone
-/// shares the files.
+/// Serializes as C# reads it (`ItemDetail`), without what only the choice of a file and its tracks and the art of its
+/// episodes go by. A clone shares the files.
 #[derive(Clone, Debug, Serialize)]
 pub struct Title {
     pub content_id: String,
@@ -63,7 +63,9 @@ pub struct Title {
     /// An episode's air date and length.
     pub compact_episode_facts: Option<Vec<String>>,
     pub genres: Vec<String>,
+    #[serde(skip)]
     pub series_poster_url: Option<Address>,
+    #[serde(skip)]
     pub episode_rail_backdrop_url: Option<Address>,
     pub series_title: Option<String>,
     pub season_number: Option<i64>,

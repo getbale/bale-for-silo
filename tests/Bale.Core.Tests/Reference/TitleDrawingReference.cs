@@ -11,11 +11,11 @@ using Bale.Core.Settings;
 
 namespace Bale.Core.Tests.Reference;
 
-internal sealed class TitleDrawingReference(ItemDetail detail)
+internal sealed class TitleDrawingReference(ItemDetail detail, SeriesArtReference art)
 {
     private static readonly LayoutTokens Tokens = LayoutTokens.Xbox;
 
-    private readonly Dictionary<int, IReadOnlyList<EpisodeCard>> _episodes = new();
+    private readonly Dictionary<int, IReadOnlyList<EpisodeReference>> _episodes = new();
     private int _shown = -1;
     private int? _placeSlot;
     // The shown season's episodes are still to come: SelectSeasonAsync goes on then.
@@ -28,7 +28,7 @@ internal sealed class TitleDrawingReference(ItemDetail detail)
 
     public ItemDetail Detail { get; } = detail;
 
-    public IReadOnlyList<SeasonChoice> Seasons { get; private set; } = [];
+    public IReadOnlyList<SeasonReference> Seasons { get; private set; } = [];
 
     /// <summary>The remembered episode: the one a page was opened with, before its season is here.</summary>
     public string? EpisodeId { get; set; }
@@ -57,14 +57,14 @@ internal sealed class TitleDrawingReference(ItemDetail detail)
 
     /// <summary>LoadSeasonsAsync: the season the page opens with.</summary>
     /// <param name="anew">"Show Series Info", which goes back to that in Rust: the remembered episode doesn't matter then.</param>
-    public void Open(IReadOnlyList<SeasonChoice> seasons, bool anew = false)
+    public void Open(IReadOnlyList<SeasonReference> seasons, bool anew = false)
     {
         Seasons = seasons;
         if (seasons.Count == 0) return;
-        var play = seasons.Select((season, index) => (season, index))
-            .FirstOrDefault(entry => !entry.season.IsSpecials && entry.season.Number == Detail.PlaySeasonNumber, (null!, -1)).index;
-        if (play < 0) play = seasons.Select((season, index) => (season, index)).FirstOrDefault(entry => !entry.season.IsSpecials, (null!, 0)).index;
-        if (EpisodeSeason is { } number && seasons.ToList().FindIndex(season => season.Number == number) is var back and >= 0) play = back;
+        var choices = seasons.Select((season, index) => (season: season.Choice, index)).ToList();
+        var play = choices.FirstOrDefault(entry => !entry.season.IsSpecials && entry.season.Number == Detail.PlaySeasonNumber, (null!, -1)).index;
+        if (play < 0) play = choices.FirstOrDefault(entry => !entry.season.IsSpecials, (null!, 0)).index;
+        if (EpisodeSeason is { } number && choices.FindIndex(entry => entry.season.Number == number) is var back and >= 0) play = back;
         Select(play, firstEpisode: false, anew);
     }
 
@@ -76,9 +76,9 @@ internal sealed class TitleDrawingReference(ItemDetail detail)
     }
 
     /// <summary>ReadSeasonAsync.</summary>
-    public void EpisodesCame(long season, IReadOnlyList<EpisodeCard> episodes)
+    public void EpisodesCame(long season, IReadOnlyList<EpisodeReference> episodes)
     {
-        var index = Seasons.ToList().FindIndex(entry => entry.Number == season);
+        var index = Seasons.ToList().FindIndex(entry => entry.Choice.Number == season);
         _episodes[index] = episodes;
         if (_selecting && index == _shown) Selected();
     }
@@ -90,15 +90,15 @@ internal sealed class TitleDrawingReference(ItemDetail detail)
         if (_firstEpisode) SeriesOverview = false;
         // New in Rust: a season without episodes shows no cards, so its rail rests on none.
         if (episodes.Count > 0) _placeSlot = _firstEpisode ? 0 : (Tokens.Wide.Count - 1) / 2;
-        var remembered = _firstEpisode || _anew ? null : episodes.FirstOrDefault(episode => episode.Plays(EpisodeId));
-        EpisodeId = (remembered ?? (_firstEpisode ? null : NextUp(episodes)) ?? episodes.FirstOrDefault())?.ContentId ?? EpisodeId;
+        var remembered = _firstEpisode || _anew ? null : episodes.FirstOrDefault(episode => episode.Card.Plays(EpisodeId));
+        EpisodeId = (remembered ?? (_firstEpisode ? null : NextUp(episodes)) ?? episodes.FirstOrDefault())?.Card.ContentId ?? EpisodeId;
         FollowPlayEpisode();
     }
 
     /// <summary>The season's suggested target, as TvItemDetailViewModel.resolveNextUpEpisode chooses it.</summary>
-    private static EpisodeCard? NextUp(IReadOnlyList<EpisodeCard> episodes) =>
+    private static EpisodeReference? NextUp(IReadOnlyList<EpisodeReference> episodes) =>
         episodes.FirstOrDefault(episode => episode.IsInProgress)
-        ?? episodes.FirstOrDefault(episode => !episode.Played)
+        ?? episodes.FirstOrDefault(episode => !episode.Card.Played)
         ?? episodes.FirstOrDefault();
 
     /// <summary>OnFocus, on an episode.</summary>
@@ -115,7 +115,7 @@ internal sealed class TitleDrawingReference(ItemDetail detail)
     {
         if (!_episodes.ContainsKey(_shown)) return;
         var window = SeasonWindow();
-        foreach (var index in _episodes.Keys.Where(index => !window.Wants(index) && !_episodes[index].Any(episode => episode.Plays(EpisodeId))).ToArray())
+        foreach (var index in _episodes.Keys.Where(index => !window.Wants(index) && !_episodes[index].Any(episode => episode.Card.Plays(EpisodeId))).ToArray())
             _episodes.Remove(index);
     }
 
@@ -137,7 +137,7 @@ internal sealed class TitleDrawingReference(ItemDetail detail)
     }
 
     public EpisodeCard? PlayEpisode =>
-        EpisodeId is null ? null : _episodes.Values.SelectMany(list => list).FirstOrDefault(episode => episode.Plays(EpisodeId));
+        EpisodeId is null ? null : _episodes.Values.SelectMany(list => list).FirstOrDefault(episode => episode.Card.Plays(EpisodeId))?.Card;
 
     public EpisodeCard? HeroEpisode => Detail.IsSeries && !SeriesOverview ? PlayEpisode : null;
 
@@ -156,9 +156,9 @@ internal sealed class TitleDrawingReference(ItemDetail detail)
         : PlayEpisode is { } episode ? (episode.ContentId, episode.EpisodeNumberEnd) : null;
 
     /// <summary>The loaded run of seasons, their episodes back to back with each one's season position.</summary>
-    public List<(int Season, EpisodeCard Episode)> EpisodeRun()
+    public List<(int Season, EpisodeReference Episode)> EpisodeRun()
     {
-        var run = new List<(int, EpisodeCard)>();
+        var run = new List<(int, EpisodeReference)>();
         if (_shown < 0 || !_episodes.ContainsKey(_shown)) return run;
         var window = SeasonWindow();
         for (var index = window.LoadedFirst; index < window.LoadedEnd; index++)
@@ -194,7 +194,7 @@ internal sealed class TitleDrawingReference(ItemDetail detail)
     }
 
     private int Skeletons(int? season) =>
-        season is { } index && index < Seasons.Count ? (int)Math.Clamp(Seasons[index].EpisodeCount, 1, Tokens.Wide.Count - 1) : 0;
+        season is { } index && index < Seasons.Count ? (int)Math.Clamp(Seasons[index].Choice.EpisodeCount, 1, Tokens.Wide.Count - 1) : 0;
 
     /// <param name="badges">CardBadges, for a card that is no collection.</param>
     public string Show(CardOverlayMetrics? metrics, CardOverlayPreset preset, Func<MediaCard, IReadOnlyList<RustGridBadge>> badges,
@@ -205,9 +205,9 @@ internal sealed class TitleDrawingReference(ItemDetail detail)
         if (Seasons.Count > 0)
         {
             var run = EpisodeRun();
-            var at = run.FindIndex(entry => entry.Episode.Plays(EpisodeId));
+            var at = run.FindIndex(entry => entry.Episode.Card.Plays(EpisodeId));
             sections.Add(RustDetailItemsReference.Episodes(Seasons.Select(season => season.Tab).ToList(), run, Math.Max(0, _shown),
-                at >= 0 ? at : null, Detail, TitleArt, EpisodeImages) with
+                at >= 0 ? at : null, art, TitleArt, EpisodeImages) with
                 {
                     RememberSlot = at >= 0 ? _placeSlot : null,
                     Skeletons = run.Count == 0 ? (0, 0) : (Skeletons(SeasonWindow().FetchLeft), Skeletons(SeasonWindow().FetchRight)),
@@ -262,7 +262,7 @@ internal sealed class TitleDrawingReference(ItemDetail detail)
     /// <summary>ShowMoreMenu, without the rows for tracks and versions.</summary>
     public IEnumerable<string> More()
     {
-        var season = _shown >= 0 && _shown < Seasons.Count ? Seasons[_shown] : null;
+        var season = _shown >= 0 && _shown < Seasons.Count ? Seasons[_shown].Choice : null;
         var episodeShown = Detail.IsSeries && !SeriesOverview;
         if (episodeShown) yield return "Show Series Info";
         yield return Detail.Flags.IsFavorite ? "Remove from Favorites" : "Add to Favorites";

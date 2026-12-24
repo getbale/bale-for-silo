@@ -2,6 +2,7 @@ using System.Text;
 using Bale.Core.Api.Models;
 using Bale.Core.Detail;
 using Bale.Core.Playback;
+using SubtitleFontBundleReference = Bale.Core.Tests.Reference.SubtitleFontBundleReference;
 
 namespace Bale.Core.Tests;
 
@@ -251,9 +252,9 @@ public class PlaybackSubtitlesTests
     {
         var first = Convert.ToBase64String([1, 2, 3]);
         var second = Convert.ToBase64String([4, 5]);
-        var v2 = SubtitleFontBundle.Parse(Encoding.UTF8.GetBytes(
+        var v2 = SubtitleStagingCalls.ParseFonts(Encoding.UTF8.GetBytes(
             $$"""{"count":2,"items":[{"name":"A.ttf","mime":"font/ttf","data":"{{first}}"},{"data":"{{second}}","name":"B.otf"}]}"""));
-        var v1 = SubtitleFontBundle.Parse(Encoding.UTF8.GetBytes(
+        var v1 = SubtitleStagingCalls.ParseFonts(Encoding.UTF8.GetBytes(
             $$"""[{"name":"A.ttf","data":"{{first}}"},{"name":"B.otf","data":"{{second}}"}]"""));
         foreach (var fonts in new[] { v2, v1 })
         {
@@ -267,33 +268,33 @@ public class PlaybackSubtitlesTests
     public void UnusableFontEntriesAreSkipped()
     {
         var good = Convert.ToBase64String([9]);
-        var fonts = SubtitleFontBundle.Parse(Encoding.UTF8.GetBytes(
+        var fonts = SubtitleStagingCalls.ParseFonts(Encoding.UTF8.GetBytes(
             $$"""{"items":[{"name":"bad","data":"!!not base64!!"},{"name":"none"},{"name":"empty","data":""},7,{"name":"number","data":5},{"data":"{{good}}"}]}"""));
         var font = Assert.Single(fonts);
         Assert.Equal(string.Empty, font.Name);
         Assert.Equal(new byte[] { 9 }, font.Data);
-        Assert.Empty(SubtitleFontBundle.Parse("{}"u8));
-        Assert.Empty(SubtitleFontBundle.Parse("""{"items":null}"""u8));
-        Assert.Empty(SubtitleFontBundle.Parse("[]"u8));
-        Assert.Empty(SubtitleFontBundle.Parse("\"text\""u8));
+        Assert.Empty(SubtitleStagingCalls.ParseFonts("{}"u8));
+        Assert.Empty(SubtitleStagingCalls.ParseFonts("""{"items":null}"""u8));
+        Assert.Empty(SubtitleStagingCalls.ParseFonts("[]"u8));
+        Assert.Empty(SubtitleStagingCalls.ParseFonts("\"text\""u8));
     }
 
     [Fact]
     public void FontCapsAreEnforced()
     {
         var one = Convert.ToBase64String([1]);
-        var many = "[" + string.Join(",", Enumerable.Repeat($$"""{"name":"f","data":"{{one}}"}""", SubtitleFontBundle.MaxFonts + 5)) + "]";
-        Assert.Equal(SubtitleFontBundle.MaxFonts, SubtitleFontBundle.Parse(Encoding.UTF8.GetBytes(many)).Count);
+        var many = "[" + string.Join(",", Enumerable.Repeat($$"""{"name":"f","data":"{{one}}"}""", SubtitleFontBundleReference.MaxFonts + 5)) + "]";
+        Assert.Equal(SubtitleFontBundleReference.MaxFonts, SubtitleStagingCalls.ParseFonts(Encoding.UTF8.GetBytes(many)).Count);
 
         var big = Convert.ToBase64String(new byte[12 * 1024 * 1024]);
         var heavy = "[" + string.Join(",", Enumerable.Repeat($$"""{"name":"f","data":"{{big}}"}""", 3)) + "]";
-        Assert.Equal(2, SubtitleFontBundle.Parse(Encoding.UTF8.GetBytes(heavy)).Count);
+        Assert.Equal(2, SubtitleStagingCalls.ParseFonts(Encoding.UTF8.GetBytes(heavy)).Count);
     }
 
     [Fact]
     public void MalformedFontJsonFailsWithoutQuotingThePayload()
     {
-        var error = Assert.Throws<InvalidDataException>(() => SubtitleFontBundle.Parse("""{"items":[{"name":"secret-name","data":"""u8));
+        var error = Assert.Throws<InvalidDataException>(() => SubtitleStagingCalls.ParseFonts("""{"items":[{"name":"secret-name","data":"""u8));
         Assert.DoesNotContain("secret-name", error.Message);
     }
 
@@ -302,10 +303,10 @@ public class PlaybackSubtitlesTests
     {
         var text = "1\n00:00:01,000 --> 00:00:02,000\nHé\n";
         var utf8 = Encoding.UTF8.GetBytes(text);
-        Assert.Same(utf8, PlaybackSubtitleText.ToUtf8(utf8));
-        Assert.Equal(utf8, PlaybackSubtitleText.ToUtf8([0xEF, 0xBB, 0xBF, .. utf8]));
-        Assert.Equal(utf8, PlaybackSubtitleText.ToUtf8([0xFF, 0xFE, .. Encoding.Unicode.GetBytes(text)]));
-        Assert.Equal(utf8, PlaybackSubtitleText.ToUtf8([0xFE, 0xFF, .. Encoding.BigEndianUnicode.GetBytes(text)]));
+        Assert.Same(utf8, SubtitleStagingCalls.ToUtf8(utf8));
+        Assert.Equal(utf8, SubtitleStagingCalls.ToUtf8([0xEF, 0xBB, 0xBF, .. utf8]));
+        Assert.Equal(utf8, SubtitleStagingCalls.ToUtf8([0xFF, 0xFE, .. Encoding.Unicode.GetBytes(text)]));
+        Assert.Equal(utf8, SubtitleStagingCalls.ToUtf8([0xFE, 0xFF, .. Encoding.BigEndianUnicode.GetBytes(text)]));
     }
 
     [Fact]

@@ -184,13 +184,13 @@ internal static class RustDetailItemsReference
     /// spoiler rule), else title art (the series' logo over its blurred wide art or poster), else the series' wide art; with
     /// title art off, that wide art blurred and dimmed with no logo, else the empty card.
     /// </summary>
-    public static DetailSection Episodes(IReadOnlyList<RustSeasonTab> tabs, IReadOnlyList<(int Season, EpisodeCard Episode)> episodes,
-        int selected, int? remember, ItemDetail series, bool showTitleArt, EpisodeImagePreference images)
+    public static DetailSection Episodes(IReadOnlyList<RustSeasonTab> tabs, IReadOnlyList<(int Season, EpisodeReference Episode)> episodes,
+        int selected, int? remember, SeriesArtReference series, bool showTitleArt, EpisodeImagePreference images)
     {
         var arts = episodes.Select(entry => RailArtwork(entry.Episode, series, showTitleArt, images)).ToList();
         var cards = episodes.Zip(arts, (entry, art) =>
         {
-            var episode = entry.Episode;
+            var episode = entry.Episode.Card;
             var caption = episode.EpisodeNumber > 0
                 ? $"{episode.EpisodeNumber}{(episode.LastEpisodeNumber > episode.EpisodeNumber ? $"\u2013{episode.LastEpisodeNumber}" : "")}  {episode.Title}"
                 : episode.Caption;
@@ -199,7 +199,7 @@ internal static class RustDetailItemsReference
                 { Kind: ArtKind.Still } still => still.Url,
                 { Kind: ArtKind.Logo or ArtKind.BlurredWide } => null,
                 // Title art on but no logo: the series' wide art as before; title art off without wide art: empty.
-                null when showTitleArt => series.EpisodeRailBackdropUrl,
+                null when showTitleArt => series.Backdrop,
                 _ => null,
             };
             return new RustGridItem(episode.ContentId, caption, caption, picture?.ToString(), episode.Progress, episode.Played, null,
@@ -216,20 +216,21 @@ internal static class RustDetailItemsReference
     }
 
     /// <summary>EpisodeCard.RailArtwork: what an episode's card shows (ui-components "Wide card art").</summary>
-    private static CardArt? RailArtwork(EpisodeCard episode, ItemDetail series, bool showTitleArt, EpisodeImagePreference preference)
+    private static CardArt? RailArtwork(EpisodeReference episode, SeriesArtReference series, bool showTitleArt,
+        EpisodeImagePreference preference)
     {
         // Android EpisodeSpoilers.isUnwatched treats positive position or an explicit in-progress flag as started.
-        bool started = episode.Played || episode.IsInProgress || (episode.PositionSeconds ?? episode.Progress) > 0;
-        if (episode.StillUrl is { } still && (preference != EpisodeImagePreference.HideUnwatched || started))
+        bool started = episode.Card.Played || episode.IsInProgress || (episode.PositionSeconds ?? episode.Card.Progress) > 0;
+        if (episode.Card.StillUrl is { } still && (preference != EpisodeImagePreference.HideUnwatched || started))
             return new(still, ArtKind.Still);
         if (showTitleArt)
         {
-            return series.LogoUrl is { } logo
-                ? new(logo, ArtKind.Logo, series.SeriesPosterUrl, series.EpisodeRailBackdropUrl)
+            return series.Logo is { } logo
+                ? new(logo, ArtKind.Logo, series.Poster, series.Backdrop)
                 : null;
         }
         // Title art off (owner 12-12): step 2 without the logo, the wide art blurred and dimmed; none, the empty card.
-        return series.EpisodeRailBackdropUrl is { } wide
+        return series.Backdrop is { } wide
             ? new(wide, ArtKind.BlurredWide, null, wide)
             : null;
     }

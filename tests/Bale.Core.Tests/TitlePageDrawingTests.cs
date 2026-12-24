@@ -86,7 +86,7 @@ public sealed class TitlePageDrawingTests
         // What the viewer picked. How the picks go on from there is compared in TitleChoiceDifferentialTests.
         private readonly Original.ReferencePageChoice _choice = new();
         // An episode or a season, until its series is here.
-        private ItemDetail? _leaf;
+        private (ItemDetail Title, SeriesArtReference Art)? _leaf;
         private TitleDrawingReference? _today;
 
         /// <summary>The kinds of pages drawn so far.</summary>
@@ -147,9 +147,10 @@ public sealed class TitlePageDrawingTests
             {
                 case "title" or "episode":
                     // Today's page finds the files that the generated client read.
-                    var title = TitleFilesReference.Of(await TitleLoaderReference.Of(client).LoadAsync(id)).On(await feed.LoadAsync(id));
+                    var (read, art) = await TitleLoaderReference.Of(client).PageAsync(id);
+                    var title = TitleFilesReference.Of(read).On(await feed.LoadAsync(id));
                     if (part.What == "episode") Today.PlayDetailCame(id, title);
-                    else if (!TakeTitle(title))
+                    else if (!TakeTitle(title, art))
                     {
                         Tell(new TitlePageEvent.Failed(part.Ask, false, string.Empty));
                         break;
@@ -161,11 +162,11 @@ public sealed class TitlePageDrawingTests
                     Tell(new TitlePageEvent.Failed(part.Ask, false, string.Empty));
                     break;
                 case "seasons":
-                    Today.Open(await feed.SeasonsAsync(id));
+                    Today.Open(await TitleLoaderReference.Of(client).SeasonsAsync(id));
                     using (var seasons = await feed.SeasonsPageAsync(id, none)) Tell(answer, seasons);
                     break;
                 case "episodes":
-                    Today.EpisodesCame(part.Season!.Value, await feed.EpisodesAsync(id, part.Season.Value));
+                    Today.EpisodesCame(part.Season!.Value, await TitleLoaderReference.Of(client).EpisodesAsync(id, part.Season.Value));
                     using (var episodes = await feed.EpisodesPageAsync(id, part.Season.Value, none)) Tell(answer, episodes);
                     break;
                 case "similar":
@@ -180,8 +181,8 @@ public sealed class TitlePageDrawingTests
                 case "art":
                     Today.TitleArt = rng.Next(3) != 0;
                     Today.EpisodeImages = _random.Pick(Enum.GetValues<EpisodeImagePreference>());
-                    var art = new TitlePageArt(Today.TitleArt, PageSectionsOptions.EpisodeImagesName(Today.EpisodeImages));
-                    Tell(answer with { Facts = JsonSerializer.SerializeToElement(art, TitlePageJson.Default.TitlePageArt) });
+                    var choices = new TitlePageArt(Today.TitleArt, PageSectionsOptions.EpisodeImagesName(Today.EpisodeImages));
+                    Tell(answer with { Facts = JsonSerializer.SerializeToElement(choices, TitlePageJson.Default.TitlePageArt) });
                     break;
                 default:
                     Assert.Fail($"{Path}: reads {part.What}");
@@ -190,21 +191,21 @@ public sealed class TitlePageDrawingTests
         }
 
         /// <summary>LoadAsync, with the series of an episode or a season. False when there is none to read.</summary>
-        private bool TakeTitle(ItemDetail title)
+        private bool TakeTitle(ItemDetail title, SeriesArtReference art)
         {
-            if (_leaf is not { SeriesEntry: { } entry } leaf)
+            if (_leaf is not ({ SeriesEntry: { } entry } leaf, var leafArt))
             {
-                if (title.SeriesEntry is null) _today = new(title);
-                else _leaf = title;
+                if (title.SeriesEntry is null) _today = new(title, art);
+                else _leaf = (title, art);
                 return true;
             }
             if (!title.IsSeries)
             {
-                _today = new(leaf);
+                _today = new(leaf, leafArt);
                 return false;
             }
             // New in Rust: the hero of a page that a season opened shows its episode too.
-            _today = new(title) { EpisodeId = entry.EpisodeId, EpisodeSeason = entry.SeasonNumber, SeriesOverview = false };
+            _today = new(title, art) { EpisodeId = entry.EpisodeId, EpisodeSeason = entry.SeasonNumber, SeriesOverview = false };
             if (leaf.Type == "episode") _today.PlayDetailIsHere(leaf);
             return true;
         }
@@ -217,7 +218,7 @@ public sealed class TitlePageDrawingTests
                 case 0 when Today.Seasons.Count > 1:
                     var picked = (Today.Shown + rng.Next(1, Today.Seasons.Count)) % Today.Seasons.Count;
                     Today.Select(picked, firstEpisode: true);
-                    Tell(new TitlePageEvent.Chosen(Today.Seasons[picked].Number));
+                    Tell(new TitlePageEvent.Chosen(Today.Seasons[picked].Choice.Number));
                     break;
                 case 1:
                     Today.Alert = _random.Pick(string.Empty, "Couldn't start playback.", " ");
@@ -240,8 +241,8 @@ public sealed class TitlePageDrawingTests
                     var run = Today.EpisodeRun();
                     var column = rng.Next(run.Count);
                     var (season, episode) = run[column];
-                    Today.Focus(episode.ContentId, season);
-                    Tell(new TitlePageEvent.Focus("episodes", episode.ContentId, column, rng.Next(3)));
+                    Today.Focus(episode.Card.ContentId, season);
+                    Tell(new TitlePageEvent.Focus("episodes", episode.Card.ContentId, column, rng.Next(3)));
                     break;
             }
             await AnswerAsync();
@@ -293,7 +294,7 @@ public sealed class TitlePageDrawingTests
             Assert.True(drawing.Remove("focus"), $"{Path}: no focus");
             if (drawing["sections"]!.AsArray() is [JsonObject first, ..] && first["tabs"] is JsonArray tabs)
             {
-                Assert.Equal(Today.Seasons.Select(season => season.Number), tabs.Select(tab => tab!["number"]!.GetValue<long>()));
+                Assert.Equal(Today.Seasons.Select(season => season.Choice.Number), tabs.Select(tab => tab!["number"]!.GetValue<long>()));
                 foreach (var tab in tabs) tab!.AsObject().Remove("number");
             }
             using var today = JsonDocument.Parse(expected);
@@ -323,7 +324,7 @@ public sealed class TitlePageDrawingTests
                 switch (row)
                 {
                     case "episodes":
-                        AssertSameRecord(Today.EpisodeRun().First(entry => entry.Episode.ContentId == id).Episode, card.Episode);
+                        AssertSameRecord(Today.EpisodeRun().First(entry => entry.Episode.Card.ContentId == id).Episode.Card, card.Episode);
                         break;
                     case "cast":
                         var member = Today.Detail.Cast.Where((member, index) => (member.PersonId ?? $"cast:{index}") == id).First();
@@ -348,7 +349,8 @@ public sealed class TitlePageDrawingTests
                 Assert.Null(_page.Card(row, "gone"));
             }
 
-            static void AssertSameRecord<T>(T expected, T? actual) => Assert.Equal(JsonSerializer.Serialize(expected), JsonSerializer.Serialize(actual));
+            static void AssertSameRecord<T>(T expected, T? actual) => Assert.Equal(JsonSerializer.Serialize(expected, GridFeedTests.ByAddress),
+                JsonSerializer.Serialize(actual, GridFeedTests.ByAddress));
         }
 
         /// <summary>What the page is asked between two drawings.</summary>

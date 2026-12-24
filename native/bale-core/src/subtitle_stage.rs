@@ -1,8 +1,7 @@
 //! Subtitle payload and font-bundle staging in native memory.
 //!
-//! Ported from `PlaybackSubtitleText` and `SubtitleFontBundle`
-//! (`src/Bale.Core/Playback/PlaybackSubtitles.cs`) and the subtitle fetch path of
-//! `PlaybackMedia` (`src/Bale.Core/Playback/PlaybackMedia.cs`).
+//! Ported from C#: the text and font rules live on in the tests (`SubtitleStagingReference.cs`), the fetch was
+//! `PlaybackMedia`'s (`src/Bale.Core/Playback/PlaybackMedia.cs`).
 //!
 //! Console limits (docs/gpu-tone-map.md, 3328 MiB unified CPU+GPU pool, 4 shared cores, idle CPU
 //! RAM copies 3.6-4x slower):
@@ -26,19 +25,18 @@ use std::time::{Duration, Instant};
 use crate::http::{Pool, Retried, call_with_retry};
 
 /// Far above any real script; a guard against a runaway response, not a tuning value.
-/// Mirrors `PlaybackSubtitleText.MaxBytes`.
 pub const MAX_TEXT_BYTES: usize = 16 * 1024 * 1024;
 
 /// Maximum PGS `.sup` window payload accepted (`PgsSubtitleRange.MaxBytes`).
 pub const MAX_PGS_BYTES: usize = 16 * 1024 * 1024;
 
-/// Maximum embedded fonts accepted from one font bundle (`SubtitleFontBundle.MaxFonts`).
+/// Maximum embedded fonts accepted from one font bundle, as the server's own cap.
 pub const MAX_FONTS: usize = 32;
 
-/// Maximum total decoded font bytes accepted from one bundle (`SubtitleFontBundle.MaxTotalBytes`).
+/// Maximum total decoded font bytes accepted from one bundle, as the server's own cap.
 pub const MAX_FONT_TOTAL_BYTES: usize = 32 * 1024 * 1024;
 
-/// 32 MiB as base64 plus names and JSON syntax (`SubtitleFontBundle.MaxResponseBytes`).
+/// 32 MiB as base64 plus names and JSON syntax.
 pub const MAX_FONT_RESPONSE_BYTES: usize = 46 * 1024 * 1024;
 
 /// Streaming read buffer size: fits in L2 cache so wire JSON bytes are touched once.
@@ -194,8 +192,8 @@ pub enum NormalizedText {
 }
 
 /// Normalizes subtitle text bytes to UTF-8: strips UTF-8's BOM and transcodes UTF-16 LE/BE,
-/// matching `PlaybackSubtitleText.ToUtf8` (.NET `Encoding.Unicode` / `Encoding.BigEndianUnicode`
-/// emit U+FFFD for unpaired surrogates and a trailing odd byte).
+/// as .NET's `Encoding.Unicode` and `Encoding.BigEndianUnicode` do, which emit U+FFFD for unpaired surrogates and a
+/// trailing odd byte.
 pub fn normalize_text(data: &[u8]) -> NormalizedText {
     if data.len() >= 3 && data[0] == 0xEF && data[1] == 0xBB && data[2] == 0xBF {
         return NormalizedText::Utf8Bom;
@@ -441,8 +439,7 @@ fn fetch_and_parse_fonts(
     parse_font_bundle_reader(reader, MAX_FONT_RESPONSE_BYTES, deadline, cancel)
 }
 
-/// Parses a font bundle from an in-memory JSON slice (used by `SubtitleFontBundle.Parse` and
-/// differential tests).
+/// Parses a font bundle from an in-memory JSON slice.
 pub fn parse_font_bundle(json: &[u8]) -> Result<Vec<StagedFont>, StageError> {
     parse_font_bundle_reader(json, usize::MAX, None, None)
 }
@@ -461,7 +458,7 @@ pub fn parse_font_bundle_reader<R: Read>(
 }
 
 // ---------------------------------------------------------------------------
-// Streaming JSON + base64 parser for SubtitleFontBundle
+// Streaming JSON + base64 parser for a font bundle
 // ---------------------------------------------------------------------------
 
 struct FontBundleStreamParser<'a, R: Read> {

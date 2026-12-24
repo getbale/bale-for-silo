@@ -44,6 +44,36 @@ fn a_series_opens_on_its_play_targets_season_and_never_on_specials_by_itself() {
 }
 
 #[test]
+fn a_seasons_tab_counts_what_is_left_of_a_started_one() {
+    let tab = |total: i64, watched: Option<i64>, left: Option<i64>, played: bool| {
+        let counts = json!({ "played": played, "watched_count": watched, "unplayed_count": left });
+        let season = json!({ "season_number": 1, "episode_count": total, "user_data": counts });
+        let tab = seasons_of(json!({ "items": [season] })).remove(0).tab;
+        assert_eq!(tab.name, "Season 1");
+        (tab.count, tab.accessible_count, tab.watched)
+    };
+    let whole = ("8 episodes".to_owned(), "8 episodes".to_owned(), 0.0);
+    for (total, watched, left, count, spoken, share) in [
+        (8, Some(2), Some(6), "6 left", "6 episodes left", 0.25),
+        (4, Some(3), Some(1), "1 left", "1 episode left", 0.75),
+        (1, Some(0), Some(1), "1 episode", "1 episode", 0.0),
+        (8, Some(2), None, "6 left", "6 episodes left", 0.25),
+        (0, Some(2), Some(1), "1 left", "1 episode left", 0.0),
+        (0, None, None, "0 episodes", "0 episodes", 0.0),
+    ] {
+        let expected = (count.to_owned(), spoken.to_owned(), share);
+        assert_eq!(tab(total, watched, left, false), expected);
+    }
+    for (watched, left) in [(Some(0), Some(8)), (Some(8), Some(0)), (None, None)] {
+        assert_eq!(tab(8, watched, left, false), whole);
+    }
+    // Seen is what the server says, whatever it counted.
+    for (watched, left) in [(Some(8), Some(0)), (Some(2), Some(6))] {
+        assert_eq!(tab(8, watched, left, true), whole);
+    }
+}
+
+#[test]
 fn a_row_plays_every_episode_of_its_file() {
     let rows = episodes_of(json!([{ "content_id": "e1" }, folded(), { "content_id": "" }]));
     assert!(rows[1].plays("e3") && rows[1].plays("e4") && !rows[1].plays("e1"));

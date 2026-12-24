@@ -9,6 +9,15 @@ using Microsoft.Kiota.Abstractions;
 
 namespace Bale.Core.Tests.Reference;
 
+/// <summary>A season with its tab, which only the page's drawing shows.</summary>
+internal sealed record SeasonReference(SeasonChoice Choice, RustSeasonTab Tab);
+
+/// <summary>An episode with what the choice of an episode and its card's art go by.</summary>
+internal sealed record EpisodeReference(EpisodeCard Card, bool IsInProgress, double? PositionSeconds);
+
+/// <summary>A series' art, for the cards of its episodes.</summary>
+internal sealed record SeriesArtReference(Uri? Logo, Uri? Poster, Uri? Backdrop);
+
 internal sealed partial class TitleLoaderReference(SiloApiClient api, BrowseFeed browse, int backdropWidth = 1920)
 {
     private const int LogoWidth = 650;
@@ -17,7 +26,11 @@ internal sealed partial class TitleLoaderReference(SiloApiClient api, BrowseFeed
 
     public static TitleLoaderReference Of(SiloClient client) => new(client.Api, client.Browse);
 
-    public async Task<ItemDetail> LoadAsync(string contentId, CancellationToken cancellationToken = default)
+    public async Task<ItemDetail> LoadAsync(string contentId, CancellationToken cancellationToken = default) =>
+        (await PageAsync(contentId, cancellationToken).ConfigureAwait(false)).Title;
+
+    /// <summary>The title, and its series' art, which only the drawing of its page needs.</summary>
+    public async Task<(ItemDetail Title, SeriesArtReference Art)> PageAsync(string contentId, CancellationToken cancellationToken = default)
     {
         var item = await api.Api.V2.Catalog.Items[contentId].GetAsync(config =>
         {
@@ -27,19 +40,22 @@ internal sealed partial class TitleLoaderReference(SiloApiClient api, BrowseFeed
             config.QueryParameters.StillWidth = StillWidth;
         }, cancellationToken).ConfigureAwait(false)
             ?? throw new InvalidOperationException($"The server returned no detail for {contentId}.");
-        return ToDetail(item);
+        var isSeries = item.Type == "series";
+        return (ToDetail(item), new(browse.Resolve(item.LogoUrl),
+            browse.Resolve(isSeries ? item.PosterUrl : item.SeriesPosterUrl),
+            browse.Resolve(isSeries ? item.BackdropUrl : item.SeriesBackdropUrl)));
     }
 
     /// <summary>
     /// A series' seasons in display order (CatalogModels.kt sortedForDisplay): Specials first as season
     /// zero, then numbered seasons ascending, matching the server, web and the other Silo clients.
     /// </summary>
-    public async Task<IReadOnlyList<SeasonChoice>> SeasonsAsync(string seriesId, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<SeasonReference>> SeasonsAsync(string seriesId, CancellationToken cancellationToken = default)
     {
         var seasons = await api.Api.V2.Catalog.Series[seriesId].Seasons.GetAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
         return (seasons?.Items ?? [])
             .Where(season => season.SeasonNumber is not null)
-            .Select(season => new SeasonChoice(
+            .Select(season => new SeasonReference(new SeasonChoice(
                 season.SeasonNumber!.Value,
                 season.SeasonNumber == 0 ? "Specials" : $"Season {season.SeasonNumber}",
                 season.EpisodeCount ?? 0)
@@ -47,22 +63,22 @@ internal sealed partial class TitleLoaderReference(SiloApiClient api, BrowseFeed
                 ContentId = season.ContentId ?? string.Empty,
                 Played = season.UserData?.Played == true,
                 IsSpecials = season.IsSpecials == true || season.SeasonNumber == 0,
-                Tab = SeasonTabPresentation.For(season.SeasonNumber == 0 ? "Specials" : $"Season {season.SeasonNumber}", season),
-            })
-            .OrderByDescending(season => season.IsSpecials)
-            .ThenBy(season => season.Number)
-            .ThenBy(season => season.Title, StringComparer.Ordinal)
-            .ThenBy(season => season.ContentId, StringComparer.Ordinal)
+            }, SeasonTabPresentation.For(season.SeasonNumber == 0 ? "Specials" : $"Season {season.SeasonNumber}", season)))
+            .OrderByDescending(season => season.Choice.IsSpecials)
+            .ThenBy(season => season.Choice.Number)
+            .ThenBy(season => season.Choice.Title, StringComparer.Ordinal)
+            .ThenBy(season => season.Choice.ContentId, StringComparer.Ordinal)
             .ToList();
     }
 
-    public async Task<IReadOnlyList<EpisodeCard>> EpisodesAsync(string seriesId, long seasonNumber, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<EpisodeReference>> EpisodesAsync(string seriesId, long seasonNumber, CancellationToken cancellationToken = default)
     {
         var episodes = await api.Api.V2.Catalog.Series[seriesId].Seasons[seasonNumber].Episodes.GetAsync(config =>
         {
             config.QueryParameters.StillWidth = StillWidth;
         }, cancellationToken).ConfigureAwait(false);
-        return (episodes?.Items ?? []).Select(episode => ToEpisode(episode, seasonNumber)).ToList();
+        return (episodes?.Items ?? []).Select(episode => new EpisodeReference(ToEpisode(episode, seasonNumber),
+            episode.UserData?.IsInProgress == true, episode.UserData?.PositionSeconds)).ToList();
     }
 
     private EpisodeCard ToEpisode(Episode episode, long seasonNumber)
@@ -87,8 +103,6 @@ internal sealed partial class TitleLoaderReference(SiloApiClient api, BrowseFeed
         {
             DurationSeconds = data?.DurationSeconds,
             ResumeSeconds = ResumePosition(data?.PositionSeconds, data?.DurationSeconds),
-            IsInProgress = data?.IsInProgress == true,
-            PositionSeconds = data?.PositionSeconds,
             EpisodeNumberEnd = episode.EpisodeNumberEnd is { } end && end > number ? end : null,
             SpannedEpisodes = (episode.SpannedEpisodes ?? [])
                 .Where(spanned => !string.IsNullOrWhiteSpace(spanned.ContentId))
@@ -138,8 +152,6 @@ internal sealed partial class TitleLoaderReference(SiloApiClient api, BrowseFeed
                 item.UserState?.Played == true),
             Ratings(item))
         {
-            SeriesPosterUrl = browse.Resolve(isSeries ? item.PosterUrl : item.SeriesPosterUrl),
-            EpisodeRailBackdropUrl = browse.Resolve(isSeries ? item.BackdropUrl : item.SeriesBackdropUrl),
             DurationSeconds = item.DurationSeconds ?? item.UserData?.DurationSeconds,
             Genres = (item.Genres ?? []).Where(genre => !string.IsNullOrWhiteSpace(genre)).ToList(),
             CompactEpisodeFacts = isEpisode

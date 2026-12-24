@@ -12,7 +12,7 @@ namespace Bale.Core.Tests;
 public sealed partial class GridFeedTests
 {
     private static readonly DateOnly Today = new(2026, 12, 22);
-    private static readonly JsonSerializerOptions ByAddress = new() { Converters = { new AddressConverter() } };
+    internal static readonly JsonSerializerOptions ByAddress = new() { Converters = { new AddressConverter() } };
 
     /// <summary>Writes what an address is requested as, not the text it was made from.</summary>
     private sealed class AddressConverter : JsonConverter<Uri>

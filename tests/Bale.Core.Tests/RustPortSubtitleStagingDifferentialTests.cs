@@ -67,7 +67,7 @@ public sealed class RustPortSubtitleStagingDifferentialTests(ITestOutputHelper o
             Buffer.BlockCopy(body, 0, input, prefix.Length, body.Length);
 
             var expected = PlaybackSubtitleTextReference.ToUtf8(input);
-            var actual = PlaybackSubtitleText.ToUtf8(input);
+            var actual = SubtitleStagingCalls.ToUtf8(input);
             Assert.Equal(expected, actual);
             if (ReferenceEquals(expected, input)) Assert.Same(input, actual);
         }
@@ -89,7 +89,7 @@ public sealed class RustPortSubtitleStagingDifferentialTests(ITestOutputHelper o
 
             IReadOnlyList<SubtitleFont>? actual = null;
             Exception? actualEx = null;
-            try { actual = SubtitleFontBundle.Parse(bytes); }
+            try { actual = SubtitleStagingCalls.ParseFonts(bytes); }
             catch (Exception ex) { actualEx = ex; }
 
             if (expectedEx is not null)
@@ -207,7 +207,7 @@ public sealed class RustPortSubtitleStagingDifferentialTests(ITestOutputHelper o
         Assert.Null(fontFailure);
         Assert.Equal("[Script Info]\nTitle: Test\n", ReadStagedText(staged));
         Assert.Equal(1, staged.FontCount);
-        var (name, data) = ReadStagedFont(staged, 0);
+        var (name, data) = SubtitleStagingCalls.Font(staged, 0);
         Assert.Equal("Test.ttf", name);
         Assert.Equal(fontPayload, data);
 
@@ -459,15 +459,6 @@ public sealed class RustPortSubtitleStagingDifferentialTests(ITestOutputHelper o
 
     private static unsafe string ReadStagedText(StagedSubtitle staged) =>
         staged.WithText((ptr, len) => Encoding.UTF8.GetString(ptr, checked((int)len)));
-
-    private static unsafe (string Name, byte[] Data) ReadStagedFont(StagedSubtitle staged, int index) =>
-        staged.WithFont(index, (namePtr, nameLen, dataPtr, dataLen) =>
-        {
-            var name = nameLen == 0 ? string.Empty : Encoding.UTF8.GetString(namePtr, checked((int)nameLen));
-            var data = new byte[checked((int)dataLen)];
-            if (data.Length > 0) new ReadOnlySpan<byte>(dataPtr, data.Length).CopyTo(data);
-            return (name, data);
-        });
 
     private static SiloClient CreateClient(LoopbackSubtitleServer server)
     {

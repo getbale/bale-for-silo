@@ -1,8 +1,13 @@
 // The C# original, before the Rust port (docs/rust-port.md, "Page data"), for differential tests only.
 using Bale.Core.Api.Models;
-using Bale.Core.Detail;
 
 namespace Bale.Core.Tests.Reference;
+
+/// <summary>
+/// A season tab: its name, the count shown while focused, a started season's watched share, and the count as Narrator
+/// says it ("4 episodes left").
+/// </summary>
+internal sealed record RustSeasonTab(string Name, string Count, double Watched, string AccessibleCount);
 
 /// <summary>Count and progress shown by the season tab, using the rollup already in the season list.</summary>
 internal static class SeasonTabPresentation

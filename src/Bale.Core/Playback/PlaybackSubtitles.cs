@@ -94,21 +94,6 @@ public static class PlaybackSubtitleResolver
         }, BaleCoreJson.Default.NullableUInt32);
 }
 
-public static class PlaybackSubtitleText
-{
-    /// <summary>Far above any real script; a guard against a runaway response, not a tuning value.</summary>
-    public const int MaxBytes = 16 * 1024 * 1024;
-
-    /// <summary>
-    /// The overlay parses UTF-8. The server's conversions are UTF-8 already; a stored file served as is
-    /// (subrip_sidecar_v1) may still open with a byte-order mark, so strip UTF-8's and transcode UTF-16.
-    /// Delegates to Rust (<c>native/bale-core/src/subtitle_stage.rs</c>).
-    /// </summary>
-    public static byte[] ToUtf8(byte[] data) => BaleCoreSubtitleStage.ToUtf8(data);
-}
-
-public sealed record SubtitleFont(string Name, byte[] Data);
-
 /// <summary>Callback that borrows a native byte slice while the owning <see cref="StagedSubtitle"/> handle is pinned.</summary>
 public unsafe delegate TResult NativeSliceCallback<out TResult>(byte* data, nuint length);
 
@@ -281,22 +266,4 @@ public sealed class StagedPgsWindow : IDisposable
             if (held) handle.DangerousRelease();
         }
     }
-}
-
-/// <summary>
-/// GET /api/v2/stream/{session}/subtitles/{track}/fonts: {"items":[{"name","data"}]} or, from the frozen
-/// v1 shape, a bare array; data is base64. The server stops at 32 fonts / 32 MiB; the same caps apply
-/// here so a misbehaving response cannot exhaust the console's memory.
-/// Delegates to Rust (<c>native/bale-core/src/subtitle_stage.rs</c>).
-/// </summary>
-public static class SubtitleFontBundle
-{
-    public const int MaxFonts = 32;
-    public const int MaxTotalBytes = 32 * 1024 * 1024;
-    // 32 MiB as base64 plus names and JSON syntax.
-    public const int MaxResponseBytes = 46 * 1024 * 1024;
-
-    /// <summary>Entries with missing, empty or invalid data are skipped; malformed JSON throws.</summary>
-    public static IReadOnlyList<SubtitleFont> Parse(ReadOnlySpan<byte> json) =>
-        BaleCoreSubtitleStage.ParseFontBundle(json);
 }

@@ -45,10 +45,6 @@ public sealed record ItemDetail(
     [JsonInclude]
     internal IReadOnlyList<string> Genres { get; init; } = [];
 
-    public Uri? SeriesPosterUrl { get; init; }
-
-    public Uri? EpisodeRailBackdropUrl { get; init; }
-
     public bool IsSeries => Type == "series";
 
     public bool PlaysEpisodes => Type is "series" or "season";
@@ -135,15 +131,7 @@ public sealed record SeasonChoice(long Number, string Title, long EpisodeCount)
 
     /// <summary>Season.isSpecialsForDisplay: the server's is_specials flag or season zero.</summary>
     public bool IsSpecials { get; init; }
-
-    public RustSeasonTab Tab { get; init; } = new(string.Empty, string.Empty, 0, string.Empty);
 }
-
-/// <summary>
-/// A season tab: its name, the count shown while focused, a started season's watched share, and the count as Narrator
-/// says it ("4 episodes left").
-/// </summary>
-public sealed record RustSeasonTab(string Name, string Count, double Watched, string AccessibleCount);
 
 /// <summary>An episode in its season's list (TvDetailEpisodeRail).</summary>
 public sealed record EpisodeCard(
@@ -162,11 +150,6 @@ public sealed record EpisodeCard(
 
     public double? ResumeSeconds { get; init; }
     public double? DurationSeconds { get; init; }
-
-    public bool IsInProgress { get; init; }
-
-    [JsonInclude]
-    internal double? PositionSeconds { get; init; }
 
     /// <summary>The last episode this row's file plays (episode_number_end); null for a single episode.</summary>
     public long? EpisodeNumberEnd { get; init; }

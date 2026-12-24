@@ -48,10 +48,13 @@ public sealed partial class TitleFeedTests
     }
 
     private static Task<IReadOnlyList<SeasonChoice>?> SameSeasonsAsync(LoopbackApiServer server, SiloClient old, SiloClient client, string series) =>
-        SameCallAsync(server, old, client, c => TitleLoaderReference.Of(c).SeasonsAsync(series), c => c.Detail.SeasonsAsync(series));
+        SameCallAsync<IReadOnlyList<SeasonChoice>>(server, old, client,
+            async c => (await TitleLoaderReference.Of(c).SeasonsAsync(series)).Select(season => season.Choice).ToList(),
+            c => c.Detail.SeasonsAsync(series));
 
     private static Task<IReadOnlyList<EpisodeCard>?> SameEpisodesAsync(LoopbackApiServer server, SiloClient old, SiloClient client,
-        string series, long season) => SameCallAsync(server, old, client, c => TitleLoaderReference.Of(c).EpisodesAsync(series, season),
+        string series, long season) => SameCallAsync<IReadOnlyList<EpisodeCard>>(server, old, client,
+        async c => (await TitleLoaderReference.Of(c).EpisodesAsync(series, season)).Select(episode => episode.Card).ToList(),
         c => c.Detail.EpisodesAsync(series, season));
 
     [Theory]

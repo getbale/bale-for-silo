@@ -186,108 +186,6 @@ internal static unsafe class BaleCoreSubtitleStage
         return (result.Status, result.HttpStatus, handle);
     }
 
-    internal static StagedPgsWindow StageRawBytes(ReadOnlySpan<byte> data)
-    {
-        NativeSubtitleFetchResult result = default;
-        fixed (byte* dPtr = data)
-        {
-            bale_core_subtitle_stage_from_raw_bytes(dPtr, (nuint)data.Length, &result);
-        }
-        if (result.Status != StatusOk || result.Handle == 0)
-            throw ExceptionFor(result.Status, result.HttpStatus);
-        var handle = new SubtitleStageHandle();
-        Marshal.InitHandle(handle, result.Handle);
-        return new StagedPgsWindow(handle);
-    }
-
-    internal static byte[] ToUtf8(byte[] data)
-    {
-        if (data.Length == 0) return data;
-        NativeSubtitleFetchResult result = default;
-        fixed (byte* tPtr = data)
-        {
-            bale_core_subtitle_stage_from_bytes(tPtr, (nuint)data.Length, null, 0, &result);
-        }
-        if (result.Status != StatusOk || result.Handle == 0)
-            throw new InvalidOperationException("Native subtitle text normalization failed.");
-        using var handle = new SubtitleStageHandle();
-        Marshal.InitHandle(handle, result.Handle);
-        if (result.TextUnchanged != 0) return data;
-
-        NativeSubtitleSlice slice = default;
-        var held = false;
-        try
-        {
-            handle.DangerousAddRef(ref held);
-            if (bale_core_subtitle_stage_text(handle.DangerousGetHandle(), &slice) != StatusOk)
-                throw new InvalidOperationException("Native subtitle text read failed.");
-            var output = new byte[checked((int)slice.Len)];
-            if (output.Length > 0) new ReadOnlySpan<byte>(slice.Ptr, output.Length).CopyTo(output);
-            return output;
-        }
-        finally
-        {
-            if (held) handle.DangerousRelease();
-        }
-    }
-
-    internal static IReadOnlyList<SubtitleFont> ParseFontBundle(ReadOnlySpan<byte> json)
-    {
-        NativeSubtitleFetchResult result = default;
-        fixed (byte* fPtr = json)
-        {
-            bale_core_subtitle_stage_from_bytes(null, 0, fPtr, (nuint)json.Length, &result);
-        }
-        if (result.Status == StatusInvalidJson)
-            throw new InvalidDataException("The subtitle font bundle is not valid JSON.");
-        if (result.Status == StatusTooLarge)
-            throw new InvalidDataException("The subtitle response is too large.");
-        if (result.Status != StatusOk || result.Handle == 0)
-            throw new InvalidDataException("The subtitle font bundle is not valid JSON.");
-
-        using var handle = new SubtitleStageHandle();
-        Marshal.InitHandle(handle, result.Handle);
-        var held = false;
-        try
-        {
-            handle.DangerousAddRef(ref held);
-            var ptr = handle.DangerousGetHandle();
-            var count = bale_core_subtitle_stage_font_count(ptr);
-            var fonts = new List<SubtitleFont>((int)count);
-            for (uint i = 0; i < count; i++)
-            {
-                NativeSubtitleFontSlice slice = default;
-                if (bale_core_subtitle_stage_font(ptr, i, &slice) != StatusOk) continue;
-                var name = slice.NameLen == 0
-                    ? string.Empty
-                    : Encoding.UTF8.GetString(slice.NamePtr, checked((int)slice.NameLen));
-                var bytes = new byte[checked((int)slice.DataLen)];
-                if (bytes.Length > 0) new ReadOnlySpan<byte>(slice.DataPtr, bytes.Length).CopyTo(bytes);
-                fonts.Add(new(name, bytes));
-            }
-            return fonts;
-        }
-        finally
-        {
-            if (held) handle.DangerousRelease();
-        }
-    }
-
-    internal static StagedSubtitle StageFromBytes(ReadOnlySpan<byte> text, ReadOnlySpan<byte> fontsJson)
-    {
-        NativeSubtitleFetchResult result = default;
-        fixed (byte* tPtr = text)
-        fixed (byte* fPtr = fontsJson)
-        {
-            bale_core_subtitle_stage_from_bytes(tPtr, (nuint)text.Length, fPtr, (nuint)fontsJson.Length, &result);
-        }
-        if (result.Status != StatusOk || result.Handle == 0)
-            throw ExceptionFor(result.Status, result.HttpStatus);
-        var handle = new SubtitleStageHandle();
-        Marshal.InitHandle(handle, result.Handle);
-        return new StagedSubtitle(handle);
-    }
-
     internal static Exception ExceptionFor(uint status, ushort httpStatus) => status switch
     {
         StatusCancelled => new OperationCanceledException(),
@@ -354,20 +252,6 @@ internal static unsafe class BaleCoreSubtitleStage
         nuint maxBytes,
         uint timeoutMs,
         nint cancel,
-        NativeSubtitleFetchResult* outResult);
-
-    [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-    private static extern uint bale_core_subtitle_stage_from_bytes(
-        byte* text,
-        nuint textLen,
-        byte* fontsJson,
-        nuint fontsJsonLen,
-        NativeSubtitleFetchResult* outResult);
-
-    [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-    private static extern uint bale_core_subtitle_stage_from_raw_bytes(
-        byte* data,
-        nuint dataLen,
         NativeSubtitleFetchResult* outResult);
 
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]

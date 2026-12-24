@@ -279,48 +279,6 @@ pub unsafe extern "C" fn bale_core_subtitle_stage_fetch_binary(
     res.status
 }
 
-/// Stages raw binary bytes into a `StagedSubtitle` handle with no BOM stripping or text conversion.
-///
-/// # Safety
-/// `data` must point to `data_len` readable bytes unless `data_len == 0`; `out_result` is writable.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_core_subtitle_stage_from_raw_bytes(
-    data: *const u8,
-    data_len: usize,
-    out_result: *mut SubtitleFetchResult,
-) -> u32 {
-    if out_result.is_null() {
-        return StageStatus::InvalidArg as u32;
-    }
-    // SAFETY: caller guarantees a readable slice.
-    let Some(data) = (unsafe { bytes(data, data_len) }) else {
-        let res = SubtitleFetchResult::error(StageError::new(StageStatus::InvalidArg));
-        // SAFETY: `out_result` was checked non-null just above; the caller guarantees it is writable (# Safety).
-        unsafe { *out_result = res };
-        return res.status;
-    };
-
-    let res = match catch_unwind(AssertUnwindSafe(|| {
-        StagedSubtitle::new(data.to_vec(), 0, Vec::new())
-    })) {
-        Ok(staged) => SubtitleFetchResult {
-            handle: Box::into_raw(Box::new(staged)),
-            status: StageStatus::Ok as u32,
-            font_status: StageStatus::Ok as u32,
-            http_status: 0,
-            font_http_status: 0,
-            text_unchanged: 1,
-            _pad0: 0,
-            _pad1: 0,
-            _pad2: 0,
-        },
-        Err(_) => SubtitleFetchResult::error(StageError::new(StageStatus::InvalidArg)),
-    };
-    // SAFETY: checked non-null.
-    unsafe { *out_result = res };
-    res.status
-}
-
 /// Stages in-memory subtitle text and/or font-bundle JSON into a `StagedSubtitle` handle.
 /// Either slice may be empty (`len == 0`). When `fonts_json_len > 0` and the JSON is malformed,
 /// returns `StageStatus::InvalidJson` with a null handle.
@@ -558,55 +516,5 @@ mod tests {
 
         // SAFETY: test: the handle came from a successful stage call above and is destroyed once.
         unsafe { bale_core_subtitle_stage_destroy(res.handle) };
-    }
-
-    #[test]
-    fn from_raw_bytes_preserves_binary_bom_and_empty_slices() {
-        let raw = [0xFFu8, 0xFE, 0x00, 0x01, 0xEF, 0xBB, 0xBF];
-        let mut res = SubtitleFetchResult::error(StageError::new(StageStatus::InvalidArg));
-        let status =
-            // SAFETY: test: arguments are a live stage handle (or null with length 0) and out-pointers to locals that
-            // outlive the call.
-            unsafe { bale_core_subtitle_stage_from_raw_bytes(raw.as_ptr(), raw.len(), &mut res) };
-        assert_eq!(status, StageStatus::Ok as u32);
-        assert_eq!(res.text_unchanged, 1);
-        assert!(!res.handle.is_null());
-
-        let mut slice = SubtitleSlice {
-            ptr: ptr::null(),
-            len: 0,
-        };
-        assert_eq!(
-            // SAFETY: test: arguments are a live stage handle (or null with length 0) and out-pointers to locals that
-            // outlive the call.
-            unsafe { bale_core_subtitle_stage_text(res.handle, &mut slice) },
-            StageStatus::Ok as u32
-        );
-        assert_eq!(
-            // SAFETY: test: `slice` was just filled by a successful stage call and points into the stage, which stays
-            // alive until its destroy call below.
-            unsafe { std::slice::from_raw_parts(slice.ptr, slice.len) },
-            &raw
-        );
-        // SAFETY: test: the handle came from a successful stage call above and is destroyed once.
-        unsafe { bale_core_subtitle_stage_destroy(res.handle) };
-
-        let mut empty_res = SubtitleFetchResult::error(StageError::new(StageStatus::InvalidArg));
-        assert_eq!(
-            // SAFETY: test: arguments are a live stage handle (or null with length 0) and out-pointers to locals that
-            // outlive the call.
-            unsafe { bale_core_subtitle_stage_from_raw_bytes(ptr::null(), 0, &mut empty_res) },
-            StageStatus::Ok as u32
-        );
-        assert!(!empty_res.handle.is_null());
-        assert_eq!(
-            // SAFETY: test: arguments are a live stage handle (or null with length 0) and out-pointers to locals that
-            // outlive the call.
-            unsafe { bale_core_subtitle_stage_text(empty_res.handle, &mut slice) },
-            StageStatus::Ok as u32
-        );
-        assert_eq!(slice.len, 0);
-        // SAFETY: test: the handle came from a successful stage call above and is destroyed once.
-        unsafe { bale_core_subtitle_stage_destroy(empty_res.handle) };
     }
 }

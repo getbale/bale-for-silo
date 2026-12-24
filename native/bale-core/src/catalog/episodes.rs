@@ -13,7 +13,7 @@ use super::wire::{self, Date};
 use crate::artwork_settings::EpisodeImages;
 use crate::dotnet::{is_blank, ordinal_cmp};
 
-/// Serializes as C# reads it (`SeasonChoice`).
+/// Serializes as C# reads it (`SeasonChoice`), without the tab, which only the page's drawing shows.
 #[derive(Clone, Debug, Serialize)]
 pub struct Season {
     pub number: i64,
@@ -22,10 +22,11 @@ pub struct Season {
     pub content_id: String,
     pub played: bool,
     pub is_specials: bool,
+    #[serde(skip)]
     pub tab: Tab,
 }
 
-/// The season's tab over its episodes (`RustSeasonTab`).
+/// The season's tab over its episodes.
 #[derive(Clone, Debug, Serialize)]
 pub struct Tab {
     pub name: String,
@@ -115,7 +116,7 @@ pub fn opening_season<'a>(
         .or_else(|| seasons.clone().next().map(|_| 0))
 }
 
-/// Serializes as C# reads it (`EpisodeCard`).
+/// Serializes as C# reads it (`EpisodeCard`), without what only the choice of an episode and its art goes by.
 #[derive(Clone, Debug, Serialize)]
 pub struct Episode {
     pub content_id: String,
@@ -134,9 +135,11 @@ pub struct Episode {
     /// The watched share.
     pub progress: Option<f64>,
     pub played: bool,
+    #[serde(skip)]
     pub is_in_progress: bool,
     /// Where Play resumes.
     pub resume_seconds: Option<f64>,
+    #[serde(skip)]
     pub position_seconds: Option<f64>,
     pub duration_seconds: Option<f64>,
 }
