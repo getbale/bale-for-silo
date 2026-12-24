@@ -342,15 +342,14 @@ impl ToneMapGpu {
 
     /// `BaleToneMapPeakInfo.flags` of this stage.
     fn peak_flags(&self) -> u32 {
-        (if self.options.fixed_peak {
-            peak::FLAG_FIXED_PEAK
-        } else {
-            0
-        }) | (if self.blocks_failed {
-            peak::FLAG_BLOCKS_FAILED
-        } else {
-            0
-        })
+        [
+            (self.options.fixed_peak, peak::FLAG_FIXED_PEAK),
+            (self.blocks_failed, peak::FLAG_BLOCKS_FAILED),
+            (self.drew_with_compute, peak::FLAG_BLOCKS),
+        ]
+        .into_iter()
+        .filter(|(on, _)| *on)
+        .fold(0, |flags, (_, bit)| flags | bit)
     }
 
     /// Reports this stage's peak when it changes (the first PQ or HLG frame, or new metadata), for

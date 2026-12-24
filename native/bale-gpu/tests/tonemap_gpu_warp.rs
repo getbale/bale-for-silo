@@ -1430,7 +1430,7 @@ fn peak_follows_the_metadata(pass: Pass) {
             (info.max_cll, info.mastering_max_nits),
             (f.max_cll, f.mastering_max_nits)
         );
-        assert_eq!(info.flags, 0);
+        assert_eq!(info.flags, u32::from(pass == Pass::Compute) << 2);
     }
     // NV12 output takes the same peak.
     let bright = meta(4000, 4000.0);
@@ -1456,7 +1456,11 @@ fn peak_follows_the_metadata(pass: Pass) {
     );
     matches(&actual, &plain, "fixedpeak against no metadata");
     let info = read();
-    assert_eq!((info.source, info.peak_nits, info.flags), (1, 1000.0, 1));
+    let flags = 1 | u32::from(pass == Pass::Compute) << 2;
+    assert_eq!(
+        (info.source, info.peak_nits, info.flags),
+        (1, 1000.0, flags)
+    );
     // Another stage takes over the report; this one's later changes no longer show.
     let newer = warp.create(&c);
     // SAFETY: test: the Handle owns a live stage from bale_tonemap_create, no apply is in flight, and the reference

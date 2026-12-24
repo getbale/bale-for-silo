@@ -73,6 +73,11 @@ public sealed class DebugToneMapPeakTests
             var hlg = new DebugToneMapPeak.Info { Stage = 1, Changes = 1, Source = 1, PeakNits = 1000.5f, Transfer = 18, Flags = 1 };
             Assert.Equal("1000.5 nits from config (HLG · MaxCLL none · mastering none · config unset) · debug fixedpeak · stage 1",
                 DebugToneMapPeak.Describe(hlg));
+            // Bit 1: the compute pass failed and the pixel passes draw; bit 2: the compute pass draws.
+            hlg.Flags = 4;
+            Assert.EndsWith("config unset) · compute pass · stage 1", DebugToneMapPeak.Describe(hlg));
+            hlg.Flags = 2;
+            Assert.EndsWith("config unset) · compute pass FAILED · stage 1", DebugToneMapPeak.Describe(hlg));
         }
         finally { CultureInfo.CurrentCulture = previous; }
     }

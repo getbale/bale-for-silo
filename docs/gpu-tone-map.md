@@ -22,6 +22,7 @@ announced by bits instead. Absent export = NV12 output only.
 | 8 | `BALE_TONEMAP_INPUT_NV12` | NV12 input, read as `code << 2` (exactly the 10-bit code) |
 | 16 | `BALE_TONEMAP_SDR709` | BT.709 SDR frames (transfer 1/6/14/15, primaries/matrix 1): scale only |
 | 32 | `BALE_TONEMAP_OUTPUT_NV12_DITHERED` | NV12 output is ordered-dithered to 8 bits (below); P010 unchanged |
+| 128 | `BALE_TONEMAP_OUTPUT_UAV` | The stage is faster when the output texture also has `D3D11_BIND_UNORDERED_ACCESS` ("The compute pass" below); the bind stays optional |
 
 Apply picks the output depth from the output texture's format and the input depth from the input
 texture's format. The owner's rule is that processed video is always output in 10-bit, so the fork
@@ -64,9 +65,9 @@ default stage and a `bayerdither` one, Windows CI only).
 
 Owner (2026-11-26): Bale's stage writes the same 8-bit codes as rav1g's display pass, so that the rav1g
 route and Bale's routes vary less. R2 came in as the debug word `r2dither` so that its cost could be
-measured on the console first; the bench there found none ("Bayer against R2 on the console" below: R2 −
-Bayer on NV12, against the P010 control, about −0.03 ms on the 2:1 routes and about 0 at 1:1), and
-the owner made R2 the default the same day. `r2dither` is retired; `scripts/bale-debug.sh tonemap-debug
+measured on the console first; the stage's bench found none (Series X, Bale 0.1.795, three runs of 240 applies
+per arm: R2 − Bayer on NV12, against P010, which never dithers, about −0.03 ms on the 2:1 routes and about 0 at
+1:1), and the owner made R2 the default the same day. `r2dither` is retired; `scripts/bale-debug.sh tonemap-debug
 bayerdither` brings the Bayer threshold back from the next tone-map create (debug builds). Nothing else
 differs between the two: the same value `v` (`16 + 219 Y'` for luma, `128 + 224 C` for chroma, from the one
 fp32 encode after the tone map or downscale), the same `floor(v + t)` and clamps, and P010 stays plainly
@@ -281,6 +282,69 @@ the CPU reference (at most one code, in fewer than 1 % of the samples; about one
 may be two codes away) at 1:1, 2:1, 3:1 and 3:2, for PQ, HLG, SDR and `gammachroma`;
 `curve_factors_from_constants_are_the_curves` checks the constants on the CPU.
 
+### The compute pass (2026-12-24)
+
+rav1g's display pass does the same work on AV1 pictures in 1.18 ms for a 4K HDR10 frame on a 1080p display, where
+the two pixel passes above take 6 ms. `shaders/tonemap_blocks_cs.hlsl` (cs_5_0) is that pass ported to D3D11 and this
+stage's math. It draws a picture when all of this holds; every other picture takes the pixel passes, whose output
+didn't change by a bit:
+
+- the output texture has `D3D11_BIND_UNORDERED_ACCESS` (the wrapper asks for it when capability bit 128 is there),
+- it is exactly as large as the visible source, or half as large on both axes,
+- the curve is BT.2390 without desaturation, or the picture is SDR, and the SDR white leaves the curve's knee above
+  black (any white from 48 nits up does),
+- no debug word changes the math (`gammachroma`, `bilinearchroma`, `bayerdither`) or asks for the pixel passes
+  (`pixelstage`).
+
+Why it is faster, from the bench of the pixel passes (4K PQ to 1080p 6.0 ms; with four chroma reads a source pixel
+instead of sixteen 4.6 ms; SDR, which has no curve, 4.9 ms): most of the time went into reading the picture and into
+the loop over the pixels, not into PQ and the curve.
+
+- **A group of 256 threads makes a tile of 64x64 output pixels**, a thread four quads of 2x2 pixels, one below the
+  other. Luma is read four texels at a time (`Gather`). The Catmull-Rom window of the input chroma is filtered
+  across row by row and handed from quad to quad, so a quad reads only the row it adds: 6 reads for four source
+  pixels at 1:1 (68 before) and 16 for sixteen at 2:1 (272 before), plus the whole window for a column's first quad.
+- **PQ's EOTF and BT.2390's gain are tables** (`src/tonemap/tables.rs`): a cubic per interval, 4 KiB in all, made
+  in f64 when the source peak or the white changes and copied into each group's memory. They hold `cpu.rs`'s
+  functions to a millionth, finer than its own f32 powers.
+- **The gain goes into the footprint's sum**, and BT.2020 to BT.709, the late clip and the encode follow once per
+  output pixel.
+- **No intermediate.** An output chroma sample needs the column to its left, which is a neighbour thread's: it comes
+  through group memory, and for a tile's first column from an extra step of 32 threads. The intermediate of the
+  pixel passes (63.3 MiB at 4K) is made only when they first draw.
+- **Six builds** (PQ, SDR, HLG at 1:1 and 2:1) instead of branches; a stage creates the one its film needs. Group
+  memory is 11 KiB of the 32 KiB that feature level 11_0 allows (PQ; HLG 9, SDR 7). FXC counts about 480
+  instructions at 1:1 and 1,100 at 2:1 (PQ).
+
+GPU time per frame on the Series X (`tonemap-bench`, 2026-12-24, medians of 60 applies to NV12; P010 takes the same
+within 0.05 ms, and three runs agreed within 0.01 ms, 1080p SDR within 0.03):
+
+| | pixel passes | compute pass |
+|---|---|---|
+| 4K HDR10 on a 1080p display | 5.99 ms | 1.46 ms |
+| 4K HDR10 at 4K | 6.21 ms | 1.84 ms |
+| 1080p HDR10 at 1080p | 1.68 ms | 0.56 ms |
+| 4K HLG at 4K | 6.28 ms | 2.02 ms |
+| 4K SDR on a 1080p display | 4.88 ms | 1.13 ms |
+| 1080p SDR at 1080p | 1.43 ms | 0.50 ms |
+
+**How close.** Against `cpu.rs` on noise pictures, fewer than one NV12 code in a thousand is one apart (the pixel
+passes: three in a thousand, most of them in chroma, for the intermediate's half floats). On a 4K noise picture in P010
+every code is within one of what the same math gives in f64; `cpu.rs`, whose arithmetic is f32, is up to four
+codes off there and the pixel passes up to ten, where a colour outside BT.709 nearly cancels to zero in one channel.
+
+**When it fails.** The first picture of an output format and pass is tested as before ("Ownership and GPU work"),
+the compute pass on a pattern wider than one tile, from the film's own transfer, matrix and input depth. If its
+test, a view or a shader fails, the pixel passes draw from that picture on, for the rest of the stage, and the film
+doesn't notice; `BaleToneMapPeakInfo.flags` says which pass draws (bit 2) and whether the compute pass failed (bit
+1), and the Tone-map peak row of debug builds shows it.
+
+Tests (WARP, or DXVK on Linux): every existing comparison runs with both passes, and `compute_matches_the_reference_*`
+cover sizes from 2x2 up around the tiles' edges, textures larger than their picture, all sitings and ranges and a
+whole 4K picture; `a_failing_compute_pass_falls_back_to_the_pixel_passes`;
+`the_callers_compute_bindings_survive_both_guards`. The tables' accuracy is tested on the CPU for source peaks from
+100 to 10,000 nits and whites from 48 to 400.
+
 ## BT.709 SDR scale-only pass
 
 With `SDR709`, BT.709 SDR frames decode through a **sign-preserving** BT.1886 curve, skip the tone
@@ -294,11 +358,11 @@ BT.2020 SDR keeps its gamut conversion and clip.
 
 Create on the decode thread with the MF D3D11 device while holding its multithread protection.
 Serialize create/apply/destroy and keep textures unmapped and available for all queued work.
-Create retains the device. The first apply for an output format runs a PQ self-test to a 16×8 picture
-containing black, 100/203/1000/4000 nits and saturated source colours. It takes the film's own path (from a
+Create retains the device. The first apply for an output format and pass runs a self-test (PQ for the pixel
+passes, to a 16×8 picture; for the compute pass 72×16, in the film's transfer) containing black, 100/203/1000/4000 nits and saturated source colours. It takes the film's own path (from a
 32×16 source when the stage downscales, else 1:1, and only to the film's output format) and checks both input
 ranges and direct/copy input paths against the Rust reference, with a tolerance of three NV12 codes (twelve
-P010 codes). A mismatch returns `BALE_TONEMAP_E_SELFTEST` (`0x8004BA01`, FACILITY_ITF), before anything is
+P010 codes). A mismatch of the pixel passes returns `BALE_TONEMAP_E_SELFTEST` (`0x8004BA01`, FACILITY_ITF), before anything is
 drawn to the caller's output. A failing apply ends the stream as a failing create does, so Bale falls back the
 same way.
 
@@ -310,10 +374,11 @@ shaders while the app runs). Now a stage compiles its own two, 0.2 s in all.
 
 Apply takes the caller's immediate context and a P010 (or, with INPUT_NV12, NV12) array subresource,
 reads only the visible source extent, and writes a caller-owned, exactly output-sized NV12 or P010
-texture with RT|SRV binds. A
+texture with RT|SRV binds, better RT|SRV|UAV. A
 decoder array (with or without an SRV bind), or any input without an SRV bind, is copied with
 CopySubresourceRegion into a cached SRV texture of the same format; other SRV-bound inputs are read in
-place, array SRVs selecting the requested slice directly. Two ps_5_0 draws use D3D11.1 R8_UNORM/R8G8_UNORM (NV12) or R16_UNORM/R16G16_UNORM (P010)
+place, array SRVs selecting the requested slice directly. The compute pass is one cs_5_0 dispatch with R8_UINT/R8G8_UINT
+(NV12) or R16_UINT/R16G16_UINT (P010) plane UAVs. The two ps_5_0 draws of the pixel passes use D3D11.1 R8_UNORM/R8G8_UNORM (NV12) or R16_UNORM/R16G16_UNORM (P010)
 plane RTVs. All validation, allocations and view creation precede output writes. The context's
 pipeline state is restored. Apply does not flush or perform texture readback (with debug stage timing on, a
 measured apply requests two submissions through its event queries and never waits; see "Measure the stage's GPU
@@ -488,14 +553,15 @@ upscalers (Jinc, vendor Super Resolution); 1080p to 4K stays with the console's 
 - `scripts/bale-debug.sh tonemap-churn [N] [control]` runs bale_gpu's tone map alone N times on a
   fresh hardware device (create, five 4K applies, destroy; no MF or FFmpeg). It ran 40/40 on
   2026-11-17 and isolated the crash from bale_gpu.
-- `scripts/bale-debug.sh tonemap-debug [noselftest,nostate,gammachroma,fixedpeak,bilinearchroma,bayerdither]`
+- `scripts/bale-debug.sh tonemap-debug [noselftest,nostate,gammachroma,fixedpeak,bilinearchroma,bayerdither,pixelstage]`
   skips the self-test, replaces the private ID3DDeviceContextState swap with explicit save/restore
   of what the draw touches, (`gammachroma`) runs the pre-2026-11-22
   math: encoded chroma filter, left input siting, per-pixel clip (quality/cost A/B; the self-test checks
   that math), (`fixedpeak`) tone-maps PQ from the config peak (1000 nits) instead of the stream's MaxCLL /
   mastering metadata (the pre-2026-11-24 peak; the Tone-map peak row then says `debug fixedpeak`),
   (`bilinearchroma`) upsamples the input chroma bilinearly instead of with Catmull-Rom (the pre-2026-11-24
-  filter, quality/cost A/B), or (`bayerdither`, 2026-11-26) dithers NV12 output with the static 8x8 Bayer
+  filter, quality/cost A/B), (`pixelstage`, 2026-12-24) draws every picture with the two pixel passes and none with
+  the compute pass (cost A/B), or (`bayerdither`, 2026-11-26) dithers NV12 output with the static 8x8 Bayer
   threshold instead of rav1g's R2, the default since 2026-11-26 ("rav1g's R2 threshold" above; P010
   unchanged; the self-test checks the Bayer codes; rav1g's display pass has no Bayer, its NV12 stays R2).
   `r2dither`, the word that chose R2 before it became the default, and `nostaged` (each plane evaluating the
@@ -879,22 +945,11 @@ most recently created measured stage in the process: run one playback/probe at a
 windows. A mount whose initial snapshot is busy fails closed as unavailable rather than showing an
 older playback's results.
 
-### Bayer against R2 on the console (2026-11-26)
+### The stage's bench (2026-11-26, since 2026-12-24 pixel passes against compute pass)
 
-The difference to measure is small: rav1g gives its dither as about 0.03 ms at 1080p and 0.1 ms at 4K,
-and Bale's R2 threshold is no more arithmetic than its Bayer one (about 6 DXBC instructions a sample
-against 16). The playback total above cannot resolve it (an upper bound that queueing dominated at
-19 to 52 ms per frame in the 2026-11-24 console check), so the `stage-timing` build has a bench that reads
-real GPU time.
-
-**Result (2026-11-26, Series X, Bale 0.1.795, three runs of `tonemap-bench 240`, i.e. 240 timed applies
-per arm):** R2 − Bayer on NV12, minus the P010 control's R2 − Bayer (P010 never dithers, so that is the
-noise), was about −0.03 ms on the 2:1 routes (4K PQ → 1080p, 4K SDR → 1080p) and about 0 at 1:1
-(4K PQ, 1080p PQ). R2 costs nothing measurable, so the owner made it the stage's default that day ("rav1g's R2
-threshold" above). The bench still compares the two, Bayer through `bayerdither` and R2 as the default, with
-the same stages, arms and report, so later runs read like this one.
-
-**1. The bench** (`tonemap-bench`, debug packages; outside the player, with `gpu-timing off`):
+The playback total above is an upper bound that queueing dominates (19 to 52 ms per frame in the 2026-11-24 console
+check). For changes of a few ms or less the `stage-timing` build has a bench that reads real GPU time
+(`tonemap-bench`, debug packages; outside the player, with `gpu-timing off`):
 
 ```sh
 ./scripts/bale-debug.sh home                       # leave the player first (409 in the player)
@@ -907,48 +962,28 @@ the same stages, arms and report, so later runs read like this one.
 it does no video work) and times each apply with GPU timestamp queries, as the grain probe does
 (`docs/gpu-film-grain.md`, console results 2026-11-08). Timestamps crashed the console's driver only on
 Media Foundation's device, whose video decode/process command lists they also covered ("Event queries,
-not timestamps" above); this device has none. For each route that writes dithered NV12 on an 8-bit SDR
-display (4K PQ to 1080p, 4K PQ 1:1, 1080p PQ 1:1, 4K BT.709 SDR to 1080p; PQ from the self-test's
-saturated 2x2 blocks, SDR a ramp), it creates a Bayer stage (`bayerdither`) and an R2 stage (the default),
-both with the other `tonemap-debug` words as set, so `bilinearchroma` can be benched too (the
-bench sets the dither word itself), and applies the same frame in turn:
-NV12 Bayer and NV12 R2 interleaved apply by apply (drift hits both alike), then P010 Bayer and P010 R2 the
-same way (each stage's constants stay put within a phase), each apply flushed and waited for (the stage
-alone on the GPU). The input is shader-readable, so apply reads it in place: the times are the stage's
-passes, without the input copy of the decoder route. P010 never dithers, so its R2 - Bayer difference is
-the measurement's own noise. A header line, then two lines per route (the format):
+not timestamps" above); this device has none.
+
+For each route (4K PQ to 1080p, 4K PQ 1:1, 1080p PQ 1:1, 4K SDR to 1080p, 4K HLG 1:1, 1080p SDR 1:1; PQ and HLG from
+the self-test's saturated 2x2 blocks, SDR a ramp) it creates a stage with the word `pixelstage` and a default one,
+both with the other `tonemap-debug` words as set, and applies the same frame in turn: to NV12, both stages
+interleaved apply by apply (drift hits both alike), then to P010 the same way. Both outputs offer the compute pass.
+Each apply is flushed and waited for (the stage alone on the GPU). The input is shader-readable, so apply reads it
+in place: the times are the stage's passes, without the input copy of the decoder route. With a word that changes the
+math (`bilinearchroma` to bench the bilinear chroma filter, say) both arms draw with the pixel passes, and the
+report says so. A header line, then two lines per route:
 
 ```text
-  4K PQ -> 1080p (2:1): NV12 Bayer m.mmm ms (p95 p.ppp, min n.nnn); NV12 R2 ...; P010 Bayer ...; P010 R2 ...;
-    R2 - Bayer (medians): NV12 +d.ddd ms; P010 +d.ddd ms (no dither: the noise); 0 disjoint; w ms wall
+  4K PQ -> 1080p (2:1): NV12 pixel m.mmm ms (p95 p.ppp, min n.nnn); NV12 compute ...; P010 pixel ...; P010 compute ...;
+    compute - pixel (medians): NV12 -d.ddd ms; P010 -d.ddd ms; first apply pixel f ms, compute g ms; intermediate pixel 15.8 MiB, compute none; 0 disjoint; w ms wall
 ```
 
-The app logs each line (`debug: ...`). Read the NV12 difference against the P010 one and against a
-second run; a difference inside them is no difference. Take it in the idle state like every reading (no
-controller or keyboard input for 15+ s before; debug-server calls are not input), the same for every run.
-About 1000 applies at the default, a few seconds; at most about 100 MiB per route (the 4K P010 input,
-both outputs, two intermediates), released after each route.
+The first apply is the CPU time of a stage's first picture with its self-test. In the first run after the app's start it
+contains what the driver compiles, which a film's first picture waits for; later runs show it without.
 
-**2. In playback** (the same A/B through the real route, to confirm nothing else moves). The
-`stage-timing` build measures the stage whichever dither it runs (the R2 permutation is the same draws
-between the same two events), so the Stage GPU row and its `Bale stage gpu:` windows cover it unchanged.
-Use the route that writes dithered NV12: an HDR10 or HLG stream tone-mapped on an 8-bit SDR display, or
-SDR larger than the display; not AV1, whose 8-bit output comes from rav1g's display pass (always R2;
-`bayerdither` does not reach it). The open must log `player: stage 8-bit output requested`; with P010
-output the dither never runs.
+The app logs each line (`debug: ...`). A difference smaller than the one between two runs is no difference. Take it in
+the idle state like every reading (no controller or keyboard input for 15+ s before; debug-server calls are not
+input), the same for every run. About 1,500 applies at the default, a few seconds; at most about 125 MiB per
+route (the 4K P010 input, both outputs, the intermediate), released after each route.
 
-```sh
-./scripts/bale-debug.sh gpu-timing on
-./scripts/bale-debug.sh tonemap-debug bayerdither  # A: Bayer, from the next tone-map create
-./scripts/bale-debug.sh play <content-id> start=600
-# No controller/keyboard input for 15+ s, then read several windows at the same offset from the start:
-./scripts/bale-debug.sh stats | grep -E 'Stage GPU|Missed frames|Stalls'
-./scripts/bale-debug.sh tonemap-debug              # B: R2 (the default) again
-./scripts/bale-debug.sh play <content-id> start=600
-./scripts/bale-debug.sh stats | grep -E 'Stage GPU|Missed frames|Stalls'
-./scripts/bale-debug.sh gpu-timing off
-```
-
-Run A and B twice each, alternately (A B A B), on the same content, start position, display mode and idle
-offset, and compare the windows' total avg/max with their end resolution. Expect no visible difference in
-the upper bound; Missed frames and Stalls must stay equal.
+Until 2026-12-24 its two arms were the NV12 dithers, Bayer and R2; the result is in "rav1g's R2 threshold" above.

@@ -22,6 +22,9 @@ pub const FLAG_FIXED_PEAK: u32 = 1;
 /// pixel passes draw the film.
 #[cfg(windows)]
 pub const FLAG_BLOCKS_FAILED: u32 = 2;
+/// Bit 2: the compute pass draws the film.
+#[cfg(windows)]
+pub const FLAG_BLOCKS: u32 = 4;
 
 #[cfg(any(windows, feature = "debug-probes", test))]
 const EMPTY: BaleToneMapPeakInfo = BaleToneMapPeakInfo {

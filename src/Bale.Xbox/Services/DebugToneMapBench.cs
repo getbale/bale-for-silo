@@ -5,10 +5,10 @@ using System.Text;
 namespace Bale.Xbox.Services;
 
 /// <summary>
-/// bale_gpu's stage bench (debug builds, native feature stage-timing; 2026-11-26): the stage's GPU time per apply with
-/// the Bayer and with rav1g's R2 NV12 dither, from GPU timestamps on a private hardware device, at the display routes
-/// that write dithered NV12 (docs/gpu-tone-map.md "Bayer against R2 on the console"). Blocks for seconds: call it on
-/// the thread pool, outside the player, with gpu-timing off.
+/// bale_gpu's stage bench (debug builds, native feature stage-timing): the stage's GPU time per apply with its two pixel
+/// passes and with its compute pass, from GPU timestamps on a private hardware device, at the sizes films play in
+/// (docs/gpu-tone-map.md "The stage's bench"). Blocks for seconds: call it on the thread pool, outside the player,
+/// with gpu-timing off.
 /// </summary>
 internal static unsafe class DebugToneMapBench
 {

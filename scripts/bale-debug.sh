@@ -215,7 +215,7 @@
 #   scripts/bale-debug.sh memprobe cpu|d3d11|d3d12|mixed [step=100] [max=3400] [cpu=1000]
 #                                               idle-only memory limit probe; MiB, step/max 1-4096, step<=max; GPU max>=128 (includes timing pair); cpu 0-4096, mixed only
 #   scripts/bale-debug.sh tonemap-churn [N] [control]  bale_gpu-only tone map create/apply/destroy on fresh devices, N times (default 40); control skips the tone map
-#   scripts/bale-debug.sh tonemap-bench [N]   bale_gpu stage GPU time per apply (GPU timestamps, private device): Bayer vs R2 NV12 dither, with a P010 control, at the 8-bit-display routes; N timed applies per arm (1-240, default 60); not in the player, gpu-timing off
+#   scripts/bale-debug.sh tonemap-bench [N]   bale_gpu stage GPU time per apply (GPU timestamps, private device): the two pixel passes vs the compute pass, to NV12 and P010, at the sizes films play in; N timed applies per arm (1-240, default 60); not in the player, gpu-timing off
 # Connection previews use disposable fixtures: no network, passwords sent, vault or saved-list writes.
 #   scripts/bale-debug.sh show login            preview phone Login (no live ticket)
 #   scripts/bale-debug.sh show login expired    preview the session-expired Login notice

@@ -102,7 +102,7 @@ typedef struct BaleToneMapPeakInfo {
     float    mastering_max_nits; /* that frame's mastering display maximum; 0 = none */
     uint32_t transfer;           /* that frame's H.273 transfer: 16 PQ, 18 HLG */
     uint32_t flags;              /* bit 0: debug fixedpeak (config peak despite the metadata); bit 1: the compute
-                                    pass failed on this GPU, the pixel passes draw */
+                                    pass failed on this GPU, the pixel passes draw; bit 2: the compute pass draws */
 } BaleToneMapPeakInfo;
 /* Debug-package export (Cargo feature debug-probes), absent in production: resolve dynamically. */
 HRESULT bale_tonemap_peak_read(BaleToneMapPeakInfo* info);

@@ -113,7 +113,7 @@ pub struct BaleToneMapPeakInfo {
     /// That frame's H.273 transfer: 16 PQ, 18 HLG.
     pub transfer: u32,
     /// Bit 0: debug `fixedpeak` (the config peak despite the metadata). Bit 1: the compute pass failed on this
-    /// GPU, the pixel passes draw.
+    /// GPU, the pixel passes draw. Bit 2: the compute pass draws.
     pub flags: u32,
 }
 const _: () = {

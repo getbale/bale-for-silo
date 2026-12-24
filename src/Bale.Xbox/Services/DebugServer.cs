@@ -1091,7 +1091,7 @@ internal sealed partial class DebugServer
 
             case ("POST", "/tonemap-bench"):
                 {
-                    // bale_gpu-only stage GPU time per NV12 dither (Bayer, R2) on a private device (2026-11-26).
+                    // bale_gpu-only stage GPU time, pixel passes against compute pass, on a private device.
                     // Never during playback, and not with stage timing on: its event queries would time the bench too.
                     var framesText = query.GetValueOrDefault("frames") ?? "60";
                     if (query.Keys.Any(key => key is not "frames")

@@ -119,8 +119,11 @@ crash the console's driver; no per-pass parts). See
 **What the stage costs** (2026-12-23, Series X, GPU timestamps of `tonemap-bench`, HDR10 to 8 bits): 6.3 ms per 4K
 frame shown at 4K, 5.9 ms on a 1080p display, 1.7 ms per 1080p frame; before that day 26.9, 8.3 and 6.8 ms
 ([gpu-tone-map.md](gpu-tone-map.md#pass-structure-each-output-pixel-once-2026-11-22-at-every-size-since-2026-12-23)).
-4K is still over the ~2 ms share at 60 fps, on hardware-decoded video only (AV1 has rav1g's own display pass). A
-weaker console has less GPU for an app, so every further millisecond counts there.
+Since 2026-12-24 the stage's compute pass does the same in 1.8, 1.5 and 0.6 ms
+([gpu-tone-map.md](gpu-tone-map.md#the-compute-pass-2026-12-24)), within the ~2 ms share at 60 fps, and without the
+63 MiB intermediate at 4K; it runs once the wrapper offers it outputs it can write to. All of this is
+hardware-decoded and software-decoded video (AV1 has rav1g's own display pass). A weaker console has less GPU for
+an app, so every further millisecond counts there.
 
 Open (2026-11-22): output chroma mixed in linear light, input siting from the stream and one late clip
 ([gpu-tone-map.md](gpu-tone-map.md#closer-to-true-area-scaling-in-linear-light-2026-11-22-part-1)). No

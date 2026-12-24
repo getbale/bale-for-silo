@@ -71,7 +71,9 @@ internal sealed class DebugToneMapPeak(ulong? baselineStage)
         var mastering = info.MasteringMaxNits > 0 ? Nits(info.MasteringMaxNits) : "none";
         var config = info.ConfigPeakNits > 0 ? Nits(info.ConfigPeakNits) : "unset";
         var fixedPeak = (info.Flags & 1) != 0 ? " · debug fixedpeak" : string.Empty;
-        return $"{Nits(info.PeakNits)} nits from {source} ({transfer} · MaxCLL {maxCll} · mastering {mastering} · config {config}){fixedPeak} · stage {info.Stage.ToString(CultureInfo.InvariantCulture)}";
+        // The stage's pass (docs/gpu-tone-map.md "The compute pass"): nothing said is the two pixel passes.
+        var pass = (info.Flags & 2) != 0 ? " · compute pass FAILED" : (info.Flags & 4) != 0 ? " · compute pass" : string.Empty;
+        return $"{Nits(info.PeakNits)} nits from {source} ({transfer} · MaxCLL {maxCll} · mastering {mastering} · config {config}){fixedPeak}{pass} · stage {info.Stage.ToString(CultureInfo.InvariantCulture)}";
     }
 
     private static string Nits(float nits) => nits.ToString("0.###", CultureInfo.InvariantCulture);
