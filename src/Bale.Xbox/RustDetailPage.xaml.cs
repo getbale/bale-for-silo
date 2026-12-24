@@ -129,7 +129,7 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
         _ = DebugTimeReadAsync(client);
 #endif
         _page = _entry.Show(client, this);
-        _ = LoadAudioPolicyAsync(client, _life.Token);
+        _ = LoadAudioPolicyAsync(_page, client, _life.Token);
     }
 
     private void OnFirstSize(object sender, SizeChangedEventArgs e)

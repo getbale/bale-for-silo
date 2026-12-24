@@ -192,7 +192,7 @@ public sealed partial class TitleFeedTests
         {
             () => feed.LoadAsync("m", token), () => feed.SeasonsAsync("m", token), () => feed.EpisodesAsync("m", 1, token),
             () => feed.IsFavoriteAsync("m", token), () => feed.SetWatchlistAsync("m", true, token),
-            () => feed.SaveTrackChoiceAsync(Movie("m"), File, PlaybackSelectorKind.Audio, null, token),
+            () => feed.SaveTrackChoiceAsync("m", PlaybackSelectorKind.Audio, null, token),
         })
         {
             await Assert.ThrowsAnyAsync<OperationCanceledException>(call);

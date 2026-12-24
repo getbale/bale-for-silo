@@ -349,8 +349,8 @@ public sealed class PlaybackHeadStartTests
         Assert.Contains("await StartAttemptAsync();", Source("PlayerPage.SessionRenewal.cs"));
 
         // Whoever opens the player asks before it reads the title.
-        InOrder(Section(Source("RustDetailPage.Open.cs"), "private async Task PlayAsync(", "private PlaybackSelection LaunchSelection("),
-            "PlayerRequest.BeginStart(client)", "await page.ReadToPlayAsync(id);", "{ HeadStart = headStart };", "Frame.Navigate(typeof(PlayerPage), request);");
+        InOrder(Section(Source("RustDetailPage.Open.cs"), "private async Task PlayAsync(", "private async Task PlayTrailerAsync("),
+            "PlayerRequest.BeginStart(client)", "await page.LaunchAsync(id);", "{ HeadStart = headStart };", "Frame.Navigate(typeof(PlayerPage), request);");
         InOrder(Section(Source("RustDetailPage.Open.cs"), "case ExtraPlayback extra:", "case TrailerLink link:"),
             "PlayerRequest.BeginStart(client);", "await client.Detail.GetAsync(", "{ HeadStart = headStart }");
         InOrder(Source("Services/CardPlayback.cs"), "PlayerRequest.BeginStart(client);", "await client.Detail.GetAsync(target);", "{ HeadStart = headStart };");

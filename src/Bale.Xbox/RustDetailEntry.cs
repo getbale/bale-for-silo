@@ -1,5 +1,6 @@
 using Bale.Core;
 using Bale.Core.Detail;
+using Bale.Core.Native;
 using Bale.Core.Playback;
 using Bale.Xbox.Services;
 
@@ -25,23 +26,14 @@ internal sealed partial class RustDetailEntry(string contentId, string? kind = n
     /// <summary>The page was opened from the similar titles of the page below it.</summary>
     public bool IsSimilar { get; init; }
 
-    /// <summary>What the page shows; null before its title is here.</summary>
-    public TitlePageLine? Line => _page?.Line();
+    /// <summary>Null until the page is shown for the first time.</summary>
+    public TitlePage? Page => _page;
+
+    /// <summary>What the page is about; null before its title is here.</summary>
+    public TitlePageIds? Ids => _page?.Ids();
 
     /// <summary>The episode Play plays, or the one the page was opened with.</summary>
-    public string? Episode => Line?.Play ?? episode;
-
-    /// <summary>The viewer's picks in "…".</summary>
-    public PlaybackSelectionState Picks { get; } = new();
-
-    /// <summary>Counts the picks of a track: what the server says about an earlier one is of no interest any more.</summary>
-    public int TrackPicks { get; set; }
-
-    /// <summary>Keeps the details line's values while those of the next episode are still to come.</summary>
-    public PlaybackSummaryState Summary { get; } = new();
-
-    /// <summary>What Auto goes by; null until it is known.</summary>
-    public AutoTracks? Auto { get; set; }
+    public string? Episode => Ids?.Play ?? episode;
 
     /// <summary>
     /// What a title chosen among this page's similar ones does to the back stack: however long a chain of them gets, it adds
@@ -51,7 +43,7 @@ internal sealed partial class RustDetailEntry(string contentId, string? kind = n
     public SimilarTitle Choose(string similar, RustDetailEntry? below)
     {
         if (!IsSimilar) return SimilarTitle.OpensOnTop;
-        var start = below?.Line?.Title.ContentId ?? below?.ContentId;
+        var start = below?.Ids?.Title ?? below?.ContentId;
         return start == similar ? SimilarTitle.IsBelow : SimilarTitle.TakesThePlace;
     }
 
@@ -63,11 +55,11 @@ internal sealed partial class RustDetailEntry(string contentId, string? kind = n
     /// </summary>
     public void TakeReturn()
     {
-        var title = Line?.Title;
-        // The server has these now, or something newer picked in the player.
-        if (TrackChoiceReturn.Take(title is null ? contentId : PlaybackTrackChoices.OwnerId(title)) is { } saved)
-            Picks.ForgetTrackPicks(saved);
-        _played = SeriesReturn.Take(title?.ContentId ?? contentId);
+        var ids = Ids;
+        // The server has these now, or something newer picked in the player: the page's own picks of them are over.
+        if (TrackChoiceReturn.Take(ids?.Owner ?? contentId) is { } saved)
+            _page?.Tell(new TitlePageEvent.Saved(saved.Audio, saved.Subtitle));
+        _played = SeriesReturn.Take(ids?.Title ?? contentId);
     }
 
     /// <summary>The page is on screen: it opens, or is drawn as it was left.</summary>
@@ -91,6 +83,3 @@ internal enum SimilarTitle
     /// <summary>The chain started with it: its page is the one Back returns to.</summary>
     IsBelow,
 }
-
-/// <summary>What decides the tracks nobody picked: the viewer's settings, and what the console can play.</summary>
-internal sealed record AutoTracks(string? AudioLanguage, SubtitleAutoContext? Subtitles, ClientAudioCapabilities Audio);

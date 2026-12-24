@@ -166,12 +166,17 @@ impl TitlePage {
     }
 
     /// Puts the server's state in the place of the shown one, all of it in one drawing. `playing`: the episode whose own
-    /// title was asked for; Play may have another one by now.
+    /// title was asked for; Play may have another one by now. The tracks are only taken after a return: else those that the
+    /// viewer has chosen here may be newer.
     pub(super) fn take_state(&mut self, playing: Option<&str>, state: &TitleState) {
         self.outdated = None;
         let newer = std::mem::take(&mut self.writes.newer);
+        let are_files_old = std::mem::take(&mut self.are_files_old);
         if let Some(title) = self.title_mut() {
             title.take_watched(&state.title, &newer);
+            if are_files_old {
+                title.take_tracks(&state.title);
+            }
         }
         let own = self
             .own
@@ -179,7 +184,13 @@ impl TitlePage {
             .filter(|own| Some(own.id.as_str()) == playing);
         if let Some((own, read)) = own.zip(state.playing.as_ref()) {
             match own.title.get_mut() {
-                Some(title) => Arc::make_mut(title).take_watched(read, &[]),
+                Some(title) => {
+                    let title = Arc::make_mut(title);
+                    title.take_watched(read, &[]);
+                    if are_files_old {
+                        title.take_tracks(read);
+                    }
+                }
                 None => own.title = Part::Here(Arc::clone(read)),
             }
         }

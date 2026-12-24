@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 using Bale.Core.Detail;
 using Bale.Core.Playback;
@@ -33,6 +34,16 @@ internal sealed unsafe partial class BaleCorePage
 }
 
 internal sealed record PageTitleOptions(string Server);
+
+/// <summary>What a start sends (title_choice/chosen.rs <c>Launch</c>).</summary>
+/// <param name="AudioIndex">Null: the server plays the saved choice, else its own.</param>
+/// <param name="SubtitleIndex">-1: off. Null while nothing is known that Auto goes by.</param>
+/// <param name="StartsOver">The saved position belongs to another edition or part.</param>
+internal sealed record PlaybackLaunch(string? FileId, string? EditionId, int? AudioIndex, int? SubtitleIndex, bool StartsOver)
+{
+    [JsonIgnore]
+    public PlaybackSelection Selection => new(FileId, AudioIndex, SubtitleIndex, EditionId);
+}
 
 /// <summary>The file a start names, or why there is none.</summary>
 /// <param name="ManagesDynamicRange">The console tone-maps this file for the display (tone_map.rs <c>can_manage</c>).</param>

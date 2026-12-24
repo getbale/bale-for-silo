@@ -57,10 +57,22 @@ static SERIES: LazyLock<Title> = LazyLock::new(|| {
     )
 });
 
+/// The server names the same tracks whatever the viewer picks: which ones a page knows of is a matter of when it read them.
 static EPISODE: LazyLock<Title> = LazyLock::new(|| {
+    let file = |id: &str, edition: &str, height: &str| {
+        json!({ "file_id": id, "edition_key": edition, "resolution": height, "effective_audio_track_index": 1,
+            "audio_tracks": [{ "language": "eng", "codec": "eac3", "layout": "5.1" },
+                { "language": "jpn", "codec": "aac", "channels": 2 }],
+            "subtitle_tracks": [{ "language": "eng", "codec": "subrip" }, { "language": "jpn", "codec": "ass" }] })
+    };
+    let files = [
+        file("a", "", "2160p"),
+        file("b", "", "1080p"),
+        file("c", "extended", "1080p"),
+    ];
     title(
         &json!({ "type": "episode", "title": "Episode", "series_id": "s", "series_title": "Show",
-        "ratings": rated("episode") }),
+        "ratings": rated("episode"), "versions": files }),
     )
 });
 
@@ -200,7 +212,7 @@ impl Show {
         let id = read["id"].as_str().unwrap_or_default();
         let name = match what {
             // The page may have opened with this episode.
-            "title" | "episode" => format!("title {id}"),
+            "title" | "episode" | "tracks" => format!("title {id}"),
             "episodes" => format!("{what} {}", read["season"]),
             _ => what.to_owned(),
         };
@@ -208,7 +220,7 @@ impl Show {
             return None;
         }
         let page = match what {
-            "title" | "episode" => Page::Title(self.title(id)),
+            "title" | "episode" | "tracks" => Page::Title(self.title(id)),
             "seasons" => Page::Seasons(self.season_list()),
             "episodes" => Page::Episodes(self.episodes(read["season"].as_i64().unwrap())),
             "similar" | "collections" => {

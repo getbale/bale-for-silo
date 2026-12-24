@@ -116,7 +116,8 @@ public class PlayerTrackPreferenceWiringTests
         // the server now holds.
         InOrder(Read("RustDetailPage.cs.txt"), "protected override void OnNavigatedTo(", "_entry.TakeReturn();", "private void OnLoaded(",
             "_page = _entry.Show(client, this);");
-        InOrder(Read("xbox-src/RustDetailEntry.cs"), "public void TakeReturn()", "TrackChoiceReturn.Take(", "Picks.ForgetTrackPicks(saved);");
+        InOrder(Read("xbox-src/RustDetailEntry.cs"), "public void TakeReturn()", "TrackChoiceReturn.Take(",
+            "new TitlePageEvent.Saved(saved.Audio, saved.Subtitle)");
     }
 
     [Fact]

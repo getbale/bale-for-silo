@@ -2,19 +2,12 @@ using System.Text.Json;
 using Bale.Core.Api.Models;
 using Bale.Core.Native;
 using Bale.Core.Playback;
-using Microsoft.Kiota.Abstractions.Serialization;
 
 namespace Bale.Core.Detail;
 
 /// <summary>SeriesAudioChoice.kt / SeriesSubtitleChoice.kt: server choices use catalog signatures, not rendered labels.</summary>
 public static partial class PlaybackTrackChoices
 {
-    /// <summary>What the title page says when the server refused a choice.</summary>
-    public const string SaveFailedMessage = "Couldn't save that playback choice. Try again.";
-
-    /// <summary>What it says when the choice landed and reading the title's tracks again failed.</summary>
-    public const string RefreshFailedMessage = "Saved, but couldn't refresh playback choices. Try again.";
-
     public static string OwnerId(ItemDetail detail) => BaleCoreTracks.DetailOwnerId(detail);
 
     public static AudioPreferenceUpdate Audio(FileVersion version, int ordinal) =>
@@ -36,14 +29,10 @@ public sealed partial class DetailFeed
     /// Auto deletes the series/movie choice. Version/Edition selections never write track preferences.
     /// Serialize writes so rapid picks cannot leave an older choice on the server.
     /// </summary>
-    public async Task SaveTrackChoiceAsync(ItemDetail detail, FileVersion version, PlaybackSelectorKind kind,
-        int? trackIndex, CancellationToken cancellationToken = default)
-    {
-        if (kind is not (PlaybackSelectorKind.Audio or PlaybackSelectorKind.Subtitles) || detail.Type is not ("movie" or "episode")) return;
-        IParsable? choice = trackIndex is not { } index ? null
-            : kind == PlaybackSelectorKind.Audio ? PlaybackTrackChoices.Audio(version, index) : PlaybackTrackChoices.Subtitle(version, index);
-        await WriteTrackChoiceAsync(PlaybackTrackChoices.OwnerId(detail), kind, json => json.Server("body", choice), cancellationToken).ConfigureAwait(false);
-    }
+    /// <param name="ownerId">The movie or the series.</param>
+    /// <param name="body">What the server is sent; null takes the choice back.</param>
+    public Task SaveTrackChoiceAsync(string ownerId, PlaybackSelectorKind kind, JsonElement? body, CancellationToken cancellationToken = default) =>
+        WriteTrackChoiceAsync(ownerId, kind, body, cancellationToken);
 
     /// <summary>
     /// A track picked in the player, once a plan plays it (<see cref="PlayerTrackPreferences"/>;
@@ -54,7 +43,7 @@ public sealed partial class DetailFeed
     {
         ArgumentNullException.ThrowIfNull(write);
         var kind = write.Kind == PlayerTrackKind.Audio ? PlaybackSelectorKind.Audio : PlaybackSelectorKind.Subtitles;
-        return WriteTrackChoiceAsync(write.OwnerId, kind, json => json.Record("body", write.Body, BaleCoreJson.Default.JsonElement), cancellationToken);
+        return WriteTrackChoiceAsync(write.OwnerId, kind, write.Body, cancellationToken);
     }
 
     /// <summary>SeriesTrackChoiceWriter.kt LOAD_FLUSH_TIMEOUT_MS: how long a read waits for the writes on their way.</summary>
@@ -71,8 +60,7 @@ public sealed partial class DetailFeed
     }
 
     /// <summary>One track preference write, in the line every write takes; the detail cache it made stale goes with it.</summary>
-    /// <param name="writeBody">Writes the member <c>body</c>; a null one takes the choice back.</param>
-    private async Task WriteTrackChoiceAsync(string ownerId, PlaybackSelectorKind kind, Action<Utf8JsonWriter> writeBody, CancellationToken cancellationToken)
+    private async Task WriteTrackChoiceAsync(string ownerId, PlaybackSelectorKind kind, JsonElement? body, CancellationToken cancellationToken)
     {
         NoteChange();
         await _trackChoiceWrites.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -81,8 +69,10 @@ public sealed partial class DetailFeed
             await _native.RunAsync("title.track_choice", cancellationToken, json =>
             {
                 json.WriteString("owner_id", ownerId);
-                json.WriteString("kind", kind == PlaybackSelectorKind.Audio ? "audio" : "subtitles");
-                writeBody(json);
+                json.WriteString("kind", kind.Word());
+                json.WritePropertyName("body");
+                if (body is { } choice) choice.WriteTo(json);
+                else json.WriteNullValue();
             }).ConfigureAwait(false);
         }
         finally

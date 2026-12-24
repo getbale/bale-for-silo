@@ -49,6 +49,19 @@ public sealed class TitleFiles
             WriteDisplayMatch(writer);
         }, BaleCoreJson.Default.PlaybackSelectorOptionArray);
 
+    /// <summary>What a start of this title that no title page chose sends: Auto's file and tracks, as its page would.</summary>
+    /// <param name="auto">Null while that isn't known: the server chooses the tracks.</param>
+    /// <param name="fileId">The file to play. One that the title doesn't list leaves it to Auto.</param>
+    public PlaybackSelection Launch(AutoTracks? auto, string? fileId = null) => Ask("launch", writer =>
+    {
+        writer.WriteStartObject("viewer");
+        WriteDisplayMatch(writer);
+        if (auto is null) writer.WriteNull("auto");
+        else writer.Record("auto", auto, TitlePageJson.Default.AutoTracks);
+        writer.WriteEndObject();
+        writer.Text("file", fileId);
+    }, BaleCoreJson.Default.PlaybackLaunch).Selection;
+
     /// <summary>The file a start with these picks names on this console, or why there is none.</summary>
     internal TitleStartFile Start(PlaybackSelection picks, DeviceCapabilities device) => Ask("start", writer =>
     {

@@ -1,6 +1,5 @@
 #if DEBUG_SERVER
 using System.Globalization;
-using Bale.Core.Detail;
 using Bale.Core.Playback;
 
 namespace Bale.Xbox.Services;
@@ -32,15 +31,6 @@ internal sealed record DebugNavigationRequest(string ContentId, string? FileId, 
 
     // A redirected episode must still be the exact Play target. Never silently play next-up.
     internal bool MatchesTarget(string? pageId, string? targetId) => ContentId == pageId || ContentId == targetId;
-
-    internal bool SelectFile(ItemDetail playable, PlaybackSelectionState selections)
-    {
-        if (FileId is null) return true;
-        if (playable.Files.Played(FileId) is null) return false;
-        // TvPlaybackSelectorRow.kt's Version callback also clears file-specific track picks.
-        selections.Select(playable, PlaybackSelectorKind.Version, new("", "", false, FileId: FileId));
-        return selections.For(playable).FileId == FileId;
-    }
 
     // Only the server planner can reject playability: missing direct-decode/HDR claims may still
     // allow server transcoding. Do not expose its arbitrary terminal message in debug responses/logs.

@@ -209,7 +209,7 @@ pub struct DeviceCapabilities {
 }
 
 /// Bale's `VideoDecodeCapability`, complete (C# always writes every field).
-#[derive(Debug, Default, Clone, Deserialize)]
+#[derive(Debug, Default, Clone, PartialEq, Deserialize)]
 pub struct DecodeClaim {
     pub codec: String,
     pub profiles: Vec<String>,

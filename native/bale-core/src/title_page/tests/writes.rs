@@ -29,13 +29,8 @@ fn card_flags(id: &str, played: bool, clear_progress: bool) -> Value {
 
 /// The label of the "…" row that starts so.
 fn more(page: &mut Driven, start: &str) -> String {
-    let rows = page.ask("more", json!({}));
-    let mut rows = rows.as_array().unwrap().iter();
-    let mut labels = rows.by_ref().map(|row| row["label"].as_str().unwrap());
-    labels
-        .find(|label| label.starts_with(start))
-        .unwrap()
-        .to_owned()
+    let mut rows = page.more().into_iter();
+    rows.find(|label| label.starts_with(start)).unwrap()
 }
 
 const REFUSED: &str = "Couldn't update that. Try again.";
@@ -151,10 +146,6 @@ fn after_a_watched_write_the_new_state_is_put_in_place_in_one_drawing() {
     page.server.0.get_mut("seasons").unwrap()["items"][0]["user_data"] = counts;
     page.answer("state");
     assert_eq!(page.drew, "all");
-    assert_eq!(
-        page.steps,
-        [json!({ "step": "keep", "titles": ["s", "1.3"] })]
-    );
     assert_eq!(page.watched(), names(&["1.1", "1.2"]));
     assert_eq!(
         page.section("episodes").unwrap()["tabs"][0]["count"],

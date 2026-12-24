@@ -17,7 +17,7 @@ use crate::models::{FileVersion, SubtitleTrackSignature, VersionSubtitleTrack};
 use crate::track_preferences::combined_subtitle_selection_indexes;
 
 /// C#'s `SubtitleAutoContext`; without one the resolution is unknown.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct AutoContext {
     pub preferred_language: Option<String>,
     pub mode: Option<String>,

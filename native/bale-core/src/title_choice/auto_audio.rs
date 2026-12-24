@@ -12,21 +12,21 @@ use crate::language::subtitle_language_key;
 use crate::models::AudioTrack;
 
 /// What this console plays (PlaybackModels.kt `ClientCodecCapabilities`).
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
 pub struct AudioCapabilities {
     decode_codecs: Vec<String>,
     passthrough: Option<Passthrough>,
 }
 
 /// What the receiver takes undecoded.
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
 struct Passthrough {
     codecs: Vec<String>,
     max_channels: i64,
     entries: Option<Vec<PassthroughEntry>>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
 struct PassthroughEntry {
     codec: String,
     channel_counts: Vec<i64>,

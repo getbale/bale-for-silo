@@ -23,9 +23,9 @@ pub struct Chosen<'a> {
 
 /// What a start is given; `None` leaves it to the start.
 #[derive(Debug, PartialEq, Serialize)]
-pub struct Launch<'a> {
-    file_id: Option<&'a str>,
-    edition_id: Option<&'a str>,
+pub struct Launch {
+    pub file_id: Option<String>,
+    edition_id: Option<String>,
     /// Only a picked one: the server resolves the others from the choice it keeps.
     audio_index: Option<i32>,
     /// Off is -1, and so is an Auto that shows none.
@@ -65,14 +65,16 @@ impl<'a> Chosen<'a> {
 
     /// The picks, and for subtitles on Auto the track their value shows (TvItemDetailScreen.kt subtitleLaunchSelection): a
     /// start without a subtitle means Off, so leaving it out would drop a saved choice.
-    pub fn launch(&self) -> Launch<'_> {
+    pub fn launch(self) -> Launch {
+        let subtitle_index =
+            (self.picks.subtitle_index).or_else(|| subtitle_launch_index(&self.summary_choice()));
+        let starts_over = self.starts_over();
         Launch {
-            file_id: self.picks.file_id.as_deref(),
-            edition_id: self.picks.edition_id.as_deref(),
+            file_id: self.picks.file_id,
+            edition_id: self.picks.edition_id,
             audio_index: self.picks.audio_index,
-            subtitle_index: (self.picks.subtitle_index)
-                .or_else(|| subtitle_launch_index(&self.summary_choice())),
-            starts_over: self.starts_over(),
+            subtitle_index,
+            starts_over,
         }
     }
 

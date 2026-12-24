@@ -48,7 +48,7 @@ internal sealed class TitleDrawingReference(ItemDetail detail)
 
     public string Alert { get; set; } = string.Empty;
 
-    public PlaybackSummaryValues Playback { get; set; } = PlaybackSummaryValues.Empty;
+    public DetailLabels.PlaybackSummaryValues Playback { get; set; } = DetailLabels.PlaybackSummaryValues.Empty;
 
     public PlaybackSelection Selection { get; set; } = PlaybackSelection.Auto;
 
@@ -230,7 +230,7 @@ internal sealed class TitleDrawingReference(ItemDetail detail)
         var episode = HeroEpisode;
         var editorial = episode is null ? Detail
             : Detail with { Ratings = _playDetail?.ContentId == episode.ContentId ? _playDetail.Ratings : [] };
-        var details = LayoutV2Editorial.Details(Detail.CreditLine, Playback);
+        var details = DetailLabels.DetailsLine.Format(Detail.CreditLine, Playback.EditorialAudio, Playback.EditorialSubtitles, Playback.EditorialQuality);
         return (RustDetailItemsReference.Hero(editorial, details, episode, Detail.CreditLine, Alert),
             RustDetailItemsReference.Actions(Detail, HeroTrailer is not null, PlayEpisode, PlaybackDetail, Selection));
     }

@@ -89,7 +89,7 @@ impl Server {
         let resolver = Resolver::new("https://s");
         let id = || read["id"].as_str().unwrap();
         let page = match read["what"].as_str().unwrap() {
-            "title" | "episode" => Page::Title(self.title(id())?),
+            "title" | "episode" | "tracks" => Page::Title(self.title(id())?),
             "seasons" => Page::Seasons(self.seasons()?),
             "episodes" => Page::Episodes(self.episodes(read["season"].as_i64().unwrap())?),
             "similar" => row_of(self.0.get("similar")?, &resolver),
@@ -111,7 +111,7 @@ impl Server {
         Some(self.0.get(read)?.to_string().into_bytes())
     }
 
-    fn title(&self, id: &str) -> Option<Arc<Title>> {
+    pub fn title(&self, id: &str) -> Option<Arc<Title>> {
         let answer = self.bytes(&format!("title {id}"))?;
         Some(Arc::new(Title::read(&answer, "https://s").unwrap()))
     }
@@ -176,11 +176,12 @@ fn row_of(items: &Value, resolver: &Resolver) -> Page {
     Page::of_rows(rows)
 }
 
-/// "title s", "episode 1.2" for the own title of what Play plays, "episodes 1" for a season's; else what is read.
+/// "title s", "episode 1.2" for the own title of what Play plays, "tracks 1.2" for one whose tracks were chosen, "episodes 1"
+/// for a season's; else what is read.
 fn name_of(read: &Value) -> String {
     let what = read["what"].as_str().unwrap();
     match what {
-        "title" | "episode" => format!("{what} {}", read["id"].as_str().unwrap()),
+        "title" | "episode" | "tracks" => format!("{what} {}", read["id"].as_str().unwrap()),
         "episodes" => format!("{what} {}", read["season"]),
         _ => what.to_owned(),
     }
@@ -191,7 +192,7 @@ pub fn names(names: &[&str]) -> Vec<String> {
 }
 
 pub fn options() -> Value {
-    json!({ "poster_width": 130, "raster_scale": 2, "playback": "English 5.1", "same_clock": true })
+    json!({ "poster_width": 130, "raster_scale": 2 })
 }
 
 pub struct Driven {
@@ -203,6 +204,8 @@ pub struct Driven {
     pub dropped: Vec<(u32, Value)>,
     /// The write the page waits for.
     pub write: Option<(u32, Value)>,
+    /// The choices of a track that the server hasn't answered, the oldest first. The page waits for the last one at most.
+    pub saves: Vec<(u32, Value)>,
     /// What the last event drew: "all", "top" or nothing.
     pub drew: String,
     /// The last event's other steps.
@@ -223,6 +226,7 @@ impl Driven {
             asked: Vec::new(),
             dropped: Vec::new(),
             write: None,
+            saves: Vec::new(),
             drew: String::new(),
             steps: Vec::new(),
             screen: Value::Null,
@@ -274,6 +278,16 @@ impl Driven {
     /// The server takes the write, or refuses it.
     pub fn end_write(&mut self, is_taken: bool) {
         let (ask, _) = self.write.take().expect("the page writes something");
+        self.end(ask, is_taken);
+    }
+
+    /// Likewise the choice of a track in this place.
+    pub fn end_save(&mut self, at: usize, is_taken: bool) {
+        let (ask, _) = self.saves.remove(at);
+        self.end(ask, is_taken);
+    }
+
+    fn end(&mut self, ask: u32, is_taken: bool) {
         self.event(if is_taken {
             json!({ "event": "answer", "ask": ask })
         } else {
@@ -348,11 +362,19 @@ impl Driven {
                     let ask = step["ask"].as_u64().unwrap() as u32;
                     assert!(self.write.replace((ask, step)).is_none());
                 }
+                "save" => {
+                    let ask = step["ask"].as_u64().unwrap() as u32;
+                    self.saves.push((ask, step));
+                }
                 "draw" => step["what"].as_str().unwrap().clone_into(&mut self.drew),
                 _ => self.steps.push(step),
             }
         }
         self.check_drawn(&before, event);
+        if self.page.title().is_none() {
+            // The answer to "draw" and "top" is null, and nothing changes on screen.
+            self.drew.clear();
+        }
         match self.drew.as_str() {
             "all" if !self.is_away => self.draw(),
             "top" if !self.is_away => {
@@ -365,21 +387,25 @@ impl Driven {
     }
 
     /// The page as it would be drawn now, but for its focus: the hero with its buttons, and the sections.
-    fn shown(&self) -> [Value; 2] {
-        let Some(top) = self.page.top() else {
+    fn shown(&mut self) -> [Value; 2] {
+        // The details line is remembered with each drawing, and this is none.
+        let choice = self.page.picks.choice.clone();
+        let said = self.page.said();
+        self.page.picks.choice = choice;
+        let Some(said) = said else {
             return [Value::Null, Value::Null];
         };
         let options = serde_json::from_value(options()).unwrap();
+        let top = self.page.top(&said).unwrap();
         let drawing = TitleJson::all(top, self.page.sections(), &options);
         let mut drawing = serde_json::to_value(&drawing).unwrap();
         let sections = drawing["sections"].take();
-        drawing["line"] = serde_json::to_value(self.page.line()).unwrap();
         [drawing, sections]
     }
 
     /// What has changed is drawn. Only focus may leave a row for the next drawing: a full one would end the slide it
     /// started, and `bale_ui` selects the season's tab itself.
-    fn check_drawn(&self, before: &[Value; 2], event: &Value) {
+    fn check_drawn(&mut self, before: &[Value; 2], event: &Value) {
         if self.steps.iter().any(|step| step["step"] == "state") {
             // That takes the page's place.
             return;
@@ -401,7 +427,7 @@ impl Driven {
         self.screen = self.ask("draw", options());
     }
 
-    /// Draws the whole page, as C# does by itself when the details line changes.
+    /// Draws the whole page, as C# does by itself when the badges change.
     pub fn draw_again(&mut self) {
         self.draw();
         self.keep_focus();
@@ -502,6 +528,22 @@ impl Driven {
     /// The failure in the place of the details line.
     pub fn alert(&self) -> String {
         text(&self.screen["hero"]["alert"])
+    }
+
+    /// "Directed by A · English 5.1 · Subtitles off · 4K".
+    pub fn details(&self) -> String {
+        text(&self.screen["hero"]["details"])
+    }
+
+    /// The rows of "…", a selector's with its value: "Audio: Auto · English · 5.1".
+    pub fn more(&mut self) -> Vec<String> {
+        let more = self.ask("more", json!({}));
+        let rows = more["rows"].as_array().unwrap().iter();
+        let rows = rows.map(|row| {
+            let value = row["value"].as_str().map(|value| format!(": {value}"));
+            text(&row["label"]) + &value.unwrap_or_default()
+        });
+        rows.collect()
     }
 
     pub fn synopsis(&self) -> String {

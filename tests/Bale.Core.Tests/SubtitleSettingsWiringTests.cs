@@ -120,15 +120,14 @@ public class SubtitleSettingsWiringTests
     [Fact]
     public void DetailAndUpNextStartAutoFromTheSubtitleSettings()
     {
-        var detail = Read("xbox-src/RustDetailPage.View.cs");
-        InOrder(detail, "client.SubtitleSettings.ReadPreferencesAsync(token)", "client.GetProfilesAsync(token)",
-            "subtitles = SubtitlePreferences.AutoContextFor(await preferences, profile);", "_entry.Auto = new(language, subtitles, ");
-        Assert.DoesNotContain("new(profile.SubtitleLanguage", detail);
-        var upNext = Section(Read("PlayerPage.UpNext.cs.txt"), "private static async Task<PlaybackSelection> NextEpisodeSelectionAsync(",
-            "private async Task AdvanceToNextAsync(");
-        InOrder(upNext, "attempt.Client.SubtitleSettings.ReadPreferencesAsync()", "attempt.Client.GetProfilesAsync()",
+        var policy = Read("xbox-src/Services/AutoTrackPolicy.cs");
+        InOrder(policy, "client.SubtitleSettings.ReadPreferencesAsync(cancellation)", "client.GetProfilesAsync(cancellation)",
             "SubtitlePreferences.AutoContextFor(await preferences, profile)");
-        Assert.DoesNotContain("new(profile.SubtitleLanguage", upNext);
+        Assert.DoesNotContain("new(profile.SubtitleLanguage", policy);
+        InOrder(Read("xbox-src/RustDetailPage.View.cs"), "auto = await AutoTrackPolicy.ReadAsync(client, Failed, token);", "page.GoBy(auto);");
+        InOrder(Section(Read("PlayerPage.UpNext.cs.txt"), "private static async Task<PlaybackSelection> NextEpisodeSelectionAsync(",
+            "private async Task AdvanceToNextAsync("), "await AutoTrackPolicy.ReadAsync(attempt.Client,", "detail.Files.Launch(auto)");
+        InOrder(Read("xbox-src/Services/CardPlayback.cs"), "await AutoTrackPolicy.ReadAsync(client,", "detail.Files.Launch(auto)");
     }
 
     [Fact]

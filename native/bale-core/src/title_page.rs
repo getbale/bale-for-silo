@@ -11,6 +11,7 @@ mod events;
 mod focus;
 mod other_titles;
 mod part;
+mod picks;
 mod questions;
 mod reads;
 mod returns;
@@ -32,6 +33,7 @@ use events::{Event, Extent, Loading, Step};
 use focus::{CardSpot, Focus, Spot};
 use other_titles::{Collections, OtherTitles};
 use part::Part;
+use picks::Picks;
 use reads::Reads;
 use returns::PlayerReturn;
 use seasons::{Seasons, Start};
@@ -61,6 +63,10 @@ pub struct TitlePage {
     /// The last action's failure, which stands in the place of the details line; empty: none.
     alert: String,
     writes: Writes,
+    picks: Picks,
+    /// Since the titles were read one of them may have played, which moves where it resumes, and the viewer may have chosen
+    /// other tracks: no start goes by them.
+    are_files_old: bool,
     /// The server may have another state than the page shows.
     outdated: Option<Outdated>,
     is_away: bool,
@@ -96,6 +102,7 @@ impl TitlePage {
                     route_season: season,
                     episode_in_hero: season.is_some(),
                     loading: Loading::of(kind.as_deref()),
+                    picks: self.picks.reopened(),
                     reads: self.reads.forgotten(),
                     ..Self::default()
                 };
@@ -109,8 +116,10 @@ impl TitlePage {
                 });
             }
             Event::Answer { ask, .. } if self.write_ended(ask, true) => {}
-            Event::Answer { ask, facts } => self.answered(ask, facts, answer, &mut steps)?,
+            Event::Answer { ask, .. } if self.save_ended(ask, true, &mut steps) => {}
+            Event::Answer { ask, facts } => self.answered(ask, facts, answer)?,
             Event::Failed { ask, .. } if self.write_ended(ask, false) => {}
+            Event::Failed { ask, .. } if self.save_ended(ask, false, &mut steps) => {}
             Event::Failed {
                 ask,
                 not_found,
@@ -128,6 +137,13 @@ impl TitlePage {
             Event::Info => self.show_series_info(),
             Event::Toggle { flag } => self.toggle(flag, &mut steps),
             Event::ToggleSeason => self.toggle_season(&mut steps),
+            Event::Viewer(viewer) => {
+                if self.picks.choice.set_viewer(*viewer) {
+                    self.show(Extent::Top);
+                }
+            }
+            Event::Pick(pick) => self.pick(&pick, answer, &mut steps),
+            Event::Saved { audio, subtitle } => self.saved_in_player(audio, subtitle),
             Event::CardFlags {
                 id,
                 watchlist,

@@ -1,9 +1,17 @@
+using System.Text.Json.Serialization;
 using Bale.Core.Api.Models;
 using Bale.Core.Native;
 
 namespace Bale.Core.Detail;
 
-public enum PlaybackSelectorKind { Version, Audio, Subtitles, Edition }
+[JsonConverter(typeof(JsonStringEnumConverter<PlaybackSelectorKind>))]
+public enum PlaybackSelectorKind
+{
+    [JsonStringEnumMemberName("version")] Version,
+    [JsonStringEnumMemberName("audio")] Audio,
+    [JsonStringEnumMemberName("subtitles")] Subtitles,
+    [JsonStringEnumMemberName("edition")] Edition,
+}
 
 internal static class PlaybackSelectorKinds
 {

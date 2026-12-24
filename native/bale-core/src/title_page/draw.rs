@@ -1,13 +1,12 @@
-//! The page's drawing (`catalog/title_json.rs`) from what it has now, and whose tracks its details line names.
+//! The page's drawing (`catalog/title_json.rs`) from what it has now.
 
 use std::sync::LazyLock;
-
-use serde::Serialize;
 
 use super::TitlePage;
 use super::events::Extent;
 use super::focus::Outlook;
 use super::other_titles::OtherTitles;
+use super::picks::Said;
 use super::seasons::Rail;
 use crate::artwork_settings::EpisodeImages;
 use crate::catalog::artwork::WideArtRules;
@@ -33,15 +32,6 @@ static USUAL_ART: WideArtRules = WideArtRules {
     episode_images: EpisodeImages::Unknown,
 };
 
-/// Whose tracks the details line names.
-#[derive(Serialize)]
-pub struct Line<'a> {
-    title: &'a str,
-    play: Option<&'a str>,
-    /// What Play plays, or its own title, is still to come: the line before this one stays.
-    transitioning: bool,
-}
-
 impl TitlePage {
     /// The whole page, or the hero and the buttons alone; null before its title is here.
     pub(super) fn draw(&mut self, what: Extent, options: &DrawOptions) -> Result<Vec<u8>, String> {
@@ -58,10 +48,11 @@ impl TitlePage {
         options: &DrawOptions,
         read: impl FnOnce(&TitleJson) -> T,
     ) -> Option<T> {
-        let top = self.top()?;
+        let said = self.said()?;
+        let top = self.top(&said)?;
         let mut drawing = match what {
             Extent::All => TitleJson::all(top, self.sections(), options),
-            Extent::Top => TitleJson::top(top, options),
+            Extent::Top => TitleJson::top(top),
         };
         let placed = self.focus.place_rows(&mut drawing.sections);
         let outlook = self.outlook(what == Extent::All);
@@ -82,7 +73,7 @@ impl TitlePage {
         }
     }
 
-    pub(super) fn top(&self) -> Option<Top<'_>> {
+    pub(super) fn top<'a>(&'a self, said: &'a Said) -> Option<Top<'a>> {
         let title = self.title()?;
         let own = self.own.as_ref().and_then(|own| own.title.get());
         Some(Top {
@@ -91,6 +82,8 @@ impl TitlePage {
             episode_scores: self
                 .hero_episode()
                 .map(|_| own.map_or(&[][..], |own| &own.ratings)),
+            details: &said.details,
+            is_same_clock: said.is_same_clock,
             alert: &self.alert,
         })
     }
@@ -145,20 +138,5 @@ impl TitlePage {
         ];
         let to_come = rows.into_iter().filter(|(_, is_to_come)| *is_to_come);
         to_come.map(|(row, _)| row).collect()
-    }
-
-    pub(super) fn line(&self) -> Option<Line<'_>> {
-        let title = self.title()?;
-        let play = self.play_episode();
-        let transitioning = match (&self.own, self.series_id()) {
-            (Some(own), _) => own.title.is_missing(),
-            (None, Some(_)) => self.seasons.is_loading(),
-            (None, None) => false,
-        };
-        Some(Line {
-            title: &title.content_id,
-            play: play.map(|episode| episode.id()),
-            transitioning,
-        })
     }
 }

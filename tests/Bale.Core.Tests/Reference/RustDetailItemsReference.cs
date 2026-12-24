@@ -138,7 +138,7 @@ internal static class RustDetailItemsReference
         var playable = detail.PlaysEpisodes ? episodeDetail : detail;
         // The episode card's own time: marking it watched clears the card, not the detail read earlier.
         var resume = detail.PlaysEpisodes ? episode?.ResumeSeconds : detail.ResumeSeconds;
-        return resume is not null && playable is not null && PlayLabel.StartOverrideFor(playable, selection) == 0 ? null : resume;
+        return resume is not null && playable is not null && DetailLabels.PlaybackLaunchTracks.StartOverrideFor(playable, selection) == 0 ? null : resume;
     }
 
     private static (string? Remaining, double Fraction) Resume(double? position, double? duration)

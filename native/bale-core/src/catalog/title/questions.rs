@@ -11,6 +11,7 @@ use crate::formatting::{DisplayMatch, VersionChoice};
 use crate::models::{DeviceCapabilities, FileVersion, Marker, PlaybackPlan};
 use crate::playback_stats::plan_facts::plan_facts;
 use crate::skip_markers::{MarkerRange, MarkerTimeline};
+use crate::title_choice::{Launch, Pick, TitleChoice, Viewer};
 use crate::track_preferences::{
     PlayedTitle, PlayerTrackPick, player_owner_id, player_settle, player_write_for,
 };
@@ -27,6 +28,7 @@ impl Title {
                 self.version(id.as_deref()).map(PlayedFile::of)
             }),
             "tracks" => answer(name, input, |a: TracksArgs| self.track_rows(&a)),
+            "launch" => answer(name, input, |a: LaunchArgs| self.launch(a)),
             "start" => answer(name, input, |a: StartArgs| self.start(&a)),
             _ => return self.answer_with_plan(name, input),
         })
@@ -119,6 +121,14 @@ impl Title {
             preferred_subtitle_language: self.effective_subtitle_language.as_deref(),
         };
         track_options(args.kind, &choice)
+    }
+
+    fn launch(&self, args: LaunchArgs) -> Launch {
+        let mut choice = TitleChoice::default();
+        choice.set_viewer(args.viewer);
+        // One that isn't there leaves it to Auto.
+        choice.pick(self, &Pick::Version { file: args.file });
+        choice.of(self).launch()
     }
 
     fn start(&self, args: &StartArgs) -> StartFile<'_> {
@@ -219,6 +229,13 @@ struct TracksArgs {
     /// A file the title lacks shows the rows of the one Auto takes.
     #[serde(rename = "match")]
     display_match: Option<DisplayMatch>,
+}
+
+/// A start that no title page chose: a card's, the next episode's, or that of an extra, which names its file.
+#[derive(Deserialize)]
+struct LaunchArgs {
+    viewer: Viewer,
+    file: Option<String>,
 }
 
 /// The page's picks of a file and an edition, for a start on this console.

@@ -6,8 +6,6 @@
 
 mod auto_audio;
 mod chosen;
-#[cfg(feature = "debug-probes")]
-pub mod walk;
 
 use std::collections::HashMap;
 
@@ -25,10 +23,10 @@ use crate::track_preferences::{
 };
 
 use auto_audio::AudioCapabilities;
-pub use chosen::Chosen;
+pub use chosen::{Chosen, Launch};
 
 /// What a page holds of the choice. A series' page plays one episode after the other, each with its own picks.
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct TitleChoice {
     viewer: Viewer,
     /// By the title that plays.
@@ -39,7 +37,7 @@ pub struct TitleChoice {
 }
 
 /// What Auto goes by.
-#[derive(Debug, Default, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 pub struct Viewer {
     /// Bale's display resolution matching; without it Auto takes the server's order.
     #[serde(rename = "match")]
@@ -49,7 +47,7 @@ pub struct Viewer {
 }
 
 /// What decides the tracks nobody picked: the viewer's settings, and what the console can play.
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
 struct AutoTracks {
     audio_language: Option<String>,
     subtitles: Option<AutoContext>,
@@ -72,7 +70,7 @@ struct Picks {
 
 /// An audio pick stays over the server's older answers until the same title answers with other effective tracks
 /// (TvItemDetailViewModel.kt, PickedSeriesChoiceBaseline.kt). Another episode's different ordinals don't end it.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 struct PickedAudio {
     content_id: String,
     effective: Vec<Option<i64>>,
@@ -81,7 +79,7 @@ struct PickedAudio {
 }
 
 /// The values of the page's title when nothing was still to come; `None` where it had no file.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 struct Settled {
     content_id: String,
     values: Option<Summary>,
@@ -118,8 +116,11 @@ pub struct TrackWrite {
 }
 
 impl TitleChoice {
-    pub fn set_viewer(&mut self, viewer: Viewer) {
+    /// False when Auto goes by the same as before.
+    pub fn set_viewer(&mut self, viewer: Viewer) -> bool {
+        let is_new = self.viewer != viewer;
         self.viewer = viewer;
+        is_new
     }
 
     /// The title with the picks that hold for it. What its files no longer have falls away for good.
@@ -335,7 +336,7 @@ fn written(title: &Title, file: &FileVersion, pick: &Pick) -> Picked {
 }
 
 /// The movie or the series that the server keeps a track choice for.
-fn owner_id(title: &Title) -> String {
+pub fn owner_id(title: &Title) -> String {
     detail_owner_id(title.series_id.as_deref(), &title.content_id)
 }
 

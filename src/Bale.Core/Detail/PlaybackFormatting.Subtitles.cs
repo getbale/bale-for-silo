@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Bale.Core.Native;
 using Bale.Core.Api.Models;
 
@@ -5,7 +6,7 @@ namespace Bale.Core.Detail;
 
 /// <summary>Inputs to the official subtitle Auto preview; absence of this context means resolution is unknown.</summary>
 public sealed record SubtitleAutoContext(string? PreferredLanguage, string? Mode = null, bool ShowForced = false,
-    string? AudioLanguage = null, WatchSubtitleSignature? TrackSignature = null);
+    string? AudioLanguage = null, [property: JsonIgnore] WatchSubtitleSignature? TrackSignature = null);
 
 public static partial class PlaybackFormatting
 {

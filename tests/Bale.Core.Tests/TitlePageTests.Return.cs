@@ -85,25 +85,34 @@ public sealed partial class TitlePageTests
         using var silo = new Silo();
         using var page = silo.Page();
         await silo.ShowAsync(page);
-        Assert.Same(page.Line()!.Playing, await page.ReadToPlayAsync("1-1"));
-        Assert.Equal("7-2", (await page.ReadToPlayAsync("7-2")).ContentId);
+        async Task<(string Id, double? Position)> StartAsync(string id)
+        {
+            var title = (await page.LaunchAsync(id))!.Title;
+            return (title.ContentId, title.PlaybackPositionSeconds);
+        }
+        var asked = silo.Asked.Length;
+        Assert.Equal(("1-1", 600), await StartAsync("1-1"));
+        Assert.Equal(asked, silo.Asked.Length);
+        // The page doesn't have every episode's own title.
+        Assert.Equal(("7-2", 600), await StartAsync("7-2"));
 
         page.Detach();
         var answer = silo.Hold("watched/1-1");
         var write = silo.Client.Detail.SetPlayedAsync("1-1", true);
         var view = new View();
         page.Attach(view);
-        Assert.Equal(600, page.Line()!.Playing!.PlaybackPositionSeconds);
-        var read = page.ReadToPlayAsync("1-1");
+        var start = StartAsync("1-1");
         await UntilAsync(() => silo.Asked[^1] == "POST watched/1-1");
         await Task.Delay(100);
-        Assert.False(read.IsCompleted);
+        Assert.False(start.IsCompleted);
         answer.SetResult();
         await write;
-        Assert.Equal(0, (await read).PlaybackPositionSeconds);
+        Assert.Equal(("1-1", 0), await start);
 
-        await UntilAsync(() => page.Line()!.Playing!.PlaybackPositionSeconds == 0);
-        Assert.Same(page.Line()!.Playing, await page.ReadToPlayAsync("1-1"));
+        await view.Until(() => view.Card("1-1")["watched"]!.GetValue<bool>());
+        asked = silo.Asked.Length;
+        Assert.Equal(("1-1", 0), await StartAsync("1-1"));
+        Assert.Equal(asked, silo.Asked.Length);
         Assert.Empty(silo.Failures);
     });
 
@@ -133,22 +142,28 @@ public sealed partial class TitlePageTests
         using var empty = silo.Page();
         var ended = silo.Page();
         var view = await silo.ShowAsync(ended);
-        var title = ended.Line()!.Title;
+        var title = (await ended.LaunchAsync("1-1"))!.Title;
         view.Shown.Clear();
         ended.Dispose();
         foreach (var page in new[] { empty, ended })
         {
-            Assert.Null(page.Line());
+            Assert.Null(page.Ids());
             Assert.Null(page.Play());
             Assert.Null(page.Card("episodes", "1-1"));
             Assert.Equal(new Uri?[2], page.Pictures(["a", "b"]));
-            Assert.Empty(page.More());
+            Assert.Empty(page.More().Rows);
+            Assert.Null(page.Menu(PlaybackSelectorKind.Audio));
+            Assert.Null(page.Av1File());
             Assert.Null(page.Reader());
             Assert.Null(page.Trailer());
-            Assert.Equal(new TitlePageProgress("loading", SeasonsRead: false, PlayLoading: false), page.Progress());
+            Assert.Equal(new TitlePageProgress("loading", SeasonsRead: false, PlayLoading: false, HasCast: false), page.Progress());
         }
+        var asked = silo.Asked.Length;
+        Assert.Null(await ended.LaunchAsync("1-1"));
+        Assert.Equal(asked, silo.Asked.Length);
         ended.Tell(new TitlePageEvent.Key());
-        ended.TakeTracks(title);
+        ended.GoBy(English);
+        ended.PickFile(title, "f");
         ended.DrawAll();
         ended.Detach();
         ended.Dispose();

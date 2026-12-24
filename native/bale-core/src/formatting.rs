@@ -193,7 +193,7 @@ fn is_dolby_vision_codec(value: Option<&str>) -> bool {
 }
 
 /// Bale's display resolution matching: the display's height and the decode claims to match against.
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
 pub struct DisplayMatch {
     display_max_height: i32,
     video_decode: Vec<DecodeClaim>,

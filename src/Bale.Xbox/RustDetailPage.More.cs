@@ -12,9 +12,9 @@ namespace Bale.Xbox;
 /// <summary>
 /// The panels over the Rust Detail page: the synopsis reader (Select on the synopsis), and the "…" popover (ui-pages B.1: on the
 /// right content edge, its bottom level with the buttons; the shared Rust menu panel places it from its anchor). Its rows are
-/// Audio, Subtitles, Edition and Version, each drilling into a selector in the same panel, then the title's page's own
-/// (<see cref="TitlePage.More"/>). Play, Start Over and an episode play with the picks (LaunchSelection). The panels take XAML
-/// focus while open; closing gives it back to Rust's page, its focus still on "…".
+/// the title's page's (<see cref="TitlePage.More"/>): Audio, Subtitles, Edition and Version, each drilling into a selector in
+/// the same panel, then what the page itself does. The panels take XAML focus while open; closing gives it back to Rust's page,
+/// its focus still on "…".
 /// </summary>
 public sealed partial class RustDetailPage
 {
@@ -68,15 +68,15 @@ public sealed partial class RustDetailPage
     /// <param name="from">The selector the viewer comes back from: its row gets focus.</param>
     private void ShowMoreMenu(PlaybackSelectorKind? from = null)
     {
-        if (_page is not { } page || page.Line() is not { } line || PanelOpen || !PlaceMoreAnchor()) return;
-        var playbackActions = PlaybackActions(line);
-        var rows = playbackActions
-            .Select(action => new OverlayMenuRow(action.Label, () => OpenSelector(page, action.Kind, action.Label), action.Value, DrillIn: true))
-            .Concat(page.More().Select(row => new OverlayMenuRow(row.Label, () => RunMoreAction(page, row))))
-            .ToArray();
+        if (_page is not { } page || PanelOpen) return;
+        var more = page.More();
+        if (more.Rows.Length == 0 || !PlaceMoreAnchor()) return;
+        var rows = more.Rows.Select(row => row.Selector is { } kind
+            ? new OverlayMenuRow(row.Label, () => OpenSelector(page, kind, row.Label), row.Value, DrillIn: true)
+            : new OverlayMenuRow(row.Label, () => RunMoreAction(page, row))).ToArray();
+        var initial = from is null ? -1 : Array.FindIndex(more.Rows, row => row.Selector == from);
         // ST-6a: when the panel can't open, the toast shows and focus stays on "…".
-        if (!MoreMenu.Show("More", rows, () => AnchorRect(MoreMenu),
-                initialRow: Array.FindIndex(playbackActions, action => action.Kind == from), dividerBefore: playbackActions.Length))
+        if (!MoreMenu.Show("More", rows, () => AnchorRect(MoreMenu), initialRow: initial, dividerBefore: more.DividerBefore))
             GiveFocusBack();
     }
 
@@ -105,26 +105,6 @@ public sealed partial class RustDetailPage
             Log.Error("Rust detail: More anchor", ex);
             return false;
         }
-    }
-
-    /// <summary>
-    /// The selectors that can open, with the values the details line shows; none on an item that can't play
-    /// (<see cref="Playability"/>).
-    /// </summary>
-    private (PlaybackSelectorKind Kind, string Label, string? Value)[] PlaybackActions(TitlePageLine line)
-    {
-        // An audiobook can't play yet: "…" keeps Favorite and Watched only (ui-pages B.1, decisions #41).
-        if (line.Playable is not { } playable || !Playability.CanPlay(line.Title.Type)) return [];
-        var states = PlaybackFormatting.SelectorStates(playable, _entry.Picks.For(playable));
-        (PlaybackSelectorKind Kind, string Label, string? Value)[] rows =
-        [
-            (PlaybackSelectorKind.Audio, "Audio", _playback?.Audio),
-            (PlaybackSelectorKind.Subtitles, "Subtitles", _playback?.Subtitles),
-            // Edition before Version, as Silo's web app: an edition holds its versions (decision 38).
-            (PlaybackSelectorKind.Edition, "Edition", states.EditionLabel),
-            (PlaybackSelectorKind.Version, "Version", _playback?.Version),
-        ];
-        return rows.Where(row => states.CanOpen(row.Kind)).ToArray();
     }
 
     private void RunMoreAction(TitlePage page, TitlePageMoreRow row)
@@ -159,14 +139,13 @@ public sealed partial class RustDetailPage
     private void OpenSelector(TitlePage page, PlaybackSelectorKind kind, string label)
     {
         MoreMenu.Hide();
-        if (page.Line()?.Playable is not { } playable
-            || PlaybackFormatting.InteractiveSelectorOptions(kind, playable, _entry.Picks.For(playable)) is not { } options)
+        if (page.Menu(kind) is not { } options)
         {
             ShowMoreMenu(kind);
             return;
         }
         _selector = kind;
-        var rows = options.Select(option => new OverlayMenuRow(option.Title, () => OnOptionChosen(page, playable, kind, option), option.Detail,
+        var rows = options.Select(option => new OverlayMenuRow(option.Title, () => OnOptionChosen(page, kind, option), option.Detail,
             Selected: option.IsSelected, Enabled: option.IsEnabled)).ToArray();
         // ST-6a: when the panel can't open, the toast shows and focus goes back to "…", not to More.
         if (!SelectorMenu.Show(label, rows, () => AnchorRect(SelectorMenu), PlaybackSelectorNavigation.InitialIndex(options), drillIn: true))
@@ -192,33 +171,13 @@ public sealed partial class RustDetailPage
     }
 
     /// <summary>The pick applies at once; audio and subtitles are saved as preferences.</summary>
-    /// <param name="playable">The title the selector was opened for.</param>
-    private async void OnOptionChosen(TitlePage page, ItemDetail playable, PlaybackSelectorKind kind, PlaybackSelectorOption option)
+    private void OnOptionChosen(TitlePage page, PlaybackSelectorKind kind, PlaybackSelectorOption option)
     {
         CloseSelector();
         GiveFocusBack();
-        if (page.Line()?.Playable?.ContentId != playable.ContentId) return;
-        var entry = _entry;
-        var picks = entry.Picks.Select(playable, kind, option);
-        page.Tell(new TitlePageEvent.Alert(string.Empty));
-        page.DrawTop();
-        if (kind is PlaybackSelectorKind.Edition or PlaybackSelectorKind.Version || Session.Client is not { } client
-            || PlaybackFormatting.SelectDisplayVersion(playable, picks) is not { } version) return;
-        var pick = ++entry.TrackPicks;
-        var failure = PlaybackTrackChoices.SaveFailedMessage;
-        try
-        {
-            await client.Detail.SaveTrackChoiceAsync(playable, version, kind, option.TrackIndex);
-            if (pick != entry.TrackPicks) return;
-            // Its effective tracks are others now.
-            failure = PlaybackTrackChoices.RefreshFailedMessage;
-            var read = await client.Detail.ReadAgainAsync(playable.ContentId);
-            if (pick == entry.TrackPicks) page.TakeTracks(read);
-        }
-        catch (Exception ex)
-        {
-            Log.Error("Rust detail playback choice", ex);
-            if (pick == entry.TrackPicks) page.Tell(new TitlePageEvent.Alert(failure));
-        }
+#if DEBUG_SERVER
+        if (kind is PlaybackSelectorKind.Audio or PlaybackSelectorKind.Subtitles) _debugTrackPicks++;
+#endif
+        page.Pick(kind, option);
     }
 }

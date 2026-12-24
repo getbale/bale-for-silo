@@ -1,5 +1,4 @@
 using System.Net;
-using System.Text.Json;
 using Bale.Core.Api.Models;
 using Bale.Core.Browse;
 using Bale.Core.Connection;
@@ -234,34 +233,6 @@ public class PlaybackSelectorTests
     }
 
     [Fact]
-    public async Task NextUpPicksWriteSeriesSignaturesAndAutoDeletesWithoutStartingPlayback()
-    {
-        using var server = TitleTestSupport.InOrder((200, "{}"), (200, "{}"), (204, ""), (204, ""));
-        using var client = GridFeedTests.SignedIn(server);
-        var feed = client.Detail;
-        var detail = Detail("episode-42") with { Type = "episode", SeriesId = "show" };
-        var version = Version();
-        version.SubtitleTracks = [new() { Index = 10, Language = "eng", Codec = "srt" },
-            new() { Index = 0, Language = "fre", Codec = "srt", Title = "SDH", External = true }];
-        await feed.SaveTrackChoiceAsync(detail, version, PlaybackSelectorKind.Audio, 1);
-        await feed.SaveTrackChoiceAsync(detail, version, PlaybackSelectorKind.Subtitles, 0);
-        await feed.SaveTrackChoiceAsync(detail, version, PlaybackSelectorKind.Audio, null);
-        await feed.SaveTrackChoiceAsync(detail, version, PlaybackSelectorKind.Subtitles, null);
-        Assert.Equal(new[] { "/api/v2/audio-prefs/show", "/api/v2/subtitle-prefs/show", "/api/v2/audio-prefs/show", "/api/v2/subtitle-prefs/show" },
-            server.Requests.Select(request => request.Target));
-        Assert.Equal(new[] { "PUT", "PUT", "DELETE", "DELETE" }, server.Requests.Select(request => request.Method));
-        using var audio = JsonDocument.Parse(server.Requests[0].Body);
-        Assert.Equal(1, audio.RootElement.GetProperty("audio_track_index").GetInt32());
-        Assert.Equal("jpn", audio.RootElement.GetProperty("track_signature").GetProperty("language").GetString());
-        Assert.False(audio.RootElement.GetProperty("track_signature").TryGetProperty("default", out _));
-        using var subtitle = JsonDocument.Parse(server.Requests[1].Body);
-        Assert.Equal(0, subtitle.RootElement.GetProperty("subtitle_track_index").GetInt32());
-        Assert.Equal("external", subtitle.RootElement.GetProperty("track_signature").GetProperty("source").GetString());
-        Assert.True(subtitle.RootElement.GetProperty("track_signature").GetProperty("hearing_impaired").GetBoolean());
-        Assert.False(subtitle.RootElement.TryGetProperty("show_forced_subtitles", out _));
-    }
-
-    [Fact]
     public void SubtitleOffAndMovieOwnerMatchOfficialServerChoice()
     {
         var off = PlaybackTrackChoices.Subtitle(Version(), -1);
@@ -286,19 +257,6 @@ public class PlaybackSelectorTests
         var legacy = PlaybackTrackChoices.Audio(new FileVersion { AudioTracks = [new() { Language = "English" }] }, 0);
         Assert.Equal("en", legacy.AudioLanguage);
         Assert.Equal("English", legacy.TrackSignature!.Language);
-    }
-
-    [Fact]
-    public async Task ContainerVersionAndEditionSelectionsNeverWriteServerPreferences()
-    {
-        using var server = TitleTestSupport.InOrder((204, ""));
-        using var client = GridFeedTests.SignedIn(server);
-        var feed = client.Detail;
-        await feed.SaveTrackChoiceAsync(Detail("show") with { Type = "series" }, Version(), PlaybackSelectorKind.Audio, 1);
-        await feed.SaveTrackChoiceAsync(Detail("season") with { Type = "season", SeriesId = "show" }, Version(), PlaybackSelectorKind.Subtitles, -1);
-        await feed.SaveTrackChoiceAsync(Detail("movie"), Version(), PlaybackSelectorKind.Version, null);
-        await feed.SaveTrackChoiceAsync(Detail("movie"), Version(), PlaybackSelectorKind.Edition, null);
-        Assert.Empty(server.Requests);
     }
 
     private static FileVersion Version() => new()

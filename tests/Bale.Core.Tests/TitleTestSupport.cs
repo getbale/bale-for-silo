@@ -34,6 +34,9 @@ internal static class TitleTestSupport
     public static PlayerTrackPreferenceWrite TrackWrite(string owner, SubtitlePreferenceUpdate subtitle) =>
         new(owner, PlayerTrackKind.Subtitle, Element(subtitle));
 
+    /// <summary>What the write of a choice sends; null takes the choice back.</summary>
+    public static JsonElement? Sent(IParsable? choice) => choice is null ? null : Element(choice);
+
     public static Task<ItemDetail> LoadedAsync(CatalogItemDetail item) => LoadedAsync(Json(item));
 
     public static async Task<ItemDetail> LoadedAsync(string json)

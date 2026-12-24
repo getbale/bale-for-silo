@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Bale.Core.Detail;
 using Bale.Core.Layout;
@@ -8,7 +9,7 @@ using Bale.Core.Playback;
 namespace Bale.Core.Tests;
 
 /// <summary>
-/// The C# side of a title's page: one event at a time, its reads and writes, and the records for the player. What it shows and
+/// The C# side of a title's page: one event at a time, its reads and writes, and the start of the player. What it shows and
 /// why is tested in native/bale-core/src/title_page/tests.
 /// </summary>
 public sealed partial class TitlePageTests
@@ -21,7 +22,7 @@ public sealed partial class TitlePageTests
         using var silo = new Silo();
         using var page = silo.Page();
         var view = new View();
-        Assert.Null(page.Line());
+        Assert.Null(page.Ids());
         page.Attach(view);
         Assert.Equal("loading series", Assert.Single(view.Shown));
 
@@ -30,14 +31,17 @@ public sealed partial class TitlePageTests
         Assert.Equal(new[] { "other" }, view.Cards("related"));
         // A series opens on its episodes, with the supporting rows after them (their order: title_page/tests/opening.rs).
         Assert.Equal(new[] { "episodes", "related" }, view.Rows());
-        Assert.Equal("plays 1-1", view.Hero("details"));
-        var line = page.Line()!;
-        Assert.Equal((Series, "1-1", "1-1", false), (line.Title.ContentId, line.Play, line.Playing!.ContentId, line.Transitioning));
+        page.GoBy(English);
+        Assert.Equal("English 5.1 · Subtitles English · 4K", view.Hero("details"));
+        Assert.Equal(new TitlePageIds(Series, Series, "1-1"), page.Ids());
         Assert.Equal(new TitlePagePlay("1-1", null), page.Play());
         Assert.Equal("Part 2", page.Card("episodes", "3-2")!.Episode!.Title);
         Assert.Equal("Other", page.Card("related", "other")!.Card!.Title);
         Assert.Equal("All about it", page.Reader()!.Synopsis);
-        Assert.Equal(new[] { "toggle_favorite", "toggle_watched" }, page.More().Select(row => row.Action));
+        var more = page.More();
+        Assert.Equal(["Audio", "Subtitles", "Version", "Add to Favorites", "Mark Series Watched"], more.Rows.Select(row => row.Label));
+        Assert.Equal(3, more.DividerBefore);
+        Assert.Equal(new[] { "toggle_favorite", "toggle_watched" }, more.Rows[more.DividerBefore..].Select(row => row.Action));
         Assert.Equal(new Uri?[] { null }, page.Pictures(["gone"]));
         Assert.Null(page.Trailer());
         Assert.Empty(silo.Failures);
@@ -57,7 +61,9 @@ public sealed partial class TitlePageTests
         await view.UntilComplete(page);
         Assert.Equal(EpisodesOf(4, 8), view.Cards("episodes"));
         Assert.Equal(new TitlePagePlay("8-1", null), page.Play());
-        Assert.Equal("8-1", page.Line()!.Playing!.ContentId);
+        var asked = silo.Asked.Length;
+        Assert.Equal("8-1", (await page.LaunchAsync("8-1"))!.Title.ContentId);
+        Assert.Equal(asked, silo.Asked.Length);
     });
 
     [Fact]
@@ -80,13 +86,12 @@ public sealed partial class TitlePageTests
     });
 
     [Fact]
-    public void AWatchedWriteBringsTheNewStateToThePageTheRecordsAndTheCache() => PageThread.Run(async () =>
+    public void AWatchedWriteBringsTheNewStateToThePageAStartAndTheCache() => PageThread.Run(async () =>
     {
         using var silo = new Silo();
         using var page = silo.Page();
         var view = await silo.ShowAsync(page);
-        var before = page.Line()!.Playing!;
-        Assert.Equal(600, before.PlaybackPositionSeconds);
+        Assert.Equal(600, (await page.LaunchAsync("1-1"))!.Title.PlaybackPositionSeconds);
         silo.Language = "fr";
         page.Tell(new TitlePageEvent.Toggle("watched"));
         view.Shown.Clear();
@@ -94,14 +99,14 @@ public sealed partial class TitlePageTests
 
         Assert.Equal("all", Assert.Single(view.Shown));
         Assert.All(view.Row("episodes")!["cards"]!.AsArray(), card => Assert.True(card!["watched"]!.GetValue<bool>()));
-        var (series, playing) = (page.Line()!.Title, page.Line()!.Playing!);
-        Assert.True(series.Flags.Played && playing.Flags.Played);
+        Assert.Contains(page.More().Rows, row => row.Label == "Mark Series Unwatched");
+        var asked = silo.Asked.Length;
+        var playing = (await page.LaunchAsync("1-1"))!.Title;
+        Assert.True(playing.Flags.Played);
         Assert.Equal(0, playing.PlaybackPositionSeconds);
-        // The viewer may have chosen other tracks since: the files and the language are those from before.
-        Assert.Same(before.Versions[0], playing.Versions[0]);
+        // The viewer may have chosen other tracks since: the language is that from before.
         Assert.Equal("en", playing.EffectiveSubtitleLanguage);
 
-        var asked = silo.Asked.Length;
         Assert.True((await silo.Client.Detail.GetAsync(Series)).Flags.Played);
         Assert.True((await silo.Client.Detail.GetAsync("1-1")).Flags.Played);
         Assert.Equal(asked, silo.Asked.Length);
@@ -127,52 +132,6 @@ public sealed partial class TitlePageTests
         Assert.Equal("1-2", page.Play()!.Id);
         await view.Until(() => view.Card("1-1")["watched"]!.GetValue<bool>());
         Assert.Empty(silo.Failures);
-    });
-
-    [Fact]
-    public void TheRecordsTakeTheTracksChosenInThePlayerOrOnThePage() => PageThread.Run(async () =>
-    {
-        using var silo = new Silo();
-        using var page = silo.Page();
-        await silo.ShowAsync(page);
-        page.Detach();
-        silo.Language = "fr";
-        var view = new View();
-        page.Attach(view, changed: true);
-        string? Language() => page.Line()!.Playing!.EffectiveSubtitleLanguage;
-        await view.Until(() => Language() == "fr");
-
-        silo.Language = "de";
-        var read = await silo.Client.Detail.LoadAsync("1-1");
-        view.Shown.Clear();
-        page.TakeTracks(read);
-        Assert.Equal("de", Language());
-        Assert.Equal("top", Assert.Single(view.Shown));
-    });
-
-    /// <summary>The page's title keeps what the viewer may have changed since; the episode Play plays is the newer one.</summary>
-    [Fact]
-    public void ANewerRecordIsLaidOverTheOneThePageHas() => PageThread.Run(async () =>
-    {
-        using var silo = new Silo();
-        using var page = silo.Page();
-        await silo.ShowAsync(page);
-        silo.Watch(Series);
-        silo.Language = "de";
-        var (title, playing) = (await silo.Client.Detail.LoadAsync(Series), await silo.Client.Detail.LoadAsync("1-1"));
-        title = title with { PlaybackPositionSeconds = 7 };
-        Assert.True(title.Flags.Played && playing.Flags.Played);
-
-        page.TakeTracks(playing);
-        Assert.Same(playing, page.Line()!.Playing);
-        page.TakeTracks(title);
-        var shown = page.Line()!.Title;
-        Assert.Equal(("de", false), (shown.EffectiveSubtitleLanguage, shown.Flags.Played));
-        Assert.NotEqual(7, shown.PlaybackPositionSeconds);
-        page.TakeTracks(title, withPosition: true);
-        Assert.Equal(7, page.Line()!.Title.PlaybackPositionSeconds);
-        page.TakeTracks(title with { ContentId = "gone" });
-        Assert.Equal((Series, "1-1"), (page.Line()!.Title.ContentId, page.Line()!.Playing!.ContentId));
     });
 
     /// <summary>A title from the cache answers while the first steps are carried out, and bale_ui tells its focus after each drawing.</summary>
@@ -210,7 +169,7 @@ public sealed partial class TitlePageTests
         page.Attach(first);
         page.Detach();
         title.SetResult();
-        await UntilAsync(() => page.Line() is not null);
+        await UntilAsync(() => page.Ids() is not null);
         page.DrawAll();
         Assert.Equal("loading series", Assert.Single(first.Shown));
         Assert.Equal("GET catalog/items/show", Assert.Single(silo.Asked));
@@ -312,11 +271,11 @@ public sealed partial class TitlePageTests
         var read = feed.StateAsync(Series, Series, "1-1", [1], CancellationToken.None);
         if (hasForgotten) feed.Forget("film");
         answer.SetResult();
-        var (titles, state) = await read;
-        state.Dispose();
-        Assert.Equal(new[] { Series, "1-1" }, titles.Select(title => title.ContentId));
+        (await read).Dispose();
 
-        foreach (var title in titles) Assert.Equal(!hasForgotten, ReferenceEquals(title, await feed.GetAsync(title.ContentId)));
+        var asked = silo.Asked.Length;
+        foreach (var id in new[] { Series, "1-1" }) Assert.Equal(id, (await feed.GetAsync(id)).ContentId);
+        Assert.Equal(hasForgotten ? new[] { "GET catalog/items/show", "GET catalog/items/1-1" } : [], silo.Asked[asked..]);
     }
 
     /// <summary>For what no view is told.</summary>
@@ -376,7 +335,7 @@ public sealed partial class TitlePageTests
         /// <summary>What the view does before it returns from a drawing.</summary>
         public Action? Drawn { get; set; }
 
-        public TitlePageLook Look(TitlePageLine line) => new(LayoutTokens.Xbox, 1.5, Overlays: null, $"plays {line.Play}", SameClock: true);
+        public TitlePageLook Look() => new(LayoutTokens.Xbox, 1.5, Overlays: null);
 
         public void DrawAll(ReadOnlySpan<byte> drawing)
         {
@@ -437,9 +396,21 @@ public sealed partial class TitlePageTests
         public bool IsOn(string action) => Top!["actions"]!.AsArray().Single(button => button!["kind"]!.GetValue<string>() == action)!["on"]!.GetValue<bool>();
     }
 
+    /// <summary>What Auto goes by for a viewer who speaks English and always reads along.</summary>
+    internal static readonly AutoTracks English = new("en", new("en", "always"), new(["aac", "eac3"]));
+
     /// <summary>A server with a series of eight seasons of two episodes ("2-1" is the first of the second), which knows what was watched.</summary>
     internal sealed class Silo : IDisposable
     {
+        /// <summary>Each episode's: the one Auto plays, and a smaller one.</summary>
+        private const string Files = """
+            {"file_id":"f","resolution":"2160p",
+             "audio_tracks":[{"language":"eng","codec":"eac3","layout":"5.1","default":true},{"language":"jpn","codec":"aac","channels":2}],
+             "subtitle_tracks":[{"index":10,"language":"eng","codec":"srt"},{"index":11,"language":"ger","codec":"srt"},
+               {"index":0,"language":"fre","codec":"srt","title":"SDH","external":true}]},
+            {"file_id":"g","resolution":"1080p"}
+            """;
+
         private readonly LoopbackApiServer _server;
         private readonly ConcurrentDictionary<string, bool> _watched = new();
         // By path, without its first part.
@@ -463,6 +434,9 @@ public sealed partial class TitlePageTests
         public string[] Failures => _failures.ToArray();
 
         public string[] Asked => _server.Requests.Select(request => $"{request.Method} {Path(request)}").ToArray();
+
+        /// <summary>What the last request to this path sent.</summary>
+        public JsonElement Sent(string path) => JsonElement.Parse(_server.Requests.Last(request => Path(request) == path).Body);
 
         public TitlePage Page(long? season = null, string? episode = null) =>
             new(Client, Series, "series", (what, _) => _failures.Enqueue(what), season, episode);
@@ -498,7 +472,7 @@ public sealed partial class TitlePageTests
                 ["catalog", "items", Series] => Titled(Series, "series", EpisodesOf(1, 8).All(_watched.ContainsKey),
                     """ "title":"Show","overview":"All about it","play_season_number":1 """),
                 ["catalog", "items", var episode] => Titled(episode, "episode", _watched.ContainsKey(episode), $$"""
-                    "title":"Part","series_id":"show","season_number":{{episode[0]}},"versions":[{"file_id":"f"}],"user_data":{{Progress(episode)}}
+                    "title":"Part","series_id":"show","season_number":{{episode[0]}},"versions":[{{Files}}],"user_data":{{Progress(episode)}}
                     """),
                 ["catalog", "series", Series, "seasons"] => Items(Enumerable.Range(1, 8).Select(season =>
                     $$"""{"content_id":"s-{{season}}","season_number":{{season}},"episode_count":2}""")),

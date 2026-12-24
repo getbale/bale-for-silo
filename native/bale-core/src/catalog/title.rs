@@ -222,6 +222,20 @@ impl Title {
         self.last_edition_key.clone_from(&read.last_edition_key);
     }
 
+    /// Takes the files and the server's choice of tracks from a later read.
+    pub fn take_tracks(&mut self, read: &Self) {
+        self.files = Arc::clone(&read.files);
+        self.last_file_id.clone_from(&read.last_file_id);
+        self.last_edition_key.clone_from(&read.last_edition_key);
+        self.effective_subtitle_language
+            .clone_from(&read.effective_subtitle_language);
+        self.effective_subtitle_mode
+            .clone_from(&read.effective_subtitle_mode);
+        self.effective_show_forced_subtitles = read.effective_show_forced_subtitles;
+        self.effective_subtitle_track_signature
+            .clone_from(&read.effective_subtitle_track_signature);
+    }
+
     /// The files it plays, in the server's order.
     pub fn versions(&self) -> &[FileVersion] {
         self.files.versions()

@@ -189,6 +189,7 @@ public sealed record BaleCoreChecked<T>(T? Ok = default, string? InvalidData = n
 [JsonSerializable(typeof(PageDiscoverOptions))]
 [JsonSerializable(typeof(PageTitleOptions))]
 [JsonSerializable(typeof(TitleStartFile))]
+[JsonSerializable(typeof(PlaybackLaunch))]
 [JsonSerializable(typeof(Detail.PlayedFile))]
 [JsonSerializable(typeof(Detail.PlaybackSelectorOption[]))]
 [JsonSerializable(typeof(PagePosition))]

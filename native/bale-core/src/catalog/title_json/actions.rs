@@ -39,9 +39,8 @@ impl Action {
     }
 }
 
-/// Play, Start Over when there is a position, Trailer when there is one, Watchlist and "…". `same_clock` as in
-/// `DrawOptions`.
-pub fn actions(title: &Title, play: Option<PlayEpisode>, same_clock: bool) -> Vec<Action> {
+/// Play, Start Over when there is a position, Trailer when there is one, Watchlist and "…". `is_same_clock` as in `Top`.
+pub fn actions(title: &Title, play: Option<PlayEpisode>, is_same_clock: bool) -> Vec<Action> {
     let watchlist = Action {
         on: title.flags.in_watchlist,
         ..Action::new("watchlist", "Watchlist")
@@ -62,7 +61,7 @@ pub fn actions(title: &Title, play: Option<PlayEpisode>, same_clock: bool) -> Ve
     } else {
         (title.resume_seconds, title.duration_seconds)
     };
-    let resume = resume.filter(|_| same_clock);
+    let resume = resume.filter(|_| is_same_clock);
     let left = resume.zip(duration).and_then(|(at, of)| time_left(at, of));
     let (detail, progress) = left.unzip();
     let resumes = resume.is_some_and(|seconds| seconds > 0.0);

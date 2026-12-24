@@ -228,13 +228,12 @@ public sealed class Rav1gReleaseTests
     [Fact]
     public void TheDetailPagePrewarmsRav1gOnceOffTheUiThreadInEveryBuild()
     {
-        // The readout's selected or Auto version goes to the prewarm, outside DEBUG_SERVER.
+        // The readout's selected or Auto version goes to the prewarm after each drawing, outside DEBUG_SERVER. The page names it
+        // only when it is an AV1 one (title_page/tests/picks.rs, the_shown_file_is_named_when_it_is_an_av1_one).
         var detail = Release("xbox-src/RustDetailPage.View.cs");
-        var summary = detail[detail.IndexOf("private string DetailsLine(TitlePageLine line, PlaybackSelection picks)", StringComparison.Ordinal)..];
-        summary = summary[..summary.IndexOf("\n    }\n", StringComparison.Ordinal)];
-        Assert.Contains("var version = line.Playable is { } playable ? PlaybackFormatting.SelectDisplayVersion(playable, picks) : null;", summary);
-        // An AV1 version only.
-        Assert.Contains("if (string.Equals(version?.CodecVideo?.Trim(), \"av1\", StringComparison.OrdinalIgnoreCase))\n            Rav1gPrewarm.ForDetail(line.Playable!.Files, version!.FileId);", summary);
+        Assert.Contains("_rust?.SetDetail(drawing);\n        Host.SetItems(Array.Empty<string>(), append: false);\n        WarmAv1();", detail);
+        Assert.Contains("_rust?.SetDetailTop(drawing);\n        WarmAv1();", detail);
+        Assert.Contains("if (!Rav1gPrewarm.Requested && _entry.Page?.Av1File() is { } shown) Rav1gPrewarm.ForDetail(shown.Files, shown.FileId);", detail);
         // Release code with the release decoder and claim; the debug trigger and switches are gated.
         var prewarm = Release("Rav1gPrewarm.cs.txt");
         Assert.Contains("private const string Decoder = \"rav1g\";", prewarm);

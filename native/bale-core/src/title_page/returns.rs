@@ -57,6 +57,7 @@ impl TitlePage {
         steps: &mut Vec<Step>,
     ) {
         self.is_away = false;
+        self.are_files_old |= has_changed;
         if self.title().is_none() {
             // Its reads go on, or start again after a failure; also when what they bring may be from before a change.
             self.opened.retry();

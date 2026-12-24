@@ -54,7 +54,7 @@ public sealed partial class DetailFeed
     /// and the given seasons. The titles go into the cache, unless it was emptied meanwhile: then they may be old already.
     /// </summary>
     /// <param name="series">The series the seasons are of; null for a title without any.</param>
-    internal async Task<(ItemDetail[] Titles, BaleCorePage Page)> StateAsync(string id, string? series, string? playing, long[] seasons,
+    internal async Task<BaleCorePage> StateAsync(string id, string? series, string? playing, long[] seasons,
         CancellationToken cancellationToken)
     {
         var forgotten = Volatile.Read(ref _forgotten);
@@ -75,7 +75,7 @@ public sealed partial class DetailFeed
             if (_forgotten == forgotten)
                 foreach (var detail in titles) Remember(detail.ContentId, Task.FromResult(detail));
         }
-        return (titles, state);
+        return state;
     }
 
     private Task<(JsonElement Result, BaleCorePage? Page)> PageAsync(string call, CancellationToken cancellationToken,

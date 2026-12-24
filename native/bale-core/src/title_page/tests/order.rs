@@ -56,6 +56,8 @@ enum Pending {
     Write(u64, Option<Change>),
     /// The card menu's.
     CardWrite(String, Option<Change>),
+    /// The choice of a track, and whether the server takes it. They reach it in one line.
+    Save(u64, bool),
 }
 
 /// What the view shows: its buttons, and each row's cards.
@@ -130,6 +132,7 @@ impl Visit {
                     let change = self.takes_write.then(|| change_of(&step));
                     self.pending.push(Pending::Write(ask, change));
                 }
+                "save" => self.pending.push(Pending::Save(ask, self.takes_write)),
                 "draw" if step["what"] == "all" => self.draw(Extent::All),
                 "draw" => self.draw(Extent::Top),
                 "state" => self.at = None,
@@ -142,6 +145,11 @@ impl Visit {
     fn receive(&mut self, at: usize) {
         let failed =
             |ask: u64| json!({ "event": "failed", "ask": ask, "not_found": false, "message": "" });
+        let is_save = |pending: &Pending| matches!(pending, Pending::Save(..));
+        let first_save = self.pending.iter().position(is_save);
+        let at = first_save
+            .filter(|_| is_save(&self.pending[at]))
+            .unwrap_or(at);
         match self.pending.remove(at) {
             Pending::Read(ask, Some((facts, page))) => {
                 let event = json!({ "event": "answer", "ask": ask, "facts": facts });
@@ -151,7 +159,10 @@ impl Visit {
                 self.show.change(&change);
                 self.tell(json!({ "event": "answer", "ask": ask }));
             }
-            Pending::Read(ask, None) | Pending::Write(ask, None) => self.tell(failed(ask)),
+            Pending::Save(ask, true) => self.tell(json!({ "event": "answer", "ask": ask })),
+            Pending::Read(ask, None) | Pending::Write(ask, None) | Pending::Save(ask, false) => {
+                self.tell(failed(ask));
+            }
             Pending::CardWrite(id, Some(change)) => {
                 self.show.change(&change);
                 self.tell(json!({ "event": "card_watched", "id": id }));
@@ -228,7 +239,8 @@ impl Visit {
 
     /// Nothing is on its way that says what has been watched, and Play has its episode.
     fn knows_what_is_watched(&self) -> bool {
-        let writes = |pending: &Pending| !matches!(pending, Pending::Read(..));
+        let writes =
+            |pending: &Pending| matches!(pending, Pending::Write(..) | Pending::CardWrite(..));
         let page = &self.page;
         let plays = page.series_id().is_none()
             || page.play_episode().is_some() && !page.seasons.is_loading();
@@ -237,6 +249,16 @@ impl Visit {
             && page.outdated.is_none()
             && page.player_return.is_none()
             && !self.pending.iter().any(writes)
+    }
+
+    /// The title whose files Play starts.
+    fn plays(&self) -> Option<&str> {
+        self.page.playable().map(|title| title.content_id.as_str())
+    }
+
+    fn ask(&mut self, question: &str, input: &Value) -> Value {
+        let answer = self.page.call(question, input.to_string().as_bytes());
+        serde_json::from_slice(&answer.unwrap()).unwrap()
     }
 }
 
@@ -269,6 +291,8 @@ struct Run {
     /// Writes are taken, and other viewers change things too.
     changes: bool,
     has_lost_one: bool,
+    /// How many rows of a selector the viewer has chosen.
+    picks: usize,
 }
 
 impl Run {
@@ -283,6 +307,7 @@ impl Run {
             random,
             changes,
             has_lost_one: false,
+            picks: 0,
         }
     }
 
@@ -318,7 +343,8 @@ impl Run {
         self.tell(json!({ "event": "open", "id": id, "kind": kind }));
     }
 
-    fn play(mut self) {
+    /// Gives how many picks there were.
+    fn play(mut self) -> usize {
         self.open();
         let mut acts = 3 + self.random.below(10);
         loop {
@@ -333,10 +359,11 @@ impl Run {
             }
         }
         self.compare();
+        self.picks
     }
 
     fn act(&mut self) {
-        match self.random.below(18) {
+        match self.random.below(23) {
             0..=3 => self.move_to_card(&[SectionKind::Episodes]),
             4 => self.move_to_card(&[
                 SectionKind::Related,
@@ -373,7 +400,9 @@ impl Run {
                     self.leave_and_return();
                 }
             }
-            // C# has something new to say in the details line.
+            17..=20 => self.pick_a_file_or_track(),
+            21 => self.change_what_auto_goes_by(),
+            // The badges look different now.
             _ => {
                 self.late.draw(Extent::All);
                 self.prompt.draw(Extent::All);
@@ -424,6 +453,47 @@ impl Run {
             "rested"
         };
         self.tell(json!({ "event": event, "tab": number }));
+    }
+
+    /// A row of one of the selectors, once both pages know what Play plays.
+    fn pick_a_file_or_track(&mut self) {
+        if self.late.plays().is_none() || self.late.plays() != self.prompt.plays() {
+            return;
+        }
+        let kinds = ["audio", "subtitles", "edition", "version"];
+        let kind = json!({ "kind": self.random.pick(&kinds) });
+        let menu = self.late.ask("menu", &kind);
+        assert_eq!(menu, self.prompt.ask("menu", &kind));
+        let rows = menu.as_array().map_or(&[][..], Vec::as_slice);
+        let Some(row) = self.random.pick(rows) else {
+            return;
+        };
+        let mut event = kind;
+        event["event"] = json!("pick");
+        for (name, of_row) in [
+            ("file", "file_id"),
+            ("edition", "edition_id"),
+            ("track", "track_index"),
+        ] {
+            event[name] = row[of_row].clone();
+        }
+        let is_taken = !self.random.one_in(4);
+        (self.late.takes_write, self.prompt.takes_write) = (is_taken, is_taken);
+        self.tell(event);
+        self.picks += 1;
+    }
+
+    /// Another language or subtitle mode in Settings, or another display.
+    fn change_what_auto_goes_by(&mut self) {
+        let languages = ["en", "ja", "fr"];
+        let modes = ["off", "always", "auto"];
+        let subtitles = json!({ "preferred_language": self.random.pick(&languages),
+            "mode": self.random.pick(&modes), "show_forced": false });
+        let auto = json!({ "audio_language": self.random.pick(&languages), "subtitles": subtitles,
+            "audio": { "decode_codecs": ["eac3"] } });
+        let hd = json!({ "display_max_height": 1080, "video_decode": [] });
+        let hd = self.random.one_in(2).then_some(hd);
+        self.tell(json!({ "event": "viewer", "match": hd, "auto": auto }));
     }
 
     fn will_be_taken(&mut self) -> bool {
@@ -538,21 +608,35 @@ impl Run {
         )
     }
 
-    fn compare(mut self) {
+    fn compare(&mut self) {
         // A failure that is told later than the next action started is one more matter of time.
         self.tell(json!({ "event": "alert", "text": "" }));
         for visit in [&mut self.late, &mut self.prompt] {
             visit.draw(Extent::All);
         }
         assert_eq!(self.late.at, self.prompt.at);
-        for question in ["draw", "line", "play", "more", "reader", "debug"] {
-            let options = super::driven::options().to_string();
-            let answers = [&mut self.late, &mut self.prompt]
-                .map(|visit| visit.page.call(question, options.as_bytes()).unwrap());
-            if answers[0] != answers[1] {
-                let [late, prompt] = answers.map(|answer| serde_json::from_slice(&answer).unwrap());
-                panic!("{question}{}", difference(&late, &prompt));
-            }
+        let options = super::driven::options();
+        for question in ["draw", "ids", "play", "more", "reader", "debug"] {
+            self.compare_answers(question, &options);
+        }
+        for kind in ["audio", "subtitles", "edition", "version"] {
+            self.compare_answers("menu", &json!({ "kind": kind }));
+        }
+        let [late, prompt] = [&mut self.late, &mut self.prompt].map(|visit| {
+            let title = visit.page.playable().cloned();
+            let launch = title.map(|title| visit.page.launch(&title));
+            serde_json::to_value(launch).unwrap()
+        });
+        assert_eq!(late, prompt);
+    }
+
+    fn compare_answers(&mut self, question: &str, input: &Value) {
+        let input = input.to_string();
+        let answers = [&mut self.late, &mut self.prompt]
+            .map(|visit| visit.page.call(question, input.as_bytes()).unwrap());
+        if answers[0] != answers[1] {
+            let [late, prompt] = answers.map(|answer| serde_json::from_slice(&answer).unwrap());
+            panic!("{question}{}", difference(&late, &prompt));
         }
     }
 }
@@ -596,13 +680,21 @@ fn late_answers_in_any_order_end_on_the_same_page() {
     let threads = std::thread::available_parallelism()
         .map_or(1, NonZero::get)
         .min(4);
-    std::thread::scope(|scope| {
-        for first in 0..threads {
-            scope.spawn(move || {
-                for seed in (first..RUNS).step_by(threads) {
-                    Run::new(seed as u64).play();
-                }
-            });
-        }
+    let picks: usize = std::thread::scope(|scope| {
+        let play = |first: usize| {
+            let seeds = (first..RUNS).step_by(threads);
+            seeds
+                .map(|seed| Run::new(seed as u64).play())
+                .sum::<usize>()
+        };
+        let running: Vec<_> = (0..threads)
+            .map(|first| scope.spawn(move || play(first)))
+            .collect();
+        running
+            .into_iter()
+            .map(|thread| thread.join().unwrap())
+            .sum()
     });
+    // Only once Play's episode has its own title on both pages.
+    assert!(picks > 1000, "only {picks} picks");
 }

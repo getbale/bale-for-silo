@@ -134,8 +134,6 @@ pub mod subtitles;
 pub(crate) mod test_http;
 pub mod throughput;
 mod title_calls;
-// The title page takes it over next; until then only tests do.
-#[cfg(any(test, feature = "debug-probes"))]
 mod title_choice;
 mod title_page;
 pub mod tone_map;

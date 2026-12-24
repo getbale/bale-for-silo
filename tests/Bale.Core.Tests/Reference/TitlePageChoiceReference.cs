@@ -25,6 +25,8 @@ internal sealed class ReferencePageChoice
 
     public ReferenceAutoTracks? Auto { get; set; }
 
+    public PlaybackSelection Picks(ItemDetail? playable) => _picks.For(playable);
+
     /// <param name="play">The episode Play plays.</param>
     /// <param name="playing">That episode's own title, once it is here.</param>
     public PlaybackSummaryValues Values(ItemDetail title, string? play, ItemDetail? playing, bool transitioning)
@@ -46,6 +48,20 @@ internal sealed class ReferencePageChoice
     {
         var picks = _picks.For(playable);
         return PlaybackFormatting.SelectorIsInteractive(kind, playable, picks) ? PlaybackFormatting.SelectorOptions(kind, playable, picks) : null;
+    }
+
+    /// <summary>RustDetailPage.PlaybackActions: the selectors that can open, with the values the details line shows.</summary>
+    public (PlaybackSelectorKind Kind, string Label, string? Value)[] Rows(ItemDetail title, ItemDetail? playable, PlaybackSummaryValues shown)
+    {
+        if (playable is null || !Playability.CanPlay(title.Type)) return [];
+        (PlaybackSelectorKind Kind, string Label, string? Value)[] rows =
+        [
+            (PlaybackSelectorKind.Audio, "Audio", shown.Audio),
+            (PlaybackSelectorKind.Subtitles, "Subtitles", shown.Subtitles),
+            (PlaybackSelectorKind.Edition, "Edition", EditionLabel(playable)),
+            (PlaybackSelectorKind.Version, "Version", shown.Version),
+        ];
+        return rows.Where(row => Menu(row.Kind, playable) is not null).ToArray();
     }
 
     public string? EditionLabel(ItemDetail playable) => PlaybackFormatting.SelectDisplayVersion(playable, _picks.For(playable)) is { } version
@@ -80,4 +96,81 @@ internal sealed class ReferencePageChoice
     }
 
     public void Saved(PlayerTrackChoiceReturn saved) => _picks.ForgetTrackPicks(saved);
+}
+
+/// <summary>What the page held of its titles, for the details line, the selectors and the player (TitlePage.cs).</summary>
+internal sealed class ReferencePageRecords
+{
+    private ItemDetail[] _records = [];
+    // Since they were read a title may have played, which moves where it resumes, and the viewer may have chosen other tracks.
+    private bool _areOld;
+
+    public ItemDetail? Of(string? id) => Array.Find(_records, record => record.ContentId == id);
+
+    /// <summary>Attach, after a visit elsewhere that may have changed the title.</summary>
+    public void AreOld() => _areOld = true;
+
+    /// <summary>ReadToPlayAsync: null when a start reads the title.</summary>
+    public ItemDetail? ToPlay(string id) => _areOld ? null : Of(id);
+
+    /// <summary>
+    /// The page uses the titles <paramref name="ids"/> now, and no others. After a Watched write the shown ones take only the
+    /// watched state: tracks the viewer has chosen may be newer than what was read.
+    /// </summary>
+    public void Keep(IEnumerable<string> ids, ItemDetail[] read, bool isState)
+    {
+        ItemDetail Newest(string id)
+        {
+            var record = Of(id);
+            var now = Array.Find(read, title => title.ContentId == id);
+            if (now is null || !isState || record is null) return now ?? record!;
+            var renewed = WithWatchedState(record, now);
+            return _areOld ? WithTracks(renewed, now) : renewed;
+        }
+        _records = ids.Select(Newest).ToArray();
+        if (isState) _areOld = false;
+    }
+
+    /// <summary>
+    /// The server took the viewer's choice of a track, or a file is picked that the page didn't know yet, and
+    /// <paramref name="read"/> is that title read after it.
+    /// </summary>
+    /// <param name="title">The page's own title.</param>
+    /// <param name="withPosition">That one also takes where it resumes.</param>
+    public void TakeTracks(ItemDetail read, string title, bool withPosition = false)
+    {
+        ItemDetail Newest(ItemDetail record)
+        {
+            if (record.ContentId != read.ContentId) return record;
+            if (record.ContentId != title) return read;
+            var newer = WithTracks(record, read);
+            return withPosition ? newer with { PlaybackPositionSeconds = read.PlaybackPositionSeconds } : newer;
+        }
+        _records = _records.Select(Newest).ToArray();
+        _areOld = false;
+    }
+
+    /// <summary>ItemDetail.WithWatchedState.</summary>
+    private static ItemDetail WithWatchedState(ItemDetail title, ItemDetail read) => title with
+    {
+        Flags = title.Flags with { Played = read.Flags.Played },
+        ResumeSeconds = read.ResumeSeconds,
+        PlaybackPositionSeconds = read.PlaybackPositionSeconds,
+        LastFileId = read.LastFileId,
+        LastEditionKey = read.LastEditionKey,
+    };
+
+    /// <summary>ItemDetail.WithTracks. The generated client's lists, which the rules here read, go with the files.</summary>
+    private static ItemDetail WithTracks(ItemDetail title, ItemDetail read) => title with
+    {
+        Files = read.Files,
+        Versions = read.Versions,
+        PlaybackVariants = read.PlaybackVariants,
+        LastFileId = read.LastFileId,
+        LastEditionKey = read.LastEditionKey,
+        EffectiveSubtitleLanguage = read.EffectiveSubtitleLanguage,
+        EffectiveSubtitleMode = read.EffectiveSubtitleMode,
+        EffectiveShowForcedSubtitles = read.EffectiveShowForcedSubtitles,
+        EffectiveSubtitleTrackSignature = read.EffectiveSubtitleTrackSignature,
+    };
 }

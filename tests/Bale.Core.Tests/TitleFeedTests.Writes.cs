@@ -22,9 +22,6 @@ public sealed partial class TitleFeedTests
         SubtitleTracks = [new() { Index = 0, Language = "fre", Codec = "srt", Title = "SDH", External = true }, new() { Index = 10, Language = "eng", Forced = true }],
     };
 
-    private static ItemDetail Movie(string id) => new(id, "movie", "", null, null, null, null, null, [], null, [], [], null, [], null, id, null, null,
-        new ItemFlags(false, false, false), []);
-
     /// <summary>Every write of a title, through the generated client and through Rust: the same request, and the same failure.</summary>
     private static async Task SameWritesAsync(Func<LoopbackApiRequest, (int, string)> answer)
     {
@@ -54,9 +51,9 @@ public sealed partial class TitleFeedTests
                 var audio = track is { } ordinal ? PlaybackTrackChoices.Audio(File, ordinal) : null;
                 var subtitle = track is { } index ? PlaybackTrackChoices.Subtitle(File, index) : null;
                 await SameAsync(api => TitleWritesReference.ChooseAudioAsync(api, id, audio),
-                    feed => feed.SaveTrackChoiceAsync(Movie(id), File, PlaybackSelectorKind.Audio, track));
+                    feed => feed.SaveTrackChoiceAsync(id, PlaybackSelectorKind.Audio, Sent(audio)));
                 await SameAsync(api => TitleWritesReference.ChooseSubtitlesAsync(api, id, subtitle),
-                    feed => feed.SaveTrackChoiceAsync(Movie(id), File, PlaybackSelectorKind.Subtitles, track));
+                    feed => feed.SaveTrackChoiceAsync(id, PlaybackSelectorKind.Subtitles, Sent(subtitle)));
             }
             await SameAsync(api => TitleWritesReference.ChooseSubtitlesAsync(api, id, PlaybackTrackChoices.SubtitleOff()),
                 feed => feed.SaveTrackPreferenceAsync(TitleTestSupport.TrackWrite(id, PlaybackTrackChoices.SubtitleOff())));
@@ -128,9 +125,9 @@ public sealed partial class TitleFeedTests
         using var client = SignedIn(server);
         var feed = client.Detail;
         await feed.GetAsync("episode");
-        var refused = feed.SaveTrackChoiceAsync(Movie("m"), File, PlaybackSelectorKind.Audio, 1);
+        var refused = feed.SaveTrackChoiceAsync("m", PlaybackSelectorKind.Audio, Sent(PlaybackTrackChoices.Audio(File, 1)));
         await arrived.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        var next = feed.SaveTrackChoiceAsync(Movie("m"), File, PlaybackSelectorKind.Audio, null);
+        var next = feed.SaveTrackChoiceAsync("m", PlaybackSelectorKind.Audio, null);
         await Task.Delay(100);
         Assert.Equal(["GET", "PUT"], server.Requests.Select(request => request.Method));
 
