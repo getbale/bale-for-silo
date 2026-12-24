@@ -31,12 +31,13 @@ public sealed record CardMenuEntry(CardAction Action, string Label, CardMenuIcon
 /// <summary>Optional callbacks and row order from TvMediaCardActions.kt, not Detail's More Actions dialog.</summary>
 public static class CardMenu
 {
-    public static IReadOnlyList<CardMenuEntry> ForCard(MediaCard card, bool home = false, string sectionType = "", bool landing = false)
+    /// <param name="sections">The card is in one of the server's section rows, on Home or on a library's Recommended.</param>
+    public static IReadOnlyList<CardMenuEntry> ForCard(MediaCard card, bool sections = false, string sectionType = "", bool landing = false)
     {
         var entries = new List<CardMenuEntry>();
-        // TvHomeScreen.kt only offers Play/Resume on Continue Watching, never on Next Up or catalog grids.
+        // TvHomeScreen.kt (tvSectionCardActions) only offers Play/Resume on Continue Watching, never on Next Up or catalog grids.
         // Audiobooks leave Play/Resume out until their playback exists (Playability, decisions #41).
-        if (home && IsContinueWatching(sectionType) && Playability.CanPlay(card.Type))
+        if (sections && IsContinueWatching(sectionType) && Playability.CanPlay(card.Type))
         {
             entries.Add(new(CardAction.Play, card.PositionSeconds is not null ? "Resume" : "Play", CardMenuIcon.Play));
         }
@@ -47,7 +48,7 @@ public static class CardMenu
             entries.Add(new(CardAction.Details, "Details", CardMenuIcon.Info));
         }
 
-        if (home && IsProgressRow(sectionType) && HomeCardDismissal.For(card) is { } dismissal)
+        if (sections && IsProgressRow(sectionType) && HomeCardDismissal.For(card) is { } dismissal)
         {
             entries.Add(new(CardAction.RemoveFromHome, dismissal.Label, CardMenuIcon.Close));
         }

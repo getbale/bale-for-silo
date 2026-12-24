@@ -46,7 +46,8 @@ public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
     private (LandingRows Rows, int Overlays)? _drawn;
     private BrowseReturnTarget? _remembered;
     private bool _hasResult;
-    private bool _loading;
+    // A library's or For You's reads; Home's are HomeFeedState's.
+    private readonly FeedReads _reads = new();
     private ContainerVisual? _container;
 
     private RustPageLayer? _layer;
@@ -164,9 +165,11 @@ public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
         }
         if (_hasResult && RowCount > 0)
         {
-            // Back from Detail: the rows kept, focus on the card left.
+            // Back from Detail or the player: the rows kept, focus on the card left. A library's are read again, since what
+            // was watched there moves its progress rows (TvLibraryDetailViewModel.kt onRecommendedShown).
             ShowRows(_rust);
             ShowLibraryWarning(_libraryWarning);
+            if (_feed == Feed.Library) _ = LoadAsync(quiet: true);
             return;
         }
         _ = LoadAsync(quiet: false);
@@ -201,7 +204,6 @@ public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
         _life?.Cancel();
         _life?.Dispose();
         _life = null;
-        _loading = false;
         _layer?.Detach();
         _layer = null;
         _rust?.Dispose();
@@ -210,6 +212,13 @@ public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
         _container = null;
         _drawn = null;
         Host.Clear();
+    }
+
+    /// <summary>Takes the feed's edited rows.</summary>
+    private void SetRows(LandingRows rows)
+    {
+        if (IsHome) _home.SetRows(rows);
+        else SetFeedRows(rows);
     }
 
     /// <summary>Takes a library's or For You's rows, whose hold is now the page's.</summary>
@@ -229,15 +238,14 @@ public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
             StartHomeLoad(quiet ? _home.RequestRefresh() : _home.BeginLoad());
             return;
         }
-        if (_loading) return;
-        _loading = true;
         if (!quiet && RowCount == 0) rust.SetLandingState(RustUi.LandingState.Loading);
+        if (_reads.Begin() is not { } read) return;
         try
         {
             var rows = _feed == Feed.Library && _libraryId is { } libraryId
                 ? await client.Landing.LibraryAsync(libraryId, _libraryScope, LayoutV2.LandingArtwork, _feedRows, token)
                 : await client.Landing.ForYouAsync(LayoutV2.LandingArtwork, _feedRows, token);
-            if (token.IsCancellationRequested || !ReferenceEquals(rust, _rust) || !ReferenceEquals(client, Session.Client))
+            if (token.IsCancellationRequested || !ReferenceEquals(rust, _rust) || !ReferenceEquals(client, Session.Client) || !_reads.Takes(read))
             {
                 rows.Dispose();
                 return;
@@ -262,7 +270,7 @@ public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
         }
         finally
         {
-            _loading = false;
+            if (_reads.End(read)) _ = LoadAsync(quiet: true);
         }
     }
 

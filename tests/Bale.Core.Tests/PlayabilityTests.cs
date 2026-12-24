@@ -33,11 +33,11 @@ public class PlayabilityTests
     public void ContinueWatchingCardMenusOfferNoPlayOrResumeOnAnAudiobook(string type)
     {
         var book = new MediaCard("b", type, "Book", null, null, null, null) { PositionSeconds = 1200 };
-        var menu = CardMenu.ForCard(book, home: true, sectionType: "continue_watching");
+        var menu = CardMenu.ForCard(book, sections: true, sectionType: "continue_watching");
         Assert.DoesNotContain(menu, entry => entry.Action == CardAction.Play);
         Assert.Contains(menu, entry => entry.Action == CardAction.Watched);
         Assert.Contains(menu, entry => entry.Action == CardAction.Favorite);
         var movie = book with { Type = "movie" };
-        Assert.Contains(CardMenu.ForCard(movie, home: true, sectionType: "continue_watching"), entry => entry.Action == CardAction.Play);
+        Assert.Contains(CardMenu.ForCard(movie, sections: true, sectionType: "continue_watching"), entry => entry.Action == CardAction.Play);
     }
 }

@@ -109,7 +109,7 @@ public sealed partial class RustLandingPage
             || Rows is not { } rows || rows.MediaCard(_focusRow, _focusColumn) is not { } card
             || _menuPending.Contains(card.ContentId) || ShellPage.Current is not { } shell) return;
         var reader = shell.GetLandingReader(this);
-        var entries = CardMenu.ForCard(card, _feed == Feed.Home, rows.Rows[_focusRow].SectionType, landing: reader is not null);
+        var entries = CardMenu.ForCard(card, _feed != Feed.ForYou, rows.Rows[_focusRow].SectionType, landing: reader is not null);
         _menuGeneration++;
         SetMenuTarget(new MenuTarget(card, rows.Hold(), _focusRow, _focusColumn));
         _shellPanel = shell.GetCardMenuOverlay(this);
@@ -174,15 +174,18 @@ public sealed partial class RustLandingPage
         if (!_menuPending.Add(card.ContentId)) return;
         var profile = client.ProfileId;
         try
+        var moved = false;
+        _reads.BeginChange();
         {
             if (action == CardAction.RemoveFromHome)
             {
                 // HomeViewModel: the card stays on a failed dismissal and goes only once the server took it.
                 await client.Browse.DismissFromHomeAsync(card);
                 if (!ReferenceEquals(client, Session.Client) || client.ProfileId != profile) return;
-                if (_home.Rows is { } rows) _home.SetRows(rows.WithoutDismissed(pressed, target.Row, target.Column));
+                if (Rows is { } rows) SetRows(rows.WithoutDismissed(pressed, target.Row, target.Column));
                 if (_rust is { } rust) Apply(rust, null);
             }
+                moved = true;
             else
             {
                 var flags = CardMenu.Toggle(card.Flags, action);
@@ -191,26 +194,28 @@ public sealed partial class RustLandingPage
                 Replace(rows => rows.WithFlags(edit));
                 await CardMenu.ToggleAsync(client.Detail, card.ContentId, card.Flags, action);
             }
+                moved = action == CardAction.Watched;
         }
         catch (Exception ex)
         {
             Log.Error("Rust landing: card action", ex);
             if (!ReferenceEquals(client, Session.Client) || client.ProfileId != profile) return;
             if (action != CardAction.RemoveFromHome) Replace(rows => rows.WithCardsFrom(pressed, card.ContentId));
-            _menu.ShowStatus(action == CardAction.RemoveFromHome ? "Couldn't remove that from Home. Try again." : "Couldn't update that. Try again.");
+            _menu.ShowStatus(action == CardAction.RemoveFromHome ? "Couldn't remove that. Try again." : "Couldn't update that. Try again.");
         }
         finally
         {
             _menuPending.Remove(card.ContentId);
         }
+            // Home hears of the change from the events socket, and reads its rows again.
+            if (_reads.EndChange(moved && _feed == Feed.Library)) _ = LoadAsync(quiet: true);
     }
 
     /// <summary>BrowsePage.OnCardChanged: every appearance of the title takes the change, and Rust redraws.</summary>
     private void Replace(Func<LandingRows, LandingRows> edit)
     {
         if (Rows is not { } rows) return;
-        if (IsHome) _home.SetRows(edit(rows));
-        else SetFeedRows(edit(rows));
+        SetRows(edit(rows));
         if (_rust is { } rust && RowCount > 0) ShowRows(rust);
     }
 

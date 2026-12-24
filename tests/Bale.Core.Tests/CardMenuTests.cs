@@ -33,14 +33,14 @@ public class CardMenuTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void LandingTitleCardsHaveDetailsEvenWithoutASynopsis(bool home)
+    public void LandingTitleCardsHaveDetailsEvenWithoutASynopsis(bool sections)
     {
         var entry = new CardMenuEntry(CardAction.Details, "Details", CardMenuIcon.Info);
-        Assert.Contains(entry, CardMenu.ForCard(Card(), home: home, landing: true));
-        Assert.DoesNotContain(entry, CardMenu.ForCard(Card(), home: home));
+        Assert.Contains(entry, CardMenu.ForCard(Card(), sections: sections, landing: true));
+        Assert.DoesNotContain(entry, CardMenu.ForCard(Card(), sections: sections));
         Assert.DoesNotContain(entry, CardMenu.ForEpisode(played: false, favorite: false));
         var collection = Card() with { Collection = new("collection", false, null, null) };
-        Assert.DoesNotContain(entry, CardMenu.ForCard(collection, home: home, landing: true));
+        Assert.DoesNotContain(entry, CardMenu.ForCard(collection, sections: sections, landing: true));
     }
 
     [Theory]
@@ -62,12 +62,12 @@ public class CardMenuTests
     public void OnlyContinueWatchingPrependsPlayOrResume(double? position, string label)
     {
         var card = Card("episode", "episode", "show") with { PositionSeconds = position, ProgressUpdatedAt = Stamp };
-        var menu = CardMenu.ForCard(card, home: true, sectionType: "continue_watching");
+        var menu = CardMenu.ForCard(card, sections: true, sectionType: "continue_watching");
         Assert.Equal([CardAction.Play, CardAction.Watched, CardAction.Favorite, CardAction.Watchlist, CardAction.RemoveFromHome],
             menu.Select(entry => entry.Action));
         Assert.Equal(new(CardAction.Play, label, CardMenuIcon.Play), menu[0]);
         Assert.Equal(new(CardAction.RemoveFromHome, "Remove from Continue Watching", CardMenuIcon.Close), menu[^1]);
-        Assert.DoesNotContain(CardMenu.ForCard(card, home: true, sectionType: "next_up"), entry => entry.Action == CardAction.Play);
+        Assert.DoesNotContain(CardMenu.ForCard(card, sections: true, sectionType: "next_up"), entry => entry.Action == CardAction.Play);
         Assert.DoesNotContain(CardMenu.ForCard(card, sectionType: "continue_watching"), entry => entry.Action == CardAction.Play);
     }
 
@@ -84,12 +84,12 @@ public class CardMenuTests
     public void RemovalIsHomeProgressOnlyAndNeedsAnAnchor()
     {
         var next = Card("episode", "episode", "show");
-        var entries = CardMenu.ForCard(next, home: true, sectionType: "next_up");
+        var entries = CardMenu.ForCard(next, sections: true, sectionType: "next_up");
         Assert.Equal([CardAction.Watched, CardAction.Favorite, CardAction.Watchlist, CardAction.RemoveFromHome], entries.Select(entry => entry.Action));
         Assert.Equal("Remove from Next Up", entries[^1].Label);
-        Assert.DoesNotContain(CardMenu.ForCard(next, home: true, sectionType: "recently_added"), entry => entry.Action == CardAction.RemoveFromHome);
+        Assert.DoesNotContain(CardMenu.ForCard(next, sections: true, sectionType: "recently_added"), entry => entry.Action == CardAction.RemoveFromHome);
         Assert.DoesNotContain(CardMenu.ForCard(next, sectionType: "next_up"), entry => entry.Action == CardAction.RemoveFromHome);
-        Assert.DoesNotContain(CardMenu.ForCard(Card(), home: true, sectionType: "next_up"), entry => entry.Action == CardAction.RemoveFromHome);
+        Assert.DoesNotContain(CardMenu.ForCard(Card(), sections: true, sectionType: "next_up"), entry => entry.Action == CardAction.RemoveFromHome);
         Assert.Null(HomeCardDismissal.For(Card() with { SeriesId = " " }));
         Assert.Equal("continue_watching", HomeCardDismissal.For(next with { ProgressUpdatedAt = Stamp })!.Surface);
     }
