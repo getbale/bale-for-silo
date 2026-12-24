@@ -6,6 +6,7 @@ pub mod ffi;
 #[cfg(windows)]
 pub mod gpu;
 mod peak;
+pub mod tables;
 pub mod types;
 
 // Debug packages: the stage's GPU time per dither on a private device (`tonemap-bench`).

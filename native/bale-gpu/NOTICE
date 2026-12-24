@@ -16,6 +16,19 @@ These files retain their BSD 2-Clause copyright notices and full licence text.
 The distribution also carries the dav1d licence as Licenses/FFmpeg/dav1d.txt.
 The surrounding Bale crate remains AGPL-3.0-only.
 
+Tone-map tables and compute pass
+
+src/tonemap/tables.rs (the PQ and BT.2390 tables) and shaders/tonemap_blocks_cs.hlsl (the compute pass of the
+picture stage) are ported from rav1g's display pass, v0.9.0-alpha.10, commit
+29e942c820e2117d9a9e343997d1bb9e45ca347e:
+https://github.com/getbale/rav1g
+(crates/rav1g/src/host/display_pass.rs, libav1/dx/shaders/display_pass.hlsl)
+
+These files keep rav1g's BSD-2-Clause licence line. The licence's text ships as
+Licenses/rav1g/libav1/LICENSE.
+Changed for Bale (2026): D3D11 and shader model 5, texture inputs, 1:1 and 2:1 sizes only, the stage's own
+curve and constants.
+
 CEA-608 closed captions
 
 Parts of src/subs/cc/cea608.rs (the character tables, the cc_valid and parity checks, the
