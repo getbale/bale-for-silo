@@ -1,4 +1,3 @@
-
 namespace Bale.Core.Playback;
 
 /// <summary>What the buffering-quality controller reads from an adopted protocol-v3 plan (silo-android BufferingQualityPlanMapping.kt).</summary>

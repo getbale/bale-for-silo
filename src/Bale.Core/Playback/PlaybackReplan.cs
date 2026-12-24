@@ -1,4 +1,3 @@
-
 namespace Bale.Core.Playback;
 
 /// <summary>PlaybackSessionManager.kt failure recovery and same-route seek re-anchoring.</summary>

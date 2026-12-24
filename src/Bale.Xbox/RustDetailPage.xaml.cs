@@ -22,9 +22,6 @@ namespace Bale.Xbox;
 /// </summary>
 public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus, IRustSurface, ITitlePageView
 {
-    /// <summary>A system Back this soon after the page used a Back key is the same press.</summary>
-    private const long SamePressMs = 500;
-
     private RustDetailEntry _entry = new(string.Empty);
     // The entry's page while this is its view: null once the viewer has left, though this one may still be fading out.
     private TitlePage? _page;
@@ -40,7 +37,6 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
     RustPageLayer? IRustSurface.RustLayer => _layer;
     private RustUi? _rust;
     private CancellationTokenSource? _life;
-    private long _usedBackAt = -SamePressMs;
     private bool _leaving;
 
     private readonly RustCardMenuHost _cardMenu;
@@ -74,7 +70,7 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
         Host.Focus(FocusState.Programmatic);
     }
 
-    public bool OnBack() => PanelBack() || Environment.TickCount64 - _usedBackAt < SamePressMs;
+    public bool OnBack() => PanelBack();
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {

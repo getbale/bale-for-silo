@@ -1,4 +1,3 @@
-
 namespace Bale.Core.Playback;
 
 /// <summary>

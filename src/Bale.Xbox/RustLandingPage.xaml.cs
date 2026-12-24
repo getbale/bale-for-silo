@@ -28,9 +28,6 @@ namespace Bale.Xbox;
 /// </summary>
 public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus, IRustSurface
 {
-    /// <summary>A system Back this soon after the page used a Back key is the same press.</summary>
-    private const long SamePressMs = 500;
-
     /// <summary>Home rests once its rows have been shown, and no button pressed, for this long (Rav1gPrewarm.ForHome).</summary>
     private const long HomeRestMs = 2000;
 
@@ -57,7 +54,6 @@ public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
     RustPageLayer? IRustSurface.RustLayer => _layer;
     private RustUi? _rust;
     private CancellationTokenSource? _life;
-    private long _usedBackAt = -SamePressMs;
     private bool _leaving;
     private int _heroVersion;
     private HomeWatchState? _homeWatch;
@@ -112,7 +108,6 @@ public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
 
     public bool OnBack()
     {
-        if (Environment.TickCount64 - _usedBackAt < SamePressMs) return true;
         if (CloseMenu()) return true;
         if (LeaveWarning()) return true;
         // Back from the page is the shell's (BK-1: another landing goes Home, Home asks to leave).
