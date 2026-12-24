@@ -254,7 +254,7 @@ fn output_offering(c: &BaleToneMapConfig, format: DXGI_FORMAT, pass: Pass) -> D3
 }
 
 /// The pass that must draw when the output offers `offer`: the compute pass takes the default math, BT.2390
-/// (or SDR, which has no curve) without desaturation, at exactly 1:1 and 2:1.
+/// (or SDR, which has no curve) without desaturation, at 1:1 and into half the size rounded down to even numbers.
 fn pass_for(
     offer: Pass,
     c: &BaleToneMapConfig,
@@ -262,13 +262,16 @@ fn pass_for(
     options: cpu::Options,
 ) -> Pass {
     let (sw, sh) = c.source_size();
-    let exact = [1, 2]
-        .iter()
-        .any(|n| (sw, sh) == (n * c.width, n * c.height));
+    let sizes = [(sw, sh), (sw / 4 * 2, sh / 4 * 2)];
     let math = (options.method, options.bilinear_chroma, options.dither);
     let default_math = (cpu::Method::Linear, false, cpu::Dither::R2);
     let curve = cpu::mode(f.transfer) == cpu::MODE_SDR || c.curve == 1;
-    if offer == Pass::Compute && exact && curve && c.desat == 0.0 && math == default_math {
+    if offer == Pass::Compute
+        && sizes.contains(&(c.width, c.height))
+        && curve
+        && c.desat == 0.0
+        && math == default_math
+    {
         Pass::Compute
     } else {
         Pass::Pixel
@@ -1607,6 +1610,42 @@ fn compute_matches_the_reference_at_every_size() {
         assert!(!unsafe { (*handle.0).has_intermediate() });
     }
     tally.check("compute sizes");
+}
+
+/// Half of a height like 1606 is odd, and the output two source rows short (columns likewise): the compute pass
+/// draws what the reference makes of the picture without them, so every other pixel is an exact half.
+#[test]
+fn compute_leaves_out_what_an_even_half_has_no_room_for() {
+    let warp = Warp::new();
+    let options = cpu::Options::default();
+    let (w, h) = (130, 34);
+    let mut tally = Tally::default();
+    for (more_columns, more_rows) in [(0, 2), (2, 0), (2, 2)] {
+        let size = (2 * w + more_columns, 2 * h + more_rows);
+        let c = BaleToneMapConfig {
+            width: w,
+            height: h,
+            reserved: [size.0, size.1, 0, 0],
+            ..config(1)
+        };
+        let whole_halves = BaleToneMapConfig {
+            reserved: [2 * w, 2 * h, 0, 0],
+            ..c
+        };
+        let handle = warp.create(&c);
+        let (source, words) = warp.source(size, &noise_pattern(size.0, size.1), false);
+        for (transfer, format) in [(16, DXGI_FORMAT_P010), (1, DXGI_FORMAT_NV12)] {
+            let f = frame_of(transfer);
+            let output = warp.texture(&output_offering(&c, format, Pass::Compute), None);
+            assert_eq!(handle.apply(&warp, &source, 0, &output, &f), S_OK);
+            assert_eq!(handle.drew(), Pass::Compute);
+            let actual = warp.codes(&output, format);
+            let expected = reference_codes(&whole_halves, &f, &words, size, options, format);
+            let case = format!("{size:?} to {w}x{h}, transfer {transfer}, {format:?}");
+            tally.add(&case, ((w, h), format), &actual, &expected);
+        }
+    }
+    tally.check("compute odd halves");
 }
 
 /// Every siting the stream can name (AVChromaLocation 0 to 6, and one it can't), full and limited range, at both

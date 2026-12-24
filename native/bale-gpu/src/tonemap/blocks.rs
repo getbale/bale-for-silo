@@ -1,5 +1,5 @@
 //! The stage's compute pass (shaders/tonemap_blocks_cs.hlsl): one dispatch for what the two pixel passes do,
-//! into an output that takes unordered writes and is as large as the visible source or exactly half as large.
+//! into an output that takes unordered writes and is as large as the visible source or half as large.
 //! gpu.rs chooses the pass, gives it the source's views and keeps the context's state; the math and its
 //! reference (cpu.rs) are the pixel passes'.
 use super::{
@@ -30,12 +30,19 @@ const SHADERS: [[&[u8]; 3]; 2] = [
 /// Output pixels a group of the shader covers on each side.
 const TILE: u32 = 64;
 
-/// How many source pixels an output pixel covers on each axis, for the sizes the pass has a build for.
+/// How many source pixels an output pixel covers on each axis, for the sizes the pass has a build for: the same
+/// size, or half of it rounded down to even numbers, as the fork asks for on a 1080p display. Half of 3840x1606 is
+/// 1920x802 then, and the last two source rows stay out of the picture; the others keep their exact halves.
 fn ratio(config: &BaleToneMapConfig) -> Option<u32> {
-    let source = config.source_size();
-    [1, 2]
-        .into_iter()
-        .find(|n| source == (n * config.width, n * config.height))
+    let (width, height) = config.source_size();
+    let output = (config.width, config.height);
+    if output == (width, height) {
+        Some(1)
+    } else if output == (width / 4 * 2, height / 4 * 2) {
+        Some(2)
+    } else {
+        None
+    }
 }
 
 /// Whether the pass can draw such a picture. It has the default math only: BT.2390 without desaturation, or no
@@ -125,7 +132,6 @@ impl Constants {
         } = picture;
         let (bt2020, full) = (frame.matrix == 9, frame.full_range == 1);
         let ten_bit = picture.format == DXGI_FORMAT_P010;
-        let (source_width, source_height) = config.source_size();
         // An 8-bit code is a quarter of the 10-bit code the reference works in.
         let unit = if *eight_bit { 4.0 } else { 1.0 };
         let (black, luma, chroma) = if full {
@@ -154,7 +160,7 @@ impl Constants {
         let [gain_low, gain_high] = gain.map(|[start, per, count]| [start, per, count, 0.0]);
         Self {
             out_size: [config.width, config.height],
-            last_chroma: [source_width / 2 - 1, source_height / 2 - 1],
+            last_chroma: [config.width, config.height].map(|n| ratio * n / 2 - 1),
             texel: texture.map(|n| 1.0 / n as f32),
             in_shift: if *eight_bit { 0 } else { 6 },
             out_shift: if ten_bit { 6 } else { 0 },

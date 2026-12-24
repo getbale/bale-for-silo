@@ -21,7 +21,7 @@ pub const BALE_TONEMAP_OUTPUT_NV12_DITHERED: u32 = 32;
 // Bit 64 is retired (2026-11-24) and stays unused: wrappers 2.1.0-bale.64 to bale.75 read it as
 // permission for shader-readable decoder pools. Decoder arrays are always copied first.
 /// The stage is faster when the output texture also has D3D11_BIND_UNORDERED_ACCESS: its compute pass then draws
-/// an output as large as the visible source or exactly half as large (`blocks.rs`). The picture is the same
+/// an output as large as the visible source or half as large (`blocks.rs`). The picture is the same
 /// within the stage's rounding, and the bind stays optional.
 pub const BALE_TONEMAP_OUTPUT_UAV: u32 = 128;
 /// Largest source/output ratio per axis the area downscale accepts.

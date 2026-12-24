@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause
 // The picture stage in one compute pass, for an output as large as the visible source and (BALE_HALF) for one
-// of exactly half its size: the default math of the two pixel passes (tonemap_common.hlsli; the reference is
+// of half its size: the default math of the two pixel passes (tonemap_common.hlsli; the reference is
 // src/tonemap/cpu.rs) with each source pixel read and evaluated once, and nothing written in between.
 // Ported from rav1g's display pass (libav1/dx/shaders/display_pass.hlsl, v0.9.0-alpha.10) to D3D11, texture
 // inputs and this stage's own curve and constants.

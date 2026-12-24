@@ -312,6 +312,9 @@ the loop over the pixels, not into PQ and the curve.
 - **No intermediate.** An output chroma sample needs the column to its left, which is a neighbour thread's: it comes
   through group memory, and for a tile's first column from an extra step of 32 threads. The intermediate of the
   pixel passes (63.3 MiB at 4K) is made only when they first draw.
+- **2:1 is half the source rounded down to even numbers**, what the fork asks for: 3840x1606 becomes 1920x802, which
+  has room for 1,604 source rows. The last two stay out, and every output pixel is the exact average of four (the
+  pixel passes squeeze all 1,606 in).
 - **Six builds** (PQ, SDR, HLG at 1:1 and 2:1) instead of branches; a stage creates the one its film needs. Group
   memory is 11 KiB of the 32 KiB that feature level 11_0 allows (PQ; HLG 9, SDR 7). FXC counts about 480
   instructions at 1:1 and 1,100 at 2:1 (PQ).
