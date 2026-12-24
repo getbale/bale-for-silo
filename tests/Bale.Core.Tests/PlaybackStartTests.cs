@@ -27,6 +27,7 @@ public class PlaybackStartTests
             Assert.Equal("profile", Assert.Single(request.Headers.GetValues("X-Profile-Id")));
             Assert.Equal("test-profile-proof", Assert.Single(request.Headers.GetValues("X-Profile-Token")));
             Assert.Equal("device", Assert.Single(request.Headers.GetValues("X-Silo-Device-Id")));
+            Assert.Equal("device", Assert.Single(request.Headers.GetValues("X-Device-ID")));
         });
         using var json = JsonDocument.Parse(stub.RequestBodies[1]!);
         var body = json.RootElement;

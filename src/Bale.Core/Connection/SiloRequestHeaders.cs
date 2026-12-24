@@ -59,6 +59,8 @@ internal static class SiloRequestHeaders
     public static IEnumerable<KeyValuePair<string, string>> Device(ClientIdentity identity)
     {
         yield return new("X-Silo-Device-Id", identity.DeviceId);
+        // A start resolves this device's own settings (the audio language) by this name, not by the one above (playback-api.md).
+        yield return new("X-Device-ID", identity.DeviceId);
         yield return new("X-Silo-Device-Name", identity.DeviceName);
         yield return new("X-Silo-Device-Platform", identity.Platform);
         yield return new("X-Silo-Client", identity.ClientName);

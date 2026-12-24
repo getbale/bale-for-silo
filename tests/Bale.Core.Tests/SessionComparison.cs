@@ -133,7 +133,7 @@ internal static class SessionComparison
         Headers = request.Headers.ToDictionary(header => header.Key, header => header.Key.ToLowerInvariant() switch
         {
             "accept" when header.Value.StartsWith("application/problem+json", StringComparison.Ordinal) => "application/json",
-            var name when name.StartsWith("x-silo-", StringComparison.Ordinal) => string.Join(", ", header.Value.Split(", ").Distinct()),
+            var name when name == "x-device-id" || name.StartsWith("x-silo-", StringComparison.Ordinal) => string.Join(", ", header.Value.Split(", ").Distinct()),
             _ => header.Value,
         }),
     };

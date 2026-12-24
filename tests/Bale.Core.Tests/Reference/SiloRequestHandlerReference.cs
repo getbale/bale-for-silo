@@ -29,6 +29,8 @@ internal sealed class SiloRequestHandlerReference : DelegatingHandler
         var profile = request.GetRequestOption<ActingProfileOption>()?.Profile;
         profile?.CheckCurrent();
         headers.TryAddWithoutValidation("X-Silo-Device-Id", _identity.DeviceId);
+        // Added later: Silo reads the console's own settings by this one when a film starts.
+        headers.TryAddWithoutValidation("X-Device-ID", _identity.DeviceId);
         headers.TryAddWithoutValidation("X-Silo-Device-Name", _identity.DeviceName);
         headers.TryAddWithoutValidation("X-Silo-Device-Platform", _identity.Platform);
         headers.TryAddWithoutValidation("X-Silo-Client", _identity.ClientName);
