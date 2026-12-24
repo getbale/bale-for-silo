@@ -13,8 +13,7 @@ public class ApiException(string message) : Exception(message)
 /// <summary>A refusal with the server's problem document (RFC 9457): what a page tells the viewer comes from here.</summary>
 public sealed class Problem : ApiException
 {
-    // .NET's words for an exception that got none, with the name this class had in the generated client: they are in logs,
-    // and on the one page that shows a message (RustGridPages.FailureMessage).
+    // .NET's words for an exception that got none, with the name this class had in the generated client: they are only in logs.
     public Problem() : base("Exception of type 'Bale.Core.Api.Models.Problem' was thrown.") { }
 
     /// <summary>The status as the document repeats it.</summary>

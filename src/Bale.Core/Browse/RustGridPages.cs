@@ -73,8 +73,8 @@ public static class RustGridPages
     /// <summary>The message a failed first page of <paramref name="source"/> keeps (CatalogGridPage.LoadAsync).</summary>
     public static string? FailureMessage(ICatalogGridSource source, Exception error) => source switch
     {
-        LibraryCollectionsSource => string.IsNullOrWhiteSpace(error.Message) ? "Failed to load collections" : error.Message,
-        // TvLibraryDetailViewModel.kt loadBrowse: the server's feedback, or a prefixed network failure.
+        // TvLibraryDetailViewModel.kt loadCollections and loadBrowse: the server's words, or the network text.
+        LibraryCollectionsSource => FailureText.For(error, "Failed to load collections"),
         _ when IsLibraryBrowse(source) => LibraryBrowseFeed.ErrorMessage(error),
         _ => null,
     };

@@ -26,4 +26,19 @@ public class LibraryBrowseErrorTests
             Assert.Equal("Network error. Check your connection.", LibraryBrowseFeed.ErrorMessage(error));
         Assert.Equal("Failed to load library", LibraryBrowseFeed.ErrorMessage(new InvalidDataException("private response details")));
     }
+
+    /// <summary>TvLibraryDetailViewModel.kt loadCollections: the server's words, else its own, never an exception's.</summary>
+    [Fact]
+    public void ACollectionsTabThatFailedSaysTheServersWordsOrItsOwn()
+    {
+        foreach (var (error, expected) in new (Exception, string)[]
+        {
+            (new Problem { Title = "Forbidden", Detail = "This library is not yours.", ResponseStatusCode = 403 }, "This library is not yours."),
+            (new Problem { Type = "about:blank", ResponseStatusCode = 500 }, "Failed to load collections"),
+            (new ApiException("The server answered 502.") { ResponseStatusCode = 502 }, "Failed to load collections"),
+            (new HttpRequestException("private request details"), "Network error. Check your connection."),
+            (new InvalidDataException("private response details"), "Failed to load collections"),
+        })
+            Assert.Equal(expected, RustGridPages.FailureMessage(new LibraryCollectionsSource("7", "Movies", null, null!), error));
+    }
 }

@@ -83,8 +83,6 @@ public class ServerErrorsTests
             Assert.Equal(ServerErrorsReference.PageText(before, Fallback), FailureText.For(error, Fallback));
             Assert.Equal(ServerErrorsReference.ProfileText(before, Fallback), ProfileRepository.ErrorMessage(error, Fallback));
             Assert.Equal(ServerErrorsReference.Values(before), Values(error));
-            // The one page that shows a message.
-            Assert.Equal(before.Message, RustGridPages.FailureMessage(new LibraryCollectionsSource("7", "Movies", null, null!), error));
         }
     }
 
