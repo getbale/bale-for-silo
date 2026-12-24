@@ -72,7 +72,8 @@ public sealed class PlaybackStartWindowTests
     {
         var media = Page("PlayerPage.Media.cs");
         Assert.Contains("Start = StartWindow(attempt, playerStart),", media);
-        Assert.Contains("if (engineSource && media.Progressive is null && playerStart > 0)", media);
+        // Paused, nothing plays its clock to the place: it is sought there.
+        Assert.Contains("if (engineSource && media.Progressive is null && playerStart > 0 && !paused)", media);
         Assert.Contains("FfmpegSource.ApplyStart(config, media.Start);\n                    media.OpensAtStart = true;", media);
         Assert.Contains("start: media.OpensAtStart ? 0 : media.StartPosition, target: target);", media);
         Assert.Contains("if (!media.OpensAtStart) sender.PlaybackSession.Position = TimeSpan.FromSeconds(media.StartPosition);", media);

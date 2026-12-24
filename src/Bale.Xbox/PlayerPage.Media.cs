@@ -408,7 +408,9 @@ public sealed partial class PlayerPage
                 // The engine gives FFmpegInteropX no MediaPlayer session; wrapper bale.30's opt-in FastSeek lands on
                 // the keyframe without one (reported via SetActualStartPosition).
                 if (engineSource) config.FFmpegOptions["bale_fast_seek_without_session"] = "1";
-                if (engineSource && media.Progressive is null && playerStart > 0)
+                // A paused start still seeks: its position is read from the player's clock at once, which stays at 0 until the
+                // first picture when the source opens at its place by itself.
+                if (engineSource && media.Progressive is null && playerStart > 0 && !paused)
                 {
                     FfmpegSource.ApplyStart(config, media.Start);
                     media.OpensAtStart = true;
