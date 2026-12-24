@@ -160,6 +160,24 @@ pub unsafe extern "C" fn bale_tonemap_destroy(handle: *mut ToneMapGpu) {
     });
 }
 
+/// Compiles the shader number `step` (from 0) of the compute pass that films can need on this display, before a
+/// film does (additive to ABI 1, 2026-12-24): S_OK = done, S_FALSE = there is no such step, everything is
+/// compiled; any failure only means that the first film compiles its own, as without this call. `display_width`:
+/// the display mode's, 0 = unknown; `sdr_display`: 0 = the display takes HDR, so only SDR films are drawn. Takes up
+/// to a second on the calling thread and makes a device of its own: for a thread nothing waits for, while no film
+/// plays. One step per call, so that the caller can stop in between.
+#[cfg(windows)]
+#[unsafe(no_mangle)]
+pub extern "C" fn bale_tonemap_prepare(display_width: u32, sdr_display: u32, step: u32) -> i32 {
+    boundary(
+        || match super::prepare::run(display_width, sdr_display != 0, step) {
+            Ok(true) => S_OK,
+            Ok(false) => S_FALSE,
+            Err(error) => error.code().0,
+        },
+    )
+}
+
 /// The source peak the most recently created stage applies: from the stream's HDR metadata for PQ
 /// (`cpu::source_peak`), else the config peak (additive to ABI 1, 2026-11-24, every build). For Bale's
 /// once-per-stream log line and stats row. No GPU work and no wait: S_FALSE while apply updates the

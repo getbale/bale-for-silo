@@ -248,7 +248,7 @@ public sealed class Rav1gReleaseTests
         Assert.Contains("if (Requested) return;", forDetail);
         Assert.Contains("internal static bool Requested => Volatile.Read(ref _requested) != 0;", prewarm);
         // Then the display facts for rav1g's prepare bits on the UI thread (HdmiDisplayInformation).
-        Assert.Contains("\n        var display = DisplayFacts();\n        _ = Task.Run(async () =>", forDetail);
+        Assert.Contains("\n        var display = DisplayHdrOutput.CurrentFacts();\n        _ = Task.Run(async () =>", forDetail);
         var steps = new[]
         {
             "var library = await Rav1gLibrary.Status.ConfigureAwait(false);",
@@ -276,7 +276,7 @@ public sealed class Rav1gReleaseTests
         // Home asks once its rows have been on screen, and no button pressed, for two seconds (owner, 2026-12-22).
         var landing = Release("xbox-src/RustLandingPage.xaml.cs");
         Assert.Contains("private const long HomeRestMs = 2000;", landing);
-        Assert.Contains("if (IsHome && !Rav1gPrewarm.Requested)\n        {\n            _rowsShownAt = Environment.TickCount64;\n            _rest.Start();", landing);
+        Assert.Contains("if (IsHome && (!Rav1gPrewarm.Requested || ToneMapPrepare.Wanted))\n        {\n            _rowsShownAt = Environment.TickCount64;\n            _rest.Start();", landing);
         Assert.Contains("if (Environment.TickCount64 - Math.Max(_rowsShownAt, UiCollection.LastInput) < HomeRestMs) return;\n        _rest.Stop();\n        if (Rows is { } rows) Rav1gPrewarm.ForHome(rows);", landing);
         // A Home that is left does not ask any more.
         var close = landing[landing.IndexOf("private void Close()", StringComparison.Ordinal)..];
@@ -290,7 +290,7 @@ public sealed class Rav1gReleaseTests
         var steps = new[]
         {
             "if (Requested || rows.Av1Title() is not { } title) return;",
-            "var display = DisplayFacts() ?? default;",
+            "var display = DisplayHdrOutput.CurrentFacts() ?? default;",
             "_ = Task.Run(async () =>",
             "var library = await Rav1gLibrary.Status.ConfigureAwait(false);",
             "var prepare = Rav1gPolicy.PrewarmHome(Decoder, library.Usable, DeviceIdentity.SoftwareVideoSupported, title,",

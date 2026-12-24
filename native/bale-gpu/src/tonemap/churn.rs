@@ -2,9 +2,8 @@
 //! makes a fresh hardware D3D11 device like a player open, a 20-slice 4K P010 decoder-style
 //! array, five NV12 outputs, creates the tone map, applies five frames, destroys everything.
 //! No Media Foundation, no FFmpeg. Device lifetimes are counted by the lifecycle release marker.
-use super::{ffi, types::*};
-use windows::Win32::Foundation::{E_POINTER, HMODULE};
-use windows::Win32::Graphics::Direct3D::{D3D_DRIVER_TYPE_HARDWARE, D3D_FEATURE_LEVEL};
+use super::{ffi, prepare::create_device, types::*};
+use windows::Win32::Foundation::E_POINTER;
 use windows::Win32::Graphics::Direct3D10::ID3D10Multithread;
 use windows::Win32::Graphics::Direct3D11::*;
 use windows::Win32::Graphics::Dxgi::Common::*;
@@ -43,26 +42,6 @@ fn texture(device: &ID3D11Device, desc: &D3D11_TEXTURE2D_DESC) -> Result<ID3D11T
     let texture = out.ok_or(E_POINTER)?;
     crate::memledger::track_texture(&texture, crate::memledger::TONE_MAP)?;
     Ok(texture)
-}
-
-/// Fresh default-adapter hardware device, also used by the idle memory probe.
-pub(crate) fn create_device() -> Result<ID3D11Device> {
-    let mut device = None;
-    // SAFETY: plain hardware device creation, as the engine session does per open.
-    unsafe {
-        D3D11CreateDevice(
-            None,
-            D3D_DRIVER_TYPE_HARDWARE,
-            HMODULE::default(),
-            D3D11_CREATE_DEVICE_VIDEO_SUPPORT | D3D11_CREATE_DEVICE_BGRA_SUPPORT,
-            None,
-            D3D11_SDK_VERSION,
-            Some(&mut device),
-            Some(&mut D3D_FEATURE_LEVEL::default()),
-            None,
-        )?
-    };
-    device.ok_or_else(|| E_POINTER.into())
 }
 
 fn one(flags: u32) -> Result<()> {

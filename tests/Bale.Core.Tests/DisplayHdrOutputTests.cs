@@ -57,6 +57,17 @@ public class DisplayHdrOutputTests : IDisposable
     }
 
     [Fact]
+    public void TheFactsAreTheCurrentModesSizeAndWhetherTheDisplayIsSdr()
+    {
+        _hdmi.ReadModes = () => [];
+        _hdmi.Current = new() { ResolutionWidthInRawPixels = 3840, ResolutionHeightInRawPixels = 2160 };
+        Assert.Equal((3840, 2160, true), DisplayHdrOutput.CurrentFacts());
+        _hdmi.Current = null;
+        Assert.Equal((0, 0, true), DisplayHdrOutput.CurrentFacts());
+        Assert.Equal(0, _hdmi.Switches);
+    }
+
+    [Fact]
     public void DetectionReportsTheConnectedDisplayWithoutChangingIt()
     {
         var capabilities = DisplayHdrOutput.DetectCapabilities();

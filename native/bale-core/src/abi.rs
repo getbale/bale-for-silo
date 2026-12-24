@@ -299,6 +299,9 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
         "tone_map.software_stage_wrapper_supported" => with_json(name, input, |v: String| {
             tone_map::software_stage_wrapper_supported(&v)
         }),
+        "tone_map.compute_pass_wrapper_supported" => with_json(name, input, |v: String| {
+            tone_map::compute_pass_wrapper_supported(&v)
+        }),
         "tone_map.downscale_to_display" => with_json(name, input, |a: Downscale| {
             tone_map::downscale_to_display(
                 a.video_width,

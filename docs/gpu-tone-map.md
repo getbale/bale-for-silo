@@ -336,6 +336,13 @@ passes: three in a thousand, most of them in chroma, for the intermediate's half
 every code is within one of what the same math gives in f64; `cpu.rs`, whose arithmetic is f32, is up to four
 codes off there and the pixel passes up to ten, where a colour outside BT.709 nearly cancels to zero in one channel.
 
+**Its shaders are compiled ahead** (2026-12-24). The driver compiles a shader when it first runs and keeps the result
+until the app ends, for every device. On a freshly started app the first picture took 0.79 s in the 4K PQ to 1080p
+build and 0.17 to 0.33 s in the others (the pixel passes: 0.2 s); 0.02 to 0.04 s once compiled. So a resting
+Home runs each build this display can need once on a tiny picture and a device of its own (`bale_tonemap_prepare`,
+`Services/ToneMapPrepare.cs`): the 2:1 builds for a 1080p display only, PQ and HLG for an SDR display only. It runs
+on a thread below the others, one build per call, and stops when a playback starts.
+
 **When it fails.** The first picture of an output format and pass is tested as before ("Ownership and GPU work"),
 the compute pass on a pattern wider than one tile, from the film's own transfer, matrix and input depth. If its
 test, a view or a shader fails, the pixel passes draw from that picture on, for the rest of the stage, and the film

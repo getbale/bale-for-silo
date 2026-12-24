@@ -30,6 +30,13 @@ public static class ConsoleToneMapPolicy
     public static bool SoftwareStageWrapperSupported(string version) =>
         BaleCoreNative.Call("tone_map.software_stage_wrapper_supported", version, BaleCoreJson.Default.String, BaleCoreJson.Default.Boolean);
 
+    /// <summary>
+    /// bale.147 hands the stage outputs its compute pass can write (D3D11_BIND_UNORDERED_ACCESS; docs/gpu-tone-map.md,
+    /// "The compute pass"); older wrappers' films are drawn by the pixel passes.
+    /// </summary>
+    public static bool ComputePassWrapperSupported(string version) =>
+        BaleCoreNative.Call("tone_map.compute_pass_wrapper_supported", version, BaleCoreJson.Default.String, BaleCoreJson.Default.Boolean);
+
     /// <summary>bale.38 adds the display-sized tone-map output keys.</summary>
     public static bool DownscaleWrapperSupported(string version) =>
         BaleCoreNative.Call("tone_map.downscale_wrapper_supported", version, BaleCoreJson.Default.String, BaleCoreJson.Default.Boolean);

@@ -28,7 +28,7 @@ namespace Bale.Xbox;
 /// </summary>
 public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus, IRustSurface
 {
-    /// <summary>Home rests once its rows have been shown, and no button pressed, for this long (Rav1gPrewarm.ForHome).</summary>
+    /// <summary>Home rests once its rows have been shown, and no button pressed, for this long (Rav1gPrewarm.ForHome, ToneMapPrepare.ForHome).</summary>
     private const long HomeRestMs = 2000;
 
     private enum Feed { Home, Library, ForYou }
@@ -445,19 +445,20 @@ public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
         rust.SetLandingState(RustUi.LandingState.Content);
         _drawn = (rows, badges);
         Host.SetItems(Array.Empty<string>(), append: false);
-        if (IsHome && !Rav1gPrewarm.Requested)
+        if (IsHome && (!Rav1gPrewarm.Requested || ToneMapPrepare.Wanted))
         {
             _rowsShownAt = Environment.TickCount64;
             _rest.Start();
         }
     }
 
-    /// <summary>Once Home rests, AV1's GPU programs are built ahead of the title that will need them.</summary>
+    /// <summary>Once Home rests, AV1's and the tone map's GPU programs are built ahead of the title that will need them.</summary>
     private void OnHomeRest()
     {
         if (Environment.TickCount64 - Math.Max(_rowsShownAt, UiCollection.LastInput) < HomeRestMs) return;
         _rest.Stop();
         if (Rows is { } rows) Rav1gPrewarm.ForHome(rows);
+        ToneMapPrepare.ForHome();
     }
 
     private void OnLandingEvent(RustUi.LandingEventKind kind, int first, int second, string text)

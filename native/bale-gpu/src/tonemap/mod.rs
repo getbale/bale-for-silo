@@ -8,6 +8,8 @@ pub mod ffi;
 #[cfg(windows)]
 pub mod gpu;
 mod peak;
+#[cfg(windows)]
+pub(crate) mod prepare;
 pub mod tables;
 pub mod types;
 

@@ -634,6 +634,7 @@ jobs:
             # Every build: the wrapper's tone-map, grain, caption, bitmap-subtitle, ledger and audio tap writer loaders
             # (patch 0020 onward) and the app's P/Invokes.
             $common = @('bale_tonemap_abi_version', 'bale_tonemap_create', 'bale_tonemap_apply', 'bale_tonemap_destroy', 'bale_tonemap_output_formats',
+              'bale_tonemap_prepare',
               'bale_grain_abi_version', 'bale_grain_validate', 'bale_grain_gpu_create', 'bale_grain_gpu_apply', 'bale_grain_gpu_destroy',
               'bale_gpu_abi_version', 'bale_gpu_dolby_output',
               'bale_gpu_decode_probe_abi_version', 'bale_gpu_decode_probe', 'bale_gpu_decode_probe_release',

@@ -55,6 +55,18 @@ pub fn software_stage_wrapper_supported(version: &str) -> bool {
     })
 }
 
+/// bale.147 hands the stage outputs its compute pass can write (`D3D11_BIND_UNORDERED_ACCESS`; docs/gpu-tone-map.md,
+/// "The compute pass"); older wrappers' films are drawn by the pixel passes.
+pub fn compute_pass_wrapper_supported(version: &str) -> bool {
+    version.strip_prefix("2.1.0-bale.").is_some_and(|revision| {
+        !revision.is_empty()
+            && revision.bytes().all(|b| b.is_ascii_digit())
+            && revision
+                .parse::<i32>()
+                .is_ok_and(|revision| revision >= 147)
+    })
+}
+
 /// Whether the tone-map stage should hand Media Foundation display-sized output: the video is larger
 /// than the current display mode in either dimension. On Xbox, MF's video processor leaks driver
 /// state per open when it scales 4K SDR down itself (2026-11-17: dies at ~23 opens; 40/40 when
@@ -321,6 +333,15 @@ mod downscale_tests {
             "2.1.0-bale.80-beta"
         ));
         assert!(!super::software_stage_wrapper_supported("2.1.0"));
+    }
+    #[test]
+    fn the_compute_pass_draws_from_wrapper_bale_147() {
+        assert!(super::compute_pass_wrapper_supported("2.1.0-bale.147"));
+        assert!(!super::compute_pass_wrapper_supported("2.1.0-bale.146"));
+        assert!(!super::compute_pass_wrapper_supported(
+            "2.1.0-bale.147-beta"
+        ));
+        assert!(!super::compute_pass_wrapper_supported("2.1.0"));
     }
     #[test]
     fn downscale_keys_need_wrapper_bale_38() {

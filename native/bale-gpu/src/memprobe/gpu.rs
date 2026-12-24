@@ -36,7 +36,7 @@ impl Probe {
             return Err(E_INVALIDARG.into());
         }
         // Use the same default hardware adapter as the engine/churn, never WARP.
-        let device = crate::tonemap::churn::create_device()?;
+        let device = crate::tonemap::prepare::create_device()?;
         // SAFETY: `device` is the live device created just above; GetAdapter returns an owned reference.
         let adapter = unsafe { device.cast::<IDXGIDevice>()?.GetAdapter()? };
         let backend = match api {

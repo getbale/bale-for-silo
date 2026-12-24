@@ -173,9 +173,8 @@ impl ToneMapGpu {
         Self::create_with(device, config, DebugSwitches::parse(words))
     }
 
-    #[cfg(feature = "stage-timing")]
-    /// The bench's stage: `words` as `create_with_switches`, but it takes no stage number and never
-    /// publishes a peak, so a bench run leaves playback's peak report as it was.
+    /// A stage no film uses (the bench's, prepare.rs's): `words` as `create_with_switches`, but it takes no
+    /// stage number and never publishes a peak, so playback's peak report stays as it was.
     pub(super) fn create_unrecorded(
         device: &ID3D11Device,
         config: BaleToneMapConfig,
@@ -266,7 +265,7 @@ impl ToneMapGpu {
         {
             gpu.timing = super::timing_gpu::Timing::create(&gpu.device);
         }
-        // Stage numbers start at 1; 0 marks a stage that never reports (the bench's).
+        // Stage numbers start at 1; 0 marks a stage that never reports (`create_unrecorded`).
         if !debug.unrecorded {
             gpu.stage = peak::start(&gpu.config, gpu.peak_flags());
         }

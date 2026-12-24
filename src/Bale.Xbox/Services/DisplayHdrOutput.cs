@@ -59,6 +59,25 @@ internal sealed partial class DisplayHdrOutput
         }
     }
 
+    /// <summary>
+    /// The current display mode's raw size (0 = unknown) and whether it is SDR, as a playback's route sees them (UI
+    /// thread); null if they cannot be read.
+    /// </summary>
+    internal static (int Width, int Height, bool SdrDisplay)? CurrentFacts()
+    {
+        try
+        {
+            var size = CurrentRawSize() ?? (0, 0);
+            var sdr = !ConsoleToneMapPolicy.HasHdrOutput(DetectCapabilities().Hdr);
+            return (size.Width, size.Height, sdr);
+        }
+        catch (Exception ex)
+        {
+            Log.Info($"player: display facts unavailable ({ex.GetType().Name})");
+            return null;
+        }
+    }
+
     /// <summary>The current HDMI mode's bits per pixel (UI thread), or null if it cannot be read.</summary>
     internal static int? CurrentBitsPerPixel()
     {

@@ -49,7 +49,7 @@ internal static class Rav1gPrewarm
     {
         if (Requested) return;
         // The display facts the prepare bits need are read here, on the UI thread (HdmiDisplayInformation).
-        var display = DisplayFacts();
+        var display = DisplayHdrOutput.CurrentFacts();
         _ = Task.Run(async () =>
         {
             try
@@ -77,7 +77,7 @@ internal static class Rav1gPrewarm
     {
         // The server names the codec of each title's best file with its card, so a Home without AV1 ends here.
         if (Requested || rows.Av1Title() is not { } title) return;
-        var display = DisplayFacts() ?? default;
+        var display = DisplayHdrOutput.CurrentFacts() ?? default;
         _ = Task.Run(async () =>
         {
             try
@@ -101,22 +101,6 @@ internal static class Rav1gPrewarm
         _ = Task.Run(() => Request(null));
     }
 #endif
-
-    /// <summary>The current display mode's raw size and whether it is SDR, as a playback's route sees them (UI thread).</summary>
-    private static (int Width, int Height, bool SdrDisplay)? DisplayFacts()
-    {
-        try
-        {
-            var size = DisplayHdrOutput.CurrentRawSize() ?? (0, 0);
-            var sdr = !ConsoleToneMapPolicy.HasHdrOutput(DisplayHdrOutput.DetectCapabilities().Hdr);
-            return (size.Width, size.Height, sdr);
-        }
-        catch (Exception ex)
-        {
-            Log.Info($"player: rav1g prewarm display facts unavailable ({ex.GetType().Name})");
-            return null;
-        }
-    }
 
     /// <summary>
     /// Asks the fork on the calling pool thread and logs its answer in one fixed line; never throws. <paramref name="prepare"/>:
