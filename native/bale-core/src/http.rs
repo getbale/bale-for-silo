@@ -646,14 +646,23 @@ mod tls_tests {
                     let stream = rustls::StreamOwned::new(tls, socket);
                     let mut request = BufReader::new(stream);
                     let mut line = String::new();
+                    let mut body = 0;
                     loop {
                         line.clear();
                         match request.read_line(&mut line) {
-                            Ok(n) if n > 0 && line != "\r\n" => continue,
+                            Ok(n) if n > 0 && line != "\r\n" => {
+                                let line = line.to_ascii_lowercase();
+                                if let Some(length) = line.strip_prefix("content-length:") {
+                                    body = length.trim().parse().unwrap();
+                                }
+                            }
                             _ => break,
                         }
                     }
                     if line == "\r\n" {
+                        // Closed with something unread, a connection is reset, and the answer may be lost with it.
+                        std::io::copy(&mut request.by_ref().take(body), &mut std::io::sink())
+                            .unwrap();
                         seen.requests.fetch_add(1, Ordering::Relaxed);
                         request.get_mut()
                             .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")

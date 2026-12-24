@@ -129,7 +129,8 @@ internal sealed class LoopbackApiServer : IDisposable
                         return;
                     }
                     if (answer == LoopbackApiAnswer.Lost) return;
-                    var content = Encoding.UTF8.GetBytes(answer.Body);
+                    // These have no body, as from any real server: .NET would read one as the beginning of the next answer.
+                    var content = answer.Status is 204 or 304 ? [] : Encoding.UTF8.GetBytes(answer.Body);
                     var head = new StringBuilder($"HTTP/1.1 {answer.Status} Test\r\nContent-Length: {content.Length}\r\n");
                     if ((Type?.Invoke(request) ?? answer.ContentType) is { } type) head.Append($"Content-Type: {type}\r\n");
                     foreach (var (name, value) in answer.Headers) head.Append($"{name}: {value}\r\n");
