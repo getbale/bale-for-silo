@@ -108,16 +108,17 @@ switch (command)
 
     case "setting":
     {
-        // Development only: set or clear one Silo setting at profile scope (Bale Test unless BALE_PROFILE names another).
-        // bale-cli setting <key> <json-value|clear>, e.g. setting ui.title_art false
-        if (args.Length != 3) return Usage();
+        // Development only: set or clear one Silo setting for the profile (Bale Test unless BALE_PROFILE names another), or for
+        // the profile on this computer only.
+        // bale-cli setting <key> <json-value|clear> [device], e.g. setting ui.title_art false
+        if (args.Length != 3 && args is not [_, _, _, "device"]) return Usage();
         using var client = await CliSession.ResumeAsync(identity, cts.Token);
         if (client is null) { Console.Error.WriteLine("Not signed in."); return 1; }
         var profileName = Environment.GetEnvironmentVariable("BALE_PROFILE") is { Length: > 0 } named ? named : "Bale Test";
         var profile = (await client.GetProfilesAsync(cts.Token)).FirstOrDefault(p => p.Name == profileName);
         if (profile?.Id is null) { Console.Error.WriteLine($"No profile named {profileName}."); return 1; }
         client.UseProfile(profile.Id);
-        var path = $"/api/v2/settings/values/{Uri.EscapeDataString(args[1])}?scope=profile";
+        var path = $"/api/v2/settings/values/{Uri.EscapeDataString(args[1])}?scope={(args.Length == 4 ? "profile_device" : "profile")}";
         if (args[2] == "clear")
         {
             await CliHttp.ApiAsync<JsonElement>(client, HttpMethod.Delete, path, null, cts.Token);
