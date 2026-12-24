@@ -98,9 +98,13 @@ public class PlaybackServerEndTests
     {
         var sent = 0;
         var handler = new Handler((request, body) => request.Method == HttpMethod.Get ? Json(HttpStatusCode.OK, Capabilities)
-            // A transient failure keeps the heartbeat going; the end stops it.
-            : ++sent == 1 ? Json(HttpStatusCode.ServiceUnavailable, """{"title":"Dependency unavailable","status":503}""")
-            : Json(HttpStatusCode.Gone, answer));
+            // A passing failure keeps the heartbeat going, and so does what a proxy says while the server restarts; the end stops it.
+            : ++sent switch
+            {
+                1 => Json(HttpStatusCode.ServiceUnavailable, """{"title":"Dependency unavailable","status":503}"""),
+                2 => new(HttpStatusCode.NotFound) { Content = new StringContent("404 page not found", Encoding.UTF8, "text/plain") },
+                _ => Json(HttpStatusCode.Gone, answer),
+            });
         using var client = Create(handler);
         var reporter = client.Playback.CreateProgressReporter(new Installation(), new InMemoryPlaybackJournal(), "login",
             new ImmediateClock());
@@ -108,7 +112,7 @@ public class PlaybackServerEndTests
 
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         Assert.Equal(expected, await reporter.RunAsync("session", timeout.Token));
-        Assert.Equal(2, sent);
+        Assert.Equal(3, sent);
         Assert.Equal(expected, PlaybackServerEnds.From(reporter.LastProgressError));
     }
 

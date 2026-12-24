@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Bale.Core.Native;
 using Microsoft.Kiota.Abstractions;
 
@@ -134,7 +135,8 @@ public sealed class PlaybackProgressReporter
         {
             await Task.Delay(ProgressReportInterval, _time, cancellationToken).ConfigureAwait(false);
             try { await ReportIfDueAsync(sessionId, cancellationToken).ConfigureAwait(false); }
-            catch (Exception error) when (error is HttpRequestException or ApiException or InvalidDataException)
+            // A JsonException is an answer that isn't the server's, such as a proxy's page while the server restarts.
+            catch (Exception error) when (error is HttpRequestException or ApiException or InvalidDataException or JsonException)
             {
                 LastProgressError = error;
                 if (PlaybackServerEnds.From(error) is { } end) return new(end);
