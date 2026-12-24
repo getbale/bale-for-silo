@@ -278,6 +278,25 @@ public sealed partial class TitlePageTests
         Assert.Equal(hasForgotten ? new[] { "GET catalog/items/show", "GET catalog/items/1-1" } : [], silo.Asked[asked..]);
     }
 
+    /// <summary>The server of a test runs on its page's thread too, and has connections to close after the test.</summary>
+    [Fact]
+    public async Task WhatComesToAPagesThreadAfterItsTestGoesOn()
+    {
+        var (isOver, wentOn) = (new TaskCompletionSource(), new TaskCompletionSource());
+        async Task GoOnAsync()
+        {
+            await isOver.Task;
+            wentOn.SetResult();
+        }
+        PageThread.Run(() =>
+        {
+            _ = GoOnAsync();
+            return Task.CompletedTask;
+        });
+        isOver.SetResult();
+        await wentOn.Task.WaitAsync(TimeSpan.FromSeconds(10));
+    }
+
     /// <summary>For what no view is told.</summary>
     internal static async Task UntilAsync(Func<bool> isSo)
     {
@@ -312,10 +331,32 @@ public sealed partial class TitlePageTests
             finally
             {
                 SetSynchronizationContext(before);
+                thread.End();
             }
         }
 
-        public override void Post(SendOrPostCallback work, object? state) => _posted.Add((work, state));
+        public override void Post(SendOrPostCallback work, object? state)
+        {
+            lock (_posted)
+            {
+                if (!_posted.IsAddingCompleted)
+                {
+                    _posted.Add((work, state));
+                    return;
+                }
+            }
+            base.Post(work, state);
+        }
+
+        /// <summary>
+        /// What comes after the test goes on elsewhere. Its server would otherwise keep the connections it has, and the calls
+        /// that wait on them would run on into other tests.
+        /// </summary>
+        private void End()
+        {
+            lock (_posted) _posted.CompleteAdding();
+            foreach (var (work, state) in _posted.GetConsumingEnumerable()) base.Post(work, state);
+        }
     }
 
     /// <summary>Takes down what it is told to show.</summary>
