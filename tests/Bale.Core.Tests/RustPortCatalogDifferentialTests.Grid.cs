@@ -38,12 +38,11 @@ public sealed partial class RustPortCatalogDifferentialTests
     internal static void AssertSameGridJson(IReadOnlyList<MediaCard> expected, BaleCorePage page, CatalogAnswerGenerator answers, string? preset)
     {
         var overlays = preset is null ? null : Overlays.Parse(answers.Overlays(BadgeImage, preset), enabled: answers.Pick(true, true, true, false));
-        var languages = page.Languages().ToDictionary(code => code, LanguageName);
         foreach (var from in new[] { 0, expected.Count / 2, expected.Count })
         {
             var raster = answers.Pick(1, 1.5, 2);
             var count = answers.Pick<int?>(null, 1, 3);
-            using var grid = page.Grid(new(from, count, overlays?.Dto, LayoutTokens.Xbox.Poster.Width, raster, languages));
+            using var grid = page.Grid(new(from, count, overlays?.Dto, LayoutTokens.Xbox.Poster.Width, raster));
             using var expectedDocument = JsonDocument.Parse(
                 ExpectedGrid(expected.Take(from + count ?? expected.Count).ToList(), from, overlays?.Preferences, raster));
             using var actualDocument = JsonDocument.Parse(grid.Span.ToArray());
@@ -69,7 +68,7 @@ public sealed partial class RustPortCatalogDifferentialTests
         {
             var asked = cards.Skip(from).Take(count ?? cards.Count).Select(card => Item(card, [])).ToList();
             var json = RustGridItemsReference.Json(asked, null, CardOverlayPreset.Classic, (names, shelf.Skip(from).ToList()));
-            using var grid = page.Grid(new(from, count, overlays.Dto, LayoutTokens.Xbox.Poster.Width, 1.5, new Dictionary<string, string>()));
+            using var grid = page.Grid(new(from, count, overlays.Dto, LayoutTokens.Xbox.Poster.Width, 1.5));
             using var expectedDocument = JsonDocument.Parse(json);
             using var actualDocument = JsonDocument.Parse(grid.Span.ToArray());
             AssertSameJson(expectedDocument.RootElement, actualDocument.RootElement, "$");

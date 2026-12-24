@@ -41,7 +41,7 @@ internal static partial class ReferencePlaybackTrackChoices
         if (selectionIndex == -1) return SubtitleOff();
 
         var tracks = version.SubtitleTracks!;
-        var ordinal = Bale.Core.Detail.PlaybackFormatting.CombinedSubtitleSelectionIndexes(tracks).IndexOf(selectionIndex);
+        var ordinal = DetailLabels.PlaybackFormatting.CombinedSubtitleSelectionIndexes(tracks).IndexOf(selectionIndex);
         var track = tracks[ordinal];
         return new SubtitlePreferenceUpdate
         {
@@ -85,8 +85,8 @@ internal static partial class ReferencePlaybackTrackChoices
 
     private static bool MatchesAudioSignature(AudioTrack track, AudioTrackSignature signature)
     {
-        var language = Bale.Core.Detail.PlaybackFormatting.SubtitleLanguageKey(track.Language);
-        if (language != Bale.Core.Detail.PlaybackFormatting.SubtitleLanguageKey(signature.Language)) return false;
+        var language = DetailLabels.PlaybackFormatting.SubtitleLanguageKey(track.Language);
+        if (language != DetailLabels.PlaybackFormatting.SubtitleLanguageKey(signature.Language)) return false;
         var hasOtherFields = signature.Title is not null || signature.EmbeddedTitle is not null
             || signature.Codec is not null || signature.Layout is not null || signature.Channels is not null;
         if (!hasOtherFields && (language is null || signature.Language is null)) return false;
@@ -108,7 +108,7 @@ internal static partial class ReferencePlaybackTrackChoices
     private static string? ComparableLanguageTag(string? value)
     {
         var tag = Clean(value)?.ToLowerInvariant().Replace('_', '-');
-        if (tag is null || Bale.Core.Detail.PlaybackFormatting.SubtitleLanguageKey(tag.Split('-')[0]) is not { } primary) return null;
+        if (tag is null || DetailLabels.PlaybackFormatting.SubtitleLanguageKey(tag.Split('-')[0]) is not { } primary) return null;
         var separator = tag.IndexOf('-');
         return separator < 0 ? primary : primary + tag[separator..];
     }
@@ -133,6 +133,14 @@ internal static partial class ReferencePlaybackTrackChoices
     [GeneratedRegex(@"(^|[^a-z0-9])(cc|sdh)([^a-z0-9]|$)|closed caption|hearing[ -]impaired", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex HearingImpairedTitle();
 }
+
+/// <summary>The write as C# had it: the generated client's body of one of the two kinds.</summary>
+internal sealed record ReferenceTrackWrite(string OwnerId, AudioPreferenceUpdate? Audio = null, SubtitlePreferenceUpdate? Subtitle = null)
+{
+    public PlayerTrackKind Kind => Audio is null ? PlayerTrackKind.Subtitle : PlayerTrackKind.Audio;
+}
+
+internal sealed record ReferenceTrackPlayed(PlayerTrackKind Kind, ReferenceTrackWrite? Write);
 
 internal sealed class ReferencePlayerTrackPreferences
 {
@@ -160,11 +168,11 @@ internal sealed class ReferencePlayerTrackPreferences
         _subtitle = null;
     }
 
-    public IReadOnlyList<PlayerTrackPlayed> Settle(ItemDetail detail, PlaybackPlan plan, string? requestedFileId)
+    public IReadOnlyList<ReferenceTrackPlayed> Settle(ItemDetail detail, PlaybackPlan plan, string? requestedFileId)
     {
         ArgumentNullException.ThrowIfNull(detail);
         ArgumentNullException.ThrowIfNull(plan);
-        var played = new List<PlayerTrackPlayed>(2);
+        var played = new List<ReferenceTrackPlayed>(2);
         foreach (var pick in new[] { _audio, _subtitle })
         {
             if (pick is null || !Plays(pick, plan, requestedFileId)) continue;
@@ -186,7 +194,7 @@ internal sealed class ReferencePlayerTrackPreferences
         return string.IsNullOrEmpty(selected.Id) ? selected.Index == pick.Index : selected.Id == pick.TrackId;
     }
 
-    public static PlayerTrackPreferenceWrite? WriteFor(ItemDetail detail, PlaybackPlan plan, PlayerTrackPick pick, string? requestedFileId)
+    public static ReferenceTrackWrite? WriteFor(ItemDetail detail, PlaybackPlan plan, PlayerTrackPick pick, string? requestedFileId)
     {
         ArgumentNullException.ThrowIfNull(detail);
         ArgumentNullException.ThrowIfNull(plan);
@@ -204,7 +212,7 @@ internal sealed class ReferencePlayerTrackPreferences
         var tracks = version.SubtitleTracks ?? [];
         var ordinal = PlayingSubtitleOrdinal(plan, tracks);
         return ordinal < 0 ? null : new(owner,
-            Subtitle: ReferencePlaybackTrackChoices.Subtitle(version, Bale.Core.Detail.PlaybackFormatting.CombinedSubtitleSelectionIndexes(tracks)[ordinal]));
+            Subtitle: ReferencePlaybackTrackChoices.Subtitle(version, DetailLabels.PlaybackFormatting.CombinedSubtitleSelectionIndexes(tracks)[ordinal]));
     }
 
     public static string? OwnerId(ItemDetail detail)
@@ -216,7 +224,7 @@ internal sealed class ReferencePlayerTrackPreferences
         return string.IsNullOrWhiteSpace(owner) ? null : owner;
     }
 
-    public static PlayerTrackChoiceReturn ChoiceReturnWith(PlayerTrackChoiceReturn? pending, PlayerTrackPreferenceWrite write)
+    public static PlayerTrackChoiceReturn ChoiceReturnWith(PlayerTrackChoiceReturn? pending, ReferenceTrackWrite write)
     {
         ArgumentNullException.ThrowIfNull(write);
         var audio = write.Kind == PlayerTrackKind.Audio;
@@ -244,7 +252,7 @@ internal sealed class ReferencePlayerTrackPreferences
         if (position >= externals.Count) return -1;
         var ordinal = externals[(int)position];
         var track = tracks[ordinal];
-        return Bale.Core.Detail.PlaybackFormatting.SubtitleLanguageKey(track.Language) == Bale.Core.Detail.PlaybackFormatting.SubtitleLanguageKey(entry.Language)
+        return DetailLabels.PlaybackFormatting.SubtitleLanguageKey(track.Language) == DetailLabels.PlaybackFormatting.SubtitleLanguageKey(entry.Language)
             && string.Equals(track.Codec?.Trim(), entry.Codec?.Trim(), StringComparison.OrdinalIgnoreCase) ? ordinal : -1;
     }
 

@@ -67,6 +67,55 @@ pub unsafe extern "C" fn bale_core_title_page_call(
     unsafe { on_page(page, name, call, output, output_len) }
 }
 
+/// Hands out the title with this id as the page has it, for a start of the player (`title_page/picks.rs`,
+/// `title_to_start`): a page to be released with `bale_core_page_free`, null when the start has to read it.
+///
+/// # Safety
+///
+/// `page` must be null or an open title page, which stays open until this returns; `id` must point to `id_len` readable
+/// bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_core_title_page_title(
+    page: *mut Mutex<TitlePage>,
+    id: *const u8,
+    id_len: usize,
+) -> *const Page {
+    // SAFETY: the caller guarantees the page is open and the range is readable.
+    let (page, id) = unsafe { (page.as_ref(), text(id, id_len)) };
+    let (Some(page), Some(id)) = (page, id) else {
+        return std::ptr::null();
+    };
+    let page = page.lock().unwrap_or_else(PoisonError::into_inner);
+    let title = page.title_to_start(id).cloned();
+    title.map_or(std::ptr::null(), |title| {
+        Box::into_raw(Box::new(Page::Title(title)))
+    })
+}
+
+/// Answers how a start of `title` goes, by the viewer's picks and what Auto goes by: JSON, as `bale_core_title_page_call`.
+///
+/// # Safety
+///
+/// `page` must be null or an open title page, and `title` null or an open page; both stay open until this returns.
+/// `output` and `output_len` must be null or valid for writes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_core_title_page_launch(
+    page: *mut Mutex<TitlePage>,
+    title: *const Page,
+    output: *mut *mut u8,
+    output_len: *mut usize,
+) -> i32 {
+    // SAFETY: the caller guarantees the title is open.
+    let Some(Page::Title(title)) = (unsafe { title.as_ref() }) else {
+        return CALL_INVALID_ARGUMENT;
+    };
+    let launch = |page: &mut TitlePage| {
+        serde_json::to_vec(&page.launch(title)).map_err(|_| "a start is no JSON".to_owned())
+    };
+    // SAFETY: as this function's.
+    unsafe { on_page(page, "a start", launch, output, output_len) }
+}
+
 /// Hands out what `work` makes of the page, or the message why it can't.
 ///
 /// # Safety
@@ -114,6 +163,7 @@ mod tests {
 
     use super::*;
     use crate::abi::bale_core_free;
+    use crate::abi_page::bale_core_page_free;
     use crate::catalog::title::Title;
 
     /// Takes the buffer a call just handed out.
@@ -153,6 +203,18 @@ mod tests {
         (status, taken(output, len))
     }
 
+    fn title(page: *mut Mutex<TitlePage>, id: &str) -> *const Page {
+        // SAFETY: test: the page is null or open, and the text outlives the call.
+        unsafe { bale_core_title_page_title(page, id.as_ptr(), id.len()) }
+    }
+
+    fn launch(page: *mut Mutex<TitlePage>, title: *const Page) -> (i32, String) {
+        let (mut output, mut len) = (std::ptr::null_mut(), 0);
+        // SAFETY: test: both pages are null or open, and the rest are writable locals.
+        let status = unsafe { bale_core_title_page_launch(page, title, &mut output, &mut len) };
+        (status, taken(output, len))
+    }
+
     const OPEN: &str = r#"{"event":"open","id":"m","kind":"movie"}"#;
 
     #[test]
@@ -178,8 +240,13 @@ mod tests {
             (status, plays.as_str()),
             (CALL_OK, r#"{"id":"m","episode_number_end":null}"#)
         );
-        // SAFETY: test: the page is open and freed once; null is ignored.
+        let shown = title(page, "m");
+        let start = r#"{"file_id":null,"edition_id":null,"audio_index":null,"subtitle_index":null,"starts_over":false}"#;
+        assert_eq!(launch(page, shown), (CALL_OK, start.to_owned()));
+        assert!(title(page, "other").is_null());
+        // SAFETY: test: the pages are open and freed once; null is ignored.
         unsafe {
+            bale_core_page_free(shown);
             bale_core_title_page_free(page);
             bale_core_title_page_free(std::ptr::null_mut());
         }
@@ -222,6 +289,10 @@ mod tests {
             CALL_INVALID_ARGUMENT
         );
         assert_eq!(call(nothing, "play", "{}").0, CALL_INVALID_ARGUMENT);
+        assert!(title(nothing, "m").is_null());
+        let seasons = Page::Seasons(Vec::new());
+        assert_eq!(launch(page, &seasons).0, CALL_INVALID_ARGUMENT);
+        assert_eq!(launch(page, std::ptr::null()).0, CALL_INVALID_ARGUMENT);
         // SAFETY: test: as above.
         unsafe { bale_core_title_page_free(page) };
     }

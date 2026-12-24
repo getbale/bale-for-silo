@@ -99,7 +99,7 @@ public sealed class DetailFeedChangesTests : IDisposable
         "watchlist" => Feed.SetWatchlistAsync("film", true),
         "favorite" => Feed.SetFavoriteAsync("film", true),
         "watched" => Feed.SetPlayedAsync("film", true),
-        _ => Feed.SaveTrackPreferenceAsync(new("film", Subtitle: PlaybackTrackChoices.SubtitleOff())),
+        _ => Feed.SaveTrackPreferenceAsync(TitleTestSupport.TrackWrite("film", new Api.Models.SubtitlePreferenceUpdate())),
     };
 
     public void Dispose()

@@ -15,19 +15,20 @@ namespace Bale.Xbox
 
         internal RustDetailPage(SiloClient client, string id, string kind)
         {
-            // It is known what Auto goes by, whatever that is.
-            _entry = new(id, kind) { Auto = new(null, null, new([])) };
+            _entry = new(id, kind);
             _page = Page = _entry.Show(client, View);
+            // It is known what Auto goes by, whatever that is.
+            Page.GoBy(new(null, null, new([])));
         }
 
         /// <summary>The title's page, which stays when the viewer leaves.</summary>
         internal TitlePage Page { get; }
         internal TitlePageTests.View View { get; } = new();
-        internal PlaybackSelectionState Picks => _entry.Picks;
-        internal ItemDetail Inventory => Page.Line()!.Playable!;
-        internal PlaybackSelection Selection => Picks.For(Inventory);
-        internal (ItemDetail Detail, PlaybackSelection Selection, double? Start, bool Exact)? Handoff { get; private set; }
+        internal (TitlePageLaunch Launch, double? Start, bool Exact)? Handoff { get; private set; }
         internal int FocusedAction => _rust!.Focused;
+
+        /// <summary>What Play would start the player with.</summary>
+        internal async Task<TitlePageLaunch> LaunchAsync() => (await Page.LaunchAsync(Page.Play()!.Id))!;
 
         internal void Leave()
         {
@@ -35,10 +36,15 @@ namespace Bale.Xbox
             _page = null;
         }
 
-        internal void PickATrack() => _entry.TrackPicks++;
+        /// <summary>The viewer picks a track in "…".</summary>
+        internal void PickATrack(PlaybackSelectorKind kind, int track)
+        {
+            _debugTrackPicks++;
+            Page.Pick(kind, new("", "", false, TrackIndex: track));
+        }
 
         private async Task PlayAsync(TitlePage page, string id, long? numberEnd, double? start, bool exactStart) =>
-            Handoff = (await page.ReadToPlayAsync(id), Selection, start, exactStart);
+            Handoff = ((await page.LaunchAsync(id))!, start, exactStart);
 
         public void Dispose() => _entry.Dispose();
     }

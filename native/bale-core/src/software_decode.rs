@@ -773,12 +773,11 @@ mod fallback_tests {
         fps: Option<&str>,
         pixel_format: Option<&str>,
     ) -> FileVersion {
-        serde_json::from_value(json!({
+        crate::formatting::test_files::file(json!({
             "file_id": "file", "codec_video": codec,
             "video_tracks": [{ "codec": codec, "profile": profile, "bit_depth": depth, "width": size.0,
                                "height": size.1, "frame_rate": fps, "pixel_format": pixel_format }]
         }))
-        .unwrap()
     }
 
     fn with_kbps(mut version: FileVersion, kbps: i64) -> FileVersion {

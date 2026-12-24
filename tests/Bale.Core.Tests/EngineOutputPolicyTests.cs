@@ -21,7 +21,7 @@ public sealed class EngineOutputPolicyTests
     private static EngineOutputDecision Engine(PlaybackPlan plan, PlaybackRouteDecision route, bool stageP010 = true,
         IReadOnlyList<FileVersion>? versions = null, int? displayBitsPerPixel = 30, string ceiling = "display",
         bool stageNv12Dithered = false, bool rav1gDownscale = false) =>
-        EngineOutputPolicy.Decide(plan, route, versions, stageP010, displayBitsPerPixel, ceiling, stageNv12Dithered, rav1gDownscale);
+        EngineOutputPolicy.Decide(plan, route, versions is null ? null : TitleTestSupport.Files(versions), stageP010, displayBitsPerPixel, ceiling, stageNv12Dithered, rav1gDownscale);
 
     private const string DitheredReason = "console stage writes dithered NV12 (SDR 8-bit display)";
 
@@ -302,7 +302,7 @@ public sealed class EngineOutputPolicyTests
     {
         var media = Read("PlayerPage.Media.cs.txt");
         Assert.Contains("var displayBitsPerPixel = DisplayHdrOutput.CurrentBitsPerPixel();", media);
-        Assert.Contains("EngineOutputPolicy.Decide(plan, media.Route, attempt.Request.Detail.Versions, ConsoleToneMapRuntime.SupportsP010,", media);
+        Assert.Contains("EngineOutputPolicy.Decide(plan, media.Route, attempt.Request.Detail.Files, ConsoleToneMapRuntime.SupportsP010,", media);
         Assert.Contains("DisplayHdrOutput.CurrentBitsPerPixel(), ceiling, stageNv12Dithered,\n                    rav1gDownscale: media.Rav1gRoute && media.Rav1g is { DownscaleStage: true })", media);
         // FFmpeg mounts decide once at configuration: the stage depth key, the guards and the engine share it.
         Assert.Contains("media.EngineOutput = DecideEngineOutput(attempt, media, ConsoleToneMapRuntime.SupportsDitheredNv12);", media);

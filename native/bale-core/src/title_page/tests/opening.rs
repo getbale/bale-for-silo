@@ -38,7 +38,6 @@ fn the_title_comes_first_and_the_rest_side_by_side() {
     page.open("s", "series");
     page.answer("title s");
     assert_eq!(page.drew, "all");
-    assert_eq!(page.steps, [json!({ "step": "keep", "titles": ["s"] })]);
     let rest = ["seasons", "art", "collections", "similar"];
     assert_eq!(page.asked(), names(&rest));
     assert_eq!(page.sections(), names(&["episodes", "cast", "details"]));
@@ -81,15 +80,9 @@ fn an_episode_becomes_its_series_and_is_in_the_hero_from_the_first_drawing_on() 
     page.open("2.3", "episode");
     page.answer("title 2.3");
     assert_eq!(page.asked(), names(&["title s"]));
-    // Its title is kept: it is the one of the episode Play plays.
-    assert_eq!(page.steps, [json!({ "step": "keep", "titles": ["2.3"] })]);
     assert_eq!(page.drew, "");
 
     page.answer("title s");
-    assert_eq!(
-        page.steps,
-        [json!({ "step": "keep", "titles": ["s", "2.3"] })]
-    );
     assert_eq!(page.synopsis(), "Episode 2.3");
     assert_eq!(page.scores(), "2.3");
     assert_eq!(page.play(), "Play S02E03");

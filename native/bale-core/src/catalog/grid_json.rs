@@ -2,7 +2,6 @@
 //! (in C#: `RustGridItemsReference.Json`).
 
 use std::borrow::Cow;
-use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
 
@@ -21,9 +20,6 @@ pub struct GridOptions {
     preferences: Option<CardOverlayPreferencesData>,
     poster_width: f64,
     raster_scale: f64,
-    /// Language code to its name on screen; a code that isn't here shows itself.
-    #[serde(default)]
-    language_names: HashMap<String, String>,
 }
 
 #[derive(Serialize)]
@@ -97,7 +93,7 @@ impl<'a> Face<'a> {
 pub fn grid_json<'a>(rows: &'a [Row], shelves: bool, options: &GridOptions) -> GridJson<'a> {
     let preferences = options.preferences.as_ref().filter(|_| !shelves);
     let badges = preferences.map(|preferences| {
-        let badges = Badges::new(preferences, &options.language_names);
+        let badges = Badges::new(preferences);
         let width = options.poster_width;
         let metrics = badges.metrics(width, false, width, options.raster_scale);
         (badges, metrics)

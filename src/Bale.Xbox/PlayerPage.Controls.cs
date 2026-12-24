@@ -175,8 +175,7 @@ public sealed partial class PlayerPage
         {
             if (!_active || _leaving || _suspended || _attempt is not { Attached: true } attempt
                 || !_skipProcessing && _replanFinished is null && attempt.Media is not { Opened: true, Started: true, FailureQueued: false }) return;
-            var fileId = attempt.Plan?.Source?.MediaFileId ?? attempt.Start?.FileId;
-            var chapters = attempt.Request.Detail.Versions.FirstOrDefault(version => version.FileId == fileId)?.Chapters ?? [];
+            var chapters = attempt.PlayingFile?.Chapters ?? [];
             var origin = _skipTarget ?? SourcePosition(attempt);
             if (PlaybackChapters.Target(chapters.Select(chapter => chapter.StartSeconds), origin, forward) is not { } target) return;
             if (_duration is > 0 and { } end && double.IsFinite(end)) target = Math.Min(target, end);

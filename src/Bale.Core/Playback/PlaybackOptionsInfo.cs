@@ -1,4 +1,4 @@
-using Bale.Core.Api.Models;
+using Bale.Core.Detail;
 using Bale.Core.Native;
 
 namespace Bale.Core.Playback;
@@ -17,7 +17,7 @@ public static class PlaybackOptionsInfo
     /// The catalog track that plays (the plan's selected audio index in the file's audio_tracks). A plan for a
     /// non-default track can leave its source audio fields out, so the track fills them in.
     /// </param>
-    public static string Facts(PlaybackPlan plan, double? durationSeconds, string? subtitles, AudioTrack? playingAudio = null)
+    public static string Facts(PlaybackPlan plan, double? durationSeconds, string? subtitles, PlayedAudioTrack? playingAudio = null)
     {
         var clock = durationSeconds is > 0 and { } duration && double.IsFinite(duration)
             ? PlaybackTransportFeedback.Clock(duration, forceHours: duration >= 3600) : null;

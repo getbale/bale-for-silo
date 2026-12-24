@@ -51,7 +51,7 @@ public sealed class GridCards : IDisposable
     /// <param name="overlays">Null: no badges.</param>
     /// <param name="count">As many cards; null: all the others.</param>
     public BaleCoreBuffer Grid(int from, LayoutTokens tokens, CardOverlayPreferences? overlays, double rasterScale, int? count = null) =>
-        Page.Grid(new(from, count, overlays?.Native, tokens.Poster.Width, rasterScale, Page.LanguageNames()));
+        Page.Grid(new(from, count, overlays?.Native, tokens.Poster.Width, rasterScale));
 
     public void Dispose() => Page.Dispose();
 

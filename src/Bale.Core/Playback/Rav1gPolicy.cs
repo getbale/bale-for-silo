@@ -1,5 +1,5 @@
 using System.Text.Json;
-using Bale.Core.Api.Models;
+using Bale.Core.Detail;
 using Bale.Core.Native;
 
 namespace Bale.Core.Playback;
@@ -68,9 +68,8 @@ public static class Rav1gPolicy
     /// <param name="selected">The attempt's AV1 decoder: rav1g in release builds, the captured debug switch otherwise.</param>
     /// <param name="libraryUsable">rav1g.dll is usable (<see cref="Library"/>); false keeps dav1d.</param>
     public static Rav1gRouteDecision Route(string selected, PlaybackRouteDecision route, PlaybackPlan plan,
-        IReadOnlyList<FileVersion>? versions, (int Width, int Height)? display, bool sdrDisplay, bool withdrawn,
-        bool libraryUsable) =>
-        BaleCoreNative.Call("av1_decoder.route", writer =>
+        TitleFiles? files, (int Width, int Height)? display, bool sdrDisplay, bool withdrawn, bool libraryUsable) =>
+        (files ?? TitleFiles.None).Ask("av1_decoder.route", writer =>
         {
             writer.WriteString("selected", selected);
             writer.WriteBoolean("library_usable", libraryUsable);
@@ -83,7 +82,6 @@ public static class Rav1gPolicy
             writer.WriteBoolean("sdr_display", sdrDisplay);
             writer.WriteBoolean("withdrawn", withdrawn);
             writer.Server("plan", plan);
-            writer.Server("versions", versions);
         }, BaleCoreJson.Default.Rav1gRouteDecision);
 
     /// <summary>
@@ -118,16 +116,16 @@ public static class Rav1gPolicy
         BaleCoreNative.Call("av1_decoder.prewarm_prepare_supported", wrapperVersion, BaleCoreJson.Default.String, BaleCoreJson.Default.Boolean);
 
     /// <summary>
-    /// rav1g's <c>prepare</c> bits for the prewarm (rav1g.h <c>RAV1G_PREPARE_*</c>): only the pipeline states this version's
+    /// rav1g's <c>prepare</c> bits for the prewarm (rav1g.h <c>RAV1G_PREPARE_*</c>): only the pipeline states this file's
     /// playback will use (its bit depth, and the display pass of its transfer when the pass runs), or null to prepare every
     /// state (unknown bit depth, not exactly one video track). A stream that needs more compiles it at its decoder's creation.
     /// </summary>
     /// <param name="displayWidth">The current display mode's raw width; 0 when unknown.</param>
     /// <param name="sdrDisplay">The display is known SDR (the route's tone map; rav1g's display pass maps PQ/HLG).</param>
-    public static uint? PrewarmPrepare(FileVersion? version, int displayWidth, int displayHeight, bool sdrDisplay) =>
-        BaleCoreNative.Call("av1_decoder.prewarm_prepare", writer =>
+    public static uint? PrewarmPrepare(TitleFiles files, string? fileId, int displayWidth, int displayHeight, bool sdrDisplay) =>
+        files.Ask("av1_decoder.prewarm_prepare", writer =>
         {
-            writer.Server("version", version);
+            writer.Text("file", fileId);
             writer.WriteNumber("display_width", displayWidth);
             writer.WriteNumber("display_height", displayHeight);
             writer.WriteBoolean("sdr_display", sdrDisplay);
@@ -148,14 +146,14 @@ public static class Rav1gPolicy
     /// <param name="rav1gClaim">The claims may carry rav1g's 2160p60 entry: true in release builds; debug av1-claim 1080 passes false.</param>
     /// <param name="libraryUsable">rav1g.dll is usable (<see cref="Library"/>).</param>
     /// <param name="softwareVideo">Software video is measured on this console (DeviceIdentity).</param>
-    public static bool PrewarmCandidate(string selected, bool rav1gClaim, bool libraryUsable, bool softwareVideo, FileVersion? version) =>
-        BaleCoreNative.Call("av1_decoder.prewarm_candidate", writer =>
+    public static bool PrewarmCandidate(string selected, bool rav1gClaim, bool libraryUsable, bool softwareVideo, TitleFiles files, string? fileId) =>
+        files.Ask("av1_decoder.prewarm_candidate", writer =>
         {
             writer.WriteString("selected", selected);
             writer.WriteBoolean("rav1g_claim", rav1gClaim);
             writer.WriteBoolean("library_usable", libraryUsable);
             writer.WriteBoolean("software_video", softwareVideo);
-            writer.Server("version", version);
+            writer.Text("file", fileId);
         }, BaleCoreJson.Default.Boolean);
 
     /// <summary>

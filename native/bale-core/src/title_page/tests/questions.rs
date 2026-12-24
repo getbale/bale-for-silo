@@ -100,15 +100,9 @@ fn a_page_knows_the_address_of_each_of_its_pictures() {
     assert_eq!(pictures, addresses);
 }
 
-/// As `ShowMoreMenu` in C# adds them.
+/// Below those of the selectors (picks.rs), which an episode without files doesn't have.
 #[test]
 fn the_rows_of_more_follow_what_the_page_shows() {
-    let more = |page: &mut Driven| {
-        let rows = page.ask("more", json!({}));
-        let rows = rows.as_array().unwrap().iter();
-        let rows = rows.map(|row| row["label"].as_str().unwrap().to_owned());
-        rows.collect::<Vec<_>>()
-    };
     let mut server = Server::series(&[2, 2]);
     server.set(
         "title s",
@@ -117,7 +111,7 @@ fn the_rows_of_more_follow_what_the_page_shows() {
     );
     let mut page = Driven::opened(server, "s", "series");
     let of_series = ["Remove from Favorites", "Mark Series Unwatched"];
-    assert_eq!(more(&mut page), of_series);
+    assert_eq!(page.more(), of_series);
     page.on_episode("2.1");
     let with_episode = [
         "Show Series Info",
@@ -125,7 +119,7 @@ fn the_rows_of_more_follow_what_the_page_shows() {
         "Mark Series Unwatched",
         "Mark Season 2 Watched",
     ];
-    assert_eq!(more(&mut page), with_episode);
+    assert_eq!(page.more(), with_episode);
 
     let mut alone = Server::series(&[2]);
     alone.refuse("title s");
@@ -136,11 +130,12 @@ fn the_rows_of_more_follow_what_the_page_shows() {
         "Go to Season 1",
         "Go to Series",
     ];
-    assert_eq!(more(&mut page), to_series);
-    let rows = page.ask("more", json!({}));
+    assert_eq!(page.more(), to_series);
+    let more = page.ask("more", json!({}));
+    assert_eq!(more["divider_before"], 0);
     let to_season = json!({ "action": "go_to_season", "label": "Go to Season 1",
         "series_id": "s", "season": 1 });
-    assert_eq!(rows[2], to_season);
+    assert_eq!(more["rows"][2], to_season);
 }
 
 #[test]
@@ -150,11 +145,9 @@ fn an_episode_or_a_season_on_its_own_page_can_go_to_its_series() {
         server.refuse("title s");
         let title = json!({ "content_id": "t", "type": kind, "series_id": series, "season_number": season });
         server.put("title t", title);
-        let rows = Driven::opened(server, "t", kind).ask("more", json!({}));
-        let rows = rows.as_array().unwrap().iter();
-        let rows = rows.filter(|row| row["action"].as_str().unwrap().starts_with("go_to"));
-        let labels: Vec<_> = rows.map(|row| row["label"].as_str().unwrap()).collect();
-        labels.join(", ")
+        let mut rows = Driven::opened(server, "t", kind).more();
+        rows.retain(|label| label.starts_with("Go to"));
+        rows.join(", ")
     };
     assert_eq!(
         go_to("episode", "s", json!(2)),

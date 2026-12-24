@@ -87,7 +87,7 @@ public sealed class Stage6DialogsAndPopoverTests
         var detailSrc = File.ReadAllText(Path.Combine(XboxSrcRoot, "RustDetailPage.More.cs"));
         Assert.Contains("MoreMenu.UseRust = true;", detailSrc);
         Assert.Contains("SelectorMenu.UseRust = true;", detailSrc);
-        Assert.Contains("dividerBefore: playbackActions.Length", detailSrc);
+        Assert.Contains("dividerBefore: more.DividerBefore", detailSrc);
         Assert.Contains("return DismissMore();", detailSrc);
     }
 

@@ -58,6 +58,19 @@ public class DebugPlaytestScriptTests
     }
 
     [Fact]
+    public async Task LanguageNamesTakesNoArguments()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        var result = await RunAsync(["language-names"]);
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("/language-names\n", result.Arguments);
+        Assert.DoesNotContain("POST", result.Arguments);
+        var refused = await RunAsync(["language-names", "en"]);
+        Assert.Equal(2, refused.ExitCode);
+        Assert.Empty(refused.Arguments);
+    }
+
+    [Fact]
     public async Task InvalidGpuTimingModesNeverInvokeCurl()
     {
         if (!OperatingSystem.IsLinux()) return;

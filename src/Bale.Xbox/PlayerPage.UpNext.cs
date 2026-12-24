@@ -169,27 +169,11 @@ public sealed partial class PlayerPage
 
     private void OnUpNextHideClick(object sender, RoutedEventArgs e) => DismissUpNext();
 
-    /// <summary>
-    /// DetailPage.AutomaticAudio.cs's policy for a start no Detail page chose: settings language, then the active
-    /// profile's language; the subtitle settings as the server resolves them (what Settings › Subtitles writes), else
-    /// the profile's own fields. A failed read still starts, on the device/English fallback.
-    /// </summary>
+    /// <summary>The tracks its Detail page would start it with. A failed profile read still starts, on the device/English fallback.</summary>
     private static async Task<PlaybackSelection> NextEpisodeSelectionAsync(Attempt attempt, ItemDetail detail)
     {
-        string? language = null;
-        SubtitleAutoContext? subtitles = null;
-        if (attempt.Client.ProfileId is { } profileId)
-        {
-            var preferences = attempt.Client.SubtitleSettings.ReadPreferencesAsync();
-            Bale.Core.Profiles.Profile? profile = null;
-            try { profile = (await attempt.Client.GetProfilesAsync()).FirstOrDefault(item => item.Id == profileId); }
-            catch (Exception ex) { LogFailure("up next track policy", ex); }
-            language = profile?.Language;
-            subtitles = Bale.Core.Settings.SubtitlePreferences.AutoContextFor(await preferences, profile);
-        }
-        var selection = PlaybackLaunchTracks.ForAuto(detail,
-            PlaybackAudioSelection.EffectivePreferredAudioLanguage(AppSettings.AudioLanguage, language),
-            XboxAudioCapabilities.Current, subtitles);
+        var auto = await AutoTrackPolicy.ReadAsync(attempt.Client, ex => LogFailure("up next track policy", ex));
+        var selection = detail.Files.Launch(auto);
         // Fixed words only, never a track's name or language.
         Log.Info($"player: up next subtitle={(selection.SubtitleIndex is { } index ? index < 0 ? "off" : "track" : "unresolved")}");
         return selection;

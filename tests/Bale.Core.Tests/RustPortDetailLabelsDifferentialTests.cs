@@ -2,13 +2,15 @@ using System.Text;
 using Bale.Core.Api.Models;
 using Bale.Core.Detail;
 using Bale.Core.Native;
+using Bale.Core.Playback;
 using Original = Bale.Core.Tests.Reference.DetailLabels;
 
 namespace Bale.Core.Tests;
 
 /// <summary>
-/// Differential tests comparing the Rust-backed Detail page labels, menus and Auto subtitle (slice 26) against the C#
-/// originals in <c>Reference/PlaybackLabelsReference*.cs</c> and <c>PlaybackSummaryReference.cs</c> (docs/rust-port.md).
+/// Differential tests comparing the labels, the menus and the Auto subtitle of a title's page (slice 26) with the C# originals in
+/// <c>Reference/PlaybackLabelsReference*.cs</c> and <c>PlaybackSummaryReference.cs</c> (docs/rust-port.md), all on the page of a
+/// film: nowhere else are they shown (<see cref="FilmPageTwin"/>).
 /// </summary>
 public class RustPortDetailLabelsDifferentialTests
 {
@@ -132,57 +134,73 @@ public class RustPortDetailLabelsDifferentialTests
         };
     }
 
-    private static SubtitleAutoContext? Context(Random random, IReadOnlyList<FileVersion> versions) => random.Next(4) == 0 ? null
-        : new(Language(random), Pick(random, Modes), random.Next(2) == 0, Language(random), Signature(random, versions));
-
     private static string? Language(Random random) => random.Next(2) == 0 ? Pick(random, ["en", "es", "fre"]) : Pick(random, Languages);
 
-    private static ItemDetail Detail(Random random)
+    private static CatalogItemDetail Film(Random random)
     {
-        var versions = Enumerable.Range(0, random.Next(5)).Select(i => Version(random, i)).ToArray();
-        return new ItemDetail("item", "movie", "t", null, null, null, null, null, [], null, [], [], null, [], null, "item", null, null,
-            new(false, false, false), [])
+        var versions = Enumerable.Range(0, random.Next(5)).Select(i => Version(random, i)).ToList();
+        return new()
         {
-            Versions = versions,
-            LastFileId = random.Next(3) == 0 ? "f1" : null, LastEditionKey = random.Next(4) == 0 ? Pick(random, EditionKeys) : null,
-            PlaybackPositionSeconds = random.Next(2) == 0 ? 10 : null,
-            PlaybackVariants = random.Next(4) != 0 ? [] : versions.Select(version => new PlaybackVariant
+            ContentId = "item", Type = "movie", Title = "t", Versions = versions,
+            UserData = new()
+            {
+                LastFileId = random.Next(3) == 0 ? "f1" : null, LastEditionKey = random.Next(4) == 0 ? Pick(random, EditionKeys) : null,
+                PositionSeconds = random.Next(2) == 0 ? 10 : null,
+            },
+            PlaybackVariants = random.Next(4) != 0 ? null : versions.Select(version => new PlaybackVariant
             {
                 EditionKey = version.EditionKey,
                 Parts = [new PlaybackVariantPart { Versions = [new FileVersion { FileId = version.FileId }] }],
-            }).ToArray(),
+            }).ToList(),
             EffectiveSubtitleLanguage = random.Next(2) == 0 ? null : Language(random),
             EffectiveSubtitleMode = random.Next(2) == 0 ? null : Pick(random, Modes), EffectiveShowForcedSubtitles = Flag(random),
             EffectiveSubtitleTrackSignature = random.Next(2) == 0 ? null : Signature(random, versions),
         };
     }
 
+    private static AutoTracks Viewer(Random random) => new(Language(random),
+        random.Next(4) == 0 ? null : new(Language(random), Pick(random, Modes), random.Next(2) == 0),
+        new(Pick(random, new string[][] { [], ["aac"], ["aac", "ac3", "eac3"], ["truehd", "dts", "flac"] })));
+
+    private static DisplayVersionMatch? Display(Random random) => random.Next(3) == 0 ? null
+        : new(Pick(random, [720, 1080, 2160]), Pick(random, new string[][] { [], ["h264"], ["h264", "hevc", "av1"] })
+            .Select(codec => new VideoDecodeCapability(codec, "test", [], [], [], null, null, null, null, Hardware: true)).ToArray());
+
+    /// <summary>A row of the menu, or now and then one that the title may not have.</summary>
+    private static PlaybackSelectorOption Row(Random random, PlaybackSelectorOption[]? menu) => menu is not null && random.Next(4) != 0
+        ? Pick(random, menu)
+        : new(string.Empty, string.Empty, false, TrackIndex: Index(random), FileId: Pick(random, [null, "f0", "f1", "f3", "missing"]),
+            EditionId: Pick(random, [null, "", "imax", "theatrical", "none"]));
+
+    private static PlaybackSelectorOption File(string id) => new(string.Empty, string.Empty, false, FileId: id);
+
+    private static PlaybackSelectorOption Track(int index) => new(string.Empty, string.Empty, false, TrackIndex: index);
+
     private static int? Index(Random random) => Pick(random, new int?[] { null, null, -1, 0, 1, 2, 3, 4, 99, -7 });
-
-    private static PlaybackSelection Selection(Random random) => new(Pick(random, [null, null, "f0", "f1", "f3", "missing"]),
-        Index(random), Index(random), Pick(random, [null, null, "", "imax", "theatrical", "none"]));
-
-    private static (string?, string?, string?, string?, string?, string?) Values(PlaybackSummaryValues v) =>
-        (v.Version, v.Audio, v.Subtitles, v.EditorialAudio, v.EditorialSubtitles, v.EditorialQuality);
-
-    private static (string?, string?, string?, string?, string?, string?) Values(Original.PlaybackSummaryValues v) =>
-        (v.Version, v.Audio, v.Subtitles, v.EditorialAudio, v.EditorialSubtitles, v.EditorialQuality);
 
     [Fact]
     public void VersionLabelsMatch()
     {
         var random = new Random(26);
         var seen = new HashSet<string?>();
-        for (var i = 0; i < 4000; i++)
+        for (var i = 0; i < 500; i++)
         {
-            var version = Version(random, i);
-            var compact = Original.PlaybackFormatting.VersionCompactLabel(version);
-            Assert.Equal(compact, PlaybackFormatting.VersionCompactLabel(version));
-            Assert.Equal(Original.PlaybackFormatting.VersionShortLabel(version), PlaybackFormatting.VersionShortLabel(version));
-            Assert.Equal(Original.PlaybackFormatting.VersionDetailLabel(version), PlaybackFormatting.VersionDetailLabel(version));
-            Assert.Equal(Original.LayoutV2Editorial.Quality(version), BaleCoreDetailLabels.Version(version).Quality);
-            seen.UnionWith(compact.Split(" · "));
-            seen.Add(Original.LayoutV2Editorial.Quality(version));
+            // Four files of one edition, so that each can be picked.
+            var versions = Enumerable.Range(0, 4).Select(place =>
+            {
+                var version = Version(random, place);
+                (version.FileId, version.EditionKey) = ($"f{place}", null);
+                return version;
+            }).ToList();
+            using var film = new FilmPageTwin(new() { ContentId = "item", Type = "movie", Versions = versions });
+            film.CompareMenus();
+            foreach (var version in versions)
+            {
+                film.Pick(PlaybackSelectorKind.Version, File(version.FileId!));
+                film.CompareChoice();
+                seen.UnionWith(Original.PlaybackFormatting.VersionCompactLabel(version).Split(" · "));
+                seen.Add(Original.LayoutV2Editorial.Quality(version));
+            }
         }
         Assert.Superset(new HashSet<string?> { "8K", "4K", "1080P", "720P", "576I", "Auto", "DV", "HDR", "HD", null }, seen);
     }
@@ -195,33 +213,34 @@ public class RustPortDetailLabelsDifferentialTests
             // Every half step: the ties and their neighbours.
             .Concat(Enumerable.Range(0, 400).SelectMany(i => new[] { -1L, 0, 1 }.SelectMany(near =>
                 new[] { 50_000L + i * 100_000 + near, 1_005_000_000L + i * 10_000_000 + near })));
-        foreach (var size in sizes)
-        {
-            var version = new FileVersion { FileSize = size };
-            Assert.Equal(Original.PlaybackFormatting.VersionDetailLabel(version), PlaybackFormatting.VersionDetailLabel(version));
-        }
+        var files = sizes.Select((size, place) => new FileVersion { FileId = $"f{place}", FileSize = size }).ToList();
+        using var film = new FilmPage(TitleTestSupport.Title(new() { ContentId = "item", Type = "movie", Versions = files }));
+        // The first row is Auto.
+        Assert.Equal(files.Select(Original.PlaybackFormatting.VersionDetailLabel), film.Menu(PlaybackSelectorKind.Version)!.Skip(1).Select(row => row.Detail));
     }
 
     [Fact]
     public void TrackValuesMatch()
     {
         var random = new Random(2601);
-        for (var i = 0; i < 4000; i++)
+        for (var i = 0; i < 500; i++)
         {
-            var version = random.Next(40) == 0 ? null : Version(random, i);
-            var (selected, automatic) = (Index(random), Index(random));
-            Assert.Equal(Original.PlaybackFormatting.AudioValueLabel(version, selected, automatic),
-                PlaybackFormatting.AudioValueLabel(version, selected, automatic));
-            Assert.Equal(Original.PlaybackFormatting.ResolvedAudioLanguage(version, selected, automatic),
-                PlaybackFormatting.ResolvedAudioLanguage(version, selected, automatic));
-            var context = Context(random, version is null ? [] : [version]);
-            Assert.Equal(Original.PlaybackFormatting.SubtitleValueLabel(version, selected, context),
-                PlaybackFormatting.SubtitleValueLabel(version, selected, context));
-            Assert.Equal(Original.PlaybackFormatting.SubtitleLaunchIndex(version, context), PlaybackFormatting.SubtitleLaunchIndex(version, context));
-            var tracks = version?.SubtitleTracks ?? [];
-            Assert.Equal(Original.PlaybackFormatting.CombinedSubtitleSelectionIndexes(tracks), PlaybackFormatting.CombinedSubtitleSelectionIndexes(tracks));
-            if (context is not null)
-                Assert.Equal(Original.PlaybackFormatting.AutoResolvedSubtitleOrdinal(tracks, context), PlaybackFormatting.AutoResolvedSubtitleOrdinal(tracks, context));
+            var version = Version(random, i);
+            using var film = new FilmPageTwin(new() { ContentId = "item", Type = "movie", Versions = [version] });
+            film.CompareMenus();
+            film.CompareChoice();
+            film.GoBy(Viewer(random));
+            film.CompareChoice();
+            for (var track = 0; track < version.AudioTracks?.Count; track++)
+            {
+                film.Pick(PlaybackSelectorKind.Audio, Track(track));
+                film.CompareChoice();
+            }
+            foreach (var track in Original.PlaybackFormatting.CombinedSubtitleSelectionIndexes(version.SubtitleTracks ?? []).Append(-1))
+            {
+                film.Pick(PlaybackSelectorKind.Subtitles, Track(track));
+                film.CompareChoice();
+            }
         }
     }
 
@@ -230,80 +249,61 @@ public class RustPortDetailLabelsDifferentialTests
     {
         foreach (var language in Languages)
         {
-            foreach (var title in SubtitleTitles)
+            using var film = new FilmPageTwin(new()
             {
-                var version = new FileVersion
-                {
-                    SubtitleTracks = [new() { Language = language, Title = title, Codec = "subrip", Forced = title?.Length % 2 == 0 }],
-                };
-                Assert.Equal(Original.PlaybackFormatting.SubtitleValueLabel(version), PlaybackFormatting.SubtitleValueLabel(version));
-            }
-            foreach (var title in AudioTitles)
+                ContentId = "item", Type = "movie",
+                Versions =
+                [
+                    new()
+                    {
+                        AudioTracks = AudioTitles.Select(title => new AudioTrack { Language = language, Title = title }).ToList(),
+                        SubtitleTracks = SubtitleTitles.Select(title => new VersionSubtitleTrack
+                        {
+                            Language = language, Title = title, Codec = "subrip", Forced = title?.Length % 2 == 0,
+                        }).ToList(),
+                    },
+                ],
+            });
+            film.CompareMenus();
+            film.CompareChoice();
+            for (var track = 0; track < SubtitleTitles.Length; track++)
             {
-                var version = new FileVersion { AudioTracks = [new() { Language = language, Title = title }] };
-                Assert.Equal(Original.PlaybackFormatting.AudioValueLabel(version), PlaybackFormatting.AudioValueLabel(version));
+                film.Pick(PlaybackSelectorKind.Subtitles, Track(track));
+                if (track < AudioTitles.Length) film.Pick(PlaybackSelectorKind.Audio, Track(track));
+                film.CompareChoice();
             }
         }
     }
 
-    private static string Show(IEnumerable<PlaybackSelectorOption> options) => string.Join('\n', options);
-
+    /// <summary>Films that have been watched or not, for all kinds of viewers and displays: every menu, every value and every start.</summary>
     [Fact]
-    public void MenusMatch()
+    public void RandomPicksMatch()
     {
         var random = new Random(2602);
-        var (disabled, editions, closed) = (0, 0, 0);
-        for (var i = 0; i < 2500; i++)
-        {
-            var detail = Detail(random);
-            var selection = Selection(random);
-            var states = PlaybackFormatting.SelectorStates(detail, selection);
-            foreach (var kind in Enum.GetValues<PlaybackSelectorKind>())
-            {
-                var expected = Original.PlaybackFormatting.SelectorOptions(kind, detail, selection);
-                var open = Original.PlaybackFormatting.SelectorIsInteractive(kind, detail, selection);
-                Assert.Equal(Show(expected), Show(PlaybackFormatting.SelectorOptions(kind, detail, selection)));
-                Assert.Equal(open, PlaybackFormatting.SelectorIsInteractive(kind, detail, selection));
-                Assert.Equal(open, states.CanOpen(kind));
-                Assert.Equal(open ? expected : null, PlaybackFormatting.InteractiveSelectorOptions(kind, detail, selection));
-                disabled += expected.Count(option => !option.IsEnabled);
-                if (kind == PlaybackSelectorKind.Edition && open) editions++;
-                if (!open) closed++;
-            }
-            // What the "…" menu read before SelectorStates.
-            var version = PlaybackFormatting.SelectDisplayVersion(detail, selection);
-            Assert.Equal(version is null ? null
-                : PlaybackEditions.Current(PlaybackEditions.For(detail.Versions, detail.PlaybackVariants), version)?.Label, states.EditionLabel);
-        }
-        Assert.True(disabled > 100 && editions > 100 && closed > 100, $"{disabled} {editions} {closed}");
-        Assert.Equal(PlaybackSelectorStates.None, PlaybackFormatting.SelectorStates(null, PlaybackSelection.Auto));
-    }
-
-    [Fact]
-    public void SummariesAndLaunchIndexesMatch()
-    {
-        var random = new Random(2603);
+        var (disabled, editions, closed, saved) = (0, 0, 0, 0);
         var launches = new HashSet<int?>();
-        for (var i = 0; i < 5000; i++)
+        for (var i = 0; i < 700; i++)
         {
-            var detail = random.Next(50) == 0 ? null : Detail(random);
-            var selection = Selection(random);
-            var subtitle = random.Next(2) == 0 ? null : selection.SubtitleIndex;
-            var quality = Pick(random, [null, null, "auto", "original", "1080p", "720p", "x"]);
-            var known = random.Next(3) != 0;
-            var automatic = Index(random);
-            var context = Context(random, detail?.Versions ?? []);
-            Assert.Equal(
-                Values(Original.PlaybackSummaryValues.For(detail, selection.FileId, selection.AudioIndex, subtitle, quality, known, automatic,
-                    context, selection.EditionId)),
-                Values(PlaybackSummaryValues.For(detail, selection.FileId, selection.AudioIndex, subtitle, quality, known, automatic,
-                    context, selection.EditionId)));
-            var launch = Original.PlaybackSummaryValues.SubtitleLaunchIndex(detail, selection.FileId, selection.AudioIndex, subtitle, quality,
-                known, automatic, context, selection.EditionId);
-            Assert.Equal(launch, PlaybackSummaryValues.SubtitleLaunchIndex(detail, selection.FileId, selection.AudioIndex, subtitle, quality,
-                known, automatic, context, selection.EditionId));
-            if (subtitle is null) launches.Add(launch);
+            using var film = new FilmPageTwin(Film(random));
+            // A page shows its values before the viewer's settings are read, too.
+            if (random.Next(4) != 0) film.GoBy(Viewer(random), Display(random));
+            for (var pick = 0; pick < 5; pick++)
+            {
+                if (pick > 0)
+                {
+                    var kind = Pick(random, Enum.GetValues<PlaybackSelectorKind>());
+                    if (film.Pick(kind, Row(random, film.Page.Menu(kind)))) saved++;
+                }
+                film.CompareMenus();
+                var (_, start) = film.CompareChoice();
+                if (film.Picks.SubtitleIndex is null) launches.Add(start.SubtitleIndex);
+                var menus = Enum.GetValues<PlaybackSelectorKind>().ToDictionary(kind => kind, film.Page.Menu);
+                disabled += menus[PlaybackSelectorKind.Subtitles]?.Count(row => !row.IsEnabled) ?? 0;
+                if (menus[PlaybackSelectorKind.Edition] is not null) editions++;
+                closed += menus.Values.Count(menu => menu is null);
+            }
         }
+        Assert.True(disabled > 100 && editions > 100 && closed > 100 && saved > 100, $"{disabled} {editions} {closed} {saved}");
         Assert.Superset(new HashSet<int?> { null, -1, 0, 1, 2, 3, 4 }, launches);
     }
 
@@ -312,14 +312,21 @@ public class RustPortDetailLabelsDifferentialTests
     {
         var random = new Random(2604);
         var moved = 0;
-        for (var i = 0; i < 6000; i++)
+        for (var i = 0; i < 1000; i++)
         {
-            var previous = random.Next(30) == 0 ? null : Version(random, random.Next(3));
-            var next = random.Next(30) == 0 ? null : Version(random, random.Next(3));
-            var index = Index(random);
-            var expected = Original.PlaybackFormatting.SubtitleIndexAfterVersionPick(index, previous, next);
-            Assert.Equal(expected, PlaybackFormatting.SubtitleIndexAfterVersionPick(index, previous, next));
-            if (index >= 0 && expected is not null && previous?.FileId != next?.FileId) moved++;
+            var (previous, next) = (Version(random, 0), Version(random, 1));
+            (previous.FileId, previous.EditionKey, next.FileId, next.EditionKey) = ("a", null, "b", null);
+            // Half the time the other file has some of the same tracks behind its own.
+            if (random.Next(2) == 0) next.SubtitleTracks = [.. next.SubtitleTracks ?? [], .. (previous.SubtitleTracks ?? []).Where(_ => random.Next(2) == 0)];
+            using var film = new FilmPageTwin(new() { ContentId = "item", Type = "movie", Versions = [previous, next] });
+            film.Pick(PlaybackSelectorKind.Version, File("a"));
+            // One of its tracks, off, or a track it doesn't have.
+            film.Pick(PlaybackSelectorKind.Subtitles, Row(random, film.Page.Menu(PlaybackSelectorKind.Subtitles)));
+            var picked = film.Picks.SubtitleIndex;
+            film.Pick(PlaybackSelectorKind.Version, File("b"));
+            film.CompareMenus();
+            film.CompareChoice();
+            if (picked >= 0 && film.Picks.SubtitleIndex is not null) moved++;
         }
         Assert.True(moved > 100, $"{moved}");
     }
@@ -330,18 +337,22 @@ public class RustPortDetailLabelsDifferentialTests
     {
         var random = new Random(2605);
         var sameFormat = 0;
-        VersionSubtitleTrack Track() => new()
+        VersionSubtitleTrack English() => new()
         {
             Language = "en", Codec = Pick(random, ["srt", "subrip", "pgs", "hdmv_pgs_subtitle", "ass"]),
             Title = Pick(random, [null, "", " ", "English", "English SDH"]), EmbeddedTitle = Pick(random, [null, "", "Forced", "SDH", "English"]),
         };
-        for (var i = 0; i < 3000; i++)
+        for (var i = 0; i < 2000; i++)
         {
-            var previous = new FileVersion { FileId = "a", SubtitleTracks = [Track()] };
-            var next = new FileVersion { FileId = "b", SubtitleTracks = [Track(), Track(), Track(), Track()] };
-            var expected = Original.PlaybackFormatting.SubtitleIndexAfterVersionPick(0, previous, next);
-            Assert.Equal(expected, PlaybackFormatting.SubtitleIndexAfterVersionPick(0, previous, next));
-            if (expected is > 0 and var index && next.SubtitleTracks[index].Codec == previous.SubtitleTracks[0].Codec) sameFormat++;
+            var previous = new FileVersion { FileId = "a", SubtitleTracks = [English()] };
+            var next = new FileVersion { FileId = "b", SubtitleTracks = [English(), English(), English(), English()] };
+            using var film = new FilmPageTwin(new() { ContentId = "item", Type = "movie", Versions = [previous, next] });
+            film.Pick(PlaybackSelectorKind.Version, File("a"));
+            film.Pick(PlaybackSelectorKind.Subtitles, Track(0));
+            film.Pick(PlaybackSelectorKind.Version, File("b"));
+            film.CompareMenus();
+            film.CompareChoice();
+            if (film.Picks.SubtitleIndex is > 0 and var index && next.SubtitleTracks[index].Codec == previous.SubtitleTracks[0].Codec) sameFormat++;
         }
         Assert.True(sameFormat > 300, $"{sameFormat}");
     }

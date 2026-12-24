@@ -18,8 +18,6 @@ pub struct PlanFactsArgs {
     plan: PlaybackPlan,
     /// The mounted transport, when known; else the plan's protocol decides.
     is_hls: Option<bool>,
-    /// The title's versions the plan's file ids name. Empty when the caller has none.
-    versions: Vec<FileVersion>,
 }
 
 #[derive(Debug, Serialize)]
@@ -37,11 +35,12 @@ pub struct PlanFacts {
     pub version_swap: Option<String>,
 }
 
-pub fn plan_facts(args: &PlanFactsArgs) -> PlanFacts {
+/// `versions` are the title's, which the plan's file ids name.
+pub fn plan_facts(args: &PlanFactsArgs, versions: &[FileVersion]) -> PlanFacts {
     let plan = &args.plan;
     let delivery = metadata_id(plan.delivery.as_deref());
     let reason = reason(plan);
-    let version_swap = version_swap(plan, &args.versions);
+    let version_swap = version_swap(plan, versions);
     let hls = args.is_hls.unwrap_or_else(|| is_hls(plan, delivery));
     let unknown_route = plan.stream.is_none() && delivery.is_none() && args.is_hls.is_none();
     let recipe = plan.effective_recipe.as_ref();
@@ -195,10 +194,11 @@ mod tests {
     use serde_json::{Value, json};
 
     use super::*;
+    use crate::formatting::test_files::files;
 
     fn facts(plan: Value, versions: Value) -> PlanFacts {
-        let args = json!({ "plan": plan, "is_hls": null, "versions": versions });
-        plan_facts(&serde_json::from_value(args).unwrap())
+        let args = serde_json::from_value(json!({ "plan": plan, "is_hls": null })).unwrap();
+        plan_facts(&args, &files(versions))
     }
 
     #[test]

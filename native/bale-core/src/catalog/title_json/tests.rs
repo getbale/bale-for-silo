@@ -22,10 +22,8 @@ fn title(answer: Value) -> Title {
     Title::read(answer.to_string().as_bytes(), "https://s").unwrap()
 }
 
-fn options(same_clock: bool) -> DrawOptions {
-    let options = json!({ "poster_width": 130, "raster_scale": 2, "playback": "English 5.1 · 4K",
-        "same_clock": same_clock });
-    serde_json::from_value(options).unwrap()
+fn options() -> DrawOptions {
+    serde_json::from_value(json!({ "poster_width": 130, "raster_scale": 2 })).unwrap()
 }
 
 fn top(title: &Title) -> Top<'_> {
@@ -33,6 +31,8 @@ fn top(title: &Title) -> Top<'_> {
         title,
         play: None,
         episode_scores: None,
+        details: "English 5.1 · 4K",
+        is_same_clock: true,
         alert: "",
     }
 }
@@ -50,8 +50,8 @@ fn json_of(drawing: &TitleJson) -> Value {
 }
 
 /// Each button as "kind: label (detail)".
-fn buttons(top: Top, same_clock: bool) -> Vec<String> {
-    let drawn = json_of(&TitleJson::top(top, &options(same_clock)));
+fn buttons(top: Top) -> Vec<String> {
+    let drawn = json_of(&TitleJson::top(top));
     let actions = drawn["actions"].as_array().unwrap().iter();
     let button = |action: &Value| {
         let text = |name: &str| action[name].as_str().unwrap_or_default().to_owned();
@@ -88,10 +88,14 @@ fn play_resumes_what_was_started_and_start_over_comes_with_it() {
         "restart: Start Over",
         "trailer: Trailer",
     ];
-    assert_eq!(buttons(top(&movie), true), [&first[..], &rest].concat());
+    assert_eq!(buttons(top(&movie)), [&first[..], &rest].concat());
     // Another edition has another clock.
     let first = ["play: Play", "trailer: Trailer"];
-    assert_eq!(buttons(top(&movie), false), [&first[..], &rest].concat());
+    let another = Top {
+        is_same_clock: false,
+        ..top(&movie)
+    };
+    assert_eq!(buttons(another), [&first[..], &rest].concat());
 
     // A series resumes its episode, never what the series itself says.
     let answer = |kind| json!({ "type": kind, "user_data": started(600.0) });
@@ -101,13 +105,10 @@ fn play_resumes_what_was_started_and_start_over_comes_with_it() {
     );
     let play = |series: &Title, episode: Option<&Episode>| {
         let play = episode.map(PlayEpisode::Row);
-        buttons(
-            Top {
-                play,
-                ..top(series)
-            },
-            true,
-        )
+        buttons(Top {
+            play,
+            ..top(series)
+        })
         .swap_remove(0)
     };
     let (series, season) = (title(answer("series")), title(answer("season")));
@@ -128,8 +129,8 @@ fn an_audiobook_says_that_it_comes_later() {
         "watchlist: Watchlist",
         "more: More",
     ];
-    assert_eq!(buttons(top(&book), true), shown);
-    let drawn = json_of(&TitleJson::top(top(&book), &options(true)));
+    assert_eq!(buttons(top(&book)), shown);
+    let drawn = json_of(&TitleJson::top(top(&book)));
     assert_eq!(drawn["actions"][1]["on"], json!(true));
 }
 
@@ -169,7 +170,7 @@ fn the_hero_shows_an_episode_with_the_scores_of_its_own_title_only() {
             episode_scores,
             ..top(&series)
         };
-        json_of(&TitleJson::top(shown, &options(true)))["hero"].take()
+        json_of(&TitleJson::top(shown))["hero"].take()
     };
     let shown = hero(None);
     assert_eq!(
@@ -209,7 +210,7 @@ fn an_alert_takes_the_place_of_the_details_line_and_the_credit() {
         alert: "Couldn't update that. Try again.",
         ..top(&movie)
     };
-    let hero = json_of(&TitleJson::top(shown, &options(true)))["hero"].take();
+    let hero = json_of(&TitleJson::top(shown))["hero"].take();
     assert_eq!(hero["alert"], json!("Couldn't update that. Try again."));
     assert_eq!(
         (&hero["details"], &hero["credit"]),
@@ -240,7 +241,7 @@ fn the_sections_keep_their_order_and_the_empty_ones_are_left_out() {
             similar: cards,
             ..nothing_else()
         };
-        let drawing = TitleJson::all(top(title), sections, &options(true));
+        let drawing = TitleJson::all(top(title), sections, &options());
         drawing
             .sections
             .iter()
@@ -276,7 +277,7 @@ fn a_collections_preview_ends_with_explore_all() {
             collections,
             ..nothing_else()
         };
-        json_of(&TitleJson::all(top(&movie), sections, &options(true)))["sections"][0].take()
+        json_of(&TitleJson::all(top(&movie), sections, &options()))["sections"][0].take()
     };
     assert_eq!(row(false)["cards"].as_array().unwrap().len(), 1);
     let last = row(true)["cards"][1].take();
@@ -294,7 +295,7 @@ fn the_episodes_say_whether_they_are_loading_or_there_are_none() {
             episodes: Some(rail),
             ..nothing_else()
         };
-        json_of(&TitleJson::all(top(&series), sections, &options(true)))["sections"][0].take()
+        json_of(&TitleJson::all(top(&series), sections, &options()))["sections"][0].take()
     };
     let rail = |seasons| EpisodesSection {
         seasons,

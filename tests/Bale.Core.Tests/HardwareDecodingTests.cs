@@ -17,7 +17,7 @@ public sealed class HardwareDecodingTests
     private static PlaybackRouteDecision Route((PlaybackPlan Plan, FileVersion[] Versions) file, bool enabled = true,
         DeviceCapabilities? device = null, bool sdr = false, bool stage = true, bool ffmpeg = true,
         bool hls = true, (int Width, int Height)? display = null) =>
-        PlaybackRoutePolicy.Decide(file.Plan, false, ffmpegEnabled: ffmpeg, sdrOutput: sdr, versions: file.Versions,
+        PlaybackRoutePolicy.Decide(file.Plan, false, ffmpegEnabled: ffmpeg, sdrOutput: sdr, files: TitleTestSupport.Files(file.Versions),
             hlsThroughFfmpeg: hls, hardwareDecode: Device.VideoDecode, softwareDecode: (device ?? Preferred).VideoDecode,
             softwareStage: stage, hardwareOnlyAbove1080p: enabled, display: display, sdrDownscale: stage);
 

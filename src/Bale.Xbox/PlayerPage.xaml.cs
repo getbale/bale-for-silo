@@ -1,5 +1,6 @@
 using System.Globalization;
 using Bale.Core;
+using Bale.Core.Detail;
 using Bale.Core.Playback;
 using Bale.Core.Settings;
 using Bale.Xbox.Services;
@@ -60,6 +61,24 @@ public sealed partial class PlayerPage : Page, IBackHandler
         public PlaybackSessionServices? Services { get; set; }
         public PlaybackStartRequestV3? Start { get; set; }
         public PlaybackPlan? Plan { get; set; }
+
+        /// <summary>The file that plays: the plan's, else the one the start named.</summary>
+        public string? PlayingFileId => Plan?.Source?.MediaFileId ?? Plan?.EffectiveMediaFileId ?? Start?.FileId;
+
+        private (TitleFiles Files, string? Id, PlayedFile? File)? _playingFile;
+
+        /// <summary>What the title says about that file, asked once for each; null when it doesn't list it.</summary>
+        public PlayedFile? PlayingFile
+        {
+            get
+            {
+                var (files, id) = (Request.Detail.Files, PlayingFileId);
+                if (_playingFile is not { } known || !ReferenceEquals(known.Files, files) || known.Id != id)
+                    _playingFile = known = (files, id, files.Played(id));
+                return known.File;
+            }
+        }
+
         public IReadOnlyList<string> ServerFeatures { get; set; } = [];
         public IReadOnlyList<string> AttemptedPlanKeys { get; set; } = [];
         public string PlanAttemptId { get; set; } = string.Empty;
@@ -703,7 +722,7 @@ public sealed partial class PlayerPage : Page, IBackHandler
                 return;
             }
             if (failedRoute?.ConsoleToneMap == true && !keepsClaims && ConsoleToneMapPolicy.RequiresToneMap(attempt.Plan,
-                !ConsoleToneMapPolicy.HasHdrOutput(attempt.Start.ClientPlaybackContext.Output.HdrDetails), attempt.Request.Detail.Versions,
+                !ConsoleToneMapPolicy.HasHdrOutput(attempt.Start.ClientPlaybackContext.Output.HdrDetails), attempt.Request.Detail.Files,
                 attempt.HlsThroughFfmpeg))
             {
                 // Do not retry a failed local stage if the server ignored claim withdrawal.

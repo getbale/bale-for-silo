@@ -1,6 +1,6 @@
 #if DEBUG_SERVER
 using System.Globalization;
-using Bale.Core.Api.Models;
+using System.Text.Json;
 using Bale.Core.Detail;
 using Bale.Core.Playback;
 
@@ -57,20 +57,57 @@ internal sealed record DebugPlayUrlRequest(Uri Url, double? StartSeconds, int? S
         Timeline = new() { SourceStartSeconds = 0, PlayerStartSeconds = 0, TimelineOffsetSeconds = 0 },
     };
 
-    internal ItemDetail Detail(DebugFileProbe? probe = null) => new(FileId, "movie", "Debug file", null, null, null,
-        null, null, [], null, [], [], null, [], null, FileId, null, null, new(false, false, false), [])
+    /// <summary>The file as a title: the answer a server would give about it, read as every other.</summary>
+    internal ItemDetail Detail(DebugFileProbe? probe = null)
     {
-        Versions = probe is null ? [] : (FileVersion[])[new()
+        using var answer = new MemoryStream();
+        using (var json = new Utf8JsonWriter(answer))
         {
-            FileId = FileId, Container = probe.Container, CodecVideo = probe.Video.Codec, CodecAudio = probe.AudioCodec,
-            VideoTracks = [probe.Video],
-            Hdr = probe.DynamicRange is "hdr10" or "hlg",
-        }],
-    };
+            json.WriteStartObject();
+            json.WriteString("content_id", FileId);
+            json.WriteString("type", "movie");
+            json.WriteString("title", "Debug file");
+            json.WriteStartArray("versions");
+            if (probe is not null) WriteVersion(json, probe);
+            json.WriteEndArray();
+            json.WriteEndObject();
+        }
+        return ItemDetail.Read(answer.ToArray(), server: string.Empty);
+    }
+
+    private static void WriteVersion(Utf8JsonWriter json, DebugFileProbe probe)
+    {
+        json.WriteStartObject();
+        json.WriteString("file_id", FileId);
+        json.WriteString("container", probe.Container);
+        json.WriteString("codec_video", probe.Video.Codec);
+        json.WriteString("codec_audio", probe.AudioCodec);
+        json.WriteBoolean("hdr", probe.DynamicRange is "hdr10" or "hlg");
+        json.WriteStartArray("video_tracks");
+        json.WriteStartObject();
+        json.WriteString("codec", probe.Video.Codec);
+        json.WriteNumber("width", probe.Video.Width);
+        json.WriteNumber("height", probe.Video.Height);
+        json.WriteNumber("bit_depth", probe.Video.BitDepth);
+        json.WriteString("pixel_format", probe.Video.PixelFormat);
+        json.WriteString("profile", probe.Video.Profile);
+        json.WriteString("color_transfer", probe.Video.ColorTransfer);
+        json.WriteString("color_primaries", probe.Video.ColorPrimaries);
+        json.WriteString("color_space", probe.Video.ColorSpace);
+        json.WriteString("color_range", probe.Video.ColorRange);
+        json.WriteString("frame_rate", probe.FrameRate?.ToString("R", CultureInfo.InvariantCulture));
+        json.WriteEndObject();
+        json.WriteEndArray();
+        json.WriteEndObject();
+    }
 }
 
+/// <summary>The one video stream, in FFmpeg's names.</summary>
+internal sealed record DebugVideoFacts(string? Codec, int Width, int Height, int BitDepth, string? PixelFormat = null, string? Profile = null,
+    string? ColorTransfer = null, string? ColorPrimaries = null, string? ColorSpace = null, string? ColorRange = null);
+
 /// <summary>Only technical stream facts; no URL, file name, tags or media titles leave the probe.</summary>
-internal sealed record DebugFileProbe(string Container, VideoTrack Video, string? AudioCodec, double? FrameRate, double? DurationSeconds)
+internal sealed record DebugFileProbe(string Container, DebugVideoFacts Video, string? AudioCodec, double? FrameRate, double? DurationSeconds)
 {
     internal string DynamicRange => Video.ColorTransfer switch { "smpte2084" => "hdr10", "arib-std-b67" => "hlg", _ => "sdr" };
     internal string MimeType => Container switch

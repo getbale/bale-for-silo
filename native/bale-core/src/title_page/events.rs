@@ -8,6 +8,7 @@ use super::returns::Played;
 use crate::catalog::title::Flag;
 use crate::catalog::title_json::SectionKind;
 use crate::dotnet::trim_lower;
+use crate::title_choice::{Pick, TrackWrite, Viewer};
 
 /// Cards, buttons and seasons are named by what they are: a place would be one of the drawing on screen, which may be older
 /// than what the page has now.
@@ -59,6 +60,15 @@ pub enum Event {
     },
     /// "Mark Season 2 Watched", for the shown season.
     ToggleSeason,
+    /// What Auto goes by is known, or is something else now. Told before the page opens too.
+    Viewer(Box<Viewer>),
+    /// A row of the open selector. With the title's page when that was just read for a file of it (the debug server).
+    Pick(Pick),
+    /// The player has saved a choice of these kinds for the page's movie or series.
+    Saved {
+        audio: bool,
+        subtitle: bool,
+    },
     /// The card menu on an episode or another title: these are its flags now, before the server has answered.
     CardFlags {
         id: String,
@@ -76,7 +86,7 @@ pub enum Event {
     CardWatched {
         id: String,
     },
-    /// An action of C#'s failed: it couldn't start the player, or save a track. Empty: the next one has started.
+    /// An action of C#'s failed: it couldn't start the player. Empty: the next one has started.
     Alert {
         text: String,
     },
@@ -151,8 +161,12 @@ pub enum Step {
         #[serde(flatten)]
         write: Write,
     },
-    /// The title just brought is in use. C# keeps its own record of these titles and of no others.
-    Keep { titles: Vec<String> },
+    /// The choice of a track, in the line that all of them take to the server.
+    Save {
+        ask: u32,
+        #[serde(flatten)]
+        write: Box<TrackWrite>,
+    },
     /// The page's shape while it loads, or its error with Retry.
     State {
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -174,6 +188,10 @@ pub enum Read {
     },
     /// The own title of the episode Play plays.
     Episode {
+        id: String,
+    },
+    /// A title whose track choice the server has just taken, as it is after that.
+    Tracks {
         id: String,
     },
     Seasons {

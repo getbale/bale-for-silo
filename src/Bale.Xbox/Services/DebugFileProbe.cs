@@ -2,7 +2,6 @@
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
-using Bale.Core.Api.Models;
 
 namespace Bale.Xbox.Services;
 
@@ -89,16 +88,11 @@ internal static unsafe class DebugFileProbeReader
                 "avi" => "avi", "mpeg" => "mpeg", "ogg" => "ogg", "asf" => "asf", "flv" => "flv", "ivf" => "ivf",
                 _ => throw new DebugPlayUrlException("Debug file container is unsupported."),
             };
-            return new(container, new VideoTrack
-            {
-                Codec = Text(avcodec_get_name(parameters->Codec)), Width = parameters->Width, Height = parameters->Height,
-                BitDepth = depth, PixelFormat = Text(av_get_pix_fmt_name(parameters->PixelFormat)),
-                Profile = Text(avcodec_profile_name(parameters->Codec, parameters->Profile)),
-                ColorTransfer = Text(av_color_transfer_name(parameters->Transfer)),
-                ColorPrimaries = Text(av_color_primaries_name(parameters->Primaries)),
-                ColorSpace = Text(av_color_space_name(parameters->Matrix)),
-                ColorRange = Text(av_color_range_name(parameters->Range)), FrameRate = fps?.ToString("R", CultureInfo.InvariantCulture),
-            }, audioCodec, fps, format->Duration > 0 ? format->Duration / 1000000.0 : null);
+            var facts = new DebugVideoFacts(Text(avcodec_get_name(parameters->Codec)), parameters->Width, parameters->Height, depth,
+                Text(av_get_pix_fmt_name(parameters->PixelFormat)), Text(avcodec_profile_name(parameters->Codec, parameters->Profile)),
+                Text(av_color_transfer_name(parameters->Transfer)), Text(av_color_primaries_name(parameters->Primaries)),
+                Text(av_color_space_name(parameters->Matrix)), Text(av_color_range_name(parameters->Range)));
+            return new(container, facts, audioCodec, fps, format->Duration > 0 ? format->Duration / 1000000.0 : null);
         }
         finally
         {

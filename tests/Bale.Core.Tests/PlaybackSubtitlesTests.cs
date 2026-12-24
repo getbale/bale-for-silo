@@ -324,15 +324,22 @@ public class PlaybackSubtitlesTests
     [Fact]
     public void AutoKeepsRenderableEmbeddedPgsAndSelectsForcedPgsInTheAudioLanguage()
     {
-        VersionSubtitleTrack[] tracks =
-        [
-            new() { Codec = "srt", Language = "en", External = true },
-            new() { Codec = "hdmv_pgs_subtitle", Language = "eng", External = false },
-            new() { Codec = "hdmv_pgs_subtitle", Language = "eng", Forced = true },
-        ];
-        Assert.Equal(1, PlaybackFormatting.AutoResolvedSubtitleOrdinal(tracks, new("en", "always")));
-        Assert.Equal(2, PlaybackFormatting.AutoResolvedSubtitleOrdinal(tracks, new("en", "auto", true, "en")));
-        Assert.Null(PlaybackFormatting.AutoResolvedSubtitleOrdinal(tracks, new("en", "auto", false, "en")));
-        Assert.Equal(2, PlaybackFormatting.AutoResolvedSubtitleOrdinal(tracks, new("en", "off", true, "en")));
+        var files = TitleTestSupport.Files(new FileVersion
+        {
+            AudioTracks = [new() { Language = "en" }],
+            SubtitleTracks =
+            [
+                new() { Codec = "srt", Language = "en", External = true },
+                new() { Codec = "hdmv_pgs_subtitle", Language = "eng", External = false },
+                new() { Codec = "hdmv_pgs_subtitle", Language = "eng", Forced = true },
+            ],
+        });
+        Assert.Equal(1, Auto("always", showForced: false));
+        Assert.Equal(2, Auto("auto", showForced: true));
+        // Off.
+        Assert.Equal(-1, Auto("auto", showForced: false));
+        Assert.Equal(2, Auto("off", showForced: true));
+
+        int? Auto(string mode, bool showForced) => files.Launch(new("en", new("en", mode, showForced), new([]))).SubtitleIndex;
     }
 }

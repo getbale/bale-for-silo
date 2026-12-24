@@ -6,6 +6,7 @@ using Bale.Core.Playback;
 using Bale.Xbox.Services;
 using FFmpegInteropX;
 using static Bale.Core.Tests.PlaybackTestSupport;
+using static Bale.Core.Tests.TitleTestSupport;
 
 namespace Bale.Core.Tests;
 
@@ -35,8 +36,7 @@ public sealed class DolbyVision7Tests
 
     private static PlaybackStartRequestV3 SdrStart(bool dualTrack = false)
     {
-        var detail = new ItemDetail("item", "movie", "", null, null, null, null, null, [], null, [], [], null, [], null,
-            "item", null, null, new(false, false, false), []) { Versions = [Version(dualTrack)] };
+        var detail = Title(new() { ContentId = "item", Type = "movie", Versions = [Version(dualTrack)] });
         return PlaybackStartBuilder.Build(detail, PlaybackSelection.Auto, "profile", "attempt", 40,
             ConsoleEvidence.Default with { DisplayHdrEvidence = "exact", OriginalDynamicRangeMappingSupported = true }, Identity);
     }
@@ -79,7 +79,7 @@ public sealed class DolbyVision7Tests
         {
             var start = PlaybackStartBuilder.Build("file", "profile", "attempt", 0, PlaybackSelection.Auto, device, Identity);
             Assert.All(start.ClientPlaybackContext.Deliveries.Values, delivery => Assert.Empty(delivery.Transformations));
-            Assert.False(ConsoleToneMapPolicy.CanManage(Version(), device with
+            Assert.False(ManagesDynamicRange(Version(), device with
             {
                 DisplayHdrEvidence = "exact", OriginalDynamicRangeMappingSupported = true,
             }));
@@ -156,11 +156,11 @@ public sealed class DolbyVision7Tests
         var version = Version(dualTrack);
         var device = ConsoleEvidence.Default with { DisplayHdrEvidence = "exact", OriginalDynamicRangeMappingSupported = true };
         version.VideoTracks![0].DvProfile = 5;
-        Assert.False(ConsoleToneMapPolicy.CanManage(version, device));
+        Assert.False(ManagesDynamicRange(version, device));
         version.VideoTracks[0].DvProfile = 7;
         version.VideoTracks[0].ColorPrimaries = "bt709";
         version.VideoTracks[0].ColorSpace = "bt709";
-        Assert.False(ConsoleToneMapPolicy.CanManage(version, device)); // DV7 BL must be PQ BT.2020.
+        Assert.False(ManagesDynamicRange(version, device)); // DV7 BL must be PQ BT.2020.
     }
 
     [Fact]

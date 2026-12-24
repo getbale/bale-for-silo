@@ -4,6 +4,7 @@ using Bale.Core.Detail;
 using Bale.Core.Playback;
 using Bale.Xbox.Services;
 using FFmpegInteropX;
+using static Bale.Core.Tests.TitleTestSupport;
 
 namespace Bale.Core.Tests;
 
@@ -50,7 +51,7 @@ public sealed class SoftwareFallbackTests
         bool sdrDownscale = true, bool softwareStage = true)
     {
         claims ??= Device.VideoDecode;
-        return PlaybackRoutePolicy.Decide(file.Plan, false, sdrOutput: sdrOutput, versions: file.Versions,
+        return PlaybackRoutePolicy.Decide(file.Plan, false, sdrOutput: sdrOutput, files: Files(file.Versions),
             hardwareDecode: Device.VideoDecode.Where(decode => decode.Hardware).ToArray(), display: display,
             sdrDownscale: sdrDownscale, softwareDecode: claims, softwareStage: softwareStage);
     }
@@ -123,7 +124,7 @@ public sealed class SoftwareFallbackTests
         string pixelFormat, bool serverAdmits, bool softwareRoute, bool fallback)
     {
         var file = File(codec, profile, depth, width, height, fps, pixelFormat);
-        Assert.Equal(serverAdmits, PlaybackFormatting.Decodes(file.Versions[0], Device.VideoDecode));
+        Assert.Equal(serverAdmits, Decodes(file.Versions[0], Device.VideoDecode));
         var route = Decide(file);
         Assert.True(route.UseFfmpeg);
         Assert.Equal(softwareRoute, route.SoftwareVideo);
@@ -159,7 +160,7 @@ public sealed class SoftwareFallbackTests
             new PlaybackFailureV3("decoder_failure", "open failed", "FFmpegInteropX"), route);
         Assert.DoesNotContain(replan.ClientCapabilities.VideoDecode, decode => decode.Codec == codec);
         Assert.DoesNotContain(codec, replan.ClientCapabilities.CodecsVideo);
-        Assert.False(PlaybackFormatting.Decodes(file.Versions[0], replan.ClientCapabilities.VideoDecode));
+        Assert.False(Decodes(file.Versions[0], replan.ClientCapabilities.VideoDecode));
     }
 
     [Fact]
@@ -189,7 +190,7 @@ public sealed class SoftwareFallbackTests
         var device = SoftwareDecodePolicy.ForSoftwareVideo(Device, supported: false);
         Assert.DoesNotContain(device.VideoDecode, decode => !decode.Hardware);
         var file = File("h264", "high 10", 10, 1920, 1080, 23.976, "yuv420p10le");
-        Assert.False(PlaybackFormatting.Decodes(file.Versions[0], device.VideoDecode));
+        Assert.False(Decodes(file.Versions[0], device.VideoDecode));
         var route = Decide(file, device.VideoDecode);
         Assert.True(route.SoftwareVideo);
         Assert.False(route.SoftwareFallback);
@@ -227,19 +228,19 @@ public sealed class SoftwareFallbackTests
         // A 1080p Hi10P file plays in the software fallback: Auto keeps it over a smaller hardware version.
         var hi10 = new[] { Version("hi10", "h264", "high 10", 10, 1920, 1080, "24000/1001", "yuv420p10le"),
             Version("720", "h264", "high", 8, 1280, 720, "24000/1001", "yuv420p") };
-        Assert.Same(hi10[0], PlaybackFormatting.SelectVersion(hi10, match));
+        Assert.Equal("hi10", AutosFile(hi10, match));
         // A 1080p60 HEVC 4:2:2 file passes the profile-blind hardware entry but plays nowhere on the console (the player
         // refuses it and the server transcodes): Auto takes the version the console plays.
         var rext = new[] { Version("rext", "hevc", "rext", 10, 1920, 1080, "60", "yuv422p10le"),
             Version("720", "h264", "high", 8, 1280, 720, "60", "yuv420p") };
-        Assert.Same(rext[1], PlaybackFormatting.SelectVersion(rext, match));
+        Assert.Equal("720", AutosFile(rext, match));
         // At 30 fps the same file plays in the fallback.
         rext[0].VideoTracks![0].FrameRate = "30000/1001";
-        Assert.Same(rext[0], PlaybackFormatting.SelectVersion(rext, match));
+        Assert.Equal("rext", AutosFile(rext, match));
         // The hardware takes the files it decodes, as before.
         var hevc = new[] { Version("main10", "hevc", "main 10", 10, 1920, 1080, "60", "yuv420p10le"),
             Version("720", "h264", "high", 8, 1280, 720, "60", "yuv420p") };
-        Assert.Same(hevc[0], PlaybackFormatting.SelectVersion(hevc, match));
+        Assert.Equal("main10", AutosFile(hevc, match));
     }
 
     private static FileVersion Version(string id, string codec, string profile, int depth, int width, int height, string frameRate,

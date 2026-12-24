@@ -170,7 +170,6 @@ pub struct RouteArgs {
     /// A rav1g mount of this attempt already failed: the attempt stays on dav1d.
     pub withdrawn: bool,
     pub plan: PlaybackPlan,
-    pub versions: Option<Vec<FileVersion>>,
 }
 
 /// What a mount sets for rav1g. `rav1g` false means dav1d CPU decode/grain on D3D11.
@@ -197,13 +196,13 @@ pub struct RouteDecision {
     pub source: SourceFacts,
 }
 
-pub fn route(args: &RouteArgs) -> RouteDecision {
+pub fn route(args: &RouteArgs, versions: &[FileVersion]) -> RouteDecision {
     let rav1g = args.selected == "rav1g"
         && args.library_usable
         && !args.withdrawn
         && args.software_video
         && normalize_codec(args.video_codec.as_deref()).as_deref() == Some("av1");
-    let source = source_facts(&args.plan, args.versions.as_deref());
+    let source = source_facts(&args.plan, versions);
     if !rav1g {
         return RouteDecision {
             rav1g,
@@ -272,8 +271,8 @@ fn wrapper_revision(version: &str) -> Option<i32> {
 
 #[derive(Deserialize)]
 pub struct PrepareArgs {
-    /// The Detail page's selected or Auto version (the one [`prewarm_candidate`] admitted).
-    pub version: Option<FileVersion>,
+    /// The Detail page's selected or Auto version (the one [`prewarm_candidate`] admitted), by its file's id.
+    pub file: Option<String>,
     /// The current display mode's raw size; 0 when unknown (no downscale is assumed then).
     pub display_width: i64,
     pub display_height: i64,
@@ -288,8 +287,9 @@ pub struct PrepareArgs {
 /// the version has not exactly one video track. Film grain and super-resolution are not in the catalog:
 /// a stream that needs them compiles those states at its decoder's creation (the fork passes the key
 /// frame's stream info), so a wrong guess costs time, never a failure.
-pub fn prewarm_prepare(args: &PrepareArgs) -> Option<u32> {
-    let track = match args.version.as_ref()?.video_tracks.as_deref()? {
+pub fn prewarm_prepare(args: &PrepareArgs, versions: &[FileVersion]) -> Option<u32> {
+    let version = version_of(versions, args.file.as_deref())?;
+    let track = match version.video_tracks.as_deref()? {
         [track] => track,
         _ => return None,
     };
@@ -345,8 +345,8 @@ pub struct PrewarmArgs {
     /// Software video is measured on this console (Series, AVX2); elsewhere no software AV1 is
     /// claimed at all, rav1g's entry included.
     pub software_video: bool,
-    /// The Detail page's selected or Auto version (PlaybackFormatting.SelectDisplayVersion).
-    pub version: Option<FileVersion>,
+    /// The Detail page's selected or Auto version (`formatting::select_version`), by its file's id.
+    pub file: Option<String>,
 }
 
 /// Whether the Detail page's selected or Auto version will play on rav1g, so the page starts rav1g's
@@ -356,9 +356,9 @@ pub struct PrewarmArgs {
 /// videoDecodeTakesSourceV3 bounds) is sent as the original, and its software AV1 route takes rav1g
 /// ([`route`]: dav1d's 1080p entry admits a file, rav1g still decodes it). One they refuse (4K above
 /// the 40 Mbps soft ceiling, 8K, a profile other than Main) is transcoded and never reaches rav1g.
-pub fn prewarm_candidate(args: &PrewarmArgs) -> bool {
+pub fn prewarm_candidate(args: &PrewarmArgs, versions: &[FileVersion]) -> bool {
     takes_av1(&args.selected, args.library_usable, args.software_video)
-        && args.version.as_ref().is_some_and(|version| {
+        && version_of(versions, args.file.as_deref()).is_some_and(|version| {
             crate::formatting::decodes(
                 version,
                 &crate::evidence::software_av1_claims(args.rav1g_claim),
@@ -436,17 +436,22 @@ fn badge_size(label: &str) -> Option<(i64, i64)> {
     Some((height * 16 / 9, height))
 }
 
+/// The title's version with this file id.
+fn version_of<'a>(versions: &'a [FileVersion], file_id: Option<&str>) -> Option<&'a FileVersion> {
+    let mut versions = versions.iter();
+    file_id.and_then(|id| versions.find(|v| v.file_id.as_deref() == Some(id)))
+}
+
 /// The delivered file's facts: the plan's source, joined to its catalog version (the file actually
 /// delivered, as tone_map.rs joins it) when that has exactly one video track.
-pub fn source_facts(plan: &PlaybackPlan, versions: Option<&[FileVersion]>) -> SourceFacts {
+pub fn source_facts(plan: &PlaybackPlan, versions: &[FileVersion]) -> SourceFacts {
     let source = plan.source.as_ref();
     let file_id = plan
         .effective_media_file_id
         .as_deref()
         .or(source.and_then(|s| s.media_file_id.as_deref()));
-    let track: Option<&VideoTrack> = file_id
-        .and_then(|id| versions?.iter().find(|v| v.file_id.as_deref() == Some(id)))
-        .and_then(|v| match v.video_tracks.as_deref() {
+    let track: Option<&VideoTrack> =
+        version_of(versions, file_id).and_then(|v| match v.video_tracks.as_deref() {
             Some([track]) => Some(track),
             _ => None,
         });
@@ -818,8 +823,12 @@ mod tests {
             sdr_display: true,
             withdrawn: false,
             plan: plan(Some(10)),
-            versions: Some(vec![version("bt709", "bt709", "bt709", "24000/1001")]),
         }
+    }
+
+    /// Of an SDR file.
+    fn route(args: &RouteArgs) -> RouteDecision {
+        super::route(args, &[version("bt709", "bt709", "bt709", "24000/1001")])
     }
 
     #[test]
@@ -855,9 +864,7 @@ mod tests {
         (fits.video_width, fits.video_height) = (Some(1920), Some(1080));
         assert!(!route(&fits).downscale_stage);
         // Unknown colour tags are SDR to the fork (BT.709 assumed at 720p and up).
-        let mut untagged = route_args("rav1g");
-        untagged.versions = None;
-        assert!(route(&untagged).downscale_stage);
+        assert!(super::route(&route_args("rav1g"), &[]).downscale_stage);
         // PQ/HLG or BT.2020 get no stage from the size alone: the tone map on SDR, passthrough on HDR.
         for (primaries, transfer, space) in [
             ("bt2020", "smpte2084", "bt2020nc"),
@@ -865,9 +872,8 @@ mod tests {
             ("bt2020", "bt709", "bt2020nc"),
             ("bt709", "smpte2084", "bt709"),
         ] {
-            let mut hdr = route_args("rav1g");
-            hdr.versions = Some(vec![version(primaries, transfer, space, "24")]);
-            let decision = route(&hdr);
+            let hdr = version(primaries, transfer, space, "24");
+            let decision = super::route(&route_args("rav1g"), &[hdr]);
             assert!(decision.rav1g && decision.output_width.is_some());
             assert!(!decision.downscale_stage, "{primaries} {transfer}");
         }
@@ -936,13 +942,13 @@ mod tests {
         }
     }
 
-    fn prewarm_args(version: FileVersion) -> PrewarmArgs {
+    fn prewarm_args() -> PrewarmArgs {
         PrewarmArgs {
             selected: "rav1g".into(),
             rav1g_claim: true,
             library_usable: true,
             software_video: true,
-            version: Some(version),
+            file: Some("f".into()),
         }
     }
 
@@ -968,7 +974,7 @@ mod tests {
         for (codec, height, kbps, profile, expected) in cases {
             let version = detail_version(codec, height, kbps, profile);
             assert_eq!(
-                prewarm_candidate(&prewarm_args(version)),
+                prewarm_candidate(&prewarm_args(), &[version]),
                 expected,
                 "{codec} {height}p {kbps:?} {profile:?}"
             );
@@ -976,7 +982,7 @@ mod tests {
         // Without a track there is no profile for Main to match: the server would transcode it.
         let mut no_tracks = detail_version("av1", 1080, Some(8_000), Some("Main"));
         no_tracks.video_tracks = None;
-        assert!(!prewarm_candidate(&prewarm_args(no_tracks)));
+        assert!(!prewarm_candidate(&prewarm_args(), &[no_tracks]));
     }
 
     #[test]
@@ -1051,22 +1057,20 @@ mod tests {
             |a| a.library_usable = false,
             |a| a.software_video = false,
             |a| a.selected = "dav1d".into(),
-            |a| a.version = None,
+            |a| a.file = None,
         ];
         for change in changes {
             for version in [uhd(), hd()] {
-                let mut args = prewarm_args(version);
+                let mut args = prewarm_args();
                 change(&mut args);
-                assert!(!prewarm_candidate(&args));
+                assert!(!prewarm_candidate(&args, &[version]));
             }
         }
         // Debug av1-claim 1080: 4K AV1 transcodes, 1080p still plays on rav1g.
-        let mut args = prewarm_args(uhd());
+        let mut args = prewarm_args();
         args.rav1g_claim = false;
-        assert!(!prewarm_candidate(&args));
-        let mut args = prewarm_args(hd());
-        args.rav1g_claim = false;
-        assert!(prewarm_candidate(&args));
+        assert!(!prewarm_candidate(&args, &[uhd()]));
+        assert!(prewarm_candidate(&args, &[hd()]));
     }
 
     #[test]
@@ -1087,7 +1091,7 @@ mod tests {
     fn source_facts_map_catalog_colour() {
         let facts = source_facts(
             &plan(Some(10)),
-            Some(&[version("bt2020", "smpte2084", "bt2020nc", "60/1")]),
+            &[version("bt2020", "smpte2084", "bt2020nc", "60/1")],
         );
         assert_eq!(
             facts,
@@ -1101,13 +1105,13 @@ mod tests {
         );
         let facts = source_facts(
             &plan(None),
-            Some(&[version("bt2020", "bt2020-12", "bt2020nc", "x")]),
+            &[version("bt2020", "bt2020-12", "bt2020nc", "x")],
         );
         assert_eq!(facts.matrix, Some(5));
         assert_eq!(facts.transfer, Some(13));
         assert_eq!(facts.frame_rate, None);
         // No catalog match: depth only.
-        let facts = source_facts(&plan(Some(8)), None);
+        let facts = source_facts(&plan(Some(8)), &[]);
         assert_eq!(
             facts,
             SourceFacts {
@@ -1115,7 +1119,7 @@ mod tests {
                 ..SourceFacts::default()
             }
         );
-        let facts = source_facts(&plan(None), Some(&[version("film", "linear", "ycgco", "")]));
+        let facts = source_facts(&plan(None), &[version("film", "linear", "ycgco", "")]);
         assert_eq!(
             (facts.primaries, facts.transfer, facts.matrix),
             (None, None, None)
@@ -1480,39 +1484,46 @@ mod tests {
         }
     }
 
-    fn prepare_track(
-        depth: Option<i64>,
-        transfer: &str,
-        primaries: &str,
-        width: i64,
-        height: i64,
-    ) -> PrepareArgs {
+    fn prepare_args() -> PrepareArgs {
         PrepareArgs {
-            version: Some(FileVersion {
-                video_tracks: Some(vec![VideoTrack {
-                    bit_depth: depth,
-                    color_transfer: Some(transfer.into()),
-                    color_primaries: Some(primaries.into()),
-                    width: Some(width),
-                    height: Some(height),
-                    ..VideoTrack::default()
-                }]),
-                ..FileVersion::default()
-            }),
+            file: Some("f".into()),
             display_width: 1920,
             display_height: 1080,
             sdr_display: true,
         }
     }
 
+    fn prepare_track(
+        depth: Option<i64>,
+        transfer: &str,
+        primaries: &str,
+        width: i64,
+        height: i64,
+    ) -> FileVersion {
+        FileVersion {
+            file_id: Some("f".into()),
+            video_tracks: Some(vec![VideoTrack {
+                bit_depth: depth,
+                color_transfer: Some(transfer.into()),
+                color_primaries: Some(primaries.into()),
+                width: Some(width),
+                height: Some(height),
+                ..VideoTrack::default()
+            }]),
+            ..FileVersion::default()
+        }
+    }
+
     #[test]
     fn prepare_bits_follow_the_route() {
+        let prewarm_prepare =
+            |version: FileVersion| super::prewarm_prepare(&prepare_args(), &[version]);
         // The fork's README example: an HDR10 title on an SDR display.
         let hdr10 = prepare_track(Some(10), "smpte2084", "bt2020", 3840, 2160);
-        assert_eq!(prewarm_prepare(&hdr10), Some(0x4000_000A));
+        assert_eq!(prewarm_prepare(hdr10.clone()), Some(0x4000_000A));
         // HLG on an SDR display; either on an HDR display passes through without the pass.
         assert_eq!(
-            prewarm_prepare(&prepare_track(
+            prewarm_prepare(prepare_track(
                 Some(10),
                 "arib-std-b67",
                 "bt2020",
@@ -1521,46 +1532,53 @@ mod tests {
             )),
             Some(0x4000_0012)
         );
-        let mut hdr_display = hdr10;
+        let mut hdr_display = prepare_args();
         hdr_display.sdr_display = false;
-        assert_eq!(prewarm_prepare(&hdr_display), Some(0x4000_0002));
+        assert_eq!(
+            super::prewarm_prepare(&hdr_display, &[hdr10]),
+            Some(0x4000_0002)
+        );
         // SDR at the display's size: no display pass; larger: the SDR pass scales it down.
         assert_eq!(
-            prewarm_prepare(&prepare_track(Some(10), "bt709", "bt709", 1920, 1080)),
+            prewarm_prepare(prepare_track(Some(10), "bt709", "bt709", 1920, 1080)),
             Some(0x4000_0002)
         );
         assert_eq!(
-            prewarm_prepare(&prepare_track(Some(8), "bt709", "bt709", 1920, 1080)),
+            prewarm_prepare(prepare_track(Some(8), "bt709", "bt709", 1920, 1080)),
             Some(0x4000_0001)
         );
         assert_eq!(
-            prewarm_prepare(&prepare_track(Some(8), "bt709", "bt709", 3840, 2160)),
+            prewarm_prepare(prepare_track(Some(8), "bt709", "bt709", 3840, 2160)),
             Some(0x4000_0005)
         );
         // BT.2020 SDR is mapped for an SDR display.
         assert_eq!(
-            prewarm_prepare(&prepare_track(Some(10), "bt2020-10", "bt2020", 1920, 1080)),
+            prewarm_prepare(prepare_track(Some(10), "bt2020-10", "bt2020", 1920, 1080)),
             Some(0x4000_0006)
         );
         // An unknown display size assumes no downscale.
-        let mut unknown = prepare_track(Some(8), "bt709", "bt709", 3840, 2160);
+        let mut unknown = prepare_args();
         (unknown.display_width, unknown.display_height) = (0, 0);
-        assert_eq!(prewarm_prepare(&unknown), Some(0x4000_0001));
+        let larger = prepare_track(Some(8), "bt709", "bt709", 3840, 2160);
+        assert_eq!(
+            super::prewarm_prepare(&unknown, &[larger]),
+            Some(0x4000_0001)
+        );
     }
 
     #[test]
     fn unknown_facts_prepare_every_state() {
-        assert_eq!(
-            prewarm_prepare(&prepare_track(None, "bt709", "bt709", 1920, 1080)),
-            None
-        );
-        let mut none = prepare_track(Some(10), "bt709", "bt709", 1920, 1080);
-        none.version = None;
-        assert_eq!(prewarm_prepare(&none), None);
-        let mut two = prepare_track(Some(10), "bt709", "bt709", 1920, 1080);
-        let tracks = two.version.as_mut().unwrap().video_tracks.as_mut().unwrap();
+        let no_depth = prepare_track(None, "bt709", "bt709", 1920, 1080);
+        assert_eq!(prewarm_prepare(&prepare_args(), &[no_depth]), None);
+        let known = || prepare_track(Some(10), "bt709", "bt709", 1920, 1080);
+        let mut none = prepare_args();
+        none.file = None;
+        assert_eq!(prewarm_prepare(&none, &[known()]), None);
+        assert_eq!(prewarm_prepare(&prepare_args(), &[]), None);
+        let mut two = known();
+        let tracks = two.video_tracks.as_mut().unwrap();
         tracks.push(tracks[0].clone());
-        assert_eq!(prewarm_prepare(&two), None);
+        assert_eq!(prewarm_prepare(&prepare_args(), &[two]), None);
     }
 
     #[test]

@@ -68,7 +68,7 @@ public class Mpeg4PlaybackTests
             CodecVideo = "mpeg4", Container = "avi", VideoTracks =
             [new VideoTrack { Codec = "mpeg4", Profile = profile, Width = width, Height = height, BitDepth = depth, FrameRate = rate }],
         };
-        Assert.Equal(expected, PlaybackFormatting.Decodes(version, ConsoleEvidence.Default.VideoDecode));
+        Assert.Equal(expected, TitleTestSupport.Decodes(version, ConsoleEvidence.Default.VideoDecode));
     }
 
     [Theory]
@@ -125,7 +125,10 @@ public class Mpeg4PlaybackTests
     {
         var selected = -1;
         var index = PlaybackOriginalAudioSelection.Select(1,
-            [new AudioTrack { Codec = "mp3", Channels = 2 }, new AudioTrack { Codec = "mp3", Channels = 2 }],
+            TitleTestSupport.Files(new FileVersion
+            {
+                FileId = "file", AudioTracks = [new() { Codec = "mp3", Channels = 2 }, new() { Codec = "mp3", Channels = 2 }],
+            }), "file",
             [new(5, null, "mp3", 2, null, true), new(1, null, "mp3", 2, null, true)],
             ffmpeg: true, value => selected = value, () => selected);
         Assert.Equal(0, index);

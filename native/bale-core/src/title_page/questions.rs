@@ -1,7 +1,7 @@
-//! What C# asks about the page besides its drawing: what Play plays, what a card opens, the rows of "…", the text of the
-//! synopsis reader.
+//! What C# asks about the page besides its drawing: what Play plays, what a card opens, the rows of "…" and of its
+//! selectors, the text of the synopsis reader.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
@@ -20,7 +20,18 @@ use crate::catalog::title::trailers::Trailer;
 use crate::catalog::title::{Title, season_name};
 use crate::catalog::title_json::{EXPLORE_COLLECTION_KEY, SectionKind, cast_key};
 use crate::catalog::{answer, argument};
-use crate::dotnet::is_blank;
+use crate::dotnet::{is_blank, trim_lower};
+use crate::formatting::options::{SelectorKind, SelectorOption};
+use crate::title_choice::owner_id;
+
+#[derive(Serialize)]
+struct Ids<'a> {
+    title: &'a str,
+    /// The movie or the series that the server keeps the choice of tracks for.
+    owner: String,
+    /// The episode Play plays, on a page of episodes.
+    play: Option<&'a str>,
+}
 
 /// What Play plays.
 #[derive(Serialize)]
@@ -57,16 +68,41 @@ struct PictureKeys {
     keys: Vec<String>,
 }
 
-/// A row this page adds to "…".
+/// "…": the selectors that can open, then the page's own rows below a divider.
+#[derive(Serialize)]
+struct More<'a> {
+    rows: Vec<MoreRow<'a>>,
+    divider_before: usize,
+}
+
+/// It opens a selector or does something itself.
 #[derive(Default, Serialize)]
 struct MoreRow<'a> {
-    action: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    selector: Option<SelectorKind>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    action: Option<&'static str>,
     label: String,
+    /// What the selector is on.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    value: Option<String>,
     /// What a "Go to" row opens.
     #[serde(skip_serializing_if = "Option::is_none")]
     series_id: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     season: Option<i64>,
+}
+
+#[derive(Deserialize)]
+struct Selector {
+    kind: SelectorKind,
+}
+
+/// A file of what Play plays.
+#[derive(Serialize)]
+struct ShownFile {
+    title: String,
+    file: Option<String>,
 }
 
 /// For the debug server, which waits for the title and Play's episode.
@@ -75,6 +111,10 @@ struct Progress {
     state: &'static str,
     seasons_read: bool,
     play_loading: bool,
+    has_cast: bool,
+    /// The file the viewer picked.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    file: Option<String>,
 }
 
 impl TitlePage {
@@ -84,12 +124,13 @@ impl TitlePage {
         match name {
             "draw" => self.draw(Extent::All, &argument(name, input)?),
             "top" => self.draw(Extent::Top, &argument(name, input)?),
-            "line" => answer(name, input, |_: Empty| self.line()),
+            "ids" => answer(name, input, |_: Empty| self.ids()),
             "play" => answer(name, input, |_: Empty| self.play_target()),
             "card" => answer(name, input, |card: CardName| self.card(&card)),
             "pictures" => answer(name, input, |asked: PictureKeys| self.pictures(&asked.keys)),
-            "languages" => answer(name, input, |_: Empty| self.languages()),
-            "more" => answer(name, input, |_: Empty| self.more_rows()),
+            "more" => answer(name, input, |_: Empty| self.more()),
+            "menu" => answer(name, input, |of: Selector| self.menu(of.kind)),
+            "av1_file" => answer(name, input, |_: Empty| self.av1_file()),
             "reader" => answer(name, input, |_: Empty| {
                 reader_content(self.title()?, self.hero_episode())
             }),
@@ -97,6 +138,15 @@ impl TitlePage {
             "debug" => answer(name, input, |_: Empty| self.progress()),
             _ => Err(format!("unknown question {name}")),
         }
+    }
+
+    fn ids(&self) -> Option<Ids<'_>> {
+        let title = self.title()?;
+        Some(Ids {
+            title: &title.content_id,
+            owner: owner_id(title),
+            play: self.play_episode().map(|episode| episode.id()),
+        })
     }
 
     fn play_target(&self) -> Option<Target<'_>> {
@@ -168,13 +218,6 @@ impl TitlePage {
         collections.iter().chain(similar).map(|card| &**card)
     }
 
-    /// The original languages of the cards, each code once.
-    fn languages(&self) -> Vec<&str> {
-        let mut seen = HashSet::new();
-        let codes = self.other_titles().filter_map(Card::original_language);
-        codes.filter(|code| seen.insert(*code)).collect()
-    }
-
     /// The address each picture key stands for. One picture may have several, signed at different times.
     fn pictures(&self, keys: &[String]) -> Vec<Option<&str>> {
         let of_title = self.title().into_iter().flat_map(|title| {
@@ -202,13 +245,72 @@ impl TitlePage {
         keys.iter().map(address).collect()
     }
 
-    /// The rows of "…" but those for tracks and versions, which C# puts between them (`ShowMoreMenu`).
-    fn more_rows(&self) -> Vec<MoreRow<'_>> {
+    fn more(&mut self) -> More<'_> {
+        let mut rows = self.selector_rows();
+        let divider_before = rows.len();
+        rows.extend(self.own_rows());
+        More {
+            rows,
+            divider_before,
+        }
+    }
+
+    /// None on a title that can't play: an audiobook has Favorite and Watched alone (ui-pages.md B.1, decision 41).
+    fn selector_rows(&mut self) -> Vec<MoreRow<'static>> {
+        let can_play = self.title().is_some_and(|title| title.can_play());
+        let Some(playable) = self.playable().filter(|_| can_play).cloned() else {
+            return Vec::new();
+        };
+        let chosen = self.picks.choice.of(&playable);
+        let Some(values) = chosen.summary() else {
+            return Vec::new();
+        };
+        let can_open = chosen.selectors();
+        let row = |kind, label: &str, value| MoreRow {
+            selector: Some(kind),
+            label: label.to_owned(),
+            value,
+            ..MoreRow::default()
+        };
+        let audio = row(SelectorKind::Audio, "Audio", Some(values.audio));
+        let subtitles = row(SelectorKind::Subtitles, "Subtitles", Some(values.subtitles));
+        let edition = row(SelectorKind::Edition, "Edition", can_open.edition_label);
+        let version = row(SelectorKind::Version, "Version", Some(values.version));
+        // Edition before Version, as Silo's web app: an edition holds its versions (decision 38).
+        let rows = [
+            can_open.audio.then_some(audio),
+            can_open.subtitles.then_some(subtitles),
+            can_open.edition.then_some(edition),
+            can_open.version.then_some(version),
+        ];
+        rows.into_iter().flatten().collect()
+    }
+
+    /// The rows of a selector; null when it can't open.
+    fn menu(&mut self, kind: SelectorKind) -> Option<Vec<SelectorOption>> {
+        let playable = Arc::clone(self.playable()?);
+        let rows = self.picks.choice.of(&playable).menu(kind)?;
+        self.picks.opened(playable);
+        Some(rows)
+    }
+
+    /// The shown file when it is an AV1 one, whose decoder C# may warm up while the viewer reads the page.
+    fn av1_file(&mut self) -> Option<ShownFile> {
+        let playable = Arc::clone(self.playable()?);
+        let file = self.picks.choice.of(&playable).version()?;
+        let codec = trim_lower(file.codec_video.as_deref());
+        (codec.as_deref() == Some("av1")).then(|| ShownFile {
+            title: playable.content_id.clone(),
+            file: file.file_id.clone(),
+        })
+    }
+
+    fn own_rows(&self) -> Vec<MoreRow<'_>> {
         let Some(title) = self.title() else {
             return Vec::new();
         };
         let row = |action, label: String| MoreRow {
-            action,
+            action: Some(action),
             label,
             ..MoreRow::default()
         };
@@ -238,7 +340,9 @@ impl TitlePage {
         rows
     }
 
-    fn progress(&self) -> Progress {
+    fn progress(&mut self) -> Progress {
+        let playable = self.playable().cloned();
+        let picked = playable.and_then(|title| self.launch(&title).file_id);
         let is_loading = self.series_id().is_some() && self.seasons.is_loading();
         let own = self.own.as_ref();
         Progress {
@@ -250,6 +354,8 @@ impl TitlePage {
             },
             seasons_read: self.title().is_some() && !is_loading,
             play_loading: own.is_some_and(|own| own.title.is_missing()),
+            has_cast: self.title().is_some_and(|title| !title.cast.is_empty()),
+            file: picked,
         }
     }
 }
@@ -283,16 +389,17 @@ fn go_to_rows(title: &Title) -> impl Iterator<Item = MoreRow<'_>> {
     let season = title.season_number.filter(|&season| season > 0);
     let season = season.filter(|_| series_id.is_some() && kind == "episode");
     let to_season = season.map(|season| MoreRow {
-        action: "go_to_season",
+        action: Some("go_to_season"),
         label: format!("Go to {}", season_name(season)),
         series_id,
         season: Some(season),
+        ..MoreRow::default()
     });
     let to_series = series_id.map(|_| MoreRow {
-        action: "go_to_series",
+        action: Some("go_to_series"),
         label: "Go to Series".to_owned(),
         series_id,
-        season: None,
+        ..MoreRow::default()
     });
     to_season.into_iter().chain(to_series)
 }

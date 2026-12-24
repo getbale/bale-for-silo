@@ -1,4 +1,4 @@
-using Bale.Core.Api.Models;
+using Bale.Core.Detail;
 using Bale.Core.Native;
 
 namespace Bale.Core.Playback;
@@ -30,7 +30,7 @@ public static class PlaybackRoutePolicy
     /// <param name="hlsThroughFfmpeg">HLS plays through the Rust reader's forward-only stream and FFmpeg.</param>
     /// <param name="softwareDecode">
     /// The decode entries the attempt claims now (its start request, as any replan left them); their software entries decide
-    /// a hardware codec's software fallback against the delivered file in <paramref name="versions"/>.
+    /// a hardware codec's software fallback against the delivered file in <paramref name="files"/>.
     /// </param>
     /// <param name="softwareStage">
     /// The wrapper (bale.80+) and bale_gpu run the console stage on FFmpeg software frames too: a software fallback may take
@@ -39,17 +39,16 @@ public static class PlaybackRoutePolicy
     /// <param name="hardwareOnlyAbove1080p">Prefer FFmpeg software for supported streams at 1080p and below; unsupported or
     /// unknown streams retain the existing route. AV1 and software-only codecs are unchanged.</param>
     public static PlaybackRouteDecision Decide(PlaybackPlan plan, bool isHls, bool ffmpegEnabled = true, bool forceFfmpeg = false,
-        bool sdrOutput = false, IReadOnlyList<FileVersion>? versions = null, bool hlsThroughFfmpeg = false,
+        bool sdrOutput = false, TitleFiles? files = null, bool hlsThroughFfmpeg = false,
         IReadOnlyList<VideoDecodeCapability>? hardwareDecode = null, (int Width, int Height)? display = null,
         bool sdrDownscale = false, IReadOnlyList<VideoDecodeCapability>? softwareDecode = null, bool softwareStage = false, bool hardwareOnlyAbove1080p = false) =>
-        BaleCoreNative.Call("route.decide", writer =>
+        (files ?? TitleFiles.None).Ask("route.decide", writer =>
         {
             writer.Server("plan", plan);
             writer.WriteBoolean("is_hls", isHls);
             writer.WriteBoolean("ffmpeg_enabled", ffmpegEnabled);
             writer.WriteBoolean("force_ffmpeg", forceFfmpeg);
             writer.WriteBoolean("sdr_output", sdrOutput);
-            writer.Server("versions", versions);
             writer.WriteBoolean("hls_through_ffmpeg", hlsThroughFfmpeg);
             // The console's hardware entries: a hardware codec they cannot take decodes in FFmpeg.
             writer.Records("hardware_decode", (hardwareDecode ?? []).Where(decode => decode.Hardware).ToArray(),

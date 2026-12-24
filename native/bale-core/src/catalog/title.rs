@@ -1,31 +1,34 @@
 //! A title as its page, the player and Home's hero show it (`ItemDetail`), from the server's detail of it. Its texts are
-//! finished; its files stay the server's own JSON until something plays them.
+//! finished; its files are read when something chooses or plays one of them.
 //!
 //! Wording and order follow Silo's Android TV app (TvDetailMetadata, TvDetailHero, TvItemDetailScreen).
 
 pub mod credits;
+mod files;
 mod kind;
+mod listing;
+mod questions;
 pub mod trailers;
 
-use std::collections::HashMap;
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
-use serde_json::value::RawValue;
 
 use super::address::{Address, Resolver};
 use super::metadata::{facts, raw_ratings, source_tokens};
 use super::ratings::DisplayRating;
 use super::wire::{
     self, CatalogItemDetail, CatalogItemOverlay, CatalogItemUserState, CatalogRating,
-    SubtitleSignature,
 };
 use crate::dotnet::{contains_ignore_case, is_blank, non_empty};
+use crate::models::{FileVersion, PlaybackVariant, SubtitleTrackSignature};
 
 use credits::{CastMember, DetailFact};
+use files::Files;
 use trailers::Trailer;
 
-/// Serializes as C# reads it (`ItemDetail`). A clone shares the files.
+/// Serializes as C# reads it (`ItemDetail`), without what only the choice of a file and its tracks goes by. A clone
+/// shares the files.
 #[derive(Clone, Debug, Serialize)]
 pub struct Title {
     pub content_id: String,
@@ -66,20 +69,26 @@ pub struct Title {
     pub season_number: Option<i64>,
     pub episode_number: Option<i64>,
     pub year: Option<i64>,
+    #[serde(skip)]
     pub last_file_id: Option<String>,
     /// "" names the unnamed edition.
+    #[serde(skip)]
     pub last_edition_key: Option<String>,
     /// The saved position as it is, where `resume_seconds` leaves out the start and the end.
     pub playback_position_seconds: Option<f64>,
     pub duration_seconds: Option<f64>,
+    #[serde(skip)]
     pub effective_subtitle_language: Option<String>,
+    #[serde(skip)]
     pub effective_subtitle_mode: Option<String>,
+    #[serde(skip)]
     pub effective_show_forced_subtitles: Option<bool>,
-    pub effective_subtitle_track_signature: Option<SubtitleSignature>,
+    #[serde(skip)]
+    pub effective_subtitle_track_signature: Option<SubtitleTrackSignature>,
     pub trailers: Vec<Trailer>,
     pub details: Vec<DetailFact>,
     #[serde(skip)]
-    files: Arc<str>,
+    files: Arc<Files>,
 }
 
 /// The viewer's own flags.
@@ -103,10 +112,11 @@ pub enum Flag {
 impl Title {
     pub fn read(answer: &[u8], server: &str) -> Result<Self, String> {
         let item = wire::read(answer)?;
-        Ok(Self::new(&item, files(answer), &Resolver::new(server)))
+        let files = Arc::new(Files::of(answer));
+        Ok(Self::new(&item, files, &Resolver::new(server)))
     }
 
-    fn new(item: &CatalogItemDetail, files: Arc<str>, resolver: &Resolver) -> Self {
+    fn new(item: &CatalogItemDetail, files: Arc<Files>, resolver: &Resolver) -> Self {
         let kind = item.kind.as_deref();
         let is_episode = kind == Some("episode");
         let is_series = kind == Some("series");
@@ -205,7 +215,7 @@ impl Title {
         }
     }
 
-    /// Takes the watched state of a later read (`WithWatchedState` in C#): what Play starts and where, and the flags but
+    /// Takes the watched state of a later read: what Play starts and where, and the flags but
     /// for `kept`, which may be newer than that read. Text, files and tracks stay.
     pub fn take_watched(&mut self, read: &Self, kept: &[Flag]) {
         let shown = std::mem::replace(&mut self.flags, read.flags);
@@ -220,10 +230,33 @@ impl Title {
         self.last_edition_key.clone_from(&read.last_edition_key);
     }
 
-    /// Answers the question `name` with JSON; None when there is no such question.
-    pub fn answer(&self, name: &str) -> Option<Vec<u8>> {
-        // What serde_json can't hold in a text or a number, .NET can't read either: only that value may be lost.
-        (name == "playback").then(|| wire::readable(self.files.as_bytes()).into_owned())
+    /// Takes the files and the server's choice of tracks from a later read.
+    pub fn take_tracks(&mut self, read: &Self) {
+        self.files = Arc::clone(&read.files);
+        self.last_file_id.clone_from(&read.last_file_id);
+        self.last_edition_key.clone_from(&read.last_edition_key);
+        self.effective_subtitle_language
+            .clone_from(&read.effective_subtitle_language);
+        self.effective_subtitle_mode
+            .clone_from(&read.effective_subtitle_mode);
+        self.effective_show_forced_subtitles = read.effective_show_forced_subtitles;
+        self.effective_subtitle_track_signature
+            .clone_from(&read.effective_subtitle_track_signature);
+    }
+
+    /// The files it plays, in the server's order.
+    pub fn versions(&self) -> &[FileVersion] {
+        self.files.versions()
+    }
+
+    /// The server's own groups of them: editions and the parts of each.
+    pub fn variants(&self) -> &[PlaybackVariant] {
+        self.files.variants()
+    }
+
+    pub fn version(&self, file_id: Option<&str>) -> Option<&FileVersion> {
+        let mut versions = self.versions().iter();
+        versions.find(|version| version.file_id.as_deref() == file_id)
     }
 }
 
@@ -254,18 +287,6 @@ impl Flags {
             Flag::Watched => &mut self.played,
         } = on;
     }
-}
-
-/// The lists of files in the server's own words, as an object C# reads with the generated client's types.
-fn files(answer: &[u8]) -> Arc<str> {
-    let fields: HashMap<String, &RawValue> = serde_json::from_slice(answer).unwrap_or_default();
-    let list = |name| fields.get(name).map_or("null", |list| list.get());
-    format!(
-        r#"{{"versions":{},"playback_variants":{}}}"#,
-        list("versions"),
-        list("playback_variants")
-    )
-    .into()
 }
 
 /// The values that aren't blank, as they came.

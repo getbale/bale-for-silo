@@ -5,6 +5,15 @@ using Bale.Core.Detail;
 
 namespace Bale.Core.Tests.Reference.DetailLabels;
 
+/// <summary>Inputs to the official subtitle Auto preview; absence of this context means resolution is unknown.</summary>
+internal sealed record SubtitleAutoContext(string? PreferredLanguage, string? Mode = null, bool ShowForced = false,
+    string? AudioLanguage = null, WatchSubtitleSignature? TrackSignature = null)
+{
+    /// <summary>The viewer's own settings, all that is left of it in the app.</summary>
+    public static implicit operator SubtitleAutoContext?(Core.Detail.SubtitleAutoContext? viewer) =>
+        viewer is null ? null : new(viewer.PreferredLanguage, viewer.Mode, viewer.ShowForced);
+}
+
 internal static partial class PlaybackFormatting
 {
     /// <summary>

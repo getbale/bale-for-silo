@@ -1,4 +1,4 @@
-using Bale.Core.Api.Models;
+using Bale.Core.Detail;
 using Bale.Core.Native;
 
 namespace Bale.Core.Playback;
@@ -24,12 +24,13 @@ public sealed class PlaybackAudioSelectionException(bool decoderUnsupported = fa
 /// </summary>
 public static class PlaybackOriginalAudioSelection
 {
-    public static int Select(long? planIndex, IReadOnlyList<AudioTrack>? catalog,
+    /// <param name="fileId">The original that plays, one of <paramref name="files"/>.</param>
+    public static int Select(long? planIndex, TitleFiles files, string? fileId,
         IReadOnlyList<MountedPlaybackAudioTrack> mounted, bool ffmpeg, Action<int> select, Func<int> selectedIndex)
     {
         try
         {
-            var index = ResolveIndex(planIndex, catalog, mounted, ffmpeg);
+            var index = ResolveIndex(planIndex, files, fileId, mounted, ffmpeg);
             if (index < 0) return index; // A proven video-only file.
             // The open already chose it (bale_audio_ordinal): switching again from position 0 makes Media Foundation
             // re-seek forever (12-08). AudioTracks order differs, but the index was mapped by stream index above.
@@ -59,13 +60,13 @@ public static class PlaybackOriginalAudioSelection
     /// order over the complete inventory; Windows mounts need one unique language/codec/channels/title
     /// identity in both inventories. Implemented in Rust (native/bale-core/src/audio_selection.rs).
     /// </summary>
-    public static int ResolveIndex(long? planIndex, IReadOnlyList<AudioTrack>? catalog,
+    public static int ResolveIndex(long? planIndex, TitleFiles files, string? fileId,
         IReadOnlyList<MountedPlaybackAudioTrack> mounted, bool ffmpeg)
     {
-        var outcome = BaleCoreNative.Call("audio_selection.resolve_index", writer =>
+        var outcome = files.Ask("audio_selection.resolve_index", writer =>
         {
             writer.Number("plan_index", planIndex);
-            writer.Server("catalog", catalog);
+            writer.Text("file", fileId);
             writer.WriteStartArray("mounted");
             foreach (var track in mounted)
             {

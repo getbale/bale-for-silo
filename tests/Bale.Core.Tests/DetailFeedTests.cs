@@ -165,25 +165,6 @@ public class DetailFeedTests
     }
 
     [Fact]
-    public async Task ATitleTakesTheWatchedStateOfALaterReadAndKeepsEverythingElse()
-    {
-        var shown = await LoadedAsync("""
-            {"content_id":"m","type":"movie","title":"Shown","versions":[{"file_id":"f1"},{"file_id":"f2"}],
-            "user_data":{"position_seconds":600,"duration_seconds":6000,"last_file_id":"f1"}}
-            """);
-        Assert.Equal((600, 600), (shown.ResumeSeconds, shown.PlaybackPositionSeconds));
-        var read = await LoadedAsync("""
-            {"content_id":"m","type":"movie","title":"Read","user_data":{"last_file_id":"f2"},"user_state":{"played":true}}
-            """);
-        // Added to the watchlist while the read ran.
-        shown = shown with { Flags = shown.Flags with { InWatchlist = true } };
-        var after = shown.WithWatchedState(read);
-        Assert.Equal(new ItemFlags(true, false, true), after.Flags);
-        Assert.Equal((null, null), (after.ResumeSeconds, after.PlaybackPositionSeconds));
-        Assert.Equal(("f2", "Shown", 2), (after.LastFileId, after.Title, after.Versions.Count));
-    }
-
-    [Fact]
     public void EpisodeCaptionsReadLikeTheOfficialRail()
     {
         var episode = new EpisodeCard("e", 1, 1, "Cartman Gets an Anal Probe", "While the boys wait…", null, new DateOnly(1997, 8, 13), 22, null, false);
@@ -211,29 +192,16 @@ public class DetailFeedTests
             "effective_subtitle_mode":"always","effective_show_forced_subtitles":true,
             "effective_subtitle_track_signature":{"language":"fre","codec":"srt","forced":false}}
             """);
-        var version = Assert.Single(detail.Versions);
-        Assert.Equal("file-1", version.FileId);
-        Assert.Equal("Extended", version.EditionRaw);
-        Assert.Equal("extended", version.EditionKey);
-        var variant = Assert.Single(detail.PlaybackVariants);
-        Assert.Equal("extended", variant.VariantId);
-        Assert.Equal("Extended", variant.EditionRaw);
-        var part = Assert.Single(variant.Parts!);
-        Assert.Equal(1, part.PartIndex);
-        Assert.Equal("file-1", part.DefaultFileId);
-        Assert.Equal("file-1", Assert.Single(part.Versions!).FileId);
-        Assert.Same(version, Assert.Single(Assert.Single(PlaybackEditions.For(detail.Versions, detail.PlaybackVariants)).Versions));
-        Assert.Equal("file-1", detail.LastFileId);
-        Assert.Equal("eng", Assert.Single(version.AudioTracks!).Language);
-        Assert.Equal("fre", Assert.Single(version.SubtitleTracks!).Language);
-        Assert.Equal(8, Assert.Single(version.VideoTracks!).DvProfile);
-        Assert.Equal("fr", detail.EffectiveSubtitleLanguage);
-        Assert.Equal("always", detail.EffectiveSubtitleMode);
-        Assert.True(detail.EffectiveShowForcedSubtitles);
-        Assert.Equal("srt", detail.EffectiveSubtitleTrackSignature?.Codec);
-        var empty = await LoadedAsync(new CatalogItemDetail());
-        Assert.Empty(empty.Versions);
-        Assert.Empty(empty.PlaybackVariants);
+        // The file with its tracks, its profile and its edition.
+        Assert.Equal(
+        [
+            "  version file=file-1 4K · DV", "    video codec= x bits= transfer= fps=", "    edition=extended group= kind= part=",
+            "    audio #0 codec=eac3 lang=eng layout=5.1 title=\"\": English, EAC3 · 5.1 · Default",
+            "    subtitle #0 codec=subrip lang=fre external=True forced=",
+        ], detail.Files.Describe());
+        // The server's choice of subtitles for this title goes before the viewer's own.
+        Assert.Equal(new PlaybackSelection(SubtitleIndex: 0), detail.Files.Launch(new("en", new("en", "off"), new([]))));
+        Assert.Empty((await LoadedAsync(new CatalogItemDetail())).Files.Describe());
     }
 
     [Fact]
@@ -251,37 +219,21 @@ public class DetailFeedTests
         Assert.Equal("Resume 12:30", PlayLabel.For(Movie() with { ResumeSeconds = 750 }, null));
     }
 
-    [Fact]
-    public void ASavedPointFollowsTheEditionAcrossVersions()
+    /// <summary>
+    /// Auto plays the extended edition, which has another clock than the files of another one. Which file belongs to a saved
+    /// point is tested in native/bale-core/src/title_choice/tests/launch.rs.
+    /// </summary>
+    [Theory]
+    [InlineData("1", "Play")]
+    [InlineData("3", "Resume 10:00")]
+    public async Task ASavedPointOfAnotherEditionIsNoResume(string lastFile, string label)
     {
-        var original = new FileVersion { FileId = "1" };
-        var alternate = new FileVersion { FileId = "2" };
-        var extended = new FileVersion { FileId = "3", EditionKey = "extended" };
-        var saved = Movie() with { ResumeSeconds = 600, Versions = [original, alternate, extended], LastFileId = "1", LastEditionKey = "extended" };
-
-        // Auto plays the extended edition, which has another clock than the file the position is of.
-        Assert.Equal(0, PlayLabel.StartOverrideFor(saved, PlaybackSelection.Auto));
-        Assert.Equal("Play", PlayLabel.For(saved, null));
-        Assert.Null(PlayLabel.StartOverrideFor(saved, new PlaybackSelection(FileId: "2")));
-        Assert.Equal(0, PlayLabel.StartOverrideFor(saved, new PlaybackSelection(FileId: "3")));
-        Assert.Null(PlayLabel.StartOverrideFor(saved with { LastFileId = "4" }, null));
-        Assert.Equal(0, PlayLabel.StartOverrideFor(saved with { LastFileId = "4", LastEditionKey = "", Versions = [extended] }, null));
-    }
-
-    [Fact]
-    public void ASavedPointFollowsTheSamePartAndPresentationAcrossEncodes()
-    {
-        static FileVersion Part(string id, long index, string group) => new()
-        {
-            FileId = id, PresentationPartIndex = index, PresentationGroupKey = group, PresentationPartTotal = 2,
-        };
-        var saved = Movie() with
-        {
-            ResumeSeconds = 600, Versions = [Part("1", 1, "cut"), Part("2", 2, "cut"), Part("3", 2, "cut"), Part("4", 2, "other")], LastFileId = "2",
-        };
-        Assert.Equal(0, PlayLabel.StartOverrideFor(saved, new PlaybackSelection(FileId: "1")));
-        Assert.Equal(0, PlayLabel.StartOverrideFor(saved, new PlaybackSelection(FileId: "4")));
-        Assert.Null(PlayLabel.StartOverrideFor(saved, new PlaybackSelection(FileId: "3")));
+        var saved = await LoadedAsync($$"""
+            {"type":"movie","versions":[{"file_id":"1"},{"file_id":"2"},{"file_id":"3","edition_key":"extended"}],
+            "user_data":{"position_seconds":600,"duration_seconds":6000,"last_file_id":"{{lastFile}}","last_edition_key":"extended"} }
+            """);
+        Assert.Equal(600, saved.ResumeSeconds);
+        Assert.Equal(label, PlayLabel.For(saved, null));
     }
 
     [Theory]

@@ -1,5 +1,4 @@
 using System.Globalization;
-using Bale.Core.Api.Models;
 using Bale.Core.Detail;
 using Bale.Core.Playback;
 using Bale.Xbox.Services;
@@ -60,24 +59,6 @@ public class DebugNavigationTests
         Assert.True(DebugNavigationRequest.TryParse(query, false, out request));
         Assert.Null(request.StartSeconds);
         Assert.Null(request.FileId);
-    }
-
-    [Fact]
-    public void VersionPickUsesThePickerStateAndNeverFallsBackForAnUnknownFile()
-    {
-        ItemDetail detail = new("movie-1", "movie", "", null, null, null, null, null,
-            [], null, [], [], null, [], null, "movie-1", null, null, new(false, false, false), [])
-        {
-            Versions = [new FileVersion { FileId = "file-1", AudioTracks = [new(), new()] }, new FileVersion { FileId = "file-2" }],
-            LastFileId = "file-1",
-        };
-        var selections = new PlaybackSelectionState();
-        selections.Select(detail, PlaybackSelectorKind.Audio, new("", "", false, TrackIndex: 1));
-        Assert.Equal(1, selections.For(detail).AudioIndex);
-        Assert.True(new DebugNavigationRequest("movie-1", "file-2", null).SelectFile(detail, selections));
-        Assert.Equal(new PlaybackSelection("file-2"), selections.For(detail));
-        Assert.False(new DebugNavigationRequest("movie-1", "absent-file", null).SelectFile(detail, selections));
-        Assert.Equal("file-2", selections.For(detail).FileId);
     }
 
     [Fact]

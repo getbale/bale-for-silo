@@ -152,12 +152,11 @@ public class PlaybackStartTests
     [Fact]
     public void DetailAutoUsesTheExistingVersionResolver()
     {
-        ItemDetail detail = new("item", "movie", "Movie", null, null, null, null, null,
-            [], null, [], [], null, [], null, "item", null, null, new(false, false, false), [])
+        var detail = TitleTestSupport.Title(new()
         {
+            ContentId = "item", Type = "movie", Title = "Movie", UserData = new() { LastFileId = "last" },
             Versions = [new FileVersion { FileId = "best", Resolution = "2160p" }, new FileVersion { FileId = "last", Resolution = "1080p" }],
-            LastFileId = "last",
-        };
+        });
         // History names only the edition; Auto starts the file the page shows (DetailVersionSelector.kt).
         var start = PlaybackStartBuilder.Build(detail, PlaybackSelection.Auto, "profile", "attempt-id", null, ConsoleEvidence.Default, Identity);
         Assert.Equal("best", start.FileId);

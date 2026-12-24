@@ -1,8 +1,6 @@
 //! A card's badges as `bale_ui.dll` draws them: text, corner and colours (in C#: `CardOverlayColors.ColorsFor`,
 //! `RustGridItemsReference.BadgeText`), and the measures all badges of one card shape share.
 
-use std::collections::HashMap;
-
 use serde::Serialize;
 
 use super::card::Card;
@@ -31,15 +29,10 @@ pub struct Badges<'a> {
     background: Option<CardOverlayColor>,
     text: Option<CardOverlayColor>,
     border: Option<CardOverlayColor>,
-    /// Language code to its name on screen.
-    language_names: &'a HashMap<String, String>,
 }
 
 impl<'a> Badges<'a> {
-    pub fn new(
-        preferences: &'a CardOverlayPreferencesData,
-        language_names: &'a HashMap<String, String>,
-    ) -> Self {
+    pub fn new(preferences: &'a CardOverlayPreferencesData) -> Self {
         let style = preferences.style.as_ref();
         let parse = |color: fn(&CardOverlayStyle) -> &Option<String>| {
             style.and_then(|style| CardOverlayColor::parse_str(color(style).as_deref()?))
@@ -49,7 +42,6 @@ impl<'a> Badges<'a> {
             background: parse(|style| &style.background),
             text: parse(|style| &style.text_color),
             border: parse(|style| &style.border_color),
-            language_names,
         }
     }
 
@@ -111,11 +103,6 @@ impl<'a> Badges<'a> {
     /// The source's mark before the label (not on Plate), uppercased if the style says so.
     fn text(&self, badge: CardOverlayBadge, uppercase: bool) -> String {
         let mut label = badge.label;
-        if badge.id == "original_language"
-            && let Some(name) = self.language_names.get(&label)
-        {
-            label.clone_from(name);
-        }
         if let (Some(_), Some(mark)) = (&badge.icon_image, &badge.source_mark)
             && self.preferences.preset != CardOverlayPreset::Plate
         {

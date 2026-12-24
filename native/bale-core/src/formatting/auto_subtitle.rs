@@ -1,9 +1,9 @@
 //! The subtitle Auto shows and starts with (AutoSubtitleResolver.kt), and the pick a Version change carries over
-//! (src/Bale.Core/Detail/PlaybackFormatting.Subtitles.cs).
+//! (DetailPlaybackFormatting.swift).
 
 use std::cmp::Reverse;
 
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 
 use super::track_labels::{
     is_unplayable_subtitle, normalized_subtitle_codec, title_is_hearing_impaired,
@@ -16,33 +16,19 @@ use crate::language::subtitle_language_key;
 use crate::models::{FileVersion, SubtitleTrackSignature, VersionSubtitleTrack};
 use crate::track_preferences::combined_subtitle_selection_indexes;
 
-/// C#'s `SubtitleAutoContext`; without one the resolution is unknown.
-#[derive(Debug, Clone, Deserialize)]
+/// What Auto goes by; without it the resolution is unknown. C# sends the viewer's own settings (`SubtitleAutoContext`),
+/// and `summary` lays the title's over them.
+#[derive(Debug, Default, Clone, PartialEq, Deserialize)]
 pub struct AutoContext {
     pub preferred_language: Option<String>,
     pub mode: Option<String>,
     pub show_forced: bool,
+    /// Of the audio track that plays.
+    #[serde(skip)]
     pub audio_language: Option<String>,
+    /// The track that was picked for the movie or the series.
+    #[serde(skip)]
     pub track_signature: Option<SubtitleTrackSignature>,
-}
-
-#[derive(Deserialize)]
-pub struct AutoSubtitleArgs {
-    tracks: Vec<VersionSubtitleTrack>,
-    context: AutoContext,
-}
-
-/// Auto's track as its catalog position and its combined selection index.
-#[derive(Serialize)]
-pub struct AutoSubtitle {
-    ordinal: usize,
-    index: i32,
-}
-
-pub fn auto_subtitle(args: &AutoSubtitleArgs) -> Option<AutoSubtitle> {
-    let ordinal = auto_subtitle_ordinal(&args.tracks, &args.context)?;
-    let index = combined_subtitle_selection_indexes(&args.tracks)[ordinal];
-    Some(AutoSubtitle { ordinal, index })
 }
 
 /// AutoSubtitleResolver.kt's catalog-only preview, including remembered series choices. Every branch
@@ -206,14 +192,6 @@ fn signature_score(track: &VersionSubtitleTrack, signature: &SubtitleTrackSignat
         + i32::from(label)
 }
 
-/// `index` is a pick on `previous`; only the files' ids and subtitle tracks are read.
-#[derive(Deserialize)]
-pub struct VersionPickArgs {
-    index: i32,
-    previous: Option<FileVersion>,
-    next: Option<FileVersion>,
-}
-
 /// DetailPlaybackFormatting.swift subtitleIndexAfterVersionPick (Apple 417508d9; owner, 2026-11-18, a deliberate
 /// deviation from Android's onVersionSelected, which clears the pick): the subtitle to keep when a Version or
 /// Edition pick moves the page from `previous` to `next`. Off (-1) carries over, and so does any pick when the file
@@ -223,23 +201,26 @@ pub struct VersionPickArgs {
 /// resolveDesiredSubtitleV3 does; Apple ignores the format); with none, Auto. A track tagged "und" or untagged identifies no track. Every stored
 /// Bale pick is the viewer's own (Auto is never seeded with an index), so Apple's reseed-from-preference branch for
 /// unpicked seeds has no counterpart here.
-pub fn subtitle_index_after_version_pick(args: &VersionPickArgs) -> Option<i32> {
-    let file_id = |version: &Option<FileVersion>| version.as_ref().and_then(|v| v.file_id.clone());
-    if args.index < 0 || file_id(&args.previous) == file_id(&args.next) {
-        return Some(args.index);
+pub fn subtitle_index_after_version_pick(
+    index: i32,
+    previous: Option<&FileVersion>,
+    next: Option<&FileVersion>,
+) -> Option<i32> {
+    let file_id = |version: Option<&FileVersion>| version.and_then(|v| v.file_id.clone());
+    if index < 0 || file_id(previous) == file_id(next) {
+        return Some(index);
     }
-    let before = subtitle_tracks(&args.previous);
+    let before = subtitle_tracks(previous);
     let ordinal = combined_subtitle_selection_indexes(before)
         .iter()
-        .position(|&index| index == args.index)?;
-    let tracks = subtitle_tracks(&args.next);
+        .position(|&combined| combined == index)?;
+    let tracks = subtitle_tracks(next);
     let carried = carried_track(&before[ordinal], tracks)?;
     Some(combined_subtitle_selection_indexes(tracks)[carried])
 }
 
-fn subtitle_tracks(version: &Option<FileVersion>) -> &[VersionSubtitleTrack] {
+fn subtitle_tracks(version: Option<&FileVersion>) -> &[VersionSubtitleTrack] {
     version
-        .as_ref()
         .and_then(|version| version.subtitle_tracks.as_deref())
         .unwrap_or_default()
 }
@@ -316,191 +297,4 @@ fn carried_title(track: &VersionSubtitleTrack) -> Option<&str> {
 }
 
 #[cfg(test)]
-mod tests {
-    use serde_json::{Value, json};
-
-    use super::*;
-
-    fn auto(tracks: Value, context: Value) -> Option<usize> {
-        let mut full = json!({ "preferred_language": null, "mode": null, "show_forced": false,
-            "audio_language": null, "track_signature": null });
-        full.as_object_mut()
-            .unwrap()
-            .extend(context.as_object().unwrap().clone());
-        let tracks: Vec<VersionSubtitleTrack> = serde_json::from_value(tracks).unwrap();
-        auto_subtitle_ordinal(&tracks, &serde_json::from_value(full).unwrap())
-    }
-
-    #[test]
-    fn modes_choose_between_full_forced_and_none() {
-        let tracks = || {
-            json!([{ "language": "en", "codec": "pgs", "external": true },
-                { "language": "eng", "codec": "srt", "forced": true }, { "language": "en", "codec": "srt" },
-                { "language": "en" }])
-        };
-        assert_eq!(
-            auto(tracks(), json!({ "preferred_language": "en" })),
-            Some(2)
-        );
-        let same_audio = json!({ "preferred_language": "en", "audio_language": "eng" });
-        assert_eq!(auto(tracks(), same_audio), None);
-        let forced =
-            json!({ "preferred_language": "en", "audio_language": "en", "show_forced": true });
-        assert_eq!(auto(tracks(), forced), Some(1));
-        assert_eq!(
-            auto(
-                tracks(),
-                json!({ "mode": " OFF ", "show_forced": true, "audio_language": "en" })
-            ),
-            Some(1)
-        );
-        assert_eq!(auto(tracks(), json!({ "mode": "always" })), Some(2));
-        assert_eq!(
-            auto(
-                tracks(),
-                json!({ "mode": "always", "preferred_language": " " })
-            ),
-            None
-        );
-        // No French track: a forced one of any language.
-        assert_eq!(
-            auto(
-                tracks(),
-                json!({ "preferred_language": "fr", "show_forced": true })
-            ),
-            Some(1)
-        );
-    }
-
-    #[test]
-    fn a_remembered_choice_wins_but_never_an_unplayable_track() {
-        let signature = json!({ "source": "embedded", "language": "fr", "codec": "", "label": "" });
-        let context = json!({ "mode": "always", "track_signature": signature });
-        assert_eq!(auto(json!([{ "language": "fr" }]), context), None);
-        let signature = json!({ "source": "external", "language": "fre", "codec": "SRT" });
-        let tracks = json!([{ "language": "en", "codec": "srt" },
-            { "language": "fr", "codec": "srt", "external": true }]);
-        assert_eq!(
-            auto(tracks, json!({ "track_signature": signature })),
-            Some(1)
-        );
-    }
-
-    #[test]
-    fn commentary_loses_to_sdh_but_still_wins_when_it_is_the_only_language_match() {
-        let tracks = json!([
-            { "language": "eng", "codec": "pgs", "title": "SDH" },
-            { "language": "eng", "codec": "pgs", "title": "COMMENTARY with the director" },
-            { "language": "fre", "codec": "pgs", "title": "Commentaire" }
-        ]);
-        let context = json!({ "mode": "always", "preferred_language": "en" });
-        assert_eq!(auto(tracks.clone(), context.clone()), Some(0));
-        assert_eq!(
-            auto(json!(tracks.as_array().unwrap()[1..]), context),
-            Some(0)
-        );
-    }
-
-    #[test]
-    fn remembered_subtitle_role_outweighs_other_traits() {
-        let tracks = json!([
-            { "language": "eng", "codec": "pgs", "title": "SDH", "hearing_impaired": true },
-            { "language": "eng", "codec": "pgs", "title": "Commentary with the director" }
-        ]);
-        let pick = |label| {
-            auto(
-                tracks.clone(),
-                json!({
-                    "mode": "always", "preferred_language": "en",
-                    "track_signature": { "source": "embedded", "language": "en", "codec": "pgs", "label": label }
-                }),
-            )
-        };
-        assert_eq!(pick("English"), Some(0));
-        assert_eq!(pick("Director commentary"), Some(1));
-    }
-
-    #[test]
-    fn bare_comment_in_a_sidecar_title_is_dialogue() {
-        let tracks = json!([
-            { "language": "fre", "codec": "srt", "title": "Comment faire.fr", "external": true },
-            { "language": "fre", "codec": "srt", "title": "Forced", "forced": true },
-            { "language": "fre", "codec": "srt", "embedded_title": "Commentaire" }
-        ]);
-        assert_eq!(
-            auto(
-                tracks,
-                json!({ "mode": "always", "preferred_language": "fr" })
-            ),
-            Some(0)
-        );
-    }
-
-    fn carry(index: i32, previous: Value, next: Value) -> Option<i32> {
-        let version = |id: &str, tracks: Value| json!({ "file_id": id, "subtitle_tracks": tracks });
-        subtitle_index_after_version_pick(
-            &serde_json::from_value(
-                json!({ "index": index, "previous": version("a", previous), "next": version("b", next) }),
-            )
-            .unwrap(),
-        )
-    }
-
-    #[test]
-    fn a_pick_moves_to_the_same_language_tag_and_title() {
-        let picked =
-            || json!([{ "language": "es-419", "codec": "srt", "title": "Latin American" }]);
-        let next = json!([{ "language": "es", "codec": "srt" }, { "language": "es_419", "codec": "srt" },
-            { "language": "es-419", "codec": "srt", "title": "Spanish (LATIN American)" },
-            { "language": "en", "codec": "srt", "external": true }]);
-        assert_eq!(carry(0, picked(), next), Some(3));
-        assert_eq!(
-            carry(
-                0,
-                picked(),
-                json!([{ "language": "es", "codec": "srt", "title": "SDH" }])
-            ),
-            None
-        );
-        assert_eq!(
-            carry(0, json!([{ "language": "und", "codec": "srt" }]), picked()),
-            None
-        );
-        assert_eq!(carry(5, picked(), picked()), None);
-        assert_eq!(carry(-1, picked(), json!([])), Some(-1));
-    }
-
-    #[test]
-    fn a_pick_keeps_its_format_when_several_tracks_fit() {
-        // The server orders text tracks first here; a PGS pick stays PGS.
-        let next = || json!([{ "language": "en", "codec": "subrip" }, { "language": "en", "codec": "hdmv_pgs_subtitle" }]);
-        let picked = |codec: &str| json!([{ "language": "en", "codec": codec }]);
-        assert_eq!(carry(0, picked("pgs"), next()), Some(1));
-        assert_eq!(carry(0, picked("srt"), next()), Some(0));
-        // No track in that format: any format does.
-        assert_eq!(carry(0, picked("ass"), next()), Some(0));
-        // The title still says more than the format.
-        let titled = json!([{ "language": "es", "codec": "pgs", "title": "Castilian" }]);
-        let next = json!([{ "language": "es", "codec": "pgs", "title": "Latin American" },
-            { "language": "es", "codec": "srt", "title": "Castilian" }]);
-        assert_eq!(carry(0, titled, next), Some(1));
-        // Same title twice: the format decides.
-        let titled = json!([{ "language": "en", "codec": "pgs", "title": "English" }]);
-        let next = json!([{ "language": "en", "codec": "srt", "title": "English" },
-            { "language": "en", "codec": "pgs", "title": "English" }]);
-        assert_eq!(carry(0, titled, next), Some(1));
-    }
-
-    #[test]
-    fn a_blank_title_leaves_the_embedded_title_to_name_the_variant() {
-        let forced = json!([{ "language": "en", "codec": "srt", "title": " ", "embedded_title": "English Forced" }]);
-        let sdh =
-            json!([{ "language": "en", "codec": "srt", "title": "", "embedded_title": "SDH" }]);
-        let next = || {
-            json!([{ "language": "en", "codec": "srt" }, { "language": "en", "codec": "srt", "forced": true },
-                { "language": "en", "codec": "srt", "hearing_impaired": true }])
-        };
-        assert_eq!(carry(0, forced, next()), Some(1));
-        assert_eq!(carry(0, sdh, next()), Some(2));
-    }
-}
+mod tests;

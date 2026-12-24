@@ -63,7 +63,7 @@ public sealed partial class RustDetailPage
                 Frame.Navigate(GridPages.For(source), new CatalogGridEntry(source, client));
                 break;
             // A list may name the page's own title.
-            case { Card: { } title } when title.ContentId != page.Line()?.Title.ContentId:
+            case { Card: { } title } when title.ContentId != page.Ids()?.Title:
                 if (row == "related") DetailRoute.NavigateSimilar(Frame, _entry, title.ContentId, title.Type);
                 else DetailRoute.Navigate(Frame, title.ContentId, title.Type);
                 break;
@@ -89,12 +89,12 @@ public sealed partial class RustDetailPage
         try
         {
             var headStart = Session.Client is { } client ? PlayerRequest.BeginStart(client) : null;
-            var playable = await page.ReadToPlayAsync(id);
-            if (!ReferenceEquals(page, _page) || playable.PlaysEpisodes) return;
+            var launch = await page.LaunchAsync(id);
+            if (!ReferenceEquals(page, _page) || launch is null || launch.Title.PlaysEpisodes) return;
+            var playable = launch.Title;
             if (numberEnd is { } end) playable = playable with { EpisodeNumberEnd = end };
-            var picks = _entry.Picks.For(playable);
-            var request = new PlayerRequest(playable, LaunchSelection(playable, picks, _entry.Picks.PendingAudioChoiceFor(playable)),
-                start ?? PlayLabel.StartOverrideFor(playable, picks), SuppressResumeRewind: exactStart) { HeadStart = headStart };
+            var request = new PlayerRequest(playable, launch.Selection, start ?? (launch.StartsOver ? 0.0 : null),
+                SuppressResumeRewind: exactStart) { HeadStart = headStart };
             _entry.Starts(id);
             Frame.Navigate(typeof(PlayerPage), request);
         }
@@ -107,13 +107,6 @@ public sealed partial class RustDetailPage
         {
             _opening = false;
         }
-    }
-
-    /// <summary>The player starts on exactly what the Subtitles value shows, Auto's included.</summary>
-    private PlaybackSelection LaunchSelection(ItemDetail playable, PlaybackSelection picks, PendingSeriesAudioChoice? pendingAudio)
-    {
-        var auto = _entry.Auto;
-        return PlaybackLaunchTracks.For(playable, picks, auto?.AudioLanguage, auto?.Audio, auto?.Subtitles, pendingAudio);
     }
 
     /// <summary>
@@ -134,13 +127,14 @@ public sealed partial class RustDetailPage
                     var headStart = PlayerRequest.BeginStart(client);
                     var playable = await client.Detail.GetAsync(extra.ContentId);
                     if (!ReferenceEquals(page, _page)) return;
-                    if (TrailerLaunch.Selection(playable, extra) is { } selection)
+                    // Bale's player never takes a series or a season.
+                    if (playable.PlaysEpisodes) Toasts.Show(CardPlayback.LoadFailed);
+                    else
                     {
                         _entry.Starts(extra.ContentId);
-                        Frame.Navigate(typeof(PlayerPage), new PlayerRequest(playable, LaunchSelection(playable, selection, pendingAudio: null),
+                        Frame.Navigate(typeof(PlayerPage), new PlayerRequest(playable, playable.Files.Launch(page.Auto, extra.FileId),
                             TrailerLaunch.StartPosition) { HeadStart = headStart });
                     }
-                    else Toasts.Show(CardPlayback.LoadFailed);
                     break;
                 case TrailerLink link:
                     if (!(TrailerLaunch.IsAllowedLink(link.Link) && await Launcher.LaunchUriAsync(link.Link)))

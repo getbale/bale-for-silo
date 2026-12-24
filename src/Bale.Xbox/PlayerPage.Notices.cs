@@ -43,7 +43,7 @@ public sealed partial class PlayerPage
                 return;
             }
             var notice = attempt.VersionNotice;
-            notice.Observe(plan, attempt.Request.Selection, attempt.Request.Detail.Versions,
+            notice.Observe(plan, attempt.Request.Selection, attempt.Request.Detail.Files,
                 start.ClientCapabilities.VideoDecode, now);
             if (notice.Visible(now)) ShowVersionToast(notice.Text!, notice.ShownAtMilliseconds!.Value);
         }

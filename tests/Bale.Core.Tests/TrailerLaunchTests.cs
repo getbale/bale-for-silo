@@ -94,15 +94,20 @@ public class TrailerLaunchTests
     [Fact]
     public void AnExtraStartsOnItsOwnFileWhileItsDetailListsIt()
     {
-        var extra = new ExtraPlayback("x", "2");
-        Assert.Equal(new PlaybackSelection("2"), TrailerLaunch.Selection(Extra("1", "2"), extra));
+        Assert.Equal(new PlaybackSelection("2"), Extra("1", "2").Files.Launch(auto: null, "2"));
         // resolveTvPlaybackStartSelection: a file the detail no longer lists falls back to the usual choice.
-        Assert.Equal(PlaybackSelection.Auto, TrailerLaunch.Selection(Extra("1"), extra));
-        Assert.Equal(PlaybackSelection.Auto, TrailerLaunch.Selection(Extra("1", "2"), extra with { FileId = null }));
-        // Bale's player never takes a series or season container.
-        Assert.Null(TrailerLaunch.Selection(Extra("1") with { Type = "series" }, extra));
-        Assert.Null(TrailerLaunch.Selection(Extra("1") with { Type = "season" }, extra));
+        Assert.Equal(PlaybackSelection.Auto, Extra("1").Files.Launch(auto: null, "2"));
+        Assert.Equal(PlaybackSelection.Auto, Extra("1", "2").Files.Launch(auto: null, fileId: null));
     }
+
+    /// <summary>Bale's player never takes a series or a season: the page asks this first (TitlePageWiringTests).</summary>
+    [Theory]
+    [InlineData("series", true)]
+    [InlineData("season", true)]
+    [InlineData("extra", false)]
+    [InlineData("episode", false)]
+    public void ASeriesOrSeasonIsNoExtraToStart(string type, bool playsEpisodes) =>
+        Assert.Equal(playsEpisodes, (Extra("1") with { Type = type }).PlaysEpisodes);
 
     [Fact]
     public void AnExtraPlaysFromItsStartAndSavesNoTrackPreference()
@@ -137,17 +142,15 @@ public class TrailerLaunchTests
         Assert.Equal("extra", detail.Type);
         Assert.Equal("Making Of", detail.Title);
         Assert.Equal("Example Show", detail.SeriesTitle);
-        Assert.Equal(new PlaybackSelection("5"), TrailerLaunch.Selection(detail, new ExtraPlayback("local-1", "5")));
+        Assert.Equal(new PlaybackSelection("5"), detail.Files.Launch(auto: null, "5"));
         // A movie carries no series title.
         Assert.Null((await TitleTestSupport.LoadedAsync(new CatalogItemDetail { ContentId = "m", Type = "movie", SeriesTitle = " " })).SeriesTitle);
     }
 
     private static TrailerCard Card(TrailerSource source) => new("key", "Trailer", null, null, source);
 
-    private static ItemDetail Extra(params string[] fileIds) =>
-        new("x", "extra", "Behind the Scenes", null, null, null, null, null, [], null, [], [], null, [], null, "x", null, null,
-            new(false, false, false), [])
-        {
-            Versions = fileIds.Select(id => new FileVersion { FileId = id }).ToList(),
-        };
+    private static ItemDetail Extra(params string[] fileIds) => TitleTestSupport.Title(new()
+    {
+        ContentId = "x", Type = "extra", Title = "Behind the Scenes", Versions = fileIds.Select(id => new FileVersion { FileId = id }).ToList(),
+    });
 }

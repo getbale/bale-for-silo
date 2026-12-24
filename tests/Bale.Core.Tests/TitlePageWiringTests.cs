@@ -39,10 +39,12 @@ public sealed class TitlePageWiringTests
         InOrder(page, "private void Leave()", "_page?.Detach();", "_page = null;", "StopDwell();", "private void Close()", "Leave();");
         InOrder(page, "private void OnDetailEvent(", "if (_page is not { } page) return;", "switch (kind)");
         var open = Read("RustDetailPage.Open.cs");
-        InOrder(open, "private async Task PlayAsync(", "var playable = await page.ReadToPlayAsync(id);",
-            "if (!ReferenceEquals(page, _page) || playable.PlaysEpisodes) return;", "_entry.Starts(id);", "Frame.Navigate(typeof(PlayerPage), request);");
+        InOrder(open, "private async Task PlayAsync(", "var launch = await page.LaunchAsync(id);",
+            "if (!ReferenceEquals(page, _page) || launch is null || launch.Title.PlaysEpisodes) return;", "_entry.Starts(id);",
+            "Frame.Navigate(typeof(PlayerPage), request);");
         InOrder(open, "private async Task PlayTrailerAsync(", "var playable = await client.Detail.GetAsync(extra.ContentId);",
-            "if (!ReferenceEquals(page, _page)) return;", "Frame.Navigate(typeof(PlayerPage),");
+            "if (!ReferenceEquals(page, _page)) return;", "if (playable.PlaysEpisodes) Toasts.Show(CardPlayback.LoadFailed);", "else",
+            "Frame.Navigate(typeof(PlayerPage),");
         InOrder(open, "private async Task OpenPersonAsync(", "await client.Grids.ResolvePersonAsync(member);",
             "if (!ReferenceEquals(page, _page) ", "Frame.Navigate(typeof(RustPersonPage),");
     }
@@ -64,7 +66,7 @@ public sealed class TitlePageWiringTests
     [Fact]
     public void AnotherTitleOpensOnTopUnlessItBelongsToAChainOfSimilarOnes()
     {
-        InOrder(Read("RustDetailPage.Open.cs"), "case { Card: { } title } when title.ContentId != page.Line()?.Title.ContentId:",
+        InOrder(Read("RustDetailPage.Open.cs"), "case { Card: { } title } when title.ContentId != page.Ids()?.Title:",
             "if (row == \"related\") DetailRoute.NavigateSimilar(Frame, _entry, title.ContentId, title.Type);",
             "else DetailRoute.Navigate(Frame, title.ContentId, title.Type);");
         InOrder(Read("Services/DetailRoute.cs"), "internal static void NavigateSimilar(",
@@ -90,12 +92,30 @@ public sealed class TitlePageWiringTests
             "var drawn = page is ShellPage { ContentPage: var content } ? content : page;",
             "if (restoreFocus && drawn is IRustSurface && RustUi.Current is { } returning)", "pending = returning.ArtworkPending;", "StartFade();");
 
-    /// <summary>What a pick of a track changes at the server is read after its write, and only for the newest pick.</summary>
+    /// <summary>What a pick does is tested in <see cref="TitlePageTests"/>.</summary>
     [Fact]
-    public void ASavedTrackIsReadBackForItsOwnPickOnly() =>
-        InOrder(Read("RustDetailPage.More.cs"), "private async void OnOptionChosen(", "var pick = ++entry.TrackPicks;",
-            "await client.Detail.SaveTrackChoiceAsync(playable, version, kind, option.TrackIndex);", "if (pick != entry.TrackPicks) return;",
-            "var read = await client.Detail.ReadAgainAsync(playable.ContentId);", "if (pick == entry.TrackPicks) page.TakeTracks(read);");
+    public void ARowOfASelectorIsPickedOnThePageThatOpenedIt()
+    {
+        var more = Read("RustDetailPage.More.cs");
+        InOrder(more, "private void OpenSelector(", "if (page.Menu(kind) is not { } options)", "ShowMoreMenu(kind);",
+            "() => OnOptionChosen(page, kind, option), option.Detail,", "Selected: option.IsSelected, Enabled: option.IsEnabled",
+            "PlaybackSelectorNavigation.InitialIndex(options)");
+        InOrder(more, "private void OnOptionChosen(", "CloseSelector();", "GiveFocusBack();", "page.Pick(kind, option);");
+    }
+
+    /// <summary>What Auto goes by is read on each visit, and the player gets what the page shows by it.</summary>
+    [Fact]
+    public void APageGoesByTheViewersSettingsAndPassesTheStartOn()
+    {
+        InOrder(Read("RustDetailPage.xaml.cs"), "private void OnLoaded(", "_page = _entry.Show(client, this);",
+            "_ = LoadAudioPolicyAsync(_page, client, _life.Token);");
+        InOrder(Read("RustDetailPage.View.cs"), "private static async Task LoadAudioPolicyAsync(", "auto = await AutoTrackPolicy.ReadAsync(client, Failed, token);",
+            "auto = (page.Auto ?? AutoTrackPolicy.Unread) with { Audio = XboxAudioCapabilities.Current };",
+            "if (!token.IsCancellationRequested) page.GoBy(auto);");
+        var open = Read("RustDetailPage.Open.cs");
+        InOrder(open, "private async Task PlayAsync(", "new PlayerRequest(playable, launch.Selection, start ?? (launch.StartsOver ? 0.0 : null),");
+        InOrder(open, "private async Task PlayTrailerAsync(", "new PlayerRequest(playable, playable.Files.Launch(page.Auto, extra.FileId),", "TrailerLaunch.StartPosition)");
+    }
 
     private static string Read(string file) =>
         File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "xbox-src", file)).ReplaceLineEndings("\n");

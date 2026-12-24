@@ -61,7 +61,7 @@ public sealed partial class PlayerPage
         if (ReferenceEquals(_markersAttempt, attempt) && _markersFile == fileId) return _markers;
         _markersAttempt = attempt;
         _markersFile = fileId;
-        _markers = MarkerTimeline.From(attempt.Request.Detail.Versions.FirstOrDefault(version => version.FileId == fileId));
+        _markers = attempt.Request.Detail.Files.Markers(fileId);
         MarkersSource = "detail";
         if (fileId is { Length: > 0 } file) _ = ReadMarkersAsync(attempt, file);
         return _markers;

@@ -13,12 +13,11 @@ pub struct DescribeArgs {
     plan: PlaybackPlan,
     /// The Detail selection's file id: only that proves an explicit pick.
     picked_file_id: Option<String>,
-    versions: Vec<FileVersion>,
     /// The console's decode claims; `None` skips the "can't play directly" explanation.
     video_decode: Option<Vec<DecodeClaim>>,
 }
 
-pub fn describe(args: &DescribeArgs) -> Option<String> {
+pub fn describe(args: &DescribeArgs, versions: &[FileVersion]) -> Option<String> {
     let plan = &args.plan;
     let picked = args.picked_file_id.as_deref();
     let effective = effective_file_id(plan);
@@ -26,13 +25,9 @@ pub fn describe(args: &DescribeArgs) -> Option<String> {
     if is_blank(picked) || is_blank(effective) || picked == effective {
         return None;
     }
-    let find = |id: Option<&str>| {
-        args.versions
-            .iter()
-            .position(|v| v.file_id.as_deref() == id)
-    };
+    let find = |id: Option<&str>| versions.iter().find(|v| v.file_id.as_deref() == id);
     let (asked, played) = (find(picked), find(effective));
-    let requested_label = resolution(args, asked, None);
+    let requested_label = resolution(asked, None);
     let source = plan.source.as_ref();
     let output_height = if eq_ignore_case(plan.delivery.as_deref(), "original_http") {
         source.and_then(|s| s.height)
@@ -42,7 +37,7 @@ pub fn describe(args: &DescribeArgs) -> Option<String> {
             .and_then(|r| r.height)
             .or(source.and_then(|s| s.height))
     };
-    let played_label = resolution(args, played, output_height);
+    let played_label = resolution(played, output_height);
     let prefix = match &played_label {
         None => "Playing another version".to_owned(),
         Some(label) if played_label == requested_label => {
@@ -70,12 +65,12 @@ pub fn describe(args: &DescribeArgs) -> Option<String> {
         Some("quality_bandwidth_limit") => " — adjusted for the connection speed.".to_owned(),
         Some("quality_fixed_rung") => " — using the selected playback quality.".to_owned(),
         Some("quality_device_limit") => " — adjusted for this console's video limits.".to_owned(),
-        _ if asked.is_some_and(|i| {
-            has_video_codec(&args.versions[i])
+        _ if asked.is_some_and(|version| {
+            has_video_codec(version)
                 && args
                     .video_decode
                     .as_ref()
-                    .is_some_and(|claims| !formatting::decodes(&args.versions[i], claims))
+                    .is_some_and(|claims| !formatting::decodes(version, claims))
         }) =>
         {
             format!(" — this console can't play {selected} directly.")
@@ -109,16 +104,12 @@ fn has_video_codec(version: &FileVersion) -> bool {
 }
 
 /// Only bounded numeric facts and fixed labels, never a file name or arbitrary label.
-fn resolution(
-    args: &DescribeArgs,
-    version: Option<usize>,
-    output_height: Option<i64>,
-) -> Option<String> {
-    let rank = version.map_or(0, |i| {
-        formatting::resolution_rank(args.versions[i].resolution.as_deref())
+fn resolution(version: Option<&FileVersion>, output_height: Option<i64>) -> Option<String> {
+    let rank = version.map_or(0, |version| {
+        formatting::resolution_rank(version.resolution.as_deref())
     });
     let track_height = version
-        .and_then(|i| args.versions[i].video_tracks.as_ref()?.first()?.height)
+        .and_then(|version| version.video_tracks.as_ref()?.first()?.height)
         .unwrap_or(0);
     let height = match output_height {
         Some(h) if h > 0 => h,

@@ -1,4 +1,3 @@
-using Bale.Core.Api.Models;
 using Bale.Core.Detail;
 using Bale.Core.Native;
 
@@ -15,12 +14,12 @@ public sealed class PlaybackVersionNotice
     public long? ShownAtMilliseconds { get; private set; }
 
     /// <summary>Observe only after the mount starts, so loading cannot consume the reading time.</summary>
-    public void Observe(PlaybackPlan plan, PlaybackSelection selection, IReadOnlyList<FileVersion> versions,
+    public void Observe(PlaybackPlan plan, PlaybackSelection selection, TitleFiles files,
         IReadOnlyList<VideoDecodeCapability> videoDecode, long nowMilliseconds)
     {
         if (ReferenceEquals(plan, _observedPlan)) return;
         _observedPlan = plan;
-        var text = Describe(plan, selection, versions, videoDecode);
+        var text = Describe(plan, selection, files, videoDecode);
         if (text is null)
         {
             _lastFileId = null;
@@ -43,18 +42,15 @@ public sealed class PlaybackVersionNotice
     /// pick). Built only from fixed phrases and bounded resolution labels, never server text.
     /// Implemented in Rust (native/bale-core/src/version_notice.rs).
     /// </summary>
-    public static string? Describe(PlaybackPlan plan, PlaybackSelection selection, IReadOnlyList<FileVersion> versions,
-        IReadOnlyList<VideoDecodeCapability>? videoDecode = null)
-    {
-        return BaleCoreNative.Call("version_notice.describe", writer =>
+    public static string? Describe(PlaybackPlan plan, PlaybackSelection selection, TitleFiles files,
+        IReadOnlyList<VideoDecodeCapability>? videoDecode = null) =>
+        files.Ask("version_notice.describe", writer =>
         {
             writer.Server("plan", plan);
             writer.Text("picked_file_id", selection.FileId);
-            writer.Server("versions", versions);
             if (videoDecode is null) writer.WriteNull("video_decode");
             else writer.Records("video_decode", videoDecode, BaleCoreJson.Default.VideoDecodeCapability);
         }, BaleCoreJson.Default.String);
-    }
 
     private static string? EffectiveFileId(PlaybackPlan plan) => plan.EffectiveMediaFileId ?? plan.Source?.MediaFileId;
 }

@@ -1,6 +1,7 @@
 using Bale.Core.Api.Models;
 using Bale.Core.Detail;
 using Bale.Core.Playback;
+using static Bale.Core.Tests.TitleTestSupport;
 
 namespace Bale.Core.Tests;
 
@@ -262,17 +263,17 @@ public class HardwareDecodeClaimsTests
     {
         var claims = ConsoleEvidence.ForHardware(Series).VideoDecode;
         var hevc = new[] { Version("4k", "hevc", 3840, 2160, 10), Version("1080", "hevc", 1920, 1080, 10) };
-        Assert.Same(hevc[0], PlaybackFormatting.SelectVersion(hevc, new DisplayVersionMatch(2160, claims)));
-        Assert.Same(hevc[1], PlaybackFormatting.SelectVersion(hevc, new DisplayVersionMatch(1080, claims)));
+        Assert.Equal("4k", AutosFile(hevc, new(2160, claims)));
+        Assert.Equal("1080", AutosFile(hevc, new(1080, claims)));
         // The fixed baseline stops at 1080p, so a failed probe keeps the 1080p file on a 4K display.
-        Assert.Same(hevc[1], PlaybackFormatting.SelectVersion(hevc, new DisplayVersionMatch(2160, ConsoleEvidence.Default.VideoDecode)));
+        Assert.Equal("1080", AutosFile(hevc, new(2160, ConsoleEvidence.Default.VideoDecode)));
 
         // H.264 hardware decode reports 1080p only, so its 4K file is still not the direct pick.
         var h264 = new[] { Version("4k", "h264", 3840, 2160, 8), Version("1080", "h264", 1920, 1080, 8) };
-        Assert.Same(h264[1], PlaybackFormatting.SelectVersion(h264, new DisplayVersionMatch(2160, claims)));
+        Assert.Equal("1080", AutosFile(h264, new(2160, claims)));
         var vp9 = new[] { Version("4k", "vp9", 3840, 2160, 10), Version("1080", "vp9", 1920, 1080, 8) };
-        Assert.Same(vp9[0], PlaybackFormatting.SelectVersion(vp9, new DisplayVersionMatch(2160, claims)));
-        Assert.Same(vp9[1], PlaybackFormatting.SelectVersion(vp9, new DisplayVersionMatch(1080, claims)));
+        Assert.Equal("4k", AutosFile(vp9, new(2160, claims)));
+        Assert.Equal("1080", AutosFile(vp9, new(1080, claims)));
     }
 
     [Fact]

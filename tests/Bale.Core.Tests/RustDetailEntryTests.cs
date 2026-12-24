@@ -1,3 +1,4 @@
+using Bale.Core.Api.Models;
 using Bale.Core.Detail;
 using Bale.Core.Native;
 using Bale.Core.Playback;
@@ -23,16 +24,18 @@ public sealed class RustDetailEntryTests
         using var silo = new Silo();
         using var entry = new RustDetailEntry(opened);
         var page = await VisitAsync(entry, silo);
-        var episode = entry.Line!.Playable!;
-        entry.Picks.Select(episode, PlaybackSelectorKind.Subtitles, new("Off", "", false, TrackIndex: -1));
+        page.GoBy(English);
+        page.Pick(PlaybackSelectorKind.Subtitles, new("Off", "", false, TrackIndex: -1));
         page.Detach();
+        async Task<int?> SubtitleAsync() => (await page.LaunchAsync("1-1"))!.Selection.SubtitleIndex;
         // A visit to another title is none to the player.
         entry.TakeReturn();
-        Assert.Equal(-1, entry.Picks.For(episode).SubtitleIndex);
+        Assert.Equal(-1, await SubtitleAsync());
 
-        TrackChoiceReturn.Record(new(savedFor, Subtitle: PlaybackTrackChoices.SubtitleOff()));
+        TrackChoiceReturn.Record(TitleTestSupport.TrackWrite(savedFor, new SubtitlePreferenceUpdate()));
         entry.TakeReturn();
-        Assert.Equal(isCleared ? null : -1, entry.Picks.For(episode).SubtitleIndex);
+        // Auto's is the English one, which comes after the external French one.
+        Assert.Equal(isCleared ? 1 : -1, await SubtitleAsync());
         Assert.Null(TrackChoiceReturn.Take(savedFor));
     });
 
@@ -90,14 +93,14 @@ public sealed class RustDetailEntryTests
     {
         using var silo = new Silo();
         using var entry = new RustDetailEntry("show", "series", 4, "4-2");
-        Assert.Null(entry.Line);
+        Assert.Null(entry.Ids);
         Assert.Equal("4-2", entry.Episode);
         var view = new View();
         entry.TakeReturn();
         var page = entry.Show(silo.Client, view);
         Assert.Equal("loading series", Assert.Single(view.Shown));
         await view.UntilComplete(page);
-        Assert.Equal(("show", "4-2"), (entry.Line!.Title.ContentId, page.Play()!.Id));
+        Assert.Equal(("show", "4-2"), (entry.Ids!.Title, page.Play()!.Id));
         page.Tell(new TitlePageEvent.Focus("episodes", "5-1", Column: 6));
         Assert.Equal("5-1", entry.Episode);
     });
@@ -129,7 +132,7 @@ public sealed class RustDetailEntryTests
         var page = await VisitAsync(entry, silo);
         entry.Dispose();
         entry.Dispose();
-        Assert.Null(entry.Line);
+        Assert.Null(entry.Ids);
         Assert.Null(page.Play());
     });
 

@@ -32,37 +32,47 @@ public class DebugNavigationFileTests
         using var client = GridFeedTests.SignedIn(server);
         var cached = await client.Detail.GetAsync(Movie);
         using var page = await OpenAsync(client, Movie, "movie");
-        Assert.Same(cached, page.Inventory);
-        page.Picks.Select(cached, PlaybackSelectorKind.Audio, new("", "", false, TrackIndex: 1));
+        Assert.Null((await page.LaunchAsync()).Title.Files.Played("file-uhd"));
+        Assert.Single(TitlesAsked(server));
         var request = new DebugNavigationRequest(Movie, "file-uhd", 0);
 
         var result = await page.DebugSelectPlaybackAsync(request, CancellationToken.None);
 
         Assert.Equal("200 OK", result.Status);
         Assert.Equal(new[] { Movie, Movie }, TitlesAsked(server));
-        Assert.Equal(new PlaybackSelection("file-uhd"), page.Selection); // Clear old file's tracks, like the picker.
+        Assert.Equal(new PlaybackSelection("file-uhd", SubtitleIndex: -1), (await page.LaunchAsync()).Selection);
         Assert.Contains("file=file-uhd", page.DebugSelection);
-        Assert.Equal(2, page.Inventory.Versions.Count);
+        Assert.Contains(page.Page.Menu(PlaybackSelectorKind.Version)!, row => row is { FileId: "file-uhd", IsSelected: true });
         Assert.Equal("top", Assert.Single(page.View.Shown));
-        // The debug refresh is page-local; the production cache and its version objects are unchanged.
+        // The debug refresh is page-local; the production cache is unchanged.
         Assert.Same(cached, await client.Detail.GetAsync(Movie));
-        Assert.Single(cached.Versions);
+        Assert.Null(cached.Files.Played("file-uhd"));
 
         await page.DebugOpenPlayerAsync(request);
-        var handoff = page.Handoff!.Value;
-        Assert.Same(page.Inventory, handoff.Detail);
-        Assert.Equal("file-uhd", handoff.Selection.FileId);
-        Assert.Equal(0, handoff.Start);
-        Assert.True(handoff.Exact);
-        // A small/SDR display and missing DV claims must not erase an explicit pick: the server may transcode.
+        var (launch, start, isExact) = page.Handoff!.Value;
+        Assert.NotNull(launch.Title.Files.Played("file-uhd"));
+        Assert.Equal("file-uhd", launch.Selection.FileId);
+        Assert.Equal(0, start);
+        Assert.True(isExact);
+        // Missing DV claims must not erase an explicit pick: the server may transcode. A small display doesn't either
+        // (native/bale-core/src/formatting/tests/display_match.rs).
         var device = DebugHdrPlayback.Capabilities(pretendHdr, ConsoleEvidence.Default);
         Assert.Empty(device.Hdr.DolbyVisionProfiles);
-        var selected = PlaybackFormatting.SelectVersion(handoff.Detail.Versions, new(1080, device.VideoDecode), handoff.Selection.FileId);
-        Assert.Equal("file-uhd", selected!.FileId);
-        Assert.Equal("file-uhd", PlaybackStartBuilder.Build(handoff.Detail, handoff.Selection, "profile", "attempt", 0,
-            device, Identity).FileId);
-        Assert.Contains(PlaybackFormatting.SelectorOptions(PlaybackSelectorKind.Version, page.Inventory, page.Selection),
-            option => option.FileId == "file-uhd");
+        Assert.Equal("file-uhd", PlaybackStartBuilder.Build(launch.Title, launch.Selection, "profile", "attempt", 0, device, Identity).FileId);
+    });
+
+    [Fact]
+    public void ExactPickClearsTheOldFilesTracksLikeThePicker() => PageThread.Run(async () =>
+    {
+        // The second answer is read for the tracks after the viewer's pick.
+        using var server = Titles((200, Cached), (200, Cached), (200, Fresh));
+        using var client = GridFeedTests.SignedIn(server);
+        using var page = await OpenAsync(client, Movie, "movie");
+        page.PickATrack(PlaybackSelectorKind.Audio, 1);
+        await UntilAsync(() => page.View.Shown.Count == 2);
+        Assert.Equal(1, (await page.LaunchAsync()).Selection.AudioIndex);
+        Assert.Equal("200 OK", (await page.DebugSelectPlaybackAsync(new(Movie, "file-uhd", null), CancellationToken.None)).Status);
+        Assert.Equal(new PlaybackSelection("file-uhd", SubtitleIndex: -1), (await page.LaunchAsync()).Selection);
     });
 
     [Theory]
@@ -79,7 +89,7 @@ public class DebugNavigationFileTests
         Assert.Equal("404 Not Found", result.Status);
         Assert.Contains("checked fresh server detail", result.Body);
         Assert.Equal(2, TitlesAsked(server).Length);
-        Assert.Equal(PlaybackSelection.Auto, page.Selection);
+        Assert.Contains("file=auto", page.DebugSelection);
         Assert.Null(page.Handoff);
         Assert.Empty(page.View.Shown);
     });
@@ -89,12 +99,12 @@ public class DebugNavigationFileTests
     {
         using var server = Titles((200, Cached));
         using var client = GridFeedTests.SignedIn(server);
-        var cached = await client.Detail.GetAsync(Movie);
+        await client.Detail.GetAsync(Movie);
         using var page = await OpenAsync(client, Movie, "movie");
         Assert.Equal("200 OK", (await page.DebugSelectPlaybackAsync(new(Movie, null, null), CancellationToken.None)).Status);
+        Assert.Null((await page.LaunchAsync()).Selection.FileId);
         Assert.Single(TitlesAsked(server));
-        Assert.Same(cached, page.Inventory);
-        Assert.Equal(PlaybackSelection.Auto, page.Selection);
+        Assert.Contains("file=auto", page.DebugSelection);
         Assert.Equal(0, page.FocusedAction); // Play has focus, ready for `play`.
     });
 
@@ -120,7 +130,7 @@ public class DebugNavigationFileTests
         var result = await page.DebugSelectPlaybackAsync(new(Movie, "file-uhd", null), CancellationToken.None);
         Assert.Equal("404 Not Found", result.Status);
         Assert.Contains("target no longer exists", result.Body);
-        Assert.Equal(PlaybackSelection.Auto, page.Selection);
+        Assert.Contains("file=auto", page.DebugSelection);
     });
 
     [Theory]
@@ -135,8 +145,8 @@ public class DebugNavigationFileTests
         using var page = await OpenAsync(client, Movie, "movie");
         var result = await page.DebugSelectPlaybackAsync(new(Movie, "file-uhd", null), CancellationToken.None);
         Assert.Equal("409 Conflict", result.Status);
-        Assert.Equal(PlaybackSelection.Auto, page.Selection);
-        Assert.Single(page.Inventory.Versions);
+        Assert.Contains("file=auto", page.DebugSelection);
+        Assert.Null((await page.LaunchAsync()).Title.Files.Played("file-uhd"));
     });
 
     /// <summary>Whichever of the two the route names, the page is the series' and Play's episode has the file.</summary>
@@ -147,21 +157,18 @@ public class DebugNavigationFileTests
     {
         using var silo = new Silo();
         using var page = await OpenAsync(silo.Client, requestedId, kind);
-        var line = page.Page.Line()!;
-        Assert.Equal(("show", "1-1"), (line.Title.ContentId, line.Playing!.ContentId));
+        Assert.Equal(new TitlePageIds("show", "show", "1-1"), page.Page.Ids());
         var asked = silo.Asked.Length;
+        silo.Language = "fr";
 
         var result = await page.DebugSelectPlaybackAsync(new(requestedId, "f", null), CancellationToken.None);
 
         Assert.Equal("200 OK", result.Status);
         // The seasons around the shown one may still be on their way.
         Assert.Equal("GET catalog/items/1-1", Assert.Single(silo.Asked[asked..], request => request.StartsWith("GET catalog/items/", StringComparison.Ordinal)));
-        var refreshed = page.Page.Line()!;
-        Assert.Same(line.Title, refreshed.Title);
-        Assert.Equal("1-1", refreshed.Playing!.ContentId);
-        Assert.NotSame(line.Playing, refreshed.Playing);
-        Assert.Equal("f", page.Selection.FileId);
-        Assert.Equal(PlaybackSelection.Auto, page.Picks.For(line.Title));
+        Assert.Equal(new TitlePageIds("show", "show", "1-1"), page.Page.Ids());
+        var launch = await page.LaunchAsync();
+        Assert.Equal(("1-1", "fr", "f"), (launch.Title.ContentId, ChosenSubtitles(launch.Title), launch.Selection.FileId));
     });
 
     [Fact]
@@ -173,15 +180,17 @@ public class DebugNavigationFileTests
         using var server = Titles((200, response), (200, response));
         using var client = GridFeedTests.SignedIn(server);
         using var page = await OpenAsync(client, Movie, "movie");
-        page.Picks.Select(page.Inventory, PlaybackSelectorKind.Version, new("", "", false, FileId: "file-hd"));
-        Assert.DoesNotContain(PlaybackFormatting.SelectorOptions(PlaybackSelectorKind.Version, page.Inventory, page.Selection),
-            option => option.FileId == "file-uhd"); // Normal Version is deliberately scoped to Standard.
+        page.Page.Pick(PlaybackSelectorKind.Version, new("", "", false, FileId: "file-hd"));
+        Assert.Equal("Standard", Edition());
+        // Normal Version is deliberately scoped to Standard, whose only file it is.
+        Assert.Null(page.Page.Menu(PlaybackSelectorKind.Version));
 
         Assert.Equal("200 OK", (await page.DebugSelectPlaybackAsync(new(Movie, "file-uhd", null), CancellationToken.None)).Status);
 
-        Assert.Equal("file-uhd", page.Selection.FileId);
-        Assert.Contains(PlaybackFormatting.SelectorOptions(PlaybackSelectorKind.Version, page.Inventory, page.Selection),
-            option => option.FileId == "file-uhd");
+        Assert.Equal("file-uhd", (await page.LaunchAsync()).Selection.FileId);
+        Assert.Equal("Alternate", Edition());
+
+        string? Edition() => page.Page.More().Rows.Single(row => row.Selector == PlaybackSelectorKind.Edition).Value;
     });
 
     [Theory]
@@ -198,7 +207,8 @@ public class DebugNavigationFileTests
         using var silo = new Silo();
         using var otherClient = Create(new StubHandler());
         using var page = await OpenAsync(silo.Client, "show", "series");
-        var before = page.Page.Line()!;
+        // What the refresh brings: the page's own title of the episode is in English.
+        silo.Language = "fr";
         var finish = silo.Hold("catalog/items/1-1");
         using var cancel = new CancellationTokenSource();
         var asked = silo.Asked.Length;
@@ -212,7 +222,11 @@ public class DebugNavigationFileTests
                 silo.Hold("catalog/series/show/seasons");
                 page.Page.Retry();
                 break;
-            case "tracks": page.PickATrack(); break;
+            case "tracks":
+                // Refused: else its episode is read again as well.
+                silo.Refuse("subtitle-prefs/show");
+                page.PickATrack(PlaybackSelectorKind.Subtitles, -1);
+                break;
             case "profile": silo.Client.UseProfile("other-profile"); break;
             case "client": Session.Client = otherClient; break;
             case "cancel": cancel.Cancel(); break;
@@ -225,17 +239,23 @@ public class DebugNavigationFileTests
             var result = await pending.WaitAsync(TimeSpan.FromSeconds(5));
             Assert.Equal(change == "flags" ? "200 OK" : "409 Conflict", result.Status);
         }
+        // Read again, the page has nothing to play yet.
+        if (change == "generation")
+        {
+            Assert.Null(page.Page.Play());
+            return;
+        }
+        var launch = (await page.Page.LaunchAsync("1-1"))!;
         if (change == "flags")
         {
-            Assert.Contains(page.Page.More(), row => row.Label == "Remove from Favorites");
-            Assert.Equal("f", page.Selection.FileId);
-            Assert.NotSame(before.Playing, page.Inventory);
+            Assert.Contains(page.Page.More().Rows, row => row.Label == "Remove from Favorites");
+            Assert.Equal(("f", "fr"), (launch.Selection.FileId, ChosenSubtitles(launch.Title)));
         }
         else
         {
-            Assert.Equal(PlaybackSelection.Auto, page.Picks.For(before.Playing));
+            Assert.Null(launch.Selection.FileId);
             Assert.Equal(-1, page.FocusedAction);
-            if (change is not ("target" or "generation")) Assert.Same(before.Playing, page.Inventory);
+            if (change != "target") Assert.Equal("en", ChosenSubtitles(launch.Title));
         }
     });
 

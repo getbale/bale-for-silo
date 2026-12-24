@@ -1,7 +1,6 @@
-using System.Text.Json;
-using Bale.Core.Api.Models;
+using System.Text;
+using Bale.Core.Detail;
 using Bale.Core.Playback;
-using Microsoft.Kiota.Serialization.Json;
 
 namespace Bale.Core.Tests;
 
@@ -86,15 +85,16 @@ public class MarkerTimelineTests
     [Fact]
     public void ACatalogVersionGivesItsSingularMarkers()
     {
-        var version = Version("""
+        var files = Files("""
             {"file_id":"7","intro":{"start":12.5,"end":80},"credits":{"start":1290,"end":1380},"recap":{"start":0,"end":12}}
             """);
-        var markers = MarkerTimeline.From(version);
+        var markers = files.Markers("7");
         Assert.Equal(new MarkerRange(12.5, 80), markers.Active(MarkerKind.Intro, 20));
         Assert.Equal(new MarkerRange(1290, 1380), markers.Active(MarkerKind.Credits, 1300));
         Assert.Equal(new MarkerRange(0, 12), markers.Active(MarkerKind.Recap, 5));
-        Assert.True(MarkerTimeline.From((FileVersion?)null).IsEmpty);
-        Assert.True(MarkerTimeline.From(Version("""{"file_id":"7"}""")).IsEmpty);
+        Assert.True(files.Markers("8").IsEmpty);
+        Assert.True(files.Markers(null).IsEmpty);
+        Assert.True(Files("""{"file_id":"7"}""").Markers("7").IsEmpty);
     }
 
     [Fact]
@@ -122,9 +122,9 @@ public class MarkerTimelineTests
             """{"file_id":"7","intro":{"start_seconds":30,"end_seconds":90},"marker_segments":[]}""")).IsEmpty);
     }
 
-    /// <summary>Through Kiota's own JSON parser, so the wire names are the generated client's.</summary>
-    private static FileVersion Version(string json) =>
-        new JsonParseNode(JsonDocument.Parse(json).RootElement).GetObjectValue(FileVersion.CreateFromDiscriminatorValue)!;
+    /// <summary>The files of a title whose only file is this, in the server's words.</summary>
+    private static TitleFiles Files(string version) =>
+        ItemDetail.Read(Encoding.UTF8.GetBytes($$"""{"versions":[{{version}}]}"""), "https://silo.example").Files;
 
     /// <summary>What the player gets when the server answers its read with this.</summary>
     private static async Task<MarkerTimeline> MarkersAsync(string json)

@@ -2,7 +2,6 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
-using Bale.Core.Api.Models;
 using Bale.Core.Browse;
 using Bale.Core.Settings;
 using Microsoft.Win32.SafeHandles;
@@ -55,13 +54,6 @@ internal sealed unsafe partial class BaleCorePage : SafeHandleZeroOrMinusOneIsIn
     public string[] Names(int from) =>
         Ask("names", JsonSerializer.SerializeToUtf8Bytes(from, BaleCoreJson.Default.Int32), BaleCoreJson.Default.StringArray)!;
 
-    /// <summary>The cards' original languages, whose names <see cref="PageLandingOptions.LanguageNames"/> takes.</summary>
-    public string[] Languages() => Ask("languages", "null"u8, BaleCoreJson.Default.StringArray)!;
-
-    /// <summary>The names of <see cref="Languages"/> on screen.</summary>
-    public IReadOnlyDictionary<string, string> LanguageNames() =>
-        Languages().ToDictionary(code => code, code => CardOverlayValues.LanguageName(code) ?? code);
-
     /// <summary>The first AV1 title, from the top row on; null when there is none.</summary>
     public Av1Title? Av1Title() => Ask("av1_title", "null"u8, BaleCoreJson.Default.Av1Title);
 
@@ -83,13 +75,6 @@ internal sealed unsafe partial class BaleCorePage : SafeHandleZeroOrMinusOneIsIn
     /// <summary>What to remember about the card at this place, or null where there is none.</summary>
     public BrowseReturnTarget? Target(int row, int column) => Ask("target",
         JsonSerializer.SerializeToUtf8Bytes(new PagePosition(row, column), BaleCoreJson.Default.PagePosition), BaleCoreJson.Default.BrowseReturnTarget);
-
-    /// <summary>A title's versions and playback variants, and nothing else of it; null when the server's lists can't be read.</summary>
-    public CatalogItemDetail? Playback()
-    {
-        using var lists = Ask("playback", "null"u8);
-        return BaleCoreArgs.Read(lists.Span, CatalogItemDetail.CreateFromDiscriminatorValue);
-    }
 
     /// <summary>A new page with a title's flags set on every card it has.</summary>
     public BaleCorePage WithFlags(PageFlags flags) =>
@@ -256,15 +241,12 @@ internal sealed record PageDiscoverOptions(string Server);
 
 /// <param name="Preferences">Null: no badges.</param>
 /// <param name="Remembered">Row id to the card focus was last on.</param>
-/// <param name="LanguageNames">Language code to its name on screen, for the original-language badge; a code that isn't here shows itself.</param>
 internal sealed record PageLandingOptions(CardOverlayPreferencesDto? Preferences, double PosterWidth, double WideWidth, double RasterScale,
-    IReadOnlyDictionary<string, PageRowFocus> Remembered, IReadOnlyDictionary<string, string> LanguageNames);
+    IReadOnlyDictionary<string, PageRowFocus> Remembered);
 
 /// <param name="From">The cards before this one are on screen already.</param>
 /// <param name="Preferences">Null: no badges.</param>
-/// <param name="LanguageNames">As in <see cref="PageLandingOptions"/>.</param>
-internal sealed record PageGridOptions(int From, int? Count, CardOverlayPreferencesDto? Preferences, double PosterWidth, double RasterScale,
-    IReadOnlyDictionary<string, string> LanguageNames);
+internal sealed record PageGridOptions(int From, int? Count, CardOverlayPreferencesDto? Preferences, double PosterWidth, double RasterScale);
 
 /// <param name="Key">The card's identity (<see cref="BrowseReturnTarget.ItemId"/>); null for the first card.</param>
 public sealed record PageRowFocus(string? Key, int Slot);

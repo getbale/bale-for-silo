@@ -1,4 +1,3 @@
-using System.Buffers;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
@@ -49,17 +48,8 @@ internal static unsafe class BaleCoreNative
     public static void Free(byte* buffer, nuint length) => bale_core_free(buffer, length);
 
     /// <summary>Calls with an argument object written by <paramref name="write"/> (see BaleCoreArgs).</summary>
-    public static TResult Call<TResult>(string name, Action<Utf8JsonWriter> write, JsonTypeInfo<TResult> resultType)
-    {
-        var buffer = new ArrayBufferWriter<byte>(256);
-        using (var writer = new Utf8JsonWriter(buffer))
-        {
-            writer.WriteStartObject();
-            write(writer);
-            writer.WriteEndObject();
-        }
-        return Call(name, buffer.WrittenSpan, resultType);
-    }
+    public static TResult Call<TResult>(string name, Action<Utf8JsonWriter> write, JsonTypeInfo<TResult> resultType) =>
+        Call(name, BaleCoreArgs.Object(write), resultType);
 
     /// <summary>A <c>Checked</c> result: the value, or the original's InvalidDataException.</summary>
     public static T Checked<T>(BaleCoreChecked<T> result) =>
@@ -143,9 +133,6 @@ public sealed record BaleCoreChecked<T>(T? Ok = default, string? InvalidData = n
 [JsonSerializable(typeof(FilteredDevice))]
 [JsonSerializable(typeof(FilteredStart))]
 [JsonSerializable(typeof(DisplayHdr))]
-[JsonSerializable(typeof(Detail.EditionIndexes[]))]
-[JsonSerializable(typeof(AudioPreferenceUpdateDto))]
-[JsonSerializable(typeof(SubtitlePreferenceUpdateDto))]
 [JsonSerializable(typeof(PlayerTrackPreferenceWriteDto))]
 [JsonSerializable(typeof(PlayerTrackSettleResultDto))]
 [JsonSerializable(typeof(PlayerTrackChoiceReturnDto))]
@@ -179,15 +166,10 @@ public sealed record BaleCoreChecked<T>(T? Ok = default, string? InvalidData = n
 [JsonSerializable(typeof(AvatarPresetDto[]))]
 [JsonSerializable(typeof(ProfileChildChangeDto))]
 [JsonSerializable(typeof(ProfileUpdateChangesDto))]
+#if DEBUG_SERVER
 [JsonSerializable(typeof(string[][]))]
-[JsonSerializable(typeof(VersionLabelsDto))]
-[JsonSerializable(typeof(LandingPartsDto))]
-[JsonSerializable(typeof(AudioValueDto))]
-[JsonSerializable(typeof(AutoSubtitleDto))]
-[JsonSerializable(typeof(VersionSubtitleTrackFlag[]))]
-[JsonSerializable(typeof(Detail.PlaybackSelectorStates))]
-[JsonSerializable(typeof(SelectorMenuDto))]
-[JsonSerializable(typeof(PlaybackSummaryDto))]
+#endif
+[JsonSerializable(typeof(Detail.LandingPartsDto))]
 [JsonSerializable(typeof(FittedNameDto))]
 [JsonSerializable(typeof(PlaybackPlanFactsDto))]
 [JsonSerializable(typeof(PlaybackStatsRowDto[]))]
@@ -195,6 +177,11 @@ public sealed record BaleCoreChecked<T>(T? Ok = default, string? InvalidData = n
 [JsonSerializable(typeof(PlaybackStatsSectionDto[]))]
 [JsonSerializable(typeof(PageSectionsOptions))]
 [JsonSerializable(typeof(PageDiscoverOptions))]
+[JsonSerializable(typeof(PageTitleOptions))]
+[JsonSerializable(typeof(TitleStartFile))]
+[JsonSerializable(typeof(PlaybackLaunch))]
+[JsonSerializable(typeof(Detail.PlayedFile))]
+[JsonSerializable(typeof(Detail.PlaybackSelectorOption[]))]
 [JsonSerializable(typeof(PagePosition))]
 [JsonSerializable(typeof(PageRow[]))]
 [JsonSerializable(typeof(PageCard))]

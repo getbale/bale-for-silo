@@ -12,12 +12,13 @@ public static class PlaybackStartBuilder
     public static PlaybackStartRequestV3 Build(ItemDetail detail, PlaybackSelection selection, string profileId,
         string attemptId, double? startPosition, DeviceCapabilities device, ClientIdentity identity)
     {
-        if (selection.FileId is { } picked && !detail.Versions.Any(version => version.FileId == picked))
-            throw new ArgumentException("The selected version is no longer available.", nameof(selection));
-        var version = PlaybackFormatting.SelectDisplayVersion(detail, selection)
-            ?? throw new InvalidOperationException("This item has no playable version.");
-        return BuildCore(version.FileId!, profileId, attemptId, startPosition, selection, device, identity,
-            ConsoleToneMapPolicy.CanManage(version, device));
+        var file = detail.Files.Start(selection, device);
+        return file.Refused switch
+        {
+            "picked_file_gone" => throw new ArgumentException("The selected version is no longer available.", nameof(selection)),
+            "nothing_playable" => throw new InvalidOperationException("This item has no playable version."),
+            _ => BuildCore(file.FileId!, profileId, attemptId, startPosition, selection, device, identity, file.ManagesDynamicRange),
+        };
     }
 
     /// <summary>fileId is the resolved Auto version; an explicit Detail version pick takes precedence.</summary>

@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
-using Bale.Core.Api.Models;
 using Bale.Core.Browse;
+using Bale.Core.Detail;
 using Bale.Core.Playback;
 
 namespace Bale.Xbox.Services;
@@ -42,15 +42,13 @@ internal static class Rav1gPrewarm
 #endif
 
     /// <summary>
-    /// The Detail page shows <paramref name="version"/>, its selected or Auto version (UI thread). Returns at once; on the
-    /// thread pool, the process's first version that will play on rav1g asks the fork, unless a playback runs.
+    /// The Detail page shows an AV1 file, its selected or Auto version (UI thread). Returns at once; on the thread pool, the
+    /// process's first version that will play on rav1g asks the fork, unless a playback runs.
     /// </summary>
-    internal static void ForDetail(FileVersion? version)
+    internal static void ForDetail(TitleFiles files, string? fileId)
     {
-        if (version is null || Volatile.Read(ref _requested) != 0) return;
-        // The display facts the prepare bits need are read here, on the UI thread (HdmiDisplayInformation), and only for
-        // an AV1 version (a cheap pre-filter; PrewarmCandidate still decides on the pool).
-        if (!string.Equals(version.CodecVideo?.Trim(), "av1", StringComparison.OrdinalIgnoreCase)) return;
+        if (Requested) return;
+        // The display facts the prepare bits need are read here, on the UI thread (HdmiDisplayInformation).
         var display = DisplayFacts();
         _ = Task.Run(async () =>
         {
@@ -58,12 +56,12 @@ internal static class Rav1gPrewarm
             {
                 // Started by the launch's version match, done long before a Detail page shows; it never faults.
                 var library = await Rav1gLibrary.Status.ConfigureAwait(false);
-                if (!Rav1gPolicy.PrewarmCandidate(Decoder, Rav1gClaim, library.Usable, DeviceIdentity.SoftwareVideoSupported, version)) return;
+                if (!Rav1gPolicy.PrewarmCandidate(Decoder, Rav1gClaim, library.Usable, DeviceIdentity.SoftwareVideoSupported, files, fileId)) return;
                 // A rav1g playback's own open makes the device; beside any other, 6 compile threads would only compete with it.
                 if (PlaybackResources.Lifetime.Active) return;
                 if (Interlocked.Exchange(ref _requested, 1) != 0) return;
                 Request(display is { } facts
-                    ? Rav1gPolicy.PrewarmPrepare(version, facts.Width, facts.Height, facts.SdrDisplay)
+                    ? Rav1gPolicy.PrewarmPrepare(files, fileId, facts.Width, facts.Height, facts.SdrDisplay)
                     : null);
             }
             catch (Exception ex) { Log.Info($"player: rav1g prewarm failed ({ex.GetType().Name})"); }

@@ -1,5 +1,5 @@
 using System.Text.Json;
-using Bale.Core.Api.Models;
+using Bale.Core.Detail;
 using Bale.Core.Playback;
 using PlaybackPlan = Bale.Core.Playback.PlaybackPlan;
 
@@ -19,13 +19,12 @@ internal sealed record PlaybackStatsSectionDto(string Id, string Title, Playback
 /// </summary>
 internal static class BaleCorePlaybackStats
 {
-    public static PlaybackPlanFactsDto PlanFacts(PlaybackPlan plan, bool? isHls, IReadOnlyList<FileVersion>? versions) =>
-        BaleCoreNative.Call("playback_stats.plan_facts", writer =>
+    public static PlaybackPlanFactsDto PlanFacts(PlaybackPlan plan, bool? isHls, TitleFiles? files) =>
+        (files ?? TitleFiles.None).Ask("playback_stats.plan_facts", writer =>
         {
             WritePlan(writer, plan);
             if (isHls is { } hls) writer.WriteBoolean("is_hls", hls);
             else writer.WriteNull("is_hls");
-            WriteSwapVersions(writer, plan, versions);
         }, BaleCoreJson.Default.PlaybackPlanFactsDto);
 
     public static PlaybackStatsSection[] Sections(PlaybackStats stats)
@@ -56,7 +55,7 @@ internal static class BaleCorePlaybackStats
             BaleCoreJson.Default.PlaybackStatsRowDtoArray), text);
     }
 
-    public static string OptionsFacts(PlaybackPlan plan, string? clock, string? subtitles, AudioTrack? playingAudio)
+    public static string OptionsFacts(PlaybackPlan plan, string? clock, string? subtitles, PlayedAudioTrack? playingAudio)
     {
         var text = new LoneSurrogates();
         return text.Restore(BaleCoreNative.Call("playback_stats.options_facts", writer =>
@@ -206,32 +205,6 @@ internal static class BaleCorePlaybackStats
         }
         writer.WriteEndArray();
         writer.WriteEndObject();
-    }
-
-    /// <summary>
-    /// The version label's members (<c>formatting::version_labels::compact_label</c>) of the plan's two files. Rust decides
-    /// whether they name a swap; the title's other versions stay here, because the stats are read again every second.
-    /// </summary>
-    private static void WriteSwapVersions(Utf8JsonWriter writer, PlaybackPlan plan, IReadOnlyList<FileVersion>? versions)
-    {
-        var requested = plan.RequestedMediaFileId?.Trim();
-        var effective = plan.EffectiveMediaFileId?.Trim();
-        writer.WriteStartArray("versions");
-        if (requested != effective)
-        {
-            foreach (var version in versions ?? [])
-            {
-                if (version.FileId is null || version.FileId != requested && version.FileId != effective) continue;
-                writer.WriteStartObject();
-                writer.Text("file_id", version.FileId);
-                writer.Text("resolution", version.Resolution);
-                writer.Text("codec_video", version.CodecVideo);
-                if (version.Hdr is { } hdr) writer.WriteBoolean("hdr", hdr);
-                writer.Server("video_tracks", version.VideoTracks);
-                writer.WriteEndObject();
-            }
-        }
-        writer.WriteEndArray();
     }
 
     private static void WriteDouble(Utf8JsonWriter writer, string name, double? value)

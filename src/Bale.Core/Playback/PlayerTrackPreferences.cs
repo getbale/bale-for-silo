@@ -1,4 +1,4 @@
-using Bale.Core.Api.Models;
+using System.Text.Json;
 using Bale.Core.Detail;
 using Bale.Core.Native;
 
@@ -24,11 +24,9 @@ public sealed record PlayerTrackPick(PlayerTrackKind Kind, int Index, string Fil
     public bool IsOff => Kind == PlayerTrackKind.Subtitle && Index < 0;
 }
 
-/// <summary>PUT /api/v2/audio-prefs/{OwnerId} when <paramref name="Audio"/> is set, else /api/v2/subtitle-prefs/{OwnerId}.</summary>
-public sealed record PlayerTrackPreferenceWrite(string OwnerId, AudioPreferenceUpdate? Audio = null, SubtitlePreferenceUpdate? Subtitle = null)
-{
-    public PlayerTrackKind Kind => Audio is null ? PlayerTrackKind.Subtitle : PlayerTrackKind.Audio;
-}
+/// <summary>PUT /api/v2/audio-prefs/{OwnerId} or, for a subtitle, /api/v2/subtitle-prefs/{OwnerId}.</summary>
+/// <param name="Body">What it sends, as Rust made it (track_preferences.rs <c>TrackChoice</c>).</param>
+public sealed record PlayerTrackPreferenceWrite(string OwnerId, PlayerTrackKind Kind, JsonElement Body);
 
 /// <summary>A pick a plan now plays and the write that remembers it; no write when nothing describes it.</summary>
 public sealed record PlayerTrackPlayed(PlayerTrackKind Kind, PlayerTrackPreferenceWrite? Write);
@@ -92,7 +90,7 @@ public sealed class PlayerTrackPreferences
         ArgumentNullException.ThrowIfNull(detail);
         ArgumentNullException.ThrowIfNull(plan);
         if (_audio is null && _subtitle is null) return [];
-        var result = BaleCoreTracks.PlayerSettle(_audio, _subtitle, detail, plan, requestedFileId);
+        var result = BaleCoreTracks.PlayerSettle(_audio, _subtitle, detail.Files, plan, requestedFileId);
         if (result.ClearAudio) _audio = null;
         if (result.ClearSubtitle) _subtitle = null;
         return BaleCoreTracks.ToPlayedList(result.Played);
@@ -111,16 +109,16 @@ public sealed class PlayerTrackPreferences
 
     /// <summary>
     /// The write that remembers <paramref name="pick"/>, which <paramref name="plan"/> plays, for
-    /// <paramref name="detail"/>'s series or movie: Detail's body for the playing version's track
-    /// (<see cref="PlaybackTrackChoices"/>). Null when no series or movie owns the pick (<see cref="OwnerId"/>) or the
-    /// version does not describe the track, as for a subtitle downloaded during playback (trackPrefs.bs write).
+    /// <paramref name="detail"/>'s series or movie: the title page's body for the playing version's track
+    /// (native/bale-core/src/track_preferences.rs). Null when no series or movie owns the pick (<see cref="OwnerId"/>) or
+    /// the version does not describe the track, as for a subtitle downloaded during playback (trackPrefs.bs write).
     /// </summary>
     public static PlayerTrackPreferenceWrite? WriteFor(ItemDetail detail, PlaybackPlan plan, PlayerTrackPick pick, string? requestedFileId)
     {
         ArgumentNullException.ThrowIfNull(detail);
         ArgumentNullException.ThrowIfNull(plan);
         ArgumentNullException.ThrowIfNull(pick);
-        return BaleCoreTracks.PlayerWriteFor(detail, plan, pick, requestedFileId);
+        return BaleCoreTracks.PlayerWriteFor(detail.Files, plan, pick, requestedFileId);
     }
 
     /// <summary>

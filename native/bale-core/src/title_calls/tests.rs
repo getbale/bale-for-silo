@@ -107,12 +107,9 @@ fn a_states_titles_become_pages_of_their_own() {
     let both = state(&arguments);
     let title = both.edit(None, "title", b"null").unwrap();
     drop(both);
-    let files = title.call("playback", b"null").unwrap();
-    assert!(
-        String::from_utf8(files)
-            .unwrap()
-            .contains(r#""file_id":"1""#)
-    );
+    let files = title.call("files", b"null").unwrap();
+    let files: Vec<String> = serde_json::from_slice(&files).unwrap();
+    assert!(files[0].starts_with("  version file=1 "));
 
     arguments["playing"] = Value::Null;
     let alone = state(&arguments);

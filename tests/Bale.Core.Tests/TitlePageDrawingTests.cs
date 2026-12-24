@@ -8,6 +8,7 @@ using Bale.Core.Settings;
 using Bale.Core.Tests.Reference;
 using Bale.Xbox.Services;
 using static Bale.Core.Tests.RustPortCatalogDifferentialTests;
+using Original = Bale.Core.Tests.Reference.DetailLabels;
 
 namespace Bale.Core.Tests;
 
@@ -82,6 +83,8 @@ public sealed class TitlePageDrawingTests
         private readonly List<string> _happened = [];
         private readonly List<TitlePageStep.Read> _asked = [];
         private readonly CatalogAnswerGenerator _random = new(rng);
+        // What the viewer picked. How the picks go on from there is compared in TitleChoiceDifferentialTests.
+        private readonly Original.ReferencePageChoice _choice = new();
         // An episode or a season, until its series is here.
         private ItemDetail? _leaf;
         private TitleDrawingReference? _today;
@@ -114,6 +117,13 @@ public sealed class TitlePageDrawingTests
         public async Task OpenAsync(string id)
         {
             Tell(new TitlePageEvent.Open(id, null, null, null));
+            if (rng.Next(4) != 0)
+            {
+                var auto = new AutoTracks(_random.Pick("en", "ja", null), new(_random.Pick("en", "fr", null), _random.Pick("auto", "always", "off")),
+                    new(["eac3"]));
+                _choice.Auto = new(auto.AudioLanguage, auto.Subtitles, auto.Audio);
+                Tell(new TitlePageEvent.Viewer(Match: null, auto));
+            }
             await AnswerAsync();
         }
 
@@ -136,7 +146,8 @@ public sealed class TitlePageDrawingTests
             switch (part.What)
             {
                 case "title" or "episode":
-                    var title = await feed.LoadAsync(id);
+                    // Today's page finds the files that the generated client read.
+                    var title = TitleFilesReference.Of(await TitleLoaderReference.Of(client).LoadAsync(id)).On(await feed.LoadAsync(id));
                     if (part.What == "episode") Today.PlayDetailCame(id, title);
                     else if (!TakeTitle(title))
                     {
@@ -201,7 +212,7 @@ public sealed class TitlePageDrawingTests
         /// <summary>The viewer does something.</summary>
         public async Task GoOnAsync()
         {
-            switch (rng.Next(6))
+            switch (rng.Next(8))
             {
                 case 0 when Today.Seasons.Count > 1:
                     var picked = (Today.Shown + rng.Next(1, Today.Seasons.Count)) % Today.Seasons.Count;
@@ -218,7 +229,14 @@ public sealed class TitlePageDrawingTests
                     Today.Open(Today.Seasons, anew: true);
                     Tell(new TitlePageEvent.Info());
                     break;
-                case > 2 when Today.ShowsEpisodes:
+                case 3 or 4 when Today.PlaybackDetail is { } playable:
+                    // A file's name in the generated titles, or none of them.
+                    var file = _random.Pick(null, "1", "2", "gone");
+                    _choice.Pick(playable, PlaybackSelectorKind.Version, new("", "", false, FileId: file));
+                    Today.Alert = string.Empty;
+                    Tell(new TitlePageEvent.Pick(PlaybackSelectorKind.Version, File: file));
+                    break;
+                case > 4 when Today.ShowsEpisodes:
                     var run = Today.EpisodeRun();
                     var column = rng.Next(run.Count);
                     var (season, episode) = run[column];
@@ -234,12 +252,8 @@ public sealed class TitlePageDrawingTests
             if (Today.HasOnlyItsEpisode) return;
             var overlays = rng.Next(8) == 0 ? null : RandomOverlays(_random);
             var raster = _random.Pick(1, 1.5, 2);
-            string? Part(params string?[] parts) => _random.Pick(parts);
-            Today.Playback = new(null, null, null)
-            {
-                EditorialAudio = Part(null, " ", "Spanish 5.1"), EditorialSubtitles = Part(null, "English"), EditorialQuality = Part(null, "", "4K"),
-            };
-            Today.Selection = new(Part(null, "1", "2", "gone"));
+            Today.Playback = _choice.Values(Today.Detail, Today.PlayEpisode?.ContentId, Today.PlaybackDetail, transitioning: false);
+            Today.Selection = _choice.Picks(Today.PlaybackDetail);
             var pictures = new HashSet<string>();
             string PictureKey(string address)
             {
@@ -267,11 +281,7 @@ public sealed class TitlePageDrawingTests
 
         private string Drawing(CardOverlayPreferencesDto? overlays, double raster, bool all)
         {
-            var languages = _page.Languages().ToDictionary(code => code, LanguageName);
-            var today = Today;
-            var isSameClock = today.PlaybackDetail is not { } playable || PlayLabel.StartOverrideFor(playable, today.Selection) != 0;
-            var options = new TitlePageDrawOptions(overlays, LayoutTokens.Xbox.Poster.Width, raster, languages,
-                LayoutV2Editorial.Details(null, today.Playback), isSameClock);
+            var options = new TitlePageDrawOptions(overlays, LayoutTokens.Xbox.Poster.Width, raster);
             using var drawing = all ? _page.Draw(options) : _page.DrawTop(options);
             return System.Text.Encoding.UTF8.GetString(drawing.Span);
         }
@@ -344,20 +354,25 @@ public sealed class TitlePageDrawingTests
         /// <summary>What the page is asked between two drawings.</summary>
         private void AssertSameAnswers()
         {
-            var line = _page.Line();
-            Assert.Equal((Today.Detail.ContentId, Today.Detail.PlaysEpisodes ? Today.PlayEpisode?.ContentId : null), (line!.Title, line.Play));
+            var ids = _page.Ids();
+            Assert.Equal((Today.Detail.ContentId, Today.Detail.PlaysEpisodes ? Today.PlayEpisode?.ContentId : null), (ids!.Title, ids.Play));
             Assert.Equal(Today.PlayTarget, _page.Play() is { } play ? (play.Id, play.EpisodeNumberEnd) : null);
             Assert.Equal(Today.HeroTrailer, _page.Trailer());
             // Without a synopsis today's page opens no reader.
             var reader = Today.Reader();
             Assert.Equal(reader.Synopsis is null ? null : reader, _page.Reader());
-            Assert.Equal(Today.More(), _page.More().Select(row => row.Label));
+            var more = _page.More();
+            Assert.Equal(Today.More(), more.Rows[more.DividerBefore..].Select(row => row.Label));
             Assert.Equal("loaded", _page.Progress().State);
         }
 
         private void See(JsonNode drawing)
         {
             if (drawing["hero"]!["alert"]?.GetValue<string>() is { Length: > 0 }) Seen.Add("alert");
+            if (Today.Playback.EditorialSubtitles is not null) Seen.Add("tracks in the hero");
+            if (Today.PlaybackDetail is { ResumeSeconds: not null } playable
+                && Original.PlaybackLaunchTracks.StartOverrideFor(playable, Today.Selection) is not null)
+                Seen.Add("another file than the saved position's");
             Seen.Add(Today.HeroEpisode is null ? $"{(Today.Detail.IsSeries ? "series" : "movie")} in the hero" : "episode in the hero");
             if (drawing["sections"]!.AsArray() is not [JsonObject first, ..] || first["tabs"] is null) return;
             var (before, after) = (first["skeletons_before"] is not null, first["skeletons_after"] is not null);
@@ -379,7 +394,8 @@ public sealed class TitlePageDrawingTests
         var windows = from seasons in new[] { "one season", "several seasons" }
                       from side in new[] { "nowhere", "before", "after", "on both sides" }
                       select $"{seasons}, more to come {side}";
-        var all = windows.Concat(["alert", "episode in the hero", "movie in the hero", "series in the hero"]);
+        var all = windows.Concat(["alert", "episode in the hero", "movie in the hero", "series in the hero", "tracks in the hero",
+            "another file than the saved position's"]);
         Assert.Equal(all.Order(StringComparer.Ordinal), seen.SelectMany(kinds => kinds).Distinct().Order(StringComparer.Ordinal));
     }
 

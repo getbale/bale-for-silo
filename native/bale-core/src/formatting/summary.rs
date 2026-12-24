@@ -1,61 +1,72 @@
-//! The Detail page's Version, Audio and Subtitles values and the subtitle a start on Auto sends
-//! (`PlaybackSummaryValues` in src/Bale.Core/Detail/PlaybackSummary.cs, TvItemDetailScreen.kt).
+//! The title page's Version, Audio and Subtitles values and the subtitle a start on Auto sends (TvItemDetailScreen.kt).
 
-use serde::{Deserialize, Serialize};
-
+use super::VersionChoice;
 use super::auto_subtitle::{AutoContext, auto_subtitle_ordinal};
 use super::track_labels::{audio_value_label, resolved_audio_ordinal, subtitle_value_label};
-use super::version_labels::{compact_label, quality};
-use super::{SelectArgs, select_version};
+use super::version_labels::{compact_label, join_tokens, quality};
 use crate::dotnet::is_blank;
-use crate::language::LanguageNames;
 use crate::models::{FileVersion, SubtitleTrackSignature};
 use crate::track_preferences::combined_subtitle_selection_indexes;
 
-#[derive(Deserialize)]
-pub struct SummaryArgs {
-    select: SelectArgs,
-    audio_index: Option<i32>,
-    subtitle_index: Option<i32>,
+/// What the values depend on: the shown file, the tracks picked on it, and what Auto goes by. No pick is Auto.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct SummaryChoice<'a> {
+    pub version: VersionChoice<'a>,
+    /// An ordinal into the file's audio tracks.
+    pub audio_index: Option<i32>,
+    /// A combined external-first index; -1 is Off.
+    pub subtitle_index: Option<i32>,
     /// Whether the device's audio capabilities are known, and the Auto track they give.
-    automatic_audio_known: bool,
-    automatic_audio_ordinal: Option<i32>,
+    pub automatic_audio_known: bool,
+    pub automatic_audio_ordinal: Option<i32>,
     /// The title's own subtitle settings, which win over the profile's `auto_context`.
-    effective_subtitle_language: Option<String>,
-    effective_subtitle_mode: Option<String>,
-    effective_show_forced: Option<bool>,
-    effective_track_signature: Option<SubtitleTrackSignature>,
-    auto_context: Option<AutoContext>,
-    language_names: LanguageNames,
+    pub effective_subtitle_language: Option<&'a str>,
+    pub effective_subtitle_mode: Option<&'a str>,
+    pub effective_show_forced: Option<bool>,
+    pub effective_track_signature: Option<&'a SubtitleTrackSignature>,
+    pub auto_context: Option<&'a AutoContext>,
 }
 
-#[derive(Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Summary {
-    version: String,
-    audio: String,
-    subtitles: String,
+    pub version: String,
+    pub audio: String,
+    pub subtitles: String,
     editorial_audio: Option<String>,
     editorial_subtitles: Option<String>,
     editorial_quality: Option<&'static str>,
 }
 
+impl Summary {
+    /// The line under a hero's title block (ui-spec B.1): "English 5.1 · Subtitles off · 4K". A part that isn't known is
+    /// left out, and codec names never appear here.
+    pub fn details_line(&self) -> String {
+        let subtitles = self.editorial_subtitles.as_deref();
+        let subtitles = subtitles.filter(|language| !is_blank(Some(language)));
+        join_tokens([
+            self.editorial_audio.clone(),
+            subtitles.map(|language| format!("Subtitles {language}")),
+            self.editorial_quality.map(str::to_owned),
+        ])
+    }
+}
+
 /// `None` without a version: the page shows a skeleton.
-pub fn summary(args: &SummaryArgs) -> Option<Summary> {
-    let version = shown_version(args)?;
-    let names = &args.language_names;
+pub fn summary(choice: &SummaryChoice) -> Option<Summary> {
+    let version = choice.version.version()?;
     // TvItemDetailScreen.kt passes automaticAudioOrdinal after server/pending-choice resolution.
     // Do not replace it with the stale effective index that a pending pick/reset just overlaid.
-    let (audio, editorial_audio) = if audio_is_unknown(args) {
+    let (audio, editorial_audio) = if audio_is_unknown(choice) {
         ("Auto".to_owned(), None)
     } else {
-        let (pick, automatic) = (args.audio_index, args.automatic_audio_ordinal);
-        let value = audio_value_label(version, pick, automatic, names);
+        let (pick, automatic) = (choice.audio_index, choice.automatic_audio_ordinal);
+        let value = audio_value_label(version, pick, automatic);
         (value.label.replace("Auto: ", "Auto · "), value.editorial)
     };
-    let context = auto_context(args, version);
-    let subtitles = subtitle_value_label(version, args.subtitle_index, context.as_ref(), names);
+    let context = auto_context(choice, version);
+    let subtitles = subtitle_value_label(version, choice.subtitle_index, context.as_ref());
     Some(Summary {
-        version: version_value(args, version),
+        version: version_value(&choice.version, version),
         audio,
         subtitles: subtitles.label.replace("Auto - ", "Auto · "),
         editorial_audio,
@@ -67,9 +78,9 @@ pub fn summary(args: &SummaryArgs) -> Option<Summary> {
 /// TvItemDetailScreen.kt's subtitleLaunchSelection: exactly what the Subtitles value shows on Auto, from the same
 /// version and Auto context, ready for the start request. A V3 start without a subtitle index means Off, so Auto must
 /// send its own preview, or -1 for "Auto · None". `None` only when the value cannot say yet.
-pub fn subtitle_launch_index(args: &SummaryArgs) -> Option<i32> {
-    let version = shown_version(args)?;
-    let context = auto_context(args, version)?;
+pub fn subtitle_launch_index(choice: &SummaryChoice) -> Option<i32> {
+    let version = choice.version.version()?;
+    let context = auto_context(choice, version)?;
     let tracks = version.subtitle_tracks.as_deref().unwrap_or_default();
     Some(
         auto_subtitle_ordinal(tracks, &context).map_or(-1, |ordinal| {
@@ -78,18 +89,12 @@ pub fn subtitle_launch_index(args: &SummaryArgs) -> Option<i32> {
     )
 }
 
-fn shown_version(args: &SummaryArgs) -> Option<&FileVersion> {
-    select_version(&args.select).map(|index| &args.select.versions[index])
-}
-
 /// "Auto · 4K", or "4K" for a picked version the item still has.
-fn version_value(args: &SummaryArgs, version: &FileVersion) -> String {
-    let picked = args.select.selected_file_id.is_some()
-        && args
-            .select
-            .versions
-            .iter()
-            .any(|file| file.file_id == args.select.selected_file_id);
+fn version_value(choice: &VersionChoice, version: &FileVersion) -> String {
+    let picked = choice.file_id.is_some_and(|id| {
+        let mut files = choice.versions.iter();
+        files.any(|file| file.file_id.as_deref() == Some(id))
+    });
     let compact = compact_label(version);
     if picked || compact == "Auto" {
         compact
@@ -98,31 +103,31 @@ fn version_value(args: &SummaryArgs, version: &FileVersion) -> String {
     }
 }
 
-fn audio_is_unknown(args: &SummaryArgs) -> bool {
-    args.audio_index.is_none() && !args.automatic_audio_known
+fn audio_is_unknown(choice: &SummaryChoice) -> bool {
+    choice.audio_index.is_none() && !choice.automatic_audio_known
 }
 
-fn auto_context(args: &SummaryArgs, version: &FileVersion) -> Option<AutoContext> {
-    if audio_is_unknown(args) {
+fn auto_context<'a>(choice: &SummaryChoice<'a>, version: &FileVersion) -> Option<AutoContext> {
+    if audio_is_unknown(choice) {
         return None;
     }
-    let profile = args.auto_context.as_ref();
-    let non_blank = |value: &Option<String>| value.clone().filter(|value| !is_blank(Some(value)));
-    let audio = resolved_audio_ordinal(version, args.audio_index, args.automatic_audio_ordinal);
+    let profile = choice.auto_context;
+    let own = |value: Option<&'a str>| value.filter(|value| !is_blank(Some(value)));
+    let audio = resolved_audio_ordinal(version, choice.audio_index, choice.automatic_audio_ordinal);
     Some(AutoContext {
-        preferred_language: non_blank(&args.effective_subtitle_language)
-            .or_else(|| profile?.preferred_language.clone()),
-        mode: non_blank(&args.effective_subtitle_mode).or_else(|| profile?.mode.clone()),
-        show_forced: args
+        preferred_language: own(choice.effective_subtitle_language)
+            .or_else(|| profile?.preferred_language.as_deref())
+            .map(str::to_owned),
+        mode: own(choice.effective_subtitle_mode)
+            .or_else(|| profile?.mode.as_deref())
+            .map(str::to_owned),
+        show_forced: choice
             .effective_show_forced
             .or_else(|| Some(profile?.show_forced))
             .unwrap_or(false),
         audio_language: audio
             .and_then(|ordinal| version.audio_tracks.as_ref()?[ordinal].language.clone()),
-        track_signature: args
-            .effective_track_signature
-            .clone()
-            .or_else(|| profile?.track_signature.clone()),
+        track_signature: choice.effective_track_signature.cloned(),
     })
 }
 
@@ -131,57 +136,182 @@ mod tests {
     use serde_json::{Value, json};
 
     use super::*;
+    use crate::formatting::test_files::files;
 
-    fn args(extra: Value) -> SummaryArgs {
-        let mut args = json!({ "select": { "versions": [{ "file_id": "a", "resolution": "2160p",
-                "audio_tracks": [{ "language": "en", "codec": "eac3", "channels": 6 }],
-                "subtitle_tracks": [{ "language": "fr", "codec": "srt", "title": "Auto - x" },
-                    { "language": "en", "codec": "srt" }] }] },
-            "audio_index": null, "subtitle_index": null, "automatic_audio_known": true,
-            "automatic_audio_ordinal": null, "effective_subtitle_language": " ", "effective_subtitle_mode": null,
-            "effective_show_forced": null, "effective_track_signature": null, "auto_context": null,
-            "language_names": { "en": "English", "fr": "French" } });
-        args.as_object_mut()
-            .unwrap()
-            .extend(extra.as_object().unwrap().clone());
-        serde_json::from_value(args).unwrap()
+    fn tracks() -> Value {
+        json!({ "audio_tracks": [{ "language": "eng", "codec": "eac3", "layout": "5.1" }],
+            "subtitle_tracks": [{ "language": "eng", "codec": "subrip" }] })
+    }
+
+    /// A film in 4K HDR with one track of each kind.
+    fn film() -> Vec<FileVersion> {
+        let mut file = tracks();
+        (file["file_id"], file["resolution"], file["hdr"]) =
+            (json!("file"), json!("2160p"), json!(true));
+        files(json!([file]))
+    }
+
+    /// Nothing is picked, and it is known what Auto goes by.
+    fn auto(versions: &[FileVersion]) -> SummaryChoice<'_> {
+        SummaryChoice {
+            version: VersionChoice {
+                versions,
+                ..Default::default()
+            },
+            automatic_audio_known: true,
+            ..Default::default()
+        }
+    }
+
+    fn values(choice: &SummaryChoice) -> [String; 3] {
+        let values = summary(choice).unwrap();
+        [values.version, values.audio, values.subtitles]
+    }
+
+    fn profile(language: &str, mode: Option<&str>) -> AutoContext {
+        AutoContext {
+            preferred_language: Some(language.to_owned()),
+            mode: mode.map(str::to_owned),
+            ..Default::default()
+        }
     }
 
     #[test]
     fn auto_values_carry_the_auto_prefix() {
-        let context = json!({ "preferred_language": "fr", "mode": null, "show_forced": false, "audio_language": null,
-            "track_signature": null });
-        let args = args(json!({ "auto_context": context }));
-        let summary = summary(&args).unwrap();
-        assert_eq!(summary.version, "Auto · 4K");
-        assert_eq!(summary.audio, "Auto · English · EAC3 · 5.1");
-        assert_eq!(summary.subtitles, "Auto · French · SRT");
-        assert_eq!(summary.editorial_audio.as_deref(), Some("English 5.1"));
-        assert_eq!(subtitle_launch_index(&args), Some(0));
+        let files = files(json!([{ "file_id": "a", "resolution": "2160p",
+            "audio_tracks": [{ "language": "en", "codec": "eac3", "channels": 6 }],
+            "subtitle_tracks": [{ "language": "fr", "codec": "srt", "title": "Auto - x" },
+                { "language": "en", "codec": "srt" }] }]));
+        let choice = SummaryChoice {
+            effective_subtitle_language: Some(" "),
+            auto_context: Some(&profile("fr", None)),
+            ..auto(&files)
+        };
+        assert_eq!(
+            values(&choice),
+            [
+                "Auto · 4K",
+                "Auto · English · EAC3 · 5.1",
+                "Auto · French · SRT"
+            ]
+        );
+        let line = summary(&choice).unwrap().details_line();
+        assert_eq!(line, "English 5.1 · Subtitles French · 4K");
+        assert_eq!(subtitle_launch_index(&choice), Some(0));
     }
 
     #[test]
-    fn the_titles_own_subtitle_settings_win() {
-        let context = json!({ "preferred_language": "fr", "mode": "always", "show_forced": false,
-            "audio_language": null, "track_signature": null });
-        let own = args(json!({ "auto_context": context, "effective_subtitle_mode": "off" }));
-        assert_eq!(summary(&own).unwrap().subtitles, "Auto · None");
+    fn movie_with_one_version_uses_auto_and_does_not_guess_audio_capabilities() {
+        let mut files = film();
+        for effective in [None, Some(0)] {
+            files[0].effective_audio_track_index = effective;
+            let unknown = SummaryChoice {
+                automatic_audio_known: false,
+                ..auto(&files)
+            };
+            assert_eq!(
+                values(&unknown),
+                ["Auto · 4K · HDR", "Auto", "English · SRT"]
+            );
+            let line = summary(&unknown).unwrap().details_line();
+            assert_eq!(line, "Subtitles English · 4K");
+        }
+    }
+
+    #[test]
+    fn movie_with_several_versions_uses_the_best_quality_inside_the_last_played_edition() {
+        let mut files = film();
+        files.push(FileVersion {
+            file_id: Some("1080".to_owned()),
+            resolution: Some("1080p".to_owned()),
+            ..Default::default()
+        });
+        let version = |choice: &SummaryChoice| summary(choice).unwrap().version;
+        let mut choice = auto(&files);
+        assert_eq!(version(&choice), "Auto · 4K · HDR");
+        choice.version.last_file_id = Some("1080");
+        assert_eq!(version(&choice), "Auto · 4K · HDR");
+        choice.version.preferred_quality = Some("1080p");
+        assert_eq!(version(&choice), "Auto · 1080P");
+    }
+
+    #[test]
+    fn later_explicit_selections_have_no_auto_annotations() {
+        let files = film();
+        let mut choice = SummaryChoice {
+            audio_index: Some(0),
+            subtitle_index: Some(-1),
+            automatic_audio_known: false,
+            ..auto(&files)
+        };
+        choice.version.file_id = Some("file");
+        assert_eq!(values(&choice), ["4K · HDR", "English · EAC3 · 5.1", "Off"]);
+        let line = summary(&choice).unwrap().details_line();
+        assert_eq!(line, "English 5.1 · Subtitles off · 4K");
+        choice.version.file_id = Some("missing");
+        assert_eq!(summary(&choice).unwrap().version, "Auto · 4K · HDR");
+    }
+
+    #[test]
+    fn the_titles_own_subtitle_settings_win_over_the_profiles() {
+        let files = film();
+        let always = profile("en", Some("always"));
+        let theirs = SummaryChoice {
+            auto_context: Some(&always),
+            ..auto(&files)
+        };
+        assert_eq!(values(&theirs)[2], "Auto · English · SRT");
+        assert_eq!(subtitle_launch_index(&theirs), Some(0));
+        let own = SummaryChoice {
+            effective_subtitle_mode: Some("off"),
+            ..theirs
+        };
+        assert_eq!(values(&own)[2], "Auto · None");
         assert_eq!(subtitle_launch_index(&own), Some(-1));
     }
 
     #[test]
-    fn unknown_audio_says_nothing_about_auto_subtitles() {
-        let unknown = args(json!({ "automatic_audio_known": false }));
-        let values = summary(&unknown).unwrap();
-        assert_eq!(
-            (values.audio.as_str(), values.subtitles.as_str()),
-            ("Auto", "Auto")
-        );
-        assert_eq!(values.editorial_audio, None);
+    fn profile_subtitle_fallback_is_used_when_the_server_does_not_supply_effective_fields() {
+        // English audio needs no English subtitles, and the file has no forced ones.
+        let english = AutoContext {
+            show_forced: true,
+            ..profile("en", Some("auto"))
+        };
+        let files = film();
+        let choice = SummaryChoice {
+            automatic_audio_ordinal: Some(0),
+            auto_context: Some(&english),
+            ..auto(&files)
+        };
+        assert_eq!(values(&choice)[2], "Auto · None");
+    }
+
+    #[test]
+    fn unknown_audio_prevents_an_unfounded_subtitle_auto_preview() {
+        let files = film();
+        let known = SummaryChoice {
+            effective_subtitle_mode: Some("off"),
+            ..auto(&files)
+        };
+        let unknown = SummaryChoice {
+            automatic_audio_known: false,
+            ..known
+        };
+        // The only track, though nothing says that Auto takes it.
+        assert_eq!(values(&unknown)[2], "English · SRT");
         assert_eq!(subtitle_launch_index(&unknown), None);
-        assert_eq!(
-            summary(&args(json!({ "select": { "versions": [] } }))),
-            None
-        );
+        assert_eq!(values(&known)[2], "Auto · None");
+        let picked = SummaryChoice {
+            audio_index: Some(0),
+            ..unknown
+        };
+        assert_eq!(values(&picked)[2], "Auto · None");
+        assert_eq!(subtitle_launch_index(&picked), Some(-1));
+    }
+
+    #[test]
+    fn no_file_has_no_values() {
+        assert_eq!(summary(&auto(&[])), None);
+        assert_eq!(subtitle_launch_index(&auto(&[])), None);
     }
 }

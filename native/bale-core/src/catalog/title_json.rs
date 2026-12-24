@@ -4,8 +4,6 @@
 mod actions;
 mod sections;
 
-use std::collections::HashMap;
-
 use serde::{Deserialize, Serialize};
 
 use super::badges::{BadgeStyle, Badges};
@@ -29,14 +27,6 @@ pub struct DrawOptions {
     preferences: Option<CardOverlayPreferencesData>,
     poster_width: f64,
     raster_scale: f64,
-    /// Language code to its name on screen; a code that isn't here shows itself.
-    #[serde(default)]
-    language_names: HashMap<String, String>,
-    /// What would play, as the details line says it after the credit (`DetailsLine.Format`).
-    playback: String,
-    /// False when another edition or part is chosen than the saved position's, whose clock says nothing about that one
-    /// (`PlayLabel.StartOverrideFor`).
-    same_clock: bool,
 }
 
 /// What the hero and the buttons show.
@@ -47,6 +37,10 @@ pub struct Top<'a> {
     pub play: Option<PlayEpisode<'a>>,
     /// The hero shows that episode, with these scores of its own title.
     pub episode_scores: Option<&'a [DisplayRating]>,
+    /// The file and the tracks that would play, as the details line says them after the credit.
+    pub details: &'a str,
+    /// False when another edition or part is chosen than the saved position's, whose clock says nothing about that one.
+    pub is_same_clock: bool,
     /// A failed action's message; empty: none.
     pub alert: &'a str,
 }
@@ -71,19 +65,21 @@ pub enum Place {
 
 impl<'a> TitleJson<'a> {
     /// The hero and the buttons alone.
-    pub fn top(top: Top<'a>, options: &DrawOptions) -> Self {
+    pub fn top(top: Top<'a>) -> Self {
         let Top {
             title,
             play,
             episode_scores,
+            details,
+            is_same_clock,
             alert,
         } = top;
         let episode = play.zip(episode_scores);
         let episode = episode.map(|(episode, scores)| HeroEpisode { episode, scores });
         Self {
             badge_style: None,
-            hero: Hero::of_title(title, episode, &options.playback, alert),
-            actions: actions(title, play, options.same_clock),
+            hero: Hero::of_title(title, episode, details, alert),
+            actions: actions(title, play, is_same_clock),
             sections: Vec::new(),
             focus: None,
         }
@@ -91,7 +87,7 @@ impl<'a> TitleJson<'a> {
 
     pub fn all(top: Top<'a>, sections: Sections<'a>, options: &DrawOptions) -> Self {
         let badges = options.preferences.as_ref().map(|preferences| {
-            let badges = Badges::new(preferences, &options.language_names);
+            let badges = Badges::new(preferences);
             let width = options.poster_width;
             let metrics = badges.metrics(width, false, width, options.raster_scale);
             (badges, metrics)
@@ -102,7 +98,7 @@ impl<'a> TitleJson<'a> {
             sections: sections.shown(top.title, |card| {
                 badges.map_or_else(Vec::new, |(badges, metrics)| badges.of(card, metrics))
             }),
-            ..Self::top(top, options)
+            ..Self::top(top)
         }
     }
 

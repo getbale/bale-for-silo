@@ -110,7 +110,7 @@ internal sealed partial class CatalogAnswerGenerator(Random rng)
         Set(item, "rating_tmdb", 60, () => Pick(Doubles));
         Set(item, "rating_rt_critic", 40, () => Pick(Integers));
         Set(item, "rating_rt_audience", 40, () => Pick(Integers));
-        Set(item, "original_language", 60, () => Pick("en", "ja", "pt-BR", "zz-invalid-code", "", " ", "EN"));
+        Set(item, "original_language", 60, () => Pick("en", "ja", "pt-BR", "zh-Hant-TW", "fil", "zz-invalid-code", "", " ", "EN"));
         Set(item, "studios", 40, () => TextArray(" ", "", " Studio ", "A24"));
         Set(item, "networks", 40, () => TextArray(" ", "", "HBO "));
         Set(item, "show_status", 40, () => Pick("Returning Series", "ENDED", "canceled", "Pilot", "", " "));

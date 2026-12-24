@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, value::RawValue};
 
 use crate::dotnet::{dotnet_max, dotnet_min, format_fixed, lower};
+use crate::language::tag_name;
 
 /// `CardOverlayPosition` enum values, matching C# enum ordinals.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -166,7 +167,6 @@ pub struct CatalogValuesArgs {
     pub year: Option<i64>,
     pub runtime_label: Option<String>,
     pub original_language: Option<String>,
-    pub original_language_name: Option<String>,
     pub studios: Option<Vec<String>>,
     pub networks: Option<Vec<String>>,
     pub show_status: Option<String>,
@@ -623,11 +623,13 @@ pub fn values_from_catalog(args: &CatalogValuesArgs) -> BTreeMap<String, CardOve
         None,
         None,
     );
+    let language = args.original_language.as_deref();
+    let language_name = language.map(|tag| tag_name(tag).unwrap_or_else(|| tag.to_owned()));
     add(
         &mut result,
         "original_language",
-        args.original_language_name.as_deref(),
-        args.original_language.as_deref(),
+        language_name.as_deref(),
+        language,
         None,
     );
 

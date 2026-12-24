@@ -90,7 +90,7 @@ public class PlayerClosedCaptionsWiringTests
 
         // The controls' current value and the Options shelf use the same track list.
         var tracks = Read("PlayerPage.Tracks.cs.txt");
-        Assert.Contains("return kind == PlaybackSelectorKind.Subtitles && _attempt is { } attempt ? attempt.Captions.WithEntries(options) : options;",
+        Assert.Contains("return kind == PlaybackSelectorKind.Subtitles ? attempt.Captions.WithEntries(options) : options;",
             Section(tracks, "private IReadOnlyList<PlaybackSelectorOption> TrackOptions(", "private void UpdateTrackValues()"));
         Assert.Contains("PlaybackOptionsTabs.TrackRows(TrackOptions(kind))", Read("PlayerPage.Options.cs.txt"));
     }

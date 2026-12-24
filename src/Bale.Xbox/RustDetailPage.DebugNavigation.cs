@@ -11,9 +11,12 @@ namespace Bale.Xbox;
 /// </summary>
 public sealed partial class RustDetailPage
 {
+    // The tracks the viewer picked on this view: while a file is looked up, another one makes it a matter of the past.
+    private int _debugTrackPicks;
+
     /// <summary>The navlog line's parameters for a Detail entry.</summary>
     internal static string DebugHistoryParameters(object? parameter) => parameter is RustDetailEntry entry
-        ? $"content={DebugNavigationHistory.Identity(entry.Line?.Title.ContentId ?? entry.ContentId)} episode={DebugNavigationHistory.Identity(entry.Episode ?? "none")}"
+        ? $"content={DebugNavigationHistory.Identity(entry.Ids?.Title ?? entry.ContentId)} episode={DebugNavigationHistory.Identity(entry.Episode ?? "none")}"
         : string.Empty;
 
     /// <summary>
@@ -24,8 +27,9 @@ public sealed partial class RustDetailPage
     {
         get
         {
-            if (_rust is null || _page?.Progress() is not { } progress) return "loading";
-            var waits = !progress.SeasonsRead || progress.PlayLoading || _entry.Auto is null;
+            if (_rust is null || _page is not { } page) return "loading";
+            var progress = page.Progress();
+            var waits = !progress.SeasonsRead || progress.PlayLoading || page.Auto is null;
             return progress.State == "loaded" && waits ? "loading" : progress.State;
         }
     }
@@ -34,16 +38,16 @@ public sealed partial class RustDetailPage
     {
         if (DebugNavigationState != "loaded" || _page is not { } page || _rust is not { } rust)
             return ("409 Conflict", "Detail is not ready\n");
-        if (!request.MatchesTarget(page.Line()?.Title.ContentId, page.Play()?.Id))
+        if (!request.MatchesTarget(page.Ids()?.Title, page.Play()?.Id))
             return ("409 Conflict", "requested content is not the Detail Play target\n");
-        if (request.FileId is not null)
+        if (request.FileId is { } file)
         {
             if (Session.Client is not { } client || page.Play()?.Id is not { } target)
                 return ("409 Conflict", "Detail Play target is not ready\n");
             var profile = client.ProfileId;
-            var picks = _entry.TrackPicks;
+            var picks = _debugTrackPicks;
             bool Current() => ReferenceEquals(page, _page) && DebugNavigationState == "loaded" && page.Play()?.Id == target
-                && picks == _entry.TrackPicks && ReferenceEquals(client, Session.Client) && profile == client.ProfileId;
+                && picks == _debugTrackPicks && ReferenceEquals(client, Session.Client) && profile == client.ProfileId;
 
             ItemDetail refreshed;
             try
@@ -63,11 +67,11 @@ public sealed partial class RustDetailPage
             if (!Current()) return ("409 Conflict", "Detail target, playback choices or profile changed during file refresh\n");
             if (refreshed.ContentId != target || refreshed.PlaysEpisodes)
                 return ("409 Conflict", "server detail does not describe the Detail Play target\n");
-            if (!request.SelectFile(refreshed, _entry.Picks))
+            if (refreshed.Files.Played(file) is null)
                 return ("404 Not Found", "unknown file id for the Detail Play target (checked fresh server detail)\n");
 
             // Keep the details line, the selectors and Play on the same inventory.
-            page.TakeTracks(refreshed, withPosition: true);
+            page.PickFile(refreshed, file);
         }
         if (page.Play() is null) return ("409 Conflict", "Detail has no Play\n");
         // The first button is Play where there is one.
@@ -80,6 +84,6 @@ public sealed partial class RustDetailPage
         : Task.CompletedTask;
 
     internal string DebugSelection =>
-        $"Selection: content={_page?.Play()?.Id ?? "none"} file={_entry.Picks.For(_page?.Line()?.Playable).FileId ?? "auto"}\n";
+        $"Selection: content={_page?.Play()?.Id ?? "none"} file={_page?.Progress().File ?? "auto"}\n";
 }
 #endif

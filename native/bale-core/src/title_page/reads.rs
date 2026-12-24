@@ -35,14 +35,21 @@ impl Reads {
         }
     }
 
-    /// What the server knows of the viewer has changed: the reads that tell it are no longer waited for.
+    /// What the server knows of the viewer has changed: the reads that tell it are no longer waited for. That of a saved
+    /// choice's tracks goes on: it is made anew while something is being written.
     pub fn drop_watched(&mut self) {
         self.under_way.retain(|(_, read)| {
             matches!(
                 read,
-                Read::Art | Read::Similar { .. } | Read::Collections { .. }
+                Read::Art | Read::Similar { .. } | Read::Collections { .. } | Read::Tracks { .. }
             )
         });
+    }
+
+    /// The viewer has picked another track.
+    pub fn drop_tracks(&mut self) {
+        self.under_way
+            .retain(|(_, read)| !matches!(read, Read::Tracks { .. }));
     }
 
     pub fn number(&mut self) -> u32 {
@@ -64,7 +71,7 @@ impl Reads {
         reads.any(|(_, read)| matches!(read, Read::State { .. }))
     }
 
-    fn start(&mut self, read: Read) -> Step {
+    pub fn start(&mut self, read: Read) -> Step {
         let ask = self.number();
         self.under_way.push((ask, read.clone()));
         Step::Read { ask, read }
@@ -87,9 +94,9 @@ struct ArtFacts {
 }
 
 impl TitlePage {
-    /// While the viewer is away nothing new is read.
+    /// While the viewer is away nothing new is read, nor before the page is opened.
     pub(super) fn ask(&mut self, steps: &mut Vec<Step>) {
-        if self.is_away {
+        if self.is_away || self.id.is_empty() {
             return;
         }
         for read in self.wanted() {
@@ -164,24 +171,20 @@ impl TitlePage {
         ask: u32,
         facts: Value,
         page: Option<&Page>,
-        steps: &mut Vec<Step>,
     ) -> Result<(), String> {
         let Some(read) = self.reads.end(ask) else {
             return Ok(());
         };
         match (read, page) {
-            (Read::Title { .. }, Some(Page::Title(title))) => {
-                self.title_came(title);
-                steps.push(self.keep());
-            }
+            (Read::Title { .. }, Some(Page::Title(title))) => self.title_came(title),
             (Read::Episode { id }, Some(Page::Title(title))) => {
                 let own = self.own.as_mut().filter(|own| own.id == id);
                 if let Some(own) = own {
                     own.title = Part::Here(Arc::clone(title));
                     self.show(Extent::Top);
-                    steps.push(self.keep());
                 }
             }
+            (Read::Tracks { .. }, Some(Page::Title(title))) => self.take_tracks(title),
             (Read::Seasons { .. }, Some(Page::Seasons(seasons))) => {
                 self.seasons.came(seasons.clone());
                 self.show(Extent::All);
@@ -207,7 +210,6 @@ impl TitlePage {
             }
             (Read::State { playing, .. }, Some(Page::TitleState(state))) => {
                 self.take_state(playing.as_deref(), state);
-                steps.push(self.keep());
             }
             (Read::Art, None) => {
                 let ArtFacts {
@@ -260,6 +262,7 @@ impl TitlePage {
                     self.show(Extent::Top);
                 }
             }
+            Read::Tracks { .. } => self.tracks_failed(),
             Read::Seasons { .. } => {
                 self.seasons.fail();
                 self.show(Extent::All);
@@ -320,15 +323,6 @@ impl TitlePage {
         self.show(Extent::All);
         let entry = self.opened.get().and_then(|leaf| leaf.series_entry());
         self.route_season = entry.map(|entry| entry.season);
-    }
-
-    fn keep(&self) -> Step {
-        let title = self.title().or_else(|| self.opened.get());
-        let own = self.own.as_ref().and_then(|own| own.title.get());
-        let titles = title.into_iter().chain(own);
-        Step::Keep {
-            titles: titles.map(|title| title.content_id.clone()).collect(),
-        }
     }
 }
 

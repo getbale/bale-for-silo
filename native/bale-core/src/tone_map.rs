@@ -197,7 +197,7 @@ const HLS_REMUX: &str = "server_remux_hls";
 pub fn requires_tone_map(
     plan: &PlaybackPlan,
     sdr_output: bool,
-    versions: Option<&[FileVersion]>,
+    versions: &[FileVersion],
     hls_through_ffmpeg: bool,
 ) -> bool {
     let copied = COPIED_VIDEO_DELIVERIES
@@ -243,7 +243,7 @@ pub fn requires_tone_map(
         || is_wide_gamut_sdr_original(plan, versions)
 }
 
-fn is_wide_gamut_sdr_original(plan: &PlaybackPlan, versions: Option<&[FileVersion]>) -> bool {
+fn is_wide_gamut_sdr_original(plan: &PlaybackPlan, versions: &[FileVersion]) -> bool {
     let Some(source) = plan.source.as_ref() else {
         return false;
     };
@@ -256,8 +256,7 @@ fn is_wide_gamut_sdr_original(plan: &PlaybackPlan, versions: Option<&[FileVersio
         .effective_media_file_id
         .as_deref()
         .or(source.media_file_id.as_deref());
-    let version =
-        file_id.and_then(|id| versions?.iter().find(|v| v.file_id.as_deref() == Some(id)));
+    let version = file_id.and_then(|id| versions.iter().find(|v| v.file_id.as_deref() == Some(id)));
     let Some((version, track)) = version.and_then(|v| match v.video_tracks.as_deref() {
         Some([track]) => Some((v, track)),
         _ => None,

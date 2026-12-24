@@ -1,3 +1,4 @@
+using Bale.Core.Api.Models;
 using Bale.Core.Detail;
 using Bale.Core.Playback;
 using Bale.Xbox.Services;
@@ -116,15 +117,16 @@ public class PlayerTrackPreferenceWiringTests
         // the server now holds.
         InOrder(Read("RustDetailPage.cs.txt"), "protected override void OnNavigatedTo(", "_entry.TakeReturn();", "private void OnLoaded(",
             "_page = _entry.Show(client, this);");
-        InOrder(Read("xbox-src/RustDetailEntry.cs"), "public void TakeReturn()", "TrackChoiceReturn.Take(", "Picks.ForgetTrackPicks(saved);");
+        InOrder(Read("xbox-src/RustDetailEntry.cs"), "public void TakeReturn()", "TrackChoiceReturn.Take(",
+            "new TitlePageEvent.Saved(saved.Audio, saved.Subtitle)");
     }
 
     [Fact]
     public void TheReturnIsTakenOnceAndOnlyByItsOwnItem()
     {
-        var audio = new PlayerTrackPreferenceWrite("show", Audio: PlaybackTrackChoices.Audio(new() { AudioTracks = [new() { Language = "en" }] }, 0));
+        var audio = TitleTestSupport.TrackWrite("show", new AudioPreferenceUpdate { AudioTrackIndex = 0 });
         TrackChoiceReturn.Record(audio);
-        TrackChoiceReturn.Record(new PlayerTrackPreferenceWrite("show", Subtitle: PlaybackTrackChoices.SubtitleOff()));
+        TrackChoiceReturn.Record(TitleTestSupport.TrackWrite("show", new SubtitlePreferenceUpdate { SubtitleTrackIndex = -1 }));
         Assert.Equal(new PlayerTrackChoiceReturn("show", true, true), TrackChoiceReturn.Take("show"));
         Assert.Null(TrackChoiceReturn.Take("show"));
         // A page for another title finds nothing, and the stale return is gone for the right one too.

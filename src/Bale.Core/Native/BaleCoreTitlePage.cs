@@ -60,8 +60,7 @@ internal sealed unsafe class BaleCoreTitlePage : SafeHandleZeroOrMinusOneIsInval
     public BaleCoreBuffer DrawTop(TitlePageDrawOptions options) =>
         Ask("top", JsonSerializer.SerializeToUtf8Bytes(options, TitlePageJson.Default.TitlePageDrawOptions));
 
-    /// <summary>Whose tracks the details line names; null before the page has its title.</summary>
-    public TitlePageLineIds? Line() => Ask("line", "{}"u8, TitlePageJson.Default.TitlePageLineIds);
+    public TitlePageIds? Ids() => Ask("ids", "{}"u8, TitlePageJson.Default.TitlePageIds);
 
     public TitlePagePlay? Play() => Ask("play", "{}"u8, TitlePageJson.Default.TitlePagePlay);
 
@@ -73,10 +72,35 @@ internal sealed unsafe class BaleCoreTitlePage : SafeHandleZeroOrMinusOneIsInval
     public Uri?[] Pictures(string[] keys) => Ask("pictures",
         JsonSerializer.SerializeToUtf8Bytes(new PagePictureKeys(keys), TitlePageJson.Default.PagePictureKeys), TitlePageJson.Default.UriArray)!;
 
-    /// <summary>The cards' original languages, whose names <see cref="TitlePageDrawOptions.LanguageNames"/> takes.</summary>
-    public string[] Languages() => Ask("languages", "{}"u8, TitlePageJson.Default.StringArray)!;
+    public TitlePageMore More() => Ask("more", "{}"u8, TitlePageJson.Default.TitlePageMore)!;
 
-    public TitlePageMoreRow[] More() => Ask("more", "{}"u8, TitlePageJson.Default.TitlePageMoreRowArray)!;
+    /// <summary>The rows of a selector; null when it can't open. A pick is one of them.</summary>
+    public PlaybackSelectorOption[]? Menu(PlaybackSelectorKind kind) => Ask("menu",
+        JsonSerializer.SerializeToUtf8Bytes(new TitlePageSelector(kind), TitlePageJson.Default.TitlePageSelector),
+        TitlePageJson.Default.PlaybackSelectorOptionArray);
+
+    /// <summary>The shown file of what Play plays, when that is an AV1 one.</summary>
+    public TitlePageFile? Av1File() => Ask("av1_file", "{}"u8, TitlePageJson.Default.TitlePageFile);
+
+    /// <summary>
+    /// The title with this id as the page has it, to start the player with; null when the start has to read it, which it also
+    /// has to after a return, until the page has read it again.
+    /// </summary>
+    public BaleCorePage? Title(string id)
+    {
+        var name = Encoding.UTF8.GetBytes(id);
+        fixed (byte* namePointer = name) return BaleCorePage.Own(bale_core_title_page_title(this, namePointer, (nuint)name.Length));
+    }
+
+    /// <summary>What a start of <paramref name="title"/> sends, by the viewer's picks and what Auto goes by.</summary>
+    public PlaybackLaunch Launch(BaleCorePage title)
+    {
+        byte* output = null;
+        nuint outputLength = 0;
+        var status = bale_core_title_page_launch(this, title, &output, &outputLength);
+        using var launch = Answer("start", status, output, outputLength);
+        return JsonSerializer.Deserialize(launch.Span, BaleCoreJson.Default.PlaybackLaunch)!;
+    }
 
     /// <summary>The whole text behind the synopsis the hero shows; null without one.</summary>
     public SynopsisReaderContent? Reader() => Ask("reader", "{}"u8, TitlePageJson.Default.SynopsisReaderContent);
@@ -133,6 +157,12 @@ internal sealed unsafe class BaleCoreTitlePage : SafeHandleZeroOrMinusOneIsInval
         byte** output, nuint* outputLength);
 
     [DllImport(Library, ExactSpelling = true)]
+    private static extern nint bale_core_title_page_title(BaleCoreTitlePage page, byte* id, nuint idLength);
+
+    [DllImport(Library, ExactSpelling = true)]
+    private static extern int bale_core_title_page_launch(BaleCoreTitlePage page, BaleCorePage title, byte** output, nuint* outputLength);
+
+    [DllImport(Library, ExactSpelling = true)]
     private static extern void bale_core_title_page_free(nint page);
 }
 
@@ -152,6 +182,9 @@ internal sealed unsafe class BaleCoreTitlePage : SafeHandleZeroOrMinusOneIsInval
 [JsonDerivedType(typeof(Info), "info")]
 [JsonDerivedType(typeof(Toggle), "toggle")]
 [JsonDerivedType(typeof(ToggleSeason), "toggle_season")]
+[JsonDerivedType(typeof(Viewer), "viewer")]
+[JsonDerivedType(typeof(Pick), "pick")]
+[JsonDerivedType(typeof(Saved), "saved")]
 [JsonDerivedType(typeof(CardFlags), "card_flags")]
 [JsonDerivedType(typeof(CardRestore), "card_restore")]
 [JsonDerivedType(typeof(CardWatched), "card_watched")]
@@ -209,6 +242,16 @@ public abstract record TitlePageEvent
     /// <summary>"Mark Season 2 Watched", for the shown season.</summary>
     public sealed record ToggleSeason : TitlePageEvent;
 
+    /// <summary>What Auto goes by is known, or is something else now.</summary>
+    /// <param name="Match">The <see cref="DisplayVersionMatch"/>.</param>
+    internal sealed record Viewer(JsonElement? Match, AutoTracks? Auto) : TitlePageEvent;
+
+    /// <summary>A row of the open selector, by what it stands for; none of the three is Auto.</summary>
+    internal sealed record Pick(PlaybackSelectorKind Kind, string? File = null, string? Edition = null, int? Track = null) : TitlePageEvent;
+
+    /// <summary>The player has saved a choice of these kinds for the page's movie or series.</summary>
+    public sealed record Saved(bool Audio, bool Subtitle) : TitlePageEvent;
+
     /// <summary>The card menu on an episode or another title: these are its flags now, before the server has answered.</summary>
     /// <param name="ClearProgress">It was marked watched or unwatched: either clears where it would resume.</param>
     public sealed record CardFlags(string Id, bool Watchlist, bool Favorite, bool Played, bool ClearProgress) : TitlePageEvent;
@@ -236,7 +279,7 @@ public abstract record TitlePageEvent
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "step")]
 [JsonDerivedType(typeof(Read), "read")]
 [JsonDerivedType(typeof(Write), "write")]
-[JsonDerivedType(typeof(Keep), "keep")]
+[JsonDerivedType(typeof(Save), "save")]
 [JsonDerivedType(typeof(State), "state")]
 [JsonDerivedType(typeof(Draw), "draw")]
 internal abstract record TitlePageStep
@@ -250,8 +293,9 @@ internal abstract record TitlePageStep
 
     internal sealed record Write(uint Ask, string Id, string Flag, bool On) : TitlePageStep;
 
-    /// <summary>The answer is in use, and the page's titles are these now.</summary>
-    internal sealed record Keep(string[] Titles) : TitlePageStep;
+    /// <summary>The choice of a track, for the movie or the series <paramref name="OwnerId"/>.</summary>
+    /// <param name="Body">What the server is sent; null takes the choice back.</param>
+    internal sealed record Save(uint Ask, string OwnerId, PlaybackSelectorKind Kind, JsonElement? Body) : TitlePageStep;
 
     /// <summary>The page's shape while it loads, or why it can't be shown.</summary>
     internal sealed record State(string? Loading = null, string? Error = null) : TitlePageStep;
@@ -261,18 +305,23 @@ internal abstract record TitlePageStep
 }
 
 /// <param name="Preferences">Null: no badges.</param>
-/// <param name="LanguageNames">As in <see cref="PageLandingOptions"/>.</param>
-/// <param name="Playback">See <see cref="TitlePageLook"/>, like <paramref name="SameClock"/>.</param>
-internal sealed record TitlePageDrawOptions(CardOverlayPreferencesDto? Preferences, double PosterWidth, double RasterScale,
-    IReadOnlyDictionary<string, string> LanguageNames, string Playback, bool SameClock);
-
-/// <summary><see cref="TitlePageLine"/> with the ids of its titles.</summary>
-internal sealed record TitlePageLineIds(string Title, string? Play, bool Transitioning);
+internal sealed record TitlePageDrawOptions(CardOverlayPreferencesDto? Preferences, double PosterWidth, double RasterScale);
 
 internal sealed record TitlePageCardName(string Row, string Item);
 
+internal sealed record TitlePageSelector(PlaybackSelectorKind Kind);
+
+/// <summary>A file of one of the page's titles.</summary>
+internal sealed record TitlePageFile(string Title, string? File);
+
 /// <summary>The facts of the read <c>art</c>.</summary>
 internal sealed record TitlePageArt(bool TitleArt, string EpisodeImages);
+
+/// <summary>What the page is about.</summary>
+/// <param name="Title">The shown title: an episode and a season give way to their series.</param>
+/// <param name="Owner">The movie or the series that the server keeps the choice of tracks for.</param>
+/// <param name="Play">The episode Play plays; null without one, and for a title that plays itself.</param>
+public sealed record TitlePageIds(string Title, string Owner, string? Play);
 
 /// <summary>What Play plays.</summary>
 /// <param name="EpisodeNumberEnd">The last episode of its file, which its own title doesn't say.</param>
@@ -284,31 +333,41 @@ public sealed record TitlePagePlay(string Id, long? EpisodeNumberEnd);
 public sealed record TitlePageCard(EpisodeCard? Episode = null, CastMember? Person = null, TrailerCard? Trailer = null,
     PageCard? Card = null, string? LibraryType = null);
 
-/// <summary>A row the page adds to "…".</summary>
+/// <summary>"…": the selectors that can open, then the rows of what the page itself does.</summary>
+/// <param name="DividerBefore">The first row below the divider: how many selectors there are.</param>
+public sealed record TitlePageMore(TitlePageMoreRow[] Rows, int DividerBefore);
+
+/// <param name="Selector">What the row opens, on <paramref name="Value"/> now; the others have an action.</param>
 /// <param name="Action">
 /// "show_series_info", "toggle_favorite", "toggle_watched", "toggle_season_watched", "go_to_season" or "go_to_series".
 /// </param>
 /// <param name="SeriesId">What the last two open, "go_to_season" with <paramref name="Season"/>.</param>
-public sealed record TitlePageMoreRow(string Action, string Label, string? SeriesId = null, long? Season = null);
+public sealed record TitlePageMoreRow(string Label, PlaybackSelectorKind? Selector = null, string? Value = null, string? Action = null,
+    string? SeriesId = null, long? Season = null);
 
 /// <summary>How far the page is, for the debug server.</summary>
 /// <param name="State">"loading", "loaded", "not-found" or "failed".</param>
 /// <param name="PlayLoading">The own title of the episode Play plays is still to come.</param>
-public sealed record TitlePageProgress(string State, bool SeasonsRead, bool PlayLoading);
+/// <param name="File">The file the viewer picked for what Play plays.</param>
+public sealed record TitlePageProgress(string State, bool SeasonsRead, bool PlayLoading, bool HasCast, string? File = null);
 
 // As BaleCoreJson, but what an event doesn't have is left out.
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower,
     UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, RespectRequiredConstructorParameters = true,
     DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 [JsonSerializable(typeof(TitlePageEvent))]
+[JsonSerializable(typeof(AutoTracks))]
 [JsonSerializable(typeof(TitlePageStep[]))]
 [JsonSerializable(typeof(TitlePageDrawOptions))]
-[JsonSerializable(typeof(TitlePageLineIds))]
+[JsonSerializable(typeof(TitlePageIds))]
 [JsonSerializable(typeof(TitlePageCardName))]
+[JsonSerializable(typeof(TitlePageSelector))]
+[JsonSerializable(typeof(TitlePageFile))]
 [JsonSerializable(typeof(TitlePageArt))]
 [JsonSerializable(typeof(TitlePagePlay))]
 [JsonSerializable(typeof(TitlePageCard))]
-[JsonSerializable(typeof(TitlePageMoreRow[]))]
+[JsonSerializable(typeof(TitlePageMore))]
+[JsonSerializable(typeof(PlaybackSelectorOption[]))]
 [JsonSerializable(typeof(TitlePageProgress))]
 [JsonSerializable(typeof(SynopsisReaderContent))]
 [JsonSerializable(typeof(PagePictureKeys))]

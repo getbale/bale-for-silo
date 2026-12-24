@@ -44,7 +44,6 @@ pub struct EngineRoute {
 #[derive(Deserialize)]
 pub struct DecideArgs {
     plan: PlaybackPlan,
-    versions: Option<Vec<FileVersion>>,
     route: EngineRoute,
     /// bale_gpu's console stage writes P010 (`ConsoleToneMapRuntime.SupportsP010`); without it the
     /// tone map and the downscale write NV12.
@@ -114,9 +113,9 @@ fn stage_output(args: &DecideArgs, depth: &Depth) -> (u8, &'static str) {
     (8, "SDR 8-bit display")
 }
 
-pub fn decide(args: &DecideArgs) -> EngineOutput {
+pub fn decide(args: &DecideArgs, versions: &[FileVersion]) -> EngineOutput {
     let route = &args.route;
-    let depth = delivered_depth(&args.plan, args.versions.as_deref(), route);
+    let depth = delivered_depth(&args.plan, versions, route);
     let (stage_output_depth, stage_reason) = stage_output(args, &depth);
     let mut decision = with_stage(
         decide_frames(args, &depth),
@@ -212,11 +211,7 @@ enum Depth {
     Unknown,
 }
 
-fn delivered_depth(
-    plan: &PlaybackPlan,
-    versions: Option<&[FileVersion]>,
-    route: &EngineRoute,
-) -> Depth {
+fn delivered_depth(plan: &PlaybackPlan, versions: &[FileVersion], route: &EngineRoute) -> Depth {
     let source = plan.source.as_ref();
     let recipe_video = normalize_codec(
         plan.effective_recipe
@@ -276,13 +271,13 @@ fn delivered_depth(
 /// The catalog's one video track of the file actually delivered (as `tone_map` joins it).
 fn version_track<'a>(
     plan: &PlaybackPlan,
-    versions: Option<&'a [FileVersion]>,
+    versions: &'a [FileVersion],
 ) -> Option<&'a crate::models::VideoTrack> {
     let file_id = plan.effective_media_file_id.as_deref().or(plan
         .source
         .as_ref()
         .and_then(|s| s.media_file_id.as_deref()))?;
-    let version = versions?
+    let version = versions
         .iter()
         .find(|v| v.file_id.as_deref() == Some(file_id))?;
     match version.video_tracks.as_deref() {
@@ -346,10 +341,14 @@ mod tests {
         }
     }
 
+    /// Without the title's files.
+    fn decide(args: &DecideArgs) -> EngineOutput {
+        super::decide(args, &[])
+    }
+
     fn run(plan: PlaybackPlan, route: EngineRoute, stage_p010: bool) -> EngineOutput {
         decide(&DecideArgs {
             plan,
-            versions: None,
             route,
             stage_p010,
             stage_nv12_dithered: false,
@@ -363,7 +362,6 @@ mod tests {
         DecideArgs {
             plan,
             route,
-            versions: None,
             stage_p010: true,
             stage_nv12_dithered: false,
             rav1g_downscale: false,
@@ -611,25 +609,16 @@ mod tests {
     #[test]
     fn missing_depth_falls_back_to_the_catalog_then_hdr_then_unknown() {
         let mut p = plan("original_http", "hevc", None);
-        let versions = vec![FileVersion {
+        let version = FileVersion {
             file_id: Some("f1".into()),
             video_tracks: Some(vec![VideoTrack {
                 pixel_format: Some("yuv420p10le".into()),
                 ..Default::default()
             }]),
             ..Default::default()
-        }];
-        let out = decide(&DecideArgs {
-            plan: p.clone(),
-            versions: Some(versions),
-            route: route("hevc"),
-            stage_p010: true,
-            stage_nv12_dithered: false,
-            rav1g_downscale: false,
-            display_bits_per_pixel: Some(30),
-            ceiling: Ceiling::Display,
-        });
-        assert_eq!(out.target, "rgb10");
+        };
+        let args = display_args(p.clone(), route("hevc"), Some(30));
+        assert_eq!(super::decide(&args, &[version]).target, "rgb10");
         let out = run(p.clone(), route("hevc"), true);
         assert_eq!((out.target, out.frames), ("bgra", "unknown"));
         // HDR10 passthrough on an HDR display: never worse than bgra.

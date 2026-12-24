@@ -117,7 +117,7 @@ public sealed class RustPortCardOverlayDifferentialTests
         string?[] hdrs = [null, "", "HDR10", "DV", "DV HDR10", "HDR10+", "HLG"];
         string?[] audios = [null, "", "ATMOS", "DTS-HD MA", "AAC"];
         string?[] statuses = [null, "", "Returning", "returning series", "continuing", "in_production", "Ended", "canceled", "Cancelled", "upcoming", "planned", "Other"];
-        string?[] langs = [null, "", "en", "fr", "ja", "xx-invalid"];
+        string?[] langs = [null, "", "en", "fr", "ja", "xx-invalid", "pt-BR", "zh-Hant-TW", "es-419", "fil", "english", "und"];
 
         for (int i = 0; i < 400; i++)
         {

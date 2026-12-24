@@ -94,7 +94,7 @@ internal static partial class PlaybackFormatting
     }
 
     /// <summary>"23.976", "24000/1001" or "29.97 fps"; null when unreadable.</summary>
-    private static double? FrameRate(string? value)
+    internal static double? FrameRate(string? value)
     {
         var text = NonEmpty(value)?.Split(' ')[0];
         if (text is null) return null;

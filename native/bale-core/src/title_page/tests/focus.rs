@@ -68,34 +68,20 @@ fn the_heros_scores_are_the_episodes_own_and_the_credit_is_the_series() {
     page.answer("episode 1.4");
     assert_eq!((page.drew.as_str(), page.scores().as_str()), ("top", "1.4"));
     assert_eq!(page.screen["hero"]["credit"], credit);
-    assert_eq!(
-        page.steps,
-        [json!({ "step": "keep", "titles": ["s", "1.4"] })]
-    );
 }
 
 #[test]
 fn the_own_title_of_the_episode_play_plays_is_read_when_that_changes() {
     let mut page = series(&[4]);
-    let transitioning = |page: &mut Driven| page.ask("line", json!({}))["transitioning"] == true;
-    assert!(!transitioning(&mut page));
     page.on_episode("1.3");
     assert_eq!(page.asked(), names(&["episode 1.3"]));
-    assert!(transitioning(&mut page));
     page.on_episode("1.4");
     assert_eq!(page.asked(), names(&["episode 1.3", "episode 1.4"]));
     // An answer for the one before says nothing about this one.
     page.answer("episode 1.3");
     assert_eq!((page.drew.as_str(), page.steps.len()), ("", 0));
     page.answer("episode 1.4");
-    assert!(!transitioning(&mut page));
-
-    // The details line doesn't wait for one that can't be read.
-    page.server.refuse("title 1.1");
-    page.on_episode("1.1");
-    page.answer("episode 1.1");
     assert_eq!(page.drew, "top");
-    assert!(!transitioning(&mut page));
 }
 
 #[test]
@@ -158,23 +144,27 @@ fn no_answer_takes_focus_from_its_card() {
 #[test]
 fn a_button_that_is_gone_gives_focus_to_play() {
     let mut server = Server::series(&[]);
-    let started = json!({ "position_seconds": 600, "duration_seconds": 3600 });
+    let started = json!({ "position_seconds": 600, "duration_seconds": 3600, "last_file_id": "1" });
+    // The other edition has another clock: there is nothing to start over.
+    let files = json!([{ "file_id": "1" }, { "file_id": "2", "edition_key": "extended" }]);
     server.put(
         "title m",
-        json!({ "content_id": "m", "type": "movie", "user_data": started }),
+        json!({ "content_id": "m", "type": "movie", "user_data": started, "versions": files }),
     );
     let mut page = Driven::opened(server, "m", "movie");
-    let mut options = driven::options();
     for question in ["draw", "top"] {
         page.on_button("restart");
-        let mut focus = |same_clock: bool| {
-            options["same_clock"] = json!(same_clock);
-            page.ask(question, options.clone())["focus"].take()
+        // Not drawn by the view, which would tell its focus.
+        let mut focus = |file: &str| {
+            let pick = json!({ "event": "pick", "kind": "version", "file": file }).to_string();
+            page.page.step(pick.as_bytes(), None).unwrap();
+            page.ask(question, driven::options())["focus"].take()
         };
-        assert_eq!(focus(true), Value::Null);
-        assert_eq!(focus(false), json!({ "action": 0 }));
+        assert_eq!(focus("1"), Value::Null);
+        assert_eq!(focus("2"), json!({ "action": 0 }));
         // Play has it now, though the view hasn't told so yet; also when the button is there again.
-        assert_eq!(focus(false), Value::Null);
-        assert_eq!(focus(true), Value::Null);
+        assert_eq!(focus("2"), Value::Null);
+        assert_eq!(focus("1"), Value::Null);
+        page.draw_again();
     }
 }

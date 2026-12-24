@@ -1,5 +1,5 @@
-//! A version's label text (`PlaybackFormatting.VersionCompactLabel`, `VersionShortLabel` and `VersionDetailLabel` in
-//! src/Bale.Core/Detail; TvPlaybackFormatting.kt) and its quality, "4K" (`DetailsLine.Landing`).
+//! A version's label text (TvPlaybackFormatting.kt versionCompactLabel, versionShortLabel and versionDetailLabel) and its
+//! quality, "4K" (`DetailsLine.Landing` in C#).
 
 use serde::{Deserialize, Serialize};
 
@@ -7,23 +7,6 @@ use super::track_labels::{compact_layout, normalized_audio_codec, resolved_audio
 use super::{hdr_format_indicates_dolby_vision, is_dolby_vision, resolution_rank};
 use crate::dotnet::{is_blank, lower, non_empty, upper};
 use crate::models::FileVersion;
-
-#[derive(Debug, PartialEq, Serialize)]
-pub struct VersionLabels {
-    pub compact: String,
-    pub short: String,
-    pub detail: String,
-    pub quality: Option<&'static str>,
-}
-
-pub fn version_labels(version: &FileVersion) -> VersionLabels {
-    VersionLabels {
-        compact: compact_label(version),
-        short: short_label(version),
-        detail: detail_label(version),
-        quality: quality(version),
-    }
-}
 
 /// Only resolution and dynamic range appear in the quiet readout, never codecs.
 pub fn compact_label(version: &FileVersion) -> String {
@@ -111,7 +94,7 @@ fn card_parts(resolution: Option<&str>, audio_channels: Option<&str>) -> Landing
 }
 
 /// `string.Join(" · ", tokens)` without the missing and blank ones.
-pub(super) fn join_tokens(tokens: impl IntoIterator<Item = Option<String>>) -> String {
+pub(crate) fn join_tokens(tokens: impl IntoIterator<Item = Option<String>>) -> String {
     let known: Vec<String> = tokens
         .into_iter()
         .flatten()
@@ -207,50 +190,95 @@ mod tests {
     use serde_json::{Value, json};
 
     use super::*;
+    use crate::formatting::test_files::file;
 
-    fn labels(version: Value) -> VersionLabels {
-        version_labels(&serde_json::from_value(version).unwrap())
+    /// The compact, the short and the detail label, and the quality.
+    fn labels(version: Value) -> ([String; 3], Option<&'static str>) {
+        let file = file(version);
+        let labels = [
+            compact_label(&file),
+            short_label(&file),
+            detail_label(&file),
+        ];
+        (labels, quality(&file))
+    }
+
+    fn compact(version: Value) -> String {
+        compact_label(&file(version))
+    }
+
+    #[test]
+    fn compact_version_uses_display_resolution() {
+        for (resolution, expected) in [
+            (Some("8K"), "8K"),
+            (Some("4320p"), "8K"),
+            (Some("2160p"), "4K"),
+            (Some("4k"), "4K"),
+            (Some("UHD"), "4K"),
+            (Some("1080p"), "1080P"),
+            (Some("720p"), "720P"),
+            (None, "Auto"),
+            (Some("  "), "Auto"),
+        ] {
+            assert_eq!(compact(json!({ "resolution": resolution })), expected);
+        }
+    }
+
+    #[test]
+    fn compact_version_keeps_resolution_and_dynamic_range_only() {
+        let mut file = json!({ "resolution": "2160p", "codec_video": "hevc", "codec_audio": "truehd", "hdr": true });
+        assert_eq!(compact(file.clone()), "4K · HDR");
+        file["video_tracks"] =
+            json!([{ "codec": "hevc", "dolby_vision": "Profile 8", "dv_profile": 8 }]);
+        assert_eq!(compact(file), "4K · DV");
+    }
+
+    #[test]
+    fn compact_version_uses_available_track_dimensions_and_range() {
+        for (range, expected) in [
+            ("HDR10", "1080P · HDR"),
+            ("Dolby Vision", "1080P · DV"),
+            ("SDR", "1080P"),
+        ] {
+            let track = json!({ "height": 1080, "video_range_type": range });
+            assert_eq!(compact(json!({ "video_tracks": [track] })), expected);
+        }
     }
 
     #[test]
     fn a_full_version_fills_every_label() {
-        let labels = labels(
+        let (labels, quality) = labels(
             json!({ "resolution": "2160p", "codec_video": "hevc", "container": "mkv",
             "file_size": 12_345_678_901i64, "codec_audio": "aac", "effective_audio_track_index": 1,
             "video_tracks": [{ "height": 1600, "video_range_type": "HDR10" }],
             "audio_tracks": [{ "codec": "aac" }, { "codec": "truehd" }] }),
         );
-        assert_eq!(labels.compact, "4K · HDR");
-        assert_eq!(labels.short, "4K · HEVC · HDR · TrueHD");
-        assert_eq!(labels.detail, "HEVC · MKV · 12.35 GB");
+        assert_eq!(
+            labels,
+            [
+                "4K · HDR",
+                "4K · HEVC · HDR · TrueHD",
+                "HEVC · MKV · 12.35 GB"
+            ]
+        );
         // A widescreen 4K picture has fewer than 2160 lines; the label says what it is.
-        assert_eq!(labels.quality, Some("4K"));
+        assert_eq!(quality, Some("4K"));
     }
 
     #[test]
     fn an_unknown_version_is_auto() {
-        let empty = labels(json!({ "resolution": " ", "file_size": 0 }));
-        assert_eq!(
-            (empty.compact.as_str(), empty.short.as_str()),
-            ("Auto", "Auto")
-        );
-        assert_eq!((empty.detail.as_str(), empty.quality), ("", None));
-        let odd = labels(
+        let (empty, quality) = labels(json!({ "resolution": " ", "file_size": 0 }));
+        assert_eq!(empty, ["Auto", "Auto", ""]);
+        assert_eq!(quality, None);
+        let (odd, _) = labels(
             json!({ "resolution": "576i", "video_tracks": [{ "codec": " " }, { "codec": "vp9" }],
             "codec_audio": "opus", "file_size": 1_200_000 }),
         );
-        assert_eq!(
-            (odd.compact.as_str(), odd.short.as_str()),
-            ("576I", "576I · VP9 · OPUS")
-        );
-        assert_eq!(odd.detail, "1.2 MB");
-        let height = labels(
+        assert_eq!(odd, ["576I", "576I · VP9 · OPUS", "1.2 MB"]);
+        let ([compact, ..], quality) = labels(
             json!({ "video_tracks": [{ "height": 0 }, { "height": 800, "dv_profile": 5 }] }),
         );
-        assert_eq!(
-            (height.compact.as_str(), height.quality),
-            ("800P · DV", Some("HD"))
-        );
+        assert_eq!((compact.as_str(), quality), ("800P · DV", Some("HD")));
     }
 
     #[test]
