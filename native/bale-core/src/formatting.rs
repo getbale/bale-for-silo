@@ -300,7 +300,8 @@ pub fn edition_label(raw: Option<&str>, key: Option<&str>) -> Option<String> {
     Some(words.join(" "))
 }
 
-fn edition_key(key: Option<&str>) -> String {
+/// "" is the unnamed edition.
+pub(crate) fn edition_key(key: Option<&str>) -> String {
     key.map(str::trim).unwrap_or_default().to_string()
 }
 

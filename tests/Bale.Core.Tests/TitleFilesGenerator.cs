@@ -80,7 +80,7 @@ internal sealed class TitleFilesGenerator(Random random)
         Put(file, "effective_audio_track_index", Pick(new long?[] { null, null, -1, 0, 1, 2, 9, long.MaxValue }));
         Put(file, "edition_key", Pick(EditionKeys));
         Put(file, "edition_raw", Pick(new[] { null, "", "Extended Cut", "IMAX" }));
-        Put(file, "presentation_kind", Pick(new[] { null, "single", "multipart" }));
+        Put(file, "presentation_kind", Pick(new[] { null, "single", "multipart_movie", "multipart_movie", "split_episode" }));
         Put(file, "presentation_group_key", Pick(new[] { null, null, "", "a", "b" }));
         Put(file, "presentation_part_index", Pick(new long?[] { null, null, 0, 1, 2 }));
         Put(file, "presentation_part_total", Pick(new long?[] { null, null, 1, 2 }));

@@ -209,9 +209,9 @@ fn signature_score(track: &VersionSubtitleTrack, signature: &SubtitleTrackSignat
 /// `index` is a pick on `previous`; only the files' ids and subtitle tracks are read.
 #[derive(Deserialize)]
 pub struct VersionPickArgs {
-    index: i32,
-    previous: Option<FileVersion>,
-    next: Option<FileVersion>,
+    pub index: i32,
+    pub previous: Option<FileVersion>,
+    pub next: Option<FileVersion>,
 }
 
 /// DetailPlaybackFormatting.swift subtitleIndexAfterVersionPick (Apple 417508d9; owner, 2026-11-18, a deliberate
@@ -223,23 +223,26 @@ pub struct VersionPickArgs {
 /// resolveDesiredSubtitleV3 does; Apple ignores the format); with none, Auto. A track tagged "und" or untagged identifies no track. Every stored
 /// Bale pick is the viewer's own (Auto is never seeded with an index), so Apple's reseed-from-preference branch for
 /// unpicked seeds has no counterpart here.
-pub fn subtitle_index_after_version_pick(args: &VersionPickArgs) -> Option<i32> {
-    let file_id = |version: &Option<FileVersion>| version.as_ref().and_then(|v| v.file_id.clone());
-    if args.index < 0 || file_id(&args.previous) == file_id(&args.next) {
-        return Some(args.index);
+pub fn subtitle_index_after_version_pick(
+    index: i32,
+    previous: Option<&FileVersion>,
+    next: Option<&FileVersion>,
+) -> Option<i32> {
+    let file_id = |version: Option<&FileVersion>| version.and_then(|v| v.file_id.clone());
+    if index < 0 || file_id(previous) == file_id(next) {
+        return Some(index);
     }
-    let before = subtitle_tracks(&args.previous);
+    let before = subtitle_tracks(previous);
     let ordinal = combined_subtitle_selection_indexes(before)
         .iter()
-        .position(|&index| index == args.index)?;
-    let tracks = subtitle_tracks(&args.next);
+        .position(|&combined| combined == index)?;
+    let tracks = subtitle_tracks(next);
     let carried = carried_track(&before[ordinal], tracks)?;
     Some(combined_subtitle_selection_indexes(tracks)[carried])
 }
 
-fn subtitle_tracks(version: &Option<FileVersion>) -> &[VersionSubtitleTrack] {
+fn subtitle_tracks(version: Option<&FileVersion>) -> &[VersionSubtitleTrack] {
     version
-        .as_ref()
         .and_then(|version| version.subtitle_tracks.as_deref())
         .unwrap_or_default()
 }
@@ -437,13 +440,11 @@ mod tests {
     }
 
     fn carry(index: i32, previous: Value, next: Value) -> Option<i32> {
-        let version = |id: &str, tracks: Value| json!({ "file_id": id, "subtitle_tracks": tracks });
-        subtitle_index_after_version_pick(
-            &serde_json::from_value(
-                json!({ "index": index, "previous": version("a", previous), "next": version("b", next) }),
-            )
-            .unwrap(),
-        )
+        let version = |id: &str, tracks: Value| -> FileVersion {
+            serde_json::from_value(json!({ "file_id": id, "subtitle_tracks": tracks })).unwrap()
+        };
+        let (previous, next) = (version("a", previous), version("b", next));
+        subtitle_index_after_version_pick(index, Some(&previous), Some(&next))
     }
 
     #[test]

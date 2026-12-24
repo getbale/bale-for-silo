@@ -12,6 +12,8 @@ use std::marker::PhantomData;
 use serde::de::{Deserializer, Error, IgnoredAny, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Serialize, Serializer};
 
+use crate::models::SubtitleTrackSignature;
+
 /// A type that can say what each kind of JSON value means to it; everything it doesn't take is absent.
 pub trait Wire: Sized {
     /// A value of a kind it doesn't take.
@@ -402,7 +404,7 @@ wire_object! {
         effective_subtitle_language = "effective_subtitle_language": String,
         effective_subtitle_mode = "effective_subtitle_mode": String,
         effective_show_forced_subtitles = "effective_show_forced_subtitles": bool,
-        effective_subtitle_track_signature = "effective_subtitle_track_signature": SubtitleSignature,
+        effective_subtitle_track_signature = "effective_subtitle_track_signature": SubtitleTrackSignature,
     }
 }
 
@@ -544,10 +546,8 @@ wire_object! {
     }
 }
 
-wire_object! {
-    /// `WatchSubtitleSignature`, which C# gets as it came.
-    #[derive(Clone, Serialize)]
-    SubtitleSignature {
+wire_fields! {
+    SubtitleTrackSignature {
         source = "source": String,
         language = "language": String,
         codec = "codec": String,

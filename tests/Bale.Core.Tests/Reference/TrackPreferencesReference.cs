@@ -41,7 +41,7 @@ internal static partial class ReferencePlaybackTrackChoices
         if (selectionIndex == -1) return SubtitleOff();
 
         var tracks = version.SubtitleTracks!;
-        var ordinal = Bale.Core.Detail.PlaybackFormatting.CombinedSubtitleSelectionIndexes(tracks).IndexOf(selectionIndex);
+        var ordinal = DetailLabels.PlaybackFormatting.CombinedSubtitleSelectionIndexes(tracks).IndexOf(selectionIndex);
         var track = tracks[ordinal];
         return new SubtitlePreferenceUpdate
         {
@@ -85,8 +85,8 @@ internal static partial class ReferencePlaybackTrackChoices
 
     private static bool MatchesAudioSignature(AudioTrack track, AudioTrackSignature signature)
     {
-        var language = Bale.Core.Detail.PlaybackFormatting.SubtitleLanguageKey(track.Language);
-        if (language != Bale.Core.Detail.PlaybackFormatting.SubtitleLanguageKey(signature.Language)) return false;
+        var language = DetailLabels.PlaybackFormatting.SubtitleLanguageKey(track.Language);
+        if (language != DetailLabels.PlaybackFormatting.SubtitleLanguageKey(signature.Language)) return false;
         var hasOtherFields = signature.Title is not null || signature.EmbeddedTitle is not null
             || signature.Codec is not null || signature.Layout is not null || signature.Channels is not null;
         if (!hasOtherFields && (language is null || signature.Language is null)) return false;
@@ -108,7 +108,7 @@ internal static partial class ReferencePlaybackTrackChoices
     private static string? ComparableLanguageTag(string? value)
     {
         var tag = Clean(value)?.ToLowerInvariant().Replace('_', '-');
-        if (tag is null || Bale.Core.Detail.PlaybackFormatting.SubtitleLanguageKey(tag.Split('-')[0]) is not { } primary) return null;
+        if (tag is null || DetailLabels.PlaybackFormatting.SubtitleLanguageKey(tag.Split('-')[0]) is not { } primary) return null;
         var separator = tag.IndexOf('-');
         return separator < 0 ? primary : primary + tag[separator..];
     }
@@ -212,7 +212,7 @@ internal sealed class ReferencePlayerTrackPreferences
         var tracks = version.SubtitleTracks ?? [];
         var ordinal = PlayingSubtitleOrdinal(plan, tracks);
         return ordinal < 0 ? null : new(owner,
-            Subtitle: ReferencePlaybackTrackChoices.Subtitle(version, Bale.Core.Detail.PlaybackFormatting.CombinedSubtitleSelectionIndexes(tracks)[ordinal]));
+            Subtitle: ReferencePlaybackTrackChoices.Subtitle(version, DetailLabels.PlaybackFormatting.CombinedSubtitleSelectionIndexes(tracks)[ordinal]));
     }
 
     public static string? OwnerId(ItemDetail detail)
@@ -252,7 +252,7 @@ internal sealed class ReferencePlayerTrackPreferences
         if (position >= externals.Count) return -1;
         var ordinal = externals[(int)position];
         var track = tracks[ordinal];
-        return Bale.Core.Detail.PlaybackFormatting.SubtitleLanguageKey(track.Language) == Bale.Core.Detail.PlaybackFormatting.SubtitleLanguageKey(entry.Language)
+        return DetailLabels.PlaybackFormatting.SubtitleLanguageKey(track.Language) == DetailLabels.PlaybackFormatting.SubtitleLanguageKey(entry.Language)
             && string.Equals(track.Codec?.Trim(), entry.Codec?.Trim(), StringComparison.OrdinalIgnoreCase) ? ordinal : -1;
     }
 

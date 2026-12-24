@@ -18,10 +18,9 @@ use super::metadata::{facts, raw_ratings, source_tokens};
 use super::ratings::DisplayRating;
 use super::wire::{
     self, CatalogItemDetail, CatalogItemOverlay, CatalogItemUserState, CatalogRating,
-    SubtitleSignature,
 };
 use crate::dotnet::{contains_ignore_case, is_blank, non_empty};
-use crate::models::{FileVersion, PlaybackVariant};
+use crate::models::{FileVersion, PlaybackVariant, SubtitleTrackSignature};
 
 use credits::{CastMember, DetailFact};
 use files::Files;
@@ -77,7 +76,7 @@ pub struct Title {
     pub effective_subtitle_language: Option<String>,
     pub effective_subtitle_mode: Option<String>,
     pub effective_show_forced_subtitles: Option<bool>,
-    pub effective_subtitle_track_signature: Option<SubtitleSignature>,
+    pub effective_subtitle_track_signature: Option<SubtitleTrackSignature>,
     pub trailers: Vec<Trailer>,
     pub details: Vec<DetailFact>,
     #[serde(skip)]

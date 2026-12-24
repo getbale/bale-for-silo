@@ -15,7 +15,7 @@ use crate::language::{display_name, subtitle_language_key};
 use crate::models::{AudioTrack, FileVersion, VersionSubtitleTrack};
 use crate::track_preferences::combined_subtitle_selection_indexes;
 
-#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SelectorKind {
     Version,
@@ -84,8 +84,8 @@ impl SelectorOption {
 /// A menu's rows and whether the page offers it.
 #[derive(Serialize)]
 pub struct SelectorMenu {
-    interactive: bool,
-    options: Vec<SelectorOption>,
+    pub interactive: bool,
+    pub options: Vec<SelectorOption>,
 }
 
 pub fn selector_menu(kind: SelectorKind, choice: &MenuChoice) -> SelectorMenu {
@@ -106,11 +106,11 @@ pub fn selector_menu(kind: SelectorKind, choice: &MenuChoice) -> SelectorMenu {
 /// Which selectors can open, and the current edition's name.
 #[derive(Debug, Default, PartialEq, Serialize)]
 pub struct SelectorStates {
-    version: bool,
-    audio: bool,
-    subtitles: bool,
-    edition: bool,
-    edition_label: Option<String>,
+    pub version: bool,
+    pub audio: bool,
+    pub subtitles: bool,
+    pub edition: bool,
+    pub edition_label: Option<String>,
 }
 
 pub fn selector_states(choice: &VersionChoice) -> SelectorStates {

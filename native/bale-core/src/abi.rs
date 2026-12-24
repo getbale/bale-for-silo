@@ -279,7 +279,11 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
             name,
             input,
             |a: formatting::auto_subtitle::VersionPickArgs| {
-                formatting::auto_subtitle::subtitle_index_after_version_pick(&a)
+                formatting::auto_subtitle::subtitle_index_after_version_pick(
+                    a.index,
+                    a.previous.as_ref(),
+                    a.next.as_ref(),
+                )
             },
         ),
         "formatting.selector_menu" => {
@@ -411,6 +415,11 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
         "language.names" => with_json(name, input, |tags: Vec<String>| {
             let names = |tag: &String| [language::display_name(Some(tag)), language::tag_name(tag)];
             tags.iter().map(names).collect::<Vec<_>>()
+        }),
+        // Test hook: a walk through title_choice.rs, to compare with the C# rules.
+        #[cfg(feature = "debug-probes")]
+        "title_choice.walk" => with_json(name, input, |walk: crate::title_choice::walk::Walk| {
+            Checked::from(crate::title_choice::walk::walk(walk))
         }),
         // Debug only (bale-debug.sh media-fault): memory-only media faults and the recovery counters.
         #[cfg(feature = "debug-probes")]

@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use super::auto_subtitle::{AutoContext, auto_subtitle_ordinal};
 use super::track_labels::{audio_value_label, resolved_audio_ordinal, subtitle_value_label};
-use super::version_labels::{compact_label, quality};
+use super::version_labels::{compact_label, join_tokens, quality};
 use super::{SelectArgs, VersionChoice};
 use crate::dotnet::is_blank;
 use crate::models::{FileVersion, SubtitleTrackSignature};
@@ -62,14 +62,28 @@ impl SummaryArgs {
     }
 }
 
-#[derive(Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Summary {
-    version: String,
-    audio: String,
-    subtitles: String,
+    pub version: String,
+    pub audio: String,
+    pub subtitles: String,
     editorial_audio: Option<String>,
     editorial_subtitles: Option<String>,
     editorial_quality: Option<&'static str>,
+}
+
+impl Summary {
+    /// The line under a hero's title block (ui-spec B.1): "English 5.1 · Subtitles off · 4K". A part that isn't known is
+    /// left out, and codec names never appear here.
+    pub fn details_line(&self) -> String {
+        let subtitles = self.editorial_subtitles.as_deref();
+        let subtitles = subtitles.filter(|language| !is_blank(Some(language)));
+        join_tokens([
+            self.editorial_audio.clone(),
+            subtitles.map(|language| format!("Subtitles {language}")),
+            self.editorial_quality.map(str::to_owned),
+        ])
+    }
 }
 
 /// `None` without a version: the page shows a skeleton.

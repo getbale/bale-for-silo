@@ -3,7 +3,6 @@ using System.Globalization;
 using System.Text.RegularExpressions;
 using Bale.Core.Api.Models;
 using Bale.Core.Detail;
-using Current = Bale.Core.Detail.PlaybackFormatting;
 
 namespace Bale.Core.Tests.Reference.DetailLabels;
 
@@ -14,7 +13,7 @@ internal static partial class PlaybackFormatting
     /// The file a detail page shows and Play starts (DetailVersionSelector.kt): an explicit Version pick,
     /// else Auto inside the current edition (the Edition pick, else the last-played edition, else the
     /// preferred cut by name whose Auto file compares best). History picks only the edition, except a later part of an item in
-    /// progress. Plain Auto applies <see cref="DisplayVersionMatch.Current"/> (Bale's display
+    /// progress. Plain Auto applies <see cref="ReferenceDisplay.Match"/> (Bale's display
     /// resolution matching) inside the edition.
     /// </summary>
     internal static FileVersion? SelectDisplayVersion(ItemDetail detail, PlaybackSelection selection, string? preferredQuality = null) =>
@@ -22,20 +21,19 @@ internal static partial class PlaybackFormatting
 
     internal static FileVersion? SelectDisplayVersion(ItemDetail detail, string? selectedFileId, string? editionId,
         string? preferredQuality = null) =>
-        SelectVersion(detail.Versions, DisplayVersionMatch.Current, selectedFileId, detail.LastFileId, preferredQuality,
+        SelectVersion(detail.Versions, ReferenceDisplay.Match, selectedFileId, detail.LastFileId, preferredQuality,
             detail.PlaybackVariants, editionId, detail.LastEditionKey, detail.PlaybackPositionSeconds > 0);
 
     /// <summary>Versions without a detail: editions come from the files' edition keys alone.</summary>
     internal static FileVersion? SelectDisplayVersion(IReadOnlyList<FileVersion> versions,
         string? selectedFileId = null, string? lastFileId = null, string? preferredQuality = null) =>
-        SelectVersion(versions, DisplayVersionMatch.Current, selectedFileId, lastFileId, preferredQuality);
+        SelectVersion(versions, ReferenceDisplay.Match, selectedFileId, lastFileId, preferredQuality);
 
-    // Version choice was already Rust before slice 26 (slice 6); both sides share it.
     internal static FileVersion? SelectVersion(IReadOnlyList<FileVersion> versions, DisplayVersionMatch? match,
         string? selectedFileId = null, string? lastFileId = null, string? preferredQuality = null,
         IReadOnlyList<PlaybackVariant>? variants = null, string? editionId = null, string? lastEditionKey = null,
         bool inProgress = false) =>
-        Current.SelectVersion(versions, match, selectedFileId, lastFileId, preferredQuality, variants, editionId, lastEditionKey, inProgress);
+        VersionChoice.Select(versions, match, selectedFileId, lastFileId, preferredQuality, variants, editionId, lastEditionKey, inProgress);
 
     /// <summary>Only resolution and dynamic range appear in the quiet readout, never codecs.</summary>
     internal static string VersionCompactLabel(FileVersion? version)
