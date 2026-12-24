@@ -48,7 +48,7 @@ Layout and look are not listed here: `docs/ui/ui-spec.md` is their source.
   Play in Bale and Apple TV.
 - **Series years on cards** followed Apple TV, not Android's single year (owner, 2026-11-18; Apple `9718f17b`,
   `CardYears.swift`): "2019 – 2023" once ended or cancelled, "2021 – Present" while returning, else one year. No page
-  draws them since the Rust pages, whose cards have no caption. Detail and the hero keep one year, as on Apple TV.
+  draws them since the Rust pages, whose cards show only the title. Detail and the hero keep one year, as on Apple TV.
 - **Track picks across a Version or Edition change** follow Apple TV, not Android's onVersionSelected, which
   clears both (owner, 2026-11-18; Apple `417508d9`, `TVItemDetailView.swift`, `DetailPlaybackFormatting.swift`):
   a subtitle pick moves to the new file's track with the same language, forced and SDH flags (same full tag
