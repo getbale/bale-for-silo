@@ -319,7 +319,8 @@ Pure decision logic in `src/Bale.Core`, in slices. Each slice:
    the stream's own demand retry (four requests in all). Rust now does the same (`http::retry_delay`,
    `call_with_retry`, error `Busy` = 9 mapped to a 503 HttpRequestException) for block fetches, the
    open probe, the sequential reopen and the progressive open; a range stream's `close` cuts a retry
-   wait short. The User-Agent is still the one Kiota's library sent (`SiloRequestHeaders.UserAgent`).
+   wait short. Since 2026-12-24 the User-Agent names Bale, its version and the console to the user's own server
+   (`SiloRequestHeaders.UserAgent`), and only "Bale" anywhere else.
    Deliberately not copied: Accept-Encoding, since Silo serves media identity-encoded whatever the
    request asks (`apiv2/encoding.go`) and the Rust agent decodes nothing; and a C# quirk where a retry
    repeats the Silo identity headers (`X-Silo-Client: Bale, Bale`), because the retry passes through

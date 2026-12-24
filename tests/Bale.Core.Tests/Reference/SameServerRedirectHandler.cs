@@ -15,7 +15,7 @@ internal sealed class SameServerRedirectHandler(HttpMessageHandler transport) : 
     /// <summary>An allow list, so a private header added later stays private.</summary>
     private static readonly HashSet<string> PublicHeaders = new(StringComparer.OrdinalIgnoreCase)
     {
-        "Accept", "Accept-Encoding", "Accept-Language", "Cache-Control", "If-Range", "Pragma", "Range", "User-Agent",
+        "Accept", "Accept-Encoding", "Accept-Language", "Cache-Control", "If-Range", "Pragma", "Range",
     };
 
     /// <summary>The same scheme, host and port, or the default-port https of a default-port http address.</summary>

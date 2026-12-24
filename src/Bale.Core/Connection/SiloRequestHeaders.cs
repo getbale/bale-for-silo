@@ -7,10 +7,26 @@ namespace Bale.Core.Connection;
 internal static class SiloRequestHeaders
 {
     /// <summary>
-    /// What the library of the generated client called itself (Kiota's UserAgentHandler) when the app sent its requests with
-    /// it. It stays the same without that library: servers have seen Bale under this name.
+    /// The app, its version, the console and how the build got there ("Bale/0.2.9032 (Xbox One S; sideload)"), for the
+    /// user's own server, which shows it in its activity log and playback sessions. A request that leaves the server names
+    /// only the product (<c>api.rs</c>, <c>http.rs</c>), and so do pictures and the probes of a server nobody chose yet. The
+    /// console's own name isn't in it: people put their names there.
     /// </summary>
-    public const string UserAgent = "kiota-dotnet/2.1.2";
+    public static string UserAgent(ClientIdentity identity)
+    {
+        var product = Token(identity.ClientName) is { Length: > 0 } name ? name : "Bale";
+        if (Token(identity.ClientVersion) is { Length: > 0 } version) product += "/" + version;
+        var about = new[] { identity.DeviceModel ?? identity.Platform, identity.ClientChannel }.Select(Comment).Where(part => part.Length > 0);
+        return string.Join("; ", about) is { Length: > 0 } comment ? $"{product} ({comment})" : product;
+    }
+
+    /// <summary>The characters of a product name or version that HTTP allows there.</summary>
+    private static string Token(string? value) =>
+        string.Concat((value ?? string.Empty).Where(letter => char.IsAsciiLetterOrDigit(letter) || letter is '.' or '-' or '_' or '+'));
+
+    /// <summary>Plain text for the part in brackets, without the characters that would end it.</summary>
+    private static string Comment(string? value) =>
+        string.Concat((value ?? string.Empty).Where(letter => letter is >= ' ' and <= '~' and not ('(' or ')' or '\\' or ';'))).Trim();
 
     /// <summary>All of them, in the order the generated client sent them.</summary>
     /// <param name="credentials">Null for a request without a login, which then doesn't say whose profile it is for either.</param>
@@ -18,7 +34,7 @@ internal static class SiloRequestHeaders
     public static IReadOnlyList<KeyValuePair<string, string>> All(ClientIdentity identity, RequestCredentials? credentials = null,
         ProfileRequestOption? profile = null)
     {
-        var headers = new List<KeyValuePair<string, string>> { new("User-Agent", UserAgent) };
+        var headers = new List<KeyValuePair<string, string>> { new("User-Agent", UserAgent(identity)) };
         headers.AddRange(Device(identity));
         if (credentials is not null) headers.AddRange(Login(credentials, profile));
         return headers;

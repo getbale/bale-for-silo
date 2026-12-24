@@ -29,6 +29,8 @@ internal sealed class SiloRequestHandler : DelegatingHandler
         var headers = request.Headers;
         var profile = request.GetRequestOption<ActingProfileOption>()?.Profile;
         profile?.CheckCurrent();
+        // Bale's name in place of Kiota's own.
+        if (headers.Remove("User-Agent")) headers.TryAddWithoutValidation("User-Agent", SiloRequestHeaders.UserAgent(_identity));
         foreach (var (name, value) in SiloRequestHeaders.Device(_identity)) headers.TryAddWithoutValidation(name, value);
 
         // Kiota asks only for application/problem+json on calls that answer 204 with no body (watchlist,

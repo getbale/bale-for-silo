@@ -293,10 +293,8 @@ impl Api<'_> {
             }
             let mut headers: Vec<_> = self.headers.to_vec();
             if !same_server {
-                // Nothing about the user leaves the server, not even back to it from elsewhere.
-                headers.retain(|(name, _)| {
-                    ["user-agent", "cache-control"].contains(&name.to_ascii_lowercase().as_str())
-                });
+                // Nothing about the user or the console leaves the server, not even back to it from elsewhere.
+                headers.retain(|(name, _)| name.eq_ignore_ascii_case("cache-control"));
             }
             headers.push(("Accept".into(), "application/json".into()));
             if !body.is_empty() {
@@ -534,7 +532,7 @@ mod tests {
                 "user-agent",
             ];
             assert_eq!(names(away), public, "{status}");
-            assert_eq!(sent(away, "user-agent"), Some("Bale test"));
+            assert_eq!(sent(away, "user-agent"), Some("Bale"));
             assert_eq!(sent(away, "cache-control"), Some("no-store"));
         }
         assert_eq!(other.requests().len(), 5);

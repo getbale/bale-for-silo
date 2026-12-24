@@ -1,5 +1,6 @@
 using System.Net;
 using Bale.Core.Api.Models;
+using Bale.Core.Connection;
 using Bale.Core.Playback;
 using static Bale.Core.Tests.RustRangeStreamTestSupport;
 using Account = Bale.Core.Auth.Account;
@@ -207,8 +208,7 @@ public sealed class RustRangeStreamTests
             Assert.Equal("test-profile-proof", Value("x-profile-token"));
             Assert.Equal(PlaybackTestSupport.Identity.DeviceId, Value("x-silo-device-id"));
             Assert.Equal(PlaybackTestSupport.Identity.ClientName, Value("x-silo-client"));
-            // Kiota's own user agent, as the client's API requests send it.
-            Assert.StartsWith("kiota-dotnet/", Value("user-agent"), StringComparison.Ordinal);
+            Assert.Equal(SiloRequestHeaders.UserAgent(PlaybackTestSupport.Identity), Value("user-agent"));
         });
     }
 

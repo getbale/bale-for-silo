@@ -31,13 +31,29 @@ public class SiloRequestHeadersTests
     private static IEnumerable<(ClientIdentity Identity, RequestCredentials? Login, ProfileRequestOption? Option)> Requests =>
         from identity in Identities from login in Logins from option in Options select (identity, login, option);
 
+    /// <summary>What the generated client sent, with Bale's own name in place of its library's.</summary>
+    private static IEnumerable<KeyValuePair<string, string>> Named(IEnumerable<KeyValuePair<string, string>> sent, ClientIdentity identity) =>
+        sent.Select(header => header.Key == "User-Agent" ? new("User-Agent", SiloRequestHeaders.UserAgent(identity)) : header);
+
+    [Theory]
+    [InlineData("Bale", "0.2.9032", "Xbox One S", "sideload", "Bale/0.2.9032 (Xbox One S; sideload)")]
+    [InlineData("Bale", "0.2.9032", null, "release", "Bale/0.2.9032 (xbox; release)")]
+    [InlineData("Bale", null, null, null, "Bale (xbox)")]
+    [InlineData("Ba le\r\nX-Other: d", "1\r\n2 (x)", "a(b)\\c;d\n\u2603", " ", "BaleX-Otherd/12x (abcd)")]
+    [InlineData("\u2603", "\u2603", "\u2603", "\t", "Bale")]
+    public void TheUserAgentNamesTheAppAndTheConsoleButNotItsOwner(string app, string? version, string? model, string? channel, string expected)
+    {
+        var identity = new ClientIdentity("id-of-this-console", "Living room of Sofia", "xbox", app, version, "9032", channel, "tv", model);
+        Assert.Equal(expected, SiloRequestHeaders.UserAgent(identity));
+    }
+
     [Fact]
     public async Task ThePlainListIsWhatTheGeneratedClientSends()
     {
         foreach (var (identity, login, option) in Requests)
         {
             var expected = await SiloRequestHandlerReference.CaptureAsync(identity, _ => Task.FromResult(login), Server, option);
-            Assert.Equal(expected, SiloRequestHeaders.All(identity, login is { AccessToken.Length: > 0 } ? login : null, option));
+            Assert.Equal(Named(expected, identity), SiloRequestHeaders.All(identity, login is { AccessToken.Length: > 0 } ? login : null, option));
         }
     }
 
@@ -55,7 +71,7 @@ public class SiloRequestHeadersTests
             // RestoreSession keeps no proof without a profile.
             var held = login is { ProfileId: null } ? login with { ProfileToken = null } : login;
             var expected = await SiloRequestHandlerReference.CaptureAsync(identity, _ => Task.FromResult(held), new Uri(Server, path), option);
-            Assert.Equal(expected, await client.CaptureHeadersAsync(new Uri(Server, path), option, null, default));
+            Assert.Equal(Named(expected, identity), await client.CaptureHeadersAsync(new Uri(Server, path), option, null, default));
         }
     }
 
