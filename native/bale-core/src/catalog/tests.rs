@@ -52,6 +52,33 @@ fn a_place_without_a_card_has_none() {
     }
 }
 
+/// CardWatchStatus.of (Android TV).
+#[test]
+fn episodes_are_left_only_in_a_started_unfinished_show() {
+    let left = |state: Value| {
+        let page = sections(
+            json!({ "sections": [{ "id": "a", "items": [{ "type": "series", "user_state": state }] }] }),
+        );
+        ask(&page, "card", json!({ "row": 0, "column": 0 }))["episodes_left"].clone()
+    };
+    assert_eq!(left(json!({ "watched_count": 3, "unplayed_count": 7 })), 7);
+    for state in [
+        json!({ "watched_count": 0, "unplayed_count": 10 }),
+        json!({ "watched_count": 10, "unplayed_count": 0 }),
+        json!({ "played": true, "watched_count": 3, "unplayed_count": 7 }),
+        Value::Null,
+    ] {
+        assert_eq!(left(state.clone()), Value::Null, "{state}");
+    }
+}
+
+#[test]
+fn a_length_is_minutes_under_an_hour_and_hours_with_minutes_over() {
+    let texts = [0, 52, 60, 118].map(|minutes| super::metadata::runtime(Some(minutes)));
+    let texts = texts.each_ref().map(Option::as_deref);
+    assert_eq!(texts, [None, Some("52 min"), Some("1h 0m"), Some("1h 58m")]);
+}
+
 #[test]
 fn a_cards_hero_shows_the_cards_own_facts() {
     let page = sections(json!({ "sections": [{ "id": "a", "items": [

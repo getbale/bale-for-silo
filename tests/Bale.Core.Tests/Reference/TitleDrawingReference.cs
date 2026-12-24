@@ -249,7 +249,7 @@ internal sealed class TitleDrawingReference(ItemDetail detail)
 
     /// <summary>The hero's facts for an episode (TvDetailMetadata.seriesEpisodeFactsLine).</summary>
     private static List<string> EpisodeFacts(EpisodeCard episode) =>
-        new[] { episode.AirDate?.ToString("MMM d, yyyy", CultureInfo.GetCultureInfo("en-US")), BrowseFeed.Runtime(episode.RuntimeMinutes) }
+        new[] { episode.AirDate?.ToString("MMM d, yyyy", CultureInfo.GetCultureInfo("en-US")), BrowseFeedReference.Runtime(episode.RuntimeMinutes) }
             .OfType<string>().ToList();
 
     private static string? NonBlank(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();

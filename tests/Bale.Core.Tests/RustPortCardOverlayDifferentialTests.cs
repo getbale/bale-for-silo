@@ -73,9 +73,9 @@ public sealed class RustPortCardOverlayDifferentialTests
             var c2 = new CardOverlayColor((byte)rng.Next(256), (byte)rng.Next(256), (byte)rng.Next(256), (byte)rng.Next(256));
             double share = rng.NextDouble();
 
-            Assert.Equal(CardOverlayMetricsReference.Tint(c1, c2, share), c1.Tint(c2, share));
-            Assert.Equal(CardOverlayMetricsReference.Contrast(c1, c2), c1.Contrast(c2), 12);
-            Assert.Equal(CardOverlayMetricsReference.ReadableText(c1), c1.ReadableText);
+            Assert.Equal(CardOverlayMetricsReference.Tint(c1, c2, share), CardOverlayCalls.Tint(c1, c2, share));
+            Assert.Equal(CardOverlayMetricsReference.Contrast(c1, c2), CardOverlayCalls.Contrast(c1, c2), 12);
+            Assert.Equal(CardOverlayMetricsReference.ReadableText(c1), CardOverlayCalls.ReadableText(c1));
         }
     }
 
@@ -95,7 +95,7 @@ public sealed class RustPortCardOverlayDifferentialTests
             var cfg = cfgDoc?.RootElement ?? default;
 
             var expected = CardOverlayPreferencesReference.FromResponses(eff, cfg);
-            var actual = CardOverlayPreferences.FromResponses(eff, cfg);
+            var actual = CardOverlayCalls.Read(eff, cfg);
 
             Assert.Equal(expected.Enabled, actual.Enabled);
             Assert.Equal(expected.Source, actual.Source);
@@ -160,7 +160,7 @@ public sealed class RustPortCardOverlayDifferentialTests
             };
 
             var expected = CardOverlayValuesReference.FromCatalog(item);
-            var actual = CardOverlayValues.FromCatalog(item);
+            var actual = CardOverlayCalls.ValuesFromCatalog(item);
             Assert.Equal(expected.Count, actual.Count);
             foreach (var (key, value) in expected)
                 Assert.Equal(value, actual[key]);

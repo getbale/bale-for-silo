@@ -143,7 +143,7 @@ internal sealed partial class TitleLoaderReference(SiloApiClient api, BrowseFeed
             DurationSeconds = item.DurationSeconds ?? item.UserData?.DurationSeconds,
             Genres = (item.Genres ?? []).Where(genre => !string.IsNullOrWhiteSpace(genre)).ToList(),
             CompactEpisodeFacts = isEpisode
-                ? HeroMetadata.Facts(type, item.Year, item.Runtime, airDate: item.AirDate ?? item.ReleaseDate) : null,
+                ? HeroMetadataReference.Facts(type, item.Year, item.Runtime, airDate: item.AirDate ?? item.ReleaseDate) : null,
             SeriesTitle = string.IsNullOrWhiteSpace(item.SeriesTitle) ? null : item.SeriesTitle.Trim(),
             SeasonNumber = item.SeasonNumber,
             EpisodeNumber = item.EpisodeNumber,
@@ -168,7 +168,7 @@ internal sealed partial class TitleLoaderReference(SiloApiClient api, BrowseFeed
                 .ToList();
         }
 
-        return new[] { DetailFeed.OutOfTen("imdb", "IMDb", item.RatingImdb), DetailFeed.OutOfTen("tmdb", "TMDB", item.RatingTmdb) }.OfType<DisplayRating>().ToList();
+        return HeroMetadataReference.RawRatings(item.RatingImdb, item.RatingTmdb);
     }
 
     internal static IReadOnlyList<string> SourceTokens(CatalogItemDetail item) =>
@@ -185,7 +185,7 @@ internal sealed partial class TitleLoaderReference(SiloApiClient api, BrowseFeed
     }.OfType<string>().ToList();
 
     internal static IReadOnlyList<string> Facts(CatalogItemDetail item) =>
-        HeroMetadata.Facts(item.Type, item.Year, item.Runtime, item.SeasonCount);
+        HeroMetadataReference.Facts(item.Type, item.Year, item.Runtime, item.SeasonCount);
 
     /// <summary>The quality chips after the facts: "4K"/"HD", "HDR"/"DOLBY VISION", "5.1"/"7.1".</summary>
     internal static IReadOnlyList<string> QualityBadges(CatalogItemOverlay? overlay)

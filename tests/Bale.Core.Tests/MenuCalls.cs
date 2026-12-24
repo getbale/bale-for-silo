@@ -1,5 +1,6 @@
 using Bale.Core.Browse;
 using Bale.Core.Tests.Reference;
+using MediaCard = Bale.Core.Browse.MediaCard;
 
 namespace Bale.Core.Tests;
 

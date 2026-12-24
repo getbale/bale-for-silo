@@ -5,6 +5,15 @@ using Bale.Core.Browse;
 
 namespace Bale.Core.Tests.Reference;
 
+internal enum CardOverlayPosition { TopLeft, BottomLeft, BottomRight, LeftEdge, RightEdge }
+
+/// <summary>What one badge can show of a title.</summary>
+internal sealed record CardOverlayValue(string Label, string? Key = null, string? SourceMark = null, string? Score = null,
+    string? Accent = null);
+
+internal sealed record CardOverlayBadge(string Id, CardOverlayPosition Position, string Label, string? Accent,
+    bool? ShowIcon, string? IconImage, string? ReplacementImage, string? SourceMark);
+
 internal sealed class CardOverlayPreferencesReference
 {
     private sealed record Item(bool Enabled, CardOverlayPosition Position, string? Accent, bool? ShowIcon, string? Image,
@@ -284,7 +293,7 @@ internal static class CardOverlayValuesReference
         }
 
         var overlay = item.OverlaySummary;
-        var resolution = BrowseFeed.PrettyResolution(overlay?.Resolution);
+        var resolution = BrowseFeedReference.PrettyResolution(overlay?.Resolution);
         var hdr = overlay?.Hdr;
         var suffix = string.IsNullOrEmpty(hdr) ? null : hdr.Contains("DV", StringComparison.Ordinal) ? "DV"
             : hdr.Contains("HDR10+", StringComparison.Ordinal) ? "HDR10+" : "HDR";
@@ -308,7 +317,7 @@ internal static class CardOverlayValuesReference
         Add("content_rating", item.ContentRating, item.ContentRating);
         if (item.AdvisoryAge is > 0 and var age) Add("advisory_age", $"{age}+");
         if (item.Year is > 0 and var year) Add("year", year.ToString(CultureInfo.InvariantCulture));
-        Add("runtime", BrowseFeed.Runtime(item.Runtime));
+        Add("runtime", BrowseFeedReference.Runtime(item.Runtime));
         Add("original_language", LanguageName(item.OriginalLanguage), item.OriginalLanguage);
         var studio = First(item.Studios);
         var network = First(item.Networks);

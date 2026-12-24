@@ -1,6 +1,4 @@
 using System.Globalization;
-using Bale.Core.Api.Models;
-using Bale.Core.Browse;
 
 namespace Bale.Core.Detail;
 
@@ -32,20 +30,6 @@ public sealed record HeroMetadata(
 
     public override string ToString() => ContentRating is null ? Text : $"[{ContentRating}] {Text}";
 
-    internal static HeroMetadata FromCard(CatalogItem item) =>
-        Format(item.ContentRating,
-            Facts(item.Type, item.Year, BrowseFeed.LengthMinutes(item.Runtime, item.DurationSeconds),
-                airDate: item.Type == "episode" ? item.ReleaseDate : null),
-            CardRatings(item), SourceTokens(item.Type, item.Genres));
-
-    /// <summary>
-    /// List rows carry no server-chosen ratings list, only the raw IMDb and TMDB scores, so a card shows the list an
-    /// older server implies: IMDb then TMDB, never Rotten Tomatoes (DisplayRating.swift fallback).
-    /// </summary>
-    internal static IReadOnlyList<DisplayRating> CardRatings(CatalogItem item) =>
-        new[] { DetailFeed.OutOfTen("imdb", "IMDb", item.RatingImdb), DetailFeed.OutOfTen("tmdb", "TMDB", item.RatingTmdb) }
-            .OfType<DisplayRating>().ToList();
-
     public static HeroMetadata FromDetail(ItemDetail detail) =>
         Format(detail.ContentRating, detail.CompactEpisodeFacts ?? detail.Facts, detail.Ratings,
             detail.Type != "episode" ? detail.SourceTokens : SourceTokens("episode", detail.Genres));
@@ -57,7 +41,7 @@ public sealed record HeroMetadata(
 
     internal HeroMetadata FillMissing(HeroMetadata loaded)
     {
-        // Facts() emits a year or air date, then a runtime or season count. A different value for a
+        // The leading facts are a year or air date, then a runtime or season count. A different value for a
         // fact already on the card is not a second fact.
         var leading = new List<string>(Leading);
         if (!leading.Any(fact => !IsLength(fact)) && loaded.Leading.FirstOrDefault(fact => !IsLength(fact)) is { } date)
@@ -89,24 +73,5 @@ public sealed record HeroMetadata(
             _ => CultureInfo.InvariantCulture.TextInfo.ToTitleCase(type ?? string.Empty),
         };
         return string.IsNullOrWhiteSpace(label) ? usableGenres.Take(2).ToList() : [label, .. usableGenres.Take(2)];
-    }
-
-    /// <summary>TVDetailHero: release year and length, with the season count used for series.</summary>
-    internal static IReadOnlyList<string> Facts(string? type, long? year, long? runtime, long? seasons = null, Microsoft.Kiota.Abstractions.Date? airDate = null)
-    {
-        var facts = new List<string>();
-        if (airDate is { } aired)
-            facts.Add(new DateOnly(aired.Year, aired.Month, aired.Day).ToString("MMM d, yyyy", CultureInfo.GetCultureInfo("en-US")));
-        else if (year is > 0) facts.Add(year.Value.ToString(CultureInfo.InvariantCulture));
-        if (type == "series")
-        {
-            if (seasons is > 0 and var count) facts.Add($"{count} Season{(count == 1 ? string.Empty : "s")}");
-        }
-        else if (BrowseFeed.Runtime(runtime) is { } length)
-        {
-            facts.Add(length);
-        }
-
-        return facts;
     }
 }

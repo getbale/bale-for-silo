@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Bale.Core.Api.Models;
 using Bale.Core.Browse;
+using Bale.Core.Tests.Reference;
 
 namespace Bale.Core.Tests;
 
@@ -81,7 +82,7 @@ public sealed class CardOverlayTests
     [Fact]
     public void ProfileDocumentWinsOverTheServerDefault()
     {
-        var prefs = CardOverlayPreferences.FromResponses(
+        var prefs = CardOverlayCalls.Read(
             Effective("""{"version":2,"preset":"square","items":{}}"""),
             Config("""{"version":2,"preset":"vibrant","items":{}}"""));
 
@@ -92,7 +93,7 @@ public sealed class CardOverlayTests
     [Fact]
     public void ServerDefaultAppliesWithoutAProfileDocument()
     {
-        var prefs = CardOverlayPreferences.FromResponses(
+        var prefs = CardOverlayCalls.Read(
             Json("""{"items":[{"key":"ui.card_overlays","value":null}]}"""),
             Config("""{"version":2,"preset":"plate","items":{}}"""));
 
@@ -107,7 +108,7 @@ public sealed class CardOverlayTests
     [InlineData("""{"defaults":{"version":2,"preset":"nonsense","items":{}}}""")]
     public void MissingOrInvalidDocumentFallsBackToClassic(string config)
     {
-        var prefs = CardOverlayPreferences.FromResponses(default, Json(config));
+        var prefs = CardOverlayCalls.Read(default, Json(config));
 
         Assert.Equal(CardOverlayPreset.Classic, prefs.Preset);
         Assert.True(prefs.Enabled);
@@ -128,7 +129,7 @@ public sealed class CardOverlayTests
     [Fact]
     public void ItemsMoveReorderAndCombine()
     {
-        var prefs = CardOverlayPreferences.FromResponses(default, Config("""
+        var prefs = CardOverlayCalls.Read(default, Config("""
             {"version":2,"preset":"pill","order":["year","audio"],"items":{
               "year":{"enabled":true,"position":"bottom-right","accentColor":"#ff0000"},
               "resolution_hdr":{"enabled":true},
@@ -146,7 +147,7 @@ public sealed class CardOverlayTests
     [Fact]
     public void LegacyFlatStringDocumentIsRead()
     {
-        var prefs = CardOverlayPreferences.FromResponses(
+        var prefs = CardOverlayCalls.Read(
             Effective("\"{\\\"year\\\":{\\\"enabled\\\":true},\\\"resolution\\\":{\\\"enabled\\\":false}}\""), default);
 
         Assert.Equal(CardOverlayPreset.Classic, prefs.Preset);
@@ -156,7 +157,7 @@ public sealed class CardOverlayTests
     [Fact]
     public void CornerStacksStopAtThree()
     {
-        var prefs = CardOverlayPreferences.FromResponses(default, Config("""
+        var prefs = CardOverlayCalls.Read(default, Config("""
             {"version":2,"preset":"classic","items":{"video_codec":{"enabled":true},"audio_channels":{"enabled":true}}}
             """));
         var values = new Dictionary<string, CardOverlayValue>(Values)
@@ -170,7 +171,7 @@ public sealed class CardOverlayTests
     [Fact]
     public void DisabledOverlaysDrawNothing()
     {
-        var prefs = CardOverlayPreferences.FromResponses(
+        var prefs = CardOverlayCalls.Read(
             Json("""{"items":[{"key":"ui.card_overlays_enabled","value":false}]}"""), Json("""{"enabled":true}"""));
 
         Assert.Empty(prefs.Resolve(Values));
@@ -185,7 +186,7 @@ public sealed class CardOverlayTests
             OverlaySummary = new CatalogItemOverlay { Resolution = "2160p", Hdr = "DV HDR10", ReleaseType = "BLURAY" },
         };
 
-        var values = CardOverlayValues.FromCatalog(item);
+        var values = CardOverlayCalls.ValuesFromCatalog(item);
 
         Assert.Equal("BLURAY", values["release_type"].Label);
         Assert.Equal("2001", values["year"].Label);

@@ -1,4 +1,3 @@
-using System.Globalization;
 using Bale.Core.Native;
 
 namespace Bale.Core.Detail;
@@ -168,9 +167,4 @@ public sealed partial class DetailFeed
             NoteChange();
         }
     }
-
-    internal static DisplayRating? OutOfTen(string source, string name, double? value) =>
-        value is > 0 and <= 10 && double.IsFinite(value.Value)
-            ? new DisplayRating(source, name, (Math.Round(value.Value * 10, MidpointRounding.AwayFromZero) / 10).ToString("0.0", CultureInfo.InvariantCulture))
-            : null;
 }

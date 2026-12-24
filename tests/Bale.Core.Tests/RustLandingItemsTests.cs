@@ -7,8 +7,7 @@ namespace Bale.Core.Tests;
 /// <summary>What a landing's hero learns from its title's detail. What the card alone gives it is Rust's (catalog/hero.rs).</summary>
 public class RustLandingItemsTests
 {
-    private static readonly MediaCard Card = new("a", "movie", "A Title", null, null, null, null, "Overview", null, null, null, null, null, [], null,
-        null, null)
+    private static readonly MediaCard Card = new("a", "movie", "A Title", null, "Overview", null, null)
     {
         CompactMetadata = new("PG", ["2024", "2h"], [new("tmdb", "TMDB", "7.1")], ["Movie", "Drama"]),
         OverlayResolution = "2160p",

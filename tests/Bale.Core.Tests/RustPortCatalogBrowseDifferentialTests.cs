@@ -2,6 +2,7 @@ using System.Text.Json;
 using Bale.Core.Browse;
 using Bale.Core.Detail;
 using Bale.Core.Tests.Reference;
+using MediaCard = Bale.Core.Tests.Reference.MediaCard;
 
 namespace Bale.Core.Tests;
 
@@ -90,8 +91,7 @@ public sealed class RustPortCatalogBrowseDifferentialTests
         }
     }
 
-    private static MediaCard Card(string id) =>
-        new(id, "movie", id, null, null, null, null, null, null, null, null, null, null, [], null, null, null);
+    private static MediaCard Card(string id) => new(id, "movie", id);
 
     private static readonly string[] Ids = ["a", "b", "c", "d", "A", "e", "é", "É", "f", "g", "h"];
 

@@ -66,4 +66,24 @@ internal static class MenuCardOverlays
             }
         }
     }
+
+#if DEBUG_SERVER
+    /// <summary>Debug `overlays`: the card-overlays source and the badge metrics at poster and wide card widths.</summary>
+    internal static string Describe()
+    {
+        var prefs = Current;
+        if (prefs is null) return "overlays source=pending\n";
+        var output = $"overlays source={prefs.Source} enabled={prefs.Enabled} preset={prefs.Preset.ToString().ToLowerInvariant()}\n"
+            + $"document={prefs.SourceDocument ?? "null"}\n";
+        var poster = LayoutV2.Tokens.Poster.Width;
+        var raster = Windows.UI.Xaml.Window.Current.Content?.XamlRoot?.RasterizationScale ?? RailSlotLayout.PixelScaleAt1080p;
+        return output + Sizes("poster", poster, false) + Sizes("wide", LayoutV2.Tokens.Wide.Width, true);
+
+        string Sizes(string shape, double width, bool wide)
+        {
+            var m = CardOverlayMetrics.Measure(prefs.Preset, prefs.Style, width, wide, poster, raster);
+            return string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{shape} width={width:0.##} scale={m.Scale:0.####} font={m.FontSize:0.##} weight={m.Weight} tracking={m.Tracking / 1000d:0.###} line={m.FontSize:0.##} height={m.Height:0.##} pad={m.PaddingInline:0.##}x{m.PaddingBlock:0.##} border={m.Border:0.##} gap={m.StackGap:0.##} inset={m.EdgeInset:0.##} radius={m.Radius:0.##}\n");
+        }
+    }
+#endif
 }

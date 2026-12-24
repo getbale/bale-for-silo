@@ -24,8 +24,7 @@ public sealed class MenuCallsTests
                   {"id":"m","name":"M","type":"mixed"},{"id":"n","name":"N","type":"music","sort_order":2},{"id":"o","type":"audiobooks"}]}
         """;
 
-    private static readonly MediaCard Card =
-        new("e/1 é", "episode", "Title", null, null, null, null, null, null, null, null, null, "s \"<é>\"", [], null, null, null);
+    private static readonly MediaCard Card = new("e/1 é", "episode", "Title", null, null, null, "s \"<é>\"");
 
     /// <summary>How a call failed: ended by its caller, refused with a status, without an answer, or with one that can't be read.</summary>
     private static string Failure(Exception error) => error switch

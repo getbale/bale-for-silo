@@ -1,4 +1,4 @@
-//! One card, resolved to what the TV draws and what its presses need (`BrowseFeed.ToCard`, `MediaCard`).
+//! One card, resolved to what the TV draws and what its presses need.
 
 use std::collections::BTreeMap;
 
@@ -136,7 +136,7 @@ impl Card {
         self.overlay.get(id)
     }
 
-    /// Every fact the C# callers of `MediaCard` read.
+    /// The card's facts for C# (`PageCard`).
     pub fn facts(&self) -> Value {
         let url = |address: &Option<Address>| address.as_ref().map(|a| a.url().to_owned());
         json!({
@@ -204,7 +204,7 @@ fn pretty_resolution(value: &str) -> Option<String> {
     }
 }
 
-/// `CardOverlayValues.FromCatalog`.
+/// What the badges can show of the title.
 fn overlay_values(item: &CatalogItem) -> BTreeMap<String, CardOverlayValue> {
     let none = Default::default();
     let overlay = item.overlay_summary.as_ref().unwrap_or(&none);

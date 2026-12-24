@@ -59,7 +59,7 @@ public sealed class LandingRows : IDisposable
     /// <summary>The facts of one card, or null where there is none.</summary>
     public PageCard? Card(int row, int column) => Page.Card(row, column);
 
-    /// <summary>One card for the menu, the reader, the player and the hero, or null where there is none.</summary>
+    /// <summary>One card for the menu, the reader, the player and the hero's details, or null where there is none.</summary>
     public MediaCard? MediaCard(int row, int column) => Page.Card(row, column) is { } card ? ToMediaCard(card) : null;
 
     /// <summary>What bale_ui_landing_set_rows reads, in Rust's own buffer: dispose it after handing it on.</summary>
@@ -105,15 +105,12 @@ public sealed class LandingRows : IDisposable
 
     private LandingRows Edited(BaleCorePage page) => new(page, Incomplete, digest: null);
 
-    /// <summary>The facts under <see cref="MediaCard"/>'s names; what no landing reads of it stays empty.</summary>
-    private static MediaCard ToMediaCard(PageCard card) => new(card.ContentId, card.Type, card.Title, Subtitle: null, card.ImageUrl,
-        card.BackdropUrl, card.LogoUrl, card.Overview, Meta: null, card.Progress, RemainingMinutes: null, card.PlayContentId, card.SeriesId,
-        Badges: Array.Empty<string>(), EpisodeCode: null, card.EpisodeTitle, RuntimeText: null)
+    private static MediaCard ToMediaCard(PageCard card) => new(card.ContentId, card.Type, card.Title, card.EpisodeTitle, card.Overview,
+        card.PlayContentId, card.SeriesId)
     {
         Flags = new(card.InWatchlist, card.Favorite, card.Played),
         Collection = card.Collection,
         PositionSeconds = card.PositionSeconds,
-        EpisodesLeft = card.EpisodesLeft,
         ProgressUpdatedAt = Stamp(card.ProgressUpdatedAt),
         CompactMetadata = card.Metadata is { } metadata
             ? new HeroMetadata(metadata.ContentRating, metadata.Leading, metadata.Ratings, metadata.Trailing) : null,

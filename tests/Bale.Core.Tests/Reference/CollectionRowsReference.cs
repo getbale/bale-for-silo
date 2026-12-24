@@ -46,8 +46,8 @@ internal static class CollectionRowsReference
         var target = new CollectionTarget(card.Id!, card.Source == SectionCollectionCard_source.User, LibraryId(card),
             string.IsNullOrWhiteSpace(card.CreatorProfileId) ? null : card.CreatorProfileId);
         var poster = resolve(card.PosterUrl);
-        return new MediaCard(CardIdPrefix + RowKey(card), "collection", card.Title ?? string.Empty, null, poster, resolve(card.BackdropUrl) ?? poster,
-            null, null, null, null, null, null, null, [], null, null, null)
+        return new MediaCard(CardIdPrefix + RowKey(card), "collection", card.Title ?? string.Empty, ImageUrl: poster,
+            BackdropUrl: resolve(card.BackdropUrl) ?? poster)
         {
             Collection = target,
         };

@@ -37,12 +37,4 @@ public readonly record struct CardOverlayMetrics(double Scale, double FontSize, 
 public readonly record struct CardOverlayColor(byte R, byte G, byte B, byte A = 255)
 {
     public static CardOverlayColor? Parse(string? hex) => BaleCoreCardOverlay.ParseColor(hex);
-
-    // CSS color-mix(in srgb, ...) interpolates the premultiplied channels.
-    public CardOverlayColor Tint(CardOverlayColor accent, double share) =>
-        BaleCoreCardOverlay.TintColor(this, accent, share);
-
-    public double Contrast(CardOverlayColor other) => BaleCoreCardOverlay.ColorContrast(this, other);
-
-    public CardOverlayColor ReadableText => BaleCoreCardOverlay.ReadableTextColor(this);
 }

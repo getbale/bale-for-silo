@@ -574,7 +574,7 @@ internal sealed partial class DebugServer
 
             case ("GET", "/overlays"):
                 if (query.Count != 0) return ("400 Bad Request", "usage: GET /overlays\n");
-                return ("200 OK", await OnUiAsync(Controls.CardOverlayColors.Describe));
+                return ("200 OK", await OnUiAsync(MenuCardOverlays.Describe));
 
 
             case ("POST", "/artwork-loads"):

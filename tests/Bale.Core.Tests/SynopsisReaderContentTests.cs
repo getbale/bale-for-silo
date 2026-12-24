@@ -7,9 +7,7 @@ public class SynopsisReaderContentTests
 {
     private static readonly DisplayRating Rating = new("tmdb", "TMDB", "7.5");
 
-    private static readonly MediaCard Card = new(
-        "1", "movie", "Title", null, null, null, null, "Card overview.\nSecond paragraph.", null, null, null, null, null,
-        [], null, null, null)
+    private static readonly MediaCard Card = new("1", "movie", "Title", null, "Card overview.\nSecond paragraph.", null, null)
     {
         CompactMetadata = new("PG", ["2026", "1h 30m"], [Rating], ["Movie", "Genre A", "Genre B"]),
     };

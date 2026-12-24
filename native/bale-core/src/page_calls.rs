@@ -58,7 +58,7 @@ pub fn at_once<T: Sync, R: Send>(items: &[T], read: impl Fn(&T) -> R + Sync) -> 
     })
 }
 
-/// The libraries TV shows the profile, by id with their type (`BrowseFeed.ShownLibrariesAsync`; never one of books).
+/// The libraries TV shows the profile, by id with their type; never one of books.
 /// None when the list can't be read.
 pub fn shown_libraries(api: Api) -> Result<Option<HashMap<String, String>>, ApiError> {
     let libraries = api

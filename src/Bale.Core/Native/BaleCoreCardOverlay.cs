@@ -42,76 +42,6 @@ internal sealed record CardOverlayPreferencesDto(
     string[] Order,
     Dictionary<string, CardOverlayImageDto> Images);
 
-internal sealed record CardOverlayValueDto(
-    string Label,
-    string? Key,
-    string? SourceMark,
-    string? Score,
-    string? Accent)
-{
-    public static CardOverlayValueDto FromManaged(CardOverlayValue value) =>
-        new(value.Label, value.Key, value.SourceMark, value.Score, value.Accent);
-
-    public CardOverlayValue ToManaged() =>
-        new(Label, Key, SourceMark, Score, Accent);
-}
-
-internal sealed record CardOverlayBadgeDto(
-    string Id,
-    string Position,
-    string Label,
-    string? Accent,
-    bool? ShowIcon,
-    string? IconImage,
-    string? ReplacementImage,
-    string? SourceMark)
-{
-    public CardOverlayBadge ToManaged() => new(
-        Id,
-        BaleCoreCardOverlay.ParsePosition(Position),
-        Label,
-        Accent,
-        ShowIcon,
-        IconImage,
-        ReplacementImage,
-        SourceMark);
-}
-
-internal sealed record CardOverlayResolveArgsDto(
-    bool Enabled,
-    string Preset,
-    Dictionary<string, CardOverlayItemConfigDto> Items,
-    string[] Order,
-    Dictionary<string, CardOverlayValueDto> Values);
-
-internal sealed record CardOverlayCatalogValuesArgsDto(
-    string? RawResolution,
-    string? PrettyResolution,
-    string? Hdr,
-    string? Audio,
-    string? AudioChannels,
-    string? VideoCodec,
-    string? Container,
-    string? AspectRatio,
-    string? ReleaseType,
-    string? Edition,
-    bool? MultiAudio,
-    bool? MultiSub,
-    double? RatingImdb,
-    double? RatingTmdb,
-    double? RatingRtCritic,
-    double? RatingRtAudience,
-    string? ContentRating,
-    long? AdvisoryAge,
-    long? Year,
-    string? RuntimeLabel,
-    string? OriginalLanguage,
-    string[]? Studios,
-    string[]? Networks,
-    string? ShowStatus,
-    long? AvailabilityHave,
-    long? AvailabilityTotal);
-
 [StructLayout(LayoutKind.Sequential)]
 internal struct NativeCardOverlayColor
 {
@@ -244,45 +174,6 @@ internal static unsafe class BaleCoreCardOverlay
             },
             BaleCoreJson.Default.CardOverlayPreferencesDto);
 
-    internal static CardOverlayBadge[] Resolve(
-        bool enabled,
-        CardOverlayPreset preset,
-        Dictionary<string, CardOverlayItemConfigDto> items,
-        string[] order,
-        IReadOnlyDictionary<string, CardOverlayValue> values)
-    {
-        var dtoValues = new Dictionary<string, CardOverlayValueDto>(values.Count, StringComparer.Ordinal);
-        foreach (var (key, value) in values)
-            dtoValues[key] = CardOverlayValueDto.FromManaged(value);
-
-        var arg = new CardOverlayResolveArgsDto(enabled, FormatPreset(preset), items, order, dtoValues);
-        var result = BaleCoreNative.Call(
-            "card_overlay.resolve",
-            arg,
-            BaleCoreJson.Default.CardOverlayResolveArgsDto,
-            BaleCoreJson.Default.CardOverlayBadgeDtoArray);
-
-        if (result.Length == 0) return [];
-        var badges = new CardOverlayBadge[result.Length];
-        for (int i = 0; i < result.Length; i++)
-            badges[i] = result[i].ToManaged();
-        return badges;
-    }
-
-    internal static Dictionary<string, CardOverlayValue> ValuesFromCatalog(CardOverlayCatalogValuesArgsDto arg)
-    {
-        var raw = BaleCoreNative.Call(
-            "card_overlay.values_from_catalog",
-            arg,
-            BaleCoreJson.Default.CardOverlayCatalogValuesArgsDto,
-            BaleCoreJson.Default.DictionaryStringCardOverlayValueDto);
-
-        var result = new Dictionary<string, CardOverlayValue>(raw.Count, StringComparer.Ordinal);
-        foreach (var (key, value) in raw)
-            result[key] = value.ToManaged();
-        return result;
-    }
-
     internal static CardOverlayMetrics MeasureMetrics(
         CardOverlayPreset preset,
         CardOverlayStyle? style,
@@ -315,29 +206,6 @@ internal static unsafe class BaleCoreCardOverlay
         }
     }
 
-    internal static CardOverlayColor TintColor(CardOverlayColor source, CardOverlayColor accent, double share)
-    {
-        BaleCoreNative.EnsureLoaded();
-        return bale_core_card_overlay_color_tint(
-            NativeCardOverlayColor.From(source),
-            NativeCardOverlayColor.From(accent),
-            share).ToManaged();
-    }
-
-    internal static double ColorContrast(CardOverlayColor left, CardOverlayColor right)
-    {
-        BaleCoreNative.EnsureLoaded();
-        return bale_core_card_overlay_color_contrast(
-            NativeCardOverlayColor.From(left),
-            NativeCardOverlayColor.From(right));
-    }
-
-    internal static CardOverlayColor ReadableTextColor(CardOverlayColor color)
-    {
-        BaleCoreNative.EnsureLoaded();
-        return bale_core_card_overlay_color_readable_text(NativeCardOverlayColor.From(color)).ToManaged();
-    }
-
     internal static CardOverlayPreset ParsePreset(string value) => value switch
     {
         "minimal" => CardOverlayPreset.Minimal,
@@ -347,27 +215,6 @@ internal static unsafe class BaleCoreCardOverlay
         "plate" => CardOverlayPreset.Plate,
         "band" => CardOverlayPreset.Band,
         _ => CardOverlayPreset.Classic,
-    };
-
-    internal static string FormatPreset(CardOverlayPreset preset) => preset switch
-    {
-        CardOverlayPreset.Minimal => "minimal",
-        CardOverlayPreset.Vibrant => "vibrant",
-        CardOverlayPreset.Pill => "pill",
-        CardOverlayPreset.Square => "square",
-        CardOverlayPreset.Plate => "plate",
-        CardOverlayPreset.Band => "band",
-        _ => "classic",
-    };
-
-    internal static CardOverlayPosition ParsePosition(string value) => value switch
-    {
-        "top_left" => CardOverlayPosition.TopLeft,
-        "bottom_left" => CardOverlayPosition.BottomLeft,
-        "bottom_right" => CardOverlayPosition.BottomRight,
-        "left_edge" => CardOverlayPosition.LeftEdge,
-        "right_edge" => CardOverlayPosition.RightEdge,
-        _ => throw new InvalidOperationException($"Unknown CardOverlayPosition: {value}"),
     };
 
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
@@ -384,19 +231,4 @@ internal static unsafe class BaleCoreCardOverlay
         char* chars,
         int length,
         NativeCardOverlayColor* outColor);
-
-    [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-    private static extern NativeCardOverlayColor bale_core_card_overlay_color_tint(
-        NativeCardOverlayColor source,
-        NativeCardOverlayColor accent,
-        double share);
-
-    [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-    private static extern double bale_core_card_overlay_color_contrast(
-        NativeCardOverlayColor left,
-        NativeCardOverlayColor right);
-
-    [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-    private static extern NativeCardOverlayColor bale_core_card_overlay_color_readable_text(
-        NativeCardOverlayColor color);
 }

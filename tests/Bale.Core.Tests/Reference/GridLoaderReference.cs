@@ -113,8 +113,7 @@ internal sealed class GridLoaderReference(SiloApiClient api, BrowseFeed browse)
             var cards = items.Where(item => BrowseFeed.IsVisibleTvType(item.Type, showAudiobooks)
                     && SectionBrowseSourceReference.MatchesMediaScope(section?.MediaScope, item.Type))
                 .Select(item => browse.ToCard(item) is var card && item.Type == "episode" && !string.IsNullOrWhiteSpace(item.Title)
-                    ? card with { Title = item.Title!, Subtitle = item.Year is > 0 ? item.Year.Value.ToString(CultureInfo.InvariantCulture) : null }
-                    : card)
+                    ? card with { Title = item.Title! } : card)
                 .ToList();
             if (cards.Count == 0 && next is not null)
             {
@@ -183,9 +182,7 @@ internal sealed class GridLoaderReference(SiloApiClient api, BrowseFeed browse)
         Type = item.Type,
         Title = item.Title,
         Year = item.Year,
-        // The series years line (CardYears, Apple 9718f17b).
         ShowStatus = item.ShowStatus,
-        LastAirDate = item.LastAirDate,
         Overview = item.Overview,
         PosterUrl = item.PosterUrl,
         BackdropUrl = item.BackdropUrl,

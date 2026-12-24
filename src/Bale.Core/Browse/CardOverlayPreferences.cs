@@ -1,30 +1,24 @@
-using System.Text.Json;
 using Bale.Core.Native;
 
 namespace Bale.Core.Browse;
 
-public enum CardOverlayPosition { TopLeft, BottomLeft, BottomRight, LeftEdge, RightEdge }
 public enum CardOverlayPreset { Minimal, Classic, Vibrant, Pill, Square, Plate, Band }
 
-public sealed record CardOverlayValue(string Label, string? Key = null, string? SourceMark = null, string? Score = null,
-    string? Accent = null);
-public sealed record CardOverlayBadge(string Id, CardOverlayPosition Position, string Label, string? Accent,
-    bool? ShowIcon, string? IconImage, string? ReplacementImage, string? SourceMark);
 public sealed record CardOverlayImage(string Ref, int Width, int Height);
 public sealed record CardOverlayStyle(double? Size, string? Shape, string? Background, string? TextColor,
     string? BorderColor, double? BorderWidth, int? Weight, bool? Uppercase, bool? Shadow);
 
-/// <summary>Read-only interpretation of the Silo card-overlays setting (including its legacy flat form).</summary>
+/// <summary>
+/// Read-only interpretation of the Silo card-overlays setting (including its legacy flat form), which the pages hand to Rust:
+/// it chooses a card's badges and their colours (native/bale-core/src/catalog/badges.rs).
+/// </summary>
 public sealed class CardOverlayPreferences
 {
-    private readonly Dictionary<string, CardOverlayItemConfigDto> _items;
-    private readonly string[] _order;
-
-    public static CardOverlayPreferences Default { get; } = FromResponses(default, default);
+    /// <summary>A server without the setting, and a viewer who chose nothing.</summary>
+    public static CardOverlayPreferences Default { get; } = Of(BaleCoreCardOverlay.FromResponses(default, default));
 
     private CardOverlayPreferences(CardOverlayPreferencesDto native, bool enabled, string source, string? sourceDocument, CardOverlayPreset preset,
-        CardOverlayStyle? style, Dictionary<string, CardOverlayItemConfigDto> items, string[] order,
-        IReadOnlyDictionary<string, CardOverlayImage> images)
+        CardOverlayStyle? style, IReadOnlyDictionary<string, CardOverlayImage> images)
     {
         Native = native;
         Enabled = enabled;
@@ -32,8 +26,6 @@ public sealed class CardOverlayPreferences
         SourceDocument = sourceDocument;
         Preset = preset;
         Style = style;
-        _items = items;
-        _order = order;
         Images = images;
     }
 
@@ -45,9 +37,6 @@ public sealed class CardOverlayPreferences
     public CardOverlayPreset Preset { get; }
     public CardOverlayStyle? Style { get; }
     public IReadOnlyDictionary<string, CardOverlayImage> Images { get; }
-
-    public static CardOverlayPreferences FromResponses(JsonElement effective, JsonElement config) =>
-        Of(BaleCoreCardOverlay.FromResponses(effective, config));
 
     internal static CardOverlayPreferences Of(CardOverlayPreferencesDto dto)
     {
@@ -62,14 +51,6 @@ public sealed class CardOverlayPreferences
             dto.SourceDocument,
             BaleCoreCardOverlay.ParsePreset(dto.Preset),
             dto.Style?.ToManaged(),
-            dto.Items,
-            dto.Order,
             images);
-    }
-
-    public IReadOnlyList<CardOverlayBadge> Resolve(IReadOnlyDictionary<string, CardOverlayValue> values)
-    {
-        if (!Enabled || values.Count == 0) return [];
-        return BaleCoreCardOverlay.Resolve(Enabled, Preset, _items, _order, values);
     }
 }

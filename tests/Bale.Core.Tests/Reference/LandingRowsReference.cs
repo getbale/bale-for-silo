@@ -15,7 +15,7 @@ internal sealed record LandingCard(MediaCard Card, CardArt? Art = null, SpoilerA
     /// <summary>Both watched and unwatched clear resume progress (CatalogModels.withWatched).</summary>
     public LandingCard WithPlayed(bool played)
     {
-        var card = Card with { Flags = Card.Flags with { Played = played }, PositionSeconds = 0, Progress = null, RemainingMinutes = null };
+        var card = Card with { Flags = Card.Flags with { Played = played }, PositionSeconds = 0, Progress = null };
         if (Spoiler is null) return this with { Card = card };
         // After either toggle there is no resume progress, so only the played flag can reveal the still.
         var art = Spoiler.Select(started: played);

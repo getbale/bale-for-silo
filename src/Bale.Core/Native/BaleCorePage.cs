@@ -276,7 +276,7 @@ public sealed record PageRow(string Id, string Title, string SectionType, bool F
     public string? MediaScope { get; init; }
 }
 
-/// <summary>What C# needs to know about one card (<see cref="MediaCard"/>'s fields that are still read).</summary>
+/// <summary>What C# needs to know about one card.</summary>
 /// <param name="ProgressUpdatedAt">The server's own text, to send back unchanged.</param>
 /// <param name="Metadata">Null on a collection's card.</param>
 /// <param name="Collection">What a collection's card opens; its content id names no title.</param>

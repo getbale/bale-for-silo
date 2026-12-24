@@ -77,7 +77,7 @@ public class DetailFeedTests
         // The ratings stay their own part (IMDb then TMDB from the raw scores), drawn as boxes after the facts.
         var expected = new HeroMetadata("G", ["2008", "8 min"],
             [new DisplayRating("imdb", "IMDb", "8.1"), new DisplayRating("tmdb", "TMDB", "6.5")], ["Movie", "Animation", "Comedy"]);
-        Assert.Equal(expected, HeroMetadata.FromCard(card));
+        Assert.Equal(expected, OnLanding(card).CompactMetadata);
         Assert.Equal(expected, HeroMetadata.FromDetail(detail));
         Assert.Equal(expected.GetHashCode(), HeroMetadata.FromDetail(detail).GetHashCode());
         Assert.Equal("2008 · 8 min · IMDb 8.1 · TMDB 6.5 · Movie · Animation · Comedy", expected.Text);
@@ -90,7 +90,7 @@ public class DetailFeedTests
     [Fact]
     public async Task CompactSeriesMetadataUsesTheSeasonCountWhenAvailable()
     {
-        var landing = HeroMetadata.FromCard(new CatalogItem { Type = "series", Year = 2025, Runtime = 34, Genres = ["Drama"] });
+        var landing = OnLanding(new CatalogItem { Type = "series", Year = 2025, Runtime = 34, Genres = ["Drama"] }).CompactMetadata!;
         var detail = await LoadedAsync(new CatalogItemDetail
         {
             Type = "series", Year = 2025, Runtime = 34, SeasonCount = 1, Genres = ["Drama"],
@@ -118,9 +118,10 @@ public class DetailFeedTests
             Type = "episode", Year = episode.Year, Runtime = 22, SeasonNumber = 0, EpisodeNumber = 2,
             AirDate = episode.ReleaseDate, Genres = episode.Genres, RatingTmdb = episode.RatingTmdb,
         });
-        Assert.Equal([new DisplayRating("tmdb", "TMDB", "7.5")], HeroMetadata.FromCard(episode).Ratings);
-        Assert.Equal("Mar 12, 2026 · 22 min · TMDB 7.5 · TV Show · Comedy · Drama", HeroMetadata.FromCard(episode).Text);
-        Assert.Equal(HeroMetadata.FromCard(episode), HeroMetadata.FromDetail(leaf));
+        var landing = OnLanding(episode).CompactMetadata!;
+        Assert.Equal([new DisplayRating("tmdb", "TMDB", "7.5")], landing.Ratings);
+        Assert.Equal("Mar 12, 2026 · 22 min · TMDB 7.5 · TV Show · Comedy · Drama", landing.Text);
+        Assert.Equal(landing, HeroMetadata.FromDetail(leaf));
         Assert.Null(leaf.CreditLine);
 
         var parent = await LoadedAsync(new CatalogItemDetail
@@ -389,7 +390,7 @@ public class DetailFeedTests
     public async Task LoadedRatingsReplaceCardRatings(string ratingsField, params string[] expected)
     {
         var detail = await LoadedAsync($$"""{"content_id":"item","type":"movie","rating_imdb":7.85,"rating_tmdb":8.25{{ratingsField}}}""");
-        var card = HeroMetadata.FromCard(new CatalogItem { Type = "movie", RatingImdb = 6.0 });
+        var card = OnLanding(new CatalogItem { Type = "movie", RatingImdb = 6.0 }).CompactMetadata!;
         var loaded = card.FillMissing(HeroMetadata.FromDetail(detail));
 
         Assert.Single(RatingBoxes.Choose(card.Ratings));

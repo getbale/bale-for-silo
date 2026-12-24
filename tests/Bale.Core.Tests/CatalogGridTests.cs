@@ -14,16 +14,6 @@ public sealed class CatalogGridTests : IDisposable
     private static void AssertGoesOnAfter(GridPageResult page, GridRequest? request) =>
         Assert.True(JsonElement.DeepEquals(page.Next!.Next, request!.After!.Next));
 
-    [Theory]
-    [InlineData("audiobook", 1)]
-    [InlineData(" Audiobooks ", 1)]
-    [InlineData("movie", 2d / 3)]
-    [InlineData("series", 2d / 3)]
-    [InlineData("episode", 2d / 3)]
-    public void ArtworkKeepsSquareAudiobookCovers(string type, double expected) =>
-        Assert.Equal(expected, new MediaCard("1", type, "1", null, null, null, null, null, null, null, null, null, null, [], null, null, null)
-            .PosterAspectRatio);
-
     [Fact]
     public async Task PagesDeduplicateInOrderWithoutReplacingExistingCards()
     {

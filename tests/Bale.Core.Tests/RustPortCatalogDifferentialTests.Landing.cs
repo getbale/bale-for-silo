@@ -9,6 +9,7 @@ using Bale.Core.Tests.Reference;
 using Bale.Xbox.Services;
 using BrowseFocus = Bale.Core.Browse.BrowseFocus;
 using BrowseReturnTarget = Bale.Core.Browse.BrowseReturnTarget;
+using MediaCard = Bale.Core.Tests.Reference.MediaCard;
 
 namespace Bale.Core.Tests;
 
@@ -26,7 +27,7 @@ public sealed partial class RustPortCatalogDifferentialTests
             var effective = JsonDocument.Parse("{\"items\": [{\"key\": \"ui.card_overlays\", \"value\": " + document
                 + "}, {\"key\": \"ui.card_overlays_enabled\", \"value\": " + (enabled ? "true" : "false") + "}]}").RootElement;
             var config = JsonDocument.Parse("{\"images\": [{\"ref\": \"" + BadgeImage + "\", \"width\": 10, \"height\": 10}]}").RootElement;
-            return new(CardOverlayPreferences.FromResponses(effective, config), BaleCoreCardOverlay.FromResponses(effective, config));
+            return new(CardOverlayCalls.Read(effective, config), BaleCoreCardOverlay.FromResponses(effective, config));
         }
     }
 
@@ -182,24 +183,12 @@ public sealed partial class RustPortCatalogDifferentialTests
                     if (cards[i].Type == "episode" && cards[i].SeriesId is { } series) around.Add(series);
                 }
                 Assert.Equal(around, rows.TitlesAround(row, column));
-                AssertSameUses(expected[row], cards[column], rows.MediaCard(row, column));
+                // The card the hero, the menu, the reader and the player work with.
+                Assert.Equal<Browse.MediaCard?>(cards[column], rows.MediaCard(row, column));
             }
             Assert.Null(rows.MediaCard(row, cards.Count));
         }
         Assert.Empty(rows.TitlesAround(expected.Count, 0));
-    }
-
-    /// <summary>The hero, the menu, the reader and the player make the same of both cards.</summary>
-    private static void AssertSameUses(MediaRow row, MediaCard expected, MediaCard? actual)
-    {
-        Assert.NotNull(actual);
-        Assert.Equal(JsonSerializer.Serialize(RustLandingItemsReference.Hero(expected)), JsonSerializer.Serialize(RustLandingItemsReference.Hero(actual)));
-        Assert.Equal(CardMenu.ForCard(expected, home: true, row.SectionType, landing: true), CardMenu.ForCard(actual, home: true, row.SectionType, landing: true));
-        Assert.Equal(HomeCardDismissal.For(expected), HomeCardDismissal.For(actual));
-        Assert.Equal(SynopsisReaderContent.FromCard(expected), SynopsisReaderContent.FromCard(actual));
-        Assert.Equal(CardMenu.PlayTarget(expected), CardMenu.PlayTarget(actual));
-        Assert.Equal((expected.ContentId, expected.SeriesId, expected.ProgressUpdatedAt, expected.Collection),
-            (actual.ContentId, actual.SeriesId, actual.ProgressUpdatedAt, actual.Collection));
     }
 
     internal static Overlays RandomOverlays(CatalogAnswerGenerator answers) =>

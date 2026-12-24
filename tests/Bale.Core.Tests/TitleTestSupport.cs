@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using Bale.Core.Api.Models;
+using Bale.Core.Browse;
 using Bale.Core.Detail;
 using Bale.Core.Native;
 using Bale.Core.Playback;
@@ -18,6 +19,15 @@ internal static class TitleTestSupport
     private const string Address = "https://silo.example";
 
     public static ItemDetail Title(CatalogItemDetail item) => ItemDetail.Read(Encoding.UTF8.GetBytes(Json(item)), Address);
+
+    /// <summary>The title's card on a landing, as the menu, the reader and the player get it.</summary>
+    public static MediaCard OnLanding(CatalogItem item)
+    {
+        var answer = $$"""{"sections":[{"id":"r","title":"Row","section_type":"recently_added","items":[{{Json(item)}}]}]}""";
+        using var rows = new LandingRows(BaleCorePage.OpenSections(Encoding.UTF8.GetBytes(answer),
+            new(Address, null, true, PageSectionsOptions.EpisodeImagesName(default), null)), incomplete: false, digest: null);
+        return rows.MediaCard(0, 0)!;
+    }
 
     /// <summary>The files of a title that has these and nothing else.</summary>
     public static TitleFiles Files(params IEnumerable<FileVersion> versions) =>

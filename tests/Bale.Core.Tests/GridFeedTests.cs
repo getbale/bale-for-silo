@@ -5,6 +5,7 @@ using Bale.Core.Browse;
 using Bale.Core.Connection;
 using Bale.Core.Native;
 using Bale.Core.Tests.Reference;
+using MediaCard = Bale.Core.Tests.Reference.MediaCard;
 using TokenPair = Bale.Core.Auth.TokenPair;
 
 namespace Bale.Core.Tests;

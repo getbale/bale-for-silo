@@ -107,7 +107,7 @@ fn leading(item: &CatalogItem) -> Vec<String> {
     facts(kind, aired, item.year, Some(length_minutes(item)), None)
 }
 
-/// `HeroMetadata.Facts`: the air date, else the year; then the length, which for a series is its number of seasons.
+/// The air date, else the year; then the length, which for a series is its number of seasons.
 pub fn facts(
     kind: Option<&str>,
     aired: Option<Date>,
@@ -147,7 +147,7 @@ fn written_date(month: &str, date: Date) -> String {
     format!("{month} {}, {:04}", date.day, date.year)
 }
 
-/// The runtime, else the file's duration (`BrowseFeed.LengthMinutes`).
+/// The runtime, else the file's duration.
 fn length_minutes(item: &CatalogItem) -> i64 {
     match (item.runtime, item.duration_seconds) {
         (Some(minutes), _) if minutes > 0 => minutes,
@@ -156,7 +156,7 @@ fn length_minutes(item: &CatalogItem) -> i64 {
     }
 }
 
-/// "52 min" under an hour, "1h 58m" over (`BrowseFeed.Runtime`).
+/// "52 min" under an hour, "1h 58m" over.
 pub fn runtime(minutes: Option<i64>) -> Option<String> {
     match minutes? {
         ..=0 => None,
@@ -174,7 +174,7 @@ pub fn raw_ratings(imdb: Option<f64>, tmdb: Option<f64>) -> Vec<DisplayRating> {
     ratings.into_iter().flatten().collect()
 }
 
-/// `DetailFeed.OutOfTen`: a score between 0 and 10 with one decimal.
+/// A score between 0 and 10 with one decimal.
 fn out_of_ten(
     source: &'static str,
     name: &'static str,

@@ -11,7 +11,7 @@ public class CardMenuTests
     private static readonly DateTimeOffset Stamp = DateTimeOffset.Parse("2026-10-01T12:00:00Z");
 
     private static MediaCard Card(string id = "movie", string type = "movie", string? series = null) =>
-        new(id, type, "Title", null, null, null, null, null, null, null, null, null, series, [], null, null, null);
+        new(id, type, "Title", null, null, null, series);
 
     [Fact]
     public void CatalogMenuMatchesOfficialOrderLabelsAndIcons()
@@ -196,8 +196,7 @@ public class CardMenuTests
     [Fact]
     public void CatalogConversionPreservesMenuFlagsAndDismissalAnchors()
     {
-        using var client = PlaybackTestSupport.CreateAt(new Uri("https://silo.example.com"), new StubHandler());
-        var card = client.Browse.ToCard(new Api.Models.CatalogItem
+        var card = OnLanding(new Api.Models.CatalogItem
         {
             ContentId = "e",
             Type = "episode",

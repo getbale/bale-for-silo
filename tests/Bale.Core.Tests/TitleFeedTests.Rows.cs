@@ -6,6 +6,7 @@ using Bale.Core.Detail;
 using Bale.Core.Native;
 using Bale.Core.Tests.Reference;
 using static Bale.Core.Tests.GridFeedTests;
+using MediaCard = Bale.Core.Tests.Reference.MediaCard;
 
 namespace Bale.Core.Tests;
 

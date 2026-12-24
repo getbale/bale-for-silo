@@ -2,7 +2,7 @@
 //! (in C#: `CollectionRowsReference`; Android TV's SectionModels.kt, TvHomeSections.withTvShownCollections and
 //! TvCollectionRow.kt).
 //!
-//! The caption under a card ("by Name", "3 items") was only `MediaCard.Subtitle`, which no page draws, so it is not here.
+//! No page draws the caption under a card ("by Name", "3 items"), so it is not here.
 
 use std::collections::HashSet;
 

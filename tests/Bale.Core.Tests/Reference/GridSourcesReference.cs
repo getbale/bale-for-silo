@@ -36,8 +36,7 @@ internal sealed record CollectionsPageReference(IReadOnlyList<MediaCard> Cards, 
     {
         var sections = await library.CollectionsAsync(libraryId, cancellationToken).ConfigureAwait(false);
         return new(sections.SelectMany(section => section.Collections.Select(collection =>
-            new MediaCard(collection.Id, "collection", collection.Title, null, collection.Poster,
-                null, null, null, null, null, null, null, null, [], null, null, null))).ToList(), sections);
+            new MediaCard(collection.Id, "collection", collection.Title, ImageUrl: collection.Poster))).ToList(), sections);
     }
 
     /// <summary>

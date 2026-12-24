@@ -15,8 +15,8 @@ internal static class RequestDrawingReference
     /// <summary>Request Detail (ui-pages.md B.2 item 11): year, runtime or seasons, rating, type and genres, the TMDB score.</summary>
     public static HeroMetadata Metadata(RequestMediaDetail detail) => new(
         string.IsNullOrWhiteSpace(detail.ContentRating) ? null : detail.ContentRating.Trim().ToUpperInvariant(),
-        HeroMetadata.Facts(detail.MediaType, detail.Year, detail.Runtime, detail.NumberOfSeasons),
-        new[] { DetailFeed.OutOfTen("tmdb", "TMDB", detail.VoteAverage) }.OfType<DisplayRating>().ToList(),
+        HeroMetadataReference.Facts(detail.MediaType, detail.Year, detail.Runtime, detail.NumberOfSeasons),
+        new[] { HeroMetadataReference.OutOfTen("tmdb", "TMDB", detail.VoteAverage) }.OfType<DisplayRating>().ToList(),
         HeroMetadata.SourceTokens(detail.MediaType, detail.Genres));
 
     /// <summary>The hero: text title, metadata line, synopsis and the details line (credit, then the request facts);

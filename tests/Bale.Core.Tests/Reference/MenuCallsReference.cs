@@ -21,7 +21,7 @@ internal sealed class MenuCallsReference(SiloClientReference client) : IMenuCall
 
         await Task.WhenAll(config, effective).ConfigureAwait(false);
         scope?.CheckCurrent();
-        return CardOverlayPreferences.FromResponses(effective.Result, config.Result).Native;
+        return CardOverlayCalls.Read(effective.Result, config.Result).Native;
     }
 
     private async Task<JsonElement> ReadOverlayJsonAsync(string route, ProfileRequestOption? scope)
@@ -59,7 +59,7 @@ internal sealed class MenuCallsReference(SiloClientReference client) : IMenuCall
             new UserLibrary { Id = library.Id, Name = library.Name, Type = library.Type, SortOrder = library.SortOrder }));
     }
 
-    public async Task<object?> DismissAsync(MediaCard card)
+    public async Task<object?> DismissAsync(Browse.MediaCard card)
     {
         var dismissal = HomeCardDismissal.For(card)!;
         await client.Api.Api.V2.Home.Dismissals[dismissal.Surface][card.ContentId].PutAsync(new Api.Models.HomeDismissal

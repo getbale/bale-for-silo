@@ -5,6 +5,7 @@ using Bale.Core.Layout;
 using Bale.Core.Native;
 using Bale.Core.Tests.Reference;
 using Bale.Xbox.Services;
+using MediaCard = Bale.Core.Tests.Reference.MediaCard;
 
 namespace Bale.Core.Tests;
 
