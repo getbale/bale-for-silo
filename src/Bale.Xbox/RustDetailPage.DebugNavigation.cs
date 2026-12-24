@@ -17,6 +17,7 @@ public sealed partial class RustDetailPage
     /// <summary>The navlog line's parameters for a Detail entry.</summary>
     internal static string DebugHistoryParameters(object? parameter) => parameter is RustDetailEntry entry
         ? $"content={DebugNavigationHistory.Identity(entry.Ids?.Title ?? entry.ContentId)} episode={DebugNavigationHistory.Identity(entry.Episode ?? "none")}"
+            + (entry.LibraryId is { } library ? $" library={DebugNavigationHistory.Identity(library)}" : string.Empty)
         : string.Empty;
 
     /// <summary>
@@ -54,7 +55,7 @@ public sealed partial class RustDetailPage
             {
                 // GetAsync reuses a five-minute preloaded inventory; an exact debug pick must see the fresh one, as the
                 // CLI's detail does, before declaring a file unknown.
-                refreshed = await client.Detail.LoadAsync(target, cancellation);
+                refreshed = await client.Detail.LoadAsync(target, _entry.LibraryId, cancellation);
             }
             catch (ApiException ex) when (ex.ResponseStatusCode == 404)
             {

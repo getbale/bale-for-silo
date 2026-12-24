@@ -14,7 +14,9 @@ namespace Bale.Xbox;
 /// <param name="kind">Its type, when what opened the page knows it.</param>
 /// <param name="season">The season a series opens on; null for the one of its play target.</param>
 /// <param name="episode">The episode of that season.</param>
-internal sealed partial class RustDetailEntry(string contentId, string? kind = null, long? season = null, string? episode = null) : IDisposable
+/// <param name="library">The library the title is opened from; null for a list of no one library.</param>
+internal sealed partial class RustDetailEntry(string contentId, string? kind = null, long? season = null, string? episode = null,
+    string? library = null) : IDisposable
 {
     private TitlePage? _page;
     // What the player left, from the navigation until the page is on screen.
@@ -22,6 +24,9 @@ internal sealed partial class RustDetailEntry(string contentId, string? kind = n
     private string? _started;
 
     public string ContentId => contentId;
+
+    /// <summary>Its seasons and its series open in it too.</summary>
+    public string? LibraryId => library;
 
     /// <summary>The page was opened from the similar titles of the page below it.</summary>
     public bool IsSimilar { get; init; }
@@ -65,7 +70,7 @@ internal sealed partial class RustDetailEntry(string contentId, string? kind = n
     /// <summary>The page is on screen: it opens, or is drawn as it was left.</summary>
     public TitlePage Show(SiloClient client, ITitlePageView view)
     {
-        var page = _page ??= new TitlePage(client, contentId, kind, Log.Error, season, episode);
+        var page = _page ??= new TitlePage(client, contentId, kind, Log.Error, season, episode, library);
         var (played, started) = (_played, _started);
         (_played, _started) = (null, null);
         page.Attach(view, changed: started is not null, played, started);

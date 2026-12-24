@@ -260,6 +260,7 @@ wire_object! {
         id = "id": String,
         title = "title": String,
         section_type = "section_type": String,
+        library_id = "library_id": String,
         featured = "featured": bool,
         item_limit = "item_limit": i64,
         total_count = "total_count": i64,

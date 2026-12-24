@@ -8,20 +8,25 @@ namespace Bale.Core.Detail;
 /// <param name="IsPreview">The cards are one collection's other titles, which Explore all follows; else each is a collection.</param>
 public sealed record TitleCollectionsRow(string Title, bool IsPreview, IReadOnlyList<PageCard> Cards);
 
-/// <summary>What a title's page reads besides its title, as the native pages it takes (<see cref="TitlePage"/>).</summary>
+/// <summary>
+/// What a title's page reads besides its title, as the native pages it takes (<see cref="TitlePage"/>). Each <c>library</c> is
+/// the one the page was opened from (<see cref="GetAsync"/>).
+/// </summary>
 public sealed partial class DetailFeed
 {
-    internal async Task<BaleCorePage> SeasonsPageAsync(string seriesId, CancellationToken cancellationToken) =>
+    internal async Task<BaleCorePage> SeasonsPageAsync(string seriesId, string? library, CancellationToken cancellationToken) =>
         (await PageAsync("title.seasons", cancellationToken, json =>
         {
             json.WriteString("series_id", seriesId);
+            json.WriteString("library_id", library);
             json.WriteBoolean("native", true);
         }).ConfigureAwait(false)).Page!;
 
-    internal async Task<BaleCorePage> EpisodesPageAsync(string seriesId, long season, CancellationToken cancellationToken) =>
+    internal async Task<BaleCorePage> EpisodesPageAsync(string seriesId, long season, string? library, CancellationToken cancellationToken) =>
         (await PageAsync("title.episodes", cancellationToken, json =>
         {
             json.WriteString("series_id", seriesId);
+            json.WriteString("library_id", library);
             json.WriteNumber("season", season);
             json.WriteBoolean("native", true);
         }).ConfigureAwait(false)).Page!;
@@ -54,7 +59,7 @@ public sealed partial class DetailFeed
     /// and the given seasons. The titles go into the cache, unless it was emptied meanwhile: then they may be old already.
     /// </summary>
     /// <param name="series">The series the seasons are of; null for a title without any.</param>
-    internal async Task<BaleCorePage> StateAsync(string id, string? series, string? playing, long[] seasons,
+    internal async Task<BaleCorePage> StateAsync(string id, string? series, string? playing, long[] seasons, string? library,
         CancellationToken cancellationToken)
     {
         var forgotten = Volatile.Read(ref _forgotten);
@@ -66,14 +71,16 @@ public sealed partial class DetailFeed
             json.WriteStartArray("seasons");
             foreach (var season in seasons) json.WriteNumberValue(season);
             json.WriteEndArray();
+            json.WriteString("library_id", library);
             json.WriteNumber("backdrop_width", _backdropWidth);
         }).ConfigureAwait(false);
-        var title = read.Title with { Files = new TitleFiles(state!.StateTitle()) };
-        ItemDetail[] titles = read.Playing is { } episode ? [title, episode with { Files = new TitleFiles(state.StatePlaying()) }] : [title];
+        var title = read.Title with { Files = new TitleFiles(state!.StateTitle()), LibraryId = library };
+        ItemDetail[] titles = read.Playing is { } episode
+            ? [title, episode with { Files = new TitleFiles(state.StatePlaying()), LibraryId = library }] : [title];
         lock (_cacheLock)
         {
             if (_forgotten == forgotten)
-                foreach (var detail in titles) Remember(detail.ContentId, Task.FromResult(detail));
+                foreach (var detail in titles) Remember(detail.ContentId, library, Task.FromResult(detail));
         }
         return state;
     }

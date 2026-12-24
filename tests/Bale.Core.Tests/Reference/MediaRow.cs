@@ -20,6 +20,9 @@ internal sealed record MediaRow(string Id, string Title, string SectionType, boo
     /// <summary>Only server-defined Home/library sections have a full section page; discovery rows do not.</summary>
     public SectionBrowseSource? ExploreSource { get; init; }
 
+    /// <summary>The library its titles open in.</summary>
+    public string? OpensIn { get; init; }
+
     /// <summary>The section's <c>total_count</c>; 0 when absent, which proves nothing.</summary>
     public long TotalCount { get; init; }
 

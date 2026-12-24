@@ -5,7 +5,7 @@
 //   bale-cli login <server>        sign in with a code and keep the session (~/.config/bale-cli)
 //   bale-cli profiles              list the signed-in account's profiles
 //   bale-cli home [--json] [--for-you]         print the home rows Bale would show
-//   bale-cli detail <content-id>   print a title's detail page as Bale shows it
+//   bale-cli detail <content-id> [library-id]   print a title's detail page as Bale shows it, opened from that library
 //   bale-cli search <query>        print search results and their artwork
 //   bale-cli calendar [YYYY-MM-DD] [days] [following|trending|all]   print those days' releases (default: a week from today, all) and the art each card gets
 //   bale-cli play-plan <content-id> [Bale Test] [--file <fileId>] [--subtitle <index|-1>] [--av1-max-height <1080|2160>] [--hdr10] [--fallback-claims] [--delivery auto|hls|remux] [--url-file <path>] [--save-head <path> <MiB>] [--save-range <path> <offset> <bytes>] [--hold <seconds>]
@@ -101,7 +101,7 @@ switch (command)
         var profile = (await client.GetProfilesAsync(cts.Token)).FirstOrDefault(p => p.Name == profileName);
         if (profile?.Id is null) { Console.Error.WriteLine($"No profile named {profileName}."); return 1; }
         client.UseProfile(profile.Id);
-        var detail = await client.Detail.LoadAsync(args[1], cts.Token);
+        var detail = await client.Detail.LoadAsync(args[1], cancellationToken: cts.Token);
         Console.WriteLine($"{detail.Title} resume={detail.ResumeSeconds} position={detail.PlaybackPositionSeconds} flags={detail.Flags} play={detail.PlayTargetId}");
         return 0;
     }
@@ -310,7 +310,8 @@ switch (command)
                 return Usage();
             }
 
-            var detail = await client.Detail.LoadAsync(args[1], cts.Token);
+            var library = args.ElementAtOrDefault(2);
+            var detail = await client.Detail.LoadAsync(args[1], library, cts.Token);
             Console.WriteLine($"{detail.Title}{(detail.Subtitle is null ? "" : " — " + detail.Subtitle)}  [{detail.Type}]");
             Console.WriteLine($"  {string.Join(" · ", detail.SourceTokens)}  {detail.ContentRating}");
             Console.WriteLine($"  {string.Join(" · ", detail.Facts)}  {string.Join(" ", detail.Ratings.Select(r => r.Name + " " + r.Display))}  {string.Join(" ", detail.QualityBadges)}");
@@ -321,10 +322,10 @@ switch (command)
             foreach (var line in detail.Files.Describe()) Console.WriteLine(line);
             if (detail.IsSeries)
             {
-                var seasons = await client.Detail.SeasonsAsync(detail.ContentId, cts.Token);
+                var seasons = await client.Detail.SeasonsAsync(detail.ContentId, library, cts.Token);
                 Console.WriteLine($"  seasons: {string.Join(", ", seasons.Select(s => $"{s.Title} ({s.EpisodeCount})"))}");
                 var season = detail.PlaySeasonNumber ?? seasons.FirstOrDefault()?.Number ?? 1;
-                var episodes = await client.Detail.EpisodesAsync(detail.ContentId, season, cts.Token);
+                var episodes = await client.Detail.EpisodesAsync(detail.ContentId, season, library, cts.Token);
                 var nextUp = episodes.FirstOrDefault(e => e.ContentId == detail.PlayTargetId);
                 Console.WriteLine($"  play button: {PlayLabel.For(detail, nextUp)}");
                 foreach (var episode in episodes.Take(3))
@@ -414,7 +415,7 @@ catch (HttpRequestException refused) when (refused.StatusCode is not null)
 
 static int Usage()
 {
-    Console.Error.WriteLine("usage: bale-cli <capability|pair-test|login> <server> | <profiles|home [--json] [--for-you]|detail <id>|search <query>|calendar [YYYY-MM-DD] [days] [following|trending|all]|overlays|library-collections|library-containers|play-plan <id> [Bale Test] [--file <fileId>] [--subtitle <index|-1>] [--av1-max-height <1080|2160>] [--hdr10] [--fallback-claims] [--delivery auto|hls|remux] [--start <seconds>] [--reanchor <seconds>] [--inspect-hls] [--url-file <path>] [--save-head <path> <MiB>] [--save-range <path> <offset> <bytes>] [--hold <seconds>]|setting <key> <json-value|clear>|logout>");
+    Console.Error.WriteLine("usage: bale-cli <capability|pair-test|login> <server> | <profiles|home [--json] [--for-you]|detail <id> [library-id]|search <query>|calendar [YYYY-MM-DD] [days] [following|trending|all]|overlays|library-collections|library-containers|play-plan <id> [Bale Test] [--file <fileId>] [--subtitle <index|-1>] [--av1-max-height <1080|2160>] [--hdr10] [--fallback-claims] [--delivery auto|hls|remux] [--start <seconds>] [--reanchor <seconds>] [--inspect-hls] [--url-file <path>] [--save-head <path> <MiB>] [--save-range <path> <offset> <bytes>] [--hold <seconds>]|setting <key> <json-value|clear>|logout>");
     return 2;
 }
 

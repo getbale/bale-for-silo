@@ -125,11 +125,11 @@ public sealed partial class RustDetailPage
                 page.Tell(new TitlePageEvent.ToggleSeason());
                 break;
             case "go_to_season" when row is { SeriesId: { } series, Season: { } season }:
-                var (target, entry) = DetailRoute.Target(new SeriesDetailEntry(series, season, null));
+                var (target, entry) = DetailRoute.Target(new SeriesDetailEntry(series, season, null), _entry.LibraryId);
                 Frame.Navigate(target, entry);
                 return;
             case "go_to_series" when row.SeriesId is { } series:
-                DetailRoute.Navigate(Frame, series, "series");
+                DetailRoute.Navigate(Frame, series, "series", _entry.LibraryId);
                 return;
         }
         GiveFocusBack();

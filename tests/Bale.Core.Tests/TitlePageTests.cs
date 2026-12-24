@@ -181,6 +181,30 @@ public sealed partial class TitlePageTests
         Assert.Single(first.Shown);
     });
 
+    /// <summary>Server docs/catalog-api.md "Library-scoped version lists". Titles like it come from every library.</summary>
+    [Fact]
+    public void APageOpenedFromALibraryReadsEverythingInIt() => PageThread.Run(async () =>
+    {
+        using var silo = new Silo();
+        await silo.Client.Detail.GetAsync(Series);
+        Assert.Null(Assert.Single(silo.Libraries("catalog/")));
+        using var page = silo.Page(library: "7");
+        var view = await silo.ShowAsync(page);
+        Assert.Equal("7", (await page.LaunchAsync("1-1"))!.Title.LibraryId);
+        // The state: the title, the episode Play plays, the seasons and their episodes.
+        page.Tell(new TitlePageEvent.Toggle("watched"));
+        view.Shown.Clear();
+        await view.Until(() => view.Shown.Contains("all"));
+        // The one the page knows, and one it has to read.
+        foreach (var episode in new[] { "1-1", "2-2" }) Assert.Equal("7", (await page.LaunchAsync(episode))!.Title.LibraryId);
+
+        Assert.Equal(new[] { null, "7", "7" }, silo.Libraries("catalog/items/show"));
+        Assert.All(silo.Libraries("catalog/items/1-1").Concat(silo.Libraries("catalog/items/2-2")).Concat(silo.Libraries("catalog/series/")),
+            library => Assert.Equal("7", library));
+        Assert.Null(Assert.Single(silo.Libraries("recommendations/similar")));
+        Assert.Empty(silo.Failures);
+    });
+
     [Fact]
     public void AClosedPageEndsItsReadsButNotItsWrite() => PageThread.Run(async () =>
     {
@@ -268,7 +292,7 @@ public sealed partial class TitlePageTests
         using var silo = new Silo();
         var feed = silo.Client.Detail;
         var answer = silo.Hold("catalog/items/show");
-        var read = feed.StateAsync(Series, Series, "1-1", [1], CancellationToken.None);
+        var read = feed.StateAsync(Series, Series, "1-1", [1], null, CancellationToken.None);
         if (hasForgotten) feed.Forget("film");
         answer.SetResult();
         (await read).Dispose();
@@ -483,8 +507,12 @@ public sealed partial class TitlePageTests
         /// <summary>What the last request to this path sent.</summary>
         public JsonElement Sent(string path) => JsonElement.Parse(_server.Requests.Last(request => Path(request) == path).Body);
 
-        public TitlePage Page(long? season = null, string? episode = null) =>
-            new(Client, Series, "series", (what, _) => _failures.Enqueue(what), season, episode);
+        /// <summary>The library that each request to a path with this in it names; null for one that names none.</summary>
+        public string?[] Libraries(string path) => _server.Requests.Where(request => Path(request).Contains(path, StringComparison.Ordinal))
+            .Select(request => request.Query.GetValueOrDefault("library_id")).ToArray();
+
+        public TitlePage Page(long? season = null, string? episode = null, string? library = null) =>
+            new(Client, Series, "series", (what, _) => _failures.Enqueue(what), season, episode, library);
 
         /// <summary>The page on a view, with all its parts.</summary>
         public async Task<View> ShowAsync(TitlePage page)

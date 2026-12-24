@@ -127,3 +127,76 @@ fn the_facts_of_a_state_are_its_titles() {
     assert_eq!(facts["title"], title(&state.title));
     assert_eq!(facts["playing"], title(state.playing.as_ref().unwrap()));
 }
+
+/// Every read of a page opened from a library says so; the server decides what that changes.
+#[test]
+fn a_pages_reads_name_the_library_it_was_opened_from() {
+    let answer = |request: &Request| match request.path() {
+        EPISODE => {
+            ok(json!({ "content_id": "e", "type": "episode", "versions": [{ "file_id": "2" }] }))
+        }
+        _ => answer(request),
+    };
+    let targets = |arguments: Value| {
+        let server = TestServer::start(answer);
+        read(&server, arguments).unwrap();
+        let requests = server.requests().into_iter();
+        requests.map(|request| request.target).collect::<Vec<_>>()
+    };
+    let mut arguments = a_series();
+    let named = |target: &String| target.contains("library_id");
+    assert!(!targets(arguments.clone()).iter().any(named));
+    arguments["library_id"] = json!("7");
+    let targets = targets(arguments);
+    assert_eq!(targets.len(), 5);
+    let named = |target: &String| target.ends_with("library_id=7");
+    assert!(targets.iter().all(named), "{targets:?}");
+}
+
+/// An episode of the library's series may have its files in another one; a series has none of its own.
+#[test]
+fn a_title_with_no_file_in_its_library_is_read_with_every_file() {
+    let read = |id: &str, library: Option<&str>| {
+        let server = TestServer::start(|request| {
+            let kind = match request.path() {
+                SERIES => "series",
+                _ => "episode",
+            };
+            let has_files = kind == "episode" && !request.target.contains("library_id");
+            let files = if has_files {
+                json!([{ "file_id": "1" }])
+            } else {
+                json!([])
+            };
+            ok(json!({ "content_id": "x", "type": kind, "versions": files }))
+        });
+        let arguments = json!({ "id": id, "library_id": library, "backdrop_width": 1 });
+        let arguments = serde_json::from_value(arguments).unwrap();
+        let title = title(api(&server, &Stop::default()), &arguments).unwrap();
+        (title.versions().len(), server.requests().len())
+    };
+    assert_eq!(read("e", Some("7")), (1, 2));
+    assert_eq!(read("e", None), (1, 1));
+    assert_eq!(read("s", Some("7")), (0, 1));
+}
+
+/// Servers from before December 2026 have no title under a library that doesn't hold it.
+#[test]
+fn what_an_older_server_does_not_find_in_the_library_is_read_from_anywhere() {
+    let server = TestServer::start(|request| match request.target.contains("library_id") {
+        true => Reply::status(404),
+        false => answer(request),
+    });
+    let mut arguments = a_series();
+    arguments["library_id"] = json!("7");
+    let state = read(&server, arguments).unwrap();
+    assert_eq!((state.seasons.len(), state.episodes.len()), (2, 2));
+    assert_eq!(server.requests().len(), 10);
+
+    let refusing = TestServer::start(|_| Reply::status(403));
+    let arguments = json!({ "series_id": "s", "library_id": "7" });
+    let arguments = serde_json::from_value(arguments).unwrap();
+    let refused = seasons(api(&refusing, &Stop::default()), &arguments).unwrap_err();
+    assert!(matches!(refused, ApiError::Refused(refusal) if refusal.status == 403));
+    assert_eq!(refusing.requests().len(), 1);
+}

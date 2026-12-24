@@ -45,10 +45,10 @@ public sealed partial class PlayerPage
             var detail = attempt.Request.Detail;
             if (detail.Type != "episode" || detail.SeriesId is not { Length: > 0 } seriesId
                 || detail.SeasonNumber is not { } season || detail.EpisodeNumber is not { } episode) return;
-            var feed = attempt.Client.Detail;
-            var next = PlaybackUpNext.NextAfter(await feed.EpisodesAsync(seriesId, season), detail.ContentId, episode);
-            if (next is null && PlaybackUpNext.NextSeason(await feed.SeasonsAsync(seriesId), season) is { } following)
-                next = PlaybackUpNext.First(await feed.EpisodesAsync(seriesId, following));
+            var (feed, library) = (attempt.Client.Detail, detail.LibraryId);
+            var next = PlaybackUpNext.NextAfter(await feed.EpisodesAsync(seriesId, season, library), detail.ContentId, episode);
+            if (next is null && PlaybackUpNext.NextSeason(await feed.SeasonsAsync(seriesId, library), season) is { } following)
+                next = PlaybackUpNext.First(await feed.EpisodesAsync(seriesId, following, library));
             if (!_active || _leaving || !ReferenceEquals(_attempt, attempt)) return;
             _nextEpisode = next;
             UpdateUpNextButton();
@@ -193,7 +193,7 @@ public sealed partial class PlayerPage
             // next episode's detail and start answer with it (tvOS settlePendingWrites; the server resolves an omitted audio
             // track from the saved preference).
             await attempt.Client.Detail.WhenTrackChoicesSavedAsync(DetailFeed.TrackChoiceSettleTimeout);
-            var detail = await attempt.Client.Detail.GetAsync(next.ContentId);
+            var detail = await attempt.Client.Detail.GetAsync(next.ContentId, attempt.Request.Detail.LibraryId);
             if (next.EpisodeNumberEnd is { } rangeEnd) detail = detail with { EpisodeNumberEnd = rangeEnd };
             // The next episode starts on the subtitle its Detail page would show for Auto (the series' saved choice,
             // then the profile's settings): a start without a subtitle index means Off.

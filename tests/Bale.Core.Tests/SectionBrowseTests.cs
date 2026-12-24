@@ -21,6 +21,7 @@ public class SectionBrowseTests
         using var last = await source.LoadAsync(silo, before: first);
 
         Assert.Equal("Recently Added", source.Title);
+        Assert.Equal(libraryId, source.OpensIn);
         Assert.Equal("1", Assert.Single(first.Cards.Ids()));
         Assert.Equal("2", Assert.Single(last.Cards.Ids()));
         Assert.Equal(51, first.Total);
@@ -36,6 +37,19 @@ public class SectionBrowseTests
         Assert.Equal(libraryId, query.GetValueOrDefault("library_id"));
         Assert.DoesNotContain(new[] { "q", "person_id", "type", "sort", "order", "seek", "offset", "cursor" }, query.ContainsKey);
         Assert.Equal("opaque +/=?&", silo.Requests[1].Query["cursor"]);
+    }
+
+    /// <summary>"Recently Added in Movies 4K" on Home: the list is Home's, its titles open in that library.</summary>
+    [Fact]
+    public async Task ARowOfHomeAboutOneLibraryIsStillReadFromHome()
+    {
+        using var silo = new TestSilo("""{"items":[],"page":{"has_more":false}}""");
+        ICatalogGridSource source = new SectionBrowseSource("recent", "Recently Added in Movies 4K") { OpensIn = "4" };
+        using var page = await source.LoadAsync(silo);
+        var query = silo.Requests[0].Query;
+        Assert.Equal("home", query["scope"]);
+        Assert.False(query.ContainsKey("library_id"));
+        Assert.Equal("4", source.OpensIn);
     }
 
     [Fact]

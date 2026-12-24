@@ -274,6 +274,9 @@ public sealed record PageRow(string Id, string Title, string SectionType, bool F
 
     /// <summary>"movie" or "series" when Explore all shows only those of its section.</summary>
     public string? MediaScope { get; init; }
+
+    /// <summary>The library its titles open in: the page's, else the one library that a section of Home is about.</summary>
+    public string? OpensIn { get; init; }
 }
 
 /// <summary>What C# needs to know about one card.</summary>

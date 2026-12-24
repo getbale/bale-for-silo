@@ -107,7 +107,7 @@ public sealed partial class RustDetailPage
         var timing = DebugDetailOpenTiming.Shared;
         timing.At("loadStart");
         if (!timing.IsActive) return;
-        var read = client.Detail.GetAsync(_entry.ContentId);
+        var read = client.Detail.GetAsync(_entry.ContentId, _entry.LibraryId);
         timing.MarkDataStart(preloaded: read.IsCompleted);
         try
         {

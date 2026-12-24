@@ -171,3 +171,38 @@ fn an_edit_that_cannot_be_made_is_an_error() {
         assert!(page.edit(None, name, input.as_bytes()).is_err(), "{name}");
     }
 }
+
+/// Server docs/catalog-api.md: a section about one library names it, and its titles open there; Explore all stays Home's.
+#[test]
+fn a_rows_titles_open_in_its_library() {
+    let answer = json!({ "sections": [
+        { "id": "a", "library_id": "4", "items": [{}] },
+        { "id": "b", "library_id": "", "items": [{}] },
+        { "id": "c", "items": [{}] },
+    ] });
+    let opens_in = |options: &str| {
+        let page = Page::open(
+            "landing.sections",
+            options.as_bytes(),
+            answer.to_string().as_bytes(),
+        );
+        let rows = ask(&page.unwrap(), "rows", Value::Null);
+        let rows = rows.as_array().unwrap().iter();
+        rows.map(|row| (row["opens_in"].clone(), row["library_id"].clone()))
+            .collect::<Vec<_>>()
+    };
+    let none = Value::Null;
+    assert_eq!(
+        opens_in(r#"{ "server": "https://s.example" }"#),
+        [
+            (json!("4"), none.clone()),
+            (none.clone(), none.clone()),
+            (none.clone(), none)
+        ]
+    );
+    let page = (json!("7"), json!("7"));
+    assert_eq!(
+        opens_in(r#"{ "server": "https://s.example", "library_id": "7" }"#),
+        [page.clone(), page.clone(), page]
+    );
+}

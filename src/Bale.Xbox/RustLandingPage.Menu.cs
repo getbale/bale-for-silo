@@ -158,9 +158,10 @@ public sealed partial class RustLandingPage
     {
         if (_menuTarget is not { } target || Session.Client is not { } client) return;
         var card = target.Card;
+        var library = target.Rows.Rows[target.Row].OpensIn;
         if (action == CardAction.Details)
         {
-            if (ShellPage.Current?.GetLandingReader(this) is { } reader) await ReadDetailsAsync(client, card, reader);
+            if (ShellPage.Current?.GetLandingReader(this) is { } reader) await ReadDetailsAsync(client, card, library, reader);
             return;
         }
         // The rows the card was pressed in: an edit starts from its place in them, and a failed one goes back to them.
@@ -168,14 +169,14 @@ public sealed partial class RustLandingPage
         CloseMenu();
         if (action == CardAction.Play)
         {
-            await PlayAsync(client, card);
+            await PlayAsync(client, card, library);
             return;
         }
         if (!_menuPending.Add(card.ContentId)) return;
         var profile = client.ProfileId;
-        try
         var moved = false;
         _reads.BeginChange();
+        try
         {
             if (action == CardAction.RemoveFromHome)
             {
@@ -184,8 +185,8 @@ public sealed partial class RustLandingPage
                 if (!ReferenceEquals(client, Session.Client) || client.ProfileId != profile) return;
                 if (Rows is { } rows) SetRows(rows.WithoutDismissed(pressed, target.Row, target.Column));
                 if (_rust is { } rust) Apply(rust, null);
-            }
                 moved = true;
+            }
             else
             {
                 var flags = CardMenu.Toggle(card.Flags, action);
@@ -193,8 +194,8 @@ public sealed partial class RustLandingPage
                 var edit = new PageFlags(card.ContentId, flags.InWatchlist, flags.IsFavorite, flags.Played, ClearProgress: action == CardAction.Watched);
                 Replace(rows => rows.WithFlags(edit));
                 await CardMenu.ToggleAsync(client.Detail, card.ContentId, card.Flags, action);
-            }
                 moved = action == CardAction.Watched;
+            }
         }
         catch (Exception ex)
         {
@@ -206,9 +207,9 @@ public sealed partial class RustLandingPage
         finally
         {
             _menuPending.Remove(card.ContentId);
-        }
             // Home hears of the change from the events socket, and reads its rows again.
             if (_reads.EndChange(moved && _feed == Feed.Library)) _ = LoadAsync(quiet: true);
+        }
     }
 
     /// <summary>BrowsePage.OnCardChanged: every appearance of the title takes the change, and Rust redraws.</summary>
@@ -220,14 +221,14 @@ public sealed partial class RustLandingPage
     }
 
     /// <summary>BrowsePage.OnCardPlayRequested: Continue Watching's Play/Resume starts the card's own target.</summary>
-    private async Task PlayAsync(SiloClient client, MediaCard card)
+    private async Task PlayAsync(SiloClient client, MediaCard card, string? library)
     {
         if (_playing) return;
         _playing = true;
         var profile = client.ProfileId;
         try
         {
-            var request = await CardPlayback.RequestAsync(client, card);
+            var request = await CardPlayback.RequestAsync(client, card, library);
             // Detail, Back or a profile change while the target loaded owns the next screen: never push over it.
             if (_rust is null || !ReferenceEquals(client, Session.Client) || client.ProfileId != profile) return;
             if (request is null)
@@ -249,7 +250,7 @@ public sealed partial class RustLandingPage
     }
 
     /// <summary>The card menu's Details: the reader with the card's facts, then its detail's.</summary>
-    private async Task ReadDetailsAsync(SiloClient client, MediaCard card, SkylineModalDialog reader)
+    private async Task ReadDetailsAsync(SiloClient client, MediaCard card, string? library, SkylineModalDialog reader)
     {
         _reader = reader;
         reader.Dismissed += OnReaderDismissed;
@@ -261,7 +262,7 @@ public sealed partial class RustLandingPage
             && client.ProfileId == profile && ReferenceEquals(_reader, reader);
         try
         {
-            var load = client.Detail.GetAsync(card.ContentId);
+            var load = client.Detail.GetAsync(card.ContentId, library);
             if (!load.IsCompleted) reader.ShowReader(content with { Synopsis = "Loading details…" }, RestoreFocus);
             var detail = await load;
             if (!StillReading()) return;

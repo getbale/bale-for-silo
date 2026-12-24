@@ -355,9 +355,9 @@ public sealed class PlaybackHeadStartTests
             "PlayerRequest.BeginStart(client)", "await page.LaunchAsync(id);", "{ HeadStart = headStart };", "Frame.Navigate(typeof(PlayerPage), request);");
         InOrder(Section(Source("RustDetailPage.Open.cs"), "case ExtraPlayback extra:", "case TrailerLink link:"),
             "PlayerRequest.BeginStart(client);", "await client.Detail.GetAsync(", "{ HeadStart = headStart }");
-        InOrder(Source("Services/CardPlayback.cs"), "PlayerRequest.BeginStart(client);", "await client.Detail.GetAsync(target);", "{ HeadStart = headStart };");
+        InOrder(Source("Services/CardPlayback.cs"), "PlayerRequest.BeginStart(client);", "await client.Detail.GetAsync(target, library);", "{ HeadStart = headStart };");
         InOrder(Section(Source("PlayerPage.UpNext.cs"), "private async Task AdvanceToNextAsync()", "catch (Exception ex)"),
-            "PlayerRequest.BeginStart(attempt.Client);", "await attempt.Client.Detail.GetAsync(next.ContentId);", "{ HeadStart = headStart }");
+            "PlayerRequest.BeginStart(attempt.Client);", "await attempt.Client.Detail.GetAsync(next.ContentId, attempt.Request.Detail.LibraryId);", "{ HeadStart = headStart }");
 
         // Only what needs the menus' room waits for the page's fade: a mount, and the error screen.
         InOrder(Section(headStart, "private async Task MakeRoomAsync()", "private PlaybackHeadStart? BeginHeadStart()"),

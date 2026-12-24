@@ -163,11 +163,11 @@ public sealed class TitlePageDrawingTests
                     break;
                 case "seasons":
                     Today.Open(await TitleLoaderReference.Of(client).SeasonsAsync(id));
-                    using (var seasons = await feed.SeasonsPageAsync(id, none)) Tell(answer, seasons);
+                    using (var seasons = await feed.SeasonsPageAsync(id, null, none)) Tell(answer, seasons);
                     break;
                 case "episodes":
                     Today.EpisodesCame(part.Season!.Value, await TitleLoaderReference.Of(client).EpisodesAsync(id, part.Season.Value));
-                    using (var episodes = await feed.EpisodesPageAsync(id, part.Season.Value, none)) Tell(answer, episodes);
+                    using (var episodes = await feed.EpisodesPageAsync(id, part.Season.Value, null, none)) Tell(answer, episodes);
                     break;
                 case "similar":
                     Today.Similar = await TitleLoaderReference.Of(client).SimilarAsync(id);

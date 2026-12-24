@@ -31,13 +31,13 @@ public sealed partial class DetailFeed
     }
 
     /// <summary>A title as the server has it now: read anew, and once more when something is written meanwhile.</summary>
-    public async Task<ItemDetail> ReadAgainAsync(string contentId)
+    public async Task<ItemDetail> ReadAgainAsync(string contentId, string? library = null)
     {
         while (true)
         {
             var changes = Changes;
             Forget(contentId);
-            var title = await GetAsync(contentId).ConfigureAwait(false);
+            var title = await GetAsync(contentId, library).ConfigureAwait(false);
             if (changes == Changes) return title;
         }
     }

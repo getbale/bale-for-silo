@@ -32,8 +32,8 @@ internal sealed class TitleWalkServer : IDisposable
         _server = new(Answer);
         _client = GridFeedTests.SignedIn(_server);
         var feed = _client.Detail;
-        Seasons = Now(feed.SeasonsPageAsync(Series, CancellationToken.None));
-        _episodes = [Now(feed.EpisodesPageAsync(Series, 1, CancellationToken.None)), Now(feed.EpisodesPageAsync(Series, 2, CancellationToken.None))];
+        Seasons = Now(feed.SeasonsPageAsync(Series, null, CancellationToken.None));
+        _episodes = [Now(feed.EpisodesPageAsync(Series, 1, null, CancellationToken.None)), Now(feed.EpisodesPageAsync(Series, 2, null, CancellationToken.None))];
     }
 
     public BaleCorePage Seasons { get; }
@@ -116,7 +116,7 @@ internal sealed class TitleWalkServer : IDisposable
     public BaleCorePage State(TitlePageStep.Read asked)
     {
         _answers = _titles.ToDictionary(title => title.Key, title => title.Value.Json.ToJsonString());
-        return Now(_client.Detail.StateAsync(asked.Id!, asked.Series, asked.Playing, asked.Seasons ?? [], CancellationToken.None));
+        return Now(_client.Detail.StateAsync(asked.Id!, asked.Series, asked.Playing, asked.Seasons ?? [], null, CancellationToken.None));
     }
 
     private (int Status, string Json)? Answer(LoopbackApiRequest request) => (200, request.Path.Split('/')[3..] switch

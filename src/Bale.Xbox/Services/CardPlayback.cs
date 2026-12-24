@@ -13,13 +13,14 @@ internal static class CardPlayback
     public const string LoadFailed = "Couldn't load playback details. Try again.";
 
     /// <summary>Null when the target is a series or season: a container never plays.</summary>
-    public static async Task<PlayerRequest?> RequestAsync(SiloClient client, MediaCard card)
+    /// <param name="library">The library the card's row opens its titles in.</param>
+    public static async Task<PlayerRequest?> RequestAsync(SiloClient client, MediaCard card, string? library)
     {
         var target = CardMenu.PlayTarget(card);
         var headStart = PlayerRequest.BeginStart(client);
         // Detail reads are cached for five minutes, and the player resumes from this leaf's saved position: read it fresh.
         client.Detail.Forget(target);
-        var detail = await client.Detail.GetAsync(target);
+        var detail = await client.Detail.GetAsync(target, library);
         if (detail.PlaysEpisodes) return null;
         // A failed profile read still starts, on the device/English fallback.
         var auto = await AutoTrackPolicy.ReadAsync(client, ex => Log.Error("Continue Watching track policy", ex));

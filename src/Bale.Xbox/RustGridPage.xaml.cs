@@ -453,7 +453,7 @@ public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus, I
                     frame.Navigate(GridPages.For(source), new CatalogGridEntry(source, entry.Client));
                     return;
                 }
-                DetailRoute.Navigate(frame, text, card.Type);
+                DetailRoute.Navigate(frame, text, card.Type, entry.Source.OpensIn);
                 break;
             case RustUi.GridEventKind.Control:
                 if (first >= 0 && first < _controls.Count) _ = UseControlAsync(first, _controls[first]);
@@ -566,7 +566,7 @@ public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus, I
     private void ReadAhead(int index)
     {
         if (_entry is { } entry && entry.IsCurrent(Session.Client) && Host.FocusState != FocusState.Unfocused
-            && RustGridCards.Opens(entry.Results.Cards, index) is { } title) entry.Client.Detail.PreloadPage(title);
+            && RustGridCards.Opens(entry.Results.Cards, index) is { } title) entry.Client.Detail.PreloadPage(title, entry.Source.OpensIn);
     }
 
     // By title, as the list can be another one by the time the server has answered. During a quiet read both get the change.

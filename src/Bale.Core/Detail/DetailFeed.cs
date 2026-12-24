@@ -23,7 +23,7 @@ public sealed partial class DetailFeed
     private static readonly TimeSpan CacheLife = TimeSpan.FromMinutes(5);
     private const int CacheSize = 40;
 
-    private readonly Dictionary<string, (DateTime At, Task<ItemDetail> Detail)> _cache = new();
+    private readonly Dictionary<(string Id, string? Library), (DateTime At, Task<ItemDetail> Detail)> _cache = new();
     private readonly object _cacheLock = new();
     // How often something was dropped from the cache because it may be old.
     private int _forgotten;
@@ -33,47 +33,50 @@ public sealed partial class DetailFeed
     /// the official TV feed does for the cards around focus (TvSkylineSectionFeed's fetchDetail), so
     /// the marquee's cast line and the detail page appear at once.
     /// </summary>
-    public Task<ItemDetail> GetAsync(string contentId)
+    /// <param name="library">
+    /// The library the title is opened from, whose files alone it then lists on a server set to do so; null anywhere else.
+    /// </param>
+    public Task<ItemDetail> GetAsync(string contentId, string? library = null)
     {
         lock (_cacheLock)
         {
-            if (_cache.TryGetValue(contentId, out var cached) && DateTime.UtcNow - cached.At < CacheLife && !cached.Detail.IsFaulted && !cached.Detail.IsCanceled)
+            if (_cache.TryGetValue((contentId, library), out var cached) && DateTime.UtcNow - cached.At < CacheLife && !cached.Detail.IsFaulted && !cached.Detail.IsCanceled)
             {
                 return cached.Detail;
             }
 
-            var load = LoadAsync(contentId);
-            Remember(contentId, load);
+            var load = LoadAsync(contentId, library);
+            Remember(contentId, library, load);
             return load;
         }
     }
 
     /// <summary>The caller holds the lock.</summary>
-    private void Remember(string contentId, Task<ItemDetail> detail)
+    private void Remember(string contentId, string? library, Task<ItemDetail> detail)
     {
         if (_cache.Count >= CacheSize)
         {
             var oldest = _cache.OrderBy(entry => entry.Value.At).First().Key;
             _cache.Remove(oldest);
         }
-        _cache[contentId] = (DateTime.UtcNow, detail);
+        _cache[(contentId, library)] = (DateTime.UtcNow, detail);
     }
 
     /// <summary>Start loading a detail the user is likely to open; failures are left for the real open to retry.</summary>
-    public void Preload(string contentId) => _ = GetAsync(contentId).ContinueWith(task => _ = task.Exception, TaskScheduler.Default);
+    public void Preload(string contentId, string? library = null) => _ = GetAsync(contentId, library).ContinueWith(task => _ = task.Exception, TaskScheduler.Default);
 
     /// <summary>
     /// Start loading what this title's page reads first: the title and, for an episode or a season, the series the page
     /// becomes. Failures are left for the real open to retry.
     /// </summary>
-    public void PreloadPage(string contentId) => _ = PreloadPageAsync(contentId);
+    public void PreloadPage(string contentId, string? library = null) => _ = PreloadPageAsync(contentId, library);
 
-    internal async Task PreloadPageAsync(string contentId)
+    internal async Task PreloadPageAsync(string contentId, string? library = null)
     {
         try
         {
-            var detail = await GetAsync(contentId).ConfigureAwait(false);
-            if (detail.SeriesEntry is { } entry) await GetAsync(entry.SeriesId).ConfigureAwait(false);
+            var detail = await GetAsync(contentId, library).ConfigureAwait(false);
+            if (detail.SeriesEntry is { } entry) await GetAsync(entry.SeriesId, library).ConfigureAwait(false);
         }
         catch (Exception)
         {
@@ -86,7 +89,7 @@ public sealed partial class DetailFeed
     {
         lock (_cacheLock)
         {
-            _cache.Remove(contentId);
+            foreach (var key in _cache.Keys.Where(key => key.Id == contentId).ToArray()) _cache.Remove(key);
             _forgotten++;
         }
     }
@@ -104,25 +107,31 @@ public sealed partial class DetailFeed
         }
     }
 
-    public async Task<ItemDetail> LoadAsync(string contentId, CancellationToken cancellationToken = default)
+    public async Task<ItemDetail> LoadAsync(string contentId, string? library = null, CancellationToken cancellationToken = default)
     {
         var (detail, title) = await _native.CallForPageAsync("title.read", BaleCoreApiJson.Default.ItemDetail, cancellationToken, json =>
         {
             json.WriteString("id", contentId);
+            json.WriteString("library_id", library);
             json.WriteNumber("backdrop_width", _backdropWidth);
         }).ConfigureAwait(false);
-        return detail with { Files = new TitleFiles(title!) };
+        return detail with { Files = new TitleFiles(title!), LibraryId = library };
     }
 
     /// <summary>A series' seasons in display order: Specials first as season zero, then numbered seasons ascending.</summary>
-    public async Task<IReadOnlyList<SeasonChoice>> SeasonsAsync(string seriesId, CancellationToken cancellationToken = default) =>
-        await _native.CallAsync("title.seasons", BaleCoreApiJson.Default.SeasonChoiceArray, cancellationToken,
-            json => json.WriteString("series_id", seriesId)).ConfigureAwait(false);
+    public async Task<IReadOnlyList<SeasonChoice>> SeasonsAsync(string seriesId, string? library = null, CancellationToken cancellationToken = default) =>
+        await _native.CallAsync("title.seasons", BaleCoreApiJson.Default.SeasonChoiceArray, cancellationToken, json =>
+        {
+            json.WriteString("series_id", seriesId);
+            json.WriteString("library_id", library);
+        }).ConfigureAwait(false);
 
-    public async Task<IReadOnlyList<EpisodeCard>> EpisodesAsync(string seriesId, long seasonNumber, CancellationToken cancellationToken = default) =>
+    public async Task<IReadOnlyList<EpisodeCard>> EpisodesAsync(string seriesId, long seasonNumber, string? library = null,
+        CancellationToken cancellationToken = default) =>
         await _native.CallAsync("title.episodes", BaleCoreApiJson.Default.EpisodeCardArray, cancellationToken, json =>
         {
             json.WriteString("series_id", seriesId);
+            json.WriteString("library_id", library);
             json.WriteNumber("season", seasonNumber);
         }).ConfigureAwait(false);
 

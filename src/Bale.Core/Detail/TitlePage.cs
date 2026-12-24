@@ -52,6 +52,7 @@ public sealed class TitlePage : IDisposable
     private readonly DetailFeed _feed;
     private readonly PlaybackSettingsFeed _settings;
     private readonly TitlePageEvent _open;
+    private readonly string? _library;
     private readonly Action<string, Exception> _log;
     private readonly BaleCoreTitlePage _page = BaleCoreTitlePage.Open();
     // Ends the reads. A write goes on after the page is gone.
@@ -71,12 +72,15 @@ public sealed class TitlePage : IDisposable
     /// <param name="log">Is told what failed. An exception may name an address.</param>
     /// <param name="season">The season a series opens on; null for the one of its play target.</param>
     /// <param name="episode">The episode of that season; null for the one the season suggests.</param>
-    public TitlePage(SiloClient client, string id, string? kind, Action<string, Exception> log, long? season = null, string? episode = null)
+    /// <param name="library">The library the title is opened from (<see cref="DetailFeed.GetAsync"/>).</param>
+    public TitlePage(SiloClient client, string id, string? kind, Action<string, Exception> log, long? season = null, string? episode = null,
+        string? library = null)
     {
         ArgumentNullException.ThrowIfNull(client);
         _feed = client.Detail;
         _settings = client.Settings;
         _open = new TitlePageEvent.Open(id, kind, season, episode);
+        _library = library;
         _log = log;
     }
 
@@ -192,11 +196,11 @@ public sealed class TitlePage : IDisposable
     public async Task<TitlePageLaunch?> LaunchAsync(string id)
     {
         if (IsClosed) return null;
-        var title = _page.Title(id)?.Detail();
+        var title = _page.Title(id)?.Detail() is { } shown ? shown with { LibraryId = _library } : null;
         if (title is null)
         {
             await _settled;
-            title = await _feed.GetAsync(id);
+            title = await _feed.GetAsync(id, _library);
             if (IsClosed) return null;
         }
         TellDisplay();
@@ -305,16 +309,16 @@ public sealed class TitlePage : IDisposable
             switch (part.What)
             {
                 case "title" or "episode" or "tracks":
-                    var read = part.What == "tracks" ? _feed.ReadAgainAsync(id) : _feed.GetAsync(id);
+                    var read = part.What == "tracks" ? _feed.ReadAgainAsync(id, _library) : _feed.GetAsync(id, _library);
                     var title = await read.WaitAsync(token);
                     // The feed's cache keeps this one: it isn't disposed here.
                     InTurn(() => Carry(_page.Step(new TitlePageEvent.Answer(part.Ask), title.Files.Title)));
                     break;
                 case "seasons":
-                    TakeAnswer(part, await _feed.SeasonsPageAsync(id, token));
+                    TakeAnswer(part, await _feed.SeasonsPageAsync(id, _library, token));
                     break;
                 case "episodes":
-                    TakeAnswer(part, await _feed.EpisodesPageAsync(id, part.Season!.Value, token));
+                    TakeAnswer(part, await _feed.EpisodesPageAsync(id, part.Season!.Value, _library, token));
                     break;
                 case "similar":
                     TakeAnswer(part, await _feed.SimilarPageAsync(id, token));
@@ -331,7 +335,7 @@ public sealed class TitlePage : IDisposable
                     TakeAnswer(part, null, JsonSerializer.SerializeToElement(art, TitlePageJson.Default.TitlePageArt));
                     break;
                 case "state":
-                    TakeAnswer(part, await _feed.StateAsync(id, part.Series, part.Playing, part.Seasons ?? [], token));
+                    TakeAnswer(part, await _feed.StateAsync(id, part.Series, part.Playing, part.Seasons ?? [], _library, token));
                     break;
                 default:
                     throw new InvalidOperationException($"A title's page has no part {part.What}.");

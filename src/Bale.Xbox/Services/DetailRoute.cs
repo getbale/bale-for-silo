@@ -12,21 +12,25 @@ internal static class DetailRoute
 {
     /// <summary>The page and parameter that open <paramref name="contentId"/>.</summary>
     /// <param name="kind">Its type, when the caller has it: the page then loads in its type's shape.</param>
-    internal static (Type Page, object Parameter) Target(string contentId, string? kind = null) =>
-        (typeof(RustDetailPage), new RustDetailEntry(contentId, kind));
+    /// <param name="library">The library it is opened from; null for a list of no one library.</param>
+    internal static (Type Page, object Parameter) Target(string contentId, string? kind = null, string? library = null) =>
+        (typeof(RustDetailPage), new RustDetailEntry(contentId, kind, library: library));
 
     /// <summary>A series opened on one season, and on one episode of it (the Calendar): the page rests its rail there.</summary>
-    internal static (Type Page, object Parameter) Target(SeriesDetailEntry entry) =>
-        (typeof(RustDetailPage), new RustDetailEntry(entry.SeriesId, "series", entry.SeasonNumber, entry.EpisodeId));
+    internal static (Type Page, object Parameter) Target(SeriesDetailEntry entry, string? library = null) =>
+        (typeof(RustDetailPage), new RustDetailEntry(entry.SeriesId, "series", entry.SeasonNumber, entry.EpisodeId, library));
 
-    /// <summary>Navigates <paramref name="frame"/> to <see cref="Target(string, string?)"/>.</summary>
-    internal static bool Navigate(Frame frame, string contentId, string? kind = null)
+    /// <summary>Navigates <paramref name="frame"/> to <see cref="Target(string, string?, string?)"/>.</summary>
+    internal static bool Navigate(Frame frame, string contentId, string? kind = null, string? library = null)
     {
-        var (page, parameter) = Target(contentId, kind);
+        var (page, parameter) = Target(contentId, kind, library);
         return frame.Navigate(page, parameter);
     }
 
-    /// <summary>Opens a title chosen among the similar ones of the page on screen, <paramref name="from"/> (PM-Movie-4).</summary>
+    /// <summary>
+    /// Opens a title chosen among the similar ones of the page on screen, <paramref name="from"/> (PM-Movie-4): in no library,
+    /// as they come from all of them (TvAppNavigation.kt navigateToTvRelatedItemDetail).
+    /// </summary>
     internal static void NavigateSimilar(Frame frame, RustDetailEntry from, string contentId, string? kind)
     {
         var way = from.Choose(contentId, frame.BackStack.LastOrDefault()?.Parameter as RustDetailEntry);

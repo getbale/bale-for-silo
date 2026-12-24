@@ -71,6 +71,8 @@ public class LibraryCollectionsTests
             Assert.Equal("7", query["library_id"]);
         }
         Assert.Equal(mediaScope, source.ControlsMediaType);
+        Assert.Equal("7", source.OpensIn);
+        Assert.Null(LibraryCatalogSource.Collection("", null, Collection("12", user), silo.Client.LibraryBrowse).OpensIn);
         Assert.True(source.IsCollection);
         Assert.Equal(LibrarySortOption.CollectionOrder, source.Query.Filter.Sort);
         var selected = source.Query.Filter.SelectSort(LibrarySortOption.CollectionOrder);

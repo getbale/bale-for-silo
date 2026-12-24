@@ -103,7 +103,7 @@ public class PlayerTrackPreferenceWiringTests
         // Up Next lets a pick's write land before the next episode's detail and start (the server resolves an omitted
         // audio track from the saved preference).
         InOrder(Read("PlayerPage.UpNext.cs.txt"), "await attempt.Client.Detail.WhenTrackChoicesSavedAsync(DetailFeed.TrackChoiceSettleTimeout);",
-            "var detail = await attempt.Client.Detail.GetAsync(next.ContentId);");
+            "var detail = await attempt.Client.Detail.GetAsync(next.ContentId, attempt.Request.Detail.LibraryId);");
 
         // The Options panel's checked row comes through as well (it was skipped before).
         Assert.Contains("if (!rows.Any(row => row.TrackIndex == trackIndex && row.IsEnabled)) return;", Read("PlayerPage.Options.cs.txt"));

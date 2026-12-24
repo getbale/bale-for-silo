@@ -184,7 +184,7 @@ public sealed partial class TitleFeedTests
         var (feed, token) = (client.Detail, cancelled.Token);
         foreach (var call in new Func<Task>[]
         {
-            () => feed.LoadAsync("m", token), () => feed.SeasonsAsync("m", token), () => feed.EpisodesAsync("m", 1, token),
+            () => feed.LoadAsync("m", null, token), () => feed.SeasonsAsync("m", null, token), () => feed.EpisodesAsync("m", 1, null, token),
             () => feed.IsFavoriteAsync("m", token), () => feed.SetWatchlistAsync("m", true, token),
             () => feed.SaveTrackChoiceAsync("m", PlaybackSelectorKind.Audio, null, token),
         })

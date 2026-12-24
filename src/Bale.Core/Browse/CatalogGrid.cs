@@ -11,6 +11,9 @@ public interface ICatalogGridSource
 {
     string Title { get; }
 
+    /// <summary>The library its titles open in (<see cref="Detail.DetailFeed.GetAsync"/>); null for a list of no one library.</summary>
+    string? OpensIn => null;
+
     /// <summary>
     /// Reads the page a list asked for, in server order, which the caller disposes.
     /// Honor cancellation; the list also fences late responses, so an old query cannot replace a new one.
@@ -21,6 +24,9 @@ public interface ICatalogGridSource
 /// <summary>SectionBrowseArgs / SectionApi.kt: a Home row, or a row on a particular library page.</summary>
 public sealed record SectionBrowseSource(string SectionId, string Title, string? LibraryId = null, string? MediaScope = null) : ICatalogGridSource
 {
+    /// <summary>A row of Home can be about one library too, which <see cref="LibraryId"/> doesn't say: that is where the row is.</summary>
+    public string? OpensIn { get; init; } = LibraryId;
+
     public Task<GridPageResult> LoadPageAsync(GridFeed grids, ArtworkWidths widths, GridRequest request,
         CancellationToken cancellationToken = default) =>
         grids.SectionAsync(this, widths, request.After, request.Shown, cancellationToken);

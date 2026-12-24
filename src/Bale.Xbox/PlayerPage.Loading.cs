@@ -134,7 +134,7 @@ public sealed partial class PlayerPage
         {
             Uri? logo = detail.LogoUrl;
             if (detail.Type == "episode" && detail.SeriesId is { } id && Session.Client is { } client)
-                logo = (await client.Detail.GetAsync(id).WaitAsync(cancellation)).LogoUrl;
+                logo = (await client.Detail.GetAsync(id, detail.LibraryId).WaitAsync(cancellation)).LogoUrl;
             if (logo is null || cancellation.IsCancellationRequested) return;
 
             var path = await Artwork.CachedFileAsync(logo).WaitAsync(cancellation);

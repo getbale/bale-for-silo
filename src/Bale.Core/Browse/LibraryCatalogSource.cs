@@ -15,6 +15,10 @@ public sealed class LibraryCatalogSource(string title, LibraryBrowseQuery query,
     private long? _total;
 
     public string Title { get; } = title;
+
+    /// <summary>A collection's is the one it was opened in, also when its query names none: its titles can live in others too.</summary>
+    public string? OpensIn { get; private init; } = query.LibraryId;
+
     public LibraryBrowseQuery Query => _personalControls is { } controls ? _query with { Filter = controls.Query.Filter } : _query;
     public bool? LibraryHasItems => Query == _resultQuery ? _libraryHasItems : null;
     public long? Total => Query == _resultQuery ? _total : null;
@@ -61,7 +65,11 @@ public sealed class LibraryCatalogSource(string title, LibraryBrowseQuery query,
         // keep their native facet/sort vocabulary and TV-visible covers without adding a wire type scope.
         new(collection.Title, new(mediaScope is "movie" or "series" ? libraryId : null,
             mediaScope is "movie" or "series" ? mediaScope : null, new() { Sort = LibrarySortOption.CollectionOrder },
-            collection.Id, collection.UserCollection), library) { ControlsMediaType = mediaScope ?? controlsMediaType };
+            collection.Id, collection.UserCollection), library)
+        {
+            ControlsMediaType = mediaScope ?? controlsMediaType,
+            OpensIn = libraryId.Length == 0 ? null : libraryId,
+        };
 
     /// <summary>
     /// What a collection's card on a title's page opens (TvAppNavigation.kt onOpenCollection): a personal collection on its own, a

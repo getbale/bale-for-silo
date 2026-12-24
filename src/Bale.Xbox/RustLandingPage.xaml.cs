@@ -491,7 +491,7 @@ public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
                 break;
             case RustUi.LandingEventKind.Hero:
                 if (Rows is { } shown && shown.MediaCard(first, second) is { } card && card.ContentId == text)
-                    _ = EnrichAsync(rust, card, shown.TitlesAround(first, second), life.Token);
+                    _ = EnrichAsync(rust, card, shown.TitlesAround(first, second), shown.Rows[first].OpensIn, life.Token);
                 break;
             case RustUi.LandingEventKind.Button:
                 _ = LoadAsync(quiet: false);
@@ -506,7 +506,7 @@ public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
         var section = rows.Rows[row];
         if (column == section.Cards && section.ExploreAll)
         {
-            var explore = new SectionBrowseSource(section.Id, section.Title, section.LibraryId, section.MediaScope);
+            var explore = new SectionBrowseSource(section.Id, section.Title, section.LibraryId, section.MediaScope) { OpensIn = section.OpensIn };
             shell.Frame.Navigate(GridPages.For(explore), new CatalogGridEntry(explore, client));
             return;
         }
@@ -519,27 +519,28 @@ public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
             shell.Frame.Navigate(GridPages.For(source), new CatalogGridEntry(source, client));
             return;
         }
-        shell.OpenDetail(card.ContentId, card.Type);
+        shell.OpenDetail(card.ContentId, card.Type, section.OpensIn);
     }
 
     /// <summary>
     /// BrowsePage.ShowDetailLineAsync and PrefetchAround: the title's ratings and credit (an episode's from its series)
     /// once its detail has loaded, and the neighbours' details warmed for the next rests and the page a press opens.
     /// </summary>
-    private async Task EnrichAsync(RustUi rust, MediaCard card, string[] around, CancellationToken token)
+    /// <param name="library">The library the row opens its titles in.</param>
+    private async Task EnrichAsync(RustUi rust, MediaCard card, string[] around, string? library, CancellationToken token)
     {
         if (Session.Client is not { } client) return;
         var version = ++_heroVersion;
-        foreach (var title in around) client.Detail.Preload(title);
+        foreach (var title in around) client.Detail.Preload(title, library);
         if (card.IsCollection) return;
         try
         {
-            var detail = await client.Detail.GetAsync(card.ContentId);
+            var detail = await client.Detail.GetAsync(card.ContentId, library);
             if (token.IsCancellationRequested || version != _heroVersion || !ReferenceEquals(rust, _rust)) return;
             rust.SetHero(RustLandingItems.HeroJson(card.ContentId, RustLandingItems.Enriched(card, detail)));
             if (detail.SeriesEntry is { } entry)
             {
-                var parent = await client.Detail.GetAsync(entry.SeriesId);
+                var parent = await client.Detail.GetAsync(entry.SeriesId, library);
                 if (token.IsCancellationRequested || version != _heroVersion || !ReferenceEquals(rust, _rust) || !parent.IsSeries) return;
                 rust.SetHero(RustLandingItems.HeroJson(card.ContentId, RustLandingItems.Enriched(card, detail, parent)));
             }

@@ -15,7 +15,7 @@ internal static class PlayPlanCommand
         await client.GetAccountAsync(cancellationToken);
         var capability = await client.Playback.GetCapabilitiesAsync(cancellationToken);
         var installation = new CliInstallation(capability.InstallationId!);
-        var detail = await client.Detail.LoadAsync(contentId, cancellationToken);
+        var detail = await client.Detail.LoadAsync(contentId, cancellationToken: cancellationToken);
         var start = options.Apply(PlaybackStartBuilder.Build(detail, new PlaybackSelection(options.FileId, SubtitleIndex: options.SubtitleIndex), profile.Id,
             Guid.NewGuid().ToString(), options.StartSeconds, options.Capabilities(), identity));
         var decision = await client.Playback.StartAsync(start, installation, cancellationToken);

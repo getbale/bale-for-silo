@@ -65,6 +65,7 @@ internal static class LandingRowsReference
             section.Featured == true, shape, [])
         {
             ExploreSource = string.IsNullOrWhiteSpace(section.Id) ? null : new SectionBrowseSource(section.Id, section.Title ?? string.Empty, libraryId),
+            OpensIn = libraryId,
             TotalCount = section.TotalCount ?? 0,
             ItemLimit = section.ItemLimit ?? 0,
         }, items.Select(item => shape == CardShape.Landscape ? ToWideCard(feed, item, showTitleArt, episodeImages) : new(feed.ToCard(item))).ToList());

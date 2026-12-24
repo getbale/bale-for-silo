@@ -67,6 +67,10 @@ public sealed record ItemDetail(
     [JsonIgnore]
     public TitleFiles Files { get; init; } = TitleFiles.None;
 
+    /// <summary>The library it was opened from, in which its series and its next episode are read too; null for none.</summary>
+    [JsonIgnore]
+    public string? LibraryId { get; init; }
+
     /// <summary>A title from an answer in the server's form (GET /items/{id}), as <see cref="DetailFeed.LoadAsync"/> reads one.</summary>
     /// <param name="server">The address its picture paths belong to.</param>
     public static ItemDetail Read(ReadOnlySpan<byte> answer, string server) => BaleCorePage.OpenTitle(answer, server).Detail();

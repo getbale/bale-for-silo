@@ -75,6 +75,23 @@ public sealed class TitlePageWiringTests
             "if (opened && way == SimilarTitle.TakesThePlace) frame.BackStack.RemoveAt(frame.BackStack.Count - 1);");
     }
 
+    /// <summary>A title opens, and is read ahead, in the library its list is of; so do its seasons, its series and what plays next.</summary>
+    [Fact]
+    public void ATitleOpensInTheLibraryOfItsList()
+    {
+        var landing = Read("RustLandingPage.xaml.cs");
+        InOrder(landing, "EnrichAsync(rust, card, shown.TitlesAround(first, second), shown.Rows[first].OpensIn, life.Token);",
+            "new SectionBrowseSource(section.Id, section.Title, section.LibraryId, section.MediaScope) { OpensIn = section.OpensIn };",
+            "shell.OpenDetail(card.ContentId, card.Type, section.OpensIn);", "client.Detail.Preload(title, library);");
+        InOrder(Read("RustLandingPage.Menu.cs"), "var library = target.Rows.Rows[target.Row].OpensIn;", "await ReadDetailsAsync(client, card, library, reader);",
+            "await PlayAsync(client, card, library);");
+        InOrder(Read("RustGridPage.xaml.cs"), "DetailRoute.Navigate(frame, text, card.Type, entry.Source.OpensIn);",
+            "entry.Client.Detail.PreloadPage(title, entry.Source.OpensIn);");
+        InOrder(Read("RustDetailPage.More.cs"), "DetailRoute.Target(new SeriesDetailEntry(series, season, null), _entry.LibraryId);",
+            "DetailRoute.Navigate(Frame, series, \"series\", _entry.LibraryId);");
+        Assert.Contains("Detail.GetAsync(next.ContentId, attempt.Request.Detail.LibraryId);", Read("PlayerPage.UpNext.cs"));
+    }
+
     /// <summary>PM-Grid-4, for the rows of other titles.</summary>
     [Fact]
     public void TheTitleOfACardThatFocusRestsOnIsReadAhead()

@@ -21,6 +21,9 @@ pub struct StateArguments {
     playing: Option<String>,
     /// The numbers of the seasons whose episodes the page holds.
     seasons: Vec<i64>,
+    /// The library the page was opened from.
+    #[serde(default)]
+    library_id: Option<String>,
     backdrop_width: i32,
 }
 
@@ -85,8 +88,10 @@ pub fn state(api: Api, arguments: &StateArguments) -> Result<TitleState, ApiErro
 }
 
 fn reads(arguments: &StateArguments) -> Vec<Read> {
+    let library_id = || arguments.library_id.clone();
     let title = |id: &String| TitleArguments {
         id: id.clone(),
+        library_id: library_id(),
         backdrop_width: arguments.backdrop_width,
     };
     let mut reads = vec![Read::Title(title(&arguments.id))];
@@ -94,6 +99,7 @@ fn reads(arguments: &StateArguments) -> Vec<Read> {
     if let Some(series) = &arguments.series {
         reads.push(Read::Seasons(SeasonsArguments {
             series_id: series.clone(),
+            library_id: library_id(),
             native: true,
         }));
         let seasons = arguments.seasons.iter();
@@ -101,6 +107,7 @@ fn reads(arguments: &StateArguments) -> Vec<Read> {
             Read::Episodes(EpisodesArguments {
                 series_id: series.clone(),
                 season,
+                library_id: library_id(),
                 native: true,
             })
         }));
