@@ -1,24 +1,7 @@
 using System.Text.Json;
-using Bale.Core.Api.Models;
-using Bale.Core.Native;
 using Bale.Core.Playback;
 
 namespace Bale.Core.Detail;
-
-/// <summary>SeriesAudioChoice.kt / SeriesSubtitleChoice.kt: server choices use catalog signatures, not rendered labels.</summary>
-public static partial class PlaybackTrackChoices
-{
-    public static string OwnerId(ItemDetail detail) => BaleCoreTracks.DetailOwnerId(detail);
-
-    public static AudioPreferenceUpdate Audio(FileVersion version, int ordinal) =>
-        BaleCoreTracks.AudioChoice(version, ordinal);
-
-    public static SubtitlePreferenceUpdate Subtitle(FileVersion version, int selectionIndex) =>
-        BaleCoreTracks.SubtitleChoice(version, selectionIndex);
-
-    /// <summary>SeriesSubtitleChoice.Off: subtitles off for the series or movie, the web and Apple spelling.</summary>
-    public static SubtitlePreferenceUpdate SubtitleOff() => BaleCoreTracks.SubtitleOff();
-}
 
 public sealed partial class DetailFeed
 {

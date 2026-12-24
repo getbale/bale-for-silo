@@ -1,5 +1,4 @@
 using System.Text.Json.Serialization;
-using Bale.Core.Api.Models;
 using Bale.Core.Native;
 
 namespace Bale.Core.Detail;
@@ -40,9 +39,6 @@ public sealed record ItemDetail(
     ItemFlags Flags,
     IReadOnlyList<DisplayRating> Ratings)
 {
-    private readonly IReadOnlyList<FileVersion>? _versions;
-    private readonly IReadOnlyList<PlaybackVariant>? _playbackVariants;
-
     [JsonInclude]
     internal IReadOnlyList<string>? CompactEpisodeFacts { get; init; }
 
@@ -71,7 +67,7 @@ public sealed record ItemDetail(
     /// <summary>Release year (the player's "MOVIE · 2026" eyebrow).</summary>
     public long? Year { get; init; }
 
-    /// <summary>What can play: its files, of which the player and its rules ask what they need.</summary>
+    /// <summary>What can play: its files, of which the player and its rules ask what they need. Rust chooses among them.</summary>
     [JsonIgnore]
     public TitleFiles Files { get; init; } = TitleFiles.None;
 
@@ -79,42 +75,12 @@ public sealed record ItemDetail(
     /// <param name="server">The address its picture paths belong to.</param>
     public static ItemDetail Read(ReadOnlySpan<byte> answer, string server) => BaleCorePage.OpenTitle(answer, server).Detail();
 
-    /// <summary>Playback inventory and last-played file used by TvDetailVersionSelection.kt.</summary>
-    [JsonIgnore]
-    public IReadOnlyList<FileVersion> Versions
-    {
-        get => _versions ?? Files.Versions;
-        init => _versions = value;
-    }
-
-    /// <summary>Server edition/part groups from CatalogDetailReadV2Models.kt; absent on older servers.</summary>
-    [JsonIgnore]
-    public IReadOnlyList<PlaybackVariant> PlaybackVariants
-    {
-        get => _playbackVariants ?? Files.PlaybackVariants;
-        init => _playbackVariants = value;
-    }
-
-    public string? LastFileId { get; init; }
-
-    /// <summary>user_data.last_edition_key: the edition last played; "" names the unnamed edition.</summary>
-    public string? LastEditionKey { get; init; }
-
     /// <summary>
     /// TvVideoPlaybackStarter.kt uses userData.positionSeconds, not the hero label's 30-second /
     /// end-of-title threshold. Keep that raw position separate from ResumeSeconds (PlayLabel).
     /// </summary>
     public double? PlaybackPositionSeconds { get; init; }
     public double? DurationSeconds { get; init; }
-
-    /// <summary>Server-resolved subtitle preferences take precedence over profile defaults (TvItemDetailViewModel.kt).</summary>
-    public string? EffectiveSubtitleLanguage { get; init; }
-
-    public string? EffectiveSubtitleMode { get; init; }
-
-    public bool? EffectiveShowForcedSubtitles { get; init; }
-
-    public WatchSubtitleSignature? EffectiveSubtitleTrackSignature { get; init; }
 
     /// <summary>Supporting sections from TvDetailTrailersSection and TvDetailFactsTable; neither needs another hero request.</summary>
     public IReadOnlyList<TrailerCard> Trailers { get; init; } = [];
@@ -136,31 +102,6 @@ public sealed record ItemDetail(
     /// series' extras, never a movie's). The player's eyebrow names it (TvPlayerScreen.kt tvPlayerEyebrow).
     /// </summary>
     public string? SeriesTitle { get; init; }
-
-    /// <summary>
-    /// This title with the watched state of a later read: Resume, time left and Start Over follow it. Text, files and tracks
-    /// stay, and so do the other flags and playback choices, which may be newer than that read.
-    /// </summary>
-    public ItemDetail WithWatchedState(ItemDetail read) => this with
-    {
-        Flags = Flags with { Played = read.Flags.Played },
-        ResumeSeconds = read.ResumeSeconds,
-        PlaybackPositionSeconds = read.PlaybackPositionSeconds,
-        LastFileId = read.LastFileId,
-        LastEditionKey = read.LastEditionKey,
-    };
-
-    /// <summary>This title with the files and tracks of a later read, after the viewer chose other ones.</summary>
-    internal ItemDetail WithTracks(ItemDetail read) => this with
-    {
-        Files = read.Files,
-        LastFileId = read.LastFileId,
-        LastEditionKey = read.LastEditionKey,
-        EffectiveSubtitleLanguage = read.EffectiveSubtitleLanguage,
-        EffectiveSubtitleMode = read.EffectiveSubtitleMode,
-        EffectiveShowForcedSubtitles = read.EffectiveShowForcedSubtitles,
-        EffectiveSubtitleTrackSignature = read.EffectiveSubtitleTrackSignature,
-    };
 }
 
 /// <summary>One external rating: the source's mark ("TMDB", "IMDb") and its score as the source writes it ("8.3").</summary>
@@ -324,7 +265,7 @@ public static class PlayLabel
     public static string For(ItemDetail detail, EpisodeCard? episode)
     {
         var resume = detail.PlaysEpisodes ? episode?.ResumeSeconds
-            : StartOverrideFor(detail, null) == 0 ? null : detail.ResumeSeconds;
+            : detail.Files.StartsOver ? null : detail.ResumeSeconds;
         if (detail.PlaysEpisodes && episode is not null)
         {
             var code = EpisodeCode.Format(detail.IsSeries ? episode.SeasonNumber : null, episode.EpisodeNumber, episode.EpisodeNumberEnd);
@@ -332,27 +273,6 @@ public static class PlayLabel
         }
 
         return resume is > 0 ? $"Resume {Clock(resume.Value)}" : "Play";
-    }
-
-    /// <summary>DetailResume.kt: another edition or presentation has a different playback clock.</summary>
-    public static double? StartOverrideFor(ItemDetail playable, PlaybackSelection? selection)
-    {
-        if (playable.LastFileId is null && playable.LastEditionKey is null) return null;
-        var shown = PlaybackFormatting.SelectDisplayVersion(playable, selection ?? PlaybackSelection.Auto);
-        if (shown is null) return null;
-        var last = playable.LastFileId is { } id ? playable.Versions.FirstOrDefault(file => file.FileId == id) : null;
-        if (last is not null && last.FileId != shown.FileId)
-        {
-            if ((last.PresentationPartIndex ?? 1) != (shown.PresentationPartIndex ?? 1)) return 0;
-            if ((IsMultipart(last) || IsMultipart(shown)) && last.PresentationGroupKey != shown.PresentationGroupKey) return 0;
-        }
-
-        if (last is null && playable.LastEditionKey is null) return null;
-        var savedKey = last is null ? playable.LastEditionKey : last.EditionKey;
-        // Same normalization as formatting::edition_key.
-        return (savedKey?.Trim() ?? "") == (shown.EditionKey?.Trim() ?? "") ? null : 0;
-
-        static bool IsMultipart(FileVersion file) => file.PresentationPartTotal > 1 || file.PresentationPartIndex > 1;
     }
 
     /// <summary>"1:02:05" over an hour, "12:34" under.</summary>

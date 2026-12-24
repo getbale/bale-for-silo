@@ -105,7 +105,7 @@ public sealed partial class TitlePageTests
         Assert.True(playing.Flags.Played);
         Assert.Equal(0, playing.PlaybackPositionSeconds);
         // The viewer may have chosen other tracks since: the language is that from before.
-        Assert.Equal("en", playing.EffectiveSubtitleLanguage);
+        Assert.Equal("en", ChosenSubtitles(playing));
 
         Assert.True((await silo.Client.Detail.GetAsync(Series)).Flags.Played);
         Assert.True((await silo.Client.Detail.GetAsync("1-1")).Flags.Played);
@@ -399,6 +399,10 @@ public sealed partial class TitlePageTests
     /// <summary>What Auto goes by for a viewer who speaks English and always reads along.</summary>
     internal static readonly AutoTracks English = new("en", new("en", "always"), new(["aac", "eac3"]));
 
+    /// <summary>The subtitle language that <paramref name="episode"/> says is chosen, by the track of its file "f" a start takes for it.</summary>
+    internal static string ChosenSubtitles(ItemDetail episode) =>
+        episode.Files.Launch(English, "f").SubtitleIndex switch { 0 => "fr", 1 => "en", 2 => "de", var other => $"{other}" };
+
     /// <summary>A server with a series of eight seasons of two episodes ("2-1" is the first of the second), which knows what was watched.</summary>
     internal sealed class Silo : IDisposable
     {
@@ -427,7 +431,7 @@ public sealed partial class TitlePageTests
 
         public SiloClient Client { get; }
 
-        /// <summary>The subtitle language every title says is chosen.</summary>
+        /// <summary>The subtitle language every title says is chosen: "en", "de" or "fr" (<see cref="ChosenSubtitles"/>).</summary>
         public string Language { get; set; } = "en";
 
         /// <summary>What the page logged.</summary>

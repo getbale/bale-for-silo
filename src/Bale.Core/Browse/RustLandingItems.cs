@@ -114,7 +114,7 @@ public static class RustLandingItems
         json.WriteEndObject();
     }
 
-    /// <summary>The details line's credit part as DetailsLine.Format puts it first, or empty when it has none.</summary>
+    /// <summary>The details line's credit part as DetailsLine.Landing puts it first, or empty when it has none.</summary>
     public static string CreditPart(string? credit) => string.IsNullOrWhiteSpace(credit) ? string.Empty : credit;
 
     private static void WriteTexts(Utf8JsonWriter json, string name, IReadOnlyList<string> texts)

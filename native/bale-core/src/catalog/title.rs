@@ -6,6 +6,7 @@
 pub mod credits;
 mod files;
 mod kind;
+mod listing;
 mod questions;
 pub mod trailers;
 
@@ -26,7 +27,8 @@ use credits::{CastMember, DetailFact};
 use files::Files;
 use trailers::Trailer;
 
-/// Serializes as C# reads it (`ItemDetail`). A clone shares the files.
+/// Serializes as C# reads it (`ItemDetail`), without what only the choice of a file and its tracks goes by. A clone
+/// shares the files.
 #[derive(Clone, Debug, Serialize)]
 pub struct Title {
     pub content_id: String,
@@ -67,15 +69,21 @@ pub struct Title {
     pub season_number: Option<i64>,
     pub episode_number: Option<i64>,
     pub year: Option<i64>,
+    #[serde(skip)]
     pub last_file_id: Option<String>,
     /// "" names the unnamed edition.
+    #[serde(skip)]
     pub last_edition_key: Option<String>,
     /// The saved position as it is, where `resume_seconds` leaves out the start and the end.
     pub playback_position_seconds: Option<f64>,
     pub duration_seconds: Option<f64>,
+    #[serde(skip)]
     pub effective_subtitle_language: Option<String>,
+    #[serde(skip)]
     pub effective_subtitle_mode: Option<String>,
+    #[serde(skip)]
     pub effective_show_forced_subtitles: Option<bool>,
+    #[serde(skip)]
     pub effective_subtitle_track_signature: Option<SubtitleTrackSignature>,
     pub trailers: Vec<Trailer>,
     pub details: Vec<DetailFact>,
@@ -207,7 +215,7 @@ impl Title {
         }
     }
 
-    /// Takes the watched state of a later read (`WithWatchedState` in C#): what Play starts and where, and the flags but
+    /// Takes the watched state of a later read: what Play starts and where, and the flags but
     /// for `kept`, which may be newer than that read. Text, files and tracks stay.
     pub fn take_watched(&mut self, read: &Self, kept: &[Flag]) {
         let shown = std::mem::replace(&mut self.flags, read.flags);

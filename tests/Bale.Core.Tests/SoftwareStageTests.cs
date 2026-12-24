@@ -118,7 +118,7 @@ public sealed class SoftwareStageTests
             profile.Contains("4:2:2") ? "yuv422p10le" : depth == 10 ? "yuv420p10le" : "yuv420p");
         file.Versions[0].VideoTracks![0].Bitrate = kbps;
         var claims = SoftwareFallbackTests.Device.VideoDecode;
-        Assert.Equal(admitted, PlaybackFormatting.Decodes(file.Versions[0], claims));
+        Assert.Equal(admitted, Decodes(file.Versions[0], claims));
         var route = SoftwareFallbackTests.Decide(file, display: Hd);
         Assert.True(route.SoftwareVideo);
         Assert.Equal(admitted, route.SoftwareFallback);
@@ -140,7 +140,7 @@ public sealed class SoftwareStageTests
             PlaybackTestSupport.Identity);
         var replan = PlaybackReplan.ForFailure(start, file.Plan, "attempt", [], 1, 0,
             new PlaybackFailureV3("decoder_failure", "decode failed", "FFmpegInteropX"), route);
-        Assert.False(PlaybackFormatting.Decodes(file.Versions[0], replan.ClientCapabilities.VideoDecode));
+        Assert.False(Decodes(file.Versions[0], replan.ClientCapabilities.VideoDecode));
     }
 
     [Fact]
@@ -154,7 +154,7 @@ public sealed class SoftwareStageTests
         Assert.Equal(device.VideoCodecs, without.VideoCodecs);
         Assert.Equal(device.VideoDecode, SoftwareDecodePolicy.ForSoftwareStage(device, supported: true).VideoDecode);
         var file = SoftwareFallbackTests.File("h264", "high", 8, 3840, 2160, 29.97, "yuv420p");
-        Assert.False(PlaybackFormatting.Decodes(file.Versions[0], without.VideoDecode));
+        Assert.False(Decodes(file.Versions[0], without.VideoDecode));
         // The player's claims do this from the runtime and the pinned wrapper (PlaybackClaims.DetectAsync).
         var claims = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "PlaybackClaims.cs.txt"));
         Assert.Contains("SoftwareDecodePolicy.ForSoftwareStage(capabilities, softwareStage && ConsoleToneMapRuntime.SupportsSdrDownscale)", claims);
@@ -173,7 +173,7 @@ public sealed class SoftwareStageTests
                 FrameRate = "30000/1001", PixelFormat = "yuv420p" }],
         };
         var versions = new[] { Version("uhd", 3840, 2160), Version("hd", 1920, 1080) };
-        Assert.Same(versions[1], PlaybackFormatting.SelectVersion(versions, match));
+        Assert.Equal("hd", AutosFile(versions, match));
     }
 
     [Fact]

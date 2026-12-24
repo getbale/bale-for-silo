@@ -221,7 +221,7 @@ server skips profile lists on `platform_attested` hardware entries anyway), so a
 alone still admits HEVC RExt 8/10-bit, VP9 profile 1/3 and 8-bit H.264 4:2:2/4:4:4: the server may offer a copy route
 again (the progressive or HLS remux; only the failed original is excluded by its attempted key), the route sends it to
 software again, it is refused again, and the attempt ends in "Playback failed". Checked with Bale's own mirror of the
-server's matching (`PlaybackFormatting.Decodes` before and after `PlaybackReplan.ForFailure`, 2026-11-24): admitted for
+server's matching (`formatting::decodes` before and after `PlaybackReplan.ForFailure`, 2026-11-24): admitted for
 HEVC `rext` 10-bit, VP9 `profile 1` 8-bit and H.264 `high 4:2:2` 8-bit; H.264 High 10 and 12-bit HEVC are excluded by
 bit depth, so those transcode. Not console-verified. Only a software decode (or a replan that withdraws the codec) can
 play these; that was the intent of the 2026-11-17 claims, and the `FfmpegSource` gate is the missing piece.

@@ -4,6 +4,7 @@ using Bale.Core.Playback;
 using Bale.Xbox.Services;
 using System.Text.Json;
 using System.Xml.Linq;
+using static Bale.Core.Tests.TitleTestSupport;
 
 namespace Bale.Core.Tests;
 
@@ -103,9 +104,9 @@ public sealed class Rav1gReleaseTests
         // Auto's display matching reads the same bounds the server does (videoDecodeTakesSourceV3): 4K60 AV1 at or under
         // 40 Mbps is playable, faster is not; at 1080p dav1d's unbounded entry keeps admitting any bitrate.
         var versions = new[] { Version(2160, 50_000), Version(2160, 40_000, id: "40"), Version(1080, 70_000, id: "hd") };
-        Assert.Equal("40", PlaybackFormatting.SelectVersion(versions, new DisplayVersionMatch(2160, claims))?.FileId);
+        Assert.Equal("40", AutosFile(versions, new(2160, claims)));
         var dav1d = ConsoleEvidence.ForHardware(Series).VideoDecode;
-        Assert.Equal("hd", PlaybackFormatting.SelectVersion(versions, new DisplayVersionMatch(2160, dav1d))?.FileId);
+        Assert.Equal("hd", AutosFile(versions, new(2160, dav1d)));
         // The start request carries the ceiling as max_bitrate_kbps.
         var start = PlaybackStartBuilder.Build("file", "profile", "attempt", null, PlaybackSelection.Auto,
             ConsoleEvidence.ForHardware(Series, rav1g: true), PlaybackTestSupport.Identity);

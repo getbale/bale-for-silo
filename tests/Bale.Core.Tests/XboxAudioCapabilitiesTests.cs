@@ -25,7 +25,7 @@ public class XboxAudioCapabilitiesTests
     {
         AudioTrack[] tracks = [new() { Language = "en", Codec = "truehd", Channels = 8 },
             new() { Language = "en", Codec = codec, Channels = channels }];
-        Assert.Equal(0, PlaybackAudioSelection.SelectBestCompatibleAudioTrackOrdinal(tracks, "en", XboxAudioCapabilities.Current));
+        Assert.Equal("Auto · English · TrueHD · 7.1", Auto(tracks, "en"));
     }
 
     [Fact]
@@ -35,6 +35,14 @@ public class XboxAudioCapabilitiesTests
             new() { Language = "es", Codec = "dts_hd", Channels = 8 },
             new() { Language = "es", Codec = "dts", Channels = 6 },
             new() { Language = "es", Codec = "ac3", Channels = 6 }];
-        Assert.Equal(0, PlaybackAudioSelection.SelectBestCompatibleAudioTrackOrdinal(tracks, "es", XboxAudioCapabilities.Current));
+        Assert.Equal("Auto · Spanish · TrueHD · 7.1", Auto(tracks, "es"));
+    }
+
+    /// <summary>What a film's page says that Auto plays of these on the console.</summary>
+    private static string? Auto(AudioTrack[] tracks, string language)
+    {
+        using var page = FilmPage.Of(new FileVersion { AudioTracks = [.. tracks] });
+        page.GoBy(new(language, null, XboxAudioCapabilities.Current));
+        return page.Value(PlaybackSelectorKind.Audio);
     }
 }

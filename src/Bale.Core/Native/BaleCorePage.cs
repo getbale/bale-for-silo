@@ -2,7 +2,6 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
-using Bale.Core.Api.Models;
 using Bale.Core.Browse;
 using Bale.Core.Settings;
 using Microsoft.Win32.SafeHandles;
@@ -76,13 +75,6 @@ internal sealed unsafe partial class BaleCorePage : SafeHandleZeroOrMinusOneIsIn
     /// <summary>What to remember about the card at this place, or null where there is none.</summary>
     public BrowseReturnTarget? Target(int row, int column) => Ask("target",
         JsonSerializer.SerializeToUtf8Bytes(new PagePosition(row, column), BaleCoreJson.Default.PagePosition), BaleCoreJson.Default.BrowseReturnTarget);
-
-    /// <summary>A title's versions and playback variants, and nothing else of it; null when the server's lists can't be read.</summary>
-    public CatalogItemDetail? Playback()
-    {
-        using var lists = Ask("playback", "null"u8);
-        return BaleCoreArgs.Read(lists.Span, CatalogItemDetail.CreateFromDiscriminatorValue);
-    }
 
     /// <summary>A new page with a title's flags set on every card it has.</summary>
     public BaleCorePage WithFlags(PageFlags flags) =>

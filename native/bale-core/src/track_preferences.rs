@@ -1,8 +1,4 @@
-//! Audio and subtitle track preference matching for Detail and the player.
-//!
-//! Ported from `src/Bale.Core/Detail/PlaybackTrackChoices.cs`,
-//! `src/Bale.Core/Detail/PlaybackTrackChoices.Audio.cs` and
-//! `src/Bale.Core/Playback/PlayerTrackPreferences.cs` (docs/rust-port.md, slice 3).
+//! Audio and subtitle track preference matching for the title page and the player (docs/rust-port.md, slice 3).
 //!
 //! One module serves both Detail and the player while preserving each path's current behaviour:
 //! - Owner key: Detail falls back to `content_id` whenever `series_id` is blank; the player
@@ -111,8 +107,7 @@ pub struct PlayerTrackChoiceReturn {
     pub subtitle: bool,
 }
 
-/// Detail's owner key (`PlaybackTrackChoices.OwnerId`): `series_id` when non-blank, else
-/// `content_id`.
+/// Detail's owner key: `series_id` when non-blank, else `content_id`.
 pub fn detail_owner_id(series_id: Option<&str>, content_id: &str) -> String {
     if !is_blank(series_id) {
         series_id.unwrap_or_default().to_owned()
@@ -139,7 +134,7 @@ pub fn player_owner_id(
     (!owner.trim().is_empty()).then_some(owner)
 }
 
-/// External-first combined subtitle selection indexes (`PlaybackFormatting.CombinedSubtitleSelectionIndexes`).
+/// The index a selection names each track by: externals first, then the file's own.
 pub fn combined_subtitle_selection_indexes(tracks: &[VersionSubtitleTrack]) -> Vec<i32> {
     let external_count = tracks
         .iter()
@@ -163,7 +158,7 @@ pub fn combined_subtitle_selection_indexes(tracks: &[VersionSubtitleTrack]) -> V
         .collect()
 }
 
-/// `PlaybackTrackChoices.Audio(version, ordinal)`.
+/// What remembers a file's audio track for its movie or series; `None` when it has no such track.
 pub fn audio_choice(version: &FileVersion, ordinal: i32) -> Option<AudioPreferenceUpdate> {
     let tracks = version.audio_tracks.as_deref()?;
     let index = usize::try_from(ordinal).ok()?;
@@ -191,8 +186,7 @@ pub fn audio_choice(version: &FileVersion, ordinal: i32) -> Option<AudioPreferen
     })
 }
 
-/// `PlaybackTrackChoices.SubtitleOff()`.
-pub fn subtitle_off() -> SubtitlePreferenceUpdate {
+fn subtitle_off() -> SubtitlePreferenceUpdate {
     SubtitlePreferenceUpdate {
         subtitle_language: Some(String::new()),
         subtitle_track_index: Some(-1),
@@ -201,7 +195,7 @@ pub fn subtitle_off() -> SubtitlePreferenceUpdate {
     }
 }
 
-/// `PlaybackTrackChoices.Subtitle(version, selectionIndex)`.
+/// Likewise for a subtitle, named by its combined index; -1 is Off.
 pub fn subtitle_choice(
     version: &FileVersion,
     selection_index: i32,

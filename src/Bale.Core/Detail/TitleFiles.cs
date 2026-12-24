@@ -1,6 +1,5 @@
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
-using Bale.Core.Api.Models;
 using Bale.Core.Native;
 using Bale.Core.Playback;
 
@@ -12,13 +11,7 @@ namespace Bale.Core.Detail;
 /// </summary>
 public sealed class TitleFiles
 {
-    private readonly Lazy<CatalogItemDetail?> _lists;
-
-    internal TitleFiles(BaleCorePage title)
-    {
-        Title = title;
-        _lists = new(title.Playback);
-    }
+    internal TitleFiles(BaleCorePage title) => Title = title;
 
     /// <summary>A title without any.</summary>
     public static TitleFiles None { get; } = new(BaleCorePage.OpenTitle("{}"u8, string.Empty));
@@ -52,7 +45,15 @@ public sealed class TitleFiles
     /// <summary>What a start of this title that no title page chose sends: Auto's file and tracks, as its page would.</summary>
     /// <param name="auto">Null while that isn't known: the server chooses the tracks.</param>
     /// <param name="fileId">The file to play. One that the title doesn't list leaves it to Auto.</param>
-    public PlaybackSelection Launch(AutoTracks? auto, string? fileId = null) => Ask("launch", writer =>
+    public PlaybackSelection Launch(AutoTracks? auto, string? fileId = null) => AskLaunch(auto, fileId).Selection;
+
+    /// <summary>The saved position belongs to another edition or part than the one Auto plays: there is no Resume.</summary>
+    internal bool StartsOver => AskLaunch(auto: null, fileId: null).StartsOver;
+
+    /// <summary>The files as bale-cli prints them: a line per file and one per track of it.</summary>
+    public IReadOnlyList<string> Describe() => Title.Files();
+
+    private PlaybackLaunch AskLaunch(AutoTracks? auto, string? fileId) => Ask("launch", writer =>
     {
         writer.WriteStartObject("viewer");
         WriteDisplayMatch(writer);
@@ -60,7 +61,7 @@ public sealed class TitleFiles
         else writer.Record("auto", auto, TitlePageJson.Default.AutoTracks);
         writer.WriteEndObject();
         writer.Text("file", fileId);
-    }, BaleCoreJson.Default.PlaybackLaunch).Selection;
+    }, BaleCoreJson.Default.PlaybackLaunch);
 
     /// <summary>The file a start with these picks names on this console, or why there is none.</summary>
     internal TitleStartFile Start(PlaybackSelection picks, DeviceCapabilities device) => Ask("start", writer =>
@@ -74,11 +75,6 @@ public sealed class TitleFiles
     /// <summary>A question whose argument object <paramref name="write"/> fills.</summary>
     internal TResult Ask<TResult>(string name, Action<Utf8JsonWriter> write, JsonTypeInfo<TResult> resultType) =>
         Title.Ask(name, write, resultType)!;
-
-    /// <summary>The server's lists, for the title page's rules that are still C#.</summary>
-    internal IReadOnlyList<FileVersion> Versions => _lists.Value?.Versions ?? [];
-
-    internal IReadOnlyList<PlaybackVariant> PlaybackVariants => _lists.Value?.PlaybackVariants ?? [];
 
     private static void WriteDisplayMatch(Utf8JsonWriter writer)
     {

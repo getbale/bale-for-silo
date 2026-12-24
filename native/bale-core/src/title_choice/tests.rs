@@ -48,8 +48,7 @@ fn viewer(language: Value, subtitles: Value, codecs: &[&str]) -> Viewer {
 }
 
 fn subtitles(language: &str, mode: &str) -> Value {
-    json!({ "preferred_language": language, "mode": mode, "show_forced": false, "audio_language": null,
-        "track_signature": null })
+    json!({ "preferred_language": language, "mode": mode, "show_forced": false })
 }
 
 fn audio(track: impl Into<Option<i32>>) -> Pick {

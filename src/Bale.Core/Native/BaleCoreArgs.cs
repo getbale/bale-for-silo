@@ -2,12 +2,10 @@ using System.Buffers;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using Bale.Core.Playback;
-using Microsoft.Kiota.Abstractions.Serialization;
-using Microsoft.Kiota.Serialization.Json;
 
 namespace Bale.Core.Native;
 
-/// <summary>Writers for the argument objects passed to bale_core (snake_case keys), and the reader of a server model it holds.</summary>
+/// <summary>Writers for the argument objects passed to bale_core (snake_case keys).</summary>
 internal static class BaleCoreArgs
 {
     /// <summary>The argument object that <paramref name="write"/> fills.</summary>
@@ -23,53 +21,11 @@ internal static class BaleCoreArgs
         return buffer.WrittenSpan;
     }
 
-    /// <summary>
-    /// A server model from the server's own JSON, as the generated client reads it; null when a value in it isn't what the
-    /// model says (a fraction for a whole number).
-    /// </summary>
-    public static T? Read<T>(ReadOnlySpan<byte> json, ParsableFactory<T> factory) where T : class, IParsable
-    {
-        var reader = new Utf8JsonReader(json);
-        try
-        {
-            return new JsonParseNode(JsonElement.ParseValue(ref reader), Context).GetObjectValue(factory);
-        }
-        catch (Exception error) when (error is JsonException or FormatException or InvalidOperationException)
-        {
-            return null;
-        }
-    }
-
     /// <summary>A plan as Rust read it. It carries stream URLs and headers: it stays in memory, and the Rust side never logs it.</summary>
     public static void Server(this Utf8JsonWriter writer, string name, PlaybackPlan? plan)
     {
         if (plan is null) writer.WriteNull(name);
         else writer.Record(name, plan, PlaybackPlanJson.Default.PlaybackPlan);
-    }
-
-    /// <summary>A server model in the server's own JSON shape, from Kiota's AOT-safe generated serializer.</summary>
-    public static void Server(this Utf8JsonWriter writer, string name, IParsable? value)
-    {
-        writer.WritePropertyName(name);
-        if (value is null)
-        {
-            writer.WriteNullValue();
-            return;
-        }
-        writer.WriteRawValue(Serialize(value), skipInputValidation: true);
-    }
-
-    public static void Server<T>(this Utf8JsonWriter writer, string name, IEnumerable<T>? values) where T : IParsable
-    {
-        writer.WritePropertyName(name);
-        if (values is null)
-        {
-            writer.WriteNullValue();
-            return;
-        }
-        writer.WriteStartArray();
-        foreach (var value in values) writer.WriteRawValue(Serialize(value), skipInputValidation: true);
-        writer.WriteEndArray();
     }
 
     public static void Record<T>(this Utf8JsonWriter writer, string name, T value, JsonTypeInfo<T> type)
@@ -133,23 +89,5 @@ internal static class BaleCoreArgs
             writer.WriteEndObject();
         }
         writer.WriteEndArray();
-    }
-
-    // Kiota's own options plus named NaN/Infinity: tests can put non-finite doubles in a model, which the original C#
-    // logic tolerated. The server never sends them.
-    private static readonly KiotaJsonSerializationContext Context = new(
-        new JsonSerializerOptions(KiotaJsonSerializationContext.Default.Options)
-        {
-            NumberHandling = System.Text.Json.Serialization.JsonNumberHandling.AllowNamedFloatingPointLiterals,
-        });
-
-    private static byte[] Serialize(IParsable value)
-    {
-        using var serializer = new JsonSerializationWriter(Context);
-        serializer.WriteObjectValue(null, value);
-        using var content = serializer.GetSerializedContent();
-        using var bytes = new MemoryStream();
-        content.CopyTo(bytes);
-        return bytes.ToArray();
     }
 }

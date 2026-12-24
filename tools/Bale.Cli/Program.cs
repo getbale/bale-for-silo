@@ -318,35 +318,7 @@ switch (command)
             Console.WriteLine($"  {detail.CreditLine}");
             Console.WriteLine($"  flags: {detail.Flags}  play: {detail.PlayTargetId} (season {detail.PlaySeasonNumber})");
             Console.WriteLine($"  cast: {string.Join(", ", detail.Cast.Take(5).Select(c => $"{c.Name} ({c.Role})"))}");
-            foreach (var version in detail.Versions)
-            {
-                var summary = string.Join(" · ", new[]
-                {
-                    PlaybackFormatting.VersionCompactLabel(version), PlaybackFormatting.VersionDetailLabel(version),
-                }.Where(label => !string.IsNullOrWhiteSpace(label)));
-                Console.WriteLine($"  version file={version.FileId} {summary}");
-                foreach (var track in version.VideoTracks ?? [])
-                {
-                    Console.WriteLine($"    video codec={track.Codec} {track.Width}x{track.Height} bits={track.BitDepth} transfer={track.ColorTransfer} fps={track.FrameRate}");
-                }
-
-                // Silo's alternate-version fallback only moves between files with matching keys.
-                if (!string.IsNullOrEmpty(version.EditionKey) || !string.IsNullOrEmpty(version.PresentationGroupKey) || !string.IsNullOrEmpty(version.PresentationKind))
-                    Console.WriteLine($"    edition={version.EditionKey} group={version.PresentationGroupKey} kind={version.PresentationKind} part={version.PresentationPartIndex}");
-                var audio = version.AudioTracks ?? [];
-                foreach (var row in PlaybackFormatting.SelectorOptions(PlaybackSelectorKind.Audio, detail, new(version.FileId)))
-                {
-                    if (row.TrackIndex is not { } i) continue;
-                    var track = audio[i];
-                    Console.WriteLine($"    audio #{i} codec={track.Codec} lang={track.Language} layout={track.Layout} title=\"{track.Title}\": {row.Title}, {row.Detail}");
-                }
-                var subtitles = version.SubtitleTracks ?? [];
-                for (var i = 0; i < subtitles.Count; i++)
-                {
-                    var track = subtitles[i];
-                    Console.WriteLine($"    subtitle #{i} codec={track.Codec} lang={track.Language} external={track.External} forced={track.Forced}");
-                }
-            }
+            foreach (var line in detail.Files.Describe()) Console.WriteLine(line);
             if (detail.IsSeries)
             {
                 var seasons = await client.Detail.SeasonsAsync(detail.ContentId, cts.Token);

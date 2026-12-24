@@ -6,9 +6,6 @@ using Bale.Core.Playback;
 
 namespace Bale.Core.Tests.Reference.DetailLabels;
 
-/// <summary>What Auto goes by besides the display's match (<see cref="ReferenceDisplay"/>), once the viewer's settings are read.</summary>
-internal sealed record ReferenceAutoTracks(string? AudioLanguage, SubtitleAutoContext? Subtitles, ClientAudioCapabilities Audio);
-
 /// <summary>What a pick left to do.</summary>
 /// <param name="Write">What the server is told, "owner_id", "kind" and "body"; null: nothing.</param>
 /// <param name="IsReadAgain">The title was read again after that, since its effective tracks were others then.</param>
@@ -23,7 +20,8 @@ internal sealed class ReferencePageChoice
     private readonly PlaybackSelectionState _picks = new();
     private readonly PlaybackSummaryState _summary = new();
 
-    public ReferenceAutoTracks? Auto { get; set; }
+    /// <summary>What Auto goes by besides the display's match (<see cref="ReferenceDisplay"/>), once the viewer's settings are read.</summary>
+    public AutoTracks? Auto { get; set; }
 
     public PlaybackSelection Picks(ItemDetail? playable) => _picks.For(playable);
 
@@ -47,8 +45,11 @@ internal sealed class ReferencePageChoice
     public IReadOnlyList<PlaybackSelectorOption>? Menu(PlaybackSelectorKind kind, ItemDetail playable)
     {
         var picks = _picks.For(playable);
-        return PlaybackFormatting.SelectorIsInteractive(kind, playable, picks) ? PlaybackFormatting.SelectorOptions(kind, playable, picks) : null;
+        return CanOpen(kind, playable) ? PlaybackFormatting.SelectorOptions(kind, playable, picks) : null;
     }
+
+    private bool CanOpen(PlaybackSelectorKind kind, ItemDetail playable) =>
+        PlaybackFormatting.SelectorIsInteractive(kind, playable, _picks.For(playable));
 
     /// <summary>RustDetailPage.PlaybackActions: the selectors that can open, with the values the details line shows.</summary>
     public (PlaybackSelectorKind Kind, string Label, string? Value)[] Rows(ItemDetail title, ItemDetail? playable, PlaybackSummaryValues shown)
@@ -61,7 +62,7 @@ internal sealed class ReferencePageChoice
             (PlaybackSelectorKind.Edition, "Edition", EditionLabel(playable)),
             (PlaybackSelectorKind.Version, "Version", shown.Version),
         ];
-        return rows.Where(row => Menu(row.Kind, playable) is not null).ToArray();
+        return rows.Where(row => CanOpen(row.Kind, playable)).ToArray();
     }
 
     public string? EditionLabel(ItemDetail playable) => PlaybackFormatting.SelectDisplayVersion(playable, _picks.For(playable)) is { } version
@@ -151,26 +152,14 @@ internal sealed class ReferencePageRecords
     }
 
     /// <summary>ItemDetail.WithWatchedState.</summary>
-    private static ItemDetail WithWatchedState(ItemDetail title, ItemDetail read) => title with
-    {
-        Flags = title.Flags with { Played = read.Flags.Played },
-        ResumeSeconds = read.ResumeSeconds,
-        PlaybackPositionSeconds = read.PlaybackPositionSeconds,
-        LastFileId = read.LastFileId,
-        LastEditionKey = read.LastEditionKey,
-    };
+    private static ItemDetail WithWatchedState(ItemDetail title, ItemDetail read) =>
+        (TitleFilesReference.Of(title) with { LastFileId = read.LastFileId, LastEditionKey = read.LastEditionKey }).On(title with
+        {
+            Flags = title.Flags with { Played = read.Flags.Played },
+            ResumeSeconds = read.ResumeSeconds,
+            PlaybackPositionSeconds = read.PlaybackPositionSeconds,
+        });
 
-    /// <summary>ItemDetail.WithTracks. The generated client's lists, which the rules here read, go with the files.</summary>
-    private static ItemDetail WithTracks(ItemDetail title, ItemDetail read) => title with
-    {
-        Files = read.Files,
-        Versions = read.Versions,
-        PlaybackVariants = read.PlaybackVariants,
-        LastFileId = read.LastFileId,
-        LastEditionKey = read.LastEditionKey,
-        EffectiveSubtitleLanguage = read.EffectiveSubtitleLanguage,
-        EffectiveSubtitleMode = read.EffectiveSubtitleMode,
-        EffectiveShowForcedSubtitles = read.EffectiveShowForcedSubtitles,
-        EffectiveSubtitleTrackSignature = read.EffectiveSubtitleTrackSignature,
-    };
+    /// <summary>ItemDetail.WithTracks: the files, the history and the server's subtitle settings of the title just read.</summary>
+    private static ItemDetail WithTracks(ItemDetail title, ItemDetail read) => title with { Files = read.Files };
 }

@@ -1,9 +1,9 @@
 //! The subtitle Auto shows and starts with (AutoSubtitleResolver.kt), and the pick a Version change carries over
-//! (src/Bale.Core/Detail/PlaybackFormatting.Subtitles.cs).
+//! (DetailPlaybackFormatting.swift).
 
 use std::cmp::Reverse;
 
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 
 use super::track_labels::{
     is_unplayable_subtitle, normalized_subtitle_codec, title_is_hearing_impaired,
@@ -16,33 +16,19 @@ use crate::language::subtitle_language_key;
 use crate::models::{FileVersion, SubtitleTrackSignature, VersionSubtitleTrack};
 use crate::track_preferences::combined_subtitle_selection_indexes;
 
-/// C#'s `SubtitleAutoContext`; without one the resolution is unknown.
+/// What Auto goes by; without it the resolution is unknown. C# sends the viewer's own settings (`SubtitleAutoContext`),
+/// and `summary` lays the title's over them.
 #[derive(Debug, Default, Clone, PartialEq, Deserialize)]
 pub struct AutoContext {
     pub preferred_language: Option<String>,
     pub mode: Option<String>,
     pub show_forced: bool,
+    /// Of the audio track that plays.
+    #[serde(skip)]
     pub audio_language: Option<String>,
+    /// The track that was picked for the movie or the series.
+    #[serde(skip)]
     pub track_signature: Option<SubtitleTrackSignature>,
-}
-
-#[derive(Deserialize)]
-pub struct AutoSubtitleArgs {
-    tracks: Vec<VersionSubtitleTrack>,
-    context: AutoContext,
-}
-
-/// Auto's track as its catalog position and its combined selection index.
-#[derive(Serialize)]
-pub struct AutoSubtitle {
-    ordinal: usize,
-    index: i32,
-}
-
-pub fn auto_subtitle(args: &AutoSubtitleArgs) -> Option<AutoSubtitle> {
-    let ordinal = auto_subtitle_ordinal(&args.tracks, &args.context)?;
-    let index = combined_subtitle_selection_indexes(&args.tracks)[ordinal];
-    Some(AutoSubtitle { ordinal, index })
 }
 
 /// AutoSubtitleResolver.kt's catalog-only preview, including remembered series choices. Every branch
@@ -204,14 +190,6 @@ fn signature_score(track: &VersionSubtitleTrack, signature: &SubtitleTrackSignat
         + 2 * (i32::from(forced) + i32::from(impaired))
         + i32::from(codec)
         + i32::from(label)
-}
-
-/// `index` is a pick on `previous`; only the files' ids and subtitle tracks are read.
-#[derive(Deserialize)]
-pub struct VersionPickArgs {
-    pub index: i32,
-    pub previous: Option<FileVersion>,
-    pub next: Option<FileVersion>,
 }
 
 /// DetailPlaybackFormatting.swift subtitleIndexAfterVersionPick (Apple 417508d9; owner, 2026-11-18, a deliberate

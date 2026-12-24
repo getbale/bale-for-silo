@@ -5,6 +5,7 @@ using Bale.Core.Api.Models;
 using Bale.Core.Browse;
 using Bale.Core.Connection;
 using Bale.Core.Detail;
+using Bale.Core.Native;
 using Bale.Core.Playback;
 using static Bale.Core.Tests.TitleTestSupport;
 
@@ -33,14 +34,13 @@ public class PlayerTrackPreferencesTests
         Assert.Equal(PlayerTrackKind.Audio, played.Kind);
         var write = played.Write!;
         Assert.Equal("show", write.OwnerId);
-        // The body a Detail pick of the same track writes (PlaybackTrackChoices.Audio).
         var audio = AudioBody(write);
         Assert.Equal(1, audio.AudioTrackIndex);
         Assert.Equal("jpn", audio.AudioLanguage);
         Assert.Equal("ac3", audio.TrackSignature!.Codec);
         Assert.Equal("5.1", audio.TrackSignature.Layout);
         Assert.Equal("Japanese", audio.TrackSignature.Title);
-        Assert.Equal(Json(PlaybackTrackChoices.Audio(detail.Versions[0], 1)), Json(audio));
+        AssertSameAsAPickOnThePage(detail, PlaybackSelectorKind.Audio, 1, write);
         // Each pick is saved once.
         Assert.False(preferences.Waiting);
         Assert.Empty(preferences.Settle(detail, Plan(audio: 1), FileId));
@@ -86,7 +86,7 @@ public class PlayerTrackPreferencesTests
         Assert.False(subtitle.TrackSignature.Forced);
         // The profile's forced-subtitle toggle is never pinned (SeriesSubtitleChoice.kt).
         Assert.Null(subtitle.ShowForcedSubtitles);
-        Assert.Equal(Json(PlaybackTrackChoices.Subtitle(detail.Versions[0], 2)), Json(subtitle));
+        AssertSameAsAPickOnThePage(detail, PlaybackSelectorKind.Subtitles, 2, write);
     }
 
     [Fact]
@@ -142,13 +142,14 @@ public class PlayerTrackPreferencesTests
         var preferences = new PlayerTrackPreferences();
         preferences.Picked(Subtitle(-1));
         Assert.Empty(preferences.Settle(detail, Plan(subtitle: 2), FileId));
-        var off = SubtitleBody(Assert.Single(preferences.Settle(detail, Plan(subtitle: null), FileId)).Write!);
+        var write = Assert.Single(preferences.Settle(detail, Plan(subtitle: null), FileId)).Write!;
+        var off = SubtitleBody(write);
         // SeriesSubtitleChoice.Off: a PUT, not the delete Detail's Auto sends (the player has no Auto row).
         Assert.Equal(string.Empty, off.SubtitleLanguage);
         Assert.Equal(-1, off.SubtitleTrackIndex);
         Assert.Equal("off", off.SubtitleMode);
         Assert.Null(off.TrackSignature);
-        Assert.Equal(Json(PlaybackTrackChoices.Subtitle(detail.Versions[0], -1)), Json(off));
+        AssertSameAsAPickOnThePage(detail, PlaybackSelectorKind.Subtitles, -1, write);
         // Off names no track of a file: it is Off whichever file the plan plays.
         Assert.True(PlayerTrackPreferences.Plays(Subtitle(-1), Plan(subtitle: null, file: "43"), FileId));
     }
@@ -272,29 +273,28 @@ public class PlayerTrackPreferencesTests
     {
         var other = Version();
         other.FileId = "43";
-        var detail = Titled("movie-7", "movie", series: null, Version(), other);
-        var state = new PlaybackSelectionState();
-        state.Select(detail, PlaybackSelectorKind.Version, new("Other", "", false, FileId: "43"));
-        state.Select(detail, PlaybackSelectorKind.Audio, new("Japanese", "", false, TrackIndex: 1));
-        state.Select(detail, PlaybackSelectorKind.Subtitles, new("French", "", false, TrackIndex: 0));
-        Assert.Equal(new PlaybackSelection("43", 1, 0), state.For(detail));
-        Assert.NotNull(state.PendingAudioChoiceFor(detail));
+        using var page = new FilmPage(Titled("movie-7", "movie", series: null, Version(), other));
+        // Auto's subtitles are the English ones that aren't for the hard of hearing, 1.
+        page.GoBy(new("en", new("en", "always"), new(["aac", "ac3"])));
+        page.PickFile("43");
+        page.PickTrack(PlaybackSelectorKind.Audio, 1);
+        page.PickTrack(PlaybackSelectorKind.Subtitles, 0);
+        Assert.Equal(new PlaybackSelection("43", 1, 0), page.Launch().Selection);
 
         // Roku 3ae62aa reseedTracks: the player saved a subtitle; the page's Subtitles pick goes back to Auto.
-        state.ForgetTrackPicks(new PlayerTrackChoiceReturn("movie-7", Audio: false, Subtitle: true));
-        Assert.Equal(new PlaybackSelection("43", 1, null), state.For(detail));
-        Assert.NotNull(state.PendingAudioChoiceFor(detail));
+        page.Tell(new TitlePageEvent.Saved(Audio: false, Subtitle: true));
+        Assert.Equal(new PlaybackSelection("43", 1, 1), page.Launch().Selection);
         // ...and audio: the page's pick and its overlay over stale details go, so Auto follows the server again.
-        state.ForgetTrackPicks(new PlayerTrackChoiceReturn("movie-7", Audio: true, Subtitle: false));
-        Assert.Equal(new PlaybackSelection("43"), state.For(detail));
-        Assert.Null(state.PendingAudioChoiceFor(detail));
+        page.Tell(new TitlePageEvent.Saved(Audio: true, Subtitle: false));
+        Assert.Equal(new PlaybackSelection("43", null, 1), page.Launch().Selection);
+        Assert.StartsWith("Auto · English", page.Value(PlaybackSelectorKind.Audio));
     }
 
     [Fact]
     public void TheReturnToDetailGathersOneItemsSavedKinds()
     {
-        var audio = TrackWrite("show", PlaybackTrackChoices.Audio(Version(), 1));
-        var subtitle = TrackWrite("show", PlaybackTrackChoices.SubtitleOff());
+        var audio = PlayerTrackPreferences.WriteFor(Episode(), Plan(audio: 1), Audio(1), FileId)!;
+        var subtitle = PlayerTrackPreferences.WriteFor(Episode(), Plan(subtitle: null), Subtitle(-1), FileId)!;
         var first = PlayerTrackChoiceReturn.With(null, audio);
         Assert.Equal(new PlayerTrackChoiceReturn("show", Audio: true, Subtitle: false), first);
         // Up Next keeps the series: the kinds add up.
@@ -342,6 +342,15 @@ public class PlayerTrackPreferencesTests
         Assert.Equal("off", offBody.RootElement.GetProperty("subtitle_mode").GetString());
         Assert.Equal(-1, offBody.RootElement.GetProperty("subtitle_track_index").GetInt32());
         Assert.False(offBody.RootElement.TryGetProperty("show_forced_subtitles", out _));
+    }
+
+    /// <summary>The title's page tells the server the same, word for word, when the viewer picks this track there.</summary>
+    private static void AssertSameAsAPickOnThePage(ItemDetail title, PlaybackSelectorKind kind, int track, PlayerTrackPreferenceWrite write)
+    {
+        using var page = new FilmPage(title);
+        var save = page.PickTrack(kind, track)!;
+        Assert.Equal((write.OwnerId, kind), (save.OwnerId, save.Kind));
+        Assert.True(JsonElement.DeepEquals(write.Body, save.Body!.Value), $"{write.Body}\n{save.Body}");
     }
 
     private static PlayerTrackPick Audio(int index) => new(PlayerTrackKind.Audio, index, FileId);

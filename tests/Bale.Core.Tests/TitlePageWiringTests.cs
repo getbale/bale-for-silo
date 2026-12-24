@@ -43,7 +43,8 @@ public sealed class TitlePageWiringTests
             "if (!ReferenceEquals(page, _page) || launch is null || launch.Title.PlaysEpisodes) return;", "_entry.Starts(id);",
             "Frame.Navigate(typeof(PlayerPage), request);");
         InOrder(open, "private async Task PlayTrailerAsync(", "var playable = await client.Detail.GetAsync(extra.ContentId);",
-            "if (!ReferenceEquals(page, _page)) return;", "Frame.Navigate(typeof(PlayerPage),");
+            "if (!ReferenceEquals(page, _page)) return;", "if (playable.PlaysEpisodes) Toasts.Show(CardPlayback.LoadFailed);", "else",
+            "Frame.Navigate(typeof(PlayerPage),");
         InOrder(open, "private async Task OpenPersonAsync(", "await client.Grids.ResolvePersonAsync(member);",
             "if (!ReferenceEquals(page, _page) ", "Frame.Navigate(typeof(RustPersonPage),");
     }

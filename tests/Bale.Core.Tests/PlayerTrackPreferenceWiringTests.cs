@@ -1,3 +1,4 @@
+using Bale.Core.Api.Models;
 using Bale.Core.Detail;
 using Bale.Core.Playback;
 using Bale.Xbox.Services;
@@ -123,9 +124,9 @@ public class PlayerTrackPreferenceWiringTests
     [Fact]
     public void TheReturnIsTakenOnceAndOnlyByItsOwnItem()
     {
-        var audio = TitleTestSupport.TrackWrite("show", PlaybackTrackChoices.Audio(new() { AudioTracks = [new() { Language = "en" }] }, 0));
+        var audio = TitleTestSupport.TrackWrite("show", new AudioPreferenceUpdate { AudioTrackIndex = 0 });
         TrackChoiceReturn.Record(audio);
-        TrackChoiceReturn.Record(TitleTestSupport.TrackWrite("show", PlaybackTrackChoices.SubtitleOff()));
+        TrackChoiceReturn.Record(TitleTestSupport.TrackWrite("show", new SubtitlePreferenceUpdate { SubtitleTrackIndex = -1 }));
         Assert.Equal(new PlayerTrackChoiceReturn("show", true, true), TrackChoiceReturn.Take("show"));
         Assert.Null(TrackChoiceReturn.Take("show"));
         // A page for another title finds nothing, and the stale return is gone for the right one too.

@@ -18,8 +18,5 @@ public static class LayoutV2Editorial
         [Metadata(metadata), .. Detail.RatingBoxes.Choose(metadata.Ratings)
             .Select(box => $"{box.SourceName} {box.Score}")]);
 
-    public static string Details(string? credit, PlaybackSummaryValues summary) =>
-        DetailsLine.Format(credit, summary.EditorialAudio, summary.EditorialSubtitles, summary.EditorialQuality);
-
     public static string Join(params string?[] parts) => string.Join(" · ", parts.Where(part => !string.IsNullOrWhiteSpace(part)));
 }

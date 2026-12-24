@@ -1663,7 +1663,7 @@ selector on Auto, the official apps pick the highest resolution whatever the TV
 (`PlaybackVersionSelector.kt`, `DetailVersionSelection.swift`). **Bale deviates on purpose:** Auto
 picks the version that best matches the connected display.
 
-The rule, in Rust `formatting::select_version` (called through `PlaybackFormatting.SelectVersion`):
+The rule, in Rust `formatting::select_version`:
 
 1. An explicit version pick wins, as in the official apps. Otherwise the official Edition rule
    (`DetailVersionSelector.kt`, 2026-11) picks the edition: the viewer's Edition pick, else the
@@ -1726,7 +1726,7 @@ show it:
   entries, then `+N`. The stream URL, grants, headers and source details are never written.
 - **Stats**, in the **Delivery** row after the delivery and its `decision_reason` text
   (`PlaybackStats.DescribeDecisionReason`): `Direct play · 1080P version instead of 4K · DV`.
-  The names are the Detail readout's (`PlaybackFormatting.VersionCompactLabel`) for the two
+  The names are the Detail readout's (`version_labels::compact_label`) for the two
   files in the title's versions. Two versions with the same label read `other 1080P version
   played`; a file that isn't in the versions, or has no usable label, reads `other version
   played`. No note when the two ids match or the plan names no requested file.
@@ -2720,7 +2720,7 @@ matching counts the same entries, so a 4K display now prefers a 4K AV1 version w
   candidate the same day, on a film whose decoder asks 3 s into the build: a 1080p SDR one waits 0.55-0.63 s (without the
   bits 1.8), a 4K HDR10 one 0.95-0.99 s (without 2.0, alpha.4 3.1), and no frame is missed while the rest builds.
   **Second trigger: the Detail page**, for a title Home doesn't show or one opened before Home rested, when it shows a
-  playable item whose selected or Auto version (the readout's `PlaybackFormatting.SelectDisplayVersion`)
+  playable item whose selected or Auto version (the readout's `formatting::select_version`)
   will play on rav1g. `Rav1gPolicy.PrewarmCandidate` (Rust `av1_decoder::prewarm_candidate`) decides it as a playback's
   claims and route would: the decoder is rav1g, software AV1 is claimed (a measured console), rav1g.dll is usable (the
   library check, awaited on the pool) and the AV1 claims admit the version (`formatting::decodes` over dav1d's 1080p60

@@ -1,7 +1,7 @@
-//! The JSON shapes the C# side sends. Server models arrive in the server's own wire format: the plan as
-//! `playback_plan.rs` has it, and file versions as Kiota's JSON serializer writes them. Bale's records arrive snake_case.
-//! Only the fields the ported logic reads are declared; serde ignores the rest. Never log these: plans carry stream URLs
-//! and headers, and file versions carry server paths.
+//! A title's files as `catalog/wire/files.rs` reads them from the server's answer, and the JSON shapes that the C# side
+//! sends: the plan as `playback_plan.rs` has it, and Bale's own records in snake_case. Only the fields that the logic
+//! here reads are declared; serde ignores the rest. Never log these: plans carry stream URLs and headers, and files the
+//! server's paths.
 
 use serde::{Deserialize, Serialize};
 
@@ -11,8 +11,7 @@ pub use crate::playback_plan::{
     Transformation, ValidationClaims, VideoClaims,
 };
 
-#[derive(Debug, Default, Clone, Deserialize)]
-#[serde(default)]
+#[derive(Debug, Default, Clone)]
 pub struct FileVersion {
     pub file_id: Option<String>,
     pub codec_audio: Option<String>,
@@ -39,8 +38,7 @@ pub struct FileVersion {
     pub preview: Option<Marker>,
 }
 
-#[derive(Debug, Default, Clone, Deserialize)]
-#[serde(default)]
+#[derive(Debug, Default, Clone)]
 pub struct VersionChapter {
     pub start_seconds: Option<f64>,
     pub title: Option<String>,
@@ -48,13 +46,13 @@ pub struct VersionChapter {
 }
 
 /// Where a file's intro, credits, recap or preview runs, in seconds.
-#[derive(Debug, Default, Clone, Deserialize)]
-#[serde(default)]
+#[derive(Debug, Default, Clone)]
 pub struct Marker {
     pub start: Option<f64>,
     pub end: Option<f64>,
 }
 
+/// The player also names the one that plays, by the three values it reads of it (`playback_stats.options_facts`).
 #[derive(Debug, Default, Clone, Deserialize)]
 #[serde(default)]
 pub struct AudioTrack {
@@ -68,8 +66,7 @@ pub struct AudioTrack {
     pub default: Option<bool>,
 }
 
-#[derive(Debug, Default, Clone, Deserialize)]
-#[serde(default)]
+#[derive(Debug, Default, Clone)]
 pub struct VersionSubtitleTrack {
     pub embedded_title: Option<String>,
     pub default: Option<bool>,
@@ -82,8 +79,7 @@ pub struct VersionSubtitleTrack {
     pub index: Option<i64>,
 }
 
-#[derive(Debug, Default, Clone, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(default)]
+#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize)]
 pub struct AudioTrackSignature {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub language: Option<String>,
@@ -100,8 +96,7 @@ pub struct AudioTrackSignature {
 }
 
 /// The body of PUT /api/v2/audio-prefs/{id}. What isn't known is left out, never null.
-#[derive(Debug, Default, Clone, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(default)]
+#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize)]
 pub struct AudioPreferenceUpdate {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub audio_track_index: Option<i64>,
@@ -111,8 +106,7 @@ pub struct AudioPreferenceUpdate {
     pub track_signature: Option<AudioTrackSignature>,
 }
 
-#[derive(Debug, Default, Clone, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(default)]
+#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize)]
 pub struct SubtitleTrackSignature {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub source: Option<String>,
@@ -129,8 +123,7 @@ pub struct SubtitleTrackSignature {
 }
 
 /// The body of PUT /api/v2/subtitle-prefs/{id}, likewise.
-#[derive(Debug, Default, Clone, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(default)]
+#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize)]
 pub struct SubtitlePreferenceUpdate {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub subtitle_language: Option<String>,
@@ -143,30 +136,26 @@ pub struct SubtitlePreferenceUpdate {
 }
 
 /// The server's edition/part group (`PlaybackVariant`): only what edition grouping reads.
-#[derive(Debug, Default, Clone, Deserialize)]
-#[serde(default)]
+#[derive(Debug, Default, Clone)]
 pub struct PlaybackVariant {
     pub edition_key: Option<String>,
     pub edition_raw: Option<String>,
     pub parts: Option<Vec<PlaybackVariantPart>>,
 }
 
-#[derive(Debug, Default, Clone, Deserialize)]
-#[serde(default)]
+#[derive(Debug, Default, Clone)]
 pub struct PlaybackVariantPart {
     pub part_index: Option<i64>,
     pub versions: Option<Vec<VariantFile>>,
 }
 
 /// One of the title's files, by its id: the server repeats the whole file here.
-#[derive(Debug, Default, Clone, Deserialize)]
-#[serde(default)]
+#[derive(Debug, Default, Clone)]
 pub struct VariantFile {
     pub file_id: Option<String>,
 }
 
-#[derive(Debug, Default, Clone, Deserialize)]
-#[serde(default)]
+#[derive(Debug, Default, Clone)]
 pub struct VideoTrack {
     pub codec: Option<String>,
     pub height: Option<i64>,

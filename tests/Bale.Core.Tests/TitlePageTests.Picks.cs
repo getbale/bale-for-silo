@@ -125,7 +125,7 @@ public sealed partial class TitlePageTests
         page.Attach(view, changed: true);
         await view.Until(() => view.Hero("details") == "English 5.1 · Subtitles French · 4K");
         var start = (await page.LaunchAsync("1-1"))!;
-        Assert.Equal(("fr", 0), (start.Title.EffectiveSubtitleLanguage, start.Selection.SubtitleIndex));
+        Assert.Equal(("fr", 0), (ChosenSubtitles(start.Title), start.Selection.SubtitleIndex));
     });
 
     /// <summary>The debug server asks for a file which the page's title may not have yet.</summary>
@@ -142,7 +142,7 @@ public sealed partial class TitlePageTests
         page.PickFile(await silo.Client.Detail.LoadAsync("1-1"), "g");
         Assert.Equal("top", Assert.Single(view.Shown));
         var start = (await page.LaunchAsync("1-1"))!;
-        Assert.Equal(("g", "de", 0.0), (start.Selection.FileId, start.Title.EffectiveSubtitleLanguage, start.Title.PlaybackPositionSeconds));
+        Assert.Equal(("g", "de", 0.0), (start.Selection.FileId, ChosenSubtitles(start.Title), start.Title.PlaybackPositionSeconds));
         Assert.Equal("g", page.Progress().File);
     });
 }

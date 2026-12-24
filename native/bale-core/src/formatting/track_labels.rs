@@ -1,6 +1,4 @@
-//! Audio and subtitle track label text (src/Bale.Core/Detail/PlaybackFormatting.Tracks.cs, TvPlaybackFormatting.kt).
-
-use serde::{Deserialize, Serialize};
+//! Audio and subtitle track label text (TvPlaybackFormatting.kt).
 
 use super::audio_title::useful_audio_title;
 use super::auto_subtitle::{AutoContext, auto_subtitle_ordinal};
@@ -30,26 +28,6 @@ impl ValueLabel {
             label: label.to_owned(),
             editorial: Some("off".to_owned()),
         }
-    }
-}
-
-#[derive(Deserialize)]
-pub struct AudioValueArgs {
-    version: FileVersion,
-    selected: Option<i32>,
-    automatic: Option<i32>,
-}
-
-#[derive(Serialize)]
-pub struct AudioValue {
-    label: String,
-    ordinal: Option<usize>,
-}
-
-pub fn audio_value(args: &AudioValueArgs) -> AudioValue {
-    AudioValue {
-        label: audio_value_label(&args.version, args.selected, args.automatic).label,
-        ordinal: resolved_audio_ordinal(&args.version, args.selected, args.automatic),
     }
 }
 
@@ -117,18 +95,6 @@ pub fn resolved_audio_ordinal(
     .find(|&index| index < tracks.len())
     .or_else(|| tracks.iter().position(|track| track.default == Some(true)))
     .or(Some(0))
-}
-
-#[derive(Deserialize)]
-pub struct SubtitleValueArgs {
-    version: FileVersion,
-    selected: Option<i32>,
-    auto_context: Option<AutoContext>,
-}
-
-pub fn subtitle_value(args: &SubtitleValueArgs) -> String {
-    let context = args.auto_context.as_ref();
-    subtitle_value_label(&args.version, args.selected, context).label
 }
 
 /// No pick is Auto, -1 Off; other picks use the combined external-first index space, never the

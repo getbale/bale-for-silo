@@ -1,3 +1,4 @@
+using Bale.Core.Api.Models;
 using Bale.Core.Detail;
 using Bale.Core.Native;
 using Bale.Core.Playback;
@@ -31,7 +32,7 @@ public sealed class RustDetailEntryTests
         entry.TakeReturn();
         Assert.Equal(-1, await SubtitleAsync());
 
-        TrackChoiceReturn.Record(TitleTestSupport.TrackWrite(savedFor, PlaybackTrackChoices.SubtitleOff()));
+        TrackChoiceReturn.Record(TitleTestSupport.TrackWrite(savedFor, new SubtitlePreferenceUpdate()));
         entry.TakeReturn();
         // Auto's is the English one, which comes after the external French one.
         Assert.Equal(isCleared ? 1 : -1, await SubtitleAsync());

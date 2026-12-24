@@ -345,7 +345,7 @@ pub struct PrewarmArgs {
     /// Software video is measured on this console (Series, AVX2); elsewhere no software AV1 is
     /// claimed at all, rav1g's entry included.
     pub software_video: bool,
-    /// The Detail page's selected or Auto version (PlaybackFormatting.SelectDisplayVersion), by its file's id.
+    /// The Detail page's selected or Auto version (`formatting::select_version`), by its file's id.
     pub file: Option<String>,
 }
 

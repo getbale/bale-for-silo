@@ -1,6 +1,6 @@
-//! Ported from `PlaybackFormatting` (src/Bale.Core/Detail): version ranking and Auto's choice,
-//! the decode check Bale's version matching shares with the server, and Dolby Vision detection.
-//! The Detail page's label text is in the submodules.
+//! What a title's files are and which one Auto takes (DetailVersionSelector.kt, PlaybackEditions.kt), the decode check
+//! Bale's version matching shares with the server, and Dolby Vision detection. The title page's label text and menus are
+//! in the submodules.
 
 mod audio_title;
 pub mod auto_subtitle;
@@ -11,7 +11,7 @@ pub(crate) mod test_files;
 pub mod track_labels;
 pub mod version_labels;
 
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 
 use crate::dotnet::{
     is_letter_or_digit, is_regex_boundary_word, is_regex_digit, lower, non_empty, parse_float,
@@ -226,52 +226,10 @@ impl<'a> VersionChoice<'a> {
     }
 }
 
-/// [`VersionChoice`] as C# writes it.
-#[derive(Deserialize)]
-pub struct SelectArgs {
-    versions: Vec<FileVersion>,
-    #[serde(rename = "match")]
-    display_match: Option<DisplayMatch>,
-    selected_file_id: Option<String>,
-    last_file_id: Option<String>,
-    preferred_quality: Option<String>,
-    #[serde(default)]
-    variants: Vec<PlaybackVariant>,
-    #[serde(default)]
-    edition_id: Option<String>,
-    #[serde(default)]
-    last_edition_key: Option<String>,
-    #[serde(default)]
-    in_progress: bool,
-}
-
-impl SelectArgs {
-    pub fn choice(&self) -> VersionChoice<'_> {
-        VersionChoice {
-            versions: &self.versions,
-            variants: &self.variants,
-            display_match: self.display_match.as_ref(),
-            file_id: self.selected_file_id.as_deref(),
-            edition_id: self.edition_id.as_deref(),
-            last_file_id: self.last_file_id.as_deref(),
-            last_edition_key: self.last_edition_key.as_deref(),
-            in_progress: self.in_progress,
-            preferred_quality: self.preferred_quality.as_deref(),
-        }
-    }
-}
-
-#[derive(Deserialize)]
-pub struct EditionsArgs {
-    pub versions: Vec<FileVersion>,
-    #[serde(default)]
-    pub variants: Vec<PlaybackVariant>,
-}
-
 /// One edition (cut) with every presentation of it merged (PlaybackEditions.kt). `versions` are
 /// indexes into the caller's versions in server order: each presentation's first part, else every
 /// file of the edition. `file_ids` are every file of the edition, all parts.
-#[derive(Debug, Serialize, PartialEq)]
+#[derive(Debug, PartialEq)]
 pub struct Edition {
     pub id: String,
     pub label: String,

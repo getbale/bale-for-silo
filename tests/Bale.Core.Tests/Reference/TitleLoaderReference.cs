@@ -109,7 +109,7 @@ internal sealed partial class TitleLoaderReference(SiloApiClient api, BrowseFeed
         var isEpisode = type == "episode";
         var isSeries = type == "series";
 
-        return new ItemDetail(
+        return TitleFilesReference.Of(item).On(new ItemDetail(
             item.ContentId ?? string.Empty,
             type,
             isEpisode && !string.IsNullOrEmpty(item.SeriesTitle) ? item.SeriesTitle! : item.Title ?? string.Empty,
@@ -148,18 +148,10 @@ internal sealed partial class TitleLoaderReference(SiloApiClient api, BrowseFeed
             SeasonNumber = item.SeasonNumber,
             EpisodeNumber = item.EpisodeNumber,
             Year = item.Year,
-            Versions = item.Versions ?? [],
-            PlaybackVariants = item.PlaybackVariants ?? [],
-            LastFileId = item.UserData?.LastFileId,
-            LastEditionKey = item.UserData?.LastEditionKey,
             PlaybackPositionSeconds = isSeries || type == "season" ? null : item.UserData?.PositionSeconds,
-            EffectiveSubtitleLanguage = item.EffectiveSubtitleLanguage,
-            EffectiveSubtitleMode = item.EffectiveSubtitleMode,
-            EffectiveShowForcedSubtitles = item.EffectiveShowForcedSubtitles,
-            EffectiveSubtitleTrackSignature = item.EffectiveSubtitleTrackSignature,
             Trailers = Trailers(item),
             Details = DetailFacts(item),
-        };
+        });
     }
 
     /// <summary>

@@ -1,10 +1,7 @@
-using System.Text;
-using System.Text.Json;
 using System.Text.Json.Nodes;
-using Bale.Core.Api.Models;
 using Bale.Core.Detail;
 using Bale.Core.Native;
-using Microsoft.Kiota.Serialization.Json;
+using Bale.Core.Tests.Reference;
 
 namespace Bale.Core.Tests;
 
@@ -111,13 +108,7 @@ internal sealed class TitleWalkServer : IDisposable
     {
         var (json, read) = _titles[id];
         if (read is not null) return read;
-        var text = json.ToJsonString();
-        using var document = JsonDocument.Parse(text);
-        var item = new JsonParseNode(document.RootElement).GetObjectValue(CatalogItemDetail.CreateFromDiscriminatorValue)!;
-        read = ItemDetail.Read(Encoding.UTF8.GetBytes(text), _server.Uri.AbsoluteUri) with
-        {
-            Versions = item.Versions ?? [], PlaybackVariants = item.PlaybackVariants ?? [],
-        };
+        read = TitleFilesReference.Read(json.ToJsonString(), _server.Uri.AbsoluteUri);
         _titles[id] = (json, read);
         return read;
     }

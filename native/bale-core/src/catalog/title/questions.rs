@@ -5,7 +5,6 @@ use serde::{Deserialize, Serialize};
 
 use super::Title;
 use crate::catalog::answer;
-use crate::catalog::wire::readable;
 use crate::formatting::options::{MenuChoice, SelectorKind, SelectorOption, track_options};
 use crate::formatting::{DisplayMatch, VersionChoice};
 use crate::models::{DeviceCapabilities, FileVersion, Marker, PlaybackPlan};
@@ -21,8 +20,6 @@ impl Title {
     /// Answers the question `name`; `None` for one that a title doesn't know.
     pub fn answer(&self, name: &str, input: &[u8]) -> Option<Result<Vec<u8>, String>> {
         Some(match name {
-            // What serde_json can't hold in a text or a number, .NET can't read either: only that value may be lost.
-            "playback" => Ok(readable(self.files.json().as_bytes()).into_owned()),
             "detail" => answer(name, input, |(): ()| self),
             "file" => answer(name, input, |id: Option<String>| {
                 self.version(id.as_deref()).map(PlayedFile::of)
@@ -30,6 +27,13 @@ impl Title {
             "tracks" => answer(name, input, |a: TracksArgs| self.track_rows(&a)),
             "launch" => answer(name, input, |a: LaunchArgs| self.launch(a)),
             "start" => answer(name, input, |a: StartArgs| self.start(&a)),
+            "files" => answer(name, input, |(): ()| self.listing()),
+            // Test hook: whether a console's decode claims admit one of its files.
+            #[cfg(feature = "debug-probes")]
+            "decodes" => answer(name, input, |a: DecodesArgs| {
+                let file = self.version(a.file.as_deref());
+                file.is_some_and(|file| crate::formatting::decodes(file, &a.claims))
+            }),
             _ => return self.answer_with_plan(name, input),
         })
     }
@@ -261,6 +265,13 @@ struct StartFile<'a> {
 enum StartRefusal {
     PickedFileGone,
     NothingPlayable,
+}
+
+#[cfg(feature = "debug-probes")]
+#[derive(Deserialize)]
+struct DecodesArgs {
+    file: Option<String>,
+    claims: Vec<crate::models::DecodeClaim>,
 }
 
 #[derive(Deserialize)]

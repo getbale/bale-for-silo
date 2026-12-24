@@ -3,6 +3,7 @@ using Bale.Core.Native;
 using Bale.Core.Api.Models;
 using Bale.Core.Detail;
 using Bale.Core.Playback;
+using Bale.Core.Tests.Reference.DetailLabels;
 using static Bale.Core.Tests.TitleTestSupport;
 using Reference = Bale.Core.Tests.Reference;
 
@@ -203,7 +204,7 @@ public class RustPortDifferentialTests
     {
         foreach (var value in Languages.Concat(["  ENG_us ", "chi", "zho", "-x", "_", "İng", "baq-ES"]))
         {
-            Assert.Equal(Reference.SubtitleLanguage.Key(value), Bale.Core.Detail.PlaybackFormatting.SubtitleLanguageKey(value));
+            Assert.Equal(Reference.SubtitleLanguage.Key(value), Settings.SettingsLanguages.Primary(value));
         }
     }
 
@@ -305,13 +306,16 @@ public class RustPortDifferentialTests
         "\u200D999p", "999\u200D", "\u200C999", "999_", "_999", "999\u0301", "\u0301999", "999\u00AA", "x999", "999i9", "999p ", " 999i",
     ];
 
+    /// <summary>A label's height decides which files Auto takes on a display: those with as many lines at most, the highest first.</summary>
     [Fact]
     public void ResolutionRanksMatch()
     {
         foreach (var label in ResolutionLabels)
         {
-            Assert.True(Reference.PlaybackFormatting.ResolutionRank(label) == Bale.Core.Detail.PlaybackFormatting.ResolutionRank(label),
-                $"label {label}");
+            FileVersion[] files = [new() { FileId = "label", Resolution = label }, new() { FileId = "low", Resolution = "001p" }];
+            var rank = Reference.PlaybackFormatting.ResolutionRank(label);
+            Assert.True(AutosFile(files, new(rank > 0 ? rank : 10_000, [])) == (rank > 0 ? "label" : "low"), $"label {label}");
+            if (rank > 0) Assert.True(AutosFile(files, new(rank - 1, [])) == "low", $"label {label}");
         }
     }
 
@@ -358,11 +362,12 @@ public class RustPortDifferentialTests
                 track.DvProfile = random.Next(5) == 0 ? 5 : null;
                 if (random.Next(4) == 0) track.Codec = Pick(random, dolby);
             }
-            Assert.Equal(Reference.PlaybackFormatting.IsDolbyVision(version), Bale.Core.Detail.PlaybackFormatting.IsDolbyVision(version));
+            // Its label names Dolby Vision (Reference.PlaybackFormatting.IsDolbyVision).
+            Assert.Equal(TitleListingReference.File(version), Files(version).Describe()[0]);
             var someClaims = claims.Where(_ => random.Next(3) != 0).Select(claim => random.Next(4) != 0 ? claim
                 : claim with { Profiles = Pick(random, new[] { new[] { "main 10" }, new[] { "main", "main 10" } }), MaxFrameRate = Pick(random, new double?[] { null, 24, 30 }), MaxBitrateKbps = 40_000 })
                 .ToArray();
-            Assert.Equal(Reference.PlaybackFormatting.Decodes(version, someClaims), Bale.Core.Detail.PlaybackFormatting.Decodes(version, someClaims));
+            Assert.Equal(Reference.PlaybackFormatting.Decodes(version, someClaims), Decodes(version, someClaims));
         }
     }
 

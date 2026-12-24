@@ -303,10 +303,8 @@ public class PlayPlanOptionsTests
     public void DetailListsVersionIdsAndSharedFormatLabelsAndUsageDocumentsTheOptions()
     {
         var program = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "CliProgram.cs.txt"));
-        Assert.Contains("foreach (var version in detail.Versions)", program);
-        Assert.Contains("PlaybackFormatting.VersionCompactLabel(version)", program);
-        Assert.Contains("PlaybackFormatting.VersionDetailLabel(version)", program);
-        Assert.Contains("Console.WriteLine($\"  version file={version.FileId} {summary}\")", program);
+        // The lines themselves: TitleFilesTests.TheLinesOfBaleCliAreTheSame.
+        Assert.Contains("foreach (var line in detail.Files.Describe()) Console.WriteLine(line);", program);
         var usage = program[program.IndexOf("static int Usage()", StringComparison.Ordinal)..];
         Assert.Contains("[--file <fileId>]", usage);
         Assert.Contains("[--av1-max-height <1080|2160>]", usage);

@@ -15,13 +15,30 @@ namespace Bale.Core.Tests;
 /// </summary>
 internal static class TitleTestSupport
 {
-    private const string Server = "https://silo.example";
+    private const string Address = "https://silo.example";
 
-    public static ItemDetail Title(CatalogItemDetail item) => ItemDetail.Read(Encoding.UTF8.GetBytes(Json(item)), Server);
+    public static ItemDetail Title(CatalogItemDetail item) => ItemDetail.Read(Encoding.UTF8.GetBytes(Json(item)), Address);
 
     /// <summary>The files of a title that has these and nothing else.</summary>
     public static TitleFiles Files(params IEnumerable<FileVersion> versions) =>
-        new(BaleCorePage.OpenTitle(Encoding.UTF8.GetBytes(Json(new CatalogItemDetail { Versions = [.. versions] })), Server));
+        new(BaleCorePage.OpenTitle(Encoding.UTF8.GetBytes(Json(new CatalogItemDetail { Versions = [.. versions] })), Address));
+
+    /// <summary>The file that Auto takes among these on a console with this display and these decoders.</summary>
+    public static string? AutosFile(IEnumerable<FileVersion> versions, DisplayVersionMatch match) =>
+        Files(versions).Ask("start", writer =>
+        {
+            writer.WriteNull("file");
+            writer.WriteNull("edition");
+            writer.Record("match", match, BaleCoreJson.Default.DisplayVersionMatch);
+            writer.Record("device", ConsoleEvidence.Default, BaleCoreJson.Default.DeviceCapabilities);
+        }, BaleCoreJson.Default.TitleStartFile).FileId;
+
+    /// <summary>One of these claims takes the file, as the server matches them (native/bale-core/src/formatting.rs <c>decodes</c>).</summary>
+    public static bool Decodes(FileVersion version, IEnumerable<VideoDecodeCapability> claims) => Files(version).Ask("decodes", writer =>
+    {
+        writer.Text("file", version.FileId);
+        writer.Records("claims", claims, BaleCoreJson.Default.VideoDecodeCapability);
+    }, BaleCoreJson.Default.Boolean);
 
     /// <summary>What a start of this file tells the server about its range: that the console maps it for the display.</summary>
     public static bool ManagesDynamicRange(FileVersion version, DeviceCapabilities device) =>
@@ -54,6 +71,13 @@ internal static class TitleTestSupport
         var asked = 0;
         return new(_ => Interlocked.Increment(ref asked) is var count && count <= answers.Length ? answers[count - 1]
             : (500, """{"title":"Asked too often"}"""));
+    }
+
+    /// <summary>A model of the generated client among the arguments of a native function.</summary>
+    public static void Server(this Utf8JsonWriter writer, string name, IParsable? value)
+    {
+        if (value is null) writer.WriteNull(name);
+        else writer.Record(name, Element(value), BaleCoreJson.Default.JsonElement);
     }
 
     /// <summary>A model in the server's own JSON.</summary>

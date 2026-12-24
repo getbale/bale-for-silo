@@ -109,9 +109,9 @@ public sealed class PlayerTrackPreferences
 
     /// <summary>
     /// The write that remembers <paramref name="pick"/>, which <paramref name="plan"/> plays, for
-    /// <paramref name="detail"/>'s series or movie: Detail's body for the playing version's track
-    /// (<see cref="PlaybackTrackChoices"/>). Null when no series or movie owns the pick (<see cref="OwnerId"/>) or the
-    /// version does not describe the track, as for a subtitle downloaded during playback (trackPrefs.bs write).
+    /// <paramref name="detail"/>'s series or movie: the title page's body for the playing version's track
+    /// (native/bale-core/src/track_preferences.rs). Null when no series or movie owns the pick (<see cref="OwnerId"/>) or
+    /// the version does not describe the track, as for a subtitle downloaded during playback (trackPrefs.bs write).
     /// </summary>
     public static PlayerTrackPreferenceWrite? WriteFor(ItemDetail detail, PlaybackPlan plan, PlayerTrackPick pick, string? requestedFileId)
     {

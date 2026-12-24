@@ -1,5 +1,5 @@
-//! The Detail page's and the player's Version, Audio, Subtitles and Edition menus
-//! (src/Bale.Core/Detail/PlaybackFormatting.Options.cs, TvPlaybackSelectorRow.kt).
+//! The title page's and the player's Version, Audio, Subtitles and Edition menus (TvPlaybackSelectorRow.kt,
+//! TvPlaybackFormatting.kt).
 
 use serde::{Deserialize, Serialize};
 
@@ -9,7 +9,7 @@ use super::track_labels::{
     normalized_audio_codec, normalized_subtitle_codec, numbered_track, title_is_hearing_impaired,
 };
 use super::version_labels::{detail_label, join_tokens, short_label};
-use super::{Edition, SelectArgs, VersionChoice, playback_editions};
+use super::{Edition, VersionChoice, playback_editions};
 use crate::dotnet::{eq_ignore_case, lower, non_empty, ordinal_cmp, ordinal_ignore_case_cmp};
 use crate::language::{display_name, subtitle_language_key};
 use crate::models::{AudioTrack, FileVersion, VersionSubtitleTrack};
@@ -35,33 +35,11 @@ pub struct MenuChoice<'a> {
     pub preferred_subtitle_language: Option<&'a str>,
 }
 
-/// [`MenuChoice`] as C# writes it.
-#[derive(Deserialize)]
-pub struct SelectorArgs {
-    kind: SelectorKind,
-    select: SelectArgs,
-    audio_index: Option<i32>,
-    subtitle_index: Option<i32>,
-    preferred_subtitle_language: Option<String>,
-}
-
-impl SelectorArgs {
-    pub fn menu(&self) -> SelectorMenu {
-        let choice = MenuChoice {
-            version: self.select.choice(),
-            audio_index: self.audio_index,
-            subtitle_index: self.subtitle_index,
-            preferred_subtitle_language: self.preferred_subtitle_language.as_deref(),
-        };
-        selector_menu(self.kind, &choice)
-    }
-}
-
 /// C#'s `PlaybackSelectorOption`.
 #[derive(Debug, Default, PartialEq, Serialize)]
 pub struct SelectorOption {
-    title: String,
-    detail: String,
+    pub title: String,
+    pub detail: String,
     is_selected: bool,
     file_id: Option<String>,
     track_index: Option<i32>,
@@ -82,7 +60,6 @@ impl SelectorOption {
 }
 
 /// A menu's rows and whether the page offers it.
-#[derive(Serialize)]
 pub struct SelectorMenu {
     pub interactive: bool,
     pub options: Vec<SelectorOption>,
@@ -104,7 +81,7 @@ pub fn selector_menu(kind: SelectorKind, choice: &MenuChoice) -> SelectorMenu {
 }
 
 /// Which selectors can open, and the current edition's name.
-#[derive(Debug, Default, PartialEq, Serialize)]
+#[derive(Debug, Default, PartialEq)]
 pub struct SelectorStates {
     pub version: bool,
     pub audio: bool,

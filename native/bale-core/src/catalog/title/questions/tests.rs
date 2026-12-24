@@ -58,6 +58,36 @@ fn the_player_reads_the_file_it_plays() {
 }
 
 #[test]
+fn bale_cli_prints_a_line_per_file_and_track() {
+    assert_eq!(
+        ask(&film(), "files", Value::Null),
+        json!([
+            "  version file=uhd 4K · HDR · HEVC",
+            "    video codec=hevc 3840x2160 bits=10 transfer=smpte2084 fps=",
+            "    audio #0 codec=truehd lang=en layout= title=\"Theatrical\": English, Theatrical · TrueHD · 7.1",
+            "    audio #1 codec=ac3 lang=fr layout= title=\"\": French, AC3 · 5.1",
+            "    subtitle #0 codec=subrip lang=en external= forced=",
+            "    subtitle #1 codec=subrip lang=fr external=True forced=",
+            "  version file=hd 1080P · H.264",
+            "    edition=extended group= kind= part=",
+        ])
+    );
+    assert_eq!(ask(&page(&json!({})), "files", Value::Null), json!([]));
+}
+
+#[cfg(feature = "debug-probes")]
+#[test]
+fn a_file_is_decoded_by_the_claims_that_admit_it() {
+    let film = film();
+    let claim = json!({ "codec": "h264", "profiles": [], "bit_depths": [8], "max_width": null, "max_height": null,
+        "max_frame_rate": null, "max_bitrate_kbps": null, "hardware": true });
+    let decodes =
+        |file: &str| ask(&film, "decodes", json!({ "file": file, "claims": [claim] })) == true;
+    assert!(decodes("hd"));
+    assert!(!decodes("uhd") && !decodes("gone"));
+}
+
+#[test]
 fn a_marker_needs_both_ends() {
     let film = film();
     let markers = |file: Value| match film.edit(None, "markers", file.to_string().as_bytes()) {
@@ -225,6 +255,9 @@ fn a_title_opens_from_the_servers_answer_and_gives_itself() {
         (&detail["content_id"], &detail["title"]),
         (&json!("film"), &json!("T"))
     );
-    assert!(detail.get("versions").is_none());
+    // What the choice of a file goes by stays here.
+    for own in ["files", "last_file_id", "effective_subtitle_mode"] {
+        assert!(detail.get(own).is_none(), "{own}");
+    }
     assert!(open(b"{}").is_err());
 }

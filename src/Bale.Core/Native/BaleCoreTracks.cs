@@ -1,8 +1,6 @@
 using System.Text.Json;
-using Bale.Core.Api.Models;
 using Bale.Core.Detail;
 using Bale.Core.Playback;
-using PlaybackPlan = Bale.Core.Playback.PlaybackPlan;
 
 namespace Bale.Core.Native;
 
@@ -11,13 +9,6 @@ namespace Bale.Core.Native;
 /// </summary>
 internal static class BaleCoreTracks
 {
-    public static string DetailOwnerId(ItemDetail detail) =>
-        BaleCoreNative.Call("tracks.detail_owner_id", writer =>
-        {
-            writer.Text("series_id", detail.SeriesId);
-            writer.WriteString("content_id", detail.ContentId);
-        }, BaleCoreJson.Default.String);
-
     public static string? PlayerOwnerId(ItemDetail detail) =>
         BaleCoreNative.Call("tracks.player_owner_id", writer =>
         {
@@ -25,40 +16,6 @@ internal static class BaleCoreTracks
             writer.Text("series_id", detail.SeriesId);
             writer.WriteString("content_id", detail.ContentId);
         }, BaleCoreJson.Default.String);
-
-    public static AudioPreferenceUpdate AudioChoice(FileVersion version, int ordinal)
-    {
-        var dto = BaleCoreNative.Call("tracks.audio_choice", writer =>
-        {
-            writer.Server("version", version);
-            writer.WriteNumber("ordinal", ordinal);
-        }, BaleCoreJson.Default.AudioPreferenceUpdateDto);
-        return dto is null
-            ? throw new ArgumentOutOfRangeException(nameof(ordinal))
-            : ToAudioUpdate(dto);
-    }
-
-    public static SubtitlePreferenceUpdate SubtitleOff() =>
-        ToSubtitleUpdate(BaleCoreNative.Call("tracks.subtitle_off", _ => { }, BaleCoreJson.Default.SubtitlePreferenceUpdateDto));
-
-    public static SubtitlePreferenceUpdate SubtitleChoice(FileVersion version, int selectionIndex)
-    {
-        var dto = BaleCoreNative.Call("tracks.subtitle_choice", writer =>
-        {
-            writer.Server("version", version);
-            writer.WriteNumber("selection_index", selectionIndex);
-        }, BaleCoreJson.Default.SubtitlePreferenceUpdateDto);
-        return dto is null
-            ? throw new ArgumentOutOfRangeException(nameof(selectionIndex))
-            : ToSubtitleUpdate(dto);
-    }
-
-    public static int? ResolveAudioOrdinal(AudioPreferenceUpdate choice, IReadOnlyList<AudioTrack> tracks) =>
-        BaleCoreNative.Call("tracks.resolve_audio_ordinal", writer =>
-        {
-            writer.Server("choice", choice);
-            writer.Server("tracks", tracks);
-        }, BaleCoreJson.Default.NullableInt32);
 
     public static bool PlayerPlays(PlayerTrackPick pick, PlaybackPlan plan, string? requestedFileId) =>
         BaleCoreNative.Call("tracks.player_plays", writer =>
@@ -135,52 +92,7 @@ internal static class BaleCoreTracks
         writer.WriteString("file_id", pick.FileId);
         writer.WriteEndObject();
     }
-
-    private static AudioPreferenceUpdate ToAudioUpdate(AudioPreferenceUpdateDto dto) => new()
-    {
-        AudioTrackIndex = dto.AudioTrackIndex,
-        AudioLanguage = dto.AudioLanguage,
-        TrackSignature = dto.TrackSignature is null ? null : new AudioTrackSignature
-        {
-            Language = dto.TrackSignature.Language,
-            Title = dto.TrackSignature.Title,
-            EmbeddedTitle = dto.TrackSignature.EmbeddedTitle,
-            Codec = dto.TrackSignature.Codec,
-            Layout = dto.TrackSignature.Layout,
-            Channels = dto.TrackSignature.Channels,
-        },
-    };
-
-    private static SubtitlePreferenceUpdate ToSubtitleUpdate(SubtitlePreferenceUpdateDto dto) => new()
-    {
-        SubtitleLanguage = dto.SubtitleLanguage,
-        SubtitleTrackIndex = dto.SubtitleTrackIndex,
-        SubtitleMode = dto.SubtitleMode,
-        TrackSignature = dto.TrackSignature is null ? null : new SubtitleTrackSignature
-        {
-            Source = dto.TrackSignature.Source,
-            Language = dto.TrackSignature.Language,
-            Codec = dto.TrackSignature.Codec,
-            Label = dto.TrackSignature.Label,
-            Forced = dto.TrackSignature.Forced,
-            HearingImpaired = dto.TrackSignature.HearingImpaired,
-        },
-    };
 }
-
-// The body of a write names only what is known; what it leaves out is null here.
-
-internal sealed record AudioTrackSignatureDto(string? Language = null, string? Title = null, string? EmbeddedTitle = null,
-    string? Codec = null, string? Layout = null, long? Channels = null);
-
-internal sealed record AudioPreferenceUpdateDto(long? AudioTrackIndex = null, string? AudioLanguage = null,
-    AudioTrackSignatureDto? TrackSignature = null);
-
-internal sealed record SubtitleTrackSignatureDto(string? Source = null, string? Language = null, string? Codec = null,
-    string? Label = null, bool? Forced = null, bool? HearingImpaired = null);
-
-internal sealed record SubtitlePreferenceUpdateDto(string? SubtitleLanguage = null, long? SubtitleTrackIndex = null,
-    string? SubtitleMode = null, SubtitleTrackSignatureDto? TrackSignature = null);
 
 internal sealed record PlayerTrackPreferenceWriteDto(string OwnerId, string Kind, JsonElement Body);
 

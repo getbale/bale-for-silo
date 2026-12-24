@@ -93,7 +93,7 @@ pub fn call(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
 }
 
 fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
-    use crate::models::{Checked, DisplayMode, FileVersion, HdrCapabilities, PlaybackPlan};
+    use crate::models::{Checked, DisplayMode, HdrCapabilities, PlaybackPlan};
     use crate::{
         buffering, card_overlay, catalog_browse, connection_settings, display, dolby_vision7,
         evidence, formatting, hardware, home_sections, language, reanchor, route, saved_servers,
@@ -124,15 +124,6 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
         video_height: i64,
         display_width: i64,
         display_height: i64,
-    }
-    #[derive(Deserialize)]
-    struct Version {
-        version: FileVersion,
-    }
-    #[derive(Deserialize)]
-    struct Decodes {
-        version: FileVersion,
-        claims: Vec<crate::models::DecodeClaim>,
     }
     #[derive(Deserialize)]
     struct BaseLayer {
@@ -232,81 +223,11 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
         "dotnet.format_fixed" => with_json(name, input, |a: FormatArgs| {
             crate::dotnet::format_fixed(a.value, a.decimals.min(6))
         }),
-        "formatting.resolution_rank" => with_json(name, input, |v: Option<String>| {
-            formatting::resolution_rank(v.as_deref())
-        }),
-        "formatting.decodes" => with_json(name, input, |a: Decodes| {
-            formatting::decodes(&a.version, &a.claims)
-        }),
-        "formatting.is_dolby_vision" => with_json(name, input, |a: Version| {
-            formatting::is_dolby_vision(&a.version)
-        }),
-        "formatting.select_version" => with_json(name, input, |a: formatting::SelectArgs| {
-            formatting::select_version(&a.choice())
-        }),
-        "formatting.playback_editions" => with_json(name, input, |a: formatting::EditionsArgs| {
-            formatting::playback_editions(&a.versions, &a.variants)
-        }),
-        // Slice 26: the Detail page's playback labels and menus.
-        "formatting.version_labels" => with_json(name, input, |a: Version| {
-            formatting::version_labels::version_labels(&a.version)
-        }),
         "formatting.landing_parts" => {
             with_json(name, input, |a: formatting::version_labels::LandingArgs| {
                 formatting::version_labels::landing_parts(&a)
             })
         }
-        "formatting.audio_value" => with_json(
-            name,
-            input,
-            |a: formatting::track_labels::AudioValueArgs| formatting::track_labels::audio_value(&a),
-        ),
-        "formatting.subtitle_value" => with_json(
-            name,
-            input,
-            |a: formatting::track_labels::SubtitleValueArgs| {
-                formatting::track_labels::subtitle_value(&a)
-            },
-        ),
-        "formatting.auto_subtitle" => with_json(
-            name,
-            input,
-            |a: formatting::auto_subtitle::AutoSubtitleArgs| {
-                formatting::auto_subtitle::auto_subtitle(&a)
-            },
-        ),
-        "formatting.subtitle_after_version_pick" => with_json(
-            name,
-            input,
-            |a: formatting::auto_subtitle::VersionPickArgs| {
-                formatting::auto_subtitle::subtitle_index_after_version_pick(
-                    a.index,
-                    a.previous.as_ref(),
-                    a.next.as_ref(),
-                )
-            },
-        ),
-        "formatting.selector_menu" => {
-            with_json(name, input, |a: formatting::options::SelectorArgs| a.menu())
-        }
-        "formatting.selector_states" => with_json(name, input, |a: formatting::SelectArgs| {
-            formatting::options::selector_states(&a.choice())
-        }),
-        "formatting.summary" => with_json(name, input, |a: formatting::summary::SummaryArgs| {
-            formatting::summary::summary(&a.choice())
-        }),
-        "formatting.subtitle_launch_index" => {
-            with_json(name, input, |a: formatting::summary::SummaryArgs| {
-                formatting::summary::subtitle_launch_index(&a.choice())
-            })
-        }
-        "tracks.combined_subtitle_indexes" => with_json(
-            name,
-            input,
-            |tracks: Vec<crate::models::VersionSubtitleTrack>| {
-                track_preferences::combined_subtitle_selection_indexes(&tracks)
-            },
-        ),
         // Test hook: RustPortDetailLabelsDifferentialTests checks it against string.ToUpperInvariant.
         "dotnet.upper" => with_json(name, input, |v: String| crate::dotnet::upper(&v)),
         // Test hook. The bit pattern, because serde_json writes a non-finite double as null.
@@ -423,27 +344,12 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
         "hardware.from_accepted_sizes" => with_json(name, input, |a: Sizes| {
             hardware::from_accepted_sizes(&a.sizes)
         }),
-        "tracks.detail_owner_id" => with_json(name, input, |a: DetailOwnerArgs| {
-            track_preferences::detail_owner_id(a.series_id.as_deref(), &a.content_id)
-        }),
         "tracks.player_owner_id" => with_json(name, input, |a: PlayerOwnerArgs| {
             track_preferences::player_owner_id(
                 a.item_type.as_deref(),
                 a.series_id.as_deref(),
                 &a.content_id,
             )
-        }),
-        "tracks.audio_choice" => with_json(name, input, |a: AudioChoiceArgs| {
-            track_preferences::audio_choice(&a.version, a.ordinal)
-        }),
-        "tracks.subtitle_choice" => with_json(name, input, |a: SubtitleChoiceArgs| {
-            track_preferences::subtitle_choice(&a.version, a.selection_index)
-        }),
-        "tracks.subtitle_off" => with_json(name, input, |_: serde_json::Value| {
-            track_preferences::subtitle_off()
-        }),
-        "tracks.resolve_audio_ordinal" => with_json(name, input, |a: ResolveAudioArgs| {
-            track_preferences::resolve_audio_ordinal(&a.choice, &a.tracks)
         }),
         "tracks.player_plays" => with_json(name, input, |a: PlayerPlaysArgs| {
             track_preferences::player_plays(&a.pick, &a.plan, a.requested_file_id.as_deref())
@@ -795,34 +701,10 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
 }
 
 #[derive(serde::Deserialize)]
-struct DetailOwnerArgs {
-    series_id: Option<String>,
-    content_id: String,
-}
-
-#[derive(serde::Deserialize)]
 struct PlayerOwnerArgs {
     item_type: Option<String>,
     series_id: Option<String>,
     content_id: String,
-}
-
-#[derive(serde::Deserialize)]
-struct AudioChoiceArgs {
-    version: crate::models::FileVersion,
-    ordinal: i32,
-}
-
-#[derive(serde::Deserialize)]
-struct SubtitleChoiceArgs {
-    version: crate::models::FileVersion,
-    selection_index: i32,
-}
-
-#[derive(serde::Deserialize)]
-struct ResolveAudioArgs {
-    choice: crate::models::AudioPreferenceUpdate,
-    tracks: Vec<crate::models::AudioTrack>,
 }
 
 #[derive(serde::Deserialize)]

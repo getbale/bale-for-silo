@@ -55,7 +55,7 @@ public class DebugNavigationFileTests
         Assert.Equal(0, start);
         Assert.True(isExact);
         // Missing DV claims must not erase an explicit pick: the server may transcode. A small display doesn't either
-        // (DisplayVersionMatchTests).
+        // (native/bale-core/src/formatting/tests/display_match.rs).
         var device = DebugHdrPlayback.Capabilities(pretendHdr, ConsoleEvidence.Default);
         Assert.Empty(device.Hdr.DolbyVisionProfiles);
         Assert.Equal("file-uhd", PlaybackStartBuilder.Build(launch.Title, launch.Selection, "profile", "attempt", 0, device, Identity).FileId);
@@ -168,7 +168,7 @@ public class DebugNavigationFileTests
         Assert.Equal("GET catalog/items/1-1", Assert.Single(silo.Asked[asked..], request => request.StartsWith("GET catalog/items/", StringComparison.Ordinal)));
         Assert.Equal(new TitlePageIds("show", "show", "1-1"), page.Page.Ids());
         var launch = await page.LaunchAsync();
-        Assert.Equal(("1-1", "fr", "f"), (launch.Title.ContentId, launch.Title.EffectiveSubtitleLanguage, launch.Selection.FileId));
+        Assert.Equal(("1-1", "fr", "f"), (launch.Title.ContentId, ChosenSubtitles(launch.Title), launch.Selection.FileId));
     });
 
     [Fact]
@@ -249,13 +249,13 @@ public class DebugNavigationFileTests
         if (change == "flags")
         {
             Assert.Contains(page.Page.More().Rows, row => row.Label == "Remove from Favorites");
-            Assert.Equal(("f", "fr"), (launch.Selection.FileId, launch.Title.EffectiveSubtitleLanguage));
+            Assert.Equal(("f", "fr"), (launch.Selection.FileId, ChosenSubtitles(launch.Title)));
         }
         else
         {
             Assert.Null(launch.Selection.FileId);
             Assert.Equal(-1, page.FocusedAction);
-            if (change != "target") Assert.Equal("en", launch.Title.EffectiveSubtitleLanguage);
+            if (change != "target") Assert.Equal("en", ChosenSubtitles(launch.Title));
         }
     });
 

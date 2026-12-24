@@ -1,11 +1,8 @@
-using System.Text;
-using System.Text.Json;
-using System.Text.Json.Nodes;
 using Bale.Core.Api.Models;
 using Bale.Core.Detail;
 using Bale.Core.Playback;
-using Microsoft.Kiota.Serialization.Json;
-using static Bale.Core.Tests.TitleTestSupport;
+using Bale.Core.Tests.Reference;
+using ConsoleEvidence = Bale.Core.Playback.ConsoleEvidence;
 using Original = Bale.Core.Tests.Reference;
 
 namespace Bale.Core.Tests;
@@ -21,23 +18,14 @@ public sealed class TitleFilesTests
         DisplayHdrEvidence = "exact", OriginalDynamicRangeMappingSupported = true,
     };
 
-    /// <summary>The same answer read by both: a title with the generated client's files, and the one Rust answers for.</summary>
-    private static (ItemDetail Before, TitleFiles Files) Read(JsonObject answer)
-    {
-        var json = answer.ToJsonString();
-        var title = ItemDetail.Read(Encoding.UTF8.GetBytes(json), "https://silo.example");
-        using var document = JsonDocument.Parse(json);
-        var item = new JsonParseNode(document.RootElement).GetObjectValue(CatalogItemDetail.CreateFromDiscriminatorValue)!;
-        return (title with { Versions = item.Versions ?? [], PlaybackVariants = item.PlaybackVariants ?? [] }, title.Files);
-    }
-
+    /// <summary>Titles that both have read: the C# rules find the generated client's files on them, and the handle asks Rust.</summary>
     private static IEnumerable<(TitleFilesGenerator Answers, ItemDetail Before, TitleFiles Files)> Titles(int from, int count)
     {
         for (var seed = from; seed < from + count; seed++)
         {
             var answers = new TitleFilesGenerator(new Random(seed));
-            var (before, files) = Read(answers.Title());
-            yield return (answers, before, files);
+            var title = TitleFilesReference.Read(answers.Title().ToJsonString(), "https://silo.example");
+            yield return (answers, title, title.Files);
         }
     }
 
@@ -128,7 +116,7 @@ public sealed class TitleFilesTests
     [Fact]
     public void AStartThatNoPageChoseHasTheSameFileAndTracks()
     {
-        var (named, gone, subtitles, unknown) = (0, 0, 0, 0);
+        var (named, gone, subtitles, unknown, over) = (0, 0, 0, 0, 0);
         foreach (var (answers, before, files) in Titles(30_000, 2000))
         {
             var auto = answers.Chance(20) ? null : new AutoTracks(answers.Pick(TitleFilesGenerator.Languages),
@@ -139,11 +127,28 @@ public sealed class TitleFilesTests
             var expected = Original.DetailLabels.PlaybackLaunchTracks.For(before, isListed ? new(file) : PlaybackSelection.Auto,
                 auto?.AudioLanguage, auto?.Audio, auto?.Subtitles);
             Assert.Equal(expected, files.Launch(auto, file));
+            // What a card's Play says goes by this (PlayLabel): the saved point may be another edition's.
+            var startsOver = Original.DetailLabels.PlaybackLaunchTracks.StartOverrideFor(before, PlaybackSelection.Auto) is not null;
+            Assert.Equal(startsOver, files.StartsOver);
+            over += startsOver ? 1 : 0;
             named += isListed ? 1 : 0;
             gone += file is not null && !isListed ? 1 : 0;
             subtitles += expected.SubtitleIndex >= 0 ? 1 : 0;
             unknown += auto is null ? 1 : 0;
         }
-        Assert.True(named > 300 && gone > 100 && subtitles > 100 && unknown > 100, $"{named} {gone} {subtitles} {unknown}");
+        Assert.True(named > 300 && gone > 100 && subtitles > 100 && unknown > 100 && over > 50, $"{named} {gone} {subtitles} {unknown} {over}");
+    }
+
+    [Fact]
+    public void TheLinesOfBaleCliAreTheSame()
+    {
+        var lines = 0;
+        foreach (var (_, before, files) in Titles(40_000, 1500))
+        {
+            var expected = Original.DetailLabels.TitleListingReference.Lines(before).ToArray();
+            Assert.Equal(expected, files.Describe());
+            lines += expected.Length;
+        }
+        Assert.True(lines > 20_000, $"{lines}");
     }
 }

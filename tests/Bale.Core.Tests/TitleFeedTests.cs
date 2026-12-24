@@ -13,26 +13,20 @@ namespace Bale.Core.Tests;
 
 /// <summary>
 /// What a title's page reads, in Rust (native/bale-core/src/title_calls.rs), against the C# it replaces
-/// (<see cref="TitleLoaderReference"/>): one server answers both, and requests, results and failures must be the same.
+/// (<see cref="TitleLoaderReference"/>): one server answers both, and requests, results and failures must be the same. A title's
+/// files are compared by what they answer (<see cref="TitleFilesTests"/>, <see cref="TitleChoiceDifferentialTests"/>).
 /// </summary>
 public sealed partial class TitleFeedTests
 {
-    /// <summary>A title with its files written out: the comparison sees every field of both.</summary>
-    private sealed record Loaded(ItemDetail Title, string[] Versions, string[] PlaybackVariants)
-    {
-        public static async Task<Loaded> Of(Task<ItemDetail> load) => await load is var title
-            ? new(title, title.Versions.Select(Json).ToArray(), title.PlaybackVariants.Select(Json).ToArray()) : null!;
-    }
-
-    private static Task<Loaded?> SameTitleAsync(LoopbackApiServer server, SiloClient old, SiloClient client, string id) =>
-        SameCallAsync(server, old, client, c => Loaded.Of(TitleLoaderReference.Of(c).LoadAsync(id)), c => Loaded.Of(c.Detail.LoadAsync(id)));
+    private static Task<ItemDetail?> SameTitleAsync(LoopbackApiServer server, SiloClient old, SiloClient client, string id) =>
+        SameCallAsync(server, old, client, c => TitleLoaderReference.Of(c).LoadAsync(id), c => c.Detail.LoadAsync(id));
 
     private static async Task<ItemDetail?> SameTitleAsync(string json, int status = 200, string id = "m")
     {
         using var server = new LoopbackApiServer(_ => (status, json));
         using var old = SignedIn(server);
         using var client = SignedIn(server);
-        return (await SameTitleAsync(server, old, client, id))?.Title;
+        return await SameTitleAsync(server, old, client, id);
     }
 
     [Theory]
@@ -140,24 +134,22 @@ public sealed partial class TitleFeedTests
     }
 
     [Fact]
-    public async Task TheFilesAreReadOnceAndSharedByEveryCopy()
+    public async Task TheFilesAreSharedByEveryCopy()
     {
-        var title = await LoadedAsync("""{"type":"movie","versions":[{"file_id":"1"}],"playback_variants":[{"variant_id":"v"}]}""");
+        var title = await LoadedAsync("""{"type":"movie","versions":[{"file_id":"1"}]}""");
         var copy = title with { Title = "Copy" };
-        Assert.Same(title.Versions[0], copy.Versions[0]);
-        Assert.Same(title.PlaybackVariants[0], copy.PlaybackVariants[0]);
-        Assert.Empty((copy with { Versions = [] }).Versions);
-        Assert.Equal("1", Assert.Single(copy.Versions).FileId);
+        Assert.Same(title.Files, copy.Files);
+        Assert.NotNull(copy.Files.Played("1"));
+        Assert.Null((copy with { Files = TitleFiles.None }).Files.Played("1"));
     }
 
-    /// <summary>The generated client gave up on the whole title; its page now shows it, and Play leaves the file to the server.</summary>
+    /// <summary>The generated client gave up on the whole title. Its page shows it, and its file plays.</summary>
     [Fact]
-    public async Task FilesThatCannotBeReadAreNone()
+    public async Task AValueThatCannotBeReadIsAllThatIsLost()
     {
         var title = await LoadedAsync("""{"type":"movie","title":"Shown","versions":[{"file_id":"1","bitrate":1.5}],"playback_variants":[{}]}""");
         Assert.Equal("Shown", title.Title);
-        Assert.Empty(title.Versions);
-        Assert.Empty(title.PlaybackVariants);
+        Assert.NotNull(title.Files.Played("1"));
     }
 
     [Fact]

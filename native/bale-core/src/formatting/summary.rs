@@ -1,12 +1,9 @@
-//! The Detail page's Version, Audio and Subtitles values and the subtitle a start on Auto sends
-//! (`PlaybackSummaryValues` in src/Bale.Core/Detail/PlaybackSummary.cs, TvItemDetailScreen.kt).
+//! The title page's Version, Audio and Subtitles values and the subtitle a start on Auto sends (TvItemDetailScreen.kt).
 
-use serde::{Deserialize, Serialize};
-
+use super::VersionChoice;
 use super::auto_subtitle::{AutoContext, auto_subtitle_ordinal};
 use super::track_labels::{audio_value_label, resolved_audio_ordinal, subtitle_value_label};
 use super::version_labels::{compact_label, join_tokens, quality};
-use super::{SelectArgs, VersionChoice};
 use crate::dotnet::is_blank;
 use crate::models::{FileVersion, SubtitleTrackSignature};
 use crate::track_preferences::combined_subtitle_selection_indexes;
@@ -30,39 +27,7 @@ pub struct SummaryChoice<'a> {
     pub auto_context: Option<&'a AutoContext>,
 }
 
-/// [`SummaryChoice`] as C# writes it.
-#[derive(Deserialize)]
-pub struct SummaryArgs {
-    select: SelectArgs,
-    audio_index: Option<i32>,
-    subtitle_index: Option<i32>,
-    automatic_audio_known: bool,
-    automatic_audio_ordinal: Option<i32>,
-    effective_subtitle_language: Option<String>,
-    effective_subtitle_mode: Option<String>,
-    effective_show_forced: Option<bool>,
-    effective_track_signature: Option<SubtitleTrackSignature>,
-    auto_context: Option<AutoContext>,
-}
-
-impl SummaryArgs {
-    pub fn choice(&self) -> SummaryChoice<'_> {
-        SummaryChoice {
-            version: self.select.choice(),
-            audio_index: self.audio_index,
-            subtitle_index: self.subtitle_index,
-            automatic_audio_known: self.automatic_audio_known,
-            automatic_audio_ordinal: self.automatic_audio_ordinal,
-            effective_subtitle_language: self.effective_subtitle_language.as_deref(),
-            effective_subtitle_mode: self.effective_subtitle_mode.as_deref(),
-            effective_show_forced: self.effective_show_forced,
-            effective_track_signature: self.effective_track_signature.as_ref(),
-            auto_context: self.auto_context.as_ref(),
-        }
-    }
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Summary {
     pub version: String,
     pub audio: String,
@@ -162,10 +127,7 @@ fn auto_context<'a>(choice: &SummaryChoice<'a>, version: &FileVersion) -> Option
             .unwrap_or(false),
         audio_language: audio
             .and_then(|ordinal| version.audio_tracks.as_ref()?[ordinal].language.clone()),
-        track_signature: choice
-            .effective_track_signature
-            .or_else(|| profile?.track_signature.as_ref())
-            .cloned(),
+        track_signature: choice.effective_track_signature.cloned(),
     })
 }
 

@@ -244,11 +244,11 @@ internal sealed class TitlePageWalk : IDisposable
     {
         if (_answers.Chance(50))
             Original.ReferenceDisplay.Match = _answers.Chance(25) ? null : new(_answers.Pick(new[] { 480, 720, 1080, 1440, 2160, 4320 }), Claims());
-        if (_choice.Auto is null || _answers.Chance(60)) _choice.Auto = new Original.ReferenceAutoTracks(_answers.Pick(TitleFilesGenerator.Languages), Subtitles(), Audio());
+        if (_choice.Auto is null || _answers.Chance(60)) _choice.Auto = new AutoTracks(_answers.Pick(TitleFilesGenerator.Languages), Subtitles(), Audio());
         _seen.Add(Original.ReferenceDisplay.Match is null ? "no match" : "match");
         JsonElement? match = Original.ReferenceDisplay.Match is { } display
             ? JsonSerializer.SerializeToElement(display, BaleCoreJson.Default.DisplayVersionMatch) : null;
-        Tell(new TitlePageEvent.Viewer(match, new(_choice.Auto.AudioLanguage, _choice.Auto.Subtitles, _choice.Auto.Audio)));
+        Tell(new TitlePageEvent.Viewer(match, _choice.Auto));
     }
 
     private VideoDecodeCapability[] Claims() => [.. Enumerable.Range(0, _random.Next(5)).Select(_ => new VideoDecodeCapability(

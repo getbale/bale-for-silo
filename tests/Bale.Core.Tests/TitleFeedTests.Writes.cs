@@ -48,15 +48,15 @@ public sealed partial class TitleFeedTests
             }
             foreach (int? track in new int?[] { 0, 1, null })
             {
-                var audio = track is { } ordinal ? PlaybackTrackChoices.Audio(File, ordinal) : null;
-                var subtitle = track is { } index ? PlaybackTrackChoices.Subtitle(File, index) : null;
+                var audio = track is { } ordinal ? ReferencePlaybackTrackChoices.Audio(File, ordinal) : null;
+                var subtitle = track is { } index ? ReferencePlaybackTrackChoices.Subtitle(File, index) : null;
                 await SameAsync(api => TitleWritesReference.ChooseAudioAsync(api, id, audio),
                     feed => feed.SaveTrackChoiceAsync(id, PlaybackSelectorKind.Audio, Sent(audio)));
                 await SameAsync(api => TitleWritesReference.ChooseSubtitlesAsync(api, id, subtitle),
                     feed => feed.SaveTrackChoiceAsync(id, PlaybackSelectorKind.Subtitles, Sent(subtitle)));
             }
-            await SameAsync(api => TitleWritesReference.ChooseSubtitlesAsync(api, id, PlaybackTrackChoices.SubtitleOff()),
-                feed => feed.SaveTrackPreferenceAsync(TitleTestSupport.TrackWrite(id, PlaybackTrackChoices.SubtitleOff())));
+            await SameAsync(api => TitleWritesReference.ChooseSubtitlesAsync(api, id, ReferencePlaybackTrackChoices.SubtitleOff()),
+                feed => feed.SaveTrackPreferenceAsync(TrackWrite(id, ReferencePlaybackTrackChoices.SubtitleOff())));
         }
 
         static async Task<bool> Done(Task write)
@@ -125,7 +125,7 @@ public sealed partial class TitleFeedTests
         using var client = SignedIn(server);
         var feed = client.Detail;
         await feed.GetAsync("episode");
-        var refused = feed.SaveTrackChoiceAsync("m", PlaybackSelectorKind.Audio, Sent(PlaybackTrackChoices.Audio(File, 1)));
+        var refused = feed.SaveTrackChoiceAsync("m", PlaybackSelectorKind.Audio, Sent(ReferencePlaybackTrackChoices.Audio(File, 1)));
         await arrived.Task.WaitAsync(TimeSpan.FromSeconds(5));
         var next = feed.SaveTrackChoiceAsync("m", PlaybackSelectorKind.Audio, null);
         await Task.Delay(100);

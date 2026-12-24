@@ -19,6 +19,9 @@ internal sealed unsafe partial class BaleCorePage
     /// <summary>What the player reads of one of its files; null for one it doesn't list.</summary>
     public PlayedFile? PlayedFile(string? fileId) => Ask("file", FileName(fileId), BaleCoreJson.Default.PlayedFile);
 
+    /// <summary>Its files as bale-cli prints them.</summary>
+    public string[] Files() => Ask("files", "null"u8, BaleCoreJson.Default.StringArray)!;
+
     /// <summary>The markers the title itself names for one of its files.</summary>
     public MarkerTimeline FileMarkers(string? fileId)
     {

@@ -1,6 +1,6 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
-using Bale.Core.Detail;
+using Bale.Core.Native;
 
 namespace Bale.Core.Settings;
 
@@ -75,7 +75,7 @@ public static partial class SettingsLanguages
         && !value.Equals("Off", StringComparison.OrdinalIgnoreCase)
         && !value.Equals("Default", StringComparison.OrdinalIgnoreCase)
         && LanguageTag().IsMatch(value)
-        && PlaybackFormatting.SubtitleLanguageKey(value) is not null;
+        && Primary(value) is not null;
 
     /// <summary>
     /// LanguagePresentation.android.kt canonicalLanguageIdentity: lower case, '_' as '-', an ISO 639-2 primary folded to
@@ -84,9 +84,16 @@ public static partial class SettingsLanguages
     internal static string Identity(string tag)
     {
         var parts = tag.Trim().ToLowerInvariant().Replace('_', '-').Split('-');
-        parts[0] = PlaybackFormatting.SubtitleLanguageKey(parts[0]) ?? parts[0];
+        parts[0] = Primary(parts[0]) ?? parts[0];
         return string.Join("-", parts);
     }
+
+    /// <summary>
+    /// The comparable primary language: lower-cased, region dropped, ISO 639-2 folded to 639-1; null for missing, blank or
+    /// "und". Rust's (native/bale-core/src/language.rs, with the SubtitleLanguage.kt alias table), as its track menus use it.
+    /// </summary>
+    internal static string? Primary(string? value) =>
+        BaleCoreNative.Call("language.subtitle_language_key", value, BaleCoreJson.Default.String, BaleCoreJson.Default.String);
 
     /// <summary>The tag's English name ("Portuguese (Brazil)" for pt-BR); the upper-cased tag when it has none.</summary>
     internal static string Name(string tag)

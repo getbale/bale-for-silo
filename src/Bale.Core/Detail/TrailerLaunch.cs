@@ -86,18 +86,4 @@ public static class TrailerLaunch
         if (string.IsNullOrEmpty(id) || id.Length > MaxContentIdLength || !id.Any(char.IsAsciiLetterOrDigit)) return null;
         return id.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '.' or '_' or '~' or ':') ? id : null;
     }
-
-    /// <summary>
-    /// The extra's start once its own catalog detail has loaded (TvVideoPlaybackStarter.kt resolveTvPlaybackStartSelection):
-    /// the extra's file when the detail still lists it, else the usual Auto choice. Null when the answer is no playable
-    /// leaf (a series or season container), which Bale's player never takes.
-    /// </summary>
-    public static PlaybackSelection? Selection(ItemDetail detail, ExtraPlayback extra)
-    {
-        ArgumentNullException.ThrowIfNull(detail);
-        ArgumentNullException.ThrowIfNull(extra);
-        if (detail.PlaysEpisodes) return null;
-        return extra.FileId is { } file && detail.Versions.Any(version => version.FileId == file)
-            ? new PlaybackSelection(file) : PlaybackSelection.Auto;
-    }
 }

@@ -377,7 +377,7 @@ fn add_hardware(
 // profile and level lists on hardware entries, so "main"/"main 10" or "profile 0"/"profile 2" would
 // not keep HEVC RExt (Main 4:2:2 10) or VP9 profiles 1 and 3 out. Only the exact tier reads them,
 // by plain lowercase equality with ffprobe's name, and there a file with no recorded profile would
-// be refused. Bale's own version matching (PlaybackFormatting.Decodes) does read lists, so adding
+// be refused. Bale's own version matching (`formatting::decodes`) does read lists, so adding
 // one would also make it disagree with the server. Bit depth is the filter the server applies.
 fn hardware_entry(codec: &'static str, bit_depths: Vec<i32>, size: DecodeSize) -> VideoDecodeClaim {
     VideoDecodeClaim {

@@ -68,7 +68,7 @@ public class Mpeg4PlaybackTests
             CodecVideo = "mpeg4", Container = "avi", VideoTracks =
             [new VideoTrack { Codec = "mpeg4", Profile = profile, Width = width, Height = height, BitDepth = depth, FrameRate = rate }],
         };
-        Assert.Equal(expected, PlaybackFormatting.Decodes(version, ConsoleEvidence.Default.VideoDecode));
+        Assert.Equal(expected, TitleTestSupport.Decodes(version, ConsoleEvidence.Default.VideoDecode));
     }
 
     [Theory]

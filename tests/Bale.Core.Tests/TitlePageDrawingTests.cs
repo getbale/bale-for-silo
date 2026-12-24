@@ -146,7 +146,8 @@ public sealed class TitlePageDrawingTests
             switch (part.What)
             {
                 case "title" or "episode":
-                    var title = await feed.LoadAsync(id);
+                    // Today's page finds the files that the generated client read.
+                    var title = TitleFilesReference.Of(await TitleLoaderReference.Of(client).LoadAsync(id)).On(await feed.LoadAsync(id));
                     if (part.What == "episode") Today.PlayDetailCame(id, title);
                     else if (!TakeTitle(title))
                     {
