@@ -342,7 +342,7 @@ public sealed partial class PlayerPage
         {
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(attempt.Cancellation.Token);
             deadline.CancelAfter(TimeSpan.FromSeconds(2));
-            await attempt.Services!.Reporter.ReportProgressAsync(attempt.SessionId!, source, paused, deadline.Token);
+            await attempt.Services!.Reporter.ReportProgressAsync(attempt.SessionId!, PlaceToReport(attempt, source), paused, deadline.Token);
         }
         catch (OperationCanceledException) { }
         catch (Exception ex)

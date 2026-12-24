@@ -121,6 +121,8 @@ namespace Bale.Xbox
         private async Task WaitForSkipAsync() { while (Volatile.Read(ref _skipProcessing)) await Task.Yield(); }
 
         private bool IsCurrent(Attempt attempt, Mount media) => ReferenceEquals(_attempt, attempt) && ReferenceEquals(attempt.Media, media);
+        // PlayerPage.xaml.cs: place 0 until the first picture has shown. The stub's film has always shown one.
+        private static double PlaceToReport(Attempt attempt, double position) => position;
         private void Pause(Attempt attempt) => attempt.Media!.Player.Pause();
         private void DisposeMount(Attempt attempt)
         {

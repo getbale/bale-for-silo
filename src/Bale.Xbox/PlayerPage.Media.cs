@@ -1226,6 +1226,7 @@ public sealed partial class PlayerPage
             media.PlayingFrom ??= position;
             if (position > media.PlayingFrom.Value + 0.05) media.Started = true;
         }
+        if (media.Started) attempt.HasPlayed = _hasPlayed = true;
         if (media.Started && !_playbackHasStarted)
         {
             _playbackHasStarted = true;

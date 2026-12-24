@@ -374,6 +374,26 @@ public sealed class PlaybackHeadStartTests
             "attempt.Cancellation.Cancel();", "finally", "DropEarlyStream(attempt);", "attempt.Cancellation.Dispose();");
     }
 
+    /// <summary>A resumed film starts a little before the place where the viewer stopped. Only what they have seen may move that place.</summary>
+    [Fact]
+    public void AFilmLeftBeforeItsFirstPictureStaysWhereItWas()
+    {
+        var page = Source("PlayerPage.xaml.cs");
+        InOrder(page, "PlaceToReport(Attempt attempt, double position) =>", "attempt.HasPlayed || attempt.Request.SuppressResumeRewind ? position : 0;");
+        // Everything Silo hears of a place goes through it: the session's first, the heartbeat's, a jump's and the last one.
+        InOrder(page, "Reporter.AttachSessionAsync(attempt.SessionId!, PlaceToReport(attempt, attempt.Position)",
+            "Reporter.RecordPositionAsync(attempt.SessionId!, PlaceToReport(attempt, position)",
+            "Reporter.StopAsync(attempt.SessionId!, PlaceToReport(attempt, position)");
+        InOrder(Source("PlayerPage.Seek.cs"), "Reporter.ReportProgressAsync(attempt.SessionId!, PlaceToReport(attempt, source)");
+        InOrder(Source("PlayerPage.Media.cs"), "if (position > media.PlayingFrom.Value + 0.05) media.Started = true;",
+            "if (media.Started) attempt.HasPlayed = _hasPlayed = true;");
+        // Whoever goes on from an earlier attempt starts exactly where the viewer was, and its place counts. A start that
+        // showed nothing is made again as it was.
+        InOrder(Source("PlayerPage.SessionRenewal.cs"), "_request = attempt.HasPlayed ? request with { OverridePosition = position, SuppressResumeRewind = true } : request;");
+        InOrder(page, "_request = _hasPlayed", "SuppressResumeRewind = true, StartPaused = false }", ": request with { StartPaused = false };");
+        InOrder(page, "_sourcePosition = 0;", "_hasPlayed = false;");
+    }
+
     /// <summary>The film starts while the player fades in: a viewer who turns away at once must not get it all the same.</summary>
     [Fact]
     public void BackReachesAPlayerThatStillFadesIn()

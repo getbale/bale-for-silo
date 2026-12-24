@@ -75,7 +75,7 @@ public class DebugPlaybackSeekTests
             "request.PlayerPosition(media.Transport.Timeline, _duration)", "session.SeekCompleted += OnSeekCompleted",
             "session.SeekCompleted -= OnSeekCompleted", "session.Position = TimeSpan.FromSeconds(target)",
             "Task.WhenAny(completed.Task", "if (paused) player.Pause()", "SourcePosition(attempt)", "_lifecycle.Release()",
-            "Reporter.ReportProgressAsync(attempt.SessionId!, source, paused", "ReanchorSeekAsync", "FrameDelivery?.SetSeeking(true)" })
+            "Reporter.ReportProgressAsync(attempt.SessionId!, PlaceToReport(attempt, source), paused", "ReanchorSeekAsync", "FrameDelivery?.SetSeeking(true)" })
             Assert.Contains(required, source);
         Assert.DoesNotContain("ex.Message", source + wrapper);
         var endpoint = Read("DebugServer.Playback.cs.txt");

@@ -43,6 +43,8 @@ public sealed partial class PlayerPage : Page, IBackHandler
     private string _state = "loading";
     private string? _delivery;
     private double _sourcePosition;
+    /// <summary><see cref="Attempt.HasPlayed"/> of the last attempt, for Retry: the attempt itself is gone by then.</summary>
+    private bool _hasPlayed;
     private double? _duration;
 
     private sealed class Attempt(PlayerRequest request, SiloClient client)
@@ -69,6 +71,8 @@ public sealed partial class PlayerPage : Page, IBackHandler
         /// <summary>The SDR downscale stage failed once: later mounts of this attempt use the system decoder.</summary>
         public bool SdrDownscaleDeclined { get; set; }
         public double Position { get; set; }
+        /// <summary>The viewer has seen a picture of this attempt.</summary>
+        public bool HasPlayed { get; set; }
         /// <summary>The player second at which the film goes on where the viewer left it, less the rewind. Null for any other start.</summary>
         public double? ResumesAt { get; set; }
         /// <summary>
@@ -196,14 +200,12 @@ public sealed partial class PlayerPage : Page, IBackHandler
     {
         try
         {
-            // TvPlayerViewModel.kt retry(): resume exactly where it failed, with no skip-back nudge.
+            // TvPlayerViewModel.kt retry(): resume exactly where it failed, with no skip-back nudge. A start that failed before
+            // its first picture is made again as it was.
             if (_request is { } request)
-                _request = request with
-                {
-                    OverridePosition = _sourcePosition > 0 ? _sourcePosition : null,
-                    SuppressResumeRewind = true,
-                    StartPaused = false,
-                };
+                _request = _hasPlayed
+                    ? request with { OverridePosition = _sourcePosition > 0 ? _sourcePosition : null, SuppressResumeRewind = true, StartPaused = false }
+                    : request with { StartPaused = false };
             // The viewer's retry is a fresh start: a later lost session may renew again.
             _renewalGate.Reset();
             await StartAttemptAsync();
@@ -234,6 +236,7 @@ public sealed partial class PlayerPage : Page, IBackHandler
             _delivery = null;
             _duration = null;
             _sourcePosition = 0;
+            _hasPlayed = false;
             _state = "loading";
 #if DEBUG_SERVER
             _debugNavigationFailure = null;
@@ -365,11 +368,19 @@ public sealed partial class PlayerPage : Page, IBackHandler
     private async Task AttachSessionAsync(Attempt attempt)
     {
         var services = attempt.Services!;
-        await services.Reporter.AttachSessionAsync(attempt.SessionId!, attempt.Position, isPaused: false);
+        await services.Reporter.AttachSessionAsync(attempt.SessionId!, PlaceToReport(attempt, attempt.Position), isPaused: false);
         attempt.Attached = true;
         var cancellation = attempt.ReportingCancellation = new CancellationTokenSource();
         attempt.ReportingTask = ObserveReporterAsync(attempt, services.Reporter, attempt.SessionId!, cancellation.Token);
     }
+
+    /// <summary>
+    /// The place Silo is told. Until the first picture that is 0, for which Silo saves nothing (playback.go persistProgress,
+    /// persistStopAndHistory): a film left during its start then stays where it was. The start itself is the rewound place, so
+    /// each such visit would move a resumed film back. A start that goes on from an earlier attempt has the viewer's exact place.
+    /// </summary>
+    private static double PlaceToReport(Attempt attempt, double position) =>
+        attempt.HasPlayed || attempt.Request.SuppressResumeRewind ? position : 0;
 
     private async Task ObserveReporterAsync(Attempt attempt, PlaybackProgressReporter reporter, string sessionId, CancellationToken ct)
     {
@@ -441,7 +452,7 @@ public sealed partial class PlayerPage : Page, IBackHandler
 #if DEBUG_SERVER
             if (attempt.DebugUrl is not null) return;
 #endif
-            await attempt.Services!.Reporter.RecordPositionAsync(attempt.SessionId!, position, paused, attempt.Cancellation.Token);
+            await attempt.Services!.Reporter.RecordPositionAsync(attempt.SessionId!, PlaceToReport(attempt, position), paused, attempt.Cancellation.Token);
         }
         catch (OperationCanceledException) { }
         catch (Exception ex) { LogFailure("position", ex); }
@@ -798,7 +809,7 @@ public sealed partial class PlayerPage : Page, IBackHandler
         {
             // The durable stop survives a timeout; keep Back and the suspension deferral bounded.
             using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(4));
-            await attempt.Services!.Reporter.StopAsync(attempt.SessionId!, position, isPaused: true, deadline.Token);
+            await attempt.Services!.Reporter.StopAsync(attempt.SessionId!, PlaceToReport(attempt, position), isPaused: true, deadline.Token);
         }
         catch (Exception ex) { LogFailure("stop", ex); }
     }

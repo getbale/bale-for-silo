@@ -57,15 +57,15 @@ public sealed partial class PlayerPage
                 catch (Exception ex) { LogFailure("lost session journal", ex); }
             }
             var plan = attempt.Plan;
-            _request = attempt.Request with
+            var request = attempt.Request with
             {
                 Selection = PlaybackSessionLoss.RenewalSelection(attempt.Request.Selection,
                     plan?.Source?.MediaFileId ?? attempt.Start?.FileId, plan?.SelectedTracks?.Audio?.Index,
                     plan?.SelectedTracks?.Subtitle?.Index),
-                OverridePosition = position,
-                SuppressResumeRewind = true,
                 StartPaused = paused,
             };
+            // Without a picture so far there is no place to go on from: the start is made again as it was.
+            _request = attempt.HasPlayed ? request with { OverridePosition = position, SuppressResumeRewind = true } : request;
             await StartAttemptAsync();
         }
         catch (Exception ex) { LogFailure("session renewal", ex); }

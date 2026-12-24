@@ -63,6 +63,25 @@ public class PlaybackProgressReporterTests
     }
 
     [Fact]
+    public async Task APlayLeftBeforeItsFirstPictureSaysPlaceZero()
+    {
+        var handler = new MutationHandler();
+        using var client = Create(handler);
+        var journal = new InMemoryPlaybackJournal();
+        var reporter = client.Playback.CreateProgressReporter(new Installation(), journal, "login");
+        await reporter.AttachSessionAsync("session", 0, false);
+        await reporter.StopAsync("session", 0, true);
+
+        // Silo saves nothing for place 0. A stop that names no place would save the one the session was started with.
+        Assert.Equal(HttpMethod.Delete, Assert.Single(handler.Requests).Method);
+        using var stop = JsonDocument.Parse(Assert.Single(handler.Bodies)!);
+        Assert.Equal(0, stop.RootElement.GetProperty("position").GetDouble());
+        Assert.Equal(1, stop.RootElement.GetProperty("sequence").GetInt64());
+        Assert.True(Assert.Single(await journal.ReadAsync()).Terminal);
+        Assert.Equal(0, await reporter.ReplayAsync());
+    }
+
+    [Fact]
     public async Task PendingProgressIsRetriedVerbatimBeforeTheNextLogicalSample()
     {
         var handler = new MutationHandler();
