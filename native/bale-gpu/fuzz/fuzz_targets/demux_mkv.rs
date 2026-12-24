@@ -107,6 +107,8 @@ fuzz_target!(|input: &[u8]| {
         eager_index: flags & 2 != 0,
         // No Cues: a tiny keyframe-walk cap exercises the capped landing.
         max_key_walk_bytes: if flags & 64 != 0 { 2048 } else { 1 << 20 },
+        // Byte 0 has no bit left: the seed's lowest one lets the start-time probe read on for late subtitles.
+        whole_probe: input[1] & 1 != 0,
     };
     let Ok(mut h) = Handle::open(Box::new(src), Box::new(Alloc(live.clone())), limits, 1) else {
         assert_eq!(live.get(), 0);
