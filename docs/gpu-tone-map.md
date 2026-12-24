@@ -335,13 +335,17 @@ within 0.05 ms, and three runs agreed within 0.01 ms, 1080p SDR within 0.03):
 passes: three in a thousand, most of them in chroma, for the intermediate's half floats). On a 4K noise picture in P010
 every code is within one of what the same math gives in f64; `cpu.rs`, whose arithmetic is f32, is up to four
 codes off there and the pixel passes up to ten, where a colour outside BT.709 nearly cancels to zero in one channel.
+On the console (1080p SDR display), 4K60 HDR10, 4K60 HLG, 4K60 SDR and 1080p60 HDR10 played without a
+missed frame, and screenshots of the same place were at most 4 of 255 from the pixel passes'. A 3840x1606 film moves by up
+to one row at its bottom edge, the row the pixel passes squeeze in. Wrapper bale.147 gives the bind to the outputs of
+GPU-decoded films, bale.148 also to those of films decoded in software; without it the pixel passes draw.
 
 **Its shaders are compiled ahead** (2026-12-24). The driver compiles a shader when it first runs and keeps the result
 until the app ends, for every device. On a freshly started app the first picture took 0.79 s in the 4K PQ to 1080p
 build and 0.17 to 0.33 s in the others (the pixel passes: 0.2 s); 0.02 to 0.04 s once compiled. So a resting
 Home runs each build this display can need once on a tiny picture and a device of its own (`bale_tonemap_prepare`,
 `Services/ToneMapPrepare.cs`): the 2:1 builds for a 1080p display only, PQ and HLG for an SDR display only. It runs
-on a thread below the others, one build per call, and stops when a playback starts.
+on a thread below the others, one build per call, and stops when a playback starts. All six took 2.6 s on a Series X.
 
 **When it fails.** The first picture of an output format and pass is tested as before ("Ownership and GPU work"),
 the compute pass on a pattern wider than one tile, from the film's own transfer, matrix and input depth. If its
