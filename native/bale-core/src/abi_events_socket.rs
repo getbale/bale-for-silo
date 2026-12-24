@@ -71,18 +71,6 @@ pub unsafe extern "C" fn bale_core_events_send(
 }
 
 /// # Safety
-/// The handle must be valid during the call.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_core_events_close(socket: *const EventsSocket) {
-    let _ = catch_unwind(|| {
-        // SAFETY: The caller keeps the handle alive for the call.
-        if let Some(socket) = unsafe { socket.as_ref() } {
-            socket.close();
-        }
-    });
-}
-
-/// # Safety
 /// A non-null handle must be owned by the caller and must not be used again.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bale_core_events_free(socket: *mut EventsSocket) {

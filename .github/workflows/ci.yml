@@ -761,7 +761,7 @@ jobs:
               'bale_core_signals_plan_has_run', 'bale_core_start_budget_create', 'bale_core_start_budget_destroy',
               'bale_core_start_budget_update', 'bale_core_start_budget_remaining',
               'bale_core_home_events_create', 'bale_core_home_events_destroy', 'bale_core_home_events_call',
-              'bale_core_events_open', 'bale_core_events_send', 'bale_core_events_close', 'bale_core_events_free',
+              'bale_core_events_open', 'bale_core_events_send', 'bale_core_events_free',
               'bale_core_controls_state_init', 'bale_core_controls_state_show', 'bale_core_controls_state_input',
               'bale_core_controls_state_hide', 'bale_core_controls_state_should_hide',
               'bale_core_scrub_init', 'bale_core_scrub_nudge', 'bale_core_scrub_commit', 'bale_core_scrub_cancel',
