@@ -72,6 +72,7 @@ pub unsafe extern "C" fn bale_core_range_open(
         RangeStream::open(url, headers, prefetch_blocks, place)
     })) {
         Ok(Ok(stream)) => {
+            stream.expect_refresher();
             // SAFETY: checked non-null; the caller guarantees they are writable.
             unsafe {
                 *out_length = stream.length();

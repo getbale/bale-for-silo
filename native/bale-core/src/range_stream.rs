@@ -332,6 +332,11 @@ impl RangeStream {
         self.shared.client.set_headers(headers);
     }
 
+    /// The owner is about to install its refresh callback: a 401 waits for it.
+    pub fn expect_refresher(&self) {
+        self.shared.client.expect_refresher();
+    }
+
     /// Installs the owner's refresh callback. False once the stream is closed (nothing is kept).
     pub fn set_refresher(&self, refresher: Refresher) -> bool {
         self.shared.client.set_refresher(refresher)

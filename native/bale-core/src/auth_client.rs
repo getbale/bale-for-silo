@@ -30,6 +30,8 @@ pub struct AuthClient {
     changed: Condvar,
     /// Cleared by `close`, under this lock, so no call into the owner runs after `close` returns.
     refresher: Mutex<Option<Refresher>>,
+    /// From the stream's opening until its owner has installed the callback: a 401 waits for it.
+    refresher_expected: AtomicBool,
     closed: AtomicBool,
 }
 
@@ -49,6 +51,7 @@ impl AuthClient {
             }),
             changed: Condvar::new(),
             refresher: Mutex::new(None),
+            refresher_expected: AtomicBool::new(false),
             closed: AtomicBool::new(false),
         }
     }
@@ -167,9 +170,31 @@ impl AuthClient {
         false
     }
 
+    /// Waits while the owner still has to install its callback (`expect_refresher`).
+    fn await_refresher(&self, generation: u64, deadline: Instant, stopped: &impl Fn() -> bool) {
+        let mut auth = lock(&self.auth);
+        while self.refresher_expected.load(Ordering::Acquire)
+            && auth.generation == generation
+            && !self.is_closed()
+            && !stopped()
+        {
+            let now = Instant::now();
+            if now >= deadline {
+                return;
+            }
+            auth = self
+                .changed
+                .wait_timeout(auth, deadline - now)
+                .unwrap_or_else(PoisonError::into_inner)
+                .0;
+        }
+    }
+
     /// Waits for headers newer than `generation`, asking the owner once per generation. False on
     /// timeout, close, or when nobody can refresh.
     fn await_refresh(&self, generation: u64, stopped: &impl Fn() -> bool) -> bool {
+        let deadline = Instant::now() + REFRESH_WAIT;
+        self.await_refresher(generation, deadline, stopped);
         let ask = {
             let mut auth = lock(&self.auth);
             if auth.generation != generation {
@@ -190,7 +215,6 @@ impl AuthClient {
                 }
             }
         }
-        let deadline = Instant::now() + REFRESH_WAIT;
         let mut auth = lock(&self.auth);
         while auth.generation == generation && !self.is_closed() && !stopped() {
             let now = Instant::now();
@@ -225,6 +249,13 @@ impl AuthClient {
         self.changed.notify_all();
     }
 
+    /// The stream is open: its owner gets the handle now and installs its callback next. The stream's threads already
+    /// ask for data, and a 401 in between waits for the callback. The opening's own requests don't: the owner renews
+    /// its headers and opens again.
+    pub fn expect_refresher(&self) {
+        self.refresher_expected.store(true, Ordering::Release);
+    }
+
     /// Installs the owner's refresh callback. False once closed (nothing is kept).
     pub fn set_refresher(&self, refresher: Refresher) -> bool {
         let mut slot = lock(&self.refresher);
@@ -232,6 +263,10 @@ impl AuthClient {
             return false;
         }
         *slot = Some(refresher);
+        drop(slot);
+        let _auth = lock(&self.auth);
+        self.refresher_expected.store(false, Ordering::Release);
+        self.changed.notify_all();
         true
     }
 
@@ -241,5 +276,82 @@ impl AuthClient {
         *lock(&self.refresher) = None;
         let _auth = lock(&self.auth);
         self.changed.notify_all();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_http::{Reply, TestServer};
+    use std::sync::{Arc, mpsc};
+
+    /// Refuses the first request, telling the test; serves the rest.
+    fn refusing_once() -> (TestServer, mpsc::Receiver<()>) {
+        let (seen, refused) = mpsc::channel();
+        let first = AtomicBool::new(true);
+        let server = TestServer::start(move |_| {
+            if first.swap(false, Ordering::Relaxed) {
+                seen.send(()).unwrap();
+                Reply::status(401)
+            } else {
+                Reply::ok(vec![7])
+            }
+        });
+        (server, refused)
+    }
+
+    fn ask(
+        client: &Arc<AuthClient>,
+        server: &TestServer,
+    ) -> std::thread::JoinHandle<Result<u16, StreamError>> {
+        let (client, url) = (client.clone(), format!("{}/film", server.base));
+        std::thread::spawn(move || {
+            client
+                .get(&url, None, |request| request)
+                .map(|answer| answer.status().as_u16())
+        })
+    }
+
+    #[test]
+    fn a_401_before_the_owner_installed_its_callback_waits_for_it() {
+        let (server, refused) = refusing_once();
+        let client = Arc::new(AuthClient::new(Vec::new()));
+        client.expect_refresher();
+        let asked = ask(&client, &server);
+        refused.recv_timeout(Duration::from_secs(5)).unwrap();
+        // Long enough for the refusal to arrive.
+        std::thread::sleep(Duration::from_millis(100));
+        let owner = Arc::downgrade(&client);
+        assert!(client.set_refresher(Box::new(move |generation| {
+            assert_eq!(generation, 0);
+            owner.upgrade().unwrap().set_headers(Vec::new());
+        })));
+        assert_eq!(asked.join().unwrap(), Ok(200));
+    }
+
+    #[test]
+    fn a_401_while_opening_ends_the_request_at_once() {
+        let (server, _refused) = refusing_once();
+        let client = Arc::new(AuthClient::new(Vec::new()));
+        let started = Instant::now();
+        assert_eq!(
+            ask(&client, &server).join().unwrap(),
+            Err(StreamError::Unauthorized)
+        );
+        assert!(started.elapsed() < REFRESH_WAIT / 3);
+    }
+
+    #[test]
+    fn closing_ends_the_wait_for_the_callback() {
+        let (server, refused) = refusing_once();
+        let client = Arc::new(AuthClient::new(Vec::new()));
+        client.expect_refresher();
+        let asked = ask(&client, &server);
+        refused.recv_timeout(Duration::from_secs(5)).unwrap();
+        std::thread::sleep(Duration::from_millis(100));
+        let closed = Instant::now();
+        client.close();
+        assert_eq!(asked.join().unwrap(), Err(StreamError::Disposed));
+        assert!(closed.elapsed() < REFRESH_WAIT / 3);
     }
 }

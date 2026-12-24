@@ -107,6 +107,7 @@ pub unsafe extern "C" fn bale_core_hls_open(
         let client = Arc::new(crate::auth_client::AuthClient::new(headers));
         let (source, start) =
             crate::hls::HlsSource::open(client.clone(), server, url, start_seconds)?;
+        client.expect_refresher();
         let stream = ProgressiveStream::start(Box::new(source), Some(client))?;
         Ok::<_, crate::hls::OpenError>((stream, start))
     }));

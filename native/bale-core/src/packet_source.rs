@@ -187,6 +187,7 @@ impl PacketSource {
             return Err(INVALID);
         }
         let client = Arc::new(AuthClient::new(headers));
+        client.expect_refresher();
         let host = Arc::new(Host::new(
             client,
             server.to_owned(),
