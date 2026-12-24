@@ -265,16 +265,11 @@ public sealed partial class PlaybackSettingsFeed
         }
     }
 
-    /// <summary>
-    /// "Use profile setting" for Next episode: drop this device's values, then reread. The server refuses to drop one it
-    /// doesn't have (404).
-    /// </summary>
+    /// <summary>"Use profile setting" for Next episode: drop this device's values, then reread.</summary>
     public async Task<NextEpisodeSetting> UseProfileNextEpisodeAsync(CancellationToken cancellationToken = default)
     {
-        bool enabled, autoPlay;
-        lock (_sync) (enabled, autoPlay) = (_nextUpEnabled.DeviceOverride, _autoPlayNext.DeviceOverride);
-        if (enabled) await DeleteDeviceValueAsync(NextUpEnabledKey, cancellationToken).ConfigureAwait(false);
-        if (autoPlay) await DeleteDeviceValueAsync(AutoPlayNextKey, cancellationToken).ConfigureAwait(false);
+        if (NextEpisode.OffersOff) await DeleteDeviceValueAsync(NextUpEnabledKey, cancellationToken).ConfigureAwait(false);
+        await DeleteDeviceValueAsync(AutoPlayNextKey, cancellationToken).ConfigureAwait(false);
         await RefreshAsync(cancellationToken).ConfigureAwait(false);
         return NextEpisode;
     }

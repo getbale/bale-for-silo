@@ -257,22 +257,16 @@ public sealed partial class PlaybackSettingsFeedTests
         Assert.Equal(left, feed.NextEpisode.Mode);
     }
 
-    [Theory]
-    [InlineData("profile_device", "profile", "DELETE next_up_enabled")]
-    [InlineData("profile", "profile_device", "DELETE auto_play_next")]
-    [InlineData("profile_device", "profile_device", "DELETE next_up_enabled", "DELETE auto_play_next")]
-    [InlineData("profile", "profile")]
-    public async Task UseProfileSettingDropsOnlyWhatThisDeviceStores(string enabledScope, string autoPlayScope, params string[] changes)
+    [Fact]
+    public async Task UseProfileSettingDropsBothOfThisDevicesValuesEvenWhenItHasOnlyOne()
     {
         // The server answers 404 for a value it doesn't have.
-        (int, string)[] answers = [(200, NextEpisodeRows(false, false, enabledScope, autoPlayScope)), .. changes.Select(_ => (204, "")),
-            (200, NextEpisodeRows(true, false))];
-        using var server = InOrder(answers);
+        using var server = InOrder((200, NextEpisodeRows(false, false, "profile_device")), (204, ""), (404, "{}"), (200, NextEpisodeRows(true, false)));
         using var api = Connect(server);
         var feed = new PlaybackSettingsFeed(api);
         await feed.RefreshAsync();
         Assert.Equal(new NextEpisodeSetting(NextEpisodeMode.Ask, false, true), await feed.UseProfileNextEpisodeAsync());
-        Assert.Equal(changes, Changes(server));
+        Assert.Equal(["DELETE next_up_enabled", "DELETE auto_play_next"], Changes(server));
     }
 
     [Fact]

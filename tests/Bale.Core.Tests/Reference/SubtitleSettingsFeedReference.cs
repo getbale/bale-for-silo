@@ -38,11 +38,18 @@ internal sealed class SubtitleSettingsFeedReference(SiloApiClient api)
         return Preferences;
     }
 
+    /// <summary>404: there was nothing to remove (newer than the port).</summary>
+    private async Task DeleteAsync(string key, DeleteScopeQueryParameterType scope)
+    {
+        try { await api.Api.V2.Settings.Values[key].DeleteAsync(c => c.QueryParameters.Scope = scope); }
+        catch (Problem problem) when (problem.ResponseStatusCode == 404) { }
+    }
+
     public async Task<SubtitlePreferences> SetLanguageAsync(string tag)
     {
         var value = tag.Trim();
         if (value.Length == 0)
-            await api.Api.V2.Settings.Values[LanguageKey].DeleteAsync(c => c.QueryParameters.Scope = DeleteScopeQueryParameterType.Profile);
+            await DeleteAsync(LanguageKey, DeleteScopeQueryParameterType.Profile);
         else await PutProfileAsync(LanguageKey, new UntypedString(value));
         Preferences = Preferences with { Language = value, Known = true };
         return await ReresolveAsync();
@@ -82,7 +89,7 @@ internal sealed class SubtitleSettingsFeedReference(SiloApiClient api)
                 c => c.QueryParameters.Scope = PutScopeQueryParameterType.Profile_device);
             return Appearance = current with { DeviceOverride = true, Known = true };
         }
-        await api.Api.V2.Settings.Values[AppearanceKey].DeleteAsync(c => c.QueryParameters.Scope = DeleteScopeQueryParameterType.Profile_device);
+        await DeleteAsync(AppearanceKey, DeleteScopeQueryParameterType.Profile_device);
         Appearance = current with { DeviceOverride = false };
         await ReresolveAsync();
         return Appearance;

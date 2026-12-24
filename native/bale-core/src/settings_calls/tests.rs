@@ -236,6 +236,16 @@ fn a_value_is_stored_for_the_profile_or_for_this_device() {
 }
 
 #[test]
+fn removing_a_value_that_is_not_there_is_no_failure() {
+    let arguments = arguments(json!({ "key": "k", "scope": "profile_device" }));
+    for (status, removed) in [(204, true), (404, true), (403, false), (422, false)] {
+        let server = TestServer::start(move |_| Reply::status(status));
+        let answer = clear(api(&server, &Stop::default()), &arguments);
+        assert_eq!(answer.is_ok(), removed, "{status}");
+    }
+}
+
+#[test]
 fn a_page_of_a_proxy_stored_nothing() {
     let arguments = arguments(json!({ "key": "k", "scope": "profile", "value": 1 }));
     for (body, stored) in [("", true), ("null", true), ("<html>", false)] {

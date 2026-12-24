@@ -33,9 +33,13 @@ pub fn write(api: Api, arguments: &WriteArguments) -> Result<(), ApiError> {
     Fields::read(&answer).map(drop)
 }
 
-/// What the setting falls back to applies again: the profile's value, or the server's default.
+/// What the setting falls back to applies again: the profile's value, or the server's default. The server answers 404 when
+/// there was no value to remove (docs/settings-api.md), which is what was asked for.
 pub fn clear(api: Api, arguments: &ClearArguments) -> Result<(), ApiError> {
-    api.delete(&path(&arguments.key, arguments.scope))
+    match api.delete(&path(&arguments.key, arguments.scope)) {
+        Err(ApiError::Refused(refusal)) if refusal.status == 404 => Ok(()),
+        answer => answer,
+    }
 }
 
 fn path(key: &str, scope: Scope) -> String {

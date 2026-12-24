@@ -142,8 +142,12 @@ internal sealed class PlaybackSettingsFeedReference(SiloApiClient api)
     private Task PutAsync(string key, UntypedNode value) => api.Api.V2.Settings.Values[key].PutAsync(
         new SettingValueWrite { Value = value }, c => c.QueryParameters.Scope = PutScopeQueryParameterType.Profile_device);
 
-    private Task DeleteAsync(string key) => api.Api.V2.Settings.Values[key].DeleteAsync(
-        c => c.QueryParameters.Scope = DeleteScopeQueryParameterType.Profile_device);
+    /// <summary>404: there was nothing to remove (newer than the port).</summary>
+    private async Task DeleteAsync(string key)
+    {
+        try { await api.Api.V2.Settings.Values[key].DeleteAsync(c => c.QueryParameters.Scope = DeleteScopeQueryParameterType.Profile_device); }
+        catch (Problem problem) when (problem.ResponseStatusCode == 404) { }
+    }
 }
 
 /// <summary>What a setting's stored value counts as (setting_value.rs).</summary>
