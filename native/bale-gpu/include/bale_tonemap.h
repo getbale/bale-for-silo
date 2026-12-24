@@ -46,7 +46,13 @@ uint32_t bale_tonemap_abi_version(void); /* returns 1 */
 #define BALE_TONEMAP_OUTPUT_NV12_DITHERED 32u
 /* Bit 64 is retired (Bale 2026-11-24) and stays unused: wrappers 2.1.0-bale.64 to bale.75 read it as
    permission for shader-readable decoder pools. apply always copies a decoder array slice first. */
-uint32_t bale_tonemap_output_formats(void); /* returns NV12 | P010 | DOWNSCALE | INPUT_NV12 | SDR709 | NV12_DITHERED */
+/* OUTPUT_UAV (Bale 2026-12-24): the stage is faster when the output texture also has
+   D3D11_BIND_UNORDERED_ACCESS. A compute pass then draws outputs as large as the visible source or exactly
+   half as large on both axes, without the pixel passes' intermediate (8 bytes a pixel of GPU memory); every
+   other output, and one without the bind, is drawn by the pixel passes as before. */
+#define BALE_TONEMAP_OUTPUT_UAV 128u
+uint32_t bale_tonemap_output_formats(void); /* returns NV12 | P010 | DOWNSCALE | INPUT_NV12 | SDR709 | NV12_DITHERED |
+                                               OUTPUT_UAV */
 typedef struct BaleToneMapConfig {
     uint32_t width, height;     /* output size (input may be larger: decoder alignment, or a downscale) */
     uint32_t curve;             /* 1 = BT.2390 EETF, 2 = Hable */
@@ -72,9 +78,12 @@ typedef struct BaleToneMapFrameInfo { /* H.273 code points, per frame */
 } BaleToneMapFrameInfo;
 HRESULT bale_tonemap_create(ID3D11Device* device, const BaleToneMapConfig* config, void** handle);
 /* input: P010, or NV12 with INPUT_NV12 (decoder array slice or SRV texture). output: NV12, or P010 when
-   bale_tonemap_output_formats() has BALE_TONEMAP_OUTPUT_P010; RENDER_TARGET|SHADER_RESOURCE, 1 slice.
-   The first apply per output format tests the stage on a small pattern and waits for it (create did that
-   until 2026-12-23): BALE_TONEMAP_E_SELFTEST, output untouched, when the GPU's result is wrong. */
+   bale_tonemap_output_formats() has BALE_TONEMAP_OUTPUT_P010; RENDER_TARGET|SHADER_RESOURCE, 1 slice; with
+   OUTPUT_UAV better UNORDERED_ACCESS too.
+   The first apply per output format and pass tests the stage on a small pattern and waits for it (create did
+   that until 2026-12-23): BALE_TONEMAP_E_SELFTEST, output untouched, when the GPU's result is wrong. When it is
+   the compute pass that fails, the pixel passes draw instead, for the rest of the stage (flags bit 1 of
+   BaleToneMapPeakInfo below). */
 HRESULT bale_tonemap_apply(void* handle, ID3D11DeviceContext* context, ID3D11Texture2D* input, uint32_t input_subresource, ID3D11Texture2D* output, const BaleToneMapFrameInfo* frame);
 void    bale_tonemap_destroy(void* handle);
 
@@ -92,7 +101,8 @@ typedef struct BaleToneMapPeakInfo {
     uint32_t max_cll;            /* that frame's MaxCLL; 0 = none */
     float    mastering_max_nits; /* that frame's mastering display maximum; 0 = none */
     uint32_t transfer;           /* that frame's H.273 transfer: 16 PQ, 18 HLG */
-    uint32_t flags;              /* bit 0: debug fixedpeak (config peak despite the metadata) */
+    uint32_t flags;              /* bit 0: debug fixedpeak (config peak despite the metadata); bit 1: the compute
+                                    pass failed on this GPU, the pixel passes draw */
 } BaleToneMapPeakInfo;
 /* Debug-package export (Cargo feature debug-probes), absent in production: resolve dynamically. */
 HRESULT bale_tonemap_peak_read(BaleToneMapPeakInfo* info);

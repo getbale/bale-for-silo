@@ -20,6 +20,10 @@ pub const BALE_TONEMAP_SDR709: u32 = 16;
 pub const BALE_TONEMAP_OUTPUT_NV12_DITHERED: u32 = 32;
 // Bit 64 is retired (2026-11-24) and stays unused: wrappers 2.1.0-bale.64 to bale.75 read it as
 // permission for shader-readable decoder pools. Decoder arrays are always copied first.
+/// The stage is faster when the output texture also has D3D11_BIND_UNORDERED_ACCESS: its compute pass then draws
+/// an output as large as the visible source or exactly half as large (`blocks.rs`). The picture is the same
+/// within the stage's rounding, and the bind stays optional.
+pub const BALE_TONEMAP_OUTPUT_UAV: u32 = 128;
 /// Largest source/output ratio per axis the area downscale accepts.
 pub const MAX_DOWNSCALE: u32 = 4;
 pub const BALE_TONEMAP_E_SELFTEST: i32 = 0x8004BA01u32 as i32;
@@ -108,7 +112,8 @@ pub struct BaleToneMapPeakInfo {
     pub mastering_max_nits: f32,
     /// That frame's H.273 transfer: 16 PQ, 18 HLG.
     pub transfer: u32,
-    /// Bit 0: debug `fixedpeak` (the config peak despite the metadata).
+    /// Bit 0: debug `fixedpeak` (the config peak despite the metadata). Bit 1: the compute pass failed on this
+    /// GPU, the pixel passes draw.
     pub flags: u32,
 }
 const _: () = {

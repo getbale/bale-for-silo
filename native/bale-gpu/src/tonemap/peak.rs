@@ -18,6 +18,10 @@ use std::sync::TryLockError;
 /// `BaleToneMapPeakInfo.flags` bit 0: the stage runs the debug `fixedpeak` switch.
 #[cfg(any(windows, test))]
 pub const FLAG_FIXED_PEAK: u32 = 1;
+/// Bit 1: the compute pass failed on this GPU (its self-test, or something it needs couldn't be made), and the
+/// pixel passes draw the film.
+#[cfg(windows)]
+pub const FLAG_BLOCKS_FAILED: u32 = 2;
 
 #[cfg(any(windows, feature = "debug-probes", test))]
 const EMPTY: BaleToneMapPeakInfo = BaleToneMapPeakInfo {
@@ -36,19 +40,19 @@ static REPORT: Mutex<BaleToneMapPeakInfo> = Mutex::new(EMPTY);
 
 /// A new stage owns the report from now on: its number (1, 2, ...), and no frame applied yet.
 #[cfg(any(windows, test))]
-fn begin(report: &mut BaleToneMapPeakInfo, config: &BaleToneMapConfig, fixed: bool) -> u64 {
+fn begin(report: &mut BaleToneMapPeakInfo, config: &BaleToneMapConfig, flags: u32) -> u64 {
     let stage = report.stage.wrapping_add(1).max(1);
     *report = BaleToneMapPeakInfo {
         stage,
         config_peak_nits: config.source_peak_nits,
-        flags: if fixed { FLAG_FIXED_PEAK } else { 0 },
+        flags,
         ..EMPTY
     };
     stage
 }
 
-/// Stage `stage` now tone-maps `frame` from `peak` (`fixed`: under `fixedpeak`). Ignored once a newer
-/// stage owns the report (it always describes the most recently created stage, as the stage timing
+/// Stage `stage` now tone-maps `frame` from `peak`, with the flags it has. Ignored once a newer stage
+/// owns the report (it always describes the most recently created stage, as the stage timing
 /// snapshot does).
 #[cfg(any(windows, test))]
 fn record(
@@ -56,7 +60,7 @@ fn record(
     stage: u64,
     frame: &BaleToneMapFrameInfo,
     (peak_nits, source): (f32, PeakSource),
-    fixed: bool,
+    flags: u32,
 ) {
     if report.stage != stage {
         return;
@@ -69,7 +73,7 @@ fn record(
         max_cll: cll.map_or(0, |_| frame.max_cll),
         mastering_max_nits: mastering.unwrap_or(0.0),
         transfer: u32::from(frame.transfer),
-        flags: if fixed { FLAG_FIXED_PEAK } else { 0 },
+        flags,
         ..*report
     };
 }
@@ -81,21 +85,21 @@ fn lock() -> std::sync::MutexGuard<'static, BaleToneMapPeakInfo> {
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
-/// Called once per successful create, after its self-test.
+/// Called once per successful create.
 #[cfg(windows)]
-pub(super) fn start(config: &BaleToneMapConfig, fixed: bool) -> u64 {
-    begin(&mut lock(), config, fixed)
+pub(super) fn start(config: &BaleToneMapConfig, flags: u32) -> u64 {
+    begin(&mut lock(), config, flags)
 }
 
-/// Called by apply when its stage's peak or peak source changed.
+/// Called by apply when its stage's peak, peak source or flags changed.
 #[cfg(windows)]
 pub(super) fn publish(
     stage: u64,
     frame: &BaleToneMapFrameInfo,
     peak: (f32, PeakSource),
-    fixed: bool,
+    flags: u32,
 ) {
-    record(&mut lock(), stage, frame, peak, fixed);
+    record(&mut lock(), stage, frame, peak, flags);
 }
 
 /// A copy of the report, or None while apply holds it (the caller reads again later).
@@ -141,7 +145,7 @@ mod tests {
     #[test]
     fn report_follows_the_newest_stage_and_counts_changes() {
         let mut report = EMPTY;
-        let first = begin(&mut report, &config(1000.0), false);
+        let first = begin(&mut report, &config(1000.0), 0);
         assert_eq!(first, 1);
         assert_eq!((report.stage, report.changes, report.source), (1, 0, 0));
         assert_eq!(report.config_peak_nits, 1000.0);
@@ -152,14 +156,14 @@ mod tests {
             first,
             &frame,
             cpu::source_peak(&c, &frame, false),
-            false,
+            0,
         );
         assert_eq!(report.changes, 1);
         assert_eq!(report.source, PeakSource::MaxCll as u32);
         assert_eq!(report.peak_nits, 1500.0);
         assert_eq!((report.max_cll, report.mastering_max_nits), (1500, 4000.0));
         assert_eq!((report.transfer, report.flags), (16, 0));
-        let second = begin(&mut report, &config(0.0), true);
+        let second = begin(&mut report, &config(0.0), FLAG_FIXED_PEAK);
         assert_eq!(second, 2);
         assert_eq!((report.changes, report.flags), (0, FLAG_FIXED_PEAK));
         assert_eq!(report.config_peak_nits, 0.0);
@@ -169,7 +173,7 @@ mod tests {
             first,
             &frame,
             (4000.0, PeakSource::Mastering),
-            false,
+            0,
         );
         assert_eq!(report.changes, 0);
         let none = pq(None, Some(f32::NAN));
@@ -178,7 +182,7 @@ mod tests {
             second,
             &none,
             cpu::source_peak(&c, &none, true),
-            true,
+            FLAG_FIXED_PEAK,
         );
         assert_eq!(report.changes, 1);
         assert_eq!(report.source, PeakSource::Config as u32);
@@ -186,7 +190,7 @@ mod tests {
         assert_eq!((report.max_cll, report.mastering_max_nits), (0, 0.0));
         // Stage numbers never return to 0, which means "no stage yet".
         report.stage = u64::MAX;
-        assert_eq!(begin(&mut report, &c, false), 1);
+        assert_eq!(begin(&mut report, &c, 0), 1);
     }
 
     #[test]

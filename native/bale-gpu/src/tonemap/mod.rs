@@ -1,4 +1,6 @@
 //! HDR to SDR tone mapping, independent C ABI 1. Production routing remains server-side.
+#[cfg(windows)]
+mod blocks;
 #[cfg(all(windows, feature = "debug-probes"))]
 pub mod churn;
 pub mod cpu;

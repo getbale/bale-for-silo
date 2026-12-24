@@ -1,7 +1,12 @@
-//! Two D3D11.1 passes: luma, with each pixel's light into an intermediate on the side, then chroma from
-//! that intermediate. All fallible preparation precedes caller-output writes.
+//! The stage: one compute pass for the sizes and outputs it takes (blocks.rs), else two D3D11.1 pixel passes:
+//! luma, with each pixel's light into an intermediate on the side, then chroma from that intermediate.
+//! All fallible preparation precedes caller-output writes.
 //! The C owner serializes calls and holds the MF device's multithread protection.
-use super::{cpu, types::*};
+use super::{
+    blocks::{self, Blocks},
+    cpu, peak,
+    types::*,
+};
 use crate::grain::gpu::{
     ContextGuard, readback_bytes, render_view, same_device, shader_view, texture, texture_desc,
 };
@@ -33,6 +38,9 @@ const UV_R2_PS: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/tonemap_chroma
 const VALUES_FORMAT: DXGI_FORMAT = DXGI_FORMAT_R16G16B16A16_FLOAT;
 /// The self-test's output size; its source is the same, or twice as wide and high for a downscale.
 const SELF_TEST: (u32, u32) = (16, 8);
+/// The compute pass's: more than one group wide, for the column a group takes from the group on its left, and
+/// more than one thread's quads high.
+const BLOCKS_SELF_TEST: (u32, u32) = (72, 16);
 
 #[repr(C)]
 #[derive(Clone, Copy, PartialEq)]
@@ -98,6 +106,15 @@ struct Job<'a> {
     frame: &'a BaleToneMapFrameInfo,
 }
 
+/// How a picture is drawn, as far as it decides which shader reads what.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Path {
+    /// The two pixel passes: every size, curve and debug word.
+    Planes,
+    /// The compute pass: its build for this cpu::MODE_*, from NV12 (`eight_bit`) or P010.
+    Blocks { mode: u32, eight_bit: bool },
+}
+
 /// Exclusive serialized C-ABI owner; retains the device, never the caller's textures.
 pub struct ToneMapGpu {
     device: ID3D11Device1,
@@ -109,10 +126,17 @@ pub struct ToneMapGpu {
     planes: PlaneShaders,
     constants: ID3D11Buffer,
     scratch: Option<Scratch>,
-    values: Values,
-    /// The output formats whose self-test has passed. It runs before the first frame of a format
-    /// (none under debug `noselftest`): only that frame says which format the film's output has.
-    tested: Vec<DXGI_FORMAT>,
+    /// Made when the pixel passes first draw: 63 MiB at 4K, which the compute pass doesn't need.
+    values: Option<Values>,
+    /// The compute pass; None under debug `pixelstage`, and once it failed: the pixel passes draw then.
+    blocks: Option<Blocks>,
+    /// The compute pass failed (its self-test, or something it needs couldn't be made).
+    blocks_failed: bool,
+    /// The last picture's pass (test hook).
+    drew_with_compute: bool,
+    /// The output formats and paths whose self-test has passed. It runs before the first frame of each
+    /// (none under debug `noselftest`): only that frame says which format and path the film has.
+    tested: Vec<(DXGI_FORMAT, Path)>,
     self_test: bool,
     /// Current math, or the debug A/B words (`gammachroma`, `fixedpeak`, `bilinearchroma`,
     /// `bayerdither`).
@@ -124,9 +148,9 @@ pub struct ToneMapGpu {
     uploaded: Option<Constants>,
     /// Constant buffer uploads so far (test hook).
     uploads: u64,
-    /// This stage's number in the peak report (`peak::start`), and the peak it last reported.
+    /// This stage's number in the peak report (`peak::start`), and the peak and flags it last reported.
     stage: u64,
-    peak: Option<(u32, cpu::PeakSource)>,
+    peak: Option<(u32, cpu::PeakSource, u32)>,
     #[cfg(feature = "stage-timing")]
     timing: Option<super::timing_gpu::Timing>,
     _not_send_sync: PhantomData<Rc<()>>,
@@ -210,7 +234,6 @@ impl ToneMapGpu {
         let constants = constants.ok_or(E_FAIL)?;
         crate::memledger::track_buffer(&constants, crate::memledger::TONE_MAP)?;
         let planes = PlaneShaders::create(&device, options.dither, downscales(&config))?;
-        let values = Values::create(&device, config.width, config.height)?;
         let mut gpu = Self {
             device,
             config,
@@ -223,7 +246,10 @@ impl ToneMapGpu {
             planes,
             constants,
             scratch: None,
-            values,
+            values: None,
+            blocks: (!debug.pixel_stage).then(Blocks::default),
+            blocks_failed: false,
+            drew_with_compute: false,
             tested: Vec::new(),
             self_test: !debug.no_self_test,
             options,
@@ -242,7 +268,7 @@ impl ToneMapGpu {
         }
         // Stage numbers start at 1; 0 marks a stage that never reports (the bench's).
         if !debug.unrecorded {
-            gpu.stage = super::peak::start(&gpu.config, gpu.options.fixed_peak);
+            gpu.stage = peak::start(&gpu.config, gpu.peak_flags());
         }
         Ok(gpu)
     }
@@ -262,15 +288,69 @@ impl ToneMapGpu {
             output,
             frame,
         };
-        let format = self.check(context, &job)?;
-        if self.self_test && !self.tested.contains(&format) {
-            self.run_self_test(context, format)?;
-            self.tested.push(format);
+        self.check(context, &job)?;
+        let path = self.path(&job);
+        if path != Path::Planes && self.draw_tested(context, &job, path).is_err() {
+            // The film goes on with the passes that need less of the GPU, from this picture on. Nothing was
+            // written to the output: only preparation and the self-test can fail.
+            self.blocks = None;
+            self.blocks_failed = true;
         }
-        let values = self.values.clone();
-        self.draw(context, &job, &values)?;
+        self.drew_with_compute = path != Path::Planes && !self.blocks_failed;
+        if !self.drew_with_compute {
+            self.draw_tested(context, &job, Path::Planes)?;
+        }
         self.note_peak(frame);
         Ok(())
+    }
+
+    /// The compute pass if this picture and output allow it, else the pixel passes.
+    fn path(&self, job: &Job) -> Path {
+        let (src, dst) = descriptions(job);
+        let (source_peak, _) = cpu::source_peak(&job.config, job.frame, self.options.fixed_peak);
+        let curve = curve_constants(&job.config, source_peak);
+        if self.blocks.is_some()
+            && dst.BindFlags & D3D11_BIND_UNORDERED_ACCESS.0 as u32 != 0
+            && blocks::takes(&job.config, job.frame, self.options, curve)
+        {
+            Path::Blocks {
+                mode: cpu::mode(job.frame.transfer),
+                eight_bit: src.Format == DXGI_FORMAT_NV12,
+            }
+        } else {
+            Path::Planes
+        }
+    }
+
+    /// The picture, after the self-test of its output format and path if they are new.
+    fn draw_tested(&mut self, context: &ID3D11DeviceContext, job: &Job, path: Path) -> Result<()> {
+        let key = (descriptions(job).1.Format, path);
+        if self.self_test && !self.tested.contains(&key) {
+            self.run_self_test(context, job, path)?;
+            self.tested.push(key);
+        }
+        let values = match (path, &self.values) {
+            (Path::Blocks { .. }, _) => None,
+            (Path::Planes, Some(values)) => Some(values.clone()),
+            (Path::Planes, None) => {
+                let values = Values::create(&self.device, self.config.width, self.config.height)?;
+                Some(self.values.insert(values).clone())
+            }
+        };
+        self.draw(context, job, path, values.as_ref())
+    }
+
+    /// `BaleToneMapPeakInfo.flags` of this stage.
+    fn peak_flags(&self) -> u32 {
+        (if self.options.fixed_peak {
+            peak::FLAG_FIXED_PEAK
+        } else {
+            0
+        }) | (if self.blocks_failed {
+            peak::FLAG_BLOCKS_FAILED
+        } else {
+            0
+        })
     }
 
     /// Reports this stage's peak when it changes (the first PQ or HLG frame, or new metadata), for
@@ -280,9 +360,10 @@ impl ToneMapGpu {
             return;
         }
         let (nits, source) = cpu::source_peak(&self.config, frame, self.options.fixed_peak);
-        if self.peak != Some((nits.to_bits(), source)) {
-            self.peak = Some((nits.to_bits(), source));
-            super::peak::publish(self.stage, frame, (nits, source), self.options.fixed_peak);
+        let now = Some((nits.to_bits(), source, self.peak_flags()));
+        if self.peak != now {
+            self.peak = now;
+            peak::publish(self.stage, frame, (nits, source), self.peak_flags());
         }
     }
 
@@ -330,8 +411,32 @@ impl ToneMapGpu {
         self.uploads
     }
 
-    /// Everything `apply` can refuse, before any work; gives the output's format.
-    fn check(&self, context: &ID3D11DeviceContext, job: &Job) -> Result<DXGI_FORMAT> {
+    /// Test hook: whether the compute pass drew the last picture.
+    #[doc(hidden)]
+    pub fn drew_with_compute(&self) -> bool {
+        self.drew_with_compute
+    }
+
+    /// Test hook: from now on the compute pass can't be prepared, or (`wrong`) draws PQ with SDR's build.
+    #[doc(hidden)]
+    pub fn break_compute(&mut self, wrong: bool) {
+        if let Some(blocks) = &mut self.blocks {
+            blocks.fault = Some(if wrong {
+                blocks::Fault::WrongShader
+            } else {
+                blocks::Fault::Refused
+            });
+        }
+    }
+
+    /// Test hook: whether the pixel passes have made their intermediate.
+    #[doc(hidden)]
+    pub fn has_intermediate(&self) -> bool {
+        self.values.is_some()
+    }
+
+    /// Everything `apply` can refuse, before any work.
+    fn check(&self, context: &ID3D11DeviceContext, job: &Job) -> Result<()> {
         job.frame.validate().map_err(HRESULT)?;
         // SAFETY: live borrowed resources; COM metadata queries only.
         unsafe {
@@ -344,13 +449,18 @@ impl ToneMapGpu {
             }
         }
         let (src, dst) = descriptions(job);
-        validate_descs(&job.config, &src, &dst, job.subresource)?;
-        Ok(dst.Format)
+        validate_descs(&job.config, &src, &dst, job.subresource)
     }
 
-    /// The two passes, for a job that passed [`Self::check`] (or a self-test's own textures), with an
-    /// intermediate as large as its output.
-    fn draw(&mut self, context: &ID3D11DeviceContext, job: &Job, values: &Values) -> Result<()> {
+    /// The path's pass or passes, for a job that passed [`Self::check`] (or a self-test's own textures).
+    /// The pixel passes need an intermediate as large as the output (`values`).
+    fn draw(
+        &mut self,
+        context: &ID3D11DeviceContext,
+        job: &Job,
+        path: Path,
+        values: Option<&Values>,
+    ) -> Result<()> {
         let Job {
             config,
             input,
@@ -362,17 +472,6 @@ impl ToneMapGpu {
         let context: ID3D11DeviceContext1 = context.cast()?;
         let multithread: ID3D10Multithread = context.cast()?;
         // Views and all allocation are prepared before a copy, draw or context swap.
-        // ABI 2: the output's own format picks the plane views and the shaders' quantization.
-        let ten_bit = dst.Format == DXGI_FORMAT_P010;
-        let (luma_view, chroma_view) = if ten_bit {
-            (DXGI_FORMAT_R16_UNORM, DXGI_FORMAT_R16G16_UNORM)
-        } else {
-            (DXGI_FORMAT_R8_UNORM, DXGI_FORMAT_R8G8_UNORM)
-        };
-        let targets = [
-            render_view(&self.device, output, luma_view)?,
-            render_view(&self.device, output, chroma_view)?,
-        ];
         // Read shader-readable sources in place (e.g. rav1g's output textures). Decoder arrays are
         // always copied first, even with an SRV bind: desktop D3D11 refuses such views, and on the
         // Xbox reading d3d11va arrays through SRVs cost more memory than the copy (retired 2026-11-24).
@@ -406,35 +505,31 @@ impl ToneMapGpu {
             }
             self.scratch.as_ref().ok_or(E_FAIL)?.views.clone()
         };
-        let (source_width, source_height) = config.source_size();
         // PQ: the stream's MaxCLL / mastering peak (debug `fixedpeak`: the config's).
         let (source_peak, _) = cpu::source_peak(config, frame, self.options.fixed_peak);
-        let constants = Constants {
-            geometry: [source_width, source_height, src.Width, src.Height],
-            flags: [
-                config.curve,
-                u32::from(frame.matrix == 9),
-                u32::from(frame.full_range),
-                cpu::mode(frame.transfer),
-            ],
-            tone_curve: cpu::curve_constants(source_peak, config.target_white_nits, config.curve),
-            params: [
-                config.target_white_nits,
-                config.desat,
-                if ten_bit { 1.0 } else { 0.0 },
-                0.0,
-            ],
-            output: [
-                config.width,
-                config.height,
-                u32::from(eight_bit_input),
-                cpu::method_word(frame, self.options)
-                    | if self.cosited_fast_path {
-                        cpu::cosited_bits(config)
-                    } else {
-                        0
-                    },
-            ],
+        let curve = curve_constants(config, source_peak);
+        let pass = match (path, &mut self.blocks) {
+            (Path::Planes, _) => Pass::Planes(self.prepare_planes(
+                job,
+                [&src, &dst],
+                curve,
+                views,
+                values.ok_or(E_FAIL)?,
+            )?),
+            (Path::Blocks { .. }, Some(blocks)) => Pass::Blocks(blocks.prepare(
+                &self.device,
+                &blocks::Picture {
+                    config,
+                    frame,
+                    planes: &views,
+                    texture: [src.Width, src.Height],
+                    eight_bit: eight_bit_input,
+                    output,
+                    format: dst.Format,
+                    curve,
+                },
+            )?),
+            (Path::Blocks { .. }, None) => return Err(E_FAIL.into()),
         };
         // Fail before queueing work, never return an error after changing the caller's output.
         // D3D11 Draw/Copy/Update queue void commands; asynchronous loss belongs to the caller.
@@ -466,6 +561,99 @@ impl ToneMapGpu {
             if let Some(copy_source) = copy_source {
                 context.CopySubresourceRegion(copy_source, 0, 0, 0, 0, *input, *subresource, None);
             }
+        }
+        match pass {
+            Pass::Planes(pass) => self.draw_planes(&context, config, pass),
+            Pass::Blocks(pass) => {
+                if let Some(blocks) = &mut self.blocks {
+                    self.uploads += u64::from(blocks.run(&context, pass));
+                }
+            }
+        }
+        #[cfg(feature = "stage-timing")]
+        if let (Some(timing), Some(slot)) = (&mut self.timing, timing_slot) {
+            timing.end(&context, slot);
+        }
+        drop(guard);
+        Ok(())
+    }
+
+    /// What the pixel passes need for a picture, before any command.
+    fn prepare_planes(
+        &self,
+        job: &Job,
+        [src, dst]: [&D3D11_TEXTURE2D_DESC; 2],
+        curve: [f32; 4],
+        views: [ID3D11ShaderResourceView; 2],
+        values: &Values,
+    ) -> Result<Planes> {
+        let Job {
+            config,
+            output,
+            frame,
+            ..
+        } = job;
+        // ABI 2: the output's own format picks the plane views and the shaders' quantization.
+        let ten_bit = dst.Format == DXGI_FORMAT_P010;
+        let (luma_view, chroma_view) = if ten_bit {
+            (DXGI_FORMAT_R16_UNORM, DXGI_FORMAT_R16G16_UNORM)
+        } else {
+            (DXGI_FORMAT_R8_UNORM, DXGI_FORMAT_R8G8_UNORM)
+        };
+        let (source_width, source_height) = config.source_size();
+        Ok(Planes {
+            views,
+            targets: [
+                render_view(&self.device, output, luma_view)?,
+                render_view(&self.device, output, chroma_view)?,
+            ],
+            values: values.clone(),
+            constants: Constants {
+                geometry: [source_width, source_height, src.Width, src.Height],
+                flags: [
+                    config.curve,
+                    u32::from(frame.matrix == 9),
+                    u32::from(frame.full_range),
+                    cpu::mode(frame.transfer),
+                ],
+                tone_curve: curve,
+                params: [
+                    config.target_white_nits,
+                    config.desat,
+                    if ten_bit { 1.0 } else { 0.0 },
+                    0.0,
+                ],
+                output: [
+                    config.width,
+                    config.height,
+                    u32::from(src.Format == DXGI_FORMAT_NV12),
+                    cpu::method_word(frame, self.options)
+                        | if self.cosited_fast_path {
+                            cpu::cosited_bits(config)
+                        } else {
+                            0
+                        },
+                ],
+            },
+        })
+    }
+
+    /// Queues the two pixel passes, in the private or saved state `draw` has set up.
+    fn draw_planes(
+        &mut self,
+        context: &ID3D11DeviceContext1,
+        config: &BaleToneMapConfig,
+        pass: Planes,
+    ) {
+        let Planes {
+            views,
+            targets,
+            values,
+            constants,
+        } = pass;
+        // SAFETY: live objects of the context's device, prepared for this picture; `constants` is a local record
+        // as large as its buffer.
+        unsafe {
             // The buffer keeps its contents across context-state swaps: upload only what changed.
             if self.uploaded != Some(constants) {
                 context.UpdateSubresource(
@@ -503,24 +691,24 @@ impl ToneMapGpu {
                 context.Draw(3, 0);
             }
         }
-        #[cfg(feature = "stage-timing")]
-        if let (Some(timing), Some(slot)) = (&mut self.timing, timing_slot) {
-            timing.end(&context, slot);
-        }
-        drop(guard);
-        Ok(())
     }
 
-    /// Draws a small pattern of known colours to an output of `format` and compares it with the CPU's
-    /// result, before the stage's first picture of that format. It takes the film's own path (the same
-    /// shaders, a downscale if the film has one), so what the driver compiles for it is what the film
-    /// needs, and nothing else: until 2026-12-23 every stage tested the 1:1 path, which a downscaled film
-    /// never used, and the first film after the app's start waited 2.9 s for those shaders on the console.
-    fn run_self_test(&mut self, context: &ID3D11DeviceContext, format: DXGI_FORMAT) -> Result<()> {
+    /// Draws a small pattern of known colours to an output like the film's (its format and binds) and compares
+    /// it with the CPU's result, before the stage's first picture of that format and path. It takes the
+    /// film's own path (the same shaders, a downscale if the film has one), so what the driver compiles for it
+    /// is what the film needs, and nothing else: until 2026-12-23 every stage tested the 1:1 path, which a
+    /// downscaled film never used, and the first film after the app's start waited 2.9 s for those shaders on
+    /// the console.
+    fn run_self_test(
+        &mut self,
+        context: &ID3D11DeviceContext,
+        film: &Job,
+        path: Path,
+    ) -> Result<()> {
         // Not a picture: no stage timing (it counts applies).
         #[cfg(feature = "stage-timing")]
         let timing = self.timing.take();
-        let result = self.self_test_draws(context, format);
+        let result = self.self_test_draws(context, film, path);
         // The film's first picture chooses the size of the copy that is kept.
         self.scratch = None;
         #[cfg(feature = "stage-timing")]
@@ -533,14 +721,31 @@ impl ToneMapGpu {
     fn self_test_draws(
         &mut self,
         context: &ID3D11DeviceContext,
-        format: DXGI_FORMAT,
+        film: &Job,
+        path: Path,
     ) -> Result<()> {
-        let (width, height) = SELF_TEST;
+        let film_output = descriptions(film).1;
+        let format = film_output.Format;
+        // The pixel passes have one shader for every kind of source and are tested with PQ. The compute pass has
+        // one per transfer, and reads the two input depths through views of other formats: the film's own.
+        let (size, base, eight_bit) = match path {
+            Path::Planes => {
+                let pq = BaleToneMapFrameInfo {
+                    transfer: 16,
+                    primaries: 9,
+                    matrix: 9,
+                    ..Default::default()
+                };
+                (SELF_TEST, pq, false)
+            }
+            Path::Blocks { eight_bit, .. } => (BLOCKS_SELF_TEST, *film.frame, eight_bit),
+        };
+        let (width, height) = size;
         let ((source_width, source_height), reserved) = if downscales(&self.config) {
             let source = (2 * width, 2 * height);
             (source, [source.0, source.1, 0, 0])
         } else {
-            (SELF_TEST, [0; 4])
+            (size, [0; 4])
         };
         let config = BaleToneMapConfig {
             width,
@@ -548,38 +753,48 @@ impl ToneMapGpu {
             reserved,
             ..self.config
         };
-        let values = Values::create(&self.device, width, height)?;
+        let values = match path {
+            Path::Planes => Some(Values::create(&self.device, width, height)?),
+            Path::Blocks { .. } => None,
+        };
         let ten_bit = format == DXGI_FORMAT_P010;
         for full_range in [0, 1] {
-            let frame = BaleToneMapFrameInfo {
-                transfer: 16,
-                primaries: 9,
-                matrix: 9,
-                full_range,
-                ..Default::default()
+            let frame = BaleToneMapFrameInfo { full_range, ..base };
+            let mut pattern = cpu::test_pattern(
+                source_width,
+                source_height,
+                frame.matrix == 9,
+                full_range == 1,
+            );
+            let bytes: Vec<u8> = if eight_bit {
+                let bytes = pattern.iter().map(|word| (word >> 8) as u8).collect();
+                // The reference reads an 8-bit code b as the 10-bit code b << 2.
+                pattern.iter_mut().for_each(|word| *word &= 0xff00);
+                bytes
+            } else {
+                pattern.iter().flat_map(|word| word.to_le_bytes()).collect()
             };
-            let pattern = cpu::test_pattern(source_width, source_height, true, full_range == 1);
+            let (input_format, bytes_per_sample) = if eight_bit {
+                (DXGI_FORMAT_NV12, 1)
+            } else {
+                (DXGI_FORMAT_P010, 2)
+            };
             let data = D3D11_SUBRESOURCE_DATA {
-                pSysMem: pattern.as_ptr().cast(),
-                SysMemPitch: 2 * source_width,
+                pSysMem: bytes.as_ptr().cast(),
+                SysMemPitch: bytes_per_sample * source_width,
                 SysMemSlicePitch: 0,
             };
             for bind in [0, D3D11_BIND_SHADER_RESOURCE.0 as u32] {
                 let input = texture(
                     crate::memledger::TONE_MAP,
                     &self.device,
-                    &texture_desc(source_width, source_height, DXGI_FORMAT_P010, bind),
+                    &texture_desc(source_width, source_height, input_format, bind),
                     Some(&data),
                 )?;
                 let output = texture(
                     crate::memledger::TONE_MAP,
                     &self.device,
-                    &texture_desc(
-                        width,
-                        height,
-                        format,
-                        (D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE).0 as u32,
-                    ),
+                    &texture_desc(width, height, format, film_output.BindFlags & DRAWN_BINDS),
                     None,
                 )?;
                 let job = Job {
@@ -589,7 +804,7 @@ impl ToneMapGpu {
                     output: &output,
                     frame: &frame,
                 };
-                self.draw(context, &job, &values)?;
+                self.draw(context, &job, path, values.as_ref())?;
                 let mut read_desc = texture_desc(width, height, format, 0);
                 read_desc.Usage = D3D11_USAGE_STAGING;
                 read_desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ.0 as u32;
@@ -616,6 +831,25 @@ impl ToneMapGpu {
     }
 }
 
+/// The pixel passes' views, intermediate and constants for one picture.
+struct Planes {
+    views: [ID3D11ShaderResourceView; 2],
+    targets: [ID3D11RenderTargetView; 2],
+    values: Values,
+    constants: Constants,
+}
+
+/// One picture's work, prepared: queueing it can't fail.
+enum Pass {
+    Planes(Planes),
+    Blocks(blocks::Prepared),
+}
+
+/// The constants of the config's curve for a source peak.
+fn curve_constants(config: &BaleToneMapConfig, source_peak: f32) -> [f32; 4] {
+    cpu::curve_constants(source_peak, config.target_white_nits, config.curve)
+}
+
 /// The descriptions of a job's two textures.
 fn descriptions(job: &Job) -> (D3D11_TEXTURE2D_DESC, D3D11_TEXTURE2D_DESC) {
     let mut src = D3D11_TEXTURE2D_DESC::default();
@@ -627,6 +861,11 @@ fn descriptions(job: &Job) -> (D3D11_TEXTURE2D_DESC, D3D11_TEXTURE2D_DESC) {
     }
     (src, dst)
 }
+
+/// The binds a drawn output can use: what the self-test's output takes over from the film's.
+const DRAWN_BINDS: u32 = (D3D11_BIND_RENDER_TARGET.0
+    | D3D11_BIND_SHADER_RESOURCE.0
+    | D3D11_BIND_UNORDERED_ACCESS.0) as u32;
 
 /// The configured output is smaller than the visible source (area downscale).
 fn downscales(config: &BaleToneMapConfig) -> bool {
@@ -836,8 +1075,10 @@ mod tests {
 /// `bilinearchroma` (2026-11-24, quality/cost A/B) upsamples the input chroma bilinearly as before
 /// instead of with Catmull-Rom; `bayerdither` (2026-11-26, when rav1g's R2 threshold became the
 /// default, [`cpu::Dither::R2`]) dithers NV12 output with the static 8x8 Bayer threshold as before
-/// ([`cpu::Dither::Bayer`]). Retired words are ignored like any unknown word: `r2dither` (it chose R2
-/// until then) and `nostaged` (until 2026-12-23: each plane evaluated the source for itself).
+/// ([`cpu::Dither::Bayer`]); `pixelstage` (2026-12-24, cost A/B) draws every picture with the two pixel
+/// passes, the compute pass (blocks.rs) with none. Retired words are ignored like any unknown word:
+/// `r2dither` (it chose R2 until then) and `nostaged` (until 2026-12-23: each plane evaluated the source for
+/// itself).
 #[derive(Clone, Copy, Default)]
 struct DebugSwitches {
     no_self_test: bool,
@@ -846,6 +1087,7 @@ struct DebugSwitches {
     fixed_peak: bool,
     bilinear_chroma: bool,
     bayer_dither: bool,
+    pixel_stage: bool,
     /// Not a word: the bench's stages (`create_unrecorded`) never touch the peak report that
     /// playback's once-per-stream log line reads.
     unrecorded: bool,
@@ -867,6 +1109,7 @@ impl DebugSwitches {
                 "fixedpeak" => switches.fixed_peak = true,
                 "bilinearchroma" => switches.bilinear_chroma = true,
                 "bayerdither" => switches.bayer_dither = true,
+                "pixelstage" => switches.pixel_stage = true,
                 _ => {}
             }
         }
@@ -911,6 +1154,12 @@ struct SavedBindings {
     ds: Option<ID3D11DomainShader>,
     ps_constants: [Option<ID3D11Buffer>; 1],
     ps_views: [Option<ID3D11ShaderResourceView>; 3],
+    /// The compute stage's slots that blocks.rs binds.
+    cs: Option<ID3D11ComputeShader>,
+    cs_constants: [Option<ID3D11Buffer>; 1],
+    cs_views: [Option<ID3D11ShaderResourceView>; 3],
+    cs_outputs: [Option<ID3D11UnorderedAccessView>; 2],
+    cs_samplers: [Option<ID3D11SamplerState>; 1],
     rasterizer: Option<ID3D11RasterizerState>,
     viewport_count: u32,
     viewports: [D3D11_VIEWPORT; D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE as usize],
@@ -940,6 +1189,11 @@ impl SavedBindings {
                 ds: None,
                 ps_constants: Default::default(),
                 ps_views: Default::default(),
+                cs: None,
+                cs_constants: Default::default(),
+                cs_views: Default::default(),
+                cs_outputs: Default::default(),
+                cs_samplers: Default::default(),
                 rasterizer: context.RSGetState().ok(),
                 viewport_count: D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE,
                 viewports: Default::default(),
@@ -958,6 +1212,11 @@ impl SavedBindings {
             context.DSGetShader(&mut saved.ds, None, None);
             context.PSGetConstantBuffers(0, Some(&mut saved.ps_constants));
             context.PSGetShaderResources(0, Some(&mut saved.ps_views));
+            context.CSGetShader(&mut saved.cs, None, None);
+            context.CSGetConstantBuffers(0, Some(&mut saved.cs_constants));
+            context.CSGetShaderResources(0, Some(&mut saved.cs_views));
+            context.CSGetUnorderedAccessViews(0, Some(&mut saved.cs_outputs));
+            context.CSGetSamplers(0, Some(&mut saved.cs_samplers));
             context.RSGetViewports(
                 &mut saved.viewport_count,
                 Some(saved.viewports.as_mut_ptr()),
@@ -1000,6 +1259,14 @@ impl Drop for SavedBindings {
             c.DSSetShader(self.ds.as_ref(), None);
             c.PSSetConstantBuffers(0, Some(&self.ps_constants));
             c.PSSetShaderResources(0, Some(&self.ps_views));
+            c.CSSetShader(self.cs.as_ref(), None);
+            c.CSSetConstantBuffers(0, Some(&self.cs_constants));
+            c.CSSetShaderResources(0, Some(&self.cs_views));
+            // u32::MAX: an append or consume buffer keeps its counter.
+            let (outputs, keep) = (&self.cs_outputs, [u32::MAX; 2]);
+            let (views, counters) = (Some(outputs.as_ptr()), Some(keep.as_ptr()));
+            c.CSSetUnorderedAccessViews(0, outputs.len() as u32, views, counters);
+            c.CSSetSamplers(0, Some(&self.cs_samplers));
             c.RSSetState(self.rasterizer.as_ref());
             let count = (self.viewport_count as usize).min(self.viewports.len());
             c.RSSetViewports(Some(&self.viewports[..count]));
@@ -1050,6 +1317,7 @@ mod debug_switch_tests {
             }
         );
         assert!(!DebugSwitches::parse("bayer,dither,BayerDither").bayer_dither);
+        assert!(DebugSwitches::parse("nostate,pixelstage").pixel_stage && !bayer.pixel_stage);
         // The retired A/B words change nothing.
         let retired = DebugSwitches::parse("r2dither,nostaged");
         assert!(!retired.bayer_dither);

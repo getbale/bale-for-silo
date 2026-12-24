@@ -1,8 +1,8 @@
 //! Panic-contained ABI 1. A failure never publishes a partially constructed handle.
 use super::types::{
     BALE_TONEMAP_INPUT_NV12, BALE_TONEMAP_OUTPUT_DOWNSCALE, BALE_TONEMAP_OUTPUT_NV12,
-    BALE_TONEMAP_OUTPUT_NV12_DITHERED, BALE_TONEMAP_OUTPUT_P010, BALE_TONEMAP_SDR709,
-    TONEMAP_ABI_VERSION,
+    BALE_TONEMAP_OUTPUT_NV12_DITHERED, BALE_TONEMAP_OUTPUT_P010, BALE_TONEMAP_OUTPUT_UAV,
+    BALE_TONEMAP_SDR709, TONEMAP_ABI_VERSION,
 };
 #[cfg(windows)]
 use super::{
@@ -35,7 +35,8 @@ pub extern "C" fn bale_tonemap_abi_version() -> u32 {
 /// NV12_DITHERED: NV12 output is ordered-dithered to 8 bits (rav1g's R2 threshold since 2026-11-26,
 /// the codes rav1g's display pass writes; debug `bayerdither`: static 8x8 Bayer), so a caller may ask
 /// for 8-bit stage output on an 8-bit display without banding (Bale's `bale_tonemap_output_depth`).
-/// Bit 64 is retired (2026-11-24) and never set: decoder arrays are always copied first.
+/// Bit 64 is retired (2026-11-24) and never set: decoder arrays are always copied first. OUTPUT_UAV: an
+/// output that also has D3D11_BIND_UNORDERED_ACCESS is drawn faster where the compute pass takes it.
 #[unsafe(no_mangle)]
 pub extern "C" fn bale_tonemap_output_formats() -> u32 {
     BALE_TONEMAP_OUTPUT_NV12
@@ -44,6 +45,7 @@ pub extern "C" fn bale_tonemap_output_formats() -> u32 {
         | BALE_TONEMAP_INPUT_NV12
         | BALE_TONEMAP_SDR709
         | BALE_TONEMAP_OUTPUT_NV12_DITHERED
+        | BALE_TONEMAP_OUTPUT_UAV
 }
 
 /// Create on the decoder thread, with caller-held D3D multithread protection. The handle retains the
@@ -93,9 +95,9 @@ pub unsafe extern "C" fn bale_tonemap_create(
 /// Queue HDR P010 -> SDR NV12 work, restoring the context's pipeline state. No flush (a measured
 /// apply of a stage-timing build with timing on requests two submissions; it never waits for the GPU).
 /// Input readiness/synchronization and post-submit device-loss detection belong to caller.
-/// The first apply per output format draws a tiny pattern first, waits for it and compares it with the
-/// CPU's result: BALE_TONEMAP_E_SELFTEST says this GPU can't be trusted with the picture (the output is
-/// untouched).
+/// The first apply per output format and pass draws a tiny pattern first, waits for it and compares it with
+/// the CPU's result: BALE_TONEMAP_E_SELFTEST says this GPU can't be trusted with the picture (the output is
+/// untouched). A compute pass that fails is replaced by the pixel passes for the rest of the stage.
 /// # Safety
 /// handle is live/exclusive; other non-null pointers are live COM interfaces or a readable
 /// frame record. Resources must be unmapped, same-device, and exclusively available until
@@ -261,7 +263,7 @@ mod tests {
     #[test]
     fn version_and_panic_boundary() {
         assert_eq!(bale_tonemap_abi_version(), 1);
-        assert_eq!(bale_tonemap_output_formats(), 63);
+        assert_eq!(bale_tonemap_output_formats(), 191);
         assert_eq!(boundary(|| panic!("boundary test")), E_UNEXPECTED);
     }
 }

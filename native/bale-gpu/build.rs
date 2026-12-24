@@ -6,8 +6,10 @@ use std::process::Command;
 /// (output name, source name, profile, preprocessor defines). The tone map's luma pass is built for a
 /// downscale (area average) and with `BALE_ONE_TO_ONE` for an output as large as the source; both passes
 /// are built again with `BALE_DITHER_R2` for rav1g's NV12 threshold (the stage's default since
-/// 2026-11-26; the builds without it are the static Bayer ones of debug `bayerdither`).
-const SHADERS: [(&str, &str, &str, &[&str]); 12] = [
+/// 2026-11-26; the builds without it are the static Bayer ones of debug `bayerdither`). The compute pass is
+/// built per source transfer (`BALE_MODE`, cpu::MODE_*) and size: an output as large as the source, or with
+/// `BALE_HALF` half as large.
+const SHADERS: [(&str, &str, &str, &[&str]); 18] = [
     ("fullscreen_vs", "fullscreen_vs", "vs_5_0", &[]),
     ("tonemap_luma_ps", "tonemap_luma_ps", "ps_5_0", &[]),
     (
@@ -34,6 +36,42 @@ const SHADERS: [(&str, &str, &str, &[&str]); 12] = [
         "tonemap_chroma_ps",
         "ps_5_0",
         &["BALE_DITHER_R2=1"],
+    ),
+    (
+        "tonemap_blocks_one_pq_cs",
+        "tonemap_blocks_cs",
+        "cs_5_0",
+        &["BALE_MODE=0"],
+    ),
+    (
+        "tonemap_blocks_one_sdr_cs",
+        "tonemap_blocks_cs",
+        "cs_5_0",
+        &["BALE_MODE=1"],
+    ),
+    (
+        "tonemap_blocks_one_hlg_cs",
+        "tonemap_blocks_cs",
+        "cs_5_0",
+        &["BALE_MODE=2"],
+    ),
+    (
+        "tonemap_blocks_half_pq_cs",
+        "tonemap_blocks_cs",
+        "cs_5_0",
+        &["BALE_MODE=0", "BALE_HALF=1"],
+    ),
+    (
+        "tonemap_blocks_half_sdr_cs",
+        "tonemap_blocks_cs",
+        "cs_5_0",
+        &["BALE_MODE=1", "BALE_HALF=1"],
+    ),
+    (
+        "tonemap_blocks_half_hlg_cs",
+        "tonemap_blocks_cs",
+        "cs_5_0",
+        &["BALE_MODE=2", "BALE_HALF=1"],
     ),
     ("grain_luma_ps", "grain_luma_ps", "ps_5_0", &[]),
     ("grain_chroma_ps", "grain_chroma_ps", "ps_5_0", &[]),

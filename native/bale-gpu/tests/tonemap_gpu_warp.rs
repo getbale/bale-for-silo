@@ -181,6 +181,17 @@ impl Handle {
         }
     }
 }
+impl Handle {
+    /// The pass that drew the last picture.
+    fn drew(&self) -> Pass {
+        // SAFETY: the test owns the live handle; no apply is in flight.
+        if unsafe { (*self.0).drew_with_compute() } {
+            Pass::Compute
+        } else {
+            Pass::Pixel
+        }
+    }
+}
 impl Drop for Handle {
     fn drop(&mut self) {
         // SAFETY: `self.0` came from bale_tonemap_create (or is null, which destroy ignores), and Handle is dropped
@@ -214,9 +225,6 @@ fn desc(width: u32, height: u32, format: DXGI_FORMAT, bind: u32) -> D3D11_TEXTUR
         ..Default::default()
     }
 }
-fn output_desc(c: &BaleToneMapConfig) -> D3D11_TEXTURE2D_DESC {
-    output_desc_as(c, DXGI_FORMAT_NV12)
-}
 fn output_desc_as(c: &BaleToneMapConfig, format: DXGI_FORMAT) -> D3D11_TEXTURE2D_DESC {
     desc(
         c.width,
@@ -224,6 +232,153 @@ fn output_desc_as(c: &BaleToneMapConfig, format: DXGI_FORMAT) -> D3D11_TEXTURE2D
         format,
         (D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE).0 as u32,
     )
+}
+
+/// How the stage draws: with its two pixel passes, or with the compute pass where the output takes unordered
+/// writes and the picture allows it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Pass {
+    Pixel,
+    Compute,
+}
+/// Every output a caller may hand over: today's, and one with the bind that offers the compute pass.
+const OFFERS: [Pass; 2] = [Pass::Pixel, Pass::Compute];
+
+/// An output that offers `pass`.
+fn output_offering(c: &BaleToneMapConfig, format: DXGI_FORMAT, pass: Pass) -> D3D11_TEXTURE2D_DESC {
+    let mut d = output_desc_as(c, format);
+    if pass == Pass::Compute {
+        d.BindFlags |= D3D11_BIND_UNORDERED_ACCESS.0 as u32;
+    }
+    d
+}
+
+/// The pass that must draw when the output offers `offer`: the compute pass takes the default math, BT.2390
+/// (or SDR, which has no curve) without desaturation, at exactly 1:1 and 2:1.
+fn pass_for(
+    offer: Pass,
+    c: &BaleToneMapConfig,
+    f: &BaleToneMapFrameInfo,
+    options: cpu::Options,
+) -> Pass {
+    let (sw, sh) = c.source_size();
+    let exact = [1, 2]
+        .iter()
+        .any(|n| (sw, sh) == (n * c.width, n * c.height));
+    let math = (options.method, options.bilinear_chroma, options.dither);
+    let default_math = (cpu::Method::Linear, false, cpu::Dither::R2);
+    let curve = cpu::mode(f.transfer) == cpu::MODE_SDR || c.curve == 1;
+    if offer == Pass::Compute && exact && curve && c.desat == 0.0 && math == default_math {
+        Pass::Compute
+    } else {
+        Pass::Pixel
+    }
+}
+
+/// How close a picture must come to the CPU reference: NV12 luma at most one code apart and chroma two, P010 four
+/// (a quarter of an 8-bit code each), and in all fewer than one in a hundred codes one apart and fewer than one in
+/// ten thousand more.
+/// (Where a colour outside BT.709 nearly cancels to zero in one channel, the display's curve enlarges the last
+/// bits, and in the pixel passes the intermediate's half floats. One step of a 10-bit source moves the same
+/// pixel further. In P010 it shows in the reference too, whose arithmetic is f32: on the 4K picture of noise its
+/// codes are up to four from the ones f64 gives, the compute pass's never more than one.)
+#[derive(Default)]
+struct Tally {
+    codes: usize,
+    one: usize,
+    more: usize,
+}
+impl Tally {
+    fn add(
+        &mut self,
+        case: &str,
+        ((w, h), format): ((u32, u32), DXGI_FORMAT),
+        actual: &[u16],
+        expected: &[u16],
+    ) {
+        assert_eq!(actual.len(), expected.len(), "{case}");
+        let luma_codes = (w * h) as usize;
+        for (i, (&a, &b)) in actual.iter().zip(expected).enumerate() {
+            let apart = a.abs_diff(b);
+            let most = match (format, i < luma_codes) {
+                (DXGI_FORMAT_P010, _) => 4,
+                (_, true) => 1,
+                (_, false) => 2,
+            };
+            assert!(
+                apart <= most,
+                "{case} {}: GPU {a}, CPU {b}",
+                nv12_position(i, w as usize, h as usize)
+            );
+            self.one += usize::from(apart == 1);
+            self.more += usize::from(apart > 1);
+        }
+        self.codes += actual.len();
+    }
+    fn check(&self, what: &str) {
+        let Self { codes, one, more } = self;
+        println!("{what}: {one} of {codes} codes one apart, {more} more");
+        assert!(
+            one * 100 < *codes && more * 10_000 < *codes,
+            "{what}: {one} of {codes} codes one apart, {more} more"
+        );
+    }
+}
+
+impl Warp {
+    /// The codes of an NV12 or P010 output.
+    fn codes(&self, output: &ID3D11Texture2D, format: DXGI_FORMAT) -> Vec<u16> {
+        if format == DXGI_FORMAT_P010 {
+            self.readback_p010(output)
+        } else {
+            self.readback(output).into_iter().map(u16::from).collect()
+        }
+    }
+    /// A shader-readable source of `pattern`'s P010 words, as P010 or (`eight_bit`) as NV12 from their high
+    /// bytes, and the words the CPU reference reads for it (an NV12 code b is the 10-bit code b << 2).
+    fn source(
+        &self,
+        (w, h): (u32, u32),
+        pattern: &[u16],
+        eight_bit: bool,
+    ) -> (ID3D11Texture2D, Vec<u16>) {
+        let bind = D3D11_BIND_SHADER_RESOURCE.0 as u32;
+        if eight_bit {
+            let bytes: Vec<u8> = pattern.iter().map(|word| (word >> 8) as u8).collect();
+            let words = pattern.iter().map(|word| word & 0xff00).collect();
+            let texture = self.texture8(&desc(w, h, DXGI_FORMAT_NV12, bind), &bytes);
+            (texture, words)
+        } else {
+            let texture = self.texture(&desc(w, h, DXGI_FORMAT_P010, bind), Some(pattern));
+            (texture, pattern.to_vec())
+        }
+    }
+}
+/// The CPU reference's codes for an NV12 or P010 output.
+fn reference_codes(
+    c: &BaleToneMapConfig,
+    f: &BaleToneMapFrameInfo,
+    words: &[u16],
+    (w, h): (u32, u32),
+    options: cpu::Options,
+    format: DXGI_FORMAT,
+) -> Vec<u16> {
+    if format == DXGI_FORMAT_P010 {
+        cpu::reference_p010_with(c, f, words, w, h, options).unwrap()
+    } else {
+        let codes = cpu::reference_with(c, f, words, w, h, options).unwrap();
+        codes.into_iter().map(u16::from).collect()
+    }
+}
+/// A source of the given H.273 transfer in its usual colours: BT.709 for transfer 1, else BT.2020.
+fn frame_of(transfer: u8) -> BaleToneMapFrameInfo {
+    let colours = if transfer == 1 { 1 } else { 9 };
+    BaleToneMapFrameInfo {
+        transfer,
+        primaries: colours,
+        matrix: colours,
+        ..Default::default()
+    }
 }
 
 /// NV12 output is ordered-dithered exactly like the CPU reference (at most one code apart, from
@@ -282,7 +437,8 @@ fn nv12_output_is_dithered_like_the_reference_and_p010_is_unchanged() {
             // SAFETY: the test owns the live handle; no apply is in flight.
             assert_eq!(unsafe { (*handle.0).dither() }, options.dither);
             let dither = options.dither;
-            for (f, input) in &inputs {
+            for ((f, input), offer) in inputs.iter().flat_map(|i| OFFERS.map(|o| (i, o))) {
+                let drawn = pass_for(offer, &c, f, options);
                 let source = warp.texture(
                     &desc(
                         iw,
@@ -292,8 +448,9 @@ fn nv12_output_is_dithered_like_the_reference_and_p010_is_unchanged() {
                     ),
                     Some(input.as_slice()),
                 );
-                let nv12 = warp.texture(&output_desc(&c), None);
+                let nv12 = warp.texture(&output_offering(&c, DXGI_FORMAT_NV12, offer), None);
                 assert_eq!(handle.apply(&warp, &source, 0, &nv12, f), S_OK);
+                assert_eq!(handle.drew(), drawn);
                 let actual = warp.readback(&nv12);
                 let expected = cpu::reference_with(&c, f, input, iw, ih, options).unwrap();
                 // The smooth SDR ramp only differs by a threshold flip; the PQ pattern's saturated
@@ -303,21 +460,22 @@ fn nv12_output_is_dithered_like_the_reference_and_p010_is_unchanged() {
                 for (i, (&a, &b)) in actual.iter().zip(&expected).enumerate() {
                     assert!(
                         a.abs_diff(b) <= tolerance,
-                        "NV12 {dither:?} curve={curve} transfer={} code={i}: GPU {a}, CPU {b}",
+                        "NV12 {drawn:?} {dither:?} curve={curve} transfer={} code={i}: GPU {a}, CPU {b}",
                         f.transfer
                     );
                 }
                 assert_eq!(handle.apply(&warp, &source, 0, &nv12, f), S_OK);
                 assert_eq!(warp.readback(&nv12), actual, "the dither is static");
-                let p010 = warp.texture(&output_desc_as(&c, DXGI_FORMAT_P010), None);
+                let p010 = warp.texture(&output_offering(&c, DXGI_FORMAT_P010, offer), None);
                 assert_eq!(handle.apply(&warp, &source, 0, &p010, f), S_OK);
+                assert_eq!(handle.drew(), drawn);
                 let actual10 = warp.readback_p010(&p010);
                 let expected10 = cpu::reference_p010(&c, f, input, iw, ih).unwrap();
                 assert_eq!(actual10.len(), expected10.len());
                 for (i, (&a, &b)) in actual10.iter().zip(&expected10).enumerate() {
                     assert!(
                         a.abs_diff(b) <= tolerance10,
-                        "P010 {dither:?} curve={curve} transfer={} code={i}: GPU {a}, CPU {b}",
+                        "P010 {drawn:?} {dither:?} curve={curve} transfer={} code={i}: GPU {a}, CPU {b}",
                         f.transfer
                     );
                 }
@@ -372,11 +530,11 @@ fn rav1g_round(v: f32, t: f32, lo: f32, hi: f32) -> (u8, f32) {
 }
 
 /// Whether the GPU may round code `i` of a `w` x `h` NV12 picture to the other side of a step `margin`
-/// away: chroma comes from the intermediate's half floats, which move it by up to 1/32 of a code; luma
-/// doesn't, only its own arithmetic differs (`luma`).
-fn may_differ(i: usize, w: u32, h: u32, margin: f32, luma: f32) -> bool {
-    let chroma = i >= w as usize * h as usize;
-    margin < if chroma { 1.0 / 32.0 } else { luma }
+/// away: the pixel passes' chroma comes from the intermediate's half floats, which move it by up to 1/32 of a
+/// code; luma doesn't, nor does the compute pass's chroma, only the arithmetic differs (`exact`).
+fn may_differ(i: usize, w: u32, h: u32, margin: f32, exact: f32, pass: Pass) -> bool {
+    let halves = pass == Pass::Pixel && i >= w as usize * h as usize;
+    margin < if halves { 1.0 / 32.0 } else { exact }
 }
 
 /// The NV12 codes rav1g's pass writes for the reference's encoded values: luma at its pixel, Cb at
@@ -467,23 +625,25 @@ fn r2_nv12_rounds_like_rav1g_code_for_code() {
         let handle = warp.create(&c);
         // SAFETY: the test owns the live handle; no apply is in flight.
         assert_eq!(unsafe { (*handle.0).dither() }, cpu::Dither::R2);
-        let output = warp.texture(&output_desc(&c), None);
         // (luma, Cb, Cr) 10-bit codes: luma 64 + 4n + r and chroma 512 + 4n + r have fraction r/4.
-        for (luma, cb, cr) in [
+        let colours = [
             (465, 554, 435),
             (466, 555, 433),
             (467, 553, 434),
             // Luma 15.5 and 235.5: every code clamps to 16 / 235.
             (62, 512, 512),
             (942, 512, 512),
-        ] {
+        ];
+        for ((luma, cb, cr), pass) in colours.iter().flat_map(|&c| OFFERS.map(|o| (c, o))) {
+            let output = warp.texture(&output_offering(&c, DXGI_FORMAT_NV12, pass), None);
             let input = uniform_p010(w, h, luma, cb, cr);
             let source = warp.texture(&desc(w, h, DXGI_FORMAT_P010, srv), Some(&input));
             assert_eq!(handle.apply(&warp, &source, 0, &output, &sdr), S_OK);
+            assert_eq!(handle.drew(), pass);
             let actual = warp.readback(&output);
             let encoded = cpu::reference_encoded(&c, &sdr, &input, w, h, r2).unwrap();
             let (model, margins) = rav1g_nv12(&encoded);
-            let case = format!("{w}x{h} uniform ({luma}, {cb}, {cr})");
+            let case = format!("{pass:?} {w}x{h} uniform ({luma}, {cb}, {cr})");
             // The premise of an exact comparison: no value within 1/1024 of a step on the CPU.
             if let Some(i) = margins.iter().position(|&m| m < 1.0 / 1024.0) {
                 panic!(
@@ -500,7 +660,7 @@ fn r2_nv12_rounds_like_rav1g_code_for_code() {
             let mut differing = 0;
             for (i, ((&a, &b), &m)) in actual.iter().zip(&model).zip(&margins).enumerate() {
                 assert!(
-                    a == b || a.abs_diff(b) == 1 && may_differ(i, w, h, m, 0.0),
+                    a == b || a.abs_diff(b) == 1 && may_differ(i, w, h, m, 0.0, pass),
                     "{case} {} (margin {m}): GPU {a}, model {b}",
                     nv12_position(i, w as usize, h as usize)
                 );
@@ -514,10 +674,11 @@ fn r2_nv12_rounds_like_rav1g_code_for_code() {
     }
     // Downscaled smooth SDR ramps: area averages in linear light have any fraction, so the comparison
     // reaches every threshold level.
-    for (sw, sh, w, h) in [
-        (512u32, 32u32, 256u32, 16u32),
-        (384, 24, 256, 16),
-        (600, 40, 250, 16),
+    for (sw, sh, w, h, pass) in [
+        (512u32, 32u32, 256u32, 16u32, Pass::Pixel),
+        (512, 32, 256, 16, Pass::Compute),
+        (384, 24, 256, 16, Pass::Pixel),
+        (600, 40, 250, 16, Pass::Pixel),
     ] {
         let c = BaleToneMapConfig {
             width: w,
@@ -531,14 +692,15 @@ fn r2_nv12_rounds_like_rav1g_code_for_code() {
         let (model, margins) = rav1g_nv12(&encoded);
         assert_eq!(cpu::reference(&c, &sdr, &input, sw, sh).unwrap(), model);
         let handle = warp.create(&c);
-        let output = warp.texture(&output_desc(&c), None);
+        let output = warp.texture(&output_offering(&c, DXGI_FORMAT_NV12, pass), None);
         assert_eq!(handle.apply(&warp, &source, 0, &output, &sdr), S_OK);
+        assert_eq!(handle.drew(), pass);
         let actual = warp.readback(&output);
-        let case = format!("{sw}x{sh}->{w}x{h} ramp");
+        let case = format!("{pass:?} {sw}x{sh}->{w}x{h} ramp");
         let (mut exact, mut near, mut near_differing) = (0usize, 0usize, 0usize);
         for (i, ((&a, &b), &m)) in actual.iter().zip(&model).zip(&margins).enumerate() {
             let at = || nv12_position(i, w as usize, h as usize);
-            if !may_differ(i, w, h, m, 1.0 / 256.0) {
+            if !may_differ(i, w, h, m, 1.0 / 256.0, pass) {
                 assert_eq!(a, b, "{case} {} (margin {m}): GPU {a}, model {b}", at());
                 exact += 1;
             } else {
@@ -700,8 +862,11 @@ fn pq_to_nv12_matches_reference_for_both_curves_ranges_matrices_and_input_paths(
                         let pattern =
                             cpu::test_pattern(width, height, matrix == 9, full_range == 1);
                         let expected = cpu::reference(&c, &f, &pattern, width, height).unwrap();
-                        let output = warp.texture(&output_desc(&c), None);
-                        for bind in [0, D3D11_BIND_SHADER_RESOURCE.0 as u32] {
+                        let binds = [0, D3D11_BIND_SHADER_RESOURCE.0 as u32];
+                        for (offer, bind) in OFFERS.into_iter().flat_map(|o| binds.map(|b| (o, b)))
+                        {
+                            let output =
+                                warp.texture(&output_offering(&c, DXGI_FORMAT_NV12, offer), None);
                             let source = warp.texture(
                                 &desc(width, height, DXGI_FORMAT_P010, bind),
                                 Some(&pattern),
@@ -711,11 +876,15 @@ fn pq_to_nv12_matches_reference_for_both_curves_ranges_matrices_and_input_paths(
                             // copy every decoder array takes (with or without an SRV bind); the SRV
                             // bind takes the in-place path of other shader-readable sources.
                             assert_eq!(handle.apply(&warp, &source, 0, &output, &f), S_OK);
+                            assert_eq!(
+                                handle.drew(),
+                                pass_for(offer, &c, &f, cpu::Options::default())
+                            );
                             let actual = warp.readback(&output);
                             for (i, (&a, &b)) in actual.iter().zip(&expected).enumerate() {
                                 assert!(
                                     a.abs_diff(b) <= 3,
-                                    "curve={curve} desat={desat} transfer={transfer} matrix={matrix} full={full_range} bind={bind} code={i}: GPU {a}, CPU {b}"
+                                    "{offer:?} curve={curve} desat={desat} transfer={transfer} matrix={matrix} full={full_range} bind={bind} code={i}: GPU {a}, CPU {b}"
                                 );
                             }
                         }
@@ -749,7 +918,6 @@ fn area_downscale_matches_reference_at_two_to_one_and_uneven_ratios() {
                 ),
                 Some(&pattern),
             );
-            let output = warp.texture(&output_desc(&c), None);
             // Current math at every input chroma location, the legacy math (`gammachroma`) and the
             // bilinear input chroma (`bilinearchroma`).
             let (linear, legacy) = (
@@ -760,7 +928,7 @@ fn area_downscale_matches_reference_at_two_to_one_and_uneven_ratios() {
                 bilinear_chroma: true,
                 ..options
             };
-            for (options, chroma_location) in [
+            let cases = [
                 (linear, 0),
                 (linear, 2),
                 (linear, 3),
@@ -770,7 +938,11 @@ fn area_downscale_matches_reference_at_two_to_one_and_uneven_ratios() {
                 (bilinear(linear), 0),
                 (bilinear(linear), 3),
                 (bilinear(legacy), 3),
-            ] {
+            ];
+            for ((options, chroma_location), offer) in
+                cases.into_iter().flat_map(|c| OFFERS.map(|o| (c, o)))
+            {
+                let output = warp.texture(&output_offering(&c, DXGI_FORMAT_NV12, offer), None);
                 let f = BaleToneMapFrameInfo {
                     transfer: 16,
                     primaries: 9,
@@ -782,12 +954,13 @@ fn area_downscale_matches_reference_at_two_to_one_and_uneven_ratios() {
                 unsafe { (*handle.0).set_options(options) }.unwrap();
                 let expected = cpu::reference_with(&c, &f, &pattern, 28, 14, options).unwrap();
                 assert_eq!(handle.apply(&warp, &source, 0, &output, &f), S_OK);
+                assert_eq!(handle.drew(), pass_for(offer, &c, &f, options));
                 let actual = warp.readback(&output);
                 assert_eq!(actual.len(), expected.len());
                 for (i, (&a, &b)) in actual.iter().zip(&expected).enumerate() {
                     assert!(
                         a.abs_diff(b) <= 3,
-                        "curve={curve} {width}x{height} {options:?} location={chroma_location} code={i}: GPU {a}, CPU {b}"
+                        "{offer:?} curve={curve} {width}x{height} {options:?} location={chroma_location} code={i}: GPU {a}, CPU {b}"
                     );
                 }
             }
@@ -831,15 +1004,21 @@ fn nv12_bt709_sdr_scale_only_downscale_matches_reference() {
             ),
             &bytes,
         );
-        let output = warp.texture(&output_desc(&c), None);
-        assert_eq!(handle.apply(&warp, &source, 0, &output, &f), S_OK);
-        let actual = warp.readback(&output);
-        assert_eq!(actual.len(), expected.len());
-        for (i, (&a, &b)) in actual.iter().zip(&expected).enumerate() {
-            assert!(
-                a.abs_diff(b) <= 3,
-                "{width}x{height} code={i}: GPU {a}, CPU {b}"
+        for offer in OFFERS {
+            let output = warp.texture(&output_offering(&c, DXGI_FORMAT_NV12, offer), None);
+            assert_eq!(handle.apply(&warp, &source, 0, &output, &f), S_OK);
+            assert_eq!(
+                handle.drew(),
+                pass_for(offer, &c, &f, cpu::Options::default())
             );
+            let actual = warp.readback(&output);
+            assert_eq!(actual.len(), expected.len());
+            for (i, (&a, &b)) in actual.iter().zip(&expected).enumerate() {
+                assert!(
+                    a.abs_diff(b) <= 3,
+                    "{offer:?} {width}x{height} code={i}: GPU {a}, CPU {b}"
+                );
+            }
         }
     }
 }
@@ -999,10 +1178,7 @@ fn noise_pattern(width: u32, height: u32) -> Vec<u16> {
 /// Wide pictures of noise at every source-to-output ratio the app uses: a pixel that takes in a sliver
 /// of its neighbour shows here and nowhere else. At 1:1 the stage did that until 2026-12-23 on the
 /// console: the footprint's bounds came from a division the GPU doesn't round exactly for x/x. The debug
-/// options run the same passes.
-/// Chroma mixes half floats (11 bits). Where a colour outside BT.709 nearly cancels to zero in one channel,
-/// the display's curve enlarges that rounding, to two codes in about one of a million. One step of the
-/// 10-bit source moves the same pixel further.
+/// options run the same passes. How close: [`Tally`].
 #[test]
 fn wide_noise_matches_the_reference_at_every_ratio() {
     let warp = Warp::new();
@@ -1035,61 +1211,45 @@ fn wide_noise_matches_the_reference_at_every_ratio() {
             ),
             Some(&pattern),
         );
-        let output = warp.texture(&output_desc(&c), None);
-        for (transfer, options) in [
+        let cases = [
             (pq, cpu::Options::default()),
             (pq, cpu::Options::from(cpu::Method::Legacy)),
             (hlg, cpu::Options::default()),
             (sdr, cpu::Options::default()),
-        ] {
-            let matrix = if transfer == sdr { 1 } else { 9 };
-            let f = BaleToneMapFrameInfo {
-                transfer,
-                primaries: matrix,
-                matrix,
-                ..Default::default()
-            };
+        ];
+        for ((transfer, options), offer) in cases.into_iter().flat_map(|c| OFFERS.map(|o| (c, o))) {
+            let f = frame_of(transfer);
+            let drawn = pass_for(offer, &c, &f, options);
+            if drawn != offer {
+                continue;
+            }
+            let output = warp.texture(&output_offering(&c, DXGI_FORMAT_NV12, offer), None);
             // SAFETY: test: the Handle owns a live stage from bale_tonemap_create, no apply is in flight, and the
             // reference ends with the call.
             unsafe { (*handle.0).set_options(options) }.unwrap();
             assert_eq!(handle.apply(&warp, &source, 0, &output, &f), S_OK);
-            let actual = warp.readback(&output);
-            let expected = cpu::reference_with(&c, &f, &pattern, sw, sh, options).unwrap();
+            assert_eq!(handle.drew(), drawn);
+            let format = DXGI_FORMAT_NV12;
+            let actual = warp.codes(&output, format);
+            let expected = reference_codes(&c, &f, &pattern, (sw, sh), options, format);
             let case = format!(
-                "{sw}x{sh}->{w}x{h} transfer {transfer} {:?}",
+                "wide noise: {drawn:?} {sw}x{sh}->{w}x{h} transfer {transfer} {:?}",
                 options.method
             );
-            let luma_codes = (w * h) as usize;
-            let (mut one, mut two) = (0, 0);
-            for (i, (&a, &b)) in actual.iter().zip(&expected).enumerate() {
-                let apart = a.abs_diff(b);
-                assert!(
-                    apart <= if i < luma_codes { 1 } else { 2 },
-                    "{case} {}: GPU {a}, CPU {b}",
-                    nv12_position(i, w as usize, h as usize)
-                );
-                one += usize::from(apart == 1);
-                two += usize::from(apart == 2);
-            }
-            println!(
-                "wide noise: {case}: {one} of {} codes one apart, {two} two apart",
-                actual.len()
-            );
-            assert!(
-                one * 100 < actual.len() && two * 10_000 < actual.len(),
-                "{case}: {one} of {} codes one apart, {two} two apart",
-                actual.len()
-            );
+            let mut tally = Tally::default();
+            tally.add(&case, ((w, h), format), &actual, &expected);
+            tally.check(&case);
         }
     }
 }
 
-/// The self-test belongs to the first picture of an output format: a refused picture draws nothing,
+/// The self-test belongs to the first picture of an output format and path: a refused picture draws nothing,
 /// the first accepted one of each format tests the path it takes, later ones only draw themselves.
 #[test]
 fn the_self_test_runs_once_per_output_format_and_not_for_a_refused_picture() {
     let warp = Warp::new();
-    for reserved in [[0; 4], [32, 16, 0, 0]] {
+    let sizes = [[0; 4], [32, 16, 0, 0]];
+    for (reserved, pass) in sizes.into_iter().flat_map(|r| OFFERS.map(|o| (r, o))) {
         let c = BaleToneMapConfig {
             width: 16,
             height: 8,
@@ -1115,8 +1275,8 @@ fn the_self_test_runs_once_per_output_format_and_not_for_a_refused_picture() {
         // SAFETY: test: the Handle owns a live stage from bale_tonemap_create, no apply is in flight, and the reference
         // ends with the call.
         let uploads = || unsafe { (*handle.0).constant_uploads() };
-        let nv12 = warp.texture(&output_desc(&c), None);
-        let p010 = warp.texture(&output_desc_as(&c, DXGI_FORMAT_P010), None);
+        let nv12 = warp.texture(&output_offering(&c, DXGI_FORMAT_NV12, pass), None);
+        let p010 = warp.texture(&output_offering(&c, DXGI_FORMAT_P010, pass), None);
         let bad = BaleToneMapFrameInfo { transfer: 17, ..f };
         assert_eq!(handle.apply(&warp, &source, 0, &nv12, &bad), E_INVALIDARG);
         assert_eq!(handle.apply(&warp, &source, 1, &nv12, &f), E_INVALIDARG);
@@ -1130,6 +1290,24 @@ fn the_self_test_runs_once_per_output_format_and_not_for_a_refused_picture() {
         assert_eq!(uploads(), 6);
         assert_eq!(handle.apply(&warp, &source, 0, &nv12, &f), S_OK);
         assert_eq!(uploads(), 7, "back to NV12: its constants, no second test");
+        assert_eq!(handle.drew(), pass);
+        // SAFETY: test: the Handle owns a live stage, no apply is in flight.
+        let intermediate = unsafe { (*handle.0).has_intermediate() };
+        assert_eq!(
+            intermediate,
+            pass == Pass::Pixel,
+            "only the pixel passes need the intermediate"
+        );
+        // The other path is another test: two patterns, then the picture's constants.
+        let other = match pass {
+            Pass::Pixel => Pass::Compute,
+            Pass::Compute => Pass::Pixel,
+        };
+        let output = warp.texture(&output_offering(&c, DXGI_FORMAT_NV12, other), None);
+        assert_eq!(handle.apply(&warp, &source, 0, &output, &f), S_OK);
+        assert_eq!((handle.drew(), uploads()), (other, 10));
+        assert_eq!(handle.apply(&warp, &source, 0, &output, &f), S_OK);
+        assert_eq!(uploads(), 10);
     }
 }
 
@@ -1140,6 +1318,13 @@ fn the_self_test_runs_once_per_output_format_and_not_for_a_refused_picture() {
 #[cfg(feature = "debug-probes")]
 #[test]
 fn pq_peak_follows_the_stream_metadata_and_constants_upload_only_on_change() {
+    for pass in OFFERS {
+        peak_follows_the_metadata(pass);
+    }
+}
+
+#[cfg(feature = "debug-probes")]
+fn peak_follows_the_metadata(pass: Pass) {
     let warp = Warp::new();
     let c = BaleToneMapConfig {
         width: 16,
@@ -1152,7 +1337,7 @@ fn pq_peak_follows_the_stream_metadata_and_constants_upload_only_on_change() {
         &desc(16, 8, DXGI_FORMAT_P010, D3D11_BIND_SHADER_RESOURCE.0 as u32),
         Some(&pattern),
     );
-    let output = warp.texture(&output_desc_as(&c, DXGI_FORMAT_P010), None);
+    let output = warp.texture(&output_offering(&c, DXGI_FORMAT_P010, pass), None);
     let pq = BaleToneMapFrameInfo {
         transfer: 16,
         primaries: 9,
@@ -1181,6 +1366,7 @@ fn pq_peak_follows_the_stream_metadata_and_constants_upload_only_on_change() {
     let uploads = || unsafe { (*handle.0).constant_uploads() };
     let render = |f: &BaleToneMapFrameInfo| {
         assert_eq!(handle.apply(&warp, &source, 0, &output, f), S_OK);
+        assert_eq!(handle.drew(), pass);
         warp.readback_p010(&output)
     };
     let matches = |actual: &[u16], expected: &[u16], what: &str| {
@@ -1248,7 +1434,7 @@ fn pq_peak_follows_the_stream_metadata_and_constants_upload_only_on_change() {
     }
     // NV12 output takes the same peak.
     let bright = meta(4000, 4000.0);
-    let nv12 = warp.texture(&output_desc(&c), None);
+    let nv12 = warp.texture(&output_offering(&c, DXGI_FORMAT_NV12, pass), None);
     assert_eq!(handle.apply(&warp, &source, 0, &nv12, &bright), S_OK);
     let expected = cpu::reference(&c, &bright, &pattern, 16, 8).unwrap();
     for (i, (&a, &b)) in warp.readback(&nv12).iter().zip(&expected).enumerate() {
@@ -1286,6 +1472,12 @@ fn pq_peak_follows_the_stream_metadata_and_constants_upload_only_on_change() {
 
 #[test]
 fn invalid_arguments_leave_output_and_context_state_unchanged() {
+    for pass in OFFERS {
+        invalid_arguments_change_nothing(pass);
+    }
+}
+
+fn invalid_arguments_change_nothing(pass: Pass) {
     let warp = Warp::new();
     let c = config(1);
     let handle = warp.create(&c);
@@ -1299,7 +1491,7 @@ fn invalid_arguments_leave_output_and_context_state_unchanged() {
         &desc(16, 8, DXGI_FORMAT_P010, 0),
         Some(&cpu::test_pattern(16, 8, true, false)),
     );
-    let output = warp.texture(&output_desc(&c), None);
+    let output = warp.texture(&output_offering(&c, DXGI_FORMAT_NV12, pass), None);
     let viewport = D3D11_VIEWPORT {
         TopLeftX: 3.0,
         TopLeftY: 4.0,
@@ -1311,6 +1503,7 @@ fn invalid_arguments_leave_output_and_context_state_unchanged() {
     // SAFETY: test: the WARP context is owned by `warp`; the viewport slice is a local.
     unsafe { warp.context.RSSetViewports(Some(&[viewport])) };
     assert_eq!(handle.apply(&warp, &input, 0, &output, &f), S_OK);
+    assert_eq!(handle.drew(), pass);
     let before = warp.readback(&output);
     for bad in [
         BaleToneMapFrameInfo { transfer: 17, ..f },
@@ -1331,7 +1524,7 @@ fn invalid_arguments_leave_output_and_context_state_unchanged() {
     };
     assert_eq!(actual[0], viewport);
     let foreign = Warp::new();
-    let foreign_output = foreign.texture(&output_desc(&c), None);
+    let foreign_output = foreign.texture(&output_offering(&c, DXGI_FORMAT_NV12, pass), None);
     assert_eq!(
         handle.apply(&warp, &input, 0, &foreign_output, &f),
         E_INVALIDARG
@@ -1355,6 +1548,321 @@ fn invalid_arguments_leave_output_and_context_state_unchanged() {
     assert!(ptr.is_null());
     // SAFETY: test: destroy accepts null and does nothing.
     unsafe { bale_tonemap_destroy(ptr::null_mut()) };
+}
+
+/// The compute pass draws every size it takes like the reference, whatever its 64x64 groups leave over: from
+/// 2x2 up, one and two quads past a group's edge, from a texture as large as the picture and from a larger one
+/// whose samples outside the picture must not show; every transfer, both input and output depths, at 1:1 and
+/// 2:1. How close: [`Tally`], over all of them.
+#[test]
+fn compute_matches_the_reference_at_every_size() {
+    let warp = Warp::new();
+    let options = cpu::Options::default();
+    let sizes = [
+        (2, 2),
+        (4, 2),
+        (2, 6),
+        (10, 8),
+        (62, 66),
+        (64, 64),
+        (66, 34),
+        (128, 10),
+        (130, 126),
+        (194, 68),
+    ];
+    let mut tally = Tally::default();
+    for ((w, h), n) in sizes.into_iter().flat_map(|s| [(s, 1), (s, 2)]) {
+        let c = BaleToneMapConfig {
+            width: w,
+            height: h,
+            reserved: if n == 1 { [0; 4] } else { [n * w, n * h, 0, 0] },
+            ..config(1)
+        };
+        let handle = warp.create(&c);
+        for (padding, eight_bit) in [((0, 0), false), ((6, 10), false), ((0, 0), true)] {
+            let texture = (n * w + padding.0, n * h + padding.1);
+            let pattern = noise_pattern(texture.0, texture.1);
+            let (source, words) = warp.source(texture, &pattern, eight_bit);
+            for (transfer, format) in [16, 18, 14, 1]
+                .into_iter()
+                .flat_map(|t| [(t, DXGI_FORMAT_NV12), (t, DXGI_FORMAT_P010)])
+            {
+                let f = frame_of(transfer);
+                let output = warp.texture(&output_offering(&c, format, Pass::Compute), None);
+                assert_eq!(handle.apply(&warp, &source, 0, &output, &f), S_OK);
+                assert_eq!(handle.drew(), Pass::Compute);
+                let actual = warp.codes(&output, format);
+                let expected = reference_codes(&c, &f, &words, texture, options, format);
+                let case = format!(
+                    "{texture:?} {n}:1 to {w}x{h}, transfer {transfer}, 8 bits in {eight_bit}, out {format:?}"
+                );
+                tally.add(&case, ((w, h), format), &actual, &expected);
+            }
+        }
+        // SAFETY: test: the Handle owns a live stage, no apply is in flight.
+        assert!(!unsafe { (*handle.0).has_intermediate() });
+    }
+    tally.check("compute sizes");
+}
+
+/// Every siting the stream can name (AVChromaLocation 0 to 6, and one it can't), full and limited range, at both
+/// sizes and from both input depths, and BT.709 PQ, whose colours need no gamut conversion.
+#[test]
+fn compute_matches_the_reference_at_every_siting_and_range() {
+    let warp = Warp::new();
+    let options = cpu::Options::default();
+    let (w, h) = (130, 34);
+    for n in [1, 2] {
+        let c = BaleToneMapConfig {
+            width: w,
+            height: h,
+            reserved: [n * w, n * h, 0, 0],
+            ..config(1)
+        };
+        let handle = warp.create(&c);
+        let pattern = noise_pattern(n * w, n * h);
+        let mut tally = Tally::default();
+        for eight_bit in [false, true] {
+            let (source, words) = warp.source((n * w, n * h), &pattern, eight_bit);
+            for chroma_location in 0..8 {
+                for (transfer, colours) in [(16, 9), (16, 1), (1, 1)] {
+                    for (full_range, format) in [(0, DXGI_FORMAT_NV12), (1, DXGI_FORMAT_P010)] {
+                        let f = BaleToneMapFrameInfo {
+                            transfer,
+                            primaries: colours,
+                            matrix: colours,
+                            full_range,
+                            chroma_location,
+                            ..Default::default()
+                        };
+                        let output =
+                            warp.texture(&output_offering(&c, format, Pass::Compute), None);
+                        assert_eq!(handle.apply(&warp, &source, 0, &output, &f), S_OK);
+                        assert_eq!(handle.drew(), Pass::Compute);
+                        let actual = warp.codes(&output, format);
+                        let expected =
+                            reference_codes(&c, &f, &words, (n * w, n * h), options, format);
+                        let case = format!("{n}:1 8 bits in {eight_bit} {f:?} {format:?}");
+                        tally.add(&case, ((w, h), format), &actual, &expected);
+                    }
+                }
+            }
+        }
+        tally.check(&format!("compute sitings {n}:1"));
+    }
+}
+
+/// A whole 4K picture at both sizes: every group of the dispatch, and the columns between them.
+#[test]
+fn compute_matches_the_reference_on_a_4k_picture() {
+    let warp = Warp::new();
+    let options = cpu::Options::default();
+    let size = (3840, 2160);
+    let pattern = noise_pattern(size.0, size.1);
+    let (source, words) = warp.source(size, &pattern, false);
+    for (n, transfer, format) in [
+        (1, 16, DXGI_FORMAT_NV12),
+        (1, 16, DXGI_FORMAT_P010),
+        (2, 16, DXGI_FORMAT_P010),
+        (2, 1, DXGI_FORMAT_NV12),
+    ] {
+        let (w, h) = (size.0 / n, size.1 / n);
+        let c = BaleToneMapConfig {
+            width: w,
+            height: h,
+            reserved: [size.0, size.1, 0, 0],
+            ..config(1)
+        };
+        let handle = warp.create(&c);
+        let f = frame_of(transfer);
+        let output = warp.texture(&output_offering(&c, format, Pass::Compute), None);
+        assert_eq!(handle.apply(&warp, &source, 0, &output, &f), S_OK);
+        assert_eq!(handle.drew(), Pass::Compute);
+        let actual = warp.codes(&output, format);
+        let expected = reference_codes(&c, &f, &words, size, options, format);
+        let case = format!("compute 4K {n}:1 transfer {transfer} {format:?}");
+        let mut tally = Tally::default();
+        tally.add(&case, ((w, h), format), &actual, &expected);
+        tally.check(&case);
+    }
+}
+
+/// A compute pass that can't be prepared, or whose self-test finds another picture than the CPU's, hands the
+/// film to the pixel passes from its first picture on: the apply succeeds with exactly their output, the pass
+/// isn't tried again, and the peak report says so. Debug `pixelstage` takes the pixel passes without a failure.
+#[test]
+fn a_failing_compute_pass_falls_back_to_the_pixel_passes() {
+    let warp = Warp::new();
+    for (reserved, (sw, sh)) in [([0; 4], (16, 8)), ([32, 16, 0, 0], (32, 16))] {
+        let c = BaleToneMapConfig {
+            width: 16,
+            height: 8,
+            reserved,
+            ..config(1)
+        };
+        let f = frame_of(16);
+        let (source, _) = warp.source((sw, sh), &noise_pattern(sw, sh), false);
+        let output = |pass| warp.texture(&output_offering(&c, DXGI_FORMAT_NV12, pass), None);
+        let pixel = {
+            let output = output(Pass::Pixel);
+            let handle = warp.create(&c);
+            assert_eq!(handle.apply(&warp, &source, 0, &output, &f), S_OK);
+            warp.readback(&output)
+        };
+        let failed = |handle: &Handle| {
+            for _ in 0..2 {
+                let output = output(Pass::Compute);
+                assert_eq!(handle.apply(&warp, &source, 0, &output, &f), S_OK);
+                assert_eq!(handle.drew(), Pass::Pixel);
+                assert_eq!(warp.readback(&output), pixel);
+            }
+        };
+        for wrong in [false, true] {
+            let handle = warp.create(&c);
+            // SAFETY: test: the Handle owns a live stage, no apply is in flight.
+            unsafe { (*handle.0).break_compute(wrong) };
+            failed(&handle);
+            #[cfg(feature = "debug-probes")]
+            assert_eq!(peak_report().flags, 2, "reported once with the peak");
+        }
+        failed(&warp.create_with(&c, "pixelstage"));
+        #[cfg(feature = "debug-probes")]
+        assert_eq!(peak_report().flags, 0, "a switch is no failure");
+    }
+}
+
+/// The newest stage's peak report.
+#[cfg(feature = "debug-probes")]
+fn peak_report() -> BaleToneMapPeakInfo {
+    let mut info = BaleToneMapPeakInfo::default();
+    // SAFETY: complete writable record; tests run serially, so apply never holds the report here.
+    assert_eq!(unsafe { bale_tonemap_peak_read(&mut info) }, S_OK);
+    info
+}
+
+/// What a caller has bound to the compute stage's slots that the stage uses.
+struct ComputeBindings {
+    shader: Option<ID3D11ComputeShader>,
+    constants: [Option<ID3D11Buffer>; 1],
+    views: [Option<ID3D11ShaderResourceView>; 3],
+    outputs: [Option<ID3D11UnorderedAccessView>; 2],
+    samplers: [Option<ID3D11SamplerState>; 1],
+}
+impl ComputeBindings {
+    fn of(context: &ID3D11DeviceContext) -> Self {
+        let mut bound = Self {
+            shader: None,
+            constants: Default::default(),
+            views: Default::default(),
+            outputs: Default::default(),
+            samplers: Default::default(),
+        };
+        // SAFETY: a live context; the arrays are local and as long as the calls are told.
+        unsafe {
+            context.CSGetShader(&mut bound.shader, None, None);
+            context.CSGetConstantBuffers(0, Some(&mut bound.constants));
+            context.CSGetShaderResources(0, Some(&mut bound.views));
+            context.CSGetUnorderedAccessViews(0, Some(&mut bound.outputs));
+            context.CSGetSamplers(0, Some(&mut bound.samplers));
+        }
+        bound
+    }
+    /// The bound objects' addresses, to compare two states.
+    fn addresses(&self) -> Vec<usize> {
+        fn at<T: Interface>(objects: &[Option<T>]) -> impl Iterator<Item = usize> + '_ {
+            let address = |o: &Option<T>| o.as_ref().map_or(0, |o| o.as_raw() as usize);
+            objects.iter().map(address)
+        }
+        at(std::slice::from_ref(&self.shader))
+            .chain(at(&self.constants))
+            .chain(at(&self.views))
+            .chain(at(&self.outputs))
+            .chain(at(&self.samplers))
+            .collect()
+    }
+}
+
+/// The caller's compute stage comes back as it was, from the private state and from debug `nostate`'s saved
+/// bindings: with everything bound that the stage binds itself, and with nothing.
+#[test]
+fn the_callers_compute_bindings_survive_both_guards() {
+    let warp = Warp::new();
+    let c = config(1);
+    let f = frame_of(16);
+    let (source, _) = warp.source((16, 8), &cpu::test_pattern(16, 8, true, false), false);
+    let blob: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/tonemap_blocks_one_sdr_cs.cso"));
+    let nothing = ComputeBindings::of(&warp.context).addresses();
+    assert!(nothing.iter().all(|&address| address == 0));
+    for (words, bound) in [
+        ("", false),
+        ("", true),
+        ("nostate", false),
+        ("nostate", true),
+    ] {
+        let output = warp.texture(&output_offering(&c, DXGI_FORMAT_NV12, Pass::Compute), None);
+        let handle = warp.create_with(&c, words);
+        if bound {
+            bind_a_compute_pass(&warp, blob);
+        }
+        let before = ComputeBindings::of(&warp.context).addresses();
+        assert_eq!(before.iter().all(|&address| address != 0), bound);
+        for _ in 0..2 {
+            assert_eq!(handle.apply(&warp, &source, 0, &output, &f), S_OK);
+            assert_eq!(handle.drew(), Pass::Compute);
+            let after = ComputeBindings::of(&warp.context).addresses();
+            assert_eq!(after, before, "'{words}', bound {bound}");
+        }
+        // SAFETY: the test's own context.
+        unsafe { warp.context.ClearState() };
+    }
+}
+
+/// Fills the compute stage's slots with objects of the test's own.
+fn bind_a_compute_pass(warp: &Warp, blob: &[u8]) {
+    let (srv, uav) = (D3D11_BIND_SHADER_RESOURCE.0, D3D11_BIND_UNORDERED_ACCESS.0);
+    let texture = |bind: i32| warp.texture(&desc(8, 8, DXGI_FORMAT_R16_UINT, bind as u32), None);
+    let (mut shader, mut constants, mut sampler) = (None, None, None);
+    let (mut view, mut outputs) = (None, [None, None]);
+    // SAFETY: local descriptors and output slots on the test's device; the arrays outlive the calls.
+    unsafe {
+        let device = &warp.device;
+        device
+            .CreateComputeShader(blob, None, Some(&mut shader))
+            .unwrap();
+        let buffer = D3D11_BUFFER_DESC {
+            ByteWidth: 16,
+            BindFlags: D3D11_BIND_CONSTANT_BUFFER.0 as u32,
+            ..Default::default()
+        };
+        device
+            .CreateBuffer(&buffer, None, Some(&mut constants))
+            .unwrap();
+        let linear = D3D11_SAMPLER_DESC {
+            Filter: D3D11_FILTER_MIN_MAG_MIP_LINEAR,
+            AddressU: D3D11_TEXTURE_ADDRESS_WRAP,
+            AddressV: D3D11_TEXTURE_ADDRESS_WRAP,
+            AddressW: D3D11_TEXTURE_ADDRESS_WRAP,
+            ComparisonFunc: D3D11_COMPARISON_NEVER,
+            ..Default::default()
+        };
+        device
+            .CreateSamplerState(&linear, Some(&mut sampler))
+            .unwrap();
+        device
+            .CreateShaderResourceView(&texture(srv), None, Some(&mut view))
+            .unwrap();
+        for output in &mut outputs {
+            device
+                .CreateUnorderedAccessView(&texture(uav), None, Some(output))
+                .unwrap();
+        }
+        let context = &warp.context;
+        context.CSSetShader(shader.as_ref(), None);
+        context.CSSetConstantBuffers(0, Some(&[constants]));
+        context.CSSetSamplers(0, Some(&[sampler]));
+        context.CSSetShaderResources(0, Some(&[view.clone(), view.clone(), view]));
+        context.CSSetUnorderedAccessViews(0, 2, Some(outputs.as_ptr()), None);
+    }
 }
 
 /// Event timing reports only the total (an upper bound) and its end resolution: the pass slots
@@ -1430,7 +1938,7 @@ fn stage_events_exclude_the_self_test_and_survive_state_restore() {
         &desc(16, 8, DXGI_FORMAT_P010, 0),
         Some(&cpu::test_pattern(16, 8, true, false)),
     );
-    let output = warp.texture(&output_desc(&c), None);
+    let output = warp.texture(&output_desc_as(&c, DXGI_FORMAT_NV12), None);
     assert_eq!(bale_tonemap_debug_timing_enable(1), S_OK);
     let _disable = Disable;
     let handle = warp.create(&c);
@@ -1536,7 +2044,7 @@ fn stage_events_tear_down_with_a_measurement_in_flight() {
         &desc(16, 8, DXGI_FORMAT_P010, 0),
         Some(&cpu::test_pattern(16, 8, true, false)),
     );
-    let output = warp.texture(&output_desc(&c), None);
+    let output = warp.texture(&output_desc_as(&c, DXGI_FORMAT_NV12), None);
     let frame = BaleToneMapFrameInfo {
         transfer: 16,
         primaries: 9,

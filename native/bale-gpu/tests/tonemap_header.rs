@@ -98,6 +98,7 @@ fn c_and_cpp_header_match_rust() {
             "BALE_TONEMAP_OUTPUT_NV12_DITHERED",
             BALE_TONEMAP_OUTPUT_NV12_DITHERED,
         ),
+        ("BALE_TONEMAP_OUTPUT_UAV", BALE_TONEMAP_OUTPUT_UAV),
     ] {
         source.push_str(&format!("CHECK({name} == {value}u);\n"));
     }
