@@ -360,7 +360,7 @@ public class DetailFeedTests
             _ => feed.SetPlayedAsync("season", true),
         };
         if (answer == 204) await write;
-        else await Assert.ThrowsAnyAsync<Microsoft.Kiota.Abstractions.ApiException>(() => write);
+        else await Assert.ThrowsAnyAsync<ApiException>(() => write);
 
         foreach (var id in show) await feed.GetAsync(id);
         Assert.Equal(show.Select(id => $"/api/v2/catalog/items/{id}"),

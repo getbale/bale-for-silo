@@ -1,6 +1,5 @@
 using Bale.Core.Browse;
 using Bale.Core.Tests.Reference;
-using Microsoft.Kiota.Abstractions;
 
 namespace Bale.Core.Tests;
 

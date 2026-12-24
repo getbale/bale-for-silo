@@ -1,5 +1,4 @@
 using Bale.Core.Native;
-using Microsoft.Kiota.Abstractions;
 
 namespace Bale.Core.Browse;
 

@@ -2,7 +2,6 @@
 // tests only: DetailFeed's requests, without its cache and its line of track choices, which stay in C#.
 using Bale.Core.Api;
 using Bale.Core.Api.Models;
-using Microsoft.Kiota.Abstractions;
 
 namespace Bale.Core.Tests.Reference;
 

@@ -1,4 +1,3 @@
-using Bale.Core.Api.Models;
 using Bale.Core.Playback;
 using Bale.Core.Tests.Reference;
 
@@ -25,8 +24,8 @@ public class RustPortProblemLogDifferentialTests
     public void EveryTableEntryMatches()
     {
         foreach (var (code, title) in Titles) Same(new() { Type = Prefix + code, Title = title, Status = 400 });
-        foreach (var field in Fields) Same(new() { Errors = [new() { Location = $"body.{field}", Code = "invalid" }] });
-        foreach (var code in Codes) Same(new() { Errors = [new() { Location = "body", Code = code }] });
+        foreach (var field in Fields) Same(new() { Errors = [new($"body.{field}", "invalid")] });
+        foreach (var code in Codes) Same(new() { Errors = [new("body", code)] });
     }
 
     [Fact]
@@ -46,15 +45,13 @@ public class RustPortProblemLogDifferentialTests
                 Title = random.Next(4) switch { 0 => Pick(Odd), 1 => Pick(Titles).Value, _ => known.Value },
                 ResponseStatusCode = Pick(Statuses),
                 Status = random.Next(6) switch { 0 => null, 1 => long.MaxValue, _ => Pick(Statuses) },
-                Errors = random.Next(6) == 0 ? null : Enumerable.Range(0, random.Next(14)).Select(_ => new ProblemError
-                {
-                    Location = random.Next(6) switch
+                Errors = random.Next(6) == 0 ? null : Enumerable.Range(0, random.Next(14)).Select(_ => new ProblemError(
+                    random.Next(6) switch
                     {
                         0 => Pick(Odd), 1 => "body." + Pick(Odd), 2 => $"body.{Pick(Fields)}.x[1]", 3 => $"body.{Pick(Fields)}[0].x",
                         4 => "query." + Pick(Fields), _ => "body." + Pick(Fields.AsSpan(0, 3).ToArray()),
                     },
-                    Code = random.Next(4) == 0 ? Pick(Odd) : Pick(Codes),
-                }).ToList(),
+                    random.Next(4) == 0 ? Pick(Odd) : Pick(Codes))).ToList(),
             });
         }
     }

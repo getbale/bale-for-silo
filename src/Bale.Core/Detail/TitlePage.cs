@@ -4,7 +4,6 @@ using Bale.Core.Layout;
 using Bale.Core.Native;
 using Bale.Core.Playback;
 using Bale.Core.Settings;
-using Microsoft.Kiota.Abstractions;
 
 namespace Bale.Core.Detail;
 

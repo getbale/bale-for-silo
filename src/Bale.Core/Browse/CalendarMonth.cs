@@ -2,7 +2,6 @@ using System.Collections.Concurrent;
 using System.Text.Json;
 using Bale.Core.Native;
 using Bale.Core.Settings;
-using Microsoft.Kiota.Abstractions;
 
 namespace Bale.Core.Browse;
 

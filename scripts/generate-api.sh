@@ -93,5 +93,7 @@ dotnet kiota generate \
 
 # Kiota leaves trailing spaces on some class lines; the pre-push whitespace check refuses them.
 rg -l --null '[ \t]+$' src/Bale.Core/Api | xargs -0 -r sed -i 's/[ \t]*$//'
+# In this namespace a bare ApiException is Bale's own class (ServerErrors.cs), not the one Kiota throws.
+sed -i 's/ : ApiException, IParsable/ : global::Microsoft.Kiota.Abstractions.ApiException, IParsable/' src/Bale.Core/Api/Models/Problem.cs
 
 echo "Generated client from Silo-Server/silo-server@$SILO_REF"

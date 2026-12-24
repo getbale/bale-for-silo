@@ -1,5 +1,3 @@
-using Bale.Core.Api.Models;
-
 namespace Bale.Core.Tests.Reference;
 
 /// <summary>C# original of slice 27 (docs/rust-port.md, Playback/PlaybackProblemLog.cs) kept for differential testing.</summary>

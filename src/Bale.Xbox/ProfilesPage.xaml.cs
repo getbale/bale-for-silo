@@ -1,9 +1,9 @@
+using Bale.Core;
 using Bale.Core.Auth;
 using Bale.Core.Profiles;
 using Bale.Xbox.Controls;
 using Bale.Xbox.Services;
 using Bale.Xbox.Views;
-using Microsoft.Kiota.Abstractions;
 using Windows.System;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;

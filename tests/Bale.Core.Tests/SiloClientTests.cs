@@ -1,6 +1,5 @@
 using System.Net;
 using Bale.Core.Connection;
-using Microsoft.Kiota.Abstractions;
 
 namespace Bale.Core.Tests;
 

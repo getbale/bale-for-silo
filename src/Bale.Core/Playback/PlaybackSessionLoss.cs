@@ -1,6 +1,4 @@
-using Bale.Core.Api.Models;
 using Bale.Core.Detail;
-using Microsoft.Kiota.Abstractions;
 
 namespace Bale.Core.Playback;
 

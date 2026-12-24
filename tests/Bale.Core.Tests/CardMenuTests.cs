@@ -2,7 +2,6 @@ using System.Text.Json;
 using Bale.Core.Browse;
 using Bale.Core.Detail;
 using Bale.Core.People;
-using Microsoft.Kiota.Abstractions;
 using static Bale.Core.Tests.TitleTestSupport;
 
 namespace Bale.Core.Tests;

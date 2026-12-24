@@ -6,7 +6,6 @@ using Bale.Core.Connection;
 using Bale.Core.Native;
 using Bale.Core.Playback;
 using Bale.Core.Tests.Reference;
-using Microsoft.Kiota.Abstractions;
 using static Bale.Core.Tests.PlaybackTestSupport;
 
 namespace Bale.Core.Tests;

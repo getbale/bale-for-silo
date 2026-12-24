@@ -13,9 +13,6 @@ using Bale.Core.Detail;
 using Bale.Core.Playback;
 using Bale.Core.Profiles;
 using Bale.Core.Settings.HomeSections;
-using Microsoft.Kiota.Abstractions;
-using Problem = Bale.Core.Api.Models.Problem;
-using ProblemError = Bale.Core.Api.Models.ProblemError;
 
 namespace Bale.Core.Native;
 
@@ -154,14 +151,14 @@ internal sealed class BaleCoreApi : IDisposable
         "no_answer" => RustHttpHandler.Failure(failure.Failure ?? 0),
         // A page of some other machine: not a refusal by the server (SiloClient.RejectsRefresh).
         "refused" when failure.Unreadable == true => new JsonException($"The server answered {failure.Status} with something else than a problem document."),
-        // Kiota: an answer without a problem document is a bare ApiException.
+        // An answer without a problem document: nothing to tell but its status.
         "refused" when (failure.Title ?? failure.Detail ?? failure.Type) is null =>
             new ApiException($"The server answered {failure.Status}.") { ResponseStatusCode = failure.Status ?? 0 },
         "refused" => new Problem
         {
             Status = failure.Status, ResponseStatusCode = failure.Status ?? 0,
             Type = failure.Type, Title = failure.Title, Detail = failure.Detail,
-            Errors = failure.Errors?.Select(error => new ProblemError { Location = error.Location, Code = error.Code }).ToList(),
+            Errors = failure.Errors,
         },
         "unreadable" => new JsonException("The server's answer could not be read."),
         "invalid" => new InvalidDataException(failure.Message),
@@ -264,10 +261,7 @@ internal sealed class BaleCoreApi : IDisposable
 /// <param name="Errors">The fields the server found wrong; only of the player's calls.</param>
 internal sealed record BaleCoreApiFailure(string Error, uint? Failure = null, int? Status = null, bool? LoginRejected = null,
     string? Type = null, string? Title = null, string? Detail = null, string? Message = null, bool? Unreadable = null,
-    RequestError[]? Errors = null);
-
-/// <summary>What is wrong with one field of a request (api.rs's <c>RequestError</c>).</summary>
-internal sealed record RequestError(string? Location, string? Code);
+    ProblemError[]? Errors = null);
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower,
     UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, RespectRequiredConstructorParameters = true)]

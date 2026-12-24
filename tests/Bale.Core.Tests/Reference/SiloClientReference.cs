@@ -2,7 +2,6 @@ using Bale.Core.Api;
 using Bale.Core.Api.Models;
 using Bale.Core.Connection;
 using Bale.Core.Profiles;
-using Microsoft.Kiota.Abstractions;
 using Account = Bale.Core.Api.Models.Account;
 using Profile = Bale.Core.Api.Models.Profile;
 using TokenPair = Bale.Core.Api.Models.TokenPair;

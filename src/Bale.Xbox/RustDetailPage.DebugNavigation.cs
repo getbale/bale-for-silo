@@ -1,7 +1,7 @@
 #if DEBUG_SERVER
+using Bale.Core;
 using Bale.Core.Detail;
 using Bale.Xbox.Services;
-using Microsoft.Kiota.Abstractions;
 
 namespace Bale.Xbox;
 

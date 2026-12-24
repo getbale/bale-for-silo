@@ -3,7 +3,6 @@ using System.Text.Json;
 using Bale.Core.Auth;
 using Bale.Core.Connection;
 using Bale.Core.Profiles;
-using Problem = Bale.Core.Api.Models.Problem;
 
 namespace Bale.Core.Tests;
 

@@ -1,6 +1,5 @@
 using Bale.Core.Auth;
 using Bale.Core.Profiles;
-using Microsoft.Kiota.Abstractions;
 
 namespace Bale.Core.Tests;
 

@@ -6,7 +6,6 @@ using Bale.Core.Connection;
 using Bale.Core.Detail;
 using Bale.Core.Browse;
 using Bale.Core.Profiles;
-using Microsoft.Kiota.Abstractions;
 
 namespace Bale.Core;
 

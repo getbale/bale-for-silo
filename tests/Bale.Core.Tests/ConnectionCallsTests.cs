@@ -181,7 +181,7 @@ public sealed class ConnectionCallsTests
         // A session that ended is no refusal of this call: it still ends in its own failure.
         var ended = await SameAsync(name, request => request.Path == path || request.Path.EndsWith("/auth/refresh", StringComparison.Ordinal)
             ? new LoopbackApiAnswer(401, Document) : Document, run);
-        Assert.IsAssignableFrom<Microsoft.Kiota.Abstractions.ApiException>(ended.Error);
+        Assert.IsAssignableFrom<ApiException>(ended.Error);
         Assert.Equal(["expired"], ended.Events);
     }
 

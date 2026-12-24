@@ -1,6 +1,5 @@
 using System.Runtime.InteropServices;
 using Bale.Core.Playback;
-using Microsoft.Kiota.Abstractions;
 
 namespace Bale.Core.Native;
 

@@ -63,7 +63,7 @@ public class HomeFeedbackTests
     public void OnlyTimeoutsThrottlingAndServerErrorsAreTransientAnswers(int status, bool transient)
     {
         // HomeSectionHydrator.kt isTransientHomeReadFailure: code == 408 || code == 429 || code in 500..599.
-        Assert.Equal(transient, HomeFeedback.IsTransient(new Microsoft.Kiota.Abstractions.ApiException { ResponseStatusCode = status }));
+        Assert.Equal(transient, HomeFeedback.IsTransient(new ApiException("Refused.") { ResponseStatusCode = status }));
         Assert.Equal(transient, HomeFeedback.IsTransient(new Problem { ResponseStatusCode = status }));
     }
 

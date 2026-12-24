@@ -1,7 +1,6 @@
 using Bale.Core.Api;
 using Bale.Core.Api.Models;
 using Bale.Core.Auth;
-using Microsoft.Kiota.Abstractions;
 using DeviceLoginCapability = Bale.Core.Api.Models.DeviceLoginCapability;
 using DeviceLoginPoll = Bale.Core.Api.Models.DeviceLoginPoll;
 using TokenPair = Bale.Core.Auth.TokenPair;

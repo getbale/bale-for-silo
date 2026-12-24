@@ -3,7 +3,6 @@ using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using Bale.Core.Api.Models;
 using Bale.Core.Connection;
-using Microsoft.Kiota.Abstractions;
 
 namespace Bale.Core.Tests;
 
@@ -108,7 +107,7 @@ internal static class SessionComparison
     {
         Assert.DoesNotContain(secret, error.ToString());
         if (error is not Problem problem) return;
-        Assert.DoesNotContain(secret, $"{problem.Type} {problem.Title} {problem.Detail} {problem.Instance}");
+        Assert.DoesNotContain(secret, $"{problem.Type} {problem.Title} {problem.Detail}");
         Assert.Null(problem.Errors);
     }
 

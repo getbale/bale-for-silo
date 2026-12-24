@@ -306,7 +306,7 @@ public sealed class PlayerCallsTests
             failures++;
             Assert.DoesNotContain(Secret, error.ToString());
             Assert.DoesNotContain(Secret, Meaning(error));
-            if (error is Problem problem) Assert.DoesNotContain(Secret, $"{problem.Type} {problem.Title} {problem.Detail} {problem.Instance}");
+            if (error is Problem problem) Assert.DoesNotContain(Secret, $"{problem.Type} {problem.Title} {problem.Detail}");
         }
         Assert.NotEqual(0, failures);
     }

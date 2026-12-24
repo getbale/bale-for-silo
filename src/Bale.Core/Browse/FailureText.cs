@@ -1,5 +1,3 @@
-using Bale.Core.Api.Models;
-
 namespace Bale.Core.Browse;
 
 /// <summary>

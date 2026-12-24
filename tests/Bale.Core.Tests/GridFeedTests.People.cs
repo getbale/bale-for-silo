@@ -5,7 +5,6 @@ using Bale.Core.Browse;
 using Bale.Core.Detail;
 using Bale.Core.People;
 using Bale.Core.Tests.Reference;
-using Microsoft.Kiota.Abstractions;
 
 namespace Bale.Core.Tests;
 

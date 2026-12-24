@@ -4,7 +4,6 @@ using Bale.Core.Detail;
 using Bale.Core.Playback;
 using Bale.Core.Settings;
 using Bale.Xbox.Services;
-using Microsoft.Kiota.Abstractions;
 using Windows.ApplicationModel;
 using Windows.Media.Playback;
 using Windows.System.Display;
@@ -1025,7 +1024,7 @@ public sealed partial class PlayerPage : Page, IBackHandler
 
     private static void LogFailure(string operation, Exception ex) =>
         Log.Info($"player: {operation} type={ex.GetType().Name} hr=0x{unchecked((uint)ex.HResult):X8}"
-            + (ex is Bale.Core.Api.Models.Problem problem ? " " + PlaybackProblemLog.Describe(problem) : "")
+            + (ex is Problem problem ? " " + PlaybackProblemLog.Describe(problem) : "")
 #if DEBUG_SERVER
             // Debug: Bale's own InvalidDataException texts are fixed sentences naming the failed step; anything long or
             // holding a URL stays unlogged (2026-11-24: a play-url open failed with no way to tell which check threw).

@@ -1,7 +1,5 @@
-using Bale.Core.Api.Models;
 using Bale.Core.Connection;
 using Bale.Core.Native;
-using Microsoft.Kiota.Abstractions;
 
 namespace Bale.Core.Auth;
 

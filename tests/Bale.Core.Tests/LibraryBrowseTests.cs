@@ -1,7 +1,6 @@
 using System.Net;
 using System.Text.Json;
 using Bale.Core.Browse;
-using Microsoft.Kiota.Abstractions;
 
 namespace Bale.Core.Tests;
 

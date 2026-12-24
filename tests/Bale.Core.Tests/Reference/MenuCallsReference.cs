@@ -31,12 +31,25 @@ internal sealed class MenuCallsReference(SiloClientReference client) : IMenuCall
         if (scope is not null)
             request.Options.Set(new HttpRequestOptionsKey<ProfileRequestOption>(typeof(ProfileRequestOption).FullName!), scope);
 
-        using var reply = await client.Http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false);
+        using var reply = await SendAsync(request).ConfigureAwait(false);
         if (reply.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.NotImplemented) return default;
         reply.EnsureSuccessStatusCode();
         using var stream = await reply.Content.ReadAsStreamAsync().ConfigureAwait(false);
         using var result = await JsonDocument.ParseAsync(stream).ConfigureAwait(false);
         return result.RootElement.Clone();
+    }
+
+    private async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request)
+    {
+        try
+        {
+            return await client.Http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false);
+        }
+        catch (AggregateException busy)
+        {
+            // Kiota's own exception for a server that stays busy; its request adapter isn't asked here.
+            throw ServerErrorAdapter.Of(busy);
+        }
     }
 
     public async Task<object?> LibraryTabsAsync()

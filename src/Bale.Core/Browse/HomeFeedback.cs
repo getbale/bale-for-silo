@@ -24,8 +24,8 @@ public static class HomeFeedback
     /// </summary>
     public static bool IsTransient(Exception error) => error switch
     {
-        Microsoft.Kiota.Abstractions.ApiException { ResponseStatusCode: 408 or 429 or (>= 500 and <= 599) } => true,
-        Microsoft.Kiota.Abstractions.ApiException => false,
+        ApiException { ResponseStatusCode: 408 or 429 or (>= 500 and <= 599) } => true,
+        ApiException => false,
         HttpRequestException or TimeoutException or IOException or OperationCanceledException => true,
         _ => false,
     };

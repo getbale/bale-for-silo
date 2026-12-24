@@ -1,9 +1,9 @@
+using Bale.Core;
 using Bale.Core.Browse;
 using Bale.Core.Detail;
 using Bale.Xbox.Controls;
 using Bale.Xbox.Services;
 using Bale.Xbox.Views;
-using Microsoft.Kiota.Abstractions;
 using Windows.ApplicationModel;
 using Windows.Graphics.Display;
 using Windows.System;

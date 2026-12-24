@@ -1,8 +1,6 @@
 using System.Net.Sockets;
 using System.Text.Json;
-using Bale.Core.Api.Models;
 using Bale.Core.Native;
-using Microsoft.Kiota.Abstractions;
 
 namespace Bale.Core.Requests;
 

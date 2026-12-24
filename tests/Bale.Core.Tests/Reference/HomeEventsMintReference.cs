@@ -2,7 +2,6 @@
 // SiloHomeEventsTransport.
 using System.Globalization;
 using Bale.Core.Browse;
-using Microsoft.Kiota.Abstractions;
 using Microsoft.Kiota.Http.HttpClientLibrary.Middleware.Options;
 
 namespace Bale.Core.Tests.Reference;
@@ -14,11 +13,13 @@ internal static class HomeEventsMintReference
         // The ticket binds the profile and its PIN proof; a profile switch meanwhile fails the request instead of minting
         // for the old one (the same fence as playback's requests).
         if (client.CaptureProfileScope(profileId) is not { } scope) return new(null);
+        var seen = new HeadersInspectionHandlerOption { InspectResponseHeaders = true };
         try
         {
             var ticket = await client.Api.Api.V2.Events.WsTicket.PostAsync(config =>
             {
                 config.Options.Add(scope);
+                config.Options.Add(seen);
                 // The subscription backs off by itself, Retry-After included (home_events.rs). Kiota's own retries would
                 // repeat a 503 the server sends when it cannot check the credential before Bale ever saw it.
                 config.Options.Add(new RetryHandlerOption { MaxRetry = 0 });
@@ -32,7 +33,7 @@ internal static class HomeEventsMintReference
         }
         catch (ApiException error) when (error.ResponseStatusCode > 0)
         {
-            return new(null, error.ResponseStatusCode, RetryAfterMs(error.ResponseHeaders, DateTimeOffset.UtcNow));
+            return new(null, error.ResponseStatusCode, RetryAfterMs(seen.ResponseHeaders, DateTimeOffset.UtcNow));
         }
         catch (Exception)
         {

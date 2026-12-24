@@ -136,8 +136,8 @@ internal sealed class PlaybackClientReference
     /// <summary>Every error answer as a v2 problem, so its type stays readable.</summary>
     private static readonly Dictionary<string, ParsableFactory<IParsable>> ProblemErrors = new()
     {
-        ["4XX"] = Problem.CreateFromDiscriminatorValue,
-        ["5XX"] = Problem.CreateFromDiscriminatorValue,
+        ["4XX"] = Api.Models.Problem.CreateFromDiscriminatorValue,
+        ["5XX"] = Api.Models.Problem.CreateFromDiscriminatorValue,
     };
 
     internal async Task<Api.Models.PlaybackMutation> ProgressAsync(string sessionId, PlaybackProgressV2 progress, PlaybackRequestScope scope,

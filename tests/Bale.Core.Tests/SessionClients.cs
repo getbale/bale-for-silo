@@ -3,7 +3,6 @@ using Bale.Core.Auth;
 using Bale.Core.Connection;
 using Bale.Core.Profiles;
 using Bale.Core.Tests.Reference;
-using Microsoft.Kiota.Abstractions;
 
 namespace Bale.Core.Tests;
 

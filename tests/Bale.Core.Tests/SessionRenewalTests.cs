@@ -1,6 +1,5 @@
 using System.Text.Json;
 using Bale.Core.Profiles;
-using Microsoft.Kiota.Abstractions;
 
 namespace Bale.Core.Tests;
 

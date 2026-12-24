@@ -3,7 +3,6 @@ using Bale.Core.Api.Models;
 using Bale.Core.Detail;
 using Bale.Core.Playback;
 using Bale.Core.Tests.Reference;
-using Microsoft.Kiota.Abstractions;
 using static Bale.Core.Tests.GridFeedTests;
 using static Bale.Core.Tests.TitleTestSupport;
 

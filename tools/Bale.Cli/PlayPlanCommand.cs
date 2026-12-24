@@ -148,6 +148,6 @@ internal static class PlayPlanCommand
     }
 
     internal static void PrintFailure(string step, Exception ex) => Console.Error.WriteLine(
-        $"{step} failed hresult=0x{unchecked((uint)ex.HResult):X8} status={(ex as Microsoft.Kiota.Abstractions.ApiException)?.ResponseStatusCode}"
-        + (ex is Bale.Core.Api.Models.Problem problem ? " " + PlaybackProblemLog.Describe(problem) : ""));
+        $"{step} failed hresult=0x{unchecked((uint)ex.HResult):X8} status={(ex as ApiException)?.ResponseStatusCode}"
+        + (ex is Problem problem ? " " + PlaybackProblemLog.Describe(problem) : ""));
 }

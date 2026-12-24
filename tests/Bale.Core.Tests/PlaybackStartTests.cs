@@ -3,7 +3,6 @@ using System.Text.Json;
 using Bale.Core.Api.Models;
 using Bale.Core.Detail;
 using Bale.Core.Playback;
-using Microsoft.Kiota.Abstractions;
 using static Bale.Core.Tests.PlaybackTestSupport;
 
 namespace Bale.Core.Tests;

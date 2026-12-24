@@ -25,10 +25,10 @@ public sealed class SiloConnection : IDisposable
         // Redirects belong to the transport alone. Kiota's handler would repeat a redirected request, body included
         // (a sign-in's password), at any host, and the Silo handler would add the login to it again.
         _http = KiotaClientFactory.Create(siloHandler, [new RedirectHandlerOption { MaxRedirect = 0 }]);
-        RequestAdapter = new HttpClientRequestAdapter(new AnonymousAuthenticationProvider(), httpClient: _http)
+        RequestAdapter = new ServerErrorAdapter(new HttpClientRequestAdapter(new AnonymousAuthenticationProvider(), httpClient: _http)
         {
             BaseUrl = ServerAddress.ToBaseUrl(server),
-        };
+        });
         Api = new SiloApiClient(RequestAdapter);
     }
 

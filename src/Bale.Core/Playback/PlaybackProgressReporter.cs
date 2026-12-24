@@ -1,6 +1,5 @@
 using System.Text.Json;
 using Bale.Core.Native;
-using Microsoft.Kiota.Abstractions;
 
 namespace Bale.Core.Playback;
 

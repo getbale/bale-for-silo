@@ -230,7 +230,7 @@ public class HomeFeedStateTests
         }
         Assert.Equal([TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(4)], delays);
         Assert.Equal(3, read.Retry);
-        Assert.True(state.Fail(read, new Microsoft.Kiota.Abstractions.ApiException { ResponseStatusCode = 503 }));
+        Assert.True(state.Fail(read, new ApiException("Refused.") { ResponseStatusCode = 503 }));
         Assert.Null(state.PendingRetry);
         Assert.Null(state.TakePendingRefresh());
         // The rows stayed throughout, with no blocking error.
@@ -255,9 +255,9 @@ public class HomeFeedStateTests
 
     public static TheoryData<Exception> LastingFailures => new()
     {
-        new Microsoft.Kiota.Abstractions.ApiException { ResponseStatusCode = 401 },
-        new Microsoft.Kiota.Abstractions.ApiException { ResponseStatusCode = 404 },
-        new Bale.Core.Api.Models.Problem { ResponseStatusCode = 403, Detail = "Profile verification required" },
+        new ApiException("Refused.") { ResponseStatusCode = 401 },
+        new ApiException("Refused.") { ResponseStatusCode = 404 },
+        new Problem { ResponseStatusCode = 403, Detail = "Profile verification required" },
         new InvalidOperationException(),
     };
 

@@ -1,7 +1,5 @@
 using Bale.Core.Connection;
 using Bale.Core.Native;
-using Microsoft.Kiota.Abstractions;
-using Problem = Bale.Core.Api.Models.Problem;
 
 namespace Bale.Core.Profiles;
 

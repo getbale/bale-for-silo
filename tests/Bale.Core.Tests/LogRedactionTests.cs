@@ -1,6 +1,5 @@
 using Bale.Core.Api.Models;
 using Bale.Core.Text;
-using Microsoft.Kiota.Abstractions;
 
 namespace Bale.Core.Tests;
 
@@ -62,7 +61,7 @@ public sealed class LogRedactionTests
         var problem = new Problem { ResponseStatusCode = 403, Title = "Forbidden", Detail = "Profile 7 of alex is locked" };
         Assert.Equal("HTTP 403 Forbidden ", LogRedaction.Describe(problem, includeDetail: false));
         Assert.Equal("HTTP 403 Forbidden: Profile 7 of alex is locked ", LogRedaction.Describe(problem, includeDetail: true));
-        Assert.Equal("HTTP 500 ", LogRedaction.Describe(new ApiException { ResponseStatusCode = 500 }, includeDetail: true));
+        Assert.Equal("HTTP 500 ", LogRedaction.Describe(new ApiException("Failed.") { ResponseStatusCode = 500 }, includeDetail: true));
         Assert.Equal(string.Empty, LogRedaction.Describe(new InvalidOperationException("x"), includeDetail: true));
     }
 

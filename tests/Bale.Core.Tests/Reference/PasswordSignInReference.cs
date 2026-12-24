@@ -1,7 +1,6 @@
 using Bale.Core.Api.Models;
 using Bale.Core.Auth;
 using Bale.Core.Connection;
-using Microsoft.Kiota.Abstractions;
 using Microsoft.Kiota.Http.HttpClientLibrary.Middleware.Options;
 using TokenPair = Bale.Core.Auth.TokenPair;
 

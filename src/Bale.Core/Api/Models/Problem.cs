@@ -10,7 +10,7 @@ namespace Bale.Core.Api.Models
 {
     [global::System.CodeDom.Compiler.GeneratedCode("Kiota", "1.0.0")]
     #pragma warning disable CS1591
-    public partial class Problem : ApiException, IParsable
+    public partial class Problem : global::Microsoft.Kiota.Abstractions.ApiException, IParsable
     #pragma warning restore CS1591
     {
         /// <summary>Safe occurrence-specific explanation; not for control flow</summary>

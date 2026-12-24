@@ -401,7 +401,7 @@ catch (Exception ex) when (command == "play-plan")
     PlayPlanCommand.PrintFailure("play-plan", ex);
     return 1;
 }
-catch (Bale.Core.Api.Models.Problem problem)
+catch (Problem problem)
 {
     Console.Error.WriteLine($"Server said {problem.Status}: {problem.Title}. {problem.Detail}");
     return 1;

@@ -1,5 +1,3 @@
-using Problem = Bale.Core.Api.Models.Problem;
-
 namespace Bale.Core.Profiles;
 
 /// <summary>
