@@ -86,6 +86,8 @@ fn the_hero_names_the_episode_before_its_overview() {
         json!({ "title": "Pilot", "overview": "Two friends meet.", "air_date": "1997-08-13", "runtime": 72 }),
     );
     assert_eq!(row.synopsis(), "Pilot · Two friends meet.");
+    let blanks = synopsis(Some("Pilot \t "), Some(" Two friends meet."));
+    assert_eq!(blanks, "Pilot · Two friends meet.");
     assert_eq!(row.facts(), ["Aug 13, 1997", "1h 12m"]);
     let bare = episode_of(json!({}));
     assert!(bare.synopsis().is_empty() && bare.facts().is_empty());

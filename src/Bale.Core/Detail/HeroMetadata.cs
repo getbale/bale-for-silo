@@ -76,7 +76,7 @@ public sealed record HeroMetadata(
         || fact.EndsWith(" Seasons", StringComparison.Ordinal);
 
     public static string EpisodeSynopsis(string? title, string? overview) =>
-        string.Join(" · ", new[] { title, overview }.Where(part => !string.IsNullOrWhiteSpace(part)));
+        string.Join(" · ", new[] { title?.Trim(), overview?.Trim() }.Where(part => !string.IsNullOrEmpty(part)));
 
     private static HeroMetadata Format(string? rating, IReadOnlyList<string> facts, IReadOnlyList<DisplayRating> ratings, IReadOnlyList<string> tokens) =>
         new(string.IsNullOrWhiteSpace(rating) ? null : rating.Trim().ToUpperInvariant(), facts, ratings, tokens);

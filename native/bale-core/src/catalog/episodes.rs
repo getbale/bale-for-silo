@@ -293,9 +293,9 @@ impl Episode {
     }
 }
 
-/// "Pilot · While the boys…", of the parts there are.
+/// "Pilot · While the boys…", of the parts there are. A server's name can end in blanks, which would show before the dot.
 pub fn synopsis(title: Option<&str>, overview: Option<&str>) -> String {
-    join(title.into_iter().chain(overview))
+    join(title.into_iter().chain(overview).map(str::trim))
 }
 
 /// "S01E02", "S12E15–E16" for a file with several; without the season "E02".
