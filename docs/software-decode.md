@@ -283,7 +283,7 @@ From `docs/architecture/playback-protocol-v3.md` §3 and `internal/playback/capa
 - An omitted bound is unconstrained: "An entry that names a codec and nothing else therefore claims that decoder handles
   every variant of it. That is a strong claim."
 - No direct route at all without complete metadata (codec, bit depth, size, frame rate, bitrate > 0).
-- `ConsoleToneMapPolicy.CanManage` (Bale) promises the console tone map only with a **hardware** HEVC/VP9 entry, so
+- `can_manage` in `tone_map.rs` (Bale) promises the console tone map only with a **hardware** HEVC/VP9 entry, so
   software-decoded HDR on an SDR display is tone-mapped by the server. Keep it so (the stage reads d3d11va frames).
 
 ## What the console can do

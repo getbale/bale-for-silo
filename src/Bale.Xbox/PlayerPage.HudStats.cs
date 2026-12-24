@@ -15,8 +15,8 @@ public sealed partial class PlayerPage
 
     private static PlaybackStats PlanStats(Attempt? attempt, bool? isHls = null)
     {
-        // The title's versions name a version swap in the Diagnostics rows.
-        var stats = attempt is { Plan: { } plan } ? PlaybackStats.FromPlan(plan, isHls, attempt.Request.Detail.Versions) : new PlaybackStats();
+        // The title's files name a version swap in the Diagnostics rows.
+        var stats = attempt is { Plan: { } plan } ? PlaybackStats.FromPlan(plan, isHls, attempt.Request.Detail.Files) : new PlaybackStats();
         // Name the backend once the mount has its route (Bale's engine for the FFmpeg route, from the start, not after the
         // first refresh). Before that nothing is decided: guessing Windows MediaPlayer, or the plan's Native Direct/HLS,
         // showed the wrong engine for a moment as every video started.

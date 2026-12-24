@@ -30,7 +30,7 @@ public sealed class RustDetailEntryTests
         entry.TakeReturn();
         Assert.Equal(-1, entry.Picks.For(episode).SubtitleIndex);
 
-        TrackChoiceReturn.Record(new(savedFor, Subtitle: PlaybackTrackChoices.SubtitleOff()));
+        TrackChoiceReturn.Record(TitleTestSupport.TrackWrite(savedFor, PlaybackTrackChoices.SubtitleOff()));
         entry.TakeReturn();
         Assert.Equal(isCleared ? null : -1, entry.Picks.For(episode).SubtitleIndex);
         Assert.Null(TrackChoiceReturn.Take(savedFor));

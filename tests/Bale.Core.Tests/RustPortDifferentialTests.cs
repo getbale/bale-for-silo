@@ -3,6 +3,7 @@ using Bale.Core.Native;
 using Bale.Core.Api.Models;
 using Bale.Core.Detail;
 using Bale.Core.Playback;
+using static Bale.Core.Tests.TitleTestSupport;
 using Reference = Bale.Core.Tests.Reference;
 
 namespace Bale.Core.Tests;
@@ -59,7 +60,7 @@ public class RustPortDifferentialTests
             // Decide changed rules on 2026-11-17 (software fallback for every FFmpeg codec); PlaybackRoutePolicyTests cover it.
             _ = (isHls, ffmpeg, force);
             Assert.Equal(Reference.ConsoleToneMapPolicy.RequiresToneMap(plan, sdr, versions, hlsFfmpeg),
-                ConsoleToneMapPolicy.RequiresToneMap(plan, sdr, versions, hlsFfmpeg));
+                ConsoleToneMapPolicy.RequiresToneMap(plan, sdr, versions is null ? null : Files(versions), hlsFfmpeg));
             Assert.Equal(Reference.DisplayHdrPolicy.RequiresHdr10(plan), DisplayHdrPolicy.RequiresHdr10(plan));
             Assert.Equal(Reference.DolbyVision7Policy.RequiresBaseLayer(plan), DolbyVision7Policy.RequiresBaseLayer(plan));
             Assert.Equal(Outcome(() => Reference.DolbyVision7Policy.ValidatePlan(plan)),
@@ -75,7 +76,7 @@ public class RustPortDifferentialTests
         {
             var version = Version(random);
             var device = Device(random);
-            Assert.Equal(Reference.ConsoleToneMapPolicy.CanManage(version, device), ConsoleToneMapPolicy.CanManage(version, device));
+            Assert.Equal(Reference.ConsoleToneMapPolicy.CanManage(version, device), ManagesDynamicRange(version, device));
             Assert.Equal(Reference.ConsoleToneMapPolicy.HasHdrOutput(device.Hdr), ConsoleToneMapPolicy.HasHdrOutput(device.Hdr));
         }
         foreach (var wrapper in new[] { "2.1.0-bale.29", "2.1.0-bale.28", "2.1.0-bale.100", "2.1.0-bale.", "2.1.0-bale.+30",
@@ -225,8 +226,9 @@ public class RustPortDifferentialTests
                     Pick(random, new long?[] { null, 2, 6 }), Pick(random, Titles), random.Next(5) != 0)).ToArray();
             long? planIndex = random.Next(6) == 0 ? null : random.Next(-1, 4);
             var ffmpeg = random.Next(2) == 0;
+            var files = Files(new FileVersion { FileId = "file", AudioTracks = catalog });
             Assert.Equal(Selection(() => Reference.PlaybackOriginalAudioSelection.ResolveIndex(planIndex, catalog, mounted, ffmpeg)),
-                Selection(() => PlaybackOriginalAudioSelection.ResolveIndex(planIndex, catalog, mounted, ffmpeg)));
+                Selection(() => PlaybackOriginalAudioSelection.ResolveIndex(planIndex, files, "file", mounted, ffmpeg)));
         }
     }
 
@@ -250,7 +252,7 @@ public class RustPortDifferentialTests
             var selection = new PlaybackSelection(Pick(random, FileIds.Concat(["", " "]).ToArray()));
             var claims = random.Next(3) == 0 ? null : decode;
             Assert.Equal(Reference.PlaybackVersionNotice.Describe(plan, selection, versions, claims),
-                PlaybackVersionNotice.Describe(plan, selection, versions, claims));
+                PlaybackVersionNotice.Describe(plan, selection, Files(versions), claims));
         }
     }
 

@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using Bale.Core.Api.Models;
+using Bale.Core.Detail;
 using Bale.Core.Playback;
 using Bale.Xbox.Services;
 
@@ -106,8 +107,8 @@ public class DebugPlayUrlTests
         var probe = Facts("av1", 3840, 2160, 60, "bt709");
         var plan = request.Plan(probe);
         var detail = request.Detail(probe);
-        var route = PlaybackRoutePolicy.Decide(plan, false, sdrOutput: true, versions: detail.Versions);
-        var rav1g = Rav1gPolicy.Route("rav1g", route, plan, detail.Versions, (1920, 1080), true, false, libraryUsable: true);
+        var route = PlaybackRoutePolicy.Decide(plan, false, sdrOutput: true, files: detail.Files);
+        var rav1g = Rav1gPolicy.Route("rav1g", route, plan, detail.Files, (1920, 1080), true, false, libraryUsable: true);
         var config = FfmpegSource.Configuration(route, new DebugFfmpegInputTuning(), rav1g);
 
         Assert.Equal("original_http", plan.Delivery);
@@ -136,9 +137,9 @@ public class DebugPlayUrlTests
         var request = new DebugPlayUrlRequest(new("https://example.invalid/clip"), null);
         var probe = Facts(codec, 3840, 2160, 60, "smpte2084");
         var plan = request.Plan(probe);
-        var versions = request.Detail(probe).Versions;
-        var route = PlaybackRoutePolicy.Decide(plan, false, sdrOutput: true, versions: versions);
-        var rav1g = gpuAv1 ? Rav1gPolicy.Route("rav1g", route, plan, versions, (1920, 1080), true, false, libraryUsable: true) : null;
+        var files = request.Detail(probe).Files;
+        var route = PlaybackRoutePolicy.Decide(plan, false, sdrOutput: true, files: files);
+        var rav1g = gpuAv1 ? Rav1gPolicy.Route("rav1g", route, plan, files, (1920, 1080), true, false, libraryUsable: true) : null;
         var config = FfmpegSource.Configuration(route, new DebugFfmpegInputTuning(), rav1g);
 
         Assert.True(route.ConsoleToneMap);
@@ -190,13 +191,14 @@ public class DebugPlayUrlTests
         var request = new DebugPlayUrlRequest(new("https://example.invalid/clip.mkv"), null);
         var probe = Facts("h264", 1920, 1080, 30, "bt709");
         var plan = request.Plan(probe);
-        var catalog = request.Detail(probe).Versions.Single(version => version.FileId == plan.Source!.MediaFileId).AudioTracks;
+        var files = request.Detail(probe).Files;
+        var file = plan.Source!.MediaFileId;
         Assert.Equal("original_http", plan.Delivery);
         Assert.Null(plan.SelectedTracks?.Audio?.Index);
-        Assert.True(catalog is null or { Count: 0 });
+        Assert.Empty(files.Played(file)!.AudioTracks);
         MountedPlaybackAudioTrack[] mounted = [new(1, "en", "aac", 2, null, true)];
-        Assert.Throws<PlaybackAudioSelectionException>(() => PlaybackOriginalAudioSelection.ResolveIndex(null, catalog, mounted, ffmpeg: true));
-        Assert.Throws<PlaybackAudioSelectionException>(() => PlaybackOriginalAudioSelection.ResolveIndex(null, catalog, mounted, ffmpeg: false));
+        Assert.Throws<PlaybackAudioSelectionException>(() => PlaybackOriginalAudioSelection.ResolveIndex(null, files, file, mounted, ffmpeg: true));
+        Assert.Throws<PlaybackAudioSelectionException>(() => PlaybackOriginalAudioSelection.ResolveIndex(null, files, file, mounted, ffmpeg: false));
         // So a debug-file attempt, in DEBUG_SERVER builds only, keeps the wrapper's default stream before the mapping runs.
         var media = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "PlayerPage.Media.cs.txt")).ReplaceLineEndings("\n");
         var start = media.IndexOf("private void SelectOriginalAudioTrack(", StringComparison.Ordinal);
@@ -206,7 +208,7 @@ public class DebugPlayUrlTests
         var at = -1;
         foreach (var part in new[] { "#if DEBUG_SERVER", "if (attempt.DebugUrl is not null && planIndex is null)",
             "Log.Info(\"player: debug file keeps the default audio stream\");", "return;", "#endif",
-            "PlaybackOriginalAudioSelection.Select(planIndex, catalog, mounted, ffmpeg is not null," })
+            "PlaybackOriginalAudioSelection.Select(planIndex, attempt.Request.Detail.Files, attempt.PlayingFileId, mounted, ffmpeg is not null," })
         {
             var next = select.IndexOf(part, at + 1, StringComparison.Ordinal);
             Assert.True(next > at, "out of order or missing: " + part);
@@ -215,13 +217,10 @@ public class DebugPlayUrlTests
         Assert.Equal(1, select.Split("#if DEBUG_SERVER").Length - 1);
     }
 
-    internal static DebugFileProbe Facts(string codec, int width, int height, double fps, string transfer) => new("matroska", new VideoTrack
-    {
-        Codec = codec, Width = width, Height = height, BitDepth = 10, Profile = codec == "hevc" ? "Main 10" : "Main",
-        PixelFormat = "yuv420p10le", FrameRate = fps.ToString(System.Globalization.CultureInfo.InvariantCulture),
-        ColorTransfer = transfer, ColorPrimaries = transfer == "smpte2084" ? "bt2020" : "bt709",
-        ColorSpace = transfer == "smpte2084" ? "bt2020nc" : "bt709",
-    }, "aac", fps, 90);
+    internal static DebugFileProbe Facts(string codec, int width, int height, double fps, string transfer) => new("matroska",
+        new DebugVideoFacts(codec, width, height, 10, PixelFormat: "yuv420p10le", Profile: codec == "hevc" ? "Main 10" : "Main",
+            ColorTransfer: transfer, ColorPrimaries: transfer == "smpte2084" ? "bt2020" : "bt709",
+            ColorSpace: transfer == "smpte2084" ? "bt2020nc" : "bt709"), "aac", fps, 90);
 }
 
 public class DebugFileProbeIntegrationTests

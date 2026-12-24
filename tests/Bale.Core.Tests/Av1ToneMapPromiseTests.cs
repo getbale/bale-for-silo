@@ -1,5 +1,6 @@
 using Bale.Core.Api.Models;
 using Bale.Core.Playback;
+using static Bale.Core.Tests.TitleTestSupport;
 
 namespace Bale.Core.Tests;
 
@@ -30,25 +31,25 @@ public sealed class Av1ToneMapPromiseTests
     [Fact]
     public void Av1HdrIsPromisedOnlyWhenTheAppMapsAv1()
     {
-        Assert.False(ConsoleToneMapPolicy.CanManage(Av1(), Device(false)));
-        Assert.True(ConsoleToneMapPolicy.CanManage(Av1(), Device(true)));
+        Assert.False(ManagesDynamicRange(Av1(), Device(false)));
+        Assert.True(ManagesDynamicRange(Av1(), Device(true)));
     }
 
     [Fact]
     public void Av1NeedsTheGeneralMappingSwitchAndAnSdrDisplay()
     {
-        Assert.False(ConsoleToneMapPolicy.CanManage(Av1(), Device(true) with { OriginalDynamicRangeMappingSupported = false }));
-        Assert.False(ConsoleToneMapPolicy.CanManage(Av1(), Device(true) with { DisplayHdrEvidence = "unknown" }));
+        Assert.False(ManagesDynamicRange(Av1(), Device(true) with { OriginalDynamicRangeMappingSupported = false }));
+        Assert.False(ManagesDynamicRange(Av1(), Device(true) with { DisplayHdrEvidence = "unknown" }));
     }
 
     [Fact]
     public void Av1DolbyVisionIsNeverPromised()
-        => Assert.False(ConsoleToneMapPolicy.CanManage(Av1(dvProfile: 10), Device(true)));
+        => Assert.False(ManagesDynamicRange(Av1(dvProfile: 10), Device(true)));
 
     [Fact]
     public void Av1AboveTheDecodeClaimIsNotPromised()
     {
         var device = Device(true) with { VideoDecode = ConsoleEvidence.BuildVideoDecode() };
-        Assert.False(ConsoleToneMapPolicy.CanManage(Av1(), device));
+        Assert.False(ManagesDynamicRange(Av1(), device));
     }
 }

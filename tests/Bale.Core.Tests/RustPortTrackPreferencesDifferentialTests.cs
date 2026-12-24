@@ -1,7 +1,10 @@
+using System.Text.Json;
 using Bale.Core.Api.Models;
 using Bale.Core.Detail;
 using Bale.Core.Playback;
 using Bale.Core.Tests.Reference;
+using Microsoft.Kiota.Abstractions.Serialization;
+using static Bale.Core.Tests.TitleTestSupport;
 
 namespace Bale.Core.Tests;
 
@@ -187,14 +190,13 @@ public class RustPortTrackPreferencesDifferentialTests
 
         string?[] seriesIds = [null, "", "  ", "show-1", "show-2"];
         string[] contentIds = ["", "  ", "movie-1", "ep-1"];
-        var contentId = contentIds[rng.Next(contentIds.Length)];
-        return new ItemDetail(
-            contentId, Pick(rng, ItemTypes) ?? "movie", "Item", null, null, null, null, null,
-            [], null, [], [], null, [], seriesIds[rng.Next(seriesIds.Length)], contentId, null, null,
-            new(false, false, false), [])
+        return Title(new()
         {
+            ContentId = contentIds[rng.Next(contentIds.Length)],
+            Type = Pick(rng, ItemTypes) ?? "movie",
+            SeriesId = seriesIds[rng.Next(seriesIds.Length)],
             Versions = versions,
-        };
+        });
     }
 
     private static AudioTrack NextAudioTrack(Random rng) => new()
@@ -326,7 +328,7 @@ public class RustPortTrackPreferencesDifferentialTests
         Assert.Equal(expected.TrackSignature.HearingImpaired, actual.TrackSignature.HearingImpaired);
     }
 
-    private static void AssertWriteEqual(PlayerTrackPreferenceWrite? expected, PlayerTrackPreferenceWrite? actual)
+    private static void AssertWriteEqual(ReferenceTrackWrite? expected, PlayerTrackPreferenceWrite? actual)
     {
         if (expected is null || actual is null)
         {
@@ -335,7 +337,10 @@ public class RustPortTrackPreferencesDifferentialTests
         }
         Assert.Equal(expected.OwnerId, actual.OwnerId);
         Assert.Equal(expected.Kind, actual.Kind);
-        AssertAudioUpdateEqual(expected.Audio, actual.Audio);
-        AssertSubtitleUpdateEqual(expected.Subtitle, actual.Subtitle);
+        if (expected.Audio is { } audio) AssertAudioUpdateEqual(audio, AudioBody(actual));
+        else AssertSubtitleUpdateEqual(expected.Subtitle, SubtitleBody(actual));
+        // It is sent as it is, so it holds what the generated client wrote and no value more.
+        using var written = JsonDocument.Parse(Json((IParsable?)expected.Audio ?? expected.Subtitle!));
+        Assert.True(JsonElement.DeepEquals(written.RootElement, actual.Body));
     }
 }

@@ -195,8 +195,7 @@ public sealed partial class PlayerPage
             json.WriteStartArray("chapters");
             if (_attempt is { } attempt && _duration is > 0 and { } duration && double.IsFinite(duration))
             {
-                var fileId = attempt.Plan?.Source?.MediaFileId ?? attempt.Start?.FileId;
-                var chapters = attempt.Request.Detail.Versions.FirstOrDefault(version => version.FileId == fileId)?.Chapters ?? [];
+                var chapters = attempt.PlayingFile?.Chapters ?? [];
                 // As DrawChapterGaps: none at 0 or at the end.
                 foreach (var start in chapters.Select(chapter => chapter.StartSeconds).OfType<double>())
                     if (double.IsFinite(start) && start > 1 && start < duration - 1) json.WriteNumberValue(start / duration);

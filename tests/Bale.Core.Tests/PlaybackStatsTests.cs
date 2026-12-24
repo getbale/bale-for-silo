@@ -1,5 +1,6 @@
 using System.Globalization;
 using Bale.Core.Api.Models;
+using Bale.Core.Detail;
 using Bale.Core.Playback;
 
 namespace Bale.Core.Tests;
@@ -185,29 +186,27 @@ public class PlaybackStatsTests
         Assert.DoesNotContain(stats.HudRows(), row => row.Value.Contains("secret", StringComparison.Ordinal));
     }
 
-    private static readonly FileVersion[] SwapVersions =
-    [
-        new() { FileId = "202779", Resolution = "4K", CodecVideo = "dvhe.05.06" },
-        new() { FileId = "24796", Resolution = "1080p", CodecVideo = "h264" },
-        new() { FileId = "24797", Resolution = "1080p", CodecVideo = "hevc" },
-        new() { FileId = "unlabelled" },
-        new() { FileId = "odd", Resolution = "see https://example.invalid/?st=secret" },
-    ];
+    private static readonly TitleFiles SwapFiles = TitleTestSupport.Files(
+        new FileVersion { FileId = "202779", Resolution = "4K", CodecVideo = "dvhe.05.06" },
+        new FileVersion { FileId = "24796", Resolution = "1080p", CodecVideo = "h264" },
+        new FileVersion { FileId = "24797", Resolution = "1080p", CodecVideo = "hevc" },
+        new FileVersion { FileId = "unlabelled" },
+        new FileVersion { FileId = "odd", Resolution = "see https://example.invalid/?st=secret" });
 
     [Fact]
     public void DecisionNamesTheVersionTheServerPlayedInstead()
     {
         // The real case: a 4K Dolby Vision pick on an SDR display, played from the 1080p version.
         var plan = new PlaybackPlan { Delivery = "original_http", RequestedMediaFileId = "202779", EffectiveMediaFileId = "24796" };
-        Assert.Equal("Direct play · 1080P version instead of 4K · DV", PlaybackStats.FromPlan(plan, versions: SwapVersions).Decision);
-        Assert.Contains(("Diagnostics", "1080P version instead of 4K · DV"), PlaybackStats.FromPlan(plan, versions: SwapVersions).HudRows());
+        Assert.Equal("Direct play · 1080P version instead of 4K · DV", PlaybackStats.FromPlan(plan, files: SwapFiles).Decision);
+        Assert.Contains(("Diagnostics", "1080P version instead of 4K · DV"), PlaybackStats.FromPlan(plan, files: SwapFiles).HudRows());
         // The decision reason keeps its place.
         plan.DecisionReason = "quality_device_limit";
         Assert.Equal("Direct play (above max resolution) · 1080P version instead of 4K · DV",
-            PlaybackStats.FromPlan(plan, isHls: false, SwapVersions).Decision);
+            PlaybackStats.FromPlan(plan, isHls: false, SwapFiles).Decision);
         // Same readout label on both sides.
         plan = new PlaybackPlan { Delivery = "server_transcode_hls", RequestedMediaFileId = "24797", EffectiveMediaFileId = "24796" };
-        Assert.Equal("Transcode · other 1080P version played", PlaybackStats.FromPlan(plan, versions: SwapVersions).Decision);
+        Assert.Equal("Transcode · other 1080P version played", PlaybackStats.FromPlan(plan, files: SwapFiles).Decision);
     }
 
     [Theory]
@@ -218,8 +217,8 @@ public class PlaybackStatsTests
     public void SwapToOrFromAnUnknownVersionSaysOnlyThatAnotherPlayed(string requested, string effective)
     {
         var plan = new PlaybackPlan { Delivery = "original_http", RequestedMediaFileId = requested, EffectiveMediaFileId = effective };
-        Assert.Equal("Direct play · other version played", PlaybackStats.FromPlan(plan, versions: SwapVersions).Decision);
-        Assert.Equal("Direct play · other version played", PlaybackStats.FromPlan(plan, versions: []).Decision);
+        Assert.Equal("Direct play · other version played", PlaybackStats.FromPlan(plan, files: SwapFiles).Decision);
+        Assert.Equal("Direct play · other version played", PlaybackStats.FromPlan(plan, files: TitleFiles.None).Decision);
         Assert.Equal("Direct play · other version played", PlaybackStats.FromPlan(plan).Decision);
     }
 
@@ -238,14 +237,14 @@ public class PlaybackStatsTests
             Delivery = "original_http", DecisionReason = "quality_device_limit",
             RequestedMediaFileId = requested, EffectiveMediaFileId = effective,
         };
-        Assert.Null(PlaybackStats.DescribeVersionSwap(plan, SwapVersions));
-        Assert.Equal("Direct play (above max resolution)", PlaybackStats.FromPlan(plan, versions: SwapVersions).Decision);
+        Assert.Null(PlaybackStats.DescribeVersionSwap(plan, SwapFiles));
+        Assert.Equal("Direct play (above max resolution)", PlaybackStats.FromPlan(plan, files: SwapFiles).Decision);
     }
 
     [Fact]
     public void ASwapShowsEvenWithoutAReadableDelivery()
     {
         var plan = new PlaybackPlan { RequestedMediaFileId = "202779", EffectiveMediaFileId = "24796" };
-        Assert.Equal("1080P version instead of 4K · DV", PlaybackStats.FromPlan(plan, versions: SwapVersions).Decision);
+        Assert.Equal("1080P version instead of 4K · DV", PlaybackStats.FromPlan(plan, files: SwapFiles).Decision);
     }
 }

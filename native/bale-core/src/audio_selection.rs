@@ -6,18 +6,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::dotnet::{is_blank, lower};
 use crate::language::subtitle_language_key;
+use crate::models::AudioTrack;
 use crate::route::audio_track_index;
 use crate::software_decode::normalize_codec;
-
-/// A catalog `AudioTrack`, in the server's wire shape.
-#[derive(Deserialize, Default, Clone)]
-#[serde(default)]
-pub struct CatalogTrack {
-    language: Option<String>,
-    codec: Option<String>,
-    channels: Option<i64>,
-    embedded_title: Option<String>,
-}
 
 /// `MountedPlaybackAudioTrack`, in the player's AudioTracks order.
 #[derive(Deserialize, Clone)]
@@ -54,10 +45,10 @@ const FAILED: SelectionFailed = SelectionFailed {
     decoder_unsupported: false,
 };
 
-/// The mounted index to select, or -1 for a proven video-only file.
+/// The mounted index to select, or -1 for a proven video-only file. `catalog` are the audio tracks of the title's file.
 pub fn resolve_index(
     plan_index: Option<i64>,
-    catalog: Option<&[CatalogTrack]>,
+    catalog: Option<&[AudioTrack]>,
     mounted: &[MountedTrack],
     ffmpeg: bool,
 ) -> Result<i32, SelectionFailed> {
@@ -122,7 +113,7 @@ pub fn resolve_index(
     Ok(index as i32)
 }
 
-fn compatible(catalog: &CatalogTrack, mounted: &MountedTrack) -> bool {
+fn compatible(catalog: &AudioTrack, mounted: &MountedTrack) -> bool {
     agrees(
         language(catalog.language.as_deref()),
         language(mounted.language.as_deref()),

@@ -1,0 +1,123 @@
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Bale.Core.Api.Models;
+using Bale.Core.Detail;
+using Bale.Core.Playback;
+using Microsoft.Kiota.Serialization.Json;
+using static Bale.Core.Tests.TitleTestSupport;
+using Original = Bale.Core.Tests.Reference;
+
+namespace Bale.Core.Tests;
+
+/// <summary>
+/// A title's files as Rust reads them (native/bale-core/src/catalog/wire/files.rs) against the generated client on random
+/// answers: whatever a server sends, the player and its start hear the same about every file.
+/// </summary>
+public sealed class TitleFilesTests
+{
+    private static readonly DeviceCapabilities SdrTv = ConsoleEvidence.Default with
+    {
+        DisplayHdrEvidence = "exact", OriginalDynamicRangeMappingSupported = true,
+    };
+
+    /// <summary>The same answer read by both: a title with the generated client's files, and the one Rust answers for.</summary>
+    private static (ItemDetail Before, TitleFiles Files) Read(JsonObject answer)
+    {
+        var json = answer.ToJsonString();
+        var title = ItemDetail.Read(Encoding.UTF8.GetBytes(json), "https://silo.example");
+        using var document = JsonDocument.Parse(json);
+        var item = new JsonParseNode(document.RootElement).GetObjectValue(CatalogItemDetail.CreateFromDiscriminatorValue)!;
+        return (title with { Versions = item.Versions ?? [], PlaybackVariants = item.PlaybackVariants ?? [] }, title.Files);
+    }
+
+    private static IEnumerable<(TitleFilesGenerator Answers, ItemDetail Before, TitleFiles Files)> Titles(int from, int count)
+    {
+        for (var seed = from; seed < from + count; seed++)
+        {
+            var answers = new TitleFilesGenerator(new Random(seed));
+            var (before, files) = Read(answers.Title());
+            yield return (answers, before, files);
+        }
+    }
+
+    private static string?[] FileIds(ItemDetail title) => [.. title.Versions.Select(version => version.FileId), "missing", null];
+
+    [Fact]
+    public void ThePlayerReadsTheSameOfAFile()
+    {
+        var (known, chapters, tracks, markers) = (0, 0, 0, 0);
+        foreach (var (_, before, files) in Titles(0, 1500))
+        {
+            foreach (var id in FileIds(before))
+            {
+                var version = before.Versions.FirstOrDefault(version => version.FileId == id);
+                var played = files.Played(id);
+                Assert.Equal(version is null, played is null);
+                Assert.Equal((version?.Chapters ?? []).Select(chapter => new PlayedChapter(chapter.StartSeconds, chapter.Title, chapter.ThumbnailUrl)), played?.Chapters ?? []);
+                Assert.Equal((version?.AudioTracks ?? []).Select(track => new PlayedAudioTrack(track.Language, track.Codec, track.Channels)), played?.AudioTracks ?? []);
+                Assert.Equal(version?.VideoTracks?.Count ?? 0, played?.VideoTrackCount ?? 0);
+
+                var expected = MarkerTimeline.Resolve(null, Range(version?.Intro), Range(version?.Credits), Range(version?.Recap), Range(version?.Preview));
+                var actual = files.Markers(id);
+                foreach (var kind in Enum.GetValues<MarkerKind>()) Assert.Equal(expected.Ranges(kind), actual.Ranges(kind));
+
+                if (version is null) continue;
+                known++;
+                chapters += played!.Chapters.Length;
+                tracks += played.AudioTracks.Length;
+                if (!expected.IsEmpty) markers++;
+            }
+        }
+        Assert.True(known > 3000 && chapters > 2000 && tracks > 4000 && markers > 1000, $"{known} {chapters} {tracks} {markers}");
+
+        static MarkerRange? Range(Marker? marker) => marker is { Start: { } start, End: { } end } ? new(start, end) : null;
+    }
+
+    /// <summary>
+    /// The page's rows as the player showed them until now: without Auto, and Off in the words of a player that runs.
+    /// </summary>
+    [Fact]
+    public void TheRunningPlayersRowsAreTheSame()
+    {
+        var rows = 0;
+        foreach (var (answers, before, files) in Titles(10_000, 1500))
+        {
+            var playing = new PlaybackSelection(answers.Pick(FileIds(before)), answers.Pick(new int?[] { null, 0, 1, 2, 5 }), answers.Pick(new[] { -1, 0, 1, 2, 7 }));
+            foreach (var kind in new[] { PlaybackSelectorKind.Audio, PlaybackSelectorKind.Subtitles })
+            {
+                var expected = Original.DetailLabels.PlaybackFormatting.SelectorOptions(kind, before, playing).Where(option => option.TrackIndex is not null)
+                    .Select(option => option.TrackIndex == -1 ? option with { Detail = "No subtitles" } : option).ToArray();
+                Assert.Equal(expected, files.Tracks(kind, playing));
+                rows += expected.Length;
+            }
+        }
+        Assert.True(rows > 5000, $"{rows}");
+    }
+
+    [Fact]
+    public void AStartNamesTheSameFileAndSaysTheSameOfItsRange()
+    {
+        var (named, managed, gone, none) = (0, 0, 0, 0);
+        foreach (var (answers, before, files) in Titles(20_000, 2000))
+        {
+            var picks = new PlaybackSelection(answers.Chance(60) ? null : answers.Pick(FileIds(before)),
+                EditionId: answers.Pick(new[] { null, null, "", "extended", "theatrical", "missing" }));
+            var file = Original.DetailLabels.PlaybackFormatting.SelectDisplayVersion(before, picks);
+            var start = files.Start(picks, SdrTv);
+            if (picks.FileId is not null && before.Versions.All(version => version.FileId != picks.FileId))
+            {
+                Assert.Equal("picked_file_gone", start.Refused);
+                gone++;
+                continue;
+            }
+            Assert.Equal(file is null ? "nothing_playable" : null, start.Refused);
+            Assert.Equal(file?.FileId, start.FileId);
+            Assert.Equal(file is not null && Original.ConsoleToneMapPolicy.CanManage(file, SdrTv), start.ManagesDynamicRange);
+            named += file is null ? 0 : 1;
+            managed += start.ManagesDynamicRange ? 1 : 0;
+            none += file is null ? 1 : 0;
+        }
+        Assert.True(named > 1000 && managed > 100 && gone > 100 && none > 100, $"{named} {managed} {gone} {none}");
+    }
+}

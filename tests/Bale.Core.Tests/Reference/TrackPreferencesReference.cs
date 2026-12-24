@@ -134,6 +134,14 @@ internal static partial class ReferencePlaybackTrackChoices
     private static partial Regex HearingImpairedTitle();
 }
 
+/// <summary>The write as C# had it: the generated client's body of one of the two kinds.</summary>
+internal sealed record ReferenceTrackWrite(string OwnerId, AudioPreferenceUpdate? Audio = null, SubtitlePreferenceUpdate? Subtitle = null)
+{
+    public PlayerTrackKind Kind => Audio is null ? PlayerTrackKind.Subtitle : PlayerTrackKind.Audio;
+}
+
+internal sealed record ReferenceTrackPlayed(PlayerTrackKind Kind, ReferenceTrackWrite? Write);
+
 internal sealed class ReferencePlayerTrackPreferences
 {
     private PlayerTrackPick? _audio;
@@ -160,11 +168,11 @@ internal sealed class ReferencePlayerTrackPreferences
         _subtitle = null;
     }
 
-    public IReadOnlyList<PlayerTrackPlayed> Settle(ItemDetail detail, PlaybackPlan plan, string? requestedFileId)
+    public IReadOnlyList<ReferenceTrackPlayed> Settle(ItemDetail detail, PlaybackPlan plan, string? requestedFileId)
     {
         ArgumentNullException.ThrowIfNull(detail);
         ArgumentNullException.ThrowIfNull(plan);
-        var played = new List<PlayerTrackPlayed>(2);
+        var played = new List<ReferenceTrackPlayed>(2);
         foreach (var pick in new[] { _audio, _subtitle })
         {
             if (pick is null || !Plays(pick, plan, requestedFileId)) continue;
@@ -186,7 +194,7 @@ internal sealed class ReferencePlayerTrackPreferences
         return string.IsNullOrEmpty(selected.Id) ? selected.Index == pick.Index : selected.Id == pick.TrackId;
     }
 
-    public static PlayerTrackPreferenceWrite? WriteFor(ItemDetail detail, PlaybackPlan plan, PlayerTrackPick pick, string? requestedFileId)
+    public static ReferenceTrackWrite? WriteFor(ItemDetail detail, PlaybackPlan plan, PlayerTrackPick pick, string? requestedFileId)
     {
         ArgumentNullException.ThrowIfNull(detail);
         ArgumentNullException.ThrowIfNull(plan);
@@ -216,7 +224,7 @@ internal sealed class ReferencePlayerTrackPreferences
         return string.IsNullOrWhiteSpace(owner) ? null : owner;
     }
 
-    public static PlayerTrackChoiceReturn ChoiceReturnWith(PlayerTrackChoiceReturn? pending, PlayerTrackPreferenceWrite write)
+    public static PlayerTrackChoiceReturn ChoiceReturnWith(PlayerTrackChoiceReturn? pending, ReferenceTrackWrite write)
     {
         ArgumentNullException.ThrowIfNull(write);
         var audio = write.Kind == PlayerTrackKind.Audio;

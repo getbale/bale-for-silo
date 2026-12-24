@@ -25,8 +25,7 @@ public sealed class ConsoleToneMapTests
     };
 
     private static ItemDetail Detail(params FileVersion[] versions) =>
-        new("item", "movie", "", null, null, null, null, null, [], null, [], [], null, [], null,
-            "item", null, null, new(false, false, false), []) { Versions = versions };
+        TitleTestSupport.Title(new() { ContentId = "item", Type = "movie", Versions = [.. versions], UserData = new() { LastFileId = "other" } });
 
     private static PlaybackStartRequestV3 Start(FileVersion version, DeviceCapabilities? device = null) =>
         PlaybackStartBuilder.Build(Detail(version), PlaybackSelection.Auto, "profile", "attempt", 25,
@@ -173,7 +172,7 @@ public sealed class ConsoleToneMapTests
         var hdr = Version();
         var av1 = Version("av1");
         av1.FileId = "other";
-        var detail = Detail(hdr, av1) with { LastFileId = "other" };
+        var detail = Detail(hdr, av1);
         PlaybackStartRequestV3 Build(PlaybackSelection selection) => PlaybackStartBuilder.Build(detail,
             selection, "profile", "attempt", null, Device, PlaybackTestSupport.Identity);
         // The last-played file names only the edition; Auto resolves to the HDR file (server order).

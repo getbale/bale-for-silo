@@ -52,21 +52,15 @@ public sealed partial class PlayerPage
         if (_active && !_leaving) ShowControls(_shelfOpener);
     }
 
-    private IReadOnlyList<Bale.Core.Api.Models.VersionChapter> PlayingChapters()
+    private IReadOnlyList<PlayedChapter> PlayingChapters()
     {
-        if (_attempt is not { } attempt) return [];
-        var fileId = attempt.Plan?.Source?.MediaFileId ?? attempt.Start?.FileId;
-        return (attempt.Request.Detail.Versions.FirstOrDefault(version => version.FileId == fileId)?.Chapters ?? [])
-            .Where(chapter => chapter.StartSeconds is { } start && double.IsFinite(start) && start >= 0)
+        if (_attempt?.PlayingFile is not { } file) return [];
+        return file.Chapters.Where(chapter => chapter.StartSeconds is { } start && double.IsFinite(start) && start >= 0)
             .OrderBy(chapter => chapter.StartSeconds).ToList();
     }
 
-    private Bale.Core.Api.Models.AudioTrack? PlayingAudioTrack()
-    {
-        if (PlayingSelection(out var detail) is not { AudioIndex: { } index } selection || detail is null) return null;
-        var tracks = detail.Versions.FirstOrDefault(version => version.FileId == selection.FileId)?.AudioTracks;
-        return tracks is not null && index >= 0 && index < tracks.Count ? tracks[index] : null;
-    }
+    private PlayedAudioTrack? PlayingAudioTrack() =>
+        PlayingSelection()?.AudioIndex is { } index ? _attempt?.PlayingFile?.AudioTracks.ElementAtOrDefault(index) : null;
 
     private IReadOnlyList<PlaybackTrackRow>? ShelfTracks => _optionsTab switch
     {

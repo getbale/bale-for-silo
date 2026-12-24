@@ -28,9 +28,31 @@ pub struct FileVersion {
     pub presentation_kind: Option<String>,
     pub presentation_group_key: Option<String>,
     pub presentation_part_index: Option<i64>,
+    pub presentation_part_total: Option<i64>,
     pub video_tracks: Option<Vec<VideoTrack>>,
     pub audio_tracks: Option<Vec<AudioTrack>>,
     pub subtitle_tracks: Option<Vec<VersionSubtitleTrack>>,
+    pub chapters: Option<Vec<VersionChapter>>,
+    pub intro: Option<Marker>,
+    pub credits: Option<Marker>,
+    pub recap: Option<Marker>,
+    pub preview: Option<Marker>,
+}
+
+#[derive(Debug, Default, Clone, Deserialize)]
+#[serde(default)]
+pub struct VersionChapter {
+    pub start_seconds: Option<f64>,
+    pub title: Option<String>,
+    pub thumbnail_url: Option<String>,
+}
+
+/// Where a file's intro, credits, recap or preview runs, in seconds.
+#[derive(Debug, Default, Clone, Deserialize)]
+#[serde(default)]
+pub struct Marker {
+    pub start: Option<f64>,
+    pub end: Option<f64>,
 }
 
 #[derive(Debug, Default, Clone, Deserialize)]
@@ -42,6 +64,7 @@ pub struct AudioTrack {
     pub codec: Option<String>,
     pub layout: Option<String>,
     pub channels: Option<i64>,
+    pub bitrate: Option<i64>,
     pub default: Option<bool>,
 }
 
@@ -62,39 +85,60 @@ pub struct VersionSubtitleTrack {
 #[derive(Debug, Default, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct AudioTrackSignature {
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub language: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub embedded_title: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub codec: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub layout: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub channels: Option<i64>,
 }
 
+/// The body of PUT /api/v2/audio-prefs/{id}. What isn't known is left out, never null.
 #[derive(Debug, Default, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct AudioPreferenceUpdate {
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub audio_track_index: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub audio_language: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub track_signature: Option<AudioTrackSignature>,
 }
 
 #[derive(Debug, Default, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct SubtitleTrackSignature {
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub source: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub language: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub codec: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub forced: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub hearing_impaired: Option<bool>,
 }
 
+/// The body of PUT /api/v2/subtitle-prefs/{id}, likewise.
 #[derive(Debug, Default, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct SubtitlePreferenceUpdate {
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub subtitle_language: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub subtitle_track_index: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub subtitle_mode: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub track_signature: Option<SubtitleTrackSignature>,
 }
 
@@ -111,7 +155,14 @@ pub struct PlaybackVariant {
 #[serde(default)]
 pub struct PlaybackVariantPart {
     pub part_index: Option<i64>,
-    pub versions: Option<Vec<FileVersion>>,
+    pub versions: Option<Vec<VariantFile>>,
+}
+
+/// One of the title's files, by its id: the server repeats the whole file here.
+#[derive(Debug, Default, Clone, Deserialize)]
+#[serde(default)]
+pub struct VariantFile {
+    pub file_id: Option<String>,
 }
 
 #[derive(Debug, Default, Clone, Deserialize)]

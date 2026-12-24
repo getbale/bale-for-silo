@@ -1,4 +1,4 @@
-using Bale.Core.Api.Models;
+using Bale.Core.Detail;
 using Bale.Core.Native;
 
 namespace Bale.Core.Playback;
@@ -49,31 +49,16 @@ public static class ConsoleToneMapPolicy
         }, BaleCoreJson.Default.Boolean);
 
     /// <summary>
-    /// Whether the console tone map can take this version on an SDR display: a hardware-decoded
-    /// 10-bit 4:2:0 HEVC/VP9 PQ or HLG track with BT.2020 NCL (PQ also BT.709) colour, and for Dolby
-    /// Vision only a profile 7 HDR10 base layer or a profile 8.1/8.4 base layer. With
-    /// <see cref="DeviceCapabilities.SoftwareDynamicRangeMappingSupported"/> (phase B) also a 10/12-bit
-    /// H.264/HEVC/VP9 PQ or HLG track of any chroma inside a claimed software envelope, never Dolby Vision.
-    /// </summary>
-    public static bool CanManage(FileVersion version, DeviceCapabilities device) =>
-        BaleCoreNative.Call("tone_map.can_manage", writer =>
-        {
-            writer.Server("version", version);
-            writer.Record("device", device, BaleCoreJson.Default.DeviceCapabilities);
-        }, BaleCoreJson.Default.Boolean);
-
-    /// <summary>
     /// Protect even unexpected HDR video the server did not re-encode (the original file or the forward-only
     /// remux); never let it reach an SDR display unmapped.
     /// </summary>
     /// <param name="hlsThroughFfmpeg">The HLS remux plays through the Rust reader and FFmpeg, so it can be mapped too.</param>
-    public static bool RequiresToneMap(PlaybackPlan plan, bool sdrOutput, IReadOnlyList<FileVersion>? versions = null,
+    public static bool RequiresToneMap(PlaybackPlan plan, bool sdrOutput, TitleFiles? files = null,
         bool hlsThroughFfmpeg = false) =>
-        BaleCoreNative.Call("tone_map.requires_tone_map", writer =>
+        (files ?? TitleFiles.None).Ask("tone_map.requires_tone_map", writer =>
         {
             writer.Server("plan", plan);
             writer.WriteBoolean("sdr_output", sdrOutput);
-            writer.Server("versions", versions);
             writer.WriteBoolean("hls_through_ffmpeg", hlsThroughFfmpeg);
         }, BaleCoreJson.Default.Boolean);
 }

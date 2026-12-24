@@ -28,8 +28,8 @@ pub mod wire;
 
 use std::sync::Arc;
 
-use serde::Serialize;
 use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
 
 use crate::calendar_calls::Month;
 use crate::request_calls::{RequestDetailPage, RequestsPage};
@@ -57,6 +57,11 @@ pub enum Page {
     Markers(MarkerTimeline),
 }
 
+#[derive(Deserialize)]
+struct TitleOptions {
+    server: String,
+}
+
 /// What a title's page takes from the server after something on it was marked watched.
 #[derive(Debug)]
 pub struct TitleState {
@@ -77,6 +82,11 @@ impl Page {
     /// Opens the page `name` from the server's `answer`.
     pub fn open(name: &str, options: &[u8], answer: &[u8]) -> Result<Self, String> {
         let rows = match name {
+            "title" => {
+                let options: TitleOptions = argument(name, options)?;
+                let title = Title::read(answer, &options.server).map_err(in_page(name))?;
+                return Ok(Self::Title(Arc::new(title)));
+            }
             "landing.sections" => {
                 let options = argument(name, options)?;
                 let answer: wire::SectionCollection = wire::read(answer).map_err(in_page(name))?;
@@ -102,7 +112,7 @@ impl Page {
     pub fn call(&self, name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
         let answer = match self {
             Self::Landing(landing) => landing.answer(name, input),
-            Self::Title(title) => title.answer(name).map(Ok),
+            Self::Title(title) => title.answer(name, input),
             Self::Seasons(_) | Self::Episodes(_) | Self::TitleState(_) | Self::Markers(_) => None,
             Self::Calendar(month) => month.answer(name, input),
             Self::Requests(page) => page.answer(name, input),
@@ -130,6 +140,10 @@ impl Page {
                 .edit(name, input)
                 .map(|edited| edited.map(Self::RequestTitle)),
             (Self::TitleState(state), None) => return state.own_page(name),
+            (Self::Title(title), None) if name == "markers" => {
+                let file: Option<String> = argument(name, input)?;
+                return Ok(Self::Markers(title.markers(file.as_deref())));
+            }
             _ => None,
         };
         edited.unwrap_or_else(|| Err(format!("unknown edit {name}")))

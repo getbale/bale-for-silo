@@ -68,25 +68,20 @@ internal static class BaleCoreTracks
             writer.Text("requested_file_id", requestedFileId);
         }, BaleCoreJson.Default.Boolean);
 
-    public static PlayerTrackPreferenceWrite? PlayerWriteFor(ItemDetail detail, PlaybackPlan plan, PlayerTrackPick pick, string? requestedFileId)
-    {
-        var dto = BaleCoreNative.Call("tracks.player_write_for", writer =>
+    public static PlayerTrackPreferenceWrite? PlayerWriteFor(TitleFiles files, PlaybackPlan plan, PlayerTrackPick pick, string? requestedFileId) =>
+        ToWrite(files.Ask("tracks.player_write_for", writer =>
         {
-            WriteDetail(writer, "detail", detail);
             writer.Server("plan", plan);
             WritePick(writer, "pick", pick);
             writer.Text("requested_file_id", requestedFileId);
-        }, BaleCoreJson.Default.PlayerTrackPreferenceWriteDto);
-        return dto is null ? null : ToWrite(dto);
-    }
+        }, BaleCoreJson.Default.PlayerTrackPreferenceWriteDto));
 
     public static PlayerTrackSettleResultDto PlayerSettle(PlayerTrackPick? audio, PlayerTrackPick? subtitle,
-        ItemDetail detail, PlaybackPlan plan, string? requestedFileId) =>
-        BaleCoreNative.Call("tracks.player_settle", writer =>
+        TitleFiles files, PlaybackPlan plan, string? requestedFileId) =>
+        files.Ask("tracks.player_settle", writer =>
         {
             WritePick(writer, "audio", audio);
             WritePick(writer, "subtitle", subtitle);
-            WriteDetail(writer, "detail", detail);
             writer.Server("plan", plan);
             writer.Text("requested_file_id", requestedFileId);
         }, BaleCoreJson.Default.PlayerTrackSettleResultDto);
@@ -117,13 +112,14 @@ internal static class BaleCoreTracks
     public static IReadOnlyList<PlayerTrackPlayed> ToPlayedList(PlayerTrackPlayedDto[] items)
     {
         var list = new List<PlayerTrackPlayed>(items.Length);
-        foreach (var item in items)
-        {
-            var kind = item.Kind == "audio" ? PlayerTrackKind.Audio : PlayerTrackKind.Subtitle;
-            list.Add(new PlayerTrackPlayed(kind, item.Write is null ? null : ToWrite(item.Write)));
-        }
+        foreach (var item in items) list.Add(new PlayerTrackPlayed(KindOf(item.Kind), ToWrite(item.Write)));
         return list;
     }
+
+    private static PlayerTrackKind KindOf(string word) => word == "audio" ? PlayerTrackKind.Audio : PlayerTrackKind.Subtitle;
+
+    private static PlayerTrackPreferenceWrite? ToWrite(PlayerTrackPreferenceWriteDto? dto) =>
+        dto is null ? null : new(dto.OwnerId, KindOf(dto.Kind), dto.Body);
 
     private static void WritePick(Utf8JsonWriter writer, string name, PlayerTrackPick? pick)
     {
@@ -137,17 +133,6 @@ internal static class BaleCoreTracks
         writer.WriteString("kind", pick.Kind == PlayerTrackKind.Audio ? "audio" : "subtitle");
         writer.WriteNumber("index", pick.Index);
         writer.WriteString("file_id", pick.FileId);
-        writer.WriteEndObject();
-    }
-
-    private static void WriteDetail(Utf8JsonWriter writer, string name, ItemDetail detail)
-    {
-        writer.WritePropertyName(name);
-        writer.WriteStartObject();
-        writer.WriteString("content_id", detail.ContentId);
-        writer.Text("item_type", detail.Type);
-        writer.Text("series_id", detail.SeriesId);
-        writer.Server("versions", detail.Versions);
         writer.WriteEndObject();
     }
 
@@ -181,27 +166,23 @@ internal static class BaleCoreTracks
             HearingImpaired = dto.TrackSignature.HearingImpaired,
         },
     };
-
-    private static PlayerTrackPreferenceWrite ToWrite(PlayerTrackPreferenceWriteDto dto) => new(
-        dto.OwnerId,
-        Audio: dto.Audio is null ? null : ToAudioUpdate(dto.Audio),
-        Subtitle: dto.Subtitle is null ? null : ToSubtitleUpdate(dto.Subtitle));
 }
 
-internal sealed record AudioTrackSignatureDto(string? Language, string? Title, string? EmbeddedTitle,
-    string? Codec, string? Layout, long? Channels);
+// The body of a write names only what is known; what it leaves out is null here.
 
-internal sealed record AudioPreferenceUpdateDto(long? AudioTrackIndex, string? AudioLanguage,
-    AudioTrackSignatureDto? TrackSignature);
+internal sealed record AudioTrackSignatureDto(string? Language = null, string? Title = null, string? EmbeddedTitle = null,
+    string? Codec = null, string? Layout = null, long? Channels = null);
 
-internal sealed record SubtitleTrackSignatureDto(string? Source, string? Language, string? Codec,
-    string? Label, bool? Forced, bool? HearingImpaired);
+internal sealed record AudioPreferenceUpdateDto(long? AudioTrackIndex = null, string? AudioLanguage = null,
+    AudioTrackSignatureDto? TrackSignature = null);
 
-internal sealed record SubtitlePreferenceUpdateDto(string? SubtitleLanguage, long? SubtitleTrackIndex,
-    string? SubtitleMode, SubtitleTrackSignatureDto? TrackSignature);
+internal sealed record SubtitleTrackSignatureDto(string? Source = null, string? Language = null, string? Codec = null,
+    string? Label = null, bool? Forced = null, bool? HearingImpaired = null);
 
-internal sealed record PlayerTrackPreferenceWriteDto(string OwnerId, AudioPreferenceUpdateDto? Audio,
-    SubtitlePreferenceUpdateDto? Subtitle);
+internal sealed record SubtitlePreferenceUpdateDto(string? SubtitleLanguage = null, long? SubtitleTrackIndex = null,
+    string? SubtitleMode = null, SubtitleTrackSignatureDto? TrackSignature = null);
+
+internal sealed record PlayerTrackPreferenceWriteDto(string OwnerId, string Kind, JsonElement Body);
 
 internal sealed record PlayerTrackPlayedDto(string Kind, PlayerTrackPreferenceWriteDto? Write);
 

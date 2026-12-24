@@ -2,6 +2,7 @@ using Bale.Core.Api.Models;
 using Bale.Core.Playback;
 using Bale.Xbox.Services;
 using FFmpegInteropX;
+using static Bale.Core.Tests.TitleTestSupport;
 
 namespace Bale.Core.Tests;
 
@@ -43,7 +44,7 @@ public sealed class WideGamutSdrPlaybackTests
         string? matrix, bool sdrOutput, bool expected)
     {
         var route = PlaybackRoutePolicy.Decide(Plan(codec, depth), false, sdrOutput: sdrOutput,
-            versions: [Version(codec, depth, primaries, matrix)]);
+            files: Files(Version(codec, depth, primaries, matrix)));
         Assert.Equal(expected, route.ConsoleToneMap);
         Assert.Equal(expected, route.RequiresD3D11);
         if (expected)
@@ -70,13 +71,13 @@ public sealed class WideGamutSdrPlaybackTests
         var version = Version();
         Assert.False(ConsoleToneMapPolicy.RequiresToneMap(plan, true));
         version.FileId = "picked";
-        Assert.False(ConsoleToneMapPolicy.RequiresToneMap(plan, true, [version]));
+        Assert.False(ConsoleToneMapPolicy.RequiresToneMap(plan, true, Files(version)));
         version.FileId = "played";
-        Assert.True(ConsoleToneMapPolicy.RequiresToneMap(plan, true, [version]));
+        Assert.True(ConsoleToneMapPolicy.RequiresToneMap(plan, true, Files(version)));
         plan.EffectiveMediaFileId = null; // Older plans can name the effective file in Source.
-        Assert.True(ConsoleToneMapPolicy.RequiresToneMap(plan, true, [version]));
+        Assert.True(ConsoleToneMapPolicy.RequiresToneMap(plan, true, Files(version)));
         version.VideoTracks!.Add(new() { Codec = "hevc", BitDepth = 10 });
-        Assert.False(ConsoleToneMapPolicy.RequiresToneMap(plan, true, [version]));
+        Assert.False(ConsoleToneMapPolicy.RequiresToneMap(plan, true, Files(version)));
     }
 
     [Theory]
@@ -87,7 +88,7 @@ public sealed class WideGamutSdrPlaybackTests
     {
         var plan = Plan();
         plan.Delivery = delivery;
-        Assert.False(PlaybackRoutePolicy.Decide(plan, hls, sdrOutput: true, versions: [Version()]).ConsoleToneMap);
+        Assert.False(PlaybackRoutePolicy.Decide(plan, hls, sdrOutput: true, files: Files(Version())).ConsoleToneMap);
     }
 
     /// <summary>The forward-only remux copies the source's video, colour facts included: the console maps it too.</summary>
@@ -96,11 +97,11 @@ public sealed class WideGamutSdrPlaybackTests
     {
         var plan = Plan();
         plan.Delivery = "server_remux_progressive";
-        var route = PlaybackRoutePolicy.Decide(plan, false, sdrOutput: true, versions: [Version()]);
+        var route = PlaybackRoutePolicy.Decide(plan, false, sdrOutput: true, files: Files(Version()));
         Assert.True(route.ConsoleToneMap);
         Assert.True(route.UseFfmpeg);
         Assert.True(route.RequiresD3D11);
-        Assert.False(PlaybackRoutePolicy.Decide(plan, false, sdrOutput: false, versions: [Version()]).ConsoleToneMap);
+        Assert.False(PlaybackRoutePolicy.Decide(plan, false, sdrOutput: false, files: Files(Version())).ConsoleToneMap);
     }
 
     /// <summary>The HLS remux copies the video too, but only FFmpeg (the Rust HLS reader) can map it.</summary>
@@ -109,16 +110,16 @@ public sealed class WideGamutSdrPlaybackTests
     {
         var plan = Plan();
         plan.Delivery = "server_remux_hls";
-        var native = PlaybackRoutePolicy.Decide(plan, true, sdrOutput: true, versions: [Version()]);
+        var native = PlaybackRoutePolicy.Decide(plan, true, sdrOutput: true, files: Files(Version()));
         Assert.False(native.UseFfmpeg);
         Assert.False(native.ConsoleToneMap);
-        var ffmpeg = PlaybackRoutePolicy.Decide(plan, true, sdrOutput: true, versions: [Version()], hlsThroughFfmpeg: true);
+        var ffmpeg = PlaybackRoutePolicy.Decide(plan, true, sdrOutput: true, files: Files(Version()), hlsThroughFfmpeg: true);
         Assert.True(ffmpeg.UseFfmpeg);
         Assert.True(ffmpeg.ConsoleToneMap);
         Assert.Equal(0, ffmpeg.AudioOrdinal);
         // A server transcode is re-encoded: FFmpeg plays it, the server already mapped it.
         plan.Delivery = "server_transcode_hls";
-        var transcode = PlaybackRoutePolicy.Decide(plan, true, sdrOutput: true, versions: [Version()], hlsThroughFfmpeg: true);
+        var transcode = PlaybackRoutePolicy.Decide(plan, true, sdrOutput: true, files: Files(Version()), hlsThroughFfmpeg: true);
         Assert.True(transcode.UseFfmpeg);
         Assert.False(transcode.ConsoleToneMap);
     }
@@ -128,12 +129,12 @@ public sealed class WideGamutSdrPlaybackTests
     {
         var version = Version();
         var device = ConsoleEvidence.Default with { DisplayHdrEvidence = "exact", OriginalDynamicRangeMappingSupported = true };
-        Assert.False(ConsoleToneMapPolicy.CanManage(version, device));
+        Assert.False(ManagesDynamicRange(version, device));
         var plan = Plan();
         plan.Source!.BitDepth = null; // Catalog track can supply depth missing from the plan.
-        Assert.True(ConsoleToneMapPolicy.RequiresToneMap(plan, true, [version]));
+        Assert.True(ConsoleToneMapPolicy.RequiresToneMap(plan, true, Files(version)));
         version.VideoTracks![0].PixelFormat = "yuv444p10le";
-        Assert.False(ConsoleToneMapPolicy.RequiresToneMap(plan, true, [version]));
+        Assert.False(ConsoleToneMapPolicy.RequiresToneMap(plan, true, Files(version)));
     }
 
     [Theory]
@@ -143,7 +144,7 @@ public sealed class WideGamutSdrPlaybackTests
     [InlineData("Auto", "Hable", "2", true)]
     public void DebugDecoderAndToneMapOverridesStillWin(string decoder, string? curve, string? option, bool guard)
     {
-        var route = PlaybackRoutePolicy.Decide(Plan(), false, sdrOutput: true, versions: [Version()]);
+        var route = PlaybackRoutePolicy.Decide(Plan(), false, sdrOutput: true, files: Files(Version()));
         var tuning = new DebugFfmpegInputTuning(Decoder: Enum.Parse<DebugFfmpegDecoder>(decoder),
             ToneMap: curve is null ? null : Enum.Parse<DebugToneMap>(curve));
         Assert.Equal(option, FfmpegSource.Configuration(route, tuning).FFmpegOptions.GetValueOrDefault("bale_tonemap"));
@@ -158,13 +159,13 @@ public sealed class WideGamutSdrPlaybackTests
         plan.PlanAttemptKey = "key";
         var start = PlaybackStartBuilder.Build("played", "profile", "attempt", null, new(),
             ConsoleEvidence.Default, PlaybackTestSupport.Identity);
-        var route = PlaybackRoutePolicy.Decide(plan, false, sdrOutput: true, versions: [Version()]);
+        var route = PlaybackRoutePolicy.Decide(plan, false, sdrOutput: true, files: Files(Version()));
         var recovery = PlaybackReplan.ForFailure(start, plan, "mount", [], 1, 25,
             PlaybackReplan.Classify(null, false, false), route);
         Assert.Same(start.ClientCapabilities, recovery.ClientCapabilities);
         Assert.Equal("Console tone mapping failed; server tone mapping required.", recovery.Failure!.Message);
-        Assert.True(ConsoleToneMapPolicy.RequiresToneMap(plan, true, [Version()]));
+        Assert.True(ConsoleToneMapPolicy.RequiresToneMap(plan, true, Files(Version())));
         plan.Delivery = "server_transcode_hls";
-        Assert.False(ConsoleToneMapPolicy.RequiresToneMap(plan, true, [Version()]));
+        Assert.False(ConsoleToneMapPolicy.RequiresToneMap(plan, true, Files(Version())));
     }
 }

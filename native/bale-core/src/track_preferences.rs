@@ -54,26 +54,47 @@ impl PlayerTrackPick {
     }
 }
 
-#[derive(Debug, Default, Clone, Deserialize)]
-#[serde(default)]
-pub struct ItemDetailInput {
-    pub content_id: String,
-    pub item_type: Option<String>,
-    pub series_id: Option<String>,
-    pub versions: Vec<FileVersion>,
+/// Whose track preferences the player's picks are, and the files they are made on.
+#[derive(Debug, Clone, Copy)]
+pub struct PlayedTitle<'a> {
+    /// See [`player_owner_id`].
+    pub owner_id: Option<&'a str>,
+    pub versions: &'a [FileVersion],
 }
 
+/// What remembers a track for a movie or a series: PUT /api/v2/audio-prefs/{owner_id} or subtitle-prefs.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct PlayerTrackPreferenceWrite {
+pub struct TrackPreferenceWrite {
     pub owner_id: String,
-    pub audio: Option<AudioPreferenceUpdate>,
-    pub subtitle: Option<SubtitlePreferenceUpdate>,
+    pub kind: PlayerTrackKind,
+    pub body: TrackChoice,
+}
+
+/// The body of such a write.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(untagged)]
+pub enum TrackChoice {
+    Audio(AudioPreferenceUpdate),
+    Subtitle(SubtitlePreferenceUpdate),
+}
+
+impl TrackPreferenceWrite {
+    fn new(owner_id: &str, body: TrackChoice) -> Self {
+        Self {
+            owner_id: owner_id.to_owned(),
+            kind: match body {
+                TrackChoice::Audio(_) => PlayerTrackKind::Audio,
+                TrackChoice::Subtitle(_) => PlayerTrackKind::Subtitle,
+            },
+            body,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct PlayerTrackPlayed {
     pub kind: PlayerTrackKind,
-    pub write: Option<PlayerTrackPreferenceWrite>,
+    pub write: Option<TrackPreferenceWrite>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -301,56 +322,41 @@ pub fn player_plays(
     }
 }
 
-/// The write that remembers `pick`, which `plan` plays, for `detail`'s series or movie.
+/// The write that remembers `pick`, which `plan` plays, for `title`'s series or movie.
 pub fn player_write_for(
-    detail: &ItemDetailInput,
+    title: PlayedTitle,
     plan: &PlaybackPlan,
     pick: &PlayerTrackPick,
     requested_file_id: Option<&str>,
-) -> Option<PlayerTrackPreferenceWrite> {
-    let owner = player_owner_id(
-        detail.item_type.as_deref(),
-        detail.series_id.as_deref(),
-        &detail.content_id,
-    )?;
+) -> Option<TrackPreferenceWrite> {
+    let write = |body| Some(TrackPreferenceWrite::new(title.owner_id?, body));
     if pick.is_off() {
-        return Some(PlayerTrackPreferenceWrite {
-            owner_id: owner,
-            audio: None,
-            subtitle: Some(subtitle_off()),
-        });
+        return write(TrackChoice::Subtitle(subtitle_off()));
     }
     let file_id = playing_file_id(plan, requested_file_id);
-    let version = detail
+    let version = title
         .versions
         .iter()
         .find(|version| version.file_id.as_deref() == file_id)?;
     if pick.kind == PlayerTrackKind::Audio {
         // trackPrefs.bs audioAt: a slot without a track saves nothing.
-        let audio = audio_choice(version, pick.index)?;
-        return Some(PlayerTrackPreferenceWrite {
-            owner_id: owner,
-            audio: Some(audio),
-            subtitle: None,
-        });
+        return write(TrackChoice::Audio(audio_choice(version, pick.index)?));
     }
 
     let tracks = version.subtitle_tracks.as_deref().unwrap_or(&[]);
     let ordinal = playing_subtitle_ordinal(plan, tracks)?;
     let combined = combined_subtitle_selection_indexes(tracks);
-    let subtitle = subtitle_choice(version, combined[ordinal])?;
-    Some(PlayerTrackPreferenceWrite {
-        owner_id: owner,
-        audio: None,
-        subtitle: Some(subtitle),
-    })
+    write(TrackChoice::Subtitle(subtitle_choice(
+        version,
+        combined[ordinal],
+    )?))
 }
 
 /// Settles waiting audio and subtitle picks against `plan`.
 pub fn player_settle(
     audio: Option<&PlayerTrackPick>,
     subtitle: Option<&PlayerTrackPick>,
-    detail: &ItemDetailInput,
+    title: PlayedTitle,
     plan: &PlaybackPlan,
     requested_file_id: Option<&str>,
 ) -> PlayerTrackSettleResult {
@@ -367,7 +373,7 @@ pub fn player_settle(
         }
         played.push(PlayerTrackPlayed {
             kind: pick.kind,
-            write: player_write_for(detail, plan, pick, requested_file_id),
+            write: player_write_for(title, plan, pick, requested_file_id),
         });
     }
     PlayerTrackSettleResult {
@@ -1054,11 +1060,9 @@ mod tests {
             ]),
             ..Default::default()
         };
-        let detail = ItemDetailInput {
-            content_id: "ep-1".to_owned(),
-            item_type: Some("episode".to_owned()),
-            series_id: Some("show".to_owned()),
-            versions: vec![version],
+        let title = PlayedTitle {
+            owner_id: Some("show"),
+            versions: &[version],
         };
         // Embedded subtitle: external count is 1, so embedded track 0 has combined index 1.
         let plan = PlaybackPlan {
@@ -1095,9 +1099,14 @@ mod tests {
             file_id: "42".to_owned(),
         };
         assert!(player_plays(&pick, &plan, Some("42")));
-        let write = player_write_for(&detail, &plan, &pick, Some("42")).expect("write");
-        assert_eq!(write.owner_id, "show");
-        let subtitle = write.subtitle.expect("subtitle");
+        let write = player_write_for(title, &plan, &pick, Some("42")).expect("write");
+        assert_eq!(
+            (write.owner_id.as_str(), write.kind),
+            ("show", PlayerTrackKind::Subtitle)
+        );
+        let TrackChoice::Subtitle(subtitle) = write.body else {
+            panic!("a subtitle pick wrote {:?}", write.body);
+        };
         assert_eq!(subtitle.subtitle_track_index, Some(1));
         assert_eq!(subtitle.subtitle_language.as_deref(), Some("eng"));
         assert_eq!(subtitle.subtitle_mode.as_deref(), Some("always"));

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Reflection;
 using Bale.Core.Api.Models;
+using Bale.Core.Detail;
 using Bale.Core.Playback;
 using Original = Bale.Core.Tests.Reference.Stats;
 
@@ -190,23 +191,25 @@ public class RustPortPlaybackStatsDifferentialTests
         {
             var plan = Plan(random);
             var versions = random.Next(5) == 0 ? null : Enumerable.Range(0, random.Next(5)).Select(_ => Version(random)).ToArray();
+            var files = versions is null ? null : TitleTestSupport.Files(versions);
             var isHls = Pick(random, new bool?[] { null, null, false, true });
             var expected = Original.PlaybackStats.FromPlan(plan, isHls, versions);
-            var actual = PlaybackStats.FromPlan(plan, isHls, versions);
+            var actual = PlaybackStats.FromPlan(plan, isHls, files);
             foreach (var property in StatsProperties)
             {
                 var old = typeof(Original.PlaybackStats).GetProperty(property.Name)!.GetValue(expected);
                 if (property.Name == nameof(PlaybackStats.Notes)) Assert.Equal(expected.Notes, actual.Notes);
                 else Assert.True(Equals(old, property.GetValue(actual)), $"{property.Name}: {old} / {property.GetValue(actual)}");
             }
-            Assert.Equal(Original.PlaybackStats.DescribeVersionSwap(plan, versions), PlaybackStats.DescribeVersionSwap(plan, versions));
+            Assert.Equal(Original.PlaybackStats.DescribeVersionSwap(plan, versions), PlaybackStats.DescribeVersionSwap(plan, files));
             Assert.DoesNotContain("secret", Show(actual.HudRows()), StringComparison.Ordinal);
             decisions.Add(actual.Decision?.Split(" (")[0].Split(" · ")[0]);
 
             var duration = Pick(random, Doubles) is { } value && Math.Abs(value) > 1e9 ? 3600.4 : Number(random);
             if (duration is > 1e9) duration = 1e6;
             var (subtitles, playing) = (Text(random, [null, "Off", " Off ", "off", "English", " Spanish (SDH) "]), Playing(random));
-            Assert.Equal(Original.PlaybackOptionsInfo.Facts(plan, duration, subtitles, playing), PlaybackOptionsInfo.Facts(plan, duration, subtitles, playing));
+            Assert.Equal(Original.PlaybackOptionsInfo.Facts(plan, duration, subtitles, playing), PlaybackOptionsInfo.Facts(plan, duration, subtitles,
+                playing is null ? null : new PlayedAudioTrack(playing.Language, playing.Codec, playing.Channels)));
         }
         Assert.Superset(new HashSet<string?> { null, "Direct play", "Transcode", "Remux", "hls", "other version played" }, decisions);
     }

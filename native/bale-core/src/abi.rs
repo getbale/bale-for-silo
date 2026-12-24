@@ -93,13 +93,11 @@ pub fn call(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
 }
 
 fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
-    use crate::models::{
-        Checked, DeviceCapabilities, DisplayMode, FileVersion, HdrCapabilities, PlaybackPlan,
-    };
+    use crate::models::{Checked, DisplayMode, FileVersion, HdrCapabilities, PlaybackPlan};
     use crate::{
-        audio_selection, buffering, card_overlay, catalog_browse, connection_settings, display,
-        dolby_vision7, evidence, formatting, hardware, home_sections, language, reanchor, route,
-        saved_servers, software_decode, subtitles, tone_map, track_preferences, version_notice,
+        buffering, card_overlay, catalog_browse, connection_settings, display, dolby_vision7,
+        evidence, formatting, hardware, home_sections, language, reanchor, route, saved_servers,
+        software_decode, subtitles, tone_map, track_preferences,
     };
     use serde::Deserialize;
 
@@ -121,11 +119,6 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
         server: String,
     }
     #[derive(Deserialize)]
-    struct CanManage {
-        version: FileVersion,
-        device: DeviceCapabilities,
-    }
-    #[derive(Deserialize)]
     struct Downscale {
         video_width: i64,
         video_height: i64,
@@ -140,14 +133,6 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
     struct Decodes {
         version: FileVersion,
         claims: Vec<crate::models::DecodeClaim>,
-    }
-    #[derive(Deserialize)]
-    struct ToneMap {
-        plan: PlaybackPlan,
-        sdr_output: bool,
-        versions: Option<Vec<FileVersion>>,
-        #[serde(default)]
-        hls_through_ffmpeg: bool,
     }
     #[derive(Deserialize)]
     struct BaseLayer {
@@ -176,13 +161,6 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
     struct Hardware {
         hardware: Option<hardware::Limits>,
         rav1g: bool,
-    }
-    #[derive(Deserialize)]
-    struct AudioSelection {
-        plan_index: Option<i64>,
-        catalog: Option<Vec<audio_selection::CatalogTrack>>,
-        mounted: Vec<audio_selection::MountedTrack>,
-        ffmpeg: bool,
     }
     #[derive(Deserialize)]
     struct SubtitleFormat {
@@ -241,17 +219,6 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
         "language.subtitle_language_key" => with_json(name, input, |v: Option<String>| {
             language::subtitle_language_key(v.as_deref())
         }),
-        "audio_selection.resolve_index" => with_json(name, input, |a: AudioSelection| {
-            audio_selection::Outcome::from(audio_selection::resolve_index(
-                a.plan_index,
-                a.catalog.as_deref(),
-                &a.mounted,
-                a.ffmpeg,
-            ))
-        }),
-        "version_notice.describe" => with_json(name, input, |a: version_notice::DescribeArgs| {
-            version_notice::describe(&a)
-        }),
         "subtitles.resolve_embedded" => {
             with_json(name, input, |a: Plan| subtitles::resolve_embedded(&a.plan))
         }
@@ -275,7 +242,7 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
             formatting::is_dolby_vision(&a.version)
         }),
         "formatting.select_version" => with_json(name, input, |a: formatting::SelectArgs| {
-            formatting::select_version(&a)
+            formatting::select_version(&a.choice())
         }),
         "formatting.playback_editions" => with_json(name, input, |a: formatting::EditionsArgs| {
             formatting::playback_editions(&a.versions, &a.variants)
@@ -316,19 +283,17 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
             },
         ),
         "formatting.selector_menu" => {
-            with_json(name, input, |a: formatting::options::SelectorArgs| {
-                formatting::options::selector_menu(&a)
-            })
+            with_json(name, input, |a: formatting::options::SelectorArgs| a.menu())
         }
         "formatting.selector_states" => with_json(name, input, |a: formatting::SelectArgs| {
-            formatting::options::selector_states(&a)
+            formatting::options::selector_states(&a.choice())
         }),
         "formatting.summary" => with_json(name, input, |a: formatting::summary::SummaryArgs| {
-            formatting::summary::summary(&a)
+            formatting::summary::summary(&a.choice())
         }),
         "formatting.subtitle_launch_index" => {
             with_json(name, input, |a: formatting::summary::SummaryArgs| {
-                formatting::summary::subtitle_launch_index(&a)
+                formatting::summary::subtitle_launch_index(&a.choice())
             })
         }
         "tracks.combined_subtitle_indexes" => with_json(
@@ -343,13 +308,6 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
         // Test hook. The bit pattern, because serde_json writes a non-finite double as null.
         "dotnet.parse_float" => with_json(name, input, |v: String| {
             crate::dotnet::parse_float(&v).map(f64::to_bits)
-        }),
-        "route.decide" => with_json(name, input, route::decide),
-        "engine_output.decide" => with_json(name, input, |a: crate::engine_output::DecideArgs| {
-            crate::engine_output::decide(&a)
-        }),
-        "av1_decoder.route" => with_json(name, input, |a: crate::av1_decoder::RouteArgs| {
-            crate::av1_decoder::route(&a)
         }),
         "av1_decoder.remount_on_dav1d" => {
             with_json(name, input, |a: crate::av1_decoder::RemountArgs| {
@@ -382,16 +340,6 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
         "av1_decoder.prewarm_prepare_supported" => with_json(name, input, |v: String| {
             crate::av1_decoder::prewarm_prepare_supported(&v)
         }),
-        "av1_decoder.prewarm_prepare" => {
-            with_json(name, input, |a: crate::av1_decoder::PrepareArgs| {
-                crate::av1_decoder::prewarm_prepare(&a)
-            })
-        }
-        "av1_decoder.prewarm_candidate" => {
-            with_json(name, input, |a: crate::av1_decoder::PrewarmArgs| {
-                crate::av1_decoder::prewarm_candidate(&a)
-            })
-        }
         "av1_decoder.prewarm_home" => {
             with_json(name, input, |a: crate::av1_decoder::HomePrewarmArgs| {
                 crate::av1_decoder::prewarm_home(&a)
@@ -432,17 +380,6 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
                 a.video_height,
                 a.display_width,
                 a.display_height,
-            )
-        }),
-        "tone_map.can_manage" => with_json(name, input, |a: CanManage| {
-            tone_map::can_manage(&a.version, &a.device)
-        }),
-        "tone_map.requires_tone_map" => with_json(name, input, |a: ToneMap| {
-            tone_map::requires_tone_map(
-                &a.plan,
-                a.sdr_output,
-                a.versions.as_deref(),
-                a.hls_through_ffmpeg,
             )
         }),
         "dolby_vision7.requires_base_layer" => with_json(name, input, |a: Plan| {
@@ -506,23 +443,6 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
         }),
         "tracks.player_plays" => with_json(name, input, |a: PlayerPlaysArgs| {
             track_preferences::player_plays(&a.pick, &a.plan, a.requested_file_id.as_deref())
-        }),
-        "tracks.player_write_for" => with_json(name, input, |a: PlayerWriteArgs| {
-            track_preferences::player_write_for(
-                &a.detail,
-                &a.plan,
-                &a.pick,
-                a.requested_file_id.as_deref(),
-            )
-        }),
-        "tracks.player_settle" => with_json(name, input, |a: PlayerSettleArgs| {
-            track_preferences::player_settle(
-                a.audio.as_ref(),
-                a.subtitle.as_ref(),
-                &a.detail,
-                &a.plan,
-                a.requested_file_id.as_deref(),
-            )
         }),
         "tracks.choice_return_with" => with_json(name, input, |a: ChoiceReturnWithArgs| {
             track_preferences::choice_return_with(a.pending.as_ref(), &a.owner_id, a.kind)
@@ -836,13 +756,6 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
             crate::device_naming::first_fitted(&a.names)
         }),
         // Slice 25: the playback stats and the Options panel's Info facts.
-        "playback_stats.plan_facts" => with_json(
-            name,
-            input,
-            |a: crate::playback_stats::plan_facts::PlanFactsArgs| {
-                crate::playback_stats::plan_facts::plan_facts(&a)
-            },
-        ),
         "playback_stats.sections" => {
             with_json(name, input, |a: crate::playback_stats::rows::StatsArgs| {
                 crate::playback_stats::rows::official_sections(&a)
@@ -911,23 +824,6 @@ struct ResolveAudioArgs {
 #[derive(serde::Deserialize)]
 struct PlayerPlaysArgs {
     pick: crate::track_preferences::PlayerTrackPick,
-    plan: crate::models::PlaybackPlan,
-    requested_file_id: Option<String>,
-}
-
-#[derive(serde::Deserialize)]
-struct PlayerWriteArgs {
-    detail: crate::track_preferences::ItemDetailInput,
-    plan: crate::models::PlaybackPlan,
-    pick: crate::track_preferences::PlayerTrackPick,
-    requested_file_id: Option<String>,
-}
-
-#[derive(serde::Deserialize)]
-struct PlayerSettleArgs {
-    audio: Option<crate::track_preferences::PlayerTrackPick>,
-    subtitle: Option<crate::track_preferences::PlayerTrackPick>,
-    detail: crate::track_preferences::ItemDetailInput,
     plan: crate::models::PlaybackPlan,
     requested_file_id: Option<String>,
 }

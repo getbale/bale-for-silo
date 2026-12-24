@@ -46,22 +46,18 @@ public sealed class PlaybackPlanTests
         new() { FileId = "b", Resolution = "1080p", CodecVideo = "h264", CodecAudio = "aac", Container = "mp4" },
     ];
 
+    /// <summary>A film with these files: it answers the functions that need them itself.</summary>
+    private static readonly TitleFiles Files = TitleTestSupport.Title(new() { ContentId = "c", Type = "movie", Versions = Versions }).Files;
+
+    private static readonly HashSet<string> OfATitle = ["tone_map.requires_tone_map", "route.decide", "engine_output.decide",
+        "av1_decoder.route", "version_notice.describe", "tracks.player_write_for", "tracks.player_settle"];
+
     private static void Pick(Utf8JsonWriter writer, string name, string kind, int index)
     {
         writer.WriteStartObject(name);
         writer.WriteString("kind", kind);
         writer.WriteNumber("index", index);
         writer.WriteString("file_id", "a");
-        writer.WriteEndObject();
-    }
-
-    private static void Detail(Utf8JsonWriter writer)
-    {
-        writer.WriteStartObject("detail");
-        writer.WriteString("content_id", "c");
-        writer.WriteString("item_type", "movie");
-        writer.WriteNull("series_id");
-        writer.Server("versions", Versions);
         writer.WriteEndObject();
     }
 
@@ -75,14 +71,12 @@ public sealed class PlaybackPlanTests
         ["tone_map.requires_tone_map"] = writer =>
         {
             writer.WriteBoolean("sdr_output", true);
-            writer.Server("versions", Versions);
             writer.WriteBoolean("hls_through_ffmpeg", false);
         },
         ["route.decide"] = writer =>
         {
             foreach (var name in new[] { "ffmpeg_enabled", "sdr_output", "sdr_downscale", "software_stage" }) writer.WriteBoolean(name, true);
             foreach (var name in new[] { "is_hls", "force_ffmpeg", "hls_through_ffmpeg", "hardware_only_above_1080p" }) writer.WriteBoolean(name, false);
-            writer.Server("versions", Versions);
             var decode = ConsoleEvidence.Default.VideoDecode;
             writer.Records("hardware_decode", decode.Where(entry => entry.Hardware).ToArray(), BaleCoreJson.Default.VideoDecodeCapability);
             writer.Records("software_decode", decode.Where(entry => !entry.Hardware).ToArray(), BaleCoreJson.Default.VideoDecodeCapability);
@@ -91,7 +85,6 @@ public sealed class PlaybackPlanTests
         },
         ["engine_output.decide"] = writer =>
         {
-            writer.Server("versions", Versions);
             writer.Record("route", new(true, false, "hevc", "truehd", 0, 3840, 2160), BaleCoreJson.Default.PlaybackRouteDecision);
             foreach (var name in new[] { "stage_p010", "stage_nv12_dithered", "rav1g_downscale" }) writer.WriteBoolean(name, false);
             writer.WriteNumber("display_bits_per_pixel", 30);
@@ -107,12 +100,10 @@ public sealed class PlaybackPlanTests
             writer.WriteNumber("display_width", 1920);
             writer.WriteNumber("display_height", 1080);
             writer.WriteBoolean("withdrawn", false);
-            writer.Server("versions", Versions);
         },
         ["version_notice.describe"] = writer =>
         {
             writer.WriteString("picked_file_id", "a");
-            writer.Server("versions", Versions);
             writer.Records("video_decode", ConsoleEvidence.Default.VideoDecode, BaleCoreJson.Default.VideoDecodeCapability);
         },
         ["tracks.player_plays"] = writer =>
@@ -122,7 +113,6 @@ public sealed class PlaybackPlanTests
         },
         ["tracks.player_write_for"] = writer =>
         {
-            Detail(writer);
             Pick(writer, "pick", "subtitle", 1);
             writer.WriteString("requested_file_id", "a");
         },
@@ -130,7 +120,6 @@ public sealed class PlaybackPlanTests
         {
             Pick(writer, "audio", "audio", 1);
             Pick(writer, "subtitle", "subtitle", 1);
-            Detail(writer);
             writer.WriteString("requested_file_id", "a");
         },
     };
@@ -229,12 +218,10 @@ public sealed class PlaybackPlanTests
                 earlier = (before, now);
 
                 // These two get only the members they read.
-                Same("playback_stats.plan_facts", whole, JsonSerializer.Serialize(BaleCoreNative.Call("playback_stats.plan_facts", writer =>
+                Same("playback_stats.plan_facts", whole, JsonSerializer.Serialize(TitleFiles.None.Ask("playback_stats.plan_facts", writer =>
                 {
                     writer.Server("plan", before.PlaybackPlan);
                     writer.WriteNull("is_hls");
-                    writer.WriteStartArray("versions");
-                    writer.WriteEndArray();
                 }, BaleCoreJson.Default.PlaybackPlanFactsDto)), JsonSerializer.Serialize(BaleCorePlaybackStats.PlanFacts(plan, null, null)));
                 Same("playback_stats.options_facts", whole, BaleCoreNative.Call("playback_stats.options_facts", writer =>
                 {
@@ -258,7 +245,7 @@ public sealed class PlaybackPlanTests
     {
         try
         {
-            return BaleCoreNative.Call(function, arguments, Any).GetRawText();
+            return (OfATitle.Contains(function) ? Files.Ask(function, arguments, Any) : BaleCoreNative.Call(function, arguments, Any)).GetRawText();
         }
         catch (BaleCoreException)
         {

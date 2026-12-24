@@ -3,6 +3,7 @@ using Bale.Core.Detail;
 using Bale.Core.Playback;
 using Bale.Xbox.Services;
 using FFmpegInteropX;
+using static Bale.Core.Tests.TitleTestSupport;
 
 namespace Bale.Core.Tests;
 
@@ -201,27 +202,26 @@ public sealed class SoftwareStageTests
             Hdr("vp9", "profile 3", 10, 25.0, "yuv422p10le"),
         })
         {
-            Assert.True(ConsoleToneMapPolicy.CanManage(version, sdrTv), version.VideoTracks![0].Profile);
+            Assert.True(ManagesDynamicRange(version, sdrTv), version.VideoTracks![0].Profile);
             // Not without the stage on software frames, nor without the software entries.
-            Assert.False(ConsoleToneMapPolicy.CanManage(version, sdrTv with { SoftwareDynamicRangeMappingSupported = false }));
-            Assert.False(ConsoleToneMapPolicy.CanManage(version, SoftwareDecodePolicy.ForSoftwareVideo(sdrTv, supported: false)));
+            Assert.False(ManagesDynamicRange(version, sdrTv with { SoftwareDynamicRangeMappingSupported = false }));
+            Assert.False(ManagesDynamicRange(version, SoftwareDecodePolicy.ForSoftwareVideo(sdrTv, supported: false)));
         }
         // Outside the envelopes (4:2:2 at 60 fps), SDR transfer, 8-bit, or Dolby Vision: not promised.
-        Assert.False(ConsoleToneMapPolicy.CanManage(Hdr("hevc", "rext", 10, 59.94, "yuv422p10le"), sdrTv));
-        Assert.False(ConsoleToneMapPolicy.CanManage(Hdr("hevc", "rext", 10, 29.97, "yuv422p10le", "bt709"), sdrTv));
-        Assert.False(ConsoleToneMapPolicy.CanManage(Hdr("hevc", "rext", 8, 29.97, "yuv422p"), sdrTv));
+        Assert.False(ManagesDynamicRange(Hdr("hevc", "rext", 10, 59.94, "yuv422p10le"), sdrTv));
+        Assert.False(ManagesDynamicRange(Hdr("hevc", "rext", 10, 29.97, "yuv422p10le", "bt709"), sdrTv));
+        Assert.False(ManagesDynamicRange(Hdr("hevc", "rext", 8, 29.97, "yuv422p"), sdrTv));
         var dv = Hdr("hevc", "rext", 10, 29.97, "yuv422p10le");
         dv.VideoTracks![0].DolbyVision = "profile 8";
         dv.VideoTracks[0].DvProfile = 8;
-        Assert.False(ConsoleToneMapPolicy.CanManage(dv, sdrTv));
+        Assert.False(ManagesDynamicRange(dv, sdrTv));
         // The hardware path is unchanged: HEVC Main 10 4:2:0 PQ without the software flag.
-        Assert.True(ConsoleToneMapPolicy.CanManage(Hdr("hevc", "main 10", 10, 23.976, "yuv420p10le"),
+        Assert.True(ManagesDynamicRange(Hdr("hevc", "main 10", 10, 23.976, "yuv420p10le"),
             sdrTv with { SoftwareDynamicRangeMappingSupported = false }));
 
         // The start request for that version carries the promise, so the server plans it direct.
         var rext = Hdr("hevc", "rext", 10, 29.97, "yuv422p10le");
-        var detail = new ItemDetail("item", "movie", "", null, null, null, null, null, [], null, [], [], null, [], null,
-            "item", null, null, new(false, false, false), []) { Versions = [rext] };
+        var detail = Title(new() { ContentId = "item", Type = "movie", Versions = [rext] });
         var start = PlaybackStartBuilder.Build(detail, PlaybackSelection.Auto, "profile", "attempt", 0, sdrTv, PlaybackTestSupport.Identity);
         Assert.Contains(PlaybackProtocol.ClientManagedDynamicRangeClaim, start.ClientPlaybackContext.Deliveries["original_http"].ValidatedClaims);
     }

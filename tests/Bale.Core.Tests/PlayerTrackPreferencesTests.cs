@@ -6,6 +6,7 @@ using Bale.Core.Browse;
 using Bale.Core.Connection;
 using Bale.Core.Detail;
 using Bale.Core.Playback;
+using static Bale.Core.Tests.TitleTestSupport;
 
 namespace Bale.Core.Tests;
 
@@ -32,14 +33,14 @@ public class PlayerTrackPreferencesTests
         Assert.Equal(PlayerTrackKind.Audio, played.Kind);
         var write = played.Write!;
         Assert.Equal("show", write.OwnerId);
-        Assert.Equal(PlayerTrackKind.Audio, write.Kind);
-        Assert.Null(write.Subtitle);
         // The body a Detail pick of the same track writes (PlaybackTrackChoices.Audio).
-        Assert.Equal(1, write.Audio!.AudioTrackIndex);
-        Assert.Equal("jpn", write.Audio.AudioLanguage);
-        Assert.Equal("ac3", write.Audio.TrackSignature!.Codec);
-        Assert.Equal("5.1", write.Audio.TrackSignature.Layout);
-        Assert.Equal("Japanese", write.Audio.TrackSignature.Title);
+        var audio = AudioBody(write);
+        Assert.Equal(1, audio.AudioTrackIndex);
+        Assert.Equal("jpn", audio.AudioLanguage);
+        Assert.Equal("ac3", audio.TrackSignature!.Codec);
+        Assert.Equal("5.1", audio.TrackSignature.Layout);
+        Assert.Equal("Japanese", audio.TrackSignature.Title);
+        Assert.Equal(Json(PlaybackTrackChoices.Audio(detail.Versions[0], 1)), Json(audio));
         // Each pick is saved once.
         Assert.False(preferences.Waiting);
         Assert.Empty(preferences.Settle(detail, Plan(audio: 1), FileId));
@@ -48,13 +49,13 @@ public class PlayerTrackPreferencesTests
     [Fact]
     public void AMovieIsItsOwnKeyAndAnEpisodeWithoutItsSeriesRemembersNothing()
     {
-        var movie = Episode() with { ContentId = "movie-7", Type = "movie", SeriesId = null };
+        var movie = Titled("movie-7", "movie", series: null);
         Assert.Equal("movie-7", PlayerTrackPreferences.OwnerId(movie));
         Assert.Equal("movie-7", PlayerTrackPreferences.WriteFor(movie, Plan(audio: 1), Audio(1), FileId)!.OwnerId);
         Assert.Equal("show", PlayerTrackPreferences.OwnerId(Episode()));
 
         // TvPlayerViewModel.kt trackChoiceKey: an episode keyed by itself would save a choice no other episode reads.
-        var orphan = Episode() with { SeriesId = " " };
+        var orphan = Titled("episode-3", "episode", series: " ");
         Assert.Null(PlayerTrackPreferences.OwnerId(orphan));
         var preferences = new PlayerTrackPreferences();
         preferences.Picked(Audio(1));
@@ -74,9 +75,7 @@ public class PlayerTrackPreferencesTests
         preferences.Picked(Subtitle(2));
         var write = Assert.Single(preferences.Settle(detail, Plan(subtitle: 2), FileId)).Write!;
         Assert.Equal("show", write.OwnerId);
-        Assert.Equal(PlayerTrackKind.Subtitle, write.Kind);
-        Assert.Null(write.Audio);
-        var subtitle = write.Subtitle!;
+        var subtitle = SubtitleBody(write);
         Assert.Equal(2, subtitle.SubtitleTrackIndex);
         Assert.Equal("eng", subtitle.SubtitleLanguage);
         Assert.Equal("always", subtitle.SubtitleMode);
@@ -96,7 +95,7 @@ public class PlayerTrackPreferencesTests
         var detail = Episode();
         var preferences = new PlayerTrackPreferences();
         preferences.Picked(Subtitle(0));
-        var subtitle = Assert.Single(preferences.Settle(detail, Plan(subtitle: 0), FileId)).Write!.Subtitle!;
+        var subtitle = SubtitleBody(Assert.Single(preferences.Settle(detail, Plan(subtitle: 0), FileId)).Write!);
         Assert.Equal(0, subtitle.SubtitleTrackIndex);
         Assert.Equal("fre", subtitle.SubtitleLanguage);
         Assert.Equal("external", subtitle.TrackSignature!.Source);
@@ -120,8 +119,8 @@ public class PlayerTrackPreferencesTests
         // and that is what is saved, under its own place in the version's list (Roku 3ae62aa).
         var version = Version();
         version.SubtitleTracks = [version.SubtitleTracks![1], version.SubtitleTracks[0], version.SubtitleTracks[2]];
-        var detail = Episode() with { Versions = [version] };
-        var subtitle = PlayerTrackPreferences.WriteFor(detail, Plan(subtitle: 2), Subtitle(2), FileId)!.Subtitle!;
+        var detail = Episode(version);
+        var subtitle = SubtitleBody(PlayerTrackPreferences.WriteFor(detail, Plan(subtitle: 2), Subtitle(2), FileId)!);
         Assert.Equal("English SDH", subtitle.TrackSignature!.Label);
         Assert.Equal("subrip", subtitle.TrackSignature.Codec);
         Assert.Equal(1, subtitle.SubtitleTrackIndex);
@@ -129,7 +128,7 @@ public class PlayerTrackPreferencesTests
         // A version list that leaves the playing track out describes no track for it: nothing is saved.
         var partial = Version();
         partial.SubtitleTracks = [partial.SubtitleTracks![1], partial.SubtitleTracks[2]];
-        Assert.Null(PlayerTrackPreferences.WriteFor(Episode() with { Versions = [partial] }, Plan(subtitle: 1), Subtitle(1), FileId));
+        Assert.Null(PlayerTrackPreferences.WriteFor(Episode(partial), Plan(subtitle: 1), Subtitle(1), FileId));
         // Nor for a downloaded track, which no version lists.
         Assert.Null(PlayerTrackPreferences.WriteFor(Episode(), Plan(subtitle: 3), Subtitle(3), FileId));
         // Nor for an audio slot the version has no track for.
@@ -143,7 +142,7 @@ public class PlayerTrackPreferencesTests
         var preferences = new PlayerTrackPreferences();
         preferences.Picked(Subtitle(-1));
         Assert.Empty(preferences.Settle(detail, Plan(subtitle: 2), FileId));
-        var off = Assert.Single(preferences.Settle(detail, Plan(subtitle: null), FileId)).Write!.Subtitle!;
+        var off = SubtitleBody(Assert.Single(preferences.Settle(detail, Plan(subtitle: null), FileId)).Write!);
         // SeriesSubtitleChoice.Off: a PUT, not the delete Detail's Auto sends (the player has no Auto row).
         Assert.Equal(string.Empty, off.SubtitleLanguage);
         Assert.Equal(-1, off.SubtitleTrackIndex);
@@ -160,7 +159,7 @@ public class PlayerTrackPreferencesTests
         // Android c89bdf34b: the committed burn-in stands for the row the viewer picked.
         var preferences = new PlayerTrackPreferences();
         preferences.Picked(Subtitle(1));
-        var subtitle = Assert.Single(preferences.Settle(Episode(), Plan(subtitle: 1, mode: "burn_in"), FileId)).Write!.Subtitle!;
+        var subtitle = SubtitleBody(Assert.Single(preferences.Settle(Episode(), Plan(subtitle: 1, mode: "burn_in"), FileId)).Write!);
         Assert.Equal(1, subtitle.SubtitleTrackIndex);
         Assert.Equal("embedded", subtitle.TrackSignature!.Source);
         Assert.Equal("hdmv_pgs_subtitle", subtitle.TrackSignature.Codec);
@@ -207,7 +206,7 @@ public class PlayerTrackPreferencesTests
         // An equal pick is still another pick: only the very pick a change asked for is refused.
         preferences.Refused(Subtitle(2));
         Assert.True(preferences.Waiting);
-        Assert.Equal(2, Assert.Single(preferences.Settle(detail, Plan(subtitle: 2), FileId)).Write!.Subtitle!.SubtitleTrackIndex);
+        Assert.Equal(2, SubtitleBody(Assert.Single(preferences.Settle(detail, Plan(subtitle: 2), FileId)).Write!).SubtitleTrackIndex);
     }
 
     [Fact]
@@ -265,7 +264,7 @@ public class PlayerTrackPreferencesTests
         PlaybackReplan.WithLocalAudio(start, plan, 1);
         var preferences = new PlayerTrackPreferences();
         preferences.Picked(Audio(1));
-        Assert.Equal(1, Assert.Single(preferences.Settle(Episode(), plan, FileId)).Write!.Audio!.AudioTrackIndex);
+        Assert.Equal(1, AudioBody(Assert.Single(preferences.Settle(Episode(), plan, FileId)).Write!).AudioTrackIndex);
     }
 
     [Fact]
@@ -273,7 +272,7 @@ public class PlayerTrackPreferencesTests
     {
         var other = Version();
         other.FileId = "43";
-        var detail = Episode() with { ContentId = "movie-7", Type = "movie", SeriesId = null, Versions = [Version(), other] };
+        var detail = Titled("movie-7", "movie", series: null, Version(), other);
         var state = new PlaybackSelectionState();
         state.Select(detail, PlaybackSelectorKind.Version, new("Other", "", false, FileId: "43"));
         state.Select(detail, PlaybackSelectorKind.Audio, new("Japanese", "", false, TrackIndex: 1));
@@ -294,8 +293,8 @@ public class PlayerTrackPreferencesTests
     [Fact]
     public void TheReturnToDetailGathersOneItemsSavedKinds()
     {
-        var audio = new PlayerTrackPreferenceWrite("show", Audio: PlaybackTrackChoices.Audio(Version(), 1));
-        var subtitle = new PlayerTrackPreferenceWrite("show", Subtitle: PlaybackTrackChoices.SubtitleOff());
+        var audio = TrackWrite("show", PlaybackTrackChoices.Audio(Version(), 1));
+        var subtitle = TrackWrite("show", PlaybackTrackChoices.SubtitleOff());
         var first = PlayerTrackChoiceReturn.With(null, audio);
         Assert.Equal(new PlayerTrackChoiceReturn("show", Audio: true, Subtitle: false), first);
         // Up Next keeps the series: the kinds add up.
@@ -343,9 +342,6 @@ public class PlayerTrackPreferencesTests
         Assert.Equal("off", offBody.RootElement.GetProperty("subtitle_mode").GetString());
         Assert.Equal(-1, offBody.RootElement.GetProperty("subtitle_track_index").GetInt32());
         Assert.False(offBody.RootElement.TryGetProperty("show_forced_subtitles", out _));
-        // A write with no body is a caller bug, never a request.
-        await Assert.ThrowsAsync<ArgumentException>(() => feed.SaveTrackPreferenceAsync(new PlayerTrackPreferenceWrite("show")));
-        Assert.Equal(2, server.Requests.Length);
     }
 
     private static PlayerTrackPick Audio(int index) => new(PlayerTrackKind.Audio, index, FileId);
@@ -372,11 +368,13 @@ public class PlayerTrackPreferencesTests
         ],
     };
 
-    private static ItemDetail Episode() => new("episode-3", "episode", "Episode", null, null, null, null, null,
-        [], null, [], [], null, [], "show", "episode-3", null, null, new(false, false, false), [])
+    /// <summary>An episode of "show" with these files, or the usual one.</summary>
+    private static ItemDetail Episode(params FileVersion[] versions) => Titled("episode-3", "episode", "show", versions);
+
+    private static ItemDetail Titled(string id, string type, string? series, params FileVersion[] versions) => Title(new()
     {
-        Versions = [Version()],
-    };
+        ContentId = id, Type = type, Title = "Title", SeriesId = series, Versions = versions.Length == 0 ? [Version()] : [.. versions],
+    });
 
     /// <summary>A plan for <paramref name="file"/> with the server's inventory for <see cref="Version"/> (plus a downloaded track).</summary>
     private static PlaybackPlan Plan(int? audio = 0, int? subtitle = null, string? mode = null, string file = FileId) => new()
@@ -400,12 +398,4 @@ public class PlayerTrackPreferencesTests
             ],
         },
     };
-
-    private static string Json(Microsoft.Kiota.Abstractions.Serialization.IParsable body)
-    {
-        using var writer = new Microsoft.Kiota.Serialization.Json.JsonSerializationWriter();
-        writer.WriteObjectValue(null, body);
-        using var reader = new StreamReader(writer.GetSerializedContent());
-        return reader.ReadToEnd();
-    }
 }

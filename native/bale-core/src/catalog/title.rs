@@ -1,17 +1,17 @@
 //! A title as its page, the player and Home's hero show it (`ItemDetail`), from the server's detail of it. Its texts are
-//! finished; its files stay the server's own JSON until something plays them.
+//! finished; its files are read when something chooses or plays one of them.
 //!
 //! Wording and order follow Silo's Android TV app (TvDetailMetadata, TvDetailHero, TvItemDetailScreen).
 
 pub mod credits;
+mod files;
 mod kind;
+mod questions;
 pub mod trailers;
 
-use std::collections::HashMap;
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
-use serde_json::value::RawValue;
 
 use super::address::{Address, Resolver};
 use super::metadata::{facts, raw_ratings, source_tokens};
@@ -21,8 +21,10 @@ use super::wire::{
     SubtitleSignature,
 };
 use crate::dotnet::{contains_ignore_case, is_blank, non_empty};
+use crate::models::{FileVersion, PlaybackVariant};
 
 use credits::{CastMember, DetailFact};
+use files::Files;
 use trailers::Trailer;
 
 /// Serializes as C# reads it (`ItemDetail`). A clone shares the files.
@@ -79,7 +81,7 @@ pub struct Title {
     pub trailers: Vec<Trailer>,
     pub details: Vec<DetailFact>,
     #[serde(skip)]
-    files: Arc<str>,
+    files: Arc<Files>,
 }
 
 /// The viewer's own flags.
@@ -103,10 +105,11 @@ pub enum Flag {
 impl Title {
     pub fn read(answer: &[u8], server: &str) -> Result<Self, String> {
         let item = wire::read(answer)?;
-        Ok(Self::new(&item, files(answer), &Resolver::new(server)))
+        let files = Arc::new(Files::of(answer));
+        Ok(Self::new(&item, files, &Resolver::new(server)))
     }
 
-    fn new(item: &CatalogItemDetail, files: Arc<str>, resolver: &Resolver) -> Self {
+    fn new(item: &CatalogItemDetail, files: Arc<Files>, resolver: &Resolver) -> Self {
         let kind = item.kind.as_deref();
         let is_episode = kind == Some("episode");
         let is_series = kind == Some("series");
@@ -220,10 +223,19 @@ impl Title {
         self.last_edition_key.clone_from(&read.last_edition_key);
     }
 
-    /// Answers the question `name` with JSON; None when there is no such question.
-    pub fn answer(&self, name: &str) -> Option<Vec<u8>> {
-        // What serde_json can't hold in a text or a number, .NET can't read either: only that value may be lost.
-        (name == "playback").then(|| wire::readable(self.files.as_bytes()).into_owned())
+    /// The files it plays, in the server's order.
+    pub fn versions(&self) -> &[FileVersion] {
+        self.files.versions()
+    }
+
+    /// The server's own groups of them: editions and the parts of each.
+    pub fn variants(&self) -> &[PlaybackVariant] {
+        self.files.variants()
+    }
+
+    pub fn version(&self, file_id: Option<&str>) -> Option<&FileVersion> {
+        let mut versions = self.versions().iter();
+        versions.find(|version| version.file_id.as_deref() == file_id)
     }
 }
 
@@ -254,18 +266,6 @@ impl Flags {
             Flag::Watched => &mut self.played,
         } = on;
     }
-}
-
-/// The lists of files in the server's own words, as an object C# reads with the generated client's types.
-fn files(answer: &[u8]) -> Arc<str> {
-    let fields: HashMap<String, &RawValue> = serde_json::from_slice(answer).unwrap_or_default();
-    let list = |name| fields.get(name).map_or("null", |list| list.get());
-    format!(
-        r#"{{"versions":{},"playback_variants":{}}}"#,
-        list("versions"),
-        list("playback_variants")
-    )
-    .into()
 }
 
 /// The values that aren't blank, as they came.

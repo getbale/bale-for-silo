@@ -193,12 +193,38 @@ fn is_dolby_vision_codec(value: Option<&str>) -> bool {
 }
 
 /// Bale's display resolution matching: the display's height and the decode claims to match against.
-#[derive(Deserialize)]
+#[derive(Debug, Deserialize)]
 pub struct DisplayMatch {
     display_max_height: i32,
     video_decode: Vec<DecodeClaim>,
 }
 
+/// What the file that a page shows and Play starts is chosen from, and by.
+#[derive(Clone, Copy, Debug)]
+pub struct VersionChoice<'a> {
+    pub versions: &'a [FileVersion],
+    pub variants: &'a [PlaybackVariant],
+    pub display_match: Option<&'a DisplayMatch>,
+    /// The viewer's Version pick.
+    pub file_id: Option<&'a str>,
+    /// The viewer's Edition pick (an edition id, see [`playback_editions`]).
+    pub edition_id: Option<&'a str>,
+    pub last_file_id: Option<&'a str>,
+    /// `user_data.last_edition_key`; a present "" names the unnamed edition.
+    pub last_edition_key: Option<&'a str>,
+    /// The item has a resume point (a saved position above 0).
+    pub in_progress: bool,
+    pub preferred_quality: Option<&'a str>,
+}
+
+impl<'a> VersionChoice<'a> {
+    /// The file [`select_version`] chooses.
+    pub fn version(&self) -> Option<&'a FileVersion> {
+        select_version(self).map(|index| &self.versions[index])
+    }
+}
+
+/// [`VersionChoice`] as C# writes it.
 #[derive(Deserialize)]
 pub struct SelectArgs {
     versions: Vec<FileVersion>,
@@ -209,15 +235,28 @@ pub struct SelectArgs {
     preferred_quality: Option<String>,
     #[serde(default)]
     variants: Vec<PlaybackVariant>,
-    /// The viewer's Edition pick (an edition id, see [`playback_editions`]).
     #[serde(default)]
     edition_id: Option<String>,
-    /// `user_data.last_edition_key`; a present "" names the unnamed edition.
     #[serde(default)]
     last_edition_key: Option<String>,
-    /// The item has a resume point (a saved position above 0).
     #[serde(default)]
     in_progress: bool,
+}
+
+impl SelectArgs {
+    pub fn choice(&self) -> VersionChoice<'_> {
+        VersionChoice {
+            versions: &self.versions,
+            variants: &self.variants,
+            display_match: self.display_match.as_ref(),
+            file_id: self.selected_file_id.as_deref(),
+            edition_id: self.edition_id.as_deref(),
+            last_file_id: self.last_file_id.as_deref(),
+            last_edition_key: self.last_edition_key.as_deref(),
+            in_progress: self.in_progress,
+            preferred_quality: self.preferred_quality.as_deref(),
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -367,7 +406,7 @@ enum AutoMode<'a> {
 
 /// The file a detail page shows and Play starts (DetailVersionSelector.kt). Edition is the cut and
 /// Version Auto picks a file inside it, never changing it:
-/// - `selected_file_id`, an explicit Version pick, wins.
+/// - `file_id`, an explicit Version pick, wins.
 /// - The edition is `edition_id`, else the last played one (`last_edition_key`, then the edition
 ///   of `last_file_id`), else the first edition in server order.
 /// - History picks only the edition, except a later part of a multi-part item while it is
@@ -377,21 +416,8 @@ enum AutoMode<'a> {
 ///   rule.
 ///
 /// Returns the chosen index into `versions`.
-pub fn select_version(args: &SelectArgs) -> Option<usize> {
-    select_version_for(
-        args,
-        args.selected_file_id.as_deref(),
-        args.edition_id.as_deref(),
-    )
-}
-
-/// [`select_version`] with another Version and Edition pick (an edition row's own Auto file).
-fn select_version_for(
-    args: &SelectArgs,
-    selected_file_id: Option<&str>,
-    edition_id: Option<&str>,
-) -> Option<usize> {
-    let versions = &args.versions;
+pub fn select_version(choice: &VersionChoice) -> Option<usize> {
+    let versions = choice.versions;
     if versions.is_empty() {
         return None;
     }
@@ -402,43 +428,38 @@ fn select_version_for(
                 .position(|v| v.file_id.as_deref() == Some(id))
         })
     };
-    if let Some(index) = find(selected_file_id) {
+    if let Some(index) = find(choice.file_id) {
         return Some(index);
     }
-    let quality = non_empty(args.preferred_quality.as_deref()).map(lower);
+    let quality = non_empty(choice.preferred_quality).map(lower);
     let mode = match quality.as_deref() {
-        None | Some("auto") => args
+        None | Some("auto") => choice
             .display_match
-            .as_ref()
             .map_or(AutoMode::Cap(None), AutoMode::Display),
         Some("original" | "source" | "max") => AutoMode::Cap(None),
         Some(other) => {
             AutoMode::Cap(Some(i64::from(resolution_rank(Some(other)))).filter(|&cap| cap > 0))
         }
     };
-    let editions = playback_editions(versions, &args.variants);
+    let editions = playback_editions(versions, choice.variants);
     if editions.is_empty() {
         let all: Vec<usize> = (0..versions.len()).collect();
         return Some(auto_file(versions, &first_parts(versions, &all), &mode));
     }
     let by_id = |id: &str| editions.iter().position(|e| e.id == id);
     let contains = |e: &Edition, id: &str| e.file_ids.iter().any(|f| f == id);
-    let edition = edition_id
+    let edition = choice
+        .edition_id
         .and_then(by_id)
+        .or_else(|| choice.last_edition_key.map(str::trim).and_then(by_id))
         .or_else(|| {
-            args.last_edition_key
-                .as_deref()
-                .map(str::trim)
-                .and_then(by_id)
-        })
-        .or_else(|| {
-            let last = args.last_file_id.as_deref()?;
+            let last = choice.last_file_id?;
             editions.iter().position(|e| contains(e, last))
         })
         .unwrap_or(0);
     let edition = &editions[edition];
-    if args.in_progress
-        && let Some(last) = find(args.last_file_id.as_deref())
+    if choice.in_progress
+        && let Some(last) = find(choice.last_file_id)
         && versions[last]
             .file_id
             .as_deref()
@@ -625,7 +646,7 @@ mod tests {
     /// `select_version`'s pick as the file id, from a JSON `SelectArgs` (the C# wrapper's shape).
     fn select(args: Value) -> Option<String> {
         let args: super::SelectArgs = serde_json::from_value(args).unwrap();
-        super::select_version(&args).and_then(|index| args.versions[index].file_id.clone())
+        args.choice().version()?.file_id.clone()
     }
 
     fn cut(id: &str, key: Option<&str>, resolution: &str, hdr: bool, size: i64) -> Value {

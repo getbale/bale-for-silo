@@ -65,12 +65,11 @@ public class DebugNavigationTests
     [Fact]
     public void VersionPickUsesThePickerStateAndNeverFallsBackForAnUnknownFile()
     {
-        ItemDetail detail = new("movie-1", "movie", "", null, null, null, null, null,
-            [], null, [], [], null, [], null, "movie-1", null, null, new(false, false, false), [])
+        var detail = TitleTestSupport.Title(new()
         {
+            ContentId = "movie-1", Type = "movie", UserData = new() { LastFileId = "file-1" },
             Versions = [new FileVersion { FileId = "file-1", AudioTracks = [new(), new()] }, new FileVersion { FileId = "file-2" }],
-            LastFileId = "file-1",
-        };
+        });
         var selections = new PlaybackSelectionState();
         selections.Select(detail, PlaybackSelectorKind.Audio, new("", "", false, TrackIndex: 1));
         Assert.Equal(1, selections.For(detail).AudioIndex);

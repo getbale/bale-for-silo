@@ -122,9 +122,9 @@ public class PlayerTrackPreferenceWiringTests
     [Fact]
     public void TheReturnIsTakenOnceAndOnlyByItsOwnItem()
     {
-        var audio = new PlayerTrackPreferenceWrite("show", Audio: PlaybackTrackChoices.Audio(new() { AudioTracks = [new() { Language = "en" }] }, 0));
+        var audio = TitleTestSupport.TrackWrite("show", PlaybackTrackChoices.Audio(new() { AudioTracks = [new() { Language = "en" }] }, 0));
         TrackChoiceReturn.Record(audio);
-        TrackChoiceReturn.Record(new PlayerTrackPreferenceWrite("show", Subtitle: PlaybackTrackChoices.SubtitleOff()));
+        TrackChoiceReturn.Record(TitleTestSupport.TrackWrite("show", PlaybackTrackChoices.SubtitleOff()));
         Assert.Equal(new PlayerTrackChoiceReturn("show", true, true), TrackChoiceReturn.Take("show"));
         Assert.Null(TrackChoiceReturn.Take("show"));
         // A page for another title finds nothing, and the stale return is gone for the right one too.

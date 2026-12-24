@@ -30,7 +30,8 @@ public sealed partial class RustDetailPage
         var version = line.Playable is { } playable ? PlaybackFormatting.SelectDisplayVersion(playable, picks) : null;
         // An AV1 version the viewer may play warms rav1g while they read this page, once per process and off the UI
         // thread (owner, 2026-11-26; Rav1gPrewarm).
-        Rav1gPrewarm.ForDetail(version);
+        if (string.Equals(version?.CodecVideo?.Trim(), "av1", StringComparison.OrdinalIgnoreCase))
+            Rav1gPrewarm.ForDetail(line.Playable!.Files, version!.FileId);
         var auto = _entry.Auto;
         var automaticAudio = PlaybackAudioSelection.AutomaticAudioOrdinal(version, auto?.AudioLanguage, auto?.Audio,
             _entry.Picks.PendingAudioChoiceFor(line.Playable));

@@ -1,4 +1,5 @@
 using Bale.Core.Api.Models;
+using Bale.Core.Detail;
 using Bale.Core.Playback;
 
 namespace Bale.Core.Tests;
@@ -29,7 +30,7 @@ public class PlaybackOptionsInfoTests
     {
         var plan = new PlaybackPlan { Delivery = "original_http", Source = new PlaybackSource { VideoCodec = "h264" } };
         Assert.Equal("Direct play · H.264", PlaybackOptionsInfo.Facts(plan, null, null));
-        var commentary = new AudioTrack { Codec = "aac", Channels = 2 };
+        var commentary = new PlayedAudioTrack(null, "aac", 2);
         Assert.Equal("Direct play · H.264 · AAC · Stereo", PlaybackOptionsInfo.Facts(plan, null, null, commentary));
 
         var remux = new PlaybackPlan
@@ -38,7 +39,7 @@ public class PlaybackOptionsInfoTests
             Source = new PlaybackSource { VideoCodec = "hevc" },
             EffectiveRecipe = new EffectiveRecipe { AudioCodec = "eac3", AudioChannels = 6 },
         };
-        var truehd = new AudioTrack { Codec = "truehd", Channels = 8 };
+        var truehd = new PlayedAudioTrack(null, "truehd", 8);
         Assert.Equal("Remux · HEVC · Dolby TrueHD · 7.1 → Dolby Digital Plus · 5.1", PlaybackOptionsInfo.Facts(remux, null, null, truehd));
         var direct = new PlaybackPlan
         {
@@ -47,8 +48,8 @@ public class PlaybackOptionsInfoTests
             EffectiveRecipe = new EffectiveRecipe { AudioCodec = "aac", AudioChannels = 2 },
         };
         Assert.Equal("Direct play · HEVC · Dolby Digital · Stereo", PlaybackOptionsInfo.Facts(direct, null, null,
-            new AudioTrack { Codec = "ac3", Channels = 2 }));
-        var eac3 = new AudioTrack { Codec = "eac3", Channels = 6 };
+            new PlayedAudioTrack(null, "ac3", 2)));
+        var eac3 = new PlayedAudioTrack(null, "eac3", 6);
         Assert.Equal("Remux · HEVC · Dolby Digital Plus · 5.1", PlaybackOptionsInfo.Facts(remux, null, null, eac3));
     }
 

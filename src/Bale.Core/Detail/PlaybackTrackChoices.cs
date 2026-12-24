@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Bale.Core.Api.Models;
 using Bale.Core.Native;
 using Bale.Core.Playback;
@@ -41,7 +42,7 @@ public sealed partial class DetailFeed
         if (kind is not (PlaybackSelectorKind.Audio or PlaybackSelectorKind.Subtitles) || detail.Type is not ("movie" or "episode")) return;
         IParsable? choice = trackIndex is not { } index ? null
             : kind == PlaybackSelectorKind.Audio ? PlaybackTrackChoices.Audio(version, index) : PlaybackTrackChoices.Subtitle(version, index);
-        await WriteTrackChoiceAsync(PlaybackTrackChoices.OwnerId(detail), kind, choice, cancellationToken).ConfigureAwait(false);
+        await WriteTrackChoiceAsync(PlaybackTrackChoices.OwnerId(detail), kind, json => json.Server("body", choice), cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -52,9 +53,8 @@ public sealed partial class DetailFeed
     public Task SaveTrackPreferenceAsync(PlayerTrackPreferenceWrite write, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(write);
-        if (write.Audio is { } audio) return WriteTrackChoiceAsync(write.OwnerId, PlaybackSelectorKind.Audio, audio, cancellationToken);
-        if (write.Subtitle is not { } subtitle) throw new ArgumentException("The write has no body.", nameof(write));
-        return WriteTrackChoiceAsync(write.OwnerId, PlaybackSelectorKind.Subtitles, subtitle, cancellationToken);
+        var kind = write.Kind == PlayerTrackKind.Audio ? PlaybackSelectorKind.Audio : PlaybackSelectorKind.Subtitles;
+        return WriteTrackChoiceAsync(write.OwnerId, kind, json => json.Record("body", write.Body, BaleCoreJson.Default.JsonElement), cancellationToken);
     }
 
     /// <summary>SeriesTrackChoiceWriter.kt LOAD_FLUSH_TIMEOUT_MS: how long a read waits for the writes on their way.</summary>
@@ -71,8 +71,8 @@ public sealed partial class DetailFeed
     }
 
     /// <summary>One track preference write, in the line every write takes; the detail cache it made stale goes with it.</summary>
-    /// <param name="choice">Null takes the choice back.</param>
-    private async Task WriteTrackChoiceAsync(string ownerId, PlaybackSelectorKind kind, IParsable? choice, CancellationToken cancellationToken)
+    /// <param name="writeBody">Writes the member <c>body</c>; a null one takes the choice back.</param>
+    private async Task WriteTrackChoiceAsync(string ownerId, PlaybackSelectorKind kind, Action<Utf8JsonWriter> writeBody, CancellationToken cancellationToken)
     {
         NoteChange();
         await _trackChoiceWrites.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -82,7 +82,7 @@ public sealed partial class DetailFeed
             {
                 json.WriteString("owner_id", ownerId);
                 json.WriteString("kind", kind == PlaybackSelectorKind.Audio ? "audio" : "subtitles");
-                json.Server("body", choice);
+                writeBody(json);
             }).ConfigureAwait(false);
         }
         finally

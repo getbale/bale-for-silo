@@ -1,4 +1,3 @@
-using Bale.Core.Api.Models;
 using Bale.Core.Native;
 
 namespace Bale.Core.Playback;
@@ -69,10 +68,6 @@ public sealed class MarkerTimeline
         }
     }
 
-    /// <summary>A catalog detail version's markers: the singular fields only (the catalog read carries no marker_segments).</summary>
-    public static MarkerTimeline From(FileVersion? version) => version is null ? Empty
-        : Resolve(null, Range(version.Intro), Range(version.Credits), Range(version.Recap), Range(version.Preview));
-
     /// <summary>Valid occurrences of <paramref name="kind"/>, ordered by start then end.</summary>
     public unsafe IReadOnlyList<MarkerRange> Ranges(MarkerKind kind)
     {
@@ -115,7 +110,4 @@ public sealed class MarkerTimeline
     /// </summary>
     public double? FinalCreditsStart() =>
         BaleCoreSkipMarkers.bale_core_marker_timeline_final_credits_start(Handle, out var start) != 0 ? start : null;
-
-    private static MarkerRange? Range(Marker? marker) =>
-        marker is { Start: { } start, End: { } end } ? new MarkerRange(start, end) : null;
 }

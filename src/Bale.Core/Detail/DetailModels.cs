@@ -71,14 +71,19 @@ public sealed record ItemDetail(
     /// <summary>Release year (the player's "MOVIE · 2026" eyebrow).</summary>
     public long? Year { get; init; }
 
-    /// <summary>Where a loaded title has the two lists below; null on one made by hand.</summary>
-    internal TitleFiles? Files { get; init; }
+    /// <summary>What can play: its files, of which the player and its rules ask what they need.</summary>
+    [JsonIgnore]
+    public TitleFiles Files { get; init; } = TitleFiles.None;
+
+    /// <summary>A title from an answer in the server's form (GET /items/{id}), as <see cref="DetailFeed.LoadAsync"/> reads one.</summary>
+    /// <param name="server">The address its picture paths belong to.</param>
+    public static ItemDetail Read(ReadOnlySpan<byte> answer, string server) => BaleCorePage.OpenTitle(answer, server).Detail();
 
     /// <summary>Playback inventory and last-played file used by TvDetailVersionSelection.kt.</summary>
     [JsonIgnore]
     public IReadOnlyList<FileVersion> Versions
     {
-        get => _versions ?? Files?.Versions ?? [];
+        get => _versions ?? Files.Versions;
         init => _versions = value;
     }
 
@@ -86,7 +91,7 @@ public sealed record ItemDetail(
     [JsonIgnore]
     public IReadOnlyList<PlaybackVariant> PlaybackVariants
     {
-        get => _playbackVariants ?? Files?.PlaybackVariants ?? [];
+        get => _playbackVariants ?? Files.PlaybackVariants;
         init => _playbackVariants = value;
     }
 
@@ -156,22 +161,6 @@ public sealed record ItemDetail(
         EffectiveShowForcedSubtitles = read.EffectiveShowForcedSubtitles,
         EffectiveSubtitleTrackSignature = read.EffectiveSubtitleTrackSignature,
     };
-}
-
-/// <summary>
-/// The lists of files of a loaded title, which stay in Rust as the server wrote them until something plays or lists them:
-/// Home loads many titles it only shows.
-/// </summary>
-internal sealed class TitleFiles(BaleCorePage title)
-{
-    private readonly Lazy<CatalogItemDetail?> _lists = new(title.Playback);
-
-    /// <summary>The title itself.</summary>
-    public BaleCorePage Title { get; } = title;
-
-    public IReadOnlyList<FileVersion>? Versions => _lists.Value?.Versions;
-
-    public IReadOnlyList<PlaybackVariant>? PlaybackVariants => _lists.Value?.PlaybackVariants;
 }
 
 /// <summary>One external rating: the source's mark ("TMDB", "IMDb") and its score as the source writes it ("8.3").</summary>

@@ -1,4 +1,5 @@
 using Bale.Core.Api.Models;
+using Bale.Core.Detail;
 using Bale.Core.Playback;
 
 namespace Bale.Core.Tests;
@@ -11,6 +12,17 @@ public class PlaybackOriginalAudioSelectionTests
     private static MountedPlaybackAudioTrack Mounted(int? stream, string? language = "en", string? codec = "aac",
         long channels = 2, string? title = null, bool decodable = true) => new(stream, language, codec, channels, title, decodable);
 
+    /// <summary>The rule on a title whose only file has these tracks; null for a file the title doesn't list.</summary>
+    private static int ResolveIndex(long? planIndex, AudioTrack[]? catalog, MountedPlaybackAudioTrack[] mounted, bool ffmpeg) =>
+        PlaybackOriginalAudioSelection.ResolveIndex(planIndex, Files(catalog), "7", mounted, ffmpeg);
+
+    private static int Select(long? planIndex, AudioTrack[]? catalog, MountedPlaybackAudioTrack[] mounted, bool ffmpeg,
+        Action<int> select, Func<int> selectedIndex) =>
+        PlaybackOriginalAudioSelection.Select(planIndex, Files(catalog), "7", mounted, ffmpeg, select, selectedIndex);
+
+    private static TitleFiles Files(AudioTrack[]? catalog) => catalog is null ? TitleFiles.None
+        : TitleTestSupport.Files(new FileVersion { FileId = "7", AudioTracks = [.. catalog] });
+
     [Theory]
     [InlineData(0, 1)]
     [InlineData(1, 2)]
@@ -22,7 +34,7 @@ public class PlaybackOriginalAudioSelectionTests
         MountedPlaybackAudioTrack[] mounted = [Mounted(7, "ja"), Mounted(1, "en"), Mounted(4, "nl")];
         var selected = -1;
         var calls = new List<int>();
-        Assert.Equal(expected, PlaybackOriginalAudioSelection.Select(ordinal, catalog, mounted, true,
+        Assert.Equal(expected, Select(ordinal, catalog, mounted, true,
             index => { calls.Add(index); selected = index; }, () => selected));
         Assert.Equal(new[] { expected }, calls);
         Assert.Equal(expected, selected);
@@ -32,7 +44,7 @@ public class PlaybackOriginalAudioSelectionTests
     public void FfmpegCanDistinguishOtherwiseIdenticalMainAndCommentaryByCompleteStreamOrder()
     {
         AudioTrack[] catalog = [Catalog(), Catalog()];
-        Assert.Equal(0, PlaybackOriginalAudioSelection.ResolveIndex(1, catalog, [Mounted(4), Mounted(1)], true));
+        Assert.Equal(0, ResolveIndex(1, catalog, [Mounted(4), Mounted(1)], true));
     }
 
     [Theory]
@@ -40,10 +52,10 @@ public class PlaybackOriginalAudioSelectionTests
     [InlineData(false)]
     public void MissingCatalogOrDroppedMountedTrackCannotShiftTheOrdinal(bool ffmpeg)
     {
-        Assert.Throws<PlaybackAudioSelectionException>(() => PlaybackOriginalAudioSelection.ResolveIndex(0, null, [Mounted(1)], ffmpeg));
-        Assert.Throws<PlaybackAudioSelectionException>(() => PlaybackOriginalAudioSelection.ResolveIndex(1,
+        Assert.Throws<PlaybackAudioSelectionException>(() => ResolveIndex(0, null, [Mounted(1)], ffmpeg));
+        Assert.Throws<PlaybackAudioSelectionException>(() => ResolveIndex(1,
             [Catalog(), Catalog(), Catalog()], [Mounted(1), Mounted(7)], ffmpeg));
-        Assert.Throws<PlaybackAudioSelectionException>(() => PlaybackOriginalAudioSelection.ResolveIndex(0, [Catalog()], [], ffmpeg));
+        Assert.Throws<PlaybackAudioSelectionException>(() => ResolveIndex(0, [Catalog()], [], ffmpeg));
     }
 
     [Theory]
@@ -54,7 +66,7 @@ public class PlaybackOriginalAudioSelectionTests
     public void AbsentOrInvalidPlanIndexCannotPlayTheDefault(long? ordinal)
     {
         foreach (var ffmpeg in new[] { true, false })
-            Assert.Throws<PlaybackAudioSelectionException>(() => PlaybackOriginalAudioSelection.ResolveIndex(ordinal,
+            Assert.Throws<PlaybackAudioSelectionException>(() => ResolveIndex(ordinal,
                 [Catalog(), Catalog("nl")], [Mounted(1), Mounted(2, "nl")], ffmpeg));
     }
 
@@ -62,35 +74,35 @@ public class PlaybackOriginalAudioSelectionTests
     public void InvalidOrDuplicateFfmpegStreamIdsCannotProveSourceOrder()
     {
         foreach (var ids in new int?[][] { [1, 1], [-1, 2], [null, 2] })
-            Assert.Throws<PlaybackAudioSelectionException>(() => PlaybackOriginalAudioSelection.ResolveIndex(0,
+            Assert.Throws<PlaybackAudioSelectionException>(() => ResolveIndex(0,
                 [Catalog(), Catalog()], ids.Select(id => Mounted(id)).ToArray(), true));
     }
 
     [Fact]
     public void FfmpegRejectsAnInventoryContradictingTheCatalogEvenWhenCountsMatch()
     {
-        Assert.Throws<PlaybackAudioSelectionException>(() => PlaybackOriginalAudioSelection.ResolveIndex(1,
+        Assert.Throws<PlaybackAudioSelectionException>(() => ResolveIndex(1,
             [Catalog("en"), Catalog("nl")], [Mounted(1, "nl"), Mounted(2, "en")], true));
     }
 
     [Fact]
     public void FfmpegDisplayLanguagesAreNotMistakenForConflictingLanguageTags()
     {
-        Assert.Equal(0, PlaybackOriginalAudioSelection.ResolveIndex(1,
+        Assert.Equal(0, ResolveIndex(1,
             [Catalog("en"), Catalog("nl")], [Mounted(4, "Nederlands"), Mounted(1, "English")], true));
     }
 
     [Fact]
     public void FfmpegDtsCodecNameMatchesTheCatalogHdFamily()
     {
-        Assert.Equal(0, PlaybackOriginalAudioSelection.ResolveIndex(0,
+        Assert.Equal(0, ResolveIndex(0,
             [Catalog(codec: "dts_hd")], [Mounted(1, codec: "dts")], true));
     }
 
     [Fact]
     public void NativeMapsByUniqueIdentityRatherThanAssumingWindowsOrderOrParsingItsOpaqueIds()
     {
-        Assert.Equal(0, PlaybackOriginalAudioSelection.ResolveIndex(1,
+        Assert.Equal(0, ResolveIndex(1,
             [Catalog("en"), Catalog("nld", "e-ac-3", 6)],
             [Mounted(null, "nl", "Dolby_DDPlus", 6), Mounted(null, "eng")], false));
     }
@@ -98,23 +110,23 @@ public class PlaybackOriginalAudioSelectionTests
     [Fact]
     public void NativeCanProveTheSelectedIdentityWhenAnUnrelatedTrackWasOmitted()
     {
-        Assert.Equal(0, PlaybackOriginalAudioSelection.ResolveIndex(1,
+        Assert.Equal(0, ResolveIndex(1,
             [Catalog("en", "truehd"), Catalog("nl")], [Mounted(null, "nl")], false));
-        Assert.Throws<PlaybackAudioSelectionException>(() => PlaybackOriginalAudioSelection.ResolveIndex(0,
+        Assert.Throws<PlaybackAudioSelectionException>(() => ResolveIndex(0,
             [Catalog("en", "truehd"), Catalog("nl")], [Mounted(null, "nl")], false));
     }
 
     [Fact]
     public void NativeIdentityRetainsRegionalLanguageDifferences()
     {
-        Assert.Equal(1, PlaybackOriginalAudioSelection.ResolveIndex(0,
+        Assert.Equal(1, ResolveIndex(0,
             [Catalog("pt-BR"), Catalog("pt-PT")], [Mounted(null, "pt_PT"), Mounted(null, "por_BR")], false));
     }
 
     [Fact]
     public void NativeUsesEmbeddedTitlesToDistinguishSameLanguageCommentary()
     {
-        Assert.Equal(0, PlaybackOriginalAudioSelection.ResolveIndex(1,
+        Assert.Equal(0, ResolveIndex(1,
             [Catalog(title: "main"), Catalog(title: "commentary")],
             [Mounted(null, title: "Commentary"), Mounted(null, title: "Main")], false));
     }
@@ -122,13 +134,13 @@ public class PlaybackOriginalAudioSelectionTests
     [Fact]
     public void NativeFailsClosedForAmbiguousIdentitiesOnEitherSide()
     {
-        Assert.Throws<PlaybackAudioSelectionException>(() => PlaybackOriginalAudioSelection.ResolveIndex(1,
+        Assert.Throws<PlaybackAudioSelectionException>(() => ResolveIndex(1,
             [Catalog(), Catalog()], [Mounted(null), Mounted(null)], false));
         // Only one mounted match for Dutch, but it could be either source mix: the other mounted
         // row's language disagrees with both. Do not mistake this incomplete identity for proof.
-        Assert.Throws<PlaybackAudioSelectionException>(() => PlaybackOriginalAudioSelection.ResolveIndex(1,
+        Assert.Throws<PlaybackAudioSelectionException>(() => ResolveIndex(1,
             [Catalog("nl"), Catalog("nl")], [Mounted(null, "en"), Mounted(null, "nl")], false));
-        Assert.Throws<PlaybackAudioSelectionException>(() => PlaybackOriginalAudioSelection.ResolveIndex(0,
+        Assert.Throws<PlaybackAudioSelectionException>(() => ResolveIndex(0,
             [Catalog(null), Catalog(null)], [Mounted(null, null), Mounted(null, null)], false));
     }
 
@@ -137,7 +149,7 @@ public class PlaybackOriginalAudioSelectionTests
     [InlineData("nl", "ac3", 2)]
     [InlineData("nl", "aac", 6)]
     public void NativeRejectsContradictoryLanguageCodecOrChannels(string language, string codec, long channels) =>
-        Assert.Throws<PlaybackAudioSelectionException>(() => PlaybackOriginalAudioSelection.ResolveIndex(0,
+        Assert.Throws<PlaybackAudioSelectionException>(() => ResolveIndex(0,
             [Catalog("nl")], [Mounted(null, language, codec, channels)], false));
 
     [Theory]
@@ -147,10 +159,10 @@ public class PlaybackOriginalAudioSelectionTests
     {
         AudioTrack[] catalog = [Catalog("en"), Catalog("nl")];
         MountedPlaybackAudioTrack[] mounted = [Mounted(1, decodable: false), Mounted(4, "nl")];
-        var failure = Assert.Throws<PlaybackAudioSelectionException>(() => PlaybackOriginalAudioSelection.ResolveIndex(0, catalog, mounted, ffmpeg));
+        var failure = Assert.Throws<PlaybackAudioSelectionException>(() => ResolveIndex(0, catalog, mounted, ffmpeg));
         Assert.True(failure.DecoderUnsupported);
         Assert.True(failure.Failure.AudioDecoderUnsupported);
-        Assert.Equal(1, PlaybackOriginalAudioSelection.ResolveIndex(1, catalog, mounted, ffmpeg));
+        Assert.Equal(1, ResolveIndex(1, catalog, mounted, ffmpeg));
     }
 
     [Theory]
@@ -158,10 +170,10 @@ public class PlaybackOriginalAudioSelectionTests
     [InlineData(false)]
     public void VideoOnlyDoesNotAttemptToSelectAudio(bool ffmpeg)
     {
-        Assert.Equal(-1, PlaybackOriginalAudioSelection.Select(null, [], [], ffmpeg,
+        Assert.Equal(-1, Select(null, [], [], ffmpeg,
             _ => Assert.Fail("No audio to select"), () => throw new InvalidOperationException()));
-        Assert.Equal(-1, PlaybackOriginalAudioSelection.ResolveIndex(null, null, [], ffmpeg));
-        Assert.Throws<PlaybackAudioSelectionException>(() => PlaybackOriginalAudioSelection.ResolveIndex(0, [], [], ffmpeg));
+        Assert.Equal(-1, ResolveIndex(null, null, [], ffmpeg));
+        Assert.Throws<PlaybackAudioSelectionException>(() => ResolveIndex(0, [], [], ffmpeg));
     }
 
     [Theory]
@@ -170,7 +182,7 @@ public class PlaybackOriginalAudioSelectionTests
     public void SelectionMustBeConfirmedAndNativeErrorsBecomeSafeTypedFailures(bool throws)
     {
         var read = false;
-        var failure = Assert.Throws<PlaybackAudioSelectionException>(() => PlaybackOriginalAudioSelection.Select(1,
+        var failure = Assert.Throws<PlaybackAudioSelectionException>(() => Select(1,
             [Catalog("en"), Catalog("nl")], [Mounted(1), Mounted(4, "nl")], true,
             _ => { if (throws) throw new InvalidOperationException("private native diagnostic"); },
             () => { read = true; return 0; }));
@@ -186,8 +198,8 @@ public class PlaybackOriginalAudioSelectionTests
         AudioTrack[] catalog = [Catalog("en"), Catalog("nl")];
         MountedPlaybackAudioTrack[] mounted = [Mounted(4, "nl"), Mounted(1)];
         var selected = -1;
-        Assert.Equal(1, PlaybackOriginalAudioSelection.Select(0, catalog, mounted, true, i => selected = i, () => selected));
-        Assert.Equal(0, PlaybackOriginalAudioSelection.Select(1, catalog, mounted, true, i => selected = i, () => selected));
+        Assert.Equal(1, Select(0, catalog, mounted, true, i => selected = i, () => selected));
+        Assert.Equal(0, Select(1, catalog, mounted, true, i => selected = i, () => selected));
     }
 
     [Fact]
@@ -197,7 +209,7 @@ public class PlaybackOriginalAudioSelectionTests
         AudioTrack[] catalog = [Catalog("en"), Catalog("nl"), Catalog("ja")];
         MountedPlaybackAudioTrack[] mounted = [Mounted(7, "ja"), Mounted(1, "en"), Mounted(4, "nl")];
         var calls = 0;
-        Assert.Equal(0, PlaybackOriginalAudioSelection.Select(2, catalog, mounted, true, _ => calls++, () => 0));
+        Assert.Equal(0, Select(2, catalog, mounted, true, _ => calls++, () => 0));
         Assert.Equal(0, calls);
     }
 

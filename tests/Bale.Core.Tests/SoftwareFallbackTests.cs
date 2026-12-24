@@ -50,7 +50,7 @@ public sealed class SoftwareFallbackTests
         bool sdrDownscale = true, bool softwareStage = true)
     {
         claims ??= Device.VideoDecode;
-        return PlaybackRoutePolicy.Decide(file.Plan, false, sdrOutput: sdrOutput, versions: file.Versions,
+        return PlaybackRoutePolicy.Decide(file.Plan, false, sdrOutput: sdrOutput, files: TitleTestSupport.Files(file.Versions),
             hardwareDecode: Device.VideoDecode.Where(decode => decode.Hardware).ToArray(), display: display,
             sdrDownscale: sdrDownscale, softwareDecode: claims, softwareStage: softwareStage);
     }

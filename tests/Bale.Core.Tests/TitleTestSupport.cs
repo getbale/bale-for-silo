@@ -1,13 +1,39 @@
+using System.Text;
+using System.Text.Json;
 using Bale.Core.Api.Models;
 using Bale.Core.Detail;
+using Bale.Core.Native;
+using Bale.Core.Playback;
 using Microsoft.Kiota.Abstractions.Serialization;
 using Microsoft.Kiota.Serialization.Json;
 
 namespace Bale.Core.Tests;
 
-/// <summary>Titles loaded as the app loads them: a server on this machine answers, and Rust reads the answer.</summary>
+/// <summary>
+/// Titles as the app has them: Rust reads the answer of a server, one on this machine or one written here. The generated
+/// client's types are how a test writes that answer.
+/// </summary>
 internal static class TitleTestSupport
 {
+    private const string Server = "https://silo.example";
+
+    public static ItemDetail Title(CatalogItemDetail item) => ItemDetail.Read(Encoding.UTF8.GetBytes(Json(item)), Server);
+
+    /// <summary>The files of a title that has these and nothing else.</summary>
+    public static TitleFiles Files(params IEnumerable<FileVersion> versions) =>
+        new(BaleCorePage.OpenTitle(Encoding.UTF8.GetBytes(Json(new CatalogItemDetail { Versions = [.. versions] })), Server));
+
+    /// <summary>What a start of this file tells the server about its range: that the console maps it for the display.</summary>
+    public static bool ManagesDynamicRange(FileVersion version, DeviceCapabilities device) =>
+        Files(version).Start(PlaybackSelection.Auto, device).ManagesDynamicRange;
+
+    /// <summary>A track the player saves for <paramref name="owner"/>, as Rust answers it.</summary>
+    public static PlayerTrackPreferenceWrite TrackWrite(string owner, AudioPreferenceUpdate audio) =>
+        new(owner, PlayerTrackKind.Audio, Element(audio));
+
+    public static PlayerTrackPreferenceWrite TrackWrite(string owner, SubtitlePreferenceUpdate subtitle) =>
+        new(owner, PlayerTrackKind.Subtitle, Element(subtitle));
+
     public static Task<ItemDetail> LoadedAsync(CatalogItemDetail item) => LoadedAsync(Json(item));
 
     public static async Task<ItemDetail> LoadedAsync(string json)
@@ -34,5 +60,25 @@ internal static class TitleTestSupport
         writer.WriteObjectValue(null, model);
         using var reader = new StreamReader(writer.GetSerializedContent());
         return reader.ReadToEnd();
+    }
+
+    /// <summary>The body of the player's audio write, read as the server reads it.</summary>
+    public static AudioPreferenceUpdate AudioBody(PlayerTrackPreferenceWrite write) =>
+        Body(write, PlayerTrackKind.Audio, AudioPreferenceUpdate.CreateFromDiscriminatorValue);
+
+    public static SubtitlePreferenceUpdate SubtitleBody(PlayerTrackPreferenceWrite write) =>
+        Body(write, PlayerTrackKind.Subtitle, SubtitlePreferenceUpdate.CreateFromDiscriminatorValue);
+
+    private static TBody Body<TBody>(PlayerTrackPreferenceWrite write, PlayerTrackKind kind, ParsableFactory<TBody> read)
+        where TBody : IParsable
+    {
+        Assert.Equal(kind, write.Kind);
+        return new JsonParseNode(write.Body).GetObjectValue(read)!;
+    }
+
+    private static JsonElement Element(IParsable model)
+    {
+        using var document = JsonDocument.Parse(Json(model));
+        return document.RootElement.Clone();
     }
 }

@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using Bale.Core.Playback;
@@ -9,6 +10,19 @@ namespace Bale.Core.Native;
 /// <summary>Writers for the argument objects passed to bale_core (snake_case keys), and the reader of a server model it holds.</summary>
 internal static class BaleCoreArgs
 {
+    /// <summary>The argument object that <paramref name="write"/> fills.</summary>
+    public static ReadOnlySpan<byte> Object(Action<Utf8JsonWriter> write)
+    {
+        var buffer = new ArrayBufferWriter<byte>(256);
+        using (var writer = new Utf8JsonWriter(buffer))
+        {
+            writer.WriteStartObject();
+            write(writer);
+            writer.WriteEndObject();
+        }
+        return buffer.WrittenSpan;
+    }
+
     /// <summary>
     /// A server model from the server's own JSON, as the generated client reads it; null when a value in it isn't what the
     /// model says (a fraction for a whole number).

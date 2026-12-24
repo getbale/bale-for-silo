@@ -41,9 +41,9 @@ public sealed class Rav1gReleaseTests
     {
         // As release builds route: the decoder is always rav1g, the library check decides.
         var plan = Plan(2160);
-        var route = PlaybackRoutePolicy.Decide(plan, false, sdrOutput: true, versions: [Version(2160, 30_000)]);
+        var route = PlaybackRoutePolicy.Decide(plan, false, sdrOutput: true, files: TitleTestSupport.Files(Version(2160, 30_000)));
         Assert.True(route.UseFfmpeg && route.SoftwareVideo);
-        var rav1g = Rav1gPolicy.Route("rav1g", route, plan, [Version(2160, 30_000)], (1920, 1080), sdrDisplay: true,
+        var rav1g = Rav1gPolicy.Route("rav1g", route, plan, TitleTestSupport.Files(Version(2160, 30_000)), (1920, 1080), sdrDisplay: true,
             withdrawn: false, libraryUsable: true);
         Assert.True(rav1g.Rav1g);
         Assert.Equal(250, rav1g.BufferMs);
@@ -55,7 +55,7 @@ public sealed class Rav1gReleaseTests
         Assert.Equal("1", config.FFmpegOptions["bale_rav1g_display"]);
         Assert.Equal("8", config.FFmpegOptions["bale_decode_ahead_frames"]);
         // Once a rav1g mount failed, the attempt's remount is dav1d's.
-        Assert.False(Rav1gPolicy.Route("rav1g", route, plan, [Version(2160, 30_000)], (1920, 1080), true, withdrawn: true,
+        Assert.False(Rav1gPolicy.Route("rav1g", route, plan, TitleTestSupport.Files(Version(2160, 30_000)), (1920, 1080), true, withdrawn: true,
             libraryUsable: true).Rav1g);
         // The chain after a failure: one dav1d remount at 1080p and below, the replan above.
         Assert.True(Rav1gPolicy.RemountOnDav1d(true, true, false, false, false, false, 1080));
@@ -76,7 +76,7 @@ public sealed class Rav1gReleaseTests
             Assert.False(status.Usable);
             var plan = Plan(1080);
             var route = PlaybackRoutePolicy.Decide(plan, false);
-            var decision = Rav1gPolicy.Route("rav1g", route, plan, [Version(1080, 8_000)], (1920, 1080), true, false, status.Usable);
+            var decision = Rav1gPolicy.Route("rav1g", route, plan, TitleTestSupport.Files(Version(1080, 8_000)), (1920, 1080), true, false, status.Usable);
             Assert.False(decision.Rav1g);
             // dav1d exactly as before rav1g: no fork key, the software defaults (16 ahead at 1080p), GPU grain.
             var config = FfmpegSource.Configuration(route, new DebugFfmpegInputTuning(), decision);
@@ -152,7 +152,7 @@ public sealed class Rav1gReleaseTests
     {
         var media = Release("PlayerPage.Media.cs.txt");
         Assert.Contains("var rav1g = media.Rav1g = Rav1gPolicy.Route(attempt.Av1Decoder, media.Route, attempt.Plan!,\n"
-            + "                    attempt.Request.Detail.Versions, DisplayHdrOutput.CurrentRawSize(), sdrDisplay, attempt.Rav1gRemounted,\n"
+            + "                    attempt.Request.Detail.Files, DisplayHdrOutput.CurrentRawSize(), sdrDisplay, attempt.Rav1gRemounted,\n"
             + "                    Rav1gLibrary.Usable);", media);
         Assert.Contains("var config = FfmpegSource.Configuration(media.Route, dolbyRoute, media.Rav1g, attempt.SdrWhiteNits);", media);
         Assert.Contains("FfmpegSource.ValidateVideoDecoders(media.FfmpegSource, media.Route, rav1gRoute);", media);
@@ -233,28 +233,30 @@ public sealed class Rav1gReleaseTests
         var summary = detail[detail.IndexOf("private string DetailsLine(TitlePageLine line, PlaybackSelection picks)", StringComparison.Ordinal)..];
         summary = summary[..summary.IndexOf("\n    }\n", StringComparison.Ordinal)];
         Assert.Contains("var version = line.Playable is { } playable ? PlaybackFormatting.SelectDisplayVersion(playable, picks) : null;", summary);
-        Assert.Contains("Rav1gPrewarm.ForDetail(version);", summary);
+        // An AV1 version only.
+        Assert.Contains("if (string.Equals(version?.CodecVideo?.Trim(), \"av1\", StringComparison.OrdinalIgnoreCase))\n            Rav1gPrewarm.ForDetail(line.Playable!.Files, version!.FileId);", summary);
         // Release code with the release decoder and claim; the debug trigger and switches are gated.
         var prewarm = Release("Rav1gPrewarm.cs.txt");
         Assert.Contains("private const string Decoder = \"rav1g\";", prewarm);
         Assert.Contains("private const bool Rav1gClaim = true;", prewarm);
         Assert.DoesNotContain("internal static void Start()", prewarm);
         Assert.Contains("[DllImport(\"FFmpegInteropX.dll\", ExactSpelling = true)]\n    private static extern int bale_rav1g_prewarm();", prewarm);
-        var forDetail = prewarm[prewarm.IndexOf("internal static void ForDetail(FileVersion? version)", StringComparison.Ordinal)..];
+        var forDetail = prewarm[prewarm.IndexOf("internal static void ForDetail(TitleFiles files, string? fileId)", StringComparison.Ordinal)..];
         forDetail = forDetail[..forDetail.IndexOf("\n    }\n", StringComparison.Ordinal)];
         // The UI thread reads one flag; the rest runs on the pool, in this order: the library check, the decision (Core,
         // Rust av1_decoder::prewarm_candidate), no playback running, the process's first ask, then the fork.
-        Assert.Contains("if (version is null || Volatile.Read(ref _requested) != 0) return;", forDetail);
-        // An AV1 version only, then the display facts for rav1g's prepare bits on the UI thread (HdmiDisplayInformation).
-        Assert.Contains("if (!string.Equals(version.CodecVideo?.Trim(), \"av1\", StringComparison.OrdinalIgnoreCase)) return;\n        var display = DisplayFacts();\n        _ = Task.Run(async () =>", forDetail);
+        Assert.Contains("if (Requested) return;", forDetail);
+        Assert.Contains("internal static bool Requested => Volatile.Read(ref _requested) != 0;", prewarm);
+        // Then the display facts for rav1g's prepare bits on the UI thread (HdmiDisplayInformation).
+        Assert.Contains("\n        var display = DisplayFacts();\n        _ = Task.Run(async () =>", forDetail);
         var steps = new[]
         {
             "var library = await Rav1gLibrary.Status.ConfigureAwait(false);",
-            "if (!Rav1gPolicy.PrewarmCandidate(Decoder, Rav1gClaim, library.Usable, DeviceIdentity.SoftwareVideoSupported, version)) return;",
+            "if (!Rav1gPolicy.PrewarmCandidate(Decoder, Rav1gClaim, library.Usable, DeviceIdentity.SoftwareVideoSupported, files, fileId)) return;",
             "if (PlaybackResources.Lifetime.Active) return;",
             "if (Interlocked.Exchange(ref _requested, 1) != 0) return;",
             "Request(display is { } facts",
-            "? Rav1gPolicy.PrewarmPrepare(version, facts.Width, facts.Height, facts.SdrDisplay)",
+            "? Rav1gPolicy.PrewarmPrepare(files, fileId, facts.Width, facts.Height, facts.SdrDisplay)",
         };
         var at = steps.Select(step => forDetail.IndexOf(step, StringComparison.Ordinal)).ToArray();
         Assert.All(at, index => Assert.True(index > 0));

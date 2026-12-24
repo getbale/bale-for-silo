@@ -1,6 +1,8 @@
 using Bale.Core.Api.Models;
+using Bale.Core.Detail;
 using Bale.Core.Native;
 using Bale.Core.Playback;
+using static Bale.Core.Tests.TitleTestSupport;
 
 namespace Bale.Core.Tests;
 
@@ -25,7 +27,7 @@ public sealed class Rav1gPolicyTests
 
     private static Rav1gRouteDecision Decide(string selected = "rav1g", PlaybackRouteDecision? route = null,
         (int, int)? display = null, bool sdr = true, bool withdrawn = false, FileVersion? version = null, bool usable = true) =>
-        Rav1gPolicy.Route(selected, route ?? Route(), Plan(), [version ?? Version()], display ?? (1920, 1080), sdr, withdrawn, usable);
+        Rav1gPolicy.Route(selected, route ?? Route(), Plan(), Files(version ?? Version()), display ?? (1920, 1080), sdr, withdrawn, usable);
 
     [Fact]
     public void OnlyTheSwitchOnASoftwareAv1RouteTakesRav1g()
@@ -155,17 +157,17 @@ public sealed class Rav1gPolicyTests
     [Fact]
     public void PrewarmPrepareBitsComeFromTheVersionAndTheDisplay()
     {
-        static FileVersion Version(int? depth, string transfer, string primaries, int width, int height) => new()
+        static TitleFiles Version(int? depth, string transfer, string primaries, int width, int height) => Files(new FileVersion
         {
-            CodecVideo = "av1",
+            FileId = "file", CodecVideo = "av1",
             VideoTracks = [new VideoTrack { BitDepth = depth, ColorTransfer = transfer, ColorPrimaries = primaries, Width = width, Height = height }],
-        };
-        Assert.Equal(0x4000000Au, Rav1gPolicy.PrewarmPrepare(Version(10, "smpte2084", "bt2020", 3840, 2160), 1920, 1080, true));
-        Assert.Equal(0x40000002u, Rav1gPolicy.PrewarmPrepare(Version(10, "smpte2084", "bt2020", 3840, 2160), 3840, 2160, false));
-        Assert.Equal(0x40000002u, Rav1gPolicy.PrewarmPrepare(Version(10, "bt709", "bt709", 1920, 1080), 1920, 1080, true));
-        Assert.Equal(0x40000005u, Rav1gPolicy.PrewarmPrepare(Version(8, "bt709", "bt709", 3840, 2160), 1920, 1080, true));
-        Assert.Null(Rav1gPolicy.PrewarmPrepare(Version(null, "bt709", "bt709", 1920, 1080), 1920, 1080, true));
-        Assert.Null(Rav1gPolicy.PrewarmPrepare(null, 1920, 1080, true));
+        });
+        Assert.Equal(0x4000000Au, Rav1gPolicy.PrewarmPrepare(Version(10, "smpte2084", "bt2020", 3840, 2160), "file", 1920, 1080, true));
+        Assert.Equal(0x40000002u, Rav1gPolicy.PrewarmPrepare(Version(10, "smpte2084", "bt2020", 3840, 2160), "file", 3840, 2160, false));
+        Assert.Equal(0x40000002u, Rav1gPolicy.PrewarmPrepare(Version(10, "bt709", "bt709", 1920, 1080), "file", 1920, 1080, true));
+        Assert.Equal(0x40000005u, Rav1gPolicy.PrewarmPrepare(Version(8, "bt709", "bt709", 3840, 2160), "file", 1920, 1080, true));
+        Assert.Null(Rav1gPolicy.PrewarmPrepare(Version(null, "bt709", "bt709", 1920, 1080), "file", 1920, 1080, true));
+        Assert.Null(Rav1gPolicy.PrewarmPrepare(TitleFiles.None, "file", 1920, 1080, true));
         Assert.True(Rav1gPolicy.PrewarmPrepareSupported("2.1.0-bale.86"));
         Assert.False(Rav1gPolicy.PrewarmPrepareSupported("2.1.0-bale.85"));
     }
@@ -221,21 +223,21 @@ public sealed class Rav1gPolicyTests
     [InlineData("hevc", 2160, 30_000L, "Main 10", false)]
     public void TheDetailPrewarmsOnlyAVersionThatWillPlayOnRav1g(string codec, long height, long? kbps, string profile, bool prewarm)
     {
-        var version = DetailVersion(codec, height, kbps, profile);
-        Assert.Equal(prewarm, Rav1gPolicy.PrewarmCandidate("rav1g", rav1gClaim: true, libraryUsable: true, softwareVideo: true, version));
+        var files = Files(DetailVersion(codec, height, kbps, profile));
+        Assert.Equal(prewarm, Rav1gPolicy.PrewarmCandidate("rav1g", rav1gClaim: true, libraryUsable: true, softwareVideo: true, files, "file"));
         // Never with an unusable rav1g.dll, on a console without software video (no AV1 claim), with the dav1d switch, or
         // before the page has a version.
-        Assert.False(Rav1gPolicy.PrewarmCandidate("rav1g", true, libraryUsable: false, softwareVideo: true, version));
-        Assert.False(Rav1gPolicy.PrewarmCandidate("rav1g", true, true, softwareVideo: false, version));
-        Assert.False(Rav1gPolicy.PrewarmCandidate("dav1d", true, true, true, version));
-        Assert.False(Rav1gPolicy.PrewarmCandidate("rav1g", true, true, true, null));
+        Assert.False(Rav1gPolicy.PrewarmCandidate("rav1g", true, libraryUsable: false, softwareVideo: true, files, "file"));
+        Assert.False(Rav1gPolicy.PrewarmCandidate("rav1g", true, true, softwareVideo: false, files, "file"));
+        Assert.False(Rav1gPolicy.PrewarmCandidate("dav1d", true, true, true, files, "file"));
+        Assert.False(Rav1gPolicy.PrewarmCandidate("rav1g", true, true, true, files, null));
     }
 
     [Fact]
     public void WithoutRav1gsClaimOnly1080pAv1StillPlaysOnRav1g()
     {
         // Debug av1-claim 1080: 4K AV1 is transcoded; 1080p is admitted by dav1d's entry and decodes on rav1g.
-        Assert.False(Rav1gPolicy.PrewarmCandidate("rav1g", rav1gClaim: false, true, true, DetailVersion("av1", 2160, 30_000, "Main")));
-        Assert.True(Rav1gPolicy.PrewarmCandidate("rav1g", rav1gClaim: false, true, true, DetailVersion("av1", 1080, 8_000, "Main")));
+        Assert.False(Rav1gPolicy.PrewarmCandidate("rav1g", rav1gClaim: false, true, true, Files(DetailVersion("av1", 2160, 30_000, "Main")), "file"));
+        Assert.True(Rav1gPolicy.PrewarmCandidate("rav1g", rav1gClaim: false, true, true, Files(DetailVersion("av1", 1080, 8_000, "Main")), "file"));
     }
 }

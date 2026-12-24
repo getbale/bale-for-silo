@@ -9,21 +9,33 @@ use super::track_labels::{
     normalized_audio_codec, normalized_subtitle_codec, numbered_track, title_is_hearing_impaired,
 };
 use super::version_labels::{detail_label, join_tokens, short_label};
-use super::{Edition, SelectArgs, playback_editions, select_version, select_version_for};
+use super::{Edition, SelectArgs, VersionChoice, playback_editions};
 use crate::dotnet::{eq_ignore_case, lower, non_empty, ordinal_cmp, ordinal_ignore_case_cmp};
 use crate::language::{display_name, subtitle_language_key};
 use crate::models::{AudioTrack, FileVersion, VersionSubtitleTrack};
 use crate::track_preferences::combined_subtitle_selection_indexes;
 
-#[derive(Clone, Copy, PartialEq, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
 #[serde(rename_all = "snake_case")]
-enum SelectorKind {
+pub enum SelectorKind {
     Version,
     Audio,
     Subtitles,
     Edition,
 }
 
+/// What a menu's rows depend on: the shown file, and the tracks picked on it. No pick is Auto.
+#[derive(Clone, Copy, Debug)]
+pub struct MenuChoice<'a> {
+    pub version: VersionChoice<'a>,
+    /// An ordinal into the file's audio tracks.
+    pub audio_index: Option<i32>,
+    /// A combined external-first index; -1 is Off.
+    pub subtitle_index: Option<i32>,
+    pub preferred_subtitle_language: Option<&'a str>,
+}
+
+/// [`MenuChoice`] as C# writes it.
 #[derive(Deserialize)]
 pub struct SelectorArgs {
     kind: SelectorKind,
@@ -31,6 +43,18 @@ pub struct SelectorArgs {
     audio_index: Option<i32>,
     subtitle_index: Option<i32>,
     preferred_subtitle_language: Option<String>,
+}
+
+impl SelectorArgs {
+    pub fn menu(&self) -> SelectorMenu {
+        let choice = MenuChoice {
+            version: self.select.choice(),
+            audio_index: self.audio_index,
+            subtitle_index: self.subtitle_index,
+            preferred_subtitle_language: self.preferred_subtitle_language.as_deref(),
+        };
+        selector_menu(self.kind, &choice)
+    }
 }
 
 /// C#'s `PlaybackSelectorOption`.
@@ -64,14 +88,14 @@ pub struct SelectorMenu {
     options: Vec<SelectorOption>,
 }
 
-pub fn selector_menu(args: &SelectorArgs) -> SelectorMenu {
-    let page = Page::new(&args.select);
+pub fn selector_menu(kind: SelectorKind, choice: &MenuChoice) -> SelectorMenu {
+    let page = Page::new(&choice.version);
     let states = page.states();
-    let (interactive, options) = match args.kind {
+    let (interactive, options) = match kind {
         SelectorKind::Edition => (states.edition, edition_options(&page)),
         SelectorKind::Version => (states.version, version_options(&page)),
-        SelectorKind::Audio => (states.audio, audio_options(&page, args)),
-        SelectorKind::Subtitles => (states.subtitles, subtitle_options(&page, args)),
+        SelectorKind::Audio => (states.audio, audio_options(&page, choice)),
+        SelectorKind::Subtitles => (states.subtitles, subtitle_options(&page, choice)),
     };
     SelectorMenu {
         interactive,
@@ -89,23 +113,34 @@ pub struct SelectorStates {
     edition_label: Option<String>,
 }
 
-pub fn selector_states(select: &SelectArgs) -> SelectorStates {
-    Page::new(select).states()
+pub fn selector_states(choice: &VersionChoice) -> SelectorStates {
+    Page::new(choice).states()
+}
+
+/// The running player's Audio or Subtitles rows: the page's without Auto, since a pick there names a track, or Off.
+pub fn track_options(kind: SelectorKind, choice: &MenuChoice) -> Vec<SelectorOption> {
+    let mut options = selector_menu(kind, choice).options;
+    options.retain(|option| option.track_index.is_some());
+    for off in options.iter_mut().filter(|row| row.track_index == Some(-1)) {
+        // The page's "Start without subtitles" describes a start.
+        "No subtitles".clone_into(&mut off.detail);
+    }
+    options
 }
 
 /// What every menu starts from: the shown version, the editions and the current one among them.
 struct Page<'a> {
-    select: &'a SelectArgs,
+    choice: VersionChoice<'a>,
     version: Option<&'a FileVersion>,
     editions: Vec<Edition>,
 }
 
 impl<'a> Page<'a> {
-    fn new(select: &'a SelectArgs) -> Self {
+    fn new(choice: &VersionChoice<'a>) -> Self {
         Self {
-            select,
-            version: select_version(select).map(|index| &select.versions[index]),
-            editions: playback_editions(&select.versions, &select.variants),
+            choice: *choice,
+            version: choice.version(),
+            editions: playback_editions(choice.versions, choice.variants),
         }
     }
 
@@ -119,7 +154,7 @@ impl<'a> Page<'a> {
 
     /// TvPlaybackSelectorRow.kt scopes Version choices to the current edition when Edition shows.
     fn scoped_versions(&self) -> Vec<&'a FileVersion> {
-        let versions = &self.select.versions;
+        let versions = self.choice.versions;
         match self.current_edition() {
             Some(edition) if self.editions.len() > 1 => edition
                 .versions
@@ -153,12 +188,13 @@ impl<'a> Page<'a> {
 /// TvPlaybackSelectorRow.kt: each row's detail is the file Version Auto picks in that edition.
 fn edition_options(page: &Page) -> Vec<SelectorOption> {
     let current = page.current_edition().map(|edition| &edition.id);
-    let versions = &page.select.versions;
     let option = |edition: &Edition| {
-        let auto = select_version_for(page.select, None, Some(&edition.id));
-        let detail = auto
-            .map(|index| short_label(&versions[index]))
-            .unwrap_or_default();
+        let auto = VersionChoice {
+            file_id: None,
+            edition_id: Some(&edition.id),
+            ..page.choice
+        };
+        let detail = auto.version().map(short_label).unwrap_or_default();
         SelectorOption {
             edition_id: Some(edition.id.clone()),
             ..SelectorOption::new(&edition.label, detail, Some(&edition.id) == current)
@@ -169,7 +205,7 @@ fn edition_options(page: &Page) -> Vec<SelectorOption> {
 
 /// TvPlaybackSelectorRow.kt: Auto picks inside the current edition, so it is always offered.
 fn version_options(page: &Page) -> Vec<SelectorOption> {
-    let selected = &page.select.selected_file_id;
+    let selected = page.choice.file_id;
     let auto = SelectorOption::new("Auto", "Best match for this device", selected.is_none());
     let files = page
         .scoped_versions()
@@ -179,14 +215,14 @@ fn version_options(page: &Page) -> Vec<SelectorOption> {
             ..SelectorOption::new(
                 short_label(file),
                 detail_label(file),
-                file.file_id == *selected,
+                file.file_id.as_deref() == selected,
             )
         });
     std::iter::once(auto).chain(files).collect()
 }
 
-fn audio_options(page: &Page, args: &SelectorArgs) -> Vec<SelectorOption> {
-    let selected = args.audio_index;
+fn audio_options(page: &Page, choice: &MenuChoice) -> Vec<SelectorOption> {
+    let selected = choice.audio_index;
     let auto = SelectorOption::new(
         "Auto",
         "Use your Playback audio preference",
@@ -232,8 +268,8 @@ fn audio_row(track: &AudioTrack, ordinal: usize, preferred: bool) -> (String, St
     (title, detail)
 }
 
-fn subtitle_options(page: &Page, args: &SelectorArgs) -> Vec<SelectorOption> {
-    let selected = args.subtitle_index;
+fn subtitle_options(page: &Page, choice: &MenuChoice) -> Vec<SelectorOption> {
+    let selected = choice.subtitle_index;
     let auto = SelectorOption::new("Auto", "Use your subtitle preferences", selected.is_none());
     let off = SelectorOption {
         track_index: Some(-1),
@@ -244,7 +280,7 @@ fn subtitle_options(page: &Page, args: &SelectorArgs) -> Vec<SelectorOption> {
         .and_then(|version| version.subtitle_tracks.as_deref());
     let tracks = tracks.unwrap_or_default();
     let combined = combined_subtitle_selection_indexes(tracks);
-    let preferred = subtitle_language_key(args.preferred_subtitle_language.as_deref());
+    let preferred = subtitle_language_key(choice.preferred_subtitle_language);
     let rows = subtitle_order(tracks, preferred.as_deref())
         .into_iter()
         .map(|i| {
@@ -360,7 +396,8 @@ mod tests {
         args.as_object_mut()
             .unwrap()
             .extend(extra.as_object().unwrap().clone());
-        selector_menu(&serde_json::from_value(args).unwrap())
+        let args: SelectorArgs = serde_json::from_value(args).unwrap();
+        args.menu()
     }
 
     fn titles(menu: &SelectorMenu) -> Vec<&str> {
@@ -417,7 +454,7 @@ mod tests {
     #[test]
     fn nothing_is_interactive_without_a_version() {
         let select: SelectArgs = serde_json::from_value(json!({ "versions": [] })).unwrap();
-        assert_eq!(selector_states(&select), SelectorStates::default());
+        assert_eq!(selector_states(&select.choice()), SelectorStates::default());
         assert_eq!(
             titles(&menu("audio", json!({ "versions": [] }), json!({}))),
             ["Auto"]

@@ -158,6 +158,12 @@ impl<T: Wire> Wire for Vec<T> {
 #[derive(Debug)]
 pub struct Every<T>(pub Vec<T>);
 
+impl<T> From<Every<T>> for Vec<T> {
+    fn from(entries: Every<T>) -> Self {
+        entries.0
+    }
+}
+
 impl<T: Wire + Default> Wire for Every<T> {
     fn other() -> Option<Self> {
         Some(Self(Vec::new()))
@@ -175,16 +181,10 @@ impl<T: Wire + Default> Wire for Every<T> {
     }
 }
 
-/// A server object with the fields in use, every one optional. A repeated field's last value counts, but null never
-/// replaces one, as in the generated client.
-macro_rules! wire_object {
-    ($(#[$doc:meta])* $name:ident { $($field:ident = $key:literal: $kind:ty,)* }) => {
-        $(#[$doc])*
-        #[derive(Debug, Default)]
-        pub struct $name {
-            $(pub $field: Option<$kind>,)*
-        }
-
+/// Reads a type with these fields, every one optional, from a server object. A repeated field's last value counts, but
+/// null never replaces one, as in the generated client.
+macro_rules! wire_fields {
+    ($name:ident { $($field:ident = $key:literal: $kind:ty,)* }) => {
         impl Wire for $name {
             fn object<'de, A: MapAccess<'de>>(mut fields: A) -> Result<Option<Self>, A::Error> {
                 #[allow(non_camel_case_types)]
@@ -211,11 +211,12 @@ macro_rules! wire_object {
                     }
                 }
 
-                let mut read = Self::default();
+                // Names every field, so a type can't have one that is never read.
+                let mut read = Self { $($field: None,)* };
                 while let Some(field) = fields.next_key::<Field>()? {
                     match field {
                         $(Field::$field => if let Slot::Read(value) = fields.next_value::<Slot<$kind>>()? {
-                            read.$field = value;
+                            read.$field = value.map(From::from);
                         },)*
                         Field::Unknown => {
                             fields.next_value::<IgnoredAny>()?;
@@ -228,7 +229,21 @@ macro_rules! wire_object {
     };
 }
 
-// After the macro it uses.
+/// A server object with the fields in use, read as `wire_fields!` says.
+macro_rules! wire_object {
+    ($(#[$doc:meta])* $name:ident { $($field:ident = $key:literal: $kind:ty,)* }) => {
+        $(#[$doc])*
+        #[derive(Debug, Default)]
+        pub struct $name {
+            $(pub $field: Option<$kind>,)*
+        }
+
+        wire_fields! { $name { $($field = $key: $kind,)* } }
+    };
+}
+
+// After the macros they use.
+pub mod files;
 pub mod requests;
 
 wire_object! {
@@ -343,7 +358,7 @@ wire_object! {
 }
 
 wire_object! {
-    /// GET /catalog/items/{id}, without its files, which stay the server's own JSON (title.rs).
+    /// GET /catalog/items/{id}, without its files (files.rs).
     CatalogItemDetail {
         content_id = "content_id": String,
         kind = "type": String,

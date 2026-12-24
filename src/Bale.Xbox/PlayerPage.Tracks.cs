@@ -21,15 +21,12 @@ public sealed partial class PlayerPage
     private readonly PlayerTrackPreferences _trackPicks = new();
 
     /// <summary>What plays now, as a Detail selection of the playing file: the plan's tracks.</summary>
-    private PlaybackSelection? PlayingSelection(out ItemDetail? detail)
+    private PlaybackSelection? PlayingSelection()
     {
-        detail = null;
         if (_attempt is not { Plan: { } plan } attempt) return null;
-        detail = attempt.Request.Detail;
-        var fileId = plan.Source?.MediaFileId ?? attempt.Start?.FileId;
         var audio = plan.SelectedTracks?.Audio?.Index ?? attempt.Start?.AudioTrackIndex;
         var subtitle = plan.SelectedTracks?.Subtitle?.Index ?? attempt.Start?.SubtitleTrackIndex ?? -1;
-        return new PlaybackSelection(fileId, audio is { } a ? checked((int)a) : null, checked((int)subtitle));
+        return new PlaybackSelection(attempt.PlayingFileId, audio is { } a ? checked((int)a) : null, checked((int)subtitle));
     }
 
     /// <summary>
@@ -38,11 +35,9 @@ public sealed partial class PlayerPage
     /// </summary>
     private IReadOnlyList<PlaybackSelectorOption> TrackOptions(PlaybackSelectorKind kind)
     {
-        if (PlayingSelection(out var detail) is not { } selection || detail is null) return [];
-        // The Detail page's "Start without subtitles" describes a start, not a running player.
-        var options = PlaybackFormatting.SelectorOptions(kind, detail, selection).Where(option => option.TrackIndex is not null)
-            .Select(option => option.TrackIndex == -1 ? option with { Detail = "No subtitles" } : option).ToList();
-        return kind == PlaybackSelectorKind.Subtitles && _attempt is { } attempt ? attempt.Captions.WithEntries(options) : options;
+        if (_attempt is not { } attempt || PlayingSelection() is not { } selection) return [];
+        var options = attempt.Request.Detail.Files.Tracks(kind, selection);
+        return kind == PlaybackSelectorKind.Subtitles ? attempt.Captions.WithEntries(options) : options;
     }
 
     /// <summary>The value a focused Audio / Subtitles pill shows ("English", "Off").</summary>
@@ -50,9 +45,10 @@ public sealed partial class PlayerPage
     {
         try
         {
-            _audioValue = TrackOptions(PlaybackSelectorKind.Audio).FirstOrDefault(option => option.IsSelected)?.Title ?? string.Empty;
+            var audio = TrackOptions(PlaybackSelectorKind.Audio);
+            _audioValue = audio.FirstOrDefault(option => option.IsSelected)?.Title ?? string.Empty;
             _subtitlesValue = TrackOptions(PlaybackSelectorKind.Subtitles).FirstOrDefault(option => option.IsSelected)?.Title ?? "Off";
-            _showAudio = TrackOptions(PlaybackSelectorKind.Audio).Count > 1;
+            _showAudio = audio.Count > 1;
             SendRustPlayer();
         }
         catch (Exception ex) { LogFailure("track values", ex); }

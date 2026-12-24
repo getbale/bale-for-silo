@@ -44,7 +44,7 @@ public sealed record DeviceCapabilities(
     /// <summary>
     /// HDR originals the software fallback decodes (H.264/HEVC/VP9 inside a claimed software envelope, any chroma, 10/12-bit)
     /// can be tone-mapped on the console too: the stage takes FFmpeg's software frames (wrapper bale.80+, docs/software-decode.md
-    /// phase B). Eligibility is still per selected version (ConsoleToneMapPolicy.CanManage).
+    /// phase B). Eligibility is still per selected version (tone_map.rs <c>can_manage</c>).
     /// </summary>
     public bool SoftwareDynamicRangeMappingSupported { get; init; }
     public bool ProgressiveSupported { get; init; }

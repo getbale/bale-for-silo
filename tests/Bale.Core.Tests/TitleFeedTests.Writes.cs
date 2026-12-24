@@ -59,7 +59,7 @@ public sealed partial class TitleFeedTests
                     feed => feed.SaveTrackChoiceAsync(Movie(id), File, PlaybackSelectorKind.Subtitles, track));
             }
             await SameAsync(api => TitleWritesReference.ChooseSubtitlesAsync(api, id, PlaybackTrackChoices.SubtitleOff()),
-                feed => feed.SaveTrackPreferenceAsync(new PlayerTrackPreferenceWrite(id, Subtitle: PlaybackTrackChoices.SubtitleOff())));
+                feed => feed.SaveTrackPreferenceAsync(TitleTestSupport.TrackWrite(id, PlaybackTrackChoices.SubtitleOff())));
         }
 
         static async Task<bool> Done(Task write)

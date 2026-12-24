@@ -1,4 +1,4 @@
-using Bale.Core.Api.Models;
+using Bale.Core.Detail;
 using Bale.Core.Native;
 
 namespace Bale.Core.Playback;
@@ -33,13 +33,12 @@ public static class EngineOutputPolicy
     /// <param name="rav1gDownscale">The mount's rav1g route scales SDR down to the display (Rav1gRouteDecision.DownscaleStage):
     /// rav1g's display pass is this mount's downscale stage.</param>
     public static EngineOutputDecision Decide(PlaybackPlan plan, PlaybackRouteDecision route,
-        IReadOnlyList<FileVersion>? versions = null, bool stageP010 = true,
+        TitleFiles? files = null, bool stageP010 = true,
         int? displayBitsPerPixel = null, string ceiling = "display", bool stageNv12Dithered = false,
         bool rav1gDownscale = false) =>
-        BaleCoreNative.Call("engine_output.decide", writer =>
+        (files ?? TitleFiles.None).Ask("engine_output.decide", writer =>
         {
             writer.Server("plan", plan);
-            writer.Server("versions", versions);
             writer.Record("route", route, BaleCoreJson.Default.PlaybackRouteDecision);
             writer.WriteBoolean("stage_p010", stageP010);
             writer.WriteBoolean("stage_nv12_dithered", stageNv12Dithered);

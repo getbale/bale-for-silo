@@ -1,5 +1,5 @@
 using System.Globalization;
-using Bale.Core.Api.Models;
+using Bale.Core.Detail;
 using Bale.Core.Native;
 
 namespace Bale.Core.Playback;
@@ -130,11 +130,11 @@ public sealed record PlaybackStats
 
     /// <summary>
     /// Copy only diagnostic metadata, never the plan's stream URL, headers or credentials.
-    /// <paramref name="versions"/> are the title's file versions, to name a version swap.
+    /// <paramref name="files"/> are the title's, to name a version swap.
     /// </summary>
-    public static PlaybackStats FromPlan(PlaybackPlan plan, bool? isHls = null, IReadOnlyList<FileVersion>? versions = null)
+    public static PlaybackStats FromPlan(PlaybackPlan plan, bool? isHls = null, TitleFiles? files = null)
     {
-        var facts = BaleCorePlaybackStats.PlanFacts(plan, isHls, versions);
+        var facts = BaleCorePlaybackStats.PlanFacts(plan, isHls, files);
         return new()
         {
             BackendRoute = facts.BackendRoute,
@@ -166,6 +166,6 @@ public sealed record PlaybackStats
     /// Names the version the server played instead of the one asked for, "1080P version instead of 4K · DV"; null when the
     /// plan played the requested file or names none.
     /// </summary>
-    public static string? DescribeVersionSwap(PlaybackPlan plan, IReadOnlyList<FileVersion>? versions) =>
-        BaleCorePlaybackStats.PlanFacts(plan, isHls: null, versions).VersionSwap;
+    public static string? DescribeVersionSwap(PlaybackPlan plan, TitleFiles? files) =>
+        BaleCorePlaybackStats.PlanFacts(plan, isHls: null, files).VersionSwap;
 }

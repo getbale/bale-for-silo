@@ -36,7 +36,7 @@ internal sealed record DebugNavigationRequest(string ContentId, string? FileId, 
     internal bool SelectFile(ItemDetail playable, PlaybackSelectionState selections)
     {
         if (FileId is null) return true;
-        if (!playable.Versions.Any(version => version.FileId == FileId)) return false;
+        if (playable.Files.Played(FileId) is null) return false;
         // TvPlaybackSelectorRow.kt's Version callback also clears file-specific track picks.
         selections.Select(playable, PlaybackSelectorKind.Version, new("", "", false, FileId: FileId));
         return selections.For(playable).FileId == FileId;

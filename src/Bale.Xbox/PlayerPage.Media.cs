@@ -163,7 +163,7 @@ public sealed partial class PlayerPage
 #endif
         // Client-managed originals keep SDR HDMI; all other mounts retain native HDR policy.
         var sdrOutput = !ConsoleToneMapPolicy.HasHdrOutput(attempt.Start!.ClientPlaybackContext.Output.HdrDetails);
-        var consoleToneMap = ConsoleToneMapPolicy.RequiresToneMap(attempt.Plan!, sdrOutput, attempt.Request.Detail.Versions,
+        var consoleToneMap = ConsoleToneMapPolicy.RequiresToneMap(attempt.Plan!, sdrOutput, attempt.Request.Detail.Files,
             attempt.HlsThroughFfmpeg);
 #if DEBUG_SERVER
         if (attempt.PretendHdr)
@@ -219,7 +219,7 @@ public sealed partial class PlayerPage
 #endif
         };
         media.Route = PlaybackRoutePolicy.Decide(attempt.Plan!, transport.IsHls, attempt.FfmpegEnabled, attempt.ForceFfmpeg,
-                sdrOutput: sdrOutput, versions: attempt.Request.Detail.Versions, hlsThroughFfmpeg: attempt.HlsThroughFfmpeg,
+                sdrOutput: sdrOutput, files: attempt.Request.Detail.Files, hlsThroughFfmpeg: attempt.HlsThroughFfmpeg,
                 hardwareDecode: attempt.HardwareDecode, display: DisplayHdrOutput.CurrentRawSize(),
                 sdrDownscale: !attempt.SdrDownscaleDeclined && ConsoleToneMapPolicy.SdrDownscaleWrapperSupported(FfmpegWrapperVersion.Value)
                     && ConsoleToneMapRuntime.SupportsSdrDownscale,
@@ -344,7 +344,7 @@ public sealed partial class PlayerPage
                 // this attempt once a rav1g mount failed; dav1d otherwise.
                 var sdrDisplay = !ConsoleToneMapPolicy.HasHdrOutput(attempt.Start!.ClientPlaybackContext.Output.HdrDetails);
                 var rav1g = media.Rav1g = Rav1gPolicy.Route(attempt.Av1Decoder, media.Route, attempt.Plan!,
-                    attempt.Request.Detail.Versions, DisplayHdrOutput.CurrentRawSize(), sdrDisplay, attempt.Rav1gRemounted,
+                    attempt.Request.Detail.Files, DisplayHdrOutput.CurrentRawSize(), sdrDisplay, attempt.Rav1gRemounted,
                     Rav1gLibrary.Usable);
                 var rav1gRoute = rav1g.Rav1g;
 #if DEBUG_SERVER
@@ -421,10 +421,9 @@ public sealed partial class PlayerPage
                 // Open a direct play on its planned audio: a switch right after open hits a wrapper re-seek loop (12-08).
                 // A debug play-url has no catalog (OpenOrdinal is null) and keeps FFmpeg's best stream.
                 {
-                    var audioFile = attempt.Plan?.Source?.MediaFileId ?? attempt.Plan?.EffectiveMediaFileId;
                     var planAudio = attempt.Plan?.SelectedTracks?.Audio?.Index;
-                    if (PlaybackOriginalAudioSelection.OpenOrdinal(attempt.Plan?.Delivery, planAudio, attempt.Request.Detail.Versions
-                            .FirstOrDefault(version => version.FileId == audioFile)?.AudioTracks?.Count) is { } audioOrdinal)
+                    if (PlaybackOriginalAudioSelection.OpenOrdinal(attempt.Plan?.Delivery, planAudio,
+                            attempt.PlayingFile?.AudioTracks.Length) is { } audioOrdinal)
                     {
                         config.FFmpegOptions[PlaybackOriginalAudioSelection.OpenOrdinalKey] = audioOrdinal.ToString(CultureInfo.InvariantCulture);
                         Log.Info($"player: open with audio ordinal={audioOrdinal} (catalog ordinal; the wrapper logs its stream)");
@@ -581,10 +580,8 @@ public sealed partial class PlayerPage
                 media.Token.ThrowIfCancellationRequested();
                 if (media.Route.DolbyVision7BaseLayer)
                 {
-                    var fileId = attempt.Plan!.Source?.MediaFileId ?? attempt.Plan.EffectiveMediaFileId;
-                    var expectedCount = attempt.Request.Detail.Versions.FirstOrDefault(version => version.FileId == fileId)?.VideoTracks?.Count;
                     var streams = media.FfmpegSource.VideoStreams.Select(video => video.StreamIndex).ToArray();
-                    var index = DolbyVision7Policy.BaseLayerTrackIndex(streams, expectedCount);
+                    var index = DolbyVision7Policy.BaseLayerTrackIndex(streams, attempt.PlayingFile?.VideoTrackCount);
                     media.BaseLayerStreamIndex = streams[index];
                 }
                 // Open time: no MediaStreamSource yet, so no sample thread can hold the wrapper's source lock.
@@ -882,7 +879,7 @@ public sealed partial class PlayerPage
         {
             // rav1g's display pass is the downscale stage of a rav1g mount (route.rs marks only its tone map).
             return attempt.Plan is { } plan
-                ? EngineOutputPolicy.Decide(plan, media.Route, attempt.Request.Detail.Versions, ConsoleToneMapRuntime.SupportsP010,
+                ? EngineOutputPolicy.Decide(plan, media.Route, attempt.Request.Detail.Files, ConsoleToneMapRuntime.SupportsP010,
                     DisplayHdrOutput.CurrentBitsPerPixel(), ceiling, stageNv12Dithered,
                     rav1gDownscale: media.Rav1gRoute && media.Rav1g is { DownscaleStage: true })
                 : new EngineOutputDecision("bgra", "unknown", "no plan");
@@ -954,11 +951,9 @@ public sealed partial class PlayerPage
                 var streams = packaged.AudioStreams.Select(stream => stream.StreamIndex).ToArray();
                 if (sender.AudioTracks.Count != streams.Length)
                     throw new InvalidDataException("The planned audio tracks could not be mapped.");
-                var fileId = attempt.Plan?.Source?.MediaFileId ?? attempt.Start?.FileId;
-                var catalogCount = attempt.Request.Detail.Versions.FirstOrDefault(version => version.FileId == fileId)?.AudioTracks?.Count;
                 // Every Silo package (progressive remux, HLS remux or transcode) maps at most one audio
                 // stream (remux.go / transcode.go: -map 0:a:N?), so the original's track count never applies.
-                int? expectedCount = catalogCount > 0 ? 1 : null;
+                int? expectedCount = attempt.PlayingFile?.AudioTracks.Length > 0 ? 1 : null;
                 // FFmpeg may omit an undecodable stream. Do not let that shift Silo's audio ordinals.
                 var index = PlaybackRoutePolicy.AudioTrackIndex(media.Route.AudioOrdinal, streams, expectedCount is > 0 ? expectedCount : null);
                 if (index >= 0) sender.SelectAudio(index);
@@ -1015,11 +1010,9 @@ public sealed partial class PlayerPage
 #endif
             if (attempt.Plan?.Delivery != "original_http" || media.Player is not { } player)
                 throw new PlaybackAudioSelectionException();
-            var fileId = attempt.Plan.Source?.MediaFileId ?? attempt.Plan.EffectiveMediaFileId;
-            var catalog = attempt.Request.Detail.Versions.FirstOrDefault(version => version.FileId == fileId)?.AudioTracks;
             var ffmpeg = media.FfmpegSource;
             var mounted = OriginalMountedAudio(player, ffmpeg);
-            PlaybackOriginalAudioSelection.Select(planIndex, catalog, mounted, ffmpeg is not null, index =>
+            PlaybackOriginalAudioSelection.Select(planIndex, attempt.Request.Detail.Files, attempt.PlayingFileId, mounted, ffmpeg is not null, index =>
             {
                 // The wrapper already feeds this track into the stream MF plays (SwitchOriginalAudioAsync): no MF switch.
                 if (fedIndex == index)
@@ -1126,11 +1119,9 @@ public sealed partial class PlayerPage
         try
         {
             if (media.FfmpegSource is not { } ffmpeg || media.Player is not { } player
-                || attempt.Plan is not { } plan) return null;
-            var fileId = plan.Source?.MediaFileId ?? plan.EffectiveMediaFileId;
-            var catalog = attempt.Request.Detail.Versions.FirstOrDefault(version => version.FileId == fileId)?.AudioTracks;
+                || attempt.Plan is null) return null;
             var mounted = OriginalMountedAudio(player, ffmpeg);
-            var index = PlaybackOriginalAudioSelection.ResolveIndex(planIndex, catalog, mounted, ffmpeg: true);
+            var index = PlaybackOriginalAudioSelection.ResolveIndex(planIndex, attempt.Request.Detail.Files, attempt.PlayingFileId, mounted, ffmpeg: true);
             var current = media.FedAudioIndex ?? player.SelectedAudioIndex;
             if (index < 0 || index >= mounted.Length || current == index) return null;
             var systemDecoder = ffmpeg.AudioStreams[index].DecoderEngine == DecoderEngine.SystemDecoder;
@@ -1162,11 +1153,9 @@ public sealed partial class PlayerPage
         try
         {
             if (!media.AudioSwitchInPlace || media.FfmpegSource is not { } ffmpeg || media.Player is not { } player
-                || attempt.Plan is not { } plan) return null;
-            var fileId = plan.Source?.MediaFileId ?? plan.EffectiveMediaFileId;
-            var catalog = attempt.Request.Detail.Versions.FirstOrDefault(version => version.FileId == fileId)?.AudioTracks;
+                || attempt.Plan is null) return null;
             var mounted = OriginalMountedAudio(player, ffmpeg);
-            var index = PlaybackOriginalAudioSelection.ResolveIndex(planIndex, catalog, mounted, ffmpeg: true);
+            var index = PlaybackOriginalAudioSelection.ResolveIndex(planIndex, attempt.Request.Detail.Files, attempt.PlayingFileId, mounted, ffmpeg: true);
             if (index < 0 || index >= mounted.Length || (media.FedAudioIndex ?? player.SelectedAudioIndex) == index) return null;
             // FFmpegInteropX lists its opened (best) audio stream first, so the mounted index is not the container ordinal:
             // rank the stream's container index among all audio streams (as audio_selection.rs reconstructs that order).

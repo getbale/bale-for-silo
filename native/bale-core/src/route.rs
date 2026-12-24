@@ -23,7 +23,6 @@ pub struct DecideArgs {
     /// Debug A/B only: demux every direct mount with FFmpeg, keeping system video decode.
     force_ffmpeg: bool,
     sdr_output: bool,
-    versions: Option<Vec<FileVersion>>,
     /// HLS plays through the Rust reader and FFmpeg's forward-only input instead of Windows' source.
     #[serde(default)]
     hls_through_ffmpeg: bool,
@@ -79,7 +78,7 @@ pub struct RouteDecision {
     pub software_preferred: bool,
 }
 
-pub fn decide(args: DecideArgs) -> RouteDecision {
+pub fn decide(args: DecideArgs, versions: &[FileVersion]) -> RouteDecision {
     let plan = &args.plan;
     let source = plan.source.as_ref();
     let recipe = plan.effective_recipe.as_ref();
@@ -164,8 +163,7 @@ pub fn decide(args: DecideArgs) -> RouteDecision {
                 plan.decision_reason.as_deref(),
                 DOLBY_VISION8_BASE_LAYER_REASON,
             );
-    let tone_map =
-        tone_map::requires_tone_map(plan, args.sdr_output, args.versions.as_deref(), hls_ffmpeg);
+    let tone_map = tone_map::requires_tone_map(plan, args.sdr_output, versions, hls_ffmpeg);
     let needs_software = contains(FFMPEG_VIDEO_CODECS, video)
         && !hardware_admits(
             video,
@@ -196,7 +194,7 @@ pub fn decide(args: DecideArgs) -> RouteDecision {
                     tone_map::MANAGED_DYNAMIC_RANGE_REASON,
                 )
                 && tone_map)
-        && delivered_version(plan, args.versions.as_deref()).is_some_and(|version| {
+        && delivered_version(plan, versions).is_some_and(|version| {
             let track = version
                 .video_tracks
                 .as_ref()
@@ -282,7 +280,7 @@ pub fn decide(args: DecideArgs) -> RouteDecision {
         && (!tone_map || args.software_stage)
         && (!dolby_vision_base_layer || software_preferred)
         && (!above_1080p || display_fits || console_downscale || tone_map)
-        && delivered_version(plan, args.versions.as_deref()).is_some_and(|version| {
+        && delivered_version(plan, versions).is_some_and(|version| {
             normalize_codec(version_codec(version)).as_deref() == video
                 && fallback_admits(version, &args.software_decode)
         });
@@ -306,13 +304,13 @@ pub fn decide(args: DecideArgs) -> RouteDecision {
 /// The catalog version of the file the plan delivers (its effective file, else the source's).
 fn delivered_version<'a>(
     plan: &PlaybackPlan,
-    versions: Option<&'a [FileVersion]>,
+    versions: &'a [FileVersion],
 ) -> Option<&'a FileVersion> {
     let id = plan.effective_media_file_id.as_deref().or(plan
         .source
         .as_ref()
         .and_then(|source| source.media_file_id.as_deref()))?;
-    versions?
+    versions
         .iter()
         .find(|version| version.file_id.as_deref() == Some(id))
 }

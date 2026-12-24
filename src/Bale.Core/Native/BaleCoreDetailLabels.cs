@@ -84,13 +84,7 @@ internal static class BaleCoreDetailLabels
     public static SelectorMenuDto SelectorMenu(PlaybackSelectorKind kind, ItemDetail detail, PlaybackSelection selection) =>
         BaleCoreNative.Call("formatting.selector_menu", writer =>
         {
-            writer.WriteString("kind", kind switch
-            {
-                PlaybackSelectorKind.Edition => "edition",
-                PlaybackSelectorKind.Version => "version",
-                PlaybackSelectorKind.Audio => "audio",
-                _ => "subtitles",
-            });
+            writer.WriteString("kind", kind.Word());
             writer.WriteStartObject("select");
             WriteVersionChoice(writer, detail, selection.FileId, selection.EditionId, preferredQuality: null);
             writer.WriteEndObject();
