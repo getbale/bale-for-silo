@@ -22,6 +22,13 @@ pub enum CardArt {
         logo: Option<String>,
         background: Option<String>,
     },
+    /// The picture of an episode that isn't here, dark enough for the words over it: its own still, or its series' art;
+    /// gray when it is missing.
+    Gap {
+        key: String,
+        is_still: bool,
+        is_gray: bool,
+    },
 }
 
 /// The files of a [`CardArt`], all that can be had here.
@@ -33,6 +40,11 @@ pub enum CardArtFiles<'a> {
         logo: Option<&'a Path>,
         background: Option<&'a Path>,
     },
+    Gap {
+        path: &'a Path,
+        is_still: bool,
+        is_gray: bool,
+    },
 }
 
 impl CardArt {
@@ -40,7 +52,7 @@ impl CardArt {
     pub fn keys(&self) -> impl Iterator<Item = &String> {
         let (first, second) = match self {
             Self::None => (None, None),
-            Self::Cover(key) | Self::Poster(key) => (Some(key), None),
+            Self::Cover(key) | Self::Poster(key) | Self::Gap { key, .. } => (Some(key), None),
             Self::Title { logo, background } => (logo.as_ref(), background.as_ref()),
         };
         first.into_iter().chain(second)
@@ -63,6 +75,15 @@ impl CardArt {
             Self::None => return None,
             Self::Cover(key) => CardArtFiles::Cover(file(key)?),
             Self::Poster(key) => CardArtFiles::Poster(file(key)?),
+            Self::Gap {
+                key,
+                is_still,
+                is_gray,
+            } => CardArtFiles::Gap {
+                path: file(key)?,
+                is_still: *is_still,
+                is_gray: *is_gray,
+            },
             Self::Title { logo, background } => CardArtFiles::Title {
                 logo: match logo {
                     Some(key) => Some(file(key)?),
@@ -82,12 +103,22 @@ impl CardArt {
 pub struct CardArtLook {
     pub title: TitleArtLook,
     pub poster: PosterLook,
+    /// The blur of a series' art under an episode's date.
+    pub gap_blur: f32,
+}
+
+/// How a picture under words is drawn: its blur (a Gaussian's standard deviation in pixels) and brightness.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct GapLook {
+    pub blur: f32,
+    pub brightness: f32,
+    pub is_gray: bool,
 }
 
 impl CardArtLook {
     /// The logo in 70 % x 60 % of the card, its background blurred 16 epx and dimmed to 40 %, its shadow black 50 % with
     /// the artwork shadow's 1.5u blur (a composition blur radius is taken as two standard deviations); a whole poster's
-    /// edges blurred 12 epx and dimmed to 55 %.
+    /// edges blurred 12 epx and dimmed to 55 %; a series' art under an episode's date blurred 2u.
     pub fn new(layout: &Layout, scale: f32) -> Self {
         Self {
             title: TitleArtLook {
@@ -101,6 +132,21 @@ impl CardArtLook {
                 blur: 12.0 * scale,
                 brightness: 0.55,
             },
+            gap_blur: layout.platform.height / 135.0 * scale,
+        }
+    }
+
+    /// An own still keeps its shapes, so it is darker than the series' blurred art.
+    pub fn gap(&self, is_still: bool, is_gray: bool) -> GapLook {
+        let (blur, brightness) = if is_still {
+            (0.0, 0.33)
+        } else {
+            (self.gap_blur, 0.50)
+        };
+        GapLook {
+            blur,
+            brightness,
+            is_gray,
         }
     }
 }
@@ -127,6 +173,16 @@ mod tests {
         assert_eq!(keys(title(Some("l"), Some("b"))), ["l", "b"]);
         assert_eq!(keys(title(Some("l"), None)), ["l"]);
         assert_eq!(keys(title(None, Some("b"))), ["b"]);
+    }
+
+    #[test]
+    fn an_own_still_stays_sharp_and_the_series_art_is_blurred() {
+        // The Xbox at 1080p: u = 4 pixels.
+        let look = CardArtLook::new(&Layout::new(XBOX), 2.0);
+        let (still, series) = (look.gap(true, false), look.gap(false, true));
+        assert_eq!((still.blur, still.brightness), (0.0, 0.33));
+        assert_eq!((series.blur, series.brightness), (8.0, 0.50));
+        assert!(!still.is_gray && series.is_gray);
     }
 
     #[test]

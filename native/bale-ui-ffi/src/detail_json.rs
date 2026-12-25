@@ -3,7 +3,7 @@
 use serde_json::{Value, json};
 use ui::card::Mark;
 use ui::detail_event::{About, Subject};
-use ui::detail_page::{SeasonTab, Section, SectionCard, SectionShape};
+use ui::detail_page::{GapWords, SeasonTab, Section, SectionCard, SectionShape};
 use ui::detail_place::FocusPlace;
 
 /// A section with its `cards`, which the caller reads. `None` without a title, and for a shape, a fact or a tab that
@@ -87,6 +87,22 @@ pub fn card_mark(section: &Value, card: &Value) -> Option<Mark> {
     }
 }
 
+/// What the host says for a card for episodes that aren't here: its words are drawn, not in its caption.
+pub fn gap_name(card: &Value) -> Option<String> {
+    let spoken = card.pointer("/gap/spoken")?;
+    spoken.as_str().map(str::to_owned)
+}
+
+/// The words on a card for episodes that aren't here.
+pub fn gap_words(gap: &Value) -> GapWords {
+    let text = |key: &str| gap.get(key).and_then(Value::as_str).unwrap_or_default();
+    GapWords {
+        heading: text("heading").to_owned(),
+        date: text("date").to_owned(),
+        opens: flag(gap, "opens"),
+    }
+}
+
 /// A season tab. A host that has no `accessible_count` means the count on the tab.
 pub fn season_tab(tab: &Value) -> Option<SeasonTab> {
     let text = |key: &str| tab.get(key).and_then(Value::as_str);
@@ -127,6 +143,24 @@ mod tests {
     use ui::layout::{Layout, XBOX};
 
     /// The C# side reads the same file (RustDetailSubjectTests).
+    #[test]
+    fn an_episode_that_is_not_here_has_its_words_and_says_them() {
+        let gap =
+            json!({"heading": "Missing", "date": "Aired Oct 4, 2024", "spoken": "2 Two, missing"});
+        let words = GapWords {
+            heading: "Missing".into(),
+            date: "Aired Oct 4, 2024".into(),
+            opens: false,
+        };
+        assert_eq!(gap_words(&gap), words);
+        assert!(gap_words(&json!({"heading": "6 missing", "opens": true})).opens);
+        assert_eq!(
+            gap_name(&json!({"title": "2  Two", "gap": gap})).as_deref(),
+            Some("2 Two, missing")
+        );
+        assert_eq!(gap_name(&json!({"title": "3  Three"})), None);
+    }
+
     #[test]
     fn an_event_says_what_it_is_about() {
         let expected: Value =

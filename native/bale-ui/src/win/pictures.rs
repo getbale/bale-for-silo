@@ -16,7 +16,7 @@ use windows::Win32::System::Com::{
 };
 
 use crate::art::{self, Image, PosterLook, TitleArtLook, logo_box};
-use crate::card_art::{CardArt, CardArtFiles, CardArtLook};
+use crate::card_art::{CardArt, CardArtFiles, CardArtLook, GapLook};
 use crate::log;
 use crate::queue::Queue;
 
@@ -75,7 +75,7 @@ struct Job {
     draw: Draw,
 }
 
-/// What a job makes; the last two are cards made from other art (ui-components.md "Wide card art").
+/// What a job makes; all but the first are cards made from other art (ui-components.md B.4).
 enum Draw {
     Picture(PathBuf, Fit),
     Title {
@@ -84,6 +84,7 @@ enum Draw {
         look: TitleArtLook,
     },
     Poster(PathBuf, PosterLook),
+    Gap(PathBuf, GapLook),
 }
 
 type Finished = (u64, Result<Pixels, String>);
@@ -161,6 +162,18 @@ impl Loader {
             }
             CardArtFiles::Title { logo, background } => {
                 self.request_title_art(background, logo, size, look.title, priority)
+            }
+            CardArtFiles::Gap {
+                path,
+                is_still,
+                is_gray,
+            } => {
+                let job = Job {
+                    width: size.0,
+                    height: size.1,
+                    draw: Draw::Gap(path.to_owned(), look.gap(is_still, is_gray)),
+                };
+                self.push(job, priority)
             }
         })
     }
@@ -277,6 +290,8 @@ fn work(shared: &Shared) {
                 let card = (size.0 as usize, size.1 as usize);
                 art::whole_poster(&poster.into(), card, look).into()
             }),
+            Draw::Gap(path, look) => load(&factory, path, size, Fit::Centre)
+                .map(|picture| art::gap_art(picture.into(), look).into()),
         };
         lock(&shared.finished).push_back((id, picture));
         (shared.notify)();

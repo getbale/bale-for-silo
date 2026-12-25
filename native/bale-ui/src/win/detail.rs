@@ -31,6 +31,7 @@ use tabs::{TabRow, show_tabs};
 
 use super::card::{CardView, Rings};
 use super::explore::{ExploreParts, explore_card};
+use super::gap_words::put_gap_words;
 use super::gfx::{Drawn, EdgeFade, Fade, Graphics, point};
 use super::grid::{Sweep, draw_error};
 use super::landing::{Hero, Mark, Part, backdrop_layers, hero_items, hero_text, title};
@@ -419,7 +420,9 @@ impl DetailView {
                 }
             }
             Move::Card(section, column) => {
-                if let Some(card) = self.focused().filter(Subject::is_card) {
+                let chosen = self.page.sections[section].cards.get(column);
+                let opens = chosen.is_none_or(SectionCard::takes_select);
+                if let Some(card) = self.focused().filter(|card| opens && card.is_card()) {
                     log::write(&format!("detail selected {section}/{column}"));
                     self.pulse(section, column)?;
                     self.send(Event::Card(card));
@@ -984,6 +987,9 @@ impl DetailView {
                         self.page.badges.as_ref(),
                     )?),
                 };
+                if let (CardKind::Media(media), Some(words)) = (&mut kind, &card.gap) {
+                    put_gap_words(gfx, &layout, scale, slots, media, words)?;
+                }
                 let same = |(shape, art, _): &(_, _, _)| *shape == data.shape && *art == card.art;
                 if let CardKind::Media(media) = &mut kind
                     && let Some(at) = scene.left.iter().position(same)

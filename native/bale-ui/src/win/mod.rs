@@ -14,6 +14,7 @@ pub mod entry;
 mod explore;
 mod field;
 pub mod fields;
+mod gap_words;
 mod gfx;
 pub mod grid;
 #[cfg(feature = "debug-probes")]

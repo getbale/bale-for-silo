@@ -2,6 +2,8 @@
 //! its wide art (or poster) blurred and dimmed, the logo under a soft shadow; or its whole poster over its own edges.
 //! Pixels are premultiplied BGRA rows.
 
+use crate::card_art::GapLook;
+
 /// A picture: `height` rows of `width` premultiplied BGRA pixels.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Image {
@@ -102,6 +104,20 @@ pub fn whole_poster(poster: &Image, (width, height): (usize, usize), look: &Post
     }
     over(&mut card, poster, x, y);
     card
+}
+
+/// The picture of an episode that isn't here: gray when it is missing, then blurred and dimmed.
+pub fn gap_art(mut picture: Image, look: &GapLook) -> Image {
+    if look.is_gray {
+        for pixel in picture.data.as_chunks_mut::<4>().0 {
+            let [b, g, r, _] = pixel.map(f32::from);
+            let light = (0.2126 * r + 0.7152 * g + 0.0722 * b).round() as u8;
+            pixel[..3].fill(light);
+        }
+    }
+    blur(&mut picture, look.blur);
+    dim(&mut picture, look.brightness);
+    picture
 }
 
 /// Three box blurs, which together are close to a Gaussian of standard deviation `sigma`; edges repeat their pixel.
@@ -250,6 +266,25 @@ mod tests {
         shadow_blur: 3.0,
         shadow_opacity: 0.5,
     };
+
+    #[test]
+    fn a_missing_episodes_picture_is_gray_and_dim() {
+        let look = |is_gray| GapLook {
+            blur: 0.0,
+            brightness: 0.5,
+            is_gray,
+        };
+        let green = || filled(8, 4, [0, 200, 0, 255]);
+        assert_eq!(
+            gap_art(green(), &look(false)),
+            filled(8, 4, [0, 100, 0, 255])
+        );
+        // 200 of green alone is as light as a gray of 143.
+        let gray = gap_art(green(), &look(true));
+        let [b, g, r, a] = *gray.data.first_chunk::<4>().unwrap();
+        assert_eq!((b, r, a), (g, g, 255));
+        assert!((71..=72).contains(&g), "{g}");
+    }
 
     #[test]
     fn blurring_a_flat_picture_keeps_it_flat() {

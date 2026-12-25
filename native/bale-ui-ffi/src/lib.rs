@@ -186,8 +186,10 @@
 //!   "accessible_count" (the count in the tab's name for the host; none: "count"),
 //!   "watched" (0 to 1)}] (the episodes' season tabs, in place of the heading; a card's "season" is its tab; a card
 //!   with no "picture" may have "title_art": {"logo", "background" (or none)}, the logo over the background blurred;
-//!   "explore": the Explore all card that ends a poster row), "play_sign" (every card carries the play sign),
-//!   "selected" (the selected tab), "remember" (the card the rail rests on)}]}`. Focus
+//!   "explore": the Explore all card that ends a poster row; "gap": {"heading", "date", "spoken" (the card's
+//!   name for the host), "still" or "background" (a picture key, or neither), "missing", "opens"}: an episode that isn't
+//!   here, the two lines over that picture darkened (gray when "missing"); Select does nothing on it, unless it "opens"),
+//!   "play_sign" (every card carries the play sign), "selected" (the selected tab), "remember" (the card the rail rests on)}]}`. Focus
 //!   goes to card (`section`, `column`) when both are 0 or more, else stays on its button or card, wherever that is
 //!   now (first: the action row; one that is gone: Play).
 //! - `bale_ui_detail_set_state(handle, state, heading, label)`: 0 the content, 1 the skeleton, 3 error (heading, and

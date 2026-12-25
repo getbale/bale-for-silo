@@ -123,14 +123,16 @@ impl SectionCard {
             role,
             season: _,
             explore,
+            gap,
         } = self;
-        (id, face, art, role, explore)
+        (id, face, art, role, explore, gap)
             == (
                 &other.id,
                 &other.face,
                 &other.art,
                 &other.role,
                 &other.explore,
+                &other.gap,
             )
     }
 }
@@ -139,6 +141,7 @@ impl SectionCard {
 mod tests {
     use super::*;
     use crate::card_art::CardArt;
+    use crate::detail_page::GapWords;
     use crate::detail_page::SeasonTab;
     use std::ops::Range;
 
@@ -298,12 +301,13 @@ mod tests {
             let others = (0..6).filter(|&c| c != column);
             (others.map(|c| (c, c)).collect::<Vec<_>>(), Some(0))
         };
-        let changes: [fn(&mut SectionCard); 5] = [
+        let changes: [fn(&mut SectionCard); 6] = [
             |card| card.id = "another".into(),
             |card| card.face.title = "Title".into(),
             |card| card.art = CardArt::Cover("changed".into()),
             |card| card.role = "Role".into(),
             |card| card.explore = true,
+            |card| card.gap = Some(GapWords::default()),
         ];
         for change in changes {
             let mut new = old.clone();

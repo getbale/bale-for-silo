@@ -87,8 +87,8 @@ use windows_core::{IInspectable, Interface, Result};
 use windows_numerics::Vector3;
 
 use crate::Reply;
-use crate::art_json::{parse_art, parse_landing_art, parse_title_art};
-use crate::detail_json::{self, card_mark, event_text};
+use crate::art_json::{parse_art, parse_gap_art, parse_landing_art, parse_title_art};
+use crate::detail_json::{self, card_mark, event_text, gap_name, gap_words};
 use crate::look::parse_look;
 #[cfg(feature = "debug-probes")]
 use crate::reply;
@@ -1744,15 +1744,17 @@ fn parse_detail(json: &str) -> Option<(DetailPage, Option<FocusPlace>)> {
                     let item = parse_item(card)?;
                     Some(SectionCard {
                         id: item.id,
-                        name: item.name,
+                        name: gap_name(card).unwrap_or(item.name),
                         face: Face {
                             mark: card_mark(section, card),
                             ..item.face
                         },
-                        art: match item.picture {
-                            Some(key) => CardArt::Cover(key),
-                            None => parse_title_art(card.get("title_art")),
+                        art: match (item.picture, card.get("gap")) {
+                            (Some(key), _) => CardArt::Cover(key),
+                            (None, Some(gap)) => parse_gap_art(gap),
+                            (None, None) => parse_title_art(card.get("title_art")),
                         },
+                        gap: card.get("gap").map(gap_words),
                         role: card
                             .get("role")
                             .and_then(Value::as_str)

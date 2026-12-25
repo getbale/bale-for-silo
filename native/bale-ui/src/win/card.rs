@@ -34,8 +34,8 @@ pub struct CardView {
     caption: Caption,
     /// The picture asked for and not shown yet.
     pub request: Option<u64>,
-    /// Badge texts and icons: their surfaces live as long as the card.
-    _marks: Vec<Drawn>,
+    /// Badge texts, icons and words on the art: their surfaces live as long as the card.
+    marks: Vec<Drawn>,
     /// Where the progress bar's track and the badges (box, then label) are on the art, in pixels: for Trueline.
     progress_at: Option<[f32; 4]>,
     badges_at: Vec<BadgeAt>,
@@ -132,12 +132,19 @@ impl CardView {
             picture: None,
             caption,
             request: None,
-            _marks: marks,
+            marks,
             progress_at,
             badges_at,
             status_at,
             play_at,
         })
+    }
+
+    /// Puts text on the art, over its picture and over one that is still to come.
+    pub fn put_over(&mut self, drawn: Drawn) -> Result<()> {
+        self.art.Children()?.InsertAtTop(&drawn.visual)?;
+        self.marks.push(drawn);
+        Ok(())
     }
 
     /// Where the card's parts are, for Trueline: `art_at` is the art's top left on screen in epx.

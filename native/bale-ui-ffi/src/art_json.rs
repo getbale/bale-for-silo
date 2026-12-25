@@ -3,7 +3,7 @@
 //! `art` (the Calendar's day; a landing card without a `picture`):
 //!
 //! `{"kind": "cover" | "poster", "key"}`, `{"kind": "title", "logo", "background" (or none)}` or `{"kind": "none"}`; the
-//! values are picture keys. `title_art` (Detail's episodes): `{"logo", "background" (or none)}`, an empty logo when title
+//! values are picture keys. `gap` (Detail's upcoming and missing episodes): [`parse_gap_art`]. `title_art` (Detail's episodes): `{"logo", "background" (or none)}`, an empty logo when title
 //! art is off.
 
 use serde_json::Value;
@@ -39,6 +39,21 @@ pub fn parse_title_art(art: Option<&Value>) -> CardArt {
         Some(logo) => CardArt::Title {
             logo: Some(logo).filter(|logo| !logo.is_empty()),
             background: key("background"),
+        },
+        None => CardArt::None,
+    }
+}
+
+/// The art under the words of a `gap` member: `{"still"}` or `{"background"}`, gray when it is `"missing"`.
+pub fn parse_gap_art(gap: &Value) -> CardArt {
+    let key = |name: &str| gap.get(name)?.as_str().map(str::to_owned);
+    let still = key("still");
+    let is_still = still.is_some();
+    match still.or_else(|| key("background")) {
+        Some(key) => CardArt::Gap {
+            key,
+            is_still,
+            is_gray: gap.get("missing") == Some(&Value::Bool(true)),
         },
         None => CardArt::None,
     }
@@ -103,6 +118,19 @@ mod tests {
         ] {
             assert_eq!(parse(broken), CardArt::None);
         }
+    }
+
+    #[test]
+    fn a_gap_shows_its_still_else_its_series_art() {
+        let gap = |key: &str, is_still, is_gray| CardArt::Gap {
+            key: key.into(),
+            is_still,
+            is_gray,
+        };
+        assert_eq!(parse_gap_art(&json!({"still": "s"})), gap("s", true, false));
+        let missing = json!({"background": "b", "missing": true});
+        assert_eq!(parse_gap_art(&missing), gap("b", false, true));
+        assert_eq!(parse_gap_art(&json!({"heading": "Today"})), CardArt::None);
     }
 
     #[test]

@@ -222,6 +222,25 @@ pub struct SectionCard {
     pub season: Option<usize>,
     /// The Explore all card that ends the row (a collection's preview): it has no picture and no caption.
     pub explore: bool,
+    /// Upcoming or missing episodes.
+    pub gap: Option<GapWords>,
+}
+
+impl SectionCard {
+    /// Select does nothing on an episode that isn't here.
+    pub fn takes_select(&self) -> bool {
+        self.gap.as_ref().is_none_or(|gap| gap.opens)
+    }
+}
+
+/// The words in the middle of a card for episodes that aren't here (ui-components.md "Upcoming and missing episodes"):
+/// "In 7 days" over "Fri, Jan 1".
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct GapWords {
+    pub heading: String,
+    pub date: String,
+    /// It stands for several episodes, which Select shows.
+    pub opens: bool,
 }
 
 /// A season tab (ui-components B.4 Season tabs): its name, the count shown while it has focus ("8 episodes",
