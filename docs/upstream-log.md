@@ -16,10 +16,10 @@ part Bale hasn't built yet; check when building it), **deviation** (Bale differs
 
 | Repo | Commit | Reviewed |
 |---|---|---|
-| silo-android | `8e22ef128347` | 2026-12-23 |
-| silo-apple | `70858e763aa9` | 2026-12-23 |
-| silo-server | `c90f6599d1ff` | 2026-12-23 |
-| silo-roku | `65b16fb45966` | 2026-12-23 |
+| silo-android | `ba1894e00ef6` | 2026-12-25 |
+| silo-apple | `8f4b31ce8192` | 2026-12-25 |
+| silo-server | `893e2b9f92d0` | 2026-12-25 |
+| silo-roku | `8e1370f4c94f` | 2026-12-25 |
 
 The first review (2026-11-10) started from the commit each local clone was made at.
 
@@ -398,7 +398,22 @@ Deferred for now: playback comes first (2026-11-10). Grouped by area, newest rev
   `GET /api/v2/capabilities/title-allowances`). Switching Child Profile off and on keeps each mode's edits. A PIN change
   or deletion whose answer was lost forgets the remembered profile and reads the list again (Apple `8276868b`). Bale's
   `ProfileForm` / `ProfileAccessLimits` cover rating, libraries and PIN, `WithChild(false)` discards the limits, and
-  `ProfileEditorPage` only shows the error after a lost answer.
+  `ProfileEditorPage` only shows the error after a lost answer. Android TV now has the same rows (Android `5bcbec96b`, `46a8f1b36`,
+  `b9e211592`, `3f38275f9`, review 2026-12-25).
+
+- **Star rating (2026-12-25; Android `ea19b7441`, Apple `c4cbdeb4`):** both TV apps now rate movies and series on the
+  title page (half stars on the 1–10 scale, `PUT`/`DELETE /api/v2/ratings/{item_id}`). Bale has no rating action; the
+  held line's condition (Android TV has it) is met. Spec first.
+
+- **Regional languages (2026-12-25; Android `2d86ddd4d`):** the audio and subtitle language lists offer regional and
+  script variants (pt-BR, zh-Hans), and automatic subtitles and a series' remembered subtitle prefer the exact variant
+  within the same track class (Chinese regions count as their script). Bale's `SettingsLanguages.cs` leaves regional
+  tags out, citing the old Android lists.
+
+- **Play key on cards (2026-12-25; Android `ee90a3e0c`):** Play or Play/Pause on a focused movie, episode or audiobook
+  card starts it where it was left off; series, box sets and collections ignore it; grids leave the position to the
+  player and key repeats don't count. Bale's shell maps no Play key (`ShellPage.RustKeys.cs`); first check how the
+  Xbox media remote's Play arrives outside the player.
 
 - **Silo Direct for video (2026-12-22):** Android, Android TV, iOS, tvOS and macOS now carry video over Silo Direct
   and choose it automatically (Android `a7e821b7a`, `d3962e4fc`; Apple `0a957d4c`, `f3337d0d`; server `73a6b7d9a`):
@@ -421,6 +436,152 @@ Deferred for now: playback comes first (2026-11-10). Grouped by area, newest rev
 - ~~**Up Next labels (Android `f91885807`):**~~ Done 2026-12-21: the button reads "Play Next Up".
 
 ## Reviews
+
+### 2026-12-25
+
+Four act items, all from Android TV: its profile editor now has the limits Bale's lacks (tvOS added them on
+2026-12-19), the language lists offer regional variants, the remote's Play key starts the focused card, and title pages
+get the star rating again, which ends the hold on that item. The server keeps one resume point for split movies and
+episodes (no official app claims it yet), lets a start that lost its database be sent again after `Retry-After`, and
+adds Silo Control groups and Watch Companion (AI recaps). Roku and Apple are Silo Control work and checks.
+
+#### silo-android (`8e22ef128347..ba1894e00ef6`, 197 commits, 7 act, 95 later, 2 deviation, 5 consider, 88 none)
+
+- `5bcbec96b`, `46a8f1b36`, `b9e211592`, `3f38275f9` act: Android TV's profile editor gains what tvOS's has: Child
+  Profile off and on keeps each mode's limits, a maximum playback quality, a maximum advisory age with "require an age",
+  and an Allowed titles page for single titles above a profile's limit. Bale's `with_child` (`profile_form.rs`) resets
+  the limits when Child Profile goes off, and `ProfileAccessLimits` has none of the other rows. Extends Open items'
+  Profile editor limits.
+- `2d86ddd4d` act: the audio and subtitle language lists offer the whole catalog, regional and script variants included
+  (pt-BR, zh-Hans), and automatic subtitles and a series' remembered subtitle prefer the exact variant within the same
+  track class; Chinese regions count as the script they write. Bale leaves regional tags out "as on Android"
+  (`SettingsLanguages.cs`). See Open items.
+- `ee90a3e0c` act: Play or Play/Pause on a focused movie, episode or audiobook card starts it where it was left off
+  (a series, box set or collection ignores it); grids leave the position to the player, as on Apple TV, and key
+  repeats don't count as a new press. Bale's shell maps no Play key (`ShellPage.RustKeys.cs`). See Open items.
+- `ea19b7441` act: movies and series can be rated on the TV title page again (`TvRatingActionButton.kt`). That meets
+  the held Star rating line's condition (Apple `c4cbdeb4`); Bale has no rating action. See Open items.
+- `1d4fe2a20`, `feff64390` later (check): MKV and MP4 films start without waiting for the seek index or the whole index.
+  Check Bale's start time on a large MKV and MP4.
+- `2e2528c66`, `e400a0b27`, `3eb178974`, `cf4db12d0`, `22accfd38`, `de4a303d5`, `fe15763d4` later (check): subtitles: the
+  old track leaves while a chosen one loads, the preferred language lists first in both players and title pages,
+  italics, bold and authored colours in text subtitles, long and bracketed titles, ASS drawn in the video's attached
+  fonts (extends the attached-fonts check).
+- `b7803e88a`, `5537929b1`, `d67a2da83`, `2abaf2f24` later (check): Android TV now has a Home Sections editor (add,
+  delete, move and reset rows, a moved row kept in view and focused, New Releases First and Hide Watched switches,
+  collection pinning). Bale has Customize Home (`HomeSectionsPage.RustV2.cs`); compare the two. `9368c9535`,
+  `39de4d84a`, `b8e93d2c4` are the phone's.
+- `569c4123c`, `b8d246b27`, `b5d77bd71` later (held): the TV's Silo Control receiver (remote control, phone-remote
+  menus, cast identity). Extends the held Silo Control receiver item.
+- `7ec4a878e` later (held): the player says when an administrator pauses, resumes or messages playback. Extends the
+  held Control socket item.
+- `80bf6dc16`, `3bd137115`, `3141deb5a`, `c9505ace9`, `740d47e48`, `7c02f5e31`, `88438a02a`, `3d141de31`, `4117bffb9`,
+  `870f79fdb`, `a5a2aec16`, `6e20f7094`, `c485bc07b` later (held): audiobook fixes (paused book, chapter list,
+  finished book, sleep timer, time left, media controls, remote scrub, streamed listening). Extends the held Audiobook
+  player item.
+- `7d086a7e7`, `ffcb38190`, `f3d8edacf`, `af994ebc0`, `cc110ab4e` later (held): Watch Party picker rows, episode choice,
+  return to the lobby, a host's title change, title availability. Extends the held Watch Party item.
+- `64d4914f3` later (held): a profile is asked again after Silo was ended in the background. Extends the held Profile
+  Selection After 1 Hour / After 12 Hours item (Apple `52d71443` did the same).
+- `79f1c8756`, `f26864774`, `d381d5dd1` later (held): regional languages in subtitle search and AI subtitles, AI
+  subtitles shown while they are made, transcription without translation. Extends the held Subtitle search item; Bale
+  has no AI subtitles.
+- `82251ebba`, `5f4997576` later: description translation over 45 s and Translate for episode descriptions. Bale has
+  no description translation (Future improvements).
+- `9aec488ef`, `b3e18f8f2` later: a second subtitle track above the first, and add a title to a collection from More.
+  Bale has neither.
+- `30df07dbf` later: a new server's sign-in returns to the open account. For the several-accounts work.
+- Other later (check) items, for a pass over the player and title pages: player edge cases (Back during the first
+  load or in Up Next, Up Next when the next episode fails or has nothing to play, a skip during a stream swap, a stream
+  that stops early, chapter marks, a local trailer ending: `e9fc0ced6`, `22297555f`, `0c5e1df45`, `30a0805e5`,
+  `33d262ebd`, `f0342494e`, `080e2ac62`, `b9e540819`, `958a73c56`; `1fd28c188` touches the shared episode-range model,
+  multi-episode files), the Info panel and Media Info (`5fd1426e4`, `944f1ed1a`), playback stats naming the route and
+  reason (`ea90baa38`), Play on the first press after an outside pause (`745c456cb`), the lock screen's timeline
+  (`d89ce6eba`), 17 title-page, Home and card fixes (`929ca75a2` and others: featured-row title link and Explore all,
+  season load errors with Retry, return to the opened card, per-profile version and track picks), and settings and
+  profile fixes (`d627c97e8` and 14 others: unsaved settings kept, Delete profile starts on Cancel, the PIN shown as
+  dots so the room can't read it, Manage Profiles locks again, Change account and Sign out when profiles fail to load).
+  Left in Settings always leaves a row because it is also the way back (`7711de155`, `11c10d729`); Bale's spec decides
+  its rows.
+- `247fac6bf` deviation: a quick skip applies at once, not 200 ms after the press. Bale's tap skips on release (player
+  controller map, `docs/deviations.md`).
+- `900b1d36a` deviation: series years on cards. Bale's cards show the title only (`docs/deviations.md`).
+- `70bba1057` consider: the TV player's look matched to iOS and tvOS.
+- `703fb968f` consider: the player's menus get a round shadow.
+- `b75530109` consider: a library's Sort, Filter and Shuffle row sits below the top menu.
+- `09b2b127b` consider: settings labels stay readable beside their values.
+- `0fe308ec5` consider: the TV layout reads from the right in Arabic and Hebrew.
+- None for Bale: For You card actions (`0f84d7325`; Bale's For You menu has watched, Favorites and Watchlist,
+  `CardMenu.ForFlags`), the Calendar filter kept after a restart (`c689989cf`; `AppSettings.CalendarFilter`), Retry and
+  Go Back on a failed start (`2f9c86037`; `PlayerPage.xaml.cs` `OnRetryClick`), SDH from the server flag, last profile
+  focused, Calendar refresh on return, DV labels, Skip Credits, cancellable connect, session renewal on 404, rows
+  named in English only, 35 phone-only commits, 19 download commits (the TV app has none), builds and dependencies.
+
+#### silo-apple (`70858e763aa9..8f4b31ce8192`, 18 commits, 0 act, 5 later, 2 consider, 11 none)
+
+- `5cceb8c5` later (check): tvOS keeps the two newest hero backdrops through a playback start, decoded at 1.6x, for a
+  3 GB Apple TV. Bale releases cached UI art at each playback start on purpose (`UiResidency.EnterPlayback`) so the 4K
+  decoder has room in the shared pool; measure a return from a film before copying a retention rule
+  (`docs/resource-budget.md`).
+- `2aa3b555` later (check): the startup spinner stays until the picture shows. Bale hides it once the player clock
+  moves while Playing (`PlayerPage.Media.cs` `UpdatePlaybackState`), so a picture still blank through an HDMI mode
+  switch could show none; check on the console.
+- `763a681f` later (held): the TV side of Silo Control groups: a joining TV follows the command its start was written
+  for, declines a start its page would hide, and times the start to the server's clock. Extends the held Silo Control
+  receiver item.
+- `18b0aa5c` later (held): Settings › General lists the titles marked Not Interested, each with the mark that clears
+  it. Extends the held Not interested item.
+- `8f4b31ce` later (held): a subtitle found during Silo Direct playback needs a new plan that selects it (the Direct
+  gateway serves only its plan's subtitle URLs). Extends the held Subtitle search item.
+- `ce315008` consider: the focused timeline drawn thicker and the played part dimmed (the focus rules already match,
+  OV-3 and PM-Settings-5).
+- `47b26b69` consider: the sign-in field reads "Username or email" (the server takes either); Bale's reads "Username".
+- None for Bale: iPhone, iPad and Mac work (Duo fold, player panel, phone remote picker and follow, metadata locks),
+  the Devices picker's focus close, Watchlist Sort and Filter (Bale's lists have both), a debug automation script, the
+  AetherEngine pin (`9e5cf244`), and no Up Next for a local extra (`ef63b056`; Bale loads one only for episodes).
+
+#### silo-roku (`65b16fb45966..8e1370f4c94f`, 2 commits, 1 later, 1 none)
+
+- `8e1370f` later (held): Silo Control receiver: incoming playback shown above the screen until its first frame, moves
+  and groups of screens on one profile (seek landings measured, Play and Pause from the Roku's own remote shared with
+  the group, skips offered rather than taken in a group), `context_actions_v1` and `command_receipt_v1`, the
+  `handoff_approved` wakeup, a failed start answered in time. Extends the held Silo Control receiver item.
+- None for Bale: `67373be` (the CJK caption painter observed the player once more at every position report, slowing
+  the app until Roku ended it; Roku-only).
+
+#### silo-server (`c90f6599d1ff..893e2b9f92d0`, 105 commits, 0 act, 15 later, 90 none)
+
+- `1f2c626d9` later (check, contract): split movies (CD1/CD2) and split episodes keep one resume point for the whole
+  title. Clients that list `multipart_item_timeline_v1` leave out `start_position` and the server picks the part; only
+  the last part marks the title watched; positions are converted for older clients. No official app claims it yet,
+  Bale neither; check that a split film played from Bale still saves progress. Its `allow_alternate_versions`
+  description changes: regenerate and check.
+- `94a0a8bc3` later (check): a start that loses the database answers 503 `dependency_unavailable` with `Retry-After`,
+  stores no failure, and the doc says to send the same body again. Bale sends a start once
+  (`playback_calls/session.rs`), so such a start fails the attempt.
+- `a287ac1c6` later (check): after an audio switch on an encoded stream the new track starts at the segment start and
+  the old segments are deleted; check against `docs/playback/audio-switch.md`.
+- `391829952` later (check): an HLS playlist over 128 MiB or a query over 16 KiB gets 400 `malformed_request`; check
+  that Bale's HLS reader (`hls.rs`) fails cleanly without a retry.
+- `670bf7206` later (check): a server collection can hide each viewer's watched titles, so counts and pages differ per
+  viewer; check a hide-watched collection.
+- `b7391c9e7` later (check): a running show's next episodes reach the Calendar before their files arrive; check the
+  Calendar for an upcoming episode without a file.
+- `2ffd89e54`, `88b6039c9` later (check): with `metadata.saved_languages` set (default empty), viewers get titles and
+  provider descriptions in their language, in the ordinary fields; check title, search and Detail.
+- `e6c0f95c7`, `7e2977511` later (check): untagged non-UTF-8 subtitle text is decoded as Windows-1255 or Windows-1252,
+  and the web player decodes character references in cue text (`&amp;`, `&#39;`); a grep of Bale's subtitle code finds
+  no such decoding. Check both on the console.
+- `671881ad3` later (contract): `name_prefix` with `q` now filters the search; Bale never sends both
+  (`grid_calls/source.rs`). Description text only: regenerate and check.
+- `0677115a7`, `01ba64927`, `c5980c44e` later (held): Silo Control is always on with Redis; a title can start on another
+  phone or tablet; playback and control groups of screens move on one profile. Extends the held Silo Control receiver
+  item.
+- `893e2b9f9` later (held): Watch Companion (AI recaps and dialogue lines, consent from the library's
+  `dialogue_processing_enabled`). Routes outside Bale's generated list; held until an official TV app shows it.
+- None for Bale: CI, builds and tests; web and admin-web changes; admin-only Silo Direct (`9737a20f7`, `00357d6d4`);
+  jellycompat, audiobooks, backup, metrics, scanner, metadata, sections and markers work with no contract change; HLS
+  and subtitle-switch fixes Bale needs no change for (`e8ac3d711`, `74c524974`, `aa4a571bf` and others).
 
 ### 2026-12-23
 
