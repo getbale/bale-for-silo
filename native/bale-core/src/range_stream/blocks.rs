@@ -7,11 +7,11 @@ use std::sync::{Arc, PoisonError};
 use std::time::{Duration, Instant};
 
 use super::arriving::Arriving;
-use super::resume_ahead::Film;
 use super::{
     Answer, BLOCK_SIZE, Block, Shared, StreamError, body_of, copy_from, lock, micros, range_of,
 };
 use crate::media_fault;
+use crate::resume_ahead::Film;
 
 const CACHE_CAPACITY: usize = 32;
 const FREE_BLOCKS: usize = 4;
@@ -547,7 +547,7 @@ impl Shared {
     }
 }
 
-/// The film for [`super::resume_ahead`], whose reads count nowhere and start no fetch.
+/// The film for [`crate::resume_ahead`], whose reads count nowhere and start no fetch.
 impl Film for Shared {
     fn length(&self) -> u64 {
         self.length

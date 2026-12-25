@@ -22,6 +22,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use crate::media_fault;
+use crate::resume_ahead;
 use crate::retry_window::{Policy, RetryWindow};
 use arriving::Arriving;
 use blocks::State;
@@ -29,7 +30,6 @@ use sequential::Sequential;
 
 mod arriving;
 mod blocks;
-mod resume_ahead;
 mod sequential;
 
 pub const BLOCK_SIZE: u64 = 1024 * 1024;

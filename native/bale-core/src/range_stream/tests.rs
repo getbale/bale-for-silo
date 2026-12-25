@@ -1,8 +1,8 @@
 use super::parse_content_range as parse;
-use super::resume_ahead::tests::{LONG, Layout, Made, make};
 use super::{BLOCK_SIZE, RangeStream, StreamError};
 use crate::http::{Pool, with_agent};
 use crate::media_fault;
+use crate::resume_ahead::tests::{LONG, Layout, Made, make};
 use crate::retry_window::Policy;
 use crate::test_http::{Reply, Request, TestServer};
 use std::sync::atomic::{AtomicUsize, Ordering};

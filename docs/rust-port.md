@@ -192,7 +192,7 @@ Pure decision logic in `src/Bale.Core`, in slices. Each slice:
      the answer and dropped the rest.
    - A read has its bytes as they arrive (`range_stream/arriving.rs`), not once the block is complete. What the player waits for
      goes before blocks fetched ahead, and a fetch that breaks off goes on at the byte it had reached.
-   - A look-ahead (`range_stream/resume_ahead.rs`) reads the same few Matroska elements as the demuxer, as they arrive, and asks for
+   - A look-ahead (`resume_ahead.rs`) reads the same few Matroska elements as the demuxer, as they arrive, and asks for
      what the demuxer will want next: the elements behind the clusters that the SeekHead names, the index, and the block of the
      last cue at or before the player's start, which `bale_core_range_open` is told. It only fetches blocks early. When it doesn't
      understand a file it ends, and all goes as without it.

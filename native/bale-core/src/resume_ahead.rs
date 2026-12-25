@@ -34,7 +34,7 @@ mod id {
 }
 
 /// The film as the stream has it.
-pub(super) trait Film {
+pub(crate) trait Film {
     fn length(&self) -> u64;
     /// Fills `buffer` from `position` on as far as the film is on its way, waiting for the bytes; the count.
     fn read(&self, position: u64, buffer: &mut [u8]) -> usize;
@@ -59,7 +59,7 @@ const MOST_ELEMENTS: usize = 64;
 const MOST_INDEX: u64 = 16 * 1024 * 1024;
 
 /// Asks for all that opening at `place` needs (zero: from the start); `block` is the stream's block size.
-pub(super) fn run(film: &impl Film, block: u64, place: Duration) {
+pub(crate) fn run(film: &impl Film, block: u64, place: Duration) {
     if ask(film, block, place).is_none() {
         film.read_on();
     }
@@ -415,4 +415,4 @@ impl Head {
 }
 
 #[cfg(test)]
-pub(in crate::range_stream) mod tests;
+pub(crate) mod tests;

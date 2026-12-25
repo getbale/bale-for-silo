@@ -5,7 +5,7 @@ namespace Bale.Xbox;
 
 /// <summary>
 /// The film is asked for as soon as its plan is there, while the player may still fade in: its first bytes, its index and what lies
-/// at its place (native/bale-core/src/range_stream/resume_ahead.rs) are then there when the demuxer asks. Only an original opens
+/// at its place (native/bale-core/src/resume_ahead.rs) are then there when the demuxer asks. Only an original opens
 /// early. A remux or an HLS package is one stream from the place on, which its mount opens.
 /// </summary>
 public sealed partial class PlayerPage

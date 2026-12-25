@@ -124,7 +124,7 @@ fn cue(time: u64, tracks: &[(u64, u64)]) -> Vec<u8> {
 
 /// How a test film is put together.
 #[derive(Clone, Copy)]
-pub(in crate::range_stream) struct Layout {
+pub(crate) struct Layout {
     /// Seconds between two clusters, and each one's size.
     pub cluster_seconds: u64,
     pub cluster_size: usize,
@@ -135,7 +135,7 @@ pub(in crate::range_stream) struct Layout {
 }
 
 /// Twelve blocks: 30 KB a second.
-pub(in crate::range_stream) const LONG: Layout = Layout {
+pub(crate) const LONG: Layout = Layout {
     cluster_seconds: 10,
     cluster_size: 300_000,
     clusters: 40,
@@ -144,7 +144,7 @@ pub(in crate::range_stream) const LONG: Layout = Layout {
 };
 
 /// A film and where its parts are.
-pub(in crate::range_stream) struct Made {
+pub(crate) struct Made {
     pub bytes: Vec<u8>,
     pub clusters: Vec<u64>,
     pub chapters: u64,
@@ -152,7 +152,7 @@ pub(in crate::range_stream) struct Made {
 }
 
 /// Audio is track 1 and video track 2.
-pub(in crate::range_stream) fn make(layout: &Layout) -> Made {
+pub(crate) fn make(layout: &Layout) -> Made {
     let ticks = (layout.clusters * layout.cluster_seconds * 1000) as f64;
     let info = [
         number(id::TIMESTAMP_SCALE, 1_000_000),

@@ -112,6 +112,7 @@ pub mod reanchor;
 mod request_calls;
 mod request_detail;
 mod request_presentation;
+mod resume_ahead;
 pub mod retry_window;
 pub mod route;
 pub mod saved_servers;
