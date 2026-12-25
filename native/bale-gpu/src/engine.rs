@@ -22,7 +22,7 @@ use std::time::{Duration, Instant};
 
 #[cfg(feature = "debug-probes")]
 use windows::Win32::Foundation::FILETIME;
-use windows::Win32::Foundation::{HANDLE, HMODULE, RECT};
+use windows::Win32::Foundation::{CloseHandle, HANDLE, HMODULE, RECT};
 use windows::Win32::Graphics::Direct3D::{D3D_DRIVER_TYPE_HARDWARE, D3D_FEATURE_LEVEL};
 use windows::Win32::Graphics::Direct3D10::ID3D10Multithread;
 #[cfg(feature = "debug-probes")]
@@ -648,7 +648,8 @@ impl Readback {
 /// `ISwapChainPanelNative2::SetSwapChainHandle`). This is the only IMFMediaEngine mode in which the
 /// system keeps the HDR10 / Dolby Vision presentation path; the probe reports whether it presents.
 pub struct Present {
-    /// Called once with the swap chain handle (borrowed; the engine owns it); returns an HRESULT.
+    /// Called once with the swap chain handle (borrowed for the call; the panel opens the surface for itself);
+    /// returns an HRESULT.
     pub attach: unsafe extern "C" fn(context: *mut core::ffi::c_void, handle: isize) -> i32,
     pub context: *mut core::ffi::c_void,
     /// Destination rectangle in panel pixels.
@@ -1245,6 +1246,18 @@ unsafe fn play(
     }
 }
 
+/// The engine's swap chain handle. `GetVideoSwapchainHandle` makes a new one for every call and leaves closing it to
+/// the caller: one that stays open keeps the film's swap chain (24 MiB in 1080p) until the app ends, in memory that no
+/// count of the app shows.
+struct SurfaceHandle(HANDLE);
+
+impl Drop for SurfaceHandle {
+    fn drop(&mut self) {
+        // SAFETY: this wrapper owns the handle and closes it once.
+        let _ = unsafe { CloseHandle(self.0) };
+    }
+}
+
 /// Rendering mode: sets the output rectangle, waits for the engine's swap chain handle (starting
 /// playback after a second if a caller media source needs that), hands it to `present.attach` and
 /// sizes the video to the panel. Shared by the probe and the session.
@@ -1279,7 +1292,9 @@ pub(crate) unsafe fn attach_present(
         let mut started_early = false;
         let handle = loop {
             match engine_ex.GetVideoSwapchainHandle() {
-                Ok(handle) if !handle.is_invalid() && !handle.0.is_null() => break handle,
+                Ok(handle) if !handle.is_invalid() && !handle.0.is_null() => {
+                    break SurfaceHandle(handle);
+                }
                 Err(error) => return Err(Step("GetVideoSwapchainHandle", error.code())),
                 Ok(_) if waited.elapsed() >= HANDLE_TIMEOUT => {
                     return Err(Step(
@@ -1306,9 +1321,10 @@ pub(crate) unsafe fn attach_present(
                 ""
             }
         );
-        HRESULT((present.attach)(present.context, handle.0 as isize))
+        HRESULT((present.attach)(present.context, handle.0.0 as isize))
             .ok()
             .step("SetSwapChainHandle (UI thread)")?;
+        drop(handle);
         report.push_str("Panel: swap chain attached\n");
         engine_ex
             .UpdateVideoStream(None, Some(&destination), Some(&border))
