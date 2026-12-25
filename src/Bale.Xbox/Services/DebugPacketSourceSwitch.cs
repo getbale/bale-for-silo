@@ -2,7 +2,7 @@
 namespace Bale.Xbox.Services;
 
 /// <summary>
-/// bale-debug.sh packet-source: whether an HLS mount may open through packet_source.dll
+/// bale-debug.sh packet-source: whether an HLS mount may open through huitzil_packet_source.dll
 /// (<see cref="PacketSourceLibrary"/>). Off by default, memory-only, captured once per attempt, absent in production.
 /// </summary>
 internal static class DebugPacketSourceSwitch

@@ -4,13 +4,13 @@ using System.Runtime.InteropServices;
 namespace Bale.Xbox.Services;
 
 /// <summary>
-/// packet_source.dll, an optional library that reads HLS into packets. No build packages it: without the file nothing
+/// huitzil_packet_source.dll, an optional library that reads HLS into packets. No build packages it: without the file nothing
 /// is loaded and HLS plays through Bale's own reader. It is loaded on first use, with the packet-source switch on, and
 /// never freed: its worker threads and packets can outlive the player that opened them.
 /// </summary>
 internal static class PacketSourceLibrary
 {
-    internal const string FileName = "packet_source.dll";
+    internal const string FileName = "huitzil_packet_source.dll";
     private const uint Version = 1;
 
     private static readonly Lazy<(nint Api, string Detail)> Loaded = new(Load);
@@ -47,8 +47,8 @@ internal static class PacketSourceLibrary
             error = module == 0 ? Marshal.GetLastSystemError() : 0;
         }
         if (module == 0) return (0, $"failed to load (error {error})");
-        if (!NativeLibrary.TryGetExport(module, "packet_source_get_api", out var export))
-            return (0, "has no packet_source_get_api");
+        if (!NativeLibrary.TryGetExport(module, "huitzil_packet_source_get_api", out var export))
+            return (0, "has no huitzil_packet_source_get_api");
         var api = ((delegate* unmanaged[Cdecl]<uint, nint>)export)(Version);
         return api == 0 ? (0, $"does not support version {Version}") : (api, $"version {Version} ready");
     }

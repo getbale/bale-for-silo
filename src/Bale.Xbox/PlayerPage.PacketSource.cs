@@ -8,7 +8,7 @@ using Windows.Storage.Streams;
 namespace Bale.Xbox;
 
 /// <summary>
-/// HLS through the optional packet_source.dll (bale-debug.sh packet-source on, PacketSourceLibrary): the library reads the
+/// HLS through the optional huitzil_packet_source.dll (bale-debug.sh packet-source on, PacketSourceLibrary): the library reads the
 /// playlist and segments through Bale's network functions and FFmpegInteropX takes its packets. Whatever goes wrong while
 /// opening falls back to Bale's own HLS reader, and the attempt stays on it.
 /// </summary>
