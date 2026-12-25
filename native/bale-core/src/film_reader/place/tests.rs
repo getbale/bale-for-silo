@@ -41,11 +41,21 @@ fn the_place_of_a_resumed_film_comes_before_anyone_reads() {
 }
 
 #[test]
-fn a_film_from_its_start_is_not_searched() {
-    let made = make(&LONG);
+fn at_a_films_start_what_lies_behind_the_film_is_announced_and_no_place() {
+    // They start further from the end than what the engine reads there by itself.
+    let made = make(&Layout {
+        chapters: 2_000_000,
+        ..LONG
+    });
     let server = serve(made.bytes);
     let (reader, length) = open(&server);
     announce(&reader, length, Duration::ZERO);
+    let until = Instant::now() + Duration::from_secs(10);
+    // The demuxer goes there before it opens a film.
+    while !reader.resident(made.chapters, 1024) {
+        assert!(Instant::now() < until, "the chapters never came");
+        std::thread::sleep(LOOK);
+    }
     assert!(!comes(
         &reader,
         made.clusters[12],

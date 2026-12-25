@@ -1,5 +1,6 @@
-//! Tells the engine early where a resumed film goes on. The demuxer gets there only after the film's head and its index,
-//! and the player opens it some time after the film; by then the place itself is on its way (`resume_ahead.rs`).
+//! Tells the engine early what lies far from a film's head but is needed to open it: chapters and the like, and where a resumed
+//! film goes on. The demuxer gets there only after the head and the index, and the player opens it some time after the film; by
+//! then all of it is on its way (`resume_ahead.rs`).
 
 use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
@@ -18,11 +19,9 @@ const BLOCK: u64 = 1 << 20;
 /// How much of the place comes before anything else. From there on the player's own reads bring the film.
 const PLACE: u64 = 1 << 20;
 
-/// Finds where the film is at `place` and announces it, in the background. Nothing for the film's start.
+/// Announces what the demuxer goes to behind the film, such as its chapters, and where the film is at `place` unless that is its
+/// start, in the background.
 pub fn announce(reader: &Arc<SharedReader>, length: u64, place: Duration) {
-    if place.is_zero() {
-        return;
-    }
     let opening = Opening {
         reader: Arc::downgrade(reader),
         length,
