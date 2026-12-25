@@ -253,13 +253,6 @@ public sealed partial class PlaybackSettingsFeed
         return Store(generation, new BooleanSetting(value, true, true));
     }
 
-    /// <summary>Drops the device override so the profile's value applies again, then rereads it.</summary>
-    public async Task<BooleanSetting> UseProfileSettingAsync(CancellationToken cancellationToken = default)
-    {
-        await DeleteDeviceValueAsync(AutoPlayNextKey, cancellationToken).ConfigureAwait(false);
-        return await RefreshAsync(cancellationToken).ConfigureAwait(false);
-    }
-
     /// <summary>
     /// Stores a mode for this device: Off also turns auto-play off, and the others turn Next Up back on (setNextEpisodeMode in
     /// both TV apps). The key that decides goes last, or first for Off, so that a failure in between leaves the old mode or
@@ -346,7 +339,8 @@ public sealed partial class PlaybackSettingsFeed
         await PutDeviceValueAsync(AudioLanguageKey, json => json.WriteStringValue(language), cancellationToken).ConfigureAwait(false);
         lock (_sync)
         {
-            var setting = _audioLanguage with { Language = language, DeviceOverride = true, Known = true };
+            var known = language == SettingsLanguages.AudioOriginal ? string.Empty : language;
+            var setting = _audioLanguage with { Language = known, DeviceOverride = true, Known = true };
             if (generation == _generation) _audioLanguage = setting;
             return setting;
         }

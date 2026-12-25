@@ -352,22 +352,9 @@ Deferred for now: playback comes first (2026-11-10). Grouped by area, newest rev
   `PlaybackReplan.TransportChange` compared URL paths with only the query stripped, so every subtitle-only change on
   a transcode read as `stream.url` and remounted; and `LogRedaction` masked only `st=` query values.
 
-- **Audio language "Original language" (2026-12-14):** with `playback.audio_language` unset, the server now picks
-  the track in the item's original language (a movie's own, an episode's series'), then the default-flagged track,
-  then the first; a language match prefers the main mix to a commentary; `x-silo-original`, `original` and unset mean
-  the same (settings revision 34 labels the unset value "Original language"; server `ed881c659`). tvOS lists
-  "Original language" after "Use Profile Setting" in the Audio Language picker and stores `x-silo-original` for the
-  device; a stored sentinel in either spelling is that one row and is never passed to the player as a language (Apple
-  `b61cacc6`). Roku shows one Original language row and drops its local English fallback: no language goes to the
-  playable default, then the best main mix (Roku `d3633c3`). Bale offers no such row (`SettingsPage.RowsV2.cs`
-  `ShowAudioLanguageV2`), and an unset device language falls back to the profile's language
-  (`PlaybackAudioSelection.EffectivePreferredAudioLanguage`, used by Detail, `CardPlayback` and Up Next), so Bale picks
-  the profile language where the server and the official apps now play the original. Android TV now does the same
-  (2026-12-16 review, Android `badb4c466`): Original language leads its pickers, and with no language (or Original
-  language) the local pick looks for the item's original language (the series' for an episode; TMDB `cn` read as
-  `yue`, `xx`/`und`/`zxx` as none), then the default-flagged track with compatibility deciding only inside it, then
-  file order; the English tier is gone. Bale's `PlaybackAudioSelection.SelectBestCompatibleAudioTrackOrdinal` still
-  ports the old Android order (preferred language, then English, then any compatible track before the default).
+- ~~**Audio language "Original language" (server `ed881c659`, Apple `b61cacc6`, Android `badb4c466`):**~~ Done
+  2026-12-24: second in the Audio language list on a server that has it. The choice is stored on the server for this
+  Xbox, and the server picks the track.
 
 - **Profiles, Allow requests (2026-12-16):** with `requests_allowed_supported`, Android's phone and TV profile create
   and edit forms offer an Allow requests switch (Child Profile turns it off; Edit sends `requests_allowed` only when it
@@ -396,9 +383,8 @@ Deferred for now: playback comes first (2026-11-10). Grouped by area, newest rev
 - ~~**Server setup, Jellyfin compatibility address (server `e95214f83`, Android `765358ac2`):**~~ Done
   2026-12-21: `ServerContractOutcome.JellyfinCompatEndpoint`.
 
-- **Next episode Off (2026-12-18):** Android TV now offers it (`e18c119fa`: Auto-play / Ask / Off, Off only when the
-  server knows `playback.next_up_enabled`; with Off an episode plays to the end and the player closes, shuffle still
-  advances), as do tvOS (`aa238dcf`) and Roku (`5e7f86c`). The held Show Next Up Off item's condition is met.
+- ~~**Next episode Off (Android `e18c119fa`, Apple `aa238dcf`, Roku `5e7f86c`):**~~ Done 2026-12-24: Next episode with
+  Auto-play / Ask / Off, Off only on a server that has it.
 
 - **Advisory age on Detail (2026-12-18):** with `catalog.show_advisory_age` on (profile, default off), the Detail hero
   shows the advisory-age chip beside the rating (tvOS `TVDetailHero`, now Android TV `e18c119fa`), with the toggle in

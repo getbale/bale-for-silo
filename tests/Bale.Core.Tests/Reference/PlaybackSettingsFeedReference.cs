@@ -85,10 +85,12 @@ internal sealed class PlaybackSettingsFeedReference(SiloApiClient api)
         return AutoPlayNext = new BooleanSetting(value, true, true);
     }
 
-    public async Task<BooleanSetting> UseProfileSettingAsync()
+    public async Task<NextEpisodeSetting> UseProfileNextEpisodeAsync()
     {
+        if (NextUpEnabled.Known) await DeleteAsync(PlaybackSettingsFeed.NextUpEnabledKey);
         await DeleteAsync(PlaybackSettingsFeed.AutoPlayNextKey);
-        return await RefreshAsync();
+        await RefreshAsync();
+        return NextEpisode;
     }
 
     public async Task<IntroSkipSetting> SetIntroSkipModeAsync(IntroSkipMode mode)

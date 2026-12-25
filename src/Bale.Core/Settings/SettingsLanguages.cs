@@ -22,6 +22,9 @@ public static partial class SettingsLanguages
     /// <summary>The manifest's unset_label for <c>playback.audio_language</c> since revision 35.</summary>
     public const string AudioUnsetLabel = "Original language";
 
+    /// <summary>The stored spelling of a title's original language, chosen over the profile's own language.</summary>
+    public const string AudioOriginal = "x-silo-original";
+
     /// <summary>Settings › Subtitles › Profile: the row and the picker title (settings_control_language).</summary>
     public const string SubtitleTitle = "Language";
 
@@ -44,8 +47,18 @@ public static partial class SettingsLanguages
     public static string SubtitleLabel(string? tag) =>
         string.IsNullOrWhiteSpace(tag) || !IsPreservable(tag) ? SubtitleUnsetLabel : Name(tag.Trim());
 
-    /// <summary>The spoken languages to choose from: the manifest's <c>playback_audio_languages</c> are the subtitles' ones.</summary>
-    public static IReadOnlyList<SettingsChoice> AudioOptions(string? current, IEnumerable<string>? suggested) => Named(SubtitleFloor, current, suggested);
+    /// <summary>
+    /// The spoken languages to choose from: the manifest's <c>playback_audio_languages</c> are the subtitles' ones. The
+    /// original language leads on a server that knows it.
+    /// </summary>
+    public static IReadOnlyList<SettingsChoice> AudioOptions(string? current, IEnumerable<string>? suggested, bool offersOriginal)
+    {
+        var languages = Named(SubtitleFloor, current, suggested);
+        return offersOriginal ? [new(AudioOriginal, AudioUnsetLabel), .. languages] : languages;
+    }
+
+    /// <summary>The choice that stands for this device's own audio language ("" is the original one).</summary>
+    public static string AudioId(string language) => language.Length == 0 ? AudioOriginal : language;
 
     /// <summary>This device's own audio language; none is the title's original language (the manifest's unset_label).</summary>
     public static string AudioLabel(string tag) => tag.Length == 0 ? AudioUnsetLabel : Name(tag);

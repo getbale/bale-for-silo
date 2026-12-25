@@ -27,7 +27,6 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
     private bool _backPressed;
     private bool _signingOut;
     private Button? _linkReturn;
-    private bool _autoPlayBusy;
     private CancellationTokenSource? _autoPlayRead;
     // Show Next Up / Skip Intros / Skip Credits (TvSettingsScreen.kt:1395, :1403, :1408): one write at a time, as for Auto-Play.
     private bool _episodeBusy;
@@ -208,7 +207,7 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
     }
 
     /// <summary>What the open sheet changes; a Subtitles sheet also names its <see cref="SubtitlePicker"/>.</summary>
-    private enum SettingsSheet { ProfileLaunch, BufferingQuality, NextUp, IntroSkip, HardwareDecoding, SdrBrightness, Subtitles }
+    private enum SettingsSheet { ProfileLaunch, BufferingQuality, NextEpisode, NextUp, IntroSkip, HardwareDecoding, SdrBrightness, Subtitles }
 
     /// <summary>
     /// Every picker row opens the one sheet (TvSettingsPickerSheet / TVSettingsPickerSheet, TVSettingsView.swift:370-378
@@ -260,6 +259,7 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
                 case SettingsSheet.HardwareDecoding: SaveHardwareDecoding(id); break;
                 case SettingsSheet.SdrBrightness: SaveSdrBrightness(id); break;
                 case SettingsSheet.BufferingQuality when client is not null: await ChangeBufferingQualityAsync(client, id); break;
+                case SettingsSheet.NextEpisode when client is not null: await ChangeNextEpisodeAsync(client, id); break;
                 case SettingsSheet.NextUp when client is not null: await ChangeNextUpAsync(client, id); break;
                 case SettingsSheet.IntroSkip when client is not null: await ChangeIntroSkipAsync(client, id); break;
                 case SettingsSheet.Subtitles when client is not null && subtitle is { } picker: await ChangeSubtitlePickerAsync(client, picker, id); break;
@@ -448,35 +448,21 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
         RefreshRowsV2();
     }
 
-    private async Task ChangeAutoPlayAsync(SiloClient client, Func<Task> change)
+    private NextEpisodeSetting NextEpisode => _client?.Settings.NextEpisode ?? new NextEpisodeSetting();
+
+    private void OnNextEpisodeClick(object sender, RoutedEventArgs e)
     {
-        _autoPlayBusy = true;
+        if (OwnsSettings) ShowPicker(SettingsSheet.NextEpisode, NextEpisodeButton, NextEpisodeChoices.Picker(NextEpisode));
+    }
+
+    /// <summary>A mode stores this Xbox's own value (profile_device); "Use profile setting" deletes it and rereads.</summary>
+    private Task ChangeNextEpisodeAsync(SiloClient client, string id)
+    {
+        // A read that started before this write must not land after it with the old value.
         _autoPlayRead?.Cancel();
-        var profileId = _profileId;
-        try
-        {
-            await change();
-            if (OwnsSettings && client.ProfileId == profileId) PlaybackError.Visibility = Visibility.Collapsed;
-        }
-        catch (Exception error)
-        {
-            Log.Error("Settings auto-play write", error);
-            if (OwnsSettings)
-            {
-                PlaybackError.Text = "Bale couldn’t save Auto-Play on the server. Try again.";
-                PlaybackError.Visibility = Visibility.Visible;
-            }
-        }
-        finally
-        {
-            _autoPlayBusy = false;
-            if (OwnsSettings && client.ProfileId == profileId)
-            {
-                UpdateAutoPlay();
-                UpdateEpisodeSettings();
-                UpdateConnection();
-            }
-        }
+        return ChangeEpisodeSettingAsync(client, SettingsTextV2.NextEpisode, () => id == SettingsChoice.UseProfileId
+            ? client.Settings.UseProfileNextEpisodeAsync()
+            : NextEpisodeChoices.FromId(id) is { } mode ? client.Settings.SetNextEpisodeAsync(mode) : Task.CompletedTask);
     }
 
     /// <summary>
@@ -500,7 +486,7 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
 
     /// <summary>A lead stores this Xbox's own value (profile_device); "Use profile setting" deletes it and rereads.</summary>
     private Task ChangeNextUpAsync(SiloClient client, string id) =>
-        ChangeEpisodeSettingAsync(client, "Show Next Up", () => id == NextUpPromptChoices.UseProfileId
+        ChangeEpisodeSettingAsync(client, SettingsTextV2.NextUp, () => id == NextUpPromptChoices.UseProfileId
             ? client.Settings.UseProfileNextUpPromptSecondsAsync()
             : NextUpPromptChoices.FromId(id) is { } seconds ? client.Settings.SetNextUpPromptSecondsAsync(seconds) : Task.CompletedTask);
 
@@ -512,7 +498,7 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
 
     /// <summary>A mode stores this Xbox's own value (profile_device); "Use profile setting" deletes it and rereads.</summary>
     private Task ChangeIntroSkipAsync(SiloClient client, string id) =>
-        ChangeEpisodeSettingAsync(client, "Skip Intros", () => id == SettingsChoice.UseProfileId
+        ChangeEpisodeSettingAsync(client, SettingsTextV2.SkipIntros, () => id == SettingsChoice.UseProfileId
             ? client.Settings.UseProfileIntroSkipModeAsync()
             : IntroSkipModes.FromWire(id) is { } mode ? client.Settings.SetIntroSkipModeAsync(mode) : Task.CompletedTask);
 
@@ -762,7 +748,7 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
 
     /// <summary>Where focus goes when the learned-limit row leaves: the mode row, else the next row down.</summary>
     private Control ResetFocusTarget =>
-        new Control[] { BufferingQualityButton, ConnectionSpeedButton }.FirstOrDefault(row => row.Visibility == Visibility.Visible) ?? AutoPlayButton;
+        new Control[] { BufferingQualityButton, ConnectionSpeedButton }.FirstOrDefault(row => row.Visibility == Visibility.Visible) ?? NextEpisodeButton;
 
     /// <summary>Test speed: the accurate test (up to 10 s). The row stays focusable while it runs; a second press is ignored.</summary>
     private async void OnTestSpeedClick(object sender, RoutedEventArgs e)

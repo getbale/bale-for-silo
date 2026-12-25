@@ -1,4 +1,5 @@
 using Bale.Core.Connection;
+using Bale.Core.Settings;
 
 namespace Bale.Xbox;
 
@@ -26,8 +27,8 @@ internal static class SettingsTextV2
     internal const string HardwareDecoding = "Hardware decoding";
     internal const string SdrBrightness = "SDR brightness";
     internal const string Episodes = "Episodes";
-    internal const string AutoPlay = "Auto-play next";
-    internal const string NextUp = "Next up";
+    internal const string NextEpisode = NextEpisodeChoices.Title;
+    internal const string NextUp = "Next up prompt";
     internal const string SkipIntros = "Skip intros";
     internal const string SkipCredits = "Skip credits";
     internal const string AudioLanguage = "Audio language";
@@ -66,7 +67,17 @@ internal static class SettingsTextV2
     internal const string ProfileSetting = "Profile setting";
     internal const string Sample = "Subtitles will look like this";
     internal const string CaptionLock = "Turn off Use Xbox caption settings to adjust Bale’s subtitle look.";
+    internal const string NextUpLock = "Locked while Next episode is Off: no prompt appears then. Set it to Auto-play or Ask to choose the time.";
     internal const string ChoiceHint = "Back closes without a change";
+
+    /// <param name="offersOff">The server has the choice; without it the text doesn't name it.</param>
+    internal static string NextEpisodeDescription(bool offersOff) =>
+        "Choose what happens when an episode ends. Auto-play starts the next one after a countdown, "
+        + (offersOff ? "Ask waits for you, Off closes the player." : "Ask waits for you.");
+
+    /// <param name="offersOriginal">The server has the choice; without it the text doesn't name it.</param>
+    internal static string AudioLanguageDescription(bool offersOriginal) =>
+        "Play audio in this language when the title has it." + (offersOriginal ? " Original language plays each title in the language it was made in." : "");
 
     internal static string Description(string row) => row switch
     {
@@ -80,11 +91,9 @@ internal static class SettingsTextV2
         TestSpeed => "Measure the connection speed between this Xbox and the server. The result appears below.",
         HardwareDecoding => "On uses the usual decoder selection. 4K Only prefers software decoding for supported video at 1080p or below.",
         SdrBrightness => "Adjust how bright HDR video looks on an SDR TV. Default uses a reference white of 100 nits.",
-        AutoPlay => "On plays the next episode after a countdown. Off waits for you to choose it.",
         NextUp => "Choose how early the Next up prompt appears near the end of an episode.",
         SkipIntros => "Choose whether Bale skips an intro automatically, offers a skip button, or plays it through.",
         SkipCredits => "On skips marked credits automatically. Off plays them through.",
-        AudioLanguage => "Prefer audio in this language when a matching track is available. Profile setting follows your profile’s language.",
         SubtitleMode => "Choose when to show subtitles. Auto can show them when the audio language differs from your preferred subtitle language.",
         SubtitleLanguage => "Prefer subtitles in this language when a matching track is available.",
         ForcedSubtitles => "Show tracks marked as forced for foreign-language dialogue or on-screen text when available.",

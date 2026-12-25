@@ -34,7 +34,8 @@ public sealed partial class PlaybackSettingsFeedTests
         var feed = new PlaybackSettingsFeed(api);
         Assert.Equal(new BooleanSetting(false, true, true), await feed.SetAutoPlayNextAsync(false));
         Assert.Equal(feed.AutoPlayNext, new BooleanSetting(false, true, true));
-        Assert.Equal(new BooleanSetting(true, false, true), await feed.UseProfileSettingAsync());
+        await feed.UseProfileNextEpisodeAsync();
+        Assert.Equal(new BooleanSetting(true, false, true), feed.AutoPlayNext);
         Assert.Equal("PUT", server.Requests[0].Method);
         Assert.Equal("/silo/api/v2/settings/values/playback.auto_play_next", server.Requests[0].Path);
         Assert.Contains("scope=profile_device", server.Requests[0].Parameters);
@@ -274,7 +275,8 @@ public sealed partial class PlaybackSettingsFeedTests
     {
         static string Row(string value, string scope) =>
             $$"""{"items":[{"key":"playback.audio_language","value":{{value}},"scope":"{{scope}}","suggested_values":["en","ko"]}],"revision":35}""";
-        using var server = InOrder((200, Row("\"en\"", "profile")), (200, Stored), (204, ""), (200, Row("null", "default")));
+        using var server = InOrder((200, Row("\"en\"", "profile")), (200, Stored), (200, Stored), (200, Row("\"x-silo-original\"", "profile_device")),
+            (204, ""), (200, Row("null", "default")));
         using var api = Connect(server);
         var feed = new PlaybackSettingsFeed(api);
         Assert.Equal(new AudioLanguageSetting(), feed.AudioLanguage);
@@ -282,9 +284,14 @@ public sealed partial class PlaybackSettingsFeedTests
         Assert.Equal(new AudioLanguageSetting("en", false, true, true), feed.AudioLanguage);
         Assert.Equal(["en", "ko"], feed.AudioLanguageSuggestions);
         Assert.Equal(new AudioLanguageSetting("ja", true, true, true), await feed.SetAudioLanguageAsync("ja"));
+        // The original language of each title is a value of its own to store, and no language to look for.
+        Assert.Equal(new AudioLanguageSetting("", true, true, true), await feed.SetAudioLanguageAsync(SettingsLanguages.AudioOriginal));
+        await feed.RefreshAsync();
+        Assert.Equal(new AudioLanguageSetting("", true, true, true), feed.AudioLanguage);
         Assert.Equal(new AudioLanguageSetting("", false, true, true), await feed.UseProfileAudioLanguageAsync());
-        Assert.Equal(["PUT audio_language {\"value\":\"ja\"}", "DELETE audio_language"], Changes(server));
-        Assert.All(server.Requests.Skip(1).Take(2), request => Assert.Contains("scope=profile_device", request.Parameters));
+        Assert.Equal(["PUT audio_language {\"value\":\"ja\"}", "PUT audio_language {\"value\":\"x-silo-original\"}", "DELETE audio_language"],
+            Changes(server));
+        Assert.All(server.Requests.Where(request => request.Method != "GET"), request => Assert.Contains("scope=profile_device", request.Parameters));
         feed.Reset();
         Assert.Equal(new AudioLanguageSetting(), feed.AudioLanguage);
         Assert.Empty(feed.AudioLanguageSuggestions);

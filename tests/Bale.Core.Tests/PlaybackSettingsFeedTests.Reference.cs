@@ -118,7 +118,7 @@ public sealed partial class PlaybackSettingsFeedTests
 
         await both.SameAsync(feed => feed.SetAudioLanguageAsync("ja"), feed => feed.SetAudioLanguageAsync("ja"));
 
-        await both.SameAsync(feed => feed.UseProfileSettingAsync(), feed => feed.UseProfileSettingAsync());
+        await both.SameAsync(feed => feed.UseProfileNextEpisodeAsync(), feed => feed.UseProfileNextEpisodeAsync());
         await both.SameAsync(feed => feed.UseProfileAudioLanguageAsync(), feed => feed.UseProfileAudioLanguageAsync());
         await both.SameAsync(feed => feed.UseProfileAutoSkipCreditsAsync(), feed => feed.UseProfileAutoSkipCreditsAsync());
         await both.SameAsync(feed => feed.UseProfileNextUpPromptSecondsAsync(), feed => feed.UseProfileNextUpPromptSecondsAsync());
@@ -134,7 +134,7 @@ public sealed partial class PlaybackSettingsFeedTests
             : request.Bearer != "new" ? (401, """{"title":"Unauthorized"}""")
             : request.Method == "GET" ? (200, """{"items":[{"key":"playback.auto_play_next","value":false}]}""") : (204, ""));
         await both.SameAsync(feed => feed.SetAutoPlayNextAsync(true), feed => feed.SetAutoPlayNextAsync(true));
-        await both.SameAsync(feed => feed.UseProfileSettingAsync(), feed => feed.UseProfileSettingAsync());
+        await both.SameAsync(feed => feed.UseProfileNextEpisodeAsync(), feed => feed.UseProfileNextEpisodeAsync());
     }
 
     [Fact]

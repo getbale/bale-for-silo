@@ -53,7 +53,7 @@ public class SkipSettingsWiringTests
         var code = Read("SettingsPage.cs.txt");
         var rows = Read("SettingsRowsV2.txt");
         InOrder(rows, "AddHeaderV2(playback, SettingsTextV2.Episodes);",
-            "AddBooleanPicker(SettingsTextV2.AutoPlay, AutoPlayButton,",
+            "AddValueRow(playback, SettingsTextV2.NextEpisode, NextEpisodeButton,",
             "AddValueRow(playback, SettingsTextV2.NextUp, NextUpButton,",
             "AddValueRow(playback, SettingsTextV2.SkipIntros, IntroSkipButton,",
             "AddBooleanPicker(SettingsTextV2.SkipCredits, SkipCreditsButton,",
@@ -64,6 +64,28 @@ public class SkipSettingsWiringTests
             "case SettingsSheet.IntroSkip when client is not null: await ChangeIntroSkipAsync(client, id);");
         InOrder(Section(code, "private Task ChangeIntroSkipAsync(", "private async Task ChangeEpisodeSettingAsync("),
             "id == SettingsChoice.UseProfileId", "client.Settings.UseProfileIntroSkipModeAsync()", "client.Settings.SetIntroSkipModeAsync(mode)");
+    }
+
+    [Fact]
+    public void NextEpisodeOffersOffOnlyWhereTheServerHasIt()
+    {
+        var picker = NextEpisodeChoices.Picker(new NextEpisodeSetting(OffersOff: true));
+        Assert.Equal("Next episode", picker.Title);
+        Assert.Equal(["Use profile setting", "Auto-play", "Ask", "Off"], picker.Options.Select(option => option.Label));
+        Assert.Equal(picker.Options.SkipLast(1), NextEpisodeChoices.Picker(new NextEpisodeSetting()).Options);
+        Assert.Equal(("profile", 0), (picker.SelectedId, picker.FocusIndex));
+        foreach (var mode in NextEpisodeChoices.All)
+        {
+            // This Xbox's own mode is checked, and choosing it names the same mode.
+            var own = NextEpisodeChoices.Picker(new NextEpisodeSetting(mode, DeviceOverride: true, OffersOff: true));
+            Assert.Equal(NextEpisodeChoices.Label(mode), own.Options[own.FocusIndex].Label);
+            Assert.Equal(mode, NextEpisodeChoices.FromId(own.SelectedId!));
+            Assert.Equal(0, NextEpisodeChoices.Picker(new NextEpisodeSetting(mode, DeviceOverride: false, OffersOff: true)).FocusIndex);
+        }
+        Assert.Null(NextEpisodeChoices.FromId(SettingsChoice.UseProfileId));
+
+        InOrder(Section(Read("SettingsPage.cs.txt"), "private Task ChangeNextEpisodeAsync(", "private void UpdateEpisodeSettings("),
+            "id == SettingsChoice.UseProfileId", "client.Settings.UseProfileNextEpisodeAsync()", "client.Settings.SetNextEpisodeAsync(mode)");
     }
 
     [Fact]
@@ -85,7 +107,9 @@ public class SkipSettingsWiringTests
         Assert.Equal(("60", 4), (minute.SelectedId, minute.FocusIndex));
         var slider = NextUpPromptChoices.Picker(new IntegerSetting(45, DeviceOverride: true));
         Assert.Equal(((string?)null, 0), (slider.SelectedId, slider.FocusIndex));
-        Assert.Contains("AddValueRow(playback, SettingsTextV2.NextUp, NextUpButton, OnNextUpClick);", Read("SettingsRowsV2.txt"));
+        // Locked while Next episode is Off: no prompt appears then.
+        InOrder(Read("SettingsRowsV2.txt"), "AddValueRow(playback, SettingsTextV2.NextUp, NextUpButton, OnNextUpClick,",
+            "lockReason: () => NextEpisode.Mode == NextEpisodeMode.Off ? SettingsTextV2.NextUpLock : null);");
 
         var code = Read("SettingsPage.cs.txt");
         Assert.Contains("NextUpPromptChoices.Picker(_client?.Settings.NextUpPromptSeconds ?? new IntegerSetting(NextUpPromptChoices.Default))",

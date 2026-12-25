@@ -38,10 +38,22 @@ public class SettingsLanguagesTests
     public void TheAudioLanguagesAreTheSubtitlesOnesWithoutNone()
     {
         string[] suggested = ["ja", "ko", "x-klingon", "pt-BR"];
-        Assert.Equal(SettingsLanguages.SubtitleOptions(null, suggested).Skip(1), SettingsLanguages.AudioOptions(null, suggested));
-        // The original language, "", is no entry of the list.
-        Assert.Equal(SettingsLanguages.SubtitleFloor.Count, SettingsLanguages.AudioOptions("", null).Count);
-        Assert.Contains("eng", SettingsLanguages.AudioOptions("eng", null).Select(option => option.Id));
+        Assert.Equal(SettingsLanguages.SubtitleOptions(null, suggested).Skip(1), SettingsLanguages.AudioOptions(null, suggested, false));
+        Assert.Equal(SettingsLanguages.SubtitleFloor.Count, SettingsLanguages.AudioOptions("", null, false).Count);
+        Assert.Contains("eng", SettingsLanguages.AudioOptions("eng", null, false).Select(option => option.Id));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("ja")]
+    public void TheOriginalLanguageLeadsTheAudioLanguagesWhereTheServerHasIt(string? current)
+    {
+        var options = SettingsLanguages.AudioOptions(current, null, true);
+        Assert.Equal(new SettingsChoice("x-silo-original", "Original language"), options[0]);
+        Assert.Equal(SettingsLanguages.AudioOptions(current, null, false), options.Skip(1));
+        // The choice that is checked for a value of this device's own.
+        if (current is not null) Assert.Contains(SettingsLanguages.AudioId(current), options.Select(option => option.Id));
     }
 
     [Fact]

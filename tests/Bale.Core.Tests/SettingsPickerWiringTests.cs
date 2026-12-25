@@ -96,6 +96,7 @@ public class SettingsPickerWiringTests
     [Theory]
     [InlineData("OnProfileSelectionClick", "ProfileLaunch", "ProfileSelectionButton", "ProfileLaunch.Picker(AppSettings.OpenProfileAutomatically)")]
     [InlineData("OnBufferingQualityClick", "BufferingQuality", "BufferingQualityButton", "BufferingQualityModes.Picker(_client?.Settings.BufferingQuality ?? new BufferingQualitySetting())")]
+    [InlineData("OnNextEpisodeClick", "NextEpisode", "NextEpisodeButton", "NextEpisodeChoices.Picker(NextEpisode)")]
     [InlineData("OnNextUpClick", "NextUp", "NextUpButton", "NextUpPromptChoices.Picker(_client?.Settings.NextUpPromptSeconds ?? new IntegerSetting(NextUpPromptChoices.Default))")]
     [InlineData("OnIntroSkipClick", "IntroSkip", "IntroSkipButton", "IntroSkipModes.Picker(_client?.Settings.IntroSkip ?? new IntroSkipSetting())")]
     [InlineData("OnHardwareDecodingClick", "HardwareDecoding", "HardwareDecodingButton", "HardwareDecoding.Picker(AppSettings.HardwareDecodingMode)")]
@@ -117,7 +118,7 @@ public class SettingsPickerWiringTests
     {
         var code = Read("SettingsPage.cs.txt");
         var sheets = Regex.Match(code, @"private enum SettingsSheet \{ ([^}]+) \}").Groups[1].Value.Split(", ");
-        Assert.Equal(["ProfileLaunch", "BufferingQuality", "NextUp", "IntroSkip", "HardwareDecoding", "SdrBrightness", "Subtitles"], sheets);
+        Assert.Equal(["ProfileLaunch", "BufferingQuality", "NextEpisode", "NextUp", "IntroSkip", "HardwareDecoding", "SdrBrightness", "Subtitles"], sheets);
         // Show: remember the row (also as the page's return target), then open the sheet on the model.
         InOrder(Section(code, "private void ShowPicker(", "private void ClosePicker("),
             "_returnTarget = _sheetRow = row;", "_sheet = sheet;", "_subtitlePicker = subtitle;", "OpenRustChoice(model with { Title = shown.Label }, OnPickerChosen, look);");

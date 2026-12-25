@@ -27,7 +27,7 @@ public sealed partial class SettingsPage
     private readonly TextBlock ConnectionSpeedLine = new() { Visibility = Visibility.Collapsed };
     private readonly TextBlock ConnectionNotice = new() { Visibility = Visibility.Collapsed };
     private readonly TextBlock ConnectionBudget = new() { Visibility = Visibility.Collapsed };
-    private readonly SettingsValueRow AutoPlayButton = new() { Label = "Auto-Play Next Episode" };
+    private readonly SettingsValueRow NextEpisodeButton = new();
     private readonly SettingsValueRow NextUpButton = new();
     private readonly SettingsValueRow IntroSkipButton = new();
     private readonly SettingsValueRow SkipCreditsButton = new() { Label = "Skip Credits" };
@@ -101,15 +101,12 @@ public sealed partial class SettingsPage
         AddValueRow(playback, SettingsTextV2.SdrBrightness, SdrBrightnessButton, OnSdrBrightnessClick);
 
         AddHeaderV2(playback, SettingsTextV2.Episodes);
-        AddBooleanPicker(SettingsTextV2.AutoPlay, AutoPlayButton, () =>
-            {
-                var next = _client?.Settings.NextEpisode ?? new NextEpisodeSetting();
-                return new BooleanSetting(next.Mode == NextEpisodeMode.AutoPlay, next.DeviceOverride);
-            },
-            (client, id) => _autoPlayBusy ? Task.CompletedTask : ChangeAutoPlayAsync(client, () => id == SettingsChoice.UseProfileId
-                ? client.Settings.UseProfileNextEpisodeAsync()
-                : client.Settings.SetNextEpisodeAsync(id == "on" ? NextEpisodeMode.AutoPlay : NextEpisodeMode.Ask)));
-        AddValueRow(playback, SettingsTextV2.NextUp, NextUpButton, OnNextUpClick);
+        AddValueRow(playback, SettingsTextV2.NextEpisode, NextEpisodeButton, OnNextEpisodeClick,
+            value: () => NextEpisode.DeviceOverride ? NextEpisodeChoices.Label(NextEpisode.Mode)
+                : SettingsTextV2.ProfileSetting + " · " + NextEpisodeChoices.Label(NextEpisode.Mode),
+            description: () => SettingsTextV2.NextEpisodeDescription(NextEpisode.OffersOff));
+        AddValueRow(playback, SettingsTextV2.NextUp, NextUpButton, OnNextUpClick,
+            lockReason: () => NextEpisode.Mode == NextEpisodeMode.Off ? SettingsTextV2.NextUpLock : null);
         AddValueRow(playback, SettingsTextV2.SkipIntros, IntroSkipButton, OnIntroSkipClick);
         AddBooleanPicker(SettingsTextV2.SkipCredits, SkipCreditsButton, () => _client?.Settings.AutoSkipCredits ?? new BooleanSetting(false),
             (client, id) => ChangeEpisodeSettingAsync(client, SettingsTextV2.SkipCredits, () => id == SettingsChoice.UseProfileId
@@ -118,7 +115,8 @@ public sealed partial class SettingsPage
 
         Add(audio, SettingsTextV2.AudioLanguage, RowKindV2.Panel, select: ShowAudioLanguageV2,
             value: () => _client?.Settings.AudioLanguage is { DeviceOverride: true } own
-                ? SettingsLanguages.AudioLabel(own.Language) : SettingsTextV2.ProfileSetting);
+                ? SettingsLanguages.AudioLabel(own.Language) : SettingsTextV2.ProfileSetting,
+            description: () => SettingsTextV2.AudioLanguageDescription(_client?.Settings.AudioLanguage.OffersOriginal == true));
         AddResult(audio, () => (AudioError.Text, AudioError.Visibility));
 
         AddValueRow(subtitles, SettingsTextV2.SubtitleMode, SubtitleModeButton, OnSubtitlePickerClick);
@@ -164,10 +162,15 @@ public sealed partial class SettingsPage
         _linesV2[category].Add(new LineV2(Header: title.ToUpperInvariant(), HeaderShown: shown));
 
     private RowV2 Add(CategoryV2 category, string title, RowKindV2 kind, Control? source = null, Action? select = null,
-        Func<string>? value = null, Func<Visibility>? visible = null, Func<string?>? lockReason = null)
+        Func<string>? value = null, Func<Visibility>? visible = null, Func<string?>? lockReason = null, Func<string>? description = null)
     {
+        if (description is null)
+        {
+            var text = SettingsTextV2.Description(title);
+            description = () => text;
+        }
         RowV2? row = null;
-        row = new RowV2(title, SettingsTextV2.Description(title), kind, () => value?.Invoke() ?? string.Empty,
+        row = new RowV2(title, description, kind, () => value?.Invoke() ?? string.Empty,
             () => (visible?.Invoke() ?? Visibility.Visible) == Visibility.Visible, lockReason, () =>
             {
                 // A locked row says why and does nothing, as the XAML row did.
@@ -180,8 +183,9 @@ public sealed partial class SettingsPage
 
     private void AddValueRow(CategoryV2 category, string title, SettingsValueRow source, Action<object, RoutedEventArgs> select,
         RowKindV2 kind = RowKindV2.Panel, Func<string>? value = null, Func<Visibility>? visible = null,
-        Func<string?>? lockReason = null) =>
-        Add(category, title, kind, source, () => select(source, new RoutedEventArgs()), value ?? (() => source.Value), visible, lockReason);
+        Func<string?>? lockReason = null, Func<string>? description = null) =>
+        Add(category, title, kind, source, () => select(source, new RoutedEventArgs()), value ?? (() => source.Value), visible, lockReason,
+            description);
 
     private void AddResult(CategoryV2 category, Func<(string Text, Visibility Visibility)> result) =>
         _linesV2[category].Add(new LineV2(Result: () =>
@@ -217,10 +221,11 @@ public sealed partial class SettingsPage
     private void ShowAudioLanguageV2()
     {
         if (_client is not { } client) return;
-        var own = client.Settings.AudioLanguage is { DeviceOverride: true } setting ? setting.Language : null;
+        var setting = client.Settings.AudioLanguage;
+        var own = setting.DeviceOverride ? setting.Language : null;
         SettingsChoice[] choices = [new(SettingsChoice.UseProfileId, SettingsTextV2.ProfileSetting),
-            .. SettingsLanguages.AudioOptions(own, client.Settings.AudioLanguageSuggestions)];
-        OpenRustChoice(new(SettingsTextV2.AudioLanguage, choices, own ?? SettingsChoice.UseProfileId),
+            .. SettingsLanguages.AudioOptions(own, client.Settings.AudioLanguageSuggestions, setting.OffersOriginal)];
+        OpenRustChoice(new(SettingsTextV2.AudioLanguage, choices, own is null ? SettingsChoice.UseProfileId : SettingsLanguages.AudioId(own)),
             async id => await ChangeAudioLanguageAsync(client, id), null);
     }
 

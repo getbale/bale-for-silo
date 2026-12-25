@@ -12,11 +12,11 @@ public sealed partial class SettingsPage
     private enum RowKindV2 { Panel, Toggle, Info, Action, Destructive }
 
     /// <summary>One row: its words, whether it shows, why it is locked (null: not locked) and what choosing it does.</summary>
-    private sealed class RowV2(string label, string description, RowKindV2 kind, Func<string> value, Func<bool> visible,
+    private sealed class RowV2(string label, Func<string> description, RowKindV2 kind, Func<string> value, Func<bool> visible,
         Func<string?>? lockReason, Action select)
     {
         internal string Label => label;
-        internal string Description => description;
+        internal string Description => description();
         internal RowKindV2 Kind => kind;
         internal string Value => value();
         internal bool Visible => visible();
