@@ -18,9 +18,10 @@ namespace Bale.Xbox.Services;
 /// </summary>
 public sealed partial class PageFrame : Frame
 {
-    // Silo Android TV: TvAppNavigation.kt:497,916–919 and TvMainShell.kt:1250–1253.
-    // tween(500) uses FastOutSlowInEasing, i.e. CubicBezierEasing(0.4, 0, 0.2, 1).
-    private static readonly TimeSpan Fade = TimeSpan.FromMilliseconds(500);
+    // The spec's page transition (behavior-spec TM-6). The curve is FastOutSlowInEasing, CubicBezierEasing(0.4, 0, 0.2, 1).
+    private static readonly TimeSpan Fade = TimeSpan.FromMilliseconds(300);
+    // How long a page that comes back may wait for its pictures before it fades in.
+    private static readonly TimeSpan ReturningArtworkWait = TimeSpan.FromMilliseconds(500);
     private static int _activeTransitions;
 
     private Border? _current;
@@ -203,7 +204,7 @@ public sealed partial class PageFrame : Frame
         Canvas.SetZIndex(_spare, 0);
 #if DEBUG_SERVER
         // Re-entry ablations for the cached shell coming back (docs/ui-memory.md): "overlap" unloads the outgoing page
-        // before the shell enters, so the two are never in the tree together; "fade" cuts instead of the 500 ms fade.
+        // before the shell enters, so the two are never in the tree together; "fade" cuts instead of the page fade.
         var reentry = e.Content is ShellPage shell && shell.DebugNoteNavigation(e.NavigationMode);
         if (reentry && !DebugReentry.Switches.Enabled("overlap")) _spare.Child = null;
         _debugCut = reentry && !DebugReentry.Switches.Enabled("fade");
@@ -290,7 +291,7 @@ public sealed partial class PageFrame : Frame
                 var pending = false;
                 await Dispatcher.RunAsync(CoreDispatcherPriority.Low, () => pending = returning.ArtworkPending);
                 var started = Environment.TickCount64;
-                while (pending && Environment.TickCount64 - started < Fade.TotalMilliseconds)
+                while (pending && Environment.TickCount64 - started < ReturningArtworkWait.TotalMilliseconds)
                 {
                     await Task.Delay(16, cancellation);
                     pending = returning.ArtworkPending;

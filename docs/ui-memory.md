@@ -125,7 +125,7 @@ late shutdown/trim from affecting a quickly resumed foreground app. Resuming dis
 UI thread; an app still off screen does not restore art. LeavingBackground restores visible art
 and preserves the existing stopped-player Retry behavior.
 
-PlayerPage waits for PageFrame's outgoing 500 ms fade, then releases the underlying UI before
+PlayerPage waits for PageFrame's outgoing fade, then releases the underlying UI before
 allocating its attempt's player/decoder/presenter. It stays released through play, pause, seek,
 in-page retry/replan and an in-player error/Retry screen. Root navigation away from PlayerPage
 (Back, end-of-playback return, or another-page error/replan) opens the playback gate and restores
@@ -330,7 +330,7 @@ happens, so set them right after launch, before the Back being measured.
 | `backdrop` | No `MaskedArt` on a returning Home: no Composition graph, mask or backdrop decode | No marquee art |
 | `tint` | No wash and no tint sampling on a returning Home | No tint |
 | `shadows` | `UiShadow` hosts inside the returning shell recreate no drop shadows (any tab) | No shadows |
-| `fade` | The shell cuts in once prepared instead of the 500 ms fade (root frame) | No fade |
+| `fade` | The shell cuts in once prepared instead of the page fade (root frame) | No fade |
 | `overlap` | The outgoing page is unloaded before the shell enters, so the two are never in the tree together | Blank until prepared |
 | `focus` | No return focus restore, and the return refresh doesn't re-focus either; Down from the top bar still works | Focus not restored |
 | `rail` | Return focus restore without re-pinning the card's rail or the page (offsets stay) | None |
@@ -609,7 +609,7 @@ release view of the touched pages).
   `Home: seeded N rows from the dropped shell (no read)`, `Browse: rebuilt rails offsets restored=N/M waiting=W`, `Home: tree detached
   (home-tree=off) rows=N images=M`, `Home: tree rebuilt rows=N (home-tree=off)`.
 - `navlog`: every Back to the shell (switches on too) adds `page ShellPage return prepared ms=N shell=fresh|cached`: from
-  the start of the Back until return focus has settled; the shell then fades in over 500 ms. The log has the same line
+  the start of the Back until return focus has settled; the shell then fades in (300 ms since 2026-12-25). The log has the same line
   (`Shell: return prepared in N ms (fresh shell)`).
 
 ### Console procedure (parent)
@@ -723,7 +723,7 @@ uses `home-tree=off shell-cache=on`; use `home-tree=on` to isolate playback tear
 Logs include `Browse: tree detached (playback)`, `Browse: tree rebuilt (playback)`,
 `Browse: rebuilt rails offsets restored=N/M waiting=W`, `Detail: tree detached (playback)` and
 `Detail: tree rebuilt (playback return)`. The existing `UI residency`, lifetime and native memory lines remain.
-`navlog` still gives `page ShellPage return prepared ms=N shell=cached|fresh` (before its 500 ms fade); record it for
+`navlog` still gives `page ShellPage return prepared ms=N shell=cached|fresh` (before its fade); record it for
 Back to Home; `page DetailPage return prepared ms=N` gives the same interval for Back to Detail. The older menu experiment measured an
 extra 0.6–0.7 s for rebuilding Home; playback returns still need console timing on this implementation.
 
