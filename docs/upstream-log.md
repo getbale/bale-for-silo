@@ -363,13 +363,9 @@ Deferred for now: playback comes first (2026-11-10). Grouped by area, newest rev
   profile blocked mid-session loses its Requests entry points (Android `d04479a89`, server `91611b42`). Bale's
   `ProfileForm` has no such switch, and `RequestsFeed` only words those refusals.
 
-- **Season rail, upcoming and missing episodes (2026-12-17):** when `GET /api/v2/capabilities/unavailable-episodes`
-  reports it, Android TV, tvOS and Roku add cards for a season's dated episodes that have no file
-  (`GET /api/v2/catalog/items/{season}/unavailable-episodes`): upcoming before today, missing after, long missing runs
-  folded into a stack, spoiler settings honoured, the hero drawing the gap's own art; a missing card offers a season
-  Request chip from `GET /api/v2/catalog/items/{season}/request-state` (only when an aired episode is missing, held
-  while a request is in flight). Android `759a22c04`, Apple `600d45a3`, Roku `d30fd8d`, server `4511242a6`. Bale's
-  season rail lists only the server's episodes (`DetailFeed`); needs the contract bump.
+- ~~**Season rail, upcoming and missing episodes (2026-12-17; Android `759a22c04`, Apple `600d45a3`, Roku `d30fd8d`,
+  server `4511242a6`):**~~ Done 2026-12-25, with the date in the middle of a darkened picture (behavior-spec
+  PM-Series-11). Requesting a missing season from its card is left out; it has its own line in the backlog.
 
 - **Library Recommended card actions (2026-12-18):** a library's Recommended rows offer Home's card menu: Play/Resume
   on Continue Watching, Remove from Continue Watching / Next Up on progress rows (a video episode dismissal removes
