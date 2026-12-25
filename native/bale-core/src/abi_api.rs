@@ -146,12 +146,11 @@ fn run(session: &ApiSession, start: &Start, stop: &Stop) -> Result<Answer, Faile
         }
         "title.episodes" => {
             let arguments: EpisodesArguments = arguments(start)?;
-            let episodes = title_calls::episodes(api, &arguments)?;
             if arguments.native {
-                let episodes = episodes.into_iter().map(Arc::new).collect();
+                let episodes = title_calls::season_episodes(api, &arguments)?;
                 return only_page(Page::Episodes(episodes));
             }
-            plain(&episodes)
+            plain(&title_calls::episodes(api, &arguments)?)
         }
         "title.state" => {
             let state = title_calls::state(api, &arguments(start)?)?;

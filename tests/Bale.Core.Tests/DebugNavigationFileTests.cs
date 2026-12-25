@@ -165,7 +165,8 @@ public class DebugNavigationFileTests
 
         Assert.Equal("200 OK", result.Status);
         // The seasons around the shown one may still be on their way.
-        Assert.Equal("GET catalog/items/1-1", Assert.Single(silo.Asked[asked..], request => request.StartsWith("GET catalog/items/", StringComparison.Ordinal)));
+        Assert.Equal("GET catalog/items/1-1", Assert.Single(silo.Asked[asked..], request => request.StartsWith("GET catalog/items/", StringComparison.Ordinal)
+            && !request.EndsWith("/unavailable-episodes", StringComparison.Ordinal)));
         Assert.Equal(new TitlePageIds("show", "show", "1-1"), page.Page.Ids());
         var launch = await page.LaunchAsync();
         Assert.Equal(("1-1", "fr", "f"), (launch.Title.ContentId, ChosenSubtitles(launch.Title), launch.Selection.FileId));

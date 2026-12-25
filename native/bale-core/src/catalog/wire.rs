@@ -532,6 +532,8 @@ wire_object! {
         title = "title": String,
         overview = "overview": String,
         still_url = "still_url": String,
+        // False: `still_url` is its series' art. Older servers do not say.
+        still_is_episode_still = "still_is_episode_still": bool,
         air_date = "air_date": Date,
         runtime = "runtime": i64,
         user_data = "user_data": WatchRollup,
@@ -742,7 +744,7 @@ impl Wire for CollectionSource {
 }
 
 /// A calendar date (`2024-05-06`; a time after it is not looked at).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Date {
     pub year: i64,
     pub month: u8,
@@ -759,6 +761,14 @@ impl fmt::Display for Date {
 impl Serialize for Date {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         serializer.collect_str(self)
+    }
+}
+
+/// In what C# sends.
+impl<'de> Deserialize<'de> for Date {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let text = Cow::deserialize(deserializer)?;
+        Self::text(text).ok_or_else(|| D::Error::custom("not a date"))
     }
 }
 
@@ -794,7 +804,7 @@ impl Date {
     }
 
     /// Days since 1970-01-01 (proleptic Gregorian).
-    fn days(self) -> i64 {
+    pub fn days(self) -> i64 {
         let (month, day) = (i64::from(self.month), i64::from(self.day));
         // Years that begin in March put the leap day last.
         let year = if month <= 2 { self.year - 1 } else { self.year };

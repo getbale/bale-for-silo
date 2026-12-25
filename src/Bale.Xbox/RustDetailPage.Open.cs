@@ -42,7 +42,7 @@ public sealed partial class RustDetailPage
 
     /// <summary>
     /// A trailer plays; a related or collection title opens its own Detail (Back returns here, on the card); a collection opens
-    /// its grid; a cast card opens the person's page (RustPersonPage).
+    /// its grid; a cast card opens the person's page (RustPersonPage); a run of missing episodes unfolds in its row.
     /// </summary>
     private void OpenCard(TitlePage page, string row, string item)
     {
@@ -51,6 +51,9 @@ public sealed partial class RustDetailPage
         {
             case { Episode: { } episode }:
                 _ = PlayAsync(page, episode.ContentId, episode.EpisodeNumberEnd);
+                break;
+            case { MissingRun: { } run }:
+                page.Tell(new TitlePageEvent.Unfold(run));
                 break;
             case { Trailer: { } trailer }:
                 _ = PlayTrailerAsync(page, trailer);

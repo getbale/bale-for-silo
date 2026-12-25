@@ -10,7 +10,7 @@ use super::draw::middle_slot;
 use super::events::{Extent, Step};
 use super::seasons::Seasons;
 use super::writes::Outdated;
-use crate::catalog::episodes::{Episode, playing};
+use crate::catalog::episodes::{Episode, Season, playing};
 use crate::catalog::title_json::SectionKind;
 use crate::playback_up_next::{SeasonChoiceInfo, first_in_season, next_in_season, next_season};
 
@@ -108,11 +108,11 @@ impl TitlePage {
             .take_if(|player_return| player_return.has_viewer_moved);
     }
 
-    /// The number of the season the return from the player has to know first.
-    pub(super) fn season_to_land_on(&self) -> Option<i64> {
+    /// The season the return from the player has to know first.
+    pub(super) fn season_to_land_on(&self) -> Option<&Season> {
         let player_return = self.player_return.as_ref()?;
         match self.seasons.landing(&player_return.played) {
-            Landing::Needs(season) => Some(self.seasons.rows()[season].season.number),
+            Landing::Needs(season) => Some(&self.seasons.rows()[season].season),
             _ => None,
         }
     }

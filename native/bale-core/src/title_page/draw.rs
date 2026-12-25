@@ -10,9 +10,11 @@ use super::picks::Said;
 use super::seasons::Rail;
 use crate::artwork_settings::EpisodeImages;
 use crate::catalog::artwork::WideArtRules;
+use crate::catalog::hero::HeroEpisode;
 use crate::catalog::title_json::{
     CollectionsSection, DrawOptions, EpisodesSection, SectionKind, Sections, TitleJson, Top,
 };
+use crate::catalog::wire::Date;
 use crate::layout_tokens::{LayoutPlatform, compute};
 
 /// The episodes the rail shows at once.
@@ -24,6 +26,10 @@ static SLOTS: LazyLock<usize> = LazyLock::new(|| {
 /// Where the rail puts the episode a page opens with.
 pub fn middle_slot() -> usize {
     (*SLOTS - 1) / 2
+}
+
+pub fn last_slot() -> usize {
+    *SLOTS - 1
 }
 
 /// While the settings can't be read.
@@ -48,8 +54,9 @@ impl TitlePage {
         options: &DrawOptions,
         read: impl FnOnce(&TitleJson) -> T,
     ) -> Option<T> {
+        self.seasons.look_on(options.today);
         let said = self.said()?;
-        let top = self.top(&said)?;
+        let top = self.top(&said, options.today)?;
         let mut drawing = match what {
             Extent::All => TitleJson::all(top, self.sections(), options),
             Extent::Top => TitleJson::top(top),
@@ -73,15 +80,18 @@ impl TitlePage {
         }
     }
 
-    pub(super) fn top<'a>(&'a self, said: &'a Said) -> Option<Top<'a>> {
+    pub(super) fn top<'a>(&'a self, said: &'a Said, today: Date) -> Option<Top<'a>> {
         let title = self.title()?;
         let own = self.own.as_ref().and_then(|own| own.title.get());
+        let gap = self.hero_gap().map(|gap| HeroEpisode::Gap(gap, today));
+        let episode = self.hero_episode().map(|episode| HeroEpisode::Here {
+            episode,
+            scores: own.map_or(&[], |own| &own.ratings),
+        });
         Some(Top {
             title,
             play: self.play_episode(),
-            episode_scores: self
-                .hero_episode()
-                .map(|_| own.map_or(&[][..], |own| &own.ratings)),
+            hero_episode: gap.or(episode),
             details: &said.details,
             is_same_clock: said.is_same_clock,
             alert: &self.alert,
@@ -119,6 +129,7 @@ impl TitlePage {
             seasons: seasons.iter().map(|row| &row.season).collect(),
             selected: self.seasons.shown().unwrap_or(0),
             run: cards,
+            today: self.seasons.today(),
             art: self.art.get().unwrap_or(&USUAL_ART),
             skeletons: placeholders,
             loading,

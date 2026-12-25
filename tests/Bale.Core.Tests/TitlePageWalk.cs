@@ -507,7 +507,7 @@ internal sealed class TitlePageWalk : IDisposable
     /// <summary>What the hero and the buttons say; null without a title.</summary>
     private Shown? Top()
     {
-        using var drawing = _page.DrawTop(new(Preferences: null, PosterWidth: 200, RasterScale: 1));
+        using var drawing = _page.DrawTop(new(Preferences: null, PosterWidth: 200, RasterScale: 1, new DateOnly(2026, 12, 25)));
         using var json = JsonDocument.Parse(Encoding.UTF8.GetString(drawing.Span));
         if (json.RootElement.ValueKind == JsonValueKind.Null) return null;
         var hero = json.RootElement.GetProperty("hero");

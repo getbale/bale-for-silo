@@ -22,12 +22,15 @@ public sealed partial class DetailFeed
             json.WriteBoolean("native", true);
         }).ConfigureAwait(false)).Page!;
 
-    internal async Task<BaleCorePage> EpisodesPageAsync(string seriesId, long season, string? library, CancellationToken cancellationToken) =>
+    /// <param name="seasonId">The season's own id, by which the server lists its upcoming and missing episodes; null without them.</param>
+    internal async Task<BaleCorePage> EpisodesPageAsync(string seriesId, long season, string? seasonId, string? library,
+        CancellationToken cancellationToken) =>
         (await PageAsync("title.episodes", cancellationToken, json =>
         {
             json.WriteString("series_id", seriesId);
             json.WriteString("library_id", library);
             json.WriteNumber("season", season);
+            json.WriteString("season_id", seasonId);
             json.WriteBoolean("native", true);
         }).ConfigureAwait(false)).Page!;
 

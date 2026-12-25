@@ -13,6 +13,7 @@ use super::other_titles::OtherTitles;
 use super::part::Part;
 use crate::catalog::address::Address;
 use crate::catalog::card::Card;
+use crate::catalog::episode_gaps::RailCard;
 use crate::catalog::episodes::Episode;
 use crate::catalog::synopsis_reader::reader_content;
 use crate::catalog::title::credits::CastMember;
@@ -53,6 +54,8 @@ struct CardName {
 #[serde(rename_all = "snake_case")]
 enum CardFacts<'a> {
     Episode(&'a Episode),
+    /// The missing episodes that have one card together, by its id.
+    MissingRun(String),
     Person(&'a CastMember),
     Trailer(&'a Trailer),
     /// In the collections row it may be a collection, which opens in a library of this type.
@@ -174,8 +177,14 @@ impl TitlePage {
         match row {
             SectionKind::Episodes => {
                 let mut episodes = self.seasons.episodes();
-                let (_, episode) = episodes.find(|(_, episode)| episode.content_id == *item)?;
-                Some(CardFacts::Episode(episode))
+                let episode = episodes.find(|(_, episode)| episode.content_id == *item);
+                if let Some((_, episode)) = episode {
+                    return Some(CardFacts::Episode(episode));
+                }
+                // Nothing opens an episode that isn't here.
+                let (_, card) = self.seasons.gap_card(item)?;
+                let is_run = matches!(card, RailCard::Run(_));
+                is_run.then(|| CardFacts::MissingRun(card.id()))
             }
             SectionKind::Cast => {
                 let mut cast = title.cast.iter().enumerate();
@@ -234,7 +243,8 @@ impl TitlePage {
         let stills = self
             .seasons
             .episodes()
-            .map(|(_, episode)| &episode.still_url);
+            .map(|(_, episode)| &episode.still_url)
+            .chain(self.seasons.gaps().map(|gap| &gap.still_url));
         let posters = self.other_titles().map(|card| &card.image);
         let all = of_title.chain(stills).chain(posters);
         let addresses = all.filter_map(Option::as_ref);

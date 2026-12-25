@@ -75,6 +75,11 @@ public sealed class TitlePageWiringTests
             "if (opened && way == SimilarTitle.TakesThePlace) frame.BackStack.RemoveAt(frame.BackStack.Count - 1);");
     }
 
+    /// <summary>PM-Series-11. Select on a single one does nothing: its card has nothing in it.</summary>
+    [Fact]
+    public void ARunOfMissingEpisodesUnfoldsInsteadOfPlaying() => InOrder(Read("RustDetailPage.Open.cs"), "private void OpenCard(",
+        "case { MissingRun: { } run }:", "page.Tell(new TitlePageEvent.Unfold(run));");
+
     /// <summary>A title opens, and is read ahead, in the library its list is of; so do its seasons, its series and what plays next.</summary>
     [Fact]
     public void ATitleOpensInTheLibraryOfItsList()

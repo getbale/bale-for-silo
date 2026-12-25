@@ -33,7 +33,7 @@ internal sealed class TitleWalkServer : IDisposable
         _client = GridFeedTests.SignedIn(_server);
         var feed = _client.Detail;
         Seasons = Now(feed.SeasonsPageAsync(Series, null, CancellationToken.None));
-        _episodes = [Now(feed.EpisodesPageAsync(Series, 1, null, CancellationToken.None)), Now(feed.EpisodesPageAsync(Series, 2, null, CancellationToken.None))];
+        _episodes = [.. new long[] { 1, 2 }.Select(season => Now(feed.EpisodesPageAsync(Series, season, null, null, CancellationToken.None)))];
     }
 
     public BaleCorePage Seasons { get; }

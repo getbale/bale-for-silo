@@ -107,6 +107,8 @@ fn reads(arguments: &StateArguments) -> Vec<Read> {
             Read::Episodes(EpisodesArguments {
                 series_id: series.clone(),
                 season,
+                // The page keeps those it has.
+                season_id: None,
                 library_id: library_id(),
                 native: true,
             })

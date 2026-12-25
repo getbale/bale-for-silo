@@ -9,8 +9,8 @@ use serde::{Deserialize, Serialize};
 use super::badges::{BadgeStyle, Badges};
 use super::hero::{Hero, HeroEpisode};
 use super::play_episode::PlayEpisode;
-use super::ratings::DisplayRating;
 use super::title::Title;
+use super::wire::Date;
 use crate::card_overlay::CardOverlayPreferencesData;
 
 pub use actions::Action;
@@ -27,6 +27,8 @@ pub struct DrawOptions {
     preferences: Option<CardOverlayPreferencesData>,
     poster_width: f64,
     raster_scale: f64,
+    /// The viewer's date.
+    pub today: Date,
 }
 
 /// What the hero and the buttons show.
@@ -35,8 +37,8 @@ pub struct Top<'a> {
     pub title: &'a Title,
     /// What Play plays on a title that plays episodes; None while that isn't known.
     pub play: Option<PlayEpisode<'a>>,
-    /// The hero shows that episode, with these scores of its own title.
-    pub episode_scores: Option<&'a [DisplayRating]>,
+    /// The episode the hero shows; None: the title itself.
+    pub hero_episode: Option<HeroEpisode<'a>>,
     /// The file and the tracks that would play, as the details line says them after the credit.
     pub details: &'a str,
     /// False when another edition or part is chosen than the saved position's, whose clock says nothing about that one.
@@ -69,16 +71,14 @@ impl<'a> TitleJson<'a> {
         let Top {
             title,
             play,
-            episode_scores,
+            hero_episode,
             details,
             is_same_clock,
             alert,
         } = top;
-        let episode = play.zip(episode_scores);
-        let episode = episode.map(|(episode, scores)| HeroEpisode { episode, scores });
         Self {
             badge_style: None,
-            hero: Hero::of_title(title, episode, details, alert),
+            hero: Hero::of_title(title, hero_episode, details, alert),
             actions: actions(title, play, is_same_clock),
             sections: Vec::new(),
             focus: None,

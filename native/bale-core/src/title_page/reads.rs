@@ -124,16 +124,17 @@ impl TitlePage {
             }));
             let is_art_wanted = self.art.is_missing() || self.is_art_due;
             reads.extend(is_art_wanted.then_some(Read::Art));
-            let episodes = |season: i64| Read::Episodes {
+            let episodes = |season: &Season| Read::Episodes {
                 id: series.to_owned(),
-                season,
+                season: season.number,
+                season_id: season.content_id.clone(),
             };
             let to_land_on = self.season_to_land_on();
             let is_read = |season: &Season| {
-                let number = season.number;
-                to_land_on == Some(number) || self.reads.is_under_way(&episodes(number))
+                to_land_on.is_some_and(|other| other.number == season.number)
+                    || self.reads.is_under_way(&episodes(season))
             };
-            let next = self.seasons.next_read(is_read).map(|season| season.number);
+            let next = self.seasons.next_read(is_read);
             reads.extend(to_land_on.into_iter().chain(next).map(episodes));
         }
         if self.outdated.is_some() && !self.reads.has_state() {

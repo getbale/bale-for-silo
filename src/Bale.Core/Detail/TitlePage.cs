@@ -289,7 +289,8 @@ public sealed class TitlePage : IDisposable
     {
         if (_view is not { } view) return;
         var look = view.Look();
-        var options = new TitlePageDrawOptions(look.Overlays?.Native, look.Tokens.Poster.Width, look.RasterScale);
+        var options = new TitlePageDrawOptions(look.Overlays?.Native, look.Tokens.Poster.Width, look.RasterScale,
+            DateOnly.FromDateTime(DateTime.Now));
         using var drawing = all ? _page.Draw(options) : _page.DrawTop(options);
         // Nothing is drawn before the page has its title.
         if (drawing.Span.SequenceEqual("null"u8)) return;
@@ -318,7 +319,7 @@ public sealed class TitlePage : IDisposable
                     TakeAnswer(part, await _feed.SeasonsPageAsync(id, _library, token));
                     break;
                 case "episodes":
-                    TakeAnswer(part, await _feed.EpisodesPageAsync(id, part.Season!.Value, _library, token));
+                    TakeAnswer(part, await _feed.EpisodesPageAsync(id, part.Season!.Value, part.SeasonId, _library, token));
                     break;
                 case "similar":
                     TakeAnswer(part, await _feed.SimilarPageAsync(id, token));

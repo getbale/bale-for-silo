@@ -22,13 +22,14 @@ use std::sync::Arc;
 
 use crate::catalog::artwork::WideArtRules;
 use crate::catalog::edits;
+use crate::catalog::episode_gaps::{EpisodeGap, RailCard};
 use crate::catalog::episodes::{playing, suggested};
 use crate::catalog::play_episode::PlayEpisode;
 use crate::catalog::title::Title;
 use crate::catalog::title_json::SectionKind;
 use crate::catalog::{Page, argument};
 
-use draw::middle_slot;
+use draw::{last_slot, middle_slot};
 use events::{Event, Extent, Loading, Step};
 use focus::{CardSpot, Focus, Spot};
 use other_titles::{Collections, OtherTitles};
@@ -134,6 +135,7 @@ impl TitlePage {
                 let is_wanted_again = self.seasons.press_on(side);
                 self.show_if(is_wanted_again);
             }
+            Event::Unfold { item } => self.unfold(&item),
             Event::Info => self.show_series_info(),
             Event::Toggle { flag } => self.toggle(flag, &mut steps),
             Event::ToggleSeason => self.toggle_season(&mut steps),
@@ -223,6 +225,17 @@ impl TitlePage {
         self.play_episode().filter(|_| self.episode_in_hero)
     }
 
+    /// The upcoming or missing episode with focus, which the hero shows meanwhile (PM-Series-11).
+    fn hero_gap(&self) -> Option<&EpisodeGap> {
+        let (_, card) = self
+            .seasons
+            .gap_card(self.focus.card_in(SectionKind::Episodes)?)?;
+        match card {
+            RailCard::Gap(gap) => Some(gap),
+            RailCard::Episode(_) | RailCard::Run(_) => None,
+        }
+    }
+
     fn show(&mut self, what: Extent) {
         self.redraw = self.redraw.max(Some(what));
     }
@@ -239,14 +252,19 @@ impl TitlePage {
             Some(Spot::Card(card)) => self.focus.remember(card),
             _ => {}
         }
+        let gap = |page: &Self| page.hero_gap().map(|gap| gap.content_id.clone());
+        let before = gap(self);
         self.focus.moved(to);
+        if gap(self) != before {
+            self.show(Extent::Top);
+        }
     }
 
     /// An episode with focus is the remembered one, its season is the shown one, and the hero shows it (PM-Series-4 and 10).
     /// Only the top is drawn: focus is moving along the rail.
     fn enter_episode(&mut self, card: &CardSpot) {
         let Some((season, _)) = self.seasons.playing(&card.item) else {
-            return;
+            return self.enter_gap(card);
         };
         let remembered = self.focus.remembered(card.row);
         if remembered != Some(&card.item) || !self.episode_in_hero {
@@ -257,6 +275,29 @@ impl TitlePage {
         self.focus.remember(card);
         let is_new = self.seasons.enter(season);
         self.show_if(is_new);
+    }
+
+    /// Play keeps its episode; the tabs and the rail go with focus as they do for any card.
+    fn enter_gap(&mut self, card: &CardSpot) {
+        let Some((season, _)) = self.seasons.gap_card(&card.item) else {
+            return;
+        };
+        if !self.episode_in_hero {
+            self.show(Extent::Top);
+        }
+        self.episode_in_hero = true;
+        self.episode_chosen();
+        self.focus.step_aside(card);
+        let is_new = self.seasons.enter(season);
+        self.show_if(is_new);
+    }
+
+    /// The missing episodes of a run get a card each, the first where the run was.
+    fn unfold(&mut self, run: &str) {
+        if let Some(first) = self.seasons.unfold(run) {
+            self.focus.replace_aside(SectionKind::Episodes, &first);
+            self.show(Extent::All);
+        }
     }
 
     fn pick_season(&mut self, number: i64, chosen: bool) {
@@ -320,8 +361,10 @@ impl TitlePage {
         };
         let id = episode.map(|at| episodes[at].content_id.clone());
         match id {
+            // The rail shows the season from its start, missing episodes included.
             Some(id) if start == Start::First => {
-                self.focus.rest(SectionKind::Episodes, &id, 0);
+                let slot = self.seasons.gaps_before_first(season).min(last_slot());
+                self.focus.rest(SectionKind::Episodes, &id, slot);
             }
             Some(id) => self.focus.rest(SectionKind::Episodes, &id, middle_slot()),
             None => {}

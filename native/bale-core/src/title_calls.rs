@@ -11,7 +11,7 @@ use crate::api::{Api, ApiError, encoded};
 use crate::catalog::title::Title;
 use crate::page_calls::Query;
 
-pub use episodes::{EpisodesArguments, SeasonsArguments, episodes, seasons};
+pub use episodes::{EpisodesArguments, SeasonsArguments, episodes, season_episodes, seasons};
 pub use rows::{collections, similar};
 pub use state::{StateFacts, state};
 pub use writes::{choose_track, is_favorite, set_flag};

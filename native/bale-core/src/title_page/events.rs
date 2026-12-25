@@ -52,6 +52,10 @@ pub enum Event {
     Edge {
         side: Side,
     },
+    /// Select on a card that stands for several missing episodes: they get a card each.
+    Unfold {
+        item: String,
+    },
     /// "Show Series Info".
     Info,
     /// A button or a "…" row of the title's.
@@ -200,6 +204,8 @@ pub enum Read {
     Episodes {
         id: String,
         season: i64,
+        /// The season's own id; empty when the server gave none.
+        season_id: String,
     },
     Similar {
         id: String,

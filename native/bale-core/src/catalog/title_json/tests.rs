@@ -9,6 +9,7 @@ use crate::artwork_settings::EpisodeImages;
 use crate::catalog::address::Resolver;
 use crate::catalog::artwork::WideArtRules;
 use crate::catalog::card::Card;
+use crate::catalog::episode_gaps::RailCard;
 use crate::catalog::episodes::{Episode, Season, episodes, seasons};
 use crate::catalog::synopsis_reader::reader_content;
 use crate::catalog::wire;
@@ -23,14 +24,15 @@ fn title(answer: Value) -> Title {
 }
 
 fn options() -> DrawOptions {
-    serde_json::from_value(json!({ "poster_width": 130, "raster_scale": 2 })).unwrap()
+    serde_json::from_value(json!({ "poster_width": 130, "raster_scale": 2, "today": "2026-12-25" }))
+        .unwrap()
 }
 
 fn top(title: &Title) -> Top<'_> {
     Top {
         title,
         play: None,
-        episode_scores: None,
+        hero_episode: None,
         details: "English 5.1 · 4K",
         is_same_clock: true,
         alert: "",
@@ -163,11 +165,11 @@ fn the_hero_shows_an_episode_with_the_scores_of_its_own_title_only() {
         "cast": [{ "name": "Ann" }] }),
     );
     let rows = episode_rows(json!([{ "title": "Pilot", "overview": "It starts.", "runtime": 50 }]));
-    let hero = |episode_scores| {
-        let play = Some(PlayEpisode::Row(&rows[0]));
+    let episode = PlayEpisode::Row(&rows[0]);
+    let hero = |hero_episode| {
         let shown = Top {
-            play,
-            episode_scores,
+            play: Some(episode),
+            hero_episode,
             ..top(&series)
         };
         json_of(&TitleJson::top(shown))["hero"].take()
@@ -183,7 +185,10 @@ fn the_hero_shows_an_episode_with_the_scores_of_its_own_title_only() {
     assert_eq!(shown["credit"], json!("Starring Ann"));
     assert!(shown.get("alert").is_none());
 
-    let shown = hero(Some(&[]));
+    let shown = hero(Some(HeroEpisode::Here {
+        episode,
+        scores: &[],
+    }));
     assert_eq!(shown["synopsis"], json!("Pilot · It starts."));
     assert_eq!(shown["ratings"], json!([]));
     // The line and the credit stay the series'.
@@ -301,6 +306,7 @@ fn the_episodes_say_whether_they_are_loading_or_there_are_none() {
         seasons,
         selected: 0,
         run: Vec::new(),
+        today: None,
         art: &ART,
         skeletons: (0, 0),
         loading: false,
@@ -324,7 +330,7 @@ fn the_episodes_say_whether_they_are_loading_or_there_are_none() {
 
     let rows = episode_rows(json!([{ "content_id": "e", "episode_number": 1, "title": "Pilot" }]));
     let shown = EpisodesSection {
-        run: vec![(0, &rows[0])],
+        run: vec![(0, RailCard::Episode(&rows[0]))],
         skeletons: (0, 2),
         ..rail(vec![&seasons[0]])
     };

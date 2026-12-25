@@ -9,6 +9,7 @@ mod badges;
 pub mod card;
 pub mod collections;
 pub mod edits;
+pub mod episode_gaps;
 pub mod episodes;
 pub mod grid;
 pub mod grid_json;
@@ -34,6 +35,7 @@ use serde::{Deserialize, Serialize};
 use crate::calendar_calls::Month;
 use crate::request_calls::{RequestDetailPage, RequestsPage};
 use crate::skip_markers::MarkerTimeline;
+use episode_gaps::EpisodeGap;
 use episodes::{Episode, Season};
 use landing::{Landing, Layout};
 use rows::Row;
@@ -47,7 +49,7 @@ pub enum Page {
     /// What only a title's page takes, so these answer no questions: a series' seasons, the episodes of one, and what
     /// is read after a Watched write.
     Seasons(Vec<Season>),
-    Episodes(Vec<Arc<Episode>>),
+    Episodes(SeasonEpisodes),
     TitleState(Box<TitleState>),
     Calendar(Month),
     Requests(RequestsPage),
@@ -60,6 +62,13 @@ pub enum Page {
 #[derive(Deserialize)]
 struct TitleOptions {
     server: String,
+}
+
+/// A season's episodes, and those no file is here for.
+#[derive(Clone, Debug, Default)]
+pub struct SeasonEpisodes {
+    pub episodes: Vec<Arc<Episode>>,
+    pub gaps: Vec<Arc<EpisodeGap>>,
 }
 
 /// What a title's page takes from the server after something on it was marked watched.

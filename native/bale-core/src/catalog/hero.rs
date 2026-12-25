@@ -5,11 +5,13 @@
 use serde::Serialize;
 
 use super::card::Card;
+use super::episode_gaps::EpisodeGap;
 use super::episodes::synopsis;
 use super::metadata::{Metadata, join};
 use super::play_episode::PlayEpisode;
 use super::ratings::{DisplayRating, ScoreBox, score_boxes};
 use super::title::Title;
+use super::wire::Date;
 use crate::dotnet::{is_blank, upper};
 use crate::formatting::version_labels::landing_line;
 
@@ -34,11 +36,16 @@ pub struct Hero<'a> {
     pub alert: &'a str,
 }
 
-/// The episode a series' hero shows in its place, with the scores of the episode's own title: none before that is here.
+/// The episode a series' hero shows in its place.
 #[derive(Clone, Copy)]
-pub struct HeroEpisode<'a> {
-    pub episode: PlayEpisode<'a>,
-    pub scores: &'a [DisplayRating],
+pub enum HeroEpisode<'a> {
+    /// With the scores of its own title: none before that is here.
+    Here {
+        episode: PlayEpisode<'a>,
+        scores: &'a [DisplayRating],
+    },
+    /// One that no file is here for, and the viewer's date.
+    Gap(&'a EpisodeGap, Date),
 }
 
 impl<'a> Hero<'a> {
@@ -93,11 +100,19 @@ impl<'a> Hero<'a> {
             subtitle: tail.map(upper).unwrap_or_default(),
             logo: title.logo_url.as_ref().map(|logo| logo.key()),
             backdrop: title.backdrop_url.as_ref().map(|backdrop| backdrop.key()),
-            // An episode's too: the line is its series'.
-            metadata: Metadata::of_title(title, None).texts(),
-            ratings: score_boxes(episode.map_or(&title.ratings, |shown| shown.scores)),
+            metadata: match episode {
+                Some(HeroEpisode::Gap(gap, today)) => vec![gap.facts(today)],
+                // An episode's too: the line is its series'.
+                _ => Metadata::of_title(title, None).texts(),
+            },
+            ratings: score_boxes(match episode {
+                Some(HeroEpisode::Here { scores, .. }) => scores,
+                Some(HeroEpisode::Gap(..)) => &[],
+                None => &title.ratings,
+            }),
             synopsis: match episode {
-                Some(shown) => shown.episode.synopsis(),
+                Some(HeroEpisode::Here { episode, .. }) => episode.synopsis(),
+                Some(HeroEpisode::Gap(gap, _)) => gap.synopsis(),
                 None if title.kind == "episode" => synopsis(title.subtitle.as_deref(), overview),
                 None => overview.unwrap_or_default().to_owned(),
             },

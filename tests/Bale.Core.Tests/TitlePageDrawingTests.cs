@@ -35,6 +35,7 @@ public sealed class TitlePageDrawingTests
                 ["catalog", "search", "capabilities"] => TitleFeedTests.Capable,
                 ["user", "libraries"] => answers.Libraries(),
                 ["recommendations", "similar", _] => answers.Similar(),
+                ["catalog", "items", _, "unavailable-episodes"] => """{"items": []}""",
                 ["catalog", "items", _, "collections"] => Collections(answers.ItemCollections()),
                 ["catalog", "items", var id] => Title(answers.Title(), id),
                 ["catalog", "series", _, "seasons"] => EachWith(answers.Seasons(), "season_number", Numbers(answers.Pick(0, 1))),
@@ -167,7 +168,7 @@ public sealed class TitlePageDrawingTests
                     break;
                 case "episodes":
                     Today.EpisodesCame(part.Season!.Value, await TitleLoaderReference.Of(client).EpisodesAsync(id, part.Season.Value));
-                    using (var episodes = await feed.EpisodesPageAsync(id, part.Season.Value, null, none)) Tell(answer, episodes);
+                    using (var episodes = await feed.EpisodesPageAsync(id, part.Season.Value, part.SeasonId, null, none)) Tell(answer, episodes);
                     break;
                 case "similar":
                     Today.Similar = await TitleLoaderReference.Of(client).SimilarAsync(id);
@@ -282,7 +283,7 @@ public sealed class TitlePageDrawingTests
 
         private string Drawing(CardOverlayPreferencesDto? overlays, double raster, bool all)
         {
-            var options = new TitlePageDrawOptions(overlays, LayoutTokens.Xbox.Poster.Width, raster);
+            var options = new TitlePageDrawOptions(overlays, LayoutTokens.Xbox.Poster.Width, raster, new DateOnly(2026, 12, 25));
             using var drawing = all ? _page.Draw(options) : _page.DrawTop(options);
             return System.Text.Encoding.UTF8.GetString(drawing.Span);
         }

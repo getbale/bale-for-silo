@@ -52,7 +52,7 @@ internal sealed class FilmPage : IDisposable
     /// <summary>The line that names the tracks and the quality.</summary>
     public string Details()
     {
-        using var drawing = _page.DrawTop(new(Preferences: null, PosterWidth: 200, RasterScale: 1));
+        using var drawing = _page.DrawTop(new(Preferences: null, PosterWidth: 200, RasterScale: 1, new DateOnly(2026, 12, 25)));
         using var top = JsonDocument.Parse(drawing.Span.ToArray());
         return top.RootElement.GetProperty("hero").TryGetProperty("details", out var line) ? line.GetString()! : string.Empty;
     }

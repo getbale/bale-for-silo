@@ -6,14 +6,18 @@ use std::sync::Arc;
 
 use super::events::Side;
 use super::part::Part;
-use crate::catalog::TitleState;
+use crate::catalog::episode_gaps::{EpisodeGap, GapView, RailCard};
 use crate::catalog::episodes::{Episode, Season, opening_season};
+use crate::catalog::wire::Date;
+use crate::catalog::{SeasonEpisodes, TitleState};
 use crate::rail::seasons::{loaded, wanted};
 
 #[derive(Debug)]
 pub struct SeasonRow {
     pub season: Season,
     pub episodes: Part<Vec<Arc<Episode>>>,
+    /// Those without a file, which came with them. Only the rail knows them.
+    gaps: Vec<Arc<EpisodeGap>>,
     /// Each episode the card menu changed, before its last change.
     before: HashMap<String, Arc<Episode>>,
 }
@@ -56,8 +60,8 @@ struct Visit {
 /// What the rail draws under the tabs.
 #[derive(Default)]
 pub struct Rail<'a> {
-    /// The loaded episodes back to back, each with its season's place.
-    pub cards: Vec<(usize, &'a Episode)>,
+    /// The loaded seasons back to back, each card with its season's place.
+    pub cards: Vec<(usize, RailCard<'a>)>,
     /// Stand-ins before and after the cards, for a season that is still to come.
     pub placeholders: (usize, usize),
     /// The shown season has no episodes, or they can't be read.
@@ -70,6 +74,7 @@ pub struct Seasons {
     /// The shown season last. Before it are those the page goes back to when that one can't be read, down to the last one
     /// that has episodes: Play plays from there.
     trail: Vec<Visit>,
+    gap_view: GapView,
 }
 
 impl Seasons {
@@ -77,6 +82,7 @@ impl Seasons {
         let rows = seasons.into_iter().map(|season| SeasonRow {
             season,
             episodes: Part::Missing,
+            gaps: Vec::new(),
             before: HashMap::new(),
         });
         self.list = Part::Here(rows.collect());
@@ -221,10 +227,11 @@ impl Seasons {
         missing.next().map(|row| &row.season)
     }
 
-    pub fn episodes_came(&mut self, number: i64, episodes: &[Arc<Episode>]) {
+    pub fn episodes_came(&mut self, number: i64, came: &SeasonEpisodes) {
         let rows = self.rows_mut().iter_mut();
         for row in rows.filter(|row| row.season.number == number) {
-            row.put(episodes);
+            row.put(&came.episodes);
+            row.gaps.clone_from(&came.gaps);
         }
     }
 
@@ -345,10 +352,8 @@ impl Seasons {
                 ..Rail::default()
             },
             Part::Here(_) if with_cards => {
-                let run = loaded(&self.counts(), shown).flat_map(|at| {
-                    let episodes = rows[at].episodes.get().into_iter().flatten();
-                    episodes.map(move |episode| (at, &**episode))
-                });
+                let run = loaded(&self.counts(), shown)
+                    .flat_map(|at| self.cards_of(at).into_iter().map(move |card| (at, card)));
                 let to_come = |beside: Option<usize>| {
                     let season = beside.filter(|&at| rows[at].episodes.is_missing());
                     season.map_or(0, |at| stand_ins(at, slots - 1))
@@ -365,6 +370,57 @@ impl Seasons {
                 ..Rail::default()
             },
         }
+    }
+
+    /// What the rail shows of a season. One without episodes of its own shows none at all (PM-Series-9).
+    fn cards_of(&self, at: usize) -> Vec<RailCard<'_>> {
+        let row = &self.rows()[at];
+        match row.episodes.get() {
+            Some(episodes) if !episodes.is_empty() => self.gap_view.cards(episodes, &row.gaps),
+            _ => Vec::new(),
+        }
+    }
+
+    /// The episodes that aren't here, of the loaded seasons.
+    pub fn gaps(&self) -> impl Iterator<Item = &EpisodeGap> {
+        let gaps = self.rows().iter().flat_map(|row| &row.gaps);
+        gaps.map(|gap| &**gap)
+    }
+
+    /// The viewer's date, before a drawing.
+    pub fn look_on(&mut self, today: Date) {
+        self.gap_view.today = Some(today);
+    }
+
+    pub fn today(&self) -> Option<Date> {
+        self.gap_view.today
+    }
+
+    /// A card for episodes that aren't here, with its season's place.
+    pub fn gap_card(&self, id: &str) -> Option<(usize, RailCard<'_>)> {
+        let cards = (0..self.rows().len())
+            .flat_map(|at| self.cards_of(at).into_iter().map(move |card| (at, card)));
+        let mut cards = cards.filter(|(_, card)| !matches!(card, RailCard::Episode(_)));
+        cards.find(|(_, card)| card.id() == id)
+    }
+
+    /// Gives each episode of a run its own card. The id of the first one; None when there is no such run any more.
+    pub fn unfold(&mut self, run: &str) -> Option<String> {
+        let Some((_, RailCard::Run(gaps))) = self.gap_card(run) else {
+            return None;
+        };
+        let ids: Vec<String> = gaps.iter().map(|gap| gap.content_id.clone()).collect();
+        self.gap_view.show_loose(ids.iter().map(String::as_str));
+        ids.into_iter().next()
+    }
+
+    /// How many cards for episodes that aren't here a season starts with.
+    pub fn gaps_before_first(&self, at: usize) -> usize {
+        let cards = self.cards_of(at);
+        let first = cards
+            .iter()
+            .position(|card| matches!(card, RailCard::Episode(_)));
+        first.unwrap_or(0)
     }
 
     /// Whether the rail shows this season's episodes, or stand-ins for them.

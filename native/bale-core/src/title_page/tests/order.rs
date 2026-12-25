@@ -363,7 +363,7 @@ impl Run {
     }
 
     fn act(&mut self) {
-        match self.random.below(23) {
+        match self.random.below(24) {
             0..=3 => self.move_to_card(&[SectionKind::Episodes]),
             4 => self.move_to_card(&[
                 SectionKind::Related,
@@ -403,10 +403,26 @@ impl Run {
             17..=20 => self.pick_a_file_or_track(),
             21 => self.change_what_auto_goes_by(),
             // The badges look different now.
-            _ => {
+            22 => {
                 self.late.draw(Extent::All);
                 self.prompt.draw(Extent::All);
             }
+            _ => self.unfold(),
+        }
+    }
+
+    /// Select on a run of missing episodes.
+    fn unfold(&mut self) {
+        let is_run = |id: &&String| id.starts_with("missing:");
+        let mut runs = self.late.cards(SectionKind::Episodes).iter();
+        let run = runs.rfind(is_run).cloned();
+        let run = run.filter(|id| {
+            let on_both = self.prompt.column_of(SectionKind::Episodes, id);
+            on_both.is_some()
+        });
+        if let Some(run) = run {
+            self.move_to(card(SectionKind::Episodes, &run));
+            self.tell(json!({ "event": "unfold", "item": run }));
         }
     }
 
@@ -531,6 +547,11 @@ impl Run {
         let Some((row, id)) = self.any_card(&rows) else {
             return;
         };
+        // An episode that isn't here has no menu.
+        let is_here = |id: &String| self.late.show.ids().contains(id);
+        if row == SectionKind::Episodes && !is_here(&id) {
+            return;
+        }
         let on = self.random.one_in(2);
         let is_taken = self.will_be_taken();
         let change = (row == SectionKind::Episodes && is_taken)

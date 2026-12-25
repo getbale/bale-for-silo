@@ -200,3 +200,65 @@ fn what_an_older_server_does_not_find_in_the_library_is_read_from_anywhere() {
     assert!(matches!(refused, ApiError::Refused(refusal) if refusal.status == 403));
     assert_eq!(refusing.requests().len(), 1);
 }
+
+mod season_episodes {
+    use super::*;
+
+    const GAPS: &str = "/api/v2/catalog/items/season-1/unavailable-episodes";
+
+    /// The ids of the season's episodes and of those without a file.
+    fn read(server: &TestServer, season_id: &str) -> Result<[Vec<String>; 2], ApiError> {
+        let arguments = json!({ "series_id": "s", "season": 1, "season_id": season_id,
+            "library_id": "3", "native": true });
+        let arguments = serde_json::from_value(arguments).unwrap();
+        let season = season_episodes(api(server, &Stop::default()), &arguments)?;
+        let episodes = season.episodes.iter().map(|one| one.content_id.clone());
+        let gaps = season.gaps.iter().map(|one| one.content_id.clone());
+        Ok([episodes.collect(), gaps.collect()])
+    }
+
+    fn with_gaps(reply: impl Fn() -> Reply + Send + Sync + 'static) -> TestServer {
+        TestServer::start(move |request| match request.path() {
+            GAPS => reply(),
+            _ => answer(request),
+        })
+    }
+
+    #[test]
+    fn come_with_those_that_have_no_file() {
+        let server = with_gaps(|| {
+            ok(
+                json!({ "items": [{ "content_id": "g", "episode_number": 3, "air_date": "2027-01-01" }] }),
+            )
+        });
+        assert_eq!(
+            read(&server, "season-1").unwrap(),
+            [vec!["a", "b"], vec!["g"]]
+        );
+        let targets = server.requests().into_iter().map(|request| request.target);
+        let gaps = targets.into_iter().find(|target| target.starts_with(GAPS));
+        assert_eq!(
+            gaps.unwrap(),
+            format!("{GAPS}?still_width=360&library_id=3")
+        );
+        // Nothing asks for those of a season the server gave no id.
+        let server = TestServer::start(answer);
+        assert_eq!(read(&server, "").unwrap(), [vec!["a", "b"], vec![]]);
+        assert_eq!(server.requests().len(), 1);
+    }
+
+    #[test]
+    fn come_alone_when_the_server_cannot_name_the_others() {
+        for reply in [
+            (|| Reply::status(404)) as fn() -> Reply,
+            || Reply::status(500),
+            || ok(json!("no list")),
+        ] {
+            let read = read(&with_gaps(reply), "season-1").unwrap();
+            assert_eq!(read, [vec!["a", "b"], vec![]]);
+        }
+        // But a rejected login is renewed, whichever read was told.
+        let refused = read(&with_gaps(|| Reply::status(401)), "season-1").unwrap_err();
+        assert!(refused.is_login_rejected());
+    }
+}

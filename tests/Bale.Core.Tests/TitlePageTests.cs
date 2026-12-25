@@ -66,6 +66,31 @@ public sealed partial class TitlePageTests
         Assert.Equal(asked, silo.Asked.Length);
     });
 
+    /// <summary>PM-Series-11, whose rules are tested in title_page/tests/episode_gaps.rs.</summary>
+    [Fact]
+    public void EpisodesThatAreNotHereAreInTheRowAndARunOfThemUnfolds() => PageThread.Run(async () =>
+    {
+        const string Run = "missing:2-3";
+        using var silo = new Silo { HasGaps = true };
+        using var page = silo.Page(library: "7");
+        var view = new View();
+        page.Attach(view);
+        await view.Until(() => view.Cards("episodes").Contains(Run) && view.Cards("episodes").Contains("1-3"));
+        Assert.Null(view.Card("1-3")["gap"]!["missing"]);
+        Assert.True(view.Card(Run)["gap"]!["missing"]!.GetValue<bool>());
+        Assert.Equal(new TitlePageCard(MissingRun: Run), page.Card("episodes", Run));
+
+        page.Tell(new TitlePageEvent.Unfold(Run));
+        Assert.DoesNotContain(Run, view.Cards("episodes"));
+        foreach (var episode in new[] { "2-3", "2-4", "2-5", "2-6" })
+        {
+            Assert.Equal("Missing", view.Card(episode)["gap"]!["heading"]!.GetValue<string>());
+            Assert.Null(page.Card("episodes", episode));
+        }
+        Assert.All(silo.Libraries("/unavailable-episodes"), library => Assert.Equal("7", library));
+        Assert.Empty(silo.Failures);
+    });
+
     [Fact]
     public void ARefusedWriteShowsAtOnceAndIsTakenBack() => PageThread.Run(async () =>
     {
@@ -499,6 +524,9 @@ public sealed partial class TitlePageTests
         /// <summary>The subtitle language every title says is chosen: "en", "de" or "fr" (<see cref="ChosenSubtitles"/>).</summary>
         public string Language { get; set; } = "en";
 
+        /// <summary>The first season has an episode to come, and four of the second are missing.</summary>
+        public bool HasGaps { get; init; }
+
         /// <summary>What the page logged.</summary>
         public string[] Failures => _failures.ToArray();
 
@@ -547,6 +575,8 @@ public sealed partial class TitlePageTests
                 ["catalog", "items", var episode] => Titled(episode, "episode", _watched.ContainsKey(episode), $$"""
                     "title":"Part","series_id":"show","season_number":{{episode[0]}},"versions":[{{Files}}],"user_data":{{Progress(episode)}}
                     """),
+                ["catalog", "items", "s-1", "unavailable-episodes"] when HasGaps => Items([Gap(1, 3, "2999-01-01")]),
+                ["catalog", "items", "s-2", "unavailable-episodes"] when HasGaps => Items(new[] { 3, 4, 5, 6 }.Select(number => Gap(2, number, "2024-10-04"))),
                 ["catalog", "series", Series, "seasons"] => Items(Enumerable.Range(1, 8).Select(season =>
                     $$"""{"content_id":"s-{{season}}","season_number":{{season}},"episode_count":2}""")),
                 ["catalog", "series", Series, "seasons", var season, "episodes"] => Items(new[] { 1, 2 }.Select(number =>
@@ -558,6 +588,9 @@ public sealed partial class TitlePageTests
 
         private string Titled(string id, string type, bool isWatched, string members) =>
             $$"""{"content_id":"{{id}}","type":"{{type}}","effective_subtitle_language":"{{Language}}","user_state":{"played":{{Json(isWatched)}}},{{members}}}""";
+
+        private static string Gap(int season, int number, string airDate) =>
+            $$"""{"content_id":"{{season}}-{{number}}","episode_number":{{number}},"title":"Part {{number}}","air_date":"{{airDate}}"}""";
 
         /// <summary>Half of it was played, unless all was.</summary>
         private string Progress(string episode) => _watched.ContainsKey(episode) ? """{"played":true,"position_seconds":0,"duration_seconds":1200}"""

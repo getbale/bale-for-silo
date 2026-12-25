@@ -1,14 +1,11 @@
 //! The Person page's header and the media types it offers (in C#: `PeopleReference`, `PersonProfile`;
 //! TvPersonDetailViewModel.kt, PersonHeader in TvPersonDetailScreen.kt).
 
-use std::borrow::Cow;
-
-use serde::de::{Deserializer, Error};
 use serde::{Deserialize, Serialize};
 
 use crate::api::{Api, ApiError, encoded};
 use crate::catalog::address::Resolver;
-use crate::catalog::wire::{CatalogPage, Date, Person, UserLibraries, Wire};
+use crate::catalog::wire::{CatalogPage, Date, Person, UserLibraries};
 use crate::connection_settings::MONTHS;
 use crate::dotnet::{is_letter_or_digit, lower, non_empty, starts_with_ignore_case};
 use crate::page_calls::{Query, at_once, ends_call, read_answer};
@@ -16,13 +13,7 @@ use crate::page_calls::{Query, at_once, ends_call, read_answer};
 #[derive(Deserialize)]
 pub struct ProfileArguments {
     person_id: String,
-    #[serde(deserialize_with = "date")]
     today: Date,
-}
-
-fn date<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Date, D::Error> {
-    let text = Cow::deserialize(deserializer)?;
-    Date::text(text).ok_or_else(|| D::Error::custom("not a date"))
 }
 
 #[derive(Serialize)]

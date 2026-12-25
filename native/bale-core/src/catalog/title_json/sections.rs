@@ -6,13 +6,16 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
+use crate::artwork_settings::EpisodeImages;
 use crate::catalog::artwork::WideArtRules;
 use crate::catalog::badges::Badge;
 use crate::catalog::card::Card;
+use crate::catalog::episode_gaps::{EpisodeGap, GapWords, RailCard, run_words};
 use crate::catalog::episodes::{Episode, RailArt, Season, Tab};
 use crate::catalog::grid_json::Face;
 use crate::catalog::title::Title;
 use crate::catalog::title::credits::{CastMember, DetailFact};
+use crate::catalog::wire::Date;
 
 /// The card that opens the whole collection (TvCollectionsExploreAllReturnKey): no content id has a NUL.
 pub const EXPLORE_COLLECTION_KEY: &str = "\0collections-explore-all";
@@ -100,6 +103,29 @@ struct SectionCard<'a> {
     /// An episode's art when it has no picture.
     #[serde(skip_serializing_if = "Option::is_none")]
     title_art: Option<TitleArt<'a>>,
+    /// A card for episodes that aren't here.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    gap: Option<GapFace<'a>>,
+}
+
+/// What a card for an upcoming episode, or for missing ones, shows in the place of a picture and says to Narrator. Its
+/// caption is the face's.
+#[derive(Serialize)]
+struct GapFace<'a> {
+    heading: String,
+    date: String,
+    spoken: String,
+    /// An episode's own still, else its series' art.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    still: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    background: Option<&'a str>,
+    /// It has aired: its picture is gray.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    missing: bool,
+    /// Select does something: the card stands for several.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    opens: bool,
 }
 
 #[derive(Serialize)]
@@ -130,7 +156,9 @@ pub struct EpisodesSection<'a> {
     pub seasons: Vec<&'a Season>,
     pub selected: usize,
     /// Each with its season's tab.
-    pub run: Vec<(usize, &'a Episode)>,
+    pub run: Vec<(usize, RailCard<'a>)>,
+    /// The viewer's date; the cards for episodes that aren't here go by it.
+    pub today: Option<Date>,
     pub art: &'a WideArtRules,
     /// Placeholders before and after the cards.
     pub skeletons: (usize, usize),
@@ -246,10 +274,39 @@ impl<'a> Section<'a> {
     }
 
     fn episodes(rail: EpisodesSection<'a>, series: &'a Title) -> Self {
-        let cards = rail
-            .run
-            .iter()
-            .map(|&(tab, episode)| SectionCard::episode(episode, tab, series, rail.art));
+        let cards = rail.run.iter().filter_map(|(tab, card)| {
+            let card = match card {
+                RailCard::Episode(episode) => SectionCard::episode(episode, series, rail.art),
+                RailCard::Gap(gap) => {
+                    let today = rail.today?;
+                    let is_missing = !gap.is_upcoming(today);
+                    SectionCard::gap(
+                        card.id(),
+                        gap,
+                        gap.words(today),
+                        is_missing,
+                        series,
+                        rail.art,
+                    )
+                }
+                RailCard::Run(gaps) => {
+                    let mut face = SectionCard::gap(
+                        card.id(),
+                        gaps[0],
+                        run_words(gaps),
+                        true,
+                        series,
+                        rail.art,
+                    );
+                    face.gap.as_mut()?.opens = true;
+                    face
+                }
+            };
+            Some(SectionCard {
+                season: Some(*tab),
+                ..card
+            })
+        });
         let tabs = rail.seasons.iter().map(|season| SeasonTab {
             tab: &season.tab,
             number: season.number,
@@ -312,6 +369,7 @@ impl<'a> From<Face<'a>> for SectionCard<'a> {
             season: None,
             explore: false,
             title_art: None,
+            gap: None,
         }
     }
 }
@@ -324,12 +382,7 @@ impl<'a> SectionCard<'a> {
         }
     }
 
-    fn episode(
-        episode: &'a Episode,
-        tab: usize,
-        series: &'a Title,
-        rules: &'a WideArtRules,
-    ) -> Self {
+    fn episode(episode: &'a Episode, series: &'a Title, rules: &'a WideArtRules) -> Self {
         let (picture, title_art) = match episode.rail_art(series, rules) {
             RailArt::Picture(still) => (Some(still.key()), None),
             RailArt::TitleArt { logo, background } => {
@@ -343,9 +396,36 @@ impl<'a> SectionCard<'a> {
         face.progress = episode.progress;
         face.watched = episode.played;
         Self {
-            season: Some(tab),
             title_art,
             ..Self::from(face)
+        }
+    }
+
+    /// The still would tell what happens in it, as any unwatched episode's.
+    fn gap(
+        id: String,
+        gap: &'a EpisodeGap,
+        words: GapWords,
+        is_missing: bool,
+        series: &'a Title,
+        rules: &'a WideArtRules,
+    ) -> Self {
+        let is_hidden = rules.episode_images == EpisodeImages::HideUnwatched;
+        let still = gap.still_url.as_ref().filter(|_| !is_hidden);
+        let wide = series.episode_rail_backdrop_url.as_ref();
+        let background = wide.or(series.series_poster_url.as_ref());
+        let background = background.filter(|_| still.is_none());
+        Self {
+            gap: Some(GapFace {
+                heading: words.heading,
+                date: words.date,
+                spoken: words.spoken,
+                still: still.map(|still| still.key()),
+                background: background.map(|art| art.key()),
+                missing: is_missing,
+                opens: false,
+            }),
+            ..Self::from(Face::plain(id, words.caption, None))
         }
     }
 }

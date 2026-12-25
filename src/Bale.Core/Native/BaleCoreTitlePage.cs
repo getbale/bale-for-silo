@@ -179,6 +179,7 @@ internal sealed unsafe class BaleCoreTitlePage : SafeHandleZeroOrMinusOneIsInval
 [JsonDerivedType(typeof(Rested), "rested")]
 [JsonDerivedType(typeof(Chosen), "chosen")]
 [JsonDerivedType(typeof(Edge), "edge")]
+[JsonDerivedType(typeof(Unfold), "unfold")]
 [JsonDerivedType(typeof(Info), "info")]
 [JsonDerivedType(typeof(Toggle), "toggle")]
 [JsonDerivedType(typeof(ToggleSeason), "toggle_season")]
@@ -231,6 +232,10 @@ public abstract record TitlePageEvent
     /// <summary>A press at an end of the loaded episodes.</summary>
     /// <param name="Side">"left" or "right".</param>
     public sealed record Edge(string Side) : TitlePageEvent;
+
+    /// <summary>Select on a card that stands for several missing episodes: show each of them.</summary>
+    /// <param name="Item"><see cref="TitlePageCard.MissingRun"/>.</param>
+    public sealed record Unfold(string Item) : TitlePageEvent;
 
     /// <summary>"Show Series Info".</summary>
     public sealed record Info : TitlePageEvent;
@@ -289,7 +294,7 @@ internal abstract record TitlePageStep
     /// <summary>A part of the page to read. Its answer goes back with <paramref name="Ask"/>.</summary>
     /// <param name="What">Which one; the members it has none of are null.</param>
     internal sealed record Read(uint Ask, string What, string? Id = null, long? Season = null, string? Type = null,
-        string? Series = null, string? Playing = null, long[]? Seasons = null) : TitlePageStep;
+        string? Series = null, string? Playing = null, long[]? Seasons = null, string? SeasonId = null) : TitlePageStep;
 
     internal sealed record Write(uint Ask, string Id, string Flag, bool On) : TitlePageStep;
 
@@ -305,7 +310,8 @@ internal abstract record TitlePageStep
 }
 
 /// <param name="Preferences">Null: no badges.</param>
-internal sealed record TitlePageDrawOptions(CardOverlayPreferencesDto? Preferences, double PosterWidth, double RasterScale);
+/// <param name="Today">The viewer's own date, by which an episode that isn't here is upcoming or missing.</param>
+internal sealed record TitlePageDrawOptions(CardOverlayPreferencesDto? Preferences, double PosterWidth, double RasterScale, DateOnly Today);
 
 internal sealed record TitlePageCardName(string Row, string Item);
 
@@ -330,8 +336,9 @@ public sealed record TitlePagePlay(string Id, long? EpisodeNumberEnd);
 /// <summary>What opening a card and its menu need: by its row an episode, a person, a trailer or another title.</summary>
 /// <param name="Card">In the collections row it may be a collection.</param>
 /// <param name="LibraryType">The type of the library that collection opens in, when the server says it.</param>
+/// <param name="MissingRun">Several missing episodes, for <see cref="TitlePageEvent.Unfold"/>. One of them is no card: null.</param>
 public sealed record TitlePageCard(EpisodeCard? Episode = null, CastMember? Person = null, TrailerCard? Trailer = null,
-    PageCard? Card = null, string? LibraryType = null);
+    PageCard? Card = null, string? LibraryType = null, string? MissingRun = null);
 
 /// <summary>"…": the selectors that can open, then the rows of what the page itself does.</summary>
 /// <param name="DividerBefore">The first row below the divider: how many selectors there are.</param>

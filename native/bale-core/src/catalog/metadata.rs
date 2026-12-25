@@ -139,6 +139,17 @@ pub fn long_date(date: Date) -> String {
     written_date(month(date), date)
 }
 
+/// "Fri, Jan 1"; with its year when that day is a year away or more.
+pub fn short_day(date: Date, today: Date) -> String {
+    const DAYS: [&str; 7] = ["Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"];
+    // 1970 began on a Thursday.
+    let weekday = DAYS[date.days().rem_euclid(7) as usize];
+    let day = short_date(date);
+    let is_far = date.days() - today.days() >= 365;
+    let without_year = day.split_once(", ").filter(|_| !is_far);
+    format!("{weekday}, {}", without_year.map_or(&*day, |(day, _)| day))
+}
+
 fn month(date: Date) -> &'static str {
     MONTHS[usize::from(date.month) - 1]
 }

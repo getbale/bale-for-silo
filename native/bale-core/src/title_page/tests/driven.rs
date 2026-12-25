@@ -6,11 +6,12 @@ use std::sync::Arc;
 use serde_json::{Value, json};
 
 use crate::catalog::address::Resolver;
+use crate::catalog::episode_gaps::{EpisodeGap, episode_gaps};
 use crate::catalog::episodes::{Episode, Season, episodes, seasons};
 use crate::catalog::rows::{Row, posters};
 use crate::catalog::title::Title;
-use crate::catalog::title_json::TitleJson;
-use crate::catalog::{Page, TitleState, wire};
+use crate::catalog::title_json::{DrawOptions, TitleJson};
+use crate::catalog::{Page, SeasonEpisodes, TitleState, wire};
 use crate::title_page::TitlePage;
 
 /// What the server answers, by the name of the read ([`name_of`]). A read without an answer fails.
@@ -91,7 +92,13 @@ impl Server {
         let page = match read["what"].as_str().unwrap() {
             "title" | "episode" | "tracks" => Page::Title(self.title(id())?),
             "seasons" => Page::Seasons(self.seasons()?),
-            "episodes" => Page::Episodes(self.episodes(read["season"].as_i64().unwrap())?),
+            "episodes" => {
+                let season = read["season"].as_i64().unwrap();
+                Page::Episodes(SeasonEpisodes {
+                    episodes: self.episodes(season)?,
+                    gaps: self.gaps(season),
+                })
+            }
             "similar" => row_of(self.0.get("similar")?, &resolver),
             "collections" => match self.0.get("collections")? {
                 Value::Null => return Some((Value::Null, None)),
@@ -124,6 +131,16 @@ impl Server {
         let answer = wire::read(&self.bytes(&format!("episodes {season}"))?).unwrap();
         let rows = episodes(answer, season, &Resolver::new("https://s"));
         Some(rows.into_iter().map(Arc::new).collect())
+    }
+
+    /// The season's episodes without a file; none when the test says nothing of them.
+    fn gaps(&self, season: i64) -> Vec<Arc<EpisodeGap>> {
+        let Some(answer) = self.bytes(&format!("gaps {season}")) else {
+            return Vec::new();
+        };
+        let resolver = Resolver::new("https://s");
+        let gaps = episode_gaps(wire::read(&answer).unwrap(), &resolver).into_iter();
+        gaps.map(Arc::new).collect()
     }
 
     /// As `title.state` reads it: one part that fails fails it all.
@@ -191,8 +208,11 @@ pub fn names(names: &[&str]) -> Vec<String> {
     names.iter().map(|name| (*name).to_owned()).collect()
 }
 
+/// The viewer's date.
+pub const TODAY: &str = "2026-12-25";
+
 pub fn options() -> Value {
-    json!({ "poster_width": 130, "raster_scale": 2 })
+    json!({ "poster_width": 130, "raster_scale": 2, "today": TODAY })
 }
 
 pub struct Driven {
@@ -395,8 +415,8 @@ impl Driven {
         let Some(said) = said else {
             return [Value::Null, Value::Null];
         };
-        let options = serde_json::from_value(options()).unwrap();
-        let top = self.page.top(&said).unwrap();
+        let options: DrawOptions = serde_json::from_value(options()).unwrap();
+        let top = self.page.top(&said, options.today).unwrap();
         let drawing = TitleJson::all(top, self.page.sections(), &options);
         let mut drawing = serde_json::to_value(&drawing).unwrap();
         let sections = drawing["sections"].take();

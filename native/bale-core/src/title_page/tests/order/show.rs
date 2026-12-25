@@ -9,10 +9,11 @@ use super::super::driven::rated;
 use super::Random;
 use crate::catalog::address::Resolver;
 use crate::catalog::card::Card;
+use crate::catalog::episode_gaps::{EpisodeGap, episode_gaps};
 use crate::catalog::episodes::{Episode, Season, SpannedEpisode, episodes, seasons};
 use crate::catalog::rows::Row;
 use crate::catalog::title::Title;
-use crate::catalog::{Page, TitleState, wire};
+use crate::catalog::{Page, SeasonEpisodes, TitleState, wire};
 
 /// One of a season's rows.
 #[derive(Clone)]
@@ -27,6 +28,8 @@ struct Listed {
 pub struct Show {
     /// By the season's number, 0 for the Specials.
     seasons: BTreeMap<i64, Vec<Listed>>,
+    /// The episodes that aren't here.
+    gaps: BTreeMap<i64, Vec<Arc<EpisodeGap>>>,
     watched_seasons: BTreeSet<i64>,
     play_season: i64,
     in_watchlist: bool,
@@ -113,6 +116,9 @@ impl Show {
             let count = random.below(most + 1) as i64;
             seasons.insert(season, Self::season(random, count));
         }
+        let gaps = seasons.iter_mut();
+        let gaps = gaps.map(|(&season, rows)| (season, Self::take_gaps(random, season, rows)));
+        let gaps = gaps.collect();
         let mut show = Self {
             watched_seasons: BTreeSet::new(),
             play_season: first + random.below(seasons.len()) as i64,
@@ -121,6 +127,7 @@ impl Show {
             played: false,
             failing: BTreeSet::new(),
             seasons,
+            gaps,
         };
         let numbers: Vec<i64> = show.seasons.keys().copied().collect();
         let mut may_fail: Vec<String> = numbers.iter().map(|n| format!("episodes {n}")).collect();
@@ -148,6 +155,34 @@ impl Show {
             number = last + 1;
         }
         rows
+    }
+
+    /// Takes some of a season's rows away, which are missing then, and lets up to two more episodes come later.
+    fn take_gaps(random: &mut Random, season: i64, rows: &mut Vec<Listed>) -> Vec<Arc<EpisodeGap>> {
+        let mut gaps = Vec::new();
+        let mut gap = |number: i64, air_date: &str| {
+            gaps.push(
+                json!({ "content_id": id_of(season, number), "episode_number": number,
+                "air_date": air_date, "title": "Gap" }),
+            );
+        };
+        let next = rows.last().map_or(1, |row| row.last + 1);
+        if random.one_in(3) {
+            rows.retain(|row| {
+                let is_here = random.one_in(3);
+                if !is_here {
+                    (row.number..=row.last).for_each(|number| gap(number, "2024-10-04"));
+                }
+                is_here
+            });
+        }
+        for number in next..next + random.below(3) as i64 {
+            gap(number, "2027-01-01");
+        }
+        let answer = json!({ "items": gaps }).to_string();
+        let gaps = wire::read(answer.as_bytes()).unwrap();
+        let gaps = episode_gaps(gaps, &Resolver::new("https://s")).into_iter();
+        gaps.map(Arc::new).collect()
     }
 
     /// Every episode, also those without a row of their own.
@@ -222,7 +257,13 @@ impl Show {
         let page = match what {
             "title" | "episode" | "tracks" => Page::Title(self.title(id)),
             "seasons" => Page::Seasons(self.season_list()),
-            "episodes" => Page::Episodes(self.episodes(read["season"].as_i64().unwrap())),
+            "episodes" => {
+                let season = read["season"].as_i64().unwrap();
+                Page::Episodes(SeasonEpisodes {
+                    episodes: self.episodes(season),
+                    gaps: self.gaps[&season].clone(),
+                })
+            }
             "similar" | "collections" => {
                 let facts = json!({ "title": what, "collection": null, "library_types": {} });
                 return Some((facts, Some(others(what))));

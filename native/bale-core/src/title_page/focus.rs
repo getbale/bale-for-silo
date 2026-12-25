@@ -31,10 +31,23 @@ pub struct CardSpot {
 #[derive(Debug)]
 struct Memory {
     item: String,
+    /// The row was left on this card instead, but goes on standing for `item`: an episode that isn't here never becomes
+    /// Play's.
+    aside: Option<String>,
     column: usize,
     slot: usize,
     /// The next drawing puts the card in its slot; later ones leave the row where it is.
     is_due: bool,
+}
+
+impl Memory {
+    /// Where that card is, else the one it stands aside of.
+    fn column_in(&self, row: &Section) -> Option<usize> {
+        let aside = self.aside.as_ref();
+        aside
+            .and_then(|aside| row.column_of(aside, self.column))
+            .or_else(|| row.column_of(&self.item, self.column))
+    }
 }
 
 #[derive(Debug, Default)]
@@ -86,7 +99,15 @@ impl Focus {
     }
 
     pub fn is_in(&self, row: SectionKind) -> bool {
-        matches!(&self.at, Some(Spot::Card(card)) if card.row == row)
+        self.card_in(row).is_some()
+    }
+
+    /// The card of this row that has focus.
+    pub fn card_in(&self, row: SectionKind) -> Option<&str> {
+        match &self.at {
+            Some(Spot::Card(card)) if card.row == row => Some(&card.item),
+            _ => None,
+        }
     }
 
     pub fn remembered(&self, row: SectionKind) -> Option<&str> {
@@ -97,6 +118,7 @@ impl Focus {
     pub fn remember(&mut self, card: &CardSpot) {
         let memory = Memory {
             item: card.item.clone(),
+            aside: None,
             column: card.column,
             slot: card.slot,
             is_due: false,
@@ -104,10 +126,40 @@ impl Focus {
         self.rows.insert(card.row, memory);
     }
 
+    /// Focus is on this card, so its row is left on it, but the remembered one stays that.
+    pub fn step_aside(&mut self, card: &CardSpot) {
+        if let Some(memory) = self.rows.get_mut(&card.row) {
+            memory.aside = Some(card.item.clone());
+            memory.column = card.column;
+            memory.slot = card.slot;
+            memory.is_due = false;
+        }
+    }
+
+    /// The card a row was left on makes way for this one, which takes its slot, and its focus.
+    pub fn replace_aside(&mut self, row: SectionKind, item: &str) {
+        let Some(memory) = self.rows.get_mut(&row) else {
+            return;
+        };
+        memory.aside = Some(item.to_owned());
+        memory.is_due = true;
+        let (column, slot) = (memory.column, memory.slot);
+        if self.is_in(row) {
+            self.at = Some(Spot::Card(CardSpot {
+                row,
+                item: item.to_owned(),
+                column,
+                slot,
+            }));
+            self.put_back.clone_from(&self.at);
+        }
+    }
+
     /// Puts a row on a card, in this visible slot of its next drawing.
     pub fn rest(&mut self, row: SectionKind, item: &str, slot: usize) {
         let memory = Memory {
             item: item.to_owned(),
+            aside: None,
             column: 0,
             slot,
             is_due: true,
@@ -152,7 +204,7 @@ impl Focus {
             };
             let next = (section.stops().checked_sub(1)).filter(|_| !is_episodes);
             let next = next.map(|last| memory.column.min(last));
-            section.remember = section.column_of(&memory.item, memory.column).or(next);
+            section.remember = memory.column_in(section).or(next);
             if section.remember.is_some() && memory.is_due {
                 section.remember_slot = Some(memory.slot);
                 placed.push(section.kind);
@@ -252,7 +304,7 @@ impl Focus {
 
     fn resting_column(&self, row: &Section) -> usize {
         let memory = self.rows.get(&row.kind);
-        let column = memory.and_then(|memory| row.column_of(&memory.item, memory.column));
+        let column = memory.and_then(|memory| memory.column_in(row));
         column.unwrap_or(0)
     }
 }
