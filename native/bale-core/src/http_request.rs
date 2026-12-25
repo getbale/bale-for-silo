@@ -175,7 +175,7 @@ fn receive(
             read_body(&mut flate2::read::GzDecoder::new(&mut raw), request, cancel)
         }
         Some(_) => read_body(
-            &mut brotli_decompressor::Decompressor::new(&mut raw, 8192),
+            &mut crate::brotli_answer::decoder(&mut raw),
             request,
             cancel,
         ),

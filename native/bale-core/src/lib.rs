@@ -48,6 +48,7 @@ pub mod audio_selection;
 pub mod auth_client;
 pub mod av1_decoder;
 pub mod avatar_presets;
+mod brotli_answer;
 pub mod buffering;
 mod calendar_calls;
 pub mod calendar_locale;
