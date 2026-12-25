@@ -413,12 +413,12 @@ checksum = "6dbf3de79e51f3d586ab4cb9d5c3e2c14aa28ed23d180cf89b4df0454a69cc87"
 [[package]]
 name = "huitzil-core"
 version = "0.1.0"
-source = "git+https://github.com/huitzilav/huitzilav?rev=a3769a6f4dcf07b177c062c409c1a18e90a0e869#a3769a6f4dcf07b177c062c409c1a18e90a0e869"
+source = "git+https://github.com/huitzilav/huitzilav?rev=e8e6fadc02b9ea6fd5dc759a106121e6e09f7c6c#e8e6fadc02b9ea6fd5dc759a106121e6e09f7c6c"
 
 [[package]]
 name = "huitzil-transport-http"
 version = "0.1.0"
-source = "git+https://github.com/huitzilav/huitzilav?rev=a3769a6f4dcf07b177c062c409c1a18e90a0e869#a3769a6f4dcf07b177c062c409c1a18e90a0e869"
+source = "git+https://github.com/huitzilav/huitzilav?rev=e8e6fadc02b9ea6fd5dc759a106121e6e09f7c6c#e8e6fadc02b9ea6fd5dc759a106121e6e09f7c6c"
 dependencies = [
  "bytes",
  "h2",

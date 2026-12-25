@@ -83,17 +83,10 @@ impl Film for Opening {
         if wanted == 0 || !self.comes(position, wanted as u64) {
             return 0;
         }
-        let mut read = 0;
-        while read < wanted {
-            let Some(reader) = self.reader.upgrade() else {
-                break;
-            };
-            match reader.read_at(position + read as u64, &mut buffer[read..wanted]) {
-                Ok(count) if count > 0 => read += count,
-                _ => break,
-            }
-        }
-        read
+        // Not `read_at`: the player's reads take their turns there, and one of them may wait for the network.
+        self.reader
+            .upgrade()
+            .map_or(0, |reader| reader.peek(position, &mut buffer[..wanted]))
     }
 
     fn goes_forward(&self) {}
