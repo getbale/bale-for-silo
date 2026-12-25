@@ -197,6 +197,28 @@ Pure decision logic in `src/Bale.Core`, in slices. Each slice:
    - Bale's older reader, described in the rest of this slice, stays for one version behind the debug builds' `ffmpeg-tune
      prefetch=N`.
 
+   Measured on the Xbox on 2026-12-25, new reader against older one:
+
+   | Case | New | Older |
+   |---|---|---|
+   | 10 s without network, 4K film of 60 Mbit/s | no stall | one of 14.4 s, 346 frames missed |
+   | Next film, connections still open (n=8 and 24) | 0.73 and 0.76 s | 0.73 and 0.76 s |
+   | Start from 0, nothing played for 70 s (8 pairs) | 1.56 s | 1.43 s |
+   | Start in the middle, nothing played for 70 s (8 pairs) | 1.89 s | 1.92 s |
+   | Skips | 0.27 to 0.29 s | 0.29 to 0.31 s |
+   | App memory, 4K film of 60 Mbit/s | 810 MiB | 628 MiB |
+
+   - HTTP/3 with 0.1 and 1 % loss at 7 Mbit/s, and at 90 Mbit/s without loss: no stall. At 90 Mbit/s it takes as much processor
+     time as HTTP/2 (0.16 cores).
+   - The first film after an app start runs over HTTP/3 where the server is known to have it.
+   - A server that promises HTTP/3 behind a network that refuses it costs nothing (0.96 against 0.95 s). When UDP stops between two
+     films, the next one opens 0.46 s later, once.
+   - A whole film (89 minutes, 11.6 Mbit/s): no stall, no missed frame, and after the start no read that had to wait.
+   - A cold start is the one thing that isn't faster. The older reader opens its connections when Play is pressed; the engine can
+     only connect once it knows the film's address. A CDN in front of the server makes this visible: the first answer on a new
+     connection took 540 ms there, the second one 165 ms.
+   - Compare cold starts only with every start alone. A film that another reader played 10 s before starts up to 0.7 s sooner.
+
    How a film opens, since 2026-12-23. Opening and resuming a film used to be a chain of requests, each sent once the one before
    was answered and a whole MiB of it was there: the length, the head, what the head points to behind the clusters, the index,
    the place. Now:
