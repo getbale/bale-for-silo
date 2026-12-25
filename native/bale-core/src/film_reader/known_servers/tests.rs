@@ -53,11 +53,13 @@ fn the_list_outlives_the_app_and_goes_with_the_sign_in() {
     let folder = std::env::temp_dir().join(name);
     fs::create_dir_all(&folder).unwrap();
     let path = folder.join("film-servers.json");
-    fs::write(&path, encode(vec![server("one.example")])).unwrap();
+    // Made once: another second has another entry.
+    let one = server("one.example");
+    fs::write(&path, encode(vec![one.clone()])).unwrap();
 
     open(path.clone());
     let client = client::existing().unwrap();
-    assert!(client.http3_servers() == [server("one.example")]);
+    assert!(client.http3_servers() == [one]);
     // No news, so the file isn't written again.
     fs::remove_file(&path).unwrap();
     save();
