@@ -177,7 +177,7 @@ fn certificate_error(error: &ureq::Error) -> Option<&rustls::CertificateError> {
 /// another one asks again: a round trip more for every new connection. ring's own list starts with P-384.
 // Deprecated for having no post-quantum key exchange; the alternative, aws-lc-rs, is a C build.
 #[allow(deprecated)]
-fn tls_provider() -> CryptoProvider {
+pub(crate) fn tls_provider() -> CryptoProvider {
     CryptoProvider {
         kx_groups: vec![X25519, SECP256R1, SECP384R1],
         ..ring::default_provider()

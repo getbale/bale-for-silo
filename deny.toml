@@ -44,6 +44,9 @@ exceptions = [
     { crate = "bale-ui-ffi", allow = ["AGPL-3.0-only"] },
     { crate = "bale-ui-test", allow = ["AGPL-3.0-only"] },
     { crate = "bale-gpu-fuzz", allow = ["AGPL-3.0-only"] },
+    # The film reader of the HuitzilAV media engine: changes to its own files stay under the MPL, Bale's code isn't touched by it.
+    { crate = "huitzil-core", allow = ["MPL-2.0"] },
+    { crate = "huitzil-transport-http", allow = ["MPL-2.0"] },
     # libFuzzer's runtime (LLVM's old NCSA licence, permissive); only the bale-gpu fuzz crate uses it, never a shipped DLL.
     { crate = "libfuzzer-sys", allow = ["NCSA"] },
 ]
@@ -60,4 +63,5 @@ unknown-git = "deny"
 allow-registry = ["https://github.com/rust-lang/crates.io-index"]
 # truehd is pinned to a commit until truehdd #49/#50 are released on crates.io.
 unused-allowed-source = "allow"
-allow-git = ["https://github.com/pcrlnd/truehdd"]
+# HuitzilAV isn't on crates.io yet; its commit is pinned as well.
+allow-git = ["https://github.com/pcrlnd/truehdd", "https://github.com/huitzilav/huitzilav"]

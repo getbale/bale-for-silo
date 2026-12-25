@@ -66,6 +66,7 @@ pub mod engine_output;
 mod events_socket;
 mod events_ticket;
 pub mod evidence;
+pub mod film_reader;
 pub mod focus_router;
 pub mod formatting;
 #[cfg(any(test, feature = "debug-probes"))]

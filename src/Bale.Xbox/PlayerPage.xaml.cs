@@ -458,7 +458,7 @@ public sealed partial class PlayerPage : Page, IBackHandler
             if (attempt.Media.Stream is { } range && now - _lastRangeLog >= 5000)
             {
                 _lastRangeLog = now;
-                Log.Info($"player: range reads={range.Reads} fetches={range.BlockFetches} hits={range.CacheHits} prefetchhits={range.PrefetchHits} bytes={range.BytesRead} minread={range.SmallestRead}");
+                Log.Info($"player: range reads={range.Reads} fetches={range.BlockFetches} hits={range.CacheHits} prefetchhits={range.PrefetchHits} bytes={range.BytesRead} minread={range.SmallestRead} waits={range.DemandWaits} waitms={range.DemandWaitTime.TotalMilliseconds:0} maxwaitms={range.MaxDemandWaitTime.TotalMilliseconds:0} down={range.DownloadedBytes} ahead={range.BufferedBytes} h3={range.Http3Bytes} retries={range.Retries} reconnects={range.Reconnects}");
             }
 #else
             // The Options panel's Stats readout (in debug builds RefreshStats above reads it every second).

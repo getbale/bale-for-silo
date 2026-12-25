@@ -78,7 +78,7 @@ public sealed class PlaybackStartWindowTests
         Assert.Contains("start: media.OpensAtStart ? 0 : media.StartPosition, target: target);", media);
         Assert.Contains("if (!media.OpensAtStart) sender.PlaybackSession.Position = TimeSpan.FromSeconds(media.StartPosition);", media);
         // The reader looks ahead to the end of the window: a keyframe at any place in it lies before.
-        Assert.Contains("startSeconds: StartWindow(attempt, playerStart).To", Page("PlayerPage.EarlyStream.cs"));
+        Assert.Contains("OlderReader(attempt), StartWindow(attempt, playerStart).To)", Page("PlayerPage.EarlyStream.cs"));
         Assert.Contains("attempt.ResumesAt = playerStart;", Page("PlayerPage.xaml.cs"));
     }
 

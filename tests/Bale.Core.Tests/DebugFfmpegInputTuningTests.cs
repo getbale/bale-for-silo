@@ -356,7 +356,7 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
                 DebugFfmpegInputTuning.ReadAheadCapBytes, DebugFfmpegInputTuning.ReadAheadCapDuration));
             Assert.Equal("off · 64 MiB / 30.5 s", DebugFfmpegInputTuning.ReadAheadText(false,
                 DebugFfmpegInputTuning.ReadAheadCapBytes, TimeSpan.FromSeconds(30.5)));
-            Assert.Equal("65536 B · prefetch=8", DebugFfmpegInputTuning.StreamReadsText(65536, 8));
+            Assert.Equal("65536 B · older reader, prefetch=8", DebugFfmpegInputTuning.StreamReadsText(65536, 8));
         }
         finally { CultureInfo.CurrentCulture = previousCulture; }
     }
@@ -387,7 +387,8 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
         Assert.Equal("1", config.FFmpegOptions["bale_decode_thread_priority"]);
         Assert.Contains("public DebugFfmpegInputTuning FfmpegTuning { get; } = DebugFfmpegInputTuning.Current", Read("PlayerPage.cs.txt"));
         var player = Read("PlayerPage.Media.cs.txt");
-        Assert.Contains("media.Route.UseFfmpeg ? attempt.FfmpegTuning.Prefetch ?? RustRangeStream.DefaultPrefetchBlocks", player);
+        // Bale's older reader is a debug build's choice only: a release has the engine's.
+        Assert.Contains("#if DEBUG_SERVER\n        return attempt.FfmpegTuning.Prefetch;\n#else\n        return null;\n#endif", File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "xbox-src", "PlayerPage.EarlyStream.cs")));
         Assert.Contains("FfmpegSource.Configuration(media.Route, attempt.FfmpegTuning, media.Rav1g,\n                    attempt.SdrWhiteNits, dolbyRoute)", player);
         Assert.Contains("prefetched.PrefetchBlocks", player);
         Assert.Contains("if (!attempt.FfmpegTuningLogged)", player);

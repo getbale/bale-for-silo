@@ -184,6 +184,19 @@ Pure decision logic in `src/Bale.Core`, in slices. Each slice:
    stalled read, and identical identity/credential headers. Deliberately breaking prefetch, the demand
    retry or the Content-Range check fails them.
 
+   Since 2026-12-25 a film is read by the reader of the HuitzilAV media engine (`film_reader.rs` around its `SharedReader`,
+   https://github.com/huitzilav/huitzilav, pinned by commit), over HTTP/1.1, HTTP/2 or HTTP/3, whichever the server has. The
+   functions the app calls, the Windows stream (`winrt_stream.rs`) and the sign-in's renewal stayed. What Bale adds:
+
+   - One client for all films (`film_reader/client.rs`), with Windows' certificate check. About 25 s of film are read ahead, in
+     32 to 180 MiB.
+   - Which servers have HTTP/3 is kept in the app's private folder between two starts (`known_servers.rs`, C# `FilmServers`),
+     never logged, and deleted with every sign-in that leaves the device. Another network drops the kept connections.
+   - The look-ahead below (`resume_ahead.rs`) tells the engine what the demuxer will want next (`film_reader/place.rs`).
+   - Remuxes, HLS, pictures and API calls stay on `http.rs`: a remux is one stream that can't be asked for again.
+   - Bale's older reader, described in the rest of this slice, stays for one version behind the debug builds' `ffmpeg-tune
+     prefetch=N`.
+
    How a film opens, since 2026-12-23. Opening and resuming a film used to be a chain of requests, each sent once the one before
    was answered and a whole MiB of it was there: the length, the head, what the head points to behind the clusters, the index,
    the place. Now:

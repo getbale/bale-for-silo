@@ -188,9 +188,9 @@ public sealed partial class PlaybackMedia
         return client.Concat(_headers).ToArray();
     }
 
-    /// <summary>The seekable original (docs/rust-port.md, slice 7): aligned blocks, cache and prefetch on native threads.</summary>
-    public Task<RustRangeStream> OpenNativeStreamAsync(CancellationToken ct, int prefetchBlocks = RustRangeStream.DefaultPrefetchBlocks,
-        double startSeconds = 0) => RustRangeStream.OpenAsync(this, ct, prefetchBlocks, startSeconds);
+    /// <summary>The seekable original (docs/rust-port.md, slice 7). <paramref name="prefetchBlocks"/>: see <see cref="RustRangeStream.OpenAsync"/>.</summary>
+    public Task<RustRangeStream> OpenNativeStreamAsync(CancellationToken ct, int? prefetchBlocks = null, double startSeconds = 0) =>
+        RustRangeStream.OpenAsync(this, ct, prefetchBlocks, startSeconds);
 
     /// <summary>The forward-only remux from its origin (docs/rust-port.md, slice 7 step 5), read ahead on a native thread.</summary>
     public Task<RustProgressiveStream> OpenNativeProgressiveAsync(CancellationToken mountToken)

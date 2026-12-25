@@ -34,7 +34,7 @@ public class PlayerStartBudgetWiringTests
     {
         var media = Read("PlayerPage.Media.cs.txt");
         Assert.DoesNotContain("await transport.Open", media);
-        Assert.Contains("await OpenStepAsync(transport.OpenNativeStreamAsync(media.Token, startSeconds: media.Start.To), media.Token)", media);
+        Assert.Contains("await OpenStepAsync(transport.OpenNativeStreamAsync(media.Token, OlderReader(attempt), media.Start.To), media.Token)", media);
         Assert.Contains("await OpenStepAsync(transport.OpenNativeHlsAsync(playerStart, media.Token), media.Token)", media);
         Assert.Contains("await OpenStepAsync(transport.OpenNativeProgressiveAsync(media.Token), media.Token)", media);
         // FFmpeg's own open cannot be cancelled: the mount's token fails the reads it waits for, for its duration.

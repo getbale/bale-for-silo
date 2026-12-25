@@ -8,11 +8,12 @@ publish = false
 
 [features]
 # Debug-server builds only (ci.yml), and the Linux library the .NET tests load, since they run the debug server's
-# code: the media fault switch (bale-debug.sh media-fault, media_fault.rs: the outage hook and empty tail), frame
+# code: the media fault switch (bale-debug.sh media-fault, media_fault.rs: the outage hook and empty tail; the engine's own
+# outage switch looks after every connection 40 times a second, so measure processor time without it), frame
 # delivery/trace handle exports (abi_meters.rs, frames.rs), and the live Rust heap read-out (counting_allocator.rs;
 # allocations count in every build). Production bale_core.dll has none of these debug JSON calls or frame exports;
 # CI checks the packaged DLL.
-debug-probes = []
+debug-probes = ["huitzil-transport-http/outage"]
 
 [lib]
 name = "bale_core"
@@ -31,6 +32,11 @@ unicode-general-category = "1.1"
 ureq = { version = "~3.6", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots", "platform-verifier"] }
 # Gives ureq its TLS provider (ring), and names the precise certificate error that allows a retry.
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+# The player's reader for films the server has as a file, with HTTP/3 (film_reader.rs).
+huitzil-transport-http = { git = "https://github.com/huitzilav/huitzilav", rev = "a3769a6f4dcf07b177c062c409c1a18e90a0e869", features = ["http3"] }
+huitzil-core = { git = "https://github.com/huitzilav/huitzilav", rev = "a3769a6f4dcf07b177c062c409c1a18e90a0e869" }
+# Windows' word on certificates the bundled roots refuse, for the same reader. ureq brings it along anyway.
+rustls-platform-verifier = "0.7"
 # File names of the picture cache (pictures.rs).
 sha2 = "0.10"
 # Compressed API answers (http_request.rs). Not through ureq's own features: media requests would ask for them too.

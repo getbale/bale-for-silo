@@ -205,6 +205,21 @@ crates (exact versions in `native/bale-core/Cargo.lock`):
   - `subtle` (Copyright (c) 2016-2017 Isis Agora Lovecruft, Henry de Valence; Copyright (c) 2016-2024 Isis Agora
     Lovecruft): BSD-3-Clause.
   - `webpki-roots` (Mozilla's root certificate list as data): Community Data License Agreement - Permissive 2.0.
+- The film reader (`film_reader.rs`) is the one of the HuitzilAV media engine: `huitzil-transport-http` and `huitzil-core`,
+  Mozilla Public License 2.0 (https://mozilla.org/MPL/2.0/). Bale uses them unchanged; their source is at
+  https://github.com/huitzilav/huitzilav, at the commit that `native/bale-core/Cargo.lock` names. They bring:
+  - For HTTP/2: `h2` (Copyright (c) 2017 h2 authors), `tokio` and `tokio-util` (Copyright (c) Tokio Contributors), `slab`
+    (Copyright (c) 2019 Carl Lerche), `tracing` and `tracing-core` (Copyright (c) 2019 Tokio Contributors): MIT.
+    `atomic-waker`, `futures-core`, `futures-io`, `futures-sink`, `futures-task` and `futures-util` (Copyright (c) 2016 Alex
+    Crichton, Copyright (c) 2017 The Tokio Authors), `equivalent` (Copyright (c) 2016-2023), `indexmap` (Copyright (c)
+    2016-2017), `hashbrown` (Copyright (c) 2016 Amanieu d'Antras), `fnv` (Copyright (c) 2017 Contributors) and
+    `pin-project-lite` (Taiki Endo): dual-licensed MIT or Apache-2.0, used here under MIT.
+  - For HTTP/3: `h3` (Copyright (c) 2020 h3 authors): MIT. `quinn-proto` (Copyright (c) 2018 The quinn Developers), `socket2`
+    (Copyright (c) 2014 Alex Crichton), `fastrand` (Stjepan Glavina), `rand_pcg` (Copyright 2018 Developers of the Rand
+    project, Copyright (c) 2014-2017 Melissa O'Neill and PCG Project contributors), `rustc-hash` (The Rust Project
+    Developers), `lru-slab` (Copyright (c) 2024 The lru-slab Developers), `tinyvec` (Copyright (c) 2019 Daniel "Lokathor"
+    Gee) and `windows-sys` (Copyright (c) Microsoft Corporation): licensed under a choice that includes MIT, used here
+    under MIT.
 - The Home events WebSocket uses `tungstenite` (Copyright (c) 2017 Alexey Galakhov and Copyright (c) 2016 Jason
   Housley), `data-encoding` (Copyright (c) 2015-2020 Julien Cretin and Copyright (c) 2017-2020 Google Inc.),
   `rand` and `rand_core` (The Rand Project Developers and The Rust Project Developers), and `thiserror`

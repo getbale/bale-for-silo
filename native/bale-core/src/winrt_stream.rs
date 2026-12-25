@@ -1,4 +1,4 @@
-//! The player's `IRandomAccessStream` over the Rust range stream (slice 7, step 3 in
+//! The player's `IRandomAccessStream` over a film's reader (film_reader.rs; slice 7, step 3 in
 //! docs/rust-port.md). Media Foundation and FFmpegInteropX read through it; each `ReadAsync` runs on
 //! the Windows thread pool and copies straight into the caller's buffer memory, so no read ever
 //! passes through managed code or waits on .NET's garbage collector. It is read-only,
@@ -7,12 +7,12 @@
 
 use std::sync::Arc;
 
+use crate::film_reader::FilmReader;
 use crate::progressive_stream::ProgressiveStream;
-use crate::range_stream::RangeStream;
 
 /// The WinRT object as a raw `IRandomAccessStream` pointer owning one reference.
 #[cfg(windows)]
-pub fn create(stream: Arc<RangeStream>) -> *mut std::ffi::c_void {
+pub fn create(stream: Arc<FilmReader>) -> *mut std::ffi::c_void {
     use windows::Storage::Streams::IRandomAccessStream;
     use windows_core::Interface;
     let object: IRandomAccessStream = imp::WinrtRangeStream::new(stream).into();
@@ -20,7 +20,7 @@ pub fn create(stream: Arc<RangeStream>) -> *mut std::ffi::c_void {
 }
 
 #[cfg(not(windows))]
-pub fn create(_stream: Arc<RangeStream>) -> *mut std::ffi::c_void {
+pub fn create(_stream: Arc<FilmReader>) -> *mut std::ffi::c_void {
     std::ptr::null_mut()
 }
 
@@ -55,8 +55,9 @@ mod imp {
     };
     use windows_future::{IAsyncOperation, IAsyncOperationWithProgress};
 
+    use crate::film_reader::FilmReader;
     use crate::progressive_stream::ProgressiveStream;
-    use crate::range_stream::{RangeStream, StreamError};
+    use crate::range_stream::StreamError;
 
     const E_NOTIMPL: HRESULT = HRESULT(0x8000_4001_u32 as i32);
     const E_FAIL: HRESULT = HRESULT(0x8000_4005_u32 as i32);
@@ -79,13 +80,13 @@ mod imp {
 
     #[implement(IRandomAccessStream, IInputStream, IOutputStream, IClosable)]
     pub struct WinrtRangeStream {
-        stream: Arc<RangeStream>,
+        stream: Arc<FilmReader>,
         position: Arc<AtomicU64>,
         closed: AtomicBool,
     }
 
     impl WinrtRangeStream {
-        pub fn new(stream: Arc<RangeStream>) -> Self {
+        pub fn new(stream: Arc<FilmReader>) -> Self {
             WinrtRangeStream {
                 stream,
                 position: Arc::new(AtomicU64::new(0)),
@@ -105,7 +106,7 @@ mod imp {
     /// Fills `buffer` (up to `length` bytes, its capacity at most) from `position`, advancing it;
     /// a partial read returns after the first bytes. Runs on the thread pool.
     fn fill(
-        stream: &RangeStream,
+        stream: &FilmReader,
         position: &AtomicU64,
         buffer: &IBuffer,
         length: usize,

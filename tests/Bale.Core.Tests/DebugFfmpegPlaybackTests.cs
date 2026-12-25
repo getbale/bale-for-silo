@@ -95,7 +95,7 @@ public class DebugFfmpegPlaybackTests
         var source = Read("PlayerPage.Media.cs.txt");
         Assert.Contains("using FFmpegInteropX;", source);
         Assert.DoesNotContain("#if DEBUG_SERVER\nusing FFmpegInteropX", source);
-        Assert.Contains("media.Stream = await OpenStepAsync(transport.OpenNativeStreamAsync(media.Token, startSeconds: media.Start.To), media.Token);", source);
+        Assert.Contains("media.Stream = await OpenStepAsync(transport.OpenNativeStreamAsync(media.Token, OlderReader(attempt), media.Start.To), media.Token);", source);
         // Both readers take the Rust stream's own WinRT object; no managed stream adapter remains.
         Assert.Contains("if (media.Stream is { } range) media.RandomStream = NativeRandomAccessStream(range);", source);
         Assert.Contains("media.RandomStream = NativeRandomAccessStream(media.Stream!);", source);

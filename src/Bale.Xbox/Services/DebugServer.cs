@@ -76,7 +76,7 @@ namespace Bale.Xbox.Services;
 ///   GET  /delivery        current memory-only delivery override; default auto
 ///   POST /delivery?mode=hls  hls|progressive|auto; next attempts keep only that delivery class; restart resets
 ///   GET  /ffmpeg-tune     current memory-only FFmpeg overrides
-///   POST /ffmpeg-tune?decoder=auto&readahead=on&readsize=65536&prefetch=8  next FFmpeg player attempt; each key accepts default
+///   POST /ffmpeg-tune?decoder=auto&readahead=on&readsize=65536&prefetch=8  next player attempt (prefetch = Bale's older film reader); each key accepts default
 ///                         optional buffer=0–5000, ahead=0–64, delay=0–64, prio=0–2, maxres=0|1|default, dpb=0–16|default (system video only)
 ///                         threads=0..16|default (software video decoder threads; 0/default = logical CPU count)
 ///                         switchinplace=on|off|default (release sets bale_audio_switch_in_place=1 on direct plays of the original and feeds same-format audio picks; off leaves it unset, no feed; on/default = release)

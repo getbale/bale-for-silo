@@ -354,9 +354,10 @@ remains independent.
   disables it; `default` does not set any read-ahead property (native default: disabled).
 - `readsize=N` sets `General.FileStreamReadSize`, in **bytes**, inclusively 16384–1048576.
   `default` leaves the native 16384-byte default alone.
-- `prefetch=N` sets the authenticated range stream's (`RustRangeStream`) depth, inclusively **2–16**
-  aligned 1 MiB blocks. The default stays **2**. This immutable per-stream Core hook does not change the 32-block
-  cache or the three-concurrent-fetch limit; deeper speculation queues behind that limit.
+- `prefetch=N` gives the film to Bale's older reader (`range_stream.rs`) with that depth, inclusively **2–16** aligned 1 MiB
+  blocks, on every route of an original and for the stream opened early; that reader's own default was **2**. `default` is the
+  release's reader: HuitzilAV's (`film_reader.rs`, docs/rust-port.md slice 7). The older one stays for one version, to
+  compare the two.
 - `buffer=ms` sets `MediaStreamSource.BufferTime`, inclusively **0–5000 ms**, with explicit overrides
   (including zero) winning on any FFmpeg route; `default` restores **1000 ms for software video** and
   leaves system-video routes untouched (wrapper default: zero). This is the release setting chosen
@@ -398,7 +399,8 @@ scripts/bale-debug.sh ffmpeg-tune prio=1
 
 The player logs the actual native read-ahead enable/size/duration, read size and stream prefetch
 once per attempt, without media request details. The read-only stats panel (`I` / View) and `where`
-share **Read-ahead**, **Stream reads** (bytes / prefetch blocks) and **Stream waits** rows. Stream
+share **Read-ahead**, **Stream reads** (bytes / which reader), **Film reader** (what lies ahead in memory, how much came over
+HTTP/3, retries, reconnects) and **Stream waits** rows. Stream
 waits count reads that find an unfinished demand or speculative block fetch and await it; they
 exclude ready-cache hits, empty/EOF reads, the serialized-read lock and speculative work that no
 read waits for. Total/max wall-clock milliseconds cover completed waits, including failed/canceled
@@ -2408,6 +2410,9 @@ Rules from the 2026-11-19 to 11-24 upstream reviews (docs/upstream-log.md, docs/
 check") for playback that meets an outage or an unusual stream.
 
 ### original_http retry window (silo-android `bb59172f8`)
+
+Since 2026-12-25 the film reader is HuitzilAV's (`film_reader.rs`). It has its own window, 90 s as well, and reports a spent one
+the same way (`last_read_failed`), so what follows holds for it from "A spent window" on. The rest describes Bale's older reader.
 
 Before: a block of the original the player waited for (`range_stream.rs` demand fetch) was retried once, at once, and a
 second failure failed the read. On the FFmpeg route that read error is FFmpeg's end of file (the fork's `FileStreamRead`

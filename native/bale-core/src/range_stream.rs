@@ -83,6 +83,12 @@ pub struct RangeStats {
     pub download_us: u64,
     pub block_allocations: u64,
     pub block_reuses: u64,
+    /// The rest only from the engine's reader (film_reader.rs): what is read ahead right now, what of
+    /// `downloaded_bytes` came over HTTP/3, requests sent again, and connections made anew.
+    pub buffered_bytes: u64,
+    pub http3_bytes: u64,
+    pub retries: u64,
+    pub reconnects: u64,
 }
 
 #[derive(Default)]
@@ -399,6 +405,7 @@ impl RangeStream {
             download_us: get(&c.download_us),
             block_allocations: get(&c.block_allocations),
             block_reuses: get(&c.block_reuses),
+            ..RangeStats::default()
         }
     }
 }

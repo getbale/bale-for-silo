@@ -163,17 +163,18 @@ public sealed class RustRangeStreamBlockTests
     }
 
     [Fact]
-    public async Task ThePrefetchDepthIsPerStreamAndDefaultsToTwo()
+    public async Task ThePrefetchDepthIsPerStream()
     {
         using var server = new LoopbackMediaServer(Data);
         using var client = Client(server);
         var media = client.Playback.OpenMedia(PlaybackMediaTestSupport.Plan());
         await using var tuned = await media.OpenNativeStreamAsync(default, 8);
-        await using var baseline = await media.OpenNativeStreamAsync(default);
+        await using var baseline = await media.OpenNativeStreamAsync(default, 2);
+        await using var engine = await media.OpenNativeStreamAsync(default);
         Assert.Equal(8, tuned.PrefetchBlocks);
-        Assert.Equal(2, RustRangeStream.DefaultPrefetchBlocks);
         Assert.Equal(16, RustRangeStream.MaximumPrefetchBlocks);
         Assert.Equal(2, baseline.PrefetchBlocks);
+        Assert.Null(engine.PrefetchBlocks);
     }
 
     [Theory]
@@ -466,7 +467,7 @@ public sealed class RustRangeStreamBlockTests
         using var server = new LoopbackMediaServer(LargePayload);
         using var client = Client(server);
         var media = client.Playback.OpenMedia(PlaybackMediaTestSupport.Plan());
-        await using var stream = await media.OpenNativeStreamAsync(default);
+        await using var stream = await media.OpenNativeStreamAsync(default, RustRangeStream.DefaultPrefetchBlocks);
         client.UseProfile("other-profile");
         await stream.CheckHeadersAsync(default);
         stream.Position = BlockSize;

@@ -16,14 +16,10 @@ public sealed partial class PlayerPage
     /// <summary>Opens the stream of the attempt's plan for a mount at <paramref name="playerStart"/>.</summary>
     private static void OpenStreamEarly(Attempt attempt, double playerStart)
     {
-#if DEBUG_SERVER
-        // Counts on one route only, which isn't decided yet.
-        if (attempt.FfmpegTuning.Prefetch is not null) return;
-#endif
         var transport = attempt.Client.Playback.OpenMedia(attempt.Plan!);
         if (transport.IsHls || transport.IsProgressive) return;
         attempt.EarlyStream = new(attempt.Plan!, playerStart, transport,
-            transport.OpenNativeStreamAsync(attempt.Cancellation.Token, startSeconds: StartWindow(attempt, playerStart).To));
+            transport.OpenNativeStreamAsync(attempt.Cancellation.Token, OlderReader(attempt), StartWindow(attempt, playerStart).To));
     }
 
     /// <summary>The attempt's early stream if this mount is the one it was opened for. Any other mount closes it.</summary>
@@ -49,5 +45,18 @@ public sealed partial class PlayerPage
         resume = attempt.FfmpegTuning.OpenAt switch { DebugOpenAt.Window => true, DebugOpenAt.Exact => false, _ => resume };
 #endif
         return resume ? PlaybackStartWindow.Resume(playerStart) : PlaybackStartWindow.Exact(playerStart);
+    }
+
+    /// <summary>
+    /// Null: the engine's reader (native/bale-core/src/film_reader.rs) reads the film. In debug builds
+    /// <c>bale-debug.sh ffmpeg-tune prefetch=N</c> gives it to Bale's older one, to compare the two.
+    /// </summary>
+    private static int? OlderReader(Attempt attempt)
+    {
+#if DEBUG_SERVER
+        return attempt.FfmpegTuning.Prefetch;
+#else
+        return null;
+#endif
     }
 }

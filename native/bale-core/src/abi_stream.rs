@@ -1,4 +1,4 @@
-//! The handle ABI for the Rust range stream (range_stream.rs). Reads take a raw buffer and return a
+//! The handle ABI for a film's reader (film_reader.rs). Reads take a raw buffer and return a
 //! status code, never JSON. Status 0 is success; other values are `StreamError` codes, and -1 means
 //! invalid arguments.
 //!
@@ -11,7 +11,8 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 use std::time::Duration;
 
-use crate::range_stream::{RangeStats, RangeStream, StreamError};
+use crate::film_reader::{Film, FilmReader};
+use crate::range_stream::{RangeStats, StreamError};
 
 const INVALID: i32 = -1;
 
@@ -36,8 +37,9 @@ fn headers(json: &[u8]) -> Option<Vec<(String, String)>> {
     serde_json::from_slice(json).ok()
 }
 
-/// Opens a stream by asking for its first block, then three fetch workers when ranges are supported. What a film
-/// needs to start at `start_seconds` (0: its start) is fetched ahead.
+/// Opens a film. What it needs to start at `start_seconds` (0: its start) is fetched ahead. `duration_seconds` is how
+/// long it lasts (0: unknown). `older_blocks` is 0, or how many blocks Bale's older reader fetches ahead, which then
+/// reads the film.
 ///
 /// # Safety
 /// `url` and `headers_json` point to readable UTF-8 bytes of the given lengths (headers as
@@ -48,9 +50,10 @@ pub unsafe extern "C" fn bale_core_range_open(
     url_len: usize,
     headers_json: *const u8,
     headers_len: usize,
-    prefetch_blocks: u32,
+    older_blocks: u32,
     start_seconds: f64,
-    out_handle: *mut *mut RangeStream,
+    duration_seconds: f64,
+    out_handle: *mut *mut FilmReader,
     out_length: *mut u64,
     out_supports_ranges: *mut u8,
 ) -> i32 {
@@ -66,13 +69,18 @@ pub unsafe extern "C" fn bale_core_range_open(
     let (Ok(url), Some(headers)) = (std::str::from_utf8(url), headers(json)) else {
         return INVALID;
     };
-    let url = url.to_owned();
-    let place = Duration::try_from_secs_f64(start_seconds).unwrap_or_default();
-    match catch_unwind(AssertUnwindSafe(|| {
-        RangeStream::open(url, headers, prefetch_blocks, place)
+    let duration = Duration::try_from_secs_f64(duration_seconds).unwrap_or_default();
+    let film = Film {
+        url: url.to_owned(),
+        headers,
+        place: Duration::try_from_secs_f64(start_seconds).unwrap_or_default(),
+        duration: (!duration.is_zero()).then_some(duration),
+    };
+    match catch_unwind(AssertUnwindSafe(|| match older_blocks {
+        0 => FilmReader::open(film),
+        blocks => FilmReader::open_older(film, blocks),
     })) {
         Ok(Ok(stream)) => {
-            stream.expect_refresher();
             // SAFETY: checked non-null; the caller guarantees they are writable.
             unsafe {
                 *out_length = stream.length();
@@ -92,7 +100,7 @@ pub unsafe extern "C" fn bale_core_range_open(
 /// A live handle; `buffer` points to `len` writable bytes; `out_read` writable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bale_core_range_read(
-    handle: *const RangeStream,
+    handle: *const FilmReader,
     position: u64,
     buffer: *mut u8,
     len: usize,
@@ -126,7 +134,7 @@ pub unsafe extern "C" fn bale_core_range_read(
 /// A live handle; `out` writable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bale_core_range_stats(
-    handle: *const RangeStream,
+    handle: *const FilmReader,
     out: *mut RangeStats,
 ) -> i32 {
     // SAFETY: the caller guarantees a live handle and a writable `out`.
@@ -146,7 +154,7 @@ pub unsafe extern "C" fn bale_core_range_stats(
 /// # Safety
 /// A live handle.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_core_range_last_read_failed(handle: *const RangeStream) -> i32 {
+pub unsafe extern "C" fn bale_core_range_last_read_failed(handle: *const FilmReader) -> i32 {
     // SAFETY: the caller guarantees a live handle.
     match unsafe { handle.as_ref() } {
         Some(stream) => i32::from(stream.last_read_failed()),
@@ -160,7 +168,7 @@ pub unsafe extern "C" fn bale_core_range_last_read_failed(handle: *const RangeSt
 /// A live handle; `headers_json` points to `len` readable bytes.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bale_core_range_set_headers(
-    handle: *const RangeStream,
+    handle: *const FilmReader,
     headers_json: *const u8,
     len: usize,
 ) -> i32 {
@@ -208,7 +216,7 @@ impl RefreshContext {
 /// A live handle; `context` stays valid for `callback` until `close` returns.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bale_core_range_set_refresh(
-    handle: *const RangeStream,
+    handle: *const FilmReader,
     callback: Option<RefreshCallback>,
     context: *mut std::ffi::c_void,
 ) -> i32 {
@@ -233,7 +241,7 @@ pub unsafe extern "C" fn bale_core_range_set_refresh(
 /// # Safety
 /// A live handle (other calls may be in progress).
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_core_range_close(handle: *const RangeStream) {
+pub unsafe extern "C" fn bale_core_range_close(handle: *const FilmReader) {
     // SAFETY: the caller guarantees a live handle.
     if let Some(stream) = unsafe { handle.as_ref() } {
         let _ = catch_unwind(AssertUnwindSafe(|| stream.close()));
@@ -243,7 +251,7 @@ pub unsafe extern "C" fn bale_core_range_close(handle: *const RangeStream) {
 /// # Safety
 /// A handle from `bale_core_range_open`, released once, after every other call has returned.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_core_range_destroy(handle: *mut RangeStream) {
+pub unsafe extern "C" fn bale_core_range_destroy(handle: *mut FilmReader) {
     if !handle.is_null() {
         // SAFETY: the handle's own reference, released once, after every other call has returned.
         let _ = catch_unwind(AssertUnwindSafe(|| {
@@ -261,9 +269,7 @@ pub unsafe extern "C" fn bale_core_range_destroy(handle: *mut RangeStream) {
 /// # Safety
 /// A live handle.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_core_range_winrt(
-    handle: *const RangeStream,
-) -> *mut std::ffi::c_void {
+pub unsafe extern "C" fn bale_core_range_winrt(handle: *const FilmReader) -> *mut std::ffi::c_void {
     if handle.is_null() {
         return std::ptr::null_mut();
     }

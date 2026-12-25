@@ -1,5 +1,4 @@
 using System.Net;
-using Bale.Core.Api.Models;
 using Bale.Core.Connection;
 using Bale.Core.Playback;
 using static Bale.Core.Tests.RustRangeStreamTestSupport;
@@ -9,8 +8,9 @@ using TokenPair = Bale.Core.Auth.TokenPair;
 namespace Bale.Core.Tests;
 
 /// <summary>
-/// Slice 7 of the Rust port (docs/rust-port.md): the Rust range stream over a real loopback HTTP server, since
-/// the Rust side can't use an in-memory .NET handler. Blocks, cache and counters: <see cref="RustRangeStreamBlockTests"/>;
+/// Slice 7 of the Rust port (docs/rust-port.md): Bale's older film reader over a real loopback HTTP server, since
+/// the Rust side can't use an in-memory .NET handler. It stays for one version beside the engine's
+/// (<see cref="FilmReaderTests"/>). Blocks, cache and counters: <see cref="RustRangeStreamBlockTests"/>;
 /// wrong answers and servers without ranges: <see cref="RustRangeStreamFaultTests"/>.
 /// </summary>
 public sealed class RustRangeStreamTests
@@ -26,10 +26,8 @@ public sealed class RustRangeStreamTests
         return client;
     }
 
-    private static PlaybackPlan Plan() => PlaybackMediaTestSupport.Plan();
-
     /// <summary>Reads the same random seek/read sequence and checks every byte against the payload.</summary>
-    private static void ReadRandomly(Stream stream, int seed, byte[] payload)
+    internal static void ReadRandomly(Stream stream, int seed, byte[] payload)
     {
         var random = new Random(seed);
         var buffer = new byte[3 * 1024 * 1024];
@@ -55,7 +53,7 @@ public sealed class RustRangeStreamTests
         using var client = Client(server);
         for (var seed = 0; seed < 3; seed++)
         {
-            await using var rust = await client.Playback.OpenMedia(Plan()).OpenNativeStreamAsync(default);
+            await using var rust = await OpenAsync(client);
             Assert.True(rust.SupportsRanges);
             Assert.Equal(Payload.Length, rust.Length);
             ReadRandomly(rust, seed, Payload);
@@ -68,7 +66,7 @@ public sealed class RustRangeStreamTests
         using var server = new LoopbackMediaServer(Payload);
         using var client = Client(server);
         var blocks = (Payload.Length + (1 << 20) - 1) >> 20;
-        await using var rust = await client.Playback.OpenMedia(Plan()).OpenNativeStreamAsync(default);
+        await using var rust = await OpenAsync(client);
         var buffer = new byte[64 * 1024];
         long total = 0;
         int count;
@@ -94,7 +92,7 @@ public sealed class RustRangeStreamTests
     {
         using var server = new LoopbackMediaServer(Payload);
         using var client = Client(server);
-        await using (var rust = await client.Playback.OpenMedia(Plan()).OpenNativeStreamAsync(default))
+        await using (var rust = await OpenAsync(client))
         {
             var buffer = new byte[64 * 1024];
             while (rust.Read(buffer, 0, buffer.Length) > 0) { }
@@ -109,7 +107,7 @@ public sealed class RustRangeStreamTests
     {
         using var server = new LoopbackMediaServer(Payload[..(2 * 1024 * 1024)]) { IgnoreRanges = true };
         using var client = Client(server);
-        await using var rust = await client.Playback.OpenMedia(Plan()).OpenNativeStreamAsync(default);
+        await using var rust = await OpenAsync(client);
         Assert.False(rust.SupportsRanges);
         ReadRandomly(rust, 7, Payload[..(2 * 1024 * 1024)]);
     }
@@ -119,7 +117,7 @@ public sealed class RustRangeStreamTests
     {
         using var server = new LoopbackMediaServer(Payload);
         using var client = Client(server);
-        await using var rust = await client.Playback.OpenMedia(Plan()).OpenNativeStreamAsync(default);
+        await using var rust = await OpenAsync(client);
         server.Faults.Enqueue((4 << 20, MediaFault.Status500));
         server.Faults.Enqueue((5 << 20, MediaFault.Truncate));
         rust.Position = 4 << 20;
@@ -136,7 +134,7 @@ public sealed class RustRangeStreamTests
     {
         using var server = new LoopbackMediaServer(Payload);
         using var client = Client(server);
-        await using var rust = await client.Playback.OpenMedia(Plan()).OpenNativeStreamAsync(default);
+        await using var rust = await OpenAsync(client);
         server.Faults.Enqueue((6 << 20, MediaFault.Status500));
         server.Faults.Enqueue((6 << 20, MediaFault.Status500));
         rust.Position = 6 << 20;
@@ -149,7 +147,7 @@ public sealed class RustRangeStreamTests
         Assert.InRange(started.ElapsedMilliseconds, 900, 10_000);
         // A fresh stream, at a block the first one never fetches: its prefetch of blocks 7 and 8 can
         // still be in flight and would take faults queued for them. A wrong range is not transient.
-        await using var fresh = await client.Playback.OpenMedia(Plan()).OpenNativeStreamAsync(default);
+        await using var fresh = await OpenAsync(client);
         server.Faults.Enqueue((3 << 20, MediaFault.WrongRange));
         server.Faults.Enqueue((3 << 20, MediaFault.WrongRange));
         fresh.Position = 3 << 20;
@@ -161,7 +159,7 @@ public sealed class RustRangeStreamTests
     {
         using var server = new LoopbackMediaServer(Payload) { StallBlockRequests = true };
         using var client = Client(server);
-        var rust = await client.Playback.OpenMedia(Plan()).OpenNativeStreamAsync(default);
+        var rust = await OpenAsync(client);
         rust.Position = 1 << 20;
         var read = Task.Run(() => rust.Read(new byte[100], 0, 100));
         await Task.Delay(300);
@@ -176,7 +174,7 @@ public sealed class RustRangeStreamTests
     {
         using var server = new LoopbackMediaServer(Payload) { StallBlockRequests = true };
         using var client = Client(server);
-        var rust = await client.Playback.OpenMedia(Plan()).OpenNativeStreamAsync(default);
+        var rust = await OpenAsync(client);
         rust.Position = 1 << 20;
         var read = Task.Run(() => rust.Read(new byte[100], 0, 100));
         await Task.Delay(300);
@@ -195,7 +193,7 @@ public sealed class RustRangeStreamTests
     {
         using var server = new LoopbackMediaServer(Payload);
         using var client = Client(server);
-        await using (var rust = await client.Playback.OpenMedia(Plan()).OpenNativeStreamAsync(default))
+        await using (var rust = await OpenAsync(client))
         {
             rust.ReadByte();
             await EventuallyAsync(() => server.Requests.Count >= 2, "the opening request and a prefetch");
@@ -217,7 +215,7 @@ public sealed class RustRangeStreamTests
     {
         using var server = new LoopbackMediaServer(Payload);
         using var client = Client(server);
-        await using var rust = await client.Playback.OpenMedia(Plan()).OpenNativeStreamAsync(default, prefetchBlocks: 4);
+        await using var rust = await OpenAsync(client, 4);
         Assert.Equal(1, rust.Read(new byte[1], 0, 1));
         // The server revokes the bearer; the refresh endpoint hands out its replacement.
         server.AcceptedBearer = server.RefreshedBearer = "rotated-access";
@@ -236,7 +234,7 @@ public sealed class RustRangeStreamTests
     {
         using var server = new LoopbackMediaServer(Payload);
         using var client = Client(server);
-        await using var rust = await client.Playback.OpenMedia(Plan()).OpenNativeStreamAsync(default);
+        await using var rust = await OpenAsync(client);
         server.AcceptedBearer = "nothing-the-refresh-returns";
         server.RefreshedBearer = "rotated-access";
         rust.Position = 3 << 20;
@@ -251,7 +249,7 @@ public sealed class RustRangeStreamTests
     {
         using var server = new LoopbackMediaServer(Payload) { AcceptedBearer = "rotated-access", RefreshedBearer = "rotated-access" };
         using var client = Client(server);
-        await using var rust = await client.Playback.OpenMedia(Plan()).OpenNativeStreamAsync(default);
+        await using var rust = await OpenAsync(client);
         Assert.Equal(Payload.Length, rust.Length);
         Assert.Equal(Payload[0], rust.ReadByte());
         Assert.Equal(1, server.Refreshes);
@@ -263,7 +261,7 @@ public sealed class RustRangeStreamTests
         using var server = new LoopbackMediaServer(Payload) { RefreshedBearer = "first-refresh", RefreshExpiresIn = 60 };
         // Inside the session's two-minute refresh margin: opening refreshes once.
         using var client = Client(server, expiresIn: 60);
-        await using var rust = await client.Playback.OpenMedia(Plan()).OpenNativeStreamAsync(default);
+        await using var rust = await OpenAsync(client);
         Assert.Equal(1, server.Refreshes);
         server.AcceptedBearer = server.RefreshedBearer = "second-refresh";
         await rust.CheckHeadersAsync(default);
@@ -278,7 +276,7 @@ public sealed class RustRangeStreamTests
     {
         using var server = new LoopbackMediaServer(Payload) { RefreshedBearer = "first-refresh", RefreshExpiresIn = 60 };
         using var client = Client(server, expiresIn: 60);
-        await using var rust = await client.Playback.OpenMedia(Plan()).OpenNativeStreamAsync(default);
+        await using var rust = await OpenAsync(client);
         server.RefreshedBearer = "second-refresh";
         await rust.CheckHeadersAsync(default);
         var refreshes = server.Refreshes;
@@ -300,7 +298,7 @@ public sealed class RustRangeStreamTests
     {
         using var server = new LoopbackMediaServer(Payload);
         using var client = Client(server);
-        await using var stream = await client.Playback.OpenMedia(Plan()).OpenNativeStreamAsync(default);
+        await using var stream = await OpenAsync(client);
         server.ScriptedBlockReplies.Enqueue("429 Too Many Requests\r\nRetry-After: 1");
         server.ScriptedBlockReplies.Enqueue("503 Service Unavailable\r\nRetry-After: 0");
         stream.Position = 9 << 20;
@@ -319,7 +317,7 @@ public sealed class RustRangeStreamTests
     {
         using var server = new LoopbackMediaServer(Payload);
         using var client = Client(server);
-        await using var stream = await client.Playback.OpenMedia(Plan()).OpenNativeStreamAsync(default);
+        await using var stream = await OpenAsync(client);
         for (var i = 0; i < 6; i++) server.ScriptedBlockReplies.Enqueue("504 Gateway Timeout\r\nRetry-After: 0");
         stream.Position = 9 << 20;
         var error = await Assert.ThrowsAsync<HttpRequestException>(() => Task.Run(() => stream.Read(new byte[100], 0, 100)));
@@ -332,7 +330,7 @@ public sealed class RustRangeStreamTests
     {
         using var server = new LoopbackMediaServer(Payload);
         using var client = Client(server);
-        var rust = await client.Playback.OpenMedia(Plan()).OpenNativeStreamAsync(default);
+        var rust = await OpenAsync(client);
         server.ScriptedBlockReplies.Enqueue("503 Service Unavailable\r\nRetry-After: 60");
         rust.Position = 9 << 20;
         var read = Task.Run(() => rust.Read(new byte[100], 0, 100));

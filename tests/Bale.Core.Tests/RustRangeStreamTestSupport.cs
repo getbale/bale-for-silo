@@ -18,6 +18,7 @@ internal static class RustRangeStreamTestSupport
         return data;
     }
 
+    /// <summary>With Bale's older reader, whose blocks these tests count (the engine's: <see cref="FilmReaderTests"/>).</summary>
     public static Task<RustRangeStream> OpenAsync(SiloClient client, int prefetchBlocks = RustRangeStream.DefaultPrefetchBlocks) =>
         client.Playback.OpenMedia(PlaybackMediaTestSupport.Plan()).OpenNativeStreamAsync(default, prefetchBlocks);
 

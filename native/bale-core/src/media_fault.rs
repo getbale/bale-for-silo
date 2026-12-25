@@ -11,6 +11,8 @@
 //! - **empty tail**: the next HLS mount answers a complete playlist's last N segments itself with segments
 //!   that hold no media, as Silo answers segments past a finished transcode's real end (hls.rs).
 //!
+//! Films that the engine reads have the outage and the hang from `film_reader/debug_line.rs`.
+//!
 //! Arming exists only with the `debug-probes` feature (debug-server builds, and the Linux test library): without it
 //! there is no `media_fault.set` call, [`outage`] (the hook of both) is a constant `false` and [`take_empty_tail`] a constant 0, so the
 //! hooks in the streams compile to nothing. The counters count in every build.
@@ -107,6 +109,15 @@ pub fn outage() -> bool {
     until != 0 && now_ms() < until
 }
 
+/// True while an outage or a hang is armed; nothing waits here. For the films that the engine reads.
+#[cfg(feature = "debug-probes")]
+pub fn armed() -> bool {
+    let now = now_ms();
+    [&OUTAGE_UNTIL_MS, &HANG_UNTIL_MS]
+        .iter()
+        .any(|until| now < until.load(Ordering::Relaxed))
+}
+
 /// Production builds: no debug server, so the outage hook is always off.
 #[cfg(not(feature = "debug-probes"))]
 pub const fn outage() -> bool {
@@ -160,6 +171,7 @@ pub fn set(args: SetArgs) -> State {
     if let Some(seconds) = args.hang_seconds {
         HANG_UNTIL_MS.store(until(seconds), Ordering::Relaxed);
     }
+    crate::film_reader::follow_debug_line();
     if let Some(segments) = args.empty_tail {
         EMPTY_TAIL.store(segments, Ordering::Relaxed);
     }

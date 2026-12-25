@@ -6,10 +6,11 @@ namespace Bale.Core.Playback;
 /// </summary>
 public abstract class MediaRangeStream : Stream
 {
-    public abstract int PrefetchBlocks { get; }
+    /// <summary>How far ahead Bale's older reader fetches; null for the engine's, which goes by the film's length.</summary>
+    public abstract int? PrefetchBlocks { get; }
     public abstract bool SupportsRanges { get; }
 
-    /// <summary>Reads that awaited an unfinished block fetch, including joined prefetches; excludes cache hits.</summary>
+    /// <summary>Reads that had to wait for the network; excludes those served from memory.</summary>
     public abstract long DemandWaits { get; }
     public abstract TimeSpan DemandWaitTime { get; }
     public abstract TimeSpan MaxDemandWaitTime { get; }
@@ -20,6 +21,16 @@ public abstract class MediaRangeStream : Stream
     /// <summary>Time inside HTTP body reads, summed across concurrent fetches.</summary>
     public abstract TimeSpan DownloadTime { get; }
 
+    // Only the engine's reader has these; the older one leaves them 0.
+    /// <summary>What is read ahead right now.</summary>
+    public abstract long BufferedBytes { get; }
+    /// <summary>The part of <see cref="DownloadedBytes"/> that came over HTTP/3.</summary>
+    public abstract long Http3Bytes { get; }
+    /// <summary>Requests sent again after a failure, and connections made anew.</summary>
+    public abstract long Retries { get; }
+    public abstract long Reconnects { get; }
+
+    // Only the older reader has these two.
     public abstract long BlockAllocations { get; }
     public abstract long BlockReuses { get; }
 

@@ -15,7 +15,7 @@ internal static unsafe class BaleCoreNative
 {
     // bale_core.dll on Windows, libbale_core.so on Linux.
     private const string Library = "bale_core";
-    private const uint AbiVersion = 2;
+    private const uint AbiVersion = 3;
     private const int CallOk = 0;
     private const int CallFailed = 1;
 

@@ -7,7 +7,7 @@ use serde::de::DeserializeOwned;
 
 /// Bumped whenever an export's signature or meaning changes; C# refuses a mismatched library.
 /// Adding a function name to [`dispatch`] is not an ABI change.
-pub const ABI_VERSION: u32 = 2;
+pub const ABI_VERSION: u32 = 3;
 
 /// The result buffer holds the function's JSON result.
 pub const CALL_OK: i32 = 0;
@@ -96,8 +96,8 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
     use crate::models::{Checked, DisplayMode, HdrCapabilities, PlaybackPlan};
     use crate::{
         buffering, card_overlay, catalog_browse, connection_settings, display, dolby_vision7,
-        evidence, formatting, hardware, home_sections, language, reanchor, route, saved_servers,
-        software_decode, subtitles, tone_map, track_preferences,
+        evidence, film_reader, formatting, hardware, home_sections, language, reanchor, route,
+        saved_servers, software_decode, subtitles, tone_map, track_preferences,
     };
     use serde::Deserialize;
 
@@ -183,6 +183,14 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
         "software_decode.normalize_codec" => with_json(name, input, |codec: Option<String>| {
             software_decode::normalize_codec(codec.as_deref())
         }),
+        "film_servers.open" => with_json(name, input, |path: String| {
+            film_reader::known_servers::open(path.into())
+        }),
+        "film_servers.save" => with_json(name, input, |(): ()| film_reader::known_servers::save()),
+        "film_servers.forget" => {
+            with_json(name, input, |(): ()| film_reader::known_servers::forget())
+        }
+        "film_network.changed" => with_json(name, input, |(): ()| film_reader::network_changed()),
         "software_decode.lists" => with_json(name, input, |(): ()| software_decode::lists()),
         "software_decode.video_supported" => with_json(name, input, |a: VideoSupported| {
             software_decode::software_video_supported(a.avx2, a.device_form.as_deref())

@@ -9,8 +9,8 @@ using Microsoft.Win32.SafeHandles;
 namespace Bale.Core.Playback;
 
 /// <summary>
-/// The player's seekable HTTP body: 1 MiB blocks, a 32-block cache, prefetch and a sequential fallback, in Rust
-/// (native/bale-core/src/range_stream.rs) on native threads the .NET garbage collector never pauses.
+/// The player's seekable HTTP body: a film that the server has as a file, read by Rust (native/bale-core/src/film_reader.rs)
+/// on native threads the .NET garbage collector never pauses.
 /// Reads block their thread; use them from the player's read thread.
 /// Credentials stay current two ways, by the rule of <see cref="BaleCoreApi"/>'s calls: a minute timer hands over
 /// headers the session refreshed ahead of expiry, and a 401 makes Rust ask for a forced refresh
@@ -18,7 +18,7 @@ namespace Bale.Core.Playback;
 /// </summary>
 public sealed class RustRangeStream : MediaRangeStream
 {
-    // range_stream.rs DEFAULT_PREFETCH_BLOCKS and MAXIMUM_PREFETCH_BLOCKS.
+    // How far ahead Bale's older reader fetches: range_stream.rs DEFAULT_PREFETCH_BLOCKS and MAXIMUM_PREFETCH_BLOCKS.
     public const int DefaultPrefetchBlocks = 2;
     public const int MaximumPrefetchBlocks = 16;
     private readonly RangeStreamHandle _handle;
@@ -27,7 +27,7 @@ public sealed class RustRangeStream : MediaRangeStream
     private long _position;
     private volatile bool _disposed;
 
-    private RustRangeStream(RangeStreamHandle handle, long length, bool supportsRanges, int prefetchBlocks, PlaybackMedia media,
+    private RustRangeStream(RangeStreamHandle handle, long length, bool supportsRanges, int? prefetchBlocks, PlaybackMedia media,
         IReadOnlyList<KeyValuePair<string, string>> headers)
     {
         _handle = handle;
@@ -37,22 +37,29 @@ public sealed class RustRangeStream : MediaRangeStream
         PrefetchBlocks = prefetchBlocks;
     }
 
-    /// <summary>Rust fetches what a film needs to start at <paramref name="startSeconds"/> while the player opens it.</summary>
-    internal static async Task<RustRangeStream> OpenAsync(PlaybackMedia media, CancellationToken ct, int prefetchBlocks,
+    /// <summary>
+    /// Rust fetches what a film needs to start at <paramref name="startSeconds"/> while the player opens it.
+    /// <paramref name="prefetchBlocks"/>: null, or how far ahead Bale's older reader (range_stream.rs) fetches, which then
+    /// reads the film.
+    /// </summary>
+    internal static async Task<RustRangeStream> OpenAsync(PlaybackMedia media, CancellationToken ct, int? prefetchBlocks,
         double startSeconds)
     {
-        ArgumentOutOfRangeException.ThrowIfLessThan(prefetchBlocks, DefaultPrefetchBlocks);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(prefetchBlocks, MaximumPrefetchBlocks);
+        if (prefetchBlocks is { } blocks)
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(blocks, DefaultPrefetchBlocks, nameof(prefetchBlocks));
+            ArgumentOutOfRangeException.ThrowIfGreaterThan(blocks, MaximumPrefetchBlocks, nameof(prefetchBlocks));
+        }
         var headers = await media.NativeHeadersAsync(ct).ConfigureAwait(false);
         var url = NativeAddress.Of(media.Uri);
         ct.ThrowIfCancellationRequested();
         // The open request blocks; keep it off the caller's thread. No callback exists yet, so a 401
         // here is refreshed and retried once from this side.
-        var (status, opened) = await Task.Run(() => Open(url, NativeHeaderRefresh.Json(headers), prefetchBlocks, startSeconds), ct).ConfigureAwait(false);
+        var (status, opened) = await Task.Run(() => Open(url, NativeHeaderRefresh.Json(headers), prefetchBlocks, startSeconds, media.DurationSeconds), ct).ConfigureAwait(false);
         if (status == Unauthorized && NativeHeaderRefresh.BearerToken(headers) is { } rejected)
         {
             headers = await media.NativeHeadersAsync(ct, rejected).ConfigureAwait(false);
-            (status, opened) = await Task.Run(() => Open(url, NativeHeaderRefresh.Json(headers), prefetchBlocks, startSeconds), ct).ConfigureAwait(false);
+            (status, opened) = await Task.Run(() => Open(url, NativeHeaderRefresh.Json(headers), prefetchBlocks, startSeconds, media.DurationSeconds), ct).ConfigureAwait(false);
         }
         ThrowFor(status);
         var stream = new RustRangeStream(opened!.Value.Handle, opened.Value.Length, opened.Value.SupportsRanges, prefetchBlocks,
@@ -62,7 +69,7 @@ public sealed class RustRangeStream : MediaRangeStream
     }
 
     private static unsafe (int Status, (RangeStreamHandle Handle, long Length, bool SupportsRanges)? Opened) Open(string url,
-        byte[] json, int prefetchBlocks, double startSeconds)
+        byte[] json, int? prefetchBlocks, double startSeconds, double? durationSeconds)
     {
         BaleCoreNative.EnsureLoaded();
         var urlBytes = System.Text.Encoding.UTF8.GetBytes(url);
@@ -73,8 +80,8 @@ public sealed class RustRangeStream : MediaRangeStream
         fixed (byte* urlPointer = urlBytes)
         fixed (byte* jsonPointer = json)
         {
-            status = bale_core_range_open(urlPointer, (nuint)urlBytes.Length, jsonPointer, (nuint)json.Length, (uint)prefetchBlocks,
-                startSeconds, &raw, &length, &supports);
+            status = bale_core_range_open(urlPointer, (nuint)urlBytes.Length, jsonPointer, (nuint)json.Length, (uint)(prefetchBlocks ?? 0),
+                startSeconds, durationSeconds ?? 0, &raw, &length, &supports);
         }
         if (status != 0) return (status, null);
         var handle = new RangeStreamHandle();
@@ -89,7 +96,7 @@ public sealed class RustRangeStream : MediaRangeStream
     internal Task CheckHeadersAsync(CancellationToken ct) => _refresh.CheckAsync(ct);
     internal Task RefreshAfterRejectionAsync(ulong generation) => _refresh.RefreshAfterRejectionAsync(generation);
 
-    public override int PrefetchBlocks { get; }
+    public override int? PrefetchBlocks { get; }
     public override bool SupportsRanges { get; }
 
     public override bool CanRead => !_disposed;
@@ -169,6 +176,10 @@ public sealed class RustRangeStream : MediaRangeStream
     public override TimeSpan DownloadTime => TimeSpan.FromMicroseconds(Stats.DownloadUs);
     public override long BlockAllocations => (long)Stats.BlockAllocations;
     public override long BlockReuses => (long)Stats.BlockReuses;
+    public override long BufferedBytes => (long)Stats.BufferedBytes;
+    public override long Http3Bytes => (long)Stats.Http3Bytes;
+    public override long Retries => (long)Stats.Retries;
+    public override long Reconnects => (long)Stats.Reconnects;
     public override long Reads => (long)Stats.Reads;
     public override long BlockFetches => (long)Stats.BlockFetches;
     public override long CacheHits => (long)Stats.CacheHits;
@@ -235,7 +246,8 @@ public sealed class RustRangeStream : MediaRangeStream
     private struct NativeRangeStats
     {
         public ulong Reads, BytesRead, SmallestRead, BlockFetches, CacheHits, PrefetchHits, DemandWaits, DemandWaitUs,
-            MaxDemandWaitUs, DownloadedBytes, DownloadUs, BlockAllocations, BlockReuses;
+            MaxDemandWaitUs, DownloadedBytes, DownloadUs, BlockAllocations, BlockReuses,
+            BufferedBytes, Http3Bytes, Retries, Reconnects;
     }
 
     private sealed class RangeStreamHandle() : SafeHandleZeroOrMinusOneIsInvalid(true)
@@ -248,7 +260,7 @@ public sealed class RustRangeStream : MediaRangeStream
     }
 
     private const string Library = "bale_core";
-    [DllImport(Library, ExactSpelling = true)] private static extern unsafe int bale_core_range_open(byte* url, nuint urlLength, byte* headers, nuint headersLength, uint prefetchBlocks, double startSeconds, nint* handle, ulong* length, byte* supportsRanges);
+    [DllImport(Library, ExactSpelling = true)] private static extern unsafe int bale_core_range_open(byte* url, nuint urlLength, byte* headers, nuint headersLength, uint olderBlocks, double startSeconds, double durationSeconds, nint* handle, ulong* length, byte* supportsRanges);
     [DllImport(Library, ExactSpelling = true)] private static extern unsafe int bale_core_range_read(RangeStreamHandle handle, ulong position, byte* buffer, nuint length, nuint* read);
     [DllImport(Library, ExactSpelling = true)] private static extern unsafe int bale_core_range_stats(RangeStreamHandle handle, NativeRangeStats* stats);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_core_range_last_read_failed(RangeStreamHandle handle);

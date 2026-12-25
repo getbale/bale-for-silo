@@ -88,7 +88,7 @@ impl Reply {
         }
     }
 
-    /// `payload` as a server with byte ranges answers `range` (`bytes=a-b` or `bytes=a-`).
+    /// `payload` as a server with byte ranges answers `range` (`bytes=a-b`, `bytes=a-` or, for its last bytes, `bytes=-n`).
     pub fn ranged(payload: &[u8], range: Option<&str>) -> Reply {
         let Some((from, to)) = range
             .and_then(|r| r.strip_prefix("bytes="))
@@ -97,10 +97,11 @@ impl Reply {
             return Reply::ok(payload.to_vec());
         };
         let total = payload.len();
-        let start: usize = from.parse().unwrap_or(0);
-        let end = to
-            .parse::<usize>()
-            .map_or(total - 1, |end| end.min(total - 1));
+        let last = to.parse::<usize>().ok();
+        let (start, end) = match from.parse::<usize>() {
+            Ok(start) => (start, last.map_or(total - 1, |end| end.min(total - 1))),
+            Err(_) => (total.saturating_sub(last.unwrap_or(total)), total - 1),
+        };
         Reply::Full {
             status: 206,
             headers: vec![(

@@ -179,8 +179,12 @@ internal sealed class LoopbackMediaServer : IDisposable
         if (ranged)
         {
             var parts = range![6..].Split('-');
-            start = long.Parse(parts[0]);
-            if (parts[1].Length > 0) end = Math.Min(long.Parse(parts[1]), total - 1);
+            if (parts[0].Length == 0) start = Math.Max(0, total - long.Parse(parts[1])); // The last bytes.
+            else
+            {
+                start = long.Parse(parts[0]);
+                if (parts[1].Length > 0) end = Math.Min(long.Parse(parts[1]), total - 1);
+            }
             if (start > 0 && StallBlockRequests)
             {
                 await Task.Delay(Timeout.Infinite, _stop.Token);
