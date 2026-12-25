@@ -93,6 +93,8 @@ public sealed partial class App : Application
         var generation = UiResidency.Generation;
         if (Window.Current?.Content is Frame { Content: PlayerPage player })
             await player.SuspendPlaybackAsync();
+        // Windows may end the app without another word.
+        await Task.Run(FilmServers.Save);
         // A quick return can race asynchronous shutdown. Never trim the resumed foreground UI.
         if (!_inBackground || generation != UiResidency.Generation) return;
         _ = PlaybackMemoryRelease.Shared.Schedule();
@@ -108,6 +110,7 @@ public sealed partial class App : Application
         if (Window.Current.Content is not Frame frame)
         {
             Artwork.TrimInBackground();
+            FilmNetwork.Start();
             if (DeviceIdentity.IsXbox)
             {
                 // Draw edge to edge so artwork reaches the TV's edges; pages keep text inside the safe area themselves.

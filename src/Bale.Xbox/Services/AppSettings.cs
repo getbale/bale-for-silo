@@ -1,5 +1,6 @@
 using Bale.Core.Auth;
 using Bale.Core.Connection;
+using Bale.Core.Playback;
 using Bale.Core.Settings;
 using Windows.Security.Credentials;
 using Windows.Storage;
@@ -235,6 +236,7 @@ internal static class AppSettings
         ForgetCredential(VaultResource, account.CredentialKey);
         ForgetCredential(AccessResource, account.CredentialKey);
         ForgetCredential(ProfileResource, account.CredentialKey);
+        FilmServers.Forget();
     }
 
     private static bool HasCredential(string resource, string key)
