@@ -101,6 +101,7 @@ impl ChoiceScene {
                 width,
                 fill,
                 focused,
+                1.0,
                 // The check's column (OptionPanel: an auto column S after the label) while it shows.
                 if data.checked(index) {
                     px(layout.top_bar_icon) + px(layout.gap_s)

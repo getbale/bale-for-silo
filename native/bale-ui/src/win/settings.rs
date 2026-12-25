@@ -1188,6 +1188,7 @@ fn draw_categories(
             px(frame.category_width),
             fill,
             focused,
+            1.0,
             0.0,
             &[(
                 &data.label,
@@ -1236,7 +1237,8 @@ struct Piece {
 
 /// A button-high surface `width` pixels wide with M padding: `texts` from the left, a `true` one right-aligned after
 /// the others (a value, the ›), `reserve` pixels kept free at the right (the choice panel's check). The texts sit
-/// raised by the label lift, as LayoutV2 buttons' labels. Returns its visual and the texts in `texts`' order.
+/// raised by the label lift, as LayoutV2 buttons' labels. `plate` is the opacity of fill and ring under them. Returns
+/// its visual and the texts in `texts`' order.
 #[allow(clippy::too_many_arguments)]
 fn surface(
     gfx: &Graphics,
@@ -1245,6 +1247,7 @@ fn surface(
     width: f32,
     fill: u32,
     ring: bool,
+    plate: f32,
     reserve: f32,
     texts: &[(&str, Font, u32, bool)],
 ) -> Result<(ContainerVisual, Vec<Piece>)> {
@@ -1258,6 +1261,7 @@ fn surface(
     if fill >> 24 != 0 {
         let shape = gfx.fill(fill, width, height)?;
         shape.SetClip(&gfx.rounded_clip(width, height, px(layout.button_height / 2.0))?)?;
+        shape.SetOpacity(plate)?;
         visual.Children()?.InsertAtTop(&shape)?;
     }
     if ring {
@@ -1270,6 +1274,7 @@ fn surface(
             px(layout.focus_line),
         )?;
         outline.SetOffset(point(-reach, -reach))?;
+        outline.SetOpacity(plate)?;
         visual.Children()?.InsertAtTop(&outline)?;
     }
     let pad = px(layout.gap_m);
@@ -1567,9 +1572,18 @@ fn redraw_row(
     } else {
         color::with_alpha(color::PRIMARY, REST_FILL)
     };
-    let (visual, drawn) = surface(gfx, &layout, scale, width, fill, focused, 0.0, &texts)?;
-    if data.locked {
-        visual.SetOpacity(if focused { LOCKED_FOCUSED } else { LOCKED })?;
+    // The system blends each part of a visual on its own: dark letters that faded with the plate under them would let it
+    // show through and lose their contrast. On the light plate only the plate fades.
+    let plate = if data.locked && focused {
+        LOCKED_FOCUSED
+    } else {
+        1.0
+    };
+    let (visual, drawn) = surface(
+        gfx, &layout, scale, width, fill, focused, plate, 0.0, &texts,
+    )?;
+    if data.locked && !focused {
+        visual.SetOpacity(LOCKED)?;
     }
     let children = line.visual.Children()?;
     children.RemoveAll()?;
