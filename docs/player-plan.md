@@ -3013,7 +3013,9 @@ mode's presentation of DV on an SDR display, not the decoder or the stream; re-t
 **Routed (0.1.591, 2026-11-17, same SDR display).** `present-engine` now hooks in after routing and
 hands the engine the source the mount built. With a caller media source the engine returns no swap
 chain handle until the output rectangle is set, so the probe calls `UpdateVideoStream` before
-`GetVideoSwapchainHandle` (Chromium's order); the handle then arrives at once.
+`GetVideoSwapchainHandle` (Chromium's order); the handle then arrives at once. Each call returns a new handle that
+the caller must close (2026-12-25): one left open keeps the film's swap chain, about 25 MiB in 1080p, until the app ends, and no
+count of the app shows it.
 
 | File | Route | Result (30 s, rendering mode) |
 |---|---|---|
