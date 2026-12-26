@@ -1,6 +1,6 @@
 # Plan: the rest of Bale in Rust, without .NET and XAML
 
-Status: approved by the owner on 2026-12-26. Step 0 is done, step 1 is next. When a step is done, its row gets the date and the
+Status: approved by the owner on 2026-12-26. Steps 0 and 1 are done, step 2 is next. When a step is done, its row gets the date and the
 readings. docs/rust-port.md holds what is ported already and the rules every port follows; they apply here too.
 
 ## Where Bale stands
@@ -57,7 +57,7 @@ So roughly 45,000 lines have to be rewritten, and part of the debug tools.
 | Step | What | Done when |
 |---|---|---|
 | 0 (done 2026-12-26) | **Proof**, in the test app only: a film with subtitles through FFmpegInteropX and the engine without XAML; HDR and refresh switching; media buttons; the system's sign-in store | the film runs as smoothly and with as much memory as in Bale. If not, we stop here and talk |
-| 1 | One library, the `bale-app` crate, and the first pages on it: History, Watchlist, Favorites, Collections, Explore all, Library | readings below no worse |
+| 1 (done 2026-12-26) | One library, the `bale-app` crate, and the first pages on it: History, Watchlist, Favorites, Collections, Explore all, Library | readings below no worse |
 | 2 | The other browsing pages: Home, Recommended, For You, person pages, Search, Calendar, Requests, title pages | as above, plus the tour |
 | 3 | Settings, Customize Home, profiles, accounts, sign-in; the last six XAML text fields | typing also tested with the on-screen keyboard and Narrator |
 | 4 | Dialogs, card menus, PIN pad, toasts | |
@@ -87,7 +87,9 @@ dropped and nothing stalled in either.
 - Closing a film waits for the UI thread, and the system says "suspending" on that same thread: the film has to be closed from
   another one.
 - With the `hevcPlayback` capability the Xbox ended the app when it was left for Dev Home, and Bale 388 as well. Without it the app
-  came back to its page. Bale survived this a few days earlier, so it is not settled what decides it.
+  came back to its page. Bale survived this a few days earlier, so it is not settled what decides it. Seen again after step 1:
+  Bale from a fresh start, without a film, and the 8 MiB test app are ended alike, within seconds, without a crash. Another
+  developer's app was suspended all the while and may take the only place. Step 6 looks at it.
 - Moving subtitles took 200 MiB of graphics memory after about a minute, in Bale too: the layer left one frame signal behind at every
   pause, so its frames queued up. Fixed the same day.
 
@@ -96,15 +98,18 @@ dropped and nothing stalled in either.
 The same readings (a script on the development computer) before step 1 and after every step, on the same Xbox. A step that is
 clearly worse than the one before is fixed before the next begins.
 
-| Reading | Before (0.2.9032.388) | One library (0.2.9032.391) |
-|---|---|---|
-| App memory on Home after a fresh start | 158 MiB after 8 seconds; 211 in an earlier reading, of it .NET's own heap 5, Rust 8; most of the rest is XAML and the system | 147 and 177 MiB after 8 seconds in two starts |
-| App memory after a fixed tour (Home, six titles, a film, back) | 187 MiB; 192 before it, 610 in the film | 180 MiB; 178 before it, 634 in the film |
-| Opening Home until its first and its last picture | 0.61 s and 0.81 s (27 pictures) | 0.52 and 0.74 s; 0.77 and 0.98 s in another start |
-| UI thread's time per key while Right is held on Home | half of the keys under 0.94 ms, at most 6.96 ms | half under 1.02 ms, at most 6.80 ms |
-| Pressing Play until the picture moves; missed frames in four films | 1.15 to 1.24 s; none | none missed (nothing of the player changed) |
-| Package | 48.8 MiB, of it 11 for the C# program | 48.5 MiB |
-| Building a package | about 10 minutes | about 8 minutes |
+| Reading | Before (0.2.9032.388) | One library (0.2.9032.391) | Step 1 (0.2.9032.393) |
+|---|---|---|---|
+| App memory on Home after a fresh start | 158 MiB after 8 seconds; 211 in an earlier reading, of it .NET's own heap 5, Rust 8; most of the rest is XAML and the system | 147 and 177 MiB after 8 seconds in two starts | 147 to 178 MiB in three readings after two starts |
+| App memory after a fixed tour (Home, six titles, a film, back) | 187 MiB; 192 before it, 610 in the film | 180 MiB; 178 before it, 634 in the film | 186 MiB; 181 before it, 621 in the film |
+| Opening Home until its first and its last picture | 0.61 s and 0.81 s (27 pictures) | 0.52 and 0.74 s; 0.77 and 0.98 s in another start | 0.82 and 1.03 s, of it 0.74 s the server's answer on a slow line; the page itself needs 0.08 s for the first and 0.29 s for the last picture |
+| UI thread's time per key while Right is held on Home | half of the keys under 0.94 ms, at most 6.96 ms | half under 1.02 ms, at most 6.80 ms | half under 1.04 ms, at most 7.09 ms |
+| Pressing Play until the picture moves; missed frames in four films | 1.15 to 1.24 s; none | none missed (nothing of the player changed) | none missed |
+| Package | 48.8 MiB, of it 11 for the C# program | 48.5 MiB | 48.6 MiB |
+| Building a package | about 10 minutes | about 8 minutes | 6 to 8 minutes |
+
+Opening and leaving the grid pages 26 times left the memory where it was (168 MiB before, 147 after). The app has
+1,500 lines of C# less; what stays is one host of 310 lines for all grid pages, and 220 lines that the next pages share.
 
 What to expect: less memory in the menus, no more pauses from .NET's memory collection, a quicker start, a smaller package, much quicker
 builds, and one language. The test app used 68 to 80 MiB where Bale's Home used 211 to 235 (2026-12-11), but it had no server, no
