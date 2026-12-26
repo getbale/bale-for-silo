@@ -22,6 +22,10 @@ namespace Bale.Core.Api.Models
         public bool? FacetValueSearch { get; set; }
         /// <summary>listCatalogItemCollections answers the collections a title&apos;s page lists under &quot;Also in&quot;</summary>
         public bool? ItemCollections { get; set; }
+        /// <summary>getCatalogItemsBatch (POST /api/v2/catalog/items/batch) fetches up to 100 catalog cards by content identifier in one request</summary>
+        public bool? ItemsBatch { get; set; }
+        /// <summary>Rule groups in catalog queries, sections, and Smart collections accept keyword with is and is_not, which compare a title&apos;s keywords (metadata keywords and NFO tag values) whole and ignoring case</summary>
+        public bool? KeywordRules { get; set; }
         /// <summary>queryCatalogLetters answers how many titles of a title-ordered query-source browse file under each letter and where each letter&apos;s first title sits, for an alphabetical jump bar</summary>
         public bool? LetterIndex { get; set; }
         /// <summary>Oldest ranking sessions expire when this retention bound is exceeded</summary>
@@ -73,6 +77,8 @@ namespace Bale.Core.Api.Models
                 { "extended_query_rules", n => { ExtendedQueryRules = n.GetBoolValue(); } },
                 { "facet_value_search", n => { FacetValueSearch = n.GetBoolValue(); } },
                 { "item_collections", n => { ItemCollections = n.GetBoolValue(); } },
+                { "items_batch", n => { ItemsBatch = n.GetBoolValue(); } },
+                { "keyword_rules", n => { KeywordRules = n.GetBoolValue(); } },
                 { "letter_index", n => { LetterIndex = n.GetBoolValue(); } },
                 { "max_sessions_per_account", n => { MaxSessionsPerAccount = n.GetLongValue(); } },
                 { "people_media_scope", n => { PeopleMediaScope = n.GetBoolValue(); } },
@@ -98,6 +104,8 @@ namespace Bale.Core.Api.Models
             writer.WriteBoolValue("extended_query_rules", ExtendedQueryRules);
             writer.WriteBoolValue("facet_value_search", FacetValueSearch);
             writer.WriteBoolValue("item_collections", ItemCollections);
+            writer.WriteBoolValue("items_batch", ItemsBatch);
+            writer.WriteBoolValue("keyword_rules", KeywordRules);
             writer.WriteBoolValue("letter_index", LetterIndex);
             writer.WriteLongValue("max_sessions_per_account", MaxSessionsPerAccount);
             writer.WriteBoolValue("people_media_scope", PeopleMediaScope);

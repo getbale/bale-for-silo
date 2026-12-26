@@ -12,7 +12,7 @@ namespace Bale.Core.Api.Models
     public partial class PlaybackStartBody : IParsable
     #pragma warning restore CS1591
     {
-        /// <summary>False keeps the requested source file for this attempt, including quality changes and failure recovery. Omitted or true allows alternate versions.</summary>
+        /// <summary>False keeps the requested source file for this attempt, including quality changes and failure recovery. A multipart resume can open another part of the same version. Omitted or true allows alternate versions.</summary>
         public bool? AllowAlternateVersions { get; set; }
         /// <summary>Explicit audio track identity picked by the viewer. Omit both audio_track_id and audio_track_index when the viewer did not pick a track (do not echo effective_audio_track_index) so the server resolves saved/profile preference and refines for unconverted playback.</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
@@ -79,6 +79,8 @@ namespace Bale.Core.Api.Models
         public bool? Metered { get; set; }
         /// <summary>What the plan that kept buffering received, measured as plan_summary throughput_kbps. Only with bandwidth_estimate_source observed_rebuffer; the server plans with, and learns, the lower of it and bandwidth_estimate_kbps.</summary>
         public long? ObservedThroughputKbps { get; set; }
+        /// <summary>What the play came from: library, or tv for a play started from a TV channel after tuneTVChannel. Omitted means library. It labels the play in the admin session and history views and changes nothing about what the caller may play or how. tv requires progress_persistence client, so the play writes no resume point.</summary>
+        public global::Bale.Core.Api.Models.PlaybackStartBody_origin? Origin { get; set; }
         /// <summary>The playback_attempt_id property</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
@@ -127,6 +129,14 @@ namespace Bale.Core.Api.Models
 #endif
         /// <summary>Selected subtitle track index in the combined inventory. Omitting both subtitle_track_id and subtitle_track_index means subtitles off.</summary>
         public long? SubtitleTrackIndex { get; set; }
+        /// <summary>Prepare the next Watch Party episode paused. The connected profile, transition and pinned file must match the room. Viewing begins on the first advancing frame after release.</summary>
+#if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
+#nullable enable
+        public global::Bale.Core.Api.Models.WatchPartyPreparationV3? WatchPartyPreparation { get; set; }
+#nullable restore
+#else
+        public global::Bale.Core.Api.Models.WatchPartyPreparationV3 WatchPartyPreparation { get; set; }
+#endif
         /// <summary>
         /// Creates a new instance of the appropriate class based on discriminator value
         /// </summary>
@@ -160,6 +170,7 @@ namespace Bale.Core.Api.Models
                 { "media_transport", n => { MediaTransport = n.GetEnumValue<global::Bale.Core.Api.Models.PlaybackStartBody_media_transport>(); } },
                 { "metered", n => { Metered = n.GetBoolValue(); } },
                 { "observed_throughput_kbps", n => { ObservedThroughputKbps = n.GetLongValue(); } },
+                { "origin", n => { Origin = n.GetEnumValue<global::Bale.Core.Api.Models.PlaybackStartBody_origin>(); } },
                 { "playback_attempt_id", n => { PlaybackAttemptId = n.GetStringValue(); } },
                 { "profile_id", n => { ProfileId = n.GetStringValue(); } },
                 { "progress_persistence", n => { ProgressPersistence = n.GetEnumValue<global::Bale.Core.Api.Models.PlaybackStartBody_progress_persistence>(); } },
@@ -169,6 +180,7 @@ namespace Bale.Core.Api.Models
                 { "subtitle_fidelity_preference", n => { SubtitleFidelityPreference = n.GetStringValue(); } },
                 { "subtitle_track_id", n => { SubtitleTrackId = n.GetStringValue(); } },
                 { "subtitle_track_index", n => { SubtitleTrackIndex = n.GetLongValue(); } },
+                { "watch_party_preparation", n => { WatchPartyPreparation = n.GetObjectValue<global::Bale.Core.Api.Models.WatchPartyPreparationV3>(global::Bale.Core.Api.Models.WatchPartyPreparationV3.CreateFromDiscriminatorValue); } },
             };
         }
         /// <summary>
@@ -193,6 +205,7 @@ namespace Bale.Core.Api.Models
             writer.WriteEnumValue<global::Bale.Core.Api.Models.PlaybackStartBody_media_transport>("media_transport", MediaTransport);
             writer.WriteBoolValue("metered", Metered);
             writer.WriteLongValue("observed_throughput_kbps", ObservedThroughputKbps);
+            writer.WriteEnumValue<global::Bale.Core.Api.Models.PlaybackStartBody_origin>("origin", Origin);
             writer.WriteStringValue("playback_attempt_id", PlaybackAttemptId);
             writer.WriteStringValue("profile_id", ProfileId);
             writer.WriteEnumValue<global::Bale.Core.Api.Models.PlaybackStartBody_progress_persistence>("progress_persistence", ProgressPersistence);
@@ -202,6 +215,7 @@ namespace Bale.Core.Api.Models
             writer.WriteStringValue("subtitle_fidelity_preference", SubtitleFidelityPreference);
             writer.WriteStringValue("subtitle_track_id", SubtitleTrackId);
             writer.WriteLongValue("subtitle_track_index", SubtitleTrackIndex);
+            writer.WriteObjectValue<global::Bale.Core.Api.Models.WatchPartyPreparationV3>("watch_party_preparation", WatchPartyPreparation);
         }
     }
 }

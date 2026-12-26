@@ -79,6 +79,14 @@ namespace Bale.Core.Api.Models
 #else
         public string ContentRating { get; set; }
 #endif
+        /// <summary>Server-defined custom badges matching this card; definitions live in getOverlayConfig</summary>
+#if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
+#nullable enable
+        public List<global::Bale.Core.Api.Models.CatalogItemCustomOverlay>? CustomOverlays { get; set; }
+#nullable restore
+#else
+        public List<global::Bale.Core.Api.Models.CatalogItemCustomOverlay> CustomOverlays { get; set; }
+#endif
         /// <summary>The length position_seconds is measured against, in seconds, as the progress record holds it. Present with position_seconds; a card draws its progress bar and time left from the pair</summary>
         public double? DurationSeconds { get; set; }
         /// <summary>How to label the episodes of this series, or of the series an episode belongs to; a season&apos;s detail carries its series&apos; value, a season card does not. air_date: the numbers are synthetic (a sports league numbered S2026E296), so show the episode&apos;s air date where the season and episode numbers would go; the numbers still order episodes. Absent, or a value the client does not know: show the numbers</summary>
@@ -179,7 +187,7 @@ namespace Bale.Core.Api.Models
 #else
         public string PlayContentId { get; set; }
 #endif
-        /// <summary>The profile&apos;s resume position, in seconds. On a Continue Watching card, and on a catalog browse or box set card for a title the profile has started and not finished (absent while user_state.played is true); other listings leave it absent. Series, seasons, and ebooks never carry it on a browse card</summary>
+        /// <summary>The profile&apos;s resume position, in seconds. On a Continue Watching card, and on a catalog browse or box set card for a title the profile has started and not finished (absent while user_state.played is true). Shuffle cards include it for unfinished episodes only when both position_seconds and duration_seconds are positive. Other listings leave it absent. Series, seasons, and ebooks never carry it on a browse card</summary>
         public double? PositionSeconds { get; set; }
         /// <summary>Whether poster_url is an episode still. False for series or season artwork; absent when provenance is unavailable.</summary>
         public bool? PosterIsEpisodeStill { get; set; }
@@ -415,6 +423,7 @@ namespace Bale.Core.Api.Models
                 { "badges", n => { Badges = n.GetCollectionOfPrimitiveValues<string>()?.AsList(); } },
                 { "content_id", n => { ContentId = n.GetStringValue(); } },
                 { "content_rating", n => { ContentRating = n.GetStringValue(); } },
+                { "custom_overlays", n => { CustomOverlays = n.GetCollectionOfObjectValues<global::Bale.Core.Api.Models.CatalogItemCustomOverlay>(global::Bale.Core.Api.Models.CatalogItemCustomOverlay.CreateFromDiscriminatorValue)?.AsList(); } },
                 { "duration_seconds", n => { DurationSeconds = n.GetDoubleValue(); } },
                 { "episode_labels", n => { EpisodeLabels = n.GetEnumValue<global::Bale.Core.Api.Models.CatalogItem_episode_labels>(); } },
                 { "episode_number", n => { EpisodeNumber = n.GetLongValue(); } },
@@ -487,6 +496,7 @@ namespace Bale.Core.Api.Models
             writer.WriteCollectionOfPrimitiveValues<string>("badges", Badges);
             writer.WriteStringValue("content_id", ContentId);
             writer.WriteStringValue("content_rating", ContentRating);
+            writer.WriteCollectionOfObjectValues<global::Bale.Core.Api.Models.CatalogItemCustomOverlay>("custom_overlays", CustomOverlays);
             writer.WriteDoubleValue("duration_seconds", DurationSeconds);
             writer.WriteEnumValue<global::Bale.Core.Api.Models.CatalogItem_episode_labels>("episode_labels", EpisodeLabels);
             writer.WriteLongValue("episode_number", EpisodeNumber);

@@ -167,6 +167,22 @@ namespace Bale.Core.Api.Models
 #else
         public List<global::Bale.Core.Api.Models.CrewCredit> Crew { get; set; }
 #endif
+        /// <summary>Server-defined custom badges matching this card; definitions live in getOverlayConfig</summary>
+#if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
+#nullable enable
+        public List<global::Bale.Core.Api.Models.CatalogItemCustomOverlay>? CustomOverlays { get; set; }
+#nullable restore
+#else
+        public List<global::Bale.Core.Api.Models.CatalogItemCustomOverlay> CustomOverlays { get; set; }
+#endif
+        /// <summary>A movie&apos;s or series&apos; custom tags, the labels set through updateAdminItemMetadata, normalized as stored. Present, empty when the item has none, for a viewer who curates the item&apos;s metadata; omitted for everyone else and on other item types. An editor offers the tags for editing only when this is present</summary>
+#if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
+#nullable enable
+        public List<string>? CustomTags { get; set; }
+#nullable restore
+#else
+        public List<string> CustomTags { get; set; }
+#endif
         /// <summary>Presigned, short-lived. Transparent disc art. Movies only</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
@@ -407,7 +423,7 @@ namespace Bale.Core.Api.Models
 #endif
         /// <summary>The season of play_content_id when it is an episode, so a client can open that season without fetching the episode; absent otherwise</summary>
         public long? PlaySeasonNumber { get; set; }
-        /// <summary>The profile&apos;s resume position, in seconds. On a Continue Watching card, and on a catalog browse or box set card for a title the profile has started and not finished (absent while user_state.played is true); other listings leave it absent. Series, seasons, and ebooks never carry it on a browse card</summary>
+        /// <summary>The profile&apos;s resume position, in seconds. On a Continue Watching card, and on a catalog browse or box set card for a title the profile has started and not finished (absent while user_state.played is true). Shuffle cards include it for unfinished episodes only when both position_seconds and duration_seconds are positive. Other listings leave it absent. Series, seasons, and ebooks never carry it on a browse card</summary>
         public double? PositionSeconds { get; set; }
         /// <summary>Whether poster_url is an episode still. False for series or season artwork; absent when provenance is unavailable.</summary>
         public bool? PosterIsEpisodeStill { get; set; }
@@ -762,6 +778,8 @@ namespace Bale.Core.Api.Models
                 { "countries", n => { Countries = n.GetCollectionOfPrimitiveValues<string>()?.AsList(); } },
                 { "credits", n => { Credits = n.GetObjectValue<global::Bale.Core.Api.Models.Marker>(global::Bale.Core.Api.Models.Marker.CreateFromDiscriminatorValue); } },
                 { "crew", n => { Crew = n.GetCollectionOfObjectValues<global::Bale.Core.Api.Models.CrewCredit>(global::Bale.Core.Api.Models.CrewCredit.CreateFromDiscriminatorValue)?.AsList(); } },
+                { "custom_overlays", n => { CustomOverlays = n.GetCollectionOfObjectValues<global::Bale.Core.Api.Models.CatalogItemCustomOverlay>(global::Bale.Core.Api.Models.CatalogItemCustomOverlay.CreateFromDiscriminatorValue)?.AsList(); } },
+                { "custom_tags", n => { CustomTags = n.GetCollectionOfPrimitiveValues<string>()?.AsList(); } },
                 { "disc_url", n => { DiscUrl = n.GetStringValue(); } },
                 { "duration_seconds", n => { DurationSeconds = n.GetDoubleValue(); } },
                 { "ebook", n => { Ebook = n.GetObjectValue<global::Bale.Core.Api.Models.EbookDetailExtension>(global::Bale.Core.Api.Models.EbookDetailExtension.CreateFromDiscriminatorValue); } },
@@ -882,6 +900,8 @@ namespace Bale.Core.Api.Models
             writer.WriteCollectionOfPrimitiveValues<string>("countries", Countries);
             writer.WriteObjectValue<global::Bale.Core.Api.Models.Marker>("credits", Credits);
             writer.WriteCollectionOfObjectValues<global::Bale.Core.Api.Models.CrewCredit>("crew", Crew);
+            writer.WriteCollectionOfObjectValues<global::Bale.Core.Api.Models.CatalogItemCustomOverlay>("custom_overlays", CustomOverlays);
+            writer.WriteCollectionOfPrimitiveValues<string>("custom_tags", CustomTags);
             writer.WriteStringValue("disc_url", DiscUrl);
             writer.WriteDoubleValue("duration_seconds", DurationSeconds);
             writer.WriteObjectValue<global::Bale.Core.Api.Models.EbookDetailExtension>("ebook", Ebook);

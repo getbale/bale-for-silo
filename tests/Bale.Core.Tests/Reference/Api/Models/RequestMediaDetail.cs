@@ -29,7 +29,7 @@ namespace Bale.Core.Api.Models
 #else
         public string BackdropPath { get; set; }
 #endif
-        /// <summary>Empty, never null</summary>
+        /// <summary>Empty, never null. In display order, at most 24 people. A series lists its cast across every season, the people in the most episodes first, each with the character they played longest; when that cast is unavailable it lists the latest season&apos;s in billing order</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
         public List<global::Bale.Core.Api.Models.RequestMediaCastMember>? Cast { get; set; }

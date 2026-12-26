@@ -225,7 +225,7 @@ namespace Bale.Core.Api.Api.V2.Catalog
             /// <summary>How the filters combine; default all</summary>
             [QueryParameter("match")]
             public global::Bale.Core.Api.Api.V2.Catalog.GetMatchQueryParameterType? Match { get; set; }
-            /// <summary>Alphabetical jump: only titles whose sort title (or title, when none is set) starts here</summary>
+            /// <summary>Matches the start of the sort title, or the title if no sort title is set. # selects initials outside A to Z after the letter index folds accents (Élite files under E). Recently added TV matches either the series sort key or the episode title. With q, the search finds the same titles as without name_prefix and keeps only prefix matches before query_limit and group=work apply. Results can include titles a capped unprefixed search omits or a different edition of a work.</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
             [QueryParameter("name_prefix")]

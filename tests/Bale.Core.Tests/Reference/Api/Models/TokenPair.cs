@@ -20,6 +20,8 @@ namespace Bale.Core.Api.Models
 #else
         public string AccessToken { get; set; }
 #endif
+        /// <summary>When the account was made: RFC 3339 in UTC at the stored microsecond precision, with trailing zeros of the fraction left out. Nothing rewrites it after the account is made, and a full restore brings it back exactly. Compare it as an instant, never as text. Left out of an answer to another app&apos;s key, one enrolled through a grant</summary>
+        public DateTimeOffset? AccountCreatedAt { get; set; }
         /// <summary>Access token lifetime in seconds</summary>
         public long? ExpiresIn { get; set; }
         /// <summary>Refresh token for POST /auth/refresh</summary>
@@ -57,6 +59,7 @@ namespace Bale.Core.Api.Models
             return new Dictionary<string, Action<IParseNode>>
             {
                 { "access_token", n => { AccessToken = n.GetStringValue(); } },
+                { "account_created_at", n => { AccountCreatedAt = n.GetDateTimeOffsetValue(); } },
                 { "expires_in", n => { ExpiresIn = n.GetLongValue(); } },
                 { "refresh_token", n => { RefreshToken = n.GetStringValue(); } },
                 { "user", n => { User = n.GetObjectValue<global::Bale.Core.Api.Models.Account>(global::Bale.Core.Api.Models.Account.CreateFromDiscriminatorValue); } },
@@ -70,6 +73,7 @@ namespace Bale.Core.Api.Models
         {
             if(ReferenceEquals(writer, null)) throw new ArgumentNullException(nameof(writer));
             writer.WriteStringValue("access_token", AccessToken);
+            writer.WriteDateTimeOffsetValue("account_created_at", AccountCreatedAt);
             writer.WriteLongValue("expires_in", ExpiresIn);
             writer.WriteStringValue("refresh_token", RefreshToken);
             writer.WriteObjectValue<global::Bale.Core.Api.Models.Account>("user", User);

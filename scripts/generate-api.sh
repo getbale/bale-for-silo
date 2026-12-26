@@ -4,7 +4,7 @@
 # Bump SILO_REF to compare with a newer server contract, then commit the result.
 set -euo pipefail
 
-SILO_REF="${SILO_REF:-a11f53a240aab4ea8a0ee976326b1fbeefb89139}"
+SILO_REF="${SILO_REF:-189807ced97a126e013d518b29c7524f2a819609}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SPEC_DIR="$ROOT/.cache"
 SPEC="$SPEC_DIR/silo-openapi-$SILO_REF.json"

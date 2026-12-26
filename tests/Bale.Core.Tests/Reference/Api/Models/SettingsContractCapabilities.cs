@@ -58,6 +58,10 @@ namespace Bale.Core.Api.Models
         public bool? SupportsAtomicShortcuts { get; set; }
         /// <summary>Whether the effective resolver accepts a batch of keys</summary>
         public bool? SupportsBatchedEffective { get; set; }
+        /// <summary>Whether updateSettingValues (PUT /api/v2/settings/values/batch) is served to atomically write or clear up to 200 setting entries in one transaction</summary>
+        public bool? SupportsBatchedWrites { get; set; }
+        /// <summary>Whether this server supports server-defined custom card overlays listed by getOverlayConfig and profile overrides in ui.custom_card_overlays. Servers that predate them omit this; read an absent value as false</summary>
+        public bool? SupportsCustomOverlays { get; set; }
         /// <summary>Whether updateDevice can give a device a custom name, which listDevices returns as custom_name</summary>
         public bool? SupportsDeviceRename { get; set; }
         /// <summary>Whether repeating a value write converges on the same state</summary>
@@ -93,6 +97,8 @@ namespace Bale.Core.Api.Models
                 { "state", n => { State = n.GetEnumValue<global::Bale.Core.Api.Models.SettingsContractCapabilities_state>(); } },
                 { "supports_atomic_shortcuts", n => { SupportsAtomicShortcuts = n.GetBoolValue(); } },
                 { "supports_batched_effective", n => { SupportsBatchedEffective = n.GetBoolValue(); } },
+                { "supports_batched_writes", n => { SupportsBatchedWrites = n.GetBoolValue(); } },
+                { "supports_custom_overlays", n => { SupportsCustomOverlays = n.GetBoolValue(); } },
                 { "supports_device_rename", n => { SupportsDeviceRename = n.GetBoolValue(); } },
                 { "supports_idempotent_writes", n => { SupportsIdempotentWrites = n.GetBoolValue(); } },
                 { "supports_overlay_images", n => { SupportsOverlayImages = n.GetBoolValue(); } },
@@ -116,6 +122,8 @@ namespace Bale.Core.Api.Models
             writer.WriteEnumValue<global::Bale.Core.Api.Models.SettingsContractCapabilities_state>("state", State);
             writer.WriteBoolValue("supports_atomic_shortcuts", SupportsAtomicShortcuts);
             writer.WriteBoolValue("supports_batched_effective", SupportsBatchedEffective);
+            writer.WriteBoolValue("supports_batched_writes", SupportsBatchedWrites);
+            writer.WriteBoolValue("supports_custom_overlays", SupportsCustomOverlays);
             writer.WriteBoolValue("supports_device_rename", SupportsDeviceRename);
             writer.WriteBoolValue("supports_idempotent_writes", SupportsIdempotentWrites);
             writer.WriteBoolValue("supports_overlay_images", SupportsOverlayImages);

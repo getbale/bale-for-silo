@@ -39,6 +39,8 @@ namespace Bale.Core.Api.Models
 #endif
         /// <summary>The primary error message.</summary>
         public override string Message { get => base.Message; }
+        /// <summary>Who ended the session, on playback_session_ended from progress and replan when the server knows. admin: an administrator ended it. no_progress: the server ended it because it made no playback progress. Absent otherwise; more values may be added.</summary>
+        public global::Bale.Core.Api.Models.Problem_reason? Reason { get; set; }
         /// <summary>HTTP status code, equal to the response status</summary>
         public long? Status { get; set; }
         /// <summary>Short summary fixed for the problem type</summary>
@@ -78,6 +80,7 @@ namespace Bale.Core.Api.Models
                 { "detail", n => { Detail = n.GetStringValue(); } },
                 { "errors", n => { Errors = n.GetCollectionOfObjectValues<global::Bale.Core.Api.Models.ProblemError>(global::Bale.Core.Api.Models.ProblemError.CreateFromDiscriminatorValue)?.AsList(); } },
                 { "instance", n => { Instance = n.GetStringValue(); } },
+                { "reason", n => { Reason = n.GetEnumValue<global::Bale.Core.Api.Models.Problem_reason>(); } },
                 { "status", n => { Status = n.GetLongValue(); } },
                 { "title", n => { Title = n.GetStringValue(); } },
                 { "type", n => { Type = n.GetStringValue(); } },
@@ -93,6 +96,7 @@ namespace Bale.Core.Api.Models
             writer.WriteStringValue("detail", Detail);
             writer.WriteCollectionOfObjectValues<global::Bale.Core.Api.Models.ProblemError>("errors", Errors);
             writer.WriteStringValue("instance", Instance);
+            writer.WriteEnumValue<global::Bale.Core.Api.Models.Problem_reason>("reason", Reason);
             writer.WriteLongValue("status", Status);
             writer.WriteStringValue("title", Title);
             writer.WriteStringValue("type", Type);

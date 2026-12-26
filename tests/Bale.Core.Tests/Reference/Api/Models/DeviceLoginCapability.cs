@@ -20,6 +20,8 @@ namespace Bale.Core.Api.Models
         public bool? JellyfinQuickConnect { get; set; }
         /// <summary>Whether pollDeviceLogin reports opened once an approver has looked the request up, and lookups hold the code while it is being approved</summary>
         public bool? OpenedSignal { get; set; }
+        /// <summary>Whether a signed-in session can approve a device sign-in in advance with preapproveDeviceLogin, list and revoke those approvals, and the device can redeem one with pollDeviceLogin</summary>
+        public bool? Preapprove { get; set; }
         /// <summary>Pairing protocol versions this server speaks</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
@@ -64,6 +66,7 @@ namespace Bale.Core.Api.Models
                 { "cancel", n => { Cancel = n.GetBoolValue(); } },
                 { "jellyfin_quick_connect", n => { JellyfinQuickConnect = n.GetBoolValue(); } },
                 { "opened_signal", n => { OpenedSignal = n.GetBoolValue(); } },
+                { "preapprove", n => { Preapprove = n.GetBoolValue(); } },
                 { "protocol_versions", n => { ProtocolVersions = n.GetCollectionOfPrimitiveValues<long?>()?.AsList(); } },
                 { "remote_playback_handoff", n => { RemotePlaybackHandoff = n.GetBoolValue(); } },
                 { "revision", n => { Revision = n.GetStringValue(); } },
@@ -82,6 +85,7 @@ namespace Bale.Core.Api.Models
             writer.WriteBoolValue("cancel", Cancel);
             writer.WriteBoolValue("jellyfin_quick_connect", JellyfinQuickConnect);
             writer.WriteBoolValue("opened_signal", OpenedSignal);
+            writer.WriteBoolValue("preapprove", Preapprove);
             writer.WriteCollectionOfPrimitiveValues<long?>("protocol_versions", ProtocolVersions);
             writer.WriteBoolValue("remote_playback_handoff", RemotePlaybackHandoff);
             writer.WriteStringValue("revision", Revision);

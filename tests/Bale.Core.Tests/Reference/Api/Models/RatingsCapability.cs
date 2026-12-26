@@ -14,6 +14,8 @@ namespace Bale.Core.Api.Models
     {
         /// <summary>Whether the current principal may use the capability</summary>
         public bool? Allowed { get; set; }
+        /// <summary>Whether patchRatings (PATCH /api/v2/ratings) is served to atomically set and/or remove up to 100 ratings in one request</summary>
+        public bool? BatchRatings { get; set; }
         /// <summary>Opaque revision of this document</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
@@ -51,6 +53,7 @@ namespace Bale.Core.Api.Models
             return new Dictionary<string, Action<IParseNode>>
             {
                 { "allowed", n => { Allowed = n.GetBoolValue(); } },
+                { "batch_ratings", n => { BatchRatings = n.GetBoolValue(); } },
                 { "revision", n => { Revision = n.GetStringValue(); } },
                 { "sources", n => { Sources = n.GetCollectionOfObjectValues<global::Bale.Core.Api.Models.RatingsCapabilitySource>(global::Bale.Core.Api.Models.RatingsCapabilitySource.CreateFromDiscriminatorValue)?.AsList(); } },
                 { "state", n => { State = n.GetEnumValue<global::Bale.Core.Api.Models.RatingsCapability_state>(); } },
@@ -64,6 +67,7 @@ namespace Bale.Core.Api.Models
         {
             if(ReferenceEquals(writer, null)) throw new ArgumentNullException(nameof(writer));
             writer.WriteBoolValue("allowed", Allowed);
+            writer.WriteBoolValue("batch_ratings", BatchRatings);
             writer.WriteStringValue("revision", Revision);
             writer.WriteCollectionOfObjectValues<global::Bale.Core.Api.Models.RatingsCapabilitySource>("sources", Sources);
             writer.WriteEnumValue<global::Bale.Core.Api.Models.RatingsCapability_state>("state", State);

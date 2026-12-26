@@ -36,9 +36,17 @@ namespace Bale.Core.Api.Models
 #else
         public string Avatar { get; set; }
 #endif
+        /// <summary>Custom tags the profile may not see: a movie or series carrying any of them is hidden from it, with its seasons and episodes, whatever its rating and whatever title allowances say. Each tag is stored trimmed, with inner whitespace collapsed, case-folded to lowercase, in NFC, and once, so tags match without regard to case. Set by the household manager. At most 50 tags of at most 64 characters; omitted means none</summary>
+#if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
+#nullable enable
+        public List<string>? ExcludedTags { get; set; }
+#nullable restore
+#else
+        public List<string> ExcludedTags { get; set; }
+#endif
         /// <summary>The is_child property</summary>
         public bool? IsChild { get; set; }
-        /// <summary>Preferred audio language: BCP 47 tag or ISO 639 code, any case (en, eng, pt-BR), stored in canonical form; x-silo-original picks each item&apos;s original language; omitted or empty inherits</summary>
+        /// <summary>Preferred audio language: BCP 47 tag or ISO 639 code, any case (en, eng, pt-BR), stored in canonical form; x-silo-original picks each item&apos;s original language; omitted or empty plays each item&apos;s original language too</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
         public string? Language { get; set; }
@@ -96,9 +104,9 @@ namespace Bale.Core.Api.Models
         public bool? RequestsAllowed { get; set; }
         /// <summary>Hide titles with no advisory age as well, so the profile sees only titles an advisory service rated at or under max_advisory_age. Advisory ages are looked up over time, so on a large library a profile with this set starts with few titles. No effect without max_advisory_age</summary>
         public bool? RequireAdvisoryAge { get; set; }
-        /// <summary>Defaults to true when omitted</summary>
+        /// <summary>Omit to use the new profile default, initially true.</summary>
         public bool? ShowForcedSubtitles { get; set; }
-        /// <summary>Preferred subtitle language: BCP 47 tag or ISO 639 code, any case (en, eng, pt-BR), stored in canonical form; omitted or empty inherits</summary>
+        /// <summary>Preferred subtitle language (BCP 47 or ISO 639). Omit to use the new profile default. An empty string selects no language.</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
         public string? SubtitleLanguage { get; set; }
@@ -106,7 +114,7 @@ namespace Bale.Core.Api.Models
 #else
         public string SubtitleLanguage { get; set; }
 #endif
-        /// <summary>Free-form until the vocabulary is ratified (#135); v1 never validated it. Canonical values today: auto, always, off, default, forced_only</summary>
+        /// <summary>Subtitle mode (auto, always, off). Omit to use the new profile default. An empty string selects auto.</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
         public string? SubtitleMode { get; set; }
@@ -138,6 +146,7 @@ namespace Bale.Core.Api.Models
                 { "auto_skip_intro", n => { AutoSkipIntro = n.GetBoolValue(); } },
                 { "auto_skip_recap", n => { AutoSkipRecap = n.GetBoolValue(); } },
                 { "avatar", n => { Avatar = n.GetStringValue(); } },
+                { "excluded_tags", n => { ExcludedTags = n.GetCollectionOfPrimitiveValues<string>()?.AsList(); } },
                 { "is_child", n => { IsChild = n.GetBoolValue(); } },
                 { "language", n => { Language = n.GetStringValue(); } },
                 { "library_restrictions_enabled", n => { LibraryRestrictionsEnabled = n.GetBoolValue(); } },
@@ -168,6 +177,7 @@ namespace Bale.Core.Api.Models
             writer.WriteBoolValue("auto_skip_intro", AutoSkipIntro);
             writer.WriteBoolValue("auto_skip_recap", AutoSkipRecap);
             writer.WriteStringValue("avatar", Avatar);
+            writer.WriteCollectionOfPrimitiveValues<string>("excluded_tags", ExcludedTags);
             writer.WriteBoolValue("is_child", IsChild);
             writer.WriteStringValue("language", Language);
             writer.WriteBoolValue("library_restrictions_enabled", LibraryRestrictionsEnabled);

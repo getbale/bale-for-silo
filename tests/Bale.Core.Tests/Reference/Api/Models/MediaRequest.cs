@@ -148,6 +148,14 @@ namespace Bale.Core.Api.Models
 #else
         public string Provider { get; set; }
 #endif
+        /// <summary>The approved name of the third-party app that requested this title. Present only for connected app requests. The name does not identify a verified developer.</summary>
+#if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
+#nullable enable
+        public string? RequestedByApp { get; set; }
+#nullable restore
+#else
+        public string RequestedByApp { get; set; }
+#endif
         /// <summary>Opaque identifier</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
@@ -266,6 +274,7 @@ namespace Bale.Core.Api.Models
                 { "poster_path", n => { PosterPath = n.GetStringValue(); } },
                 { "poster_url", n => { PosterUrl = n.GetStringValue(); } },
                 { "provider", n => { Provider = n.GetStringValue(); } },
+                { "requested_by_app", n => { RequestedByApp = n.GetStringValue(); } },
                 { "requested_by_profile_id", n => { RequestedByProfileId = n.GetStringValue(); } },
                 { "requested_by_user_id", n => { RequestedByUserId = n.GetStringValue(); } },
                 { "season_progress", n => { SeasonProgress = n.GetCollectionOfObjectValues<global::Bale.Core.Api.Models.RequestSeasonProgress>(global::Bale.Core.Api.Models.RequestSeasonProgress.CreateFromDiscriminatorValue)?.AsList(); } },
@@ -308,6 +317,7 @@ namespace Bale.Core.Api.Models
             writer.WriteStringValue("poster_path", PosterPath);
             writer.WriteStringValue("poster_url", PosterUrl);
             writer.WriteStringValue("provider", Provider);
+            writer.WriteStringValue("requested_by_app", RequestedByApp);
             writer.WriteStringValue("requested_by_profile_id", RequestedByProfileId);
             writer.WriteStringValue("requested_by_user_id", RequestedByUserId);
             writer.WriteCollectionOfObjectValues<global::Bale.Core.Api.Models.RequestSeasonProgress>("season_progress", SeasonProgress);

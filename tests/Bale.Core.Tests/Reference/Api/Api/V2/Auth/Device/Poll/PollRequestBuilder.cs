@@ -34,7 +34,7 @@ namespace Bale.Core.Api.Api.V2.Auth.Device.Poll
         {
         }
         /// <summary>
-        /// A request started with binding is polled only with its binding_secret: a poll without it, or with another secret, is 403 device_binding_mismatch and leaves the request unchanged.
+        /// A request started with binding is polled only with its binding_secret: a poll without it, or with another secret, is 403 device_binding_mismatch and leaves the request unchanged. A request approved in advance answers 429 rate_limited to a wrong secret after too many wrong secrets for its device code (the right secret is never refused by that budget), and 503 provider_unavailable while the sign-in provider it was approved through is disabled. A request whose approving account was disabled or deleted answers status denied.
         /// </summary>
         /// <returns>A <see cref="global::Bale.Core.Api.Models.DeviceLoginPoll"/></returns>
         /// <param name="body">The request body</param>
@@ -79,7 +79,7 @@ namespace Bale.Core.Api.Api.V2.Auth.Device.Poll
             return await RequestAdapter.SendAsync<global::Bale.Core.Api.Models.DeviceLoginPoll>(requestInfo, global::Bale.Core.Api.Models.DeviceLoginPoll.CreateFromDiscriminatorValue, errorMapping, cancellationToken).ConfigureAwait(false);
         }
         /// <summary>
-        /// A request started with binding is polled only with its binding_secret: a poll without it, or with another secret, is 403 device_binding_mismatch and leaves the request unchanged.
+        /// A request started with binding is polled only with its binding_secret: a poll without it, or with another secret, is 403 device_binding_mismatch and leaves the request unchanged. A request approved in advance answers 429 rate_limited to a wrong secret after too many wrong secrets for its device code (the right secret is never refused by that budget), and 503 provider_unavailable while the sign-in provider it was approved through is disabled. A request whose approving account was disabled or deleted answers status denied.
         /// </summary>
         /// <returns>A <see cref="RequestInformation"/></returns>
         /// <param name="body">The request body</param>

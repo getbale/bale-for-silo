@@ -82,7 +82,7 @@ namespace Bale.Core.Api.Models
 #else
         public string EditionRaw { get; set; }
 #endif
-        /// <summary>Language of the audio track playback will pick (BCP 47, from the file), or the item&apos;s original language (normally ISO 639-1) when the preference is original; absent when unknown</summary>
+        /// <summary>Language of the audio track playback will pick (BCP 47, from the file), or the item&apos;s original language (normally ISO 639-1) for an untagged track when the preference is unset or original; absent when unknown</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
         public string? EffectiveAudioLanguage { get; set; }

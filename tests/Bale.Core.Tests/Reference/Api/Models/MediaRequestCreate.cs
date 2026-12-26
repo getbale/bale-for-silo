@@ -20,6 +20,14 @@ namespace Bale.Core.Api.Models
 #else
         public string BackdropPath { get; set; }
 #endif
+        /// <summary>Season item ID supplied by getCatalogItemRequestState. Send it unchanged with the offered title and season. A changed mapping returns 409. Omit for discovery requests.</summary>
+#if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
+#nullable enable
+        public string? CatalogSeasonId { get; set; }
+#nullable restore
+#else
+        public string CatalogSeasonId { get; set; }
+#endif
         /// <summary>The imdb_id property</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
@@ -87,6 +95,7 @@ namespace Bale.Core.Api.Models
             return new Dictionary<string, Action<IParseNode>>
             {
                 { "backdrop_path", n => { BackdropPath = n.GetStringValue(); } },
+                { "catalog_season_id", n => { CatalogSeasonId = n.GetStringValue(); } },
                 { "imdb_id", n => { ImdbId = n.GetStringValue(); } },
                 { "media_type", n => { MediaType = n.GetEnumValue<global::Bale.Core.Api.Models.MediaRequestCreate_media_type>(); } },
                 { "overview", n => { Overview = n.GetStringValue(); } },
@@ -106,6 +115,7 @@ namespace Bale.Core.Api.Models
         {
             if(ReferenceEquals(writer, null)) throw new ArgumentNullException(nameof(writer));
             writer.WriteStringValue("backdrop_path", BackdropPath);
+            writer.WriteStringValue("catalog_season_id", CatalogSeasonId);
             writer.WriteStringValue("imdb_id", ImdbId);
             writer.WriteEnumValue<global::Bale.Core.Api.Models.MediaRequestCreate_media_type>("media_type", MediaType);
             writer.WriteStringValue("overview", Overview);

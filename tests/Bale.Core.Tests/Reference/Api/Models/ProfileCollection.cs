@@ -14,6 +14,10 @@ namespace Bale.Core.Api.Models
     {
         /// <summary>Whether this server accepts avatar uploads (an avatar store is configured)</summary>
         public bool? AvatarUploadEnabled { get; set; }
+        /// <summary>Whether profiles accept excluded_tags and the server enforces it</summary>
+        public bool? ExcludedTagsSupported { get; set; }
+        /// <summary>Whether profile writes accept the bundled preset:farm- avatar references</summary>
+        public bool? FarmAvatarsSupported { get; set; }
         /// <summary>The page&apos;s items; empty, never null</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
@@ -57,6 +61,8 @@ namespace Bale.Core.Api.Models
             return new Dictionary<string, Action<IParseNode>>
             {
                 { "avatar_upload_enabled", n => { AvatarUploadEnabled = n.GetBoolValue(); } },
+                { "excluded_tags_supported", n => { ExcludedTagsSupported = n.GetBoolValue(); } },
+                { "farm_avatars_supported", n => { FarmAvatarsSupported = n.GetBoolValue(); } },
                 { "items", n => { Items = n.GetCollectionOfObjectValues<global::Bale.Core.Api.Models.Profile>(global::Bale.Core.Api.Models.Profile.CreateFromDiscriminatorValue)?.AsList(); } },
                 { "max_advisory_age_supported", n => { MaxAdvisoryAgeSupported = n.GetBoolValue(); } },
                 { "max_profiles", n => { MaxProfiles = n.GetLongValue(); } },
@@ -73,6 +79,8 @@ namespace Bale.Core.Api.Models
         {
             if(ReferenceEquals(writer, null)) throw new ArgumentNullException(nameof(writer));
             writer.WriteBoolValue("avatar_upload_enabled", AvatarUploadEnabled);
+            writer.WriteBoolValue("excluded_tags_supported", ExcludedTagsSupported);
+            writer.WriteBoolValue("farm_avatars_supported", FarmAvatarsSupported);
             writer.WriteCollectionOfObjectValues<global::Bale.Core.Api.Models.Profile>("items", Items);
             writer.WriteBoolValue("max_advisory_age_supported", MaxAdvisoryAgeSupported);
             writer.WriteLongValue("max_profiles", MaxProfiles);

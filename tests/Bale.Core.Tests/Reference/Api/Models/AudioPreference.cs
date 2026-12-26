@@ -12,7 +12,7 @@ namespace Bale.Core.Api.Models
     public partial class AudioPreference : IParsable
     #pragma warning restore CS1591
     {
-        /// <summary>Preferred audio language for the series: BCP 47 tag (en, pt-BR) or x-silo-original; empty means no language preference</summary>
+        /// <summary>Preferred audio language for the series: BCP 47 tag (en, pt-BR) or x-silo-original; empty sets no language for the series, so the wider setting applies</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
         public string? AudioLanguage { get; set; }

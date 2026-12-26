@@ -22,7 +22,7 @@ namespace Bale.Core.Api.Api.V2.Requests.Follows.Item.Item
         /// </summary>
         /// <param name="pathParameters">Path parameters for the request</param>
         /// <param name="requestAdapter">The request adapter to use to execute the requests.</param>
-        public WithTmdb_ItemRequestBuilder(Dictionary<string, object> pathParameters, IRequestAdapter requestAdapter) : base(requestAdapter, "{+baseurl}/api/v2/requests/follows/{media_type}/{tmdb_id}", pathParameters)
+        public WithTmdb_ItemRequestBuilder(Dictionary<string, object> pathParameters, IRequestAdapter requestAdapter) : base(requestAdapter, "{+baseurl}/api/v2/requests/follows/{media_type}/{tmdb_id}{?catalog_season_id}", pathParameters)
         {
         }
         /// <summary>
@@ -30,7 +30,7 @@ namespace Bale.Core.Api.Api.V2.Requests.Follows.Item.Item
         /// </summary>
         /// <param name="rawUrl">The raw URL to use for the request builder.</param>
         /// <param name="requestAdapter">The request adapter to use to execute the requests.</param>
-        public WithTmdb_ItemRequestBuilder(string rawUrl, IRequestAdapter requestAdapter) : base(requestAdapter, "{+baseurl}/api/v2/requests/follows/{media_type}/{tmdb_id}", rawUrl)
+        public WithTmdb_ItemRequestBuilder(string rawUrl, IRequestAdapter requestAdapter) : base(requestAdapter, "{+baseurl}/api/v2/requests/follows/{media_type}/{tmdb_id}{?catalog_season_id}", rawUrl)
         {
         }
         /// <summary>
@@ -43,17 +43,18 @@ namespace Bale.Core.Api.Api.V2.Requests.Follows.Item.Item
         /// <exception cref="global::Bale.Core.Api.Models.Problem">When receiving a 403 status code</exception>
         /// <exception cref="global::Bale.Core.Api.Models.Problem">When receiving a 404 status code</exception>
         /// <exception cref="global::Bale.Core.Api.Models.Problem">When receiving a 406 status code</exception>
+        /// <exception cref="global::Bale.Core.Api.Models.Problem">When receiving a 409 status code</exception>
         /// <exception cref="global::Bale.Core.Api.Models.Problem">When receiving a 422 status code</exception>
         /// <exception cref="global::Bale.Core.Api.Models.Problem">When receiving a 429 status code</exception>
         /// <exception cref="global::Bale.Core.Api.Models.Problem">When receiving a 500 status code</exception>
         /// <exception cref="global::Bale.Core.Api.Models.Problem">When receiving a 503 status code</exception>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
-        public async Task DeleteAsync(Action<RequestConfiguration<DefaultQueryParameters>>? requestConfiguration = default, CancellationToken cancellationToken = default)
+        public async Task DeleteAsync(Action<RequestConfiguration<global::Bale.Core.Api.Api.V2.Requests.Follows.Item.Item.WithTmdb_ItemRequestBuilder.WithTmdb_ItemRequestBuilderDeleteQueryParameters>>? requestConfiguration = default, CancellationToken cancellationToken = default)
         {
 #nullable restore
 #else
-        public async Task DeleteAsync(Action<RequestConfiguration<DefaultQueryParameters>> requestConfiguration = default, CancellationToken cancellationToken = default)
+        public async Task DeleteAsync(Action<RequestConfiguration<global::Bale.Core.Api.Api.V2.Requests.Follows.Item.Item.WithTmdb_ItemRequestBuilder.WithTmdb_ItemRequestBuilderDeleteQueryParameters>> requestConfiguration = default, CancellationToken cancellationToken = default)
         {
 #endif
             var requestInfo = ToDeleteRequestInformation(requestConfiguration);
@@ -64,6 +65,7 @@ namespace Bale.Core.Api.Api.V2.Requests.Follows.Item.Item
                 { "403", global::Bale.Core.Api.Models.Problem.CreateFromDiscriminatorValue },
                 { "404", global::Bale.Core.Api.Models.Problem.CreateFromDiscriminatorValue },
                 { "406", global::Bale.Core.Api.Models.Problem.CreateFromDiscriminatorValue },
+                { "409", global::Bale.Core.Api.Models.Problem.CreateFromDiscriminatorValue },
                 { "422", global::Bale.Core.Api.Models.Problem.CreateFromDiscriminatorValue },
                 { "429", global::Bale.Core.Api.Models.Problem.CreateFromDiscriminatorValue },
                 { "500", global::Bale.Core.Api.Models.Problem.CreateFromDiscriminatorValue },
@@ -89,11 +91,11 @@ namespace Bale.Core.Api.Api.V2.Requests.Follows.Item.Item
         /// <exception cref="global::Bale.Core.Api.Models.Problem">When receiving a 503 status code</exception>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
-        public async Task<global::Bale.Core.Api.Models.RequestMediaState?> PutAsync(Action<RequestConfiguration<DefaultQueryParameters>>? requestConfiguration = default, CancellationToken cancellationToken = default)
+        public async Task<global::Bale.Core.Api.Models.RequestMediaState?> PutAsync(Action<RequestConfiguration<global::Bale.Core.Api.Api.V2.Requests.Follows.Item.Item.WithTmdb_ItemRequestBuilder.WithTmdb_ItemRequestBuilderPutQueryParameters>>? requestConfiguration = default, CancellationToken cancellationToken = default)
         {
 #nullable restore
 #else
-        public async Task<global::Bale.Core.Api.Models.RequestMediaState> PutAsync(Action<RequestConfiguration<DefaultQueryParameters>> requestConfiguration = default, CancellationToken cancellationToken = default)
+        public async Task<global::Bale.Core.Api.Models.RequestMediaState> PutAsync(Action<RequestConfiguration<global::Bale.Core.Api.Api.V2.Requests.Follows.Item.Item.WithTmdb_ItemRequestBuilder.WithTmdb_ItemRequestBuilderPutQueryParameters>> requestConfiguration = default, CancellationToken cancellationToken = default)
         {
 #endif
             var requestInfo = ToPutRequestInformation(requestConfiguration);
@@ -119,11 +121,11 @@ namespace Bale.Core.Api.Api.V2.Requests.Follows.Item.Item
         /// <param name="requestConfiguration">Configuration for the request such as headers, query parameters, and middleware options.</param>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
-        public RequestInformation ToDeleteRequestInformation(Action<RequestConfiguration<DefaultQueryParameters>>? requestConfiguration = default)
+        public RequestInformation ToDeleteRequestInformation(Action<RequestConfiguration<global::Bale.Core.Api.Api.V2.Requests.Follows.Item.Item.WithTmdb_ItemRequestBuilder.WithTmdb_ItemRequestBuilderDeleteQueryParameters>>? requestConfiguration = default)
         {
 #nullable restore
 #else
-        public RequestInformation ToDeleteRequestInformation(Action<RequestConfiguration<DefaultQueryParameters>> requestConfiguration = default)
+        public RequestInformation ToDeleteRequestInformation(Action<RequestConfiguration<global::Bale.Core.Api.Api.V2.Requests.Follows.Item.Item.WithTmdb_ItemRequestBuilder.WithTmdb_ItemRequestBuilderDeleteQueryParameters>> requestConfiguration = default)
         {
 #endif
             var requestInfo = new RequestInformation(Method.DELETE, UrlTemplate, PathParameters);
@@ -138,11 +140,11 @@ namespace Bale.Core.Api.Api.V2.Requests.Follows.Item.Item
         /// <param name="requestConfiguration">Configuration for the request such as headers, query parameters, and middleware options.</param>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
-        public RequestInformation ToPutRequestInformation(Action<RequestConfiguration<DefaultQueryParameters>>? requestConfiguration = default)
+        public RequestInformation ToPutRequestInformation(Action<RequestConfiguration<global::Bale.Core.Api.Api.V2.Requests.Follows.Item.Item.WithTmdb_ItemRequestBuilder.WithTmdb_ItemRequestBuilderPutQueryParameters>>? requestConfiguration = default)
         {
 #nullable restore
 #else
-        public RequestInformation ToPutRequestInformation(Action<RequestConfiguration<DefaultQueryParameters>> requestConfiguration = default)
+        public RequestInformation ToPutRequestInformation(Action<RequestConfiguration<global::Bale.Core.Api.Api.V2.Requests.Follows.Item.Item.WithTmdb_ItemRequestBuilder.WithTmdb_ItemRequestBuilderPutQueryParameters>> requestConfiguration = default)
         {
 #endif
             var requestInfo = new RequestInformation(Method.PUT, UrlTemplate, PathParameters);
@@ -158,6 +160,40 @@ namespace Bale.Core.Api.Api.V2.Requests.Follows.Item.Item
         public global::Bale.Core.Api.Api.V2.Requests.Follows.Item.Item.WithTmdb_ItemRequestBuilder WithUrl(string rawUrl)
         {
             return new global::Bale.Core.Api.Api.V2.Requests.Follows.Item.Item.WithTmdb_ItemRequestBuilder(rawUrl, RequestAdapter);
+        }
+        /// <summary>
+        /// Stop following a title.
+        /// </summary>
+        [global::System.CodeDom.Compiler.GeneratedCode("Kiota", "1.0.0")]
+        public partial class WithTmdb_ItemRequestBuilderDeleteQueryParameters
+        {
+            /// <summary>When following or unfollowing from a season card, send its catalog season ID. A stale season ID or changed series match returns 409.</summary>
+#if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
+#nullable enable
+            [QueryParameter("catalog_season_id")]
+            public string? CatalogSeasonId { get; set; }
+#nullable restore
+#else
+            [QueryParameter("catalog_season_id")]
+            public string CatalogSeasonId { get; set; }
+#endif
+        }
+        /// <summary>
+        /// Get notified when a title that already has an active request becomes available.
+        /// </summary>
+        [global::System.CodeDom.Compiler.GeneratedCode("Kiota", "1.0.0")]
+        public partial class WithTmdb_ItemRequestBuilderPutQueryParameters
+        {
+            /// <summary>When following or unfollowing from a season card, send its catalog season ID. A stale season ID or changed series match returns 409.</summary>
+#if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
+#nullable enable
+            [QueryParameter("catalog_season_id")]
+            public string? CatalogSeasonId { get; set; }
+#nullable restore
+#else
+            [QueryParameter("catalog_season_id")]
+            public string CatalogSeasonId { get; set; }
+#endif
         }
     }
 }

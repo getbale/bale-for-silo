@@ -48,6 +48,14 @@ namespace Bale.Core.Api.Models
 #endif
         /// <summary>RFC 3339 instant in UTC with millisecond precision</summary>
         public DateTimeOffset? CreatedAt { get; set; }
+        /// <summary>Custom tags the profile may not see: a movie or series carrying any of them is hidden from it, with its seasons and episodes, whatever its rating and whatever title allowances say. Each tag is stored trimmed, with inner whitespace collapsed, case-folded to lowercase, in NFC, and once, so tags match without regard to case. Set by the household manager; empty means none</summary>
+#if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
+#nullable enable
+        public List<string>? ExcludedTags { get; set; }
+#nullable restore
+#else
+        public List<string> ExcludedTags { get; set; }
+#endif
         /// <summary>The has_pin property</summary>
         public bool? HasPin { get; set; }
         /// <summary>Opaque identifier</summary>
@@ -62,7 +70,7 @@ namespace Bale.Core.Api.Models
         public bool? IsChild { get; set; }
         /// <summary>The household parent (not the server admin role)</summary>
         public bool? IsPrimary { get; set; }
-        /// <summary>Preferred audio language: BCP 47 tag, ISO 639-1 where one exists (en, pt-BR), or x-silo-original for each item&apos;s original language; empty inherits</summary>
+        /// <summary>Preferred audio language: BCP 47 tag, ISO 639-1 where one exists (en, pt-BR), or x-silo-original for each item&apos;s original language; empty plays each item&apos;s original language too</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
         public string? Language { get; set; }
@@ -136,6 +144,8 @@ namespace Bale.Core.Api.Models
 #else
         public string SubtitleMode { get; set; }
 #endif
+        /// <summary>The profile&apos;s shared ID: a lower-case UUID that is the same for this profile on every server its person uses, so apps can line up one person&apos;s profiles across servers. null when the profile has none</summary>
+        public Guid? SyncId { get; set; }
         /// <summary>RFC 3339 instant in UTC with millisecond precision</summary>
         public DateTimeOffset? UpdatedAt { get; set; }
         /// <summary>
@@ -165,6 +175,7 @@ namespace Bale.Core.Api.Models
                 { "avatar_source", n => { AvatarSource = n.GetEnumValue<global::Bale.Core.Api.Models.Profile_avatar_source>(); } },
                 { "avatar_url", n => { AvatarUrl = n.GetStringValue(); } },
                 { "created_at", n => { CreatedAt = n.GetDateTimeOffsetValue(); } },
+                { "excluded_tags", n => { ExcludedTags = n.GetCollectionOfPrimitiveValues<string>()?.AsList(); } },
                 { "has_pin", n => { HasPin = n.GetBoolValue(); } },
                 { "id", n => { Id = n.GetStringValue(); } },
                 { "is_child", n => { IsChild = n.GetBoolValue(); } },
@@ -182,6 +193,7 @@ namespace Bale.Core.Api.Models
                 { "show_forced_subtitles", n => { ShowForcedSubtitles = n.GetBoolValue(); } },
                 { "subtitle_language", n => { SubtitleLanguage = n.GetStringValue(); } },
                 { "subtitle_mode", n => { SubtitleMode = n.GetStringValue(); } },
+                { "sync_id", n => { SyncId = n.GetGuidValue(); } },
                 { "updated_at", n => { UpdatedAt = n.GetDateTimeOffsetValue(); } },
             };
         }
@@ -201,6 +213,7 @@ namespace Bale.Core.Api.Models
             writer.WriteEnumValue<global::Bale.Core.Api.Models.Profile_avatar_source>("avatar_source", AvatarSource);
             writer.WriteStringValue("avatar_url", AvatarUrl);
             writer.WriteDateTimeOffsetValue("created_at", CreatedAt);
+            writer.WriteCollectionOfPrimitiveValues<string>("excluded_tags", ExcludedTags);
             writer.WriteBoolValue("has_pin", HasPin);
             writer.WriteStringValue("id", Id);
             writer.WriteBoolValue("is_child", IsChild);
@@ -218,6 +231,7 @@ namespace Bale.Core.Api.Models
             writer.WriteBoolValue("show_forced_subtitles", ShowForcedSubtitles);
             writer.WriteStringValue("subtitle_language", SubtitleLanguage);
             writer.WriteStringValue("subtitle_mode", SubtitleMode);
+            writer.WriteGuidValue("sync_id", SyncId);
             writer.WriteDateTimeOffsetValue("updated_at", UpdatedAt);
         }
     }
