@@ -5,7 +5,7 @@ namespace Bale.Core.Browse;
 
 /// <summary>
 /// The cards of a grid, held by Rust. They never change. Whoever got them disposes them. A card's index counts through all
-/// rows, as bale_ui.dll numbers the cards of a library's Collections list.
+/// rows, as bale-ui numbers the cards of a library's Collections list.
 /// </summary>
 public sealed class GridCards : IDisposable
 {

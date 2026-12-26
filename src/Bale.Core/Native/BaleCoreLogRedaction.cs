@@ -12,7 +12,7 @@ internal static unsafe class BaleCoreLogRedaction
     /// <summary>What a line becomes when it can't be masked, followed by the native failure's type and HRESULT.</summary>
     public const string Withheld = "[line withheld: log masking unavailable]";
 
-    private const string Library = "bale_core";
+    private const string Library = "bale_native";
     private const int Unchanged = -2;
     private const int StackLength = 1024;
     /// <summary>Room for several longer replacements; a line that grows more takes a second call.</summary>

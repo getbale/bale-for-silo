@@ -7,7 +7,7 @@ using Bale.Core.Text;
 namespace Bale.Core.Browse;
 
 /// <summary>
-/// The JSON of bale_ui.dll's person page (native/bale-ui-ffi, `bale_ui_grid_set_person` and `bale_ui_grid_set_header`):
+/// The JSON of bale-ui's person page (native/bale-native, `bale_ui_grid_set_person` and `bale_ui_grid_set_header`):
 /// what a person's info box and filter pills show (ui-pages.md B.2 item 7).
 /// </summary>
 public static class RustPersonItems

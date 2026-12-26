@@ -115,7 +115,7 @@ internal readonly struct NativeJournalSaveEntry(bool sameKeyAsNew, bool isCurren
 
 internal static unsafe class BaleCorePlaybackProgress
 {
-    private const string Library = "bale_core";
+    private const string Library = "bale_native";
     private const uint AbiVersion = 1;
 
     static BaleCorePlaybackProgress()

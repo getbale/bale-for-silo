@@ -4,7 +4,7 @@ using System.Text.Json;
 namespace Bale.Core.Settings;
 
 /// <summary>
-/// The JSON of bale_ui.dll's Settings page (native/bale-ui-ffi, `bale_ui_settings_set`; debug switch rust-settings):
+/// The JSON of bale-ui's Settings page (native/bale-native, `bale_ui_settings_set`; debug switch rust-settings):
 /// SettingsPage's categories and their visible lines as they are now (ui-pages.md B.2 item 8). The page keeps every
 /// setting; Rust draws the lines and moves focus in them.
 /// </summary>

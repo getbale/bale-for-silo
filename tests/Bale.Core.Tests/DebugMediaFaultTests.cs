@@ -70,7 +70,7 @@ public sealed class DebugMediaFaultTests
         catch (BaleCoreException error) when (error.Message == "unknown function media_fault.set")
         {
             // Production builds have no such call (Cargo feature debug-probes); this suite runs debug-server code.
-            Assert.Fail("libbale_core.so lacks the debug calls: run `cargo build --release --locked --features debug-probes` in native/bale-core");
+            Assert.Fail("libbale_native.so lacks the debug calls: run `cargo build --release --locked --features debug-probes` in native/bale-native");
             throw;
         }
         Assert.Contains("outage-remaining-ms: 0\n", status);

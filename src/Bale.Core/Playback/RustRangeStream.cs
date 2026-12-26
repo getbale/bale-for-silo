@@ -259,7 +259,7 @@ public sealed class RustRangeStream : MediaRangeStream
         }
     }
 
-    private const string Library = "bale_core";
+    private const string Library = "bale_native";
     [DllImport(Library, ExactSpelling = true)] private static extern unsafe int bale_core_range_open(byte* url, nuint urlLength, byte* headers, nuint headersLength, uint olderBlocks, double startSeconds, double durationSeconds, nint* handle, ulong* length, byte* supportsRanges);
     [DllImport(Library, ExactSpelling = true)] private static extern unsafe int bale_core_range_read(RangeStreamHandle handle, ulong position, byte* buffer, nuint length, nuint* read);
     [DllImport(Library, ExactSpelling = true)] private static extern unsafe int bale_core_range_stats(RangeStreamHandle handle, NativeRangeStats* stats);

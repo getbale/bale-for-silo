@@ -1,4 +1,4 @@
-//! The data of a page of cards, from the server's answer to what `bale_ui.dll` draws and C# asks about
+//! The data of a page of cards, from the server's answer to what `bale-ui` draws and C# asks about
 //! (docs/rust-port.md, "Page data"). The exports are in `abi_page.rs`.
 //!
 //! A [`Page`] never changes: an edit makes a new one that shares the untouched cards.

@@ -142,13 +142,13 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ## windows-rs (Rust for Windows)
 
-Bale's native GPU/media layer (`native/bale-gpu`, shipped as `bale_gpu.dll`) and its Rust core (`bale_core.dll`,
+Bale's native GPU/media layer (`native/bale-gpu`, shipped as `bale_gpu.dll`) and its Rust library (`bale_native.dll`,
 below) are built with Microsoft's
 [windows-rs](https://github.com/microsoft/windows-rs) crates: `windows` 0.62.2 and its runtime
 dependencies `windows-core`, `windows-collections`, `windows-future`, `windows-link`,
 `windows-numerics`, `windows-result`, `windows-strings` and `windows-threading` (exact versions in
-`native/bale-gpu/Cargo.lock`). The core's Windows certificate verifier also links `windows-sys`,
-`windows-targets` and `windows_x86_64_msvc` (exact versions in `native/bale-core/Cargo.lock`).
+`native/bale-gpu/Cargo.lock`). The library's Windows certificate verifier also links `windows-sys`,
+`windows-targets` and `windows_x86_64_msvc` (exact versions in `native/bale-native/Cargo.lock`).
 They are dual-licensed MIT or Apache-2.0; Bale uses them under the MIT License. Build-time-only proc-macro crates (`windows-implement`, `windows-interface`, `syn`, `quote`,
 `proc-macro2`, `unicode-ident`) generate code but are not shipped.
 
@@ -169,10 +169,10 @@ NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES
 WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-## Rust crates in bale_core.dll
+## Rust crates in bale_native.dll
 
-Bale's ported playback logic (`native/bale-core`, shipped as `bale_core.dll`) statically links these
-crates (exact versions in `native/bale-core/Cargo.lock`):
+Bale's requests, logic and pages (`native/bale-native`, shipped as `bale_native.dll`) statically link these
+crates (exact versions in `native/bale-native/Cargo.lock`):
 
 - `serde`, `serde_core` and `serde_json` (Copyright (c) Erick Tryzelaar and David Tolnay), `itoa` and
   `zmij` (Copyright (c) David Tolnay): MIT, or dual-licensed MIT or Apache-2.0 and used here under MIT.
@@ -207,7 +207,7 @@ crates (exact versions in `native/bale-core/Cargo.lock`):
   - `webpki-roots` (Mozilla's root certificate list as data): Community Data License Agreement - Permissive 2.0.
 - The film reader (`film_reader.rs`) is the one of the HuitzilAV media engine: `huitzil-transport-http` and `huitzil-core`,
   Mozilla Public License 2.0 (https://mozilla.org/MPL/2.0/). Bale uses them unchanged; their source is at
-  https://github.com/huitzilav/huitzilav, at the commit that `native/bale-core/Cargo.lock` names. They bring:
+  https://github.com/huitzilav/huitzilav, at the commit that `native/bale-native/Cargo.lock` names. They bring:
   - For HTTP/2: `h2` (Copyright (c) 2017 h2 authors), `tokio` and `tokio-util` (Copyright (c) Tokio Contributors), `slab`
     (Copyright (c) 2019 Carl Lerche), `tracing` and `tracing-core` (Copyright (c) 2019 Tokio Contributors): MIT.
     `atomic-waker`, `futures-core`, `futures-io`, `futures-sink`, `futures-task` and `futures-util` (Copyright (c) 2016 Alex

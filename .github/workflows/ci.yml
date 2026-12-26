@@ -112,7 +112,7 @@ jobs:
           global-json-file: global.json
           cache: true
           cache-dependency-path: '**/packages.lock.json'
-      # Rust port of Bale.Core's logic (docs/rust-port.md). Bale.Core copies libbale_core.so into the
+      # Rust port of Bale.Core's logic (docs/rust-port.md). Bale.Core copies libbale_native.so into the
       # test and CLI outputs, so it is built before them. Small, so no cache. Both configurations are linted and
       # tested: production, and debug-probes (debug-server DLLs; the .NET tests run debug-server code, so they load it).
       - name: Check, test and build Rust core logic
@@ -124,6 +124,7 @@ jobs:
           cargo clippy --all-targets --locked --features debug-probes -- -D warnings
           cargo test --release --locked
           cargo test --release --locked --features debug-probes
+          cd ../bale-native
           cargo build --release --locked --features debug-probes
       # A failure keeps its record: the trx names each failed test with its message and stack (artifact below).
       - run: dotnet test tests/Bale.Core.Tests --configuration Release --logger "trx;LogFileName=bale-core-tests.trx" --results-directory test-results
@@ -305,7 +306,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Cannot determine rustc version' }
           "key=cargo-windows-build-debug${{ matrix.debug_server }}-$rustc-${{ hashFiles('native/bale-gpu/Cargo.lock', 'native/bale-gpu/Cargo.toml', 'native/bale-gpu/.cargo/config.toml') }}" >> $env:GITHUB_OUTPUT
           "dll-key=bale-gpu-dll-debug${{ matrix.debug_server }}-x86_64-pc-windows-msvc-$rustc-${{ needs.changes.outputs.rust_inputs_hash }}" >> $env:GITHUB_OUTPUT
-          "ui-key=cargo-windows-ui-debug${{ matrix.debug_server }}-$rustc-${{ hashFiles('native/bale-ui-ffi/Cargo.lock', 'native/bale-ui-ffi/Cargo.toml', 'native/bale-ui-ffi/.cargo/config.toml', 'native/bale-ui/Cargo.toml') }}" >> $env:GITHUB_OUTPUT
+          "native-key=cargo-windows-native-debug${{ matrix.debug_server }}-$rustc-${{ hashFiles('native/bale-native/Cargo.lock', 'native/bale-native/Cargo.toml', 'native/bale-native/.cargo/config.toml', 'native/bale-core/Cargo.toml', 'native/bale-ui/Cargo.toml') }}" >> $env:GITHUB_OUTPUT
 
       # Exact hits only: the DLL and its packaged libass notices must come from these inputs.
       - name: Restore Rust GPU package files
@@ -439,53 +440,41 @@ jobs:
           if ($dependents -match '(?i)mmdevapi\.dll') { throw 'bale_gpu.dll must not import mmdevapi.dll' }
           if ($dependents -match '(?i)avrt\.dll') { throw 'bale_gpu.dll must not import avrt.dll' }
 
-      # Rust port of Bale.Core's logic (native/bale-core): small, so built every run without a cache. Debug-server
-      # builds add the debug JSON calls (media faults, HTTP probes); production has none (checked below).
-      - name: Build Rust core logic
+      - name: Cache the Rust library's build
+        uses: actions/cache@v6
+        with:
+          path: native/bale-native/target
+          key: ${{ steps.rust.outputs.native-key }}
+
+      # Bale's one Rust library (native/bale-native: bale-core and bale-ui). Debug-server builds add the debug JSON calls
+      # (media faults, HTTP probes) and the pages' measurements; production has none (checked below).
+      - name: Build the Rust library and generate assets
         shell: pwsh
         run: |
-          Push-Location native/bale-core
-          rustup target add x86_64-pc-windows-msvc
-          if ($LASTEXITCODE -ne 0) { Pop-Location; throw 'rustup target add failed' }
-          $debugFeatures = @()
-          if ('${{ matrix.debug_server }}' -eq 'true') { $debugFeatures = @('--features', 'debug-probes') }
-          cargo build --release --locked --target x86_64-pc-windows-msvc @debugFeatures
+          $target = 'x86_64-pc-windows-msvc'
+          rustup target add $target
+          if ($LASTEXITCODE -ne 0) { throw 'rustup target add failed' }
+          $features = @()
+          if ('${{ matrix.debug_server }}' -eq 'true') { $features = @('--features', 'debug-probes') }
+          Push-Location native/bale-native
+          if (Test-Path "target/$target/release/bale_native.dll") { Remove-Item "target/$target/release/bale_native.dll" }
+          cargo build --release --locked --target $target @features
           $cargoExit = $LASTEXITCODE
           Pop-Location
           if ($cargoExit -ne 0) { throw 'cargo build failed' }
-          $dll = 'native/bale-core/target/x86_64-pc-windows-msvc/release/bale_core.dll'
+          $dll = "native/bale-native/target/$target/release/bale_native.dll"
           $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
           $vs = & $vswhere -latest -products * -property installationPath
           $dumpbin = Get-ChildItem "$vs\VC\Tools\MSVC" -Recurse -Filter dumpbin.exe |
             Where-Object { $_.FullName -match 'Hostx64\\x64' } | Select-Object -First 1
-          if (-not $dumpbin) { throw 'dumpbin.exe is required to inspect bale_core.dll' }
+          if (-not $dumpbin) { throw 'dumpbin.exe is required to inspect bale_native.dll' }
           $dependents = & $dumpbin.FullName /dependents $dll
-          if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect bale_core.dll dependents' }
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect bale_native.dll dependents' }
           $dependents
-          if ($dependents -match '(?i)vcruntime140(?:_\d+)?d?\.dll|msvcp140(?:_\d+)?d?\.dll|ucrtbased?\.dll') { throw 'bale_core.dll must link the CRT statically' }
-
-      - name: Cache Rust UI build
-        uses: actions/cache@v6
-        with:
-          path: native/bale-ui-ffi/target
-          key: ${{ steps.rust.outputs.ui-key }}
-
-      - name: Build Rust UI and generate assets
-        shell: pwsh
-        run: |
-          $target = 'x86_64-pc-windows-msvc'
-          $features = @()
-          if ('${{ matrix.debug_server }}' -eq 'true') { $features = @('--features', 'debug-probes') }
-          Push-Location native/bale-ui-ffi
-          $dll = "target/$target/release/bale_ui.dll"
-          if (Test-Path $dll) { Remove-Item $dll }
-          cargo build --release --locked --target $target @features
-          $cargoExit = $LASTEXITCODE
-          Pop-Location
-          if ($cargoExit -ne 0) { throw 'Rust UI build failed' }
+          if ($dependents -match '(?i)vcruntime140(?:_\d+)?d?\.dll|msvcp140(?:_\d+)?d?\.dll|ucrtbased?\.dll') { throw 'bale_native.dll must link the CRT statically' }
           python -m pip install 'pillow>=11'
           if ($LASTEXITCODE -ne 0) { throw 'Cannot install the Rust UI asset generator dependencies' }
-          python native/bale-ui-test/make-assets.py native/bale-ui-ffi/target/assets
+          python native/bale-ui-test/make-assets.py native/bale-native/target/assets
           if ($LASTEXITCODE -ne 0) { throw 'Cannot generate Rust UI assets' }
 
       - name: Save Rust build cache
@@ -582,7 +571,7 @@ jobs:
           $out | Select-Object -Last 40
           exit 1
 
-      - name: Check packaged Rust UI DLL exports
+      - name: Check packaged bale_native.dll exports for pages
         shell: pwsh
         run: |
           $package = Get-ChildItem out -Recurse -Filter '*.msix' |
@@ -592,11 +581,11 @@ jobs:
           $vs = & $vswhere -latest -products * -property installationPath
           $dumpbin = Get-ChildItem "$vs\VC\Tools\MSVC" -Recurse -Filter dumpbin.exe |
             Where-Object { $_.FullName -match 'Hostx64\\x64' } | Select-Object -First 1
-          if (-not $dumpbin) { throw 'dumpbin.exe is required to inspect bale_ui.dll' }
+          if (-not $dumpbin) { throw 'dumpbin.exe is required to inspect bale_native.dll' }
           $features = @()
           if ('${{ matrix.debug_server }}' -eq 'true') { $features = @('--debug-probes') }
           python scripts/check-bale-ui-exports.py $package.FullName --dumpbin $dumpbin.FullName `
-            --built-dll native/bale-ui-ffi/target/x86_64-pc-windows-msvc/release/bale_ui.dll @features
+            --built-dll native/bale-native/target/x86_64-pc-windows-msvc/release/bale_native.dll @features
           if ($LASTEXITCODE -ne 0) { throw 'Rust UI package export check failed' }
 
       - name: Check FFmpeg native activation and package contents
@@ -709,7 +698,7 @@ jobs:
             Write-Output "Packaged bale_gpu.dll (debug_server=${{ matrix.debug_server }}): $($required.Count) exports present, $($absent.Count) absent"
           } finally { Remove-Item $inspection -Recurse -Force }
 
-      - name: Check packaged bale_core.dll
+      - name: Check packaged bale_native.dll
         shell: pwsh
         run: |
           $package = Get-ChildItem out -Recurse -Filter '*.msix' |
@@ -717,24 +706,24 @@ jobs:
           Add-Type -AssemblyName System.IO.Compression.FileSystem
           $inspection = Join-Path $env:RUNNER_TEMP "bale-core-exports-$([guid]::NewGuid())"
           New-Item -ItemType Directory $inspection | Out-Null
-          $packagedDll = Join-Path $inspection 'bale_core.dll'
+          $packagedDll = Join-Path $inspection 'bale_native.dll'
           try {
             $zip = [IO.Compression.ZipFile]::OpenRead($package.FullName)
             try {
-              $entry = $zip.GetEntry('bale_core.dll')
-              if (-not $entry) { throw 'bale_core.dll missing from the MSIX' }
+              $entry = $zip.GetEntry('bale_native.dll')
+              if (-not $entry) { throw 'bale_native.dll missing from the MSIX' }
               [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $packagedDll)
             } finally { $zip.Dispose() }
-            $builtDll = 'native/bale-core/target/x86_64-pc-windows-msvc/release/bale_core.dll'
+            $builtDll = 'native/bale-native/target/x86_64-pc-windows-msvc/release/bale_native.dll'
             if ((Get-FileHash $packagedDll).Hash -ne (Get-FileHash $builtDll).Hash) {
-              throw 'The MSIX must contain the built bale_core.dll unchanged'
+              throw 'The MSIX must contain the built bale_native.dll unchanged'
             }
             $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
             $vs = & $vswhere -latest -products * -property installationPath
             $dumpbin = Get-ChildItem "$vs\VC\Tools\MSVC" -Recurse -Filter dumpbin.exe |
               Where-Object { $_.FullName -match 'Hostx64\\x64' } | Select-Object -First 1
             $exports = & $dumpbin.FullName /exports $packagedDll
-            if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect packaged bale_core.dll exports' }
+            if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect packaged bale_native.dll exports' }
             # JSON calls, then the handle ABIs (native/bale-core/src/abi_meters.rs, abi_buffering.rs) the C# wrappers import.
             $coreCommon = @('bale_core_abi_version', 'bale_core_call', 'bale_core_free',
               'bale_core_page_open', 'bale_core_page_call', 'bale_core_page_edit', 'bale_core_page_free',
@@ -824,19 +813,19 @@ jobs:
             else { $required = $coreCommon; $absent = $coreDebugOnly }
             foreach ($symbol in $required) {
               if (-not ($exports | Select-String -Pattern "\s$([regex]::Escape($symbol))\s*$" -Quiet)) {
-                throw "Packaged bale_core.dll is missing export $symbol"
+                throw "Packaged bale_native.dll is missing export $symbol"
               }
             }
             foreach ($symbol in $absent) {
               if ($exports | Select-String -Pattern "\s$([regex]::Escape($symbol))\s*$" -Quiet) {
-                throw "Packaged bale_core.dll (debug_server=${{ matrix.debug_server }}) still exports $symbol"
+                throw "Packaged bale_native.dll (debug_server=${{ matrix.debug_server }}) still exports $symbol"
               }
             }
-            Write-Output "Packaged bale_core.dll (debug_server=${{ matrix.debug_server }}): $($required.Count) exports present, $($absent.Count) absent"
+            Write-Output "Packaged bale_native.dll (debug_server=${{ matrix.debug_server }}): $($required.Count) exports present, $($absent.Count) absent"
             # The debug JSON calls: present in debug-server builds, absent in production. A child process loads the DLL,
             # so it is unloaded before the inspection folder goes.
             pwsh -NoProfile -File ./scripts/check-bale-core-calls.ps1 -LibraryPath $packagedDll -DebugServer '${{ matrix.debug_server }}'
-            if ($LASTEXITCODE -ne 0) { throw 'bale_core.dll debug JSON call check failed' }
+            if ($LASTEXITCODE -ne 0) { throw 'bale_native.dll debug JSON call check failed' }
           } finally { Remove-Item $inspection -Recurse -Force }
 
       - name: Check packaged rav1g.dll

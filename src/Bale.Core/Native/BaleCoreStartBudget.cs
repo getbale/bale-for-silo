@@ -12,7 +12,7 @@ internal sealed class StartBudgetHandle() : SafeHandleZeroOrMinusOneIsInvalid(tr
 
 internal static class BaleCoreStartBudget
 {
-    private const string Library = "bale_core";
+    private const string Library = "bale_native";
 
     [DllImport(Library, ExactSpelling = true)] public static extern StartBudgetHandle bale_core_start_budget_create(long budgetMs, long now);
     [DllImport(Library, ExactSpelling = true)] public static extern void bale_core_start_budget_destroy(nint handle);

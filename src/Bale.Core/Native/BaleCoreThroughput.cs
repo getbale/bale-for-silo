@@ -43,7 +43,7 @@ internal readonly struct NativeThroughputKbpsResult
 
 internal static unsafe class BaleCoreThroughput
 {
-    private const string Library = "bale_core";
+    private const string Library = "bale_native";
     private const uint AbiVersion = 1;
 
     static BaleCoreThroughput()

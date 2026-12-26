@@ -92,7 +92,7 @@ internal sealed class SpeedHandle() : SafeHandleZeroOrMinusOneIsInvalid(true)
 
 internal static unsafe partial class BaleCoreMeters
 {
-    private const string Library = "bale_core";
+    private const string Library = "bale_native";
     /// <summary>"None" for an i64 result.</summary>
     public const long None = long.MinValue;
 

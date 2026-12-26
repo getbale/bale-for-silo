@@ -1,5 +1,5 @@
 <#
-Asks a built bale_core library (the packaged bale_core.dll in CI, or a Linux libbale_core.so locally) whether it has the
+Asks a built Rust library (the packaged bale_native.dll in CI, or a Linux libbale_native.so locally) whether it has the
 debug-server JSON calls (native/bale-core, Cargo feature debug-probes): a debug-server build must answer each one, a
 production build must report each as an unknown function. Their names can't be found as strings in the binary, because
 the dispatcher's string match compiles to integer comparisons, so the library is loaded and called. Every call gets the

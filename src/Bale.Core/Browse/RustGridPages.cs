@@ -4,7 +4,7 @@ using Bale.Core.Text;
 
 namespace Bale.Core.Browse;
 
-/// <summary>A filled glyph on a header pill (bale_ui.dll's grid header).</summary>
+/// <summary>A filled glyph on a header pill (bale-ui's grid header).</summary>
 public enum RustGridGlyph { None, Sort, Filter, Clear }
 
 /// <summary>What a header pill does when chosen.</summary>
@@ -15,7 +15,7 @@ public sealed record RustGridControl(RustGridControlKind Kind, string Label, str
     bool Active, string Name);
 
 /// <summary>
-/// The grid pages bale_ui.dll draws, and what each of them shows: title line, count, controls, empty and error texts.
+/// The grid pages bale-ui draws, and what each of them shows: title line, count, controls, empty and error texts.
 /// RustGridPage asks.
 /// </summary>
 public static class RustGridPages

@@ -13,8 +13,8 @@ namespace Bale.Core.Native;
 /// </summary>
 internal static unsafe class BaleCoreNative
 {
-    // bale_core.dll on Windows, libbale_core.so on Linux.
-    private const string Library = "bale_core";
+    // bale-core on Windows, libbale_native.so on Linux.
+    private const string Library = "bale_native";
     private const uint AbiVersion = 4;
     private const int CallOk = 0;
     private const int CallFailed = 1;

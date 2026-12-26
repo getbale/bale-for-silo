@@ -59,7 +59,7 @@ internal struct NativeTransportDedupState
 
 internal static unsafe class BaleCorePlaybackInput
 {
-    private const string Library = "bale_core";
+    private const string Library = "bale_native";
 
     [DllImport(Library, ExactSpelling = true)]
     public static extern void bale_core_controls_state_init(ref NativeControlsState state, long hideAfterMs);

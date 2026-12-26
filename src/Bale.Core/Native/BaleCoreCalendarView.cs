@@ -33,7 +33,7 @@ internal struct NativeCalendarPickerCell
 
 internal static unsafe class BaleCoreCalendarView
 {
-    private const string Library = "bale_core";
+    private const string Library = "bale_native";
     private const int PickerCapacity = CalendarDayViewState.PickerWeeks * CalendarDayViewState.StripCount;
 
     public static DateOnly Move(DateOnly date, int direction, bool week)

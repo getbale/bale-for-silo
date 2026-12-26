@@ -34,16 +34,16 @@ internal static class FfmpegVideoOutputGuardNative
         internal int GpuEngine;
     }
 
-    [DllImport("bale_core", ExactSpelling = true, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport("bale_native", ExactSpelling = true, CallingConvention = CallingConvention.Cdecl)]
     internal static extern unsafe int bale_video_output_guard_create(nint ffmpeg, nint source, Options* options, long id,
         delegate* unmanaged[Cdecl]<long, void> failed, nint* handle);
 
-    [DllImport("bale_core", ExactSpelling = true, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport("bale_native", ExactSpelling = true, CallingConvention = CallingConvention.Cdecl)]
     internal static extern void bale_video_output_guard_destroy(nint handle);
 
-    [DllImport("bale_core", ExactSpelling = true, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport("bale_native", ExactSpelling = true, CallingConvention = CallingConvention.Cdecl)]
     internal static extern Stats bale_video_output_guard_stats(nint handle);
 
-    [DllImport("bale_core", ExactSpelling = true, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport("bale_native", ExactSpelling = true, CallingConvention = CallingConvention.Cdecl)]
     internal static extern unsafe nuint bale_video_output_guard_log(nint handle, byte* output, nuint capacity);
 }

@@ -40,8 +40,8 @@ So roughly 45,000 lines have to be rewritten, and part of the debug tools.
 
 - **Inside the app that ships now, part by part.** Each step ends with Bale working, tested on the Xbox and pushed. A second app
   beside the first would mean two apps to keep up, with nothing to use until the end.
-- **One library.** `bale_core.dll` and `bale_ui.dll` become one, so that a page's Rust code reaches its data and its drawing
-  directly.
+- **One library.** `bale_core.dll` and `bale_ui.dll` became one, `bale_native.dll`, on 2026-12-26, so that a page's Rust code
+  reaches its data and its drawing directly.
 - **A new crate, `bale-app`.** Each page, the player and the shell is a state with one function: an event comes in (a key, an answer,
   a timer), the changes go out (draw this, read that, open that page). No Windows calls in it, so it is tested on Linux.
   C# keeps one small host per page: it passes the keys on and opens what Rust asks for.

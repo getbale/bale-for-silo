@@ -1,6 +1,9 @@
-//! `bale_ui.dll`: the pages of bale-ui for Bale's C# app, which gives them a container visual and its keys.
+//! Bale's one Rust library for its C# app: `bale_native.dll` on the Xbox, `libbale_native.so` for the .NET tests and
+//! bale-cli. It holds bale-core, whose exports (`bale_core_*`, `native/bale-core/src/abi*.rs`) pass through unchanged,
+//! and this crate's own exports (`bale_ui_*`, Windows only): the pages of bale-ui, to which the C# app gives a container
+//! visual and its keys.
 //!
-//! The C ABI, declared again in `src/Bale.Xbox/Services/DebugRustUi.cs`:
+//! The C ABI of the pages, declared again in `src/Bale.Xbox/Services/RustUi.cs`:
 //!
 //! - Every call but `bale_ui_abi_version` and `bale_ui_free` comes from the XAML UI thread, which owns the one page.
 //! - A handle is a number, not a pointer. It goes stale when its page closes, and calls with a stale or foreign one
@@ -264,6 +267,9 @@
 //!   Left does nothing and Up from the first row leaves.
 
 #![cfg_attr(not(windows), allow(dead_code))]
+
+// Linked for its exports.
+use bale_core as _;
 
 #[cfg(windows)]
 mod abi;

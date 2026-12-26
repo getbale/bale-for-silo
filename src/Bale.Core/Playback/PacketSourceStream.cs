@@ -245,7 +245,7 @@ public sealed class PacketSourceStream : MediaProgressiveStream
         }
     }
 
-    private const string Library = "bale_core";
+    private const string Library = "bale_native";
     [DllImport(Library, ExactSpelling = true)] private static extern unsafe int bale_core_packet_source_create(nint api, byte* url, nuint urlLength, byte* server, nuint serverLength, byte* headers, nuint headersLength, long start, ulong tolerance, nint* handle);
     [DllImport(Library, ExactSpelling = true)] private static extern unsafe int bale_core_packet_source_wait_open(PacketSourceHandle handle, NativeInfo* info);
     [DllImport(Library, ExactSpelling = true)] private static extern nint bale_core_packet_source_pointer(PacketSourceHandle handle);

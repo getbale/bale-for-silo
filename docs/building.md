@@ -7,9 +7,9 @@ new CsWinRT/nullability warning turns CI red instead of piling up in the log. Ru
 `scripts/install-git-hooks.sh` once per clone. GitHub CI runs only when dispatched by hand (owner 2026-12-04:
 production builds or a one-off check), so the pre-push hook is the check on every push: it lints every Rust crate
 (`cargo fmt --check` and `cargo clippy --all-targets --locked -- -D warnings`, so test code is linted too, plus
-bale-gpu for `x86_64-pc-windows-msvc` when that target is installed), rebuilds the Rust core and runs the
+bale-gpu for `x86_64-pc-windows-msvc` when that target is installed), rebuilds the Rust library and runs the
 .NET tests, runs `scripts/check-rail-layout.py`, the Rust unit tests of each crate whose inputs changed (bale-core
-with and without `debug-probes`, bale-gpu with `stage-timing,debug-probes`, bale-ui and bale-ui-ffi) and builds `tools/Bale.Cli`, and stops the
+with and without `debug-probes`, bale-gpu with `stage-timing,debug-probes`, bale-ui and bale-native) and builds `tools/Bale.Cli`, and stops the
 push on any failure or warning that Linux can see (`--no-verify` skips it). A push that changes only Markdown, `docs/`
 or `.claude/` skips all of it. Agents push with `scripts/push-main.sh` (stops at the first failure with its reason,
 then prints the pushed commit). Lint by

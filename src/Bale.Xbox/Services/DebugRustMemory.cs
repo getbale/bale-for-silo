@@ -27,7 +27,7 @@ internal static class DebugRustMemory
         catch (BadImageFormatException) { return null; }
     }
 
-    [DllImport("bale_core", ExactSpelling = true, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport("bale_native", ExactSpelling = true, CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong bale_core_debug_heap_bytes();
     [DllImport("bale_gpu.dll", ExactSpelling = true, CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong bale_gpu_debug_heap_bytes();

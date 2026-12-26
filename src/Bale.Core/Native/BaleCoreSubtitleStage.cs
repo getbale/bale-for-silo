@@ -78,7 +78,7 @@ internal sealed class SubtitleCancelHandle : SafeHandleZeroOrMinusOneIsInvalid
 
 internal static unsafe class BaleCoreSubtitleStage
 {
-    private const string Library = "bale_core";
+    private const string Library = "bale_native";
     private const uint AbiVersion = 1;
 
     internal const uint StatusOk = 0;

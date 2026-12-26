@@ -23,7 +23,7 @@ public sealed class RustPortPgsStagingDifferentialTests(ITestOutputHelper output
     private const string SupBasePath = "/api/v2/stream/session/subtitles/3.sup";
     private const string SupPlanUrl = SupBasePath + "?file_id=42&windowed=1&position=0&duration=180";
 
-    [DllImport("bale_core", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    [DllImport("bale_native", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
     private static extern ulong bale_core_debug_heap_bytes();
 
     [Fact]

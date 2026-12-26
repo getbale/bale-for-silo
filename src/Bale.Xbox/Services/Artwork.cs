@@ -161,7 +161,7 @@ internal static class Artwork
 
     /// <summary>
     /// The disk cache's file of a remote <paramref name="uri"/>, downloading it first if needed; null when it can't be had
-    /// or isn't remote. For pictures drawn outside XAML (bale_ui.dll's grid page).
+    /// or isn't remote. For pictures drawn outside XAML (bale-ui's grid page).
     /// </summary>
     internal static Task<string?> CachedFileAsync(Uri uri) =>
         IsRemote(uri) ? FileAsync(uri, out _) : Task.FromResult<string?>(null);

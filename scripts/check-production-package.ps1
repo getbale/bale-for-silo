@@ -2,7 +2,7 @@
 Microsoft Store rules for the built MSIX (docs/store-readiness.md, "Automated checks"). A production package
 (-DebugServer false) must declare only the Store's capabilities (never the debug server's inputInjectionBrokered),
 target Windows.Xbox alone, carry revision 0, hold no Microsoft.UI.Xaml (WinUI 2 is the debug server's WebView2 test), no
-.pdb, no Rust Home page (bale_ui.dll and its pictures) and none of the debug markers below, and ship rav1g.dll with its licences (the release AV1 decoder since
+.pdb, no pictures of the Rust Home sample page and none of the debug markers below, and ship rav1g.dll with its licences (the release AV1 decoder since
 2026-11-26). A debug-server package (-DebugServer true) must hold every debug marker and the capability: that proves on
 every push that this scan would see them, although production packages are built only on request.
 #>
@@ -30,10 +30,10 @@ $DebugMarkers = @(
     @{ File = 'bale_gpu.dll'; Encoding = 'utf-8'; Text = 'bale_frame_observer_create' }
     @{ File = 'bale_gpu.dll'; Encoding = 'utf-8'; Text = 'bale_gpu_engine_present' }
     @{ File = 'bale_gpu.dll'; Encoding = 'utf-8'; Text = 'bale_gpu_engine_session_open' }
-    @{ File = 'bale_core.dll'; Encoding = 'utf-8'; Text = 'bale_core_debug_heap_bytes' }
-    @{ File = 'bale_core.dll'; Encoding = 'utf-8'; Text = 'bale_core_frames_create' }
-    @{ File = 'bale_core.dll'; Encoding = 'utf-8'; Text = 'bale_core_delivery_create' }
-    @{ File = 'bale_core.dll'; Encoding = 'utf-8'; Text = 'bale_core_trace_create' }
+    @{ File = 'bale_native.dll'; Encoding = 'utf-8'; Text = 'bale_core_debug_heap_bytes' }
+    @{ File = 'bale_native.dll'; Encoding = 'utf-8'; Text = 'bale_core_frames_create' }
+    @{ File = 'bale_native.dll'; Encoding = 'utf-8'; Text = 'bale_core_delivery_create' }
+    @{ File = 'bale_native.dll'; Encoding = 'utf-8'; Text = 'bale_core_trace_create' }
 )
 
 function Read-Entry([System.IO.Compression.ZipArchive]$Zip, [string]$Name) {
@@ -90,7 +90,7 @@ try {
         if ($winui -or $dependencies) { throw "The production package carries WinUI 2 (debug server only): $(@($winui + $dependencies) -join ', ')" }
         $symbols = @($names | Where-Object { $_ -match '(?i)\.pdb$' })
         if ($symbols) { throw "The production package carries symbol files: $($symbols -join ', ')" }
-        $rustHome = @($names | Where-Object { $_ -match '(?i)^(bale_ui\.dll$|RustHomePage\.|Assets[/\\]RustHome[/\\])' })
+        $rustHome = @($names | Where-Object { $_ -match '(?i)^(RustHomePage\.|Assets[/\\]RustHome[/\\])' })
         if ($rustHome) { throw "The production package carries the Rust Home page (debug server only): $($rustHome -join ', ')" }
     }
 

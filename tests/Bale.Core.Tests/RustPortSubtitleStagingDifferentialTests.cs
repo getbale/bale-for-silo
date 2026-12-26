@@ -23,7 +23,7 @@ public sealed class RustPortSubtitleStagingDifferentialTests(ITestOutputHelper o
     private const string AssUrl = "/api/v2/stream/session/subtitles/3.ass?file_id=42";
     private const string FontsUrl = "/api/v2/stream/session/subtitles/3/fonts?file_id=42";
 
-    [DllImport("bale_core", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    [DllImport("bale_native", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
     private static extern ulong bale_core_debug_heap_bytes();
 
     [Fact]

@@ -1,4 +1,4 @@
-// The C# originals of a grid's items for bale_ui.dll, before the Rust port (docs/rust-port.md, "Page data"), for differential
+// The C# originals of a grid's items for bale-ui, before the Rust port (docs/rust-port.md, "Page data"), for differential
 // tests only: RustGridItems.Json, BadgeText and Argb, and RustLandingItems.Item, which made the cards of every page. What
 // writes one card is RustGridItems.cs's.
 using System.Text;
@@ -15,7 +15,7 @@ internal static class RustGridItemsReference
         card.Progress is > 0 ? Math.Min(1, card.Progress.Value) : null, card.Flags.Played,
         !card.Flags.Played && card.EpisodesLeft is > 0 ? card.EpisodesLeft : null, badges);
 
-    /// <summary>Colours as bale_ui.dll reads them: 0xAARRGGBB.</summary>
+    /// <summary>Colours as bale-ui reads them: 0xAARRGGBB.</summary>
     public static uint Argb(CardOverlayColor color) =>
         (uint)color.A << 24 | (uint)color.R << 16 | (uint)color.G << 8 | color.B;
 

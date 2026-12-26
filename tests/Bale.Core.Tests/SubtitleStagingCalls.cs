@@ -45,7 +45,7 @@ internal static unsafe class SubtitleStagingCalls
         return new(handle);
     }
 
-    [DllImport("bale_core", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    [DllImport("bale_native", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
     private static extern uint bale_core_subtitle_stage_from_bytes(byte* text, nuint textLength, byte* fontsJson, nuint fontsLength,
         NativeSubtitleFetchResult* result);
 }

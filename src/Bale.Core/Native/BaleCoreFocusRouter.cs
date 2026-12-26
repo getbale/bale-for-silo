@@ -92,7 +92,7 @@ internal struct NativeFocusRouteResult
 
 internal static unsafe class BaleCoreFocusRouter
 {
-    private const string Library = "bale_core";
+    private const string Library = "bale_native";
 
     private static readonly ConditionalWeakTable<FocusMap, FocusMapHandle> Handles = new();
 

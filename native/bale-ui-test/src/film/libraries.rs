@@ -81,7 +81,7 @@ library! {
 
 library! {
     /// The reader of a film the server has as a file.
-    Reader, "bale_core.dll", {
+    Reader, "bale_native.dll", {
         bale_core_range_open: fn(
             *const u8, usize, *const u8, usize, u32, f64, f64, *mut Pointer, *mut u64, *mut u8
         ) -> i32;

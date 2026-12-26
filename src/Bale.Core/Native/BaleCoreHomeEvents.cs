@@ -15,7 +15,7 @@ internal sealed class HomeEventsHandle() : SafeHandleZeroOrMinusOneIsInvalid(tru
 
 internal static unsafe class BaleCoreHomeEvents
 {
-    private const string Library = "bale_core";
+    private const string Library = "bale_native";
     private const int CallOk = 0;
     private const int CallFailed = 1;
 

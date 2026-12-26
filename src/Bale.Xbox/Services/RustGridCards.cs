@@ -9,7 +9,7 @@ namespace Bale.Xbox.Services;
 
 /// <summary>
 /// What the pages with a grid of cards share (<see cref="RustGridPage"/>, <see cref="RustSearchPage"/>,
-/// <see cref="RustPersonPage"/>): bale_core.dll holds the cards, bale_ui.dll draws them.
+/// <see cref="RustPersonPage"/>): bale-core holds the cards, bale-ui draws them.
 /// </summary>
 internal static class RustGridCards
 {
@@ -41,7 +41,7 @@ internal static class RustGridCards
 
     private static double Scale(RustGridHost host) => host.XamlRoot?.RasterizationScale ?? RailSlotLayout.PixelScaleAt1080p;
 
-    /// <summary>The pictures bale_ui.dll asks for by their keys; the address is null for a key the page doesn't have.</summary>
+    /// <summary>The pictures bale-ui asks for by their keys; the address is null for a key the page doesn't have.</summary>
     /// <param name="wanted">Its JSON list of keys.</param>
     /// <param name="others">The page's pictures that are on no card.</param>
     internal static (string Key, Uri? Address)[] Pictures(string wanted, GridCards? cards, IReadOnlyDictionary<string, Uri>? others = null)

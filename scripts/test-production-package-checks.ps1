@@ -1,6 +1,6 @@
 # Exercises check-production-package.ps1 on small MSIX fixtures (no network): a good production package, each Store
 # rule it must refuse, and the debug-server direction (markers and the capability required). With -BaleCoreLibraries
-# <production>,<debug-server> (built bale_core libraries, e.g. Linux libbale_core.so from cargo with and without
+# <production>,<debug-server> (built Rust libraries, e.g. Linux libbale_native.so from cargo with and without
 # --features debug-probes) it also runs check-bale-core-calls.ps1 both ways.
 param([string]$BaleCoreLibraries)
 
@@ -50,7 +50,7 @@ function Package([hashtable]$Changes = @{}) {
         'AppxManifest.xml' = Manifest
         'Bale.exe' = Binary -Utf16 @('/api/v2/playback/start')
         'bale_gpu.dll' = Binary -Utf8 @('bale_tonemap_create', 'bale_gpu_engine_session_open_target')
-        'bale_core.dll' = Binary -Utf8 @('bale_core_throughput_create')
+        'bale_native.dll' = Binary -Utf8 @('bale_core_throughput_create')
         'rav1g.dll' = 'fixture dll'
     }
     foreach ($name in $Rav1gLicenseFiles) { $files["Licenses/rav1g/$name"] = "text of $name" }
@@ -93,15 +93,14 @@ try {
     Assert-Throws { Check (Package @{ 'Microsoft.UI.Xaml.dll' = 'winui' }) } 'carries WinUI 2'
     Assert-Throws { Check (Package @{ 'AppxManifest.xml' = Manifest -Dependency 'Microsoft.UI.Xaml.2.8' }) } 'carries WinUI 2'
     Assert-Throws { Check (Package @{ 'Bale.pdb' = 'symbols' }) } 'carries symbol files: Bale.pdb'
-    Assert-Throws { Check (Package @{ 'bale_ui.dll' = 'dll' }) } 'carries the Rust Home page (debug server only): bale_ui.dll'
-    Assert-Throws { Check (Package @{ 'Assets/RustHome/p0_0.jpg' = 'picture' }) } 'carries the Rust Home page'
+    Assert-Throws { Check (Package @{ 'Assets/RustHome/p0_0.jpg' = 'picture' }) } 'carries the Rust Home page (debug server only): Assets/RustHome/p0_0.jpg'
     Assert-Throws { Check (Package @{ 'Bale.exe' = Binary -Utf16 @('/api/v2/playback/start', '/media-fault') }) } "holds debug-server code ('/media-fault')"
     Assert-Throws { Check (Package @{ 'bale_gpu.dll' = Binary -Utf8 @('libass probe: panicked') }) } "holds debug-server code ('libass probe: panicked')"
     foreach ($name in @('bale_gpu_debug_heap_bytes', 'bale_frame_observer_create', 'bale_gpu_engine_present', 'bale_gpu_engine_session_open')) {
         Assert-Throws { Check (Package @{ 'bale_gpu.dll' = Binary -Utf8 @($name) }) } "holds debug-server code ('$name')"
     }
     foreach ($name in @('bale_core_debug_heap_bytes', 'bale_core_frames_create', 'bale_core_delivery_create', 'bale_core_trace_create')) {
-        Assert-Throws { Check (Package @{ 'bale_core.dll' = Binary -Utf8 @($name) }) } "holds debug-server code ('$name')"
+        Assert-Throws { Check (Package @{ 'bale_native.dll' = Binary -Utf8 @($name) }) } "holds debug-server code ('$name')"
     }
     # UTF-8 text in the managed image is no route literal; the marker's encoding counts.
     if ((Check (Package @{ 'Bale.exe' = Binary -Utf8 @('/media-fault') })) -notmatch 'PASS') { throw 'Only UTF-16 route literals count in Bale.exe' }
@@ -115,7 +114,7 @@ try {
         'Bale.exe' = Binary -Utf16 @('/media-fault', '/audio-out-test', '/playtest-ffmpeg')
         'bale_gpu.dll' = Binary -Utf8 @('Audio passthrough probe: default render endpoint, exclusive-mode', 'libass probe: panicked',
             'bale_gpu_debug_heap_bytes', 'bale_frame_observer_create', 'bale_gpu_engine_present', 'bale_gpu_engine_session_open')
-        'bale_core.dll' = Binary -Utf8 @('bale_core_debug_heap_bytes', 'bale_core_frames_create', 'bale_core_delivery_create', 'bale_core_trace_create')
+        'bale_native.dll' = Binary -Utf8 @('bale_core_debug_heap_bytes', 'bale_core_frames_create', 'bale_core_delivery_create', 'bale_core_trace_create')
         'rav1g.dll' = $null
     }
     if ((Check (Package $markers) 'true') -notmatch 'debug markers present') { throw 'A debug-server package with its markers must pass' }
@@ -126,13 +125,13 @@ try {
     if ((Check (Package $testRav1g) 'true') -notmatch 'debug markers present') { throw 'A debug-server package with a test rav1g build must pass' }
     $noMarker = $markers.Clone(); $noMarker['Bale.exe'] = Binary -Utf16 @('/media-fault', '/audio-out-test')
     Assert-Throws { Check (Package $noMarker) 'true' } "lacks the debug marker '/playtest-ffmpeg'"
-    $noFrameMarker = $markers.Clone(); $noFrameMarker['bale_core.dll'] = Binary -Utf8 @('bale_core_debug_heap_bytes', 'bale_core_frames_create', 'bale_core_trace_create')
+    $noFrameMarker = $markers.Clone(); $noFrameMarker['bale_native.dll'] = Binary -Utf8 @('bale_core_debug_heap_bytes', 'bale_core_frames_create', 'bale_core_trace_create')
     Assert-Throws { Check (Package $noFrameMarker) 'true' } "lacks the debug marker 'bale_core_delivery_create'"
     $noOpenMarker = $markers.Clone(); $noOpenMarker['bale_gpu.dll'] = Binary -Utf8 @('Audio passthrough probe: default render endpoint',
         'libass probe: panicked', 'bale_gpu_debug_heap_bytes', 'bale_frame_observer_create', 'bale_gpu_engine_present', 'bale_gpu_engine_session_open_target')
     Assert-Throws { Check (Package $noOpenMarker) 'true' } "lacks the debug marker 'bale_gpu_engine_session_open'"
     foreach ($part in @(@{ File = 'bale_gpu.dll'; Name = 'bale_gpu_debug_heap_bytes' },
-                         @{ File = 'bale_core.dll'; Name = 'bale_core_debug_heap_bytes' })) {
+                         @{ File = 'bale_native.dll'; Name = 'bale_core_debug_heap_bytes' })) {
         $noHeap = $markers.Clone()
         $noHeap[$part.File] = [Text.Encoding]::UTF8.GetBytes(([Text.Encoding]::UTF8.GetString($markers[$part.File])).Replace($part.Name, 'removed_heap_export'))
         Assert-Throws { Check (Package $noHeap) 'true' } "lacks the debug marker '$($part.Name)'"

@@ -3,12 +3,12 @@ using System.Runtime.InteropServices;
 namespace Bale.Xbox.Services;
 
 /// <summary>
-/// bale_core.dll's shell top bar model (native/bale-core/src/shell_model.rs, abi_shell.rs): keys, focus, the open menu
+/// bale-core's shell top bar model (native/bale-core/src/shell_model.rs, abi_shell.rs): keys, focus, the open menu
 /// and the dwell. The caller acts on the returned actions. UI thread only.
 /// </summary>
 internal sealed unsafe partial class RustShellModel : IDisposable
 {
-    private const string Library = "bale_core";
+    private const string Library = "bale_native";
 
     [StructLayout(LayoutKind.Sequential)]
     internal struct Action

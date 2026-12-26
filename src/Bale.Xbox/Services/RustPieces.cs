@@ -10,7 +10,7 @@ namespace Bale.Xbox.Services;
 internal sealed unsafe partial class RustPieces : IDisposable
 {
     private const uint ExpectedAbi = RustUi.ExpectedAbi;
-    private const string Library = "bale_ui.dll";
+    private const string Library = "bale_native";
 
     [DllImport(Library, ExactSpelling = true)] private static extern uint bale_ui_abi_version();
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_pieces_open(nint compositor, nint container, float width, float height, float scale, byte* assets, nuint assetsLength, ulong* handle);

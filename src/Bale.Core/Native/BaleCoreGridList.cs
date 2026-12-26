@@ -11,7 +11,7 @@ namespace Bale.Core.Native;
 /// </summary>
 internal sealed unsafe class BaleCoreGridList : SafeHandleZeroOrMinusOneIsInvalid
 {
-    private const string Library = "bale_core";
+    private const string Library = "bale_native";
     private const int CallOk = 0;
     private const int CallFailed = 1;
 

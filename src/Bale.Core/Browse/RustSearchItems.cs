@@ -4,7 +4,7 @@ using System.Text.Json;
 namespace Bale.Core.Browse;
 
 /// <summary>
-/// The JSON of bale_ui.dll's Search page (native/bale-ui-ffi, `bale_ui_grid_set_header` with its `field` and
+/// The JSON of bale-ui's Search page (native/bale-native, `bale_ui_grid_set_header` with its `field` and
 /// `bale_ui_grid_set_people`; debug switch rust-search): SearchPage's filters, result count and People rail
 /// (ui-pages.md B.2 item 5). The results are a grid's cards (<see cref="GridCards"/>).
 /// </summary>

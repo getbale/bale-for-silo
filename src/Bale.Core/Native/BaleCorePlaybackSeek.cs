@@ -26,7 +26,7 @@ internal readonly struct NativeSeekPlan(PlaybackPlan plan)
 
 internal static class BaleCorePlaybackSeek
 {
-    private const string Library = "bale_core";
+    private const string Library = "bale_native";
     private const uint AbiVersion = 1;
     internal static readonly double TimeSpanLimit = TimeSpan.MaxValue.TotalSeconds;
 

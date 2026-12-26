@@ -40,7 +40,7 @@ internal struct NativeUpNextState
 
 internal static unsafe class BaleCorePlaybackUpNext
 {
-    private const string Library = "bale_core";
+    private const string Library = "bale_native";
 
     [DllImport(Library, ExactSpelling = true)]
     public static extern int bale_core_up_next_next_in_season(long* episodeNumbers, nuint len, long episodeNumber);

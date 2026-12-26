@@ -3,7 +3,7 @@ name = "bale-core"
 version = "0.1.0"
 edition = "2024"
 license = "AGPL-3.0-only"
-description = "Bale's platform-independent playback logic (C ABI for Bale.Core)"
+description = "Bale's requests to the server and its logic (C ABI for Bale.Core, exported by native/bale-native)"
 publish = false
 
 [features]
@@ -11,13 +11,13 @@ publish = false
 # code: the media fault switch (bale-debug.sh media-fault, media_fault.rs: the outage hook and empty tail; the engine's own
 # outage switch looks after every connection 40 times a second, so measure processor time without it), frame
 # delivery/trace handle exports (abi_meters.rs, frames.rs), and the live Rust heap read-out (counting_allocator.rs;
-# allocations count in every build). Production bale_core.dll has none of these debug JSON calls or frame exports;
+# allocations count in every build). Production bale_native.dll has none of these debug JSON calls or frame exports;
 # CI checks the packaged DLL.
 debug-probes = ["huitzil-transport-http/outage"]
 
 [lib]
 name = "bale_core"
-crate-type = ["cdylib", "rlib"]
+crate-type = ["rlib"]
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }

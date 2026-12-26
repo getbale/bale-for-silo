@@ -61,7 +61,7 @@ public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus, I
     private bool _restoring;
     // The second list of a return to History or a saved list, while its pages are read; nothing is paged meanwhile.
     private CatalogGridResults? _quietRead;
-    // Focus came near the end during the quiet read, which bale_ui.dll says only once.
+    // Focus came near the end during the quiet read, which bale-ui says only once.
     private bool _nearEnd;
     private long _usedBackAt = -SamePressMs;
     private bool _leaving;

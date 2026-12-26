@@ -13,7 +13,7 @@ internal sealed class SeekWatchdogHandle() : SafeHandleZeroOrMinusOneIsInvalid(t
 
 internal static class BaleCoreSeekWatchdog
 {
-    private const string Library = "bale_core";
+    private const string Library = "bale_native";
 
     [DllImport(Library, ExactSpelling = true)] public static extern SeekWatchdogHandle bale_core_seek_watchdog_create();
     [DllImport(Library, ExactSpelling = true)] public static extern void bale_core_seek_watchdog_destroy(nint handle);

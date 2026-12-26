@@ -166,7 +166,7 @@ internal sealed class RustHomeEventsConnection : IHomeEventsConnection
         }
     }
 
-    private const string Library = "bale_core";
+    private const string Library = "bale_native";
 
     [DllImport(Library, ExactSpelling = true, CallingConvention = CallingConvention.Cdecl)]
     private static extern unsafe int bale_core_events_open(byte* request, nuint length,

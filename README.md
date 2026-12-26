@@ -30,10 +30,10 @@ Keep logic in `Bale.Core` wherever possible so it can be developed and tested wi
 ## Developing on Linux
 
 You need the [.NET 11 SDK](https://dotnet.microsoft.com/download), [Rust](https://rustup.rs), `gh`, `curl` and `jq`.
-The tests and `bale-cli` load the library that cargo builds in `native/bale-core`, so build it first.
+The tests and `bale-cli` load the library that cargo builds in `native/bale-native`, so build it first.
 
 ```sh
-(cd native/bale-core && cargo build --release --locked --features debug-probes)
+(cd native/bale-native && cargo build --release --locked --features debug-probes)
 dotnet test tests/Bale.Core.Tests
 
 # Try sign-in against your own server: prints a code to approve in Silo.

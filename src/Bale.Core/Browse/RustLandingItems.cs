@@ -4,7 +4,7 @@ using Bale.Core.Detail;
 
 namespace Bale.Core.Browse;
 
-/// <summary>A score box on the landing hero's metadata line, as bale_ui.dll draws it (colours 0xAARRGGBB).</summary>
+/// <summary>A score box on the landing hero's metadata line, as bale-ui draws it (colours 0xAARRGGBB).</summary>
 /// <param name="InkTo">The score's ink at its right end (RatingBoxView's two-tone gradient); <paramref name="Ink"/> when plain.</param>
 public sealed record RustLandingRating(string Text, string? Sample, uint Fill, uint Ink, uint Outline, uint InkTo);
 
@@ -14,7 +14,7 @@ public sealed record RustLandingRating(string Text, string? Sample, uint Fill, u
 public sealed record LandingHeroDetail(IReadOnlyList<string> Metadata, IReadOnlyList<RustLandingRating> Ratings, string Details, string Credit);
 
 /// <summary>
-/// What C# still gives a landing of bale_ui.dll (native/bale-ui-ffi): what its hero learns from the title's detail
+/// What C# still gives a landing of bale-ui (native/bale-native): what its hero learns from the title's detail
 /// (`bale_ui_landing_set_hero`). The rows, and the hero before that, are Rust's (<see cref="LandingRows"/>).
 /// </summary>
 public static class RustLandingItems

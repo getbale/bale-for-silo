@@ -1,4 +1,4 @@
-// The C# original of Request Detail's JSON for bale_ui.dll, before the Rust port (docs/rust-port.md, "Page data"), for
+// The C# original of Request Detail's JSON for bale-ui, before the Rust port (docs/rust-port.md, "Page data"), for
 // differential tests only.
 using System.Text;
 using System.Text.Json;
@@ -25,7 +25,7 @@ internal sealed record RustDetailSection(string Title, string? Count, string Sha
 }
 
 /// <summary>
-/// The JSON of bale_ui.dll's Detail page for Request Detail (native/bale-ui-ffi, `bale_ui_detail_set`): the hero, the action
+/// The JSON of bale-ui's Detail page for Request Detail (native/bale-native, `bale_ui_detail_set`): the hero, the action
 /// row and the rail.
 /// </summary>
 internal static class RustDetailItems

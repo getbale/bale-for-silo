@@ -317,7 +317,7 @@ public sealed class RustProgressiveStream : MediaProgressiveStream
         }
     }
 
-    private const string Library = "bale_core";
+    private const string Library = "bale_native";
     [DllImport(Library, ExactSpelling = true)] private static extern unsafe int bale_core_progressive_open(byte* url, nuint urlLength, byte* headers, nuint headersLength, nint* handle);
     [DllImport(Library, ExactSpelling = true)] private static extern unsafe int bale_core_progressive_read(ProgressiveHandle handle, byte* buffer, nuint length, nuint* read);
     [DllImport(Library, ExactSpelling = true)] private static extern unsafe int bale_core_progressive_stats(ProgressiveHandle handle, NativeProgressiveStats* stats);

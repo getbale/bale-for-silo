@@ -56,7 +56,7 @@ internal struct NativeWindow
 
 internal static unsafe class BaleCoreRail
 {
-    private const string Library = "bale_core";
+    private const string Library = "bale_native";
 
     // An explicit static constructor runs before the first extern call: the library's ABI version is checked first.
     static BaleCoreRail() => BaleCoreNative.EnsureLoaded();

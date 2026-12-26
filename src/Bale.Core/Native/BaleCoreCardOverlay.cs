@@ -153,7 +153,7 @@ internal struct NativeCardOverlayMetrics
 
 internal static unsafe class BaleCoreCardOverlay
 {
-    private const string Library = "bale_core";
+    private const string Library = "bale_native";
 
     internal static CardOverlayPreferencesDto FromResponses(JsonElement effective, JsonElement config) =>
         BaleCoreNative.Call(

@@ -83,7 +83,7 @@ public sealed partial class StorePackageCheckTests
             {
                 // Export-table strings, including a terminating NUL so session_open_target is never a debug match.
                 Assert.Equal("utf-8", encoding);
-                Assert.True(file is "bale_gpu.dll" or "bale_core.dll");
+                Assert.True(file is "bale_gpu.dll" or "bale_native.dll");
                 var exports = BaleGpuDebugExportTests.Exports(file == "bale_gpu.dll" ? "gpu" : "core");
                 Assert.True(exports.TryGetValue(text, out var gated) && gated, text);
             }

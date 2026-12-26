@@ -1,14 +1,14 @@
-// The C# original of a card and its badges for bale_ui.dll, before the Rust port (docs/rust-port.md, "Page data"), for
+// The C# original of a card and its badges for bale-ui, before the Rust port (docs/rust-port.md, "Page data"), for
 // differential tests only: the grids', the landings', the title page's and Request Detail's references draw their cards with it.
 using System.Text.Json;
 using Bale.Core.Browse;
 
 namespace Bale.Core.Tests.Reference;
 
-/// <summary>A badge as bale_ui.dll draws it: resolved text (uppercased if the style says so) and colours (0xAARRGGBB).</summary>
+/// <summary>A badge as bale-ui draws it: resolved text (uppercased if the style says so) and colours (0xAARRGGBB).</summary>
 internal sealed record RustGridBadge(CardOverlayPosition Position, string Text, uint Fill, uint Ink, uint Edge);
 
-/// <summary>One card as bale_ui.dll reads it.</summary>
+/// <summary>One card as bale-ui reads it.</summary>
 internal sealed record RustGridItem(string Id, string Title, string Name, string? Picture, double? Progress, bool Watched,
     int? EpisodesLeft, IReadOnlyList<RustGridBadge> Badges);
 

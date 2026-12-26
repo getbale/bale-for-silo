@@ -83,14 +83,14 @@ internal static class CardOverlayCalls
         return bale_core_card_overlay_color_readable_text(NativeCardOverlayColor.From(color)).ToManaged();
     }
 
-    [DllImport("bale_core", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    [DllImport("bale_native", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
     private static extern NativeCardOverlayColor bale_core_card_overlay_color_tint(NativeCardOverlayColor source, NativeCardOverlayColor accent,
         double share);
 
-    [DllImport("bale_core", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    [DllImport("bale_native", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
     private static extern double bale_core_card_overlay_color_contrast(NativeCardOverlayColor left, NativeCardOverlayColor right);
 
-    [DllImport("bale_core", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    [DllImport("bale_native", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
     private static extern NativeCardOverlayColor bale_core_card_overlay_color_readable_text(NativeCardOverlayColor color);
 
     private static TAnswer Ask<TAnswer>(string name, object argument) => BaleCoreNative.Call(name,

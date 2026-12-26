@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the ABI of bale_ui.dll inside a debug or release Xbox MSIX."""
+"""Check the exports for Bale's pages (`bale_ui_*`) of bale_native.dll inside a debug or release Xbox MSIX."""
 
 import argparse
 from pathlib import Path
@@ -150,13 +150,13 @@ def main():
     args = parser.parse_args()
 
     with TemporaryDirectory() as directory, ZipFile(args.package) as package:
-        dll = Path(directory) / "bale_ui.dll"
+        dll = Path(directory) / "bale_native.dll"
         try:
             contents = package.read(dll.name)
         except KeyError:
-            parser.exit(1, "bale_ui.dll is missing from the MSIX\n")
+            parser.exit(1, "bale_native.dll is missing from the MSIX\n")
         if args.built_dll and contents != args.built_dll.read_bytes():
-            parser.exit(1, "The MSIX must contain the built bale_ui.dll unchanged\n")
+            parser.exit(1, "The MSIX must contain the built bale_native.dll unchanged\n")
         dll.write_bytes(contents)
         if args.dumpbin:
             command = [args.dumpbin, "/exports", dll]
@@ -165,13 +165,14 @@ def main():
             command = ["objdump", "-p", dll]
             pattern = r"^[ 	]*\[\s*\d+\]\s+(?:\+base\[\s*\d+\]\s+[0-9A-Fa-f]+\s+)?(\w+)[ 	]*$"
         output = subprocess.check_output(command, text=True)
-        actual = set(re.findall(pattern, output, re.MULTILINE))
+        # The rest are bale-core's (.github/workflows/ci.yml checks those).
+        actual = {name for name in re.findall(pattern, output, re.MULTILINE) if name.startswith("bale_ui_")}
 
     expected = REQUIRED | DEBUG_ONLY if args.debug_probes else REQUIRED
     if actual != expected:
-        parser.exit(1, f"bale_ui.dll export mismatch\nMissing: {sorted(expected - actual)}\n"
+        parser.exit(1, f"bale_native.dll export mismatch\nMissing: {sorted(expected - actual)}\n"
                        f"Unexpected: {sorted(actual - expected)}\n")
-    print(f"Packaged bale_ui.dll has all {len(expected)} expected exports")
+    print(f"Packaged bale_native.dll has all {len(expected)} expected exports for pages")
 
 
 if __name__ == "__main__":

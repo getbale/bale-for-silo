@@ -393,7 +393,7 @@ internal struct NativeTopBarMark
 
 internal static unsafe class BaleCoreLayout
 {
-    private const string Library = "bale_core";
+    private const string Library = "bale_native";
     private const uint AbiVersion = 1;
 
     private const int LayoutOk = 0;

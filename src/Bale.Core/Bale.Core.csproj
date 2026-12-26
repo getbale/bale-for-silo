@@ -8,17 +8,17 @@
     <DefineConstants Condition="'$(BaleDebugServer)' == 'true'">$(DefineConstants);DEBUG_SERVER</DefineConstants>
   </PropertyGroup>
 
-  <!-- Rust logic (native/bale-core, docs/rust-port.md). Linux builds (tests, bale-cli) copy the
-       library cargo builds in native/bale-core (release, locked); the Xbox package
-       carries bale_core.dll itself (Bale.Xbox.csproj). -->
+  <!-- Bale's Rust library (native/bale-native: bale-core, bale-app and bale-ui; docs/rust-port.md). Linux builds (tests,
+       bale-cli) copy the library cargo builds there (release, locked); the Xbox package carries bale_native.dll
+       itself (Bale.Xbox.csproj). -->
   <PropertyGroup Condition="$([MSBuild]::IsOSPlatform('Linux'))">
-    <BaleCoreNativeLibrary>$(MSBuildThisFileDirectory)../../native/bale-core/target/release/libbale_core.so</BaleCoreNativeLibrary>
+    <BaleCoreNativeLibrary>$(MSBuildThisFileDirectory)../../native/bale-native/target/release/libbale_native.so</BaleCoreNativeLibrary>
   </PropertyGroup>
   <ItemGroup Condition="'$(BaleCoreNativeLibrary)' != ''">
-    <None Include="$(BaleCoreNativeLibrary)" Link="libbale_core.so" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+    <None Include="$(BaleCoreNativeLibrary)" Link="libbale_native.so" CopyToOutputDirectory="PreserveNewest" Visible="false" />
   </ItemGroup>
   <Target Name="CheckBaleCoreNative" BeforeTargets="BeforeBuild" Condition="'$(BaleCoreNativeLibrary)' != '' And !Exists('$(BaleCoreNativeLibrary)')">
-    <Error Text="libbale_core.so is missing: run `cargo build --release --locked --features debug-probes` in native/bale-core first." />
+    <Error Text="libbale_native.so is missing: run `cargo build --release --locked --features debug-probes` in native/bale-native first." />
   </Target>
 
   <ItemGroup>

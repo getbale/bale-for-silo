@@ -1,4 +1,4 @@
-// The C# originals of a title page's drawing for bale_ui.dll, before the Rust port (docs/rust-port.md, "Page data"), for
+// The C# originals of a title page's drawing for bale-ui, before the Rust port (docs/rust-port.md, "Page data"), for
 // differential tests only: RustDetailItems with its buttons and sections, and what it used of others: PlayLabel.ResumeFor and
 // ForResume, LayoutV2Editorial.Resume, EpisodeCard.RailArtwork and HeroSynopsis, RustLandingHero.WithAlert. Left out: where focus
 // goes, which Rust says in its own way.
@@ -70,7 +70,7 @@ internal sealed record DetailSection(string Kind, string Title, string Shape, IR
 }
 
 /// <summary>
-/// The JSON of bale_ui.dll's Detail page (native/bale-ui-ffi, `bale_ui_detail_set`): the hero, the action row and the sections.
+/// The JSON of bale-ui's Detail page (native/bale-native, `bale_ui_detail_set`): the hero, the action row and the sections.
 /// Picture keys are the artwork URLs themselves.
 /// </summary>
 internal static class RustDetailItemsReference

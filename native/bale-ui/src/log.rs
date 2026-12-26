@@ -57,15 +57,39 @@ pub fn lines() -> Vec<String> {
     log().lines.iter().cloned().collect()
 }
 
-/// Logs every panic before it ends the process.
+/// Logs every panic. In Bale's library the message is only for the UI's own: another crate's (bale-core, the network
+/// crates) may quote what a server sent.
 pub fn install_panic_hook() {
     LazyLock::force(&START);
-    std::panic::set_hook(Box::new(|info| write(&format!("PANIC: {info}"))));
+    std::panic::set_hook(Box::new(|info| {
+        let place = info.location();
+        if place.is_none_or(|place| is_ours(place.file())) {
+            write(&format!("PANIC: {info}"));
+        } else if let Some(place) = place {
+            write(&format!("PANIC: panicked at {place}"));
+        }
+    }));
+}
+
+/// Whether a panic's source file is the UI's or its host's: cargo names the package it builds by "src/…", the others by
+/// their folder.
+fn is_ours(file: &str) -> bool {
+    file.starts_with("src") || file.contains("bale-ui")
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_uis_own_panics_keep_their_message() {
+        assert!(is_ours("src/abi.rs"));
+        assert!(is_ours("/checkout/native/bale-ui/src/win/grid.rs"));
+        assert!(!is_ours("/checkout/native/bale-core/src/http.rs"));
+        assert!(!is_ours(
+            "/registry/src/index/serde_json-1.0.0/src/value/index.rs"
+        ));
+    }
 
     #[test]
     fn keeps_a_bounded_ring_and_copies_it_to_the_file() {

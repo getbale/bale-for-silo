@@ -25,7 +25,7 @@ namespace Bale.Core.Native;
 /// </summary>
 internal sealed class BaleCoreApi : IDisposable
 {
-    private const string Library = "bale_core";
+    private const string Library = "bale_native";
     private readonly SessionHandle _session;
     private readonly Func<ProfileRequestOption?, string?, CancellationToken, Task<IReadOnlyList<KeyValuePair<string, string>>>> _headers;
     private readonly CancellationTokenSource _lifetime = new();

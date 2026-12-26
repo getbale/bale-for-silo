@@ -1,5 +1,5 @@
 //! Where focus is on the page, the card each of its rows was left on, and where a drawing sends focus (behavior-spec.md RT-1
-//! to RT-4, FR-6 and FR-7). `bale_ui.dll` moves focus and keeps it on its card wherever a drawing has that; the page only says
+//! to RT-4, FR-6 and FR-7). `bale-ui` moves focus and keeps it on its card wherever a drawing has that; the page only says
 //! where focus goes when what had it is gone, and when the viewer is back. `bale_ui` posts its events, so the page may still
 //! name the card before.
 

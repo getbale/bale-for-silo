@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Require one bale_ui ABI number on both sides of the C ABI.
 
-bale_ui.dll reports `ABI_VERSION` (native/bale-ui-ffi/src/abi.rs). The C# side keeps the number once, in
+bale_native.dll reports `ABI_VERSION` (native/bale-native/src/abi.rs). The C# side keeps the number once, in
 `RustUi.ExpectedAbi`; every other C# file that asks `bale_ui_abi_version()` must compare against that constant,
 never a number of its own. A stale copy makes the piece refuse to open and fall back to XAML without an error (12-17:
 the bar, dialogs, menus, panel and pieces expected 46 while the DLL was at 48).
@@ -22,12 +22,12 @@ def main() -> int:
     root = parser.parse_args().root
     problems = []
 
-    rust = (root / "native/bale-ui-ffi/src/abi.rs").read_text(encoding="utf-8")
+    rust = (root / "native/bale-native/src/abi.rs").read_text(encoding="utf-8")
     rust_abi = re.search(r"const ABI_VERSION: u32 = (\d+);", rust)
     rust_ui = (root / "src/Bale.Xbox/Services/RustUi.cs").read_text(encoding="utf-8")
     cs_abi = re.search(r"internal const uint ExpectedAbi = (\d+);", rust_ui)
     if not rust_abi or not cs_abi:
-        problems.append("could not read ABI_VERSION (bale-ui-ffi abi.rs) or RustUi.ExpectedAbi (RustUi.cs)")
+        problems.append("could not read ABI_VERSION (bale-native abi.rs) or RustUi.ExpectedAbi (RustUi.cs)")
     elif rust_abi.group(1) != cs_abi.group(1):
         problems.append(f"bale_ui ABI_VERSION is {rust_abi.group(1)} but RustUi.ExpectedAbi is {cs_abi.group(1)}")
 

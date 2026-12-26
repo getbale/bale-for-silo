@@ -74,7 +74,7 @@ struct ArtEdit {
     art: CardArt,
 }
 
-/// A card as `parse_calendar_day` of `bale-ui-ffi` reads it.
+/// A card as `parse_calendar_day` of `bale-native` reads it.
 #[derive(Serialize)]
 struct DrawnCard<'a> {
     id: &'a str,

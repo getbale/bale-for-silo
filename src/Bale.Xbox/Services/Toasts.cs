@@ -27,7 +27,7 @@ internal enum ToastKind { Info, Done }
 /// </summary>
 internal static unsafe partial class Toasts
 {
-    private const string Library = "bale_ui.dll";
+    private const string Library = "bale_native";
     [DllImport(Library, ExactSpelling = true)] private static extern uint bale_ui_abi_version();
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_toast_open(
         nint compositor, nint root, byte* assets, nuint length, ulong* handle);

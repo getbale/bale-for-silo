@@ -20,8 +20,8 @@ NAMESPACES = {
     "rescap": "http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities",
 }
 RUNTIME = "Microsoft.VCLibs.140.00"
-# XAML's own, and the pages this app has built in.
-NOT_NEEDED = {"Microsoft.Web.WebView2.Core.dll", "WebView2Loader.dll", "bale_ui.dll"}
+# XAML's own.
+NOT_NEEDED = {"Microsoft.Web.WebView2.Core.dll", "WebView2Loader.dll"}
 
 
 def main(package: Path, layout: Path) -> None:

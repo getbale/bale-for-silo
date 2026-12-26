@@ -134,7 +134,7 @@ public unsafe class RustPortLogRedactionDifferentialTests
     [DllImport("bale_core_not_installed", ExactSpelling = true)]
     private static extern int bale_core_log_mask_credentials(char* text, nuint length, char* output, nuint capacity);
 
-    [DllImport("bale_core", ExactSpelling = true)]
+    [DllImport("bale_native", ExactSpelling = true)]
     private static extern int bale_core_log_no_such_export(char* text, nuint length, char* output, nuint capacity);
 
     /// <summary>The ways the native call can fail, and what the log then says about it.</summary>

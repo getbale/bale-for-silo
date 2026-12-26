@@ -18,7 +18,7 @@ is Microsoft's archived "Designing for Xbox and TV"; it is guidance, not a certi
 | Log redaction (credentials always; URLs, queries, addresses, problem detail in production) | `LogRedactionTests` | every push |
 | The production package scan's own fixtures, and the WACK report summary | `scripts/test-production-package-checks.ps1` | every push (Windows job) |
 | Packaged bale_gpu.dll exports: common list in both builds, debug-only list only in debug-server builds | ci.yml, "Check FFmpeg native activation and package contents" | each package |
-| Packaged bale_core.dll: frame exports only in debug-server builds (ci.yml), and the debug JSON call `media_fault.set` answers only in debug-server builds | `scripts/check-bale-core-calls.ps1` | each package |
+| Packaged bale_native.dll: frame exports only in debug-server builds (ci.yml), and the debug JSON call `media_fault.set` answers only in debug-server builds | `scripts/check-bale-core-calls.ps1` | each package |
 | The MSIX against the Store rules (below) | `scripts/check-production-package.ps1` | each package |
 | Windows App Certification Kit | `scripts/run-wack.ps1` | production packages, non-blocking |
 
@@ -28,7 +28,7 @@ has a non-zero revision, carries a `Microsoft.UI.Xaml*.dll` or a Microsoft.UI.Xa
 server's WebView2 test), a `.pdb`, or any of eleven debug markers (the debug server routes `/media-fault`,
 `/audio-out-test` and `/playtest-ffmpeg` as UTF-16 literals in `Bale.exe`; two bale_gpu debug-probe report strings as
 UTF-8 in `bale_gpu.dll`; the frame observer and engine probe/open export names in `bale_gpu.dll`, and the three
-frame-meter create export names in `bale_core.dll`, as NUL-terminated UTF-8), or lacks `rav1g.dll` or one of its
+frame-meter create export names in `bale_native.dll`, as NUL-terminated UTF-8), or lacks `rav1g.dll` or one of its
 licence files. On a debug-server package it requires the capability and every marker instead, so each push proves the scan still sees them. It prints a note while a production
 package has the development identity.
 
@@ -163,7 +163,7 @@ silo-android's TV app (AGENTS.md); where that differs from Microsoft's guidance,
 
 ## Licences
 
-- `THIRD_PARTY_NOTICES.md` lists every bundled component; on 2026-11-26 it gained the HTTPS stack bale_core.dll links
+- `THIRD_PARTY_NOTICES.md` lists every bundled component; on 2026-11-26 it gained the HTTPS stack bale_native.dll (then bale_core.dll) links
   in every build (ureq, rustls, ring, rustls-webpki, untrusted, subtle, webpki-roots and their helper crates) with the
   ISC, BSD-3-Clause and CDLA-Permissive-2.0 texts.
 - FFmpeg is the LGPL-2.1-or-later build (no GPL, no version3, no encoders) shipped as separate DLLs, with corresponding

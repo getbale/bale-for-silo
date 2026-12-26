@@ -4,7 +4,7 @@ using System.Text;
 namespace Bale.Xbox.Services;
 
 /// <summary>
-/// bale_ui.dll (native/bale-ui-ffi): a page drawn in Rust inside a XAML element. Search, Person, the grids and the
+/// bale-ui (native/bale-native): a page drawn in Rust inside a XAML element. Search, Person, the grids and the
 /// landings, Settings, Accounts and Change account are Rust only (a failed open shows RustPageFailure); `rust-detail`
 /// still switches, and `rust-home` is the debug preview.
 /// UI thread only, except the DLL's own threads. A handle is a number the DLL checks, so a late or second call is safe.
@@ -12,7 +12,7 @@ namespace Bale.Xbox.Services;
 internal sealed unsafe partial class RustUi : IDisposable
 {
     internal const uint ExpectedAbi = 62;
-    private const string Library = "bale_ui.dll";
+    private const string Library = "bale_native";
 
     /// <summary>What became of a key (the DLL's Reply).</summary>
     internal enum KeyReply { NotHandled = 0, Handled = 1, LeaveUp = 2, LeaveBack = 3 }
@@ -573,7 +573,7 @@ internal sealed unsafe partial class RustUi : IDisposable
             {
                 return Failed($"bale_ui ABI {abi}, expected {ExpectedAbi}");
             }
-            // bale_ui.dll holds one page per thread and refuses a second: a page pushed over another (a Collection
+            // bale-ui holds one page per thread and refuses a second: a page pushed over another (a Collection
             // from the Collections list) opens before the old page's Unloaded. The newest page wins; the old one
             // sees IsOpen false and opens again when it is shown again.
             Current?.Close(PageFrame.IsTransitioning && kind is PageKind.Landing or PageKind.Grid or PageKind.Detail);

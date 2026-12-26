@@ -17,7 +17,7 @@ internal enum CalendarDateText { Day, FullDate, MonthYear, FullMonthYear, ShortM
 /// </summary>
 internal static unsafe class BaleCoreCalendarLocale
 {
-    private const string Library = "bale_core";
+    private const string Library = "bale_native";
     /// <summary>Longer than any label or date.</summary>
     private const int BufferLength = 128;
 

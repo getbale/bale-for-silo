@@ -21,7 +21,7 @@ internal sealed class SignalsHandle() : SafeHandleZeroOrMinusOneIsInvalid(true)
 
 internal static unsafe class BaleCoreBuffering
 {
-    private const string Library = "bale_core";
+    private const string Library = "bale_native";
     private const int CallOk = 0;
     private const int CallFailed = 1;
 

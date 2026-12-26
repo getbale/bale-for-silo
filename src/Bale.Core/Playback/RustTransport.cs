@@ -41,6 +41,6 @@ public static class RustTransport
 
     private static byte[] WarmUrl(Uri server) => System.Text.Encoding.UTF8.GetBytes(NativeAddress.Of(new Uri(server, "/api/v1/health")));
 
-    [DllImport("bale_core", ExactSpelling = true)] private static extern unsafe int bale_core_http_warming(byte* url, nuint length);
-    [DllImport("bale_core", ExactSpelling = true)] private static extern unsafe int bale_core_http_warm(byte* url, nuint length);
+    [DllImport("bale_native", ExactSpelling = true)] private static extern unsafe int bale_core_http_warming(byte* url, nuint length);
+    [DllImport("bale_native", ExactSpelling = true)] private static extern unsafe int bale_core_http_warm(byte* url, nuint length);
 }

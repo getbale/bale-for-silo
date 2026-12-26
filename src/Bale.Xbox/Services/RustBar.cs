@@ -4,7 +4,7 @@ using System.Text;
 namespace Bale.Xbox.Services;
 
 /// <summary>
-/// bale_ui.dll's bar slots (ABI 58): the shell's wordmark and tabs (<see cref="RustBarKind.Top"/>), or a pushed,
+/// bale-ui's bar slots (ABI 58): the shell's wordmark and tabs (<see cref="RustBarKind.Top"/>), or a pushed,
 /// sign-in or profile page's back bar (<see cref="RustBarKind.Back"/>, ui-components B.4 Back bar), drawn in Rust
 /// beside whatever page is open. It takes no keys and sends no events. One of each kind per thread; a newer one ends
 /// the older of its kind. UI thread only.
@@ -12,7 +12,7 @@ namespace Bale.Xbox.Services;
 internal sealed unsafe partial class RustBar : IDisposable
 {
     private const uint ExpectedAbi = RustUi.ExpectedAbi;
-    private const string Library = "bale_ui.dll";
+    private const string Library = "bale_native";
 
     [DllImport(Library, ExactSpelling = true)] private static extern uint bale_ui_abi_version();
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_bar_open(nint compositor, nint container, float width, float height, float scale, byte* assets, nuint assetsLength, uint kind, ulong* handle);

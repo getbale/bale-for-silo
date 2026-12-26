@@ -45,7 +45,7 @@ internal readonly struct NativePgsRefreshPlanResult
 
 internal static class BaleCorePgsSchedule
 {
-    private const string Library = "bale_core";
+    private const string Library = "bale_native";
     private const uint AbiVersion = 1;
 
     static BaleCorePgsSchedule()

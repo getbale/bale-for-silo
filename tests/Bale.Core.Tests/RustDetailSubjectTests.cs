@@ -3,7 +3,7 @@ using Bale.Xbox.Services;
 
 namespace Bale.Core.Tests;
 
-/// <summary>The title page's events, from the file native/bale-ui-ffi/src/detail_json.rs writes them against.</summary>
+/// <summary>The title page's events, from the file native/bale-native/src/detail_json.rs writes them against.</summary>
 public class RustDetailSubjectTests
 {
     private static RustDetailSubject Read(string name)

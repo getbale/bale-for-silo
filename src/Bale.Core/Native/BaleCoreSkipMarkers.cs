@@ -69,7 +69,7 @@ internal struct SkipMarkersTickResult
 
 internal static unsafe class BaleCoreSkipMarkers
 {
-    private const string Library = "bale_core";
+    private const string Library = "bale_native";
 
     public const uint FlagAutoSkipCredits = 1u << 0;
     public const uint FlagPresented = 1u << 1;

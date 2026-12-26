@@ -8,7 +8,7 @@ ported where it makes sense, GPU work in D3D11 by default (D3D12 only where D3D1
 Everything Bale draws itself already runs on the GPU, most of it from Rust (`native/bale-gpu`):
 tone mapping, AV1 film grain and the subtitle
 overlay (D3D11 swap chain over the video; libass rasterises glyphs on the CPU, which is inherent).
-The UI is drawn by Bale's own Rust UI (`native/bale-ui`, loaded as `bale_ui.dll`) on the system compositor, on the
+The UI is drawn by Bale's own Rust UI (`native/bale-ui`, in `bale_native.dll`) on the system compositor, on the
 GPU; XAML is left only as the page frames and the video and subtitle surfaces it hosts.
 No page does hand-written CPU drawing.
 
@@ -24,9 +24,10 @@ What stays CPU-bound and is **not** part of this port:
 
 Pure decision logic in `src/Bale.Core`, in slices. Each slice:
 
-1. Moves into a new pure-Rust crate, `native/bale-core` (no Windows dependencies), built as a
-   cdylib for `x86_64-pc-windows-msvc` (packaged as `bale_core.dll`, static CRT like bale-gpu)
-   and for Linux (`libbale_core.so`), so `tools/Bale.Cli` and the Linux test run keep working.
+1. Moves into a pure-Rust crate, `native/bale-core` (no Windows dependencies), which `native/bale-native`
+   builds, with the pages, as a cdylib for `x86_64-pc-windows-msvc` (packaged as `bale_native.dll`, static CRT like
+   bale-gpu) and for Linux (`libbale_native.so`), so `tools/Bale.Cli` and the Linux test run keep working. (Until
+   2026-12-26 there were two libraries, `bale_core.dll` and `bale_ui.dll`.)
 2. Keeps its C# public surface as a thin wrapper, so callers and the existing C# tests do not
    change. The existing tests become the parity suite: a slice is done when they pass against Rust.
 3. Crosses the C ABI with JSON (serde on the Rust side, System.Text.Json source generation on the
@@ -871,13 +872,13 @@ Measured against .NET 11 on a simulated 130 ms line (medians): the first call 45
 
 Before the move a page's answer arrived in Rust (`http_request.rs`), was read by an API client generated in C# (Kiota)
 into C# objects, turned into `MediaCard`s (each called Rust again for its badge values) and written as JSON, which
-`bale_ui.dll` read. Now it stays in Rust: the feed sends its requests, reads the answers, builds the rows and hands the
+`bale-ui` read. Now it stays in Rust: the feed sends its requests, reads the answers, builds the rows and hands the
 page over. C# keeps the page frame, navigation and playback, and asks for one card's facts when a press needs them.
 
 **Shape.**
 
 - `native/bale-core/src/catalog/`: what Bale reads of the server's answers (serde structs with only the fields in use),
-  the card, the rows, the badges and the JSON `bale_ui.dll` takes. Every page of cards uses it, so it comes first.
+  the card, the rows, the badges and the JSON `bale-ui` takes. Every page of cards uses it, so it comes first.
 - A page's data is a native object behind a handle (`abi_page.rs`). One export opens it, one answers named questions
   about it (`rows`, `card`, `landing`), one frees it. Later pages add names, not exports. An object never changes: an
   edit (watched, favorite, removed from Home) answers with a new one that shares the untouched cards, so C#'s

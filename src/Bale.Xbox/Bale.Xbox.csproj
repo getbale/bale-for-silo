@@ -56,15 +56,11 @@
     <PackageReference Include="Microsoft.UI.Xaml" Version="[2.8.7]" />
   </ItemGroup>
 
-  <!-- The Rust UI ships in both channels. Release includes the DLL even when missing so MSBuild fails
-       the copy instead of producing a package without it. RustHomePage itself is a debug-only sample. -->
-  <PropertyGroup>
-    <BaleUiDll>..\..\native\bale-ui-ffi\target\x86_64-pc-windows-msvc\release\bale_ui.dll</BaleUiDll>
-  </PropertyGroup>
+  <!-- Bale's Rust library (docs/rust-port.md), built by CI with cargo before msbuild: the requests, the logic and the UI.
+       RustHomePage itself is a debug-only sample. -->
   <ItemGroup>
-    <Content Include="$(BaleUiDll)" Link="bale_ui.dll" CopyToOutputDirectory="PreserveNewest"
-             Condition="'$(BaleDebugServer)' != 'true' Or Exists('$(BaleUiDll)')" />
-    <Content Include="..\..\native\bale-ui-ffi\target\assets\Pictures\*.jpg" Link="Assets\RustHome\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\native\bale-native\target\x86_64-pc-windows-msvc\release\bale_native.dll" Link="bale_native.dll" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\native\bale-native\target\assets\Pictures\*.jpg" Link="Assets\RustHome\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup Condition="'$(BaleDebugServer)' != 'true'">
     <Page Remove="RustHomePage.xaml" />
@@ -85,8 +81,6 @@
     <Content Include="$(PkgFFmpegInteropX_UWP_Lib)\SOURCES.txt" Link="Licenses\FFmpegInteropX\SOURCES.txt" CopyToOutputDirectory="PreserveNewest" />
     <!-- Rust GPU/media layer (native/bale-gpu), built by CI with cargo before msbuild. -->
     <Content Include="..\..\native\bale-gpu\target\x86_64-pc-windows-msvc\release\bale_gpu.dll" Link="bale_gpu.dll" CopyToOutputDirectory="PreserveNewest" />
-    <!-- Rust port of Bale.Core's logic (native/bale-core, docs/rust-port.md), built by CI with cargo before msbuild. -->
-    <Content Include="..\..\native\bale-core\target\x86_64-pc-windows-msvc\release\bale_core.dll" Link="bale_core.dll" CopyToOutputDirectory="PreserveNewest" />
     <!-- Bale's own licence and the notices for every bundled component, next to the components' texts. -->
     <Content Include="..\..\LICENSE" Link="Licenses\Bale-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\THIRD_PARTY_NOTICES.md" Link="Licenses\THIRD_PARTY_NOTICES.md" CopyToOutputDirectory="PreserveNewest" />

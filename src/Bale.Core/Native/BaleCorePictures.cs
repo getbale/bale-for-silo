@@ -91,7 +91,7 @@ public static class BaleCorePictures
     private static extern void bale_core_pictures_clear();
 #endif
 
-    private const string Library = "bale_core";
+    private const string Library = "bale_native";
 
     [DllImport(Library, ExactSpelling = true)]
     private static unsafe extern int bale_core_pictures_open(byte* folder, nuint length);
