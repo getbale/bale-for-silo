@@ -169,6 +169,34 @@ pub fn premultiplied(color: u32) -> [f32; 4] {
 pub const ATLAS_START: (u32, u32) = (2048, 1024);
 pub const ATLAS_MAX: u32 = 4096;
 
+/// Counts a swap chain's frame-latency signals: it gives one per frame shown, and every one has to be
+/// taken. One left behind lets the next frames be drawn before the screen asks for them, so that all
+/// of them wait one place further back from then on.
+#[derive(Debug)]
+pub struct FrameSignals {
+    due: u32,
+}
+
+impl Default for FrameSignals {
+    /// A new swap chain gives its first signal before any frame.
+    fn default() -> Self {
+        FrameSignals { due: 1 }
+    }
+}
+
+impl FrameSignals {
+    pub fn presented(&mut self) {
+        self.due += 1;
+    }
+
+    /// Takes the signals that are due; `taken` tries for one and is false when none has come.
+    pub fn take(&mut self, mut taken: impl FnMut() -> bool) {
+        while self.due > 0 && taken() {
+            self.due -= 1;
+        }
+    }
+}
+
 /// Shelf packer: rectangles go left to right on a shelf as tall as its tallest rectangle; a full
 /// shelf starts the next one below it.
 #[derive(Clone, Copy, Debug)]
@@ -245,6 +273,32 @@ pub fn atlas_size_for(sizes: &[(u32, u32)], current: (u32, u32)) -> (u32, u32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn no_signal_is_left_behind_after_a_pause() {
+        let mut given = 1; // The swap chain's side: its first signal, then one per frame shown.
+        let mut signals = FrameSignals::default();
+        for _ in 0..10 {
+            // The last frame before a pause: the loop sleeps instead of waiting for its signal.
+            signals.presented();
+            given += 1;
+            signals.take(|| {
+                let taken = given > 0;
+                given -= i32::from(taken);
+                taken
+            });
+            assert_eq!(given, 0);
+        }
+        // A signal that has not come stays due.
+        signals.presented();
+        signals.take(|| false);
+        let mut tries = 0;
+        signals.take(|| {
+            tries += 1;
+            true
+        });
+        assert_eq!(tries, 1);
+    }
 
     #[test]
     fn stats_layout_matches_the_abi() {

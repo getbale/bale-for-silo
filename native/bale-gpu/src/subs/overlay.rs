@@ -24,7 +24,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, Weak};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use windows::Win32::Foundation::{CloseHandle, E_NOTIMPL, HANDLE, HMODULE};
+use windows::Win32::Foundation::{CloseHandle, E_NOTIMPL, HANDLE, HMODULE, WAIT_OBJECT_0};
 use windows::Win32::Graphics::Direct3D::{
     D3D_DRIVER_TYPE, D3D_DRIVER_TYPE_HARDWARE, D3D_FEATURE_LEVEL_11_0,
     D3D_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP,
@@ -49,8 +49,8 @@ use super::fallback::{DEFAULT_FAMILY, family_for};
 use super::lift::{Cover, Motion, Raised};
 use super::schedule::{Next, Schedule};
 use super::{
-    ATLAS_START, BaleSubStats, Clock, E_FAIL, E_INVALIDARG, Layout, S_OK, Shelves, atlas_size_for,
-    premultiplied,
+    ATLAS_START, BaleSubStats, Clock, E_FAIL, E_INVALIDARG, FrameSignals, Layout, S_OK, Shelves,
+    atlas_size_for, premultiplied,
 };
 use crate::ass::{Image, Images, Session, Track};
 
@@ -746,15 +746,14 @@ fn run(shared: &Shared, mut gpu: Gpu, mut layout: Layout) {
     let mut motion = Motion::default();
     let mut cover_since = Instant::now();
     let mut share_drawn = 0.0;
-    // The waitable object starts signalled once; consuming that keeps later waits one per present.
-    let mut latency_owed = true;
     let mut pace = Pace::Idle;
     loop {
-        if latency_owed && pace == Pace::Presented {
-            gpu.wait_for_latency();
-            latency_owed = false;
+        if pace == Pace::Presented {
+            gpu.take_signals(LATENCY_TIMEOUT_MS);
         }
         let mut work = take_work(shared, pace);
+        // After a sleep the last frame's signal has come: nothing waits for it, but it must not stay.
+        gpu.take_signals(0);
         if work.stop {
             break;
         }
@@ -928,7 +927,6 @@ fn run(shared: &Shared, mut gpu: Gpu, mut layout: Layout) {
             match frame {
                 Ok(Some(drawn)) => {
                     presented = true;
-                    latency_owed = true;
                     on_screen = drawn.images > 0;
                     rects_drawn = gpu.bitmaps_drawn();
                     share_drawn = share;
@@ -1095,6 +1093,7 @@ struct Gpu {
     swap_chain: IDXGISwapChain2,
     /// Frame-latency waitable object (owned), or invalid when the swap chain gave none.
     latency: HANDLE,
+    signals: FrameSignals,
     target: Option<ID3D11RenderTargetView>,
     vertex_shader: ID3D11VertexShader,
     pixel_shader: ID3D11PixelShader,
@@ -1279,6 +1278,7 @@ impl Gpu {
             context,
             swap_chain,
             latency,
+            signals: FrameSignals::default(),
             target: None,
             vertex_shader: vertex_shader.ok_or_else(fail)?,
             pixel_shader: pixel_shader.ok_or_else(fail)?,
@@ -1313,11 +1313,14 @@ impl Gpu {
         }
     }
 
-    /// Blocks until the swap chain wants the next frame (about one vsync after a present).
-    fn wait_for_latency(&self) {
-        if !self.latency.is_invalid() {
-            // SAFETY: an owned, live handle. A timeout only costs pacing, so the result is unused.
-            let _ = unsafe { WaitForSingleObject(self.latency, LATENCY_TIMEOUT_MS) };
+    /// Takes the frame-latency signals of the frames presented so far, waiting up to `timeout_ms` for
+    /// each. The last one says that the swap chain wants the next frame (about one vsync after a present).
+    fn take_signals(&mut self, timeout_ms: u32) {
+        let latency = self.latency;
+        if !latency.is_invalid() {
+            // SAFETY: an owned, live handle.
+            self.signals
+                .take(|| unsafe { WaitForSingleObject(latency, timeout_ms) } == WAIT_OBJECT_0);
         }
     }
 
@@ -1717,7 +1720,9 @@ impl Gpu {
 
     fn present(&mut self) -> Result<()> {
         // SAFETY: live swap chain on its owning thread. Sync interval 1: one frame per vsync.
-        unsafe { self.swap_chain.Present(1, DXGI_PRESENT(0)) }.ok()
+        unsafe { self.swap_chain.Present(1, DXGI_PRESENT(0)) }.ok()?;
+        self.signals.presented();
+        Ok(())
     }
 
     /// Copies the drawn (not yet presented) back buffer out.
