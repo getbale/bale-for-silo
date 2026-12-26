@@ -506,17 +506,15 @@ public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
         var section = rows.Rows[row];
         if (column == section.Cards && section.ExploreAll)
         {
-            var explore = new SectionBrowseSource(section.Id, section.Title, section.LibraryId, section.MediaScope) { OpensIn = section.OpensIn };
-            shell.Frame.Navigate(GridPages.For(explore), new CatalogGridEntry(explore, client));
+            var explore = GridSource.Section(section.Id, section.Title, section.LibraryId, section.MediaScope, section.OpensIn);
+            shell.Frame.Navigate(typeof(RustGridPage), new CatalogGridEntry(explore, client));
             return;
         }
         if (rows.Card(row, column) is not { } card || card.ContentId != id) return;
         if (card.Collection is { } collection)
         {
-            var source = _libraryId is { } libraryId
-                ? LibraryCatalogSource.Collection(libraryId, _libraryScope, collection.ToLibraryCollection(card.Title, card.ImageUrl), client.LibraryBrowse)
-                : LibraryCatalogSource.Collection(collection.LibraryId ?? string.Empty, null, collection.ToLibraryCollection(card.Title, card.ImageUrl), client.LibraryBrowse);
-            shell.Frame.Navigate(GridPages.For(source), new CatalogGridEntry(source, client));
+            var source = GridSource.Collection(collection, card.Title, _libraryId, _libraryId is null ? null : _libraryScope);
+            shell.Frame.Navigate(typeof(RustGridPage), new CatalogGridEntry(source, client));
             return;
         }
         shell.OpenDetail(card.ContentId, card.Type, section.OpensIn);

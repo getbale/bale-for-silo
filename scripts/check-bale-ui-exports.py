@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the exports for Bale's pages (`bale_ui_*`) of bale_native.dll inside a debug or release Xbox MSIX."""
+"""Check the exports for Bale's pages (`bale_ui_*`, `bale_app_*`) of bale_native.dll inside a debug or release Xbox MSIX."""
 
 import argparse
 from pathlib import Path
@@ -10,6 +10,11 @@ from zipfile import ZipFile
 
 
 REQUIRED = frozenset("""
+    bale_app_free
+    bale_app_grid_create
+    bale_app_menu_card
+    bale_app_open
+    bale_app_tell
     bale_ui_abi_version
     bale_ui_artwork_pending
     bale_ui_bar_close
@@ -45,6 +50,7 @@ REQUIRED = frozenset("""
     bale_ui_field_set
     bale_ui_field_text
     bale_ui_focus
+    bale_ui_free
     bale_ui_grid_focus_control
     bale_ui_grid_focus_item
     bale_ui_grid_focus_person
@@ -131,8 +137,9 @@ REQUIRED = frozenset("""
 """.split())
 
 DEBUG_ONLY = frozenset("""
+    bale_app_describe
+    bale_app_fail_next_read
     bale_ui_dialog_stats
-    bale_ui_free
     bale_ui_open
     bale_ui_panel_stats
     bale_ui_shell_memory
@@ -166,7 +173,7 @@ def main():
             pattern = r"^[ 	]*\[\s*\d+\]\s+(?:\+base\[\s*\d+\]\s+[0-9A-Fa-f]+\s+)?(\w+)[ 	]*$"
         output = subprocess.check_output(command, text=True)
         # The rest are bale-core's (.github/workflows/ci.yml checks those).
-        actual = {name for name in re.findall(pattern, output, re.MULTILINE) if name.startswith("bale_ui_")}
+        actual = {name for name in re.findall(pattern, output, re.MULTILINE) if name.startswith(("bale_app_", "bale_ui_"))}
 
     expected = REQUIRED | DEBUG_ONLY if args.debug_probes else REQUIRED
     if actual != expected:

@@ -92,15 +92,9 @@ public sealed partial class ShellPage
 
     private void OpenLibraryCollections(UserLibrary library, LibraryTab tab)
     {
-        var scope = LibraryMediaScope(tab);
-        if (ContentFrame.Content is RustGridPage rust && rust.ShowsLibraryCollections(library.Id!, scope))
-        {
-            rust.RestoreFocus();
-            return;
-        }
-        var client = Session.Client!;
-        var source = new LibraryCollectionsSource(library.Id!, library.Name ?? tab.Title, scope, client.LibraryBrowse);
-        ShowContent(GridPages.For(source), new CatalogGridEntry(source, client));
+        var source = GridSource.Collections(library.Id!, library.Name ?? tab.Title, LibraryMediaScope(tab));
+        if (ContentFrame.Content is RustGridPage rust && rust.Shows(source)) rust.RestoreFocus();
+        else ShowContent(typeof(RustGridPage), new CatalogGridEntry(source, Session.Client!));
     }
 
     private static string? LibraryMediaScope(LibraryTab tab) => tab.Type switch
@@ -192,15 +186,13 @@ public sealed partial class ShellPage
             OpenLibraryCollections(library, tab);
             return;
         }
-        if (ContentFrame.Content is RustGridPage rust && rust.ShowsLibrary(library.Id!, scope))
+        var source = GridSource.Library(library.Id!, library.Name ?? tab.Title, scope);
+        if (ContentFrame.Content is RustGridPage rust && rust.Shows(source))
         {
             rust.RestoreFocus();
             return;
         }
-        var query = new LibraryBrowseQuery(library.Id!, scope, new());
-        query = query with { Filter = LibraryBrowseSettings.Load(client, query) };
-        var source = new LibraryCatalogSource(library.Name ?? tab.Title, query, client.LibraryBrowse);
-        ShowContent(GridPages.For(source), new CatalogGridEntry(source, client));
+        ShowContent(typeof(RustGridPage), new CatalogGridEntry(source, client) { Settings = new(client, library.Id!, scope) });
     }
 
     private void DismissCascade(bool toContent = false)

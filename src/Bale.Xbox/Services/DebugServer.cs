@@ -235,7 +235,6 @@ internal sealed partial class DebugServer
 
     private static int _failProfilesOnce;
     private static int _failSearchOnce;
-    private static int _failCatalogOnce;
     private static int _homeFaultOnce;
     private static int _requestsFaultOnce;
     private static int _requestDetailFaultOnce;
@@ -280,16 +279,6 @@ internal sealed partial class DebugServer
         if (Interlocked.Exchange(ref _failSearchOnce, 0) != 0)
         {
             throw new HttpRequestException("Injected title-search failure (fault search).");
-        }
-    }
-
-    // TvLibraryDetailScreen.kt LibraryTab: exercise Retry / Clear filters without failing other grids.
-    // Like the search hook, this and its call site disappear when BaleDebugServer=false.
-    internal static void ThrowIfCatalogFaulted()
-    {
-        if (Interlocked.Exchange(ref _failCatalogOnce, 0) != 0)
-        {
-            throw new HttpRequestException("Injected catalog failure (fault catalog).");
         }
     }
 
@@ -981,7 +970,7 @@ internal sealed partial class DebugServer
                 return ("200 OK", "next title-search request will fail once; Try again will search normally\n");
 
             case ("POST", "/fault/catalog"):
-                Interlocked.Exchange(ref _failCatalogOnce, 1);
+                RustUi.FailNextAppRead();
                 return ("200 OK", "next Library Browse grid page load will fail once; Clear filters / Retry will load normally\n");
 
             case ("POST", "/fault/home"):
@@ -1423,7 +1412,7 @@ internal sealed partial class DebugServer
         var page = CurrentPage(out var shell);
         var route = page switch
         {
-            RustGridPage grid => grid.DebugRoute,
+            RustGridPage => RustUi.DescribeApp(),
             _ => string.Empty,
         };
         var rust = (page as IRustSurface)?.RustLayer is { } layer ? "\nRust visual: " + layer.Describe() : string.Empty;

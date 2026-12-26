@@ -45,7 +45,9 @@ internal static class MenuCardOverlays
                 || _current.SourceDocument != preferences.SourceDocument
                 || !_current.Images.SequenceEqual(preferences.Images);
             _current = preferences;
-            if (changed) Version++;
+            if (!changed) return;
+            Version++;
+            RustGridPage.TellLook();
         }
         catch (Exception ex)
         {
@@ -55,6 +57,7 @@ internal static class MenuCardOverlays
             {
                 _current = CardOverlayPreferences.Default;
                 Version++;
+                RustGridPage.TellLook();
             }
         }
         finally

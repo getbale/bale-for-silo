@@ -8,18 +8,6 @@ namespace Bale.Xbox;
 public sealed partial class ShellPage
 {
     private bool _personalReturnToProfile;
-    private readonly Dictionary<string, (LibraryCatalogSource Source, SiloClient Client, string? ProfileId)> _personalSources = new();
-
-    private LibraryCatalogSource PersonalSource(string kind, SiloClient client)
-    {
-        // TvPersonalListControlsViewModel: selections survive leaving/re-entering the same list,
-        // independently per source and acting profile, without persisting library preferences.
-        if (_personalSources.TryGetValue(kind, out var saved)
-            && ReferenceEquals(saved.Client, client) && saved.ProfileId == client.ProfileId) return saved.Source;
-        var source = LibraryCatalogSource.Personal(kind, client.LibraryBrowse);
-        _personalSources[kind] = (source, client, client.ProfileId);
-        return source;
-    }
 
     /// <summary>
     /// TvMainShell.kt: profile shortcuts are secondary routes on the outer journal. For You's
@@ -28,15 +16,15 @@ public sealed partial class ShellPage
     public static void OpenPersonalList(string kind)
     {
         if (Current is not { } shell || Session.Client is not { } client) return;
-        ICatalogGridSource source = kind switch
+        var source = kind switch
         {
-            "watchlist" or "favorites" => shell.PersonalSource(kind, client),
-            "history" => new HistoryCatalogSource(),
+            "watchlist" or "favorites" => GridSource.Personal(kind),
+            "history" => GridSource.History(),
             _ => throw new ArgumentException("Unknown personal list.", nameof(kind)),
         };
         // A profile-menu row returns to the avatar (as the menu's own focus did).
         shell._personalReturnToProfile = shell.ShellProfileActivating;
         shell.ClosePanels();
-        shell.Frame.Navigate(GridPages.For(source), new CatalogGridEntry(source, client));
+        shell.Frame.Navigate(typeof(RustGridPage), new CatalogGridEntry(source, client));
     }
 }

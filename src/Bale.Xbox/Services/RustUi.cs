@@ -1,5 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.Json;
+using Bale.Core.Native;
 
 namespace Bale.Xbox.Services;
 
@@ -11,7 +13,7 @@ namespace Bale.Xbox.Services;
 /// </summary>
 internal sealed unsafe partial class RustUi : IDisposable
 {
-    internal const uint ExpectedAbi = 62;
+    internal const uint ExpectedAbi = 63;
     private const string Library = "bale_native";
 
     /// <summary>What became of a key (the DLL's Reply).</summary>
@@ -35,6 +37,8 @@ internal sealed unsafe partial class RustUi : IDisposable
 #if DEBUG_SERVER
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_stats(ulong handle, byte** text, nuint* length);
     [DllImport(Library, ExactSpelling = true)] private static extern void bale_ui_free(byte* text, nuint length);
+    [DllImport(Library, ExactSpelling = true)] private static extern int bale_app_describe(ulong app, byte** text, nuint* length);
+    [DllImport(Library, ExactSpelling = true)] private static extern void bale_app_fail_next_read();
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_trueline(ulong handle, byte** text, nuint* length);
 #endif
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_close(ulong handle, int transition);
@@ -83,6 +87,7 @@ internal sealed unsafe partial class RustUi : IDisposable
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_pictures_set(ulong handle, byte* json, nuint jsonLength);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_pictures_picture(ulong handle, byte* key, nuint keyLength, byte* path, nuint pathLength);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_pictures_focus(ulong handle, int pill, int picture, int remember);
+    [DllImport(Library, ExactSpelling = true)] private static extern int bale_app_open(ulong app, nint compositor, nint container, float width, float height, float scale, byte* assets, nuint assetsLength, byte* json, nuint length, delegate* unmanaged<byte*, nuint, void> requests, ulong* handle);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_calendar_open(nint compositor, nint container, float width, float height, float scale, byte* assets, nuint assetsLength, delegate* unmanaged<int, int, int, byte*, nuint, void> events, ulong* handle);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_calendar_set(ulong handle, byte* json, nuint jsonLength, int slide, uint slideMs);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_calendar_focus(ulong handle, int at, int card);
@@ -153,6 +158,7 @@ internal sealed unsafe partial class RustUi : IDisposable
 
     private ulong _handle;
     private Action<GridEventKind, int, int, string>? _events;
+    private Action<JsonElement>? _requests;
     private Action<LandingEventKind, int, int, string>? _landingEvents;
     private Action<DetailEventKind, int, int, string, RustDetailSubject>? _detailEvents;
     private Action<SettingsEventKind, int, int, string>? _settingsEvents;
@@ -190,6 +196,38 @@ internal sealed unsafe partial class RustUi : IDisposable
     internal static RustUi? OpenGrid(Windows.UI.Composition.Compositor compositor, Windows.UI.Composition.ContainerVisual container,
         float width, float height, float scale, string title, Action<GridEventKind, int, int, string> events) =>
         OpenPage(PageKind.Grid, compositor, container, width, height, scale, title) is { } page ? page.With(events) : null;
+
+    /// <summary>
+    /// Opens a page whose logic is Rust (native/bale-native/src/app_abi.rs); <paramref name="requests"/> gets what it wants
+    /// done (step.rs's <c>Request</c>) on the UI thread, never inside a call to the DLL. Null (and logged) when it can't.
+    /// </summary>
+    /// <param name="attach"><see cref="AppPage.Attach"/>.</param>
+    internal static RustUi? OpenApp(Func<AppPage> app, byte[] attach, Windows.UI.Composition.Compositor compositor,
+        Windows.UI.Composition.ContainerVisual container, float width, float height, float scale, Action<JsonElement> requests)
+    {
+        var page = OpenPage(PageKind.Grid, compositor, container, width, height, scale, null, app, attach);
+        if (page is not null) page._requests = requests;
+        return page;
+    }
+
+    // The DLL posts requests to this thread's queue; the open page is the only one that makes them.
+    [UnmanagedCallersOnly]
+    private static void OnAppRequest(byte* text, nuint length)
+    {
+        try
+        {
+            var reader = new Utf8JsonReader(new ReadOnlySpan<byte>(text, checked((int)length)));
+            Current?._requests?.Invoke(JsonElement.ParseValue(ref reader));
+        }
+        catch (Exception ex)
+        {
+            // An exception must not cross into Rust.
+            Log.Error("Rust page request", ex);
+        }
+    }
+
+    /// <summary>The open page's own logic, when that is Rust.</summary>
+    internal AppPage? App { get; private init; }
 
     /// <summary>
     /// Opens a landing page (in its skeleton); <paramref name="events"/> gets its events on the UI thread, never inside a
@@ -562,7 +600,8 @@ internal sealed unsafe partial class RustUi : IDisposable
     }
 
     private static RustUi? OpenPage(PageKind kind, Windows.UI.Composition.Compositor compositor,
-        Windows.UI.Composition.ContainerVisual container, float width, float height, float scale, string? title)
+        Windows.UI.Composition.ContainerVisual container, float width, float height, float scale, string? title,
+        Func<AppPage>? app = null, byte[]? attach = null)
     {
         nint nativeCompositor = 0, nativeContainer = 0;
         try
@@ -583,6 +622,7 @@ internal sealed unsafe partial class RustUi : IDisposable
             var assets = Encoding.UTF8.GetBytes(Path.Combine(Windows.ApplicationModel.Package.Current.InstalledLocation.Path, "Assets"));
             ulong handle = 0;
             int hr;
+            var appPage = app?.Invoke();
 #if DEBUG_SERVER
             if (kind == PageKind.Home)
             {
@@ -591,7 +631,14 @@ internal sealed unsafe partial class RustUi : IDisposable
             }
             else
 #endif
-            if (kind == PageKind.Landing)
+            if (appPage is not null)
+            {
+                fixed (byte* path = assets)
+                fixed (byte* json = attach)
+                    hr = bale_app_open(appPage.Id, nativeCompositor, nativeContainer, width, height, scale, path, (nuint)assets.Length,
+                        json, (nuint)attach!.Length, &OnAppRequest, &handle);
+            }
+            else if (kind == PageKind.Landing)
             {
                 fixed (byte* path = assets)
                     hr = bale_ui_landing_open(nativeCompositor, nativeContainer, width, height, scale, path, (nuint)assets.Length,
@@ -660,7 +707,7 @@ internal sealed unsafe partial class RustUi : IDisposable
 #if DEBUG_SERVER
             LastOpenFailure = null;
 #endif
-            Current = new RustUi(handle);
+            Current = new RustUi(handle) { App = appPage };
             if (!_fieldEventsSet)
             {
                 _fieldEventsSet = true;
@@ -1079,6 +1126,25 @@ internal sealed unsafe partial class RustUi : IDisposable
     }
 
 #if DEBUG_SERVER
+    /// <summary>What the open page shows and how, when its logic is Rust; empty for the others.</summary>
+    internal static string DescribeApp()
+    {
+        byte* text = null;
+        nuint length = 0;
+        if (Current?.App is not { } app || bale_app_describe(app.Id, &text, &length) != 0) return string.Empty;
+        try
+        {
+            return Encoding.UTF8.GetString(text, checked((int)length));
+        }
+        finally
+        {
+            bale_ui_free(text, length);
+        }
+    }
+
+    /// <summary>The next page of cards that a page reads itself gets no answer (`fault catalog`).</summary>
+    internal static void FailNextAppRead() => bale_app_fail_next_read();
+
     /// <summary>The DLL's measurements as JSON, of the open page or of the process alone.</summary>
     internal static string Stats()
     {
@@ -1128,6 +1194,7 @@ internal sealed unsafe partial class RustUi : IDisposable
         Check("close", bale_ui_close(_handle, transition ? 1 : 0));
         _handle = 0;
         _events = null;
+        _requests = null;
         _fieldEvents = null;
         _landingEvents = null;
         _detailEvents = null;

@@ -23,7 +23,7 @@ namespace Bale.Core.Native;
 /// login. Failures are the exceptions the generated client throws, <see cref="ApiException"/> and <see cref="Problem"/> in
 /// Bale's own classes, and .NET's for a request without an answer.
 /// </summary>
-internal sealed class BaleCoreApi : IDisposable
+internal sealed partial class BaleCoreApi : IDisposable
 {
     private const string Library = "bale_native";
     private readonly SessionHandle _session;

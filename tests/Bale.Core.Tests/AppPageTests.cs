@@ -1,0 +1,111 @@
+using System.Globalization;
+using System.Net.Http;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Bale.Core.Browse;
+using Bale.Core.Native;
+
+namespace Bale.Core.Tests;
+
+/// <summary>
+/// What the app hands the pages that run in Rust. The samples are native/bale-app/tests/data's, which the pages' own tests
+/// read as well.
+/// </summary>
+public sealed class AppPageTests
+{
+    private static JsonArray Samples(string name) =>
+        JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "AppData", name)))!.AsArray();
+
+    private static void Same(JsonNode expected, string json) =>
+        Assert.True(JsonNode.DeepEquals(expected, JsonNode.Parse(json)), $"expected {expected.ToJsonString()}, got {json}");
+
+    [Fact]
+    public void ASourceIsNamedAsThePageReadsIt()
+    {
+        GridSource[] sources =
+        [
+            GridSource.History(),
+            GridSource.Personal("watchlist"),
+            GridSource.Personal("favorites", inline: true, fallback: true),
+            GridSource.Section("recent", "Recently Added", null, null, "4"),
+            GridSource.Section("recent", "Recently Added", "7", "movie", "7"),
+            GridSource.Library("7", "Movies", "movie"),
+            GridSource.Library("9", "Music", null),
+            GridSource.Collections("7", "Movies", "movie"),
+            GridSource.Collection(new CollectionTarget("12", true, "7", null), "Heists", libraryType: "movies"),
+        ];
+        var samples = Samples("grid-sources.json");
+        Assert.Equal(samples.Count, sources.Length);
+        foreach (var (sample, source) in samples.Zip(sources)) Same(sample!, source.Json);
+    }
+
+    [Fact]
+    public void ACollectionOnALibrarysPageBelongsToThatLibrary()
+    {
+        var target = new CollectionTarget("12", false, "7", null);
+        Assert.Equal("7", JsonNode.Parse(GridSource.Collection(target, "Heists").Json)!["library_id"]!.GetValue<string>());
+        Assert.Equal("9", JsonNode.Parse(GridSource.Collection(target, "Heists", "9", "movie").Json)!["library_id"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public void TheSameListIsTheSameSource()
+    {
+        Assert.Equal(GridSource.Personal("watchlist", inline: true), GridSource.Personal("watchlist", inline: true));
+        Assert.NotEqual(GridSource.Personal("watchlist", inline: true), GridSource.Personal("favorites", inline: true));
+        Assert.NotEqual(GridSource.Personal("watchlist", inline: true), GridSource.Personal("watchlist"));
+    }
+
+    [Fact]
+    public void WhatHappensIsToldAsThePageReadsIt()
+    {
+        var numbers = new NumberFormatInfo { NumberGroupSeparator = ",", NumberGroupSizes = [3, 2] };
+        byte[][] told =
+        [
+            AppPage.Attach(true, null, ["imdb", "rt_critic"], numbers),
+            AppPage.GridStart(GridSource.Library("7", "Movies", "movie"), "profile", "{\"sort\":\"title\"}", true),
+            AppPage.GridStart(GridSource.History(), null, null, false),
+            AppPage.Told("flags", json => AppPage.WriteFlags(json, new PageFlags("title", true, false, true, false))),
+            AppPage.Told("restore", json => json.WriteString("content_id", "title")),
+            AppPage.Told("menu_back"),
+        ];
+        var samples = Samples("grid-told.json");
+        Assert.Equal(samples.Count, told.Length);
+        foreach (var (sample, json) in samples.Zip(told)) Same(sample!, Encoding.UTF8.GetString(json));
+    }
+
+    [Fact]
+    public void ThePageGetsTheProfilesBadges()
+    {
+        var attach = JsonNode.Parse(AppPage.Attach(false, CardOverlayPreferences.Default, [], NumberFormatInfo.InvariantInfo))!;
+        Assert.False(attach["current"]!.GetValue<bool>());
+        Assert.True(attach["badges"]!["enabled"]!.GetValue<bool>());
+        Assert.NotEmpty(attach["badges"]!["items"]!.AsObject());
+    }
+
+    [Fact]
+    public async Task APagesCallGetsTheLoginOfTheMoment()
+    {
+        var asked = new List<string?>();
+        using var api = new BaleCoreApi("http://localhost", (rejected, _) =>
+        {
+            asked.Add(rejected);
+            return Task.FromResult<IReadOnlyList<KeyValuePair<string, string>>>([new("Authorization", rejected is null ? "Bearer old" : "Bearer new")]);
+        });
+        Assert.Equal("""[["Authorization","Bearer old"]]""", Encoding.UTF8.GetString(await api.LoginAsync(null)));
+        Assert.Equal("""[["Authorization","Bearer new"]]""", Encoding.UTF8.GetString(await api.LoginAsync("old")));
+        Assert.Equal([null, "old"], asked);
+    }
+
+    [Theory]
+    [InlineData(typeof(HttpRequestException), "\"network\"")]
+    [InlineData(typeof(TimeoutException), "\"network\"")]
+    [InlineData(typeof(OperationCanceledException), "\"other\"")]
+    [InlineData(typeof(InvalidOperationException), "\"other\"")]
+    public async Task ALoginThatFailsSaysWhetherTheServerCouldBeReached(Type error, string expected)
+    {
+        using var api = new BaleCoreApi("http://localhost", (_, _) =>
+            Task.FromException<IReadOnlyList<KeyValuePair<string, string>>>((Exception)Activator.CreateInstance(error)!));
+        Assert.Equal(expected, Encoding.UTF8.GetString(await api.LoginAsync(null)));
+    }
+}

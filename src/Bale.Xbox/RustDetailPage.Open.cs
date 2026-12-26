@@ -61,9 +61,9 @@ public sealed partial class RustDetailPage
             case { Person: { } person }:
                 _ = OpenPersonAsync(page, client, person);
                 break;
-            case { Card: { Collection: not null } collection, LibraryType: var libraryType }:
-                var source = LibraryCatalogSource.FromTitlePage(collection, libraryType, client.LibraryBrowse);
-                Frame.Navigate(GridPages.For(source), new CatalogGridEntry(source, client));
+            case { Card: { Collection: { } collection } card, LibraryType: var libraryType }:
+                var source = GridSource.Collection(collection, card.Title, libraryType: libraryType);
+                Frame.Navigate(typeof(RustGridPage), new CatalogGridEntry(source, client));
                 break;
             // A list may name the page's own title.
             case { Card: { } title } when title.ContentId != page.Ids()?.Title:

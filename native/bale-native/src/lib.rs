@@ -1,11 +1,11 @@
 //! Bale's one Rust library for its C# app: `bale_native.dll` on the Xbox, `libbale_native.so` for the .NET tests and
 //! bale-cli. It holds bale-core, whose exports (`bale_core_*`, `native/bale-core/src/abi*.rs`) pass through unchanged,
 //! and this crate's own exports (`bale_ui_*`, Windows only): the pages of bale-ui, to which the C# app gives a container
-//! visual and its keys.
+//! visual and its keys; and `bale_app_*` (Windows only), the pages whose logic is bale-app's (ABI 63).
 //!
 //! The C ABI of the pages, declared again in `src/Bale.Xbox/Services/RustUi.cs`:
 //!
-//! - Every call but `bale_ui_abi_version` and `bale_ui_free` comes from the XAML UI thread, which owns the one page.
+//! - Every call but `bale_ui_abi_version`, `bale_ui_free` and `bale_app_free` comes from the XAML UI thread, which owns the one page.
 //! - A handle is a number, not a pointer. It goes stale when its page closes, and calls with a stale or foreign one
 //!   change nothing: closing twice is safe.
 //! - Results are HRESULTs, negative on failure; `bale_ui_key`'s is one of [`Reply`] when not negative.
@@ -57,12 +57,22 @@
 //! events 7 (Select on a season tab) and 8 (a press at the end of the episodes); the shape of a loading page's skeleton;
 //! to a section `loading`, the episodes of a title whose seasons aren't known yet, and `empty`, a season without any; to
 //! the page's JSON `focus`; and focus on a card stays on it by the card's id.
-
+//!
+//! ABI 63 adds the pages that run themselves (`app_abi.rs`; the JSON is in native/bale-app/src/grid_page/step.rs). The host
+//! keeps such a page as long as there is a way back to it, and shows it when its XAML page is on screen:
+//! - `bale_app_grid_create(session, json, len, &app)`: a grid page (`Start`), which reads through that API session.
+//!   `bale_app_free(app)`, from any thread, ends it.
+//! - `bale_app_open(app, compositor, container, width, height, scale, assets, len, json, len, requests, &handle)` puts it on
+//!   screen (`Attach`). `handle` is a page's like any other here: `bale_ui_key`, `_focus`, `_resize`, `_close` and the rest
+//!   take it. `requests` gets what the page asks the host for (`Request`), always from the message loop, never within a call.
+//! - `bale_app_tell(app, json, len)`: what happened (`Told`). Without effect while the page is not on screen.
+//! - `bale_app_menu_card(app, &text, &len)`: the focused card as the card menu takes it, freed with `bale_ui_free`; S_FALSE
+//!   when there is none.
+//!
 //! ## The grid pages (ABI 4, unchanged in 5)
 //!
-//! History, Watchlist, Favorites, Explore all, a Collection and a library's Collections list (ui-pages.md B.2 item
-//! 2). The host keeps the server calls, the artwork cache and its own panels (Sort, Filter); the DLL draws and drives
-//! the page, its header controls included.
+//! Search and a person's page (ui-pages.md B.2 item 2), and the drawing of the ABI 63 pages. The host keeps the server calls
+//! and the artwork cache; the DLL draws and drives the page, its header controls included.
 //!
 //! - `bale_ui_grid_open(..., title, card_kind = 0, events, &handle)`: the page starts with its skeleton.
 //! - `bale_ui_grid_set_items(handle, json, append, focus, line)`: `{"badge_style": {...} | null, "items": [...]}`. An item:

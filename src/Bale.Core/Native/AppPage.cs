@@ -1,0 +1,140 @@
+using System.Buffers;
+using System.Globalization;
+using System.Runtime.InteropServices;
+using System.Text.Json;
+using Bale.Core.Browse;
+
+namespace Bale.Core.Native;
+
+/// <summary>
+/// A page whose logic is Rust (native/bale-app; native/bale-native/src/app_abi.rs): what it has read, and the place it was
+/// left at. It lives as long as there is a way back to it, on screen or not. For the UI thread. Only on Windows, like the
+/// pages.
+/// </summary>
+public sealed class AppPage : SafeHandle
+{
+    private const string Library = "bale_native";
+
+    internal AppPage(ulong id) : base(0, ownsHandle: true) => SetHandle((nint)id);
+
+    public ulong Id => (ulong)handle;
+
+    public override bool IsInvalid => handle == 0;
+
+    protected override bool ReleaseHandle()
+    {
+        bale_app_free((ulong)handle);
+        return true;
+    }
+
+    /// <summary>What a grid page starts with (grid_page.rs's <c>Start</c>).</summary>
+    /// <param name="filter">A library's kept choices, as the page gave them.</param>
+    /// <param name="preserve">Whether the library keeps its choices.</param>
+    internal static byte[] GridStart(GridSource source, string? profile, string? filter, bool preserve) => Json(json =>
+    {
+        json.WritePropertyName("source");
+        json.WriteRawValue(source.Json);
+        json.WriteString("viewer", profile ?? string.Empty);
+        json.WriteString("filter", filter);
+        json.WriteBoolean("preserve", preserve);
+    });
+
+    /// <summary>How the page goes on screen (step.rs's <c>Attach</c>).</summary>
+    /// <param name="current">False: it belongs to a viewer who has left, and shows nothing.</param>
+    /// <param name="badges">Null: not known yet.</param>
+    /// <param name="ratings">The rating sources the server shows.</param>
+    public static byte[] Attach(bool current, CardOverlayPreferences? badges, IEnumerable<string> ratings, NumberFormatInfo numbers) => Json(json =>
+    {
+        json.WriteBoolean("current", current);
+        WriteLook(json, badges, ratings);
+        json.WriteStartObject("thousands");
+        json.WriteString("separator", numbers.NumberGroupSeparator);
+        json.WriteStartArray("sizes");
+        foreach (var size in numbers.NumberGroupSizes) json.WriteNumberValue(size);
+        json.WriteEndArray();
+        json.WriteEndObject();
+    });
+
+    private static void WriteLook(Utf8JsonWriter json, CardOverlayPreferences? badges, IEnumerable<string> ratings)
+    {
+        json.WritePropertyName("badges");
+        if (badges is null) json.WriteNullValue();
+        else JsonSerializer.Serialize(json, badges.Native, BaleCoreJson.Default.CardOverlayPreferencesDto);
+        json.WriteStartArray("ratings");
+        foreach (var source in ratings) json.WriteStringValue(source);
+        json.WriteEndArray();
+    }
+
+    /// <summary>The badges or the rating sources are others now.</summary>
+    public void TellLook(CardOverlayPreferences? badges, IEnumerable<string> ratings) => Tell("look", json => WriteLook(json, badges, ratings));
+
+    /// <summary>The card menu set a title's flags, before the server has answered.</summary>
+    public void TellFlags(PageFlags flags) => Tell("flags", json => WriteFlags(json, flags));
+
+    internal static void WriteFlags(Utf8JsonWriter json, PageFlags flags)
+    {
+        json.WriteString("content_id", flags.ContentId);
+        json.WriteBoolean("in_watchlist", flags.InWatchlist);
+        json.WriteBoolean("favorite", flags.Favorite);
+        json.WriteBoolean("played", flags.Played);
+        json.WriteBoolean("clear_progress", flags.ClearProgress);
+    }
+
+    /// <summary>The server refused the last flags of a title: its card is again what it was.</summary>
+    public void TellRestored(string contentId) => Tell("restore", json => json.WriteString("content_id", contentId));
+
+    /// <summary>
+    /// Tells the page what happened (step.rs's <c>Told</c>). It ignores what comes while it is not on screen, and logs what it
+    /// doesn't know.
+    /// </summary>
+    /// <param name="write">Writes the event's members.</param>
+    public unsafe void Tell(string what, Action<Utf8JsonWriter>? write = null)
+    {
+        var told = Told(what, write);
+        fixed (byte* json = told) _ = bale_app_tell(Id, json, (nuint)told.Length);
+    }
+
+    internal static byte[] Told(string what, Action<Utf8JsonWriter>? write = null) => Json(json =>
+    {
+        json.WriteString("event", what);
+        write?.Invoke(json);
+    });
+
+    /// <summary>The card with focus; null when none has it, and for a card without a menu.</summary>
+    public unsafe PageCard? MenuCard()
+    {
+        if (bale_app_menu_card(Id, out var text, out var length) != 0) return null;
+        try
+        {
+            return JsonSerializer.Deserialize(new ReadOnlySpan<byte>(text, checked((int)length)), BaleCoreJson.Default.PageCard);
+        }
+        finally
+        {
+            bale_ui_free(text, length);
+        }
+    }
+
+    private static byte[] Json(Action<Utf8JsonWriter> write)
+    {
+        var buffer = new ArrayBufferWriter<byte>();
+        using (var json = new Utf8JsonWriter(buffer))
+        {
+            json.WriteStartObject();
+            write(json);
+            json.WriteEndObject();
+        }
+        return buffer.WrittenSpan.ToArray();
+    }
+
+    [DllImport(Library, ExactSpelling = true, CallingConvention = CallingConvention.Cdecl)]
+    private static extern void bale_app_free(ulong page);
+
+    [DllImport(Library, ExactSpelling = true, CallingConvention = CallingConvention.Cdecl)]
+    private static extern unsafe int bale_app_tell(ulong page, byte* json, nuint length);
+
+    [DllImport(Library, ExactSpelling = true, CallingConvention = CallingConvention.Cdecl)]
+    private static extern unsafe int bale_app_menu_card(ulong page, out byte* card, out nuint length);
+
+    [DllImport(Library, ExactSpelling = true, CallingConvention = CallingConvention.Cdecl)]
+    private static extern unsafe void bale_ui_free(byte* text, nuint length);
+}

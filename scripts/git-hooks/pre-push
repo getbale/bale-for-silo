@@ -49,7 +49,7 @@ while read -r _local_ref local_sha _remote_ref remote_sha; do
   # Rust unit tests (GitHub CI's former Linux jobs, owner 2026-12-04): per crate, when its inputs changed.
   grep -qE '^(native/bale-core/|native/rust-toolchain|native/\.cargo/|rust-toolchain)' <<<"$changed" && core_tests=1
   grep -qE '^(native/bale-gpu/|scripts/libass-native\.json|native/rust-toolchain|native/\.cargo/|rust-toolchain)' <<<"$changed" && gpu_tests=1
-  grep -qE '^(native/bale-ui/|native/bale-native/|native/bale-core/|native/rust-toolchain|native/\.cargo/|rust-toolchain)' <<<"$changed" && ui_tests=1
+  grep -qE '^(native/bale-ui/|native/bale-app/|native/bale-native/|native/bale-core/|native/rust-toolchain|native/\.cargo/|rust-toolchain)' <<<"$changed" && ui_tests=1
   grep -qE '^(native/bale-gpu/(shaders/|tests/shaders/|build\.rs)|scripts/(check-fxc\.sh|fxc-wine\.sh|fxc-tool\.json|fxc/))' <<<"$changed" && fxc=1
 done
 [[ $needed -eq 1 ]] || exit 0
@@ -185,7 +185,7 @@ if [[ $gpu_tests -eq 1 ]]; then
 fi
 # The UI's layout, focus and JSON tests (owner 2026-12-22); its drawing code is Windows only, so these need no console.
 if [[ $ui_tests -eq 1 ]]; then
-  for crate in native/bale-ui native/bale-native; do
+  for crate in native/bale-ui native/bale-app native/bale-native; do
     echo "pre-push: testing $crate..." >&2
     (cd "$crate" && cargo test --locked -q) >&2
   done

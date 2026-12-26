@@ -306,7 +306,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Cannot determine rustc version' }
           "key=cargo-windows-build-debug${{ matrix.debug_server }}-$rustc-${{ hashFiles('native/bale-gpu/Cargo.lock', 'native/bale-gpu/Cargo.toml', 'native/bale-gpu/.cargo/config.toml') }}" >> $env:GITHUB_OUTPUT
           "dll-key=bale-gpu-dll-debug${{ matrix.debug_server }}-x86_64-pc-windows-msvc-$rustc-${{ needs.changes.outputs.rust_inputs_hash }}" >> $env:GITHUB_OUTPUT
-          "native-key=cargo-windows-native-debug${{ matrix.debug_server }}-$rustc-${{ hashFiles('native/bale-native/Cargo.lock', 'native/bale-native/Cargo.toml', 'native/bale-native/.cargo/config.toml', 'native/bale-core/Cargo.toml', 'native/bale-ui/Cargo.toml') }}" >> $env:GITHUB_OUTPUT
+          "native-key=cargo-windows-native-debug${{ matrix.debug_server }}-$rustc-${{ hashFiles('native/bale-native/Cargo.lock', 'native/bale-native/Cargo.toml', 'native/bale-native/.cargo/config.toml', 'native/bale-core/Cargo.toml', 'native/bale-app/Cargo.toml', 'native/bale-ui/Cargo.toml') }}" >> $env:GITHUB_OUTPUT
 
       # Exact hits only: the DLL and its packaged libass notices must come from these inputs.
       - name: Restore Rust GPU package files
@@ -795,7 +795,7 @@ jobs:
               'bale_core_layout_top_bar_tab_state_resolve', 'bale_core_layout_top_bar_destination',
               'bale_core_layout_top_bar_icon_inset', 'bale_core_layout_top_bar_label_left',
               'bale_core_layout_top_bar_width', 'bale_core_layout_top_bar_mark',
-              'bale_core_api_open', 'bale_core_api_close', 'bale_core_api_start', 'bale_core_api_stop', 'bale_core_api_result',
+              'bale_core_api_open', 'bale_core_api_close', 'bale_core_api_start', 'bale_core_api_stop', 'bale_core_api_result', 'bale_core_api_set_login', 'bale_core_api_login',
               'bale_core_api_page', 'bale_core_api_free',
               'bale_core_pictures_open', 'bale_core_pictures_get', 'bale_core_pictures_trim')
             # Frame delivery/trace and the picture cache's counters are debug-server code only (Cargo feature debug-probes).

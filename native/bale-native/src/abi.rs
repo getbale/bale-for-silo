@@ -115,7 +115,10 @@ mod field_abi;
 #[path = "toast_abi.rs"]
 mod toast_abi;
 
-const ABI_VERSION: u32 = 62;
+#[path = "app_abi.rs"]
+mod app_abi;
+
+const ABI_VERSION: u32 = 63;
 
 const OK: i32 = 0;
 const S_FALSE: i32 = 1;
@@ -284,6 +287,7 @@ fn close() {
             open.kind, open.leave_visual
         ));
     }
+    app_abi::off_screen();
 }
 
 /// The size in physical pixels, if the host's numbers make one.
@@ -800,9 +804,11 @@ fn either(open: &Open, what: &str, work: impl Fn(&mut dyn Common) -> Result<()>)
 /// The host's focus came to the page (non-zero) or left it.
 #[unsafe(no_mangle)]
 pub extern "C" fn bale_ui_focus(handle: u64, focused: i32) -> i32 {
-    page(handle, "focus", |open| {
+    let done = page(handle, "focus", |open| {
         either(open, "focus", |view| view.set_active(focused != 0))
-    })
+    });
+    app_abi::host_focus(handle, focused != 0);
+    done
 }
 
 /// The viewer's accent (0xAARRGGBB, made opaque): the page draws its accent parts with it from now on and repaints
@@ -2157,15 +2163,14 @@ pub unsafe extern "C" fn bale_ui_trueline(
     OK
 }
 
-/// Frees `bale_ui_stats`'s and `bale_ui_trueline`'s text. From any thread.
+/// Frees a text the DLL gave (`bale_app_menu_card`, `bale_ui_stats`, `bale_ui_trueline`). From any thread.
 ///
 /// # Safety
-/// `text` and `length` are what one `bale_ui_stats` call wrote, not freed yet, or `text` is null.
-#[cfg(feature = "debug-probes")]
+/// `text` and `length` are what one such call wrote, not freed yet, or `text` is null.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bale_ui_free(text: *mut u8, length: usize) {
     if !text.is_null() {
-        // SAFETY: the box `bale_ui_stats` gave away, which had `length` bytes.
+        // SAFETY: the box that call gave away, which had `length` bytes.
         drop(unsafe { Box::from_raw(std::ptr::slice_from_raw_parts_mut(text, length)) });
     }
 }

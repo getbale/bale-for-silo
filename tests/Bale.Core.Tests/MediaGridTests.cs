@@ -21,14 +21,8 @@ public sealed class MediaGridTests
     private static readonly XDocument Skyline = XDocument.Load(Path.Combine(XamlRoot, "Themes", "Skyline.xaml"));
 
     [Fact]
-    public void LibraryCollectionsUseTheSharedCatalogWithAnInterShelfLabel()
+    public void EyebrowsShareOneStyle()
     {
-        var shell = File.ReadAllText(Path.Combine(SrcRoot, "ShellPage.Library.cs"));
-        Assert.Contains("new LibraryCollectionsSource(", shell);
-        // GridPages.For: RustGridPage draws every grid source.
-        Assert.Contains("ShowContent(GridPages.For(source), new CatalogGridEntry(source, client));", shell);
-        Assert.Contains("typeof(RustGridPage)", File.ReadAllText(Path.Combine(SrcRoot, "Services", "GridPages.cs")));
-
         // B.2 item 2 and ui-tokens Eyebrow: one title-line label with the same face as Browse and the cascade.
         var eyebrow = Resource(Skyline, "SkylineEyebrowStyle");
         Assert.Equal("{StaticResource SkylineFont}", Setter(eyebrow, "FontFamily"));

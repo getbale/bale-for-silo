@@ -1,3 +1,4 @@
+using Bale.Core.Browse;
 using Bale.Xbox.Services;
 using Bale.Xbox.Views;
 using Windows.UI.Xaml.Controls;
@@ -33,13 +34,7 @@ public sealed partial class ShellPage
         UpdateChecked();
         ClosePanels();
         if (ContentFrame.Content is RustGridPage rust && rust.EnterInlinePersonal(kind, fallback)) return;
-        var source = PersonalSource(kind, client);
-        if (kind == "favorites") source = source.ForInlineFavorites();
-        ShowContent(GridPages.For(source), new CatalogGridEntry(source, client)
-        {
-            InlinePersonal = true,
-            SavedListFallback = fallback,
-        });
+        ShowContent(typeof(RustGridPage), new CatalogGridEntry(GridSource.Personal(kind, inline: true, fallback), client));
     }
 
     internal void ShowForYouWatchlistFallback(Page feed)

@@ -1,0 +1,13 @@
+using Bale.Core.Browse;
+using Bale.Core.Native;
+
+namespace Bale.Core;
+
+public sealed partial class SiloClient
+{
+    /// <summary>Makes a grid page, which reads as the acting profile and shows nothing before it is opened.</summary>
+    /// <param name="filter">A library's kept choices, as the page gave them.</param>
+    /// <param name="preserve">Whether the library keeps its choices.</param>
+    public AppPage CreateGridPage(GridSource source, string? filter = null, bool preserve = false) =>
+        _native.CreateGridPage(AppPage.GridStart(source, ProfileId, filter, preserve));
+}
