@@ -21,7 +21,7 @@ internal sealed class BufferingQualityController(IBufferingQualityClock clock)
     public const int StallsBeforeTrigger = 2;
     public const long StallWindowMs = 120_000;
     public const long LongStallMs = 6_000;
-    public const int PromptSeconds = 15;
+    public const int PromptSeconds = 10;
     public const long ReofferMinMs = 120_000;
     public const long NoLowerCooldownMs = 300_000;
     public const long RearmAfterUnadoptedMs = 60_000;

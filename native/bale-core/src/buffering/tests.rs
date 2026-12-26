@@ -454,10 +454,10 @@ fn a_long_stall_lowers_and_the_timers_it_no_longer_needs_go() {
     h.call(|c| c.plan_adopted(ladder_plan("p2", Some(31_600), "auto"), true));
     h.call(Controller::playing);
     assert_eq!(h.controller.pill().map(|p| p.kind), Some(PillKind::Undo));
-    assert_eq!(h.controller.pill().unwrap().deadline_ms, Some(149_000));
+    assert_eq!(h.controller.pill().unwrap().deadline_ms, Some(144_000));
     // The undo pill's timer only.
     assert_eq!(h.pending(), 1);
-    h.advance_to(149_000);
+    h.advance_to(144_000);
     assert_eq!(h.controller.pill(), None);
     assert_eq!(h.pending(), 0);
 }

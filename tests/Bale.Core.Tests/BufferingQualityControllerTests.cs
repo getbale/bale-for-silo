@@ -269,17 +269,17 @@ public sealed class BufferingQualityControllerTests
         h.StartPlaying(Plan("p1"));
         h.At(125_000, c => c.Waiting());
         h.Clock.AdvanceTo(131_000);
-        Assert.Equal(146_000, h.Controller.Pill?.DeadlineMs);
+        Assert.Equal(141_000, h.Controller.Pill?.DeadlineMs);
         h.At(136_000, c => c.Paused());
         Assert.Null(h.Controller.Pill?.DeadlineMs);
-        Assert.Equal(10_000, h.Controller.Pill?.RemainingMs);
+        Assert.Equal(5_000, h.Controller.Pill?.RemainingMs);
         h.Clock.AdvanceTo(600_000);
         Assert.Equal(BufferingPillKind.Prompt, h.Controller.Pill?.Kind);
         h.At(600_000, c => c.Playing());
-        Assert.Equal(610_000, h.Controller.Pill?.DeadlineMs);
-        h.Clock.AdvanceTo(609_999);
+        Assert.Equal(605_000, h.Controller.Pill?.DeadlineMs);
+        h.Clock.AdvanceTo(604_999);
         Assert.NotNull(h.Controller.Pill);
-        h.Clock.AdvanceTo(610_000);
+        h.Clock.AdvanceTo(605_000);
         Assert.Null(h.Controller.Pill);
     }
 
@@ -293,7 +293,7 @@ public sealed class BufferingQualityControllerTests
         Assert.False(h.Controller.Back(), "a hidden pill does not consume Back");
         h.At(200_000, c => c.SetCompetingPillVisible(false));
         Assert.Equal(BufferingPillKind.Undo, h.Controller.Pill?.Kind);
-        Assert.Equal(210_000, h.Controller.Pill?.DeadlineMs);
+        Assert.Equal(205_000, h.Controller.Pill?.DeadlineMs);
         Assert.Equal(2, h.Shown.Count(item => item.Output is BufferingPillShownOutput));
     }
 

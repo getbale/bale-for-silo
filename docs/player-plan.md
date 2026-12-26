@@ -2155,7 +2155,7 @@ Bale lowers quality when playback keeps buffering, as silo-server's design
   Restore quality, re-offer wait, no-lower cooldown, rearm, kept estimate, pills and plan summaries). The tests replay
   all 66 cases of the server's conformance vectors (`Fixtures/buffering-quality-v1-vectors.json`, copied unchanged), with
   and without `buffering_quality_v1`. Thresholds are the spec's: startup grace 10 s; a stall counts from 1 s; two counted
-  stalls ending within 120 s, or one stall reaching 6 s, trigger; prompt and undo pill 15 s; re-offer 120 s after an
+  stalls ending within 120 s, or one stall reaching 6 s, trigger; prompt and undo pill 10 s (15 before 12-26, as Apple TV); re-offer 120 s after an
   unanswered prompt; 300 s cooldown after a lowering that came back no lower; rearm 60 s after a replan that was never
   adopted; step-down estimate `floor(delivered × 7 / 10)`, nothing under 100 kbps.
 - **Signals** (`BufferingSignals`, a port of silo-apple's BufferingSignalMapper): both backends report Playing /
