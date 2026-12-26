@@ -96,15 +96,15 @@ dropped and nothing stalled in either.
 The same readings (a script on the development computer) before step 1 and after every step, on the same Xbox. A step that is
 clearly worse than the one before is fixed before the next begins.
 
-| Reading | Today (0.2.9032.388) |
-|---|---|
-| App memory on Home after a fresh start | 158 MiB after 8 seconds; 211 in an earlier reading, of it .NET's own heap 5, Rust 8; most of the rest is XAML and the system |
-| App memory after a fixed tour (Home, six titles, a film, back) | 187 MiB; 192 before it, 610 in the film |
-| Opening Home until its first and its last picture | 0.61 s and 0.81 s (27 pictures) |
-| UI thread's time per key while Right is held on Home | half of the keys under 0.94 ms, at most 6.96 ms |
-| Pressing Play until the picture moves; missed frames in four films | 1.15 to 1.24 s; none |
-| Package | 48.8 MiB, of it 11 for the C# program |
-| Building a package | about 10 minutes |
+| Reading | Before (0.2.9032.388) | One library (0.2.9032.391) |
+|---|---|---|
+| App memory on Home after a fresh start | 158 MiB after 8 seconds; 211 in an earlier reading, of it .NET's own heap 5, Rust 8; most of the rest is XAML and the system | 147 and 177 MiB after 8 seconds in two starts |
+| App memory after a fixed tour (Home, six titles, a film, back) | 187 MiB; 192 before it, 610 in the film | 180 MiB; 178 before it, 634 in the film |
+| Opening Home until its first and its last picture | 0.61 s and 0.81 s (27 pictures) | 0.52 and 0.74 s; 0.77 and 0.98 s in another start |
+| UI thread's time per key while Right is held on Home | half of the keys under 0.94 ms, at most 6.96 ms | half under 1.02 ms, at most 6.80 ms |
+| Pressing Play until the picture moves; missed frames in four films | 1.15 to 1.24 s; none | none missed (nothing of the player changed) |
+| Package | 48.8 MiB, of it 11 for the C# program | 48.5 MiB |
+| Building a package | about 10 minutes | about 8 minutes |
 
 What to expect: less memory in the menus, no more pauses from .NET's memory collection, a quicker start, a smaller package, much quicker
 builds, and one language. The test app used 68 to 80 MiB where Bale's Home used 211 to 235 (2026-12-11), but it had no server, no
