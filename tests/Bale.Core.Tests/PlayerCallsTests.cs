@@ -130,6 +130,8 @@ public sealed class PlayerCallsTests
         {
             foreach (var type in new[] { Origin + PlaybackServerEnds.EndedCode, Origin + PlaybackServerEnds.PausedTimeoutCode, Origin + "not_found", "about:blank", "" })
                 yield return new(status, $$"""{"type":"{{type}}","title":"Gone","status":{{status}}}""");
+            foreach (var reason in new[] { "\"admin\"", "\"no_progress\"", "\"something_new\"", "null" })
+                yield return new(status, $$"""{"type":"{{Origin + PlaybackServerEnds.EndedCode}}","title":"Gone","reason":{{reason}}}""");
             yield return new(status);
             yield return new(status, "<html>", "text/html");
         }

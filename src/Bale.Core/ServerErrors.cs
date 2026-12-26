@@ -26,6 +26,9 @@ public sealed class Problem : ApiException
 
     public string? Detail { get; init; }
 
+    /// <summary>Which of several causes it was, for the few problems that say so (<c>playback_session_ended</c>).</summary>
+    public string? Reason { get; init; }
+
     public IReadOnlyList<ProblemError>? Errors { get; init; }
 }
 

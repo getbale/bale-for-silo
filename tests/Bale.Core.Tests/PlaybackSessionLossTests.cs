@@ -131,7 +131,7 @@ public class PlaybackSessionLossTests
             new ImmediateClock());
         await reporter.AttachSessionAsync("session");
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-        Assert.Equal(PlaybackServerEnd.Administrator, await reporter.RunAsync("session", timeout.Token));
+        Assert.Equal(PlaybackServerEnd.Unspecified, await reporter.RunAsync("session", timeout.Token));
         Assert.Equal(3, sent);
     }
 

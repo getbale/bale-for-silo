@@ -5,8 +5,9 @@ namespace Bale.Xbox;
 
 /// <summary>
 /// The server ended this session for good (TvPlayerViewModel.kt leaveServerEndedSession, Android 56e23561a; Apple 80ae9437;
-/// Roku 6389fcc): an administrator stopped it (410 playback_session_ended), or it stayed paused past the server's limit
-/// (410 playback_session_paused_timeout, which the start's paused_timeout_v1 asks for). Progress, every replan and the seek
+/// Roku 6389fcc): an administrator stopped it or it stalled for too long (410 playback_session_ended and its reason), or it
+/// stayed paused past the server's limit (410 playback_session_paused_timeout, which the start's paused_timeout_v1 asks
+/// for). Progress, every replan and the seek
 /// reanchor answer it. The player leaves as Back does, with the official notice over the page it returns to, and starts
 /// nothing: no replan, renewal, error screen or Up Next. The exit's stop settles the journal against the server's replayed
 /// receipt.

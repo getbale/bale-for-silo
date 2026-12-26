@@ -68,14 +68,16 @@ public class PlaybackHlsStartOverTests
     }
 
     [Theory]
-    [InlineData("playback_session_paused_timeout", "Playback stopped because it was paused for too long.")]
-    [InlineData("playback_session_ended", "An administrator ended this playback session.")]
-    public async Task ASeekReanchorTheServerEndedLeavesWithItsNoticeAndStartsNothing(string code, string notice)
+    [InlineData("playback_session_paused_timeout", null, "Playback stopped because it was paused for too long.")]
+    [InlineData("playback_session_ended", "admin", "An administrator ended this playback session.")]
+    [InlineData("playback_session_ended", "no_progress", "Playback stopped because it stalled for too long.")]
+    [InlineData("playback_session_ended", null, "This playback session ended. Start playing again.")]
+    public async Task ASeekReanchorTheServerEndedLeavesWithItsNoticeAndStartsNothing(string code, string? reason, string notice)
     {
         // Server dde5ed2 / Android 56e23561a: the session is over, so a pinned recovery would get the same answer.
         using var handler = new HlsHandler("server_transcode_hls")
         {
-            EndedAnswer = $$"""{"type":"https://siloserver.org/docs/api/v2/problems/{{code}}","title":"Ended","status":410}""",
+            EndedAnswer = $$"""{"type":"https://siloserver.org/docs/api/v2/problems/{{code}}","title":"Ended","status":410{{(reason is null ? "" : $",\"reason\":\"{reason}\"")}}}""",
         };
         using var server = new HandlerServer(handler);
         using var client = Create(server);

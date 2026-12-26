@@ -159,7 +159,7 @@ internal sealed class BaleCoreApi : IDisposable
         "refused" => new Problem
         {
             Status = failure.Status, ResponseStatusCode = failure.Status ?? 0,
-            Type = failure.Type, Title = failure.Title, Detail = failure.Detail,
+            Type = failure.Type, Title = failure.Title, Detail = failure.Detail, Reason = failure.Reason,
             Errors = failure.Errors,
         },
         "unreadable" => new JsonException("The server's answer could not be read."),
@@ -287,7 +287,7 @@ internal sealed class BaleCoreApi : IDisposable
 /// <param name="Errors">The fields the server found wrong; only of the player's calls.</param>
 internal sealed record BaleCoreApiFailure(string Error, uint? Failure = null, int? Status = null, bool? LoginRejected = null,
     string? Type = null, string? Title = null, string? Detail = null, string? Message = null, bool? Unreadable = null,
-    ProblemError[]? Errors = null);
+    ProblemError[]? Errors = null, string? Reason = null);
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower,
     UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, RespectRequiredConstructorParameters = true)]

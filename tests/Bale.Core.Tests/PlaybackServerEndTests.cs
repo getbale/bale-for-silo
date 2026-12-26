@@ -8,8 +8,8 @@ using static Bale.Core.Tests.PlaybackTestSupport;
 namespace Bale.Core.Tests;
 
 /// <summary>
-/// The paused-session timeout and an administrator's end (server dde5ed2; Android 56e23561a, Apple 80ae9437, Roku 6389fcc):
-/// starts and replans advertise paused_timeout_v1, and a 410 with either problem type says the session is over.
+/// The paused-session timeout and the other ends (server dde5ed2, 67ad8a0a5; Android 56e23561a, Apple 80ae9437, 3e502b4c,
+/// Roku 6389fcc): starts and replans advertise paused_timeout_v1, and a 410 with either problem type says the session is over.
 /// </summary>
 public class PlaybackServerEndTests
 {
@@ -20,7 +20,11 @@ public class PlaybackServerEndTests
         """;
     private const string Ended = """
         {"type":"https://siloserver.org/docs/api/v2/problems/playback_session_ended",
-         "title":"Playback session ended","status":410,"detail":"An administrator ended this playback session"}
+         "title":"Playback session ended","status":410,"detail":"An administrator ended this playback session","reason":"admin"}
+        """;
+    private const string Stalled = """
+        {"type":"https://siloserver.org/docs/api/v2/problems/playback_session_ended",
+         "title":"Playback session ended","status":410,"detail":"Playback made no progress","reason":"no_progress"}
         """;
 
     private static readonly PlaybackPlan Plan = new()
@@ -48,7 +52,11 @@ public class PlaybackServerEndTests
     public void OnlyA410WithEitherEndTypeSaysTheSessionIsOver()
     {
         Assert.Equal(PlaybackServerEnd.PausedTimeout, PlaybackServerEnds.From(Problem(410, "playback_session_paused_timeout")));
-        Assert.Equal(PlaybackServerEnd.Administrator, PlaybackServerEnds.From(Problem(410, "playback_session_ended")));
+        // Only `admin` names an administrator; the server may leave the reason out or add new ones.
+        Assert.Equal(PlaybackServerEnd.Administrator, PlaybackServerEnds.From(Problem(410, "playback_session_ended", "admin")));
+        Assert.Equal(PlaybackServerEnd.NoProgress, PlaybackServerEnds.From(Problem(410, "playback_session_ended", "no_progress")));
+        Assert.Equal(PlaybackServerEnd.Unspecified, PlaybackServerEnds.From(Problem(410, "playback_session_ended")));
+        Assert.Equal(PlaybackServerEnd.Unspecified, PlaybackServerEnds.From(Problem(410, "playback_session_ended", "something_new")));
         Assert.Null(PlaybackServerEnds.From(Problem(410, "unsupported_source")));
         Assert.Null(PlaybackServerEnds.From(Problem(404, "playback_session_ended")));
         Assert.Null(PlaybackServerEnds.From(new Problem { ResponseStatusCode = 410, Type = "playback_session_ended" }));
@@ -61,6 +69,8 @@ public class PlaybackServerEndTests
     {
         Assert.Equal("Playback stopped because it was paused for too long.", PlaybackServerEnds.Notice(PlaybackServerEnd.PausedTimeout));
         Assert.Equal("An administrator ended this playback session.", PlaybackServerEnds.Notice(PlaybackServerEnd.Administrator));
+        Assert.Equal("Playback stopped because it stalled for too long.", PlaybackServerEnds.Notice(PlaybackServerEnd.NoProgress));
+        Assert.Equal("This playback session ended. Start playing again.", PlaybackServerEnds.Notice(PlaybackServerEnd.Unspecified));
     }
 
     [Fact]
@@ -95,6 +105,7 @@ public class PlaybackServerEndTests
     [Theory]
     [InlineData(PausedTimeout, PlaybackServerEnd.PausedTimeout)]
     [InlineData(Ended, PlaybackServerEnd.Administrator)]
+    [InlineData(Stalled, PlaybackServerEnd.NoProgress)]
     public async Task TheHeartbeatEndsOnlyWhenTheServerEndedTheSession(string answer, PlaybackServerEnd expected)
     {
         var sent = 0;
@@ -118,9 +129,9 @@ public class PlaybackServerEndTests
         Assert.Equal(expected, PlaybackServerEnds.From(reporter.LastProgressError));
     }
 
-    private static Problem Problem(int status, string code) => new()
+    private static Problem Problem(int status, string code, string? reason = null) => new()
     {
-        ResponseStatusCode = status, Type = "https://siloserver.org/docs/api/v2/problems/" + code,
+        ResponseStatusCode = status, Type = "https://siloserver.org/docs/api/v2/problems/" + code, Reason = reason,
     };
 
     private static HttpResponseMessage Stop(List<string> deletes, string? body)

@@ -172,7 +172,8 @@ pub fn document(response: &Response) -> Result<Option<Document>, ApiError> {
 mod tests {
     use super::*;
 
-    const PROBLEM: &str = r#"{ "type": "x/gone", "title": "Gone", "detail": "No", "status": 7 }"#;
+    const PROBLEM: &str =
+        r#"{ "type": "x/gone", "title": "Gone", "detail": "No", "status": 7, "reason": "admin" }"#;
 
     fn answer(status: u16, content_type: &str, body: &[u8]) -> Answer {
         let mut headers = vec![("content-length".into(), body.len().to_string())];
@@ -244,6 +245,7 @@ mod tests {
                 assert_eq!(refusal.login_rejected, status == 401);
                 assert_eq!(refusal.problem.kind.as_deref(), Some("x/gone"));
                 assert_eq!(refusal.problem.detail.as_deref(), Some("No"));
+                assert_eq!(refusal.problem.reason.as_deref(), Some("admin"));
             }
             for (content_type, body, unreadable) in [
                 ("", PROBLEM, false),

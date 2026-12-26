@@ -74,6 +74,13 @@ internal sealed class ServerErrorAdapter(IRequestAdapter kiota) : IRequestAdapte
         {
             ResponseStatusCode = problem.ResponseStatusCode, Status = problem.Status,
             Type = problem.Type, Title = problem.Title, Detail = problem.Detail,
+            // It reads a reason it doesn't know as none.
+            Reason = problem.Reason switch
+            {
+                Api.Models.Problem_reason.Admin => "admin",
+                Api.Models.Problem_reason.No_progress => "no_progress",
+                _ => null,
+            },
             Errors = problem.Errors?.Select(field => new ProblemError(field.Location, field.Code)).ToList(),
         },
         KiotaApiException refused => new ApiException(refused.Message) { ResponseStatusCode = refused.ResponseStatusCode },

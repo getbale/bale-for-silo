@@ -114,6 +114,10 @@ pub struct Problem {
     pub kind: Option<String>,
     pub title: Option<String>,
     pub detail: Option<String>,
+    /// Which of several causes it was, for the few problems that say so (`playback_session_ended`). Boxed to keep every
+    /// call's error small.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<Box<str>>,
 }
 
 impl Problem {
@@ -128,6 +132,7 @@ impl Problem {
             kind: text("type"),
             title: text("title"),
             detail: text("detail"),
+            reason: text("reason").map(String::into_boxed_str),
         }
     }
 }
