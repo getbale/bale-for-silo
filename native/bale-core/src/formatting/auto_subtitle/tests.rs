@@ -117,6 +117,60 @@ fn subtitle_auto_compares_all_iso_aliases_and_regional_tags() {
     }
 }
 
+/// AutoSubtitleResolverTest.kt theWantedVariantWinsWithinItsTrackClass and theRememberedVariantWinsOverItsSibling.
+#[test]
+fn the_wanted_regional_variant_wins_among_tracks_of_its_kind() {
+    let portuguese = |first: Value| json!([first, { "language": "por-BR", "codec": "srt" }]);
+    let brazilian = wants("pt-BR", "always");
+    let other = json!({ "language": "pt-PT", "codec": "srt" });
+    assert_eq!(auto(portuguese(other.clone()), &brazilian), Some(1));
+    assert_eq!(
+        auto(portuguese(other.clone()), &wants("pt-PT", "always")),
+        Some(0)
+    );
+    // Any variant beats none, and without a region the first track wins, as before.
+    assert_eq!(auto(json!([other]), &brazilian), Some(0));
+    assert_eq!(auto(portuguese(other), &wants("pt", "always")), Some(0));
+    // A plain track of another variant still beats the wanted one with SDH, but not one beside the film.
+    let sdh = json!([{ "language": "pt-BR", "codec": "srt", "title": "SDH" }, { "language": "pt-PT", "codec": "srt" }]);
+    assert_eq!(auto(sdh, &brazilian), Some(1));
+    let sidecar = json!([{ "language": "pt-PT", "codec": "srt" },
+        { "language": "pt-BR", "codec": "srt", "external": true }]);
+    assert_eq!(auto(sidecar, &brazilian), Some(1));
+    // A Chinese region is the script it writes.
+    let chinese =
+        json!([{ "language": "zh-CN", "codec": "srt" }, { "language": "zh-TW", "codec": "srt" }]);
+    assert_eq!(auto(chinese.clone(), &wants("zh-Hant", "always")), Some(1));
+    assert_eq!(auto(chinese, &wants("zh-Hans", "always")), Some(0));
+    // Forced tracks too, for the wanted language and for the one that is heard.
+    let forced = json!([{ "language": "pt-PT", "codec": "srt", "forced": true },
+        { "language": "pt-BR", "codec": "srt", "forced": true }]);
+    let hearing = forced_too(hears("pt-BR", wants("pt-BR", "auto")));
+    assert_eq!(auto(forced.clone(), &hearing), Some(1));
+    assert_eq!(
+        auto(forced, &forced_too(hears("pt-BR", wants("en", "off")))),
+        Some(1)
+    );
+}
+
+#[test]
+fn a_remembered_subtitle_keeps_its_regional_variant() {
+    let remembered = |language| AutoContext {
+        track_signature: Some(SubtitleTrackSignature {
+            source: text("embedded"),
+            language: text(language),
+            codec: text("srt"),
+            ..Default::default()
+        }),
+        ..wants("en", "auto")
+    };
+    let tracks =
+        json!([{ "language": "pt-PT", "codec": "srt" }, { "language": "pt-BR", "codec": "srt" }]);
+    assert_eq!(auto(tracks.clone(), &remembered("pt-BR")), Some(1));
+    assert_eq!(auto(tracks.clone(), &remembered("pt-PT")), Some(0));
+    assert_eq!(auto(tracks, &remembered("pt")), Some(0));
+}
+
 #[test]
 fn a_remembered_choice_wins_but_never_an_unplayable_track() {
     let remembering = |mode: Option<&str>, signature| AutoContext {
@@ -275,6 +329,8 @@ fn und_matches_nothing_and_the_same_regional_tag_wins() {
     assert_eq!(carry(0, first(), second()), Some(1)); // a full English pick stays full, not forced
     assert_eq!(carry(1, first(), second()), None);
     assert_eq!(carry(2, first(), second()), Some(4)); // Traditional Chinese, not the first Chinese track
+    let taiwan = json!([subrip("zh-TW", None)]);
+    assert_eq!(carry(0, taiwan, second()), Some(4)); // the script its region writes
 }
 
 #[test]

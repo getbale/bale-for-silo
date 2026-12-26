@@ -12,7 +12,7 @@ use crate::dotnet::{
     contains_ignore_case, eq_ignore_case, is_blank, is_letter_or_digit, is_regex_letter_or_number,
     lower, non_empty, trim_lower,
 };
-use crate::language::subtitle_language_key;
+use crate::language::{is_same_language_variant, subtitle_language_key};
 use crate::models::{FileVersion, SubtitleTrackSignature, VersionSubtitleTrack};
 use crate::track_preferences::combined_subtitle_selection_indexes;
 
@@ -33,24 +33,28 @@ pub struct AutoContext {
 
 /// AutoSubtitleResolver.kt's catalog-only preview, including remembered series choices. Every branch
 /// ranks only tracks the server can show (Android 461240c6d): an unplayable track is never picked,
-/// not even as the only track or the series choice.
+/// not even as the only track or the series choice. Any variant of the wanted language will do, but among tracks of the same
+/// kind the wanted one comes first (Android 2d86ddd4d): `pt-BR` before `pt-PT`.
 pub fn auto_subtitle_ordinal(
     tracks: &[VersionSubtitleTrack],
     context: &AutoContext,
 ) -> Option<usize> {
     let mode = non_empty(context.mode.as_deref()).map_or_else(|| "auto".to_owned(), lower);
-    let audio_language = subtitle_language_key(context.audio_language.as_deref());
+    let audio = context.audio_language.as_deref();
+    let audio_language = subtitle_language_key(audio);
     let show_forced = context.show_forced;
     if mode == "off" {
-        let language = audio_language.filter(|_| show_forced)?;
-        return best_forced(tracks, Some(&language));
+        audio_language.filter(|_| show_forced)?;
+        return best_forced(tracks, audio);
     }
 
     let signature = context.track_signature.as_ref();
     if let Some(signature) = signature
-        && let Some(remembered) = tracks
-            .iter()
-            .position(|track| !is_unplayable_subtitle(track) && matches_signature(track, signature))
+        && let Some(remembered) = (0..tracks.len())
+            .filter(|&i| {
+                !is_unplayable_subtitle(&tracks[i]) && matches_signature(&tracks[i], signature)
+            })
+            .min_by_key(|&i| !is_in_variant(&tracks[i], signature.language.as_deref()))
     {
         return Some(remembered);
     }
@@ -61,19 +65,19 @@ pub fn auto_subtitle_ordinal(
     }
     let Some(target) = subtitle_language_key(preferred) else {
         return if mode == "always" {
-            best(tracks, signature, |_| true)
+            best(tracks, signature, None, |_| true)
         } else {
             None
         };
     };
     if mode == "auto" && audio_language.as_deref() == Some(&target) {
         return if show_forced {
-            best_forced(tracks, Some(&target))
+            best_forced(tracks, preferred)
         } else {
             None
         };
     }
-    best(tracks, signature, |track| speaks(track, &target)).or_else(|| {
+    best(tracks, signature, preferred, |track| speaks(track, &target)).or_else(|| {
         if show_forced {
             best_forced(tracks, None)
         } else {
@@ -83,16 +87,18 @@ pub fn auto_subtitle_ordinal(
 }
 
 fn best_forced(tracks: &[VersionSubtitleTrack], language: Option<&str>) -> Option<usize> {
-    best(tracks, None, |track| {
-        track.forced == Some(true) && language.is_none_or(|language| speaks(track, language))
+    let target = subtitle_language_key(language);
+    best(tracks, None, language, |track| {
+        track.forced == Some(true) && target.as_deref().is_none_or(|target| speaks(track, target))
     })
 }
 
 /// AutoSubtitleResolver.kt ranks the remembered subtitle role first, then the other remembered
-/// traits. Without a remembered role, dialogue comes first.
+/// traits. Without a remembered role, dialogue comes first. `language` is the wanted tag, with its region.
 fn best(
     tracks: &[VersionSubtitleTrack],
     remembered: Option<&SubtitleTrackSignature>,
+    language: Option<&str>,
     candidate: impl Fn(&VersionSubtitleTrack) -> bool,
 ) -> Option<usize> {
     let commentary =
@@ -107,9 +113,14 @@ fn best(
                 needs_burn_in(track),
                 track.forced == Some(true),
                 is_hearing_impaired(track),
+                !is_in_variant(track, language),
                 track.external == Some(true),
             )
         })
+}
+
+fn is_in_variant(track: &VersionSubtitleTrack, language: Option<&str>) -> bool {
+    is_same_language_variant(track.language.as_deref(), language)
 }
 
 fn is_commentary(track: &VersionSubtitleTrack) -> bool {
@@ -196,7 +207,7 @@ fn signature_score(track: &VersionSubtitleTrack, signature: &SubtitleTrackSignat
 /// deviation from Android's onVersionSelected, which clears the pick): the subtitle to keep when a Version or
 /// Edition pick moves the page from `previous` to `next`. Off (-1) carries over, and so does any pick when the file
 /// stays. A track index names a stream of one file, so a picked track becomes the next file's track in the same
-/// language with the same forced and SDH flags, the same full tag (zh-Hant) before the same primary language,
+/// language with the same forced and SDH flags, the same variant (zh-Hant, zh-TW) before the same primary language,
 /// preferring the same title, then the same format (a PGS pick stays PGS, as the server's
 /// resolveDesiredSubtitleV3 does; Apple ignores the format); with none, Auto. A track tagged "und" or untagged identifies no track. Every stored
 /// Bale pick is the viewer's own (Auto is never seeded with an index), so Apple's reseed-from-preference branch for
@@ -238,17 +249,16 @@ fn carried_track(picked: &VersionSubtitleTrack, tracks: &[VersionSubtitleTrack])
                 && carried_hearing_impaired(track) == carried_hearing_impaired(picked)
         })
         .collect();
-    // The same tag (zh-Hant) before the same primary language (zh-Hans), as the player's resolver ranks them.
-    let tag = |track: &VersionSubtitleTrack| normalize(track.language.as_deref()).replace('_', "-");
-    let same_tag: Vec<usize> = same_language
+    // The same variant (zh-Hant) before the same primary language (zh-Hans), as the player's resolver ranks them.
+    let same_variant: Vec<usize> = same_language
         .iter()
         .copied()
-        .filter(|&i| tag(&tracks[i]) == tag(picked))
+        .filter(|&i| is_in_variant(&tracks[i], picked.language.as_deref()))
         .collect();
-    let mut matches = if same_tag.is_empty() {
+    let mut matches = if same_variant.is_empty() {
         same_language
     } else {
-        same_tag
+        same_variant
     };
     // Among equals the picked format comes first; the sort is stable, so file order still decides the rest.
     let format = |track: &VersionSubtitleTrack| normalized_subtitle_codec(track.codec.as_deref());

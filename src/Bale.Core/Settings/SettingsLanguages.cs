@@ -29,14 +29,14 @@ public static partial class SettingsLanguages
     public const string SubtitleTitle = "Language";
 
     /// <summary>
-    /// The manifest's <c>playback_subtitle_languages</c> set up to revision 7 (LanguageOptions.FLOOR_REVISION): revision 8's
-    /// regional and script tags (zh-Hans, en-US, pt-BR, ...) are left out, as on Android, and stay selectable only as
-    /// the current or a server-suggested value.
+    /// The manifest's <c>playback_subtitle_languages</c>, with the regional and script variants of revision 8 (Android
+    /// 2d86ddd4d): whoever wants Brazilian Portuguese or Traditional Chinese gets it before the other variant.
     /// </summary>
     public static IReadOnlyList<string> SubtitleFloor { get; } =
     [
-        "ar", "bn", "bg", "zh", "hr", "cs", "da", "nl", "en", "fi", "fr", "de", "el", "he", "hi", "hu", "id", "it", "ja",
-        "ko", "ms", "no", "fa", "pl", "pt", "ro", "ru", "sk", "sl", "es", "sv", "ta", "te", "th", "tr", "uk", "vi",
+        "ar", "bn", "bg", "zh", "zh-Hans", "zh-Hant", "hr", "cs", "da", "nl", "en", "en-US", "en-GB", "fi", "fr", "fr-CA",
+        "de", "el", "he", "hi", "hu", "id", "it", "ja", "ko", "ms", "no", "fa", "pl", "pt", "pt-BR", "pt-PT", "ro", "ru",
+        "sk", "sl", "es", "es-419", "es-ES", "sv", "ta", "te", "th", "tr", "uk", "vi",
     ];
 
     /// <summary>LanguageOptions.options for the subtitle language: None, the floor, suggestions, then the current value.</summary>

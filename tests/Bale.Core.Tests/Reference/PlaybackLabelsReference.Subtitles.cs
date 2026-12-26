@@ -28,16 +28,15 @@ internal static partial class PlaybackFormatting
         var audioLanguage = SubtitleLanguageKey(context.AudioLanguage);
         if (mode == "off")
         {
-            return context.ShowForced && audioLanguage is not null ? BestForced(audioLanguage) : null;
+            return context.ShowForced && audioLanguage is not null ? BestForced(context.AudioLanguage) : null;
         }
 
         var signature = context.TrackSignature;
         if (signature is not null)
         {
-            for (var i = 0; i < tracks.Count; i++)
-            {
-                if (!IsUnplayableSubtitle(tracks[i]) && MatchesSignature(tracks[i], signature)) return i;
-            }
+            var remembered = Enumerable.Range(0, tracks.Count)
+                .Where(i => !IsUnplayableSubtitle(tracks[i]) && MatchesSignature(tracks[i], signature)).ToList();
+            if (remembered.Count > 0) return remembered.OrderBy(i => !SameVariant(tracks[i].Language, signature.Language)).First();
         }
 
         if (context.PreferredLanguage is not null && string.IsNullOrWhiteSpace(context.PreferredLanguage)) return null;
@@ -45,26 +44,42 @@ internal static partial class PlaybackFormatting
         if (targetLanguage is null) return mode == "always" ? Best(null, signature) : null;
         if (mode == "auto" && audioLanguage == targetLanguage)
         {
-            return context.ShowForced ? BestForced(targetLanguage) : null;
+            return context.ShowForced ? BestForced(context.PreferredLanguage) : null;
         }
 
-        return Best(targetLanguage, signature) ?? (context.ShowForced ? BestForced(null) : null);
+        return Best(context.PreferredLanguage, signature) ?? (context.ShowForced ? BestForced(null) : null);
 
         int? Best(string? language, WatchSubtitleSignature? remembered) =>
-            Order(Enumerable.Range(0, tracks.Count).Where(i => language is null || SubtitleLanguageKey(tracks[i].Language) == language), remembered).FirstOrDefault();
+            Order(Enumerable.Range(0, tracks.Count).Where(i => Speaks(tracks[i], language)), remembered, language).FirstOrDefault();
 
         int? BestForced(string? language) =>
-            Order(Enumerable.Range(0, tracks.Count).Where(i => tracks[i].Forced == true
-                && (language is null || SubtitleLanguageKey(tracks[i].Language) == language)), null).FirstOrDefault();
+            Order(Enumerable.Range(0, tracks.Count).Where(i => tracks[i].Forced == true && Speaks(tracks[i], language)), null, language).FirstOrDefault();
 
-        IEnumerable<int?> Order(IEnumerable<int> candidates, WatchSubtitleSignature? remembered) => candidates
+        static bool Speaks(VersionSubtitleTrack track, string? language) =>
+            language is null || SubtitleLanguageKey(track.Language) == SubtitleLanguageKey(language);
+
+        IEnumerable<int?> Order(IEnumerable<int> candidates, WatchSubtitleSignature? remembered, string? language) => candidates
             .Where(i => !IsUnplayableSubtitle(tracks[i]))
             .OrderByDescending(i => remembered is null ? 0 : SignatureScore(tracks[i], remembered))
             .ThenBy(i => NeedsBurnIn(tracks[i]))
             .ThenBy(i => tracks[i].Forced == true)
             .ThenBy(i => IsHearingImpaired(tracks[i]))
+            // Changed with the Rust rule (2026-12-26, Android 2d86ddd4d): the wanted regional variant before another one.
+            .ThenBy(i => !SameVariant(tracks[i].Language, language))
             .ThenBy(i => tracks[i].External == true)
             .Select(i => (int?)i);
+    }
+
+    /// <summary>SubtitleLanguage.kt isSameLanguageVariant: "pt-BR", "pt_br" and "por-BR"; a Chinese region is the script it writes.</summary>
+    private static bool SameVariant(string? first, string? second) => Variant(first) is { } variant && variant == Variant(second);
+
+    private static string? Variant(string? language)
+    {
+        if (SubtitleLanguageKey(language) is not { } primary) return null;
+        var subtags = language!.Trim().ToLowerInvariant().Split('-', '_')[1..];
+        if (primary == "zh" && subtags.FirstOrDefault(subtag => subtag is "hans" or "hant" or "cn" or "sg" or "tw" or "hk" or "mo") is { } writes)
+            subtags = [writes is "hans" or "cn" or "sg" ? "hans" : "hant"];
+        return string.Join('-', [primary, .. subtags]);
     }
 
     /// <summary>
@@ -73,7 +88,7 @@ internal static partial class PlaybackFormatting
     /// Edition pick moves the page from <paramref name="previous"/> to <paramref name="next"/>. Auto (null) and Off
     /// (-1) carry over, and so does any pick when the file stays. A track index names a stream of one file, so a
     /// picked track becomes the next file's track in the same language with the same forced and SDH flags, the same
-    /// full tag (zh-Hant) before the same primary language, preferring the same title; with none, Auto. A track
+    /// variant (zh-Hant) before the same primary language, preferring the same title; with none, Auto. A track
     /// tagged "und" or untagged identifies no track. Every stored Bale pick is the viewer's own (Auto is never
     /// seeded with an index), so Apple's reseed-from-preference branch for unpicked seeds has no counterpart here.
     /// </summary>
@@ -93,11 +108,11 @@ internal static partial class PlaybackFormatting
             && SubtitleLanguageKey(tracks[i].Language) == language
             && CarriedForced(tracks[i]) == CarriedForced(picked)
             && CarriedHearingImpaired(tracks[i]) == CarriedHearingImpaired(picked)).ToList();
-        // The same tag (zh-Hant) before the same primary language (zh-Hans), as the player's resolver ranks them.
-        var sameTag = sameLanguage.Where(i => LanguageTag(tracks[i].Language) == LanguageTag(picked.Language)).ToList();
+        // The same variant (zh-Hant) before the same primary language (zh-Hans), as the player's resolver ranks them.
+        var sameVariant = sameLanguage.Where(i => SameVariant(tracks[i].Language, picked.Language)).ToList();
         // Changed with the Rust rule (2026-12-19): among equals the picked format comes first, and a blank title no longer
         // hides the embedded one (CarriedForced, CarriedHearingImpaired).
-        var matches = (sameTag.Count > 0 ? sameTag : sameLanguage)
+        var matches = (sameVariant.Count > 0 ? sameVariant : sameLanguage)
             .OrderBy(i => NormalizedSubtitleCodec(tracks[i].Codec) != NormalizedSubtitleCodec(picked.Codec)).ToList();
         // "Latin American" and "Spanish (Latin American)" name the same track.
         if (CarriedTitle(picked) is { } wanted
@@ -119,8 +134,6 @@ internal static partial class PlaybackFormatting
 
             return null;
         }
-
-        static string? LanguageTag(string? code) => code?.Trim().ToLowerInvariant().Replace('_', '-');
     }
 
     // DetailPlaybackFormatting.swift isForced / isHearingImpaired / nonEmpty(title) ?? nonEmpty(embeddedTitle).

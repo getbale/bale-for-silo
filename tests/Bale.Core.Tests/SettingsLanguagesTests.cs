@@ -6,25 +6,26 @@ namespace Bale.Core.Tests;
 public class SettingsLanguagesTests
 {
     [Fact]
-    public void TheFloorIsTheManifestsRevisionSevenSet()
+    public void TheFloorIsTheManifestsSetWithItsRegionalVariants()
     {
-        // contracts/settings/v1/manifest.json playback_subtitle_languages, introduced_in <= 7 (LanguageOptions.FLOOR_REVISION).
-        Assert.Equal(37, SettingsLanguages.SubtitleFloor.Count);
-        Assert.Equal(["ar", "bn", "bg", "zh", "hr"], SettingsLanguages.SubtitleFloor.Take(5));
-        Assert.DoesNotContain("pt-BR", SettingsLanguages.SubtitleFloor);
-        Assert.DoesNotContain("zh-Hans", SettingsLanguages.SubtitleFloor);
+        // contracts/settings/v1/manifest.json playback_subtitle_languages at revision 39.
+        Assert.Equal(46, SettingsLanguages.SubtitleFloor.Count);
+        Assert.Equal(["ar", "bn", "bg", "zh", "zh-Hans", "zh-Hant", "hr"], SettingsLanguages.SubtitleFloor.Take(7));
+        Assert.Equal(["en-US", "en-GB", "fr-CA", "pt-BR", "pt-PT", "es-419", "es-ES"],
+            SettingsLanguages.SubtitleFloor.Where(tag => tag.Contains('-') && !tag.StartsWith("zh")));
         Assert.Equal(SettingsLanguages.SubtitleFloor.Count, SettingsLanguages.SubtitleFloor.Distinct().Count());
     }
 
     [Fact]
     public void NoneLeadsThenTheFloorSuggestionsAndTheCurrentValueEachOnce()
     {
-        var options = SettingsLanguages.SubtitleOptions("eng", ["ja", "x-klingon", "Off", "pt-BR", "pt_BR", "und", " "]);
+        var options = SettingsLanguages.SubtitleOptions("eng", ["ja", "x-klingon", "Off", "de-AT", "de_AT", "pt_BR", "und", " "]);
         Assert.Equal(new SettingsChoice("", "None"), options[0]);
         var ids = options.Select(option => option.Id).ToList();
         // A suggestion already in the floor is not repeated; one that is a new language or region is added once.
         Assert.Single(ids, id => id == "ja");
-        Assert.Single(ids, id => id.Equals("pt-BR", StringComparison.OrdinalIgnoreCase) || id == "pt_BR");
+        Assert.Single(ids, id => id is "de-AT" or "de_AT");
+        Assert.Single(ids, id => id is "pt-BR" or "pt_BR");
         Assert.DoesNotContain("x-klingon", ids);
         Assert.DoesNotContain("Off", ids);
         Assert.DoesNotContain("und", ids);
@@ -68,6 +69,10 @@ public class SettingsLanguagesTests
         Assert.Equal("English", SettingsLanguages.SubtitleLabel("eng"));
         Assert.Equal("Japanese", SettingsLanguages.SubtitleLabel("ja"));
         Assert.Equal("Portuguese (Brazil)", SettingsLanguages.SubtitleLabel("pt-BR"));
+        Assert.Equal("Chinese (Simplified)", SettingsLanguages.SubtitleLabel("zh-Hans"));
+        Assert.Equal("Chinese (Traditional)", SettingsLanguages.SubtitleLabel("zh-Hant"));
+        Assert.Equal("Spanish (Latin America)", SettingsLanguages.SubtitleLabel("es-419"));
+        Assert.Equal("English (United Kingdom)", SettingsLanguages.SubtitleLabel("en-GB"));
         var labels = SettingsLanguages.SubtitleOptions(null, null).Skip(1).Select(option => option.Label).ToList();
         Assert.All(labels, label => Assert.False(string.IsNullOrWhiteSpace(label)));
         Assert.Equal(labels.Count, labels.Distinct().Count());

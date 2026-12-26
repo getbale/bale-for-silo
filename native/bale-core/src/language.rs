@@ -22,6 +22,27 @@ pub fn subtitle_language_key(value: Option<&str>) -> Option<String> {
     )
 }
 
+/// Whether two tags name the same regional or written variant of a language, whatever their spelling: `pt-BR`, `pt_br` and
+/// `por-BR`. A Chinese region counts as the script it writes, since the settings offer `zh-Hans` and `zh-Hant` while files
+/// often say `zh-CN` or `zh-TW` (SubtitleLanguage.kt `isSameLanguageVariant`).
+pub fn is_same_language_variant(first: Option<&str>, second: Option<&str>) -> bool {
+    let variant = language_variant_key(first);
+    variant.is_some() && variant == language_variant_key(second)
+}
+
+fn language_variant_key(value: Option<&str>) -> Option<String> {
+    let primary = subtitle_language_key(value)?;
+    let tag = lower(non_empty(value)?).replace('_', "-");
+    let subtags = tag.split_once('-').map_or("", |(_, subtags)| subtags);
+    let script = subtags.split('-').find_map(|subtag| match subtag {
+        "hans" | "cn" | "sg" => Some("hans"),
+        "hant" | "tw" | "hk" | "mo" => Some("hant"),
+        _ => None,
+    });
+    let subtags = script.filter(|_| primary == "zh").unwrap_or(subtags);
+    Some(format!("{primary}-{subtags}"))
+}
+
 /// A track language as the labels show it ("English", "Portuguese"), without its region; `None` for a missing or
 /// undetermined one.
 pub fn display_name(value: Option<&str>) -> Option<String> {
@@ -369,6 +390,43 @@ mod tests {
             assert_eq!(display(undetermined), None, "{undetermined}");
         }
         assert_eq!(display_name(None), None);
+    }
+
+    #[test]
+    fn a_variant_is_the_same_in_every_spelling() {
+        let same = |a: &str, b: &str| {
+            assert_eq!(
+                is_same_language_variant(Some(a), Some(b)),
+                is_same_language_variant(Some(b), Some(a))
+            );
+            is_same_language_variant(Some(a), Some(b))
+        };
+        for (a, b) in [
+            ("pt-BR", " pt_br "),
+            ("pt-BR", "por-BR"),
+            ("en", "eng"),
+            ("zh-Hans", "zh-CN"),
+            ("zh-Hans", "chi-SG"),
+            ("zh-Hant", "zh-TW"),
+            ("zh-Hant", "zh_Hant_HK"),
+            ("zh-MO", "zh-TW"),
+            ("es-419", "spa-419"),
+        ] {
+            assert!(same(a, b), "{a} {b}");
+        }
+        for (a, b) in [
+            ("pt", "pt-BR"),
+            ("pt-PT", "pt-BR"),
+            ("zh", "zh-Hans"),
+            ("zh-CN", "zh-TW"),
+            // Only Chinese is written by region.
+            ("en-SG", "en-CN"),
+            ("und", "und"),
+            ("", ""),
+        ] {
+            assert!(!same(a, b), "{a} {b}");
+        }
+        assert!(!is_same_language_variant(None, None));
     }
 
     #[test]

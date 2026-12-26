@@ -38,7 +38,7 @@ public class RustPortDetailLabelsDifferentialTests
     private static readonly string?[] Languages =
     [
         null, "", " ", "und", "UND", "und-US", "iv", "en", "eng", "ENG", " en-US ", "en_GB", "EN -x", "fr", "fre", "fra-CA", "es", "spa", "es-419", "es_419",
-        "zh-Hans", "zh-Hant", "chi", "zho", "ces", "cze", "cs", "gre", "ell", "pt-BR", "por", "nob", "nb", "no", "qaa", "zz", "xx-yy", "a", "-x",
+        "zh-Hans", "zh-Hant", "zh-CN", "chi-TW", "zh_Hant_HK", "pt-PT", "chi", "zho", "ces", "cze", "cs", "gre", "ell", "pt-BR", "por", "nob", "nb", "no", "qaa", "zz", "xx-yy", "a", "-x",
         "English", "french", "BRAZILIAN portuguese", "portuguese-BR", "portuguese", "ñandú x", "日本語", "ɐbcd", "ſomething", "ǆabc", "😀😀", "😀", "\uffffabc", "e\u0301abc",
         "mis", "mul", "zxx", "fil", "\u212aor", "İng",
     ];
@@ -94,7 +94,7 @@ public class RustPortDetailLabelsDifferentialTests
         var usual = random.Next(2) == 0;
         return new()
         {
-            Language = usual ? Pick(random, ["en", "eng", "es-419", "es", "fr"]) : Pick(random, Languages),
+            Language = usual ? Pick(random, ["en", "eng", "es-419", "es", "fr", "es-ES"]) : Pick(random, Languages),
             Title = usual ? Pick(random, [null, "SDH", "Latin American", "Spanish (LATIN American)"]) : Pick(random, SubtitleTitles),
             EmbeddedTitle = random.Next(3) == 0 ? Pick(random, SubtitleTitles) : null,
             Codec = usual ? Pick(random, ["srt", "subrip", "pgs"]) : Pick(random, SubtitleCodecs),

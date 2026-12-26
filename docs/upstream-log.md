@@ -249,22 +249,16 @@ Deferred for now: playback comes first (2026-11-10). Grouped by area, newest rev
   `Section.library_id` (server `9756c9cdd`, 2026-12-03) the target is at least `e3047ba46`. For the multi-episode
   rows (server `ff0effd07`, 2026-12-06) it is at least `ff0effd07`: `episode_number_end` and `spanned_episodes`
   (`SpannedEpisode`) on the season and item episode lists.
-- **Skip pills timed (2026-11-27):** Skip Recap and Skip Credits become timed one-press pills on the intro
+- ~~**Skip pills timed (2026-11-27):**~~ Done 2026-12-26 (`skip_markers.rs`): Skip Recap and Skip Credits become timed one-press pills on the intro
   pill's `ask` rules, whatever the intro mode: focus on appear, A on the pill or at the root skips, Back
   dismisses only the timed pill, a run-out timer hides it undecided; they wait behind the intro pill and Up
   Next and start a full timer when first shown. Every skip pill (Skip Intro, Watch Intro, recap, credits)
   shows 10 s instead of 5. An `ask` pill whose timer ran out comes back untimed while the controls are up
   (no fill, no focus, root A and Back leave it alone, hidden in a scrub). An automatic skip or Skip Credits
-  opening Up Next resolves the range (Apple `69925d9f`, Roku `9b1bccc`). Bale's `IntroSkipPrompt` is 5 s with
-  no returned pill, and `PlaybackSkipMarkers` / `PlayerPage.SkipMarkers.cs` keep the recap/credits pill
-  untimed and unfocused. Android TV's port merged 2026-11-30 (`bf1c795d7`, `IntroAutoSkipController`; Up from
-  the scrubber reaches the returned pill, a timed-out pill drops when playback moves to another range): build from it
-  and Apple's test table; the server's amended intro-skip spec is still on a branch.
-- **Buffering prompt 10 s (2026-11-27):** `PROMPT_SECONDS` goes from 15 to 10 for the "Playback keeps
-  buffering" prompt and the "Restore quality" undo pill (Apple `058a8eb7`). Change
-  `BufferingQualityController.PromptSeconds`, Rust `buffering.rs` `PROMPT_SECONDS` and the vendored vectors
-  fixture together, and redo the tests with 15 s arithmetic. The new vectors aren't on silo-server main yet
-  (Apple's fixture names server `eeb9283b`); vendor them from the server once merged.
+  opening Up Next resolves the range (Apple `69925d9f`, Roku `9b1bccc`, Android TV `bf1c795d7`).
+- ~~**Buffering prompt 10 s (2026-11-27):**~~ Done 2026-12-26, with Apple's copy of the test vectors: `PROMPT_SECONDS` goes from 15 to 10 for the "Playback keeps
+  buffering" prompt and the "Restore quality" undo pill (Apple `058a8eb7`). The
+  server's own vectors (`eeb9283b`) are still on a branch, and Android TV, Roku and the web still use 15.
 - **Later, from the 2026-11-27 review:** Up Next's "Play Next Up" / "Exit Playback" labels once Android TV's
   catalog sync brings them (Apple `4d661fe1`, Roku `c4f2ddb`); the player Sleep Timer and its expiry rules
   (Apple `8b41df2e`); the centred tvOS error card and smaller buffering card (Apple `3839762f`, `058a8eb7`;
@@ -406,22 +400,20 @@ Deferred for now: playback comes first (2026-11-10). Grouped by area, newest rev
   title page (half stars on the 1–10 scale, `PUT`/`DELETE /api/v2/ratings/{item_id}`). Bale has no rating action; the
   held line's condition (Android TV has it) is met. Spec first.
 
-- **Regional languages (2026-12-25; Android `2d86ddd4d`):** the audio and subtitle language lists offer regional and
+- ~~**Regional languages (2026-12-25; Android `2d86ddd4d`):**~~ Done 2026-12-26: the audio and subtitle language lists offer regional and
   script variants (pt-BR, zh-Hans), and automatic subtitles and a series' remembered subtitle prefer the exact variant
-  within the same track class (Chinese regions count as their script). Bale's `SettingsLanguages.cs` leaves regional
-  tags out, citing the old Android lists.
+  within the same track class (Chinese regions count as their script), also when a pick moves to another version
+  (`language.rs`, `formatting/auto_subtitle.rs`).
 
 - **Play key on cards (2026-12-25; Android `ee90a3e0c`):** Play or Play/Pause on a focused movie, episode or audiobook
   card starts it where it was left off; series, box sets and collections ignore it; grids leave the position to the
   player and key repeats don't count. Bale's shell maps no Play key (`ShellPage.RustKeys.cs`); first check how the
   Xbox media remote's Play arrives outside the player.
 
-- **Player end notice by reason (2026-12-26; Apple `3e502b4c`, server `67ad8a0a5`):** tvOS now reads the optional
+- ~~**Player end notice by reason (2026-12-26; Apple `3e502b4c`, server `67ad8a0a5`):**~~ Done 2026-12-26: Bale, as tvOS, reads the optional
   `reason` of a 410 `playback_session_ended`: `admin` keeps the administrator notice, `no_progress` says the play made no
   progress, and no reason or an unknown one says only that the session ended ("This playback session ended. Start
-  playing again."). Bale's `PlaybackServerEnd.FromType` reads only the type and shows "An administrator ended this
-  playback session." for every end (`PlaybackServerEnd.cs`). Needs `Problem.reason`, i.e. the `SILO_REF` bump (or reading
-  the field in Rust's problem parser). Meets the held no-progress line's condition.
+  playing again."). `SILO_REF` is server `189807ced` since then.
 
 - **Silo Direct for video (2026-12-22):** Android, Android TV, iOS, tvOS and macOS now carry video over Silo Direct
   and choose it automatically (Android `a7e821b7a`, `d3962e4fc`; Apple `0a957d4c`, `f3337d0d`; server `73a6b7d9a`):
