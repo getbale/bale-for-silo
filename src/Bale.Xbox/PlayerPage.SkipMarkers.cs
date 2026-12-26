@@ -13,20 +13,20 @@ using Windows.UI.Xaml.Media;
 namespace Bale.Xbox;
 
 /// <summary>
-/// Skip Intro and Skip Credits (silo-android TvPlayerViewModel.kt, TvPlayerScreen.kt, TvIntroAutoSkipBanner.kt; the
-/// credits setting from silo-apple PlayerViewModel.swift). Core's <see cref="PlaybackSkipMarkers"/> decides from the
+/// Skip Intro, Skip Recap and Skip Credits (silo-android TvPlayerViewModel.kt, TvPlayerScreen.kt,
+/// TvIntroAutoSkipBanner.kt). Core's <see cref="PlaybackSkipMarkers"/> decides from the
 /// playing file's markers, <c>playback.intro_skip_mode</c> and <c>playback.auto_skip_credits</c>; this page feeds it the
 /// playhead and playback state every tick, seeks through the skip queue (the same path as the triggers and the
 /// scrubber), and draws the one pill in the bottom-end slot:
 /// <list type="bullet">
-/// <item>The intro pill takes focus as it appears, unless a scrub preview or a held trigger owns the input
+/// <item>A pill shows for 10 s and takes focus as it appears, unless a scrub preview or a held trigger owns the input
 /// (mayTakeFocus). With the controls hidden, A / Enter press it wherever focus is (the root key handler) and Back
 /// dismisses it; with them up, it is a button reached by Up from the bar, and Down goes back to the bar.</item>
-/// <item>The recap and credits pill shows while its range plays, never takes focus, and takes A / Enter the same way
-/// with the controls hidden; Back passes it by.</item>
+/// <item>An offer whose time ran out is back while the controls are up, as a plain button: it takes neither focus nor
+/// Back.</item>
 /// <item>A pill that hides with focus hands it to the bar with the controls up, else to the page.</item>
-/// <item>Options, Up Next and the error screen cover it (TvPlayerOverlays: !hudOpen &amp;&amp; !showNextUp);
-/// its timer keeps running underneath.</item>
+/// <item>Options, Up Next and the error screen cover it (TvPlayerOverlays: !hudOpen &amp;&amp; !showNextUp). Its timer
+/// keeps running underneath, except that Up Next holds the one for recap and credits.</item>
 /// </list>
 /// </summary>
 public sealed partial class PlayerPage
@@ -37,11 +37,11 @@ public sealed partial class PlayerPage
     private string? _markersFile;
     // A property, not a field: only the debug readout reads it, and a release build would flag an unread field (CS0414).
     private string MarkersSource { get; set; } = "none";
-    private (SkipPillKind Kind, int Run)? _skipPillShown;
+    private (SkipPillKind Kind, int Run, bool Timed)? _skipPillShown;
     private bool SkipPillVisible { get; set; }
     private bool SkipPillHasFocus() => _overlayFocus == OverlayFocus.Skip;
 
-    /// <summary>A new attempt: every intro and credits decision starts over, and the markers are read again.</summary>
+    /// <summary>A new attempt: every skip decision starts over, and the markers are read again.</summary>
     private void ResetSkipMarkers()
     {
         _skipMarkers.Reset();
@@ -112,7 +112,7 @@ public sealed partial class PlayerPage
         var presented = attempt.Media is { Opened: true, Started: true, FailureQueued: false, Player: not null }
             && !ErrorVisible;
         var state = presented ? attempt.Media!.Player!.PlaybackSession.PlaybackState : MediaPlaybackState.None;
-        // The viewer's pause (or the end) freezes the intro timer at once; a seek, a reload or a rebuffer only after its
+        // The viewer's pause (or the end) freezes the pill's timer at once; a seek, a reload or a rebuffer only after its
         // grace window, and none of them starts an offer.
         var activity = _bufferingEnded || state == MediaPlaybackState.Paused ? PromptActivity.Paused
             : state == MediaPlaybackState.Playing && !_seeking && !_skipProcessing ? PromptActivity.Playing
@@ -129,6 +129,8 @@ public sealed partial class PlayerPage
             Activity = activity,
             Presented = presented,
             Loading = _state == "loading",
+            Covered = UpNextVisible,
+            ControlsUp = _controls.Visible && !OptionsOpen && !UpNextVisible && !_scrub.Active,
             NowMs = Environment.TickCount64,
         };
     }
@@ -181,13 +183,13 @@ public sealed partial class PlayerPage
             HideSkipPill();
             return;
         }
-        var appeared = _skipPillShown != (pill.Kind, pill.Run);
-        _skipPillShown = (pill.Kind, pill.Run);
+        var appeared = _skipPillShown != (pill.Kind, pill.Run, pill.Timed);
+        _skipPillShown = (pill.Kind, pill.Run, pill.Timed);
         SkipPillVisible = true;
         SampleSkipFill();
         if (!appeared) return;
-        // TvIntroAutoSkipBanner.kt: the intro pill takes focus as it appears, unless a scrub or a held trigger owns the
-        // input (mayTakeFocus). The marker pill never takes focus, nor keeps focus the intro pill had in this slot.
+        // TvIntroAutoSkipBanner.kt: a timed pill takes focus as it appears, unless a scrub or a held trigger owns the
+        // input (mayTakeFocus). One whose timer ran out keeps none.
         if (pill.TakesFocus && !_scrub.Active && !_holdScan.Held)
             FocusOverlay(OverlayFocus.Skip);
         else if (!pill.TakesFocus && SkipPillHasFocus()) RefocusAfterSkipPill();
@@ -224,15 +226,15 @@ public sealed partial class PlayerPage
     private void UpdateSkipPillLift() => UpdateRustOverlay();
 
     /// <summary>
-    /// The pill's action: the intro offer seeks to its end, the undo back to its start, the marker pill to its occurrence's
-    /// end. True when a pill took the press.
+    /// The pill's action: an offer seeks to its range's end, the undo back to the intro's start. True when a pill took the
+    /// press.
     /// </summary>
     private bool SelectSkipPill()
     {
         try
         {
             if (!SkipPillVisible || !_active || _leaving || _attempt is not { } attempt
-                || _skipMarkers.Select(SkipFacts(attempt)) is not { } skip) return false;
+                || _skipMarkers.Select(_skipTarget ?? SourcePosition(attempt)) is not { } skip) return false;
             SkipTo(attempt, skip);
             // The pill hides with the press; focus it had goes to the bar (controls up) or the page.
             HideSkipPill();
@@ -246,13 +248,13 @@ public sealed partial class PlayerPage
     }
 
     /// <summary>
-    /// Back on a visible intro pill: hidden, the intro resolved, playback where it is; the press is consumed and a second
-    /// Back behaves normally. The marker pill takes no Back.
+    /// Back on a visible timed pill: hidden, its range decided, playback where it is; the press is consumed and a second
+    /// Back behaves normally. A pill whose timer ran out takes no Back.
     /// </summary>
     private bool BackDismissesSkipPill()
     {
-        if (!SkipPillVisible || !_skipMarkers.Back()) return false;
-        Log.Info("player: skip intro dismissed");
+        if (!SkipPillVisible || _skipMarkers.Pill is not { } pill || !_skipMarkers.Back()) return false;
+        Log.Info($"player: {pill.Kind} dismissed");
         HideSkipPill();
         return true;
     }
@@ -293,7 +295,7 @@ public sealed partial class PlayerPage
             return string.Create(CultureInfo.InvariantCulture,
                 $"source={MarkersSource} intro={_markers.Count(MarkerKind.Intro)} recap={_markers.Count(MarkerKind.Recap)} credits={_markers.Count(MarkerKind.Credits)}"
                 + $" mode={IntroSkipModes.Wire(settings?.IntroSkip.Value ?? IntroSkipModes.Default)} auto_credits={(settings?.AutoSkipCredits.Value == true ? "on" : "off")}"
-                + $" pill={(_skipMarkers.Pill is { } pill ? pill.Kind.ToString() + (SkipPillVisible ? string.Empty : " (covered)") : "none")}"
+                + $" pill={(_skipMarkers.Pill is { } pill ? pill.Kind + (pill.Timed ? string.Empty : " (untimed)") + (SkipPillVisible ? string.Empty : " (covered)") : "none")}"
                 + $" focused={(SkipPillHasFocus() ? "yes" : "no")}");
         }
     }

@@ -102,8 +102,12 @@ public class SkipMarkersWiringTests
         // Options, Up Next and the error screen take the pill down (a new pill when it returns).
         InOrder(Section(code, "private void ShowSkipPill()", "private void HideSkipPill()"),
             "OptionsOpen || UpNextVisible || ErrorVisible", "HideSkipPill();",
-            "var appeared = _skipPillShown != (pill.Kind, pill.Run);",
-            "if (pill.TakesFocus && !_scrub.Active && !_holdScan.Held)");
+            "var appeared = _skipPillShown != (pill.Kind, pill.Run, pill.Timed);",
+            "if (pill.TakesFocus && !_scrub.Active && !_holdScan.Held)",
+            "else if (!pill.TakesFocus && SkipPillHasFocus()) RefocusAfterSkipPill();");
+        // Up Next holds the recap and credits timer, and a timed-out offer is back only with the controls themselves.
+        InOrder(Section(code, "private SkipMarkerFacts SkipFacts(", "private void SkipTo("), "Covered = UpNextVisible,",
+            "ControlsUp = _controls.Visible && !OptionsOpen && !UpNextVisible && !_scrub.Active,");
         InOrder(Section(code, "private void RefocusAfterSkipPill()", "private void UpdateSkipPillLift()"),
             "if (_controls.Visible) FocusControl(\"bar\");", "else if (!FocusBufferingPill()) Focus(FocusState.Programmatic);");
 
@@ -156,11 +160,11 @@ public class SkipMarkersWiringTests
     public void TheControllerReachesThePillAsTheOfficialRootHandlerDoes()
     {
         var controls = Read("PlayerPage.Controls.cs.txt");
-        // With the controls hidden, the timed intro pill gets A / Enter before the reveal.
+        // With the controls hidden, a timed pill gets A / Enter before the reveal.
         InOrder(Section(controls, "case PlaybackKeyAction.Select:", "case PlaybackKeyAction.RevealControls:"),
             "if (!_holdScan.Held && _skipMarkers.Pill is { TakesFocus: true } && SelectSkipPill()) break;",
             "goto case PlaybackKeyAction.RevealControls;");
-        // Back: a scrub preview first, then the intro pill, then the buffering pill, then the controls.
+        // Back: a scrub preview first, then a timed skip pill, then the buffering pill, then the controls.
         InOrder(Section(controls, "private bool BackClosesControls()", "private bool _subtitlesCovered"),
             "if (_controls.Visible && _scrub.Active)", "if (BackDismissesSkipPill()) return true;",
             "if (BackClosesBufferingPill()) return true;", "HideControls();");

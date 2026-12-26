@@ -74,6 +74,8 @@ internal static unsafe class BaleCoreSkipMarkers
     public const uint FlagAutoSkipCredits = 1u << 0;
     public const uint FlagPresented = 1u << 1;
     public const uint FlagLoading = 1u << 2;
+    public const uint FlagCovered = 1u << 3;
+    public const uint FlagControlsUp = 1u << 4;
 
     [DllImport(Library, ExactSpelling = true)]
     public static extern MarkerTimelineHandle bale_core_marker_timeline_create(
@@ -153,6 +155,7 @@ internal static unsafe class BaleCoreSkipMarkers
         byte hasKey,
         byte mode,
         byte activity,
+        byte controlsUp,
         long nowMs,
         out IntroPromptTickResult output);
 
@@ -188,11 +191,7 @@ internal static unsafe class BaleCoreSkipMarkers
     [DllImport(Library, ExactSpelling = true)]
     public static extern void bale_core_skip_markers_select(
         SkipMarkersHandle handle,
-        MarkerTimelineHandle timeline,
         double position,
-        char* fileKeyPtr,
-        nuint fileKeyLen,
-        byte hasFileKey,
         out SkipMarkersTickResult output);
 
     [DllImport(Library, ExactSpelling = true)]

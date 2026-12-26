@@ -3,7 +3,7 @@ using Bale.Core.Settings;
 
 namespace Bale.Core.Playback;
 
-/// <summary>How playback moves, as far as the intro pill's timer is concerned.</summary>
+/// <summary>How playback moves, as far as a skip pill's timer is concerned.</summary>
 public enum PromptActivity
 {
     /// <summary>The first frame is up and the clock runs.</summary>
@@ -17,13 +17,15 @@ public enum PromptActivity
     Paused,
 }
 
-/// <summary>Which intro pill shows.</summary>
+/// <summary>Which pill a prompt shows.</summary>
 public enum IntroPromptKind
 {
     /// <summary><c>ask</c>: "Skip Intro". Select seeks to the intro's end.</summary>
     Skip,
     /// <summary><c>always</c>: the intro was already skipped. "Watch Intro" seeks back to its start.</summary>
     Undo,
+    /// <summary>The offer after its timer ran out: back while the controls are up, untimed; it never takes focus or Back.</summary>
+    Returned,
 }
 
 /// <summary>The intro pill on screen.</summary>
@@ -33,7 +35,7 @@ public enum IntroPromptKind
 public sealed record IntroPromptPill(IntroPromptKind Kind, int Run, long RemainingMs, bool Running, long TotalMs)
 {
     /// <summary>The fill: 0 when the timer starts, 1 exactly as it runs out (NoticeCountdownFill.kt).</summary>
-    public double Progress => TotalMs <= 0 ? 1 : Math.Clamp(1 - RemainingMs / (double)TotalMs, 0, 1);
+    public double Progress => Kind == IntroPromptKind.Returned ? 0 : TotalMs <= 0 ? 1 : Math.Clamp(1 - RemainingMs / (double)TotalMs, 0, 1);
 }
 
 /// <summary>
@@ -50,8 +52,8 @@ public sealed record IntroPromptPill(IntroPromptKind Kind, int Run, long Remaini
 /// </summary>
 public sealed class IntroSkipPrompt(long promptMs = IntroSkipPrompt.PromptMs, long pauseGraceMs = IntroSkipPrompt.PauseGraceMs)
 {
-    /// <summary>The spec's <c>INTRO_PROMPT_SECONDS</c> (IntroAutoSkipController.DEFAULT_COUNTDOWN_SECONDS).</summary>
-    public const long PromptMs = 5_000;
+    /// <summary>How long a timed skip pill stays (IntroAutoSkipController.DEFAULT_COUNTDOWN_SECONDS).</summary>
+    public const long PromptMs = 10_000;
 
     /// <summary>The spec's <c>PLAYBACK_PAUSE_GRACE_MS</c> (TvPlayerViewModel.kt): a shorter stall is a rebuffer.</summary>
     public const long PauseGraceMs = 1_500;
@@ -67,7 +69,9 @@ public sealed class IntroSkipPrompt(long promptMs = IntroSkipPrompt.PromptMs, lo
     /// <param name="position">The playhead in source seconds (a seek in flight: its target).</param>
     /// <param name="intro">The intro occurrence for the playhead (<see cref="MarkerTimeline.OccurrenceAt"/>), or null.</param>
     /// <param name="keyPrefix">Names the playback the intros belong to (attempt and file); null disables the pill.</param>
-    public unsafe double? Update(double position, MarkerRange? intro, string? keyPrefix, IntroSkipMode mode, PromptActivity activity, long nowMs)
+    /// <param name="controlsUp">The player's controls show, so an offer whose timer ran out returns untimed.</param>
+    public unsafe double? Update(double position, MarkerRange? intro, string? keyPrefix, IntroSkipMode mode, PromptActivity activity, long nowMs,
+        bool controlsUp = false)
     {
         fixed (char* keyPtr = keyPrefix)
         {
@@ -82,6 +86,7 @@ public sealed class IntroSkipPrompt(long promptMs = IntroSkipPrompt.PromptMs, lo
                 keyPrefix is not null ? (byte)1 : (byte)0,
                 (byte)mode,
                 (byte)activity,
+                controlsUp ? (byte)1 : (byte)0,
                 nowMs,
                 out var result);
             Pill = result.HasPill != 0

@@ -74,12 +74,14 @@ internal sealed class ReferenceMarkerTimeline
     }
 }
 
+/// <summary>One occurrence in one file; the kind belongs to it, so a recap and credits with the same bounds are decided separately.</summary>
+internal readonly record struct ReferenceOccurrence(string Prefix, MarkerKind Kind, MarkerRange Range);
+
 internal sealed class ReferenceIntroSkipPrompt(long promptMs = IntroSkipPrompt.PromptMs, long pauseGraceMs = IntroSkipPrompt.PauseGraceMs)
 {
-    private readonly HashSet<string> _resolved = new(StringComparer.Ordinal);
-    private string? _expiredKey;
-    private string? _activeKey;
-    private MarkerRange _activeRange;
+    private readonly HashSet<ReferenceOccurrence> _resolved = [];
+    private ReferenceOccurrence? _expired;
+    private ReferenceOccurrence? _active;
     private IntroPromptKind _activeKind;
     private IntroSkipMode? _lastMode;
     private long _remainingMs;
@@ -89,86 +91,97 @@ internal sealed class ReferenceIntroSkipPrompt(long promptMs = IntroSkipPrompt.P
 
     public IntroPromptPill? Pill { get; private set; }
 
-    public double? Update(double position, MarkerRange? intro, string? keyPrefix, IntroSkipMode mode, PromptActivity activity, long nowMs)
+    /// <summary>Where the pill's action goes; null when no pill shows.</summary>
+    public double? Target => Pill is null ? null
+        : _active is { } active ? _activeKind == IntroPromptKind.Undo ? active.Range.Start : active.Range.End
+        : _expired?.Range.End;
+
+    public double? Update(double position, MarkerRange? range, string? keyPrefix, IntroSkipMode mode, PromptActivity activity, long nowMs,
+        bool controlsUp = false, MarkerKind kind = MarkerKind.Intro, bool skipsByItself = false)
     {
         var (active, until) = Settle(activity, nowMs);
-        var key = keyPrefix is not null && intro is { } range ? $"{keyPrefix}@{range.Start:R}-{range.End:R}" : null;
-
         if (mode != _lastMode)
         {
             _lastMode = mode;
-            _expiredKey = null;
-            ClearPrompt();
+            Clear();
         }
 
-        if (_activeKey is not null && _activeKind == IntroPromptKind.Undo && key == _activeKey)
+        if (keyPrefix is null || range is not { } inside)
         {
-            Gate(active, until, nowMs);
+            Clear();
+            return null;
+        }
+        var here = new ReferenceOccurrence(keyPrefix, kind, inside);
+
+        // The undo stays with the intro it skipped, wherever the playhead is.
+        if (_activeKind == IntroPromptKind.Undo && _active == here)
+        {
+            Gate(active, until, controlsUp, nowMs);
             return null;
         }
 
-        if (key is null || intro is not { } inside || !double.IsFinite(position) || !inside.Contains(position))
-        {
-            _expiredKey = null;
-            ClearPrompt();
-            return null;
-        }
+        if (!double.IsFinite(position) || !inside.Contains(position)
+            || _active is { } offered && offered != here || _expired is { } timedOut && timedOut != here)
+            Clear();
+        if (!double.IsFinite(position) || !inside.Contains(position)) return null;
 
-        if (_activeKey is not null && _activeKey != key)
-        {
-            _expiredKey = null;
-            ClearPrompt();
-        }
-
-        if (mode == IntroSkipMode.Never || _resolved.Contains(key) || key == _expiredKey)
+        if (mode == IntroSkipMode.Never || _resolved.Contains(here))
         {
             ClearPrompt();
             return null;
         }
 
-        if (_activeKey is null)
+        if (skipsByItself)
         {
             if (activity != PromptActivity.Playing) return null;
-            _activeKey = key;
-            _activeRange = inside;
-            _activeKind = mode == IntroSkipMode.Always ? IntroPromptKind.Undo : IntroPromptKind.Skip;
-            _remainingMs = promptMs;
-            _runningSince = nowMs;
-            _run++;
-            Publish();
-            return _activeKind == IntroPromptKind.Undo ? inside.End : null;
+            _resolved.Add(here);
+            Clear();
+            return inside.End;
         }
 
-        Gate(active, until, nowMs);
-        return null;
+        if (_expired is not null)
+        {
+            ReturnWithControls(controlsUp);
+            return null;
+        }
+
+        if (_active is not null)
+        {
+            Gate(active, until, controlsUp, nowMs);
+            return null;
+        }
+        if (activity != PromptActivity.Playing) return null;
+        _active = here;
+        _activeKind = mode == IntroSkipMode.Always ? IntroPromptKind.Undo : IntroPromptKind.Skip;
+        _remainingMs = promptMs;
+        _runningSince = nowMs;
+        _run++;
+        Publish();
+        return _activeKind == IntroPromptKind.Undo ? inside.End : null;
     }
 
     public double? Select()
     {
-        if (_activeKey is not { } key) return null;
-        var target = _activeKind == IntroPromptKind.Skip ? _activeRange.End : _activeRange.Start;
-        _resolved.Add(key);
-        _expiredKey = null;
-        ClearPrompt();
+        if (Target is not { } target) return null;
+        _resolved.Add((_active ?? _expired)!.Value);
+        Clear();
         return target;
     }
 
     public bool Dismiss()
     {
-        if (_activeKey is not { } key) return false;
-        _resolved.Add(key);
-        _expiredKey = null;
-        ClearPrompt();
+        if (_active is not { } offered) return false;
+        _resolved.Add(offered);
+        Clear();
         return true;
     }
 
     public void Reset()
     {
         _resolved.Clear();
-        _expiredKey = null;
         _lastMode = null;
         _stallSince = null;
-        ClearPrompt();
+        Clear();
     }
 
     private (bool Active, long Until) Settle(PromptActivity activity, long nowMs)
@@ -188,39 +201,45 @@ internal sealed class ReferenceIntroSkipPrompt(long promptMs = IntroSkipPrompt.P
         }
     }
 
-    private void Gate(bool active, long until, long nowMs)
+    private void Gate(bool active, long until, bool controlsUp, long nowMs)
     {
-        if (_activeKey is null) return;
         if (_runningSince is { } since)
         {
             _remainingMs -= Math.Max(0, until - since);
             _runningSince = active ? nowMs : null;
         }
         else if (active) _runningSince = nowMs;
-        if (_remainingMs <= 0)
+        if (_remainingMs > 0)
         {
-            Expire();
+            Publish();
             return;
         }
-        Publish();
+        var timedOut = _active!.Value;
+        ClearPrompt();
+        if (_activeKind == IntroPromptKind.Undo)
+        {
+            _resolved.Add(timedOut);
+            return;
+        }
+        _expired = timedOut;
+        ReturnWithControls(controlsUp);
     }
 
-    private void Expire()
-    {
-        if (_activeKey is { } key)
-        {
-            if (_activeKind == IntroPromptKind.Undo) _resolved.Add(key);
-            else _expiredKey = key;
-        }
-        ClearPrompt();
-    }
+    private void ReturnWithControls(bool controlsUp) =>
+        Pill = controlsUp ? new IntroPromptPill(IntroPromptKind.Returned, _run, 0, false, promptMs) : null;
 
     private void Publish() =>
         Pill = new IntroPromptPill(_activeKind, _run, Math.Max(0, _remainingMs), _runningSince is not null, promptMs);
 
+    private void Clear()
+    {
+        _expired = null;
+        ClearPrompt();
+    }
+
     private void ClearPrompt()
     {
-        _activeKey = null;
+        _active = null;
         _runningSince = null;
         _remainingMs = 0;
         Pill = null;
@@ -233,73 +252,69 @@ internal sealed class ReferencePlaybackSkipMarkers(long promptMs = IntroSkipProm
         duration is > 0 and var end && double.IsFinite(end) && !double.IsNaN(target) && target >= end - PlaybackSkipMarkers.EndSlackSeconds;
 
     private readonly ReferenceIntroSkipPrompt _intro = new(promptMs, pauseGraceMs);
-    private readonly HashSet<string> _creditsSkipped = new(StringComparer.Ordinal);
+    private readonly ReferenceIntroSkipPrompt _segment = new(promptMs, pauseGraceMs);
 
     public SkipPill? Pill { get; private set; }
 
-    public SkipMarkerSeek? Update(ReferenceMarkerTimeline? markers, double position, string? fileKey, IntroSkipMode mode,
-        bool autoSkipCredits, PromptActivity activity, bool presented, bool loading, long nowMs)
+    public SkipMarkerSeek? Update(ReferenceMarkerTimeline? markers, SkipMarkerFacts facts)
     {
         var timeline = markers ?? ReferenceMarkerTimeline.Empty;
-        var introActivity = presented ? activity : PromptActivity.Stalled;
-        var skip = _intro.Update(position, timeline.OccurrenceAt(MarkerKind.Intro, position), fileKey,
-            mode, introActivity, nowMs);
-        if (_intro.Pill is { } intro)
-        {
-            Pill = IntroPill(intro);
-            return skip is { } introEnd ? new SkipMarkerSeek(introEnd, SkipPillKind.SkipIntro, true) : null;
-        }
-        var eligible = presented && !loading && fileKey is not null;
-        if (eligible && autoSkipCredits && activity == PromptActivity.Playing
-            && timeline.Active(MarkerKind.Credits, position) is { } credits && _creditsSkipped.Add(CreditsKey(fileKey!, credits)))
-        {
-            Pill = null;
-            return new SkipMarkerSeek(credits.End, SkipPillKind.SkipCredits, true);
-        }
-        Pill = eligible && Target(timeline, position) is { } target ? MarkerPill(target.Kind) : null;
-        return null;
+        var (position, file, now) = (facts.Position, facts.FileKey, facts.NowMs);
+        var activity = facts.Presented ? facts.Activity : PromptActivity.Stalled;
+        var introSkip = _intro.Update(position, timeline.OccurrenceAt(MarkerKind.Intro, position), file, facts.Mode, activity, now,
+            facts.ControlsUp);
+
+        var recap = timeline.Active(MarkerKind.Recap, position);
+        var kind = recap is null ? MarkerKind.Credits : MarkerKind.Recap;
+        var waits = facts.Covered || _intro.Pill is not null;
+        var segmentSkip = _segment.Update(position, recap ?? timeline.Active(MarkerKind.Credits, position), file, IntroSkipMode.Ask,
+            waits ? PromptActivity.Paused : facts.Loading ? PromptActivity.Stalled : activity, now, facts.ControlsUp, kind,
+            skipsByItself: kind == MarkerKind.Credits && facts.AutoSkipCredits);
+
+        Pill = _intro.Pill is { } intro ? IntroPill(intro)
+            : _segment.Pill is { } segment && facts is { Presented: true, Loading: false } ? SegmentPill(kind, segment)
+            : null;
+        return introSkip is { } introEnd ? new SkipMarkerSeek(introEnd, SkipPillKind.SkipIntro, true)
+            : segmentSkip is { } creditsEnd ? new SkipMarkerSeek(creditsEnd, SkipPillKind.SkipCredits, true)
+            : null;
     }
 
-    public SkipMarkerSeek? Select(ReferenceMarkerTimeline? markers, double position, string? fileKey)
+    public SkipMarkerSeek? Select(double position)
     {
-        var kind = Pill?.Kind;
-        if (_intro.Select() is { } intro)
-        {
-            Pill = null;
-            return new SkipMarkerSeek(intro, kind ?? SkipPillKind.SkipIntro, false);
-        }
-        if (kind is not (SkipPillKind.SkipRecap or SkipPillKind.SkipCredits) || fileKey is not { } file
-            || Target(markers ?? ReferenceMarkerTimeline.Empty, position) is not { } target) return null;
-        if (target.Kind == SkipPillKind.SkipCredits) _creditsSkipped.Add(CreditsKey(file, target.Range));
+        if (Pill is not { } pill) return null;
+        double target;
+        if (_intro.Pill is not null) target = _intro.Select()!.Value;
+        else if (position < _segment.Target) target = _segment.Select()!.Value;
+        else return null;
         Pill = null;
-        return new SkipMarkerSeek(target.Range.End, target.Kind, false);
+        return new SkipMarkerSeek(target, pill.Kind, false);
     }
 
     public bool Back()
     {
-        if (!_intro.Dismiss()) return false;
+        if (Pill is not { Timed: true }) return false;
         Pill = null;
-        return true;
+        return _intro.Pill is not null ? _intro.Dismiss() : _segment.Dismiss();
     }
 
     public void Reset()
     {
         _intro.Reset();
-        _creditsSkipped.Clear();
+        _segment.Reset();
         Pill = null;
     }
 
-    private static (SkipPillKind Kind, MarkerRange Range)? Target(ReferenceMarkerTimeline markers, double position) =>
-        markers.Active(MarkerKind.Recap, position) is { } recap ? (SkipPillKind.SkipRecap, recap)
-        : markers.Active(MarkerKind.Credits, position) is { } credits ? (SkipPillKind.SkipCredits, credits)
-        : null;
-
-    private static string CreditsKey(string file, MarkerRange range) => $"{file}:credits@{range.Start:R}-{range.End:R}";
-
     private static SkipPill IntroPill(IntroPromptPill pill) => pill.Kind == IntroPromptKind.Undo
         ? new SkipPill(SkipPillKind.WatchIntro, PlaybackSkipMarkers.WatchIntroLabel, PlaybackSkipMarkers.IntroSkippedCaption, pill.Progress, true, true, pill.Run)
-        : new SkipPill(SkipPillKind.SkipIntro, PlaybackSkipMarkers.SkipIntroLabel, null, pill.Progress, true, true, pill.Run);
+        : Offer(SkipPillKind.SkipIntro, PlaybackSkipMarkers.SkipIntroLabel, pill);
 
-    private static SkipPill MarkerPill(SkipPillKind kind) =>
-        new(kind, kind == SkipPillKind.SkipRecap ? PlaybackSkipMarkers.SkipRecapLabel : PlaybackSkipMarkers.SkipCreditsLabel, null, 0, false, false, 0);
+    private static SkipPill SegmentPill(MarkerKind kind, IntroPromptPill pill) => kind == MarkerKind.Recap
+        ? Offer(SkipPillKind.SkipRecap, PlaybackSkipMarkers.SkipRecapLabel, pill)
+        : Offer(SkipPillKind.SkipCredits, PlaybackSkipMarkers.SkipCreditsLabel, pill);
+
+    private static SkipPill Offer(SkipPillKind kind, string label, IntroPromptPill pill)
+    {
+        var timed = pill.Kind != IntroPromptKind.Returned;
+        return new SkipPill(kind, label, null, pill.Progress, timed, timed, pill.Run);
+    }
 }

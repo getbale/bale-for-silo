@@ -80,8 +80,8 @@ public sealed partial class PlayerPage
                     break;
                 case PlaybackKeyAction.Select:
                     _handledSelectKeys.Add(key);
-                    // The timed intro pill takes hidden A / Enter (TvPlayerScreen.kt's root handler),
-                    // except during a trigger scan. Up from the controls reaches recap and credits.
+                    // A timed skip pill takes hidden A / Enter (TvPlayerScreen.kt's root handler), except during a
+                    // trigger scan.
                     if (!_holdScan.Held && _skipMarkers.Pill is { TakesFocus: true } && SelectSkipPill()) break;
                     goto case PlaybackKeyAction.RevealControls;
                 case PlaybackKeyAction.RevealControls:
@@ -247,7 +247,7 @@ public sealed partial class PlayerPage
             DismissUpNext();
             return true;
         }
-        // TvPlayerScreen.kt's BackHandler: a scrub preview owns Back first, then the intro pill (dismissed and resolved),
+        // TvPlayerScreen.kt's BackHandler: a scrub preview owns Back first, then a timed skip pill (dismissed and decided),
         // then the buffering pill.
         if (_controls.Visible && _scrub.Active)
         {

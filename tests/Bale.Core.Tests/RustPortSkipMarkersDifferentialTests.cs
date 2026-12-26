@@ -61,6 +61,7 @@ public class RustPortSkipMarkersDifferentialTests
         string?[] keys = [null, "", "file-1", "file-2", "file-\uD800-unpaired"];
         MarkerRange?[] intros = [null, new(30, 90), new(600, 660), new(0, 10), new(30, 90)];
 
+        var kinds = new HashSet<IntroPromptKind>();
         for (var run = 0; run < 150; run++)
         {
             var promptMs = rng.Next(0, 4) switch { 0 => 0L, 1 => 1_000L, 2 => 3_000L, _ => 5_000L };
@@ -68,6 +69,7 @@ public class RustPortSkipMarkersDifferentialTests
             var rust = new IntroSkipPrompt(promptMs, graceMs);
             var reference = new ReferenceIntroSkipPrompt(promptMs, graceMs);
             long now = 0;
+            var (pos, intro, key, mode) = (0.0, intros[0], keys[0], AllModes[0]);
 
             for (var step = 0; step < 120; step++)
             {
@@ -75,14 +77,17 @@ public class RustPortSkipMarkersDifferentialTests
                 var action = rng.Next(100);
                 if (action < 70)
                 {
-                    var pos = NextPosition(rng);
-                    var intro = intros[rng.Next(intros.Length)];
-                    var key = keys[rng.Next(keys.Length)];
-                    var mode = AllModes[rng.Next(AllModes.Length)];
+                    // Mostly where it was: a timer only runs out when playback stays in its range.
+                    if (rng.Next(6) == 0) pos = NextPosition(rng);
+                    if (rng.Next(12) == 0) intro = intros[rng.Next(intros.Length)];
+                    if (rng.Next(12) == 0) key = keys[rng.Next(keys.Length)];
+                    if (rng.Next(12) == 0) mode = AllModes[rng.Next(AllModes.Length)];
                     var activity = AllActivities[rng.Next(AllActivities.Length)];
 
-                    var rSeek = rust.Update(pos, intro, key, mode, activity, now);
-                    var cSeek = reference.Update(pos, intro, key, mode, activity, now);
+                    var controlsUp = rng.Next(2) == 0;
+
+                    var rSeek = rust.Update(pos, intro, key, mode, activity, now, controlsUp);
+                    var cSeek = reference.Update(pos, intro, key, mode, activity, now, controlsUp);
                     Assert.Equal(cSeek, rSeek);
                 }
                 else if (action < 85)
@@ -100,8 +105,10 @@ public class RustPortSkipMarkersDifferentialTests
                 }
 
                 Assert.Equal(reference.Pill, rust.Pill);
+                if (rust.Pill is { } shown) kinds.Add(shown.Kind);
             }
         }
+        Assert.Equal(3, kinds.Count);
     }
 
     [Fact]
@@ -118,19 +125,22 @@ public class RustPortSkipMarkersDifferentialTests
         var rustTimelines = segmentSets.Select(s => MarkerTimeline.Resolve(s)).ToArray();
         var refTimelines = segmentSets.Select(s => ReferenceMarkerTimeline.Resolve(s)).ToArray();
 
+        var pills = new HashSet<(SkipPillKind, bool)>();
         for (var run = 0; run < 150; run++)
         {
             var rust = new PlaybackSkipMarkers(3_000, 1_000);
             var reference = new ReferencePlaybackSkipMarkers(3_000, 1_000);
             long now = 0;
+            var (idx, pos, file, mode, autoCredits) = (0, 0.0, files[0], AllModes[0], false);
 
             for (var step = 0; step < 120; step++)
             {
                 now += rng.Next(0, 2_000);
-                var idx = rng.Next(rustTimelines.Length + 1);
+                // Mostly where it was: a timer only runs out when playback stays in its range.
+                if (rng.Next(12) == 0) idx = rng.Next(rustTimelines.Length + 1);
                 var rustMarkers = idx < rustTimelines.Length ? rustTimelines[idx] : null;
                 var refMarkers = idx < refTimelines.Length ? refTimelines[idx] : null;
-                var pos = rng.Next(10) switch
+                if (rng.Next(6) == 0) pos = rng.Next(10) switch
                 {
                     0 => 10,
                     1 => 35,
@@ -142,9 +152,9 @@ public class RustPortSkipMarkersDifferentialTests
                     7 => double.NaN,
                     _ => rng.NextDouble() * 3400,
                 };
-                var file = files[rng.Next(files.Length)];
-                var mode = AllModes[rng.Next(AllModes.Length)];
-                var autoCredits = rng.Next(2) == 0;
+                if (rng.Next(12) == 0) file = files[rng.Next(files.Length)];
+                if (rng.Next(12) == 0) mode = AllModes[rng.Next(AllModes.Length)];
+                if (rng.Next(12) == 0) autoCredits = rng.Next(2) == 0;
                 var activity = AllActivities[rng.Next(AllActivities.Length)];
                 var presented = rng.Next(5) != 0;
                 var loading = rng.Next(5) == 0;
@@ -158,6 +168,8 @@ public class RustPortSkipMarkersDifferentialTests
                     Activity = activity,
                     Presented = presented,
                     Loading = loading,
+                    Covered = rng.Next(6) == 0,
+                    ControlsUp = rng.Next(2) == 0,
                     NowMs = now,
                 };
 
@@ -165,13 +177,13 @@ public class RustPortSkipMarkersDifferentialTests
                 if (action < 70)
                 {
                     var rSeek = rust.Update(facts);
-                    var cSeek = reference.Update(refMarkers, pos, file, mode, autoCredits, activity, presented, loading, now);
+                    var cSeek = reference.Update(refMarkers, facts);
                     Assert.Equal(cSeek, rSeek);
                 }
                 else if (action < 85)
                 {
-                    var rSeek = rust.Select(facts);
-                    var cSeek = reference.Select(refMarkers, pos, file);
+                    var rSeek = rust.Select(pos);
+                    var cSeek = reference.Select(pos);
                     Assert.Equal(cSeek, rSeek);
                 }
                 else if (action < 95)
@@ -185,8 +197,11 @@ public class RustPortSkipMarkersDifferentialTests
                 }
 
                 Assert.Equal(reference.Pill, rust.Pill);
+                if (rust.Pill is { } shown) pills.Add((shown.Kind, shown.Timed));
             }
         }
+        // Every pill, and each offer without its timer too (Watch Intro never comes back).
+        Assert.Equal(7, pills.Count);
 
         // EndsPlayback differential check
         double[] targets = [double.NaN, double.NegativeInfinity, double.PositiveInfinity, -1, 0, 98.9, 99.0, 99.5, 100.0, 105.0];

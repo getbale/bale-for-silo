@@ -7,7 +7,7 @@ use serde::de::DeserializeOwned;
 
 /// Bumped whenever an export's signature or meaning changes; C# refuses a mismatched library.
 /// Adding a function name to [`dispatch`] is not an ABI change.
-pub const ABI_VERSION: u32 = 3;
+pub const ABI_VERSION: u32 = 4;
 
 /// The result buffer holds the function's JSON result.
 pub const CALL_OK: i32 = 0;

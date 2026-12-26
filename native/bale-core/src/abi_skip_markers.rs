@@ -11,7 +11,8 @@ use crate::abi_meters::{create, destroy, with};
 use crate::catalog::Page;
 use crate::skip_markers::{
     IntroPromptPill, IntroSkipMode, IntroSkipPrompt, MarkerKind, MarkerRange, MarkerTimeline,
-    PlaybackSkipMarkers, PromptActivity, SkipMarkerSeek, SkipPillState, ends_playback,
+    PlaybackSkipMarkers, PromptActivity, PromptFacts, SkipFacts, SkipMarkerSeek, SkipPillState,
+    ends_playback,
 };
 
 static EMPTY_TIMELINE: MarkerTimeline = MarkerTimeline::empty();
@@ -61,6 +62,8 @@ pub struct SkipMarkersTickResult {
 const FLAG_AUTO_SKIP_CREDITS: u32 = 1 << 0;
 const FLAG_PRESENTED: u32 = 1 << 1;
 const FLAG_LOADING: u32 = 1 << 2;
+const FLAG_COVERED: u32 = 1 << 3;
+const FLAG_CONTROLS_UP: u32 = 1 << 4;
 
 unsafe fn slice_utf16<'a>(ptr: *const u16, len: usize, present: u8) -> Option<&'a [u16]> {
     if present == 0 {
@@ -389,6 +392,7 @@ pub unsafe extern "C" fn bale_core_intro_prompt_update(
     has_key: u8,
     mode: u8,
     activity: u8,
+    controls_up: u8,
     now_ms: i64,
     out: *mut IntroPromptTickResult,
 ) {
@@ -396,16 +400,17 @@ pub unsafe extern "C" fn bale_core_intro_prompt_update(
     // with() turns null into the fallback and locks the handle's Mutex.
     let result = unsafe {
         with(handle, IntroPromptTickResult::default(), |prompt| {
-            let intro = opt_range(has_intro, intro_start, intro_end);
-            let key = slice_utf16(key_ptr, key_len, has_key);
-            let seek = prompt.update(
+            let seek = prompt.update(PromptFacts {
                 position,
-                intro,
-                key,
-                IntroSkipMode::from_u8(mode),
-                PromptActivity::from_u8(activity),
+                kind: MarkerKind::Intro,
+                range: opt_range(has_intro, intro_start, intro_end),
+                key_prefix: slice_utf16(key_ptr, key_len, has_key),
+                mode: IntroSkipMode::from_u8(mode),
+                skips_by_itself: false,
+                activity: PromptActivity::from_u8(activity),
+                controls_up: controls_up != 0,
                 now_ms,
-            );
+            });
             pack_intro_result(seek, prompt.pill())
         })
     };
@@ -496,19 +501,20 @@ pub unsafe extern "C" fn bale_core_skip_markers_update(
     // with() turns null into the fallback and locks the handle's Mutex.
     let result = unsafe {
         with(handle, SkipMarkersTickResult::default(), |skips| {
-            let markers = timeline_ref(timeline);
-            let file_key = slice_utf16(file_key_ptr, file_key_len, has_file_key);
-            let seek = skips.update(
-                markers,
+            let set = |flag: u32| (flags & flag) != 0;
+            let seek = skips.update(&SkipFacts {
+                markers: timeline_ref(timeline),
                 position,
-                file_key,
-                IntroSkipMode::from_u8(mode),
-                (flags & FLAG_AUTO_SKIP_CREDITS) != 0,
-                PromptActivity::from_u8(activity),
-                (flags & FLAG_PRESENTED) != 0,
-                (flags & FLAG_LOADING) != 0,
+                file_key: slice_utf16(file_key_ptr, file_key_len, has_file_key),
+                mode: IntroSkipMode::from_u8(mode),
+                auto_skip_credits: set(FLAG_AUTO_SKIP_CREDITS),
+                activity: PromptActivity::from_u8(activity),
+                presented: set(FLAG_PRESENTED),
+                loading: set(FLAG_LOADING),
+                covered: set(FLAG_COVERED),
+                controls_up: set(FLAG_CONTROLS_UP),
                 now_ms,
-            );
+            });
             pack_skip_result(seek, skips.pill())
         })
     };
@@ -519,25 +525,18 @@ pub unsafe extern "C" fn bale_core_skip_markers_update(
 }
 
 /// # Safety
-/// A live handle; `timeline` null or a live `MarkerTimeline` handle; `file_key_ptr` valid for
-/// `file_key_len` u16s if `has_file_key != 0 && file_key_len > 0`; `out` valid if non-null.
+/// A live handle; `out` valid if non-null.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bale_core_skip_markers_select(
     handle: *mut Mutex<PlaybackSkipMarkers>,
-    timeline: *const MarkerTimeline,
     position: f64,
-    file_key_ptr: *const u16,
-    file_key_len: usize,
-    has_file_key: u8,
     out: *mut SkipMarkersTickResult,
 ) {
     // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
     // with() turns null into the fallback and locks the handle's Mutex.
     let result = unsafe {
         with(handle, SkipMarkersTickResult::default(), |skips| {
-            let markers = timeline_ref(timeline);
-            let file_key = slice_utf16(file_key_ptr, file_key_len, has_file_key);
-            let seek = skips.select(markers, position, file_key);
+            let seek = skips.select(position);
             pack_skip_result(seek, skips.pill())
         })
     };

@@ -10,22 +10,22 @@ public enum SkipPillKind
     SkipIntro,
     /// <summary>The intro prompt's always undo, under its "Intro skipped" caption (introSkip_pill_undo).</summary>
     WatchIntro,
-    /// <summary>The manual recap pill (TvMarkerSkipPill, marker_skipRecap).</summary>
+    /// <summary>The recap offer (marker_skipRecap).</summary>
     SkipRecap,
-    /// <summary>The manual credits pill (TvMarkerSkipPill, marker_skipCredits).</summary>
+    /// <summary>The credits offer (marker_skipCredits).</summary>
     SkipCredits,
 }
 
 /// <summary>The skip pill on screen.</summary>
 /// <param name="Label">The action's words.</param>
 /// <param name="Caption">The small line above the pill (only the undo's "Intro skipped"), or null.</param>
-/// <param name="Progress">The countdown fill, 0 to 1; 0 for the untimed marker pill.</param>
-/// <param name="Timed">The intro prompt's pills run a timer; the marker pill shows as long as its range plays.</param>
+/// <param name="Progress">The countdown fill, 0 to 1; 0 for the untimed pill.</param>
+/// <param name="Timed">False once the timer ran out and the pill is back with the controls.</param>
 /// <param name="TakesFocus">
-/// The intro pill takes focus as it appears (TvIntroAutoSkipBanner.kt autoFocus); the marker pill never does
-/// (TvMarkerSkipPill autoFocus = false).
+/// A timed pill takes focus as it appears (TvIntroAutoSkipBanner.kt autoFocus) and Select and Back act on it from
+/// anywhere; the untimed one does neither.
 /// </param>
-/// <param name="Run">Changes with each fresh intro offer, so the page can focus a new pill once.</param>
+/// <param name="Run">Changes with each fresh offer, so the page can focus a new pill once.</param>
 public sealed record SkipPill(SkipPillKind Kind, string Label, string? Caption, double Progress, bool Timed, bool TakesFocus, int Run);
 
 /// <summary>A seek the skip markers ask for: the pill's action or an automatic skip.</summary>
@@ -48,21 +48,26 @@ public readonly record struct SkipMarkerFacts
     /// markerPlaybackHasStarted): the start's progress reporting must not race a seek.
     /// </summary>
     public bool Presented { get; init; }
-    /// <summary>A mount is loading (a reload, not a rebuffer): the marker pill hides (TvPlayerScreen.kt playbackUnavailable).</summary>
+    /// <summary>
+    /// A mount is loading (a reload, not a rebuffer): the recap and credits pill hides (TvPlayerScreen.kt playbackUnavailable).
+    /// </summary>
     public bool Loading { get; init; }
+    /// <summary>Up Next covers the pills: the recap and credits timer waits.</summary>
+    public bool Covered { get; init; }
+    /// <summary>The controls show, and nothing covers them or scrubs: an offer whose timer ran out is back, untimed.</summary>
+    public bool ControlsUp { get; init; }
     public long NowMs { get; init; }
 }
 
 /// <summary>
-/// The player's skip markers (silo-android TvPlayerViewModel.kt / TvPlayerScreen.kt, with tvOS for the credits setting):
+/// The player's skip markers (silo-android TvPlayerViewModel.kt / TvPlayerScreen.kt, IntroAutoSkipController.kt), two
+/// prompts with the rules of <see cref="IntroSkipPrompt"/> and one pill on screen:
 /// <list type="bullet">
-/// <item>The intro: <see cref="IntroSkipPrompt"/>, driven by <c>playback.intro_skip_mode</c>.</item>
-/// <item>Recap and credits: a manual pill while the playhead is inside an occurrence (MarkerSkipTarget.kt
-/// markerSkipTarget, recap first when ranges overlap), only while no intro pill shows (tvManualMarkerSkipTarget) and
-/// never during a reload. It has no timer and never takes focus.</item>
-/// <item><c>playback.auto_skip_credits</c>: Android TV stores the switch but its player never reads it; this follows
-/// silo-apple PlayerViewModel.swift CreditsAutoSkipPolicy: entering a credits occurrence skips it once, and a manual
-/// Skip Credits marks its occurrence too, so neither skips it again.</item>
+/// <item>The intro, driven by <c>playback.intro_skip_mode</c>.</item>
+/// <item>Recap and credits (recap first when ranges overlap), which always ask, whatever the intro mode is. Their pill
+/// waits, timer included, behind the intro pill and Up Next, and hides during a reload.</item>
+/// <item><c>playback.auto_skip_credits</c>: entering a credits occurrence skips it once, without a pill. Credits the
+/// viewer goes back to, or skipped or dismissed by hand, are decided and play.</item>
 /// </list>
 /// Credits never move Up Next (Android <c>e580e1811</c>: "credits drive only Skip Credits"); a skip whose target is the
 /// end of the file ends playback (<see cref="EndsPlayback"/>), which raises Up Next as any end does.
@@ -101,7 +106,9 @@ public sealed class PlaybackSkipMarkers(long promptMs = IntroSkipPrompt.PromptMs
         var timeline = (facts.Markers ?? MarkerTimeline.Empty).Handle;
         var flags = (facts.AutoSkipCredits ? BaleCoreSkipMarkers.FlagAutoSkipCredits : 0u)
             | (facts.Presented ? BaleCoreSkipMarkers.FlagPresented : 0u)
-            | (facts.Loading ? BaleCoreSkipMarkers.FlagLoading : 0u);
+            | (facts.Loading ? BaleCoreSkipMarkers.FlagLoading : 0u)
+            | (facts.Covered ? BaleCoreSkipMarkers.FlagCovered : 0u)
+            | (facts.ControlsUp ? BaleCoreSkipMarkers.FlagControlsUp : 0u);
         fixed (char* keyPtr = facts.FileKey)
         {
             BaleCoreSkipMarkers.bale_core_skip_markers_update(
@@ -122,30 +129,19 @@ public sealed class PlaybackSkipMarkers(long promptMs = IntroSkipPrompt.PromptMs
     }
 
     /// <summary>
-    /// The pill's action: the intro prompt's (its end, or its start for the undo), else the marker pill's, re-read at the
-    /// press (TvPlayerScreen.kt handleManualMarkerSelect). Null when no pill shows.
+    /// The pill's action: the range's end, or the intro's start for the undo. Null when no pill shows, or when the recap or
+    /// credits it is about ended before <paramref name="position"/>, the playhead at the press.
     /// </summary>
-    public unsafe SkipMarkerSeek? Select(SkipMarkerFacts facts)
+    public SkipMarkerSeek? Select(double position)
     {
-        var timeline = (facts.Markers ?? MarkerTimeline.Empty).Handle;
-        fixed (char* keyPtr = facts.FileKey)
-        {
-            BaleCoreSkipMarkers.bale_core_skip_markers_select(
-                _handle,
-                timeline,
-                facts.Position,
-                keyPtr,
-                facts.FileKey is not null ? (nuint)facts.FileKey.Length : 0,
-                facts.FileKey is not null ? (byte)1 : (byte)0,
-                out var result);
-            Pill = DecodePill(result);
-            return DecodeSeek(result);
-        }
+        BaleCoreSkipMarkers.bale_core_skip_markers_select(_handle, position, out var result);
+        Pill = DecodePill(result);
+        return DecodeSeek(result);
     }
 
     /// <summary>
-    /// Back while the intro pill shows: hide it and resolve the intro (consumed); false otherwise, so the press goes on.
-    /// The marker pill takes no Back (TvPlayerScreen.kt's BackHandler only knows the intro and buffering pills).
+    /// Back while a timed pill shows: hide it and resolve its range (consumed); false otherwise, so the press goes on.
+    /// The untimed pill takes no Back.
     /// </summary>
     public bool Back()
     {
@@ -154,7 +150,7 @@ public sealed class PlaybackSkipMarkers(long promptMs = IntroSkipPrompt.PromptMs
         return true;
     }
 
-    /// <summary>A new attempt: every intro and credits decision starts over.</summary>
+    /// <summary>A new attempt: every decision starts over.</summary>
     public void Reset()
     {
         BaleCoreSkipMarkers.bale_core_skip_markers_reset(_handle);

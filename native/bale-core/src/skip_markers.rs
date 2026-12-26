@@ -8,8 +8,8 @@
 use std::cmp::Ordering;
 use std::collections::HashSet;
 
-/// The spec's `INTRO_PROMPT_SECONDS` (`IntroAutoSkipController.DEFAULT_COUNTDOWN_SECONDS`).
-pub const PROMPT_MS: i64 = 5_000;
+/// How long a timed skip pill stays (`IntroAutoSkipController.DEFAULT_COUNTDOWN_SECONDS`).
+pub const PROMPT_MS: i64 = 10_000;
 
 /// The spec's `PLAYBACK_PAUSE_GRACE_MS` (`TvPlayerViewModel.kt`): a shorter stall is a rebuffer.
 pub const PAUSE_GRACE_MS: i64 = 1_500;
@@ -234,15 +234,18 @@ impl PromptActivity {
     }
 }
 
-/// Which intro pill shows.
+/// Which pill a prompt shows.
 #[repr(u8)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum IntroPromptKind {
     Skip = 0,
     Undo = 1,
+    /// The skip offer after its timer ran out: back while the controls are up, without a timer. It
+    /// never takes focus, and takes neither Back nor the player's own Select.
+    Returned = 2,
 }
 
-/// The intro pill on screen.
+/// A prompt's pill on screen.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct IntroPromptPill {
     pub kind: IntroPromptKind,
@@ -255,7 +258,9 @@ pub struct IntroPromptPill {
 impl IntroPromptPill {
     /// The fill: 0 when the timer starts, 1 exactly as it runs out (`NoticeCountdownFill.kt`).
     pub fn progress(self) -> f64 {
-        if self.total_ms <= 0 {
+        if self.kind == IntroPromptKind::Returned {
+            0.0
+        } else if self.total_ms <= 0 {
             1.0
         } else {
             (1.0 - self.remaining_ms as f64 / self.total_ms as f64).clamp(0.0, 1.0)
@@ -265,36 +270,57 @@ impl IntroPromptPill {
 
 /// Ordinal identity of an occurrence within a file/attempt.
 ///
-/// Mirrors C#'s `$"{prefix}@{range.Start:R}-{range.End:R}"` with ordinal UTF-16 comparison on the
-/// prefix and exact IEEE-754 bit identity on the finite bounds (including `-0.0` vs `+0.0`).
+/// The prefix compares by UTF-16 unit and the bounds by their exact bits. The kind belongs to it: a
+/// recap and credits with the same bounds are decided separately.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 struct OccurrenceKey {
     prefix: Vec<u16>,
+    kind: MarkerKind,
     start_bits: u64,
     end_bits: u64,
 }
 
 impl OccurrenceKey {
-    fn new(prefix: &[u16], range: MarkerRange) -> Self {
+    fn new(prefix: &[u16], kind: MarkerKind, range: MarkerRange) -> Self {
         Self {
             prefix: prefix.to_vec(),
+            kind,
             start_bits: range.start.to_bits(),
             end_bits: range.end.to_bits(),
         }
     }
 }
 
-/// The intro-skip pill's state machine: silo-android `IntroAutoSkipController.kt`, which
-/// implements the `never` / `ask` / `always` tables of silo-server
-/// `docs/design/2026-08-16-intro-skip-mode.md` ("Prompt behaviour").
+/// What a prompt knows at one tick.
+#[derive(Clone, Copy, Debug)]
+pub struct PromptFacts<'a> {
+    pub position: f64,
+    pub kind: MarkerKind,
+    /// The occurrence of `kind` the prompt is about.
+    pub range: Option<MarkerRange>,
+    /// The playing file; without one there is no pill.
+    pub key_prefix: Option<&'a [u16]>,
+    pub mode: IntroSkipMode,
+    /// Skip an undecided range once, without a pill (`playback.auto_skip_credits`).
+    pub skips_by_itself: bool,
+    pub activity: PromptActivity,
+    /// The controls show, and nothing covers them or scrubs.
+    pub controls_up: bool,
+    pub now_ms: i64,
+}
+
+/// The skip pill's state machine: silo-android `IntroAutoSkipController.kt`, which implements the
+/// `never` / `ask` / `always` tables of silo-server `docs/design/2026-08-16-intro-skip-mode.md`
+/// ("Prompt behaviour"). The player runs two: one for the intro, one for recap and credits, which
+/// always asks.
 #[derive(Clone, Debug)]
 pub struct IntroSkipPrompt {
     prompt_ms: i64,
     pause_grace_ms: i64,
     resolved: HashSet<OccurrenceKey>,
-    // The intro whose ask offer timed out while the playhead is still inside it: not resolved
-    // (scrubbing back in re-offers), but not re-offered on the spot either.
-    expired_key: Option<OccurrenceKey>,
+    // The range whose ask offer timed out while the playhead is still inside it: not resolved
+    // (scrubbing back in re-offers), but not re-offered on the spot either. It returns with the controls.
+    expired: Option<(OccurrenceKey, MarkerRange)>,
     active_key: Option<OccurrenceKey>,
     active_range: MarkerRange,
     active_kind: IntroPromptKind,
@@ -312,7 +338,7 @@ impl IntroSkipPrompt {
             prompt_ms,
             pause_grace_ms,
             resolved: HashSet::new(),
-            expired_key: None,
+            expired: None,
             active_key: None,
             active_range: MarkerRange::new(0.0, 0.0),
             active_kind: IntroPromptKind::Skip,
@@ -329,81 +355,79 @@ impl IntroSkipPrompt {
         self.pill
     }
 
-    /// Re-evaluates the pill. Returns a position when `always` has just skipped an intro; the
+    /// Re-evaluates the pill. Returns a position when a range was just skipped without a press; the
     /// caller must seek there.
-    pub fn update(
-        &mut self,
-        position: f64,
-        intro: Option<MarkerRange>,
-        key_prefix: Option<&[u16]>,
-        mode: IntroSkipMode,
-        activity: PromptActivity,
-        now_ms: i64,
-    ) -> Option<f64> {
-        let (active, until) = self.settle(activity, now_ms);
-        // Each intro is keyed by its range, not only by the caller's prefix: an episode may have several.
-        let key = match (key_prefix, intro) {
-            (Some(prefix), Some(range)) => Some(OccurrenceKey::new(prefix, range)),
-            _ => None,
-        };
+    pub fn update(&mut self, facts: PromptFacts<'_>) -> Option<f64> {
+        let PromptFacts { mode, now_ms, .. } = facts;
+        let (active, until) = self.settle(facts.activity, now_ms);
 
         // A mode change re-evaluates from scratch: ask -> never takes the offer down, never -> always
         // skips the intro the viewer is sitting in.
         if self.last_mode != Some(mode) {
             self.last_mode = Some(mode);
-            self.expired_key = None;
-            self.clear_prompt();
+            self.clear();
         }
+
+        // Each range is keyed by its bounds, not only by the caller's prefix: an episode may have several.
+        let (Some(prefix), Some(range)) = (facts.key_prefix, facts.range) else {
+            // Leaving the range clears the timed-out marker, so seeking back in re-offers with a full
+            // timer. It does not clear the resolved ranges.
+            self.clear();
+            return None;
+        };
+        let key = OccurrenceKey::new(prefix, facts.kind, range);
 
         // The undo pill is pinned to the intro it skipped, not to the playhead: the skip itself moved
         // playback out of the range. Only its timer, Select, Back, a different intro, a reset or a
         // mode change take it down.
-        if self.active_key.is_some()
-            && self.active_kind == IntroPromptKind::Undo
-            && key.as_ref() == self.active_key.as_ref()
-        {
-            self.gate(active, until, now_ms);
+        if self.active_kind == IntroPromptKind::Undo && self.active_key.as_ref() == Some(&key) {
+            self.gate(active, until, facts.controls_up, now_ms);
             return None;
         }
 
-        let (Some(key), Some(inside)) = (key, intro) else {
-            // Leaving the range clears the timed-out marker, so seeking back in re-offers with a full
-            // timer. It does not clear the resolved intros.
-            self.expired_key = None;
-            self.clear_prompt();
+        if !facts.position.is_finite() || !range.contains(facts.position) {
+            self.clear();
             return None;
-        };
+        }
 
-        if !position.is_finite() || !inside.contains(position) {
-            self.expired_key = None;
+        // Another range drops the old one's offer, also one that timed out: a paused seek straight
+        // into the next range would otherwise leave its returned pill aimed at the old range's end.
+        let is_other = |old: &OccurrenceKey| *old != key;
+        if self.active_key.as_ref().is_some_and(is_other)
+            || self.expired.as_ref().is_some_and(|(old, _)| is_other(old))
+        {
+            self.clear();
+        }
+
+        if mode == IntroSkipMode::Never || self.resolved.contains(&key) {
             self.clear_prompt();
             return None;
         }
 
-        if let Some(active_key) = &self.active_key
-            && active_key != &key
-        {
-            self.expired_key = None;
-            self.clear_prompt();
+        // A seek or a reload is no start, so a skip never lands on a mount that is still coming up.
+        let playing = facts.activity == PromptActivity::Playing;
+        if facts.skips_by_itself {
+            if !playing {
+                return None;
+            }
+            self.resolved.insert(key);
+            self.clear();
+            return Some(range.end);
         }
 
-        if mode == IntroSkipMode::Never
-            || self.resolved.contains(&key)
-            || self.expired_key.as_ref() == Some(&key)
-        {
-            self.clear_prompt();
+        if self.expired.is_some() {
+            self.return_with_controls(facts.controls_up);
             return None;
         }
 
         if self.active_key.is_none() {
             // Held until playback actually runs, so the pill and its fill start together (the spec's
-            // Timing; a seek or a reload is no start, so an always skip never lands on a mount that
-            // is still coming up).
-            if activity != PromptActivity::Playing {
+            // Timing).
+            if !playing {
                 return None;
             }
             self.active_key = Some(key);
-            self.active_range = inside;
+            self.active_range = range;
             self.active_kind = if mode == IntroSkipMode::Always {
                 IntroPromptKind::Undo
             } else {
@@ -413,51 +437,52 @@ impl IntroSkipPrompt {
             self.running_since = Some(now_ms);
             self.run = self.run.wrapping_add(1);
             self.publish();
-            return if self.active_kind == IntroPromptKind::Undo {
-                Some(inside.end)
-            } else {
-                None
-            };
+            return (self.active_kind == IntroPromptKind::Undo).then_some(range.end);
         }
 
-        // The offer is already up for this intro; only the pause gate and the timer can move.
-        self.gate(active, until, now_ms);
+        // The offer is already up for this range; only the pause gate and the timer can move.
+        self.gate(active, until, facts.controls_up, now_ms);
         None
     }
 
-    /// The pill's action: resolves the intro, hides the pill, and returns where the caller must
-    /// seek (the intro's end for the ask offer, its start for the always undo).
-    pub fn select(&mut self) -> Option<f64> {
-        let key = self.active_key.clone()?;
-        let target = if self.active_kind == IntroPromptKind::Skip {
-            self.active_range.end
-        } else {
-            self.active_range.start
+    /// Where the pill's action goes: the range's end for a skip offer, its start for the undo.
+    fn target(&self) -> Option<(OccurrenceKey, f64)> {
+        let target = match (self.active_key.clone(), &self.expired) {
+            (Some(key), _) if self.active_kind == IntroPromptKind::Undo => {
+                (key, self.active_range.start)
+            }
+            (Some(key), _) => (key, self.active_range.end),
+            (None, Some((key, range))) if self.pill.is_some() => (key.clone(), range.end),
+            _ => return None,
         };
-        self.resolved.insert(key);
-        self.expired_key = None;
-        self.clear_prompt();
         Some(target)
     }
 
-    /// Back while the pill shows: hide it and resolve the intro without moving playback.
+    /// The pill's action: resolves the range, hides the pill, and returns where the caller must seek.
+    pub fn select(&mut self) -> Option<f64> {
+        let (key, target) = self.target()?;
+        self.resolved.insert(key);
+        self.clear();
+        Some(target)
+    }
+
+    /// Back while the timed pill shows: hide it and resolve the range without moving playback. The
+    /// returned pill takes no Back.
     pub fn dismiss(&mut self) -> bool {
-        let Some(key) = self.active_key.clone() else {
+        let Some(key) = self.active_key.take() else {
             return false;
         };
         self.resolved.insert(key);
-        self.expired_key = None;
-        self.clear_prompt();
+        self.clear();
         true
     }
 
     /// Forgets every decision, for when playback moves to other content (a new attempt).
     pub fn reset(&mut self) {
         self.resolved.clear();
-        self.expired_key = None;
         self.last_mode = None;
         self.stall_since = None;
-        self.clear_prompt();
+        self.clear();
     }
 
     fn settle(&mut self, activity: PromptActivity, now_ms: i64) -> (bool, i64) {
@@ -482,7 +507,7 @@ impl IntroSkipPrompt {
         }
     }
 
-    fn gate(&mut self, active: bool, until: i64, now_ms: i64) {
+    fn gate(&mut self, active: bool, until: i64, controls_up: bool, now_ms: i64) {
         if self.active_key.is_none() {
             return;
         }
@@ -495,21 +520,37 @@ impl IntroSkipPrompt {
             self.running_since = Some(now_ms);
         }
         if self.remaining_ms <= 0 {
-            self.expire();
+            self.expire(controls_up);
             return;
         }
         self.publish();
     }
 
-    fn expire(&mut self) {
-        if let Some(key) = self.active_key.clone() {
-            if self.active_kind == IntroPromptKind::Undo {
-                self.resolved.insert(key);
-            } else {
-                self.expired_key = Some(key);
-            }
-        }
+    /// The timer ran out. The undo resolves its intro: the viewer was told and let it go. The offer
+    /// decides nothing, and with the controls up it stays without its timer.
+    fn expire(&mut self, controls_up: bool) {
+        let expired = self.active_key.take();
         self.clear_prompt();
+        match expired {
+            Some(key) if self.active_kind == IntroPromptKind::Undo => {
+                self.resolved.insert(key);
+            }
+            Some(key) => {
+                self.expired = Some((key, self.active_range));
+                self.return_with_controls(controls_up);
+            }
+            None => {}
+        }
+    }
+
+    fn return_with_controls(&mut self, controls_up: bool) {
+        self.pill = controls_up.then_some(IntroPromptPill {
+            kind: IntroPromptKind::Returned,
+            run: self.run,
+            remaining_ms: 0,
+            running: false,
+            total_ms: self.prompt_ms,
+        });
     }
 
     fn publish(&mut self) {
@@ -520,6 +561,12 @@ impl IntroSkipPrompt {
             running: self.running_since.is_some(),
             total_ms: self.prompt_ms,
         });
+    }
+
+    /// The pill down, and no range that timed out.
+    fn clear(&mut self) {
+        self.expired = None;
+        self.clear_prompt();
     }
 
     fn clear_prompt(&mut self) {
@@ -567,12 +614,33 @@ pub fn ends_playback(target: f64, duration: Option<f64>) -> bool {
     end > 0.0 && end.is_finite() && !target.is_nan() && target >= end - END_SLACK_SECONDS
 }
 
-/// The player's skip markers (silo-android `TvPlayerViewModel.kt` / `TvPlayerScreen.kt`, with tvOS
-/// for the credits setting).
+/// What the player knows at one tick.
+#[derive(Clone, Copy, Debug)]
+pub struct SkipFacts<'a> {
+    pub markers: &'a MarkerTimeline,
+    /// Source seconds: the playhead, or the target of a seek still in flight.
+    pub position: f64,
+    pub file_key: Option<&'a [u16]>,
+    pub mode: IntroSkipMode,
+    pub auto_skip_credits: bool,
+    pub activity: PromptActivity,
+    /// The mount presented its first frame and has not failed.
+    pub presented: bool,
+    /// A mount is loading (a reload, not a rebuffer).
+    pub loading: bool,
+    /// Up Next covers the pills.
+    pub covered: bool,
+    /// The controls show, and nothing covers them or scrubs.
+    pub controls_up: bool,
+    pub now_ms: i64,
+}
+
+/// The player's skip markers (silo-android `TvPlayerViewModel.kt` / `TvPlayerScreen.kt`): one prompt
+/// for the intro, one for recap and credits, and one pill on screen.
 #[derive(Clone, Debug)]
 pub struct PlaybackSkipMarkers {
     intro: IntroSkipPrompt,
-    credits_skipped: HashSet<OccurrenceKey>,
+    segment: IntroSkipPrompt,
     pill: Option<SkipPillState>,
 }
 
@@ -580,7 +648,7 @@ impl PlaybackSkipMarkers {
     pub fn new(prompt_ms: i64, pause_grace_ms: i64) -> Self {
         Self {
             intro: IntroSkipPrompt::new(prompt_ms, pause_grace_ms),
-            credits_skipped: HashSet::new(),
+            segment: IntroSkipPrompt::new(prompt_ms, pause_grace_ms),
             pill: None,
         }
     }
@@ -589,320 +657,129 @@ impl PlaybackSkipMarkers {
         self.pill
     }
 
-    #[allow(clippy::too_many_arguments)]
-    pub fn update(
-        &mut self,
-        markers: &MarkerTimeline,
-        position: f64,
-        file_key: Option<&[u16]>,
-        mode: IntroSkipMode,
-        auto_skip_credits: bool,
-        activity: PromptActivity,
-        presented: bool,
-        loading: bool,
-        now_ms: i64,
-    ) -> Option<SkipMarkerSeek> {
+    /// Re-evaluates the pills; returns a skip that needs no press, which the caller must seek to.
+    pub fn update(&mut self, facts: &SkipFacts<'_>) -> Option<SkipMarkerSeek> {
+        let SkipFacts {
+            markers, position, ..
+        } = *facts;
         // A mount still coming up is a stall for the timer: a running pill freezes after the grace
         // window, nothing starts.
-        let intro_activity = if presented {
-            activity
+        let activity = if facts.presented {
+            facts.activity
         } else {
             PromptActivity::Stalled
         };
-        let skip = self.intro.update(
+        let intro = PromptFacts {
             position,
-            markers.occurrence_at(MarkerKind::Intro, position),
-            file_key,
-            mode,
-            intro_activity,
-            now_ms,
-        );
-        if let Some(intro) = self.intro.pill() {
-            self.pill = Some(Self::intro_pill(intro));
-            return skip.map(|intro_end| SkipMarkerSeek {
-                target: intro_end,
-                kind: SkipPillKind::SkipIntro,
-                automatic: true,
-            });
-        }
-        let eligible = presented && !loading && file_key.is_some();
-        if eligible
-            && auto_skip_credits
-            && activity == PromptActivity::Playing
-            && let Some(credits) = markers.active(MarkerKind::Credits, position)
-            && self
-                .credits_skipped
-                .insert(OccurrenceKey::new(file_key.unwrap(), credits))
-        {
-            self.pill = None;
-            return Some(SkipMarkerSeek {
-                target: credits.end,
-                kind: SkipPillKind::SkipCredits,
-                automatic: true,
-            });
-        }
-        self.pill = if eligible {
-            Self::target(markers, position).map(|(kind, _)| Self::marker_pill(kind))
-        } else {
-            None
+            kind: MarkerKind::Intro,
+            range: markers.occurrence_at(MarkerKind::Intro, position),
+            key_prefix: facts.file_key,
+            mode: facts.mode,
+            skips_by_itself: false,
+            activity,
+            controls_up: facts.controls_up,
+            now_ms: facts.now_ms,
         };
-        None
+        let intro_skip = self.intro.update(intro);
+
+        // Recap and credits always ask, whatever the intro mode says. Behind the intro pill or Up Next
+        // the timer waits, so the pill shows with the time it had, or in full.
+        let (kind, range) = Self::segment_at(markers, position);
+        let segment_skip = self.segment.update(PromptFacts {
+            kind,
+            range,
+            mode: IntroSkipMode::Ask,
+            skips_by_itself: kind == MarkerKind::Credits && facts.auto_skip_credits,
+            activity: if facts.covered || self.intro.pill().is_some() {
+                PromptActivity::Paused
+            } else if facts.loading {
+                PromptActivity::Stalled
+            } else {
+                activity
+            },
+            ..intro
+        });
+
+        self.pill = match (self.intro.pill(), self.segment.pill()) {
+            (Some(pill), _) => Some(Self::shown(MarkerKind::Intro, pill)),
+            (None, Some(pill)) if facts.presented && !facts.loading => {
+                Some(Self::shown(kind, pill))
+            }
+            _ => None,
+        };
+        let automatic = |target, kind| SkipMarkerSeek {
+            target,
+            kind,
+            automatic: true,
+        };
+        intro_skip
+            .map(|end| automatic(end, SkipPillKind::SkipIntro))
+            .or_else(|| segment_skip.map(|end| automatic(end, SkipPillKind::SkipCredits)))
     }
 
-    pub fn select(
-        &mut self,
-        markers: &MarkerTimeline,
-        position: f64,
-        file_key: Option<&[u16]>,
-    ) -> Option<SkipMarkerSeek> {
-        let kind = self.pill.map(|p| p.kind);
-        if let Some(intro) = self.intro.select() {
-            self.pill = None;
-            return Some(SkipMarkerSeek {
-                target: intro,
-                kind: kind.unwrap_or(SkipPillKind::SkipIntro),
-                automatic: false,
-            });
-        }
-        if !matches!(
-            kind,
-            Some(SkipPillKind::SkipRecap | SkipPillKind::SkipCredits)
-        ) {
-            return None;
-        }
-        let file = file_key?;
-        let (target_kind, range) = Self::target(markers, position)?;
-        if target_kind == SkipPillKind::SkipCredits {
-            self.credits_skipped.insert(OccurrenceKey::new(file, range));
-        }
+    /// The pill's action at `position`. Recap or credits that ended since the last tick give nothing.
+    pub fn select(&mut self, position: f64) -> Option<SkipMarkerSeek> {
+        let kind = self.pill?.kind;
+        let target = if self.intro.pill().is_some() {
+            self.intro.select()?
+        } else {
+            self.segment.target().filter(|&(_, end)| position < end)?;
+            self.segment.select()?
+        };
         self.pill = None;
         Some(SkipMarkerSeek {
-            target: range.end,
-            kind: target_kind,
+            target,
+            kind,
             automatic: false,
         })
     }
 
+    /// Back on the pill that shows: only a timed one takes it.
     pub fn dismiss(&mut self) -> bool {
-        if !self.intro.dismiss() {
-            return false;
+        let dismissed = match self.pill {
+            None => false,
+            Some(_) if self.intro.pill().is_some() => self.intro.dismiss(),
+            Some(_) => self.segment.dismiss(),
+        };
+        if dismissed {
+            self.pill = None;
         }
-        self.pill = None;
-        true
+        dismissed
     }
 
     pub fn reset(&mut self) {
         self.intro.reset();
-        self.credits_skipped.clear();
+        self.segment.reset();
         self.pill = None;
     }
 
     /// `MarkerSkipTarget.kt` `markerSkipTarget`: the recap or credits occurrence playing, recap first.
-    fn target(markers: &MarkerTimeline, position: f64) -> Option<(SkipPillKind, MarkerRange)> {
-        if let Some(recap) = markers.active(MarkerKind::Recap, position) {
-            return Some((SkipPillKind::SkipRecap, recap));
+    fn segment_at(markers: &MarkerTimeline, position: f64) -> (MarkerKind, Option<MarkerRange>) {
+        match markers.active(MarkerKind::Recap, position) {
+            Some(recap) => (MarkerKind::Recap, Some(recap)),
+            None => (
+                MarkerKind::Credits,
+                markers.active(MarkerKind::Credits, position),
+            ),
         }
-        if let Some(credits) = markers.active(MarkerKind::Credits, position) {
-            return Some((SkipPillKind::SkipCredits, credits));
-        }
-        None
     }
 
-    fn intro_pill(pill: IntroPromptPill) -> SkipPillState {
+    fn shown(kind: MarkerKind, pill: IntroPromptPill) -> SkipPillState {
+        let timed = pill.kind != IntroPromptKind::Returned;
         SkipPillState {
-            kind: if pill.kind == IntroPromptKind::Undo {
-                SkipPillKind::WatchIntro
-            } else {
-                SkipPillKind::SkipIntro
+            kind: match kind {
+                MarkerKind::Recap => SkipPillKind::SkipRecap,
+                MarkerKind::Credits => SkipPillKind::SkipCredits,
+                _ if pill.kind == IntroPromptKind::Undo => SkipPillKind::WatchIntro,
+                _ => SkipPillKind::SkipIntro,
             },
             progress: pill.progress(),
-            timed: true,
-            takes_focus: true,
+            timed,
+            takes_focus: timed,
             run: pill.run,
-        }
-    }
-
-    fn marker_pill(kind: SkipPillKind) -> SkipPillState {
-        SkipPillState {
-            kind,
-            progress: 0.0,
-            timed: false,
-            takes_focus: false,
-            run: 0,
         }
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn utf16(s: &str) -> Vec<u16> {
-        s.encode_utf16().collect()
-    }
-
-    #[test]
-    fn marker_timeline_resolves_orders_and_queries() {
-        let timeline = MarkerTimeline::resolve(
-            Some(&[
-                (MarkerKind::Credits, 3189.0, 3300.0),
-                (MarkerKind::Credits, 50.0, 40.0),
-                (MarkerKind::Credits, -5.0, 10.0),
-                (MarkerKind::Credits, 2975.5, 3167.4),
-                (MarkerKind::Credits, 100.0, f64::INFINITY),
-                (MarkerKind::Intro, 30.0, 90.0),
-                (MarkerKind::Recap, 0.0, 25.0),
-            ]),
-            None,
-            None,
-            None,
-            None,
-        );
-        assert!(!timeline.is_empty());
-        assert_eq!(
-            timeline.ranges(MarkerKind::Credits),
-            &[
-                MarkerRange::new(2975.5, 3167.4),
-                MarkerRange::new(3189.0, 3300.0)
-            ]
-        );
-        assert_eq!(
-            timeline.active(MarkerKind::Credits, 3000.0),
-            Some(MarkerRange::new(2975.5, 3167.4))
-        );
-        assert_eq!(timeline.active(MarkerKind::Credits, 3167.4), None);
-        assert_eq!(timeline.active(MarkerKind::Credits, f64::NAN), None);
-        assert_eq!(timeline.final_credits_start(), Some(3189.0));
-    }
-
-    #[test]
-    fn intro_prompt_ask_and_always_lifecycle() {
-        let file = utf16("file-1");
-        let intro = Some(MarkerRange::new(30.0, 90.0));
-        let mut prompt = IntroSkipPrompt::new(3_000, PAUSE_GRACE_MS);
-
-        assert_eq!(
-            prompt.update(
-                35.0,
-                intro,
-                Some(&file),
-                IntroSkipMode::Ask,
-                PromptActivity::Playing,
-                0
-            ),
-            None
-        );
-        assert_eq!(prompt.pill().unwrap().remaining_ms, 3_000);
-        assert_eq!(
-            prompt.update(
-                36.0,
-                intro,
-                Some(&file),
-                IntroSkipMode::Ask,
-                PromptActivity::Playing,
-                3_000
-            ),
-            None
-        );
-        assert!(prompt.pill().is_none());
-        // Scrubbing out and back in re-offers.
-        prompt.update(
-            95.0,
-            intro,
-            Some(&file),
-            IntroSkipMode::Ask,
-            PromptActivity::Playing,
-            3_100,
-        );
-        prompt.update(
-            32.0,
-            intro,
-            Some(&file),
-            IntroSkipMode::Ask,
-            PromptActivity::Playing,
-            3_200,
-        );
-        assert_eq!(prompt.select(), Some(90.0));
-        assert!(prompt.pill().is_none());
-
-        // Always mode skips immediately and offers undo.
-        prompt.reset();
-        assert_eq!(
-            prompt.update(
-                35.0,
-                intro,
-                Some(&file),
-                IntroSkipMode::Always,
-                PromptActivity::Playing,
-                0
-            ),
-            Some(90.0)
-        );
-        assert_eq!(prompt.pill().unwrap().kind, IntroPromptKind::Undo);
-        assert_eq!(prompt.select(), Some(30.0));
-    }
-
-    #[test]
-    fn skip_markers_recap_credits_and_ends_playback() {
-        let timeline = MarkerTimeline::resolve(
-            Some(&[
-                (MarkerKind::Recap, 0.0, 25.0),
-                (MarkerKind::Intro, 30.0, 90.0),
-                (MarkerKind::Credits, 2975.0, 3160.0),
-            ]),
-            None,
-            None,
-            None,
-            None,
-        );
-        let file = utf16("file-1");
-        let mut skips = PlaybackSkipMarkers::new(PROMPT_MS, PAUSE_GRACE_MS);
-
-        assert_eq!(
-            skips.update(
-                &timeline,
-                10.0,
-                Some(&file),
-                IntroSkipMode::Ask,
-                false,
-                PromptActivity::Playing,
-                true,
-                false,
-                0,
-            ),
-            None
-        );
-        assert_eq!(skips.pill().unwrap().kind, SkipPillKind::SkipRecap);
-        assert_eq!(
-            skips.select(&timeline, 10.0, Some(&file)),
-            Some(SkipMarkerSeek {
-                target: 25.0,
-                kind: SkipPillKind::SkipRecap,
-                automatic: false,
-            })
-        );
-
-        assert_eq!(
-            skips.update(
-                &timeline,
-                3000.0,
-                Some(&file),
-                IntroSkipMode::Ask,
-                true,
-                PromptActivity::Playing,
-                true,
-                false,
-                1_000,
-            ),
-            Some(SkipMarkerSeek {
-                target: 3160.0,
-                kind: SkipPillKind::SkipCredits,
-                automatic: true,
-            })
-        );
-        assert!(ends_playback(3160.0, Some(3160.5)));
-        assert!(!ends_playback(3150.0, Some(3160.5)));
-        assert!(!ends_playback(f64::NAN, Some(3160.5)));
-        assert!(!ends_playback(3160.0, None));
-    }
-}
+mod tests;

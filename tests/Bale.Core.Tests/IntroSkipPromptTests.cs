@@ -21,16 +21,17 @@ public class IntroSkipPromptTests
         public IntroSkipMode Mode { get; set; } = mode;
         public string? Key { get; set; } = "file-1";
         public PromptActivity Activity { get; set; } = PromptActivity.Playing;
+        public bool ControlsUp { get; set; }
         public long Now { get; set; }
         public List<double> Seeks { get; } = [];
 
         public IntroPromptPill? Tick()
         {
-            if (Prompt.Update(Position, Range, Key, Mode, Activity, Now) is { } target)
+            if (Prompt.Update(Position, Range, Key, Mode, Activity, Now, ControlsUp) is { } target)
             {
                 Seeks.Add(target);
                 Position = target;
-                Prompt.Update(Position, Range, Key, Mode, Activity, Now);
+                Prompt.Update(Position, Range, Key, Mode, Activity, Now, ControlsUp);
             }
             return Prompt.Pill;
         }
@@ -94,6 +95,47 @@ public class IntroSkipPromptTests
         // Scrubbing out and back in re-offers, with a full timer.
         Assert.Null(player.At(95));
         Asking(player.At(32), 3_000);
+    }
+
+    [Fact]
+    public void TheDefaultTimerIsTenSeconds()
+    {
+        var prompt = new IntroSkipPrompt();
+        prompt.Update(35, Intro, "file-1", IntroSkipMode.Ask, PromptActivity.Playing, 0);
+        prompt.Update(44, Intro, "file-1", IntroSkipMode.Ask, PromptActivity.Playing, 9_999);
+        Asking(prompt.Pill, 1);
+        prompt.Update(45, Intro, "file-1", IntroSkipMode.Ask, PromptActivity.Playing, 10_000);
+        Assert.Null(prompt.Pill);
+    }
+
+    [Fact]
+    public void AskATimedOutOfferReturnsWithTheControls()
+    {
+        var player = new Harness(IntroSkipMode.Ask, 3_000);
+        player.At(35);
+        Assert.Null(player.After(3_000));
+        player.ControlsUp = true;
+        var returned = player.Tick();
+        Assert.Equal((IntroPromptKind.Returned, 0.0, false), (returned!.Kind, returned.Progress, returned.Running));
+        // It takes no Back, and paused or playing it stays as long as the controls do.
+        Assert.False(player.Prompt.Dismiss());
+        player.Activity = PromptActivity.Paused;
+        Assert.Equal(IntroPromptKind.Returned, player.After(60_000)?.Kind);
+        player.ControlsUp = false;
+        Assert.Null(player.Tick());
+        player.ControlsUp = true;
+        player.Tick();
+        Assert.Equal(Intro.End, player.Prompt.Select());
+        Assert.Null(player.At(40));
+    }
+
+    [Fact]
+    public void AlwaysTheUndoDoesNotReturnWithTheControls()
+    {
+        var player = new Harness(IntroSkipMode.Always, 3_000) { ControlsUp = true };
+        Skipped(player.At(35), 3_000);
+        Assert.Null(player.After(3_000));
+        Assert.Null(player.At(40));
     }
 
     [Fact]
