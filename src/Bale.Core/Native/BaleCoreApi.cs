@@ -303,7 +303,6 @@ internal sealed record BaleCoreApiFailure(string Error, uint? Failure = null, in
 [JsonSerializable(typeof(ResolvedPerson))]
 [JsonSerializable(typeof(PersonFacts))]
 [JsonSerializable(typeof(string[]))]
-[JsonSerializable(typeof(LibraryFacetValues))]
 [JsonSerializable(typeof(ItemDetail))]
 [JsonSerializable(typeof(SeasonChoice[]))]
 [JsonSerializable(typeof(EpisodeCard[]))]
@@ -347,9 +346,8 @@ internal sealed record LandingAnswer(string Digest, bool Unchanged, bool Incompl
 /// <summary>The calls <c>grid.page</c> and <c>library.collections</c> (grid_calls.rs). Their cards are in the page that comes with it.</summary>
 /// <param name="Next">What the next read hands back unchanged; null at the end.</param>
 /// <param name="Total">Null when a library doesn't say.</param>
-/// <param name="LibraryHasItems">Only for a library's empty first page: whether its filter hides titles.</param>
 /// <param name="Digest">As in <see cref="LandingAnswer"/>, like <paramref name="Unchanged"/>.</param>
-internal sealed record GridAnswer(JsonElement? Next, long? Total, bool TotalExact, bool? LibraryHasItems, string Digest, bool Unchanged);
+internal sealed record GridAnswer(JsonElement? Next, long? Total, bool TotalExact, string Digest, bool Unchanged);
 
 /// <summary>The call <c>title.state</c> (title_calls/state.rs). The seasons and episodes it read are in the page that comes with it.</summary>
 internal sealed record TitleStateAnswer(ItemDetail Title, ItemDetail? Playing);

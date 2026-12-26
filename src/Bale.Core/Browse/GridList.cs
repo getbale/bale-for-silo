@@ -73,16 +73,6 @@ public abstract class GridList : IDisposable
         return Asked();
     }
 
-    /// <summary>The list that a second one starts from, to read its pages again.</summary>
-    private protected BaleCoreGridList OpenAgain() => _list.OpenAgain();
-
-    /// <summary>Asks for the next page of such a second list; null when it has the title or as much as it needs, and after a failure.</summary>
-    private protected GridRequest? ReadAgain(string? title)
-    {
-        Step("again", json => json.WriteString("until", title));
-        return Asked();
-    }
-
     /// <summary>Takes the page a request asked for; false when it doesn't count.</summary>
     private protected bool Accept(GridRequest request, GridPageResult page)
     {
@@ -99,14 +89,9 @@ public abstract class GridList : IDisposable
     }
 
     /// <summary>The read a request asked for failed; false when that doesn't count.</summary>
-    /// <param name="notFound">The grid is gone from the server.</param>
-    private protected bool AcceptFailure(GridRequest request, bool notFound = false)
+    private protected bool AcceptFailure(GridRequest request)
     {
-        Step("fail", json =>
-        {
-            json.WriteNumber("generation", request.Generation);
-            json.WriteBoolean("not_found", notFound);
-        });
+        Step("fail", json => json.WriteNumber("generation", request.Generation));
         return State.Accepted;
     }
 

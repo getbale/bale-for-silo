@@ -6,24 +6,6 @@ namespace Bale.Xbox.Views;
 // Item views handed to XAML lists. `partial` lets the CsWinRT AOT generator add the WinRT
 // plumbing XAML needs to hold them (and List<T> of them) in ItemsSource.
 
-/// <summary>Card family that chooses caption gap, alignment (D3), and whether the card sits in a vertical media grid.</summary>
-public enum MediaCardKind
-{
-    /// <summary>Home / library landing poster rail: 11 epx caption gap, left-aligned (MediaCard.swift:663,700).</summary>
-    HomePoster,
-    /// <summary>Home / library landing landscape rail: 7 epx caption gap, left-aligned (EpisodeThumbCard.swift:62,87).</summary>
-    HomeLandscape,
-    /// <summary>TVMediaCard in a grid (Library Browse, Library Collections, Search, Person): 8 epx gap, centred (TVMediaCard.swift:67,271).</summary>
-    GridPoster,
-    /// <summary>
-    /// Home card (MediaCard) in a grid: CatalogGrid's History, Section catalog and Collection detail, and the Watchlist /
-    /// Favorites grids. Its own 11 epx gap, left-aligned (MediaCard.swift:566,663,700; CatalogGrid.swift:255-277).
-    /// </summary>
-    GridHomePoster,
-    /// <summary>Detail poster rail (Similar, Collections preview, Also in, box sets): 8 epx gap, centred (TVMediaCard.swift:67,271).</summary>
-    DetailPoster,
-}
-
 /// <summary>A top-bar tab: Home (no library tab) or a library type.</summary>
 public sealed partial class TabView
 {

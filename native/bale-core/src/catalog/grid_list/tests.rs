@@ -52,6 +52,16 @@ impl Driven {
         asks
     }
 
+    /// Whether a second list asked for a read.
+    fn again(&mut self, until: Option<&str>) -> bool {
+        let Some(ask) = self.list.read_again(until) else {
+            return false;
+        };
+        self.request = json!({ "generation": ask.generation, "after": ask.after, "shown": ask.shown,
+            "append": ask.append });
+        true
+    }
+
     /// Whether the answer to a request of this generation counted.
     fn answer(&mut self, generation: &Value, titles: &[&str], next: Value) -> bool {
         let answer = json!({ "step": "apply", "generation": generation, "next": next,
@@ -83,10 +93,6 @@ fn begin(keep: bool) -> Value {
 
 fn more(retry: bool) -> Value {
     json!({ "step": "more", "retry": retry })
-}
-
-fn again(until: Option<&str>) -> Value {
-    json!({ "step": "again", "until": until })
 }
 
 fn favorite(title: &str) -> Value {
@@ -148,11 +154,11 @@ fn a_failed_read_waits_for_a_retry_and_a_missing_grid_has_none() {
     assert!(!list.step(more(false)) && list.step(more(true)));
 
     list.fail(true);
-    assert_eq!(list.state["unavailable"], true);
+    assert!(list.list.is_unavailable());
     assert_eq!(list.state["has_more"], false);
     assert!(!list.step(more(true)));
     list.step(begin(false));
-    assert_eq!(list.state["unavailable"], false);
+    assert!(!list.list.is_unavailable());
 }
 
 #[test]
@@ -262,7 +268,7 @@ impl Server {
 
     fn read_on(&self, list: &mut Driven, until: Option<&str>) -> Vec<(usize, bool)> {
         let mut asked = Vec::new();
-        while list.step(again(until)) {
+        while list.again(until) {
             asked.push(self.serve(list));
         }
         asked
@@ -291,14 +297,14 @@ fn unchanged_pages_are_compared_up_to_the_one_with_the_title() {
         let (list, asked) = FOUR.read_again(&on_screen, until);
         let expected: Vec<_> = (0..pages).map(|page| (page, true)).collect();
         assert_eq!(asked, expected, "{until:?}");
-        assert_eq!(list.state["same"], true, "{until:?}");
-        // The first step hands out the cards it starts with.
+        assert!(list.list.is_same(), "{until:?}");
+        // The first answer hands out the cards it starts with.
         assert_eq!((list.titles().as_str(), list.shown), ("abcdef", 1));
     }
     let empty = Server(&[&[]]);
     let (list, asked) = empty.read_again(&empty.list(1), None);
     assert_eq!(asked, [(0, true)]);
-    assert_eq!(list.state["same"], true);
+    assert!(list.list.is_same());
 }
 
 #[test]
@@ -373,7 +379,7 @@ fn from_the_first_changed_page_on_the_list_is_new() {
         let (list, asked) = case.server.read_again(&on_screen, Some(case.until));
         assert_eq!(asked, case.asked, "{}", case.name);
         assert_eq!(list.titles(), case.titles, "{}", case.name);
-        assert_eq!(list.state["same"], case.name == "after it");
+        assert_eq!(list.list.is_same(), case.name == "after it");
     }
     assert_eq!(on_screen.titles(), "abcdef");
 }
@@ -394,19 +400,19 @@ fn a_new_list_goes_on_where_it_stopped() {
 fn a_failed_read_ends_the_second_list() {
     let on_screen = FOUR.list(3);
     let mut list = Driven::new(on_screen.list.refresh());
-    list.step(again(Some("f")));
+    list.again(Some("f"));
     FOUR.serve(&mut list);
-    list.step(again(Some("f")));
-    assert!(!list.step(again(Some("f"))), "a read is under way");
+    list.again(Some("f"));
+    assert!(!list.again(Some("f")), "a read is under way");
     list.fail(false);
     assert_eq!(list.state["failed"], "more");
-    assert!(!list.step(again(Some("f"))));
+    assert!(!list.again(Some("f")));
     // So does a grid that is gone from the server,
     let mut list = Driven::new(on_screen.list.refresh());
-    list.step(again(Some("f")));
+    list.again(Some("f"));
     list.fail(true);
-    assert_eq!(list.state["unavailable"], true);
-    assert!(!list.step(again(Some("f"))));
+    assert!(list.list.is_unavailable());
+    assert!(!list.again(Some("f")));
     // and a page that adds nothing while others follow.
     let stuck = Server(&[&["a", "b"], &["b", "a"], &["c"]]);
     let (list, asked) = stuck.read_again(&on_screen, Some("c"));
@@ -422,7 +428,7 @@ fn an_edited_page_is_read_whole() {
     let (list, asked) = FOUR.read_again(&on_screen, Some("c"));
     assert_eq!(asked, [(0, true), (1, false)]);
     assert_eq!(list.titles(), "abcd");
-    assert_eq!(list.state["same"], false);
+    assert!(!list.list.is_same());
     assert!(!list.card("c").favorite && on_screen.card("c").favorite);
 
     let (list, asked) = FOUR.read_again(&on_screen, Some("a"));
@@ -435,7 +441,7 @@ fn edits_during_the_second_read_stay() {
     let on_screen = FOUR.list(3);
     let server = Server(&[&["a", "b"], &["c", "x"], &["d", "y"], &["e", "f"]]);
     let mut list = Driven::new(on_screen.list.refresh());
-    list.step(again(Some("d")));
+    list.again(Some("d"));
     // On a card whose page stays, and on two whose page is replaced.
     for title in ["a", "c", "d"] {
         list.step(favorite(title));
@@ -451,7 +457,7 @@ fn edits_during_the_second_read_stay() {
 
     // One the server refused meanwhile is not made again, nor one from after the read on a later page.
     let mut list = Driven::new(on_screen.list.refresh());
-    list.step(again(Some("c")));
+    list.again(Some("c"));
     list.step(favorite("c"));
     list.step(restore("c"));
     server.serve(&mut list);
@@ -468,9 +474,9 @@ fn edits_during_the_second_read_stay() {
 fn only_a_second_list_has_pages_to_read_again() {
     let mut list = FOUR.list(1);
     for until in [None, Some("b"), Some("e")] {
-        assert!(!list.step(again(until)), "{until:?}");
+        assert!(!list.again(until), "{until:?}");
     }
-    assert_eq!(list.state["same"], false);
+    assert!(!list.list.is_same());
 
     list.step(more(false));
     for unchanged in [true, false] {

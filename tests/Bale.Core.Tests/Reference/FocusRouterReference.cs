@@ -196,3 +196,20 @@ internal static class ReferenceFocusRouter
         return -1;
     }
 }
+
+internal static class CatalogGridNavigationReference
+{
+    public static int Move(int index, int count, int columns, GridDirection direction)
+    {
+        if (columns <= 0 || index < 0 || index >= count) return index;
+        var target = direction switch
+        {
+            GridDirection.Left when index % columns > 0 => index - 1,
+            GridDirection.Right when index % columns < columns - 1 => index + 1,
+            GridDirection.Up => index - columns,
+            GridDirection.Down => index + columns,
+            _ => index,
+        };
+        return target >= 0 && target < count ? target : index;
+    }
+}

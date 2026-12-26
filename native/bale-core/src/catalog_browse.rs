@@ -1,6 +1,4 @@
-//! Catalog sort options (`Browse/CatalogSort.cs`), and the types of titles that a Movies or Series page shows.
-
-use serde::{Deserialize, Serialize};
+//! Catalog sort options, and the types of titles that a Movies or Series page shows.
 
 use crate::dotnet;
 
@@ -31,7 +29,7 @@ const VIDEO: u8 = bit(SCOPE_MOVIE) | bit(SCOPE_SERIES) | bit(SCOPE_EPISODE);
 const MEDIA: u8 = VIDEO | bit(SCOPE_AUDIOBOOK) | bit(SCOPE_EBOOK);
 const MEDIA_AND_MANGA: u8 = MEDIA | bit(SCOPE_MANGA);
 
-/// One catalog sort field (`CatalogSortField`).
+/// One catalog sort field.
 #[derive(Debug, Clone, Copy)]
 pub struct Field {
     pub label: &'static str,
@@ -66,7 +64,7 @@ const fn field(
 pub const DATE_VIEWED: usize = 15;
 pub const PLAYS: usize = 16;
 
-/// Every field, in display order (`CatalogSortField.All`).
+/// Every field, in display order.
 pub static FIELDS: [Field; 20] = [
     field(
         "Title",
@@ -250,8 +248,8 @@ pub static FIELDS: [Field; 20] = [
     ),
 ];
 
-/// A sort relevance as C# sends it: the kind and, for `Only`, the scope (enum values as ints).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+/// What a list holds, which decides the fields it can be sorted by: a kind and, for `KIND_ONLY`, the scope.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Relevance {
     pub kind: i32,
     pub scope: i32,
@@ -270,13 +268,12 @@ impl Relevance {
         scope: 0,
     };
 
-    /// `IsReading`.
     pub fn is_reading(self) -> bool {
         self.kind == KIND_ONLY && (self.scope == SCOPE_EBOOK || self.scope == SCOPE_MANGA)
     }
 }
 
-/// `CatalogSortRelevance.ForLibrary`.
+/// By a library's type; one of mixed types goes by the side it is opened on.
 pub fn for_library(library_type: Option<&str>, media_scope: Option<&str>) -> Relevance {
     match dotnet::trim_lower(library_type).as_deref().unwrap_or("") {
         "movie" | "movies" | "film" => Relevance::only(SCOPE_MOVIE),
@@ -294,7 +291,7 @@ pub fn for_library(library_type: Option<&str>, media_scope: Option<&str>) -> Rel
     }
 }
 
-/// `AppliesTo`. Any kind other than Any/AllVideo reads as Only, as the C# switch does.
+/// Any kind other than `KIND_ANY` and `KIND_ALL_VIDEO` reads as `KIND_ONLY`.
 pub fn applies_to(field: &Field, relevance: Relevance) -> bool {
     match relevance.kind {
         KIND_ANY => true,
@@ -305,7 +302,7 @@ pub fn applies_to(field: &Field, relevance: Relevance) -> bool {
     }
 }
 
-/// `LabelFor`.
+/// A field's name in the Sort menu.
 pub fn label_for(index: usize, relevance: Relevance) -> &'static str {
     match index {
         DATE_VIEWED if relevance.is_reading() => "Date Read",
@@ -314,7 +311,7 @@ pub fn label_for(index: usize, relevance: Relevance) -> &'static str {
     }
 }
 
-/// `DirectionLabel`: an unknown style reads as magnitude, as the C# default arm does.
+/// An unknown style reads as magnitude.
 pub fn direction_label(style: i32, descending: bool) -> &'static str {
     match (style, descending) {
         (STYLE_ALPHABETICAL, true) => "Z\u{2013}A",
@@ -330,7 +327,7 @@ pub fn direction_label(style: i32, descending: bool) -> &'static str {
     }
 }
 
-/// `FromWire`: the index of the field, legacy aliases mapped.
+/// The index of the field that is stored under this name, legacy aliases mapped.
 pub fn from_wire(value: Option<&str>) -> Option<usize> {
     let normalized = dotnet::trim_lower(value).unwrap_or_default();
     let canonical = match normalized.as_str() {
@@ -342,8 +339,7 @@ pub fn from_wire(value: Option<&str>) -> Option<usize> {
     FIELDS.iter().position(|field| field.wire == canonical)
 }
 
-/// `Options`: indices in display order. `shown_rating_sources` holds the rating sources C#'s set
-/// contains (C# asks its own set, so its comparer decides).
+/// The fields to offer, as indices in display order. `keep`, the one in use, always stays listed.
 pub fn options(
     relevance: Relevance,
     include_personalized: bool,
@@ -363,99 +359,6 @@ pub fn options(
         })
         .map(|(index, _)| index)
         .collect()
-}
-
-// ---- JSON calls ----
-
-#[derive(Debug, Serialize)]
-pub struct FieldDto {
-    pub label: &'static str,
-    pub wire: &'static str,
-    pub descending_by_default: bool,
-    pub personalized: bool,
-    pub direction_style: i32,
-    pub rating_source: Option<&'static str>,
-}
-
-pub fn fields() -> Vec<FieldDto> {
-    FIELDS
-        .iter()
-        .map(|f| FieldDto {
-            label: f.label,
-            wire: f.wire,
-            descending_by_default: f.descending_by_default,
-            personalized: f.personalized,
-            direction_style: f.style,
-            rating_source: f.rating_source,
-        })
-        .collect()
-}
-
-#[derive(Debug, Deserialize)]
-pub struct ForLibraryArgs {
-    pub library_type: Option<String>,
-    pub media_scope: Option<String>,
-}
-
-#[derive(Debug, Deserialize)]
-pub struct FromWireArgs {
-    pub value: Option<String>,
-}
-
-#[derive(Debug, Deserialize)]
-pub struct FieldRelevanceArgs {
-    pub index: usize,
-    pub kind: i32,
-    pub scope: i32,
-}
-
-#[derive(Debug, Deserialize)]
-pub struct DirectionArgs {
-    pub style: i32,
-    pub descending: bool,
-}
-
-#[derive(Debug, Deserialize)]
-pub struct OptionsArgs {
-    pub kind: i32,
-    pub scope: i32,
-    pub include_personalized: bool,
-    pub shown_rating_sources: Vec<String>,
-    pub keep: Option<usize>,
-}
-
-/// An index C# took from `fields()`; any other index panics, which the boundary reports as an error.
-pub fn applies_to_call(args: &FieldRelevanceArgs) -> bool {
-    applies_to(
-        &FIELDS[args.index],
-        Relevance {
-            kind: args.kind,
-            scope: args.scope,
-        },
-    )
-}
-
-pub fn label_for_call(args: &FieldRelevanceArgs) -> &'static str {
-    let _ = &FIELDS[args.index];
-    label_for(
-        args.index,
-        Relevance {
-            kind: args.kind,
-            scope: args.scope,
-        },
-    )
-}
-
-pub fn options_call(args: &OptionsArgs) -> Vec<usize> {
-    options(
-        Relevance {
-            kind: args.kind,
-            scope: args.scope,
-        },
-        args.include_personalized,
-        &args.shown_rating_sources,
-        args.keep,
-    )
 }
 
 // ---- Media scope ----

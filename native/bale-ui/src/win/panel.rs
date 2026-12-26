@@ -29,7 +29,7 @@ const REST_DETAILS: u32 = 0xFFC8_CCD2;
 const FOCUS_DETAILS: u32 = 0xFF55_5555;
 const DIVIDER: u32 = 0x1AFF_FFFF;
 pub(super) const DISABLED: f32 = 0.4;
-/// A muted row (still focusable): LibraryPanelRow.RowOpacity's 0.45.
+/// A muted row (still focusable).
 const MUTED: f32 = 0.45;
 const OPEN_MS: u64 = 120;
 const PANEL_SHADES: [Shade; 2] = [

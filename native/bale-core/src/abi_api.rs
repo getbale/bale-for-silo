@@ -157,7 +157,6 @@ fn run(session: &ApiSession, start: &Start, stop: &Stop) -> Result<Answer, Faile
         "people.resolve" => plain(&grid_calls::resolve(api, &arguments(start)?)?),
         "person.profile" => plain(&grid_calls::profile(api, &arguments(start)?)?),
         "person.filters" => plain(&grid_calls::media_types(api, &arguments(start)?)?),
-        "catalog.filters" => plain(&grid_calls::facets(api, &arguments(start)?)?),
         "title.read" => {
             let title = title_calls::title(api, &arguments(start)?)?;
             Ok((json(&title)?, Some(Page::Title(Arc::new(title)))))

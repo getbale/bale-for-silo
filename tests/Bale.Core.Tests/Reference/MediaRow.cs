@@ -54,3 +54,16 @@ internal sealed record MediaRow(string Id, string Title, string SectionType, boo
     /// <summary>A row whose cards are collections, not titles (<c>collection_posters</c>).</summary>
     public bool IsCollectionRow => SectionType == CollectionRowsReference.SectionType;
 }
+
+/// <summary>A Home row, or a row on a particular library page.</summary>
+internal sealed record SectionBrowseSource(string SectionId, string Title, string? LibraryId = null, string? MediaScope = null);
+
+internal static class SectionBrowseSourceReference
+{
+    public static bool MatchesMediaScope(string? MediaScope, string? type) => MediaScope switch
+    {
+        "movie" => type?.Trim().ToLowerInvariant() is "movie" or "movies" or "film",
+        "series" => type?.Trim().ToLowerInvariant() is "series" or "show" or "shows" or "tv" or "episode",
+        _ => true,
+    };
+}

@@ -203,28 +203,6 @@ public sealed partial class GridFeedTests
         }
     }
 
-    [Theory]
-    [InlineData("7", null, false, null)]
-    [InlineData(null, "c 1", false, null)]
-    [InlineData(null, "c1", true, null)]
-    [InlineData("7", "c1", true, "favorites")]
-    [InlineData(null, null, true, "watchlist")]
-    [InlineData(null, null, false, "other")]
-    public async Task TheFilterPanelsValuesAreTheSame(string? libraryId, string? collectionId, bool user, string? list)
-    {
-        const string All = """
-            {"genres":["Drama","Sci-Fi & Fantasy"],"content_ratings":["PG"],"studios":["S",""],"networks":["N"],"countries":["C"],"original_languages":["en"],
-             "authors":["A"],"narrators":["R"],"series":["E"],"technical":{"resolutions":["4K"],"audio_languages":["de"],"subtitle_languages":["fr","é"]}}
-            """;
-        Task<LibraryFacetValues?> SameAsync(int status, string json) => SameCallAsync(_ => (status, json),
-            async client => LibraryFacetsReference.Values(await LibraryLoaderReference.Of(client).FiltersAsync(libraryId, collectionId, user, default, list)),
-            client => client.Grids.FiltersAsync(libraryId, collectionId, user, list));
-        Assert.Equal("fr", (await SameAsync(200, All))!.SubtitleLanguages[0]);
-        foreach (var json in new[] { "{}", "null", "", """{"genres":null,"technical":null,"series":[]}""" })
-            Assert.Empty((await SameAsync(200, json))!.Genres);
-        Assert.Null(await SameAsync(403, """{"title":"Forbidden"}"""));
-    }
-
     [Fact]
     public async Task AStoppedLookupSendsNothing()
     {
@@ -236,7 +214,6 @@ public sealed partial class GridFeedTests
         {
             cancel => client.Grids.SearchPeopleAsync("x", null, true, cancel), cancel => client.Grids.ResolvePersonAsync(new CastMember("x", null, null), cancel),
             cancel => client.Grids.PersonProfileAsync("p", Today, cancel), cancel => client.Grids.PersonFiltersAsync("p", true, cancel),
-            cancel => client.Grids.FiltersAsync("7", cancellationToken: cancel),
         }) await Assert.ThrowsAnyAsync<OperationCanceledException>(() => call(cancelled.Token));
         Assert.Empty(server.Requests);
     }

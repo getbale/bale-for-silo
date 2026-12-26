@@ -9,11 +9,6 @@ namespace Bale.Core.Browse;
 /// <param name="Metadata">Born, died or age, and the birthplace.</param>
 public sealed record PersonFacts(string Id, string Name, Uri? Photo, string? Bio, string[] Metadata);
 
-/// <summary>The values a Filter panel offers; a list the server doesn't send is empty.</summary>
-public sealed record LibraryFacetValues(string[] Genres, string[] ContentRatings, string[] Resolutions, string[] Studios, string[] Networks,
-    string[] Countries, string[] AudioLanguages, string[] SubtitleLanguages, string[] OriginalLanguages, string[] Authors, string[] Narrators,
-    string[] Series);
-
 public sealed partial class GridFeed
 {
     /// <summary>The people of a search, at most twenty. A failure finds nobody, except for a rejected login.</summary>
@@ -65,19 +60,5 @@ public sealed partial class GridFeed
             json.WriteBoolean("show_audiobooks", showAudiobooks);
         }).ConfigureAwait(false);
         return PersonMediaFilter.Choices.Where(filter => types.Contains(filter.Type)).ToArray();
-    }
-
-    /// <summary>The values the Filter panel of a library, a collection or a saved list offers.</summary>
-    public Task<LibraryFacetValues> FiltersAsync(string? libraryId, string? collectionId = null, bool userCollection = false,
-        string? personalList = null, CancellationToken cancellationToken = default)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        return _native.CallAsync("catalog.filters", BaleCoreApiJson.Default.LibraryFacetValues, cancellationToken, json =>
-        {
-            json.WriteString("library_id", libraryId);
-            json.WriteString("collection_id", collectionId);
-            json.WriteBoolean("user_collection", userCollection);
-            json.WriteString("personal_list", personalList);
-        });
     }
 }

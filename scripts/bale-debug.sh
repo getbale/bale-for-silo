@@ -202,7 +202,7 @@
 #   scripts/bale-debug.sh tree                  the visible element tree with bounds
 #   scripts/bale-debug.sh fault profiles        fail the next picker profile-list load once
 #   scripts/bale-debug.sh fault search          fail the next title-search request once
-#   scripts/bale-debug.sh fault catalog         fail the next Library Browse grid page load once (Clear filters / Retry then uses the server)
+#   scripts/bale-debug.sh fault catalog         fail the next page a grid reads once (History, Watchlist, a library's Browse, ...); Retry then uses the server
 #   scripts/bale-debug.sh fault home            fail the next Home load once (quiet refresh keeps existing rows)
 #   scripts/bale-debug.sh fault home-empty      return no rows on the next Home load once
 #   scripts/bale-debug.sh fault requests        fail the next Requests hub load once

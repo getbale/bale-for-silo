@@ -204,7 +204,7 @@ namespace Bale.Xbox.Services;
 ///   GET  /tree            the visible element tree with bounds and text
 ///   POST /fault/profiles  fail the next picker profile-list load once (Retry then uses the server)
 ///   POST /fault/search    fail the next title-search request once (Try again then uses the server)
-///   POST /fault/catalog   fail the next Library Browse grid page load once (Clear filters / Retry then uses the server)
+///   POST /fault/catalog   fail the next page a grid reads once (History, Watchlist, a library's Browse, ...); Retry then uses the server
 ///   POST /fault/home      fail the next Home load once (Retry then uses the server)
 ///   POST /fault/home-empty  return no rows on the next Home load once (Refresh then uses the server)
 ///   POST /fault/requests  fail the next Requests hub load once (Retry then uses the server)
@@ -971,7 +971,7 @@ internal sealed partial class DebugServer
 
             case ("POST", "/fault/catalog"):
                 RustUi.FailNextAppRead();
-                return ("200 OK", "next Library Browse grid page load will fail once; Clear filters / Retry will load normally\n");
+                return ("200 OK", "the next page a grid reads will fail once; Retry reads it from the server\n");
 
             case ("POST", "/fault/home"):
                 Interlocked.Exchange(ref _homeFaultOnce, 1);

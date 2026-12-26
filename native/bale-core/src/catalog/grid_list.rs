@@ -1,5 +1,5 @@
-//! The cards a grid has loaded of its query, page by page, and where its reading stands (`GridList` in C#, under the state
-//! of the grid pages, Search and Person). The exports are in `abi_grid_list.rs`.
+//! The cards a grid has loaded of its query, page by page, and where its reading stands: under the grid pages of bale-app,
+//! and by the exports of `abi_grid_list.rs` under Search and Person (`GridList` in C#).
 //!
 //! The list says what each read needs and takes its answer back. An answer counts only while the list waits for it: not
 //! after its query was replaced, nor after the page was left.
@@ -35,15 +35,11 @@ enum Step {
     More {
         retry: bool,
     },
-    /// Asks a second list's next read, until it has the title `until`, or its first page when no title is given. Once a
-    /// page has changed it ends without the title at as many cards as were on screen.
-    Again {
-        until: Option<String>,
-    },
     Apply(Answer),
     Fail {
         generation: i32,
         /// The grid is gone from the server.
+        #[serde(default)]
         not_found: bool,
     },
     /// The page was left: the cards stay, and no answer that is still under way counts.
@@ -122,11 +118,8 @@ struct State<'a> {
     has_more: bool,
     loading: Option<Part>,
     loaded: bool,
-    unavailable: bool,
     /// The read that failed; `More` also after a page that added nothing although others follow.
     failed: Option<Part>,
-    /// A second list has only seen pages that are as on screen.
-    same: bool,
     /// The answer counted.
     accepted: bool,
     /// The read the step asked for, None when there is none to make.
@@ -285,7 +278,6 @@ impl GridList {
                 asks = true;
             }
             Step::More { retry } => asks = self.more(retry),
-            Step::Again { until } => asks = self.again(until.as_deref()),
             Step::Apply(answer) => accepted = self.apply(answer, page)?,
             Step::Fail {
                 generation,
@@ -302,9 +294,7 @@ impl GridList {
             has_more: self.has_more(),
             loading: self.loading,
             loaded: self.loaded,
-            unavailable: self.unavailable,
             failed: self.failed,
-            same: self.compared.is_some(),
             accepted,
             request: asks.then(|| self.request()),
         };

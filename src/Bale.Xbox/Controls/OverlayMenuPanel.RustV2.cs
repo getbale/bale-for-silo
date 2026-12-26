@@ -38,9 +38,6 @@ public sealed partial class OverlayMenuPanel
     /// <summary>A key the caller takes before the Rust panel sees it (true: handled), e.g. Left back out of a drill-in.</summary>
     internal Func<VirtualKey, bool, bool>? RustKeyDown { get; set; }
 
-    /// <summary>The focused row of the open Rust panel.</summary>
-    internal int RustFocusedRow => RustShown ? _focusedRow : -1;
-
     /// <summary>
     /// New state for the same rows of the open Rust panel (a toggle chosen): focus and scroll stay. False when no Rust
     /// panel is open or the row count changed; the caller then shows the panel again.

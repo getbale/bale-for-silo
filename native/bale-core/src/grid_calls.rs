@@ -66,7 +66,8 @@ pub struct GridFacts {
     /// Of the whole query, or of this page when the server doesn't say; None for a library that doesn't say.
     total: Option<i64>,
     total_exact: bool,
-    /// Whether a library's empty first page has titles behind its filter.
+    /// Whether a library's empty first page has titles behind its filter. Only bale-app reads a library.
+    #[serde(skip)]
     library_has_items: Option<bool>,
     digest: String,
     /// The page on screen is still what the server says.

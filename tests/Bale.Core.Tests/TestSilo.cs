@@ -46,9 +46,4 @@ internal static class GridTestExtensions
     /// <summary>What the cards name on the server, in order; none before the first page.</summary>
     public static string[] Ids(this GridCards? cards) =>
         Enumerable.Range(0, cards?.Count ?? 0).Select(index => cards!.ContentId(index)!).ToArray();
-
-    /// <summary>Reads a source's first page, or the one after <paramref name="before"/>, as a list asks for it.</summary>
-    public static Task<GridPageResult> LoadAsync(this ICatalogGridSource source, TestSilo silo, ArtworkWidths? widths = null,
-        GridPageResult? before = null, CancellationToken cancellationToken = default) => source.LoadPageAsync(silo.Client.Grids,
-            widths ?? ArtworkWidths.Tv1080, new GridRequest(1, before?.Next, null, Append: before is not null), cancellationToken);
 }

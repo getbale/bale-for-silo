@@ -14,7 +14,7 @@ public sealed partial class GridFeedTests
         var actual = await client.Grids.CollectionsAsync(libraryId);
         Assert.Equal(Asked(server.Requests[start..middle]), Asked(server.Requests[middle..]));
         Assert.True((expected.Cards.Count, true) == (actual.Total!.Value, actual.TotalExact), $"{expected.Cards.Count} is not {actual.Total}: {json}");
-        Assert.True(actual is { Next: null, LibraryHasItems: null, Unchanged: false });
+        Assert.True(actual is { Next: null, Unchanged: false });
         RustPortCatalogDifferentialTests.AssertSameShelves(expected, libraryId, actual.Cards!.Page);
         return actual;
     }

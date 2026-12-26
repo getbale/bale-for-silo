@@ -52,21 +52,22 @@ public sealed class BaleCoreGridListTests : IDisposable
     }
 
     [Fact]
-    public async Task ASecondListOutlivesTheOneItStartsFrom()
+    public async Task ADisposedListTakesNoAnswerAndHasNoCards()
     {
-        var page = await _pages.PageAsync(["a"]);
-        var (_, cards) = _list.Step("apply", Answer(Begin(), page), page.Cards!.Page);
-        page.Cards.Dispose();
-        cards!.Dispose();
+        var state = new TestGridList();
+        using var one = await _pages.PageAsync(["1"], next: "cursor");
+        state.Apply(state.Begin(), one);
+        var late = state.BeginMore()!;
 
-        using var second = _list.OpenAgain();
-        _list.Dispose();
-        var (state, again) = second.Step("again", json => json.WriteNull("until"));
+        state.Dispose();
 
-        Assert.Equal(["a"], again!.Names(0));
-        again.Dispose();
-        Assert.True(state is { Same: true, Count: 1 });
-        Assert.Equal(page.Digest, state.Request!.Shown);
+        Assert.False(state.Apply(late, one));
+        Assert.False(state.Fail(late));
+        state.StopLoading();
+        state.SetFlags(new("1", true, true, true, true));
+        Assert.Null(state.BeginMore(retry: true));
+        Assert.Null(state.Cards);
+        Assert.Equal((0, false, false), (state.Count, state.IsLoading, state.HasMore));
     }
 
     [Fact]

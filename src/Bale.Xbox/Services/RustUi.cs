@@ -882,7 +882,7 @@ internal sealed unsafe partial class RustUi : IDisposable
 
     internal void FocusItem(int index) => Check("focus item", bale_ui_grid_focus_item(_handle, index));
 
-    /// <summary>The title line's count, caption and pills: <see cref="Bale.Core.Browse.RustGridPages.HeaderJson"/>.</summary>
+    /// <summary>The title line's count, caption and pills, as native/bale-ui/src/grid_content.rs reads them.</summary>
     internal void SetHeader(string json)
     {
         var bytes = Encoding.UTF8.GetBytes(json);

@@ -3,23 +3,15 @@
 use std::sync::{Mutex, PoisonError};
 
 use crate::abi::{CALL_FAILED, CALL_INVALID_ARGUMENT, CALL_OK, bytes, error_body, hand_out};
-use crate::abi_meters::{create, destroy, with};
+use crate::abi_meters::{create, destroy};
 use crate::abi_page::guarded;
 use crate::catalog::Page;
 use crate::catalog::grid_list::GridList;
 
-/// Opens an empty list, or with `on_screen` a second one that reads the pages of that list again. To be released with
-/// [`bale_core_grid_list_free`].
-///
-/// # Safety
-///
-/// `on_screen` must be null or an open list, which stays open until this returns.
+/// Opens an empty list, to be released with [`bale_core_grid_list_free`].
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_core_grid_list_open(
-    on_screen: *mut Mutex<GridList>,
-) -> *mut Mutex<GridList> {
-    // SAFETY: as this function's.
-    create(unsafe { with(on_screen, GridList::default(), |list| list.refresh()) })
+pub extern "C" fn bale_core_grid_list_open() -> *mut Mutex<GridList> {
+    create(GridList::default())
 }
 
 /// Takes a step, given as JSON, and answers with the list's state as JSON, or with a JSON message on `CALL_FAILED`; either
@@ -125,7 +117,7 @@ mod tests {
         let page = Page::of_rows(Vec::new());
         // SAFETY: test: every handle is null or open, and freed once.
         unsafe {
-            let list = bale_core_grid_list_open(std::ptr::null_mut());
+            let list = bale_core_grid_list_open();
             let (status, cards, state) = step(list, &page, r#"{"step":"begin","keep":false}"#);
             assert!(status == CALL_OK && cards.is_null(), "{state}");
             let answer =
@@ -133,16 +125,8 @@ mod tests {
             let (status, cards, state) = step(list, &page, answer);
             assert!(status == CALL_OK && !cards.is_null(), "{state}");
             assert!(state.contains(r#""accepted":true"#), "{state}");
-
-            let second = bale_core_grid_list_open(list);
+            bale_core_page_free(cards);
             bale_core_grid_list_free(list);
-            let (status, again, state) = step(second, std::ptr::null(), r#"{"step":"stop"}"#);
-            assert!(status == CALL_OK && !again.is_null(), "{state}");
-            assert!(state.contains(r#""has_page":true"#), "{state}");
-            for page in [cards, again] {
-                bale_core_page_free(page);
-            }
-            bale_core_grid_list_free(second);
             bale_core_grid_list_free(std::ptr::null_mut());
         }
     }
@@ -152,7 +136,7 @@ mod tests {
         let title = Page::Title(Arc::new(Title::read(b"{}", "https://s").unwrap()));
         // SAFETY: test: as above.
         unsafe {
-            let list = bale_core_grid_list_open(std::ptr::null_mut());
+            let list = bale_core_grid_list_open();
             step(list, std::ptr::null(), r#"{"step":"begin","keep":false}"#);
             let answer =
                 r#"{"step":"apply","generation":1,"next":null,"digest":"d","unchanged":false}"#;
@@ -166,7 +150,7 @@ mod tests {
     fn a_bad_step_is_an_error_that_quotes_nothing() {
         // SAFETY: test: as above.
         unsafe {
-            let list = bale_core_grid_list_open(std::ptr::null_mut());
+            let list = bale_core_grid_list_open();
             for bad in [
                 "",
                 "null",

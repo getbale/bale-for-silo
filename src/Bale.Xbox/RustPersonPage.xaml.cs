@@ -286,9 +286,8 @@ public sealed partial class RustPersonPage : Page, IBackHandler, IRestoresFocus,
         }
         if (works.Count == 0 && works.HasLoaded)
         {
-            var empty = MediaGridEmptyState.Filmography;
             rust.SetAction(null);
-            rust.SetState(RustUi.GridState.Empty, empty.Title, empty.Body);
+            rust.SetState(RustUi.GridState.Empty, "No titles found", "There are no movies or series linked to this person yet.");
         }
         else
         {

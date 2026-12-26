@@ -11,7 +11,7 @@ using TokenPair = Bale.Core.Auth.TokenPair;
 namespace Bale.Core.Tests;
 
 /// <summary>
-/// The grid pages' reads in Rust (native/bale-core/src/grid_calls.rs) against today's C# loaders: one server answers both, and
+/// The reads of Search and the Person page in Rust (native/bale-core/src/grid_calls.rs) against today's C# loaders: one server answers both, and
 /// cards, totals, paging, failures and requests must be the same.
 /// </summary>
 public sealed partial class GridFeedTests
@@ -21,19 +21,15 @@ public sealed partial class GridFeedTests
     internal delegate (int Status, string Json)? Answer(LoopbackApiRequest request);
 
     /// <param name="Next">Today's continuation; null at the end.</param>
-    private sealed record Page(IReadOnlyList<MediaCard> Cards, long? Total, bool TotalExact, bool? LibraryHasItems, object? Next)
+    private sealed record Page(IReadOnlyList<MediaCard> Cards, long? Total, bool TotalExact, object? Next)
     {
-        public static Page Of(SearchResultPage page) => new(page.Cards, page.Total, page.TotalExact, null, page.Continuation);
+        public static Page Of(SearchResultPage page) => new(page.Cards, page.Total, page.TotalExact, page.Continuation);
     }
 
     /// <summary>One grid, read by today's loader and by Rust.</summary>
     private sealed record Grid(Func<SiloClient, object?, CancellationToken, Task<Page>> Today,
         Func<SiloClient, GridContinuation?, string?, CancellationToken, Task<GridPageResult>> Now)
     {
-        public static Grid Section(SectionBrowseSource section, ArtworkWidths? widths = null) => new(
-            async (client, after, cancel) => Page.Of(await GridLoaderReference.Of(client).SectionPageAsync(section, widths ?? Widths, (SearchContinuation?)after, cancel)),
-            (client, after, shown, cancel) => client.Grids.SectionAsync(section, widths ?? Widths, after, shown, cancel));
-
         public static Grid Search(string query, string? type = null, bool audiobooks = false) => new(
             async (client, after, cancel) => Page.Of(await GridLoaderReference.Of(client).SearchPageAsync(query, Widths, type, (SearchContinuation?)after,
                 audiobooks, cancellationToken: cancel)),
@@ -43,22 +39,6 @@ public sealed partial class GridFeedTests
             async (client, after, cancel) => Page.Of(await GridLoaderReference.Of(client).PersonWorksPageAsync(id, Widths, type, (SearchContinuation?)after,
                 audiobooks, cancel)),
             (client, after, shown, cancel) => client.Grids.PersonAsync(id, type, audiobooks, Widths, after, shown, cancel));
-
-        public static Grid History(ArtworkWidths? widths = null)
-        {
-            var source = new HistoryCatalogSourceReference();
-            return new(async (client, after, cancel) => Page.Of(await source.LoadPageAsync(GridLoaderReference.Of(client), widths ?? Widths,
-                    (SearchContinuation?)after, cancel)),
-                (client, after, shown, cancel) => client.Grids.HistoryAsync(widths ?? Widths, after, shown, cancel));
-        }
-
-        public static Grid Browse(LibraryBrowseQuery query, ArtworkWidths? widths = null) => new(
-            async (client, after, cancel) =>
-            {
-                var page = await LibraryLoaderReference.Of(client).LoadAsync(query, widths ?? Widths, (LibraryBrowseContinuation?)after, cancel);
-                return new Page(page.Cards, page.Total, page.Total is not null, page.LibraryHasItems, page.Continuation);
-            },
-            (client, after, shown, cancel) => client.Grids.BrowseAsync(query, widths ?? Widths, after, shown, cancel));
     }
 
     internal static SiloClient SignedIn(LoopbackApiServer server)
@@ -76,7 +56,7 @@ public sealed partial class GridFeedTests
     /// <summary>What reading a grid to its end gave: its cards, its pages' facts, and how it failed.</summary>
     private sealed class Read : IDisposable
     {
-        public CatalogGridResults Results { get; } = new();
+        public TestGridList Results { get; } = new();
         public GridCards? Cards => Results.Cards;
         public List<GridPageResult> Pages { get; } = [];
         public List<LoopbackApiRequest> Requests { get; } = [];
@@ -119,8 +99,8 @@ public sealed partial class GridFeedTests
             AssertSameError(expectedError, read.Error);
             if (expected is null || actual is null) return read;
 
-            Assert.Equal((expected.Total, expected.TotalExact, expected.LibraryHasItems, expected.Next is null),
-                (actual.Total, actual.TotalExact, actual.LibraryHasItems, actual.Next is null));
+            Assert.Equal((expected.Total, expected.TotalExact, expected.Next is null),
+                (actual.Total, actual.TotalExact, actual.Next is null));
             Assert.False(actual.Unchanged);
             RustPortCatalogDifferentialTests.AssertSameGridCards(expected.Cards.DistinctBy(card => card.ContentId).ToList(), actual.Cards!.Page);
             read.Pages.Add(actual);
@@ -156,20 +136,10 @@ public sealed partial class GridFeedTests
 
     private static string Item(string id, string type = "movie") => $$"""{"content_id":"{{id}}","type":"{{type}}","title":"{{id}}"}""";
 
-    private static LibraryBrowseQuery Library(LibraryBrowseFilter? filter = null, string? type = "movie") => new("7", type, filter ?? new());
-
-    private static LibraryBrowseFilter Facets(LibraryFacet facet, params string[] values) => new()
-    {
-        Facets = new() { Values = new Dictionary<LibraryFacet, IReadOnlyList<string>> { [facet] = values } },
-    };
-
     /// <summary>One of each kind.</summary>
     private static Grid[] EveryKind() =>
     [
-        Grid.Section(new("recent", "Recent")), Grid.Section(new("recent", "Recent", "12", "movie")), Grid.Search("  dune +&= ö "),
-        Grid.Search("x", "audiobook", true), Grid.Person("p/1", "series"), Grid.History(), Grid.Browse(Library()),
-        Grid.Browse(Library(Facets(LibraryFacet.Genre, "Drama"))), Grid.Browse(new(null, null, new(), PersonalList: "watchlist")),
-        Grid.Browse(new(null, null, new(), "c1", true)), Grid.Browse(new("7", "series", new(), "c1")),
+        Grid.Search("  dune +&= ö "), Grid.Search("x", "audiobook", true), Grid.Person("p/1", "series"), Grid.Person("2", audiobooks: true),
     ];
 
     [Fact]
@@ -204,7 +174,7 @@ public sealed partial class GridFeedTests
                 PageJson(Item("s", "series") + "," + Item("m"))), grid);
             Assert.Equal(4, read.Requests.Count);
         }
-        // Without a title at all: only History reads past an empty page.
+        // A page without any title ends the grid.
         foreach (var grid in EveryKind())
             using (await SameAsync(Paged(PageJson("", "p1"), PageJson(Item("m"))), grid)) { }
     }
@@ -252,18 +222,12 @@ public sealed partial class GridFeedTests
     }
 
     [Fact]
-    public async Task AContinuationBelongsToItsQueryAndWidths()
+    public async Task AContinuationBelongsToItsQuery()
     {
         using var server = new LoopbackApiServer(_ => (200, PageJson(Item("a"), "p1")));
         using var client = SignedIn(server);
-        var smaller = Widths with { Poster = 100 };
         var others = EveryKind().Concat(
-        [
-            Grid.Section(new("recent", "Recent"), smaller), Grid.Section(new("recent", "Recent", "12")), Grid.Search("dune"), Grid.Search("x", "audiobook"),
-            Grid.Person("p/1"), Grid.History(smaller), Grid.Browse(Library(), smaller), Grid.Browse(Library(new() { NamePrefix = "A" })),
-            Grid.Browse(Library(new() { Sort = LibrarySortOption.Title })), Grid.Browse(Library(new() { Descending = false })),
-            Grid.Browse(Library(Facets(LibraryFacet.Genre, "Crime"))), Grid.Browse(new(null, null, new(), PersonalList: "favorites")),
-        ]).ToArray();
+            [Grid.Search("dune"), Grid.Search("x", "audiobook"), Grid.Search("x"), Grid.Person("p/1"), Grid.Person("p/1", "movie")]).ToArray();
         for (var i = 0; i < others.Length; i++)
         {
             var first = await others[i].Now(client, null, null, default);
@@ -329,50 +293,8 @@ public sealed partial class GridFeedTests
             Assert.Equal(asked, server.Requests.Length);
         }
         using var cancel = new CancellationTokenSource(TimeSpan.FromMilliseconds(200));
-        var error = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Grid.History().Now(client, null, null, cancel.Token));
+        var error = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Grid.Search("x").Now(client, null, null, cancel.Token));
         Assert.Equal(cancel.Token, error.CancellationToken);
-    }
-
-    [Theory]
-    [InlineData("", null)]
-    [InlineData("  ", null)]
-    [InlineData("recent", "")]
-    [InlineData("recent", "0")]
-    [InlineData("recent", "-1")]
-    [InlineData("recent", "x")]
-    public async Task ABadSectionIsRefusedBeforeARequest(string id, string? libraryId)
-    {
-        using var read = await SameAsync(_ => (200, "{}"), Grid.Section(new(id, "Row", libraryId)));
-        Assert.IsAssignableFrom<ArgumentException>(read.Error);
-        Assert.Empty(read.Requests);
-    }
-
-    [Fact]
-    public async Task AnUnknownSavedListIsRefusedBeforeARequest()
-    {
-        using var read = await SameAsync(_ => (200, "{}"), Grid.Browse(new(null, null, new(), PersonalList: "seen")));
-        Assert.IsType<ArgumentException>(read.Error);
-        Assert.Empty(read.Requests);
-    }
-
-    [Theory]
-    [InlineData(null)]
-    [InlineData("movie")]
-    [InlineData("series")]
-    [InlineData("audiobook")]
-    [InlineData("music")]
-    [InlineData("Movie")]
-    [InlineData(" series")]
-    [InlineData("")]
-    public async Task ASectionShowsItsScopeOnly(string? scope)
-    {
-        // Lower case as .NET has it: a dotted capital I stays, a Kelvin sign is a k.
-        var types = new[] { "movie", " Movies ", "FILM", "mov\u0130e", "f\u0130lm", "series", "Show", " SHOWS ", "TV ", "\u212Av", "episode", "season", "audiobook",
-            "audiobooks", "ebook", "music", "mixed", "" };
-        var items = string.Join(",", types.Select((type, index) => Item("i" + index, type)));
-        using var read = await SameAsync(_ => (200, PageJson(items)), Grid.Section(new("mixed", "New", "12", scope)));
-        Assert.NotEmpty(read.Ids);
-        Assert.DoesNotContain("type", Assert.Single(read.Requests).Query.Keys);
     }
 
     [Fact]
@@ -385,73 +307,16 @@ public sealed partial class GridFeedTests
             """;
         foreach (var grid in EveryKind())
         {
-            using var read = await SameAsync(_ => (200, PageJson(Episodes)), grid);
-            if (read.Ids.Contains("e") && read.Requests[0].Path.EndsWith("/history", StringComparison.Ordinal)) Assert.Equal("Show", read.Cards!.Card(0)!.Title);
+            using (await SameAsync(_ => (200, PageJson(Episodes)), grid)) { }
         }
         using var found = await SameAsync(_ => (200, PageJson(Episodes)), Grid.Search("x"));
         Assert.Equal("Pilot", found.Cards!.Card(0)!.Title);
     }
 
     [Fact]
-    public async Task HistoryListsATitleOnceAcrossItsPages()
-    {
-        using var read = await SameAsync(Paged(PageJson(Item("a") + "," + Item("b"), "p1"), PageJson(Item("a") + "," + Item("b"), "p2"),
-            PageJson("", "p3"), PageJson(Item("b") + "," + Item("c") + "," + Item("", "movie") + "," + Item(" "))), Grid.History());
-        Assert.Equal(["a", "b", "c"], read.Ids);
-        // The pages with nothing new are read past.
-        Assert.Equal((2, 4), (read.Pages.Count, read.Requests.Count));
-    }
-
-    [Theory]
-    [InlineData("""{"items":[{"content_id":"a","type":"movie"}]}""", true)]
-    [InlineData("""{"items":[]}""", false)]
-    [InlineData("{}", false)]
-    public async Task AnEmptyFilteredLibraryIsAskedWhetherItHasTitles(string probe, bool has)
-    {
-        Answer answer = request => (200, request.Query.GetValueOrDefault("limit") == "1" ? probe : """{"items":[]}""");
-        foreach (var filter in new[] { new() { NamePrefix = "A" }, Facets(LibraryFacet.Genre, "Drama"), Facets(LibraryFacet.Decade, "x") })
-        {
-            using var library = await SameAsync(answer, Grid.Browse(Library(filter)));
-            Assert.Equal(has, library.Pages[0].LibraryHasItems);
-            Assert.Equal(2, library.Requests.Count);
-            using (await SameAsync(answer, Grid.Browse(new("7", "movie", filter, "c1", true)))) { }
-            using (await SameAsync(answer, Grid.Browse(new(null, null, filter, "c1")))) { }
-            using var saved = await SameAsync(answer, Grid.Browse(new(null, "movie", filter, PersonalList: "favorites")));
-            Assert.Single(saved.Requests);
-        }
-        using var plain = await SameAsync(answer, Grid.Browse(Library()));
-        Assert.Equal((false, 1), (plain.Pages[0].LibraryHasItems, plain.Requests.Count));
-        // A library of hidden titles only has titles.
-        using var hidden = await SameAsync(_ => (200, PageJson(Item("e", "ebook"))), Grid.Browse(Library()));
-        Assert.True(hidden.Pages[0].LibraryHasItems);
-        using var failed = await SameAsync(request => request.Query.GetValueOrDefault("limit") == "1" ? (500, """{"title":"Down"}""") : (200, "{}"),
-            Grid.Browse(Library(new() { NamePrefix = "A" })));
-        Assert.IsAssignableFrom<ApiException>(failed.Error);
-    }
-
-    [Fact]
-    public async Task FacetsArePostedAsTypedGroups()
-    {
-        var values = new Dictionary<LibraryFacet, IReadOnlyList<string>>
-        {
-            [LibraryFacet.Genre] = ["Sci-Fi & Fantasy", "Drama", "é\"<"], [LibraryFacet.Decade] = ["2010", "1990"],
-            [LibraryFacet.DynamicRange] = ["hdr", "dolby_vision"], [LibraryFacet.WatchStatus] = ["unwatched"], [LibraryFacet.Series] = ["S"],
-        };
-        var filter = new LibraryBrowseFilter { Sort = LibrarySortOption.Title, Descending = false, NamePrefix = "#", Facets = new() { MatchAll = false, Values = values } };
-        using var read = await SameAsync(Paged(PageJson(Item("a"), "p1"), PageJson(Item("b"))), Grid.Browse(Library(filter)));
-        Assert.All(read.Requests, request => Assert.Equal("POST /api/v2/catalog/query", request.Method + " " + request.Path));
-        Assert.All(read.Requests, request => Assert.Equal(4, request.Query.Count));
-        var body = JsonNode.Parse(read.Requests[1].Body)!;
-        Assert.Equal(("p1", "any", "asc", "title"), ((string)body["cursor"]!, (string)body["match"]!, (string)body["order"]!, (string)body["sort"]!));
-        Assert.Equal("""["1990","1999"]""", body["groups"]![2]!["rules"]![0]!["value"]!.ToJsonString());
-        foreach (var status in new[] { "unwatched", "in_progress", "watched", "favorited", "watchlist", "new" })
-            using (await SameAsync(_ => (200, PageJson(Item("a"))), Grid.Browse(Library(Facets(LibraryFacet.WatchStatus, status))))) { }
-    }
-
-    [Fact]
     public async Task FlagsAndRollbackWorkOnAGrid()
     {
-        using var read = await SameAsync(Paged(PageJson(Item("a"), "p1"), PageJson(Item("b"))), Grid.Browse(Library()));
+        using var read = await SameAsync(Paged(PageJson(Item("a"), "p1"), PageJson(Item("b"))), Grid.Search("x"));
         bool Listed() => read.Cards!.Card(1)!.InWatchlist;
         Assert.False(Listed());
         read.Results.SetFlags(new("b", InWatchlist: true, Favorite: false, Played: false, ClearProgress: false));
@@ -459,31 +324,6 @@ public sealed partial class GridFeedTests
         read.Results.RestoreFlags("b");
         Assert.False(Listed());
         Assert.Equal(["a", "b"], read.Ids);
-    }
-
-    private static LibraryBrowseQuery RandomQuery(CatalogAnswerGenerator answers, Random rng)
-    {
-        var values = new Dictionary<LibraryFacet, IReadOnlyList<string>>();
-        foreach (var facet in Enum.GetValues<LibraryFacet>())
-        {
-            if (rng.Next(6) != 0) continue;
-            values[facet] = facet switch
-            {
-                LibraryFacet.WatchStatus => [answers.Pick("unwatched", "in_progress", "watched", "favorited", "watchlist", "other")],
-                LibraryFacet.Decade => Some("2020", "1990", " 2000 ", "+5", "-3", "x", "", "2147483647", "2147483648", "1,990", "19.0"),
-                LibraryFacet.DynamicRange => Some("hdr", "dolby_vision", "sdr"),
-                _ => Some("Drama", "Sci-Fi & Fantasy", "日本", "é", "É", "a", "\"q\"", "", " ", "😀", "ﬀ", "<b>"),
-            };
-        }
-        string[] Some(params string[] from) => from.Where(_ => rng.Next(3) == 0).OrderBy(_ => rng.Next()).ToArray();
-        var filter = new LibraryBrowseFilter
-        {
-            Sort = answers.Pick(LibrarySortOption.CollectionOrder, LibrarySortOption.Title, LibrarySortOption.DateAdded),
-            Descending = answers.Pick(true, false), NamePrefix = answers.Pick(null, null, "A", "#", "Ä", ""),
-            Facets = new() { MatchAll = answers.Pick(true, false), Values = values },
-        };
-        return new(answers.Pick(null, "7", "", "a b"), answers.Pick(null, "movie", "series", "audiobook", ""), filter,
-            answers.Pick(null, null, "c 1", ""), answers.Pick(true, false), answers.Pick(null, null, null, "favorites", "watchlist"));
     }
 
     [Theory]
@@ -502,14 +342,7 @@ public sealed partial class GridFeedTests
         {
             pages = answers.GridPages(rng.Next(1, 5));
             var type = answers.Pick(null, "movie", "series", "audiobook");
-            var grid = (i % 6) switch
-            {
-                0 => Grid.Section(new("row", "Row", answers.Pick(null, "3"), answers.Pick(null, "movie", "series"))),
-                1 => Grid.Search(answers.Text(), type, rng.Next(2) == 0),
-                2 => Grid.Person(answers.Pick("1", "a/b"), type, rng.Next(2) == 0),
-                3 => Grid.History(),
-                _ => Grid.Browse(RandomQuery(answers, rng)),
-            };
+            var grid = i % 2 == 0 ? Grid.Search(answers.Text(), type, rng.Next(2) == 0) : Grid.Person(answers.Pick("1", "a/b"), type, rng.Next(2) == 0);
             var preset = i % 8 == 7 ? null : RustPortCatalogDifferentialTests.Presets[i % 8];
             using var read = await SameAsync(server, old, client, grid,
                 (cards, page) => RustPortCatalogDifferentialTests.AssertSameGridJson(cards, page, answers, preset));

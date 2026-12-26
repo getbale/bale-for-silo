@@ -1,12 +1,10 @@
-//! The values the Filter panel offers (in C#: `LibraryLoaderReference.FiltersAsync`, `LibraryFacetsReference`).
-
-use serde::{Deserialize, Serialize};
+//! The values the Filter panel offers.
 
 use crate::api::{Api, ApiError};
 use crate::catalog::wire::CatalogFilters;
 use crate::page_calls::{Query, read_answer};
 
-#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct FacetArguments {
     pub library_id: Option<String>,
     pub collection_id: Option<String>,
@@ -16,7 +14,7 @@ pub struct FacetArguments {
 }
 
 /// A list the server doesn't send is empty.
-#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Facets {
     pub genres: Vec<String>,
     pub content_ratings: Vec<String>,

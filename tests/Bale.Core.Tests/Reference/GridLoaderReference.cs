@@ -1,5 +1,5 @@
-// The C# originals of the grid pages' reads, before the Rust port (docs/rust-port.md, "Page data"), for differential tests
-// only: BrowseFeed.SearchPageAsync, PersonWorksPageAsync, SectionPageAsync and HistoryPageAsync.
+// The C# originals of the reads of Search and the Person page, before the Rust port (docs/rust-port.md, "Page data"), for
+// differential tests only: BrowseFeed.SearchPageAsync and PersonWorksPageAsync.
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using Bale.Core.Api;
@@ -26,7 +26,6 @@ internal sealed class SearchContinuation
 internal sealed record SearchResultPage(IReadOnlyList<MediaCard> Cards, long Total, bool TotalExact, SearchContinuation? Continuation)
 {
     public bool HasMore => Continuation is not null;
-    public IReadOnlyList<LibraryCollectionSection>? CollectionSections { get; init; }
 }
 
 internal sealed class GridLoaderReference(SiloApiClient api, BrowseFeed browse)
@@ -49,25 +48,8 @@ internal sealed class GridLoaderReference(SiloApiClient api, BrowseFeed browse)
         SearchContinuation? continuation, bool showAudiobooks, CancellationToken cancellationToken) =>
         CatalogPageAsync(GetSourceQueryParameterType.Person, null, personId, widths, type, continuation, showAudiobooks, 60, cancellationToken);
 
-    /// <summary>SectionApi.kt: source=section, explicit home/library scope, opaque cursors, fifty-item pages.</summary>
-    public Task<SearchResultPage> SectionPageAsync(SectionBrowseSource section, ArtworkWidths widths,
-        SearchContinuation? continuation = null, CancellationToken cancellationToken = default)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(section.SectionId);
-        if (section.LibraryId is { } libraryId && (!long.TryParse(libraryId, out var id) || id <= 0))
-        {
-            throw new ArgumentException("Invalid section library.", nameof(section));
-        }
-
-        // SectionBrowseViewModel applies mediaScope locally; changing the catalog query's type would change the row.
-        // The TV section page hides reading media, but unlike Search it does not hide audiobooks.
-        return CatalogPageAsync(GetSourceQueryParameterType.Section, null, null, widths, null, continuation,
-            showAudiobooks: true, 50, cancellationToken, section);
-    }
-
     private async Task<SearchResultPage> CatalogPageAsync(GetSourceQueryParameterType source, string? query, string? personId,
-        ArtworkWidths widths, string? type, SearchContinuation? continuation, bool showAudiobooks, int limit, CancellationToken cancellationToken,
-        SectionBrowseSource? section = null)
+        ArtworkWidths widths, string? type, SearchContinuation? continuation, bool showAudiobooks, int limit, CancellationToken cancellationToken)
     {
         var cursor = continuation?.Cursor;
         var seen = new HashSet<string>(continuation?.Seen ?? [], StringComparer.Ordinal);
@@ -79,13 +61,6 @@ internal sealed class GridLoaderReference(SiloApiClient api, BrowseFeed browse)
                 config.QueryParameters.Source = source;
                 config.QueryParameters.Q = query;
                 config.QueryParameters.PersonId = personId;
-                if (section is not null)
-                {
-                    config.QueryParameters.SectionId = section.SectionId;
-                    config.QueryParameters.Scope = section.LibraryId is null ? GetScopeQueryParameterType.Home : GetScopeQueryParameterType.Library;
-                    config.QueryParameters.LibraryId = section.LibraryId;
-                }
-
                 config.QueryParameters.Type = type;
                 config.QueryParameters.Cursor = cursor;
                 config.QueryParameters.Limit = limit;
@@ -110,8 +85,7 @@ internal sealed class GridLoaderReference(SiloApiClient api, BrowseFeed browse)
                 next = new SearchContinuation(nextCursor, seen);
             }
 
-            var cards = items.Where(item => BrowseFeed.IsVisibleTvType(item.Type, showAudiobooks)
-                    && SectionBrowseSourceReference.MatchesMediaScope(section?.MediaScope, item.Type))
+            var cards = items.Where(item => BrowseFeed.IsVisibleTvType(item.Type, showAudiobooks))
                 .Select(item => browse.ToCard(item) is var card && item.Type == "episode" && !string.IsNullOrWhiteSpace(item.Title)
                     ? card with { Title = item.Title! } : card)
                 .ToList();
@@ -124,85 +98,4 @@ internal sealed class GridLoaderReference(SiloApiClient api, BrowseFeed browse)
             return new SearchResultPage(cards, response?.Total ?? cards.Count, response?.TotalExact == true, next);
         }
     }
-
-    /// <summary>HistoryV2Api.kt: forty entries, most-recent watch first, including empty cursor pages.</summary>
-    public async Task<SearchResultPage> HistoryPageAsync(ArtworkWidths widths, SearchContinuation? continuation,
-        HashSet<string> contentIds, CancellationToken cancellationToken)
-    {
-        var cursor = continuation?.Cursor;
-        var seen = new HashSet<string>(continuation?.Seen ?? [], StringComparer.Ordinal);
-        while (true)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            var response = await api.Api.V2.History.GetAsync(config =>
-            {
-                config.QueryParameters.Limit = 40;
-                config.QueryParameters.Cursor = cursor;
-                config.QueryParameters.PosterWidth = widths.Poster;
-                config.QueryParameters.BackdropWidth = widths.Backdrop;
-                config.QueryParameters.LogoWidth = widths.Logo;
-                config.QueryParameters.StillWidth = widths.Still;
-            }, cancellationToken).ConfigureAwait(false);
-            cancellationToken.ThrowIfCancellationRequested();
-
-            SearchContinuation? next = null;
-            var nextCursor = response?.Page?.NextCursor;
-            if (response?.Page?.HasMore == true)
-            {
-                if (string.IsNullOrWhiteSpace(nextCursor) || !seen.Add(nextCursor))
-                {
-                    throw new InvalidDataException("Invalid history continuation.");
-                }
-                next = new SearchContinuation(nextCursor, seen);
-            }
-            else if (!string.IsNullOrWhiteSpace(nextCursor))
-            {
-                throw new InvalidDataException("Invalid history continuation.");
-            }
-
-            var cards = (response?.Items ?? []).Where(item => BrowseFeed.IsVisibleTvType(item.Type, false)
-                    && !string.IsNullOrWhiteSpace(item.ContentId) && contentIds.Add(item.ContentId))
-                .Select(item => browse.ToCard(HistoryItem(item))).ToList();
-            if (cards.Count == 0 && next is not null)
-            {
-                // History pages may be genuinely empty or contain only already-seen/hidden cards.
-                // Like TvHistoryScreen, keep loading until there is a focusable card or the log ends.
-                cursor = next.Cursor;
-                continue;
-            }
-            return new SearchResultPage(cards, cards.Count, false, next);
-        }
-    }
-
-    // HistoryV2Models.kt flattens the ordinary catalog card beside its watch witness. Kiota emits
-    // a separate type; map the card fields explicitly instead of reflection/JSON roundtrips on AOT.
-    private static CatalogItem HistoryItem(HistoryCard item) => new()
-    {
-        ContentId = item.ContentId,
-        Type = item.Type,
-        Title = item.Title,
-        Year = item.Year,
-        ShowStatus = item.ShowStatus,
-        Overview = item.Overview,
-        PosterUrl = item.PosterUrl,
-        BackdropUrl = item.BackdropUrl,
-        LogoUrl = item.LogoUrl,
-        SeriesPosterUrl = item.SeriesPosterUrl,
-        SeriesBackdropUrl = item.SeriesBackdropUrl,
-        SeriesTitle = item.SeriesTitle,
-        SeriesId = item.SeriesId,
-        SeasonNumber = item.SeasonNumber,
-        EpisodeNumber = item.EpisodeNumber,
-        PlayContentId = item.PlayContentId,
-        Runtime = item.Runtime,
-        DurationSeconds = item.DurationSeconds,
-        PositionSeconds = item.PositionSeconds,
-        ProgressUpdatedAt = item.ProgressUpdatedAt,
-        UserState = item.UserState,
-        ContentRating = item.ContentRating,
-        Genres = item.Genres,
-        RatingImdb = item.RatingImdb,
-        RatingTmdb = item.RatingTmdb,
-        OverlaySummary = item.OverlaySummary,
-    };
 }

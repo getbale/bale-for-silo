@@ -95,9 +95,9 @@ pub fn call(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
 fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
     use crate::models::{Checked, DisplayMode, HdrCapabilities, PlaybackPlan};
     use crate::{
-        buffering, card_overlay, catalog_browse, connection_settings, display, dolby_vision7,
-        evidence, film_reader, formatting, hardware, home_sections, language, reanchor, route,
-        saved_servers, software_decode, subtitles, tone_map, track_preferences,
+        buffering, card_overlay, connection_settings, display, dolby_vision7, evidence,
+        film_reader, formatting, hardware, home_sections, language, reanchor, route, saved_servers,
+        software_decode, subtitles, tone_map, track_preferences,
     };
     use serde::Deserialize;
 
@@ -579,35 +579,6 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
         }),
         "subtitle_appearance.rgb" => with_json(name, input, |a: StringInputArg| {
             crate::subtitle_appearance::rgb(&a.input)
-        }),
-        "catalog_sort.fields" => with_json(name, input, |_: serde::de::IgnoredAny| {
-            catalog_browse::fields()
-        }),
-        "catalog_sort.for_library" => {
-            with_json(name, input, |a: catalog_browse::ForLibraryArgs| {
-                catalog_browse::for_library(a.library_type.as_deref(), a.media_scope.as_deref())
-            })
-        }
-        "catalog_sort.from_wire" => with_json(name, input, |a: catalog_browse::FromWireArgs| {
-            catalog_browse::from_wire(a.value.as_deref())
-        }),
-        "catalog_sort.applies_to" => {
-            with_json(name, input, |a: catalog_browse::FieldRelevanceArgs| {
-                catalog_browse::applies_to_call(&a)
-            })
-        }
-        "catalog_sort.label_for" => {
-            with_json(name, input, |a: catalog_browse::FieldRelevanceArgs| {
-                catalog_browse::label_for_call(&a)
-            })
-        }
-        "catalog_sort.direction_label" => {
-            with_json(name, input, |a: catalog_browse::DirectionArgs| {
-                catalog_browse::direction_label(a.style, a.descending)
-            })
-        }
-        "catalog_sort.options" => with_json(name, input, |a: catalog_browse::OptionsArgs| {
-            catalog_browse::options_call(&a)
         }),
         // Slice 24: profile form, access limits, avatar presets and device codes.
         "avatar_presets.styles" => with_json(name, input, |_: serde::de::IgnoredAny| {

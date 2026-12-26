@@ -20,22 +20,7 @@ internal sealed unsafe class BaleCoreGridList : SafeHandleZeroOrMinusOneIsInvali
     public static BaleCoreGridList Open()
     {
         BaleCoreNative.EnsureLoaded();
-        return new BaleCoreGridList(bale_core_grid_list_open(0));
-    }
-
-    /// <summary>A second list with the same cards, to read their pages again while this one stays on screen.</summary>
-    public BaleCoreGridList OpenAgain()
-    {
-        var held = false;
-        try
-        {
-            DangerousAddRef(ref held);
-            return new BaleCoreGridList(bale_core_grid_list_open(handle));
-        }
-        finally
-        {
-            if (held) DangerousRelease();
-        }
+        return new BaleCoreGridList(bale_core_grid_list_open());
     }
 
     /// <summary>Takes a step and says where the list stands after it.</summary>
@@ -88,7 +73,7 @@ internal sealed unsafe class BaleCoreGridList : SafeHandleZeroOrMinusOneIsInvali
     }
 
     [DllImport(Library, ExactSpelling = true)]
-    private static extern nint bale_core_grid_list_open(nint onScreen);
+    private static extern nint bale_core_grid_list_open();
 
     [DllImport(Library, ExactSpelling = true)]
     private static extern int bale_core_grid_list_step(BaleCoreGridList list, nint page, byte* step, nuint stepLength, nint* cards,
@@ -102,17 +87,16 @@ internal sealed unsafe class BaleCoreGridList : SafeHandleZeroOrMinusOneIsInvali
 /// <param name="HasPage">False before the first page of a query that didn't keep the cards.</param>
 /// <param name="Loading">The read under way: <see cref="First"/>, <see cref="More"/> or null.</param>
 /// <param name="Failed">The read that failed, likewise; <see cref="More"/> also after a page that added nothing although others follow.</param>
-/// <param name="Same">A second list has only seen pages that are as on screen.</param>
 /// <param name="Accepted">The answer the step brought counted.</param>
 /// <param name="Request">The read the step asked for; null when there is none to make.</param>
 internal sealed record GridListState(int Generation, int Count, bool HasPage, bool HasMore, string? Loading, bool Loaded,
-    bool Unavailable, string? Failed, bool Same, bool Accepted, GridListRequest? Request)
+    string? Failed, bool Accepted, GridListRequest? Request)
 {
     public const string First = "first";
     public const string More = "more";
 
     /// <summary>A list that was just opened.</summary>
-    public static GridListState New { get; } = new(0, 0, false, false, null, false, false, null, false, false, null);
+    public static GridListState New { get; } = new(0, 0, false, false, null, false, null, false, null);
 }
 
 /// <summary>What a read needs, handed to the call as it is.</summary>
