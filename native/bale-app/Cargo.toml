@@ -1,0 +1,19 @@
+[package]
+name = "bale-app"
+version = "0.1.0"
+edition = "2024"
+license = "AGPL-3.0-only"
+description = "What Bale's pages load, remember and do on a key (docs/rust-app-plan.md), without a call of Windows"
+publish = false
+
+[dependencies]
+bale-core = { path = "../bale-core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+ui = { package = "bale-ui", path = "../bale-ui" }
+
+[dev-dependencies]
+bale-core = { path = "../bale-core", features = ["test-server"] }
+
+[lints.rust]
+unsafe_code = "forbid"

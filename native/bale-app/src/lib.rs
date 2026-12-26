@@ -1,0 +1,10 @@
+//! What Bale's pages load, remember and do on a key (docs/rust-app-plan.md). native/bale-core has their requests and data,
+//! native/bale-ui draws them.
+//!
+//! A page is a state with one function: an event goes in (a key's outcome, an answer, a timer), and what is to be done
+//! comes out (draw this, read that, open that page). Nothing here calls Windows or waits for anything, so every rule is
+//! tested on Linux. native/bale-native runs the pages: it draws, reads and tells the host.
+
+pub mod failure_text;
+pub mod grid_page;
+pub mod number;

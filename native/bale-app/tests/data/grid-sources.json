@@ -1,0 +1,11 @@
+[
+  { "kind": "history" },
+  { "kind": "personal", "list": "watchlist", "inline": false, "fallback": false },
+  { "kind": "personal", "list": "favorites", "inline": true, "fallback": true },
+  { "kind": "section", "section_id": "recent", "title": "Recently Added", "library_id": null, "media_scope": null, "opens_in": "4" },
+  { "kind": "section", "section_id": "recent", "title": "Recently Added", "library_id": "7", "media_scope": "movie", "opens_in": "7" },
+  { "kind": "library", "library_id": "7", "title": "Movies", "media_type": "movie" },
+  { "kind": "library", "library_id": "9", "title": "Music", "media_type": null },
+  { "kind": "collections", "library_id": "7", "title": "Movies", "media_scope": "movie" },
+  { "kind": "collection", "id": "12", "title": "Heists", "user_collection": true, "library_id": "7", "media_scope": null, "library_type": "movies" }
+]

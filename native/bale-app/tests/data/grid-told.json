@@ -1,0 +1,8 @@
+[
+  { "current": true, "badges": null, "ratings": ["imdb", "rt_critic"], "thousands": { "separator": ",", "sizes": [3, 2] } },
+  { "source": { "kind": "library", "library_id": "7", "title": "Movies", "media_type": "movie" }, "viewer": "profile", "filter": "{\"sort\":\"title\"}", "preserve": true },
+  { "source": { "kind": "history" }, "viewer": "", "filter": null, "preserve": false },
+  { "event": "flags", "content_id": "title", "in_watchlist": true, "favorite": false, "played": true, "clear_progress": false },
+  { "event": "restore", "content_id": "title" },
+  { "event": "menu_back" }
+]
