@@ -929,7 +929,7 @@ rows, UI-thread time, managed bytes allocated).
 
 ### Stays in C#
 
-Until the plan for the rest is approved (docs/rust-app-plan.md, proposal of 2026-12-26: all of it moves, .NET leaves Bale):
+Only until docs/rust-app-plan.md is done (owner 2026-12-26: all of it moves, .NET leaves Bale):
 
 - The app shell (`src/Bale.Xbox`): page frames, navigation, playback, and the C# that feeds the Rust UI.
 - `DebugServer` (debug-only, mostly drives C# objects).

@@ -1,7 +1,7 @@
 # Plan: the rest of Bale in Rust, without .NET and XAML
 
-Status: **proposal of 2026-12-26, waiting for the owner.** No code moves before that. When a step is done, its row gets the
-date and the readings. docs/rust-port.md holds what is ported already and the rules every port follows; they apply here too.
+Status: approved by the owner on 2026-12-26. Step 0 is done, step 1 is next. When a step is done, its row gets the date and the
+readings. docs/rust-port.md holds what is ported already and the rules every port follows; they apply here too.
 
 ## Where Bale stands
 
@@ -29,10 +29,11 @@ So roughly 45,000 lines have to be rewritten, and part of the debug tools.
 | Hosting the drawn pages | the same system compositor, without a XAML element around it | yes, 2026-12-11 |
 | Text fields and the on-screen keyboard | `CoreTextEditContext` (native/bale-ui `entry.rs`) | yes for typing and the keyboard; input methods for Chinese, Japanese and Korean not yet |
 | Narrator | our own UI Automation provider (`narrator.rs`) | partly |
-| Showing the film (`SwapChainPanel`) | a composition surface made from the same swap chain | **no: step 0** |
-| HDR and refresh-rate switching, the system's media buttons | the same Windows calls from Rust | **no: step 0** |
-| Reading a film (`FFmpegInteropX`) | its generated Rust declarations exist | declarations only |
-| Sign-ins (`PasswordVault`) and settings (`ApplicationData`) | the same Windows calls and the same stored names, so nobody has to sign in again | no |
+| Showing the film (`SwapChainPanel`) | a composition surface made from the same swap chain | yes, 2026-12-26 |
+| HDR and refresh-rate switching | the same Windows calls from Rust | refresh rate yes, 2026-12-26; HDR not yet, our TV has none |
+| The system's media buttons | on the Xbox play/pause comes as an ordinary key, in Bale too; the media controls are registered as well | yes, 2026-12-26 |
+| Reading a film (`FFmpegInteropX`) | its generated Rust declarations | yes, 2026-12-26 |
+| Sign-ins (`PasswordVault`) and settings (`ApplicationData`) | the same Windows calls and the same stored names, so nobody has to sign in again | the calls yes, 2026-12-26; an update over the old version in step 5 |
 | `MediaPlayer`, used only when the engine refuses a film | the same Windows class from Rust, or gone if the logs show it isn't needed | decided in step 7 |
 
 ## How it is done
@@ -55,7 +56,7 @@ So roughly 45,000 lines have to be rewritten, and part of the debug tools.
 
 | Step | What | Done when |
 |---|---|---|
-| 0 | **Proof**, in the test app only: a film with subtitles through FFmpegInteropX and the engine without XAML; HDR and refresh switching; media buttons; the system's sign-in store | the film runs as smoothly and with as much memory as in Bale. If not, we stop here and talk |
+| 0 (done 2026-12-26) | **Proof**, in the test app only: a film with subtitles through FFmpegInteropX and the engine without XAML; HDR and refresh switching; media buttons; the system's sign-in store | the film runs as smoothly and with as much memory as in Bale. If not, we stop here and talk |
 | 1 | One library, the `bale-app` crate, and the first pages on it: History, Watchlist, Favorites, Collections, Explore all, Library | readings below no worse |
 | 2 | The other browsing pages: Home, Recommended, For You, person pages, Search, Calendar, Requests, title pages | as above, plus the tour |
 | 3 | Settings, Customize Home, profiles, accounts, sign-in; the last six XAML text fields | typing also tested with the on-screen keyboard and Narrator |
@@ -70,18 +71,38 @@ So roughly 45,000 lines have to be rewritten, and part of the debug tools.
 Steps 2, 3 and 4 can be shared between coders once step 1 has set the pattern. Step 7 can start before 3 to 6 are finished; only 9
 needs everything.
 
+## The proof (step 0)
+
+The same clips from the same computer, on the same Xbox, in the test app without XAML and in Bale 0.2.9032.388. Nothing was
+dropped and nothing stalled in either.
+
+| Film | App memory without XAML | App memory in Bale |
+|---|---|---|
+| H.264 1080p, 30 frames a second | 338 MiB | 402 MiB |
+| HEVC HDR10 4K, 60 frames a second, tone mapped on the console | 780 to 790 MiB | 868 MiB |
+| AV1 4K, 60 frames a second, through rav1g | 921 to 925 MiB | 930 MiB |
+
+- Subtitles, the film and Bale's own player controls lie over each other correctly. Pausing, seeking, ten films in a row, the
+  Xbox's Guide over the film, and leaving for Dev Home and coming back all work.
+- Closing a film waits for the UI thread, and the system says "suspending" on that same thread: the film has to be closed from
+  another one.
+- With the `hevcPlayback` capability the Xbox ended the app when it was left for Dev Home, and Bale 388 as well. Without it the app
+  came back to its page. Bale survived this a few days earlier, so it is not settled what decides it.
+- Moving subtitles took 200 MiB of graphics memory after about a minute, in Bale too: the layer left one frame signal behind at every
+  pause, so its frames queued up. Fixed the same day.
+
 ## What is measured
 
-The same readings before step 1 and after every step, on the same Xbox. A step that is clearly worse than the one before is
-fixed before the next begins.
+The same readings (a script on the development computer) before step 1 and after every step, on the same Xbox. A step that is
+clearly worse than the one before is fixed before the next begins.
 
 | Reading | Today (0.2.9032.388) |
 |---|---|
-| App memory on Home after a fresh start | 211 MiB, of it .NET's own heap 5, Rust 8; most of the rest is XAML and the system |
-| App memory after a fixed tour (Home, six titles, a film, back) | taken in step 0 |
-| Start until Home's rows and pictures show | taken in step 0 |
-| Time per key and between frames' commits while Right is held on Home | taken in step 0 |
-| Pressing Play until the first picture; missed frames in four films | taken in step 0 |
+| App memory on Home after a fresh start | 158 MiB after 8 seconds; 211 in an earlier reading, of it .NET's own heap 5, Rust 8; most of the rest is XAML and the system |
+| App memory after a fixed tour (Home, six titles, a film, back) | 187 MiB; 192 before it, 610 in the film |
+| Opening Home until its first and its last picture | 0.61 s and 0.81 s (27 pictures) |
+| UI thread's time per key while Right is held on Home | half of the keys under 0.94 ms, at most 6.96 ms |
+| Pressing Play until the picture moves; missed frames in four films | 1.15 to 1.24 s; none |
 | Package | 48.8 MiB, of it 11 for the C# program |
 | Building a package | about 10 minutes |
 
@@ -91,7 +112,6 @@ pictures from the network and fewer features, so the real gain will be smaller. 
 
 ## Risks
 
-- **Showing the film without XAML** is the one part never tried, so it comes first.
 - **HDR and Dolby Vision** can only be checked as far as our own TV shows them; the rest is read from what the Xbox reports.
 - **Typing Chinese, Japanese and Korean** needs its own test in step 3.
 - **An update must not lose sign-ins**: same package, same stored names, tested with an update over the old version in 5 and 9.
