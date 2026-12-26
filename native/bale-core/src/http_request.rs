@@ -19,7 +19,7 @@ pub(crate) struct Request {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u32)]
-pub(crate) enum Failure {
+pub enum Failure {
     Cancelled = 1,
     ConnectTimeout,
     Timeout,
@@ -32,7 +32,7 @@ pub(crate) enum Failure {
     Other,
 }
 
-pub(crate) struct Response {
+pub struct Response {
     pub status: u16,
     pub headers: Vec<(String, String)>,
     pub body: Vec<u8>,

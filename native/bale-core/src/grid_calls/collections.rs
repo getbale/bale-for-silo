@@ -14,8 +14,8 @@ use crate::page_calls::{digest_text, read_answer};
 
 #[derive(Deserialize)]
 pub struct CollectionsArguments {
-    library_id: String,
-    shown: Option<String>,
+    pub library_id: String,
+    pub shown: Option<String>,
 }
 
 pub fn collections(api: Api, arguments: &CollectionsArguments) -> Result<GridAnswer, ApiError> {

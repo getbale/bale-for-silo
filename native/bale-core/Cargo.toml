@@ -14,6 +14,8 @@ publish = false
 # allocations count in every build). Production bale_native.dll has none of these debug JSON calls or frame exports;
 # CI checks the packaged DLL.
 debug-probes = ["huitzil-transport-http/outage"]
+# The loopback server of the tests, for the tests of the crates that use this one.
+test-server = []
 
 [lib]
 name = "bale_core"

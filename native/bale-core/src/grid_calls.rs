@@ -10,6 +10,7 @@ mod facets;
 mod filter;
 mod people;
 mod person;
+mod read;
 mod source;
 
 use std::collections::{BTreeSet, HashSet};
@@ -23,12 +24,14 @@ use crate::catalog::wire::{CatalogItem, CatalogPage, PagePosition};
 use crate::catalog::{Page, grid};
 use crate::dotnet::is_blank;
 use crate::page_calls::{Widths, digest_text, read_answer};
-use source::Source;
 
 pub use collections::{collections, library_shelves};
-pub use facets::facets;
+pub use facets::{FacetArguments, Facets, facets};
+pub use filter::Filter;
 pub use people::{resolve, search};
 pub use person::{media_types, profile};
+pub use read::{Cards, read};
+pub use source::{Browse, PersonalList, Source};
 
 #[derive(Deserialize)]
 pub struct PageArguments {
@@ -70,12 +73,23 @@ pub struct GridFacts {
     unchanged: bool,
 }
 
-/// One page of cards. Reads on while a page has no card to show, as an empty grid can't ask for more.
 pub fn page(api: Api, arguments: &PageArguments) -> Result<GridAnswer, ApiError> {
-    let (widths, source) = (&arguments.widths, &arguments.source);
+    let shown = arguments.shown.as_deref();
+    let after = arguments.after.clone();
+    cards_page(api, &arguments.source, &arguments.widths, after, shown)
+}
+
+/// One page of cards. Reads on while a page has no card to show, as an empty grid can't ask for more.
+fn cards_page(
+    api: Api,
+    source: &Source,
+    widths: &Widths,
+    after: Option<Continuation>,
+    shown: Option<&str>,
+) -> Result<GridAnswer, ApiError> {
     let query = query_of(source, widths);
-    let is_first = arguments.after.is_none();
-    let (mut cursor, mut seen, mut ids) = match arguments.after.clone() {
+    let is_first = after.is_none();
+    let (mut cursor, mut seen, mut ids) = match after {
         Some(after) if after.query != query => return Err(ApiError::OtherQuery),
         Some(after) => (Some(after.cursor), after.seen, after.ids),
         None => (None, BTreeSet::new(), BTreeSet::new()),
@@ -116,7 +130,7 @@ pub fn page(api: Api, arguments: &PageArguments) -> Result<GridAnswer, ApiError>
             ),
         };
         let digest = digest_text(&digest);
-        let unchanged = arguments.shown.as_ref() == Some(&digest);
+        let unchanged = shown == Some(&*digest);
         return Ok(GridAnswer {
             page: (!unchanged).then(|| Page::Landing(cards(items, source, api.server))),
             facts: GridFacts {

@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use super::address::Address;
 use super::card::Card;
 use super::edits;
 use super::grid_json::{GridOptions, grid_json};
@@ -119,7 +120,8 @@ impl Landing {
         Ok(self.with_rows(edits::append(&self.rows, &next.rows)))
     }
 
-    fn cards(&self) -> impl Iterator<Item = &Card> {
+    /// The cards, row after row.
+    pub fn cards(&self) -> impl Iterator<Item = &Card> {
         self.rows
             .iter()
             .flat_map(|row| row.cards.iter().map(|card| &**card))
@@ -226,8 +228,8 @@ impl Landing {
 
     /// The address each picture key stands for. One picture may have several, signed at different times: the last one
     /// drawn counts.
-    fn pictures(&self, keys: &[String]) -> Vec<Option<&str>> {
-        let addresses: HashMap<&str, &str> = self
+    pub fn pictures(&self, keys: &[String]) -> Vec<Option<&Address>> {
+        let addresses: HashMap<&str, &Address> = self
             .cards()
             .flat_map(|card| {
                 // A grid draws nothing else of a card.
@@ -242,7 +244,7 @@ impl Landing {
                 [card.image.as_ref(), art, poster, logo, backdrop]
             })
             .flatten()
-            .map(|address| (address.key(), address.url()))
+            .map(|address| (address.key(), address))
             .collect();
         keys.iter()
             .map(|key| addresses.get(key.as_str()).copied())

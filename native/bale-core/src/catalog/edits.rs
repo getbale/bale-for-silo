@@ -10,7 +10,7 @@ use super::landing::Position;
 use super::rows::Row;
 use crate::dotnet::{is_blank, trim_lower};
 
-#[derive(Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
 pub struct Flags {
     pub content_id: String,
     pub in_watchlist: bool,
@@ -20,7 +20,7 @@ pub struct Flags {
     pub clear_progress: bool,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
 pub struct Restore {
     pub content_id: String,
 }

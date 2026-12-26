@@ -11,7 +11,7 @@ use crate::page_calls::{Query, Widths, read_answer};
 
 const CATALOG: &str = "/api/v2/catalog";
 
-#[derive(Hash, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Hash, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Source {
     /// A row's Explore all (SectionApi.kt).
@@ -43,20 +43,20 @@ pub enum Source {
 }
 
 /// A library's titles, a collection or a saved list (`LibraryBrowseQuery`).
-#[derive(Hash, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Hash, Deserialize)]
 pub struct Browse {
-    library_id: Option<String>,
-    media_type: Option<String>,
-    collection_id: Option<String>,
-    user_collection: bool,
-    personal_list: Option<PersonalList>,
-    name_prefix: Option<String>,
-    filter: Filter,
+    pub library_id: Option<String>,
+    pub media_type: Option<String>,
+    pub collection_id: Option<String>,
+    pub user_collection: bool,
+    pub personal_list: Option<PersonalList>,
+    pub name_prefix: Option<String>,
+    pub filter: Filter,
 }
 
-#[derive(Clone, Copy, Hash, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-enum PersonalList {
+pub enum PersonalList {
     Favorites,
     Watchlist,
 }

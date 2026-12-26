@@ -15,11 +15,12 @@ const WHITE: CardOverlayColor = CardOverlayColor::new(255, 255, 255, 255);
 
 #[derive(Serialize)]
 pub struct Badge {
-    position: CardOverlayPosition,
-    text: String,
-    fill: u32,
-    ink: u32,
-    edge: u32,
+    pub position: CardOverlayPosition,
+    pub text: String,
+    /// 0xAARRGGBB, as the other colours.
+    pub fill: u32,
+    pub ink: u32,
+    pub edge: u32,
 }
 
 /// The profile's badges on one page.
@@ -183,20 +184,20 @@ fn argb(color: CardOverlayColor) -> u32 {
 /// `badge_style` (in C#: `RustGridItems.WriteStyle`).
 #[derive(Clone, Copy, Serialize)]
 pub struct BadgeStyle {
-    band: bool,
-    flush_edges: bool,
-    font_size: f64,
-    weight: i32,
-    tracking: f64,
-    height: f64,
-    pad_x: f64,
-    pad_y: f64,
-    border: f64,
-    radius: f64,
-    gap: f64,
-    inset: f64,
-    status_reserve: f64,
-    scale: f64,
+    pub band: bool,
+    pub flush_edges: bool,
+    pub font_size: f64,
+    pub weight: i32,
+    pub tracking: f64,
+    pub height: f64,
+    pub pad_x: f64,
+    pub pad_y: f64,
+    pub border: f64,
+    pub radius: f64,
+    pub gap: f64,
+    pub inset: f64,
+    pub status_reserve: f64,
+    pub scale: f64,
 }
 
 impl BadgeStyle {

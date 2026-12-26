@@ -6,30 +6,30 @@ use crate::api::{Api, ApiError};
 use crate::catalog::wire::CatalogFilters;
 use crate::page_calls::{Query, read_answer};
 
-#[derive(Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
 pub struct FacetArguments {
-    library_id: Option<String>,
-    collection_id: Option<String>,
-    user_collection: bool,
+    pub library_id: Option<String>,
+    pub collection_id: Option<String>,
+    pub user_collection: bool,
     /// "favorites", "watchlist" or absent.
-    personal_list: Option<String>,
+    pub personal_list: Option<String>,
 }
 
 /// A list the server doesn't send is empty.
-#[derive(Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct Facets {
-    genres: Vec<String>,
-    content_ratings: Vec<String>,
-    resolutions: Vec<String>,
-    studios: Vec<String>,
-    networks: Vec<String>,
-    countries: Vec<String>,
-    audio_languages: Vec<String>,
-    subtitle_languages: Vec<String>,
-    original_languages: Vec<String>,
-    authors: Vec<String>,
-    narrators: Vec<String>,
-    series: Vec<String>,
+    pub genres: Vec<String>,
+    pub content_ratings: Vec<String>,
+    pub resolutions: Vec<String>,
+    pub studios: Vec<String>,
+    pub networks: Vec<String>,
+    pub countries: Vec<String>,
+    pub audio_languages: Vec<String>,
+    pub subtitle_languages: Vec<String>,
+    pub original_languages: Vec<String>,
+    pub authors: Vec<String>,
+    pub narrators: Vec<String>,
+    pub series: Vec<String>,
 }
 
 pub fn facets(api: Api, arguments: &FacetArguments) -> Result<Facets, ApiError> {

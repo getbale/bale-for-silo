@@ -12,12 +12,12 @@ use crate::catalog::wire::{self, UserLibraries, Wire};
 use crate::dotnet::is_blank;
 
 /// The widths pictures are asked for in (`ArtworkWidths`).
-#[derive(Hash, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Hash, Deserialize)]
 pub struct Widths {
-    poster: i32,
+    pub poster: i32,
     pub backdrop: i32,
     pub logo: i32,
-    still: i32,
+    pub still: i32,
 }
 
 /// What the caller keeps to learn whether the next answer is the same.

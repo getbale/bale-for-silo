@@ -25,6 +25,7 @@ pub mod dialog;
 pub mod edit;
 pub mod focus;
 pub mod grid;
+pub mod grid_content;
 pub mod home_sections;
 pub mod icon;
 pub mod input;

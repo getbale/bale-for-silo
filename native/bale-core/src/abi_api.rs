@@ -3,6 +3,7 @@
 
 use std::ffi::c_void;
 use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use serde::{Deserialize, Serialize};
@@ -17,6 +18,7 @@ use crate::catalog::Page;
 use crate::events_ticket;
 use crate::grid_calls::{self, GridAnswer};
 use crate::landing_calls::{self, KnownItemLimit, LandingAnswer};
+use crate::login_source::LoginSource;
 use crate::playback_calls::{connection, markers, session as playback};
 use crate::rating_sources;
 use crate::request_calls::{self, RequestsMemory};
@@ -24,13 +26,37 @@ use crate::server_probe;
 use crate::settings_calls;
 use crate::title_calls::{self, EpisodesArguments, SeasonsArguments, StateFacts};
 
-/// One server, and what calls to it remember for each other. The login is not part of it: every call brings its own.
+/// One server, and what calls to it remember for each other. The login is not part of it: every call that C# starts brings
+/// its own, and a Rust page's asks for it (login_source.rs).
 pub struct ApiSession {
-    server: String,
+    pub(crate) server: String,
+    pub(crate) login: Mutex<Option<LoginSource>>,
+    /// Tells sessions apart as long as the program runs.
+    id: u64,
     settings_contract: KnownContract,
     item_limit: KnownItemLimit,
     calendar_art: ArtMemory,
     requests: RequestsMemory,
+}
+
+impl ApiSession {
+    /// `server`: its address without a slash at its end.
+    pub fn new(server: String) -> Self {
+        static OPENED: AtomicU64 = AtomicU64::new(1);
+        Self {
+            server,
+            login: Mutex::default(),
+            id: OPENED.fetch_add(1, Ordering::Relaxed),
+            settings_contract: KnownContract::default(),
+            item_limit: KnownItemLimit::default(),
+            calendar_art: ArtMemory::default(),
+            requests: RequestsMemory::default(),
+        }
+    }
+
+    pub fn id(&self) -> u64 {
+        self.id
+    }
 }
 
 pub struct ApiCall {
@@ -291,13 +317,7 @@ pub unsafe extern "C" fn bale_core_api_open(
     let Some(Ok(server)) = server.map(std::str::from_utf8) else {
         return std::ptr::null();
     };
-    Arc::into_raw(Arc::new(ApiSession {
-        server: server.to_owned(),
-        settings_contract: KnownContract::default(),
-        item_limit: KnownItemLimit::default(),
-        calendar_art: ArtMemory::default(),
-        requests: RequestsMemory::default(),
-    }))
+    Arc::into_raw(Arc::new(ApiSession::new(server.to_owned())))
 }
 
 /// Releases the caller's session. Calls under way keep it until they end.

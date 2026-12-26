@@ -8,15 +8,15 @@ use serde::{Deserialize, Serialize};
 use crate::dotnet::{ordinal_cmp, parse_long};
 
 /// As `LibraryBrowsePreferences.Serialize` writes it.
-#[derive(Hash, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Filter {
     /// The server's name of the field; empty keeps the list's own order.
     pub sort: String,
     pub descending: bool,
-    match_all: bool,
+    pub match_all: bool,
     /// The chosen values by the name of their `LibraryFacet`. A facet without one is left out.
-    facets: BTreeMap<String, Vec<String>>,
+    pub facets: BTreeMap<String, Vec<String>>,
 }
 
 #[derive(Serialize)]
