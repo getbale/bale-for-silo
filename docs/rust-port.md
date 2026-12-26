@@ -213,7 +213,12 @@ Pure decision logic in `src/Bale.Core`, in slices. Each slice:
    - The first film after an app start runs over HTTP/3 where the server is known to have it.
    - A server that promises HTTP/3 behind a network that refuses it costs nothing (0.96 against 0.95 s). When UDP stops between two
      films, the next one opens 0.46 s later, once.
-   - A whole film (89 minutes, 11.6 Mbit/s): no stall, no missed frame, and after the start no read that had to wait.
+   - A whole film (89 minutes, 11.6 Mbit/s), once over HTTP/1.1 through a CDN and once over HTTP/3 straight from a Silo server on
+     the internet: no stall, no missed frame, no retry, and after the start no read that had to wait. Over HTTP/3 all 7,421 MiB
+     came on it, the app's memory was 448 MiB after 10 minutes and 428 MiB after 85, and it took 0.10 processor cores (0.09 over
+     HTTP/1.1).
+   - Which protocol a film gets depends on the address the viewer signed in with: the server's film addresses carry that name. A
+     CDN that only speaks HTTP/1.1 keeps films on HTTP/1.1, even when the server behind it has HTTP/3.
    - A cold start is the one thing that isn't faster. The older reader opens its connections when Play is pressed; the engine can
      only connect once it knows the film's address. A CDN in front of the server makes this visible: the first answer on a new
      connection took 540 ms there, the second one 165 ms.
