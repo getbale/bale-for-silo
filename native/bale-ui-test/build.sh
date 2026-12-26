@@ -3,6 +3,7 @@
 #
 #   XWIN_DIR=<...> MSIX_TOOLS_DIR=<...> native/bale-ui-test/build.sh <version> <output folder>
 #
+# For playing films, BALE_PACKAGE=<a Bale .msix> adds its libraries.
 # The version has four numbers, such as 0.1.0.1; the console needs a new one for each install.
 # The packaging steps follow FerroUI's Linux build of its UWP samples (MIT licence).
 set -euo pipefail
@@ -42,6 +43,9 @@ for font in InterVariable.ttf InterTight-Black.ttf Inter-OFL.txt; do
 done
 uv run --script make-assets.py "$LAYOUT/Assets"
 sed "/<Identity /s/Version=\"[^\"]*\"/Version=\"$VERSION\"/" AppxManifest.xml > "$LAYOUT/AppxManifest.xml"
+if [[ -n "${BALE_PACKAGE:-}" ]]; then
+  uv run --script add-bale-libraries.py "$BALE_PACKAGE" "$LAYOUT"
+fi
 
 # A throwaway certificate, kept so that a console that trusts it accepts the next build.
 if [[ ! -s "$CERTS/key.pem" || ! -s "$CERTS/cert.pem" ]]; then

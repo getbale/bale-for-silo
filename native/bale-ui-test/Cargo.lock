@@ -20,7 +20,10 @@ dependencies = [
  "bale-ui",
  "serde_json",
  "windows",
+ "windows-collections",
  "windows-core",
+ "windows-future",
+ "windows-numerics",
 ]
 
 [[package]]

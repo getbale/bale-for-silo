@@ -30,6 +30,10 @@ use windows::UI::ViewManagement::{
 };
 use windows_core::{HSTRING, Ref, Result, implement};
 
+/// `Windows.System.VirtualKey` has no name for it.
+#[cfg(feature = "debug-server")]
+const MEDIA_PLAY_PAUSE: i32 = 179;
+
 /// UI-thread state outside the page.
 #[derive(Default)]
 struct Input {
@@ -127,6 +131,11 @@ impl IFrameworkView_Impl for View_Impl {
         log::write(&format!("whole screen: {mode:?}"));
         window.KeyDown(&TypedEventHandler::new(|_, args: Ref<KeyEventArgs>| {
             let args = args.ok()?;
+            #[cfg(feature = "debug-server")]
+            if args.VirtualKey()?.0 == MEDIA_PLAY_PAUSE && !args.KeyStatus()?.WasKeyDown {
+                crate::film::play_pause_key();
+                return args.SetHandled(true);
+            }
             if key(args.VirtualKey()?.0, args.KeyStatus()?.WasKeyDown) {
                 args.SetHandled(true)?;
             }
@@ -136,6 +145,8 @@ impl IFrameworkView_Impl for View_Impl {
             let size = size(window.ok()?)?;
             log::write(&format!("window: {size:?}"));
             home::with("resize", |view| view.resize(size));
+            #[cfg(feature = "debug-server")]
+            crate::film::resize(size);
             Ok(())
         }))?;
         window.Activated(&TypedEventHandler::new(
@@ -175,6 +186,7 @@ impl IFrameworkView_Impl for View_Impl {
         window
             .Dispatcher()?
             .ProcessEvents(CoreProcessEventsOption::ProcessUntilQuit)?;
+        log::write("the window's loop ended");
         // This thread's values (the page, its devices) must not be destroyed while the process unloads.
         bale_ui::win::end_process(0)
     }
@@ -204,31 +216,46 @@ fn start(window: &CoreWindow) -> Result<()> {
     INPUT.with_borrow_mut(|input| input.target = Some(target));
     let size = size(window)?;
     log::write(&format!("window: {size:?}"));
+    let fonts = package.join("Assets").join("Fonts");
+    // A film lies under the page.
+    #[cfg(feature = "debug-server")]
+    let root = crate::film::stage::install(&compositor, &root, size, fonts.clone(), ui.clone())?;
     let view = HomeView::new(
         &compositor,
         &root,
         size,
-        &package.join("Assets").join("Fonts"),
+        &fonts,
         ui.clone(),
         sample::home(&package.join("Assets").join("Pictures"), true),
     )?;
     home::install(view);
 
-    // These arrive on another thread.
+    // These may arrive on the UI thread itself.
     let on_ui = ui.clone();
     CoreApplication::Suspending(&EventHandler::new(
         move |_, args: Ref<SuspendingEventArgs>| {
             let deferral = args.ok()?.SuspendingOperation()?.GetDeferral()?;
-            on_ui.post(move || {
+            let trim = move || {
                 log::write("suspending");
                 home::with("trim", |view| {
                     view.trim();
                     Ok(())
                 });
-                if let Err(error) = deferral.Complete() {
-                    log::write(&format!("suspending: {error}"));
-                }
-            });
+                log::write(&format!("suspended: {:?}", deferral.Complete()));
+            };
+            #[cfg(feature = "debug-server")]
+            {
+                // Closing a film waits for the UI thread, so it needs another one.
+                let ui = on_ui.clone();
+                std::thread::spawn(move || {
+                    if let Err(error) = crate::film::close(&ui) {
+                        log::write(&format!("suspending: {error}"));
+                    }
+                    ui.post(trim);
+                });
+            }
+            #[cfg(not(feature = "debug-server"))]
+            on_ui.post(trim);
             Ok(())
         },
     ))?;

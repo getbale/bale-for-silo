@@ -13,6 +13,8 @@ folder with `msix-build/` and `osslsigncode-build/`). The linker is the one in r
 
     XWIN_DIR=<...> MSIX_TOOLS_DIR=<...> native/bale-ui-test/build.sh 0.1.0.1 <output folder>
 
+For playing films, `BALE_PACKAGE=<a Bale .msix>` adds Bale's own libraries (reader, FFmpegInteropX, FFmpeg, engine).
+
 It leaves a signed `.msix` and its `.cer`. Use a new version for every build: reinstalling a version can drop the
 app's inbound networking.
 
@@ -34,7 +36,7 @@ keyboard, then the page. A held direction moves every 250 ms.
 
 ## Debug server
 
-Port 8791, only in builds with the `debug-server` feature (`build.sh` turns it on). No sign-in: trusted networks only.
+Port 8792, only in builds with the `debug-server` feature (`build.sh` turns it on). No sign-in: trusted networks only.
 
 | Request | Answer |
 | --- | --- |
@@ -48,6 +50,13 @@ Port 8791, only in builds with the `debug-server` feature (`build.sh` turns it o
 | `/stats` | startup milliseconds since the process began, UI-thread milliseconds per key, surfaces |
 | `/rebuild` | draws everything on a new graphics device, as after a lost one |
 | `/log` | the log, also in `LocalState/bale-ui-test.log` |
+| `/film?url=...` | plays a film (see below) and answers with its first state |
+| `/film-state`, `/film-mark` | position, first picture, decoded and dropped frames and stalls since the last mark, the subtitle layer's drawing times; a new mark |
+| `/film-play`, `/film-pause`, `/film-seek?to=60`, `/film-close` | |
+| `/system-display` | the screen's current mode and those it offers |
+| `/system-display-to?hz=50&hdr=1` | switches the refresh rate, and to HDR where the screen has it; without `hz`, back to the start |
+| `/system-key?vk=179` | sends a key as the system does, here play/pause |
+| `/system-vault` | writes, reads and removes a sign-in in the system's store |
 
 `startup_ms` counts from the moment the system created the process (`process_created_unix_ms`), which is after the
 launch button. `main` is the app's first code; `page_built` the visuals and texts made; `first_commit` the compositor
@@ -56,6 +65,14 @@ and the backdrop. `/smooth` asks for commits back to back, so the interval's bes
 of its numbers is a frame time: animations run in the system compositor, which an app cannot time. A key's time is what the UI
 thread spends on it; the animations run in the system compositor. `surface_bytes` is width x height x 4, without the
 texture space the system adds.
+
+## Playing a film
+
+Step 0 of [the plan for the rest of the Rust port](../../docs/rust-app-plan.md): the film lies under the page, as a
+composition surface made from the engine's swap chain, with no XAML. `/film` takes the settings Bale chooses for a film
+by hand (`FfmpegSource.cs`): `opt=name:value` for the wrapper's options (several times), `decoder=`, `buffer=`, `start=`,
+`sub=1` for made-up subtitles of which every other line moves, `controls=1` for Bale's player controls on top. The film
+has to be on a server that answers byte ranges, also those counted from the end.
 
 ## What is kept in memory
 

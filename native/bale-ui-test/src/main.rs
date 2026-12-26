@@ -5,6 +5,18 @@
 mod app;
 #[cfg(all(windows, feature = "debug-server"))]
 mod debug;
+#[cfg(all(windows, feature = "debug-server"))]
+#[allow(
+    non_snake_case,
+    non_upper_case_globals,
+    non_camel_case_types,
+    dead_code,
+    clippy::all,
+    clippy::undocumented_unsafe_blocks
+)]
+mod ffmpeginteropx_bindings;
+#[cfg(all(windows, feature = "debug-server"))]
+mod film;
 
 #[cfg(windows)]
 fn main() {

@@ -1,6 +1,7 @@
 //! The debug HTTP server (feature `debug-server`): one request at a time on its own thread, with the work posted to
 //! the UI thread. For a console on a trusted network; it has no sign-in.
 
+use std::borrow::Cow;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::mpsc;
@@ -14,11 +15,15 @@ use bale_ui::win::{entry, home, narrator};
 use serde_json::{Value, json};
 use windows::System::MemoryManager;
 
-const PORT: u16 = 8791;
+use crate::ffmpeginteropx_bindings::VideoDecoderMode;
+use crate::film::{self, system};
+
+const PORT: u16 = 8792; // 8791 is the FerroUI sample app's.
 /// A held key as the system sends it: a delay, then repeats.
 const REPEAT_DELAY: Duration = Duration::from_millis(500);
 const REPEAT: Duration = Duration::from_millis(33);
 const LONGEST_HOLD: u64 = 60_000;
+const SERVER_ERROR: &str = "500 Internal Server Error";
 
 pub fn start(ui: UiThread) {
     let started = thread::Builder::new()
@@ -72,12 +77,12 @@ enum Reply {
     Text(String),
 }
 
-type Failure = (&'static str, &'static str);
+type Failure = (&'static str, Cow<'static, str>);
 
 const BAD_REQUEST: &str = "400 Bad Request";
 const UNAVAILABLE: Failure = (
     "503 Service Unavailable",
-    "no page, or the UI thread did not answer (see /log)",
+    Cow::Borrowed("no page, or the UI thread did not answer (see /log)"),
 );
 
 fn answer(target: &str, ui: &UiThread) -> Result<Reply, Failure> {
@@ -92,7 +97,7 @@ fn answer(target: &str, ui: &UiThread) -> Result<Reply, Failure> {
     let named_key = || {
         parameter("name").and_then(Action::key_named).ok_or((
             BAD_REQUEST,
-            "name must be up, down, left, right, enter or escape",
+            "name must be up, down, left, right, enter or escape".into(),
         ))
     };
     let length = || {
@@ -100,7 +105,7 @@ fn answer(target: &str, ui: &UiThread) -> Result<Reply, Failure> {
             .and_then(|ms| ms.parse().ok())
             .filter(|ms| *ms <= LONGEST_HOLD)
             .map(Duration::from_millis)
-            .ok_or((BAD_REQUEST, "ms must be a number up to 60000"))
+            .ok_or((BAD_REQUEST, "ms must be a number up to 60000".into()))
     };
     Ok(Reply::Json(match path {
         "/where" => ask(ui, place)??,
@@ -121,12 +126,13 @@ fn answer(target: &str, ui: &UiThread) -> Result<Reply, Failure> {
             smooth(ui, key, ms)?
         }
         "/text" => {
-            let text = parameter("value")
-                .and_then(decode)
-                .ok_or((BAD_REQUEST, "value must be UTF-8 text, percent-encoded"))?;
+            let text = parameter("value").and_then(decode).ok_or((
+                BAD_REQUEST,
+                "value must be UTF-8 text, percent-encoded".into(),
+            ))?;
             ask(ui, move || {
                 if !entry::type_text(&text) {
-                    return Err((BAD_REQUEST, "no text field has focus, or it is full"));
+                    return Err((BAD_REQUEST, "no text field has focus, or it is full".into()));
                 }
                 home::with("text", home::HomeView::show_fields);
                 place()
@@ -145,14 +151,92 @@ fn answer(target: &str, ui: &UiThread) -> Result<Reply, Failure> {
             })??;
             json!({ "rebuilt": true })
         }
+        path if path.starts_with("/film") || path.starts_with("/system") => {
+            film_or_system(path, query, ui).map_err(|error| (SERVER_ERROR, error.into()))?
+        }
         "/log" => return Ok(Reply::Text(log::lines().join("\n") + "\n")),
         _ => {
             return Err((
                 "404 Not Found",
-                "try /where /key /hold /smooth /text /uia /mem /stats /rebuild /log",
+                "see README.md, or try /where /mem /film-state /log".into(),
             ));
         }
     }))
+}
+
+/// Step 0 of docs/rust-app-plan.md: a film without XAML, and what a player needs of the system.
+fn film_or_system(path: &str, query: &str, ui: &UiThread) -> Result<Value, String> {
+    let pairs: Vec<(&str, String)> = query
+        .split('&')
+        .filter_map(|pair| pair.split_once('='))
+        .filter_map(|(name, value)| Some((name, decode(value)?)))
+        .collect();
+    let text = |name: &str| {
+        pairs
+            .iter()
+            .find(|(key, _)| *key == name)
+            .map(|(_, value)| value.as_str())
+    };
+    let number = |name: &str| text(name).and_then(|value| value.parse::<f64>().ok());
+    match path {
+        "/film" => {
+            let request = film_request(&pairs, &text, &number)?;
+            let opened = film::open(ui, &request)?;
+            film::ask(ui, || system::take_media_buttons("A test film"))?;
+            film::play(true)?;
+            Ok(opened)
+        }
+        "/film-state" => film::state(),
+        "/film-mark" => film::mark(),
+        "/film-play" | "/film-pause" => {
+            let on = path == "/film-play";
+            film::ask(ui, move || system::show_playing(on))?;
+            film::play(on)
+        }
+        "/film-seek" => film::seek(number("to").ok_or("to must be seconds")?),
+        "/film-close" => {
+            film::ask(ui, system::release_media_buttons)?;
+            film::close(ui)
+        }
+        "/system-display" => film::ask(ui, system::display),
+        "/system-display-to" => system::switch_display(ui, number("hz"), text("hdr") == Some("1")),
+        "/system-key" => {
+            system::inject_key(number("vk").ok_or("vk must be a key's number")? as u16)
+                .map_err(|error| error.to_string())?;
+            Ok(json!({ "sent": true }))
+        }
+        "/system-vault" => system::try_vault().map_err(|error| error.to_string()),
+        _ => Err("no such request (README.md)".to_owned()),
+    }
+}
+
+/// `url` is needed; `opt=name:value` may come several times and is one of the FFmpeg wrapper's options.
+fn film_request<'a>(
+    pairs: &[(&str, String)],
+    text: &impl Fn(&str) -> Option<&'a str>,
+    number: &impl Fn(&str) -> Option<f64>,
+) -> Result<film::Request, String> {
+    Ok(film::Request {
+        url: text("url").ok_or("url is missing")?.to_owned(),
+        start: number("start").unwrap_or(0.0),
+        decoder: match text("decoder") {
+            None | Some("auto") => VideoDecoderMode::Automatic,
+            Some("system") => VideoDecoderMode::ForceSystemDecoder,
+            Some("software") => VideoDecoderMode::ForceFFmpegSoftwareDecoder,
+            Some(_) => return Err("decoder must be auto, system or software".to_owned()),
+        },
+        fast_seek: text("decoder") == Some("software"),
+        options: pairs
+            .iter()
+            .filter(|(name, _)| *name == "opt")
+            .filter_map(|(_, value)| value.split_once(':'))
+            .map(|(name, value)| (name.to_owned(), value.to_owned()))
+            .collect(),
+        buffer_ms: number("buffer").map(|ms| ms as i64),
+        target: number("target").unwrap_or(0.0) as u32,
+        subtitles: text("sub") == Some("1"),
+        controls: text("controls") == Some("1"),
+    })
 }
 
 /// Runs `work` on the UI thread and waits for what it returns.

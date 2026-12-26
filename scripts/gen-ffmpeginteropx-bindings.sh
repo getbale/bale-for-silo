@@ -26,11 +26,15 @@ fn main() {
 }
 RUST
 
+# TYPES: other wrapper types, separated by spaces, for another output file (native/bale-ui-test).
+read -ra types <<< "${TYPES:-IFFmpegMediaSource IVideoStreamInfo IStreamInfo VideoStreamInfo DecoderEngine}"
 cargo run --quiet --manifest-path "$tmp/Cargo.toml" -- \
     --in default "$winmd" --out "$tmp/bindings.rs" --flat --no-deps \
+    --reference windows_future,flat,Windows.Foundation.IAsync* \
+    --reference windows_collections,flat,Windows.Foundation.Collections.IVectorView \
+    --reference windows_collections,flat,Windows.Foundation.Collections.IMapView \
     --reference windows,skip-root,Windows \
-    --filter FFmpegInteropX.IFFmpegMediaSource FFmpegInteropX.IVideoStreamInfo \
-             FFmpegInteropX.IStreamInfo FFmpegInteropX.VideoStreamInfo FFmpegInteropX.DecoderEngine
+    --filter "${types[@]/#/FFmpegInteropX.}"
 
 {
     printf '// FFmpegInteropX.UWP.Lib version: %s\n' "$version"
