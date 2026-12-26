@@ -17,8 +17,8 @@ part Bale hasn't built yet; check when building it), **deviation** (Bale differs
 | Repo | Commit | Reviewed |
 |---|---|---|
 | silo-android | `ba1894e00ef6` | 2026-12-25 |
-| silo-apple | `8f4b31ce8192` | 2026-12-25 |
-| silo-server | `893e2b9f92d0` | 2026-12-25 |
+| silo-apple | `11d575d9d4ae` | 2026-12-26 |
+| silo-server | `189807ced97a` | 2026-12-26 |
 | silo-roku | `8e1370f4c94f` | 2026-12-25 |
 
 The first review (2026-11-10) started from the commit each local clone was made at.
@@ -399,7 +399,8 @@ Deferred for now: playback comes first (2026-11-10). Grouped by area, newest rev
   or deletion whose answer was lost forgets the remembered profile and reads the list again (Apple `8276868b`). Bale's
   `ProfileForm` / `ProfileAccessLimits` cover rating, libraries and PIN, `WithChild(false)` discards the limits, and
   `ProfileEditorPage` only shows the error after a lost answer. Android TV now has the same rows (Android `5bcbec96b`, `46a8f1b36`,
-  `b9e211592`, `3f38275f9`, review 2026-12-25).
+  `b9e211592`, `3f38275f9`, review 2026-12-25). Removing an allowed title or pressing Retry moves focus to the next
+  row and keeps the pages already shown (Apple `ab153413`, review 2026-12-26).
 
 - **Star rating (2026-12-25; Android `ea19b7441`, Apple `c4cbdeb4`):** both TV apps now rate movies and series on the
   title page (half stars on the 1–10 scale, `PUT`/`DELETE /api/v2/ratings/{item_id}`). Bale has no rating action; the
@@ -414,6 +415,13 @@ Deferred for now: playback comes first (2026-11-10). Grouped by area, newest rev
   card starts it where it was left off; series, box sets and collections ignore it; grids leave the position to the
   player and key repeats don't count. Bale's shell maps no Play key (`ShellPage.RustKeys.cs`); first check how the
   Xbox media remote's Play arrives outside the player.
+
+- **Player end notice by reason (2026-12-26; Apple `3e502b4c`, server `67ad8a0a5`):** tvOS now reads the optional
+  `reason` of a 410 `playback_session_ended`: `admin` keeps the administrator notice, `no_progress` says the play made no
+  progress, and no reason or an unknown one says only that the session ended ("This playback session ended. Start
+  playing again."). Bale's `PlaybackServerEnd.FromType` reads only the type and shows "An administrator ended this
+  playback session." for every end (`PlaybackServerEnd.cs`). Needs `Problem.reason`, i.e. the `SILO_REF` bump (or reading
+  the field in Rust's problem parser). Meets the held no-progress line's condition.
 
 - **Silo Direct for video (2026-12-22):** Android, Android TV, iOS, tvOS and macOS now carry video over Silo Direct
   and choose it automatically (Android `a7e821b7a`, `d3962e4fc`; Apple `0a957d4c`, `f3337d0d`; server `73a6b7d9a`):
@@ -436,6 +444,59 @@ Deferred for now: playback comes first (2026-11-10). Grouped by area, newest rev
 - ~~**Up Next labels (Android `f91885807`):**~~ Done 2026-12-21: the button reads "Play Next Up".
 
 ## Reviews
+
+### 2026-12-26
+
+One act item, from tvOS: the player's end notice now follows the server's `reason` (administrator, no progress, or
+just "ended"), which meets the held no-progress line's condition. The headline upstream is Live TV, on the server and
+tvOS (Android TV not yet), held until the owner decides to build it. The rest is collection Shuffle, settings focus
+fixes and a Watch Companion question route.
+
+#### silo-apple (`8f4b31ce8192..11d575d9d4ae`, 12 commits, 1 act, 3 later, 1 deviation, 1 consider, 6 none)
+
+- `3e502b4c` act: besides translations, the player reads the 410 `playback_session_ended` `reason`: `admin` gives the
+  administrator notice, `no_progress` a no-progress notice, none or an unknown reason "This playback session ended.
+  Start playing again.". Bale shows the administrator notice for every end (`PlaybackServerEnd.cs` `FromType`). Needs
+  `Problem.reason` (server `67ad8a0a5`, not yet generated). See Open items. The translation part is later (Bale has no
+  app language yet).
+- `39fedb94` later (held): Live TV on Apple TV, gated by `GET /api/v2/tv/capabilities` (409 `capability_disabled` hides
+  it): a Live TV tab with On Now and Guide (All, Favorites, Collections; Earlier, Now, Later), a channel-by-time grid
+  with a docked player, Select tunes, Play/Pause goes back to the playing channel, long press offers Watch, Details and
+  favorite, search over channels and programs, On Now rails on Home. Playback opens `POST /api/v2/tv/channels/{id}/session`
+  with heartbeats and plays the live HLS master; pause is capped at the timeshift window (30 min without one). Bale has
+  none; held until the owner decides.
+- `eacb13fa` later (held): a collection row's full page offers Shuffle. Bale has no Shuffle yet; extends the held Shuffle
+  line.
+- `ab153413` later: settings fixes: profile-setting writes name the account they belong to (metadata language; Bale
+  has none), Discard and Try Again for a held poster size (Bale has no poster size), Show Advisory Age re-read on
+  foreground, focus kept on the next row in Allowed Titles (extends the Profile editor limits item), and Back from a
+  page opened from Settings keeps the pane instead of resetting to General (check on the console).
+- `20cbd7d6` deviation: a personal collection shows from its first page and a failed later page retries by itself at
+  5, 10, 20 s then every 30 s. Bale already pages collection grids (`grid_list.rs`) and keeps the Retry row (PM-Grid-2).
+- `fae8f709` consider: badge ink and text shadow kept readable on light accents (Bale's Vibrant ink picks by contrast,
+  `badges.rs`). Its Customize Home fixes don't apply: Bale reads the editor once per visit and saves on leaving.
+- None for Bale: iPhone backdrop decoding (`0ae349b5`), SwiftUI grid identity (`82b18f83`), faster date parsing
+  (`ad85a75f`), unused code (`e9c22926`), docs (`21d83bd0`) and tests (`11d575d9`).
+
+#### silo-server (`893e2b9f92d0..189807ced97a`, 36 commits, 0 act, 8 later, 28 none)
+
+- `8050e7785` later (held, contract): Live TV guide and playback for library, tuner and playlist channels: 30 routes
+  under `/api/v2/tv` (capabilities, channels, guide, on-now, programs, tune, live sessions and heartbeat, favorites,
+  hidden collections, home rows, groups, logos, live HLS), 74 admin routes, a `tv` realtime channel, and the optional
+  `origin` (`library`, `tv`) on `PlaybackStartBody`, which changes no plan. Library starts now also count live streams,
+  so they can be refused with `stream_limit_reached`. Bale sends no `origin`. Regenerate and check; Live TV is held
+  with Apple `39fedb94`. `b7c672a9d`, `fafe3c07c` (descriptions only), `189807ced` are its fixes.
+- `cd3a4e46d` later (held, contract): Watch Companion's story-so-far question from the player
+  (`POST /api/v2/watch/{id}/companion/ask`, optional `ask` on `WatchCompanionCapability`). No TV app calls it; extends
+  the held Watch Companion line.
+- `fb5683fed` later (check): removed movies and series keep their History metadata; reading such a title by id needs
+  the viewer's own History entry, and progress uploads are checked against the profile's catalog access. Check that
+  Bale opens one from History without an error (`title_calls.rs`).
+- `946a44ec2`, `8007b626d` later (contract): download transfers held to account limits (429 description reworded) and
+  an admin media-transfer list. Bale calls no download route; description and admin changes only.
+- None for Bale: jellycompat (6), web (4), performance work on catalog, recommendations, admin history and Upcoming
+  (4), metadata, backup, storage and search fixes (6), download preparation, docs, CI and tests, and two refactors
+  (`silo.yaml` no longer imported, SQLite-to-Postgres import dropped). No commit changes the playback decision code.
 
 ### 2026-12-25
 
