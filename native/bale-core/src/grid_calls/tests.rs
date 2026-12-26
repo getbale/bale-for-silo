@@ -1,5 +1,7 @@
 //! What the comparison with C# (GridFeedTests.cs) does not see.
 
+mod lists;
+
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
