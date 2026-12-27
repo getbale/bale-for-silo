@@ -88,6 +88,7 @@ public class DebugPlaybackControlTests
         var player = fixture.Player;
         var answer = fixture.Handler.HoldAnswers();
         Assert.Equal("200 OK", (await player.SetPlaybackAsync(PlaybackControlRequest.Pause).WaitAsync(TimeSpan.FromSeconds(1))).Status);
+        await fixture.Handler.Asked.WaitAsync(TimeSpan.FromSeconds(5)); // On a busy machine the pause leaves a moment later.
         Assert.Equal("200 OK", (await player.SetPlaybackAsync(PlaybackControlRequest.Play).WaitAsync(TimeSpan.FromSeconds(1))).Status);
         Assert.Equal("Completed", await player.SeekSourceAsync(20).WaitAsync(TimeSpan.FromSeconds(1)));
         Assert.Equal("Completed", await player.SeekSourceAsync(30).WaitAsync(TimeSpan.FromSeconds(1)));
@@ -245,6 +246,11 @@ public class DebugPlaybackControlTests
         internal List<bool> Pauses { get; } = [];
         internal List<(double Position, bool Paused)> Posts { get; } = [];
 
+        private readonly TaskCompletionSource _asked = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        /// <summary>The first report has arrived.</summary>
+        internal Task Asked => _asked.Task;
+
         /// <summary>No answer until the result is set.</summary>
         internal TaskCompletionSource HoldAnswers() => _held = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -255,6 +261,7 @@ public class DebugPlaybackControlTests
             var root = document.RootElement;
             Pauses.Add(root.GetProperty("is_paused").GetBoolean());
             Posts.Add((root.GetProperty("position").GetDouble(), Pauses.Last()));
+            _asked.TrySetResult();
             if (_held is { } held) await held.Task.WaitAsync(ct);
             return new(HttpStatusCode.OK)
             {
