@@ -1,7 +1,6 @@
 //! Whose track preferences a pick is, what is kept of it, and whether a plan plays it.
 
 use super::*;
-use crate::models::{PlaybackSource, SelectedTracks, SubtitleDecision};
 
 fn audio(
     language: Option<&str>,
@@ -18,27 +17,6 @@ fn audio(
         layout: layout.map(str::to_owned),
         title: title.map(str::to_owned),
         embedded_title: embedded_title.map(str::to_owned),
-        ..Default::default()
-    }
-}
-
-fn sub(
-    language: Option<&str>,
-    codec: Option<&str>,
-    title: Option<&str>,
-    external: bool,
-    forced: bool,
-    hi: bool,
-    index: Option<i64>,
-) -> VersionSubtitleTrack {
-    VersionSubtitleTrack {
-        language: language.map(str::to_owned),
-        codec: codec.map(str::to_owned),
-        title: title.map(str::to_owned),
-        external: Some(external),
-        forced: Some(forced),
-        hearing_impaired: Some(hi),
-        index,
         ..Default::default()
     }
 }
@@ -61,7 +39,10 @@ fn owner_id_detail_vs_player() {
         Some("movie-7")
     );
     assert_eq!(player_owner_id(Some("movie"), None, "  "), None);
-    assert_eq!(player_owner_id(Some("video"), Some("show"), "v-1"), None);
+    // An extra names its series, but nothing is remembered for either.
+    for other in ["video", "extra", "series"] {
+        assert_eq!(player_owner_id(Some(other), Some("show"), "v-1"), None);
+    }
 }
 
 #[test]
@@ -146,85 +127,5 @@ fn resolve_audio_ordinal_signature_position_and_language_rank() {
     assert_eq!(resolve_audio_ordinal(&choice, &[jpn]), None);
 }
 
-#[test]
-fn player_plays_and_write_for_embedded_and_external_subtitles() {
-    let version = FileVersion {
-        file_id: Some("42".to_owned()),
-        subtitle_tracks: Some(vec![
-            sub(
-                Some("eng"),
-                Some("subrip"),
-                Some("English SDH"),
-                false,
-                false,
-                false,
-                Some(2),
-            ),
-            sub(
-                Some("jpn"),
-                Some("ass"),
-                Some("Japanese"),
-                true,
-                false,
-                false,
-                None,
-            ),
-        ]),
-        ..Default::default()
-    };
-    let title = PlayedTitle {
-        owner_id: Some("show"),
-        versions: &[version],
-    };
-    // Embedded subtitle: external count is 1, so embedded track 0 has combined index 1.
-    let plan = PlaybackPlan {
-        source: Some(PlaybackSource {
-            media_file_id: Some("42".to_owned()),
-            ..Default::default()
-        }),
-        selected_tracks: Some(SelectedTracks {
-            audio: None,
-            subtitle: Some(TrackIdentity {
-                id: Some("file:42:subtitle:1".to_owned()),
-                index: Some(1),
-            }),
-        }),
-        subtitle: Some(SubtitleDecision {
-            mode: None,
-            embedded: None,
-            inventory: Some(vec![Some(SubtitleInventoryItem {
-                source: Some("embedded".to_owned()),
-                stream_index: Some(2),
-                combined_index: Some(1),
-                track_id: Some("file:42:subtitle:1".to_owned()),
-                language: Some("eng".to_owned()),
-                codec: Some("subrip".to_owned()),
-                ..Default::default()
-            })]),
-            ..Default::default()
-        }),
-        ..Default::default()
-    };
-    let pick = PlayerTrackPick {
-        kind: PlayerTrackKind::Subtitle,
-        index: 1,
-        file_id: "42".to_owned(),
-    };
-    assert!(player_plays(&pick, &plan, Some("42")));
-    let write = player_write_for(title, &plan, &pick, Some("42")).expect("write");
-    assert_eq!(
-        (write.owner_id.as_str(), write.kind),
-        ("show", PlayerTrackKind::Subtitle)
-    );
-    let TrackChoice::Subtitle(subtitle) = write.body else {
-        panic!("a subtitle pick wrote {:?}", write.body);
-    };
-    assert_eq!(subtitle.subtitle_track_index, Some(1));
-    assert_eq!(subtitle.subtitle_language.as_deref(), Some("eng"));
-    assert_eq!(subtitle.subtitle_mode.as_deref(), Some("always"));
-    let sig = subtitle.track_signature.expect("sig");
-    assert_eq!(sig.source.as_deref(), Some("embedded"));
-    assert_eq!(sig.hearing_impaired, Some(true));
-}
-
+mod played_tracks;
 mod series_audio;

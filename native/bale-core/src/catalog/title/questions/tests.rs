@@ -215,30 +215,6 @@ fn the_rules_that_take_a_plan_get_the_titles_files() {
     );
 }
 
-/// The server gets the body as it is: what isn't known is left out.
-#[test]
-fn a_track_the_player_picked_is_remembered_for_the_film() {
-    let film = film();
-    let plan = json!({ "source": { "media_file_id": "uhd" },
-        "selected_tracks": { "audio": { "id": "file:uhd:audio:1", "index": 1 } } });
-    let pick = json!({ "kind": "audio", "index": 1, "file_id": "uhd" });
-    let settle =
-        json!({ "audio": pick, "subtitle": null, "plan": plan, "requested_file_id": null });
-    let write = json!({ "owner_id": "film", "kind": "audio", "body": { "audio_track_index": 1, "audio_language": "fr",
-        "track_signature": { "language": "fr", "codec": "ac3", "channels": 6 } } });
-    assert_eq!(
-        ask(&film, "tracks.player_settle", settle),
-        json!({ "clear_audio": true, "clear_subtitle": false, "played": [{ "kind": "audio", "write": write }] })
-    );
-    let off = json!({ "kind": "subtitle", "index": -1, "file_id": "uhd" });
-    let off = json!({ "pick": off, "plan": plan, "requested_file_id": null });
-    assert_eq!(
-        ask(&film, "tracks.player_write_for", off),
-        json!({ "owner_id": "film", "kind": "subtitle",
-            "body": { "subtitle_language": "", "subtitle_track_index": -1, "subtitle_mode": "off" } })
-    );
-}
-
 #[test]
 fn a_title_opens_from_the_servers_answer_and_gives_itself() {
     let answer =

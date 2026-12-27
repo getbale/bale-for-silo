@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Bale.Core.Detail;
 using Bale.Core.Native;
 
 namespace Bale.Core.Playback;
@@ -121,6 +122,28 @@ public sealed class PlaybackAttempt
         Plan.SelectedTracks.Audio = new TrackIdentity { Id = Asked.AudioTrackId, Index = Asked.AudioTrackIndex };
     }
 
+    /// <summary>
+    /// The viewer picked a track of the file. It waits for a plan that plays it, and a newer pick of its kind takes its place
+    /// (native/bale-core/src/player_session/track_picks.rs).
+    /// </summary>
+    /// <param name="index">As <see cref="AskForTracksAsync"/> takes it: subtitle -1 is Off.</param>
+    public PlayerTrackPick PickTrack(PlayerTrackKind kind, int index) => Player.Tell(json =>
+    {
+        Write(json, "picks_track");
+        json.WriteString("kind", BaleCoreTracks.Word(kind));
+        json.WriteNumber("index", index);
+    }, BaleCoreApiJson.Default.PlayerTrackPick);
+
+    /// <summary>The change that this pick asked for was refused, failed or was given up. A newer pick stays.</summary>
+    public void RefuseTrack(PlayerTrackPick pick) => _player?.TryTell(json =>
+    {
+        Write(json, "refuses_track");
+        json.WriteNumber("pick", pick.Pick);
+    });
+
+    /// <summary>The picks that play now, each once, with what remembers them for <paramref name="title"/>. The others wait on.</summary>
+    public PlayerTrackPlayed[] TakePlayedTracks(ItemDetail title) => _player?.PlayedTracks(Number, title.Files.Title) ?? [];
+
     /// <summary>Keeps how the server knows the plan that plays now, for its summary: by the time it ends the play has another.</summary>
     public PlaybackPlanRecord RememberPlan()
     {
@@ -191,6 +214,10 @@ public sealed class PlaybackAttempt
         json.WriteEndObject();
     }
 }
+
+/// <summary>A track that the viewer picked (track_picks.rs's <c>Picked</c>).</summary>
+/// <param name="IsPlaying">It plays already: there is nothing to change, only to remember.</param>
+public sealed record PlayerTrackPick(ulong Pick, bool IsPlaying);
 
 /// <summary>What the player reads of a play's requests (attempt.rs's <c>Asked</c>).</summary>
 /// <param name="HasHdrOutput">The display takes HDR, as far as the play still offers that.</param>

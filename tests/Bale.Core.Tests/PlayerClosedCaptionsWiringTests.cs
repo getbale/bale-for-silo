@@ -96,13 +96,13 @@ public class PlayerClosedCaptionsWiringTests
             // A server subtitle goes Off first, as a step that is no preference.
             "case SubtitlePick.TurnOffServers:", "await ChangeTracksAsync(null, -1, remember: false);",
             "if (ReferenceEquals(_attempt, attempt)) _subtitles.SettlePick();", "ShowTracks();");
-        foreach (var server in new[] { ".AskFor", ".Take(", "_trackPicks", "SaveTrackPicks", "SaveTrackPreferenceAsync" })
+        foreach (var server in new[] { ".AskFor", ".Take(", ".PickTrack(", "SaveTrackPicks", "SaveTrackPreferenceAsync" })
             Assert.DoesNotContain(server, pick);
 
         // The Off a CC pick sends stages no pick, so its plan saves nothing.
         var change = Section(Read("PlayerPage.Tracks.cs.txt"), "private async Task ChangeTracksAsync(", "private async Task<bool?> TrySwitchAudioLocallyAsync(");
         InOrder(change, "private async Task ChangeTracksAsync(int? audioIndex, int? subtitleIndex, bool remember = true)",
-            "pick = !remember ? null", "if (pick is not null)\n            {\n                _trackPicks.Picked(pick);");
+            "pick = !remember ? null", "attempt.Play!.PickTrack(PlayerTrackKind.Audio, audio)");
     }
 
     /// <summary>

@@ -271,8 +271,6 @@ public sealed partial class PlayerPage : Page, IBackHandler
                 return;
             }
 
-            // A new attempt starts from the Detail page's tracks: the last one's picks no longer wait for a plan.
-            _trackPicks.Clear();
             var attempt = _attempt = new Attempt(request, client);
             _subtitles.BeginPlay();
             // Its intro and credits decisions are made anew too (TvPlayerViewModel.kt resets the intro controller for new playback).

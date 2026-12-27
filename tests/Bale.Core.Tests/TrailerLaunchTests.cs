@@ -31,15 +31,11 @@ public class TrailerLaunchTests
         Assert.Equal(playsEpisodes, (Extra("1") with { Type = type }).PlaysEpisodes);
 
     [Fact]
-    public void AnExtraPlaysFromItsStartAndSavesNoTrackPreference()
+    public void AnExtraPlaysFromItsStart()
     {
         // isExplicitStartOver: neither the extra's saved position nor the resume rewind applies.
         Assert.True(PlaybackStartPosition.IsExplicitStartOver(0.0));
         Assert.Equal(0.0, PlaybackStartPosition.ForStartRequest(0.0, detailPosition: 600));
-        // A series' extra names its series (silo-server buildExtraItemDetail), but a pick in its player is saved for
-        // neither the series nor the extra.
-        Assert.Null(PlayerTrackPreferences.OwnerId(Extra("1") with { SeriesId = "series-tvdb-1", SeriesTitle = "Example Show" }));
-        Assert.Null(PlayerTrackPreferences.OwnerId(Extra("1")));
     }
 
     [Fact]

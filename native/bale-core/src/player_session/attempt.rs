@@ -12,6 +12,7 @@ use super::error::SessionError;
 use super::features::{Limits, Negotiated, negotiate_replan};
 use super::plan_summary::PlanIdentity;
 use super::replan_body::{self, InvalidReplan, Playing, QualityStep};
+use super::track_picks::{Picked, TrackPicks};
 use super::withdraw::FailedRoute;
 use crate::api::{ApiError, Stop};
 use crate::home_layout::new_id;
@@ -21,6 +22,7 @@ use crate::player_subtitles::drawn::Drawn;
 use crate::reanchor;
 use crate::sign_in::Renewal;
 use crate::tone_map;
+use crate::track_preferences::{PlayedTitle, PlayerTrackKind, PlayerTrackPick, PlayerTrackPlayed};
 
 pub struct Attempt {
     start: StartBody,
@@ -37,6 +39,7 @@ pub struct Attempt {
     /// One failure is recovered from. The server hears how many plans were opened.
     has_recovered: bool,
     question: Option<Question>,
+    track_picks: TrackPicks,
 }
 
 /// A new plan that was asked for.
@@ -173,6 +176,7 @@ impl Attempt {
             attempted_keys: Vec::new(),
             has_recovered: false,
             question: None,
+            track_picks: TrackPicks::default(),
         })
     }
 
@@ -400,6 +404,26 @@ impl Attempt {
     pub fn take_switched_audio(&mut self, audio: i32) -> Result<Asked, SessionError> {
         adoption::take_switched_audio(&mut self.start, &mut self.plan, audio)?;
         Ok(self.asked())
+    }
+
+    /// The viewer picked a track of the file. The indices are the catalog's, and subtitle -1 is Off.
+    pub fn pick_track(&mut self, kind: PlayerTrackKind, index: i32) -> Picked {
+        let file_id = self.start.file_id.clone();
+        let pick = PlayerTrackPick {
+            kind,
+            index,
+            file_id,
+        };
+        self.track_picks.pick(pick, &self.plan)
+    }
+
+    pub fn refuse_track(&mut self, pick: u64) {
+        self.track_picks.refuse(pick);
+    }
+
+    pub fn take_played_tracks(&mut self, title: &PlayedTitle) -> Vec<PlayerTrackPlayed> {
+        self.track_picks
+            .take_played(title, &self.plan, &self.start.file_id)
     }
 }
 

@@ -11,9 +11,7 @@ use crate::models::{DeviceCapabilities, FileVersion, Marker, PlaybackPlan};
 use crate::playback_stats::plan_facts::plan_facts;
 use crate::skip_markers::{MarkerRange, MarkerTimeline};
 use crate::title_choice::{Launch, Pick, TitleChoice, Viewer};
-use crate::track_preferences::{
-    PlayedTitle, PlayerTrackPick, player_owner_id, player_settle, player_write_for,
-};
+use crate::track_preferences::{PlayedTitle, player_owner_id};
 use crate::{audio_selection, av1_decoder, engine_output, route, tone_map, version_notice};
 
 impl Title {
@@ -64,17 +62,6 @@ impl Title {
             "audio_selection.resolve_index" => {
                 answer(name, input, |a: MountedAudioArgs| self.mounted_audio(&a))
             }
-            "tracks.player_settle" => answer(name, input, |a: SettleArgs| {
-                let file_id = a.requested_file_id.as_deref();
-                let owner = self.player_owner_id();
-                let (audio, subtitle) = (a.audio.as_ref(), a.subtitle.as_ref());
-                player_settle(audio, subtitle, self.played(&owner), &a.plan, file_id)
-            }),
-            "tracks.player_write_for" => answer(name, input, |a: WriteArgs| {
-                let file_id = a.requested_file_id.as_deref();
-                let owner = self.player_owner_id();
-                player_write_for(self.played(&owner), &a.plan, &a.pick, file_id)
-            }),
             _ => return None,
         })
     }
@@ -175,17 +162,11 @@ impl Title {
         audio_selection::resolve_index(args.plan_index, tracks, &args.mounted, args.ffmpeg).into()
     }
 
-    fn player_owner_id(&self) -> Option<String> {
-        player_owner_id(
-            Some(&self.kind),
-            self.series_id.as_deref(),
-            &self.content_id,
-        )
-    }
-
-    fn played<'a>(&'a self, owner_id: &'a Option<String>) -> PlayedTitle<'a> {
+    /// Whose choices of tracks its player remembers, and for which files.
+    pub fn played(&self) -> PlayedTitle<'_> {
+        let kind = Some(self.kind.as_str());
         PlayedTitle {
-            owner_id: owner_id.as_deref(),
+            owner_id: player_owner_id(kind, self.series_id.as_deref(), &self.content_id),
             versions: self.versions(),
         }
     }
@@ -297,21 +278,6 @@ struct MountedAudioArgs {
     file: Option<String>,
     mounted: Vec<audio_selection::MountedTrack>,
     ffmpeg: bool,
-}
-
-#[derive(Deserialize)]
-struct SettleArgs {
-    audio: Option<PlayerTrackPick>,
-    subtitle: Option<PlayerTrackPick>,
-    plan: PlaybackPlan,
-    requested_file_id: Option<String>,
-}
-
-#[derive(Deserialize)]
-struct WriteArgs {
-    pick: PlayerTrackPick,
-    plan: PlaybackPlan,
-    requested_file_id: Option<String>,
 }
 
 #[cfg(test)]

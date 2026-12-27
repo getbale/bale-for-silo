@@ -334,6 +334,7 @@ internal sealed record BaleCoreApiFailure(string Error, uint? Failure = null, in
 [JsonSerializable(typeof(PlaybackNewPlan))]
 [JsonSerializable(typeof(PlaybackAsked))]
 [JsonSerializable(typeof(PlaybackPlanRemembered))]
+[JsonSerializable(typeof(PlayerTrackPick))]
 [JsonSerializable(typeof(int))]
 [JsonSerializable(typeof(SessionOver))]
 [JsonSerializable(typeof(SpeedTestAnswer))]

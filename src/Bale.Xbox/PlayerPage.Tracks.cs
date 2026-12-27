@@ -9,12 +9,10 @@ namespace Bale.Xbox;
 /// Mid-playback audio and subtitle picks (TvPlayerViewModel.kt selectAudioOption / selectSubtitleOption):
 /// the Detail page's track lists for the playing file, and a track_change replan of the same session at
 /// the current position, remounted like a seek reanchor. A refused change keeps the current playback.
-/// A pick becomes the series' or movie's track preference once a plan plays it (PlayerTrackPreferences).
+/// A pick becomes the series' or movie's track preference once a plan plays it (PlaybackAttempt.PickTrack).
 /// </summary>
 public sealed partial class PlayerPage
 {
-    private readonly PlayerTrackPreferences _trackPicks = new();
-
     /// <summary>What plays now, as a Detail selection of the playing file: the plan's tracks.</summary>
     private PlaybackSelection? PlayingSelection()
     {
@@ -41,6 +39,7 @@ public sealed partial class PlayerPage
         // A seek made while the change is in flight is kept for the stream it brings (PlayerPage.Seek.cs, TakeReplanSeek).
         BeginReplanSeeks();
         PlayerTrackPick? pick = null;
+        var pickedIn = _attempt;
         // Once a plan is adopted the pick waits for a plan that plays it; before that, a change that ends is refused.
         var adopted = false;
         // A local audio switch is reported to the server once it has settled, after this change releases the player.
@@ -53,19 +52,15 @@ public sealed partial class PlayerPage
             if (attempt.DebugUrl is not null) return;
 #endif
             pick = !remember ? null
-                : audioIndex is { } audio ? new PlayerTrackPick(PlayerTrackKind.Audio, audio, attempt.FileId!)
-                : subtitleIndex is { } subtitle ? new PlayerTrackPick(PlayerTrackKind.Subtitle, subtitle, attempt.FileId!) : null;
-            if (pick is not null)
+                : audioIndex is { } audio ? attempt.Play!.PickTrack(PlayerTrackKind.Audio, audio)
+                : subtitleIndex is { } subtitle ? attempt.Play!.PickTrack(PlayerTrackKind.Subtitle, subtitle) : null;
+            // TvPlayerViewModel.kt rememberSeriesSubtitleChoice / confirmDesiredAudio: a pick of what already plays has
+            // nothing to switch or commit and is saved at once.
+            if (pick is { IsPlaying: true })
             {
-                _trackPicks.Picked(pick);
-                // TvPlayerViewModel.kt rememberSeriesSubtitleChoice / confirmDesiredAudio: a pick of what already plays has
-                // nothing to switch or commit and is saved at once.
-                if (attempt.Plan is { } playing && PlayerTrackPreferences.Plays(pick, playing, attempt.FileId!))
-                {
-                    adopted = true;
-                    SaveTrackPicks(attempt);
-                    return;
-                }
+                adopted = true;
+                SaveTrackPicks(attempt);
+                return;
             }
             // Held under the lifecycle gate: no other pick, replan or seek runs while the feed switch is off the UI thread.
             switch (await TrySwitchAudioLocallyAsync(attempt, media, audioIndex, subtitleIndex))
@@ -119,7 +114,7 @@ public sealed partial class PlayerPage
         finally
         {
             // A refused, failed or abandoned change never makes its pick the viewer's choice; a newer pick waits on.
-            if (pick is not null && !adopted) _trackPicks.Refused(pick);
+            if (pick is not null && !adopted) pickedIn?.Play?.RefuseTrack(pick);
             _seeking = false;
             _remounting = false;
             _lifecycle.Release();
@@ -363,15 +358,14 @@ public sealed partial class PlayerPage
 
     /// <summary>
     /// A plan now plays (a mount opened, a subtitle answer was adopted in place, or the original switched audio locally):
-    /// the waiting picks it plays become the series' or movie's track preference (PlayerTrackPreferences), and the Detail
+    /// the waiting picks it plays become the series' or movie's track preference, and the Detail
     /// page underneath reads its choices again on return (TrackChoiceReturn). Never fails playback.
     /// </summary>
     private void SaveTrackPicks(Attempt attempt)
     {
         try
         {
-            if (!_trackPicks.Waiting || attempt.Plan is not { } plan) return;
-            foreach (var played in _trackPicks.Settle(attempt.Request.Detail, plan, attempt.FileId))
+            foreach (var played in attempt.Play?.TakePlayedTracks(attempt.Request.Detail) ?? Array.Empty<PlayerTrackPlayed>())
             {
                 // Fixed words only, never a track's name or language.
                 var kind = played.Kind == PlayerTrackKind.Audio ? "audio" : "subtitle";

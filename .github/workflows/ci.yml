@@ -775,7 +775,8 @@ jobs:
               'bale_core_login_change', 'bale_core_login_known', 'bale_core_login_listen', 'bale_core_login_end_shown', 'bale_core_app_listen',
               'bale_core_api_page', 'bale_core_api_free', 'bale_core_titles_forget', 'bale_core_titles_note_change', 'bale_core_household_forget',
               'bale_core_pictures_open', 'bale_core_pictures_get', 'bale_core_pictures_trim',
-              'bale_core_player_open', 'bale_core_player_ask', 'bale_core_player_call_off', 'bale_core_player_close')
+              'bale_core_player_open', 'bale_core_player_ask', 'bale_core_player_played_tracks', 'bale_core_player_call_off',
+              'bale_core_player_close')
             # Frame delivery/trace and the picture cache's counters are debug-server code only (Cargo feature debug-probes).
             $coreDebugOnly = @(
               'bale_core_debug_heap_bytes',

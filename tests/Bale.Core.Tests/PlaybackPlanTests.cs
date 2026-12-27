@@ -50,16 +50,7 @@ public sealed class PlaybackPlanTests
     private static readonly TitleFiles Files = TitleTestSupport.Title(new() { ContentId = "c", Type = "movie", Versions = Versions }).Files;
 
     private static readonly HashSet<string> OfATitle = ["tone_map.requires_tone_map", "route.decide", "engine_output.decide",
-        "av1_decoder.route", "version_notice.describe", "tracks.player_write_for", "tracks.player_settle"];
-
-    private static void Pick(Utf8JsonWriter writer, string name, string kind, int index)
-    {
-        writer.WriteStartObject(name);
-        writer.WriteString("kind", kind);
-        writer.WriteNumber("index", index);
-        writer.WriteString("file_id", "a");
-        writer.WriteEndObject();
-    }
+        "av1_decoder.route", "version_notice.describe"];
 
     /// <summary>Each native function that takes a plan as "plan", with the rest of its arguments.</summary>
     private static readonly Dictionary<string, Action<Utf8JsonWriter>> Functions = new()
@@ -105,22 +96,6 @@ public sealed class PlaybackPlanTests
         {
             writer.WriteString("picked_file_id", "a");
             writer.Records("video_decode", ConsoleEvidence.Default.VideoDecode, BaleCoreJson.Default.VideoDecodeCapability);
-        },
-        ["tracks.player_plays"] = writer =>
-        {
-            Pick(writer, "pick", "audio", 1);
-            writer.WriteString("requested_file_id", "a");
-        },
-        ["tracks.player_write_for"] = writer =>
-        {
-            Pick(writer, "pick", "subtitle", 1);
-            writer.WriteString("requested_file_id", "a");
-        },
-        ["tracks.player_settle"] = writer =>
-        {
-            Pick(writer, "audio", "audio", 1);
-            Pick(writer, "subtitle", "subtitle", 1);
-            writer.WriteString("requested_file_id", "a");
         },
     };
 

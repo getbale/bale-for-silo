@@ -26,6 +26,7 @@ use crate::api::Stop;
 use crate::playback_calls::session;
 use crate::playback_plan::{PlaybackDecision, PlaybackPlan};
 use crate::sign_in::Renewal;
+use crate::track_preferences::{PlayedTitle, PlayerTrackKind, PlayerTrackPlayed};
 
 /// Questions whose answer comes from the server.
 #[derive(Deserialize)]
@@ -64,6 +65,17 @@ pub enum Note {
     SwitchedAudio {
         attempt: u64,
         audio: i32,
+    },
+    /// The viewer picked a track. It waits for a plan that plays it (`Plays::played_tracks`).
+    PicksTrack {
+        attempt: u64,
+        kind: PlayerTrackKind,
+        index: i32,
+    },
+    /// The pick's change was refused, failed or was given up.
+    RefusesTrack {
+        attempt: u64,
+        pick: u64,
     },
     /// The plan that plays now gets a number, by which its summary names it.
     RememberPlan {
@@ -280,6 +292,14 @@ impl Plays {
         Some((attempt.plan().clone(), attempt.asked()))
     }
 
+    /// The viewer's picks that play now, once each, with what remembers them for `title`.
+    pub fn played_tracks(&self, attempt: u64, title: &PlayedTitle) -> Vec<PlayerTrackPlayed> {
+        let attempt = self.attempt(attempt).ok();
+        attempt.map_or_else(Vec::new, |attempt| {
+            locked(&attempt).take_played_tracks(title)
+        })
+    }
+
     fn keep(&self, number: u64, attempt: Attempt) -> Asked {
         let asked = attempt.asked();
         let attempt = Arc::new(Mutex::new(attempt));
@@ -307,6 +327,19 @@ impl Plays {
             Note::SwitchedAudio { attempt, audio } => {
                 let attempt = self.attempt(attempt)?;
                 json(&locked(&attempt).take_switched_audio(audio)?)
+            }
+            Note::PicksTrack {
+                attempt,
+                kind,
+                index,
+            } => {
+                let attempt = self.attempt(attempt)?;
+                json(&locked(&attempt).pick_track(kind, index))
+            }
+            Note::RefusesTrack { attempt, pick } => {
+                let attempt = self.attempt(attempt)?;
+                locked(&attempt).refuse_track(pick);
+                json(&())
             }
             Note::RememberPlan { attempt } => {
                 let attempt = self.attempt(attempt)?;

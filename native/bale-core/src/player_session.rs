@@ -20,6 +20,7 @@ pub mod replan_body;
 pub mod reporter;
 pub mod reporter_queue;
 pub mod start_body;
+pub mod track_picks;
 pub mod viewer;
 pub mod withdraw;
 

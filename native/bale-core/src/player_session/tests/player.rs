@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 use serde_json::{Value, json};
 
 use crate::api::ApiError;
+use crate::catalog::title::Title;
 use crate::home_layout::new_id;
 use crate::player_session::asks::{Answer, Asks};
 use crate::player_session::attempt::Asked;
@@ -89,6 +90,12 @@ impl Player {
     pub fn playing(&self, attempt: u64) -> Option<(Option<String>, Asked)> {
         let (plan, asked) = self.viewer.playing(attempt)?;
         Some((plan.plan_id.clone(), asked))
+    }
+
+    /// The viewer's picks that play now, as C# reads them.
+    pub fn played_tracks(&self, attempt: u64, title: &Title) -> Value {
+        let played = self.viewer.played_tracks(attempt, &title.played());
+        serde_json::to_value(played).unwrap()
     }
 
     /// Another profile acts from now on.

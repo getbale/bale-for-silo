@@ -346,16 +346,6 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
         "hardware.from_accepted_sizes" => with_json(name, input, |a: Sizes| {
             hardware::from_accepted_sizes(&a.sizes)
         }),
-        "tracks.player_owner_id" => with_json(name, input, |a: PlayerOwnerArgs| {
-            track_preferences::player_owner_id(
-                a.item_type.as_deref(),
-                a.series_id.as_deref(),
-                &a.content_id,
-            )
-        }),
-        "tracks.player_plays" => with_json(name, input, |a: PlayerPlaysArgs| {
-            track_preferences::player_plays(&a.pick, &a.plan, a.requested_file_id.as_deref())
-        }),
         "tracks.choice_return_with" => with_json(name, input, |a: ChoiceReturnWithArgs| {
             track_preferences::choice_return_with(a.pending.as_ref(), &a.owner_id, a.kind)
         }),
@@ -467,20 +457,6 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
         }),
         _ => Err(format!("unknown function {name}")),
     }
-}
-
-#[derive(serde::Deserialize)]
-struct PlayerOwnerArgs {
-    item_type: Option<String>,
-    series_id: Option<String>,
-    content_id: String,
-}
-
-#[derive(serde::Deserialize)]
-struct PlayerPlaysArgs {
-    pick: crate::track_preferences::PlayerTrackPick,
-    plan: crate::models::PlaybackPlan,
-    requested_file_id: Option<String>,
 }
 
 #[derive(serde::Deserialize)]

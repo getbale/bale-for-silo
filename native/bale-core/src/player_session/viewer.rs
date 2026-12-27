@@ -17,6 +17,7 @@ use super::reporter::Reporter;
 use super::reporter_queue::{Job, ReporterQueue};
 use crate::models::PlaybackPlan;
 use crate::player_subtitles::served_play::ServedPlay;
+use crate::track_preferences::{PlayedTitle, PlayerTrackPlayed};
 
 #[derive(Deserialize)]
 pub struct ViewerArguments {
@@ -98,6 +99,11 @@ impl Viewer {
     /// What the play that got this number plays now, and what it asked for. None once it is over.
     pub fn playing(&self, attempt: u64) -> Option<(PlaybackPlan, Asked)> {
         self.plays.playing(attempt)
+    }
+
+    /// The viewer's picks of tracks that this play plays now, once each, with what remembers them for `title`.
+    pub fn played_tracks(&self, attempt: u64, title: &PlayedTitle) -> Vec<PlayerTrackPlayed> {
+        self.plays.played_tracks(attempt, title)
     }
 
     fn open_journal(&self, opened: OpenJournal) -> Answer {
