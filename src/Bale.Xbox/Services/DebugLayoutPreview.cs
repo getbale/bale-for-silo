@@ -81,9 +81,6 @@ internal static class DebugLayoutPreview
                 OverrideInset("SkylineMediaRailHeaderInset", new Thickness(content, 0, content, 0),
                     typeof(StackPanel), FrameworkElement.MarginProperty, "SkylineMediaRailHeaderLayoutStyle");
 
-                OverrideInset("SkylineLibraryRefillWarningInset", new Thickness(content, 16, content, 16),
-                    typeof(Border), Border.PaddingProperty, "SkylineLibraryRefillWarningStyle");
-
                 OverrideInset("SkylineDetailHeaderInset", new Thickness(detail, 0, detail, 0),
                     typeof(StackPanel), FrameworkElement.MarginProperty, "SkylineDetailRailHeaderLayoutStyle");
                 Override("SkylineDetailHeroInset", new Thickness(detail, 58, detail, 0));

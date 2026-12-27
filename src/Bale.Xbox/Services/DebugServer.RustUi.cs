@@ -115,7 +115,7 @@ internal sealed partial class DebugServer
     private const string RustPagesUsage = "usage: GET /rust-pages or POST /rust-pages?fail={on|off}\n";
 
     private static string RustPagesStats() =>
-        "rust-pages: forced failure " + (Bale.Xbox.Controls.RustPageFailure.FailOpens ? "on" : "off") + "\n"
+        "rust-pages: forced failure " + (RustUi.FailsOpens ? "on" : "off") + "\n"
         + (RustUi.LastOpenFailure is { } why ? "last open failure: " + why + "\n" : string.Empty);
 
     private const string RustShellUsage = "usage: GET /rust-shell or POST /rust-shell?fail={on|off}\n";
@@ -182,6 +182,22 @@ internal sealed partial class DebugServer
         return json is null ? ("409 Conflict", reason + "\n") : ("200 OK", json + "\n");
     }
 
+    /// <summary>What stands over the page (native/bale-app's over_page), in the words the player's error has.</summary>
+    private static string OverPageLines(string stats)
+    {
+        try
+        {
+            using var read = System.Text.Json.JsonDocument.Parse(stats);
+            if (!read.RootElement.TryGetProperty("over_page", out var over) || over.ValueKind != System.Text.Json.JsonValueKind.Object) return string.Empty;
+            return Line("error") + Line("notice");
+            string Line(string name) => over.GetProperty(name).GetString() is { } text ? RustSurface.DebugLine("error", drawing: true, text) : string.Empty;
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return string.Empty;
+        }
+    }
+
     private static async Task<(string Status, string Body)> RustHomeStatsAsync()
     {
         var stats = await OnFfmpegUiAsync(() =>
@@ -195,7 +211,7 @@ internal sealed partial class DebugServer
         var overlays = await OnFfmpegUiAsync(() => OverlayLayer.DebugLines() + (CurrentPage(out _) switch
         {
             PlayerPage player => player.DebugRustError + player.DebugRustStatsPane,
-            RustAppPage app => app.DebugRustError,
+            RustAppPage => OverPageLines(stats),
             _ => string.Empty,
         }));
         return ("200 OK", stats + overlays + "\nApp memory: " + memory

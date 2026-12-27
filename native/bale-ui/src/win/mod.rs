@@ -25,6 +25,7 @@ mod mark;
 mod motion;
 #[cfg(feature = "debug-probes")]
 pub mod narrator;
+pub mod over_page;
 pub mod overlay;
 pub mod panel;
 mod people;

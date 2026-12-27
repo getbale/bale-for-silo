@@ -648,7 +648,7 @@ internal sealed partial class DebugServer
                     return ("400 Bad Request", RustPagesUsage);
                 return ("200 OK", await OnUiAsync(() =>
                 {
-                    Bale.Xbox.Controls.RustPageFailure.FailOpens = query["fail"] == "on";
+                    RustUi.FailOpens(query["fail"] == "on");
                     return RustPagesStats();
                 }));
 

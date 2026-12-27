@@ -6,9 +6,9 @@ using Windows.UI.Xaml.Controls;
 namespace Bale.Xbox.Controls;
 
 /// <summary>
-/// A Rust page whose visual failed to open (behavior-spec ST-6): the page shows the error state of ui-pages B.2 item 4
-/// in plain XAML over its root, heading "This page couldn't open" and Retry (focused), which hides the state and
-/// opens the Rust visual again in place. Back stays the page's. One instance per page, shared by every Rust page.
+/// Nothing of Rust can be drawn, such as with a DLL that doesn't fit (behavior-spec ST-6): the page shows the error state of
+/// ui-pages B.2 item 4 in plain XAML over its root, heading "This page couldn't open" and Retry (focused), which hides the
+/// state and opens the Rust visual again in place. Back stays the page's. Rust says it itself whenever it can draw.
 /// </summary>
 internal sealed class RustPageFailure
 {
@@ -17,11 +17,6 @@ internal sealed class RustPageFailure
     private readonly Action _retry;
     private Grid? _panel;
     private Button? _button;
-
-#if DEBUG_SERVER
-    /// <summary>POST /rust-pages?fail=on: every Rust page open fails (as a real failure would), for this state.</summary>
-    internal static bool FailOpens { get; set; }
-#endif
 
     /// <param name="page">The page's focus owner: takes focus when the state goes while Retry has it, so focus never falls
     /// out of the page (to the shell's top bar) while the page reopens.</param>
@@ -33,18 +28,6 @@ internal sealed class RustPageFailure
     }
 
     internal bool IsShown => _panel is not null;
-
-    /// <summary>
-    /// <paramref name="open"/>'s page, or null when it failed (RustUi logs each failure once); in debug-server builds also
-    /// null while <see cref="FailOpens"/> is on.
-    /// </summary>
-    internal static RustUi? Open(Func<RustUi?> open)
-    {
-#if DEBUG_SERVER
-        if (FailOpens) return RustUi.ForcedOpenFailure("page open forced to fail by rust-pages?fail=on");
-#endif
-        return open();
-    }
 
     /// <summary>Shows the error state over the page with Retry focused.</summary>
     internal void Show()

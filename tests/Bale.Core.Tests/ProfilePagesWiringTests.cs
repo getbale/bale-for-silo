@@ -40,7 +40,7 @@ public sealed class ProfilePagesWiringTests
     public void BackAnswersWhatIsOpenBeforeThePageHearsOfIt()
     {
         var page = Read("RustAppPage.xaml.cs");
-        InOrder(Method(page, "public bool OnBack()"), "if (_rust is null && ShowsProfiles", "LeaveProfiles(entry);",
+        InOrder(Method(page, "public bool OnBack()"), "if (!isDrawn && ShowsProfiles", "LeaveProfiles(entry);",
             "_rust.Key(VirtualKey.Escape");
         InOrder(Method(Read("RustAppPage.Profiles.cs"), "private void LeaveProfiles("), "DebugServer.CloseAuthPreview(Frame)",
             "Session.TryCancelProfileSwitch(Frame)", "AskToLeave();", "TellStays();");

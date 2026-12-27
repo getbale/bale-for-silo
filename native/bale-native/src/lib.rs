@@ -122,6 +122,10 @@
 //! their own they need only focus on a button:
 //!
 //! - `bale_ui_detail_focus_action(handle, index)`: focus on a button, without a slide.
+//!
+//! ABI 83: what stands over a page is drawn here too: Bale's start screen, an error or a warning with Retry, a notice, and that
+//! the page couldn't be drawn at all. `bale_app_open` answers S_FALSE for that, and the page's bar is there; `open_again` asks
+//! the host to close it and open it. `bale_app_fail_opens` (debug server) makes it so.
 
 #![cfg_attr(not(windows), allow(dead_code))]
 

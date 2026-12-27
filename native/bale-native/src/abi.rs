@@ -39,6 +39,7 @@ use ui::win::grid::{self, GridView};
 use ui::win::home::{self, HomeView};
 use ui::win::home_sections::{self, HomeSectionsView};
 use ui::win::landing::{self, LandingView};
+use ui::win::over_page;
 use ui::win::overlay::{Fill as OverlayFill, Piece as OverlayPiece};
 use ui::win::player::{
     self, Button as PlayerButton, Content as PlayerContent, Event as PlayerEvent, PlayerView,
@@ -70,7 +71,7 @@ mod subtitles_abi;
 mod app_abi;
 
 /// Bumped whenever an export's signature or meaning changes; C# refuses a mismatched DLL.
-const ABI_VERSION: u32 = 81;
+const ABI_VERSION: u32 = 83;
 
 const OK: i32 = 0;
 const S_FALSE: i32 = 1;
@@ -104,6 +105,8 @@ enum Kind {
     Calendar,
     HomeSections,
     Shell,
+    /// A page that couldn't be drawn: there is only what stands over it.
+    Failed,
 }
 
 impl Kind {
@@ -122,6 +125,7 @@ impl Kind {
             Self::Calendar => calendar::installed(),
             Self::HomeSections => home_sections::installed(),
             Self::Shell => shell::installed(),
+            Self::Failed => over_page::installed(),
         }
     }
 
@@ -152,6 +156,8 @@ struct Open {
     container: ContainerVisual,
     /// Over what the page draws, for its bar.
     bar: ContainerVisual,
+    /// Over both, for what stands in the page's place.
+    over: ContainerVisual,
     /// The XAML slot owns the last frame through its outgoing animation.
     leave_visual: bool,
     /// Physical pixels to the host's unit, and the folder with `Fonts`: the host's text fields are drawn with them.
@@ -284,6 +290,7 @@ fn uninstall_page() {
     calendar::uninstall();
     home_sections::uninstall();
     backbar::uninstall();
+    over_page::uninstall();
 }
 
 /// The size in physical pixels, if the host's numbers make one.
@@ -443,12 +450,14 @@ fn open_in(
     let container: ContainerVisual = container.cast()?;
     let root = compositor.CreateContainerVisual()?;
     to_host_units(&root, scale)?;
-    let (drawn, bar) = (
+    let (drawn, bar, over) = (
+        compositor.CreateContainerVisual()?,
         compositor.CreateContainerVisual()?,
         compositor.CreateContainerVisual()?,
     );
-    root.Children()?.InsertAtTop(&drawn)?;
-    root.Children()?.InsertAtTop(&bar)?;
+    for layer in [&drawn, &bar, &over] {
+        root.Children()?.InsertAtTop(layer)?;
+    }
     let handle = STATE.with_borrow(|state| state.opened + 1);
     let kind = make(&Host {
         compositor,
@@ -468,6 +477,7 @@ fn open_in(
             root,
             container,
             bar,
+            over,
             leave_visual: false,
             scale,
             assets: assets.to_path_buf(),
@@ -497,6 +507,9 @@ pub extern "C" fn bale_ui_key(handle: u64, key: i32, is_down: i32, is_repeat: i3
 
 fn key_reply(handle: u64, key: i32, is_down: i32, is_repeat: i32) -> i32 {
     if let Some(reply) = app_abi::key_of_back(handle, key, is_down != 0, is_repeat != 0) {
+        return reply as i32;
+    }
+    if let Some(reply) = app_abi::key_over_page(handle, key, is_down != 0, is_repeat != 0) {
         return reply as i32;
     }
     // A text field with focus gets each key first, outside the page's borrow: the system calls back.
@@ -546,7 +559,7 @@ fn drawn_page_key(handle: u64, key: i32, is_down: bool, is_repeat: bool) -> i32 
         if !is_down && open.field_keys.remove(&key) {
             return Reply::Handled as i32;
         }
-        if open.kind == Kind::Shell {
+        if matches!(open.kind, Kind::Shell | Kind::Failed) {
             // Its keys act as they go down, and the state had them.
             return Reply::NotHandled as i32;
         }
@@ -675,7 +688,7 @@ fn drawn_page_key(handle: u64, key: i32, is_down: bool, is_repeat: bool) -> i32 
                 ),
                 None => return E_UNEXPECTED,
             },
-            Kind::Shell => return Reply::NotHandled as i32,
+            Kind::Shell | Kind::Failed => return Reply::NotHandled as i32,
             Kind::Pictures => match avatars::with("key", |view| view.input(action)) {
                 Some(moved) => (
                     moved != PicturesMove::Nothing,
@@ -791,6 +804,7 @@ fn either(open: &Open, what: &str, work: impl Fn(&mut dyn Common) -> Result<()>)
         Kind::Calendar => calendar::with(what, |view| work(view)),
         Kind::HomeSections => home_sections::with(what, |view| work(view)),
         Kind::Shell => shell::with(what, |view| work(view)),
+        Kind::Failed => Some(()),
     };
     if done.is_some() { OK } else { E_UNEXPECTED }
 }
@@ -828,6 +842,7 @@ pub extern "C" fn bale_ui_resize(handle: u64, width: f32, height: f32, scale: f3
         ui::win::fields::with("resize", |layer| layer.set_scale(scale));
         if open.kind.place() == Place::Page {
             backbar::resize(&open.bar, size);
+            over_page::resize(size);
         }
         either(open, "resize", |view| view.resize(size))
     });
@@ -853,6 +868,10 @@ pub extern "C" fn bale_ui_resume(handle: u64) -> i32 {
     app_abi::app_power(handle, true);
     page(handle, "resume", |open| {
         backbar::with("back bar check", |view| {
+            view.recover();
+            Ok(())
+        });
+        over_page::with("over the page check", |view| {
             view.recover();
             Ok(())
         });
@@ -957,7 +976,7 @@ pub unsafe extern "C" fn bale_ui_trueline(
     let mut found = None;
     let hr = page(handle, "trueline", |open| {
         let done = match open.kind {
-            Kind::Home | Kind::Shell => return E_NOTIMPL,
+            Kind::Home | Kind::Shell | Kind::Failed => return E_NOTIMPL,
             Kind::Grid => grid::with("trueline", |view| {
                 found = view.trueline();
                 Ok(())
@@ -1042,7 +1061,7 @@ pub extern "C" fn bale_ui_close(handle: u64, transition: i32) -> i32 {
             open.leave_visual = transition != 0
                 && matches!(
                     open.kind,
-                    Kind::Grid | Kind::Landing | Kind::Detail | Kind::Shell
+                    Kind::Grid | Kind::Landing | Kind::Detail | Kind::Shell | Kind::Failed
                 );
             true
         }) {
@@ -1063,6 +1082,7 @@ fn stats(handle: u64) -> Value {
             // Two while a page is open.
             "picture_workers": picture_workers(),
             "page": open.and_then(page_stats),
+            "over_page": open.map(|_| app_abi::over_page_stats()),
             "field": open.map(|open| app_abi::field_stats(open.scale)),
             "log": lines[lines.len().saturating_sub(128)..],
         })
@@ -1079,6 +1099,9 @@ fn page_stats(open: &Open) -> Option<Value> {
         "p50": keys.get(keys.len() / 2),
         "max": keys.last(),
     });
+    if open.kind == Kind::Failed {
+        return Some(json!({ "kind": "failed" }));
+    }
     if open.kind == Kind::Landing {
         let (at, hero_kind, hero_details, memory, gpu) = landing::with("stats", |view| {
             let hero = view.shown_hero();

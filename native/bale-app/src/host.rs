@@ -453,6 +453,8 @@ pub enum Request {
     },
     /// The page takes the host's focus, wherever on the page its own is now.
     FocusPage,
+    /// The page couldn't be drawn, and the viewer tries again: close it and open it.
+    OpenAgain,
     /// The page draws over the shell from now on, or doesn't any more. Meanwhile it has every key, and nothing else can
     /// take the focus.
     OverShell { shown: bool },
@@ -490,7 +492,8 @@ pub enum Request {
         library: Option<String>,
     },
     /// A line under the page with a button, Retry ([`Told::WarningRetry`]); None: hide it. `can_reach`: Down on the page
-    /// goes to it.
+    /// goes to it. Like the next two of its kind it never reaches the host ([`crate::over_page`]).
+    #[serde(skip_serializing)]
     Warning {
         text: Option<String>,
         can_reach: bool,
@@ -528,7 +531,8 @@ pub enum Request {
     },
     /// Answer with [`Told::Day`]: the day of a moment, as the viewer's language and time zone have it.
     Day { time: String },
-    /// Something stands in the page's place, and has the keys, while the page has nothing to show.
+    /// Something stands in the page's place while the page has nothing to show.
+    #[serde(skip_serializing)]
     Cover { cover: Cover, text: Option<String> },
     /// Whether the bar over the page has a button that goes back. It never reaches the host.
     #[serde(skip_serializing)]
@@ -606,6 +610,7 @@ pub enum Request {
     /// server that can't be reached keeps the last one, and no account is asked to sign in for it.
     ReadProfileCounts,
     /// Something that went wrong, on the page until that leaves the screen. A screen reader reads it at once.
+    #[serde(skip_serializing)]
     Notice { text: &'static str },
     /// Ask whether to leave Bale: there is no page behind this one. Focus comes back when the viewer stays.
     LeaveApp,

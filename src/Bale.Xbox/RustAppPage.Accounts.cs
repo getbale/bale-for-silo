@@ -74,9 +74,6 @@ public sealed partial class RustAppPage
             case "read_profile_counts":
                 _ = ReadProfileCountsAsync(servers);
                 break;
-            case "notice":
-                ShowNotice(Text(request, "text")!);
-                break;
             case "leave_app":
                 LeaveUnsignedPage(entry);
                 break;
@@ -245,4 +242,14 @@ public sealed partial class RustAppPage
         if (Frame.CanGoBack) Frame.GoBack();
         else AskToLeave();
     }
+
+#if DEBUG_SERVER
+    /// <summary>The debug server's fault: the page hears that the host couldn't open another account. False: this isn't Change account.</summary>
+    internal bool DebugFailAccountChange()
+    {
+        if (_entry is not { Kind: RustAppEntry.ChangeAccountKind, Servers: { } servers } entry) return false;
+        entry.Page.TellAccountsChanged(servers.Snapshot, isDone: false);
+        return true;
+    }
+#endif
 }

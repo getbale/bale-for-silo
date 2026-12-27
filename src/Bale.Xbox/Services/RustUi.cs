@@ -6,13 +6,13 @@ using Bale.Core.Native;
 namespace Bale.Xbox.Services;
 
 /// <summary>
-/// bale-ui (native/bale-native): a page drawn in Rust inside a XAML element. Every page is Rust only, and a failed open shows
-/// RustPageFailure; the player's controls are drawn here too, and `rust-home` is the debug preview.
+/// bale-ui (native/bale-native): a page drawn in Rust inside a XAML element. Every page is Rust only, also what says that one couldn't
+/// be drawn; the player's controls are drawn here too, and `rust-home` is the debug preview.
 /// UI thread only, except the DLL's own threads. A handle is a number the DLL checks, so a late or second call is safe.
 /// </summary>
 internal sealed unsafe partial class RustUi : IDisposable
 {
-    internal const uint ExpectedAbi = 81;
+    internal const uint ExpectedAbi = 83;
     private const string Library = "bale_native";
 
     /// <summary>What became of a key (the DLL's Reply).</summary>
@@ -52,6 +52,7 @@ internal sealed unsafe partial class RustUi : IDisposable
 #if DEBUG_SERVER
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_app_shell_stats(ulong app, byte** text, nuint* length);
     [DllImport(Library, ExactSpelling = true)] private static extern void bale_app_shell_fail(int isOn);
+    [DllImport(Library, ExactSpelling = true)] private static extern void bale_app_fail_opens(int isOn);
 #endif
 
     private enum PageKind { Home, App, Player, Shell }
@@ -64,6 +65,9 @@ internal sealed unsafe partial class RustUi : IDisposable
     private Action<PlayerEventKind, int, int, string>? _playerEvents;
 
     private RustUi(ulong handle) => _handle = handle;
+
+    /// <summary>The page couldn't be drawn: what is open says so, with a Retry.</summary>
+    internal bool IsFailure { get; private init; }
 
     /// <summary>The page that is open, if any: there is one at a time.</summary>
     internal static RustUi? Current { get; private set; }
@@ -243,11 +247,6 @@ internal sealed unsafe partial class RustUi : IDisposable
     internal static string? LastOpenFailure { get; private set; }
 #endif
 
-#if DEBUG_SERVER
-    /// <summary>A page open that a debug switch made fail: logged and kept as the last open failure, as a real one.</summary>
-    internal static RustUi? ForcedOpenFailure(string why) => Failed(why);
-#endif
-
     private static RustUi? Failed(string why)
     {
 #if DEBUG_SERVER
@@ -312,8 +311,11 @@ internal sealed unsafe partial class RustUi : IDisposable
             }
 #if DEBUG_SERVER
             LastOpenFailure = null;
+            if (hr == 1 && FailsOpens) _ = Failed("page open forced to fail by rust-pages?fail=on");
+            else
 #endif
-            var opened = new RustUi(handle) { App = appPage };
+            if (hr == 1) _ = Failed("the page couldn't be drawn, and says so");
+            var opened = new RustUi(handle) { App = appPage, IsFailure = hr == 1 };
             if (kind is PageKind.Shell) _shell = opened;
             else Current = opened;
             HookAccent();
@@ -453,6 +455,15 @@ internal sealed unsafe partial class RustUi : IDisposable
 
     /// <summary>The shell's bar ends as if it had failed, and no other opens until this is off again.</summary>
     internal static void FailShell(bool isOn) => bale_app_shell_fail(isOn ? 1 : 0);
+
+    /// <summary>No page can be drawn, as if each had failed, until this is off again.</summary>
+    internal static void FailOpens(bool isOn)
+    {
+        FailsOpens = isOn;
+        bale_app_fail_opens(isOn ? 1 : 0);
+    }
+
+    internal static bool FailsOpens { get; private set; }
 
     /// <summary>The next call with this name (a <c>Call</c>'s in native/bale-app) that a page makes itself gets no answer.</summary>
     /// <param name="empty">It gets the answer of a server that has nothing instead, for a call that can be answered so.</param>

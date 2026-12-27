@@ -36,9 +36,6 @@ public sealed partial class RustAppPage
         if (!CanOpen(entry)) return;
         switch (request.GetProperty("request").GetString())
         {
-            case "cover":
-                SetCover(Text(request, "cover")!, Text(request, "text"));
-                break;
             case "edit_profile":
                 Frame.Navigate(typeof(RustAppPage), RustAppEntry.ProfileEditor(entry, Text(request, "profile")));
                 break;

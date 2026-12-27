@@ -590,6 +590,11 @@ impl Page for ProfilesPage {
         Some(false)
     }
 
+    /// The first time: later the profiles are there at once.
+    fn starts_covered(&self) -> bool {
+        !self.has_been_open
+    }
+
     fn step(&mut self, event: Event) -> Vec<Step> {
         match event {
             Event::Open { attach, .. } => self.open(*attach),

@@ -67,6 +67,7 @@ REQUIRED = frozenset("""
 DEBUG_ONLY = frozenset("""
     bale_app_describe
     bale_app_fail_next_call
+    bale_app_fail_opens
     bale_app_overlays_describe
     bale_app_shell_fail
     bale_app_shell_stats

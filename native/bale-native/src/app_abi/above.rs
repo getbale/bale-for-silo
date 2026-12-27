@@ -13,6 +13,7 @@ use ui::win::{backbar, shell};
 use windows::UI::Composition::ContainerVisual;
 
 use super::super::{Place, Reply};
+use super::over_page;
 use super::run::{self, Common, Shown};
 
 /// Gives a page that has just come on screen its bar, unless the shell's is over it. `place`: over the page, for the bar.
@@ -104,20 +105,24 @@ fn on_screen(place: Place) -> Option<u64> {
 
 /// The page has the focus again, where it had it before Back.
 fn focus_page(app: u64) {
+    if over_page::takes_focus(app) {
+        return;
+    }
     run::focus_moved(app, true);
     run::repeat_focus(app);
 }
 
-/// The host's focus came or went. True: that is about Back alone, and the page hears nothing.
+/// The host's focus came or went. True: that is about Back or a Retry over the page alone, and the page hears nothing.
 pub fn takes_focus_of_host(app: u64, has_focus: bool) -> bool {
     if !has_focus {
         // The page knows already that it has none.
-        return leave_back(app);
+        let had_focus = [leave_back(app), over_page::loses_focus(app)];
+        return had_focus.contains(&true);
     }
     // It was on the way here as the viewer went up.
     let is_on_back = run::shown(app, |shown| shown.bar.is_some_and(|bar| bar.has_focus()));
     if is_on_back != Some(true) {
-        return false;
+        return over_page::takes_focus(app);
     }
     say_back(app);
     true

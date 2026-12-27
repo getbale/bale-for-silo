@@ -354,7 +354,8 @@ fn is_done(what: &str, done: Option<windows_core::Result<()>>) -> bool {
     }
 }
 
-fn tell(tell: &Tell) {
+/// Tells the host something.
+pub fn tell(tell: &Tell) {
     let (Some(tells), Ok(json)) = (with(|layer| layer.tells), serde_json::to_vec(tell)) else {
         return;
     };

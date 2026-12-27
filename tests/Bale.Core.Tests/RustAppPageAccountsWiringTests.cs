@@ -16,7 +16,6 @@ public class RustAppPageAccountsWiringTests
     [InlineData("remove_server")]
     [InlineData("add_server")]
     [InlineData("read_profile_counts")]
-    [InlineData("notice")]
     [InlineData("leave_app")]
     public void EveryRequestIsAnswered(string request) => Assert.Contains($"case \"{request}\"", Page);
 

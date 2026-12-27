@@ -24,6 +24,7 @@ pub mod landing_page;
 mod landing_rows;
 pub mod media;
 pub mod number;
+pub mod over_page;
 pub mod overlays;
 pub mod page;
 pub mod person_page;

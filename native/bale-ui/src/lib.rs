@@ -41,6 +41,7 @@ pub mod layout;
 pub mod line;
 pub mod log;
 pub mod offline_pill;
+pub mod over_page;
 pub mod panel;
 pub mod pills;
 pub mod player;

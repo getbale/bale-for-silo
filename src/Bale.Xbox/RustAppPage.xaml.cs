@@ -26,7 +26,8 @@ namespace Bale.Xbox;
 /// library's Recommended, For You, Requests, the page of a title that can be requested, Who's watching with a profile's form and
 /// its pictures, Settings, Customize Home, Accounts, Change account and sign-in. What they load, remember and do is
 /// native/bale-app's, and native/bale-ui draws them; this page gives them a place, keys, focus and Narrator, and does what they
-/// ask for (host.rs's <c>Request</c>). A failed open shows the error state (RustPageFailure, behavior-spec ST-6).
+/// ask for (host.rs's <c>Request</c>). Rust also says that a page couldn't be drawn (behavior-spec ST-6); only if it can't even do
+/// that, RustPageFailure does.
 /// </summary>
 public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IRustSurface
 {
@@ -48,11 +49,7 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
     public RustAppPage()
     {
         InitializeComponent();
-        _failure = new RustPageFailure(Root, Host, () =>
-        {
-            OnLoaded(this, new RoutedEventArgs());
-            Enter();
-        });
+        _failure = new RustPageFailure(Root, Host, OpenAgain);
         Loaded += OnLoaded;
         Unloaded += (_, _) => Close();
         Host.SizeChanged += (_, e) =>
@@ -72,7 +69,6 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
                 DebugNavigationHistory.Shared.Add("focus", $"grid host losing focus to RustShellFocus state={e.FocusState} dir={e.Direction} input={e.InputDevice}");
         };
 #endif
-        InitWarning();
     }
 
     RustPageLayer? IRustSurface.RustLayer => _layer;
@@ -91,8 +87,6 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
         if (_entry?.Title is { } title) OnNavigatedToTitle(title);
         // A title's own backdrop is all there is behind it.
         else AccentGradient.Attach(Root);
-        // Until the page says that it has something to draw.
-        if (ShowsProfiles && _entry is { Made: null }) SetCover("start");
     }
 
     protected override void OnNavigatedFrom(NavigationEventArgs e)
@@ -123,25 +117,38 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
         FollowSaved(entry);
         var compositor = Window.Current.Compositor;
         var container = _container = compositor.CreateContainerVisual();
-        _rust = RustPageFailure.Open(() => RustUi.OpenApp(() => entry.Page, Attach(entry), compositor, container, (float)Host.ActualWidth,
-            (float)Host.ActualHeight, PixelScale, OnRequest));
+        _rust = RustUi.OpenApp(() => entry.Page, Attach(entry), compositor, container, (float)Host.ActualWidth, (float)Host.ActualHeight,
+            PixelScale, OnRequest);
         if (_rust is null)
         {
             _container.Dispose();
             _container = null;
             LeaveSaved();
-            SetCover("none");
             _failure.Show();
             return;
         }
         _failure.Hide();
-        entry.Title?.GaveReturn();
         _layer = RustPageLayer.Attach(Host, container);
         Application.Current.Suspending += OnSuspending;
         Application.Current.Resuming += OnResuming;
+        if (_rust.IsFailure)
+        {
+            LeaveSaved();
+            FocusHost();
+            return;
+        }
+        entry.Title?.GaveReturn();
         if (entry.Kind == RustAppEntry.SettingsKind) FollowConnection();
         if (!entry.PlacesFocus) RestoreFocus();
         else _rust.SetFocused(Host.FocusState != FocusState.Unfocused);
+    }
+
+    /// <summary>Retry of a page that couldn't be drawn.</summary>
+    private void OpenAgain()
+    {
+        Close();
+        OnLoaded(this, new RoutedEventArgs());
+        Enter();
     }
 
     private byte[] Attach(RustAppEntry entry)
@@ -170,9 +177,6 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
         LeaveSaved();
         HideOverShell();
         _rest?.Stop();
-        ShowWarning(null, canReach: false);
-        LeaveCoverError();
-        LeaveNotice();
         _accountRead?.Cancel();
         _layer?.Detach();
         _layer = null;
@@ -247,8 +251,8 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
             case "play" when entry.IsCurrent(Session.Client):
                 _ = PlayAsync(entry.Client, Text(request, "content_id")!, Text(request, "library"));
                 break;
-            case "warning":
-                ShowWarning(Text(request, "text"), request.GetProperty("can_reach").GetBoolean());
+            case "open_again":
+                OpenAgain();
                 break;
             case "prepare_at_rest":
                 PrepareAtRest(request);
@@ -331,8 +335,7 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
     }
 
     /// <summary>Something over the page has the focus and keeps it.</summary>
-    private bool HoldsFocusElsewhere() =>
-        _failure.Focus() || OverlayLayer.IsOpen || FocusCoverRetry();
+    private bool HoldsFocusElsewhere() => _failure.Focus() || OverlayLayer.IsOpen;
 
     /// <summary>The page of these that is on screen, under the shell's bar or in its place.</summary>
     internal static RustAppPage? OnScreen => (Window.Current.Content as Frame)?.Content switch
@@ -353,7 +356,7 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
     }
 
     /// <summary>
-    /// The failure state in the shell's frame: Up leaves for the shell's bar, the other directions stay on Retry. False:
+    /// XAML's failure state in the shell's frame: Up leaves for the shell's bar, the other directions stay on Retry. False:
     /// the key is not its. Host's own keys go to <see cref="OnHostKey"/>.
     /// </summary>
     internal bool RouteFocus(DependencyObject? source, GridDirection direction)
@@ -368,20 +371,20 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
 
     public bool OnBack()
     {
-        if (LeaveWarning()) return true;
         if (Environment.TickCount64 - _usedBackAt < SamePressMs) return true;
         // There is no page behind Who's watching: also when it couldn't open, Bale asks before it goes.
-        if (_rust is null && ShowsProfiles && _entry is { } entry)
+        var isDrawn = _rust is { IsFailure: false };
+        if (!isDrawn && ShowsProfiles && _entry is { } entry)
         {
             LeaveProfiles(entry);
             return true;
         }
-        if (_rust is null && _entry is { IsNobodys: true } unsigned)
+        if (!isDrawn && _entry is { IsNobodys: true } unsigned)
         {
             GoBack(unsigned);
             return true;
         }
-        if (_leaving || _rust is null) return false;
+        if (_leaving || _rust is null || !isDrawn) return false;
         // A Back that came without a key, such as a TV remote's.
         return _rust.Key(VirtualKey.Escape, down: true, repeat: false) == RustUi.KeyReply.Handled;
     }
@@ -389,7 +392,6 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
     private void OnHostKey(object sender, KeyRoutedEventArgs e)
     {
         _leaving = false;
-        if (EnterWarning(e)) return;
         // Handled also when the page has no use for them: they never page a list.
         if (e.OriginalKey is VirtualKey.GamepadLeftShoulder or VirtualKey.GamepadRightShoulder) e.Handled = true;
         // The key itself: XAML reads a controller's A as Space and its D-pad as arrows.

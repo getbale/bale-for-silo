@@ -19,6 +19,7 @@
 mod above;
 mod fields;
 mod follow;
+mod over_page;
 mod overlay_drawing;
 mod overlay_notices;
 mod overlays;
@@ -28,7 +29,10 @@ mod screens;
 mod shell_screen;
 mod timers;
 
+#[cfg(feature = "debug-probes")]
+use std::cell::Cell;
 use std::ffi::c_void;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 
 use bale_app::accounts_page::AccountsPage;
@@ -36,7 +40,7 @@ use bale_app::calendar_page::CalendarPage;
 use bale_app::change_account_page::ChangeAccountPage;
 use bale_app::grid_page::GridPage;
 use bale_app::home_sections_page::HomeSectionsPage;
-use bale_app::host::{Attach, Start, Told};
+use bale_app::host::{Attach, Request, Start, Told};
 use bale_app::landing_page::LandingPage;
 use bale_app::person_page::PersonPage;
 use bale_app::profile_editor_page::ProfileEditorPage;
@@ -52,18 +56,22 @@ use bale_app::title_page::TitlePage;
 use bale_core::abi_api::ApiSession;
 use bale_core::catalog::Page;
 use ui::log;
+use ui::win::over_page as drawn_over_page;
 use windows::UI::Composition::ContainerVisual;
 use windows_core::{IInspectable, Interface};
 
 use self::run::{Common, Requests, Running};
 use super::{
-    E_HANDLE, E_INVALIDARG, E_POINTER, E_UNEXPECTED, OK, Place, STATE, guard, guard_at, open_page,
-    pixels, text, to_host_units,
+    E_HANDLE, E_INVALIDARG, E_POINTER, E_UNEXPECTED, Host, Kind, OK, Place, S_FALSE, STATE, close,
+    guard, guard_at, open_page, pixels, text, to_host_units, uninstall_page,
 };
 
 pub use self::above::{go_above, key_of_back};
 #[cfg(feature = "debug-probes")]
 pub use self::fields::stats as field_stats;
+pub use self::over_page::key as key_over_page;
+#[cfg(feature = "debug-probes")]
+pub use self::over_page::stats as over_page_stats;
 pub use self::overlays::key_of_page;
 pub use self::run::{
     app_power, direction_pressed, host_focus, key_beside, leave, off_screen, resized,
@@ -144,7 +152,8 @@ pub extern "C" fn bale_app_free(app: u64) {
     run::free(app);
 }
 
-/// Opens an app page in `container`, as `bale_ui_open` the Home page. Close it with `bale_ui_close`.
+/// Opens an app page in `container`, as `bale_ui_open` the Home page. Close it with `bale_ui_close`. S_FALSE: the page couldn't
+/// be drawn, and what is open says so with a Retry (`Request::OpenAgain`).
 ///
 /// # Safety
 /// As `bale_ui_open`; `json` points to `length` bytes, and `requests` stays callable until the page is closed.
@@ -175,6 +184,7 @@ pub unsafe extern "C" fn bale_app_open(
         return E_HANDLE;
     };
     let place = kind.place();
+    let mut is_failed = false;
     // SAFETY: the caller's promises, passed on.
     let opened = unsafe {
         open_page(
@@ -183,9 +193,15 @@ pub unsafe extern "C" fn bale_app_open(
             (assets, assets_length),
             handle,
             place,
-            |host| {
-                let gone = || Err(windows_core::HRESULT(E_HANDLE).into());
-                run::with(app, |page| page.install(app, host)).unwrap_or_else(gone)
+            |host| match (install(app, host), place) {
+                (Err(error), Place::Page) => {
+                    log::write(&format!("no page: {error}; saying so"));
+                    uninstall_page();
+                    host.root.Children()?.RemoveAll()?;
+                    is_failed = true;
+                    Ok(Kind::Failed)
+                }
+                (installed, _) => installed,
             },
         )
     };
@@ -195,21 +211,60 @@ pub unsafe extern "C" fn bale_app_open(
     guard_at(place, "app open", || {
         let opened = STATE.with_borrow_mut(|state| {
             let open = state.at(place).as_ref()?;
-            Some((open.handle, open.bar.clone(), open.assets.join("Fonts")))
+            let places = (open.bar.clone(), open.over.clone());
+            Some((open.handle, places, open.assets.clone()))
         });
-        let (Some((handle, bar, fonts)), Some(window)) = (opened, pixels(width, height, scale))
+        let (Some((handle, (bar, over), assets)), Some(window)) =
+            (opened, pixels(width, height, scale))
         else {
             return E_UNEXPECTED;
         };
-        run::on_screen(app, place, handle, requests);
+        if place == Place::Page
+            && let Err(error) = drawn_over_page::open(&over, window, &assets)
+        {
+            log::write(&format!("nothing can be over the page: {error}"));
+            if is_failed {
+                close(place);
+                return error.code().0;
+            }
+        }
+        run::on_screen(app, place, handle, requests, is_failed);
         let mut attach = Box::new(attach);
         run::complete(app, &mut attach);
         if place == Place::Page {
-            above::give_bar(app, &attach, &bar, window, &fonts);
+            above::give_bar(app, &attach, &bar, window, &assets.join("Fonts"));
+            over_page::draw(app);
+        }
+        if is_failed {
+            over_page::takes_focus(app);
+            return S_FALSE;
         }
         run::tell(app, Common::Open { attach, scale });
         OK
     })
+}
+
+/// Draws the page for the first time in this visit. A panic is a failure like any other.
+fn install(app: u64, host: &Host) -> windows_core::Result<Kind> {
+    #[cfg(feature = "debug-probes")]
+    if FAILS_OPENS.get() {
+        return Err(windows_core::HRESULT(E_UNEXPECTED).into());
+    }
+    let install = || run::with(app, |page| page.install(app, host));
+    let installed = catch_unwind(AssertUnwindSafe(install)).unwrap_or_default();
+    installed.unwrap_or_else(|| Err(windows_core::HRESULT(E_UNEXPECTED).into()))
+}
+
+/// The debug server's `rust-pages?fail=on`: no page can be drawn until this is off again.
+#[cfg(feature = "debug-probes")]
+#[unsafe(no_mangle)]
+pub extern "C" fn bale_app_fail_opens(is_on: i32) {
+    FAILS_OPENS.set(is_on != 0);
+}
+
+#[cfg(feature = "debug-probes")]
+thread_local! {
+    static FAILS_OPENS: Cell<bool> = const { Cell::new(false) };
 }
 
 /// Tells an app page what happened at the host. One that is not on screen ignores it.
@@ -227,6 +282,10 @@ pub unsafe extern "C" fn bale_app_tell(app: u64, json: *const u8, length: usize)
     run::guarded(app, || {
         if matches!(told, Told::Left) {
             run::left(app);
+        }
+        if matches!(told, Told::Entered | Told::RestoreFocus) && over_page::holds_focus(app) {
+            run::say(app, &Request::FocusPage);
+            return;
         }
         if let Told::Look(look) = &mut told {
             run::complete_look(app, look);
@@ -322,7 +381,7 @@ unsafe fn give<T: ToString>(
     }
     guard("app text", || {
         let Some(made) = make() else {
-            return super::S_FALSE;
+            return S_FALSE;
         };
         let bytes = made.to_string().into_bytes().into_boxed_slice();
         // SAFETY: checked non-null; writable as the caller promises.
