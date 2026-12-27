@@ -134,8 +134,6 @@ public sealed class AppPageTests
         };
         var cinema = new Uri("https://cinema.example/");
         Same(samples["told"]!,
-            AppPage.Told("flags", json => AppPage.WriteFlags(json, new PageFlags("title", true, false, true, false))),
-            AppPage.Told("restore", json => json.WriteString("content_id", "title")),
             AppPage.Told("left"),
             AppPage.Told("field_text", json => json.WriteString("text", "a film ")),
             AppPage.Told("reenter", json => json.WriteBoolean("fallback", true)),
@@ -143,10 +141,6 @@ public sealed class AppPageTests
             AppPage.Told("entered"),
             AppPage.Told("restore_focus"),
             AppPage.Told("over_shell_failed"),
-            AppPage.Told("confirmed"),
-            AppPage.Told("dismissed"),
-            AppPage.Told("card_menu_opened"),
-            AppPage.Told("card_chosen", json => AppPage.WriteCardChosen(json, CardAction.RemoveFromHome)),
             AppPage.Told("warning_retry"),
             AppPage.Told("day", json => AppPage.WriteDay(json, "2026-11-02T03:00:00Z", TimeZoneInfo.Utc, CultureInfo.GetCultureInfo("en-US"))),
             AppPage.Told("day", json => AppPage.WriteDay(json, "soon", TimeZoneInfo.Utc, CultureInfo.GetCultureInfo("en-US"))),
@@ -154,7 +148,6 @@ public sealed class AppPageTests
             AppPage.Told("display", json => AppPage.WriteDisplay(json, null)),
             AppPage.Told("link", json => json.WriteBoolean("opened", true)),
             AppPage.Told("play_failed"),
-            AppPage.Told("card_watched", json => json.WriteString("content_id", "title")),
             AppPage.Told("pick_file", json => json.WriteString("file", "file")),
             AppPage.Told("play", json => json.WriteNumber("start", 12.5)),
             AppPage.Told("play", json => json.WriteNull("start")),
@@ -171,7 +164,6 @@ public sealed class AppPageTests
             AppPage.Told("speed_tested", json => AppPage.WriteSpeedTested(json, new(ConnectionSpeedNoticeKind.TryAgain, now.AddSeconds(30)), now)),
             AppPage.Told("speed_tested", json => AppPage.WriteSpeedTested(json, null, now)),
             AppPage.Told("learned_limit_reset", json => json.WriteBoolean("is_done", true)),
-            AppPage.Told("alternative"),
             AppPage.Told("saved", json => BaleCoreConnection.WriteStateMembers(json, new([], [], null, null, []))),
             AppPage.Told("accounts_changed", json => json.WriteBoolean("is_done", true)),
             AppPage.Told("servers_found", json => AppPage.WriteServersFound(json, [new("first", "Cinema", cinema)])),
@@ -200,38 +192,6 @@ public sealed class AppPageTests
     {
         using var json = JsonDocument.Parse(tracks);
         Assert.Equal(new PlaybackSelection(file, audio, subtitle), AppPage.ReadTracks(json.RootElement));
-    }
-
-    /// <summary>Only an episode's card has "episode" (native/bale-native/src/app_abi.rs, bale_app_menu_card).</summary>
-    [Fact]
-    public void AMenuIsAboutACardOrAnEpisode()
-    {
-        Assert.Equal(new MenuSubject(null, "1-2", Played: true), AppPage.ReadMenuSubject("""{"episode":"1-2","played":true}"""u8));
-        var card = AppPage.ReadMenuSubject("""
-            {"content_id":"film","type":"movie","title":"A film","episode_title":null,"overview":null,"image_url":null,"backdrop_url":null,
-             "logo_url":null,"art":null,"progress":null,"position_seconds":null,"episodes_left":null,"progress_updated_at":null,
-             "play_content_id":null,"series_id":null,"in_watchlist":true,"favorite":false,"played":true,"resolution":null,
-             "audio_channels":null,"video_codec":null,"metadata":null,"collection":null}
-            """u8);
-        Assert.Null(card.Episode);
-        Assert.Equal(("film", true, true), (card.Card!.ContentId, card.Card.InWatchlist, card.Card.Played));
-    }
-
-    [Fact]
-    public void ACardsMenuIsReadAsThePageGivesIt()
-    {
-        var menu = Samples("card_menu.json").Deserialize(BaleCoreJson.Default.PageCardMenu)!;
-        Assert.Equal("a", menu.ContentId);
-        Assert.Equal([new(CardAction.RemoveFromHome, "Remove from Next Up")], menu.Entries);
-    }
-
-    /// <summary>The names of native/bale-app's <c>CardAction</c>.</summary>
-    [Fact]
-    public void EveryRowOfACardsMenuHasThePagesNameForIt()
-    {
-        string[] names = ["play", "watched", "favorite", "watchlist", "remove_from_home", "details"];
-        var told = Enum.GetValues<CardAction>().Select(action => JsonNode.Parse(AppPage.Told("card_chosen", json => AppPage.WriteCardChosen(json, action)))!);
-        Assert.Equal(names, told.Select(json => json["action"]!.GetValue<string>()));
     }
 
     [Theory]

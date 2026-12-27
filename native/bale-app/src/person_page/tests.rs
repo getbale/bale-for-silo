@@ -1,11 +1,12 @@
 //! The page against a server.
 
-use bale_core::catalog::edits::{Flags, Restore};
+use bale_core::http_request::Failure;
 use bale_core::test_http::Reply;
 use bale_core::title_calls::TitleArguments;
 use serde_json::{Value, json};
 
 use super::*;
+use crate::card_menu::CardAction;
 use crate::test_visit::grid::{Focus, GridScreen};
 use crate::test_visit::{self, attach};
 
@@ -361,25 +362,16 @@ fn the_bio_opens_in_full() {
 fn a_cards_menu_changes_its_card() {
     let mut visit = Visit::open(&["ab"]);
     visit.focus_card(1, 0);
-    assert_eq!(visit.page.menu_card().unwrap().content_id, "b");
+    assert_eq!(visit.card_flags().unwrap().content_id, "b");
     let title = TitleArguments::for_page("b".to_owned(), None);
     assert_eq!(visit.rested(), Some(title));
-    let flags = |played| Flags {
-        content_id: "b".to_owned(),
-        in_watchlist: true,
-        favorite: false,
-        played,
-        clear_progress: true,
-    };
-    visit.told(Told::Flags(flags(true)));
+    visit.is_slow = true;
+    visit.change_card(CardAction::Watched);
     assert!(visit.screen.items[1].face.watched);
-    assert!(visit.page.menu_card().unwrap().in_watchlist);
-    visit.told(Told::Restore(Restore {
-        content_id: "b".to_owned(),
-    }));
+    visit.fail_change(ApiError::NoAnswer(Failure::Timeout));
     assert!(!visit.screen.items[1].face.watched);
     visit.press("All");
-    assert!(visit.page.menu_card().is_none());
+    assert_eq!(visit.offered(), None);
 }
 
 #[test]

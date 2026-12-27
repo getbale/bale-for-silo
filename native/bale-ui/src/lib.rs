@@ -54,6 +54,7 @@ pub mod shelf;
 pub mod signin;
 pub mod signin_content;
 pub mod stack;
+pub mod status_line;
 pub mod text_entry;
 pub mod toast;
 pub mod trueline;

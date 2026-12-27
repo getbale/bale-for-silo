@@ -5,7 +5,9 @@ use bale_core::calendar_calls::{self, ArtArguments, CardArt, Month, MonthArgumen
 use bale_core::dotnet::is_blank;
 use bale_core::http_request::Failure;
 use bale_core::session_memory::Memory;
+use bale_core::title_calls::{TitleMemory, Write};
 
+use crate::card_menu::flags::{CardAnswer, CardCall};
 use crate::page;
 
 /// Tells a month that was asked for from the same month asked for again.
@@ -27,11 +29,14 @@ pub enum Call {
         showing: u64,
         arguments: Box<ArtArguments>,
     },
+    /// Of a card's menu.
+    Card(CardCall),
 }
 
 pub enum Answer {
     Month(MonthFacts, Month),
     Art(CardArt),
+    Card(CardAnswer),
 }
 
 impl page::Call for Call {
@@ -41,6 +46,7 @@ impl page::Call for Call {
         match self {
             Self::Month { .. } => "a month of the calendar",
             Self::Art { .. } => "a calendar card's art",
+            Self::Card(call) => call.name(),
         }
     }
 
@@ -54,18 +60,30 @@ impl page::Call for Call {
             Self::Art { arguments, .. } => {
                 calendar_calls::art(api, art, arguments).map(Answer::Art)
             }
+            Self::Card(call) => call.make(api, memory).map(Answer::Card),
+        }
+    }
+
+    fn begin_write(&self, titles: &TitleMemory) -> Option<Write> {
+        match self {
+            Self::Card(call) => call.begin_write(titles),
+            _ => None,
         }
     }
 
     /// Art runs to its end: the session remembers what it finds for the next visit.
     fn outlives_the_visit(&self) -> bool {
-        matches!(self, Self::Art { .. })
+        match self {
+            Self::Month { .. } => false,
+            Self::Art { .. } => true,
+            Self::Card(call) => call.is_change(),
+        }
     }
 
     fn group(&self) -> Option<u8> {
         match self {
             Self::Month { .. } => Some(MONTHS),
-            Self::Art { .. } => None,
+            Self::Art { .. } | Self::Card(_) => None,
         }
     }
 }

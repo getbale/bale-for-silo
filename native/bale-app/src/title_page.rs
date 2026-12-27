@@ -4,6 +4,7 @@
 
 mod answers;
 mod calls;
+mod card_menu;
 mod drawing;
 mod focus;
 mod more;
@@ -14,18 +15,18 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use bale_core::artwork_settings::{ArtworkSettings, EpisodeImages};
-use bale_core::catalog::card::Card;
 use bale_core::catalog::title::Title;
 use bale_core::catalog::wire::Date;
 use bale_core::title_choice::{AudioCapabilities, Viewer};
-use bale_core::title_page::{self, CardFacts, Played, Read, Side};
+use bale_core::title_page::{self, Played, Read, Side};
 use serde::Deserialize;
 use ui::detail_content;
 use ui::detail_event::{About, Subject};
 
+use crate::card_menu::flags::{FlagMenu, HasFlagMenu};
 use crate::detail_cards::Draw;
 use crate::host::{Attach, Look, PlayedSeries, Request, Told};
-use crate::page::{self, MenuEpisode, Page, Tickets};
+use crate::page::{self, Page, Tickets};
 
 pub use self::calls::{Answer, Call};
 use self::more::OpenMenu;
@@ -91,6 +92,8 @@ pub struct TitlePage {
     playing: Option<Arc<Title>>,
     warmed: Option<(Arc<Title>, Option<String>)>,
     menu: Option<OpenMenu>,
+    /// The menu of a card, and what was changed in it.
+    card_menu: FlagMenu,
     /// The place of "…" in the row of buttons.
     more_button: Option<usize>,
     /// What the host was told the page shows.
@@ -129,6 +132,7 @@ impl TitlePage {
             playing: None,
             warmed: None,
             menu: None,
+            card_menu: FlagMenu::default(),
             more_button: None,
             told_id: None,
             is_open: false,
@@ -148,6 +152,7 @@ impl TitlePage {
         if !attach.current {
             return;
         }
+        self.steps.push(Step::Draw(Draw::TimeCards));
         self.look = attach.look;
         self.scale = scale;
         (self.today, self.tomorrow) = (Some(attach.today), attach.tomorrow);
@@ -229,6 +234,7 @@ impl TitlePage {
         (self.rest, self.dwell) = (None, None);
         self.is_opening = false;
         self.menu = None;
+        self.card_menu.leave();
         // A request that was still on its way to the host has got lost.
         (self.told_id, self.warmed) = (None, None);
         self.tell(title_page::Event::Left);
@@ -289,6 +295,7 @@ impl TitlePage {
                 let pictures = keys.into_iter().zip(addresses).collect();
                 self.steps.push(Step::Pictures(pictures));
             }
+            Event::Press(press) => self.card_pressed(press),
             // Retry.
             Event::Button => self.read_from_the_start(),
             Event::Tab(subject) => {
@@ -310,21 +317,10 @@ impl TitlePage {
     // ---- What the host tells
 
     fn on_told(&mut self, told: Told) {
+        if self.told_of_menu(&told) {
+            return;
+        }
         match told {
-            // A write of the card menu goes on when the viewer leaves, and the page takes how it ends.
-            Told::Flags(flags) => self.tell(title_page::Event::CardFlags {
-                id: flags.content_id,
-                watchlist: flags.in_watchlist,
-                favorite: flags.favorite,
-                played: flags.played,
-                clear_progress: flags.clear_progress,
-            }),
-            Told::Restore(restore) => self.tell(title_page::Event::CardRestore {
-                id: restore.content_id,
-            }),
-            Told::CardWatched { content_id } => {
-                self.tell(title_page::Event::CardWatched { id: content_id });
-            }
             // The next drawing has the new badges.
             Told::Look(look) => self.look = *look,
             _ if !self.is_open => {}
@@ -411,7 +407,8 @@ impl Page for TitlePage {
             _ if !self.is_open => {}
             Event::Drawn { event, .. } => self.on_drawn(event),
             Event::TimeUp { timer, ticket } => self.on_time_up(timer, ticket),
-            Event::HostFocus(_) | Event::Field(_) | Event::Outdated => {}
+            Event::HostFocus(false) => self.card_menu.lose_focus(),
+            Event::HostFocus(true) | Event::Field(_) | Event::Outdated => {}
         }
         #[cfg(any(test, feature = "debug-probes"))]
         self.note_progress();
@@ -424,23 +421,6 @@ impl Page for TitlePage {
             self.tell(title_page::Event::Key);
         }
         std::mem::take(&mut self.steps)
-    }
-
-    fn menu_card(&self) -> Option<&Card> {
-        match self.focused_card()? {
-            CardFacts::Title { card, .. } => Some(card),
-            _ => None,
-        }
-    }
-
-    fn menu_episode(&self) -> Option<MenuEpisode<'_>> {
-        match self.focused_card()? {
-            CardFacts::Episode(episode) => Some(MenuEpisode {
-                episode: &episode.content_id,
-                played: episode.played,
-            }),
-            _ => None,
-        }
     }
 
     /// Nothing more is said of a title that the viewer has left.

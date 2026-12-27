@@ -4,6 +4,7 @@ use ui::detail_content::State;
 use ui::detail_loading::LoadingShape;
 
 use super::*;
+use crate::card_menu::CardAction;
 
 const TITLE: &str = "catalog/items/show";
 
@@ -110,10 +111,8 @@ fn a_page_opened_from_a_library_reads_everything_in_it() {
     };
     let mut visit = before(Silo::default(), start);
     visit.enter_as(attach());
-    visit.told(Told::CardWatched {
-        content_id: "1-1".to_owned(),
-    });
     visit.go_to(Action::Down, "1  Part 1-1");
+    visit.change_card(CardAction::Watched);
     visit.go_to(Action::Right, "2  Part 1-2");
     visit.select();
     for request in visit.requests() {

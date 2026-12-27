@@ -13,7 +13,7 @@ using Windows.UI.Xaml.Hosting;
 namespace Bale.Xbox.Services;
 
 /// <summary>
-/// The place in the window of what lies over every page: the toast and the pages' menus (ui-components.md B.3), and the dialogs
+/// The place in the window of what lies over every page: the toast, the pages' and the cards' menus (ui-components.md B.3), and the dialogs
 /// (B.4). What they say, do and draw is Rust's (native/bale-app/src/overlays, run by native/bale-native/src/app_abi/overlays.rs); a page of
 /// Rust's asks it itself, and the host's own pages ask through <see cref="Ask"/>. A window popup, so that a toast outlives the
 /// page that raised it. Its focus and keys are in OverlayLayer.Focus.cs, the host's own questions in OverlayLayer.Questions.cs.
@@ -50,9 +50,8 @@ internal static unsafe partial class OverlayLayer
                 return;
             }
             var drawn = new Border { IsHitTestVisible = false };
-            // Narrator's copy of a toast: transparent, never focused, announced once per toast.
+            // Narrator's copy of a toast or of a card menu's status line: transparent, never focused, announced once.
             _live = new TextBlock { Opacity = 0, IsHitTestVisible = false, IsTextScaleFactorEnabled = false };
-            AutomationProperties.SetLiveSetting(_live, AutomationLiveSetting.Polite);
             _root = new Grid { IsHitTestVisible = false };
             _root.Children.Add(_live);
             _root.Children.Add(drawn);
@@ -137,7 +136,7 @@ internal static unsafe partial class OverlayLayer
                 Ask(OverlayAsk.Room(told.GetProperty("toast").GetInt64(), Room()));
                 break;
             case "announce":
-                Announce(told.GetProperty("text").GetString()!);
+                Announce(told.GetProperty("text").GetString()!, told.GetProperty("is_urgent").GetBoolean());
                 break;
             case "take_focus":
                 TakeFocus(told.GetProperty("name").GetString()!);
@@ -175,9 +174,10 @@ internal static unsafe partial class OverlayLayer
     private static OverlayRoom Room(bool isShell, Windows.Foundation.Rect control, double limit) =>
         new(isShell, control.X, control.Y, control.Width, control.Height, limit);
 
-    private static void Announce(string text)
+    private static void Announce(string text, bool isUrgent)
     {
         if (_live is null) return;
+        AutomationProperties.SetLiveSetting(_live, isUrgent ? AutomationLiveSetting.Assertive : AutomationLiveSetting.Polite);
         _live.Text = text;
         if (text.Length == 0) return;
         var peer = FrameworkElementAutomationPeer.FromElement(_live) ?? FrameworkElementAutomationPeer.CreatePeerForElement(_live);
@@ -185,13 +185,14 @@ internal static unsafe partial class OverlayLayer
     }
 
 #if DEBUG_SERVER
-    /// <summary>`rust-ui stats`: the open menu, and the toast with its place and how it was placed.</summary>
+    /// <summary>`rust-ui stats`: the open menu, the toast with its place and how it was placed, and a card menu's status line.</summary>
     internal static string DebugLines()
     {
         if (DebugDescribe() is not { } shown) return string.Empty;
         var failure = shown.GetProperty("last_menu_failure").GetString() is { } why ? "\nPanel last open failure: " + why : string.Empty;
         var menu = shown.GetProperty("menu") is { ValueKind: JsonValueKind.Object } open ? "\nPanel: " + open.GetRawText() : string.Empty;
-        return $"{failure}{menu}\n{{\"toast\":{shown.GetProperty("toast").GetRawText()}}}";
+        var status = shown.GetProperty("card_status") is { ValueKind: JsonValueKind.Object } line ? $"\n{{\"card_status\":{line.GetRawText()}}}" : string.Empty;
+        return $"{failure}{menu}\n{{\"toast\":{shown.GetProperty("toast").GetRawText()}}}{status}";
     }
 
     /// <summary>What the layer shows, as JSON; null when it can't say.</summary>

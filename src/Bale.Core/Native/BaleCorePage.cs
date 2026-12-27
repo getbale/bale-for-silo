@@ -196,9 +196,6 @@ internal sealed record PageGridOptions(int From, int? Count, CardOverlayPreferen
 
 internal sealed record PagePictureKeys(string[] Keys);
 
-/// <param name="ClearProgress">The title was marked watched or unwatched: either clears its resume progress.</param>
-public sealed record PageFlags(string ContentId, bool InWatchlist, bool Favorite, bool Played, bool ClearProgress);
-
 /// <summary>A card's place; Explore all is the column after the last card.</summary>
 public readonly record struct PagePosition(int Row, int Column);
 
@@ -228,10 +225,6 @@ public sealed record PageCard(string ContentId, string Type, string Title, strin
     Uri? ImageUrl, Uri? BackdropUrl, Uri? LogoUrl, PageArt? Art, double? Progress, double? PositionSeconds, int? EpisodesLeft,
     string? ProgressUpdatedAt, string? PlayContentId, string? SeriesId, bool InWatchlist, bool Favorite, bool Played,
     string? Resolution, string? AudioChannels, string? VideoCodec, PageMetadata? Metadata, CollectionTarget? Collection);
-
-/// <summary>The menu of the card with focus, of a page that does itself what its rows say (card_menu.rs).</summary>
-/// <param name="Entries">None while a change of this card is on its way: the key does nothing then.</param>
-public sealed record PageCardMenu(string ContentId, CardMenuEntry[] Entries);
 
 /// <summary>An AV1 title as the badges of its best file name it ("4K", "HDR10"; <paramref name="Hdr"/> null for SDR).</summary>
 public sealed record Av1Title(string? Resolution, string? Hdr);

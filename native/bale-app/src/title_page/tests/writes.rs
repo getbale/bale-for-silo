@@ -1,8 +1,11 @@
 //! What the viewer changes on the page, and in the menu of a card.
 
-use bale_core::catalog::edits::{Flags, Restore};
+use bale_core::api::ApiError;
+use bale_core::http_request::Failure;
+use ui::card_press::CardPress;
 
 use super::*;
+use crate::card_menu::CardAction;
 
 fn is_on_watchlist(visit: &Visit) -> bool {
     use ui::detail_page::ActionKind;
@@ -18,16 +21,6 @@ fn watched(visit: &Visit, episode: &str) -> bool {
     let mut cards = visit.screen.content.sections[0].cards.iter();
     let card = cards.find(|card| card.id == episode).expect(episode);
     card.face.mark == Some(ui::card::Mark::Watched)
-}
-
-fn flags(id: &str, played: bool) -> Told {
-    Told::Flags(Flags {
-        content_id: id.to_owned(),
-        in_watchlist: false,
-        favorite: false,
-        played,
-        clear_progress: true,
-    })
 }
 
 #[test]
@@ -140,34 +133,69 @@ fn a_page_that_was_left_keeps_its_write_and_its_reads() {
     assert!(!is_on_watchlist(&visit));
 }
 
+fn refused() -> ApiError {
+    ApiError::NoAnswer(Failure::Timeout)
+}
+
 #[test]
-fn a_card_shows_what_its_menu_changed_before_the_server_answers() {
-    let mut visit = series();
+fn an_episode_shows_what_its_menu_changed_before_the_server_answers() {
+    let mut visit = on_episodes();
     visit.is_slow = true;
-    visit.told(flags("1-1", true));
-    assert!(watched(&visit, "1-1"));
-    visit.told(Told::Restore(Restore {
-        content_id: "1-1".to_owned(),
-    }));
+    let mark_watched = |visit: &mut Visit| {
+        visit.hold_card();
+        answer(visit, "a card's flags");
+        assert_eq!(visit.card_menu().unwrap()[0], "Mark as Watched");
+        visit.choose_action(CardAction::Watched);
+        assert!(watched(visit, "1-1"));
+    };
+    mark_watched(&mut visit);
+    visit.fail_change(refused());
     assert!(!watched(&visit, "1-1"));
     assert_eq!(waits(&visit), [""; 0]);
 
-    visit.told(flags("1-1", true));
+    mark_watched(&mut visit);
     visit.library().watch("1-1");
-    visit.told(Told::CardWatched {
-        content_id: "1-1".to_owned(),
-    });
+    answer(&mut visit, "a card's change");
+    // What it changes for the series is the server's to say.
     assert_eq!(waits(&visit), ["a title's state"]);
     answer_all(&mut visit);
     assert!(watched(&visit, "1-1"));
 }
 
-/// The menu of a card is over when the viewer leaves, its write is not.
+/// TvDetailEpisodeRail.kt: no Watchlist. Whether it is a favorite is asked first.
+#[test]
+fn an_episodes_menu_has_two_rows() {
+    let mut visit = on_episodes();
+    let rows = ["Mark as Watched", "Remove from Favorites"];
+    assert_eq!(visit.offered().unwrap(), rows);
+    // It isn't one.
+    visit
+        .library()
+        .refused
+        .insert("favorites/1-1".to_owned(), 404);
+    let rows = ["Mark as Watched", "Add to Favorites"];
+    assert_eq!(visit.offered().unwrap(), rows);
+}
+
+/// The menu of a card is over when the viewer leaves, its change is not.
 #[test]
 fn a_change_of_a_card_counts_while_the_viewer_is_away() {
-    let mut visit = series();
-    visit.leave();
-    visit.told(flags("1-2", true));
-    visit.enter_as(attach());
-    assert!(watched(&visit, "1-2"));
+    for is_refused in [false, true] {
+        let mut visit = on_episodes();
+        visit.is_slow = true;
+        visit.press_card(CardPress::Menu);
+        answer(&mut visit, "a card's flags");
+        visit.choose_action(CardAction::Watched);
+        visit.leave();
+        if is_refused {
+            visit.fail_change(refused());
+        } else {
+            visit.library().watch("1-1");
+            answer(&mut visit, "a card's change");
+        }
+        visit.is_slow = false;
+        visit.enter_as(attach());
+        answer_all(&mut visit);
+        assert_eq!(watched(&visit, "1-1"), !is_refused);
+    }
 }

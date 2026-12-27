@@ -11,6 +11,7 @@ use bale_core::title_choice::{AutoSettings, TrackWrite};
 use bale_core::title_page::{self, Read, Write};
 
 use super::opens::Start;
+use crate::card_menu::flags::{CardAnswer, CardCall};
 use crate::page;
 
 pub enum Call {
@@ -48,6 +49,8 @@ pub enum Call {
         library: Option<String>,
         file: String,
     },
+    /// Of a card's menu.
+    Card(CardCall),
 }
 
 pub enum Answer {
@@ -58,6 +61,7 @@ pub enum Answer {
     Title(Arc<Title>),
     /// None: nobody has that name.
     Person(Option<String>),
+    Card(CardAnswer),
 }
 
 impl Call {
@@ -93,6 +97,7 @@ impl page::Call for Call {
             Self::Person { .. } => "a person by name",
             #[cfg(any(test, feature = "debug-probes"))]
             Self::PickFile { .. } => "a title to pick a file of",
+            Self::Card(call) => call.name(),
         }
     }
 
@@ -110,6 +115,7 @@ impl page::Call for Call {
                 AutoSettings::read(api, audio_language.as_deref()).map(Answer::Auto)
             }
             Self::Person { name } => grid_calls::person_named(api, name).map(Answer::Person),
+            Self::Card(call) => call.make(api, memory).map(Answer::Card),
             // `prepare` does all of it; the others read a title.
             _ => Ok(Answer::Done),
         }
@@ -137,6 +143,7 @@ impl page::Call for Call {
         match self {
             Self::Write { .. } => Some(titles.begin_flag()),
             Self::Save { .. } => Some(titles.begin_track()),
+            Self::Card(call) => call.begin_write(titles),
             _ => None,
         }
     }
@@ -149,10 +156,13 @@ impl page::Call for Call {
     }
 
     fn outlives_the_visit(&self) -> bool {
-        matches!(
-            self,
-            Self::Read { .. } | Self::Write { .. } | Self::Save { .. } | Self::Settle { .. }
-        )
+        match self {
+            Self::Read { .. } | Self::Write { .. } | Self::Save { .. } | Self::Settle { .. } => {
+                true
+            }
+            Self::Card(call) => call.is_change(),
+            _ => false,
+        }
     }
 
     fn ends_with_the_page(&self) -> bool {

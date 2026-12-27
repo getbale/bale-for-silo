@@ -26,6 +26,7 @@ pub struct LandingScreen {
     /// The heroes that came later than their cards.
     pub heroes: Vec<HeroUpdate>,
     times_cards: bool,
+    is_pressed: bool,
     /// How often the rows were replaced, and how often the drawn page had to say again what has focus.
     pub drawings: usize,
     tells: usize,
@@ -40,15 +41,10 @@ impl<P: Page<Drawn = Event, Draw = Draw>, L: Library> Visit<P, LandingScreen, L>
         self.tell_focus();
     }
 
-    pub fn press(&mut self, press: CardPress) {
-        assert!(self.screen.times_cards);
-        self.drawn(Event::Press(press));
-    }
-
     /// A short press.
     pub fn select(&mut self) {
-        self.press(CardPress::Down);
-        self.press(CardPress::Up);
+        self.press_card(CardPress::Down);
+        self.press_card(CardPress::Up);
     }
 
     pub fn button(&mut self) {
@@ -101,6 +97,7 @@ impl Screen for LandingScreen {
             slot: 0,
             heroes: Vec::new(),
             times_cards: false,
+            is_pressed: false,
             drawings: 0,
             tells: 0,
         }
@@ -134,6 +131,18 @@ impl Screen for LandingScreen {
         self.slot
     }
 
+    fn times_cards(&self) -> bool {
+        self.times_cards
+    }
+
+    fn pressed(&mut self) -> Option<Event> {
+        let Focus::Card(row, column) = self.focus().0 else {
+            return None;
+        };
+        let id = self.rows[row].cards[column].id.clone();
+        std::mem::take(&mut self.is_pressed).then_some(Event::Activate { row, column, id })
+    }
+
     fn draw(&mut self, draw: Draw) {
         match draw {
             Draw::Rows { rows, focus, .. } => {
@@ -161,6 +170,7 @@ impl Screen for LandingScreen {
                 self.at = (row, column);
             }
             Draw::TimeCards => self.times_cards = true,
+            Draw::PressCard => self.is_pressed = true,
         }
     }
 }

@@ -2,21 +2,19 @@
 
 use bale_core::http_request::Failure;
 use bale_core::title_calls::TitleMemory;
+use ui::card_press::CardPress;
 
 use super::*;
 use crate::card_menu::CardAction;
 use crate::page::Call as _;
 
-fn labels(visit: &Visit) -> Vec<&'static str> {
-    let menu = visit.page.card_menu().expect("a title has focus");
-    menu.entries.iter().map(|entry| entry.label).collect()
+fn labels(visit: &mut Visit) -> Vec<&'static str> {
+    visit.offered().expect("a title has focus")
 }
 
 /// Chooses a row of the menu of the card with focus.
 fn choose(visit: &mut Visit, action: CardAction) {
-    visit.asked.clear();
-    visit.told(Told::CardMenuOpened);
-    visit.told(Told::CardChosen { action });
+    visit.change_card(action);
 }
 
 fn is_watched(visit: &Visit, row: usize, column: usize) -> bool {
@@ -50,10 +48,8 @@ fn a_title_has_its_flags_and_details() {
     for feed in every_feed() {
         let mut visit = visit(feed, library());
         visit.focus_card(1, 0, 0);
-        let menu = visit.page.card_menu().unwrap();
-        assert_eq!(menu.content_id, "a");
-        assert_eq!(labels(&visit)[..3], FLAGS);
-        assert_eq!(labels(&visit)[3..], ["Details"]);
+        assert_eq!(labels(&mut visit)[..3], FLAGS);
+        assert_eq!(labels(&mut visit)[3..], ["Details"]);
     }
 }
 
@@ -66,42 +62,37 @@ fn a_progress_row_plays_and_lets_go_and_for_yous_rows_do_not() {
     rows.push(row("next_up", vec![next]));
     let mut recommended = visit(recommended(None), library);
     recommended.focus_card(0, 0, 0);
-    assert_eq!(labels(&recommended)[0], "Resume");
-    assert_eq!(labels(&recommended)[1..4], FLAGS);
+    assert_eq!(labels(&mut recommended)[0], "Resume");
+    assert_eq!(labels(&mut recommended)[1..4], FLAGS);
     let last = ["Details", "Remove from Continue Watching"];
-    assert_eq!(labels(&recommended)[4..], last);
+    assert_eq!(labels(&mut recommended)[4..], last);
     // A film that was not started is only played.
     recommended.focus_card(0, 1, 1);
     assert_eq!(
-        (labels(&recommended)[0], labels(&recommended).len()),
+        (labels(&mut recommended)[0], labels(&mut recommended).len()),
         ("Play", 5)
     );
     recommended.focus_card(3, 0, 0);
-    assert_eq!(labels(&recommended)[0], FLAGS[0]);
+    assert_eq!(labels(&mut recommended)[0], FLAGS[0]);
     assert_eq!(
-        labels(&recommended)[3..],
+        labels(&mut recommended)[3..],
         ["Details", "Remove from Next Up"]
     );
 
     let mut for_you = visit(Feed::ForYou, self::library());
     for_you.focus_card(0, 0, 0);
-    assert_eq!(labels(&for_you)[..3], FLAGS);
-    assert_eq!(labels(&for_you)[3..], ["Details"]);
+    assert_eq!(labels(&mut for_you)[..3], FLAGS);
+    assert_eq!(labels(&mut for_you)[3..], ["Details"]);
 }
 
 #[test]
 fn explore_all_and_a_button_have_no_menu() {
     let mut visit = visit(recommended(None), library());
     visit.focus_card(1, 3, 3);
-    assert_eq!(visit.page.card_menu(), None);
+    assert_eq!(visit.offered(), None);
     visit.library().rows = Some(Vec::new());
     visit.told(Told::WarningRetry);
-    assert_eq!(visit.page.card_menu(), None);
-    choose(&mut visit, CardAction::Watched);
-    assert_eq!(
-        (writes(&visit), visit.new_requests()),
-        (Vec::new(), Vec::new())
-    );
+    assert_eq!(visit.offered(), None);
 }
 
 #[test]
@@ -114,13 +105,11 @@ fn every_card_of_a_title_takes_a_change_before_the_server_has_it() {
     assert!(!is_watched(&visit, 1, 0));
     assert_eq!(visit.on(), Focus::Card(1, 1));
     // Until the server answers, the title takes no other change.
-    let menu = visit.page.card_menu().unwrap();
-    assert_eq!((&*menu.content_id, menu.entries.len()), ("b", 0));
-    choose(&mut visit, CardAction::Favorite);
+    assert_eq!(visit.offered(), None);
     assert_eq!(visit.waiting.len(), 1);
     visit.answer();
     assert_eq!(writes(&visit), ["POST /api/v2/watched/b"]);
-    assert_eq!(labels(&visit)[0], "Mark as Unwatched");
+    assert_eq!(labels(&mut visit)[0], "Mark as Unwatched");
     assert!(is_watched(&visit, 1, 1));
 }
 
@@ -145,7 +134,7 @@ fn each_flag_is_written_as_what_it_becomes() {
         "DELETE /api/v2/watchlist/a",
     ];
     assert_eq!(writes(&visit), written);
-    assert_eq!(labels(&visit)[..3], FLAGS);
+    assert_eq!(labels(&mut visit)[..3], FLAGS);
 }
 
 #[test]
@@ -162,10 +151,7 @@ fn a_refused_change_gives_the_card_back() {
     assert_eq!(progress(&visit), before);
     assert!(!is_watched(&visit, 0, 0));
     let text = "Couldn't update that. Try again.";
-    assert_eq!(
-        visit.new_requests().last(),
-        Some(&Request::MenuStatus { text })
-    );
+    assert_eq!(visit.menu_status(), Some(text));
     // Nothing moved, so nothing is read again.
     assert!(visit.waiting.is_empty());
 }
@@ -254,10 +240,10 @@ fn a_refused_dismissal_leaves_the_card() {
     answer_change(&mut visit, refused());
     assert_eq!(visit.rows()[0].1[..2], ["e", "a"]);
     let text = "Couldn't remove that. Try again.";
-    assert_eq!(visit.new_requests(), [Request::MenuStatus { text }]);
+    assert_eq!(visit.menu_status(), Some(text));
     assert!(visit.waiting.is_empty());
     // It can be tried again.
-    assert!(!visit.page.card_menu().unwrap().entries.is_empty());
+    assert!(visit.offered().is_some());
 }
 
 #[test]
@@ -276,20 +262,63 @@ fn a_change_ends_after_the_page_has_left() {
     assert_eq!(writes(&visit), ["PUT /api/v2/favorites/a"]);
     assert!(!is_watched(&visit, 1, 1));
     visit.focus_card(1, 0, 0);
-    assert_eq!(labels(&visit)[1], "Remove from Favorites");
+    assert_eq!(labels(&mut visit)[1], "Remove from Favorites");
 }
 
 #[test]
 fn the_menu_is_about_the_card_it_was_opened_on() {
     let mut visit = visit(Feed::ForYou, library());
     visit.focus_card(1, 0, 0);
-    visit.told(Told::CardMenuOpened);
+    visit.press_card(CardPress::Menu);
     visit.focus_card(1, 1, 1);
     let action = CardAction::Favorite;
     visit.told(Told::CardChosen { action });
-    // One choice for each opening.
+    // One choice for each opening, and none once it was left.
+    visit.told(Told::CardChosen { action });
+    visit.press_card(CardPress::Menu);
+    visit.told(Told::CardMenuLeft);
     visit.told(Told::CardChosen { action });
     assert_eq!(writes(&visit), ["PUT /api/v2/favorites/a"]);
+}
+
+#[test]
+fn a_short_press_opens_the_card_and_a_held_one_offers_its_menu() {
+    let mut visit = visit(recommended(None), library());
+    visit.focus_card(1, 0, 0);
+    visit.asked.clear();
+    visit.hold_card();
+    assert_eq!(visit.card_menu().unwrap()[..3], FLAGS);
+    visit.press_card(CardPress::Up);
+    assert_eq!(visit.asked.len(), 1);
+    visit.select();
+    let last = visit.asked.last();
+    assert!(matches!(last, Some(Request::Title { content_id, .. }) if content_id == "a"));
+    // Explore all has no menu: it opens as the key goes down.
+    visit.focus_card(1, 3, 3);
+    visit.asked.clear();
+    visit.press_card(CardPress::Down);
+    assert!(matches!(visit.asked[..], [Request::Grid { .. }]));
+}
+
+#[test]
+fn a_press_ends_with_the_focus_or_the_visit() {
+    let ends: [fn(&mut Visit); 3] = [
+        |visit| visit.press_card(CardPress::Off),
+        |visit| {
+            visit.step(Event::HostFocus(false));
+            visit.step(Event::HostFocus(true));
+        },
+        |visit| visit.come_back(),
+    ];
+    for end in ends {
+        let mut visit = visit(recommended(None), library());
+        visit.focus_card(1, 0, 0);
+        visit.press_card(CardPress::Down);
+        end(&mut visit);
+        visit.asked.clear();
+        visit.press_card(CardPress::Up);
+        assert_eq!(visit.asked, []);
+    }
 }
 
 #[test]

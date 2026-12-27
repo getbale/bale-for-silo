@@ -249,13 +249,10 @@ fn the_same_answer_draws_nothing() {
 #[test]
 fn its_progress_rows_play_and_let_go() {
     let mut visit = visit(home(), library());
-    let menu = visit.page.card_menu().unwrap();
-    let labels = Vec::from_iter(menu.entries.iter().map(|entry| entry.label));
+    let labels = visit.offered().unwrap();
     assert_eq!(labels.first(), Some(&"Resume"));
     assert_eq!(labels.last(), Some(&"Remove from Continue Watching"));
-    visit.told(Told::CardMenuOpened);
-    let action = CardAction::RemoveFromHome;
-    visit.told(Told::CardChosen { action });
+    visit.change_card(CardAction::RemoveFromHome);
     assert_eq!(visit.rows()[0].1[0], "a");
     // The server's event brings the next read, not the dismissal.
     assert_eq!(visit.reads(), 1);
@@ -266,9 +263,7 @@ fn the_last_card_that_is_dismissed_leaves_it_empty() {
     let mut library = self::library();
     library.rows = Some(vec![row("continue_watching", vec![started("e", "s")])]);
     let mut visit = visit(home(), library);
-    visit.told(Told::CardMenuOpened);
-    let action = CardAction::RemoveFromHome;
-    visit.told(Told::CardChosen { action });
+    visit.change_card(CardAction::RemoveFromHome);
     assert_eq!(visit.screen.state, empty());
 }
 

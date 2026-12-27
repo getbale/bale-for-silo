@@ -403,7 +403,7 @@ public sealed class PlaybackHeadStartTests
         Assert.Contains("PageFrame.IsTransitioning && !(IsBack(key) && sender is Frame { Content: PlayerPage });", app);
         InOrder(Section(app, "private static void OnPreviewKeyDown(", "private static void OnPreviewKeyUp("), "if (DropsInput(sender, e.Key))", "e.Handled = true;");
         InOrder(Section(app, "private static void OnPreviewKeyUp(", "private static VirtualKey PlayerTransportKey("), "if (DropsInput(sender, e.Key)) e.Handled = true;");
-        InOrder(Section(app, "internal static bool GoBack(Frame frame)", "RustCardMenuHost.CloseActive()"),
+        InOrder(Section(app, "internal static bool GoBack(Frame frame)", "OverlayLayer.TakesBack()"),
             "if (PageFrame.IsTransitioning && frame.Content is not PlayerPage)", "return true;");
     }
 }

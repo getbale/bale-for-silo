@@ -8,16 +8,13 @@ use std::time::Duration;
 
 use bale_core::api::{Api, ApiError};
 use bale_core::catalog::address::Address;
-use bale_core::catalog::card::Card;
 use bale_core::catalog::title::Title;
 use bale_core::session_memory::Memory;
 use bale_core::title_calls::{TitleArguments, TitleMemory, Write};
 
-use serde::Serialize;
 use ui::input::Action;
 use ui::text_entry::Notice;
 
-use crate::card_menu::CardMenu;
 use crate::host::{Attach, Request, Told};
 use crate::text_fields;
 
@@ -68,22 +65,6 @@ pub trait Page: 'static {
         None
     }
 
-    /// The card with focus, for its menu; None where there is none.
-    fn menu_card(&self) -> Option<&Card> {
-        None
-    }
-
-    /// The menu of the card with focus, for a page that says itself what its rows are and does what they say
-    /// ([`Told::CardMenuOpened`], [`Told::CardChosen`]).
-    fn card_menu(&self) -> Option<CardMenu> {
-        None
-    }
-
-    /// The episode with focus, for its menu: its card says less than a title's.
-    fn menu_episode(&self) -> Option<MenuEpisode<'_>> {
-        None
-    }
-
     /// The title that the page has just asked the host to do something with ([`Request::OpenPlayer`], [`Request::WarmDecoder`]).
     fn handed_title(&self, _id: &str) -> Option<&Arc<Title>> {
         None
@@ -96,12 +77,6 @@ pub trait Page: 'static {
 
     /// The page and what it shows, for the debug server.
     fn describe(&self) -> String;
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
-pub struct MenuEpisode<'a> {
-    pub episode: &'a str,
-    pub played: bool,
 }
 
 /// A call to the server, with everything it needs. It comes back with its answer, by which the page knows it.

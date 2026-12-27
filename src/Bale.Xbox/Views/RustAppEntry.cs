@@ -55,7 +55,7 @@ public sealed partial class RustAppEntry : IDisposable
     internal static RustAppEntry Calendar(SiloClient client) =>
         new(client, () => client.CreateCalendarPage(AppSettings.CalendarFilter, CultureInfo.CurrentUICulture))
         {
-            Kind = "calendar", PlacesFocus = true, ReadsFlagsForMenu = true, ShowsTimes = true, ReadsArt = true, Renew = Calendar,
+            Kind = "calendar", PlacesFocus = true, ShowsTimes = true, ReadsArt = true, Renew = Calendar,
         };
 
     internal static RustAppEntry Home(SiloClient client) =>
@@ -192,9 +192,6 @@ public sealed partial class RustAppEntry : IDisposable
     /// The page says when it takes the focus, and on what (host.rs's <c>FocusPage</c>); the others take it as they open.
     /// </summary>
     internal bool PlacesFocus { get; private init; }
-
-    /// <summary>The page's cards don't say what is in the watchlist and what is a favorite: a card's menu reads it first.</summary>
-    internal bool ReadsFlagsForMenu { get; private init; }
 
     /// <summary>The page needs the viewer's time zone and clock.</summary>
     internal bool ShowsTimes { get; private init; }

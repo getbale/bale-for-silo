@@ -1,7 +1,7 @@
 //! Where a menu goes, and how large it is (ui-components.md B.3).
 
 use bale_core::layout_helpers::{
-    NativeOverlayMenuLayout, overlay_for_calendar_filter, overlay_for_detail,
+    NativeOverlayMenuLayout, overlay_for_calendar_filter, overlay_for_card, overlay_for_detail,
 };
 use bale_core::layout_tokens::snap;
 
@@ -19,6 +19,8 @@ pub enum Spot {
     Under { bottom: f32 },
     /// Beside Customize Home's rows, from this height on, as low as the list allows.
     BesideRows { top: f32 },
+    /// Beside a card, from the top of its art on.
+    Card { left: f32, top: f32, width: f32 },
 }
 
 impl Spot {
@@ -75,6 +77,9 @@ pub fn menu_panel(
             overlay_for_calendar_filter(tokens, bottom.into(), rows, has_title)
         }
         Spot::BesideRows { top } => beside_rows(top.into(), rows),
+        Spot::Card { left, top, width } => {
+            overlay_for_card(tokens, left.into(), top.into(), width.into(), rows)
+        }
     }
 }
 

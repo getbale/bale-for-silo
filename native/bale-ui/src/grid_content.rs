@@ -2,6 +2,7 @@
 //! (native/bale-app) makes it.
 
 use crate::card::Face;
+use crate::card_press::CardPress;
 use crate::icon::Glyph;
 
 /// One card of the grid.
@@ -160,4 +161,6 @@ pub enum Event {
     Person { index: usize },
     /// Focus moved to a person of Search's People rail.
     PersonFocus { index: usize, name: String },
+    /// Select or Menu on a card, as it is pressed: only for a page that times them itself.
+    Press(CardPress),
 }

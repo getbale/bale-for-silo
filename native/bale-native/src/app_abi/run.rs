@@ -9,7 +9,6 @@ use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use bale_app::card_menu::CardMenu;
 use bale_app::grid_page::saved::SavedLists;
 use bale_app::host::{Attach, Request, Told};
 use bale_app::overlays::Asked;
@@ -136,9 +135,8 @@ pub trait Running: Any {
     fn leaver(&self) -> fn(u64, Action) -> bool;
     /// Puts the page's text fields where they are drawn.
     fn placer(&self) -> fn();
-    /// The facts of what has focus, for its menu, as JSON.
-    fn menu_facts(&self) -> Option<String>;
-    fn focused_menu(&self) -> Option<CardMenu>;
+    /// Where the card with focus is drawn.
+    fn focused_art(&self) -> Option<[f32; 4]>;
     /// [`Page::speaks_once_left`].
     fn speaks_once_left(&self) -> bool;
     fn handed_title(&self, id: &str) -> Option<&Arc<Title>>;
@@ -184,19 +182,12 @@ impl<P: Screen> Running for P {
         place_fields::<P::View>
     }
 
-    fn menu_facts(&self) -> Option<String> {
-        if let Some(episode) = self.menu_episode() {
-            return serde_json::to_string(&episode).ok();
-        }
-        Some(self.menu_card()?.facts().to_string())
+    fn focused_art(&self) -> Option<[f32; 4]> {
+        P::View::with("focused art", |view| Ok(view.focused_art())).flatten()
     }
 
     fn handed_title(&self, id: &str) -> Option<&Arc<Title>> {
         Page::handed_title(self, id)
-    }
-
-    fn focused_menu(&self) -> Option<CardMenu> {
-        self.card_menu()
     }
 
     fn speaks_once_left(&self) -> bool {
@@ -795,6 +786,18 @@ fn time_up(app: u64, handle: u64, timer: u8) {
 
 // ---- The layer over the pages, and the host
 
+/// The page on screen.
+#[cfg(feature = "debug-probes")]
+pub fn shown_page() -> Option<u64> {
+    shown(|shown| Some(shown.app))
+}
+
+/// Where the card with focus is on this page, if it is on screen.
+pub fn focused_art(app: u64) -> Option<[f32; 4]> {
+    shown(|shown| (shown.app == app).then_some(()))?;
+    with(app, |page| page.focused_art()).flatten()
+}
+
 /// Asks the layer, in turn with what the page asks of the host.
 fn ask_layer(app: u64, handle: u64, asked: Asked) {
     let Some(ui) = UI.get() else {
@@ -802,7 +805,8 @@ fn ask_layer(app: u64, handle: u64, asked: Asked) {
     };
     ui.post(move || {
         let is_left = shown(|shown| (shown.handle == handle).then_some(shown.is_left));
-        let speaks = with(app, Running::speaks_once_left).unwrap_or_default();
+        let speaks =
+            !asked.is_about_a_card() && with(app, Running::speaks_once_left).unwrap_or_default();
         if is_left.is_some_and(|is_left| !is_left || speaks) {
             overlays::guarded(|| overlays::of_page(app, asked));
         }

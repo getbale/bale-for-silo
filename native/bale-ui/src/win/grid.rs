@@ -26,6 +26,7 @@ use super::pictures::{Fit, Loader, UploadBudget};
 use super::system::{GpuMemory, Memory, UiThread};
 use super::text::{Font, Text};
 use crate::card::BadgeStyle;
+use crate::card_press::TimedCards;
 use crate::grid::{Body, Grid, GridLines, LETTERS, Move};
 pub use crate::grid_content::{
     Clear, Control, Event, Header, Item, Letters, More, Person, PersonItem, SearchField, State,
@@ -172,6 +173,7 @@ pub struct GridView {
     action: Option<String>,
     more: More,
     grid: Grid,
+    timed_cards: TimedCards,
     /// The host's focus is on the page: the ring and the bright caption show.
     active: bool,
     root: ContainerVisual,
@@ -238,6 +240,7 @@ impl GridView {
             action: None,
             more: More::Idle,
             grid: Grid::new(columns, 0),
+            timed_cards: TimedCards::default(),
             active: true,
             root: root.clone(),
             window,
@@ -257,6 +260,21 @@ impl GridView {
         view.grid.set_body(Body::Nothing);
         view.build()?;
         Ok(view)
+    }
+
+    /// From now on Select and Menu on a card are told as they are pressed ([`Event::Press`]), and open nothing.
+    pub fn time_cards(&mut self) {
+        self.timed_cards.start();
+    }
+
+    /// Gives a key to the cards' own timing before the page has it. True: nothing else is to be done with it.
+    pub fn card_key(&mut self, key: i32, is_down: bool, is_repeat: bool) -> bool {
+        let is_on_card = self.grid.focused_card().is_some();
+        let (is_taken, press) = self.timed_cards.key(key, is_down, is_repeat, is_on_card);
+        if let Some(press) = press {
+            self.send(Event::Press(press));
+        }
+        is_taken
     }
 
     /// Handles a key: what it did.
@@ -497,6 +515,9 @@ impl GridView {
             return Ok(());
         }
         self.active = active;
+        if !active {
+            self.timed_cards.forget();
+        }
         self.move_to_targets(false)?;
         self.show_footer()?;
         self.sync_focus_visuals()

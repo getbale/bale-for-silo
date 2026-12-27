@@ -31,6 +31,8 @@ struct Library {
     settings: Option<(bool, bool)>,
     /// The details have a wide picture.
     has_details: bool,
+    /// The flags on every title's own page.
+    title_state: Option<Value>,
 }
 
 fn movie(id: &str) -> Value {
@@ -79,6 +81,10 @@ impl test_visit::Library for Library {
             (id, _) if self.has_details && path.contains("/items/") => {
                 ok(json!({ "type": "movie", "backdrop_url": format!("/wide/{id}.jpg") }))
             }
+            (id, _) if path.contains("/items/") && self.title_state.is_some() => ok(
+                json!({ "content_id": id, "type": "movie", "title": id, "user_state": self.title_state }),
+            ),
+            _ if path.contains("/watched/") => Reply::status(204),
             _ => Reply::status(404),
         }
     }
@@ -152,7 +158,7 @@ impl Visit {
     fn awaited(&self) -> Vec<String> {
         let calls = self.waiting.iter().filter_map(|call| match call {
             Call::Month { arguments, .. } => Some(view::civil(arguments.start)),
-            Call::Art { .. } => None,
+            Call::Art { .. } | Call::Card(_) => None,
         });
         calls
             .map(|day| format!("{:04}-{:02}", day.year, day.month))

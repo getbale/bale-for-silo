@@ -43,6 +43,7 @@ pub mod settings;
 mod shelf;
 pub mod signin;
 mod slot;
+pub mod status_line;
 mod system;
 mod text;
 pub mod toast;

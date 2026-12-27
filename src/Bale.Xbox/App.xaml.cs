@@ -207,8 +207,6 @@ public sealed partial class App : Application
             or VirtualKey.GamepadLeftTrigger or VirtualKey.GamepadRightTrigger
             or VirtualKey.PageUp or VirtualKey.PageDown)
             e.Handled = true;
-        // The Rust menu panel takes its own directions; the routers would move focus to unseen buttons.
-        else if (RustPanel.OwnsKeys(e.OriginalSource)) { }
         // The Rust bar's model (rust-shell) takes the bar's keys on its host.
         else if (ShellPage.Current?.RustShellOwnsKeys(e.OriginalSource) == true) { }
         else if (sender is Frame frame && (BackBar.TryDirection(frame, e) || XamlFocusRouter.TryDirection(frame, e)))
@@ -306,7 +304,7 @@ public sealed partial class App : Application
             return true;
         }
 
-        if (OverlayLayer.TakesBack() || RustCardMenuHost.CloseActive() || frame.Content is IBackHandler page && page.OnBack())
+        if (OverlayLayer.TakesBack() || frame.Content is IBackHandler page && page.OnBack())
             return true;
 
         // Never Back into sign-in: once signed in, Back from Home leaves the app (Skyline §7).

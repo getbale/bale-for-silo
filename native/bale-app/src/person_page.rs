@@ -6,17 +6,18 @@ mod show;
 use std::collections::HashMap;
 
 use bale_core::api::{Api, ApiError};
-use bale_core::catalog::card::Card;
+use bale_core::catalog::edits::{Flags, Restore};
 use bale_core::catalog::grid_list::{Ask, GridList, Part, Read};
 use bale_core::catalog::wire::Date;
 use bale_core::grid_calls::{self, Cards, Profile, Source};
 use bale_core::page_calls::Widths;
 use bale_core::session_memory::Memory;
-use bale_core::title_calls::TitleArguments;
+use bale_core::title_calls::{TitleArguments, TitleMemory, Write};
 use serde::Deserialize;
 use ui::grid_content::{self, More, State};
 
 use crate::card_grid::{self, CardGrid, Draw, Place};
+use crate::card_menu::flags::{CardAnswer, CardCall, FlagMenu, HasFlagMenu, Subject};
 use crate::host::{Attach, Request, Told};
 use crate::media::Media;
 use crate::number::Grouping;
@@ -49,6 +50,8 @@ pub enum Call {
         cards: Cards,
         ask: Ask,
     },
+    /// Of a card's menu.
+    Card(CardCall),
 }
 
 #[derive(Debug)]
@@ -56,6 +59,7 @@ pub enum Answer {
     Profile(Profile),
     Types(Vec<Option<&'static str>>),
     Titles(Read),
+    Card(CardAnswer),
 }
 
 impl page::Call for Call {
@@ -66,10 +70,11 @@ impl page::Call for Call {
             Self::Profile { .. } => "a person",
             Self::Types { .. } => "a person's media types",
             Self::Titles { .. } => "a person's titles",
+            Self::Card(call) => call.name(),
         }
     }
 
-    fn make(&self, api: Api, _: &Memory) -> Result<Answer, ApiError> {
+    fn make(&self, api: Api, memory: &Memory) -> Result<Answer, ApiError> {
         match self {
             Self::Profile { person_id, today } => {
                 grid_calls::profile(api, person_id, *today).map(Answer::Profile)
@@ -79,7 +84,19 @@ impl page::Call for Call {
                 show_audiobooks,
             } => grid_calls::media_types(api, person_id, *show_audiobooks).map(Answer::Types),
             Self::Titles { cards, ask } => grid_calls::read(api, cards, ask).map(Answer::Titles),
+            Self::Card(call) => call.make(api, memory).map(Answer::Card),
         }
+    }
+
+    fn begin_write(&self, titles: &TitleMemory) -> Option<Write> {
+        match self {
+            Self::Card(call) => call.begin_write(titles),
+            _ => None,
+        }
+    }
+
+    fn outlives_the_visit(&self) -> bool {
+        matches!(self, Self::Card(call) if call.is_change())
     }
 }
 
@@ -101,6 +118,8 @@ pub struct PersonPage {
     cards: Cards,
     total: i64,
     grid: CardGrid,
+    /// The menu of a card, and what was changed in it.
+    card_menu: FlagMenu,
 
     is_open: bool,
     /// The page shows that there is no such person, or none who can be read.
@@ -124,6 +143,7 @@ impl PersonPage {
             titles: GridList::default(),
             total: 0,
             grid: CardGrid::default(),
+            card_menu: FlagMenu::default(),
             is_open: false,
             is_unreadable: false,
             today: None,
@@ -142,6 +162,7 @@ impl PersonPage {
         self.today = Some(attach.today);
         self.is_open = attach.current;
         self.is_unreadable = !attach.current;
+        self.draw(Draw::TimeCards);
         self.tell_title();
         self.show_person();
         self.show_header();
@@ -173,6 +194,7 @@ impl PersonPage {
     fn close(&mut self) {
         self.is_open = false;
         self.titles.leave();
+        self.card_menu.leave();
         self.grid.leave();
     }
 
@@ -327,6 +349,7 @@ impl PersonPage {
             }
             Event::Retry => self.read_titles(),
             Event::RetryMore => self.read_more(true),
+            Event::Press(press) => self.card_pressed(press),
             // Of other pages.
             Event::Action
             | Event::Letter { .. }
@@ -360,24 +383,25 @@ impl PersonPage {
     }
 
     fn on_told(&mut self, told: Told) {
-        let changed = match told {
-            Told::Look(look) => {
-                self.grid.look = *look;
-                return;
-            }
-            Told::Flags(flags) => {
-                let id = flags.content_id.clone();
-                self.titles.flag(flags);
-                id
-            }
-            Told::Restore(restore) => {
-                self.titles.restore(&restore);
-                restore.content_id
-            }
-            _ => return,
-        };
-        let card = self.grid.draw_again(&self.titles, &changed);
+        if self.told_of_menu(&told) {
+            return;
+        }
+        if let Told::Look(look) = told {
+            self.grid.look = *look;
+        }
+    }
+
+    fn draw_card_again(&mut self, id: &str) {
+        let card = self.grid.draw_again(&self.titles, id);
         self.steps.extend(card.map(Step::Draw));
+    }
+
+    /// PM-Grid-4: the title of a card that keeps focus for a moment.
+    fn read_ahead(&mut self, ticket: u64) {
+        if let Some(card) = self.grid.rested(&self.titles, ticket) {
+            let title = TitleArguments::for_page(card.content_id.clone(), None);
+            self.steps.push(Step::ReadAhead(title));
+        }
     }
 
     // ---- Small helpers
@@ -395,6 +419,46 @@ impl PersonPage {
     }
 }
 
+impl HasFlagMenu for PersonPage {
+    fn flag_menu(&mut self) -> &mut FlagMenu {
+        &mut self.card_menu
+    }
+
+    fn menu_subject(&self) -> Option<Subject> {
+        self.grid.menu_subject(&self.titles)
+    }
+
+    fn press_card() -> Draw {
+        Draw::PressCard
+    }
+
+    fn card_call(call: CardCall) -> Call {
+        Call::Card(call)
+    }
+
+    fn card_answer(answer: Answer) -> Option<CardAnswer> {
+        match answer {
+            Answer::Card(answer) => Some(answer),
+            _ => None,
+        }
+    }
+
+    fn set_flags(&mut self, flags: Flags) {
+        let id = flags.content_id.clone();
+        self.titles.flag(flags);
+        self.draw_card_again(&id);
+    }
+
+    fn restore_flags(&mut self, restore: Restore) {
+        self.titles.restore(&restore);
+        self.draw_card_again(&restore.content_id);
+    }
+
+    fn push(&mut self, step: Step) {
+        self.steps.push(step);
+    }
+}
+
 impl Page for PersonPage {
     type Drawn = grid_content::Event;
     type Draw = Draw;
@@ -404,24 +468,29 @@ impl Page for PersonPage {
         match event {
             Event::Open { attach, scale } => self.open(*attach, scale),
             Event::Close => self.close(),
-            Event::HostFocus(has_focus) => self.steps.extend(self.grid.host_focus(has_focus)),
+            Event::HostFocus(has_focus) => {
+                self.steps.extend(self.grid.host_focus(has_focus));
+                if !has_focus {
+                    self.card_menu.lose_focus();
+                }
+            }
+            // A change that the viewer made before leaving goes on.
+            Event::Answered {
+                call: Call::Card(call),
+                answer,
+            } => self.card_answered(call, answer),
             _ if !self.is_open => {}
             Event::Drawn { event, place } => self.on_drawn(event, place),
             Event::Answered { call, answer } => self.on_answer(call, answer),
-            Event::TimeUp { ticket, .. } => {
-                if let Some(card) = self.grid.rested(&self.titles, ticket) {
-                    let title = TitleArguments::for_page(card.content_id.clone(), None);
-                    self.steps.push(Step::ReadAhead(title));
+            Event::TimeUp { timer, ticket } => {
+                if !self.hold_is_over(timer, ticket) {
+                    self.read_ahead(ticket);
                 }
             }
             Event::Told(told) => self.on_told(told),
             Event::Field(_) | Event::Outdated => {}
         }
         std::mem::take(&mut self.steps)
-    }
-
-    fn menu_card(&self) -> Option<&Card> {
-        self.grid.menu_card(&self.titles)
     }
 
     fn describe(&self) -> String {

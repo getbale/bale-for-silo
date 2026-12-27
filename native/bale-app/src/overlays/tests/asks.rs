@@ -84,6 +84,9 @@ fn asked() -> Vec<Ask> {
             is_opened: true,
         },
         Ask::FailDialogs { is_on: true },
+        Ask::CardStatus {
+            text: "Couldn't update that.".into(),
+        },
     ]
 }
 
@@ -93,6 +96,7 @@ fn told() -> Vec<Tell> {
         Tell::FindRoom { toast: 3 },
         Tell::Announce {
             text: "Request sent. Soon".into(),
+            is_urgent: false,
         },
         Tell::TakeFocus {
             name: "Leave Bale?".into(),

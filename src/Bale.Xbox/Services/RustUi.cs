@@ -36,7 +36,6 @@ internal sealed unsafe partial class RustUi : IDisposable
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_trueline(ulong handle, byte** text, nuint* length);
 #endif
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_close(ulong handle, int transition);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_landing_focused_art(ulong handle, float* rect);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_detail_focus_action(ulong handle, int index);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_player_open(nint compositor, nint container, float width, float height, float scale, byte* assets, nuint assetsLength, delegate* unmanaged<int, int, int, byte*, nuint, void> events, ulong* handle);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_player_set(ulong handle, byte* json, nuint jsonLength);
@@ -363,15 +362,6 @@ internal sealed unsafe partial class RustUi : IDisposable
     internal void Suspend() => Check("suspend", bale_ui_suspend(_handle));
 
     internal void Resume() => Check("resume", bale_ui_resume(_handle));
-
-    /// <summary>The focused card's art at rest, in view pixels from the page's top left; null when no card has focus.</summary>
-    internal Windows.Foundation.Rect? FocusedArt()
-    {
-        float* rect = stackalloc float[4];
-        var hr = bale_ui_landing_focused_art(_handle, rect);
-        Check("focused art", hr);
-        return hr == 0 ? new Windows.Foundation.Rect(rect[0], rect[1], rect[2], rect[3]) : null;
-    }
 
     internal void FocusAction(int index) => Check("focus action", bale_ui_detail_focus_action(_handle, index));
 

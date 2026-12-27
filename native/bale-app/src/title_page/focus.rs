@@ -8,6 +8,7 @@ use bale_core::title_page::{self, CardFacts, CardSpot, Spot};
 use ui::detail_event::{About, Subject};
 
 use super::{Step, TitlePage, drawing};
+use crate::card_menu::flags::HasFlagMenu;
 use crate::host::Request;
 use crate::page::REST;
 
@@ -45,6 +46,9 @@ impl TitlePage {
     }
 
     pub(super) fn on_time_up(&mut self, timer: u8, ticket: u64) {
+        if self.hold_is_over(timer, ticket) {
+            return;
+        }
         if timer == DWELL_TIMER {
             let dwell = self.dwell.take_if(|(waits_for, _)| *waits_for == ticket);
             if let Some((_, tab)) = dwell {

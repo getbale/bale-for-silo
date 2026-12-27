@@ -5,6 +5,7 @@ use ui::dialog::Reader;
 use super::Toast;
 use super::dialogs::{Dialog, Question};
 use super::pin_pad::PadChange;
+use crate::card_menu::Entry;
 use crate::host::{Menu, MenuRow, Request, Viewer};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -26,6 +27,12 @@ pub enum Asked {
     /// The open menu's rows as they are now.
     MenuRows(Vec<MenuRow>),
     CloseMenu,
+    /// The menu of the card with focus will follow ([`Request::CardMenuComes`]).
+    CardMenuComes,
+    /// The menu of the card with focus.
+    CardMenu(Vec<Entry>),
+    /// What became of a card menu, as a line near the bottom of the window.
+    Status(String),
 }
 
 /// Whose PIN is asked for, and why.
@@ -113,9 +120,21 @@ impl Asked {
             Request::ShowMenu(menu) => Self::Menu(menu),
             Request::UpdateMenu { rows } => Self::MenuRows(rows),
             Request::CloseMenu => Self::CloseMenu,
+            Request::CardMenuComes => Self::CardMenuComes,
+            Request::CardMenu { entries } => Self::CardMenu(entries),
+            Request::MenuStatus { text } => Self::Status(text.into()),
             request => return Err(Box::new(request)),
         };
         Ok(asked)
+    }
+
+    /// It is about a card on screen: a page that the viewer has left doesn't ask for it any more, whatever else it still
+    /// says.
+    pub fn is_about_a_card(&self) -> bool {
+        matches!(
+            self,
+            Self::CardMenuComes | Self::CardMenu(_) | Self::Status(_)
+        )
     }
 }
 

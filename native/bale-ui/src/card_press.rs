@@ -67,6 +67,41 @@ impl CardKeys {
     }
 }
 
+/// The keys of a drawn page's cards. Until the page times them, they are the drawn page's.
+#[derive(Debug, Default)]
+pub struct TimedCards(Option<CardKeys>);
+
+impl TimedCards {
+    /// From now on Select and Menu on a card are told as they are pressed, and open nothing.
+    pub fn start(&mut self) {
+        self.0 = Some(CardKeys::default());
+    }
+
+    /// Before the drawn page has the key: whether nothing else is to be done with it, and what the page hears.
+    pub fn key(
+        &mut self,
+        key: i32,
+        is_down: bool,
+        is_repeat: bool,
+        is_on_card: bool,
+    ) -> (bool, Option<CardPress>) {
+        let Some(keys) = &mut self.0 else {
+            return (false, None);
+        };
+        match keys.key(key, is_down, is_repeat, is_on_card) {
+            Taken::No(press) => (false, press),
+            Taken::Yes(press) => (true, press),
+        }
+    }
+
+    /// [`CardKeys::forget`]
+    pub fn forget(&mut self) {
+        if let Some(keys) = &mut self.0 {
+            keys.forget();
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -144,6 +179,23 @@ mod tests {
             assert_eq!(keys.key(key, true, false, false), Taken::No(None));
         }
         assert_eq!(down(&mut keys, ESCAPE), Taken::No(None));
+    }
+
+    #[test]
+    fn cards_that_no_page_times_keep_their_keys() {
+        let mut cards = TimedCards::default();
+        assert_eq!(cards.key(ENTER, true, false, true), (false, None));
+        cards.forget();
+        cards.start();
+        let down = Some(CardPress::Down);
+        assert_eq!(cards.key(ENTER, true, false, true), (true, down));
+        assert_eq!(
+            cards.key(LEFT, true, false, true),
+            (false, Some(CardPress::Off))
+        );
+        cards.key(ENTER, true, false, true);
+        cards.forget();
+        assert_eq!(cards.key(ENTER, false, false, true), (false, None));
     }
 
     #[test]

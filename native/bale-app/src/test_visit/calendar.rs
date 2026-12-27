@@ -23,6 +23,8 @@ pub struct CalendarScreen {
     pub slides: Vec<i32>,
     /// How often the page put focus somewhere: the drawn page tells it each time.
     focused: usize,
+    times_cards: bool,
+    is_pressed: bool,
 }
 
 impl CalendarScreen {
@@ -106,7 +108,21 @@ impl Screen for CalendarScreen {
             card: 0,
             slides: Vec::new(),
             focused: 0,
+            times_cards: false,
+            is_pressed: false,
         }
+    }
+
+    fn times_cards(&self) -> bool {
+        self.times_cards
+    }
+
+    fn pressed(&mut self) -> Option<Event> {
+        if self.at != At::Grid || !std::mem::take(&mut self.is_pressed) {
+            return None;
+        }
+        let id = self.cards().get(self.card)?.to_string();
+        Some(Event::Open(self.card, id))
     }
 
     fn draw(&mut self, draw: Draw) {
@@ -119,6 +135,8 @@ impl Screen for CalendarScreen {
             }
             Draw::Day(day) => self.set_day(day),
             Draw::Picker(picker) => self.picker = picker.map(|picker| *picker),
+            Draw::TimeCards => self.times_cards = true,
+            Draw::PressCard => self.is_pressed = true,
             Draw::Focus(at, card) => self.set_focus(at, card),
         }
     }

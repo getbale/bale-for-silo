@@ -4,8 +4,10 @@ use bale_core::api::{Api, ApiError};
 use bale_core::catalog::grid_list::{Ask, Read};
 use bale_core::grid_calls::{self, Cards, FacetArguments, Facets};
 use bale_core::session_memory::Memory;
+use bale_core::title_calls::{TitleMemory, Write};
 
 use crate::card_grid::Draw;
+use crate::card_menu::flags::{CardAnswer, CardCall};
 use crate::page;
 
 pub type Event = page::Event<ui::grid_content::Event, Call>;
@@ -22,6 +24,8 @@ pub enum Call {
     },
     /// The flags set on a title's page are saved.
     Settle,
+    /// Of a card's menu.
+    Card(CardCall),
 }
 
 #[derive(Debug)]
@@ -29,6 +33,7 @@ pub enum Answer {
     Cards(Read),
     Facets(Facets),
     Settled,
+    Card(CardAnswer),
 }
 
 impl page::Call for Call {
@@ -39,6 +44,7 @@ impl page::Call for Call {
             Self::Cards { .. } => "a page of cards",
             Self::Facets { .. } => "the filters",
             Self::Settle => "the writes before a return",
+            Self::Card(call) => call.name(),
         }
     }
 
@@ -52,6 +58,18 @@ impl page::Call for Call {
                 memory.titles.settle();
                 Ok(Answer::Settled)
             }
+            Self::Card(call) => call.make(api, memory).map(Answer::Card),
         }
+    }
+
+    fn begin_write(&self, titles: &TitleMemory) -> Option<Write> {
+        match self {
+            Self::Card(call) => call.begin_write(titles),
+            _ => None,
+        }
+    }
+
+    fn outlives_the_visit(&self) -> bool {
+        matches!(self, Self::Card(call) if call.is_change())
     }
 }

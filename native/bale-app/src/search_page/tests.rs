@@ -1,6 +1,5 @@
 //! The page against a server.
 
-use bale_core::catalog::edits::{Flags, Restore};
 use bale_core::http_request::Failure;
 use bale_core::test_http::Reply;
 use serde_json::{Value, json};
@@ -10,6 +9,7 @@ use ui::input::Action;
 use ui::text_entry::{Caret, Kind, Scope};
 
 use super::*;
+use crate::card_menu::CardAction;
 use crate::test_visit::grid::{Focus, GridScreen};
 use crate::test_visit::{self, attach};
 
@@ -715,22 +715,14 @@ fn a_card_that_rests_is_read_ahead_and_its_menu_changes_it() {
     visit.go_to(1, 1);
     let series = TitleArguments::for_page("the series".to_owned(), None);
     assert_eq!(visit.rested(), Some(series));
-    assert_eq!(visit.page.menu_card().unwrap().content_id, "e");
-    visit.told(Told::Flags(Flags {
-        content_id: "e".to_owned(),
-        in_watchlist: true,
-        favorite: false,
-        played: true,
-        clear_progress: true,
-    }));
-    assert!(visit.page.menu_card().unwrap().in_watchlist);
+    assert_eq!(visit.card_flags().unwrap().content_id, "e");
+    visit.is_slow = true;
+    visit.change_card(CardAction::Watched);
     assert!(visit.screen.items[1].face.watched);
-    visit.told(Told::Restore(Restore {
-        content_id: "e".to_owned(),
-    }));
+    visit.fail_change(ApiError::NoAnswer(Failure::Timeout));
     assert!(!visit.screen.items[1].face.watched);
     visit.go_up();
-    assert!(visit.page.menu_card().is_none());
+    assert_eq!(visit.offered(), None);
 }
 
 #[test]

@@ -26,6 +26,10 @@ pub enum Draw {
         focus: Option<usize>,
     },
     State(State),
+    /// The page times Select and Menu on a card itself (`ui::card_press`).
+    TimeCards,
+    /// Select on the card with focus, as if the page didn't time it.
+    PressCard,
 }
 
 /// A poster under a title.

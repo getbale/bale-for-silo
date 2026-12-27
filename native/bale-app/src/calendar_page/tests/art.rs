@@ -13,7 +13,7 @@ fn many(count: usize) -> Vec<(&'static str, Value)> {
 fn reading(visit: &Visit) -> Vec<&str> {
     let calls = visit.waiting.iter().filter_map(|call| match call {
         Call::Art { arguments, .. } => Some(arguments.card.id.as_str()),
-        Call::Month { .. } => None,
+        Call::Month { .. } | Call::Card(_) => None,
     });
     calls.collect()
 }

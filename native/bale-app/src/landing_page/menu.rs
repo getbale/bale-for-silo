@@ -10,13 +10,16 @@ use bale_core::catalog::landing_detail::card_reader;
 use bale_core::catalog::rows::Row;
 use bale_core::catalog::title::Flag;
 use bale_core::title_calls::{FlagArguments, TitleArguments};
+use ui::card_press::CardPress;
 
 use super::calls::{Answer, Call, Pressed};
 use super::{Feed, LandingPage};
+use crate::card_menu::hold::{self, Meant};
 use crate::card_menu::{
-    CardAction, CardMenu, Entry, dismissal, flag_entries, play_entry, play_target, toggled,
+    CardAction, Entry, dismissal, flag_entries, flags_of, play_entry, play_target, toggled,
 };
 use crate::host::Request;
+use crate::landing_cards::Draw;
 
 impl LandingPage {
     /// The title with focus. A collection's card and Explore all have no menu.
@@ -27,18 +30,45 @@ impl LandingPage {
         Some((section, card, Position::new(row, column)))
     }
 
-    /// Its menu. None: no title has focus.
-    pub(super) fn menu(&self) -> Option<CardMenu> {
-        let (row, card, _) = self.focused_title()?;
-        let is_changing = self.changing.contains(&card.content_id);
-        Some(CardMenu {
-            content_id: card.content_id.clone(),
-            entries: if is_changing {
-                Vec::new()
-            } else {
-                self.entries(row, card)
-            },
-        })
+    // ---- Select and Menu on a card
+
+    pub(super) fn on_press(&mut self, press: CardPress) {
+        let card = self.focused_id();
+        let meant = self.hold.press(press, card);
+        self.do_what_is_meant(meant);
+    }
+
+    pub(super) fn on_hold_over(&mut self, ticket: u64) {
+        let card = self.focused_id();
+        let meant = self.hold.time_up(ticket, card);
+        self.do_what_is_meant(meant);
+    }
+
+    /// Of the title with focus.
+    fn focused_id(&self) -> Option<String> {
+        Some(self.focused_title()?.1.content_id.clone())
+    }
+
+    fn do_what_is_meant(&mut self, meant: Meant) {
+        match meant {
+            Meant::Nothing => {}
+            Meant::Wait(ticket) => self.steps.push(hold::wait(ticket)),
+            Meant::OpenCard => self.draw(Draw::PressCard),
+            Meant::OfferMenu => self.offer_menu(),
+        }
+    }
+
+    /// The menu is about this card, wherever focus and the rows go meanwhile. A title with a change on its way has none.
+    fn offer_menu(&mut self) {
+        let Some((row, card, _)) = self.focused_title() else {
+            return;
+        };
+        if self.changing.contains(&card.content_id) {
+            return;
+        }
+        let entries = self.entries(row, card);
+        self.pressed = self.pressed();
+        self.ask(Request::CardMenu { entries });
     }
 
     /// In the order of TvMediaCardActions.kt. Only the server's own sections have Play and a dismissal: For You's rows
@@ -52,18 +82,13 @@ impl LandingPage {
         };
         let dismissal = dismissal(card).filter(|_| is_section && row.is_progress());
         let mut entries = Vec::from_iter(play);
-        entries.extend(flag_entries(card));
+        entries.extend(flag_entries(&flags_of(card)));
         entries.push(details);
         entries.extend(dismissal.map(|(entry, _)| entry));
         entries
     }
 
-    /// The menu is open: its rows are about this card, wherever focus and the rows go meanwhile.
-    pub(super) fn on_menu_opened(&mut self) {
-        self.pressed = self.press();
-    }
-
-    fn press(&self) -> Option<Pressed> {
+    fn pressed(&self) -> Option<Pressed> {
         let (row, card, at) = self.focused_title()?;
         Some(Pressed {
             card: Arc::clone(card),
@@ -97,7 +122,7 @@ impl LandingPage {
         if !self.begin_change(&pressed) {
             return;
         }
-        let (flags, on) = toggled(&pressed.card, flag);
+        let (flags, on) = toggled(&flags_of(&pressed.card), flag);
         self.edit(|rows| edits::flags(rows, &flags));
         let id = flags.content_id;
         self.call(Call::Flag {
@@ -181,7 +206,7 @@ impl LandingPage {
     }
 
     fn say(&mut self, text: &'static str) {
-        self.ask(Request::MenuStatus { text });
+        self.ask(Request::MenuStatus { text: text.into() });
     }
 
     // ---- Details

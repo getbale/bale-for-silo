@@ -47,12 +47,6 @@ internal sealed unsafe partial class RustPanel : IDisposable
 
     internal bool IsOpen => _handle != 0;
 
-    /// <summary>The host element of the open panel (set by OverlayMenuPanel), whose keys are Rust's.</summary>
-    internal static object? Host { get; set; }
-
-    /// <summary>Whether <paramref name="source"/> is the open Rust panel's host: no router moves focus from it.</summary>
-    internal static bool OwnsKeys(object? source) => Current is { IsOpen: true } && source is not null && ReferenceEquals(source, Host);
-
     /// <summary>Opens an empty panel (drawn once <see cref="Set"/> says what it is); null (and logged) when it can't.</summary>
     internal static RustPanel? Open(Windows.UI.Composition.Compositor compositor, Windows.UI.Composition.ContainerVisual container,
         float width, float height, float scale, Action<EventKind, int, string> events)

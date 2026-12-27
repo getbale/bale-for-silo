@@ -1,5 +1,4 @@
-//! The drawing of what is open over the page: one of native/bale-ui's views, in a visual of its own that is above the page and
-//! under the toast.
+//! The drawing of what is open over the page: one of native/bale-ui's views, in a visual of its own.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -42,7 +41,6 @@ pub struct Ground<'a> {
 }
 
 impl Ground<'_> {
-    /// Under the toast.
     fn root(&self) -> windows_core::Result<ContainerVisual> {
         let root = self.compositor.CreateContainerVisual()?;
         to_host_units(&root, self.window.scale)?;

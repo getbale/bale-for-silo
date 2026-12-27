@@ -2,7 +2,6 @@
     x:Class="Bale.Xbox.ShellPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:controls="using:Bale.Xbox.Controls"
     xmlns:services="using:Bale.Xbox.Services"
     NavigationCacheMode="Required"
     Background="{StaticResource SkylinePageBackground}">
@@ -30,6 +29,5 @@
 
     <!-- What the page on screen shows over the whole screen (RustAppPage.OverShell.cs). -->
     <Grid x:Name="PageOverlayHost" />
-    <controls:OverlayMenuPanel x:Name="ContentCardMenu" />
   </Grid>
 </Page>

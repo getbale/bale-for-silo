@@ -1,8 +1,10 @@
 //! The return to a page: the cards it had, and behind them those of History and the saved lists read again.
 
-use bale_core::catalog::edits::{Flags, Restore};
+use bale_core::api::ApiError;
+use bale_core::http_request::Failure;
 
 use super::*;
+use crate::card_menu::CardAction;
 
 /// The page after scrolling through its first three pages, left for the title at `index`.
 fn scrolled(source: Value, index: usize) -> Visit {
@@ -18,27 +20,29 @@ fn index(title: &str) -> usize {
     "abcdef".find(title).unwrap()
 }
 
-fn favorite(title: &str) -> Told {
-    Told::Flags(Flags {
-        content_id: title.to_owned(),
-        in_watchlist: false,
-        favorite: true,
-        played: false,
-        clear_progress: false,
-    })
-}
-
-fn refused(title: &str) -> Told {
-    Told::Restore(Restore {
-        content_id: title.to_owned(),
-    })
-}
-
 impl Visit {
     fn is_favorite(&mut self, title: &str) -> bool {
+        self.focus_title(title);
+        self.card_flags().unwrap().favorite
+    }
+
+    /// In the menu of its card.
+    fn make_favorite(&mut self, title: &str) {
+        self.focus_title(title);
+        self.change_card(CardAction::Favorite);
+    }
+
+    /// The server answers the reads of cards, and not the change on its way.
+    fn answer_cards(&mut self) {
+        let is_read = |call: &Call| matches!(call, Call::Cards { .. });
+        while let Some(index) = self.waiting.iter().position(is_read) {
+            self.answer_at(index);
+        }
+    }
+
+    fn focus_title(&mut self, title: &str) {
         let index = self.titles().find(title).unwrap();
         self.focus_card(index, 0);
-        self.page.menu_card().unwrap().favorite
     }
 }
 
@@ -207,11 +211,11 @@ fn a_card_menus_change_during_the_read_stays_until_the_server_refuses_it() {
         visit.come_back();
         // Nothing is on its way to the server.
         visit.answer();
-        visit.told(favorite(title));
-        visit.is_slow = false;
-        visit.answer();
+        visit.make_favorite(title);
+        visit.focus_title(opened);
+        visit.answer_cards();
         assert!(visit.is_favorite(title), "{title}");
-        visit.told(refused(title));
+        visit.fail_change(ApiError::NoAnswer(Failure::Timeout));
         assert!(!visit.is_favorite(title), "{title}");
     }
 }
@@ -219,7 +223,8 @@ fn a_card_menus_change_during_the_read_stays_until_the_server_refuses_it() {
 #[test]
 fn a_page_the_card_menu_changed_is_drawn_from_the_servers_answer() {
     let mut visit = scrolled(history(), index("c"));
-    visit.told(favorite("c"));
+    visit.make_favorite("c");
+    assert_eq!(visit.requests().pop().unwrap(), "/api/v2/favorites/c");
     visit.library().favorites = "c".to_owned();
     visit.come_back();
     assert_eq!(visit.screen.drawings, 2);

@@ -29,6 +29,7 @@ use self::saved::{SavedLists, Shared};
 use self::source::Source;
 use self::step::{Answer, Call, Event, Step};
 use crate::card_grid::{self, CardGrid, Draw, Place};
+use crate::card_menu::flags::{CardAnswer, CardCall, FlagMenu, HasFlagMenu, Subject};
 use crate::failure_text::failure_text;
 use crate::host::{Attach, Request, Told};
 use crate::number::Grouping;
@@ -97,6 +98,8 @@ pub struct GridPage {
     /// The one with focus, which keeps it through a reload.
     pill: Option<Pill>,
     menu: Option<Menu>,
+    /// The menu of a card, and what was changed in it.
+    card_menu: FlagMenu,
 
     tickets: Tickets,
     /// What is waited for.
@@ -138,6 +141,7 @@ impl GridPage {
             pills: Vec::new(),
             pill: None,
             menu: None,
+            card_menu: FlagMenu::default(),
             tickets: Tickets::default(),
             facets: None,
             steps: Vec::new(),
@@ -149,6 +153,9 @@ impl GridPage {
     }
 
     fn on_told(&mut self, told: Told) {
+        if self.told_of_menu(&told) {
+            return;
+        }
         match told {
             Told::Look(look) => self.grid.look = *look,
             Told::MenuChosen { row } => self.with_menu(|menu, page| menu.choose(row, page)),
@@ -161,8 +168,6 @@ impl GridPage {
                     self.focus_pill(menu.pill());
                 }
             }
-            Told::Flags(flags) => self.flag(flags),
-            Told::Restore(restore) => self.restore(&restore),
             Told::Reenter { fallback } => {
                 self.fallback = fallback;
                 self.grid.place = Place::default();
@@ -186,6 +191,7 @@ impl GridPage {
         self.is_open = attach.current;
         let title = self.source.title().to_owned();
         self.ask(Request::Page { title });
+        self.draw(Draw::TimeCards);
         if !attach.current {
             self.show_empty(source::UNAVAILABLE);
             return;
@@ -213,6 +219,7 @@ impl GridPage {
         self.quiet = None;
         self.restoring = None;
         self.menu = None;
+        self.card_menu.leave();
         self.grid.leave();
         self.facets = None;
     }
@@ -415,6 +422,7 @@ impl GridPage {
                 }
             }
             Event::Action => self.clear_filters(),
+            Event::Press(press) => self.card_pressed(press),
             Event::Letter { entry, from_card } => self.pick_letter(entry, from_card),
             // Of a person's page and Search.
             Event::Above
@@ -450,24 +458,13 @@ impl GridPage {
         self.steps.extend(self.grid.focus(card));
     }
 
-    // ---- Edits from the card menu
-
-    // By title, as the list can be another one by the time the server has answered.
-    fn flag(&mut self, flags: Flags) {
-        let id = flags.content_id.clone();
-        if let Some(quiet) = &mut self.quiet {
-            quiet.reading.list.flag(flags.clone());
+    /// PM-Grid-4: the title of a card that keeps focus for a moment.
+    fn read_ahead(&mut self, ticket: u64) {
+        if let Some(card) = self.grid.rested(&self.reading.list, ticket) {
+            let library = self.source.opens_in().map(str::to_owned);
+            let title = TitleArguments::for_page(card.content_id.clone(), library);
+            self.steps.push(Step::ReadAhead(title));
         }
-        self.reading.list.flag(flags);
-        self.show_card(&id);
-    }
-
-    fn restore(&mut self, restore: &Restore) {
-        self.reading.list.restore(restore);
-        if let Some(quiet) = &mut self.quiet {
-            quiet.reading.list.restore(restore);
-        }
-        self.show_card(&restore.content_id);
     }
 
     // ---- Small helpers
@@ -485,6 +482,53 @@ impl GridPage {
     }
 }
 
+impl HasFlagMenu for GridPage {
+    fn flag_menu(&mut self) -> &mut FlagMenu {
+        &mut self.card_menu
+    }
+
+    fn menu_subject(&self) -> Option<Subject> {
+        self.grid.menu_subject(&self.reading.list)
+    }
+
+    fn press_card() -> Draw {
+        Draw::PressCard
+    }
+
+    fn card_call(call: CardCall) -> Call {
+        Call::Card(call)
+    }
+
+    fn card_answer(answer: Answer) -> Option<CardAnswer> {
+        match answer {
+            Answer::Card(answer) => Some(answer),
+            _ => None,
+        }
+    }
+
+    // By title, as the list can be another one by the time the server has answered.
+    fn set_flags(&mut self, flags: Flags) {
+        let id = flags.content_id.clone();
+        if let Some(quiet) = &mut self.quiet {
+            quiet.reading.list.flag(flags.clone());
+        }
+        self.reading.list.flag(flags);
+        self.show_card(&id);
+    }
+
+    fn restore_flags(&mut self, restore: Restore) {
+        self.reading.list.restore(&restore);
+        if let Some(quiet) = &mut self.quiet {
+            quiet.reading.list.restore(&restore);
+        }
+        self.show_card(&restore.content_id);
+    }
+
+    fn push(&mut self, step: Step) {
+        self.steps.push(step);
+    }
+}
+
 impl Page for GridPage {
     type Drawn = grid_content::Event;
     type Draw = Draw;
@@ -494,26 +538,30 @@ impl Page for GridPage {
         match event {
             Event::Open { attach, scale } => self.open(*attach, scale),
             Event::Close => self.close(),
-            Event::HostFocus(has_focus) => self.steps.extend(self.grid.host_focus(has_focus)),
+            Event::HostFocus(has_focus) => {
+                self.steps.extend(self.grid.host_focus(has_focus));
+                if !has_focus {
+                    self.card_menu.lose_focus();
+                }
+            }
             // Whatever else is still under way was for a page on screen.
+            // A change that the viewer made before leaving goes on.
+            Event::Answered {
+                call: Call::Card(call),
+                answer,
+            } => self.card_answered(call, answer),
             _ if !self.is_open => {}
             Event::Drawn { event, place } => self.on_drawn(event, place),
             Event::Answered { call, answer } => self.on_answer(call, answer),
-            Event::TimeUp { ticket, .. } => {
-                if let Some(card) = self.grid.rested(&self.reading.list, ticket) {
-                    let library = self.source.opens_in().map(str::to_owned);
-                    let title = TitleArguments::for_page(card.content_id.clone(), library);
-                    self.steps.push(Step::ReadAhead(title));
+            Event::TimeUp { timer, ticket } => {
+                if !self.hold_is_over(timer, ticket) {
+                    self.read_ahead(ticket);
                 }
             }
             Event::Told(told) => self.on_told(told),
             Event::Field(_) | Event::Outdated => {}
         }
         std::mem::take(&mut self.steps)
-    }
-
-    fn menu_card(&self) -> Option<&Card> {
-        self.grid.menu_card(&self.reading.list)
     }
 
     /// The page and its query.

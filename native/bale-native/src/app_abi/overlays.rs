@@ -19,12 +19,14 @@ use ui::win::UiThread;
 use ui::win::detail;
 use ui::win::dialog::Event as DialogEvent;
 use ui::win::panel::Event as PanelEvent;
-use ui::win::toast::ToastView;
 use windows::UI::Composition::{Compositor, ContainerVisual};
 use windows::Win32::Foundation::E_UNEXPECTED;
 
-use super::super::{OK, guard, to_host_units};
-use super::overlay_drawing::{self, Drawing, Ground, View, with_dialog, with_menu};
+use super::super::{OK, guard};
+#[cfg(feature = "debug-probes")]
+use super::overlay_drawing;
+use super::overlay_drawing::{Drawing, Ground, View, with_dialog, with_menu};
+use super::overlay_notices::{Places, StatusLine, Toasts};
 use super::run::{self, Common};
 use super::timers::Waiting;
 
@@ -41,8 +43,7 @@ const FONTS: &str = "Fonts";
 struct Layer {
     state: Overlays,
     compositor: Compositor,
-    /// The host's, which nothing else draws in.
-    container: ContainerVisual,
+    places: Places,
     /// The app's own files.
     assets: PathBuf,
     ui: UiThread,
@@ -50,6 +51,8 @@ struct Layer {
     timers: HashMap<Timer, Waiting>,
     /// Made for the first one.
     toast: Option<Toasts>,
+    /// The one that shows.
+    status: Option<StatusLine>,
     /// What is open.
     drawing: Option<Drawing>,
     #[cfg(feature = "debug-probes")]
@@ -68,14 +71,6 @@ struct Failure {
     last_menu: Option<String>,
 }
 
-struct Toasts {
-    root: ContainerVisual,
-    view: ToastView,
-    /// Where the last one was drawn, in the window's units.
-    #[cfg(feature = "debug-probes")]
-    rect: [f32; 4],
-}
-
 /// Gives the layer its place in the window. It draws nothing before something is asked for.
 pub fn open(
     compositor: Compositor,
@@ -83,15 +78,17 @@ pub fn open(
     assets: PathBuf,
     tells: Tells,
 ) -> windows_core::Result<()> {
+    let places = Places::new(&compositor, &container)?;
     LAYER.set(Some(Layer {
         state: Overlays::default(),
         compositor,
-        container,
+        places,
         assets,
         ui: UiThread::current()?,
         tells,
         timers: HashMap::new(),
         toast: None,
+        status: None,
         drawing: None,
         #[cfg(feature = "debug-probes")]
         failure: Failure::default(),
@@ -146,6 +143,11 @@ pub fn ask(ask: Ask) -> i64 {
         Ask::Code { number, svg } => step(Event::Code { number, svg }),
         Ask::LinkOpened { number, is_opened } => step(Event::LinkOpened { number, is_opened }),
         #[cfg(feature = "debug-probes")]
+        Ask::CardStatus { text } => {
+            let page = run::shown_page();
+            return page.map_or(0, |app| asked(Asker::Page(app), Asked::Status(text)));
+        }
+        #[cfg(feature = "debug-probes")]
         Ask::FailDialogs { is_on } => _ = with(|layer| layer.failure.is_forced = is_on),
     }
     0
@@ -164,6 +166,11 @@ pub fn page_left(app: u64) {
 /// A press while the layer has the focus. False: nothing here has a use for it.
 pub fn key(press: Press) -> bool {
     take(|layer| layer.key(press))
+}
+
+/// A key while the page has the focus. True: it was for a menu of the page's that is on its way.
+pub fn key_of_page(press: Press) -> bool {
+    guarded(|| take(|layer| layer.key_of_page(press))).unwrap_or_default()
 }
 
 /// Does what is asked, and gives its number; 0 when it does nothing.
@@ -238,12 +245,18 @@ fn carry_out(step: Step) {
         }
         Step::ClearToast => {
             let cleared = with(|layer| match &mut layer.toast {
-                Some(toast) => toast.view.clear(),
+                Some(toast) => toast.clear(),
                 None => Ok(()),
             });
             is_done("toast", cleared);
         }
-        Step::Announce(text) => tell(&Tell::Announce { text }),
+        Step::DrawStatus { text, window } => {
+            let drawn = with(|layer| layer.draw_status(&text, window));
+            is_done("status line", drawn);
+        }
+        // Dropped outside the borrow, as whatever draws.
+        Step::ClearStatus => drop(with(|layer| layer.status.take())),
+        Step::Announce { text, is_urgent } => tell(&Tell::Announce { text, is_urgent }),
         Step::OpenDialog {
             number,
             content,
@@ -268,6 +281,11 @@ fn carry_out(step: Step) {
             let place = detail::installed().then(|| detail::with("action rect", find));
             let place = place.flatten().flatten();
             self::step(Event::Button { number, place });
+        }
+        Step::FindCard { number } => {
+            let asker = with(|layer| layer.state.asker_of_card(number)).flatten();
+            let art = asker.and_then(run::focused_art);
+            self::step(Event::Card { number, art });
         }
         Step::DrawDialog(content) => {
             let content = with(|layer| layer.with_files(*content));
@@ -375,17 +393,23 @@ impl Layer {
             Some(toasts) => toasts,
             empty => empty.insert(Toasts::new(
                 &self.compositor,
-                &self.container,
+                &self.places.toast,
                 &self.assets.join(FONTS),
             )?),
         };
-        to_host_units(&toasts.root, scale)?;
-        let _place = toasts.view.show(scale, content)?;
-        #[cfg(feature = "debug-probes")]
-        {
-            toasts.rect = _place.rect;
-        }
-        Ok(())
+        toasts.show(content, scale)
+    }
+
+    fn draw_status(&mut self, text: &str, window: Window) -> windows_core::Result<()> {
+        let status = match &mut self.status {
+            Some(status) => status,
+            empty => empty.insert(StatusLine::new(
+                &self.compositor,
+                &self.places.status,
+                &self.assets.join(FONTS),
+            )?),
+        };
+        status.show(text, window)
     }
 
     fn open_dialog(
@@ -458,7 +482,7 @@ impl Layer {
     fn ground<'a>(&'a self, window: Window, fonts: &'a Path) -> Ground<'a> {
         Ground {
             compositor: &self.compositor,
-            container: &self.container,
+            container: &self.places.open,
             window,
             fonts,
             ui: self.ui.clone(),
@@ -483,25 +507,6 @@ impl Layer {
     }
 }
 
-impl Toasts {
-    fn new(
-        compositor: &Compositor,
-        container: &ContainerVisual,
-        fonts: &Path,
-    ) -> windows_core::Result<Self> {
-        let root = compositor.CreateContainerVisual()?;
-        let view = ToastView::new(compositor, &root, fonts)?;
-        // Over everything else in the layer.
-        container.Children()?.InsertAtTop(&root)?;
-        Ok(Self {
-            root,
-            view,
-            #[cfg(feature = "debug-probes")]
-            rect: [0.0; 4],
-        })
-    }
-}
-
 /// What the layer shows, as JSON, for the debug server.
 #[cfg(feature = "debug-probes")]
 pub fn describe() -> String {
@@ -513,7 +518,7 @@ pub fn describe() -> String {
         };
         let mut toast = serde_json::json!({ "renderer": renderer, "shown": false });
         if let Some((shown, placement)) = layer.state.toast() {
-            let rect = layer.toast.as_ref().map(|toast| toast.rect);
+            let rect = layer.toast.as_ref().map(Toasts::rect);
             toast["shown"] = true.into();
             toast["title"] = shown.title.as_str().into();
             toast["detail"] = shown.detail.is_some().into();
@@ -528,8 +533,14 @@ pub fn describe() -> String {
     let menu_failure = with(|layer| layer.failure.last_menu.clone()).flatten();
     let has_menu =
         with(|layer| layer.drawing.as_ref().map(Drawing::view)) == Some(Some(View::Menu));
+    let status = with(|layer| {
+        let text = layer.state.status()?;
+        let is_drawn = layer.status.is_some();
+        is_drawn.then(|| serde_json::json!({ "renderer": "rust", "text": text }))
+    });
     serde_json::json!({
         "toast": toast,
+        "card_status": status.flatten(),
         "dialog": overlay_drawing::dialog_stats(),
         "menu": has_menu.then(overlay_drawing::menu_stats).flatten(),
         "last_menu_failure": menu_failure,

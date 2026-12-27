@@ -1,16 +1,18 @@
-//! The menu of a title's card (ui-components.md B.3; TvMediaCardActions.kt): its rows, and what they change. The host
-//! draws it, and tells which row was chosen.
+//! The menu of a title's card (ui-components.md B.3; TvMediaCardActions.kt): its rows, and what they change. The layer over
+//! the pages shows it ([`crate::overlays`]) and tells which row was chosen. How a card is pressed for it is in [`hold`]; the
+//! menu of a page whose cards have nothing but the viewer's flags in it is in [`flags`].
+
+pub mod flags;
+pub mod hold;
 
 use bale_core::catalog::card::Card;
 use bale_core::catalog::edits::Flags;
 use bale_core::catalog::title::Flag;
 use bale_core::dotnet::{is_blank, trim_lower};
 use bale_core::landing_calls::DismissArguments;
-use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CardAction {
     /// Plays what the card stands for, without its page.
     Play,
@@ -23,40 +25,43 @@ pub enum CardAction {
     RemoveFromHome,
 }
 
-#[derive(Debug, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Entry {
     pub action: CardAction,
     pub label: &'static str,
-}
-
-/// The menu of the card with focus.
-#[derive(Debug, PartialEq, Serialize)]
-pub struct CardMenu {
-    pub content_id: String,
-    /// None while a change of this card is on its way: the key does nothing then.
-    pub entries: Vec<Entry>,
 }
 
 const fn entry(action: CardAction, label: &'static str) -> Entry {
     Entry { action, label }
 }
 
+/// The flags a card has now.
+pub fn flags_of(card: &Card) -> Flags {
+    Flags {
+        content_id: card.content_id.clone(),
+        in_watchlist: card.in_watchlist,
+        favorite: card.favorite,
+        played: card.played,
+        clear_progress: false,
+    }
+}
+
 /// The rows that every title's card has.
-pub fn flag_entries(card: &Card) -> [Entry; 3] {
+pub fn flag_entries(flags: &Flags) -> [Entry; 3] {
     let label = |is_on, on, off| if is_on { on } else { off };
     [
         entry(
             CardAction::Watched,
-            label(card.played, "Mark as Unwatched", "Mark as Watched"),
+            label(flags.played, "Mark as Unwatched", "Mark as Watched"),
         ),
         entry(
             CardAction::Favorite,
-            label(card.favorite, "Remove from Favorites", "Add to Favorites"),
+            label(flags.favorite, "Remove from Favorites", "Add to Favorites"),
         ),
         entry(
             CardAction::Watchlist,
             label(
-                card.in_watchlist,
+                flags.in_watchlist,
                 "Remove from Watchlist",
                 "Add to Watchlist",
             ),
@@ -112,15 +117,13 @@ pub fn dismissal(card: &Card) -> Option<(Entry, DismissArguments)> {
     Some((entry(CardAction::RemoveFromHome, label), arguments))
 }
 
-/// A card's flags with this one changed, and whether it is on then.
-pub fn toggled(card: &Card, flag: Flag) -> (Flags, bool) {
+/// These flags with this one changed, and whether it is on then.
+pub fn toggled(flags: &Flags, flag: Flag) -> (Flags, bool) {
+    // Watched and unwatched both clear the resume progress.
+    let clear_progress = flag == Flag::Watched;
     let mut flags = Flags {
-        content_id: card.content_id.clone(),
-        in_watchlist: card.in_watchlist,
-        favorite: card.favorite,
-        played: card.played,
-        // Watched and unwatched both clear the resume progress.
-        clear_progress: flag == Flag::Watched,
+        clear_progress,
+        ..flags.clone()
     };
     let changed = match flag {
         Flag::Watchlist => &mut flags.in_watchlist,

@@ -27,6 +27,7 @@ use bale_app::title_page::TitlePage;
 use ui::avatars_content;
 use ui::detail_event::About;
 use ui::home_sections::At;
+use ui::input::Action;
 use ui::win::UiThread;
 use ui::win::avatars::{self, AvatarsView};
 use ui::win::calendar::{self, CalendarView};
@@ -81,6 +82,12 @@ pub trait View: 'static {
         0
     }
 
+    /// The art of the card with focus as it rests, in the window's units: left, top, width and height. None: no card has
+    /// focus.
+    fn focused_art(&self) -> Option<[f32; 4]> {
+        None
+    }
+
     /// Where the page's text fields lie, in their order: left, top, width and height in epx. None: that one doesn't show.
     fn field_places(&self) -> Vec<Option<[f32; 4]>> {
         Vec::new()
@@ -116,6 +123,10 @@ impl View for GridView {
 
     fn with<T>(what: &str, work: impl FnOnce(&mut Self) -> Result<T>) -> Option<T> {
         grid::with(what, work)
+    }
+
+    fn focused_art(&self) -> Option<[f32; 4]> {
+        self.focused_art()
     }
 
     fn picture(&mut self, key: &str, path: Option<PathBuf>, cached: bool) -> Result<()> {
@@ -158,6 +169,10 @@ impl View for CalendarView {
         calendar::with(what, work)
     }
 
+    fn focused_art(&self) -> Option<[f32; 4]> {
+        self.focused_art()
+    }
+
     /// It always fades in: a card is drawn before its art is known.
     fn picture(&mut self, key: &str, path: Option<PathBuf>, _cached: bool) -> Result<()> {
         self.picture(key, path)
@@ -187,6 +202,10 @@ impl View for LandingView {
 
     fn with<T>(what: &str, work: impl FnOnce(&mut Self) -> Result<T>) -> Option<T> {
         landing::with(what, work)
+    }
+
+    fn focused_art(&self) -> Option<[f32; 4]> {
+        self.focused_art()
     }
 
     fn picture(&mut self, key: &str, path: Option<PathBuf>, cached: bool) -> Result<()> {
@@ -223,6 +242,10 @@ impl View for DetailView {
 
     fn with<T>(what: &str, work: impl FnOnce(&mut Self) -> Result<T>) -> Option<T> {
         detail::with(what, work)
+    }
+
+    fn focused_art(&self) -> Option<[f32; 4]> {
+        self.focused_art()
     }
 
     fn picture(&mut self, key: &str, path: Option<PathBuf>, cached: bool) -> Result<()> {
@@ -435,6 +458,11 @@ impl Screen for CalendarPage {
             Draw::Day(day) => view.set_day(day),
             Draw::Picker(picker) => view.set_picker(picker.map(|picker| *picker)),
             Draw::Focus(at, card) => view.focus(at, card),
+            Draw::TimeCards => {
+                view.time_cards();
+                Ok(())
+            }
+            Draw::PressCard => view.input(Action::Select).map(drop),
         }
     }
 }
@@ -633,6 +661,11 @@ fn draw_detail(view: &mut DetailView, draw: detail_cards::Draw) -> Result<()> {
             focus,
         } => view.set_top(*hero, actions, focus),
         Draw::State(state) => view.set_state(state),
+        Draw::TimeCards => {
+            view.time_cards();
+            Ok(())
+        }
+        Draw::PressCard => view.input(Action::Select, false).map(drop),
     }
 }
 
@@ -657,6 +690,7 @@ fn draw_landing(view: &mut LandingView, draw: landing_cards::Draw) -> Result<()>
             view.time_cards();
             Ok(())
         }
+        Draw::PressCard => view.input(Action::Select).map(drop),
     }
 }
 
@@ -678,5 +712,10 @@ fn draw_grid(view: &mut GridView, draw: Draw) -> Result<()> {
         Draw::FocusControl(index) => view.focus_control(index),
         Draw::FocusPerson(index) => view.focus_person(index),
         Draw::FocusBody => view.focus_body(),
+        Draw::TimeCards => {
+            view.time_cards();
+            Ok(())
+        }
+        Draw::PressCard => view.input(Action::Select).map(drop),
     }
 }

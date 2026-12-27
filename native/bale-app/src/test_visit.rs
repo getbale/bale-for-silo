@@ -1,6 +1,7 @@
 //! Runs a page against a server, with a stand-in for the drawn page that holds what is on screen.
 
 pub mod calendar;
+mod card_menu;
 pub mod detail;
 pub mod grid;
 pub mod home_sections;
@@ -51,6 +52,16 @@ pub trait Screen {
     /// Where the focused card rests ([`page::Event::Drawn`]).
     fn place(&self) -> usize {
         0
+    }
+
+    /// The page times Select and Menu on the cards itself.
+    fn times_cards(&self) -> bool {
+        false
+    }
+
+    /// What it tells of the card that the page has just pressed ([`Self::draw`]).
+    fn pressed(&mut self) -> Option<Self::Told> {
+        None
     }
 
     /// The names of the cards, as a screen reader gets them.
@@ -190,6 +201,9 @@ impl<P: Page, S: Screen<Draw = P::Draw, Told = P::Drawn>, L: Library> Visit<P, S
         // The drawn page posts its events: they come after everything the page did in that step.
         if self.screen.focus() != before {
             self.tell_focus();
+        }
+        if let Some(event) = self.screen.pressed() {
+            self.drawn(event);
         }
         // As does the host, whether or not the page has its focus already.
         if wants_focus {
@@ -368,7 +382,12 @@ impl<P: Page, S: Screen<Draw = P::Draw, Told = P::Drawn>, L: Library> Visit<P, S
 
     /// The first call gets no answer.
     pub fn fail(&mut self, error: ApiError) {
-        let call = self.waiting.remove(0);
+        self.fail_at(0, error);
+    }
+
+    /// This one of the calls gets no answer.
+    pub fn fail_at(&mut self, index: usize, error: ApiError) {
+        let call = self.waiting.remove(index);
         self.end_write(&call);
         let answer = Err(error);
         self.step(page::Event::Answered { call, answer });

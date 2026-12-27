@@ -41,6 +41,7 @@ use super::rows::Fading;
 use super::system::{GpuMemory, Memory, UiThread};
 use super::text::{Font, Text};
 use crate::card_art::{CardArt, CardArtLook};
+use crate::card_press::TimedCards;
 use crate::detail::{Detail, Move, Zone, without_content};
 pub use crate::detail_content::{Event, Page, State};
 use crate::detail_event::Subject;
@@ -206,6 +207,7 @@ pub struct DetailView {
     page: Page,
     state: State,
     model: Detail,
+    timed_cards: TimedCards,
     active: bool,
     root: ContainerVisual,
     window: (f32, f32),
@@ -338,6 +340,7 @@ impl DetailView {
                 layout.safe_bottom - layout.first_row_line,
                 layout.first_row_line - layout.logo.top,
             ),
+            timed_cards: TimedCards::default(),
             active: true,
             root: root.clone(),
             window,
@@ -353,6 +356,21 @@ impl DetailView {
         };
         view.build()?;
         Ok(view)
+    }
+
+    /// From now on Select and Menu on a card are told as they are pressed ([`Event::Press`]), and open nothing.
+    pub fn time_cards(&mut self) {
+        self.timed_cards.start();
+    }
+
+    /// Gives a key to the cards' own timing before the page has it. True: nothing else is to be done with it.
+    pub fn card_key(&mut self, key: i32, is_down: bool, is_repeat: bool) -> bool {
+        let is_on_card = self.focused().is_some_and(|at| at.is_card());
+        let (is_taken, press) = self.timed_cards.key(key, is_down, is_repeat, is_on_card);
+        if let Some(press) = press {
+            self.send(Event::Press(press));
+        }
+        is_taken
     }
 
     /// Handles a key, `repeat` while it is held: what it did.
@@ -505,6 +523,9 @@ impl DetailView {
             return Ok(());
         }
         self.active = active;
+        if !active {
+            self.timed_cards.forget();
+        }
         if matches!(self.state, State::Error { .. }) {
             // The error's button is drawn with the focus look only while the page has focus (ST-2).
             self.show_overlay()?;

@@ -62,7 +62,7 @@ fn a_collection_opens_its_titles_in_the_pages_library() {
     };
     assert_eq!(activate(&mut visit, 0, 0), [Request::Grid { source }]);
     // It has no menu, and its id names no title.
-    assert_eq!(visit.page.card_menu(), None);
+    assert_eq!(visit.offered(), None);
     visit.show_hero();
     assert!(visit.screen.heroes.is_empty() && visit.read_ahead.is_empty());
 }

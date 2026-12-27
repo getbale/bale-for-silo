@@ -18,12 +18,13 @@
     { "ask": "code", "number": 4, "svg": "<svg/>" },
     { "ask": "code", "number": 4, "svg": null },
     { "ask": "link_opened", "number": 4, "is_opened": true },
-    { "ask": "fail_dialogs", "is_on": true }
+    { "ask": "fail_dialogs", "is_on": true },
+    { "ask": "card_status", "text": "Couldn't update that." }
   ],
   "tells": [
     { "tell": "look" },
     { "tell": "find_room", "toast": 3 },
-    { "tell": "announce", "text": "Request sent. Soon" },
+    { "tell": "announce", "text": "Request sent. Soon", "is_urgent": false },
     { "tell": "take_focus", "name": "Leave Bale?" },
     { "tell": "give_focus_back" },
     { "tell": "closed" },

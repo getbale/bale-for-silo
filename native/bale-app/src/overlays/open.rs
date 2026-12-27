@@ -7,6 +7,7 @@
 use ui::dialog::{Content, Reader};
 use ui::input::{Action, Press, Presses};
 
+use super::card_menu::closes_card_menu;
 use super::dialogs::{Answer, Dialog, Does, Kind};
 use super::menu::{self, OpenMenu};
 use super::pin_pad::PinPad;
@@ -100,7 +101,7 @@ fn open_dialog(number: u64, content: Content, window: Window) -> Step {
 }
 
 /// Back on every remote and keyboard, as far as it comes as a key.
-fn is_back(key: i32) -> bool {
+pub(super) fn is_back(key: i32) -> bool {
     const BACKSPACE: i32 = 8;
     key == BACKSPACE || Action::from_key(key) == Some(Action::Back)
 }
@@ -176,7 +177,11 @@ impl Overlays {
         if self.open_kind() == Some(Kind::Leave) {
             return (true, Vec::new());
         }
-        (self.is_open(), self.dismiss())
+        if self.is_open() {
+            return (true, self.dismiss());
+        }
+        let left = self.leave_coming_menu();
+        (left.is_some(), left.unwrap_or_default())
     }
 
     /// [`Step::AnswerSoon`]'s time has come.
@@ -191,6 +196,7 @@ impl Overlays {
     /// What Back does. A menu stays until its page says what comes of it: it may have another level.
     pub(super) fn dismiss(&mut self) -> Vec<Step> {
         match &self.open {
+            Some(_) if self.is_card_menu_open() => self.leave_card_menu(),
             Some(open) if matches!(open.what, What::Menu(_)) => {
                 menu::tell(open.asker, Told::MenuBack)
             }
@@ -215,6 +221,9 @@ impl Overlays {
                 if let Some(steps) = self.key_for_pin(press) {
                     return (true, steps);
                 }
+            }
+            Some(_) if self.is_card_menu_open() && closes_card_menu(press.key) => {
+                return (true, self.card_menu_key(press));
             }
             Some(_) if is_back(press.key) => return (true, self.back_pressed(press)),
             Some(_) => {
@@ -328,13 +337,17 @@ impl Overlays {
     /// Whoever asked is gone: what is open closes without an answer.
     pub(super) fn asker_left(&mut self, asker: Asker, number: Option<u64>) -> Vec<Step> {
         self.waiting_menu.take_if(|waiting| waiting.is_of(asker));
+        self.coming_card.take_if(|coming| coming.is_of(asker));
+        let cleared = self.status.asker_left(asker);
         let is_its =
             |open: &Open| open.asker == asker && number.is_none_or(|number| open.number == number);
         if !self.open.as_ref().is_some_and(is_its) {
-            return Vec::new();
+            return cleared;
         }
         self.open = None;
-        vec![Step::Erase, Step::Closed]
+        let mut steps = vec![Step::Erase, Step::Closed];
+        steps.extend(cleared);
+        steps
     }
 
     /// Whoever asked is done with it: it closes without an answer, and the focus is back where it was.

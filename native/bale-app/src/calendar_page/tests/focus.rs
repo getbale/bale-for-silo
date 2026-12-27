@@ -1,10 +1,12 @@
 //! Focus: where it comes, what a screen reader hears, opening a card and coming back to it.
 
-use bale_core::catalog::edits::{Flags, Restore};
+use bale_core::http_request::Failure;
 use ui::calendar::At;
 use ui::calendar_content::PickerInput;
+use ui::card_press::CardPress;
 
 use super::*;
+use crate::card_menu::CardAction;
 use crate::page::Event as PageEvent;
 
 fn releases() -> Vec<(&'static str, Value)> {
@@ -157,43 +159,55 @@ fn a_card_that_keeps_focus_has_its_title_read_ahead() {
     assert_eq!(visit.rested(), None);
 }
 
-fn played(visit: &Visit) -> Option<(&str, bool)> {
-    let card = visit.page.menu_card()?;
-    Some((&card.content_id, card.played))
+fn played(visit: &Visit) -> Option<(String, bool)> {
+    let flags = visit.card_flags()?;
+    Some((flags.content_id, flags.played))
+}
+
+/// A movie whose own page says that it is on the Watchlist.
+fn with_a_watched_movie() -> Visit {
+    let mut watched = releases();
+    watched[1].1["watched"] = json!(true);
+    let mut visit = Visit::open(&watched);
+    visit.library().title_state = Some(json!({ "in_watchlist": true, "played": false }));
+    visit.go_to(At::Grid, 2);
+    visit
+}
+
+const ROWS: [&str; 3] = [
+    "Mark as Unwatched",
+    "Add to Favorites",
+    "Remove from Watchlist",
+];
+
+/// The calendar says no more of a release than whether it was watched, and that is what counts here.
+#[test]
+fn a_releases_flags_are_read_before_its_menu_opens() {
+    let mut visit = with_a_watched_movie();
+    visit.is_slow = true;
+    visit.asked.clear();
+    visit.press_card(CardPress::Menu);
+    assert_eq!(visit.asked, [Request::CardMenuComes]);
+    visit.answer();
+    assert_eq!(visit.card_menu().unwrap(), ROWS);
 }
 
 #[test]
 fn the_card_menu_has_the_flags_that_were_set_on_this_day() {
-    let mut watched = releases();
-    watched[1].1["watched"] = json!(true);
-    let mut visit = Visit::open(&watched);
-    assert_eq!(played(&visit), None);
-    visit.go_to(At::Grid, 2);
-    let card = visit.page.menu_card().unwrap();
-    assert_eq!(
-        (&*card.kind, &*card.title, card.in_watchlist),
-        ("movie", "m1", false)
-    );
-    assert_eq!(played(&visit), Some(("m1", true)));
-    let set = |played, in_watchlist| {
-        Told::Flags(Flags {
-            content_id: "m1".to_owned(),
-            in_watchlist,
-            favorite: false,
-            played,
-            clear_progress: false,
-        })
-    };
+    let mut visit = with_a_watched_movie();
+    assert_eq!(played(&visit), Some(("m1".to_owned(), true)));
     let before = visit.screen.day.clone();
-    visit.told(set(false, false));
-    assert_eq!(played(&visit), Some(("m1", false)));
-    visit.told(set(false, true));
-    assert!(visit.page.menu_card().unwrap().in_watchlist);
-    // The server refused the last one only.
-    let content_id = "m1".to_owned();
-    visit.told(Told::Restore(Restore { content_id }));
-    assert!(!visit.page.menu_card().unwrap().in_watchlist);
-    assert_eq!(played(&visit), Some(("m1", false)));
+    visit.change_card(CardAction::Watched);
+    assert_eq!(played(&visit), Some(("m1".to_owned(), false)));
+    // The server refuses the next one only.
+    visit.is_slow = true;
+    visit.press_card(CardPress::Menu);
+    visit.answer();
+    visit.choose_action(CardAction::Watched);
+    assert_eq!(played(&visit), Some(("m1".to_owned(), true)));
+    visit.fail_change(ApiError::NoAnswer(Failure::Timeout));
+    assert_eq!(played(&visit), Some(("m1".to_owned(), false)));
+    visit.is_slow = false;
     assert_eq!(visit.screen.day, before, "the cards show no flags");
     // Another day forgets them: its month has them once it is read again.
     visit.go_to(At::Strip, 0);
@@ -202,7 +216,7 @@ fn the_card_menu_has_the_flags_that_were_set_on_this_day() {
         visit.dwelt();
     }
     visit.go_to(At::Grid, 2);
-    assert_eq!(played(&visit), Some(("m1", true)));
+    assert_eq!(played(&visit), Some(("m1".to_owned(), true)));
 }
 
 #[test]

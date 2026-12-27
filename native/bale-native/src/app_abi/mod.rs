@@ -9,10 +9,6 @@
 //! - `bale_app_tell(app, json, length)`: `json` is `Told`.
 //! - `bale_app_over_shell(app, container, width, height, scale)`: where the page draws what lies over the shell, after it
 //!   asked for it (`Request::OverShell`); a null container takes the place back.
-//! - `bale_app_menu_card(app, &text, &length)`: the facts of the card with focus (`PageCard`, or `MenuEpisode`), for its
-//!   menu; S_FALSE when it has none.
-//! - `bale_app_card_menu(app, &text, &length)`: the whole menu of the card with focus (`CardMenu`), for a page that does
-//!   itself what its rows say; S_FALSE when it has none.
 //! - `bale_app_title(app, id, length)`: the title that the page's last request was about (`Request::OpenPlayer`), as a page
 //!   handle of bale-core; null when it has no such title.
 //! - `bale_app_free(app)`: from any thread.
@@ -20,6 +16,7 @@
 mod fields;
 mod follow;
 mod overlay_drawing;
+mod overlay_notices;
 mod overlays;
 mod overlays_abi;
 mod run;
@@ -54,12 +51,13 @@ use windows_core::{IInspectable, Interface};
 
 use self::run::{Common, Requests, Running};
 use super::{
-    E_HANDLE, E_INVALIDARG, E_POINTER, E_UNEXPECTED, OK, S_FALSE, STATE, guard, open_page, pixels,
-    text, to_host_units,
+    E_HANDLE, E_INVALIDARG, E_POINTER, E_UNEXPECTED, OK, STATE, guard, open_page, pixels, text,
+    to_host_units,
 };
 
 #[cfg(feature = "debug-probes")]
 pub use self::fields::stats as field_stats;
+pub use self::overlays::key_of_page;
 pub use self::run::{
     app_power, direction_pressed, host_focus, key_beside, leave, off_screen, resized,
 };
@@ -252,41 +250,6 @@ pub unsafe extern "C" fn bale_app_over_shell(
     })
 }
 
-/// The facts of the card with focus, for its menu, as the JSON of `PageCard` or of `MenuEpisode`; give the text back to
-/// `bale_ui_free`. S_FALSE and nothing written when no card has focus, or one without a menu.
-///
-/// # Safety
-/// `card` and `length` are writable.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_app_menu_card(
-    app: u64,
-    card: *mut *mut u8,
-    length: *mut usize,
-) -> i32 {
-    let facts = || run::with(app, |page| page.menu_facts()).flatten();
-    // SAFETY: the caller's promise.
-    unsafe { give(card, length, facts) }
-}
-
-/// The menu of the card with focus as `CardMenu`'s JSON; give the text back to `bale_ui_free`. S_FALSE and nothing written
-/// when no card has focus, or one without a menu, and for a page whose menus are the host's.
-///
-/// # Safety
-/// `menu` and `length` are writable.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_app_card_menu(
-    app: u64,
-    menu: *mut *mut u8,
-    length: *mut usize,
-) -> i32 {
-    let json = || {
-        let menu = run::with(app, |page| page.focused_menu())??;
-        serde_json::to_string(&menu).ok()
-    };
-    // SAFETY: the caller's promise.
-    unsafe { give(menu, length, json) }
-}
-
 /// The title that a page has asked the host to do something with, as `bale_core_api_page` gives one; the host frees it
 /// likewise. Null when the page has no title with this id to hand on.
 ///
@@ -327,6 +290,7 @@ pub unsafe extern "C" fn bale_app_describe(
 ///
 /// # Safety
 /// `text` and `length` are writable, or null.
+#[cfg(feature = "debug-probes")]
 unsafe fn give<T: ToString>(
     text: *mut *mut u8,
     length: *mut usize,
@@ -337,7 +301,7 @@ unsafe fn give<T: ToString>(
     }
     guard("app text", || {
         let Some(made) = make() else {
-            return S_FALSE;
+            return super::S_FALSE;
         };
         let bytes = made.to_string().into_bytes().into_boxed_slice();
         // SAFETY: checked non-null; writable as the caller promises.

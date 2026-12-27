@@ -186,8 +186,8 @@ impl RequestTitlePage {
                 self.draw(Draw::State(State::Loading(LoadingShape::Movie)));
                 self.read();
             }
-            // There are no seasons here.
-            Event::Tab(_) | Event::Edge(_) => {}
+            // There are no seasons here, and no card has a menu.
+            Event::Tab(_) | Event::Edge(_) | Event::Press(_) => {}
         }
     }
 

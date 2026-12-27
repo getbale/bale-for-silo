@@ -9,6 +9,7 @@
 //! [`Request`]: crate::host::Request
 
 mod asked;
+mod card_menu;
 pub mod dialogs;
 pub mod host;
 mod layout;
@@ -16,6 +17,7 @@ mod menu;
 mod menu_places;
 mod open;
 mod pin_pad;
+mod status;
 mod toasts;
 
 use std::time::Duration;
@@ -29,6 +31,7 @@ use self::host::Room;
 pub use self::open::Asker;
 use self::open::{Open, What};
 use self::pin_pad::PinPad;
+use self::status::Status;
 pub use self::toasts::Toast;
 use self::toasts::Toasts;
 use crate::host::Told;
@@ -55,6 +58,9 @@ pub struct Overlays {
     link: Option<(u64, Asker, Link)>,
     /// A menu whose place is asked for ([`Step::FindButton`]).
     waiting_menu: Option<menu::Waiting>,
+    /// A card's menu that isn't open yet.
+    coming_card: Option<card_menu::Coming>,
+    status: Status,
     issued: u64,
 }
 
@@ -105,6 +111,11 @@ pub enum Event {
         number: u64,
         place: Option<[f32; 4]>,
     },
+    /// The answer to [`Step::FindCard`]: left, top, width and height of its art, in the window's units. None: it has no place.
+    Card {
+        number: u64,
+        art: Option<[f32; 4]>,
+    },
     /// [`Step::Picture`] is in this file.
     Picture {
         number: u64,
@@ -143,6 +154,8 @@ pub enum Event {
 pub enum Timer {
     /// The toast's time is over.
     Toast,
+    /// The status line's.
+    Status,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -158,6 +171,12 @@ pub enum Step {
         scale: f32,
     },
     ClearToast,
+    /// Draw this line near the bottom of the window, in the place of the one that shows.
+    DrawStatus {
+        text: String,
+        window: Window,
+    },
+    ClearStatus,
     /// Open this drawing, in the place of what is open ([`Event::Drawn`]). What fills a profile's circle is a file of the
     /// app's, in its Assets.
     OpenDialog {
@@ -171,6 +190,10 @@ pub enum Step {
     FindButton {
         number: u64,
         button: usize,
+    },
+    /// Say where the card with focus is on the page on screen ([`Event::Card`]).
+    FindCard {
+        number: u64,
     },
     /// Open this menu, in the place of what is open ([`Event::Drawn`]).
     OpenMenu {
@@ -233,8 +256,12 @@ pub enum Step {
         number: u64,
         address: String,
     },
-    /// A screen reader reads this once, when it has nothing else to say. Empty: there is nothing any more.
-    Announce(String),
+    /// A screen reader reads this once: at once when it is urgent, else when it has nothing else to say. Empty: there is
+    /// nothing any more.
+    Announce {
+        text: String,
+        is_urgent: bool,
+    },
     /// [`Event::TimeUp`] after a while. A timer runs once at a time.
     Wait {
         timer: Timer,
@@ -281,6 +308,7 @@ impl Overlays {
             } => self.focused(number, index, name),
             Event::Chosen { number, index } => self.chosen(number, index),
             Event::Button { number, place } => self.button_found(number, place),
+            Event::Card { number, art } => self.card_found(number, art),
             Event::Picture { number, path } => self.picture_came(number, path),
             Event::LinkOpened { number, is_opened } => self.link_opened(number, is_opened),
             Event::AnswerNow { number } => self.dismiss_this(number),
@@ -294,6 +322,10 @@ impl Overlays {
                 timer: Timer::Toast,
                 ticket,
             } => self.toasts.hide(ticket),
+            Event::TimeUp {
+                timer: Timer::Status,
+                ticket,
+            } => self.status.time_up(ticket),
         }
     }
 
@@ -312,6 +344,9 @@ impl Overlays {
             Asked::Menu(menu) => self.ask_for_menu(number, asker, menu),
             Asked::MenuRows(rows) => self.update_menu(asker, rows),
             Asked::CloseMenu => self.close_menu(asker),
+            Asked::CardMenuComes => self.card_menu_comes(number, asker),
+            Asked::CardMenu(entries) => self.show_card_menu(number, asker, entries),
+            Asked::Status(text) => self.status.show(number, asker, text, self.window),
             Asked::ReadOn { title, text } => self.read_on(asker, title, text),
             Asked::Link(link) => {
                 let address = link.address.clone();
@@ -332,14 +367,15 @@ impl Overlays {
     }
 
     fn resize(&mut self, window: Window) -> Vec<Step> {
-        let is_new = self.window.replace(window) != Some(window);
-        if is_new && self.is_open() {
-            let mut steps = vec![Step::Resize(window)];
-            steps.extend(self.find_button_again());
-            steps
-        } else {
-            Vec::new()
+        if self.window.replace(window) == Some(window) {
+            return Vec::new();
         }
+        let mut steps = self.status.draw(self.window);
+        if self.is_open() {
+            steps.push(Step::Resize(window));
+            steps.extend(self.find_button_again());
+        }
+        steps
     }
 
     fn focus_moved(&mut self, has_focus: bool) -> Vec<Step> {
@@ -355,6 +391,12 @@ impl Overlays {
     #[cfg(any(test, feature = "debug-probes"))]
     pub fn toast(&self) -> Option<(&Toast, &'static str)> {
         self.toasts.shown()
+    }
+
+    /// The same of the status line.
+    #[cfg(any(test, feature = "debug-probes"))]
+    pub fn status(&self) -> Option<&str> {
+        self.status.text()
     }
 }
 

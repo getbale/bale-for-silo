@@ -104,7 +104,10 @@ impl Toasts {
             None => title.clone(),
         };
         vec![
-            Step::Announce(text),
+            Step::Announce {
+                text,
+                is_urgent: false,
+            },
             Step::Wait {
                 timer: Timer::Toast,
                 ticket: number,
@@ -118,7 +121,9 @@ impl Toasts {
             return Vec::new();
         }
         self.shown = None;
-        vec![Step::Announce(String::new()), Step::ClearToast]
+        let text = String::new();
+        let is_urgent = false;
+        vec![Step::Announce { text, is_urgent }, Step::ClearToast]
     }
 
     #[cfg(any(test, feature = "debug-probes"))]

@@ -22,7 +22,7 @@ fn labels(entries: &[Entry]) -> Vec<&str> {
 
 #[test]
 fn a_flag_says_what_the_press_does() {
-    let plain = card(json!({ "content_id": "a", "type": "movie" }));
+    let plain = flags_of(&card(json!({ "content_id": "a", "type": "movie" })));
     let actions = [
         CardAction::Watched,
         CardAction::Favorite,
@@ -34,7 +34,9 @@ fn a_flag_says_what_the_press_does() {
         ["Mark as Watched", "Add to Favorites", "Add to Watchlist"]
     );
     let state = json!({ "played": true, "is_favorite": true, "in_watchlist": true });
-    let set = card(json!({ "content_id": "a", "type": "movie", "user_state": state }));
+    let set = flags_of(&card(
+        json!({ "content_id": "a", "type": "movie", "user_state": state }),
+    ));
     assert_eq!(
         labels(&flag_entries(&set)),
         [
@@ -49,6 +51,7 @@ fn a_flag_says_what_the_press_does() {
 fn a_press_turns_one_flag_over_and_watched_ends_the_progress() {
     let state = json!({ "played": true, "is_favorite": false, "in_watchlist": true });
     let card = card(json!({ "content_id": "a", "type": "movie", "user_state": state }));
+    let card = flags_of(&card);
     let flags = |in_watchlist, favorite, played, clear_progress| Flags {
         content_id: "a".into(),
         in_watchlist,
@@ -121,16 +124,4 @@ fn a_card_is_dismissed_by_what_the_viewer_saw_of_it() {
     assert_eq!(dismissed("e", Some(" "), None), None);
     assert_eq!(dismissed("e", None, None), None);
     assert_eq!(dismissed(" ", Some("show"), Some(stamp)), None);
-}
-
-/// The .NET tests hold the host to the same text (AppPageTests).
-#[test]
-fn the_host_gets_the_rows_by_their_names() {
-    let menu = CardMenu {
-        content_id: "a".into(),
-        entries: vec![entry(CardAction::RemoveFromHome, "Remove from Next Up")],
-    };
-    let sample = include_str!("../../tests/data/card_menu.json");
-    let sample: Value = serde_json::from_str(sample).unwrap();
-    assert_eq!(serde_json::to_value(&menu).unwrap(), sample);
 }

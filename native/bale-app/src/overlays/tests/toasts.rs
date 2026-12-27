@@ -77,7 +77,7 @@ fn a_toast_shows_beside_the_bar_is_read_out_once_and_goes_by_itself() {
         // 4 s between two fades of 150 ms.
         after: Duration::from_millis(4300),
     };
-    assert_eq!(steps, [Step::Announce("Request sent. Soon".into()), wait]);
+    assert_eq!(steps, [announces("Request sent. Soon".into()), wait]);
     assert_eq!(layer.toast(), Some((&sent, "bar")));
     assert!(layer.is_showing(toast));
 
@@ -85,7 +85,7 @@ fn a_toast_shows_beside_the_bar_is_read_out_once_and_goes_by_itself() {
         timer: Timer::Toast,
         ticket: toast,
     };
-    let gone = [Step::Announce(String::new()), Step::ClearToast];
+    let gone = [announces(String::new()), Step::ClearToast];
     assert_eq!(layer.step(over), gone);
     assert!(!layer.is_showing(toast) && layer.toast().is_none());
 }
@@ -129,7 +129,7 @@ fn a_new_one_takes_the_place_of_the_one_that_shows() {
 fn its_caller_takes_it_away_by_its_number() {
     let mut layer = layer();
     let toast = shows(&mut layer, "One");
-    let gone = [Step::Announce(String::new()), Step::ClearToast];
+    let gone = [announces(String::new()), Step::ClearToast];
     assert_eq!(layer.step(Event::HideToast { toast }), gone);
     assert_eq!(layer.step(Event::HideToast { toast }), []);
 }
@@ -152,7 +152,7 @@ fn an_empty_detail_is_none() {
     assert_eq!(content.detail, None);
     let is_drawn = true;
     let steps = layer.step(Event::ToastDrawn { toast, is_drawn });
-    assert_eq!(steps[0], Step::Announce("Playback ended".into()));
+    assert_eq!(steps[0], announces("Playback ended".into()));
 }
 
 #[test]
@@ -161,7 +161,13 @@ fn one_that_cannot_be_drawn_is_not_read_out() {
     let (toast, _) = draws(&mut layer, toast("One", None, ToastKind::Info), None);
     let is_drawn = false;
     let steps = layer.step(Event::ToastDrawn { toast, is_drawn });
-    let gone = [Step::Announce(String::new()), Step::ClearToast];
+    let gone = [announces(String::new()), Step::ClearToast];
     assert_eq!(steps, gone);
     assert!(!layer.is_showing(toast));
+}
+
+/// Not urgent: a screen reader ends what it is saying first.
+fn announces(text: String) -> Step {
+    let is_urgent = false;
+    Step::Announce { text, is_urgent }
 }

@@ -180,21 +180,6 @@ public sealed partial class AppPage : SafeHandle
     public void TellLook(CardOverlayPreferences? badges, IEnumerable<string> ratings, uint accentText, uint accent) =>
         Tell("look", json => WriteLook(json, badges, ratings, accentText, accent));
 
-    /// <summary>The card menu set a title's flags, before the server has answered.</summary>
-    public void TellFlags(PageFlags flags) => Tell("flags", json => WriteFlags(json, flags));
-
-    internal static void WriteFlags(Utf8JsonWriter json, PageFlags flags)
-    {
-        json.WriteString("content_id", flags.ContentId);
-        json.WriteBoolean("in_watchlist", flags.InWatchlist);
-        json.WriteBoolean("favorite", flags.Favorite);
-        json.WriteBoolean("played", flags.Played);
-        json.WriteBoolean("clear_progress", flags.ClearProgress);
-    }
-
-    /// <summary>The server refused the last flags of a title: its card is again what it was.</summary>
-    public void TellRestored(string contentId) => Tell("restore", json => json.WriteString("content_id", contentId));
-
     /// <summary>The day of a moment that the page asked for: the viewer's region and time zone are the console's to know.</summary>
     /// <param name="time">As the server wrote it.</param>
     public void TellDay(string time) => Tell("day", json => WriteDay(json, time, TimeZoneInfo.Local, CultureInfo.CurrentCulture));
@@ -211,15 +196,6 @@ public sealed partial class AppPage : SafeHandle
         var json = new Utf8JsonReader(JsonSerializer.SerializeToUtf8Bytes(text.Trim(), BaleCoreJson.Default.String));
         json.Read();
         return json.TryGetDateTimeOffset(out var stamp) ? stamp : null;
-    }
-
-    /// <summary>A row of the menu that <see cref="CardMenu"/> gave was chosen.</summary>
-    public void TellCardChosen(CardAction action) => Tell("card_chosen", json => WriteCardChosen(json, action));
-
-    internal static void WriteCardChosen(Utf8JsonWriter json, CardAction action)
-    {
-        json.WritePropertyName("action");
-        JsonSerializer.Serialize(json, action, BaleCoreJson.Default.CardAction);
     }
 
     /// <summary>
@@ -239,31 +215,6 @@ public sealed partial class AppPage : SafeHandle
         write?.Invoke(json);
     });
 
-    /// <summary>The card or the episode with focus, for its menu; null when none has it, and for a card without a menu.</summary>
-    public unsafe MenuSubject? MenuSubject() =>
-        bale_app_menu_card(Id, out var text, out var length) == 0 ? Take(text, length, ReadMenuSubject) : null;
-
-    /// <summary>
-    /// The menu of the card with focus, whose choices the page is told; null when no card with a menu has it, and for a page
-    /// whose menus are the host's (<see cref="MenuSubject"/>).
-    /// </summary>
-    public unsafe PageCardMenu? CardMenu() => bale_app_card_menu(Id, out var text, out var length) == 0
-        ? Take(text, length, static json => JsonSerializer.Deserialize(json, BaleCoreJson.Default.PageCardMenu)) : null;
-
-    private delegate T? Reader<T>(ReadOnlySpan<byte> json);
-
-    private static unsafe T? Take<T>(byte* text, nuint length, Reader<T> read) where T : class
-    {
-        try
-        {
-            return read(new ReadOnlySpan<byte>(text, checked((int)length)));
-        }
-        finally
-        {
-            bale_ui_free(text, length);
-        }
-    }
-
     private static byte[] Json(Action<Utf8JsonWriter> write)
     {
         var buffer = new ArrayBufferWriter<byte>();
@@ -281,13 +232,4 @@ public sealed partial class AppPage : SafeHandle
 
     [DllImport(Library, ExactSpelling = true, CallingConvention = CallingConvention.Cdecl)]
     private static extern unsafe int bale_app_tell(ulong page, byte* json, nuint length);
-
-    [DllImport(Library, ExactSpelling = true, CallingConvention = CallingConvention.Cdecl)]
-    private static extern unsafe int bale_app_menu_card(ulong page, out byte* card, out nuint length);
-
-    [DllImport(Library, ExactSpelling = true, CallingConvention = CallingConvention.Cdecl)]
-    private static extern unsafe int bale_app_card_menu(ulong page, out byte* menu, out nuint length);
-
-    [DllImport(Library, ExactSpelling = true, CallingConvention = CallingConvention.Cdecl)]
-    private static extern unsafe void bale_ui_free(byte* text, nuint length);
 }

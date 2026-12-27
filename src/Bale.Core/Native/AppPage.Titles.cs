@@ -58,9 +58,6 @@ public sealed partial class AppPage
     /// <summary>Whether an app took the link that the page gave.</summary>
     public void TellLink(bool opened) => Tell("link", json => json.WriteBoolean("opened", opened));
 
-    /// <summary>The card menu marked this title watched or unwatched, and the server took it.</summary>
-    public void TellCardWatched(string contentId) => Tell("card_watched", json => json.WriteString("content_id", contentId));
-
     /// <summary>
     /// The title that the page has just asked the host to do something with, as the page has it; null when it has none with this id.
     /// </summary>
@@ -76,25 +73,9 @@ public sealed partial class AppPage
     /// <summary>The file and the tracks that the page starts the player with (host.rs's <c>Play::tracks</c>).</summary>
     public static PlaybackSelection ReadTracks(JsonElement tracks) => tracks.Deserialize(BaleCoreJson.Default.PlaybackLaunch)!.Selection;
 
-    /// <summary>A card's facts, or an episode's, which has only two.</summary>
-    internal static MenuSubject ReadMenuSubject(ReadOnlySpan<byte> json)
-    {
-        var reader = new Utf8JsonReader(json);
-        var facts = JsonElement.ParseValue(ref reader);
-        return facts.TryGetProperty("episode", out var episode)
-            ? new(null, episode.GetString(), facts.GetProperty("played").GetBoolean())
-            : new(facts.Deserialize(BaleCoreJson.Default.PageCard));
-    }
-
     [DllImport(Library, ExactSpelling = true, CallingConvention = CallingConvention.Cdecl)]
     private static extern unsafe nint bale_app_title(ulong page, byte* id, nuint length);
 }
-
-/// <summary>What a card's menu is about.</summary>
-/// <param name="Card">Null for an episode's card.</param>
-/// <param name="Episode">Its id. The episodes of a season come without their membership in the viewer's lists.</param>
-/// <param name="Played">Of the episode.</param>
-public sealed record MenuSubject(PageCard? Card, string? Episode = null, bool Played = false);
 
 /// <summary>What decides the file and the tracks a title's page starts, as far as the host knows it, and what the player left.</summary>
 /// <param name="AudioLanguage">What is known of the viewer's setting, empty for no preference; null when it was never read.</param>

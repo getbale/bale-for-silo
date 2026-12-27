@@ -13,6 +13,7 @@ using Windows.Foundation;
 using Windows.Graphics.Display;
 using Windows.System;
 using Windows.UI.Composition;
+using Windows.UI.Core;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Input;
@@ -34,7 +35,6 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
     private const long SamePressMs = 500;
 
     private readonly RustPageFailure _failure;
-    private readonly RustCardMenuHost _cardMenu;
     private RustAppEntry? _entry;
     private RustUi? _rust;
     private ContainerVisual? _container;
@@ -73,7 +73,6 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
                 DebugNavigationHistory.Shared.Add("focus", $"grid host losing focus to RustShellFocus state={e.FocusState} dir={e.Direction} input={e.InputDevice}");
         };
 #endif
-        _cardMenu = new RustCardMenuHost(this, Root, Host, () => _rust, FocusedCard);
         InitWarning();
     }
 
@@ -251,9 +250,6 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
             case "focus_page":
                 FocusPage();
                 break;
-            case "menu_status":
-                _cardMenu.ShowStatus(Text(request, "text")!);
-                break;
             case "play" when entry.IsCurrent(Session.Client):
                 _ = PlayAsync(entry.Client, Text(request, "content_id")!, Text(request, "library"));
                 break;
@@ -405,7 +401,6 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
 
     private void OnHostKey(object sender, KeyRoutedEventArgs e)
     {
-        if (_cardMenu.KeyDown(e)) return;
         _leaving = false;
         if (EnterWarning(e)) return;
         // Handled also when the page has no use for them: they never page a list.
@@ -442,9 +437,18 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
 
     private void OnHostKeyUp(object sender, KeyRoutedEventArgs e)
     {
-        if (_cardMenu.KeyUp(e)) return;
         // A press that leaves belongs to Bale to its end.
         if (!_leaving && _rust?.Key(e.OriginalKey, down: false, repeat: false) == RustUi.KeyReply.Handled) e.Handled = true;
+    }
+
+    /// <summary>For You has nothing: the shell shows the Watchlist in its place, after this page's entry is over.</summary>
+    private void OfferWatchlist()
+    {
+        var asking = _rust;
+        _ = Dispatcher.RunAsync(CoreDispatcherPriority.Low, () =>
+        {
+            if (asking is not null && ReferenceEquals(asking, _rust)) ShellPage.Current?.ShowForYouWatchlistFallback(this);
+        });
     }
 
     // ---- The shell's questions

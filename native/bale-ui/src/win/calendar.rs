@@ -22,6 +22,7 @@ use super::system::{GpuMemory, Memory, UiThread};
 use super::text::{Font, Text};
 use crate::calendar::{At, Header, Move, PickerKeys, week_step};
 use crate::calendar_content::{Content, DayContent, Event, Picker};
+use crate::card_press::TimedCards;
 use crate::icon::{Glyph, Icon};
 use crate::input::{Action, Press};
 use crate::layout::{Layout, TextSize, XBOX, color, scale_for, timing};
@@ -58,6 +59,7 @@ pub struct CalendarView {
     window: (f32, f32),
     content: Content,
     model: Header,
+    timed_cards: TimedCards,
     active: bool,
     rebuilding: bool,
     _drawn: Vec<Drawn>,
@@ -101,6 +103,7 @@ impl CalendarView {
             window,
             content: Content::default(),
             model: Header::default(),
+            timed_cards: TimedCards::default(),
             active: true,
             rebuilding: false,
             _drawn: Vec::new(),
@@ -181,6 +184,21 @@ impl CalendarView {
             self.send(event);
         }
         true
+    }
+
+    /// From now on Select and Menu on a card are told as they are pressed ([`Event::Press`]), and open nothing.
+    pub fn time_cards(&mut self) {
+        self.timed_cards.start();
+    }
+
+    /// Gives a key to the cards' own timing before the page has it. True: nothing else is to be done with it.
+    pub fn card_key(&mut self, key: i32, is_down: bool, is_repeat: bool) -> bool {
+        let is_on_card = self.model.at() == At::Grid && self.day.focused_card().is_some();
+        let (is_taken, press) = self.timed_cards.key(key, is_down, is_repeat, is_on_card);
+        if let Some(press) = press {
+            self.send(Event::Press(press));
+        }
+        is_taken
     }
 
     /// The day under the strip as it is now.
@@ -349,6 +367,9 @@ impl CalendarView {
     pub fn set_active(&mut self, active: bool) -> Result<()> {
         if active != self.active {
             self.active = active;
+            if !active {
+                self.timed_cards.forget();
+            }
             self.draw(0)?;
             let on_grid = active && self.model.at() == At::Grid;
             self.day

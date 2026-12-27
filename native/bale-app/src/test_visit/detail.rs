@@ -1,5 +1,6 @@
 //! The drawn page of one title, with the focus model it has on the screen.
 
+use ui::card_press::CardPress;
 use ui::detail::{Detail, Move, without_content};
 use ui::detail_content::{Event, Page as Content, State};
 use ui::detail_event::Subject;
@@ -23,6 +24,8 @@ pub struct DetailScreen {
     pub drawings: usize,
     pub tops: usize,
     tells: usize,
+    times_cards: bool,
+    is_pressed: bool,
 }
 
 impl<P: Page<Drawn = Event, Draw = Draw>, L: Library> Visit<P, DetailScreen, L> {
@@ -49,8 +52,15 @@ impl<P: Page<Drawn = Event, Draw = Draw>, L: Library> Visit<P, DetailScreen, L> 
         }
     }
 
+    /// A short press. The page times one on a card, if it times any.
     pub fn select(&mut self) {
-        self.key(Action::Select);
+        let is_on_card = self.screen.subject().is_some_and(|on| on.is_card());
+        if self.screen.times_cards && is_on_card {
+            self.press_card(CardPress::Down);
+            self.press_card(CardPress::Up);
+        } else {
+            self.key(Action::Select);
+        }
     }
 
     /// The name of what has focus; empty for nothing.
@@ -125,6 +135,8 @@ impl Screen for DetailScreen {
             drawings: 0,
             tops: 0,
             tells: 0,
+            times_cards: false,
+            is_pressed: false,
         }
     }
 
@@ -135,6 +147,15 @@ impl Screen for DetailScreen {
 
     fn focus_told(&self) -> Option<Event> {
         self.subject().map(Event::Focus)
+    }
+
+    fn times_cards(&self) -> bool {
+        self.times_cards
+    }
+
+    fn pressed(&mut self) -> Option<Event> {
+        let is_pressed = std::mem::take(&mut self.is_pressed);
+        is_pressed.then(|| self.key(Action::Select).1)?
     }
 
     fn draw(&mut self, draw: Draw) {
@@ -183,6 +204,8 @@ impl Screen for DetailScreen {
                 self.tells += 1;
             }
             Draw::State(_) => {}
+            Draw::TimeCards => self.times_cards = true,
+            Draw::PressCard => self.is_pressed = true,
         }
     }
 }

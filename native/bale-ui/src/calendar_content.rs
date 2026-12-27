@@ -3,6 +3,7 @@
 
 use crate::calendar::{At, PickerFocus, PickerLevel, PickerMetrics};
 use crate::card_art::CardArt;
+use crate::card_press::CardPress;
 use crate::input::Action;
 use crate::layout::Shade;
 
@@ -66,6 +67,8 @@ pub enum Event {
     Picker(PickerInput),
     /// The month picker can't be drawn.
     PickerFailed,
+    /// Select or Menu on a card, as it is pressed: only for a page that times them itself.
+    Press(CardPress),
 }
 
 /// What a key means to the month picker.

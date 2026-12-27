@@ -5,6 +5,7 @@ use bale_core::title_choice::AutoSettings;
 use bale_core::title_page;
 
 use super::{Answer, Call, Step, TitlePage};
+use crate::card_menu::flags::HasFlagMenu;
 use crate::failure_text::failure_text;
 use crate::host::Request;
 
@@ -23,6 +24,7 @@ impl TitlePage {
                     message: String::new(),
                 },
             }),
+            Call::Card(call) => self.card_answered(call, answer),
             Call::Settle { ticket } => self.on_settled(ticket),
             _ if !self.is_open => {}
             Call::Auto { .. } => self.on_auto(answer),

@@ -9,7 +9,6 @@ use bale_core::artwork_settings::ArtworkSettings;
 use bale_core::calendar_calls::Offsets;
 use bale_core::calendar_calls::clock::Region;
 use bale_core::card_overlay::CardOverlayPreferencesData;
-use bale_core::catalog::edits::{Flags, Restore};
 use bale_core::catalog::landing::Av1Title;
 use bale_core::catalog::wire::Date;
 use bale_core::formatting::DisplayMatch;
@@ -23,7 +22,7 @@ use serde::{Deserialize, Serialize};
 pub use self::on_this_xbox::{
     CaptionFont, CaptionStyle, Connection, DecodingMode, OnThisXbox, SpeedNotice,
 };
-use crate::card_menu::CardAction;
+use crate::card_menu::{CardAction, Entry};
 use crate::grid_page::source::Source;
 use crate::number::Grouping;
 use crate::text_fields::Text;
@@ -193,18 +192,18 @@ pub enum Told {
     /// The viewer has left the page. It may still be on screen, fading out.
     Left,
     /// A row of the menu was chosen.
+    #[serde(skip_deserializing)]
     MenuChosen {
         row: usize,
     },
+    #[serde(skip_deserializing)]
     MenuBack,
     /// Left in a menu whose title leads back, or that closes with it.
+    #[serde(skip_deserializing)]
     MenuLeft,
     /// The menu can't be shown.
+    #[serde(skip_deserializing)]
     MenuFailed,
-    /// The card menu set a title's flags, before the server has answered.
-    Flags(Flags),
-    /// The server refused the last flags of a title.
-    Restore(Restore),
     /// A screen reader put this text in the field with focus ([`Request::FocusedField`]).
     FieldText {
         text: String,
@@ -223,17 +222,22 @@ pub enum Told {
     /// The page can't draw over the shell ([`Request::OverShell`]).
     OverShellFailed,
     /// The answers to [`Request::Question`]. The page has focus again by then.
+    #[serde(skip_deserializing)]
     Confirmed,
     /// The third button.
+    #[serde(skip_deserializing)]
     Alternative,
     /// Not confirmed, or left with Back.
+    #[serde(skip_deserializing)]
     Dismissed,
-    /// The menu that [`Page::card_menu`](crate::page::Page::card_menu) gave is open.
-    CardMenuOpened,
-    /// One of its rows was chosen. The menu is closed by then.
+    /// A row of [`Request::CardMenu`] was chosen. The menu is closed by then.
+    #[serde(skip_deserializing)]
     CardChosen {
         action: CardAction,
     },
+    /// It closed without a choice, or was left before it opened ([`Request::CardMenuComes`]).
+    #[serde(skip_deserializing)]
+    CardMenuLeft,
     /// Retry of [`Request::Warning`], when the page has focus again, or of [`Request::Cover`].
     WarningRetry,
     /// The answer to [`Request::ReadAccount`]; None: the server has no name for it.
@@ -241,10 +245,12 @@ pub enum Told {
         username: Option<String>,
     },
     /// All digits of a PIN are in the pad ([`Request::AskPin`]). It takes no more until it is told what comes of them.
+    #[serde(skip_deserializing)]
     Pin {
         digits: Text,
     },
     /// The viewer left the pad, which is closed.
+    #[serde(skip_deserializing)]
     PinLeft,
     /// The viewer signs out: the page does nothing more.
     SigningOut,
@@ -265,10 +271,6 @@ pub enum Told {
     },
     /// The player didn't open ([`Request::OpenPlayer`]).
     PlayFailed,
-    /// The card menu marked this title watched or unwatched, and the server took it.
-    CardWatched {
-        content_id: String,
-    },
     /// The debug server picks a file of what Play plays. The session has just read the title.
     #[cfg(any(test, feature = "debug-probes"))]
     PickFile {
@@ -448,8 +450,17 @@ pub enum Request {
         tagline: Option<String>,
         text: String,
     },
-    /// Say near the card menu's place that a change failed.
-    MenuStatus { text: &'static str },
+    /// The menu of the card with focus will follow, once the page knows what is in it: until then Back is the menu's.
+    /// [`Request::CloseMenu`] when it doesn't.
+    #[serde(skip_serializing)]
+    CardMenuComes,
+    /// Show the menu of the card with focus, over the card. It closes on every answer: [`Told::CardChosen`] or
+    /// [`Told::CardMenuLeft`].
+    #[serde(skip_serializing)]
+    CardMenu { entries: Vec<Entry> },
+    /// Say near the bottom of the window what became of a card menu.
+    #[serde(skip_serializing)]
+    MenuStatus { text: Cow<'static, str> },
     /// Play a title without its page, where it was left. The host says so when it can't.
     Play {
         content_id: String,
@@ -998,8 +1009,6 @@ mod tests {
 
         let told = told.into_iter().map(serde_json::from_value);
         let [
-            Ok(Told::Flags(flags)),
-            Ok(Told::Restore(restore)),
             Ok(Told::Left),
             Ok(Told::FieldText { text }),
             Ok(Told::Reenter { fallback: true }),
@@ -1007,12 +1016,6 @@ mod tests {
             Ok(Told::Entered),
             Ok(Told::RestoreFocus),
             Ok(Told::OverShellFailed),
-            Ok(Told::Confirmed),
-            Ok(Told::Dismissed),
-            Ok(Told::CardMenuOpened),
-            Ok(Told::CardChosen {
-                action: CardAction::RemoveFromHome,
-            }),
             Ok(Told::WarningRetry),
             Ok(Told::Day {
                 time,
@@ -1023,7 +1026,6 @@ mod tests {
             Ok(Told::Display { display: None }),
             Ok(Told::Link { opened: true }),
             Ok(Told::PlayFailed),
-            Ok(Told::CardWatched { content_id }),
             Ok(Told::PickFile { file }),
             Ok(Told::Play { start: Some(12.5) }),
             Ok(Told::Play { start: None }),
@@ -1051,7 +1053,6 @@ mod tests {
             }),
             Ok(Told::SpeedTested { notice: None }),
             Ok(Told::LearnedLimitReset { is_done: true }),
-            Ok(Told::Alternative),
             Ok(Told::Saved(changed)),
             Ok(Told::AccountsChanged { is_done: true }),
             Ok(Told::ServersFound { servers }),
@@ -1070,10 +1071,7 @@ mod tests {
         else {
             panic!("other events");
         };
-        assert_eq!(flags.content_id, "title");
-        assert!(flags.in_watchlist && !flags.favorite && flags.played && !flags.clear_progress);
-        assert_eq!(restore.content_id, "title");
-        assert_eq!((content_id.as_str(), file.as_str()), ("title", "file"));
+        assert_eq!(file, "file");
         assert_eq!(text, "a film ");
         assert_eq!(username, "account");
         assert_eq!(

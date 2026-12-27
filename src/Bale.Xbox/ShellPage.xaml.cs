@@ -238,9 +238,6 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus
 #endif
     }
 
-    internal OverlayMenuPanel? GetCardMenuOverlay(Page page) =>
-        ReferenceEquals(ContentFrame.Content, page) ? ContentCardMenu : null;
-
     internal Page? ContentPage => ContentFrame.Content as Page;
 #if DEBUG_SERVER
     internal string DebugTab => _searchSelected ? "Search" : _selected?.Title ?? "none";

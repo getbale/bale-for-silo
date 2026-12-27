@@ -2,6 +2,7 @@
 //! (native/bale-app) makes it. Its actions and sections are in `detail_page.rs`.
 
 use crate::card::BadgeStyle;
+use crate::card_press::CardPress;
 use crate::detail_event::Subject;
 use crate::detail_loading::LoadingShape;
 use crate::detail_page::{ActionItem, Section};
@@ -46,4 +47,6 @@ pub enum Event {
     Tab(Subject),
     /// A new press Left (-1) or Right (1) at that end of a row with season tabs.
     Edge(i32),
+    /// Select or Menu on a card, as it is pressed: only for a page that times them itself.
+    Press(CardPress),
 }

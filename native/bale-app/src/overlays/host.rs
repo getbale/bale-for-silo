@@ -51,6 +51,9 @@ pub enum Ask {
     /// No dialog opens from now on, for the debug server.
     #[cfg(any(test, feature = "debug-probes"))]
     FailDialogs { is_on: bool },
+    /// Say this as what became of a card's menu on the page on screen, for the debug server.
+    #[cfg(any(test, feature = "debug-probes"))]
+    CardStatus { text: String },
 }
 
 /// The room beside a bar over the page, in the window's units.
@@ -82,8 +85,9 @@ pub enum Tell {
     Look,
     /// Say at once where the page's bar has room ([`Ask::Room`]).
     FindRoom { toast: u64 },
-    /// A screen reader reads this; empty: there is nothing any more.
-    Announce { text: String },
+    /// A screen reader reads this: at once when it is urgent, else when it has nothing else to say. Empty: there is nothing
+    /// any more.
+    Announce { text: String, is_urgent: bool },
     /// The layer has every key from now on, under this name for a screen reader: its place in the window takes the focus.
     TakeFocus { name: String },
     /// What had the focus before has it again. The drawing is still there.

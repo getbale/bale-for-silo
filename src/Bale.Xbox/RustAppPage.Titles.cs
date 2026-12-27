@@ -1,16 +1,13 @@
 using Bale.Core;
-using Bale.Core.Browse;
 using Bale.Core.Detail;
 using Bale.Core.Native;
 using Bale.Core.Playback;
 using Bale.Xbox.Services;
 using Bale.Xbox.Views;
-using System.Text.Json;
-using Windows.Foundation;
 
 namespace Bale.Xbox;
 
-/// <summary>What only a title's page needs of the host: its place in the back stack and its episodes' card menu.</summary>
+/// <summary>What only a title's page needs of the host: its place in the back stack.</summary>
 public sealed partial class RustAppPage
 {
     /// <summary>A title's page (also while it is fading out).</summary>
@@ -45,25 +42,5 @@ public sealed partial class RustAppPage
         timing.RecordLayoutPass();
         timing.MarkCastRail(none: !DebugTitle.State.HasCast);
 #endif
-    }
-
-    /// <summary>
-    /// The menu of an episode's card. A season's episodes come without their membership in Favorites: it is read as the menu
-    /// opens. A write goes on when the viewer leaves, and the page takes how it ends.
-    /// </summary>
-    private static RustCardTarget EpisodeMenu(RustAppEntry entry, string episode, bool played, Rect? anchor)
-    {
-        var page = entry.Page;
-        return new RustCardTarget(
-            episode,
-            new ItemFlags(false, false, played),
-            CardMenu.ForEpisode(played, favorite: false),
-            (updated, action) => page.TellFlags(new PageFlags(episode, updated.InWatchlist, updated.IsFavorite, updated.Played,
-                ClearProgress: action == CardAction.Watched)),
-            () => page.TellRestored(episode),
-            anchor,
-            async token => new ItemFlags(false, await entry.Client.Detail.IsFavoriteAsync(episode, token), played),
-            flags => CardMenu.ForEpisode(flags.Played, flags.IsFavorite),
-            action => { if (action == CardAction.Watched) page.TellCardWatched(episode); });
     }
 }

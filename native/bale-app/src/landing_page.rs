@@ -22,7 +22,7 @@ use bale_core::page_calls::Widths;
 use serde::Deserialize;
 use ui::landing_content::{self, State};
 
-use crate::card_menu::CardMenu;
+use crate::card_menu::hold::{CardHold, HOLD_TIMER};
 use crate::host::{Attach, Look, Request, Told};
 use crate::landing_cards::Draw;
 use crate::landing_rows::RowPlace;
@@ -87,7 +87,8 @@ pub struct LandingPage {
     focused: Option<(usize, usize)>,
     hero: Option<Hero>,
 
-    /// The card whose menu was opened last.
+    hold: CardHold<String>,
+    /// The card whose menu is open.
     pressed: Option<Pressed>,
     /// The titles with a change on its way.
     changing: HashSet<String>,
@@ -117,6 +118,7 @@ impl LandingPage {
             places: HashMap::new(),
             focused: None,
             hero: None,
+            hold: CardHold::default(),
             pressed: None,
             changing: HashSet::new(),
             details: None,
@@ -156,6 +158,7 @@ impl LandingPage {
         self.ask(Request::Page {
             title: title.to_owned(),
         });
+        self.draw(Draw::TimeCards);
         if !attach.current {
             return;
         }
@@ -182,6 +185,7 @@ impl LandingPage {
         self.drawn = None;
         self.focused = None;
         self.hero = None;
+        self.hold.forget();
         self.pressed = None;
         self.details = None;
         self.told_warning = None;
@@ -289,8 +293,7 @@ impl LandingPage {
             // Retry, or Refresh on an empty Home.
             Event::Button if self.is_home() => self.begin_home(),
             Event::Button => self.read(false),
-            // The host times Select and Menu on the cards.
-            Event::Press(_) => {}
+            Event::Press(press) => self.on_press(press),
         }
     }
 
@@ -320,8 +323,8 @@ impl LandingPage {
         match told {
             // The next rows are drawn with it.
             Told::Look(look) => self.look = *look,
-            Told::CardMenuOpened => self.on_menu_opened(),
             Told::CardChosen { action } => self.on_chosen(action),
+            Told::CardMenuLeft => self.pressed = None,
             Told::WarningRetry => {
                 self.warn(None);
                 self.read(true);
@@ -358,16 +361,17 @@ impl Page for LandingPage {
             _ if !self.is_open => {}
             Event::Drawn { event, place } => self.on_drawn(event, place),
             Event::Told(told) => self.on_told(told),
+            Event::TimeUp {
+                timer: HOLD_TIMER,
+                ticket,
+            } => self.on_hold_over(ticket),
             Event::TimeUp { ticket, .. } => self.on_time_up(ticket),
             Event::Field(_) => {}
             Event::Outdated => self.on_outdated(),
-            Event::HostFocus(_) => {}
+            Event::HostFocus(false) => self.hold.forget(),
+            Event::HostFocus(true) => {}
         }
         std::mem::take(&mut self.steps)
-    }
-
-    fn card_menu(&self) -> Option<CardMenu> {
-        self.menu()
     }
 
     fn describe(&self) -> String {

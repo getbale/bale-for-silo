@@ -10,10 +10,8 @@ from zipfile import ZipFile
 
 
 REQUIRED = frozenset("""
-    bale_app_card_menu
     bale_app_create
     bale_app_free
-    bale_app_menu_card
     bale_app_open
     bale_app_over_shell
     bale_app_overlays_ask
@@ -34,7 +32,6 @@ REQUIRED = frozenset("""
     bale_ui_focus
     bale_ui_free
     bale_ui_key
-    bale_ui_landing_focused_art
     bale_ui_menu_close
     bale_ui_menu_open
     bale_ui_menu_resize

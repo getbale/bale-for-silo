@@ -54,8 +54,6 @@
 //!   screen (`Attach`). `handle` is a page's like any other here: `bale_ui_key`, `_focus`, `_resize`, `_close` and the rest
 //!   take it. `requests` gets what the page asks the host for (`Request`), always from the message loop, never within a call.
 //! - `bale_app_tell(app, json, len)`: what happened (`Told`). Without effect while the page is not on screen.
-//! - `bale_app_menu_card(app, &text, &len)`: the focused card as the card menu takes it, freed with `bale_ui_free`; S_FALSE
-//!   when there is none.
 //!
 //! ABI 64: `bale_app_create` makes every kind of page, a person's too, and `bale_ui_grid_set_person` is gone.
 //!
@@ -69,13 +67,11 @@
 //!
 //! ABI 67: `bale_ui_grid_*` are gone. Every page with a grid is a `bale_app_*` page.
 //!
-//! ABI 68: the landings too. `bale_app_card_menu(app, &text, &len)` gives the menu of the focused card with its rows, for a
-//! page that does itself what they say. Of `bale_ui_landing_*` only `bale_ui_landing_focused_art` stays, which anchors a
-//! card menu on any page. `bale_ui_suspend` and `bale_ui_resume` also stop and start what a page follows on the server.
+//! ABI 68: the landings too, and `bale_ui_landing_*` are gone. `bale_ui_suspend` and `bale_ui_resume` also stop and start what a page follows on the server.
 //!
 //! ABI 69: a title's page too, and `bale_ui_detail_open`, `_set`, `_set_top`, `_set_state` and `_picture` are gone.
 //! `bale_app_title(app, id, length)`: the title with this id that the page gave the player, as a page of bale-core, freed with
-//! `bale_core_page_free`; null when it gave none. `bale_app_menu_card` gives an episode's facts where one has focus.
+//! `bale_core_page_free`; null when it gave none.
 //!
 //! ABI 70: a page of bale-app has its own text fields, and `bale_ui_key` tells such a page of keys that its field, or a button
 //! beside what is drawn, has focus for. Who's watching, a profile's form and its pictures are pages of ABI 63 too, and
@@ -93,7 +89,9 @@
 //!
 //! ABI 73: one layer over every page has what opens there (`app_abi/overlays_abi.rs`): `bale_app_overlays_open`, `_ask`,
 //! `_key` and `_describe`. A page asks it itself, so its host hears of neither the question nor the answer. `bale_ui_toast_*`
-//! and `bale_ui_dialog_*` are gone, and `bale_ui_detail_action_rect` with the host's own menus.
+//! and `bale_ui_dialog_*` are gone, and `bale_ui_detail_action_rect` with the host's own menus. The menu of a card is the
+//! page's and the layer's too: `bale_ui_key` tells the page of Select and Menu on a card, and `bale_ui_landing_focused_art`,
+//! `bale_app_menu_card` and `bale_app_card_menu` are gone.
 //!
 //! ABI 34: bale_ui_close(handle, transition) leaves the last grid, landing or Detail visual
 //! on the outgoing host until XAML unloads it when transition is nonzero. bale_ui_return_slot reads the focused landing slot or
@@ -113,9 +111,6 @@
 //! ABI 41: `bale_ui_player_options` is gone; `bale_ui_player_shelf` draws the Options shelf over the controls from the
 //! host's model (null JSON closes it) and `bale_ui_player_shelf_picture` gives a chapter thumbnail's file. The player's
 //! stats `options` has `tab`, `on_tab`, `focused_item`, `stats_page` ("n/N") and `scroll_epx`.
-//!
-//! `bale_ui_landing_focused_art(handle, rect)`: the focused card's art at rest (left, top, width, height in epx), S_FALSE
-//! when no card has focus; the host anchors its card menu on it.
 //!
 //! ## The Detail page (ABI 8)
 //!

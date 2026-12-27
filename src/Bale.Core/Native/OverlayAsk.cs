@@ -85,6 +85,9 @@ public static class OverlayAsk
     /// <summary>Only for the debug server: a release build doesn't know it.</summary>
     public static byte[] FailDialogs(bool isOn) => Json("fail_dialogs", json => json.WriteBoolean("is_on", isOn));
 
+    /// <summary>As <see cref="FailDialogs"/>: what a card's menu says when a change was refused.</summary>
+    public static byte[] CardStatus(string text) => Json("card_status", json => json.WriteString("text", text));
+
     private static byte[] Json(string ask, Action<Utf8JsonWriter> write)
     {
         var buffer = new ArrayBufferWriter<byte>();

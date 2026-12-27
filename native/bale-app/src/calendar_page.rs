@@ -21,7 +21,6 @@ use bale_core::artwork_settings::{ArtworkSettings, EpisodeImages};
 use bale_core::calendar_calls;
 use bale_core::calendar_view as view;
 use bale_core::catalog::address::Address;
-use bale_core::catalog::card::Card;
 use bale_core::title_calls::TitleArguments;
 use serde::Deserialize;
 use ui::calendar::At;
@@ -37,6 +36,7 @@ use self::month_picker::MonthPicker;
 use self::months::{Months, Terms};
 use self::words::Words;
 use crate::card_grid::CARD_RESTS;
+use crate::card_menu::flags::{FlagMenu, HasFlagMenu};
 use crate::host::{Attach, Request, Setting, Told};
 use crate::page::{self, Page, REST, Tickets};
 
@@ -72,6 +72,10 @@ pub enum Draw {
     Picker(Option<Box<calendar_content::Picker>>),
     /// On the day: the card. It is told that focus is there, also when it was there before.
     Focus(At, usize),
+    /// The page times Select and Menu on a card itself (`ui::card_press`).
+    TimeCards,
+    /// Select on the card with focus, as if the page didn't time it.
+    PressCard,
 }
 
 /// What the selected day shows under the strip.
@@ -107,8 +111,8 @@ pub struct CalendarPage {
     return_to: Option<(String, usize)>,
     /// What the card menu changed on the cards of the shown day, by their ids.
     flags: HashMap<String, SetFlags>,
-    /// The card with focus, for its menu.
-    menu_card: Option<Card>,
+    /// The menu of a card, and what was changed in it.
+    card_menu: FlagMenu,
     picker: Option<MonthPicker>,
     is_menu_open: bool,
 
@@ -148,7 +152,7 @@ impl CalendarPage {
             dwell: None,
             return_to: None,
             flags: HashMap::new(),
-            menu_card: None,
+            card_menu: FlagMenu::default(),
             picker: None,
             is_menu_open: false,
             at: At::Strip,
@@ -188,6 +192,7 @@ impl CalendarPage {
         self.ask(Request::Page {
             title: TITLE.to_owned(),
         });
+        self.draw(Draw::TimeCards);
         self.show(0);
         self.load_day(&[], false);
     }
@@ -202,7 +207,7 @@ impl CalendarPage {
         self.card = None;
         self.rest = None;
         self.has_host_focus = false;
-        self.menu_card = None;
+        self.card_menu.leave();
     }
 
     fn reset_months(&mut self) {
@@ -345,6 +350,31 @@ impl CalendarPage {
 
     // ---- What happens
 
+    fn on_answer(&mut self, call: Call, answer: Result<Answer, ApiError>) {
+        match call {
+            Call::Card(call) => self.card_answered(call, answer),
+            Call::Month { id, arguments } => {
+                let month = answer.and_then(|answer| match answer {
+                    Answer::Month(facts, month) => Ok((facts, month)),
+                    _ => Err(ApiError::Unreadable),
+                });
+                self.on_month(id, arguments.settings, month);
+            }
+            Call::Art {
+                month,
+                day,
+                showing,
+                arguments,
+            } => {
+                let art = match &answer {
+                    Ok(Answer::Art(art)) => Some(art),
+                    _ => None,
+                };
+                self.on_art((showing, month, day), &arguments.card.id, art);
+            }
+        }
+    }
+
     fn on_drawn(&mut self, event: calendar_content::Event) {
         use calendar_content::Event;
         match event {
@@ -356,6 +386,7 @@ impl CalendarPage {
             // A day that waits is read now, and entered when it shows.
             Event::Enter if self.dwell.is_some() => self.load_day(&[], true),
             Event::Enter => self.focus(At::Grid, 0),
+            Event::Press(press) => self.card_pressed(press),
             Event::Open(index, id) => self.open_release(index, id),
             Event::Retry => {
                 self.focus(At::Strip, 0);
@@ -380,6 +411,9 @@ impl CalendarPage {
     }
 
     fn on_told(&mut self, told: Told) {
+        if self.told_of_menu(&told) {
+            return;
+        }
         match told {
             Told::Look(look) => self.release_ink = look.accent_text,
             Told::MenuChosen { row } if self.is_menu_open => {
@@ -390,8 +424,6 @@ impl CalendarPage {
             Told::MenuBack | Told::MenuLeft | Told::MenuFailed if self.is_menu_open => {
                 self.close_menu();
             }
-            Told::Flags(flags) => self.set_flags(flags),
-            Told::Restore(restore) => self.restore_flags(&restore),
             Told::Entered => self.focus(At::Strip, 0),
             Told::RestoreFocus => self.restore_focus(),
             Told::OverShellFailed => self.close_picker(At::Month),
@@ -436,46 +468,29 @@ impl Page for CalendarPage {
                 self.has_host_focus = has_focus;
                 if has_focus {
                     self.rest_card();
+                } else {
+                    self.card_menu.lose_focus();
                 }
             }
+            // A change that the viewer made before leaving goes on.
+            Event::Answered {
+                call: Call::Card(call),
+                answer,
+            } => self.card_answered(call, answer),
             _ if !self.is_open => {}
             Event::Drawn { event, .. } => self.on_drawn(event),
-            Event::Answered { call, answer } => match (call, answer) {
-                (Call::Month { id, arguments, .. }, answer) => {
-                    let month = answer.and_then(|answer| match answer {
-                        Answer::Month(facts, month) => Ok((facts, month)),
-                        Answer::Art(_) => Err(ApiError::Unreadable),
-                    });
-                    self.on_month(id, arguments.settings, month);
+            Event::Answered { call, answer } => self.on_answer(call, answer),
+            Event::TimeUp { timer, ticket } => {
+                if !self.hold_is_over(timer, ticket) {
+                    self.on_time(ticket);
                 }
-                (
-                    Call::Art {
-                        month,
-                        day,
-                        showing,
-                        arguments,
-                    },
-                    answer,
-                ) => {
-                    let art = match &answer {
-                        Ok(Answer::Art(art)) => Some(art),
-                        _ => None,
-                    };
-                    self.on_art((showing, month, day), &arguments.card.id, art);
-                }
-            },
-            Event::TimeUp { ticket, .. } => self.on_time(ticket),
+            }
             Event::Told(told) => self.on_told(told),
             Event::Field(_) | Event::Outdated => {}
         }
-        self.menu_card = self.card_with_focus();
         let calls = self.calls.drain(..).map(Step::Call);
         self.steps.extend(calls);
         std::mem::take(&mut self.steps)
-    }
-
-    fn menu_card(&self) -> Option<&Card> {
-        self.menu_card.as_ref()
     }
 
     fn describe(&self) -> String {

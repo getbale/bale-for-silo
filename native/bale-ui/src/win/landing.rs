@@ -30,7 +30,7 @@ use super::system::{GpuMemory, Memory, UiThread};
 use super::text::{Font, Text};
 use crate::card::BadgeStyle;
 use crate::card_art::{CardArt, CardArtLook};
-use crate::card_press::{CardKeys, Taken};
+use crate::card_press::TimedCards;
 use crate::input::Action;
 use crate::landing::{Body, Landing, Move};
 pub use crate::landing_content::{Card, Event, Hero, Rating, Row, Shape, State};
@@ -139,7 +139,7 @@ pub struct LandingView {
     /// The host's focus is on the page: the ring and the bright caption show.
     active: bool,
     /// For a page that times Select on a card itself; None: Select opens the card.
-    card_keys: Option<CardKeys>,
+    timed_cards: TimedCards,
     root: ContainerVisual,
     window: (f32, f32),
     scene: Option<Scene>,
@@ -202,7 +202,7 @@ impl LandingView {
             state: State::Loading,
             model: Landing::default(),
             active: true,
-            card_keys: None,
+            timed_cards: TimedCards::default(),
             root: root.clone(),
             window,
             scene: None,
@@ -222,21 +222,17 @@ impl LandingView {
 
     /// From now on Select and Menu on a card are told as they are pressed ([`Event::Press`]), and open nothing.
     pub fn time_cards(&mut self) {
-        self.card_keys = Some(CardKeys::default());
+        self.timed_cards.start();
     }
 
     /// Gives a key to the cards' own timing before the page has it. True: nothing else is to be done with it.
     pub fn card_key(&mut self, key: i32, is_down: bool, is_repeat: bool) -> bool {
         let is_on_card = self.model.card().is_some();
-        let Some(keys) = &mut self.card_keys else {
-            return false;
-        };
-        let taken = keys.key(key, is_down, is_repeat, is_on_card);
-        let (Taken::No(press) | Taken::Yes(press)) = taken;
+        let (is_taken, press) = self.timed_cards.key(key, is_down, is_repeat, is_on_card);
         if let Some(press) = press {
             self.send(Event::Press(press));
         }
-        matches!(taken, Taken::Yes(_))
+        is_taken
     }
 
     /// Handles a key: what it did.
@@ -480,8 +476,8 @@ impl LandingView {
             return Ok(());
         }
         self.active = active;
-        if let Some(keys) = self.card_keys.as_mut().filter(|_| !active) {
-            keys.forget();
+        if !active {
+            self.timed_cards.forget();
         }
         self.move_to_targets(false)?;
         self.show_overlay()

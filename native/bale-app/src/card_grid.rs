@@ -6,6 +6,7 @@ use bale_core::catalog::card::Card;
 use bale_core::catalog::grid_list::GridList;
 use ui::grid_content::{Header, Item, More, Person, PersonItem, State};
 
+use crate::card_menu::flags::Subject;
 use crate::cards::{self, Drawn};
 use crate::host::{Look, Request};
 use crate::page::{REST, Step, Tickets};
@@ -42,6 +43,10 @@ pub enum Draw {
     FocusPerson(usize),
     /// Focus on what is under the header: a card, or the button under a message.
     FocusBody,
+    /// The page times Select and Menu on a card itself (`ui::card_press`).
+    TimeCards,
+    /// Select on the card with focus, as if the page didn't time it.
+    PressCard,
 }
 
 /// The card to come back to.
@@ -133,12 +138,17 @@ impl CardGrid {
     /// The card that has rested, whose title is to be read ahead. A collection's never does.
     pub fn rested<'a>(&self, list: &'a GridList, ticket: u64) -> Option<&'a Card> {
         let is_awaited = self.has_host_focus && self.rest == Some(ticket);
-        self.menu_card(list).filter(|_| is_awaited)
+        let card = self.focused_card(list).filter(|_| is_awaited)?;
+        card.collection.is_none().then_some(card)
     }
 
-    /// The card with focus, for its menu, which a collection's hasn't.
-    pub fn menu_card<'a>(&self, list: &'a GridList) -> Option<&'a Card> {
-        card_at(list, self.focused?).filter(|card| card.collection.is_none())
+    /// What the menu of the card with focus is about.
+    pub fn menu_subject(&self, list: &GridList) -> Option<Subject> {
+        Subject::title(self.focused_card(list)?)
+    }
+
+    fn focused_card<'a>(&self, list: &'a GridList) -> Option<&'a Card> {
+        card_at(list, self.focused?)
     }
 
     /// Where focus comes back to: the title's card, else the one now at the place it had.

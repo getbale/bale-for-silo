@@ -1,6 +1,7 @@
 //! The layer as its runtime sees it.
 
 mod asks;
+mod card_menu;
 mod dialogs;
 mod menus;
 mod pin_pad;

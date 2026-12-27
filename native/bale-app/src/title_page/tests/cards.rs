@@ -3,6 +3,7 @@
 use bale_core::title_calls::TitleArguments;
 
 use super::*;
+use crate::card_menu::flags as menu;
 use crate::grid_page::source::Source;
 
 const CAPABILITIES: &str = "catalog/search/capabilities";
@@ -186,18 +187,17 @@ fn the_menu_of_a_card_gets_the_title_or_the_episode() {
         if visit.on() != name {
             visit.go_to(Action::Right, name);
         }
-        let episode = page::Page::menu_episode(&visit.page).unwrap();
-        assert_eq!((episode.episode, episode.played), (id, played));
-        assert!(page::Page::menu_card(&visit.page).is_none());
+        let subject = visit.page.menu_subject().unwrap();
+        assert_eq!(subject, menu::Subject::episode(id, played));
     }
     let mut visit = film();
     open(&mut visit, "Other");
-    let card = page::Page::menu_card(&visit.page).unwrap();
-    assert_eq!(card.content_id, "other");
-    assert!(page::Page::menu_episode(&visit.page).is_none());
+    let subject = visit.page.menu_subject().unwrap();
+    assert_eq!(subject.kind, menu::Kind::Title);
+    assert_eq!(subject.flags.content_id, "other");
     // A person and a button have none.
     open(&mut visit, "Ann Lee");
-    assert!(page::Page::menu_card(&visit.page).is_none());
+    assert_eq!(visit.offered(), None);
 }
 
 #[test]

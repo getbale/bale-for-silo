@@ -260,8 +260,8 @@ fn collections_are_shelves_that_open_in_their_library() {
         "library_id": "7", "media_scope": "movie", "library_type": null });
     assert_eq!(serde_json::to_value(&source).unwrap(), opened);
     // It has no menu, and nothing to read ahead.
-    assert!(visit.page.menu_card().is_none());
     visit.focus_card(1, 0);
+    assert_eq!(visit.offered(), None);
     assert_eq!(visit.rested(), None);
     visit.come_back();
     assert_eq!(visit.screen.focus, Focus::Card(1));
@@ -318,13 +318,15 @@ fn the_title_of_a_card_that_keeps_focus_is_read_ahead() {
 
 #[test]
 fn only_a_card_with_focus_has_a_menu() {
+    const FLAG_ROWS: [&str; 3] = ["Mark as Watched", "Add to Favorites", "Add to Watchlist"];
     let mut visit = Visit::open(history(), "ab");
     visit.focus_card(1, 0);
-    assert_eq!(visit.page.menu_card().unwrap().content_id, "b");
+    assert_eq!(visit.offered().unwrap(), FLAG_ROWS);
+    assert_eq!(visit.card_flags().unwrap().content_id, "b");
     let mut visit = Visit::open(movies(), "ab");
-    assert!(visit.page.menu_card().is_none());
+    assert_eq!(visit.offered(), None);
     visit.focus_card(0, 0);
-    assert_eq!(visit.page.menu_card().unwrap().content_id, "a");
+    assert_eq!(visit.card_flags().unwrap().content_id, "a");
 }
 
 #[test]

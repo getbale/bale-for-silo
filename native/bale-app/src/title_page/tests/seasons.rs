@@ -139,5 +139,5 @@ fn a_run_of_missing_episodes_unfolds_and_a_single_one_does_nothing() {
     asked(&mut visit);
     visit.select();
     assert_eq!(asked(&mut visit), []);
-    assert!(page::Page::menu_episode(&visit.page).is_none());
+    assert_eq!(visit.offered(), None);
 }

@@ -54,9 +54,9 @@ internal sealed partial class DebugServer
                 // A card's Play whose playback details didn't load (CardPlayback).
                 Toasts.Show(CardPlayback.LoadFailed);
                 break;
-            case ("card-status", { } page) when Descendants(page).OfType<Controls.CardActionMenu>().FirstOrDefault() is { } menu:
+            case ("card-status", RustAppPage):
                 // Not a toast: the card menu's failed-action line (ui-pages B.2 item 4).
-                menu.ShowStatus("Couldn't update that. Try again.");
+                OverlayLayer.Ask(Bale.Core.Native.OverlayAsk.CardStatus("Couldn't update that. Try again."));
                 break;
             case ("exit", not null):
                 Toasts.Show(Bale.Core.Playback.PlaybackServerEnds.Notice(Bale.Core.Playback.PlaybackServerEnd.PausedTimeout));
@@ -220,8 +220,7 @@ internal sealed partial class DebugServer
             var open = RustPanel.Current is { IsOpen: true } ? "\nPanel: " + RustPanel.Stats() : string.Empty;
             return failure + open;
         });
-        var overlays = await OnFfmpegUiAsync(() => OverlayLayer.DebugLines()
-            + Controls.CardActionMenu.ActiveStatus?.DebugRustStatus + (CurrentPage(out _) switch
+        var overlays = await OnFfmpegUiAsync(() => OverlayLayer.DebugLines() + (CurrentPage(out _) switch
         {
             PlayerPage player => player.DebugRustError + player.DebugRustStatsPane,
             RustAppPage app => app.DebugRustError,

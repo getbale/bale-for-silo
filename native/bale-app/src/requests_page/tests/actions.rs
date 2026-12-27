@@ -30,8 +30,7 @@ fn question(visit: &mut Visit) -> Option<(String, &'static str)> {
 /// Asks about the card by a long press.
 fn hold(visit: &mut Visit) {
     asked(visit);
-    visit.press(CardPress::Down);
-    visit.time_up();
+    visit.hold_card();
 }
 
 /// Confirms the cancellation of the first request.
@@ -126,12 +125,12 @@ fn a_held_press_asks_and_its_release_opens_nothing() {
     hold(&mut visit);
     assert!(question(&mut visit).is_some());
     asked(&mut visit);
-    visit.press(CardPress::Up);
+    visit.press_card(CardPress::Up);
     assert_eq!(asked(&mut visit), []);
     // Nor when there is nothing to ask.
     visit.focus_card(1, 0, 0);
     hold(&mut visit);
-    visit.press(CardPress::Up);
+    visit.press_card(CardPress::Up);
     assert_eq!(asked(&mut visit), []);
 }
 
@@ -139,14 +138,14 @@ fn a_held_press_asks_and_its_release_opens_nothing() {
 fn a_press_that_ends_on_another_card_does_nothing() {
     let mut visit = visit(library());
     asked(&mut visit);
-    visit.press(CardPress::Down);
+    visit.press_card(CardPress::Down);
     visit.focus_card(1, 0, 0);
-    visit.press(CardPress::Up);
+    visit.press_card(CardPress::Up);
     visit.focus_card(0, 0, 0);
-    visit.press(CardPress::Down);
+    visit.press_card(CardPress::Down);
     visit.focus_card(0, 1, 1);
     visit.time_up();
-    visit.press(CardPress::Up);
+    visit.press_card(CardPress::Up);
     assert_eq!(asked(&mut visit), []);
 }
 
@@ -154,10 +153,10 @@ fn a_press_that_ends_on_another_card_does_nothing() {
 fn a_direction_ends_the_press_even_where_focus_cant_move() {
     let mut visit = visit(library());
     asked(&mut visit);
-    visit.press(CardPress::Down);
-    visit.press(CardPress::Off);
+    visit.press_card(CardPress::Down);
+    visit.press_card(CardPress::Off);
     visit.time_up();
-    visit.press(CardPress::Up);
+    visit.press_card(CardPress::Up);
     assert_eq!(asked(&mut visit), []);
 }
 
@@ -165,7 +164,7 @@ fn a_direction_ends_the_press_even_where_focus_cant_move() {
 fn a_press_ends_when_focus_leaves_the_page() {
     let mut visit = visit(library());
     asked(&mut visit);
-    visit.press(CardPress::Down);
+    visit.press_card(CardPress::Down);
     visit.step(page::Event::HostFocus(false));
     visit.time_up();
     assert_eq!(asked(&mut visit), []);
@@ -178,7 +177,7 @@ fn a_press_stays_with_its_card_when_the_list_is_read_meanwhile() {
     visit.leave();
     visit.is_slow = true;
     visit.enter();
-    visit.press(CardPress::Down);
+    visit.press_card(CardPress::Down);
     visit.library().own.as_mut().unwrap().push(newer("c"));
     visit.answer();
     assert_eq!(visit.on(), Focus::Card(0, 1));
@@ -191,7 +190,7 @@ fn a_press_stays_with_its_card_when_the_list_is_read_meanwhile() {
 fn menu_asks_at_once() {
     let mut visit = visit(library());
     asked(&mut visit);
-    visit.press(CardPress::Menu);
+    visit.press_card(CardPress::Menu);
     assert_eq!(
         question(&mut visit),
         Some(("Waiting for approval".to_owned(), CANCEL))

@@ -5,8 +5,6 @@ mod actions;
 mod calls;
 mod show;
 
-use std::time::Duration;
-
 use bale_core::api::ApiError;
 use bale_core::request_calls::{
     CardFocus, ListFocus, LoadedTitle, Outcome, RequestCard, RequestList, TitleArguments,
@@ -16,6 +14,7 @@ use serde::Deserialize;
 use ui::card_press::CardPress;
 use ui::landing_content::{self, State};
 
+use crate::card_menu::hold::{self, CardHold, Meant};
 use crate::host::{Attach, Request, Told};
 use crate::landing_cards::Draw;
 use crate::page::{self, Page, Tickets};
@@ -25,10 +24,6 @@ pub use self::calls::{Answer, Call};
 
 pub type Event = page::Event<landing_content::Event, Call>;
 pub type Step = page::Step<Draw, Call>;
-
-/// A Select held this long asks what can be done with the card.
-const HOLD: Duration = Duration::from_millis(500);
-const HOLD_TIMER: u8 = 0;
 
 /// What a page starts with, from the host's JSON.
 #[derive(Debug, Deserialize)]
@@ -46,13 +41,6 @@ enum Shown {
     Empty,
     Rows,
     Failure,
-}
-
-/// A Select on its way.
-struct Press {
-    card: CardKeys,
-    /// Of the time it is held; None once that is over.
-    hold: Option<u64>,
 }
 
 /// A card by what a list that is read again has too: the keys of its row and its own.
@@ -85,7 +73,7 @@ pub struct RequestsPage {
     /// The page takes focus when the list is read: it may have been on nothing meanwhile.
     wants_focus: bool,
 
-    press: Option<Press>,
+    hold: CardHold<CardKeys>,
     question: Option<Question>,
     /// Said once the list is read again.
     removal: Option<Removal>,
@@ -110,7 +98,7 @@ impl RequestsPage {
             focused: None,
             has_host_focus: false,
             wants_focus: false,
-            press: None,
+            hold: CardHold::default(),
             question: None,
             removal: None,
             hero: None,
@@ -146,7 +134,7 @@ impl RequestsPage {
         self.is_open = false;
         self.reading = None;
         self.focused = None;
-        self.press = None;
+        self.hold.forget();
         self.question = None;
         self.removal = None;
         self.hero = None;
@@ -327,42 +315,23 @@ impl RequestsPage {
     // ---- Select
 
     fn on_press(&mut self, press: CardPress) {
-        match press {
-            CardPress::Down => {
-                let Some(card) = self.focused_keys() else {
-                    return;
-                };
-                let ticket = self.tickets.issue();
-                self.press = Some(Press {
-                    card,
-                    hold: Some(ticket),
-                });
-                self.steps.push(Step::Wait {
-                    timer: HOLD_TIMER,
-                    ticket,
-                    after: HOLD,
-                });
-            }
-            CardPress::Up => {
-                let press = self.press.take().filter(|press| press.hold.is_some());
-                if press.is_some_and(|press| self.focused_keys() == Some(press.card)) {
-                    self.open_card();
-                }
-            }
-            CardPress::Off => self.press = None,
-            CardPress::Menu => self.offer(),
-        }
+        let card = self.focused_keys();
+        let meant = self.hold.press(press, card);
+        self.do_what_is_meant(meant);
     }
 
     fn on_time_up(&mut self, ticket: u64) {
-        let focused = self.focused_keys();
-        let Some(press) = &mut self.press else {
-            return;
-        };
-        if press.hold.take_if(|hold| *hold == ticket).is_some()
-            && focused.as_ref() == Some(&press.card)
-        {
-            self.offer();
+        let card = self.focused_keys();
+        let meant = self.hold.time_up(ticket, card);
+        self.do_what_is_meant(meant);
+    }
+
+    fn do_what_is_meant(&mut self, meant: Meant) {
+        match meant {
+            Meant::Nothing => {}
+            Meant::Wait(ticket) => self.steps.push(hold::wait(ticket)),
+            Meant::OpenCard => self.open_card(),
+            Meant::OfferMenu => self.offer(),
         }
     }
 
@@ -376,7 +345,7 @@ impl RequestsPage {
         } else {
             // The viewer went to the top bar, or a question is open: focus isn't to be taken from there.
             self.wants_focus = false;
-            self.press = None;
+            self.hold.forget();
         }
     }
 

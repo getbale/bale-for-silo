@@ -29,6 +29,8 @@ pub struct GridScreen {
     pub focus: Focus,
     /// Focus is on a pill only because nothing else could take it.
     is_forced: bool,
+    times_cards: bool,
+    is_pressed: bool,
     /// The line the card with focus was put on.
     pub line: usize,
     /// How often the cards were replaced.
@@ -121,6 +123,8 @@ impl Screen for GridScreen {
             more: More::Idle,
             focus: Focus::Nothing,
             is_forced: false,
+            times_cards: false,
+            is_pressed: false,
             line: 0,
             drawings: 0,
         }
@@ -160,6 +164,18 @@ impl Screen for GridScreen {
 
     fn names(&self) -> Vec<&str> {
         self.items.iter().map(|item| item.name.as_str()).collect()
+    }
+
+    fn times_cards(&self) -> bool {
+        self.times_cards
+    }
+
+    fn pressed(&mut self) -> Option<Event> {
+        let Focus::Card(index) = self.focus else {
+            return None;
+        };
+        let id = self.items[index].id.clone();
+        std::mem::take(&mut self.is_pressed).then_some(Event::Activate { index, id })
     }
 
     fn draw(&mut self, draw: Draw) {
@@ -242,6 +258,8 @@ impl Screen for GridScreen {
                     _ => return,
                 }
             }
+            Draw::TimeCards => self.times_cards = true,
+            Draw::PressCard => self.is_pressed = true,
             Draw::FocusItem(index) => {
                 assert!(index < self.items.len());
                 self.focus = Focus::Card(index);

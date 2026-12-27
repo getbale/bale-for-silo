@@ -32,6 +32,7 @@ public class OverlayAskTests
             OverlayAsk.Code(4, null),
             OverlayAsk.LinkOpened(4, isOpened: true),
             OverlayAsk.FailDialogs(isOn: true),
+            OverlayAsk.CardStatus("Couldn't update that."),
         ];
         Assert.Equal(samples.Count, asks.Length);
         foreach (var (sample, ask) in samples.Zip(asks))

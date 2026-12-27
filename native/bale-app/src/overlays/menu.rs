@@ -9,6 +9,7 @@ use super::layout::TOKENS;
 use super::menu_places::{MENU_SCRIM, Spot, heading_height, menu_padding, menu_panel, row_height};
 use super::open::{Asker, What};
 use super::{Overlays, Step, Window};
+use crate::card_menu::{CardAction, Entry};
 use crate::host::{Menu, MenuRow, Told};
 
 /// Where a menu that a page asks for opens.
@@ -24,6 +25,8 @@ pub struct OpenMenu {
     menu: Menu,
     place: Place,
     spot: Spot,
+    /// What the rows of a card's menu do. None: a page's own menu.
+    card_actions: Option<Vec<CardAction>>,
 }
 
 /// A menu whose button is being found ([`Step::FindButton`]).
@@ -40,6 +43,27 @@ impl Waiting {
 }
 
 impl OpenMenu {
+    pub(super) fn of_card(entries: &[Entry], spot: Spot) -> Self {
+        let row = |entry: &Entry| MenuRow {
+            title: entry.label.into(),
+            ..MenuRow::default()
+        };
+        let menu = Menu {
+            rows: entries.iter().map(row).collect(),
+            ..Menu::default()
+        };
+        Self {
+            menu,
+            place: Place::At(spot),
+            spot,
+            card_actions: Some(entries.iter().map(|entry| entry.action).collect()),
+        }
+    }
+
+    pub(super) fn is_of_card(&self) -> bool {
+        self.card_actions.is_some()
+    }
+
     /// What a screen reader calls it.
     pub(super) fn name(&self) -> &str {
         self.menu.title.as_deref().unwrap_or("Card actions")
@@ -181,7 +205,13 @@ impl Overlays {
     fn show_menu(&mut self, number: u64, asker: Asker, menu: Menu, spot: Spot) -> Vec<Step> {
         let place = place_of(&menu);
         let has_rows = !menu.rows.is_empty();
-        let steps = self.show(number, asker, What::Menu(OpenMenu { menu, place, spot }));
+        let menu = OpenMenu {
+            menu,
+            place,
+            spot,
+            card_actions: None,
+        };
+        let steps = self.show(number, asker, What::Menu(menu));
         if has_rows { steps } else { self.menu_failed() }
     }
 
@@ -190,9 +220,14 @@ impl Overlays {
         let Some(asker) = self.open.as_ref().map(|open| open.asker) else {
             return Vec::new();
         };
+        let told = if self.is_card_menu_open() {
+            Told::CardMenuLeft
+        } else {
+            Told::MenuFailed
+        };
         let mut steps = self.close();
         steps.extend(self.say_it_did_not_open());
-        steps.extend(tell(asker, Told::MenuFailed));
+        steps.extend(tell(asker, told));
         steps
     }
 
@@ -210,6 +245,7 @@ impl Overlays {
 
     pub(super) fn close_menu(&mut self, asker: Asker) -> Vec<Step> {
         self.waiting_menu.take_if(|waiting| waiting.is_of(asker));
+        self.coming_card.take_if(|coming| coming.is_of(asker));
         if self.menu_of(asker).is_some() {
             self.close()
         } else {
@@ -263,11 +299,26 @@ impl Overlays {
         })
     }
 
-    pub(super) fn row_chosen(&self, row: usize) -> Vec<Step> {
-        match &self.open {
-            Some(open) if matches!(&open.what, What::Menu(menu) if menu.can_choose(row)) => {
-                tell(open.asker, Told::MenuChosen { row })
-            }
+    pub(super) fn row_chosen(&mut self, row: usize) -> Vec<Step> {
+        let Some(open) = &self.open else {
+            return Vec::new();
+        };
+        let asker = open.asker;
+        match &open.what {
+            What::Menu(menu) if menu.can_choose(row) => match &menu.card_actions {
+                Some(actions) => {
+                    let action = actions.get(row).copied();
+                    let mut steps = self.close();
+                    steps.extend(
+                        action
+                            .map(|action| Told::CardChosen { action })
+                            .into_iter()
+                            .flat_map(|told| tell(asker, told)),
+                    );
+                    steps
+                }
+                None => tell(asker, Told::MenuChosen { row }),
+            },
             _ => Vec::new(),
         }
     }

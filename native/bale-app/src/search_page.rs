@@ -9,16 +9,18 @@ use std::time::Duration;
 
 use bale_core::api::{Api, ApiError};
 use bale_core::catalog::card::Card;
+use bale_core::catalog::edits::{Flags, Restore};
 use bale_core::catalog::grid_list::{Ask, GridList, Part, Read};
 use bale_core::grid_calls::{self, Cards, FoundPerson, SearchArguments, Source};
 use bale_core::page_calls::Widths;
 use bale_core::session_memory::Memory;
-use bale_core::title_calls::TitleArguments;
+use bale_core::title_calls::{TitleArguments, TitleMemory, Write};
 use ui::grid_content;
 use ui::input::Action;
 use ui::text_entry::Notice;
 
 use crate::card_grid::{self, CardGrid, Draw, Place};
+use crate::card_menu::flags::{CardAnswer, CardCall, FlagMenu, HasFlagMenu, Subject};
 use crate::host::{Attach, Request, Told};
 use crate::media::Media;
 use crate::page::{self, Page, Tickets};
@@ -54,6 +56,8 @@ pub enum Call {
         search: SearchArguments,
         ticket: u64,
     },
+    /// Of a card's menu.
+    Card(CardCall),
 }
 
 #[derive(Debug)]
@@ -61,6 +65,7 @@ pub enum Answer {
     Libraries(Option<Vec<String>>),
     Titles(Read),
     People(Vec<FoundPerson>),
+    Card(CardAnswer),
 }
 
 impl page::Call for Call {
@@ -71,20 +76,33 @@ impl page::Call for Call {
             Self::Libraries => "search libraries",
             Self::Titles { .. } => "search titles",
             Self::People { .. } => "search people",
+            Self::Card(call) => call.name(),
         }
     }
 
-    fn make(&self, api: Api, _: &Memory) -> Result<Answer, ApiError> {
+    fn make(&self, api: Api, memory: &Memory) -> Result<Answer, ApiError> {
         match self {
             Self::Libraries => grid_calls::library_types(api).map(Answer::Libraries),
             Self::Titles { cards, ask } => grid_calls::read(api, cards, ask).map(Answer::Titles),
             Self::People { search, .. } => grid_calls::search(api, search).map(Answer::People),
+            Self::Card(call) => call.make(api, memory).map(Answer::Card),
         }
+    }
+
+    fn begin_write(&self, titles: &TitleMemory) -> Option<Write> {
+        match self {
+            Self::Card(call) => call.begin_write(titles),
+            _ => None,
+        }
+    }
+
+    fn outlives_the_visit(&self) -> bool {
+        matches!(self, Self::Card(call) if call.is_change())
     }
 
     fn group(&self) -> Option<u8> {
         match self {
-            Self::Libraries => None,
+            Self::Libraries | Self::Card(_) => None,
             Self::Titles { .. } | Self::People { .. } => Some(SEARCH),
         }
     }
@@ -135,6 +153,8 @@ pub struct SearchPage {
     pause: Option<u64>,
 
     grid: CardGrid,
+    /// The menu of a card, and what was changed in it.
+    card_menu: FlagMenu,
     /// The last card on screen, as the drawn page said it last.
     last_visible: Option<usize>,
     opened: Option<Opened>,
@@ -165,6 +185,7 @@ impl Default for SearchPage {
             tickets: Tickets::default(),
             pause: None,
             grid: CardGrid::default(),
+            card_menu: FlagMenu::default(),
             last_visible: None,
             opened: None,
             fields: TextFields::default(),
@@ -188,6 +209,7 @@ impl SearchPage {
         self.ask(Request::Page {
             title: TITLE.to_owned(),
         });
+        self.draw(Draw::TimeCards);
         self.define_field();
         let text = self.text.clone();
         self.fields.put(FIELD, &text, &mut self.steps);
@@ -243,6 +265,7 @@ impl SearchPage {
         self.awaited_people = None;
         self.pause = None;
         self.last_visible = None;
+        self.card_menu.leave();
         self.grid.leave();
         self.fields.leave();
         self.has_host_focus = false;
@@ -546,6 +569,7 @@ impl SearchPage {
             // The cards on screen are of the search before, whose next pages are gone.
             Event::RetryMore if !self.titles.is_loaded() => self.search(),
             Event::RetryMore => self.read_more(true),
+            Event::Press(press) => self.card_pressed(press),
             // Of other pages. The next page comes by `read_on`: the drawn page's own rule would ask for it at once, while
             // focus is still in the field.
             Event::NearEnd { .. }
@@ -570,33 +594,27 @@ impl SearchPage {
     // ---- What the host tells
 
     fn on_told(&mut self, told: Told) {
-        let changed = match told {
+        if self.told_of_menu(&told) {
+            return;
+        }
+        match told {
             Told::FieldText { text } => {
                 let typed = self.fields.take_from_reader(text, &mut self.steps);
-                return typed.into_iter().for_each(|typed| self.on_field(typed));
+                typed.into_iter().for_each(|typed| self.on_field(typed));
             }
             // PM-Search-1.
             Told::Entered => {
                 self.go_to(At::Field);
-                return self.ask(Request::FocusPage);
+                self.ask(Request::FocusPage);
             }
-            Told::RestoreFocus => return self.ask(Request::FocusPage),
-            Told::Look(look) => {
-                self.grid.look = *look;
-                return;
-            }
-            Told::Flags(flags) => {
-                let id = flags.content_id.clone();
-                self.titles.flag(flags);
-                id
-            }
-            Told::Restore(restore) => {
-                self.titles.restore(&restore);
-                restore.content_id
-            }
-            _ => return,
-        };
-        let card = self.grid.draw_again(&self.titles, &changed);
+            Told::RestoreFocus => self.ask(Request::FocusPage),
+            Told::Look(look) => self.grid.look = *look,
+            _ => {}
+        }
+    }
+
+    fn draw_card_again(&mut self, id: &str) {
+        let card = self.grid.draw_again(&self.titles, id);
         self.steps.extend(card.map(Step::Draw));
     }
 
@@ -609,6 +627,9 @@ impl SearchPage {
 
     fn on_host_focus(&mut self, has_focus: bool) {
         self.has_host_focus = has_focus;
+        if !has_focus {
+            self.card_menu.lose_focus();
+        }
         if !self.is_open {
             return;
         }
@@ -618,6 +639,15 @@ impl SearchPage {
         }
         self.show_focus();
         self.read_on();
+    }
+
+    /// PM-Grid-4: the title of a card that keeps focus for a moment.
+    fn read_ahead(&mut self, ticket: u64) {
+        if let Some(card) = self.grid.rested(&self.titles, ticket) {
+            let (id, _) = opens(card);
+            let title = TitleArguments::for_page(id.to_owned(), None);
+            self.steps.push(Step::ReadAhead(title));
+        }
     }
 
     // ---- Small helpers
@@ -642,6 +672,46 @@ impl SearchPage {
     }
 }
 
+impl HasFlagMenu for SearchPage {
+    fn flag_menu(&mut self) -> &mut FlagMenu {
+        &mut self.card_menu
+    }
+
+    fn menu_subject(&self) -> Option<Subject> {
+        self.grid.menu_subject(&self.titles)
+    }
+
+    fn press_card() -> Draw {
+        Draw::PressCard
+    }
+
+    fn card_call(call: CardCall) -> Call {
+        Call::Card(call)
+    }
+
+    fn card_answer(answer: Answer) -> Option<CardAnswer> {
+        match answer {
+            Answer::Card(answer) => Some(answer),
+            _ => None,
+        }
+    }
+
+    fn set_flags(&mut self, flags: Flags) {
+        let id = flags.content_id.clone();
+        self.titles.flag(flags);
+        self.draw_card_again(&id);
+    }
+
+    fn restore_flags(&mut self, restore: Restore) {
+        self.titles.restore(&restore);
+        self.draw_card_again(&restore.content_id);
+    }
+
+    fn push(&mut self, step: Step) {
+        self.steps.push(step);
+    }
+}
+
 impl Page for SearchPage {
     type Drawn = grid_content::Event;
     type Draw = Draw;
@@ -652,6 +722,11 @@ impl Page for SearchPage {
             Event::Open { attach, scale } => self.open(*attach, scale),
             Event::Close => self.close(),
             Event::HostFocus(has_focus) => self.on_host_focus(has_focus),
+            // A change that the viewer made before leaving goes on.
+            Event::Answered {
+                call: Call::Card(call),
+                answer,
+            } => self.card_answered(call, answer),
             _ if !self.is_open => {}
             Event::Drawn { event, place } => self.on_drawn(event, place),
             Event::Answered { call, answer } => self.on_answer(call, answer),
@@ -663,12 +738,9 @@ impl Page for SearchPage {
                     self.search();
                 }
             }
-            Event::TimeUp { ticket, .. } => {
-                // PM-Grid-4
-                if let Some(card) = self.grid.rested(&self.titles, ticket) {
-                    let (id, _) = opens(card);
-                    let title = TitleArguments::for_page(id.to_owned(), None);
-                    self.steps.push(Step::ReadAhead(title));
+            Event::TimeUp { timer, ticket } => {
+                if !self.hold_is_over(timer, ticket) {
+                    self.read_ahead(ticket);
                 }
             }
             Event::Told(told) => self.on_told(told),
@@ -706,10 +778,6 @@ impl Page for SearchPage {
         }
         self.go_to(At::Field);
         Some(std::mem::take(&mut self.steps))
-    }
-
-    fn menu_card(&self) -> Option<&Card> {
-        self.grid.menu_card(&self.titles)
     }
 
     fn describe(&self) -> String {

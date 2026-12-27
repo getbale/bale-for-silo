@@ -443,6 +443,14 @@ pub extern "C" fn bale_ui_key(handle: u64, key: i32, is_down: i32, is_repeat: i3
             });
         }
     }
+    let press = Press {
+        key,
+        is_down: is_down != 0,
+        is_repeat: is_repeat != 0,
+    };
+    if app_abi::key_of_page(press) {
+        return Reply::Handled as i32;
+    }
     if is_down != 0
         && let Some(reply) = app_abi::key_beside(handle, key, is_repeat != 0)
     {
@@ -486,12 +494,7 @@ fn drawn_page_key(handle: u64, key: i32, is_down: bool, is_repeat: bool) -> i32 
                 None => return E_UNEXPECTED,
             }
         }
-        if open.kind == Kind::Landing
-            && landing::with(
-                "card key",
-                |view| Ok(view.card_key(key, is_down, is_repeat)),
-            ) == Some(true)
-        {
+        if card_key(open.kind, key, is_down, is_repeat) {
             return Reply::Handled as i32;
         }
         let Some(action) = Action::from_key(key) else {
@@ -619,6 +622,19 @@ fn drawn_page_key(handle: u64, key: i32, is_down: bool, is_repeat: bool) -> i32 
         }
         result as i32
     })
+}
+
+/// Select and Menu on a card of a page that times them. False: the drawn page gets the key as ever.
+fn card_key(kind: Kind, key: i32, is_down: bool, is_repeat: bool) -> bool {
+    const WHAT: &str = "card key";
+    let is_taken = match kind {
+        Kind::Landing => landing::with(WHAT, |view| Ok(view.card_key(key, is_down, is_repeat))),
+        Kind::Grid => grid::with(WHAT, |view| Ok(view.card_key(key, is_down, is_repeat))),
+        Kind::Detail => detail::with(WHAT, |view| Ok(view.card_key(key, is_down, is_repeat))),
+        Kind::Calendar => calendar::with(WHAT, |view| Ok(view.card_key(key, is_down, is_repeat))),
+        _ => None,
+    };
+    is_taken == Some(true)
 }
 
 /// The reply to a grid's move: it leaves up or back, or keeps the key.
@@ -792,49 +808,6 @@ pub extern "C" fn bale_ui_artwork_pending(handle: u64) -> i32 {
             log::write(&format!("{:?} restore artwork ready", open.kind));
             OK
         }
-    })
-}
-
-/// The focused card's art at rest in epx from the page's top left, written to `rect` as left, top, width, height
-/// (the host anchors its card menu there); S_FALSE and nothing written when no card has focus.
-///
-/// # Safety
-/// `rect` points to four writable floats.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_ui_landing_focused_art(handle: u64, rect: *mut f32) -> i32 {
-    if rect.is_null() {
-        return E_POINTER;
-    }
-    page(handle, "focused art", |open| {
-        let mut found = None;
-        let result = match open.kind {
-            Kind::Landing => landing::with("focused art", |view| {
-                found = view.focused_art();
-                Ok(())
-            }),
-            Kind::Grid => grid::with("focused art", |view| {
-                found = view.focused_art();
-                Ok(())
-            }),
-            Kind::Detail => detail::with("focused art", |view| {
-                found = view.focused_art();
-                Ok(())
-            }),
-            Kind::Calendar => calendar::with("focused art", |view| {
-                found = view.focused_art();
-                Ok(())
-            }),
-            _ => return S_FALSE,
-        };
-        if result.is_none() {
-            return E_UNEXPECTED;
-        }
-        let Some(art) = found else {
-            return S_FALSE;
-        };
-        // SAFETY: the caller gives four writable floats.
-        unsafe { std::ptr::copy_nonoverlapping(art.as_ptr(), rect, 4) };
-        OK
     })
 }
 
