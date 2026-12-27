@@ -72,6 +72,22 @@ So roughly 45,000 lines have to be rewritten, and part of the debug tools.
 Steps 2, 3 and 4 can be shared between coders once step 1 has set the pattern. Step 7 can start before 3 to 6 are finished; only 9
 needs everything.
 
+### Step 7 in parts
+
+The player page is about 9,000 lines of C# in 34 files, held together by one lock (`_lifecycle`): a start, a seek, a change of track or
+quality, a recovery and leaving all take it, and some of them keep it across the network. Rust and C# must never share that lock, so it
+moves last, in one step, and everything it talks to moves before it. Each part ships on its own.
+
+| Part | What | Why there |
+|---|---|---|
+| 7a | The session with the server: start, head start, new plans, progress, stop, the journal, lost and ended sessions | no screen, no film, tested on Linux; the journal must change hands in one step, with the same file |
+| 7b | Subtitles, closed captions, picture subtitles | the most independent group; its drawing is Rust already |
+| 7c | What the viewer sees and presses: controls, options, pills, Up Next, notices, start screen | 78 names are shared inside this group, so it moves as a whole; a key needs its answer at once, so it is a direct call |
+| 7d | Opening and closing the film: FFmpegInteropX, the engine, the swap chain, media controls, memory | opening and closing belong together (nine steps in a fixed order, partly off the UI thread); the test app of step 0 has the frame. HDMI's HDR switch stays C# as long as it can, since our TV can't prove it |
+| 7e | The flows that take the lock, as one state in `bale-app`, tested with a film and a server that are pretended | then nothing of the player is left in C# but its place in the page |
+
+Decided before 7e: whether `MediaPlayer` stays as the way out when the engine refuses a film.
+
 ## The proof (step 0)
 
 The same clips from the same computer, on the same Xbox, in the test app without XAML and in Bale 0.2.9032.388. Nothing was
