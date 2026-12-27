@@ -118,7 +118,7 @@ internal sealed partial class DebugServer
         "rust-pages: forced failure " + (Bale.Xbox.Controls.RustPageFailure.FailOpens ? "on" : "off") + "\n"
         + (RustUi.LastOpenFailure is { } why ? "last open failure: " + why + "\n" : string.Empty);
 
-    private const string RustShellUsage = "usage: GET /rust-shell or POST /rust-shell?fail={on|off}\n";
+    private const string RustShellUsage = "usage: GET /rust-shell or POST /rust-shell?fail={on|off} or ?offline={on|off}\n";
 
     private const string RustHomeSectionsUsage = "usage: GET /rust-home-sections\n";
 

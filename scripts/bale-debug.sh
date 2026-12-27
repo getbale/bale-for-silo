@@ -84,7 +84,7 @@
 #   scripts/bale-debug.sh rust-search [stats]  the top bar's Search (a page of native/bale-app, its field without a XAML text box; no switch): the open page's JSON, app memory, handles
 #   scripts/bale-debug.sh rust-calendar [stats]  the Calendar drawn by native/bale-ui (no switch; month picker drawn over the shell, filter menu is the shared menu): the open page's JSON, app memory, handles
 #   scripts/bale-debug.sh rust-pages [stats|fail-on|fail-off]  fail-on: every Search, person, grid, landing, Who's watching, Choose a picture, New/Edit profile, sign-in, Settings, Accounts, Change account, Customize Home, Requests, Request detail, Calendar and Detail open fails, so the page shows "This page couldn't open" with Retry (ST-6) until fail-off
-#   scripts/bale-debug.sh rust-shell [stats|fail-on|fail-off]  the shell's top bar and its menus drawn by native/bale-ui (the only bar): the bar's size, tabs, menus, keys and drawing; fail-on/off force the bar-down path
+#   scripts/bale-debug.sh rust-shell [stats|fail-on|fail-off|offline-on|offline-off]  the shell's top bar and its menus drawn by native/bale-ui (the only bar): the bar's size, tabs, menus, keys and drawing; fail-on/off force the bar-down path; offline-on/off show the offline pill
 #   scripts/bale-debug.sh rust-dialogs [stats|fail-on|fail-off]  every dialog (confirmations, Leave Bale?, readers, link dialog, PIN pad) is the layer's over every page (native/bale-app/src/overlays); stats (default): forced failure, last open failure and the open dialog's JSON; fail-on: every dialog open fails and takes its safe answer with the "This couldn't open" toast (ST-6a) until fail-off
 #   scripts/bale-debug.sh rust-home-sections [stats]  Customize Home drawn by native/bale-ui (no switch; panels and the reset prompt over it): the open page's JSON, app memory, handles
 #   scripts/bale-debug.sh toast {requests|exit|version|buffering|card|card-status|sample}  show a toast as its caller does (requests on Requests, version/buffering in the player, the rest anywhere; sample: two lines; card-status: the card menu's failed-action line, not a toast); rust-ui stats prints its state
@@ -909,13 +909,13 @@ case "${1:-}" in
     fi
     ;;
   rust-shell)
-    if [[ "$#" -gt 2 || ( "$#" -eq 2 && ! "$2" =~ ^(stats|fail-on|fail-off)$ ) ]]; then
-      echo 'usage: scripts/bale-debug.sh rust-shell [stats|fail-on|fail-off]' >&2
+    if [[ "$#" -gt 2 || ( "$#" -eq 2 && ! "$2" =~ ^(stats|fail-on|fail-off|offline-on|offline-off)$ ) ]]; then
+      echo 'usage: scripts/bale-debug.sh rust-shell [stats|fail-on|fail-off|offline-on|offline-off]' >&2
       exit 2
     fi
     case "${2-stats}" in
       stats) curl --fail-with-body -sS --max-time 5 "$BASE/rust-shell" ;;
-      *) curl --fail-with-body -sS --max-time 5 -X POST "$BASE/rust-shell?fail=${2#fail-}" ;;
+      *) curl --fail-with-body -sS --max-time 5 -X POST "$BASE/rust-shell?${2%-*}=${2##*-}" ;;
     esac
     ;;
   rust-pages)

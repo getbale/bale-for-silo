@@ -134,6 +134,8 @@ namespace Bale.Xbox.Services;
 ///   GET  /rust-shell         whether the Rust top bar is open (or down after a failed open), its tabs, menus, keys and drawing
 ///   POST /rust-shell?fail=on|off  on: the open Rust bar closes as failed and every open fails until off (the failure path:
 ///                            no bar, Back still navigates); off: the bar opens again at once; not kept across starts
+///   POST /rust-shell?offline=on|off  the bar shows "Offline" as if the server had stopped answering, or takes it away; the next
+///                            real change of the connection overrides it
 ///   GET  /rust-pages         whether Rust page opens are forced to fail, and the last open failure
 ///   POST /rust-pages?fail=on|off  on: every Rust page open (Search, person, grid, landing, profiles, sign-in, Settings, Accounts, Change account, Customize Home, Requests, Request detail, Calendar, Detail) fails (ST-6 error state with Retry)
 ///                            until off; takes effect on the next open or Retry; not kept across starts
@@ -630,11 +632,13 @@ internal sealed partial class DebugServer
                 return ("200 OK", await OnUiAsync(ShellPage.DebugStats));
 
             case ("POST", "/rust-shell"):
-                if (query.Count != 1 || query.GetValueOrDefault("fail") is not ("on" or "off"))
+                var fault = query.Count == 1 ? query.Keys.First() : null;
+                if (fault is not ("fail" or "offline") || query[fault] is not ("on" or "off"))
                     return ("400 Bad Request", RustShellUsage);
                 return ("200 OK", await OnUiAsync(() =>
                 {
-                    ShellPage.DebugFail(query["fail"] == "on");
+                    if (fault == "fail") ShellPage.DebugFail(query[fault] == "on");
+                    else ShellPage.DebugOffline(query[fault] == "on");
                     return ShellPage.DebugStats();
                 }));
 

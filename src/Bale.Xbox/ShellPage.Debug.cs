@@ -51,6 +51,10 @@ public sealed partial class ShellPage
         if (!isOn) Current?._shell?.Tell("page_shown");
     }
 
+    /// <summary>POST /rust-shell?offline=on|off: the bar's offline pill, without a server that stops answering.</summary>
+    internal static void DebugOffline(bool isOffline) =>
+        Current?._shell?.Tell("reachability", json => json.WriteBoolean("is_offline", isOffline));
+
     /// <summary>POST /show/requests-sample: the Requests page with built-in rows, whatever the server's capability.</summary>
     internal bool OpenRequestsSample()
     {
