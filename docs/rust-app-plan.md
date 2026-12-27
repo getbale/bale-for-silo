@@ -1,6 +1,6 @@
 # Plan: the rest of Bale in Rust, without .NET and XAML
 
-Status: approved by the owner on 2026-12-26. Steps 0 to 3 and the player's first part (7a) are done; 4 and 5 are under way. When a step
+Status: approved by the owner on 2026-12-26. Steps 0 to 5 and the player's first part (7a) are done; 7b is under way. When a step
 is done, its row gets the date and the readings. docs/rust-port.md holds what is ported already and the rules every port follows;
 they apply here too.
 
@@ -62,8 +62,8 @@ So roughly 45,000 lines have to be rewritten, and part of the debug tools.
 | 1 (done 2026-12-26) | One library, the `bale-app` crate, and the first pages on it: History, Watchlist, Favorites, Collections, Explore all, Library | readings below no worse |
 | 2 (done 2026-12-27) | The other browsing pages: Home, Recommended, For You, person pages, Search, Calendar, Requests, title pages | as above, plus the tour |
 | 3 (done 2026-12-27) | Settings, Customize Home, profiles, accounts, sign-in; the last six XAML text fields | typing also tested with the on-screen keyboard. Still open: listening to Narrator, and the languages under Risks |
-| 4 | Dialogs, card menus, PIN pad, toasts | |
-| 5 | Accounts and settings storage, server search, start-up | an update over the old version keeps every sign-in and setting |
+| 4 (done 2026-12-27) | Dialogs, card menus, PIN pad, toasts | readings below no worse; each kind opened, used and left on the Xbox |
+| 5 (done 2026-12-27) | Accounts and settings storage, server search, start-up | an update over the old version keeps every sign-in and setting |
 | 6 | The shell: top bar, navigation, Back, suspend and resume | XAML holds one page and the player |
 | 7 | The player, in three parts: the session with the server (start, progress, quality, next episode); opening and showing the film; controls, options, subtitles, statistics | the same films as in step 0, each kind of route, HDR as far as our TV shows it |
 | 8 | The debug server, with the same commands, so the scripts keep working | |
@@ -116,15 +116,15 @@ dropped and nothing stalled in either.
 The same readings (a script on the development computer) before step 1 and after every step, on the same Xbox. A step that is
 clearly worse than the one before is fixed before the next begins.
 
-| Reading | Before (0.2.9032.388) | One library (0.2.9032.391) | Step 1 (0.2.9032.393) | Step 2 (0.2.9032.403) | Step 3 (0.2.9032.407) |
-|---|---|---|---|---|---|
-| App memory on Home after a fresh start | 158 MiB after 8 seconds; 211 in an earlier reading, of it .NET's own heap 5, Rust 8; most of the rest is XAML and the system | 147 and 177 MiB after 8 seconds in two starts | 147 to 178 MiB in three readings after two starts | 147 and 149 MiB in two starts | 147 to 178 MiB in five starts; 145 once .NET has collected for the first time |
-| App memory after a fixed tour (Home, six titles, a film, back) | 187 MiB; 192 before it, 610 in the film | 180 MiB; 178 before it, 634 in the film | 186 MiB; 181 before it, 621 in the film | 198 MiB; 166 before it, 625 in the film (see below) | 197 MiB; 160 before it, 634 in the film |
-| Opening Home until its first and its last picture | 0.61 s and 0.81 s (27 pictures) | 0.52 and 0.74 s; 0.77 and 0.98 s in another start | 0.82 and 1.03 s, of it 0.74 s the server's answer on a slow line; the page itself needs 0.08 s for the first and 0.29 s for the last picture | 0.57 and 0.77 s, of it 0.48 s the server's answer; the page itself 0.08 and 0.28 s | 0.68 to 0.73 and 0.88 to 0.94 s, of it 0.60 to 0.65 s the server's answer (see below); the page itself 0.08 to 0.10 and 0.28 to 0.29 s |
-| UI thread's time per key while Right is held on Home | half of the keys under 0.94 ms, at most 6.96 ms | half under 1.02 ms, at most 6.80 ms | half under 1.04 ms, at most 7.09 ms | half under 0.98 ms, at most 6.78 ms | half under 1.05 ms, at most 6.83 ms |
-| Pressing Play until the picture moves; missed frames in four films | 1.15 to 1.24 s; none | none missed (nothing of the player changed) | none missed | none missed, no stalls | none missed, no stalls |
-| Package | 48.8 MiB, of it 11 for the C# program | 48.5 MiB | 48.6 MiB | 47.9 MiB | 47.5 MiB |
-| Building a package | about 10 minutes | about 8 minutes | 6 to 8 minutes | 8 minutes | 10 minutes beside other work |
+| Reading | Before (0.2.9032.388) | One library (0.2.9032.391) | Step 1 (0.2.9032.393) | Step 2 (0.2.9032.403) | Step 3 (0.2.9032.407) | Steps 4 and 5 (0.2.9032.413) |
+|---|---|---|---|---|---|---|
+| App memory on Home after a fresh start | 158 MiB after 8 seconds; 211 in an earlier reading, of it .NET's own heap 5, Rust 8; most of the rest is XAML and the system | 147 and 177 MiB after 8 seconds in two starts | 147 to 178 MiB in three readings after two starts | 147 and 149 MiB in two starts | 147 to 178 MiB in five starts; 145 once .NET has collected for the first time | 167 MiB; 139 and 140 in two starts of step 5 alone |
+| App memory after a fixed tour (Home, six titles, a film, back) | 187 MiB; 192 before it, 610 in the film | 180 MiB; 178 before it, 634 in the film | 186 MiB; 181 before it, 621 in the film | 198 MiB; 166 before it, 625 in the film (see below) | 197 MiB; 160 before it, 634 in the film | 191 MiB; 162 before it, 605 in the film |
+| Opening Home until its first and its last picture | 0.61 s and 0.81 s (27 pictures) | 0.52 and 0.74 s; 0.77 and 0.98 s in another start | 0.82 and 1.03 s, of it 0.74 s the server's answer on a slow line; the page itself needs 0.08 s for the first and 0.29 s for the last picture | 0.57 and 0.77 s, of it 0.48 s the server's answer; the page itself 0.08 and 0.28 s | 0.68 to 0.73 and 0.88 to 0.94 s, of it 0.60 to 0.65 s the server's answer (see below); the page itself 0.08 to 0.10 and 0.28 to 0.29 s | 0.55 and 0.75 s, of it 0.44 s the server's answer; the page itself 0.11 and 0.31 s |
+| UI thread's time per key while Right is held on Home | half of the keys under 0.94 ms, at most 6.96 ms | half under 1.02 ms, at most 6.80 ms | half under 1.04 ms, at most 7.09 ms | half under 0.98 ms, at most 6.78 ms | half under 1.05 ms, at most 6.83 ms | half under 1.07 ms, at most 6.44 ms |
+| Pressing Play until the picture moves; missed frames in four films | 1.15 to 1.24 s; none | none missed (nothing of the player changed) | none missed | none missed, no stalls | none missed, no stalls | none missed, no stalls |
+| Package | 48.8 MiB, of it 11 for the C# program | 48.5 MiB | 48.6 MiB | 47.9 MiB | 47.5 MiB | 47.5 MiB |
+| Building a package | about 10 minutes | about 8 minutes | 6 to 8 minutes | 8 minutes | 10 minutes beside other work | 5 to 8 minutes |
 
 Opening and leaving the grid pages 26 times left the memory where it was (168 MiB before, 147 after). The app has
 1,500 lines of C# less; what stays is one host of 310 lines for all grid pages, and 220 lines that the next pages share.
@@ -151,6 +151,13 @@ picture, half the keys under 1.02 ms and at most 6.56, no missed frame and no st
 films and ended where it began (213 MiB before, 634 in the film, 211 after). On the Xbox: resuming, leaving, Bale ended by force in the
 middle of a film (the next start closes the session on the server with the right place), seeks and changes of audio and subtitles in
 direct files, remuxes and HLS, quality lowered after a stall and restored, three episodes in a row, outages of 30 seconds.
+
+Steps 4 and 5 were tested on the Xbox as an update over part 7a's build and over each other. Every stored setting, saved server and
+sign-in was still there, with the same names, types and lengths, and no account had to sign in again. On a public test server:
+changing to its account, signing out of it (only its own entries went), adding the server again by typing its address, a refused and
+an accepted password. The server search finds a server in the network and drops it once it is silent. Not tested: the notice for a
+lost network, because the Xbox can only be reached over that network, and coming back from the background, because the Xbox ends Bale
+when it leaves for Dev Home (step 6). About 4,400 lines of C# are gone with the two steps.
 
 What to expect: less memory in the menus, no more pauses from .NET's memory collection, a quicker start, a smaller package, much quicker
 builds, and one language. The test app used 68 to 80 MiB where Bale's Home used 211 to 235 (2026-12-11), but it had no server, no
