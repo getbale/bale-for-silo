@@ -152,13 +152,6 @@ fn run(
             plain(&memory.settings.change(api, viewer, &change)?)
         }
         "settings.card_overlays" => plain(&settings_calls::card_overlays(api, &arguments(start)?)?),
-        "home_rows.load" => plain(&settings_calls::home_rows::load(api)?),
-        "home_rows.save" => {
-            let save: settings_calls::home_rows::SaveArguments = arguments(start)?;
-            plain(&settings_calls::home_rows::save(api, &save.overrides)?)
-        }
-        "home_rows.reset" => plain(&settings_calls::home_rows::reset(api)?),
-        "home_rows.choices" => plain(&settings_calls::choices(api)?),
         "landing.home" => landing(landing_calls::home(
             api,
             &memory.settings_contract,

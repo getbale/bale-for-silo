@@ -1,11 +1,10 @@
-//! The profile's own Home layout on the server (silo-apple APIv2Client+ProfileSections.swift; in C#
-//! `HomeSectionsFeed`). home_layout.rs has what it is.
+//! The profile's own Home layout on the server (silo-apple APIv2Client+ProfileSections.swift). home_layout.rs has
+//! what it is.
 
 use std::borrow::Cow;
 use std::collections::{BTreeMap, HashSet};
 use std::panic::resume_unwind;
 
-use serde::Deserialize;
 use serde_json::value::RawValue;
 
 use super::Fields;
@@ -18,11 +17,6 @@ use crate::home_layout::{HomeLayout, ITEM_LIMIT, Override, Row};
 const ROWS: &str = "/api/v2/profile/sections/settings?scope=home";
 /// What the profile changed.
 const OVERRIDES: &str = "/api/v2/profile/sections?scope=home";
-
-#[derive(Deserialize)]
-pub struct SaveArguments {
-    pub overrides: Vec<Override>,
-}
 
 pub fn load(api: Api) -> Result<HomeLayout, ApiError> {
     let (rows, saved) = std::thread::scope(|scope| {

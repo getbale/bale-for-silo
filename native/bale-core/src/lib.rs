@@ -72,7 +72,6 @@ pub mod hls;
 pub mod home_events;
 pub mod home_follow;
 pub mod home_layout;
-pub mod home_sections;
 pub mod http;
 mod http_connect;
 pub mod http_redirect;

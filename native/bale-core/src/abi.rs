@@ -96,8 +96,8 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
     use crate::models::{Checked, DisplayMode, HdrCapabilities, PlaybackPlan};
     use crate::{
         buffering, card_overlay, connection_settings, display, dolby_vision7, evidence,
-        film_reader, hardware, home_sections, language, reanchor, route, saved_servers,
-        software_decode, subtitles, tone_map, track_preferences,
+        film_reader, hardware, language, reanchor, route, saved_servers, software_decode,
+        subtitles, tone_map, track_preferences,
     };
     use serde::Deserialize;
 
@@ -528,39 +528,6 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
         "card_overlay.values_from_catalog" => {
             with_json(name, input, |arg: card_overlay::CatalogValuesArgs| {
                 card_overlay::values_from_catalog(&arg)
-            })
-        }
-        "home_sections.canonical_config" => with_json(name, input, |json: Option<String>| {
-            home_sections::canonical_config(json.as_deref())
-        }),
-        "home_sections.curated_recipes" => with_json(name, input, |_: serde::de::IgnoredAny| {
-            crate::settings_calls::curated_recipes()
-        }),
-        "home_sections.config_string" => {
-            with_json(name, input, |a: home_sections::ConfigStringArgs| {
-                home_sections::config_string(&a)
-            })
-        }
-        "home_sections.single_config" => {
-            with_json(name, input, |a: home_sections::SingleConfigArgs| {
-                home_sections::single_config(&a)
-            })
-        }
-        "home_sections.row_facts" => with_json(name, input, |a: Vec<home_sections::FactsArgs>| {
-            home_sections::row_facts(&a)
-        }),
-        "home_sections.next_append_position" => with_json(name, input, |a: Vec<i64>| {
-            home_sections::next_append_position(a.into_iter())
-        }),
-        "home_sections.edit" => with_json(name, input, |a: home_sections::editor::EditArgs| {
-            home_sections::editor::edit(&a)
-        }),
-        "home_sections.add" => with_json(name, input, |a: home_sections::editor::AddArgs| {
-            home_sections::editor::add(&a)
-        }),
-        "home_sections.overrides" => {
-            with_json(name, input, |a: home_sections::overrides::OverridesArgs| {
-                home_sections::overrides::overrides(&a)
             })
         }
         "subtitle_appearance.sanitized" => {

@@ -1,5 +1,5 @@
-//! What Settings reads and changes, as calls of `abi_api.rs` (in C#: `PlaybackSettingsFeed`, `SubtitleSettingsFeed`,
-//! `HomeSectionsFeed`), and the badges on cards.
+//! What Settings reads and changes, as calls of `abi_api.rs` (in C#: `PlaybackSettingsFeed`, `SubtitleSettingsFeed`),
+//! what Customize Home does, and the badges on cards.
 
 mod card_overlays;
 mod fields;
@@ -20,9 +20,7 @@ use fields::Fields;
 
 pub use card_overlays::card_overlays;
 pub use playback::{AskMode, PlaybackSettings, playback};
-pub use row_choices::{
-    CollectionChoice, OwnCollection, RecipeChoice, RowChoices, choices, curated_recipes,
-};
+pub use row_choices::{CollectionChoice, OwnCollection, RecipeChoice, RowChoices, choices};
 pub use subtitles::{SubtitleMode, SubtitleSettings, subtitles};
 pub use writes::{Scope, clear, write};
 

@@ -47,7 +47,6 @@ public sealed partial class SiloClient : IDisposable
         Grids = new GridFeed(_native);
         Calendar = new CalendarFeed(_native, Settings);
         LibraryBrowse = new LibraryBrowseFeed(_native);
-        HomeSections = new Settings.HomeSections.HomeSectionsFeed(_native);
         Detail = new DetailFeed(_native, detailBackdropWidth);
         Requests = new Requests.RequestsFeed(_native);
         SubtitleSettings = new Settings.SubtitleSettingsFeed(_native, () => ProfileId is { Length: > 0 } profile ? Server.AbsoluteUri + "\n" + profile : null);
@@ -75,9 +74,6 @@ public sealed partial class SiloClient : IDisposable
     public GridFeed Grids { get; }
 
     public LibraryBrowseFeed LibraryBrowse { get; }
-
-    /// <summary>Settings › Appearance › Home sections: the profile's Home layout, saved on the server.</summary>
-    public Settings.HomeSections.HomeSectionsFeed HomeSections { get; }
 
     public CalendarFeed Calendar { get; }
 

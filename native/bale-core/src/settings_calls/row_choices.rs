@@ -1,10 +1,9 @@
 //! What Customize Home's Add row offers (TVHomeCustomizeOverlay's sources): the server's recipes, the profile's own
 //! collections and those of the libraries.
 
+use std::cmp::Ordering;
 use std::collections::HashSet;
 use std::panic::resume_unwind;
-
-use serde::Serialize;
 
 use super::Fields;
 use super::home_rows::stored_config;
@@ -16,15 +15,12 @@ use crate::home_layout::in_words;
 use crate::name_order::{Case, compare_names};
 use crate::page_calls::{at_once, unless_ended};
 
-/// `AddRowCatalog`, but for what depends on the viewer's language ([`RowChoices::sorted`] for the names).
-#[derive(Debug, Default, Serialize)]
+/// Every list in the order it is shown in.
+#[derive(Debug, Default)]
 pub struct RowChoices {
-    /// Under the official headings, in their order.
+    /// Under the official headings, in their order, and then under those of the server's own, by name.
     pub recipes: Vec<RecipeChoice>,
-    /// Under headings of the server's own, which come after them by name.
-    pub other_recipes: Vec<RecipeChoice>,
     pub own: Vec<OwnCollection>,
-    /// Not in the order they are shown in: that is by title.
     pub server: Vec<CollectionChoice>,
 }
 
@@ -36,22 +32,10 @@ impl RowChoices {
             ..Self::default()
         }
     }
-
-    /// In the order they are shown in, with all recipes in the first list.
-    pub fn sorted(mut self) -> Self {
-        self.other_recipes.sort_by(|a, b| {
-            // Two headings are never mixed, however alike the language finds them.
-            compare_names(&a.group, &b.group, Case::Counts).then_with(|| a.group.cmp(&b.group))
-        });
-        self.recipes.append(&mut self.other_recipes);
-        self.server
-            .sort_by(|a, b| compare_names(&a.title, &b.title, Case::Ignored));
-        self
-    }
 }
 
-/// `RecipeChoice`: one preset of a recipe, under its heading.
-#[derive(Debug, Serialize)]
+/// One preset of a recipe, under its heading.
+#[derive(Debug, PartialEq)]
 pub struct RecipeChoice {
     pub group: String,
     pub section_type: String,
@@ -62,7 +46,7 @@ pub struct RecipeChoice {
     pub config: Option<String>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug)]
 pub struct OwnCollection {
     pub id: String,
     pub name: String,
@@ -70,12 +54,13 @@ pub struct OwnCollection {
     pub item_count: i64,
 }
 
-/// `CollectionChoice`, with the library's name as its detail.
-#[derive(Debug, Serialize)]
+/// A collection of a library.
+#[derive(Debug)]
 pub struct CollectionChoice {
     pub collection_id: String,
     pub title: String,
     pub is_user_collection: bool,
+    /// The library's name.
     pub detail: String,
 }
 
@@ -105,25 +90,35 @@ pub fn choices(api: Api) -> Result<RowChoices, ApiError> {
         let own = own.join().unwrap_or_else(|panic| resume_unwind(panic));
         (recipes, own, server)
     });
-    let recipes = unless_ended(recipes)?.filter(|recipes| !recipes.is_empty());
-    let place = |choice: &RecipeChoice| GROUPS.iter().position(|group| *group == choice.group);
-    let (mut recipes, other_recipes): (Vec<_>, Vec<_>) = recipes
-        .unwrap_or_else(curated_recipes)
-        .into_iter()
-        .partition(|choice| place(choice).is_some());
-    recipes.sort_by_key(place);
+    let mut recipes = unless_ended(recipes)?
+        .filter(|recipes| !recipes.is_empty())
+        .unwrap_or_else(curated_recipes);
+    recipes.sort_by(by_heading);
     let own = unless_ended(own)?.unwrap_or_default();
     // A personal collection the household shares is in a library's list too: the profile's own stay out of it.
     let ids = own.iter().map(|collection| (true, collection.id.clone()));
     let mut seen: HashSet<_> = ids.collect();
     let mut server = unless_ended(server)?.unwrap_or_default();
     server.retain(|c| seen.insert((c.is_user_collection, c.collection_id.clone())));
+    server.sort_by(|a, b| compare_names(&a.title, &b.title, Case::Ignored));
     Ok(RowChoices {
         recipes,
-        other_recipes,
         own,
         server,
     })
+}
+
+fn by_heading(a: &RecipeChoice, b: &RecipeChoice) -> Ordering {
+    let place = |choice: &RecipeChoice| GROUPS.iter().position(|group| *group == choice.group);
+    match (place(a), place(b)) {
+        (Some(a), Some(b)) => a.cmp(&b),
+        (Some(_), None) => Ordering::Less,
+        (None, Some(_)) => Ordering::Greater,
+        // Two headings are never mixed, however alike the language finds them.
+        (None, None) => {
+            compare_names(&a.group, &b.group, Case::Counts).then_with(|| a.group.cmp(&b.group))
+        }
+    }
 }
 
 /// TVHomeCustomizeOverlay.recipesGrid: the presets of every recipe a profile may add, each key once.
@@ -182,7 +177,7 @@ fn group_title(category: &str) -> String {
 }
 
 /// APIv2RecipeCatalog.curatedFallback: recipes of every server, offered when its gallery can't be read.
-pub fn curated_recipes() -> Vec<RecipeChoice> {
+fn curated_recipes() -> Vec<RecipeChoice> {
     let recipe = |group: &str, key: &str, title: &str, description: &str| RecipeChoice {
         group: group.to_owned(),
         section_type: key.to_owned(),

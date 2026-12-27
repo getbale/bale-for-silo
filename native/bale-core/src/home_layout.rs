@@ -6,7 +6,7 @@ mod editor;
 mod overrides;
 mod previews;
 
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
 use crate::dotnet::{char_to_upper_invariant, lower};
 
@@ -21,8 +21,8 @@ pub use previews::{HomePreviews, RowPreview};
 pub const ITEM_LIMIT: i64 = 20;
 
 /// A row as the profile sees it (APIv2ProfileSectionSetting), hidden ones included.
-#[derive(Clone, Debug, PartialEq, Serialize)]
-#[cfg_attr(test, derive(Deserialize))]
+#[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(test, derive(serde::Deserialize))]
 pub struct Row {
     /// The server's section, or the profile's own override for a row it added.
     pub id: String,
@@ -42,7 +42,8 @@ pub struct Row {
 
 /// One saved change, in the server's names (APIv2SectionOverride). Not all the server says of it: a write must not send its
 /// timestamps back.
-#[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+#[cfg_attr(test, derive(serde::Deserialize))]
 pub struct Override {
     pub id: String,
     /// Empty for a row that the profile added.
@@ -62,7 +63,7 @@ pub struct Override {
     pub user_config: Option<String>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug)]
 pub struct HomeLayout {
     pub rows: Vec<Row>,
     pub saved: Vec<Override>,

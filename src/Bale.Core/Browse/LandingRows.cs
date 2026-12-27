@@ -17,7 +17,4 @@ public sealed class LandingRows : IDisposable
 
     /// <summary>The facts of one card, or null where there is none.</summary>
     public PageCard? Card(int row, int column) => Page.Card(row, column);
-
-    /// <summary>What the Home rows editor shows of each row.</summary>
-    public LandingRowPreview[] Previews() => Page.Previews();
 }

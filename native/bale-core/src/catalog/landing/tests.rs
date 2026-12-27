@@ -7,6 +7,7 @@ use super::*;
 use crate::catalog::edits::Flags;
 use crate::catalog::rows::{SectionsOptions, from_sections};
 use crate::catalog::wire::{self, SectionCollection};
+use crate::home_layout::RowPreview;
 
 pub fn sections(answer: &str, options: Value) -> Landing {
     let options: SectionsOptions = serde_json::from_value(options).unwrap();
@@ -149,7 +150,7 @@ fn a_place_names_its_card_or_explore_all() {
 // ---- The samples
 
 /// A row's id, whether it ends in Explore all, its count and its cards.
-type Shown = (String, bool, i64, Vec<String>);
+type Shown = (String, bool, u64, Vec<String>);
 
 #[derive(Deserialize)]
 struct Sample {
@@ -189,7 +190,7 @@ fn shown(rows: &[Row]) -> Vec<Shown> {
         (
             row.id.clone(),
             row.offers_explore_all(),
-            Preview::of(row).count,
+            RowPreview::of(row).count,
             cards.collect(),
         )
     });

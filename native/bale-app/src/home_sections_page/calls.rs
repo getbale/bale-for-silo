@@ -59,9 +59,7 @@ impl page::Call for Call {
         match self {
             Self::Previews(home) => previews(api, memory, home),
             Self::Layout => home_layout::load(api).map(Answer::Layout),
-            Self::Choices => {
-                home_layout::choices(api).map(|choices| Answer::Choices(choices.sorted()))
-            }
+            Self::Choices => home_layout::choices(api).map(Answer::Choices),
             Self::Save { overrides, .. } => {
                 home_layout::save(api, overrides).map(|()| Answer::Written)
             }

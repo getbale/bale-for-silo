@@ -57,34 +57,6 @@ struct PictureKeys {
     keys: Vec<String>,
 }
 
-/// What the Home rows editor shows of a row (TvHomeSectionsEditor.kt).
-#[derive(Serialize)]
-struct Preview<'a> {
-    id: &'a str,
-    title: &'a str,
-    /// The section's own count, else that of its cards.
-    count: i64,
-    pictures: Vec<&'a str>,
-}
-
-impl<'a> Preview<'a> {
-    fn of(row: &'a Row) -> Self {
-        let pictures = row.cards.iter().filter_map(|card| {
-            let picture = card.backdrop.as_ref().or(card.image.as_ref())?;
-            Some(picture.url())
-        });
-        Self {
-            id: &row.id,
-            title: &row.title,
-            count: match row.total_count {
-                1.. => row.total_count,
-                _ => row.cards.len() as i64,
-            },
-            pictures: pictures.take(3).collect(),
-        }
-    }
-}
-
 /// An AV1 title as the badges of its best file name it ("4K", "HDR10"; no HDR badge for SDR).
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Av1Title {
@@ -161,9 +133,6 @@ impl Landing {
             "names" => answer(name, input, |from: usize| {
                 let names = self.cards().skip(from).map(|card| card.title.as_str());
                 names.collect::<Vec<_>>()
-            }),
-            "previews" => answer(name, input, |(): ()| {
-                self.rows.iter().map(Preview::of).collect::<Vec<_>>()
             }),
             "pictures" => answer(name, input, |asked: PictureKeys| self.pictures(&asked.keys)),
             "target" => answer(name, input, |at: Position| self.target(at)),

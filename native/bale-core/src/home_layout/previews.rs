@@ -22,7 +22,7 @@ pub struct RowPreview {
 }
 
 impl RowPreview {
-    fn of(row: &Row) -> Self {
+    pub(crate) fn of(row: &Row) -> Self {
         let pictures = row
             .cards
             .iter()
