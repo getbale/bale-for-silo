@@ -389,10 +389,21 @@ internal sealed unsafe partial class RustUi : IDisposable
         var reply = bale_ui_key(_handle, (int)key, down ? 1 : 0, repeat ? 1 : 0);
         // navlog "key": what reached the Rust page and what it did (a release from the page before shows here).
 #if DEBUG_SERVER
-        if (!repeat) DebugNavigationHistory.Shared.Add("key", $"rust {(ReferenceEquals(this, _shell) ? "shell" : "page")} {key} {(down ? "down" : "up")} reply={reply}");
+        if (!repeat) DebugNavigationHistory.Shared.Add("key", DebugKeyLine(key, down, reply));
 #endif
         return reply >= 0 ? (KeyReply)reply : KeyReply.NotHandled;
     }
+
+#if DEBUG_SERVER
+    /// <summary>A press in the bar says where focus is after it: <c>shell Right -> tab2 menu=none reply=Handled</c>.</summary>
+    private string DebugKeyLine(Windows.System.VirtualKey key, bool down, int reply)
+    {
+        if (!ReferenceEquals(this, _shell)) return $"rust page {key} {(down ? "down" : "up")} reply={reply}";
+        if (!down) return $"shell {key} up reply={reply}";
+        var focus = (App is { } app ? DescribeApp(app) : string.Empty).Split('\n')[0].Replace("rust shell ", string.Empty, StringComparison.Ordinal);
+        return $"shell {key} -> {(focus.Length == 0 ? "nothing" : focus)} reply={reply}";
+    }
+#endif
 
     internal void SetFocused(bool focused) => Check("focus", bale_ui_focus(_handle, focused ? 1 : 0));
 
