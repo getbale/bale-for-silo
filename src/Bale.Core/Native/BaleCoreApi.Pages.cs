@@ -2,6 +2,7 @@ using System.Net.Http;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
+using Bale.Core.Connection;
 using Bale.Core.Playback;
 
 namespace Bale.Core.Native;
@@ -44,17 +45,23 @@ internal sealed partial class BaleCoreApi
     private static async Task AnswerLoginAsync(BaleCoreApi? api, nint question, string? rejected) =>
         Answer(question, api is null ? NoLogin("other") : await api.LoginAsync(rejected).ConfigureAwait(false));
 
-    /// <summary>The headers of a page's call, or why there are none, as Rust reads it.</summary>
+    /// <summary>The headers of a page's or a player's call, or why there are none, as Rust reads it.</summary>
     /// <param name="rejected">The bearer the server has just refused; null for a call's first try.</param>
-    internal async Task<byte[]> LoginAsync(string? rejected)
+    /// <param name="viewer">Whose call it is, when it is not the acting profile's.</param>
+    internal async Task<byte[]> LoginAsync(string? rejected, ProfileRequestOption? viewer = null)
     {
         try
         {
-            return NativeHeaderRefresh.Json(await _headers(null, rejected, _lifetime.Token).ConfigureAwait(false));
+            return NativeHeaderRefresh.Json(await _headers(viewer, rejected, _lifetime.Token).ConfigureAwait(false));
         }
         catch (Exception error) when (error is HttpRequestException or TimeoutException)
         {
             return NoLogin("network");
+        }
+        // Somebody else watches now.
+        catch (OperationCanceledException) when (viewer is not null)
+        {
+            return NoLogin("stopped");
         }
         catch (Exception)
         {

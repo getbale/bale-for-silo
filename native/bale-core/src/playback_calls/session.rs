@@ -17,7 +17,7 @@ pub struct Capabilities {
     state: Option<&'static str>,
     protocol_versions: Option<Vec<Option<i64>>>,
     features: Option<Vec<Option<String>>>,
-    installation_id: Option<String>,
+    pub installation_id: Option<String>,
     /// The speed test's address and conditions (`ConnectionSpeedSchedule`).
     bandwidth_probe_url: Option<String>,
     bandwidth_probe_automatic: Option<bool>,
@@ -49,7 +49,7 @@ pub struct StartArguments {
     body: String,
 }
 
-/// Also after a refused login the request is not sent again: C# starts this call without a renewal.
+/// Also after a refused login the request is not sent again: the reporter asks without a renewal.
 pub fn start(api: Api, arguments: &StartArguments) -> Result<Option<PlaybackDecision>, ApiError> {
     let (path, body) = ("/api/v2/playback/start", arguments.body.as_bytes());
     ask(api, &Rules::ONCE, "POST", path, body, &EVERY_FAILURE)
@@ -64,6 +64,10 @@ pub struct SessionArguments {
 }
 
 impl SessionArguments {
+    pub fn new(session: String, body: String) -> Self {
+        SessionArguments { session, body }
+    }
+
     fn path(&self) -> String {
         format!("/api/v2/playback/{}", encoded(&self.session))
     }
@@ -82,17 +86,17 @@ pub fn replan(
 /// The server's word that it took a report.
 #[derive(Serialize)]
 pub struct Receipt {
-    outcome: Option<String>,
-    stop_id: Option<String>,
-    accepted: Option<Accepted>,
+    pub outcome: Option<String>,
+    pub stop_id: Option<String>,
+    pub accepted: Option<Accepted>,
 }
 
 /// The report that counts, which may be a later one than this request's.
 #[derive(Serialize)]
-struct Accepted {
-    sequence: Option<i64>,
-    position: Option<f64>,
-    is_paused: Option<bool>,
+pub struct Accepted {
+    pub sequence: Option<i64>,
+    pub position: Option<f64>,
+    pub is_paused: Option<bool>,
 }
 
 impl From<Document> for Receipt {
@@ -118,7 +122,7 @@ pub fn progress(api: Api, arguments: &SessionArguments) -> Result<Option<Receipt
     Ok(answer.map(Receipt::from))
 }
 
-/// Also after a refused login the request is not sent again: C# starts this call without a renewal.
+/// Also after a refused login the request is not sent again: the reporter asks without a renewal.
 pub fn stop(api: Api, arguments: &SessionArguments) -> Result<Option<Receipt>, ApiError> {
     let problems = [
         400, 401, 403, 404, 406, 408, 409, 413, 415, 422, 429, 500, 503,

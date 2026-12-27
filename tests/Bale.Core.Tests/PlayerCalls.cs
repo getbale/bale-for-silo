@@ -18,8 +18,6 @@ internal interface IPlayerCalls
     Task<object?> CapabilitiesAsync(CancellationToken cancellationToken = default);
     Task<object?> StartAsync(PlaybackStartRequestV3 request);
     Task<object?> ReplanAsync(string sessionId, PlaybackReplanRequestV3 request);
-    Task<object?> ProgressAsync(string sessionId, PlaybackProgressV2 sample);
-    Task<object?> StopAsync(string sessionId, PlaybackStopV2 stop);
     Task<MarkerTimeline> MarkersAsync(string fileId);
     Task<ConnectionStateV2?> ConnectionAsync();
     /// <param name="probe">Its path on the server.</param>
@@ -29,8 +27,7 @@ internal interface IPlayerCalls
     Task<bool> ReportRouteAsync(PlaybackRouteEventV2 routeEvent);
 }
 
-/// <param name="scope">Whose play it is, for the calls that a reporter makes.</param>
-internal sealed class PlayerCalls(PlaybackClient player, Func<PlaybackRequestScope> scope) : IPlayerCalls
+internal sealed class PlayerCalls(PlaybackClient player) : IPlayerCalls
 {
     private static readonly PlaybackTestSupport.Installation Installation = new();
 
@@ -39,9 +36,6 @@ internal sealed class PlayerCalls(PlaybackClient player, Func<PlaybackRequestSco
     public async Task<object?> StartAsync(PlaybackStartRequestV3 request) => PlayerJson.Of(await player.StartAsync(request, Installation));
     public async Task<object?> ReplanAsync(string sessionId, PlaybackReplanRequestV3 request) =>
         PlayerJson.Of(await player.ReplanAsync(sessionId, request, Installation));
-    public async Task<object?> ProgressAsync(string sessionId, PlaybackProgressV2 sample) =>
-        PlayerJson.Of(await player.ProgressAsync(sessionId, sample, scope(), default));
-    public async Task<object?> StopAsync(string sessionId, PlaybackStopV2 stop) => PlayerJson.Of(await player.StopAsync(sessionId, stop, scope(), default));
     public Task<MarkerTimeline> MarkersAsync(string fileId) => player.FileMarkersAsync(fileId);
     public Task<ConnectionStateV2?> ConnectionAsync() => player.RefreshConnectionAsync();
     public Task<ConnectionSpeedTestOutcome> SpeedTestAsync(string probe, ConnectionSpeedTestMode mode, int? targetKbps) =>
@@ -52,16 +46,9 @@ internal sealed class PlayerCalls(PlaybackClient player, Func<PlaybackRequestSco
 
     public static ConnectionSpeedSchedule Schedule(Uri server, string probe, int? targetKbps) =>
         new(new Uri(server, probe), targetKbps, true, TimeSpan.FromDays(7));
-
-    /// <summary>As a reporter captures it: the acting profile, for as long as it is that.</summary>
-    public static PlaybackRequestScope Scope(Func<string?> acting, string? proof)
-    {
-        var profile = acting()!;
-        return new("account", profile, new(profile, proof, () => acting() == profile));
-    }
 }
 
-internal sealed class PlayerCallsReference(PlaybackClientReference player, Func<PlaybackRequestScope> scope) : IPlayerCalls
+internal sealed class PlayerCallsReference(PlaybackClientReference player) : IPlayerCalls
 {
     private static readonly PlaybackTestSupport.Installation Installation = new();
 
@@ -70,9 +57,6 @@ internal sealed class PlayerCallsReference(PlaybackClientReference player, Func<
     public async Task<object?> StartAsync(PlaybackStartRequestV3 request) => PlayerJson.Of(await player.StartAsync(request, Installation));
     public async Task<object?> ReplanAsync(string sessionId, PlaybackReplanRequestV3 request) =>
         PlayerJson.Of(await player.ReplanAsync(sessionId, request, Installation));
-    public async Task<object?> ProgressAsync(string sessionId, PlaybackProgressV2 sample) =>
-        PlayerJson.Of(await player.ProgressAsync(sessionId, sample, scope(), default));
-    public async Task<object?> StopAsync(string sessionId, PlaybackStopV2 stop) => PlayerJson.Of(await player.StopAsync(sessionId, stop, scope(), default));
     public Task<MarkerTimeline> MarkersAsync(string fileId) => player.FileMarkersAsync(fileId);
     public Task<ConnectionStateV2?> ConnectionAsync() => player.RefreshConnectionAsync();
     public Task<ConnectionSpeedTestOutcome> SpeedTestAsync(string probe, ConnectionSpeedTestMode mode, int? targetKbps) =>
@@ -110,7 +94,6 @@ internal static class PlayerJson
 
     public static JsonNode? Of(IParsable? generated) => Read(writer => writer.Server("answer", generated));
     public static JsonNode? Of(PlaybackDecision? decision) => Read(writer => writer.Record("answer", decision, BaleCoreApiJson.Default.PlaybackDecision!));
-    public static JsonNode? Of(PlaybackMutation? receipt) => Read(writer => writer.Record("answer", receipt, BaleCoreApiJson.Default.PlaybackMutation!));
     public static JsonNode? Of(ServerPlaybackCapabilities? capabilities) =>
         Read(writer => writer.Record("answer", capabilities, BaleCoreApiJson.Default.ServerPlaybackCapabilities!));
 

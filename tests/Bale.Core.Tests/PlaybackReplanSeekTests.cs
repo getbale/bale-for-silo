@@ -211,7 +211,7 @@ public class PlaybackReplanSeekTests
             var server = new HandlerServer(new ProgressHandler());
             var client = Create(server);
             var installation = new Installation();
-            var reporter = client.Playback.CreateProgressReporter(installation, new InMemoryPlaybackJournal(), "login");
+            var reporter = client.Playback.CreateProgressReporter(installation, null, "login");
             await reporter.AttachSessionAsync("session");
             var session = new MediaPlaybackSession(2) { CanSeek = true, CompleteVod = true };
             var player = new PlayerPage(client, Start(), Original(), installation, reporter, session)

@@ -33,8 +33,8 @@ public class PlaybackHlsStartOverTests
         Assert.Equal(0, timeline.PlayerStart(0));
         Assert.Equal(0, timeline.TimelineOffsetSeconds);
 
-        var journal = new InMemoryPlaybackJournal();
-        var reporter = client.Playback.CreateProgressReporter(installation, journal, "login");
+        using var journal = new JournalFile();
+        var reporter = client.Playback.CreateProgressReporter(installation, journal.Path, "login");
         await reporter.AttachSessionAsync("session", 0);
         // NaturalDuration can exist while the adaptive source has not published seekable ranges.
         // Duration is not evidence that this growing HLS response can serve a native seek.
@@ -64,7 +64,7 @@ public class PlaybackHlsStartOverTests
         Assert.Equal(1.9, player.Mounts[1].PlayerStart, 6);
         Assert.Equal(paused, player.IsPaused);
         Assert.Collection(handler.Progress, value => Assert.Equal(43.9, value, 6), value => Assert.Equal(33.9, value, 6));
-        Assert.Equal(33.9, Assert.Single(await journal.ReadAsync()).LastPosition!.Position, 6);
+        Assert.Equal(33.9, (await journal.EntryAsync()).LastPosition!.Position, 6);
     }
 
     [Theory]
@@ -84,7 +84,7 @@ public class PlaybackHlsStartOverTests
         var installation = new Installation();
         var start = Start(new(AudioIndex: 1), 0);
         var plan = (await client.Playback.StartAsync(start, installation)).PlaybackPlan!;
-        var reporter = client.Playback.CreateProgressReporter(installation, new InMemoryPlaybackJournal(), "login");
+        var reporter = client.Playback.CreateProgressReporter(installation, null, "login");
         await reporter.AttachSessionAsync("session", 0);
         var session = new MediaPlaybackSession(13.9) { CanSeek = true, PlaybackState = MediaPlaybackState.Playing };
         using var player = new PlayerPage(client, start, plan, installation, reporter, session);
@@ -108,7 +108,7 @@ public class PlaybackHlsStartOverTests
         var installation = new Installation();
         var start = Start(new(AudioIndex: 1), 0);
         var plan = (await client.Playback.StartAsync(start, installation)).PlaybackPlan!;
-        var reporter = client.Playback.CreateProgressReporter(installation, new InMemoryPlaybackJournal(), "login");
+        var reporter = client.Playback.CreateProgressReporter(installation, null, "login");
         await reporter.AttachSessionAsync("session", 0);
         var session = new MediaPlaybackSession(13.9) { CanSeek = true, PlaybackState = MediaPlaybackState.Playing };
         using var player = new PlayerPage(client, start, plan, installation, reporter, session)
@@ -133,7 +133,7 @@ public class PlaybackHlsStartOverTests
         var start = Start(new(AudioIndex: 1), PlaybackStartPosition.ForStartRequest(0, 1560));
         var installation = new Installation();
         var plan = (await client.Playback.StartAsync(start, installation)).PlaybackPlan!;
-        var reporter = client.Playback.CreateProgressReporter(installation, new InMemoryPlaybackJournal(), "login");
+        var reporter = client.Playback.CreateProgressReporter(installation, null, "login");
         await reporter.AttachSessionAsync("session", 0);
         using var player = new PlayerPage(client, start, plan, installation, reporter, new(13.9)
         {
@@ -168,7 +168,7 @@ public class PlaybackHlsStartOverTests
         Assert.Equal(1493, handler.StartPosition);
         Assert.Equal(1488, timeline.TimelineOffsetSeconds);
         Assert.Equal(5, timeline.PlayerStart(null));
-        var reporter = client.Playback.CreateProgressReporter(installation, new InMemoryPlaybackJournal(), "login");
+        var reporter = client.Playback.CreateProgressReporter(installation, null, "login");
         await reporter.AttachSessionAsync("session", 1493);
         using var player = new PlayerPage(client, start, plan, installation, reporter, new(13.9)
         {
@@ -199,7 +199,7 @@ public class PlaybackHlsStartOverTests
         plan.Timeline!.TimelineOffsetSeconds = offset;
         plan.Timeline.SourceStartSeconds = offset;
         plan.Timeline.SeekWindowStartSeconds = offset;
-        var reporter = client.Playback.CreateProgressReporter(installation, new InMemoryPlaybackJournal(), "login");
+        var reporter = client.Playback.CreateProgressReporter(installation, null, "login");
         await reporter.AttachSessionAsync("session", offset);
         var original = new MediaPlaybackSession(position)
         {

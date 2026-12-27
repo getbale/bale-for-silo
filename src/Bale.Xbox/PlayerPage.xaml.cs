@@ -37,7 +37,6 @@ public sealed partial class PlayerPage : Page, IBackHandler
 #if DEBUG_SERVER
     private long _lastRangeLog;
 #endif
-    private bool _recording;
     private bool _starting;
     private long _lastSample;
     private string _state = "loading";
@@ -411,7 +410,7 @@ public sealed partial class PlayerPage : Page, IBackHandler
             if (exit.SessionLost)
             {
                 if (!ct.IsCancellationRequested && attempt.SessionId == sessionId
-                    && RenewedLostSession(attempt, reporter.LastProgressError!, PlaybackSessionLossSource.Progress)) return;
+                    && RenewedLostSession(attempt, PlaybackSessionLossSource.Progress)) return;
                 // Not renewed (a loss right after a renewal): keep the heartbeat as before; a later failure ends as today.
                 exit = new(await reporter.RunAsync(sessionId, ct));
             }
@@ -421,10 +420,8 @@ public sealed partial class PlayerPage : Page, IBackHandler
         catch (Exception ex) { LogFailure("reporter", ex); }
     }
 
-    private async void OnTick(object? sender, object e)
+    private void OnTick(object? sender, object e)
     {
-        // RecordPositionAsync needs each sample: it tracks the latest position in memory and
-        // journals only 10 content seconds / pause changes; RunAsync owns the 10s HTTP heartbeat.
         if (_attempt is { Media: { Opened: true, Started: false, FailureQueued: false, Player: not null } first } current
             && IsCurrent(current, first)) UpdatePlaybackState(current, first);
         UpdateSpinner();
@@ -443,8 +440,7 @@ public sealed partial class PlayerPage : Page, IBackHandler
         // Drift correction about once per second while playing; SubtitleClockPush drops the other ticks.
         PushSubtitleClock();
         UpdateRustOverlay();
-        if (_recording || _seeking) return;
-        _recording = true;
+        if (_seeking) return;
         try
         {
             var now = Environment.TickCount64;
@@ -470,11 +466,20 @@ public sealed partial class PlayerPage : Page, IBackHandler
 #if DEBUG_SERVER
             if (attempt.DebugUrl is not null) return;
 #endif
-            await attempt.Services!.Reporter.RecordPositionAsync(attempt.SessionId!, PlaceToReport(attempt, position), paused, attempt.Cancellation.Token);
+            _ = RecordPositionAsync(attempt, position, paused);
         }
+        catch (Exception ex) { LogFailure("position", ex); }
+    }
+
+    /// <summary>
+    /// The reporter needs the place every second: its next report carries the last one, and the journal every ten seconds of
+    /// film. Nothing waits for it, not even the next second's place.
+    /// </summary>
+    private static async Task RecordPositionAsync(Attempt attempt, double position, bool paused)
+    {
+        try { await attempt.Services!.Reporter.RecordPositionAsync(attempt.SessionId!, PlaceToReport(attempt, position), paused, attempt.Cancellation.Token); }
         catch (OperationCanceledException) { }
         catch (Exception ex) { LogFailure("position", ex); }
-        finally { _recording = false; }
     }
 
     /// <summary>

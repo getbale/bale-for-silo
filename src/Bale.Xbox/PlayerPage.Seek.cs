@@ -21,8 +21,6 @@ public sealed partial class PlayerPage
     private int _replansInFlight;
     private TaskCompletionSource? _replanFinished;
     // The positions on their way to the server: one post at a time, and the newest one's task.
-    private readonly SemaphoreSlim _positionGate = new(1, 1);
-    private int _positionsToPost;
     private Task _positionPost = Task.CompletedTask;
 
     /// <summary>The mount's range stream failed its latest read: the player's clock past it is not the title's.</summary>
@@ -339,21 +337,12 @@ public sealed partial class PlayerPage
 
     /// <summary>
     /// Posts where the title is at once, beside the player: the next key must not wait for the server's answer, let alone be
-    /// refused meanwhile. Of the positions that come while a post is on its way only the newest is posted.
+    /// refused meanwhile. The reporter posts only the newest of the positions that come while a post is on its way.
     /// </summary>
-    private void PostPosition(Attempt attempt, double source, bool paused) =>
-        _positionPost = PostNewestPositionAsync(attempt, source, paused, Interlocked.Increment(ref _positionsToPost));
-
-    private async Task PostNewestPositionAsync(Attempt attempt, double source, bool paused, int number)
+    private void PostPosition(Attempt attempt, double source, bool paused)
     {
-        await _positionGate.WaitAsync();
-        try
-        {
-            // Leaving posts the last position itself.
-            if (number == Volatile.Read(ref _positionsToPost) && _active && ReferenceEquals(_attempt, attempt))
-                await ReportPositionAsync(attempt, source, paused);
-        }
-        finally { _positionGate.Release(); }
+        // Leaving posts the last position itself.
+        if (_active && ReferenceEquals(_attempt, attempt)) _positionPost = ReportPositionAsync(attempt, source, paused);
     }
 
     private async Task ReportPositionAsync(Attempt attempt, double source, bool paused)
@@ -363,9 +352,7 @@ public sealed partial class PlayerPage
 #endif
         try
         {
-            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(attempt.Cancellation.Token);
-            deadline.CancelAfter(TimeSpan.FromSeconds(2));
-            await attempt.Services!.Reporter.ReportProgressAsync(attempt.SessionId!, PlaceToReport(attempt, source), paused, deadline.Token);
+            await attempt.Services!.Reporter.ReportProgressAsync(attempt.SessionId!, PlaceToReport(attempt, source), paused, attempt.Cancellation.Token);
         }
         catch (OperationCanceledException) { }
         catch (Exception ex)

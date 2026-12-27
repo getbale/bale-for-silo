@@ -51,7 +51,7 @@ internal sealed class SessionClient : ISessionClient
     public object Login => (_client.AccessToken, _client.RefreshToken, _client.AccessTokenExpiresAt, _client.ProfileId, _client.ProfileToken,
         _client.IsSignedIn, _client.Account);
     public IReadOnlyCollection<string> Events => _events;
-    public IPlayerCalls Player => new PlayerCalls(_client.Playback, () => PlayerCalls.Scope(() => _client.ProfileId, _client.ProfileToken));
+    public IPlayerCalls Player => new PlayerCalls(_client.Playback);
     public IMenuCalls Menu => new MenuCalls(_client);
     public void Restore(string refreshToken, string? accessToken, DateTimeOffset? until, string? profileId, string? proof) =>
         _client.RestoreSession(refreshToken, accessToken, until, profileId, proof);
@@ -88,7 +88,7 @@ internal sealed class SessionClientReference : ISessionClient
     public object Login => (_client.AccessToken, _client.RefreshToken, _client.AccessTokenExpiresAt, _client.ProfileId, _client.ProfileToken,
         _client.IsSignedIn, Copy<Account>(_client.Account));
     public IReadOnlyCollection<string> Events => _events;
-    public IPlayerCalls Player => new PlayerCallsReference(_client.Playback, () => PlayerCalls.Scope(() => _client.ProfileId, _client.ProfileToken));
+    public IPlayerCalls Player => new PlayerCallsReference(_client.Playback);
     public IMenuCalls Menu => new MenuCallsReference(_client);
     public void Restore(string refreshToken, string? accessToken, DateTimeOffset? until, string? profileId, string? proof) =>
         _client.RestoreSession(refreshToken, accessToken, until, profileId, proof);

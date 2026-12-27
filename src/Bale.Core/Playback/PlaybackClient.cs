@@ -1,4 +1,3 @@
-using System.Buffers;
 using System.Text.Json;
 using Bale.Core.Connection;
 using Bale.Core.Native;
@@ -156,15 +155,14 @@ public sealed partial class PlaybackClient
     /// loginId must be persisted with the saved login, and replaced on a new sign-in. Load Account first
     /// after restoring tokens, as repository/SequencedPlayback.kt does before admitting playback.
     /// </summary>
-    public PlaybackProgressReporter CreateProgressReporter(IPlaybackInstallationId installation, IPlaybackJournal journal,
-        string loginId, TimeProvider? time = null)
+    /// <param name="journal">The journal's file in the app's private folder; null keeps it in memory only.</param>
+    public PlaybackProgressReporter CreateProgressReporter(IPlaybackInstallationId installation, string? journal, string loginId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(loginId);
         var scope = _captureScope();
         if (string.IsNullOrWhiteSpace(scope.AccountId))
             throw new InvalidOperationException("Load the signed-in account before creating a playback reporter.");
-        var owner = new PlaybackJournalOwner(Server.AbsoluteUri, loginId, scope.AccountId, scope.ProfileId, InstallationId(installation));
-        return new(this, journal, owner, scope, time ?? TimeProvider.System);
+        return new(_native, scope, Server.AbsoluteUri, loginId, InstallationId(installation), journal);
     }
 
     /// <summary>The attempt's start negotiated <paramref name="feature"/> with the server (buffering_quality_v1, subrip_sidecar_v1).</summary>
@@ -208,49 +206,6 @@ public sealed partial class PlaybackClient
         }, scope.Request, renewsLogin: false).ConfigureAwait(false);
         scope.Request.CheckCurrent();
         return response ?? throw new InvalidDataException("The server returned no playback decision.");
-    }
-
-    /// <summary>The reporter sends a sample again if it must; only a renewed login sends this one again here.</summary>
-    internal async Task<PlaybackMutation> ProgressAsync(string sessionId, PlaybackProgressV2 progress, PlaybackRequestScope scope,
-        CancellationToken cancellationToken) =>
-        await ReportAsync("playback.progress", sessionId, SampleJson(progress.InstallationId, progress.Sequence, progress.Position, progress.IsPaused),
-            renewsLogin: true, scope, cancellationToken).ConfigureAwait(false)
-        ?? throw new InvalidDataException("The server returned no playback progress receipt.");
-
-    /// <summary>Sent once, as <see cref="PlanAsync"/>.</summary>
-    internal async Task<PlaybackMutation> StopAsync(string sessionId, PlaybackStopV2 stop, PlaybackRequestScope scope,
-        CancellationToken cancellationToken) =>
-        await ReportAsync("playback.stop", sessionId, SampleJson(stop.InstallationId, stop.Sequence, stop.Position, stop.IsPaused, stop.StopId),
-            renewsLogin: false, scope, cancellationToken).ConfigureAwait(false)
-        ?? throw new InvalidDataException("The server returned no playback stop receipt.");
-
-    private async Task<PlaybackMutation?> ReportAsync(string call, string sessionId, byte[] body, bool renewsLogin, PlaybackRequestScope scope,
-        CancellationToken cancellationToken)
-    {
-        var response = await _native.CallAsync(call, BaleCoreApiJson.Default.PlaybackMutation, cancellationToken, arguments =>
-        {
-            arguments.WriteString("session", sessionId);
-            arguments.WriteString("body", body);
-        }, scope.Request, renewsLogin).ConfigureAwait(false);
-        scope.Request.CheckCurrent();
-        return response;
-    }
-
-    /// <summary>Where a play is (apiv2 PlaybackProgressBody) or, with the id of its stop, where it ended (PlaybackStopBody).</summary>
-    private static byte[] SampleJson(string installationId, long? sequence, double? position, bool? isPaused, string? stopId = null)
-    {
-        var body = new ArrayBufferWriter<byte>();
-        using (var json = new Utf8JsonWriter(body))
-        {
-            json.WriteStartObject();
-            json.WriteString("installation_id", installationId);
-            if (isPaused is { } paused) json.WriteBoolean("is_paused", paused);
-            if (position is { } seconds) json.WriteNumber("position", seconds);
-            if (sequence is { } number) json.WriteNumber("sequence", number);
-            if (stopId is not null) json.WriteString("stop_id", stopId);
-            json.WriteEndObject();
-        }
-        return body.WrittenSpan.ToArray();
     }
 
     internal static string InstallationId(IPlaybackInstallationId installation)

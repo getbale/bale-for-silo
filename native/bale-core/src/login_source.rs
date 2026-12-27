@@ -55,12 +55,31 @@ enum NoLogin {
     Network,
     /// The client is gone, or its login.
     Other,
+    /// Another viewer watches now. Only a player's questions get this answer.
+    Stopped,
+}
+
+/// What a refused login does to a request.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Renewal {
+    /// It is sent once more with a renewed login.
+    Once,
+    /// It is the answer: only whoever asked may ask again.
+    Never,
 }
 
 /// How often a waiting call looks whether it was stopped.
 const STOP_CHECK: Duration = Duration::from_millis(50);
 
 impl LoginSource {
+    /// `context` must stay valid for `ask` as long as the program runs.
+    pub fn new(ask: Ask, context: *mut c_void) -> Self {
+        LoginSource {
+            ask,
+            context: context as usize,
+        }
+    }
+
     fn question(&self, rejected: Option<&str>) -> Arc<Question> {
         let question = Arc::new(Question::default());
         let (token, length) = rejected.map_or((std::ptr::null(), 0), |r| (r.as_ptr(), r.len()));
@@ -96,6 +115,7 @@ impl LoginSource {
                     return Err(ApiError::NoAnswer(Failure::Other));
                 }
                 Some(Answer::Failed(NoLogin::Other)) => return Err(ApiError::Unreadable),
+                Some(Answer::Failed(NoLogin::Stopped)) => return Err(ApiError::Stopped),
                 None if stop.is_stopped() => return Err(ApiError::Stopped),
                 None => {
                     answer = question
@@ -105,6 +125,37 @@ impl LoginSource {
                         .0;
                 }
             }
+        }
+    }
+
+    /// Asks the server at this address with the login of the moment.
+    pub fn ask<T>(
+        &self,
+        server: &str,
+        stop: &Stop,
+        renewal: Renewal,
+        call: impl Fn(Api) -> Result<T, ApiError>,
+    ) -> Result<T, ApiError> {
+        let run = |headers: &Headers| {
+            call(Api {
+                server,
+                headers,
+                stop,
+            })
+        };
+        let headers = self.headers(stop, None)?;
+        match (run(&headers), token(&headers)) {
+            (Err(refused), Some(rejected))
+                if renewal == Renewal::Once && refused.is_login_rejected() =>
+            {
+                let renewed = self.headers(stop, Some(rejected))?;
+                // Signed out while the login was being renewed: the refusal is the answer.
+                if token(&renewed).is_none() {
+                    return Err(refused);
+                }
+                run(&renewed)
+            }
+            (result, _) => result,
         }
     }
 }
@@ -141,25 +192,7 @@ impl ApiSession {
         let Some(source) = source else {
             return Err(ApiError::Unreadable);
         };
-        let run = |headers: &Headers| {
-            call(Api {
-                server: &self.server,
-                headers,
-                stop,
-            })
-        };
-        let headers = source.headers(stop, None)?;
-        match (run(&headers), token(&headers)) {
-            (Err(refused), Some(rejected)) if refused.is_login_rejected() => {
-                let renewed = source.headers(stop, Some(rejected))?;
-                // Signed out while the login was being renewed: the refusal is the answer.
-                if token(&renewed).is_none() {
-                    return Err(refused);
-                }
-                run(&renewed)
-            }
-            (result, _) => result,
-        }
+        source.ask(&self.server, stop, Renewal::Once, call)
     }
 }
 
@@ -179,10 +212,7 @@ pub unsafe extern "C" fn bale_core_api_set_login(
     let (Some(session), Some(ask)) = (unsafe { session.as_ref() }, ask) else {
         return -1;
     };
-    let source = LoginSource {
-        ask,
-        context: context as usize,
-    };
+    let source = LoginSource::new(ask, context);
     *session.login.lock().unwrap_or_else(PoisonError::into_inner) = Some(source);
     0
 }

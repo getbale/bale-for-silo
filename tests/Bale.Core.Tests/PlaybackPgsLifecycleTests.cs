@@ -52,7 +52,7 @@ public class PlaybackPgsLifecycleTests
         using var server = new PgsServer();
         using var client = CreateClient(server);
         var installation = new Installation();
-        var reporter = client.Playback.CreateProgressReporter(installation, new InMemoryPlaybackJournal(), "login");
+        var reporter = client.Playback.CreateProgressReporter(installation, null, "login");
         using var player = new PlayerPage(client, Start(), Plan(), installation, reporter, Session(8));
         player.BeginPgs();
         await player.WaitPgsAsync();
@@ -87,7 +87,7 @@ public class PlaybackPgsLifecycleTests
     {
         using var server = new PgsServer();
         using var client = CreateClient(server);
-        var reporter = client.Playback.CreateProgressReporter(new Installation(),new InMemoryPlaybackJournal(),"login");
+        var reporter = client.Playback.CreateProgressReporter(new Installation(), null, "login");
         using var player = new PlayerPage(client,Start(),Plan(),new Installation(),reporter,Session(8));
         var decoding = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         using var resume = new ManualResetEventSlim();
@@ -114,7 +114,7 @@ public class PlaybackPgsLifecycleTests
     {
         using var server = new PgsServer();
         using var client = CreateClient(server);
-        var reporter = client.Playback.CreateProgressReporter(new Installation(),new InMemoryPlaybackJournal(),"login");
+        var reporter = client.Playback.CreateProgressReporter(new Installation(), null, "login");
         using var player = new PlayerPage(client,Start(),Plan(),new Installation(),reporter,Session(8));
         player.BeginPgs(); await player.WaitPgsAsync();
         var decoding = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -144,7 +144,7 @@ public class PlaybackPgsLifecycleTests
     {
         using var server = new PgsServer();
         using var client = CreateClient(server);
-        var reporter = client.Playback.CreateProgressReporter(new Installation(),new InMemoryPlaybackJournal(),"login");
+        var reporter = client.Playback.CreateProgressReporter(new Installation(), null, "login");
         using var player = new PlayerPage(client,Start(),Plan(),new Installation(),reporter,Session(8));
         player.BeginPgs(); await player.WaitPgsAsync();
         var first = player.PgsBoundToken;

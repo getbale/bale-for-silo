@@ -138,7 +138,7 @@ public class PlaybackSeekTests
         var seek = Read("PlayerPage.Seek.cs.txt");
         Assert.Contains("await SeekAsync(new PlaybackSeek(target))", seek);
         Assert.Contains("_skipTarget ?? SourcePosition(attempt)", seek);
-        Assert.Contains("if (_recording || _seeking) return", Read("PlayerPage.cs.txt"));
+        Assert.Contains("if (_seeking) return", Read("PlayerPage.cs.txt"));
         Assert.DoesNotContain("ex.Message", seek);
         var injection = Read("DebugServer.cs.txt");
         Assert.Contains("LeftTrigger = name == \"lt\" ? 1 : 0", injection);

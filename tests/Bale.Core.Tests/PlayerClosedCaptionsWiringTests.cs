@@ -79,7 +79,7 @@ public class PlayerClosedCaptionsWiringTests
     [Fact]
     public void ChannelsAreOfferedFromTheTickAndListedLastInBothMenus()
     {
-        InOrder(Section(Read("PlayerPage.cs.txt"), "private async void OnTick(", "if (_recording || _seeking) return;"), "UpdateCaptions();");
+        InOrder(Section(Read("PlayerPage.cs.txt"), "private void OnTick(", "if (_seeking) return;"), "UpdateCaptions();");
         Assert.Contains("public PlaybackClosedCaptions Captions { get; } = new();", Read("PlayerPage.cs.txt"));
         var captions = Read("PlayerPage.Captions.cs.txt");
         // Until every channel was found (a channel can start later in the stream), about once a second.

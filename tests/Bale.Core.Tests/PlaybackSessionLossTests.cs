@@ -1,10 +1,6 @@
-using System.Net;
-using System.Text;
-using System.Text.Json;
 using Bale.Core.Api.Models;
 using Bale.Core.Detail;
 using Bale.Core.Playback;
-using static Bale.Core.Tests.PlaybackTestSupport;
 
 namespace Bale.Core.Tests;
 
@@ -15,10 +11,6 @@ namespace Bale.Core.Tests;
 public class PlaybackSessionLossTests
 {
     private const string Origin = "https://siloserver.org/docs/api/v2/problems/";
-    private const string NotFound = """
-        {"type":"https://siloserver.org/docs/api/v2/problems/playback_session_not_found",
-         "title":"Playback session not found","status":404}
-        """;
 
     private static Problem Problem(int status, string? code) => new()
     {
@@ -85,103 +77,11 @@ public class PlaybackSessionLossTests
         Assert.True(gate.TryRenew());
     }
 
-    [Fact]
-    public async Task TheHeartbeatReturnsOnALostSessionAndTheJournalSettlesWithoutAStop()
-    {
-        var progress = 0;
-        var stops = 0;
-        var handler = new Handler(request => request.RequestUri!.AbsolutePath switch
-        {
-            "/api/v2/playback/session/progress" => ++progress == 1
-                ? Json(HttpStatusCode.NotFound, """{"title":"Not Found","status":404}""")
-                : Json(HttpStatusCode.NotFound, NotFound),
-            "/api/v2/playback/session" => Count(ref stops),
-            _ => Json(HttpStatusCode.OK, Capabilities),
-        });
-        using var server = new HandlerServer(handler);
-        using var client = Create(server);
-        var journal = new InMemoryPlaybackJournal();
-        var reporter = client.Playback.CreateProgressReporter(new Installation(), journal, "login", new ImmediateClock());
-        await reporter.AttachSessionAsync("session", 42, true);
-
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-        var exit = await reporter.RunUntilEndedOrLostAsync("session", timeout.Token);
-        Assert.True(exit.SessionLost);
-        // The proxy's empty-code 404 kept the heartbeat going.
-        Assert.Equal(2, progress);
-        Assert.True(PlaybackSessionLoss.IsLost(reporter.LastProgressError));
-
-        await reporter.AbandonLostSessionAsync("session");
-        Assert.True(Assert.Single(await journal.ReadAsync()).Terminal);
-        Assert.Equal(0, await reporter.ReplayAsync());
-        await Assert.ThrowsAsync<InvalidOperationException>(() => reporter.ReportProgressAsync("session", 50, true));
-        Assert.Equal(0, stops);
-    }
-
-    [Fact]
-    public async Task TheOldHeartbeatKeepsGoingOnALostSession()
-    {
-        var sent = 0;
-        var handler = new Handler(request => request.Method == HttpMethod.Get ? Json(HttpStatusCode.OK, Capabilities)
-            : ++sent < 3 ? Json(HttpStatusCode.NotFound, NotFound)
-            : Json(HttpStatusCode.Gone, """{"type":"https://siloserver.org/docs/api/v2/problems/playback_session_ended","status":410}"""));
-        using var server = new HandlerServer(handler);
-        using var client = Create(server);
-        var reporter = client.Playback.CreateProgressReporter(new Installation(), new InMemoryPlaybackJournal(), "login",
-            new ImmediateClock());
-        await reporter.AttachSessionAsync("session");
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-        Assert.Equal(PlaybackServerEnd.Unspecified, await reporter.RunAsync("session", timeout.Token));
-        Assert.Equal(3, sent);
-    }
-
-    private static HttpResponseMessage Count(ref int count)
-    {
-        count++;
-        return Json(HttpStatusCode.OK, """{"outcome":"stopped","stop_id":"stop"}""");
-    }
-
-    private static HttpResponseMessage Json(HttpStatusCode status, string body) => new(status)
-    {
-        Content = new StringContent(body, Encoding.UTF8, (int)status >= 400 ? "application/problem+json" : "application/json"),
-    };
-
-    private sealed class Handler(Func<HttpRequestMessage, HttpResponseMessage> answer) : HttpMessageHandler
-    {
-        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-        {
-            if (request.Content is not null) JsonDocument.Parse(await request.Content.ReadAsStringAsync(cancellationToken)).Dispose();
-            return answer(request);
-        }
-    }
-
     private sealed class ManualClock : TimeProvider
     {
         private long _ticks;
         public override long TimestampFrequency => TimeSpan.TicksPerSecond;
         public override long GetTimestamp() => _ticks;
         public void Advance(TimeSpan by) => _ticks += by.Ticks;
-    }
-
-    private sealed class ImmediateClock : TimeProvider
-    {
-        private long _ticks;
-        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
-        public override long GetTimestamp() => Interlocked.Read(ref _ticks);
-        public override DateTimeOffset GetUtcNow() => DateTimeOffset.UnixEpoch + TimeSpan.FromTicks(GetTimestamp());
-
-        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
-        {
-            Interlocked.Add(ref _ticks, Math.Max(0, dueTime.Ticks));
-            ThreadPool.QueueUserWorkItem(_ => callback(state));
-            return new Timer();
-        }
-
-        private sealed class Timer : ITimer
-        {
-            public bool Change(TimeSpan dueTime, TimeSpan period) => true;
-            public void Dispose() { }
-            public ValueTask DisposeAsync() => default;
-        }
     }
 }

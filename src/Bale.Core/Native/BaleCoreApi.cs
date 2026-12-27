@@ -202,6 +202,11 @@ internal sealed partial class BaleCoreApi : IDisposable
         },
         "unreadable" => new JsonException("The server's answer could not be read."),
         "invalid" => new InvalidDataException(failure.Message),
+        "journal" when failure.Code is { } code => new IOException("The playback journal could not be read or written.", unchecked((int)0x80070000 | code)),
+        "journal" => new IOException("The playback journal could not be read or written."),
+        "damaged_journal" => new JsonException("The playback journal could not be read."),
+        "impossible" => new InvalidOperationException(failure.Message),
+        "position" => new ArgumentOutOfRangeException("position"),
         "other_query" => new InvalidOperationException("The query changed. Reload from the first page."),
         _ => new BaleCoreException(failure.Message ?? failure.Error),
     };
@@ -323,9 +328,10 @@ internal sealed partial class BaleCoreApi : IDisposable
 /// <param name="Failure">http_request.rs's <c>Failure</c>.</param>
 /// <param name="Unreadable">A refusal whose problem document can't be read; only of the account's and the player's calls.</param>
 /// <param name="Errors">The fields the server found wrong; only of the player's calls.</param>
+/// <param name="Code">The system's own code for a journal that can't be read or written.</param>
 internal sealed record BaleCoreApiFailure(string Error, uint? Failure = null, int? Status = null, bool? LoginRejected = null,
     string? Type = null, string? Title = null, string? Detail = null, string? Message = null, bool? Unreadable = null,
-    ProblemError[]? Errors = null, string? Reason = null);
+    ProblemError[]? Errors = null, string? Reason = null, int? Code = null);
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower,
     UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, RespectRequiredConstructorParameters = true)]
@@ -354,7 +360,8 @@ internal sealed record BaleCoreApiFailure(string Error, uint? Failure = null, in
 [JsonSerializable(typeof(RequestsStatusAnswer))]
 [JsonSerializable(typeof(ServerPlaybackCapabilities))]
 [JsonSerializable(typeof(PlaybackDecision))]
-[JsonSerializable(typeof(PlaybackMutation))]
+[JsonSerializable(typeof(int))]
+[JsonSerializable(typeof(SessionOver))]
 [JsonSerializable(typeof(SpeedTestAnswer))]
 [JsonSerializable(typeof(int?))]
 internal sealed partial class BaleCoreApiJson : JsonSerializerContext;

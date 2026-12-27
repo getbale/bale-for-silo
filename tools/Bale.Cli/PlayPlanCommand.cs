@@ -21,7 +21,7 @@ internal static class PlayPlanCommand
         var decision = await client.Playback.StartAsync(start, installation, cancellationToken);
         var sessionId = decision.SessionId;
         // Process-local probe: no shared temporary journal to collide with another held CLI session.
-        var reporter = client.Playback.CreateProgressReporter(installation, new InMemoryPlaybackJournal(), "bale-cli");
+        using var reporter = client.Playback.CreateProgressReporter(installation, journal: null, "bale-cli");
         using var heartbeat = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         Task? heartbeatTask = null;
         try

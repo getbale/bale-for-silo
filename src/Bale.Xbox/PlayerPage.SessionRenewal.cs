@@ -20,9 +20,12 @@ public sealed partial class PlayerPage
     /// A failure that says the server lost the session: renew (once) and return true, so the caller starts nothing else.
     /// False leaves the caller's own handling in place.
     /// </summary>
-    private bool RenewedLostSession(Attempt attempt, Exception error, PlaybackSessionLossSource source)
+    private bool RenewedLostSession(Attempt attempt, Exception error, PlaybackSessionLossSource source) =>
+        PlaybackSessionLoss.Decide(source, error) == PlaybackSessionLossAction.Renew && RenewedLostSession(attempt, source);
+
+    /// <summary>The same for a session that is known to be lost.</summary>
+    private bool RenewedLostSession(Attempt attempt, PlaybackSessionLossSource source)
     {
-        if (PlaybackSessionLoss.Decide(source, error) != PlaybackSessionLossAction.Renew) return false;
         if (!_active || _leaving || _suspended || !ReferenceEquals(_attempt, attempt)) return false;
         // Another request of this attempt already found the loss: its renewal replaces everything.
         if (attempt.Renewing) return true;

@@ -257,7 +257,7 @@ public class PlaybackProgressiveTests
         Assert.Equal(1492, timeline.TimelineOffsetSeconds);
         var playerStart = PlaybackProgressive.MountPlayerStart(plan, timeline.PlayerStart(null));
         Assert.Equal(0, playerStart);
-        var reporter = client.Playback.CreateProgressReporter(installation, new InMemoryPlaybackJournal(), "login");
+        var reporter = client.Playback.CreateProgressReporter(installation, null, "login");
         await reporter.AttachSessionAsync("session", PlaybackProgressive.MountSourceStart(plan, 1493));
         // FFmpeg's non-seekable input: Windows reports no seekable range and no native seek may happen.
         var original = new MediaPlaybackSession(playerStart + 6)

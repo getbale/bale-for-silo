@@ -76,6 +76,15 @@ public static class PlaybackServerEnds
         _ => UnspecifiedNotice,
     };
 
+    /// <summary>The end that Rust calls so (native/bale-core/src/player_session/ended.rs), by <see cref="LogName"/>.</summary>
+    internal static PlaybackServerEnd Named(string name) => name switch
+    {
+        "administrator" => PlaybackServerEnd.Administrator,
+        "no_progress" => PlaybackServerEnd.NoProgress,
+        "paused_timeout" => PlaybackServerEnd.PausedTimeout,
+        _ => PlaybackServerEnd.Unspecified,
+    };
+
     /// <summary>A fixed log token for the end.</summary>
     public static string LogName(PlaybackServerEnd end) => end switch
     {

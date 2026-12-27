@@ -309,20 +309,4 @@ internal sealed partial class CatalogAnswerGenerator
         });
         return answer.ToJsonString();
     }
-
-    /// <summary>The receipt for a progress report or a stop.</summary>
-    public string Receipt()
-    {
-        _whole = false;
-        var answer = new JsonObject { ["unknown_field"] = 1 };
-        PutTexts(answer, () => Pick("applied", "replayed", "stale_sample", "stopped", ""), "outcome");
-        PutTexts(answer, Text, "stop_id", "history_id");
-        PutObject(answer, "accepted", accepted =>
-        {
-            PutNumbers(accepted, "sequence");
-            PutSeconds(accepted, "position");
-            PutFlags(accepted, "is_paused");
-        });
-        return answer.ToJsonString();
-    }
 }

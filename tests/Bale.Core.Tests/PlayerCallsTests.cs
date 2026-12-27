@@ -43,10 +43,6 @@ public sealed class PlayerCallsTests
         ["playback.capabilities"] = ("GET", Capabilities, player => player.CapabilitiesAsync()),
         ["playback.start"] = ("POST", "/api/v2/playback/start", player => player.StartAsync(Start)),
         ["playback.replan"] = ("POST", Play + "/replan", player => player.ReplanAsync(Session, Replan)),
-        ["playback.progress"] = ("POST", Play + "/progress", player => player.ProgressAsync(Session, new("installation é", 7, 12.25, true))),
-        ["playback.stop"] = ("DELETE", Play, player => player.StopAsync(Session, new("installation", "stop \"<é>\"", long.MaxValue, 1e-7, false))),
-        // What the journal has when the play never reported anything.
-        ["playback.stop of a play without a report"] = ("DELETE", Play, player => player.StopAsync(Session, new("installation", "stop"))),
         ["playback.markers"] = ("GET", "/api/v2/markers/files/7%2F1%20%C3%A9", async player => Ranges(await player.MarkersAsync("7/1 é"))),
     };
 
@@ -161,8 +157,7 @@ public sealed class PlayerCallsTests
             {
                 "playback.capabilities" => generator.Capabilities(),
                 "playback.start" or "playback.replan" => generator.Decision(),
-                "playback.markers" => generator.Markers(),
-                _ => generator.Receipt(),
+                _ => generator.Markers(),
             };
             results.Add((await SameAsync($"seed {seed}: {answer}", request => request.Path == path ? answer : Document, run)).Result);
         }
@@ -237,21 +232,19 @@ public sealed class PlayerCallsTests
     [MemberData(nameof(CallNames))]
     public async Task ALostConnectionIsTakenAsBefore(string name)
     {
-        var (method, path, run) = Calls[name];
-        // A stop was sent once more by the request layer; now it is sent once (PlayerSentOnceTests).
-        if (method == "DELETE") return;
+        var (_, path, run) = Calls[name];
         var outcome = await SameAsync(name, request => request.Path == path ? LoopbackApiAnswer.Lost : Document, run);
         Assert.IsType<HttpRequestException>(outcome.Error);
     }
 
-    /// <summary>Only the player sends a start, a replan or a stop again. For any other call a rejected login is renewed.</summary>
+    /// <summary>Only the player sends a start or a replan again. For any other call a rejected login is renewed.</summary>
     [Theory]
     [MemberData(nameof(CallNames))]
     public async Task ARejectedLoginIsTakenAsBefore(string name)
     {
         var (_, path, run) = Calls[name];
         var outcome = await SameAsync(name, request => request.Path == path && request.Bearer == "old-at" ? new LoopbackApiAnswer(401, Document) : Document, run);
-        var isRenewed = name is "playback.capabilities" or "playback.progress" or "playback.markers";
+        var isRenewed = name is "playback.capabilities" or "playback.markers";
         Assert.Equal(isRenewed ? 2 : 1, outcome.Requests.Count(request => request.Path == path));
         Assert.Equal(isRenewed, outcome.Error is null);
     }
@@ -325,7 +318,7 @@ public sealed class PlayerCallsTests
         [
             plan, plan.Stream, plan.Stream.Headers, plan.Subtitle, plan.Subtitle.Artifact, plan.Subtitle.Inventory[0],
             new PlaybackDecision { SessionId = Secret, PlaybackPlan = plan, Terminal = new() { Message = Secret } }, new Terminal { Message = Secret },
-            new ServerPlaybackCapabilities { BandwidthProbeUrl = Secret, InstallationId = Secret }, new PlaybackMutation { StopId = Secret },
+            new ServerPlaybackCapabilities { BandwidthProbeUrl = Secret, InstallationId = Secret },
         ];
         Assert.All(holders, holder => Assert.DoesNotContain(Secret, holder.ToString()));
     }
