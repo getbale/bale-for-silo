@@ -37,6 +37,7 @@ pub mod abi_subtitle_stage;
 pub mod abi_throughput;
 pub mod account_calls;
 pub mod api;
+pub mod app_storage;
 pub mod artwork_settings;
 pub mod audio_selection;
 pub mod auth_client;

@@ -335,6 +335,12 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
             let names = |tag: &String| [language::display_name(Some(tag)), language::tag_name(tag)];
             tags.iter().map(names).collect::<Vec<_>>()
         }),
+        // Debug only (bale-debug.sh storage): what is stored on this device, without values.
+        #[cfg(feature = "debug-probes")]
+        "storage.list" => with_json(name, input, |(): ()| {
+            use crate::app_storage::{here, listing};
+            listing::describe(here())
+        }),
         // For the .NET tests: a play's bodies without a server.
         #[cfg(feature = "debug-probes")]
         "player_session.probe" => {

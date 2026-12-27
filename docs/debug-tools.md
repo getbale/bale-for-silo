@@ -30,6 +30,7 @@ python3 -I scripts/serve-media.py ./test-clips --port 8765  # read-only HTTP ran
 ./scripts/bale-debug.sh navlog [N]            # last 1–200 page/input/player events, default 50
 ./scripts/bale-debug.sh wait page Detail      # wait up to 8 s, then print where (also loaded / text / focus)
 ./scripts/bale-debug.sh wait --timeout 12000 text "Clear filters"  # 0–15000 ms; HTTP 408 keeps the where body
+./scripts/bale-debug.sh storage               # what is stored on this device: names or name patterns, types, lengths, vault entries per resource, files; never a value
 ./scripts/bale-debug.sh caps                  # installed decoders, display modes, audio mix and baseline
 ./scripts/bale-debug.sh caps gpu              # D3D11 decode; D3D12 app-mode adapters/compute, game mode and console model
 ./scripts/bale-debug.sh audio-probe           # IEC 61937 bitstream/PCM formats the audio endpoint takes in exclusive mode now (IsFormatSupported only; docs/audio-passthrough.md)

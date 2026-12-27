@@ -57,7 +57,8 @@ windows-future = "0.3.2"
 
 [target.'cfg(windows)'.dependencies.windows]
 version = "0.62.2"
-features = ["Foundation", "Media_Core", "Media_MediaProperties", "Storage_Streams", "Win32_System_WinRT", "Win32_System_Com",
+features = ["Foundation", "Foundation_Collections", "Media_Core", "Media_MediaProperties", "Security_Credentials", "Storage",
+  "Storage_Search", "Storage_Streams", "Win32_System_WinRT", "Win32_System_Com",
   "Win32_Foundation", "Win32_Globalization"]
 
 [lints.clippy]
