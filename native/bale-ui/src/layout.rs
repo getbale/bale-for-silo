@@ -461,6 +461,15 @@ pub fn progress_bar_top(card_height: f32, inset: f32, bar: f32) -> f32 {
     card_height - inset - bar
 }
 
+/// A drop shadow: its colour (0xRRGGBB, alpha ignored), opacity, blur and downward offset in pixels.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Shade {
+    pub color: u32,
+    pub opacity: f32,
+    pub blur: f32,
+    pub y: f32,
+}
+
 #[cfg(test)]
 mod tests {
     #[test]

@@ -50,6 +50,7 @@ use super::pictures::Pixels;
 use super::system::{GpuMemory, Memory};
 use super::text::{Text, TextEngine};
 use crate::icon::{self, Glyph, Icon, Segment};
+pub use crate::layout::Shade;
 use crate::layout::{Accent, Backdrop, color};
 use crate::log;
 
@@ -84,15 +85,6 @@ impl Drawn {
             size.Y - 2.0 * inset,
         ])
     }
-}
-
-/// A drop shadow: its colour (0xRRGGBB, alpha ignored), opacity, blur and downward offset in pixels.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Shade {
-    pub color: u32,
-    pub opacity: f32,
-    pub blur: f32,
-    pub y: f32,
 }
 
 /// Where an edge fade becomes opaque: towards the right, the left, the bottom or the top.

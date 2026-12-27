@@ -4,50 +4,11 @@ use windows_core::Result;
 use windows_numerics::Vector2;
 
 use super::calendar::{CalendarView, PILL_REST, PILL_SELECTED};
-pub use super::gfx::Shade;
 use super::gfx::{Drawn, Graphics, point};
 use super::text::Font;
-use crate::calendar::{PickerFocus, PickerLevel, PickerMetrics};
+use crate::calendar::PickerFocus;
+use crate::calendar_content::Picker;
 use crate::layout::{Layout, XBOX, color, scale_for};
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct PickerCell {
-    pub label: String,
-    pub opacity: f32,
-    pub today: bool,
-    pub origin: bool,
-    pub release: bool,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct Picker {
-    pub level: PickerLevel,
-    pub focus: PickerFocus,
-    pub titles: Vec<String>,
-    pub decade: String,
-    pub today: String,
-    pub weekdays: Vec<String>,
-    pub cells: Vec<PickerCell>,
-    pub release_ink: u32,
-    pub metrics: PickerMetrics,
-    pub left: f32,
-    pub top: f32,
-    pub radius: f32,
-    pub divider: f32,
-    pub shadow: Shade,
-    pub scrim: f32,
-    pub origin_opacity: f32,
-}
-
-impl Picker {
-    pub fn focused_name(&self) -> &str {
-        match self.focus {
-            PickerFocus::Title(i) => &self.titles[i],
-            PickerFocus::Cell(i) => &self.cells[i].label,
-            PickerFocus::Today => &self.today,
-        }
-    }
-}
 
 pub(super) struct PickerScene {
     pub root: ContainerVisual,

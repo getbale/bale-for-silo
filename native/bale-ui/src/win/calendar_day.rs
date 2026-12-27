@@ -16,8 +16,9 @@ use super::grid::{Sweep, pill};
 use super::motion::Motion;
 use super::pictures::{Loader, Pixels};
 use super::text::{Font, Text};
+use crate::calendar_content::{Body, DayContent};
 use crate::card::Face;
-use crate::card_art::{CardArt, CardArtLook};
+use crate::card_art::CardArtLook;
 use crate::grid::{Body as GridBody, Grid, Move};
 use crate::icon::Icon;
 use crate::input::Action;
@@ -29,48 +30,6 @@ const SUBTITLE_ALPHA: f32 = 0.32;
 const EMPTY_ICON_ALPHA: f32 = 0.50;
 /// LoadingSkeleton.Rows: the rows of tiles while a day loads.
 const LOADING_ROWS: usize = 3;
-
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Release {
-    pub id: String,
-    pub title: String,
-    /// "S03E05 · 9:00 PM", a movie's release kind.
-    pub caption: String,
-    pub name: String,
-    pub art: CardArt,
-}
-
-#[derive(Clone, Debug, Default, PartialEq)]
-pub enum Body {
-    #[default]
-    Loading,
-    /// "Nothing scheduled for {date}.": the text before the date, the date (primary, 600), the text after.
-    Empty(String, String, String),
-    /// The message and Retry's label.
-    Error(String, String),
-    Cards(Vec<Release>),
-}
-
-/// The places as the host's layout has them, in epx.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Places {
-    /// The first row's art top, the columns' lefts, the card's width, height and corner, the row pitch.
-    pub top: f32,
-    pub lefts: Vec<f32>,
-    pub card: (f32, f32, f32),
-    pub pitch: f32,
-    /// The empty and error states' area (its top and bottom), centred in it; the empty icon's size.
-    pub area: (f32, f32),
-    pub icon: f32,
-}
-
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Day {
-    /// The day shown: another day starts at its first card, unscrolled.
-    pub key: String,
-    pub body: Body,
-    pub places: Places,
-}
 
 /// What an input on the day did, for the view.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -91,7 +50,7 @@ struct Placed {
 pub struct DayGrid {
     container: ContainerVisual,
     scroll: ContainerVisual,
-    day: Day,
+    day: DayContent,
     model: Grid,
     cards: BTreeMap<usize, Placed>,
     rings: Option<Rings>,
@@ -112,7 +71,7 @@ impl DayGrid {
         Ok(Self {
             container,
             scroll,
-            day: Day::default(),
+            day: DayContent::default(),
             model: Grid::new(1, 0),
             cards: BTreeMap::new(),
             rings: None,
@@ -127,7 +86,7 @@ impl DayGrid {
         })
     }
 
-    pub fn current(&self) -> &Day {
+    pub fn current(&self) -> &DayContent {
         &self.day
     }
 
@@ -149,7 +108,7 @@ impl DayGrid {
         motion: &Motion,
         layout: &Layout,
         scale: f32,
-        day: Day,
+        day: DayContent,
     ) -> Result<Vec<String>> {
         if day == self.day && scale == self.scale {
             return Ok(Vec::new());

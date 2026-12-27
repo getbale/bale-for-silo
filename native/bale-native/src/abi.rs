@@ -11,6 +11,11 @@ use std::sync::Arc;
 use ui::avatars::{At as PicturesAt, Move as PicturesMove};
 use ui::calendar::{At as CalendarAt, Move as CalendarMove};
 use ui::calendar::{PickerFocus, PickerLevel, PickerMetrics};
+use ui::calendar_content::{
+    Body as DayBody, Content as CalendarContent, Day as CalendarDay,
+    DayContent as CalendarDayContent, DayPlaces, Event as CalendarEvent, Picker, PickerCell,
+    Places as CalendarPlaces, Release,
+};
 use ui::card::{Badge, BadgePosition, BadgeStyle, Face};
 use ui::card_art::CardArt;
 use ui::detail::Move as DetailMove;
@@ -23,6 +28,7 @@ use ui::home_sections::Move as SectionsMove;
 use ui::icon::{Glyph, Icon};
 use ui::input::{Action, HoldGate, Presses};
 use ui::landing::Move as LandingMove;
+use ui::layout::Shade;
 use ui::log;
 use ui::player::{At as PlayerAt, Move as PlayerMove};
 use ui::profiles::{At as ProfilesAt, Move as ProfilesMove};
@@ -33,14 +39,7 @@ use ui::win::avatars::{
     self, AvatarsView, Content as PicturesContent, Event as PicturesEvent, Picture as PictureSlot,
     Pill as PicturePill, Places as PicturePlaces,
 };
-use ui::win::calendar::{
-    self, CalendarView, Content as CalendarContent, Day as CalendarDay, Event as CalendarEvent,
-    Places as CalendarPlaces,
-};
-use ui::win::calendar_day::{
-    Body as DayBody, Day as CalendarDayContent, Places as DayPlaces, Release,
-};
-use ui::win::calendar_picker::{Picker, PickerCell, Shade};
+use ui::win::calendar::{self, CalendarView};
 use ui::win::detail::{
     self, ActionItem, ActionKind, DetailView, Event as DetailEvent, Page as DetailPage,
     SectionCard, State as DetailState,

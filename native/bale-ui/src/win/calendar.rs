@@ -12,14 +12,16 @@ use windows::UI::Composition::{Compositor, ContainerVisual};
 use windows_core::{Interface, Result};
 use windows_numerics::Vector2;
 
-use super::calendar_day::{Day as DayContent, DayGrid, DayMove};
-use super::calendar_picker::{Picker, PickerScene};
+use super::calendar_day::{DayGrid, DayMove};
+use super::calendar_picker::PickerScene;
 use super::gfx::{Drawn, Graphics, point};
 use super::motion::Motion;
 use super::pictures::{Loader, UploadBudget};
 use super::system::{GpuMemory, Memory, UiThread};
 use super::text::{Font, Text};
 use crate::calendar::{At, Header, Move};
+use crate::calendar_content::DayContent;
+use crate::calendar_content::{Content, Event, Picker};
 use crate::icon::{Glyph, Icon};
 use crate::input::Action;
 use crate::layout::{Layout, TextSize, XBOX, color, scale_for};
@@ -35,62 +37,6 @@ const PILL_LABEL_REST: f32 = 0.60;
 const WEEKDAY_OPACITY: f32 = 0.75;
 /// The strip's middle slot (CalendarDayViewState.StripCenter).
 pub const CENTER: usize = 3;
-
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Day {
-    pub weekday: String,
-    pub number: String,
-    /// The day has releases under the current filter: its number in accent text.
-    pub release: bool,
-    pub today: bool,
-    /// The fade of the outer slots (CalendarDayViewState.Strip).
-    pub opacity: f32,
-    /// What Narrator says (the full date).
-    pub name: String,
-}
-
-/// The places as the host's layout has them, in epx.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Places {
-    /// The button line: left, top, right; the widest a button may be; the pill height.
-    pub line: (f32, f32, f32),
-    pub max_button: f32,
-    pub pill: f32,
-    /// The strip's left and top, a day pill's width and height, and the gap between pills.
-    pub strip: (f32, f32),
-    pub day: (f32, f32),
-    pub gap: f32,
-    /// The today bar: width, height, its bottom above the pill's bottom.
-    pub today: (f32, f32, f32),
-    /// The filter's ▾: width, height and how far down it sits from the centre.
-    pub caret: (f32, f32, f32),
-}
-
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Content {
-    pub month: String,
-    pub filter: String,
-    pub days: Vec<Day>,
-    /// The accent text the release days' numbers take.
-    pub release_ink: u32,
-    pub places: Places,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub enum Event {
-    /// The month button or the filter was chosen, with its rect at rest (epx from the page's top left; zeros when it
-    /// isn't drawn), for what opens from it.
-    Chosen(At, [f32; 4]),
-    Step(i32),
-    Enter,
-    /// Focus moved: where, the focused card (or -1), its name.
-    Focus(At, i32, String),
-    /// A release was opened: its index and id.
-    Open(usize, String),
-    Retry,
-    /// The pictures wanted, as a JSON array of keys.
-    Want(String),
-}
 
 type Mark = (String, &'static str, String, [f32; 4]);
 

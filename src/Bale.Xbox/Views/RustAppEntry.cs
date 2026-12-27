@@ -32,7 +32,7 @@ public sealed class RustAppEntry
     public SiloClient Client { get; }
 
     /// <summary>Which page, for the debug server.</summary>
-    internal required string Kind { get; init; }
+    public required string Kind { get; init; }
 
     /// <summary>What a grid page shows; null for the other pages.</summary>
     internal GridSource? Source { get; private init; }

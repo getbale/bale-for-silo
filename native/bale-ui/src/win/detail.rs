@@ -40,9 +40,9 @@ use super::pictures::{Fit, Loader, Pixels, UploadBudget};
 use super::rows::Fading;
 use super::system::{GpuMemory, Memory, UiThread};
 use super::text::{Font, Text};
-use crate::card::BadgeStyle;
 use crate::card_art::{CardArt, CardArtLook};
 use crate::detail::{Detail, Move, Zone, without_content};
+pub use crate::detail_content::{Event, Page, State};
 use crate::detail_event::Subject;
 use crate::detail_loading::{LoadingShape, episodes, push_placeholders, skeleton, skeleton_screen};
 pub use crate::detail_page::{
@@ -55,47 +55,6 @@ use crate::input::Action;
 use crate::layout::{Layout, XBOX, color, scale_for, timing};
 use crate::log;
 use crate::trueline::{CardParts, Item, Rect, Screen, push_card};
-
-/// Everything the page shows of a title.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Page {
-    pub hero: Hero,
-    pub actions: Vec<ActionItem>,
-    pub sections: Vec<Section>,
-    pub badges: Option<BadgeStyle>,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub enum State {
-    /// The skeleton, in the shape the host expects.
-    Loading(LoadingShape),
-    Content,
-    Error {
-        message: String,
-        button: String,
-    },
-}
-
-/// What the page tells its host.
-#[derive(Clone, Debug, PartialEq)]
-pub enum Event {
-    /// An action was chosen (its index and kind).
-    Action { index: usize, kind: &'static str },
-    /// A card was chosen.
-    Card(Subject),
-    /// Select on the synopsis: the host opens its reader (PM-Movie-2).
-    Synopsis,
-    /// The pictures wanted now, nearest first.
-    WantPictures(Vec<String>),
-    /// Focus moved.
-    Focus(Subject),
-    /// The error's button.
-    Button,
-    /// Select on a season tab.
-    Tab(Subject),
-    /// A new press Left (-1) or Right (1) at that end of a row with season tabs.
-    Edge(i32),
-}
 
 #[derive(Clone, Debug, PartialEq)]
 enum Target {
