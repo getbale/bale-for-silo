@@ -72,12 +72,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "bale-gradient"
+version = "0.1.0"
+
+[[package]]
 name = "bale-native"
 version = "0.1.0"
 dependencies = [
  "bale-app",
  "bale-core",
+ "bale-gradient",
  "bale-ui",
+ "serde",
  "serde_json",
  "windows",
  "windows-core",

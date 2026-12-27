@@ -147,7 +147,7 @@ fn follow(app: u64, taken: Taken) {
             run::tell(app, Common::Told(Told::WarningRetry));
         }
         Taken::Retry => run::tell(app, Common::Told(Told::WarningRetry)),
-        Taken::OpenAgain => run::say(app, &Request::OpenAgain),
+        Taken::OpenAgain => run::say(app, Request::OpenAgain),
     }
 }
 
@@ -159,7 +159,7 @@ fn enter(app: u64) {
             run::focus_moved(app, false);
         }
     } else {
-        run::say(app, &Request::FocusPage);
+        run::say(app, Request::FocusPage);
     }
     draw(app);
     say_retry(app);
@@ -177,7 +177,7 @@ fn leave(app: u64) {
 /// For a screen reader.
 fn say_retry(app: u64) {
     let name = RETRY.to_owned();
-    run::say(app, &Request::Focused { index: None, name });
+    run::say(app, Request::Focused { index: None, name });
 }
 
 fn change<T>(app: u64, change: impl FnOnce(&mut OverPage) -> T) -> Option<T> {

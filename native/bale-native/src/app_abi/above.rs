@@ -76,7 +76,7 @@ pub fn of_page(app: u64) {
             if change(app, BackBar::enter) == Some(true) {
                 run::focus_moved(app, false);
                 if !run::has_host_focus(app) {
-                    run::say(app, &Request::FocusPage);
+                    run::say(app, Request::FocusPage);
                 }
                 say_back(app);
             }
@@ -89,7 +89,7 @@ pub fn of_page(app: u64) {
 /// For a screen reader.
 fn say_back(app: u64) {
     let name = bar_content::BACK.to_owned();
-    run::say(app, &Request::Focused { index: None, name });
+    run::say(app, Request::Focused { index: None, name });
 }
 
 fn leave_for_the_shell() {

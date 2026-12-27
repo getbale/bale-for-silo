@@ -336,6 +336,12 @@ impl Navigation {
         self.journal.current().map(screen_of)
     }
 
+    /// How many screens Back can go through, the one that is there too.
+    #[cfg(any(test, feature = "debug-probes"))]
+    pub fn depth(&self) -> usize {
+        self.journal.depth()
+    }
+
     /// One page fades into another.
     pub fn is_fading(&self) -> bool {
         self.is_screen_fading || self.is_page_fading

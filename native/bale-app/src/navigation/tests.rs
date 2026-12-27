@@ -292,7 +292,7 @@ impl App {
 
     /// How many pages Back can go through, the one on screen too.
     fn depth(&self) -> usize {
-        self.way.journal.depth()
+        self.way.depth()
     }
 
     /// How the last screen came: whether as a way back, and whether at once.

@@ -54,7 +54,7 @@ use ui::win::{UiThread, ms_since_process_start};
 #[cfg(feature = "debug-probes")]
 use ui::win::{picture_workers, sample};
 use windows::UI::Composition::{Compositor, ContainerVisual};
-use windows_core::{IInspectable, Interface, Result};
+use windows_core::{HRESULT, IInspectable, Interface, Result};
 use windows_numerics::Vector3;
 
 use crate::Reply;
@@ -71,7 +71,7 @@ mod subtitles_abi;
 mod app_abi;
 
 /// Bumped whenever an export's signature or meaning changes; C# refuses a mismatched DLL.
-const ABI_VERSION: u32 = 83;
+const ABI_VERSION: u32 = 84;
 
 const OK: i32 = 0;
 const S_FALSE: i32 = 1;
@@ -252,7 +252,10 @@ fn place_of(handle: u64) -> Place {
 
 fn close(place: Place) {
     match place {
-        Place::Page => uninstall_page(),
+        Place::Page => {
+            let page = STATE.with_borrow(|state| Some(state.open.as_ref()?.leave_visual));
+            uninstall_page(page == Some(true));
+        }
         Place::Shell => shell::uninstall(),
     }
     // Dropped outside the borrow.
@@ -273,10 +276,15 @@ fn close(place: Place) {
     }
 }
 
-fn uninstall_page() {
+/// `leaves_visual`: what is drawn stays.
+fn uninstall_page(leaves_visual: bool) {
     // The page's text fields go with it, first: their system parts call back.
     ui::win::entry::set_hooks(None);
-    ui::win::fields::uninstall();
+    if leaves_visual {
+        ui::win::fields::leave();
+    } else {
+        ui::win::fields::uninstall();
+    }
     #[cfg(feature = "debug-probes")]
     home::uninstall();
     grid::uninstall();
@@ -412,42 +420,58 @@ unsafe fn open_page(
         else {
             return E_INVALIDARG;
         };
-        let open = STATE.with_borrow_mut(|state| state.at(place).as_ref().map(|open| open.kind));
-        if let Some(kind) = open {
-            if kind.installed() {
-                return E_ILLEGAL_STATE;
-            }
-            // A panic ended that page.
-            close(place);
-        }
-        match open_in(compositor, container, size, scale, Path::new(assets), make) {
+        let ground = compositor.cast().and_then(|compositor| {
+            Ok(Ground {
+                compositor,
+                container: container.cast()?,
+                size,
+                scale,
+                assets: Path::new(assets),
+            })
+        });
+        match ground.and_then(|ground| open_on(&ground, place, make)) {
             Ok(opened) => {
                 // SAFETY: checked non-null; writable as the caller promises.
                 unsafe { handle.write(opened) };
                 OK
             }
-            Err(error) => {
-                // make can install the renderer before attachment fails. No handle will reach the host.
-                close(place);
-                log::write(&format!("no page: {error}"));
-                error.code().0
-            }
+            Err(error) => error.code().0,
         }
     })
 }
 
-fn open_in(
-    compositor: &IInspectable,
-    container: &IInspectable,
+/// Where a page opens.
+struct Ground<'a> {
+    compositor: Compositor,
+    container: ContainerVisual,
+    /// In physical pixels, of which the host's unit has `scale`.
     size: (f32, f32),
     scale: f32,
-    assets: &Path,
-    make: impl FnOnce(&Host) -> Result<Kind>,
-) -> Result<u64> {
+    assets: &'a Path,
+}
+
+/// Opens a page that `make` draws, and gives its handle.
+fn open_on(ground: &Ground, place: Place, make: impl FnOnce(&Host) -> Result<Kind>) -> Result<u64> {
+    let open = STATE.with_borrow_mut(|state| state.at(place).as_ref().map(|open| open.kind));
+    if let Some(kind) = open {
+        if kind.installed() {
+            return Err(HRESULT(E_ILLEGAL_STATE).into());
+        }
+        // A panic ended that page.
+        close(place);
+    }
+    open_in(ground, make).inspect_err(|error| {
+        // make can install the renderer before attachment fails. No handle will reach the host.
+        close(place);
+        log::write(&format!("no page: {error}"));
+    })
+}
+
+fn open_in(ground: &Ground, make: impl FnOnce(&Host) -> Result<Kind>) -> Result<u64> {
+    let (size, scale) = (ground.size, ground.scale);
+    let (compositor, container) = (ground.compositor.clone(), ground.container.clone());
     #[cfg(feature = "debug-probes")]
     let (asked, started) = (ms_since_process_start(), Instant::now());
-    let compositor: Compositor = compositor.cast()?;
-    let container: ContainerVisual = container.cast()?;
     let root = compositor.CreateContainerVisual()?;
     to_host_units(&root, scale)?;
     let (drawn, bar, over) = (
@@ -464,7 +488,7 @@ fn open_in(
         root: drawn,
         over: container.clone(),
         size,
-        assets,
+        assets: ground.assets,
         handle,
     })?;
     container.Children()?.InsertAtTop(&root)?;
@@ -480,7 +504,7 @@ fn open_in(
             over,
             leave_visual: false,
             scale,
-            assets: assets.to_path_buf(),
+            assets: ground.assets.to_path_buf(),
             field_keys: std::collections::HashSet::new(),
             gate: HoldGate::default(),
             presses: Presses::default(),
@@ -1057,12 +1081,8 @@ pub extern "C" fn bale_ui_close(handle: u64, transition: i32) -> i32 {
                 return false;
             };
             // Closing the only live controller must not erase the outgoing slot while the
-            // incoming one is hidden for artwork preparation. XAML drops its container on Unloaded.
-            open.leave_visual = transition != 0
-                && matches!(
-                    open.kind,
-                    Kind::Grid | Kind::Landing | Kind::Detail | Kind::Shell | Kind::Failed
-                );
+            // incoming one is hidden for artwork preparation. Whoever has the container drops it then.
+            open.leave_visual = transition != 0 && open.kind != Kind::Player;
             true
         }) {
             close(place);

@@ -38,9 +38,18 @@ use super::over_page::{self, Wanted};
 use super::overlays;
 use super::screens::{OverShell, Screen, View};
 use super::timers::Waiting;
+use super::window;
 
 /// What the host is to do for the page on screen, as JSON.
 pub type Requests = extern "C" fn(json: *const u8, length: usize);
+
+/// Who hears what a page asks for.
+#[derive(Clone, Copy)]
+pub enum Hears {
+    Host(Requests),
+    /// The window that the page is in (`window.rs`).
+    Window,
+}
 
 /// The thread the pages are on.
 static UI: OnceLock<UiThread> = OnceLock::new();
@@ -93,12 +102,12 @@ pub(super) struct Shown {
     pub(super) over: OverPage,
     /// It couldn't be drawn: `over` says so, and the page hears nothing of this visit.
     is_failed: bool,
-    /// What the page last said of its focus, as the host gets it.
-    said: Option<Vec<u8>>,
+    /// What the page last said of its focus.
+    said: Option<Arc<Request>>,
     /// The host's part of the look, and which of the session's the page has with it.
     pub(super) colours: Look,
     look: u64,
-    requests: Requests,
+    hears: Hears,
     /// Ends the visit's calls when it leaves.
     stop: Arc<Stop>,
     /// The same for the calls of each group ([`Call::group`]), which can end earlier.
@@ -319,7 +328,7 @@ pub fn with<T>(app: u64, read: impl FnOnce(&dyn Running) -> T) -> Option<T> {
 }
 
 /// The page is drawn, as `handle`; or only that it couldn't be (`is_failed`).
-pub fn on_screen(app: u64, place: Place, handle: u64, requests: Requests, is_failed: bool) {
+pub fn on_screen(app: u64, place: Place, handle: u64, hears: Hears, is_failed: bool) {
     let over = if is_failed {
         OverPage::of_failure()
     } else if with(app, Running::starts_covered) == Some(true) {
@@ -338,7 +347,7 @@ pub fn on_screen(app: u64, place: Place, handle: u64, requests: Requests, is_fai
             said: None,
             colours: Look::default(),
             look: 0,
-            requests,
+            hears,
             stop: Arc::default(),
             groups: HashMap::new(),
             timers: HashMap::new(),
@@ -680,7 +689,7 @@ fn carry_out<P: Screen>(app: u64, step: Step<P::Draw, P::Call>) {
             match Wanted::of(request).map_err(|request| Asked::of(*request)) {
                 Ok(wanted) => show_over(app, handle, wanted),
                 Err(Ok(asked)) => ask_layer(app, handle, asked),
-                Err(Err(request)) => ask(app, handle, &request),
+                Err(Err(request)) => ask(app, handle, *request),
             }
         }
         (_, None) => {}
@@ -798,7 +807,7 @@ fn read_ahead(app: u64, title: TitleArguments) {
     _ = on_a_thread(run);
 }
 
-fn session_of(app: u64) -> Option<Arc<ApiSession>> {
+pub fn session_of(app: u64) -> Option<Arc<ApiSession>> {
     APPS.with_borrow(|apps| Some(Arc::clone(&apps.pages.get(&app)?.session)))
 }
 
@@ -1067,26 +1076,24 @@ fn show_over(app: u64, handle: u64, wanted: Wanted) {
 }
 
 /// Asks the host, in turn with input: never inside one of its own calls.
-fn ask(app: u64, handle: u64, request: &Request) {
-    let Some(json) = json(request) else {
-        return;
-    };
-    match request {
+fn ask(app: u64, handle: u64, request: Request) {
+    let request = Arc::new(request);
+    match &*request {
         Request::Focused { .. } | Request::FocusedField { .. } => {
             let is_elsewhere = shown(app, |shown| {
-                shown.said = Some(json.clone());
+                shown.said = Some(Arc::clone(&request));
                 shown.is_focus_elsewhere()
             });
             // Heard once the page has the focus again.
             if is_elsewhere != Some(true) {
-                send(handle, json);
+                send(app, handle, request);
             }
         }
         Request::FocusPage => {
-            send(handle, json);
+            send(app, handle, request);
             take_focus_back(app, handle);
         }
-        _ => send(handle, json),
+        _ => send(app, handle, request),
     }
 }
 
@@ -1106,32 +1113,35 @@ fn take_focus_back(app: u64, handle: u64) {
 }
 
 /// Tells the host something of a page's bar, or of what is over the page.
-pub fn say(app: u64, request: &Request) {
-    let handle = shown(app, |shown| shown.handle);
-    if let (Some(handle), Some(json)) = (handle, json(request)) {
-        send(handle, json);
+pub fn say(app: u64, request: Request) {
+    if let Some(handle) = shown(app, |shown| shown.handle) {
+        send(app, handle, Arc::new(request));
     }
 }
 
 /// The same of the page's focus, which it has again.
 pub fn repeat_focus(app: u64) {
     if let Some((handle, Some(said))) = shown(app, |shown| (shown.handle, shown.said.clone())) {
-        send(handle, said);
+        send(app, handle, said);
     }
 }
 
-fn json(request: &Request) -> Option<Vec<u8>> {
-    serde_json::to_vec(request).ok()
-}
-
-fn send(handle: u64, json: Vec<u8>) {
-    let Some(ui) = UI.get() else {
+fn send(app: u64, handle: u64, request: Arc<Request>) {
+    let (Some(ui), Some(hears)) = (UI.get(), shown(app, |shown| shown.hears)) else {
         return;
     };
-    ui.post(move || {
-        let requests = APPS.with_borrow_mut(|apps| Some(apps.drawn(handle)?.requests));
-        if let Some(requests) = requests {
-            requests(json.as_ptr(), json.len());
+    ui.post(move || match hears {
+        // What a page wanted as it was left is still to be done, if it is about more than the page.
+        Hears::Window => window::asked(app, handle, request),
+        Hears::Host(requests) if handle_is_open(handle) => {
+            if let Ok(json) = serde_json::to_vec(&*request) {
+                requests(json.as_ptr(), json.len());
+            }
         }
+        Hears::Host(_) => {}
     });
+}
+
+fn handle_is_open(handle: u64) -> bool {
+    app_of(handle).is_some()
 }

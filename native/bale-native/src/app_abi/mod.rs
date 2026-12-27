@@ -28,6 +28,7 @@ mod run;
 mod screens;
 mod shell_screen;
 mod timers;
+mod window;
 
 #[cfg(feature = "debug-probes")]
 use std::cell::Cell;
@@ -58,12 +59,13 @@ use bale_core::catalog::Page;
 use ui::log;
 use ui::win::over_page as drawn_over_page;
 use windows::UI::Composition::ContainerVisual;
-use windows_core::{IInspectable, Interface};
+use windows_core::{HRESULT, IInspectable, Interface};
 
-use self::run::{Common, Requests, Running};
+use self::run::{Common, Hears, Requests, Running};
+use self::screens::OverShell;
 use super::{
-    E_HANDLE, E_INVALIDARG, E_POINTER, E_UNEXPECTED, Host, Kind, OK, Place, S_FALSE, STATE, close,
-    guard, guard_at, open_page, pixels, text, to_host_units, uninstall_page,
+    E_HANDLE, E_INVALIDARG, E_POINTER, E_UNEXPECTED, Ground, Host, Kind, OK, Place, S_FALSE, STATE,
+    close, guard, guard_at, open_on, open_page, pixels, text, to_host_units, uninstall_page,
 };
 
 pub use self::above::{go_above, key_of_back};
@@ -106,43 +108,47 @@ pub unsafe extern "C" fn bale_app_create(
                 Arc::from_raw(session)
             }
         };
-        let id = session.id();
-        let household = Arc::clone(&session.memory.household);
-        #[cfg(feature = "debug-probes")]
-        if start.is_sample_household() {
-            household.become_sample();
-        }
-        let settings = session.memory.settings.clone();
-        let created = run::add(session, |saved| -> Box<dyn Running> {
-            match start {
-                Start::Grid(mut start) => {
-                    start.viewer = format!("{id} {}", start.viewer);
-                    Box::new(GridPage::new(start, saved))
-                }
-                Start::Person(start) => Box::new(PersonPage::new(start)),
-                Start::Search => Box::new(SearchPage::default()),
-                Start::Calendar(start) => Box::new(CalendarPage::new(&start)),
-                Start::Landing(feed) => Box::new(LandingPage::new(feed)),
-                Start::Requests(start) => Box::new(RequestsPage::new(start)),
-                Start::RequestTitle(start) => Box::new(RequestTitlePage::new(start)),
-                Start::Title(start) => Box::new(TitlePage::new(start)),
-                Start::Profiles(start) => Box::new(ProfilesPage::new(start, household)),
-                Start::ProfileEditor(start) => Box::new(ProfileEditorPage::new(start, household)),
-                Start::ProfilePicture(start) => Box::new(ProfilePicturePage::new(start, household)),
-                Start::Settings => Box::new(SettingsPage::new(settings)),
-                Start::HomeSections => Box::new(HomeSectionsPage::default()),
-                Start::Accounts => Box::new(AccountsPage::default()),
-                Start::ChangeAccount => Box::new(ChangeAccountPage::default()),
-                Start::SignIn(start) => Box::new(SignInPage::new(start)),
-                Start::Shell(start) => Box::new(Shell::new(start)),
-            }
-        });
-        match created {
+        match create(session, start) {
             // SAFETY: checked non-null; writable as the caller promises.
             Ok(created) => unsafe { app.write(created) },
             Err(error) => return error.code().0,
         }
         OK
+    })
+}
+
+/// A page that starts with this, and nothing on screen yet.
+fn create(session: Arc<ApiSession>, start: Start) -> windows_core::Result<u64> {
+    let id = session.id();
+    let household = Arc::clone(&session.memory.household);
+    #[cfg(feature = "debug-probes")]
+    if start.is_sample_household() {
+        household.become_sample();
+    }
+    let settings = session.memory.settings.clone();
+    run::add(session, |saved| -> Box<dyn Running> {
+        match start {
+            Start::Grid(mut start) => {
+                start.viewer = format!("{id} {}", start.viewer);
+                Box::new(GridPage::new(start, saved))
+            }
+            Start::Person(start) => Box::new(PersonPage::new(start)),
+            Start::Search => Box::new(SearchPage::default()),
+            Start::Calendar(start) => Box::new(CalendarPage::new(&start)),
+            Start::Landing(feed) => Box::new(LandingPage::new(feed)),
+            Start::Requests(start) => Box::new(RequestsPage::new(start)),
+            Start::RequestTitle(start) => Box::new(RequestTitlePage::new(start)),
+            Start::Title(start) => Box::new(TitlePage::new(start)),
+            Start::Profiles(start) => Box::new(ProfilesPage::new(start, household)),
+            Start::ProfileEditor(start) => Box::new(ProfileEditorPage::new(start, household)),
+            Start::ProfilePicture(start) => Box::new(ProfilePicturePage::new(start, household)),
+            Start::Settings => Box::new(SettingsPage::new(settings)),
+            Start::HomeSections => Box::new(HomeSectionsPage::default()),
+            Start::Accounts => Box::new(AccountsPage::default()),
+            Start::ChangeAccount => Box::new(ChangeAccountPage::default()),
+            Start::SignIn(start) => Box::new(SignInPage::new(start)),
+            Start::Shell(start) => Box::new(Shell::new(start)),
+        }
     })
 }
 
@@ -193,66 +199,116 @@ pub unsafe extern "C" fn bale_app_open(
             (assets, assets_length),
             handle,
             place,
-            |host| match (install(app, host), place) {
-                (Err(error), Place::Page) => {
-                    log::write(&format!("no page: {error}; saying so"));
-                    uninstall_page();
-                    host.root.Children()?.RemoveAll()?;
-                    is_failed = true;
-                    Ok(Kind::Failed)
-                }
-                (installed, _) => installed,
-            },
+            |host| draw(app, host, &mut is_failed),
         )
     };
     if opened != OK {
         return opened;
     }
     guard_at(place, "app open", || {
-        let opened = STATE.with_borrow_mut(|state| {
-            let open = state.at(place).as_ref()?;
-            let places = (open.bar.clone(), open.over.clone());
-            Some((open.handle, places, open.assets.clone()))
-        });
-        let (Some((handle, (bar, over), assets)), Some(window)) =
-            (opened, pixels(width, height, scale))
-        else {
+        let Some(window) = pixels(width, height, scale) else {
             return E_UNEXPECTED;
         };
-        if place == Place::Page
-            && let Err(error) = drawn_over_page::open(&over, window, &assets)
-        {
-            log::write(&format!("nothing can be over the page: {error}"));
-            if is_failed {
-                close(place);
-                return error.code().0;
-            }
+        let hears = Hears::Host(requests);
+        match begin(app, place, window, Box::new(attach), hears, is_failed) {
+            Ok(()) if is_failed => S_FALSE,
+            Ok(()) => OK,
+            Err(error) => error.code().0,
         }
-        run::on_screen(app, place, handle, requests, is_failed);
-        let mut attach = Box::new(attach);
-        run::complete(app, &mut attach);
-        if place == Place::Page {
-            above::give_bar(app, &attach, &bar, window, &assets.join("Fonts"));
-            over_page::draw(app);
-        }
-        if is_failed {
-            over_page::takes_focus(app);
-            return S_FALSE;
-        }
-        run::tell(app, Common::Open { attach, scale });
-        OK
     })
+}
+
+/// Opens an app page on this ground, and gives its handle and whether it couldn't be drawn: then what is open says so with a
+/// Retry (`Request::OpenAgain`). An error: there is nothing to see.
+fn open(
+    app: u64,
+    ground: &Ground,
+    attach: Box<Attach>,
+    hears: Hears,
+) -> windows_core::Result<(u64, bool)> {
+    let kind = run::with(app, Running::kind).ok_or(HRESULT(E_HANDLE))?;
+    let (place, mut is_failed, mut opened) = (kind.place(), false, None);
+    let code = guard_at(place, "app open", || {
+        let begun =
+            open_on(ground, place, |host| draw(app, host, &mut is_failed)).and_then(|handle| {
+                begin(app, place, ground.size, attach, hears, is_failed)?;
+                Ok(handle)
+            });
+        match begun {
+            Ok(handle) => {
+                opened = Some(handle);
+                OK
+            }
+            Err(error) => error.code().0,
+        }
+    });
+    opened
+        .map(|handle| (handle, is_failed))
+        .ok_or_else(|| HRESULT(code).into())
+}
+
+/// [`install`]. A page under the shell's bar or in its place that can't be drawn is one that says so.
+fn draw(app: u64, host: &Host, is_failed: &mut bool) -> windows_core::Result<Kind> {
+    let place = run::with(app, |page| page.kind().place());
+    match install(app, host) {
+        Err(error) if place == Some(Place::Page) => {
+            log::write(&format!("no page: {error}; saying so"));
+            uninstall_page(false);
+            host.root.Children()?.RemoveAll()?;
+            *is_failed = true;
+            Ok(Kind::Failed)
+        }
+        installed => installed,
+    }
+}
+
+/// The page is drawn, or it couldn't be: its visit begins. `window`: its size in physical pixels.
+fn begin(
+    app: u64,
+    place: Place,
+    window: (f32, f32),
+    mut attach: Box<Attach>,
+    hears: Hears,
+    is_failed: bool,
+) -> windows_core::Result<()> {
+    let open = STATE.with_borrow_mut(|state| {
+        let open = state.at(place).as_ref()?;
+        let places = (open.bar.clone(), open.over.clone());
+        Some((open.handle, places, open.scale, open.assets.clone()))
+    });
+    let (handle, (bar, over), scale, assets) = open.ok_or(HRESULT(E_UNEXPECTED))?;
+    if place == Place::Page
+        && let Err(error) = drawn_over_page::open(&over, window, &assets)
+    {
+        log::write(&format!("nothing can be over the page: {error}"));
+        if is_failed {
+            close(place);
+            return Err(error);
+        }
+    }
+    run::on_screen(app, place, handle, hears, is_failed);
+    run::complete(app, &mut attach);
+    if place == Place::Page {
+        above::give_bar(app, &attach, &bar, window, &assets.join("Fonts"));
+        over_page::draw(app);
+    }
+    if is_failed {
+        over_page::takes_focus(app);
+    } else {
+        run::tell(app, Common::Open { attach, scale });
+    }
+    Ok(())
 }
 
 /// Draws the page for the first time in this visit. A panic is a failure like any other.
 fn install(app: u64, host: &Host) -> windows_core::Result<Kind> {
     #[cfg(feature = "debug-probes")]
     if FAILS_OPENS.get() {
-        return Err(windows_core::HRESULT(E_UNEXPECTED).into());
+        return Err(HRESULT(E_UNEXPECTED).into());
     }
     let install = || run::with(app, |page| page.install(app, host));
     let installed = catch_unwind(AssertUnwindSafe(install)).unwrap_or_default();
-    installed.unwrap_or_else(|| Err(windows_core::HRESULT(E_UNEXPECTED).into()))
+    installed.unwrap_or_else(|| Err(HRESULT(E_UNEXPECTED).into()))
 }
 
 /// The debug server's `rust-pages?fail=on`: no page can be drawn until this is off again.
@@ -275,23 +331,29 @@ thread_local! {
 pub unsafe extern "C" fn bale_app_tell(app: u64, json: *const u8, length: usize) -> i32 {
     // SAFETY: the caller's promise.
     let told = unsafe { text(json, length) }.map(serde_json::from_str::<Told>);
-    let Some(Ok(mut told)) = told else {
+    let Some(Ok(told)) = told else {
         log::write("the host told a page something it doesn't know");
         return E_INVALIDARG;
     };
+    tell(app, told);
+    OK
+}
+
+/// Tells an app page something, whether or not it is on screen.
+fn tell(app: u64, mut told: Told) {
     run::guarded(app, || {
         if matches!(told, Told::Left) {
             run::left(app);
         }
         if matches!(told, Told::Entered | Told::RestoreFocus) && over_page::holds_focus(app) {
-            run::say(app, &Request::FocusPage);
+            run::say(app, Request::FocusPage);
             return;
         }
         if let Told::Look(look) = &mut told {
             run::complete_look(app, look);
         }
         run::tell(app, Common::Told(told));
-    })
+    });
 }
 
 /// Gives an app page on screen a container over the shell, `width` by `height` of the host's units, or another size of it;
@@ -322,12 +384,17 @@ pub unsafe extern "C" fn bale_app_over_shell(
                 }
             }
         };
-        match run::with(app, |page| page.set_over_shell(place)) {
-            Some(Ok(())) => OK,
-            Some(Err(error)) => error.code().0,
-            None => E_HANDLE,
+        match draw_over_shell(app, place) {
+            Ok(()) => OK,
+            Err(error) => error.code().0,
         }
     })
+}
+
+/// None: the page has its place over the shell no more.
+fn draw_over_shell(app: u64, place: Option<OverShell>) -> windows_core::Result<()> {
+    let drawn = run::with(app, |page| page.set_over_shell(place));
+    drawn.unwrap_or_else(|| Err(HRESULT(E_HANDLE).into()))
 }
 
 /// The title that a page has asked the host to do something with, as `bale_core_api_page` gives one; the host frees it

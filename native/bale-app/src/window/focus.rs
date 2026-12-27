@@ -39,6 +39,11 @@ impl Focus {
         self.holder().filter(|_| self.has_element)
     }
 
+    /// The host's element has the window's focus.
+    pub fn has_element(&self) -> bool {
+        self.has_element
+    }
+
     pub fn is_layer_open(&self) -> bool {
         self.is_layer_open
     }
@@ -75,10 +80,19 @@ impl Focus {
     /// The page or the bar takes the focus. False: something else has it and keeps it.
     pub fn take(&mut self, holder: Holder) -> bool {
         let is_kept = self.is_layer_open || (self.is_over_shell && holder == Holder::Bar);
-        if !is_kept {
+        // Nobody has it under the layer when the page there has only just come.
+        if !is_kept || self.under_layer.is_none() {
             self.under_layer = Some(holder);
         }
         !is_kept
+    }
+
+    /// The page under the bar goes, and another one takes its place.
+    pub fn page_goes(&mut self) {
+        if self.under_layer == Some(Holder::Page) {
+            self.under_layer = None;
+        }
+        self.is_over_shell = false;
     }
 
     pub fn open_layer(&mut self) {
@@ -88,6 +102,10 @@ impl Focus {
     /// Whoever had the focus before has it again. False: nothing was open.
     pub fn close_layer(&mut self) -> bool {
         std::mem::take(&mut self.is_layer_open)
+    }
+
+    pub fn is_over_shell(&self) -> bool {
+        self.is_over_shell
     }
 
     /// The page draws over the shell from now on, or doesn't any more. It had the focus as it began, and keeps it.
@@ -121,6 +139,28 @@ mod tests {
         assert_eq!(focus.settle(), Moved::default(), "each hears it once");
         assert!(focus.take(Holder::Page));
         assert_eq!(focus.settle(), moved(Some(Holder::Bar), Some(Holder::Page)));
+    }
+
+    #[test]
+    fn a_page_that_goes_takes_only_its_own_focus_with_it() {
+        let mut focus = on_page();
+        focus.page_goes();
+        assert_eq!(focus.settle(), moved(Some(Holder::Page), None));
+        assert!(focus.take(Holder::Bar));
+        focus.settle();
+        focus.page_goes();
+        assert_eq!(focus.settle(), Moved::default(), "the bar keeps it");
+    }
+
+    #[test]
+    fn a_page_that_comes_under_the_layer_has_the_focus_after_it() {
+        let mut focus = on_page();
+        focus.open_layer();
+        focus.page_goes();
+        assert!(!focus.take(Holder::Page));
+        assert_eq!(focus.holder(), Some(Holder::Layer));
+        focus.close_layer();
+        assert_eq!(focus.holder(), Some(Holder::Page));
     }
 
     #[test]

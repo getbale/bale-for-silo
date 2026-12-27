@@ -20,6 +20,20 @@ REQUIRED = frozenset("""
     bale_app_overlays_open
     bale_app_tell
     bale_app_title
+    bale_app_window_answer
+    bale_app_window_back
+    bale_app_window_colours
+    bale_app_window_drops_key
+    bale_app_window_focus
+    bale_app_window_foreground
+    bale_app_window_key
+    bale_app_window_open
+    bale_app_window_open_again
+    bale_app_window_player
+    bale_app_window_power
+    bale_app_window_session
+    bale_app_window_size
+    bale_app_window_tell
     bale_ui_abi_version
     bale_ui_artwork_pending
     bale_ui_close
@@ -71,6 +85,7 @@ DEBUG_ONLY = frozenset("""
     bale_app_overlays_describe
     bale_app_shell_fail
     bale_app_shell_stats
+    bale_app_window_describe
     bale_ui_open
     bale_ui_shell_memory
     bale_ui_stats

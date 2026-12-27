@@ -126,6 +126,10 @@
 //! ABI 83: what stands over a page is drawn here too: Bale's start screen, an error or a warning with Retry, a notice, and that
 //! the page couldn't be drawn at all. `bale_app_open` answers S_FALSE for that, and the page's bar is there; `open_again` asks
 //! the host to close it and open it. `bale_app_fail_opens` (debug server) makes it so.
+//!
+//! ABI 84 adds the one window that all of it is in, with the way between the pages (`app_abi/window/abi.rs`):
+//! `bale_app_window_*`. A host that has it makes, opens and closes no pages itself. `bale_ui_close` leaves the last frame of
+//! any page but the player's.
 
 #![cfg_attr(not(windows), allow(dead_code))]
 
@@ -153,6 +157,17 @@ enum Reply {
     LeaveBack = 3,
     /// Select on the page's Back: the host goes back, as for the Back key.
     GoBack = 4,
+}
+
+#[cfg(windows)]
+impl Reply {
+    /// What an export said. A failure: the page had no use for the key.
+    fn of(code: i32) -> Self {
+        [Self::Handled, Self::LeaveUp, Self::LeaveBack, Self::GoBack]
+            .into_iter()
+            .find(|reply| *reply as i32 == code)
+            .unwrap_or(Self::NotHandled)
+    }
 }
 
 /// The reply to a press: `changed` is whether it did something on the page.
