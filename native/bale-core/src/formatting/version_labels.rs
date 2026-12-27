@@ -1,8 +1,6 @@
 //! A version's label text (TvPlaybackFormatting.kt versionCompactLabel, versionShortLabel and versionDetailLabel) and its
 //! quality, "4K" (`DetailsLine.Landing` in C#).
 
-use serde::{Deserialize, Serialize};
-
 use super::track_labels::{compact_layout, normalized_audio_codec, resolved_audio_ordinal};
 use super::{hdr_format_indicates_dolby_vision, is_dolby_vision, resolution_rank};
 use crate::dotnet::{is_blank, lower, non_empty, upper};
@@ -63,34 +61,12 @@ fn quality_for_height(height: i64) -> Option<&'static str> {
     }
 }
 
-#[derive(Deserialize)]
-pub struct LandingArgs {
-    resolution: Option<String>,
-    audio_channels: Option<String>,
-}
-
-#[derive(Debug, PartialEq, Serialize)]
-pub struct LandingParts {
-    audio: Option<String>,
-    quality: Option<&'static str>,
-}
-
-/// The parts a landing card's overlay values give its details line (`DetailsLine.Landing`).
-pub fn landing_parts(args: &LandingArgs) -> LandingParts {
-    card_parts(args.resolution.as_deref(), args.audio_channels.as_deref())
-}
-
-/// The details line a landing card's overlay values make: "5.1 · 4K".
+/// The details line a landing card's overlay values make: "5.1 · 4K". Only channels and quality: what else the server
+/// says of a card's sound or picture is a badge's.
 pub fn landing_line(resolution: Option<&str>, audio_channels: Option<&str>) -> String {
-    let parts = card_parts(resolution, audio_channels);
-    join_tokens([parts.audio, parts.quality.map(str::to_owned)])
-}
-
-fn card_parts(resolution: Option<&str>, audio_channels: Option<&str>) -> LandingParts {
-    LandingParts {
-        audio: compact_layout(audio_channels, None, false),
-        quality: quality_for_height(i64::from(resolution_rank(resolution))),
-    }
+    let quality = quality_for_height(i64::from(resolution_rank(resolution)));
+    let audio = compact_layout(audio_channels, None, false);
+    join_tokens([audio, quality.map(str::to_owned)])
 }
 
 /// `string.Join(" · ", tokens)` without the missing and blank ones.
@@ -283,18 +259,22 @@ mod tests {
 
     #[test]
     fn landing_shows_only_channels_and_quality() {
-        let parts = |resolution: Option<&str>, channels: Option<&str>| {
-            let parts = landing_parts(&LandingArgs {
-                resolution: resolution.map(str::to_owned),
-                audio_channels: channels.map(str::to_owned),
-            });
-            (parts.audio, parts.quality)
-        };
-        assert_eq!(
-            parts(Some("UHD"), Some("5.1(side)")),
-            (Some("5.1".into()), Some("4K"))
-        );
-        assert_eq!(parts(Some("480p"), Some("Atmos")), (None, None));
-        assert_eq!(parts(None, Some(" ")), (None, None));
+        for (resolution, channels, line) in [
+            (Some("1080p"), Some("5.1"), "5.1 · HD"),
+            (Some("2160p"), Some("stereo"), "Stereo · 4K"),
+            (Some("UHD"), Some("5.1(side)"), "5.1 · 4K"),
+            (Some("4K"), None, "4K"),
+            (Some("720p"), None, "HD"),
+            (Some("480p"), Some("7.1"), "7.1"),
+            (Some("480p"), Some("Atmos"), ""),
+            (None, Some(" "), ""),
+            (None, None, ""),
+        ] {
+            assert_eq!(
+                landing_line(resolution, channels),
+                line,
+                "{resolution:?}, {channels:?}"
+            );
+        }
     }
 }

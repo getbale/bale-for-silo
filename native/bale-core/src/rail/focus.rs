@@ -6,7 +6,7 @@ use super::clamp_i64;
 /// A row or card identity in UTF-16 code units.
 pub type Id = Vec<u16>;
 
-/// TvMediaRow.kt: Explore all is a focusable slot after the cards (`BrowseFocus.ExploreAllKey`).
+/// TvMediaRow.kt: Explore all is a focusable slot after the cards (`EXPLORE_ALL_KEY`).
 pub fn explore_all_key() -> Id {
     "\0explore-all".encode_utf16().collect()
 }

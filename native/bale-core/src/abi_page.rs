@@ -122,12 +122,10 @@ pub unsafe extern "C" fn bale_core_page_call(
 ///
 /// # Safety
 ///
-/// `page` must be null or an open page, and so must `other`, a page the edit takes cards from; both stay open until this
-/// returns. The rest as [`bale_core_page_open`].
+/// `page` must be null or an open page, which stays open until this returns. The rest as [`bale_core_page_open`].
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bale_core_page_edit(
     page: *const Page,
-    other: *const Page,
     name: *const u8,
     name_len: usize,
     input: *const u8,
@@ -139,15 +137,12 @@ pub unsafe extern "C" fn bale_core_page_edit(
     if out.is_null() || error.is_null() || error_len.is_null() {
         return CALL_INVALID_ARGUMENT;
     }
-    // SAFETY: the caller guarantees the pages are open and both ranges are readable.
-    let (arguments, other) = unsafe {
-        let arguments = (page.as_ref(), text(name, name_len), bytes(input, input_len));
-        (arguments, other.as_ref())
-    };
+    // SAFETY: the caller guarantees the page is open and both ranges are readable.
+    let arguments = unsafe { (page.as_ref(), text(name, name_len), bytes(input, input_len)) };
     let (Some(page), Some(name), Some(input)) = arguments else {
         return CALL_INVALID_ARGUMENT;
     };
-    let edited = guarded(name, || page.edit(other, name, input));
+    let edited = guarded(name, || page.edit(name, input));
     // SAFETY: checked non-null above; the caller guarantees they are writable.
     unsafe { hand_out_page(edited, out, error, error_len) }
 }
@@ -208,11 +203,10 @@ mod tests {
 
     fn edit(page: *const Page, name: &str, input: &str) -> (i32, *const Page, String) {
         let (mut out, mut error, mut error_len) = (std::ptr::null(), std::ptr::null_mut(), 0);
-        // SAFETY: test: as in open(); `page` is null or open, and no other page is given.
+        // SAFETY: test: as in open(); `page` is null or open.
         let status = unsafe {
             bale_core_page_edit(
                 page,
-                std::ptr::null(),
                 name.as_ptr(),
                 name.len(),
                 input.as_ptr(),
@@ -243,17 +237,24 @@ mod tests {
         assert!(status == CALL_OK && rows.contains(r#""id":"k""#), "{rows}");
         assert_eq!(call(page, "nope", "null").0, CALL_FAILED);
 
-        let (status, edited, _) = edit(page, "dismiss", r#"{"row": 0, "column": 0}"#);
-        assert_eq!(status, CALL_OK);
         let (status, none, error) = edit(page, "nope", "null");
         assert!(status == CALL_FAILED && none.is_null() && !error.is_empty());
-        // SAFETY: test: both pages are open and not used again.
-        unsafe {
-            bale_core_page_free(page);
-            // The edited page lives on without the one it was made from.
-            assert_eq!(call(edited, "rows", "null"), (CALL_OK, rows));
-            bale_core_page_free(edited);
-        }
+        // SAFETY: test: the page is open and not used again.
+        unsafe { bale_core_page_free(page) };
+    }
+
+    #[test]
+    fn an_edited_page_lives_on_without_the_one_it_was_made_from() {
+        let (status, title, _) = open("title", r#"{"server": "https://s"}"#, "{}");
+        assert_eq!(status, CALL_OK);
+        let (status, markers, error) = edit(title, "markers", "null");
+        assert_eq!((status, error.as_str()), (CALL_OK, ""));
+        // SAFETY: test: the title is open and not used again.
+        unsafe { bale_core_page_free(title) };
+        // Markers answer no questions.
+        assert_eq!(call(markers, "rows", "null").0, CALL_FAILED);
+        // SAFETY: as above.
+        unsafe { bale_core_page_free(markers) };
     }
 
     #[test]
@@ -265,7 +266,7 @@ mod tests {
             CALL_INVALID_ARGUMENT
         );
         assert_eq!(
-            edit(std::ptr::null(), "flags", "{}").0,
+            edit(std::ptr::null(), "markers", "null").0,
             CALL_INVALID_ARGUMENT
         );
         // SAFETY: test: null is allowed.

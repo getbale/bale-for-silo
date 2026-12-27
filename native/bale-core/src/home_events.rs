@@ -42,7 +42,9 @@
 //! Bookkeeping only, in milliseconds of the host's monotonic clock: the host performs the actions in order and calls
 //! again with a tick at `next_deadline`. Notes are fixed diagnostics with codes and durations, never ids or tickets.
 
-use serde::{Deserialize, Serialize};
+use std::fmt;
+
+use serde::Deserialize;
 use serde_json::Value;
 
 /// The events socket's message protocol, offered first and the only one the server may pick.
@@ -61,7 +63,7 @@ pub const SUBSCRIBE: &str =
 const MAX_TICKET_LEN: usize = 512;
 
 /// The timings; [`Policy::DEFAULT`] in the app, tests shrink them.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Policy {
     pub backoff_base_ms: i64,
     pub backoff_max_ms: i64,
@@ -98,8 +100,7 @@ impl Policy {
 }
 
 /// What the host does, in order.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(tag = "action", rename_all = "snake_case")]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Action {
     /// Start attempt `generation` (ending every older one): mint a ticket for the profile.
     Mint { generation: u32 },
@@ -118,13 +119,20 @@ pub enum Action {
     Refresh,
 }
 
-/// A mint's answer: the fields of the server's `EventsSocketTicket`, any of which may be missing.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+/// A mint's answer: the fields of the server's `EventsSocketTicket`, any of which may be missing. A credential: its
+/// `Debug` text doesn't show it.
+#[derive(Clone, Default, PartialEq, Eq)]
 pub struct Ticket {
     pub ticket: Option<String>,
     pub expires_in: Option<i64>,
     pub max_connection_seconds: Option<i64>,
     pub protocol: Option<String>,
+}
+
+impl fmt::Debug for Ticket {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("Ticket")
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]

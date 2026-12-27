@@ -21,10 +21,10 @@ namespace Bale.Xbox;
 
 /// <summary>
 /// The XAML side of every page whose logic is Rust: the grid pages (History, Watchlist, Favorites, a row's Explore all, a
-/// Collection, a library's Collections and Browse), a person's page, Search, the Calendar, Requests and the page of a title
-/// that can be requested. What they load, remember and do is native/bale-app's, and native/bale-ui draws them; this page gives
-/// them a place, keys, focus, a text field and Narrator, and does what they ask for (host.rs's <c>Request</c>). A failed open
-/// shows the error state (RustPageFailure, behavior-spec ST-6).
+/// Collection, a library's Collections and Browse), a person's page, Search, the Calendar, Home, a library's Recommended,
+/// For You, Requests and the page of a title that can be requested. What they load, remember and do is native/bale-app's, and
+/// native/bale-ui draws them; this page gives them a place, keys, focus, a text field and Narrator, and does what they ask
+/// for (host.rs's <c>Request</c>). A failed open shows the error state (RustPageFailure, behavior-spec ST-6).
 /// </summary>
 public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IRustSurface
 {
@@ -42,7 +42,8 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
     private bool _menuLeadsBack;
     // Only on Search.
     private SearchField? _field;
-    // A long text over the page, and a question before something that can't be undone; made when first opened.
+    // A long text over the page (the shell's reader for a page under its bar), and a question before something that can't
+    // be undone; made when first opened.
     private SkylineModalDialog? _reader;
     private SkylineModalDialog? _question;
     /// <summary>Whose settings the page was given as the known ones (PlaybackSettingsFeed.KnownArtwork).</summary>
@@ -83,6 +84,7 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
         };
 #endif
         _cardMenu = new RustCardMenuHost(this, Root, Host, () => _rust, FocusedCard);
+        InitWarning();
     }
 
     RustPageLayer? IRustSurface.RustLayer => _layer;
@@ -138,9 +140,9 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
     {
         LocalTime? time = null;
         KnownArtwork? artwork = null;
-        if (entry.ShowsTimes)
+        if (entry.ShowsTimes) time = LocalTime.Of(TimeZoneInfo.Local, CultureInfo.CurrentUICulture.DateTimeFormat);
+        if (entry.ReadsArt)
         {
-            time = LocalTime.Of(TimeZoneInfo.Local, CultureInfo.CurrentUICulture.DateTimeFormat);
             artwork = entry.Client.Settings.KnownArtwork();
             _artworkGeneration = artwork.Generation;
         }
@@ -156,6 +158,9 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
         _field?.Detach();
         HideOverShell();
         LeaveMenu();
+        _rest?.Stop();
+        _reader?.Hide();
+        ShowWarning(null, canReach: false);
         _layer?.Detach();
         _layer = null;
         _rust?.Dispose();
@@ -233,7 +238,25 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
                 FocusPage();
                 break;
             case "reader":
-                ShowReader(new SynopsisReaderContent(Text(request, "title")!, Text(request, "facts"), Tagline: null, Synopsis: Text(request, "text")!));
+                ShowReader(ReaderContent(request));
+                break;
+            case "update_reader":
+                if (_reader?.IsOpen == true) _reader.SetReaderContent(ReaderContent(request));
+                break;
+            case "menu_status":
+                _cardMenu.ShowStatus(Text(request, "text")!);
+                break;
+            case "play" when entry.IsCurrent(Session.Client):
+                _ = PlayAsync(entry.Client, Text(request, "content_id")!, Text(request, "library"));
+                break;
+            case "warning":
+                ShowWarning(Text(request, "text"), request.GetProperty("can_reach").GetBoolean());
+                break;
+            case "prepare_at_rest":
+                PrepareAtRest(request);
+                break;
+            case "offer_watchlist":
+                OfferWatchlist();
                 break;
             case "request_title" when entry.IsCurrent(Session.Client):
                 OuterFrame.Navigate(typeof(RustAppPage), RustAppEntry.RequestTitle(Text(request, "type")!, request.GetProperty("tmdb_id").GetInt64(), entry.Client));
@@ -328,15 +351,19 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
 
     // ---- The reader
 
+    private static SynopsisReaderContent ReaderContent(JsonElement request) => new(Text(request, "title")!, Text(request, "facts"),
+        Text(request, "tagline"), Text(request, "text") is { Length: > 0 } text ? text : null);
+
     private void ShowReader(SynopsisReaderContent content)
     {
+        if (_reader is null && ShellPage.Current?.GetReader(this) is { } shells) _reader = shells;
         if (_reader is null)
         {
             _reader = new SkylineModalDialog();
-            _reader.Dismissed += FocusHost;
             Root.Children.Add(_reader);
         }
-        if (!_reader.IsOpen) _reader.ShowReader(content);
+        // Host takes the focus while the reader still has it: it never falls to the shell's bar.
+        if (!_reader.IsOpen) _reader.ShowReader(content, () => Host.Focus(FocusState.Programmatic));
     }
 
     // ---- A question
@@ -361,22 +388,6 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
         _question.ShowModal(Text(request, "title")!, Text(request, "text"), primaryLabel: Text(request, "other")!,
             destructiveLabel: Text(request, "confirm"),
             initialFocus: confirmFirst ? SkylineModalDialogAction.Destructive : SkylineModalDialogAction.Primary, cancelLast: confirmFirst);
-    }
-
-    // ---- The card menu
-
-    private RustCardTarget? FocusedCard()
-    {
-        if (_rust is not { } rust || _entry is not { } entry) return null;
-        var page = entry.Page;
-        var target = RustGridCards.MenuTarget(page.MenuCard(), page.TellFlags, page.TellRestored, rust.FocusedArt());
-        if (target is null || !entry.ReadsFlagsForMenu) return target;
-        // Only what the page itself says of watched counts: a release has no other.
-        return target with
-        {
-            FetchFlags = async stop => (await entry.Client.Detail.GetAsync(target.ContentId).WaitAsync(stop)).Flags with { Played = target.Flags.Played },
-            EntriesForFlags = flags => CardMenu.ForFlags(flags),
-        };
     }
 
     // ---- Search's field
@@ -451,7 +462,7 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
 
     public bool OnBack()
     {
-        if (_reader?.Dismiss() == true || _question?.Dismiss() == true) return true;
+        if (_reader?.Dismiss() == true || _question?.Dismiss() == true || LeaveWarning()) return true;
         if (_menu?.IsOpen == true)
         {
             _entry?.Page.Tell("menu_back");
@@ -475,6 +486,7 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
         var typing = _field?.IsTyping == true;
         if (!typing && _cardMenu.KeyDown(e)) return;
         _leaving = false;
+        if (EnterWarning(e)) return;
         // Handled also when the page has no use for them: they never page a list.
         if (e.OriginalKey is VirtualKey.GamepadLeftShoulder or VirtualKey.GamepadRightShoulder) e.Handled = true;
         // The key itself: XAML reads a controller's A as Space and its D-pad as arrows. While the viewer types, the field
@@ -530,6 +542,18 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
     }
 
     // ---- The shell's questions
+
+    /// <summary>Home, a library's Recommended or For You.</summary>
+    internal bool ShowsLanding => _entry?.IsLanding == true;
+
+#if DEBUG_SERVER
+    /// <summary>The debug server's home command is done (ShellPage.DebugHomeReady): Home is shown and read.</summary>
+    internal bool DebugHomeLoaded => _entry?.Kind == RustAppEntry.HomeKind && _rust is not null
+        && RustUi.DescribeApp() is { Length: > 0 } shown && !shown.Contains("state=loading", StringComparison.Ordinal);
+#endif
+
+    /// <summary>Focus is in what Rust draws, not in the shell's bar.</summary>
+    internal bool HasFocus => Host.FocusState != FocusState.Unfocused;
 
     /// <summary>Requests, the debug server's sample of it as well.</summary>
     internal bool ShowsRequests => _entry?.Kind.StartsWith(RustAppEntry.RequestsKind, StringComparison.Ordinal) == true;

@@ -16,7 +16,7 @@ pub mod grid_json;
 pub mod grid_list;
 pub mod hero;
 pub mod landing;
-pub mod landing_json;
+pub mod landing_detail;
 pub mod metadata;
 pub mod play_episode;
 pub mod ratings;
@@ -36,7 +36,7 @@ use crate::calendar_calls::Month;
 use crate::skip_markers::MarkerTimeline;
 use episode_gaps::EpisodeGap;
 use episodes::{Episode, Season};
-use landing::{Landing, Layout};
+use landing::Landing;
 use rows::Row;
 use title::Title;
 
@@ -107,10 +107,7 @@ impl Page {
     }
 
     pub fn of_rows(rows: Vec<Row>) -> Self {
-        Self::Landing(Landing {
-            rows,
-            layout: Layout::Rows,
-        })
+        Self::Landing(Landing::of_rows(rows))
     }
 
     /// Answers the question `name` with JSON.
@@ -124,19 +121,13 @@ impl Page {
         answer.unwrap_or_else(|| Err(format!("unknown question {name}")))
     }
 
-    /// A new page with the edit `name` applied. `other` is a page the edit takes cards or a title from.
-    pub fn edit(&self, other: Option<&Self>, name: &str, input: &[u8]) -> Result<Self, String> {
-        let edited = match (self, other) {
-            (Self::Landing(landing), None) => landing
-                .edit(None, name, input)
-                .map(|edited| edited.map(Self::Landing)),
-            (Self::Landing(landing), Some(Self::Landing(other))) => landing
-                .edit(Some(other), name, input)
-                .map(|edited| edited.map(Self::Landing)),
-            (Self::Calendar(month), None) => month
+    /// A new page with the edit `name` applied.
+    pub fn edit(&self, name: &str, input: &[u8]) -> Result<Self, String> {
+        let edited = match self {
+            Self::Calendar(month) => month
                 .edit(name, input)
                 .map(|edited| edited.map(Self::Calendar)),
-            (Self::Title(title), None) if name == "markers" => {
+            Self::Title(title) if name == "markers" => {
                 let file: Option<String> = argument(name, input)?;
                 return Ok(Self::Markers(title.markers(file.as_deref())));
             }

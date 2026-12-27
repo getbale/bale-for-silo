@@ -1,30 +1,21 @@
-//! The ticket of Home's events socket as a call of `abi_api.rs` (docs/realtime-api.md, "Session-bound socket handshake";
-//! in C#: `HomeEventsMintReference`). It is a credential: it stays out of log lines, `Debug` texts and errors.
+//! The ticket of Home's events socket (docs/realtime-api.md, "Session-bound socket handshake"). It is a credential: it stays out of log lines, `Debug` texts and errors.
 
-use serde::Serialize;
 use serde_json::Value;
 
 use crate::api::{Api, ApiError};
+use crate::home_events::Ticket;
 use crate::http::{retry_after_ms, since_1970};
 
 const PATH: &str = "/api/v2/events/ws-ticket";
 
 /// What the server answered. A refusal is an answer too: the subscription backs off by itself, by the status and the wait
 /// the server asks for (home_events.rs).
-#[derive(Serialize)]
+#[derive(Default)]
 pub struct Mint {
-    ticket: Option<Ticket>,
-    status: u16,
-    retry_after_ms: Option<i64>,
-}
-
-/// The server's `EventsSocketTicket`, any field of which may be missing.
-#[derive(Serialize)]
-struct Ticket {
-    ticket: Option<String>,
-    expires_in: Option<i64>,
-    max_connection_seconds: Option<i64>,
-    protocol: Option<String>,
+    pub ticket: Option<Ticket>,
+    /// None: no answer.
+    pub status: Option<u16>,
+    pub retry_after_ms: Option<i64>,
 }
 
 /// Asks once: a repeat would mint a second ticket, or hide from the subscription that the server is busy.
@@ -35,7 +26,7 @@ pub fn mint(api: Api) -> Result<Mint, ApiError> {
     let wait = answer.header("retry-after").filter(|_| is_refused);
     Ok(Mint {
         ticket: has_ticket.then(|| read(&answer.body)).transpose()?,
-        status: answer.status,
+        status: Some(answer.status),
         retry_after_ms: wait.and_then(|value| retry_after_ms(value, since_1970())),
     })
 }
@@ -80,7 +71,13 @@ mod tests {
             headers: &[],
             stop: &Stop::default(),
         };
-        let answer = mint(api).map(|mint| serde_json::to_value(mint).unwrap());
+        let answer = mint(api).map(|mint| {
+            let ticket = mint.ticket.map(|ticket| {
+                json!({ "ticket": ticket.ticket, "expires_in": ticket.expires_in,
+                "max_connection_seconds": ticket.max_connection_seconds, "protocol": ticket.protocol })
+            });
+            json!({ "ticket": ticket, "status": mint.status, "retry_after_ms": mint.retry_after_ms })
+        });
         let requests = server.requests();
         assert!(
             requests

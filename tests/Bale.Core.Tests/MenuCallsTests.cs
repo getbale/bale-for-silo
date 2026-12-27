@@ -4,7 +4,7 @@ using Bale.Core.Browse;
 namespace Bale.Core.Tests;
 
 /// <summary>
-/// The badges on cards, the library tabs and a dismissal from Home, read and written in Rust, against the C# they were: the
+/// The badges on cards and the library tabs, read in Rust, against the C# they were: the
 /// same requests and the same made of every answer. Their callers only log a failure, so what it says isn't compared.
 /// </summary>
 public sealed class MenuCallsTests
@@ -23,8 +23,6 @@ public sealed class MenuCallsTests
                   {"id":"b","name":"B","type":"movies","sort_order":2},{"id":"a","name":"A","type":"Series","sort_order":1},
                   {"id":"m","name":"M","type":"mixed"},{"id":"n","name":"N","type":"music","sort_order":2},{"id":"o","type":"audiobooks"}]}
         """;
-
-    private static readonly MediaCard Card = new("e/1 é", "episode", "Title", null, null, null, "s \"<é>\"");
 
     /// <summary>How a call failed: ended by its caller, refused with a status, without an answer, or with one that can't be read.</summary>
     private static string Failure(Exception error) => error switch
@@ -145,30 +143,5 @@ public sealed class MenuCallsTests
              "sort_order":{{Pick("0", "1", "1", "2", "-3", "null", "\"4\"")}},"extra":{"a":[1]} }
             """);
         return $$"""{"items":[{{string.Join(',', libraries)}}]}""";
-    }
-
-    /// <summary>A failed dismissal leaves the card where it is and says so, whatever went wrong.</summary>
-    [Fact]
-    public async Task ADismissalIsSentAndFailsAsBefore()
-    {
-        var stamp = new DateTimeOffset(2026, 12, 23, 8, 7, 6, TimeSpan.FromHours(-6));
-        MediaCard[] cards =
-        [
-            Card, Card with { ProgressUpdatedAt = stamp }, Card with { ProgressUpdatedAt = stamp.AddTicks(1234567), SeriesId = null },
-            Card with { ProgressUpdatedAt = stamp.ToUniversalTime().AddMilliseconds(120) },
-        ];
-        foreach (var card in cards)
-        {
-            var sent = await SessionComparison.SameAsync(_ => new LoopbackApiAnswer(204), client => client.Menu.DismissAsync(card));
-            Assert.Equal("\"dismissed\"", sent.Result);
-        }
-        foreach (var answer in SessionComparison.Answers(Document).Append(LoopbackApiAnswer.Lost))
-        {
-            // The generated client took a redirect to nowhere for a success.
-            if (answer.Status is 301 or 302 or 304) continue;
-            var outcome = await SessionComparison.SameAsync(request => request.Method == "PUT" ? answer : Document,
-                async client => await OutcomeAsync(() => client.Menu.DismissAsync(Card), _ => "failed"));
-            Assert.Equal(answer.Status is >= 200 and < 300 ? "\"\\u0022dismissed\\u0022\"" : "\"failed\"", outcome.Result);
-        }
     }
 }

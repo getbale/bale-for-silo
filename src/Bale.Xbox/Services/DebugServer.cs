@@ -234,16 +234,6 @@ internal sealed partial class DebugServer
     public const int Port = 8790;
 
     private static int _failProfilesOnce;
-    private static int _homeFaultOnce;
-
-    // TvHomeScreen.kt: exercise error/empty independently, without changing the server's libraries.
-    // The newest armed Home fault wins, and only a Home load (not a library/For You load) consumes it.
-    internal static bool TakeHomeEmptyOrThrow() => Interlocked.Exchange(ref _homeFaultOnce, 0) switch
-    {
-        1 => throw new HttpRequestException("Injected Home failure (fault home)."),
-        2 => true,
-        _ => false,
-    };
 
     // Exercise TvProfileSelectionScreen.kt's error branch without making a real server unreachable.
     // Both this hook and its call site are absent when BaleDebugServer=false (DEBUG_SERVER unset).
@@ -952,11 +942,11 @@ internal sealed partial class DebugServer
                 return ("200 OK", $"the next \"{call}\" that a page reads itself will fail once\n");
 
             case ("POST", "/fault/home"):
-                Interlocked.Exchange(ref _homeFaultOnce, 1);
+                RustUi.FailNextAppCall("Home's rows");
                 return ("200 OK", "next Home load will fail once; existing rows survive quiet refresh failures; Retry will load normally\n");
 
             case ("POST", "/fault/home-empty"):
-                Interlocked.Exchange(ref _homeFaultOnce, 2);
+                RustUi.FailNextAppCall("Home's rows", empty: true);
                 return ("200 OK", "next Home load will return no rows once; Refresh will load normally\n");
 
             case ("POST", "/fault/requests"):

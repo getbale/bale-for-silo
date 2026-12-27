@@ -7,41 +7,6 @@ namespace Bale.Core.Tests;
 
 public class CardMenuTests
 {
-    private static readonly DateTimeOffset Stamp = DateTimeOffset.Parse("2026-10-01T12:00:00Z");
-
-    private static MediaCard Card(string id = "movie", string type = "movie", string? series = null) =>
-        new(id, type, "Title", null, null, null, series);
-
-    [Fact]
-    public void CatalogMenuMatchesOfficialOrderLabelsAndIcons()
-    {
-        Assert.Equal(
-        [
-            new(CardAction.Watched, "Mark as Watched", CardMenuIcon.Check),
-            new(CardAction.Favorite, "Add to Favorites", CardMenuIcon.FavoriteBorder),
-            new(CardAction.Watchlist, "Add to Watchlist", CardMenuIcon.BookmarkAdd),
-        ], CardMenu.ForCard(Card()));
-        Assert.Equal(
-        [
-            new(CardAction.Watched, "Mark as Unwatched", CardMenuIcon.VisibilityOff),
-            new(CardAction.Favorite, "Remove from Favorites", CardMenuIcon.Favorite),
-            new(CardAction.Watchlist, "Remove from Watchlist", CardMenuIcon.BookmarkRemove),
-        ], CardMenu.ForCard(Card() with { Flags = new(true, true, true) }));
-    }
-
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void LandingTitleCardsHaveDetailsEvenWithoutASynopsis(bool sections)
-    {
-        var entry = new CardMenuEntry(CardAction.Details, "Details", CardMenuIcon.Info);
-        Assert.Contains(entry, CardMenu.ForCard(Card(), sections: sections, landing: true));
-        Assert.DoesNotContain(entry, CardMenu.ForCard(Card(), sections: sections));
-        Assert.DoesNotContain(entry, CardMenu.ForEpisode(played: false, favorite: false));
-        var collection = Card() with { Collection = new("collection", false, null, null) };
-        Assert.DoesNotContain(entry, CardMenu.ForCard(collection, sections: sections, landing: true));
-    }
-
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -50,59 +15,7 @@ public class CardMenuTests
         var entries = CardMenu.ForEpisode(on, on);
         Assert.Equal([CardAction.Watched, CardAction.Favorite], entries.Select(entry => entry.Action));
         Assert.Equal(on ? "Mark as Unwatched" : "Mark as Watched", entries[0].Label);
-        Assert.Equal(on ? CardMenuIcon.VisibilityOff : CardMenuIcon.Check, entries[0].Icon);
-        Assert.Equal(on ? CardMenuIcon.Favorite : CardMenuIcon.FavoriteBorder, entries[1].Icon);
-    }
-
-    [Theory]
-    [InlineData(null, "Play")]
-    [InlineData(0d, "Resume")]
-    [InlineData(60d, "Resume")]
-    public void OnlyContinueWatchingPrependsPlayOrResume(double? position, string label)
-    {
-        var card = Card("episode", "episode", "show") with { PositionSeconds = position, ProgressUpdatedAt = Stamp };
-        var menu = CardMenu.ForCard(card, sections: true, sectionType: "continue_watching");
-        Assert.Equal([CardAction.Play, CardAction.Watched, CardAction.Favorite, CardAction.Watchlist, CardAction.RemoveFromHome],
-            menu.Select(entry => entry.Action));
-        Assert.Equal(new(CardAction.Play, label, CardMenuIcon.Play), menu[0]);
-        Assert.Equal(new(CardAction.RemoveFromHome, "Remove from Continue Watching", CardMenuIcon.Close), menu[^1]);
-        Assert.DoesNotContain(CardMenu.ForCard(card, sections: true, sectionType: "next_up"), entry => entry.Action == CardAction.Play);
-        Assert.DoesNotContain(CardMenu.ForCard(card, sectionType: "continue_watching"), entry => entry.Action == CardAction.Play);
-    }
-
-    [Fact]
-    public void PlayStartsTheServersResumeTargetOrTheCardItself()
-    {
-        // A series card resumes the episode the server names (play_content_id); a card that plays itself has none.
-        Assert.Equal("e7", CardMenu.PlayTarget(Card("show", "series") with { PlayContentId = "e7" }));
-        Assert.Equal("show", CardMenu.PlayTarget(Card("show", "series") with { PlayContentId = null }));
-        Assert.Equal("movie", CardMenu.PlayTarget(Card() with { PlayContentId = " " }));
-    }
-
-    [Fact]
-    public void RemovalIsHomeProgressOnlyAndNeedsAnAnchor()
-    {
-        var next = Card("episode", "episode", "show");
-        var entries = CardMenu.ForCard(next, sections: true, sectionType: "next_up");
-        Assert.Equal([CardAction.Watched, CardAction.Favorite, CardAction.Watchlist, CardAction.RemoveFromHome], entries.Select(entry => entry.Action));
-        Assert.Equal("Remove from Next Up", entries[^1].Label);
-        Assert.DoesNotContain(CardMenu.ForCard(next, sections: true, sectionType: "recently_added"), entry => entry.Action == CardAction.RemoveFromHome);
-        Assert.DoesNotContain(CardMenu.ForCard(next, sectionType: "next_up"), entry => entry.Action == CardAction.RemoveFromHome);
-        Assert.DoesNotContain(CardMenu.ForCard(Card(), sections: true, sectionType: "next_up"), entry => entry.Action == CardAction.RemoveFromHome);
-        Assert.Null(HomeCardDismissal.For(Card() with { SeriesId = " " }));
-        Assert.Equal("continue_watching", HomeCardDismissal.For(next with { ProgressUpdatedAt = Stamp })!.Surface);
-    }
-
-    [Theory]
-    [InlineData("continue_watching", true, true)]
-    [InlineData("IN_PROGRESS", true, true)]
-    [InlineData("next_up", false, true)]
-    [InlineData("custom_up_next", false, true)]
-    [InlineData("recently_added", false, false)]
-    public void SectionDetectionMatchesSkylineFeed(string section, bool play, bool progress)
-    {
-        Assert.Equal(play, CardMenu.IsContinueWatching(section));
-        Assert.Equal(progress, CardMenu.IsProgressRow(section));
+        Assert.Equal(on ? "Remove from Favorites" : "Add to Favorites", entries[1].Label);
     }
 
     [Theory]
@@ -145,43 +58,6 @@ public class CardMenuTests
         Assert.Throws<ArgumentOutOfRangeException>(() => CardMenu.Toggle(flags, CardAction.Play));
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task DismissalSendsOnlyTheCorrectObservedAnchor(bool progress)
-    {
-        using var server = InOrder((204, ""));
-        using var client = GridFeedTests.SignedIn(server);
-        var card = Card("episode", "episode", "show") with { ProgressUpdatedAt = progress ? Stamp : null };
-        await client.Browse.DismissFromHomeAsync(card);
-        var request = server.Requests.Single();
-        Assert.Equal("PUT", request.Method);
-        Assert.Equal($"/api/v2/home/dismissals/{(progress ? "continue_watching" : "next_up")}/episode", request.Target);
-        using var body = JsonDocument.Parse(request.Body);
-        if (progress)
-        {
-            Assert.Equal(Stamp, body.RootElement.GetProperty("progress_updated_at").GetDateTimeOffset());
-            Assert.False(body.RootElement.TryGetProperty("series_id", out _));
-        }
-        else
-        {
-            Assert.Equal("show", body.RootElement.GetProperty("series_id").GetString());
-            Assert.False(body.RootElement.TryGetProperty("progress_updated_at", out _));
-        }
-    }
-
-    [Fact]
-    public async Task InvalidDismissalNeverSendsARequestAndFailedDismissalPropagates()
-    {
-        using var server = InOrder((409, """{"title":"Progress changed","status":409}"""));
-        using var client = GridFeedTests.SignedIn(server);
-        await Assert.ThrowsAsync<ArgumentException>(() => client.Browse.DismissFromHomeAsync(Card()));
-        await Assert.ThrowsAsync<ArgumentException>(() => client.Browse.DismissFromHomeAsync(Card("") with { ProgressUpdatedAt = Stamp }));
-        Assert.Empty(server.Requests);
-        await Assert.ThrowsAnyAsync<ApiException>(() => client.Browse.DismissFromHomeAsync(Card() with { ProgressUpdatedAt = Stamp }));
-        Assert.Single(server.Requests);
-    }
-
     [Fact]
     public async Task EpisodeFavoriteReadsMembershipAndTreatsOnly404AsAbsent()
     {
@@ -190,23 +66,5 @@ public class CardMenuTests
         Assert.True(await client.Detail.IsFavoriteAsync("e"));
         Assert.False(await client.Detail.IsFavoriteAsync("e"));
         await Assert.ThrowsAnyAsync<ApiException>(() => client.Detail.IsFavoriteAsync("e"));
-    }
-
-    [Fact]
-    public void CatalogConversionPreservesMenuFlagsAndDismissalAnchors()
-    {
-        var card = OnLanding(new Api.Models.CatalogItem
-        {
-            ContentId = "e",
-            Type = "episode",
-            SeriesId = "show",
-            UserState = new Api.Models.CatalogItemUserState { Played = true, IsFavorite = true, InWatchlist = true },
-            PositionSeconds = 80,
-            ProgressUpdatedAt = Stamp,
-        });
-        Assert.Equal(new(true, true, true), card.Flags);
-        Assert.Equal(80, card.PositionSeconds);
-        Assert.Equal(Stamp, card.ProgressUpdatedAt);
-        Assert.Equal("continue_watching", HomeCardDismissal.For(card)!.Surface);
     }
 }

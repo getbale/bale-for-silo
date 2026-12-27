@@ -28,11 +28,11 @@ pub fn is_favorite(api: Api, arguments: &FavoriteArguments) -> Result<bool, ApiE
     }
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
 pub struct FlagArguments {
-    id: String,
-    flag: Flag,
-    on: bool,
+    pub id: String,
+    pub flag: Flag,
+    pub on: bool,
 }
 
 pub fn set_flag(api: Api, arguments: &FlagArguments) -> Result<(), ApiError> {

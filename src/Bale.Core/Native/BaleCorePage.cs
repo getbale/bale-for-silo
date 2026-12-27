@@ -38,11 +38,7 @@ internal sealed unsafe partial class BaleCorePage : SafeHandleZeroOrMinusOneIsIn
     public PageCard? Card(int row, int column) => Ask("card",
         JsonSerializer.SerializeToUtf8Bytes(new PagePosition(row, column), BaleCoreJson.Default.PagePosition), BaleCoreJson.Default.PageCard);
 
-    /// <summary>What bale_ui_landing_set_rows reads, in Rust's own buffer: dispose it after handing it on.</summary>
-    public BaleCoreBuffer Landing(PageLandingOptions options) =>
-        Ask("landing", JsonSerializer.SerializeToUtf8Bytes(options, BaleCoreJson.Default.PageLandingOptions));
-
-    /// <summary>What bale_ui_grid_set_items reads, in Rust's own buffer: dispose it after handing it on.</summary>
+    /// <summary>The cards as JSON, in Rust's own buffer: dispose it after handing it on.</summary>
     public BaleCoreBuffer Grid(PageGridOptions options) =>
         Ask("grid", JsonSerializer.SerializeToUtf8Bytes(options, BaleCoreJson.Default.PageGridOptions));
 
@@ -54,42 +50,16 @@ internal sealed unsafe partial class BaleCorePage : SafeHandleZeroOrMinusOneIsIn
     public string[] Names(int from) =>
         Ask("names", JsonSerializer.SerializeToUtf8Bytes(from, BaleCoreJson.Default.Int32), BaleCoreJson.Default.StringArray)!;
 
-    /// <summary>The first AV1 title, from the top row on; null when there is none.</summary>
-    public Av1Title? Av1Title() => Ask("av1_title", "null"u8, BaleCoreJson.Default.Av1Title);
-
-    /// <summary>The titles whose details the hero may need around this place: the card's and its neighbours', with an episode's series.</summary>
-    public string[] Around(int row, int column) => Ask("around",
-        JsonSerializer.SerializeToUtf8Bytes(new PagePosition(row, column), BaleCoreJson.Default.PagePosition), BaleCoreJson.Default.StringArray)!;
-
     /// <summary>What the Home rows editor shows of each row.</summary>
     public LandingRowPreview[] Previews() => Ask("previews", "null"u8, BaleCoreJson.Default.LandingRowPreviewArray)!;
 
-    /// <summary>The address behind each of the landing's picture keys, null for a key it doesn't have.</summary>
+    /// <summary>The address behind each of these picture keys, null for a key the page doesn't have.</summary>
     public Uri?[] Pictures(string[] keys) => Ask("pictures",
         JsonSerializer.SerializeToUtf8Bytes(new PagePictureKeys(keys), BaleCoreJson.Default.PagePictureKeys), BaleCoreJson.Default.UriArray)!;
-
-    /// <summary>Where focus goes for a remembered card: the card itself, else the nearest; null for the first one.</summary>
-    public PagePosition? Focus(BrowseReturnTarget? remembered) => Ask("focus",
-        JsonSerializer.SerializeToUtf8Bytes(remembered, BaleCoreJson.Default.BrowseReturnTarget), BaleCoreJson.Default.NullablePagePosition);
 
     /// <summary>What to remember about the card at this place, or null where there is none.</summary>
     public BrowseReturnTarget? Target(int row, int column) => Ask("target",
         JsonSerializer.SerializeToUtf8Bytes(new PagePosition(row, column), BaleCoreJson.Default.PagePosition), BaleCoreJson.Default.BrowseReturnTarget);
-
-    /// <summary>A new page with a title's flags set on every card it has.</summary>
-    public BaleCorePage WithFlags(PageFlags flags) =>
-        Edit("flags", null, JsonSerializer.SerializeToUtf8Bytes(flags, BaleCoreJson.Default.PageFlags));
-
-    /// <summary>A new page with a title's cards as <paramref name="other"/> has them: the rollback of a failed edit.</summary>
-    public BaleCorePage WithCardsFrom(BaleCorePage other, string contentId) =>
-        Edit("restore", other, JsonSerializer.SerializeToUtf8Bytes(new PageRestore(contentId), BaleCoreJson.Default.PageRestore));
-
-    /// <summary>
-    /// A new page without a dismissed card in its progress rows (<see cref="HomeCardDismissal"/>): the one at this place
-    /// in <paramref name="pressed"/>.
-    /// </summary>
-    public BaleCorePage WithoutDismissed(BaleCorePage pressed, int row, int column) =>
-        Edit("dismiss", pressed, JsonSerializer.SerializeToUtf8Bytes(new PagePosition(row, column), BaleCoreJson.Default.PagePosition));
 
     protected override bool ReleaseHandle()
     {
@@ -113,29 +83,19 @@ internal sealed unsafe partial class BaleCorePage : SafeHandleZeroOrMinusOneIsIn
         return Opened(name, status, page, error, errorLength);
     }
 
-    private BaleCorePage Edit(string name, BaleCorePage? other, ReadOnlySpan<byte> input)
+    private BaleCorePage Edit(string name, ReadOnlySpan<byte> input)
     {
         var nameBytes = Encoding.UTF8.GetBytes(name);
         nint page = 0;
         byte* error = null;
         nuint errorLength = 0;
-        // The marshaller takes no null SafeHandle.
-        var otherHeld = false;
-        try
+        int status;
+        fixed (byte* namePointer = nameBytes, inputPointer = input)
         {
-            other?.DangerousAddRef(ref otherHeld);
-            int status;
-            fixed (byte* namePointer = nameBytes, inputPointer = input)
-            {
-                status = bale_core_page_edit(this, other?.handle ?? 0, namePointer, (nuint)nameBytes.Length, inputPointer, (nuint)input.Length,
-                    &page, &error, &errorLength);
-            }
-            return Opened(name, status, page, error, errorLength);
+            status = bale_core_page_edit(this, namePointer, (nuint)nameBytes.Length, inputPointer, (nuint)input.Length,
+                &page, &error, &errorLength);
         }
-        finally
-        {
-            if (otherHeld) other!.DangerousRelease();
-        }
+        return Opened(name, status, page, error, errorLength);
     }
 
     private static BaleCorePage Opened(string name, int status, nint page, byte* error, nuint errorLength)
@@ -187,7 +147,7 @@ internal sealed unsafe partial class BaleCorePage : SafeHandleZeroOrMinusOneIsIn
         nuint inputLength, byte** output, nuint* outputLength);
 
     [DllImport(Library, ExactSpelling = true)]
-    private static extern int bale_core_page_edit(BaleCorePage page, nint other, byte* name, nuint nameLength, byte* input,
+    private static extern int bale_core_page_edit(BaleCorePage page, byte* name, nuint nameLength, byte* input,
         nuint inputLength, nint* edited, byte** error, nuint* errorLength);
 
     [DllImport(Library, ExactSpelling = true)]
@@ -233,24 +193,14 @@ internal sealed record PageSectionsOptions(string Server, string? LibraryId, boo
 
 internal sealed record PageDiscoverOptions(string Server);
 
-/// <param name="Preferences">Null: no badges.</param>
-/// <param name="Remembered">Row id to the card focus was last on.</param>
-internal sealed record PageLandingOptions(CardOverlayPreferencesDto? Preferences, double PosterWidth, double WideWidth, double RasterScale,
-    IReadOnlyDictionary<string, PageRowFocus> Remembered);
-
 /// <param name="From">The cards before this one are on screen already.</param>
 /// <param name="Preferences">Null: no badges.</param>
 internal sealed record PageGridOptions(int From, int? Count, CardOverlayPreferencesDto? Preferences, double PosterWidth, double RasterScale);
-
-/// <param name="Key">The card's identity (<see cref="BrowseReturnTarget.ItemId"/>); null for the first card.</param>
-public sealed record PageRowFocus(string? Key, int Slot);
 
 internal sealed record PagePictureKeys(string[] Keys);
 
 /// <param name="ClearProgress">The title was marked watched or unwatched: either clears its resume progress.</param>
 public sealed record PageFlags(string ContentId, bool InWatchlist, bool Favorite, bool Played, bool ClearProgress);
-
-internal sealed record PageRestore(string ContentId);
 
 /// <summary>A card's place; Explore all is the column after the last card.</summary>
 public readonly record struct PagePosition(int Row, int Column);
@@ -281,6 +231,10 @@ public sealed record PageCard(string ContentId, string Type, string Title, strin
     Uri? ImageUrl, Uri? BackdropUrl, Uri? LogoUrl, PageArt? Art, double? Progress, double? PositionSeconds, int? EpisodesLeft,
     string? ProgressUpdatedAt, string? PlayContentId, string? SeriesId, bool InWatchlist, bool Favorite, bool Played,
     string? Resolution, string? AudioChannels, string? VideoCodec, PageMetadata? Metadata, CollectionTarget? Collection);
+
+/// <summary>The menu of the card with focus, of a page that does itself what its rows say (card_menu.rs).</summary>
+/// <param name="Entries">None while a change of this card is on its way: the key does nothing then.</param>
+public sealed record PageCardMenu(string ContentId, CardMenuEntry[] Entries);
 
 /// <summary>What the Home rows editor shows of a row.</summary>
 /// <param name="Count">The section's own count, else that of its cards.</param>

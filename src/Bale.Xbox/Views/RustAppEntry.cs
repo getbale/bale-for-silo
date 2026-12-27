@@ -14,6 +14,9 @@ public sealed class RustAppEntry
 {
     internal const string SearchKind = "search";
     internal const string RequestsKind = "requests";
+    internal const string HomeKind = "home";
+    internal const string ForYouKind = "foryou";
+    internal const string RecommendedKind = "recommended";
 
     private readonly string? _profileId;
     private readonly Func<AppPage> _make;
@@ -38,8 +41,22 @@ public sealed class RustAppEntry
     internal static RustAppEntry Calendar(SiloClient client) =>
         new(client, () => client.CreateCalendarPage(AppSettings.CalendarFilter, CultureInfo.CurrentUICulture))
         {
-            Kind = "calendar", PlacesFocus = true, ReadsFlagsForMenu = true, ShowsTimes = true, Renew = Calendar,
+            Kind = "calendar", PlacesFocus = true, ReadsFlagsForMenu = true, ShowsTimes = true, ReadsArt = true, Renew = Calendar,
         };
+
+    internal static RustAppEntry Home(SiloClient client) =>
+        new(client, client.CreateHomePage) { Kind = HomeKind, IsLanding = true, ReadsArt = true, Renew = Home };
+
+    /// <summary>A library's Recommended.</summary>
+    /// <param name="mediaScope">"movie" or "series" on a page of a mixed library that shows only those.</param>
+    internal static RustAppEntry Recommended(string libraryId, string title, string? mediaScope, SiloClient client) =>
+        new(client, () => client.CreateRecommendedPage(libraryId, title, mediaScope))
+        {
+            Kind = RecommendedKind, IsLanding = true, LibraryId = libraryId, Renew = current => Recommended(libraryId, title, mediaScope, current),
+        };
+
+    internal static RustAppEntry ForYou(SiloClient client) =>
+        new(client, client.CreateForYouPage) { Kind = ForYouKind, IsLanding = true, Renew = ForYou };
 
     internal static RustAppEntry Requests(SiloClient client) => new(client, () => client.CreateRequestsPage()) { Kind = RequestsKind };
 
@@ -62,6 +79,12 @@ public sealed class RustAppEntry
 
     internal LibraryBrowseSettings? Settings { get; private init; }
 
+    /// <summary>A page of rows that a tab of the shell opens: Home, a library's Recommended, For You.</summary>
+    internal bool IsLanding { get; private init; }
+
+    /// <summary>Whose Recommended it is; null for the other pages.</summary>
+    internal string? LibraryId { get; private init; }
+
     /// <summary>
     /// The page says when it takes the focus, and on what (host.rs's <c>FocusPage</c>); the others take it as they open.
     /// </summary>
@@ -70,8 +93,11 @@ public sealed class RustAppEntry
     /// <summary>The page's cards don't say what is in the watchlist and what is a favorite: a card's menu reads it first.</summary>
     internal bool ReadsFlagsForMenu { get; private init; }
 
-    /// <summary>The page needs the viewer's time zone and clock, and reads its cards' art itself.</summary>
+    /// <summary>The page needs the viewer's time zone and clock.</summary>
     internal bool ShowsTimes { get; private init; }
+
+    /// <summary>The page reads the settings that its cards' art follows itself.</summary>
+    internal bool ReadsArt { get; private init; }
 
     /// <summary>The same page for another viewer; null for one that is only ever shown to its own.</summary>
     private Func<SiloClient, RustAppEntry>? Renew { get; init; }

@@ -1,0 +1,283 @@
+//! What the page shows of an answer, and when it reads again.
+
+use bale_core::http_request::Failure;
+
+use super::*;
+
+const INCOMPLETE: &str =
+    "Some shelves could not be fully loaded for this media type. Retry or open Browse.";
+
+fn error(message: &str) -> State {
+    State::Error {
+        message: message.into(),
+        button: "Retry".into(),
+    }
+}
+
+fn warning(text: Option<&str>, can_reach: bool) -> Request {
+    Request::Warning {
+        text: text.map(str::to_owned),
+        can_reach,
+    }
+}
+
+#[test]
+fn the_skeleton_stays_until_the_rows_are_here() {
+    for (feed, title) in feeds().into_iter().zip(["Movies", "For You"]) {
+        let mut visit = Visit::of(LandingPage::new(feed), library());
+        visit.is_slow = true;
+        visit.enter();
+        let title = Request::Page {
+            title: title.into(),
+        };
+        assert_eq!(visit.asked, [title]);
+        assert_eq!(visit.screen.state, State::Loading);
+        assert!(visit.page.describe().contains("state=loading rows=0"));
+        visit.answer();
+        assert_eq!(visit.screen.state, State::Content);
+        assert_eq!(visit.rows().len(), 3);
+        assert_eq!((visit.on(), visit.reads()), (Focus::Card(0, 0), 1));
+        assert!(visit.page.describe().contains("state=content rows=3"));
+    }
+}
+
+#[test]
+fn an_empty_library_says_so_and_for_you_offers_the_watchlist() {
+    let empty = |heading: &str, hint: &str| State::Empty {
+        heading: heading.into(),
+        hint: hint.into(),
+        button: None,
+    };
+    let library = || Library {
+        rows: Some(Vec::new()),
+        ..library()
+    };
+    let mut recommended = visit(recommended(None), library());
+    assert_eq!(recommended.screen.state, empty("Movies is empty.", ""));
+    assert_eq!(recommended.new_requests(), []);
+    let mut for_you = visit(Feed::ForYou, library());
+    let hint = "Watch a few titles and check back.";
+    assert_eq!(for_you.screen.state, empty("No recommendations yet", hint));
+    assert_eq!(for_you.new_requests(), [Request::OfferWatchlist]);
+    assert_eq!(for_you.on(), Focus::Nothing);
+}
+
+#[test]
+fn a_feed_that_cannot_be_read_offers_to_retry() {
+    for feed in feeds() {
+        let mut visit = visit(
+            feed,
+            Library {
+                rows: None,
+                ..library()
+            },
+        );
+        assert_eq!(visit.screen.state, error("Couldn't load this page."));
+        // Only an answer can say that there is nothing to recommend.
+        assert_eq!(visit.new_requests(), []);
+        visit.library().rows = library().rows;
+        visit.is_slow = true;
+        visit.button();
+        assert_eq!(visit.screen.state, State::Loading);
+        visit.answer();
+        assert_eq!(visit.screen.state, State::Content);
+        assert_eq!(visit.on(), Focus::Card(0, 0));
+    }
+}
+
+#[test]
+fn a_failure_is_said_in_the_viewers_words() {
+    for feed in feeds() {
+        let mut visit = Visit::of(LandingPage::new(feed), library());
+        visit.is_slow = true;
+        visit.enter();
+        visit.fail(ApiError::NoAnswer(Failure::Timeout));
+        let message = "Network error. Check your connection.";
+        assert_eq!(visit.screen.state, error(message));
+    }
+}
+
+#[test]
+fn a_return_reads_a_library_again_and_not_for_you() {
+    for (feed, reads) in feeds().into_iter().zip([2, 1]) {
+        let mut visit = visit(feed, library());
+        visit.leave();
+        visit.is_slow = true;
+        visit.enter();
+        // The rows are there before the answer.
+        assert_eq!(visit.screen.state, State::Content);
+        assert_eq!(visit.screen.drawings, 1);
+        assert_eq!(visit.waiting.len(), reads - 1);
+        if reads == 2 {
+            visit.answer();
+        }
+        assert_eq!((visit.reads(), visit.screen.drawings), (reads, 1));
+    }
+}
+
+#[test]
+fn a_return_without_rows_starts_again() {
+    for feed in feeds() {
+        let mut visit = visit(
+            feed,
+            Library {
+                rows: Some(Vec::new()),
+                ..library()
+            },
+        );
+        visit.leave();
+        visit.library().rows = library().rows;
+        visit.is_slow = true;
+        visit.enter();
+        assert_eq!(visit.screen.state, State::Loading);
+        visit.answer();
+        assert_eq!(visit.rows().len(), 3);
+    }
+}
+
+#[test]
+fn a_first_read_that_ends_with_the_visit_is_made_again() {
+    for feed in feeds() {
+        let mut visit = Visit::of(LandingPage::new(feed), library());
+        visit.is_slow = true;
+        visit.enter();
+        visit.leave();
+        assert!(visit.waiting.is_empty());
+        visit.enter();
+        visit.answer();
+        assert_eq!(visit.rows().len(), 3);
+    }
+}
+
+#[test]
+fn rows_that_changed_are_drawn_and_the_same_are_not() {
+    let mut visit = visit(recommended(None), library());
+    visit.told(Told::WarningRetry);
+    assert_eq!((visit.reads(), visit.screen.drawings), (2, 1));
+    visit.library().rows = Some(vec![row("new", vec![film("z")])]);
+    visit.told(Told::WarningRetry);
+    assert_eq!((visit.reads(), visit.screen.drawings), (3, 2));
+    assert_eq!(visit.rows()[0].0, "Row new");
+}
+
+#[test]
+fn other_badges_are_drawn_with_the_next_answer() {
+    let mut visit = visit(recommended(None), library());
+    let look = Look {
+        badges: Some(crate::cards::tests::preferences()),
+        ..Look::default()
+    };
+    visit.told(Told::Look(Box::new(look)));
+    assert_eq!(visit.screen.drawings, 1);
+    visit.told(Told::WarningRetry);
+    assert_eq!(visit.screen.drawings, 2);
+}
+
+/// A library of films and series whose page shows series alone: a row that lacks some can't be filled again.
+fn half_filled(items: Vec<Value>) -> Library {
+    Library {
+        rows: Some(vec![row("mixed", items)]),
+        ..library()
+    }
+}
+
+fn show(id: &str) -> Value {
+    json!({ "content_id": id, "type": "series", "title": id })
+}
+
+#[test]
+fn a_library_that_is_partly_filled_stays_with_a_warning() {
+    let text = Some(INCOMPLETE);
+    let shelves = half_filled(vec![show("s"), film("a")]);
+    let mut visit = visit(recommended(Some("series")), shelves);
+    assert_eq!(visit.screen.state, State::Content);
+    // Focus comes to the last row, the only one, right after.
+    let warnings = visit.new_requests();
+    assert_eq!(warnings, [warning(text, false), warning(text, true)]);
+
+    // It is there again after a return, and goes with Retry.
+    visit.leave();
+    visit.is_slow = true;
+    visit.enter();
+    let warnings = visit.new_requests();
+    assert_eq!(warnings, [warning(text, false), warning(text, true)]);
+    visit.answer();
+    assert_eq!(visit.new_requests(), []);
+    visit.told(Told::WarningRetry);
+    assert_eq!(visit.new_requests(), [warning(None, false)]);
+    visit.answer();
+    assert_eq!(visit.new_requests(), [warning(text, true)]);
+}
+
+#[test]
+fn a_library_that_is_partly_filled_and_has_nothing_is_not_empty() {
+    let shelves = half_filled(vec![film("a")]);
+    let mut visit = visit(recommended(Some("series")), shelves);
+    assert_eq!(visit.screen.state, error(INCOMPLETE));
+    assert_eq!(visit.new_requests(), []);
+}
+
+#[test]
+fn down_reaches_the_warning_from_the_last_row_alone() {
+    let mut shelves = half_filled(vec![show("s"), film("a")]);
+    let rows = shelves.rows.as_mut().unwrap();
+    rows.push(row("more", vec![show("t"), film("b")]));
+    let mut visit = visit(recommended(Some("series")), shelves);
+    visit.asked.clear();
+    let text = Some(INCOMPLETE);
+    visit.focus_card(1, 0, 0);
+    assert_eq!(visit.new_requests(), [warning(text, true)]);
+    visit.focus_card(0, 0, 0);
+    assert_eq!(visit.new_requests(), [warning(text, false)]);
+}
+
+#[test]
+fn a_library_with_rows_warns_of_a_failure_and_for_you_keeps_still() {
+    for (feed, warnings) in feeds().into_iter().zip([1, 0]) {
+        let mut visit = visit(feed, library());
+        visit.library().rows = None;
+        visit.told(Told::WarningRetry);
+        assert_eq!(visit.screen.state, State::Content);
+        let text = Some("Couldn't load this page.");
+        let shown = visit.new_requests();
+        assert_eq!(
+            shown,
+            Vec::from_iter((0..warnings).map(|_| warning(text, false)))
+        );
+        // An answer takes the warning away.
+        visit.library().rows = library().rows;
+        visit.told(Told::WarningRetry);
+        let gone = visit.new_requests();
+        assert_eq!(
+            gone,
+            Vec::from_iter((0..warnings).map(|_| warning(None, false)))
+        );
+    }
+}
+
+#[test]
+fn a_page_of_a_viewer_who_left_reads_nothing() {
+    for feed in feeds() {
+        let mut visit = Visit::of(LandingPage::new(feed), library());
+        let mut attach = test_visit::attach();
+        attach.current = false;
+        visit.enter_as(attach);
+        assert_eq!(visit.reads(), 0);
+    }
+}
+
+#[test]
+fn the_debug_servers_empty_answer_empties_the_page() {
+    for feed in feeds() {
+        let mut visit = Visit::of(LandingPage::new(feed), library());
+        visit.is_slow = true;
+        visit.enter();
+        let call = visit.waiting.remove(0);
+        let answer = page::Call::empty_answer(&call).unwrap();
+        visit.step(Event::Answered {
+            call,
+            answer: Ok(answer),
+        });
+        assert!(matches!(visit.screen.state, State::Empty { .. }));
+    }
+}

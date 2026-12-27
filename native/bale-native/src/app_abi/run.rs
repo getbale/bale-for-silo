@@ -8,6 +8,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use bale_app::card_menu::CardMenu;
 use bale_app::grid_page::saved::SavedLists;
 use bale_app::host::{Attach, Request, Told};
 use bale_app::page::{Call, Event, Step};
@@ -25,6 +26,7 @@ use windows::System::{DispatcherQueue, DispatcherQueueTimer};
 use windows::Win32::Foundation::E_FAIL;
 
 use super::super::{Host, Kind, OK, guard};
+use super::follow::Followed;
 use super::screens::{OverShell, Screen, View};
 
 /// What the host is to do for the page on screen, as JSON.
@@ -61,6 +63,8 @@ struct Shown {
     /// The same for the calls of each group ([`Call::group`]), which can end earlier.
     groups: HashMap<u8, Arc<Stop>>,
     timers: HashMap<u8, Timer>,
+    /// What the page follows on the server.
+    followed: Option<Followed>,
 }
 
 struct Timer {
@@ -89,6 +93,7 @@ pub enum Common {
     HostFocus(bool),
     TimeUp { timer: u8, ticket: u64 },
     Told(Told),
+    Outdated,
 }
 
 impl<Drawn, C: Call> From<Common> for Event<Drawn, C> {
@@ -99,6 +104,7 @@ impl<Drawn, C: Call> From<Common> for Event<Drawn, C> {
             Common::HostFocus(has_focus) => Self::HostFocus(has_focus),
             Common::TimeUp { timer, ticket } => Self::TimeUp { timer, ticket },
             Common::Told(told) => Self::Told(told),
+            Common::Outdated => Self::Outdated,
         }
     }
 }
@@ -110,6 +116,7 @@ pub trait Running: Any {
     /// [`step`] for its kind.
     fn stepper(&self) -> fn(u64, Common);
     fn focused_card(&self) -> Option<&Card>;
+    fn focused_menu(&self) -> Option<CardMenu>;
     /// Where the drawn page draws what lies over the shell.
     fn set_over_shell(&self, place: Option<OverShell>) -> windows_core::Result<()>;
     #[cfg(feature = "debug-probes")]
@@ -130,6 +137,10 @@ impl<P: Screen> Running for P {
 
     fn focused_card(&self) -> Option<&Card> {
         self.menu_card()
+    }
+
+    fn focused_menu(&self) -> Option<CardMenu> {
+        self.card_menu()
     }
 
     fn set_over_shell(&self, place: Option<OverShell>) -> windows_core::Result<()> {
@@ -185,6 +196,7 @@ pub fn on_screen(app: u64, handle: u64, requests: Requests) {
             stop: Arc::default(),
             groups: HashMap::new(),
             timers: HashMap::new(),
+            followed: None,
         });
     });
 }
@@ -271,6 +283,7 @@ fn carry_out<P: Screen>(app: u64, step: Step<P::Draw, P::Call>) {
             Some(_),
         ) => wait(app, timer, ticket, after),
         (Step::ReadAhead(title), Some(_)) => read_ahead(app, title),
+        (Step::Follow(profile), Some(handle)) => follow(app, handle, profile),
         (Step::Ask(request), Some(handle)) => ask(handle, &request),
         (_, None) => {}
     }
@@ -302,9 +315,11 @@ fn work<P: Screen>(app: u64, visit: Option<u64>, call: P::Call) {
         return;
     };
     let name = call.name();
+    let write = call.begin_write(&session.memory.titles);
     let run = move || {
         let run = || session.with_login(&stop, |api| make(&call, api, &session.memory));
         let answer = catch_unwind(AssertUnwindSafe(run)).unwrap_or(Err(ApiError::Unreadable));
+        drop(write);
         if stop.is_stopped() {
             return;
         }
@@ -406,6 +421,38 @@ pub mod fault {
         next.take_if(|(armed, _)| armed == name)
             .map(|(_, is_empty)| is_empty)
     }
+}
+
+/// Follows what changes for a profile until the visit ends.
+fn follow(app: u64, handle: u64, profile: String) {
+    let (Some(session), Some(ui)) = (session_of(app), UI.get().cloned()) else {
+        return;
+    };
+    let outdated = Arc::new(move || {
+        ui.post(move || {
+            if handle_of(app) == Some(handle) {
+                guard("app page", || {
+                    tell(app, Common::Outdated);
+                    OK
+                });
+            }
+        });
+    });
+    APPS.with_borrow_mut(|apps| {
+        if let Some(shown) = &mut apps.shown {
+            shown.followed = Some(Followed::start(session, profile, outdated));
+        }
+    });
+}
+
+/// The app is being suspended, or it is back: nothing is followed in between.
+pub fn app_power(handle: u64, is_on: bool) {
+    APPS.with_borrow_mut(|apps| {
+        let shown = apps.shown.as_mut().filter(|shown| shown.handle == handle);
+        if let Some(followed) = shown.and_then(|shown| shown.followed.as_mut()) {
+            followed.set_power(is_on);
+        }
+    });
 }
 
 // ---- Pictures

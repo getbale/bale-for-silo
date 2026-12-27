@@ -9,8 +9,9 @@ use bale_core::api::{Api, ApiError};
 use bale_core::catalog::address::Address;
 use bale_core::catalog::card::Card;
 use bale_core::session_memory::Memory;
-use bale_core::title_calls::TitleArguments;
+use bale_core::title_calls::{TitleArguments, TitleMemory, Write};
 
+use crate::card_menu::CardMenu;
 use crate::host::{Attach, Request, Told};
 
 /// How long a card keeps focus before its title is read ahead (behavior-spec TM-5).
@@ -34,6 +35,12 @@ pub trait Page: 'static {
         None
     }
 
+    /// The menu of the card with focus, for a page that says itself what its rows are and does what they say
+    /// ([`Told::CardMenuOpened`], [`Told::CardChosen`]).
+    fn card_menu(&self) -> Option<CardMenu> {
+        None
+    }
+
     /// The page and what it shows, for the debug server.
     fn describe(&self) -> String;
 }
@@ -48,6 +55,12 @@ pub trait Call: Send + 'static {
     /// Waits for the server, on a worker. It is made once more when the server refuses the login. `memory`: what the
     /// calls to this server share.
     fn make(&self, api: Api, memory: &Memory) -> Result<Self::Answer, ApiError>;
+
+    /// A write that what is known of the titles depends on begins, before anything is sent: a title that is asked for
+    /// after the press waits for it. It is over when the value is dropped.
+    fn begin_write(&self, _titles: &TitleMemory) -> Option<Write> {
+        None
+    }
 
     /// It goes on when the page leaves the screen, and its answer comes all the same: a write, or a read whose answer the
     /// page keeps for its return. Any other call ends with the visit, and has no answer after it.
@@ -94,6 +107,8 @@ pub enum Event<Drawn, C: Call> {
         ticket: u64,
     },
     Told(Told),
+    /// What the page follows ([`Step::Follow`]) has changed: read again.
+    Outdated,
 }
 
 #[derive(Debug, PartialEq)]
@@ -113,6 +128,8 @@ pub enum Step<Draw, C> {
     },
     /// Read a title's page ahead (behavior-spec PM-Grid-4).
     ReadAhead(TitleArguments),
+    /// Follow what changes for this profile on other devices, until the visit ends: [`Event::Outdated`] tells it.
+    Follow(String),
     /// Only for a page on screen.
     Ask(Request),
 }
@@ -124,6 +141,11 @@ pub struct Tickets(u64);
 impl Tickets {
     pub fn issue(&mut self) -> u64 {
         self.0 += 1;
+        self.0
+    }
+
+    /// The one that was issued last; 0 before the first.
+    pub fn last(&self) -> u64 {
         self.0
     }
 }

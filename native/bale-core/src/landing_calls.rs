@@ -16,47 +16,65 @@ use serde_json::Value;
 
 use crate::api::{Api, ApiError, encoded};
 use crate::artwork_settings::{self, ArtworkSettings, KnownContract};
-use crate::catalog::Page;
 use crate::catalog::collections::hold_server_collections;
+use crate::catalog::landing::Landing;
 use crate::catalog::rows::{self, DiscoverOptions, Row, SectionsOptions};
 use crate::catalog::wire::{Section, SectionCollection};
 use crate::page_calls::{Widths, digest_text, read_answer, shown_libraries};
 
-pub use library::library;
+pub use library::{LibraryArguments, library};
 
 /// SectionRowLimits.kt: full sections live on their paged "Explore all" screen.
 const ITEM_LIMIT: i64 = 20;
 
-#[derive(Deserialize)]
+#[derive(Debug, PartialEq, Deserialize)]
 pub struct HomeArguments {
-    widths: Widths,
-    /// What C# last knew of the artwork settings, for when they can't be read now.
-    known: ArtworkSettings,
-    shown: Option<String>,
+    pub widths: Widths,
+    /// What was last known of the artwork settings, for when they can't be read now.
+    pub known: ArtworkSettings,
+    /// The digest of the page on screen.
+    pub shown: Option<String>,
 }
 
-#[derive(Deserialize)]
+#[derive(Debug, PartialEq, Deserialize)]
 pub struct ForYouArguments {
-    widths: Widths,
-    shown: Option<String>,
+    pub widths: Widths,
+    pub shown: Option<String>,
 }
 
+#[derive(Debug)]
 pub struct LandingAnswer {
     pub facts: LandingFacts,
     /// None when nothing changed.
-    pub page: Option<Page>,
+    pub page: Option<Landing>,
 }
 
-#[derive(Serialize)]
+#[cfg(any(test, feature = "debug-probes"))]
+impl LandingAnswer {
+    /// Of a server with nothing to show.
+    pub fn empty() -> Self {
+        Self {
+            facts: LandingFacts {
+                digest: String::new(),
+                unchanged: false,
+                incomplete: false,
+                artwork: None,
+            },
+            page: Some(Landing::of_rows(Vec::new())),
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
 pub struct LandingFacts {
-    digest: String,
+    pub digest: String,
     /// The page on screen is still what the server says.
-    unchanged: bool,
+    pub unchanged: bool,
     /// Some row could not be read to its end.
-    incomplete: bool,
-    /// As they were read, for C# to remember; only from Home.
+    pub incomplete: bool,
+    /// As they were read, for the caller to remember; only from Home.
     #[serde(flatten)]
-    artwork: Option<ArtworkSettings>,
+    pub artwork: Option<ArtworkSettings>,
 }
 
 /// The server's `section_item_limit_max`, remembered once read. The inner value is None when it advertises none.
@@ -137,13 +155,13 @@ pub fn for_you(api: Api, arguments: &ForYouArguments) -> Result<LandingAnswer, A
     })
 }
 
-#[derive(Deserialize)]
+#[derive(Debug, PartialEq, Deserialize)]
 pub struct DismissArguments {
     /// Which of Home's rows it is in: "continue_watching" or "next_up".
-    surface: String,
-    id: String,
+    pub surface: String,
+    pub id: String,
     /// The progress stamp or the series that the viewer saw when they dismissed it.
-    body: Value,
+    pub body: Value,
 }
 
 /// Takes a title out of Home's progress rows.
@@ -165,7 +183,7 @@ fn finish(
     let page = if unchanged {
         None
     } else {
-        Some(Page::of_rows(rows()?))
+        Some(Landing::of_rows(rows()?))
     };
     Ok(LandingAnswer {
         facts: LandingFacts {

@@ -5,9 +5,9 @@ using Bale.Core.Settings;
 namespace Bale.Core.Browse;
 
 /// <summary>
-/// The rows of Home, a library's Recommended and For You, read and built by Rust (native/bale-core/src/landing_calls.rs).
-/// Row order and contents are the server's. Failures are the exceptions of <see cref="BaleCoreApi"/>. Whoever asked holds
-/// the result and disposes it, also when it is <c>shown</c> again.
+/// The rows of Home, for the editor of its rows and bale-cli, and of For You for bale-cli, read and built by Rust
+/// (native/bale-core/src/landing_calls.rs). The pages themselves read theirs in native/bale-app.
+/// Row order and contents are the server's. Failures are the exceptions of <see cref="BaleCoreApi"/>.
 /// </summary>
 public sealed class LandingFeed
 {
@@ -21,11 +21,10 @@ public sealed class LandingFeed
     }
 
     /// <summary>Home's rows.</summary>
-    /// <param name="shown">The rows on screen: when nothing changed, they are the result.</param>
-    public async Task<LandingRows> HomeAsync(ArtworkWidths widths, LandingRows? shown = null, CancellationToken cancellationToken = default)
+    public async Task<LandingRows> HomeAsync(ArtworkWidths widths, CancellationToken cancellationToken = default)
     {
         var known = _settings.KnownArtwork();
-        var (answer, rows) = await ReadAsync("landing.home", widths, shown, json =>
+        var (answer, rows) = await ReadAsync("landing.home", widths, json =>
         {
             json.WriteStartObject("known");
             if (known.TitleArt is { } titleArt) json.WriteBoolean("title_art", titleArt);
@@ -37,37 +36,18 @@ public sealed class LandingFeed
         return rows;
     }
 
-    /// <summary>
-    /// A library's Recommended: its rows without the featured ones, refilled from the catalog where a scope leaves one
-    /// short. A row that could not be refilled keeps what it has and sets <see cref="LandingRows.Incomplete"/>.
-    /// </summary>
-    /// <param name="mediaScope">"movie" or "series" for a page of a mixed library that shows only those; null for all.</param>
-    /// <param name="shown">The rows on screen: when nothing changed, they are the result.</param>
-    public async Task<LandingRows> LibraryAsync(string libraryId, string? mediaScope, ArtworkWidths widths, LandingRows? shown = null,
-        CancellationToken cancellationToken = default) =>
-        (await ReadAsync("landing.library", widths, shown, json =>
-        {
-            json.WriteString("library_id", libraryId);
-            json.WriteString("media_scope", mediaScope);
-        }, cancellationToken).ConfigureAwait(false)).Rows;
-
     /// <summary>For You: the server's recommendation rows (TvRecommendationsScreen). No rows is a success.</summary>
-    /// <param name="shown">The rows on screen: when nothing changed, they are the result.</param>
-    public async Task<LandingRows> ForYouAsync(ArtworkWidths widths, LandingRows? shown = null, CancellationToken cancellationToken = default) =>
-        (await ReadAsync("landing.for_you", widths, shown, null, cancellationToken).ConfigureAwait(false)).Rows;
+    public async Task<LandingRows> ForYouAsync(ArtworkWidths widths, CancellationToken cancellationToken = default) =>
+        (await ReadAsync("landing.for_you", widths, null, cancellationToken).ConfigureAwait(false)).Rows;
 
-    private async Task<(LandingAnswer Answer, LandingRows Rows)> ReadAsync(string call, ArtworkWidths widths, LandingRows? shown,
+    private async Task<(LandingAnswer Answer, LandingRows Rows)> ReadAsync(string call, ArtworkWidths widths,
         Action<Utf8JsonWriter>? arguments, CancellationToken cancellationToken)
     {
-        // Other rows may come on screen while this reads.
-        using var held = shown?.Hold();
         var (answer, page) = await _native.CallForPageAsync(call, BaleCoreApiJson.Default.LandingAnswer, cancellationToken, json =>
         {
             widths.Write(json);
-            json.WriteString("shown", shown?.Digest);
             arguments?.Invoke(json);
         }).ConfigureAwait(false);
-        if (answer.Unchanged && shown is not null) return (answer, shown.Hold());
-        return (answer, new LandingRows(page ?? throw new BaleCoreException($"{call} made no page."), answer.Incomplete, answer.Digest));
+        return (answer, new LandingRows(page ?? throw new BaleCoreException($"{call} made no page.")));
     }
 }

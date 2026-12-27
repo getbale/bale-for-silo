@@ -77,6 +77,10 @@ public sealed class AppPageTests
             AppPage.PersonStart("9"),
             AppPage.SearchStart(),
             AppPage.CalendarStart("trending", CultureInfo.GetCultureInfo("zh-Hant-TW")),
+            AppPage.HomeStart("profile"),
+            AppPage.HomeStart(""),
+            AppPage.RecommendedStart("7", "Movies", "movie"),
+            AppPage.ForYouStart(),
             AppPage.RequestsStart(3, sample: false),
             AppPage.RequestTitleStart(3, "movie", 7));
         Same(samples["told"]!,
@@ -92,8 +96,28 @@ public sealed class AppPageTests
             AppPage.Told("over_shell_failed"),
             AppPage.Told("confirmed"),
             AppPage.Told("dismissed"),
+            AppPage.Told("card_menu_opened"),
+            AppPage.Told("card_chosen", json => AppPage.WriteCardChosen(json, CardAction.RemoveFromHome)),
+            AppPage.Told("warning_retry"),
             AppPage.Told("day", json => AppPage.WriteDay(json, "2026-11-02T03:00:00Z", TimeZoneInfo.Utc, CultureInfo.GetCultureInfo("en-US"))),
             AppPage.Told("day", json => AppPage.WriteDay(json, "soon", TimeZoneInfo.Utc, CultureInfo.GetCultureInfo("en-US"))));
+    }
+
+    [Fact]
+    public void ACardsMenuIsReadAsThePageGivesIt()
+    {
+        var menu = Samples("card_menu.json").Deserialize(BaleCoreJson.Default.PageCardMenu)!;
+        Assert.Equal("a", menu.ContentId);
+        Assert.Equal([new(CardAction.RemoveFromHome, "Remove from Next Up")], menu.Entries);
+    }
+
+    /// <summary>The names of native/bale-app's <c>CardAction</c>.</summary>
+    [Fact]
+    public void EveryRowOfACardsMenuHasThePagesNameForIt()
+    {
+        string[] names = ["play", "watched", "favorite", "watchlist", "remove_from_home", "details"];
+        var told = Enum.GetValues<CardAction>().Select(action => JsonNode.Parse(AppPage.Told("card_chosen", json => AppPage.WriteCardChosen(json, action)))!);
+        Assert.Equal(names, told.Select(json => json["action"]!.GetValue<string>()));
     }
 
     [Theory]

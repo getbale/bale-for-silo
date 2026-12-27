@@ -25,7 +25,7 @@ internal sealed unsafe partial class BaleCorePage
     /// <summary>The markers the title itself names for one of its files.</summary>
     public MarkerTimeline FileMarkers(string? fileId)
     {
-        using var markers = Edit("markers", null, FileName(fileId));
+        using var markers = Edit("markers", FileName(fileId));
         return new(BaleCoreSkipMarkers.bale_core_page_markers(markers));
     }
 

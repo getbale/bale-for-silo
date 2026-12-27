@@ -559,7 +559,7 @@ rail control on it in Home rows.
   model (`model.rs`, C# `RailModel`, the `bale_core_rail_model_*` exports) and `MenuArtworkBudget`/`MenuArtworkPlan`
   (the `bale_core_rail_artwork_capacity`/`headroom`/`plan` exports), with their tests. bale-ui keeps its own copies.
 - **Removed 2026-12-22**: the C# `BrowseFocus.Resolve` and its export `bale_core_rail_browse_resolve`. The landing's rows
-  live in Rust now ("Page data" below), and `catalog/landing.rs` calls `resolve_return` itself.
+  live in Rust now ("Page data" below), and `catalog/landing.rs` calls `resolve_return` itself. The rest of `BrowseFocus` went on 2026-12-26 with the C# landing page.
 - **Removed 2026-12-23**: the focus store's rules for rows of cards (`FocusMemory.Remember`, `ObserveRows`, `ResolveZone`,
   `ResolveItem`, `ItemCount`, the progress key and `RowsArg`; `bale_core_rail_item_count` and
   `bale_core_rail_memory_remember`/`observe_rows`/`resolve_zone`/`resolve_item`). `BrowseFocus.CardKey` is
@@ -880,17 +880,21 @@ or of another type counts as absent. One odd field must never cost the whole pag
 | Step | What | State |
 |---|---|---|
 | 1 | Cards, rows, badges and the landing page's JSON in `catalog/`, behind `abi_page.rs`; compared with C# on random and hand-written answers. The app doesn't use it yet | done: `wire.rs` reads the answers, `card.rs` and `rows.rs` build the rows, `landing_json.rs` writes them with badges and heroes, `edits.rs` has the card menu's edits; C# reaches them through `BaleCorePage` |
-| 2 | API calls in Rust; Home, For You and a library's Recommended load through them; `RustLandingPage` shows a native page; the C# landing feed is deleted | done: the request layer (`api.rs`) and the three reads (`landing_calls.rs`, reached through `LandingFeed`) give the page its `LandingRows`, whose questions and edits also serve the card menu, the Home rows editor, the rav1g prewarm and the CLI; see below |
+| 2 | API calls in Rust; Home, For You and a library's Recommended load through them; `RustLandingPage` shows a native page; the C# landing feed is deleted | done: the request layer (`api.rs`) and the three reads (`landing_calls.rs`, reached through `LandingFeed`) give the page its `LandingRows`, whose questions and edits also serve the card menu, the Home rows editor, the rav1g prewarm and the CLI; see below. Since 2026-12-26 the three are a page of `native/bale-app` (`landing_page.rs`), which reads, edits and follows Home's events by itself (`home_follow.rs`); `LandingFeed` only serves the Home rows editor and the CLI, and `landing_json.rs` is gone |
 | 3 | Grids (Explore all, Browse, History, Watchlist, Favorites, Collections), Search and Person | done: the reads (`grid_calls.rs`, reached through `GridFeed`) give the grid pages, Search and Person their `GridCards`, a list keeps its cards, pages and card-menu edits in `catalog/grid_list.rs`, and the C# loaders are deleted; see below |
 | 4 | Detail | done: a title and what its answer means, its seasons and episodes, the viewer's flags and track choices, and the rows of similar titles and of collections, go through Rust (`title_calls.rs`, reached through `DetailFeed`), and the page itself is one object (`title_page.rs`), which takes what happens and answers with what to read, write and draw; `TitlePage` in C# carries that out. Which file, audio and subtitles Play starts, and what the page says of them, is that object's too (`title_choice.rs`, `title_page/picks.rs`), and a title's files stay in Rust altogether: whoever needs something of them asks the title (`TitleFiles`, `catalog/title/questions.rs`). `RustDetailPage` keeps only what is the Xbox's (the view, keys, pictures, panels, starting the player), and the C# it was compared with lives on in the tests (`TitleDrawingReference`, `RustDetailItemsReference`, `TitleLoaderReference`, `TitlePageChoiceReference`, `TitleFilesReference`) |
 | 5 | Calendar, Requests, Settings, profiles and sign-in; then the generated client goes | done: the playback and subtitle settings, the profile's Home rows and what Add row offers are read and changed through Rust (`settings_calls.rs`, reached through `PlaybackSettingsFeed`, `SubtitleSettingsFeed` and `HomeSectionsFeed`); so are the login's renewal, the account, its profiles and signing in (`account_calls.rs`), and what a server tells everyone (`server_probe.rs`), while who is signed in, and when a login is over, stays `SiloClient`'s; the Calendar's months with the art of their cards (`calendar_calls.rs`, reached through `CalendarFeed`), the rating sources and the ticket of Home's events come from Rust too; so do the player's calls and the types of their answers (`playback_calls.rs`, reached through `PlaybackClient`, which still decides what a start or a replan asks for), the badges on cards (`settings_calls/card_overlays.rs`), the library tabs and a dismissal from Home (`landing_calls.rs`); both pages of Requests are read, sent and worded by Rust (`request_calls.rs`), which sends each press once: both are pages of `native/bale-app` since 2026-12-26 (`requests_page.rs`, `request_title_page.rs`), and C# only asks whether the server has requests (`RequestsFeed`); the generated client left the app, see below |
 
-**Step 2, what stayed and what changed.** C# keeps the page's states, the card menu and the hero's details. The C#
-loaders, cards, rows, wide-card art, dismissals and landing JSON live on in `tests/Bale.Core.Tests/Reference`
-(`LandingLoaderReference`, `BrowseFeedReference`, `LandingRowsReference`, `RustLandingItemsReference`), where the
-differential tests read them. Two differences: a progress card no longer borrows a logo Calendar had loaded, and a
-rollback gives every card of the title its own row's art back. `LandingRows` counts its holders: whoever gets rows from a
-read or an edit, or takes a `Hold`, disposes them once.
+**Step 2, what stayed and what changed.** Since 2026-12-26 Home, a library's Recommended and For You are Rust altogether:
+`native/bale-app` (`landing_page.rs`) has their states, card menu, quiet reads and the hero's details, `home_follow.rs` in
+bale-core holds the events socket, and `RustAppPage` in C# passes keys and answers on (docs/rust-app-plan.md). `LandingFeed`
+remains for the Home rows editor and bale-cli. The C# loaders, cards, rows and wide-card art live on in
+`tests/Bale.Core.Tests/Reference` (`LandingLoaderReference`, `BrowseFeedReference`, `LandingRowsReference`), where the
+differential tests read them. What was compared through questions only the C# page asked (the drawn rows, badges, focus,
+edits and a library's refills) is kept as samples that Rust's tests read (`native/bale-core/tests/fixtures/landing-questions.json`
+and `library-landings.json`, `native/bale-app/tests/data/landing-*.json`): C# and Rust agreed on every one when they were written. Two
+differences: a progress card no longer borrows a logo Calendar had loaded, and a rollback gives every card of the title its
+own row's art back.
 
 **Step 3, what stayed and what changed.** Since 2026-12-26 the grid pages, a person's page, Search and the Calendar are Rust altogether:
 `native/bale-app` (`grid_page.rs`, `person_page.rs`, `search_page.rs`, `calendar_page.rs`) has their queries, states, menus and texts, and

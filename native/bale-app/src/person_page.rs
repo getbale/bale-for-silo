@@ -354,6 +354,7 @@ impl PersonPage {
         self.ask(Request::Reader {
             title: person.name.clone(),
             facts: Some(show::facts(person)).filter(|facts| !facts.is_empty()),
+            tagline: None,
             text: bio.clone(),
         });
     }
@@ -414,6 +415,7 @@ impl Page for PersonPage {
                 }
             }
             Event::Told(told) => self.on_told(told),
+            Event::Outdated => {}
         }
         std::mem::take(&mut self.steps)
     }

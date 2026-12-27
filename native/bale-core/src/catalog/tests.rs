@@ -86,31 +86,25 @@ fn a_cards_hero_shows_the_cards_own_facts() {
           "poster_url": "/m.jpg", "backdrop_url": "/m-wide.jpg", "logo_url": "/m.png" },
         { "content_id": "e", "type": "episode", "title": "Pilot", "series_title": "Harbor", "overview": "Overview" },
     ] }] }));
-    let options = json!({ "preferences": null, "poster_width": 88, "wide_width": 186, "raster_scale": 1.5, "remembered": {} });
-    let landing = ask(&page, "landing", options);
-    assert!(landing["badge_style"].is_null());
-    let cards = &landing["rows"][0]["cards"];
-    let film = &cards[0]["hero"];
-    assert_eq!(cards[0]["picture"], "s.example/m.jpg");
+    let cards = &landing(&page).rows[0].cards;
+    let film = hero::Hero::of(&cards[0]);
+    assert_eq!(cards[0].image.as_ref().unwrap().key(), "s.example/m.jpg");
     assert_eq!(
-        (&film["title"], &film["subtitle"], &film["synopsis"]),
-        (&json!("HARBOR"), &json!("THE SEQUEL"), &json!("Overview"))
+        (&*film.title, &*film.subtitle, &*film.synopsis),
+        ("HARBOR", "THE SEQUEL", "Overview")
     );
     assert_eq!(
-        (&film["backdrop"], &film["logo"]),
-        (&json!("s.example/m-wide.jpg"), &json!("s.example/m.png"))
+        (film.backdrop, film.logo),
+        (Some("s.example/m-wide.jpg"), Some("s.example/m.png"))
     );
     // The credit comes with the title's detail.
+    assert_eq!((&*film.details, film.credit), ("", ""));
+    let episode = hero::Hero::of(&cards[1]);
     assert_eq!(
-        (&film["details"], &film["credit"]),
-        (&json!(""), &json!(""))
+        (&*episode.title, &*episode.synopsis),
+        ("HARBOR", "Pilot · Overview")
     );
-    let episode = &cards[1]["hero"];
-    assert_eq!(
-        (&episode["title"], &episode["synopsis"]),
-        (&json!("HARBOR"), &json!("Pilot · Overview"))
-    );
-    assert!(episode["backdrop"].is_null() && episode["logo"].is_null());
+    assert_eq!((episode.backdrop, episode.logo), (None, None));
 }
 
 #[test]
@@ -138,24 +132,19 @@ fn failures_quote_no_argument() {
 }
 
 #[test]
-fn an_edit_makes_a_new_page_that_shares_the_other_cards() {
+fn an_edit_makes_new_rows_that_share_the_other_cards() {
     let page = sections(json!({ "sections": [
         { "id": "a", "items": [{ "content_id": "x" }, { "content_id": "y" }] },
         { "id": "b", "items": [{ "content_id": "x" }] },
     ] }));
     let edit = json!({ "content_id": "x", "in_watchlist": true, "favorite": false, "played": true, "clear_progress": true });
-    let edited = page
-        .edit(None, "flags", edit.to_string().as_bytes())
-        .unwrap();
-    let (before, after) = (landing(&page), landing(&edited));
-    assert!(Arc::ptr_eq(
-        &before.rows[0].cards[1],
-        &after.rows[0].cards[1]
-    ));
-    assert!(!before.rows[1].cards[0].played && after.rows[1].cards[0].played);
+    let before = &landing(&page).rows;
+    let after = edits::flags(before, &serde_json::from_value(edit).unwrap());
+    assert!(Arc::ptr_eq(&before[0].cards[1], &after[0].cards[1]));
+    assert!(!before[1].cards[0].played && after[1].cards[0].played);
 
-    let back = edited.edit(Some(&page), "restore", br#"{ "content_id": "x" }"#);
-    for (row, old) in landing(&back.unwrap()).rows.iter().zip(&before.rows) {
+    let restore = serde_json::from_value(json!({ "content_id": "x" })).unwrap();
+    for (row, old) in edits::restore(&after, before, &restore).iter().zip(before) {
         assert!(Arc::ptr_eq(&row.cards[0], &old.cards[0]));
     }
 }
@@ -163,12 +152,8 @@ fn an_edit_makes_a_new_page_that_shares_the_other_cards() {
 #[test]
 fn an_edit_that_cannot_be_made_is_an_error() {
     let page = sections(json!({}));
-    for (name, input) in [
-        ("flags", "{}"),
-        ("restore", r#"{ "content_id": "x" }"#),
-        ("nope", "{}"),
-    ] {
-        assert!(page.edit(None, name, input.as_bytes()).is_err(), "{name}");
+    for name in ["markers", "art", "nope"] {
+        assert!(page.edit(name, b"null").is_err(), "{name}");
     }
 }
 

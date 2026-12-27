@@ -12,7 +12,7 @@ public sealed partial class ShellPage
     /// <summary>Where the page on screen shows what lies over the shell's bar too.</summary>
     internal Panel PageOverlay => PageOverlayHost;
 
-    internal bool RoutesGridFocus => ContentFrame.Content is RustAppPage or RustLandingPage;
+    internal bool RoutesGridFocus => ContentFrame.Content is RustAppPage;
 
     /// <summary>Whether the page took the direction. The bar and its menus keep theirs.</summary>
     internal bool RouteGridFocus(DependencyObject? source, GridDirection direction) =>

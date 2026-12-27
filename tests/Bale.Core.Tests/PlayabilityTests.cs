@@ -26,18 +26,4 @@ public class PlayabilityTests
         Assert.Equal(audiobook, Playability.IsAudiobook(type));
         Assert.Equal(!audiobook, Playability.CanPlay(type));
     }
-
-    [Theory]
-    [InlineData("audiobook")]
-    [InlineData("audiobooks")]
-    public void ContinueWatchingCardMenusOfferNoPlayOrResumeOnAnAudiobook(string type)
-    {
-        var book = new MediaCard("b", type, "Book", null, null, null, null) { PositionSeconds = 1200 };
-        var menu = CardMenu.ForCard(book, sections: true, sectionType: "continue_watching");
-        Assert.DoesNotContain(menu, entry => entry.Action == CardAction.Play);
-        Assert.Contains(menu, entry => entry.Action == CardAction.Watched);
-        Assert.Contains(menu, entry => entry.Action == CardAction.Favorite);
-        var movie = book with { Type = "movie" };
-        Assert.Contains(CardMenu.ForCard(movie, sections: true, sectionType: "continue_watching"), entry => entry.Action == CardAction.Play);
-    }
 }

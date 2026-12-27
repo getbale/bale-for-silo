@@ -344,7 +344,6 @@ internal sealed record BaleCoreApiFailure(string Error, uint? Failure = null, in
 [JsonSerializable(typeof(EpisodeCard[]))]
 [JsonSerializable(typeof(CalendarMonthAnswer))]
 [JsonSerializable(typeof(ShownRatingSources))]
-[JsonSerializable(typeof(HomeEventsMint))]
 [JsonSerializable(typeof(string))]
 [JsonSerializable(typeof(bool))]
 [JsonSerializable(typeof(ServerSetupAnswer))]
@@ -372,7 +371,7 @@ internal sealed partial class BaleCoreApiJson : JsonSerializerContext;
 internal sealed record ArtworkSettings(bool? TitleArt, string EpisodeImages);
 
 /// <summary>The landing calls (landing_calls.rs). Their rows are in the page that comes with it.</summary>
-/// <param name="Digest">Of all the page was built from; sent back with the next read.</param>
+/// <param name="Digest">Of all the page was built from. The app pages send it back with their next read; C# reads once.</param>
 /// <param name="Unchanged">The page of the digest that was sent is still right, and there is no new one.</param>
 /// <param name="TitleArt">As in <see cref="ArtworkSettings"/>; only from Home, like <paramref name="EpisodeImages"/>.</param>
 internal sealed record LandingAnswer(string Digest, bool Unchanged, bool Incomplete, bool? TitleArt = null, string? EpisodeImages = null);

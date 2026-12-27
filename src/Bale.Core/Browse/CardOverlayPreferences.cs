@@ -29,7 +29,7 @@ public sealed class CardOverlayPreferences
         Images = images;
     }
 
-    /// <summary>The same preferences as Rust reads them (<see cref="PageLandingOptions"/>).</summary>
+    /// <summary>The same preferences as Rust reads them (<see cref="PageGridOptions"/>).</summary>
     internal CardOverlayPreferencesDto Native { get; }
     public bool Enabled { get; }
     public string Source { get; }

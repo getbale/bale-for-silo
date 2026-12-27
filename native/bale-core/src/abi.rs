@@ -96,7 +96,7 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
     use crate::models::{Checked, DisplayMode, HdrCapabilities, PlaybackPlan};
     use crate::{
         buffering, card_overlay, connection_settings, display, dolby_vision7, evidence,
-        film_reader, formatting, hardware, home_sections, language, reanchor, route, saved_servers,
+        film_reader, hardware, home_sections, language, reanchor, route, saved_servers,
         software_decode, subtitles, tone_map, track_preferences,
     };
     use serde::Deserialize;
@@ -231,11 +231,6 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
         "dotnet.format_fixed" => with_json(name, input, |a: FormatArgs| {
             crate::dotnet::format_fixed(a.value, a.decimals.min(6))
         }),
-        "formatting.landing_parts" => {
-            with_json(name, input, |a: formatting::version_labels::LandingArgs| {
-                formatting::version_labels::landing_parts(&a)
-            })
-        }
         // Test hook: RustPortDetailLabelsDifferentialTests checks it against string.ToUpperInvariant.
         "dotnet.upper" => with_json(name, input, |v: String| crate::dotnet::upper(&v)),
         // Test hook. The bit pattern, because serde_json writes a non-finite double as null.

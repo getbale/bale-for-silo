@@ -9,22 +9,29 @@ use super::address::Address;
 use super::card::Card;
 use super::edits;
 use super::grid_json::{GridOptions, grid_json};
-use super::landing_json::{LandingOptions, landing_json};
 use super::rows::Row;
 use crate::rail::focus::{self, ReturnTarget, resolve_return};
 
-/// Explore all's identity in its row (`BrowseFocus.ExploreAllKey`).
+/// Explore all's identity in its row.
 pub const EXPLORE_ALL_KEY: &str = "\0explore-all";
 
 /// A card by its place; Explore all is the column after the last card.
-#[derive(Clone, Copy, Debug, PartialEq, Deserialize, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
 pub struct Position {
-    row: i32,
-    column: i32,
+    pub row: i32,
+    pub column: i32,
 }
 
 impl Position {
-    fn row_in(self, rows: &[Row]) -> Option<&Row> {
+    pub fn new(row: usize, column: usize) -> Self {
+        let number = |place| i32::try_from(place).unwrap_or(i32::MAX);
+        Self {
+            row: number(row),
+            column: number(column),
+        }
+    }
+
+    pub fn row_in(self, rows: &[Row]) -> Option<&Row> {
         rows.get(usize::try_from(self.row).ok()?)
     }
 
@@ -37,12 +44,12 @@ impl Position {
 }
 
 /// A card's identity, to find it again in other rows (`BrowseReturnTarget`).
-#[derive(Debug, PartialEq, Deserialize, Serialize)]
-struct Target {
-    section_id: String,
-    item_id: String,
-    section_index: i32,
-    item_index: i32,
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
+pub struct Target {
+    pub section_id: String,
+    pub item_id: String,
+    pub section_index: i32,
+    pub item_index: i32,
 }
 
 #[derive(Deserialize)]
@@ -79,10 +86,10 @@ impl<'a> Preview<'a> {
 }
 
 /// An AV1 title as the badges of its best file name it ("4K", "HDR10"; no HDR badge for SDR).
-#[derive(Serialize)]
-struct Av1Title<'a> {
-    resolution: Option<&'a str>,
-    hdr: Option<&'a str>,
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Av1Title {
+    pub resolution: Option<String>,
+    pub hdr: Option<String>,
 }
 
 /// How the rows are drawn.
@@ -104,6 +111,14 @@ pub struct Landing {
 }
 
 impl Landing {
+    /// A landing with these rows.
+    pub fn of_rows(rows: Vec<Row>) -> Self {
+        Self {
+            rows,
+            layout: Layout::Rows,
+        }
+    }
+
     /// The page with other rows, drawn as its own were.
     pub fn with_rows(&self, rows: Vec<Row>) -> Self {
         Self {
@@ -137,9 +152,6 @@ impl Landing {
             "card" => answer(name, input, |at: Position| {
                 at.card_in(&self.rows).map(Card::facts)
             }),
-            "landing" => answer(name, input, |options: LandingOptions| {
-                landing_json(&self.rows, &options)
-            }),
             "grid" => answer(name, input, |options: GridOptions| {
                 grid_json(&self.rows, self.layout == Layout::Shelves, &options)
             }),
@@ -150,50 +162,17 @@ impl Landing {
                 let names = self.cards().skip(from).map(|card| card.title.as_str());
                 names.collect::<Vec<_>>()
             }),
-            "av1_title" => answer(name, input, |(): ()| self.av1_title()),
-            "around" => answer(name, input, |at: Position| self.around(at)),
             "previews" => answer(name, input, |(): ()| {
                 self.rows.iter().map(Preview::of).collect::<Vec<_>>()
             }),
             "pictures" => answer(name, input, |asked: PictureKeys| self.pictures(&asked.keys)),
-            "focus" => answer(name, input, |target: Option<Target>| self.focus(target?)),
             "target" => answer(name, input, |at: Position| self.target(at)),
             _ => return None,
         })
     }
 
-    /// The page after the edit `name`; `None` when there is no such edit. `other` is a page the edit takes cards from, or the one
-    /// the dismissed card was pressed in when it isn't this one.
-    pub fn edit(
-        &self,
-        other: Option<&Self>,
-        name: &str,
-        input: &[u8],
-    ) -> Option<Result<Self, String>> {
-        use super::argument;
-        let rows = &self.rows;
-        let edited = match name {
-            "flags" => argument(name, input).map(|edit| edits::flags(rows, &edit)),
-            "restore" => match other {
-                Some(other) => {
-                    argument(name, input).map(|edit| edits::restore(rows, &other.rows, &edit))
-                }
-                None => Err(format!("{name} needs a page to take cards from")),
-            },
-            "dismiss" => argument(name, input).map(|at| {
-                let pressed = other.map_or(rows, |other| &other.rows);
-                edits::dismiss(rows, pressed, at)
-            }),
-            _ => return None,
-        };
-        Some(edited.map(|rows| Self {
-            rows,
-            layout: self.layout,
-        }))
-    }
-
     /// The first AV1 title, from the top row on.
-    fn av1_title(&self) -> Option<Av1Title<'_>> {
+    pub fn av1_title(&self) -> Option<Av1Title> {
         fn label<'a>(card: &'a Card, badge: &str) -> Option<&'a str> {
             Some(card.badge(badge)?.label.as_str())
         }
@@ -202,14 +181,14 @@ impl Landing {
         };
         let card = self.cards().find(is_av1)?;
         Some(Av1Title {
-            resolution: label(card, "resolution"),
-            hdr: label(card, "hdr"),
+            resolution: label(card, "resolution").map(str::to_owned),
+            hdr: label(card, "hdr").map(str::to_owned),
         })
     }
 
     /// The titles whose details a hero may need next: those of the card at this place and of the two on each side of
     /// it, with an episode's series. A collection's id names no title (TvSkylineSectionFeed.kt fetchDetail).
-    fn around(&self, at: Position) -> Vec<&str> {
+    pub fn around(&self, at: Position) -> Vec<&str> {
         const EACH_SIDE: i32 = 2;
         let columns = at.column.saturating_sub(EACH_SIDE)..=at.column.saturating_add(EACH_SIDE);
         columns
@@ -252,7 +231,7 @@ impl Landing {
     }
 
     /// Where focus goes: the remembered card by its row and identity, else the nearest (`rail/focus.rs`).
-    fn focus(&self, target: Target) -> Option<Position> {
+    pub fn focus(&self, target: &Target) -> Option<Position> {
         let utf16 = |text: &str| text.encode_utf16().collect::<Vec<u16>>();
         let rows: Vec<focus::Row> = self
             .rows
@@ -280,7 +259,7 @@ impl Landing {
     }
 
     /// What identifies the card at this place.
-    fn target(&self, at: Position) -> Option<Target> {
+    pub fn target(&self, at: Position) -> Option<Target> {
         let row = at.row_in(&self.rows)?;
         let column = usize::try_from(at.column).ok()?;
         let item_id = match row.cards.get(column) {
@@ -298,3 +277,6 @@ impl Landing {
         })
     }
 }
+
+#[cfg(test)]
+pub mod tests;

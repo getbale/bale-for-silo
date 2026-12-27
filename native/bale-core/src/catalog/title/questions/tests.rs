@@ -90,7 +90,7 @@ fn a_file_is_decoded_by_the_claims_that_admit_it() {
 #[test]
 fn a_marker_needs_both_ends() {
     let film = film();
-    let markers = |file: Value| match film.edit(None, "markers", file.to_string().as_bytes()) {
+    let markers = |file: Value| match film.edit("markers", file.to_string().as_bytes()) {
         Ok(Page::Markers(markers)) => markers,
         other => panic!("{other:?}"),
     };
@@ -102,13 +102,8 @@ fn a_marker_needs_both_ends() {
     assert_eq!(uhd.count(MarkerKind::Credits), 0);
     assert!(markers(json!("hd")).is_empty());
     assert!(markers(json!("gone")).is_empty());
-    // Only a title has files, and an edit of a title takes no other page.
-    assert!(
-        Page::Seasons(Vec::new())
-            .edit(None, "markers", b"null")
-            .is_err()
-    );
-    assert!(film.edit(Some(&film), "markers", b"null").is_err());
+    // Only a title has files.
+    assert!(Page::Seasons(Vec::new()).edit("markers", b"null").is_err());
 }
 
 #[test]

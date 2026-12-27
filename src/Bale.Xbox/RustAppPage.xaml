@@ -12,5 +12,13 @@
     <controls:RustGridHost x:Name="Host"
         HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
         IsTabStop="True" UseSystemFocusVisuals="False" XYFocusKeyboardNavigation="Disabled" />
+    <!-- What the page says under its rows, with a Retry (RustAppPage.Warning.cs; TvLibraryDetailScreen.kt.RecommendedTab). -->
+    <Border x:Name="Warning" Style="{StaticResource SkylineLibraryRefillWarningStyle}" Visibility="Collapsed">
+      <Grid Style="{StaticResource SkylineLibraryRefillContentStyle}">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+        <TextBlock x:Name="WarningText" Style="{StaticResource SkylineLibraryRefillWarningTextStyle}" />
+        <Button x:Name="WarningRetry" Grid.Column="1" Content="Retry" Style="{StaticResource SkylineButtonStyle}" />
+      </Grid>
+    </Border>
   </Grid>
 </Page>

@@ -10,6 +10,7 @@ from zipfile import ZipFile
 
 
 REQUIRED = frozenset("""
+    bale_app_card_menu
     bale_app_create
     bale_app_free
     bale_app_menu_card
@@ -51,13 +52,7 @@ REQUIRED = frozenset("""
     bale_ui_home_sections_picture
     bale_ui_home_sections_set
     bale_ui_key
-    bale_ui_landing_focus_card
     bale_ui_landing_focused_art
-    bale_ui_landing_open
-    bale_ui_landing_picture
-    bale_ui_landing_set_hero
-    bale_ui_landing_set_rows
-    bale_ui_landing_set_state
     bale_ui_menu_close
     bale_ui_menu_open
     bale_ui_menu_resize

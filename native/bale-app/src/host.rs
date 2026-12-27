@@ -5,13 +5,17 @@ use bale_core::calendar_calls::Offsets;
 use bale_core::calendar_calls::clock::Region;
 use bale_core::card_overlay::CardOverlayPreferencesData;
 use bale_core::catalog::edits::{Flags, Restore};
+use bale_core::catalog::landing::Av1Title;
 use bale_core::catalog::wire::Date;
 use bale_core::grid_calls::Filter;
 use serde::{Deserialize, Serialize};
 
+use crate::card_menu::CardAction;
 use crate::grid_page::source::Source;
 use crate::number::Grouping;
-use crate::{calendar_page, grid_page, person_page, request_title_page, requests_page};
+use crate::{
+    calendar_page, grid_page, landing_page, person_page, request_title_page, requests_page,
+};
 
 /// Which page to make, and what it starts with.
 #[derive(Debug, Deserialize)]
@@ -21,6 +25,7 @@ pub enum Start {
     Person(person_page::Start),
     Search,
     Calendar(calendar_page::Start),
+    Landing(landing_page::Feed),
     Requests(requests_page::Start),
     RequestTitle(request_title_page::Start),
 }
@@ -108,6 +113,14 @@ pub enum Told {
     Confirmed,
     /// Not confirmed, or left with Back.
     Dismissed,
+    /// The menu that [`Page::card_menu`](crate::page::Page::card_menu) gave is open.
+    CardMenuOpened,
+    /// One of its rows was chosen. The menu is closed by then.
+    CardChosen {
+        action: CardAction,
+    },
+    /// Retry of [`Request::Warning`]. The page has focus again by then.
+    WarningRetry,
     /// The answer to [`Request::Day`]; None: `time` can't be read.
     Day {
         time: String,
@@ -179,8 +192,32 @@ pub enum Request {
     Reader {
         title: String,
         facts: Option<String>,
+        tagline: Option<String>,
         text: String,
     },
+    /// Another text in the reader's place, if it is still open.
+    UpdateReader {
+        title: String,
+        facts: Option<String>,
+        tagline: Option<String>,
+        text: String,
+    },
+    /// Say near the card menu's place that a change failed.
+    MenuStatus { text: &'static str },
+    /// Play a title without its page, where it was left. The host says so when it can't.
+    Play {
+        content_id: String,
+        /// The library it opens in.
+        library: Option<String>,
+    },
+    /// A line under the page with a button, Retry ([`Told::WarningRetry`]); None: hide it. `can_reach`: Down on the page
+    /// goes to it.
+    Warning {
+        text: Option<String>,
+        can_reach: bool,
+    },
+    /// For You has nothing to recommend: the viewer's Watchlist can take its place.
+    OfferWatchlist,
     /// Say something that needs no answer.
     Toast { text: String, kind: ToastKind },
     /// Ask before something that can't be undone. The host closes the question on an answer, gives focus back, and tells
@@ -197,6 +234,12 @@ pub enum Request {
     },
     /// Nothing on the page takes focus: what is above it does, as after Up from its top.
     FocusAbove,
+    /// Home shows its rows. Once no button was pressed for this long since then, the host prepares what films will need of
+    /// the graphics card. `av1`: the first AV1 title, if there is one. A later request takes the place of this one.
+    PrepareAtRest {
+        after_ms: u64,
+        av1: Option<Av1Title>,
+    },
     /// Answer with [`Told::Day`]: the day of a moment, as the viewer's language and time zone have it.
     Day { time: String },
 }
@@ -302,6 +345,10 @@ mod tests {
             Start::Person(person),
             Start::Search,
             Start::Calendar(calendar),
+            Start::Landing(home),
+            Start::Landing(landing_page::Feed::Home { profile: None }),
+            Start::Landing(recommended),
+            Start::Landing(landing_page::Feed::ForYou),
             Start::Requests(requests),
             Start::RequestTitle(title),
         ] = &starts[..]
@@ -318,6 +365,14 @@ mod tests {
         assert_eq!(person.person_id, "9");
         assert_eq!(calendar.filter.as_deref(), Some("trending"));
         assert_eq!(calendar.languages, ["zh-Hant-TW", "zh-Hant", "zh"]);
+        let profile = Some("profile".into());
+        assert_eq!(*home, landing_page::Feed::Home { profile });
+        let library = landing_page::Feed::Library {
+            library_id: "7".into(),
+            media_scope: Some("movie".into()),
+            title: "Movies".into(),
+        };
+        assert_eq!(*recommended, library);
         assert_eq!((requests.viewer, requests.is_sample), (3, false));
         assert_eq!(
             (title.viewer, title.media_type.as_str(), title.tmdb_id),
@@ -338,6 +393,11 @@ mod tests {
             Ok(Told::OverShellFailed),
             Ok(Told::Confirmed),
             Ok(Told::Dismissed),
+            Ok(Told::CardMenuOpened),
+            Ok(Told::CardChosen {
+                action: CardAction::RemoveFromHome,
+            }),
+            Ok(Told::WarningRetry),
             Ok(Told::Day {
                 time,
                 day: Some(day),

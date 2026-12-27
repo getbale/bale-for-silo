@@ -1,5 +1,6 @@
 using System.Numerics;
 using Bale.Core.Browse;
+using Bale.Xbox.Views;
 using Windows.UI.Composition;
 using Windows.UI.Core;
 using Windows.UI.Xaml;
@@ -139,12 +140,13 @@ public sealed partial class PageFrame : Frame
         _debugNavigatingAt = Environment.TickCount64;
         if (!e.Cancel)
         {
-            var page = e.SourcePageType == typeof(RustLandingPage) ? e.Parameter switch
+            var page = e.Parameter switch
             {
-                LandingPages.HomeParameter => "Home",
-                LandingPages.ForYouParameter => "ForYou",
-                _ => "LibraryLanding",
-            } : e.SourcePageType?.Name ?? "Unknown";
+                RustAppEntry { Kind: RustAppEntry.HomeKind } => "Home",
+                RustAppEntry { Kind: RustAppEntry.ForYouKind } => "ForYou",
+                RustAppEntry { Kind: RustAppEntry.RecommendedKind } => "LibraryLanding",
+                _ => e.SourcePageType?.Name ?? "Unknown",
+            };
             DebugArtworkLoads.Begin($"{page}/{e.NavigationMode}");
         }
         // Home return breakdown (docs/ui-memory.md, "Virtualized Home return"): the root frame's Back to the shell only;
@@ -181,7 +183,7 @@ public sealed partial class PageFrame : Frame
         {
             RustDetailPage => DebugUiObjectKind.DetailPage,
             ShellPage => DebugUiObjectKind.ShellPage,
-            RustLandingPage => DebugUiObjectKind.LandingPage,
+            RustAppPage when e.Parameter is RustAppEntry { IsLanding: true } => DebugUiObjectKind.LandingPage,
             _ => DebugUiObjectKind.Page,
         });
 #endif

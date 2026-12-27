@@ -8,6 +8,10 @@
     { "page": "person", "person_id": "9" },
     { "page": "search" },
     { "page": "calendar", "filter": "trending", "languages": ["zh-Hant-TW", "zh-Hant", "zh"] },
+    { "page": "landing", "feed": "home", "profile": "profile" },
+    { "page": "landing", "feed": "home", "profile": null },
+    { "page": "landing", "feed": "library", "library_id": "7", "media_scope": "movie", "title": "Movies" },
+    { "page": "landing", "feed": "for_you" },
     { "page": "requests", "viewer": 3, "sample": false },
     { "page": "request_title", "viewer": 3, "type": "movie", "tmdb_id": 7 }
   ],
@@ -24,6 +28,9 @@
     { "event": "over_shell_failed" },
     { "event": "confirmed" },
     { "event": "dismissed" },
+    { "event": "card_menu_opened" },
+    { "event": "card_chosen", "action": "remove_from_home" },
+    { "event": "warning_retry" },
     { "event": "day", "time": "2026-11-02T03:00:00Z", "day": "Nov 2" },
     { "event": "day", "time": "soon", "day": null }
   ]

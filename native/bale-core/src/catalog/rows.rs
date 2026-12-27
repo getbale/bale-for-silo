@@ -56,6 +56,11 @@ impl Row {
         is_progress_type(&self.section_type)
     }
 
+    /// Continue Watching, whose cards play from where they were left; Next Up isn't.
+    pub fn is_continue_watching(&self) -> bool {
+        is_any_of(&self.section_type, &CONTINUE_WATCHING)
+    }
+
     /// tvOS SectionRow.swift showsWholeSection (owner 2026-12-04: match tvOS): only Continue Watching and In Progress
     /// count their own list. Next Up keeps Explore all, because it is cut at its limit before dismissed series are
     /// dropped. The row must report a total no larger than its cards and hold fewer cards than its limit, because a
@@ -85,7 +90,7 @@ impl Row {
             && !self.shows_whole_list()
     }
 
-    /// A card's identity in this row (in C#: `BrowseFocus.CardKey`; TvMediaRow.kt): a progress row keys an episode by its
+    /// A card's identity in this row (TvMediaRow.kt): a progress row keys an episode by its
     /// series, so that focus stays on the show when the row moves on to its next episode.
     pub fn card_key<'a>(&self, card: &'a Card) -> Cow<'a, str> {
         match card.show_id() {
@@ -114,11 +119,17 @@ impl Row {
     }
 }
 
-/// Continue Watching / Next Up by their section type (`CardMenu.IsProgressRow`).
+const CONTINUE_WATCHING: [&str; 2] = ["continue", "in_progress"];
+const NEXT_UP: [&str; 2] = ["next_up", "up_next"];
+
+/// Continue Watching / Next Up by their section type.
 fn is_progress_type(section_type: &str) -> bool {
-    ["continue", "in_progress", "next_up", "up_next"]
-        .iter()
-        .any(|name| contains_ignore_case(Some(section_type), name))
+    is_any_of(section_type, &CONTINUE_WATCHING) || is_any_of(section_type, &NEXT_UP)
+}
+
+fn is_any_of(section_type: &str, names: &[&str]) -> bool {
+    let mut names = names.iter();
+    names.any(|name| contains_ignore_case(Some(section_type), name))
 }
 
 /// What the rows of `landing.sections` depend on besides the answer. The caption options of a row of collections

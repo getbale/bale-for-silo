@@ -419,10 +419,6 @@ public sealed partial class SiloClient : IDisposable
     internal ProfileRequestOption? CaptureProfileScope(string profileId) =>
         IsSignedIn && !string.IsNullOrWhiteSpace(profileId) && ProfileId == profileId ? CapturePlaybackScope().Request : null;
 
-    /// <summary>Runs a call of bale-core as <paramref name="profile"/> (<see cref="CaptureProfileScope"/>), also after a renewed login.</summary>
-    internal Task<T> CallAsAsync<T>(ProfileRequestOption profile, string name, JsonTypeInfo<T> resultType, CancellationToken cancellationToken) =>
-        _native.CallAsync(name, resultType, cancellationToken, profile: profile);
-
     private async Task<RequestCredentials?> CurrentCredentialsAsync(CancellationToken cancellationToken)
     {
         await ThrowIfSessionExpiredAsync().ConfigureAwait(false);

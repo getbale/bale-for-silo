@@ -3,6 +3,7 @@
 
 use bale_core::catalog::grid_json;
 use bale_core::catalog::hero;
+use bale_core::catalog::landing_detail::Additions;
 use bale_core::catalog::ratings::ScoreBox;
 use ui::card::{BadgeStyle, Face};
 use ui::card_art::CardArt;
@@ -17,8 +18,8 @@ pub enum Draw {
     Rows {
         rows: Vec<Row>,
         badges: Option<BadgeStyle>,
-        /// The row and the column of the card with focus.
-        focus: (usize, usize),
+        /// The row and the column of the card with focus; None: the first row's, wherever that row was left.
+        focus: Option<(usize, usize)>,
     },
     State(State),
     /// What the page learned of a card after it was drawn.
@@ -40,7 +41,8 @@ pub struct HeroUpdate {
     pub ratings: Vec<Rating>,
     pub details: String,
     pub credit: String,
-    pub logo: Option<String>,
+    /// None: it stays.
+    pub logo: Option<Option<String>>,
 }
 
 impl HeroUpdate {
@@ -52,7 +54,19 @@ impl HeroUpdate {
             ratings: hero.ratings,
             details: hero.details,
             credit: hero.credit,
-            logo: hero.logo,
+            logo: Some(hero.logo),
+        }
+    }
+
+    /// What a card's title says more than the card.
+    pub fn of_title(id: &str, title: Additions) -> Self {
+        Self {
+            id: id.to_owned(),
+            metadata: title.metadata,
+            ratings: title.ratings.into_iter().map(rating).collect(),
+            details: title.details,
+            credit: title.credit,
+            logo: None,
         }
     }
 }
@@ -169,7 +183,8 @@ mod tests {
             (&update.metadata, &update.ratings, &update.details),
             (&drawn.metadata, &drawn.ratings, &drawn.details)
         );
-        assert_eq!((&update.credit, &update.logo), (&drawn.credit, &drawn.logo));
+        assert_eq!(update.credit, drawn.credit);
+        assert_eq!(update.logo.as_ref(), Some(&drawn.logo));
         let card = drawn_card(face, hero);
         assert_eq!(
             card,

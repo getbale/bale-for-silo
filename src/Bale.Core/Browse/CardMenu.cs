@@ -1,68 +1,25 @@
+using System.Text.Json.Serialization;
 using Bale.Core.Detail;
 
 namespace Bale.Core.Browse;
 
+/// <summary>What a row of a card's menu does. The names are those of native/bale-app (card_menu.rs).</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<CardAction>))]
 public enum CardAction
 {
-    Play,
-    Watched,
-    Favorite,
-    Watchlist,
-    RemoveFromHome,
-    Details,
+    [JsonStringEnumMemberName("play")] Play,
+    [JsonStringEnumMemberName("watched")] Watched,
+    [JsonStringEnumMemberName("favorite")] Favorite,
+    [JsonStringEnumMemberName("watchlist")] Watchlist,
+    [JsonStringEnumMemberName("remove_from_home")] RemoveFromHome,
+    [JsonStringEnumMemberName("details")] Details,
 }
 
-/// <summary>The Material icons in TvMediaCardActions.kt, independent of the UI toolkit.</summary>
-public enum CardMenuIcon
-{
-    Play,
-    Check,
-    VisibilityOff,
-    Favorite,
-    FavoriteBorder,
-    BookmarkAdd,
-    BookmarkRemove,
-    Close,
-    Info,
-}
-
-public sealed record CardMenuEntry(CardAction Action, string Label, CardMenuIcon Icon);
+public sealed record CardMenuEntry(CardAction Action, string Label);
 
 /// <summary>Optional callbacks and row order from TvMediaCardActions.kt, not Detail's More Actions dialog.</summary>
 public static class CardMenu
 {
-    /// <param name="sections">The card is in one of the server's section rows, on Home or on a library's Recommended.</param>
-    public static IReadOnlyList<CardMenuEntry> ForCard(MediaCard card, bool sections = false, string sectionType = "", bool landing = false)
-    {
-        var entries = new List<CardMenuEntry>();
-        // TvHomeScreen.kt (tvSectionCardActions) only offers Play/Resume on Continue Watching, never on Next Up or catalog grids.
-        // Audiobooks leave Play/Resume out until their playback exists (Playability, decisions #41).
-        if (sections && IsContinueWatching(sectionType) && Playability.CanPlay(card.Type))
-        {
-            entries.Add(new(CardAction.Play, card.PositionSeconds is not null ? "Resume" : "Play", CardMenuIcon.Play));
-        }
-
-        entries.AddRange(ForFlags(card.Flags));
-        if (landing && !card.IsCollection)
-        {
-            entries.Add(new(CardAction.Details, "Details", CardMenuIcon.Info));
-        }
-
-        if (sections && IsProgressRow(sectionType) && HomeCardDismissal.For(card) is { } dismissal)
-        {
-            entries.Add(new(CardAction.RemoveFromHome, dismissal.Label, CardMenuIcon.Close));
-        }
-
-        return entries;
-    }
-
-    /// <summary>
-    /// What a card's Play/Resume starts: the server's play_content_id (the episode a series card resumes; absent when the
-    /// item plays itself, CatalogItem), else the card's own item. Detail's Play target follows the same rule (DetailFeed).
-    /// </summary>
-    public static string PlayTarget(MediaCard card) =>
-        string.IsNullOrWhiteSpace(card.PlayContentId) ? card.ContentId : card.PlayContentId;
-
     /// <summary>TvDetailEpisodeRail.kt exposes watched and favorite only, without Play or watchlist.</summary>
     public static IReadOnlyList<CardMenuEntry> ForEpisode(bool played, bool favorite) =>
         ForFlags(new ItemFlags(false, favorite, played), watchlist: false);
@@ -71,15 +28,12 @@ public static class CardMenu
     {
         var entries = new List<CardMenuEntry>
         {
-            new(CardAction.Watched, flags.Played ? "Mark as Unwatched" : "Mark as Watched",
-                flags.Played ? CardMenuIcon.VisibilityOff : CardMenuIcon.Check),
-            new(CardAction.Favorite, flags.IsFavorite ? "Remove from Favorites" : "Add to Favorites",
-                flags.IsFavorite ? CardMenuIcon.Favorite : CardMenuIcon.FavoriteBorder),
+            new(CardAction.Watched, flags.Played ? "Mark as Unwatched" : "Mark as Watched"),
+            new(CardAction.Favorite, flags.IsFavorite ? "Remove from Favorites" : "Add to Favorites"),
         };
         if (watchlist)
         {
-            entries.Add(new(CardAction.Watchlist, flags.InWatchlist ? "Remove from Watchlist" : "Add to Watchlist",
-                flags.InWatchlist ? CardMenuIcon.BookmarkRemove : CardMenuIcon.BookmarkAdd));
+            entries.Add(new(CardAction.Watchlist, flags.InWatchlist ? "Remove from Watchlist" : "Add to Watchlist"));
         }
 
         return entries;
@@ -107,23 +61,4 @@ public static class CardMenu
         }).ConfigureAwait(false);
         return after;
     }
-
-    public static bool IsContinueWatching(string sectionType) =>
-        sectionType.Contains("continue", StringComparison.OrdinalIgnoreCase)
-        || sectionType.Contains("in_progress", StringComparison.OrdinalIgnoreCase);
-
-    public static bool IsProgressRow(string sectionType) => IsContinueWatching(sectionType)
-        || sectionType.Contains("next_up", StringComparison.OrdinalIgnoreCase)
-        || sectionType.Contains("up_next", StringComparison.OrdinalIgnoreCase);
-}
-
-/// <summary>
-/// HomeDismissal.kt: progress wins over series; an episode/series dismissal drops the whole show
-/// from both progress rows, but never from ordinary shelves. Movies/books leave one card at a time.
-/// </summary>
-public sealed record HomeCardDismissal(string Surface, string Label)
-{
-    public static HomeCardDismissal? For(MediaCard card) => card.ProgressUpdatedAt is not null
-        ? new("continue_watching", "Remove from Continue Watching")
-        : !string.IsNullOrWhiteSpace(card.SeriesId) ? new("next_up", "Remove from Next Up") : null;
 }

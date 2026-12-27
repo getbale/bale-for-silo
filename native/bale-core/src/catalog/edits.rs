@@ -144,3 +144,6 @@ pub fn append(rows: &[Row], next: &[Row]) -> Vec<Row> {
 fn present(id: Option<&str>) -> Option<&str> {
     id.filter(|id| !is_blank(Some(id)))
 }
+
+#[cfg(test)]
+mod tests;

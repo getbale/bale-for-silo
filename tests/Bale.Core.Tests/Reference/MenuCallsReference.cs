@@ -57,15 +57,4 @@ internal sealed class MenuCallsReference(SiloClientReference client) : IMenuCall
         return LibraryTabs.From((response?.Items ?? []).Select(library =>
             new UserLibrary { Id = library.Id, Name = library.Name, Type = library.Type, SortOrder = library.SortOrder }));
     }
-
-    public async Task<object?> DismissAsync(Browse.MediaCard card)
-    {
-        var dismissal = HomeCardDismissal.For(card)!;
-        await client.Api.Api.V2.Home.Dismissals[dismissal.Surface][card.ContentId].PutAsync(new Api.Models.HomeDismissal
-        {
-            ProgressUpdatedAt = dismissal.Surface == "continue_watching" ? card.ProgressUpdatedAt : null,
-            SeriesId = dismissal.Surface == "next_up" ? card.SeriesId : null,
-        }).ConfigureAwait(false);
-        return "dismissed";
-    }
 }

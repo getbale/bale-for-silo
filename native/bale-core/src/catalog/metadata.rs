@@ -62,6 +62,22 @@ impl Metadata {
         }
     }
 
+    /// Of an episode on a landing: the content rating and the genres are its series', once that is known.
+    pub fn of_episode(episode: &Title, series: Option<&Title>) -> Self {
+        let rating = series.and_then(|series| series.content_rating.as_deref());
+        let genres = series.map_or(&episode.genres, |series| &series.genres);
+        Self {
+            content_rating: rating.or(episode.content_rating.as_deref()).map(upper),
+            leading: episode
+                .compact_episode_facts
+                .as_ref()
+                .unwrap_or(&episode.facts)
+                .clone(),
+            ratings: episode.ratings.clone(),
+            trailing: source_tokens(Some("episode"), genres),
+        }
+    }
+
     /// The metadata line as plain text, for places that draw no boxes (`LayoutV2Editorial.MetadataText`).
     pub fn plain_text(&self) -> String {
         let line = self.text(usize::MAX);
@@ -209,4 +225,28 @@ pub fn source_tokens(kind: Option<&str>, genres: &[String]) -> Vec<String> {
     let genres = genres.iter().filter(|genre| !is_blank(Some(genre))).take(2);
     let label = Some(label).filter(|label| !is_blank(Some(label)));
     label.into_iter().chain(genres.cloned()).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_line_that_does_not_fit_drops_its_genres_down_to_the_first() {
+        let texts = |list: &[&str]| list.iter().map(|text| (*text).to_owned()).collect();
+        let metadata = Metadata {
+            content_rating: Some("PG".into()),
+            leading: texts(&["2024", "2h"]),
+            ratings: Vec::new(),
+            trailing: texts(&["Movie", "Drama", "Comedy", "Crime"]),
+        };
+        assert_eq!(
+            metadata.texts(),
+            [
+                "2024 · 2h · PG · Drama · Comedy · Crime",
+                "2024 · 2h · PG · Drama · Comedy",
+                "2024 · 2h · PG · Drama"
+            ]
+        );
+    }
 }

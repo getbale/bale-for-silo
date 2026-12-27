@@ -90,13 +90,13 @@ internal static class RustDetailItemsReference
             title.ToUpperInvariant(),
             detail.LogoUrl?.ToString(),
             detail.BackdropUrl?.ToString(),
-            RustLandingItems.MetadataTexts(metadata),
-            RustLandingItems.Ratings(metadata),
+            RustLandingItemsReference.MetadataTexts(metadata),
+            RustLandingItemsReference.Ratings(metadata),
             (episode is not null ? RustLandingItemsReference.EpisodeSynopsis(episode.Title, episode.Overview)
                 : detail.Type == "episode" ? RustLandingItemsReference.EpisodeSynopsis(detail.Subtitle, detail.Overview) : detail.Overview) ?? string.Empty,
             details,
             subtitle?.ToUpperInvariant() ?? string.Empty,
-            RustLandingItems.CreditPart(credit));
+            RustLandingItemsReference.CreditPart(credit));
         return alert.Length == 0 ? hero : hero with { Details = string.Empty, Credit = string.Empty, Alert = alert };
     }
 

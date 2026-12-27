@@ -1,4 +1,4 @@
-//! `{"badge_style": ..., "items": [...], "sections": [...]}`, as `bale_ui_grid_set_items` reads it
+//! `{"badge_style": ..., "items": [...], "sections": [...]}`
 //! (in C#: `RustGridItemsReference.Json`).
 
 use std::borrow::Cow;

@@ -60,7 +60,6 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
         switch (ContentFrame.Content)
         {
             case RustAppPage rust: rust.Enter(); break;
-            case RustLandingPage landing: landing.RestoreFocus(); break;
             default: return false;
         }
         return true;
@@ -243,11 +242,9 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
     internal OverlayMenuPanel? GetCardMenuOverlay(Page page) =>
         ReferenceEquals(ContentFrame.Content, page) ? ContentCardMenu : null;
 
-    internal bool HasLandingPage(Page page) => ReferenceEquals(ContentFrame.Content, page);
-
-
-    internal SkylineModalDialog? GetLandingReader(Page page) =>
-        HasLandingPage(page) ? LandingSynopsisReader : null;
+    /// <summary>The reader over the bar, for the page in the shell's frame.</summary>
+    internal SkylineModalDialog? GetReader(Page page) =>
+        ReferenceEquals(ContentFrame.Content, page) ? SynopsisReader : null;
 
     internal Page? ContentPage => ContentFrame.Content as Page;
 #if DEBUG_SERVER
@@ -311,7 +308,7 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
             FocusHomeTab();
             return true;
         }
-        if (ContentFrame.Content is RustLandingPage { HasFocus: true })
+        if (ContentFrame.Content is RustAppPage { ShowsLanding: true, HasFocus: true })
         {
             if (!_searchSelected && _selected == HomeTab) return false;
             Select(HomeTab);
@@ -348,7 +345,7 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
         UpdateChecked();
         if (tab.Page == "foryou")
         {
-            ShowContent(LandingPages.Type, LandingPages.ForYouParameter);
+            ShowContent(typeof(RustAppPage), RustAppEntry.ForYou(Session.Client!));
         }
         else if (tab.Page == "calendar")
         {
@@ -357,11 +354,11 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
         else if (tab.LibraryTab is { } libraryTab)
         {
             var scope = ScopeFor(libraryTab);
-            ShowContent(LandingPages.Type, new LibraryRecommendedEntry(scope.Id!, scope.Name ?? libraryTab.Title, LibraryMediaScope(libraryTab)));
+            ShowContent(typeof(RustAppPage), RustAppEntry.Recommended(scope.Id!, scope.Name ?? libraryTab.Title, LibraryMediaScope(libraryTab), Session.Client!));
         }
-        else
+        else if (Session.Client is { } client)
         {
-            ShowContent(LandingPages.Type, LandingPages.HomeParameter);
+            ShowContent(typeof(RustAppPage), RustAppEntry.Home(client));
         }
     }
 

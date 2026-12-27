@@ -49,7 +49,7 @@ fn the_hero_gets_what_the_titles_page_says() {
         panic!("one hero");
     };
     assert_eq!(
-        (hero.id.as_str(), hero.logo.as_deref()),
+        (hero.id.as_str(), hero.logo.as_ref().unwrap().as_deref()),
         ("tmdb:movie:2", None)
     );
     assert_eq!(hero.ratings[0].text, "8.0");
@@ -64,7 +64,7 @@ fn a_title_of_the_library_brings_its_logo() {
     let [hero] = &heroes(&mut visit)[..] else {
         panic!("one hero");
     };
-    assert_eq!(hero.logo.as_deref(), Some("art.example/logo.png"));
+    assert_eq!(hero.logo, Some(Some("art.example/logo.png".into())));
     let steps = visit.page.step(page::Event::Drawn {
         event: landing_content::Event::WantPictures(vec!["art.example/logo.png".to_owned()]),
         place: 0,
@@ -82,7 +82,7 @@ fn a_title_without_a_logo_has_its_scores_all_the_same() {
     visit.focus_card(1, 2, 2);
     visit.show_hero();
     let heroes = heroes(&mut visit);
-    assert_eq!((heroes.len(), &heroes[0].logo), (1, &None));
+    assert_eq!((heroes.len(), &heroes[0].logo), (1, &Some(None)));
     assert_eq!(heroes[0].ratings[0].text, "8.0");
 }
 

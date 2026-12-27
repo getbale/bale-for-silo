@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
-using Bale.Core.Browse;
 using Bale.Core.Detail;
+using Bale.Core.Native;
 using Bale.Core.Playback;
 
 namespace Bale.Xbox.Services;
@@ -69,14 +69,14 @@ internal static class Rav1gPrewarm
     }
 
     /// <summary>
-    /// Home rests with <paramref name="rows"/> on screen (RustLandingPage; UI thread). Returns at once; on the thread pool,
-    /// a Home with an AV1 title asks the fork for every pipeline state, since which title will be played isn't known yet,
-    /// beginning with what its first AV1 title needs.
+    /// Home rests (RustAppPage.Rest.cs; UI thread), and <paramref name="title"/> is its first AV1 title. Returns at once; on
+    /// the thread pool, a Home with one asks the fork for every pipeline state, since which title will be played isn't
+    /// known yet, beginning with what that one needs.
     /// </summary>
-    internal static void ForHome(LandingRows rows)
+    internal static void ForHome(Av1Title? title)
     {
         // The server names the codec of each title's best file with its card, so a Home without AV1 ends here.
-        if (Requested || rows.Av1Title() is not { } title) return;
+        if (Requested || title is null) return;
         var display = DisplayHdrOutput.CurrentFacts() ?? default;
         _ = Task.Run(async () =>
         {
