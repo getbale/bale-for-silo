@@ -20,17 +20,6 @@ public static class BufferingQualityModes
     public const string Key = "playback.buffering_quality_mode";
     public const BufferingQualityMode Default = BufferingQualityMode.Always;
 
-    /// <summary>Settings → Playback → Streaming, the row and the picker title (settings_bufferingQuality_title).</summary>
-    public const string Title = "Lower quality when buffering";
-
-    /// <summary>The footer under the row (settings_bufferingQuality_description).</summary>
-    public const string Description =
-        "What Silo does on Auto when playback keeps buffering. Silo always asks before lowering a quality you picked.";
-
-    /// <summary>The picker's order (BufferingQualityMode.entries).</summary>
-    public static IReadOnlyList<BufferingQualityMode> All { get; } =
-        [BufferingQualityMode.Never, BufferingQualityMode.Ask, BufferingQualityMode.Always];
-
     public static string Wire(BufferingQualityMode mode) => mode switch
     {
         BufferingQualityMode.Never => "never",
@@ -46,21 +35,4 @@ public static class BufferingQualityModes
         "always" => BufferingQualityMode.Always,
         _ => null,
     };
-
-    /// <summary>The label each mode is offered under (the manifest's labels).</summary>
-    public static string Label(BufferingQualityMode mode) => mode switch
-    {
-        BufferingQualityMode.Never => "Never",
-        BufferingQualityMode.Ask => "Ask first",
-        _ => "Automatically",
-    };
-
-    /// <summary>
-    /// The picker (TvSettingsScreen.kt PlaybackPicker.BufferingQualityMode; TVSettingsComponents.swift:91-93 after
-    /// useProfileSetting): "Use profile setting" leads, then the modes. It is checked while this device has no value of its
-    /// own, else this device's mode.
-    /// </summary>
-    public static SettingsPickerModel Picker(BufferingQualitySetting setting) => new(Title,
-        [SettingsChoice.UseProfile, .. All.Select(mode => new SettingsChoice(Wire(mode), Label(mode)))],
-        setting.DeviceOverride ? Wire(setting.Value) : SettingsChoice.UseProfileId);
 }

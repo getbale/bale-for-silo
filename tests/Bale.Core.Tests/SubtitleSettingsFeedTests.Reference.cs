@@ -52,7 +52,6 @@ public sealed partial class SubtitleSettingsFeedTests
             Assert.Equal(expected, actual);
             var feed = _client.SubtitleSettings;
             Assert.Equal((_today.Preferences, _today.Appearance), (feed.Preferences, feed.Appearance));
-            Assert.Equal(_today.LanguageSuggestions, feed.LanguageSuggestions);
         }
 
         /// <summary>The members of an appearance go out in another order, which says nothing in JSON.</summary>
@@ -87,69 +86,13 @@ public sealed partial class SubtitleSettingsFeedTests
         }
     }
 
-    [Theory]
-    [InlineData(200, """{"key":"k","value":{"a":1},"scope":"profile","revision":4}""")]
-    [InlineData(200, "null")]
-    [InlineData(204, "")]
-    [InlineData(404, """{"title":"Not found","detail":"unknown setting key"}""")]
-    [InlineData(403, """{"title":"Forbidden"}""")]
-    [InlineData(422, "")]
-    [InlineData(500, """{"title":"Down"}""")]
-    public async Task EveryChangeIsTheSame(int status, string json)
-    {
-        // Before and after revision 14, with an appearance of the profile's and of this device.
-        foreach (var (scope, revision) in new[] { ("profile", 30), ("profile_device", 30), ("profile", 13), ("profile_device", 13) })
-        {
-            using var both = new Both(request => request.Method == "GET" ? (200, $$"""
-                {"items":[{"key":"playback.subtitle_language","value":"ja","scope":"profile","suggested_values":["en"]},{"key":"playback.subtitle_mode","value":"always"},
-                {"key":"playback.show_forced_subtitles","value":false},
-                {"key":"playback.subtitle_appearance","value":{"fontSize":"small","textOpacity":40},"scope":"{{scope}}"}],"revision":{{revision}}}
-                """) : (status, json));
-            await EveryChangeAsync(both);
-            await both.SameAsync(feed => feed.RefreshAsync(), feed => feed.RefreshAsync());
-            await EveryChangeAsync(both);
-        }
-    }
-
-    [Theory]
-    [InlineData(404, """{"title":"Not found","detail":"unknown setting key"}""")]
-    [InlineData(403, "")]
-    [InlineData(500, """{"title":"Down"}""")]
-    [InlineData(200, "<html>")]
-    public async Task AChangeWhoseReadFailsIsTheSame(int status, string json)
-    {
-        using var both = new Both(request => request.Method == "GET" ? (status, json) : (204, ""));
-        await EveryChangeAsync(both);
-    }
-
-    private static async Task EveryChangeAsync(Both both)
-    {
-        foreach (var tag in new[] { "fr", " pt-BR ", "", "  ", "e\u0301/\"" })
-            await both.SameAsync(feed => feed.SetLanguageAsync(tag), feed => feed.SetLanguageAsync(tag));
-        foreach (var mode in SubtitleModes.All)
-            await both.SameAsync(feed => feed.SetModeAsync(mode), feed => feed.SetModeAsync(mode));
-        foreach (var on in new[] { true, false })
-            await both.SameAsync(feed => feed.SetShowForcedAsync(on), feed => feed.SetShowForcedAsync(on));
-
-        var odd = new SubtitleAppearance(SubtitleFontSize.XXLarge, "\u30d2\u30e9\u30ae\u30ce \u89d2\u30b4", "white", 0, "#ABCDEF", SubtitleBackgroundStyle.None, 140, true, "#14532d",
-            SubtitlePosition.LowerThird);
-        foreach (var on in new[] { false, true, true, false })
-        {
-            await both.SameAsync(feed => feed.SetAppearanceAsync(odd), feed => feed.SetAppearanceAsync(odd));
-            await both.SameAsync(feed => feed.SetAppearanceOnlyOnThisDeviceAsync(on), feed => feed.SetAppearanceOnlyOnThisDeviceAsync(on));
-            await both.SameAsync(feed => feed.SetAppearanceAsync(SubtitleAppearance.Default), feed => feed.SetAppearanceAsync(SubtitleAppearance.Default));
-        }
-    }
-
     [Fact]
     public async Task APageOfAProxyChangesNothing()
     {
-        using var server = InOrder("<html>", "<html>", "<html>");
+        using var server = InOrder("<html>");
         using var api = Connect(server);
         var feed = new SubtitleSettingsFeed(api);
         await Assert.ThrowsAnyAsync<JsonException>(() => feed.RefreshAsync());
-        await Assert.ThrowsAnyAsync<JsonException>(() => feed.SetModeAsync(SubtitleMode.Off));
-        await Assert.ThrowsAnyAsync<JsonException>(() => feed.SetAppearanceAsync(SubtitleAppearance.Default with { FontSize = SubtitleFontSize.Small }));
         Assert.Equal((new SubtitlePreferences(), new SubtitleAppearanceSetting(SubtitleAppearance.Default)), (feed.Preferences, feed.Appearance));
     }
 
@@ -160,16 +103,15 @@ public sealed partial class SubtitleSettingsFeedTests
         using var server = LoopbackApiServer.Of(async request =>
         {
             await release.Task;
-            return request.Method == "GET" ? new(200, Effective) : new LoopbackApiAnswer(204, "");
+            return new(200, Effective);
         });
         using var api = Connect(server);
         var feed = new SubtitleSettingsFeed(api);
-        var asked = Task.WhenAll(feed.RefreshAsync(), feed.SetAppearanceAsync(SubtitleAppearance.Default with { FontSize = SubtitleFontSize.Small }));
-        await AllAskedAsync(server, 2);
+        var asked = feed.RefreshAsync();
+        await AllAskedAsync(server, 1);
         api.ForgetSettings();
         release.SetResult();
         await asked;
         Assert.Equal((new SubtitlePreferences(), new SubtitleAppearanceSetting(SubtitleAppearance.Default)), (feed.Preferences, feed.Appearance));
-        Assert.Empty(feed.LanguageSuggestions);
     }
 }

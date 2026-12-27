@@ -77,10 +77,6 @@ internal sealed unsafe partial class RustUi : IDisposable
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_settings_focus(ulong handle, int category, int row);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_signin_choice(ulong handle, nint overlay, byte* json, nuint jsonLength);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_signin_choice_close(ulong handle);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_settings_choice(ulong handle, byte* json, nuint jsonLength);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_settings_choice_close(ulong handle);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_settings_accent(ulong handle, byte* json, nuint jsonLength);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_settings_accent_back(ulong handle);
 
     /// <summary>The Detail page's event (the DLL's Detail event kinds), on the UI thread. Tab: Select on a season tab. Edge: a
     /// new press Left (-1) or Right (1) at that end of the episodes. A request's page has neither.</summary>
@@ -90,8 +86,8 @@ internal sealed unsafe partial class RustUi : IDisposable
     /// buttons: "series", "movie" or "none"; without one, a movie.</summary>
     internal enum DetailState { Content = 0, Loading = 1, Error = 3 }
 
-    /// <summary>The Settings page's event (the DLL's Settings event kinds), on the UI thread.</summary>
-    internal enum SettingsEventKind { Select = 1, CategoryFocus = 2, RowFocus = 3, Chosen = 4, ChoiceFocus = 5, ChoiceClosed = 6, AccentFocus = 7, AccentChosen = 8, AccentCustom = 9, AccentClosed = 10 }
+    /// <summary>What happens in Accounts and Change account (the DLL's Settings event kinds), on the UI thread.</summary>
+    internal enum SettingsEventKind { Select = 1, CategoryFocus = 2, RowFocus = 3 }
     // Select (1) with second = -1: a category with no rows was chosen (Change account's "Add a server").
 
     private enum PageKind { Home, App, Detail, Settings, Profiles, SignIn, Pictures, Player }
@@ -706,7 +702,7 @@ internal sealed unsafe partial class RustUi : IDisposable
 
     internal void FocusAction(int index) => Check("focus action", bale_ui_detail_focus_action(_handle, index));
 
-    /// <summary>Gives Settings <see cref="Bale.Core.Settings.RustSettingsRows"/>' JSON: its categories and lines as they are now.</summary>
+    /// <summary>Gives Accounts or Change account <see cref="Bale.Core.Settings.RustSettingsRows"/>' JSON: its categories and lines as they are now.</summary>
     internal void SetSettings(string json)
     {
         var bytes = Encoding.UTF8.GetBytes(json);
@@ -715,16 +711,6 @@ internal sealed unsafe partial class RustUi : IDisposable
 
     /// <summary>Focus on a category (<paramref name="row"/> -1) or its row, without a slide.</summary>
     internal void FocusSettings(int category, int row) => Check("settings focus", bale_ui_settings_focus(_handle, category, row));
-
-    /// <summary>Opens Settings' choice panel from <see cref="Bale.Core.Settings.RustSettingsRows.ChoiceJson"/>.</summary>
-    internal void OpenChoice(string json)
-    {
-        var bytes = Encoding.UTF8.GetBytes(json);
-        fixed (byte* text = bytes) Check("settings choice", bale_ui_settings_choice(_handle, text, (nuint)bytes.Length));
-    }
-
-    /// <summary>Closes Settings' choice panel with nothing chosen; false when none was open.</summary>
-    internal bool CloseChoice() => bale_ui_settings_choice_close(_handle) == 0;
 
     /// <summary>Opens the shared choice panel over the profile editor, or updates its checks when no overlay is supplied.</summary>
     internal bool SetSignInChoice(string json, Windows.UI.Composition.ContainerVisual? overlay = null)
@@ -746,16 +732,6 @@ internal sealed unsafe partial class RustUi : IDisposable
     }
 
     internal void CloseSignInChoice() => Check("profile choice close", bale_ui_signin_choice_close(_handle));
-
-    /// <summary>Opens Settings' accent chooser from <see cref="Bale.Core.Settings.RustSettingsRows.AccentJson"/>.</summary>
-    internal void OpenAccent(string json)
-    {
-        var bytes = Encoding.UTF8.GetBytes(json);
-        fixed (byte* text = bytes) Check("settings accent", bale_ui_settings_accent(_handle, text, (nuint)bytes.Length));
-    }
-
-    /// <summary>The host's Back on the accent chooser: false when it wasn't open.</summary>
-    internal bool AccentBack() => bale_ui_settings_accent_back(_handle) == 0;
 
     [UnmanagedCallersOnly]
     private static void OnSettingsEvent(int kind, int first, int second, byte* text, nuint length)

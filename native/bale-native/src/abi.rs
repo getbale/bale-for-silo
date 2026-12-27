@@ -29,8 +29,8 @@ use ui::player::{At as PlayerAt, Move as PlayerMove};
 use ui::profiles::{At as ProfilesAt, Move as ProfilesMove};
 use ui::settings::Move as SettingsMove;
 use ui::settings_content::{
-    AccentData, Account as SettingsAccount, Category, ChoiceData, Content, Event as SettingsEvent,
-    Line, Paint, Row as SettingsRow,
+    Account as SettingsAccount, Category, ChoiceData, Content, Event as SettingsEvent, Line,
+    Row as SettingsRow,
 };
 use ui::signin::Move as SignInMove;
 use ui::win::avatars::{
@@ -74,7 +74,6 @@ use windows_numerics::Vector3;
 use crate::Reply;
 use crate::art_json::{parse_gap_art, parse_title_art};
 use crate::detail_json::{self, card_mark, event_text, gap_name, gap_words};
-use crate::look::parse_look;
 #[cfg(feature = "debug-probes")]
 use crate::reply;
 
@@ -1795,7 +1794,7 @@ fn page_stats(open: &Open) -> Option<Value> {
     }))
 }
 
-/// Opens Settings (ui-pages.md B.2 item 8) in `container`, under the host's top bar. `events(kind, first, second,
+/// Opens the page that Accounts and Change account draw on (ui-pages.md B.2 item 8) in `container`, under the host's top bar. `events(kind, first, second,
 /// text, text_length)` is called on the UI thread, never inside a call to the DLL: 1 a row was chosen (category, row),
 /// 2 focus on a category (index, -1, its label), 3 focus on a row (category, row, its name). It shows nothing until
 /// `bale_ui_settings_set` (ABI 12).
@@ -1859,13 +1858,14 @@ fn deliver_settings(handle: u64, events: Events, event: SettingsEvent) {
             row,
             name,
         } => (3, index(category), index(row), name),
-        SettingsEvent::Chosen { index: at } => (4, index(at), -1, String::new()),
-        SettingsEvent::ChoiceFocus { index: at, name } => (5, index(at), -1, name),
-        SettingsEvent::ChoiceClosed => (6, -1, -1, String::new()),
-        SettingsEvent::AccentFocus { name } => (7, -1, -1, name),
-        SettingsEvent::AccentChosen { index: at } => (8, index(at), -1, String::new()),
-        SettingsEvent::AccentCustom { index: at } => (9, index(at), -1, String::new()),
-        SettingsEvent::AccentClosed => (10, -1, -1, String::new()),
+        // The panels open only on the page whose logic is Rust.
+        SettingsEvent::Chosen { .. }
+        | SettingsEvent::ChoiceFocus { .. }
+        | SettingsEvent::ChoiceClosed
+        | SettingsEvent::AccentFocus { .. }
+        | SettingsEvent::AccentChosen { .. }
+        | SettingsEvent::AccentCustom { .. }
+        | SettingsEvent::AccentClosed => return,
     };
     events(kind, first, second, text.as_ptr(), text.len());
 }
@@ -1915,143 +1915,8 @@ pub extern "C" fn bale_ui_settings_focus(handle: u64, category: i32, row: i32) -
     on_settings(handle, "focus", |view| view.focus(category, row))
 }
 
-/// Opens Settings' choice panel (ABI 13) from UTF-8 JSON: `{"title", "hint", "options": [label, ...], "selected": index
-/// | null}`. Focus starts on `selected`; events 4 (chosen, closed), 5 (focus) and 6 (Back closed it) follow.
-///
-/// # Safety
-/// `json` points to `json_length` bytes.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_ui_settings_choice(
-    handle: u64,
-    json: *const u8,
-    json_length: usize,
-) -> i32 {
-    // SAFETY: the caller's promise.
-    let Some(json) = (unsafe { text(json, json_length) }) else {
-        return E_POINTER;
-    };
-    let Some(data) = parse_choice(json) else {
-        return E_INVALIDARG;
-    };
-    on_settings(handle, "choice", |view| view.open_choice(data))
-}
-
-/// Closes Settings' choice panel with nothing chosen (the host's Back); S_FALSE when none was open (ABI 13).
-#[unsafe(no_mangle)]
-pub extern "C" fn bale_ui_settings_choice_close(handle: u64) -> i32 {
-    let mut was = false;
-    let hr = on_settings(handle, "choice close", |view| {
-        was = view.close_choice()?;
-        Ok(())
-    });
-    if hr == OK && !was { S_FALSE } else { hr }
-}
-
-/// Opens Settings' accent chooser (ABI 15) from UTF-8 JSON: `{"title", "swatches": [{"paint": "server" | "wheel" |
-/// ARGB, "name"}], "selected", "custom": {"title", "hint", "colors": [{"argb", "name"}] (by hue, then shade), "selected":
-/// index | null, "focus", "shades"}}`. Events 7 (focus, `text` its name), 8 (a strip swatch chosen), 9 (a custom colour
-/// chosen), 10 (Back closed it) follow.
-///
-/// # Safety
-/// `json` points to `json_length` bytes.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_ui_settings_accent(
-    handle: u64,
-    json: *const u8,
-    json_length: usize,
-) -> i32 {
-    // SAFETY: the caller's promise.
-    let Some(json) = (unsafe { text(json, json_length) }) else {
-        return E_POINTER;
-    };
-    let Some(data) = parse_accent(json) else {
-        return E_INVALIDARG;
-    };
-    on_settings(handle, "accent", |view| view.open_accent(data))
-}
-
-/// The host's Back on the accent chooser: closes the custom panel if open, else the chooser (ABI 15); S_FALSE when
-/// neither was open.
-#[unsafe(no_mangle)]
-pub extern "C" fn bale_ui_settings_accent_back(handle: u64) -> i32 {
-    let mut was = false;
-    let hr = on_settings(handle, "accent back", |view| {
-        was = view.accent_back()?;
-        Ok(())
-    });
-    if hr == OK && !was { S_FALSE } else { hr }
-}
-
-fn parse_accent(json: &str) -> Option<AccentData> {
-    let value: Value = serde_json::from_str(json).ok()?;
-    let text = |v: &Value, key: &str| {
-        v.get(key)
-            .and_then(Value::as_str)
-            .unwrap_or_default()
-            .to_owned()
-    };
-    let argb = |v: &Value| v.as_u64().and_then(|n| u32::try_from(n).ok());
-    let swatches = value
-        .get("swatches")?
-        .as_array()?
-        .iter()
-        .map(|s| {
-            let paint = match s.get("paint")? {
-                Value::String(name) if name == "server" => Paint::Server,
-                Value::String(name) if name == "wheel" => Paint::Wheel,
-                other => Paint::Color(argb(other)?),
-            };
-            Some((paint, text(s, "name")))
-        })
-        .collect::<Option<Vec<_>>>()?;
-    let custom = value.get("custom")?;
-    let colors = custom
-        .get("colors")?
-        .as_array()?
-        .iter()
-        .map(|c| Some((argb(c.get("argb")?)?, text(c, "name"))))
-        .collect::<Option<Vec<_>>>()?;
-    let samples = |list: Option<&Value>| -> Vec<u32> {
-        list.and_then(Value::as_array)
-            .map(|items| {
-                items
-                    .iter()
-                    .map(|i| i.get("sample").and_then(argb).unwrap_or(0))
-                    .collect()
-            })
-            .unwrap_or_default()
-    };
-    let index = |v: Option<&Value>| {
-        v.and_then(Value::as_u64)
-            .and_then(|n| usize::try_from(n).ok())
-    };
-    let wheel = swatches.iter().any(|(paint, _)| *paint == Paint::Wheel);
-    let shades = match custom.get("shades") {
-        Some(value) if wheel => index(Some(value))?,
-        value => index(value).unwrap_or(1).max(1),
-    };
-    if !crate::valid_custom_grid(wheel, colors.len(), shades) {
-        return None;
-    }
-    Some(AccentData {
-        title: text(&value, "title"),
-        selected: index(value.get("selected"))
-            .unwrap_or(0)
-            .min(swatches.len().saturating_sub(1)),
-        swatches,
-        custom_title: text(custom, "title"),
-        custom_hint: text(custom, "hint"),
-        custom_selected: index(custom.get("selected")),
-        custom_focus: index(custom.get("focus"))
-            .unwrap_or(0)
-            .min(colors.len().saturating_sub(1)),
-        shades,
-        custom: colors,
-        samples: samples(value.get("swatches")),
-        custom_samples: samples(custom.get("colors")),
-    })
-}
-
+/// The profile editor's choices: `{"title", "hint", "options": [label, ...], "selected": index | null}`, and `checks`
+/// for a list of which several count.
 fn parse_choice(json: &str) -> Option<ChoiceData> {
     let value: Value = serde_json::from_str(json).ok()?;
     let string = |key: &str| {
@@ -2070,12 +1935,8 @@ fn parse_choice(json: &str) -> Option<ChoiceData> {
             .iter()
             .map(|o| o.as_str().unwrap_or_default().to_owned())
             .collect(),
-        previews: value
-            .get("previews")
-            .and_then(Value::as_array)
-            .map(|looks| looks.iter().filter_map(parse_look).collect())
-            .unwrap_or_default(),
-        sample: string("sample"),
+        previews: Vec::new(),
+        sample: String::new(),
         checks: value.get("checks").and_then(Value::as_array).map(|checks| {
             checks
                 .iter()
@@ -2127,11 +1988,6 @@ fn parse_settings(json: &str) -> Option<Content> {
                                         current: flag(a, "current"),
                                     }),
                                 }),
-                                "result" => Line::Result(string(l, "text")),
-                                "sample" => Line::Sample(
-                                    string(l, "text"),
-                                    l.get("look").and_then(parse_look),
-                                ),
                                 _ => return None,
                             })
                         })
@@ -2204,34 +2060,17 @@ mod settings_tests {
     }
 
     #[test]
-    fn accent_parser_rejects_missing_wheel_cells() {
-        for colors in [
-            "[]",
-            r#"[{"argb":1}]"#,
-            r#"[{"argb":1},{"argb":2},{"argb":3}]"#,
-        ] {
-            let json = format!(
-                r#"{{"swatches":[{{"paint":"wheel"}}],"custom":{{"shades":2,"colors":{colors}}}}}"#
-            );
-            assert!(parse_accent(&json).is_none());
-        }
-        assert!(
-            parse_accent(r#"{"swatches":[{"paint":"server"}],"custom":{"colors":[]}}"#).is_some()
-        );
-    }
-
-    #[test]
     fn settings_json_reads_every_line_and_skips_unknown_ones() {
         let content = parse_settings(
             r#"{"title":"Settings","categories":[{"label":"Playback","lines":[
                 {"kind":"header","text":"Quality"},
                 {"kind":"row","label":"Max","value":"Auto","chevron":true,"description":"d"},
-                {"kind":"result","text":"r"},{"kind":"sample","text":"Sample"},{"kind":"new"}]}]}"#,
+                {"kind":"new"}]}]}"#,
         )
         .unwrap();
         assert_eq!(content.title, "Settings");
         let lines = &content.categories[0].lines;
-        assert_eq!(lines.len(), 4);
+        assert_eq!(lines.len(), 2);
         assert_eq!(
             lines[1],
             Line::Row(SettingsRow {
@@ -2252,37 +2091,6 @@ mod settings_tests {
                 .unwrap()
                 .selected,
             None
-        );
-        let look = r#"{"font":"Arial","size":15.14,"color":4294967295,"outline":4278190080,"fill":null,"position":"lower_third"}"#;
-        let choice = parse_choice(&format!(
-            r#"{{"options":["a"],"sample":"Sample","previews":[{look}]}}"#
-        ))
-        .unwrap();
-        assert_eq!(choice.sample, "Sample");
-        assert_eq!(choice.previews[0].font, "Arial");
-        assert_eq!(choice.previews[0].outline, Some(0xFF00_0000));
-        assert_eq!(choice.previews[0].fill, None);
-        assert_eq!(
-            choice.previews[0].position,
-            ui::settings::Position::LowerThird
-        );
-        let page = parse_settings(&format!(r#"{{"categories":[{{"label":"S","lines":[{{"kind":"sample","text":"Sample","look":{look}}}]}}]}}"#)).unwrap();
-        assert!(matches!(&page.categories[0].lines[0], Line::Sample(_, Some(l)) if l.size > 15.0));
-        let accent = parse_accent(
-            r##"{"title":"Accent colour","swatches":[{"paint":"server","name":"Server"},{"paint":4283383525,"name":"#4F46E5"},{"paint":"wheel","name":"Custom"}],"selected":1,
-                "custom":{"title":"Custom accent","hint":"h","colors":[{"argb":4294407538,"name":"#F87171"},{"argb":1},{"argb":2}],"selected":null,"focus":0,"shades":3}}"##,
-        )
-        .unwrap();
-        assert_eq!(accent.swatches[0].0, Paint::Server);
-        assert_eq!(accent.swatches[1].0, Paint::Color(0xFF4F_46E5));
-        assert_eq!(accent.swatches[2].0, Paint::Wheel);
-        assert_eq!(accent.selected, 1);
-        assert_eq!(accent.custom[0].1, "#F87171");
-        assert_eq!(accent.custom_selected, None);
-        assert_eq!(accent.shades, 3);
-        assert!(
-            parse_accent(r#"{"swatches":[{"paint":"pink","name":""}],"custom":{"colors":[]}}"#)
-                .is_none()
         );
     }
 }

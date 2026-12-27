@@ -16,8 +16,7 @@ public sealed class XamlFontTests
     [Fact]
     public void XboxSourcesKeepSystemFontNamesInTheSubtitleFontMapping()
     {
-        // The subtitle picker and preview use SubtitleAppearanceOptions and SubtitleTextStyle from
-        // Bale.Core. Keep those viewer-selected font names there so this scan can cover all Xbox UI.
+        // The player draws subtitles with SubtitleTextStyle from Bale.Core. Keep those viewer-selected font names there so this scan can cover all Xbox UI.
         var inputs = new[]
         {
             (Root: XboxXamlRoot, Pattern: "*.xaml"),

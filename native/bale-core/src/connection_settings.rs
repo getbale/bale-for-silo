@@ -71,7 +71,7 @@ pub struct ConnectionSettingsViewDto {
 
 /// Settings' rate text: Mbps rounded down, one decimal below 10 Mbps, whole from 10, kbps below 1 Mbps,
 /// no digit grouping. Rounding down keeps lower bounds and budgets from overstating the link.
-pub fn format_rate(kbps: i32) -> String {
+fn format_rate(kbps: i32) -> String {
     if kbps < 1000 {
         return format!("{kbps} kbps");
     }
@@ -91,7 +91,7 @@ fn mode_label(mode: &str) -> &'static str {
 }
 
 /// The network a probe ran on: "Wi-Fi", "Ethernet", "cellular", else "this connection".
-pub fn transport(value: Option<&str>) -> &'static str {
+fn transport(value: Option<&str>) -> &'static str {
     match value {
         Some("wifi") => "Wi-Fi",
         Some("ethernet") => "Ethernet",
@@ -100,13 +100,13 @@ pub fn transport(value: Option<&str>) -> &'static str {
     }
 }
 
-pub fn count(n: i32, one: &str, other: &str) -> String {
+fn count(n: i32, one: &str, other: &str) -> String {
     let template = if n == 1 { one } else { other };
     template.replace("{0}", &n.to_string())
 }
 
 /// "just now" under a minute, then whole minutes, hours and days, rounded down; None for an unknown time.
-pub fn age(measured_at_ticks: Option<i64>, now_ticks: i64) -> Option<String> {
+fn age(measured_at_ticks: Option<i64>, now_ticks: i64) -> Option<String> {
     let measured = measured_at_ticks?;
     let total_minutes = (now_ticks - measured) as f64 / TICKS_PER_MINUTE;
     let minutes = if total_minutes <= 0.0 {
@@ -127,7 +127,7 @@ pub fn age(measured_at_ticks: Option<i64>, now_ticks: i64) -> Option<String> {
 }
 
 /// "Limited to 44 Mbps after buffering on Oct 17", the day in this device's time zone.
-pub fn learned_limit_label(limit: &LearnedLimitInput) -> String {
+fn learned_limit_label(limit: &LearnedLimitInput) -> String {
     let rate = format_rate(limit.kbps);
     match (limit.observed_month, limit.observed_day) {
         (Some(month), Some(day)) if (1..=12).contains(&month) => {
@@ -142,7 +142,7 @@ pub fn learned_limit_label(limit: &LearnedLimitInput) -> String {
 
 /// The latest speed test, else the server's playback sample as a lower bound, else "Not measured yet".
 /// A server time ahead of this clock counts as just now.
-pub fn speed_line(
+fn speed_line(
     probe: Option<&ProbeInput>,
     playback_sample: Option<&PlaybackSampleInput>,
     now_ticks: i64,
@@ -216,7 +216,7 @@ pub fn notice_for_test(
 }
 
 /// The line under the row; None once a 429's wait has passed (the notice then hides).
-pub fn notice_text(
+fn notice_text(
     kind: ConnectionSpeedNoticeKind,
     retry_until_ticks: Option<i64>,
     now_ticks: i64,
@@ -355,5 +355,108 @@ mod tests {
             notice_text(notice.kind, notice.retry_until_ticks, now + 300_000_000),
             None
         );
+    }
+
+    /// What the first version of Settings (ConnectionSettings.cs) got, and what it showed of it.
+    #[derive(Deserialize)]
+    struct Recorded {
+        mode_supported: bool,
+        mode_value: String,
+        connection: Option<ConnectionStateInput>,
+        offered: bool,
+        metered: bool,
+        testing: bool,
+        notice: Option<ConnectionSpeedNoticeDto>,
+        now_ticks: i64,
+        shown: Shown,
+    }
+
+    #[derive(Debug, Deserialize, PartialEq)]
+    struct Shown {
+        mode_shown: bool,
+        mode_value: String,
+        learned_limit: Option<String>,
+        connection_shown: bool,
+        skipped: bool,
+        test_value: String,
+        speed_line: Option<String>,
+        notice: Option<String>,
+        budget: Option<String>,
+    }
+
+    #[test]
+    fn the_connection_shows_as_in_the_first_version() {
+        let cases = include_str!("../tests/fixtures/connection-settings-views.json");
+        let cases: Vec<Recorded> = serde_json::from_str(cases).unwrap();
+        assert_eq!(cases.len(), 120);
+        for (number, case) in cases.into_iter().enumerate() {
+            let view = build(
+                case.mode_supported,
+                &case.mode_value,
+                case.connection.as_ref(),
+                case.offered,
+                case.metered,
+                case.testing,
+                case.notice.as_ref(),
+                case.now_ticks,
+            );
+            let shown = Shown {
+                mode_shown: view.mode_shown,
+                mode_value: view.mode_value,
+                learned_limit: view.learned_limit,
+                connection_shown: view.connection_shown,
+                skipped: view.skipped,
+                test_value: view.test_value,
+                speed_line: view.speed_line,
+                notice: view.notice,
+                budget: view.budget,
+            };
+            assert_eq!(shown, case.shown, "{number}");
+        }
+    }
+
+    #[test]
+    fn a_speed_from_playback_is_a_lower_bound_and_a_test_counts_before_it() {
+        let now = 639_000_000_000_000_000_i64;
+        let hour = 3600 * 10_000_000;
+        let sample = PlaybackSampleInput {
+            kbps: 51_200,
+            measured_at_ticks: Some(now - 2 * hour),
+        };
+        let probe = |kbps, lower_bound, ago, transport: &str| ProbeInput {
+            kbps,
+            lower_bound,
+            measured_at_ticks: Some(now - ago),
+            transport: Some(transport.to_owned()),
+        };
+        let wired = probe(115_900, true, hour * 119 / 60, "ethernet");
+        let other = probe(9_990, false, 20 * 10_000_000, "other");
+        for (probe, sample, line) in [
+            (None, None, "Not measured yet"),
+            (
+                Some(&wired),
+                None,
+                "Faster than 115 Mbps · measured 1 hour ago on Ethernet",
+            ),
+            (
+                None,
+                Some(&sample),
+                "Faster than 51 Mbps · seen during playback 2 hours ago",
+            ),
+            (
+                Some(&other),
+                Some(&sample),
+                "9.9 Mbps · measured just now on this connection",
+            ),
+        ] {
+            assert_eq!(speed_line(probe, sample, now), line);
+        }
+        let limit = LearnedLimitInput {
+            kbps: 850,
+            observed_month: None,
+            observed_day: None,
+        };
+        let label = learned_limit_label(&limit);
+        assert_eq!(label, "Limited to 850 kbps after buffering");
     }
 }

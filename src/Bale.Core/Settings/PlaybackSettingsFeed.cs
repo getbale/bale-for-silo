@@ -57,9 +57,8 @@ public sealed record NextEpisodeSetting(NextEpisodeMode Mode = NextEpisodeMode.A
 /// A language tag; "" for none: the title's original language, or the file's own default on a server from before that.
 /// </param>
 /// <param name="DeviceOverride">True when this device stores its own value (scope profile_device).</param>
-/// <param name="OffersOriginal">The server knows the original language as a choice of its own.</param>
 /// <param name="Known">False until a read succeeded.</param>
-public sealed record AudioLanguageSetting(string Language = "", bool DeviceOverride = false, bool OffersOriginal = false, bool Known = false);
+public sealed record AudioLanguageSetting(string Language = "", bool DeviceOverride = false, bool Known = false);
 
 /// <summary>Small device-local key/value storage for settings memory (local settings on the console).</summary>
 public interface ISettingsMemory
@@ -69,9 +68,8 @@ public interface ISettingsMemory
 }
 
 /// <summary>
-/// The playback settings the player uses: a view of what Rust remembers (viewer_settings.rs), which also reads and changes them.
-/// Writes follow the Android TV app (PlayerSettingsStore.kt): a change on the TV stores a
-/// profile_device override, and "Use profile setting" deletes that override.
+/// The playback settings the player uses: a view of what Rust remembers (viewer_settings.rs), which also reads and changes
+/// them. The Settings page is in Rust; here only the player's Next episode choice is stored, for this device.
 /// </summary>
 public sealed partial class PlaybackSettingsFeed
 {
@@ -120,9 +118,6 @@ public sealed partial class PlaybackSettingsFeed
 
     /// <summary>Last known audio language.</summary>
     public AudioLanguageSetting AudioLanguage => Known.AudioLanguage;
-
-    /// <summary>The spoken languages seen in the library.</summary>
-    public IReadOnlyList<string> AudioLanguageSuggestions => Known.AudioLanguageSuggestions;
 
     /// <summary>
     /// Last known Show Next Up lead: seconds before the end of the file the Up Next card opens (0 = only at the end).
@@ -229,95 +224,9 @@ public sealed partial class PlaybackSettingsFeed
             NextEpisodeMode.Ask => "ask",
             _ => "auto_play",
         };
-        await ChangeAsync("next_episode", json => json.WriteStringValue(name), cancellationToken).ConfigureAwait(false);
-        return NextEpisode;
-    }
-
-    /// <summary>"Use profile setting" for Next episode: drop this device's values, then reread.</summary>
-    public async Task<NextEpisodeSetting> UseProfileNextEpisodeAsync(CancellationToken cancellationToken = default)
-    {
-        await ChangeAsync("next_episode", null, cancellationToken).ConfigureAwait(false);
-        return NextEpisode;
-    }
-
-    /// <summary>Picking a mode on the TV stores a device override (TvSettingsScreen.kt PlaybackPicker.IntroSkipMode).</summary>
-    public async Task<IntroSkipSetting> SetIntroSkipModeAsync(IntroSkipMode mode, CancellationToken cancellationToken = default)
-    {
-        await ChangeAsync("intro_skip_mode", json => json.WriteStringValue(IntroSkipModes.Wire(mode)), cancellationToken).ConfigureAwait(false);
-        return IntroSkip;
-    }
-
-    /// <summary>"Use profile setting" in the Skip Intros picker: drop this device's value, then reread.</summary>
-    public async Task<IntroSkipSetting> UseProfileIntroSkipModeAsync(CancellationToken cancellationToken = default)
-    {
-        await ChangeAsync("intro_skip_mode", null, cancellationToken).ConfigureAwait(false);
-        return IntroSkip;
-    }
-
-    /// <summary>The Skip Credits switch stores a device override (TvSettingsScreen.kt SettingsToggleRow).</summary>
-    public async Task<BooleanSetting> SetAutoSkipCreditsAsync(bool value, CancellationToken cancellationToken = default)
-    {
-        await ChangeAsync("auto_skip_credits", json => json.WriteBooleanValue(value), cancellationToken).ConfigureAwait(false);
-        return AutoSkipCredits;
-    }
-
-    /// <summary>Skip Credits' "Use Profile Setting" row: drop this device's value, then reread.</summary>
-    public async Task<BooleanSetting> UseProfileAutoSkipCreditsAsync(CancellationToken cancellationToken = default)
-    {
-        await ChangeAsync("auto_skip_credits", null, cancellationToken).ConfigureAwait(false);
-        return AutoSkipCredits;
-    }
-
-    /// <summary>Picking a language stores a device override (TVPlaybackSettingsView.swift, SettingsPlayback.kt).</summary>
-    /// <param name="language">A language tag.</param>
-    public async Task<AudioLanguageSetting> SetAudioLanguageAsync(string language, CancellationToken cancellationToken = default)
-    {
-        await ChangeAsync("audio_language", json => json.WriteStringValue(language), cancellationToken).ConfigureAwait(false);
-        return AudioLanguage;
-    }
-
-    /// <summary>"Use profile setting" for the audio language: drop this device's value, then reread.</summary>
-    public async Task<AudioLanguageSetting> UseProfileAudioLanguageAsync(CancellationToken cancellationToken = default)
-    {
-        await ChangeAsync("audio_language", null, cancellationToken).ConfigureAwait(false);
-        return AudioLanguage;
-    }
-
-    /// <summary>
-    /// Picking a lead in Show Next Up stores a device override (TvSettingsScreen.kt PlaybackPicker.NextUpPrompt,
-    /// onNextUpPromptSecondsChanged); the player reads it on its next tick.
-    /// </summary>
-    public async Task<IntegerSetting> SetNextUpPromptSecondsAsync(int seconds, CancellationToken cancellationToken = default)
-    {
-        await ChangeAsync("next_up_prompt_seconds", json => json.WriteNumberValue(seconds), cancellationToken).ConfigureAwait(false);
-        return NextUpPromptSeconds;
-    }
-
-    /// <summary>"Use profile setting" in the Show Next Up picker: drop this device's value, then reread.</summary>
-    public async Task<IntegerSetting> UseProfileNextUpPromptSecondsAsync(CancellationToken cancellationToken = default)
-    {
-        await ChangeAsync("next_up_prompt_seconds", null, cancellationToken).ConfigureAwait(false);
-        return NextUpPromptSeconds;
-    }
-
-    /// <summary>Picking a mode on the TV stores a device override (TvSettingsScreen.kt's picker sheet).</summary>
-    public async Task<BufferingQualitySetting> SetBufferingQualityModeAsync(BufferingQualityMode mode, CancellationToken cancellationToken = default)
-    {
-        await ChangeAsync("buffering_quality_mode", json => json.WriteStringValue(BufferingQualityModes.Wire(mode)), cancellationToken).ConfigureAwait(false);
-        return BufferingQuality;
-    }
-
-    /// <summary>"Use profile setting" in the mode picker: drop this device's value, then reread.</summary>
-    public async Task<BufferingQualitySetting> UseProfileBufferingQualityModeAsync(CancellationToken cancellationToken = default)
-    {
-        await ChangeAsync("buffering_quality_mode", null, cancellationToken).ConfigureAwait(false);
-        return BufferingQuality;
-    }
-
-    private async Task ChangeAsync(string change, Action<Utf8JsonWriter>? value, CancellationToken cancellationToken)
-    {
         var viewer = Native.Settings.Viewer;
-        await Native.ChangeSettingAsync(change, value, cancellationToken).ConfigureAwait(false);
+        await Native.ChangeSettingAsync("next_episode", json => json.WriteStringValue(name), cancellationToken).ConfigureAwait(false);
         RememberBufferingQuality(viewer);
+        return NextEpisode;
     }
 }

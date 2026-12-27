@@ -81,25 +81,14 @@ public sealed partial class PlaybackSettingsFeedTests
     [InlineData(403, """{"title":"Forbidden"}""")]
     [InlineData(422, "")]
     [InlineData(500, """{"title":"Down"}""")]
-    public async Task EveryChangeIsTheSame(int status, string json)
+    public async Task ANextEpisodeChoiceIsTheSame(int status, string json)
     {
         using var both = new Both(request => request.Method == "GET" ? (200, """
             {"items":[{"key":"playback.auto_play_next","value":false,"scope":"profile"},{"key":"playback.next_up_prompt_seconds","value":60,"scope":"profile"},
             {"key":"playback.intro_skip_mode","value":"always","scope":"profile"},{"key":"playback.auto_skip_credits","value":true,"scope":"profile"},
             {"key":"playback.buffering_quality_mode","value":"never","scope":"profile"}],"revision":30}
             """) : (status, json));
-        await EveryChangeAsync(both);
-    }
-
-    [Theory]
-    [InlineData(404, """{"title":"Not found","detail":"unknown setting key"}""")]
-    [InlineData(422, """{"title":"Validation failed","detail":"No setting named x exists in this server's contract"}""")]
-    [InlineData(403, "")]
-    [InlineData(500, """{"title":"Down"}""")]
-    public async Task AChangeWhoseReadFailsIsTheSame(int status, string json)
-    {
-        using var both = new Both(request => request.Method == "GET" ? (status, json) : (204, ""));
-        await EveryChangeAsync(both);
+        foreach (var on in new[] { true, false }) await SetAutoPlayNextAsync(both, on);
     }
 
     /// <summary>Before a read no server offers Off: the choice is this setting alone.</summary>
@@ -109,30 +98,6 @@ public sealed partial class PlaybackSettingsFeedTests
         return feed.NextEpisode;
     }, feed => feed.SetNextEpisodeAsync(on ? NextEpisodeMode.AutoPlay : NextEpisodeMode.Ask));
 
-    private static async Task EveryChangeAsync(Both both)
-    {
-        foreach (var on in new[] { true, false })
-        {
-            await SetAutoPlayNextAsync(both, on);
-            await both.SameAsync(feed => feed.SetAutoSkipCreditsAsync(on), feed => feed.SetAutoSkipCreditsAsync(on));
-        }
-        foreach (var seconds in new[] { 0, 60, 600, -5 })
-            await both.SameAsync(feed => feed.SetNextUpPromptSecondsAsync(seconds), feed => feed.SetNextUpPromptSecondsAsync(seconds));
-        foreach (var mode in IntroSkipModes.All)
-            await both.SameAsync(feed => feed.SetIntroSkipModeAsync(mode), feed => feed.SetIntroSkipModeAsync(mode));
-        foreach (var mode in BufferingQualityModes.All)
-            await both.SameAsync(feed => feed.SetBufferingQualityModeAsync(mode), feed => feed.SetBufferingQualityModeAsync(mode));
-
-        await both.SameAsync(feed => feed.SetAudioLanguageAsync("ja"), feed => feed.SetAudioLanguageAsync("ja"));
-
-        await both.SameAsync(feed => feed.UseProfileNextEpisodeAsync(), feed => feed.UseProfileNextEpisodeAsync());
-        await both.SameAsync(feed => feed.UseProfileAudioLanguageAsync(), feed => feed.UseProfileAudioLanguageAsync());
-        await both.SameAsync(feed => feed.UseProfileAutoSkipCreditsAsync(), feed => feed.UseProfileAutoSkipCreditsAsync());
-        await both.SameAsync(feed => feed.UseProfileNextUpPromptSecondsAsync(), feed => feed.UseProfileNextUpPromptSecondsAsync());
-        await both.SameAsync(feed => feed.UseProfileIntroSkipModeAsync(), feed => feed.UseProfileIntroSkipModeAsync());
-        await both.SameAsync(feed => feed.UseProfileBufferingQualityModeAsync(), feed => feed.UseProfileBufferingQualityModeAsync());
-    }
-
     [Fact]
     public async Task ARejectedLoginIsRenewedTheSame()
     {
@@ -141,7 +106,7 @@ public sealed partial class PlaybackSettingsFeedTests
             : request.Bearer != "new" ? (401, """{"title":"Unauthorized"}""")
             : request.Method == "GET" ? (200, """{"items":[{"key":"playback.auto_play_next","value":false}]}""") : (204, ""));
         await SetAutoPlayNextAsync(both, true);
-        await both.SameAsync(feed => feed.UseProfileNextEpisodeAsync(), feed => feed.UseProfileNextEpisodeAsync());
+        await both.SameAsync(feed => feed.RefreshAsync(), feed => feed.RefreshAsync());
     }
 
     [Fact]
@@ -172,13 +137,12 @@ public sealed partial class PlaybackSettingsFeedTests
         var memory = new FakeSettingsMemory();
         var feed = new PlaybackSettingsFeed(api, () => "server\nprofile") { Memory = memory };
         var read = feed.RefreshAsync();
-        var writes = Task.WhenAll(feed.SetNextEpisodeAsync(NextEpisodeMode.Ask), feed.SetAutoSkipCreditsAsync(true), feed.SetNextUpPromptSecondsAsync(60),
-            feed.SetIntroSkipModeAsync(IntroSkipMode.Never), feed.SetBufferingQualityModeAsync(BufferingQualityMode.Never));
-        await AllAskedAsync(server, 6);
+        var write = feed.SetNextEpisodeAsync(NextEpisodeMode.Ask);
+        await AllAskedAsync(server, 2);
         feed.Reset();
         release.SetResult();
         await read;
-        await writes;
+        await write;
         Assert.Equal((new BooleanSetting(true), new IntegerSetting(30), new IntroSkipSetting(), new BooleanSetting(false), new BufferingQualitySetting()),
             (feed.AutoPlayNext, feed.NextUpPromptSeconds, feed.IntroSkip, feed.AutoSkipCredits, feed.BufferingQuality));
         Assert.Empty(memory.Values);

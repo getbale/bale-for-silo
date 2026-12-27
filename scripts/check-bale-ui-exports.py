@@ -86,10 +86,6 @@ REQUIRED = frozenset("""
     bale_ui_resume
     bale_ui_return_slot
     bale_ui_set_accent
-    bale_ui_settings_accent
-    bale_ui_settings_accent_back
-    bale_ui_settings_choice
-    bale_ui_settings_choice_close
     bale_ui_settings_focus
     bale_ui_settings_open
     bale_ui_settings_set

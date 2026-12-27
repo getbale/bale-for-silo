@@ -32,7 +32,6 @@
   <SolidColorBrush x:Key="SkylineChromeSelectedBorder" Color="#1AFFFFFF" />
   <SolidColorBrush x:Key="SkylineChromeResting" Color="#14FFFFFF" />
   <SolidColorBrush x:Key="SkylineTabResting" Color="#9EEDEDED" />
-  <SolidColorBrush x:Key="SkylineFocusRing" Color="#FFFFFFFF" />
   <!-- Skyline layout tokens (effective pixels). Use the Xbox 48 epx title-safe side margin (owner, 2026-12-01).
        Thickness variants carry each surface’s vertical values and account for trailing grid item gaps. -->
   <x:Double x:Key="SkylineSafeXChrome">48</x:Double>
@@ -50,7 +49,6 @@
   <x:Double x:Key="SkylineDetailEpisodeMetadataSize">8.5</x:Double>
   <x:Double x:Key="SkylineDetailTrailerTitleSize">10.5</x:Double>
   <x:Double x:Key="SkylineDetailTrailerSecondarySize">8.5</x:Double>
-  <x:Double x:Key="SkylineSettingsGroupHeaderSize">9.5</x:Double>
   <x:Double x:Key="SkylineSmallEyebrowSize">7</x:Double>
   <!-- EmptyStateView.swift:27-41: 28 pt title, 22 pt body (14 / 11 epx). -->
   <x:Double x:Key="SkylineGridEmptyTitleSize">14</x:Double>
@@ -70,7 +68,6 @@
        (TVCatalogGrid.swift:42) and the 13 epx focus headroom above each card's art live in the card,
        so a header above a grid sets its gap less that headroom (CardRailMetrics.GridTopInset). -->
   <Thickness x:Key="SkylineMediaGridItemMargin">0,0,20,0</Thickness>
-  <Thickness x:Key="SkylineSettingsLayoutInset">48,40,48,40</Thickness>
   <Thickness x:Key="SkylineDetailSeasonInset">48,4,48,4</Thickness>
   <Thickness x:Key="SkylineDetailNoEpisodesInset">48,8,48,8</Thickness>
   <Thickness x:Key="SkylineDetailEpisodeRailInset">48,6,0,6</Thickness>
@@ -1000,108 +997,6 @@
         </ControlTemplate>
       </Setter.Value>
     </Setter>
-  </Style>
-  <!-- Settings milestone: screens/settings/TvSettingsScreen.kt / TvHomeSectionsEditor.kt.
-       Geometry is dp 1:1; every sp and lineHeight below is multiplied by TvUiFontScale (0.86).
-       The black full-screen surface deliberately has no shell bar, zooming rail rows or accent. -->
-  <SolidColorBrush x:Key="SkylineSettingsRowFill" Color="#12FFFFFF" />
-  <SolidColorBrush x:Key="SkylineSettingsRowBorder" Color="#17FFFFFF" />
-  <SolidColorBrush x:Key="SkylineSettingsMuted" Color="#99FFFFFF" />
-  <Style x:Key="SkylineSettingsLayoutStyle" TargetType="Grid">
-    <Setter Property="Padding" Value="{ThemeResource SkylineSettingsLayoutInset}" />
-  </Style>
-  <Style x:Key="SkylineSettingsRowTextStyle" TargetType="TextBlock">
-    <Setter Property="FontSize" Value="12.9" /><Setter Property="LineHeight" Value="16.34" />
-    <Setter Property="LineStackingStrategy" Value="BlockLineHeight" /><Setter Property="VerticalAlignment" Value="Center" />
-    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
-  </Style>
-  <Style x:Key="SkylineSettingsValueTextStyle" TargetType="TextBlock" BasedOn="{StaticResource SkylineSettingsRowTextStyle}">
-    <Setter Property="Opacity" Value="0.68" /><Setter Property="Margin" Value="12,0,0,0" /><Setter Property="TextAlignment" Value="Right" />
-  </Style>
-  <Style x:Key="SkylineSettingsSmallTextStyle" TargetType="TextBlock">
-    <Setter Property="FontSize" Value="12.04" /><Setter Property="LineHeight" Value="15.48" />
-    <Setter Property="LineStackingStrategy" Value="BlockLineHeight" /><Setter Property="TextWrapping" Value="Wrap" />
-  </Style>
-  <!-- A single ContentPresenter: account and pane rows contain elements, never duplicate them. -->
-  <Style x:Key="SkylineSettingsValueRowStyle" TargetType="Button">
-    <Setter Property="Height" Value="38" /><Setter Property="MaxWidth" Value="540" />
-    <Setter Property="HorizontalAlignment" Value="Stretch" /><Setter Property="HorizontalContentAlignment" Value="Stretch" />
-    <Setter Property="VerticalContentAlignment" Value="Center" /><Setter Property="Padding" Value="12,0" />
-    <Setter Property="Background" Value="{StaticResource SkylineSettingsRowFill}" /><Setter Property="Foreground" Value="{StaticResource SkylineFocusRing}" />
-    <Setter Property="BorderBrush" Value="{StaticResource SkylineSettingsRowBorder}" /><Setter Property="BorderThickness" Value="1" />
-    <Setter Property="CornerRadius" Value="7" /><Setter Property="UseSystemFocusVisuals" Value="False" />
-    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
-      <Border x:Name="Row" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}">
-        <Grid Padding="{TemplateBinding Padding}">
-          <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-          <ContentPresenter x:Name="Content" Content="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Center" />
-          <Viewbox Grid.Column="1" Width="14" Height="14" Margin="12,0,0,0" VerticalAlignment="Center" Opacity="0.55">
-            <Path x:Name="Chevron" Width="24" Height="24" Fill="{TemplateBinding Foreground}" Data="M9.29,6.71 L13.88,11.3 C14.27,11.69 14.27,12.32 13.88,12.71 L9.29,17.3 L10.7,18.71 L17.41,12 L10.7,5.29 Z" />
-          </Viewbox>
-        </Grid>
-        <VisualStateManager.VisualStateGroups>
-          <VisualStateGroup x:Name="CommonStates"><VisualState x:Name="Normal" /><VisualState x:Name="PointerOver" /><VisualState x:Name="Pressed" />
-            <VisualState x:Name="Disabled"><VisualState.Setters><Setter Target="Row.Opacity" Value="0.4" /></VisualState.Setters></VisualState>
-          </VisualStateGroup>
-          <VisualStateGroup x:Name="FocusStates">
-            <VisualState x:Name="Focused"><VisualState.Setters><Setter Target="Row.Background" Value="{StaticResource SkylinePrimary}" /><Setter Target="Row.BorderBrush" Value="Transparent" /><Setter Target="Content.Foreground" Value="Black" /><Setter Target="Chevron.Fill" Value="Black" /></VisualState.Setters></VisualState>
-            <VisualState x:Name="PointerFocused" /><VisualState x:Name="Unfocused" />
-          </VisualStateGroup>
-        </VisualStateManager.VisualStateGroups>
-      </Border>
-    </ControlTemplate></Setter.Value></Setter>
-  </Style>
-  <!-- Controls/SettingsValueRow, every value and action row of Settings and Settings › Accounts: the value row's geometry
-       and platter above, with the label, the value at 68% and the chevron at 55% drawn from the row's own Label and Value
-       (TVSettingsComponents.swift:306-330 TVSettingsPickerRow). An empty Value collapses (TvSettingsScreen.kt
-       SettingsValueRow's value.isNotBlank()), leaving the action row's label and chevron (SettingsActionRow). Implicit, so
-       rows built in code take it without a resource lookup. -->
-  <Style TargetType="controls:SettingsValueRow" BasedOn="{StaticResource SkylineSettingsValueRowStyle}">
-    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="controls:SettingsValueRow">
-      <Border x:Name="Row" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}">
-        <Grid Padding="{TemplateBinding Padding}">
-          <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-          <TextBlock x:Name="LabelText" Text="{TemplateBinding Label}" Foreground="{TemplateBinding Foreground}" Style="{StaticResource SkylineSettingsRowTextStyle}" />
-          <TextBlock x:Name="ValueText" Grid.Column="1" Text="{TemplateBinding Value}" Foreground="{TemplateBinding Foreground}" Style="{StaticResource SkylineSettingsValueTextStyle}" />
-          <Viewbox Grid.Column="2" Width="14" Height="14" Margin="12,0,0,0" VerticalAlignment="Center" Opacity="0.55">
-            <Path x:Name="Chevron" Width="24" Height="24" Fill="{TemplateBinding Foreground}" Data="M9.29,6.71 L13.88,11.3 C14.27,11.69 14.27,12.32 13.88,12.71 L9.29,17.3 L10.7,18.71 L17.41,12 L10.7,5.29 Z" />
-          </Viewbox>
-        </Grid>
-        <VisualStateManager.VisualStateGroups>
-          <VisualStateGroup x:Name="CommonStates"><VisualState x:Name="Normal" /><VisualState x:Name="PointerOver" /><VisualState x:Name="Pressed" />
-            <VisualState x:Name="Disabled"><VisualState.Setters><Setter Target="Row.Opacity" Value="0.4" /></VisualState.Setters></VisualState>
-          </VisualStateGroup>
-          <VisualStateGroup x:Name="FocusStates">
-            <VisualState x:Name="Focused"><VisualState.Setters><Setter Target="Row.Background" Value="{StaticResource SkylinePrimary}" /><Setter Target="Row.BorderBrush" Value="Transparent" /><Setter Target="LabelText.Foreground" Value="Black" /><Setter Target="ValueText.Foreground" Value="Black" /><Setter Target="Chevron.Fill" Value="Black" /></VisualState.Setters></VisualState>
-            <VisualState x:Name="PointerFocused" /><VisualState x:Name="Unfocused" />
-          </VisualStateGroup>
-          <VisualStateGroup x:Name="ValueStates">
-            <VisualState x:Name="WithValue" />
-            <VisualState x:Name="WithoutValue"><VisualState.Setters><Setter Target="ValueText.Visibility" Value="Collapsed" /></VisualState.Setters></VisualState>
-          </VisualStateGroup>
-        </VisualStateManager.VisualStateGroups>
-      </Border>
-    </ControlTemplate></Setter.Value></Setter>
-  </Style>
-  <!-- TVSettingsView.swift:428-432: the pane header, then the pane's rows 8 pt + 18 pt below it. -->
-  <Style x:Key="SkylineSettingsPaneHeaderStyle" TargetType="Grid"><Setter Property="Margin" Value="0,0,0,13" /></Style>
-  <Style x:Key="SkylineSettingsPaneTitleStyle" TargetType="TextBlock">
-    <Setter Property="FontSize" Value="18.06" /><Setter Property="LineHeight" Value="21.5" /><Setter Property="LineStackingStrategy" Value="BlockLineHeight" />
-    <Setter Property="FontWeight" Value="Bold" /><Setter Property="Foreground" Value="{StaticResource SkylineFocusRing}" />
-  </Style>
-  <!-- A tvOS pane is one VStack(spacing: 8) of headers, rows and footers (TVGeneralSettingsView.swift:28,
-       TVPlaybackSettingsView.swift:18, TVSubtitleSettingsView.swift:18, TVSettingsView.swift:504): groups and the rows in a
-       group are 4 epx apart, and each group header adds its own 13 above and 3 below (TVSettingsSectionHeader,
-       TVSettingsComponents.swift:435-442: 19 pt = 9.5 epx SemiBold tracked). -->
-  <Style x:Key="SkylineSettingsGroupsStyle" TargetType="StackPanel"><Setter Property="Spacing" Value="4" /><Setter Property="Padding" Value="0,0,0,40" /><Setter Property="Width" Value="540" /><Setter Property="HorizontalAlignment" Value="Left" /></Style>
-  <Style x:Key="SkylineSettingsGroupStyle" TargetType="StackPanel"><Setter Property="Spacing" Value="4" /></Style>
-  <Style x:Key="SkylineSettingsGroupHeaderStyle" TargetType="TextBlock" BasedOn="{StaticResource SkylineSettingsSmallTextStyle}">
-    <Setter Property="FontSize" Value="{StaticResource SkylineSettingsGroupHeaderSize}" />
-    <Setter Property="FontWeight" Value="SemiBold" /><Setter Property="CharacterSpacing" Value="71" /><Setter Property="Margin" Value="12,13,0,3" />
-    <Setter Property="Foreground" Value="{StaticResource SkylineSecondary}" />
-  </Style>
-  <Style x:Key="SkylineSettingsFooterStyle" TargetType="TextBlock" BasedOn="{StaticResource SkylineSettingsSmallTextStyle}">
-    <Setter Property="Margin" Value="12,2,12,2" /><Setter Property="Foreground" Value="{StaticResource SkylineSettingsMuted}" />
   </Style>
   <Style x:Key="SkylineRequestSecondaryStyle" TargetType="TextBlock">
     <Setter Property="FontSize" Value="12.04" /><Setter Property="LineHeight" Value="15.48" /><Setter Property="LineStackingStrategy" Value="BlockLineHeight" />

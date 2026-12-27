@@ -84,8 +84,6 @@ internal static class DebugLayoutPreview
                     typeof(ListView), RailLayout.ContentInsetProperty, "SkylineBrowseRailStyle");
                 OverrideInset("SkylineBrowseHeaderInset", new Thickness(chrome, 0, content, 0),
                     typeof(StackPanel), FrameworkElement.MarginProperty, "SkylineBrowseHeaderLayoutStyle");
-                OverrideInset("SkylineSettingsLayoutInset", new Thickness(chrome, 40, chrome, 40),
-                    typeof(Grid), Grid.PaddingProperty, "SkylineSettingsLayoutStyle");
                 OverrideInset("SkylineMediaRailHeaderInset", new Thickness(content, 0, content, 0),
                     typeof(StackPanel), FrameworkElement.MarginProperty, "SkylineMediaRailHeaderLayoutStyle");
 
@@ -127,7 +125,6 @@ internal static class DebugLayoutPreview
                 const double episodeMetaLine = 15d;
                 const double trailerTitle = 15d;
                 const double trailerSecondary = 12d;
-                const double settingsHeader = 12.04d;
                 const double smallEyebrow = 12.04d;
                 const double requestEyebrow = 12.04d;
                 const double gridEmptyTitle = 15.48d;
@@ -158,10 +155,6 @@ internal static class DebugLayoutPreview
                     "SkylineDetailTrailerTitleStyle");
                 OverrideDouble("SkylineDetailTrailerSecondarySize", trailerSecondary, typeof(TextBlock), TextBlock.FontSizeProperty,
                     "SkylineDetailTrailerSecondaryStyle");
-
-
-                OverrideDouble("SkylineSettingsGroupHeaderSize", settingsHeader, typeof(TextBlock), TextBlock.FontSizeProperty,
-                    "SkylineSettingsGroupHeaderStyle");
                 OverrideDouble("SkylineSmallEyebrowSize", smallEyebrow, typeof(TextBlock), TextBlock.FontSizeProperty,
                     "SkylineSmallEyebrowStyle", "SkylineLibraryCascadeHeaderStyle");
                 OverrideDouble("SkylineRequestEyebrowSize", requestEyebrow, typeof(TextBlock), TextBlock.FontSizeProperty,

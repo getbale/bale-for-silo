@@ -44,7 +44,7 @@ fn family_excluded(c: char) -> bool {
 
 /// 1–64 UTF-16 units, no control characters, quotes, separators or brackets, no leading space
 /// (.NET's `$` also accepts one final `\n`, which still counts towards the length).
-pub fn valid_family(value: Option<&str>) -> bool {
+fn valid_family(value: Option<&str>) -> bool {
     let Some(value) = value else { return false };
     let length = value.encode_utf16().count();
     if length == 0 || length > 64 {

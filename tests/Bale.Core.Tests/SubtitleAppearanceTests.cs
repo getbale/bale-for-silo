@@ -1,4 +1,3 @@
-using System.Text.Json.Nodes;
 using Bale.Core.Settings;
 using static Bale.Core.Tests.SettingsTestSupport;
 using static Bale.Core.Tests.TitleTestSupport;
@@ -6,16 +5,15 @@ using static Bale.Core.Tests.TitleTestSupport;
 namespace Bale.Core.Tests;
 
 /// <summary>
-/// playback.subtitle_appearance (contract schema subtitle-appearance.json), the Appearance rows' choices
-/// (TvSubtitleAppearanceOptions.kt), the pickers (TvSettingsScreen.kt SubtitlePicker), the text style bale_gpu draws
-/// converted SubRip/WebVTT with, and Use Device Settings (DeviceCaptioningAppearance.kt).
+/// playback.subtitle_appearance (contract schema subtitle-appearance.json), the text style bale_gpu draws converted
+/// SubRip/WebVTT with, and Use Device Settings (DeviceCaptioningAppearance.kt).
 /// </summary>
 public class SubtitleAppearanceTests
 {
     /// <summary>What the feed makes of a stored appearance, given as its JSON.</summary>
-    private static async Task<SubtitleAppearanceSetting> ReadAsync(string stored, string revision = "30")
+    private static async Task<SubtitleAppearanceSetting> ReadAsync(string stored)
     {
-        using var server = InOrder($$"""{"items":[{"key":"playback.subtitle_appearance","value":{{stored}}}],"revision":{{revision}}}""");
+        using var server = InOrder($$"""{"items":[{"key":"playback.subtitle_appearance","value":{{stored}}}],"revision":30}""");
         using var api = Connect(server);
         var feed = new SubtitleSettingsFeed(api);
         await feed.RefreshAsync();
@@ -53,114 +51,9 @@ public class SubtitleAppearanceTests
             BackgroundOpacity: -5, FontFamily: " serif");
         Assert.Equal(new SubtitleAppearance(FontColor: "#ffffff", BackgroundColor: "#000000", TextOutlineColor: "#abcdef", TextOpacity: 1,
             BackgroundOpacity: 0), odd.Sanitized());
-        Assert.True(SubtitleAppearance.ValidFamily("ヒラギノ角ゴ ProN"));
-        Assert.False(SubtitleAppearance.ValidFamily(""));
-        Assert.False(SubtitleAppearance.ValidFamily(new string('a', 65)));
-        Assert.False(SubtitleAppearance.ValidFamily("Comic\"Sans"));
-    }
-
-    [Fact]
-    public async Task TheWireObjectIsCompleteAndDropsTextOpacityForAnOlderServer()
-    {
-        string[] complete = ["backgroundColor", "backgroundOpacity", "backgroundStyle", "fontColor", "fontFamily", "fontSize", "position", "textOpacity",
-            "textOutline", "textOutlineColor"];
-        Assert.Equal(complete, Names(await WrittenAsync(SubtitleAppearance.Default, "14")));
-        Assert.Equal(complete.Except(["textOpacity"]), Names(await WrittenAsync(SubtitleAppearance.Default, "13")));
-        Assert.True((await ReadAsync("{}", "null")).TextOpacitySupported);
-        Assert.True((await ReadAsync("{}", "14")).TextOpacitySupported);
-        Assert.False((await ReadAsync("{}", "13")).TextOpacitySupported);
-        var round = new SubtitleAppearance(SubtitleFontSize.Small, "monospace", "#22c55e", 55, "#7f1d1d", SubtitleBackgroundStyle.None, 20, true,
-            "#14532d", SubtitlePosition.Top);
-        Assert.Equal(round, (await ReadAsync((await WrittenAsync(round, "30")).ToJsonString())).Value);
-
-        static IEnumerable<string> Names(JsonObject written) => written.Select(field => field.Key).Order(StringComparer.Ordinal);
-
-        // The value sent to a server whose settings are of this revision.
-        static async Task<JsonObject> WrittenAsync(SubtitleAppearance appearance, string revision)
-        {
-            using var server = InOrder($$"""{"revision":{{revision}}}""", "{}");
-            using var api = Connect(server);
-            var feed = new SubtitleSettingsFeed(api);
-            await feed.RefreshAsync();
-            await feed.SetAppearanceAsync(appearance);
-            return JsonNode.Parse(server.Requests[1].Body)!["value"]!.AsObject();
-        }
-    }
-
-    [Fact]
-    public void TheRowsOfferTheTvChoicesInOrderWithTheirLabels()
-    {
-        Assert.Equal(["Small", "Medium", "Large", "X-Large", "XX-Large"], SubtitleAppearanceOptions.FontSizes.Select(option => option.Label));
-        Assert.Equal(["Sans-serif", "Serif", "Monospace"], SubtitleAppearanceOptions.FontFamilies.Select(option => option.Label));
-        Assert.Equal(["No background", "Box", "Drop Shadow", "Outline"], SubtitleAppearanceOptions.BackgroundStyles.Select(option => option.Label));
-        Assert.Equal(["Bottom", "Lower Third", "Top"], SubtitleAppearanceOptions.Positions.Select(option => option.Label));
-        Assert.Equal(["#ffffff", "#facc15", "#22c55e", "#06b6d4", "#d946ef", "#ef4444", "#3b82f6", "#9ca3af", "#000000"],
-            SubtitleAppearanceOptions.FontColors.Select(option => option.Value));
-        // Apple outlineColors = backgroundColors: the outline palette is the dark one.
-        Assert.Equal(["Black", "Dark Gray", "Navy", "Dark Red", "Dark Green"], SubtitleAppearanceOptions.OutlineColors.Select(option => option.Label));
-        Assert.Equal(21, SubtitleAppearanceOptions.BackgroundOpacitySteps.Count);
-        Assert.Equal(0, SubtitleAppearanceOptions.BackgroundOpacitySteps[0]);
-        Assert.Equal(5, SubtitleAppearanceOptions.TextOpacitySteps[0]);
-        Assert.Equal(100, SubtitleAppearanceOptions.TextOpacitySteps[^1]);
-        // percentOptions: a value set elsewhere stays a choice.
-        Assert.Equal([0, 5, 7, 10], SubtitleAppearanceOptions.PercentOptions([0, 5, 10], 7));
-        Assert.Equal("Helvetica Neue", SubtitleAppearanceOptions.FontFamilyLabel("Helvetica Neue"));
-        Assert.Equal("#123456", SubtitleAppearanceOptions.FontColorLabel("#123456"));
-        Assert.Equal("Yellow", SubtitleAppearanceOptions.FontColorLabel("#FACC15"));
-        Assert.Equal("75%", SubtitleAppearanceOptions.Percent(75));
-        // TvSettingsSubtitlePreview: pointSize × 0.36 sp, at the TV text scale.
-        Assert.Equal(17.34, SubtitleAppearanceOptions.PreviewFontSize(SubtitleFontSize.Large));
-        Assert.Equal(11.15, SubtitleAppearanceOptions.PreviewFontSize(SubtitleFontSize.Small));
-    }
-
-    [Fact]
-    public void PickersCheckTheStoredValueAndApplyAChoice()
-    {
-        var appearance = SubtitleAppearance.Default with { TextOpacity = 42 };
-        var preferences = new SubtitlePreferences("pt-BR", SubtitleMode.Off, true, true);
-        var language = SubtitleSettingsPickers.Build(SubtitlePicker.Language, preferences, ["ja"], appearance);
-        Assert.Equal("Language", language.Title);
-        Assert.Equal("", language.Options[0].Id);
-        Assert.Equal("None", language.Options[0].Label);
-        Assert.Contains(language.Options, option => option.Id == "pt-BR");
-        Assert.Equal("pt-BR", language.SelectedId);
-        Assert.Equal(language.Options.ToList().FindIndex(option => option.Id == "pt-BR"), language.FocusIndex);
-
-        var behavior = SubtitleSettingsPickers.Build(SubtitlePicker.Behavior, preferences, [], appearance);
-        Assert.Equal(["off", "auto", "always"], behavior.Options.Select(option => option.Id));
-        Assert.Equal(["Off", "Auto", "Always"], behavior.Options.Select(option => option.Label));
-        Assert.Equal("off", behavior.SelectedId);
-
-        var opacity = SubtitleSettingsPickers.Build(SubtitlePicker.TextOpacity, preferences, [], appearance);
-        Assert.Equal("42", opacity.SelectedId);
-        Assert.Contains(opacity.Options, option => option.Id == "42" && option.Label == "42%");
-        Assert.Equal("5", opacity.Options[0].Id);
-
-        // A family another client stored is not a choice here: none is checked and focus starts on the first row.
-        var family = SubtitleSettingsPickers.Build(SubtitlePicker.FontFamily, preferences, [], appearance with { FontFamily = "Avenir" });
-        Assert.Null(family.Options.FirstOrDefault(option => option.Id == family.SelectedId));
-        Assert.Equal(0, family.FocusIndex);
-
-        Assert.Equal(["Font Size", "Font Family", "Font Color", "Text Opacity", "Outline Color", "Background Style", "Background Opacity",
-                "Background Color", "Position"],
-            new[] { SubtitlePicker.FontSize, SubtitlePicker.FontFamily, SubtitlePicker.FontColor, SubtitlePicker.TextOpacity, SubtitlePicker.OutlineColor,
-                SubtitlePicker.BackgroundStyle, SubtitlePicker.BackgroundOpacity, SubtitlePicker.BackgroundColor, SubtitlePicker.Position }
-                .Select(SubtitleSettingsPickers.Title));
-
-        Assert.Equal(SubtitleFontSize.Small, SubtitleSettingsPickers.Apply(SubtitlePicker.FontSize, "small", appearance)!.FontSize);
-        Assert.Equal("serif", SubtitleSettingsPickers.Apply(SubtitlePicker.FontFamily, "serif", appearance)!.FontFamily);
-        Assert.Equal("#facc15", SubtitleSettingsPickers.Apply(SubtitlePicker.FontColor, "#FACC15", appearance)!.FontColor);
-        Assert.Equal(60, SubtitleSettingsPickers.Apply(SubtitlePicker.TextOpacity, "60", appearance)!.TextOpacity);
-        Assert.Equal("#374151", SubtitleSettingsPickers.Apply(SubtitlePicker.OutlineColor, "#374151", appearance)!.TextOutlineColor);
-        Assert.Equal(SubtitleBackgroundStyle.Shadow, SubtitleSettingsPickers.Apply(SubtitlePicker.BackgroundStyle, "shadow", appearance)!.BackgroundStyle);
-        Assert.Equal(0, SubtitleSettingsPickers.Apply(SubtitlePicker.BackgroundOpacity, "0", appearance)!.BackgroundOpacity);
-        Assert.Equal("#1e3a5f", SubtitleSettingsPickers.Apply(SubtitlePicker.BackgroundColor, "#1e3a5f", appearance)!.BackgroundColor);
-        Assert.Equal(SubtitlePosition.LowerThird, SubtitleSettingsPickers.Apply(SubtitlePicker.Position, "lower-third", appearance)!.Position);
-        Assert.Null(SubtitleSettingsPickers.Apply(SubtitlePicker.TextOpacity, "0", appearance));
-        Assert.Null(SubtitleSettingsPickers.Apply(SubtitlePicker.BackgroundOpacity, "101", appearance));
-        Assert.Null(SubtitleSettingsPickers.Apply(SubtitlePicker.FontFamily, "Avenir", appearance));
-        Assert.Null(SubtitleSettingsPickers.Apply(SubtitlePicker.Language, "en", appearance));
-        Assert.Null(SubtitleSettingsPickers.Apply(SubtitlePicker.Behavior, "off", appearance));
+        Assert.Equal("ヒラギノ角ゴ ProN", (odd with { FontFamily = "ヒラギノ角ゴ ProN" }).Sanitized().FontFamily);
+        foreach (var family in new[] { "", new string('a', 65), "Comic\"Sans" })
+            Assert.Equal("sans-serif", (odd with { FontFamily = family }).Sanitized().FontFamily);
     }
 
     [Fact]
@@ -199,7 +92,7 @@ public class SubtitleAppearanceTests
     [Fact]
     public void SizesFamiliesAndPositionsMapToTheScript()
     {
-        Assert.Equal([42u, 51u, 60u, 74u, 92u], SubtitleAppearanceOptions.FontSizes.Select(option => SubtitleTextStyle.FontSizeOf(option.Value)));
+        Assert.Equal([42u, 51u, 60u, 74u, 92u], Enum.GetValues<SubtitleFontSize>().Select(SubtitleTextStyle.FontSizeOf));
         Assert.Equal(["Arial", "Times New Roman", "Courier New", "Helvetica Neue"],
             new[] { "sans-serif", "serif", "monospace", "Helvetica Neue" }.Select(SubtitleTextStyle.FontNameOf));
         var top = SubtitleTextStyle.For(SubtitleAppearance.Default with { Position = SubtitlePosition.Top });

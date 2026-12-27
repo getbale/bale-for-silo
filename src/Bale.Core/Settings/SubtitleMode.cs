@@ -20,11 +20,6 @@ public static class SubtitleModes
 
     public const SubtitleMode Default = SubtitleMode.Auto;
 
-    /// <summary>Settings › Subtitles › Profile: the row and the picker title (settings_control_behavior).</summary>
-    public const string Title = "Behavior";
-
-    public static IReadOnlyList<SubtitleMode> All { get; } = [SubtitleMode.Off, SubtitleMode.Auto, SubtitleMode.Always];
-
     public static string Wire(SubtitleMode mode) => mode switch
     {
         SubtitleMode.Off => "off",
@@ -42,13 +37,5 @@ public static class SubtitleModes
         "auto" => SubtitleMode.Auto,
         "always" => SubtitleMode.Always,
         _ => null,
-    };
-
-    /// <summary>TvSettingsScreen.kt subtitleModeLabel (the manifest's Off and Auto, settings_subtitles_mode_always).</summary>
-    public static string Label(SubtitleMode mode) => mode switch
-    {
-        SubtitleMode.Off => "Off",
-        SubtitleMode.Always => "Always",
-        _ => "Auto",
     };
 }

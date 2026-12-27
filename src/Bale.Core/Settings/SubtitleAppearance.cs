@@ -43,15 +43,6 @@ public sealed record SubtitleAppearance(
     /// <summary>SubtitleAppearance.kt sanitized(): hex colours, background opacity 0–100 and text opacity 1–100.</summary>
     public SubtitleAppearance Sanitized() => BaleCoreSubtitleAppearance.Sanitized(this);
 
-    public static string Wire(SubtitleFontSize size) => size switch
-    {
-        SubtitleFontSize.Small => "small",
-        SubtitleFontSize.Medium => "medium",
-        SubtitleFontSize.XLarge => "xlarge",
-        SubtitleFontSize.XXLarge => "xxlarge",
-        _ => "large",
-    };
-
     public static SubtitleFontSize? FontSizeFromWire(string? value) => value switch
     {
         "small" => SubtitleFontSize.Small,
@@ -62,14 +53,6 @@ public sealed record SubtitleAppearance(
         _ => null,
     };
 
-    public static string Wire(SubtitleBackgroundStyle style) => style switch
-    {
-        SubtitleBackgroundStyle.None => "none",
-        SubtitleBackgroundStyle.Shadow => "shadow",
-        SubtitleBackgroundStyle.Outline => "outline",
-        _ => "box",
-    };
-
     public static SubtitleBackgroundStyle? BackgroundStyleFromWire(string? value) => value switch
     {
         "none" => SubtitleBackgroundStyle.None,
@@ -77,13 +60,6 @@ public sealed record SubtitleAppearance(
         "shadow" => SubtitleBackgroundStyle.Shadow,
         "outline" => SubtitleBackgroundStyle.Outline,
         _ => null,
-    };
-
-    public static string Wire(SubtitlePosition position) => position switch
-    {
-        SubtitlePosition.LowerThird => "lower-third",
-        SubtitlePosition.Top => "top",
-        _ => "bottom",
     };
 
     public static SubtitlePosition? PositionFromWire(string? value) => value switch
@@ -96,9 +72,6 @@ public sealed record SubtitleAppearance(
 
     /// <summary>A schema hexColor (#rrggbb) in lower case, the spelling the TV palettes use; null otherwise.</summary>
     public static string? Hex(string? value) => BaleCoreSubtitleAppearance.Hex(value);
-
-    /// <summary>The schema's fontFamily: 1–64 characters, no control characters, quotes, separators or brackets.</summary>
-    public static bool ValidFamily(string? value) => BaleCoreSubtitleAppearance.ValidFamily(value);
 
     /// <summary>The red, green and blue of a #rrggbb colour (callers pass a sanitized one).</summary>
     public static (byte Red, byte Green, byte Blue) Rgb(string hex) => BaleCoreSubtitleAppearance.Rgb(hex);

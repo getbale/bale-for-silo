@@ -67,8 +67,8 @@ internal sealed partial class BaleCoreApi
 
     /// <summary>Stores a changed setting on the server and in Rust's memory.</summary>
     /// <param name="change">The name in viewer_settings/changes.rs.</param>
-    /// <param name="value">Writes the new value; null: the profile's setting counts again.</param>
-    public Task ChangeSettingAsync(string change, Action<Utf8JsonWriter>? value, CancellationToken cancellationToken)
+    /// <param name="value">Writes the new value.</param>
+    public Task ChangeSettingAsync(string change, Action<Utf8JsonWriter> value, CancellationToken cancellationToken)
     {
         var viewer = Settings.Viewer;
         return RunAsync("settings.change", cancellationToken, json =>
@@ -76,8 +76,7 @@ internal sealed partial class BaleCoreApi
             json.WriteNumber("viewer", viewer);
             json.WriteStartObject("change");
             json.WritePropertyName(change);
-            if (value is null) json.WriteNullValue();
-            else value(json);
+            value(json);
             json.WriteEndObject();
         });
     }

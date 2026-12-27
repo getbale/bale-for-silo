@@ -1,4 +1,3 @@
-using System.Text.Json.Nodes;
 using Bale.Core.Profiles;
 using Bale.Core.Settings;
 using static Bale.Core.Tests.SettingsTestSupport;
@@ -7,8 +6,8 @@ using static Bale.Core.Tests.TitleTestSupport;
 namespace Bale.Core.Tests;
 
 /// <summary>
-/// Settings › Subtitles' reads and writes (TvSettingsScreen.kt TvSubtitleSettingsPane; ProfileSettingsController.kt for
-/// the profile preferences, AndroidPlayerSettingsStore.kt for the appearance) against the settings contract's keys.
+/// The subtitle settings as the player and Auto read them, and Use Device Settings. The changes the Settings page makes are
+/// tested in native/bale-core/src/viewer_settings/tests.rs.
 /// </summary>
 public sealed partial class SubtitleSettingsFeedTests
 {
@@ -31,11 +30,10 @@ public sealed partial class SubtitleSettingsFeedTests
         Assert.Equal(new SubtitleAppearanceSetting(SubtitleAppearance.Default), feed.Appearance);
 
         Assert.Equal(new SubtitlePreferences("pt-BR", SubtitleMode.Always, false, true), await feed.RefreshAsync());
-        Assert.Equal(["en", "ja"], feed.LanguageSuggestions);
         // A sparse stored object merges over the contract default; a property the schema does not know is ignored.
         Assert.Equal(new SubtitleAppearanceSetting(
             SubtitleAppearance.Default with { FontSize = SubtitleFontSize.Small, FontColor = "#facc15", BackgroundStyle = SubtitleBackgroundStyle.Shadow },
-            DeviceOverride: true, Known: true, TextOpacitySupported: true), feed.Appearance);
+            DeviceOverride: true, Known: true), feed.Appearance);
 
         var request = server.Requests.Single();
         Assert.Equal("/silo/api/v2/settings/values/effective", request.Path);
@@ -57,10 +55,9 @@ public sealed partial class SubtitleSettingsFeedTests
         using var api = Connect(server);
         var feed = new SubtitleSettingsFeed(api);
         Assert.Equal(new SubtitlePreferences(Known: true), await feed.RefreshAsync());
-        // Revision 13 predates textOpacity (revision 14); a value that is not an object is the default.
-        Assert.Equal(new SubtitleAppearanceSetting(SubtitleAppearance.Default, false, true, TextOpacitySupported: false), feed.Appearance);
+        // A value that is not an object is the default.
+        Assert.Equal(new SubtitleAppearanceSetting(SubtitleAppearance.Default, false, true), feed.Appearance);
         Assert.Equal(new SubtitlePreferences(Known: true), await feed.RefreshAsync());
-        Assert.True(feed.Appearance.TextOpacitySupported);
     }
 
     [Fact]
@@ -82,115 +79,6 @@ public sealed partial class SubtitleSettingsFeedTests
         api.ForgetSettings();
         Assert.Equal(new SubtitlePreferences(), feed.Preferences);
         Assert.Equal(new SubtitleAppearanceSetting(SubtitleAppearance.Default), feed.Appearance);
-        Assert.Empty(feed.LanguageSuggestions);
-    }
-
-    [Fact]
-    public async Task ProfilePreferencesWriteScopeProfileThenReresolve()
-    {
-        // ProfileSettingsController.kt: each edit writes scope=profile and re-resolves; None clears the profile's row.
-        using var server = InOrder(
-            (200, """{"key":"playback.subtitle_language","value":"fr","scope":"profile","revision":5}"""),
-            (200, """{"items":[{"key":"playback.subtitle_language","value":"fr","scope":"profile"}],"revision":30}"""),
-            (204, ""),
-            (200, """{"items":[],"revision":30}"""),
-            (200, """{"key":"playback.subtitle_mode","value":"off","scope":"profile","revision":6}"""),
-            // A device row outranks the profile's: the screen shows what the server resolves.
-            (200, """{"items":[{"key":"playback.subtitle_mode","value":"always","scope":"profile_device"}],"revision":30}"""),
-            (200, """{"key":"playback.show_forced_subtitles","value":false,"scope":"profile","revision":7}"""),
-            (200, """{"items":[{"key":"playback.show_forced_subtitles","value":false,"scope":"profile"}],"revision":30}"""));
-        using var api = Connect(server);
-        var feed = new SubtitleSettingsFeed(api);
-        Assert.Equal("fr", (await feed.SetLanguageAsync(" fr ")).Language);
-        Assert.Equal("", (await feed.SetLanguageAsync(SettingsLanguages.Unset)).Language);
-        Assert.Equal(SubtitleMode.Always, (await feed.SetModeAsync(SubtitleMode.Off)).Mode);
-        Assert.False((await feed.SetShowForcedAsync(false)).ShowForced);
-
-        Assert.Equal("PUT", server.Requests[0].Method);
-        Assert.Equal("/silo/api/v2/settings/values/playback.subtitle_language", server.Requests[0].Path);
-        Assert.Equal(["scope=profile"], server.Requests[0].Parameters);
-        Assert.Equal("""{"value":"fr"}""", server.Requests[0].Body);
-        Assert.Equal("GET", server.Requests[1].Method);
-        Assert.Equal("DELETE", server.Requests[2].Method);
-        Assert.Equal("/silo/api/v2/settings/values/playback.subtitle_language", server.Requests[2].Path);
-        Assert.Equal(["scope=profile"], server.Requests[2].Parameters);
-        Assert.Equal("""{"value":"off"}""", server.Requests[4].Body);
-        Assert.Equal("/silo/api/v2/settings/values/playback.show_forced_subtitles", server.Requests[6].Path);
-        Assert.Equal("""{"value":false}""", server.Requests[6].Body);
-    }
-
-    [Fact]
-    public async Task AWriteThatLandsKeepsItsValueWhenOnlyTheReresolveFails()
-    {
-        using var server = InOrder(
-            (200, """{"key":"playback.subtitle_mode","value":"off","scope":"profile","revision":6}"""),
-            (500, """{"type":"about:blank","title":"Unavailable","status":500}"""));
-        using var api = Connect(server);
-        var feed = new SubtitleSettingsFeed(api);
-        Assert.Equal(new SubtitlePreferences(Mode: SubtitleMode.Off, Known: true), await feed.SetModeAsync(SubtitleMode.Off));
-    }
-
-    [Fact]
-    public async Task AFailedWriteThrowsAndChangesNothing()
-    {
-        using var server = InOrder((400, """{"type":"about:blank","title":"Bad Request","status":400}"""));
-        using var api = Connect(server);
-        var feed = new SubtitleSettingsFeed(api);
-        await Assert.ThrowsAnyAsync<Exception>(() => feed.SetLanguageAsync("fr"));
-        Assert.Equal(new SubtitlePreferences(), feed.Preferences);
-    }
-
-    [Fact]
-    public async Task AppearanceEditsSaveTheProfilesUnlessOnlyOnThisDeviceIsOn()
-    {
-        using var server = InOrder(
-            (200, """{"items":[{"key":"playback.subtitle_appearance","value":{"fontSize":"large"},"scope":"profile"}],"revision":30}"""),
-            (200, """{"key":"playback.subtitle_appearance","value":{},"scope":"profile","revision":8}"""),
-            (200, """{"key":"playback.subtitle_appearance","value":{},"scope":"profile_device","revision":9}"""),
-            (200, """{"key":"playback.subtitle_appearance","value":{},"scope":"profile_device","revision":10}"""),
-            (204, ""),
-            (200, """{"items":[{"key":"playback.subtitle_appearance","value":{"position":"top"},"scope":"profile"}],"revision":30}"""));
-        using var api = Connect(server);
-        var feed = new SubtitleSettingsFeed(api);
-        await feed.RefreshAsync();
-        var bigger = feed.Appearance.Value with { FontSize = SubtitleFontSize.XXLarge };
-        Assert.Equal(new SubtitleAppearanceSetting(bigger, false, true), await feed.SetAppearanceAsync(bigger));
-        // Only on This Device: on copies the appearance to this device; edits then stay on this device.
-        Assert.Equal(new SubtitleAppearanceSetting(bigger, true, true), await feed.SetAppearanceOnlyOnThisDeviceAsync(true));
-        var top = bigger with { Position = SubtitlePosition.Top };
-        Assert.Equal(new SubtitleAppearanceSetting(top, true, true), await feed.SetAppearanceAsync(top));
-        // Off deletes this device's value and rereads the profile's.
-        Assert.Equal(new SubtitleAppearanceSetting(SubtitleAppearance.Default with { Position = SubtitlePosition.Top }, false, true),
-            await feed.SetAppearanceOnlyOnThisDeviceAsync(false));
-
-        Assert.Equal("PUT", server.Requests[1].Method);
-        Assert.Equal("/silo/api/v2/settings/values/playback.subtitle_appearance", server.Requests[1].Path);
-        Assert.Equal(["scope=profile"], server.Requests[1].Parameters);
-        Assert.True(JsonNode.DeepEquals(JsonNode.Parse("""
-            {"value":{"fontSize":"xxlarge","fontFamily":"sans-serif","fontColor":"#ffffff","backgroundColor":"#000000","backgroundStyle":"box","backgroundOpacity":75,"textOpacity":100,"textOutline":false,"textOutlineColor":"#000000","position":"bottom"}}
-            """), JsonNode.Parse(server.Requests[1].Body)), server.Requests[1].Body);
-        Assert.Contains("scope=profile_device", server.Requests[2].Parameters);
-        Assert.Contains("\"fontSize\":\"xxlarge\"", server.Requests[2].Body);
-        Assert.Contains("scope=profile_device", server.Requests[3].Parameters);
-        Assert.Contains("\"position\":\"top\"", server.Requests[3].Body);
-        Assert.Equal("DELETE", server.Requests[4].Method);
-        Assert.Contains("scope=profile_device", server.Requests[4].Parameters);
-        Assert.Equal("GET", server.Requests[5].Method);
-    }
-
-    [Fact]
-    public async Task AServerBeforeRevision14GetsNoTextOpacity()
-    {
-        using var server = InOrder(
-            (200, """{"items":[{"key":"playback.subtitle_appearance","value":{"textOpacity":40},"scope":"profile"}],"revision":13}"""),
-            (200, """{"key":"playback.subtitle_appearance","value":{},"scope":"profile","revision":8}"""));
-        using var api = Connect(server);
-        var feed = new SubtitleSettingsFeed(api);
-        await feed.RefreshAsync();
-        await feed.SetAppearanceAsync(SubtitleAppearance.Default);
-        // additionalProperties is false: an older server refuses an object that carries it (SubtitleAppearance.kt).
-        Assert.DoesNotContain("textOpacity", server.Requests[1].Body);
-        Assert.False(feed.Appearance.TextOpacitySupported);
     }
 
     [Fact]
@@ -254,16 +142,11 @@ public sealed partial class SubtitleSettingsFeedTests
     }
 
     [Fact]
-    public async Task AChangeInThePaneIsWhatAutoStartsFromAfterwards()
+    public async Task WhatTheServerResolvesIsWhatAutoStartsFrom()
     {
-        // The Settings pane writes the profile's language; the next Detail read returns it, and Auto picks the track.
         using var server = InOrder(
-            (200, """{"key":"playback.subtitle_language","value":"es","scope":"profile","revision":5}"""),
-            (200, """{"items":[{"key":"playback.subtitle_language","value":"es","scope":"profile"},{"key":"playback.subtitle_mode","value":"always","scope":"profile"}],"revision":30}"""),
             (200, """{"items":[{"key":"playback.subtitle_language","value":"es","scope":"profile"},{"key":"playback.subtitle_mode","value":"always","scope":"profile"}],"revision":30}"""));
         using var api = Connect(server);
-        var settings = new SubtitleSettingsFeed(api);
-        await settings.SetLanguageAsync("es");
         var detail = new SubtitleSettingsFeed(api);
         var context = SubtitlePreferences.AutoContextFor(await detail.ReadPreferencesAsync(),
             new Profile { SubtitleLanguage = "en", SubtitleMode = "auto" });

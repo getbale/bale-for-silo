@@ -107,11 +107,11 @@ public class RustPortSubtitleAppearanceDifferentialTests
         var random = new Random(181818);
         var inputs = Words.Concat(Enumerable.Range(0, 3000).Select(_ => RandomText(random))).ToList();
         Assert.Equal(ReferenceSubtitleAppearance.Hex(null), SubtitleAppearance.Hex(null));
-        Assert.Equal(ReferenceSubtitleAppearance.ValidFamily(null), SubtitleAppearance.ValidFamily(null));
         foreach (var input in inputs)
         {
             Assert.Equal(ReferenceSubtitleAppearance.Hex(input), SubtitleAppearance.Hex(input));
-            Assert.Equal(ReferenceSubtitleAppearance.ValidFamily(input), SubtitleAppearance.ValidFamily(input));
+            var family = new SubtitleAppearance(FontFamily: input);
+            Assert.Equal(ReferenceSubtitleAppearance.Sanitized(family), family.Sanitized());
             Assert.Equal(ReferenceSubtitleAppearance.Rgb(input), SubtitleAppearance.Rgb(input));
         }
         for (var i = 0; i < 500; i++)

@@ -50,28 +50,6 @@ public sealed class SdrBrightnessTests
     }
 
     [Theory]
-    [InlineData(100, "Default (100 nits)")]
-    [InlineData(80, "80 nits")]
-    [InlineData(120, "120 nits")]
-    [InlineData(150, "150 nits")]
-    [InlineData(200, "200 nits")]
-    [InlineData(250, "250 nits")]
-    [InlineData(300, "300 nits")]
-    public void LabelsNameDefaultAndEachLevelInAnyCulture(int nits, string label)
-    {
-        var previous = CultureInfo.CurrentCulture;
-        try
-        {
-            foreach (var culture in new[] { "en-US", "fr-FR", "de-DE" })
-            {
-                CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(culture);
-                Assert.Equal(label, SdrBrightness.Label(nits));
-            }
-        }
-        finally { CultureInfo.CurrentCulture = previous; }
-    }
-
-    [Theory]
     [InlineData(null, 100)]
     [InlineData(100, 100)]
     [InlineData(80, 80)]
@@ -230,19 +208,8 @@ public sealed class SdrBrightnessTests
     }
 
     [Fact]
-    public void PickerIsTheSharedSheetWithOneOptionPerChoiceInOrder()
+    public void AChosenIdIsStoredAsItsChoice()
     {
-        // Default first, then dimmer to brighter, each labelled as the row's value is; an option's id is its nits.
-        var picker = SdrBrightness.Picker(null);
-        Assert.Equal("SDR Brightness", picker.Title);
-        Assert.Equal(SdrBrightness.Choices.Select(nits => nits.ToString(CultureInfo.InvariantCulture)), picker.Options.Select(option => option.Id));
-        Assert.Equal(SdrBrightness.Choices.Select(SdrBrightness.Label), picker.Options.Select(option => option.Label));
-        Assert.All(picker.Options, option => Assert.Null(option.Detail));
-        // This Xbox's stored white is checked and takes focus; nothing stored, or a value that is no choice, checks Default.
-        Assert.Equal(("100", 0), (picker.SelectedId, picker.FocusIndex));
-        var brighter = SdrBrightness.Picker(150);
-        Assert.Equal(("150", 3), (brighter.SelectedId, brighter.FocusIndex));
-        Assert.Equal("100", SdrBrightness.Picker(999).SelectedId);
         // A chosen id is stored as its choice; anything else reads as Default.
         Assert.Equal(250, SdrBrightness.FromId("250"));
         Assert.Equal(80, SdrBrightness.FromId(SdrBrightness.Id(80)));

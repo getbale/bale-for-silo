@@ -96,8 +96,8 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
     use crate::models::{Checked, DisplayMode, HdrCapabilities, PlaybackPlan};
     use crate::{
         buffering, card_overlay, connection_settings, display, dolby_vision7, evidence,
-        film_reader, hardware, language, reanchor, route, saved_servers, software_decode,
-        subtitles, tone_map, track_preferences,
+        film_reader, hardware, reanchor, route, saved_servers, software_decode, subtitles,
+        tone_map, track_preferences,
     };
     use serde::Deserialize;
 
@@ -214,9 +214,6 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
         }),
         "evidence.video_decode" => with_json(name, input, |a: VideoDecodeArgs| {
             evidence::video_decode(a.hardware.as_ref(), a.rav1g)
-        }),
-        "language.subtitle_language_key" => with_json(name, input, |v: Option<String>| {
-            language::subtitle_language_key(v.as_deref())
         }),
         "subtitles.resolve_embedded" => {
             with_json(name, input, |a: Plan| subtitles::resolve_embedded(&a.plan))
@@ -340,6 +337,7 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
         // Debug only (bale-debug.sh language-names): what a label and a badge say for each tag, to compare with .NET.
         #[cfg(feature = "debug-probes")]
         "language.names" => with_json(name, input, |tags: Vec<String>| {
+            use crate::language;
             let names = |tag: &String| [language::display_name(Some(tag)), language::tag_name(tag)];
             tags.iter().map(names).collect::<Vec<_>>()
         }),
@@ -481,42 +479,6 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
                 a.now_ticks,
             )
         }),
-        "connection_settings.notice_text" => with_json(name, input, |a: NoticeTextArg| {
-            connection_settings::notice_text(a.kind, a.retry_until_ticks, a.now_ticks)
-        }),
-        "connection_settings.build" => with_json(name, input, |a: ConnectionSettingsBuildArg| {
-            connection_settings::build(
-                a.mode_supported,
-                &a.mode_value,
-                a.connection.as_ref(),
-                a.offered,
-                a.metered,
-                a.testing,
-                a.notice.as_ref(),
-                a.now_ticks,
-            )
-        }),
-        "connection_settings.speed_line" => with_json(name, input, |a: SpeedLineArg| {
-            connection_settings::speed_line(
-                a.probe.as_ref(),
-                a.playback_sample.as_ref(),
-                a.now_ticks,
-            )
-        }),
-        "connection_settings.learned_limit_label" => {
-            with_json(name, input, |a: connection_settings::LearnedLimitInput| {
-                connection_settings::learned_limit_label(&a)
-            })
-        }
-        "connection_settings.age" => with_json(name, input, |a: AgeArg| {
-            connection_settings::age(a.measured_at_ticks, a.now_ticks)
-        }),
-        "connection_settings.transport" => with_json(name, input, |a: OptStringArg| {
-            connection_settings::transport(a.input.as_deref())
-        }),
-        "connection_settings.count" => with_json(name, input, |a: CountArg| {
-            connection_settings::count(a.count, &a.one, &a.other)
-        }),
         "card_overlay.from_responses" => {
             with_json(name, input, |arg: card_overlay::FromResponsesArgs| {
                 card_overlay::from_responses(&arg)
@@ -535,9 +497,6 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
         }
         "subtitle_appearance.hex" => with_json(name, input, |a: OptStringArg| {
             crate::subtitle_appearance::hex(a.input.as_deref())
-        }),
-        "subtitle_appearance.valid_family" => with_json(name, input, |a: OptStringArg| {
-            crate::subtitle_appearance::valid_family(a.input.as_deref())
         }),
         "subtitle_appearance.rgb" => with_json(name, input, |a: StringInputArg| {
             crate::subtitle_appearance::rgb(&a.input)
@@ -819,45 +778,6 @@ struct NoticeForTestArg {
     has_result: bool,
     report_accepted: bool,
     now_ticks: i64,
-}
-
-#[derive(serde::Deserialize)]
-struct NoticeTextArg {
-    kind: crate::connection_settings::ConnectionSpeedNoticeKind,
-    retry_until_ticks: Option<i64>,
-    now_ticks: i64,
-}
-
-#[derive(serde::Deserialize)]
-struct ConnectionSettingsBuildArg {
-    mode_supported: bool,
-    mode_value: String,
-    connection: Option<crate::connection_settings::ConnectionStateInput>,
-    offered: bool,
-    metered: bool,
-    testing: bool,
-    notice: Option<crate::connection_settings::ConnectionSpeedNoticeDto>,
-    now_ticks: i64,
-}
-
-#[derive(serde::Deserialize)]
-struct SpeedLineArg {
-    probe: Option<crate::connection_settings::ProbeInput>,
-    playback_sample: Option<crate::connection_settings::PlaybackSampleInput>,
-    now_ticks: i64,
-}
-
-#[derive(serde::Deserialize)]
-struct AgeArg {
-    measured_at_ticks: Option<i64>,
-    now_ticks: i64,
-}
-
-#[derive(serde::Deserialize)]
-struct CountArg {
-    count: i32,
-    one: String,
-    other: String,
 }
 
 fn with_json<I: DeserializeOwned, O: Serialize>(

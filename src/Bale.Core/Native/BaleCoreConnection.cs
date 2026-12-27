@@ -316,84 +316,6 @@ internal static class BaleCoreConnection
             dto.RetryUntilTicks is { } ticks ? new DateTimeOffset(ticks, TimeSpan.Zero) : null);
     }
 
-    public static string? NoticeText(ConnectionSpeedNoticeKind kind, DateTimeOffset? retryUntil, DateTimeOffset now) =>
-        BaleCoreNative.Call("connection_settings.notice_text", writer =>
-        {
-            writer.WriteString("kind", NoticeKindWire(kind));
-            if (retryUntil is { } until) writer.WriteNumber("retry_until_ticks", until.UtcTicks);
-            else writer.WriteNull("retry_until_ticks");
-            writer.WriteNumber("now_ticks", now.UtcTicks);
-        }, BaleCoreJson.Default.String);
-
-    public static ConnectionSettingsView BuildConnectionSettings(BufferingQualitySetting mode, ConnectionStateV2? connection,
-        bool offered, bool metered, bool testing, ConnectionSpeedNotice? notice, DateTimeOffset now, TimeZoneInfo zone)
-    {
-        var dto = BaleCoreNative.Call("connection_settings.build", writer =>
-        {
-            writer.WriteBoolean("mode_supported", mode.Supported);
-            writer.WriteString("mode_value", BufferingQualityModes.Wire(mode.Value));
-            writer.WritePropertyName("connection");
-            if (connection is null) writer.WriteNullValue();
-            else WriteConnectionState(writer, connection, zone);
-            writer.WriteBoolean("offered", offered);
-            writer.WriteBoolean("metered", metered);
-            writer.WriteBoolean("testing", testing);
-            writer.WritePropertyName("notice");
-            if (notice is null) writer.WriteNullValue();
-            else
-            {
-                writer.WriteStartObject();
-                writer.WriteString("kind", NoticeKindWire(notice.Kind));
-                if (notice.RetryUntil is { } until) writer.WriteNumber("retry_until_ticks", until.UtcTicks);
-                else writer.WriteNull("retry_until_ticks");
-                writer.WriteEndObject();
-            }
-            writer.WriteNumber("now_ticks", now.UtcTicks);
-        }, BaleCoreJson.Default.ConnectionSettingsViewDto);
-        return new ConnectionSettingsView(dto.ModeShown, dto.ModeValue, dto.LearnedLimit, dto.ConnectionShown,
-            dto.Skipped, dto.TestValue, dto.SpeedLine, dto.Notice, dto.Budget);
-    }
-
-    public static string SpeedLine(ConnectionStateV2? connection, DateTimeOffset now) =>
-        BaleCoreNative.Call("connection_settings.speed_line", writer =>
-        {
-            writer.WritePropertyName("probe");
-            if (connection?.Probe is { } probe) WriteProbe(writer, probe);
-            else writer.WriteNullValue();
-            writer.WritePropertyName("playback_sample");
-            if (connection?.PlaybackSample is { } sample) WriteSample(writer, sample);
-            else writer.WriteNullValue();
-            writer.WriteNumber("now_ticks", now.UtcTicks);
-        }, BaleCoreJson.Default.String);
-
-    public static string LearnedLimitLabel(ConnectionLearnedLimitV2 limit, TimeZoneInfo zone) =>
-        BaleCoreNative.Call("connection_settings.learned_limit_label", writer =>
-        {
-            WriteLearnedLimitFields(writer, limit, zone);
-        }, BaleCoreJson.Default.String);
-
-    public static string? Age(DateTimeOffset measuredAt, DateTimeOffset now) =>
-        BaleCoreNative.Call("connection_settings.age", writer =>
-        {
-            if (measuredAt == default) writer.WriteNull("measured_at_ticks");
-            else writer.WriteNumber("measured_at_ticks", measuredAt.UtcTicks);
-            writer.WriteNumber("now_ticks", now.UtcTicks);
-        }, BaleCoreJson.Default.String);
-
-    public static string Transport(string? transport) =>
-        BaleCoreNative.Call("connection_settings.transport", writer =>
-        {
-            writer.Text("input", transport);
-        }, BaleCoreJson.Default.String);
-
-    public static string Count(int count, string one, string other) =>
-        BaleCoreNative.Call("connection_settings.count", writer =>
-        {
-            writer.WriteNumber("count", count);
-            writer.WriteString("one", one);
-            writer.WriteString("other", other);
-        }, BaleCoreJson.Default.String);
-
     // --- Serialization helpers ---
 
     internal static void WriteConnectionState(Utf8JsonWriter writer, ConnectionStateV2 connection, TimeZoneInfo zone)
@@ -594,7 +516,3 @@ internal sealed record RemoveResultDto(SavedServerStateDto State, SavedAccountDt
 internal sealed record RemoveAccountlessResultDto(SavedServerStateDto State, int RemovedCount);
 
 internal sealed record ConnectionSpeedNoticeDto(string Kind, long? RetryUntilTicks);
-
-internal sealed record ConnectionSettingsViewDto(
-    bool ModeShown, string ModeValue, string? LearnedLimit, bool ConnectionShown, bool Skipped,
-    string TestValue, string? SpeedLine, string? Notice, string? Budget);

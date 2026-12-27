@@ -12,8 +12,7 @@ internal sealed record KnownSettings(ulong Viewer, KnownPlaybackSettings Playbac
 
 /// <param name="WasRead">The server has said which settings it knows.</param>
 internal sealed record KnownPlaybackSettings(BooleanSetting AutoPlayNext, BooleanSetting NextUpEnabled, IntegerSetting NextUpPromptSeconds,
-    IntroSkipSetting IntroSkip, BooleanSetting AutoSkipCredits, AudioLanguageSetting AudioLanguage, IReadOnlyList<string> AudioLanguageSuggestions,
-    BufferingQualitySetting BufferingQuality, bool WasRead)
+    IntroSkipSetting IntroSkip, BooleanSetting AutoSkipCredits, AudioLanguageSetting AudioLanguage, BufferingQualitySetting BufferingQuality, bool WasRead)
 {
     public static KnownPlaybackSettings From(PlaybackSettingsAnswer answer)
     {
@@ -22,8 +21,7 @@ internal sealed record KnownPlaybackSettings(BooleanSetting AutoPlayNext, Boolea
             new(answer.NextUpPromptSeconds.Value, answer.NextUpPromptSeconds.DeviceOverride, answer.NextUpPromptSeconds.Known),
             new(IntroSkipModes.FromWire(intro.Value) ?? IntroSkipModes.Default, intro.DeviceOverride, intro.Known),
             Boolean(answer.AutoSkipCredits),
-            new(language.Value, language.DeviceOverride, answer.OffersOriginalLanguage, language.Known),
-            answer.AudioLanguageSuggestions,
+            new(language.Value, language.DeviceOverride, language.Known),
             new(BufferingQualityModes.FromWire(buffering.Value) ?? BufferingQualityModes.Default, buffering.DeviceOverride, buffering.Known),
             answer.WasRead);
     }
@@ -31,14 +29,12 @@ internal sealed record KnownPlaybackSettings(BooleanSetting AutoPlayNext, Boolea
     private static BooleanSetting Boolean(SettingAnswer<bool> setting) => new(setting.Value, setting.DeviceOverride, setting.Known);
 }
 
-internal sealed record KnownSubtitleSettings(SubtitlePreferences Preferences, IReadOnlyList<string> LanguageSuggestions, SubtitleAppearanceSetting Appearance)
+internal sealed record KnownSubtitleSettings(SubtitlePreferences Preferences, SubtitleAppearanceSetting Appearance)
 {
     public static KnownSubtitleSettings From(SubtitleSettingsAnswer answer) => new(
         new(answer.Language.Value, SubtitleModes.FromWire(answer.Mode.Value) ?? SubtitleModes.Default, answer.ShowForced.Value,
             answer.Language.Known || answer.Mode.Known || answer.ShowForced.Known),
-        answer.Suggestions,
-        new(BaleCoreSubtitleAppearance.FromAnswer(answer.Appearance.Value), answer.Appearance.DeviceOverride, answer.Appearance.Known,
-            answer.TextOpacitySupported));
+        new(BaleCoreSubtitleAppearance.FromAnswer(answer.Appearance.Value), answer.Appearance.DeviceOverride, answer.Appearance.Known));
 }
 
 /// <summary>What <c>bale_core_settings_known</c> answers.</summary>
@@ -49,7 +45,7 @@ internal sealed record KnownSettingsAnswer(ulong Viewer, PlaybackSettingsAnswer 
 /// <param name="Known">False while <paramref name="Value"/> is only the default.</param>
 internal sealed record SettingAnswer<T>(T Value, bool DeviceOverride, bool Known);
 
-/// <summary>settings_calls/playback.rs.</summary>
+/// <summary>settings_calls/playback.rs. The languages to choose from are for the Settings page, which is in Rust.</summary>
 /// <param name="AudioLanguage">Empty for the title's original language.</param>
 /// <param name="BufferingQualityMode">Never known on a server without the setting, like <paramref name="NextUpEnabled"/>.</param>
 /// <param name="WasRead">The server has said which settings it knows.</param>

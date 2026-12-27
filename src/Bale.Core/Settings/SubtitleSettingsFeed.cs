@@ -37,21 +37,16 @@ public sealed record SubtitlePreferences(string Language = "", SubtitleMode Mode
 /// <param name="Value">The stored appearance merged over the contract default; the default before a read.</param>
 /// <param name="DeviceOverride">This device keeps its own (scope profile_device): Only on This Device is on.</param>
 /// <param name="Known">False until a read succeeded.</param>
-/// <param name="TextOpacitySupported">The server's contract knows textOpacity (revision 14), so the row shows.</param>
-public sealed record SubtitleAppearanceSetting(SubtitleAppearance Value, bool DeviceOverride = false, bool Known = false,
-    bool TextOpacitySupported = true);
+public sealed record SubtitleAppearanceSetting(SubtitleAppearance Value, bool DeviceOverride = false, bool Known = false);
 
 /// <summary>
-/// Settings › Subtitles' values: a view of what Rust remembers (viewer_settings.rs), which also reads and changes them.
-/// Language, Behavior and Show Forced Subtitles are profile preferences: a change writes scope=profile and re-resolves,
-/// keeping the optimistic value if only that read fails (ProfileSettingsController.kt). The appearance writes the
-/// profile's value unless Only on This Device is on, which keeps this device's own (AndroidPlayerSettingsStore.kt
-/// setSubtitleDeviceOverrideEnabled). Use Device Settings is a device-local switch per server and profile
-/// (setSubtitleMatchesDevice, a local write).
+/// The subtitle settings the player and Auto use: a view of what Rust remembers (viewer_settings.rs), which reads them and
+/// changes them for the Settings page. Use Device Settings is a device-local switch per server and profile
+/// (AndroidPlayerSettingsStore.kt setSubtitleMatchesDevice, a local write).
 /// </summary>
 public sealed class SubtitleSettingsFeed
 {
-    public const string LanguageKey = SettingsLanguages.SubtitleLanguageKey;
+    public const string LanguageKey = "playback.subtitle_language";
     public const string ModeKey = SubtitleModes.Key;
     public const string ShowForcedKey = "playback.show_forced_subtitles";
     public const string AppearanceKey = SubtitleAppearance.Key;
@@ -71,9 +66,6 @@ public sealed class SubtitleSettingsFeed
     public ISettingsMemory? Memory { get; set; } = PlaybackSettingsFeed.DefaultMemory;
 
     public SubtitlePreferences Preferences => _native.Settings.Subtitles.Preferences;
-
-    /// <summary>The server's suggested_values for the Language picker (languages seen in the library).</summary>
-    public IReadOnlyList<string> LanguageSuggestions => _native.Settings.Subtitles.LanguageSuggestions;
 
     public SubtitleAppearanceSetting Appearance => _native.Settings.Subtitles.Appearance;
 
@@ -118,49 +110,6 @@ public sealed class SubtitleSettingsFeed
     {
         try { return await RefreshAsync(cancellationToken).ConfigureAwait(false); }
         catch (Exception) when (!cancellationToken.IsCancellationRequested) { return null; }
-    }
-
-    /// <summary>
-    /// Language: a tag writes the profile's value; "" (None) clears it, the contract's spelling of no preference
-    /// (ProfileSettingsController.kt writeLanguage: the server's language_tag validator refuses "").
-    /// </summary>
-    public async Task<SubtitlePreferences> SetLanguageAsync(string tag, CancellationToken cancellationToken = default)
-    {
-        await _native.ChangeSettingAsync("subtitle_language", json => json.WriteStringValue(tag), cancellationToken).ConfigureAwait(false);
-        return Preferences;
-    }
-
-    public async Task<SubtitlePreferences> SetModeAsync(SubtitleMode mode, CancellationToken cancellationToken = default)
-    {
-        await _native.ChangeSettingAsync("subtitle_mode", json => json.WriteStringValue(SubtitleModes.Wire(mode)), cancellationToken).ConfigureAwait(false);
-        return Preferences;
-    }
-
-    public async Task<SubtitlePreferences> SetShowForcedAsync(bool on, CancellationToken cancellationToken = default)
-    {
-        await _native.ChangeSettingAsync("show_forced_subtitles", json => json.WriteBooleanValue(on), cancellationToken).ConfigureAwait(false);
-        return Preferences;
-    }
-
-    /// <summary>
-    /// An appearance edit (or Reset Appearance, with the contract default) saves the whole object to the profile, or to
-    /// this device while Only on This Device is on (AndroidPlayerSettingsStore.kt updateSubtitleAppearance: "An edit no
-    /// longer turns on the device override"). The resolution order (device, profile, default) makes it the effective value.
-    /// </summary>
-    public async Task<SubtitleAppearanceSetting> SetAppearanceAsync(SubtitleAppearance next, CancellationToken cancellationToken = default)
-    {
-        await _native.ChangeSettingAsync("subtitle_appearance", json => BaleCoreSubtitleAppearance.Write(json, next), cancellationToken).ConfigureAwait(false);
-        return Appearance;
-    }
-
-    /// <summary>
-    /// Only on This Device: on copies the appearance shown to this device's own value; off deletes it, so the profile's
-    /// applies again, and rereads (setSubtitleDeviceOverrideEnabled).
-    /// </summary>
-    public async Task<SubtitleAppearanceSetting> SetAppearanceOnlyOnThisDeviceAsync(bool on, CancellationToken cancellationToken = default)
-    {
-        await _native.ChangeSettingAsync("appearance_of_this_device", json => json.WriteBooleanValue(on), cancellationToken).ConfigureAwait(false);
-        return Appearance;
     }
 
     /// <summary>A local-settings key for this server and profile: a hash, so no address or id is stored in clear.</summary>

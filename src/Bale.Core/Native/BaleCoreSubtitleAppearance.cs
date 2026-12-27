@@ -12,9 +12,6 @@ internal static class BaleCoreSubtitleAppearance
     public static string? Hex(string? value) =>
         BaleCoreNative.Call("subtitle_appearance.hex", writer => writer.Text("input", value), BaleCoreJson.Default.String);
 
-    public static bool ValidFamily(string? value) =>
-        BaleCoreNative.Call("subtitle_appearance.valid_family", writer => writer.Text("input", value), BaleCoreJson.Default.Boolean);
-
     public static (byte Red, byte Green, byte Blue) Rgb(string hex)
     {
         var channels = BaleCoreNative.Call("subtitle_appearance.rgb", writer => writer.WriteString("input", hex),
@@ -55,23 +52,6 @@ internal static class BaleCoreSubtitleAppearance
         answer.TextOutline,
         answer.TextOutlineColor,
         SubtitleAppearance.PositionFromWire(answer.Position) ?? throw Unexpected("position"));
-
-    /// <summary>The appearance for the call <c>settings.change</c>, which sanitizes it.</summary>
-    public static void Write(Utf8JsonWriter json, SubtitleAppearance value)
-    {
-        json.WriteStartObject();
-        json.WriteString("font_size", SubtitleAppearance.Wire(value.FontSize));
-        json.WriteString("font_family", value.FontFamily);
-        json.WriteString("font_color", value.FontColor);
-        json.WriteNumber("text_opacity", value.TextOpacity);
-        json.WriteString("background_color", value.BackgroundColor);
-        json.WriteString("background_style", SubtitleAppearance.Wire(value.BackgroundStyle));
-        json.WriteNumber("background_opacity", value.BackgroundOpacity);
-        json.WriteBoolean("text_outline", value.TextOutline);
-        json.WriteString("text_outline_color", value.TextOutlineColor);
-        json.WriteString("position", SubtitleAppearance.Wire(value.Position));
-        json.WriteEndObject();
-    }
 
     private static string Required(JsonElement element, string name) =>
         element.GetProperty(name).GetString() ?? throw Unexpected(name);
