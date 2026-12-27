@@ -71,11 +71,15 @@ public sealed class AppPageTests
         Same(samples["starts"]!,
             AppPage.GridStart(GridSource.Library("7", "Movies", "movie"), "profile", "{\"sort\":\"title\"}", true),
             AppPage.GridStart(GridSource.History(), null, null, false),
-            AppPage.PersonStart("9"));
+            AppPage.PersonStart("9"),
+            AppPage.SearchStart());
         Same(samples["told"]!,
             AppPage.Told("flags", json => AppPage.WriteFlags(json, new PageFlags("title", true, false, true, false))),
             AppPage.Told("restore", json => json.WriteString("content_id", "title")),
-            AppPage.Told("menu_back"));
+            AppPage.Told("menu_back"),
+            AppPage.Told("query", json => json.WriteString("text", "a film ")),
+            AppPage.Told("field"),
+            AppPage.Told("restore_focus"));
     }
 
     [Fact]

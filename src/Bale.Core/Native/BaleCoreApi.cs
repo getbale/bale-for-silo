@@ -338,7 +338,6 @@ internal sealed record BaleCoreApiFailure(string Error, uint? Failure = null, in
 [JsonSerializable(typeof(RowChoicesAnswer))]
 [JsonSerializable(typeof(LandingAnswer))]
 [JsonSerializable(typeof(GridAnswer))]
-[JsonSerializable(typeof(FoundPerson[]))]
 [JsonSerializable(typeof(ResolvedPerson))]
 [JsonSerializable(typeof(ItemDetail))]
 [JsonSerializable(typeof(SeasonChoice[]))]
@@ -384,9 +383,6 @@ internal sealed record LandingAnswer(string Digest, bool Unchanged, bool Incompl
 /// <param name="Total">Null when a library doesn't say.</param>
 /// <param name="Digest">As in <see cref="LandingAnswer"/>, like <paramref name="Unchanged"/>.</param>
 internal sealed record GridAnswer(JsonElement? Next, long? Total, bool TotalExact, string Digest, bool Unchanged);
-
-/// <summary>An entry of the call <c>search.people</c> (grid_calls/people.rs).</summary>
-internal sealed record FoundPerson(string Id, string Name, Uri? Photo);
 
 /// <summary>The call <c>profiles.list</c> (account_calls/profiles.rs).</summary>
 /// <param name="MaxProfiles">How many the account can have; null when the server doesn't say.</param>

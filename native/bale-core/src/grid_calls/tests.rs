@@ -1,6 +1,7 @@
 //! What the comparison with C# (GridFeedTests.cs) does not see.
 
 mod lists;
+mod people;
 mod persons;
 
 use std::sync::{Arc, Condvar, Mutex};
@@ -128,14 +129,12 @@ const PEOPLE: &str = "/api/v2/catalog/people";
 const LIBRARIES: &str = "/api/v2/user/libraries";
 const TITLES: &str = "/api/v2/catalog";
 
-fn call<A: serde::de::DeserializeOwned, R: Serialize>(
-    server: &TestServer,
-    call: fn(Api, &A) -> Result<R, ApiError>,
-    arguments: Value,
-) -> Result<Value, ApiError> {
-    let arguments = serde_json::from_value(arguments).unwrap();
-    let result = call(api(server, &Stop::default()), &arguments)?;
-    Ok(serde_json::to_value(result).unwrap())
+fn people_of_both_scopes() -> SearchArguments {
+    SearchArguments {
+        query: "x".to_owned(),
+        media_type: None,
+        show_audiobooks: true,
+    }
 }
 
 #[test]
@@ -147,9 +146,8 @@ fn both_scopes_of_people_are_read_at_once() {
         }
         _ => ok(json!({ "items": [{ "id": "2", "name": "B" }] })),
     });
-    let arguments = json!({ "query": "x", "type": null, "show_audiobooks": true });
-    let people = call(&server, search, arguments).unwrap();
-    assert_eq!(people.as_array().unwrap().len(), 2);
+    let people = search(api(&server, &Stop::default()), &people_of_both_scopes());
+    assert_eq!(people.unwrap().len(), 2);
 }
 
 #[test]
@@ -172,18 +170,18 @@ fn a_persons_media_types_are_read_at_once() {
 /// What today's C# counts as "not found" when renewing the login didn't help either.
 #[test]
 fn a_rejected_login_ends_every_lookup() {
-    let people = json!({ "query": "x", "type": null, "show_audiobooks": true });
+    let credit = super::people::ResolveArguments::deserialize(json!({ "name": "x" })).unwrap();
     for rejected in [CAPABILITIES, PEOPLE, LIBRARIES, TITLES] {
         let server = TestServer::start(move |request| match request.path() {
             path if path == rejected => Reply::status(401),
             CAPABILITIES => ok(json!({ "people_media_scope": true })),
             _ => ok(json!({})),
         });
-        let types = media_types(api(&server, &Stop::default()), "p", true);
+        let stop = Stop::default();
         let answers = [
-            call(&server, search, people.clone()).err(),
-            types.err(),
-            call(&server, resolve, json!({ "name": "x" })).err(),
+            search(api(&server, &stop), &people_of_both_scopes()).err(),
+            media_types(api(&server, &stop), "p", true).err(),
+            resolve(api(&server, &stop), &credit).err(),
         ];
         let ended = answers.map(|error| error.is_some_and(|error| error.is_login_rejected()));
         let expected = match rejected {

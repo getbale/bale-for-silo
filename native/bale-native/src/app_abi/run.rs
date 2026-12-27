@@ -57,6 +57,8 @@ struct Shown {
     requests: Requests,
     /// Ends the visit's calls when it leaves.
     stop: Arc<Stop>,
+    /// The same for the newest call of each slot ([`Call::slot`]).
+    slots: HashMap<u8, Arc<Stop>>,
     timers: HashMap<u8, Timer>,
 }
 
@@ -67,6 +69,10 @@ struct Timer {
 
 impl Drop for Shown {
     fn drop(&mut self) {
+        self.stop.stop();
+        for stop in self.slots.values() {
+            stop.stop();
+        }
         for Timer { timer, .. } in self.timers.values() {
             _ = timer.Stop();
         }
@@ -168,6 +174,7 @@ pub fn on_screen(app: u64, handle: u64, requests: Requests) {
             handle,
             requests,
             stop: Arc::default(),
+            slots: HashMap::new(),
             timers: HashMap::new(),
         });
     });
@@ -176,9 +183,8 @@ pub fn on_screen(app: u64, handle: u64, requests: Requests) {
 /// The drawn page is gone.
 pub fn off_screen() {
     let shown = APPS.with_borrow_mut(|apps| apps.shown.take());
-    if let Some(shown) = shown {
-        shown.stop.stop();
-        tell(shown.app, Common::Close);
+    if let Some(app) = shown.map(|shown| shown.app) {
+        tell(app, Common::Close);
     }
 }
 
@@ -270,18 +276,21 @@ fn work<P: Screen>(app: u64, visit: Option<u64>, call: P::Call) {
     if visit.is_none() && !outlives {
         return;
     }
-    let stop = shown(|shown| Some(Arc::clone(&shown.stop))).filter(|_| !outlives);
+    let stop = if outlives {
+        Arc::default()
+    } else {
+        stop_of(call.slot())
+    };
     let (Some(session), Some(ui)) = (session_of(app), UI.get().cloned()) else {
         return;
     };
     let name = call.name();
     let run = move || {
-        let run = || {
-            session.with_login(&stop.unwrap_or_default(), |api| {
-                make(&call, api, &session.memory)
-            })
-        };
+        let run = || session.with_login(&stop, |api| make(&call, api, &session.memory));
         let answer = catch_unwind(AssertUnwindSafe(run)).unwrap_or(Err(ApiError::Unreadable));
+        if stop.is_stopped() {
+            return;
+        }
         if let Err(error) = &answer {
             log::write(&format!("{name}: {}", kind_of(error)));
         }
@@ -295,6 +304,23 @@ fn work<P: Screen>(app: u64, visit: Option<u64>, call: P::Call) {
         // The page keeps its skeleton. Out of threads, the app has other troubles.
         log::write(&format!("{name}: no thread: {error}"));
     }
+}
+
+/// What ends a call that is about to be made. It ends the one before in its slot.
+fn stop_of(slot: Option<u8>) -> Arc<Stop> {
+    APPS.with_borrow_mut(|apps| {
+        let Some(shown) = &mut apps.shown else {
+            return Arc::default();
+        };
+        let Some(slot) = slot else {
+            return Arc::clone(&shown.stop);
+        };
+        let stop = Arc::<Stop>::default();
+        if let Some(before) = shown.slots.insert(slot, Arc::clone(&stop)) {
+            before.stop();
+        }
+        stop
+    })
 }
 
 /// Reads what a title's page starts with, whether or not this page stays. The title's own page tells what goes wrong.

@@ -3,11 +3,15 @@
   "starts": [
     { "page": "grid", "source": { "kind": "library", "library_id": "7", "title": "Movies", "media_type": "movie" }, "viewer": "profile", "filter": "{\"sort\":\"title\"}", "preserve": true },
     { "page": "grid", "source": { "kind": "history" }, "viewer": "", "filter": null, "preserve": false },
-    { "page": "person", "person_id": "9" }
+    { "page": "person", "person_id": "9" },
+    { "page": "search" }
   ],
   "told": [
     { "event": "flags", "content_id": "title", "in_watchlist": true, "favorite": false, "played": true, "clear_progress": false },
     { "event": "restore", "content_id": "title" },
-    { "event": "menu_back" }
+    { "event": "menu_back" },
+    { "event": "query", "text": "a film " },
+    { "event": "field" },
+    { "event": "restore_focus" }
   ]
 }

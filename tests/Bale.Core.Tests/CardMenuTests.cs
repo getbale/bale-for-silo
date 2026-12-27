@@ -209,30 +209,4 @@ public class CardMenuTests
         Assert.Equal(Stamp, card.ProgressUpdatedAt);
         Assert.Equal("continue_watching", HomeCardDismissal.For(card)!.Surface);
     }
-
-    [Fact]
-    public async Task ASearchSnapshotKeepsOrderAndPagingAfterCardActions()
-    {
-        using var pages = new TestGridPages();
-        using var page = await pages.PageAsync(["first", "neighbor"], "next", total: 100);
-        using var search = new SearchResults();
-        var request = search.BeginSearch("title", SearchMediaFilter.Movies)!;
-        Assert.True(search.ApplyPage(request, page));
-        static ItemFlags Flags(GridList list, int index) => list.Cards!.Card(index) is { } card
-            ? new(card.InWatchlist, card.Favorite, card.Played) : throw new InvalidOperationException("no card");
-        search.SetFlags(new("first", InWatchlist: true, Favorite: true, Played: true, ClearProgress: true));
-        search.SetFlags(new("absent", InWatchlist: true, Favorite: true, Played: true, ClearProgress: true));
-        Assert.Equal(["first", "neighbor"], search.Cards.Ids());
-        Assert.Equal(new(true, true, true), Flags(search, 0));
-        Assert.Equal(new(false, false, false), Flags(search, 1));
-
-        // The server refused it.
-        search.RestoreFlags("first");
-        search.RestoreFlags("absent");
-        Assert.Equal(["first", "neighbor"], search.Cards.Ids());
-        Assert.Equal(new(false, false, false), Flags(search, 0));
-        Assert.Equal(request.Read.Generation, search.Generation);
-        Assert.Equal(100, search.Total);
-        Assert.True(JsonElement.DeepEquals(page.Next!.Next, search.BeginMore()!.Read.After!.Next));
-    }
 }

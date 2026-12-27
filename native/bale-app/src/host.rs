@@ -16,6 +16,7 @@ use crate::{grid_page, person_page};
 pub enum Start {
     Grid(grid_page::Start),
     Person(person_page::Start),
+    Search,
 }
 
 /// How a page goes on screen.
@@ -61,6 +62,14 @@ pub enum Told {
     Flags(Flags),
     /// The server refused the last flags of a title.
     Restore(Restore),
+    /// The text of the page's field is this now.
+    Query {
+        text: String,
+    },
+    /// The page's field got focus.
+    Field,
+    /// Focus is to be where it was on the page.
+    RestoreFocus,
     /// For You's saved list was picked again while it is on screen.
     Reenter {
         fallback: bool,
@@ -80,6 +89,8 @@ pub enum Request {
         /// The library it opens in.
         library: Option<String>,
     },
+    /// Open a person's page.
+    Person { person_id: String },
     /// Open a grid page.
     Grid { source: Source },
     /// Show a menu, or another one in its place.
@@ -96,6 +107,12 @@ pub enum Request {
     Names { names: Vec<String>, append: bool },
     /// What has focus: a card, or something else by its name.
     Focused { index: Option<usize>, name: String },
+    /// What is in the page's field, and its hint while it is empty.
+    Field { text: String, placeholder: String },
+    /// Focus on the field. That alone doesn't open the keyboard.
+    FocusField,
+    /// Focus on what the page draws.
+    FocusPage,
     /// Show a long text over the page. The host closes it on Back, and focus comes back.
     Reader {
         title: String,
@@ -161,6 +178,7 @@ mod tests {
             Start::Grid(library),
             Start::Grid(history),
             Start::Person(person),
+            Start::Search,
         ] = &starts[..]
         else {
             panic!("other pages");
@@ -179,6 +197,9 @@ mod tests {
             Ok(Told::Flags(flags)),
             Ok(Told::Restore(restore)),
             Ok(Told::MenuBack),
+            Ok(Told::Query { text }),
+            Ok(Told::Field),
+            Ok(Told::RestoreFocus),
         ] = &told.collect::<Vec<_>>()[..]
         else {
             panic!("other events");
@@ -186,5 +207,6 @@ mod tests {
         assert_eq!(flags.content_id, "title");
         assert!(flags.in_watchlist && !flags.favorite && flags.played && !flags.clear_progress);
         assert_eq!(restore.content_id, "title");
+        assert_eq!(text, "a film ");
     }
 }

@@ -234,7 +234,6 @@ internal sealed partial class DebugServer
     public const int Port = 8790;
 
     private static int _failProfilesOnce;
-    private static int _failSearchOnce;
     private static int _homeFaultOnce;
     private static int _requestsFaultOnce;
     private static int _requestDetailFaultOnce;
@@ -269,16 +268,6 @@ internal sealed partial class DebugServer
         if (Interlocked.Exchange(ref _failProfilesOnce, 0) != 0)
         {
             throw new HttpRequestException("Injected profile-list failure (fault profiles).");
-        }
-    }
-
-    // TvSearchViewModel.kt keeps people independent; fault only the next title page, not people.
-    // Like the profile hook, this and its call sites disappear when BaleDebugServer=false.
-    internal static void ThrowIfSearchFaulted()
-    {
-        if (Interlocked.Exchange(ref _failSearchOnce, 0) != 0)
-        {
-            throw new HttpRequestException("Injected title-search failure (fault search).");
         }
     }
 
@@ -966,8 +955,8 @@ internal sealed partial class DebugServer
                 return ("200 OK", "next picker profile-list load will fail once; Retry will load normally\n");
 
             case ("POST", "/fault/search"):
-                Interlocked.Exchange(ref _failSearchOnce, 1);
-                return ("200 OK", "next title-search request will fail once; Try again will search normally\n");
+                RustUi.FailNextAppCall("search titles");
+                return ("200 OK", "the next search for titles will fail once; Retry searches normally\n");
 
             case ("POST", "/fault/catalog"):
                 RustUi.FailNextAppCall("a page of cards");

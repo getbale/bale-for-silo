@@ -4,9 +4,10 @@ use bale_core::grid_calls::Profile;
 use ui::grid_content::{Control, Header, More, Person, State};
 use unicode_segmentation::UnicodeSegmentation;
 
-use super::{Media, PersonPage};
+use super::PersonPage;
 use crate::card_grid::Draw;
 use crate::host::Request;
+use crate::media::Media;
 
 const NO_PERSON: &str = "Couldn't load this person.";
 const NO_TITLES: &str = "Couldn't load works. Try again.";

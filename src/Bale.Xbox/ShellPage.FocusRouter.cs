@@ -11,18 +11,12 @@ public sealed partial class ShellPage
 {
     internal bool RoutesLandingFocus => ContentFrame.Content is CalendarPage;
 
-    internal bool RoutesGridFocus => ContentFrame.Content is RustAppPage or RustLandingPage or RustSearchPage;
+    internal bool RoutesGridFocus => ContentFrame.Content is RustAppPage or RustLandingPage;
 
     internal FocusRoute? RouteGridFocus(DependencyObject? source, XamlFocusRouter.Input input)
     {
         if (RustShellOwnsKeys(source)) return null;
-        // The shell still owns its bar and dropdowns. The binding is an exit from the nested grid.
-        var tab = new XamlFocusRouter.Binding(new("shell-tab", 1), _ => null, (_, _, _) => FocusSelectedTab());
-        return ContentFrame.Content switch
-        {
-            RustSearchPage search => search.RouteFocus(source, input),
-            _ => null,
-        };
+        return (ContentFrame.Content as RustAppPage)?.RouteFocus(source, input.Key);
     }
 
     internal Grid CalendarOverlayLayer => CalendarOverlayHost;

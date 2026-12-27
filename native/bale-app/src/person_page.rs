@@ -12,11 +12,13 @@ use bale_core::catalog::wire::Date;
 use bale_core::grid_calls::{self, Cards, Profile, Source};
 use bale_core::page_calls::Widths;
 use bale_core::session_memory::Memory;
+use bale_core::title_calls::TitleArguments;
 use serde::Deserialize;
 use ui::grid_content::{self, More, State};
 
 use crate::card_grid::{self, CardGrid, Draw, Place};
 use crate::host::{Attach, Request, Told};
+use crate::media::Media;
 use crate::number::Grouping;
 use crate::page::{self, Page};
 
@@ -30,47 +32,6 @@ pub const HEADING: &str = "In Your Library";
 #[derive(Debug, Deserialize)]
 pub struct Start {
     pub person_id: String,
-}
-
-/// The titles to show.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-enum Media {
-    All,
-    Movies,
-    Series,
-    Audiobooks,
-    Music,
-}
-
-impl Media {
-    const EVERY: [Self; 5] = [
-        Self::All,
-        Self::Movies,
-        Self::Series,
-        Self::Audiobooks,
-        Self::Music,
-    ];
-
-    fn label(self) -> &'static str {
-        match self {
-            Self::All => "All",
-            Self::Movies => "Movies",
-            Self::Series => "Series",
-            Self::Audiobooks => "Audiobooks",
-            Self::Music => "Music",
-        }
-    }
-
-    /// The server's name of it; None for all.
-    fn kind(self) -> Option<&'static str> {
-        match self {
-            Self::All => None,
-            Self::Movies => Some("movie"),
-            Self::Series => Some("series"),
-            Self::Audiobooks => Some("audiobook"),
-            Self::Music => Some("music"),
-        }
-    }
 }
 
 #[derive(Debug, PartialEq)]
@@ -447,8 +408,10 @@ impl Page for PersonPage {
             Event::Drawn { event, place } => self.on_drawn(event, place),
             Event::Answered { call, answer } => self.on_answer(call, answer),
             Event::TimeUp { ticket, .. } => {
-                let ahead = self.grid.rested(&self.titles, ticket, None);
-                self.steps.extend(ahead.map(Step::ReadAhead));
+                if let Some(card) = self.grid.rested(&self.titles, ticket) {
+                    let title = TitleArguments::for_page(card.content_id.clone(), None);
+                    self.steps.push(Step::ReadAhead(title));
+                }
             }
             Event::Told(told) => self.on_told(told),
         }

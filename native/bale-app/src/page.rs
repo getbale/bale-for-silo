@@ -51,6 +51,12 @@ pub trait Call: Send + 'static {
     fn outlives_the_visit(&self) -> bool {
         false
     }
+
+    /// Of the calls with the same number the page wants the newest one's answer only: it ends the one before, which then
+    /// has no answer. Not for one that outlives the visit.
+    fn slot(&self) -> Option<u8> {
+        None
+    }
 }
 
 #[derive(Debug)]

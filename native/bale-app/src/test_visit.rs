@@ -62,6 +62,8 @@ pub struct Visit<P: Page, S, L> {
     /// Calls the server has not answered yet: only with `is_slow`.
     pub waiting: Vec<P::Call>,
     pub is_slow: bool,
+    /// Focus is in the host's text field, not on the page.
+    pub is_in_field: bool,
     /// What the page waits for: timers with their tickets, the last one that was started at the end.
     pub waits: Vec<(u8, u64)>,
 }
@@ -93,6 +95,7 @@ impl<P: Page, S: Screen<Draw = P::Draw, Told = P::Drawn>, L: Library> Visit<P, S
             read_ahead: Vec::new(),
             waiting: Vec::new(),
             is_slow: false,
+            is_in_field: false,
             waits: Vec::new(),
         }
     }
@@ -135,6 +138,26 @@ impl<P: Page, S: Screen<Draw = P::Draw, Told = P::Drawn>, L: Library> Visit<P, S
         if self.screen.focus() != before {
             self.tell_focus();
         }
+        self.give_focus();
+    }
+
+    /// What the host does when the page asks for focus. It gets that after the step, like the drawn page's events.
+    pub fn move_focus(&mut self, to_field: bool) {
+        self.is_in_field = to_field;
+        self.step(page::Event::HostFocus(!to_field));
+        if to_field {
+            self.told(Told::Field);
+        }
+    }
+
+    /// Carries out the focus the page asked for last.
+    fn give_focus(&mut self) {
+        let is_focus =
+            |request: &Request| matches!(request, Request::FocusField | Request::FocusPage);
+        if let Some(asked) = self.asked.iter().rposition(is_focus) {
+            let request = self.asked.remove(asked);
+            self.move_focus(request == Request::FocusField);
+        }
     }
 
     fn carry_out(&mut self, steps: Vec<Step<P>>) {
@@ -158,6 +181,9 @@ impl<P: Page, S: Screen<Draw = P::Draw, Told = P::Drawn>, L: Library> Visit<P, S
                 page::Step::Pictures(_) => {}
                 page::Step::ReadAhead(title) => self.read_ahead.push(title),
                 page::Step::Call(call) => {
+                    let slot = call.slot();
+                    self.waiting
+                        .retain(|earlier| slot.is_none() || earlier.slot() != slot);
                     self.waiting.push(call);
                     if !self.is_slow {
                         self.answer();

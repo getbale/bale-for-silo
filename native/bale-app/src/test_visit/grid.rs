@@ -13,6 +13,7 @@ pub enum Focus {
     Nothing,
     Card(usize),
     Pill(usize),
+    Person(usize),
     Button,
 }
 
@@ -141,6 +142,10 @@ impl Screen for GridScreen {
                 index,
                 name: self.header.controls[index].name.clone(),
             },
+            Focus::Person(index) => Event::PersonFocus {
+                index,
+                name: self.people[index].name.clone(),
+            },
             Focus::Button => Event::Focus {
                 index: None,
                 last_visible: None,
@@ -172,6 +177,7 @@ impl Screen for GridScreen {
                 self.state = state;
                 let chosen = !std::mem::take(&mut self.is_forced);
                 self.focus = match (&self.state, self.focus) {
+                    (_, Focus::Person(person)) => Focus::Person(person),
                     (State::Content | State::Error { .. }, Focus::Pill(pill)) if chosen => {
                         Focus::Pill(pill)
                     }
@@ -215,8 +221,27 @@ impl Screen for GridScreen {
             }
             Draw::Card { index, item } => self.items[index] = item,
             Draw::Person(person) => self.person = Some(person),
-            Draw::People(people) => self.people = people,
-            Draw::FocusPerson(index) => assert!(index < self.people.len()),
+            Draw::People(people) => {
+                if let Focus::Person(_) = self.focus
+                    && people.is_empty()
+                {
+                    let controls = &self.header.controls;
+                    let chosen = controls.iter().position(|control| control.active);
+                    self.focus = Focus::Pill(chosen.unwrap());
+                }
+                self.people = people;
+            }
+            Draw::FocusPerson(index) => {
+                assert!(index < self.people.len());
+                self.focus = Focus::Person(index);
+            }
+            Draw::FocusBody => {
+                self.focus = match &self.state {
+                    State::Content if !self.items.is_empty() => Focus::Card(0),
+                    State::Error { .. } => Focus::Button,
+                    _ => return,
+                }
+            }
             Draw::FocusItem(index) => {
                 assert!(index < self.items.len());
                 self.focus = Focus::Card(index);

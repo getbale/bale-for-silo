@@ -186,7 +186,6 @@ public sealed record BaleCoreChecked<T>(T? Ok = default, string? InvalidData = n
 [JsonSerializable(typeof(PagePictureKeys))]
 [JsonSerializable(typeof(PageFlags))]
 [JsonSerializable(typeof(PageRestore))]
-[JsonSerializable(typeof(GridListState))]
 [JsonSerializable(typeof(PagePosition?))]
 [JsonSerializable(typeof(Uri[]))]
 [JsonSerializable(typeof(Browse.BrowseReturnTarget))]

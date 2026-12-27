@@ -63,7 +63,7 @@ public sealed partial class ProfileEditorPage
             if (Host.FocusState == FocusState.Unfocused) _rustFields?.Focus(null);
         };
         Root.PreviewKeyDown += (_, args) => OnRustChoiceKeyDown(args);
-        // As RustSearchPage's QueryBox: laid out, invisible, and keeps the text; collapsed until Rust places it on its
+        // As Search's field (SearchField): laid out, invisible, and keeps the text; collapsed until Rust places it on its
         // field, so RustTextFields never draws the field at the canvas corner.
         NameBox.Opacity = 0;
         NameBox.Visibility = Visibility.Collapsed;

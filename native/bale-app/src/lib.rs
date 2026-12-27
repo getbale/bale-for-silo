@@ -10,9 +10,11 @@ pub mod cards;
 pub mod failure_text;
 pub mod grid_page;
 pub mod host;
+pub mod media;
 pub mod number;
 pub mod page;
 pub mod person_page;
+pub mod search_page;
 
 #[cfg(test)]
 mod test_visit;

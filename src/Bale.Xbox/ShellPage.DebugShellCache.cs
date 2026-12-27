@@ -115,7 +115,7 @@ public sealed partial class ShellPage
             _selected = root;
             _searchSelected = true;
             UpdateChecked();
-            ShowContent(SearchPageType, string.Empty);
+            ShowSearch();
         }
         else
         {

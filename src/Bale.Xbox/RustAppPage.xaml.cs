@@ -20,9 +20,9 @@ namespace Bale.Xbox;
 
 /// <summary>
 /// The XAML side of every page whose logic is Rust: the grid pages (History, Watchlist, Favorites, a row's Explore all, a
-/// Collection, a library's Collections and Browse) and a person's page. What they load, remember and do is
-/// native/bale-app's, and native/bale-ui draws them; this page gives them a place, keys, focus and Narrator, and does what
-/// they ask for (host.rs's <c>Request</c>). A failed open shows the error state (RustPageFailure, behavior-spec ST-6).
+/// Collection, a library's Collections and Browse), a person's page and Search. What they load, remember and do is
+/// native/bale-app's, and native/bale-ui draws them; this page gives them a place, keys, focus, a text field and Narrator, and
+/// does what they ask for (host.rs's <c>Request</c>). A failed open shows the error state (RustPageFailure, behavior-spec ST-6).
 /// </summary>
 public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IRustSurface
 {
@@ -38,6 +38,8 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
     // Sort and Filter, made when first opened.
     private OverlayMenuPanel? _menu;
     private bool _menuLeadsBack;
+    // Only on Search.
+    private SearchField? _field;
     // A long text over the page, made when first opened.
     private SkylineModalDialog? _reader;
     private long _usedBackAt = -SamePressMs;
@@ -50,11 +52,20 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
         AccentGradient.Attach(Root);
         Loaded += OnLoaded;
         Unloaded += (_, _) => Close();
-        Host.SizeChanged += (_, e) => _rust?.Resize((float)e.NewSize.Width, (float)e.NewSize.Height, PixelScale);
+        Host.SizeChanged += (_, e) =>
+        {
+            _rust?.Resize((float)e.NewSize.Width, (float)e.NewSize.Height, PixelScale);
+            _field?.Sync();
+        };
         Host.KeyDown += OnHostKey;
         Host.KeyUp += OnHostKeyUp;
-        Host.GotFocus += (_, _) => _rust?.SetFocused(true);
-        Host.LostFocus += (_, _) => _rust?.SetFocused(false);
+        // While the viewer types, Host has the keys and the page has no focus.
+        Host.GotFocus += (_, _) => _rust?.SetFocused(_field?.IsTyping != true);
+        Host.LostFocus += (_, _) =>
+        {
+            _rust?.SetFocused(false);
+            if (Host.FocusState == FocusState.Unfocused) _field?.Leave();
+        };
 #if DEBUG_SERVER
         Host.LosingFocus += (_, e) =>
         {
@@ -78,6 +89,7 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
     {
         base.OnNavigatedTo(e);
         _entry = e.Parameter as RustAppEntry;
+        if (_entry is { Kind: RustAppEntry.SearchKind }) _field ??= CreateField();
     }
 
     protected override void OnNavigatedFrom(NavigationEventArgs e)
@@ -109,13 +121,21 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
         _layer = RustPageLayer.Attach(Host, container);
         Application.Current.Suspending += OnSuspending;
         Application.Current.Resuming += OnResuming;
-        RestoreFocus();
+        if (_field is null)
+        {
+            RestoreFocus();
+            return;
+        }
+        // The page says where focus goes, now that it is open.
+        _field.Attach(_rust);
+        _rust.SetFocused(false);
     }
 
     private void Close()
     {
         Application.Current.Suspending -= OnSuspending;
         Application.Current.Resuming -= OnResuming;
+        _field?.Detach();
         _layer?.Detach();
         _layer = null;
         _rust?.Dispose();
@@ -148,6 +168,9 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
             case "title" when entry.IsCurrent(Session.Client):
                 DetailRoute.Navigate(OuterFrame, Text(request, "content_id")!, Text(request, "kind"), Text(request, "library"));
                 break;
+            case "person" when entry.IsCurrent(Session.Client):
+                OuterFrame.Navigate(typeof(RustAppPage), RustAppEntry.Person(Text(request, "person_id")!, entry.Client));
+                break;
             case "grid" when entry.IsCurrent(Session.Client):
                 OuterFrame.Navigate(typeof(RustAppPage), RustAppEntry.Grid(new GridSource(request.GetProperty("source").GetRawText()), entry.Client));
                 break;
@@ -165,6 +188,15 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
                 break;
             case "preserve":
                 entry.Settings?.SetPreserve(request.GetProperty("on").GetBoolean(), request.GetProperty("filter").GetRawText());
+                break;
+            case "field":
+                _field?.Show(Text(request, "text")!, Text(request, "placeholder")!);
+                break;
+            case "focus_field":
+                _field?.Enter();
+                break;
+            case "focus_page":
+                FocusBelowField();
                 break;
             case "reader":
                 ShowReader(new SynopsisReaderContent(Text(request, "title")!, Text(request, "facts"), Tagline: null, Synopsis: Text(request, "text")!));
@@ -248,12 +280,47 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
         return RustGridCards.MenuTarget(page.MenuCard(), page.TellFlags, page.TellRestored, rust.FocusedArt());
     }
 
+    // ---- Search's field
+
+    private SearchField CreateField()
+    {
+        var field = new SearchField(Host);
+        field.Typed += text => _entry?.Page.Tell("query", json => json.WriteString("text", text));
+        field.Entered += () =>
+        {
+            _rust?.SetFocused(false);
+            _entry?.Page.Tell("field");
+        };
+        field.Left += FocusBelowField;
+        Root.Children.Add(field);
+        return field;
+    }
+
+    /// <summary>Focus into what Rust draws, which chooses the place.</summary>
+    private void FocusBelowField()
+    {
+        _field?.Leave();
+        _rust?.SetFocused(true);
+        Host.Focus(FocusState.Programmatic);
+    }
+
+    /// <summary>The shell's router asks for the field's directions; Host's own keys go to <see cref="OnHostKey"/>.</summary>
+    internal FocusRoute? RouteFocus(DependencyObject? source, FocusInput input) => _field?.Route(source, input);
+
     // ---- Keys and focus
 
     public void RestoreFocus()
     {
         if (_failure.Focus() || _menu?.IsOpen == true || _reader?.IsOpen == true) return;
-        Host.Focus(FocusState.Programmatic);
+        if (_field is null) Host.Focus(FocusState.Programmatic);
+        else if (_rust is not null) _entry?.Page.Tell("restore_focus");
+    }
+
+    /// <summary>Down from the top bar: Search's field (PM-Search-1), or where focus was on another page.</summary>
+    internal void FocusFromTopBar()
+    {
+        if (_field is null || _failure.Focus()) RestoreFocus();
+        else _field.Enter();
     }
 
     public bool OnBack()
@@ -266,16 +333,32 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
         }
         if (Environment.TickCount64 - _usedBackAt < SamePressMs) return true;
         if (_leaving || _rust is null) return false;
+        if (_field is { } field)
+        {
+            // BK-4: from the field the shell takes Search back to Home; from below it goes to the field.
+            if (field.IsTyping || Host.FocusState == FocusState.Unfocused) return false;
+            field.Enter();
+            return true;
+        }
         // A Back that came without a key, such as a TV remote's.
         return _rust.Key(VirtualKey.Escape, down: true, repeat: false) == RustUi.KeyReply.Handled;
     }
 
     private void OnHostKey(object sender, KeyRoutedEventArgs e)
     {
-        if (_cardMenu.KeyDown(e)) return;
+        var typing = _field?.IsTyping == true;
+        if (!typing && _cardMenu.KeyDown(e)) return;
         _leaving = false;
-        // The key itself: XAML reads a controller's A as Space and its D-pad as arrows.
-        switch (_rust?.Key(e.OriginalKey, down: true, e.KeyStatus.WasKeyDown))
+        // The key itself: XAML reads a controller's A as Space and its D-pad as arrows. While the viewer types, the field
+        // gets it first.
+        var reply = _rust?.Key(e.OriginalKey, down: true, e.KeyStatus.WasKeyDown);
+        if (typing && reply != RustUi.KeyReply.Handled)
+        {
+            // Back is the shell's (BK-4).
+            e.Handled = _field!.Direction(e.OriginalKey);
+            return;
+        }
+        switch (reply)
         {
             case RustUi.KeyReply.Handled:
                 e.Handled = true;
@@ -283,9 +366,16 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
                 break;
             case RustUi.KeyReply.LeaveUp:
                 // Up from the first row, the pills or a person's bio: the top bar. A pushed page's Back, whose Down comes back to Host
-                // (BackBar remembers it), where Rust still has its card; inline, the shell's selected tab.
-                if (Inline) ShellPage.Current?.FocusSelectedTab();
+                // (BackBar remembers it), where Rust still has its card; inline, the shell's selected tab; on Search the field.
+                if (_field is { } field) field.Enter();
+                else if (Inline) ShellPage.Current?.FocusSelectedTab();
                 else BackBar.FocusFrom(Host);
+                e.Handled = true;
+                break;
+            case RustUi.KeyReply.LeaveBack when _field is { } field:
+                // BK-4: the next Back leaves Search.
+                field.Enter();
+                _usedBackAt = Environment.TickCount64;
                 e.Handled = true;
                 break;
             case RustUi.KeyReply.LeaveBack:

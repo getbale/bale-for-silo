@@ -1,5 +1,5 @@
 //! People by name: Search's row of them, and the person behind an older cast credit without an id
-//! (in C#: `PeopleReference.SearchPeopleAsync`, `ResolveAsync`). A failed lookup finds nobody: it must fail neither the
+//! (`resolve`; in C#: `PeopleReference.ResolveAsync`). A failed lookup finds nobody: it must fail neither the
 //! title search nor the detail page. Only a rejected login and the caller's stop end the call.
 
 use std::cmp::Ordering;
@@ -8,7 +8,7 @@ use std::collections::HashSet;
 use serde::{Deserialize, Serialize};
 
 use crate::api::{Api, ApiError};
-use crate::catalog::address::Resolver;
+use crate::catalog::address::{Address, Resolver};
 use crate::catalog::wire::{People, Person, SearchCapabilities};
 use crate::dotnet::{eq_ignore_case, is_blank, ordinal_cmp, ordinal_ignore_case_cmp};
 use crate::page_calls::{Query, at_once, read_answer, unless_ended};
@@ -16,20 +16,19 @@ use crate::page_calls::{Query, at_once, read_answer, unless_ended};
 /// The TV's row, and what is asked for.
 const MOST_PEOPLE: usize = 20;
 
-#[derive(Deserialize)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct SearchArguments {
-    query: String,
+    pub query: String,
     /// "movie", "series", "audiobook" or absent for all.
-    #[serde(rename = "type")]
-    media_type: Option<String>,
-    show_audiobooks: bool,
+    pub media_type: Option<String>,
+    pub show_audiobooks: bool,
 }
 
-#[derive(Clone, Serialize)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct FoundPerson {
-    id: String,
-    name: String,
-    photo: Option<String>,
+    pub id: String,
+    pub name: String,
+    pub photo: Option<Address>,
 }
 
 #[derive(Deserialize)]
@@ -68,11 +67,10 @@ pub fn search(api: Api, arguments: &SearchArguments) -> Result<Vec<FoundPerson>,
     }
     let resolver = Resolver::new(api.server);
     let found = |person: Person| {
-        let photo = resolver.resolve(person.photo_url.as_deref());
         Some(FoundPerson {
             id: person.id.filter(|id| !id.is_empty())?,
             name: person.name.unwrap_or_default(),
-            photo: photo.map(|photo| photo.url().to_owned()),
+            photo: resolver.resolve(person.photo_url.as_deref()),
         })
     };
     let lists = lists.into_iter();

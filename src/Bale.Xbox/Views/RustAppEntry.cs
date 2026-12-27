@@ -11,6 +11,8 @@ namespace Bale.Xbox.Views;
 /// </summary>
 public sealed class RustAppEntry
 {
+    internal const string SearchKind = "search";
+
     private readonly string? _profileId;
     private readonly Func<AppPage> _make;
     private AppPage? _page;
@@ -26,6 +28,8 @@ public sealed class RustAppEntry
     /// <param name="settings">Where a library's Browse keeps its Sort and Filter; null for the other pages.</param>
     internal static RustAppEntry Grid(GridSource source, SiloClient client, LibraryBrowseSettings? settings = null) =>
         new(client, () => client.CreateGridPage(source, settings?.Filter, settings?.Preserve == true)) { Kind = "grid", Source = source, Settings = settings };
+
+    internal static RustAppEntry Search(SiloClient client) => new(client, client.CreateSearchPage) { Kind = SearchKind };
 
     internal static RustAppEntry Person(string personId, SiloClient client) => new(client, () => client.CreatePersonPage(personId)) { Kind = "person" };
 

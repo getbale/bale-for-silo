@@ -1,5 +1,5 @@
-//! The cards a grid has loaded of its query, page by page, and where its reading stands: under the grid pages of bale-app,
-//! and by the exports of `abi_grid_list.rs` under Search and Person (`GridList` in C#).
+//! The cards a grid has loaded of its query, page by page, and where its reading stands: under every page of bale-app with
+//! a grid.
 //!
 //! The list says what each read needs and takes its answer back. An answer counts only while the list waits for it: not
 //! after its query was replaced, nor after the page was left.
@@ -10,58 +10,15 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::argument;
 use super::card::Card;
 use super::edits::{self, Flags, Restore};
 use super::landing::Landing;
 use super::rows::Row;
 
-/// What a list can be told or asked for.
-#[derive(Deserialize)]
-#[serde(tag = "step", rename_all = "snake_case")]
-enum Step {
-    /// The query changed, and its first page is not asked for yet. `keep`: the cards stay until it is there.
-    Reset {
-        keep: bool,
-    },
-    /// Asks for the first page of a query. `keep` as in `Reset`.
-    Begin {
-        keep: bool,
-    },
-    /// Asks for the next page, after a failure only with `retry`.
-    More {
-        retry: bool,
-    },
-    Apply(Answer),
-    Fail {
-        generation: i32,
-        /// The grid is gone from the server.
-        #[serde(default)]
-        not_found: bool,
-    },
-    /// The page was left: the cards stay, and no answer that is still under way counts.
-    Stop,
-    /// The card menu set a title's flags, before the server has answered.
-    Flags(Flags),
-    /// The server refused the last flags of a title.
-    Restore(Restore),
-}
-
-/// The facts of a page that was read; its cards come beside it unless it is `unchanged`.
-#[derive(Deserialize)]
-struct Answer {
-    generation: i32,
-    next: Option<Value>,
-    digest: String,
-    unchanged: bool,
-}
-
 /// Which pages of a query a read is for.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Part {
     First,
     More,
@@ -88,8 +45,6 @@ struct Compared {
 #[derive(Default)]
 pub struct GridList {
     page: Option<Landing>,
-    /// `page` was not handed out yet.
-    is_new: bool,
     reads: Vec<Held>,
     /// Where the page after the last one starts; None at the end.
     next: Option<Value>,
@@ -106,34 +61,6 @@ pub struct GridList {
     edits: Option<Vec<Flags>>,
     /// Only in a second list: how many cards were on screen when it was made.
     on_screen: usize,
-}
-
-/// What a list says after each step.
-#[derive(Serialize)]
-struct State<'a> {
-    generation: i32,
-    count: usize,
-    /// False before the first page of a query that didn't keep the cards.
-    has_page: bool,
-    has_more: bool,
-    loading: Option<Part>,
-    loaded: bool,
-    /// The read that failed; `More` also after a page that added nothing although others follow.
-    failed: Option<Part>,
-    /// The answer counted.
-    accepted: bool,
-    /// The read the step asked for, None when there is none to make.
-    request: Option<Request<'a>>,
-}
-
-/// Goes into the call as it is.
-#[derive(Serialize)]
-struct Request<'a> {
-    generation: i32,
-    after: Option<&'a Value>,
-    shown: Option<&'a str>,
-    /// It is not for a query's first page.
-    append: bool,
 }
 
 /// A read the list asks for (`grid_calls::read`).
@@ -155,15 +82,10 @@ pub struct Read {
     pub page: Option<Landing>,
     /// Of the whole query; None when the server doesn't say.
     pub total: Option<i64>,
+    /// The total is not an estimate.
+    pub total_exact: bool,
     /// Whether a library's empty first page has titles behind its filter.
     pub library_has_items: Option<bool>,
-}
-
-/// A step's result: the state as JSON, and the cards if they are new.
-#[derive(Debug)]
-pub struct Stepped {
-    pub state: Vec<u8>,
-    pub cards: Option<Landing>,
 }
 
 impl GridList {
@@ -171,7 +93,6 @@ impl GridList {
     pub fn refresh(&self) -> Self {
         Self {
             page: self.page.clone(),
-            is_new: true,
             reads: self.reads.clone(),
             next: self.next.clone(),
             before: self.before.clone(),
@@ -189,9 +110,27 @@ impl GridList {
         self.ask()
     }
 
+    /// The query changed, and its first page is not asked for yet. `keep`: the cards stay until it is there.
+    pub fn change_query(&mut self, keep: bool) {
+        self.reset(keep);
+    }
+
+    /// Asks for the first page of a query. The cards of the one before stay until it is there.
+    pub fn read_first_keeping(&mut self) -> Ask {
+        self.reset(true);
+        self.loading = Some(Part::First);
+        self.ask()
+    }
+
     /// Asks for the next page: None while one is on its way, at the end, and after a failure without `retry`.
     pub fn read_next(&mut self, retry: bool) -> Option<Ask> {
-        self.more(retry).then(|| self.ask())
+        let is_paused = self.failed.is_some() && !retry;
+        if self.loading.is_some() || !self.has_more() || is_paused {
+            return None;
+        }
+        self.loading = Some(Part::More);
+        self.failed = None;
+        Some(self.ask())
     }
 
     /// Asks for a second list's next read ([`refresh`](Self::refresh)), until it has the title `until`, or its first page
@@ -200,31 +139,44 @@ impl GridList {
         self.again(until).then(|| self.ask())
     }
 
+    /// What the read that was just asked for needs.
     fn ask(&self) -> Ask {
-        let request = self.request();
+        let (after, shown) = match &self.compared {
+            Some(compared) => {
+                let on_screen = self.reads.get(compared.pages);
+                // An edit undone elsewhere leaves the server's answer as it was, but not the card on screen.
+                let on_screen = on_screen.filter(|read| !read.edited);
+                (&compared.next, on_screen.map(|read| read.digest.clone()))
+            }
+            None => (&self.next, None),
+        };
         Ask {
-            generation: request.generation,
-            after: request.after.cloned(),
-            shown: request.shown.map(str::to_owned),
-            append: request.append,
+            generation: self.generation,
+            after: after.clone(),
+            shown,
+            append: self.loading == Some(Part::More),
         }
     }
 
     /// Takes the page that was asked for as this generation. False when it doesn't count any more.
     pub fn take(&mut self, generation: i32, read: Read) -> bool {
-        let answer = Answer {
-            generation,
-            next: read.next,
-            digest: read.digest,
-            unchanged: read.page.is_none(),
-        };
-        self.apply(answer, read.page.as_ref()).unwrap_or(false)
+        self.apply(generation, read).unwrap_or(false)
     }
 
     /// The read that was asked for as this generation failed. False when that doesn't count any more. `gone`: the server
     /// has no such grid.
     pub fn refuse(&mut self, generation: i32, gone: bool) -> bool {
-        self.fail(generation, gone)
+        let Some(part) = self.awaited(generation) else {
+            return false;
+        };
+        self.loading = None;
+        if gone {
+            self.unavailable = true;
+            self.next = None;
+        } else {
+            self.failed = Some(part);
+        }
+        true
     }
 
     /// The page was left: the cards stay, and no answer that is still under way counts.
@@ -267,64 +219,13 @@ impl GridList {
         self.compared.is_some()
     }
 
-    /// Takes one step. `page` holds the cards of the answer it brings.
-    pub fn step(&mut self, step: &[u8], page: Option<&Landing>) -> Result<Stepped, String> {
-        let (mut asks, mut accepted) = (false, false);
-        match argument("grid list step", step)? {
-            Step::Reset { keep } => self.reset(keep),
-            Step::Begin { keep } => {
-                self.reset(keep);
-                self.loading = Some(Part::First);
-                asks = true;
-            }
-            Step::More { retry } => asks = self.more(retry),
-            Step::Apply(answer) => accepted = self.apply(answer, page)?,
-            Step::Fail {
-                generation,
-                not_found,
-            } => accepted = self.fail(generation, not_found),
-            Step::Stop => self.leave(),
-            Step::Flags(edit) => self.flag(edit),
-            Step::Restore(edit) => self.restore(&edit),
-        }
-        let state = State {
-            generation: self.generation,
-            count: self.count(),
-            has_page: self.page.is_some(),
-            has_more: self.has_more(),
-            loading: self.loading,
-            loaded: self.loaded,
-            failed: self.failed,
-            accepted,
-            request: asks.then(|| self.request()),
-        };
-        let state =
-            serde_json::to_vec(&state).map_err(|_| "a grid list's state is no JSON".to_owned())?;
-        let is_new = std::mem::take(&mut self.is_new);
-        Ok(Stepped {
-            state,
-            cards: self.page.clone().filter(|_| is_new),
-        })
-    }
-
     fn reset(&mut self, keep: bool) {
         let old = std::mem::take(self);
         self.generation = old.generation.wrapping_add(1);
         if keep {
             self.page = old.page;
-            self.is_new = old.is_new;
             self.before = old.before;
         }
-    }
-
-    fn more(&mut self, retry: bool) -> bool {
-        let is_paused = self.failed.is_some() && !retry;
-        if self.loading.is_some() || !self.has_more() || is_paused {
-            return false;
-        }
-        self.loading = Some(Part::More);
-        self.failed = None;
-        true
     }
 
     /// The pages on screen come first, up to the one with the title. From the first changed one on the list is read as any
@@ -354,80 +255,48 @@ impl GridList {
         asks
     }
 
-    /// What the read that was just asked for needs.
-    fn request(&self) -> Request<'_> {
-        let (after, shown) = match &self.compared {
-            Some(compared) => {
-                let on_screen = self.reads.get(compared.pages);
-                // An edit undone elsewhere leaves the server's answer as it was, but not the card on screen.
-                let on_screen = on_screen.filter(|read| !read.edited);
-                (&compared.next, on_screen.map(|read| &*read.digest))
-            }
-            None => (&self.next, None),
-        };
-        Request {
-            generation: self.generation,
-            after: after.as_ref(),
-            shown,
-            append: self.loading == Some(Part::More),
-        }
-    }
-
-    fn apply(&mut self, answer: Answer, page: Option<&Landing>) -> Result<bool, String> {
-        let Some(part) = self.awaited(answer.generation) else {
+    fn apply(&mut self, generation: i32, read: Read) -> Result<bool, String> {
+        let Some(part) = self.awaited(generation) else {
             return Ok(false);
         };
-        if answer.unchanged {
+        let Some(page) = &read.page else {
             let on_screen = self.reads.len();
             let compared = self.compared.as_mut();
             let compared = compared.filter(|compared| compared.pages < on_screen);
             let compared = compared.ok_or("only a page on screen can be unchanged")?;
             compared.pages += 1;
-            compared.next = answer.next;
-        } else {
-            let page = page.ok_or("a page that changed needs its cards")?;
-            if let Some(compared) = self.compared.take() {
-                self.cut(compared.pages);
-            }
-            if part == Part::First {
-                self.reads.clear();
-                self.before.clear();
-                self.page = None;
-            }
-            let had = self.count();
-            let (page, edited) = self.with_edits(page);
-            self.show(match &self.page {
-                Some(cards) => cards.append(&page)?,
-                None => page,
-            });
-            let end = self.count();
-            self.reads.push(Held {
-                digest: answer.digest,
-                end,
-                edited,
-            });
-            self.next = answer.next;
-            // TvCatalogGrid.kt: a page that adds nothing stops the paging, or it would run on by itself.
-            let is_stuck = part == Part::More && end == had && self.next.is_some();
-            self.failed = is_stuck.then_some(Part::More);
+            compared.next = read.next;
+            self.loading = None;
+            self.loaded = true;
+            return Ok(true);
+        };
+        if let Some(compared) = self.compared.take() {
+            self.cut(compared.pages);
         }
+        if part == Part::First {
+            self.reads.clear();
+            self.before.clear();
+            self.page = None;
+        }
+        let had = self.count();
+        let (page, edited) = self.with_edits(page);
+        self.page = Some(match &self.page {
+            Some(cards) => cards.append(&page)?,
+            None => page,
+        });
+        let end = self.count();
+        self.reads.push(Held {
+            digest: read.digest,
+            end,
+            edited,
+        });
+        self.next = read.next;
+        // TvCatalogGrid.kt: a page that adds nothing stops the paging, or it would run on by itself.
+        let is_stuck = part == Part::More && end == had && self.next.is_some();
+        self.failed = is_stuck.then_some(Part::More);
         self.loading = None;
         self.loaded = true;
         Ok(true)
-    }
-
-    fn fail(&mut self, generation: i32, not_found: bool) -> bool {
-        let Some(part) = self.awaited(generation) else {
-            return false;
-        };
-        self.loading = None;
-        if not_found {
-            self.unavailable = true;
-            self.next = None;
-        } else {
-            self.failed = Some(part);
-        }
-        true
     }
 
     /// The read under way, if it is of this generation.
@@ -445,7 +314,7 @@ impl GridList {
             if let Some(read) = reads.find(|read| index < read.end) {
                 read.edited = true;
             }
-            self.show(page.with_rows(edits::flags(&page.rows, &edit)));
+            self.page = Some(page.with_rows(edits::flags(&page.rows, &edit)));
         }
         if let Some(edits) = &mut self.edits {
             edits.push(edit);
@@ -468,7 +337,7 @@ impl GridList {
                 cards: vec![card],
                 ..Row::default()
             }];
-            self.show(page.with_rows(edits::restore(&page.rows, &before, edit)));
+            self.page = Some(page.with_rows(edits::restore(&page.rows, &before, edit)));
         }
     }
 
@@ -498,11 +367,6 @@ impl GridList {
             rows.retain(|row| !row.cards.is_empty());
             self.page = Some(page.with_rows(rows));
         }
-    }
-
-    fn show(&mut self, page: Landing) {
-        self.page = Some(page);
-        self.is_new = true;
     }
 
     pub fn has_more(&self) -> bool {

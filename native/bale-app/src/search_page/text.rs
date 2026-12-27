@@ -1,0 +1,84 @@
+//! What Search says (the copy of TvSearchScreen.kt).
+
+use crate::media::Media;
+
+/// How well the number of results is known.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Amount {
+    Exact,
+    /// The server's guess.
+    About,
+    /// There are more, which aren't read yet.
+    AtLeast,
+}
+
+/// The count after the field.
+pub fn results(total: u64, amount: Amount, has_people: bool) -> String {
+    match (total, amount) {
+        (0, _) if has_people => "No matching titles".to_owned(),
+        (0, _) => "No results".to_owned(),
+        (_, Amount::About) => format!("About {total} results"),
+        (1, _) => "1 result".to_owned(),
+        (_, Amount::AtLeast) => format!("{total}+ results"),
+        (_, Amount::Exact) => format!("{total} results"),
+    }
+}
+
+/// The empty field's hint.
+pub fn placeholder(offered: &[Media]) -> String {
+    format!("Search {}", names(offered))
+}
+
+/// What the page says before anything is typed.
+pub fn description(offered: &[Media]) -> String {
+    format!("Find {} in one place.", names(offered))
+}
+
+/// What there is to find, "movies and series".
+fn names(offered: &[Media]) -> String {
+    let kinds = offered.iter().filter(|media| **media != Media::All);
+    let names: Vec<_> = kinds.map(|media| media.label().to_lowercase()).collect();
+    match &names[..] {
+        [] => "your library".to_owned(),
+        [one] => one.clone(),
+        [one, two] => format!("{one} and {two}"),
+        [before @ .., last] => format!("{}, and {last}", before.join(", ")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_count_says_how_well_it_is_known() {
+        use Amount::*;
+        for (total, amount, has_people, expected) in [
+            (0, Exact, true, "No matching titles"),
+            (0, About, false, "No results"),
+            (1, Exact, false, "1 result"),
+            (1, AtLeast, false, "1 result"),
+            (1, About, false, "About 1 results"),
+            (40, AtLeast, false, "40+ results"),
+            (42, About, true, "About 42 results"),
+            (42, Exact, false, "42 results"),
+        ] {
+            assert_eq!(results(total, amount, has_people), expected);
+        }
+    }
+
+    #[test]
+    fn the_libraries_are_named() {
+        use Media::*;
+        assert_eq!(placeholder(&[All]), "Search your library");
+        assert_eq!(placeholder(&[All, Audiobooks]), "Search audiobooks");
+        assert_eq!(
+            placeholder(&[All, Movies, Series]),
+            "Search movies and series"
+        );
+        assert_eq!(
+            description(&[All, Movies, Series, Audiobooks]),
+            "Find movies, series, and audiobooks in one place."
+        );
+    }
+}

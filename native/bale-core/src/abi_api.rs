@@ -162,7 +162,6 @@ fn run(
         "landing.dismiss" => plain(&landing_calls::dismiss(api, &arguments(start)?)?),
         "grid.page" => grid(grid_calls::page(api, &arguments(start)?)?),
         "library.collections" => grid(grid_calls::collections(api, &arguments(start)?)?),
-        "search.people" => plain(&grid_calls::search(api, &arguments(start)?)?),
         "people.resolve" => plain(&grid_calls::resolve(api, &arguments(start)?)?),
         "title.read" => {
             let read = title_calls::title(api, &arguments(start)?)?;

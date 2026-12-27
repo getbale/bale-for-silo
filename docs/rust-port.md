@@ -911,11 +911,11 @@ differential tests read them. Two differences: a progress card no longer borrows
 rollback gives every card of the title its own row's art back. `LandingRows` counts its holders: whoever gets rows from a
 read or an edit, or takes a `Hold`, disposes them once.
 
-**Step 3, what stayed and what changed.** Since 2026-12-26 the grid pages and a person's page are Rust altogether: `native/bale-app`
-(`grid_page.rs`, `person_page.rs`) has their queries, states, menus and texts, and `RustAppPage` in C# only passes keys and
-answers on (docs/rust-app-plan.md). `GridFeed` and `GridList` remain for Search. Its C# loader and the grid's JSON live on in
-the tests (`GridLoaderReference`, `PeopleReference`, `RustGridItemsReference`), like that of
-a library's collections (`LibraryLoaderReference`). Two differences: coming back to History, Watchlist or Favorites reads the list again behind the cards on screen and redraws it
+**Step 3, what stayed and what changed.** Since 2026-12-26 the grid pages, a person's page and Search are Rust altogether: `native/bale-app`
+(`grid_page.rs`, `person_page.rs`, `search_page.rs`) has their queries, states, menus and texts, and `RustAppPage` in C# only
+passes keys and answers on (docs/rust-app-plan.md); Search's text box is still XAML (`SearchField`). `GridFeed` remains for
+bale-cli and the title page. The C# loaders and the grid's JSON live on in the tests (`GridLoaderReference`,
+`PeopleReference`, `RustGridItemsReference`), like that of a library's collections (`LibraryLoaderReference`). Two differences: coming back to History, Watchlist or Favorites reads the list again behind the cards on screen and redraws it
 only if something changed, and a person's later pages are asked for with the audiobook setting of the first.
 
 **Step 5, how it ended (2026-12-24).** The generated client, its package (`Microsoft.Kiota.Bundle`) and the C# classes

@@ -20,6 +20,7 @@ use std::sync::Arc;
 use bale_app::grid_page::GridPage;
 use bale_app::host::{Attach, Start, Told};
 use bale_app::person_page::PersonPage;
+use bale_app::search_page::SearchPage;
 use bale_core::abi_api::ApiSession;
 use ui::log;
 
@@ -63,6 +64,7 @@ pub unsafe extern "C" fn bale_app_create(
                     Box::new(GridPage::new(start, saved))
                 }
                 Start::Person(start) => Box::new(PersonPage::new(start)),
+                Start::Search => Box::new(SearchPage::default()),
             }
         });
         match created {

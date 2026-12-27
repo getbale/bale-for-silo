@@ -38,15 +38,6 @@ public class ShowAudiobooksTests
     }
 
     [Fact]
-    public void SearchOffersTheAudiobooksChipOnlyWithTheTab()
-    {
-        Assert.Equal([SearchMediaFilter.All, SearchMediaFilter.Movies, SearchMediaFilter.Series],
-            SearchMediaFilter.FromTabs(LibraryTabs.Visible(AllTabs(), showAudiobooks: false)));
-        Assert.Equal([SearchMediaFilter.All, SearchMediaFilter.Movies, SearchMediaFilter.Series, SearchMediaFilter.Audiobooks],
-            SearchMediaFilter.FromTabs(LibraryTabs.Visible(AllTabs(), showAudiobooks: true)));
-    }
-
-    [Fact]
     public void TheSettingIsTheManifestsLocalKeyAndOffUnlessATrueIsStored()
     {
         Assert.Equal("nav.show_audiobooks", ShowAudiobooksSetting.ManifestKey);

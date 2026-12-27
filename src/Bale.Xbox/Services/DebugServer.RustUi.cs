@@ -175,7 +175,7 @@ internal sealed partial class DebugServer
     private static async Task<(string Status, string Body)> RustSearchStatsAsync()
     {
         var (status, body) = await RustHomeStatsAsync();
-        return (status, "rust-search: the top bar's Search is RustSearchPage (the only Search page)\n" + body);
+        return (status, "rust-search: the top bar's Search is a page of native/bale-app\n" + body);
     }
 
     private static async Task<(string Status, string Body)> RustDetailStatsAsync()

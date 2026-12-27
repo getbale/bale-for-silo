@@ -48,6 +48,19 @@ public sealed partial class GridFeedTests
     }
 
     [Fact]
+    public async Task CardsAreFoundByTheirTitleThroughAllShelves()
+    {
+        using var server = new LoopbackApiServer(_ => (200, """
+            {"groups":[{"name":"One","sort_order":0,"collections":[{"id":"a"},{"id":"b"}]},{"sort_order":1,"collections":[{"id":"b"},{"id":"c"}]}]}
+            """));
+        using var client = SignedIn(server);
+        using var cards = (await client.Grids.CollectionsAsync("7")).Cards!;
+        Assert.Equal((1, 3, null), (cards.Page.Index("b"), cards.Page.Index("c"), cards.Page.Index("x")));
+        Assert.Equal(4, cards.Page.Names(0).Length);
+        Assert.Empty(cards.Page.Names(4));
+    }
+
+    [Fact]
     public async Task RandomCollectionsAreTheSame()
     {
         var answers = new CatalogAnswerGenerator(new Random(42000));

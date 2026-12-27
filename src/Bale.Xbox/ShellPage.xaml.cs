@@ -59,9 +59,8 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
     {
         switch (ContentFrame.Content)
         {
-            case RustAppPage rust: rust.RestoreFocus(); break;
+            case RustAppPage rust: rust.FocusFromTopBar(); break;
             case RustLandingPage landing: landing.RestoreFocus(); break;
-            case RustSearchPage search: search.FocusField(); break;
             case RequestsPage requests: requests.FocusContent(); break;
             case CalendarPage calendar: calendar.FocusContent(); break;
             default: return false;
@@ -308,7 +307,7 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
         }
         // BK-1 on the Rust landing: another landing goes Home, Home's own Back asks to leave (App's dialog).
         // BK-4 on the Rust Search: Back from its field (or the bar) goes Home; below the field it took Back itself.
-        if (ContentFrame.Content is RustSearchPage)
+        if (_searchSelected && ContentFrame.Content is RustAppPage)
         {
             Select(HomeTab);
             FocusHomeTab();
@@ -344,7 +343,7 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
         if (_searchSelected)
         {
             UpdateChecked();
-            ShowContent(SearchPageType, string.Empty);
+            ShowSearch();
             return;
         }
         _selected = tab;
@@ -376,10 +375,12 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
         ContentFrame.BackStack.Clear();
     }
 
-    /// <summary>TvTopMenuBar.kt: Up from the first row enters the selected tab, never a sideways neighbour.</summary>
-    /// <summary>The page the top bar's Search opens.</summary>
-    internal static Type SearchPageType => typeof(RustSearchPage);
+    private void ShowSearch()
+    {
+        if (Session.Client is { } client) ShowContent(typeof(RustAppPage), RustAppEntry.Search(client));
+    }
 
+    /// <summary>TvTopMenuBar.kt: Up from the first row enters the selected tab, never a sideways neighbour.</summary>
     /// <summary>Focus to the selected tab through the shell model; false while the Rust bar is down (nothing to focus).</summary>
     internal bool FocusSelectedTab() => EnterShell(CurrentAnchor, quiet: false, "selected tab");
 

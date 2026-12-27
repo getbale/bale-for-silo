@@ -8,6 +8,7 @@ use bale_app::card_grid::Draw;
 use bale_app::grid_page::GridPage;
 use bale_app::page::Page;
 use bale_app::person_page::{self, PersonPage};
+use bale_app::search_page::{self, SearchPage};
 use ui::grid_content;
 use ui::win::UiThread;
 use ui::win::grid::{self, GridView};
@@ -109,6 +110,18 @@ impl Screen for PersonPage {
     }
 }
 
+impl Screen for SearchPage {
+    type View = GridView;
+
+    fn title(&self) -> String {
+        search_page::TITLE.to_owned()
+    }
+
+    fn draw(view: &mut GridView, draw: Draw) -> Result<()> {
+        draw_grid(view, draw)
+    }
+}
+
 fn draw_grid(view: &mut GridView, draw: Draw) -> Result<()> {
     match draw {
         Draw::Header(header) => view.set_header(header),
@@ -126,5 +139,6 @@ fn draw_grid(view: &mut GridView, draw: Draw) -> Result<()> {
         Draw::FocusItem(index) => view.focus_item(index),
         Draw::FocusControl(index) => view.focus_control(index),
         Draw::FocusPerson(index) => view.focus_person(index),
+        Draw::FocusBody => view.focus_body(),
     }
 }

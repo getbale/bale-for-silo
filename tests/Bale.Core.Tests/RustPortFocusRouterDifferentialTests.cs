@@ -26,7 +26,7 @@ public class RustPortFocusRouterDifferentialTests
             {
                 0 => RandomLanding(rng),
                 1 => RandomGrid(rng),
-                2 => RandomDetailOrSearch(rng),
+                2 => RandomDetail(rng),
                 _ => RandomArbitraryMap(rng),
             };
 
@@ -93,24 +93,14 @@ public class RustPortFocusRouterDifferentialTests
         return AttachOptionalMapFields(rng, FocusMap.Grid(headers, cards, stateActions, retry, alphabet, OptIndex(rng, cardCount + 1)));
     }
 
-    private static FocusMap RandomDetailOrSearch(Random rng)
+    private static FocusMap RandomDetail(Random rng)
     {
-        if (rng.Next(2) == 0)
-        {
-            var actions = new FocusZone("actions", rng.Next(1, 6)) { Remembered = OptIndex(rng, 6), NamedItem = OptIndex(rng, 6) };
-            var sections = Enumerable.Range(0, rng.Next(0, 4))
-                .Select(i => new FocusZone($"sec-{i}", rng.Next(0, 8), FocusEntryRule.Remembered) { Remembered = OptIndex(rng, 8) });
-            FocusZone? seasons = rng.Next(2) == 0 ? new FocusZone("s", rng.Next(0, 5)) { Selected = OptIndex(rng, 5) } : null;
-            FocusZone? episodes = rng.Next(2) == 0 ? new FocusZone("e", rng.Next(0, 10)) { Remembered = OptIndex(rng, 10) } : null;
-            return AttachOptionalMapFields(rng, FocusMap.Detail(actions, sections, seasons, episodes, hasSynopsis: rng.Next(2) == 0));
-        }
-        var topBar = new FocusZone("bar", rng.Next(1, 5)) { Selected = OptIndex(rng, 5) };
-        var field = new FocusZone("field", rng.Next(1, 3));
-        var filters = new FocusZone("filters", rng.Next(0, 5)) { Selected = OptIndex(rng, 5) };
-        var people = new FocusZone("people", rng.Next(0, 6)) { Remembered = OptIndex(rng, 6) };
-        var results = new FocusZone("results", rng.Next(0, 16), Columns: rng.Next(1, 7)) { Remembered = OptIndex(rng, 16) };
-        FocusZone? retry = rng.Next(2) == 0 ? new FocusZone("retry", rng.Next(0, 2)) : null;
-        return AttachOptionalMapFields(rng, FocusMap.Search(topBar, field, filters, people, results, retry, OptIndex(rng, 20)));
+        var actions = new FocusZone("actions", rng.Next(1, 6)) { Remembered = OptIndex(rng, 6), NamedItem = OptIndex(rng, 6) };
+        var sections = Enumerable.Range(0, rng.Next(0, 4))
+            .Select(i => new FocusZone($"sec-{i}", rng.Next(0, 8), FocusEntryRule.Remembered) { Remembered = OptIndex(rng, 8) });
+        FocusZone? seasons = rng.Next(2) == 0 ? new FocusZone("s", rng.Next(0, 5)) { Selected = OptIndex(rng, 5) } : null;
+        FocusZone? episodes = rng.Next(2) == 0 ? new FocusZone("e", rng.Next(0, 10)) { Remembered = OptIndex(rng, 10) } : null;
+        return AttachOptionalMapFields(rng, FocusMap.Detail(actions, sections, seasons, episodes, hasSynopsis: rng.Next(2) == 0));
     }
 
     private static FocusMap RandomArbitraryMap(Random rng)

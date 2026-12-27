@@ -47,6 +47,7 @@ pub fn read(api: Api, cards: &Cards, ask: &Ask) -> Result<Read, ApiError> {
             _ => None,
         }),
         total: facts.total_said,
+        total_exact: facts.total_exact,
         library_has_items: facts.library_has_items,
     })
 }

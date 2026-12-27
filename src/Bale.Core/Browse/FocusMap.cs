@@ -50,11 +50,6 @@ public sealed record FocusMap(IReadOnlyList<FocusZone> Zones, FocusBackDestinati
     public const string Actions = "actions";
     public const string Seasons = "seasons";
     public const string Episodes = "episodes";
-    public const string SearchField = "search-field";
-    public const string SearchFilters = "search-filters";
-    public const string SearchPeople = "search-people";
-    public const string SearchResults = "search-results";
-    public const string SearchRetry = "search-retry";
 
     public string? DefaultContentZone { get; init; }
     public FocusAddress? RememberedContent { get; init; }
@@ -121,40 +116,5 @@ public sealed record FocusMap(IReadOnlyList<FocusZone> Zones, FocusBackDestinati
             zones.Add((episodes with { Id = Episodes, EntryRule = FocusEntryRule.Remembered }).WithVerticalNeighbors());
         zones.AddRange(sections.Select(zone => zone.WithVerticalNeighbors()));
         return new(zones, FocusBackDestination.Pop) { DefaultContentZone = Actions };
-    }
-
-    /// <summary>
-    /// PM-Search-1: top bar → field (query box, then Clear) → filters [selected] → People rail [remembered] → results
-    /// grid [remembered] → Retry. Up from the first result row reaches the People rail, else the selected filter.
-    /// <paramref name="resultBelowPerson"/> is the first-row card beneath the focused portrait (Down from People).
-    /// BK-4: Back from below the field returns to it; the next Back leaves Search for Home.
-    /// </summary>
-    public static FocusMap Search(FocusZone topBar, FocusZone field, FocusZone filters, FocusZone people,
-        FocusZone results, FocusZone? retry = null, int? resultBelowPerson = null)
-    {
-        var hasRetry = retry is { Count: > 0 };
-        var peopleDown = resultBelowPerson is { } below && results.Count > 0
-            ? FocusEdge.Named(SearchResults, Math.Clamp(below, 0, results.Count - 1)) : FocusEdge.NextZone;
-        List<FocusZone> zones =
-        [
-            topBar with { Id = TopBar, EntryRule = FocusEntryRule.Selected, Down = FocusEdge.NextZone },
-            (field with { Id = SearchField, EntryRule = FocusEntryRule.First, Layout = FocusZoneLayout.Horizontal })
-                .WithVerticalNeighbors(),
-            (filters with { Id = SearchFilters, EntryRule = FocusEntryRule.Selected }).WithVerticalNeighbors(),
-            (people with { Id = SearchPeople, EntryRule = FocusEntryRule.Remembered }).WithVerticalNeighbors()
-                with { Down = peopleDown },
-            results with
-            {
-                Id = SearchResults,
-                Layout = FocusZoneLayout.Grid,
-                UseGridPageEdges = true,
-                EntryRule = FocusEntryRule.Remembered,
-                Up = FocusEdge.NextZone,
-                Down = hasRetry ? FocusEdge.NextZone : default,
-            },
-        ];
-        if (hasRetry)
-            zones.Add(retry! with { Id = SearchRetry, EntryRule = FocusEntryRule.First, Up = FocusEdge.NextZone, Down = default });
-        return new(zones, FocusBackDestination.Home) { DefaultContentZone = SearchField, BackZone = SearchField };
     }
 }

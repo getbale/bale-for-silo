@@ -13,4 +13,7 @@ public sealed partial class SiloClient
 
     /// <summary>Makes a person's page.</summary>
     public AppPage CreatePersonPage(string personId) => _native.CreatePage(AppPage.PersonStart(personId));
+
+    /// <summary>Makes a Search page, with nothing in its field.</summary>
+    public AppPage CreateSearchPage() => _native.CreatePage(AppPage.SearchStart());
 }

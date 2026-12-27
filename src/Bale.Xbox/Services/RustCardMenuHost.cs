@@ -27,7 +27,7 @@ internal sealed record RustCardTarget(
 
 /// <summary>
 /// Shared Menu/Application/hold-Select card menu host for Rust pages (<see cref="CalendarPage"/>, <see cref="RustAppPage"/>,
-/// <see cref="RustSearchPage"/>, <see cref="RustDetailPage"/>). Draws with the Rust menu
+/// <see cref="RustDetailPage"/>). Draws with the Rust menu
 /// panel (<see cref="RustPanel"/>) anchored to the focused Rust card, with optimistic writes and rollback.
 /// </summary>
 internal sealed class RustCardMenuHost

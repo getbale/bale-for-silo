@@ -888,7 +888,7 @@ internal sealed unsafe partial class RustUi : IDisposable
         fixed (byte* text = bytes) Check("header", bale_ui_grid_set_header(_handle, text, (nuint)bytes.Length));
     }
 
-    /// <summary>Search's People rail: <see cref="Bale.Core.Browse.RustSearchItems.PeopleJson"/>; an empty list takes it away.</summary>
+    /// <summary>Search's People rail: the names and picture keys as JSON; an empty list takes it away.</summary>
     internal void SetPeople(string json)
     {
         var bytes = Encoding.UTF8.GetBytes(json);

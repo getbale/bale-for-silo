@@ -28,8 +28,8 @@ use crate::page_calls::{Widths, digest_text, read_answer};
 pub use collections::{collections, library_shelves};
 pub use facets::{FacetArguments, Facets, facets};
 pub use filter::Filter;
-pub use people::{resolve, search};
-pub use person::{Profile, media_types, profile};
+pub use people::{FoundPerson, SearchArguments, resolve, search};
+pub use person::{Profile, library_types, media_types, profile};
 pub use read::{Cards, read};
 pub use source::{Browse, PersonalList, Source};
 

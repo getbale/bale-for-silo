@@ -1,0 +1,639 @@
+//! Search: the kinds of titles, and the people and titles of what is typed (ui-pages.md B.2 item 5; TvSearchViewModel.kt,
+//! TvSearchScreen.kt). The text field is the host's: it stands in the gap that the header leaves for it, and it has focus
+//! of its own, which the page only hears of.
+
+mod show;
+mod text;
+
+use std::time::Duration;
+
+use bale_core::api::{Api, ApiError};
+use bale_core::catalog::card::Card;
+use bale_core::catalog::grid_list::{Ask, GridList, Part, Read};
+use bale_core::grid_calls::{self, Cards, FoundPerson, SearchArguments, Source};
+use bale_core::page_calls::Widths;
+use bale_core::session_memory::Memory;
+use bale_core::title_calls::TitleArguments;
+use ui::grid_content;
+
+use crate::card_grid::{self, CardGrid, Draw, Place};
+use crate::host::{Attach, Request, Told};
+use crate::media::Media;
+use crate::page::{self, Page, Tickets};
+
+pub type Event = page::Event<grid_content::Event, Call>;
+pub type Step = page::Step<Draw, Call>;
+
+pub const TITLE: &str = "Search";
+
+/// The timer that runs while the viewer types; the other one is the focused card's.
+const TYPING: u8 = 1;
+/// How long nothing is typed before the search starts (TvSearchViewModel.kt).
+const TYPING_PAUSE: Duration = Duration::from_millis(300);
+/// The next page is read once a card this near to the last one is on screen (TvCatalogGrid.kt).
+const NEAR_END: usize = 6;
+
+#[derive(Debug, PartialEq)]
+pub enum Call {
+    /// The types of the viewer's libraries.
+    Libraries,
+    Titles {
+        cards: Cards,
+        ask: Ask,
+    },
+    People {
+        search: SearchArguments,
+        ticket: u64,
+    },
+}
+
+#[derive(Debug)]
+pub enum Answer {
+    Libraries(Option<Vec<String>>),
+    Titles(Read),
+    People(Vec<FoundPerson>),
+}
+
+impl page::Call for Call {
+    type Answer = Answer;
+
+    fn name(&self) -> &'static str {
+        match self {
+            Self::Libraries => "search libraries",
+            Self::Titles { .. } => "search titles",
+            Self::People { .. } => "search people",
+        }
+    }
+
+    fn make(&self, api: Api, _: &Memory) -> Result<Answer, ApiError> {
+        match self {
+            Self::Libraries => grid_calls::library_types(api).map(Answer::Libraries),
+            Self::Titles { cards, ask } => grid_calls::read(api, cards, ask).map(Answer::Titles),
+            Self::People { search, .. } => grid_calls::search(api, search).map(Answer::People),
+        }
+    }
+
+    fn slot(&self) -> Option<u8> {
+        match self {
+            Self::Libraries => None,
+            Self::Titles { .. } => Some(0),
+            Self::People { .. } => Some(1),
+        }
+    }
+}
+
+/// What the viewer opened last, which a return goes to. It follows focus among its own kind.
+#[derive(Debug)]
+enum Opened {
+    Title(Place),
+    /// By its id.
+    Person(String),
+}
+
+pub struct SearchPage {
+    /// What is in the field, as it was typed.
+    text: String,
+    /// The pills, and whether the server has said which there are.
+    offered: Vec<Media>,
+    is_offer_known: bool,
+    chosen: Media,
+    /// Settings › General › Show Audiobooks.
+    shows_audiobooks: bool,
+
+    titles: GridList,
+    /// Where they come from.
+    cards: Cards,
+    /// The cards on screen are of another search or another visit.
+    is_new: bool,
+    /// Of the whole search, as the last page said it.
+    total: Option<i64>,
+    is_total_exact: bool,
+    /// None until the server has answered.
+    people: Option<Vec<FoundPerson>>,
+    /// The ticket of the people the page waits for.
+    awaited_people: Option<u64>,
+    tickets: Tickets,
+    /// The ticket of the pause after the last key.
+    pause: Option<u64>,
+
+    grid: CardGrid,
+    /// The last card on screen, as the drawn page said it last.
+    last_visible: Option<usize>,
+    opened: Option<Opened>,
+    /// The host's field has focus, or had it last.
+    is_in_field: bool,
+    is_open: bool,
+    steps: Vec<Step>,
+}
+
+impl Default for SearchPage {
+    fn default() -> Self {
+        let offered = vec![Media::All, Media::Movies, Media::Series];
+        Self {
+            cards: cards("", Media::All, false),
+            text: String::new(),
+            offered,
+            is_offer_known: false,
+            chosen: Media::All,
+            shows_audiobooks: false,
+            titles: GridList::default(),
+            is_new: false,
+            total: None,
+            is_total_exact: false,
+            people: None,
+            awaited_people: None,
+            tickets: Tickets::default(),
+            pause: None,
+            grid: CardGrid::default(),
+            last_visible: None,
+            opened: None,
+            is_in_field: true,
+            is_open: false,
+            steps: Vec::new(),
+        }
+    }
+}
+
+impl SearchPage {
+    // ---- On and off the screen
+
+    fn open(&mut self, attach: Attach, scale: f32) {
+        self.grid.look = attach.look;
+        self.grid.scale = scale;
+        self.is_new = true;
+        self.shows_audiobooks = attach.audiobooks;
+        self.is_open = attach.current;
+        self.ask(Request::Page {
+            title: TITLE.to_owned(),
+        });
+        self.tell_field();
+        if !attach.current {
+            self.show();
+            return;
+        }
+        if let Some(Opened::Title(place)) = &self.opened {
+            self.grid.place = place.clone();
+        }
+        // What the last visit didn't get to the end of starts again.
+        if self.is_blank() || self.titles.is_loaded() {
+            let is_missing = self.people.is_none() && !self.is_blank();
+            let people = is_missing.then(|| self.people_call());
+            self.show();
+            self.steps.extend(people.map(Step::Call));
+        } else {
+            self.search();
+        }
+        self.focus_first();
+        self.grid.place = Place::default();
+        if !self.is_offer_known {
+            self.call(Call::Libraries);
+        }
+    }
+
+    /// Focus as the page comes on screen: on the field, or where a title or a person was opened (behavior-spec RT-3,
+    /// RT-5).
+    fn focus_first(&mut self) {
+        let is_back = match &self.opened {
+            // The cards were drawn with focus on it.
+            Some(Opened::Title(_)) => self.grid.place_index(&self.titles).is_some(),
+            Some(Opened::Person(id)) => {
+                let mut people = self.people.iter().flatten();
+                // Nobody else takes the place of a person who is gone.
+                let index = people.position(|person| person.id == *id);
+                self.steps
+                    .extend(index.map(|index| Step::Draw(Draw::FocusPerson(index))));
+                index.is_some()
+            }
+            None => false,
+        };
+        self.is_in_field = !is_back;
+        self.give_focus();
+    }
+
+    fn give_focus(&mut self) {
+        self.ask(match self.is_in_field {
+            true => Request::FocusField,
+            false => Request::FocusPage,
+        });
+    }
+
+    fn close(&mut self) {
+        self.is_open = false;
+        self.titles.leave();
+        self.awaited_people = None;
+        self.pause = None;
+        self.last_visible = None;
+        self.grid.leave();
+    }
+
+    // ---- What is searched for
+
+    fn query(&self) -> &str {
+        self.text.trim()
+    }
+
+    fn is_blank(&self) -> bool {
+        self.query().is_empty()
+    }
+
+    /// The viewer typed, or cleared the field.
+    fn type_text(&mut self, text: String) {
+        let is_same = text.trim() == self.query();
+        self.text = text;
+        if is_same {
+            // Only spaces around it. Clear may come or go.
+            self.show_header();
+            return;
+        }
+        self.opened = None;
+        self.forget_results();
+        // Late answers to what was there before don't count from here on.
+        self.titles.change_query(!self.is_blank());
+        self.pause = (!self.is_blank()).then(|| self.tickets.issue());
+        self.steps.extend(self.pause.map(|ticket| Step::Wait {
+            timer: TYPING,
+            ticket,
+            after: TYPING_PAUSE,
+        }));
+        self.show();
+    }
+
+    fn choose(&mut self, media: Media) {
+        if media != self.chosen {
+            self.opened = None;
+        }
+        self.chosen = media;
+        self.search();
+    }
+
+    /// The pills follow the libraries, as the top bar's tabs do.
+    fn offer(&mut self, libraries: &[String]) {
+        let offered = offered(libraries, self.shows_audiobooks);
+        self.is_offer_known = true;
+        if offered == self.offered {
+            return;
+        }
+        let had_audiobooks = self.has_audiobooks();
+        self.offered = offered;
+        self.tell_field();
+        // The search that is there may be of other titles than these.
+        if !self.offered.contains(&self.chosen) {
+            self.choose(Media::All);
+        } else if had_audiobooks != self.has_audiobooks() && !self.is_blank() {
+            self.search();
+        } else {
+            self.show();
+        }
+    }
+
+    fn has_audiobooks(&self) -> bool {
+        self.offered.contains(&Media::Audiobooks)
+    }
+
+    // ---- Reading
+
+    /// Starts the search anew. Its titles take the place of those on screen once they are there; people go at once.
+    fn search(&mut self) {
+        self.pause = None;
+        self.forget_results();
+        if self.is_blank() {
+            self.titles.change_query(false);
+            self.show();
+            return;
+        }
+        self.cards = cards(self.query(), self.chosen, self.has_audiobooks());
+        let ask = self.titles.read_first_keeping();
+        let people = self.people_call();
+        self.show();
+        // Neither waits for the other, nor fails with it.
+        self.call(people);
+        self.read(ask);
+    }
+
+    fn forget_results(&mut self) {
+        self.people = None;
+        self.awaited_people = None;
+        self.total = None;
+        self.is_total_exact = false;
+    }
+
+    fn people_call(&mut self) -> Call {
+        let ticket = self.tickets.issue();
+        self.awaited_people = Some(ticket);
+        let search = SearchArguments {
+            query: self.query().to_owned(),
+            media_type: self.chosen.kind().map(str::to_owned),
+            show_audiobooks: self.has_audiobooks(),
+        };
+        Call::People { search, ticket }
+    }
+
+    fn read_more(&mut self, retry: bool) {
+        if let Some(ask) = self.titles.read_next(retry) {
+            self.show();
+            self.read(ask);
+        }
+    }
+
+    /// Reads the next page when the end of the cards is near, and only while the viewer is among them.
+    fn read_on(&mut self) {
+        let last = self.last_visible.filter(|_| self.grid.has_host_focus());
+        if last.is_some_and(|last| last + NEAR_END >= self.titles.count()) {
+            self.read_more(false);
+        }
+    }
+
+    fn read(&mut self, ask: Ask) {
+        let cards = self.cards.clone();
+        self.call(Call::Titles { cards, ask });
+    }
+
+    fn on_answer(&mut self, call: Call, answer: Result<Answer, ApiError>) {
+        match (call, answer) {
+            (Call::Libraries, Ok(Answer::Libraries(libraries))) => {
+                self.offer(&libraries.unwrap_or_default());
+            }
+            (Call::Titles { ask, .. }, Ok(Answer::Titles(read))) => {
+                let is_first = self.titles.awaits() == Some(Part::First);
+                let (total, is_exact) = (read.total, read.total_exact);
+                if self.titles.take(ask.generation, read) {
+                    self.total = total;
+                    self.is_total_exact = is_exact;
+                    self.is_new |= is_first;
+                    self.show();
+                }
+            }
+            (Call::Titles { ask, .. }, Err(_)) => {
+                if self.titles.refuse(ask.generation, false) {
+                    self.show();
+                    // ST-2. Who is typing keeps the field.
+                    if self.is_unavailable() && !self.is_in_field {
+                        self.draw(Draw::FocusBody);
+                        self.give_focus();
+                    }
+                }
+            }
+            (Call::People { ticket, .. }, answer) if self.awaited_people == Some(ticket) => {
+                self.awaited_people = None;
+                if let Ok(Answer::People(people)) = answer {
+                    self.people = Some(people);
+                }
+                self.show();
+            }
+            // The pills stay as they are, and are asked for on the next visit, like the people who weren't found.
+            _ => {}
+        }
+    }
+
+    // ---- The drawn page's events
+
+    fn on_drawn(&mut self, event: grid_content::Event, line: usize) {
+        use grid_content::Event;
+        match event {
+            Event::Activate { index, id } => {
+                // The press may have been for titles that have been replaced since.
+                let card = card_grid::card_at(&self.titles, index);
+                if let Some(card) = card.filter(|card| card.content_id == id) {
+                    let (content_id, kind) = opens(card);
+                    let request = Request::Title {
+                        content_id: content_id.to_owned(),
+                        kind: kind.to_owned(),
+                        library: None,
+                    };
+                    let id = Some(id);
+                    self.opened = Some(Opened::Title(Place { id, index, line }));
+                    self.ask(request);
+                }
+            }
+            Event::Person { index } => {
+                if let Some(id) = self.person_id(index) {
+                    self.opened = Some(Opened::Person(id.clone()));
+                    self.ask(Request::Person { person_id: id });
+                }
+            }
+            Event::Focus {
+                index,
+                last_visible,
+                name,
+            } => {
+                self.steps.extend(self.grid.focus(index));
+                self.last_visible = last_visible.filter(|_| index.is_some());
+                if let (Some(index), Some(Opened::Title(place))) = (index, &mut self.opened)
+                    && let Some(card) = card_grid::card_at(&self.titles, index)
+                {
+                    let id = Some(card.content_id.clone());
+                    *place = Place { id, index, line };
+                }
+                self.ask(Request::Focused { index, name });
+                self.read_on();
+            }
+            Event::PersonFocus { index, name } => {
+                self.leave_cards();
+                if let (Some(id), Some(Opened::Person(_))) = (self.person_id(index), &self.opened) {
+                    self.opened = Some(Opened::Person(id));
+                }
+                self.ask(Request::Focused { index: None, name });
+            }
+            Event::ControlFocus { name, .. } => {
+                self.leave_cards();
+                // It rests there while the viewer types, which is no move.
+                if !self.is_in_field {
+                    self.ask(Request::Focused { index: None, name });
+                }
+            }
+            Event::Control { index } => {
+                if let Some(media) = self.offered.get(index) {
+                    self.choose(*media);
+                }
+            }
+            Event::WantPictures(keys) => {
+                let mut pictures = card_grid::pictures(&self.titles, keys);
+                let photos = self.people.iter().flatten();
+                let photos: Vec<_> = photos.filter_map(|person| person.photo.as_ref()).collect();
+                for (key, address) in &mut pictures {
+                    if let Some(photo) = photos.iter().find(|photo| photo.key() == key) {
+                        *address = Some((*photo).clone());
+                    }
+                }
+                self.steps.push(Step::Pictures(pictures));
+            }
+            Event::Retry => {
+                self.focus_filter();
+                self.search();
+            }
+            // The cards on screen are of the search before, whose next pages are gone.
+            Event::RetryMore if !self.titles.is_loaded() => self.search(),
+            Event::RetryMore => self.read_more(true),
+            // Of other pages. The next page comes by `read_on`: the drawn page's own rule would ask for it at once, while
+            // focus is still in the field.
+            Event::NearEnd { .. }
+            | Event::Action
+            | Event::Letter { .. }
+            | Event::Above
+            | Event::AboveFocus { .. } => {}
+        }
+    }
+
+    fn person_id(&self, index: usize) -> Option<String> {
+        let person = self.people.as_ref()?.get(index)?;
+        Some(person.id.clone())
+    }
+
+    /// Focus is on no card.
+    fn leave_cards(&mut self) {
+        self.steps.extend(self.grid.focus(None));
+        self.last_visible = None;
+    }
+
+    // ---- What the host tells
+
+    fn on_told(&mut self, told: Told) {
+        let changed = match told {
+            Told::Query { text } => return self.type_text(text),
+            Told::Field => {
+                self.is_in_field = true;
+                self.focus_filter();
+                return;
+            }
+            Told::RestoreFocus => return self.give_focus(),
+            Told::Look(look) => {
+                self.grid.look = *look;
+                return;
+            }
+            Told::Flags(flags) => {
+                let id = flags.content_id.clone();
+                self.titles.flag(flags);
+                id
+            }
+            Told::Restore(restore) => {
+                self.titles.restore(&restore);
+                restore.content_id
+            }
+            _ => return,
+        };
+        let card = self.grid.draw_again(&self.titles, &changed);
+        self.steps.extend(card.map(Step::Draw));
+    }
+
+    fn on_host_focus(&mut self, has_focus: bool) {
+        self.steps.extend(self.grid.host_focus(has_focus));
+        if !has_focus || !self.is_open {
+            return;
+        }
+        if self.is_in_field {
+            // Down from the field enters the chosen filter.
+            self.is_in_field = false;
+            self.focus_filter();
+            let name = self.chosen.label().to_owned();
+            self.ask(Request::Focused { index: None, name });
+        }
+        self.read_on();
+    }
+
+    // ---- Small helpers
+
+    /// The drawn page's focus goes to the chosen filter, with the top of the page on screen.
+    fn focus_filter(&mut self) {
+        let chosen = self.offered.iter().position(|media| *media == self.chosen);
+        self.leave_cards();
+        self.draw(Draw::FocusControl(chosen.unwrap_or(0)));
+    }
+
+    fn draw(&mut self, draw: Draw) {
+        self.steps.push(Step::Draw(draw));
+    }
+
+    fn call(&mut self, call: Call) {
+        self.steps.push(Step::Call(call));
+    }
+
+    fn ask(&mut self, request: Request) {
+        self.steps.push(Step::Ask(request));
+    }
+}
+
+impl Page for SearchPage {
+    type Drawn = grid_content::Event;
+    type Draw = Draw;
+    type Call = Call;
+
+    fn step(&mut self, event: Event) -> Vec<Step> {
+        match event {
+            Event::Open { attach, scale } => self.open(*attach, scale),
+            Event::Close => self.close(),
+            Event::HostFocus(has_focus) => self.on_host_focus(has_focus),
+            _ if !self.is_open => {}
+            Event::Drawn { event, place } => self.on_drawn(event, place),
+            Event::Answered { call, answer } => self.on_answer(call, answer),
+            Event::TimeUp {
+                timer: TYPING,
+                ticket,
+            } => {
+                if self.pause == Some(ticket) {
+                    self.search();
+                }
+            }
+            Event::TimeUp { ticket, .. } => {
+                // PM-Grid-4
+                if let Some(card) = self.grid.rested(&self.titles, ticket) {
+                    let (id, _) = opens(card);
+                    let title = TitleArguments::for_page(id.to_owned(), None);
+                    self.steps.push(Step::ReadAhead(title));
+                }
+            }
+            Event::Told(told) => self.on_told(told),
+        }
+        std::mem::take(&mut self.steps)
+    }
+
+    fn menu_card(&self) -> Option<&Card> {
+        self.grid.menu_card(&self.titles)
+    }
+
+    fn describe(&self) -> String {
+        format!(
+            "search type={} cards={} people={} field={}",
+            self.chosen.kind().unwrap_or("all"),
+            self.titles.count(),
+            self.people.as_ref().map_or(0, Vec::len),
+            self.is_in_field
+        )
+    }
+}
+
+fn cards(query: &str, media: Media, show_audiobooks: bool) -> Cards {
+    Cards::Titles {
+        source: Source::Search {
+            query: query.to_owned(),
+            media_type: media.kind().map(str::to_owned),
+            show_audiobooks,
+        },
+        widths: Widths::GRID,
+    }
+}
+
+/// The title a result opens, and its kind: an episode's is its series.
+fn opens(card: &Card) -> (&str, &str) {
+    match &card.series_id {
+        Some(series) if card.kind == "episode" => (series, "series"),
+        _ => (&card.content_id, &card.kind),
+    }
+}
+
+/// The kinds to choose from. Any video library offers both of its kinds, as TvSearchViewModel.kt does; music has none.
+fn offered(libraries: &[String], shows_audiobooks: bool) -> Vec<Media> {
+    let has = |kinds: &[&str]| libraries.iter().any(|kind| kinds.contains(&kind.as_str()));
+    let mut offered = vec![Media::All];
+    if has(&[
+        "movie", "movies", "video", "series", "show", "shows", "tv", "mixed",
+    ]) {
+        offered.extend([Media::Movies, Media::Series]);
+    }
+    if shows_audiobooks && has(&["audiobook", "audiobooks"]) {
+        offered.push(Media::Audiobooks);
+    }
+    offered
+}
+
+#[cfg(test)]
+mod tests;

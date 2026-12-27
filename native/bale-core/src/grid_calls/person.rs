@@ -3,7 +3,7 @@
 
 use crate::api::{Api, ApiError, encoded};
 use crate::catalog::address::{Address, Resolver};
-use crate::catalog::wire::{CatalogPage, Date, Person, UserLibraries};
+use crate::catalog::wire::{CatalogPage, Date, Person, UserLibraries, UserLibrary};
 use crate::connection_settings::MONTHS;
 use crate::dotnet::{is_letter_or_digit, lower, non_empty, starts_with_ignore_case};
 use crate::page_calls::{Query, at_once, ends_call, read_answer};
@@ -133,17 +133,23 @@ pub fn media_types(
     Ok(types)
 }
 
+/// The types of the viewer's libraries, in small letters; None when the server names no libraries at all.
+pub fn library_types(api: Api) -> Result<Option<Vec<String>>, ApiError> {
+    let body = Query(Vec::new()).get(api, "/api/v2/user/libraries")?;
+    let answer: UserLibraries = read_answer(&body)?;
+    let kind = |kind: Option<String>| lower(kind.unwrap_or_default().trim());
+    let types = |libraries: Vec<UserLibrary>| {
+        let libraries = libraries.into_iter();
+        libraries.map(|library| kind(library.kind)).collect()
+    };
+    Ok(answer.items.map(types))
+}
+
 fn read_probe(api: Api, person_id: &str, probe: &Probe) -> Result<Found, ApiError> {
     let mut query = Query(Vec::new());
     let (found, unknown) = match *probe {
         Probe::Libraries => {
-            let answer = query.get(api, "/api/v2/user/libraries");
-            let answer = answer.and_then(|body| read_answer::<UserLibraries>(&body));
-            let types = answer.map(|answer| {
-                let libraries = answer.items?.into_iter();
-                let kind = |kind: Option<String>| lower(&kind.unwrap_or_default());
-                Some(libraries.map(|library| kind(library.kind)).collect())
-            });
+            let types = library_types(api);
             (types.map(Found::Libraries), Found::Libraries(None))
         }
         Probe::Titles(media_type) => {

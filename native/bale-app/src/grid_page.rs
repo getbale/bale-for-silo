@@ -19,6 +19,7 @@ use bale_core::catalog::card::Card;
 use bale_core::catalog::edits::{Flags, Restore};
 use bale_core::catalog::grid_list::{Ask, GridList, Part, Read};
 use bale_core::grid_calls::Browse;
+use bale_core::title_calls::TitleArguments;
 use serde::Deserialize;
 use ui::grid_content::{self, More, State};
 
@@ -170,6 +171,8 @@ impl GridPage {
                     self.draw(Draw::FocusItem(0));
                 }
             }
+            // Of other pages.
+            Told::Query { .. } | Told::Field | Told::RestoreFocus => {}
         }
     }
 
@@ -497,9 +500,11 @@ impl Page for GridPage {
             Event::Drawn { event, place } => self.on_drawn(event, place),
             Event::Answered { call, answer } => self.on_answer(call, answer),
             Event::TimeUp { ticket, .. } => {
-                let library = self.source.opens_in();
-                let ahead = self.grid.rested(&self.reading.list, ticket, library);
-                self.steps.extend(ahead.map(Step::ReadAhead));
+                if let Some(card) = self.grid.rested(&self.reading.list, ticket) {
+                    let library = self.source.opens_in().map(str::to_owned);
+                    let title = TitleArguments::for_page(card.content_id.clone(), library);
+                    self.steps.push(Step::ReadAhead(title));
+                }
             }
             Event::Told(told) => self.on_told(told),
         }

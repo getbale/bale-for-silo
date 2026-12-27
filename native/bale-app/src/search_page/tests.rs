@@ -1,0 +1,705 @@
+//! The page against a server.
+
+use bale_core::catalog::edits::{Flags, Restore};
+use bale_core::http_request::Failure;
+use bale_core::test_http::Reply;
+use serde_json::{Value, json};
+use ui::grid_content::{More, State};
+
+use super::*;
+use crate::test_visit::grid::{Focus, GridScreen};
+use crate::test_visit::{self, attach};
+
+type Visit = test_visit::Visit<SearchPage, GridScreen, Library>;
+
+/// What the server has: a string a page and a letter a title. None: it can't be read.
+struct Library {
+    kinds: Option<Vec<&'static str>>,
+    pages: Vec<Option<&'static str>>,
+    total: Option<i64>,
+    is_total_exact: bool,
+    /// The ids, which are also the names.
+    people: Vec<&'static str>,
+}
+
+impl test_visit::Library for Library {
+    fn answer(&self, target: &str, _: &[u8]) -> Reply {
+        let ok = |body: Value| Reply::Full {
+            status: 200,
+            headers: Vec::new(),
+            body: body.to_string().into_bytes(),
+        };
+        let part = |name: &str| {
+            target
+                .split(['?', '&'])
+                .find_map(|part| part.strip_prefix(name))
+        };
+        if target.contains("/user/libraries") {
+            let Some(kinds) = &self.kinds else {
+                return Reply::status(500);
+            };
+            let libraries: Vec<_> = kinds.iter().map(|kind| json!({ "type": kind })).collect();
+            return ok(json!({ "items": libraries }));
+        }
+        if target.contains("/capabilities") {
+            return ok(json!({ "people_media_scope": true }));
+        }
+        if target.contains("/catalog/people") {
+            let person = |id: &&str| json!({ "id": id, "name": id, "photo_url": format!("/{id}.jpg?exp=9") });
+            let people: Vec<_> = self.people.iter().map(person).collect();
+            return ok(json!({ "items": people }));
+        }
+        let number: usize = part("cursor=").map_or(0, |cursor| cursor.parse().unwrap());
+        let Some(titles) = self.pages[number] else {
+            return Reply::status(500);
+        };
+        let has_more = number + 1 < self.pages.len();
+        let items = titles.chars().map(|title| {
+            let kind = match title {
+                'z' => "audiobook",
+                'e' => "episode",
+                _ => "movie",
+            };
+            json!({ "content_id": title, "type": kind, "title": title,
+                "series_id": (kind == "episode").then_some("the series") })
+        });
+        ok(
+            json!({ "items": items.collect::<Vec<_>>(), "total": self.total, "total_exact": self.is_total_exact,
+            "page": { "has_more": has_more, "next_cursor": has_more.then(|| (number + 1).to_string()) } }),
+        )
+    }
+}
+
+impl Visit {
+    /// The page is on screen, and a server with these titles.
+    fn open(pages: &[&'static str]) -> Self {
+        let mut visit = Self::new(pages);
+        visit.enter();
+        visit
+    }
+
+    fn new(pages: &[&'static str]) -> Self {
+        let library = Library {
+            kinds: Some(vec!["movies", "tv"]),
+            pages: pages.iter().copied().map(Some).collect(),
+            total: None,
+            is_total_exact: false,
+            people: Vec::new(),
+        };
+        Self::of(SearchPage::default(), library)
+    }
+
+    /// The page after a search.
+    fn found(pages: &[&'static str]) -> Self {
+        let mut visit = Self::open(pages);
+        visit.search("x");
+        visit
+    }
+
+    fn hold(&mut self, pages: &[&'static str]) {
+        self.library().pages = pages.iter().copied().map(Some).collect();
+    }
+
+    /// The field's text is this now.
+    fn enter_text(&mut self, text: &str) {
+        self.told(Told::Query {
+            text: text.to_owned(),
+        });
+    }
+
+    /// Types, and waits for the search to start.
+    fn search(&mut self, text: &str) {
+        self.enter_text(text);
+        self.time_up();
+    }
+
+    /// Down from the field, onto the chosen filter.
+    fn go_down(&mut self) {
+        self.move_focus(false);
+        self.tell_focus();
+    }
+
+    /// From the field to a card, with this one as the last on screen.
+    fn go_to(&mut self, index: usize, last_visible: usize) {
+        self.go_down();
+        self.screen.focus = Focus::Card(index);
+        let name = self.screen.items[index].name.clone();
+        self.drawn(grid_content::Event::Focus {
+            index: Some(index),
+            last_visible: Some(last_visible),
+            name,
+        });
+    }
+
+    fn people(&self) -> Vec<&str> {
+        let people = self.screen.people.iter();
+        people.map(|person| person.name.as_str()).collect()
+    }
+
+    fn searches(&self) -> Vec<String> {
+        let mut requests = self.requests();
+        requests.retain(|request| request.contains("source=query"));
+        requests
+    }
+
+    fn hint(&self) -> &str {
+        match &self.screen.state {
+            State::Empty { hint, .. } => hint,
+            state => panic!("{state:?}"),
+        }
+    }
+
+    fn placeholder(&self) -> &str {
+        let mut asked = self.asked.iter().rev();
+        let placeholder = asked.find_map(|request| match request {
+            Request::Field { placeholder, .. } => Some(placeholder),
+            _ => None,
+        });
+        placeholder.expect("the field has a hint")
+    }
+
+    fn field_width(&self) -> f32 {
+        self.screen.header.field.expect("there is a field")
+    }
+
+    /// The answers come in another order.
+    fn answer_last(&mut self) {
+        let call = self.waiting.pop().unwrap();
+        self.waiting.insert(0, call);
+        self.answer();
+    }
+}
+
+#[test]
+fn the_page_opens_on_its_field() {
+    let visit = Visit::open(&["a"]);
+    assert_eq!(
+        visit.asked[0],
+        Request::Page {
+            title: "Search".to_owned()
+        }
+    );
+    assert!(visit.is_in_field);
+    assert_eq!(visit.pills(), ["All", "Movies", "Series"]);
+    assert_eq!(visit.heading(), "Search your library");
+    assert_eq!(visit.hint(), "Find movies and series in one place.");
+    assert_eq!(visit.placeholder(), "Search movies and series");
+    assert_eq!((visit.count(), visit.titles().as_str()), (None, ""));
+    assert!(visit.searches().is_empty());
+}
+
+#[test]
+fn a_search_starts_when_the_typing_pauses() {
+    let mut visit = Visit::open(&["ab"]);
+    let narrow = visit.field_width();
+    visit.enter_text("a");
+    assert!(visit.field_width() > narrow, "there is room for Clear");
+    visit.enter_text(" a film ");
+    assert!(visit.searches().is_empty());
+    // Not "No matches": nobody has looked yet.
+    assert_eq!(visit.count(), Some("Searching…"));
+    assert_eq!(visit.screen.state, State::Loading);
+    visit.time_up();
+    let [search] = &visit.searches()[..] else {
+        panic!("{:?}", visit.searches());
+    };
+    for part in ["q=a%20film&", "limit=40", "poster_width=276"] {
+        assert!(search.contains(part), "{part} in {search}");
+    }
+    assert!(!search.contains("type="));
+    assert_eq!(
+        (visit.titles().as_str(), visit.count()),
+        ("ab", Some("2 results"))
+    );
+    assert_eq!(visit.screen.state, State::Content);
+    assert!(visit.is_in_field);
+}
+
+#[test]
+fn an_old_pause_starts_nothing() {
+    let mut visit = Visit::open(&["ab"]);
+    visit.enter_text("a");
+    let (timer, ticket) = visit.waits.pop().unwrap();
+    visit.enter_text("ab");
+    visit.step(Event::TimeUp { timer, ticket });
+    assert!(visit.searches().is_empty());
+    visit.enter_text("");
+    visit.time_up();
+    assert!(visit.searches().is_empty());
+}
+
+#[test]
+fn spaces_around_it_are_the_same_search() {
+    let mut visit = Visit::found(&["ab"]);
+    visit.enter_text("x ");
+    assert!(visit.waits.is_empty());
+    assert_eq!(
+        (visit.titles().as_str(), visit.count()),
+        ("ab", Some("2 results"))
+    );
+}
+
+#[test]
+fn the_titles_stay_until_the_next_search_has_its_own() {
+    let mut visit = Visit::found(&["ab"]);
+    visit.library().people = vec!["Ann"];
+    visit.search("y");
+    assert_eq!(visit.people(), ["Ann"]);
+    visit.is_slow = true;
+    visit.enter_text("z");
+    // People go at once: whoever is there now may not be who is looked for.
+    assert_eq!((visit.titles().as_str(), visit.people().len()), ("ab", 0));
+    assert_eq!(visit.count(), Some("Searching…"));
+    visit.time_up();
+    visit.hold(&["c"]);
+    assert_eq!(visit.titles(), "ab");
+    visit.answer();
+    visit.answer();
+    assert_eq!(
+        (visit.titles().as_str(), visit.count()),
+        ("c", Some("1 result"))
+    );
+}
+
+#[test]
+fn clear_takes_everything_away() {
+    let mut visit = Visit::open(&["ab"]);
+    visit.library().people = vec!["Ann"];
+    visit.search("x");
+    visit.enter_text("");
+    assert_eq!((visit.titles().as_str(), visit.people().len()), ("", 0));
+    assert_eq!(
+        (visit.count(), visit.heading()),
+        (None, "Search your library")
+    );
+}
+
+#[test]
+fn late_answers_to_another_search_do_not_count() {
+    let mut visit = Visit::open(&["ab"]);
+    visit.library().people = vec!["Ann"];
+    visit.is_slow = true;
+    visit.search("x");
+    assert_eq!(visit.waiting.len(), 2);
+    visit.enter_text("y");
+    visit.answer();
+    visit.answer();
+    assert_eq!((visit.titles().as_str(), visit.people().len()), ("", 0));
+    assert_eq!(visit.screen.state, State::Loading);
+    // A failed one says nothing either.
+    visit.time_up();
+    let late = visit.waiting.pop().unwrap();
+    visit.press("Movies");
+    visit.waiting.insert(0, late);
+    visit.fail(ApiError::Unreadable);
+    assert_eq!(visit.count(), Some("Searching…"));
+    assert_eq!(visit.waiting.len(), 2);
+}
+
+#[test]
+fn people_and_titles_come_in_any_order() {
+    for people_first in [true, false] {
+        let mut visit = Visit::open(&["ab"]);
+        visit.library().people = vec!["Ann", "Bob"];
+        visit.is_slow = true;
+        visit.search("x");
+        if people_first {
+            visit.answer();
+            assert_eq!((visit.titles().as_str(), visit.people().len()), ("", 2));
+            assert_eq!(visit.screen.state, State::Loading);
+        } else {
+            visit.answer_last();
+            assert_eq!((visit.titles().as_str(), visit.people().len()), ("ab", 0));
+        }
+        visit.answer();
+        assert_eq!((visit.titles().as_str(), visit.people().len()), ("ab", 2));
+        // Neither fails with the other.
+        visit.search("y");
+        visit.answer();
+        visit.library().pages[0] = None;
+        visit.answer();
+        assert_eq!((visit.titles().as_str(), visit.people().len()), ("ab", 2));
+        assert_eq!(visit.count(), Some("Couldn't update results"));
+    }
+}
+
+#[test]
+fn people_alone_are_an_answer() {
+    let mut visit = Visit::open(&[""]);
+    visit.library().people = vec!["Ann"];
+    visit.is_slow = true;
+    visit.search("Ann");
+    // The titles are known first: it isn't "No matches" while people are still looked for.
+    visit.answer_last();
+    assert_eq!(
+        (visit.count(), &visit.screen.state),
+        (Some("Searching…"), &State::Loading)
+    );
+    visit.answer();
+    assert_eq!(
+        (visit.count(), &visit.screen.state),
+        (Some("No matching titles"), &State::Content)
+    );
+    // Nor do people who can't be read hold the answer up.
+    visit.search("Bob");
+    visit.fail(ApiError::Unreadable);
+    visit.answer();
+    assert_eq!(visit.heading(), "No matches for “Bob”");
+}
+
+#[test]
+fn nothing_found_says_what_to_try() {
+    let visit = Visit::found(&[""]);
+    assert_eq!(visit.heading(), "No matches for “x”");
+    assert_eq!(visit.hint(), "Try a shorter title or a different filter.");
+    assert_eq!(visit.count(), Some("No results"));
+    assert!(visit.is_in_field);
+}
+
+#[test]
+fn a_filter_searches_again_and_keeps_focus() {
+    let mut visit = Visit::found(&["ab"]);
+    visit.go_down();
+    assert_eq!(visit.pill(), Some("All"));
+    visit.hold(&["s"]);
+    visit.library().total = Some(1200);
+    visit.press("Series");
+    assert!(visit.searches()[1].contains("type=series"));
+    assert_eq!(
+        (visit.titles().as_str(), visit.pill()),
+        ("s", Some("Series"))
+    );
+    assert_eq!(visit.count(), Some("About 1200 results"));
+    visit.library().is_total_exact = true;
+    visit.press("Series");
+    assert_eq!(visit.count(), Some("1200 results"));
+    // Among all are titles that Bale doesn't show, which the server counts.
+    visit.press("All");
+    assert_eq!(visit.count(), Some("1 result"));
+}
+
+#[test]
+fn up_to_the_field_and_down_again_is_on_the_chosen_filter() {
+    let mut visit = Visit::found(&["ab"]);
+    visit.go_down();
+    visit.press("Movies");
+    visit.focus_card(1, 0);
+    visit.move_focus(true);
+    assert_eq!(visit.pill(), Some("Movies"));
+    visit.go_down();
+    assert_eq!(visit.pill(), Some("Movies"));
+    assert!(!visit.page.is_in_field);
+}
+
+#[test]
+fn the_filters_follow_the_libraries() {
+    let kinds = |kinds: &[&str], audiobooks| {
+        let kinds: Vec<_> = kinds.iter().copied().map(str::to_owned).collect();
+        offered(&kinds, audiobooks)
+    };
+    use Media::*;
+    assert_eq!(kinds(&[], true), [All]);
+    // Music alone is no reason to offer audiobooks.
+    assert_eq!(kinds(&["music", "audio", "ebook"], true), [All]);
+    assert_eq!(kinds(&["movies"], true), [All, Movies, Series]);
+    assert_eq!(kinds(&["series"], true), [All, Movies, Series]);
+    assert_eq!(kinds(&["audiobooks"], true), [All, Audiobooks]);
+    assert_eq!(kinds(&["audiobooks"], false), [All]);
+    let mixed = ["mixed", "audiobook"];
+    assert_eq!(kinds(&mixed, true), [All, Movies, Series, Audiobooks]);
+}
+
+#[test]
+fn a_search_starts_over_when_its_filter_is_not_offered() {
+    let mut visit = Visit::new(&["ab"]);
+    visit.library().kinds = Some(vec![" AUDIOBOOKS "]);
+    visit.is_slow = true;
+    visit.enter();
+    let libraries = visit.waiting.remove(0);
+    visit.is_slow = false;
+    visit.search("x");
+    visit.press("Movies");
+    assert_eq!(visit.searches().len(), 2);
+    visit.waiting.push(libraries);
+    visit.answer();
+    assert_eq!(visit.pills(), ["All", "Audiobooks"]);
+    assert_eq!(visit.placeholder(), "Search audiobooks");
+    assert_eq!(visit.page.chosen, Media::All);
+    assert_eq!(visit.searches().len(), 3);
+}
+
+#[test]
+fn audiobooks_are_found_only_where_they_are_offered() {
+    for (audiobooks, titles) in [(true, "az"), (false, "a")] {
+        let mut visit = Visit::new(&["az"]);
+        visit.library().kinds = Some(vec!["movies", "audiobooks"]);
+        visit.is_slow = true;
+        visit.enter_as(Attach {
+            audiobooks,
+            ..attach()
+        });
+        let libraries = visit.waiting.remove(0);
+        visit.is_slow = false;
+        visit.search("x");
+        assert_eq!(visit.titles(), "a");
+        // The search that is there starts over when that changes.
+        visit.waiting.push(libraries);
+        visit.answer();
+        assert_eq!(visit.titles(), titles);
+        assert_eq!(visit.searches().len(), if audiobooks { 2 } else { 1 });
+    }
+}
+
+#[test]
+fn unknown_libraries_are_asked_for_again_on_the_next_visit() {
+    let mut visit = Visit::new(&["a"]);
+    visit.library().kinds = None;
+    visit.enter();
+    assert_eq!(visit.pills(), ["All", "Movies", "Series"]);
+    visit.library().kinds = Some(vec!["music"]);
+    visit.come_back();
+    assert_eq!(visit.pills(), ["All"]);
+    let reads = visit.requests().len();
+    visit.come_back();
+    assert_eq!(visit.requests().len(), reads);
+}
+
+#[test]
+fn a_failed_search_puts_focus_on_retry_unless_the_viewer_types() {
+    let mut visit = Visit::open(&["ab"]);
+    visit.library().pages[0] = None;
+    visit.search("x");
+    assert_eq!(visit.heading(), "Search is unavailable");
+    assert_eq!(visit.count(), Some("Couldn't update results"));
+    assert!(visit.is_in_field);
+    visit.go_down();
+    visit.press("Movies");
+    assert_eq!(visit.screen.focus, Focus::Button);
+    assert!(!visit.is_in_field);
+    visit.library().pages[0] = Some("ab");
+    visit.drawn(grid_content::Event::Retry);
+    assert_eq!(
+        (visit.titles().as_str(), visit.pill()),
+        ("ab", Some("Movies"))
+    );
+}
+
+#[test]
+fn a_failed_search_keeps_the_titles_and_retry_starts_it_over() {
+    let mut visit = Visit::found(&["ab", "c"]);
+    visit.library().pages[0] = None;
+    visit.search("y");
+    assert_eq!(
+        (visit.titles().as_str(), visit.screen.more),
+        ("ab", More::Failed)
+    );
+    assert_eq!(visit.count(), Some("Couldn't update results"));
+    // They are another search's, which doesn't go on.
+    visit.go_to(1, 1);
+    let searches = visit.searches().len();
+    assert_eq!(searches, 2);
+    visit.hold(&["d"]);
+    visit.drawn(grid_content::Event::RetryMore);
+    assert_eq!(
+        (visit.titles().as_str(), visit.screen.more),
+        ("d", More::Idle)
+    );
+}
+
+#[test]
+fn the_next_page_comes_near_the_end_and_only_to_a_viewer_among_the_cards() {
+    let first = "bcdfghijkl";
+    let mut visit = Visit::found(&[first, "bmn"]);
+    assert_eq!(visit.count(), Some("10+ results"));
+    // The drawn page's own rule doesn't count.
+    visit.near_end();
+    visit.drawn(grid_content::Event::Focus {
+        index: Some(0),
+        last_visible: Some(9),
+        name: String::new(),
+    });
+    assert_eq!(visit.titles(), first);
+    visit.go_to(0, 3);
+    assert_eq!(visit.titles(), first);
+    visit.go_to(0, 4);
+    // Each title once.
+    assert_eq!(visit.titles(), "bcdfghijklmn");
+    assert_eq!(visit.count(), Some("12 results"));
+}
+
+#[test]
+fn a_failed_page_waits_for_retry() {
+    let mut visit = Visit::found(&["ab", "c"]);
+    visit.library().pages[1] = None;
+    visit.go_to(0, 1);
+    assert_eq!(
+        (visit.titles().as_str(), visit.screen.more),
+        ("ab", More::Failed)
+    );
+    assert_eq!(visit.count(), Some("Couldn't update results"));
+    let searches = visit.searches().len();
+    visit.go_to(1, 1);
+    assert_eq!(visit.searches().len(), searches);
+    visit.library().pages[1] = Some("c");
+    visit.drawn(grid_content::Event::RetryMore);
+    assert_eq!(
+        (visit.titles().as_str(), visit.count()),
+        ("abc", Some("3 results"))
+    );
+}
+
+#[test]
+fn a_page_that_adds_nothing_is_not_asked_for_over_and_over() {
+    let mut visit = Visit::found(&["ab", "ab", "c"]);
+    visit.go_to(0, 1);
+    assert_eq!(visit.screen.more, More::Failed);
+    let searches = visit.searches().len();
+    visit.go_to(1, 1);
+    assert_eq!(visit.searches().len(), searches);
+}
+
+#[test]
+fn a_result_opens_its_title_and_a_return_shows_its_card() {
+    let mut visit = Visit::found(&["abe"]);
+    visit.go_to(1, 2);
+    visit.focus_card(2, 1);
+    let title = Request::Title {
+        content_id: "the series".to_owned(),
+        kind: "series".to_owned(),
+        library: None,
+    };
+    assert_eq!(visit.activate(2), Some(title));
+    let searches = visit.searches().len();
+    visit.come_back();
+    assert_eq!(
+        (visit.screen.focus, visit.screen.line, visit.is_in_field),
+        (Focus::Card(2), 1, false)
+    );
+    assert_eq!(visit.searches().len(), searches);
+    // The place is of that one return.
+    visit.press("Movies");
+    assert_eq!(visit.pill(), Some("Movies"));
+    visit.come_back();
+    assert!(visit.is_in_field);
+    // Focus comes back to where it was when nothing was opened.
+    visit.go_down();
+    visit.told(Told::RestoreFocus);
+    assert!(!visit.is_in_field);
+}
+
+#[test]
+fn a_person_opens_and_a_return_is_on_them() {
+    let mut visit = Visit::open(&["ab"]);
+    visit.library().people = vec!["Ann", "Bob"];
+    visit.search("x");
+    visit.go_down();
+    visit.screen.focus = Focus::Person(1);
+    visit.tell_focus();
+    visit.asked.clear();
+    visit.drawn(grid_content::Event::Person { index: 1 });
+    let person = Request::Person {
+        person_id: "Bob".to_owned(),
+    };
+    assert_eq!(visit.asked.pop(), Some(person));
+    visit.come_back();
+    assert_eq!(
+        (visit.screen.focus, visit.is_in_field),
+        (Focus::Person(1), false)
+    );
+    // While the page leaves, focus can fall on a card or a portrait. It is still that person.
+    visit.focus_card(0, 0);
+    visit.come_back();
+    assert_eq!(visit.screen.focus, Focus::Person(1));
+}
+
+#[test]
+fn a_visit_that_ended_early_goes_on_where_it_was() {
+    let mut visit = Visit::open(&["ab"]);
+    visit.library().people = vec!["Ann"];
+    // Before the pause was over.
+    visit.enter_text("x");
+    visit.come_back();
+    assert_eq!((visit.titles().as_str(), visit.people().len()), ("ab", 1));
+    let field = Request::Field {
+        text: "x".to_owned(),
+        placeholder: "Search movies and series".to_owned(),
+    };
+    assert!(visit.asked.contains(&field));
+    // With the titles there, and the people on their way.
+    visit.is_slow = true;
+    visit.search("y");
+    visit.answer_last();
+    visit.is_slow = false;
+    let searches = visit.searches().len();
+    visit.come_back();
+    assert_eq!((visit.titles().as_str(), visit.people().len()), ("ab", 1));
+    assert_eq!(visit.searches().len(), searches);
+}
+
+#[test]
+fn the_photos_go_by_their_keys() {
+    let mut visit = Visit::open(&["ab"]);
+    visit.library().people = vec!["Ann"];
+    visit.search("x");
+    let photo = visit.screen.people[0].picture.clone().unwrap();
+    assert!(!photo.contains("exp"));
+    let event = grid_content::Event::WantPictures(vec![photo, "unknown".to_owned()]);
+    let steps = visit.page.step(Event::Drawn { event, place: 0 });
+    let [Step::Pictures(pictures)] = &steps[..] else {
+        panic!("{steps:?}");
+    };
+    let address = pictures[0].1.as_ref().unwrap();
+    assert_eq!(
+        address.url(),
+        format!("{}/Ann.jpg?exp=9", visit.server.base)
+    );
+    assert_eq!(pictures[1], ("unknown".to_owned(), None));
+}
+
+#[test]
+fn a_card_that_rests_is_read_ahead_and_its_menu_changes_it() {
+    let mut visit = Visit::found(&["ae"]);
+    visit.go_to(1, 1);
+    let series = TitleArguments::for_page("the series".to_owned(), None);
+    assert_eq!(visit.rested(), Some(series));
+    assert_eq!(visit.page.menu_card().unwrap().content_id, "e");
+    visit.told(Told::Flags(Flags {
+        content_id: "e".to_owned(),
+        in_watchlist: true,
+        favorite: false,
+        played: true,
+        clear_progress: true,
+    }));
+    assert!(visit.page.menu_card().unwrap().in_watchlist);
+    assert!(visit.screen.items[1].face.watched);
+    visit.told(Told::Restore(Restore {
+        content_id: "e".to_owned(),
+    }));
+    assert!(!visit.screen.items[1].face.watched);
+    visit.move_focus(true);
+    assert!(visit.page.menu_card().is_none());
+}
+
+#[test]
+fn a_search_without_an_answer_can_be_left_and_entered() {
+    let mut visit = Visit::open(&["ab"]);
+    visit.is_slow = true;
+    visit.search("x");
+    visit.answer();
+    visit.fail(ApiError::NoAnswer(Failure::Timeout));
+    assert_eq!(visit.heading(), "Search is unavailable");
+    visit.is_slow = false;
+    visit.come_back();
+    assert_eq!(visit.titles(), "ab");
+}
+
+#[test]
+fn another_viewers_page_reads_nothing() {
+    let mut visit = Visit::new(&["ab"]);
+    visit.enter_as(Attach {
+        current: false,
+        ..attach()
+    });
+    visit.enter_text("x");
+    assert!(visit.requests().is_empty());
+}

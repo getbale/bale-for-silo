@@ -47,6 +47,8 @@ public sealed class AppPage : SafeHandle
         json.WriteString("person_id", personId);
     });
 
+    internal static byte[] SearchStart() => Json(json => json.WriteString("page", "search"));
+
     /// <summary>How the page goes on screen (host.rs's <c>Attach</c>).</summary>
     /// <param name="current">False: it belongs to a viewer who has left, and shows nothing.</param>
     /// <param name="badges">Null: not known yet.</param>

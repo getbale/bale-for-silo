@@ -48,16 +48,18 @@ public sealed partial class GridFeedTests
         $"{request.Method} {request.Path} {string.Join(' ', request.Parameters.Order(StringComparer.Ordinal))} "
         + (request.Body.Length == 0 ? "" : JsonNode.Parse(request.Body)!.ToJsonString())).ToArray();
 
-    /// <summary>What reading a grid to its end gave: its cards, its pages' facts, and how it failed.</summary>
+    /// <summary>What reading a grid to its end gave: its pages, and how it failed.</summary>
     private sealed class Read : IDisposable
     {
-        public TestGridList Results { get; } = new();
-        public GridCards? Cards => Results.Cards;
         public List<GridPageResult> Pages { get; } = [];
+        public GridCards FirstCards => Pages[0].Cards!;
         public List<LoopbackApiRequest> Requests { get; } = [];
         public Exception? Error { get; set; }
-        public string[] Ids => Cards.Ids();
-        public void Dispose() => Results.Dispose();
+
+        public void Dispose()
+        {
+            foreach (var page in Pages) page.Dispose();
+        }
     }
 
     private static async Task<Read> SameAsync(Answer answer, Grid grid)
@@ -70,16 +72,14 @@ public sealed partial class GridFeedTests
 
     /// <summary>
     /// Reads the grid through both to its end or failure, page by page, compares every step, and hands
-    /// <paramref name="compare"/> all cards of today's grid with Rust's.
+    /// <paramref name="compare"/> the cards of each page of today's grid with Rust's.
     /// </summary>
     private static async Task<Read> SameAsync(LoopbackApiServer server, SiloClient old, SiloClient client, Grid grid,
         Action<IReadOnlyList<MediaCard>, BaleCorePage>? compare = null)
     {
         var read = new Read();
-        // Each title once, as today's lists have them.
-        var today = new List<MediaCard>();
-        var request = read.Results.Begin();
         object? before = null;
+        GridContinuation? after = null;
         for (var pages = 0; pages < 50; pages++)
         {
             var start = server.Requests.Length;
@@ -87,7 +87,7 @@ public sealed partial class GridFeedTests
             GridPageResult? actual = null;
             var expectedError = await Record.ExceptionAsync(async () => expected = await grid.Today(old, before, default));
             var middle = server.Requests.Length;
-            read.Error = await Record.ExceptionAsync(async () => actual = await grid.Now(client, request.After, request.Shown, default));
+            read.Error = await Record.ExceptionAsync(async () => actual = await grid.Now(client, after, null, default));
             var asked = server.Requests;
             Assert.Equal(string.Join('\n', Asked(asked[start..middle])), string.Join('\n', Asked(asked[middle..])));
             read.Requests.AddRange(asked[middle..]);
@@ -97,16 +97,13 @@ public sealed partial class GridFeedTests
             Assert.Equal((expected.Total, expected.TotalExact, expected.Next is null),
                 (actual.Total, actual.TotalExact, actual.Next is null));
             Assert.False(actual.Unchanged);
-            RustPortCatalogDifferentialTests.AssertSameGridCards(expected.Cards.DistinctBy(card => card.ContentId).ToList(), actual.Cards!.Page);
             read.Pages.Add(actual);
-
-            today.AddRange(expected.Cards.DistinctBy(card => card.ContentId).ExceptBy(today.Select(card => card.ContentId), card => card.ContentId));
-            Assert.True(read.Results.Apply(request, actual));
-            actual.Dispose();
-            RustPortCatalogDifferentialTests.AssertSameGridCards(today, read.Cards!.Page);
-            compare?.Invoke(today, read.Cards.Page);
-            if (read.Results.BeginMore(retry: true) is not { } next) return read;
-            (before, request) = (expected.Next, next);
+            // Each title once, as today's lists have them.
+            var cards = expected.Cards.DistinctBy(card => card.ContentId).ToList();
+            RustPortCatalogDifferentialTests.AssertSameGridCards(cards, actual.Cards!.Page);
+            compare?.Invoke(cards, actual.Cards.Page);
+            if (actual.Next is null) return read;
+            (before, after) = (expected.Next, actual.Next);
         }
         throw new InvalidOperationException("The grid doesn't end.");
     }
@@ -212,7 +209,7 @@ public sealed partial class GridFeedTests
         {
             using var read = await SameAsync(_ => (200, json), grid);
             Assert.Null(read.Error);
-            Assert.Empty(read.Cards!.Rows);
+            Assert.Empty(read.FirstCards.Rows);
         }
     }
 
@@ -305,20 +302,7 @@ public sealed partial class GridFeedTests
             using (await SameAsync(_ => (200, PageJson(Episodes)), grid)) { }
         }
         using var found = await SameAsync(_ => (200, PageJson(Episodes)), Grid.Search("x"));
-        Assert.Equal("Pilot", found.Cards!.Card(0)!.Title);
-    }
-
-    [Fact]
-    public async Task FlagsAndRollbackWorkOnAGrid()
-    {
-        using var read = await SameAsync(Paged(PageJson(Item("a"), "p1"), PageJson(Item("b"))), Grid.Search("x"));
-        bool Listed() => read.Cards!.Card(1)!.InWatchlist;
-        Assert.False(Listed());
-        read.Results.SetFlags(new("b", InWatchlist: true, Favorite: false, Played: false, ClearProgress: false));
-        Assert.True(Listed());
-        read.Results.RestoreFlags("b");
-        Assert.False(Listed());
-        Assert.Equal(["a", "b"], read.Ids);
+        Assert.Equal("Pilot", found.FirstCards.Card(0)!.Title);
     }
 
     [Theory]

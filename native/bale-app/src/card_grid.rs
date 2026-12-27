@@ -4,7 +4,6 @@
 use bale_core::catalog::address::Address;
 use bale_core::catalog::card::Card;
 use bale_core::catalog::grid_list::GridList;
-use bale_core::title_calls::TitleArguments;
 use ui::grid_content::{Header, Item, More, Person, PersonItem, State};
 
 use crate::cards::{self, Drawn};
@@ -41,10 +40,12 @@ pub enum Draw {
     FocusItem(usize),
     FocusControl(usize),
     FocusPerson(usize),
+    /// Focus on what is under the header: a card, or the button under a message.
+    FocusBody,
 }
 
 /// The card to come back to.
-#[derive(Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Place {
     pub id: Option<String>,
     pub index: usize,
@@ -124,17 +125,15 @@ impl CardGrid {
         }
     }
 
-    /// The card with focus has rested: its title is read ahead, in the library it opens in. A collection has none.
-    pub fn rested(
-        &self,
-        list: &GridList,
-        ticket: u64,
-        library: Option<&str>,
-    ) -> Option<TitleArguments> {
+    /// Focus is among the cards, or elsewhere on the page that draws them.
+    pub fn has_host_focus(&self) -> bool {
+        self.has_host_focus
+    }
+
+    /// The card that has rested, whose title is to be read ahead. A collection's never does.
+    pub fn rested<'a>(&self, list: &'a GridList, ticket: u64) -> Option<&'a Card> {
         let is_awaited = self.has_host_focus && self.rest == Some(ticket);
-        let card = self.menu_card(list).filter(|_| is_awaited)?;
-        let library = library.map(str::to_owned);
-        Some(TitleArguments::for_page(card.content_id.clone(), library))
+        self.menu_card(list).filter(|_| is_awaited)
     }
 
     /// The card with focus, for its menu, which a collection's hasn't.
