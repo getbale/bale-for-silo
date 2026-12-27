@@ -230,7 +230,6 @@ fn the_pictures_come_from_their_addresses() {
     assert!(unknown[0].1.is_none());
 }
 
-/// ProfilesLayoutTests in C#.
 #[test]
 fn the_pictures_end_on_the_safe_bottom() {
     let places = places(&TOKENS);

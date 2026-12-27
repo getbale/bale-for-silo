@@ -143,9 +143,9 @@ pub struct Content {
     /// The code page's card, in the phone card's place.
     pub code: Option<Code>,
     pub side: Option<Side>,
-    /// The focused row's description on the safe bottom (ProfileEditorPage.Description), destructive for an error.
+    /// The focused row's description on the safe bottom (New/Edit profile), destructive for an error.
     pub description: Option<(String, bool)>,
-    /// The page waits for what it edits (ProfileEditorPage loading a profile): only the skeleton shows, a placeholder
+    /// The page waits for what it edits (Edit profile reading its profile): only the skeleton shows, a placeholder
     /// in the place and shape of each field, row, the first button, the side picture and its button, and keys but
     /// Back do nothing.
     pub loading: bool,

@@ -1,4 +1,4 @@
-//! Who's watching and Manage profiles (ui-pages.md B.2 item 10; ProfilesPage.LayoutV2.cs), drawn for a host that
+//! Who's watching and Manage profiles (ui-pages.md B.2 item 10), drawn for a host that
 //! keeps every decision: the title, the account line, rows of round pictures (at most six, centred) with their names,
 //! an inline error, and the buttons on the safe bottom (profiles_content.rs). Pictures come as files by key (a PNG/JPEG
 //! through WIC, an SVG through Direct2D).
@@ -324,8 +324,8 @@ impl ProfilesView {
         let top_bar_bottom = layout.bar_top + layout.bar_height;
         let picker_bottom = layout.safe_bottom - layout.button_height - layout.gap_m;
         let top = ((top_bar_bottom + picker_bottom - block_h) / 2.0).max(top_bar_bottom);
-        // The block scrolls inside the space between the top bar and the buttons when it is taller (ProfilesPage.Reveal:
-        // the first row shows the heading too; a lower row is brought just into view).
+        // The block scrolls inside the space between the top bar and the buttons when it is taller (the
+        // first row shows the heading too; a lower row is brought just into view).
         let viewport = picker_bottom - top_bar_bottom;
         let room = (block_h - viewport).max(0.0);
         let pane = self.gfx.compositor.CreateContainerVisual()?;

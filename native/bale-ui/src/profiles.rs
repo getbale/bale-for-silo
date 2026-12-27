@@ -1,4 +1,4 @@
-//! Who's watching's focus model (ui-pages.md B.2 item 10; ProfilesPage.OnPickerPreviewKeyDown): rows of at most
+//! Who's watching's focus model (ui-pages.md B.2 item 10): rows of at most
 //! six pictures, centred, and a row of buttons under them. Left and Right stay in a row; Up and Down go to the
 //! nearest picture of the next row by its centre; Down from the last row goes to the buttons (the last one focused
 //! there, else the first), Up from the buttons back to the last picture; Up from the first row leaves (the host's
@@ -83,7 +83,7 @@ impl Picker {
         true
     }
 
-    /// The picture Up from the buttons returns to (ProfilesPage's last profile), without moving focus.
+    /// The picture Up from the buttons returns to, without moving focus.
     pub fn remember_tile(&mut self, tile: usize) {
         if tile < self.tiles {
             self.last_tile = tile;

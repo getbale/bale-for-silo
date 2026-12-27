@@ -88,7 +88,7 @@ pub fn mark_band_keys(i: usize) -> (f32, f32) {
     (start, start + MARK_FILL)
 }
 
-/// The profile editor's skeleton while it loads (ProfileEditorPage.DrawLoadingFields): from the loaded page's drawn
+/// The profile editor's skeleton while it loads: from the loaded page's drawn
 /// parts (`id`, `kind`, `[x, y, width, height]`), a placeholder over each field and row, the first button of each
 /// button row and the side card's button, pill-round; and the side picture, round. Each `(rect, corner radius)`.
 pub fn skeleton_shapes<'a>(

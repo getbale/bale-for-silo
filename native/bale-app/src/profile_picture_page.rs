@@ -305,7 +305,7 @@ impl ProfilePicturePage {
     }
 }
 
-/// ProfilesLayout in C#: under the title the styles, then three rows of pictures that end on the safe bottom, and the big
+/// Under the title the styles, then three rows of pictures that end on the safe bottom, and the big
 /// one on their right.
 fn places(tokens: &LayoutTokensTable) -> Places {
     let unit = tokens.unit;

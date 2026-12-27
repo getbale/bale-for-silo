@@ -140,9 +140,9 @@ namespace Bale.Xbox.Services;
 ///   POST /rust-dialogs?fail=on|off  on: every dialog open (confirmations, Leave Bale?, readers, the link dialog, the PIN pad) fails, so each takes its safe answer at once with the "This couldn't open" toast (ST-6a) until off
 ///   GET  /rust-home-sections  bale_ui's measurements (JSON), app memory and handles (Customize Home is drawn by native/bale-ui; no switch)
 ///   GET  /rust-requests  bale_ui's measurements (JSON), app memory and handles, and Request detail's line (both pages are drawn by native/bale-ui; no switch)
-///   GET  /rust-profile-editor  bale_ui's measurements (JSON), app memory and handles; New/Edit profile and Choose a picture are always drawn by native/bale-ui
+///   GET  /rust-profile-editor  bale_ui's measurements (JSON), app memory and handles; New/Edit profile and Choose a picture are pages of native/bale-app
 ///   GET  /rust-signin     bale_ui's measurements (JSON), app memory and handles; the sign-in pages are always drawn by native/bale-ui
-///   GET  /rust-profiles   bale_ui's measurements (JSON), app memory and handles (Who's watching is drawn by native/bale-ui; no switch)
+///   GET  /rust-profiles   bale_ui's measurements (JSON), app memory and handles (Who's watching is a page of native/bale-app; no switch)
 ///   GET  /rust-settings   bale_ui's measurements (JSON), app memory and handles; Settings, Accounts and Change account are always drawn by native/bale-ui
 ///   GET  /rust-ui-trueline  the open Rust landing, grid, Detail or person page at rest as Trueline screen JSON (epx; 409 with a reason otherwise)
 ///   GET  /gc              GC mode, playback lease, total pauses and last full-blocking/background/ephemeral collections

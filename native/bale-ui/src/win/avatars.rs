@@ -30,7 +30,7 @@ const PILL_REST: f32 = 0.10;
 const PILL_SELECTED: f32 = 0.20;
 const PILL_LABEL_REST: f32 = 0.60;
 const EMPTY_FILL: f32 = 0.06;
-/// ProfilesLayout.CheckStroke.
+/// The mark on the chosen picture.
 const CHECK_STROKE: f32 = 3.0;
 
 type Mark = (String, &'static str, String, [f32; 4]);
@@ -389,7 +389,6 @@ impl AvatarsView {
             let mut x = pad;
             let mut parts = Vec::new();
             if icon {
-                // ProfilesLayout.ShuffleIconSize and ShuffleGap.
                 let side = px(6.0 * u);
                 let glyph = self.gfx.icon(Icon::RefreshCw, side, ink)?;
                 glyph.place(x, ((height - side) / 2.0).round())?;
