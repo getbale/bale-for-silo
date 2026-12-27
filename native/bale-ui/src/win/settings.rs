@@ -14,10 +14,9 @@ use windows_core::{Interface, Result};
 use windows_numerics::Vector2;
 
 pub(in crate::win) mod choice;
-pub use choice::ChoiceData;
 use choice::{ChoiceRows, ChoiceScene, draw_choice};
 
-use super::accent::{AccentData, AccentView, Outcome};
+use super::accent::{AccentView, Outcome};
 use super::gfx::{Drawn, EdgeFade, Fade, Graphics, point};
 use super::motion::Motion;
 use super::system::{GpuMemory, Memory, UiThread};
@@ -26,7 +25,10 @@ use crate::icon::Icon;
 use crate::input::Action;
 use crate::layout::{Layout, XBOX, color, scale_for, timing};
 use crate::log;
-use crate::settings::{Choice, ChoiceMove, Move, Settings, Shown, scroll_to};
+use crate::settings::{Choice, ChoiceMove, Look, Move, Position, Settings, Shown, scroll_to};
+use crate::settings_content::{
+    AccentData, Account, Category, ChoiceData, Content, Event, Line, Row,
+};
 use crate::trueline::{Item as Part, Rect, Screen};
 
 super::slot::page_slot!(SettingsView);
@@ -47,91 +49,6 @@ const DIALOG_SCRIM: f32 = 0.62;
 const DIALOG_SURFACE: u32 = 0xFF1B_1D22;
 /// The description's lines (ui-tokens `settings.description_lines`).
 const DESCRIPTION_LINES: usize = 2;
-
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Row {
-    pub label: String,
-    pub value: String,
-    /// Opens a panel: the › after the value.
-    pub chevron: bool,
-    pub destructive: bool,
-    pub locked: bool,
-    /// For the focused row: what it does, or on a locked row what unlocks it.
-    pub description: String,
-    /// Change account's row instead of a Settings row: the value is its caption ("N profiles", "Sign in again").
-    pub account: Option<Account>,
-}
-
-/// An account row's marks (ui-pages.md B.2 item 10, Change account).
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Account {
-    /// The username's initial in the circle; None draws `plus` ("Add an account").
-    pub initial: Option<String>,
-    /// The open account: the check.
-    pub current: bool,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub enum Line {
-    /// A group's small header (shown upper case).
-    Header(String),
-    Row(Row),
-    /// A row's result under it (a speed test's line, an error), wrapping.
-    Result(String),
-    /// The subtitle sample line (Subtitles › Look).
-    Sample(String, Option<Look>),
-}
-
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Category {
-    pub label: String,
-    /// A `plus` before the label (Change account's "Add a server").
-    pub plus: bool,
-    pub lines: Vec<Line>,
-}
-
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Content {
-    pub title: String,
-    /// One column, no category list (Settings › Accounts, ui-pages.md B.2 item 8): the title on the grid pages'
-    /// title line, the rows from their first line, 60 % of the content wide; Left does nothing and Up from the first
-    /// row leaves.
-    pub single: bool,
-    /// Change account (ui-pages.md B.2 item 10): servers as the categories, their accounts as the rows; Up from a
-    /// first row leaves, Select on a server with no rows is a choice, Right enters the open account.
-    pub accounts: bool,
-    pub categories: Vec<Category>,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub enum Event {
-    /// An option of the choice panel was chosen: it closed; store it.
-    Chosen { index: usize },
-    /// Focus moved to an option of the choice panel.
-    ChoiceFocus { index: usize, name: String },
-    /// Back closed the choice panel with nothing changed.
-    ChoiceClosed,
-    /// Focus moved to an accent swatch named so.
-    AccentFocus { name: String },
-    /// A strip swatch was chosen (the chooser closed): store it.
-    AccentChosen { index: usize },
-    /// A custom colour was chosen (the panel and the chooser closed): store it.
-    AccentCustom { index: usize },
-    /// Back closed the accent chooser with nothing changed.
-    AccentClosed,
-    /// A row was chosen.
-    Select { category: usize, row: usize },
-    /// A category with no rows was chosen (Change account's "Add a server").
-    SelectCategory { category: usize },
-    /// Focus moved to a category.
-    CategoryFocus { index: usize, name: String },
-    /// Focus moved to a row.
-    RowFocus {
-        category: usize,
-        row: usize,
-        name: String,
-    },
-}
 
 #[derive(Clone, Debug)]
 pub struct Where {
@@ -208,8 +125,6 @@ pub struct SettingsView {
     choice_scene: Option<ChoiceScene>,
     accent: Option<AccentView>,
 }
-
-pub use crate::settings::{Look, Position};
 
 /// The XAML preview's gradient, its corner to corner (Skyline.xaml SkylineSettingsSubtitlePreviewStyle).
 const SAMPLE_TOP: u32 = 0xFF55_575A;

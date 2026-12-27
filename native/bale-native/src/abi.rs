@@ -21,6 +21,10 @@ use ui::grid::Move;
 #[cfg(feature = "debug-probes")]
 use ui::home_sections::At as SectionsAt;
 use ui::home_sections::Move as SectionsMove;
+use ui::home_sections_content::{
+    Content as SectionsContent, Event as SectionsEvent, Mode as SectionsMode,
+    Places as SectionsPlaces, Row as SectionRow,
+};
 use ui::icon::Icon;
 use ui::input::{Action, HoldGate, Press, Presses};
 use ui::landing::Move as LandingMove;
@@ -28,8 +32,11 @@ use ui::log;
 use ui::player::{At as PlayerAt, Move as PlayerMove};
 use ui::profiles::{At as ProfilesAt, Move as ProfilesMove};
 use ui::settings::Move as SettingsMove;
+use ui::settings_content::{
+    AccentData, Account as SettingsAccount, Category, ChoiceData, Content, Event as SettingsEvent,
+    Line, Paint, Row as SettingsRow,
+};
 use ui::signin::Move as SignInMove;
-use ui::win::accent::{AccentData, Paint};
 use ui::win::avatars::{
     self, AvatarsView, Content as PicturesContent, Event as PicturesEvent, Picture as PictureSlot,
     Pill as PicturePill, Places as PicturePlaces,
@@ -42,10 +49,7 @@ use ui::win::detail::{
 use ui::win::grid::{self, GridView, Item};
 #[cfg(feature = "debug-probes")]
 use ui::win::home::{self, HomeView};
-use ui::win::home_sections::{
-    self, Content as SectionsContent, Event as SectionsEvent, HomeSectionsView,
-    Mode as SectionsMode, Places as SectionsPlaces, Row as SectionRow,
-};
+use ui::win::home_sections::{self, HomeSectionsView};
 use ui::win::landing::{self, Hero, LandingView, Rating};
 use ui::win::overlay::{Fill as OverlayFill, Piece as OverlayPiece};
 use ui::win::player::{
@@ -57,10 +61,7 @@ use ui::win::profiles::{
     self, Button as ProfileButton, Content as ProfilesContent, Event as ProfilesEvent,
     ProfilesView, Tile as ProfileTile,
 };
-use ui::win::settings::{
-    self, Account as SettingsAccount, Category, ChoiceData, Content, Event as SettingsEvent, Line,
-    Row as SettingsRow, SettingsView,
-};
+use ui::win::settings::{self, SettingsView};
 use ui::win::signin::{
     self, Button as SignInButton, Card as SignInCard, Code as SignInCode, Content as SignInContent,
     Event as SignInEvent, Gap as SignInGap, Ink as SignInInk, Item as SignInItem,

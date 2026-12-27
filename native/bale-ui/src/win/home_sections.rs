@@ -20,6 +20,7 @@ use super::pictures::{Fit, Loader, UploadBudget};
 use super::system::{GpuMemory, Memory, UiThread};
 use super::text::{Font, Text};
 use crate::home_sections::{At, Move, Sections, ThumbnailRequests};
+use crate::home_sections_content::{Content, Event, Mode, Row};
 use crate::icon::Icon;
 use crate::input::Action;
 use crate::layout::{Layout, TextSize, XBOX, color, scale_for, timing};
@@ -38,75 +39,6 @@ const DESTRUCTIVE: u32 = 0xFFFF_6B78;
 const TERTIARY: u32 = 0xFFC8_CCD2;
 /// The group heading's letter spacing (.06 em).
 const HEADING_TRACKING: f32 = 0.06;
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Mode {
-    #[default]
-    Loading,
-    Rest,
-    Grabbed,
-    /// Saving, resetting, the Add row list loading: keys wait.
-    Busy,
-    /// A XAML panel or the prompt is open.
-    Panel,
-}
-
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Row {
-    pub name: String,
-    /// "Server" or "Yours".
-    pub tag: String,
-    pub count: String,
-    pub hidden: bool,
-    /// Up to three picture keys.
-    pub thumbs: Vec<String>,
-    /// What Narrator says.
-    pub label: String,
-}
-
-/// HomeSectionsLayout, in epx.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Places {
-    pub title_top: f32,
-    pub pills_top: f32,
-    pub pill: f32,
-    pub list_top: f32,
-    pub hint_top: f32,
-    pub card: (f32, f32, f32),
-    pub card_gap: f32,
-    pub icon: f32,
-    pub thumb: (f32, f32, f32),
-    pub badge: (f32, f32),
-    pub hidden_inset: f32,
-    pub hidden_opacity: f32,
-}
-
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Content {
-    pub mode: Mode,
-    pub title: String,
-    pub pills: Vec<String>,
-    pub rows: Vec<Row>,
-    /// The rows before the hidden group.
-    pub visible: usize,
-    pub heading: String,
-    pub message: Option<String>,
-    pub hint: String,
-    pub hint_error: bool,
-    pub places: Places,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub enum Event {
-    /// Focus moved: 0 a pill, 1 a row; its index; its name.
-    Focus(i32, i32, String),
-    Pill(usize),
-    /// A row's Select, with the row's top on the page (epx) for a panel that hangs from it.
-    Select(usize, f32),
-    Options(usize, f32),
-    Step(i32),
-    Want(String),
-}
 
 pub struct HomeSectionsView {
     gfx: Graphics,

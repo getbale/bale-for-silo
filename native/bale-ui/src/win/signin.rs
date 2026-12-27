@@ -12,7 +12,7 @@ use windows_numerics::Vector2;
 
 use super::gfx::{Drawn, Graphics, point};
 use super::motion::Motion;
-use super::settings::choice::{ChoiceData, ChoiceRows, ChoiceScene, draw_choice};
+use super::settings::choice::{ChoiceRows, ChoiceScene, draw_choice};
 use super::system::{GpuMemory, Memory, UiThread};
 use super::text::{Font, Text};
 use crate::icon::Icon;
@@ -20,6 +20,7 @@ use crate::input::Action;
 use crate::layout::{Layout, TextSize, XBOX, color, scale_for};
 use crate::log;
 use crate::settings::{Choice, ChoiceMove};
+use crate::settings_content::ChoiceData;
 use crate::signin::{Column, Move, column_top};
 use crate::trueline::{Item as Part, Rect, Screen};
 
