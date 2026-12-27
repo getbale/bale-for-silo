@@ -1,0 +1,14 @@
+//! What the calls to one server remember for each other, whoever makes them: C# (abi_api.rs) or a page of native/bale-app.
+
+use crate::artwork_settings::KnownContract;
+use crate::calendar_calls::ArtMemory;
+use crate::landing_calls::KnownItemLimit;
+use crate::request_calls::RequestsMemory;
+
+#[derive(Default)]
+pub struct Memory {
+    pub settings_contract: KnownContract,
+    pub item_limit: KnownItemLimit,
+    pub calendar_art: ArtMemory,
+    pub requests: RequestsMemory,
+}

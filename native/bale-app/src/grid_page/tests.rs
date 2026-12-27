@@ -13,9 +13,10 @@ use super::step::{Event, Step};
 use super::{GridPage, Start};
 use crate::host::{Attach, MenuRow, Request, Told};
 use crate::page::Page;
-use crate::test_visit::{self, Focus, attach};
+use crate::test_visit::grid::{Focus, GridScreen};
+use crate::test_visit::{self, attach};
 
-type Visit = test_visit::Visit<GridPage, Library>;
+type Visit = test_visit::Visit<GridPage, GridScreen, Library>;
 
 /// What the server has, a string a page and a letter a title. None: the page can't be read.
 #[derive(Default)]

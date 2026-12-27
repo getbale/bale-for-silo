@@ -11,6 +11,7 @@ use bale_core::catalog::grid_list::{Ask, GridList, Part, Read};
 use bale_core::catalog::wire::Date;
 use bale_core::grid_calls::{self, Cards, Profile, Source};
 use bale_core::page_calls::Widths;
+use bale_core::session_memory::Memory;
 use serde::Deserialize;
 use ui::grid_content::{self, More, State};
 
@@ -107,7 +108,7 @@ impl page::Call for Call {
         }
     }
 
-    fn make(&self, api: Api) -> Result<Answer, ApiError> {
+    fn make(&self, api: Api, _: &Memory) -> Result<Answer, ApiError> {
         match self {
             Self::Profile { person_id, today } => {
                 grid_calls::profile(api, person_id, *today).map(Answer::Profile)

@@ -8,6 +8,7 @@ use std::time::Duration;
 use bale_core::api::{Api, ApiError};
 use bale_core::catalog::address::Address;
 use bale_core::catalog::card::Card;
+use bale_core::session_memory::Memory;
 
 use crate::host::{Attach, Request, Told};
 
@@ -40,8 +41,9 @@ pub trait Call: Send + 'static {
     /// What the log calls it.
     fn name(&self) -> &'static str;
 
-    /// Waits for the server, on a worker. It is made once more when the server refuses the login.
-    fn make(&self, api: Api) -> Result<Self::Answer, ApiError>;
+    /// Waits for the server, on a worker. It is made once more when the server refuses the login. `memory`: what the
+    /// calls to this server share.
+    fn make(&self, api: Api, memory: &Memory) -> Result<Self::Answer, ApiError>;
 
     /// It goes on when the page leaves the screen, and its answer comes all the same: a write, or a read whose answer the
     /// page keeps for its return. Any other call ends with the visit, and has no answer after it.

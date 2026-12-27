@@ -297,7 +297,7 @@ fn a_card_opens_its_title_in_the_pages_library() {
 #[test]
 fn the_title_of_a_card_that_keeps_focus_is_read_ahead() {
     let mut visit = Visit::open(movies(), "ab");
-    let first = visit.wait;
+    let first = visit.waits.last().copied();
     visit.focus_card(1, 0);
     // Focus has moved on from the first one.
     visit.asked.clear();

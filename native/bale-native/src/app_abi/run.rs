@@ -13,9 +13,10 @@ use bale_app::host::{Attach, Request, Told};
 use bale_app::page::{Call, Event, Step};
 use bale_core::abi_api::ApiSession;
 use bale_core::abi_pictures;
-use bale_core::api::{ApiError, Stop};
+use bale_core::api::{Api, ApiError, Stop};
 use bale_core::catalog::address::Address;
 use bale_core::catalog::card::Card;
+use bale_core::session_memory::Memory;
 use ui::log;
 use ui::win::UiThread;
 use windows::Foundation::TypedEventHandler;
@@ -274,7 +275,11 @@ fn work<P: Screen>(app: u64, visit: Option<u64>, call: P::Call) {
     };
     let name = call.name();
     let run = move || {
-        let run = || session.with_login(&stop.unwrap_or_default(), |api| make(&call, api));
+        let run = || {
+            session.with_login(&stop.unwrap_or_default(), |api| {
+                make(&call, api, &session.memory)
+            })
+        };
         let answer = catch_unwind(AssertUnwindSafe(run)).unwrap_or(Err(ApiError::Unreadable));
         if let Err(error) = &answer {
             log::write(&format!("{name}: {}", kind_of(error)));
@@ -294,12 +299,12 @@ fn work<P: Screen>(app: u64, visit: Option<u64>, call: P::Call) {
     }
 }
 
-fn make<C: Call>(call: &C, api: bale_core::api::Api) -> Result<C::Answer, ApiError> {
+fn make<C: Call>(call: &C, api: Api, memory: &Memory) -> Result<C::Answer, ApiError> {
     #[cfg(feature = "debug-probes")]
     if fault::takes(call.name()) {
         return Err(ApiError::NoAnswer(bale_core::http_request::Failure::Other));
     }
-    call.make(api)
+    call.make(api, memory)
 }
 
 /// Why there is no answer, without what the server or the address says.

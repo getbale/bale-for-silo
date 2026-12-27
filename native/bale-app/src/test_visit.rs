@@ -1,13 +1,14 @@
-//! Runs a page with a grid of cards against a server, with a stand-in for the drawn page that holds what is on screen.
+//! Runs a page against a server, with a stand-in for the drawn page that holds what is on screen.
+
+pub mod grid;
 
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use bale_core::api::{Api, ApiError, Stop};
+use bale_core::session_memory::Memory;
 use bale_core::test_http::{Reply, TestServer};
 use serde_json::json;
-use ui::grid_content::{self, Header, Item, More, Person, PersonItem, State};
 
-use crate::card_grid::Draw;
 use crate::host::{Attach, Menu, Request, Told};
 use crate::page::{self, Call, Page};
 
@@ -16,45 +17,51 @@ pub trait Library: Send + 'static {
     fn answer(&self, target: &str, body: &[u8]) -> Reply;
 }
 
-/// What has focus on the drawn page.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Focus {
-    Nothing,
-    Card(usize),
-    Pill(usize),
-    Button,
+/// The stand-in for a drawn page of native/bale-ui.
+pub trait Screen {
+    type Draw;
+    /// What it tells the page.
+    type Told;
+    type Focus: PartialEq;
+
+    /// A page that was just made.
+    fn new() -> Self;
+
+    fn draw(&mut self, draw: Self::Draw);
+
+    fn focus(&self) -> Self::Focus;
+
+    /// What it says when focus came to where it is; None: nothing has focus.
+    fn focus_told(&self) -> Option<Self::Told>;
+
+    /// Where the focused card rests ([`page::Event::Drawn`]).
+    fn place(&self) -> usize {
+        0
+    }
+
+    /// The names of the cards, as a screen reader gets them.
+    fn names(&self) -> Vec<&str> {
+        Vec::new()
+    }
 }
 
-pub struct Screen {
-    pub items: Vec<Item>,
-    pub header: Header,
-    pub person: Option<Person>,
-    pub people: Vec<PersonItem>,
-    pub state: State,
-    pub action: Option<&'static str>,
-    pub more: More,
-    pub focus: Focus,
-    /// The line the card with focus was put on.
-    pub line: usize,
-    /// How often the cards were replaced.
-    pub drawings: usize,
-}
+type Step<P> = page::Step<<P as Page>::Draw, <P as Page>::Call>;
+type Event<P> = page::Event<<P as Page>::Drawn, <P as Page>::Call>;
 
-type Event<P> = page::Event<grid_content::Event, <P as Page>::Call>;
-type Step<P> = page::Step<Draw, <P as Page>::Call>;
-
-pub struct Visit<P: Page, L> {
+pub struct Visit<P: Page, S, L> {
     pub page: P,
     pub server: TestServer,
     pub library: Arc<Mutex<L>>,
-    pub screen: Screen,
+    /// What the calls to the server share. It stays when the page leaves the screen.
+    pub memory: Memory,
+    pub screen: S,
     /// What the page asked the host for, without the names for the screen reader.
     pub asked: Vec<Request>,
     /// Calls the server has not answered yet: only with `is_slow`.
     pub waiting: Vec<P::Call>,
     pub is_slow: bool,
-    /// The last thing to wait for: its timer and ticket.
-    pub wait: Option<(u8, u64)>,
+    /// What the page waits for: timers with their tickets, the last one that was started at the end.
+    pub waits: Vec<(u8, u64)>,
 }
 
 pub fn attach() -> Attach {
@@ -65,7 +72,7 @@ pub fn attach() -> Attach {
     .unwrap()
 }
 
-impl<P: Page<Drawn = grid_content::Event, Draw = Draw>, L: Library> Visit<P, L> {
+impl<P: Page, S: Screen<Draw = P::Draw, Told = P::Drawn>, L: Library> Visit<P, S, L> {
     /// The page before it is on screen.
     pub fn of(page: P, library: L) -> Self {
         let library = Arc::new(Mutex::new(library));
@@ -78,11 +85,12 @@ impl<P: Page<Drawn = grid_content::Event, Draw = Draw>, L: Library> Visit<P, L> 
             page,
             server,
             library,
-            screen: Screen::new(),
+            memory: Memory::default(),
+            screen: S::new(),
             asked: Vec::new(),
             waiting: Vec::new(),
             is_slow: false,
-            wait: None,
+            waits: Vec::new(),
         }
     }
 
@@ -95,7 +103,7 @@ impl<P: Page<Drawn = grid_content::Event, Draw = Draw>, L: Library> Visit<P, L> 
     }
 
     pub fn enter_as(&mut self, attach: Attach) {
-        self.screen = Screen::new();
+        self.screen = S::new();
         self.step(page::Event::HostFocus(true));
         self.step(page::Event::Open {
             attach: Box::new(attach),
@@ -114,7 +122,7 @@ impl<P: Page<Drawn = grid_content::Event, Draw = Draw>, L: Library> Visit<P, L> 
     pub fn leave(&mut self) {
         self.step(page::Event::Close);
         self.waiting.retain(Call::outlives_the_visit);
-        self.wait = None;
+        self.waits.clear();
     }
 
     /// The flags that were set on a title's page are saved.
@@ -129,11 +137,11 @@ impl<P: Page<Drawn = grid_content::Event, Draw = Draw>, L: Library> Visit<P, L> 
     }
 
     pub fn step(&mut self, event: Event<P>) {
-        let before = self.screen.focus;
+        let before = self.screen.focus();
         let steps = self.page.step(event);
         self.carry_out(steps);
         // The drawn page posts its events: they come after everything the page did in that step.
-        if self.screen.focus != before {
+        if self.screen.focus() != before {
             self.tell_focus();
         }
     }
@@ -143,8 +151,7 @@ impl<P: Page<Drawn = grid_content::Event, Draw = Draw>, L: Library> Visit<P, L> 
             match step {
                 page::Step::Draw(draw) => self.screen.draw(draw),
                 page::Step::Ask(Request::Names { names, append }) => {
-                    let shown = self.screen.items.iter().map(|item| &item.name);
-                    let shown: Vec<_> = shown.collect();
+                    let shown = self.screen.names();
                     assert!(append || names.len() == shown.len());
                     assert_eq!(
                         shown[shown.len() - names.len()..],
@@ -153,7 +160,10 @@ impl<P: Page<Drawn = grid_content::Event, Draw = Draw>, L: Library> Visit<P, L> 
                 }
                 page::Step::Ask(Request::Focused { .. }) => {}
                 page::Step::Ask(request) => self.asked.push(request),
-                page::Step::Wait { timer, ticket, .. } => self.wait = Some((timer, ticket)),
+                page::Step::Wait { timer, ticket, .. } => {
+                    self.waits.retain(|(waiting, _)| *waiting != timer);
+                    self.waits.push((timer, ticket));
+                }
                 page::Step::Pictures(_) => {}
                 page::Step::Call(call) => {
                     self.waiting.push(call);
@@ -169,11 +179,12 @@ impl<P: Page<Drawn = grid_content::Event, Draw = Draw>, L: Library> Visit<P, L> 
     pub fn answer(&mut self) {
         let call = self.waiting.remove(0);
         let stop = Stop::default();
-        let answer = call.make(Api {
+        let api = Api {
             server: &self.server.base,
             headers: &[],
             stop: &stop,
-        });
+        };
+        let answer = call.make(api, &self.memory);
         self.step(page::Event::Answered { call, answer });
     }
 
@@ -184,88 +195,32 @@ impl<P: Page<Drawn = grid_content::Event, Draw = Draw>, L: Library> Visit<P, L> 
         self.step(page::Event::Answered { call, answer });
     }
 
-    /// The time the page waits for is over.
+    /// The time the page waits for is over: that of the timer it started last.
     pub fn time_up(&mut self) {
-        let (timer, ticket) = self.wait.take().expect("the page waits");
+        let (timer, ticket) = self.waits.pop().expect("the page waits");
         self.step(page::Event::TimeUp { timer, ticket });
     }
 
-    fn tell_focus(&mut self) {
-        let (items, controls) = (&self.screen.items, &self.screen.header.controls);
-        let event = match self.screen.focus {
-            Focus::Nothing => return,
-            Focus::Card(index) => grid_content::Event::Focus {
-                index: Some(index),
-                last_visible: None,
-                name: items[index].name.clone(),
-            },
-            Focus::Pill(index) => grid_content::Event::ControlFocus {
-                index,
-                name: controls[index].name.clone(),
-            },
-            Focus::Button => grid_content::Event::Focus {
-                index: None,
-                last_visible: None,
-                name: "Retry".to_owned(),
-            },
-        };
-        self.drawn(event);
+    pub fn tell_focus(&mut self) {
+        if let Some(told) = self.screen.focus_told() {
+            self.drawn(told);
+        }
     }
 
     /// The viewer or the drawn page did something.
-    pub fn drawn(&mut self, event: grid_content::Event) {
-        let place = self.screen.line;
+    pub fn drawn(&mut self, event: P::Drawn) {
+        let place = self.screen.place();
         self.step(page::Event::Drawn { event, place });
-    }
-
-    pub fn focus_card(&mut self, index: usize, line: usize) {
-        self.screen.focus = Focus::Card(index);
-        self.screen.line = line;
-        self.tell_focus();
-    }
-
-    /// Presses the card, and gives the last thing the page asked the host for.
-    pub fn activate(&mut self, index: usize) -> Option<Request> {
-        self.asked.clear();
-        let id = self.screen.items[index].id.clone();
-        self.drawn(grid_content::Event::Activate { index, id });
-        self.asked.pop()
     }
 
     /// The card with focus keeps it for a moment.
     pub fn rested(&mut self) -> Option<Request> {
         self.asked.clear();
-        self.wait?;
+        if self.waits.is_empty() {
+            return None;
+        }
         self.time_up();
         self.asked.pop()
-    }
-
-    /// What the page says in place of the cards.
-    pub fn heading(&self) -> &str {
-        match &self.screen.state {
-            State::Empty { heading, .. } => heading,
-            State::Error { message } => message,
-            state => panic!("{state:?}"),
-        }
-    }
-
-    pub fn near_end(&mut self) {
-        let index = self.screen.items.len() - 1;
-        self.drawn(grid_content::Event::NearEnd {
-            index,
-            last_visible: None,
-        });
-    }
-
-    /// Focus goes to the pill with this name's start, and presses it.
-    pub fn press(&mut self, pill: &str) {
-        let mut controls = self.screen.header.controls.iter();
-        let index = controls
-            .position(|control| control.label.starts_with(pill))
-            .expect(pill);
-        self.screen.focus = Focus::Pill(index);
-        self.tell_focus();
-        self.drawn(grid_content::Event::Control { index });
     }
 
     pub fn told(&mut self, told: Told) {
@@ -301,31 +256,6 @@ impl<P: Page<Drawn = grid_content::Event, Draw = Draw>, L: Library> Visit<P, L> 
         self.told(Told::MenuChosen { row });
     }
 
-    pub fn titles(&self) -> String {
-        self.screen
-            .items
-            .iter()
-            .map(|item| item.id.as_str())
-            .collect()
-    }
-
-    pub fn pills(&self) -> Vec<&str> {
-        let controls = self.screen.header.controls.iter();
-        controls.map(|control| control.label.as_str()).collect()
-    }
-
-    /// The pill with focus.
-    pub fn pill(&self) -> Option<&str> {
-        match self.screen.focus {
-            Focus::Pill(index) => Some(self.pills()[index]),
-            _ => None,
-        }
-    }
-
-    pub fn count(&self) -> Option<&str> {
-        self.screen.header.count.as_deref()
-    }
-
     /// The requests so far: their addresses, or the bodies of those that had one.
     pub fn requests(&self) -> Vec<String> {
         let requests = self.server.requests().into_iter();
@@ -334,85 +264,5 @@ impl<P: Page<Drawn = grid_content::Event, Draw = Draw>, L: Library> Visit<P, L> 
             false => String::from_utf8(request.body).unwrap(),
         });
         text.collect()
-    }
-}
-
-impl Screen {
-    /// A page that was just made: its skeleton.
-    pub fn new() -> Self {
-        Self {
-            items: Vec::new(),
-            header: Header::default(),
-            person: None,
-            people: Vec::new(),
-            state: State::Loading,
-            action: None,
-            more: More::Idle,
-            focus: Focus::Nothing,
-            line: 0,
-            drawings: 0,
-        }
-    }
-
-    fn draw(&mut self, draw: Draw) {
-        match draw {
-            Draw::Header(header) => {
-                self.header = header;
-                if let Focus::Pill(index) = self.focus {
-                    self.focus = match self.header.controls.len() {
-                        0 => Focus::Nothing,
-                        pills => Focus::Pill(index.min(pills - 1)),
-                    };
-                }
-            }
-            Draw::State(state) => {
-                self.state = state;
-                self.focus = match (&self.state, self.focus) {
-                    (State::Content, Focus::Pill(pill)) => Focus::Pill(pill),
-                    (State::Content, _) if self.items.is_empty() => Focus::Nothing,
-                    (State::Content, Focus::Card(card)) => Focus::Card(card),
-                    (State::Content, _) => Focus::Card(0),
-                    (State::Error { .. }, _) => Focus::Button,
-                    // Nothing else can take it.
-                    _ if self.header.controls.is_empty() => Focus::Nothing,
-                    (_, Focus::Pill(pill)) => Focus::Pill(pill),
-                    _ => Focus::Pill(0),
-                };
-            }
-            Draw::Action(action) => self.action = action,
-            Draw::More(more) => self.more = more,
-            Draw::Items {
-                drawn,
-                append,
-                focus,
-            } => {
-                assert!(!append || focus.is_none());
-                if append {
-                    self.items.extend(drawn.items);
-                } else {
-                    self.items = drawn.items;
-                    self.drawings += 1;
-                    if let Focus::Card(_) = self.focus {
-                        self.focus = Focus::Nothing;
-                    }
-                }
-                if let Some((index, line)) = focus {
-                    self.focus = Focus::Card(index);
-                    self.line = line;
-                }
-            }
-            Draw::Card { index, item } => self.items[index] = item,
-            Draw::Person(person) => self.person = Some(person),
-            Draw::People(people) => self.people = people,
-            Draw::FocusPerson(index) => assert!(index < self.people.len()),
-            Draw::FocusItem(index) => {
-                assert!(index < self.items.len());
-                self.focus = Focus::Card(index);
-            }
-            Draw::FocusControl(index) => {
-                assert!(index < self.header.controls.len());
-                self.focus = Focus::Pill(index);
-            }
-        }
     }
 }

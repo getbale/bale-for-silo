@@ -12,17 +12,18 @@ use serde_json::Value;
 use crate::abi::bytes;
 use crate::account_calls;
 use crate::api::{Api, ApiError, Refusal, Stop};
-use crate::artwork_settings::{self, KnownContract};
-use crate::calendar_calls::{self, ArtMemory};
+use crate::artwork_settings;
+use crate::calendar_calls;
 use crate::catalog::Page;
 use crate::events_ticket;
 use crate::grid_calls::{self, GridAnswer};
-use crate::landing_calls::{self, KnownItemLimit, LandingAnswer};
+use crate::landing_calls::{self, LandingAnswer};
 use crate::login_source::LoginSource;
 use crate::playback_calls::{connection, markers, session as playback};
 use crate::rating_sources;
 use crate::request_calls::{self, RequestsMemory};
 use crate::server_probe;
+use crate::session_memory::Memory;
 use crate::settings_calls;
 use crate::title_calls::{self, EpisodesArguments, SeasonsArguments, StateFacts};
 
@@ -33,10 +34,7 @@ pub struct ApiSession {
     pub(crate) login: Mutex<Option<LoginSource>>,
     /// Tells sessions apart as long as the program runs.
     id: u64,
-    settings_contract: KnownContract,
-    item_limit: KnownItemLimit,
-    calendar_art: ArtMemory,
-    requests: RequestsMemory,
+    pub memory: Memory,
 }
 
 impl ApiSession {
@@ -47,10 +45,7 @@ impl ApiSession {
             server,
             login: Mutex::default(),
             id: OPENED.fetch_add(1, Ordering::Relaxed),
-            settings_contract: KnownContract::default(),
-            item_limit: KnownItemLimit::default(),
-            calendar_art: ArtMemory::default(),
-            requests: RequestsMemory::default(),
+            memory: Memory::default(),
         }
     }
 
@@ -124,9 +119,10 @@ fn run(session: &ApiSession, start: &Start, stop: &Stop) -> Result<Answer, Faile
         headers: &start.headers,
         stop,
     };
+    let memory = &session.memory;
     match start.call.as_str() {
         "settings.artwork" => {
-            let settings = artwork_settings::read(api, &session.settings_contract)?;
+            let settings = artwork_settings::read(api, &memory.settings_contract)?;
             Ok((json(&settings)?, None))
         }
         "settings.playback" => plain(&settings_calls::playback(api)?),
@@ -140,13 +136,13 @@ fn run(session: &ApiSession, start: &Start, stop: &Stop) -> Result<Answer, Faile
         "home_rows.choices" => plain(&settings_calls::choices(api)?),
         "landing.home" => landing(landing_calls::home(
             api,
-            &session.settings_contract,
-            &session.item_limit,
+            &memory.settings_contract,
+            &memory.item_limit,
             &arguments(start)?,
         )?),
         "landing.library" => landing(landing_calls::library(
             api,
-            &session.item_limit,
+            &memory.item_limit,
             &arguments(start)?,
         )?),
         "landing.for_you" => landing(landing_calls::for_you(api, &arguments(start)?)?),
@@ -189,13 +185,13 @@ fn run(session: &ApiSession, start: &Start, stop: &Stop) -> Result<Answer, Faile
         "title.flag" => plain(&title_calls::set_flag(api, &arguments(start)?)?),
         "title.track_choice" => plain(&title_calls::choose_track(api, &arguments(start)?)?),
         "calendar.month" => {
-            let (contract, memory) = (&session.settings_contract, &session.calendar_art);
-            let (facts, month) = calendar_calls::month(api, contract, memory, &arguments(start)?)?;
+            let (contract, art) = (&memory.settings_contract, &memory.calendar_art);
+            let (facts, month) = calendar_calls::month(api, contract, art, &arguments(start)?)?;
             Ok((json(&facts)?, Some(Page::Calendar(month))))
         }
         "calendar.art" => plain(&calendar_calls::art(
             api,
-            &session.calendar_art,
+            &memory.calendar_art,
             &arguments(start)?,
         )?),
         "ratings.sources" => plain(&rating_sources::shown(api)?),
@@ -238,7 +234,7 @@ fn run(session: &ApiSession, start: &Start, stop: &Stop) -> Result<Answer, Faile
         "server.name" => plain(&server_probe::name(api)?),
         "server.branding" => plain(&server_probe::branding(api)?),
         "server.setup" => plain(&server_probe::setup(api, &arguments(start)?)?),
-        name if name.starts_with("requests.") => requests(api, &session.requests, start),
+        name if name.starts_with("requests.") => requests(api, &memory.requests, start),
         name => Err(broken(format!("unknown call {name}"))),
     }
 }

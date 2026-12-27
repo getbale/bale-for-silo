@@ -5,9 +5,10 @@ use bale_core::test_http::Reply;
 use serde_json::{Value, json};
 
 use super::*;
-use crate::test_visit::{self, Focus, attach};
+use crate::test_visit::grid::{Focus, GridScreen};
+use crate::test_visit::{self, attach};
 
-type Visit = test_visit::Visit<PersonPage, Library>;
+type Visit = test_visit::Visit<PersonPage, GridScreen, Library>;
 
 /// What the server has: a string a page and a letter a title. None: it can't be read.
 struct Library {

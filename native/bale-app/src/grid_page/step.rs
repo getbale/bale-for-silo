@@ -3,6 +3,7 @@
 use bale_core::api::{Api, ApiError};
 use bale_core::catalog::grid_list::{Ask, Read};
 use bale_core::grid_calls::{self, Cards, FacetArguments, Facets};
+use bale_core::session_memory::Memory;
 
 use crate::card_grid::Draw;
 use crate::page;
@@ -37,7 +38,7 @@ impl page::Call for Call {
         }
     }
 
-    fn make(&self, api: Api) -> Result<Answer, ApiError> {
+    fn make(&self, api: Api, _: &Memory) -> Result<Answer, ApiError> {
         match self {
             Self::Cards { cards, ask, .. } => grid_calls::read(api, cards, ask).map(Answer::Cards),
             Self::Facets { arguments, .. } => {
