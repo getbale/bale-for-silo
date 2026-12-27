@@ -63,6 +63,11 @@ pub trait View: 'static {
         0
     }
 
+    /// Where the page's text fields lie, in their order: left, top, width and height in epx. None: that one doesn't show.
+    fn field_places(&self) -> Vec<Option<[f32; 4]>> {
+        Vec::new()
+    }
+
     /// Where it draws what lies over the shell; None takes the place back. Few pages have something there.
     fn set_over_shell(&mut self, _place: Option<OverShell>) -> Result<()> {
         Err(E_NOTIMPL.into())
@@ -92,6 +97,10 @@ impl View for GridView {
 
     fn picture(&mut self, key: &str, path: Option<PathBuf>, cached: bool) -> Result<()> {
         self.picture(key, path, cached)
+    }
+
+    fn field_places(&self) -> Vec<Option<[f32; 4]>> {
+        vec![self.field_place()]
     }
 
     fn place(told: &Self::Told) -> usize {

@@ -415,7 +415,7 @@ impl Page for PersonPage {
                 }
             }
             Event::Told(told) => self.on_told(told),
-            Event::Outdated => {}
+            Event::Field(_) | Event::Outdated => {}
         }
         std::mem::take(&mut self.steps)
     }

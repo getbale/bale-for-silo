@@ -17,6 +17,7 @@
 //!   handle of bale-core; null when it has no such title.
 //! - `bale_app_free(app)`: from any thread.
 
+mod fields;
 mod follow;
 mod run;
 mod screens;
@@ -45,7 +46,9 @@ use super::{
     text, to_host_units,
 };
 
-pub use self::run::{app_power, direction_pressed, host_focus, off_screen};
+pub use self::run::{
+    app_power, direction_pressed, host_focus, key_beside, leave, off_screen, resized,
+};
 
 /// Makes a page. It shows nothing before `bale_app_open`.
 ///

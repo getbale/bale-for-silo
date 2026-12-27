@@ -49,6 +49,7 @@ pub mod settings;
 pub mod shelf;
 pub mod signin;
 pub mod stack;
+pub mod text_entry;
 pub mod toast;
 pub mod trueline;
 #[cfg(windows)]

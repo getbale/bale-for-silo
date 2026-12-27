@@ -12,6 +12,7 @@ use bale_app::card_menu::CardMenu;
 use bale_app::grid_page::saved::SavedLists;
 use bale_app::host::{Attach, Request, Told};
 use bale_app::page::{Call, Event, Page, Step};
+use bale_app::text_fields::Change;
 use bale_core::abi_api::ApiSession;
 use bale_core::abi_pictures;
 use bale_core::api::{Api, ApiError, Stop};
@@ -19,13 +20,15 @@ use bale_core::catalog::address::Address;
 use bale_core::catalog::title::Title;
 use bale_core::session_memory::Memory;
 use bale_core::title_calls::TitleArguments;
+use ui::input::Action;
 use ui::log;
 use ui::win::UiThread;
 use windows::Foundation::TypedEventHandler;
 use windows::System::{DispatcherQueue, DispatcherQueueTimer};
 use windows::Win32::Foundation::E_FAIL;
 
-use super::super::{Host, Kind, OK, guard};
+use super::super::{Host, Kind, OK, Reply, either, guard, page as drawn_page};
+use super::fields::{self, Fields};
 use super::follow::Followed;
 use super::screens::{OverShell, Screen, View};
 
@@ -73,6 +76,10 @@ struct Shown {
     timers: HashMap<u8, Timer>,
     /// What the page follows on the server.
     followed: Option<Followed>,
+    fields: Fields,
+    has_host_focus: bool,
+    /// The page's focus is beside what is drawn ([`Page::is_beside`]).
+    is_beside: bool,
 }
 
 struct Timer {
@@ -125,6 +132,13 @@ pub trait Running: Any {
     fn stepper(&self) -> fn(u64, Common);
     /// [`Page::direction_pressed`], and what follows.
     fn presser(&self) -> fn(u64);
+    fn is_beside(&self) -> bool;
+    /// [`Page::key_beside`], and what follows. False: the page has no use for the key.
+    fn beside(&self) -> fn(u64, Action) -> bool;
+    /// [`Page::leave`], and what follows. False: the page is left.
+    fn leaver(&self) -> fn(u64, Action) -> bool;
+    /// Puts the page's text fields where they are drawn.
+    fn placer(&self) -> fn();
     /// The facts of what has focus, for its menu, as JSON.
     fn menu_facts(&self) -> Option<String>;
     fn focused_menu(&self) -> Option<CardMenu>;
@@ -149,6 +163,22 @@ impl<P: Screen> Running for P {
 
     fn presser(&self) -> fn(u64) {
         |app| update::<P>(app, Page::direction_pressed)
+    }
+
+    fn is_beside(&self) -> bool {
+        Page::is_beside(self)
+    }
+
+    fn beside(&self) -> fn(u64, Action) -> bool {
+        |app, key| take::<P>(app, |page| page.key_beside(key))
+    }
+
+    fn leaver(&self) -> fn(u64, Action) -> bool {
+        |app, key| take::<P>(app, |page| page.leave(key))
+    }
+
+    fn placer(&self) -> fn() {
+        place_fields::<P::View>
     }
 
     fn menu_facts(&self) -> Option<String> {
@@ -225,6 +255,9 @@ pub fn on_screen(app: u64, handle: u64, requests: Requests) {
             groups: HashMap::new(),
             timers: HashMap::new(),
             followed: None,
+            fields: Fields::default(),
+            has_host_focus: false,
+            is_beside: false,
         });
     });
 }
@@ -237,25 +270,96 @@ pub fn off_screen() {
     }
 }
 
-/// The host's focus came to the drawn page or left it.
-pub fn host_focus(handle: u64, has_focus: bool) {
-    let app = shown(|shown| (shown.handle == handle).then_some(shown.app));
-    if let Some(app) = app {
+/// The host's focus came to the drawn page or left it. False: it isn't one of these pages.
+pub fn host_focus(handle: u64, has_focus: bool) -> bool {
+    let Some(app) = app_of(handle) else {
+        return false;
+    };
+    APPS.with_borrow_mut(|apps| {
+        if let Some(shown) = &mut apps.shown {
+            shown.has_host_focus = has_focus;
+        }
+    });
+    show_focus(handle);
+    guard("app page", || {
+        tell(app, Common::HostFocus(has_focus));
+        OK
+    });
+    true
+}
+
+/// The viewer presses a direction on the drawn page, which gets the key after this.
+pub fn direction_pressed(handle: u64) {
+    if let Some((app, press)) = of_drawn(handle, Running::presser) {
         guard("app page", || {
-            tell(app, Common::HostFocus(has_focus));
+            press(app);
             OK
         });
     }
 }
 
-/// The viewer presses a direction on the drawn page, which gets the key after this.
-pub fn direction_pressed(handle: u64) {
-    let app = shown(|shown| (shown.handle == handle).then_some(shown.app));
-    let presser = app.and_then(|app| Some((app, with(app, Running::presser)?)));
-    if let Some((app, press)) = presser {
-        guard("app page", || {
-            press(app);
-            OK
+/// A press while the page's focus is beside what is drawn. None: it isn't, and the drawn page gets the key.
+pub fn key_beside(handle: u64, key: i32, is_repeat: bool) -> Option<Reply> {
+    let (app, (is_beside, press)) = of_drawn(handle, |page| (page.is_beside(), page.beside()))?;
+    if !is_beside {
+        return None;
+    }
+    let Some(action) = Action::from_key(key) else {
+        return Some(Reply::NotHandled);
+    };
+    if is_repeat && action == Action::Select {
+        return Some(Reply::Handled);
+    }
+    Some(taken_or_left(action, || press(app, action)))
+}
+
+/// The drawn page has no more use for Up or Back. True: the page had.
+pub fn leave(handle: u64, action: Action) -> bool {
+    of_drawn(handle, Running::leaver).is_some_and(|(app, leave)| is_taken(|| leave(app, action)))
+}
+
+fn is_taken(press: impl FnOnce() -> bool) -> bool {
+    let mut is_taken = false;
+    guard("app page", || {
+        is_taken = press();
+        OK
+    });
+    is_taken
+}
+
+fn taken_or_left(action: Action, press: impl FnOnce() -> bool) -> Reply {
+    match action {
+        _ if is_taken(press) => Reply::Handled,
+        Action::Up => Reply::LeaveUp,
+        Action::Back => Reply::LeaveBack,
+        _ => Reply::NotHandled,
+    }
+}
+
+/// The drawn page has another size, and its text fields other places.
+pub fn resized(handle: u64) {
+    if let Some((_, place)) = of_drawn(handle, Running::placer) {
+        place();
+    }
+}
+
+/// The page that is drawn as `handle`.
+fn app_of(handle: u64) -> Option<u64> {
+    shown(|shown| (shown.handle == handle).then_some(shown.app))
+}
+
+/// The same, with what `read` gives of it.
+fn of_drawn<T>(handle: u64, read: impl FnOnce(&dyn Running) -> T) -> Option<(u64, T)> {
+    let app = app_of(handle)?;
+    Some((app, with(app, read)?))
+}
+
+/// The drawn page shows its focus while the host's is on the page, and the page's isn't beside it.
+fn show_focus(handle: u64) {
+    let is_active = shown(|shown| Some(shown.has_host_focus && !shown.is_beside));
+    if let Some(is_active) = is_active {
+        drawn_page(handle, "focus", |open| {
+            either(open, "focus", |view| view.set_active(is_active))
         });
     }
 }
@@ -285,16 +389,27 @@ fn step<P: Screen>(app: u64, event: Event<P::Drawn, P::Call>) {
 /// Changes a page, and carries out what follows. The answers that the session has already come right after that, before
 /// anything of it is on screen.
 fn update<P: Screen>(app: u64, change: impl FnOnce(&mut P) -> Vec<Step<P::Draw, P::Call>>) {
+    take::<P>(app, |page| Some(change(page)));
+}
+
+/// [`update`], unless `change` does nothing: then it is false.
+fn take<P: Screen>(
+    app: u64,
+    change: impl FnOnce(&mut P) -> Option<Vec<Step<P::Draw, P::Call>>>,
+) -> bool {
     let steps = APPS.with_borrow_mut(|apps| {
         let App { page, session, .. } = apps.pages.get_mut(&app)?;
         let page: &mut dyn Any = &mut **page;
         let page = page.downcast_mut::<P>()?;
         page.clock(unix_now());
         page.title_changes(session.memory.titles.changes());
-        Some(change(page))
+        change(page)
     });
+    let Some(steps) = steps else {
+        return false;
+    };
     let mut known = Vec::new();
-    for step in steps.into_iter().flatten() {
+    for step in steps {
         match step {
             Step::Call(call) => match at_hand(app, &call) {
                 Some(answer) => known.push((call, Ok(answer))),
@@ -303,9 +418,40 @@ fn update<P: Screen>(app: u64, change: impl FnOnce(&mut P) -> Vec<Step<P::Draw, 
             step => carry_out::<P>(app, step),
         }
     }
+    settle::<P>(app);
     for (call, answer) in known {
         step::<P>(app, Event::Answered { call, answer });
     }
+    true
+}
+
+/// What follows from what the page is now, whatever changed it: where its fields are, and who shows the focus.
+fn settle<P: Screen>(app: u64) {
+    let Some(handle) = handle_of(app) else {
+        return;
+    };
+    place_fields::<P::View>();
+    let is_beside = with(app, Running::is_beside).unwrap_or_default();
+    let is_new = APPS.with_borrow_mut(|apps| {
+        let shown = apps.shown.as_mut();
+        shown.is_some_and(|shown| std::mem::replace(&mut shown.is_beside, is_beside) != is_beside)
+    });
+    if is_new {
+        show_focus(handle);
+    }
+}
+
+fn place_fields<V: View>() {
+    if shown(|shown| Some(shown.fields.is_empty())) != Some(false) {
+        return;
+    }
+    fields::place::<V>(|place| {
+        APPS.with_borrow_mut(|apps| {
+            if let Some(shown) = &mut apps.shown {
+                place(&mut shown.fields);
+            }
+        });
+    });
 }
 
 fn at_hand<C: Call>(app: u64, call: &C) -> Option<C::Answer> {
@@ -331,6 +477,7 @@ fn carry_out<P: Screen>(app: u64, step: Step<P::Draw, P::Call>) {
         // `update` makes them.
         (Step::Call(_), _) => {}
         (Step::End(group), Some(_)) => end(group),
+        (Step::Fields(change), Some(handle)) => change_fields::<P>(app, handle, change),
         (Step::Draw(draw), Some(_)) => _ = P::View::with("app page", |view| P::draw(view, draw)),
         (Step::Pictures(pictures), Some(handle)) => {
             for (key, address) in pictures {
@@ -350,6 +497,22 @@ fn carry_out<P: Screen>(app: u64, step: Step<P::Draw, P::Call>) {
         (Step::Ask(request), Some(handle)) => ask(handle, &request),
         (_, None) => {}
     }
+}
+
+fn change_fields<P: Screen>(app: u64, handle: u64, change: Change) {
+    if let Change::Define(list) = &change {
+        APPS.with_borrow_mut(|apps| {
+            if let Some(shown) = &mut apps.shown {
+                shown.fields.set(list.clone());
+            }
+        });
+    }
+    // The editor posts what it tells: it is never inside a call to the DLL.
+    fields::change(handle, change, move |notice| {
+        if handle_of(app) == Some(handle) {
+            step_later::<P>(app, Event::Field(notice));
+        }
+    });
 }
 
 /// The drawn page says something. It is never inside a call to the DLL.

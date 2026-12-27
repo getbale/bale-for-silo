@@ -1,5 +1,5 @@
 //! One text field as XAML drew it over the Rust pages: the pill of the sign-in and profile pages (ui-pages.md B.2
-//! item 9, `SkylineAuthFieldStyle` and `PillChrome.Field`) or Search's field (`SkylineSearchTextBoxStyle`), with its
+//! item 9, `SkylineAuthFieldStyle` and `PillChrome.Field`) or Search's field (TvSearchScreen.kt), with its
 //! icon, placeholder, text, selection, input-method marks and caret. What it holds comes from [`super::entry`].
 
 use std::ops::Range;
@@ -16,8 +16,9 @@ use super::text::{Font, Text};
 use crate::edit::scroll;
 use crate::icon::Icon;
 use crate::layout::color;
+pub use crate::text_entry::Kind;
 
-/// `SkylineSearchTextBoxStyle`: white 5.5 % with a white 12 % hairline at rest; focused, #15171C at 80 % with a
+/// Search's: white 5.5 % with a white 12 % hairline at rest; focused, #15171C at 80 % with a
 /// white 94 % line of two.
 const SEARCH_REST: u32 = 0x0EFF_FFFF;
 const SEARCH_REST_EDGE: u32 = 0x1FFF_FFFF;
@@ -29,15 +30,6 @@ const SEARCH_HINT: u32 = 0x8FFF_FFFF;
 const SEARCH_ICON: u32 = 0xB8FF_FFFF;
 /// XAML's Disabled state.
 const DISABLED: f32 = 0.4;
-
-/// Which field look.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Kind {
-    /// Sign-in and profile pages: rest fill, white when focused with the focus ring.
-    Pill,
-    /// Search: a hairline at rest, dark with a bright line when focused.
-    Search,
-}
 
 /// A field's look and place, in physical pixels.
 #[derive(Clone, Debug, PartialEq)]

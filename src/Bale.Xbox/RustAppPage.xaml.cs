@@ -23,7 +23,7 @@ namespace Bale.Xbox;
 /// The XAML side of every page whose logic is Rust: the grid pages (History, Watchlist, Favorites, a row's Explore all, a
 /// Collection, a library's Collections and Browse), the page of every title, a person's page, Search, the Calendar, Home, a
 /// library's Recommended, For You, Requests and the page of a title that can be requested. What they load, remember and do is
-/// native/bale-app's, and native/bale-ui draws them; this page gives them a place, keys, focus, a text field and Narrator, and
+/// native/bale-app's, and native/bale-ui draws them; this page gives them a place, keys, focus and Narrator, and
 /// does what they ask for (host.rs's <c>Request</c>). A failed open shows the error state (RustPageFailure, behavior-spec ST-6).
 /// </summary>
 public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IRustSurface
@@ -40,8 +40,6 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
     // Made when first opened.
     private OverlayMenuPanel? _menu;
     private bool _menuLeadsBack;
-    // Only on Search.
-    private SearchField? _field;
     // A long text over the page (the shell's reader for a page under its bar), and a question before something that can't
     // be undone; made when first opened.
     private SkylineModalDialog? _reader;
@@ -66,19 +64,13 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
         Host.SizeChanged += (_, e) =>
         {
             _rust?.Resize((float)e.NewSize.Width, (float)e.NewSize.Height, PixelScale);
-            _field?.Sync();
             // A title's page that had no size when it was loaded.
             if (ShowsTitle && _rust is null && IsLoaded && !_failure.IsShown) OnLoaded(this, new RoutedEventArgs());
         };
         Host.KeyDown += OnHostKey;
         Host.KeyUp += OnHostKeyUp;
-        // While the viewer types, Host has the keys and the page has no focus.
-        Host.GotFocus += (_, _) => _rust?.SetFocused(_field?.IsTyping != true);
-        Host.LostFocus += (_, _) =>
-        {
-            _rust?.SetFocused(false);
-            if (Host.FocusState == FocusState.Unfocused) _field?.Leave();
-        };
+        Host.GotFocus += (_, _) => _rust?.SetFocused(true);
+        Host.LostFocus += (_, _) => _rust?.SetFocused(false);
 #if DEBUG_SERVER
         Host.LosingFocus += (_, e) =>
         {
@@ -103,7 +95,6 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
     {
         base.OnNavigatedTo(e);
         _entry = e.Parameter as RustAppEntry;
-        if (_entry is { Kind: RustAppEntry.SearchKind }) _field ??= CreateField();
         if (_entry?.Title is { } title) OnNavigatedToTitle(title);
         // A title's own backdrop is all there is behind it.
         else AccentGradient.Attach(Root);
@@ -145,9 +136,8 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
         _layer = RustPageLayer.Attach(Host, container);
         Application.Current.Suspending += OnSuspending;
         Application.Current.Resuming += OnResuming;
-        _field?.Attach(_rust);
         if (!entry.PlacesFocus) RestoreFocus();
-        else _rust.SetFocused(_field is null && Host.FocusState != FocusState.Unfocused);
+        else _rust.SetFocused(Host.FocusState != FocusState.Unfocused);
     }
 
     private byte[] Attach(RustAppEntry entry)
@@ -170,7 +160,6 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
     {
         Application.Current.Suspending -= OnSuspending;
         Application.Current.Resuming -= OnResuming;
-        _field?.Detach();
         HideOverShell();
         LeaveMenu();
         _rest?.Stop();
@@ -245,11 +234,9 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
             case "preserve":
                 entry.Settings?.SetPreserve(request.GetProperty("on").GetBoolean(), request.GetProperty("filter").GetRawText());
                 break;
-            case "field":
-                _field?.Show(Text(request, "text")!, Text(request, "placeholder")!);
-                break;
-            case "focus_field":
-                _field?.Enter();
+            case "focused_field":
+                Host.FieldFocused(Text(request, "name")!, Text(request, "text")!, request.GetProperty("is_password").GetBoolean(),
+                    request.GetProperty("takes_text").GetBoolean() ? value => entry.Page.Tell("field_text", json => json.WriteString("text", value)) : null);
                 break;
             case "focus_page":
                 FocusPage();
@@ -431,40 +418,14 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
             initialFocus: confirmFirst ? SkylineModalDialogAction.Destructive : SkylineModalDialogAction.Primary, cancelLast: confirmFirst);
     }
 
-    // ---- Search's field
-
-    private SearchField CreateField()
-    {
-        var field = new SearchField(Host);
-        field.Typed += text => _entry?.Page.Tell("query", json => json.WriteString("text", text));
-        field.Entered += () =>
-        {
-            _rust?.SetFocused(false);
-            _entry?.Page.Tell("field");
-        };
-        field.Left += FocusPage;
-        Root.Children.Add(field);
-        return field;
-    }
+    // ---- Keys and focus
 
     /// <summary>Focus into what Rust draws, which chooses the place.</summary>
     private void FocusPage()
     {
         if (HoldsFocusElsewhere()) return;
-        if (_field is not null)
-        {
-            _field.Leave();
-            // Host may have the focus already, for the field.
-            _rust?.SetFocused(true);
-        }
         FocusRetry.Until(Host, () => _rust is null || (Host.Focus(FocusState.Programmatic) && Host.FocusState != FocusState.Unfocused));
     }
-
-    /// <summary>The shell's router asks for the field's directions; Host's own keys go to <see cref="OnHostKey"/>.</summary>
-    internal bool RouteFocus(DependencyObject? source, GridDirection direction) =>
-        _field?.Route(source, direction) == true || RouteFailure(source, direction);
-
-    // ---- Keys and focus
 
     public void RestoreFocus()
     {
@@ -489,9 +450,9 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
 
     /// <summary>
     /// The failure state in the shell's frame: Up leaves for the shell's bar, the other directions stay on Retry. False:
-    /// the key is not its.
+    /// the key is not its. Host's own keys go to <see cref="OnHostKey"/>.
     /// </summary>
-    private bool RouteFailure(DependencyObject? source, GridDirection direction)
+    internal bool RouteFocus(DependencyObject? source, GridDirection direction)
     {
         if (!_failure.IsShown || !XamlFocusRouter.Within(source, Root)) return false;
         if (direction == GridDirection.Up) FocusAbove();
@@ -511,35 +472,19 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
         }
         if (Environment.TickCount64 - _usedBackAt < SamePressMs) return true;
         if (_leaving || _rust is null) return false;
-        if (_field is { } field)
-        {
-            // BK-4: from the field the shell takes Search back to Home; from below it goes to the field.
-            if (field.IsTyping || Host.FocusState == FocusState.Unfocused) return false;
-            field.Enter();
-            return true;
-        }
         // A Back that came without a key, such as a TV remote's.
         return _rust.Key(VirtualKey.Escape, down: true, repeat: false) == RustUi.KeyReply.Handled;
     }
 
     private void OnHostKey(object sender, KeyRoutedEventArgs e)
     {
-        var typing = _field?.IsTyping == true;
-        if (!typing && _cardMenu.KeyDown(e)) return;
+        if (_cardMenu.KeyDown(e)) return;
         _leaving = false;
         if (EnterWarning(e)) return;
         // Handled also when the page has no use for them: they never page a list.
         if (e.OriginalKey is VirtualKey.GamepadLeftShoulder or VirtualKey.GamepadRightShoulder) e.Handled = true;
-        // The key itself: XAML reads a controller's A as Space and its D-pad as arrows. While the viewer types, the field
-        // gets it first.
-        var reply = _rust?.Key(e.OriginalKey, down: true, e.KeyStatus.WasKeyDown);
-        if (typing && reply != RustUi.KeyReply.Handled)
-        {
-            // Back is the shell's (BK-4).
-            e.Handled = _field!.Direction(e.OriginalKey);
-            return;
-        }
-        switch (reply)
+        // The key itself: XAML reads a controller's A as Space and its D-pad as arrows.
+        switch (_rust?.Key(e.OriginalKey, down: true, e.KeyStatus.WasKeyDown))
         {
             case RustUi.KeyReply.Handled:
                 e.Handled = true;
@@ -547,12 +492,6 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
                 break;
             case RustUi.KeyReply.LeaveUp:
                 FocusAbove();
-                e.Handled = true;
-                break;
-            case RustUi.KeyReply.LeaveBack when _field is not null:
-                // BK-4: the next Back leaves Search.
-                _field.Enter();
-                _usedBackAt = Environment.TickCount64;
                 e.Handled = true;
                 break;
             case RustUi.KeyReply.LeaveBack:
@@ -565,12 +504,11 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
     /// <summary>
     /// Up from the first row, the pills or a person's bio, or nothing on the page takes focus: the top bar. A pushed page's Back,
     /// whose Down comes back to Host (BackBar remembers it), where Rust still has its card; inline, the shell's selected tab, or
-    /// the avatar whose menu has Requests. On Search the field.
+    /// the avatar whose menu has Requests.
     /// </summary>
     private void FocusAbove()
     {
-        if (_field is not null && _rust is not null) _field.Enter();
-        else if (ShowsRequests) ShellPage.Current?.FocusRequestsAvatar();
+        if (ShowsRequests) ShellPage.Current?.FocusRequestsAvatar();
         else if (Inline) ShellPage.Current?.FocusSelectedTab();
         else BackBar.FocusFrom(Host);
     }

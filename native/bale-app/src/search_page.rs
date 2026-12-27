@@ -1,6 +1,6 @@
 //! Search: the kinds of titles, and the people and titles of what is typed (ui-pages.md B.2 item 5; TvSearchViewModel.kt,
-//! TvSearchScreen.kt). The text field is the host's: it stands in the gap that the header leaves for it, and it has focus
-//! of its own, which the page only hears of.
+//! TvSearchScreen.kt). Its text field and the Clear button after it are beside what the drawn page moves focus through: the
+//! page itself takes the keys there.
 
 mod show;
 mod text;
@@ -15,16 +15,23 @@ use bale_core::page_calls::Widths;
 use bale_core::session_memory::Memory;
 use bale_core::title_calls::TitleArguments;
 use ui::grid_content;
+use ui::input::Action;
+use ui::text_entry::Notice;
 
 use crate::card_grid::{self, CardGrid, Draw, Place};
 use crate::host::{Attach, Request, Told};
 use crate::media::Media;
 use crate::page::{self, Page, Tickets};
+use crate::text_fields::TextFields;
 
 pub type Event = page::Event<grid_content::Event, Call>;
 pub type Step = page::Step<Draw, Call>;
 
 pub const TITLE: &str = "Search";
+/// The field's id.
+const FIELD: &str = "query";
+/// What a screen reader says for the button after the field.
+const CLEAR: &str = "Clear search";
 
 /// The calls of one search ([`page::Call::group`]).
 const SEARCH: u8 = 0;
@@ -83,6 +90,16 @@ impl page::Call for Call {
     }
 }
 
+/// Where focus is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum At {
+    Field,
+    /// The button after the field.
+    Clear,
+    /// On what the drawn page has under them.
+    Below,
+}
+
 /// What the viewer opened last, which a return goes to. It follows focus among its own kind.
 #[derive(Debug)]
 enum Opened {
@@ -121,8 +138,10 @@ pub struct SearchPage {
     /// The last card on screen, as the drawn page said it last.
     last_visible: Option<usize>,
     opened: Option<Opened>,
-    /// The host's field has focus, or had it last.
-    is_in_field: bool,
+    fields: TextFields,
+    /// Where focus is while the page has the host's, and where it comes back to.
+    at: At,
+    has_host_focus: bool,
     is_open: bool,
     steps: Vec<Step>,
 }
@@ -148,7 +167,9 @@ impl Default for SearchPage {
             grid: CardGrid::default(),
             last_visible: None,
             opened: None,
-            is_in_field: true,
+            fields: TextFields::default(),
+            at: At::Field,
+            has_host_focus: false,
             is_open: false,
             steps: Vec::new(),
         }
@@ -167,7 +188,9 @@ impl SearchPage {
         self.ask(Request::Page {
             title: TITLE.to_owned(),
         });
-        self.tell_field();
+        self.define_field();
+        let text = self.text.clone();
+        self.fields.put(FIELD, &text, &mut self.steps);
         if !attach.current {
             self.show();
             return;
@@ -205,15 +228,13 @@ impl SearchPage {
             }
             None => false,
         };
-        self.is_in_field = !is_back;
-        self.give_focus();
-    }
-
-    fn give_focus(&mut self) {
-        self.ask(match self.is_in_field {
-            true => Request::FocusField,
-            false => Request::FocusPage,
-        });
+        if is_back {
+            self.at = At::Below;
+            self.show_focus();
+        } else {
+            self.go_to(At::Field);
+        }
+        self.ask(Request::FocusPage);
     }
 
     fn close(&mut self) {
@@ -223,6 +244,58 @@ impl SearchPage {
         self.pause = None;
         self.last_visible = None;
         self.grid.leave();
+        self.fields.leave();
+        self.has_host_focus = false;
+        self.leave_clear();
+    }
+
+    // ---- Where focus is
+
+    fn go_to(&mut self, at: At) {
+        let was_on_clear = self.at == At::Clear;
+        self.at = at;
+        self.show_focus();
+        self.focus_filter();
+        if was_on_clear || at == At::Clear {
+            self.show_header();
+        }
+        match at {
+            At::Field => {}
+            At::Clear => self.ask(Request::Focused {
+                index: None,
+                name: CLEAR.to_owned(),
+            }),
+            // Down from the field enters the chosen filter.
+            At::Below => {
+                let name = self.chosen.label().to_owned();
+                self.ask(Request::Focused { index: None, name });
+                self.read_on();
+            }
+        }
+    }
+
+    /// Typing goes to the field while focus is there, and the cards hear of focus while it is below.
+    fn show_focus(&mut self) {
+        let is_at = |at| self.has_host_focus && self.at == at;
+        let (in_field, below) = (is_at(At::Field), is_at(At::Below));
+        self.steps.extend(self.grid.host_focus(below));
+        let field = in_field.then_some(FIELD);
+        self.fields.focus(field, &mut self.steps);
+    }
+
+    /// Focus never comes back to Clear.
+    fn leave_clear(&mut self) {
+        if self.at == At::Clear {
+            self.at = At::Field;
+        }
+    }
+
+    /// TvSearchScreen.kt onClearQuery: focus is on the field again, and its keyboard opens.
+    fn clear(&mut self) {
+        self.go_to(At::Field);
+        self.fields.put(FIELD, "", &mut self.steps);
+        self.fields.open_keyboard(&mut self.steps);
+        self.type_text(String::new());
     }
 
     // ---- What is searched for
@@ -274,7 +347,7 @@ impl SearchPage {
         }
         let had_audiobooks = self.has_audiobooks();
         self.offered = offered;
-        self.tell_field();
+        self.define_field();
         // The search that is there may be of other titles than these.
         if !self.offered.contains(&self.chosen) {
             self.choose(Media::All);
@@ -376,9 +449,9 @@ impl SearchPage {
                 if self.titles.refuse(ask.generation, false) {
                     self.show();
                     // ST-2. Who is typing keeps the field.
-                    if self.is_unavailable() && !self.is_in_field {
+                    if self.is_unavailable() && self.at == At::Below {
                         self.draw(Draw::FocusBody);
-                        self.give_focus();
+                        self.ask(Request::FocusPage);
                     }
                 }
             }
@@ -445,8 +518,8 @@ impl SearchPage {
             }
             Event::ControlFocus { name, .. } => {
                 self.leave_cards();
-                // It rests there while the viewer types, which is no move.
-                if !self.is_in_field {
+                // It rests there while focus is in the field or on Clear, which is no move.
+                if self.at == At::Below {
                     self.ask(Request::Focused { index: None, name });
                 }
             }
@@ -498,15 +571,16 @@ impl SearchPage {
 
     fn on_told(&mut self, told: Told) {
         let changed = match told {
-            Told::Query { text } => return self.type_text(text),
-            Told::Field => {
-                self.is_in_field = true;
-                self.focus_filter();
-                return;
+            Told::FieldText { text } => {
+                let typed = self.fields.take_from_reader(text, &mut self.steps);
+                return typed.into_iter().for_each(|typed| self.on_field(typed));
             }
             // PM-Search-1.
-            Told::Entered => return self.ask(Request::FocusField),
-            Told::RestoreFocus => return self.give_focus(),
+            Told::Entered => {
+                self.go_to(At::Field);
+                return self.ask(Request::FocusPage);
+            }
+            Told::RestoreFocus => return self.ask(Request::FocusPage),
             Told::Look(look) => {
                 self.grid.look = *look;
                 return;
@@ -526,18 +600,23 @@ impl SearchPage {
         self.steps.extend(card.map(Step::Draw));
     }
 
+    fn on_field(&mut self, notice: Notice) {
+        self.fields.hear(&notice, &mut self.steps);
+        if let Notice::Text { text, .. } = notice {
+            self.type_text(text);
+        }
+    }
+
     fn on_host_focus(&mut self, has_focus: bool) {
-        self.steps.extend(self.grid.host_focus(has_focus));
-        if !has_focus || !self.is_open {
+        self.has_host_focus = has_focus;
+        if !self.is_open {
             return;
         }
-        if self.is_in_field {
-            // Down from the field enters the chosen filter.
-            self.is_in_field = false;
-            self.focus_filter();
-            let name = self.chosen.label().to_owned();
-            self.ask(Request::Focused { index: None, name });
+        if !has_focus && self.at == At::Clear {
+            self.leave_clear();
+            self.show_header();
         }
+        self.show_focus();
         self.read_on();
     }
 
@@ -593,9 +672,40 @@ impl Page for SearchPage {
                 }
             }
             Event::Told(told) => self.on_told(told),
+            Event::Field(notice) => self.on_field(notice),
             Event::Outdated => {}
         }
         std::mem::take(&mut self.steps)
+    }
+
+    fn is_beside(&self) -> bool {
+        self.at != At::Below
+    }
+
+    fn key_beside(&mut self, key: Action) -> Option<Vec<Step>> {
+        if !self.is_open {
+            return None;
+        }
+        match (self.at, key) {
+            // BK-4: Back leaves Search, as Up does for the shell's bar.
+            (_, Action::Up | Action::Back) => return None,
+            (_, Action::Down) => self.go_to(At::Below),
+            // At the end of the text.
+            (At::Field, Action::Right) if !self.text.is_empty() => self.go_to(At::Clear),
+            (At::Clear, Action::Left) => self.go_to(At::Field),
+            (At::Clear, Action::Select) => self.clear(),
+            _ => {}
+        }
+        Some(std::mem::take(&mut self.steps))
+    }
+
+    /// Up from the filters is the field, and so is Back from anywhere under it (BK-4: the next one leaves Search).
+    fn leave(&mut self, key: Action) -> Option<Vec<Step>> {
+        if !self.is_open || !self.has_host_focus && key == Action::Back {
+            return None;
+        }
+        self.go_to(At::Field);
+        Some(std::mem::take(&mut self.steps))
     }
 
     fn menu_card(&self) -> Option<&Card> {
@@ -608,7 +718,7 @@ impl Page for SearchPage {
             self.chosen.kind().unwrap_or("all"),
             self.titles.count(),
             self.people.as_ref().map_or(0, Vec::len),
-            self.is_in_field
+            self.is_beside()
         )
     }
 }

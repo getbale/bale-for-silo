@@ -43,9 +43,27 @@ pub struct Header {
     pub controls: Vec<Control>,
     /// Library Browse's A–Z column (PM-Grid-3), when the page has one.
     pub letters: Option<Letters>,
-    /// Search (ui-pages.md B.2 item 5): the title line is the search line, under the top bar, and its left part, this
-    /// wide in epx, is the host's field; no title, the count after the field when it fits.
-    pub field: Option<f32>,
+    /// Search (ui-pages.md B.2 item 5): the title line is the search line, under the top bar, and starts with a text field;
+    /// no title, the count after the field when it fits.
+    pub field: Option<SearchField>,
+}
+
+/// The gap that Search's line leaves for the page's text field, which is drawn over it, and the button after it.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct SearchField {
+    /// In epx.
+    pub width: f32,
+    pub clear: Clear,
+}
+
+/// The round button that empties Search's field.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Clear {
+    /// There is nothing to clear.
+    #[default]
+    Hidden,
+    Shown,
+    Focused,
 }
 
 /// The A–Z column of a header: the "Jump to letter" control that opens it, and the chosen entry (0 All, 1 #, then

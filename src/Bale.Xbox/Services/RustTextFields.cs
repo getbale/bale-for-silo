@@ -10,7 +10,7 @@ using Windows.UI.Xaml.Input;
 namespace Bale.Xbox.Services;
 
 /// <summary>
-/// The text fields of a Rust page (bale_ui ABI 48): Rust draws them and edits them through Windows.UI.Text.Core (the
+/// The text fields of a page whose logic is C# (bale_ui ABI 48; the others say their own): Rust draws them and edits them through Windows.UI.Text.Core (the
 /// on-screen keyboard, a USB keyboard, input methods). Each stands for a XAML TextBox or PasswordBox, its twin, which
 /// stays in the page, invisible, where the field is drawn: it keeps the text (the page's handlers, validation and
 /// Save run off its TextChanged as before), its place and its focus calls. Focus asked for on a twin goes to the
@@ -19,29 +19,20 @@ namespace Bale.Xbox.Services;
 /// </summary>
 internal sealed class RustTextFields
 {
-    internal enum FieldLook { Pill, Search }
-
     internal sealed class Field
     {
         internal required string Id { get; init; }
         internal required Control Twin { get; init; }
-        internal FieldLook Look { get; init; }
-        /// <summary>A Lucide icon name (search, user, lock), or null.</summary>
+        /// <summary>A Lucide icon name (user, lock), or null.</summary>
         internal string? Icon { get; init; }
-        /// <summary>The keyboard's layout: text, search, url, name, number, password.</summary>
+        /// <summary>The keyboard's layout: text, url, name, number, password.</summary>
         internal string Scope { get; init; } = "text";
         /// <summary>always: Left and Right move the caret; keyboard: only while the on-screen keyboard is up.</summary>
         internal string Caret { get; init; } = "always";
         /// <summary>Whether Select and Enter may open the keyboard now (sign-in: not while connecting).</summary>
         internal Func<bool>? Opens { get; init; }
-        /// <summary>Keys the field leaves go on to the Rust page (true), or come back to the host to route (Search).</summary>
-        internal bool PageKeys { get; init; } = true;
     }
 
-    // SkylineSearchTextBoxStyle: the icon column is 48 wide with a 20 glyph, the placeholder 15.5 (Skyline.xaml).
-    private const double SearchIconColumn = 48;
-    private const double SearchIconSize = 20;
-    private const double SearchHintSize = 15.5;
     /// <summary>XAML's MaxLength 0 is no limit: the field's then takes this many UTF-16 units.</summary>
     private const int NoLimit = 4096;
 
@@ -160,26 +151,15 @@ internal sealed class RustTextFields
                 drawn.Add(field);
                 json.WriteStartObject();
                 json.WriteString("id", field.Id);
-                json.WriteString("look", field.Look == FieldLook.Search ? "search" : "pill");
                 json.WriteStartArray("rect");
                 foreach (var v in new[] { box.X, box.Y, box.Width, box.Height }) json.WriteNumberValue(Math.Round(v, 2));
                 json.WriteEndArray();
                 json.WriteNumber("radius", tokens.ButtonRadius);
                 if (field.Icon is { } icon) json.WriteString("icon", icon);
-                if (field.Look == FieldLook.Search)
-                {
-                    json.WriteNumber("icon_size", SearchIconSize);
-                    json.WriteNumber("icon_left", (SearchIconColumn - SearchIconSize) / 2);
-                    json.WriteNumber("text_left", SearchIconColumn);
-                    json.WriteNumber("hint_size", SearchHintSize);
-                }
-                else
-                {
-                    json.WriteNumber("icon_size", signIn.IconSize);
-                    json.WriteNumber("icon_left", tokens.GapMedium);
-                    json.WriteNumber("text_left", field.Icon is null ? tokens.GapMedium : signIn.FieldTextLeft);
-                    json.WriteNumber("hint_size", tokens.Body.Size);
-                }
+                json.WriteNumber("icon_size", signIn.IconSize);
+                json.WriteNumber("icon_left", tokens.GapMedium);
+                json.WriteNumber("text_left", field.Icon is null ? tokens.GapMedium : signIn.FieldTextLeft);
+                json.WriteNumber("hint_size", tokens.Body.Size);
                 json.WriteNumber("text_right", tokens.GapMedium);
                 json.WriteNumber("text_size", tokens.Body.Size);
                 json.WriteNumber("line", tokens.Body.LineHeight);
@@ -193,7 +173,6 @@ internal sealed class RustTextFields
                 json.WriteString("caret", field.Caret);
                 json.WriteBoolean("enabled", twin.IsEnabled);
                 json.WriteBoolean("opens", twin.IsEnabled && (field.Opens?.Invoke() ?? true));
-                json.WriteBoolean("page_keys", field.PageKeys);
                 json.WriteEndObject();
             }
             json.WriteEndArray();

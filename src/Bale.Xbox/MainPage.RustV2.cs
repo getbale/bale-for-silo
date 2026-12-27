@@ -93,7 +93,7 @@ public sealed partial class MainPage
         };
         foreach (var twin in new Control[] { ServerBox, PortBox, UsernameBox, PasswordInput })
         {
-            // As Search's field (SearchField): laid out, invisible, and keeps the text.
+            // Laid out, invisible, and keeps the text.
             twin.Opacity = 0;
             twin.Visibility = Visibility.Collapsed;
         }

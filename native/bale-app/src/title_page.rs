@@ -411,7 +411,7 @@ impl Page for TitlePage {
             _ if !self.is_open => {}
             Event::Drawn { event, .. } => self.on_drawn(event),
             Event::TimeUp { timer, ticket } => self.on_time_up(timer, ticket),
-            Event::HostFocus(_) | Event::Outdated => {}
+            Event::HostFocus(_) | Event::Field(_) | Event::Outdated => {}
         }
         #[cfg(any(test, feature = "debug-probes"))]
         self.note_progress();

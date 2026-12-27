@@ -14,9 +14,12 @@ use bale_core::session_memory::Memory;
 use bale_core::title_calls::{TitleArguments, TitleMemory, Write};
 
 use serde::Serialize;
+use ui::input::Action;
+use ui::text_entry::Notice;
 
 use crate::card_menu::CardMenu;
 use crate::host::{Attach, Request, Told};
+use crate::text_fields;
 
 /// How long a card keeps focus before its title is read ahead (behavior-spec TM-5).
 pub const REST: Duration = Duration::from_millis(150);
@@ -41,6 +44,23 @@ pub trait Page: 'static {
     /// The viewer pressed a direction: told before the drawn page moves the focus.
     fn direction_pressed(&mut self) -> Vec<Step<Self::Draw, Self::Call>> {
         Vec::new()
+    }
+
+    /// Focus is in a text field that the drawn page has no focus on of its own, or on something beside that: the drawn page
+    /// shows no focus, and the page gets the keys that the field doesn't use ([`Self::key_beside`]).
+    fn is_beside(&self) -> bool {
+        false
+    }
+
+    /// A press while [`Self::is_beside`], or a direction that is held. None: the page has no use for it, and Up or Back leaves
+    /// the page.
+    fn key_beside(&mut self, _key: Action) -> Option<Vec<Step<Self::Draw, Self::Call>>> {
+        None
+    }
+
+    /// Up from the top of what is drawn, or Back where nothing drawn goes back. None: it leaves the page.
+    fn leave(&mut self, _key: Action) -> Option<Vec<Step<Self::Draw, Self::Call>>> {
+        None
     }
 
     /// The card with focus, for its menu; None where there is none.
@@ -155,6 +175,8 @@ pub enum Event<Drawn, C: Call> {
         ticket: u64,
     },
     Told(Told),
+    /// From a text field of the page ([`Step::Fields`]), or the keyboard.
+    Field(Notice),
     /// What the page follows ([`Step::Follow`]) has changed: read again.
     Outdated,
 }
@@ -163,6 +185,8 @@ pub enum Event<Drawn, C: Call> {
 pub enum Step<Draw, C> {
     Draw(Draw),
     Call(C),
+    /// For the page's text fields.
+    Fields(text_fields::Change),
     /// End the calls with this number that are on their way ([`Call::group`]): they have no answer.
     End(u8),
     /// Get these pictures for the drawn page; None: there is none.

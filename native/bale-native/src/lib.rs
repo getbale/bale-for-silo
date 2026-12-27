@@ -83,6 +83,10 @@
 //! `bale_app_title(app, id, length)`: the title with this id that the page gave the player, as a page of bale-core, freed with
 //! `bale_core_page_free`; null when it gave none. `bale_app_menu_card` gives an episode's facts where one has focus.
 //!
+//! ABI 70: a page of bale-app has its own text fields: `bale_ui_field_set` takes no `look` or `page_keys` and is for the
+//! host's pages alone, and `bale_ui_key` tells such a page of keys that its field, or a button beside what is drawn, has
+//! focus for.
+//!
 //! ABI 34: bale_ui_close(handle, transition) leaves the last grid, landing or Detail visual
 //! on the outgoing host until XAML unloads it when transition is nonzero. bale_ui_return_slot reads the focused landing slot or
 //! grid line. bale_ui_artwork_pending returns 1 for visible disk decodes still pending.

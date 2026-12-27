@@ -50,7 +50,7 @@ timeout 300 ./scripts/bale-debug.sh playtest suite 3  # Chromium codec samples, 
 ./scripts/bale-debug.sh artwork-loads [clear] # native cache hits, misses, joins and download counts, failures, KB, span and median time by page; clear empties the cache and resets measurements before a cold run
 ./scripts/bale-debug.sh ui-delay 10           # how long the UI thread keeps a call waiting (one every 10 ms): run it alone, then beside the work in question
 ./scripts/bale-debug.sh rust-landing [stats]  # Home, a library's Recommended and For You are pages of native/bale-app (`landing_page.rs`) in RustAppPage; `where` says the page's state, rows, cards and focus: the open page's JSON (kind "landing": rows, hero, pictures and backdrops held, GPU memory) + app memory and handles
-./scripts/bale-debug.sh rust-search [stats]   # Search is a page of native/bale-app in RustAppPage (its text field and Clear button stay XAML; a failed open shows the error state, see rust-pages): the open page's JSON + app memory and handles; `rust-ui trueline` exports it
+./scripts/bale-debug.sh rust-search [stats]   # Search is a page of native/bale-app in RustAppPage (a failed open shows the error state, see rust-pages): the open page's JSON + app memory and handles; `rust-ui trueline` exports it
 ./scripts/bale-debug.sh rust-player fail-on   # close the player layer and fail opens until cleared (ST-6b)
 ./scripts/bale-debug.sh rust-player fail-off  # the next request retries, without changing playback
 ./scripts/bale-debug.sh rust-player [stats]  # forced failure status + the open page's JSON (visible, focus_name) + app memory and handles

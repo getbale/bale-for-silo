@@ -127,12 +127,10 @@ pub enum Told {
     Flags(Flags),
     /// The server refused the last flags of a title.
     Restore(Restore),
-    /// The text of the page's field is this now.
-    Query {
+    /// A screen reader put this text in the field with focus ([`Request::FocusedField`]).
+    FieldText {
         text: String,
     },
-    /// The page's field got focus.
-    Field,
     /// The page was picked again in the shell while it is on screen, and gets focus with it.
     Reenter {
         /// For You's saved list stands in for another one.
@@ -261,11 +259,15 @@ pub enum Request {
     Names { names: Vec<String>, append: bool },
     /// What has focus: a card, or something else by its name.
     Focused { index: Option<usize>, name: String },
-    /// What is in the page's field, and its hint while it is empty.
-    Field { text: String, placeholder: String },
-    /// Focus on the field. That alone doesn't open the keyboard.
-    FocusField,
-    /// Focus on what the page draws, wherever it is now.
+    /// A text field has focus, or another text: for a screen reader, which can put a text in it ([`Told::FieldText`]).
+    FocusedField {
+        name: String,
+        /// Empty for a password.
+        text: String,
+        is_password: bool,
+        takes_text: bool,
+    },
+    /// The page takes the host's focus, wherever on the page its own is now.
     FocusPage,
     /// The page draws over the shell from now on, or doesn't any more. Meanwhile it has every key, and nothing else can
     /// take the focus.
@@ -516,8 +518,7 @@ mod tests {
             Ok(Told::Flags(flags)),
             Ok(Told::Restore(restore)),
             Ok(Told::MenuBack),
-            Ok(Told::Query { text }),
-            Ok(Told::Field),
+            Ok(Told::FieldText { text }),
             Ok(Told::Reenter { fallback: true }),
             Ok(Told::Reenter { fallback: false }),
             Ok(Told::Entered),

@@ -99,7 +99,7 @@ mod toast_abi;
 #[path = "app_abi/mod.rs"]
 mod app_abi;
 
-const ABI_VERSION: u32 = 69;
+const ABI_VERSION: u32 = 70;
 
 const OK: i32 = 0;
 const S_FALSE: i32 = 1;
@@ -463,27 +463,42 @@ pub extern "C" fn bale_ui_key(handle: u64, key: i32, is_down: i32, is_repeat: i3
                 Reply::Handled as i32
             });
         }
-        if !ui::win::entry::page_keys() {
-            return Reply::NotHandled as i32;
-        }
+    }
+    if is_down != 0
+        && let Some(reply) = app_abi::key_beside(handle, key, is_repeat != 0)
+    {
+        return reply as i32;
     }
     if is_down != 0 && Action::from_key(key).is_some_and(Action::is_direction) {
         app_abi::direction_pressed(handle);
     }
+    let reply = drawn_page_key(handle, key, is_down != 0, is_repeat != 0);
+    match (reply, Action::from_key(key)) {
+        (LEAVE_UP | LEAVE_BACK, Some(action)) if app_abi::leave(handle, action) => {
+            Reply::Handled as i32
+        }
+        _ => reply,
+    }
+}
+
+const LEAVE_UP: i32 = Reply::LeaveUp as i32;
+const LEAVE_BACK: i32 = Reply::LeaveBack as i32;
+
+fn drawn_page_key(handle: u64, key: i32, is_down: bool, is_repeat: bool) -> i32 {
     page(handle, "key", |open| {
-        if is_down == 0 && open.field_keys.remove(&key) {
+        if !is_down && open.field_keys.remove(&key) {
             return Reply::Handled as i32;
         }
         if open.kind == Kind::Calendar {
             let press = Press {
                 key,
-                is_down: is_down != 0,
-                is_repeat: is_repeat != 0,
+                is_down,
+                is_repeat,
             };
             match calendar::with("key", |view| Ok(view.key(press))) {
                 Some(true) => {
                     // What began on the page ends with the release, wherever that goes.
-                    if is_down == 0 {
+                    if !is_down {
                         open.presses.accept(key, false, false);
                     }
                     return Reply::Handled as i32;
@@ -493,9 +508,10 @@ pub extern "C" fn bale_ui_key(handle: u64, key: i32, is_down: i32, is_repeat: i3
             }
         }
         if open.kind == Kind::Landing
-            && landing::with("card key", |view| {
-                Ok(view.card_key(key, is_down != 0, is_repeat != 0))
-            }) == Some(true)
+            && landing::with(
+                "card key",
+                |view| Ok(view.card_key(key, is_down, is_repeat)),
+            ) == Some(true)
         {
             return Reply::Handled as i32;
         }
@@ -503,8 +519,8 @@ pub extern "C" fn bale_ui_key(handle: u64, key: i32, is_down: i32, is_repeat: i3
             return Reply::NotHandled as i32;
         };
         let now = ms_since_process_start() as u64;
-        if !open.presses.accept(key, is_down != 0, is_repeat != 0)
-            || !open.gate.accept(action, is_repeat != 0, now)
+        if !open.presses.accept(key, is_down, is_repeat)
+            || !open.gate.accept(action, is_repeat, now)
         {
             return Reply::Handled as i32;
         }
@@ -527,7 +543,7 @@ pub extern "C" fn bale_ui_key(handle: u64, key: i32, is_down: i32, is_repeat: i3
                 Some(moved) => (moved != LandingMove::Nothing, landing_reply(moved)),
                 None => return E_UNEXPECTED,
             },
-            Kind::Detail => match detail::with("key", |view| view.input(action, is_repeat != 0)) {
+            Kind::Detail => match detail::with("key", |view| view.input(action, is_repeat)) {
                 Some(moved) => (
                     moved != DetailMove::Nothing,
                     match moved {
@@ -711,11 +727,12 @@ fn either(open: &Open, what: &str, work: impl Fn(&mut dyn Common) -> Result<()>)
 /// The host's focus came to the page (non-zero) or left it.
 #[unsafe(no_mangle)]
 pub extern "C" fn bale_ui_focus(handle: u64, focused: i32) -> i32 {
-    let done = page(handle, "focus", |open| {
+    if app_abi::host_focus(handle, focused != 0) {
+        return page(handle, "focus", |_| OK);
+    }
+    page(handle, "focus", |open| {
         either(open, "focus", |view| view.set_active(focused != 0))
-    });
-    app_abi::host_focus(handle, focused != 0);
-    done
+    })
 }
 
 /// The viewer's accent (0xAARRGGBB, made opaque): the page draws its accent parts with it from now on and repaints
@@ -729,7 +746,7 @@ pub extern "C" fn bale_ui_set_accent(handle: u64, argb: u32) -> i32 {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn bale_ui_resize(handle: u64, width: f32, height: f32, scale: f32) -> i32 {
-    page(handle, "resize", |open| {
+    let done = page(handle, "resize", |open| {
         let Some(size) = pixels(width, height, scale) else {
             return E_INVALIDARG;
         };
@@ -739,7 +756,9 @@ pub extern "C" fn bale_ui_resize(handle: u64, width: f32, height: f32, scale: f3
         open.scale = scale;
         ui::win::fields::with("resize", |layer| layer.set_scale(scale));
         either(open, "resize", |view| view.resize(size))
-    })
+    });
+    app_abi::resized(handle);
+    done
 }
 
 /// The app is being suspended: gives back what the driver caches.

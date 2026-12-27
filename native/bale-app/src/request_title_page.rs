@@ -260,7 +260,11 @@ impl Page for RequestTitlePage {
             Event::Drawn { event, .. } => self.on_drawn(event),
             Event::Answered { call, answer } => self.on_answer(call, answer),
             Event::Told(Told::Day { time, day }) => self.on_day(time, day),
-            Event::HostFocus(_) | Event::TimeUp { .. } | Event::Told(_) | Event::Outdated => {}
+            Event::HostFocus(_)
+            | Event::TimeUp { .. }
+            | Event::Told(_)
+            | Event::Field(_)
+            | Event::Outdated => {}
         }
         std::mem::take(&mut self.steps)
     }
