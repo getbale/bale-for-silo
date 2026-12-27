@@ -226,7 +226,9 @@ impl SettingsPage {
         self.ask(Request::Question {
             title: "Reset subtitle appearance?".to_owned(),
             text: "This restores every subtitle appearance option to its default.".to_owned(),
+            scrolls: false,
             confirm: "Reset",
+            alternative: None,
             other: "Cancel",
             first: Button::Other,
         });

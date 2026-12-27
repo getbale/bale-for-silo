@@ -13,6 +13,7 @@ use bale_core::catalog::landing::Av1Title;
 use bale_core::catalog::wire::Date;
 use bale_core::formatting::DisplayMatch;
 use bale_core::grid_calls::Filter;
+use bale_core::saved_servers::SavedServerState;
 use bale_core::title_choice::{AudioCapabilities, Launch};
 use bale_core::track_preferences::PlayerTrackChoiceReturn;
 use serde::{Deserialize, Serialize};
@@ -46,6 +47,8 @@ pub enum Start {
     ProfilePicture(profile_picture_page::Start),
     Settings,
     HomeSections,
+    /// Settings › Accounts.
+    Accounts,
 }
 
 impl Start {
@@ -86,6 +89,8 @@ pub struct Attach {
     pub on_this_xbox: Option<OnThisXbox>,
     /// For Who's watching.
     pub last_viewer: Option<LastViewer>,
+    /// The servers and accounts on this Xbox, for a page about them. Their addresses and names are not for the log.
+    pub saved: Option<SavedServerState>,
 }
 
 /// Who used Bale last, as far as this Xbox remembers it.
@@ -190,6 +195,8 @@ pub enum Told {
     OverShellFailed,
     /// The answers to [`Request::Question`]. The page has focus again by then.
     Confirmed,
+    /// The third button.
+    Alternative,
     /// Not confirmed, or left with Back.
     Dismissed,
     /// The menu that [`Page::card_menu`](crate::page::Page::card_menu) gave is open.
@@ -262,6 +269,13 @@ pub enum Told {
     },
     /// [`Request::ResetLearnedLimit`] is over.
     LearnedLimitReset {
+        is_done: bool,
+    },
+    /// [`Attach::saved`] is another one now.
+    Saved(Box<SavedServerState>),
+    /// What the page asked for of a server or an account is over, and the page is still on screen. [`Told::Saved`] came
+    /// before it.
+    AccountsChanged {
         is_done: bool,
     },
 }
@@ -384,12 +398,16 @@ pub enum Request {
     /// Say something that needs no answer.
     Toast { text: String, kind: ToastKind },
     /// Ask before something that can't be undone. The host closes the question on an answer, gives focus back, and tells
-    /// [`Told::Confirmed`] or [`Told::Dismissed`].
+    /// [`Told::Confirmed`], [`Told::Alternative`] or [`Told::Dismissed`].
     Question {
         title: String,
         text: String,
+        /// Up and Down scroll the text, which can be longer than the dialog.
+        scrolls: bool,
         /// The button that does it.
         confirm: &'static str,
+        /// A third button, for something else that can be done; it comes before `confirm`.
+        alternative: Option<&'static str>,
         /// The button that doesn't, as Back.
         other: &'static str,
         /// The button that comes first and has focus.
@@ -457,6 +475,20 @@ pub enum Request {
     LeaveProfiles,
     /// Open Settings' page of accounts and servers.
     Accounts,
+    /// Sign in to another account on this server. Like the next three it ends with another page on screen, or with
+    /// [`Told::AccountsChanged`].
+    AddAccount { server: String },
+    /// Open this account, whose login is over, with its sign-in.
+    SignInAgain { account: String },
+    /// Sign out of this account and forget it, with its server if that has no other.
+    SignOutAccount {
+        account: String,
+        removes_server: bool,
+    },
+    /// Forget this server, and sign out of its accounts.
+    RemoveServer { server: String },
+    /// Sign in to a server that isn't saved yet. What is open stays open until then.
+    AddServer,
     /// Choose another profile.
     SwitchProfile,
     /// Open Customize Home.
@@ -528,6 +560,7 @@ pub enum ToastKind {
 #[serde(rename_all = "snake_case")]
 pub enum Button {
     Confirm,
+    Alternative,
     Other,
 }
 
@@ -690,6 +723,23 @@ mod tests {
         };
         assert_eq!(xbox.connection, connection);
 
+        let saved_servers = attach.saved.unwrap();
+        let groups = bale_core::saved_servers::groups(&saved_servers);
+        let [cinema] = &groups[..] else {
+            panic!("{groups:?}");
+        };
+        assert_eq!(cinema.server.url, "https://cinema.example/");
+        assert_eq!(cinema.server.fetched_name.as_deref(), Some("Cinema"));
+        let [viewer] = &cinema.accounts[..] else {
+            panic!("{groups:?}");
+        };
+        assert_eq!(viewer.username.as_deref(), Some("viewer"));
+        assert_eq!(
+            (viewer.profile_count, viewer.needs_sign_in),
+            (Some(2), true)
+        );
+        assert_eq!(saved_servers.active_account_id.as_ref(), Some(&viewer.id));
+
         let [
             Start::Grid(library),
             Start::Grid(history),
@@ -709,6 +759,7 @@ mod tests {
             Start::ProfilePicture(picture),
             Start::Settings,
             Start::HomeSections,
+            Start::Accounts,
         ] = &starts[..]
         else {
             panic!("other pages");
@@ -815,6 +866,9 @@ mod tests {
             }),
             Ok(Told::SpeedTested { notice: None }),
             Ok(Told::LearnedLimitReset { is_done: true }),
+            Ok(Told::Alternative),
+            Ok(Told::Saved(changed)),
+            Ok(Told::AccountsChanged { is_done: true }),
         ] = &told.collect::<Vec<_>>()[..]
         else {
             panic!("other events");
@@ -861,5 +915,6 @@ mod tests {
             retry_after_ms: Some(30_000),
         };
         assert_eq!(*notice, busy);
+        assert_eq!(**changed, SavedServerState::default());
     }
 }

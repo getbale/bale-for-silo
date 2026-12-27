@@ -24,7 +24,7 @@ namespace Bale.Xbox;
 /// The XAML side of every page whose logic is Rust: the grid pages (History, Watchlist, Favorites, a row's Explore all, a
 /// Collection, a library's Collections and Browse), the page of every title, a person's page, Search, the Calendar, Home, a
 /// library's Recommended, For You, Requests, the page of a title that can be requested, Who's watching with a profile's form and
-/// its pictures, Settings and Customize Home. What they load, remember and do is native/bale-app's, and native/bale-ui draws
+/// its pictures, Settings, Customize Home and Accounts. What they load, remember and do is native/bale-app's, and native/bale-ui draws
 /// them; this page gives them a place, keys, focus and Narrator, and does what they ask for (host.rs's <c>Request</c>). A failed
 /// open shows the error state (RustPageFailure, behavior-spec ST-6).
 /// </summary>
@@ -133,6 +133,8 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
 #if DEBUG_SERVER
         if (entry.Title is { } timed) _ = DebugTimeReadAsync(entry.Client, timed);
 #endif
+        // First: another thread can change the list while the page opens.
+        FollowSaved(entry);
         var compositor = Window.Current.Compositor;
         var container = _container = compositor.CreateContainerVisual();
         _rust = RustPageFailure.Open(() => RustUi.OpenApp(() => entry.Page, Attach(entry), compositor, container, (float)Host.ActualWidth,
@@ -141,6 +143,7 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
         {
             _container.Dispose();
             _container = null;
+            LeaveSaved();
             SetCover("none");
             _failure.Show();
             return;
@@ -157,6 +160,7 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
 
     private byte[] Attach(RustAppEntry entry)
     {
+        if (entry.Servers is { } servers) return AttachSaved(servers);
         KnownArtwork? artwork = null;
         var time = entry.ShowsTimes ? LocalTime.Of(TimeZoneInfo.Local, CultureInfo.CurrentUICulture.DateTimeFormat) : null;
         var xbox = entry.Kind == RustAppEntry.SettingsKind ? OnThisXboxOf(entry.Client) : null;
@@ -177,6 +181,7 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
         Application.Current.Suspending -= OnSuspending;
         Application.Current.Resuming -= OnResuming;
         LeaveSettings();
+        LeaveSaved();
         HideOverShell();
         LeaveMenu();
         _rest?.Stop();
@@ -213,7 +218,7 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
             case "focused":
                 Host.FocusChanged(request.GetProperty("index") is { ValueKind: JsonValueKind.Number } index ? index.GetInt32() : -1, Text(request, "name")!);
 #if DEBUG_SERVER
-                if (entry.Kind is RustAppEntry.SettingsKind or RustAppEntry.HomeSectionsKind) DebugServer.RecordFocus(RustUi.DescribeApp());
+                if (entry.Kind is RustAppEntry.SettingsKind or RustAppEntry.HomeSectionsKind or RustAppEntry.AccountsKind) DebugServer.RecordFocus(RustUi.DescribeApp());
 #endif
                 break;
             case "title" when CanOpen(entry):
@@ -319,7 +324,8 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
                 GoBack(entry);
                 break;
             default:
-                if (entry.HasOwnBar) OnProfileRequest(entry, request);
+                if (entry.Servers is not null) OnAccountsRequest(entry, request);
+                else if (entry.HasOwnBar) OnProfileRequest(entry, request);
                 else OnSettingsRequest(entry, request);
                 break;
         }
@@ -443,13 +449,19 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
         {
             _question = new SkylineModalDialog();
             _question.Confirmed += () => Answer("confirmed");
+            _question.SecondaryClicked += () => Answer("alternative");
             _question.Dismissed += () => Answer("dismissed");
             Root.Children.Add(_question);
         }
-        var confirmFirst = Text(request, "first") == "confirm";
+        var first = Text(request, "first") switch
+        {
+            "confirm" => SkylineModalDialogAction.Destructive,
+            "alternative" => SkylineModalDialogAction.Secondary,
+            _ => SkylineModalDialogAction.Primary,
+        };
         _question.ShowModal(Text(request, "title")!, Text(request, "text"), primaryLabel: Text(request, "other")!,
-            destructiveLabel: Text(request, "confirm"),
-            initialFocus: confirmFirst ? SkylineModalDialogAction.Destructive : SkylineModalDialogAction.Primary, cancelLast: confirmFirst);
+            secondaryLabel: Text(request, "alternative"), destructiveLabel: Text(request, "confirm"), initialFocus: first,
+            cancelLast: first is not SkylineModalDialogAction.Primary, scrollMessageWithDirections: request.GetProperty("scrolls").GetBoolean());
     }
 
     // ---- Keys and focus
@@ -511,6 +523,11 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
         if (_rust is null && ShowsProfiles && _entry is { } entry)
         {
             LeaveProfiles(entry);
+            return true;
+        }
+        if (_rust is null && _entry is { Kind: RustAppEntry.AccountsKind } accounts)
+        {
+            GoBack(accounts);
             return true;
         }
         if (_leaving || _rust is null) return false;

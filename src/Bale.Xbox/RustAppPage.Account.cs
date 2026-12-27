@@ -22,7 +22,8 @@ public sealed partial class RustAppPage
 #if DEBUG_SERVER
         DebugNavigationHistory.Shared.Add("back", RustUi.DescribeApp());
 #endif
-        if (Frame.CanGoBack) Frame.GoBack();
+        if (entry.Kind == RustAppEntry.AccountsKind) LeaveAccounts(entry);
+        else if (Frame.CanGoBack) Frame.GoBack();
         else if (entry is { HasOwnBar: true, IsPreview: false } && entry.IsCurrent(Session.Client)
             && Frame.Navigate(typeof(RustAppPage), RustAppEntry.Profiles(entry.Client))) Frame.BackStack.Clear();
     }

@@ -21,8 +21,20 @@ internal sealed partial class BaleCoreApi
         ulong page;
         int status;
         fixed (byte* json = start) status = bale_app_create(_session, json, (nuint)start.Length, out page);
-        return status == 0 ? new AppPage(page) : throw new BaleCoreException($"There is no page (0x{unchecked((uint)status):X8}).");
+        return Made(status, page);
     }
+
+    /// <summary>Makes a page for nobody yet: before a sign-in, and about the accounts themselves.</summary>
+    public static unsafe AppPage CreatePageOfNobody(byte[] start)
+    {
+        ulong page;
+        int status;
+        fixed (byte* json = start) status = bale_app_create(0, json, (nuint)start.Length, out page);
+        return Made(status, page);
+    }
+
+    private static AppPage Made(int status, ulong page) =>
+        status == 0 ? new AppPage(page) : throw new BaleCoreException($"There is no page (0x{unchecked((uint)status):X8}).");
 
     /// <summary>From here on Rust's questions for the login come here.</summary>
     private unsafe void AnswerLogins()
@@ -77,4 +89,8 @@ internal sealed partial class BaleCoreApi
 
     [DllImport(Library, ExactSpelling = true, CallingConvention = CallingConvention.Cdecl)]
     private static extern unsafe int bale_app_create(SessionHandle session, byte* json, nuint length, out ulong page);
+
+    /// <param name="noSession">0.</param>
+    [DllImport(Library, ExactSpelling = true, CallingConvention = CallingConvention.Cdecl)]
+    private static extern unsafe int bale_app_create(nint noSession, byte* json, nuint length, out ulong page);
 }

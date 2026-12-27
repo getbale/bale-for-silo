@@ -122,10 +122,9 @@ public class ConnectionChromeTests
     [Fact]
     public void ConsentAndRemovalUseSharedSkylineModalDialog()
     {
-        // HTTP consent, profile deletion and Accounts confirmations use the shared modal, drawn by Rust.
+        // HTTP consent and every question of a Rust page (Accounts' confirmations) use the shared modal, drawn by Rust.
         Assert.Contains("private readonly SkylineModalDialog Dialog = new();", Source(Path.Combine("Controls", "ConnectionDialog.cs")));
-        var accounts = Document("ServerListPage.xaml").Root!;
-        Assert.Equal("SkylineModalDialog", Named(accounts, "Prompt").Name.LocalName);
+        Assert.Contains("private SkylineModalDialog? _question;", Source("RustAppPage.xaml.cs"));
         var shared = Source(Path.Combine("Controls", "SkylineModalDialog.cs"));
         Assert.Contains("_layer = new Grid { Visibility = Visibility.Collapsed };", shared);
         Assert.Contains("RustDialog.Open(", shared);
@@ -133,7 +132,6 @@ public class ConnectionChromeTests
 
     [Theory]
     [InlineData("MainPage.xaml")]
-    [InlineData("ServerListPage.xaml")]
     [InlineData("ChangeAccountPage.xaml")]
     public void ConnectionPagesReferenceExistingThemeResources(string file)
     {

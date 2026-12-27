@@ -37,6 +37,8 @@ mod titles;
 pub struct ApiSession {
     pub(crate) server: String,
     pub(crate) login: Mutex<Option<LoginSource>>,
+    /// Its calls need no login ([`Self::of_nobody`]).
+    pub(crate) is_of_nobody: bool,
     /// Tells sessions apart as long as the program runs.
     id: u64,
     pub memory: Memory,
@@ -49,8 +51,17 @@ impl ApiSession {
         Self {
             server,
             login: Mutex::default(),
+            is_of_nobody: false,
             id: OPENED.fetch_add(1, Ordering::Relaxed),
             memory: Memory::default(),
+        }
+    }
+
+    /// For a page before anyone is signed in. It has no server and no headers either: such a page's calls bring their own.
+    pub fn of_nobody() -> Self {
+        Self {
+            is_of_nobody: true,
+            ..Self::new(String::new())
         }
     }
 

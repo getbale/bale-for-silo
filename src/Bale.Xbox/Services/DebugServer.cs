@@ -1147,7 +1147,7 @@ internal sealed partial class DebugServer
         if (path == "/show/servers")
         {
             CloseAuthPreview(frame, all: true);
-            frame.Navigate(typeof(ServerListPage), fixture);
+            frame.Navigate(typeof(RustAppPage), RustAppEntry.AccountsPreview(fixture));
         }
         else if (path == "/show/accounts")
         {
@@ -1179,13 +1179,13 @@ internal sealed partial class DebugServer
     internal static bool CloseAuthPreview(Frame frame, bool all = false)
     {
         var closed = false;
-        while (frame.Content is MainPage { IsAuthPreview: true } or ServerListPage { IsAuthPreview: true } or ChangeAccountPage { IsAuthPreview: true }
-            or RustAppPage { IsProfilePreview: true })
+        while (frame.Content is MainPage { IsAuthPreview: true } or ChangeAccountPage { IsAuthPreview: true }
+            or RustAppPage { IsProfilePreview: true } or RustAppPage { IsConnectionPreview: true })
         {
             if (!frame.CanGoBack)
             {
                 // Profile previews must never re-resolve, select or persist a real profile, even without an opener.
-                if (frame.Content is RustAppPage) break;
+                if (frame.Content is RustAppPage { IsProfilePreview: true }) break;
                 Session.ContinueToHome(frame);
                 closed = true;
                 break;

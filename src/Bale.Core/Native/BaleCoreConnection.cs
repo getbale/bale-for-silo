@@ -395,6 +395,13 @@ internal static class BaleCoreConnection
     private static void WriteRawState(Utf8JsonWriter writer, SavedServerState state)
     {
         writer.WriteStartObject();
+        WriteStateMembers(writer, state);
+        writer.WriteEndObject();
+    }
+
+    /// <summary>What Rust reads as saved_servers.rs's <c>SavedServerState</c>, in an object that the caller began.</summary>
+    internal static void WriteStateMembers(Utf8JsonWriter writer, SavedServerState state)
+    {
         writer.WritePropertyName("entries");
         if (state.Entries is null) writer.WriteNullValue();
         else
@@ -429,7 +436,6 @@ internal static class BaleCoreConnection
             foreach (var o in state.ApprovedHttpOrigins) writer.WriteStringValue(o);
             writer.WriteEndArray();
         }
-        writer.WriteEndObject();
     }
 
     private static void WriteState(Utf8JsonWriter writer, SavedServerState state) => WriteRawState(writer, state);

@@ -226,7 +226,9 @@ fn question() -> Request {
     Request::Question {
         title: "Delete Sam?".to_owned(),
         text: "This cannot be undone.".to_owned(),
+        scrolls: false,
         confirm: "Delete profile",
+        alternative: None,
         other: "Cancel",
         first: crate::host::Button::Other,
     }

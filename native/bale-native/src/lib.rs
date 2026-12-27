@@ -92,6 +92,9 @@
 //! `_choice_close`, `_accent` and `_accent_back` are gone. A menu that a page asks for says `closes_on_left` and
 //! `beside_rows`, and its rows `heading` and `destructive`.
 //!
+//! ABI 72: `bale_app_create` takes a null session for a page before anyone is signed in. Settings › Accounts is a
+//! `bale_app_*` page. A question that a page asks can have a third button (`alternative`) and a text that `scrolls`.
+//!
 //! ABI 34: bale_ui_close(handle, transition) leaves the last grid, landing or Detail visual
 //! on the outgoing host until XAML unloads it when transition is nonzero. bale_ui_return_slot reads the focused landing slot or
 //! grid line. bale_ui_artwork_pending returns 1 for visible disk decodes still pending.

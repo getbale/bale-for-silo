@@ -121,8 +121,8 @@ public sealed class ProfilePagesWiringTests
             "RustAppEntry.ProfilePicture(editor, edited)");
         Assert.DoesNotContain("Session.", profileBranch);
         Assert.DoesNotContain("AppSettings.", profileBranch);
-        Assert.Contains("or RustAppPage { IsProfilePreview: true })", source);
-        Assert.Contains("if (frame.Content is RustAppPage) break;", source);
+        Assert.Contains("or RustAppPage { IsProfilePreview: true }", source);
+        Assert.Contains("if (frame.Content is RustAppPage { IsProfilePreview: true }) break;", source);
         var preview = Method(Read("Views/RustAppEntry.cs"), "internal static RustAppEntry ProfilesPreview(");
         Assert.Contains("CreateProfilesPage(sample: true", preview);
         Assert.Contains("IsPreview = true, OwnsClient = true", preview);

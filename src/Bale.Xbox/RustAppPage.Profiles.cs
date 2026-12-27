@@ -24,7 +24,10 @@ public sealed partial class RustAppPage
     internal bool ShowsProfiles => _entry?.Kind == RustAppEntry.ProfilesKind;
 
     /// <summary>One of the debug server's pages of made-up profiles.</summary>
-    internal bool IsProfilePreview => _entry?.IsPreview == true;
+    internal bool IsProfilePreview => _entry is { IsPreview: true, Servers: null };
+
+    /// <summary>One of its pages of made-up servers and accounts.</summary>
+    internal bool IsConnectionPreview => _entry is { IsPreview: true, Servers: not null };
 
     /// <summary>Who used Bale last, for Who's watching: a switch of the profile has already closed the one that was open.</summary>
     private static LastViewer? LastViewerOf(RustAppEntry entry) => entry is not { Kind: RustAppEntry.ProfilesKind, IsPreview: false } ? null

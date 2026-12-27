@@ -107,6 +107,12 @@ public sealed class SavedServerRegistry
 
     private static SavedServerState Empty => new([], [], null, null, []);
 
+    /// <summary>
+    /// Something in it is another now. On the thread that changed it and while nobody else can read it: a handler only passes
+    /// that on.
+    /// </summary>
+    public event Action? Changed;
+
     public SavedServerState Snapshot
     {
         get
@@ -332,6 +338,7 @@ public sealed class SavedServerRegistry
     {
         _storage.Write(Serialize(state));
         _state = state;
+        Changed?.Invoke();
     }
 }
 

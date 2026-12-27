@@ -287,7 +287,7 @@ impl Frame {
         let width = l.content_right - l.content_left;
         let category_width = width / 4.0;
         let (header_top, content_top, list_x, list_w) = if single {
-            // ServerListPage: the grid pages' title line and first line; x-accounts' 60 % of the content.
+            // Accounts: the grid pages' title line and first line; x-accounts' 60 % of the content.
             let lines = crate::grid::GridLines::new(l);
             let list_w = (width * 0.6 * 2.0).round() / 2.0;
             (lines.title_top, lines.first_art, l.content_left, list_w)

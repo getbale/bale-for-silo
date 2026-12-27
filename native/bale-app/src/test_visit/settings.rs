@@ -50,6 +50,10 @@ impl<P: Page<Drawn = Event, Draw = Draw>, L: Library> Visit<P, SettingsScreen, L
                 self.drawn(Event::Select { category, row });
                 moved
             }
+            Move::SelectedCategory(category) => {
+                self.drawn(Event::SelectCategory { category });
+                moved
+            }
             other => other,
         }
     }
@@ -102,16 +106,21 @@ impl<P: Page<Drawn = Event, Draw = Draw>, L: Library> Visit<P, SettingsScreen, L
 
     /// The viewer goes to this row by the directions, from wherever focus is on the page.
     pub fn go_to(&mut self, category: &str, row: &str) {
+        let index = self.screen.rows(category);
+        let index = index.iter().position(|shown| shown.label == row);
+        let index = index.expect(row);
+        if self.screen.content.single {
+            self.go(index, |screen| screen.model.row().unwrap());
+            return;
+        }
         if self.screen.model.row().is_some() {
             self.key(Action::Left);
         }
         let mut categories = self.screen.content.categories.iter();
-        let index = categories.position(|shown| shown.label == category);
-        self.go(index.expect(category), |screen| screen.model.category());
-        let index = self.screen.rows(category);
-        let index = index.iter().position(|shown| shown.label == row);
+        let category = categories.position(|shown| shown.label == category);
+        self.go(category.unwrap(), |screen| screen.model.category());
         assert_eq!(self.key(Action::Right), Move::Moved);
-        self.go(index.expect(row), |screen| screen.model.row().unwrap());
+        self.go(index, |screen| screen.model.row().unwrap());
     }
 
     fn go(&mut self, to: usize, at: impl Fn(&SettingsScreen) -> usize) {
@@ -254,6 +263,18 @@ impl Screen for SettingsScreen {
                     rows.filter(|line| matches!(line, Line::Row(_))).count()
                 });
                 self.model.set_rows(rows.collect());
+                self.model.set_single(content.single);
+                self.model.set_up_leaves(content.accounts);
+                for (index, category) in content.categories.iter().enumerate() {
+                    let rows = category.lines.iter().filter_map(|line| match line {
+                        Line::Row(row) => Some(row),
+                        _ => None,
+                    });
+                    let is_open = |row: &Row| row.account.as_ref().is_some_and(|it| it.current);
+                    if let Some(open) = rows.into_iter().position(is_open) {
+                        self.model.entry(index, open);
+                    }
+                }
                 self.content = content;
                 self.drawings += 1;
             }

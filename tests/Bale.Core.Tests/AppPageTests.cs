@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Bale.Core.Browse;
+using Bale.Core.Connection;
 using Bale.Core.Detail;
 using Bale.Core.Native;
 using Bale.Core.Playback;
@@ -64,6 +65,18 @@ public sealed class AppPageTests
         Assert.NotEqual(GridSource.Personal("watchlist", inline: true), GridSource.Personal("watchlist"));
     }
 
+    /// <summary>host.json's <c>saved</c>.</summary>
+    private static SavedServerState Saved
+    {
+        get
+        {
+            var server = new SavedServer("aHR0cHM6Ly9jaW5lbWEuZXhhbXBsZQ", "https://cinema.example/", "Cinema", 7, "server");
+            var account = new SavedAccount("one", server.Id, "key", Username: "viewer", ProfileCount: 2, AddedAtEpochMs: 5, LastUsedAtEpochMs: 6,
+                NeedsSignIn: true);
+            return new([server], [account], server.Id, account.Id, []);
+        }
+    }
+
     /// <summary>host.json's <c>measured_at_ticks</c>.</summary>
     private const long MeasuredTicks = 639182664000000000;
 
@@ -84,7 +97,8 @@ public sealed class AppPageTests
                 new OnThisXbox("Cinema", "http://cinema.example/", "0.2.1", "Bale Test", null, "viewer", OpensLastProfile: true,
                     HardwareDecoding.Above1080p, 150, UsesXboxCaptions: true,
                     new SystemCaptionStyle("#ffff00", 75, 1.5, SystemCaptionFont.ProportionalWithSerifs, SystemCaptionEdge.Uniform),
-                    BufferingQualityMode.Ask, "#e5a00d", "#80c0ff", new ServerConnection(null, Offered: true, Metered: false, IsTesting: true)))));
+                    BufferingQualityMode.Ask, "#e5a00d", "#80c0ff", new ServerConnection(null, Offered: true, Metered: false, IsTesting: true)),
+                saved: Saved)));
         Same(samples["starts"]!,
             AppPage.GridStart(GridSource.Library("7", "Movies", "movie"), "profile", "{\"sort\":\"title\"}", true),
             AppPage.GridStart(GridSource.History(), null, null, false),
@@ -103,7 +117,8 @@ public sealed class AppPageTests
             AppPage.ProfileEditorStart(null, sample: true),
             AppPage.ProfilePictureStart(),
             AppPage.SettingsStart(),
-            AppPage.HomeSectionsStart());
+            AppPage.HomeSectionsStart(),
+            AppPage.AccountsStart());
         // Late on the 17th in UTC is the 18th where the viewer is.
         var east = TimeZoneInfo.CreateCustomTimeZone("east", TimeSpan.FromHours(9), null, null);
         var now = new DateTimeOffset(2026, 12, 26, 20, 0, 0, TimeSpan.Zero);
@@ -154,7 +169,10 @@ public sealed class AppPageTests
             AppPage.Told("connection", json => AppPage.WriteConnection(json, new(connection, Offered: true, Metered: false, IsTesting: false), east)),
             AppPage.Told("speed_tested", json => AppPage.WriteSpeedTested(json, new(ConnectionSpeedNoticeKind.TryAgain, now.AddSeconds(30)), now)),
             AppPage.Told("speed_tested", json => AppPage.WriteSpeedTested(json, null, now)),
-            AppPage.Told("learned_limit_reset", json => json.WriteBoolean("is_done", true)));
+            AppPage.Told("learned_limit_reset", json => json.WriteBoolean("is_done", true)),
+            AppPage.Told("alternative"),
+            AppPage.Told("saved", json => BaleCoreConnection.WriteStateMembers(json, new([], [], null, null, []))),
+            AppPage.Told("accounts_changed", json => json.WriteBoolean("is_done", true)));
     }
 
     [Theory]

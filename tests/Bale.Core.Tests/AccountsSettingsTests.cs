@@ -17,16 +17,6 @@ public class AccountsSettingsTests
         Assert.Equal(expected, AccountsSettings.AccountInitial(name));
 
     [Fact]
-    public void EntryPrefersAnAccountEvenIfTheFirstServerHasNone()
-    {
-        var secondAccount = Account with { Id = "two" };
-        Assert.Equal(AccountsSettings.AccountKey(Account),
-            AccountsSettings.EntryKey([new(First, []), new(Second, [Account, secondAccount])]));
-        Assert.Equal(AccountsSettings.AddAccountKey(First), AccountsSettings.EntryKey([new(First, []), new(Second, [])]));
-        Assert.Equal(AccountsSettings.AddServerKey, AccountsSettings.EntryKey([]));
-    }
-
-    [Fact]
     public void ChangeAccountsPlaceFollowsItsServerIntoAnotherOrder()
     {
         var secondAccount = Account with { Id = "two" };
@@ -47,15 +37,6 @@ public class AccountsSettingsTests
         Assert.Null(AccountsSettings.PlaceOf(before, null));
     }
 
-    [Theory]
-    [InlineData(null, false, "")]
-    [InlineData(0, false, "0 profiles")]
-    [InlineData(1, false, "1 profile")]
-    [InlineData(2, false, "2 profiles")]
-    [InlineData(2, true, "Sign in again")]
-    public void AccountValueShowsKnownProfileCountOrExpiredSignIn(int? count, bool expired, string expected) =>
-        Assert.Equal(expected, AccountsSettings.AccountValue(Account with { ProfileCount = count, NeedsSignIn = expired }));
-
     [Fact]
     public void SigningOutRemovesTheServerOnlyWhenTheTargetIsItsOnlyAccount()
     {
@@ -66,15 +47,5 @@ public class AccountsSettingsTests
         Assert.False(AccountsSettings.IsOnlyAccount(Account, [Account, other]));
         Assert.Contains("along with its server", AccountsSettings.SignOutMessage(true));
         Assert.DoesNotContain("server", AccountsSettings.SignOutMessage(false));
-    }
-
-    [Fact]
-    public void ServerRemovalNamesEveryAccountIncludingExpiredOnes()
-    {
-        var expired = Account with { Id = "two", Username = "guest", NeedsSignIn = true };
-        Assert.Equal("Remove Other server?", AccountsSettings.RemoveServerTitle(Second));
-        Assert.Equal("This server will be removed from this Xbox.", AccountsSettings.RemoveServerMessage([]));
-        Assert.EndsWith("\nviewer", AccountsSettings.RemoveServerMessage([Account]));
-        Assert.EndsWith("\nviewer\nguest", AccountsSettings.RemoveServerMessage([Account, expired]));
     }
 }

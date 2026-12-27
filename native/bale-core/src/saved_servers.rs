@@ -54,7 +54,7 @@ pub struct SavedAccount {
     pub adopts_legacy_data: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SavedServerState {
     pub entries: Vec<SavedServer>,
     pub accounts: Vec<SavedAccount>,
