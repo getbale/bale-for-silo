@@ -2120,7 +2120,7 @@ about 2.5 s (1 → 4 → 10 → 24 → 51 → 186 Mbps per 500 ms window), so a 
 cold connection. It reports a lower bound when it reaches the target.
 
 **Settings (2026-11-17, Windows build and console check pending).** Settings → Playback copies
-`TvSettingsScreen.kt` / `TvConnectionSettings.kt` (Core: `ConnectionSettings`, `BufferingQualityModes`):
+`TvSettingsScreen.kt` / `TvConnectionSettings.kt` (`connection_settings.rs` in bale-core, `settings_page.rs` in bale-app):
 - **Streaming**: *Lower quality when buffering* (`playback.buffering_quality_mode`, shown only when the
   server defines the key; a pick stores a profile_device value, "Use profile setting" deletes it) with
   its footer, then "Limited to 44 Mbps after buffering on Oct 17" with **Reset**

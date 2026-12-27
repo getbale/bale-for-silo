@@ -5,8 +5,7 @@ using Bale.Core.Settings;
 namespace Bale.Core.Browse;
 
 /// <summary>
-/// The rows of Home, for the editor of its rows and bale-cli, and of For You for bale-cli, read and built by Rust
-/// (native/bale-core/src/landing_calls.rs). The pages themselves read theirs in native/bale-app.
+/// The rows of Home and For You for bale-cli, read and built by Rust (native/bale-core/src/landing_calls.rs). The pages themselves read theirs in native/bale-app.
 /// Row order and contents are the server's. Failures are the exceptions of <see cref="BaleCoreApi"/>.
 /// </summary>
 public sealed class LandingFeed
