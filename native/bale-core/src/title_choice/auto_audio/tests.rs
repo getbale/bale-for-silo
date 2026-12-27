@@ -217,3 +217,32 @@ fn aac_is_always_reachable_and_decoder_support_does_not_require_passthrough() {
 fn a_file_without_tracks_has_no_answer() {
     assert_eq!(select(&[], "en", &dolby()), None);
 }
+
+/// The console decodes lossless audio itself, so a smaller track that it also plays never takes its place.
+#[test]
+fn the_consoles_own_decoders_keep_the_best_track() {
+    let console = serde_json::to_value(crate::evidence::baseline()).unwrap();
+    let console = decodes_all(&console["audio_decode_codecs"]);
+    for (codec, channels) in [
+        ("aac", 2),
+        ("ac3", 6),
+        ("eac3", 8),
+        ("pcm_s16le", 2),
+        ("pcm_s24le", 6),
+        ("pcm_f32le", 8),
+    ] {
+        let tracks = [track("en", "truehd", 8), track("en", codec, channels)];
+        assert_eq!(select(&tracks, "en", &console), Some(0), "{codec}");
+    }
+    let spanish = [
+        track("spa", "truehd", 8),
+        track("es", "dts_hd", 8),
+        track("es", "dts", 6),
+        track("es", "ac3", 6),
+    ];
+    assert_eq!(select(&spanish, "es", &console), Some(0));
+}
+
+fn decodes_all(codecs: &Value) -> Value {
+    json!({ "decode_codecs": codecs, "passthrough": null })
+}

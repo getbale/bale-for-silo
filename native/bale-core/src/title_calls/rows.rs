@@ -180,3 +180,6 @@ fn page(cards: Vec<Arc<Card>>, section_type: &str) -> Landing {
     rows.retain(|row| !row.cards.is_empty());
     Landing::of_rows(rows)
 }
+
+#[cfg(test)]
+mod tests;

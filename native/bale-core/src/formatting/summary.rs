@@ -309,6 +309,73 @@ mod tests {
         assert_eq!(subtitle_launch_index(&picked), Some(-1));
     }
 
+    /// The line of a film that has this file, for a viewer who always wants Spanish subtitles.
+    fn line(file: Value, is_viewer_known: bool, subtitle_index: Option<i32>) -> String {
+        let files = files(json!([file]));
+        let spanish = profile("es", Some("always"));
+        let choice = SummaryChoice {
+            automatic_audio_known: is_viewer_known,
+            auto_context: is_viewer_known.then_some(&spanish),
+            subtitle_index,
+            ..auto(&files)
+        };
+        summary(&choice).unwrap().details_line()
+    }
+
+    #[test]
+    fn the_details_line_keeps_its_wording_and_order() {
+        for (file, expected) in [
+            (
+                json!({ "resolution": "1080p", "audio_tracks": [{ "language": "es", "channels": 6 }] }),
+                "Spanish 5.1 · Subtitles off · HD",
+            ),
+            (
+                json!({ "resolution": "2160p", "audio_tracks": [{ "language": "en", "channels": 6 }],
+                    "subtitle_tracks": [{ "language": "es", "codec": "srt" }] }),
+                "English 5.1 · Subtitles Spanish · 4K",
+            ),
+            (
+                json!({ "audio_tracks": [{ "language": "es", "channels": 6 }] }),
+                "Spanish 5.1 · Subtitles off",
+            ),
+            (
+                json!({ "audio_tracks": [{ "channels": 6 }] }),
+                "5.1 · Subtitles off",
+            ),
+            (
+                json!({ "audio_tracks": [{ "language": "es" }] }),
+                "Spanish · Subtitles off",
+            ),
+            (
+                json!({ "audio_tracks": [{ "layout": " " }] }),
+                "Subtitles off",
+            ),
+        ] {
+            assert_eq!(line(file, true, None), expected);
+        }
+    }
+
+    #[test]
+    fn unknown_parts_are_left_out_without_empty_separators() {
+        // Neither track has a language.
+        let mut file = json!({ "resolution": "1080p", "audio_tracks": [{ "channels": 6 }], "subtitle_tracks": [{ "codec": "srt" }] });
+        assert_eq!(line(file.clone(), true, Some(0)), "5.1 · HD");
+        // The viewer's settings, which the tracks go by, are still to be read.
+        assert_eq!(line(file.clone(), false, None), "HD");
+        file["resolution"] = json!(" ");
+        assert_eq!(line(file.clone(), true, Some(0)), "5.1");
+        assert_eq!(line(file, false, None), "");
+    }
+
+    #[test]
+    fn quality_names_hd_from_720_lines_and_4k_from_2160() {
+        for (height, quality) in [(2160, "4K"), (1080, "HD"), (720, "HD"), (719, ""), (0, "")] {
+            let file = json!({ "video_tracks": [{ "height": height }] });
+            assert_eq!(line(file, false, None), quality, "{height}");
+        }
+        assert_eq!(line(json!({ "resolution": "480p" }), false, None), "");
+    }
+
     #[test]
     fn no_file_has_no_values() {
         assert_eq!(summary(&auto(&[])), None);
