@@ -4,6 +4,7 @@ mod buffering_pill;
 mod calls;
 mod controls;
 mod debug;
+mod drawing;
 mod keys;
 mod layer;
 mod notices;

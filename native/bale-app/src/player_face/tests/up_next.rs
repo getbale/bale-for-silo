@@ -32,7 +32,7 @@ fn with_next(values: &[(&str, Value)]) -> Visit {
     visit
 }
 
-fn answer_next(visit: &mut Visit, next: Option<Episode>) {
+pub fn answer_next(visit: &mut Visit, next: Option<Episode>) {
     let mut calls = visit.calls.iter();
     let place = calls.position(|call| matches!(call, Call::NextEpisode(_)));
     let call = visit

@@ -27,8 +27,9 @@ fn hundredth(value: f64) -> f32 {
     ((value * 100.0).round_ties_even() / 100.0) as f32
 }
 
+/// The host kept its places as f32 before it rounded them.
 fn rect(place: Place) -> [f32; 4] {
-    place.map(hundredth)
+    place.map(|value| hundredth(f64::from(value as f32)))
 }
 
 fn plain(place: Place, radius: f64, fill: u32) -> Piece {

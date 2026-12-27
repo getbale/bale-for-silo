@@ -110,6 +110,16 @@ pub fn figures() -> ShelfArgs {
     serde_json::from_value(json!({ "stats": stats, "display": null })).unwrap()
 }
 
+/// Where a film's end is told as "8:15 PM".
+pub fn region() -> Region {
+    Region {
+        pattern: "h:mm tt".to_owned(),
+        separator: ":".to_owned(),
+        am: "AM".to_owned(),
+        pm: "PM".to_owned(),
+    }
+}
+
 /// The viewer's settings as a server has them.
 pub fn settings(values: &[(&str, Value)]) -> ViewerSettings {
     let settings = ViewerSettings::default();
@@ -197,12 +207,7 @@ impl Visit {
     /// The page is there, and nothing was started.
     pub fn of(opened: Opened, settings: ViewerSettings) -> Self {
         let console = Console {
-            clock: Region {
-                pattern: "h:mm tt".to_owned(),
-                separator: ":".to_owned(),
-                am: "AM".to_owned(),
-                pm: "PM".to_owned(),
-            },
+            clock: region(),
             server: SERVER.to_owned(),
             ..Console::default()
         };
