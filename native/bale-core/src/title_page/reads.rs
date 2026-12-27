@@ -52,6 +52,7 @@ impl Reads {
     }
 
     /// What the answer with this number is of.
+    #[cfg(test)]
     pub fn read_of(&self, ask: u32) -> Option<&Read> {
         let mut reads = self.under_way.iter();
         reads

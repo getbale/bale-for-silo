@@ -583,7 +583,7 @@ mod tests {
             bale_core_marker_timeline_destroy(first);
             assert_eq!(timeline_ref(second).ranges(MarkerKind::Intro), [intro]);
             bale_core_marker_timeline_destroy(second);
-            assert!(bale_core_page_markers(&Page::Seasons(Vec::new())).is_null());
+            assert!(bale_core_page_markers(&Page::of_rows(Vec::new())).is_null());
             assert!(bale_core_page_markers(std::ptr::null()).is_null());
         }
     }

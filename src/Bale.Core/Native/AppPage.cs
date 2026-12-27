@@ -12,7 +12,7 @@ namespace Bale.Core.Native;
 /// left at. It lives as long as there is a way back to it, on screen or not. For the UI thread. Only on Windows, like the
 /// pages.
 /// </summary>
-public sealed class AppPage : SafeHandle
+public sealed partial class AppPage : SafeHandle
 {
     private const string Library = "bale_native";
 
@@ -91,8 +91,11 @@ public sealed class AppPage : SafeHandle
     /// <param name="audiobooks">Whether the profile shows them.</param>
     /// <param name="time">For a page that shows times.</param>
     /// <param name="artwork">What is known of the settings a card's art follows, for a page that reads art itself.</param>
+    /// <param name="playback">For a page that starts the player; <paramref name="tomorrow"/> as well.</param>
+    /// <param name="tomorrow">When the day after <paramref name="today"/> begins, in Unix seconds.</param>
     public static byte[] Attach(bool current, CardOverlayPreferences? badges, IEnumerable<string> ratings, uint accentText,
-        NumberFormatInfo numbers, DateOnly today, bool audiobooks, LocalTime? time = null, KnownArtwork? artwork = null) => Json(json =>
+        NumberFormatInfo numbers, DateOnly today, bool audiobooks, LocalTime? time = null, KnownArtwork? artwork = null,
+        AppPlayback? playback = null, long? tomorrow = null) => Json(json =>
     {
         json.WriteBoolean("current", current);
         WriteLook(json, badges, ratings, accentText);
@@ -106,6 +109,8 @@ public sealed class AppPage : SafeHandle
         json.WriteBoolean("audiobooks", audiobooks);
         if (time is not null) WriteTime(json, time);
         if (artwork is not null) CalendarFeed.WriteSettings(json, "artwork", artwork.TitleArt, artwork.EpisodeImages);
+        json.Number("tomorrow", tomorrow);
+        if (playback is not null) WritePlayback(json, playback);
     });
 
     private static void WriteTime(Utf8JsonWriter json, LocalTime time)
@@ -179,13 +184,13 @@ public sealed class AppPage : SafeHandle
         write?.Invoke(json);
     });
 
-    /// <summary>The card with focus; null when none has it, and for a card without a menu.</summary>
-    public unsafe PageCard? MenuCard()
+    /// <summary>The card or the episode with focus, for its menu; null when none has it, and for a card without a menu.</summary>
+    public unsafe MenuSubject? MenuSubject()
     {
         if (bale_app_menu_card(Id, out var text, out var length) != 0) return null;
         try
         {
-            return JsonSerializer.Deserialize(new ReadOnlySpan<byte>(text, checked((int)length)), BaleCoreJson.Default.PageCard);
+            return ReadMenuSubject(new ReadOnlySpan<byte>(text, checked((int)length)));
         }
         finally
         {

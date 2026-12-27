@@ -1,5 +1,6 @@
 using System.Numerics;
 using Bale.Core.Browse;
+using Bale.Xbox.Views;
 using Windows.UI.Composition;
 using Windows.UI.Core;
 using Windows.UI.Xaml;
@@ -155,7 +156,7 @@ public sealed partial class PageFrame : Frame
             else DebugHomeReturnTiming.Shared.Cancel();
             // DetailOpen breakdown: a new Detail from here to its first screen; any other navigation ends an unfinished one.
             DebugDetailOpenTiming.Shared.Abandon();
-            if (e.NavigationMode == NavigationMode.New && e.SourcePageType == typeof(RustDetailPage)) DebugDetailOpenTiming.Shared.Begin();
+            if (e.NavigationMode == NavigationMode.New && e.Parameter is RustAppEntry { Title: not null }) DebugDetailOpenTiming.Shared.Begin();
         }
 #endif
         if (!e.Cancel && _current?.Child is not null)
@@ -179,7 +180,7 @@ public sealed partial class PageFrame : Frame
         DebugServer.RecordNavigation(e);
         DebugUiMemory.State.Track(e.Content, e.Content switch
         {
-            RustDetailPage => DebugUiObjectKind.DetailPage,
+            RustAppPage { ShowsTitle: true } => DebugUiObjectKind.DetailPage,
             ShellPage => DebugUiObjectKind.ShellPage,
             RustLandingPage => DebugUiObjectKind.LandingPage,
             _ => DebugUiObjectKind.Page,
@@ -259,13 +260,13 @@ public sealed partial class PageFrame : Frame
             // Let Windows make its initial focus pick before restoring the remembered card. Nothing
             // in the incoming page is visible yet, including focus rings and focus-driven scrolling.
 #if DEBUG_SERVER
-            if (page is RustDetailPage) DebugDetailOpenTiming.Shared.At("frameLoaded");
+            if (page is RustAppPage { ShowsTitle: true }) DebugDetailOpenTiming.Shared.At("frameLoaded");
 #endif
             await Dispatcher.RunAsync(CoreDispatcherPriority.Low, () =>
             {
                 if (cancellation.IsCancellationRequested) return;
 #if DEBUG_SERVER
-                if (page is RustDetailPage) DebugDetailOpenTiming.Shared.At("prepare");
+                if (page is RustAppPage { ShowsTitle: true }) DebugDetailOpenTiming.Shared.At("prepare");
                 timing?.MarkPrepareStart();
                 var layout = DebugHomeReturnTiming.Shared.Now();
 #endif
@@ -299,7 +300,7 @@ public sealed partial class PageFrame : Frame
             }
             cancellation.ThrowIfCancellationRequested();
 #if DEBUG_SERVER
-            if (page is RustDetailPage && generation == _generation)
+            if (page is RustAppPage { ShowsTitle: true } && generation == _generation)
             {
                 DebugDetailOpenTiming.Shared.At("fadeStart");
                 _debugFadeStarted = DebugDetailOpenTiming.Shared.Now();
@@ -307,7 +308,7 @@ public sealed partial class PageFrame : Frame
             // Back until the returning shell is ready to fade in, cached or built anew ("shell-cache", docs/ui-memory.md).
             if (generation == _generation && restoreFocus && page is ShellPage shell)
                 DebugServer.RecordShellReturn(fresh: !shell.DebugIsReentry, Environment.TickCount64 - _debugNavigatingAt);
-            if (generation == _generation && restoreFocus && page is RustDetailPage)
+            if (generation == _generation && restoreFocus && page is RustAppPage { ShowsTitle: true })
                 DebugServer.RecordDetailReturn(Environment.TickCount64 - _debugNavigatingAt);
             if (generation == _generation && _debugCut)
             {
@@ -396,7 +397,7 @@ public sealed partial class PageFrame : Frame
         _transitionFinished?.TrySetResult(true);
         _transitionFinished = null;
 #if DEBUG_SERVER
-        if (_current?.Child is RustDetailPage)
+        if (_current?.Child is RustAppPage { ShowsTitle: true })
         {
             if (_debugFadeStarted != 0) DebugDetailOpenTiming.Shared.Span("fade", _debugFadeStarted);
             _debugFadeStarted = 0;

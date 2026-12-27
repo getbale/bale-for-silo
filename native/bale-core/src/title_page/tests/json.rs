@@ -1,18 +1,37 @@
-//! The page's events, steps and questions as JSON, for C# (`abi_title_page.rs`).
+//! The page's events, steps and questions as JSON, the form these tests are written in.
+
+use std::sync::Arc;
 
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
-use super::events::{Answer, Event, Extent, Read, Side};
-use super::{CardFacts, CardSpot, Played, Spot, TitlePage};
+use super::super::events::{Answer, Event, Extent, Read, Side};
+use super::super::{CardFacts, CardSpot, Played, Spot, TitlePage};
 use crate::artwork_settings::{ArtworkSettings, EpisodeImages};
 use crate::catalog::collections::CollectionTarget;
-use crate::catalog::title::Flag;
+use crate::catalog::episodes::Season;
+use crate::catalog::landing::Landing;
+use crate::catalog::rows::Row;
+use crate::catalog::title::{Flag, Title};
 use crate::catalog::title_json::{DrawOptions, SectionKind};
-use crate::catalog::{Page, answer, argument};
+use crate::catalog::{SeasonEpisodes, TitleState, answer, argument};
 use crate::formatting::options::SelectorKind;
 use crate::title_choice::{Pick, Viewer};
+
+/// What a read brought.
+pub enum Page {
+    Title(Arc<Title>),
+    Seasons(Vec<Season>),
+    Episodes(SeasonEpisodes),
+    Cards(Landing),
+    State(Box<TitleState>),
+}
+
+/// The cards of a row of other titles.
+pub fn cards_of(rows: Vec<Row>) -> Page {
+    Page::Cards(Landing::of_rows(rows))
+}
 
 /// An [`Event`]. A tab is its season's number.
 #[derive(Deserialize)]
@@ -155,7 +174,7 @@ struct Selector {
     kind: SelectorKind,
 }
 
-/// C# sends `{}` with a question that needs nothing.
+/// `{}` comes with a question that needs nothing.
 #[derive(Deserialize)]
 struct Empty {}
 
@@ -272,7 +291,6 @@ impl TitlePage {
     }
 
     fn card_json(&self, CardName { row, item }: &CardName) -> Result<Vec<u8>, String> {
-        // Not from one `Value` for all: it would sort the members, and C# needs the kind of a trailer's source first.
         let json = match self.card(*row, item) {
             None => serde_json::to_vec(&()),
             Some(CardFacts::Episode(episode)) => serde_json::to_vec(&Named::Episode(episode)),
@@ -325,12 +343,12 @@ fn answer_of(read: &Read, facts: Value, page: Option<&Page>) -> Result<Answer, S
         (Read::Episodes { .. }, Some(Page::Episodes(episodes))) => {
             Answer::Episodes(episodes.clone())
         }
-        (Read::Similar { .. }, Some(Page::Landing(cards))) => Answer::Similar(cards.clone()),
-        (Read::Collections { .. }, Some(Page::Landing(cards))) => {
+        (Read::Similar { .. }, Some(Page::Cards(cards))) => Answer::Similar(cards.clone()),
+        (Read::Collections { .. }, Some(Page::Cards(cards))) => {
             Answer::Collections(Some((read_facts(facts)?, cards.clone())))
         }
         (Read::Collections { .. }, None) => Answer::Collections(None),
-        (Read::State { .. }, Some(Page::TitleState(state))) => Answer::State(state.clone()),
+        (Read::State { .. }, Some(Page::State(state))) => Answer::State(state.clone()),
         (Read::Art, None) => {
             let ArtFacts {
                 title_art,

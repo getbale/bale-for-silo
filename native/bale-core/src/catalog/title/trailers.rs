@@ -3,7 +3,7 @@
 
 use std::collections::HashSet;
 
-use serde::Serialize;
+use serde::{Serialize, Serializer};
 
 use crate::api::encoded;
 use crate::catalog::address::{Address, Resolver};
@@ -19,7 +19,28 @@ pub struct Trailer {
     /// An extra's length, or the site a video is on.
     pub secondary: Option<String>,
     pub thumbnail_url: Option<Address>,
+    #[serde(rename = "launch", serialize_with = "launch")]
     pub source: Source,
+}
+
+/// `TrailerLaunch`: null for what nothing starts, and no title for a link.
+fn launch<S: Serializer>(source: &Source, serializer: S) -> Result<S::Ok, S::Error> {
+    #[derive(Default, Serialize)]
+    struct Launch<'a> {
+        content_id: Option<&'a str>,
+        file_id: Option<&'a str>,
+    }
+    let launch = source.launch().map(|launch| match launch {
+        TrailerLaunch::Extra {
+            content_id,
+            file_id,
+        } => Launch {
+            content_id: Some(content_id),
+            file_id,
+        },
+        TrailerLaunch::Link(_) => Launch::default(),
+    });
+    launch.serialize(serializer)
 }
 
 /// What choosing a trailer does.
@@ -35,8 +56,7 @@ pub enum TrailerLaunch<'a> {
 }
 
 /// Where the video lives.
-#[derive(Clone, Debug, Serialize)]
-#[serde(tag = "kind", rename_all = "snake_case")]
+#[derive(Clone, Debug)]
 pub enum Source {
     Local {
         content_id: String,

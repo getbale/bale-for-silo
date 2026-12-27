@@ -118,11 +118,14 @@ public sealed record CastMember(string Name, string? Role, Uri? PhotoUrl)
 
 public sealed record DetailFact(string Label, string Value);
 
-/// <summary>
-/// A local extra or YouTube video, in TrailerRail.kt's local-first, deduplicated order. <paramref name="Source"/> is
-/// where its video lives; <see cref="TrailerLaunch"/> decides what selecting the card does.
-/// </summary>
-public sealed record TrailerCard(string Key, string Title, string? Secondary, Uri? ThumbnailUrl, TrailerSource Source);
+/// <summary>A local extra or YouTube video, in TrailerRail.kt's local-first, deduplicated order.</summary>
+/// <param name="Launch">What choosing it does; null: nothing.</param>
+public sealed record TrailerCard(string Key, string Title, string? Secondary, Uri? ThumbnailUrl, TrailerLaunch? Launch);
+
+/// <summary>What choosing a trailer does (native/bale-core/src/catalog/title/trailers.rs).</summary>
+/// <param name="ContentId">The extra that plays; null for a video whose page an app opens.</param>
+/// <param name="FileId">The extra's file, when the server names it.</param>
+public sealed record TrailerLaunch(string? ContentId, string? FileId);
 
 /// <summary>A combined Series-page entry, including the one-shot rail selection (TvItemDetailScreen).</summary>
 public sealed record SeriesDetailEntry(string SeriesId, long SeasonNumber, string? EpisodeId);

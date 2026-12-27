@@ -15,13 +15,15 @@ internal sealed partial class BaleCoreApi
         fixed (byte* data = text is { Length: 0 } ? [0] : text) bale_core_titles_forget(_session, data, (nuint)(text?.Length ?? 0));
     }
 
-    /// <summary>A number that is another one after every change the viewer made.</summary>
-    /// <param name="note">Something has just played: a change too.</param>
-    public ulong TitleChanges(bool note = false) => _session.IsClosed ? 0 : bale_core_titles_changes(_session, note ? 1 : 0);
+    /// <summary>Something has just played: the pages that show a title may show something old now.</summary>
+    public void NoteTitleChange()
+    {
+        if (!_session.IsClosed) bale_core_titles_note_change(_session);
+    }
 
     [DllImport(Library, ExactSpelling = true, CallingConvention = CallingConvention.Cdecl)]
     private static extern unsafe void bale_core_titles_forget(SessionHandle session, byte* id, nuint length);
 
     [DllImport(Library, ExactSpelling = true, CallingConvention = CallingConvention.Cdecl)]
-    private static extern ulong bale_core_titles_changes(SessionHandle session, int note);
+    private static extern void bale_core_titles_note_change(SessionHandle session);
 }

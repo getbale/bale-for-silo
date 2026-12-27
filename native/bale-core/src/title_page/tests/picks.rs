@@ -4,7 +4,6 @@
 use serde_json::{Value, json};
 
 use super::*;
-use crate::catalog::Page;
 
 const NOT_SAVED: &str = "Couldn't save that playback choice. Try again.";
 

@@ -3,7 +3,6 @@
 use serde_json::{Value, json};
 
 use super::*;
-use crate::catalog::Page;
 
 #[test]
 fn a_bad_event_is_an_error_that_quotes_nothing() {

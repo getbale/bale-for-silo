@@ -1,5 +1,4 @@
-//! The sections of a title's page (in C#: `RustDetailItemsReference.Supporting` and `Episodes`). Each is known by its
-//! kind: a late one goes between others.
+//! The sections of a title's page . Each is known by its kind: a late one goes between others.
 
 use std::borrow::Cow;
 use std::sync::Arc;

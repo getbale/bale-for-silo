@@ -195,9 +195,8 @@ fn a_page_is_read_ahead_with_the_series_it_becomes() {
 
 #[test]
 fn the_titles_of_a_state_are_kept_unless_something_was_dropped_meanwhile() {
-    let arguments = json!({ "id": "series", "series": null, "playing": "episode", "seasons": [],
-        "backdrop_width": 1920 });
-    let arguments = serde_json::from_value(arguments).unwrap();
+    let playing = Some("episode".to_owned());
+    let arguments = StateArguments::for_page("series".to_owned(), None, playing, Vec::new(), None);
     for forgets in [false, true] {
         let memory = TitleMemory::default();
         let other = memory.clone();

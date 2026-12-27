@@ -11,8 +11,9 @@ namespace Bale.Xbox.Services;
 /// <summary>Gives the XAML controls around a Rust page their directions. A Rust page moves its own focus.</summary>
 internal static class XamlFocusRouter
 {
+    /// <summary>A title's page moves its own focus too, but a Back that is held on it goes on to the page before.</summary>
     internal static bool Applies(Frame frame) =>
-        frame.Content is RustAppPage
+        frame.Content is RustAppPage { ShowsTitle: false }
         || frame.Content is ShellPage { RoutesGridFocus: true };
 
     /// <summary>Whether the direction was taken: the key is handled then.</summary>

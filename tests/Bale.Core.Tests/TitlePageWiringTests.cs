@@ -2,7 +2,7 @@ namespace Bale.Core.Tests;
 
 /// <summary>
 /// The app's side of a title's page, which only the console can run: these read its source. The rules are tested in
-/// native/bale-core/src/title_page/tests, their runner in <see cref="TitlePageTests"/>.
+/// native/bale-core/src/title_page/tests, the page in native/bale-app/src/title_page/tests.
 /// </summary>
 public sealed class TitlePageWiringTests
 {
@@ -27,53 +27,27 @@ public sealed class TitlePageWiringTests
 
     /// <summary>bale_ui still asks and answers while the page fades out, and a title to play may only be here by then.</summary>
     [Fact]
-    public void APageThatWasLeftTellsAndOpensNothing()
+    public void APageThatWasLeftOpensNothing()
     {
-        var page = Read("RustDetailPage.xaml.cs");
-        InOrder(page, "protected override void OnNavigatedFrom(", "_wasLeft = true;", "Leave();", "private void OnLoaded(", "|| _wasLeft) return;");
-        InOrder(page, "private void Leave()", "_page?.Detach();", "_page = null;", "StopDwell();", "private void Close()", "Leave();");
-        InOrder(page, "private void OnDetailEvent(", "if (_page is not { } page) return;", "switch (kind)");
-        var open = Read("RustDetailPage.Open.cs");
-        InOrder(open, "private async Task PlayAsync(", "var launch = await page.LaunchAsync(id);",
-            "if (!ReferenceEquals(page, _page) || launch is null || launch.Title.PlaysEpisodes) return;", "_entry.Starts(id);",
-            "Frame.Navigate(typeof(PlayerPage), request);");
-        InOrder(open, "private async Task PlayTrailerAsync(", "var playable = await client.Detail.GetAsync(extra.ContentId);",
-            "if (!ReferenceEquals(page, _page)) return;", "if (playable.PlaysEpisodes) Toasts.Show(CardPlayback.LoadFailed);", "else",
-            "Frame.Navigate(typeof(PlayerPage),");
-        InOrder(open, "private async Task OpenPersonAsync(", "await client.Grids.ResolvePersonAsync(member);",
-            "if (!ReferenceEquals(page, _page) ", "Frame.Navigate(typeof(RustAppPage),");
+        var page = Read("RustAppPage.xaml.cs");
+        InOrder(page, "protected override void OnNavigatedFrom(", "_wasLeft = true;", "private void OnLoaded(", "if (_entry.Title is not null && (_wasLeft ||");
+        Assert.Contains("private bool CanOpen(RustAppEntry entry) => !_wasLeft && entry.IsCurrent(Session.Client);", page);
+        foreach (var opens in new[] { "title", "person", "episode", "grid", "request_title", "prepare_player", "open_player", "link" })
+            Assert.Contains($"case \"{opens}\" when CanOpen(entry):", page);
+        Assert.Contains("case \"similar_title\" when CanOpen(entry) && entry.Title is { } title:", page);
     }
 
+    /// <summary>PM-Movie-4: RustTitleEntryTests has the rule; which cards are similar ones is native/bale-app/src/title_page/opens.rs's.</summary>
     [Fact]
-    public void TheTitlesPageHearsOfDirectionsTabsAndEnds()
+    public void ASimilarTitleOpensAsItsChainWants()
     {
-        var page = Read("RustDetailPage.xaml.cs");
-        InOrder(page, "private void OnHostKey(", "if (XamlFocusRouter.Direction(e.OriginalKey) is not null) _page?.Tell(new TitlePageEvent.Key());",
-            "switch (_rust?.Key(e.OriginalKey,");
-        InOrder(page, "case RustUi.DetailEventKind.Tab:", "StopDwell();", "page.Tell(new TitlePageEvent.Chosen(season));",
-            "case RustUi.DetailEventKind.Edge:", "page.Tell(new TitlePageEvent.Edge(first < 0 ? \"left\" : \"right\"));");
-        // PM-Series-2, TM-10: a tab counts once focus has rested on it (SeasonTabDwellTests).
-        InOrder(page, "private void OnFocusMoved(", "StopDwell();", "_dwell.Begin(season, Environment.TickCount64);", "_dwellTimer.Start();",
-            "private void OnSeasonDwell(", "if (_dwell.Take(season, now) is not null)", "page.Tell(new TitlePageEvent.Rested(season));");
-    }
-
-    /// <summary>PM-Movie-4: RustDetailEntryTests has the rule for the similar ones.</summary>
-    [Fact]
-    public void AnotherTitleOpensOnTopUnlessItBelongsToAChainOfSimilarOnes()
-    {
-        InOrder(Read("RustDetailPage.Open.cs"), "case { Card: { } title } when title.ContentId != page.Ids()?.Title:",
-            "if (row == \"related\") DetailRoute.NavigateSimilar(Frame, _entry, title.ContentId, title.Type);",
-            "else DetailRoute.Navigate(Frame, title.ContentId, title.Type);");
+        InOrder(Read("RustAppPage.xaml.cs"), "case \"title\" when CanOpen(entry):", "DetailRoute.Navigate(OuterFrame, entry.Client,",
+            "case \"similar_title\" when", "DetailRoute.NavigateSimilar(OuterFrame, entry.Client, title,");
         InOrder(Read("Services/DetailRoute.cs"), "internal static void NavigateSimilar(",
-            "from.Choose(contentId, frame.BackStack.LastOrDefault()?.Parameter as RustDetailEntry);",
-            "if (way == SimilarTitle.IsBelow)", "frame.GoBack();", "new RustDetailEntry(contentId, kind) { IsSimilar = true }",
+            "from.Choose(contentId, (frame.BackStack.LastOrDefault()?.Parameter as RustAppEntry)?.Title);",
+            "if (way == SimilarTitle.IsBelow)", "frame.GoBack();", "RustAppEntry.OfTitle(contentId, client, kind, isSimilar: true)",
             "if (opened && way == SimilarTitle.TakesThePlace) frame.BackStack.RemoveAt(frame.BackStack.Count - 1);");
     }
-
-    /// <summary>PM-Series-11. Select on a single one does nothing: its card has nothing in it.</summary>
-    [Fact]
-    public void ARunOfMissingEpisodesUnfoldsInsteadOfPlaying() => InOrder(Read("RustDetailPage.Open.cs"), "private void OpenCard(",
-        "case { MissingRun: { } run }:", "page.Tell(new TitlePageEvent.Unfold(run));");
 
     /// <summary>A title opens, and is read ahead, in the library its list is of; so do its seasons, its series and what plays next.</summary>
     [Fact]
@@ -85,21 +59,10 @@ public sealed class TitlePageWiringTests
             "shell.OpenDetail(card.ContentId, card.Type, section.OpensIn);", "client.Detail.PreloadPage(title, library);");
         InOrder(Read("RustLandingPage.Menu.cs"), "var library = target.Rows.Rows[target.Row].OpensIn;", "await ReadDetailsAsync(client, card, library, reader);",
             "await PlayAsync(client, card, library);");
-        Assert.Contains("DetailRoute.Navigate(OuterFrame, Text(request, \"content_id\")!, Text(request, \"kind\"), Text(request, \"library\"));",
-            Read("RustAppPage.xaml.cs"));
-        InOrder(Read("RustDetailPage.More.cs"), "DetailRoute.Target(new SeriesDetailEntry(series, season, null), _entry.LibraryId);",
-            "DetailRoute.Navigate(Frame, series, \"series\", _entry.LibraryId);");
+        InOrder(Read("RustAppPage.xaml.cs"),
+            "DetailRoute.Navigate(OuterFrame, entry.Client, Text(request, \"content_id\")!, Text(request, \"kind\"), Text(request, \"library\"));",
+            "request.GetProperty(\"season\").GetInt64(), Text(request, \"episode_id\")), Text(request, \"library\"));");
         Assert.Contains("Detail.GetAsync(next.ContentId, attempt.Request.Detail.LibraryId);", Read("PlayerPage.UpNext.cs"));
-    }
-
-    /// <summary>PM-Grid-4, for the rows of other titles.</summary>
-    [Fact]
-    public void TheTitleOfACardThatFocusRestsOnIsReadAhead()
-    {
-        var page = Read("RustDetailPage.xaml.cs");
-        InOrder(page, "private void Leave()", "_ahead.Focus(-1);", "private void Close()");
-        InOrder(page, "private void OnFocusMoved(", "_ahead.Focus(subject.Item is null ? -1 : subject.Column ?? 0);", "private void OnSeasonDwell(");
-        InOrder(Read("RustDetailPage.Open.cs"), "private void ReadAhead()", "is { Card: { Collection: null } title }", "client.Detail.PreloadPage(title.ContentId);");
     }
 
     /// <summary>ST-5: a page that Back returns to fades in with the pictures it has on the disk.</summary>
@@ -109,29 +72,13 @@ public sealed class TitlePageWiringTests
             "var drawn = page is ShellPage { ContentPage: var content } ? content : page;",
             "if (restoreFocus && drawn is IRustSurface && RustUi.Current is { } returning)", "pending = returning.ArtworkPending;", "StartFade();");
 
-    /// <summary>What a pick does is tested in <see cref="TitlePageTests"/>.</summary>
+    /// <summary>What the player left and what the console can do come with each visit; the page reads the viewer's settings itself.</summary>
     [Fact]
-    public void ARowOfASelectorIsPickedOnThePageThatOpenedIt()
+    public void AVisitBringsWhatThePlayerLeftAndTheConsolesFacts()
     {
-        var more = Read("RustDetailPage.More.cs");
-        InOrder(more, "private void OpenSelector(", "if (page.Menu(kind) is not { } options)", "ShowMoreMenu(kind);",
-            "() => OnOptionChosen(page, kind, option), option.Detail,", "Selected: option.IsSelected, Enabled: option.IsEnabled",
-            "PlaybackSelectorNavigation.InitialIndex(options)");
-        InOrder(more, "private void OnOptionChosen(", "CloseSelector();", "GiveFocusBack();", "page.Pick(kind, option);");
-    }
-
-    /// <summary>What Auto goes by is read on each visit, and the player gets what the page shows by it.</summary>
-    [Fact]
-    public void APageGoesByTheViewersSettingsAndPassesTheStartOn()
-    {
-        InOrder(Read("RustDetailPage.xaml.cs"), "private void OnLoaded(", "_page = _entry.Show(client, this);",
-            "_ = LoadAudioPolicyAsync(_page, client, _life.Token);");
-        InOrder(Read("RustDetailPage.View.cs"), "private static async Task LoadAudioPolicyAsync(", "auto = await AutoTrackPolicy.ReadAsync(client, Failed, token);",
-            "auto = (page.Auto ?? AutoTrackPolicy.Unread) with { Audio = XboxAudioCapabilities.Current };",
-            "if (!token.IsCancellationRequested) page.GoBy(auto);");
-        var open = Read("RustDetailPage.Open.cs");
-        InOrder(open, "private async Task PlayAsync(", "new PlayerRequest(playable, launch.Selection, start ?? (launch.StartsOver ? 0.0 : null),");
-        InOrder(open, "private async Task PlayTrailerAsync(", "new PlayerRequest(playable, playable.Files.Launch(page.Auto, extra.FileId),", "TrailerLaunch.StartPosition)");
+        InOrder(Read("RustAppPage.Titles.cs"), "private static AppPlayback Playback(", "XboxAudioCapabilities.Current", "DisplayVersionMatch.Current,",
+            "title.Played, title.SavedTracks);");
+        Assert.Contains("entry.Title is { } title ? Playback(entry.Client, title) : null,", Read("RustAppPage.xaml.cs"));
     }
 
     private static string Read(string file) =>

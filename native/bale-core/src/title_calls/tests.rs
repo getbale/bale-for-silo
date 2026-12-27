@@ -30,12 +30,20 @@ fn answer(request: &Request) -> Reply {
 }
 
 fn read(server: &TestServer, arguments: Value) -> Result<TitleState, ApiError> {
-    let arguments = serde_json::from_value(arguments).unwrap();
+    let text = |name: &str| arguments[name].as_str().map(str::to_owned);
+    let seasons = arguments["seasons"].as_array().unwrap().iter();
+    let arguments = StateArguments::for_page(
+        text("id").unwrap(),
+        text("series"),
+        text("playing"),
+        seasons.map(|season| season.as_i64().unwrap()).collect(),
+        text("library_id"),
+    );
     state(api(server, &Stop::default()), &arguments)
 }
 
 fn a_series() -> Value {
-    json!({ "id": "s", "series": "s", "playing": "e", "seasons": [1, 2], "backdrop_width": 1920 })
+    json!({ "id": "s", "series": "s", "playing": "e", "seasons": [1, 2] })
 }
 
 #[test]
@@ -69,8 +77,7 @@ fn a_titles_state_is_read_at_once() {
 #[test]
 fn a_title_without_seasons_reads_itself_only() {
     let server = TestServer::start(answer);
-    let alone =
-        json!({ "id": "s", "series": null, "playing": null, "seasons": [], "backdrop_width": 1 });
+    let alone = json!({ "id": "s", "series": null, "playing": null, "seasons": [] });
     let state = read(&server, alone).unwrap();
     assert!(state.playing.is_none() && state.seasons.is_empty() && state.episodes.is_empty());
     assert_eq!(server.requests().len(), 1);
@@ -179,7 +186,7 @@ mod season_episodes {
     /// The ids of the season's episodes and of those without a file.
     fn read(server: &TestServer, season_id: &str) -> Result<[Vec<String>; 2], ApiError> {
         let arguments = json!({ "series_id": "s", "season": 1, "season_id": season_id,
-            "library_id": "3", "native": true });
+            "library_id": "3" });
         let arguments = serde_json::from_value(arguments).unwrap();
         let season = season_episodes(api(server, &Stop::default()), &arguments)?;
         let episodes = season.episodes.iter().map(|one| one.content_id.clone());

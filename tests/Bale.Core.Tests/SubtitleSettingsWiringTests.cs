@@ -124,7 +124,7 @@ public class SubtitleSettingsWiringTests
         InOrder(policy, "client.SubtitleSettings.ReadPreferencesAsync(cancellation)", "client.GetProfilesAsync(cancellation)",
             "SubtitlePreferences.AutoContextFor(await preferences, profile)");
         Assert.DoesNotContain("new(profile.SubtitleLanguage", policy);
-        InOrder(Read("xbox-src/RustDetailPage.View.cs"), "auto = await AutoTrackPolicy.ReadAsync(client, Failed, token);", "page.GoBy(auto);");
+        // A title's page reads the same itself (native/bale-core/src/title_choice/auto_settings.rs).
         InOrder(Section(Read("PlayerPage.UpNext.cs.txt"), "private static async Task<PlaybackSelection> NextEpisodeSelectionAsync(",
             "private async Task AdvanceToNextAsync("), "await AutoTrackPolicy.ReadAsync(attempt.Client,", "detail.Files.Launch(auto)");
         InOrder(Read("xbox-src/Services/CardPlayback.cs"), "await AutoTrackPolicy.ReadAsync(client,", "detail.Files.Launch(auto)");

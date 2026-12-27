@@ -13,7 +13,7 @@ use std::sync::LazyLock;
 
 use serde_json::{Value, json};
 
-use crate::catalog::Page;
+use super::json::Page;
 use crate::catalog::title_json::{DrawOptions, Place, SectionKind, TitleJson};
 use crate::title_page::TitlePage;
 use crate::title_page::events::Extent;

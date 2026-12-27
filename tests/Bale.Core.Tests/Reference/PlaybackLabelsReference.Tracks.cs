@@ -8,31 +8,6 @@ namespace Bale.Core.Tests.Reference.DetailLabels;
 
 internal static partial class PlaybackFormatting
 {
-    /// <summary>Audio selections are ordinals into audio_tracks, not stream indexes (TvPlaybackFormatting.kt).</summary>
-    internal static string AudioValueLabel(FileVersion? version, int? selectedAudioTrackIndex = null,
-        int? automaticAudioTrackOrdinal = null) => AudioValueLabel(version, selectedAudioTrackIndex, automaticAudioTrackOrdinal, out _);
-
-    internal static string AudioValueLabel(FileVersion? version, int? selectedAudioTrackIndex,
-        int? automaticAudioTrackOrdinal, out string? editorial)
-    {
-        editorial = null;
-        var ordinal = ResolvedAudioOrdinal(version, selectedAudioTrackIndex, automaticAudioTrackOrdinal);
-        if (ordinal is null || version?.AudioTracks is not { } tracks)
-        {
-            return "Unknown";
-        }
-
-        var track = tracks[ordinal.Value];
-        var language = LanguageDisplayName(track.Language);
-        var layout = CompactAudioLayout(track);
-        var channels = layout == "Atmos" ? CompactAudioLayout(track, includeAtmos: false) : layout;
-        editorial = DetailsLine.Audio(language, channels);
-        var tokens = new[] { language, NormalizedAudioCodec(track.Codec), layout }.OfType<string>().ToList();
-        var summary = tokens.Count > 0 ? string.Join(" · ", tokens)
-            : UsefulAudioTitle(track.Title) ?? $"Track {ordinal + 1}";
-        return selectedAudioTrackIndex is null ? "Auto: " + summary : summary;
-    }
-
     internal static string? ResolvedAudioLanguage(FileVersion? version, int? selectedAudioTrackIndex = null,
         int? automaticAudioTrackOrdinal = null) =>
         ResolvedAudioOrdinal(version, selectedAudioTrackIndex, automaticAudioTrackOrdinal) is { } ordinal
@@ -53,43 +28,6 @@ internal static partial class PlaybackFormatting
     }
 
     /// <summary>
-    /// Null = Auto, -1 = Off; other subtitle selections use the combined external-first index space,
-    /// never the catalog position or the raw stream index (TvPlaybackFormatting.kt).
-    /// </summary>
-    internal static string SubtitleValueLabel(FileVersion? version, int? selectedSubtitleTrackIndex = null,
-        SubtitleAutoContext? autoContext = null) => SubtitleValueLabel(version, selectedSubtitleTrackIndex, autoContext, out _);
-
-    internal static string SubtitleValueLabel(FileVersion? version, int? selectedSubtitleTrackIndex,
-        SubtitleAutoContext? autoContext, out string? editorial)
-    {
-        editorial = null;
-        var tracks = version?.SubtitleTracks;
-        if (selectedSubtitleTrackIndex is null)
-        {
-            if (autoContext is not null)
-            {
-                var resolved = AutoResolvedSubtitleOrdinal(tracks ?? [], autoContext);
-                if (resolved is { } ordinal)
-                    return "Auto - " + SubtitleSummary(tracks![ordinal], ordinal, out editorial);
-                editorial = "off";
-                return "Auto - None";
-            }
-
-            // Unknown resolution inputs must not guess from the catalog's Default flag.
-            return tracks is { Count: 1 } ? SubtitleSummary(tracks[0], 0, out editorial) : "Auto";
-        }
-
-        if (selectedSubtitleTrackIndex == -1)
-        {
-            editorial = "off";
-            return "Off";
-        }
-        if (tracks is null) return "On";
-        var selected = CombinedSubtitleSelectionIndexes(tracks).IndexOf(selectedSubtitleTrackIndex.Value);
-        return selected < 0 ? "On" : SubtitleSummary(tracks[selected], selected, out editorial);
-    }
-
-    /// <summary>
     /// The Auto half of TvPlaybackFormatting.subtitleLaunchSelection: the preview's combined index, -1 when
     /// the preview is "None", null when there is no Auto context to preview with.
     /// </summary>
@@ -107,15 +45,6 @@ internal static partial class PlaybackFormatting
         var externalsSeen = 0;
         var embeddedSeen = 0;
         return tracks.Select(track => track.External == true ? externalsSeen++ : externalCount + embeddedSeen++).ToList();
-    }
-
-    private static string SubtitleSummary(VersionSubtitleTrack track, int ordinal, out string? language)
-    {
-        language = LanguageDisplayName(track.Language);
-        var name = language ?? MeaningfulSubtitleTitle(track) ?? $"Track {ordinal + 1}";
-        if (LabelIndicatesHearingImpaired(track.Title) && !LabelIndicatesHearingImpaired(name)) name += " (SDH)";
-        if ((track.Forced == true || Contains(track.Title, "forced")) && !Contains(name, "forced")) name += " (Forced)";
-        return NormalizedSubtitleCodec(track.Codec) is { } codec ? $"{name} · {codec}" : name;
     }
 
     private static string? MeaningfulSubtitleTitle(VersionSubtitleTrack track)

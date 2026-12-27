@@ -1,5 +1,5 @@
 //! The rows under a title that lead away from it: titles like it, and the collections that hold it
-//! (in C#: `TitleLoaderReference.SimilarAsync`, `CollectionsAsync`). The page of each has one row of posters, or none
+//! (in C#: `TitleLoaderReference.CollectionsAsync`). The page of each has one row of posters, or none
 //! without a card.
 
 use std::collections::{HashMap, HashSet};
@@ -23,7 +23,6 @@ use crate::page_calls::{read_answer, shown_libraries};
 /// ITEM_COLLECTION_PREVIEW_LIMIT: the titles one collection's preview shows, as the web does.
 const PREVIEW_TITLES: usize = 6;
 
-#[derive(Deserialize)]
 pub struct SimilarArguments {
     pub id: String,
 }

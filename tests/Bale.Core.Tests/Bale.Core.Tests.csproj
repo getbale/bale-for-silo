@@ -46,8 +46,6 @@
     <!-- Exercise actual row/card reconciliation with lightweight XAML stand-ins. -->
     <Compile Include="../../src/Bale.Xbox/Views/BrowseViews.cs" Link="BrowseViews.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/ArtworkIdentity.cs" Link="ArtworkIdentity.cs" />
-    <!-- What a title page event is about, against the JSON bale_ui's own tests write. -->
-    <Compile Include="../../src/Bale.Xbox/Services/RustDetailSubject.cs" Link="RustDetailSubject.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/DebugUiMemory.cs" Link="DebugUiMemory.cs" />
     <!-- Xbox's conservative audio snapshot has no UWP/reflection dependency. -->
     <Compile Include="../../src/Bale.Xbox/Services/XboxAudioCapabilities.cs" Link="XboxAudioCapabilities.cs" />
@@ -70,12 +68,10 @@
     <Compile Include="../../src/Bale.Xbox/Services/DebugWaitCondition.cs" Link="DebugWaitCondition.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/DebugNavigationRequest.cs" Link="DebugNavigationRequest.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/DebugNavigationHistory.cs" Link="DebugNavigationHistory.cs" />
-    <!-- A title page's entry in the back stack (no UWP), and its debug file refresh/selection on a stand-in for the page. -->
-    <Compile Include="../../src/Bale.Xbox/RustDetailEntry.cs" Link="RustDetailEntry.cs" />
-    <Compile Include="../../src/Bale.Xbox/RustDetailPage.DebugNavigation.cs" Link="RustDetailPage.DebugNavigation.cs" />
+    <!-- What the host knows of a title's page (no UWP), and the debug server's file refresh/selection on a stand-in for the page. -->
+    <Compile Include="../../src/Bale.Xbox/Views/RustTitleEntry.cs" Link="RustTitleEntry.cs" />
+    <Compile Include="../../src/Bale.Xbox/Services/DebugTitleNavigation.cs" Link="DebugTitleNavigation.cs" />
     <None Include="../../src/Bale.Xbox/Services/DebugServer.Navigation.cs" Link="DebugServer.Navigation.cs.txt" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../../src/Bale.Xbox/RustDetailPage.DebugNavigation.cs" Link="RustDetailPage.DebugNavigation.cs.txt" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../../src/Bale.Xbox/RustDetailPage.xaml.cs" Link="RustDetailPage.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/PlayerPage.DebugNavigation.cs" Link="PlayerPage.DebugNavigation.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/Services/PageFrame.xaml.cs" Link="PageFrame.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/Services/Log.cs" Link="Log.cs.txt" CopyToOutputDirectory="PreserveNewest" />

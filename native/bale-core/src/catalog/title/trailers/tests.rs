@@ -1,5 +1,7 @@
 //! What choosing a trailer does (TvDetailTrailersSection.kt, YoutubeTrailerLauncher.kt).
 
+use serde_json::{Value, json};
+
 use super::*;
 
 fn extra(content_id: &str, file_id: Option<&str>) -> Source {
@@ -75,4 +77,26 @@ fn a_youtube_video_opens_its_public_page() {
 fn other_sites_and_blank_keys_start_nothing() {
     assert_eq!(video("vimeo", "123").launch(), None);
     assert_eq!(video("youtube", " ").launch(), None);
+}
+
+#[test]
+fn a_page_in_csharp_reads_what_starts_a_trailer() {
+    let written = |source: Source| {
+        let trailer = Trailer {
+            key: "k".to_owned(),
+            title: "T".to_owned(),
+            secondary: None,
+            thumbnail_url: None,
+            source,
+        };
+        serde_json::to_value(trailer).unwrap()["launch"].clone()
+    };
+    assert_eq!(
+        written(extra(" a ", Some("91"))),
+        json!({ "content_id": "a", "file_id": "91" })
+    );
+    // The app opens a link by itself.
+    let link = json!({ "content_id": null, "file_id": null });
+    assert_eq!(written(video("youtube", "abc")), link);
+    assert_eq!(written(extra("..", None)), Value::Null);
 }

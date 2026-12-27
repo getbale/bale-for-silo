@@ -104,14 +104,6 @@ internal sealed partial class CatalogAnswerGenerator
         return Written(answer);
     }
 
-    /// <summary>The titles like another.</summary>
-    public string Similar()
-    {
-        var answer = new JsonObject();
-        Set(answer, "items", 97, () => Items());
-        return Written(answer);
-    }
-
     /// <summary>
     /// The collections that hold a title, often one, and titles of it. Neither list through Set: the generated client makes an
     /// empty list of a value that is none, where Rust sees nothing.

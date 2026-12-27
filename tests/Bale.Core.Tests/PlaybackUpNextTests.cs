@@ -276,16 +276,14 @@ public class PlaybackUpNextTests
         Assert.Equal(finished, SeriesPlaybackReturn.ReachesWatched(position, duration));
 
     [Fact]
-    public void TheSeriesReturnIsTakenOnceAndOnlyByItsOwnSeries()
+    public void TheSeriesReturnIsTakenOnce()
     {
         var played = new SeriesPlaybackReturn("show", "e1-2", 1);
         SeriesReturn.Record(played);
-        Assert.Equal(played, SeriesReturn.Take("show"));
-        Assert.Null(SeriesReturn.Take("show"));
-        // Another title's page finds nothing, and the old return is gone for the right one too.
-        SeriesReturn.Record(played);
-        Assert.Null(SeriesReturn.Take("movie"));
-        Assert.Null(SeriesReturn.Take("show"));
+        // The next title's page takes it, whichever that is (RustTitleEntryTests), and leaves one of another series aside
+        // (native/bale-app/src/title_page/tests/returns.rs).
+        Assert.Equal(played, SeriesReturn.Take());
+        Assert.Null(SeriesReturn.Take());
     }
 
     private static EpisodeCard Episode(long season, long episode) =>

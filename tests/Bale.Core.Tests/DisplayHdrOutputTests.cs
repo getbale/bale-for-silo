@@ -159,11 +159,14 @@ public class DisplayHdrOutputTests : IDisposable
         var app = Read("App.cs.txt");
         Assert.True(app.IndexOf("Window.Current.Activate();", StringComparison.Ordinal)
             < app.IndexOf("PlaybackClaims.RefreshVersionMatch();", StringComparison.Ordinal));
-        var detail = Read("RustDetailPage.cs.txt");
-        var navigated = detail[detail.IndexOf("protected override void OnNavigatedTo", StringComparison.Ordinal)..];
+        var detail = Read("xbox-src/RustAppPage.Titles.cs");
+        var navigated = detail[detail.IndexOf("private void OnNavigatedToTitle", StringComparison.Ordinal)..];
         navigated = navigated[..navigated.IndexOf("\n    }\n", StringComparison.Ordinal)];
         // The page loads in OnLoaded, after OnNavigatedTo, so the refresh comes before any readout.
         Assert.Contains("PlaybackClaims.RefreshVersionMatch();", navigated);
+        Assert.Contains("if (_entry?.Title is { } title) OnNavigatedToTitle(title);", Read("xbox-src/RustAppPage.xaml.cs"));
+        // A page that opened before the console's decoders were known hears of it.
+        Assert.Contains("RustUi.Current?.App?.TellDisplay(DisplayVersionMatch.Current);", claims);
     }
 
     [Fact]

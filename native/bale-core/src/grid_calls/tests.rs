@@ -170,7 +170,6 @@ fn a_persons_media_types_are_read_at_once() {
 /// What today's C# counts as "not found" when renewing the login didn't help either.
 #[test]
 fn a_rejected_login_ends_every_lookup() {
-    let credit = super::people::ResolveArguments::deserialize(json!({ "name": "x" })).unwrap();
     for rejected in [CAPABILITIES, PEOPLE, LIBRARIES, TITLES] {
         let server = TestServer::start(move |request| match request.path() {
             path if path == rejected => Reply::status(401),
@@ -181,7 +180,7 @@ fn a_rejected_login_ends_every_lookup() {
         let answers = [
             search(api(&server, &stop), &people_of_both_scopes()).err(),
             media_types(api(&server, &stop), "p", true).err(),
-            resolve(api(&server, &stop), &credit).err(),
+            person_named(api(&server, &stop), "x").err(),
         ];
         let ended = answers.map(|error| error.is_some_and(|error| error.is_login_rejected()));
         let expected = match rejected {

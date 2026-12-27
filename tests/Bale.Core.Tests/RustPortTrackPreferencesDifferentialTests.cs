@@ -5,13 +5,13 @@ using Bale.Core.Playback;
 using Bale.Core.Tests.Reference;
 using Microsoft.Kiota.Abstractions.Serialization;
 using static Bale.Core.Tests.TitleTestSupport;
-using Original = Bale.Core.Tests.Reference.DetailLabels;
 
 namespace Bale.Core.Tests;
 
 /// <summary>
-/// Differential tests comparing the Rust-backed track preference logic against the C# originals in
-/// <c>Reference/TrackPreferencesReference.cs</c> (docs/rust-port.md).
+/// Differential tests comparing what a track picked in the player saves against the C# originals in
+/// <c>Reference/TrackPreferencesReference.cs</c> (docs/rust-port.md). What a pick on a title's page saves, and how Auto follows it,
+/// is tested in native/bale-core/src/title_choice/tests/saved.rs and track_preferences/tests/series_audio.rs.
 /// </summary>
 public class RustPortTrackPreferencesDifferentialTests
 {
@@ -34,71 +34,6 @@ public class RustPortTrackPreferencesDifferentialTests
     ];
     private static readonly string?[] ItemTypes = [null, "", "movie", "episode", "series", "video"];
     private static readonly string?[] FileIds = [null, "", "  ", "file-1", "file-2", "42"];
-
-    /// <summary>What a title's page saves for every track that it offers.</summary>
-    [Fact]
-    public void PlaybackTrackChoicesMatchesReferenceOnRandomInputs()
-    {
-        var rng = new Random(20261206);
-        for (var i = 0; i < 400; i++)
-        {
-            var title = NextTitle(rng);
-            // The page is opened by a name, and a file is picked by one of its own.
-            if (string.IsNullOrWhiteSpace(title.ContentId)) title.ContentId = "movie-2";
-            for (var place = 0; place < title.Versions!.Count; place++) title.Versions[place].FileId = $"file-{place}";
-            using var film = new FilmPageTwin(title);
-            Assert.Equal(ReferencePlaybackTrackChoices.OwnerId(film.Page.Film), film.Page.Owner);
-            // Only these have tracks of their own to save.
-            var saves = title.Type is "movie" or "episode";
-            foreach (var version in title.Versions)
-            {
-                film.Pick(PlaybackSelectorKind.Version, new(string.Empty, string.Empty, false, FileId: version.FileId));
-                Assert.Equal(saves, film.Pick(PlaybackSelectorKind.Audio, Track(null)));
-                for (var track = 0; track < version.AudioTracks?.Count; track++)
-                    Assert.Equal(saves, film.Pick(PlaybackSelectorKind.Audio, Track(track)));
-                Assert.Equal(saves, film.Pick(PlaybackSelectorKind.Subtitles, Track(null)));
-                foreach (var track in Original.PlaybackFormatting.CombinedSubtitleSelectionIndexes(version.SubtitleTracks ?? []).Append(-1))
-                    Assert.Equal(saves, film.Pick(PlaybackSelectorKind.Subtitles, Track(track)));
-            }
-        }
-    }
-
-    /// <summary>
-    /// Auto takes the track most like the one just picked, in a file that has others, until the server has it. The page names that
-    /// track. Which of two that look alike it is, and what a choice without a signature or with a place no file has gives, only
-    /// Rust's own tests can say (native/bale-core/src/track_preferences/tests/series_audio.rs).
-    /// </summary>
-    [Fact]
-    public void ResolveAudioOrdinalMatchesReferenceOnRandomInputs()
-    {
-        var rng = new Random(20261207);
-        var followed = 0;
-        for (var i = 0; i < 800; i++)
-        {
-            var tracks = Enumerable.Range(0, rng.Next(1, 8)).Select(_ => NextAudioTrack(rng)).ToList();
-            // The other file has some of the same tracks at other places, some of them in another codec or layout.
-            var others = Enumerable.Range(0, rng.Next(8)).Select(_ => rng.Next(3) == 0 ? NextAudioTrack(rng) : LikeOneOf(rng, tracks)).ToList();
-            CatalogItemDetail episode = new()
-            {
-                ContentId = "ep-1", Type = "episode", SeriesId = "show-1",
-                Versions =
-                [
-                    new() { FileId = "file-1", EditionKey = "theatrical", AudioTracks = tracks },
-                    new() { FileId = "file-2", EditionKey = "extended", AudioTracks = others },
-                ],
-            };
-            using var film = new FilmPageTwin(episode);
-            film.GoBy(new(Pick(rng, Languages), null, new(["aac", "ac3"])));
-            var editions = film.Page.Menu(PlaybackSelectorKind.Edition)!;
-            film.Pick(PlaybackSelectorKind.Edition, editions[1]);
-            var before = film.CompareChoice().Values.Audio;
-            film.Pick(PlaybackSelectorKind.Edition, editions[0]);
-            film.Pick(PlaybackSelectorKind.Audio, Track(rng.Next(tracks.Count)));
-            film.Pick(PlaybackSelectorKind.Edition, editions[1]);
-            if (film.CompareChoice().Values.Audio != before) followed++;
-        }
-        Assert.True(followed > 100, $"{followed}");
-    }
 
     [Fact]
     public void PlayerTrackPreferencesMatchesReferenceOnRandomStreams()
@@ -226,16 +161,6 @@ public class RustPortTrackPreferencesDifferentialTests
         Channels = rng.Next(5) switch { 0 => null, 1 => 0, 2 => -1, 3 => 2, _ => 6 },
     };
 
-    private static AudioTrack LikeOneOf(Random rng, List<AudioTrack> tracks)
-    {
-        var track = tracks[rng.Next(tracks.Count)];
-        return new()
-        {
-            Language = track.Language, Title = track.Title, EmbeddedTitle = track.EmbeddedTitle, Channels = track.Channels,
-            Codec = rng.Next(3) == 0 ? Pick(rng, AudioCodecs) : track.Codec, Layout = rng.Next(4) == 0 ? Pick(rng, Layouts) : track.Layout,
-        };
-    }
-
     private static PlayerTrackPick NextPick(Random rng)
     {
         var kind = rng.Next(2) == 0 ? PlayerTrackKind.Audio : PlayerTrackKind.Subtitle;
@@ -282,9 +207,6 @@ public class RustPortTrackPreferencesDifferentialTests
     }
 
     private static T Pick<T>(Random rng, T[] values) => values[rng.Next(values.Length)];
-
-    /// <param name="index">Null: back to Auto.</param>
-    private static PlaybackSelectorOption Track(int? index) => new(string.Empty, string.Empty, false, TrackIndex: index);
 
     private static void AssertAudioUpdateEqual(AudioPreferenceUpdate? expected, AudioPreferenceUpdate? actual)
     {

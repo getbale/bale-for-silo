@@ -8,9 +8,10 @@ namespace Bale.Xbox.Views;
 
 /// <summary>
 /// Navigation parameter for RustAppPage: which page, one entry per visit. The Frame's journal keeps it, and with it what the
-/// page has read and the place it was left at. Never reuse one for a different client or acting profile.
+/// page has read and the place it was left at, until PageFrame ends it. Never reuse one for a different client or acting
+/// profile.
 /// </summary>
-public sealed class RustAppEntry
+public sealed partial class RustAppEntry : IDisposable
 {
     internal const string SearchKind = "search";
     internal const string RequestsKind = "requests";
@@ -47,6 +48,20 @@ public sealed class RustAppEntry
     internal static RustAppEntry RequestTitle(string type, long tmdbId, SiloClient client) =>
         new(client, () => client.CreateRequestTitlePage(type, tmdbId)) { Kind = $"request-title type={type} tmdb={tmdbId}" };
 
+    /// <summary>The page of a title.</summary>
+    /// <param name="contentId">An episode's and a season's page shows their series.</param>
+    /// <param name="kind">Its type, when what opens the page knows it: the page then loads in its type's shape.</param>
+    /// <param name="season">The season a series opens on; null for the one of its play target.</param>
+    /// <param name="episode">The episode of that season.</param>
+    /// <param name="library">The library the title is opened from; null for a list of no one library.</param>
+    /// <param name="isSimilar">Whether it is opened from the similar titles of the page below it.</param>
+    internal static RustAppEntry OfTitle(string contentId, SiloClient client, string? kind = null, long? season = null, string? episode = null,
+        string? library = null, bool isSimilar = false) =>
+        new(client, () => client.CreateTitlePage(contentId, kind, season, episode, library))
+        {
+            Kind = "title", Title = new RustTitleEntry(contentId, episode, library) { IsSimilar = isSimilar },
+        };
+
 #if DEBUG_SERVER
     /// <summary>The Requests page with built-in rows, of which nothing is sent.</summary>
     internal static RustAppEntry RequestsSample(SiloClient client) => new(client, () => client.CreateRequestsPage(sample: true)) { Kind = "requests-sample" };
@@ -61,6 +76,9 @@ public sealed class RustAppEntry
     internal GridSource? Source { get; private init; }
 
     internal LibraryBrowseSettings? Settings { get; private init; }
+
+    /// <summary>What the host knows of a title's page; null for the other pages.</summary>
+    internal RustTitleEntry? Title { get; private init; }
 
     /// <summary>
     /// The page says when it takes the focus, and on what (host.rs's <c>FocusPage</c>); the others take it as they open.
@@ -84,6 +102,11 @@ public sealed class RustAppEntry
 
     /// <summary>The page itself, made when it is first shown.</summary>
     internal AppPage Page => _page ??= _make();
+
+    /// <summary>Null until it was first shown.</summary>
+    internal AppPage? Made => _page;
+
+    public void Dispose() => _page?.Dispose();
 
     public bool IsCurrent(SiloClient? current) => ReferenceEquals(Client, current) && current?.ProfileId == _profileId;
 }

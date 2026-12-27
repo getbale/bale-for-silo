@@ -1,11 +1,11 @@
-//! The buttons under a title's hero (in C#: `RustDetailItemsReference.Actions`).
+//! The buttons under a title's hero.
 
 use serde::Serialize;
 
 use crate::catalog::play_episode::PlayEpisode;
 use crate::catalog::title::Title;
 
-/// One button. `kind` names it to `bale_ui` and to C#.
+/// One button. `kind` says which one it is.
 #[derive(Serialize)]
 pub struct Action {
     pub kind: &'static str,

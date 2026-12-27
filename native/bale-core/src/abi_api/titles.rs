@@ -39,7 +39,6 @@ pub(super) fn run(
             let choice = arguments(start)?;
             plain(&session.with_login(stop, |api| title_calls::choose_track(api, &choice))?)
         }
-        "title.settle" => plain(&titles.settle()),
         "title.settle_tracks" => plain(&titles.settle_tracks()),
         name => Err(broken(format!("{name} needs the login's headers"))),
     }
@@ -71,21 +70,15 @@ pub unsafe extern "C" fn bale_core_titles_forget(
     }
 }
 
-/// What the viewer has changed so far, as a number: another one than before says that a page may show something old.
-/// `note` other than 0: something has just played.
+/// Something has just played: every page that shows a title may show something old now.
 ///
 /// # Safety
 ///
 /// A non-null `session` must be open.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_core_titles_changes(session: *const ApiSession, note: i32) -> u64 {
+pub unsafe extern "C" fn bale_core_titles_note_change(session: *const ApiSession) {
     // SAFETY: a non-null session is open by the ABI contract.
-    let Some(session) = (unsafe { session.as_ref() }) else {
-        return 0;
-    };
-    let titles = &session.memory.titles;
-    if note != 0 {
-        titles.note_change();
+    if let Some(session) = unsafe { session.as_ref() } {
+        session.memory.titles.note_change();
     }
-    titles.changes()
 }

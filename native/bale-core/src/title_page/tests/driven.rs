@@ -5,13 +5,14 @@ use std::sync::Arc;
 
 use serde_json::{Value, json};
 
+use super::json::{Page, cards_of};
 use crate::catalog::address::Resolver;
 use crate::catalog::episode_gaps::{EpisodeGap, episode_gaps};
 use crate::catalog::episodes::{Episode, Season, episodes, seasons};
 use crate::catalog::rows::{Row, posters};
 use crate::catalog::title::Title;
 use crate::catalog::title_json::{DrawOptions, TitleJson};
-use crate::catalog::{Page, SeasonEpisodes, TitleState, wire};
+use crate::catalog::{SeasonEpisodes, TitleState, wire};
 use crate::title_page::TitlePage;
 
 /// What the server answers, by the name of the read ([`name_of`]). A read without an answer fails.
@@ -108,7 +109,7 @@ impl Server {
                 }
             },
             "art" => return Some((self.0.get("art")?.clone(), None)),
-            "state" => Page::TitleState(Box::new(self.state(id(), read)?)),
+            "state" => Page::State(Box::new(self.state(id(), read)?)),
             what => panic!("there is no read {what}"),
         };
         Some((Value::Null, Some(page)))
@@ -190,7 +191,7 @@ fn row_of(items: &Value, resolver: &Resolver) -> Page {
         ..Row::default()
     }];
     rows.retain(|row| !row.cards.is_empty());
-    Page::of_rows(rows)
+    cards_of(rows)
 }
 
 /// "title s", "episode 1.2" for the own title of what Play plays, "tracks 1.2" for one whose tracks were chosen, "episodes 1"

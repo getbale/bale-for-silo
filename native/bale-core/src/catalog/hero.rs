@@ -1,5 +1,5 @@
 //! What a hero shows (ui-pages.md B.1): on a landing a card before its title's detail has loaded (in C#:
-//! `RustLandingItemsReference.Hero`), on a title's page the title or an episode of it (`RustDetailItemsReference.Hero`).
+//! `RustLandingItemsReference.Hero`), on a title's page the title or an episode of it.
 //! The heroes of Requests are put together in request_calls/.
 
 use serde::Serialize;

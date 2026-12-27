@@ -2,7 +2,7 @@
   "attach": { "current": true, "badges": null, "ratings": ["imdb", "rt_critic"], "accent_text": 4286628095, "thousands": { "separator": ",", "sizes": [3, 2] }, "today": "2026-12-26", "audiobooks": true,
     "local_time": { "zone": "Europe/Berlin", "offsets": [[-2209161600, 53], [1711846800, 120]], "clock": { "pattern": "h:mm tt", "separator": ":", "am": "AM", "pm": "PM" } },
     "artwork": { "title_art": false, "episode_images": "hide_unwatched" }, "tomorrow": 1798326000,
-    "playback": { "audio": { "decode_codecs": ["aac", "eac3"], "passthrough": null }, "audio_language": "de",
+    "playback": { "audio": { "decode_codecs": ["aac", "eac3"] }, "audio_language": "de",
       "display": { "display_max_height": 1080, "video_decode": [] },
       "played": { "series_id": "series", "episode_id": "episode", "season": 2, "finished": 7 },
       "saved_tracks": { "owner_id": "series", "audio": true, "subtitle": false } } },

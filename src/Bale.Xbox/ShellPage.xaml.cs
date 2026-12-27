@@ -453,7 +453,7 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
     internal void OpenDetail(string contentId, string? kind = null, string? library = null)
     {
         ClosePanels();
-        DetailRoute.Navigate(Frame, contentId, kind, library);
+        if (Session.Client is { } client) DetailRoute.Navigate(Frame, client, contentId, kind, library);
     }
 
 

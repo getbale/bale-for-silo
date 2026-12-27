@@ -1,6 +1,5 @@
 //! The reads of the grid pages (Explore all, a library's Browse, History, the saved lists, a Collection), of Search and
-//! of the Person page as calls of `abi_api.rs` (in C#: `GridLoaderReference`, `LibraryLoaderReference`,
-//! `PeopleReference`).
+//! of the Person page as calls of `abi_api.rs` (in C#: `GridLoaderReference`, `LibraryLoaderReference`).
 //!
 //! A grid is read page by page. What the next read needs to know of the ones before is in `next`, which the caller hands
 //! back unchanged.
@@ -28,7 +27,7 @@ use crate::page_calls::{Widths, digest_text, read_answer};
 pub use collections::{collections, library_shelves};
 pub use facets::{FacetArguments, Facets, facets};
 pub use filter::Filter;
-pub use people::{FoundPerson, SearchArguments, person_named, resolve, search};
+pub use people::{FoundPerson, SearchArguments, person_named, search};
 pub use person::{Profile, library_types, media_types, profile};
 pub use read::{Cards, read};
 pub use source::{Browse, PersonalList, Source};

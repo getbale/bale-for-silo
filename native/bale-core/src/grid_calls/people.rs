@@ -1,11 +1,9 @@
 //! People by name: Search's row of them, and the person behind an older cast credit without an id
-//! (`resolve`; in C#: `PeopleReference.ResolveAsync`). A failed lookup finds nobody: it must fail neither the
+//! (`person_named`). A failed lookup finds nobody: it must fail neither the
 //! title search nor the detail page. Only a rejected login and the caller's stop end the call.
 
 use std::cmp::Ordering;
 use std::collections::HashSet;
-
-use serde::{Deserialize, Serialize};
 
 use crate::api::{Api, ApiError};
 use crate::catalog::address::{Address, Resolver};
@@ -29,16 +27,6 @@ pub struct FoundPerson {
     pub id: String,
     pub name: String,
     pub photo: Option<Address>,
-}
-
-#[derive(Deserialize)]
-pub struct ResolveArguments {
-    name: String,
-}
-
-#[derive(Serialize)]
-pub struct ResolvedPerson {
-    id: Option<String>,
 }
 
 pub fn search(api: Api, arguments: &SearchArguments) -> Result<Vec<FoundPerson>, ApiError> {
@@ -76,11 +64,6 @@ pub fn search(api: Api, arguments: &SearchArguments) -> Result<Vec<FoundPerson>,
     let lists = lists.into_iter();
     let lists = lists.map(|list| list.into_iter().filter_map(found).collect());
     Ok(merge(query, lists.collect()))
-}
-
-pub fn resolve(api: Api, arguments: &ResolveArguments) -> Result<ResolvedPerson, ApiError> {
-    let id = person_named(api, &arguments.name)?;
-    Ok(ResolvedPerson { id })
 }
 
 /// The id of the person with this name; None: nobody is found.

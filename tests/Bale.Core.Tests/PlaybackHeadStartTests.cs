@@ -351,10 +351,11 @@ public sealed class PlaybackHeadStartTests
         Assert.Contains("await StartAttemptAsync();", Source("PlayerPage.SessionRenewal.cs"));
 
         // Whoever opens the player asks before it reads the title.
-        InOrder(Section(Source("RustDetailPage.Open.cs"), "private async Task PlayAsync(", "private async Task PlayTrailerAsync("),
-            "PlayerRequest.BeginStart(client)", "await page.LaunchAsync(id);", "{ HeadStart = headStart };", "Frame.Navigate(typeof(PlayerPage), request);");
-        InOrder(Section(Source("RustDetailPage.Open.cs"), "case ExtraPlayback extra:", "case TrailerLink link:"),
-            "PlayerRequest.BeginStart(client);", "await client.Detail.GetAsync(", "{ HeadStart = headStart }");
+        // A title's page says so when Play is pressed (native/bale-app/src/title_page/tests/plays.rs).
+        InOrder(Source("RustAppPage.xaml.cs"), "case \"prepare_player\" when CanOpen(entry):", "_headStart = PlayerRequest.BeginStart(entry.Client);",
+            "case \"open_player\" when CanOpen(entry):");
+        InOrder(Section(Source("RustAppPage.Player.cs"), "private void OpenPlayer(", "private static double? Number("),
+            "var headStart = _headStart;", "_headStart = null;", "Frame.Navigate(typeof(PlayerPage),", "{ HeadStart = headStart }");
         InOrder(Source("Services/CardPlayback.cs"), "PlayerRequest.BeginStart(client);", "await client.Detail.GetAsync(target, library);", "{ HeadStart = headStart };");
         InOrder(Section(Source("PlayerPage.UpNext.cs"), "private async Task AdvanceToNextAsync()", "catch (Exception ex)"),
             "PlayerRequest.BeginStart(attempt.Client);", "await attempt.Client.Detail.GetAsync(next.ContentId, attempt.Request.Detail.LibraryId);", "{ HeadStart = headStart }");

@@ -61,11 +61,6 @@ public class PlaybackOptionsTabsTests
 
         var rows = PlaybackOptionsTabs.TrackRows([new PlaybackSelectorOption("English", "Unsupported format", false, TrackIndex: 1, IsEnabled: false)]);
         Assert.False(Assert.Single(rows).IsEnabled);
-
-        PlaybackSelectorOption[] menu = [new("Auto", "", false), new("English", "", true, TrackIndex: 0, IsEnabled: false), new("French", "", false, TrackIndex: 1)];
-        Assert.Equal(0, PlaybackSelectorNavigation.InitialIndex(menu));
-        Assert.Equal(2, PlaybackSelectorNavigation.NextIndex(menu, 0, forward: true));
-        Assert.Null(PlaybackSelectorNavigation.NextIndex(menu, 2, forward: true));
     }
 
     [Fact]

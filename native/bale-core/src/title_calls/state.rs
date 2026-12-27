@@ -3,8 +3,6 @@
 
 use std::sync::Arc;
 
-use serde::Deserialize;
-
 use super::{
     EpisodesArguments, SeasonsArguments, TitleArguments, episodes, page_backdrop_width, seasons,
     title,
@@ -15,7 +13,6 @@ use crate::catalog::episodes::{Episode, Season};
 use crate::catalog::title::Title;
 use crate::page_calls::{at_once, ends_call};
 
-#[derive(Deserialize)]
 pub struct StateArguments {
     id: String,
     /// The series whose seasons and episodes the page shows; null when it shows none.
@@ -25,7 +22,6 @@ pub struct StateArguments {
     /// The numbers of the seasons whose episodes the page holds.
     seasons: Vec<i64>,
     /// The library the page was opened from.
-    #[serde(default)]
     pub(super) library_id: Option<String>,
     backdrop_width: i32,
 }
@@ -107,7 +103,6 @@ fn reads(arguments: &StateArguments) -> Vec<Read> {
         reads.push(Read::Seasons(SeasonsArguments {
             series_id: series.clone(),
             library_id: library_id(),
-            native: true,
         }));
         let seasons = arguments.seasons.iter();
         reads.extend(seasons.map(|&season| {
@@ -117,7 +112,6 @@ fn reads(arguments: &StateArguments) -> Vec<Read> {
                 // The page keeps those it has.
                 season_id: None,
                 library_id: library_id(),
-                native: true,
             })
         }));
     }

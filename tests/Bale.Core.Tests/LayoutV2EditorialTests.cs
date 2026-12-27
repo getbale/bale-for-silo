@@ -1,4 +1,3 @@
-using Bale.Core.Api.Models;
 using Bale.Core.Detail;
 
 namespace Bale.Core.Tests;
@@ -18,21 +17,5 @@ public sealed class LayoutV2EditorialTests
         Assert.Equal(string.Empty, LayoutV2Editorial.Metadata(null));
         Assert.Equal(string.Empty, LayoutV2Editorial.MetadataText(null));
         Assert.Empty(LayoutV2Editorial.RatingBoxes(null));
-    }
-
-    [Fact]
-    public void QualityReportsHdAnd4KAndMissingPlaybackLeavesOnlyCredit()
-    {
-        Assert.Equal("4K", Line(new FileVersion { Resolution = "2160p" }));
-        Assert.Equal("HD", Line(new FileVersion { VideoTracks = [new VideoTrack { Height = 1080 }] }));
-        Assert.Equal(string.Empty, Line(new FileVersion { Resolution = "480p" }));
-        // The credits have a line of their own.
-        Assert.Equal(string.Empty, Line());
-
-        static string Line(params FileVersion[] files)
-        {
-            using var page = FilmPage.Of(files);
-            return page.Details();
-        }
     }
 }

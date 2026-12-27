@@ -19,9 +19,6 @@ pub struct SeasonsArguments {
     /// The library the series was opened from.
     #[serde(default)]
     pub library_id: Option<String>,
-    /// For the title page, which takes them as a page instead of as JSON.
-    #[serde(default)]
-    pub native: bool,
 }
 
 pub fn seasons(api: Api, arguments: &SeasonsArguments) -> Result<Vec<Season>, ApiError> {
@@ -46,9 +43,6 @@ pub struct EpisodesArguments {
     /// As in [`SeasonsArguments`].
     #[serde(default)]
     pub library_id: Option<String>,
-    /// As in [`SeasonsArguments`].
-    #[serde(default)]
-    pub native: bool,
 }
 
 pub fn episodes(api: Api, arguments: &EpisodesArguments) -> Result<Vec<Episode>, ApiError> {

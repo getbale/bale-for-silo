@@ -47,7 +47,6 @@ impl Read {
                 let arguments = SeasonsArguments {
                     series_id: id.clone(),
                     library_id: library_id(),
-                    native: true,
                 };
                 title_calls::seasons(api, &arguments).map(Answer::Seasons)
             }
@@ -61,7 +60,6 @@ impl Read {
                     season: *season,
                     season_id: Some(season_id.clone()),
                     library_id: library_id(),
-                    native: true,
                 };
                 title_calls::season_episodes(api, &arguments).map(Answer::Episodes)
             }

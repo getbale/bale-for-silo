@@ -104,7 +104,7 @@ fn a_marker_needs_both_ends() {
     assert!(markers(json!("gone")).is_empty());
     // Only a title has files, and an edit of a title takes no other page.
     assert!(
-        Page::Seasons(Vec::new())
+        Page::of_rows(Vec::new())
             .edit(None, "markers", b"null")
             .is_err()
     );

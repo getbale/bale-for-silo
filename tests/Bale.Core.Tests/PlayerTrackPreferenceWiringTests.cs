@@ -109,29 +109,16 @@ public class PlayerTrackPreferenceWiringTests
         Assert.Contains("if (!rows.Any(row => row.TrackIndex == trackIndex && row.IsEnabled)) return;", Read("PlayerPage.Options.cs.txt"));
     }
 
+    /// <summary>
+    /// The title's page gives up its picks of those kinds and reads the title again, which brings the choices the server now holds
+    /// (native/bale-app/src/title_page/tests/returns.rs). The next title's page takes it, whichever that is (RustTitleEntryTests).
+    /// </summary>
     [Fact]
-    public void DetailPutsTheSavedKindsBackOnAutoAndReadsAfterThePlayersWrites()
+    public void TheReturnIsTakenOnce()
     {
-        // The picks are in the page's entry, which gives up those the player saved before the page is drawn again
-        // (RustDetailEntryTests); the title is read again after the player's writes (TitlePageTests), which brings the choices
-        // the server now holds.
-        InOrder(Read("RustDetailPage.cs.txt"), "protected override void OnNavigatedTo(", "_entry.TakeReturn();", "private void OnLoaded(",
-            "_page = _entry.Show(client, this);");
-        InOrder(Read("xbox-src/RustDetailEntry.cs"), "public void TakeReturn()", "TrackChoiceReturn.Take(",
-            "new TitlePageEvent.Saved(saved.Audio, saved.Subtitle)");
-    }
-
-    [Fact]
-    public void TheReturnIsTakenOnceAndOnlyByItsOwnItem()
-    {
-        var audio = TitleTestSupport.TrackWrite("show", new AudioPreferenceUpdate { AudioTrackIndex = 0 });
-        TrackChoiceReturn.Record(audio);
+        TrackChoiceReturn.Record(TitleTestSupport.TrackWrite("show", new AudioPreferenceUpdate { AudioTrackIndex = 0 }));
         TrackChoiceReturn.Record(TitleTestSupport.TrackWrite("show", new SubtitlePreferenceUpdate { SubtitleTrackIndex = -1 }));
-        Assert.Equal(new PlayerTrackChoiceReturn("show", true, true), TrackChoiceReturn.Take("show"));
-        Assert.Null(TrackChoiceReturn.Take("show"));
-        // A page for another title finds nothing, and the stale return is gone for the right one too.
-        TrackChoiceReturn.Record(audio);
-        Assert.Null(TrackChoiceReturn.Take("movie"));
-        Assert.Null(TrackChoiceReturn.Take("show"));
+        Assert.Equal(new PlayerTrackChoiceReturn("show", true, true), TrackChoiceReturn.Take());
+        Assert.Null(TrackChoiceReturn.Take());
     }
 }
