@@ -18,6 +18,7 @@ public sealed class RustAppEntry
     internal const string ForYouKind = "foryou";
     internal const string RecommendedKind = "recommended";
     internal const string SettingsKind = "settings";
+    internal const string HomeSectionsKind = "home-sections";
 
     private readonly string? _profileId;
     private readonly Func<AppPage> _make;
@@ -66,6 +67,10 @@ public sealed class RustAppEntry
         new(client, () => client.CreateRequestTitlePage(type, tmdbId)) { Kind = $"request-title type={type} tmdb={tmdbId}" };
 
     internal static RustAppEntry Settings(SiloClient client) => new(client, client.CreateSettingsPage) { Kind = SettingsKind, CoversPage = true };
+
+    /// <summary>Customize Home.</summary>
+    internal static RustAppEntry HomeSections(SiloClient client) =>
+        new(client, client.CreateHomeSectionsPage) { Kind = HomeSectionsKind, ReadsArt = true };
 
 #if DEBUG_SERVER
     /// <summary>The Requests page with built-in rows, of which nothing is sent.</summary>

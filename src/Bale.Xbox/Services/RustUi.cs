@@ -70,10 +70,6 @@ internal sealed unsafe partial class RustUi : IDisposable
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_pictures_focus(ulong handle, int pill, int picture, int remember);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_app_open(ulong app, nint compositor, nint container, float width, float height, float scale, byte* assets, nuint assetsLength, byte* json, nuint length, delegate* unmanaged<byte*, nuint, void> requests, ulong* handle);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_app_over_shell(ulong app, nint container, float width, float height, float scale);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_home_sections_open(nint compositor, nint container, float width, float height, float scale, byte* assets, nuint assetsLength, delegate* unmanaged<int, int, int, byte*, nuint, void> events, ulong* handle);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_home_sections_set(ulong handle, byte* json, nuint jsonLength);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_home_sections_focus(ulong handle, int row, int index);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_home_sections_picture(ulong handle, byte* key, nuint keyLength, byte* path, nuint pathLength);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_signin_open(nint compositor, nint container, float width, float height, float scale, byte* assets, nuint assetsLength, delegate* unmanaged<int, int, int, byte*, nuint, void> events, ulong* handle);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_signin_set(ulong handle, byte* json, nuint jsonLength);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_signin_focus(ulong handle, int item, int index);
@@ -98,7 +94,7 @@ internal sealed unsafe partial class RustUi : IDisposable
     internal enum SettingsEventKind { Select = 1, CategoryFocus = 2, RowFocus = 3, Chosen = 4, ChoiceFocus = 5, ChoiceClosed = 6, AccentFocus = 7, AccentChosen = 8, AccentCustom = 9, AccentClosed = 10 }
     // Select (1) with second = -1: a category with no rows was chosen (Change account's "Add a server").
 
-    private enum PageKind { Home, App, Detail, Settings, Profiles, SignIn, Pictures, Player, HomeSections }
+    private enum PageKind { Home, App, Detail, Settings, Profiles, SignIn, Pictures, Player }
 
     /// <summary>Who's watching's events (ABI 16): a tile or button chosen, the pictures wanted, focus.</summary>
     internal enum ProfilesEventKind { Chosen = 1, WantPictures = 2, Focus = 3 }
@@ -110,9 +106,6 @@ internal sealed unsafe partial class RustUi : IDisposable
     internal enum PicturesEventKind { Chosen = 1, WantPictures = 2, Focus = 3 }
 
     /// <summary>The player controls' events (ABI 19): a button or the bar (-1) chosen, focus, the scrub preview moved.</summary>
-    /// <summary>Customize Home's events (ABI 24): focus (0 a pill, 1 a row; its index), a pill chosen, Select or Right on a row, a grabbed row's step, the thumbnails wanted.</summary>
-    internal enum SectionsEventKind { Focus = 1, Pill = 2, Select = 3, Options = 4, Step = 5, WantPictures = 6 }
-
     internal enum PlayerEventKind { Chosen = 1, Focus = 3, Nudge = 4 }
 
     private ulong _handle;
@@ -123,7 +116,6 @@ internal sealed unsafe partial class RustUi : IDisposable
     private Action<SignInEventKind, int, int, string>? _signInEvents;
     private Action<PicturesEventKind, int, int, string>? _picturesEvents;
     private Action<PlayerEventKind, int, int, string>? _playerEvents;
-    private Action<SectionsEventKind, int, int, string>? _sectionsEvents;
 
     private RustUi(ulong handle) => _handle = handle;
 
@@ -344,48 +336,6 @@ internal sealed unsafe partial class RustUi : IDisposable
         }
     }
 
-    /// <summary>Opens Customize Home (empty until <see cref="SetSections"/>); null (and logged) when it can't.</summary>
-    internal static RustUi? OpenSections(Windows.UI.Composition.Compositor compositor, Windows.UI.Composition.ContainerVisual container,
-        float width, float height, float scale, Action<SectionsEventKind, int, int, string> events)
-    {
-        var page = OpenPage(PageKind.HomeSections, compositor, container, width, height, scale);
-        if (page is not null) page._sectionsEvents = events;
-        return page;
-    }
-
-    /// <summary>Customize Home as it is now (bale_ui_home_sections_set's JSON).</summary>
-    internal void SetSections(string json)
-    {
-        var bytes = Encoding.UTF8.GetBytes(json);
-        fixed (byte* text = bytes) Check("home sections", bale_ui_home_sections_set(_handle, text, (nuint)bytes.Length));
-    }
-
-    /// <summary>Focus on pill <paramref name="index"/> or (<paramref name="row"/>) row <paramref name="index"/>.</summary>
-    internal void FocusSections(bool row, int index) => Check("home sections focus", bale_ui_home_sections_focus(_handle, row ? 1 : 0, index));
-
-    internal void SectionsPicture(string key, string? path)
-    {
-        var name = Encoding.UTF8.GetBytes(key);
-        var file = path is null ? null : Encoding.UTF8.GetBytes(path);
-        fixed (byte* k = name)
-        fixed (byte* p = file)
-            Check("home sections picture", bale_ui_home_sections_picture(_handle, k, (nuint)name.Length, p, (nuint)(file?.Length ?? 0)));
-    }
-
-    [UnmanagedCallersOnly]
-    private static void OnSectionsEvent(int kind, int first, int second, byte* text, nuint length)
-    {
-        try
-        {
-            var value = length == 0 ? string.Empty : Encoding.UTF8.GetString(text, checked((int)length));
-            Current?._sectionsEvents?.Invoke((SectionsEventKind)kind, first, second, value);
-        }
-        catch (Exception ex)
-        {
-            Log.Error("Rust home sections event", ex);
-        }
-    }
-
     /// <summary>Opens Choose a picture (empty until <see cref="SetPictures"/>); null (and logged) when it can't.</summary>
     internal static RustUi? OpenPictures(Windows.UI.Composition.Compositor compositor, Windows.UI.Composition.ContainerVisual container,
         float width, float height, float scale, Action<PicturesEventKind, int, int, string> events)
@@ -537,12 +487,6 @@ internal sealed unsafe partial class RustUi : IDisposable
                 fixed (byte* path = assets)
                     hr = bale_ui_player_open(nativeCompositor, nativeContainer, width, height, scale, path, (nuint)assets.Length,
                         &OnPlayerEvent, &handle);
-            }
-            else if (kind == PageKind.HomeSections)
-            {
-                fixed (byte* path = assets)
-                    hr = bale_ui_home_sections_open(nativeCompositor, nativeContainer, width, height, scale, path, (nuint)assets.Length,
-                        &OnSectionsEvent, &handle);
             }
             else if (kind == PageKind.Pictures)
             {

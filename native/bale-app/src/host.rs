@@ -357,8 +357,6 @@ pub struct Menu {
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct MenuRow {
     pub title: String,
-    /// A line under the title.
-    pub detail: Option<String>,
     pub value: Option<String>,
     pub selected: bool,
     /// There is nothing for it to do.

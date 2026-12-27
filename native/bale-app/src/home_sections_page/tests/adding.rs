@@ -17,8 +17,8 @@ fn with_choices() -> Library {
     }
 }
 
-fn detail(row: &MenuRow) -> (&str, &str) {
-    (&row.title, row.detail.as_deref().unwrap_or("-"))
+fn said(row: &MenuRow) -> (&str, &str) {
+    (&row.title, row.value.as_deref().unwrap_or("-"))
 }
 
 #[test]
@@ -37,7 +37,7 @@ fn the_choices_are_the_recipes_and_the_collections_under_headings() {
         (menu.beside_rows, menu.closes_on_left),
         (Some(162.5), false)
     );
-    let rows: Vec<_> = menu.rows.iter().map(detail).collect();
+    let rows: Vec<_> = menu.rows.iter().map(said).collect();
     let expected = [
         ("What's New", "-"),
         ("Recently Added", "Added"),
@@ -51,10 +51,10 @@ fn the_choices_are_the_recipes_and_the_collections_under_headings() {
     ];
     assert_eq!(rows, expected);
     let headings: Vec<_> = menu.rows.iter().map(|row| row.heading).collect();
-    let no_detail: Vec<_> = expected.iter().map(|(_, detail)| *detail == "-").collect();
-    assert_eq!(headings, no_detail);
+    let no_value: Vec<_> = expected.iter().map(|(_, value)| *value == "-").collect();
+    assert_eq!(headings, no_value);
     let muted = menu.rows.iter().filter(|row| row.muted);
-    assert_eq!(muted.map(detail).collect::<Vec<_>>(), [expected[1]]);
+    assert_eq!(muted.map(said).collect::<Vec<_>>(), [expected[1]]);
     // What is on the page already can't be chosen.
     visit.choose("Recently Added");
     visit.choose("Popular");
@@ -79,24 +79,24 @@ fn a_new_row_comes_last_with_focus_on_it() {
     let menu = visit.menu().unwrap();
     for added in ["Most Watched", "Weekend", "Sagas"] {
         let row = menu.rows.iter().find(|row| row.title == added).unwrap();
-        assert_eq!((row.detail.as_deref(), row.muted), (Some("Added"), true));
+        assert_eq!((row.value.as_deref(), row.muted), (Some("Added"), true));
     }
     visit.told(Told::MenuBack);
     visit.key(Action::Back);
     let saves = visit.saves();
     // After those of the hidden row and of the profile's first own one.
     let new = &saves[0]["overrides"].as_array().unwrap()[2..];
-    let said = |field: &str| -> Vec<&Value> { new.iter().map(|entry| &entry[field]).collect() };
+    let saved = |field: &str| -> Vec<&Value> { new.iter().map(|entry| &entry[field]).collect() };
     let types = ["most_watched", "collection", "collection"];
-    assert_eq!(said("user_section_type"), types);
-    assert_eq!(said("user_title"), ["Most Watched", "Weekend", "Sagas"]);
-    assert_eq!(said("position"), [5, 6, 7]);
+    assert_eq!(saved("user_section_type"), types);
+    assert_eq!(saved("user_title"), ["Most Watched", "Weekend", "Sagas"]);
+    assert_eq!(saved("position"), [5, 6, 7]);
     let configs = [
         Value::Null,
         json!({ "user_collection_id": "u1" }),
         json!({ "library_collection_id": "c1" }),
     ];
-    assert_eq!(said("user_config"), configs.iter().collect::<Vec<_>>());
+    assert_eq!(saved("user_config"), configs.iter().collect::<Vec<_>>());
 }
 
 /// A server without any of the lists still has the rows that every server has.

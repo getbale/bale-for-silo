@@ -16,7 +16,6 @@
 //!   ABI 8; ABI 9 adds `bale_ui_detail_set_top`);
 //!   ABI 18 adds Choose a picture (`bale_ui_pictures_open`, `_set`, `_picture`, `_focus`); ABI 19 the player controls
 //!   (`bale_ui_player_open`, `_set`, `_show`, `_progress`, `_focus`), ABI 20 its track menus (`bale_ui_player_menu`);
-//!   ABI 24 Customize Home (`bale_ui_home_sections_open`, `_set`, `_focus`, `_picture`);
 //!   `bale_ui_key`, `bale_ui_focus`, `bale_ui_resize`, `bale_ui_suspend`, `bale_ui_resume`, `bale_ui_stats` and
 //!   `bale_ui_close` take any of them.
 //! - ABI 25: the modal dialog has its own slot beside the page's (`bale_ui_dialog_open`, `_set`, `_key`, `_focus`,
@@ -82,7 +81,8 @@
 //! card menu on any page. `bale_ui_suspend` and `bale_ui_resume` also stop and start what a page follows on the server.
 //!
 //! ABI 69: `bale_core_settings_known` and `bale_core_settings_forget` give the player in C# the settings the session
-//! remembers.
+//! remembers. `bale_ui_home_sections_*` are gone: Customize Home is a `bale_app_*` page, as Settings is. A menu that a page
+//! asks for says `closes_on_left` and `beside_rows`, and its rows `heading` and `destructive`.
 //!
 //! ## A card (a title's sections)
 //!

@@ -170,7 +170,7 @@ fn choice_row(editor: &Editor, title: String, detail: String, source: Source) ->
     let is_added = editor.has(&source);
     let row = MenuRow {
         title: title.clone(),
-        detail: Some(if is_added { "Added".to_owned() } else { detail }),
+        value: Some(if is_added { "Added".to_owned() } else { detail }),
         muted: is_added,
         ..MenuRow::default()
     };

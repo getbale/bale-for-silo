@@ -37,7 +37,7 @@ public sealed partial class RustAppPage
                 Session.SwitchProfile(Frame);
                 break;
             case "home_sections":
-                Frame.Navigate(typeof(HomeSectionsPage));
+                Frame.Navigate(typeof(RustAppPage), RustAppEntry.HomeSections(client));
                 break;
             case "sign_out" when !_signingOut:
                 ShowSignOut();

@@ -278,7 +278,6 @@ public sealed class XamlStartupSafetyTests
     [InlineData("ProfileEditorPage.xaml.cs", "Root")]
     [InlineData("ProfilePicturePage.xaml.cs", "Root")]
     [InlineData("ServerListPage.xaml.cs", "Root")]
-    [InlineData("HomeSectionsPage.xaml.cs", "Root")]
     [InlineData("RustAppPage.xaml.cs", "Root")]
     public void PagesWithoutArtworkShowTheAccentGradient(string file, string root)
     {
