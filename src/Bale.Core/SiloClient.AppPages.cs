@@ -44,4 +44,7 @@ public sealed partial class SiloClient
 
     /// <summary>Makes Settings.</summary>
     public AppPage CreateSettingsPage() => _native.CreatePage(AppPage.SettingsStart());
+
+    /// <summary>Customize Home.</summary>
+    public AppPage CreateHomeSectionsPage() => _native.CreatePage(AppPage.HomeSectionsStart());
 }

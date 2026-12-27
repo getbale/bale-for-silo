@@ -32,7 +32,7 @@ public class RustAppPageSettingsWiringTests
     [InlineData("accent", "ProfileAccent.Save(value)")]
     public void EverySettingOfThisXboxIsKept(string setting, string kept)
     {
-        var save = Section(Page, "private static void SaveSetting(", "private static string Name(");
+        var save = Section(Page, "private static void SaveSetting(", "private static string OnOff(");
         var from = save[save.IndexOf($"case \"{setting}\":", StringComparison.Ordinal)..];
         Assert.Contains(kept, from[..from.IndexOf("break;", StringComparison.Ordinal)]);
     }

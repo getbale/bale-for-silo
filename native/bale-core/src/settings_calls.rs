@@ -20,7 +20,9 @@ use fields::Fields;
 
 pub use card_overlays::card_overlays;
 pub use playback::{AskMode, PlaybackSettings, playback};
-pub use row_choices::{choices, curated_recipes};
+pub use row_choices::{
+    CollectionChoice, OwnCollection, RecipeChoice, RowChoices, choices, curated_recipes,
+};
 pub use subtitles::{SubtitleMode, SubtitleSettings, subtitles};
 pub use writes::{Scope, clear, write};
 

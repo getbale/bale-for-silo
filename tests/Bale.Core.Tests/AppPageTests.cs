@@ -91,7 +91,8 @@ public sealed class AppPageTests
             AppPage.ForYouStart(),
             AppPage.RequestsStart(3, sample: false),
             AppPage.RequestTitleStart(3, "movie", 7),
-            AppPage.SettingsStart());
+            AppPage.SettingsStart(),
+            AppPage.HomeSectionsStart());
         // Late on the 17th in UTC is the 18th where the viewer is.
         var east = TimeZoneInfo.CreateCustomTimeZone("east", TimeSpan.FromHours(9), null, null);
         var now = new DateTimeOffset(2026, 12, 26, 20, 0, 0, TimeSpan.Zero);
@@ -106,6 +107,7 @@ public sealed class AppPageTests
             AppPage.Told("flags", json => AppPage.WriteFlags(json, new PageFlags("title", true, false, true, false))),
             AppPage.Told("restore", json => json.WriteString("content_id", "title")),
             AppPage.Told("menu_back"),
+            AppPage.Told("menu_left"),
             AppPage.Told("query", json => json.WriteString("text", "a film ")),
             AppPage.Told("field"),
             AppPage.Told("reenter", json => json.WriteBoolean("fallback", true)),

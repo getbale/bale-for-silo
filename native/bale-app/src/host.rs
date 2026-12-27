@@ -34,6 +34,7 @@ pub enum Start {
     Requests(requests_page::Start),
     RequestTitle(request_title_page::Start),
     Settings,
+    HomeSections,
 }
 
 /// How a page goes on screen.
@@ -90,7 +91,7 @@ pub enum Told {
         row: usize,
     },
     MenuBack,
-    /// Left in a menu whose title leads back.
+    /// Left in a menu whose title leads back, or that closes with it.
     MenuLeft,
     /// The menu can't be shown.
     MenuFailed,
@@ -281,6 +282,8 @@ pub enum Request {
     SwitchProfile,
     /// Open Customize Home.
     HomeSections,
+    /// Go back to the page before this one.
+    Leave,
     /// Ask whether to sign out, and do it. Focus comes back when the viewer doesn't.
     SignOut,
     /// Show an address, and the same as a code for a phone. Focus comes back when it closes.
@@ -334,7 +337,7 @@ pub enum Setting {
 }
 
 /// A menu as the host shows it.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct Menu {
     pub title: Option<&'static str>,
     pub rows: Vec<MenuRow>,
@@ -342,18 +345,28 @@ pub struct Menu {
     pub focus: usize,
     /// It was reached from another menu: its title leads back.
     pub drill_in: bool,
+    /// Left closes it ([`Told::MenuLeft`]).
+    pub closes_on_left: bool,
     /// The button it opens from: left, top, width and height in epx on the page. Such a menu lies over the whole screen,
     /// the shell's bar too. None: under the title line's pills.
     pub anchor: Option<[f32; 4]>,
+    /// Customize Home's: beside its rows, from this height in epx on the page, and as low as the list allows.
+    pub beside_rows: Option<f32>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct MenuRow {
     pub title: String,
+    /// A line under the title.
+    pub detail: Option<String>,
     pub value: Option<String>,
     pub selected: bool,
     /// There is nothing for it to do.
     pub muted: bool,
+    /// It names the rows after it, and takes no focus.
+    pub heading: bool,
+    /// It deletes something.
+    pub destructive: bool,
     /// It opens another menu.
     pub drill_in: bool,
 }
@@ -454,6 +467,7 @@ mod tests {
             Start::Requests(requests),
             Start::RequestTitle(title),
             Start::Settings,
+            Start::HomeSections,
         ] = &starts[..]
         else {
             panic!("other pages");
@@ -487,6 +501,7 @@ mod tests {
             Ok(Told::Flags(flags)),
             Ok(Told::Restore(restore)),
             Ok(Told::MenuBack),
+            Ok(Told::MenuLeft),
             Ok(Told::Query { text }),
             Ok(Told::Field),
             Ok(Told::Reenter { fallback: true }),

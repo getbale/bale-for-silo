@@ -4,7 +4,7 @@
 //! its heading, the message and the hint line. The list scrolls as the XAML list (VerticalListFadeHost and
 //! SettingsScroll.Reveal without the pivot): the focused card's ring kept clear of the fades at the list's edges.
 //! The row options and Add row panels and the reset prompt stay XAML. Events: focus, a pill chosen, Select or Right
-//! on a row, a grabbed row's step, the thumbnails wanted.
+//! on a row, a grabbed row's step, the thumbnails wanted, Back.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -20,7 +20,7 @@ use super::pictures::{Fit, Loader, UploadBudget};
 use super::system::{GpuMemory, Memory, UiThread};
 use super::text::{Font, Text};
 use crate::home_sections::{At, Move, Sections, ThumbnailRequests};
-use crate::home_sections_content::{Content, Event, Mode, Row};
+use crate::home_sections_content::{Content, Event, Mode, Places, Row};
 use crate::icon::Icon;
 use crate::input::Action;
 use crate::layout::{Layout, TextSize, XBOX, color, scale_for, timing};
@@ -53,6 +53,7 @@ pub struct HomeSectionsView {
     fades: Option<[EdgeFade; 2]>,
     window: (f32, f32),
     content: Content,
+    places: Places,
     model: Sections,
     offset: f32,
     loader: Loader,
@@ -109,6 +110,7 @@ impl HomeSectionsView {
             fades: None,
             window,
             content: Content::default(),
+            places: Places::new(&Layout::new(XBOX)),
             model: Sections::default(),
             offset: 0.0,
             files: HashMap::new(),
@@ -140,13 +142,9 @@ impl HomeSectionsView {
             return Ok(());
         }
         let told = (self.model.at(), self.focus_name());
-        let places_changed = content.places != self.content.places;
         self.content = content;
         self.model
             .set(self.content.rows.len(), self.content.mode == Mode::Grabbed);
-        if places_changed {
-            self.drop_fades()?;
-        }
         self.draw(false)?;
         self.want();
         if told != (self.model.at(), self.focus_name()) {
@@ -190,6 +188,7 @@ impl HomeSectionsView {
                 }
             }
             Move::Step(s) => self.send(Event::Step(s)),
+            Move::Back => self.send(Event::Back),
             _ => {}
         }
         Ok(moved)
@@ -257,7 +256,7 @@ impl HomeSectionsView {
     /// apart, the hidden heading one S under the last visible row).
     fn rows_layout(&self) -> (Vec<f32>, Option<f32>, f32) {
         let layout = Layout::new(XBOX);
-        let p = &self.content.places;
+        let p = &self.places;
         let mut y = layout.gap_s;
         let mut tops = Vec::new();
         let mut heading = None;
@@ -279,7 +278,7 @@ impl HomeSectionsView {
 
     fn viewport(&self) -> (f32, f32) {
         let layout = Layout::new(XBOX);
-        let p = &self.content.places;
+        let p = &self.places;
         (
             p.list_top - layout.gap_s,
             (p.hint_top - p.list_top).max(0.0),
@@ -288,7 +287,7 @@ impl HomeSectionsView {
 
     fn depth(&self) -> f32 {
         let layout = Layout::new(XBOX);
-        let pitch = self.content.places.card.1 + layout.gap_s;
+        let pitch = self.places.card.1 + layout.gap_s;
         (0.75 * pitch).min(self.viewport().1 / 2.0)
     }
 
@@ -325,7 +324,7 @@ impl HomeSectionsView {
     }
 
     fn ensure_fades(&mut self) -> Result<()> {
-        if self.fades.is_some() || self.content.places.hint_top <= 0.0 {
+        if self.fades.is_some() {
             return Ok(());
         }
         let layout = Layout::new(XBOX);
@@ -359,12 +358,13 @@ impl HomeSectionsView {
         self.head.Children()?.RemoveAll()?;
         self.list.Children()?.RemoveAll()?;
         self.marks.clear();
-        if self.content.places.hint_top <= 0.0 {
+        // Before the host has said anything.
+        if self.content.title.is_empty() {
             self._drawn = Vec::new();
             return Ok(());
         }
         let layout = Layout::new(XBOX);
-        let p = self.content.places.clone();
+        let p = self.places;
         let (width, height) = self.window;
         self.clip.SetSize(Vector2 {
             X: width,
@@ -565,7 +565,7 @@ impl HomeSectionsView {
         drawn: &mut Vec<Drawn>,
     ) -> Result<ContainerVisual> {
         let layout = Layout::new(XBOX);
-        let p = &self.content.places;
+        let p = &self.places;
         let compositor = &self.gfx.compositor;
         let visual = compositor.CreateContainerVisual()?;
         let (w, h, radius) = (
@@ -725,7 +725,7 @@ impl HomeSectionsView {
         }
         self.files.insert(key.to_owned(), path.clone());
         if let Some(path) = path {
-            let p = &self.content.places;
+            let p = &self.places;
             let size = (self.px(p.thumb.0) as u32, self.px(p.thumb.1) as u32);
             let id = self.loader.request(&path, size, Fit::Centre, 0);
             self.requests.decoding.insert(id, key.to_owned());

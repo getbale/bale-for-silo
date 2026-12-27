@@ -24,6 +24,7 @@ use std::sync::Arc;
 
 use bale_app::calendar_page::CalendarPage;
 use bale_app::grid_page::GridPage;
+use bale_app::home_sections_page::HomeSectionsPage;
 use bale_app::host::{Attach, Start, Told};
 use bale_app::landing_page::LandingPage;
 use bale_app::person_page::PersonPage;
@@ -84,6 +85,7 @@ pub unsafe extern "C" fn bale_app_create(
                 Start::Requests(start) => Box::new(RequestsPage::new(start)),
                 Start::RequestTitle(start) => Box::new(RequestTitlePage::new(start)),
                 Start::Settings => Box::new(SettingsPage::new(settings)),
+                Start::HomeSections => Box::new(HomeSectionsPage::default()),
             }
         });
         match created {

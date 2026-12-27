@@ -12,6 +12,7 @@ pub mod cards;
 pub mod detail_cards;
 pub mod failure_text;
 pub mod grid_page;
+pub mod home_sections_page;
 pub mod host;
 pub mod landing_cards;
 pub mod landing_page;

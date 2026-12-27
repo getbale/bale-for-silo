@@ -356,4 +356,54 @@ mod tests {
         assert_eq!(string_member(Some("[]"), "k"), Err(InvalidConfig));
         assert_eq!(string_member(Some(""), "k"), Err(InvalidConfig));
     }
+
+    /// What the app's first version (SectionConfig.cs) made of a text, or that it refused it.
+    #[derive(serde::Deserialize)]
+    struct Outcome {
+        invalid: bool,
+        text: Option<String>,
+    }
+
+    #[derive(serde::Deserialize)]
+    struct Case {
+        json: String,
+        canonical: Outcome,
+        key: String,
+        member: Outcome,
+    }
+
+    /// Objects at random, some damaged, and texts that are no config.
+    #[test]
+    fn configs_read_as_the_first_version_read_them() {
+        let cases = include_str!("../../tests/fixtures/home-layout-configs.json");
+        let cases: Vec<Case> = serde_json::from_str(cases).unwrap();
+        assert_eq!(cases.len(), 241);
+        for case in cases {
+            let json = Some(case.json.as_str());
+            let said = |outcome: Outcome| match outcome.invalid {
+                true => Err(InvalidConfig),
+                false => Ok(outcome.text),
+            };
+            assert_eq!(canonical(json), said(case.canonical), "{}", case.json);
+            let member = string_member(json, &case.key);
+            assert_eq!(member, said(case.member), "{}: {}", case.key, case.json);
+        }
+    }
+
+    /// Utf8JsonWriter leaves only ASCII as it is, without what HTML gives a meaning.
+    #[test]
+    fn every_character_is_written_as_the_dotnet_writer_does() {
+        let short = "\u{8}\t\n\u{c}\r\\";
+        for c in '\0'..='\u{ffff}' {
+            let written = match short.find(c) {
+                Some(at) => format!("\\{}", &"btnfr\\"[at..=at]),
+                None if matches!(c, ' '..='~') && !"\"&'+<>`".contains(c) => c.to_string(),
+                None => format!("\\u{:04X}", u32::from(c)),
+            };
+            let expected = format!("{{\"k\":\"{written}\"}}");
+            assert_eq!(single("k", &c.to_string()), expected);
+        }
+        let expected = r#"{"k":"\uDBFF\uDFFF"}"#;
+        assert_eq!(single("k", "\u{10ffff}"), expected);
+    }
 }

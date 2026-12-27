@@ -8,6 +8,7 @@ use bale_app::calendar_page::{self, CalendarPage};
 use bale_app::card_grid::Draw;
 use bale_app::detail_cards;
 use bale_app::grid_page::GridPage;
+use bale_app::home_sections_page::{self, HomeSectionsPage};
 use bale_app::landing_cards;
 use bale_app::landing_page::LandingPage;
 use bale_app::page::Page;
@@ -17,13 +18,18 @@ use bale_app::requests_page::RequestsPage;
 use bale_app::search_page::{self, SearchPage};
 use bale_app::settings_page::{self, SettingsPage};
 use ui::detail_event::About;
+use ui::home_sections::At;
 use ui::win::UiThread;
 use ui::win::calendar::{self, CalendarView};
 use ui::win::detail::{self, DetailView};
 use ui::win::grid::{self, GridView};
+use ui::win::home_sections::{self, HomeSectionsView};
 use ui::win::landing::{self, LandingView};
 use ui::win::settings::{self, SettingsView};
-use ui::{calendar_content, detail_content, grid_content, landing_content, settings_content};
+use ui::{
+    calendar_content, detail_content, grid_content, home_sections_content, landing_content,
+    settings_content,
+};
 use windows::UI::Composition::ContainerVisual;
 use windows::Win32::Foundation::E_NOTIMPL;
 use windows_core::Result;
@@ -240,6 +246,32 @@ impl View for SettingsView {
     }
 }
 
+/// The title it draws is part of what it shows.
+impl View for HomeSectionsView {
+    type Told = home_sections_content::Event;
+    const KIND: Kind = Kind::HomeSections;
+
+    fn install(host: &Host, _: String, says: Says<Self::Told>) -> Result<()> {
+        home_sections::install(Self::new(
+            &host.compositor,
+            &host.root,
+            host.size,
+            &fonts(host.assets),
+            UiThread::current()?,
+            says,
+        )?);
+        Ok(())
+    }
+
+    fn with<T>(what: &str, work: impl FnOnce(&mut Self) -> Result<T>) -> Option<T> {
+        home_sections::with(what, work)
+    }
+
+    fn picture(&mut self, key: &str, path: Option<PathBuf>, _: bool) -> Result<()> {
+        self.picture(key, path)
+    }
+}
+
 impl Screen for GridPage {
     type View = GridView;
 
@@ -344,6 +376,23 @@ impl Screen for SettingsPage {
             Draw::Focus { category, row } => view.focus(category, row),
             Draw::Choices(choices) => view.open_choice(choices),
             Draw::Accent(chooser) => view.open_accent(chooser),
+        }
+    }
+}
+
+impl Screen for HomeSectionsPage {
+    type View = HomeSectionsView;
+
+    fn title(&self) -> String {
+        String::new()
+    }
+
+    fn draw(view: &mut HomeSectionsView, draw: home_sections_page::Draw) -> Result<()> {
+        use home_sections_page::Draw;
+        match draw {
+            Draw::Content(content) => view.set(content),
+            Draw::Focus(At::Pill(pill)) => view.focus(false, pill),
+            Draw::Focus(At::Row(row)) => view.focus(true, row),
         }
     }
 }

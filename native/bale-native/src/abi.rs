@@ -22,8 +22,7 @@ use ui::grid::Move;
 use ui::home_sections::At as SectionsAt;
 use ui::home_sections::Move as SectionsMove;
 use ui::home_sections_content::{
-    Content as SectionsContent, Event as SectionsEvent, Mode as SectionsMode,
-    Places as SectionsPlaces, Row as SectionRow,
+    Content as SectionsContent, Event as SectionsEvent, Mode as SectionsMode, Row as SectionRow,
 };
 use ui::icon::Icon;
 use ui::input::{Action, HoldGate, Press, Presses};
@@ -602,7 +601,6 @@ pub extern "C" fn bale_ui_key(handle: u64, key: i32, is_down: i32, is_repeat: i3
                 Some(moved) => (
                     moved != SectionsMove::Nothing,
                     match moved {
-                        SectionsMove::Back => Reply::LeaveBack,
                         SectionsMove::LeaveUp => Reply::LeaveUp,
                         _ => Reply::Handled,
                     },
@@ -3765,6 +3763,7 @@ fn deliver_sections(handle: u64, events: Events, event: SectionsEvent) {
         SectionsEvent::Options(i, top) => (4, int(i), -1, top.to_string()),
         SectionsEvent::Step(step) => (5, step, -1, String::new()),
         SectionsEvent::Want(keys) => (6, -1, -1, keys),
+        SectionsEvent::Back => return,
     };
     events(kind, first, second, text.as_ptr(), text.len());
 }
@@ -3838,22 +3837,10 @@ pub unsafe extern "C" fn bale_ui_home_sections_picture(
 
 /// `{"mode": "loading"|"rest"|"grabbed"|"busy"|"panel", "title", "pills": [3 labels], "rows": [{"name", "tag",
 /// "count", "hidden", "thumbs": [keys], "label"}], "visible", "heading", "message": text | null, "hint",
-/// "hint_error", "places": {"title_top", "pills_top", "pill", "list_top", "hint_top", "card": [padding, height,
-/// radius], "card_gap", "icon", "thumb": [width, height, radius], "badge": [padding, radius], "hidden_inset",
-/// "hidden_opacity"}}`, places in epx.
+/// "hint_error"}`.
 fn parse_sections(json: &str) -> Option<SectionsContent> {
     let value: Value = serde_json::from_str(json).ok()?;
     let string = |v: &Value, key: &str| v.get(key).and_then(Value::as_str).unwrap_or("").to_owned();
-    let number = |v: &Value, key: &str| v.get(key).and_then(Value::as_f64).map(|n| n as f32);
-    let numbers = |v: &Value, key: &str, n: usize| -> Option<Vec<f32>> {
-        let list: Vec<f32> = v
-            .get(key)?
-            .as_array()?
-            .iter()
-            .map(|n| n.as_f64().map(|n| n as f32))
-            .collect::<Option<_>>()?;
-        (list.len() == n).then_some(list)
-    };
     let mode = match value.get("mode")?.as_str()? {
         "loading" => SectionsMode::Loading,
         "rest" => SectionsMode::Rest,
@@ -3893,10 +3880,6 @@ fn parse_sections(json: &str) -> Option<SectionsContent> {
     if pills.len() != 3 {
         return None;
     }
-    let p = value.get("places")?;
-    let card = numbers(p, "card", 3)?;
-    let thumb = numbers(p, "thumb", 3)?;
-    let badge = numbers(p, "badge", 2)?;
     let visible = value
         .get("visible")
         .and_then(Value::as_u64)
@@ -3917,20 +3900,6 @@ fn parse_sections(json: &str) -> Option<SectionsContent> {
             .get("hint_error")
             .and_then(Value::as_bool)
             .unwrap_or(false),
-        places: SectionsPlaces {
-            title_top: number(p, "title_top")?,
-            pills_top: number(p, "pills_top")?,
-            pill: number(p, "pill")?,
-            list_top: number(p, "list_top")?,
-            hint_top: number(p, "hint_top")?,
-            card: (card[0], card[1], card[2]),
-            card_gap: number(p, "card_gap")?,
-            icon: number(p, "icon")?,
-            thumb: (thumb[0], thumb[1], thumb[2]),
-            badge: (badge[0], badge[1]),
-            hidden_inset: number(p, "hidden_inset")?,
-            hidden_opacity: number(p, "hidden_opacity")?,
-        },
     })
 }
 
@@ -3938,27 +3907,21 @@ fn parse_sections(json: &str) -> Option<SectionsContent> {
 mod home_sections_tests {
     use super::*;
 
-    const PLACES: &str = r#""places":{"title_top":40,"pills_top":42,"pill":24,"list_top":90,"hint_top":500,"card":[16,42,14],"card_gap":8,"icon":16,"thumb":[46,26,4],"badge":[6,6],"hidden_inset":16,"hidden_opacity":0.42}"#;
-
     #[test]
     fn parses_customize_home() {
-        let json = format!(
-            r#"{{"mode":"grabbed","title":"Customize Home","pills":["Add row","Options","Done"],"rows":[{{"name":"Continue","tag":"Server","count":"12 titles","hidden":false,"thumbs":["a","b"],"label":"Continue"}},{{"name":"Mine","tag":"Yours","count":"","hidden":true,"thumbs":[],"label":"Mine"}}],"visible":1,"heading":"HIDDEN (1)","message":null,"hint":"Up or Down","hint_error":false,{PLACES}}}"#
-        );
-        let content = parse_sections(&json).expect("parsed");
+        let json = r#"{"mode":"grabbed","title":"Customize Home","pills":["Add row","Options","Done"],"rows":[{"name":"Continue","tag":"Server","count":"12 titles","hidden":false,"thumbs":["a","b"],"label":"Continue"},{"name":"Mine","tag":"Yours","count":"","hidden":true,"thumbs":[],"label":"Mine"}],"visible":1,"heading":"HIDDEN (1)","message":null,"hint":"Up or Down","hint_error":false}"#;
+        let content = parse_sections(json).expect("parsed");
         assert_eq!(content.mode, SectionsMode::Grabbed);
         assert_eq!(content.rows.len(), 2);
         assert!(content.rows[1].hidden);
         assert_eq!(content.rows[0].thumbs.len(), 2);
         assert_eq!(content.visible, 1);
-        assert_eq!(content.places.card, (16.0, 42.0, 14.0));
     }
 
     #[test]
-    fn needs_three_pills_and_places() {
-        let two = format!(r#"{{"mode":"rest","pills":["Add row","Done"],"rows":[],{PLACES}}}"#);
-        assert!(parse_sections(&two).is_none());
-        assert!(parse_sections(r#"{"mode":"rest","pills":["a","b","c"],"rows":[]}"#).is_none());
+    fn needs_three_pills() {
+        assert!(parse_sections(r#"{"mode":"rest","pills":["a","b","c"],"rows":[]}"#).is_some());
+        assert!(parse_sections(r#"{"mode":"rest","pills":["a","b"],"rows":[]}"#).is_none());
         assert!(parse_sections(r#"{"mode":"what"}"#).is_none());
     }
 }

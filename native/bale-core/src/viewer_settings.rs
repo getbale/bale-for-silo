@@ -73,6 +73,11 @@ impl ViewerSettings {
         self.lock().known.clone()
     }
 
+    /// [`KnownSettings::viewer`].
+    pub fn viewer(&self) -> u64 {
+        self.lock().known.viewer
+    }
+
     /// The settings and their version, when that is another one than `version`. Version 0 is before the first.
     pub fn changed_since(&self, version: u64) -> Option<(u64, KnownSettings)> {
         // The player asks every tick, so an unchanged version costs no lock.

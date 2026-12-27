@@ -87,6 +87,11 @@ fn a_rejected_login_ends_the_read() {
     }
 }
 
+fn sent(server: &TestServer, overrides: Value) -> Result<(), ApiError> {
+    let set: SaveArguments = arguments(json!({ "overrides": overrides }));
+    save(api(server, &Stop::default()), &set.overrides)
+}
+
 fn entry(id: &str, config: Value) -> Value {
     json!({ "id": id, "section_id": "", "position": null, "hidden": false, "removed": false, "section_type": "",
         "title": "", "featured": null, "item_limit": null, "is_user_added": true, "user_section_type": "mood",
@@ -100,10 +105,8 @@ fn a_save_sends_only_what_is_there() {
     admin["section_id"] = json!("s1");
     admin["position"] = json!(0);
     let overrides = json!([entry("o1", json!(r#"{"b":1.50,"a":1e2}"#)), admin]);
-    let set = arguments(json!({ "overrides": overrides }));
-    let none = arguments(json!({ "overrides": [] }));
-    save(api(&server, &Stop::default()), &set).unwrap();
-    save(api(&server, &Stop::default()), &none).unwrap();
+    sent(&server, overrides).unwrap();
+    sent(&server, json!([])).unwrap();
     let (_, asked) = asked(&server, reset);
     assert_eq!(
         asked,
@@ -123,8 +126,7 @@ fn a_save_sends_only_what_is_there() {
 #[test]
 fn a_config_that_is_no_json_is_not_sent() {
     let server = TestServer::start(|_| Reply::status(204));
-    let set = arguments(json!({ "overrides": [entry("o1", json!("{"))] }));
-    let (saved, asked) = asked(&server, |api| save(api, &set));
+    let saved = sent(&server, json!([entry("o1", json!("{"))]));
     assert!(matches!(saved, Err(ApiError::Unreadable)));
-    assert!(asked.is_empty());
+    assert!(server.requests().is_empty());
 }

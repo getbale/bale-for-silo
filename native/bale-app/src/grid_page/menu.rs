@@ -123,7 +123,7 @@ impl Menu {
             rows: self.rows.iter().map(|(_, row)| row.clone()).collect(),
             focus: self.focus,
             drill_in: self.facet().is_some(),
-            anchor: None,
+            ..host::Menu::default()
         }
     }
 

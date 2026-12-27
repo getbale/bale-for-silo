@@ -1,14 +1,15 @@
 //! Customize Home's rules (`src/Bale.Core/Settings/HomeSections/`): the edits on the profile's row list, the override
 //! set that saves it, and the recipe configs' canonical JSON. C# keeps the records, the editor's state and the new ids.
 
-pub mod config;
 pub mod editor;
 pub mod overrides;
 
 use serde::{Deserialize, Serialize};
 
-use crate::dotnet::{char_to_upper_invariant, lower};
-use config::InvalidConfig;
+use crate::home_layout::config::{self, InvalidConfig};
+use crate::home_layout::{display_title, is_collection_type};
+
+pub use crate::home_layout::next_append_position;
 
 const USER_COLLECTION_ID: &str = "user_collection_id";
 const LIBRARY_COLLECTION_ID: &str = "library_collection_id";
@@ -84,63 +85,4 @@ pub fn row_facts(rows: &[FactsArgs]) -> Vec<RowFacts> {
             }
         })
         .collect()
-}
-
-/// One past the highest position on the page (web `nextAppendPosition`); admin positions can be sparse.
-pub fn next_append_position(positions: impl Iterator<Item = i64>) -> i64 {
-    positions.max().unwrap_or(-1).wrapping_add(1)
-}
-
-/// APIv2ProfileSectionSetting.displayTitle: the title, else the default title, else the type in words.
-fn display_title(title: &str, default_title: &str, section_type: &str) -> String {
-    [title, default_title]
-        .into_iter()
-        .map(str::trim)
-        .find(|title| !title.is_empty())
-        .map_or_else(|| in_words(section_type), str::to_owned)
-}
-
-/// "because_you_watched" as "Because You Watched".
-pub fn in_words(name: &str) -> String {
-    let words: Vec<String> = name
-        .split('_')
-        .filter_map(|word| {
-            let mut rest = word.chars();
-            let first = rest.next()?;
-            let first = char_to_upper_invariant(first);
-            Some(format!("{first}{}", lower(rest.as_str())))
-        })
-        .collect();
-    words.join(" ")
-}
-
-fn is_collection_type(section_type: &str) -> bool {
-    matches!(
-        lower(section_type).as_str(),
-        "collection" | "user_collection" | "library_collection"
-    )
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn titles_fall_back_to_the_default_and_then_the_type() {
-        assert_eq!(display_title(" A ", "B", "c"), "A");
-        assert_eq!(display_title("\u{a0}", " B", "c"), "B");
-        assert_eq!(
-            display_title("", "", "__because_YOU__watched_"),
-            "Because You Watched"
-        );
-        assert_eq!(display_title("", "", "\u{10428}X_ıa_ᾳ"), "\u{10428}x ıa ᾼ");
-        assert_eq!(display_title("", "", "_"), "");
-    }
-
-    #[test]
-    fn append_position_wraps_like_unchecked_csharp() {
-        assert_eq!(next_append_position([].into_iter()), 0);
-        assert_eq!(next_append_position([0, 20, 10].into_iter()), 21);
-        assert_eq!(next_append_position([i64::MAX].into_iter()), i64::MIN);
-    }
 }

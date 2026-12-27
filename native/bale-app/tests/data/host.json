@@ -19,12 +19,14 @@
     { "page": "landing", "feed": "for_you" },
     { "page": "requests", "viewer": 3, "sample": false },
     { "page": "request_title", "viewer": 3, "type": "movie", "tmdb_id": 7 },
-    { "page": "settings" }
+    { "page": "settings" },
+    { "page": "home_sections" }
   ],
   "told": [
     { "event": "flags", "content_id": "title", "in_watchlist": true, "favorite": false, "played": true, "clear_progress": false },
     { "event": "restore", "content_id": "title" },
     { "event": "menu_back" },
+    { "event": "menu_left" },
     { "event": "query", "text": "a film " },
     { "event": "field" },
     { "event": "reenter", "fallback": true },

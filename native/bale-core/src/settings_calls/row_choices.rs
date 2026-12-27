@@ -12,48 +12,71 @@ use crate::api::{Api, ApiError};
 use crate::catalog::rows::is_visible_type;
 use crate::dotnet::lower;
 use crate::grid_calls::library_shelves;
-use crate::home_sections::in_words;
+use crate::home_layout::in_words;
+use crate::name_order::{Case, compare_names};
 use crate::page_calls::{at_once, unless_ended};
 
-/// `AddRowCatalog`, but for what depends on the viewer's language: C# sorts by name and words the counts.
-#[derive(Debug, Serialize)]
+/// `AddRowCatalog`, but for what depends on the viewer's language ([`RowChoices::sorted`] for the names).
+#[derive(Debug, Default, Serialize)]
 pub struct RowChoices {
     /// Under the official headings, in their order.
-    recipes: Vec<RecipeChoice>,
+    pub recipes: Vec<RecipeChoice>,
     /// Under headings of the server's own, which come after them by name.
-    other_recipes: Vec<RecipeChoice>,
-    own: Vec<OwnCollection>,
+    pub other_recipes: Vec<RecipeChoice>,
+    pub own: Vec<OwnCollection>,
     /// Not in the order they are shown in: that is by title.
-    server: Vec<CollectionChoice>,
+    pub server: Vec<CollectionChoice>,
+}
+
+impl RowChoices {
+    /// What every server has, for when nothing of this one can be read.
+    pub fn curated() -> Self {
+        Self {
+            recipes: curated_recipes(),
+            ..Self::default()
+        }
+    }
+
+    /// In the order they are shown in, with all recipes in the first list.
+    pub fn sorted(mut self) -> Self {
+        self.other_recipes.sort_by(|a, b| {
+            // Two headings are never mixed, however alike the language finds them.
+            compare_names(&a.group, &b.group, Case::Counts).then_with(|| a.group.cmp(&b.group))
+        });
+        self.recipes.append(&mut self.other_recipes);
+        self.server
+            .sort_by(|a, b| compare_names(&a.title, &b.title, Case::Ignored));
+        self
+    }
 }
 
 /// `RecipeChoice`: one preset of a recipe, under its heading.
 #[derive(Debug, Serialize)]
 pub struct RecipeChoice {
-    group: String,
-    section_type: String,
-    key: String,
-    title: String,
-    description: String,
+    pub group: String,
+    pub section_type: String,
+    pub key: String,
+    pub title: String,
+    pub description: String,
     /// Canonical JSON; None for an empty one.
-    config: Option<String>,
+    pub config: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
-struct OwnCollection {
-    id: String,
-    name: String,
+pub struct OwnCollection {
+    pub id: String,
+    pub name: String,
     /// 0 also when the server doesn't say.
-    item_count: i64,
+    pub item_count: i64,
 }
 
 /// `CollectionChoice`, with the library's name as its detail.
 #[derive(Debug, Serialize)]
-struct CollectionChoice {
-    collection_id: String,
-    title: String,
-    is_user_collection: bool,
-    detail: String,
+pub struct CollectionChoice {
+    pub collection_id: String,
+    pub title: String,
+    pub is_user_collection: bool,
+    pub detail: String,
 }
 
 const KEEP_WATCHING: &str = "Keep Watching";

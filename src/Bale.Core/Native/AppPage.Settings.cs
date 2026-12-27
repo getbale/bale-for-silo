@@ -8,6 +8,9 @@ public sealed partial class AppPage
 {
     internal static byte[] SettingsStart() => Json(json => json.WriteString("page", "settings"));
 
+    /// <summary>What Customize Home starts with.</summary>
+    internal static byte[] HomeSectionsStart() => Json(json => json.WriteString("page", "home_sections"));
+
     /// <summary>A setting that this Xbox keeps was changed, or couldn't be.</summary>
     /// <param name="value">What this Xbox has now, kept or not.</param>
     public void TellSettingKept(string setting, bool isKept, string? value) =>

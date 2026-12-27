@@ -2,6 +2,7 @@
 
 use crate::artwork_settings::KnownContract;
 use crate::calendar_calls::ArtMemory;
+use crate::home_layout::HomePreviews;
 use crate::landing_calls::KnownItemLimit;
 use crate::request_calls::RequestsMemory;
 use crate::title_calls::TitleMemory;
@@ -15,4 +16,5 @@ pub struct Memory {
     pub requests: RequestsMemory,
     pub titles: TitleMemory,
     pub settings: ViewerSettings,
+    pub home_previews: HomePreviews,
 }

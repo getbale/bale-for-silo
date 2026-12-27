@@ -3,8 +3,9 @@
 use serde_json::{Value, json};
 
 use super::*;
+use crate::api::Stop;
 use crate::grid_calls::tests::together;
-use crate::landing_calls::tests::ok;
+use crate::landing_calls::tests::{api, ok};
 use crate::settings_calls::tests::asked;
 use crate::test_http::{Reply, Request, TestServer};
 
@@ -130,4 +131,90 @@ fn without_a_recipe_to_offer_the_curated_ones_are() {
         assert_eq!(choices["recipes"], curated, "{answer}");
         assert_eq!(choices["other_recipes"], json!([]));
     }
+}
+
+fn told(choices: &RowChoices) -> Vec<(&str, &str)> {
+    let recipes = choices.recipes.iter();
+    recipes
+        .map(|choice| (choice.group.as_str(), choice.key.as_str()))
+        .collect()
+}
+
+/// RecipeChoicesFollowTheOfficialPickerFilterAndGroupOrder.
+#[test]
+fn recipes_come_under_the_official_headings_and_then_the_servers_by_name() {
+    let recipe = |kind: &str, admin_only: bool| {
+        json!({ "type": kind, "admin_only": admin_only,
+            "presets": [{ "key": kind, "display_name": kind }] })
+    };
+    let server = TestServer::start(move |request| match request.path() {
+        RECIPES => ok(json!({ "categories": [
+            { "category": "zany_extras", "recipes": [recipe("random", false)] },
+            { "category": "odd_ones", "recipes": [recipe("odd", false)] },
+            { "category": "popular", "recipes": [recipe("most_watched", false)] },
+            { "category": "keep_watching", "recipes": [recipe("continue_watching", false), recipe("next_up", false),
+                recipe("collection", false), recipe("favorites", true)] },
+            { "category": "zany_extras", "recipes": [recipe("wild", false), recipe("most_watched", false)] }] })),
+        _ => ok(json!({})),
+    });
+    let read = choices(api(&server, &Stop::default())).unwrap().sorted();
+    assert_eq!(
+        told(&read),
+        [
+            ("Keep Watching", "continue_watching"),
+            ("Popular", "most_watched"),
+            ("Odd Ones", "odd"),
+            ("Zany Extras", "random"),
+            ("Zany Extras", "wild"),
+        ]
+    );
+    assert!(read.other_recipes.is_empty());
+}
+
+/// ThePickerListsEachCollectionOfTheShownLibrariesOnce.
+#[test]
+fn each_collection_of_the_shown_libraries_is_listed_once_by_title() {
+    let server = TestServer::start(|request| match request.path() {
+        OWN => ok(json!({ "items": [{ "id": "u1", "name": "Mine", "item_count": 2 }] })),
+        LIBRARIES => ok(json!({ "items": [
+            { "id": "1", "name": "Films", "type": "movies" }, { "id": "2", "name": "Shows", "type": "series" },
+            { "id": "3", "name": "Books", "type": "ebooks" }, { "id": "4", "name": "Broken", "type": "movies" }] })),
+        FILMS => ok(json!({ "groups": [
+            { "name": "Sagas", "collections": [{ "id": "c1", "title": "Zebra" }, { "id": "", "title": "No id" }] },
+            { "name": "Personal", "kind": "user_collections", "collections": [
+                { "id": "u1", "title": "Mine" }, { "id": "u2", "title": "Shared" }] }] })),
+        SHOWS => ok(json!({ "collections": [
+            { "id": "c1", "title": "Zebra" }, { "id": "c2", "title": "alpha" }] })),
+        _ => Reply::status(500),
+    });
+    let read = choices(api(&server, &Stop::default())).unwrap().sorted();
+    let own: Vec<_> = read
+        .own
+        .iter()
+        .map(|own| (own.id.as_str(), own.name.as_str(), own.item_count))
+        .collect();
+    assert_eq!(own, [("u1", "Mine", 2)]);
+    let listed: Vec<_> = read
+        .server
+        .iter()
+        .map(|c| {
+            (
+                c.collection_id.as_str(),
+                c.title.as_str(),
+                c.is_user_collection,
+                c.detail.as_str(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        listed,
+        [
+            ("c2", "alpha", false, "Shows"),
+            ("u2", "Shared", true, "Films"),
+            ("c1", "Zebra", false, "Films"),
+        ]
+    );
+    assert_eq!(told(&read), told(&RowChoices::curated()));
+    let asked = server.requests();
+    assert!(asked.iter().all(|r| !r.target.contains("library/3")));
 }

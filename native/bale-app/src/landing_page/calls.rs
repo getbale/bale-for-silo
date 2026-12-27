@@ -80,12 +80,7 @@ impl page::Call for Call {
     fn make(&self, api: Api, memory: &Memory) -> Result<Answer, ApiError> {
         match self {
             Self::Home { home, .. } => {
-                let Memory {
-                    settings_contract,
-                    item_limit,
-                    ..
-                } = memory;
-                landing_calls::home(api, settings_contract, item_limit, home).map(Answer::Rows)
+                landing_calls::home_for_a_page(api, memory, home).map(Answer::Rows)
             }
             Self::Library(library) => {
                 landing_calls::library(api, &memory.item_limit, library).map(Answer::Rows)

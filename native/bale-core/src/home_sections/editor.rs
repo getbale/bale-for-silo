@@ -4,9 +4,9 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::config::{self, InvalidConfig};
-use super::{display_title, is_collection_type, next_append_position};
 use crate::dotnet::eq_ignore_case;
+use crate::home_layout::config::{self, InvalidConfig};
+use crate::home_layout::{display_title, is_collection_type, next_append_position};
 
 /// What a move or show/hide needs to know of a row.
 #[derive(Deserialize)]
