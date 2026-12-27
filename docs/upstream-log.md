@@ -16,9 +16,9 @@ part Bale hasn't built yet; check when building it), **deviation** (Bale differs
 
 | Repo | Commit | Reviewed |
 |---|---|---|
-| silo-android | `ba1894e00ef6` | 2026-12-25 |
-| silo-apple | `11d575d9d4ae` | 2026-12-26 |
-| silo-server | `189807ced97a` | 2026-12-26 |
+| silo-android | `8041c26c4137` | 2026-12-27 |
+| silo-apple | `aa47fe50908d` | 2026-12-27 |
+| silo-server | `f515befee314` | 2026-12-27 |
 | silo-roku | `8e1370f4c94f` | 2026-12-25 |
 
 The first review (2026-11-10) started from the commit each local clone was made at.
@@ -396,6 +396,12 @@ Deferred for now: playback comes first (2026-11-10). Grouped by area, newest rev
   `b9e211592`, `3f38275f9`, review 2026-12-25). Removing an allowed title or pressing Retry moves focus to the next
   row and keeps the pages already shown (Apple `ab153413`, review 2026-12-26).
 
+- **Dolby Vision Profile 10 base layer (2026-12-27; Android `649fe4ae3`, server `9eb4c5d0a`):** Android TV now claims
+  `client_dv10_base_layer_fallback_v1` when it has a 10-bit hardware AV1 decoder and an output for the base range, and
+  checks that the plan's track and decoder match (a Profile 10 base-layer plan with contradicting AV1 metadata is
+  refused). That meets the held line's first condition. Bale claims only the Profile 8 one (`PlaybackStartBuilder.cs`);
+  first check Bale's AV1 route plays such a file's HDR10 base layer on the console.
+
 - **Star rating (2026-12-25; Android `ea19b7441`, Apple `c4cbdeb4`):** both TV apps now rate movies and series on the
   title page (half stars on the 1–10 scale, `PUT`/`DELETE /api/v2/ratings/{item_id}`). Bale has no rating action; the
   held line's condition (Android TV has it) is met. Spec first.
@@ -436,6 +442,60 @@ Deferred for now: playback comes first (2026-11-10). Grouped by area, newest rev
 - ~~**Up Next labels (Android `f91885807`):**~~ Done 2026-12-21: the button reads "Play Next Up".
 
 ## Reviews
+
+### 2026-12-27
+
+One act item, from Android TV: it now claims the Dolby Vision Profile 10 base-layer fallback, the condition the held
+line waited for. The rest is Live TV work on tvOS and the server (held), Silo Wrapped on the web, a wider playback
+speed list and Shuffle on a collection row's page on Android TV (both wait on Bale building them), and a check of HDR
+PGS subtitles whose white is encoded as gray.
+
+#### silo-android (`ba1894e00ef6..8041c26c4137`, 19 commits, 1 act, 4 later, 4 consider, 10 none)
+
+- `649fe4ae3` act: Android TV claims `client_dv10_base_layer_fallback_v1` with a 10-bit hardware AV1 decoder and an
+  output for the base range, opens that decoder for the plans the server returns, and refuses a Profile 10 plan whose
+  AV1 metadata contradicts it. Bale claims only the Profile 8 one (`PlaybackStartBuilder.cs`). See Open items.
+- `4286d6231` later (held): the TV player offers 0.5x to 3x (was 0.75x to 2x), as phone and web, and shows a saved speed
+  between two steps as the checked one. Bale has no playback speed.
+- `eaa85ebca` later (held): a collection row's full page offers Shuffle (Apple `eacb13fa` since 2026-12-26), dropped
+  when the row is gone. Extends the held Shuffle line.
+- `3dd1edd61` later (check): some HDR discs encode white PGS letters as mid-gray; Android TV raises neutral captions
+  with an opaque midtone peak to white (gain at most 2x, colour and dark art untouched). Check how such a disc's PGS
+  looks on Bale's HDR output (`PlayerPage.PgsSubtitles.cs`).
+- `c86657877` later (held): direct TrueHD passthrough primed at start and rapid skips combined before HDMI reopens.
+  Extends the held Direct HD Audio Passthrough line.
+- `af5ae4681` consider: Delete profile asks as Apple TV does: the question, what is lost, then Cancel and a red Delete
+  profile side by side on glass, focus on Cancel.
+- `8041c26c4` consider: phone and TV Search on glass, request results grouped (Bale's Search has no request results).
+- `53438d3df` consider: card badge letters spaced evenly.
+- `0aab33d26` consider: Calendar keeps episode details directly under short titles (Apple `aa47fe50` the same).
+- None for Bale: the For You row header no longer a See all link (`71d737f5e`; Bale's headers take no focus), request
+  results matched to the Search filter (`86c0b9b7a`; Bale shows none), phone remote and detail fixes (3), badge, backdrop
+  and Home drawing performance (5), baseline profile for sideloads.
+
+#### silo-apple (`11d575d9d4ae..aa47fe50908d`, 12 commits, 0 act, 4 later, 1 consider, 7 none)
+
+- `c52cfe4f`, `a346f571`, `0cdb4cea`, `92078d3a` later (held): Live TV on Apple TV: no program pictures in guide cells,
+  the next virtual channel program prepared ahead, display matching per channel run (rate and range in one request,
+  kept at the starting mode between channels; a setting controls it), channel switches that release their stream
+  before retuning, and the Live tab shown or hidden as soon as channel access changes. Extends the held Live TV line.
+- `aa47fe50` consider: Calendar keeps details under short titles and aligns poster tops.
+- None for Bale: AirPlay (3), the iPhone rating line and Remote sheet Up Next panel (2), backdrop request sizes (the
+  Apple TV 4K hero asks for the same size as before) and tests.
+
+#### silo-server (`189807ced97a..f515befee314`, 19 commits, 0 act, 4 later, 15 none)
+
+- `f515befee` later (contract): Silo Wrapped on web: `GET /api/v2/history/wrapped`, its capabilities and invitation
+  routes, an admin invitation route and the `Wrapped*` schemas. No TV app shows it. Regenerate and check.
+- `c682ea51c`, `92cd5fdaf` later (held, contract): a scheduled channel plays a version the device can play (a version of
+  the same edition within 5 s of the file's length, `start_position` shifted so both end together; descriptions of
+  `origin` and the tune answer), and Live is hidden from profiles with no channels. Extends the held Live TV line.
+- `0c269ec78` later (held): Catch Me Up answers `empty` with reason `no_subtitles` instead of failing (outside the
+  generated list). Extends the held Watch Companion line.
+- None for Bale: web and admin Live TV pages (2), memory and performance work (scanner, intro markers, recommendations,
+  naming, Dolby Vision conversion; 8), keyframes kept in planned MPEG-TS copies with malformed SEI (server-side), title
+  search with three-letter words, Hebrew and Arabic subtitle full stops on web, dialogue reading after FFmpeg copies,
+  and translations.
 
 ### 2026-12-26
 
