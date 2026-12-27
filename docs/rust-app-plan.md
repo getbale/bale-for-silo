@@ -134,10 +134,17 @@ collects its memory less often now that less runs in it (9 times in the whole te
 that. They go with XAML.
 
 At step 3 the server took longer to answer Home. It was the same with fresh connections as with open ones, and the server's plain
-health answer varied from 0.23 to 0.61 s in the same minutes, so it is the server's morning rather than Bale; the next readings are
-taken at another hour to be sure. What Bale could do itself: ask for Home at the moment a profile is chosen, not after the shell's
-page is built (0.26 s later) and the shell's own requests are on their way. That belongs to steps 5 and 6, where the start and the
-shell move.
+health answer varied from 0.23 to 0.61 s in the same minutes. To be sure, step 2's code was packaged again and measured in turn with
+part 7a's within five minutes, three starts each: 0.58, 0.75 and 0.71 s for step 2's, 0.61, 0.65 and 0.66 s for 7a's, and the same
+0.10 and 0.29 s for the page's pictures. So it is the server's hour and not Bale. Readings of the server's answer are therefore only
+compared with ones taken in the same minutes.
+
+What Bale could do itself, in steps 5 and 6, where the start and the shell move:
+- Ask for Home at the moment a profile is chosen, not after the shell's page is built (0.26 s later) and the shell's own requests are
+  on their way.
+- Ask for the server's fixed facts (`home/capabilities`, `settings/contract/capabilities`) while "Who's watching" is on screen. Home
+  waits for the first and the artwork settings for the second before their real question goes out: one trip to the server each, at
+  every start.
 
 Part 7a (0.2.9032.408) reads the same: Home at 167 MiB, 0.65 s for the server's answer and 0.09 and 0.29 s for the page's first and last
 picture, half the keys under 1.02 ms and at most 6.56, no missed frame and no stall in the four films. The tour ran after an hour of
