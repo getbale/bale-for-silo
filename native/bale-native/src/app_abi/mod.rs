@@ -11,7 +11,7 @@
 //!   asked for it (`Request::OverShell`); a null container takes the place back.
 //! - `bale_app_menu_card(app, &text, &length)`: the facts of the card with focus (`PageCard`, or `MenuEpisode`), for its
 //!   menu; S_FALSE when it has none.
-//! - `bale_app_title(app, id, length)`: the title that the page's last request was about (`Request::Play`), as a page
+//! - `bale_app_title(app, id, length)`: the title that the page's last request was about (`Request::OpenPlayer`), as a page
 //!   handle of bale-core; null when it has no such title.
 //! - `bale_app_free(app)`: from any thread.
 

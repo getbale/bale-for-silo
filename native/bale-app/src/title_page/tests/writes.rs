@@ -75,7 +75,7 @@ fn a_choice_that_could_not_be_saved_stays_and_says_so() {
     visit.select();
     let details = &visit.screen.content.hero.details;
     assert!(details.contains("Subtitles off"), "{details}");
-    let Some(Request::Play(play)) = visit.asked.last() else {
+    let Some(Request::OpenPlayer(play)) = visit.asked.last() else {
         panic!("{:?}", visit.asked);
     };
     assert_eq!(play.tracks.subtitle_index, Some(-1));
@@ -114,7 +114,7 @@ fn what_was_watched_is_read_again_and_a_start_has_it() {
     let play = play_label(&visit);
     visit.go_to(Action::Left, &play);
     visit.select();
-    let Some(Request::Play(play)) = visit.asked.last() else {
+    let Some(Request::OpenPlayer(play)) = visit.asked.last() else {
         panic!("{:?}", visit.asked);
     };
     let title = page::Page::handed_title(&visit.page, &play.content_id).unwrap();

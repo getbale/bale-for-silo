@@ -367,7 +367,7 @@ fn work<P: Screen>(app: u64, visit: Option<u64>, call: P::Call) {
         return;
     };
     let name = call.name();
-    let write = call.begin(&session.memory);
+    let write = call.begin_write(&session.memory.titles);
     let run = move || {
         let run = || {
             if let Some(write) = &write {

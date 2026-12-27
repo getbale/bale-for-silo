@@ -122,7 +122,7 @@ fn a_page_opened_from_a_library_reads_everything_in_it() {
             || request.contains("/catalog/series/");
         assert_eq!(is_of_library, is_catalog, "{request}");
     }
-    let Some(Request::Play(play)) = visit.asked.last() else {
+    let Some(Request::OpenPlayer(play)) = visit.asked.last() else {
         panic!("{:?}", visit.asked);
     };
     assert_eq!(play.library.as_deref(), Some("7"));

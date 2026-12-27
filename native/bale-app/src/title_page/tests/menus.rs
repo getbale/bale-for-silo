@@ -85,7 +85,7 @@ fn a_pick_applies_at_once_and_the_player_gets_it() {
     assert_eq!(reads(&visit, "audio-prefs/film"), 1);
     visit.go_to(Action::Left, "Resume");
     visit.select();
-    let Some(Request::Play(play)) = visit.asked.last() else {
+    let Some(Request::OpenPlayer(play)) = visit.asked.last() else {
         panic!("{:?}", visit.asked);
     };
     assert_eq!(play.tracks.audio_index, Some(1));
@@ -111,7 +111,7 @@ fn a_version_is_picked_for_this_play_alone() {
         tracks,
         ..play("film")
     };
-    assert_eq!(visit.asked.last(), Some(&Request::Play(expected)));
+    assert_eq!(visit.asked.last(), Some(&Request::OpenPlayer(expected)));
     assert_eq!(visit.requests().len(), requests);
 }
 

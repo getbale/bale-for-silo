@@ -218,7 +218,7 @@ impl<P: Page, S: Screen<Draw = P::Draw, Told = P::Drawn>, L: Library> Visit<P, S
                 page::Step::Call(call) => match self.at_hand(&call) {
                     Some(answer) => known.push((call, Ok(answer))),
                     None => {
-                        let write = call.begin(&self.memory);
+                        let write = call.begin_write(&self.memory.titles);
                         self.writes.extend(write.map(|write| (call.name(), write)));
                         self.waiting.push(call);
                         asked += 1;

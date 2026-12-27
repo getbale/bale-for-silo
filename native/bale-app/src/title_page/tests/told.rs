@@ -76,7 +76,7 @@ fn the_description_says_when_everything_the_debug_server_waits_for_is_here() {
     answer_all(&mut visit);
     assert_eq!(
         visit.page.describe(),
-        "Detail: state=loaded content=show episode=1-1 library=none play=1-1 file=auto cast=false picks=0"
+        "Detail: state=loaded content=show episode=1-1 library=none play=1-1 file=auto cast=false picks=0 opening=false"
     );
 }
 
@@ -92,7 +92,7 @@ fn a_file_is_picked_with_the_title_it_was_found_in() {
     assert!(visit.page.describe().contains(" file=g "));
     assert_eq!(visit.screen.content.hero.details, "Subtitles off · HD");
     visit.told(Told::Play { start: Some(12.5) });
-    let Some(Request::Play(started)) = visit.asked.last() else {
+    let Some(Request::OpenPlayer(started)) = visit.asked.last() else {
         panic!("{:?}", visit.asked);
     };
     let file = started.tracks.file_id.as_deref();
@@ -106,7 +106,8 @@ fn a_file_is_picked_with_the_title_it_was_found_in() {
 fn a_play_of_the_debug_server_without_a_start_resumes() {
     let mut visit = film();
     visit.told(Told::Play { start: None });
-    assert_eq!(visit.asked.last(), Some(&Request::Play(play("film"))));
+    assert!(visit.page.describe().ends_with(" opening=true"));
+    assert_eq!(visit.asked.last(), Some(&Request::OpenPlayer(play("film"))));
 }
 
 /// A pick of the viewer's while the debug server looks a file up makes that a matter of the past.
@@ -120,7 +121,7 @@ fn picks_of_tracks_are_counted() {
         visit.choose(row);
         let described = visit.page.describe();
         assert!(
-            described.ends_with(&format!("picks={picks}")),
+            described.contains(&format!(" picks={picks} ")),
             "{described}"
         );
     }

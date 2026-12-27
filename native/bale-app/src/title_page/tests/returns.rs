@@ -182,7 +182,7 @@ fn what_a_return_reads_waits_for_the_writes_on_their_way() {
     answer(&mut visit, settle);
     assert!(waits(&visit).contains(&"a title's state"));
     answer(&mut visit, "a title to play");
-    let Some(Request::Play(play)) = visit.asked.last() else {
+    let Some(Request::OpenPlayer(play)) = visit.asked.last() else {
         panic!("{:?}", visit.asked);
     };
     let title = page::Page::handed_title(&visit.page, &play.content_id).unwrap();

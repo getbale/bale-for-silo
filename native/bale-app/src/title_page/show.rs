@@ -143,7 +143,7 @@ impl TitlePage {
         let play = self.title.play_target();
         let none = "none";
         format!(
-            "Detail: state={state} content={} episode={} library={} play={} file={} cast={} picks={}",
+            "Detail: state={state} content={} episode={} library={} play={} file={} cast={} picks={} opening={}",
             self.shown_id(),
             (ids.and_then(|ids| ids.play))
                 .or(self.start.episode.as_deref())
@@ -153,6 +153,7 @@ impl TitlePage {
             progress.file.as_deref().unwrap_or("auto"),
             progress.has_cast,
             self.debug.track_picks,
+            self.is_opening,
         )
     }
 }

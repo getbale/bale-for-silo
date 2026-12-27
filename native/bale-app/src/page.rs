@@ -11,7 +11,7 @@ use bale_core::catalog::address::Address;
 use bale_core::catalog::card::Card;
 use bale_core::catalog::title::Title;
 use bale_core::session_memory::Memory;
-use bale_core::title_calls::{TitleArguments, Write};
+use bale_core::title_calls::{TitleArguments, TitleMemory, Write};
 
 use serde::Serialize;
 
@@ -52,7 +52,7 @@ pub trait Page: 'static {
         None
     }
 
-    /// The title that the page has just asked the host to do something with ([`Request::Play`], [`Request::WarmDecoder`]).
+    /// The title that the page has just asked the host to do something with ([`Request::OpenPlayer`], [`Request::WarmDecoder`]).
     fn handed_title(&self, _id: &str) -> Option<&Arc<Title>> {
         None
     }
@@ -89,9 +89,9 @@ pub trait Call: Send + 'static {
         None
     }
 
-    /// A write of the viewer's begins, in the moment the page asks for it: the reads after it wait for it
-    /// (`TitleMemory::settle`). None: it writes nothing that they wait for.
-    fn begin(&self, _memory: &Memory) -> Option<Write> {
+    /// A write that what is known of the titles depends on begins, before anything is sent: a title that is asked for
+    /// after the press waits for it. It is over when the value is dropped.
+    fn begin_write(&self, _titles: &TitleMemory) -> Option<Write> {
         None
     }
 

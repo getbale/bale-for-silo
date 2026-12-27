@@ -200,7 +200,7 @@ impl TitlePage {
     fn open_player(&mut self, title: Arc<Title>, play: impl FnOnce(String) -> Play) {
         let play = play(title.content_id.clone());
         self.playing = Some(title);
-        self.ask(Request::Play(play));
+        self.ask(Request::OpenPlayer(play));
     }
 
     pub(super) fn on_play_failed(&mut self) {

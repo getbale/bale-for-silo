@@ -157,7 +157,7 @@ pub enum Told {
     Link {
         opened: bool,
     },
-    /// The player didn't open ([`Request::Play`]).
+    /// The player didn't open ([`Request::OpenPlayer`]).
     PlayFailed,
     /// The card menu marked this title watched or unwatched, and the server took it.
     CardWatched {
@@ -207,7 +207,7 @@ pub enum Request {
     /// The viewer asked for the player: what it needs from the server can start while the page still reads the title.
     PreparePlayer,
     /// Open the player.
-    Play(Play),
+    OpenPlayer(Play),
     /// The player will probably need the decoder for this file: warm it up. The host takes the title from the page
     /// ([`Page::handed_title`](crate::page::Page::handed_title)).
     WarmDecoder {

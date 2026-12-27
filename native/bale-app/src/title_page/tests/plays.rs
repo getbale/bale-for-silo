@@ -10,14 +10,14 @@ fn plays(visit: &mut Visit) -> Vec<Request> {
     asked.retain(|request| {
         matches!(
             request,
-            Request::PreparePlayer | Request::Play(_) | Request::Toast { .. }
+            Request::PreparePlayer | Request::OpenPlayer(_) | Request::Toast { .. }
         )
     });
     asked
 }
 
 fn started(play: Play) -> [Request; 2] {
-    [Request::PreparePlayer, Request::Play(play)]
+    [Request::PreparePlayer, Request::OpenPlayer(play)]
 }
 
 #[test]
@@ -85,7 +85,7 @@ fn an_episodes_card_plays_it_once_its_title_is_here() {
     assert_eq!(plays(&mut visit), [Request::PreparePlayer]);
     assert_eq!(waits(&visit), ["a title to play"]);
     visit.answer();
-    assert_eq!(plays(&mut visit), [Request::Play(play("2-2"))]);
+    assert_eq!(plays(&mut visit), [Request::OpenPlayer(play("2-2"))]);
 }
 
 /// The last episode of a file with several, which its own title doesn't say.
@@ -149,7 +149,7 @@ fn a_start_that_failed_says_so_on_the_details_line_until_the_next_one() {
     answer(&mut visit, "a title to play");
     assert_eq!(
         plays(&mut visit),
-        [Request::PreparePlayer, Request::Play(play("1-2"))]
+        [Request::PreparePlayer, Request::OpenPlayer(play("1-2"))]
     );
 }
 
@@ -220,7 +220,7 @@ fn an_extra_of_the_server_plays_from_its_start_on_its_own_file() {
     visit.select();
     assert_eq!(plays(&mut visit), [Request::PreparePlayer]);
     answer(&mut visit, "a trailer");
-    assert_eq!(plays(&mut visit), [Request::Play(extra())]);
+    assert_eq!(plays(&mut visit), [Request::OpenPlayer(extra())]);
 }
 
 #[test]

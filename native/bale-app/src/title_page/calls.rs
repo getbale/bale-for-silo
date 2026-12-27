@@ -6,7 +6,7 @@ use bale_core::api::{Api, ApiError};
 use bale_core::catalog::title::Title;
 use bale_core::grid_calls;
 use bale_core::session_memory::Memory;
-use bale_core::title_calls::{self, TitleArguments};
+use bale_core::title_calls::{self, TitleArguments, TitleMemory};
 use bale_core::title_choice::{AutoSettings, TrackWrite};
 use bale_core::title_page::{self, Read, Write};
 
@@ -133,10 +133,10 @@ impl page::Call for Call {
         answer.map(Answer::Part)
     }
 
-    fn begin(&self, memory: &Memory) -> Option<title_calls::Write> {
+    fn begin_write(&self, titles: &TitleMemory) -> Option<title_calls::Write> {
         match self {
-            Self::Write { .. } => Some(memory.titles.begin_flag()),
-            Self::Save { .. } => Some(memory.titles.begin_track()),
+            Self::Write { .. } => Some(titles.begin_flag()),
+            Self::Save { .. } => Some(titles.begin_track()),
             _ => None,
         }
     }
