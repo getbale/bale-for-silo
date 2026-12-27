@@ -56,6 +56,10 @@ fn with_api<T>(replies: Vec<(u16, Value)>, run: impl FnOnce(Api) -> T) -> (T, Ve
     let replies = Mutex::new(replies.into_iter());
     let server = TestServer::start(move |_| {
         let (status, body) = replies.lock().unwrap().next().unwrap();
+        // It has no body: one would be taken for the start of the next answer.
+        if status == 204 {
+            return Reply::status(status);
+        }
         Reply::Full {
             status,
             headers: vec![("content-type".into(), "application/json".into())],

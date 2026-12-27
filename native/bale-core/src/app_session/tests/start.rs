@@ -134,3 +134,23 @@ fn a_prepared_login_is_only_for_its_own_server() {
         .unwrap();
     assert!(held(&other).is_none());
 }
+
+#[test]
+fn a_prepared_login_is_only_for_its_own_account() {
+    let (app, server) = (app(), silent());
+    let address = app.uses(&server);
+    let sam = app.add("sam");
+    let alex = app.add("alex");
+    for next in [None, Some(sam.id.clone())] {
+        let id = Some(alex.id.clone());
+        let list = &app.session.list;
+        list.activate_account(&alex.server_id, id).unwrap();
+        app.session.open_saved(&address).unwrap();
+        (app.session)
+            .switch_account(&alex.server_id, next, &Shown::default())
+            .unwrap();
+        let client = ApiSession::of_viewer(address.clone(), Vec::new());
+        app.session.connect(&address, sign_in(&client)).unwrap();
+        assert!(held(&client).is_none());
+    }
+}

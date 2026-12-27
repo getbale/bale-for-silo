@@ -7,6 +7,7 @@ use super::reachability::{Reachability, Waits};
 use super::renewed::Keeper;
 use super::saved_list::{ListError, open_account};
 use super::saved_logins::{Proof, Secrets};
+use super::start::Prepared;
 use super::{AppSession, News, SessionError, is_active, moment};
 use crate::api::{Api, Stop};
 use crate::app_storage::profile;
@@ -63,7 +64,9 @@ impl AppSession {
                 server_version: None,
                 is_expiring: false,
             });
-            let prepared = open.prepared.take().filter(|it| it.server == server);
+            let key = account.as_ref().map(|account| &account.credential_key);
+            let is_for_it = |it: &Prepared| it.server == server && it.login.kept_as.as_ref() == key;
+            let prepared = open.prepared.take().filter(is_for_it);
             (open.is_on_screen, prepared)
         };
         sign_in.belongs_to(Keeper::of(self, sign_in));
