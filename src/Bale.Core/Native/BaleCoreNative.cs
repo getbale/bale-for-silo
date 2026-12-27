@@ -131,7 +131,6 @@ public sealed record BaleCoreChecked<T>(T? Ok = default, string? InvalidData = n
 [JsonSerializable(typeof(HardwareClaims))]
 [JsonSerializable(typeof(SoftwareDecodeLists))]
 [JsonSerializable(typeof(FilteredDevice))]
-[JsonSerializable(typeof(FilteredStart))]
 [JsonSerializable(typeof(DisplayHdr))]
 [JsonSerializable(typeof(PlayerTrackPreferenceWriteDto))]
 [JsonSerializable(typeof(PlayerTrackSettleResultDto))]
@@ -192,12 +191,6 @@ internal sealed record SoftwareDecodeLists(string[] VideoCodecs, string[] Ffmpeg
 
 internal sealed record FilteredDevice(string[] VideoCodecs, int[] VideoDecode, string[] AudioDecodeCodecs,
     string[] Containers, bool DropFfmpegExecutors);
-
-internal sealed record DeliveryLists(string Key, string[] VideoCodecs, string[] AudioDecodeCodecs,
-    string[] Containers, string[] ValidatedClaims);
-
-internal sealed record FilteredStart(string[] CodecsVideo, string[] CodecsVideoHardware, int[] VideoDecode,
-    string[] CodecsAudio, string[] Containers, DeliveryLists[] Deliveries, string[] ClientFeatures);
 
 internal sealed record HardwareClaims(string[] VideoCodecs, Playback.VideoDecodeCapability[] VideoDecode);
 

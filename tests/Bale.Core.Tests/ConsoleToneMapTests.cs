@@ -397,9 +397,9 @@ public sealed class ConsoleToneMapTests
         Assert.DoesNotContain(PlaybackProtocol.ClientManagedDynamicRangeClaim,
             request.ClientPlaybackContext.Deliveries["original_http"].ValidatedClaims);
         Assert.Contains(PlaybackProtocol.ClientSelectedAudioTrackClaim, request.ClientPlaybackContext.Deliveries["original_http"].ValidatedClaims);
-        Assert.Same(start.ClientCapabilities, request.ClientCapabilities);
-        Assert.Same(start.ClientFeatures, request.ClientFeatures);
-        Assert.Same(start.ClientPlaybackContext.Output, request.ClientPlaybackContext.Output);
+        PlaybackProbe.AssertSame(start.ClientCapabilities, request.ClientCapabilities);
+        PlaybackProbe.AssertSame(start.ClientFeatures, request.ClientFeatures);
+        PlaybackProbe.AssertSame(start.ClientPlaybackContext.Output, request.ClientPlaybackContext.Output);
         Assert.Equal("Console tone mapping failed; server tone mapping required.", request.Failure!.Message);
         Assert.Equal(new[] { "prior", "key" }, request.AttemptedPlanKeys);
         Assert.Equal("plan", request.FailedPlanId);

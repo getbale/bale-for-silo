@@ -5,12 +5,15 @@ use std::ffi::c_void;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 
+use serde::Serialize;
+
 use crate::abi::bytes;
 use crate::abi_api::{ApiSession, Failed};
 use crate::login_source::{Ask, LoginSource};
 use crate::playback_progress::PROGRESS_REPORT_INTERVAL;
 use crate::player_session::asks::{Answer, Asks};
 use crate::player_session::connection::Connection;
+use crate::player_session::ended::session_over;
 use crate::player_session::viewer::{Viewer, ViewerArguments};
 
 /// Whether the viewer is still the one who is signed in: 1 or 0. From any thread.
@@ -21,7 +24,7 @@ type IsCurrent = extern "C" fn(context: *mut c_void) -> u8;
 type Hear =
     extern "C" fn(context: *mut c_void, number: u64, failed: i32, json: *const u8, json_len: usize);
 
-/// Opens a viewer's player. `json` is a `ViewerArguments`. Null when it can't be read or the system has no thread left.
+/// Opens a viewer's player. `json` is a `ViewerArguments`. Null when it can't be read.
 /// `ask_login` is answered with `bale_core_api_login`.
 ///
 /// # Safety
@@ -60,17 +63,28 @@ pub unsafe extern "C" fn bale_core_player_open(
         is_current: Box::new(move || is_current(address as *mut c_void) != 0),
     };
     let asks = Asks::new(move |number, answer| tell(hear, address, number, answer));
-    match Viewer::open(connection, arguments, PROGRESS_REPORT_INTERVAL, asks) {
-        Ok(viewer) => Box::into_raw(Box::new(viewer)),
-        Err(_) => std::ptr::null(),
-    }
+    let viewer = Viewer::open(connection, arguments, PROGRESS_REPORT_INTERVAL, asks);
+    Box::into_raw(Box::new(viewer))
+}
+
+#[derive(Serialize)]
+struct PlayFailed {
+    #[serde(flatten)]
+    failed: Failed,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    session_over: Option<&'static str>,
 }
 
 fn tell(hear: Hear, context: usize, number: u64, answer: Answer) {
     let (failed, json) = match answer {
         Ok(json) => (0, json),
         Err(error) => {
-            let error = serde_json::to_vec(&Failed::from(error));
+            let session_over = session_over(&error);
+            let failed = Failed::from(error);
+            let error = serde_json::to_vec(&PlayFailed {
+                failed,
+                session_over,
+            });
             (1, error.unwrap_or_default())
         }
     };
@@ -83,7 +97,7 @@ fn tell(hear: Hear, context: usize, number: u64, answer: Answer) {
     );
 }
 
-/// Asks the question `json` (reporter_queue.rs's `Job`) under a number that no open question has. 0 when it was asked;
+/// Asks the question `json` (viewer.rs's `Question`) under a number that no open question has. 0 when it was asked;
 /// its answer then comes for certain.
 ///
 /// # Safety

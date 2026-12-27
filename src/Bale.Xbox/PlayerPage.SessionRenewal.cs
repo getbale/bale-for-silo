@@ -10,7 +10,7 @@ namespace Bale.Xbox;
 /// tvPausedWhenReady), the player starts a new session from the current position with the same file and tracks, staying
 /// paused when the viewer was paused. The lost session gets no stop post. One renewal per loss
 /// (<see cref="PlaybackSessionRenewalGate"/>): a session lost again right after fails as before. A media 404/410 never
-/// renews by itself: the failure replan that follows it confirms the loss (PlaybackSessionLoss.Decide).
+/// renews by itself: the failure replan that follows it confirms the loss (<see cref="PlaybackSessionLoss"/>).
 /// </summary>
 public sealed partial class PlayerPage
 {
@@ -21,7 +21,7 @@ public sealed partial class PlayerPage
     /// False leaves the caller's own handling in place.
     /// </summary>
     private bool RenewedLostSession(Attempt attempt, Exception error, PlaybackSessionLossSource source) =>
-        PlaybackSessionLoss.Decide(source, error) == PlaybackSessionLossAction.Renew && RenewedLostSession(attempt, source);
+        PlaybackSessionLoss.IsLost(error) && RenewedLostSession(attempt, source);
 
     /// <summary>The same for a session that is known to be lost.</summary>
     private bool RenewedLostSession(Attempt attempt, PlaybackSessionLossSource source)
@@ -63,7 +63,7 @@ public sealed partial class PlayerPage
             var request = attempt.Request with
             {
                 Selection = PlaybackSessionLoss.RenewalSelection(attempt.Request.Selection,
-                    plan?.Source?.MediaFileId ?? attempt.Start?.FileId, plan?.SelectedTracks?.Audio?.Index,
+                    plan?.Source?.MediaFileId ?? attempt.FileId, plan?.SelectedTracks?.Audio?.Index,
                     plan?.SelectedTracks?.Subtitle?.Index),
                 StartPaused = paused,
             };

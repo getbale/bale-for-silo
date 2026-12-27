@@ -529,28 +529,4 @@ public static class BufferingQualityWire
         "cant_lower" => BufferingAction.CantLower,
         _ => throw new InvalidDataException("unknown buffering action"),
     };
-
-    /// <summary>
-    /// The route event's diagnostics (design doc, Telemetry; silo-apple routeEventDiagnostics). Every value is a
-    /// string; an unknown estimate, bitrate or throughput is left out rather than sent as zero.
-    /// </summary>
-    public static IReadOnlyDictionary<string, string> Diagnostics(BufferingPlanSummary summary)
-    {
-        var values = new SortedDictionary<string, string>(StringComparer.Ordinal)
-        {
-            ["played_ms"] = Text(Math.Max(0, summary.PlayedMs)),
-            ["stall_count"] = Text(Math.Max(0, summary.StallCount)),
-            ["stall_total_ms"] = Text(Math.Max(0, summary.StallTotalMs)),
-            ["stall_longest_ms"] = Text(Math.Max(0, summary.StallLongestMs)),
-            ["buffering_mode"] = BufferingQualityModes.Wire(summary.Mode),
-            ["buffering_action"] = Action(summary.Action),
-        };
-        if (summary.DeliveredKbps is > 0 and var delivered) values["delivered_kbps"] = Text(delivered);
-        if (summary.BandwidthEstimateKbps is > 0 and var estimate) values["bandwidth_estimate_kbps"] = Text(estimate);
-        if (summary.ThroughputKbps is >= PlanThroughput.MinKbps and <= PlanThroughput.MaxKbps and var throughput)
-            values["throughput_kbps"] = Text(throughput);
-        return values;
-
-        static string Text(long value) => value.ToString(CultureInfo.InvariantCulture);
-    }
 }

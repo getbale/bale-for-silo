@@ -205,9 +205,9 @@ public sealed class DolbyVision7Tests
         var request = PlaybackReplan.ForFailure(start, plan, "mount", ["prior"], 1, 125,
             new("decoder_failure"), PlaybackRoutePolicy.Decide(plan, false, sdrOutput: managed));
         AssertWithdrawn(request);
-        Assert.Same(start.ClientCapabilities, request.ClientCapabilities);
-        Assert.Same(start.ClientFeatures, request.ClientFeatures);
-        Assert.Same(start.ClientPlaybackContext.Output, request.ClientPlaybackContext.Output);
+        PlaybackProbe.AssertSame(start.ClientCapabilities, request.ClientCapabilities);
+        PlaybackProbe.AssertSame(start.ClientFeatures, request.ClientFeatures);
+        PlaybackProbe.AssertSame(start.ClientPlaybackContext.Output, request.ClientPlaybackContext.Output);
         Assert.Equal("DV7 base-layer playback failed; server conversion required.", request.Failure!.Message);
         Assert.Equal("failure_recovery", request.Operation);
         Assert.Equal(new[] { "prior", "key" }, request.AttemptedPlanKeys);

@@ -3,7 +3,7 @@
 //! The requests that change something are sent once (`Rules::ONCE`): the server may have done what they ask for although
 //! its answer got lost.
 
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
 use super::ask;
 use crate::api::answer::{Document, EVERY_FAILURE};
@@ -13,10 +13,10 @@ use crate::playback_plan::PlaybackDecision;
 /// What the server offers this profile's player.
 #[derive(Serialize)]
 pub struct Capabilities {
-    allowed: Option<bool>,
-    state: Option<&'static str>,
-    protocol_versions: Option<Vec<Option<i64>>>,
-    features: Option<Vec<Option<String>>>,
+    pub allowed: Option<bool>,
+    pub state: Option<&'static str>,
+    pub protocol_versions: Option<Vec<Option<i64>>>,
+    pub features: Option<Vec<Option<String>>>,
     pub installation_id: Option<String>,
     /// The speed test's address and conditions (`ConnectionSpeedSchedule`).
     bandwidth_probe_url: Option<String>,
@@ -43,19 +43,19 @@ pub fn capabilities(api: Api) -> Result<Option<Capabilities>, ApiError> {
     }))
 }
 
-#[derive(Deserialize)]
-pub struct StartArguments {
-    /// JSON.
-    body: String,
+/// `body` is JSON. Only the player may ask again.
+pub fn start(api: Api, body: &str) -> Result<Option<PlaybackDecision>, ApiError> {
+    let path = "/api/v2/playback/start";
+    ask(
+        api,
+        &Rules::ONCE,
+        "POST",
+        path,
+        body.as_bytes(),
+        &EVERY_FAILURE,
+    )
 }
 
-/// Also after a refused login the request is not sent again: the reporter asks without a renewal.
-pub fn start(api: Api, arguments: &StartArguments) -> Result<Option<PlaybackDecision>, ApiError> {
-    let (path, body) = ("/api/v2/playback/start", arguments.body.as_bytes());
-    ask(api, &Rules::ONCE, "POST", path, body, &EVERY_FAILURE)
-}
-
-#[derive(Deserialize)]
 pub struct SessionArguments {
     /// The id the server gave the play.
     session: String,

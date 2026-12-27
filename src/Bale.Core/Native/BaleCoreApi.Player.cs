@@ -38,7 +38,7 @@ internal sealed partial class BaleCoreApi
             Players[_number] = this;
             var json = Json(arguments);
             fixed (byte* data = json)
-                _handle = new PlayerHandle(bale_core_player_open(api._session, data, (nuint)json.Length, &OnLoginAsked, &IsCurrent, &OnAnswer, _number));
+                _handle = new PlayerHandle(bale_core_player_open(api._session, data, (nuint)json.Length, &OnLoginAsked, &IsViewerCurrent, &OnAnswer, _number));
             if (_handle.IsInvalid)
             {
                 Players.TryRemove(_number, out _);
@@ -47,14 +47,49 @@ internal sealed partial class BaleCoreApi
             _apiDisposed = api._lifetime.Token.Register(Dispose);
         }
 
+        /// <summary>It is open, and its viewer is still the one who is signed in.</summary>
+        public bool IsCurrent => !_handle.IsClosed && _viewer.IsCurrent;
+
+        public bool HasJournal { get; private set; }
+
+        /// <param name="journal">Writes viewer.rs's <c>OpenJournal</c>.</param>
+        public void OpenJournal(Action<Utf8JsonWriter> journal)
+        {
+            Tell(journal, BaleCoreJson.Default.JsonElement);
+            HasJournal = true;
+        }
+
+        /// <summary>Tells or asks what needs no server, and has the answer at once.</summary>
+        /// <param name="note">Writes the members of plays.rs's <c>Note</c>.</param>
+        public T Tell<T>(Action<Utf8JsonWriter> note, JsonTypeInfo<T> resultType)
+        {
+            var (number, answered) = Expect();
+            if (!Ask(number, Json(note)) || !answered.Task.IsCompletedSuccessfully)
+            {
+                _asked.TryRemove(number, out _);
+                throw new OperationCanceledException("The player's session is closed.");
+            }
+            return Read(answered.Task.Result, resultType, CancellationToken.None);
+        }
+
+        /// <summary>Tells something that doesn't matter anymore once the player is closed.</summary>
+        public void TryTell(Action<Utf8JsonWriter> note) => Begin(note);
+
+        /// <summary>Asks a question whose answer nobody waits for.</summary>
+        /// <returns>Its number.</returns>
+        public ulong Begin(Action<Utf8JsonWriter> question)
+        {
+            var number = Interlocked.Increment(ref _questions);
+            Ask(number, Json(question));
+            return number;
+        }
+
         /// <summary>Asks a question. Rust has it when this returns, so that a later one comes after it.</summary>
-        /// <param name="question">Writes the question's members (reporter_queue.rs's <c>Job</c>).</param>
+        /// <param name="question">Writes the question's members (viewer.rs's <c>Question</c>).</param>
         public async Task<T> AskAsync<T>(Action<Utf8JsonWriter> question, JsonTypeInfo<T> resultType, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var number = Interlocked.Increment(ref _questions);
-            var answered = new TaskCompletionSource<(bool Failed, byte[] Json)>(TaskCreationOptions.RunContinuationsAsynchronously);
-            _asked[number] = answered;
+            var (number, answered) = Expect();
             if (!Ask(number, Json(question)))
             {
                 _asked.TryRemove(number, out _);
@@ -62,9 +97,7 @@ internal sealed partial class BaleCoreApi
             }
             try
             {
-                var (failed, json) = await answered.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
-                if (failed) throw Exception(JsonSerializer.Deserialize(json, BaleCoreApiJson.Default.BaleCoreApiFailure)!, cancellationToken);
-                return JsonSerializer.Deserialize(json, resultType)!;
+                return Read(await answered.Task.WaitAsync(cancellationToken).ConfigureAwait(false), resultType, cancellationToken);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -93,13 +126,26 @@ internal sealed partial class BaleCoreApi
             catch (ObjectDisposedException) { return false; }
         }
 
-        private void CallOff(ulong number)
+        private (ulong Number, TaskCompletionSource<(bool Failed, byte[] Json)> Answered) Expect()
+        {
+            var number = Interlocked.Increment(ref _questions);
+            var answered = new TaskCompletionSource<(bool Failed, byte[] Json)>(TaskCreationOptions.RunContinuationsAsynchronously);
+            _asked[number] = answered;
+            return (number, answered);
+        }
+
+        private static T Read<T>((bool Failed, byte[] Json) answer, JsonTypeInfo<T> resultType, CancellationToken cancellationToken) => answer.Failed
+            ? throw Exception(JsonSerializer.Deserialize(answer.Json, BaleCoreApiJson.Default.BaleCoreApiFailure)!, cancellationToken)
+            : JsonSerializer.Deserialize(answer.Json, resultType)!;
+
+        /// <summary>Nobody waits for that answer anymore.</summary>
+        public void CallOff(ulong number)
         {
             try { bale_core_player_call_off(_handle, number); }
             catch (ObjectDisposedException) { /* Closing calls everything off. */ }
         }
 
-        private static byte[] Json(Action<Utf8JsonWriter> members)
+        internal static byte[] Json(Action<Utf8JsonWriter> members)
         {
             var buffer = new ArrayBufferWriter<byte>();
             using (var json = new Utf8JsonWriter(buffer))
@@ -112,7 +158,7 @@ internal sealed partial class BaleCoreApi
         }
 
         [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
-        private static byte IsCurrent(nint number) => Convert.ToByte(Players.TryGetValue(number, out var player) && player._viewer.IsCurrent);
+        private static byte IsViewerCurrent(nint number) => Convert.ToByte(Players.TryGetValue(number, out var player) && player._viewer.IsCurrent);
 
         [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
         private static unsafe void OnAnswer(nint number, ulong question, int failed, byte* json, nuint length)

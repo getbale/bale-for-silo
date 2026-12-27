@@ -57,11 +57,14 @@ public sealed partial class PlayerPage : Page, IBackHandler
         /// <summary>The plan's stream, opened before its mount (PlayerPage.EarlyStream.cs).</summary>
         public EarlyStream? EarlyStream { get; set; }
         public PlaybackSessionServices? Services { get; set; }
-        public PlaybackStartRequestV3? Start { get; set; }
-        public PlaybackPlan? Plan { get; set; }
+        /// <summary>The file that the start names, known before the server lets it play.</summary>
+        public string? FileId { get; set; }
+        /// <summary>What the server knows of this play, from the moment it lets it play.</summary>
+        public PlaybackAttempt? Play { get; set; }
+        public PlaybackPlan? Plan => Play?.Plan;
 
         /// <summary>The file that plays: the plan's, else the one the start named.</summary>
-        public string? PlayingFileId => Plan?.Source?.MediaFileId ?? Plan?.EffectiveMediaFileId ?? Start?.FileId;
+        public string? PlayingFileId => Plan?.Source?.MediaFileId ?? Plan?.EffectiveMediaFileId ?? FileId;
 
         private (TitleFiles Files, string? Id, PlayedFile? File)? _playingFile;
 
@@ -77,9 +80,7 @@ public sealed partial class PlayerPage : Page, IBackHandler
             }
         }
 
-        public IReadOnlyList<string> ServerFeatures { get; set; } = [];
-        public IReadOnlyList<string> AttemptedPlanKeys { get; set; } = [];
-        public string PlanAttemptId { get; set; } = string.Empty;
+        public IReadOnlyList<string> ServerFeatures => Play?.ServerFeatures ?? [];
         public string? SessionId { get; set; }
         public bool Attached { get; set; }
         public bool Replanned { get; set; }
@@ -304,20 +305,21 @@ public sealed partial class PlayerPage : Page, IBackHandler
                 // 40 Mbps where rav1g.dll is usable (owner, 2026-11-26), else dav1d's 1080p60.
                 var capabilities = await DetectClaimsAsync(attempt);
                 ct.ThrowIfCancellationRequested();
-                var start = PlaybackStartBuilder.Build(request.Detail, request.Selection,
-                    services.ProfileId, Guid.NewGuid().ToString(), startPosition, capabilities, DeviceIdentity.Current());
+                var start = PlaybackStart.Of(request.Detail, request.Selection, services.ProfileId, startPosition, capabilities,
+                    DeviceIdentity.Current());
 #if DEBUG_SERVER
-                start = DebugPlaybackDelivery.Apply(attempt.DeliveryMode, start);
+                start = start with { Delivery = attempt.DeliveryMode };
                 if (attempt.DeliveryMode != "auto") Log.Info("player: delivery forced=" + attempt.DeliveryMode);
 #endif
-                attempt.Start = start;
+                attempt.FileId = start.FileId;
                 // The route decodes a hardware codec in FFmpeg when these entries cannot take the file.
                 attempt.HardwareDecode = capabilities.VideoDecode.Where(decode => decode.Hardware).ToArray();
 #if DEBUG_SERVER
                 client.Playback.Speed.IgnoreLimits = DebugNetworkLimits.Ignored;
                 if (DebugNetworkLimits.Ignored) Log.Info("player: network limits off (debugging)");
 #endif
-                var decision = await client.Playback.StartAsync(start, services.Installation, headStart, ct);
+                var started = await client.Playback.StartAsync(start, services.Installation, headStart, ct);
+                var decision = started.Decision;
 #if DEBUG_SERVER
                 DebugRecordPlaybackDecision(decision);
 #endif
@@ -327,14 +329,12 @@ public sealed partial class PlayerPage : Page, IBackHandler
                     await ShowErrorAsync(validation.Message ?? PlaybackMessages.NoSession);
                     return;
                 }
-                Log.Info($"player: admitted | {client.Playback.LastStart}");
+                Log.Info($"player: admitted | {started.Times}");
 
                 attempt.SessionId = decision.SessionId!;
-                attempt.Plan = decision.PlaybackPlan!;
-                attempt.ServerFeatures = decision.ServerFeatures ?? [];
-                attempt.PlanAttemptId = Guid.NewGuid().ToString();
-                var timeline = PlaybackTimeline.From(attempt.Plan.Timeline);
-                attempt.Position = _sourcePosition = PlaybackProgressive.MountSourceStart(attempt.Plan,
+                attempt.Play = started.Attempt!;
+                var timeline = PlaybackTimeline.From(attempt.Play.Plan.Timeline);
+                attempt.Position = _sourcePosition = PlaybackProgressive.MountSourceStart(attempt.Play.Plan,
                     timeline.SourceStart(startPosition, request.OverridePosition));
 #if DEBUG_SERVER
                 Log.Info($"player: start timeline request={startPosition:0.###} source={timeline.SourceStartSeconds:0.###} player={timeline.PlayerStartSeconds:0.###} offset={timeline.TimelineOffsetSeconds:0.###}");
@@ -343,10 +343,10 @@ public sealed partial class PlayerPage : Page, IBackHandler
                 // Otherwise a failed mount could leave a server session with no final stop authority.
                 await AttachSessionAsync(attempt);
                 ct.ThrowIfCancellationRequested();
-                AdoptBufferingPlan(attempt, controllerInitiated: false, client.Playback.StartEstimateKbps(start.PlaybackAttemptId));
+                AdoptBufferingPlan(attempt, controllerInitiated: false, started.EstimateKbps);
                 try
                 {
-                    var playerStart = PlaybackProgressive.MountPlayerStart(attempt.Plan, timeline.PlayerStart(request.OverridePosition));
+                    var playerStart = PlaybackProgressive.MountPlayerStart(attempt.Play.Plan, timeline.PlayerStart(request.OverridePosition));
                     if (PlaybackStartPosition.Rewinds(request.OverridePosition, request.Detail.PlaybackPositionSeconds, startPosition))
                         attempt.ResumesAt = playerStart;
                     OpenStreamEarly(attempt, playerStart);
@@ -607,7 +607,7 @@ public sealed partial class PlayerPage : Page, IBackHandler
             attempt.Position = _sourcePosition = position = stuckTarget;
         Pause(attempt);
         // A start that ran out of time, or a seek still stuck after the seek watchdog's same-plan remount, withdraws no
-        // claim (PlaybackReplan.ForFailure): no other same-plan remount, and the claim guards below do not apply.
+        // claim (replan_body.rs, after_failure): no other same-plan remount, and the claim guards below do not apply.
         var keepsClaims = PlaybackStartBudget.Is(failure) || PlaybackSeekWatchdog.Is(failure) || PlaybackTransportStall.Is(failure);
         if (PlaybackTransportStall.Is(failure))
         {
@@ -671,16 +671,13 @@ public sealed partial class PlayerPage : Page, IBackHandler
         {
             // PlaybackSessionManager.kt prepareActiveVideoSessionReplan: one failure-recovery
             // fallback, carrying the failed plan's identity and the SOURCE clock, not player time.
-            var services = attempt.Services!;
-            failure ??= PlaybackReplan.Classify(hresult, isDecoder, isNetwork);
-            var request = hdrOutputFailed
-                ? PlaybackReplan.ForHdrOutputFailure(attempt.Start!, attempt.Plan!, attempt.PlanAttemptId, [], 1, position)
-                : PlaybackReplan.ForFailure(attempt.Start!, attempt.Plan!, attempt.PlanAttemptId,
-                    [], 1, position, failure, failedRoute);
             // After a lowering, the recovery keeps asking for it (the kept step-down estimate, no source).
-            request = PlaybackReplan.WithClientReplan(request, ClientBufferingReplan("failure_recovery"));
-            var decision = await attempt.Client.Playback.ReplanAsync(attempt.SessionId!, request,
-                services.Installation, attempt.Cancellation.Token);
+            var kept = ClientBufferingReplan("failure_recovery");
+            var answer = hdrOutputFailed
+                ? await attempt.Play!.AskForSdrAsync(position, kept, attempt.Cancellation.Token)
+                : await attempt.Play!.AskForRecoveryAsync(position, failure, hresult, isDecoder, isNetwork, failedRoute, kept,
+                    attempt.Cancellation.Token);
+            var decision = answer.Decision;
             // Outcome and reason are server enum codes; never log the plan, its URL or message.
             Log.Info($"player: replan outcome={decision.Outcome} reason={decision.Terminal?.Reason}");
 #if DEBUG_SERVER
@@ -700,41 +697,32 @@ public sealed partial class PlayerPage : Page, IBackHandler
                 await AttachSessionAsync(attempt);
             }
 
-            attempt.Plan = decision.PlaybackPlan!;
-            attempt.ServerFeatures = decision.ServerFeatures ?? [];
-            attempt.AttemptedPlanKeys = request.AttemptedPlanKeys;
-            attempt.Start = attempt.Start! with
-            {
-                ClientFeatures = request.ClientFeatures,
-                ClientCapabilities = request.ClientCapabilities,
-                ClientPlaybackContext = request.ClientPlaybackContext,
-            };
-            attempt.PlanAttemptId = Guid.NewGuid().ToString();
-            AdoptBufferingPlan(attempt, controllerInitiated: false, request.BandwidthEstimateKbps);
+            attempt.Play.Take(answer);
+            var plan = attempt.Play.Plan;
+            AdoptBufferingPlan(attempt, controllerInitiated: false, kept?.BandwidthEstimateKbps);
             attempt.Cancellation.Token.ThrowIfCancellationRequested();
-            if (hdrOutputFailed && DisplayHdrPolicy.RequiresHdr10(attempt.Plan))
+            if (hdrOutputFailed && DisplayHdrPolicy.RequiresHdr10(plan))
             {
                 // Fail closed if the replacement ignores the withdrawn HDR output claim.
                 await ShowErrorAsync(PlaybackMessages.PlaybackFailed);
                 return;
             }
-            // A start that ran out of time or a stuck seek withdrew no claim (PlaybackReplan.ForFailure): the next route may use them.
-            if (failedDolbyVision7 && !keepsClaims && DolbyVision7Policy.RequiresBaseLayer(attempt.Plan))
+            // A start that ran out of time or a stuck seek withdrew no claim (replan_body.rs, after_failure): the next route may use them.
+            if (failedDolbyVision7 && !keepsClaims && DolbyVision7Policy.RequiresBaseLayer(plan))
             {
                 // The recovery withdrew both DV7 promises. Never mount the same local conversion again.
                 await ShowErrorAsync(PlaybackMessages.PlaybackFailed);
                 return;
             }
-            if (failedRoute?.ConsoleToneMap == true && !keepsClaims && ConsoleToneMapPolicy.RequiresToneMap(attempt.Plan,
-                !ConsoleToneMapPolicy.HasHdrOutput(attempt.Start.ClientPlaybackContext.Output.HdrDetails), attempt.Request.Detail.Files,
+            if (failedRoute?.ConsoleToneMap == true && !keepsClaims && ConsoleToneMapPolicy.RequiresToneMap(plan, !attempt.Play.Asked.HasHdrOutput, attempt.Request.Detail.Files,
                 attempt.HlsThroughFfmpeg))
             {
                 // Do not retry a failed local stage if the server ignored claim withdrawal.
                 await ShowErrorAsync(PlaybackMessages.PlaybackFailed);
                 return;
             }
-            var timeline = PlaybackTimeline.From(attempt.Plan.Timeline);
-            await MountPlanAsync(attempt, PlaybackProgressive.MountPlayerStart(attempt.Plan,
+            var timeline = PlaybackTimeline.From(plan.Timeline);
+            await MountPlanAsync(attempt, PlaybackProgressive.MountPlayerStart(plan,
                 timeline.PlayerForSource(position) ?? timeline.PlayerStartSeconds));
         }
         catch (OperationCanceledException) when (attempt.Cancellation.IsCancellationRequested) { }
@@ -863,6 +851,7 @@ public sealed partial class PlayerPage : Page, IBackHandler
         finally
         {
             attempt.Client.Detail.NoteChange();
+            attempt.Play?.Forget();
             DropEarlyStream(attempt);
             DisposeMount(attempt);
             StopWatchingSeek();

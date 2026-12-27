@@ -84,7 +84,7 @@ public class DebugFfmpegPlaybackTests
         // Release builds never force the FFmpeg demuxer.
         Assert.Contains("public bool ForceFfmpeg => false", source);
         Assert.Contains("var failedRoute = attempt.Media?.Route", source);
-        Assert.Contains("position, failure, failedRoute)", source);
+        Assert.Contains("AskForRecoveryAsync(position, failure, hresult, isDecoder, isNetwork, failedRoute, kept,", source);
         var recovery = source[source.IndexOf("var failedRoute =", StringComparison.Ordinal)..];
         Assert.True(recovery.IndexOf("var failedRoute =", StringComparison.Ordinal) < recovery.IndexOf("DisposeMount(attempt)", StringComparison.Ordinal));
     }

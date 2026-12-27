@@ -53,7 +53,6 @@ public sealed partial class SiloClient : IDisposable
         Playback = new Playback.PlaybackClient(_native, server, CapturePlaybackScope, CaptureHeadersAsync)
         {
             BufferingQualityMode = () => Settings.BufferingQuality.Value,
-            Time = _time,
         };
         Profiles = new Profiles.ProfileRepository(_native);
     }

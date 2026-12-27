@@ -10,45 +10,27 @@ namespace Bale.Core.Tests;
 /// </summary>
 public class PlaybackSessionLossTests
 {
-    private const string Origin = "https://siloserver.org/docs/api/v2/problems/";
-
-    private static Problem Problem(int status, string? code) => new()
+    /// <summary>
+    /// Which answers mean what: native/bale-core/src/player_session/tests/ended.rs, and PlayerCallsTests against the old rule.
+    /// </summary>
+    [Theory]
+    [InlineData("lost", true)]
+    [InlineData("administrator", false)]
+    [InlineData("paused_timeout", false)]
+    [InlineData(null, false)]
+    public void OnlyALostSessionIsRenewed(string? over, bool lost)
     {
-        ResponseStatusCode = status, Type = code is null ? null! : Origin + code,
-    };
-
-    [Fact]
-    public void OnlyA404WithASessionCodeIsALostSession()
-    {
-        Assert.True(PlaybackSessionLoss.IsLost(Problem(404, "playback_session_not_found")));
-        Assert.True(PlaybackSessionLoss.IsLost(Problem(404, "not_found")));
-        // A proxy's empty-code 404, another code or another status are not.
-        Assert.False(PlaybackSessionLoss.IsLost(Problem(404, null)));
-        Assert.False(PlaybackSessionLoss.IsLost(new Problem { ResponseStatusCode = 404, Type = "playback_session_not_found" }));
-        Assert.False(PlaybackSessionLoss.IsLost(Problem(404, "unsupported_source")));
-        Assert.False(PlaybackSessionLoss.IsLost(Problem(410, "playback_session_not_found")));
-        Assert.False(PlaybackSessionLoss.IsLost(new HttpRequestException("offline")));
-        Assert.False(PlaybackSessionLoss.IsLost(null));
+        var error = new Problem { ResponseStatusCode = 404, SessionOver = over };
+        Assert.Equal(lost, PlaybackSessionLoss.IsLost(error));
+        // The server's own ends leave with their notice; they are never renewed.
+        Assert.Equal(over is not null && !lost, PlaybackServerEnds.From(error) is not null);
     }
 
     [Fact]
-    public void ProgressAndReplansRenewButMediaFailuresOnlyAskForConfirmation()
+    public void AnotherFailureIsNoLostSession()
     {
-        foreach (var source in new[] { PlaybackSessionLossSource.Progress, PlaybackSessionLossSource.Replan })
-        {
-            Assert.Equal(PlaybackSessionLossAction.Renew, PlaybackSessionLoss.Decide(source, Problem(404, "playback_session_not_found")));
-            Assert.Equal(PlaybackSessionLossAction.None, PlaybackSessionLoss.Decide(source, Problem(404, null)));
-            // The server's own ends leave with their notice; they are never renewed.
-            Assert.Equal(PlaybackSessionLossAction.None, PlaybackSessionLoss.Decide(source, Problem(410, "playback_session_ended")));
-            Assert.Equal(PlaybackSessionLossAction.None, PlaybackSessionLoss.Decide(source, Problem(410, "playback_session_paused_timeout")));
-        }
-        Assert.Equal(PlaybackSessionLossAction.Confirm,
-            PlaybackSessionLoss.Decide(PlaybackSessionLossSource.Media, Problem(404, "playback_session_not_found")));
-        Assert.Equal(PlaybackSessionLossAction.Confirm, PlaybackSessionLoss.Decide(PlaybackSessionLossSource.Media, Problem(404, null)));
-        Assert.Equal(PlaybackSessionLossAction.Confirm, PlaybackSessionLoss.Decide(PlaybackSessionLossSource.Media, Problem(410, null)));
-        Assert.Equal(PlaybackSessionLossAction.None,
-            PlaybackSessionLoss.Decide(PlaybackSessionLossSource.Media, Problem(410, "playback_session_ended")));
-        Assert.Equal(PlaybackSessionLossAction.None, PlaybackSessionLoss.Decide(PlaybackSessionLossSource.Media, Problem(503, null)));
+        Assert.False(PlaybackSessionLoss.IsLost(new HttpRequestException("offline")));
+        Assert.False(PlaybackSessionLoss.IsLost(null));
     }
 
     [Fact]

@@ -80,6 +80,19 @@ pub fn owner(origin: &str) -> Value {
         "installation_id": "installation" })
 }
 
+/// The server for a viewer who stays until the switch says otherwise.
+pub fn connection(server: &TestServer) -> (Connection, Arc<AtomicBool>, &'static Refused) {
+    let refused: &'static Refused = Box::leak(Box::default());
+    let is_current = Arc::new(AtomicBool::new(true));
+    let current = is_current.clone();
+    let connection = Connection {
+        session: Arc::new(ApiSession::new(server.base.clone())),
+        login: LoginSource::new(log_in, std::ptr::from_ref(refused).cast_mut().cast()),
+        is_current: Box::new(move || current.load(Ordering::Acquire)),
+    };
+    (connection, is_current, refused)
+}
+
 pub struct Player {
     viewer: Viewer,
     answers: Receiver<(u64, Answer)>,
@@ -91,28 +104,22 @@ pub struct Player {
 
 impl Player {
     pub fn open(server: &TestServer, folder: &Folder, interval: Duration) -> Player {
-        let mut arguments = owner(&server.base);
-        arguments["journal"] = json!(folder.journal());
-        Player::of(server, arguments, interval)
+        let player = Player::without_journal(server, interval);
+        let journal = json!({ "journal_of": owner(&server.base), "path": folder.journal() });
+        player.run(journal).unwrap();
+        player
     }
 
-    pub fn of(server: &TestServer, arguments: Value, interval: Duration) -> Player {
-        let refused: &'static Refused = Box::leak(Box::default());
-        let is_current = Arc::new(AtomicBool::new(true));
-        let current = is_current.clone();
-        let connection = Connection {
-            session: Arc::new(ApiSession::new(server.base.clone())),
-            login: LoginSource::new(log_in, std::ptr::from_ref(refused).cast_mut().cast()),
-            is_current: Box::new(move || current.load(Ordering::Acquire)),
-        };
+    pub fn without_journal(server: &TestServer, interval: Duration) -> Player {
+        let (connection, is_current, refused) = connection(server);
         let (sender, answers) = channel();
         let sender = Mutex::new(sender);
         let asks = Asks::new(move |number, answer| {
             let _ = sender.lock().unwrap().send((number, answer));
         });
-        let arguments = serde_json::from_value(arguments).unwrap();
+        let arguments = serde_json::from_value(json!({ "profile_id": "profile" })).unwrap();
         Player {
-            viewer: Viewer::open(connection, arguments, interval, asks).unwrap(),
+            viewer: Viewer::open(connection, arguments, interval, asks),
             answers,
             early: RefCell::default(),
             asked: Cell::new(0),

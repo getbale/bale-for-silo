@@ -219,6 +219,14 @@ fn a_question_that_has_no_headers_ends_the_call() {
             Err(ApiError::Unreadable)
         ));
     }
+    // The renewal was refused. The login isn't rejected again: that would ask for another renewal.
+    let refused = r#"{"refused":{"status":401,"type":null,"title":"Expired","detail":null}}"#;
+    answers.send(refused).unwrap();
+    let Err(ApiError::Refused(refusal)) = read(&session, &Stop::default()) else {
+        panic!("it isn't the server's refusal")
+    };
+    assert_eq!((refusal.status, refusal.login_rejected), (401, false));
+    assert_eq!(refusal.problem.title.as_deref(), Some("Expired"));
     assert!(server.requests().is_empty());
 }
 

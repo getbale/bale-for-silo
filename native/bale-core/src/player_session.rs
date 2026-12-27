@@ -3,12 +3,19 @@
 
 pub mod adoption;
 pub mod asks;
+pub mod attempt;
+#[cfg(any(test, feature = "debug-probes"))]
+pub mod body_probe;
 pub mod connection;
 pub mod contract;
+pub mod delivery_choice;
 pub mod ended;
 pub mod error;
 pub mod features;
+pub mod head_start;
 pub mod journal;
+pub mod plan_summary;
+pub mod plays;
 pub mod replan_body;
 pub mod reporter;
 pub mod reporter_queue;

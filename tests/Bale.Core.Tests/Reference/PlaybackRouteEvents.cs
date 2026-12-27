@@ -1,7 +1,10 @@
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Bale.Core.Playback;
+using Bale.Core.Settings;
 
-namespace Bale.Core.Playback;
+namespace Bale.Core.Tests;
 
 /// <summary>
 /// <c>POST /api/v2/playback/route-events</c> (silo-server apiv2 PlaybackRouteEventBody): a diagnostic event about one
@@ -51,7 +54,7 @@ public static class PlaybackRouteEvents
             || context.PlaybackAttemptId is not { Length: >= 8 and <= 128 }
             || string.IsNullOrWhiteSpace(installationId) || string.IsNullOrWhiteSpace(eventId)) return null;
         return new(installationId, eventId, PlaybackProtocol.Version, context.PlaybackAttemptId, PlanSummary,
-            BufferingQualityWire.Diagnostics(summary))
+            Diagnostics(summary))
         {
             SessionId = Bounded(context.SessionId),
             PlanId = Bounded(context.PlanId),
@@ -65,28 +68,32 @@ public static class PlaybackRouteEvents
         static string? Bounded(string? value) => value is { Length: > 0 and <= 128 } ? value : null;
     }
 
+    /// <summary>
+    /// The route event's diagnostics (design doc, Telemetry; silo-apple routeEventDiagnostics). Every value is a
+    /// string; an unknown estimate, bitrate or throughput is left out rather than sent as zero.
+    /// </summary>
+    public static IReadOnlyDictionary<string, string> Diagnostics(BufferingPlanSummary summary)
+    {
+        var values = new SortedDictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["played_ms"] = Text(Math.Max(0, summary.PlayedMs)),
+            ["stall_count"] = Text(Math.Max(0, summary.StallCount)),
+            ["stall_total_ms"] = Text(Math.Max(0, summary.StallTotalMs)),
+            ["stall_longest_ms"] = Text(Math.Max(0, summary.StallLongestMs)),
+            ["buffering_mode"] = BufferingQualityModes.Wire(summary.Mode),
+            ["buffering_action"] = BufferingQualityWire.Action(summary.Action),
+        };
+        if (summary.DeliveredKbps is > 0 and var delivered) values["delivered_kbps"] = Text(delivered);
+        if (summary.BandwidthEstimateKbps is > 0 and var estimate) values["bandwidth_estimate_kbps"] = Text(estimate);
+        if (summary.ThroughputKbps is >= PlanThroughput.MinKbps and <= PlanThroughput.MaxKbps and var throughput)
+            values["throughput_kbps"] = Text(throughput);
+        return values;
+
+        static string Text(long value) => value.ToString(CultureInfo.InvariantCulture);
+    }
+
     internal static byte[] Serialize(PlaybackRouteEventV2 routeEvent) =>
         JsonSerializer.SerializeToUtf8Bytes(routeEvent, PlaybackRouteEventJson.Default.PlaybackRouteEventV2);
-}
-
-public sealed partial class PlaybackClient
-{
-    /// <summary>
-    /// Posts one route event. Best effort: a failure is reported, never thrown for network or HTTP errors, and nothing
-    /// retries (a later send would have to omit throughput_kbps, which the server files under the sender's connection).
-    /// </summary>
-    public async Task<bool> ReportRouteEventAsync(PlaybackRouteEventV2 routeEvent, CancellationToken cancellationToken = default)
-    {
-        var scope = _captureScope();
-        try
-        {
-            return await TellAsync("playback.route_event", PlaybackRouteEvents.Serialize(routeEvent), scope, cancellationToken).ConfigureAwait(false) is null;
-        }
-        catch (Exception ex) when (ex is HttpRequestException or IOException or OperationCanceledException && !cancellationToken.IsCancellationRequested)
-        {
-            return false;
-        }
-    }
 }
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower,

@@ -60,14 +60,14 @@ public class PlayerSeekWatchdogWiringTests
         Assert.Contains("if (!IsCurrent(attempt, media) || media.FailureQueued) return;", remount);
         Assert.Contains("timeline.PlayerForSource(source) ?? timeline.PlayerStartSeconds), paused);", remount);
         Assert.Contains("await RecoverCoreAsync(attempt, ex.HResult, isDecoder: false, IsNetworkFailure(ex));", remount);
-        Assert.DoesNotContain("ReplanAsync", remount);
-        Assert.DoesNotContain("attempt.Plan =", remount);
+        Assert.DoesNotContain(".AskFor", remount);
+        Assert.DoesNotContain(".Take(", remount);
 
         var player = Read("PlayerPage.cs.txt");
         Assert.Contains("var keepsClaims = PlaybackStartBudget.Is(failure) || PlaybackSeekWatchdog.Is(failure) || PlaybackTransportStall.Is(failure);", player);
         Assert.Contains("if (PlaybackSeekWatchdog.Is(failure) && attempt.StuckSeekTarget is { } stuckTarget)", player);
         Assert.Contains("attempt.Rav1gRemounted, hdrOutputFailed, PlaybackEmbeddedSubtitleFailure.Is(failure), keepsClaims, failedMount.Route.VideoHeight))", player);
-        Assert.Contains("if (failedDolbyVision7 && !keepsClaims && DolbyVision7Policy.RequiresBaseLayer(attempt.Plan))", player);
+        Assert.Contains("if (failedDolbyVision7 && !keepsClaims && DolbyVision7Policy.RequiresBaseLayer(plan))", player);
         Assert.Contains("if (failedRoute?.ConsoleToneMap == true && !keepsClaims && ConsoleToneMapPolicy.RequiresToneMap(", player);
     }
 

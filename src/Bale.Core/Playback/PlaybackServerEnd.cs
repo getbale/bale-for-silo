@@ -26,16 +26,13 @@ public enum PlaybackServerEnd
     /// <summary>
     /// <c>playback_session_paused_timeout</c>: the session stayed paused past the server's limit
     /// (<c>playback.paused_session_timeout_minutes</c>, 15 by default, server dde5ed2). Only an attempt that advertised
-    /// <see cref="PlaybackProtocol.PausedTimeoutFeature"/> gets this answer; others get <see cref="Unspecified"/>'s.
+    /// <c>paused_timeout_v1</c> gets this answer; others get <see cref="Unspecified"/>'s.
     /// </summary>
     PausedTimeout,
 }
 
 public static class PlaybackServerEnds
 {
-    public const string EndedCode = "playback_session_ended";
-    public const string PausedTimeoutCode = "playback_session_paused_timeout";
-
     /// <summary>The official wording: PlaybackCommandDispatch.kt ADMIN_ENDED_PLAYBACK_NOTICE (player.notice.adminEnded).</summary>
     public const string AdministratorNotice = "An administrator ended this playback session.";
 
@@ -48,24 +45,9 @@ public static class PlaybackServerEnds
     /// <summary>The official wording: player.notice.pausedTimeout (Android, Apple, Roku and the web share the key).</summary>
     public const string PausedTimeoutNotice = "Playback stopped because it was paused for too long.";
 
-    // silo-server apiv2/problem.go ProblemTypeOrigin; the type's final segment is the problem code.
-    private const string ProblemTypeOrigin = "https://siloserver.org/docs/api/v2/problems/";
-
-    /// <summary>
-    /// Why the server ended the session, or null when this failure does not say it did (ApiResult.playbackServerEnd):
-    /// an HTTP 410 problem whose type is one of the two for an ended session.
-    /// </summary>
+    /// <summary>Why the server ended the session, or null when this failure of a player's question doesn't say it did.</summary>
     public static PlaybackServerEnd? From(Exception? error) =>
-        error is Problem { ResponseStatusCode: 410, Type: { } type } problem && type.StartsWith(ProblemTypeOrigin, StringComparison.Ordinal)
-            ? (type[ProblemTypeOrigin.Length..], problem.Reason) switch
-            {
-                (PausedTimeoutCode, _) => PlaybackServerEnd.PausedTimeout,
-                (EndedCode, "admin") => PlaybackServerEnd.Administrator,
-                (EndedCode, "no_progress") => PlaybackServerEnd.NoProgress,
-                (EndedCode, _) => PlaybackServerEnd.Unspecified,
-                _ => null,
-            }
-            : null;
+        error is Problem { SessionOver: { } word } && word != PlaybackSessionLoss.Word ? Named(word) : null;
 
     /// <summary>The notice the player leaves with (PlaybackServerEnd.exitNotice).</summary>
     public static string Notice(PlaybackServerEnd end) => end switch

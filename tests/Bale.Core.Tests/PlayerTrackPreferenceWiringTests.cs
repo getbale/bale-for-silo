@@ -49,27 +49,27 @@ public class PlayerTrackPreferenceWiringTests
         InOrder(change,
             "if (!_lifecycle.Wait(0))",
             "_trackPicks.Picked(pick);",
-            "if (attempt.Plan is { } playing && PlayerTrackPreferences.Plays(pick, playing, attempt.Start!.FileId))\n                {\n                    adopted = true;\n                    SaveTrackPicks(attempt);\n                    return;",
+            "if (attempt.Plan is { } playing && PlayerTrackPreferences.Plays(pick, playing, attempt.FileId!))\n                {\n                    adopted = true;\n                    SaveTrackPicks(attempt);\n                    return;",
             "switch (await TrySwitchAudioLocallyAsync(attempt, media, audioIndex, subtitleIndex))\n            {\n                case true:\n                    adopted = true;\n                    // A Dolby reopen (ReopenOnAudioAsync) reports on the mount it opened.\n                    reportAudio = (attempt, attempt.Media ?? media, audioIndex!.Value);\n                    return;\n                case null:",
             "return;",
-            "attempt.Client.Playback.ReplanAsync(",
+            "attempt.Play!.AskForTracksAsync(",
             "Log.Info(\"player: track change refused; playback continues unchanged\");\n                return;",
-            "if (TryAdoptSubtitleInPlace(attempt, media, decision, request, audioIndex))\n            {\n                adopted = true;",
+            "if (TryAdoptSubtitleInPlace(attempt, media, answer, audioIndex))\n            {\n                adopted = true;",
             "// Saved when the replacement opens, if the answer plays the pick (OnMediaOpened, SaveTrackPicks).\n            adopted = true;",
             "await RemountOnTracksAnswerAsync(",
             "finally\n        {\n            // A refused, failed or abandoned change never makes its pick the viewer's choice; a newer pick waits on.\n            if (pick is not null && !adopted) _trackPicks.Refused(pick);");
 
         // The local audio switch and the in-place subtitle answer are plans that play the pick.
         InOrder(Section(tracks, "private async Task<bool?> TrySwitchAudioLocallyAsync(", "private bool TryAdoptSubtitleInPlace("),
-            "attempt.Start = PlaybackReplan.WithLocalAudio(attempt.Start!, attempt.Plan!, index);", "SaveTrackPicks(attempt);");
+            "attempt.Play.SwitchedAudio(index);", "SaveTrackPicks(attempt);");
         // The report that follows a local switch adopts an answer on the same stream; any other is mounted elsewhere.
         var report = Section(tracks, "private async Task ReportLocalAudioAsync(", "private async Task RemountOnTracksAnswerAsync(");
         // Only once the player plays again and outside the pick's gate and seek flags (a declined switch looped otherwise).
         InOrder(tracks, "if (pick is not null && !adopted) _trackPicks.Refused(pick);", "_lifecycle.Release();", "EndReplanSeeks();",
             "if (reportAudio is { } report) _ = ReportLocalAudioAsync(report.Attempt, report.Media, report.Index);");
         InOrder(report, "MediaPlaybackState.Playing", "await Task.Delay(250", "if (!_lifecycle.Wait(0))", "BeginReplanSeeks();",
-            "PlaybackReplan.ForTrackChange(", "PlaybackReplan.ForAudioReport(", "attempt.Client.Playback.ReplanAsync(", "if (!IsCurrent(attempt, media)) return;",
-            "PlaybackReplan.AudioReportChange(attempt.Plan!, answer) is { } change", "await RemountOnAudioReportAsync(", "return;", "attempt.Plan = answer;",
+            "attempt.Play.ReportAudioAsync(", "if (!IsCurrent(attempt, media)) return;",
+            "answer.Change is { } change", "await RemountOnAudioReportAsync(", "return;", "attempt.Play.Take(answer);",
             "catch (OperationCanceledException)");
         Assert.DoesNotContain("MountPlanAsync(", report);
         Assert.DoesNotContain("DisposeMount(", report);
@@ -77,11 +77,11 @@ public class PlayerTrackPreferenceWiringTests
         Assert.DoesNotContain("_seeking", report);
         Assert.DoesNotContain("_remounting", report);
         InOrder(Section(tracks, "private bool TryAdoptSubtitleInPlace(", "private void SaveTrackPicks("),
-            "attempt.Plan = answer;", "StartSubtitles(attempt, media);", "SaveTrackPicks(attempt);");
+            "attempt.Play!.Take(answer);", "StartSubtitles(attempt, media);", "SaveTrackPicks(attempt);");
 
         // A save never fails playback, tells the Detail page underneath, and outlives the player: no attempt token.
         var save = tracks[tracks.IndexOf("private void SaveTrackPicks(", StringComparison.Ordinal)..];
-        InOrder(save, "try", "_trackPicks.Settle(attempt.Request.Detail, plan, attempt.Start?.FileId)",
+        InOrder(save, "try", "_trackPicks.Settle(attempt.Request.Detail, plan, attempt.FileId)",
             "TrackChoiceReturn.Record(write);", "_ = SaveTrackPreferenceAsync(attempt.Client.Detail, write, kind);",
             "catch (Exception ex) { LogFailure(\"track preference\", ex); }", "await feed.SaveTrackPreferenceAsync(write);");
         Assert.DoesNotContain("Cancellation", save);

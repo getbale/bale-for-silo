@@ -11,7 +11,7 @@ use serde::Deserialize;
 
 use crate::abi::bytes;
 use crate::abi_api::ApiSession;
-use crate::api::{Api, ApiError, Stop};
+use crate::api::{Api, ApiError, Problem, Refusal, Stop};
 use crate::http_request::Failure;
 
 /// The login, the profile and the client's names. Credentials: never log them.
@@ -55,6 +55,8 @@ enum NoLogin {
     Network,
     /// The client is gone, or its login.
     Other,
+    /// The server refused to renew the login. Only a player's questions get this answer.
+    Refused(RefusedRenewal),
     /// Another viewer watches now. Only a player's questions get this answer.
     Stopped,
 }
@@ -115,6 +117,7 @@ impl LoginSource {
                     return Err(ApiError::NoAnswer(Failure::Other));
                 }
                 Some(Answer::Failed(NoLogin::Other)) => return Err(ApiError::Unreadable),
+                Some(Answer::Failed(NoLogin::Refused(refused))) => return Err(refused.into()),
                 Some(Answer::Failed(NoLogin::Stopped)) => return Err(ApiError::Stopped),
                 None if stop.is_stopped() => return Err(ApiError::Stopped),
                 None => {
@@ -157,6 +160,34 @@ impl LoginSource {
             }
             (result, _) => result,
         }
+    }
+}
+
+/// The server's words about it. A session that is over has none but its status.
+#[derive(Deserialize)]
+struct RefusedRenewal {
+    status: u16,
+    #[serde(rename = "type")]
+    kind: Option<String>,
+    title: Option<String>,
+    detail: Option<String>,
+}
+
+impl From<RefusedRenewal> for ApiError {
+    /// Renewing once more would be of no use, so the login doesn't count as rejected.
+    fn from(refused: RefusedRenewal) -> Self {
+        ApiError::Refused(Refusal {
+            status: refused.status,
+            login_rejected: false,
+            unreadable: false,
+            problem: Problem {
+                kind: refused.kind,
+                title: refused.title,
+                detail: refused.detail,
+                reason: None,
+            },
+            errors: Vec::new(),
+        })
     }
 }
 

@@ -22,8 +22,8 @@ public class PlaybackReplanTests
         Assert.All(request.ClientPlaybackContext.Deliveries.Values, delivery => Assert.DoesNotContain(audio, delivery.AudioDecodeCodecs));
         Assert.Contains("aac", request.ClientCapabilities.CodecsAudio);
         Assert.Contains("hevc", request.ClientCapabilities.CodecsVideo);
-        Assert.Same(start.ClientCapabilities.VideoDecode, request.ClientCapabilities.VideoDecode);
-        Assert.Same(start.ClientCapabilities.AudioPassthrough, request.ClientCapabilities.AudioPassthrough);
+        PlaybackProbe.AssertSame(start.ClientCapabilities.VideoDecode, request.ClientCapabilities.VideoDecode);
+        PlaybackProbe.AssertSame(start.ClientCapabilities.AudioPassthrough, request.ClientCapabilities.AudioPassthrough);
         Assert.Contains(audio, start.ClientCapabilities.CodecsAudio);
         Assert.Equal(PlaybackAudioSelectionException.Classification, request.Failure!.Classification);
         using var json = JsonDocument.Parse(JsonSerializer.Serialize(request, PlaybackJson.Default.PlaybackReplanRequestV3));
@@ -50,15 +50,15 @@ public class PlaybackReplanTests
         Assert.Equal(42, request.PositionSeconds);
         Assert.Equal(new PlaybackTrackIdentityV3("audio-3", 3), request.SelectedTracks.Audio);
         Assert.Equal(new PlaybackTrackIdentityV3("subtitle", 2), request.SelectedTracks.Subtitle);
-        Assert.Same(start.ClientCapabilities, request.ClientCapabilities);
-        Assert.Same(start.ClientFeatures, request.ClientFeatures);
+        PlaybackProbe.AssertSame(start.ClientCapabilities, request.ClientCapabilities);
+        PlaybackProbe.AssertSame(start.ClientFeatures, request.ClientFeatures);
         var original = request.ClientPlaybackContext.Deliveries["original_http"];
         Assert.False(original.Enabled);
         Assert.False(original.SupportedOnDevice);
         Assert.Equal(PlaybackAudioSelectionException.Classification, original.FailureReason);
         Assert.DoesNotContain(PlaybackProtocol.ClientSelectedAudioTrackClaim, original.ValidatedClaims);
-        Assert.Same(start.ClientPlaybackContext.Deliveries["hls"], request.ClientPlaybackContext.Deliveries["hls"]);
-        Assert.Same(start.ClientPlaybackContext.Deliveries["progressive"], request.ClientPlaybackContext.Deliveries["progressive"]);
+        PlaybackProbe.AssertSame(start.ClientPlaybackContext.Deliveries["hls"], request.ClientPlaybackContext.Deliveries["hls"]);
+        PlaybackProbe.AssertSame(start.ClientPlaybackContext.Deliveries["progressive"], request.ClientPlaybackContext.Deliveries["progressive"]);
         Assert.True(start.ClientPlaybackContext.Deliveries["original_http"].Enabled);
         Assert.Contains(PlaybackProtocol.ClientSelectedAudioTrackClaim, start.ClientPlaybackContext.Deliveries["original_http"].ValidatedClaims);
         using var json = JsonDocument.Parse(JsonSerializer.Serialize(request, PlaybackJson.Default.PlaybackReplanRequestV3));
@@ -95,11 +95,11 @@ public class PlaybackReplanTests
         Assert.Equal(123.5, request.PositionSeconds);
         Assert.Equal(new PlaybackTrackIdentityV3("selected-audio", 7), request.SelectedTracks.Audio);
         Assert.Equal(new PlaybackTrackIdentityV3("selected-subtitle", 8), request.SelectedTracks.Subtitle);
-        Assert.Same(start.ClientFeatures, request.ClientFeatures);
-        Assert.Same(start.ClientCapabilities, request.ClientCapabilities);
-        Assert.Same(start.ClientPlaybackContext, request.ClientPlaybackContext);
+        PlaybackProbe.AssertSame(start.ClientFeatures, request.ClientFeatures);
+        PlaybackProbe.AssertSame(start.ClientCapabilities, request.ClientCapabilities);
+        PlaybackProbe.AssertSame(start.ClientPlaybackContext, request.ClientPlaybackContext);
         Assert.Equal("failure_recovery", request.Operation);
-        Assert.Same(failure, request.Failure);
+        Assert.Equal(new PlaybackSentFailure(failure.Classification, failure.Message), request.Failure);
         Assert.Equal("1080p", request.QualityPreference);
         Assert.True(request.Metered);
         Assert.Equal(5000, request.BandwidthCapKbps);
@@ -276,8 +276,8 @@ public class PlaybackReplanTests
         var plan = PlaybackRoutePolicyTests.Plan("original_http", "hevc", "eac3");
         var request = PlaybackReplan.ForFailure(start, plan, "attempt", [], 1, 0,
             PlaybackReplan.Classify(1, false, true), PlaybackRoutePolicy.Decide(plan, false, ffmpegEnabled: false));
-        Assert.Same(start.ClientCapabilities, request.ClientCapabilities);
-        Assert.Same(start.ClientFeatures, request.ClientFeatures);
+        PlaybackProbe.AssertSame(start.ClientCapabilities, request.ClientCapabilities);
+        PlaybackProbe.AssertSame(start.ClientFeatures, request.ClientFeatures);
         Assert.Equal("http_failure", request.Failure!.Classification);
     }
 
@@ -298,11 +298,11 @@ public class PlaybackReplanTests
         AssertNoHdr(request.ClientPlaybackContext.Output.Display!.HdrTypes);
         Assert.Equal("unknown", request.ClientPlaybackContext.Output.Display.HdrEvidence);
         Assert.All(request.ClientPlaybackContext.Deliveries.Values, delivery => AssertNoHdr(delivery.HdrDetails));
-        Assert.Same(start.ClientCapabilities.CodecsVideo, request.ClientCapabilities.CodecsVideo);
-        Assert.Same(start.ClientCapabilities.VideoDecode, request.ClientCapabilities.VideoDecode);
-        Assert.Same(start.ClientCapabilities.CodecsAudio, request.ClientCapabilities.CodecsAudio);
-        Assert.Same(start.ClientFeatures, request.ClientFeatures);
-        Assert.Same(start.ClientPlaybackContext.Output.AudioPassthrough, request.ClientPlaybackContext.Output.AudioPassthrough);
+        PlaybackProbe.AssertSame(start.ClientCapabilities.CodecsVideo, request.ClientCapabilities.CodecsVideo);
+        PlaybackProbe.AssertSame(start.ClientCapabilities.VideoDecode, request.ClientCapabilities.VideoDecode);
+        PlaybackProbe.AssertSame(start.ClientCapabilities.CodecsAudio, request.ClientCapabilities.CodecsAudio);
+        PlaybackProbe.AssertSame(start.ClientFeatures, request.ClientFeatures);
+        PlaybackProbe.AssertSame(start.ClientPlaybackContext.Output.AudioPassthrough, request.ClientPlaybackContext.Output.AudioPassthrough);
         Assert.Equal("failed-plan", request.FailedPlanId);
         Assert.Equal("plan-attempt", request.PlanAttemptId);
         Assert.Equal(new[] { "prior", "opaque-key" }, request.AttemptedPlanKeys);
@@ -318,9 +318,9 @@ public class PlaybackReplanTests
         Assert.Equal("HDR output switch failed; server tone mapping required.", request.Failure.Message);
         // The device baseline and admitted request remain immutable for other sessions / Retry.
         Assert.True(start.ClientCapabilities.Hdr);
-        Assert.Same(hdr, start.ClientPlaybackContext.Output.Display!.HdrTypes);
+        PlaybackProbe.AssertSame(hdr, start.ClientPlaybackContext.Output.Display!.HdrTypes);
         Assert.Equal("exact", start.ClientPlaybackContext.Output.Display.HdrEvidence);
-        Assert.All(start.ClientPlaybackContext.Deliveries.Values, delivery => Assert.Same(hdr, delivery.HdrDetails));
+        Assert.All(start.ClientPlaybackContext.Deliveries.Values, delivery => PlaybackProbe.AssertSame(hdr, delivery.HdrDetails));
         using var json = JsonDocument.Parse(JsonSerializer.Serialize(request, PlaybackJson.Default.PlaybackReplanRequestV3));
         var body = json.RootElement;
         Assert.False(body.GetProperty("client_capabilities").GetProperty("hdr").GetBoolean());

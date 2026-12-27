@@ -40,18 +40,15 @@ public class PlaybackServerEndTests
             PlaybackReplan.ForFailure(start, Plan, "plan-attempt", [], 1, 30, new("decoder_failure"), route).ClientFeatures);
     }
 
+    /// <summary>
+    /// Which answers mean what: native/bale-core/src/player_session/tests/ended.rs, and PlayerCallsTests against the old rule.
+    /// </summary>
     [Fact]
-    public void OnlyA410WithEitherEndTypeSaysTheSessionIsOver()
+    public void EachEndIsKnownByItsName()
     {
-        Assert.Equal(PlaybackServerEnd.PausedTimeout, PlaybackServerEnds.From(Problem(410, "playback_session_paused_timeout")));
-        // Only `admin` names an administrator; the server may leave the reason out or add new ones.
-        Assert.Equal(PlaybackServerEnd.Administrator, PlaybackServerEnds.From(Problem(410, "playback_session_ended", "admin")));
-        Assert.Equal(PlaybackServerEnd.NoProgress, PlaybackServerEnds.From(Problem(410, "playback_session_ended", "no_progress")));
-        Assert.Equal(PlaybackServerEnd.Unspecified, PlaybackServerEnds.From(Problem(410, "playback_session_ended")));
-        Assert.Equal(PlaybackServerEnd.Unspecified, PlaybackServerEnds.From(Problem(410, "playback_session_ended", "something_new")));
-        Assert.Null(PlaybackServerEnds.From(Problem(410, "unsupported_source")));
-        Assert.Null(PlaybackServerEnds.From(Problem(404, "playback_session_ended")));
-        Assert.Null(PlaybackServerEnds.From(new Problem { ResponseStatusCode = 410, Type = "playback_session_ended" }));
+        foreach (var end in Enum.GetValues<PlaybackServerEnd>())
+            Assert.Equal(end, PlaybackServerEnds.From(new Problem { SessionOver = PlaybackServerEnds.LogName(end) }));
+        Assert.Null(PlaybackServerEnds.From(new Problem()));
         Assert.Null(PlaybackServerEnds.From(new HttpRequestException("offline")));
         Assert.Null(PlaybackServerEnds.From(null));
     }
@@ -93,11 +90,6 @@ public class PlaybackServerEndTests
         Assert.Equal(0, await reporter.ReplayAsync());
         Assert.Single(deletes);
     }
-
-    private static Problem Problem(int status, string code, string? reason = null) => new()
-    {
-        ResponseStatusCode = status, Type = "https://siloserver.org/docs/api/v2/problems/" + code, Reason = reason,
-    };
 
     private static HttpResponseMessage Stop(List<string> deletes, string? body)
     {

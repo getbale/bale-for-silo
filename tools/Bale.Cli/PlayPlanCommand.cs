@@ -16,9 +16,10 @@ internal static class PlayPlanCommand
         var capability = await client.Playback.GetCapabilitiesAsync(cancellationToken);
         var installation = new CliInstallation(capability.InstallationId!);
         var detail = await client.Detail.LoadAsync(contentId, cancellationToken: cancellationToken);
-        var start = options.Apply(PlaybackStartBuilder.Build(detail, new PlaybackSelection(options.FileId, SubtitleIndex: options.SubtitleIndex), profile.Id,
-            Guid.NewGuid().ToString(), options.StartSeconds, options.Capabilities(), identity));
-        var decision = await client.Playback.StartAsync(start, installation, cancellationToken);
+        var start = PlaybackStart.Of(detail, new PlaybackSelection(options.FileId, SubtitleIndex: options.SubtitleIndex), profile.Id,
+            options.StartSeconds, options.Capabilities(), identity) with { Delivery = options.Delivery };
+        var started = await client.Playback.StartAsync(start, installation, cancellationToken: cancellationToken);
+        var decision = started.Decision;
         var sessionId = decision.SessionId;
         // Process-local probe: no shared temporary journal to collide with another held CLI session.
         using var reporter = client.Playback.CreateProgressReporter(installation, journal: null, "bale-cli");
@@ -63,21 +64,20 @@ internal static class PlayPlanCommand
                     $" sidecar={(row.Url is { Length: > 0 } ? "yes" : "no")} fonts={(row.FontBundleUrl is { Length: > 0 } ? "yes" : "no")}");
 
             if (options.InspectHls) Console.WriteLine(await PlayPlanHls.DescribeAsync(client.Playback.OpenMedia(plan), client.Server, cancellationToken));
-            var planAttemptId = Guid.NewGuid().ToString();
             foreach (var target in options.ReanchorSeconds ?? [])
             {
-                if (sessionId is not { Length: > 0 } || decision.ServerFeatures?.Contains(PlaybackSeekReanchor.Feature) != true) return 1;
+                if (started.Attempt is not { } play || decision.ServerFeatures?.Contains(PlaybackSeekReanchor.Feature) != true) return 1;
                 // Like the player, seeks keep the current plan, tracks and recovery count (one
                 // on a fresh session). This command never mounts media or exercises Xbox APIs.
-                var replan = PlaybackReplan.ForSeek(start, plan, planAttemptId, [], 1, target);
-                decision = await client.Playback.ReplanAsync(sessionId, replan, installation, cancellationToken);
-                if (!PlaybackSeekReanchor.Matches(plan, decision, sessionId, start.FileId))
+                var answer = await play.AskForSeekAsync(target, kept: null, cancellationToken);
+                if (!answer.KeepsRoute)
                 {
                     Console.Error.WriteLine("reanchor rejected: response changed route identity or was not playable");
                     return 1;
                 }
-                plan = decision.PlaybackPlan!;
-                Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"reanchor target={target:0.###} same_route=yes attempt_count={replan.AttemptCount}"
+                play.Take(answer);
+                plan = play.Plan;
+                Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"reanchor target={target:0.###} same_route=yes attempt_count={answer.AttemptCount}"
                     + $" source={plan.Timeline?.SourceStartSeconds:0.###} player={plan.Timeline?.PlayerStartSeconds:0.###} offset={plan.Timeline?.TimelineOffsetSeconds:0.###}"));
                 if (options.InspectHls) Console.WriteLine(await PlayPlanHls.DescribeAsync(client.Playback.OpenMedia(plan), client.Server, cancellationToken));
             }

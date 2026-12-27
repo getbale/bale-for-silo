@@ -110,19 +110,6 @@ internal sealed record PlayPlanOptions(bool ClaimAv1, string? UrlFile, int HoldS
         double.TryParse(value, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out position)
         && double.IsFinite(position) && position is >= 0 and <= 31_536_000;
 
-    // hls: same as the app's DebugPlaybackDelivery.Apply, package HLS without changing decode claims.
-    // remux: only the original is withdrawn, as the app's audio-mapping failure replan does, so the
-    // server itself chooses between its progressive and HLS packagers.
-    internal PlaybackStartRequestV3 Apply(PlaybackStartRequestV3 start) => Delivery is not ("hls" or "remux") ? start : start with
-    {
-        ClientPlaybackContext = start.ClientPlaybackContext with
-        {
-            Deliveries = start.ClientPlaybackContext.Deliveries.ToDictionary(pair => pair.Key,
-                pair => (Delivery == "hls" ? pair.Key == "hls" : pair.Key != "original_http")
-                    ? pair.Value : pair.Value with { Enabled = false, SupportedOnDevice = false }),
-        },
-    };
-
     // --claim-av1 remains a compatibility no-op. AV1 is claimed as the app does with a usable rav1g.dll
     // (owner, 2026-11-26: rav1g's 2160p60 entry at 40 Mbps beside dav1d's 1080p60, and its HDR AV1 tone
     // map); --av1-max-height 1080 plans like a build without rav1g (dav1d's 1080p60 alone).

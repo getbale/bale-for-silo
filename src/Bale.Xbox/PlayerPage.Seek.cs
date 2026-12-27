@@ -259,8 +259,8 @@ public sealed partial class PlayerPage
         // A progressive remux seeks and reconnects this way too (protocol §6.2): a new URL at source.
         // The Rust remux's connection closes with the old mount; warm a spare during the replan.
         if (media.Progressive is not null) RustTransport.WarmConnection(attempt.Client.Server);
-        var decision = await RequestReanchorAsync(attempt, source);
-        if (!IsCurrent(attempt, media) || decision is null)
+        var answer = await RequestReanchorAsync(attempt, source);
+        if (!IsCurrent(attempt, media) || answer is null)
         {
             Log.Info("player: seek reanchor rejected");
             return null;
@@ -268,16 +268,16 @@ public sealed partial class PlayerPage
         Pause(attempt);
         DisposeMount(attempt);
         var kept = ClientBufferingReplan("seek_reanchor")?.BandwidthEstimateKbps;
-        attempt.Plan = decision.PlaybackPlan!;
-        attempt.ServerFeatures = decision.ServerFeatures ?? [];
+        attempt.Play!.Take(answer);
+        var plan = attempt.Play.Plan;
         // Every adopted replan is a new plan for buffering quality, with its own plan_summary.
         AdoptBufferingPlan(attempt, controllerInitiated: false, kept);
         // A forward-only remux opens at its keyframe origin, at most one GOP before the target.
-        attempt.Position = _sourcePosition = PlaybackProgressive.MountSourceStart(attempt.Plan, source);
+        attempt.Position = _sourcePosition = PlaybackProgressive.MountSourceStart(plan, source);
         _state = "loading";
         SetLoading(true);
-        var timeline = PlaybackTimeline.From(attempt.Plan.Timeline);
-        await MountPlanAsync(attempt, PlaybackProgressive.MountPlayerStart(attempt.Plan, timeline.PlayerStartSeconds), paused);
+        var timeline = PlaybackTimeline.From(plan.Timeline);
+        await MountPlanAsync(attempt, PlaybackProgressive.MountPlayerStart(plan, timeline.PlayerStartSeconds), paused);
         return await OpenedReplacementAsync(attempt);
     }
 
@@ -307,19 +307,17 @@ public sealed partial class PlayerPage
             && !replacement.FailureQueued ? replacement : null;
     }
 
-    /// <summary>A same-route seek_reanchor decision at <paramref name="source"/>, or null when the server changed the route.</summary>
-    private async Task<PlaybackDecision?> RequestReanchorAsync(Attempt attempt, double source)
+    /// <summary>A same-route seek_reanchor plan at <paramref name="source"/>, or null when the server changed the route.</summary>
+    private async Task<PlaybackNewPlan?> RequestReanchorAsync(Attempt attempt, double source)
     {
 #if DEBUG_SERVER
         if (attempt.DebugUrl is not null) return null;
 #endif
-        // After a lowering, a reanchor keeps asking for it (the kept step-down estimate, no source).
-        var request = PlaybackReplan.WithClientReplan(PlaybackReplan.ForSeek(attempt.Start!, attempt.Plan!, attempt.PlanAttemptId,
-            attempt.AttemptedPlanKeys, attempt.Replanned ? 2 : 1, source), ClientBufferingReplan("seek_reanchor"));
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(attempt.Cancellation.Token);
         deadline.CancelAfter(TimeSpan.FromSeconds(10));
-        PlaybackDecision decision;
-        try { decision = await attempt.Client.Playback.ReplanAsync(attempt.SessionId!, request, attempt.Services!.Installation, deadline.Token); }
+        PlaybackNewPlan answer;
+        // After a lowering, a reanchor keeps asking for it (the kept step-down estimate, no source).
+        try { answer = await attempt.Play!.AskForSeekAsync(source, ClientBufferingReplan("seek_reanchor"), deadline.Token); }
         catch (Exception ex) when (PlaybackServerEnds.From(ex) is { } end)
         {
             // The session is over; a pinned recovery would get the same answer (TvPlayerViewModel.kt). Leave, and every
@@ -332,7 +330,7 @@ public sealed partial class PlayerPage
             // The server lost the session: the renewal replaces this attempt; callers see a rejected reanchor.
             return null;
         }
-        return PlaybackSeekReanchor.Matches(attempt.Plan!, decision, attempt.SessionId!, attempt.Start!.FileId) ? decision : null;
+        return answer.KeepsRoute ? answer : null;
     }
 
     /// <summary>

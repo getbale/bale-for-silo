@@ -41,19 +41,18 @@ public class DebugPlaybackDeliveryTests
                     ? pair.Value with { Enabled = true, SupportedOnDevice = true } : pair.Value),
             },
         };
-        var forced = DebugPlaybackDelivery.Apply("hls", start);
-        Assert.NotSame(start, forced);
-        Assert.Equal(start, forced with { ClientPlaybackContext = start.ClientPlaybackContext });
-        Assert.Equal(start.ClientPlaybackContext, forced.ClientPlaybackContext with { Deliveries = start.ClientPlaybackContext.Deliveries });
+        var forced = PlaybackStartBuilder.Forced("hls", start);
+        PlaybackProbe.AssertSame(start, forced with { ClientPlaybackContext = start.ClientPlaybackContext });
+        PlaybackProbe.AssertSame(start.ClientPlaybackContext, forced.ClientPlaybackContext with { Deliveries = start.ClientPlaybackContext.Deliveries });
         foreach (var pair in start.ClientPlaybackContext.Deliveries)
         {
             var actual = forced.ClientPlaybackContext.Deliveries[pair.Key];
-            if (pair.Key == "hls") Assert.Same(pair.Value, actual);
-            else Assert.Equal(pair.Value with { Enabled = false, SupportedOnDevice = false }, actual);
+            if (pair.Key == "hls") PlaybackProbe.AssertSame(pair.Value, actual);
+            else PlaybackProbe.AssertSame(pair.Value with { Enabled = false, SupportedOnDevice = false }, actual);
         }
         Assert.True(start.ClientPlaybackContext.Deliveries["original_http"].Enabled);
         Assert.True(start.ClientPlaybackContext.Deliveries["progressive"].Enabled);
-        Assert.Same(start, DebugPlaybackDelivery.Apply("auto", start));
+        PlaybackProbe.AssertSame(start, PlaybackStartBuilder.Forced("auto", start));
         // Recovery/reanchor reuse the captured context even after the in-memory switch is reset.
         Assert.False(forced.ClientPlaybackContext.Deliveries["original_http"].Enabled);
     }
@@ -66,8 +65,8 @@ public class DebugPlaybackDeliveryTests
         var start = Start(new(AudioIndex: 1), 0);
         Assert.Contains("hevc", start.ClientCapabilities.CodecsVideo);
         Assert.Contains(start.ClientCapabilities.VideoDecode, decode => decode.Codec == "hevc");
-        var hls = DebugPlaybackDelivery.Apply("hls", start);
-        var forced = DebugPlaybackDelivery.Apply("hls-h264", start);
+        var hls = PlaybackStartBuilder.Forced("hls", start);
+        var forced = PlaybackStartBuilder.Forced("hls-h264", start);
         Assert.DoesNotContain("hevc", forced.ClientCapabilities.CodecsVideo);
         Assert.DoesNotContain("hevc", forced.ClientCapabilities.CodecsVideoHardware);
         Assert.DoesNotContain(forced.ClientCapabilities.VideoDecode, decode => decode.Codec == "hevc");
@@ -91,7 +90,7 @@ public class DebugPlaybackDeliveryTests
         using var server = new HandlerServer(stub);
         using var client = Create(server);
         var position = PlaybackStartPosition.ForStartRequest(0, 1560, suppressRewind ? 0 : PlaybackStartPosition.DefaultResumeRewindSeconds);
-        var start = DebugPlaybackDelivery.Apply(mode, Start(new(AudioIndex: 1), position));
+        var start = PlaybackStartBuilder.Forced(mode, Start(new(AudioIndex: 1), position));
         var decision = await client.Playback.StartAsync(start, new Installation());
         Assert.Equal(delivery, decision.PlaybackPlan!.Delivery);
         using var json = JsonDocument.Parse(stub.RequestBodies[1]!);
@@ -114,7 +113,7 @@ public class DebugPlaybackDeliveryTests
         foreach (var marker in new[]
         {
             "public string DeliveryMode { get; } = DebugPlaybackDelivery.Mode;",
-            "start = DebugPlaybackDelivery.Apply(attempt.DeliveryMode, start);",
+            "start = start with { Delivery = attempt.DeliveryMode };",
             "Log.Info(\"player: delivery forced=\" + attempt.DeliveryMode)",
         })
         {
@@ -123,7 +122,7 @@ public class DebugPlaybackDeliveryTests
             Assert.True(player.LastIndexOf("#if DEBUG_SERVER", index, StringComparison.Ordinal)
                 > player.LastIndexOf("#endif", index, StringComparison.Ordinal));
         }
-        Assert.Contains("attempt.Start = start;", player);
+        Assert.Contains("await client.Playback.StartAsync(start, services.Installation, headStart, ct);", player);
         var server = Read("DebugServer.cs.txt");
         Assert.StartsWith("#if DEBUG_SERVER", server);
         Assert.Contains("case (\"GET\", \"/delivery\"):", server);

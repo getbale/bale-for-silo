@@ -2,6 +2,8 @@
 //! server offers, and the fields for a connection that is too slow, which the server refuses without their feature
 //! (buffering_quality_v1; silo-server `validateBufferingQualityV3`).
 
+use serde::Deserialize;
+
 use super::contract::{PlaybackContext, ReplanBody, StartBody, VideoDecoder};
 use crate::buffering::{Mode, OBSERVED_REBUFFER_SOURCE};
 use crate::reanchor;
@@ -63,7 +65,7 @@ pub struct Negotiated {
 }
 
 /// What the start knows of the connection.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, Deserialize)]
 pub struct Connection {
     /// The server takes estimates from this device, and its connection isn't metered.
     pub sends_estimates: bool,
@@ -72,7 +74,7 @@ pub struct Connection {
 }
 
 /// How far a play keeps to the speed that the server holds the connection for.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, Deserialize)]
 pub struct Limits {
     pub mode: Mode,
     /// A debug play: no limit at all.

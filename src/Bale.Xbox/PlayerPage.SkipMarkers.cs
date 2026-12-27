@@ -108,7 +108,7 @@ public sealed partial class PlayerPage
 
     private SkipMarkerFacts SkipFacts(Attempt attempt)
     {
-        var fileId = attempt.Plan?.Source?.MediaFileId ?? attempt.Start?.FileId;
+        var fileId = attempt.Plan?.Source?.MediaFileId ?? attempt.FileId;
         var presented = attempt.Media is { Opened: true, Started: true, FailureQueued: false, Player: not null }
             && !ErrorVisible;
         var state = presented ? attempt.Media!.Player!.PlaybackSession.PlaybackState : MediaPlaybackState.None;

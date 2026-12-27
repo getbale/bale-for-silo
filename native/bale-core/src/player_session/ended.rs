@@ -62,3 +62,11 @@ pub fn is_lost(error: &SessionError) -> bool {
     problem(error, 404)
         .is_some_and(|(_, code)| ["playback_session_not_found", "not_found"].contains(&code))
 }
+
+/// What the player hears with a failure that ends its session: the end's name, or `lost`.
+pub fn session_over(error: &SessionError) -> Option<&'static str> {
+    match server_end(error) {
+        Some(end) => Some(end.name()),
+        None => is_lost(error).then_some("lost"),
+    }
+}

@@ -12,17 +12,24 @@ public sealed class PlaybackProgressReporter : IDisposable
 {
     private readonly BaleCoreApi.Player _player;
 
+    /// <param name="player">The viewer's, without a journal so far.</param>
     /// <param name="journal">The journal's file; null keeps it in memory only.</param>
-    internal PlaybackProgressReporter(BaleCoreApi api, PlaybackRequestScope scope, string origin, string loginId, string installationId, string? journal) =>
-        _player = new(api, scope.Request, json =>
+    internal PlaybackProgressReporter(BaleCoreApi.Player player, PlaybackRequestScope scope, string origin, string loginId, string installationId,
+        string? journal)
+    {
+        _player = player;
+        player.OpenJournal(json =>
         {
+            json.WriteStartObject("journal_of");
             json.WriteString("origin", origin);
             json.WriteString("login_id", loginId);
             json.WriteString("account_id", scope.AccountId);
             json.WriteString("profile_id", scope.ProfileId);
             json.WriteString("installation_id", installationId);
-            if (journal is not null) json.WriteString("journal", journal);
+            json.WriteEndObject();
+            if (journal is not null) json.WriteString("path", journal);
         });
+    }
 
     /// <summary>Call once after a successful start decision, before giving the session to a player.</summary>
     public Task AttachSessionAsync(string sessionId, double startPosition = 0, bool isPaused = false, CancellationToken cancellationToken = default) =>
@@ -100,6 +107,7 @@ public sealed class PlaybackProgressReporter : IDisposable
         }, BaleCoreApiJson.Default.JsonElement, cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>Also ends the viewer's plays: the journal has one writer at a time.</summary>
     public void Dispose() => _player.Dispose();
 }
 

@@ -198,7 +198,7 @@ internal sealed partial class BaleCoreApi : IDisposable
         {
             Status = failure.Status, ResponseStatusCode = failure.Status ?? 0,
             Type = failure.Type, Title = failure.Title, Detail = failure.Detail, Reason = failure.Reason,
-            Errors = failure.Errors,
+            Errors = failure.Errors, SessionOver = failure.SessionOver,
         },
         "unreadable" => new JsonException("The server's answer could not be read."),
         "invalid" => new InvalidDataException(failure.Message),
@@ -329,9 +329,10 @@ internal sealed partial class BaleCoreApi : IDisposable
 /// <param name="Unreadable">A refusal whose problem document can't be read; only of the account's and the player's calls.</param>
 /// <param name="Errors">The fields the server found wrong; only of the player's calls.</param>
 /// <param name="Code">The system's own code for a journal that can't be read or written.</param>
+/// <param name="SessionOver">The refusal ends the play's session: ended.rs's word for how.</param>
 internal sealed record BaleCoreApiFailure(string Error, uint? Failure = null, int? Status = null, bool? LoginRejected = null,
     string? Type = null, string? Title = null, string? Detail = null, string? Message = null, bool? Unreadable = null,
-    ProblemError[]? Errors = null, string? Reason = null, int? Code = null);
+    ProblemError[]? Errors = null, string? Reason = null, int? Code = null, string? SessionOver = null);
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower,
     UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, RespectRequiredConstructorParameters = true)]
@@ -360,6 +361,11 @@ internal sealed record BaleCoreApiFailure(string Error, uint? Failure = null, in
 [JsonSerializable(typeof(RequestsStatusAnswer))]
 [JsonSerializable(typeof(ServerPlaybackCapabilities))]
 [JsonSerializable(typeof(PlaybackDecision))]
+[JsonSerializable(typeof(PlaybackOffer))]
+[JsonSerializable(typeof(PlaybackStartAnswer))]
+[JsonSerializable(typeof(PlaybackNewPlan))]
+[JsonSerializable(typeof(PlaybackAsked))]
+[JsonSerializable(typeof(PlaybackPlanRemembered))]
 [JsonSerializable(typeof(int))]
 [JsonSerializable(typeof(SessionOver))]
 [JsonSerializable(typeof(SpeedTestAnswer))]

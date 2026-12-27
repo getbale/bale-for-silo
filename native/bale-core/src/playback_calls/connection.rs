@@ -99,6 +99,12 @@ pub struct ReportArguments {
     body: String,
 }
 
+impl ReportArguments {
+    pub fn new(body: String) -> Self {
+        ReportArguments { body }
+    }
+}
+
 /// Tells the server what a test measured.
 pub fn report_speed(api: Api, arguments: &ReportArguments) -> Result<(), ApiError> {
     let path = "/api/v2/playback/bandwidth-probe/results";
@@ -111,7 +117,7 @@ pub fn reset_limit(api: Api) -> Result<(), ApiError> {
     api.delete("/api/v2/playback/connection/learned-limit")
 }
 
-/// Tells the server how a plan went (`PlaybackRouteEvents`). Sent once: a busy server drops it.
+/// Tells the server how a plan went (player_session/plan_summary.rs). Sent once: a busy server drops it.
 pub fn report_route(api: Api, arguments: &ReportArguments) -> Result<(), ApiError> {
     let (path, body) = ("/api/v2/playback/route-events", arguments.body.as_bytes());
     api.ask(&Rules::ONCE, "POST", path, &[], body).map(drop)

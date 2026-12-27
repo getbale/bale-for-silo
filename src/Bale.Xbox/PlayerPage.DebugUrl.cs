@@ -17,11 +17,8 @@ public sealed partial class PlayerPage
             var capabilities = await DetectClaimsAsync(attempt);
             attempt.Cancellation.Token.ThrowIfCancellationRequested();
             attempt.HardwareDecode = capabilities.VideoDecode.Where(decode => decode.Hardware).ToArray();
-            attempt.Start = PlaybackStartBuilder.Build(DebugPlayUrlRequest.FileId, attempt.Client.ProfileId!,
-                Guid.NewGuid().ToString(), attempt.Request.OverridePosition, new(DebugPlayUrlRequest.FileId),
-                capabilities, DeviceIdentity.Current());
-            attempt.Plan = url.Plan();
-            attempt.PlanAttemptId = Guid.NewGuid().ToString();
+            attempt.FileId = DebugPlayUrlRequest.FileId;
+            attempt.Play = PlaybackAttempt.WithoutServer(DebugPlayUrlRequest.FileId, capabilities, url.Plan());
             attempt.Position = _sourcePosition = attempt.Request.OverridePosition ?? 0;
             // Attached means the local pipeline is active too; no reporter, journal, session id or Silo call exists.
             attempt.Attached = true;
@@ -54,8 +51,8 @@ public sealed partial class PlayerPage
         var probe = await Task.Run(() => DebugFileProbeReader.Read(media.Stream, media.Token));
         media.Token.ThrowIfCancellationRequested();
         attempt.Request = attempt.Request with { Detail = url.Detail(probe) };
-        attempt.Plan = url.Plan(probe);
-        media.Transport = PlaybackMedia.OpenDebugFile(url.Url, attempt.Plan);
+        attempt.Play = attempt.Play!.WithPlan(url.Plan(probe));
+        media.Transport = PlaybackMedia.OpenDebugFile(url.Url, attempt.Play.Plan);
         _debugUrlDiagnostics += "Debug file: " + probe.Describe() + "\n";
         Log.Info("player: debug file " + probe.Describe());
         return media;

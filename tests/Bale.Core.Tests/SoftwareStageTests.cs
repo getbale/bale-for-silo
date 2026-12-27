@@ -139,7 +139,7 @@ public sealed class SoftwareStageTests
         var start = PlaybackStartBuilder.Build("file", "profile", "attempt", null, PlaybackSelection.Auto, SoftwareFallbackTests.Device,
             PlaybackTestSupport.Identity);
         var replan = PlaybackReplan.ForFailure(start, file.Plan, "attempt", [], 1, 0,
-            new PlaybackFailureV3("decoder_failure", "decode failed", "FFmpegInteropX"), route);
+            new PlaybackFailureV3("decoder_failure", "decode failed"), route);
         Assert.False(Decodes(file.Versions[0], replan.ClientCapabilities.VideoDecode));
     }
 

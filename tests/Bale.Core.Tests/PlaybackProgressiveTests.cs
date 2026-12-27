@@ -115,8 +115,8 @@ public class PlaybackProgressiveTests
         plan.PlanAttemptKey = "key";
         var seek = PlaybackReplan.ForSeek(start, plan, "mount", [], 1, 300);
         Assert.Equal("seek_reanchor", seek.Operation);
-        Assert.Same(start.ClientPlaybackContext.Deliveries["progressive"], seek.ClientPlaybackContext.Deliveries["progressive"]);
-        Assert.Contains(PlaybackProgressive.RangeRefusalFeature, seek.ClientPlaybackContext.Deliveries["progressive"].Features);
+        PlaybackProbe.AssertSame(start.ClientPlaybackContext.Deliveries["progressive"], seek.ClientPlaybackContext.Deliveries["progressive"]);
+        Assert.Contains("progressive_range_refusal_v1", seek.ClientPlaybackContext.Deliveries["progressive"].Features);
         Assert.Empty(seek.AttemptedPlanKeys);
 
         var failure = PlaybackReplan.ForFailure(start, plan, "mount", [], 1, 300, new("player_failure", "MediaFailed"),
@@ -156,14 +156,14 @@ public class PlaybackProgressiveTests
         }
         finally { DebugPlaybackDelivery.TrySet(previous); }
         var start = Start(new(AudioIndex: 1), 0);
-        var forced = DebugPlaybackDelivery.Apply("progressive", start);
+        var forced = PlaybackStartBuilder.Forced("progressive", start);
         foreach (var pair in start.ClientPlaybackContext.Deliveries)
         {
             var actual = forced.ClientPlaybackContext.Deliveries[pair.Key];
-            if (pair.Key == "progressive") Assert.Same(pair.Value, actual);
-            else Assert.Equal(pair.Value with { Enabled = false, SupportedOnDevice = false }, actual);
+            if (pair.Key == "progressive") PlaybackProbe.AssertSame(pair.Value, actual);
+            else PlaybackProbe.AssertSame(pair.Value with { Enabled = false, SupportedOnDevice = false }, actual);
         }
-        Assert.Equal(start with { ClientPlaybackContext = forced.ClientPlaybackContext }, forced);
+        PlaybackProbe.AssertSame(start with { ClientPlaybackContext = forced.ClientPlaybackContext }, forced);
     }
 
     [Theory]
@@ -296,7 +296,7 @@ public class PlaybackProgressiveTests
         Assert.Equal(0, player.Session.NativeSeeks);
         Assert.Collection(handler.Progress, value => Assert.Equal(1528, value, 6), value => Assert.Equal(1516, value, 6),
             value => Assert.Equal(40, value, 6));
-        Assert.All(handler.ReplanFeatures, features => Assert.Contains(PlaybackProgressive.RangeRefusalFeature, features));
+        Assert.All(handler.ReplanFeatures, features => Assert.Contains("progressive_range_refusal_v1", features));
     }
 
     // Plans follow candidate_routes_v3.go progressiveCandidate and configureCopyRemuxTimelineV3:

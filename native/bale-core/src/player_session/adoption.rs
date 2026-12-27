@@ -1,6 +1,7 @@
 //! What an answer changes about the stream that plays, and what the play keeps of a plan it takes.
 
 use super::contract::{StartBody, Tracks};
+use super::replan_body::InvalidReplan;
 use crate::playback_plan::{PlaybackPlan, SelectedTracks, TrackIdentity};
 
 /// The first thing that a new plan changes about the stream, by a fixed name for the log. `None`: the player can go on
@@ -136,7 +137,14 @@ pub fn switches_audio_itself(plan: &PlaybackPlan, audio: i32) -> bool {
 }
 
 /// The player switched the audio itself: what comes later names the track that plays.
-pub fn take_switched_audio(start: &mut StartBody, plan: &mut PlaybackPlan, audio: i32) {
+pub fn take_switched_audio(
+    start: &mut StartBody,
+    plan: &mut PlaybackPlan,
+    audio: i32,
+) -> Result<(), InvalidReplan> {
+    if audio < 0 {
+        return Err(InvalidReplan::Tracks);
+    }
     let id = format!("file:{}:audio:{audio}", start.file_id);
     let tracks = plan
         .selected_tracks
@@ -147,6 +155,7 @@ pub fn take_switched_audio(start: &mut StartBody, plan: &mut PlaybackPlan, audio
     });
     start.audio_track_id = Some(id);
     start.audio_track_index = Some(audio);
+    Ok(())
 }
 
 /// A track change was taken: what comes later asks for its tracks.

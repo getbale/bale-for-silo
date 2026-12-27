@@ -63,6 +63,10 @@ internal sealed partial class BaleCoreApi
         {
             return NoLogin("stopped");
         }
+        catch (ApiException error) when (viewer is not null)
+        {
+            return RefusedLogin(error);
+        }
         catch (Exception)
         {
             return NoLogin("other");
@@ -70,6 +74,21 @@ internal sealed partial class BaleCoreApi
     }
 
     private static byte[] NoLogin(string why) => Encoding.UTF8.GetBytes($"\"{why}\"");
+
+    /// <summary>The server's words about a renewal (login_source.rs's <c>RefusedRenewal</c>).</summary>
+    private static byte[] RefusedLogin(ApiException error)
+    {
+        var problem = error as Problem;
+        return Player.Json(json =>
+        {
+            json.WriteStartObject("refused");
+            json.WriteNumber("status", error.ResponseStatusCode);
+            json.WriteString("type", problem?.Type);
+            json.WriteString("title", problem?.Title);
+            json.WriteString("detail", problem?.Detail);
+            json.WriteEndObject();
+        });
+    }
 
     private static unsafe void Answer(nint question, byte[] answer)
     {

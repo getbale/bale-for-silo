@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::api::answer::{Field, field};
-use crate::dotnet::optional_double;
+use crate::dotnet::{is_blank, optional_double};
 
 /// Objects of the server's answer, in which every field can be missing. An odd one is read as the generated client reads
 /// it (api/answer.rs): a field of another type is missing, and anything but an object is one without fields.
@@ -248,6 +248,14 @@ server_objects! {
     AvailableQuality {
         label: String,
         bitrate_kbps: i64,
+    }
+}
+
+impl PlaybackDecision {
+    pub fn is_playable(&self) -> bool {
+        self.outcome.as_deref() == Some("playable")
+            && !is_blank(self.session_id.as_deref())
+            && self.playback_plan.is_some()
     }
 }
 

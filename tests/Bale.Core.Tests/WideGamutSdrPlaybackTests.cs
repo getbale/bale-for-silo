@@ -162,7 +162,7 @@ public sealed class WideGamutSdrPlaybackTests
         var route = PlaybackRoutePolicy.Decide(plan, false, sdrOutput: true, files: Files(Version()));
         var recovery = PlaybackReplan.ForFailure(start, plan, "mount", [], 1, 25,
             PlaybackReplan.Classify(null, false, false), route);
-        Assert.Same(start.ClientCapabilities, recovery.ClientCapabilities);
+        PlaybackProbe.AssertSame(start.ClientCapabilities, recovery.ClientCapabilities);
         Assert.Equal("Console tone mapping failed; server tone mapping required.", recovery.Failure!.Message);
         Assert.True(ConsoleToneMapPolicy.RequiresToneMap(plan, true, Files(Version())));
         plan.Delivery = "server_transcode_hls";

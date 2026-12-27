@@ -24,7 +24,7 @@ public sealed class Terminal
     public bool? Retryable { get; set; }
 }
 
-/// <summary>How the server wants a file played. Everyone who holds one sees a change of it (<see cref="PlaybackReplan.WithLocalAudio"/>).</summary>
+/// <summary>How the server wants a file played. Everyone who holds one sees a change of it (<see cref="PlaybackAttempt.SwitchedAudio"/>).</summary>
 public sealed class PlaybackPlan
 {
     public string? SessionId { get; set; }

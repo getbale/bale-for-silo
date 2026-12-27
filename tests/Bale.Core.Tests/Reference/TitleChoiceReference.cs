@@ -2,9 +2,10 @@
 using Bale.Core.Api.Models;
 using Bale.Core.Detail;
 using Bale.Core.Playback;
-using AudioPassthroughCapabilities = Bale.Core.Detail.AudioPassthroughCapabilities;
 
 namespace Bale.Core.Tests.Reference.DetailLabels;
+
+using AudioPassthroughCapabilities = Bale.Core.Detail.AudioPassthroughCapabilities;
 
 /// <summary>Catalog-only TV Auto policy; explicit per-play picks remain the caller's responsibility.</summary>
 internal static class PlaybackAudioSelection
