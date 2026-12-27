@@ -13,7 +13,7 @@ use crate::card_overlay::{CardOverlayPreferencesData, FromResponsesArgs, from_re
 #[derive(Deserialize)]
 pub struct CardOverlayArguments {
     /// Someone watches, who may have chosen otherwise than the server.
-    has_profile: bool,
+    pub has_profile: bool,
 }
 
 pub fn card_overlays(

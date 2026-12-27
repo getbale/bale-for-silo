@@ -22,6 +22,11 @@ type Visit = test_visit::Visit<Shell, ShellScreen, Server>;
 
 const VIEWER: u64 = 3;
 
+const BRANDING: &str = "/api/v2/theme/branding";
+const RATINGS: &str = "/api/v2/capabilities/ratings";
+const BADGES: &str = "/api/v2/settings/overlay-config";
+const OWN_BADGES: &str = "/api/v2/settings/values/effective";
+
 /// What the server has.
 struct Server {
     /// The user's libraries: id, name, type and place.
@@ -32,6 +37,8 @@ struct Server {
     profiles: Vec<&'static str>,
     /// How many profiles there can be.
     limit: Option<i64>,
+    /// The server's own colour.
+    accent: Option<&'static str>,
     /// What has this in its address can't be read.
     fails: Option<&'static str>,
 }
@@ -49,6 +56,7 @@ impl Default for Server {
             kids_have_collections: false,
             profiles: vec!["sam", "robin"],
             limit: None,
+            accent: Some("#80c0ff"),
             fails: None,
         }
     }
@@ -92,6 +100,10 @@ impl test_visit::Library for Server {
             "/api/v2/requests/status" => ok(json!({
                 "requests_enabled": self.takes_requests, "allowed": true, "state": "available",
             })),
+            BRANDING => ok(json!({ "server_name": "Home server", "accent_color": self.accent })),
+            RATINGS => ok(json!({ "state": "available", "sources": [{ "source": "imdb" }] })),
+            BADGES => ok(json!({ "enabled": true })),
+            target if target.starts_with(OWN_BADGES) => ok(json!({ "items": [] })),
             _ => panic!("the shell doesn't ask for {target}"),
         }
     }
@@ -179,6 +191,7 @@ impl Visit {
             profile: Some("sam".into()),
             name: "sam".into(),
             server: "Home server".into(),
+            picture: None,
             viewer: VIEWER,
         };
         Self::of(Shell::new(start), server)

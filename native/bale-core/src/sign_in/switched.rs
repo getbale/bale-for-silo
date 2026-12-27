@@ -32,7 +32,7 @@ impl State {
 impl SignIn {
     /// Closes the profile and keeps its proof in memory for one way back. None: there is none.
     pub fn close_profile(&self) -> Option<(Viewer, String)> {
-        self.memory.settings.forget();
+        self.memory.forget_viewer();
         self.change(|state| {
             let (profile, proof) = (state.profile.take(), state.proof.take());
             state.select(None, None);
@@ -78,7 +78,7 @@ impl SignIn {
                 .is_some_and(|closed| closed.is_verified)
         };
         if can_reopen {
-            self.memory.settings.forget();
+            self.memory.forget_viewer();
         }
         can_reopen
             && self.change(|state| {

@@ -237,7 +237,7 @@ fn signing_out_is_asked_and_the_avatar_has_the_focus_after_a_no() {
     choose_in_profile(&mut shell, "Sign out");
     assert_eq!(shell.asked.last(), Some(&Request::SignOut));
     shell.step(page::Event::HostFocus(false));
-    shell.told(Told::Dismissed);
+    shell.told(Told::Stays);
     assert_eq!(shell.focus(), "avatar menu=none");
     assert!(shell.waits.iter().all(|(timer, _)| *timer != DWELL) || shell.page.dwell.is_none());
 }
@@ -252,9 +252,13 @@ fn while_bale_signs_out_nothing_else_about_accounts_works() {
     for label in ["Add profile", "Change account", "Sign out"] {
         let asked = shell.asked.len();
         choose_in_profile(&mut shell, label);
-        let is_about_focus =
-            |request: &Request| matches!(request, Request::FocusPage | Request::BarItems { .. });
-        assert!(shell.asked[asked..].iter().all(is_about_focus));
+        let is_harmless = |request: &Request| {
+            matches!(
+                request,
+                Request::FocusPage | Request::BarItems { .. } | Request::LookRead
+            )
+        };
+        assert!(shell.asked[asked..].iter().all(is_harmless));
         assert!(shell.press_beside(Press::Back));
     }
     // It is over when the shell is on screen again.

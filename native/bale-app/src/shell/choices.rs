@@ -8,7 +8,7 @@ use super::library_menu::{self, LibraryMenu, Section};
 use super::profile_menu::{self, Row};
 use super::root::{Entry, Over, Root};
 use super::tabs::{self, Library, LibraryTab, LibraryType, Tab};
-use super::{Menu, Request, Return, Shell};
+use super::{Asks, Menu, Request, Return, Shell};
 
 /// For You's rows (TVTopMenuBar.swift).
 pub(super) const FOR_YOU: [(ForYouKind, &str); 3] = [
@@ -184,7 +184,10 @@ impl Shell {
             Row::SwitchProfile => self.open_profiles(false),
             Row::AddProfile => self.open_profiles(true),
             Row::ChangeAccount => self.open_over(Over::ChangeAccount, Return::Avatar),
-            Row::SignOut => self.ask(Request::SignOut),
+            Row::SignOut => {
+                self.asks = Some(Asks::SignOut);
+                self.ask(Request::SignOut);
+            }
         }
     }
 

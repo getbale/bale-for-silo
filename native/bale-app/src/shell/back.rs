@@ -4,7 +4,7 @@
 use super::keys::{Anchor, Focus};
 use super::root::{Entry, Root};
 use super::tabs::Tab;
-use super::{Request, Shell};
+use super::{Asks, Request, Shell};
 
 impl Shell {
     /// The page under the bar had no use for Back. `has_focus`: focus is on that page. False: there is nothing left to go
@@ -32,9 +32,9 @@ impl Shell {
             self.go_home();
             return true;
         }
-        self.leaves_from = match self.keys.focus() {
-            Some(Focus::Tab(tab)) => Some(Anchor::Tab(tab)),
-            Some(Focus::Avatar) => Some(Anchor::Avatar),
+        self.asks = match self.keys.focus() {
+            Some(Focus::Tab(tab)) => Some(Asks::Leave(Anchor::Tab(tab))),
+            Some(Focus::Avatar) => Some(Asks::Leave(Anchor::Avatar)),
             _ => None,
         };
         false

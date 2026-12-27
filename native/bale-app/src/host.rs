@@ -621,6 +621,9 @@ pub enum Request {
     TestSpeed,
     /// Make the server forget the speed it learned: [`Told::LearnedLimitReset`].
     ResetLearnedLimit,
+    /// The session knows other badges or rating sources perhaps: every page on screen gets them. It never reaches the host.
+    #[serde(skip)]
+    LookRead,
     /// Look for servers on the network from now on, or stop: [`Told::ServersFound`]. It never reaches the host.
     #[serde(skip)]
     FindServers { on: bool },

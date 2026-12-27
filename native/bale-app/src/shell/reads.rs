@@ -1,5 +1,5 @@
 //! What the shell reads: the libraries and which of them have collections, the account's profiles, and whether the viewer
-//! may request titles.
+//! may request titles. It also reads what the cards of every page follow: the badges, and whose ratings the server shows.
 
 use std::collections::{HashSet, VecDeque};
 
@@ -32,6 +32,8 @@ impl Shell {
             }
             (Call::Profiles, Ok(Answer::Profiles(members))) => self.on_profiles(&members),
             (Call::Requests { .. }, Ok(Answer::Requests(enabled))) => self.on_requests(enabled),
+            // Also without an answer: then the cards get Bale's own badges.
+            (Call::Badges { .. } | Call::Ratings, _) => self.ask(Request::LookRead),
             // What was known before still counts.
             _ => {}
         }
@@ -95,7 +97,10 @@ impl Shell {
 
     // ---- The profile menu
 
+    /// Whether the menu has Requests; and the badges, which are as old.
     pub(super) fn read_requests(&mut self) {
+        let has_profile = self.open_profile().is_some();
+        self.call(Call::Badges { has_profile });
         self.steps.push(Step::End(REQUESTS));
         let viewer = self.start.viewer;
         self.call(Call::Requests { viewer });
@@ -111,8 +116,12 @@ impl Shell {
         }
     }
 
+    fn open_profile(&self) -> Option<&str> {
+        self.start.profile.as_deref().filter(|id| !id.is_empty())
+    }
+
     fn on_profiles(&mut self, members: &Members) {
-        let open = self.start.profile.as_deref().filter(|id| !id.is_empty());
+        let open = self.open_profile();
         // The list names no profile, so a deleted one is missing in it (AuthService.swift reconcileAvailableProfiles).
         if let Some(id) = open.filter(|id| members.by_id(id).is_none()) {
             let id = id.to_owned();

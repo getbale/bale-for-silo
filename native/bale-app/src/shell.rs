@@ -18,6 +18,7 @@ pub mod tabs;
 
 use std::time::Duration;
 
+use bale_core::catalog::address::Address;
 use serde::Deserialize;
 use ui::input::Action as Press;
 pub use ui::shell_content::Event as Drawn;
@@ -34,6 +35,9 @@ use crate::page::{self, Page, Tickets};
 
 pub type Event = page::Event<Drawn, Call>;
 pub type Step = page::Step<Draw, Call>;
+
+/// The key of the avatar's picture.
+const PICTURE: &str = "avatar";
 
 /// The dwell on a tab ([`keys::DWELL_MS`]).
 const DWELL: u8 = 1;
@@ -53,6 +57,8 @@ pub struct Start {
     pub name: String,
     /// What the server is called.
     pub server: String,
+    /// The address of the profile's picture.
+    pub picture: Option<String>,
     /// As in [`requests_page::Start`](crate::requests_page::Start).
     pub viewer: u64,
 }
@@ -74,6 +80,14 @@ enum Return {
     Avatar,
     /// Home (TvSettingsScreen.kt onNavigateHome).
     Home,
+}
+
+/// What the viewer can say no to, and stays.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Asks {
+    SignOut,
+    /// Out of Bale: Back came to its end with the focus there.
+    Leave(Anchor),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -120,8 +134,8 @@ pub struct Shell {
     requests: bool,
     others: Others,
     comes_back_to: Return,
-    /// Where the focus was in the bar as Back came to its end, while the viewer is asked whether to leave Bale.
-    leaves_from: Option<Anchor>,
+    /// The question that the viewer is asked.
+    asks: Option<Asks>,
     is_signing_out: bool,
     is_on_screen: bool,
     was_open: bool,
@@ -158,7 +172,7 @@ impl Shell {
             requests: false,
             others: Others::default(),
             comes_back_to: Return::default(),
-            leaves_from: None,
+            asks: None,
             is_signing_out: false,
             is_on_screen: false,
             was_open: false,
@@ -179,6 +193,9 @@ impl Shell {
         self.is_signing_out = false;
         self.drawn = show::Shown::default();
         self.retry_bar();
+        self.show_picture();
+        self.call(Call::ServerAccent);
+        self.call(Call::Ratings);
         self.read_requests();
         if !std::mem::replace(&mut self.was_open, true) {
             self.audiobooks = attach.audiobooks;
@@ -230,17 +247,7 @@ impl Shell {
             Told::PageShown => self.retry_bar(),
             Told::NothingToRecommend => self.show_stand_in(),
             Told::SigningOut => self.is_signing_out = true,
-            Told::Dismissed => {
-                // The question is closed: the avatar, not the menu's old row (TvMainShell.kt dismissProfileMenu).
-                if !self.is_signing_out {
-                    self.return_to_avatar();
-                }
-            }
-            Told::Stays => {
-                if let Some(anchor) = self.leaves_from.take() {
-                    self.enter(anchor, true);
-                }
-            }
+            Told::Stays => self.on_stays(),
             #[cfg(any(test, feature = "debug-probes"))]
             Told::OpenOver { page } => self.open_from_afar(*page),
             #[cfg(any(test, feature = "debug-probes"))]
@@ -249,6 +256,22 @@ impl Shell {
             Told::ShowRequestsSample => self.show_requests_sample(),
             _ => {}
         }
+    }
+
+    /// The question is closed, and the viewer said no.
+    fn on_stays(&mut self) {
+        match self.asks.take() {
+            // The avatar, not the menu's old row (TvMainShell.kt dismissProfileMenu).
+            Some(Asks::SignOut) if !self.is_signing_out => self.return_to_avatar(),
+            Some(Asks::Leave(anchor)) => _ = self.enter(anchor, true),
+            _ => {}
+        }
+    }
+
+    fn show_picture(&mut self) {
+        let picture = self.start.picture.as_deref().and_then(Address::web);
+        self.steps
+            .push(Step::Pictures(vec![(PICTURE.to_owned(), picture)]));
     }
 
     fn on_drawn(&mut self, event: Drawn) {

@@ -294,7 +294,7 @@ impl SignIn {
     /// What the last account or profile knew is not the next one's.
     fn forget_viewer(&self) {
         self.memory.household.forget();
-        self.memory.settings.forget();
+        self.memory.forget_viewer();
     }
 
     /// Who the account belongs to, as the server just said. Not when somebody else has signed in since `asked`.

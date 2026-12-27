@@ -2,8 +2,23 @@
 
 use super::*;
 
+/// What the shell read for itself, and not for the cards of every page.
 fn paths(shell: &Visit) -> Vec<String> {
-    shell.requests()
+    let mut paths = shell.requests();
+    paths.retain(|path| !is_look(path) && path != BRANDING);
+    paths
+}
+
+fn is_look(path: &str) -> bool {
+    path == RATINGS || path == BADGES || path.starts_with(OWN_BADGES)
+}
+
+fn times_asked(shell: &Visit, start: &str) -> usize {
+    let requests = shell.requests();
+    requests
+        .iter()
+        .filter(|path| path.starts_with(start))
+        .count()
 }
 
 const LIBRARIES: &str = "/api/v2/user/libraries";
@@ -106,7 +121,8 @@ fn a_newer_question_about_requests_takes_the_place_of_the_older_one() {
     shell.is_slow = true;
     shell.told(Told::Foreground);
     shell.told(Told::Foreground);
-    assert_eq!(shell.waiting, [Call::Requests { viewer: VIEWER }]);
+    let about_requests = |call: &&Call| call.group() == Some(calls::REQUESTS);
+    assert_eq!(shell.waiting.iter().filter(about_requests).count(), 1);
 }
 
 #[test]
@@ -145,4 +161,48 @@ fn an_unread_profile_list_leaves_the_menu_with_switch() {
     choose_in_profile(&mut shell, "Switch profile");
     let switches = opens(Over::Profiles { adds: false });
     assert_eq!(shell.asked.last(), Some(&switches));
+}
+
+#[test]
+fn the_badges_and_ratings_are_read_for_every_page() {
+    let mut shell = Visit::open(Server::default());
+    let (_, look) = shell.memory.look.known();
+    assert_eq!(look.ratings, ["imdb"]);
+    assert_eq!(look.badges.unwrap().source, "built-in");
+    let told = |shell: &Visit| {
+        let is_read = |request: &&Request| **request == Request::LookRead;
+        shell.asked.iter().filter(is_read).count()
+    };
+    assert_eq!(told(&shell), 2);
+    // With the badges that the profile chose itself.
+    assert_eq!(times_asked(&shell, OWN_BADGES), 1);
+    // The ratings again as the shell is back, and the badges once in a minute at most.
+    shell.come_back();
+    shell.told(Told::Foreground);
+    assert_eq!(times_asked(&shell, RATINGS), 2);
+    assert_eq!(times_asked(&shell, BADGES), 1);
+    choose_in_profile(&mut shell, "Settings");
+    assert_eq!(times_asked(&shell, BADGES), 1);
+}
+
+#[test]
+fn badges_that_cannot_be_read_are_bales_own() {
+    let shell = Visit::open(Server {
+        fails: Some("settings"),
+        ..Server::default()
+    });
+    let (_, look) = shell.memory.look.known();
+    assert_eq!(look.badges.unwrap().source, "built-in");
+    assert!(shell.was_asked(&Request::LookRead));
+}
+
+#[test]
+fn a_page_over_the_shell_gets_the_badges_that_came_after_it() {
+    let mut shell = Visit::new(Server::default());
+    shell.is_slow = true;
+    shell.enter();
+    shell.leave();
+    assert!(!shell.was_asked(&Request::LookRead));
+    shell.answer_all_but("nothing");
+    assert!(shell.was_asked(&Request::LookRead));
 }

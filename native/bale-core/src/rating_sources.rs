@@ -9,7 +9,7 @@ use crate::page_calls::read_answer;
 
 #[derive(Serialize)]
 pub struct Shown {
-    sources: Vec<String>,
+    pub sources: Vec<String>,
 }
 
 pub fn shown(api: Api) -> Result<Shown, ApiError> {

@@ -1,9 +1,20 @@
 use bale_core::account_calls::profiles::UserLibrary;
+use bale_core::api::Stop;
 use bale_core::app_storage::memory;
+use bale_core::test_http::{Reply, TestServer};
+use serde_json::{Value, json};
 
 use super::*;
 use crate::page::Call as _;
 use crate::test_visit::saved::account;
+
+fn json_reply(body: &Value) -> Reply {
+    Reply::Full {
+        status: 200,
+        headers: vec![("content-type".into(), "application/json".into())],
+        body: body.to_string().into_bytes(),
+    }
+}
 
 fn tabs() -> Vec<LibraryTab> {
     let library = |id: &str, kind: &str| UserLibrary {
@@ -28,6 +39,56 @@ fn a_tabs_library_is_kept_for_the_account_and_the_profile() {
     assert!(read(&robin, "one").is_empty());
 }
 
+/// What a server that says this of its colour leaves in the store, asked `times` times, and the requests it got.
+fn accent_kept(stores: &Stores, answer: Value, times: usize) -> (Option<String>, usize) {
+    let server = TestServer::start(move |request| {
+        assert_eq!(request.path(), "/api/v2/theme/branding");
+        // It tells everyone, so it hears nothing of who asks.
+        let mut headers = request.headers.iter();
+        assert!(!headers.any(|(name, _)| name.eq_ignore_ascii_case("authorization")));
+        json_reply(&answer)
+    });
+    let stop = Stop::default();
+    let login = [("authorization".to_owned(), "Bearer t".to_owned())];
+    let api = Api {
+        server: &server.base,
+        headers: &login,
+        stop: &stop,
+    };
+    for _ in 0..times {
+        read_accent(api, stores).unwrap();
+    }
+    let kept = server::accent(stores, &server.base).unwrap();
+    (kept, server.requests().len())
+}
+
+#[test]
+fn the_servers_colour_is_read_once_and_kept() {
+    let stores = memory::open();
+    let blue = json!({ "accent_color": "#80c0ff" });
+    assert_eq!(accent_kept(&stores, blue, 2), (Some("#80c0ff".into()), 1));
+    // It has none: that is kept too.
+    let plain = json!({ "server_name": "Cinema" });
+    assert_eq!(accent_kept(&stores, plain, 2), (Some(String::new()), 1));
+    // It doesn't say, and is asked again when Bale starts the next time.
+    assert_eq!(accent_kept(&stores, Value::Null, 2), (None, 1));
+}
+
+#[test]
+fn a_colour_that_is_known_is_not_asked_for() {
+    let stores = memory::open();
+    let server = TestServer::start(|_| panic!("nothing is asked"));
+    server::keep_accent(&stores, &server.base, None).unwrap();
+    let stop = Stop::default();
+    let api = Api {
+        server: &server.base,
+        headers: &[],
+        stop: &stop,
+    };
+    read_accent(api, &stores).unwrap();
+    assert!(server.requests().is_empty());
+}
+
 #[test]
 fn a_choice_and_the_tabs_outlive_the_visit_and_the_rest_ends_with_it() {
     let libraries = Call::Libraries { profile: None };
@@ -44,6 +105,13 @@ fn a_choice_and_the_tabs_outlive_the_visit_and_the_rest_ends_with_it() {
     assert_eq!(outlives(&libraries), (true, true));
     assert_eq!(outlives(&Call::Profiles), (true, true));
     assert_eq!(outlives(&keeps), (true, false));
+    for look in [
+        Call::Ratings,
+        Call::Badges { has_profile: true },
+        Call::ServerAccent,
+    ] {
+        assert_eq!(outlives(&look), (true, true));
+    }
     assert_eq!(outlives(&probe), (false, false));
     assert_eq!(outlives(&requests), (false, false));
     // Only the question about requests takes the place of the one before it.

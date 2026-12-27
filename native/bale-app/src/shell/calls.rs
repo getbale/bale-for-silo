@@ -1,16 +1,18 @@
 //! What the shell reads, and what it keeps on this Xbox.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::sync::{Mutex, PoisonError};
 
 use bale_core::account_calls::profiles;
 use bale_core::api::{Api, ApiError};
 use bale_core::app_session;
 use bale_core::app_storage::profile::{self, LibraryTab as KeptTab};
-use bale_core::app_storage::{self, StoreError, Stores};
+use bale_core::app_storage::{self, StoreError, Stores, server};
 use bale_core::grid_calls::library_shelves;
 use bale_core::household::Members;
 use bale_core::request_calls::{self, ViewerArguments};
-use bale_core::saved_servers::SavedAccount;
+use bale_core::saved_servers::{SavedAccount, to_base_url};
+use bale_core::server_probe;
 use bale_core::session_memory::Memory;
 
 use super::tabs::{LibraryTab, LibraryType, library_tabs};
@@ -32,6 +34,12 @@ pub enum Call {
     Profiles,
     /// Whether the server takes requests from the viewer. `viewer`: as the host counts them.
     Requests { viewer: u64 },
+    /// The badges on cards, for every page of the session ([`Request::LookRead`](crate::host::Request::LookRead)).
+    Badges { has_profile: bool },
+    /// Whose ratings the server shows, as [`Self::Badges`].
+    Ratings,
+    /// The server's own colour, which counts from the next start on. Asked once: later it is kept with the server's name.
+    ServerAccent,
     /// Keep the library that a tab shows.
     KeepLibrary {
         profile: Option<String>,
@@ -48,6 +56,8 @@ pub enum Answer {
     HasCollections(bool),
     Profiles(Members),
     Requests(bool),
+    /// The session has it.
+    Look,
     Kept,
 }
 
@@ -60,6 +70,9 @@ impl page::Call for Call {
             Self::HasCollections { .. } => "shell.collections",
             Self::Profiles => "shell.profiles",
             Self::Requests { .. } => "shell.requests",
+            Self::Badges { .. } => "shell.badges",
+            Self::Ratings => "shell.ratings",
+            Self::ServerAccent => "shell.accent",
             Self::KeepLibrary { .. } => "shell.keep_library",
         }
     }
@@ -85,6 +98,18 @@ impl page::Call for Call {
                 let status = request_calls::status(api, &memory.requests, &viewer)?;
                 Answer::Requests(status.is_enabled())
             }
+            Self::Badges { has_profile } => {
+                memory.look.read_badges(api, *has_profile)?;
+                Answer::Look
+            }
+            Self::Ratings => {
+                memory.look.read_ratings(api)?;
+                Answer::Look
+            }
+            Self::ServerAccent => {
+                read_accent(api, app_storage::here())?;
+                Answer::Kept
+            }
             Self::KeepLibrary {
                 profile,
                 tab,
@@ -98,17 +123,14 @@ impl page::Call for Call {
         })
     }
 
-    /// The bar has its tabs also when the viewer opened a title before they were there. A choice is kept wherever the viewer
-    /// goes next.
+    /// The bar has its tabs also when the viewer opened a title before they were there, and that title's page shows the
+    /// badges. A choice is kept wherever the viewer goes next.
     fn outlives_the_visit(&self) -> bool {
-        matches!(
-            self,
-            Self::Libraries { .. } | Self::Profiles | Self::KeepLibrary { .. }
-        )
+        !matches!(self, Self::HasCollections { .. } | Self::Requests { .. })
     }
 
     fn ends_with_the_page(&self) -> bool {
-        matches!(self, Self::Libraries { .. } | Self::Profiles)
+        self.outlives_the_visit() && !matches!(self, Self::KeepLibrary { .. })
     }
 
     fn group(&self) -> Option<u8> {
@@ -123,6 +145,33 @@ fn with_account<T>(
     let state = app_session::here()?.list.state();
     let account = app_session::saved_list::open_account(&state)?;
     work(app_storage::here(), account).ok()
+}
+
+/// A server that this Xbox signed in to before it asked for the colour is asked now, once in a run of Bale. What sign-in keeps
+/// meanwhile is newer.
+fn read_accent(api: Api, stores: &Stores) -> Result<(), ApiError> {
+    static ASKED: Mutex<Option<HashSet<String>>> = Mutex::new(None);
+    let server = to_base_url(api.server);
+    let is_unknown = || matches!(server::accent(stores, &server), Ok(None));
+    if !is_unknown() {
+        return Ok(());
+    }
+    let mut asked = ASKED.lock().unwrap_or_else(PoisonError::into_inner);
+    let is_first = asked.get_or_insert_default().insert(server.clone());
+    drop(asked);
+    if !is_first {
+        return Ok(());
+    }
+    // It tells everyone, so it hears nothing of who asks.
+    let anyone = Api {
+        headers: &Vec::new(),
+        ..api
+    };
+    if let Some(branding) = server_probe::branding(anyone)?.filter(|_| is_unknown()) {
+        // What this Xbox can't keep is asked again in the next run.
+        _ = server::keep_accent(stores, &server, branding.accent_color.as_deref());
+    }
+    Ok(())
 }
 
 fn chosen(
