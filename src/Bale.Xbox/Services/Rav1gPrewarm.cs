@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
-using Bale.Core.Browse;
 using Bale.Core.Detail;
+using Bale.Core.Native;
 using Bale.Core.Playback;
 
 namespace Bale.Xbox.Services;
