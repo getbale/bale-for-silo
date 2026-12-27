@@ -17,8 +17,6 @@
 //!   (`bale_ui_player_open`, `_set`, `_show`, `_progress`, `_focus`), ABI 20 its track menus (`bale_ui_player_menu`);
 //!   `bale_ui_key`, `bale_ui_focus`, `bale_ui_resize`, `bale_ui_suspend`, `bale_ui_resume`, `bale_ui_stats` and
 //!   `bale_ui_close` take any of them.
-//! - ABI 25: the modal dialog has its own slot beside the page's (`bale_ui_dialog_open`, `_set`, `_key`, `_focus`,
-//!   `_resize`, `_power`, `_stats`, `_close`), so that it opens over a Rust page as over a XAML one.
 //! - ABI 6: `bale_ui_set_accent(handle, argb)` gives any page the viewer's accent (Settings › Appearance › Accent
 //!   colour, or high contrast's system colour); the host sends it after opening and on every change. Before it, a
 //!   page draws with `color::ACCENT_FALLBACK`.
@@ -26,7 +24,6 @@
 //!   JSON (Trueline's README, "A screen"; epx from the screen's top left), freed with `bale_ui_free`. E_NOTIMPL for
 //!   Home; S_FALSE before the page is built. ABI 8 adds the Detail page to it.
 //!
-//! ABI 42 adds the synopsis reader payload to `bale_ui_dialog_set`.
 //! ABI 44 adds Request Detail to the Detail page's JSON: the action kinds `request`, `requesting`, `request-again`,
 //! `open`, `status` (unfocusable, with `icon` `clock`, `download` or `info`), `cancel` and `follow` (`on`), and the hero's
 //! `alert`.
@@ -95,8 +92,9 @@
 //! of a page of the host's own) are gone. A question that a page asks can have a third button (`alternative`) and a text
 //! that `scrolls`. The calls `saved_servers.requires_http_approval` and `.approve_http` take the server.
 //!
-//! ABI 73: one layer over every page has what opens there (`app_abi/overlays_abi.rs`): `bale_app_overlays_open`, `_ask` and
-//! `_describe`. A page asks it itself, so its host hears of neither the question nor the answer. `bale_ui_toast_*` is gone.
+//! ABI 73: one layer over every page has what opens there (`app_abi/overlays_abi.rs`): `bale_app_overlays_open`, `_ask`,
+//! `_key` and `_describe`. A page asks it itself, so its host hears of neither the question nor the answer. `bale_ui_toast_*`
+//! and `bale_ui_dialog_*` are gone.
 //!
 //! ABI 34: bale_ui_close(handle, transition) leaves the last grid, landing or Detail visual
 //! on the outgoing host until XAML unloads it when transition is nonzero. bale_ui_return_slot reads the focused landing slot or
@@ -136,9 +134,6 @@ use bale_core as _;
 
 #[cfg(windows)]
 mod abi;
-#[cfg(any(windows, test))]
-#[cfg(any(windows, test))]
-mod dialog_json;
 #[cfg(any(windows, test))]
 mod panel_json;
 

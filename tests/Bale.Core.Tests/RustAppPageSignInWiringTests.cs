@@ -11,7 +11,6 @@ public class RustAppPageSignInWiringTests
 
     [Theory]
     [InlineData("find_servers")]
-    [InlineData("consent")]
     [InlineData("use_server")]
     [InlineData("forget_server")]
     [InlineData("connect")]

@@ -1,7 +1,7 @@
 namespace Bale.Core.Layout;
 
 /// <summary>
-/// Who's watching, the profile editor, Change account and the PIN pad (ui-pages.md B.2 item 10;
+/// Who's watching, the profile editor and Change account (ui-pages.md B.2 item 10;
 /// generator ui-layout-profiles.py). The editor's two parts are the sign-in pages' (<see cref="SignInLayout"/>).
 /// </summary>
 public sealed record ProfilesLayout(LayoutTokens Tokens)
@@ -41,14 +41,6 @@ public sealed record ProfilesLayout(LayoutTokens Tokens)
     public double AccountRowPaddingLeft => 6 * U;
     public double AccountRowPaddingRight => Tokens.GapMedium + 2 * U;
     public double AccountRowGap => Tokens.GapMedium - 2 * U;
-
-    // PIN pad
-    public double PinKeyGap => Tokens.GapSmall + 2 * U;
-    public double PinPanelWidth => 3 * Tokens.ButtonHeight + 2 * PinKeyGap + 4 * Tokens.GapLarge;
-    public double PinPictureSize => 28 * U;
-    public double PinDotSize => 6 * U;
-    public double PinDotGap => 7 * U;
-    public double PinDotStroke => 0.75 * U;
 
     public static ProfilesLayout Xbox { get; } = new(LayoutTokens.Xbox);
 }

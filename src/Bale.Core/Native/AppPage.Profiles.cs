@@ -57,5 +57,4 @@ public sealed partial class AppPage
     public void TellAccount(string? username) => Tell("account", json => json.WriteString("username", username));
 
     /// <summary>All digits of a PIN are in the pad. They are never logged.</summary>
-    public void TellPin(string digits) => Tell("pin", json => json.WriteString("digits", digits));
 }

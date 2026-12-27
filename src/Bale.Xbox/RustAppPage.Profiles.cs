@@ -10,14 +10,11 @@ using Windows.UI.Xaml.Navigation;
 namespace Bale.Xbox;
 
 /// <summary>
-/// What Who's watching, a profile's form and its pictures ask for (host.rs's <c>Request</c>): the PIN pad and the dialogs over
-/// the page, who uses Bale from now on, and what this Xbox remembers of that.
+/// What Who's watching, a profile's form and its pictures ask for (host.rs's <c>Request</c>): who uses Bale from now on, and
+/// what this Xbox remembers of that.
 /// </summary>
 public sealed partial class RustAppPage
 {
-    // Made when first opened.
-    private ProfilePinDialog? _pinPad;
-
     /// <summary>Who's watching, also the debug server's sample of it.</summary>
     internal bool ShowsProfiles => _entry?.Kind == RustAppEntry.ProfilesKind;
 
@@ -39,18 +36,6 @@ public sealed partial class RustAppPage
         {
             case "cover":
                 SetCover(Text(request, "cover")!, Text(request, "text"));
-                break;
-            case "ask_pin":
-                AskPin(Text(request, "title")!, request.GetProperty("profile"));
-                break;
-            case "checking_pin":
-                _pinPad?.SetVerifying(true);
-                break;
-            case "refuse_pin":
-                _pinPad?.ShowError(Text(request, "text")!);
-                break;
-            case "close_pin":
-                _pinPad?.Hide(restoreFocus: false);
                 break;
             case "edit_profile":
                 Frame.Navigate(typeof(RustAppPage), RustAppEntry.ProfileEditor(entry, Text(request, "profile")));
@@ -92,24 +77,6 @@ public sealed partial class RustAppPage
         }
     }
 
-    // ---- The PIN pad
-
-    private bool ProfilePromptIsOpen => _pinPad?.IsOpen == true;
-
-    private bool DismissProfilePrompt() => _pinPad?.Dismiss() == true;
-
-    private void AskPin(string title, JsonElement profile)
-    {
-        if (_pinPad is null)
-        {
-            _pinPad = new ProfilePinDialog();
-            _pinPad.PinEntered += digits => _entry?.Page.TellPin(digits);
-            _pinPad.Dismissed += () => _entry?.Page.Tell("pin_left");
-            Root.Children.Add(_pinPad);
-        }
-        _pinPad.Show(new ProfileView(new Profile { Id = Text(profile, "id"), Name = Text(profile, "name") }, Picture(profile)), title);
-    }
-
     private static Uri? Picture(JsonElement profile) => Uri.TryCreate(Text(profile, "picture"), UriKind.Absolute, out var picture) ? picture : null;
 
     // ---- Back
@@ -138,7 +105,6 @@ public sealed partial class RustAppPage
 
     private void OnNavigatedFromProfiles(NavigationEventArgs e)
     {
-        _pinPad?.Hide(restoreFocus: false);
         // Only from a profile's form and Change account is there a way back to this choice.
         var comesBack = e.Parameter is RustAppEntry { Kind: RustAppEntry.ChangeAccountKind or RustAppEntry.ProfileEditorKind };
         if (ShowsProfiles && !IsProfilePreview && !comesBack) Session.ForgetProfileSwitchReturn();

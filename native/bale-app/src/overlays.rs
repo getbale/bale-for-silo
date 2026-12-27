@@ -1,5 +1,6 @@
 //! What lies over every page: one layer for the whole window. It holds the toast, and one thing that has every key while it
-//! is open: a dialog. A page asks for them ([`Request`]), and so does the host for its own pages ([`host::Ask`]).
+//! is open: a dialog or the PIN pad. A page asks for them ([`Request`]), and so does the host for its own pages
+//! ([`host::Ask`]).
 //!
 //! It is a state like a page ([`crate::page`]): an event goes in, and what is to be done comes out, in its order. It draws
 //! nothing and keeps no time itself. native/bale-native runs it (`app_abi/overlays.rs`), one for the window, and
@@ -12,6 +13,7 @@ pub mod dialogs;
 pub mod host;
 mod layout;
 mod open;
+mod pin_pad;
 mod toasts;
 
 use std::time::Duration;
@@ -19,11 +21,12 @@ use std::time::Duration;
 use ui::input::Action;
 
 pub use self::asked::Asked;
-use self::asked::Link;
+use self::asked::{Link, Pin};
 use self::dialogs::{Answer, Dialog};
 use self::host::Room;
 pub use self::open::Asker;
-use self::open::Open;
+use self::open::{Open, What};
+use self::pin_pad::PinPad;
 pub use self::toasts::Toast;
 use self::toasts::Toasts;
 use crate::host::Told;
@@ -93,6 +96,11 @@ pub enum Event {
         number: u64,
         index: usize,
     },
+    /// [`Step::Picture`] is in this file.
+    Picture {
+        number: u64,
+        path: String,
+    },
     /// The answer to [`Step::OpenLink`]: whether a browser took it.
     LinkOpened {
         number: u64,
@@ -141,7 +149,8 @@ pub enum Step {
         scale: f32,
     },
     ClearToast,
-    /// Open this drawing, in the place of what is open ([`Event::Drawn`]).
+    /// Open this drawing, in the place of what is open ([`Event::Drawn`]). What fills a profile's circle is a file of the
+    /// app's, in its Assets.
     OpenDialog {
         number: u64,
         content: Box<ui::dialog::Content>,
@@ -191,6 +200,11 @@ pub enum Step {
     MakeCode {
         number: u64,
         address: String,
+    },
+    /// Get this picture ([`Event::Picture`]).
+    Picture {
+        number: u64,
+        url: String,
     },
     /// Give this link to a browser ([`Event::LinkOpened`]).
     OpenLink {
@@ -244,6 +258,7 @@ impl Overlays {
                 name,
             } => self.focused(number, index, name),
             Event::Chosen { number, index } => self.chosen(number, index),
+            Event::Picture { number, path } => self.picture_came(number, path),
             Event::LinkOpened { number, is_opened } => self.link_opened(number, is_opened),
             Event::AnswerNow { number } => self.dismiss_this(number),
             Event::Room { toast, room } => match self.window {
@@ -262,7 +277,15 @@ impl Overlays {
     fn asked(&mut self, number: u64, asker: Asker, asked: Asked) -> Vec<Step> {
         match asked {
             Asked::Toast(toast) => self.toasts.ask(number, toast),
-            Asked::Dialog(dialog) => self.show(number, asker, dialog),
+            Asked::Dialog(dialog) => self.show_dialog(number, asker, dialog),
+            Asked::Pin(Pin { title, profile }) => {
+                let pad = PinPad::new(title, profile);
+                let picture = pad.picture().map(str::to_owned);
+                let mut steps = self.show(number, asker, What::Pin(pad));
+                steps.extend(picture.map(|url| Step::Picture { number, url }));
+                steps
+            }
+            Asked::Pad(change) => self.change_pad(asker, change),
             Asked::ReadOn { title, text } => self.read_on(asker, title, text),
             Asked::Link(link) => {
                 let address = link.address.clone();
@@ -279,7 +302,7 @@ impl Overlays {
             return Vec::new();
         };
         let dialog = Dialog::link(link.title, link.text, link.address, svg);
-        self.show(number, asker, dialog)
+        self.show_dialog(number, asker, dialog)
     }
 
     fn resize(&mut self, window: Window) -> Vec<Step> {

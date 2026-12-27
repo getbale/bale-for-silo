@@ -44,14 +44,4 @@ public sealed class ProfilesLayoutTests
         Assert.Equal(20, Layout.AccountRowPaddingRight);
         Assert.Equal(12, Layout.AccountRowGap);
     }
-
-    [Fact]
-    public void ThePinPanelFitsTheSafeArea()
-    {
-        Assert.Equal(240, Layout.PinPanelWidth);
-        Assert.Equal(12, Layout.PinKeyGap);
-        Assert.Equal(56, Layout.PinPictureSize);
-        Assert.Equal(14, Layout.PinDotGap);
-        Assert.Equal(1.5, Layout.PinDotStroke);
-    }
 }

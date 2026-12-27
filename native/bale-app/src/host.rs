@@ -496,15 +496,19 @@ pub enum Request {
     /// Whether the bar over the page has a button that goes back.
     BackButton { shown: bool },
     /// Ask for a profile's PIN: [`Told::Pin`] or [`Told::PinLeft`].
+    #[serde(skip_serializing)]
     AskPin {
         title: &'static str,
         profile: Viewer,
     },
     /// The PIN is being checked.
+    #[serde(skip_serializing)]
     CheckingPin,
     /// This came of the PIN; the pad takes another one.
+    #[serde(skip_serializing)]
     RefusePin { text: String },
     /// The pad has done its work.
+    #[serde(skip_serializing)]
     ClosePin,
     /// The account has this many profiles.
     ProfileCount { count: usize },
@@ -1026,8 +1030,6 @@ mod tests {
                 username: Some(username),
             }),
             Ok(Told::Account { username: None }),
-            Ok(Told::Pin { digits }),
-            Ok(Told::PinLeft),
             Ok(Told::SigningOut),
             Ok(Told::Stays),
             Ok(Told::SettingKept {
@@ -1072,7 +1074,7 @@ mod tests {
         assert_eq!(restore.content_id, "title");
         assert_eq!((content_id.as_str(), file.as_str()), ("title", "file"));
         assert_eq!(text, "a film ");
-        assert_eq!((username.as_str(), digits.0.as_str()), ("account", "1234"));
+        assert_eq!(username, "account");
         assert_eq!(
             (time.as_str(), day.as_str()),
             ("2026-11-02T03:00:00Z", "Nov 2")

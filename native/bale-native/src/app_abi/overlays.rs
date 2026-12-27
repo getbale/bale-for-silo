@@ -11,6 +11,8 @@ use std::time::Duration;
 use bale_app::overlays::dialogs::Dialog;
 use bale_app::overlays::host::{Ask, Tell};
 use bale_app::overlays::{Asked, Asker, Event, Overlays, Step, Timer, Toast, Window};
+use bale_core::abi_pictures;
+use bale_core::catalog::address::Address;
 use ui::input::Press;
 use ui::log;
 use ui::win::UiThread;
@@ -31,12 +33,16 @@ thread_local! {
     static LAYER: RefCell<Option<Layer>> = const { RefCell::new(None) };
 }
 
+/// The folder of the fonts in the app's own files.
+const FONTS: &str = "Fonts";
+
 struct Layer {
     state: Overlays,
     compositor: Compositor,
     /// The host's, which nothing else draws in.
     container: ContainerVisual,
-    fonts: PathBuf,
+    /// The app's own files.
+    assets: PathBuf,
     ui: UiThread,
     tells: Tells,
     timers: HashMap<Timer, Waiting>,
@@ -70,14 +76,14 @@ struct Toasts {
 pub fn open(
     compositor: Compositor,
     container: ContainerVisual,
-    fonts: PathBuf,
+    assets: PathBuf,
     tells: Tells,
 ) -> windows_core::Result<()> {
     LAYER.set(Some(Layer {
         state: Overlays::default(),
         compositor,
         container,
-        fonts,
+        assets,
         ui: UiThread::current()?,
         tells,
         timers: HashMap::new(),
@@ -243,7 +249,12 @@ fn carry_out(step: Step) {
             let is_drawn = is_done("dialog", opened);
             self::step(Event::Drawn { number, is_drawn });
         }
-        Step::DrawDialog(content) => Drawing::dialog("dialog set", |view| view.set(*content)),
+        Step::DrawDialog(content) => {
+            let content = with(|layer| layer.with_files(*content));
+            if let Some(content) = content {
+                Drawing::dialog("dialog set", |view| view.set(content));
+            }
+        }
         Step::Press(action) => {
             Drawing::dialog("dialog key", |view| view.input(action).map(drop));
         }
@@ -280,6 +291,7 @@ fn carry_out(step: Step) {
             step_soon(Event::AnswerNow { number });
         }
         Step::MakeCode { number, address } => tell(&Tell::MakeCode { number, address }),
+        Step::Picture { number, url } => picture(number, &url),
         Step::OpenLink { number, address } => tell(&Tell::OpenLink { number, address }),
         Step::Wait {
             timer,
@@ -308,6 +320,24 @@ fn tell(tell: &Tell) {
     tells(json.as_ptr(), json.len());
 }
 
+/// Gets a picture, later: its circle has an initial meanwhile.
+fn picture(number: u64, url: &str) {
+    let Some(address) = Address::web(url) else {
+        return;
+    };
+    let Some(ui) = with(|layer| layer.ui.clone()) else {
+        return;
+    };
+    let came = move |path: Option<PathBuf>, _| {
+        let Some(path) = path else {
+            return;
+        };
+        let path = path.to_string_lossy().into_owned();
+        ui.post(move || _ = guarded(|| step(Event::Picture { number, path })));
+    };
+    abi_pictures::file(&address, Box::new(came));
+}
+
 fn time_up(timer: Timer) {
     let ticket = with(|layer| Some(layer.timers.get(&timer)?.ticket)).flatten();
     if let Some(ticket) = ticket {
@@ -319,7 +349,11 @@ impl Layer {
     fn draw_toast(&mut self, content: &ui::toast::Content, scale: f32) -> windows_core::Result<()> {
         let toasts = match &mut self.toast {
             Some(toasts) => toasts,
-            empty => empty.insert(Toasts::new(&self.compositor, &self.container, &self.fonts)?),
+            empty => empty.insert(Toasts::new(
+                &self.compositor,
+                &self.container,
+                &self.assets.join(FONTS),
+            )?),
         };
         to_host_units(&toasts.root, scale)?;
         let _place = toasts.view.show(scale, content)?;
@@ -355,14 +389,25 @@ impl Layer {
             guarded(|| step(event));
         };
         let place = (&self.compositor, &self.container);
-        let opened = Drawing::open_dialog(place, window, &self.fonts, self.ui.clone(), says);
+        let fonts = self.assets.join(FONTS);
+        let opened = Drawing::open_dialog(place, window, &fonts, self.ui.clone(), says);
         #[cfg(feature = "debug-probes")]
         {
             self.failure.last = opened.as_ref().err().map(ToString::to_string);
         }
         self.drawing = Some(opened?);
+        let content = self.with_files(content);
         Drawing::dialog("dialog set", |view| view.set(content));
         Ok(())
+    }
+
+    /// The drawing reads a profile's circle from a file.
+    fn with_files(&self, mut content: ui::dialog::Content) -> ui::dialog::Content {
+        if let Some(pin) = &mut content.pin {
+            let path = self.assets.join(&pin.avatar.fill);
+            pin.avatar.fill = path.to_string_lossy().into_owned();
+        }
+        content
     }
 
     fn wait(&mut self, timer: Timer, ticket: u64, after: Duration) -> windows_core::Result<()> {

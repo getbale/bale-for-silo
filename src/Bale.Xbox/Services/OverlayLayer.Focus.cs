@@ -18,12 +18,18 @@ internal static unsafe partial class OverlayLayer
     /// <summary>Whose focus moves are held back meanwhile.</summary>
     private static UIElement? _heldRoot;
     private static Control? _hadFocus;
+    /// <summary>
+    /// When a Back key closed something as it went down, as it does the PIN pad: a system Back of the same press, right after,
+    /// is not for the page.
+    /// </summary>
+    private static long _usedBackAt = -SamePressMs;
+    private const long SamePressMs = 500;
 
     /// <summary>Something over the page has the keys, or is about to.</summary>
     internal static bool IsOpen => Ask(OverlayAsk.IsOpen()) != 0;
 
     /// <summary>Back that came without a key of the layer's. False: nothing is open.</summary>
-    internal static bool TakesBack() => Ask(OverlayAsk.Back()) != 0;
+    internal static bool TakesBack() => Ask(OverlayAsk.Back()) != 0 || Environment.TickCount64 - _usedBackAt < SamePressMs;
 
     /// <summary>The layer's own popup, which is no overlay of its own for the debug server.</summary>
     internal static bool IsPlace(Popup popup) => ReferenceEquals(popup, _popup);
@@ -121,6 +127,8 @@ internal static unsafe partial class OverlayLayer
             var isRepeat = isDown && e.KeyStatus.WasKeyDown;
             // The key itself: XAML reads a controller's A as Space and its D-pad as arrows.
             var isTaken = bale_app_overlays_key((int)e.OriginalKey, isDown ? 1 : 0, isRepeat ? 1 : 0) != 0;
+            if (isTaken && isDown && e.OriginalKey is (VirtualKey.Escape or VirtualKey.GamepadB) && !IsOpen)
+                _usedBackAt = Environment.TickCount64;
 #if DEBUG_SERVER
             if (!isRepeat)
                 DebugNavigationHistory.Shared.Add("key", $"over the page {e.OriginalKey} {(isDown ? "down" : "up")} reply={(isTaken ? "Handled" : "NotHandled")}");

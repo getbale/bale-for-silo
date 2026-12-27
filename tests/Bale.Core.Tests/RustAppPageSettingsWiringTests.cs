@@ -14,7 +14,6 @@ public class RustAppPageSettingsWiringTests
     [InlineData("switch_profile")]
     [InlineData("home_sections")]
     [InlineData("sign_out")]
-    [InlineData("link_code")]
     [InlineData("read_account")]
     [InlineData("read_connection")]
     [InlineData("test_speed")]

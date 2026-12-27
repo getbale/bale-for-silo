@@ -8,7 +8,6 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <None Include="../../native/bale-native/tests/data/*.json" Link="DialogData/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../native/bale-app/tests/data/*.json" Link="AppData/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 

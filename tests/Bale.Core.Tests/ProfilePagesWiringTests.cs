@@ -40,7 +40,7 @@ public sealed class ProfilePagesWiringTests
     public void BackAnswersWhatIsOpenBeforeThePageHearsOfIt()
     {
         var page = Read("RustAppPage.xaml.cs");
-        InOrder(Method(page, "public bool OnBack()"), "DismissProfilePrompt()", "if (_rust is null && ShowsProfiles", "LeaveProfiles(entry);",
+        InOrder(Method(page, "public bool OnBack()"), "if (_rust is null && ShowsProfiles", "LeaveProfiles(entry);",
             "_rust.Key(VirtualKey.Escape");
         InOrder(Method(Read("RustAppPage.Profiles.cs"), "private void LeaveProfiles("), "DebugServer.CloseAuthPreview(Frame)",
             "Session.TryCancelProfileSwitch(Frame)", "AskToLeave();", "TellStays();");
@@ -69,17 +69,6 @@ public sealed class ProfilePagesWiringTests
             "if (AppSettings.ProfileId == id)", "AppSettings.ProfileId = null;", "Session.Persist();");
     }
 
-    [Fact]
-    public void ThePinPadTakesFocusOnceItHasASize()
-    {
-        var pad = Read("Controls/ProfilePinDialog.cs");
-        // The Rust keypad takes focus (its 5 first, native/bale-ui Keypad).
-        Assert.Contains("FocusRetry.Until(this, () => !IsOpen || !RustShown || (host.Focus(FocusState.Programmatic)", pad);
-        Assert.Contains("else _waitingForSize = true;", pad);
-        // The keyboard's Backspace deletes a digit; it never cancels.
-        InOrder(Method(pad, "private void OnPinPreviewKeyDown("), "args.Key == VirtualKey.Back", "DeleteDigit();");
-    }
-
     /// <summary>What Rust knows of the profiles, and who manages them, is one account's.</summary>
     [Fact]
     public void AnotherAccountOrNoneForgetsTheHousehold()
@@ -95,7 +84,6 @@ public sealed class ProfilePagesWiringTests
     [Fact]
     public void ThePinIsNeverLogged()
     {
-        Assert.DoesNotContain("Log.", Method(Read("RustAppPage.Profiles.cs"), "private void AskPin("));
         Assert.DoesNotContain("Log.", Method(Read("RustAppPage.Profiles.cs"), "private void OpenProfile("));
     }
 

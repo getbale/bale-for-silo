@@ -435,7 +435,7 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
 
     /// <summary>Something over the page has the focus and keeps it.</summary>
     private bool HoldsFocusElsewhere() =>
-        _failure.Focus() || OverlayLayer.IsOpen || _menu?.IsOpen == true || ProfilePromptIsOpen || FocusCoverRetry();
+        _failure.Focus() || OverlayLayer.IsOpen || _menu?.IsOpen == true || FocusCoverRetry();
 
     /// <summary>The page of these that is on screen, under the shell's bar or in its place.</summary>
     internal static RustAppPage? OnScreen => (Window.Current.Content as Frame)?.Content switch
@@ -466,7 +466,7 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
 
     public bool OnBack()
     {
-        if (DismissProfilePrompt() || LeaveWarning()) return true;
+        if (LeaveWarning()) return true;
         if (_menu?.IsOpen == true)
         {
             _entry?.Page.Tell("menu_back");

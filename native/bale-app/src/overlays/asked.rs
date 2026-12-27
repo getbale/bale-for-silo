@@ -4,7 +4,8 @@ use ui::dialog::Reader;
 
 use super::Toast;
 use super::dialogs::{Dialog, Question};
-use crate::host::Request;
+use super::pin_pad::PadChange;
+use crate::host::{Request, Viewer};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Asked {
@@ -17,6 +18,17 @@ pub enum Asked {
     },
     /// An address with its code, which the host makes ([`Step::MakeCode`](super::Step::MakeCode)).
     Link(Link),
+    /// A profile's PIN.
+    Pin(Pin),
+    /// Something about the open pad.
+    Pad(PadChange),
+}
+
+/// Whose PIN is asked for, and why.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Pin {
+    pub title: &'static str,
+    pub profile: Viewer,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -90,6 +102,10 @@ impl Asked {
                 text: text.into(),
                 address: address.into(),
             }),
+            Request::AskPin { title, profile } => Self::Pin(Pin { title, profile }),
+            Request::CheckingPin => Self::Pad(PadChange::Checks),
+            Request::RefusePin { text } => Self::Pad(PadChange::Refused(text)),
+            Request::ClosePin => Self::Pad(PadChange::Done),
             request => return Err(Box::new(request)),
         };
         Ok(asked)

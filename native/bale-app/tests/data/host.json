@@ -75,8 +75,6 @@
     { "event": "play", "start": null },
     { "event": "account", "username": "account" },
     { "event": "account", "username": null },
-    { "event": "pin", "digits": "1234" },
-    { "event": "pin_left" },
     { "event": "signing_out" },
     { "event": "stays" },
     { "event": "setting_kept", "setting": "uses_xbox_captions", "is_kept": false, "value": "true" },

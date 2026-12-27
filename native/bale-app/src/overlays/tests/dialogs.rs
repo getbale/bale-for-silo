@@ -164,7 +164,10 @@ fn the_buttons_share_the_card_by_their_number() {
         assert_eq!(places.button_radius, tokens.button_radius as f32);
         let taken =
             places.button_width * count as f32 + tokens.gap_medium as f32 * (count - 1) as f32;
-        assert!(places.inner - taken < count as f32, "{count}: {places:?}");
+        let is_full = places.inner - taken < count as f32;
+        // One button alone has half the width.
+        let is_half = count == 1 && places.button_width * 2.0 == places.inner;
+        assert!(is_full || is_half, "{count}: {places:?}");
         assert!(taken <= places.inner);
     }
 }

@@ -32,13 +32,6 @@ REQUIRED = frozenset("""
     bale_ui_close
     bale_ui_detail_action_rect
     bale_ui_detail_focus_action
-    bale_ui_dialog_close
-    bale_ui_dialog_focus
-    bale_ui_dialog_key
-    bale_ui_dialog_open
-    bale_ui_dialog_power
-    bale_ui_dialog_resize
-    bale_ui_dialog_set
     bale_ui_focus
     bale_ui_free
     bale_ui_key
@@ -82,7 +75,6 @@ DEBUG_ONLY = frozenset("""
     bale_app_describe
     bale_app_fail_next_call
     bale_app_overlays_describe
-    bale_ui_dialog_stats
     bale_ui_open
     bale_ui_panel_stats
     bale_ui_shell_memory

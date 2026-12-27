@@ -162,8 +162,6 @@ public sealed class AppPageTests
             AppPage.Told("play", json => json.WriteNull("start")),
             AppPage.Told("account", json => json.WriteString("username", "account")),
             AppPage.Told("account", json => json.WriteString("username", (string?)null)),
-            AppPage.Told("pin", json => json.WriteString("digits", "1234")),
-            AppPage.Told("pin_left"),
             AppPage.Told("signing_out"),
             AppPage.Told("stays"),
             AppPage.Told("setting_kept", json => AppPage.WriteSettingKept(json, "uses_xbox_captions", isKept: false, "true")),

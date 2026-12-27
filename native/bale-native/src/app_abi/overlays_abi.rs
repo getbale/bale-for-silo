@@ -8,7 +8,6 @@
 //! - `bale_app_overlays_key(key, is_down, is_repeat)`: a `VirtualKey` while the layer has the focus. 1: it took the key.
 
 use std::ffi::c_void;
-use std::path::Path;
 
 use bale_app::overlays::host::Ask;
 use ui::input::Press;
@@ -54,8 +53,7 @@ pub unsafe extern "C" fn bale_app_overlays_open(
             .and_then(|compositor| Ok((compositor, container.cast::<ContainerVisual>()?)));
         match place {
             Ok((compositor, container)) => {
-                let fonts = Path::new(assets).join("Fonts");
-                match overlays::open(compositor, container, fonts, tells) {
+                match overlays::open(compositor, container, assets.into(), tells) {
                     Ok(()) => OK,
                     Err(error) => error.code().0,
                 }

@@ -2,6 +2,7 @@
 
 mod asks;
 mod dialogs;
+mod pin_pad;
 mod toasts;
 
 use ui::input::Press;
