@@ -51,16 +51,6 @@ public sealed class BufferingQualityVectorTests
         Assert.Equal(BufferingQualityController.MinEstimateKbps, constants["MIN_ESTIMATE_KBPS"]!.GetValue<int>());
         Assert.Equal(BufferingQualityController.RendererWaitBufferMs, constants["RENDERER_WAIT_BUFFER_MS"]!.GetValue<long>());
 
-        var copy = Vectors["copy"]!.AsObject();
-        Assert.Equal(BufferingQualityController.PromptTitle, copy["prompt_title"]!.GetValue<string>());
-        Assert.Equal(BufferingQualityController.LowerAction, copy["prompt_lower"]!.GetValue<string>());
-        Assert.Equal(BufferingQualityController.KeepAction, copy["prompt_keep"]!.GetValue<string>());
-        Assert.Equal(BufferingQualityController.UndoCaption, copy["undo_caption"]!.GetValue<string>());
-        Assert.Equal(BufferingQualityController.UndoAction, copy["undo_action"]!.GetValue<string>());
-        Assert.Equal(BufferingQualityController.LoweredNotice, copy["lowered"]!.GetValue<string>());
-        Assert.Equal(BufferingQualityController.CantLowerNotice, copy["cant_lower"]!.GetValue<string>());
-        Assert.Equal(7, copy.Count);
-
         // The replay understands exactly these; anything new must fail loudly rather than be skipped.
         Assert.Equal(KnownEvents.Order(StringComparer.Ordinal),
             Vectors["event_types"]!.AsArray().Select(node => node!.GetValue<string>()).Order(StringComparer.Ordinal));

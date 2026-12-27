@@ -96,7 +96,7 @@ public class PlaybackSeekTests
         Assert.Contains("transport.HandlePlayerKey(PlayerTransportKey(e), keyDown: false, firstDown: false)", app);
         var seek = Read("PlayerPage.Seek.cs.txt");
         Assert.Contains("await SeekAsync(new PlaybackSeek(target))", seek);
-        Assert.Contains("_skipTarget ?? SourcePosition(attempt)", seek);
+        Assert.Contains("SkipTarget = _skipTarget ?? double.NaN,", Read("xbox-src/PlayerPage.Face.cs"));
         Assert.Contains("if (_seeking) return", Read("PlayerPage.cs.txt"));
         Assert.DoesNotContain("ex.Message", seek);
         var injection = Read("DebugServer.cs.txt");

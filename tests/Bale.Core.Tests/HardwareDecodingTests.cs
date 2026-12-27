@@ -76,7 +76,6 @@ public sealed class HardwareDecodingTests
         Assert.Equal("16", config.FFmpegOptions["bale_decode_ahead_frames"]);
         Assert.DoesNotContain("bale_av1_decoder", config.FFmpegOptions.Keys);
         var stats = new PlaybackStats { VideoDecoderName = FfmpegSource.DecoderName(DecoderEngine.FFmpegSoftwareDecoder) };
-        Assert.Contains(("Video", "FFmpeg software"), stats.OfficialSections().SelectMany(section => section.Rows));
         Assert.Contains(("Video", "FFmpeg software"), stats.HudRows());
         var source = Source(codec);
         FfmpegSource.ValidateVideoDecoders(source, route);

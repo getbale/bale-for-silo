@@ -1304,7 +1304,7 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
             "if (result.Kind == OriginalAudioSwitchKind.Dropped) return null;",
             "catch (PlaybackAudioSelectionException)", "return false;",
             "if (result.Kind == OriginalAudioSwitchKind.Reopen)", "await ReopenOnAudioAsync(attempt, index, result.From);", "return true;", "_bufferingSignals.NoteLocalTrackSwitch(Environment.TickCount64);",
-            "SaveTrackPicks(attempt);", "UpdateTrackValues();" })
+            "SaveTrackPicks(attempt);", "ShowTracks();" })
         {
             var next = local.IndexOf(part, at + 1, StringComparison.Ordinal);
             Assert.True(next > at, "out of order or missing: " + part);

@@ -1,3 +1,4 @@
+using Bale.Core.Native;
 using Bale.Core.Playback;
 using Bale.Xbox.Services;
 using Windows.Media.Playback;
@@ -136,7 +137,7 @@ public sealed partial class PlayerPage
         try
         {
             if (!IsCurrent(attempt, media) || media.FailureQueued) return;
-            HideTransport();
+            _face?.Tell(PlayerNews.HideSkipFeedback);
             Pause(attempt);
             DisposeMount(attempt);
             attempt.Position = _sourcePosition = source;

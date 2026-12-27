@@ -301,8 +301,9 @@ public sealed class PlaybackHeadStartTests
         InOrder(Section(Source("RustAppPage.Player.cs"), "private void OpenPlayer(", "private static double? Number("),
             "var headStart = _headStart;", "_headStart = null;", "Frame.Navigate(typeof(PlayerPage),", "{ HeadStart = headStart }");
         InOrder(Source("Services/CardPlayback.cs"), "PlayerRequest.BeginStart(client);", "await client.Detail.GetAsync(target, library);", "{ HeadStart = headStart };");
-        InOrder(Section(Source("PlayerPage.UpNext.cs"), "private async Task AdvanceToNextAsync()", "catch (Exception ex)"),
-            "PlayerRequest.BeginStart(attempt.Client);", "await attempt.Client.Detail.GetAsync(next.ContentId, attempt.Request.Detail.LibraryId);", "{ HeadStart = headStart }");
+        // The next episode's title is read after this request (native/bale-app/src/player_face/tests/up_next.rs).
+        InOrder(Section(Source("PlayerPage.Face.cs"), "private void BeginNextStart()", "private void GoBackFromHere("),
+            "_nextHeadStart = PlayerRequest.BeginStart(attempt.Client);", "{ HeadStart = _nextHeadStart }");
 
         // Only what needs the menus' room waits for the page's fade: a mount, and the error screen.
         InOrder(Section(headStart, "private async Task MakeRoomAsync()", "private PlaybackHeadStart? BeginHeadStart()"),

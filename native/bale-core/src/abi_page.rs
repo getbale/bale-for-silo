@@ -164,6 +164,8 @@ pub unsafe extern "C" fn bale_core_page_free(page: *const Page) {
 mod tests {
     use super::*;
     use crate::abi::bale_core_free;
+    use crate::calendar_calls::tests::{a_month, art_of};
+    use serde_json::json;
 
     fn open(name: &str, options: &str, answer: &str) -> (i32, *const Page, String) {
         let (mut page, mut error, mut error_len) = (std::ptr::null(), std::ptr::null_mut(), 0);
@@ -245,16 +247,18 @@ mod tests {
 
     #[test]
     fn an_edited_page_lives_on_without_the_one_it_was_made_from() {
-        let (status, title, _) = open("title", r#"{"server": "https://s"}"#, "{}");
-        assert_eq!(status, CALL_OK);
-        let (status, markers, error) = edit(title, "markers", "null");
+        let month: *const Page = Box::into_raw(Box::new(Page::Calendar(a_month())));
+        let art = art_of("wide", "https://s/a.jpg", None);
+        let art = json!({ "day": 0, "id": "a", "art": art }).to_string();
+        let (status, edited, error) = edit(month, "art", &art);
         assert_eq!((status, error.as_str()), (CALL_OK, ""));
-        // SAFETY: test: the title is open and not used again.
-        unsafe { bale_core_page_free(title) };
-        // Markers answer no questions.
-        assert_eq!(call(markers, "rows", "null").0, CALL_FAILED);
+        // SAFETY: test: the month is open and not used again.
+        unsafe { bale_core_page_free(month) };
+        // It has its art, so it wants none.
+        let day = json!({ "day": 0, "now": 0 }).to_string();
+        assert_eq!(call(edited, "wanted", &day), (CALL_OK, "[]".to_owned()));
         // SAFETY: as above.
-        unsafe { bale_core_page_free(markers) };
+        unsafe { bale_core_page_free(edited) };
     }
 
     #[test]
@@ -266,7 +270,7 @@ mod tests {
             CALL_INVALID_ARGUMENT
         );
         assert_eq!(
-            edit(std::ptr::null(), "markers", "null").0,
+            edit(std::ptr::null(), "art", "null").0,
             CALL_INVALID_ARGUMENT
         );
         // SAFETY: test: null is allowed.

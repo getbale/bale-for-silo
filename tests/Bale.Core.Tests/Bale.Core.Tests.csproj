@@ -128,7 +128,6 @@
     <None Include="../../src/Bale.Xbox/PlayerPage.Seek.cs" Link="PlayerPage.Seek.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/PlayerPage.Present.cs" Link="PlayerPage.Present.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/PlayerPage.Playback.cs" Link="PlayerPage.Playback.cs.txt" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../../src/Bale.Xbox/PlayerPage.Transport.cs" Link="PlayerPage.Transport.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/PlayerPage.Controls.cs" Link="PlayerPage.Controls.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/PlayerPage.xaml" Link="PlayerPage.xaml" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/App.xaml.cs" Link="App.cs.txt" CopyToOutputDirectory="PreserveNewest" />
@@ -155,7 +154,6 @@
     <None Include="../../src/Bale.Xbox/PlayerPage.Subtitles.cs" Link="PlayerPage.Subtitles.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/PlayerPage.Stats.cs" Link="PlayerPage.Stats.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/PlayerPage.HudStats.cs" Link="PlayerPage.HudStats.cs.txt" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../../src/Bale.Xbox/PlayerPage.Options.cs" Link="PlayerPage.Options.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/PlayerPage.xaml.cs" Link="PlayerPage.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/Bale.Xbox.csproj" Link="Bale.Xbox.csproj.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/packages.lock.json" Link="Bale.Xbox.packages.lock.json" CopyToOutputDirectory="PreserveNewest" />
@@ -193,8 +191,6 @@
     <None Include="../../src/Bale.Xbox/Services/FfmpegStreamSnapshot.cs" Link="FfmpegStreamSnapshot.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/Services/DebugVideoMediaType.cs" Link="DebugVideoMediaType.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/PlayerPage.Tracks.cs" Link="PlayerPage.Tracks.cs.txt" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../../src/Bale.Xbox/PlayerPage.UpNext.cs" Link="PlayerPage.UpNext.cs.txt" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../../src/Bale.Xbox/PlayerPage.SkipMarkers.cs" Link="PlayerPage.SkipMarkers.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <!-- The player-to-Detail handoffs (saved track preferences, the episode to land on) have no UWP dependency. -->
     <Compile Include="../../src/Bale.Xbox/Services/TrackChoiceReturn.cs" Link="TrackChoiceReturn.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/SeriesReturn.cs" Link="SeriesReturn.cs" />

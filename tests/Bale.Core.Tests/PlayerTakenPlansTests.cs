@@ -7,7 +7,7 @@ namespace Bale.Core.Tests;
 /// </summary>
 public sealed class PlayerTakenPlansTests
 {
-    private const string Take = ".Take(answer);";
+    private const string Take = "TakePlan(attempt, answer);";
     private const string Quality = "AdoptBufferingPlan(";
     private const string WaitingSeek = "TakeReplanSeek(";
     private const string AllSubtitles = "DisposeSubtitles();";
@@ -117,6 +117,7 @@ public sealed class PlayerTakenPlansTests
         var pages = Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "xbox-src"), "PlayerPage*.cs").Select(File.ReadAllText).ToArray();
         // The start makes the play; the in-place answers are two.
         Assert.Equal(7, pages.Sum(page => page.Split(Take).Length - 1));
+        Assert.Equal(1, pages.Sum(page => page.Split(".Take(answer);").Length - 1));
         Assert.Equal(1, pages.Sum(page => page.Split("attempt.Play = started.Attempt!;").Length - 1));
     }
 }

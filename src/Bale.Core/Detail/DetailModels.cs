@@ -164,9 +164,6 @@ public sealed record EpisodeCard(
     /// <summary>The later episodes folded into this row (spanned_episodes); they have no rows of their own.</summary>
     public IReadOnlyList<SpannedEpisodeInfo> SpannedEpisodes { get; init; } = [];
 
-    /// <summary>The last episode number this row plays: its range end, else its own number.</summary>
-    public long LastEpisodeNumber => EpisodeNumberEnd is { } end && end > EpisodeNumber ? end : EpisodeNumber;
-
     /// <summary>"S12E15" or "S12E15–E16".</summary>
     public string Code => EpisodeCode.Format(SeasonNumber, EpisodeNumber, EpisodeNumberEnd);
 
@@ -196,25 +193,6 @@ public sealed record EpisodeCard(
         >= 60 => $"{RuntimeMinutes / 60}h {RuntimeMinutes % 60}m",
         _ => $"{RuntimeMinutes}m",
     };
-}
-
-public static class DetailEpisodes
-{
-    /// <summary>
-    /// The row that plays <paramref name="contentId"/>: the row itself, or the multi-episode row a folded episode
-    /// lives in (the server gives folded episodes no rows; Apple 45978a13 selects the row that plays it).
-    /// </summary>
-    public static EpisodeCard? Playing(IEnumerable<EpisodeCard> episodes, string? contentId)
-    {
-        if (string.IsNullOrEmpty(contentId)) return null;
-        EpisodeCard? folded = null;
-        foreach (var episode in episodes)
-        {
-            if (episode.ContentId == contentId) return episode;
-            if (folded is null && episode.Plays(contentId)) folded = episode;
-        }
-        return folded;
-    }
 }
 
 /// <summary>A later episode a multi-episode file plays (spanned_episodes).</summary>

@@ -219,7 +219,7 @@ cues it kept, so a late attach loses nothing. All of this is still to check on t
 
 `native/bale-core/src/player_subtitles/captions.rs`, with the rules in `playback_closed_captions.rs` (one state per playback
 attempt: a new attempt, Retry or the next episode, starts with CC off, on CC1). `PlayerPage.Captions.cs` tells it of mounts and
-picks, and asks the server; `PlaybackClosedCaptions` is a copy of the state for the menus.
+picks, and asks the server; the menus' rows are the player face's (`player_face/tracks.rs`).
 
 **Which mounts.** Every FFmpeg mount of an H.264, HEVC or MPEG-2 stream (`taps`, the route's
 codec) gets its own decoder and a fresh `bale_cc_sink` token (a process-wide counter over 1..999999999), made
@@ -259,8 +259,8 @@ attempt, since a remount's decoder starts unseen. A menu or panel already open l
   (`formatSubtitleTrackDisplayLabel`, from `extractTrackEntries` in `TvPlayerScreen.kt`, whose number runs one past
   the track's place), and to the language's name when one is declared. Bale calls a lone CC1 row "CC", Android's name
   for CEA-608 everywhere else (`TvSubtitleChoiceLabels.kt` subtitleFormatShortName, the HUD's CC chip; one constant,
-  `PlaybackClosedCaptions.Title`), and the rows of a stream with more channels by the channels' CEA-608 names, "CC1" to
-  "CC4" (`PlaybackClosedCaptions.TitleOf`). AetherEngine names its synthetic track "Closed Captions".
+  in `player_face/tracks.rs`), and the rows of a stream with more channels by the channels' CEA-608 names, "CC1" to
+  "CC4" (`player_face/tracks.rs`). AetherEngine names its synthetic track "Closed Captions".
 
 **Picking one** is the client's business, as Android commits a client-owned identity locally (`SubtitleTransition.kt`
 select, `TvSubtitleTransactionAdapter.kt`): no track_change replan. The mount's decoder decodes the picked channel from
@@ -280,7 +280,7 @@ with the same `Style` as text subtitles), never plain.
   subtitle ends CC once a plan plays it, so a change the server refuses leaves CC on, as Android rolls a failed pick
   back to the committed track.
 - Nothing is remembered: no series or movie subtitle preference is written for CC, and the Off a CC pick sends first
-  is not one either (Bale's rule for a track the playing version does not describe, `PlayerTrackPreferences.WriteFor`).
+  is not one either (Bale's rule for a track the playing version does not describe).
   Android TV's HUD does stage `SeriesSubtitleChoice.of` for a LocalMedia3 pick, which for an undeclared track is
   subtitle_language "", subtitle_track_index −1, subtitle_mode "always" and a signature of codec cea608 with its
   "Subtitle N" label (plus a per-item track fingerprint), which the next episode's Auto resolves to Off

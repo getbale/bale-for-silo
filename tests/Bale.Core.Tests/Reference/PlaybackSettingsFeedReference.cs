@@ -1,10 +1,9 @@
 // The C# original of the playback settings' calls, before the Rust port (docs/rust-port.md, "Page data"), for differential
-// tests only: PlaybackSettingsFeed without its device memory, its generations, the artwork settings and the changes of the
-// Settings page, which is in Rust (what they did is in native/bale-core/tests/fixtures/viewer-settings-changes.json). Next episode's Off
+// tests only: PlaybackSettingsFeed without its device memory, its generations, the artwork settings and its changes
+// (what they did is in native/bale-core/tests/fixtures/viewer-settings-changes.json). Next episode's Off
 // (playback.next_up_enabled) and the audio language are newer than the port and were added here for the comparison.
 using System.Globalization;
 using Bale.Core.Api;
-using Bale.Core.Api.Api.V2.Settings.Values.Item;
 using Bale.Core.Api.Models;
 using Bale.Core.Playback;
 using Bale.Core.Settings;
@@ -20,7 +19,7 @@ internal sealed class PlaybackSettingsFeedReference(SiloApiClient api)
         PlaybackSettingsFeed.IntroSkipModeKey, PlaybackSettingsFeed.AutoSkipCreditsKey, PlaybackSettingsFeed.AudioLanguageKey];
 
     public BooleanSetting AutoPlayNext { get; private set; } = new(true);
-    public IntegerSetting NextUpPromptSeconds { get; private set; } = new(NextUpPrompt.DefaultSeconds);
+    public IntegerSetting NextUpPromptSeconds { get; private set; } = new(30);
     public IntroSkipSetting IntroSkip { get; private set; } = new();
     public BooleanSetting AutoSkipCredits { get; private set; } = new(false);
     public BufferingQualitySetting BufferingQuality { get; private set; } = new();
@@ -58,7 +57,7 @@ internal sealed class PlaybackSettingsFeedReference(SiloApiClient api)
             : new BooleanSetting(SettingValueReference.Boolean(row.Value) ?? true, row.Scope == DeviceScope, true);
         var promptRow = collection?.Items?.FirstOrDefault(item => item.Key == PlaybackSettingsFeed.NextUpPromptSecondsKey);
         NextUpPromptSeconds = new IntegerSetting(
-            SettingValueReference.Integer(promptRow?.Value) is { } seconds ? NextUpPrompt.Clamp(seconds) : NextUpPrompt.DefaultSeconds,
+            SettingValueReference.Integer(promptRow?.Value) is { } seconds ? (int)Math.Clamp(seconds, 0L, 120L) : 30,
             promptRow?.Scope == DeviceScope, true);
         var introRow = collection?.Items?.FirstOrDefault(item => item.Key == PlaybackSettingsFeed.IntroSkipModeKey);
         IntroSkip = new IntroSkipSetting(IntroSkipModes.FromWire(SettingValueReference.Text(introRow?.Value)) ?? IntroSkipModes.Default,
@@ -78,15 +77,6 @@ internal sealed class PlaybackSettingsFeedReference(SiloApiClient api)
 
     private Task<EffectiveSettingCollection?> ReadAsync(string[] keys) =>
         api.Api.V2.Settings.Values.Effective.GetAsync(c => c.QueryParameters.Keys = keys);
-
-    public async Task<BooleanSetting> SetAutoPlayNextAsync(bool value)
-    {
-        await PutAsync(PlaybackSettingsFeed.AutoPlayNextKey, new UntypedBoolean(value));
-        return AutoPlayNext = new BooleanSetting(value, true, true);
-    }
-
-    private Task PutAsync(string key, UntypedNode value) => api.Api.V2.Settings.Values[key].PutAsync(
-        new SettingValueWrite { Value = value }, c => c.QueryParameters.Scope = PutScopeQueryParameterType.Profile_device);
 }
 
 /// <summary>What a setting's stored value counts as (setting_value.rs).</summary>

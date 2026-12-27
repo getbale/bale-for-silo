@@ -20,256 +20,40 @@ public class PlayerTrackPreferencesTests
 {
     private const string FileId = "42";
 
+    /// <summary>What saves which pick, and when: native/bale-core/src/player_session/tests/track_picks.rs and
+    /// track_preferences/tests/played_tracks.rs. This is the way there and back.</summary>
     [Fact]
-    public void AnAudioPickIsSavedForTheSeriesOnlyOnceAPlanPlaysIt()
+    public async Task APickOfAPlayIsTakenOnceAPlanPlaysIt()
     {
-        var detail = Episode();
-        var preferences = new PlayerTrackPreferences();
-        preferences.Picked(Audio(1));
-        // The plan still playing the old track (the replan in flight, or answered with another track): nothing yet.
-        Assert.Empty(preferences.Settle(detail, Plan(audio: 0), FileId));
-        Assert.True(preferences.Waiting);
+        using var server = new LoopbackApiServer(_ => (204, ""));
+        using var client = GridFeedTests.SignedIn(server);
+        var play = client.Playback.Assume("session", Start(), Plan(audio: 1), new PlaybackTestSupport.Installation());
+        Assert.Empty(play.TakePlayedTracks(Episode()));
 
-        var played = Assert.Single(preferences.Settle(detail, Plan(audio: 1), FileId));
-        Assert.Equal(PlayerTrackKind.Audio, played.Kind);
-        var write = played.Write!;
-        Assert.Equal("show", write.OwnerId);
-        var audio = AudioBody(write);
-        Assert.Equal(1, audio.AudioTrackIndex);
-        Assert.Equal("jpn", audio.AudioLanguage);
-        Assert.Equal("ac3", audio.TrackSignature!.Codec);
-        Assert.Equal("5.1", audio.TrackSignature.Layout);
-        Assert.Equal("Japanese", audio.TrackSignature.Title);
-        // Each pick is saved once.
-        Assert.False(preferences.Waiting);
-        Assert.Empty(preferences.Settle(detail, Plan(audio: 1), FileId));
-    }
+        var waits = play.PickTrack(PlayerTrackKind.Audio, 0);
+        Assert.False(waits.IsPlaying);
+        Assert.Empty(play.TakePlayedTracks(Episode()));
+        play.RefuseTrack(waits);
 
-    [Fact]
-    public void AMovieIsItsOwnKeyAndAnEpisodeWithoutItsSeriesRemembersNothing()
-    {
-        var movie = Titled("movie-7", "movie", series: null);
-        Assert.Equal("movie-7", PlayerTrackPreferences.OwnerId(movie));
-        Assert.Equal("movie-7", PlayerTrackPreferences.WriteFor(movie, Plan(audio: 1), Audio(1), FileId)!.OwnerId);
-        Assert.Equal("show", PlayerTrackPreferences.OwnerId(Episode()));
+        Assert.True(play.PickTrack(PlayerTrackKind.Audio, 1).IsPlaying);
+        Assert.True(play.PickTrack(PlayerTrackKind.Subtitle, -1).IsPlaying);
+        var played = play.TakePlayedTracks(Episode());
+        Assert.Equal(new[] { PlayerTrackKind.Audio, PlayerTrackKind.Subtitle }, played.Select(track => track.Kind));
+        Assert.All(played, track => Assert.Equal("show", track.Write!.OwnerId));
+        Assert.Equal(1, played[0].Write!.Body.GetProperty("audio_track_index").GetInt32());
+        Assert.Equal("off", played[1].Write!.Body.GetProperty("subtitle_mode").GetString());
+        Assert.Empty(play.TakePlayedTracks(Episode()));
 
-        // TvPlayerViewModel.kt trackChoiceKey: an episode keyed by itself would save a choice no other episode reads.
-        var orphan = Titled("episode-3", "episode", series: " ");
-        Assert.Null(PlayerTrackPreferences.OwnerId(orphan));
-        var preferences = new PlayerTrackPreferences();
-        preferences.Picked(Audio(1));
-        var played = Assert.Single(preferences.Settle(orphan, Plan(audio: 1), FileId));
-        Assert.Null(played.Write);
-        Assert.False(preferences.Waiting);
-        // Detail saves movie and episode picks only (TvItemDetailViewModel.kt); so does the player.
-        Assert.Null(PlayerTrackPreferences.OwnerId(Episode() with { Type = "video" }));
-        Assert.Null(PlayerTrackPreferences.OwnerId(Episode() with { Type = "series" }));
-    }
-
-    [Fact]
-    public void AnEmbeddedSubtitleIsSavedByItsStreamIndexWithTheBodyADetailPickWrites()
-    {
-        var detail = Episode();
-        var preferences = new PlayerTrackPreferences();
-        preferences.Picked(Subtitle(2));
-        var write = Assert.Single(preferences.Settle(detail, Plan(subtitle: 2), FileId)).Write!;
-        Assert.Equal("show", write.OwnerId);
-        var subtitle = SubtitleBody(write);
-        Assert.Equal(2, subtitle.SubtitleTrackIndex);
-        Assert.Equal("eng", subtitle.SubtitleLanguage);
-        Assert.Equal("always", subtitle.SubtitleMode);
-        Assert.Equal("embedded", subtitle.TrackSignature!.Source);
-        Assert.Equal("subrip", subtitle.TrackSignature.Codec);
-        Assert.Equal("English SDH", subtitle.TrackSignature.Label);
-        Assert.True(subtitle.TrackSignature.HearingImpaired);
-        Assert.False(subtitle.TrackSignature.Forced);
-        // The profile's forced-subtitle toggle is never pinned (SeriesSubtitleChoice.kt).
-        Assert.Null(subtitle.ShowForcedSubtitles);
-    }
-
-    [Fact]
-    public void AnExternalSubtitleIsSavedByItsPlaceAmongTheExternals()
-    {
-        var detail = Episode();
-        var preferences = new PlayerTrackPreferences();
-        preferences.Picked(Subtitle(0));
-        var subtitle = SubtitleBody(Assert.Single(preferences.Settle(detail, Plan(subtitle: 0), FileId)).Write!);
-        Assert.Equal(0, subtitle.SubtitleTrackIndex);
-        Assert.Equal("fre", subtitle.SubtitleLanguage);
-        Assert.Equal("external", subtitle.TrackSignature!.Source);
-        Assert.Equal("subrip", subtitle.TrackSignature.Codec);
-
-        // Its language (or codec) disagrees with the inventory row: the version no longer describes that track.
-        var moved = Plan(subtitle: 0);
-        moved.Subtitle!.Inventory![0].Language = "de";
-        preferences.Picked(Subtitle(0));
-        Assert.Null(Assert.Single(preferences.Settle(detail, moved, FileId)).Write);
-        var recoded = Plan(subtitle: 0);
-        recoded.Subtitle!.Inventory![0].Codec = "ass";
-        Assert.Null(PlayerTrackPreferences.WriteFor(detail, recoded, Subtitle(0), FileId));
-    }
-
-    [Fact]
-    public void TheSavedTrackIsTheOneThePlanPlaysNeverAListPosition()
-    {
-        // The version lists the SDH track before the PGS one, unlike the server's numbering (stream 3 is combined 1,
-        // stream 4 combined 2), so the menu's index 2 asked for what the server numbers 2: the SDH track. That plays,
-        // and that is what is saved, under its own place in the version's list (Roku 3ae62aa).
-        var version = Version();
-        version.SubtitleTracks = [version.SubtitleTracks![1], version.SubtitleTracks[0], version.SubtitleTracks[2]];
-        var detail = Episode(version);
-        var subtitle = SubtitleBody(PlayerTrackPreferences.WriteFor(detail, Plan(subtitle: 2), Subtitle(2), FileId)!);
-        Assert.Equal("English SDH", subtitle.TrackSignature!.Label);
-        Assert.Equal("subrip", subtitle.TrackSignature.Codec);
-        Assert.Equal(1, subtitle.SubtitleTrackIndex);
-
-        // A version list that leaves the playing track out describes no track for it: nothing is saved.
-        var partial = Version();
-        partial.SubtitleTracks = [partial.SubtitleTracks![1], partial.SubtitleTracks[2]];
-        Assert.Null(PlayerTrackPreferences.WriteFor(Episode(partial), Plan(subtitle: 1), Subtitle(1), FileId));
-        // Nor for a downloaded track, which no version lists.
-        Assert.Null(PlayerTrackPreferences.WriteFor(Episode(), Plan(subtitle: 3), Subtitle(3), FileId));
-        // Nor for an audio slot the version has no track for.
-        Assert.Null(PlayerTrackPreferences.WriteFor(Episode(), Plan(audio: 5), Audio(5), FileId));
-    }
-
-    [Fact]
-    public void OffIsSavedAsOffOnceThePlanSelectsNoSubtitle()
-    {
-        var detail = Episode();
-        var preferences = new PlayerTrackPreferences();
-        preferences.Picked(Subtitle(-1));
-        Assert.Empty(preferences.Settle(detail, Plan(subtitle: 2), FileId));
-        var write = Assert.Single(preferences.Settle(detail, Plan(subtitle: null), FileId)).Write!;
-        var off = SubtitleBody(write);
-        // SeriesSubtitleChoice.Off: a PUT, not the delete Detail's Auto sends (the player has no Auto row).
-        Assert.Equal(string.Empty, off.SubtitleLanguage);
-        Assert.Equal(-1, off.SubtitleTrackIndex);
-        Assert.Equal("off", off.SubtitleMode);
-        Assert.Null(off.TrackSignature);
-        // Off names no track of a file: it is Off whichever file the plan plays.
-        Assert.True(PlayerTrackPreferences.Plays(Subtitle(-1), Plan(subtitle: null, file: "43"), FileId));
-    }
-
-    [Fact]
-    public void ASubtitleTheServerBurnsInIsSavedAsThePickedTrack()
-    {
-        // Android c89bdf34b: the committed burn-in stands for the row the viewer picked.
-        var preferences = new PlayerTrackPreferences();
-        preferences.Picked(Subtitle(1));
-        var subtitle = SubtitleBody(Assert.Single(preferences.Settle(Episode(), Plan(subtitle: 1, mode: "burn_in"), FileId)).Write!);
-        Assert.Equal(1, subtitle.SubtitleTrackIndex);
-        Assert.Equal("embedded", subtitle.TrackSignature!.Source);
-        Assert.Equal("hdmv_pgs_subtitle", subtitle.TrackSignature.Codec);
-        Assert.Equal("always", subtitle.SubtitleMode);
-    }
-
-    [Fact]
-    public void NothingThePlayerOrTheServerChoseByItselfIsSaved()
-    {
-        // The start's tracks, an Auto burn-in, a fallback: no pick waits, so no plan saves anything.
-        var preferences = new PlayerTrackPreferences();
-        Assert.False(preferences.Waiting);
-        Assert.Empty(preferences.Settle(Episode(), Plan(audio: 1, subtitle: 1, mode: "burn_in"), FileId));
-        Assert.Empty(preferences.Settle(Episode(), Plan(audio: 0, subtitle: null), FileId));
-
-        // An audio pick waits; the subtitle the plan carries alongside it was not picked and is not saved.
-        preferences.Picked(Audio(1));
-        var played = Assert.Single(preferences.Settle(Episode(), Plan(audio: 1, subtitle: 2), FileId));
-        Assert.Equal(PlayerTrackKind.Audio, played.Kind);
-    }
-
-    [Fact]
-    public void ARefusedChangeDropsOnlyItsOwnPick()
-    {
-        var detail = Episode();
-        var preferences = new PlayerTrackPreferences();
-        var audio = Audio(1);
-        var subtitle = Subtitle(2);
-        preferences.Picked(audio);
-        preferences.Picked(subtitle);
-        preferences.Refused(subtitle);
-        // Even a later plan that happens to carry that subtitle does not make it the viewer's choice.
-        var played = Assert.Single(preferences.Settle(detail, Plan(audio: 1, subtitle: 2), FileId));
-        Assert.Equal(PlayerTrackKind.Audio, played.Kind);
-        Assert.False(preferences.Waiting);
-
-        // A refusal of a pick a newer one already replaced leaves the newer one waiting.
-        var older = Subtitle(0);
-        var newer = Subtitle(2);
-        preferences.Picked(older);
-        preferences.Picked(newer);
-        preferences.Refused(older);
-        Assert.True(preferences.Waiting);
-        // An equal pick is still another pick: only the very pick a change asked for is refused.
-        preferences.Refused(Subtitle(2));
-        Assert.True(preferences.Waiting);
-        Assert.Equal(2, SubtitleBody(Assert.Single(preferences.Settle(detail, Plan(subtitle: 2), FileId)).Write!).SubtitleTrackIndex);
-    }
-
-    [Fact]
-    public void ANewerPickOfAKindReplacesTheOneWaitingAndTheOtherKindWaitsOn()
-    {
-        var detail = Episode();
-        var preferences = new PlayerTrackPreferences();
-        preferences.Picked(Subtitle(0));
-        preferences.Picked(Audio(1));
-        preferences.Picked(Subtitle(2));
-        Assert.Empty(preferences.Settle(detail, Plan(audio: 0, subtitle: 0), FileId));
-        var played = preferences.Settle(detail, Plan(audio: 0, subtitle: 2), FileId);
-        Assert.Equal(PlayerTrackKind.Subtitle, Assert.Single(played).Kind);
-        Assert.True(preferences.Waiting);
-        Assert.Equal(PlayerTrackKind.Audio, Assert.Single(preferences.Settle(detail, Plan(audio: 1, subtitle: 2), FileId)).Kind);
-        Assert.False(preferences.Waiting);
-
-        preferences.Picked(Audio(0));
-        preferences.Clear();
-        Assert.False(preferences.Waiting);
-        Assert.Empty(preferences.Settle(detail, Plan(audio: 0), FileId));
-    }
-
-    [Fact]
-    public void APlanPlaysAPickByIdOrIndexOnTheFileItWasPickedOn()
-    {
-        Assert.True(PlayerTrackPreferences.Plays(Audio(1), Plan(audio: 1), FileId));
-        Assert.False(PlayerTrackPreferences.Plays(Audio(1), Plan(audio: 0), FileId));
-        // The same ordinal of another file is another track.
-        Assert.False(PlayerTrackPreferences.Plays(Audio(1), Plan(audio: 1, file: "43"), FileId));
-        // A plan that names no id is compared by index; one that names no file plays the file the start asked for.
-        var bare = Plan();
-        bare.Source = null;
-        bare.SelectedTracks = new SelectedTracks { Audio = new TrackIdentity { Index = 1 } };
-        Assert.True(PlayerTrackPreferences.Plays(Audio(1), bare, FileId));
-        Assert.False(PlayerTrackPreferences.Plays(Audio(1), bare, "43"));
-        // The id wins over a disagreeing index.
-        var named = Plan(audio: 1);
-        named.SelectedTracks!.Audio!.Index = 0;
-        Assert.True(PlayerTrackPreferences.Plays(Audio(1), named, FileId));
-        // A subtitle the plan does not select is not played, and Off is not played while one is.
-        Assert.False(PlayerTrackPreferences.Plays(Subtitle(2), Plan(subtitle: null), FileId));
-        Assert.False(PlayerTrackPreferences.Plays(Subtitle(-1), Plan(subtitle: 1), FileId));
-        Assert.Equal("file:42:subtitle:2", Subtitle(2).TrackId);
-        Assert.Equal("file:42:audio:1", Audio(1).TrackId);
-    }
-
-    [Fact]
-    public void ALocalAudioSwitchIsAPlanThatPlaysThePick()
-    {
-        // TvPlayerViewModel.kt confirmDesiredAudio: the original switched on the player, recorded as a committed replan.
-        var plan = Plan(audio: 0);
-        var start = PlaybackStartBuilder.Build(FileId, "profile", "attempt-id", 0, PlaybackSelection.Auto,
-            ConsoleEvidence.Default, PlaybackTestSupport.Identity);
-        PlaybackReplan.WithLocalAudio(start, plan, 1);
-        var preferences = new PlayerTrackPreferences();
-        preferences.Picked(Audio(1));
-        Assert.Equal(1, AudioBody(Assert.Single(preferences.Settle(Episode(), plan, FileId)).Write!).AudioTrackIndex);
+        // A series' extra names its series, but a pick in its player is saved for neither (silo-server buildExtraItemDetail).
+        play.PickTrack(PlayerTrackKind.Audio, 1);
+        Assert.Null(Assert.Single(play.TakePlayedTracks(Titled("extra-1", "extra", "show"))).Write);
     }
 
     [Fact]
     public void TheReturnToDetailGathersOneItemsSavedKinds()
     {
-        var audio = PlayerTrackPreferences.WriteFor(Episode(), Plan(audio: 1), Audio(1), FileId)!;
-        var subtitle = PlayerTrackPreferences.WriteFor(Episode(), Plan(subtitle: null), Subtitle(-1), FileId)!;
+        var audio = TrackWrite("show", SecondAudio());
+        var subtitle = TrackWrite("show", SubtitleOff());
         var first = PlayerTrackChoiceReturn.With(null, audio);
         Assert.Equal(new PlayerTrackChoiceReturn("show", Audio: true, Subtitle: false), first);
         // Up Next keeps the series: the kinds add up.
@@ -280,33 +64,13 @@ public class PlayerTrackPreferencesTests
     }
 
     [Fact]
-    public async Task APlayerWriteIsTheDetailPutAndReadsCanWaitForIt()
+    public async Task APlayerWriteIsTheDetailPut()
     {
-        var arrived = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        using var release = new ManualResetEventSlim();
-        using var server = new LoopbackApiServer(_ =>
-        {
-            arrived.TrySetResult();
-            release.Wait();
-            return (204, "");
-        });
+        using var server = new LoopbackApiServer(_ => (204, ""));
         using var client = GridFeedTests.SignedIn(server);
         var feed = client.Detail;
-        // Nothing on its way: no wait.
-        await feed.WhenTrackChoicesSavedAsync().WaitAsync(DetailFeedChangesTests.Settle / 2);
-
-        var audio = PlayerTrackPreferences.WriteFor(Episode(), Plan(audio: 1), Audio(1), FileId)!;
-        var write = feed.SaveTrackPreferenceAsync(audio);
-        await arrived.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        // A read after the pick waits for the write in flight (tvOS settlePendingWrites), but not for long.
-        var settled = feed.WhenTrackChoicesSavedAsync();
-        await Task.Delay(50);
-        Assert.False(settled.IsCompleted);
-        release.Set();
-        await write.WaitAsync(TimeSpan.FromSeconds(5));
-        await settled.WaitAsync(TimeSpan.FromSeconds(5));
-
-        await feed.SaveTrackPreferenceAsync(PlayerTrackPreferences.WriteFor(Episode(), Plan(subtitle: null), Subtitle(-1), FileId)!);
+        await feed.SaveTrackPreferenceAsync(TrackWrite("show", SecondAudio()));
+        await feed.SaveTrackPreferenceAsync(TrackWrite("show", SubtitleOff()));
         Assert.Equal(new[] { "PUT /api/v2/audio-prefs/show", "PUT /api/v2/subtitle-prefs/show" },
             server.Requests.Select(request => $"{request.Method} {request.Target}"));
         using var audioBody = JsonDocument.Parse(server.Requests[0].Body);
@@ -318,58 +82,26 @@ public class PlayerTrackPreferencesTests
         Assert.False(offBody.RootElement.TryGetProperty("show_forced_subtitles", out _));
     }
 
-    private static PlayerTrackPick Audio(int index) => new(PlayerTrackKind.Audio, index, FileId);
+    private static AudioPreferenceUpdate SecondAudio() => new() { AudioTrackIndex = 1, AudioLanguage = "jpn" };
 
-    private static PlayerTrackPick Subtitle(int index) => new(PlayerTrackKind.Subtitle, index, FileId);
+    private static SubtitlePreferenceUpdate SubtitleOff() =>
+        new() { SubtitleLanguage = string.Empty, SubtitleTrackIndex = -1, SubtitleMode = "off" };
 
-    /// <summary>
-    /// The server lists embedded subtitle tracks first, then externals (catalog/detail.go buildVersionSubtitleTracks),
-    /// while combined indexes number the externals first: French 0, English PGS 1, English SDH 2.
-    /// </summary>
-    private static FileVersion Version() => new()
+    private static ItemDetail Episode() => Titled("episode-3", "episode", "show");
+
+    private static ItemDetail Titled(string id, string type, string series) => Title(new()
     {
-        FileId = FileId,
-        AudioTracks =
-        [
-            new() { Language = "eng", Codec = "aac", Channels = 2, Title = "Main", Default = true },
-            new() { Language = "jpn", Codec = "ac3", Layout = "5.1", Title = "Japanese" },
-        ],
-        SubtitleTracks =
-        [
-            new() { Index = 3, Language = "eng", Codec = "hdmv_pgs_subtitle", Title = "English" },
-            new() { Index = 4, Language = "eng", Codec = "subrip", Title = "English SDH", HearingImpaired = true },
-            new() { Index = 5, Language = "fre", Codec = "subrip", External = true, FileName = "fr.srt" },
-        ],
-    };
-
-    /// <summary>An episode of "show" with these files, or the usual one.</summary>
-    private static ItemDetail Episode(params FileVersion[] versions) => Titled("episode-3", "episode", "show", versions);
-
-    private static ItemDetail Titled(string id, string type, string? series, params FileVersion[] versions) => Title(new()
-    {
-        ContentId = id, Type = type, Title = "Title", SeriesId = series, Versions = versions.Length == 0 ? [Version()] : [.. versions],
+        ContentId = id, Type = type, Title = "Title", SeriesId = series,
+        Versions = [new() { FileId = FileId, AudioTracks = [new() { Language = "eng" }, new() { Language = "jpn" }] }],
     });
 
-    /// <summary>A plan for <paramref name="file"/> with the server's inventory for <see cref="Version"/> (plus a downloaded track).</summary>
-    private static PlaybackPlan Plan(int? audio = 0, int? subtitle = null, string? mode = null, string file = FileId) => new()
+    private static PlaybackStartRequestV3 Start() => PlaybackStartBuilder.Build(FileId, "profile", "attempt-id", 0,
+        PlaybackSelection.Auto, ConsoleEvidence.Default, PlaybackTestSupport.Identity);
+
+    private static PlaybackPlan Plan(int audio) => new()
     {
-        Source = new PlaybackSource { MediaFileId = file },
-        SelectedTracks = new SelectedTracks
-        {
-            Audio = audio is { } a ? new TrackIdentity { Id = $"file:{file}:audio:{a}", Index = a } : null,
-            Subtitle = subtitle is { } s ? new TrackIdentity { Id = $"file:{file}:subtitle:{s}", Index = s } : null,
-        },
-        Subtitle = new SubtitleDecision
-        {
-            Mode = mode ?? (subtitle is null ? "off" : "render"),
-            TrackId = subtitle is { } t ? $"file:{file}:subtitle:{t}" : null,
-            Inventory =
-            [
-                new() { TrackId = $"file:{file}:subtitle:0", CombinedIndex = 0, Source = "external", Language = "fr", Codec = "subrip" },
-                new() { TrackId = $"file:{file}:subtitle:1", CombinedIndex = 1, Source = "embedded", StreamIndex = 3, Language = "en", Codec = "hdmv_pgs_subtitle" },
-                new() { TrackId = $"file:{file}:subtitle:2", CombinedIndex = 2, Source = "embedded", StreamIndex = 4, Language = "en", Codec = "subrip" },
-                new() { TrackId = $"file:{file}:subtitle:3", CombinedIndex = 3, Source = "downloaded", Language = "de", Codec = "subrip" },
-            ],
-        },
+        Stream = new() { Url = "/stream" },
+        Source = new PlaybackSource { MediaFileId = FileId },
+        SelectedTracks = new SelectedTracks { Audio = new TrackIdentity { Id = $"file:{FileId}:audio:{audio}", Index = audio } },
     };
 }

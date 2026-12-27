@@ -72,32 +72,6 @@ public sealed partial class PlaybackSettingsFeedTests
         }
     }
 
-    [Theory]
-    [InlineData(200, """{"key":"k","value":1,"scope":"profile_device","revision":4}""")]
-    [InlineData(200, "null")]
-    [InlineData(200, "")]
-    [InlineData(204, "")]
-    [InlineData(404, """{"title":"Not found","detail":"unknown setting key"}""")]
-    [InlineData(403, """{"title":"Forbidden"}""")]
-    [InlineData(422, "")]
-    [InlineData(500, """{"title":"Down"}""")]
-    public async Task ANextEpisodeChoiceIsTheSame(int status, string json)
-    {
-        using var both = new Both(request => request.Method == "GET" ? (200, """
-            {"items":[{"key":"playback.auto_play_next","value":false,"scope":"profile"},{"key":"playback.next_up_prompt_seconds","value":60,"scope":"profile"},
-            {"key":"playback.intro_skip_mode","value":"always","scope":"profile"},{"key":"playback.auto_skip_credits","value":true,"scope":"profile"},
-            {"key":"playback.buffering_quality_mode","value":"never","scope":"profile"}],"revision":30}
-            """) : (status, json));
-        foreach (var on in new[] { true, false }) await SetAutoPlayNextAsync(both, on);
-    }
-
-    /// <summary>Before a read no server offers Off: the choice is this setting alone.</summary>
-    private static Task SetAutoPlayNextAsync(Both both, bool on) => both.SameAsync(async feed =>
-    {
-        await feed.SetAutoPlayNextAsync(on);
-        return feed.NextEpisode;
-    }, feed => feed.SetNextEpisodeAsync(on ? NextEpisodeMode.AutoPlay : NextEpisodeMode.Ask));
-
     [Fact]
     public async Task ARejectedLoginIsRenewedTheSame()
     {
@@ -105,18 +79,16 @@ public sealed partial class PlaybackSettingsFeedTests
             ? (200, """{"access_token":"new","refresh_token":"next","expires_in":3600}""")
             : request.Bearer != "new" ? (401, """{"title":"Unauthorized"}""")
             : request.Method == "GET" ? (200, """{"items":[{"key":"playback.auto_play_next","value":false}]}""") : (204, ""));
-        await SetAutoPlayNextAsync(both, true);
         await both.SameAsync(feed => feed.RefreshAsync(), feed => feed.RefreshAsync());
     }
 
     [Fact]
     public async Task APageOfAProxyChangesNothing()
     {
-        using var server = InOrder("<html>", "<html>");
+        using var server = InOrder("<html>");
         using var api = Connect(server);
         var feed = new PlaybackSettingsFeed(api);
         await Assert.ThrowsAnyAsync<JsonException>(() => feed.RefreshAsync());
-        await Assert.ThrowsAnyAsync<JsonException>(() => feed.SetNextEpisodeAsync(NextEpisodeMode.Ask));
         Assert.Equal(new BooleanSetting(true), feed.AutoPlayNext);
     }
 
@@ -127,22 +99,20 @@ public sealed partial class PlaybackSettingsFeedTests
         using var server = LoopbackApiServer.Of(async request =>
         {
             await release.Task;
-            return request.Method == "GET" ? new(200, """
+            return new LoopbackApiAnswer(200, """
                 {"items":[{"key":"playback.auto_play_next","value":false},{"key":"playback.next_up_prompt_seconds","value":60},
                 {"key":"playback.intro_skip_mode","value":"always"},{"key":"playback.auto_skip_credits","value":true},
                 {"key":"playback.buffering_quality_mode","value":"never"}]}
-                """) : new LoopbackApiAnswer(204, "");
+                """);
         });
         using var api = Connect(server);
         var memory = new FakeSettingsMemory();
         var feed = new PlaybackSettingsFeed(api, () => "server\nprofile") { Memory = memory };
         var read = feed.RefreshAsync();
-        var write = feed.SetNextEpisodeAsync(NextEpisodeMode.Ask);
-        await AllAskedAsync(server, 2);
+        await AllAskedAsync(server, 1);
         feed.Reset();
         release.SetResult();
         await read;
-        await write;
         Assert.Equal((new BooleanSetting(true), new IntegerSetting(30), new IntroSkipSetting(), new BooleanSetting(false), new BufferingQualitySetting()),
             (feed.AutoPlayNext, feed.NextUpPromptSeconds, feed.IntroSkip, feed.AutoSkipCredits, feed.BufferingQuality));
         Assert.Empty(memory.Values);

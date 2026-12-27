@@ -121,7 +121,7 @@ impl<L: DrawingLayer> PlayerSubtitles<L> {
 
     /// Their turn has come. They keep their own colours and italics (docs/closed-captions.md).
     pub(super) fn draw_captions(&mut self, moment: &Moment) {
-        if self.captions.state.selected == 0 || self.decoder().is_none() {
+        if !self.captions.state.is_selected || self.decoder().is_none() {
             return;
         }
         let Some(overlay) = self.ensure_overlay() else {
@@ -182,7 +182,7 @@ impl<L: DrawingLayer> PlayerSubtitles<L> {
         if !is_open || !self.plays(moment) || !state.offers(channel) {
             return Pick::Nothing;
         }
-        if state.selected != 0 && state.channel == channel {
+        if state.is_selected && state.channel == channel {
             self.log(&format!(
                 "player: closed captions already on channel=cc{channel}"
             ));

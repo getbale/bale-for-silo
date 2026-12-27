@@ -1,8 +1,6 @@
-//! Up Next episode successor resolution, prompt crossing, and state machine.
-//!
-//! Ported from `src/Bale.Core/Playback/PlaybackUpNext.cs` (docs/rust-port.md, slice 16).
-//! Behaviour matches Android's `NextEpisodeResolver.kt`, `NextUpPrompt.kt` (e580e1811),
-//! `TvPlayerViewModel.kt`, and Apple's `c466777f` / `PlayerSettings.swift`.
+//! Up Next: which episode comes after this one, when its card rises, and what its countdown and the end of the film do.
+//! As Android's `NextEpisodeResolver.kt`, `NextUpPrompt.kt` (e580e1811) and `TvPlayerViewModel.kt`, and Apple's `c466777f`
+//! and `PlayerSettings.swift`.
 
 /// Wall-clock countdown at the end of an episode, in seconds.
 pub const COUNTDOWN_SECONDS: i32 = 10;
@@ -13,50 +11,44 @@ pub const PROMPT_DEFAULT_SECONDS: i32 = 30;
 /// Maximum contract prompt lead in seconds (`PlayerSettings.swift`).
 pub const PROMPT_MAX_SECONDS: i32 = 120;
 
-/// Minimal season metadata needed for [`next_season`].
-#[repr(C)]
+/// What [`next_season`] needs to know of a season.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SeasonChoiceInfo {
     pub number: i64,
     pub episode_count: i64,
-    pub is_specials: u8,
-    pub _pad: [u8; 7],
+    pub is_specials: bool,
 }
 
-/// Action returned by [`UpNextState::on_ended`].
-/// Values match C# `UpNextEnd` (`Advance = 0`, `Show = 1`, `Leave = 2`).
-#[repr(i32)]
+/// What the end of the film does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UpNextEnd {
     /// Play the next episode now.
-    Advance = 0,
+    Advance,
     /// Show the card (its countdown, if any, runs from here).
-    Show = 1,
+    Show,
     /// Leave the player, as without Up Next.
-    Leave = 2,
+    Leave,
 }
 
-/// Fixed-layout state for `PlaybackUpNextState`, owned by C# and passed by pointer.
-#[repr(C)]
+/// The card of one play.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct UpNextState {
-    pub ended_at: i64,
-    pub countdown: i32,
-    pub has_countdown: u8,
-    pub auto_play: u8,
-    pub handled: u8,
-    pub dismissed: u8,
-    pub requested: u8,
-    pub visible: u8,
-    pub finished: u8,
-    pub video_ended: u8,
+    ended_at: i64,
+    countdown: Option<i32>,
+    auto_play: bool,
+    /// The prompt point has raised it, or the viewer asked for it: the point does nothing more.
+    handled: bool,
+    dismissed: bool,
+    requested: bool,
+    visible: bool,
+    finished: bool,
+    video_ended: bool,
     /// `playback.next_up_enabled` is off.
-    pub off: u8,
-    pub _pad: [u8; 3],
+    off: bool,
 }
 
-/// Index of the next episode in the same season (smallest episode number > `episode_number`),
-/// preserving first occurrence on ties (matching LINQ `OrderBy().FirstOrDefault()`).
+/// Index of the next episode in the same season (smallest episode number > `episode_number`). Of two
+/// with the same number, the first.
 pub fn next_in_season(episode_numbers: &[i64], episode_number: i64) -> Option<usize> {
     let mut best: Option<(usize, i64)> = None;
     for (idx, &num) in episode_numbers.iter().enumerate() {
@@ -67,8 +59,8 @@ pub fn next_in_season(episode_numbers: &[i64], episode_number: i64) -> Option<us
     best.map(|(idx, _)| idx)
 }
 
-/// Index of the first episode in a season (smallest episode number),
-/// preserving first occurrence on ties.
+/// Index of the first episode in a season (smallest episode number). Of two with the same number, the
+/// first.
 pub fn first_in_season(episode_numbers: &[i64]) -> Option<usize> {
     let mut best: Option<(usize, i64)> = None;
     for (idx, &num) in episode_numbers.iter().enumerate() {
@@ -83,13 +75,10 @@ pub fn first_in_season(episode_numbers: &[i64]) -> Option<usize> {
 /// The last special continues into the first numbered season (Apple c466777f);
 /// a regular episode never continues into Specials.
 pub fn next_season(seasons: &[SeasonChoiceInfo], season: i64) -> Option<i64> {
-    let specials = season == 0
-        || seasons
-            .iter()
-            .any(|c| c.number == season && c.is_specials != 0);
+    let specials = season == 0 || seasons.iter().any(|c| c.number == season && c.is_specials);
     let mut best: Option<i64> = None;
     for c in seasons {
-        if c.is_specials != 0 || c.number <= 0 || c.episode_count <= 0 {
+        if c.is_specials || c.number <= 0 || c.episode_count <= 0 {
             continue;
         }
         if specials {
@@ -128,61 +117,49 @@ pub fn crosses_prompt_point(
     previous < prompt_start && position >= prompt_start
 }
 
-/// Matches C# `(int)Math.Ceiling(Math.Max(0, end - position))` on x86-64 unchecked arithmetic.
+/// Whole seconds until the end, rounded up.
 fn remaining_countdown(end: f64, position: f64) -> i32 {
-    let diff = end - position;
-    let clamped = if diff.is_nan() {
-        f64::NAN
-    } else if diff > 0.0 {
-        diff
-    } else {
-        0.0
-    };
-    let ceil = clamped.ceil();
-    if ceil.is_nan()
-        || !ceil.is_finite()
-        || ceil < f64::from(i32::MIN)
-        || ceil > f64::from(i32::MAX)
-    {
-        i32::MIN
-    } else {
-        ceil as i32
-    }
+    // What isn't a number becomes 0, as a position past the end does.
+    (end - position).max(0.0).ceil() as i32
 }
 
 impl UpNextState {
     pub const fn new(auto_play: bool) -> Self {
         Self {
             ended_at: 0,
-            countdown: 0,
-            has_countdown: 0,
-            auto_play: auto_play as u8,
-            handled: 0,
-            dismissed: 0,
-            requested: 0,
-            visible: 0,
-            finished: 0,
-            video_ended: 0,
-            off: 0,
-            _pad: [0; 3],
+            countdown: None,
+            auto_play,
+            handled: false,
+            dismissed: false,
+            requested: false,
+            visible: false,
+            finished: false,
+            video_ended: false,
+            off: false,
         }
     }
 
-    pub fn set_countdown(&mut self, value: Option<i32>) {
-        match value {
-            Some(v) => {
-                self.countdown = v;
-                self.has_countdown = 1;
-            }
-            None => {
-                self.countdown = 0;
-                self.has_countdown = 0;
-            }
-        }
-    }
-
+    /// The seconds the card shows, or None while nothing counts down.
     pub fn countdown(&self) -> Option<i32> {
-        (self.has_countdown != 0).then_some(self.countdown)
+        self.countdown
+    }
+
+    pub fn auto_play(&self) -> bool {
+        self.auto_play
+    }
+
+    pub fn is_visible(&self) -> bool {
+        self.visible
+    }
+
+    /// The viewer has seen it to its credits or its end.
+    pub fn is_finished(&self) -> bool {
+        self.finished
+    }
+
+    /// The card is up because the film is over.
+    pub fn has_video_ended(&self) -> bool {
+        self.video_ended
     }
 
     pub fn set_auto_play(
@@ -192,24 +169,24 @@ impl UpNextState {
         position: f64,
         duration: Option<f64>,
     ) {
-        if (self.auto_play != 0) == value {
+        if self.auto_play == value {
             return;
         }
-        self.auto_play = u8::from(value);
+        self.auto_play = value;
         if !value {
-            self.set_countdown(None);
+            self.countdown = None;
             return;
         }
-        if self.visible == 0 || self.dismissed != 0 {
+        if !self.visible || self.dismissed {
             return;
         }
-        if self.video_ended != 0 {
+        if self.video_ended {
             self.ended_at = now_ms;
-            self.set_countdown(Some(COUNTDOWN_SECONDS));
-        } else if self.requested == 0
+            self.countdown = Some(COUNTDOWN_SECONDS);
+        } else if !self.requested
             && let Some(end) = duration
         {
-            self.set_countdown(Some(remaining_countdown(end, position)));
+            self.countdown = Some(remaining_countdown(end, position));
         }
     }
 
@@ -217,25 +194,25 @@ impl UpNextState {
     /// the end (tvOS `closesAtEndInsteadOfNextUp`, Android `skipAutomaticNextUp`). True when a card that opened by itself
     /// closes for that.
     pub fn set_enabled(&mut self, value: bool) -> bool {
-        self.off = u8::from(!value);
-        let closes = !value && self.visible != 0 && (self.requested == 0 || self.video_ended != 0);
+        self.off = !value;
+        let closes = !value && self.visible && (!self.requested || self.video_ended);
         if closes {
-            self.visible = 0;
-            self.set_countdown(None);
+            self.visible = false;
+            self.countdown = None;
         }
         closes
     }
 
     pub fn show_now(&mut self) -> bool {
-        if self.visible != 0 {
+        if self.visible {
             return false;
         }
-        self.handled = 1;
-        self.dismissed = 0;
-        self.requested = 1;
-        self.visible = 1;
-        self.video_ended = 0;
-        self.set_countdown(None);
+        self.handled = true;
+        self.dismissed = false;
+        self.requested = true;
+        self.visible = true;
+        self.video_ended = false;
+        self.countdown = None;
         true
     }
 
@@ -252,21 +229,21 @@ impl UpNextState {
         if !seeking {
             self.note_credits(current, credits_start);
         }
-        if self.handled != 0
-            || self.off != 0
+        if self.handled
+            || self.off
             || seeking
             || !crosses_prompt_point(previous, current, duration, prompt_seconds)
         {
             return false;
         }
-        self.handled = 1;
-        self.visible = 1;
-        let cd = if self.auto_play != 0 {
+        self.handled = true;
+        self.visible = true;
+        let cd = if self.auto_play {
             duration.map(|end| remaining_countdown(end, current))
         } else {
             None
         };
-        self.set_countdown(cd);
+        self.countdown = cd;
         true
     }
 
@@ -276,156 +253,52 @@ impl UpNextState {
             && credits > 0.0
             && position >= credits
         {
-            self.finished = 1;
+            self.finished = true;
         }
     }
 
     pub fn note_ended(&mut self) {
-        self.finished = 1;
+        self.finished = true;
     }
 
     pub fn on_ended(&mut self, now_ms: i64) -> UpNextEnd {
         self.note_ended();
-        if self.dismissed != 0 || self.off != 0 {
+        if self.dismissed || self.off {
             return UpNextEnd::Leave;
         }
-        if self.visible != 0 && self.video_ended == 0 && self.has_countdown != 0 {
+        if self.visible && !self.video_ended && self.countdown.is_some() {
             return UpNextEnd::Advance;
         }
-        self.handled = 1;
-        self.visible = 1;
-        self.video_ended = 1;
+        self.handled = true;
+        self.visible = true;
+        self.video_ended = true;
         self.ended_at = now_ms;
-        self.set_countdown((self.auto_play != 0).then_some(COUNTDOWN_SECONDS));
+        self.countdown = self.auto_play.then_some(COUNTDOWN_SECONDS);
         UpNextEnd::Show
     }
 
     pub fn tick(&mut self, now_ms: i64, position: f64, duration: Option<f64>) -> bool {
-        if self.visible == 0 || self.has_countdown == 0 {
+        if !self.visible || self.countdown.is_none() {
             return false;
         }
-        if self.video_ended != 0 {
+        if self.video_ended {
             let elapsed_secs = (now_ms.wrapping_sub(self.ended_at) / 1000) as i32;
             let remaining = COUNTDOWN_SECONDS.wrapping_sub(elapsed_secs).max(0);
-            self.set_countdown(Some(remaining));
+            self.countdown = Some(remaining);
             return remaining == 0;
         }
         if let Some(end) = duration {
-            self.set_countdown(Some(remaining_countdown(end, position)));
+            self.countdown = Some(remaining_countdown(end, position));
         }
         false
     }
 
     pub fn dismiss(&mut self) {
-        self.dismissed = 1;
-        self.visible = 0;
-        self.set_countdown(None);
+        self.dismissed = true;
+        self.visible = false;
+        self.countdown = None;
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn season(number: i64, episode_count: i64, is_specials: bool) -> SeasonChoiceInfo {
-        SeasonChoiceInfo {
-            number,
-            episode_count,
-            is_specials: u8::from(is_specials),
-            _pad: [0; 7],
-        }
-    }
-
-    #[test]
-    fn next_in_season_and_first_preserve_tie_order() {
-        let eps = [5, 2, 2, 4, 1];
-        assert_eq!(first_in_season(&eps), Some(4));
-        assert_eq!(next_in_season(&eps, 1), Some(1));
-        assert_eq!(next_in_season(&eps, 2), Some(3));
-        assert_eq!(next_in_season(&eps, 5), None);
-        assert_eq!(first_in_season(&[]), None);
-        assert_eq!(next_in_season(&[], 0), None);
-    }
-
-    #[test]
-    fn next_season_skips_empty_and_specials() {
-        let seasons = [
-            season(0, 3, true),
-            season(1, 0, false),
-            season(2, 10, false),
-            season(3, 5, true),
-            season(5, 8, false),
-        ];
-        assert_eq!(next_season(&seasons, 0), Some(2));
-        assert_eq!(next_season(&seasons, 3), Some(2));
-        assert_eq!(next_season(&seasons, 2), Some(5));
-        assert_eq!(next_season(&seasons, 5), None);
-    }
-
-    #[test]
-    fn prompt_clamp_and_crossing_edge_cases() {
-        assert_eq!(clamp_prompt_seconds(i64::MIN), 0);
-        assert_eq!(clamp_prompt_seconds(0), 0);
-        assert_eq!(clamp_prompt_seconds(30), 30);
-        assert_eq!(clamp_prompt_seconds(i64::MAX), PROMPT_MAX_SECONDS);
-
-        assert!(!crosses_prompt_point(560.0, 580.0, Some(f64::INFINITY), 30));
-        assert!(!crosses_prompt_point(560.0, 580.0, Some(f64::NAN), 30));
-        assert!(!crosses_prompt_point(560.0, 580.0, Some(-10.0), 30));
-        assert!(crosses_prompt_point(569.9, 570.0, Some(600.0), 30));
-        assert!(!crosses_prompt_point(570.0, 571.0, Some(600.0), 30));
-    }
-
-    #[test]
-    fn state_layout_and_lifecycle() {
-        assert_eq!(std::mem::size_of::<UpNextState>(), 24);
-        assert_eq!(std::mem::align_of::<UpNextState>(), 8);
-        assert_eq!(std::mem::size_of::<SeasonChoiceInfo>(), 24);
-
-        let mut s = UpNextState::new(true);
-        assert!(s.show_now());
-        assert!(!s.show_now());
-        assert_eq!(s.countdown(), None);
-        // Crossing after manual show does not start countdown
-        assert!(!s.on_position(569.0, 571.0, Some(600.0), Some(560.0), 30, false));
-        assert_eq!(s.finished, 1);
-        assert_eq!(s.countdown(), None);
-        // End still runs 10s countdown
-        assert_eq!(s.on_ended(1000), UpNextEnd::Show);
-        assert_eq!(s.countdown(), Some(10));
-        assert!(!s.tick(6000, 0.0, Some(600.0)));
-        assert_eq!(s.countdown(), Some(5));
-        assert!(s.tick(11_000, 0.0, Some(600.0)));
-        assert_eq!(s.countdown(), Some(0));
-    }
-
-    #[test]
-    fn off_leaves_at_the_end_and_shows_only_a_card_that_was_asked_for() {
-        let mut s = UpNextState::new(false);
-        assert!(!s.set_enabled(false));
-        assert!(!s.on_position(569.0, 571.0, Some(600.0), Some(560.0), 30, false));
-        assert_eq!((s.visible, s.finished), (0, 1));
-        assert!(s.show_now());
-        assert!(!s.set_enabled(false));
-        assert_eq!((s.visible, s.countdown()), (1, None));
-        assert_eq!(s.on_ended(1000), UpNextEnd::Leave);
-
-        // The setting is read while a card is up: the one before the end, then the one at the end.
-        let mut before = UpNextState::new(true);
-        assert!(before.on_position(569.0, 571.0, Some(600.0), None, 30, false));
-        let mut ended = UpNextState::new(true);
-        assert_eq!(ended.on_ended(1000), UpNextEnd::Show);
-        for mut card in [before, ended] {
-            assert!(!card.set_enabled(true));
-            assert!(card.set_enabled(false));
-            assert_eq!((card.visible, card.countdown()), (0, None));
-            assert!(!card.tick(60_000, 600.0, Some(600.0)));
-        }
-
-        // On again before the point: the card comes as usual.
-        let mut again = UpNextState::new(true);
-        again.set_enabled(false);
-        again.set_enabled(true);
-        assert!(again.on_position(569.0, 571.0, Some(600.0), None, 30, false));
-    }
-}
+mod tests;

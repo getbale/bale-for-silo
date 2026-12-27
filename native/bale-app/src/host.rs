@@ -161,7 +161,7 @@ pub struct Playback {
 }
 
 /// `SeriesPlaybackReturn` in C#.
-#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 pub struct PlayedSeries {
     pub series_id: String,
     /// The episode that played, or the next one when that was finished.

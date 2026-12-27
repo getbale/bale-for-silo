@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the exports for Bale's pages (`bale_ui_*`, `bale_app_*`) of bale_native.dll inside a debug or release Xbox MSIX."""
+"""Check the exports for Bale's pages (`bale_ui_*`, `bale_app_*`) and player (`bale_player_*`) of bale_native.dll in an Xbox MSIX."""
 
 import argparse
 from pathlib import Path
@@ -20,6 +20,26 @@ REQUIRED = frozenset("""
     bale_app_overlays_open
     bale_app_tell
     bale_app_title
+    bale_player_accepts_system_toggle
+    bale_player_back
+    bale_player_begin_attempt
+    bale_player_close
+    bale_player_figures
+    bale_player_key
+    bale_player_key_in_layer
+    bale_player_next_title
+    bale_player_open
+    bale_player_open_layer
+    bale_player_outputs
+    bale_player_quality_notice
+    bale_player_quality_pill
+    bale_player_resize
+    bale_player_shows
+    bale_player_subtitles_name
+    bale_player_take_plan
+    bale_player_tell
+    bale_player_tick
+    bale_player_tracks
     bale_ui_abi_version
     bale_ui_artwork_pending
     bale_ui_close
@@ -27,15 +47,6 @@ REQUIRED = frozenset("""
     bale_ui_focus
     bale_ui_free
     bale_ui_key
-    bale_ui_player_focus
-    bale_ui_player_measure
-    bale_ui_player_open
-    bale_ui_player_overlay
-    bale_ui_player_progress
-    bale_ui_player_set
-    bale_ui_player_shelf
-    bale_ui_player_shelf_picture
-    bale_ui_player_show
     bale_ui_resize
     bale_ui_resume
     bale_ui_return_slot
@@ -70,6 +81,11 @@ DEBUG_ONLY = frozenset("""
     bale_app_overlays_describe
     bale_app_shell_fail
     bale_app_shell_stats
+    bale_player_debug_do
+    bale_player_debug_pane
+    bale_player_debug_plan
+    bale_player_debug_read
+    bale_player_debug_title
     bale_ui_open
     bale_ui_shell_memory
     bale_ui_stats
@@ -105,13 +121,13 @@ def main():
             pattern = r"^[ 	]*\[\s*\d+\]\s+(?:\+base\[\s*\d+\]\s+[0-9A-Fa-f]+\s+)?(\w+)[ 	]*$"
         output = subprocess.check_output(command, text=True)
         # The rest are bale-core's (.github/workflows/ci.yml checks those).
-        actual = {name for name in re.findall(pattern, output, re.MULTILINE) if name.startswith(("bale_app_", "bale_ui_"))}
+        actual = {name for name in re.findall(pattern, output, re.MULTILINE) if name.startswith(("bale_app_", "bale_player_", "bale_ui_"))}
 
     expected = REQUIRED | DEBUG_ONLY if args.debug_probes else REQUIRED
     if actual != expected:
         parser.exit(1, f"bale_native.dll export mismatch\nMissing: {sorted(expected - actual)}\n"
                        f"Unexpected: {sorted(actual - expected)}\n")
-    print(f"Packaged bale_native.dll has all {len(expected)} expected exports for pages")
+    print(f"Packaged bale_native.dll has all {len(expected)} expected exports for pages and the player")
 
 
 if __name__ == "__main__":

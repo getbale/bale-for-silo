@@ -24,6 +24,7 @@ use crate::input::Action;
 use crate::layout::{Layout, XBOX, scale_for};
 use crate::log;
 use crate::player::{At, Controls, Move};
+pub use crate::player_content::{Button, Content, Event, Progress};
 use crate::shelf::Metrics as ShelfMetrics;
 pub use crate::shelf::{
     Content as ShelfContent, Info as ShelfInfo, Pill as ShelfPill, Pills as ShelfPills, Shelf,
@@ -42,7 +43,7 @@ const RING: u32 = 0x3DFF_FFFF;
 const TRACK: u32 = 0x38FF_FFFF;
 const GAP: u32 = 0xE000_0000;
 
-/// The Skyline player styles, in epx (PlayerPage.xaml, Skyline.xaml SkylinePlayer*).
+/// Where the controls lie and how large they are, in epx.
 const SIDE: f32 = 48.0;
 const BOTTOM: f32 = 27.0;
 const ROW: f32 = 44.0;
@@ -81,45 +82,6 @@ const PILL_LEFT: f32 = 13.0;
 const PILL_RIGHT: f32 = 18.0;
 const LABEL_GAP: f32 = 8.0;
 const VALUE_OPACITY: f32 = 0.58;
-
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Button {
-    /// skip-back, play-pause, skip-forward, up-next, audio, subtitles, options, close.
-    pub glyph: String,
-    /// Shown beside the glyph on focus (labelled buttons only).
-    pub label: String,
-    /// The selection after the label on focus ("English", "Off").
-    pub value: String,
-    /// What Narrator says.
-    pub name: String,
-    /// In the right-hand group.
-    pub right: bool,
-}
-
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Content {
-    pub eyebrow: String,
-    pub title: String,
-    pub buttons: Vec<Button>,
-    /// Chapter starts as fractions of the bar.
-    pub chapters: Vec<f32>,
-}
-
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Progress {
-    pub fraction: f32,
-    pub elapsed: String,
-    pub remaining: String,
-    pub playing: bool,
-    pub scrubbing: bool,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub enum Event {
-    Chosen(At),
-    Nudge(bool),
-    Focus(At, String),
-}
 
 /// What `progress` changes without drawing the rest.
 struct Live {

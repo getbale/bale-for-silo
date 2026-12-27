@@ -1,5 +1,4 @@
-//! The stats' label/value rows, one view per call: the Stats tab's sections, the Options shelf's pages and the debug
-//! overlay's flat list. A value Bale cannot measure is left out, never faked.
+//! The stats' label/value rows, one view per call: the Options shelf's pages and the debug overlay's flat list. A value Bale cannot measure is left out, never faked.
 
 use serde::{Deserialize, Serialize};
 
@@ -56,34 +55,14 @@ pub struct DisplayArgs {
 
 #[derive(Debug, Deserialize)]
 pub struct ShelfArgs {
-    stats: StatsArgs,
+    pub stats: StatsArgs,
     display: Option<DisplayArgs>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Row {
-    label: &'static str,
-    value: String,
-}
-
-#[derive(Debug, Serialize)]
-pub struct Section {
-    id: &'static str,
-    title: &'static str,
-    rows: Vec<Row>,
-}
-
-/// The Stats tab (every build): Apple's three sections in order. A section without rows is left out, as tvOS does.
-pub fn official_sections(stats: &StatsArgs) -> Vec<Section> {
-    let sections = [
-        ("playback", "Playback", playback_rows(stats)),
-        ("stream", "Stream", stream_rows(stats)),
-        ("engine", "Engine", engine_rows(stats)),
-    ];
-    let shown = sections.into_iter().filter(|(_, _, rows)| !rows.is_empty());
-    shown
-        .map(|(id, title, rows)| Section { id, title, rows })
-        .collect()
+    pub label: &'static str,
+    pub value: String,
 }
 
 /// The Options shelf's unnamed pages, kept within their stream, health and display groups.
@@ -97,15 +76,22 @@ pub fn shelf_pages(args: &ShelfArgs) -> Vec<Vec<Row>> {
     pages.map(<[Row]>::to_vec).collect()
 }
 
-/// The debug overlay's flat rows: the official rows, then Bale's own diagnostics (the overlay adds its extras).
+/// The rows of Apple's Stats tab: playback, stream, engine.
+fn official_rows(stats: &StatsArgs) -> Vec<Row> {
+    let mut rows = playback_rows(stats);
+    rows.extend(stream_rows(stats));
+    rows.extend(engine_rows(stats));
+    rows
+}
+
+/// Whether there is anything to say about a playback: without it, the Options shelf has no tab for the figures.
+pub fn has_figures(stats: &StatsArgs) -> bool {
+    !official_rows(stats).is_empty()
+}
+
+/// The debug overlay's flat rows: those of Apple's Stats tab, then Bale's own diagnostics (the overlay adds its extras).
 pub fn hud_rows(stats: &StatsArgs) -> Vec<Row> {
-    let mut rows: Vec<Row> = official_sections(stats)
-        .into_iter()
-        .flat_map(|section| section.rows)
-        .collect();
-    for row in rows.iter_mut().filter(|row| row.label.is_empty()) {
-        row.label = "Diagnostics";
-    }
+    let mut rows = official_rows(stats);
     // Shown as it is, without trimming.
     if let Some(source) = stats
         .source
@@ -138,14 +124,14 @@ fn playback_rows(stats: &StatsArgs) -> Vec<Row> {
     // The speed is a setting the viewer chose; it is a stat only while it changes what the other rows mean.
     let changed = playback_rate(stats).filter(|rate| (rate - 1.0).abs() > 0.001);
     add(&mut rows, "Playback rate", changed.map(labels::rate));
-    // The reason and the warnings share one label; only the first row carries it (Apple's Diagnostics).
+    // The reason and the warnings (Apple's Diagnostics).
     let notes = stats
         .notes
         .iter()
         .flatten()
         .filter(|note| !is_blank(Some(note)));
-    rows.extend(notes.enumerate().map(|(index, note)| Row {
-        label: if index == 0 { "Diagnostics" } else { "" },
+    rows.extend(notes.map(|note| Row {
+        label: "Diagnostics",
         value: sentence(note),
     }));
     rows
@@ -304,6 +290,8 @@ fn sentence(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use serde_json::{Value, json};
+
     use super::*;
 
     #[test]
@@ -322,5 +310,85 @@ mod tests {
             some("a · b")
         );
         assert_eq!(join(" ", [None, some("\u{a0}")]), None);
+    }
+
+    fn shelf(stats: Value, display: Value) -> Vec<Vec<(&'static str, String)>> {
+        let mut args = json!({ "stats": { "notes": [], "buffering_count": 0, "buffering_seconds": 0.0,
+            "playback_rate": null, "frame_rate": null }, "display": display });
+        let stats = stats.as_object().unwrap().clone();
+        args["stats"].as_object_mut().unwrap().extend(stats);
+        let pages = shelf_pages(&serde_json::from_value(args).unwrap()).into_iter();
+        let pairs = |page: Vec<Row>| page.into_iter().map(|row| (row.label, row.value)).collect();
+        pages.map(pairs).collect()
+    }
+
+    #[test]
+    fn the_shelfs_pages_have_their_groups_and_order() {
+        let stats = json!({
+            "backend_display_name": "Bale Engine", "backend_route": "Bale Direct", "play_method": "Direct play",
+            "container": "MKV", "subtitles": "English", "playback_rate": 1.0, "phase": "Playing",
+            "estimated_bandwidth_bps": 12_300_000, "dropped_frames": 2, "missed_text": "20 (2.5%)", "stalls": 1,
+            "playback_time_text": "9.7 s", "video_decoder_name": "Windows", "audio_decoder_name": "FFmpeg (AAC)",
+            "video_codec": "hevc", "resolution": "3840×2160", "frame_rate": 23.976_023, "hdr_mode": "HDR10",
+            "audio_codec": "eac3", "audio_channel_count": 6, "media_bitrate_bps": 19_000_000,
+            "buffering_count": 3, "buffering_seconds": 2.5,
+        });
+        let display = json!({ "mode": "2160p", "hdr_output": "HDR10", "tone_map": "HDR to SDR", "engine": "FFmpeg",
+            "late_frames": 0 });
+        let pages = shelf(stats, display);
+        let page = |rows: &[(&'static str, &str)]| {
+            let rows = rows.iter().map(|&(label, value)| (label, value.to_owned()));
+            rows.collect::<Vec<_>>()
+        };
+        assert_eq!(
+            pages,
+            [
+                page(&[
+                    ("Route", "Direct play"),
+                    ("Container", "MKV"),
+                    ("Video codec", "HEVC"),
+                    ("Size", "3840×2160"),
+                    ("Frame rate", "23.976 fps"),
+                    ("Dynamic range", "HDR10"),
+                    ("Audio", "EAC3 5.1"),
+                    ("Subtitles", "English"),
+                ]),
+                page(&[
+                    ("Status", "Playing"),
+                    ("Rate", "1×"),
+                    ("Throughput", "12.3 Mbps"),
+                    ("Media bitrate", "19.0 Mbps"),
+                    ("Buffering", "3 times, 2.5 s"),
+                    ("Dropped frames", "2"),
+                    ("Missed frames", "20 (2.5%)"),
+                    ("Stalls", "1"),
+                ]),
+                page(&[
+                    ("Display mode", "2160p"),
+                    ("HDR output", "HDR10"),
+                    ("Tone map", "HDR to SDR"),
+                    ("Backend", "Bale Engine"),
+                    ("Engine", "FFmpeg"),
+                    ("Decoder", "Windows · FFmpeg (AAC)"),
+                    ("Late frames", "0"),
+                    ("Playback time", "9.7 s"),
+                ]),
+            ]
+        );
+    }
+
+    #[test]
+    fn what_isnt_known_has_no_row_and_no_page() {
+        let stats = json!({ "frame_rate": 24.0, "subtitles": "Off", "dropped_frames": 0 });
+        let text = str::to_owned;
+        assert_eq!(
+            shelf(stats, Value::Null),
+            [
+                vec![("Frame rate", text("24 fps")), ("Subtitles", text("Off"))],
+                vec![("Dropped frames", text("0"))]
+            ]
+        );
+        let nothing = json!({ "mode": null, "hdr_output": null, "tone_map": null, "engine": null, "late_frames": null });
+        assert!(shelf(json!({}), nothing).is_empty());
     }
 }

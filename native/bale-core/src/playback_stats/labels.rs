@@ -1,57 +1,7 @@
 //! The names and number formats of single stats values.
 
-use serde::Deserialize;
-
 use super::metadata_id;
-use crate::dotnet::{format_fixed, lower, non_empty, optional_double, round_half_away, upper};
-
-/// Which single label C# asks for; the views below never cross the ABI per label.
-#[derive(Debug, Clone, Copy, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum LabelKind {
-    VideoCodec,
-    AudioCodec,
-    Channels,
-    FrameRate,
-    Rate,
-    Phase,
-    Delivery,
-    PlayMethod,
-    Container,
-    Bitrate,
-    DecisionReason,
-    VideoCodecName,
-    AudioCodecName,
-}
-
-/// One value: `text`, `count` or `number`, as the kind reads it.
-#[derive(Debug, Deserialize)]
-pub struct LabelArgs {
-    kind: LabelKind,
-    text: Option<String>,
-    count: Option<i64>,
-    #[serde(deserialize_with = "optional_double")]
-    number: Option<f64>,
-}
-
-pub fn label(args: &LabelArgs) -> Option<String> {
-    let text = args.text.as_deref();
-    match args.kind {
-        LabelKind::VideoCodec => video_codec(text),
-        LabelKind::AudioCodec => audio_codec(text),
-        LabelKind::Channels => channel_layout(args.count),
-        LabelKind::FrameRate => frame_rate(args.number),
-        LabelKind::Rate => args.number.map(rate),
-        LabelKind::Phase => phase(text).map(str::to_owned),
-        LabelKind::Delivery => delivery(text),
-        LabelKind::PlayMethod => play_method(text).map(str::to_owned),
-        LabelKind::Container => container(text),
-        LabelKind::Bitrate => args.count.map(bitrate),
-        LabelKind::DecisionReason => decision_reason(text),
-        LabelKind::VideoCodecName => super::options_facts::video_codec_name(text),
-        LabelKind::AudioCodecName => super::options_facts::audio_codec_name(text),
-    }
-}
+use crate::dotnet::{format_fixed, lower, non_empty, round_half_away, upper};
 
 /// Apple's video codec names ("HEVC", "H.264", "AV1"...). A codec it does not name shows in capitals.
 pub fn video_codec(codec: Option<&str>) -> Option<String> {
@@ -218,7 +168,7 @@ pub fn grouped_count(count: Option<i64>) -> Option<String> {
 }
 
 /// `Math.Round(value, 3, MidpointRounding.AwayFromZero).ToString("0.###")` with the invariant culture.
-fn trimmed_number(value: f64) -> String {
+pub fn trimmed_number(value: f64) -> String {
     let rounded = round_half_away(value, 3);
     let text = format_fixed(rounded, 3);
     if rounded.is_finite() {
@@ -245,9 +195,145 @@ mod tests {
         for unknown in [0.0, -1.0, f64::NAN, f64::INFINITY] {
             assert_eq!(frame_rate(Some(unknown)), None);
         }
-        assert_eq!(bitrate(1_250_000), "1.3 Mbps");
-        assert_eq!(bitrate(12_500), "13 Kbps");
-        assert_eq!(bitrate(-5), "-5 bps");
+        for (fps, text) in [(24.0, "24 fps"), (59.940_059_94, "59.94 fps")] {
+            assert_eq!(frame_rate(Some(fps)).as_deref(), Some(text));
+        }
+        assert_eq!(frame_rate(None), None);
+    }
+
+    #[test]
+    fn a_bitrate_has_the_unit_that_fits() {
+        for (bps, text) in [
+            (-5, "-5 bps"),
+            (0, "0 bps"),
+            (999, "999 bps"),
+            (1000, "1 Kbps"),
+            (12_500, "13 Kbps"),
+            (999_999, "1000 Kbps"),
+            (1_000_000, "1.0 Mbps"),
+            (1_250_000, "1.3 Mbps"),
+            (151_300_000, "151.3 Mbps"),
+        ] {
+            assert_eq!(bitrate(bps), text);
+        }
+    }
+
+    #[test]
+    fn codecs_and_containers_have_apples_names() {
+        for (codec, name) in [
+            ("hevc", "HEVC"),
+            ("h264", "H.264"),
+            ("av01", "AV1"),
+            ("vp9", "VP9"),
+            ("mpeg2video", "MPEG-2"),
+            ("mp4v", "MPEG-4"),
+            ("vc1", "VC-1"),
+            ("theora", "THEORA"),
+        ] {
+            assert_eq!(video_codec(Some(codec)).as_deref(), Some(name));
+        }
+        for (codec, name) in [
+            ("eac3", "EAC3"),
+            ("ac-3", "AC3"),
+            ("aac_latm", "AAC"),
+            ("truehd", "TrueHD"),
+            ("dts-hd", "DTS"),
+            ("opus", "OPUS"),
+        ] {
+            assert_eq!(audio_codec(Some(codec)).as_deref(), Some(name));
+        }
+        for (id, name) in [
+            ("matroska", "MKV"),
+            ("mkv", "MKV"),
+            ("mpegts", "MPEG-TS"),
+            ("mov", "MOV"),
+            ("mp4", "MP4"),
+            ("webm", "webm"),
+        ] {
+            assert_eq!(container(Some(id)).as_deref(), Some(name));
+        }
+    }
+
+    #[test]
+    fn channels_have_the_name_of_their_layout() {
+        for (channels, name) in [
+            (Some(1), Some("Mono")),
+            (Some(2), Some("Stereo")),
+            (Some(6), Some("5.1")),
+            (Some(8), Some("7.1")),
+            (Some(3), Some("3 channels")),
+            (Some(0), None),
+            (None, None),
+        ] {
+            assert_eq!(channel_layout(channels).as_deref(), name);
+        }
+    }
+
+    #[test]
+    fn a_delivery_has_a_name_and_a_way_to_play() {
+        for (id, way, name) in [
+            ("original_http", Some("Direct play"), "Original HTTP"),
+            ("progressive", Some("Direct play"), "Progressive"),
+            (
+                "server_remux_progressive",
+                Some("Remuxed by the server"),
+                "Server Remux",
+            ),
+            (
+                "server_remux_hls",
+                Some("Remuxed by the server"),
+                "Server Remux HLS",
+            ),
+            (
+                "server_transcode_hls",
+                Some("Transcoded by the server"),
+                "Server Transcode HLS",
+            ),
+            ("some_new_delivery", None, "some new delivery"),
+        ] {
+            assert_eq!(play_method(Some(id)), way);
+            assert_eq!(delivery(Some(id)).as_deref(), Some(name));
+        }
+    }
+
+    /// Every reason that silo-server's plan_v3.go can give. None may show as its code.
+    #[test]
+    fn a_reason_reads_as_text() {
+        for code in [
+            "client_managed_dynamic_range",
+            "client_dv8_base_layer",
+            "client_dv7_to_dv81",
+            "client_dv7_to_hdr10",
+            "container_normalization",
+            "audio_adaptation",
+            "hls_audio_adaptation",
+            "hls_packaging_required",
+            "subtitle_burn_in_required",
+            "evidence_insufficient_for_direct",
+            "quality_auto_source",
+            "quality_original",
+            "quality_fixed_rung",
+            "quality_device_limit",
+            "quality_bandwidth_limit",
+            "quality_bandwidth_cap",
+        ] {
+            assert_ne!(decision_reason(Some(code)), Some(code.replace('_', " ")));
+        }
+        for (code, text) in [
+            (
+                Some("subtitle_burn_in_required"),
+                Some("subtitles burned in"),
+            ),
+            (Some("hls_audio_adaptation"), Some("audio converted")),
+            (Some("quality_bandwidth_limit"), Some("connection too slow")),
+            (Some(" Quality_Device_Limit "), Some("above max resolution")),
+            (Some("some_future_reason"), Some("some future reason")),
+            (Some("validated_original_playback"), None),
+            (Some(""), None),
+            (None, None),
+        ] {
+            assert_eq!(decision_reason(code).as_deref(), text);
+        }
     }
 
     #[test]

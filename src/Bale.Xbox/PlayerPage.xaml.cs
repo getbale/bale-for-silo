@@ -1,6 +1,7 @@
 using System.Globalization;
 using Bale.Core;
 using Bale.Core.Detail;
+using Bale.Core.Native;
 using Bale.Core.Playback;
 using Bale.Core.Settings;
 using Bale.Xbox.Services;
@@ -14,7 +15,7 @@ using Windows.UI.Xaml.Navigation;
 
 namespace Bale.Xbox;
 
-/// <summary>Full-screen playback with passive skip transport; focusable transport/HUD controls come later.</summary>
+/// <summary>Full-screen playback: the film and everything that happens to it. What is drawn over it is PlayerPage.Face.cs.</summary>
 public sealed partial class PlayerPage : Page, IBackHandler
 {
     // All lifecycle operations run on the UI thread and serialize across awaits. Native callbacks
@@ -23,7 +24,6 @@ public sealed partial class PlayerPage : Page, IBackHandler
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(100) };
     private readonly DisplayRequest _display = new();
     private readonly DisplayHdrOutput _hdrOutput = new();
-    private readonly PlayerSpinnerVisibility _spinner = new();
     private PlayerRequest? _request;
     private Attempt? _attempt;
     private Task? _shutdown;
@@ -94,7 +94,7 @@ public sealed partial class PlayerPage : Page, IBackHandler
         /// <summary>The player second at which the film goes on where the viewer left it, less the rewind. Null for any other start.</summary>
         public double? ResumesAt { get; set; }
         /// <summary>
-        /// A skip reached the end of the file and ended playback there (PlayerPage.SkipMarkers.cs EndAtSkip): the source
+        /// A skip reached the end of the file and ended playback there (PlayerPage.Face.cs EndAt): the source
         /// time it ended at, which every position read reports from then on, wherever the paused player sits.
         /// </summary>
         public double? EndedAt { get; set; }
@@ -104,7 +104,6 @@ public sealed partial class PlayerPage : Page, IBackHandler
         /// <summary>Same-plan remounts after a range stream gave up (PlaybackTransportStall).</summary>
         public int TransportStallRemounts { get; set; }
         public long TransportStallRemountAt { get; set; }
-        public PlaybackVersionNotice VersionNotice { get; } = new();
         /// <summary>Keep the device's SDR Brightness (tone-map SDR white) through every open/remount of this attempt.</summary>
         public int SdrWhiteNits { get; } = StoredSettings.SdrWhiteNits;
         /// <summary>Keep the local decoder preference stable through replans, seeks and remounts.</summary>
@@ -180,7 +179,7 @@ public sealed partial class PlayerPage : Page, IBackHandler
     public PlayerPage()
     {
         InitializeComponent();
-        SizeChanged += (_, _) => UpdateRustOverlay();
+        SizeChanged += (_, _) => _face?.Tell(PlayerNews.WaitChanged);
 #if DEBUG_SERVER
         ResetStats();
 #endif
@@ -195,6 +194,7 @@ public sealed partial class PlayerPage : Page, IBackHandler
         base.OnNavigatedTo(e);
         _request = e.Parameter as PlayerRequest;
         _active = true;
+        OpenFace();
         Application.Current.Suspending += OnSuspending;
         Application.Current.Resuming += OnResuming;
     }
@@ -212,7 +212,7 @@ public sealed partial class PlayerPage : Page, IBackHandler
         catch (Exception ex) { LogFailure("load", ex); }
     }
 
-    private async void OnRetryClick(object sender, RoutedEventArgs e)
+    private async Task RetryAsync()
     {
         try
         {
@@ -233,7 +233,7 @@ public sealed partial class PlayerPage : Page, IBackHandler
     {
         if (_starting) return;
         _starting = true;
-        UpdateSpinner();
+        _face?.Tell(PlayerNews.WaitChanged);
         var headStart = BeginHeadStart();
         await _lifecycle.WaitAsync();
         try
@@ -271,15 +271,13 @@ public sealed partial class PlayerPage : Page, IBackHandler
                 return;
             }
 
-            // A new attempt starts from the Detail page's tracks: the last one's picks no longer wait for a plan.
-            _trackPicks.Clear();
             var attempt = _attempt = new Attempt(request, client);
             _subtitles.BeginPlay();
+            // Its intro and credits decisions are made anew too (TvPlayerViewModel.kt resets the intro controller for new playback).
+            _face?.BeginAttempt(++_attempts);
             var ct = attempt.Cancellation.Token;
             // A new attempt of the title: the kept step-down estimate belonged to the last one (buffering-quality design).
             _bufferingController?.NewAttempt();
-            // Its intro and credits decisions too (TvPlayerViewModel.kt resets the intro controller for new playback).
-            ResetSkipMarkers();
             // The subtitle appearance as the server resolves it now (Settings › Subtitles or another device may have
             // changed it), read alongside the plan so a text track rarely waits for it.
             attempt.SubtitleAppearanceRead = ReadSubtitleAppearanceAsync(attempt);
@@ -332,6 +330,7 @@ public sealed partial class PlayerPage : Page, IBackHandler
 
                 attempt.SessionId = decision.SessionId!;
                 attempt.Play = started.Attempt!;
+                TellPlan(attempt);
                 var timeline = PlaybackTimeline.From(attempt.Play.Plan.Timeline);
                 attempt.Position = _sourcePosition = PlaybackProgressive.MountSourceStart(attempt.Play.Plan,
                     timeline.SourceStart(startPosition, request.OverridePosition));
@@ -423,20 +422,13 @@ public sealed partial class PlayerPage : Page, IBackHandler
     {
         if (_attempt is { Media: { Opened: true, Started: false, FailureQueued: false, Player: not null } first } current
             && IsCurrent(current, first)) UpdatePlaybackState(current, first);
-        UpdateSpinner();
-        UpdateHoldScan();
-        UpdateUpNext();
-        UpdateTransport();
-        UpdateControls();
-        // Before the buffering pill: a skip pill outranks it.
-        UpdateSkipMarkers();
-        UpdateVersionNotice();
-        UpdateBufferingQuality();
+        // Before the buffering pill: what the face shows outranks it.
+        var isOutranked = _face?.Tick() == true;
+        UpdateBufferingQuality(isOutranked);
         UpdateStartBudget();
         UpdateSeekWatchdog();
         // The subtitles' clock, and about once a second a look for closed captions in the video.
         PushSubtitleClock();
-        UpdateRustOverlay();
         if (_seeking) return;
         try
         {
@@ -454,10 +446,10 @@ public sealed partial class PlayerPage : Page, IBackHandler
                 Log.Info($"player: range reads={range.Reads} fetches={range.BlockFetches} hits={range.CacheHits} prefetchhits={range.PrefetchHits} bytes={range.BytesRead} minread={range.SmallestRead} waits={range.DemandWaits} waitms={range.DemandWaitTime.TotalMilliseconds:0} maxwaitms={range.MaxDemandWaitTime.TotalMilliseconds:0} down={range.DownloadedBytes} ahead={range.BufferedBytes} h3={range.Http3Bytes} retries={range.Retries} reconnects={range.Reconnects}");
             }
 #else
-            // The Options panel's Stats readout (in debug builds RefreshStats above reads it every second).
-            if (OptionsOpen) RefreshHudStats(attempt);
+            // For the Options shelf (in debug builds RefreshStats above reads it every second).
+            if (_face?.WantsFigures == true) RefreshHudStats(attempt);
 #endif
-            UpdateOptionsStats();
+            if (_face?.WantsFigures == true) GiveFigures();
             var position = SourcePosition(attempt);
             var paused = attempt.Media.Player!.PlaybackSession.PlaybackState == MediaPlaybackState.Paused;
 #if DEBUG_SERVER
@@ -524,7 +516,7 @@ public sealed partial class PlayerPage : Page, IBackHandler
     /// </summary>
     private async Task RemountSamePlanAsync(Attempt attempt, double position, string reason, PlaybackFailureV3? failure = null)
     {
-        HideTransport();
+        _face?.Tell(PlayerNews.HideSkipFeedback);
         _state = "loading";
         SetLoading(true);
         DisposeMount(attempt);
@@ -653,7 +645,7 @@ public sealed partial class PlayerPage : Page, IBackHandler
         }
 
         attempt.Replanned = true;
-        HideTransport();
+        _face?.Tell(PlayerNews.HideSkipFeedback);
         _state = "loading";
         SetLoading(true);
         var failedRoute = attempt.Media?.Route;
@@ -694,7 +686,7 @@ public sealed partial class PlayerPage : Page, IBackHandler
                 await AttachSessionAsync(attempt);
             }
 
-            attempt.Play.Take(answer);
+            TakePlan(attempt, answer);
             var plan = attempt.Play.Plan;
             AdoptBufferingPlan(attempt, controllerInitiated: false, kept?.BandwidthEstimateKbps);
             attempt.Cancellation.Token.ThrowIfCancellationRequested();
@@ -746,10 +738,10 @@ public sealed partial class PlayerPage : Page, IBackHandler
         await StopAttemptAsync();
         SetDisplayActive(false);
         // Let the spinner's minimum-visible interval finish before replacing it with TvErrorScreen.
-        while (_active && !_leaving && !_suspended && _spinner.Visible)
+        while (_active && !_leaving && !_suspended && _face?.ShowsWait == true)
         {
             await Task.Delay(50);
-            UpdateSpinner();
+            _face?.Tell(PlayerNews.WaitChanged);
         }
         if (!_active || _leaving || _suspended) return;
         // The independent Rust error surface remains available when player controls cannot open.
@@ -762,25 +754,7 @@ public sealed partial class PlayerPage : Page, IBackHandler
     private void SetLoading(bool loading)
     {
         _loading = loading;
-        UpdateSpinner();
-    }
-
-    private void UpdateSpinner()
-    {
-        var visible = _spinner.Update(_loading, Environment.TickCount64);
-        // B.4 Loading (owner 12-07): the start screen shows from the moment an attempt starts (before the page fade,
-        // memory release and planning), without the spinner's 500 ms show delay, so a start never opens on plain
-        // black. Buffering after the first frame keeps the delay.
-        bool start = (_loading || _starting) && !_playbackHasStarted && _active && _state != "error";
-        if (start) ShowStartScreen();
-        else if (!_startFade && _startVisible) ClearStartScreen();
-        if (!visible || _loading && _playbackHasStarted) _finishingStartupSpinner = false;
-        bool buffering = visible && !start && !_finishingStartupSpinner;
-        if (_buffering != buffering)
-        {
-            _buffering = buffering;
-            UpdateBufferingLook();
-        }
+        _face?.Tell(PlayerNews.WaitChanged);
     }
 
     private void SetDisplayActive(bool active)
@@ -824,7 +798,7 @@ public sealed partial class PlayerPage : Page, IBackHandler
 
     private async Task StopAttemptAsync()
     {
-        HideTransport();
+        _face?.Tell(PlayerNews.HideSkipFeedback);
         // Stop, error, shutdown, navigation and suspend all end here: release the overlay's D3D device.
         DisposeSubtitles();
         if (_attempt is not { } attempt)
@@ -861,10 +835,8 @@ public sealed partial class PlayerPage : Page, IBackHandler
         }
     }
 
-    public bool OnBack() => OnBack(closeControls: true);
-
-    /// <summary>Back closes a scrub preview, then the controls, then leaves; Stop and Close leave at once.</summary>
-    private bool OnBack(bool closeControls)
+    /// <summary>What is open over the film closes first (player_face/back.rs), then the player.</summary>
+    public bool OnBack()
     {
 #if DEBUG_SERVER
         if (_enginePlayer is not null)
@@ -873,15 +845,16 @@ public sealed partial class PlayerPage : Page, IBackHandler
             return true;
         }
 #endif
-        if (closeControls && !_layerFailed && BackClosesControls()) return true;
-        if (!_leaving) _ = StopAndGoBackAsync();
+        // Once a page is leaving there is nothing left to close.
+        if (_leaving || _face?.Back() == true) return true;
+        _ = StopAndGoBackAsync();
         return true;
     }
 
     private async Task StopAndGoBackAsync()
     {
         _leaving = true;
-        RecordSeriesReturn();
+        _face?.Tell(PlayerNews.RecordReturn);
         var frame = Frame;
         try { await ShutdownAsync(); }
         catch (Exception ex) { LogFailure("back", ex); }
@@ -899,8 +872,8 @@ public sealed partial class PlayerPage : Page, IBackHandler
         if (_shutdown is not null) return _shutdown;
         _active = false;
         _rustError?.Dispose();
-        CloseRustPlayer();
-        ClearStartScreen();
+        _face?.Dispose();
+        _face = null;
         if (_speedMediaActive)
         {
             _speedMediaActive = false;
@@ -914,7 +887,6 @@ public sealed partial class PlayerPage : Page, IBackHandler
             SourcePosition(attempt);
         }
         _timer.Stop();
-        HideTransport();
         // Do not wait for the lifecycle lock: suspend and navigation release the overlay's device now.
         DisposeSubtitles();
         SetLoading(false);
@@ -959,7 +931,7 @@ public sealed partial class PlayerPage : Page, IBackHandler
     internal Task SuspendPlaybackAsync()
     {
         // What was played is known only until the session has stopped.
-        if (!_suspended && !_leaving) RecordSeriesReturn();
+        if (!_suspended && !_leaving) _face?.Tell(PlayerNews.RecordReturn);
         _suspended = true;
         return ShutdownAsync();
     }
@@ -1029,7 +1001,7 @@ public sealed partial class PlayerPage : Page, IBackHandler
     internal string DebugPlayback => string.Create(CultureInfo.InvariantCulture,
         $"state={_state} delivery={_delivery ?? "none"} source={(_attempt is { } attempt ? SourcePosition(attempt) : _sourcePosition):0.###}s"
         + $" duration={(_duration is { } duration ? duration.ToString("0.###", CultureInfo.InvariantCulture) : "unknown")}s"
-        + $" spinner={(_spinner.Visible ? "visible" : "hidden")}");
+        + $" spinner={(_face?.ShowsWait == true ? "visible" : "hidden")}");
 
     internal string DebugError => _errorText;
 

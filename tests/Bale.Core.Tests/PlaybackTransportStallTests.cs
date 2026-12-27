@@ -61,7 +61,7 @@ public class PlaybackTransportStallTests
         ended = ended[..ended.IndexOf("private void EndAtEmptyTail(", StringComparison.Ordinal)];
         var stalled = ended.IndexOf("else if (media.Stream is { LastReadFailed: true })", StringComparison.Ordinal);
         var queued = ended.IndexOf("QueueFailure(attempt, media, 0, isDecoder: false, isNetwork: true, PlaybackTransportStall.Failure);", StringComparison.Ordinal);
-        var finished = ended.IndexOf("BufferingMediaEnded();", StringComparison.Ordinal);
+        var finished = ended.IndexOf("EndFilm();", StringComparison.Ordinal);
         Assert.True(stalled > 0 && queued > stalled && finished > queued, "the stall check comes before the title's end");
     }
 

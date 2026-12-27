@@ -22,7 +22,6 @@ internal sealed unsafe partial class RustSurface : IDisposable
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_surface_close(ulong handle);
 
     private readonly FrameworkElement _source;
-    private readonly FrameworkElement? _before;
     private readonly (TextBlock Message, Button Retry)? _error;
     private readonly string? _playerError;
     private readonly Grid _host = new() { IsHitTestVisible = false };
@@ -33,12 +32,11 @@ internal sealed unsafe partial class RustSurface : IDisposable
     private bool _watching;
     private double _opacity = 1;
 
-    internal RustSurface(FrameworkElement source, FrameworkElement? before = null,
+    internal RustSurface(FrameworkElement source,
         (TextBlock Message, Button Retry)? error = null, string? playerError = null)
     {
         _source = source;
         _playerError = playerError;
-        _before = before;
         _error = error;
     }
 
@@ -68,10 +66,10 @@ internal sealed unsafe partial class RustSurface : IDisposable
     internal void Show()
     {
         if (_watching) return;
-        if ((_before?.Parent ?? _source.Parent) is not Panel parent) return;
+        if (_source.Parent is not Panel parent) return;
         _opacity = _source.Opacity;
         Canvas.SetZIndex(_host, _playerError is null ? Canvas.GetZIndex(_source) : 1);
-        parent.Children.Insert(_before is null ? parent.Children.IndexOf(_source) + 1 : parent.Children.IndexOf(_before), _host);
+        parent.Children.Insert(parent.Children.IndexOf(_source) + 1, _host);
         _source.LayoutUpdated += OnLayout;
         _source.Unloaded += OnUnloaded;
         if (_error is { } error)
@@ -139,8 +137,8 @@ internal sealed unsafe partial class RustSurface : IDisposable
             return Encoding.UTF8.GetString(stream.ToArray());
         }
         var pieces = new List<Piece>();
-        Snapshot(_source, _host, pieces, _source, fills: null);
-        return OverlayJson(new[] { pieces });
+        Snapshot(_source, _host, pieces, _source);
+        return SnapshotJson(pieces);
     }
 
     private bool Open()

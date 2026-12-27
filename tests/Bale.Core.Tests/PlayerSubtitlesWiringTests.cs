@@ -58,7 +58,7 @@ public class PlayerSubtitlesWiringTests
     [Fact]
     public void AnAnswerThatTheOpenSourceCantDrawIsNotTakenInPlace() =>
         InOrder(Method("PlayerPage.Tracks.cs", "private bool TryAdoptSubtitleInPlace(", "private void SaveTrackPicks("),
-            "if (answer.SubtitleOpensSource) return false;", "attempt.Play!.Take(answer);", "ChangeSubtitle(attempt, media);");
+            "if (answer.SubtitleOpensSource) return false;", "TakePlan(attempt, answer);", "ChangeSubtitle(attempt, media);");
 
     /// <summary>The clock is that of the film, not of the source, and a seek in flight isn't told as a place.</summary>
     [Fact]

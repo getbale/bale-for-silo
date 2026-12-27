@@ -62,12 +62,6 @@ pub struct ReadArguments {
     pub viewer: u64,
 }
 
-#[derive(Deserialize)]
-pub struct ChangeArguments {
-    pub viewer: u64,
-    pub change: Change,
-}
-
 impl ViewerSettings {
     pub fn known(&self) -> KnownSettings {
         self.lock().known.clone()

@@ -84,9 +84,9 @@ impl<L: DrawingLayer> PlayerSubtitles<L> {
             names if names.is_empty() => "no".to_owned(),
             names => names.join(","),
         };
-        let picked = match state.selected {
-            0 => "no".to_owned(),
-            _ => format!("cc{}", state.channel),
+        let picked = match state.is_selected {
+            true => format!("cc{}", state.channel),
+            false => "no".to_owned(),
         };
         let decoder = match (route, self.decoder()) {
             (None, _) => "decoder=none (no mount)".to_owned(),

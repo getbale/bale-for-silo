@@ -100,8 +100,6 @@ public sealed partial class PlaybackSettingsFeedTests
         Assert.Equal(new BooleanSetting(false), feed.AutoSkipCredits);
     }
 
-    private const string Stored = """{"key":"k","value":true,"scope":"profile_device","revision":4}""";
-
     private static string NextEpisodeRows(bool enabled, bool autoPlay, string enabledScope = "profile", string autoPlayScope = "profile") => $$"""
         {"items":[{"key":"playback.auto_play_next","value":{{(autoPlay ? "true" : "false")}},"scope":"{{autoPlayScope}}"},
         {"key":"playback.next_up_enabled","value":{{(enabled ? "true" : "false")}},"scope":"{{enabledScope}}"}],"revision":33}
@@ -124,53 +122,6 @@ public sealed partial class PlaybackSettingsFeedTests
         Assert.Equal(new NextEpisodeSetting(mode, true, true), feed.NextEpisode);
         feed.Reset();
         Assert.Equal(new NextEpisodeSetting(), feed.NextEpisode);
-    }
-
-    private static string[] Changes(LoopbackApiServer server) => server.Requests.Where(request => request.Method != "GET")
-        .Select(request => $"{request.Method} {request.Path[(request.Path.LastIndexOf('.') + 1)..]} {request.Body}".TrimEnd()).ToArray();
-
-    [Theory]
-    [InlineData(NextEpisodeMode.Off, "PUT next_up_enabled {\"value\":false}", "PUT auto_play_next {\"value\":false}")]
-    [InlineData(NextEpisodeMode.Ask, "PUT auto_play_next {\"value\":false}", "PUT next_up_enabled {\"value\":true}")]
-    [InlineData(NextEpisodeMode.AutoPlay, "PUT auto_play_next {\"value\":true}", "PUT next_up_enabled {\"value\":true}")]
-    public async Task ANextEpisodeChoiceIsStoredForThisDevice(NextEpisodeMode mode, params string[] changes)
-    {
-        using var server = InOrder((200, NextEpisodeRows(true, true)), (200, Stored), (200, Stored));
-        using var api = Connect(server);
-        var feed = new PlaybackSettingsFeed(api);
-        await feed.RefreshAsync();
-        Assert.Equal(new NextEpisodeSetting(mode, true, true), await feed.SetNextEpisodeAsync(mode));
-        Assert.Equal(changes, Changes(server));
-        Assert.All(server.Requests.Skip(1), request => Assert.Contains("scope=profile_device", request.Parameters));
-    }
-
-    [Fact]
-    public async Task AServerWithoutOffGetsOnlyTheAutoPlayChoice()
-    {
-        using var server = InOrder((422, "{}"), (200, """{"items":[],"revision":30}"""), (200, Stored));
-        using var api = Connect(server);
-        var feed = new PlaybackSettingsFeed(api);
-        await feed.RefreshAsync();
-        Assert.Equal(new NextEpisodeSetting(NextEpisodeMode.AutoPlay), feed.NextEpisode);
-        Assert.True(feed.BufferingQuality.Supported);
-        Assert.Equal(new NextEpisodeSetting(NextEpisodeMode.AutoPlay), await feed.SetNextEpisodeAsync(NextEpisodeMode.Off));
-        Assert.Equal(new NextEpisodeSetting(NextEpisodeMode.Ask, true), await feed.SetNextEpisodeAsync(NextEpisodeMode.Ask));
-        Assert.Equal(["PUT auto_play_next {\"value\":false}"], Changes(server));
-    }
-
-    [Theory]
-    [InlineData(NextEpisodeMode.AutoPlay, 0, NextEpisodeMode.Off)]
-    [InlineData(NextEpisodeMode.AutoPlay, 1, NextEpisodeMode.Off)]
-    [InlineData(NextEpisodeMode.Ask, 1, NextEpisodeMode.Off)]
-    public async Task AFailedChoiceLeavesOffAsItWas(NextEpisodeMode mode, int stored, NextEpisodeMode left)
-    {
-        (int, string)[] answers = [(200, NextEpisodeRows(false, false)), .. Enumerable.Repeat((200, Stored), stored), (500, "{}")];
-        using var server = InOrder(answers);
-        using var api = Connect(server);
-        var feed = new PlaybackSettingsFeed(api);
-        await feed.RefreshAsync();
-        await Assert.ThrowsAnyAsync<Exception>(() => feed.SetNextEpisodeAsync(mode));
-        Assert.Equal(left, feed.NextEpisode.Mode);
     }
 
     [Fact]

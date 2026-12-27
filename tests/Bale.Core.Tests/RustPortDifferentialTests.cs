@@ -224,30 +224,6 @@ public class RustPortDifferentialTests
         }
     }
 
-    [Fact]
-    public void VersionNoticeTextMatches()
-    {
-        var random = new Random(9);
-        var decode = ConsoleEvidence.ForHardware(Series).VideoDecode;
-        for (var run = 0; run < Runs; run++)
-        {
-            var versions = Enumerable.Range(0, random.Next(4)).Select(_ =>
-            {
-                var version = Version(random);
-                version.Resolution = Pick(random, new string?[] { null, "", "4K", "2160p", "1080p", "720p", "SD", "8K", "1440", "hd" });
-                return version;
-            }).ToList();
-            var plan = Plan(random);
-            plan.DegradationWarnings = random.Next(5) == 0 ? [new DegradationWarning { Code = "bandwidth_cap_applied" }] : null;
-            plan.DecisionReason = Pick(random, new string?[] { null, "QUALITY_BANDWIDTH_CAP", "quality_bandwidth_limit", "quality_fixed_rung",
-                "quality_device_limit", "validated_original_playback" });
-            var selection = new PlaybackSelection(Pick(random, FileIds.Concat(["", " "]).ToArray()));
-            var claims = random.Next(3) == 0 ? null : decode;
-            Assert.Equal(Reference.PlaybackVersionNotice.Describe(plan, selection, versions, claims),
-                PlaybackVersionNotice.Describe(plan, selection, Files(versions), claims));
-        }
-    }
-
     private static string Selection(Func<int> resolve)
     {
         try

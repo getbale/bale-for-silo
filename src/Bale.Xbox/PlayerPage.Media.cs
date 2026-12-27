@@ -1,4 +1,5 @@
 using System.Globalization;
+using Bale.Core.Native;
 using Bale.Core.Playback;
 using Bale.Xbox.Services;
 using FFmpegInteropX;
@@ -282,7 +283,7 @@ public sealed partial class PlayerPage
                     if (answer is null || !ReferenceEquals(attempt.Media, media)) throw;
                     DisposeMount(attempt);
                     var kept = ClientBufferingReplan("seek_reanchor")?.BandwidthEstimateKbps;
-                    attempt.Play!.Take(answer);
+                    TakePlan(attempt, answer);
                     AdoptBufferingPlan(attempt, controllerInitiated: false, kept);
                     await MountPlanAsync(attempt, 0, paused, rangeRefused: true);
                     return;
@@ -1201,11 +1202,10 @@ public sealed partial class PlayerPage
             if (position > media.PlayingFrom.Value + 0.05) media.Started = true;
         }
         if (media.Started) attempt.HasPlayed = _hasPlayed = true;
-        if (media.Started && !_playbackHasStarted)
+        if (media.Started && !_filmBegan)
         {
-            _playbackHasStarted = true;
-            _finishingStartupSpinner = _spinner.Visible;
-            FinishStartScreen(fade: true);
+            _filmBegan = true;
+            _face?.Tell(PlayerNews.FilmBegan);
         }
         if (media.Started && media.Progressive is not null) TrackProgressiveIdle(attempt, media, state);
         _state = !media.Opened || !media.Started ? "loading" : state switch
@@ -1239,12 +1239,7 @@ public sealed partial class PlayerPage
             Log.Info("player: media ended after a failed range read; treating it as a transport stall");
             QueueFailure(attempt, media, 0, isDecoder: false, isNetwork: true, PlaybackTransportStall.Failure);
         }
-        else
-        {
-            // The end of the media is no stall, and the plan stopped playing: its plan_summary goes out.
-            BufferingMediaEnded();
-            if (!HandleEndedWithUpNext()) _ = StopAndGoBackAsync();
-        }
+        else EndFilm();
     });
 
     /// <summary>
@@ -1265,8 +1260,7 @@ public sealed partial class PlayerPage
         {
             if (!_active || _leaving || _suspended || !ReferenceEquals(_attempt, attempt) || !ReferenceEquals(attempt.Media, media)) return;
             SetLoading(false);
-            BufferingMediaEnded();
-            if (!HandleEndedWithUpNext()) _ = StopAndGoBackAsync();
+            EndFilm();
         });
     }
 
@@ -1348,7 +1342,8 @@ public sealed partial class PlayerPage
 
     private void DisposeMount(Attempt attempt)
     {
-        HideVersionToast();
+        // The player left or its media went: a version notice still showing goes with it.
+        if (_versionToast != 0) Toasts.Hide(_versionToast);
         if (attempt.Media is not { } media) return;
 #if DEBUG_SERVER
         var smoothnessFps = RefreshHudStats(attempt, sampleBandwidth: false).FrameRate;

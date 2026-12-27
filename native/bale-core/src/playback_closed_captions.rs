@@ -13,14 +13,12 @@ pub const CHANNELS: u32 = 4;
 /// The `bale_cc_seen` bits of CC1 to CC4 (bit n-1).
 pub const SEEN_CHANNELS: u32 = 0xF;
 
-/// How the captions of a play stand. Its layout is fixed: the menus (PlaybackClosedCaptions.cs) pass a copy.
-#[repr(C)]
+/// How the captions of a play stand.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ClosedCaptionsState {
     pub channel: u32,
     pub found: u32,
-    pub selected: u8,
-    pub _pad: [u8; 3],
+    pub is_selected: bool,
 }
 
 pub const fn is_channel(channel: u32) -> bool {
@@ -58,8 +56,7 @@ impl ClosedCaptionsState {
         Self {
             channel: 1,
             found: 0,
-            selected: 0,
-            _pad: [0; 3],
+            is_selected: false,
         }
     }
 
@@ -72,12 +69,12 @@ impl ClosedCaptionsState {
     }
 
     pub const fn offered(&self) -> bool {
-        self.discovered() || self.selected != 0
+        self.discovered() || self.is_selected
     }
 
     pub const fn listed(&self) -> u32 {
         self.found
-            | if self.selected != 0 {
+            | if self.is_selected {
                 seen_bit(self.channel)
             } else {
                 0
@@ -105,7 +102,7 @@ impl ClosedCaptionsState {
             return None;
         }
         self.channel = channel;
-        self.selected = 1;
+        self.is_selected = true;
         Some(server_subtitle_shows)
     }
 
@@ -115,19 +112,19 @@ impl ClosedCaptionsState {
         if channel_of(index).is_some() {
             return None;
         }
-        if index >= 0 || self.selected == 0 {
+        if index >= 0 || !self.is_selected {
             return Some(false);
         }
-        self.selected = 0;
+        self.is_selected = false;
         Some(true)
     }
 
     /// A plan is mounted or adopted in place. Returns whether CC stays on.
     pub fn plan_plays(&mut self, server_subtitle_shows: bool) -> bool {
-        if self.selected != 0 && server_subtitle_shows {
-            self.selected = 0;
+        if self.is_selected && server_subtitle_shows {
+            self.is_selected = false;
         }
-        self.selected != 0
+        self.is_selected
     }
 }
 
@@ -143,9 +140,6 @@ mod tests {
 
     #[test]
     fn channel_and_track_index_mapping() {
-        assert_eq!(std::mem::size_of::<ClosedCaptionsState>(), 12);
-        assert_eq!(std::mem::align_of::<ClosedCaptionsState>(), 4);
-
         assert!(!is_channel(0));
         assert!(is_channel(1));
         assert!(is_channel(4));
@@ -189,12 +183,12 @@ mod tests {
 
         assert_eq!(s.pick(3, true), Some(true));
         assert_eq!(s.channel, 3);
-        assert_eq!(s.selected, 1);
+        assert!(s.is_selected);
         assert_eq!(s.pick_track(-2), None);
         assert_eq!(s.pick_track(0), Some(false));
-        assert_eq!(s.selected, 1);
+        assert!(s.is_selected);
         assert!(!s.plan_plays(true));
-        assert_eq!(s.selected, 0);
+        assert!(!s.is_selected);
         assert_eq!(s.channel, 3);
     }
 

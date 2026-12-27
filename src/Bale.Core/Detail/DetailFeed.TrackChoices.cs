@@ -16,7 +16,7 @@ public sealed partial class DetailFeed
         WriteTrackChoiceAsync(ownerId, kind, body, cancellationToken);
 
     /// <summary>
-    /// A track picked in the player, once a plan plays it (<see cref="PlayerTrackPreferences"/>;
+    /// A track picked in the player, once a plan plays it (<see cref="PlaybackAttempt.TakePlayedTracks"/>;
     /// TvPlayerViewModel.kt saveSeriesAudio / saveSeriesSubtitle): the same PUT a Detail pick sends, in the same line, so
     /// neither overtakes the other.
     /// </summary>

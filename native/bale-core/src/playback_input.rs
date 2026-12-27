@@ -1,23 +1,19 @@
-//! Playback remote/controller input state machines and key/chapter helpers,
-//! ported from `src/Bale.Core/Playback/PlaybackControls.cs` and `PlaybackRemoteKeys.cs`.
+//! What the player's keys do: when the controls hide, where a scrub or a held trigger's scan goes, what each key of a
+//! controller, remote or keyboard means, and which chapter a bumper goes to.
 
 use std::collections::HashSet;
 
 use crate::dotnet::{dotnet_max, dotnet_min};
 
-// --- PlaybackControlsState ---
-
 /// `TvPlayerScreen.kt CONTROLS_AUTO_HIDE_MS`.
 pub const CONTROLS_HIDE_AFTER_MS: i64 = 5_000;
 
-/// The player's on-screen controls state (`PlaybackControlsState`).
-#[repr(C)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// Whether the controls are up, and since when no key was pressed.
+#[derive(Clone, Copy, Debug)]
 pub struct ControlsState {
-    pub hide_after_ms: i64,
-    pub last_input: i64,
-    pub visible: u8,
-    pub _pad: [u8; 7],
+    hide_after_ms: i64,
+    last_input: i64,
+    is_visible: bool,
 }
 
 impl ControlsState {
@@ -25,61 +21,47 @@ impl ControlsState {
         Self {
             hide_after_ms,
             last_input: 0,
-            visible: 0,
-            _pad: [0; 7],
+            is_visible: false,
         }
     }
 
+    pub fn is_visible(&self) -> bool {
+        self.is_visible
+    }
+
     pub fn show(&mut self, now_ms: i64) {
-        self.visible = 1;
+        self.is_visible = true;
         self.last_input = now_ms;
     }
 
     pub fn input(&mut self, now_ms: i64) {
-        if self.visible != 0 {
-            self.last_input = now_ms;
-        }
+        self.last_input = now_ms;
     }
 
     pub fn hide(&mut self) {
-        self.visible = 0;
+        self.is_visible = false;
     }
 
     pub fn should_hide(&self, now_ms: i64, scrubbing: bool) -> bool {
-        self.visible != 0
-            && !scrubbing
-            && now_ms.wrapping_sub(self.last_input) >= self.hide_after_ms
+        self.is_visible && !scrubbing && now_ms - self.last_input >= self.hide_after_ms
     }
 }
-
-// --- PlaybackScrub ---
 
 pub const SCRUB_STEP_SECONDS: f64 = 10.0;
 
-/// The focused scrubber's preview state (`PlaybackScrub`, `TvPlayerScrubber.kt`).
-#[repr(C)]
+/// Where a scrub on the bar would go (`TvPlayerScrubber.kt`).
 #[derive(Clone, Copy, Debug, Default)]
 pub struct ScrubState {
-    pub has_preview: u8,
-    pub _pad: [u8; 7],
-    pub preview: f64,
+    preview: Option<f64>,
 }
 
 impl ScrubState {
-    pub const fn new() -> Self {
-        Self {
-            has_preview: 0,
-            _pad: [0; 7],
-            preview: 0.0,
-        }
-    }
-
     pub fn preview(&self) -> Option<f64> {
-        (self.has_preview != 0).then_some(self.preview)
+        self.preview
     }
 
     pub fn nudge(&mut self, position: f64, duration: Option<f64>, forward: bool) -> f64 {
-        let origin = self.preview().unwrap_or(position);
+        let origin = self.preview.unwrap_or(position);
         let base = if origin.is_finite() { origin } else { 0.0 };
         let step = if forward {
             SCRUB_STEP_SECONDS
@@ -93,25 +75,18 @@ impl ScrubState {
         {
             target = dotnet_min(target, end);
         }
-        self.has_preview = 1;
-        self.preview = target;
+        self.preview = Some(target);
         target
     }
 
     pub fn commit(&mut self) -> Option<f64> {
-        let target = self.preview();
-        self.has_preview = 0;
-        self.preview = 0.0;
-        target
+        self.preview.take()
     }
 
     pub fn cancel(&mut self) {
-        self.has_preview = 0;
-        self.preview = 0.0;
+        self.preview = None;
     }
 }
-
-// --- PlaybackHoldScan ---
 
 pub const HOLD_SCAN_DELAY_MS: i64 = 250;
 pub const HOLD_SCAN_RATE: f64 = 60.0;
@@ -189,8 +164,6 @@ impl HoldScanState {
         target
     }
 }
-
-// --- PlaybackRemoteKeys ---
 
 /// Matches `Bale.Core.Playback.PlaybackKeyAction`.
 #[repr(i32)]
@@ -287,8 +260,6 @@ pub fn remote_key_action(
     }
 }
 
-// --- PlaybackChapters ---
-
 pub const CHAPTER_RESTART_WINDOW_SECONDS: f64 = 3.0;
 
 /// Bumper chapter jump target (`PlaybackChapters.Target`).
@@ -340,15 +311,13 @@ pub fn chapter_target(starts: &[f64], position: f64, forward: bool) -> Option<f6
     if position > 0.5 { Some(0.0) } else { None }
 }
 
-// --- PlaybackTransportDedup ---
-
-/// Deduplicates Play/Pause arriving on both key and system routes (`PlaybackTransportDedup`).
-#[repr(C)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// A remote's Play/Pause can come twice: as a key, and through the system's media controls. Within the window the second of
+/// them is the same press, and must not undo the first.
+#[derive(Clone, Copy, Debug)]
 pub struct TransportDedupState {
-    pub window_ms: i64,
-    pub last_key: i64,
-    pub last_system: i64,
+    window_ms: i64,
+    last_key: i64,
+    last_system: i64,
 }
 
 impl TransportDedupState {
@@ -384,11 +353,11 @@ mod tests {
     #[test]
     fn controls_state_show_input_hide_and_timeout() {
         let mut s = ControlsState::new(CONTROLS_HIDE_AFTER_MS);
-        assert_eq!(s.visible, 0);
+        assert!(!s.is_visible());
         assert!(!s.should_hide(10_000, false));
 
         s.show(1_000);
-        assert_eq!(s.visible, 1);
+        assert!(s.is_visible());
         assert!(!s.should_hide(5_999, false));
         assert!(s.should_hide(6_000, false));
         assert!(!s.should_hide(6_000, true));
@@ -398,14 +367,15 @@ mod tests {
         assert!(s.should_hide(9_000, false));
 
         s.hide();
-        assert_eq!(s.visible, 0);
+        assert!(!s.is_visible());
+        // A key alone doesn't bring them back.
         s.input(10_000);
-        assert_eq!(s.last_input, 4_000);
+        assert!(!s.is_visible());
     }
 
     #[test]
     fn scrub_nudge_commit_cancel_and_clamping() {
-        let mut s = ScrubState::new();
+        let mut s = ScrubState::default();
         assert_eq!(s.preview(), None);
         assert_eq!(s.nudge(5.0, Some(20.0), false), 0.0);
         assert_eq!(s.nudge(5.0, Some(20.0), true), 10.0);
@@ -413,6 +383,12 @@ mod tests {
         assert_eq!(s.commit(), Some(15.0));
         assert_eq!(s.preview(), None);
         assert_eq!(s.commit(), None);
+
+        // Each goes on from the last one, wherever the film is by then.
+        assert_eq!(s.nudge(100.0, Some(1000.0), true), 110.0);
+        assert_eq!(s.nudge(105.0, Some(1000.0), true), 120.0);
+        assert_eq!(s.nudge(105.0, Some(1000.0), false), 110.0);
+        assert_eq!(s.commit(), Some(110.0));
 
         assert_eq!(s.nudge(f64::NAN, None, true), 10.0);
         s.cancel();
@@ -485,5 +461,7 @@ mod tests {
         assert!(d.accept_system(1_500));
         assert!(!d.accept_key(1_999));
         assert!(d.accept_key(2_000));
+        // Two of one kind are two presses.
+        assert!(d.accept_key(2_100));
     }
 }

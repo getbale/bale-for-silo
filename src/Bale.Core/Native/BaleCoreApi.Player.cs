@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using Bale.Core.Connection;
+using Bale.Core.Playback;
 
 namespace Bale.Core.Native;
 
@@ -122,6 +123,19 @@ internal sealed partial class BaleCoreApi
             }
         }
 
+        /// <summary>The viewer's picks that a play plays now, each once, with what remembers them for the title.</summary>
+        public unsafe PlayerTrackPlayed[] PlayedTracks(ulong attempt, BaleCorePage title)
+        {
+            if (_handle.IsClosed) return [];
+            byte* output = null;
+            nuint length = 0;
+            int status;
+            try { status = bale_core_player_played_tracks(_handle, attempt, title, &output, &length); }
+            catch (ObjectDisposedException) { return []; }
+            using var answer = new BaleCoreBuffer(output, length);
+            return status == 0 ? BaleCoreTracks.Played(answer.Span) : throw new BaleCoreException("The played tracks could not be read.");
+        }
+
         /// <summary>Ends every question that is still open.</summary>
         public void Dispose()
         {
@@ -186,6 +200,9 @@ internal sealed partial class BaleCoreApi
 
     [DllImport(Library, ExactSpelling = true, CallingConvention = CallingConvention.Cdecl)]
     private static extern unsafe int bale_core_player_ask(PlayerHandle player, ulong number, byte* json, nuint length);
+
+    [DllImport(Library, ExactSpelling = true, CallingConvention = CallingConvention.Cdecl)]
+    private static extern unsafe int bale_core_player_played_tracks(PlayerHandle player, ulong attempt, BaleCorePage title, byte** output, nuint* length);
 
     [DllImport(Library, ExactSpelling = true, CallingConvention = CallingConvention.Cdecl)]
     private static extern void bale_core_player_call_off(PlayerHandle player, ulong number);

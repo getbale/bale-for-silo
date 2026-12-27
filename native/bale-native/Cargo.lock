@@ -78,6 +78,7 @@ dependencies = [
  "bale-app",
  "bale-core",
  "bale-ui",
+ "serde",
  "serde_json",
  "windows",
  "windows-core",

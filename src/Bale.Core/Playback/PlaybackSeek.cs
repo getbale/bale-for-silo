@@ -5,10 +5,6 @@ namespace Bale.Core.Playback;
 /// <summary>Absolute source/movie seconds, shared by player skips and the debug seek endpoint.</summary>
 public sealed record PlaybackSeek(double Seconds, bool Pause = false)
 {
-    // silo-android TvPlayerScreen.kt LEGACY_TV_VIDEO_SEEK_INTERVALS and model/settings/SeekIntervals.kt.
-    public const int SkipBackSeconds = 10;
-    public const int SkipForwardSeconds = 30;
-
     public double? PlayerPosition(PlaybackTimeline timeline, double? duration)
     {
         // Invalid source requests were rejected before the timeline was accessed.

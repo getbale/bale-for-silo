@@ -4,7 +4,6 @@ use std::any::Any;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
-use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -18,11 +17,10 @@ use bale_app::page::{Call, Event, Page, Step};
 use bale_app::text_fields::Change;
 use bale_core::abi_api::ApiSession;
 use bale_core::abi_pictures;
-use bale_core::api::{Api, ApiError, Stop};
+use bale_core::api::Stop;
 use bale_core::catalog::address::Address;
 use bale_core::catalog::title::Title;
 use bale_core::lan_search::{LanSearch, Told as Nearby};
-use bale_core::session_memory::Memory;
 use bale_core::title_calls::TitleArguments;
 use ui::input::Action;
 use ui::log;
@@ -31,6 +29,7 @@ use windows::Win32::Foundation::E_FAIL;
 
 use super::super::{Host, Kind, OK, Place, Reply, either, guard_at, page as drawn_page};
 use super::above;
+use super::calls;
 use super::fields::{self, Fields};
 use super::follow::Followed;
 use super::overlays;
@@ -682,40 +681,11 @@ fn work<P: Screen>(app: u64, visit: Option<u64>, call: P::Call) {
     let (Some(session), Some(ui)) = (session_of(app), UI.get().cloned()) else {
         return;
     };
-    let name = call.name();
-    let write = call.begin_write(&session.memory.titles);
-    let run = move || {
-        let run = || {
-            if let Some(write) = &write {
-                write.wait_for_turn();
-            }
-            call.prepare(&session.memory);
-            session.with_login(&stop, |api| make(&call, api, &session.memory))
-        };
-        let answer = catch_unwind(AssertUnwindSafe(run)).unwrap_or(Err(ApiError::Unreadable));
-        // It is over before the page hears of it.
-        drop(write);
-        if stop.is_stopped() {
-            return;
+    calls::ask(session, ui, stop, call, move |call, answer| {
+        if outlives || handle_of(app) == visit {
+            step_later::<P>(app, Event::Answered { call, answer });
         }
-        let report = match &answer {
-            Ok(answer) => call.report(answer),
-            Err(error) => Some(kind_of(error)),
-        };
-        if let Some(report) = report {
-            log::write(&format!("{name}: {report}"));
-        }
-        ui.post(move || {
-            // It may have been ended while this was on its way to the thread.
-            if !stop.is_stopped() && (outlives || handle_of(app) == visit) {
-                step_later::<P>(app, Event::Answered { call, answer });
-            }
-        });
-    };
-    if let Err(error) = on_a_thread(run) {
-        // The page keeps its skeleton. Out of threads, the app has other troubles.
-        log::write(&format!("{name}: no thread: {error}"));
-    }
+    });
 }
 
 /// What ends a call that is about to be made: its group's end, or the visit's.
@@ -751,58 +721,11 @@ fn read_ahead(app: u64, title: TitleArguments) {
         let titles = &session.memory.titles;
         _ = session.with_login(&Stop::default(), |api| titles.read_page_ahead(api, &title));
     };
-    _ = on_a_thread(run);
+    _ = calls::on_a_thread(run);
 }
 
 fn session_of(app: u64) -> Option<Arc<ApiSession>> {
     APPS.with_borrow(|apps| Some(Arc::clone(&apps.pages.get(&app)?.session)))
-}
-
-/// One for each call: it waits for the server most of the time.
-fn on_a_thread(run: impl FnOnce() + Send + 'static) -> std::io::Result<()> {
-    let thread = std::thread::Builder::new().name("bale-app".into());
-    thread.spawn(run).map(drop)
-}
-
-fn make<C: Call>(call: &C, api: Api, memory: &Memory) -> Result<C::Answer, ApiError> {
-    #[cfg(feature = "debug-probes")]
-    if let Some(is_empty) = fault::takes(call.name()) {
-        let empty = call.empty_answer().filter(|_| is_empty);
-        return empty.ok_or(ApiError::NoAnswer(bale_core::http_request::Failure::Other));
-    }
-    call.make(api, memory)
-}
-
-/// Why there is no answer, without what the server or the address says.
-fn kind_of(error: &ApiError) -> String {
-    match error {
-        ApiError::Stopped => "stopped".to_owned(),
-        ApiError::NoAnswer(failure) => format!("no answer ({failure:?})"),
-        ApiError::Refused(refusal) => format!("refused with {}", refusal.status),
-        ApiError::Unreadable | ApiError::Invalid(_) | ApiError::OtherQuery => {
-            "an answer that can't be read".to_owned()
-        }
-    }
-}
-
-/// Calls that are not to reach the server, for the debug server.
-#[cfg(feature = "debug-probes")]
-pub mod fault {
-    use std::sync::{Mutex, PoisonError};
-
-    /// The name of a call, and whether its answer is an empty one.
-    static NEXT: Mutex<Option<(String, bool)>> = Mutex::new(None);
-
-    /// The next call with this [name](bale_app::page::Call::name) gets no answer, or an empty one.
-    pub fn arm(name: String, is_empty: bool) {
-        *NEXT.lock().unwrap_or_else(PoisonError::into_inner) = Some((name, is_empty));
-    }
-
-    pub fn takes(name: &str) -> Option<bool> {
-        let mut next = NEXT.lock().unwrap_or_else(PoisonError::into_inner);
-        next.take_if(|(armed, _)| armed == name)
-            .map(|(_, is_empty)| is_empty)
-    }
 }
 
 /// Follows what changes for a profile until the visit ends.

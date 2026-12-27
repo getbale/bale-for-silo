@@ -58,7 +58,8 @@ public sealed class TitlePageWiringTests
         InOrder(Read("RustAppPage.xaml.cs"),
             "DetailRoute.Navigate(OuterFrame, entry.Client, Text(request, \"content_id\")!, Text(request, \"kind\"), Text(request, \"library\"));",
             "request.GetProperty(\"season\").GetInt64(), Text(request, \"episode_id\")), Text(request, \"library\"));");
-        Assert.Contains("Detail.GetAsync(next.ContentId, attempt.Request.Detail.LibraryId);", Read("PlayerPage.UpNext.cs"));
+        // What plays next is asked for with it (native/bale-app/src/player_face/tests/up_next.rs) and keeps it.
+        Assert.Contains("TakeNext(start, _request?.Detail.LibraryId);", Read("PlayerPage.Face.cs"));
     }
 
     /// <summary>ST-5: a page that Back returns to fades in with the pictures it has on the disk.</summary>
