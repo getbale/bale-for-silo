@@ -50,14 +50,13 @@ impl Filter {
             ..MenuRow::default()
         });
         Menu {
-            title: None,
             rows: rows.collect(),
             focus: Self::EVERY
                 .iter()
                 .position(|filter| *filter == self)
                 .unwrap_or_default(),
-            drill_in: false,
             anchor: Some(button),
+            ..Menu::default()
         }
     }
 }

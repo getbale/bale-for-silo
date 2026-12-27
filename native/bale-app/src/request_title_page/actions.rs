@@ -195,6 +195,7 @@ impl RequestTitlePage {
         let request = Request::Reader {
             title: content.title.to_owned(),
             facts: content.facts,
+            tagline: None,
             text: content.synopsis.to_owned(),
         };
         self.ask(request);

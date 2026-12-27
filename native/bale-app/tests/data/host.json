@@ -1,7 +1,11 @@
 {
   "attach": { "current": true, "badges": null, "ratings": ["imdb", "rt_critic"], "accent_text": 4286628095, "thousands": { "separator": ",", "sizes": [3, 2] }, "today": "2026-12-26", "audiobooks": true,
     "local_time": { "zone": "Europe/Berlin", "offsets": [[-2209161600, 53], [1711846800, 120]], "clock": { "pattern": "h:mm tt", "separator": ":", "am": "AM", "pm": "PM" } },
-    "artwork": { "title_art": false, "episode_images": "hide_unwatched" } },
+    "artwork": { "title_art": false, "episode_images": "hide_unwatched" }, "tomorrow": 1798326000,
+    "playback": { "audio": { "decode_codecs": ["aac", "eac3"], "passthrough": null }, "audio_language": "de",
+      "display": { "display_max_height": 1080, "video_decode": [] },
+      "played": { "series_id": "series", "episode_id": "episode", "season": 2, "finished": 7 },
+      "saved_tracks": { "owner_id": "series", "audio": true, "subtitle": false } } },
   "starts": [
     { "page": "grid", "source": { "kind": "library", "library_id": "7", "title": "Movies", "media_type": "movie" }, "viewer": "profile", "filter": "{\"sort\":\"title\"}", "preserve": true },
     { "page": "grid", "source": { "kind": "history" }, "viewer": "", "filter": null, "preserve": false },
@@ -9,7 +13,8 @@
     { "page": "search" },
     { "page": "calendar", "filter": "trending", "languages": ["zh-Hant-TW", "zh-Hant", "zh"] },
     { "page": "requests", "viewer": 3, "sample": false },
-    { "page": "request_title", "viewer": 3, "type": "movie", "tmdb_id": 7 }
+    { "page": "request_title", "viewer": 3, "type": "movie", "tmdb_id": 7 },
+    { "page": "title", "id": "series", "kind": "series", "season": 2, "episode": "episode", "library": "7" }
   ],
   "told": [
     { "event": "flags", "content_id": "title", "in_watchlist": true, "favorite": false, "played": true, "clear_progress": false },
@@ -25,6 +30,14 @@
     { "event": "confirmed" },
     { "event": "dismissed" },
     { "event": "day", "time": "2026-11-02T03:00:00Z", "day": "Nov 2" },
-    { "event": "day", "time": "soon", "day": null }
+    { "event": "day", "time": "soon", "day": null },
+    { "event": "display", "display": { "display_max_height": 1080, "video_decode": [] } },
+    { "event": "display", "display": null },
+    { "event": "link", "opened": true },
+    { "event": "play_failed" },
+    { "event": "card_watched", "content_id": "title" },
+    { "event": "pick_file", "file": "file" },
+    { "event": "play", "start": 12.5 },
+    { "event": "play", "start": null }
   ]
 }

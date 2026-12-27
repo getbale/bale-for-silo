@@ -14,6 +14,7 @@ use bale_app::person_page::{self, PersonPage};
 use bale_app::request_title_page::RequestTitlePage;
 use bale_app::requests_page::RequestsPage;
 use bale_app::search_page::{self, SearchPage};
+use bale_app::title_page::TitlePage;
 use ui::detail_event::About;
 use ui::win::UiThread;
 use ui::win::calendar::{self, CalendarView};
@@ -277,6 +278,18 @@ impl Screen for RequestsPage {
     }
 }
 
+impl Screen for TitlePage {
+    type View = DetailView;
+
+    fn title(&self) -> String {
+        String::new()
+    }
+
+    fn draw(view: &mut DetailView, draw: detail_cards::Draw) -> Result<()> {
+        draw_detail(view, draw)
+    }
+}
+
 impl Screen for RequestTitlePage {
     type View = DetailView;
 
@@ -293,6 +306,11 @@ fn draw_detail(view: &mut DetailView, draw: detail_cards::Draw) -> Result<()> {
     use detail_cards::Draw;
     match draw {
         Draw::Page { page, focus } => view.set_page(*page, focus),
+        Draw::Top {
+            hero,
+            actions,
+            focus,
+        } => view.set_top(*hero, actions, focus),
         Draw::State(state) => view.set_state(state),
     }
 }

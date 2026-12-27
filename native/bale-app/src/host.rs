@@ -1,17 +1,22 @@
 //! What the host and the pages tell each other, as JSON. One vocabulary for all pages: each uses its part of it.
 
+use std::borrow::Cow;
+
 use bale_core::artwork_settings::ArtworkSettings;
 use bale_core::calendar_calls::Offsets;
 use bale_core::calendar_calls::clock::Region;
 use bale_core::card_overlay::CardOverlayPreferencesData;
 use bale_core::catalog::edits::{Flags, Restore};
 use bale_core::catalog::wire::Date;
+use bale_core::formatting::DisplayMatch;
 use bale_core::grid_calls::Filter;
+use bale_core::title_choice::{AudioCapabilities, Launch};
+use bale_core::track_preferences::PlayerTrackChoiceReturn;
 use serde::{Deserialize, Serialize};
 
 use crate::grid_page::source::Source;
 use crate::number::Grouping;
-use crate::{calendar_page, grid_page, person_page, request_title_page, requests_page};
+use crate::{calendar_page, grid_page, person_page, request_title_page, requests_page, title_page};
 
 /// Which page to make, and what it starts with.
 #[derive(Debug, Deserialize)]
@@ -23,6 +28,7 @@ pub enum Start {
     Calendar(calendar_page::Start),
     Requests(requests_page::Start),
     RequestTitle(request_title_page::Start),
+    Title(title_page::Start),
 }
 
 /// How a page goes on screen.
@@ -42,6 +48,36 @@ pub struct Attach {
     pub local_time: Option<LocalTime>,
     /// What the app knows of the settings a card's art follows; for a page that reads art itself.
     pub artwork: Option<ArtworkSettings>,
+    /// When the day after `today` begins, in Unix seconds; for a page whose texts depend on the day.
+    pub tomorrow: Option<i64>,
+    /// For a page that starts the player.
+    pub playback: Option<Playback>,
+}
+
+/// What decides which file and which tracks the player starts, as far as the host knows it, and what the player left.
+#[derive(Clone, Debug, Deserialize)]
+pub struct Playback {
+    /// What this console plays.
+    pub audio: AudioCapabilities,
+    /// What is known of the viewer's setting, empty for no preference; None: it was never read.
+    pub audio_language: Option<String>,
+    /// None: the display isn't known, and Auto takes the server's order.
+    pub display: Option<DisplayMatch>,
+    /// The episode that a series' page goes on with, when the viewer comes from the player.
+    pub played: Option<PlayedSeries>,
+    /// The choices of tracks that the player saved.
+    pub saved_tracks: Option<PlayerTrackChoiceReturn>,
+}
+
+/// `SeriesPlaybackReturn` in C#.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct PlayedSeries {
+    pub series_id: String,
+    /// The episode that played, or the next one when that was finished.
+    pub episode_id: String,
+    pub season: Option<i64>,
+    /// The number of the finished episode, when the player didn't know yet which one is next.
+    pub finished: Option<i64>,
 }
 
 /// How the time is told where the viewer is.
@@ -113,6 +149,30 @@ pub enum Told {
         time: String,
         day: Option<String>,
     },
+    /// The connected display is known now, or is another one ([`Playback::display`]).
+    Display {
+        display: Option<DisplayMatch>,
+    },
+    /// The answer to [`Request::Link`]: whether an app took it.
+    Link {
+        opened: bool,
+    },
+    /// The player didn't open ([`Request::Play`]).
+    PlayFailed,
+    /// The card menu marked this title watched or unwatched, and the server took it.
+    CardWatched {
+        content_id: String,
+    },
+    /// The debug server picks a file of what Play plays. The session has just read the title.
+    #[cfg(any(test, feature = "debug-probes"))]
+    PickFile {
+        file: String,
+    },
+    /// The debug server plays what Play plays, from `start` on; None: as Play does.
+    #[cfg(any(test, feature = "debug-probes"))]
+    Play {
+        start: Option<f64>,
+    },
 }
 
 /// What the host does for a page.
@@ -129,12 +189,33 @@ pub enum Request {
         /// The library it opens in.
         library: Option<String>,
     },
-    /// Open a series' page on this episode.
+    /// Open the page of a title chosen among the similar ones of this page. However long a chain of them gets, Back leads to
+    /// the page it started from (behavior-spec PM-Movie-4).
+    SimilarTitle {
+        content_id: String,
+        kind: Option<String>,
+    },
+    /// Open a series' page on this season, and on this episode of it.
     Episode {
         series_id: String,
         season: i64,
-        episode_id: String,
+        episode_id: Option<String>,
+        library: Option<String>,
     },
+    /// The page shows this title now: the one it was opened with, or the series of that.
+    Shows { content_id: String },
+    /// The viewer asked for the player: what it needs from the server can start while the page still reads the title.
+    PreparePlayer,
+    /// Open the player.
+    Play(Play),
+    /// The player will probably need the decoder for this file: warm it up. The host takes the title from the page
+    /// ([`Page::handed_title`](crate::page::Page::handed_title)).
+    WarmDecoder {
+        content_id: String,
+        file: Option<String>,
+    },
+    /// Give a link to the app that opens it, and answer with [`Told::Link`]. It is not for the log.
+    Link { url: String },
     /// Open a person's page.
     Person { person_id: String },
     /// Open the page of a title that can be requested.
@@ -179,6 +260,7 @@ pub enum Request {
     Reader {
         title: String,
         facts: Option<String>,
+        tagline: Option<String>,
         text: String,
     },
     /// Say something that needs no answer.
@@ -199,6 +281,23 @@ pub enum Request {
     FocusAbove,
     /// Answer with [`Told::Day`]: the day of a moment, as the viewer's language and time zone have it.
     Day { time: String },
+}
+
+/// What the player starts with. The host takes the title from the page
+/// ([`Page::handed_title`](crate::page::Page::handed_title)).
+#[derive(Debug, PartialEq, Serialize)]
+pub struct Play {
+    pub content_id: String,
+    /// The library the title is opened from.
+    pub library: Option<String>,
+    /// The file and the tracks.
+    pub tracks: Launch,
+    /// In seconds; None: where it resumes.
+    pub start: Option<f64>,
+    /// `start` is meant to the second: nothing of it is played again to recall the scene.
+    pub is_exact: bool,
+    /// The last episode its file plays, when the title itself doesn't say it.
+    pub episode_number_end: Option<i64>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
@@ -225,17 +324,21 @@ pub enum Setting {
 }
 
 /// A menu as the host shows it.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct Menu {
-    pub title: Option<&'static str>,
+    pub title: Option<Cow<'static, str>>,
     pub rows: Vec<MenuRow>,
     /// The row that takes focus.
     pub focus: usize,
     /// It was reached from another menu: its title leads back.
     pub drill_in: bool,
     /// The button it opens from: left, top, width and height in epx on the page. Such a menu lies over the whole screen,
-    /// the shell's bar too. None: under the title line's pills.
+    /// the shell's bar too. None: under the title line's pills, or at `button`.
     pub anchor: Option<[f32; 4]>,
+    /// The button of a title's page that it opens from, by its place in the row; it lies beside it.
+    pub button: Option<usize>,
+    /// A line stands before this row; 0: before none.
+    pub divider_before: usize,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
@@ -247,6 +350,8 @@ pub struct MenuRow {
     pub muted: bool,
     /// It opens another menu.
     pub drill_in: bool,
+    /// It can't be chosen, and focus passes it by.
+    pub disabled: bool,
 }
 
 #[cfg(test)]
@@ -288,6 +393,22 @@ mod tests {
         assert_eq!(time.zone, "Europe/Berlin");
         let offsets = serde_json::from_str("[[-2209161600,53],[1711846800,120]]");
         assert_eq!(time.offsets, offsets.unwrap());
+        assert_eq!(attach.tomorrow, Some(1_798_326_000));
+        let playback = attach.playback.unwrap();
+        assert_eq!(playback.audio_language.as_deref(), Some("de"));
+        assert!(playback.display.is_some());
+        let played = PlayedSeries {
+            series_id: "series".into(),
+            episode_id: "episode".into(),
+            season: Some(2),
+            finished: Some(7),
+        };
+        assert_eq!(playback.played, Some(played));
+        let saved = playback.saved_tracks.unwrap();
+        assert_eq!(
+            (saved.owner_id.as_str(), saved.audio, saved.subtitle),
+            ("series", true, false)
+        );
         let clock = [
             time.clock.pattern,
             time.clock.separator,
@@ -304,6 +425,7 @@ mod tests {
             Start::Calendar(calendar),
             Start::Requests(requests),
             Start::RequestTitle(title),
+            Start::Title(own),
         ] = &starts[..]
         else {
             panic!("other pages");
@@ -324,6 +446,16 @@ mod tests {
             (3, "movie", 7)
         );
 
+        assert_eq!(
+            (own.id.as_str(), own.kind.as_deref()),
+            ("series", Some("series"))
+        );
+        assert_eq!(
+            (own.season, own.episode.as_deref()),
+            (Some(2), Some("episode"))
+        );
+        assert_eq!(own.library.as_deref(), Some("7"));
+
         let told = told.into_iter().map(serde_json::from_value);
         let [
             Ok(Told::Flags(flags)),
@@ -343,6 +475,14 @@ mod tests {
                 day: Some(day),
             }),
             Ok(Told::Day { day: None, .. }),
+            Ok(Told::Display { display: Some(_) }),
+            Ok(Told::Display { display: None }),
+            Ok(Told::Link { opened: true }),
+            Ok(Told::PlayFailed),
+            Ok(Told::CardWatched { content_id }),
+            Ok(Told::PickFile { file }),
+            Ok(Told::Play { start: Some(12.5) }),
+            Ok(Told::Play { start: None }),
         ] = &told.collect::<Vec<_>>()[..]
         else {
             panic!("other events");
@@ -350,6 +490,7 @@ mod tests {
         assert_eq!(flags.content_id, "title");
         assert!(flags.in_watchlist && !flags.favorite && flags.played && !flags.clear_progress);
         assert_eq!(restore.content_id, "title");
+        assert_eq!((content_id.as_str(), file.as_str()), ("title", "file"));
         assert_eq!(text, "a film ");
         assert_eq!(
             (time.as_str(), day.as_str()),

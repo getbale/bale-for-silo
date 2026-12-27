@@ -581,6 +581,9 @@ pub extern "C" fn bale_ui_key(handle: u64, key: i32, is_down: i32, is_repeat: i3
             return Reply::NotHandled as i32;
         }
     }
+    if is_down != 0 && Action::from_key(key).is_some_and(Action::is_direction) {
+        app_abi::direction_pressed(handle);
+    }
     page(handle, "key", |open| {
         if is_down == 0 && open.field_keys.remove(&key) {
             return Reply::Handled as i32;

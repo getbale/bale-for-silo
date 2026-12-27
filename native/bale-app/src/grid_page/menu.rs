@@ -1,5 +1,7 @@
 //! The Sort and Filter menus (TvLibraryBrowseControls.kt; ui-components.md B.3, decision 31).
 
+use std::borrow::Cow;
+
 use bale_core::grid_calls::{Facets, Filter};
 
 use super::filter::{self, Facet, SortOption};
@@ -115,15 +117,15 @@ impl Menu {
 
     pub fn shown(&self) -> host::Menu {
         host::Menu {
-            title: Some(match (&self.draft, self.facet()) {
+            title: Some(Cow::Borrowed(match (&self.draft, self.facet()) {
                 (None, _) => "Sort by",
                 (_, None) => "Filters",
                 (_, Some(facet)) => facet.title(),
-            }),
+            })),
             rows: self.rows.iter().map(|(_, row)| row.clone()).collect(),
             focus: self.focus,
             drill_in: self.facet().is_some(),
-            anchor: None,
+            ..host::Menu::default()
         }
     }
 

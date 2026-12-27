@@ -5,7 +5,7 @@ use ui::detail_content::{Event, Page as Content, State};
 use ui::detail_event::Subject;
 use ui::detail_loading::LoadingShape;
 use ui::detail_page::{ActionKind, focusable_kinds, lead};
-use ui::detail_place::{Drawing, place_drawing};
+use ui::detail_place::{Drawing, FocusPlace, place_drawing, place_focus};
 use ui::detail_rows::rail_height;
 use ui::input::Action;
 use ui::layout::{Layout, XBOX};
@@ -19,13 +19,17 @@ pub struct DetailScreen {
     pub state: State,
     model: Detail,
     layout: Layout,
-    /// How often the title was drawn, and how often the drawn page had to say again what has focus.
+    /// How often the title was drawn, its top alone, and how often the drawn page had to say again what has focus.
     pub drawings: usize,
+    pub tops: usize,
     tells: usize,
 }
 
 impl<P: Page<Drawn = Event, Draw = Draw>, L: Library> Visit<P, DetailScreen, L> {
     pub fn key(&mut self, action: Action) -> Move {
+        if action.is_direction() {
+            self.direction_pressed();
+        }
         let before = self.screen.focus();
         let (moved, event) = self.screen.key(action);
         if self.screen.focus() != before {
@@ -119,6 +123,7 @@ impl Screen for DetailScreen {
             model: Detail::new(room, lift),
             layout,
             drawings: 0,
+            tops: 0,
             tells: 0,
         }
     }
@@ -151,6 +156,22 @@ impl Screen for DetailScreen {
                 self.content = *page;
                 self.state = State::Content;
                 self.drawings += 1;
+                self.tells += 1;
+            }
+            Draw::Top {
+                hero,
+                actions,
+                focus,
+            } => {
+                assert_eq!(self.state, State::Content, "only a drawn page has a top");
+                self.model.set_synopsis(!hero.synopsis.is_empty());
+                self.model.set_actions(&focusable_kinds(&actions));
+                if let Some(action) = focus {
+                    place_focus(&mut self.model, &actions, FocusPlace::Action(action));
+                }
+                self.model.settle();
+                (self.content.hero, self.content.actions) = (*hero, actions);
+                self.tops += 1;
                 self.tells += 1;
             }
             Draw::State(state) if state != self.state => {

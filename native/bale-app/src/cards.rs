@@ -98,7 +98,7 @@ pub fn badge(badge: Badge) -> card::Badge {
     }
 }
 
-fn style(style: &BadgeStyle) -> card::BadgeStyle {
+pub fn style(style: &BadgeStyle) -> card::BadgeStyle {
     card::BadgeStyle {
         band: style.band,
         flush_edges: style.flush_edges,
