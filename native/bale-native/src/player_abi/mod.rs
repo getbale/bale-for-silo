@@ -61,7 +61,7 @@ pub struct HostCalls {
     layer: Option<LayerCall>,
 }
 
-// C# declares them again (Services/PlayerFace.cs).
+// C# declares them again (Native/PlayerFace.cs in Bale.Core).
 const _: () = assert!(size_of::<Facts>() == 56 && size_of::<HostCalls>() == 32);
 
 #[derive(Clone, Copy)]

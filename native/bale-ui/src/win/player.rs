@@ -43,7 +43,7 @@ const RING: u32 = 0x3DFF_FFFF;
 const TRACK: u32 = 0x38FF_FFFF;
 const GAP: u32 = 0xE000_0000;
 
-/// The Skyline player styles, in epx (PlayerPage.xaml, Skyline.xaml SkylinePlayer*).
+/// Where the controls lie and how large they are, in epx.
 const SIDE: f32 = 48.0;
 const BOTTOM: f32 = 27.0;
 const ROW: f32 = 44.0;

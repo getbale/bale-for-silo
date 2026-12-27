@@ -1743,7 +1743,7 @@ text), with no focus or dismissal action. Android currently identifies alternate
 `TvPlayerHud.kt`; Apple's `PlayerSettingsSheet.swift` shows plan reasons/warnings in diagnostics.
 Neither has a dedicated automatic version-substitution notice to copy.
 
-`PlaybackVersionNotice` compares the explicit selection with `effective_media_file_id` (older
+The notice (bale-core's `version_notice.rs`) compares the explicit selection with `effective_media_file_id` (older
 plans can use `source.media_file_id`), and uses only numeric resolution facts in its message.
 For example, a 4K AV1 pick above the captured decode claims reads “Playing 1080p — this console
 can't play the selected 4K version directly.” A known bandwidth cap, connection limit, device
