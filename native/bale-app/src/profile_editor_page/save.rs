@@ -52,7 +52,9 @@ impl ProfileEditorPage {
         self.ask(Request::Question {
             title,
             text: "This cannot be undone.".to_owned(),
+            scrolls: false,
             confirm: "Delete profile",
+            alternative: None,
             other: "Cancel",
             first: Button::Other,
         });

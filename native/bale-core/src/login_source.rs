@@ -136,17 +136,20 @@ impl ApiSession {
         stop: &Stop,
         call: impl Fn(Api) -> Result<T, ApiError>,
     ) -> Result<T, ApiError> {
-        let source = *self.login.lock().unwrap_or_else(PoisonError::into_inner);
-        // Without C# there is nobody signed in.
-        let Some(source) = source else {
-            return Err(ApiError::Unreadable);
-        };
         let run = |headers: &Headers| {
             call(Api {
                 server: &self.server,
                 headers,
                 stop,
             })
+        };
+        if self.is_of_nobody {
+            return run(&Headers::new());
+        }
+        let source = *self.login.lock().unwrap_or_else(PoisonError::into_inner);
+        // Without C# there is nobody signed in.
+        let Some(source) = source else {
+            return Err(ApiError::Unreadable);
         };
         let headers = source.headers(stop, None)?;
         match (run(&headers), token(&headers)) {

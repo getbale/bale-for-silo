@@ -52,8 +52,13 @@ pub trait Page: 'static {
         false
     }
 
-    /// A press while [`Self::is_beside`], or a direction that is held. None: the page has no use for it, and Up or Back leaves
-    /// the page.
+    /// Back is the page's wherever its focus is ([`Self::key_beside`]), before the drawn page has it.
+    fn takes_back(&self) -> bool {
+        false
+    }
+
+    /// A press while [`Self::is_beside`], or a direction that is held; Back while [`Self::takes_back`]. None: the page has no
+    /// use for it, and Up or Back leaves the page.
     fn key_beside(&mut self, _key: Action) -> Option<Vec<Step<Self::Draw, Self::Call>>> {
         None
     }

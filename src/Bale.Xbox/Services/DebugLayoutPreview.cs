@@ -90,8 +90,6 @@ internal static class DebugLayoutPreview
                 OverrideInset("SkylineLibraryRefillWarningInset", new Thickness(content, 16, content, 16),
                     typeof(Border), Border.PaddingProperty, "SkylineLibraryRefillWarningStyle");
 
-                OverrideInset("SkylineAuthLayoutInset", new Thickness(auth, 30, auth, 30),
-                    typeof(Grid), FrameworkElement.MarginProperty, "SkylineAuthLayoutStyle");
                 OverrideInset("SkylineDetailHeaderInset", new Thickness(detail, 0, detail, 0),
                     typeof(StackPanel), FrameworkElement.MarginProperty, "SkylineDetailRailHeaderLayoutStyle");
                 Override("SkylineDetailHeroInset", new Thickness(detail, 58, detail, 0));

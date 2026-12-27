@@ -587,7 +587,7 @@ impl Page for ProfileEditorPage {
                 }
                 Drawn::ChoiceChosen(index) => self.chosen(index),
                 // Its place is asked for whenever something changes.
-                Drawn::Field(..) | Drawn::ChoiceFocus(..) => {}
+                Drawn::ChoiceFocus(..) => {}
             },
             Event::TimeUp { ticket, .. } if self.pause == Some(ticket) => {
                 self.pause = None;

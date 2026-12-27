@@ -112,20 +112,6 @@ public class RedirectCredentialTests
         Assert.Empty(other.Requests);
     }
 
-    [Fact]
-    public async Task APasswordIsNeverSentToARedirectsTarget()
-    {
-        using var other = new ScriptedServer(_ => ScriptedServer.Ok);
-        using var silo = new ScriptedServer(_ => ScriptedServer.Redirect(307, new Uri(other.Uri, "/login")));
-        using var signIn = new PasswordSignIn(silo.Uri, Identity);
-
-        var result = await signIn.SubmitAsync("user", "password", new()).WaitAsync(WaitLimit);
-
-        Assert.Null(result.Tokens);
-        Assert.NotNull(result.Error);
-        Assert.Empty(other.Requests);
-    }
-
     [Theory]
     [InlineData("http://silo.test/a", "http://silo.test:80/b", true)]
     [InlineData("http://silo.test/a", "https://SILO.test/b", true)]

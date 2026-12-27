@@ -82,7 +82,7 @@ internal static class ArtworkTextShadow
     }
 
     /// <summary>
-    /// Shadows a LucideIcon (a Viewbox around one 24-unit Path). The host sits inside the Viewbox with the path, so
+    /// Shadows an icon (a Viewbox around one 24-unit Path). The host sits inside the Viewbox with the path, so
     /// the Viewbox scales both; the blur and offset are divided by that scale to keep their token sizes on screen.
     /// </summary>
     internal static void Attach(Viewbox icon)

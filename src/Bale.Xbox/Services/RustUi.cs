@@ -6,14 +6,13 @@ using Bale.Core.Native;
 namespace Bale.Xbox.Services;
 
 /// <summary>
-/// bale-ui (native/bale-native): a page drawn in Rust inside a XAML element. Search, Person, the grids and the
-/// landings, Settings, Accounts and Change account are Rust only (a failed open shows RustPageFailure); `rust-detail`
-/// still switches, and `rust-home` is the debug preview.
+/// bale-ui (native/bale-native): a page drawn in Rust inside a XAML element. Every page is Rust only, and a failed open shows
+/// RustPageFailure; the player's controls are drawn here too, and `rust-home` is the debug preview.
 /// UI thread only, except the DLL's own threads. A handle is a number the DLL checks, so a late or second call is safe.
 /// </summary>
 internal sealed unsafe partial class RustUi : IDisposable
 {
-    internal const uint ExpectedAbi = 71;
+    internal const uint ExpectedAbi = 72;
     private const string Library = "bale_native";
 
     /// <summary>What became of a key (the DLL's Reply).</summary>
@@ -24,11 +23,6 @@ internal sealed unsafe partial class RustUi : IDisposable
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_open(nint compositor, nint container, float width, float height, float scale, byte* assets, nuint assetsLength, ulong* handle);
 #endif
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_key(ulong handle, int key, int isDown, int isRepeat);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_field_events(delegate* unmanaged<int, byte*, nuint, byte*, nuint, void> events);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_field_set(ulong handle, byte* json, nuint jsonLength);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_field_text(ulong handle, byte* id, nuint idLength, byte* text, nuint textLength);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_field_focus(ulong handle, byte* id, nuint idLength);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_field_keyboard(ulong handle, int show);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_focus(ulong handle, int focused);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_set_accent(ulong handle, uint argb);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_resize(ulong handle, float width, float height, float scale);
@@ -45,8 +39,6 @@ internal sealed unsafe partial class RustUi : IDisposable
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_landing_focused_art(ulong handle, float* rect);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_detail_action_rect(ulong handle, uint index, float* rect);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_detail_focus_action(ulong handle, int index);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_settings_open(nint compositor, nint container, float width, float height, float scale, byte* assets, nuint assetsLength, delegate* unmanaged<int, int, int, byte*, nuint, void> events, ulong* handle);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_settings_set(ulong handle, byte* json, nuint jsonLength);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_player_open(nint compositor, nint container, float width, float height, float scale, byte* assets, nuint assetsLength, delegate* unmanaged<int, int, int, byte*, nuint, void> events, ulong* handle);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_player_set(ulong handle, byte* json, nuint jsonLength);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_player_show(ulong handle, int visible);
@@ -57,29 +49,14 @@ internal sealed unsafe partial class RustUi : IDisposable
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_player_shelf_picture(ulong handle, byte* key, nuint keyLength, byte* path, nuint pathLength);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_app_open(ulong app, nint compositor, nint container, float width, float height, float scale, byte* assets, nuint assetsLength, byte* json, nuint length, delegate* unmanaged<byte*, nuint, void> requests, ulong* handle);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_app_over_shell(ulong app, nint container, float width, float height, float scale);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_signin_open(nint compositor, nint container, float width, float height, float scale, byte* assets, nuint assetsLength, delegate* unmanaged<int, int, int, byte*, nuint, void> events, ulong* handle);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_signin_set(ulong handle, byte* json, nuint jsonLength);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_signin_focus(ulong handle, int item, int index);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_signin_keyboard(ulong handle, float occluded);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_settings_focus(ulong handle, int category, int row);
 
-
-    /// <summary>What happens in Accounts and Change account (the DLL's Settings event kinds), on the UI thread.</summary>
-    internal enum SettingsEventKind { Select = 1, CategoryFocus = 2, RowFocus = 3 }
-    // Select (1) with second = -1: a category with no rows was chosen (Change account's "Add a server").
-
-    private enum PageKind { Home, App, Settings, SignIn, Player }
-
-    /// <summary>The sign-in pages' events (ABI 17): a control chosen, focus, a field's place.</summary>
-    internal enum SignInEventKind { Chosen = 1, Focus = 3, Field = 4 }
+    private enum PageKind { Home, App, Player }
 
     /// <summary>The player controls' events (ABI 19): a button or the bar (-1) chosen, focus, the scrub preview moved.</summary>
     internal enum PlayerEventKind { Chosen = 1, Focus = 3, Nudge = 4 }
 
     private ulong _handle;
     private Action<JsonElement>? _requests;
-    private Action<SettingsEventKind, int, int, string>? _settingsEvents;
-    private Action<SignInEventKind, int, int, string>? _signInEvents;
     private Action<PlayerEventKind, int, int, string>? _playerEvents;
 
     private RustUi(ulong handle) => _handle = handle;
@@ -154,18 +131,6 @@ internal sealed unsafe partial class RustUi : IDisposable
 
     /// <summary>The open page's own logic, when that is Rust.</summary>
     internal AppPage? App { get; private init; }
-
-    /// <summary>
-    /// Opens Settings (empty until <see cref="SetSettings"/>); <paramref name="events"/> gets its events on the UI
-    /// thread, never inside a call to the DLL. Null (and logged) when it can't.
-    /// </summary>
-    internal static RustUi? OpenSettings(Windows.UI.Composition.Compositor compositor, Windows.UI.Composition.ContainerVisual container,
-        float width, float height, float scale, Action<SettingsEventKind, int, int, string> events)
-    {
-        var page = OpenPage(PageKind.Settings, compositor, container, width, height, scale);
-        if (page is not null) page._settingsEvents = events;
-        return page;
-    }
 
     /// <summary>Opens the player controls (hidden until <see cref="ShowPlayer"/>); null (and logged) when it can't.</summary>
     internal static RustUi? OpenPlayer(Windows.UI.Composition.Compositor compositor, Windows.UI.Composition.ContainerVisual container,
@@ -248,41 +213,6 @@ internal sealed unsafe partial class RustUi : IDisposable
         }
     }
 
-    /// <summary>Opens the sign-in page (empty until <see cref="SetSignIn"/>); null (and logged) when it can't.</summary>
-    internal static RustUi? OpenSignIn(Windows.UI.Composition.Compositor compositor, Windows.UI.Composition.ContainerVisual container,
-        float width, float height, float scale, Action<SignInEventKind, int, int, string> events)
-    {
-        var page = OpenPage(PageKind.SignIn, compositor, container, width, height, scale);
-        if (page is not null) page._signInEvents = events;
-        return page;
-    }
-
-    internal void SetSignIn(string json)
-    {
-        var bytes = Encoding.UTF8.GetBytes(json);
-        fixed (byte* text = bytes) Check("signin", bale_ui_signin_set(_handle, text, (nuint)bytes.Length));
-    }
-
-    /// <summary>Focus on item <paramref name="item"/>'s control <paramref name="index"/>.</summary>
-    internal void FocusSignIn(int item, int index) => Check("signin focus", bale_ui_signin_focus(_handle, item, index));
-
-    /// <summary>The on-screen keyboard covers <paramref name="occluded"/> of the bottom (0: it is down); the column moves above it.</summary>
-    internal void SignInKeyboard(double occluded) => Check("signin keyboard", bale_ui_signin_keyboard(_handle, (float)occluded));
-
-    [UnmanagedCallersOnly]
-    private static void OnSignInEvent(int kind, int first, int second, byte* text, nuint length)
-    {
-        try
-        {
-            var value = length == 0 ? string.Empty : Encoding.UTF8.GetString(text, checked((int)length));
-            Current?._signInEvents?.Invoke((SignInEventKind)kind, first, second, value);
-        }
-        catch (Exception ex)
-        {
-            Log.Error("Rust sign-in event", ex);
-        }
-    }
-
     /// <summary>Why the last open returned null (shown by the debug server's stats), or null after one that worked.</summary>
 #if DEBUG_SERVER
     internal static string? LastOpenFailure { get; private set; }
@@ -341,23 +271,11 @@ internal sealed unsafe partial class RustUi : IDisposable
                     hr = bale_app_open(appPage.Id, nativeCompositor, nativeContainer, width, height, scale, path, (nuint)assets.Length,
                         json, (nuint)attach!.Length, &OnAppRequest, &handle);
             }
-            else if (kind == PageKind.Settings)
-            {
-                fixed (byte* path = assets)
-                    hr = bale_ui_settings_open(nativeCompositor, nativeContainer, width, height, scale, path, (nuint)assets.Length,
-                        &OnSettingsEvent, &handle);
-            }
-            else if (kind == PageKind.Player)
+            else
             {
                 fixed (byte* path = assets)
                     hr = bale_ui_player_open(nativeCompositor, nativeContainer, width, height, scale, path, (nuint)assets.Length,
                         &OnPlayerEvent, &handle);
-            }
-            else
-            {
-                fixed (byte* path = assets)
-                    hr = bale_ui_signin_open(nativeCompositor, nativeContainer, width, height, scale, path, (nuint)assets.Length,
-                        &OnSignInEvent, &handle);
             }
             if (hr < 0)
             {
@@ -367,11 +285,6 @@ internal sealed unsafe partial class RustUi : IDisposable
             LastOpenFailure = null;
 #endif
             Current = new RustUi(handle) { App = appPage };
-            if (!_fieldEventsSet)
-            {
-                _fieldEventsSet = true;
-                Check("field events", bale_ui_field_events(&OnFieldEvent));
-            }
             HookAccent();
             Current.SendAccent();
             return Current;
@@ -423,61 +336,6 @@ internal sealed unsafe partial class RustUi : IDisposable
 
     private readonly HashSet<Windows.System.VirtualKey> _pressed = new();
 
-    /// <summary>What the page's text fields (bale_ui_field_events) say.</summary>
-    internal enum FieldEventKind { Text = 1, Submit = 2, KeyboardShown = 3, KeyboardHidden = 4 }
-
-    private static bool _fieldEventsSet;
-    private Action<FieldEventKind, string, string>? _fieldEvents;
-
-    /// <summary>Where this page's text fields' events go (RustTextFields).</summary>
-    internal void OnFields(Action<FieldEventKind, string, string>? events) => _fieldEvents = events;
-
-    /// <summary>The page's text fields from now on (bale_ui_field_set's JSON): Rust draws and edits them.</summary>
-    internal bool SetFields(string json)
-    {
-        var bytes = Encoding.UTF8.GetBytes(json);
-        int hr;
-        fixed (byte* text = bytes) hr = bale_ui_field_set(_handle, text, (nuint)bytes.Length);
-        Check("fields", hr);
-        return hr >= 0;
-    }
-
-    /// <summary>The host's text for field <paramref name="id"/>; Rust says nothing back.</summary>
-    internal void SetFieldText(string id, string text)
-    {
-        var name = Encoding.UTF8.GetBytes(id);
-        var value = Encoding.UTF8.GetBytes(text);
-        fixed (byte* n = name)
-        fixed (byte* v = value)
-            Check("field text", bale_ui_field_text(_handle, n, (nuint)name.Length, v, (nuint)value.Length));
-    }
-
-    /// <summary>Typing goes to field <paramref name="id"/>, or nowhere (null: the keyboard closes).</summary>
-    internal void FocusField(string? id)
-    {
-        var name = Encoding.UTF8.GetBytes(id ?? string.Empty);
-        fixed (byte* n = name) Check("field focus", bale_ui_field_focus(_handle, n, (nuint)name.Length));
-    }
-
-    /// <summary>Opens or closes the on-screen keyboard for the focused field.</summary>
-    internal void FieldKeyboard(bool show) => Check("field keyboard", bale_ui_field_keyboard(_handle, show ? 1 : 0));
-
-    [UnmanagedCallersOnly]
-    private static void OnFieldEvent(int kind, byte* id, nuint idLength, byte* text, nuint length)
-    {
-        try
-        {
-            var name = idLength == 0 ? string.Empty : Encoding.UTF8.GetString(id, checked((int)idLength));
-            var value = length == 0 ? string.Empty : Encoding.UTF8.GetString(text, checked((int)length));
-            Current?._fieldEvents?.Invoke((FieldEventKind)kind, name, value);
-        }
-        catch (Exception ex)
-        {
-            // Never the text: it can be a password.
-            Log.Error("Rust field event", ex);
-        }
-    }
-
     /// <summary>A failure (the page is gone) reads as <see cref="KeyReply.NotHandled"/>, so that Back still leaves.</summary>
     internal KeyReply Key(Windows.System.VirtualKey key, bool down, bool repeat)
     {
@@ -527,31 +385,6 @@ internal sealed unsafe partial class RustUi : IDisposable
     }
 
     internal void FocusAction(int index) => Check("focus action", bale_ui_detail_focus_action(_handle, index));
-
-    /// <summary>Gives Accounts or Change account <see cref="Bale.Core.Settings.RustSettingsRows"/>' JSON: its categories and lines as they are now.</summary>
-    internal void SetSettings(string json)
-    {
-        var bytes = Encoding.UTF8.GetBytes(json);
-        fixed (byte* text = bytes) Check("settings", bale_ui_settings_set(_handle, text, (nuint)bytes.Length));
-    }
-
-    /// <summary>Focus on a category (<paramref name="row"/> -1) or its row, without a slide.</summary>
-    internal void FocusSettings(int category, int row) => Check("settings focus", bale_ui_settings_focus(_handle, category, row));
-
-
-    [UnmanagedCallersOnly]
-    private static void OnSettingsEvent(int kind, int first, int second, byte* text, nuint length)
-    {
-        try
-        {
-            var value = length == 0 ? string.Empty : Encoding.UTF8.GetString(text, checked((int)length));
-            Current?._settingsEvents?.Invoke((SettingsEventKind)kind, first, second, value);
-        }
-        catch (Exception ex)
-        {
-            Log.Error("Rust settings event", ex);
-        }
-    }
 
 #if DEBUG_SERVER
     /// <summary>What the open page shows and how, when its logic is Rust; empty for the others.</summary>
@@ -630,7 +463,6 @@ internal sealed unsafe partial class RustUi : IDisposable
         Check("close", bale_ui_close(_handle, transition ? 1 : 0));
         _handle = 0;
         _requests = null;
-        _fieldEvents = null;
         if (ReferenceEquals(Current, this)) Current = null;
     }
 

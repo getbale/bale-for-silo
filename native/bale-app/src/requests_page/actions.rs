@@ -104,7 +104,9 @@ impl RequestsPage {
         self.ask(Request::Question {
             title,
             text,
+            scrolls: false,
             confirm,
+            alternative: None,
             other,
             first: Button::Other,
         });

@@ -121,7 +121,7 @@ The debug server's `rescap:inputInjectionBrokered` is not in production packages
 - **10.5.4, secure transport.** Server setup tries HTTPS first (Auto order: HTTPS, then HTTP, then HTTP on 8090, as
   silo-android's ServerSetupAddress.kt). Plain HTTP needs the user's explicit consent per exact origin, after a warning
   ("Your password and what you watch will be sent unencrypted to {host}. Only do this on a network you trust."),
-  stored as a digest (`ServerSetupAddress.OriginDigest`). The consent is not limited to private addresses today; see
+  stored as a digest (`http_origin_digest` in `native/bale-core/src/server_address.rs`). The consent is not limited to private addresses today; see
   the decisions below.
 - **10.13.4, Xbox.** Bale never asks for or stores Microsoft account credentials (Silo accounts only, in the app's
   PasswordVault), sells nothing, and has no general file, storage or media browsing: only the server's catalog.

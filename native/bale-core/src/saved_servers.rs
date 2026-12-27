@@ -6,6 +6,7 @@ use std::collections::HashSet;
 use serde::{Deserialize, Serialize};
 
 use crate::dotnet;
+use crate::server_address::http_origin_digest;
 
 const UNREADABLE_MSG: &str = "Saved server list is unreadable.";
 
@@ -54,7 +55,7 @@ pub struct SavedAccount {
     pub adopts_legacy_data: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SavedServerState {
     pub entries: Vec<SavedServer>,
     pub accounts: Vec<SavedAccount>,
@@ -997,21 +998,16 @@ pub fn route(
     }
 }
 
-pub fn requires_http_approval(state: &SavedServerState, origin_digest: Option<&str>) -> bool {
-    let Some(digest) = origin_digest else {
-        return false;
-    };
-    !state.approved_http_origins.iter().any(|d| d == digest)
+/// Nothing may be sent to this address before the viewer agreed to do without encryption.
+pub fn requires_http_approval(state: &SavedServerState, server: &str) -> bool {
+    http_origin_digest(server).is_some_and(|digest| !state.approved_http_origins.contains(&digest))
 }
 
-pub fn approve_http(mut state: SavedServerState, origin_digest: &str) -> SavedServerState {
-    if !state
-        .approved_http_origins
-        .iter()
-        .any(|d| d == origin_digest)
-    {
-        state.approved_http_origins.push(origin_digest.to_owned());
-    }
+/// The viewer agreed. An address that is encrypted needs it as little as one they agreed to before.
+pub fn approve_http(mut state: SavedServerState, server: &str) -> SavedServerState {
+    let digest = http_origin_digest(server);
+    let digest = digest.filter(|digest| !state.approved_http_origins.contains(digest));
+    state.approved_http_origins.extend(digest);
     state
 }
 

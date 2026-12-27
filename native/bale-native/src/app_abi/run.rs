@@ -133,6 +133,7 @@ pub trait Running: Any {
     /// [`Page::direction_pressed`], and what follows.
     fn presser(&self) -> fn(u64);
     fn is_beside(&self) -> bool;
+    fn takes_back(&self) -> bool;
     /// [`Page::key_beside`], and what follows. False: the page has no use for the key.
     fn beside(&self) -> fn(u64, Action) -> bool;
     /// [`Page::leave`], and what follows. False: the page is left.
@@ -167,6 +168,10 @@ impl<P: Screen> Running for P {
 
     fn is_beside(&self) -> bool {
         Page::is_beside(self)
+    }
+
+    fn takes_back(&self) -> bool {
+        Page::takes_back(self)
     }
 
     fn beside(&self) -> fn(u64, Action) -> bool {
@@ -298,16 +303,25 @@ pub fn direction_pressed(handle: u64) {
     }
 }
 
-/// A press while the page's focus is beside what is drawn. None: it isn't, and the drawn page gets the key.
+/// A press while the page's focus is beside what is drawn, or Back that the page takes first. None: the drawn page gets the
+/// key.
 pub fn key_beside(handle: u64, key: i32, is_repeat: bool) -> Option<Reply> {
-    let (app, (is_beside, press)) = of_drawn(handle, |page| (page.is_beside(), page.beside()))?;
-    if !is_beside {
+    let action = Action::from_key(key);
+    let is_back = action == Some(Action::Back);
+    let read = |page: &dyn Running| {
+        let is_beside = page.is_beside();
+        let takes = is_beside || (is_back && page.takes_back());
+        (takes, is_beside, page.beside())
+    };
+    let (app, (takes, is_beside, press)) = of_drawn(handle, read)?;
+    if !takes {
         return None;
     }
-    let Some(action) = Action::from_key(key) else {
+    let Some(action) = action else {
         return Some(Reply::NotHandled);
     };
-    if is_repeat && action == Action::Select {
+    // A Back that is held is over once the page has gone back.
+    if is_repeat && (action == Action::Select || (is_back && !is_beside)) {
         return Some(Reply::Handled);
     }
     Some(taken_or_left(action, || press(app, action)))

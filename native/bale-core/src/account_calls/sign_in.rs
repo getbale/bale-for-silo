@@ -1,4 +1,4 @@
-//! Signing in with a name and a password (`PasswordSignIn` in C#). Neither call follows a redirect: a password must not
+//! Signing in with a name and a password. Neither call follows a redirect: a password must not
 //! reach another host, not even on a home network.
 
 use serde::{Deserialize, Serialize};
@@ -10,13 +10,24 @@ use crate::api::answer::Document;
 use crate::api::{Api, ApiError, Rules};
 
 /// The ways to sign in that a server offers.
-#[derive(Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct SignInOptions {
-    password_available: bool,
+    pub password_available: bool,
     /// The service that signs people in on a page of its own.
-    provider_name: Option<String>,
+    pub provider_name: Option<String>,
     /// The directory whose passwords the server takes, besides its own.
-    directory_name: Option<String>,
+    pub directory_name: Option<String>,
+}
+
+impl Default for SignInOptions {
+    /// What counts while the server hasn't said.
+    fn default() -> Self {
+        Self {
+            password_available: true,
+            provider_name: None,
+            directory_name: None,
+        }
+    }
 }
 
 /// A server that doesn't say takes passwords.
@@ -44,8 +55,8 @@ fn is(provider: &Document, field: &str, value: &str) -> bool {
 
 #[derive(Deserialize)]
 pub struct PasswordArguments {
-    username: String,
-    password: String,
+    pub username: String,
+    pub password: String,
 }
 
 /// Sent once: a second try after a lost answer could open a second session.

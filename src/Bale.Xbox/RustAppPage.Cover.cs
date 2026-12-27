@@ -26,7 +26,8 @@ public sealed partial class RustAppPage
     private bool CoverErrorIsShown => _coverError?.Visibility == Visibility.Visible;
 
 #if DEBUG_SERVER
-    internal string DebugRustError => RustSurface.DebugLine("error", _drawnError, _coverErrorText?.Text ?? string.Empty);
+    internal string DebugRustError => RustSurface.DebugLine("error", _drawnError, _coverErrorText?.Text ?? string.Empty)
+        + RustSurface.DebugLine("error", _drawnNotice, _notice?.Text ?? string.Empty);
 #endif
 
     /// <param name="hasBack">Whether it has Back from the start; else the page says when.</param>

@@ -223,7 +223,6 @@ internal sealed partial class DebugServer
         {
             PlayerPage player => player.DebugRustError + player.DebugRustStatsPane,
             RustAppPage app => app.DebugRustError,
-            ChangeAccountPage account => account.DebugRustError,
             _ => string.Empty,
         }));
         return ("200 OK", stats + panelLine + overlays + "\nApp memory: " + memory

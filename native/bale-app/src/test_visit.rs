@@ -7,10 +7,12 @@ pub mod home_sections;
 pub mod landing;
 pub mod pictures;
 pub mod profiles;
+pub mod saved;
 pub mod settings;
 pub mod signin;
 
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
 
 use bale_core::api::{Api, ApiError, Stop};
 use bale_core::session_memory::Memory;
@@ -84,6 +86,8 @@ pub struct Visit<P: Page, S, L> {
     pub is_keyboard_up: bool,
     /// What the page waits for: timers with their tickets, the last one that was started at the end.
     pub waits: Vec<(u8, u64)>,
+    /// How long the last one runs.
+    pub last_wait: Duration,
     /// The time it is, in Unix seconds.
     pub now: i64,
     /// The login's.
@@ -125,6 +129,7 @@ impl<P: Page, S: Screen<Draw = P::Draw, Told = P::Drawn>, L: Library> Visit<P, S
             typing: None,
             is_keyboard_up: false,
             waits: Vec::new(),
+            last_wait: Duration::ZERO,
             now: 0,
             headers: Vec::new(),
             said: Vec::new(),
@@ -204,6 +209,12 @@ impl<P: Page, S: Screen<Draw = P::Draw, Told = P::Drawn>, L: Library> Visit<P, S
         self.take(|page| page.leave(key))
     }
 
+    /// Back on a page that takes it wherever focus is.
+    pub fn press_back(&mut self) {
+        assert!(self.page.takes_back());
+        assert!(self.take(|page| page.key_beside(Action::Back)));
+    }
+
     fn take(&mut self, change: impl FnOnce(&mut P) -> Option<Vec<Step<P>>>) -> bool {
         let mut is_taken = false;
         self.update(|page| {
@@ -278,7 +289,12 @@ impl<P: Page, S: Screen<Draw = P::Draw, Told = P::Drawn>, L: Library> Visit<P, S
                 }
                 page::Step::Ask(Request::Focused { index, name }) => self.said.push((index, name)),
                 page::Step::Ask(request) => self.asked.push(request),
-                page::Step::Wait { timer, ticket, .. } => {
+                page::Step::Wait {
+                    timer,
+                    ticket,
+                    after,
+                } => {
+                    self.last_wait = after;
                     self.waits.retain(|(waiting, _)| *waiting != timer);
                     self.waits.push((timer, ticket));
                 }
@@ -407,7 +423,10 @@ impl<P: Page, S: Screen<Draw = P::Draw, Told = P::Drawn>, L: Library> Visit<P, S
     /// The viewer answers the open question: it had focus, and the page gets it back before it hears the answer.
     pub fn answer_question(&mut self, answer: Told) {
         let last = self.asked.last();
-        let is_open = matches!(last, Some(Request::Question { .. } | Request::Offer { .. }));
+        let is_open = matches!(
+            last,
+            Some(Request::Question { .. } | Request::Offer { .. } | Request::Consent { .. })
+        );
         assert!(is_open, "{:?}", self.asked);
         self.step(page::Event::HostFocus(false));
         self.step(page::Event::HostFocus(true));

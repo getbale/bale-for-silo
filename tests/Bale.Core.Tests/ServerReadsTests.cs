@@ -7,51 +7,41 @@ namespace Bale.Core.Tests;
 
 /// <summary>
 /// What a server tells everyone, read by Rust and by the classes as they were (Reference/ServerSetupProbeReference.cs,
-/// ServerDiscoveryProbeReference.cs, ServerBrandingReference.cs), each from a server of its own that answers alike.
+/// ServerDiscoveryProbeReference.cs, ServerBrandingReference.cs), each from a server of its own that answers alike. What an
+/// address comes to that a viewer typed is Rust's alone (native/bale-app/src/sign_in_page/tests/recorded_servers.rs).
 /// </summary>
 public class ServerReadsTests
 {
-    private const string Info = "/api/v2/system/info", Setup = "/api/v2/system/setup", Signup = "/api/v2/auth/signup",
-        Identity = "/api/v2/system/identity", Branding = "/api/v2/theme/branding", JellyfinBranding = "/Branding/Configuration";
+    private const string Info = "/api/v2/system/info", Identity = "/api/v2/system/identity", Branding = "/api/v2/theme/branding";
     private const string JellyfinProblem = "https://siloserver.org/docs/api/v2/problems/jellyfin_compat_endpoint";
 
     /// <summary>Fits every question.</summary>
     private const string Document = """
-        {"api_major":2,"server_version":"1f11c118+dirty","contract_digest":"d","links":{"openapi":"/o","capabilities":"/c"},"needs_setup":false,
-        "enabled":true,"server_id":"deployment","server_name":" Family Media ","mark_url":" /mark?v=1 ","accent_color":"#123","title":"T","detail":"Look again"}
+        {"api_major":2,"server_version":"1f11c118+dirty","contract_digest":"d","links":{"openapi":"/o","capabilities":"/c"},
+        "server_id":"deployment","server_name":" Family Media ","mark_url":" /mark?v=1 ","accent_color":"#123","title":"T","detail":"Look again"}
         """;
 
     private static readonly LoopbackApiAnswer Legacy = new(404, "404 page not found\n", "text/plain");
 
-    /// <summary>All reads of two addresses on one server: their results, what was logged, and what the server was asked.</summary>
-    private static async Task<(string Results, string Requests)> ReadAsync(bool today, Func<LoopbackApiRequest, LoopbackApiAnswer?> answer,
-        bool setup = true, bool others = true)
+    /// <summary>All reads of one server: their results, and what it was asked.</summary>
+    private static async Task<(string Results, string Requests)> ReadAsync(bool today, Func<LoopbackApiRequest, LoopbackApiAnswer?> answer)
     {
         using var server = LoopbackApiServer.Of(request => Task.FromResult(answer(request)));
-        Uri[] addresses = [new(server.Uri, "first/"), new(server.Uri, "last")];
-        var address = addresses[0];
+        var address = new Uri(server.Uri, "first/");
         var results = new List<object?>();
         if (today)
         {
-            using var probe = new ServerSetupProbeReference(results.Add);
+            using var probe = new ServerSetupProbeReference();
             using var discovery = new ServerDiscoveryProbeReference(address);
-            if (setup) results.Add(await probe.ProbeAsync(addresses));
-            if (others)
-            {
-                results.AddRange([await probe.VersionAsync(address), await probe.IdentityAsync(address), await probe.NameAsync(address)]);
-                results.AddRange([await discovery.ProbeAsync(CancellationToken.None), await ServerBrandingReference.FetchAsync(address)]);
-            }
+            results.AddRange([await probe.VersionAsync(address), await probe.IdentityAsync(address), await probe.NameAsync(address)]);
+            results.AddRange([await discovery.ProbeAsync(CancellationToken.None), await ServerBrandingReference.FetchAsync(address)]);
         }
         else
         {
-            using var probe = new ServerSetupProbe(results.Add);
+            using var probe = new ServerSetupProbe();
             using var discovery = new ServerDiscoveryProbe(address);
-            if (setup) results.Add(await probe.ProbeAsync(addresses));
-            if (others)
-            {
-                results.AddRange([await probe.VersionAsync(address), await probe.IdentityAsync(address), await probe.NameAsync(address)]);
-                results.AddRange([await discovery.ProbeAsync(CancellationToken.None), await ServerBranding.FetchAsync(address)]);
-            }
+            results.AddRange([await probe.VersionAsync(address), await probe.IdentityAsync(address), await probe.NameAsync(address)]);
+            results.AddRange([await discovery.ProbeAsync(CancellationToken.None), await ServerBranding.FetchAsync(address)]);
         }
         return (string.Join('\n', results.Select(SessionComparison.Text)).Replace(server.Uri.Authority, "server"),
             string.Join("\n\n", server.Requests.Select(Describe)));
@@ -66,10 +56,10 @@ public class ServerReadsTests
         return $"{request.Method} {request.Target}\n{string.Join('\n', headers)}\n{request.Body}";
     }
 
-    private static async Task<string> SameAsync(Func<LoopbackApiRequest, LoopbackApiAnswer?> answer, bool setup = true, bool others = true)
+    private static async Task<string> SameAsync(Func<LoopbackApiRequest, LoopbackApiAnswer?> answer)
     {
-        var today = ReadAsync(true, answer, setup, others);
-        var rust = ReadAsync(false, answer, setup, others);
+        var today = ReadAsync(true, answer);
+        var rust = ReadAsync(false, answer);
         await Task.WhenAll(today, rust);
         Assert.Equal((await today).Requests, (await rust).Requests);
         Assert.Equal((await today).Results, (await rust).Results);
@@ -82,7 +72,7 @@ public class ServerReadsTests
     public async Task AServersAnswersAreReadAsBefore()
     {
         var results = await SameAsync(_ => Document);
-        Assert.Contains("contract=V2", results);
+        Assert.Contains("1f11c118", results);
         Assert.Contains("deployment", results);
         Assert.Contains("Family Media", results);
         Assert.Contains("/first/mark?v=1", results);
@@ -91,11 +81,8 @@ public class ServerReadsTests
     /// <summary>Every status with every kind of body, for one question after the other.</summary>
     [Theory]
     [InlineData(Info)]
-    [InlineData(Setup)]
-    [InlineData(Signup)]
     [InlineData(Identity)]
     [InlineData(Branding)]
-    [InlineData(JellyfinBranding)]
     public async Task EveryAnswerMeansWhatItMeant(string question)
     {
         LoopbackApiAnswer[] answers =
@@ -106,9 +93,7 @@ public class ServerReadsTests
         ];
         foreach (var answer in answers)
         {
-            await SameAsync(request => Question(request) == question ? answer
-                    : Question(request) == Info && question == JellyfinBranding ? Legacy : Document,
-                setup: question != Branding, others: question is Info or Identity or Branding);
+            await SameAsync(request => Question(request) == question ? answer : Document);
         }
     }
 
@@ -118,7 +103,7 @@ public class ServerReadsTests
         var generator = new CatalogAnswerGenerator(new Random(20261223));
         for (var round = 0; round < 400; round++)
         {
-            var answers = new[] { Info, Setup, Signup, Identity, Branding, JellyfinBranding }.ToDictionary(question => question, _ => generator.ServerAnswer());
+            var answers = new[] { Info, Identity, Branding }.ToDictionary(question => question, _ => generator.ServerAnswer());
             await SameAsync(request => answers[Question(request)]);
         }
     }
@@ -178,32 +163,27 @@ public class ServerReadsTests
             Assert.Equal(SessionComparison.Text(await before), SessionComparison.Text(await after));
 
         var clock = Stopwatch.StartNew();
-        var setup = SameAsync(request => Question(request) == Info ? null : new LoopbackApiAnswer(200, Document), others: false);
-        await Task.WhenAll(setup,
+        await Task.WhenAll(
             SameTextAsync(reference.VersionAsync(silent.Uri), probe.VersionAsync(silent.Uri)),
             SameTextAsync(reference.NameAsync(silent.Uri), probe.NameAsync(silent.Uri)),
             SameTextAsync(discoveryReference.ProbeAsync(CancellationToken.None), discovery.ProbeAsync(CancellationToken.None)),
             SameTextAsync(ServerBrandingReference.FetchAsync(silent.Uri), ServerBranding.FetchAsync(silent.Uri)));
 
         Assert.True(clock.Elapsed > TimeSpan.FromSeconds(5), $"{clock.Elapsed}");
-        Assert.Contains("contract=Timeout", await setup);
     }
 
-    /// <summary>An address without a scheme is tried with TLS first, and one that speaks none is asked again without.</summary>
     [Fact]
     public async Task AnAddressWithoutAnyServerIsLeftAsBefore()
     {
         using var nobody = new LoopbackRefusingPort();
-        using var silo = LoopbackApiServer.Of(_ => Task.FromResult<LoopbackApiAnswer?>(Document));
-        foreach (var candidates in new IReadOnlyList<Uri>[] { [nobody.Uri], [nobody.Uri, silo.Uri], ServerSetupAddress.Candidates(silo.Uri.Authority + "/x") })
-        {
-            var (before, after) = (new List<string>(), new List<string>());
-            using var reference = new ServerSetupProbeReference(before.Add);
-            using var probe = new ServerSetupProbe(after.Add);
-            Assert.Equal(await reference.ProbeAsync(candidates), await probe.ProbeAsync(candidates));
-            Assert.Equal(before, after);
-            Assert.Contains("contract=Connection", after[0]);
-        }
+        using var reference = new ServerSetupProbeReference();
+        using var probe = new ServerSetupProbe();
+        Assert.Null(await reference.VersionAsync(nobody.Uri));
+        Assert.Null(await probe.VersionAsync(nobody.Uri));
+        Assert.Null(await reference.IdentityAsync(nobody.Uri));
+        Assert.Null(await probe.IdentityAsync(nobody.Uri));
+        Assert.Null(await reference.NameAsync(nobody.Uri));
+        Assert.Null(await probe.NameAsync(nobody.Uri));
     }
 
     /// <summary>

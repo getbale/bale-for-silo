@@ -1,4 +1,4 @@
-//! The drawn page of New and Edit profile, in the look of the sign-in pages.
+//! The drawn page of sign-in, and of New and Edit profile, which look like it.
 
 use ui::input::Action;
 use ui::settings::{Choice, ChoiceMove};
@@ -74,7 +74,11 @@ impl SignInScreen {
         let (item, index) = self.at();
         match self.content().items.get(item).map(|placed| &placed.item) {
             None => self.content().side.as_ref().unwrap().button.clone(),
-            Some(Item::Field { name, .. }) => name.clone(),
+            Some(Item::Field { name, button, .. }) => match (index, button) {
+                (1, Some(button)) => button.name.clone(),
+                _ => name.clone(),
+            },
+            Some(Item::Pills(pills)) => pills[index].label.clone(),
             Some(Item::Row { name, value, .. }) => format!("{name}, {value}"),
             Some(Item::Buttons(buttons)) => buttons[index].label.clone(),
             Some(other) => panic!("focus on {other:?}"),
@@ -90,6 +94,15 @@ impl SignInScreen {
     fn place(&self, name: &str) -> (usize, usize) {
         for (item, placed) in self.content().items.iter().enumerate() {
             match &placed.item {
+                Item::Field {
+                    button: Some(button),
+                    ..
+                } if button.name == name => return (item, 1),
+                Item::Pills(pills) => {
+                    if let Some(index) = pills.iter().position(|pill| pill.label == name) {
+                        return (item, index);
+                    }
+                }
                 Item::Field { name: own, .. } | Item::Row { name: own, .. } if own == name => {
                     return (item, 0);
                 }
@@ -101,7 +114,8 @@ impl SignInScreen {
                 _ => {}
             }
         }
-        assert_eq!(self.content().side.as_ref().unwrap().button, name);
+        let side = self.content().side.as_ref();
+        assert_eq!(side.map(|side| side.button.as_str()), Some(name));
         (self.content().items.len(), 0)
     }
 
@@ -111,6 +125,10 @@ impl SignInScreen {
     }
 
     fn set(&mut self, content: Content) {
+        let before = self
+            .content
+            .is_some()
+            .then(|| (self.at(), self.focus_name()));
         let rows: Vec<_> = content
             .items
             .iter()
@@ -125,10 +143,6 @@ impl SignInScreen {
         self.column
             .set_entries(rows.iter().map(|row| row.2).collect());
         self.column.set_side(content.side.is_some());
-        let before = self
-            .content
-            .is_some()
-            .then(|| (self.at(), self.focus_name()));
         self.content = Some(content);
         // A value that changed in place is said again.
         if before != Some((self.at(), self.focus_name())) {

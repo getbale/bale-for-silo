@@ -1,7 +1,7 @@
-//! The sign-in pages (ui-pages.md B.2 item 9; MainPage.LayoutV2.cs), drawn for a host that keeps every decision: a
+//! The sign-in pages (ui-pages.md B.2 item 9), drawn for a page that keeps every decision: a
 //! column on the content edge, vertically centred between the top bar and the safe bottom (a title, lines of text,
 //! text fields, button rows, a caption and rows), and the card over the last three poster slots. The text fields stay
-//! drawn over the page: it leaves their place empty and reports it (signin_content.rs).
+//! drawn over the page: it leaves their place empty and says where that is (`field_places`).
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -37,7 +37,7 @@ const DESTRUCTIVE_ON_LIGHT: u32 = 0xFFD2_2F3F;
 /// The buttons' rest fill and the rows' (ui-tokens pill and rest fills).
 const BUTTON_FILL: f32 = 0.10;
 const ROW_FILL: f32 = 0.06;
-/// A focused row's value and chevron (PillChrome.FocusedValue).
+/// A focused row's value and chevron.
 const FOCUSED_VALUE: u32 = 0xFF55_5555;
 /// A button that can't act yet.
 const NOT_READY: f32 = 0.4;
@@ -473,7 +473,7 @@ impl SignInView {
     }
 
     /// A wrapped block of text at most `max` wide, its lines narrowed until about equal without adding one (the
-    /// design's balanced wrapping, MainPage.Balance).
+    /// design's balanced wrapping).
     fn wrapped(
         &self,
         text: &str,
@@ -983,9 +983,6 @@ impl SignInView {
             })
             .collect();
         if fields != self.fields {
-            for &(k, r) in &fields {
-                self.send(Event::Field(k, r));
-            }
             self.fields = fields;
         }
 
@@ -1084,7 +1081,7 @@ impl SignInView {
             drawn.extend(texts);
         }
         if let Some(code) = self.content.code.clone() {
-            // MainPage's card box, as the phone card's; inside it, centred (MainPage.LayoutV2 "Code card").
+            // The phone card's box; inside it, centred.
             let w = px(slots(3.0));
             let h = px(174.0 * u);
             let x = px(layout.content_right) - w;

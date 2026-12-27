@@ -16,19 +16,6 @@ pub enum Scope {
     Password,
 }
 
-impl Scope {
-    pub fn parse(name: &str) -> Self {
-        match name {
-            "search" => Self::Search,
-            "url" => Self::Url,
-            "name" => Self::Name,
-            "number" => Self::Number,
-            "password" => Self::Password,
-            _ => Self::Text,
-        }
-    }
-}
-
 /// When Left and Right move the caret; otherwise they are the page's.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Caret {
@@ -37,16 +24,6 @@ pub enum Caret {
     Always,
     /// Only while the on-screen keyboard is up (the sign-in fields: the page moves otherwise).
     WithKeyboard,
-}
-
-impl Caret {
-    pub fn parse(name: &str) -> Self {
-        if name == "keyboard" {
-            Self::WithKeyboard
-        } else {
-            Self::Always
-        }
-    }
 }
 
 /// How a field takes text.
@@ -127,15 +104,6 @@ impl std::fmt::Debug for Notice {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn scopes_and_carets_read_their_names() {
-        assert_eq!(Scope::parse("url"), Scope::Url);
-        assert_eq!(Scope::parse("password"), Scope::Password);
-        assert_eq!(Scope::parse("anything"), Scope::Text);
-        assert_eq!(Caret::parse("keyboard"), Caret::WithKeyboard);
-        assert_eq!(Caret::parse("always"), Caret::Always);
-    }
 
     #[test]
     fn what_was_typed_is_not_for_a_log() {

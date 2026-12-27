@@ -17,7 +17,7 @@ public sealed class Stage6DialogsAndPopoverTests
     public void TheSharedDialogIsDrawnByRustWithNoXamlCopy()
     {
         // ST-6a: no second copy of the dialogs is kept; the scrim, card and buttons are native/bale-ui's.
-        foreach (var name in new[] { "SkylineModalDialog", "ProfilePinDialog", "LeaveDialog", "SignOutDialog", "ConnectionDialog", "LinkQrDialog" })
+        foreach (var name in new[] { "SkylineModalDialog", "ProfilePinDialog", "LeaveDialog", "SignOutDialog", "LinkQrDialog" })
         {
             Assert.False(File.Exists(Path.Combine(XboxXamlRoot, "Controls", name + ".xaml")), name);
             Assert.True(File.Exists(Path.Combine(XboxSrcRoot, "Controls", name + ".cs")), name);
@@ -47,7 +47,8 @@ public sealed class Stage6DialogsAndPopoverTests
     public void ConfirmationQrAndTextDialogsShareSkylineModalDialog()
     {
         Assert.Contains("_question = new SkylineModalDialog();", File.ReadAllText(Path.Combine(XboxSrcRoot, "RustAppPage.xaml.cs")), StringComparison.Ordinal);
-        foreach (var name in new[] { "SignOutDialog", "ConnectionDialog", "LinkQrDialog", "LeaveDialog" })
+        Assert.Contains("_consent = new SkylineModalDialog();", File.ReadAllText(Path.Combine(XboxSrcRoot, "RustAppPage.SignIn.cs")), StringComparison.Ordinal);
+        foreach (var name in new[] { "SignOutDialog", "LinkQrDialog", "LeaveDialog" })
             Assert.Contains("private readonly SkylineModalDialog Dialog = new();",
                 File.ReadAllText(Path.Combine(XboxSrcRoot, "Controls", name + ".cs")), StringComparison.Ordinal);
 

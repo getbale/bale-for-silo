@@ -6,12 +6,13 @@ using Bale.Core.Tests.Reference;
 namespace Bale.Core.Tests;
 
 /// <summary>
-/// The calls of native/bale-core/src/account_calls/sign_in.rs and device.rs against the generated client they replaced: the
-/// same requests, results and failures, whatever the server answers.
+/// The calls of native/bale-core/src/account_calls/device.rs against the generated client they replaced: the same requests,
+/// results and failures, whatever the server answers. bale-cli signs in with them; the app's page is Rust, with the recorded
+/// answers of a name and a password (native/bale-app/src/sign_in_page/tests/recorded_sign_ins.rs).
 /// </summary>
 public sealed class SignInCallsTests
 {
-    /// <summary>Part of the password and the device code, so that nothing a call gives back may contain it.</summary>
+    /// <summary>Part of the device code, so that nothing a call gives back may contain it.</summary>
     private const string Secret = "s3cret";
 
     /// <summary>Fits every call, and is a problem document as well.</summary>
@@ -33,8 +34,6 @@ public sealed class SignInCallsTests
     /// <summary>Each call, and where it goes.</summary>
     private static readonly Dictionary<string, (string Path, Func<SignInPage, Task<object?>> Run)> Calls = new()
     {
-        ["sign_in.providers"] = ("/api/v2/auth/providers", page => page.OptionsAsync()),
-        ["sign_in.password"] = ("/api/v2/auth/login", page => page.SubmitAsync(" viewer é ", $" {Secret} \"<😀>\" ", new(true, "Example", "Directory"))),
         ["device.capability"] = ("/api/v2/auth/device/capability", page => page.CapabilityAsync()),
         ["device.start"] = ("/api/v2/auth/device/start", page => page.StartAsync("Test \"Xbox\" é", "xbox")),
         ["device.poll"] = ("/api/v2/auth/device/poll", page => page.WaitAsync(Ticket)),
@@ -45,8 +44,6 @@ public sealed class SignInCallsTests
 
     /// <summary>What the sign-in page asks a server: of the classes, or of what they were.</summary>
     private sealed record SignInPage(
-        Func<Task<object?>> OptionsAsync,
-        Func<string, string, SignInOptions, Task<object?>> SubmitAsync,
         Func<Task<object?>> CapabilityAsync,
         Func<string, string, Task<object?>> StartAsync,
         Func<DeviceLoginTicket, Task<object?>> WaitAsync,
@@ -73,24 +70,19 @@ public sealed class SignInCallsTests
 
         if (today)
         {
-            var password = new PasswordSignInReference(server, SessionComparison.Identity);
             var connection = new SiloConnection(server, SessionComparison.Identity);
             var device = new DeviceLoginFlowReference(connection.Api, SessionComparison.Time, Delay);
-            return new(() => UnlessBusyAsync(async () => await password.GetOptionsAsync(), new SignInOptions()),
-                async (name, word, options) => await password.SubmitAsync(name, word, options),
-                async () => await device.GetCapabilityAsync() is { } can ? new { State = can.State?.ToString().Replace("_", ""), can.Cancel, can.OpenedSignal } : null,
+            return new(async () => await device.GetCapabilityAsync() is { } can ? new { State = can.State?.ToString().Replace("_", ""), can.Cancel, can.OpenedSignal } : null,
                 async (name, platform) => await device.StartAsync(name, platform), async ticket => await device.WaitForApprovalAsync(ticket, Opened),
-                ticket => UnlessBusyAsync(async () => { await device.CancelAsync(ticket); return null; }, null), events, [password, connection]);
+                ticket => UnlessBusyAsync(async () => { await device.CancelAsync(ticket); return null; }), events, [connection]);
         }
         else
         {
-            var password = new PasswordSignIn(server, SessionComparison.Identity);
             var connection = new BaleCoreApi(ServerAddress.ToBaseUrl(server), SiloRequestHeaders.All(SessionComparison.Identity));
             var device = new DeviceLoginFlow(connection, SessionComparison.Time, Delay);
-            return new(async () => await password.GetOptionsAsync(), async (name, word, options) => await password.SubmitAsync(name, word, options),
-                async () => await device.GetCapabilityAsync() is { } can ? new { State = can.State?.ToString().ToLowerInvariant() is { } state ? Capital(state) : null, can.Cancel, can.OpenedSignal } : null,
+            return new(async () => await device.GetCapabilityAsync() is { } can ? new { State = can.State?.ToString().ToLowerInvariant() is { } state ? Capital(state) : null, can.Cancel, can.OpenedSignal } : null,
                 async (name, platform) => await device.StartAsync(name, platform), async ticket => await device.WaitForApprovalAsync(ticket, Opened),
-                async ticket => { await device.CancelAsync(ticket); return null; }, events, [password, connection]);
+                async ticket => { await device.CancelAsync(ticket); return null; }, events, [connection]);
         }
     }
 
@@ -98,13 +90,13 @@ public sealed class SignInCallsTests
     /// The class was to go on after a refusal, but the generated client has an exception of its own for a server that stayed busy,
     /// which got past it. Now that is a refusal like any other.
     /// </summary>
-    private static async Task<object?> UnlessBusyAsync(Func<Task<object?>> call, object? refused)
+    private static async Task<object?> UnlessBusyAsync(Func<Task<object?>> call)
     {
         try
         {
             return await call();
         }
-        catch (AggregateException busy) when (busy.InnerExceptions[^1] is ApiException) { return refused; }
+        catch (AggregateException busy) when (busy.InnerExceptions[^1] is ApiException) { return null; }
     }
 
     /// <summary>As the generated enum has its names: "Notconfigured".</summary>
@@ -157,12 +149,9 @@ public sealed class SignInCallsTests
                 foreach (var status in new[] { 301, 302, 303, 307, 308 })
                 {
                     var answer = new LoopbackApiAnswer(status) { Headers = [("Location", target)] };
-                    var outcome = await SameAsync((answer, target, end), request => request.Path == path ? answer : end, run);
-                    // What a name and password are asked with stays with the server that was chosen, even if it says otherwise.
-                    if (name.StartsWith("sign_in", StringComparison.Ordinal)) Assert.Single(outcome.Requests);
+                    await SameAsync((answer, target, end), request => request.Path == path ? answer : end, run);
                 }
             }
-            if (name.StartsWith("sign_in", StringComparison.Ordinal)) Assert.Empty(other.Requests);
             Assert.All(other.Requests, request => Assert.Empty(request.Body));
             Assert.All(other.Requests, request => Assert.DoesNotContain(request.Headers, header => header.Key.StartsWith("X-", StringComparison.OrdinalIgnoreCase)));
         }
@@ -179,10 +168,7 @@ public sealed class SignInCallsTests
     {
         for (var seed = 0; seed < 300; seed++)
         {
-            var random = new Random(seed);
-            var json = new CatalogAnswerGenerator(random).SignIn();
-            // A refusal's words come from the problem's name, before its number.
-            var answer = new LoopbackApiAnswer(name == "sign_in.password" && random.Next(3) == 0 ? new[] { 400, 401, 403, 409, 500 }[random.Next(5)] : 200, json);
+            var answer = new LoopbackApiAnswer(200, new CatalogAnswerGenerator(new Random(seed)).SignIn());
             await SameAsync($"seed {seed}: {answer}", _ => answer, Calls[name].Run);
         }
     }

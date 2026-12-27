@@ -622,7 +622,7 @@ impl Graphics {
         self.figures(&icon.figures(), size, color, false, icon::STROKE)
     }
 
-    /// An icon drawn with a pen `stroke` grid units wide (the XAML LucideIcon's stroke argument).
+    /// An icon drawn with a pen `stroke` grid units wide.
     pub fn icon_stroked(&self, icon: Icon, size: f32, color: u32, stroke: f32) -> Result<Drawn> {
         self.figures(&icon.figures(), size, color, false, stroke)
     }

@@ -47,7 +47,7 @@ pub enum Item {
         text: String,
         ink: Ink,
     },
-    /// The host's text field; `name` is what Narrator says.
+    /// A text field, drawn by `win/fields.rs`; `name` is what Narrator says.
     Field {
         name: String,
         width: Width,
@@ -82,7 +82,7 @@ pub struct Pill {
 pub struct Placed {
     pub item: Item,
     pub gap: Gap,
-    /// Where a move up or down into this row lands, always (MainPage.Entry), else where it was left.
+    /// Where a move up or down into this row lands, always; None: where it was left.
     pub entry: Option<usize>,
 }
 
@@ -98,7 +98,7 @@ pub struct Card {
     pub text: String,
 }
 
-/// The code page's card (MainPage CodeCard): the QR in its white frame (or the wait mark, or a line saying to use the
+/// The code page's card (ui-pages.md B.2 item 9): the QR in its white frame (or the wait mark, or a line saying to use the
 /// address), the code and where to enter it under it; or, once the code is gone, an icon in their place; and the
 /// pairing line under all of it, with the small wait mark before it.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -157,8 +157,6 @@ pub enum Event {
     Chosen(usize, usize),
     /// Focus moved to an item's control; its name for Narrator.
     Focus(usize, usize, String),
-    /// Where a field is, in epx: x, y, width, height.
-    Field(usize, [f32; 4]),
     ChoiceFocus(usize, String),
     ChoiceChosen(usize),
 }

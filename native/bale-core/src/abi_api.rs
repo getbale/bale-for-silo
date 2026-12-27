@@ -37,6 +37,8 @@ mod titles;
 pub struct ApiSession {
     pub(crate) server: String,
     pub(crate) login: Mutex<Option<LoginSource>>,
+    /// Its calls need no login ([`Self::of_nobody`]).
+    pub(crate) is_of_nobody: bool,
     /// Tells sessions apart as long as the program runs.
     id: u64,
     pub memory: Memory,
@@ -49,8 +51,17 @@ impl ApiSession {
         Self {
             server,
             login: Mutex::default(),
+            is_of_nobody: false,
             id: OPENED.fetch_add(1, Ordering::Relaxed),
             memory: Memory::default(),
+        }
+    }
+
+    /// For a page before anyone is signed in. It has no server and no headers either: such a page's calls bring their own.
+    pub fn of_nobody() -> Self {
+        Self {
+            is_of_nobody: true,
+            ..Self::new(String::new())
         }
     }
 
@@ -187,8 +198,6 @@ fn run(
         )?),
         "ratings.sources" => plain(&rating_sources::shown(api)?),
         "session.refresh" => plain(&account_calls::session::refresh(api, &arguments(start)?)?),
-        "sign_in.providers" => plain(&account_calls::sign_in::providers(api)?),
-        "sign_in.password" => plain(&account_calls::sign_in::password(api, &arguments(start)?)?),
         "device.capability" => plain(&account_calls::device::capability(api)?),
         "device.start" => plain(&account_calls::device::start(api, &arguments(start)?)?),
         "device.poll" => plain(&account_calls::device::poll(api, &arguments(start)?)?),
@@ -216,7 +225,6 @@ fn run(
         "server.identity" => plain(&server_probe::identity(api)?),
         "server.name" => plain(&server_probe::name(api)?),
         "server.branding" => plain(&server_probe::branding(api)?),
-        "server.setup" => plain(&server_probe::setup(api, &arguments(start)?)?),
         "requests.status" => plain(&request_calls::status(
             api,
             &memory.requests,
@@ -508,8 +516,7 @@ mod tests {
         let server = TestServer::start(|_| Reply::ok(b"{}".to_vec()));
         for (name, arguments) in [
             ("landing.home", json!({ "widths": "secret" })),
-            ("sign_in.password", json!({ "username": "secret" })),
-            ("sign_in.password", json!({ "password": ["secret"] })),
+            ("device.start", json!({ "name": ["secret"] })),
             ("device.poll", json!({ "code": { "secret": 1 } })),
             ("session.refresh", json!({ "refresh_token": ["secret"] })),
             ("playback.start", json!({ "body": ["secret"] })),
