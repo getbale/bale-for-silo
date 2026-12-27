@@ -1,6 +1,6 @@
 //! One text field as XAML drew it over the Rust pages: the pill of the sign-in and profile pages (ui-pages.md B.2
-//! item 9, `SkylineAuthFieldStyle` and `PillChrome.Field`) or Search's field (TvSearchScreen.kt), with its
-//! icon, placeholder, text, selection, input-method marks and caret. What it holds comes from [`super::entry`].
+//! item 9) or Search's field (TvSearchScreen.kt), with its icon, placeholder, text, selection, input-method marks and
+//! caret. What it holds comes from [`super::entry`].
 
 use std::ops::Range;
 

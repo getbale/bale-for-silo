@@ -32,8 +32,7 @@
 //! `alert`.
 //! ABI 47 adds independent passive surfaces drawn from the host overlay model.
 //! ABI 46 adds `bale_ui_detail_action_rect` so the host can anchor a menu without the debug Trueline export.
-//! ABI 48 adds the host's text fields over any page (`bale_ui_field_events`, `_set`, `_text`, `_focus`,
-//! `_keyboard`; `field_abi.rs`): Rust draws and edits them, and `bale_ui_key` gives the focused field each key first.
+//! ABI 48 adds text fields that Rust draws and edits; `bale_ui_key` gives the focused field each key first.
 //! ABI 49 adds the toast (ui-components B.3 item 6; `toast_abi.rs`: `bale_ui_toast_open`, `_show`, `_clear`, `_close`)
 //! and `bale_ui_bar_toast_room`, where the toast goes in the Rust top bar.
 //! ABI 50 adds the Detail action `"coming-soon"` (ui-pages B.1, decisions #41): the white, labelled pill in Play's
@@ -82,19 +81,19 @@
 //! `bale_app_title(app, id, length)`: the title with this id that the page gave the player, as a page of bale-core, freed with
 //! `bale_core_page_free`; null when it gave none. `bale_app_menu_card` gives an episode's facts where one has focus.
 //!
-//! ABI 70: a page of bale-app has its own text fields: `bale_ui_field_set` takes no `look` or `page_keys` and is for the
-//! host's pages alone, and `bale_ui_key` tells such a page of keys that its field, or a button beside what is drawn, has
-//! focus for. Who's watching, a profile's form and its pictures are pages of ABI 63 too, and `bale_ui_profiles_*`,
-//! `bale_ui_pictures_*` and `bale_ui_signin_choice`, `_close` are gone.
+//! ABI 70: a page of bale-app has its own text fields, and `bale_ui_key` tells such a page of keys that its field, or a button
+//! beside what is drawn, has focus for. Who's watching, a profile's form and its pictures are pages of ABI 63 too, and
+//! `bale_ui_profiles_*` and `bale_ui_pictures_*` are gone.
 //!
 //! ABI 71: `bale_core_settings_known` and `bale_core_settings_forget` give the player in C# the settings the session
 //! remembers. Settings and Customize Home are `bale_app_*` pages: `bale_ui_home_sections_*`, `bale_ui_settings_choice`,
 //! `_choice_close`, `_accent` and `_accent_back` are gone. A menu that a page asks for says `closes_on_left` and
 //! `beside_rows`, and its rows `heading` and `destructive`.
 //!
-//! ABI 72: `bale_app_create` takes a null session for a page before anyone is signed in. Settings › Accounts and Change
-//! account are `bale_app_*` pages, and `bale_ui_settings_*` is gone. A question that a page asks can have a third button
-//! (`alternative`) and a text that `scrolls`.
+//! ABI 72: `bale_app_create` takes a null session for a page before anyone is signed in. Settings › Accounts, Change account
+//! and sign-in are `bale_app_*` pages, and `bale_ui_settings_*`, `bale_ui_signin_*` and `bale_ui_field_*` (the text fields
+//! of a page of the host's own) are gone. A question that a page asks can have a third button (`alternative`) and a text
+//! that `scrolls`. The calls `saved_servers.requires_http_approval` and `.approve_http` take the server.
 //!
 //! ABI 34: bale_ui_close(handle, transition) leaves the last grid, landing or Detail visual
 //! on the outgoing host until XAML unloads it when transition is nonzero. bale_ui_return_slot reads the focused landing slot or

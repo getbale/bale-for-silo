@@ -54,6 +54,8 @@ use super::{
     text, to_host_units,
 };
 
+#[cfg(feature = "debug-probes")]
+pub use self::fields::stats as field_stats;
 pub use self::run::{
     app_power, direction_pressed, host_focus, key_beside, leave, off_screen, resized,
 };

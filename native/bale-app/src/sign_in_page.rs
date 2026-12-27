@@ -352,7 +352,7 @@ impl Page for SignInPage {
                 }
                 Drawn::Focus(item, index, name) => self.moved(item, index, name),
                 // Its place is asked for whenever something changes.
-                Drawn::Field(..) | Drawn::ChoiceFocus(..) | Drawn::ChoiceChosen(_) => {}
+                Drawn::ChoiceFocus(..) | Drawn::ChoiceChosen(_) => {}
             },
             Event::TimeUp { ticket, .. } => self.look_at_code(ticket),
             Event::Told(told) => self.told(told),
