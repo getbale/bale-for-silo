@@ -72,7 +72,13 @@ pub fn change(handle: u64, change: Change, notify: impl Fn(Notice) + 'static) {
 
 /// Puts the fields where the drawn page has their places now. `fields` gives those of the page on screen.
 pub fn place<V: View>(fields: impl FnOnce(&mut dyn FnMut(&mut Fields))) {
-    let Some(places) = V::with("field places", |view| Ok(view.field_places())) else {
+    // The page moves the field that is typed in above the keyboard.
+    let (_, covered) = entry::keyboard();
+    let places = V::with("field places", |view| {
+        view.set_keyboard(covered.Height)?;
+        Ok(view.field_places())
+    });
+    let Some(places) = places else {
         return;
     };
     let Some(scale) = STATE.with_borrow(|state| Some(state.open.as_ref()?.scale)) else {

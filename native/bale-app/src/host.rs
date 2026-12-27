@@ -18,9 +18,10 @@ use serde::{Deserialize, Serialize};
 use crate::card_menu::CardAction;
 use crate::grid_page::source::Source;
 use crate::number::Grouping;
+use crate::text_fields::Text;
 use crate::{
-    calendar_page, grid_page, landing_page, person_page, request_title_page, requests_page,
-    title_page,
+    calendar_page, grid_page, landing_page, person_page, profile_editor_page, profile_picture_page,
+    profiles_page, request_title_page, requests_page, title_page,
 };
 
 /// Which page to make, and what it starts with.
@@ -35,6 +36,22 @@ pub enum Start {
     Requests(requests_page::Start),
     RequestTitle(request_title_page::Start),
     Title(title_page::Start),
+    Profiles(profiles_page::Start),
+    ProfileEditor(profile_editor_page::Start),
+    ProfilePicture(profile_picture_page::Start),
+}
+
+impl Start {
+    /// The page is to show the debug server's made-up profiles.
+    #[cfg(feature = "debug-probes")]
+    pub fn is_sample_household(&self) -> bool {
+        match self {
+            Self::Profiles(start) => start.is_sample,
+            Self::ProfileEditor(start) => start.is_sample,
+            Self::ProfilePicture(start) => start.is_sample,
+            _ => false,
+        }
+    }
 }
 
 /// How a page goes on screen.
@@ -58,6 +75,21 @@ pub struct Attach {
     pub tomorrow: Option<i64>,
     /// For a page that starts the player.
     pub playback: Option<Playback>,
+    /// For Who's watching.
+    pub last_viewer: Option<LastViewer>,
+}
+
+/// Who used Bale last, as far as this Xbox remembers it.
+#[derive(Clone, Debug, Default, Deserialize)]
+pub struct LastViewer {
+    /// The profile that is or was open.
+    pub profile: Option<String>,
+    /// The account's name.
+    pub account: Option<String>,
+    /// The server hasn't said that name yet since Bale started.
+    pub reads_account: bool,
+    /// The viewer was never asked whether Bale is to open a profile when it starts.
+    pub is_offer_open: bool,
 }
 
 /// What decides which file and which tracks the player starts, as far as the host knows it, and what the player left.
@@ -107,6 +139,9 @@ pub struct Look {
     /// The ink of accent text, as ARGB: of the viewer's accent, or the system's text in high contrast.
     #[serde(default)]
     pub accent_text: u32,
+    /// The viewer's accent for marks, as ARGB.
+    #[serde(default)]
+    pub accent: u32,
 }
 
 /// What happened at the host while the page is on screen.
@@ -154,8 +189,22 @@ pub enum Told {
     CardChosen {
         action: CardAction,
     },
-    /// Retry of [`Request::Warning`]. The page has focus again by then.
+    /// Retry of [`Request::Warning`], when the page has focus again, or of [`Request::Cover`].
     WarningRetry,
+    /// The answer to [`Request::ReadAccount`]; None: the server has no name for it.
+    Account {
+        username: Option<String>,
+    },
+    /// All digits of a PIN are in the pad ([`Request::AskPin`]). It takes no more until it is told what comes of them.
+    Pin {
+        digits: Text,
+    },
+    /// The viewer left the pad, which is closed.
+    PinLeft,
+    /// The viewer signs out: the page does nothing more.
+    SigningOut,
+    /// The page stays after all ([`Request::LeaveProfiles`]).
+    Stays,
     /// The answer to [`Request::Day`]; None: `time` can't be read.
     Day {
         time: String,
@@ -244,10 +293,10 @@ pub enum Request {
     UpdateMenu { rows: Vec<MenuRow> },
     /// Hide the menu and take focus back.
     CloseMenu,
-    /// Keep a choice of the viewer's for the next start of the app.
+    /// Keep a choice of the viewer's on this Xbox; None: go back to what counts without one.
     SaveSetting {
         setting: Setting,
-        value: &'static str,
+        value: Option<String>,
     },
     /// Remember what was read of the settings a card's art follows.
     KeepArtwork { artwork: ArtworkSettings },
@@ -326,6 +375,77 @@ pub enum Request {
     },
     /// Answer with [`Told::Day`]: the day of a moment, as the viewer's language and time zone have it.
     Day { time: String },
+    /// Something stands in the page's place, and has the keys, while the page has nothing to show.
+    Cover { cover: Cover, text: Option<String> },
+    /// Whether the bar over the page has a button that goes back.
+    BackButton { shown: bool },
+    /// Ask for a profile's PIN: [`Told::Pin`] or [`Told::PinLeft`].
+    AskPin {
+        title: &'static str,
+        profile: Viewer,
+    },
+    /// The PIN is being checked.
+    CheckingPin,
+    /// This came of the PIN; the pad takes another one.
+    RefusePin { text: String },
+    /// The pad has done its work.
+    ClosePin,
+    /// The account has this many profiles.
+    ProfileCount { count: usize },
+    /// Read the account from the server and keep its name: [`Told::Account`].
+    ReadAccount,
+    /// Ask whether something is to be done from now on, which can be changed later: [`Told::Confirmed`] or
+    /// [`Told::Dismissed`]. `accept` has focus, and `decline` comes before it.
+    Offer {
+        title: String,
+        text: &'static str,
+        accept: &'static str,
+        decline: &'static str,
+    },
+    /// Open Bale as this viewer. `proof`: of the profile's PIN.
+    OpenProfile {
+        #[serde(flatten)]
+        profile: Viewer,
+        proof: Option<Text>,
+    },
+    /// Fill in this profile, or a new one.
+    EditProfile { profile: Option<String> },
+    /// Open the pictures that the profile which is filled in can have.
+    ChoosePicture,
+    /// This profile was changed or made. The host has its name and picture if it is the open one.
+    ProfileSaved { profile: Viewer },
+    /// This profile is gone: nobody is to open it again.
+    ProfileDeleted { id: String },
+    /// Go back to the page that this one was opened from.
+    GoBack,
+    /// Ask whether to sign out, and do it ([`Told::SigningOut`]). Focus comes back when the viewer doesn't.
+    SignOut,
+    /// Open the choice of another account.
+    ChangeAccount,
+    /// Back from Who's watching: to the profile that was open before it, or out of Bale. [`Told::Stays`] when the viewer
+    /// stays.
+    LeaveProfiles,
+}
+
+/// A profile, as the host shows it and remembers it.
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+pub struct Viewer {
+    pub id: String,
+    pub name: String,
+    /// Its picture's address. It is not for the log.
+    pub picture: Option<String>,
+}
+
+/// Of a [`Request::Cover`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Cover {
+    /// Nothing: the page is there.
+    None,
+    /// What Bale shows while it starts.
+    Start,
+    /// The text, and a button that has focus, Retry ([`Told::WarningRetry`]).
+    Error,
 }
 
 /// What the player starts with. The host takes the title from the page
@@ -366,6 +486,8 @@ pub enum Button {
 #[serde(rename_all = "snake_case")]
 pub enum Setting {
     CalendarFilter,
+    /// `true` or `false`: Bale opens the last profile when it starts.
+    OpensLastProfile,
 }
 
 /// A menu as the host shows it.

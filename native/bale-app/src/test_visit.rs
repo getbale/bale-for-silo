@@ -4,6 +4,9 @@ pub mod calendar;
 pub mod detail;
 pub mod grid;
 pub mod landing;
+pub mod pictures;
+pub mod profiles;
+pub mod signin;
 
 use std::sync::{Arc, Mutex, MutexGuard};
 
@@ -401,7 +404,8 @@ impl<P: Page, S: Screen<Draw = P::Draw, Told = P::Drawn>, L: Library> Visit<P, S
 
     /// The viewer answers the open question: it had focus, and the page gets it back before it hears the answer.
     pub fn answer_question(&mut self, answer: Told) {
-        let is_open = matches!(self.asked.last(), Some(Request::Question { .. }));
+        let last = self.asked.last();
+        let is_open = matches!(last, Some(Request::Question { .. } | Request::Offer { .. }));
         assert!(is_open, "{:?}", self.asked);
         self.step(page::Event::HostFocus(false));
         self.step(page::Event::HostFocus(true));
