@@ -117,13 +117,3 @@ fn nothing_is_asked_without_a_profile() {
     let read = AutoSettings::read(api(&server, &Stop::default()), Some("en"));
     assert_eq!(read.unwrap(), AutoSettings::default());
 }
-
-#[test]
-fn a_console_that_decodes_nothing_adds_nothing_to_the_settings() {
-    let console: Value = json!({ "decode_codecs": [], "passthrough": null });
-    let audio: AudioCapabilities = serde_json::from_value(console).unwrap();
-    let auto = AutoSettings::unread(Some(" en ")).on(audio.clone());
-    assert_eq!(auto.audio_language.as_deref(), Some("en"));
-    assert_eq!(auto.subtitles, None);
-    assert_eq!(auto.audio, audio);
-}

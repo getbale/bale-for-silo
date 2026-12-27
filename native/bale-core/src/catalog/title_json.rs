@@ -16,8 +16,8 @@ use crate::card_overlay::CardOverlayPreferencesData;
 pub use actions::Action;
 use actions::actions;
 pub use sections::{
-    CollectionsSection, EXPLORE_COLLECTION_KEY, EpisodesSection, GapFace, Section, SectionCard,
-    SectionKind, Sections, cast_key,
+    CollectionsSection, EXPLORE_COLLECTION_KEY, EpisodesSection, GapFace, SeasonTab, Section,
+    SectionCard, SectionKind, Sections, TitleArt, cast_key,
 };
 
 /// What a drawing depends on besides the page.

@@ -249,7 +249,11 @@ impl TitlePage {
             "ids" => answer(name, input, |_: Empty| self.ids()),
             "play" => answer(name, input, |_: Empty| self.play_target()),
             "card" => self.card_json(&argument(name, input)?),
-            "pictures" => answer(name, input, |asked: PictureKeys| self.pictures(&asked.keys)),
+            "pictures" => answer(name, input, |asked: PictureKeys| {
+                let addresses = self.pictures(&asked.keys).into_iter();
+                let urls = addresses.map(|address| Some(address?.url()));
+                urls.collect::<Vec<_>>()
+            }),
             "more" => answer(name, input, |_: Empty| self.more()),
             "menu" => answer(name, input, |of: Selector| self.menu(of.kind)),
             "av1_file" => answer(name, input, |_: Empty| self.av1_file()),
@@ -262,7 +266,7 @@ impl TitlePage {
 
     /// The whole page, or the hero and the buttons alone; null before its title is here.
     fn draw(&mut self, what: Extent, options: &DrawOptions) -> Result<Vec<u8>, String> {
-        let json = self.drawing(what, options, |drawing| serde_json::to_vec(drawing));
+        let json = self.drawing(what, options, |drawing| serde_json::to_vec(&drawing));
         json.unwrap_or_else(|| Ok(b"null".to_vec()))
             .map_err(|_| "a title page's drawing is no JSON".to_owned())
     }

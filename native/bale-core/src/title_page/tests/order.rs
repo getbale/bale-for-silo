@@ -193,7 +193,7 @@ impl Visit {
                     card(row.kind, row.card_id(column))
                 }
             });
-            (Screen::of(drawing), to)
+            (Screen::of(&drawing), to)
         });
         let Some((mut screen, to)) = drawing else {
             return;

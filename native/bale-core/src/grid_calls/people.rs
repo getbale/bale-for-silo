@@ -79,15 +79,20 @@ pub fn search(api: Api, arguments: &SearchArguments) -> Result<Vec<FoundPerson>,
 }
 
 pub fn resolve(api: Api, arguments: &ResolveArguments) -> Result<ResolvedPerson, ApiError> {
-    let name = arguments.name.as_str();
+    let id = person_named(api, &arguments.name)?;
+    Ok(ResolvedPerson { id })
+}
+
+/// The id of the person with this name; None: nobody is found.
+pub fn person_named(api: Api, name: &str) -> Result<Option<String>, ApiError> {
     let mut found = unless_ended(people(api, name, None))?
         .flatten()
         .unwrap_or_default();
     let exact = found
         .iter()
         .position(|person| eq_ignore_case(person.name.as_deref(), name));
-    let id = (!found.is_empty()).then(|| found.swap_remove(exact.unwrap_or(0)).id);
-    Ok(ResolvedPerson { id: id.flatten() })
+    let first = (!found.is_empty()).then(|| found.swap_remove(exact.unwrap_or(0)));
+    Ok(first.and_then(|person| person.id))
 }
 
 /// None when there are more than fit: CatalogV2Api.kt refuses a partial answer of this endpoint, which has no pages.

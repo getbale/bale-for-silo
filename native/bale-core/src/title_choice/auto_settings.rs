@@ -59,14 +59,6 @@ impl AutoSettings {
         })
     }
 
-    /// When nothing can be read.
-    pub fn unread(audio_language: Option<&str>) -> Self {
-        Self {
-            audio_language: spoken(audio_language),
-            subtitles: None,
-        }
-    }
-
     /// `audio`: what this console plays.
     pub fn on(self, audio: AudioCapabilities) -> AutoTracks {
         AutoTracks {

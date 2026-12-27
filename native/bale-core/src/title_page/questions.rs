@@ -211,7 +211,7 @@ impl TitlePage {
     }
 
     /// The address each picture key stands for. One picture may have several, signed at different times.
-    pub fn pictures(&self, keys: &[String]) -> Vec<Option<&str>> {
+    pub fn pictures(&self, keys: &[String]) -> Vec<Option<&Address>> {
         let of_title = self.title().into_iter().flat_map(|title| {
             let art = [
                 &title.logo_url,
@@ -231,8 +231,8 @@ impl TitlePage {
         let posters = self.other_titles().map(|card| &card.image);
         let all = of_title.chain(stills).chain(posters);
         let addresses = all.filter_map(Option::as_ref);
-        let addresses: HashMap<&str, &str> = addresses
-            .map(|address: &Address| (address.key(), address.url()))
+        let addresses: HashMap<&str, &Address> = addresses
+            .map(|address: &Address| (address.key(), address))
             .collect();
         let address = |key: &String| addresses.get(key.as_str()).copied();
         keys.iter().map(address).collect()

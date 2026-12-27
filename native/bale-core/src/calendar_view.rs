@@ -98,6 +98,19 @@ pub fn day_number(date: Date) -> Option<i32> {
     Some(first + i32::from(date.day) - 1)
 }
 
+/// The date this many days later; the date itself beyond year 9999.
+pub fn date_after(date: Date, days: i64) -> Date {
+    let later = || add_days(day_number(date)?, i32::try_from(days).ok()?);
+    later().map_or(date, |day| {
+        let Civil { year, month, day } = civil(day);
+        Date {
+            year: i64::from(year),
+            month: month as u8,
+            day: day as u8,
+        }
+    })
+}
+
 fn add_days(day: i32, count: i32) -> Option<i32> {
     day.checked_add(count)
         .filter(|day| (0..=MAX_DAY).contains(day))
@@ -330,6 +343,25 @@ mod tests {
             Some(day(2018, 2, 28))
         );
         assert_eq!(page(LAST, LEVEL_DAYS, 1), Some(LAST));
+    }
+
+    #[test]
+    fn a_date_some_days_later_goes_over_months_and_years() {
+        let date = |year, month, day| Date { year, month, day };
+        let start = date(2026, 12, 26);
+        for (days, later) in [
+            (0, start),
+            (1, date(2026, 12, 27)),
+            (6, date(2027, 1, 1)),
+            (429, date(2028, 2, 28)),
+            (430, date(2028, 2, 29)),
+        ] {
+            assert_eq!(date_after(start, days), later, "{days}");
+        }
+        let last = date(9999, 12, 31);
+        for days in [1, i64::MAX] {
+            assert_eq!(date_after(last, days), last);
+        }
     }
 
     #[test]

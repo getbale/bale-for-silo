@@ -12,7 +12,7 @@ use crate::language::subtitle_language_key;
 use crate::models::AudioTrack;
 
 /// What this console plays (PlaybackModels.kt `ClientCodecCapabilities`).
-#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 pub struct AudioCapabilities {
     decode_codecs: Vec<String>,
     passthrough: Option<Passthrough>,

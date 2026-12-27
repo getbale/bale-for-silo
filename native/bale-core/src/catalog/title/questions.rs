@@ -25,7 +25,7 @@ impl Title {
                 self.version(id.as_deref()).map(PlayedFile::of)
             }),
             "tracks" => answer(name, input, |a: TracksArgs| self.track_rows(&a)),
-            "launch" => answer(name, input, |a: LaunchArgs| self.launch(a)),
+            "launch" => answer(name, input, |a: LaunchArgs| self.launch(a.viewer, a.file)),
             "start" => answer(name, input, |a: StartArgs| self.start(&a)),
             "files" => answer(name, input, |(): ()| self.listing()),
             // Test hook: whether a console's decode claims admit one of its files.
@@ -127,11 +127,12 @@ impl Title {
         track_options(args.kind, &choice)
     }
 
-    fn launch(&self, args: LaunchArgs) -> Launch {
+    /// How a start goes that no title page chose: a card's, the next episode's, or that of an extra, which names its file.
+    pub fn launch(&self, viewer: Viewer, file: Option<String>) -> Launch {
         let mut choice = TitleChoice::default();
-        choice.set_viewer(args.viewer);
+        choice.set_viewer(viewer);
         // One that isn't there leaves it to Auto.
-        choice.pick(self, &Pick::Version { file: args.file });
+        choice.pick(self, &Pick::Version { file });
         choice.of(self).launch()
     }
 
@@ -235,7 +236,6 @@ struct TracksArgs {
     display_match: Option<DisplayMatch>,
 }
 
-/// A start that no title page chose: a card's, the next episode's, or that of an extra, which names its file.
 #[derive(Deserialize)]
 struct LaunchArgs {
     viewer: Viewer,

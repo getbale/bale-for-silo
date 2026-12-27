@@ -45,7 +45,7 @@ impl TitlePage {
         &mut self,
         what: Extent,
         options: &DrawOptions,
-        read: impl FnOnce(&TitleJson) -> T,
+        read: impl FnOnce(TitleJson) -> T,
     ) -> Option<T> {
         self.seasons.look_on(options.today);
         let said = self.said()?;
@@ -59,7 +59,7 @@ impl TitlePage {
         let back = self.focus.place_back(&drawing, &outlook);
         drawing.focus = back.or_else(|| self.focus.place(&drawing, &outlook));
         let to = drawing.focus.map(|to| self.focus.spot_at(to, &drawing));
-        let read = read(&drawing);
+        let read = read(drawing);
         self.focus.drawn(&placed, back.is_some(), to);
         Some(read)
     }
