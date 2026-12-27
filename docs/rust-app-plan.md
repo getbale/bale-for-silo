@@ -1,8 +1,8 @@
 # Plan: the rest of Bale in Rust, without .NET and XAML
 
-Status: approved by the owner on 2026-12-26. Steps 0 to 5 and the player's first part (7a) are done; 6a and 7b are under way. When a step
-is done, its row gets the date and the readings. docs/rust-port.md holds what is ported already and the rules every port follows;
-they apply here too.
+Status: approved by the owner on 2026-12-26. Steps 0 to 5, the bar (6a) and the player's first two parts (7a, 7b) are done; 6b and 7c are
+under way. When a step is done, its row gets the date and the readings. docs/rust-port.md holds what is ported already and the rules every
+port follows; they apply here too.
 
 ## Where Bale stands
 
@@ -64,8 +64,9 @@ So roughly 45,000 lines have to be rewritten, and part of the debug tools.
 | 3 (done 2026-12-27) | Settings, Customize Home, profiles, accounts, sign-in; the last six XAML text fields | typing also tested with the on-screen keyboard. Still open: listening to Narrator, and the languages under Risks |
 | 4 (done 2026-12-27) | Dialogs, card menus, PIN pad, toasts | readings below no worse; each kind opened, used and left on the Xbox |
 | 5 (done 2026-12-27) | Accounts and settings storage, server search, start-up | an update over the old version keeps every sign-in and setting |
-| 6a | The shell's top bar with its menus, what they read, the offline pill, and the back bar of the pushed pages | the bar's pictures are the same as before in every state |
-| 6b | The way between pages, Back, sign-in and profile changes, one window host, suspend and resume | XAML holds one element and the player |
+| 6a (done 2026-12-27) | The shell's top bar with its menus, what they read, the offline pill, and the back bar of the pushed pages | the bar's pictures are the same as before in every state |
+| 6b | The way between pages, Back, one place in the window for everything Rust draws, and the last things XAML draws: the start screen, a page that couldn't open, errors with Retry | XAML holds one element and the player |
+| 6c | Changing account and profile, signing out; leaving Bale and coming back; asking for Home and the server's fixed facts earlier at the start | nobody has to sign in again; leaving and coming back as before; Home's first picture earlier |
 | 7 | The player, in three parts: the session with the server (start, progress, quality, next episode); opening and showing the film; controls, options, subtitles, statistics | the same films as in step 0, each kind of route, HDR as far as our TV shows it |
 | 8 | The debug server, with the same commands, so the scripts keep working | |
 | 9 | **The switch:** the Rust program replaces the C# one; .NET, XAML and their packages leave the build | the full round of Xbox checks, the Store's certification kit, an update from the version before |
@@ -168,6 +169,14 @@ network; the other seven missed no frame. Tested on the Xbox: text subtitles wit
 and over HLS, DVD and DVB pictures, closed captions; from the start, after jumps, while paused, past the end of a PGS window; changed in
 the running film, several times in a row, off and on; a new colour from Settings; lines rising above the controls; Back at eight moments
 of a film's start and in the middle of a change; Edge in front and back. After ten films with subtitles the memory was where it began.
+
+Part 6a (0.2.9032.418) reads the same: Home at 139 to 140 MiB in three fresh starts, 0.08 and 0.28 s for the page's first and last
+picture, half the keys under 1.09 ms and at most 6.45, the tour at 159, 606 and 191 MiB, no missed frame and no stall in the four films.
+Twenty pictures of the bar, its menus and a title page's Back, taken before and after, differ in at most 50 of 2 million pixels each, and
+those by a shade. Tested on the Xbox: every menu and its sections, choosing another library and a part of it, Back through all of them to
+"Leave Bale?", History, Settings and back to the avatar, quick moves along the tabs, the offline pill, a toast beside the avatar, the bar
+failing and coming back; the chosen library is kept over a restart; Edge in front with a menu open, and the menu stands there as before.
+The app has 3,700 lines of C# and XAML less.
 
 What to expect: less memory in the menus, no more pauses from .NET's memory collection, a quicker start, a smaller package, much quicker
 builds, and one language. The test app used 68 to 80 MiB where Bale's Home used 211 to 235 (2026-12-11), but it had no server, no
