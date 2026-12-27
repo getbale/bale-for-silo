@@ -83,34 +83,6 @@ public sealed class DebugShellCacheTests
     }
 
     [Fact]
-    public void ASeededHomeHoldsItsReturnReadBehindFocusAsTheCachedHomeDoes()
-    {
-        static LandingRows Rows() => HomeFeedStateTests.LandingRowsOf(("continue", 2), ("recent", 1));
-        // The cached page: its first read, shown, then hidden by the navigation to Detail.
-        var cached = new HomeFeedState();
-        Assert.True(cached.Apply(cached.BeginLoad()!, Rows()));
-        Assert.Null(cached.OnShown());
-        cached.OnHidden();
-        // A Home seeded with the same rows without a read, then shown and hidden as the dropped page was.
-        var seeded = new HomeFeedState();
-        seeded.SetRows(Rows());
-        Assert.Null(seeded.OnShown());
-        seeded.OnHidden();
-        foreach (var state in new[] { cached, seeded })
-        {
-            Assert.False(state.IsLoading);
-            Assert.Equal(2, state.RowCount);
-            // Loaded with return focus pending: no read yet, and the events socket's signal waits too.
-            Assert.Null(state.OnShown(deferUntilFocusRestored: true));
-            Assert.Null(state.RequestRefresh());
-            var read = state.OnFocusRestored();
-            Assert.NotNull(read);
-            Assert.True(read.Quiet);
-            Assert.Null(state.RequestRefresh());
-        }
-    }
-
-    [Fact]
     public void ReleaseBuildsHaveNoneOfTheFreshShellExperiment()
     {
         string[] hooks = ["DebugRestoreFreshShell", "DebugLeave", "DebugSeedHome", "_debugSkipCardFocus",

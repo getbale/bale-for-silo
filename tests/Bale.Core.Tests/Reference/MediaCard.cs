@@ -39,17 +39,4 @@ internal sealed record MediaCard(string ContentId, string Type, string Title, st
 
     /// <summary>What the badges can show.</summary>
     public IReadOnlyDictionary<string, CardOverlayValue> OverlayValues { get; init; } = ImmutableDictionary<string, CardOverlayValue>.Empty;
-
-    /// <summary>The card as the app has it, for its menu, the reader, the player and the hero's details.</summary>
-    public static implicit operator Browse.MediaCard(MediaCard card) => new(card.ContentId, card.Type, card.Title, card.EpisodeTitle,
-        card.Overview, card.PlayContentId, card.SeriesId)
-    {
-        Flags = card.Flags,
-        Collection = card.Collection,
-        PositionSeconds = card.PositionSeconds,
-        ProgressUpdatedAt = card.ProgressUpdatedAt,
-        CompactMetadata = card.CompactMetadata,
-        OverlayResolution = card.OverlayResolution,
-        OverlayAudioChannels = card.OverlayAudioChannels,
-    };
 }

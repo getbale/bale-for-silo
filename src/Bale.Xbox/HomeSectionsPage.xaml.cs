@@ -142,7 +142,7 @@ public sealed partial class HomeSectionsPage : Page, IBackHandler, IRestoresFocu
         try
         {
             LandingRowPreview[] rows;
-            using (var home = await client.Landing.HomeAsync(LayoutV2.LandingArtwork, null, cancellation)) rows = home.Previews();
+            using (var home = await client.Landing.HomeAsync(LayoutV2.LandingArtwork, cancellation)) rows = home.Previews();
             if (!Owns || cancellation.IsCancellationRequested) return;
             HomeRowsSnapshot.Remember(client, _profileId, rows);
             Preview(rows);

@@ -20,13 +20,14 @@ internal static class TitleTestSupport
 
     public static ItemDetail Title(CatalogItemDetail item) => ItemDetail.Read(Encoding.UTF8.GetBytes(Json(item)), Address);
 
-    /// <summary>The title's card on a landing, as the menu, the reader and the player get it.</summary>
-    public static MediaCard OnLanding(CatalogItem item)
+    /// <summary>The hero's metadata line of the title's card on a landing.</summary>
+    public static HeroMetadata MetadataOnLanding(CatalogItem item)
     {
         var answer = $$"""{"sections":[{"id":"r","title":"Row","section_type":"recently_added","items":[{{Json(item)}}]}]}""";
         using var rows = new LandingRows(BaleCorePage.OpenSections(Encoding.UTF8.GetBytes(answer),
-            new(Address, null, true, PageSectionsOptions.EpisodeImagesName(default), null)), incomplete: false, digest: null);
-        return rows.MediaCard(0, 0)!;
+            new(Address, null, true, PageSectionsOptions.EpisodeImagesName(default), null)));
+        var line = rows.Card(0, 0)!.Metadata!;
+        return new(line.ContentRating, line.Leading, line.Ratings, line.Trailing);
     }
 
     /// <summary>The files of a title that has these and nothing else.</summary>

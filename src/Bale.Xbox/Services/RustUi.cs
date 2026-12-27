@@ -54,12 +54,6 @@ internal sealed unsafe partial class RustUi : IDisposable
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_grid_set_people(ulong handle, byte* json, nuint jsonLength);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_grid_focus_person(ulong handle, int index);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_grid_set_action(ulong handle, byte* label, nuint labelLength);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_landing_open(nint compositor, nint container, float width, float height, float scale, byte* assets, nuint assetsLength, delegate* unmanaged<int, int, int, byte*, nuint, void> events, ulong* handle);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_landing_set_rows(ulong handle, byte* json, nuint jsonLength, int row, int column);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_landing_set_state(ulong handle, int state, byte* heading, nuint headingLength, byte* hint, nuint hintLength, byte* label, nuint labelLength);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_landing_set_hero(ulong handle, byte* json, nuint jsonLength);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_landing_picture(ulong handle, byte* key, nuint keyLength, byte* path, nuint pathLength, int cached);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_landing_focus_card(ulong handle, int row, int column);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_landing_focused_art(ulong handle, float* rect);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_detail_open(nint compositor, nint container, float width, float height, float scale, byte* assets, nuint assetsLength, delegate* unmanaged<int, int, int, byte*, nuint, void> events, ulong* handle);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_detail_set(ulong handle, byte* json, nuint jsonLength);
@@ -113,12 +107,6 @@ internal sealed unsafe partial class RustUi : IDisposable
     /// <summary>The next page's state (bale_ui_grid_set_more).</summary>
     internal enum GridMore { Idle = 0, Loading = 1, Failed = 2 }
 
-    /// <summary>A landing page's event (the DLL's landing event kinds), on the UI thread.</summary>
-    internal enum LandingEventKind { Activate = 1, WantPictures = 2, Focus = 3, Hero = 4, Button = 5 }
-
-    /// <summary>What a landing shows (bale_ui_landing_set_state).</summary>
-    internal enum LandingState { Content = 0, Loading = 1, Empty = 2, Error = 3 }
-
     /// <summary>The Detail page's event (the DLL's Detail event kinds), on the UI thread. Tab: Select on a season tab. Edge: a
     /// new press Left (-1) or Right (1) at that end of the episodes. A request's page has neither.</summary>
     internal enum DetailEventKind { Card = 1, WantPictures = 2, Focus = 3, Action = 4, Synopsis = 5, Button = 6, Tab = 7, Edge = 8 }
@@ -131,7 +119,7 @@ internal sealed unsafe partial class RustUi : IDisposable
     internal enum SettingsEventKind { Select = 1, CategoryFocus = 2, RowFocus = 3, Chosen = 4, ChoiceFocus = 5, ChoiceClosed = 6, AccentFocus = 7, AccentChosen = 8, AccentCustom = 9, AccentClosed = 10 }
     // Select (1) with second = -1: a category with no rows was chosen (Change account's "Add a server").
 
-    private enum PageKind { Home, Grid, Landing, Detail, Settings, Profiles, SignIn, Pictures, Player, HomeSections }
+    private enum PageKind { Home, Grid, Detail, Settings, Profiles, SignIn, Pictures, Player, HomeSections }
 
     /// <summary>Who's watching's events (ABI 16): a tile or button chosen, the pictures wanted, focus.</summary>
     internal enum ProfilesEventKind { Chosen = 1, WantPictures = 2, Focus = 3 }
@@ -151,7 +139,6 @@ internal sealed unsafe partial class RustUi : IDisposable
     private ulong _handle;
     private Action<GridEventKind, int, int, string>? _events;
     private Action<JsonElement>? _requests;
-    private Action<LandingEventKind, int, int, string>? _landingEvents;
     private Action<DetailEventKind, int, int, string, RustDetailSubject>? _detailEvents;
     private Action<SettingsEventKind, int, int, string>? _settingsEvents;
     private Action<ProfilesEventKind, int, int, string>? _profilesEvents;
@@ -240,18 +227,6 @@ internal sealed unsafe partial class RustUi : IDisposable
 
     /// <summary>The open page's own logic, when that is Rust.</summary>
     internal AppPage? App { get; private init; }
-
-    /// <summary>
-    /// Opens a landing page (in its skeleton); <paramref name="events"/> gets its events on the UI thread, never inside a
-    /// call to the DLL. Null (and logged) when it can't.
-    /// </summary>
-    internal static RustUi? OpenLanding(Windows.UI.Composition.Compositor compositor, Windows.UI.Composition.ContainerVisual container,
-        float width, float height, float scale, Action<LandingEventKind, int, int, string> events)
-    {
-        var page = OpenPage(PageKind.Landing, compositor, container, width, height, scale, null);
-        if (page is not null) page._landingEvents = events;
-        return page;
-    }
 
     /// <summary>
     /// Opens the Detail page (in its skeleton); <paramref name="events"/> gets its events on the UI thread, never inside
@@ -558,7 +533,7 @@ internal sealed unsafe partial class RustUi : IDisposable
             // bale-ui holds one page per thread and refuses a second: a page pushed over another (a Collection
             // from the Collections list) opens before the old page's Unloaded. The newest page wins; the old one
             // sees IsOpen false and opens again when it is shown again.
-            Current?.Close(PageFrame.IsTransitioning && kind is PageKind.Landing or PageKind.Grid or PageKind.Detail);
+            Current?.Close(PageFrame.IsTransitioning && kind is PageKind.Grid or PageKind.Detail);
             // References for this call only: Rust adds its own for what it keeps.
             nativeCompositor = WinRT.MarshalInspectable<object>.FromManaged(compositor);
             nativeContainer = WinRT.MarshalInspectable<object>.FromManaged(container);
@@ -580,12 +555,6 @@ internal sealed unsafe partial class RustUi : IDisposable
                 fixed (byte* json = attach)
                     hr = bale_app_open(appPage.Id, nativeCompositor, nativeContainer, width, height, scale, path, (nuint)assets.Length,
                         json, (nuint)attach!.Length, &OnAppRequest, &handle);
-            }
-            else if (kind == PageKind.Landing)
-            {
-                fixed (byte* path = assets)
-                    hr = bale_ui_landing_open(nativeCompositor, nativeContainer, width, height, scale, path, (nuint)assets.Length,
-                        &OnLandingEvent, &handle);
             }
             else if (kind == PageKind.Settings)
             {
@@ -850,43 +819,6 @@ internal sealed unsafe partial class RustUi : IDisposable
         fixed (byte* text = bytes) Check("action", bale_ui_grid_set_action(_handle, text, (nuint)bytes.Length));
     }
 
-    /// <summary>
-    /// The landing's rows as UTF-8 JSON, read before this returns: <see cref="Bale.Core.Browse.LandingRows.Landing"/>;
-    /// focus on (row, column) when there is such a card (-1: the first row, on its own column).
-    /// </summary>
-    internal void SetRows(ReadOnlySpan<byte> json, int row, int column)
-    {
-        fixed (byte* text = json) Check("rows", bale_ui_landing_set_rows(_handle, text, (nuint)json.Length, row, column));
-    }
-
-    internal void SetLandingState(LandingState state, string? heading = null, string? hint = null, string? button = null)
-    {
-        var first = Encoding.UTF8.GetBytes(heading ?? string.Empty);
-        var second = Encoding.UTF8.GetBytes(hint ?? string.Empty);
-        var third = Encoding.UTF8.GetBytes(button ?? string.Empty);
-        fixed (byte* a = first)
-        fixed (byte* b = second)
-        fixed (byte* c = third)
-            Check("landing state", bale_ui_landing_set_state(_handle, (int)state, a, (nuint)first.Length, b, (nuint)second.Length,
-                c, (nuint)third.Length));
-    }
-
-    /// <summary>What was learned of a card later (ratings, the credit): <see cref="Bale.Core.Browse.RustLandingItems.HeroJson"/>.</summary>
-    internal void SetHero(string json)
-    {
-        var bytes = Encoding.UTF8.GetBytes(json);
-        fixed (byte* text = bytes) Check("hero", bale_ui_landing_set_hero(_handle, text, (nuint)bytes.Length));
-    }
-
-    internal void LandingPicture(string key, string? path, bool cached = false)
-    {
-        var name = Encoding.UTF8.GetBytes(key);
-        var file = path is null ? null : Encoding.UTF8.GetBytes(path);
-        fixed (byte* k = name)
-        fixed (byte* p = file)
-            Check("landing picture", bale_ui_landing_picture(_handle, k, (nuint)name.Length, p, (nuint)(file?.Length ?? 0), cached ? 1 : 0));
-    }
-
     /// <summary>The focused card's art at rest, in view pixels from the page's top left; null when no card has focus.</summary>
     internal Windows.Foundation.Rect? FocusedArt()
     {
@@ -895,8 +827,6 @@ internal sealed unsafe partial class RustUi : IDisposable
         Check("focused art", hr);
         return hr == 0 ? new Windows.Foundation.Rect(rect[0], rect[1], rect[2], rect[3]) : null;
     }
-
-    internal void FocusCard(int row, int column) => Check("focus card", bale_ui_landing_focus_card(_handle, row, column));
 
     /// <summary>The hero and the actions alone (ABI 9), from the same JSON, read before this returns; the sections stay, and
     /// focus unless the JSON puts it on an action.</summary>
@@ -1023,20 +953,6 @@ internal sealed unsafe partial class RustUi : IDisposable
         }
     }
 
-    [UnmanagedCallersOnly]
-    private static void OnLandingEvent(int kind, int first, int second, byte* text, nuint length)
-    {
-        try
-        {
-            var value = length == 0 ? string.Empty : Encoding.UTF8.GetString(text, checked((int)length));
-            Current?._landingEvents?.Invoke((LandingEventKind)kind, first, second, value);
-        }
-        catch (Exception ex)
-        {
-            Log.Error("Rust landing event", ex);
-        }
-    }
-
     // The DLL posts events to this thread's queue; the open page is the only one that gets them.
     [UnmanagedCallersOnly]
     private static void OnGridEvent(int kind, int first, int second, byte* text, nuint length)
@@ -1129,7 +1045,6 @@ internal sealed unsafe partial class RustUi : IDisposable
         _events = null;
         _requests = null;
         _fieldEvents = null;
-        _landingEvents = null;
         _detailEvents = null;
         if (ReferenceEquals(Current, this)) Current = null;
     }

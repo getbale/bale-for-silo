@@ -13,7 +13,7 @@ namespace Bale.Core.Tests;
 
 /// <summary>
 /// A landing's data built in Rust (native/bale-core/src/catalog.rs) against the C# it replaced from the same JSON text: the
-/// generated client's reader, <see cref="LandingRowsReference"/> and <see cref="RustLandingItemsReference"/>.
+/// generated client's reader and <see cref="LandingRowsReference"/>.
 /// </summary>
 public sealed partial class RustPortCatalogDifferentialTests
 {
@@ -64,6 +64,7 @@ public sealed partial class RustPortCatalogDifferentialTests
             var sections = RandomCase(rng, answers);
             using var page = sections.Open();
             AssertSameRows(sections.Expected(), page);
+            AssertSamePreviews(sections.Expected(), page);
         }
     }
 
@@ -76,6 +77,7 @@ public sealed partial class RustPortCatalogDifferentialTests
             var json = answers.Discover();
             using var page = BaleCorePage.OpenDiscover(Encoding.UTF8.GetBytes(json), new(Server));
             AssertSameRows(ExpectedDiscover(json), page);
+            AssertSamePreviews(ExpectedDiscover(json), page);
         }
     }
 
@@ -100,6 +102,17 @@ public sealed partial class RustPortCatalogDifferentialTests
             Assert.Null(page.Card(row, expected[row].Cards.Count));
         }
         Assert.Null(page.Card(expected.Count, 0));
+    }
+
+    /// <summary>What the Home rows editor shows of the rows.</summary>
+    private static void AssertSamePreviews(IReadOnlyList<LandingRow> landing, BaleCorePage page)
+    {
+        var expected = landing.Select(row => row.Row).ToList();
+        var previews = page.Previews();
+        Assert.Equal(expected.Select(row => (row.Id, row.Title, row.TotalCount > 0 ? row.TotalCount : row.Cards.Count)),
+            previews.Select(preview => (preview.Id, preview.Title, preview.Count)));
+        Assert.Equal(expected.Select(row => row.Cards.Select(card => card.BackdropUrl ?? card.ImageUrl).OfType<Uri>().Take(3)),
+            previews.Select(preview => preview.Pictures));
     }
 
     internal static void AssertSameCard(LandingCard landing, PageCard? actual)

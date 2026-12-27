@@ -1,6 +1,5 @@
 // The C# originals of a landing page's rows, before the Rust port (docs/rust-port.md, "Page data"), for differential
-// tests only: BrowseFeed.ToRowsAsync, ToRow and LandscapeArtwork, WideCardArtwork.SpoilerArtwork, MediaCard.WithPlayed,
-// CollectionRows, LibraryRecommendedRows and HomeCardDismissal.Remove.
+// tests only: BrowseFeed.ToRowsAsync, ToRow and LandscapeArtwork, WideCardArtwork.SpoilerArtwork and CollectionRows.
 using Bale.Core.Api.Models;
 using Bale.Core.Browse;
 using Bale.Core.Settings;
@@ -9,23 +8,7 @@ using static Bale.Core.Tests.Reference.CalendarArtwork;
 namespace Bale.Core.Tests.Reference;
 
 /// <summary>A card in its row's shape: a poster card, or a wide one with its art.</summary>
-/// <param name="Spoiler">Both choices of a protected episode, so a watched toggle can update the card in place.</param>
-internal sealed record LandingCard(MediaCard Card, CardArt? Art = null, SpoilerArtwork? Spoiler = null)
-{
-    /// <summary>Both watched and unwatched clear resume progress (CatalogModels.withWatched).</summary>
-    public LandingCard WithPlayed(bool played)
-    {
-        var card = Card with { Flags = Card.Flags with { Played = played }, PositionSeconds = 0, Progress = null };
-        if (Spoiler is null) return this with { Card = card };
-        // After either toggle there is no resume progress, so only the played flag can reveal the still.
-        var art = Spoiler.Select(started: played);
-        return this with
-        {
-            Art = art,
-            Card = card with { ImageUrl = SpoilerArtwork.ImageUrl(art), BackdropUrl = Spoiler.SelectBackdrop(card.BackdropUrl, started: played) },
-        };
-    }
-}
+internal sealed record LandingCard(MediaCard Card, CardArt? Art = null);
 
 internal sealed record SpoilerArtwork(Uri Still, CardArt? Fallback, bool BackdropUsesStill)
 {
@@ -74,7 +57,8 @@ internal static class LandingRowsReference
     /// <summary>Continue Watching / Next Up: the server marks their cards with item_source.</summary>
     public static bool IsProgressRow(Section section, IReadOnlyCollection<CatalogItem> items) =>
         items.Any(item => !string.IsNullOrEmpty(item.ItemSource))
-        || CardMenu.IsProgressRow(section.SectionType ?? string.Empty);
+        || new[] { "continue", "in_progress", "next_up", "up_next" }
+            .Any(name => (section.SectionType ?? string.Empty).Contains(name, StringComparison.OrdinalIgnoreCase));
 
     private static LandingCard ToWideCard(BrowseFeed feed, CatalogItem item, bool showTitleArt, EpisodeImagePreference episodeImages)
     {
@@ -82,7 +66,7 @@ internal static class LandingRowsReference
         var backdrop = card.BackdropUrl;
         var art = LandscapeArtwork(feed, item, item.Type == "episode", showTitleArt, episodeImages, backdrop, out var spoiler);
         if (spoiler is not null) backdrop = spoiler.SelectBackdrop(backdrop, started: art?.Kind == ArtKind.Still);
-        return new(card with { ImageUrl = SpoilerArtwork.ImageUrl(art), BackdropUrl = backdrop }, art, spoiler);
+        return new(card with { ImageUrl = SpoilerArtwork.ImageUrl(art), BackdropUrl = backdrop }, art);
     }
 
     private static CardArt? LandscapeArtwork(BrowseFeed feed, CatalogItem item, bool isEpisode, bool showTitleArt,
@@ -147,55 +131,5 @@ internal static class LandingRowsReference
         return cards.Count == 0 ? null : LandingRow.Of(new MediaRow(section.Id ?? string.Empty, section.Title ?? string.Empty,
             CollectionRowsReference.SectionType, false, CardShape.Poster,
             cards.Select(card => CollectionRowsReference.ToCard(card, feed.Resolve)).ToList()));
-    }
-
-    /// <summary>TvLibraryDetailScreen.RecommendedTab and LibraryMediaScope.kt: no featured rows, scoped cards.</summary>
-    public static IReadOnlyList<LandingRow> Recommended(IReadOnlyList<LandingRow> rows, string? mediaScope) => rows
-        .Where(row => !row.Shell.Featured)
-        // A row of collections keeps its cards: they name no media type (LibraryMediaScope.kt).
-        .Select(row => row.Shell.IsCollectionRow ? row : new(row.Shell with
-        {
-            ExploreSource = row.Shell.ExploreSource is { } source ? source with { MediaScope = mediaScope } : null,
-        }, row.Cards.Where(card => Matches(card.Card.Type, mediaScope)).ToList()))
-        .Where(row => row.Cards.Count > 0)
-        .ToList();
-
-    private static bool Matches(string type, string? scope) => scope switch
-    {
-        "movie" => type.Trim().ToLowerInvariant() is "movie" or "movies" or "film",
-        "series" => type.Trim().ToLowerInvariant() is "series" or "show" or "shows" or "tv" or "episode",
-        _ => BrowseFeed.IsVisibleTvType(type, showAudiobooks: true),
-    };
-
-    /// <summary>HomeCardDismissal.Remove.</summary>
-    public static IReadOnlyList<LandingRow> Remove(IReadOnlyList<LandingRow> rows, MediaCard dismissed)
-    {
-        // HomeViewModel only publishes a dismissal while the observed target/anchor is still current.
-        if (HomeCardDismissal.For(dismissed) is null
-            || !rows.Where(row => CardMenu.IsProgressRow(row.Shell.SectionType)).SelectMany(row => row.Cards).Any(card => MatchesAnchor(card.Card)))
-        {
-            return rows;
-        }
-
-        var series = dismissed.Type.Trim().ToLowerInvariant() switch
-        {
-            "series" => dismissed.ContentId,
-            "episode" or "episodes" => dismissed.SeriesId,
-            _ => null,
-        };
-        return rows.Select(row =>
-        {
-            if (!CardMenu.IsProgressRow(row.Shell.SectionType)) return row;
-            var cards = row.Cards.Where(card => !Matches(card.Card)).ToList();
-            // Android d1c36e7be: only a row that held its whole list lowers its count, so it gains no Explore all
-            // before the re-read, and a row cut at 20 does not turn whole at 19.
-            return new LandingRow(row.Shell with { TotalCount = row.Row.ShowsWholeList ? cards.Count : row.Shell.TotalCount }, cards);
-        }).Where(row => row.Cards.Count > 0).ToList();
-
-        bool MatchesAnchor(MediaCard card) => card.ContentId == dismissed.ContentId && (dismissed.ProgressUpdatedAt is not null
-            ? card.ProgressUpdatedAt == dismissed.ProgressUpdatedAt : card.SeriesId == dismissed.SeriesId);
-
-        bool Matches(MediaCard card) => MatchesAnchor(card)
-            || (!string.IsNullOrWhiteSpace(series) && (card.ContentId == series || card.SeriesId == series));
     }
 }

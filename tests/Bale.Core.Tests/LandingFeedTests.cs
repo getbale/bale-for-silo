@@ -12,7 +12,7 @@ namespace Bale.Core.Tests;
 /// The landing pages' reads in Rust (native/bale-core/src/landing_calls.rs) against the C# loaders they replaced: one server
 /// answers both, and rows, cards and requests must be the same.
 /// </summary>
-public sealed partial class LandingFeedTests
+public sealed class LandingFeedTests
 {
     private const string Contract = """{"api_version":1,"manifest_revision":17,"supports_batched_effective":true}""";
     private const string Refresh = "/api/v2/auth/refresh";
@@ -20,7 +20,7 @@ public sealed partial class LandingFeedTests
 
     private delegate (int Status, string Json)? Answer(LoopbackApiRequest request);
 
-    private sealed record Loaded(IReadOnlyList<LandingRow> Rows, bool Incomplete = false);
+    private sealed record Loaded(IReadOnlyList<LandingRow> Rows);
 
     private static SiloClient SignedIn(LoopbackApiServer server)
     {
@@ -58,7 +58,6 @@ public sealed partial class LandingFeedTests
         var asked = server.Requests;
         var rows = await now(client);
         RustPortCatalogDifferentialTests.AssertSameRows(expected.Rows, rows.Page);
-        Assert.Equal(expected.Incomplete, rows.Incomplete);
         Assert.Equal(Asked(asked.Skip(before)), Asked(server.Requests.Skip(asked.Length)));
         return rows;
     }
@@ -279,34 +278,8 @@ public sealed partial class LandingFeedTests
         using var server = new LoopbackApiServer(request => request.Path.EndsWith(path, StringComparison.Ordinal) ? null : Home(Progress)(request));
         using var client = SignedIn(server);
         using var cancel = new CancellationTokenSource(TimeSpan.FromMilliseconds(200));
-        var error = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => client.Landing.HomeAsync(Widths, null, cancel.Token));
+        var error = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => client.Landing.HomeAsync(Widths, cancel.Token));
         Assert.Equal(cancel.Token, error.CancellationToken);
-    }
-
-    [Fact]
-    public async Task AnUnchangedAnswerGivesTheRowsOnScreen()
-    {
-        var title = "Recent";
-        using var server = new LoopbackApiServer(request => Home(Progress.Replace("Recent", title))(request));
-        using var client = SignedIn(server);
-        using var shown = await client.Landing.HomeAsync(Widths);
-        Assert.Same(shown, await client.Landing.HomeAsync(Widths, shown));
-        using var smaller = await client.Landing.HomeAsync(Widths with { Poster = 100 }, shown);
-        Assert.NotSame(shown, smaller);
-
-        title = "recent";
-        using var changed = await client.Landing.HomeAsync(Widths, shown);
-        Assert.NotSame(shown, changed);
-        Assert.Equal(("Recent", "recent"), (shown.Rows[2].Title, changed.Rows[2].Title));
-
-        // Edited rows are not what the server said, even when the edit changed nothing.
-        using var edited = changed.WithoutDismissed(changed, 2, 0);
-        Assert.Equal(changed.Rows, edited.Rows);
-        using var replaced = await client.Landing.HomeAsync(Widths, edited);
-        Assert.NotSame(edited, replaced);
-        using var flagged = replaced.WithFlags(new("x", InWatchlist: true, Favorite: false, Played: false, ClearProgress: false));
-        using var restored = flagged.WithCardsFrom(replaced, "x");
-        Assert.Equal((true, false), (flagged.Card(2, 0)!.InWatchlist, restored.Card(2, 0)!.InWatchlist));
     }
 
     [Fact]
@@ -347,10 +320,5 @@ public sealed partial class LandingFeedTests
                 items = Enumerable.Range(1, 25).Select(id => new { content_id = id.ToString(), type = "movie" }) } },
         }));
         Assert.Equal((25, false), (Assert.Single(rows.Rows).Cards, rows.Rows[0].ExploreAll));
-
-        using var server = new LoopbackApiServer(_ => (200, """{"items":[{"key":"k","items":[{"content_id":"1"}]}]}"""));
-        using var client = SignedIn(server);
-        using var shown = await ForYouNowAsync(client);
-        Assert.Same(shown, await client.Landing.ForYouAsync(Widths, shown));
     }
 }

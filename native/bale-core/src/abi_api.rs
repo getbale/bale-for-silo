@@ -16,7 +16,6 @@ use crate::artwork_settings;
 use crate::calendar_calls;
 use crate::catalog::Page;
 use crate::catalog::title::Title;
-use crate::events_ticket;
 use crate::grid_calls::{self, GridAnswer};
 use crate::landing_calls::{self, LandingAnswer};
 use crate::login_source::LoginSource;
@@ -153,13 +152,7 @@ fn run(
             &memory.item_limit,
             &arguments(start)?,
         )?),
-        "landing.library" => landing(landing_calls::library(
-            api,
-            &memory.item_limit,
-            &arguments(start)?,
-        )?),
         "landing.for_you" => landing(landing_calls::for_you(api, &arguments(start)?)?),
-        "landing.dismiss" => plain(&landing_calls::dismiss(api, &arguments(start)?)?),
         "grid.page" => grid(grid_calls::page(api, &arguments(start)?)?),
         "library.collections" => grid(grid_calls::collections(api, &arguments(start)?)?),
         "people.resolve" => plain(&grid_calls::resolve(api, &arguments(start)?)?),
@@ -207,7 +200,6 @@ fn run(
             &arguments(start)?,
         )?),
         "ratings.sources" => plain(&rating_sources::shown(api)?),
-        "events.ticket" => plain(&events_ticket::mint(api)?),
         "session.refresh" => plain(&account_calls::session::refresh(api, &arguments(start)?)?),
         "sign_in.providers" => plain(&account_calls::sign_in::providers(api)?),
         "sign_in.password" => plain(&account_calls::sign_in::password(api, &arguments(start)?)?),

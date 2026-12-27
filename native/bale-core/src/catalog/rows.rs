@@ -90,7 +90,7 @@ impl Row {
             && !self.shows_whole_list()
     }
 
-    /// A card's identity in this row (in C#: `BrowseFocus.CardKey`; TvMediaRow.kt): a progress row keys an episode by its
+    /// A card's identity in this row (TvMediaRow.kt): a progress row keys an episode by its
     /// series, so that focus stays on the show when the row moves on to its next episode.
     pub fn card_key<'a>(&self, card: &'a Card) -> Cow<'a, str> {
         match card.show_id() {

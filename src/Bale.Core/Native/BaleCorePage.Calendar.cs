@@ -26,7 +26,7 @@ internal sealed unsafe partial class BaleCorePage
 
     /// <summary>A new month with the answer of calendar.art on this card. One that isn't there changes nothing.</summary>
     public BaleCorePage WithCalendarArt(int day, string id, JsonElement art) =>
-        Edit("art", null, JsonSerializer.SerializeToUtf8Bytes(new CalendarArtEdit(day, id, art), BaleCoreJson.Default.CalendarArtEdit));
+        Edit("art", JsonSerializer.SerializeToUtf8Bytes(new CalendarArtEdit(day, id, art), BaleCoreJson.Default.CalendarArtEdit));
 }
 
 /// <summary>How the viewer's language and region write a time (calendar_calls/clock.rs).</summary>

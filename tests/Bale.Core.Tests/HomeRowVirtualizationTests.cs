@@ -97,6 +97,10 @@ public sealed class HomeRowVirtualizationTests
         var gotFocus = Section(rail, "private void OnGotFocus(", "private void OnLostFocus(");
         Assert.Contains("if (Pin) PinToStart(element);", gotFocus);
         Assert.Contains("else if (Center) CenterOn(element);", gotFocus);
+        Assert.Contains("view.ScrollIntoView(item, ScrollIntoViewAlignment.Leading);", rail);
+        // A recycled container keeps its old Content: the live container comes from the list, never a panel scan.
+        Assert.Contains("_list.ContainerFromItem(item) is DependencyObject container && Containers().Contains(container)", rail);
+        Assert.DoesNotContain("Containers().FirstOrDefault(container => ReferenceEquals(ItemOf(container), item))", rail);
     }
 
     private static string Source(string path) =>

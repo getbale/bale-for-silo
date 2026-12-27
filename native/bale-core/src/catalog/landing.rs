@@ -9,15 +9,14 @@ use super::address::Address;
 use super::card::Card;
 use super::edits;
 use super::grid_json::{GridOptions, grid_json};
-use super::landing_json::{LandingOptions, landing_json};
 use super::rows::Row;
 use crate::rail::focus::{self, ReturnTarget, resolve_return};
 
-/// Explore all's identity in its row (`BrowseFocus.ExploreAllKey`).
+/// Explore all's identity in its row.
 pub const EXPLORE_ALL_KEY: &str = "\0explore-all";
 
 /// A card by its place; Explore all is the column after the last card.
-#[derive(Clone, Copy, Debug, PartialEq, Deserialize, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
 pub struct Position {
     pub row: i32,
     pub column: i32,
@@ -153,9 +152,6 @@ impl Landing {
             "card" => answer(name, input, |at: Position| {
                 at.card_in(&self.rows).map(Card::facts)
             }),
-            "landing" => answer(name, input, |options: LandingOptions| {
-                landing_json(&self.rows, &options)
-            }),
             "grid" => answer(name, input, |options: GridOptions| {
                 grid_json(&self.rows, self.layout == Layout::Shelves, &options)
             }),
@@ -166,46 +162,13 @@ impl Landing {
                 let names = self.cards().skip(from).map(|card| card.title.as_str());
                 names.collect::<Vec<_>>()
             }),
-            "av1_title" => answer(name, input, |(): ()| self.av1_title()),
-            "around" => answer(name, input, |at: Position| self.around(at)),
             "previews" => answer(name, input, |(): ()| {
                 self.rows.iter().map(Preview::of).collect::<Vec<_>>()
             }),
             "pictures" => answer(name, input, |asked: PictureKeys| self.pictures(&asked.keys)),
-            "focus" => answer(name, input, |target: Option<Target>| self.focus(&target?)),
             "target" => answer(name, input, |at: Position| self.target(at)),
             _ => return None,
         })
-    }
-
-    /// The page after the edit `name`; `None` when there is no such edit. `other` is a page the edit takes cards from, or the one
-    /// the dismissed card was pressed in when it isn't this one.
-    pub fn edit(
-        &self,
-        other: Option<&Self>,
-        name: &str,
-        input: &[u8],
-    ) -> Option<Result<Self, String>> {
-        use super::argument;
-        let rows = &self.rows;
-        let edited = match name {
-            "flags" => argument(name, input).map(|edit| edits::flags(rows, &edit)),
-            "restore" => match other {
-                Some(other) => {
-                    argument(name, input).map(|edit| edits::restore(rows, &other.rows, &edit))
-                }
-                None => Err(format!("{name} needs a page to take cards from")),
-            },
-            "dismiss" => argument(name, input).map(|at| {
-                let pressed = other.map_or(rows, |other| &other.rows);
-                edits::dismiss(rows, pressed, at)
-            }),
-            _ => return None,
-        };
-        Some(edited.map(|rows| Self {
-            rows,
-            layout: self.layout,
-        }))
     }
 
     /// The first AV1 title, from the top row on.

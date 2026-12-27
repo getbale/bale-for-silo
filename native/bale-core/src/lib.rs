@@ -14,8 +14,6 @@ pub mod abi_api;
 pub mod abi_buffering;
 pub mod abi_calendar_locale;
 pub mod abi_card_overlay;
-pub mod abi_events_socket;
-pub mod abi_home_events;
 pub mod abi_layout;
 pub mod abi_log_redaction;
 pub mod abi_meters;

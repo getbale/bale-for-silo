@@ -226,3 +226,27 @@ pub fn source_tokens(kind: Option<&str>, genres: &[String]) -> Vec<String> {
     let label = Some(label).filter(|label| !is_blank(Some(label)));
     label.into_iter().chain(genres.cloned()).collect()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_line_that_does_not_fit_drops_its_genres_down_to_the_first() {
+        let texts = |list: &[&str]| list.iter().map(|text| (*text).to_owned()).collect();
+        let metadata = Metadata {
+            content_rating: Some("PG".into()),
+            leading: texts(&["2024", "2h"]),
+            ratings: Vec::new(),
+            trailing: texts(&["Movie", "Drama", "Comedy", "Crime"]),
+        };
+        assert_eq!(
+            metadata.texts(),
+            [
+                "2024 · 2h · PG · Drama · Comedy · Crime",
+                "2024 · 2h · PG · Drama · Comedy",
+                "2024 · 2h · PG · Drama"
+            ]
+        );
+    }
+}

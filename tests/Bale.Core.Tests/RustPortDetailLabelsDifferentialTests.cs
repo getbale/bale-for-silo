@@ -358,15 +358,6 @@ public class RustPortDetailLabelsDifferentialTests
     }
 
     [Fact]
-    public void LandingLinesMatch()
-    {
-        foreach (var resolution in Resolutions)
-            foreach (var channels in Layouts)
-                foreach (var credit in new[] { null, " ", "Directed by É" })
-                    Assert.Equal(Original.DetailsLine.Landing(credit, resolution, channels), DetailsLine.Landing(credit, resolution, channels));
-    }
-
-    [Fact]
     public void WholeStringsUpperCaseAsDotnetDoes()
     {
         // Every character in one line each way, so one failing code point is named.

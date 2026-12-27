@@ -182,9 +182,4 @@ fn a_title_is_no_landing() {
     let landing = Page::of_rows(Vec::new());
     assert!(title.call("rows", b"null").is_err());
     assert!(landing.call("files", b"null").is_err());
-
-    let restore = |page: &Page, other| page.edit(Some(other), "restore", br#"{"content_id":"x"}"#);
-    assert!(restore(&landing, &landing).is_ok());
-    assert!(restore(&landing, &title).is_err());
-    assert!(restore(&title, &landing).is_err());
 }

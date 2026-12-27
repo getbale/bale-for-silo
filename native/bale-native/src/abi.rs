@@ -48,10 +48,7 @@ use ui::win::home_sections::{
     self, Content as SectionsContent, Event as SectionsEvent, HomeSectionsView,
     Mode as SectionsMode, Places as SectionsPlaces, Row as SectionRow,
 };
-use ui::win::landing::{
-    self, Card as LandingCard, Event as LandingEvent, Hero, LandingView, Rating, Row as LandingRow,
-    Shape as LandingShape, State as LandingState,
-};
+use ui::win::landing::{self, Hero, LandingView, Rating};
 use ui::win::overlay::{Fill as OverlayFill, Piece as OverlayPiece};
 use ui::win::player::{
     self, Button as PlayerButton, Content as PlayerContent, Event as PlayerEvent, PlayerView,
@@ -80,7 +77,7 @@ use windows_core::{IInspectable, Interface, Result};
 use windows_numerics::Vector3;
 
 use crate::Reply;
-use crate::art_json::{parse_gap_art, parse_landing_art, parse_title_art};
+use crate::art_json::{parse_gap_art, parse_title_art};
 use crate::detail_json::{self, card_mark, event_text, gap_name, gap_words};
 use crate::look::parse_look;
 #[cfg(feature = "debug-probes")]
@@ -1157,232 +1154,6 @@ pub extern "C" fn bale_ui_grid_focus_item(handle: u64, index: i32) -> i32 {
     on_grid(handle, "focus item", |view| view.focus_item(index))
 }
 
-/// Opens a landing page (Home, a library's Recommended, For You) in `container`, which the host has put in its page
-/// under its top bar. `events(kind, first, second, text, text_length)` is called on the UI thread, never inside a call
-/// to the DLL; see the crate's documentation. The page starts with its skeleton.
-///
-/// # Safety
-/// As `bale_ui_open`; `events` stays callable until the page is closed.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_ui_landing_open(
-    compositor: *mut c_void,
-    container: *mut c_void,
-    width: f32,
-    height: f32,
-    scale: f32,
-    assets: *const u8,
-    assets_length: usize,
-    events: Option<Events>,
-    handle: *mut u64,
-) -> i32 {
-    let Some(events) = events else {
-        return E_POINTER;
-    };
-    // SAFETY: the caller's promises, passed on.
-    unsafe {
-        open_page(
-            (compositor, container),
-            (width, height, scale),
-            (assets, assets_length),
-            handle,
-            |host| {
-                let handle = host.handle;
-                let sink =
-                    Arc::new(move |event: LandingEvent| deliver_landing(handle, events, event));
-                let view = LandingView::new(
-                    &host.compositor,
-                    &host.root,
-                    host.size,
-                    &host.assets.join("Fonts"),
-                    UiThread::current()?,
-                    sink,
-                )?;
-                landing::install(view);
-                Ok(Kind::Landing)
-            },
-        )
-    }
-}
-
-/// Gives a landing's `event` to the host, if `handle`'s page is still the open one.
-fn deliver_landing(handle: u64, events: Events, event: LandingEvent) {
-    let open = STATE.with_borrow(|state| state.open.as_ref().is_some_and(|o| o.handle == handle));
-    if !open {
-        return;
-    }
-    let index = |index: usize| i32::try_from(index).unwrap_or(i32::MAX);
-    let (kind, first, second, text) = match event {
-        LandingEvent::Activate { row, column, id } => (1, index(row), index(column), id),
-        LandingEvent::WantPictures(keys) => (2, -1, -1, json!(keys).to_string()),
-        LandingEvent::Focus { row, column, name } => {
-            (3, row.map_or(-1, index), index(column), name)
-        }
-        LandingEvent::Hero { row, column, id } => (4, index(row), index(column), id),
-        LandingEvent::Button => (5, -1, -1, String::new()),
-        // Only for the pages whose logic is Rust.
-        LandingEvent::Press(_) => return,
-    };
-    events(kind, first, second, text.as_ptr(), text.len());
-}
-
-/// Runs `work` on `handle`'s landing page.
-fn on_landing(handle: u64, what: &str, work: impl FnOnce(&mut LandingView) -> Result<()>) -> i32 {
-    page(handle, what, |open| {
-        if open.kind != Kind::Landing {
-            return E_HANDLE;
-        }
-        if landing::with(what, work).is_some() {
-            OK
-        } else {
-            E_UNEXPECTED
-        }
-    })
-}
-
-/// Sets the landing's rows from UTF-8 JSON (the crate's documentation has its shape), focus on card (`row`,
-/// `column`) when there is one (a return to the page), else on the first; the hero shows it at once.
-///
-/// # Safety
-/// `json` points to `json_length` bytes.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_ui_landing_set_rows(
-    handle: u64,
-    json: *const u8,
-    json_length: usize,
-    row: i32,
-    column: i32,
-) -> i32 {
-    // SAFETY: the caller's promise.
-    let Some(json) = (unsafe { text(json, json_length) }) else {
-        return E_POINTER;
-    };
-    let Some((rows, style)) = parse_landing_rows(json) else {
-        return E_INVALIDARG;
-    };
-    let focus = usize::try_from(row).ok().zip(usize::try_from(column).ok());
-    on_landing(handle, "rows", |view| view.set_rows(rows, style, focus))
-}
-
-/// What the landing shows: 0 its rows, 1 its skeleton, 2 the empty state (`heading`, `hint` and the button `label`,
-/// which may be empty: no button), 3 the error state (`heading`, and `label` on its button). Texts are UTF-8; null with
-/// length 0 when not needed.
-///
-/// # Safety
-/// The texts point to their lengths' bytes, or are null.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_ui_landing_set_state(
-    handle: u64,
-    state: i32,
-    heading: *const u8,
-    heading_length: usize,
-    hint: *const u8,
-    hint_length: usize,
-    label: *const u8,
-    label_length: usize,
-) -> i32 {
-    // SAFETY: the caller's promise.
-    let (heading, hint, label) = unsafe {
-        (
-            text(heading, heading_length).unwrap_or_default().to_owned(),
-            text(hint, hint_length).unwrap_or_default().to_owned(),
-            text(label, label_length).unwrap_or_default().to_owned(),
-        )
-    };
-    let state = match state {
-        0 => LandingState::Content,
-        1 => LandingState::Loading,
-        2 => LandingState::Empty {
-            heading,
-            hint,
-            button: (!label.is_empty()).then_some(label),
-        },
-        3 => LandingState::Error {
-            message: heading,
-            button: label,
-        },
-        _ => return E_INVALIDARG,
-    };
-    on_landing(handle, "state", |view| view.set_state(state))
-}
-
-/// What the host learned of a card after it set the rows (UTF-8 JSON): `{"id", "metadata": [text, ...] | null,
-/// "ratings": [...], "details": text | null, "credit"}`, as a card's hero has them; null keeps what the card had.
-///
-/// # Safety
-/// `json` points to `json_length` bytes.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_ui_landing_set_hero(
-    handle: u64,
-    json: *const u8,
-    json_length: usize,
-) -> i32 {
-    // SAFETY: the caller's promise.
-    let Some(json) = (unsafe { text(json, json_length) }) else {
-        return E_POINTER;
-    };
-    let Ok(value) = serde_json::from_str::<Value>(json) else {
-        return E_INVALIDARG;
-    };
-    let (Some(id), Some(ratings)) = (
-        value.get("id").and_then(Value::as_str),
-        parse_ratings(value.get("ratings")),
-    ) else {
-        return E_INVALIDARG;
-    };
-    let metadata = parse_texts(value.get("metadata"));
-    let details = value.get("details").and_then(Value::as_str).map(|details| {
-        let credit = value
-            .get("credit")
-            .and_then(Value::as_str)
-            .unwrap_or_default();
-        (details.to_owned(), credit.to_owned())
-    });
-    on_landing(handle, "hero", |view| {
-        view.set_hero(
-            id,
-            metadata,
-            ratings,
-            details,
-            value
-                .get("logo")
-                .map(|logo| logo.as_str().map(str::to_owned)),
-        )
-    })
-}
-
-/// The picture of `key` is the file at `path`; a null `path` says it could not be had.
-///
-/// # Safety
-/// `key` and `path` point to their lengths' bytes; `path` may be null.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_ui_landing_picture(
-    handle: u64,
-    key: *const u8,
-    key_length: usize,
-    path: *const u8,
-    path_length: usize,
-    cached: i32,
-) -> i32 {
-    // SAFETY: the caller's promise.
-    let (key, path) = unsafe { (text(key, key_length), text(path, path_length)) };
-    let Some(key) = key else {
-        return E_POINTER;
-    };
-    let path = path.map(std::path::PathBuf::from);
-    on_landing(handle, "picture", |view| {
-        view.picture(key, path, cached != 0)
-    })
-}
-
-/// Puts focus on card (`row`, `column`) without a slide, as a return to the page does.
-#[unsafe(no_mangle)]
-pub extern "C" fn bale_ui_landing_focus_card(handle: u64, row: i32, column: i32) -> i32 {
-    let (Ok(row), Ok(column)) = (usize::try_from(row), usize::try_from(column)) else {
-        return E_INVALIDARG;
-    };
-    on_landing(handle, "focus card", |view| view.focus_card(row, column))
-}
-
 /// The focused card's art at rest in epx from the page's top left, written to `rect` as left, top, width, height
 /// (the host anchors its card menu there); S_FALSE and nothing written when no card has focus.
 ///
@@ -1744,59 +1515,6 @@ fn parse_detail(json: &str) -> Option<(DetailPage, Option<FocusPlace>)> {
         badges,
     };
     Some((page, detail_json::focus(&value)))
-}
-
-fn parse_landing_rows(json: &str) -> Option<(Vec<LandingRow>, Option<BadgeStyle>)> {
-    let value: Value = serde_json::from_str(json).ok()?;
-    let style = match value.get("badge_style") {
-        None | Some(Value::Null) => None,
-        Some(style) => Some(parse_style(style)?),
-    };
-    let rows = value
-        .get("rows")?
-        .as_array()?
-        .iter()
-        .map(|row| {
-            let cards = row
-                .get("cards")?
-                .as_array()?
-                .iter()
-                .map(parse_landing_card)
-                .collect::<Option<Vec<_>>>()?;
-            Some(LandingRow {
-                column: row.get("column").and_then(Value::as_u64).unwrap_or(0) as usize,
-                slot: row.get("slot").and_then(Value::as_u64).unwrap_or(0) as usize,
-                title: row.get("title")?.as_str()?.to_owned(),
-                shape: match row.get("shape").and_then(Value::as_str) {
-                    Some("wide") => LandingShape::Wide,
-                    Some("poster") | None => LandingShape::Poster,
-                    Some(_) => return None,
-                },
-                cards,
-                badges: match row.get("badge_style") {
-                    None | Some(Value::Null) => None,
-                    Some(style) => Some(parse_style(style)?),
-                },
-            })
-        })
-        .collect::<Option<Vec<_>>>()?;
-    Some((rows, style))
-}
-
-fn parse_landing_card(card: &Value) -> Option<LandingCard> {
-    let item = parse_item(card)?;
-    let hero = card.get("hero").unwrap_or(&Value::Null);
-    Some(LandingCard {
-        id: item.id,
-        name: item.name,
-        face: item.face,
-        art: parse_landing_art(item.picture, card.get("art")),
-        explore: card
-            .get("explore")
-            .and_then(Value::as_bool)
-            .unwrap_or(false),
-        hero: parse_hero(hero)?,
-    })
 }
 
 /// A hero: `{"title", "subtitle", "logo", "backdrop", "metadata", "ratings", "synopsis", "details", "credit", "alert"}`
@@ -4416,30 +4134,6 @@ fn calendar_at_name(at: CalendarAt) -> &'static str {
         CalendarAt::Filter => "filter",
         CalendarAt::Strip => "strip",
         CalendarAt::Grid => "grid",
-    }
-}
-
-#[cfg(test)]
-mod requests_landing_tests {
-    use super::*;
-
-    #[test]
-    fn reads_requests_as_plain_poster_rails_with_a_shared_hero() {
-        let (rows, style) = parse_landing_rows(
-            r#"{"rows":[{"title":"Your requests","shape":"poster","cards":[
-            {"id":"a","title":"A","name":"A","picture":"p","watched":true,
-             "hero":{"title":"A","backdrop":"b","details":"Requested · Pending · 1080p"}}]}]}"#,
-        )
-        .expect("requests landing");
-        assert!(style.is_none());
-        assert_eq!(rows[0].title, "Your requests");
-        assert_eq!(rows[0].shape, LandingShape::Poster);
-        let card = &rows[0].cards[0];
-        assert!(!card.explore);
-        assert!(card.face.watched);
-        assert!(card.face.badges.is_empty());
-        assert_eq!(card.hero.backdrop.as_deref(), Some("b"));
-        assert_eq!(card.hero.details, "Requested · Pending · 1080p");
     }
 }
 

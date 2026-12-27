@@ -6,7 +6,6 @@ use std::sync::{Arc, Mutex, Weak, mpsc};
 use std::time::{Duration, Instant};
 
 use crate::http::{Pool, with_agent};
-use serde::Deserialize;
 use tungstenite::client::IntoClientRequest;
 use tungstenite::error::{ProtocolError, SubProtocolError};
 use tungstenite::protocol::{CloseFrame, Role, WebSocketConfig, frame::coding::CloseCode};
@@ -18,7 +17,6 @@ const POLL: Duration = Duration::from_millis(100);
 const KEEP_ALIVE: Duration = Duration::from_secs(20);
 const REPLY_LIMIT: Duration = Duration::from_secs(10);
 
-#[derive(Deserialize)]
 pub(crate) struct Request {
     pub(crate) url: String,
     pub(crate) protocols: Vec<String>,

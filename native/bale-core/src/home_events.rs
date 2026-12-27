@@ -44,7 +44,7 @@
 
 use std::fmt;
 
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use serde_json::Value;
 
 /// The events socket's message protocol, offered first and the only one the server may pick.
@@ -63,7 +63,7 @@ pub const SUBSCRIBE: &str =
 const MAX_TICKET_LEN: usize = 512;
 
 /// The timings; [`Policy::DEFAULT`] in the app, tests shrink them.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Policy {
     pub backoff_base_ms: i64,
     pub backoff_max_ms: i64,
@@ -100,8 +100,7 @@ impl Policy {
 }
 
 /// What the host does, in order.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(tag = "action", rename_all = "snake_case")]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Action {
     /// Start attempt `generation` (ending every older one): mint a ticket for the profile.
     Mint { generation: u32 },
@@ -122,7 +121,7 @@ pub enum Action {
 
 /// A mint's answer: the fields of the server's `EventsSocketTicket`, any of which may be missing. A credential: its
 /// `Debug` text doesn't show it.
-#[derive(Clone, Default, PartialEq, Eq, Serialize)]
+#[derive(Clone, Default, PartialEq, Eq)]
 pub struct Ticket {
     pub ticket: Option<String>,
     pub expires_in: Option<i64>,

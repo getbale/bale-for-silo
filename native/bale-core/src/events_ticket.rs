@@ -1,7 +1,5 @@
-//! The ticket of Home's events socket as a call of `abi_api.rs` (docs/realtime-api.md, "Session-bound socket handshake";
-//! in C#: `HomeEventsMintReference`). It is a credential: it stays out of log lines, `Debug` texts and errors.
+//! The ticket of Home's events socket (docs/realtime-api.md, "Session-bound socket handshake"). It is a credential: it stays out of log lines, `Debug` texts and errors.
 
-use serde::Serialize;
 use serde_json::Value;
 
 use crate::api::{Api, ApiError};
@@ -12,7 +10,7 @@ const PATH: &str = "/api/v2/events/ws-ticket";
 
 /// What the server answered. A refusal is an answer too: the subscription backs off by itself, by the status and the wait
 /// the server asks for (home_events.rs).
-#[derive(Default, Serialize)]
+#[derive(Default)]
 pub struct Mint {
     pub ticket: Option<Ticket>,
     /// None: no answer.
@@ -73,7 +71,13 @@ mod tests {
             headers: &[],
             stop: &Stop::default(),
         };
-        let answer = mint(api).map(|mint| serde_json::to_value(mint).unwrap());
+        let answer = mint(api).map(|mint| {
+            let ticket = mint.ticket.map(|ticket| {
+                json!({ "ticket": ticket.ticket, "expires_in": ticket.expires_in,
+                "max_connection_seconds": ticket.max_connection_seconds, "protocol": ticket.protocol })
+            });
+            json!({ "ticket": ticket, "status": mint.status, "retry_after_ms": mint.retry_after_ms })
+        });
         let requests = server.requests();
         assert!(
             requests

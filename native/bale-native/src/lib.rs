@@ -12,11 +12,10 @@
 //! - The two WinRT pointers are borrowed for the call. The page holds its own references, and drops them, its visuals,
 //!   its graphics device and its threads' work when it closes.
 //! - Panics stop at the boundary, and end the page alone (`E_UNEXPECTED`).
-//! - One page at a time, Home (`bale_ui_open`), a grid (`bale_ui_grid_open`) a landing (`bale_ui_landing_open`) or
+//! - One page at a time, Home (`bale_ui_open`), a grid (`bale_ui_grid_open`), a page of bale-app (`bale_app_open`) or
 //!   Detail (`bale_ui_detail_open`, ABI 8; ABI 9 adds `bale_ui_detail_set_top`); ABI 11 adds Search (`bale_ui_grid_set_people`, the header's `field`);
 //!   ABI 18 adds Choose a picture (`bale_ui_pictures_open`, `_set`, `_picture`, `_focus`); ABI 19 the player controls
 //!   (`bale_ui_player_open`, `_set`, `_show`, `_progress`, `_focus`), ABI 20 its track menus (`bale_ui_player_menu`);
-//!   ABI 23 introduced Requests, which uses the landing entry points since ABI 45;
 //!   ABI 24 Customize Home (`bale_ui_home_sections_open`, `_set`, `_focus`, `_picture`);
 //!   `bale_ui_key`, `bale_ui_focus`, `bale_ui_resize`, `bale_ui_suspend`, `bale_ui_resume`, `bale_ui_stats` and
 //!   `bale_ui_close` take any of them.
@@ -77,7 +76,8 @@
 //! none.
 //!
 //! ABI 67: the landings too. `bale_app_card_menu(app, &text, &len)` gives the menu of the focused card with its rows, for a
-//! page that does itself what they say.
+//! page that does itself what they say. Of `bale_ui_landing_*` only `bale_ui_landing_focused_art` stays, which anchors a
+//! card menu on any page. `bale_ui_suspend` and `bale_ui_resume` also stop and start what a page follows on the server.
 //!
 //! ## The grid pages (ABI 4, unchanged in 5)
 //!
@@ -155,37 +155,8 @@
 //! host's model (null JSON closes it) and `bale_ui_player_shelf_picture` gives a chapter thumbnail's file. The player's
 //! stats `options` has `tab`, `on_tab`, `focused_item`, `stats_page` ("n/N") and `scroll_epx`.
 //!
-//! ## The landing pages (ABI 5)
-//!
-//! Home, a library's Recommended and For You (ui-pages.md B.1): the hero over rows of rails, under the host's top bar.
-//! The host keeps the server calls, the artwork cache, the top bar and Back; the DLL draws the page and moves focus in
-//! it.
-//!
-//! - `bale_ui_landing_open(compositor, container, width, height, scale, assets, assets_length, events, &handle)`: the
-//!   page starts with its skeleton.
-//! - `bale_ui_landing_set_rows(handle, json, row, column)`: `{"badge_style": {...} | null, "rows": [{"title", "shape":
-//!   "poster" | "wide", "column": remembered card, "slot": visible slot, "cards": [...]}]}`. A card is a grid item (`id`, `title`, `name`, `picture`, `progress`,
-//!   `watched`, `episodes_left`, `badges`) with `explore` (the row's Explore all end card), `art` and `hero`. `art`, on a
-//!   wide card without a `picture` (absent: the card's fill): `{"kind": "title", "logo": key, "background": key or
-//!   absent}`, the logo over the background blurred, or `{"kind": "poster", "key": key}`, the whole poster over its own
-//!   edges. `hero`: `{"title",
-//!   "logo" (a picture key, or null), "backdrop" (a key, or null), "metadata": [the line's text, then with one genre
-//!   fewer each], "ratings": [{"text", "sample" (the source's longest score, or null), "fill", "ink", "outline"}],
-//!   "synopsis", "details", "credit" (the details line's first part when it is the credit, which gives way to the
-//!   playback parts; else empty)}`. Focus goes to card (`row`, `column`) when there is one (-1: the first card), and the hero
-//!   shows it at once.
-//! - `bale_ui_landing_set_state(handle, state, heading, hint, label)`: 0 the rows, 1 the skeleton, 2 empty (heading,
-//!   hint, and a button when `label` isn't empty), 3 error (heading, and the button `label`).
-//! - `bale_ui_landing_set_hero(handle, json)`: `{"id", "metadata": [...] | null, "ratings": [...], "details": text |
-//!   null, "credit"}`, what the host learned of a card later (the title's ratings and credit).
-//! - `bale_ui_landing_picture(handle, key, path, cached)`, `bale_ui_landing_focus_card(handle, row, column)`: as the grid's.
-//! - `bale_ui_landing_focused_art(handle, rect)`: the focused card's art at rest (left, top, width, height in epx), S_FALSE when no
-//!   card has focus; the host anchors its card menu on it.
-//! - `events(kind, first, second, text, length)`: 1 activate (`first` row, `second` column, `text` the card's id); 2
-//!   the pictures wanted now (`text` a JSON array of keys, nearest first: download those, release any other); 3 focus
-//!   (`first` row or -1 for the state's button, `second` column, `text` its name); 4 the hero settled on a card (row,
-//!   column, its id: time for its ratings and credit); 5 the state's button was chosen. Up from the first row and Back
-//!   are `bale_ui_key`'s replies.
+//! `bale_ui_landing_focused_art(handle, rect)`: the focused card's art at rest (left, top, width, height in epx), S_FALSE
+//! when no card has focus; the host anchors its card menu on it.
 //!
 //! ## The Detail page (ABI 8)
 //!

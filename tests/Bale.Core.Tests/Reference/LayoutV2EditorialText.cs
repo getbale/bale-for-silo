@@ -1,3 +1,4 @@
+// The C# original of the hero's texts, before the Rust port (docs/rust-port.md, "Page data"), for differential tests only.
 namespace Bale.Core.Detail;
 
 /// <summary>Plain-text presentation for the token-based hero.</summary>

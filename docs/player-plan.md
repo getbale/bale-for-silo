@@ -2803,7 +2803,7 @@ matching counts the same entries, so a 4K display now prefers a 4K AV1 version w
   process device and starts its ~99 pipeline compiles (about 6.5 s and 77 MiB on a Series X, 6 compile threads), so the
   first rav1g open does not do them itself (with 2 threads, inside the 45 s start budget). **First trigger: a resting
   Home** (owner, 2026-12-22; until then never on Home). Its rows have been on screen, and no button pressed anywhere in
-  the app, for two seconds (`RustLandingPage.OnHomeRest`, `UiCollection.LastInput`), and at least one title on it is AV1:
+  the app, for two seconds (`landing_page/home.rs`, `RustAppPage.Rest.cs`, `UiCollection.LastInput`), and at least one title on it is AV1:
   the server names the codec of each title's best file with its card (`overlay_summary.video_codec`), so nothing extra is
   asked for and a library without AV1 never pays (`Rav1gPolicy.PrewarmHome`, Rust `av1_decoder::prewarm_home`). It
   prepares every pipeline state, since the title isn't chosen yet. It needs rav1g 0.9.0-alpha.4, whose threads build at
