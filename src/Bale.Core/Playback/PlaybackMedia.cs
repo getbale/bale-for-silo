@@ -1,3 +1,4 @@
+using Bale.Core.Connection;
 using Bale.Core.Native;
 
 namespace Bale.Core.Playback;
