@@ -13,13 +13,13 @@ use crate::page_calls::{Widths, read_answer};
 
 #[derive(Deserialize)]
 pub struct ArtArguments {
-    card: ArtCard,
-    widths: Widths,
-    settings: ArtworkSettings,
+    pub card: ArtCard,
+    pub widths: Widths,
+    pub settings: ArtworkSettings,
 }
 
 /// What a card's art depends on: the month hands it out (`wanted`) and the call `calendar.art` takes it back.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct ArtCard {
     pub id: String,
     /// Trimmed, in lower case.

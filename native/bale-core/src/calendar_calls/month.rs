@@ -21,8 +21,9 @@ pub struct Month {
     days: Vec<Arc<Vec<Card>>>,
 }
 
+/// A release on its day.
 #[derive(Clone, Debug)]
-struct Card {
+pub struct Card {
     release: Arc<Release>,
     /// None until it was looked for.
     art: Option<CardArt>,
@@ -74,7 +75,7 @@ struct ArtEdit {
     art: CardArt,
 }
 
-/// A card as `parse_calendar_day` of `bale-native` reads it.
+/// A card with its texts, for bale-cli's tests.
 #[derive(Serialize)]
 struct DrawnCard<'a> {
     id: &'a str,
@@ -120,11 +121,11 @@ struct ReleaseFacts<'a> {
 }
 
 /// The season page an episode opens on (`SeriesDetailEntry`).
-#[derive(Serialize)]
-struct SeriesEntry<'a> {
-    series_id: &'a str,
-    season_number: i64,
-    episode_id: &'a str,
+#[derive(Debug, PartialEq, Serialize)]
+pub struct SeriesEntry<'a> {
+    pub series_id: &'a str,
+    pub season_number: i64,
+    pub episode_id: &'a str,
 }
 
 impl Month {
@@ -189,50 +190,56 @@ impl Month {
                 let card = self.day(day).get(index);
                 card.map(|card| card.facts(&clock))
             }),
-            "find" => answer(name, input, |question| self.find(&question)),
-            "wanted" => answer(name, input, |question| self.wanted(&question)),
+            "find" => answer(name, input, |FindQuestion { day, id, index }| {
+                self.find(day, &id, index)
+            }),
+            "wanted" => answer(name, input, |WantedQuestion { day, now }| {
+                self.wanted(day, now)
+            }),
             _ => return None,
         })
     }
 
     /// Applies the edit `name`; None when a month has no such edit.
     pub fn edit(&self, name: &str, input: &[u8]) -> Option<Result<Self, String>> {
-        (name == "art").then(|| argument(name, input).map(|edit| self.with_art(&edit)))
+        (name == "art").then(|| {
+            argument(name, input).map(|ArtEdit { day, id, art }| self.with_art(day, &id, &art))
+        })
     }
 
     /// A card that isn't there changes nothing.
-    fn with_art(&self, edit: &ArtEdit) -> Self {
+    pub fn with_art(&self, day: usize, id: &str, art: &CardArt) -> Self {
         let mut days = self.days.clone();
-        if let Some(day) = days.get_mut(edit.day) {
+        if let Some(day) = days.get_mut(day) {
             let cards = Arc::make_mut(day).iter_mut();
-            for card in cards.filter(|card| card.release.card.id == edit.id) {
-                card.art = Some(edit.art.clone());
+            for card in cards.filter(|card| card.release.card.id == id) {
+                card.art = Some(art.clone());
             }
         }
         Self { days }
     }
 
     /// The cards of a day whose art isn't known, is only a stand-in or can't be loaded any more: what `calendar.art`
-    /// takes, in the day's order.
-    fn wanted(&self, WantedQuestion { day, now }: &WantedQuestion) -> Vec<&ArtCard> {
-        let is_good = |art: &CardArt| !art.stand_in && !art.has_expired(*now);
-        let cards = self.day(*day).iter();
+    /// takes, in the day's order. `now`: Unix seconds.
+    pub fn wanted(&self, day: usize, now: i64) -> Vec<&ArtCard> {
+        let is_good = |art: &CardArt| !art.stand_in && !art.has_expired(now);
+        let cards = self.day(day).iter();
         let wanted = cards.filter(|card| !card.art.as_ref().is_some_and(is_good));
         wanted.map(|card| &card.release.card).collect()
     }
 
     /// The cards of a day; none for a day outside the window.
-    fn day(&self, day: usize) -> &[Card] {
+    pub fn day(&self, day: usize) -> &[Card] {
         self.days.get(day).map_or(&[], |day| day.as_slice())
     }
 
     /// Where focus returns to: the card itself, else the one that took its place or the last one (RT-3).
-    fn find(&self, FindQuestion { day, id, index }: &FindQuestion) -> Option<usize> {
-        let cards = self.day(*day);
+    pub fn find(&self, day: usize, id: &str, index: usize) -> Option<usize> {
+        let cards = self.day(day);
         cards
             .iter()
-            .position(|card| card.release.card.id == *id)
-            .or_else(|| Some((*index).min(cards.len().checked_sub(1)?)))
+            .position(|card| card.release.card.id == id)
+            .or_else(|| Some(index.min(cards.len().checked_sub(1)?)))
     }
 }
 
@@ -248,23 +255,57 @@ fn in_order(releases: impl Iterator<Item = Release>) -> Vec<Card> {
 }
 
 impl Card {
+    pub fn id(&self) -> &str {
+        &self.release.card.id
+    }
+
+    /// Trimmed, in lower case.
+    pub fn kind(&self) -> &str {
+        &self.release.card.kind
+    }
+
+    pub fn title(&self) -> &str {
+        &self.release.title
+    }
+
+    /// As the calendar has it.
+    pub fn is_played(&self) -> bool {
+        self.release.card.watched
+    }
+
+    /// The line under the title.
+    pub fn caption(&self, clock: &Clock) -> String {
+        self.release.caption(clock)
+    }
+
+    /// What Narrator reads of a card with this caption.
+    pub fn name(&self, caption: &str) -> String {
+        let title = self.title();
+        if caption.is_empty() {
+            title.to_owned()
+        } else {
+            format!("{title}, {caption}")
+        }
+    }
+
+    /// The season page an episode opens on; None for whatever opens its own page.
+    pub fn series(&self) -> Option<SeriesEntry<'_>> {
+        self.release.series_entry()
+    }
+
     fn drawn(&self, clock: &Clock) -> DrawnCard<'_> {
-        let title = self.release.title.as_str();
-        let caption = self.release.caption(clock);
+        let caption = self.caption(clock);
         DrawnCard {
-            id: &self.release.card.id,
-            title,
-            name: if caption.is_empty() {
-                title.to_owned()
-            } else {
-                format!("{title}, {caption}")
-            },
+            id: self.id(),
+            title: self.title(),
+            name: self.name(&caption),
             caption,
             art: self.chosen().map_or(DrawnArt::None, DrawnArt::of),
         }
     }
 
-    fn chosen(&self) -> Option<&Art> {
+    /// The art it has; None too while it wasn't looked for.
+    pub fn chosen(&self) -> Option<&Art> {
         self.art.as_ref()?.art.as_ref()
     }
 

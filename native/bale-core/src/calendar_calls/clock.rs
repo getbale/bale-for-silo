@@ -6,16 +6,23 @@ use serde::Deserialize;
 
 use crate::calendar_locale::{self, CalendarCopy};
 
-/// The viewer's clock, from C#'s `CultureInfo`.
-#[derive(Deserialize)]
+/// How the viewer's language and region write a time.
+#[derive(Clone, Debug, Deserialize)]
 pub struct Clock {
     /// The language's place in the table (`calendar_locale::find`).
-    locale: usize,
-    /// The region's `ShortTimePattern`, `TimeSeparator`, `AMDesignator` and `PMDesignator`.
-    pattern: String,
-    separator: String,
-    am: String,
-    pm: String,
+    pub locale: usize,
+    #[serde(flatten)]
+    pub region: Region,
+}
+
+/// A region's own clock, from C#'s `CultureInfo`: its `ShortTimePattern`, `TimeSeparator`, `AMDesignator` and
+/// `PMDesignator`.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+pub struct Region {
+    pub pattern: String,
+    pub separator: String,
+    pub am: String,
+    pub pm: String,
 }
 
 impl Clock {
@@ -27,16 +34,18 @@ impl Clock {
     pub fn time(&self, hour: u32, minute: u32) -> String {
         let utf16 = |text: &str| text.encode_utf16().collect::<Vec<_>>();
         // As C# decided it: also an "h" in the pattern's quoted text counts (French in Canada).
-        let twelve_hour = self.pattern.contains('h');
-        let (am, pm) = (utf16(&self.am), utf16(&self.pm));
+        let twelve_hour = self.region.pattern.contains('h');
+        let (am, pm) = (utf16(&self.region.am), utf16(&self.region.pm));
         calendar_locale::time(self.copy(), hour, minute, twelve_hour, &am, &pm).map_or_else(
-            || self.regional(hour, minute),
+            || self.region.time(hour, minute),
             |text| String::from_utf16_lossy(&text),
         )
     }
+}
 
+impl Region {
     /// .NET's `ToString("t")`, for what a short time pattern has: hours, minutes, AM/PM, the separator and text.
-    fn regional(&self, hour: u32, minute: u32) -> String {
+    fn time(&self, hour: u32, minute: u32) -> String {
         let designator = if hour < 12 { &self.am } else { &self.pm };
         let mut text = String::new();
         let mut pattern = self.pattern.chars().peekable();
@@ -87,14 +96,13 @@ mod tests {
 
     /// A region whose clock no language's format is, so that its own pattern always counts.
     fn regional(pattern: &str, hour: u32, minute: u32) -> String {
-        let clock = Clock {
-            locale: 0,
+        let region = Region {
             pattern: pattern.into(),
             separator: ".".into(),
             am: "vorm.".into(),
             pm: "nachm.".into(),
         };
-        clock.regional(hour, minute)
+        region.time(hour, minute)
     }
 
     #[test]
@@ -120,10 +128,12 @@ mod tests {
     fn the_language_writes_its_own_clock_when_the_region_uses_the_same() {
         let clock = |pattern: &str, language: &str| Clock {
             locale: calendar_locale::find([language]),
-            pattern: pattern.into(),
-            separator: ":".into(),
-            am: "AM".into(),
-            pm: "PM".into(),
+            region: Region {
+                pattern: pattern.into(),
+                separator: ":".into(),
+                am: "AM".into(),
+                pm: "PM".into(),
+            },
         };
         assert_eq!(clock("h:mm tt", "en").time(20, 5), "8:05 PM");
         assert_eq!(clock("HH:mm", "en").time(20, 5), "20:05");

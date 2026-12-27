@@ -2,16 +2,19 @@
 //! Dates are .NET day numbers (`DateOnly.DayNumber`: 0 is 0001-01-01, a Monday). A result outside
 //! `DateOnly`'s years is `None`, where the C# original threw.
 
+use crate::catalog::wire::Date;
+
 pub const STRIP_COUNT: usize = 7;
 const STRIP_CENTER: i32 = STRIP_COUNT as i32 / 2;
 const PICKER_WEEKS: usize = 6;
 /// The most cells any picker level shows.
 pub const PICKER_MAX: usize = PICKER_WEEKS * STRIP_COUNT;
-const DIM_OPACITY: f64 = 0.35;
+/// Of a day that is far off in the strip, or that belongs to another month.
+pub const DIM_OPACITY: f64 = 0.35;
 
 /// The first and last day the Calendar can select.
-const FIRST: i32 = days_before_year(1900);
-const LAST: i32 = days_before_year(2101) - 1;
+pub const FIRST: i32 = days_before_year(1900);
+pub const LAST: i32 = days_before_year(2101) - 1;
 /// 9999-12-31, `DateOnly.MaxValue`.
 pub const MAX_DAY: i32 = days_before_year(10_000) - 1;
 
@@ -95,6 +98,12 @@ fn first_of_month(year: i32, month: i32) -> Option<i32> {
     Some(days_before_year(year) + (1..month).map(|m| days_in_month(year, m)).sum::<i32>())
 }
 
+/// The number of a date; `None` outside years 1 to 9999.
+pub fn day_number(date: Date) -> Option<i32> {
+    let first = first_of_month(i32::try_from(date.year).ok()?, date.month.into())?;
+    Some(first + i32::from(date.day) - 1)
+}
+
 fn add_days(day: i32, count: i32) -> Option<i32> {
     day.checked_add(count)
         .filter(|day| (0..=MAX_DAY).contains(day))
@@ -108,7 +117,8 @@ fn add_months(day: i32, count: i32) -> Option<i32> {
     Some(first_of_month(year, month)? + date.day.min(days_in_month(year, month)) - 1)
 }
 
-fn contains(day: i32) -> bool {
+/// Whether the Calendar can select this day.
+pub fn contains(day: i32) -> bool {
     (FIRST..=LAST).contains(&day)
 }
 
@@ -200,6 +210,14 @@ pub fn closest_picker_cell(days: &[i32], index: i32, columns: i32) -> Option<usi
         .and_then(|cell| usize::try_from(cell).ok())
 }
 
+/// How many cells a picker level has in a row.
+pub fn columns(level: i32) -> usize {
+    match level {
+        LEVEL_DAYS => STRIP_COUNT,
+        _ => 3,
+    }
+}
+
 /// The shown date one picker page on: a month, a year or ten years.
 pub fn page(shown: i32, level: i32, direction: i32) -> Option<i32> {
     let months = match level {
@@ -274,6 +292,12 @@ mod tests {
                 assert_eq!(first_of_month(year, month), Some(number));
                 for day in [1, days_in_month(year, month)] {
                     assert_eq!(civil(number + day - 1), Civil { year, month, day });
+                    let date = Date {
+                        year: year.into(),
+                        month: month as u8,
+                        day: day as u8,
+                    };
+                    assert_eq!(day_number(date), Some(number + day - 1));
                 }
                 number += days_in_month(year, month);
             }
