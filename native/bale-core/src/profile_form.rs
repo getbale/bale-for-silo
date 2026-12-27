@@ -17,7 +17,7 @@ const PIN_LENGTH: usize = 4;
 /// A library id; null only when the server's list holds a null.
 type LibraryId = Option<String>;
 
-#[derive(Debug, Clone, Default, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 pub struct AccessLimits {
     pub max_content_rating: Option<String>,
     pub library_restrictions_enabled: bool,

@@ -1,7 +1,10 @@
 //! What the calls to one server remember for each other, whoever makes them: C# (abi_api.rs) or a page of native/bale-app.
 
+use std::sync::Arc;
+
 use crate::artwork_settings::KnownContract;
 use crate::calendar_calls::ArtMemory;
+use crate::household::Household;
 use crate::landing_calls::KnownItemLimit;
 use crate::request_calls::RequestsMemory;
 use crate::title_calls::TitleMemory;
@@ -13,4 +16,6 @@ pub struct Memory {
     pub calendar_art: ArtMemory,
     pub requests: RequestsMemory,
     pub titles: TitleMemory,
+    /// Shared with the pages, which read it without a call.
+    pub household: Arc<Household>,
 }

@@ -1,8 +1,10 @@
 //! `ProfileAvatarPresets` (TvProfileAvatarPresets.kt): the same five styles and deterministic 18-picture
-//! batches. C# keeps the picture's URL.
+//! batches, and where a profile's picture is loaded from.
 
 use serde::{Deserialize, Serialize};
 
+use crate::api::encoded;
+use crate::catalog::address::{Address, Resolver};
 use crate::dotnet::{eq_ignore_case, is_blank};
 
 #[derive(Debug, Clone, Copy, Serialize)]
@@ -25,9 +27,9 @@ pub const STYLES: [Style; 5] = [
 ];
 
 /// C#'s public `ProfileAvatarPresets.DefaultStyleId` constant repeats it.
-const DEFAULT_STYLE_ID: &str = "fun-emoji";
+pub const DEFAULT_STYLE_ID: &str = "fun-emoji";
 /// Drawn from the profile's name instead of a seed.
-const INITIALS: &str = "initials";
+pub const INITIALS: &str = "initials";
 const BATCH_SIZE: i32 = 18;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -37,13 +39,43 @@ pub struct Preset {
 }
 
 impl Preset {
-    fn reference(&self) -> String {
+    /// What a profile is saved with.
+    pub fn reference(&self) -> String {
         reference(&self.style_id, &self.seed)
+    }
+
+    pub fn picture(&self) -> Option<Address> {
+        Address::web(&format!(
+            "https://api.dicebear.com/9.x/{}/png?seed={}&size=256",
+            encoded(&self.style_id),
+            encoded(&self.seed)
+        ))
     }
 }
 
 fn reference(style_id: &str, seed: &str) -> String {
     format!("preset:dicebear:{style_id}:{seed}")
+}
+
+/// A profile's `avatar_url`, in a form that can be drawn. The presets come from DiceBear as SVG; it serves the same picture
+/// as PNG at the same path.
+pub fn picture_of(avatar_url: Option<&str>, resolver: &Resolver) -> Option<Address> {
+    let address = resolver.resolve(avatar_url)?;
+    match as_png(address.url()) {
+        Some(png) => Address::web(&png),
+        None => Some(address),
+    }
+}
+
+fn as_png(url: &str) -> Option<String> {
+    let after_scheme = url.find("://")? + 3;
+    let host_end = after_scheme + url[after_scheme..].find(['/', '?', '#'])?;
+    let host = &url[after_scheme..host_end];
+    let path_end = url[host_end..].find(['?', '#']);
+    let path_end = path_end.map_or(url.len(), |end| host_end + end);
+    let is_preset = host.to_ascii_lowercase().ends_with("dicebear.com");
+    let path = url[..path_end].strip_suffix("/svg").filter(|_| is_preset)?;
+    Some(format!("{path}/png{}", &url[path_end..]))
 }
 
 #[derive(Deserialize)]
@@ -145,6 +177,27 @@ pub fn preview_tint(name: &str, avatar: &str) -> u32 {
     PREVIEW_PALETTE[hash.unsigned_abs() as usize % PREVIEW_PALETTE.len()]
 }
 
+/// The warm tint behind a profile's picture (MarqueeProfileAvatar.kt, `ProfileTilePalette`): DJB2 over the id, so that a
+/// new name keeps it. The app package has a drawn circle for each.
+pub fn tile_tint(profile_id: &str) -> u32 {
+    let hash = profile_id.bytes().fold(5381u64, |hash, byte| {
+        hash.wrapping_mul(33).wrapping_add(u64::from(byte))
+    });
+    TILE_PALETTE[(hash % TILE_PALETTE.len() as u64) as usize]
+}
+
+/// Coral, slate blue, warm tan, sage, dusty rose, lavender, teal and amber.
+const TILE_PALETTE: [u32; 8] = [
+    0xFFD9_7561,
+    0xFF66_8FB8,
+    0xFFB0_8A66,
+    0xFF75_9E85,
+    0xFFC7_7A85,
+    0xFF8F_7AB8,
+    0xFF5C_949E,
+    0xFFC7_A361,
+];
+
 const PREVIEW_PALETTE: [u32; 8] = [
     0xFFB5_6F5F,
     0xFF6B_7C93,
@@ -182,6 +235,71 @@ mod tests {
             name: Some(name.to_owned()),
             fallback_avatar: avatar.map(str::to_owned),
         })
+    }
+
+    #[test]
+    fn a_presets_picture_is_a_png() {
+        let preset = Preset {
+            style_id: "initials".to_owned(),
+            seed: "Alice & Bob".to_owned(),
+        };
+        assert_eq!(
+            preset.picture().unwrap().url(),
+            "https://api.dicebear.com/9.x/initials/png?seed=Alice%20%26%20Bob&size=256"
+        );
+        for style in STYLES {
+            let pictures = batch(style.id, 0);
+            assert!(pictures.iter().all(|preset| preset.picture().is_some()));
+        }
+    }
+
+    #[test]
+    fn a_profiles_picture_can_be_drawn() {
+        let resolver = Resolver::new("https://silo.example/base");
+        let url = |url| Some(picture_of(url, &resolver)?.url().to_owned());
+        let expected = |url: &str| Some(url.to_owned());
+        assert_eq!(
+            url(Some("https://api.dicebear.com/9.x/bottts/svg?seed=a%2Fsvg")),
+            expected("https://api.dicebear.com/9.x/bottts/png?seed=a%2Fsvg")
+        );
+        assert_eq!(
+            url(Some("https://API.DiceBear.com/9.x/bottts/svg")),
+            expected("https://API.DiceBear.com/9.x/bottts/png")
+        );
+        // Another host's SVG, and what is no SVG, stay as they are.
+        for same in [
+            "https://pictures.example/a/svg",
+            "https://api.dicebear.com/9.x/bottts/jpg?seed=a",
+        ] {
+            assert_eq!(url(Some(same)), expected(same));
+        }
+        assert_eq!(
+            url(Some("/avatars/1.png")),
+            expected("https://silo.example/base/avatars/1.png")
+        );
+        assert_eq!((url(None), url(Some(""))), (None, None));
+    }
+
+    #[test]
+    fn a_tint_follows_the_profiles_id() {
+        // MarqueeProfileAvatar.kt: every colour of the palette, then UTF-8 bytes and a hash past 64 bits.
+        let known = [
+            ("p1", 0xFF5C_949E),
+            ("p2", 0xFFC7_A361),
+            ("p3", 0xFFD9_7561),
+            ("p4", 0xFF66_8FB8),
+            ("p5", 0xFFB0_8A66),
+            ("p6", 0xFF75_9E85),
+            ("p7", 0xFFC7_7A85),
+            ("p8", 0xFF8F_7AB8),
+            ("", 0xFF8F_7AB8),
+            ("niño", 0xFFC7_A361),
+            ("\u{1F467}", 0xFFC7_7A85),
+            ("4b921e0e-96ef-47df-914b-544394ff7c2e", 0xFF5C_949E),
+        ];
+        for (id, tint) in known {
+            assert_eq!(tile_tint(id), tint, "{id}");
+        }
     }
 
     #[test]
