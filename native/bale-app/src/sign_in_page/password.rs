@@ -1,12 +1,15 @@
 //! The password's form. The password is in its field and in the one call that sends it, nowhere else.
 
-use bale_core::account_calls::sign_in::PasswordArguments;
+use bale_core::account_calls::session::Tokens;
+use bale_core::account_calls::sign_in::{PasswordArguments, SignInOptions};
 use bale_core::api::ApiError;
 use bale_core::dotnet::is_blank;
 
 use super::calls::{Answer, Task};
 use super::focus::{At, PASSWORD};
-use super::texts::{LOGIN_FAILED, USERNAME_MISSING, WRONG_PASSWORD, missing, password_failure};
+use super::texts::{
+    LOGIN_FAILED, PasswordFailure, USERNAME_MISSING, WRONG_PASSWORD, missing, password_failure,
+};
 use super::{Screen, SignInPage, Step, calls};
 
 #[derive(Default)]
@@ -17,6 +20,26 @@ pub(super) struct PasswordForm {
     pub flight: Option<u64>,
     /// The error says already what to do with an account of a provider.
     pub hides_provider: bool,
+}
+
+/// The login that a password got, or what the form says instead.
+pub(super) fn login_of(
+    answer: Result<Answer, ApiError>,
+    options: &SignInOptions,
+) -> Result<Tokens, PasswordFailure> {
+    match answer {
+        Ok(Answer::Password(Some(tokens)))
+            if !is_blank(tokens.access_token.as_deref())
+                && !is_blank(tokens.refresh_token.as_deref()) =>
+        {
+            Ok(*tokens)
+        }
+        Ok(_) => Err(PasswordFailure {
+            text: LOGIN_FAILED.to_owned(),
+            turned_off: false,
+        }),
+        Err(error) => Err(password_failure(&error, options)),
+    }
 }
 
 impl SignInPage {
@@ -129,25 +152,17 @@ impl SignInPage {
         let Some(login) = &mut self.login else {
             return;
         };
-        match answer {
-            Ok(Answer::Password(Some(tokens)))
-                if !is_blank(tokens.access_token.as_deref())
-                    && !is_blank(tokens.refresh_token.as_deref()) =>
-            {
+        match login_of(answer, &login.options) {
+            Ok(tokens) => {
                 self.show();
-                self.hand_over_tokens(*tokens);
+                self.hand_over_tokens(tokens);
                 return;
             }
-            Err(error) => {
-                let failure = password_failure(&error, &login.options);
-                if failure.turned_off {
-                    login.options.password_available = false;
-                    self.passwords_turned_off(failure.text);
-                } else {
-                    self.password_failed(failure.text);
-                }
+            Err(failure) if failure.turned_off => {
+                login.options.password_available = false;
+                self.passwords_turned_off(failure.text);
             }
-            Ok(_) => self.password_failed(LOGIN_FAILED.to_owned()),
+            Err(failure) => self.password_failed(failure.text),
         }
         self.hand_over_approval();
     }

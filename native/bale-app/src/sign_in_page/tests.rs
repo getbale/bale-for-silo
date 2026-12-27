@@ -6,6 +6,8 @@ mod code;
 mod consent;
 mod nearby;
 mod password;
+mod recorded_servers;
+mod recorded_sign_ins;
 mod samples;
 
 use bale_core::http_request::Failure;

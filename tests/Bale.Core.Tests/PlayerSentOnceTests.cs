@@ -22,6 +22,16 @@ public sealed class PlayerSentOnceTests
 
     public static TheoryData<string> CallNames => new(Calls.Keys);
 
+    /// <summary>The refusals a client may answer by asking again, at once.</summary>
+    private static readonly LoopbackApiAnswer[] Failures =
+        [.. new[] { 429, 502, 503, 504 }.Select(status => new LoopbackApiAnswer(status, "{}") { Headers = [("Retry-After", "0")] }), LoopbackApiAnswer.Lost];
+
+    private static void AssertIsFailure(LoopbackApiAnswer answer, Exception? error)
+    {
+        if (answer == LoopbackApiAnswer.Lost) Assert.IsType<HttpRequestException>(error);
+        else Assert.Equal(answer.Status, Assert.IsAssignableFrom<ApiException>(error).ResponseStatusCode);
+    }
+
     private static LoopbackApiServer Server(string path, LoopbackApiAnswer answer) => LoopbackApiServer.Of(request =>
         Task.FromResult<LoopbackApiAnswer?>(request.Path == path ? answer : PlaybackTestSupport.Capabilities));
 
@@ -30,7 +40,7 @@ public sealed class PlayerSentOnceTests
     public async Task WhateverBecomesOfItItIsSentOnce(string name)
     {
         var (path, run) = Calls[name];
-        LoopbackApiAnswer[] failures = [.. SentOnceTests.Failures, new(429, "{}"), new(503, "{}"), new(500, "{}"), new(401, "{}"), new(410, "{}")];
+        LoopbackApiAnswer[] failures = [.. Failures, new(429, "{}"), new(503, "{}"), new(500, "{}"), new(401, "{}"), new(410, "{}")];
         // On a connection that was used before, a lost answer may only mean that the server had closed it meanwhile. Other
         // requests are sent again then.
         foreach (var used in new[] { false, true })
@@ -44,7 +54,7 @@ public sealed class PlayerSentOnceTests
 
                 var error = await Record.ExceptionAsync(() => run(client.Player).WaitAsync(TimeSpan.FromSeconds(30)));
 
-                SentOnceTests.AssertIsFailure(failure, error);
+                AssertIsFailure(failure, error);
                 Assert.Single(server.Requests, request => request.Path == path);
                 // A rejected login is the answer: it isn't renewed for this.
                 Assert.All(server.Requests, request => Assert.True(request.Path == path || request.Path == "/api/v2/playback/capabilities", request.Path));

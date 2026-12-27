@@ -24,6 +24,7 @@ use crate::text_fields::Text;
 const POLL: u8 = 0;
 
 const GETTING_CODE: &str = "Getting a sign-in code…";
+const NO_CODE: &str = "Couldn't get a sign-in code.";
 const TRY_AGAIN: &str = "Try again";
 const SHOW_NEW_CODE: &str = "Show a new code";
 
@@ -158,6 +159,16 @@ fn shown_name(name: Option<&str>, address: &str) -> String {
     }
 }
 
+/// The ways to sign in. A server that can't say takes passwords; None: it says something that can't be read.
+pub(super) fn options_of(answer: Result<Answer, ApiError>) -> Option<SignInOptions> {
+    match answer {
+        Ok(Answer::Options(options)) => Some(options),
+        Err(ApiError::NoAnswer(_)) => Some(SignInOptions::default()),
+        Err(ApiError::Refused(refusal)) if !refusal.unreadable => Some(SignInOptions::default()),
+        _ => None,
+    }
+}
+
 impl SignInPage {
     pub(super) fn is_password_only(&self) -> bool {
         let login = self.login.as_ref();
@@ -263,16 +274,12 @@ impl SignInPage {
             }
             // It is only how the server looks.
             (Task::Branding, _) => {}
-            (_, Ok(Answer::Options(options))) => self.take_options(options),
-            // A server that can't say takes passwords.
-            (Task::Options, Err(ApiError::NoAnswer(_))) => {
-                self.take_options(SignInOptions::default());
-            }
-            (Task::Options, Err(ApiError::Refused(refusal))) if !refusal.unreadable => {
-                self.take_options(SignInOptions::default());
-            }
+            (Task::Options, answer) => match options_of(answer) {
+                Some(options) => self.take_options(options),
+                None => self.code_failed(NO_CODE, TRY_AGAIN),
+            },
             (_, Ok(Answer::Capability(has_codes))) => self.take_capability(has_codes),
-            _ => self.code_failed("Couldn't get a sign-in code.", TRY_AGAIN),
+            _ => self.code_failed(NO_CODE, TRY_AGAIN),
         }
     }
 
@@ -358,7 +365,7 @@ impl SignInPage {
         if login.is_some_and(|login| login.pairing.code.is_some()) {
             "Couldn't finish signing in on this Xbox."
         } else {
-            "Couldn't get a sign-in code."
+            NO_CODE
         }
     }
 

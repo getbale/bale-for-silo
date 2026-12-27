@@ -27,8 +27,6 @@ public readonly record struct TopBarMark(double X, double Y, double Width, doubl
 
 public static class TopBarLayout
 {
-    public const int GlyphGrid = 24;
-    public const int GlyphStroke = 2;
     public const int FocusMilliseconds = 120; // TM-1
 
     public static TopBarTab Destination(string? page, LibraryTabType? library) =>

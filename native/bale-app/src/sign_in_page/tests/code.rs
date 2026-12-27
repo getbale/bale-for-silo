@@ -425,7 +425,8 @@ fn a_code_that_doesnt_come_can_be_tried_again() {
             ..Silo::default()
         };
         if path == "capability" {
-            server.capability = (503, json!({}));
+            // Not 503: a call would wait before it asks again.
+            server.capability = (500, json!({}));
         }
         let visit = sign_in(Opens::Login, server);
         assert_eq!(visit.code().status, "Couldn't get a sign-in code.");

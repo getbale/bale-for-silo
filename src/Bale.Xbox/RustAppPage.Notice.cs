@@ -6,6 +6,7 @@ using Windows.UI.Xaml;
 using Windows.UI.Xaml.Automation;
 using Windows.UI.Xaml.Automation.Peers;
 using Windows.UI.Xaml.Controls;
+using Windows.UI.Xaml.Media;
 
 namespace Bale.Xbox;
 
@@ -38,7 +39,7 @@ public sealed partial class RustAppPage
         var line = new TextBlock
         {
             FontFamily = LayoutV2.Inter,
-            Foreground = PillChrome.Brush(LayoutColors.DestructiveOnDark),
+            Foreground = new SolidColorBrush(LayoutV2.FromArgb(LayoutColors.DestructiveOnDark)),
             HorizontalAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Top,
             Margin = new Thickness(layout.AccountsLeft, layout.AccountsTop - tokens.GapLarge, 0, 0),

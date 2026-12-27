@@ -20,13 +20,13 @@ pub struct SetupArguments {
 
 #[derive(Debug, PartialEq, Serialize)]
 pub struct SetupAnswer {
-    /// For the log.
+    /// For the debug server.
     pub contract: Contract,
     #[serde(flatten)]
     pub outcome: Outcome,
 }
 
-/// What an address says of the API it has, or why it says nothing. C# logs these names.
+/// What an address says of the API it has, or why it says nothing. The debug server shows these names.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 pub enum Contract {
     V2,

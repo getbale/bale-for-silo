@@ -60,7 +60,7 @@ So roughly 45,000 lines have to be rewritten, and part of the debug tools.
 | 0 (done 2026-12-26) | **Proof**, in the test app only: a film with subtitles through FFmpegInteropX and the engine without XAML; HDR and refresh switching; media buttons; the system's sign-in store | the film runs as smoothly and with as much memory as in Bale. If not, we stop here and talk |
 | 1 (done 2026-12-26) | One library, the `bale-app` crate, and the first pages on it: History, Watchlist, Favorites, Collections, Explore all, Library | readings below no worse |
 | 2 | The other browsing pages: Home, Recommended, For You, person pages, Search, Calendar, Requests, title pages | as above, plus the tour |
-| 3 | Settings, Customize Home, profiles, accounts, sign-in; the last six XAML text fields | typing also tested with the on-screen keyboard and Narrator. Written: Search's field, Who's watching, New/Edit profile and Choose a picture |
+| 3 | Settings, Customize Home, profiles, accounts, sign-in; the last six XAML text fields | typing also tested with the on-screen keyboard and Narrator. Written: Search's field, Who's watching, New/Edit profile, Choose a picture, Accounts, Change account and sign-in. No XAML text field is left |
 | 4 | Dialogs, card menus, PIN pad, toasts | |
 | 5 | Accounts and settings storage, server search, start-up | an update over the old version keeps every sign-in and setting |
 | 6 | The shell: top bar, navigation, Back, suspend and resume | XAML holds one page and the player |

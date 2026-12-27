@@ -1,4 +1,4 @@
-//! Signing in with a name and a password (`PasswordSignIn` in C#). Neither call follows a redirect: a password must not
+//! Signing in with a name and a password. Neither call follows a redirect: a password must not
 //! reach another host, not even on a home network.
 
 use serde::{Deserialize, Serialize};
