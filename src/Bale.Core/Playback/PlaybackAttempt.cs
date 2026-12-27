@@ -196,8 +196,10 @@ public sealed record PlaybackAsked(string FileId, string? AudioTrackId, int? Aud
 /// <param name="Change">
 /// The first thing that the plan changes about the stream that plays, a fixed name for the log. Null: the stream can go on.
 /// </param>
+/// <param name="SubtitleOpensSource">The plan's subtitle can't come to a stream that is open already.</param>
 /// <param name="KeepsRoute">A seek's plan is the same route, so the seek may use it.</param>
-public sealed record PlaybackNewPlan(ulong Number, PlaybackDecision Decision, int AttemptCount, string? Change, bool KeepsRoute);
+public sealed record PlaybackNewPlan(ulong Number, PlaybackDecision Decision, int AttemptCount, string? Change, bool SubtitleOpensSource,
+    bool KeepsRoute);
 
 /// <summary>A plan that plays or played, by the number under which Rust knows it.</summary>
 public sealed class PlaybackPlanRecord

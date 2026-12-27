@@ -8,7 +8,7 @@ use std::time::Instant;
 use super::error::SessionError;
 use crate::abi_api::ApiSession;
 use crate::api::{Api, ApiError, Stop};
-use crate::sign_in::{ActingAs, Asking, Renewal, SignIn, Viewer};
+use crate::sign_in::{ActingAs, Asking, MayRefuseLogin, Renewal, SignIn, Unanswered, Viewer};
 
 pub struct Connection {
     session: Arc<ApiSession>,
@@ -58,6 +58,26 @@ impl Connection {
         let answer = answered.map_err(|why| why.for_player())?;
         self.check()?;
         Ok(answer)
+    }
+
+    /// Without a slash at its end.
+    pub fn address(&self) -> &str {
+        &self.session.server
+    }
+
+    /// Fetches a file with the viewer's login, once more after the server refused it. On this thread.
+    pub fn fetch<T, E: MayRefuseLogin>(
+        &self,
+        stop: &Stop,
+        call: impl Fn(Api) -> Result<T, E>,
+    ) -> Result<T, Unanswered<E>> {
+        let asking = Asking {
+            server: &self.session.server,
+            acting: &self.viewer,
+            stop,
+            renewal: Renewal::Once,
+        };
+        self.sign_in.ask(asking, call)
     }
 
     /// Asks on a thread of its own, so that a stop is heard at once even from a server that says nothing.
