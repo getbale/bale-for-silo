@@ -10,8 +10,11 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 
 use serde_json::Value;
+use ui::bar_content::{Avatar, Content, Style, Tab, TabState, Wordmark};
+use ui::icon::Icon;
+use ui::layout::Shade;
 use ui::log;
-use ui::win::topbar::{Avatar, BarView, Content, Style, Tab, TabState, Wordmark};
+use ui::win::topbar::BarView;
 use ui::win::{backbar, topbar};
 use windows::UI::Composition::{Compositor, ContainerVisual};
 use windows_core::{IInspectable, Interface};
@@ -382,9 +385,15 @@ fn parse_bar(json: &str) -> Option<Content> {
         fade_ms: num(s, "fade_ms"),
         move_ms: num(s, "move_ms"),
     };
-    let four = |key: &str| -> [f32; 4] {
+    let shade = |key: &str| {
         let v = floats(value.get(key)).unwrap_or_default();
-        std::array::from_fn(|i| v.get(i).copied().unwrap_or(0.0))
+        let [color, opacity, blur, y] = std::array::from_fn(|i| v.get(i).copied().unwrap_or(0.0));
+        Shade {
+            color: color as u32,
+            opacity,
+            blur,
+            y,
+        }
     };
     let tabs = value
         .get("tabs")?
@@ -397,11 +406,7 @@ fn parse_bar(json: &str) -> Option<Content> {
                 |i: usize| -> Option<[f32; 3]> { floats(marks.get(i))?.get(..3)?.try_into().ok() };
             let expanded = t.get("expanded").and_then(Value::as_bool).unwrap_or(false);
             Some(Tab {
-                icon: t
-                    .get("icon")
-                    .and_then(Value::as_str)
-                    .unwrap_or("")
-                    .to_owned(),
+                icon: icon_named(t.get("icon").and_then(Value::as_str).unwrap_or("")),
                 title: t
                     .get("title")
                     .and_then(Value::as_str)
@@ -448,10 +453,25 @@ fn parse_bar(json: &str) -> Option<Content> {
         wordmark,
         style,
         tabs,
-        shade: four("shade"),
-        wordmark_shade: four("wordmark_shade"),
+        shade: shade("shade"),
+        wordmark_shade: shade("wordmark_shade"),
         tagline,
     })
+}
+
+fn icon_named(name: &str) -> Icon {
+    match name {
+        "search" => Icon::Search,
+        "film" => Icon::Film,
+        "tv" => Icon::Tv,
+        "music" => Icon::Music,
+        "book-headphones" => Icon::BookHeadphones,
+        "layers" => Icon::Layers,
+        "sparkles" => Icon::Sparkles,
+        "calendar" => Icon::Calendar,
+        "undo-2" => Icon::Undo2,
+        _ => Icon::House,
+    }
 }
 
 #[cfg(test)]
@@ -472,7 +492,7 @@ mod tests {
         assert_eq!(bar.tabs[0].widths, [28.0, 70.0]);
         assert!(bar.tabs[0].state.current);
         assert_eq!(bar.style.fade_ms, 150.0);
-        assert_eq!(bar.shade[2], 6.0);
+        assert_eq!(bar.shade.blur, 6.0);
         assert!(parse_bar(r#"{"style": {}, "tabs": []}"#).is_none());
         assert_eq!(bar.tabs[0].right, None);
         assert!(bar.tagline.text.is_empty());

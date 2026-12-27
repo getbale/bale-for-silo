@@ -20,13 +20,14 @@ use std::time::Duration;
 
 use serde::Deserialize;
 use ui::input::Action as Press;
+pub use ui::shell_content::Event as Drawn;
 
 use self::calls::{Call, Chosen};
 use self::keys::{Anchor, Key, ShellModel};
 use self::library_menu::{LibraryMenu, WithCollections};
 use self::profile_menu::Others;
 use self::root::Root;
-pub use self::show::{BarContent, Draw, MenuContent, MenuPlace, ProfileContent, TabContent};
+pub use self::show::Draw;
 use self::tabs::{LibraryTab, Tab};
 use crate::host::{Attach, Request, Told};
 use crate::page::{self, Page, Tickets};
@@ -39,17 +40,9 @@ const DWELL: u8 = 1;
 /// A library's sections come once focus rests on it (SiloTheme.swift).
 const FOLLOW: u8 = 2;
 const FOLLOW_AFTER: Duration = Duration::from_millis(150);
-
-/// What the drawn shell tells.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Drawn {
-    /// The bar is there.
-    BarOpened,
-    /// It can't be drawn: there is none until the next page, or a return, tries again (ui-spec ST-6).
-    BarFailed,
-    /// The open menu can't be drawn.
-    MenuFailed,
-}
+/// A menu that closed has faded out, and its surfaces can go.
+const FADE: u8 = 3;
+const FADE_AFTER: Duration = Duration::from_millis(300);
 
 /// Whose shell it is, from the host's JSON.
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -120,6 +113,8 @@ pub struct Shell {
     says_focus: bool,
     /// The library with focus has no sections beside it yet.
     follow: Option<u64>,
+    /// A menu is fading out.
+    fade: Option<u64>,
     tickets: Tickets,
 
     requests: bool,
@@ -158,6 +153,7 @@ impl Shell {
             dwell: None,
             says_focus: false,
             follow: None,
+            fade: None,
             tickets: Tickets::default(),
             requests: false,
             others: Others::default(),
@@ -270,6 +266,9 @@ impl Shell {
                 self.act(actions);
             }
             FOLLOW if self.follow == Some(ticket) => self.follow_library(),
+            FADE if self.fade == Some(ticket) && self.drawn.menu.is_none() => {
+                self.steps.push(Step::Draw(Draw::MenuGone));
+            }
             _ => {}
         }
     }

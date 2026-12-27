@@ -16,7 +16,7 @@ use crate::grid_page::source::Source;
 use crate::host::BarItemKind;
 use crate::page::Call as _;
 use crate::test_visit::{self, attach};
-use ui::cascade;
+use ui::{cascade, shell_content as content};
 
 type Visit = test_visit::Visit<Shell, ShellScreen, Server>;
 
@@ -99,9 +99,11 @@ impl test_visit::Library for Server {
 
 /// What is drawn of the shell.
 struct ShellScreen {
-    bar: Option<BarContent>,
-    menu: Option<MenuContent>,
-    profile: Option<ProfileContent>,
+    bar: Option<content::Bar>,
+    menu: Option<content::Menu>,
+    profile: Option<content::Profile>,
+    /// The surfaces of the last menu are still there.
+    has_menu: bool,
 }
 
 impl ShellScreen {
@@ -127,13 +129,13 @@ impl ShellScreen {
 
     fn titles(&self) -> Vec<&'static str> {
         let tabs = self.bar.iter().flat_map(|bar| &bar.tabs);
-        tabs.map(|tab| tab.tab.title()).collect()
+        tabs.map(|tab| tab.title).collect()
     }
 
     /// The tab whose page is under the bar.
     fn current(&self) -> Option<&'static str> {
         let mut tabs = self.bar.iter().flat_map(|bar| &bar.tabs);
-        tabs.find(|tab| tab.is_current).map(|tab| tab.tab.title())
+        tabs.find(|tab| tab.is_current).map(|tab| tab.title)
     }
 }
 
@@ -147,13 +149,18 @@ impl test_visit::Screen for ShellScreen {
             bar: None,
             menu: None,
             profile: None,
+            has_menu: false,
         }
     }
 
     fn draw(&mut self, draw: Draw) {
         match draw {
             Draw::Bar(bar) => self.bar = Some(bar),
-            Draw::Menu(menu) => self.menu = menu,
+            Draw::Menu(menu) => {
+                self.has_menu |= menu.is_some();
+                self.menu = menu;
+            }
+            Draw::MenuGone => self.has_menu = false,
             Draw::Profile(profile) => self.profile = profile,
         }
     }
@@ -316,7 +323,7 @@ fn choose_in_profile(shell: &mut Visit, label: &str) {
         shell.press(Press::Select);
     }
     let rows = &shell.screen.profile.as_ref().unwrap().rows;
-    let row = rows.iter().position(|row| row.label() == label);
+    let row = rows.iter().position(|row| row.label == label);
     for _ in 0..row.expect(label) {
         shell.press(Press::Down);
     }

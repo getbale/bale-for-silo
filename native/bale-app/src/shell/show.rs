@@ -1,108 +1,33 @@
 //! What is on screen of the shell, and what a screen reader finds there.
 
-use ui::cascade;
+use ui::shell_content as content;
+use ui::{cascade, profile_menu as drawn_menu};
 
 use super::choices::FOR_YOU;
 use super::keys::Focus;
 use super::library_menu::{LibraryMenu, Section, WithCollections};
 use super::profile_menu::{self, Row};
 use super::tabs::{Library, LibraryType, Tab};
-use super::{Bar, Menu, Request, Shell, Step};
+use super::{Bar, FADE, FADE_AFTER, Menu, Request, Shell, Step};
 use crate::host::{BarItem, BarItemKind};
 
 /// A change of the drawn shell.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Draw {
-    Bar(BarContent),
+    Bar(content::Bar),
     /// The Library or For You menu; None: it closes.
-    Menu(Option<MenuContent>),
-    Profile(Option<ProfileContent>),
-}
-
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct BarContent {
-    pub tabs: Vec<TabContent>,
-    /// Focus is in the bar or in one of its menus: the tabs stand out more (TB-7).
-    pub is_active: bool,
-    pub initial: String,
-    pub avatar_has_focus: bool,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct TabContent {
-    pub tab: Tab,
-    /// Its page is under the bar.
-    pub is_current: bool,
-    /// It shows its title: it has focus, or its menu is open (TB-8).
-    pub is_expanded: bool,
-    pub has_focus: bool,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct MenuContent {
-    /// The tab that it hangs from, by its place.
-    pub tab: usize,
-    pub menu: cascade::Menu,
-    /// The row with focus, by its column and its place.
-    pub focus: Option<(usize, usize)>,
-}
-
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct ProfileContent {
-    pub name: String,
-    pub server: String,
-    pub initial: String,
-    pub rows: Vec<Row>,
-    pub focus: Option<usize>,
-}
-
-/// Where a menu hangs under its tab, in epx of the window.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct MenuPlace {
-    pub left: f32,
-    /// The middle that it grows from, from its left.
-    pub center_x: f32,
-}
-
-impl MenuPlace {
-    const COLUMN: f32 = 230.0;
-    /// The sections beside the libraries, and the gap before them.
-    const SECOND_COLUMN: f32 = 9.0 + 150.0;
-    /// As much of the window's sides stays free.
-    const SAFE: f32 = 48.0;
-
-    /// The first column is centred on the tab, as far as the window allows (TVMainTabView.swift).
-    pub fn of(menu: &cascade::Menu, tab_center: f32, window: f32) -> Self {
-        let left = |width: f32| {
-            let most = (window - Self::SAFE - width).max(Self::SAFE);
-            (tab_center - Self::COLUMN / 2.0).clamp(Self::SAFE, most)
-        };
-        // A library menu leaves room for its second column also when it has none.
-        let (width, shown) = match menu {
-            cascade::Menu::Library { libraries, .. } => {
-                let both = Self::COLUMN + Self::SECOND_COLUMN;
-                let shown = if libraries.is_empty() {
-                    Self::COLUMN
-                } else {
-                    both
-                };
-                (both, shown)
-            }
-            _ => (Self::COLUMN, Self::COLUMN),
-        };
-        Self {
-            left: left(width),
-            center_x: (tab_center - left(shown)).clamp(0.0, Self::COLUMN),
-        }
-    }
+    Menu(Option<content::Menu>),
+    /// The menu that closed has faded out.
+    MenuGone,
+    Profile(Option<content::Profile>),
 }
 
 /// What was drawn last.
 #[derive(Debug, Default)]
 pub(super) struct Shown {
-    bar: Option<BarContent>,
-    menu: Option<MenuContent>,
-    profile: Option<ProfileContent>,
+    bar: Option<content::Bar>,
+    pub(super) menu: Option<content::Menu>,
+    profile: Option<content::Profile>,
 }
 
 impl Shell {
@@ -117,12 +42,17 @@ impl Shell {
             return;
         }
         let bar = self.bar_content();
-        if self.drawn.bar.as_ref() != Some(&bar) {
+        let is_new = self.drawn.bar.as_ref() != Some(&bar);
+        if is_new {
             self.drawn.bar = Some(bar.clone());
             self.steps.push(Step::Draw(Draw::Bar(bar)));
         }
         let menu = self.menu_content();
-        if self.drawn.menu != menu {
+        // The tabs' widths follow the focus, and an open menu its tab.
+        if self.drawn.menu != menu || (is_new && menu.is_some()) {
+            if menu.is_none() {
+                self.wait_for_the_fade();
+            }
             self.drawn.menu.clone_from(&menu);
             self.steps.push(Step::Draw(Draw::Menu(menu)));
         }
@@ -136,6 +66,17 @@ impl Shell {
         }
     }
 
+    /// A menu that closes is still drawn while it fades out.
+    fn wait_for_the_fade(&mut self) {
+        let ticket = self.tickets.issue();
+        self.fade = Some(ticket);
+        self.steps.push(Step::Wait {
+            timer: FADE,
+            ticket,
+            after: FADE_AFTER,
+        });
+    }
+
     /// The tab that the open menu hangs from, by its place.
     fn menu_tab(&self) -> Option<usize> {
         let tab = match self.menu.as_ref()? {
@@ -146,17 +87,18 @@ impl Shell {
         self.tabs.iter().position(|one| *one == tab)
     }
 
-    fn bar_content(&self) -> BarContent {
+    fn bar_content(&self) -> content::Bar {
         let focused = match self.keys.focus() {
             Some(Focus::Tab(tab)) => Some(tab),
             _ => None,
         };
         let expanded = focused.or_else(|| self.menu_tab());
         let tabs = self.tabs.iter().enumerate();
-        BarContent {
+        content::Bar {
             tabs: tabs
-                .map(|(place, tab)| TabContent {
-                    tab: *tab,
+                .map(|(place, tab)| content::Tab {
+                    icon: tab.icon(),
+                    title: tab.title(),
                     is_current: Some(*tab) == self.selected,
                     is_expanded: Some(place) == expanded,
                     has_focus: Some(place) == focused,
@@ -182,7 +124,7 @@ impl Shell {
         }
     }
 
-    fn menu_content(&self) -> Option<MenuContent> {
+    fn menu_content(&self) -> Option<content::Menu> {
         let menu = match self.menu.as_ref()? {
             Menu::Library(menu) => library_content(menu, &self.with_collections),
             Menu::ForYou => cascade::Menu::ForYou {
@@ -196,25 +138,25 @@ impl Shell {
             },
             Menu::Profile => return None,
         };
-        Some(MenuContent {
+        Some(content::Menu {
             tab: self.menu_tab()?,
             menu,
             focus: self.row_with_focus(),
         })
     }
 
-    fn profile_content(&self) -> Option<ProfileContent> {
+    fn profile_content(&self) -> Option<content::Profile> {
         if self.menu != Some(Menu::Profile) {
             return None;
         }
         let rows = profile_menu::rows(self.requests, self.others);
         let focus = self.row_with_focus().map(|(_, row)| row);
-        Some(ProfileContent {
+        Some(content::Profile {
             name: self.start.name.clone(),
             server: self.start.server.clone(),
             initial: self.initial(),
             focus: focus.filter(|row| *row < rows.len()),
-            rows,
+            rows: rows.into_iter().map(drawn_row).collect(),
         })
     }
 
@@ -292,14 +234,26 @@ impl Shell {
         format!("rust shell {focus} menu={menu}")
     }
 
+    /// Where focus is, on a line of its own that is empty without a bar; then what the shell shows.
     pub(super) fn description(&self) -> String {
+        let focus = match self.bar {
+            Bar::Open => self.focus_text(),
+            Bar::Coming | Bar::Down => String::new(),
+        };
         format!(
-            "{} tab={} tabs={} root={}",
-            self.focus_text(),
+            "{focus}\ntab={} tabs={} root={}",
             self.selected.map_or("none", Tab::title),
             self.tabs.len(),
             self.root.as_ref().map_or("none", |root| root.kind()),
         )
+    }
+}
+
+fn drawn_row(row: Row) -> drawn_menu::Row {
+    drawn_menu::Row {
+        label: row.label().to_owned(),
+        icon: row.icon(),
+        destructive: row.is_destructive(),
     }
 }
 

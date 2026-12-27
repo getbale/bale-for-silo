@@ -4,6 +4,7 @@ use super::*;
 
 const DWELL_TIMER: u8 = super::super::DWELL;
 const FOLLOW_TIMER: u8 = super::super::FOLLOW;
+const FADE_TIMER: u8 = super::super::FADE;
 
 #[test]
 fn a_menu_opens_once_focus_has_rested_on_its_tab() {
@@ -47,7 +48,7 @@ fn a_menu_that_was_closed_onto_its_tab_does_not_open_again() {
     shell.waits.clear();
     assert!(shell.press_beside(Press::Back));
     assert_eq!(shell.focus(), "tab2 menu=none");
-    assert!(shell.waits.is_empty());
+    assert!(shell.waits.iter().all(|(timer, _)| *timer == FADE_TIMER));
     // Elsewhere and back again it does.
     shell.press(Press::Left);
     shell.press(Press::Right);
@@ -217,7 +218,7 @@ fn the_profile_menu_asks_about_requests_again_and_its_rows_change_while_it_is_op
     shell.press(Press::Select);
     let rows = |shell: &Visit| -> Vec<_> {
         let profile = shell.screen.profile.as_ref().unwrap();
-        profile.rows.iter().map(|row| row.label()).collect()
+        profile.rows.iter().map(|row| row.label.clone()).collect()
     };
     let fixed = [
         "History",
@@ -244,32 +245,25 @@ fn the_profile_menu_asks_about_requests_again_and_its_rows_change_while_it_is_op
 #[test]
 fn the_dwell_and_the_sections_have_timers_of_their_own() {
     assert_ne!(DWELL_TIMER, FOLLOW_TIMER);
+    assert!(![DWELL_TIMER, FOLLOW_TIMER].contains(&FADE_TIMER));
 }
 
 #[test]
-fn a_menu_hangs_centred_under_its_tab_within_the_safe_area() {
-    let for_you = cascade::Menu::ForYou {
-        header: String::new(),
-        rows: Vec::new(),
-    };
-    let place = |menu, center| {
-        let place = MenuPlace::of(menu, center, 960.0);
-        (place.left, place.center_x)
-    };
-    assert_eq!(place(&for_you, 480.0), (365.0, 115.0));
-    assert_eq!(place(&for_you, 100.0), (48.0, 52.0));
-    assert_eq!(place(&for_you, 900.0), (682.0, 218.0));
-    let library = |libraries| cascade::Menu::Library {
-        header: String::new(),
-        libraries,
-        anchor: 0,
-        current: 0,
-        section_header: String::new(),
-        sections: Vec::new(),
-    };
-    // Room for both columns, also when there is only one.
-    let one = library(Vec::new());
-    assert_eq!(place(&one, 900.0), (523.0, 218.0));
-    let two = library(vec![cascade::Library::default(); 2]);
-    assert_eq!(place(&two, 900.0), (523.0, 230.0));
+fn a_menu_gives_its_surfaces_back_once_it_has_faded_out() {
+    let mut shell = with_menu("Movies");
+    shell.press_beside(Press::Back);
+    assert!(shell.screen.menu.is_none() && shell.screen.has_menu);
+    shell.time_up_of(FADE_TIMER);
+    assert!(!shell.screen.has_menu);
+}
+
+#[test]
+fn a_menu_that_opens_during_the_fade_keeps_its_surfaces() {
+    let mut shell = with_menu("Movies");
+    shell.press_beside(Press::Back);
+    shell.focus_tab("Series");
+    shell.dwell();
+    assert!(shell.screen.menu.is_some());
+    shell.time_up_of(FADE_TIMER);
+    assert!(shell.screen.has_menu);
 }

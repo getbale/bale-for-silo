@@ -230,6 +230,6 @@ fn the_debug_server_gets_the_words_that_scripts_read() {
     assert_eq!(shell.page.focus_text(), "rust shell tab2 menu=library");
     assert_eq!(
         shell.page.describe(),
-        "rust shell tab2 menu=library tab=Home tabs=6 root=home"
+        "rust shell tab2 menu=library\ntab=Home tabs=6 root=home"
     );
 }

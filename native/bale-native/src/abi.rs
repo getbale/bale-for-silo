@@ -46,6 +46,7 @@ use ui::win::player::{
 };
 use ui::win::profiles::{self, ProfilesView};
 use ui::win::settings::{self, SettingsView};
+use ui::win::shell::{self, ShellView};
 use ui::win::signin::{self, SignInView};
 use ui::win::{UiThread, ms_since_process_start};
 #[cfg(feature = "debug-probes")]
@@ -72,7 +73,7 @@ mod surface_abi;
 #[path = "app_abi/mod.rs"]
 mod app_abi;
 
-const ABI_VERSION: u32 = 79;
+const ABI_VERSION: u32 = 81;
 
 const OK: i32 = 0;
 const S_FALSE: i32 = 1;
@@ -105,6 +106,7 @@ enum Kind {
     Player,
     Calendar,
     HomeSections,
+    Shell,
 }
 
 impl Kind {
@@ -122,8 +124,24 @@ impl Kind {
             Self::Player => player::installed(),
             Self::Calendar => calendar::installed(),
             Self::HomeSections => home_sections::installed(),
+            Self::Shell => shell::installed(),
         }
     }
+
+    fn place(self) -> Place {
+        match self {
+            Self::Shell => Place::Shell,
+            _ => Place::Page,
+        }
+    }
+}
+
+/// Where a page is on screen: one at each at a time.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Place {
+    Page,
+    /// Over a page, which has the rest of the window.
+    Shell,
 }
 
 /// A page's events to the host: `(kind, first, second, text, length)`.
@@ -169,13 +187,29 @@ impl Drop for Open {
     }
 }
 
-/// The calling thread's page, and how many there have been.
+/// The calling thread's pages, and how many there have been.
 #[derive(Default)]
 struct State {
     open: Option<Open>,
+    shell: Option<Open>,
     opened: u64,
     #[cfg(feature = "debug-probes")]
     closed: u64,
+}
+
+impl State {
+    fn at(&mut self, place: Place) -> &mut Option<Open> {
+        match place {
+            Place::Page => &mut self.open,
+            Place::Shell => &mut self.shell,
+        }
+    }
+
+    /// The page that is open as `handle`.
+    fn of(&mut self, handle: u64) -> Option<&mut Open> {
+        let mut all = [&mut self.open, &mut self.shell].into_iter().flatten();
+        all.find(|open| open.handle == handle)
+    }
 }
 
 thread_local! {
@@ -184,24 +218,57 @@ thread_local! {
 
 /// Runs an export. A panic ends the page.
 fn guard(what: &str, work: impl FnOnce() -> i32) -> i32 {
+    guard_at(Place::Page, what, work)
+}
+
+/// Runs something of what is on screen at `place`. A panic ends that.
+fn guard_at(place: Place, what: &str, work: impl FnOnce() -> i32) -> i32 {
     catch_unwind(AssertUnwindSafe(work)).unwrap_or_else(|_| {
         log::write(&format!("{what} panicked"));
-        let _ = catch_unwind(close);
+        let _ = catch_unwind(|| close(place));
         E_UNEXPECTED
     })
 }
 
 /// Runs `work` on the state of `handle`'s page, if that is still there.
 fn page(handle: u64, what: &str, work: impl FnOnce(&mut Open) -> i32) -> i32 {
-    guard(what, || {
-        STATE.with_borrow_mut(|state| match &mut state.open {
-            Some(open) if open.handle == handle && open.kind.installed() => work(open),
+    guard_at(place_of(handle), what, || {
+        STATE.with_borrow_mut(|state| match state.of(handle) {
+            Some(open) if open.kind.installed() => work(open),
             _ => E_HANDLE,
         })
     })
 }
 
-fn close() {
+fn place_of(handle: u64) -> Place {
+    let place = STATE.with_borrow_mut(|state| Some(state.of(handle)?.kind.place()));
+    place.unwrap_or(Place::Page)
+}
+
+fn close(place: Place) {
+    match place {
+        Place::Page => uninstall_page(),
+        Place::Shell => shell::uninstall(),
+    }
+    // Dropped outside the borrow.
+    let open = STATE.with_borrow_mut(|state| {
+        let open = state.at(place).take();
+        #[cfg(feature = "debug-probes")]
+        {
+            state.closed += u64::from(open.is_some());
+        }
+        open
+    });
+    if let Some(open) = open {
+        log::write(&format!(
+            "page closed: {:?} outgoing visual {}",
+            open.kind, open.leave_visual
+        ));
+        app_abi::off_screen(open.handle);
+    }
+}
+
+fn uninstall_page() {
     // The page's text fields go with it, first: their system parts call back.
     ui::win::entry::set_hooks(None);
     ui::win::fields::uninstall();
@@ -217,22 +284,6 @@ fn close() {
     player::uninstall();
     calendar::uninstall();
     home_sections::uninstall();
-    // Dropped outside the borrow.
-    let open = STATE.with_borrow_mut(|state| {
-        let open = state.open.take();
-        #[cfg(feature = "debug-probes")]
-        {
-            state.closed += u64::from(open.is_some());
-        }
-        open
-    });
-    if let Some(open) = open {
-        log::write(&format!(
-            "page closed: {:?} outgoing visual {}",
-            open.kind, open.leave_visual
-        ));
-    }
-    app_abi::off_screen();
 }
 
 /// The size in physical pixels, if the host's numbers make one.
@@ -281,6 +332,7 @@ pub unsafe extern "C" fn bale_ui_open(
             (width, height, scale),
             (assets, assets_length),
             handle,
+            Place::Page,
             |host| {
                 let view = HomeView::new(
                     &host.compositor,
@@ -330,6 +382,7 @@ unsafe fn open_page(
     (width, height, scale): (f32, f32, f32),
     (assets, assets_length): (*const u8, usize),
     handle: *mut u64,
+    place: Place,
     make: impl FnOnce(&Host) -> Result<Kind>,
 ) -> i32 {
     static HOOK: Once = Once::new();
@@ -337,7 +390,7 @@ unsafe fn open_page(
     if compositor.is_null() || container.is_null() || assets.is_null() || handle.is_null() {
         return E_POINTER;
     }
-    guard("open", || {
+    guard_at(place, "open", || {
         // SAFETY: non-null and, as the caller promises, live through this call; only borrowed here.
         let (compositor, container) = unsafe {
             (
@@ -352,13 +405,13 @@ unsafe fn open_page(
         else {
             return E_INVALIDARG;
         };
-        let open = STATE.with_borrow(|state| state.open.as_ref().map(|open| open.kind));
+        let open = STATE.with_borrow_mut(|state| state.at(place).as_ref().map(|open| open.kind));
         if let Some(kind) = open {
             if kind.installed() {
                 return E_ILLEGAL_STATE;
             }
             // A panic ended that page.
-            close();
+            close(place);
         }
         match open_in(compositor, container, size, scale, Path::new(assets), make) {
             Ok(opened) => {
@@ -368,7 +421,7 @@ unsafe fn open_page(
             }
             Err(error) => {
                 // make can install the renderer before attachment fails. No handle will reach the host.
-                close();
+                close(place);
                 log::write(&format!("no page: {error}"));
                 error.code().0
             }
@@ -403,7 +456,7 @@ fn open_in(
     log::write(&format!("page opened: {kind:?} {size:?} at {scale}"));
     STATE.with_borrow_mut(|state| {
         state.opened = handle;
-        state.open = Some(Open {
+        *state.at(kind.place()) = Some(Open {
             handle,
             kind,
             root,
@@ -429,7 +482,9 @@ fn open_in(
 #[unsafe(no_mangle)]
 pub extern "C" fn bale_ui_key(handle: u64, key: i32, is_down: i32, is_repeat: i32) -> i32 {
     // A text field with focus gets each key first, outside the page's borrow: the system calls back.
-    if is_down != 0 && ui::win::entry::active().is_some() && page(handle, "key", |_| OK) == OK {
+    let place = place_of(handle);
+    let has_field = place == Place::Page && ui::win::entry::active().is_some();
+    if is_down != 0 && has_field && page(handle, "key", |_| OK) == OK {
         let taken = guard("field key", || {
             i32::from(ui::win::entry::key(key, is_repeat != 0) != ui::win::entry::Key::NotText)
         });
@@ -445,7 +500,7 @@ pub extern "C" fn bale_ui_key(handle: u64, key: i32, is_down: i32, is_repeat: i3
         is_down: is_down != 0,
         is_repeat: is_repeat != 0,
     };
-    if app_abi::key_of_page(press) {
+    if place == Place::Page && app_abi::key_of_page(press) {
         return Reply::Handled as i32;
     }
     if is_down != 0
@@ -472,6 +527,10 @@ fn drawn_page_key(handle: u64, key: i32, is_down: bool, is_repeat: bool) -> i32 
     page(handle, "key", |open| {
         if !is_down && open.field_keys.remove(&key) {
             return Reply::Handled as i32;
+        }
+        if open.kind == Kind::Shell {
+            // Its keys act as they go down, and the state had them.
+            return Reply::NotHandled as i32;
         }
         if open.kind == Kind::Calendar {
             let press = Press {
@@ -598,6 +657,7 @@ fn drawn_page_key(handle: u64, key: i32, is_down: bool, is_repeat: bool) -> i32 
                 ),
                 None => return E_UNEXPECTED,
             },
+            Kind::Shell => return Reply::NotHandled as i32,
             Kind::Pictures => match avatars::with("key", |view| view.input(action)) {
                 Some(moved) => (
                     moved != PicturesMove::Nothing,
@@ -695,6 +755,7 @@ common!(AvatarsView);
 common!(PlayerView);
 common!(CalendarView);
 common!(HomeSectionsView);
+common!(ShellView);
 
 /// Runs `work` on the open page, whichever it is.
 fn either(open: &Open, what: &str, work: impl Fn(&mut dyn Common) -> Result<()>) -> i32 {
@@ -711,6 +772,7 @@ fn either(open: &Open, what: &str, work: impl Fn(&mut dyn Common) -> Result<()>)
         Kind::Player => player::with(what, |view| work(view)),
         Kind::Calendar => calendar::with(what, |view| work(view)),
         Kind::HomeSections => home_sections::with(what, |view| work(view)),
+        Kind::Shell => shell::with(what, |view| work(view)),
     };
     if done.is_some() { OK } else { E_UNEXPECTED }
 }
@@ -870,7 +932,7 @@ pub unsafe extern "C" fn bale_ui_trueline(
     let mut found = None;
     let hr = page(handle, "trueline", |open| {
         let done = match open.kind {
-            Kind::Home => return E_NOTIMPL,
+            Kind::Home | Kind::Shell => return E_NOTIMPL,
             Kind::Grid => grid::with("trueline", |view| {
                 found = view.trueline();
                 Ok(())
@@ -944,18 +1006,22 @@ pub unsafe extern "C" fn bale_ui_free(text: *mut u8, length: usize) {
 /// Closes the page. A second call, or a stale handle, does nothing.
 #[unsafe(no_mangle)]
 pub extern "C" fn bale_ui_close(handle: u64, transition: i32) -> i32 {
-    guard("close", || {
+    let place = place_of(handle);
+    guard_at(place, "close", || {
         if STATE.with_borrow_mut(|state| {
-            let Some(open) = state.open.as_mut().filter(|o| o.handle == handle) else {
+            let Some(open) = state.of(handle) else {
                 return false;
             };
             // Closing the only live controller must not erase the outgoing slot while the
             // incoming one is hidden for artwork preparation. XAML drops its container on Unloaded.
-            open.leave_visual =
-                transition != 0 && matches!(open.kind, Kind::Grid | Kind::Landing | Kind::Detail);
+            open.leave_visual = transition != 0
+                && matches!(
+                    open.kind,
+                    Kind::Grid | Kind::Landing | Kind::Detail | Kind::Shell
+                );
             true
         }) {
-            close();
+            close(place);
         }
         OK
     })
@@ -1354,6 +1420,7 @@ pub unsafe extern "C" fn bale_ui_player_open(
             (width, height, scale),
             (assets, assets_length),
             handle,
+            Place::Page,
             |host| {
                 let handle = host.handle;
                 let sink =

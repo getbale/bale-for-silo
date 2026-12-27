@@ -5,14 +5,14 @@
 //!
 //! The C ABI of the pages, declared again in `src/Bale.Xbox/Services/RustUi.cs`:
 //!
-//! - Every call but `bale_ui_abi_version`, `bale_ui_free` and `bale_app_free` comes from the XAML UI thread, which owns the one page.
+//! - Every call but `bale_ui_abi_version`, `bale_ui_free` and `bale_app_free` comes from the XAML UI thread, which owns the pages.
 //! - A handle is a number, not a pointer. It goes stale when its page closes, and calls with a stale or foreign one
 //!   change nothing: closing twice is safe.
 //! - Results are HRESULTs, negative on failure; `bale_ui_key`'s is one of [`Reply`] when not negative.
 //! - The two WinRT pointers are borrowed for the call. The page holds its own references, and drops them, its visuals,
 //!   its graphics device and its threads' work when it closes.
 //! - Panics stop at the boundary, and end the page alone (`E_UNEXPECTED`).
-//! - One page at a time: Home (`bale_ui_open`) or a page of bale-app (`bale_app_open`);
+//! - One page at a time: Home (`bale_ui_open`) or a page of bale-app (`bale_app_open`), and the shell over it (ABI 81);
 //!   ABI 19 adds the player controls
 //!   (`bale_ui_player_open`, `_set`, `_show`, `_progress`, `_focus`), ABI 20 its track menus (`bale_ui_player_menu`);
 //!   `bale_ui_key`, `bale_ui_focus`, `bale_ui_resize`, `bale_ui_suspend`, `bale_ui_resume`, `bale_ui_stats` and
@@ -92,6 +92,10 @@
 //! and `bale_ui_dialog_*` are gone, and `bale_ui_detail_action_rect` with the host's own menus. The menu of a card is the
 //! page's and the layer's too: `bale_ui_key` tells the page of Select and Menu on a card, and `bale_ui_landing_focused_art`,
 //! `bale_app_menu_card`, `bale_app_card_menu` and `bale_ui_panel_*` are gone.
+//!
+//! ABI 81 (80 is the player's): the shell over a root page is a `bale_app_*` page too, in a container of its own beside
+//! the root page's: its bar, the menus of the bar and what they do. `bale_app_back` tells it of Back before the page under
+//! the bar and after it.
 //!
 //! ABI 34: bale_ui_close(handle, transition) leaves the last grid, landing or Detail visual
 //! on the outgoing host until XAML unloads it when transition is nonzero. bale_ui_return_slot reads the focused landing slot or

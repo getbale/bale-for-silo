@@ -10,6 +10,7 @@ from zipfile import ZipFile
 
 
 REQUIRED = frozenset("""
+    bale_app_back
     bale_app_create
     bale_app_free
     bale_app_open
@@ -63,6 +64,8 @@ DEBUG_ONLY = frozenset("""
     bale_app_describe
     bale_app_fail_next_call
     bale_app_overlays_describe
+    bale_app_shell_fail
+    bale_app_shell_stats
     bale_ui_open
     bale_ui_shell_memory
     bale_ui_stats

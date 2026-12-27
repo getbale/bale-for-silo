@@ -27,7 +27,7 @@ use ui::log;
 use ui::win::UiThread;
 use windows::Win32::Foundation::E_FAIL;
 
-use super::super::{Host, Kind, OK, Reply, either, guard, page as drawn_page};
+use super::super::{Host, Kind, OK, Place, Reply, either, guard_at, page as drawn_page};
 use super::fields::{self, Fields};
 use super::follow::Followed;
 use super::overlays;
@@ -49,7 +49,18 @@ struct Apps {
     created: u64,
     pages: HashMap<u64, App>,
     saved: SavedLists,
-    shown: Option<Shown>,
+    /// One at each [`Place`] at most.
+    shown: Vec<Shown>,
+}
+
+impl Apps {
+    fn shown(&mut self, app: u64) -> Option<&mut Shown> {
+        self.shown.iter_mut().find(|shown| shown.app == app)
+    }
+
+    fn drawn(&mut self, handle: u64) -> Option<&mut Shown> {
+        self.shown.iter_mut().find(|shown| shown.handle == handle)
+    }
 }
 
 struct App {
@@ -65,9 +76,11 @@ impl Drop for App {
     }
 }
 
-/// The page on screen, for one visit.
+/// A page on screen, for one visit.
 struct Shown {
     app: u64,
+    #[cfg_attr(not(feature = "debug-probes"), expect(dead_code))]
+    place: Place,
     /// The drawn page's, which no other visit has.
     handle: u64,
     requests: Requests,
@@ -138,8 +151,16 @@ pub trait Running: Any {
     fn beside(&self) -> fn(u64, Action) -> bool;
     /// [`Page::leave`], and what follows. False: the page is left.
     fn leaver(&self) -> fn(u64, Action) -> bool;
+    /// [`Page::repeats_select`].
+    fn repeats_select(&self) -> bool;
+    /// [`Page::menu_beside`], and what follows. False: the page has no use for the key.
+    fn menu_presser(&self) -> fn(u64) -> bool;
+    /// [`Page::back_from_below`], and what follows. False: Back is not the page's.
+    fn below(&self) -> fn(u64, bool) -> bool;
+    /// Which drawn page it is.
+    fn kind(&self) -> Kind;
     /// Puts the page's text fields where they are drawn.
-    fn placer(&self) -> fn();
+    fn placer(&self) -> fn(u64);
     /// Where the card with focus is drawn.
     fn focused_art(&self) -> Option<[f32; 4]>;
     /// [`Page::speaks_once_left`].
@@ -183,7 +204,23 @@ impl<P: Screen> Running for P {
         |app, key| take::<P>(app, |page| page.leave(key))
     }
 
-    fn placer(&self) -> fn() {
+    fn repeats_select(&self) -> bool {
+        Page::repeats_select(self)
+    }
+
+    fn menu_presser(&self) -> fn(u64) -> bool {
+        |app| take::<P>(app, Page::menu_beside)
+    }
+
+    fn below(&self) -> fn(u64, bool) -> bool {
+        |app, has_focus| take::<P>(app, |page| page.back_from_below(has_focus))
+    }
+
+    fn kind(&self) -> Kind {
+        P::View::KIND
+    }
+
+    fn placer(&self) -> fn(u64) {
         place_fields::<P::View>
     }
 
@@ -248,10 +285,11 @@ pub fn with<T>(app: u64, read: impl FnOnce(&dyn Running) -> T) -> Option<T> {
 }
 
 /// The page is drawn, as `handle`.
-pub fn on_screen(app: u64, handle: u64, requests: Requests) {
+pub fn on_screen(app: u64, place: Place, handle: u64, requests: Requests) {
     APPS.with_borrow_mut(|apps| {
-        apps.shown = Some(Shown {
+        apps.shown.push(Shown {
             app,
+            place,
             handle,
             requests,
             stop: Arc::default(),
@@ -271,7 +309,7 @@ pub fn on_screen(app: u64, handle: u64, requests: Requests) {
 /// The viewer has left the page, which is on screen until the next one has faded in.
 pub fn left(app: u64) {
     APPS.with_borrow_mut(|apps| {
-        if let Some(shown) = apps.shown.as_mut().filter(|shown| shown.app == app) {
+        if let Some(shown) = apps.shown(app) {
             shown.is_left = true;
         }
     });
@@ -279,8 +317,11 @@ pub fn left(app: u64) {
 }
 
 /// The drawn page is gone.
-pub fn off_screen() {
-    let shown = APPS.with_borrow_mut(|apps| apps.shown.take());
+pub fn off_screen(handle: u64) {
+    let shown = APPS.with_borrow_mut(|apps| {
+        let place = apps.shown.iter().position(|shown| shown.handle == handle)?;
+        Some(apps.shown.swap_remove(place))
+    });
     if let Some(app) = shown.map(|shown| shown.app) {
         overlays::page_left(app);
         tell(app, Common::Close);
@@ -293,27 +334,24 @@ pub fn host_focus(handle: u64, has_focus: bool) -> bool {
         return false;
     };
     APPS.with_borrow_mut(|apps| {
-        if let Some(shown) = &mut apps.shown {
+        if let Some(shown) = apps.shown(app) {
             shown.has_host_focus = has_focus;
         }
     });
     show_focus(handle);
-    guard("app page", || {
-        tell(app, Common::HostFocus(has_focus));
-        OK
-    });
+    guarded(app, || tell(app, Common::HostFocus(has_focus)));
     true
 }
 
 /// The viewer presses a direction on the drawn page, which gets the key after this.
 pub fn direction_pressed(handle: u64) {
     if let Some((app, press)) = of_drawn(handle, Running::presser) {
-        guard("app page", || {
-            press(app);
-            OK
-        });
+        guarded(app, || press(app));
     }
 }
+
+/// The keys that open a menu, which no [`Action`] stands for: `Application` and `GamepadMenu`.
+const MENU_KEYS: [i32; 2] = [93, 207];
 
 /// A press while the page's focus is beside what is drawn, or Back that the page takes first. None: the drawn page gets the
 /// key.
@@ -323,55 +361,86 @@ pub fn key_beside(handle: u64, key: i32, is_repeat: bool) -> Option<Reply> {
     let read = |page: &dyn Running| {
         let is_beside = page.is_beside();
         let takes = is_beside || (is_back && page.takes_back());
-        (takes, is_beside, page.beside())
+        takes.then(|| {
+            (
+                is_beside,
+                page.repeats_select(),
+                page.beside(),
+                page.menu_presser(),
+            )
+        })
     };
-    let (app, (takes, is_beside, press)) = of_drawn(handle, read)?;
-    if !takes {
-        return None;
-    }
+    let (app, takes) = of_drawn(handle, read)?;
+    let (is_beside, repeats_select, press, press_menu) = takes?;
     let Some(action) = action else {
-        return Some(Reply::NotHandled);
+        let is_taken = MENU_KEYS.contains(&key) && is_taken(app, || press_menu(app));
+        return Some(if is_taken {
+            Reply::Handled
+        } else {
+            Reply::NotHandled
+        });
     };
     // A Back that is held is over once the page has gone back.
-    if is_repeat && (action == Action::Select || (is_back && !is_beside)) {
+    let is_over = match action {
+        Action::Select => !repeats_select,
+        Action::Back => !is_beside,
+        _ => false,
+    };
+    if is_repeat && is_over {
         return Some(Reply::Handled);
     }
-    Some(taken_or_left(action, || press(app, action)))
+    Some(match action {
+        _ if is_taken(app, || press(app, action)) => Reply::Handled,
+        Action::Up => Reply::LeaveUp,
+        Action::Back => Reply::LeaveBack,
+        _ => Reply::NotHandled,
+    })
+}
+
+/// Back without a key, or one that the page under this one had no use for. False: nothing was done. `has_focus`: the
+/// host's focus is on it.
+pub fn back(app: u64, is_first: bool, has_focus: bool) -> bool {
+    let read = |page: &dyn Running| (page.takes_back(), page.beside(), page.below());
+    let Some((takes, press, below)) = with(app, read) else {
+        return false;
+    };
+    if is_first {
+        return takes && is_taken(app, || press(app, Action::Back));
+    }
+    is_taken(app, || below(app, has_focus))
 }
 
 /// The drawn page has no more use for Up or Back. True: the page had.
 pub fn leave(handle: u64, action: Action) -> bool {
-    of_drawn(handle, Running::leaver).is_some_and(|(app, leave)| is_taken(|| leave(app, action)))
+    of_drawn(handle, Running::leaver)
+        .is_some_and(|(app, leave)| is_taken(app, || leave(app, action)))
 }
 
-fn is_taken(press: impl FnOnce() -> bool) -> bool {
+fn is_taken(app: u64, press: impl FnOnce() -> bool) -> bool {
     let mut is_taken = false;
-    guard("app page", || {
-        is_taken = press();
-        OK
-    });
+    guarded(app, || is_taken = press());
     is_taken
 }
 
-fn taken_or_left(action: Action, press: impl FnOnce() -> bool) -> Reply {
-    match action {
-        _ if is_taken(press) => Reply::Handled,
-        Action::Up => Reply::LeaveUp,
-        Action::Back => Reply::LeaveBack,
-        _ => Reply::NotHandled,
-    }
+/// Runs something of a page's. A panic closes that page alone, if it is on screen.
+pub fn guarded(app: u64, work: impl FnOnce()) -> i32 {
+    let place = with(app, Running::kind).map_or(Place::Page, Kind::place);
+    guard_at(place, "app page", || {
+        work();
+        OK
+    })
 }
 
 /// The drawn page has another size, and its text fields other places.
 pub fn resized(handle: u64) {
-    if let Some((_, place)) = of_drawn(handle, Running::placer) {
-        place();
+    if let Some((app, place)) = of_drawn(handle, Running::placer) {
+        place(app);
     }
 }
 
 /// The page that is drawn as `handle`.
 fn app_of(handle: u64) -> Option<u64> {
-    shown(|shown| (shown.handle == handle).then_some(shown.app))
+    APPS.with_borrow_mut(|apps| Some(apps.drawn(handle)?.app))
 }
 
 /// The same, with what `read` gives of it.
@@ -382,7 +451,10 @@ fn of_drawn<T>(handle: u64, read: impl FnOnce(&dyn Running) -> T) -> Option<(u64
 
 /// The drawn page shows its focus while the host's is on the page, and the page's isn't beside it.
 fn show_focus(handle: u64) {
-    let is_active = shown(|shown| Some(shown.has_host_focus && !shown.is_beside));
+    let is_active = APPS.with_borrow_mut(|apps| {
+        let shown = apps.drawn(handle)?;
+        Some(shown.has_host_focus && !shown.is_beside)
+    });
     if let Some(is_active) = is_active {
         drawn_page(handle, "focus", |open| {
             either(open, "focus", |view| view.set_active(is_active))
@@ -390,13 +462,14 @@ fn show_focus(handle: u64) {
     }
 }
 
-fn shown<T>(read: impl FnOnce(&Shown) -> Option<T>) -> Option<T> {
-    APPS.with_borrow(|apps| read(apps.shown.as_ref()?))
+/// `read` of a page's visit; None when it isn't on screen.
+fn shown<T>(app: u64, read: impl FnOnce(&mut Shown) -> T) -> Option<T> {
+    APPS.with_borrow_mut(|apps| apps.shown(app).map(read))
 }
 
 /// The drawn page's handle while `app` is on screen.
 fn handle_of(app: u64) -> Option<u64> {
-    shown(|shown| (shown.app == app).then_some(shown.handle))
+    shown(app, |shown| shown.handle)
 }
 
 // ---- Events in, steps out
@@ -456,28 +529,21 @@ fn settle<P: Screen>(app: u64) {
     let Some(handle) = handle_of(app) else {
         return;
     };
-    place_fields::<P::View>();
+    place_fields::<P::View>(app);
     let is_beside = with(app, Running::is_beside).unwrap_or_default();
-    let is_new = APPS.with_borrow_mut(|apps| {
-        let shown = apps.shown.as_mut();
-        shown.is_some_and(|shown| std::mem::replace(&mut shown.is_beside, is_beside) != is_beside)
+    let was_beside = shown(app, |shown| {
+        std::mem::replace(&mut shown.is_beside, is_beside)
     });
-    if is_new {
+    if was_beside.is_some_and(|was_beside| was_beside != is_beside) {
         show_focus(handle);
     }
 }
 
-fn place_fields<V: View>() {
-    if shown(|shown| Some(shown.fields.is_empty())) != Some(false) {
+fn place_fields<V: View>(app: u64) {
+    if shown(app, |shown| shown.fields.is_empty()) != Some(false) {
         return;
     }
-    fields::place::<V>(|place| {
-        APPS.with_borrow_mut(|apps| {
-            if let Some(shown) = &mut apps.shown {
-                place(&mut shown.fields);
-            }
-        });
-    });
+    fields::place::<V>(|place| _ = shown(app, |shown| place(&mut shown.fields)));
 }
 
 fn at_hand<C: Call>(app: u64, call: &C) -> Option<C::Answer> {
@@ -492,17 +558,14 @@ fn unix_now() -> i64 {
 
 /// [`step`] for the thread's own calls: a panic ends the page alone.
 fn step_later<P: Screen>(app: u64, event: Event<P::Drawn, P::Call>) {
-    guard("app page", || {
-        step::<P>(app, event);
-        OK
-    });
+    guarded(app, || step::<P>(app, event));
 }
 
 fn carry_out<P: Screen>(app: u64, step: Step<P::Draw, P::Call>) {
     match (step, handle_of(app)) {
         // `update` makes them.
         (Step::Call(_), _) => {}
-        (Step::End(group), Some(_)) => end(group),
+        (Step::End(group), Some(_)) => end(app, group),
         (Step::Fields(change), Some(handle)) => change_fields::<P>(app, handle, change),
         (Step::Draw(draw), Some(_)) => _ = P::View::with("app page", |view| P::draw(view, draw)),
         (Step::Pictures(pictures), Some(handle)) => {
@@ -531,11 +594,7 @@ fn carry_out<P: Screen>(app: u64, step: Step<P::Draw, P::Call>) {
 
 fn change_fields<P: Screen>(app: u64, handle: u64, change: Change) {
     if let Change::Define(list) = &change {
-        APPS.with_borrow_mut(|apps| {
-            if let Some(shown) = &mut apps.shown {
-                shown.fields.set(list.clone());
-            }
-        });
+        shown(app, |shown| shown.fields.set(list.clone()));
     }
     // The editor posts what it tells: it is never inside a call to the DLL.
     fields::change(handle, change, move |notice| {
@@ -563,7 +622,7 @@ fn work<P: Screen>(app: u64, visit: Option<u64>, call: P::Call) {
         return;
     }
     let stop = if !outlives {
-        stop_of(call.group())
+        stop_of(app, call.group())
     } else if call.ends_with_the_page() {
         page_stop(app)
     } else {
@@ -605,16 +664,12 @@ fn work<P: Screen>(app: u64, visit: Option<u64>, call: P::Call) {
 }
 
 /// What ends a call that is about to be made: its group's end, or the visit's.
-fn stop_of(group: Option<u8>) -> Arc<Stop> {
-    APPS.with_borrow_mut(|apps| {
-        let Some(shown) = &mut apps.shown else {
-            return Arc::default();
-        };
-        match group {
-            Some(group) => Arc::clone(shown.groups.entry(group).or_default()),
-            None => Arc::clone(&shown.stop),
-        }
-    })
+fn stop_of(app: u64, group: Option<u8>) -> Arc<Stop> {
+    let stop = shown(app, |shown| match group {
+        Some(group) => Arc::clone(shown.groups.entry(group).or_default()),
+        None => Arc::clone(&shown.stop),
+    });
+    stop.unwrap_or_default()
 }
 
 /// What ends a call with its page.
@@ -626,9 +681,8 @@ fn page_stop(app: u64) -> Arc<Stop> {
 }
 
 /// Ends the calls of a group that are on their way.
-fn end(group: u8) {
-    let stop = APPS.with_borrow_mut(|apps| apps.shown.as_mut()?.groups.remove(&group));
-    if let Some(stop) = stop {
+fn end(app: u64, group: u8) {
+    if let Some(stop) = shown(app, |shown| shown.groups.remove(&group)).flatten() {
         stop.stop();
     }
 }
@@ -704,25 +758,18 @@ fn follow(app: u64, handle: u64, profile: String) {
     let outdated = Arc::new(move || {
         ui.post(move || {
             if handle_of(app) == Some(handle) {
-                guard("app page", || {
-                    tell(app, Common::Outdated);
-                    OK
-                });
+                guarded(app, || tell(app, Common::Outdated));
             }
         });
     });
-    APPS.with_borrow_mut(|apps| {
-        if let Some(shown) = &mut apps.shown {
-            shown.followed = Some(Followed::start(session, profile, outdated));
-        }
-    });
+    let followed = Followed::start(session, profile, outdated);
+    shown(app, |shown| shown.followed = Some(followed));
 }
 
 /// The app is being suspended, or it is back: nothing is followed in between.
 pub fn app_power(handle: u64, is_on: bool) {
     APPS.with_borrow_mut(|apps| {
-        let shown = apps.shown.as_mut().filter(|shown| shown.handle == handle);
-        if let Some(followed) = shown.and_then(|shown| shown.followed.as_mut()) {
+        if let Some(followed) = apps.drawn(handle).and_then(|shown| shown.followed.as_mut()) {
             followed.set_power(is_on);
         }
     });
@@ -730,33 +777,33 @@ pub fn app_power(handle: u64, is_on: bool) {
 
 /// Looks for servers on the network until the visit ends, or the page wants no more of them.
 fn find_servers(app: u64, handle: u64, on: bool) {
-    let search = APPS.with_borrow_mut(|apps| {
-        let shown = apps.shown.as_mut()?;
+    let search = shown(app, |shown| {
         shown.nearby = None;
         shown.searches += 1;
         on.then_some(shown.searches)
     });
-    let (Some(search), Some(ui)) = (search, UI.get().cloned()) else {
+    let (Some(search), Some(ui)) = (search.flatten(), UI.get().cloned()) else {
         return;
     };
     let is_on = move |shown: &Shown| shown.handle == handle && shown.searches == search;
     let started = LanSearch::start(move |told| match told {
         Nearby::Note(note) => log::write(&note),
         Nearby::Servers(servers) => ui.post(move || {
-            if shown(|shown| Some(is_on(shown))) == Some(true) {
-                guard("app page", || {
+            if shown(app, |shown| is_on(shown)) == Some(true) {
+                guarded(app, || {
                     tell(app, Common::Told(Told::ServersFound { servers }));
-                    OK
                 });
             }
         }),
     });
     match started {
-        Ok(started) => APPS.with_borrow_mut(|apps| {
-            if let Some(shown) = apps.shown.as_mut().filter(|shown| is_on(shown)) {
-                shown.nearby = Some(started);
-            }
-        }),
+        Ok(started) => {
+            shown(app, |shown| {
+                if is_on(shown) {
+                    shown.nearby = Some(started);
+                }
+            });
+        }
         Err(error) => log::write(&format!("LAN browse: no thread: {error}")),
     }
 }
@@ -785,7 +832,7 @@ fn picture<V: View>(handle: u64, key: String, address: Option<&Address>) {
 }
 
 fn give_picture<V: View>(handle: u64, key: &str, path: Option<PathBuf>, cached: bool) {
-    if shown(|shown| Some(shown.handle)) == Some(handle) {
+    if app_of(handle).is_some() {
         _ = V::with("picture", |view| view.picture(key, path, cached));
     }
 }
@@ -795,7 +842,7 @@ fn give_picture<V: View>(handle: u64, key: &str, path: Option<PathBuf>, cached: 
 /// Tells the page after a while. A timer runs once at a time, and not after the visit.
 fn wait(app: u64, timer: u8, ticket: u64, after: Duration) {
     let started = APPS.with_borrow_mut(|apps| -> windows_core::Result<()> {
-        let Some(shown) = &mut apps.shown else {
+        let Some(shown) = apps.shown(app) else {
             return Ok(());
         };
         let waiting = match shown.timers.entry(timer) {
@@ -813,29 +860,32 @@ fn wait(app: u64, timer: u8, ticket: u64, after: Duration) {
 }
 
 fn time_up(app: u64, handle: u64, timer: u8) {
-    let ticket = shown(|shown| {
-        let waiting = shown.timers.get(&timer);
-        Some(waiting.filter(|_| shown.handle == handle)?.ticket)
-    });
+    let ticket = APPS.with_borrow_mut(|apps| Some(apps.drawn(handle)?.timers.get(&timer)?.ticket));
     if let Some(ticket) = ticket {
-        guard("app page", || {
-            tell(app, Common::TimeUp { timer, ticket });
-            OK
-        });
+        guarded(app, || tell(app, Common::TimeUp { timer, ticket }));
     }
 }
 
 // ---- The layer over the pages, and the host
 
-/// The page on screen.
+/// The page on screen, whatever lies over it.
 #[cfg(feature = "debug-probes")]
 pub fn shown_page() -> Option<u64> {
-    shown(|shown| Some(shown.app))
+    shown_at(Place::Page).map(|(app, _)| app)
+}
+
+/// What is on screen at a place, by its number and its drawn page's.
+#[cfg(feature = "debug-probes")]
+fn shown_at(place: Place) -> Option<(u64, u64)> {
+    APPS.with_borrow(|apps| {
+        let shown = apps.shown.iter().find(|shown| shown.place == place)?;
+        Some((shown.app, shown.handle))
+    })
 }
 
 /// Where the card with focus is on this page, if it is on screen.
 pub fn focused_art(app: u64) -> Option<[f32; 4]> {
-    shown(|shown| (shown.app == app).then_some(()))?;
+    handle_of(app)?;
     with(app, |page| page.focused_art()).flatten()
 }
 
@@ -845,7 +895,7 @@ fn ask_layer(app: u64, handle: u64, asked: Asked) {
         return;
     };
     ui.post(move || {
-        let is_left = shown(|shown| (shown.handle == handle).then_some(shown.is_left));
+        let is_left = APPS.with_borrow_mut(|apps| Some(apps.drawn(handle)?.is_left));
         let speaks =
             !asked.is_about_a_card() && with(app, Running::speaks_once_left).unwrap_or_default();
         if is_left.is_some_and(|is_left| !is_left || speaks) {
@@ -860,7 +910,7 @@ fn ask(handle: u64, request: &Request) {
         return;
     };
     ui.post(move || {
-        let requests = shown(|shown| (shown.handle == handle).then_some(shown.requests));
+        let requests = APPS.with_borrow_mut(|apps| Some(apps.drawn(handle)?.requests));
         if let Some(requests) = requests {
             requests(json.as_ptr(), json.len());
         }

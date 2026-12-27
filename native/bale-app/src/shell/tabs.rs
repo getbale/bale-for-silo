@@ -3,6 +3,7 @@
 
 use bale_core::account_calls::profiles::UserLibrary;
 use bale_core::dotnet::trim_lower;
+use ui::icon::Icon;
 
 use super::keys::TabKind;
 
@@ -71,6 +72,19 @@ impl Tab {
             Self::Library(library) => library.title(),
             Self::ForYou => "For You",
             Self::Calendar => "Calendar",
+        }
+    }
+
+    pub fn icon(self) -> Icon {
+        match self {
+            Self::Search => Icon::Search,
+            Self::Home => Icon::House,
+            Self::Library(LibraryType::Movies) => Icon::Film,
+            Self::Library(LibraryType::Series) => Icon::Tv,
+            Self::Library(LibraryType::Music) => Icon::Music,
+            Self::Library(LibraryType::Audiobooks) => Icon::BookHeadphones,
+            Self::ForYou => Icon::Sparkles,
+            Self::Calendar => Icon::Calendar,
         }
     }
 
