@@ -133,6 +133,10 @@ fn an_answer_that_comes_after_the_app_left_the_screen_counts_for_nothing() {
     monitor.start();
     server.is_asked().send(true).unwrap();
     wait_for(&monitor, Reached::Yes);
+    // It says so a moment after it knows.
+    while told.lock().unwrap().last() != Some(&Reached::Yes) {
+        std::thread::sleep(Duration::from_millis(1));
+    }
     monitor.stop();
     assert_eq!(monitor.reached(), Reached::Unknown);
     assert_eq!(

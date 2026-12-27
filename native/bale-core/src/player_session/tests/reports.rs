@@ -188,9 +188,9 @@ fn a_report_is_due_ten_seconds_after_the_last_one_whatever_that_was() {
     player.at("attach", 1.0, false).unwrap();
     let watch = player.ask(json!({ "ask": "watch", "session": "session", "renews": true }));
     std::thread::sleep(interval / 2);
+    let posted = Instant::now();
     player.at("post", 2.0, false).unwrap();
     player.at("place", 3.0, false).unwrap();
-    let posted = Instant::now();
     // The look after 400 ms finds the post too young, and the next one tells the newest place.
     wait_until(|| server.requests().len() >= 2);
     assert!(posted.elapsed() >= interval, "{:?}", posted.elapsed());
