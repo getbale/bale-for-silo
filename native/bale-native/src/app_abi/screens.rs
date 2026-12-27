@@ -12,17 +12,27 @@ use bale_app::landing_cards;
 use bale_app::landing_page::LandingPage;
 use bale_app::page::Page;
 use bale_app::person_page::{self, PersonPage};
+use bale_app::profile_editor_page::{self, ProfileEditorPage};
+use bale_app::profile_picture_page::{self, ProfilePicturePage};
+use bale_app::profiles_page::{self, ProfilesPage};
 use bale_app::request_title_page::RequestTitlePage;
 use bale_app::requests_page::RequestsPage;
 use bale_app::search_page::{self, SearchPage};
 use bale_app::title_page::TitlePage;
+use ui::avatars_content;
 use ui::detail_event::About;
 use ui::win::UiThread;
+use ui::win::avatars::{self, AvatarsView};
 use ui::win::calendar::{self, CalendarView};
 use ui::win::detail::{self, DetailView};
 use ui::win::grid::{self, GridView};
 use ui::win::landing::{self, LandingView};
-use ui::{calendar_content, detail_content, grid_content, landing_content};
+use ui::win::profiles::{self, ProfilesView};
+use ui::win::signin::{self, SignInView};
+use ui::{
+    calendar_content, detail_content, grid_content, landing_content, profiles_content,
+    signin_content,
+};
 use windows::UI::Composition::ContainerVisual;
 use windows::Win32::Foundation::E_NOTIMPL;
 use windows_core::Result;
@@ -63,6 +73,16 @@ pub trait View: 'static {
         0
     }
 
+    /// Where the page's text fields lie, in their order: left, top, width and height in epx. None: that one doesn't show.
+    fn field_places(&self) -> Vec<Option<[f32; 4]>> {
+        Vec::new()
+    }
+
+    /// The on-screen keyboard covers this much of the bottom, in epx; 0: it is down. For a page whose fields can lie there.
+    fn set_keyboard(&mut self, _covered: f32) -> Result<()> {
+        Ok(())
+    }
+
     /// Where it draws what lies over the shell; None takes the place back. Few pages have something there.
     fn set_over_shell(&mut self, _place: Option<OverShell>) -> Result<()> {
         Err(E_NOTIMPL.into())
@@ -92,6 +112,10 @@ impl View for GridView {
 
     fn picture(&mut self, key: &str, path: Option<PathBuf>, cached: bool) -> Result<()> {
         self.picture(key, path, cached)
+    }
+
+    fn field_places(&self) -> Vec<Option<[f32; 4]>> {
+        vec![self.field_place()]
     }
 
     fn place(told: &Self::Told) -> usize {
@@ -209,6 +233,94 @@ impl View for DetailView {
     }
 }
 
+/// Its titles are part of what it shows.
+impl View for ProfilesView {
+    type Told = profiles_content::Event;
+    const KIND: Kind = Kind::Profiles;
+
+    fn install(host: &Host, _: String, says: Says<Self::Told>) -> Result<()> {
+        profiles::install(Self::new(
+            &host.compositor,
+            &host.root,
+            host.size,
+            host.assets,
+            UiThread::current()?,
+            says,
+        )?);
+        Ok(())
+    }
+
+    fn with<T>(what: &str, work: impl FnOnce(&mut Self) -> Result<T>) -> Option<T> {
+        profiles::with(what, work)
+    }
+
+    fn picture(&mut self, key: &str, path: Option<PathBuf>, _cached: bool) -> Result<()> {
+        self.picture(key, path)
+    }
+}
+
+/// Its titles are part of what it shows.
+impl View for SignInView {
+    type Told = signin_content::Event;
+    const KIND: Kind = Kind::SignIn;
+
+    fn install(host: &Host, _: String, says: Says<Self::Told>) -> Result<()> {
+        let mut view = Self::new(
+            &host.compositor,
+            &host.root,
+            host.size,
+            &fonts(host.assets),
+            UiThread::current()?,
+            says,
+        )?;
+        view.set_over(&host.over);
+        signin::install(view);
+        Ok(())
+    }
+
+    fn with<T>(what: &str, work: impl FnOnce(&mut Self) -> Result<T>) -> Option<T> {
+        signin::with(what, work)
+    }
+
+    fn picture(&mut self, key: &str, path: Option<PathBuf>, _cached: bool) -> Result<()> {
+        self.picture(key, path)
+    }
+
+    fn field_places(&self) -> Vec<Option<[f32; 4]>> {
+        self.field_places()
+    }
+
+    fn set_keyboard(&mut self, covered: f32) -> Result<()> {
+        self.set_keyboard(covered)
+    }
+}
+
+/// Its title is part of what it shows.
+impl View for AvatarsView {
+    type Told = avatars_content::Event;
+    const KIND: Kind = Kind::Pictures;
+
+    fn install(host: &Host, _: String, says: Says<Self::Told>) -> Result<()> {
+        avatars::install(Self::new(
+            &host.compositor,
+            &host.root,
+            host.size,
+            &fonts(host.assets),
+            UiThread::current()?,
+            says,
+        )?);
+        Ok(())
+    }
+
+    fn with<T>(what: &str, work: impl FnOnce(&mut Self) -> Result<T>) -> Option<T> {
+        avatars::with(what, work)
+    }
+
+    fn picture(&mut self, key: &str, path: Option<PathBuf>, _cached: bool) -> Result<()> {
+        self.picture(key, path)
+    }
+}
+
 fn fonts(assets: &Path) -> PathBuf {
     assets.join("Fonts")
 }
@@ -312,6 +424,61 @@ impl Screen for RequestTitlePage {
 
     fn draw(view: &mut DetailView, draw: detail_cards::Draw) -> Result<()> {
         draw_detail(view, draw)
+    }
+}
+
+impl Screen for ProfilesPage {
+    type View = ProfilesView;
+
+    fn title(&self) -> String {
+        String::new()
+    }
+
+    fn draw(view: &mut ProfilesView, draw: profiles_page::Draw) -> Result<()> {
+        use profiles_page::Draw;
+        use ui::profiles::At;
+        match draw {
+            Draw::Content(content) => view.set(content),
+            Draw::Focus(tile) => view.focus(At::Tile(tile)),
+            Draw::FocusButton { button, tile } => {
+                view.focus_button(button, tile.unwrap_or(usize::MAX))
+            }
+        }
+    }
+}
+
+impl Screen for ProfileEditorPage {
+    type View = SignInView;
+
+    fn title(&self) -> String {
+        String::new()
+    }
+
+    fn draw(view: &mut SignInView, draw: profile_editor_page::Draw) -> Result<()> {
+        use profile_editor_page::Draw;
+        match draw {
+            Draw::Content(content) => view.set(*content),
+            Draw::Focus { item, index } => view.focus(item, index),
+            Draw::OpenChoice(choices) => view.open_choice_over(choices),
+            Draw::Check(checks) => view.update_choice(Some(checks)),
+            Draw::CloseChoice => view.close_choice(),
+        }
+    }
+}
+
+impl Screen for ProfilePicturePage {
+    type View = AvatarsView;
+
+    fn title(&self) -> String {
+        String::new()
+    }
+
+    fn draw(view: &mut AvatarsView, draw: profile_picture_page::Draw) -> Result<()> {
+        use profile_picture_page::Draw;
+        match draw {
+            Draw::Content(content) => view.set(*content),
+            Draw::Focus { at, picture } => view.focus(at, Some(picture)),
+        }
     }
 }
 

@@ -1,4 +1,4 @@
-//! Choose a picture's focus model (ui-pages.md B.2 item 10; ProfilePicturePage.OnPreviewKeyDown): a row of style pills
+//! Choose a picture's focus model (ui-pages.md B.2 item 10): a row of style pills
 //! (Shuffle last) over a grid of pictures, six to a row. In the grid Left and Right stay in a row, Up from the first
 //! row goes to the active style, Down goes a row down. On the pills Left and Right move along them, Down goes to the
 //! last picture focused, Up leaves (the host's Back bar).

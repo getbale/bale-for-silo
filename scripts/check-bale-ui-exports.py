@@ -61,10 +61,6 @@ REQUIRED = frozenset("""
     bale_ui_panel_resize
     bale_ui_panel_set
     bale_ui_panel_update
-    bale_ui_pictures_focus
-    bale_ui_pictures_open
-    bale_ui_pictures_picture
-    bale_ui_pictures_set
     bale_ui_pieces_close
     bale_ui_pieces_open
     bale_ui_pieces_resize
@@ -78,10 +74,6 @@ REQUIRED = frozenset("""
     bale_ui_player_shelf
     bale_ui_player_shelf_picture
     bale_ui_player_show
-    bale_ui_profiles_focus
-    bale_ui_profiles_open
-    bale_ui_profiles_picture
-    bale_ui_profiles_set
     bale_ui_resize
     bale_ui_resume
     bale_ui_return_slot
@@ -93,8 +85,6 @@ REQUIRED = frozenset("""
     bale_ui_settings_focus
     bale_ui_settings_open
     bale_ui_settings_set
-    bale_ui_signin_choice
-    bale_ui_signin_choice_close
     bale_ui_signin_focus
     bale_ui_signin_keyboard
     bale_ui_signin_open

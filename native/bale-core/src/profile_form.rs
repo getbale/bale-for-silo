@@ -1,10 +1,7 @@
 //! `ProfileForm`'s and `ProfileAccessLimits`' rules (TvCreateProfileViewModel.kt, TvEditProfileViewModel.kt,
-//! ProfileAccessLimits.kt). C# keeps the form's state, the request models and the PIN itself: only the PIN's
-//! length and flags come here.
+//! ProfileAccessLimits.kt). The form itself is household/form.rs's: of the PIN, only its length and flags come here.
 
 use std::collections::HashSet;
-
-use serde::{Deserialize, Serialize};
 
 use crate::dotnet::{eq_ignore_case, is_blank, ordinal_cmp};
 
@@ -17,7 +14,8 @@ const PIN_LENGTH: usize = 4;
 /// A library id; null only when the server's list holds a null.
 type LibraryId = Option<String>;
 
-#[derive(Debug, Clone, Default, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq)]
+#[cfg_attr(test, derive(serde::Deserialize))]
 pub struct AccessLimits {
     pub max_content_rating: Option<String>,
     pub library_restrictions_enabled: bool,
@@ -53,20 +51,6 @@ fn is_assignable(id: &LibraryId, assignable: Option<&[LibraryId]>) -> bool {
     assignable.is_none_or(|assignable| assignable.contains(id))
 }
 
-#[derive(Deserialize)]
-pub struct AllowlistArgs {
-    pub access: AccessLimits,
-    pub loaded: AccessLimits,
-}
-
-#[derive(Deserialize)]
-pub struct NeedsLibraryArgs {
-    pub access: AccessLimits,
-    pub loaded: Option<AccessLimits>,
-    pub assignable: Option<Vec<LibraryId>>,
-}
-
-#[derive(Deserialize)]
 pub struct ChildArgs {
     pub child: bool,
     pub max_content_rating: Option<String>,
@@ -76,7 +60,7 @@ pub struct ChildArgs {
 }
 
 /// What switching Child does to the limits.
-#[derive(Debug, PartialEq, Eq, Serialize)]
+#[derive(Debug, PartialEq, Eq)]
 pub struct ChildChange {
     /// Every limit and touched flag goes back to its default; the other fields repeat that.
     pub reset: bool,
@@ -127,13 +111,11 @@ pub fn rating_caption(ceiling: Option<&str>) -> String {
     }
 }
 
-#[derive(Deserialize)]
 pub struct OtherProfile {
     pub id: Option<String>,
     pub name: Option<String>,
 }
 
-#[derive(Deserialize)]
 pub struct ValidateArgs {
     /// Null for a new profile.
     pub profile_id: Option<String>,
@@ -172,15 +154,13 @@ pub fn validate(args: &ValidateArgs) -> Option<&'static str> {
     None
 }
 
-#[derive(Deserialize)]
 pub struct PinArgs {
     pub pin_enabled: bool,
     pub pin_length: usize,
     pub loaded_has_pin: bool,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PinChange {
     Keep,
     Set,
@@ -198,7 +178,6 @@ pub fn pin_change(args: PinArgs) -> PinChange {
     }
 }
 
-#[derive(Deserialize)]
 pub struct UpdateArgs {
     pub access: AccessLimits,
     pub loaded: AccessLimits,
@@ -206,7 +185,7 @@ pub struct UpdateArgs {
 }
 
 /// Which limits an edit sends; a null field is left out of the request.
-#[derive(Debug, PartialEq, Eq, Serialize)]
+#[derive(Debug, PartialEq, Eq)]
 pub struct UpdateChanges {
     pub max_content_rating: Option<String>,
     pub clear_rating: bool,
@@ -241,6 +220,8 @@ pub fn update(args: &UpdateArgs) -> UpdateChanges {
 
 #[cfg(test)]
 mod tests {
+    use serde::Deserialize;
+
     use super::*;
 
     fn limits(rating: Option<&str>, restricted: bool, ids: &[&str]) -> AccessLimits {
@@ -340,5 +321,45 @@ mod tests {
         assert_eq!(rating_options(Some("TV-Y7"))[0].as_deref(), Some("TV-Y7"));
         assert_eq!(rating_options(Some("R")).len(), 6);
         assert_eq!(rating_options(None).last(), Some(&None));
+    }
+
+    /// Two profiles' limits, the libraries there are, and three answers: whether the list changed, and whether a library is
+    /// missing from an edit and from a new profile.
+    type RecordedLimits = (
+        AccessLimits,
+        AccessLimits,
+        Option<Vec<LibraryId>>,
+        bool,
+        bool,
+        bool,
+    );
+
+    #[derive(Deserialize)]
+    struct Recorded {
+        limits: Vec<RecordedLimits>,
+        /// A rating, the choices beside it, and what is said about it.
+        ratings: Vec<(Option<String>, Vec<Option<String>>, String)>,
+    }
+
+    /// Random limits and what the C# original answered.
+    #[test]
+    fn limits_and_ratings_are_as_recorded() {
+        let samples = include_str!("../tests/fixtures/profile-rules.json");
+        let samples: Recorded = serde_json::from_str(samples).unwrap();
+        assert!(samples.limits.len() >= 300 && samples.ratings.len() > 40);
+        for (number, sample) in samples.limits.into_iter().enumerate() {
+            let (access, loaded, assignable, is_changed, edit, new) = sample;
+            let known = assignable.as_deref();
+            let answers = (
+                access.allowlist_changed_from(&loaded),
+                access.needs_library(Some(&loaded), known),
+                access.needs_library(None, known),
+            );
+            assert_eq!(answers, (is_changed, edit, new), "limits {number}");
+        }
+        for (rating, options, caption) in samples.ratings {
+            assert_eq!(rating_options(rating.as_deref()), options);
+            assert_eq!(rating_caption(rating.as_deref()), caption);
+        }
     }
 }

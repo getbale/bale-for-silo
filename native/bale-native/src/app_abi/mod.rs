@@ -17,6 +17,7 @@
 //!   handle of bale-core; null when it has no such title.
 //! - `bale_app_free(app)`: from any thread.
 
+mod fields;
 mod follow;
 mod run;
 mod screens;
@@ -29,6 +30,9 @@ use bale_app::grid_page::GridPage;
 use bale_app::host::{Attach, Start, Told};
 use bale_app::landing_page::LandingPage;
 use bale_app::person_page::PersonPage;
+use bale_app::profile_editor_page::ProfileEditorPage;
+use bale_app::profile_picture_page::ProfilePicturePage;
+use bale_app::profiles_page::ProfilesPage;
 use bale_app::request_title_page::RequestTitlePage;
 use bale_app::requests_page::RequestsPage;
 use bale_app::search_page::SearchPage;
@@ -45,7 +49,9 @@ use super::{
     text, to_host_units,
 };
 
-pub use self::run::{app_power, direction_pressed, host_focus, off_screen};
+pub use self::run::{
+    app_power, direction_pressed, host_focus, key_beside, leave, off_screen, resized,
+};
 
 /// Makes a page. It shows nothing before `bale_app_open`.
 ///
@@ -73,6 +79,11 @@ pub unsafe extern "C" fn bale_app_create(
             Arc::from_raw(session)
         };
         let id = session.id();
+        let household = Arc::clone(&session.memory.household);
+        #[cfg(feature = "debug-probes")]
+        if start.is_sample_household() {
+            household.become_sample();
+        }
         let created = run::add(session, |saved| -> Box<dyn Running> {
             match start {
                 Start::Grid(mut start) => {
@@ -86,6 +97,9 @@ pub unsafe extern "C" fn bale_app_create(
                 Start::Requests(start) => Box::new(RequestsPage::new(start)),
                 Start::RequestTitle(start) => Box::new(RequestTitlePage::new(start)),
                 Start::Title(start) => Box::new(TitlePage::new(start)),
+                Start::Profiles(start) => Box::new(ProfilesPage::new(start, household)),
+                Start::ProfileEditor(start) => Box::new(ProfileEditorPage::new(start, household)),
+                Start::ProfilePicture(start) => Box::new(ProfilePicturePage::new(start, household)),
             }
         });
         match created {

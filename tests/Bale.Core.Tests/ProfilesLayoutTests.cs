@@ -34,19 +34,6 @@ public sealed class ProfilesLayoutTests
     }
 
     [Fact]
-    public void ThePictureGridEndsOnTheSafeBottom()
-    {
-        Assert.Equal(123, Layout.PicturePillsTop, 3);
-        Assert.Equal(171, Layout.PictureGridTop, 3);
-        Assert.Equal(124.75, Layout.PictureGridPitch, 3);
-        Assert.Equal(Tokens.SafeBottom, Layout.PictureGridTop + 2 * Layout.PictureGridPitch + Layout.GridPictureSize, 3);
-        Assert.Equal(689, Layout.PictureGridRight, 3);
-        Assert.Equal(705, Layout.PreviewLeft, 3);
-        Assert.Equal(160, Layout.PreviewSize);
-        Assert.Equal(24, Layout.PictureCheckSize);
-    }
-
-    [Fact]
     public void ChangeAccountUsesTheSettingsColumns()
     {
         Assert.Equal(131, Layout.AccountsTop, 3);

@@ -46,23 +46,6 @@ internal static class ServerErrorsReference
         _ => fallback,
     };
 
-    /// <summary>ProfileRepository.ErrorMessage.</summary>
-    public static string ProfileText(Exception error, string fallback) => error switch
-    {
-        HttpRequestException => "Network error. Please try again.",
-        _ when IsPasswordChangeRequired(error) => ProfileRepository.PasswordChangeRequiredMessage,
-        Problem { Detail: { Length: > 0 } detail } => detail,
-        Problem { Title: { Length: > 0 } title } => title,
-        _ => fallback,
-    };
-
-    private static bool IsPasswordChangeRequired(Exception error) => error switch
-    {
-        Problem { Type: { } type } => type.EndsWith("/password_change_required", StringComparison.Ordinal),
-        ApiException { ResponseStatusCode: 403 } api => api.Message.Contains("password_change_required", StringComparison.Ordinal),
-        _ => false,
-    };
-
     /// <summary>The values PlaybackProblemLog.Describe reads; empty for a refusal without a problem document, which it isn't asked about.</summary>
     public static string Values(Exception error) => error is not Problem problem ? string.Empty
         : string.Join('|', [problem.ResponseStatusCode.ToString(), problem.Status?.ToString(), problem.Type, problem.Title, problem.Detail,

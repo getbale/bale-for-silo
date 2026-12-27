@@ -70,13 +70,14 @@ public sealed class AppPageTests
         var numbers = new NumberFormatInfo { NumberGroupSeparator = ",", NumberGroupSizes = [3, 2] };
         var samples = Samples("host.json");
         Same(samples["attach"]!, Encoding.UTF8.GetString(
-            AppPage.Attach(true, null, ["imdb", "rt_critic"], 0xFF80C0FF, numbers, new DateOnly(2026, 12, 26), audiobooks: true,
+            AppPage.Attach(true, null, ["imdb", "rt_critic"], 0xFF80C0FF, 0xFF4CAF50, numbers, new DateOnly(2026, 12, 26), audiobooks: true,
                 new LocalTime("Europe/Berlin", new[] { (-2209161600L, 53), (1711846800L, 120) }, "h:mm tt", ":", "AM", "PM"),
                 new KnownArtwork(3, false, EpisodeImagePreference.HideUnwatched),
                 new AppPlayback(new ClientAudioCapabilities(["aac", "eac3"]), "de", new DisplayVersionMatch(1080, []),
                     new SeriesPlaybackReturn("series", "episode", 2) { UnresolvedFinishedEpisodeNumber = 7 },
                     new PlayerTrackChoiceReturn("series", Audio: true, Subtitle: false)),
-                tomorrow: 1798326000)));
+                tomorrow: 1798326000,
+                lastViewer: new LastViewer("profile", null, ReadsAccount: true, IsOfferOpen: false))));
         Same(samples["starts"]!,
             AppPage.GridStart(GridSource.Library("7", "Movies", "movie"), "profile", "{\"sort\":\"title\"}", true),
             AppPage.GridStart(GridSource.History(), null, null, false),
@@ -89,13 +90,16 @@ public sealed class AppPageTests
             AppPage.ForYouStart(),
             AppPage.RequestsStart(3, sample: false),
             AppPage.RequestTitleStart(3, "movie", 7),
-            AppPage.TitleStart("series", "series", 2, "episode", "7"));
+            AppPage.TitleStart("series", "series", 2, "episode", "7"),
+            AppPage.ProfilesStart(adds: true),
+            AppPage.ProfileEditorStart("viewer"),
+            AppPage.ProfileEditorStart(null, sample: true),
+            AppPage.ProfilePictureStart());
         Same(samples["told"]!,
             AppPage.Told("flags", json => AppPage.WriteFlags(json, new PageFlags("title", true, false, true, false))),
             AppPage.Told("restore", json => json.WriteString("content_id", "title")),
             AppPage.Told("menu_back"),
-            AppPage.Told("query", json => json.WriteString("text", "a film ")),
-            AppPage.Told("field"),
+            AppPage.Told("field_text", json => json.WriteString("text", "a film ")),
             AppPage.Told("reenter", json => json.WriteBoolean("fallback", true)),
             AppPage.Told("reenter"),
             AppPage.Told("entered"),
@@ -115,7 +119,13 @@ public sealed class AppPageTests
             AppPage.Told("card_watched", json => json.WriteString("content_id", "title")),
             AppPage.Told("pick_file", json => json.WriteString("file", "file")),
             AppPage.Told("play", json => json.WriteNumber("start", 12.5)),
-            AppPage.Told("play", json => json.WriteNull("start")));
+            AppPage.Told("play", json => json.WriteNull("start")),
+            AppPage.Told("account", json => json.WriteString("username", "account")),
+            AppPage.Told("account", json => json.WriteString("username", (string?)null)),
+            AppPage.Told("pin", json => json.WriteString("digits", "1234")),
+            AppPage.Told("pin_left"),
+            AppPage.Told("signing_out"),
+            AppPage.Told("stays"));
     }
 
     [Theory]
@@ -173,7 +183,7 @@ public sealed class AppPageTests
     [Fact]
     public void ThePageGetsTheProfilesBadges()
     {
-        var attach = JsonNode.Parse(AppPage.Attach(false, CardOverlayPreferences.Default, [], 0, NumberFormatInfo.InvariantInfo, new DateOnly(2026, 1, 2), audiobooks: false))!;
+        var attach = JsonNode.Parse(AppPage.Attach(false, CardOverlayPreferences.Default, [], 0, 0, NumberFormatInfo.InvariantInfo, new DateOnly(2026, 1, 2), audiobooks: false))!;
         Assert.False(attach["current"]!.GetValue<bool>());
         Assert.True(attach["badges"]!["enabled"]!.GetValue<bool>());
         Assert.NotEmpty(attach["badges"]!["items"]!.AsObject());

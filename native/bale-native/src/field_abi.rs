@@ -1,21 +1,21 @@
-//! The host's text fields over any page (ABI 48): drawn by `ui::win::fields`, edited by `ui::win::entry` through
-//! Windows.UI.Text.Core (on-screen keyboard, USB keyboard, input methods).
+//! The text fields of a page whose logic is the host's (ABI 48; one of bale-app says its own, `app_abi/fields.rs`): drawn
+//! by `ui::win::fields`, edited by `ui::win::entry` through Windows.UI.Text.Core (on-screen keyboard, USB keyboard, input
+//! methods).
 //!
 //! - `bale_ui_field_events(events)`: once; `events(kind, id, id_length, text, text_length)` on the UI thread, never
 //!   inside a call to the DLL: 1 the field's text changed (`text` = all of it, a password too: never log it), 2 the
 //!   keyboard's done key (or Enter while it is up), 3 the on-screen keyboard showed, 4 it hid.
 //! - `bale_ui_field_set(handle, json)`: the page's fields from now on, in the host's units:
-//!   `{"origin": [x, y], "hidden": bool, "fields": [{"id", "look": "pill" | "search", "rect": [x, y, w, h], "radius",
-//!   "icon": "search" | "user" | "lock" | null, "icon_size", "icon_left", "text_left", "text_right", "text_size",
-//!   "hint_size", "line", "placeholder", "scope": "text" | "search" | "url" | "name" | "number" | "password",
-//!   "password", "revealed", "limit", "caret": "always" | "keyboard", "enabled", "opens", "page_keys"}]}`. `origin` is the host
+//!   `{"origin": [x, y], "hidden": bool, "fields": [{"id", "rect": [x, y, w, h], "radius",
+//!   "icon": "user" | "lock" | null, "icon_size", "icon_left", "text_left", "text_right", "text_size",
+//!   "hint_size", "line", "placeholder", "scope": "text" | "url" | "name" | "number" | "password",
+//!   "password", "revealed", "limit", "caret": "always" | "keyboard", "enabled", "opens"}]}`. `origin` is the host
 //!   element's top left in the window. A field already there keeps its text; one left out goes.
 //! - `bale_ui_field_text(handle, id, text)`: the host's text for a field (no event 1 back).
 //! - `bale_ui_field_focus(handle, id)`: typing goes to that field; an empty id ends it (and closes the keyboard).
 //!   While a field has it, `bale_ui_key` gives the field each key first: Backspace, Delete, Home, End, Left and Right
 //!   (as the field's `caret` says), Select and Enter (open the keyboard, or event 2 while it is up), Back while the
-//!   keyboard is up; the rest go to the page as before, or with `"page_keys": false` straight back to the host
-//!   (`Reply` 0) for it to route.
+//!   keyboard is up; the rest go to the page as before.
 //! - `bale_ui_field_keyboard(handle, show)`: opens (1) or closes (0) the on-screen keyboard for the focused field.
 
 use std::cell::Cell;
@@ -29,7 +29,7 @@ use ui::win::fields::{self, FieldLayer};
 use windows::UI::Composition::Compositor;
 use windows_core::Interface;
 
-use super::{E_INVALIDARG, E_POINTER, E_UNEXPECTED, OK, guard, page, text};
+use super::{E_INVALIDARG, E_POINTER, E_UNEXPECTED, OK, Open, guard, page, text};
 
 /// The host's callback: `(kind, id, id_length, text, text_length)`.
 pub type FieldEvents = extern "C" fn(i32, *const u8, usize, *const u8, usize);
@@ -70,7 +70,6 @@ fn flag(value: &Value, key: &str, default: bool) -> bool {
 
 fn icon(name: &str) -> Option<Icon> {
     match name {
-        "search" => Some(Icon::Search),
         "user" => Some(Icon::User),
         "lock" => Some(Icon::Lock),
         _ => None,
@@ -78,12 +77,7 @@ fn icon(name: &str) -> Option<Icon> {
 }
 
 /// A field's spec and look from the host's JSON; `scale` turns its units into pixels.
-fn parse(
-    field: &Value,
-    scale: f32,
-    ring: (f32, f32),
-    caret: f32,
-) -> Option<(Spec, ui::win::fields::Look)> {
+fn parse(field: &Value, scale: f32) -> Option<(Spec, fields::Look)> {
     let id = string(field, "id");
     if id.is_empty() {
         return None;
@@ -98,13 +92,8 @@ fn parse(
     let [x, y, width, height] = rect[..] else {
         return None;
     };
-    let kind = if string(field, "look") == "search" {
-        ui::win::fields::Kind::Search
-    } else {
-        ui::win::fields::Kind::Pill
-    };
-    let look = ui::win::fields::Look {
-        kind,
+    let look = fields::Look {
+        kind: fields::Kind::Pill,
         rect: [x, y, width.max(1.0), height.max(1.0)],
         radius: px("radius"),
         icon: icon(string(field, "icon")).map(|icon| (icon, px("icon_size"), px("icon_left"))),
@@ -114,10 +103,9 @@ fn parse(
         hint_size: number(field, "hint_size") * scale,
         line: px("line").max(1.0),
         placeholder: string(field, "placeholder").to_owned(),
-        ring,
-        caret,
-        // The search look's hairlines: 1 at rest, 2 focused (SkylineSearchTextBoxStyle).
-        edges: (scale.round().max(1.0), (2.0 * scale).round().max(1.0)),
+        ring: fields::ring(scale),
+        caret: fields::caret(scale),
+        edges: fields::edges(scale),
     };
     let password = flag(field, "password", false);
     let limit = field
@@ -133,9 +121,34 @@ fn parse(
         caret: Caret::parse(string(field, "caret")),
         enabled: flag(field, "enabled", true),
         opens: flag(field, "opens", true),
-        page_keys: flag(field, "page_keys", true),
     };
     Some((spec, look))
+}
+
+/// Makes the layer that a page's fields are drawn in, unless the page has it. `notify` gets what they tell.
+pub fn open_layer(open: &Open, notify: Rc<dyn Fn(Notice)>) -> windows_core::Result<()> {
+    if fields::installed() {
+        return Ok(());
+    }
+    let made = (|| -> windows_core::Result<FieldLayer> {
+        let compositor: Compositor = open.container.Compositor()?.cast()?;
+        entry::open(&UiThread::current()?);
+        FieldLayer::new(
+            &compositor,
+            &open.container,
+            &open.assets.join("Fonts"),
+            open.scale,
+        )
+    })();
+    let layer = made.inspect_err(|error| ui::log::write(&format!("no fields: {error}")))?;
+    fields::install(layer);
+    entry::set_hooks(Some(Hooks {
+        redraw: Rc::new(|| {
+            fields::with("fields", FieldLayer::show);
+        }),
+        notify,
+    }));
+    Ok(())
 }
 
 /// # Safety
@@ -158,18 +171,13 @@ pub unsafe extern "C" fn bale_ui_field_set(
     };
     page(handle, "fields", |open| {
         let scale = open.scale;
-        let layout = ui::layout::Layout::new(ui::layout::XBOX);
-        let px = |epx: f32| (epx * scale).round();
-        let ring = (px(layout.focus_reach), px(layout.focus_line));
-        // XAML's caret: one unit wide.
-        let caret = scale.round().max(1.0);
         let parsed: Vec<_> = value
             .get("fields")
             .and_then(Value::as_array)
             .map(|fields| {
                 fields
                     .iter()
-                    .filter_map(|field| parse(field, scale, ring, caret))
+                    .filter_map(|field| parse(field, scale))
                     .collect()
             })
             .unwrap_or_default();
@@ -181,30 +189,8 @@ pub unsafe extern "C" fn bale_ui_field_set(
                 (at(0), at(1))
             });
         let hidden = flag(&value, "hidden", false);
-        if !fields::installed() {
-            let made = (|| -> windows_core::Result<FieldLayer> {
-                let compositor: Compositor = open.container.Compositor()?.cast()?;
-                entry::open(&UiThread::current()?);
-                FieldLayer::new(
-                    &compositor,
-                    &open.container,
-                    &open.assets.join("Fonts"),
-                    scale,
-                )
-            })();
-            match made {
-                Ok(layer) => fields::install(layer),
-                Err(error) => {
-                    ui::log::write(&format!("no fields: {error}"));
-                    return error.code().0;
-                }
-            }
-            entry::set_hooks(Some(Hooks {
-                redraw: Rc::new(|| {
-                    fields::with("fields", FieldLayer::show);
-                }),
-                notify: Rc::new(deliver),
-            }));
+        if let Err(error) = open_layer(open, Rc::new(deliver)) {
+            return error.code().0;
         }
         let (specs, looks): (Vec<_>, Vec<_>) = parsed
             .into_iter()

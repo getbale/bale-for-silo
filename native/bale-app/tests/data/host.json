@@ -1,11 +1,12 @@
 {
-  "attach": { "current": true, "badges": null, "ratings": ["imdb", "rt_critic"], "accent_text": 4286628095, "thousands": { "separator": ",", "sizes": [3, 2] }, "today": "2026-12-26", "audiobooks": true,
+  "attach": { "current": true, "badges": null, "ratings": ["imdb", "rt_critic"], "accent_text": 4286628095, "accent": 4283215696, "thousands": { "separator": ",", "sizes": [3, 2] }, "today": "2026-12-26", "audiobooks": true,
     "local_time": { "zone": "Europe/Berlin", "offsets": [[-2209161600, 53], [1711846800, 120]], "clock": { "pattern": "h:mm tt", "separator": ":", "am": "AM", "pm": "PM" } },
     "artwork": { "title_art": false, "episode_images": "hide_unwatched" }, "tomorrow": 1798326000,
     "playback": { "audio": { "decode_codecs": ["aac", "eac3"] }, "audio_language": "de",
       "display": { "display_max_height": 1080, "video_decode": [] },
       "played": { "series_id": "series", "episode_id": "episode", "season": 2, "finished": 7 },
-      "saved_tracks": { "owner_id": "series", "audio": true, "subtitle": false } } },
+      "saved_tracks": { "owner_id": "series", "audio": true, "subtitle": false } },
+    "last_viewer": { "profile": "profile", "account": null, "reads_account": true, "is_offer_open": false } },
   "starts": [
     { "page": "grid", "source": { "kind": "library", "library_id": "7", "title": "Movies", "media_type": "movie" }, "viewer": "profile", "filter": "{\"sort\":\"title\"}", "preserve": true },
     { "page": "grid", "source": { "kind": "history" }, "viewer": "", "filter": null, "preserve": false },
@@ -18,14 +19,17 @@
     { "page": "landing", "feed": "for_you" },
     { "page": "requests", "viewer": 3, "sample": false },
     { "page": "request_title", "viewer": 3, "type": "movie", "tmdb_id": 7 },
-    { "page": "title", "id": "series", "kind": "series", "season": 2, "episode": "episode", "library": "7" }
+    { "page": "title", "id": "series", "kind": "series", "season": 2, "episode": "episode", "library": "7" },
+    { "page": "profiles", "adds": true, "sample": false, "opens_pad": false },
+    { "page": "profile_editor", "profile": "viewer", "sample": false },
+    { "page": "profile_editor", "profile": null, "sample": true },
+    { "page": "profile_picture", "profile": null, "sample": false }
   ],
   "told": [
     { "event": "flags", "content_id": "title", "in_watchlist": true, "favorite": false, "played": true, "clear_progress": false },
     { "event": "restore", "content_id": "title" },
     { "event": "menu_back" },
-    { "event": "query", "text": "a film " },
-    { "event": "field" },
+    { "event": "field_text", "text": "a film " },
     { "event": "reenter", "fallback": true },
     { "event": "reenter" },
     { "event": "entered" },
@@ -45,6 +49,12 @@
     { "event": "card_watched", "content_id": "title" },
     { "event": "pick_file", "file": "file" },
     { "event": "play", "start": 12.5 },
-    { "event": "play", "start": null }
+    { "event": "play", "start": null },
+    { "event": "account", "username": "account" },
+    { "event": "account", "username": null },
+    { "event": "pin", "digits": "1234" },
+    { "event": "pin_left" },
+    { "event": "signing_out" },
+    { "event": "stays" }
   ]
 }

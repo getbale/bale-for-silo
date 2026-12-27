@@ -1,5 +1,5 @@
-//! The host's text fields over a Rust page: drawn here in places the host gives (where its XAML field used to sit),
-//! edited through [`super::entry`]. Any page can have them; the page itself only leaves room.
+//! The text fields over a page: drawn here in the places that the page, or the host for a page of its own, leaves for them,
+//! edited through [`super::entry`].
 //!
 //! The layer has its own container over the page's, because pages rebuild everything under their own root.
 
@@ -14,9 +14,76 @@ use super::field::FieldView;
 pub use super::field::{Kind, Look};
 use super::gfx::Graphics;
 use super::motion::Motion;
+use crate::layout::{Layout, XBOX};
 use crate::log;
+use crate::text_entry::Field;
 
 super::slot::page_slot!(FieldLayer);
+
+/// Search's look (TvSearchScreen.kt), in epx: the column its icon stands in the middle of, the icon, and the size
+/// of the placeholder.
+const SEARCH_ICON_COLUMN: f32 = 48.0;
+const SEARCH_ICON: f32 = 20.0;
+const SEARCH_HINT: f32 = 15.5;
+
+/// How a page's field looks in the place `rect` (left, top, width, height in epx).
+pub fn look(field: &Field, rect: [f32; 4], scale: f32) -> Look {
+    let layout = Layout::new(XBOX);
+    let px = |epx: f32| (epx * scale).round();
+    let (icon_size, icon_left, text_left, hint_size) = match field.kind {
+        Kind::Search => (
+            SEARCH_ICON,
+            (SEARCH_ICON_COLUMN - SEARCH_ICON) / 2.0,
+            SEARCH_ICON_COLUMN,
+            SEARCH_HINT,
+        ),
+        Kind::Pill => {
+            let after_icon = match field.icon {
+                Some(_) => layout.field_icon + layout.gap_s,
+                None => 0.0,
+            };
+            (
+                layout.field_icon,
+                layout.gap_m,
+                layout.gap_m + after_icon,
+                layout.body.size,
+            )
+        }
+    };
+    Look {
+        kind: field.kind,
+        rect: rect.map(px),
+        // ui-tokens `button_radius`.
+        radius: px(layout.button_height / 2.0),
+        icon: field.icon.map(|icon| (icon, px(icon_size), px(icon_left))),
+        text_left: px(text_left),
+        text_right: px(layout.gap_m),
+        text_size: layout.body.size * scale,
+        hint_size: hint_size * scale,
+        line: px(layout.body.line).max(1.0),
+        placeholder: field.placeholder.clone(),
+        ring: ring(scale),
+        caret: caret(scale),
+        edges: edges(scale),
+    }
+}
+
+/// The focus ring's reach outside a field and its line, in pixels.
+pub fn ring(scale: f32) -> (f32, f32) {
+    let layout = Layout::new(XBOX);
+    let px = |epx: f32| (epx * scale).round();
+    (px(layout.focus_reach), px(layout.focus_line))
+}
+
+/// XAML's caret: one unit wide.
+pub fn caret(scale: f32) -> f32 {
+    scale.round().max(1.0)
+}
+
+/// The search look's hairlines: 1 at rest, 2 focused.
+pub fn edges(scale: f32) -> (f32, f32) {
+    (scale.round().max(1.0), (2.0 * scale).round().max(1.0))
+}
 
 pub struct FieldLayer {
     gfx: Graphics,

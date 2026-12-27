@@ -56,10 +56,7 @@ public sealed partial class SiloClient : IDisposable
             BufferingQualityMode = () => Settings.BufferingQuality.Value,
             Time = _time,
         };
-        Profiles = new Profiles.ProfileRepository(_native, () => Interlocked.Read(ref _accountGeneration), id =>
-        {
-            if (ProfileId == id) UseProfile(null);
-        });
+        Profiles = new Profiles.ProfileRepository(_native);
     }
 
     public Uri Server { get; }
@@ -127,7 +124,7 @@ public sealed partial class SiloClient : IDisposable
     {
         _sessionExpiry = null;
         Interlocked.Increment(ref _accountGeneration);
-        Profiles.Management.End();
+        _native.ForgetHousehold();
         Requests.Reset();
         LibraryBrowse.RatingSources.Reset();
         Settings.Reset();
@@ -145,7 +142,7 @@ public sealed partial class SiloClient : IDisposable
     {
         _sessionExpiry = null;
         Interlocked.Increment(ref _accountGeneration);
-        Profiles.Management.End();
+        _native.ForgetHousehold();
         Requests.Reset();
         LibraryBrowse.RatingSources.Reset();
         Settings.Reset();
@@ -220,8 +217,9 @@ public sealed partial class SiloClient : IDisposable
         return ProfileId == requestProfileId && DeletedProfileRecovery.ActiveProfileMissing(profiles, requestProfileId);
     }
 
-    /// <summary>Acts as this profile; null clears selection. New locked picks need <see cref="VerifyPinAsync"/>.</summary>
-    public void UseProfile(string? profileId) => SetProfile(profileId, null);
+    /// <summary>Acts as this profile; null clears selection.</summary>
+    /// <param name="proof">Of its PIN, for a profile that has one: the server gave it for the right digits.</param>
+    public void UseProfile(string? profileId, string? proof = null) => SetProfile(profileId, proof);
 
     private void SetProfile(string? profileId, string? proof)
     {
@@ -293,31 +291,6 @@ public sealed partial class SiloClient : IDisposable
         }
     }
 
-    /// <summary>Checks a locked profile's PIN and, when it's right, acts as that profile.</summary>
-    public async Task<bool> VerifyPinAsync(string profileId, string pin, CancellationToken cancellationToken = default)
-    {
-        var generation = Interlocked.Read(ref _accountGeneration);
-        string? proof;
-        try
-        {
-            proof = await Profiles.VerifyPinAsync(profileId, pin, cancellationToken).ConfigureAwait(false);
-        }
-        catch (ApiException e) when (e.ResponseStatusCode is 401 or 403)
-        {
-            return false;
-        }
-
-        if (proof is null || generation != Interlocked.Read(ref _accountGeneration))
-        {
-            return false;
-        }
-
-        // TvProfileSelectionViewModel.kt drops a late answer after Cancel or another profile pick.
-        cancellationToken.ThrowIfCancellationRequested();
-        SetProfile(profileId, proof);
-        return true;
-    }
-
     /// <summary>Ends the session on the server (best effort) and forgets it locally.</summary>
     public async Task SignOutAsync(CancellationToken cancellationToken = default)
     {
@@ -342,7 +315,7 @@ public sealed partial class SiloClient : IDisposable
     public void ForgetSession()
     {
         Interlocked.Increment(ref _accountGeneration);
-        Profiles.Management.End();
+        _native.ForgetHousehold();
         Requests.Reset();
         LibraryBrowse.RatingSources.Reset();
         Settings.Reset();
@@ -357,7 +330,7 @@ public sealed partial class SiloClient : IDisposable
 
     public void Dispose()
     {
-        Profiles.Management.End();
+        _native.ForgetHousehold();
         _native.Dispose();
         _device.Dispose();
         _refreshLock.Dispose();

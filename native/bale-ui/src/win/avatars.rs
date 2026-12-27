@@ -16,6 +16,7 @@ use super::round::{self, Pictures};
 use super::system::{GpuMemory, Memory, UiThread};
 use super::text::{Font, Text};
 use crate::avatars::{At, COLUMNS, Chooser, Move};
+pub use crate::avatars_content::{Content, Event, Picture, Pill, Places};
 use crate::icon::Icon;
 use crate::input::Action;
 use crate::layout::{Layout, XBOX, color, scale_for};
@@ -29,86 +30,8 @@ const PILL_REST: f32 = 0.10;
 const PILL_SELECTED: f32 = 0.20;
 const PILL_LABEL_REST: f32 = 0.60;
 const EMPTY_FILL: f32 = 0.06;
-/// ProfilesLayout.CheckStroke.
+/// The mark on the chosen picture.
 const CHECK_STROKE: f32 = 3.0;
-
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Pill {
-    pub label: String,
-    pub active: bool,
-}
-
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Picture {
-    pub key: String,
-    pub current: bool,
-    /// What Narrator says ("Picture 3, current").
-    pub name: String,
-}
-
-/// The places as the host's layout has them, in epx.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Places {
-    pub title: (f32, f32),
-    /// The pill row's left, top and width (Shuffle ends on its right).
-    pub pills: (f32, f32, f32),
-    /// The grid's column lefts, top, row pitch and picture size.
-    pub lefts: Vec<f32>,
-    pub top: f32,
-    pub pitch: f32,
-    pub size: f32,
-    /// The big picture's column: left, width, and its picture size; centred between the grid's top and `bottom`.
-    pub preview: (f32, f32, f32),
-    pub bottom: f32,
-    pub check: f32,
-}
-
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Content {
-    pub title: String,
-    pub pills: Vec<Pill>,
-    /// Shuffle's label, when shown (not for Initials).
-    pub shuffle: Option<String>,
-    pub pictures: Vec<Picture>,
-    /// The big picture until a picture has focus (the form's own), and the name under it.
-    pub preview: Option<String>,
-    pub name: String,
-    /// No name typed: `name` is the placeholder, in the caption colour.
-    pub placeholder: bool,
-    /// The accent mark's fill and the check's ink on it.
-    pub mark: u32,
-    pub mark_ink: u32,
-    pub places: Places,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub enum Event {
-    Chosen(At),
-    Want(String),
-    Focus(At, String),
-}
-
-/// The keys as a JSON array of strings.
-fn json_keys(keys: &[String]) -> String {
-    let mut out = String::from("[");
-    for (k, key) in keys.iter().enumerate() {
-        if k > 0 {
-            out.push(',');
-        }
-        out.push('"');
-        for c in key.chars() {
-            match c {
-                '"' => out.push_str("\\\""),
-                '\\' => out.push_str("\\\\"),
-                c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
-                c => out.push(c),
-            }
-        }
-        out.push('"');
-    }
-    out.push(']');
-    out
-}
 
 type Mark = (String, &'static str, String, [f32; 4]);
 
@@ -209,7 +132,7 @@ impl AvatarsView {
             .filter(|key| !self.files.contains_key(key) && self.asked.insert(key.clone()))
             .collect();
         if !wanted.is_empty() {
-            self.send(Event::Want(json_keys(&wanted)));
+            self.send(Event::Want(wanted));
         }
         self.draw()?;
         self.tell();
@@ -466,7 +389,6 @@ impl AvatarsView {
             let mut x = pad;
             let mut parts = Vec::new();
             if icon {
-                // ProfilesLayout.ShuffleIconSize and ShuffleGap.
                 let side = px(6.0 * u);
                 let glyph = self.gfx.icon(Icon::RefreshCw, side, ink)?;
                 glyph.place(x, ((height - side) / 2.0).round())?;

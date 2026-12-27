@@ -359,6 +359,7 @@ impl Page for LandingPage {
             Event::Drawn { event, place } => self.on_drawn(event, place),
             Event::Told(told) => self.on_told(told),
             Event::TimeUp { ticket, .. } => self.on_time_up(ticket),
+            Event::Field(_) => {}
             Event::Outdated => self.on_outdated(),
             Event::HostFocus(_) => {}
         }

@@ -4,6 +4,9 @@ pub mod calendar;
 pub mod detail;
 pub mod grid;
 pub mod landing;
+pub mod pictures;
+pub mod profiles;
+pub mod signin;
 
 use std::sync::{Arc, Mutex, MutexGuard};
 
@@ -12,9 +15,12 @@ use bale_core::session_memory::Memory;
 use bale_core::test_http::{Reply, TestServer};
 use bale_core::title_calls::{TitleArguments, Write};
 use serde_json::json;
+use ui::input::Action;
+use ui::text_entry::{Field, Notice};
 
 use crate::host::{Attach, Menu, Request, Told};
 use crate::page::{self, Call, Page};
+use crate::text_fields::Change;
 
 /// What the server has.
 pub trait Library: Send + 'static {
@@ -69,8 +75,11 @@ pub struct Visit<P: Page, S, L> {
     /// The writes among them, by the names of their calls.
     writes: Vec<(&'static str, Write)>,
     pub is_slow: bool,
-    /// Focus is in the host's text field, not on the page.
-    pub is_in_field: bool,
+    /// The page's text fields, with what is in them.
+    pub fields: Vec<(Field, String)>,
+    /// The field that is typed in.
+    pub typing: Option<String>,
+    pub is_keyboard_up: bool,
     /// What the page waits for: timers with their tickets, the last one that was started at the end.
     pub waits: Vec<(u8, u64)>,
     /// The time it is, in Unix seconds.
@@ -110,7 +119,9 @@ impl<P: Page, S: Screen<Draw = P::Draw, Told = P::Drawn>, L: Library> Visit<P, S
             waiting: Vec::new(),
             writes: Vec::new(),
             is_slow: false,
-            is_in_field: false,
+            fields: Vec::new(),
+            typing: None,
+            is_keyboard_up: false,
             waits: Vec::new(),
             now: 0,
             headers: Vec::new(),
@@ -147,6 +158,9 @@ impl<P: Page, S: Screen<Draw = P::Draw, Told = P::Drawn>, L: Library> Visit<P, S
         self.waiting.retain(Call::outlives_the_visit);
         self.waits.clear();
         self.follows = None;
+        self.fields.clear();
+        self.typing = None;
+        self.is_keyboard_up = false;
     }
 
     pub fn step(&mut self, event: Event<P>) {
@@ -165,32 +179,84 @@ impl<P: Page, S: Screen<Draw = P::Draw, Told = P::Drawn>, L: Library> Visit<P, S
         self.page.title_changes(self.memory.titles.changes());
         let steps = change(&mut self.page);
         self.carry_out(steps);
-        let to_field = Self::focus_asked(&self.asked[asked..]);
+        let wants_focus = self.asked[asked..].contains(&Request::FocusPage);
         // The drawn page posts its events: they come after everything the page did in that step.
         if self.screen.focus() != before {
             self.tell_focus();
         }
-        if let Some(to_field) = to_field {
-            self.move_focus(to_field);
+        // As does the host, whether or not the page has its focus already.
+        if wants_focus {
+            self.step(page::Event::HostFocus(true));
         }
     }
 
-    /// What the host does when the page asks for focus. It gets that after the step, like the drawn page's events.
-    pub fn move_focus(&mut self, to_field: bool) {
-        self.is_in_field = to_field;
-        self.step(page::Event::HostFocus(!to_field));
-        if to_field {
-            self.told(Told::Field);
-        }
+    /// Presses a key while the page's focus is beside the drawn page. False: the page is left with it.
+    pub fn press_beside(&mut self, key: Action) -> bool {
+        assert!(self.page.is_beside());
+        self.take(|page| page.key_beside(key))
     }
 
-    /// Whether the page asked for focus last on its field, or on what it draws; None: for none.
-    fn focus_asked(asked: &[Request]) -> Option<bool> {
-        asked.iter().rev().find_map(|request| match request {
-            Request::FocusField => Some(true),
-            Request::FocusPage => Some(false),
-            _ => None,
-        })
+    /// The viewer goes up from the top of what is drawn, or back. False: that leaves the page.
+    pub fn go_on(&mut self, key: Action) -> bool {
+        assert!(!self.page.is_beside());
+        self.take(|page| page.leave(key))
+    }
+
+    fn take(&mut self, change: impl FnOnce(&mut P) -> Option<Vec<Step<P>>>) -> bool {
+        let mut is_taken = false;
+        self.update(|page| {
+            let steps = change(page);
+            is_taken = steps.is_some();
+            steps.unwrap_or_default()
+        });
+        is_taken
+    }
+
+    /// The viewer types: this is in the field now.
+    pub fn type_in(&mut self, text: &str) {
+        let id = self.typing.clone().expect("a field has the typing");
+        let mut fields = self.fields.iter_mut();
+        let (field, old) = fields.find(|(field, _)| field.spec.id == id).unwrap();
+        assert!(field.spec.enabled);
+        text.clone_into(old);
+        let text = text.to_owned();
+        self.step(page::Event::Field(Notice::Text { id, text }));
+    }
+
+    /// What is in this field.
+    pub fn field_text(&self, id: &str) -> &str {
+        let mut fields = self.fields.iter();
+        &fields.find(|(field, _)| field.spec.id == id).expect(id).1
+    }
+
+    fn change_fields(&mut self, change: Change) {
+        match change {
+            Change::Define(fields) => {
+                let texts = std::mem::take(&mut self.fields);
+                let text = |id: &str| {
+                    let old = texts.iter().find(|(field, _)| field.spec.id == id);
+                    old.map(|(_, text)| text.clone()).unwrap_or_default()
+                };
+                let fields = fields.into_iter();
+                self.fields = fields
+                    .map(|field| (field.clone(), text(&field.spec.id)))
+                    .collect();
+            }
+            Change::Text { id, text } => {
+                let mut fields = self.fields.iter_mut();
+                fields.find(|(field, _)| field.spec.id == id).expect(&id).1 = text.0;
+            }
+            Change::Focus(id) => {
+                let is_there = |id: &String| self.fields.iter().any(|(f, _)| f.spec.id == *id);
+                assert!(id.as_ref().is_none_or(is_there));
+                self.typing = id;
+                self.is_keyboard_up = false;
+            }
+            Change::Keyboard(shown) => {
+                assert!(!shown || self.typing.is_some());
+                self.is_keyboard_up = shown;
+            }
+        }
     }
 
     /// The answers come after all steps, first those that the session has already.
@@ -215,6 +281,7 @@ impl<P: Page, S: Screen<Draw = P::Draw, Told = P::Drawn>, L: Library> Visit<P, S
                     self.waits.push((timer, ticket));
                 }
                 page::Step::Pictures(_) => {}
+                page::Step::Fields(change) => self.change_fields(change),
                 page::Step::ReadAhead(title) => self.read_ahead.push(title),
                 page::Step::Follow(profile) => {
                     assert!(self.follows.replace(profile).is_none());
@@ -337,7 +404,8 @@ impl<P: Page, S: Screen<Draw = P::Draw, Told = P::Drawn>, L: Library> Visit<P, S
 
     /// The viewer answers the open question: it had focus, and the page gets it back before it hears the answer.
     pub fn answer_question(&mut self, answer: Told) {
-        let is_open = matches!(self.asked.last(), Some(Request::Question { .. }));
+        let last = self.asked.last();
+        let is_open = matches!(last, Some(Request::Question { .. } | Request::Offer { .. }));
         assert!(is_open, "{:?}", self.asked);
         self.step(page::Event::HostFocus(false));
         self.step(page::Event::HostFocus(true));

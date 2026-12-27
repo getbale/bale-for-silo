@@ -1,6 +1,7 @@
 using Bale.Core;
 using Bale.Core.Auth;
 using Bale.Core.Connection;
+using Bale.Xbox.Views;
 using Windows.UI.Core;
 using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Navigation;
@@ -340,7 +341,7 @@ internal static class Session
         if (id is null)
         {
             client.UseProfile(null);
-            frame.Navigate(typeof(ProfilesPage));
+            frame.Navigate(typeof(RustAppPage), RustAppEntry.Profiles(client));
         }
         else
         {
@@ -372,15 +373,12 @@ internal static class Session
         string? name = null, Uri? avatar = null, bool add = false)
     {
         ClearProfile();
-        if (!frame.Navigate(typeof(ProfilesPage), (add || closed is not null) && Client is { } current
-            ? new ProfileNavigation(current.Profiles, current.Browse.Resolve, StartAdd: add, Opened: closed?.ProfileId) : null)) return;
+        if (Client is not { } client || !frame.Navigate(typeof(RustAppPage), RustAppEntry.Profiles(client, add, closed?.ProfileId))) return;
         // Keep the picker a root. Only cancellation may put the old journal back, after the same viewer is open.
         if (closed is not null && frame.BackStack.Count > 0)
             _profileSwitchReturn = new(closed, frame.BackStack.ToArray(), name, avatar);
         frame.BackStack.Clear();
     }
-
-    public static bool IsReopeningProfile => _profileReopen is not null;
 
     /// <summary>What the pages were opened with that Back from Who's watching puts back.</summary>
     internal static object?[] ProfileSwitchEntries =>
@@ -394,7 +392,7 @@ internal static class Session
 
     public static bool TryCancelProfileSwitch(Frame frame)
     {
-        if (IsReopeningProfile) return true;
+        if (_profileReopen is not null) return true;
         if (_profileSwitchReturn is not { } saved || Client is not { } client) return false;
         _profileSwitchReturn = null;
         _ = ReopenProfileAsync(frame, saved, client);
@@ -409,14 +407,14 @@ internal static class Session
         try
         {
             if (!await saved.Profile.VerifyAsync(reopen.Token) || reopen.IsCancellationRequested
-                || frame.Content is not ProfilesPage || !ReferenceEquals(Client, client) || !saved.Profile.TryReopen()) return;
+                || frame.Content is not RustAppPage { ShowsProfiles: true } || !ReferenceEquals(Client, client) || !saved.Profile.TryReopen()) return;
             opened = true;
             ProfileName = saved.Name;
             ProfileAvatar = saved.Avatar;
             Persist();
             foreach (var entry in saved.Journal) frame.BackStack.Add(entry);
             frame.GoBack();
-            if (frame.Content is ProfilesPage) throw new InvalidOperationException("Profile return navigation did not complete.");
+            if (frame.Content is RustAppPage { ShowsProfiles: true }) throw new InvalidOperationException("Profile return navigation did not complete.");
             frame.ForwardStack.Clear();
         }
         catch (OperationCanceledException) when (reopen.IsCancellationRequested) { }
@@ -424,7 +422,7 @@ internal static class Session
         {
             // AppRouter.swift cancelProfileSwitch: the picker stays, and the next Back leaves it.
             Log.Info($"Switch Profile return failed type={ex.GetType().Name}");
-            if (opened && frame.Content is ProfilesPage && ReferenceEquals(Client, client))
+            if (opened && frame.Content is RustAppPage { ShowsProfiles: true } && ReferenceEquals(Client, client))
             {
                 frame.BackStack.Clear();
                 client.UseProfile(null);
@@ -434,6 +432,7 @@ internal static class Session
         finally
         {
             _profileReopen = null;
+            if (frame.Content is RustAppPage { ShowsProfiles: true } picker) picker.TellStays();
         }
     }
 

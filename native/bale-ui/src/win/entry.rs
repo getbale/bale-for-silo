@@ -31,115 +31,23 @@ use super::gfx::text_x;
 use super::system::UiThread;
 use crate::edit::{Change, Edit, right_to_left};
 use crate::log;
+pub use crate::text_entry::{Caret, Notice, Scope, Spec};
 
 /// The button that closed the keyboard can reach the page after it: this long it doesn't also mean Back.
 const BACK_GUARD: Duration = Duration::from_millis(400);
 /// How long a keyboard that said it would show gets before the other way is tried.
 const SHOW_WAIT: Duration = Duration::from_millis(1000);
 
-/// What kind of text a field takes: the on-screen keyboard's layout (XAML's `InputScope`).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Scope {
-    #[default]
-    Text,
-    Search,
-    Url,
-    /// A person's name or a username (XAML `PersonalFullName`).
-    Name,
-    Number,
-    Password,
-}
-
-impl Scope {
-    pub fn parse(name: &str) -> Self {
-        match name {
-            "search" => Self::Search,
-            "url" => Self::Url,
-            "name" => Self::Name,
-            "number" => Self::Number,
-            "password" => Self::Password,
-            _ => Self::Text,
-        }
+/// The on-screen keyboard's layout for a kind of text.
+fn system_scope(scope: Scope) -> CoreTextInputScope {
+    match scope {
+        Scope::Text => CoreTextInputScope::Default,
+        Scope::Search => CoreTextInputScope::Search,
+        Scope::Url => CoreTextInputScope::Url,
+        Scope::Name => CoreTextInputScope::PersonalFullName,
+        Scope::Number => CoreTextInputScope::Number,
+        Scope::Password => CoreTextInputScope::Password,
     }
-
-    fn system(self) -> CoreTextInputScope {
-        match self {
-            Self::Text => CoreTextInputScope::Default,
-            Self::Search => CoreTextInputScope::Search,
-            Self::Url => CoreTextInputScope::Url,
-            Self::Name => CoreTextInputScope::PersonalFullName,
-            Self::Number => CoreTextInputScope::Number,
-            Self::Password => CoreTextInputScope::Password,
-        }
-    }
-}
-
-/// When Left and Right move the caret; otherwise they are the page's.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Caret {
-    /// Always, but at the text's edge (Search: Right at the end goes on to Clear).
-    #[default]
-    Always,
-    /// Only while the on-screen keyboard is up (the sign-in fields: the page moves otherwise).
-    WithKeyboard,
-}
-
-impl Caret {
-    pub fn parse(name: &str) -> Self {
-        if name == "keyboard" {
-            Self::WithKeyboard
-        } else {
-            Self::Always
-        }
-    }
-}
-
-/// A field as the host defines it.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Spec {
-    pub id: String,
-    pub scope: Scope,
-    /// The text shows as dots, and never leaves but to the host.
-    pub password: bool,
-    /// A password shown as its text (the show-password button).
-    pub revealed: bool,
-    /// The longest text, in UTF-16 units.
-    pub limit: usize,
-    pub caret: Caret,
-    /// A disabled field takes no text and no keyboard.
-    pub enabled: bool,
-    /// Select and Enter open the on-screen keyboard (sign-in: not while connecting).
-    pub opens: bool,
-    /// Keys the field leaves go on to the page (the sign-in pages move their own focus); otherwise the host routes
-    /// them (Search).
-    pub page_keys: bool,
-}
-
-impl Default for Spec {
-    fn default() -> Self {
-        Self {
-            id: String::new(),
-            scope: Scope::Text,
-            password: false,
-            revealed: false,
-            limit: crate::edit::LONGEST,
-            caret: Caret::Always,
-            enabled: true,
-            opens: true,
-            page_keys: true,
-        }
-    }
-}
-
-/// What the host hears, on the UI thread after the call that caused it.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Notice {
-    /// The field's text changed: all of it (a password too: the host signs in with it).
-    Text { id: String, text: String },
-    /// The keyboard's done key, or Enter while it is up.
-    Submit { id: String },
-    /// The on-screen keyboard showed or hid.
-    Keyboard { shown: bool },
 }
 
 /// Where a field is drawn, in window pixels.
@@ -274,11 +182,6 @@ pub fn keyboard() -> (bool, Rect) {
     state(|s| (s.keyboard, s.occluded))
 }
 
-/// Whether keys the active field leaves go on to the page.
-pub fn page_keys() -> bool {
-    state(|s| s.active_slot().is_none_or(|slot| slot.spec.page_keys))
-}
-
 /// The active field's id.
 pub fn active() -> Option<String> {
     state(|s| {
@@ -358,7 +261,10 @@ pub fn define(specs: Vec<Spec>) {
                 if scope != spec.scope
                     && let Some(context) = context
                 {
-                    report("input scope", context.SetInputScope(spec.scope.system()));
+                    report(
+                        "input scope",
+                        context.SetInputScope(system_scope(spec.scope)),
+                    );
                 }
                 made.push((key, None));
             }
@@ -518,7 +424,7 @@ fn context(key: u64, scope: Scope) -> Result<CoreTextEditContext> {
     let context = CoreTextServicesManager::GetForCurrentView()?.CreateEditContext()?;
     // Manual: the keyboard shows on Select, not whenever focus passes over the field.
     context.SetInputPaneDisplayPolicy(CoreTextInputPaneDisplayPolicy::Manual)?;
-    context.SetInputScope(scope.system())?;
+    context.SetInputScope(system_scope(scope))?;
     context.TextRequested(&TypedEventHandler::<
         _,
         windows::UI::Text::Core::CoreTextTextRequestedEventArgs,
@@ -930,18 +836,4 @@ pub fn key(key: i32, repeat: bool) -> Key {
         _ => return Key::NotText,
     }
     Key::Taken
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn scopes_and_carets_read_their_names() {
-        assert_eq!(Scope::parse("url"), Scope::Url);
-        assert_eq!(Scope::parse("password"), Scope::Password);
-        assert_eq!(Scope::parse("anything"), Scope::Text);
-        assert_eq!(Caret::parse("keyboard"), Caret::WithKeyboard);
-        assert_eq!(Caret::parse("always"), Caret::Always);
-    }
 }

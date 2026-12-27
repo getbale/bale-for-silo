@@ -28,7 +28,7 @@ use super::text::{Font, Text};
 use crate::card::BadgeStyle;
 use crate::grid::{Body, Grid, GridLines, LETTERS, Move};
 pub use crate::grid_content::{
-    Control, Event, Header, Item, Letters, More, Person, PersonItem, State,
+    Clear, Control, Event, Header, Item, Letters, More, Person, PersonItem, SearchField, State,
 };
 use crate::input::Action;
 use crate::layout::{Layout, XBOX, color, scale_for, timing};
@@ -51,6 +51,18 @@ const PILL_INK: u32 = 0xFF11_1111;
 const PILL_REST: f32 = 0.10;
 const PILL_SELECTED: f32 = 0.20;
 const PILL_LABEL_REST: f32 = 0.60;
+/// Search's Clear button (TvSearchScreen.kt): black 48 % with a white 18 % hairline; with focus nearly white, a black 78 %
+/// line of three, and 8 % larger.
+const CLEAR_REST: u32 = 0x7A00_0000;
+const CLEAR_REST_EDGE: u32 = 0x2EFF_FFFF;
+const CLEAR_REST_INK: u32 = 0xDBFF_FFFF;
+const CLEAR_FOCUSED: u32 = 0xFFED_EDED;
+const CLEAR_FOCUSED_EDGE: u32 = 0xC700_0000;
+const CLEAR_FOCUSED_INK: u32 = 0xFF00_0000;
+const CLEAR_LIFT: f32 = 1.08;
+/// Its icon, Material's "close", in epx.
+const CLEAR_ICON: f32 = 24.0;
+const CLOSE: &str = "M19,6.41 L17.59,5 L12,10.59 L6.41,5 L5,6.41 L10.59,12 L5,17.59 L6.41,19 L12,13.41 L17.59,19 L19,17.59 L13.41,12 Z";
 /// A Filter pill's count badge (the XAML toolbar's): black 25 %.
 const PILL_BADGE: u32 = 0x4000_0000;
 /// The other shelves while focus is on a card (ui-tokens `grid section dim`).
@@ -581,6 +593,18 @@ impl GridView {
         ])
     }
 
+    /// Where Search's text field lies in epx: left, top, width and height. None: the page has no field.
+    pub fn field_place(&self) -> Option<[f32; 4]> {
+        let field = self.header.field?;
+        let layout = Layout::new(XBOX);
+        Some([
+            layout.content_left,
+            search_line_top(&layout),
+            field.width,
+            layout.button_height,
+        ])
+    }
+
     /// The page at rest as a Trueline screen (Trueline's README, "A screen"), in epx: the title line, the shelf
     /// name, and the cards between the first row's art top and the bottom safe line, where they are drawn directly.
     /// A row the bottom fade runs over (§2.3 rule 4) is marked `bleed`. Read it after the slide has ended.
@@ -978,10 +1002,7 @@ impl GridView {
         let (left, right) = (px(layout.content_left), px(layout.content_right));
         // Search's line: one L under the top bar, a button high (ui-tokens `pages.search.header_top`).
         let (top, line) = match field {
-            Some(_) => (
-                px(layout.bar_top + layout.bar_height + layout.gap_l),
-                px(layout.button_height),
-            ),
+            Some(_) => (px(search_line_top(&layout)), px(layout.button_height)),
             None => (px(lines.title_top), px(lines.title_line)),
         };
         // The controls first, from the right: the title gets what they leave.
@@ -1021,9 +1042,26 @@ impl GridView {
             pills.push((pill, parts));
         }
         if let Some(field) = field {
+            let mut end = left + px(field.width);
+            if field.clear != Clear::Hidden {
+                let (visual, icon, width) =
+                    clear_button(gfx, &layout, scale, field.clear == Clear::Focused)?;
+                end += px(layout.gap_s);
+                let clear_top = top + ((line - width) / 2.0).round();
+                visual.SetOffset(point(end, clear_top))?;
+                scene.title_marks.push((
+                    "button",
+                    "clear search".to_owned(),
+                    [end, clear_top, width, width],
+                    None,
+                ));
+                children.InsertAtTop(&visual)?;
+                scene._title.push(icon);
+                end += width;
+            }
             // The result count as caption text after the field, when it fits before the filters.
             if let Some(count) = &self.header.count {
-                let after = left + px(field) + px(layout.gap_s);
+                let after = end + px(layout.gap_s);
                 let text = Text {
                     text: count,
                     font: Font::Regular,
@@ -2256,6 +2294,61 @@ enum Told {
 /// A header control as a B.4 selector pill (the XAML `LayoutV2Pill`): white 10 % (20 % when active) at pill height,
 /// glyph, label, a quieter detail and a count badge inside M padding, S apart; focus draws the cursor line inside it.
 /// The label is bright when the pill is active or focused, white 60 % otherwise.
+/// Search's line: one L under the top bar (ui-tokens `pages.search.header_top`).
+fn search_line_top(layout: &Layout) -> f32 {
+    layout.bar_top + layout.bar_height + layout.gap_l
+}
+
+/// A pill's height and corner radius in epx (ui-tokens `pill_height`, `tab_radius`).
+fn pill_size(layout: &Layout) -> (f32, f32) {
+    let unit = layout.platform.height / 270.0;
+    let snap = |x: f32| (x / layout.platform.step + 0.001).floor() * layout.platform.step;
+    (snap(14.0 * unit), snap(7.0 * unit))
+}
+
+/// The button that empties Search's field, as wide as it is high: its visual, its icon and its width in pixels at rest.
+/// With focus it is a little larger, around the same centre.
+fn clear_button(
+    gfx: &Graphics,
+    layout: &Layout,
+    scale: f32,
+    focused: bool,
+) -> Result<(ContainerVisual, Drawn, f32)> {
+    let (height, radius) = pill_size(layout);
+    let width = (height * scale).round();
+    let lift = if focused { CLEAR_LIFT } else { 1.0 };
+    let (side, radius) = (width * lift, (radius * scale).round() * lift);
+    let inset = (width - side) / 2.0;
+    let button = gfx.compositor.CreateContainerVisual()?;
+    let children = button.Children()?;
+    // The focused look lies over the one at rest, each a fill inside its line.
+    let looks = [
+        (CLEAR_REST, CLEAR_REST_EDGE, 1.0),
+        (CLEAR_FOCUSED, CLEAR_FOCUSED_EDGE, 3.0),
+    ];
+    for (fill, edge, line) in looks.into_iter().take(1 + usize::from(focused)) {
+        let line = (line * scale).round().max(1.0) * lift;
+        let inner = side - 2.0 * line;
+        let fill = gfx.fill(fill, inner, inner)?;
+        fill.SetClip(&gfx.rounded_clip(inner, inner, radius - line)?)?;
+        fill.SetOffset(point(inset + line, inset + line))?;
+        children.InsertAtTop(&fill)?;
+        let edge = gfx.outline_in(edge, side, side, radius, line)?;
+        edge.SetOffset(point(inset, inset))?;
+        children.InsertAtTop(&edge)?;
+    }
+    let ink = if focused {
+        CLEAR_FOCUSED_INK
+    } else {
+        CLEAR_REST_INK
+    };
+    let size = CLEAR_ICON * scale * lift;
+    let icon = gfx.path_fill(CLOSE, size, ink)?;
+    icon.place((width - size) / 2.0, (width - size) / 2.0)?;
+    children.InsertAtTop(&icon.visual)?;
+    Ok((button, icon, width))
+}
+
 fn selector_pill(
     gfx: &Graphics,
     layout: &Layout,
@@ -2266,8 +2359,8 @@ fn selector_pill(
     let px = |epx: f32| (epx * scale).round();
     let unit = layout.platform.height / 270.0;
     let snap = |x: f32| (x / layout.platform.step + 0.001).floor() * layout.platform.step;
-    let height = px(snap(14.0 * unit));
-    let radius = px(snap(7.0 * unit));
+    let (height, radius) = pill_size(layout);
+    let (height, radius) = (px(height), px(radius));
     let bright = control.active || focused;
     let ink = if bright {
         color::PRIMARY

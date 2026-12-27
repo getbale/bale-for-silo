@@ -12,7 +12,6 @@ namespace Bale.Core.Tests;
 /// </summary>
 internal interface ISessionClient : IDisposable
 {
-    HouseholdManagementSession Management { get; }
     long? MaxProfiles { get; }
 
     /// <summary>Who is signed in, until when and as which profile.</summary>
@@ -31,14 +30,6 @@ internal interface ISessionClient : IDisposable
     Task<bool> ResumeAsync(string refreshToken);
     Task<Account?> GetAccountAsync(CancellationToken cancellationToken = default);
     Task<IReadOnlyList<Profile>> GetProfilesAsync(CancellationToken cancellationToken = default);
-    Task<IReadOnlyList<UserLibrary>> ListLibrariesAsync();
-    /// <summary>The repository's check of a PIN, which only gives the proof.</summary>
-    Task<string?> GetProofAsync(string profileId, string pin);
-    /// <summary>The client's check of a PIN, which then acts as the profile.</summary>
-    Task<bool> VerifyPinAsync(string profileId, string pin, CancellationToken cancellationToken = default);
-    Task<Profile> CreateAsync(ProfileCreate profile);
-    Task<Profile> UpdateAsync(string profileId, ProfilePatch change);
-    Task DeleteAsync(string profileId);
     /// <summary>Closes the profile, asks whether it can come back, and lets it.</summary>
     Task<(bool Verified, bool Reopened)> ReopenAsync();
     Task SignOutAsync();
@@ -56,10 +47,9 @@ internal sealed class SessionClient : ISessionClient
         _client.SessionExpired += (_, _) => _events.Enqueue("expired");
     }
 
-    public HouseholdManagementSession Management => _client.Profiles.Management;
     public long? MaxProfiles => _client.Profiles.MaxProfiles;
     public object Login => (_client.AccessToken, _client.RefreshToken, _client.AccessTokenExpiresAt, _client.ProfileId, _client.ProfileToken,
-        _client.IsSignedIn, Management.IsActive, _client.Account);
+        _client.IsSignedIn, _client.Account);
     public IReadOnlyCollection<string> Events => _events;
     public IPlayerCalls Player => new PlayerCalls(_client.Playback, () => PlayerCalls.Scope(() => _client.ProfileId, _client.ProfileToken));
     public IMenuCalls Menu => new MenuCalls(_client);
@@ -72,13 +62,6 @@ internal sealed class SessionClient : ISessionClient
     public Task<bool> ResumeAsync(string refreshToken) => _client.ResumeAsync(refreshToken);
     public Task<Account?> GetAccountAsync(CancellationToken cancellationToken) => _client.GetAccountAsync(cancellationToken);
     public Task<IReadOnlyList<Profile>> GetProfilesAsync(CancellationToken cancellationToken) => _client.GetProfilesAsync(cancellationToken);
-    public Task<IReadOnlyList<UserLibrary>> ListLibrariesAsync() => _client.Profiles.ListLibrariesAsync();
-    public Task<string?> GetProofAsync(string profileId, string pin) => _client.Profiles.VerifyPinAsync(profileId, pin);
-    public Task<bool> VerifyPinAsync(string profileId, string pin, CancellationToken cancellationToken) =>
-        _client.VerifyPinAsync(profileId, pin, cancellationToken);
-    public Task<Profile> CreateAsync(ProfileCreate profile) => _client.Profiles.CreateAsync(profile);
-    public Task<Profile> UpdateAsync(string profileId, ProfilePatch change) => _client.Profiles.UpdateAsync(profileId, change);
-    public Task DeleteAsync(string profileId) => _client.Profiles.DeleteAsync(profileId);
     public async Task<(bool, bool)> ReopenAsync()
     {
         var closed = _client.CloseProfileForSwitch()!;
@@ -101,10 +84,9 @@ internal sealed class SessionClientReference : ISessionClient
         _client.SessionExpired += (_, _) => _events.Enqueue("expired");
     }
 
-    public HouseholdManagementSession Management => _client.Profiles.Management;
     public long? MaxProfiles => _client.Profiles.MaxProfiles;
     public object Login => (_client.AccessToken, _client.RefreshToken, _client.AccessTokenExpiresAt, _client.ProfileId, _client.ProfileToken,
-        _client.IsSignedIn, Management.IsActive, Copy<Account>(_client.Account));
+        _client.IsSignedIn, Copy<Account>(_client.Account));
     public IReadOnlyCollection<string> Events => _events;
     public IPlayerCalls Player => new PlayerCallsReference(_client.Playback, () => PlayerCalls.Scope(() => _client.ProfileId, _client.ProfileToken));
     public IMenuCalls Menu => new MenuCallsReference(_client);
@@ -118,16 +100,6 @@ internal sealed class SessionClientReference : ISessionClient
     public async Task<Account?> GetAccountAsync(CancellationToken cancellationToken) => Copy<Account>(await _client.GetAccountAsync(cancellationToken));
     public async Task<IReadOnlyList<Profile>> GetProfilesAsync(CancellationToken cancellationToken) =>
         (await _client.GetProfilesAsync(cancellationToken)).Select(profile => Copy<Profile>(profile)!).ToArray();
-    public async Task<IReadOnlyList<UserLibrary>> ListLibrariesAsync() =>
-        (await _client.Profiles.ListLibrariesAsync()).Select(library => Copy<UserLibrary>(library)!).ToArray();
-    public Task<string?> GetProofAsync(string profileId, string pin) => _client.Profiles.VerifyPinAsync(profileId, pin);
-    public Task<bool> VerifyPinAsync(string profileId, string pin, CancellationToken cancellationToken) =>
-        _client.VerifyPinAsync(profileId, pin, cancellationToken);
-    public async Task<Profile> CreateAsync(ProfileCreate profile) =>
-        Copy<Profile>(await _client.Profiles.CreateAsync(Copy<Api.Models.ProfileCreate>(profile)!))!;
-    public async Task<Profile> UpdateAsync(string profileId, ProfilePatch change) =>
-        Copy<Profile>(await _client.Profiles.UpdateAsync(profileId, Copy<ProfilePatchReference>(change)!))!;
-    public Task DeleteAsync(string profileId) => _client.Profiles.DeleteAsync(profileId);
     public async Task<(bool, bool)> ReopenAsync()
     {
         var closed = _client.CloseProfileForSwitch()!;
@@ -154,8 +126,7 @@ internal sealed class SessionClientReference : ISessionClient
     {
         if (from is null) return null;
         var copy = new T();
-        var plain = typeof(T).Namespace!.StartsWith("Bale.Core.Api", StringComparison.Ordinal) || typeof(T) == typeof(ProfilePatchReference)
-            ? from.GetType() : typeof(T);
+        var plain = typeof(T).Namespace!.StartsWith("Bale.Core.Api", StringComparison.Ordinal) ? from.GetType() : typeof(T);
         foreach (var name in plain.GetProperties().Select(member => member.Name))
         {
             var target = Member(typeof(T), name);

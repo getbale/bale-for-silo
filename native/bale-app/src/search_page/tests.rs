@@ -4,7 +4,10 @@ use bale_core::catalog::edits::{Flags, Restore};
 use bale_core::http_request::Failure;
 use bale_core::test_http::Reply;
 use serde_json::{Value, json};
-use ui::grid_content::{More, State};
+use ui::grid_content::{Clear, More, State};
+use ui::icon::Icon;
+use ui::input::Action;
+use ui::text_entry::{Caret, Kind, Scope};
 
 use super::*;
 use crate::test_visit::grid::{Focus, GridScreen};
@@ -102,9 +105,24 @@ impl Visit {
 
     /// The field's text is this now.
     fn enter_text(&mut self, text: &str) {
-        self.told(Told::Query {
-            text: text.to_owned(),
-        });
+        let is_in_field = self.is_in_field();
+        self.go_up();
+        self.type_in(text);
+        if !is_in_field {
+            self.go_down();
+        }
+    }
+
+    /// Up from the page to the field, if focus isn't there.
+    fn go_up(&mut self) {
+        if !self.is_in_field() {
+            assert!(self.go_on(Action::Up));
+        }
+    }
+
+    fn is_in_field(&self) -> bool {
+        assert_eq!(self.typing.is_some(), self.page.is_beside());
+        self.typing.is_some()
     }
 
     /// Types, and waits for the search to start.
@@ -115,13 +133,14 @@ impl Visit {
 
     /// Down from the field, onto the chosen filter.
     fn go_down(&mut self) {
-        self.move_focus(false);
-        self.tell_focus();
+        assert!(self.press_beside(Action::Down));
     }
 
     /// From the field to a card, with this one as the last on screen.
     fn go_to(&mut self, index: usize, last_visible: usize) {
-        self.go_down();
+        if self.is_in_field() {
+            self.go_down();
+        }
         self.screen.focus = Focus::Card(index);
         let name = self.screen.items[index].name.clone();
         self.drawn(grid_content::Event::Focus {
@@ -150,16 +169,13 @@ impl Visit {
     }
 
     fn placeholder(&self) -> &str {
-        let mut asked = self.asked.iter().rev();
-        let placeholder = asked.find_map(|request| match request {
-            Request::Field { placeholder, .. } => Some(placeholder),
-            _ => None,
-        });
-        placeholder.expect("the field has a hint")
+        &self.fields[0].0.placeholder
     }
 
-    fn field_width(&self) -> f32 {
-        self.screen.header.field.expect("there is a field")
+    fn clear(&self) -> Clear {
+        let field = self.screen.header.field.expect("there is a field");
+        assert!(field.width > 0.0);
+        field.clear
     }
 
     /// The answers come in another order.
@@ -179,7 +195,7 @@ fn the_page_opens_on_its_field() {
             title: "Search".to_owned()
         }
     );
-    assert!(visit.is_in_field);
+    assert!(visit.is_in_field());
     assert_eq!(visit.pills(), ["All", "Movies", "Series"]);
     assert_eq!(visit.heading(), "Search your library");
     assert_eq!(visit.hint(), "Find movies and series in one place.");
@@ -191,9 +207,9 @@ fn the_page_opens_on_its_field() {
 #[test]
 fn a_search_starts_when_the_typing_pauses() {
     let mut visit = Visit::open(&["ab"]);
-    let narrow = visit.field_width();
+    assert_eq!(visit.clear(), Clear::Hidden);
     visit.enter_text("a");
-    assert!(visit.field_width() > narrow, "there is room for Clear");
+    assert_eq!(visit.clear(), Clear::Shown);
     visit.enter_text(" a film ");
     assert!(visit.searches().is_empty());
     // Not "No matches": nobody has looked yet.
@@ -212,7 +228,7 @@ fn a_search_starts_when_the_typing_pauses() {
         ("ab", Some("2 results"))
     );
     assert_eq!(visit.screen.state, State::Content);
-    assert!(visit.is_in_field);
+    assert!(visit.is_in_field());
 }
 
 #[test]
@@ -298,10 +314,10 @@ fn another_search_ends_the_one_before() {
 fn from_the_bar_focus_goes_to_the_field() {
     let mut visit = Visit::open(&["ab"]);
     visit.search("x");
-    visit.move_focus(false);
-    assert!(!visit.is_in_field);
+    visit.go_down();
+    assert!(!visit.is_in_field());
     visit.told(Told::Entered);
-    assert!(visit.is_in_field);
+    assert!(visit.is_in_field());
 }
 
 #[test]
@@ -361,7 +377,7 @@ fn nothing_found_says_what_to_try() {
     assert_eq!(visit.heading(), "No matches for “x”");
     assert_eq!(visit.hint(), "Try a shorter title or a different filter.");
     assert_eq!(visit.count(), Some("No results"));
-    assert!(visit.is_in_field);
+    assert!(visit.is_in_field());
 }
 
 #[test]
@@ -392,11 +408,11 @@ fn up_to_the_field_and_down_again_is_on_the_chosen_filter() {
     visit.go_down();
     visit.press("Movies");
     visit.focus_card(1, 0);
-    visit.move_focus(true);
+    visit.go_up();
     assert_eq!(visit.pill(), Some("Movies"));
     visit.go_down();
     assert_eq!(visit.pill(), Some("Movies"));
-    assert!(!visit.page.is_in_field);
+    assert!(!visit.is_in_field());
 }
 
 #[test]
@@ -479,11 +495,11 @@ fn a_failed_search_puts_focus_on_retry_unless_the_viewer_types() {
     visit.search("x");
     assert_eq!(visit.heading(), "Search is unavailable");
     assert_eq!(visit.count(), Some("Couldn't update results"));
-    assert!(visit.is_in_field);
+    assert!(visit.is_in_field());
     visit.go_down();
     visit.press("Movies");
     assert_eq!(visit.screen.focus, Focus::Button);
-    assert!(!visit.is_in_field);
+    assert!(!visit.is_in_field());
     visit.library().pages[0] = Some("ab");
     visit.drawn(grid_content::Event::Retry);
     assert_eq!(
@@ -580,7 +596,7 @@ fn a_result_opens_its_title_and_a_return_shows_its_card() {
     let searches = visit.searches().len();
     visit.come_back();
     assert_eq!(
-        (visit.screen.focus, visit.screen.line, visit.is_in_field),
+        (visit.screen.focus, visit.screen.line, visit.is_in_field()),
         (Focus::Card(2), 1, false)
     );
     assert_eq!(visit.searches().len(), searches);
@@ -588,11 +604,11 @@ fn a_result_opens_its_title_and_a_return_shows_its_card() {
     visit.press("Movies");
     assert_eq!(visit.pill(), Some("Movies"));
     visit.come_back();
-    assert!(visit.is_in_field);
+    assert!(visit.is_in_field());
     // Focus comes back to where it was when nothing was opened.
     visit.go_down();
     visit.told(Told::RestoreFocus);
-    assert!(!visit.is_in_field);
+    assert!(!visit.is_in_field());
 }
 
 #[test]
@@ -611,7 +627,7 @@ fn a_person_opens_and_a_return_is_on_them() {
     assert_eq!(visit.asked.pop(), Some(person));
     visit.come_back();
     assert_eq!(
-        (visit.screen.focus, visit.is_in_field),
+        (visit.screen.focus, visit.is_in_field()),
         (Focus::Person(1), false)
     );
     // While the page leaves, focus can fall on a card or a portrait. It is still that person.
@@ -628,11 +644,7 @@ fn a_visit_that_ended_early_goes_on_where_it_was() {
     visit.enter_text("x");
     visit.come_back();
     assert_eq!((visit.titles().as_str(), visit.people().len()), ("ab", 1));
-    let field = Request::Field {
-        text: "x".to_owned(),
-        placeholder: "Search movies and series".to_owned(),
-    };
-    assert!(visit.asked.contains(&field));
+    assert_eq!(visit.field_text(FIELD), "x");
     // With the titles there, and the people on their way.
     visit.is_slow = true;
     visit.search("y");
@@ -668,7 +680,7 @@ fn a_return_asks_only_for_what_is_missing() {
     // The people are still there, and focus is on the one who was opened.
     assert_eq!(visit.people(), ["Ann", "Bob"]);
     assert_eq!(
-        (visit.screen.focus, visit.is_in_field),
+        (visit.screen.focus, visit.is_in_field()),
         (Focus::Person(1), false)
     );
     visit.is_slow = false;
@@ -717,7 +729,7 @@ fn a_card_that_rests_is_read_ahead_and_its_menu_changes_it() {
         content_id: "e".to_owned(),
     }));
     assert!(!visit.screen.items[1].face.watched);
-    visit.move_focus(true);
+    visit.go_up();
     assert!(visit.page.menu_card().is_none());
 }
 
@@ -741,6 +753,129 @@ fn another_viewers_page_reads_nothing() {
         current: false,
         ..attach()
     });
+    assert_eq!(visit.typing, None);
+    let (id, text) = (FIELD.to_owned(), "x".to_owned());
+    visit.step(Event::Field(Notice::Text { id, text }));
+    assert!(visit.requests().is_empty() && visit.waits.is_empty());
+}
+
+// ---- The field and Clear
+
+fn focused_field(text: &str) -> Request {
+    Request::FocusedField {
+        name: "Search movies and series".to_owned(),
+        text: text.to_owned(),
+        is_password: false,
+        takes_text: true,
+    }
+}
+
+#[test]
+fn the_field_takes_any_text_and_moves_its_own_caret() {
+    let visit = Visit::open(&["a"]);
+    let [(field, _)] = &visit.fields[..] else {
+        panic!("{:?}", visit.fields);
+    };
+    assert_eq!((field.kind, field.icon), (Kind::Search, Some(Icon::Search)));
+    let spec = &field.spec;
+    assert_eq!((spec.scope, spec.caret), (Scope::Search, Caret::Always));
+    assert_eq!(spec.limit, 4096);
+    assert!(spec.enabled && spec.opens && !spec.password);
+    // Focus alone doesn't open the keyboard.
+    assert!(!visit.is_keyboard_up);
+    assert!(visit.asked.contains(&focused_field("")));
+}
+
+#[test]
+fn clear_is_right_of_the_text_and_opens_the_keyboard() {
+    let mut visit = Visit::open(&["ab"]);
+    // Nothing to clear yet.
+    assert!(visit.press_beside(Action::Right));
+    assert!(visit.is_in_field());
+    visit.search("x");
+    assert!(visit.press_beside(Action::Right));
+    assert_eq!(
+        (visit.clear(), visit.typing.as_ref()),
+        (Clear::Focused, None)
+    );
+    assert_eq!(visit.said.last(), Some(&(None, "Clear search".to_owned())));
+    // Right stays on it, Left goes back to the text.
+    assert!(visit.press_beside(Action::Right));
+    assert_eq!(visit.clear(), Clear::Focused);
+    assert!(visit.press_beside(Action::Left));
+    assert_eq!((visit.clear(), visit.is_in_field()), (Clear::Shown, true));
+    assert!(visit.press_beside(Action::Right));
+    visit.asked.clear();
+    assert!(visit.press_beside(Action::Select));
+    assert!(visit.is_in_field() && visit.is_keyboard_up);
+    assert_eq!(
+        (visit.field_text(FIELD), visit.clear()),
+        ("", Clear::Hidden)
+    );
+    assert_eq!(visit.heading(), "Search your library");
+    assert_eq!(visit.asked.last(), Some(&focused_field("")));
+}
+
+#[test]
+fn down_from_clear_is_the_chosen_filter() {
+    let mut visit = Visit::found(&["ab"]);
+    visit.press_beside(Action::Right);
+    visit.go_down();
+    assert_eq!((visit.pill(), visit.clear()), (Some("All"), Clear::Shown));
+    assert_eq!(visit.said.last(), Some(&(None, "All".to_owned())));
+}
+
+/// BK-4.
+#[test]
+fn back_is_the_field_first_and_then_leaves() {
+    let mut visit = Visit::found(&["ab"]);
+    visit.go_to(1, 1);
+    assert!(visit.go_on(Action::Back));
+    assert!(visit.is_in_field());
+    assert_eq!(visit.pill(), Some("All"));
+    for key in [Action::Back, Action::Up] {
+        assert!(!visit.press_beside(key));
+        visit.press_beside(Action::Right);
+        assert!(!visit.press_beside(key));
+        visit.press_beside(Action::Left);
+    }
+    // From the shell's bar it is the shell's, wherever focus was here.
+    visit.go_down();
+    visit.step(Event::HostFocus(false));
+    assert!(!visit.go_on(Action::Back));
+}
+
+#[test]
+fn typing_ends_with_the_hosts_focus_and_comes_back_with_it() {
+    let mut visit = Visit::open(&["ab"]);
     visit.enter_text("x");
-    assert!(visit.requests().is_empty());
+    visit.step(Event::HostFocus(false));
+    assert_eq!(visit.typing, None);
+    visit.asked.clear();
+    visit.told(Told::RestoreFocus);
+    assert_eq!(visit.asked, [Request::FocusPage, focused_field("x")]);
+    // From the bar it is the field again, not Clear.
+    visit.press_beside(Action::Right);
+    visit.step(Event::HostFocus(false));
+    assert_eq!(visit.clear(), Clear::Shown);
+    visit.step(Event::HostFocus(true));
+    assert_eq!(visit.typing.as_deref(), Some(FIELD));
+}
+
+#[test]
+fn a_screen_reader_can_type() {
+    let mut visit = Visit::open(&["ab"]);
+    visit.told(Told::FieldText {
+        text: "x".to_owned(),
+    });
+    visit.time_up();
+    assert_eq!(
+        (visit.field_text(FIELD), visit.titles().as_str()),
+        ("x", "ab")
+    );
+    visit.go_down();
+    visit.told(Told::FieldText {
+        text: "y".to_owned(),
+    });
+    assert_eq!(visit.field_text(FIELD), "x");
 }

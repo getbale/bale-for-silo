@@ -353,7 +353,6 @@ internal sealed record BaleCoreApiFailure(string Error, uint? Failure = null, in
 [JsonSerializable(typeof(DeviceLoginPoll))]
 [JsonSerializable(typeof(TokenPair))]
 [JsonSerializable(typeof(Account))]
-[JsonSerializable(typeof(Profile))]
 [JsonSerializable(typeof(ProfileList))]
 [JsonSerializable(typeof(UserLibrary[]))]
 [JsonSerializable(typeof(RequestsStatusAnswer))]

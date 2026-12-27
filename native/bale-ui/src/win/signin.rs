@@ -1,9 +1,10 @@
 //! The sign-in pages (ui-pages.md B.2 item 9; MainPage.LayoutV2.cs), drawn for a host that keeps every decision: a
 //! column on the content edge, vertically centred between the top bar and the safe bottom (a title, lines of text,
 //! text fields, button rows, a caption and rows), and the card over the last three poster slots. The text fields stay
-//! the host's own: the page leaves their place empty and reports it, and the host lays its text box over it. The host
-//! sends the page as JSON. Events: a control chosen, focus, a field's place.
+//! drawn over the page: it leaves their place empty and reports it (signin_content.rs).
 
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use windows::UI::Composition::{Compositor, ContainerVisual};
@@ -12,15 +13,20 @@ use windows_numerics::Vector2;
 
 use super::gfx::{Drawn, Graphics, point};
 use super::motion::Motion;
-use super::settings::choice::{ChoiceData, ChoiceRows, ChoiceScene, draw_choice};
+use super::settings::choice::{ChoiceRows, ChoiceScene, draw_choice};
 use super::system::{GpuMemory, Memory, UiThread};
 use super::text::{Font, Text};
 use crate::icon::Icon;
 use crate::input::Action;
 use crate::layout::{Layout, TextSize, XBOX, color, scale_for};
 use crate::log;
+use crate::profiles::AvatarPicture;
 use crate::settings::{Choice, ChoiceMove};
+use crate::settings_content::ChoiceData;
 use crate::signin::{Column, Move, column_top};
+pub use crate::signin_content::{
+    Button, Card, Code, Content, Event, Gap, Ink, Item, Pill, Placed, Round, Side, Width,
+};
 use crate::trueline::{Item as Part, Rect, Screen};
 
 super::slot::page_slot!(SignInView);
@@ -39,164 +45,6 @@ const NOT_READY: f32 = 0.4;
 const PILL_SELECTED: f32 = 0.20;
 const PILL_LABEL_REST: f32 = 0.60;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Gap {
-    #[default]
-    None,
-    S,
-    M,
-    L,
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Ink {
-    #[default]
-    Secondary,
-    Tertiary,
-    Quaternary,
-    Destructive,
-}
-
-/// How wide a field is (SignInLayout).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Width {
-    #[default]
-    Column,
-    /// The column less the reveal button and S.
-    Password,
-    /// Two poster slots.
-    Port,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct Button {
-    pub label: String,
-    pub ready: bool,
-    /// Delete profile: destructive ink.
-    pub destructive: bool,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub enum Item {
-    Title(String),
-    Text {
-        text: String,
-        ink: Ink,
-    },
-    /// The host's text field; `name` is what Narrator says.
-    Field {
-        name: String,
-        width: Width,
-        /// A round button S after it (show password).
-        button: Option<Round>,
-    },
-    /// An info line: the info icon S before secondary text, and a destructive part after it (Not encrypted).
-    Notice {
-        text: String,
-        alert: String,
-    },
-    Buttons(Vec<Button>),
-    /// Toggle pills in a row, one of them on (Advanced's Auto / HTTPS / HTTP, LayoutV2Pill).
-    Pills(Vec<Pill>),
-    /// A caption over rows (FOUND NEARBY).
-    Header(String),
-    Row {
-        name: String,
-        value: String,
-        /// The row opens something (›); Kids profile doesn't.
-        chevron: bool,
-    },
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct Pill {
-    pub label: String,
-    pub checked: bool,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct Placed {
-    pub item: Item,
-    pub gap: Gap,
-    /// Where a move up or down into this row lands, always (MainPage.Entry), else where it was left.
-    pub entry: Option<usize>,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct Round {
-    pub icon: Icon,
-    pub name: String,
-}
-
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Card {
-    pub title: String,
-    pub text: String,
-}
-
-/// The code page's card (MainPage CodeCard): the QR in its white frame (or the wait mark, or a line saying to use the
-/// address), the code and where to enter it under it; or, once the code is gone, an icon in their place; and the
-/// pairing line under all of it, with the small wait mark before it.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Code {
-    /// The QR as SVG (dark modules on a clear field).
-    pub qr: Option<String>,
-    /// No QR yet: the dark wait mark in the frame.
-    pub waiting: bool,
-    /// The QR failed: this line in the frame instead.
-    pub fallback: Option<String>,
-    pub code: String,
-    pub activate: String,
-    /// The code is gone (approved, declined, failed): this icon in place of the frame, the code and the address.
-    pub icon: Option<Icon>,
-    pub status: String,
-    /// The small wait mark before the pairing line.
-    pub busy: bool,
-    /// The marks' bands (ProfileAccent.Mark), ARGB.
-    pub mark: u32,
-    /// What Narrator says for the QR.
-    pub qr_name: String,
-}
-
-/// The profile editor's card: the profile picture, the name under it, a button under that (Right of every row).
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Side {
-    pub avatar: crate::profiles::AvatarPicture,
-    pub name: String,
-    pub button: String,
-    /// No name typed: `name` is the placeholder ("Name"), drawn in the caption colour.
-    pub placeholder: bool,
-}
-
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Content {
-    pub items: Vec<Placed>,
-    pub card: Option<Card>,
-    /// The code page's card, in the phone card's place.
-    pub code: Option<Code>,
-    pub side: Option<Side>,
-    /// The focused row's description on the safe bottom (ProfileEditorPage.Description), destructive for an error.
-    pub description: Option<(String, bool)>,
-    /// The page waits for what it edits (ProfileEditorPage loading a profile): only the skeleton shows, a placeholder
-    /// in the place and shape of each field, row, the first button, the side picture and its button, and keys but
-    /// Back do nothing.
-    pub loading: bool,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub enum Event {
-    /// Select on an item's control (`index` inside a button row, else 0).
-    Chosen(usize, usize),
-    /// Focus moved to an item's control; its name for Narrator.
-    Focus(usize, usize, String),
-    /// Where a field is, in epx: x, y, width, height.
-    Field(usize, [f32; 4]),
-    /// Where the side card's picture goes, in epx.
-    Picture([f32; 4]),
-    ChoiceFocus(usize, String),
-    ChoiceChosen(usize),
-}
-
 /// A drawn part for Trueline: id, kind, name, pixels.
 type Mark = (String, &'static str, String, [f32; 4]);
 
@@ -212,6 +60,8 @@ pub struct SignInView {
     ui: UiThread,
     events: Arc<dyn Fn(Event) + Send + Sync>,
     root: ContainerVisual,
+    /// Where the choices are drawn, over the page and its fields.
+    over: Option<ContainerVisual>,
     window: (f32, f32),
     content: Content,
     model: Column,
@@ -222,6 +72,8 @@ pub struct SignInView {
     active: bool,
     rebuilding: bool,
     pictures: super::round::Pictures,
+    /// The side card's pictures that are there, by their keys.
+    files: HashMap<String, PathBuf>,
     _drawn: Vec<Drawn>,
     marks: Vec<Mark>,
     /// The fields' places as last reported.
@@ -241,7 +93,7 @@ impl SignInView {
         compositor: &Compositor,
         root: &ContainerVisual,
         window: (f32, f32),
-        fonts: &std::path::Path,
+        fonts: &Path,
         ui: UiThread,
         events: Arc<dyn Fn(Event) + Send + Sync>,
     ) -> Result<Self> {
@@ -250,6 +102,7 @@ impl SignInView {
             ui,
             events,
             root: root.clone(),
+            over: None,
             window,
             content: Content::default(),
             model: Column::default(),
@@ -259,6 +112,7 @@ impl SignInView {
             active: true,
             rebuilding: false,
             pictures: super::round::Pictures::default(),
+            files: HashMap::new(),
             _drawn: Vec::new(),
             marks: Vec::new(),
             fields: Vec::new(),
@@ -341,7 +195,37 @@ impl SignInView {
         Ok(())
     }
 
-    pub fn open_choice(&mut self, data: ChoiceData, overlay: ContainerVisual) -> Result<()> {
+    /// The picture of `key` is there; None: it can't be had, and the initial stays.
+    pub fn picture(&mut self, key: &str, path: Option<PathBuf>) -> Result<()> {
+        let Some(path) = path else { return Ok(()) };
+        self.files.insert(key.to_owned(), path);
+        let side = self.content.side.as_ref();
+        if side.is_some_and(|side| side.picture.as_deref() == Some(key)) {
+            self.draw()?;
+        }
+        Ok(())
+    }
+
+    /// Where the fields lie, in the order of their items: left, top, width and height in epx.
+    pub fn field_places(&self) -> Vec<Option<[f32; 4]>> {
+        self.fields.iter().map(|(_, place)| Some(*place)).collect()
+    }
+
+    pub fn set_over(&mut self, over: &ContainerVisual) {
+        self.over = Some(over.clone());
+    }
+
+    /// Opens the choices of a row in a layer of their own.
+    pub fn open_choice_over(&mut self, data: ChoiceData) -> Result<()> {
+        let Some(over) = &self.over else {
+            return Ok(());
+        };
+        let layer = self.gfx.compositor.CreateContainerVisual()?;
+        over.Children()?.InsertAtTop(&layer)?;
+        self.open_choice(data, layer)
+    }
+
+    fn open_choice(&mut self, data: ChoiceData, overlay: ContainerVisual) -> Result<()> {
         if data.options.is_empty() {
             return Ok(());
         }
@@ -388,6 +272,9 @@ impl SignInView {
     pub fn close_choice(&mut self) -> Result<()> {
         if let Some(choice) = self.choice.take() {
             choice.overlay.Children()?.RemoveAll()?;
+            if let Some(over) = &self.over {
+                over.Children()?.Remove(&choice.overlay)?;
+            }
             self.draw()?;
             self.tell();
         }
@@ -553,10 +440,14 @@ impl SignInView {
     }
 
     pub fn avatar_status(&self) -> Option<bool> {
-        self.content
-            .side
-            .as_ref()
-            .map(|side| self.pictures.loaded(&side.avatar.path))
+        let side = self.content.side.as_ref()?;
+        let path = self.side_picture(side.picture.as_ref()?)?;
+        Some(self.pictures.loaded(&path))
+    }
+
+    fn side_picture(&self, key: &str) -> Option<String> {
+        let path = self.files.get(key)?;
+        Some(path.to_string_lossy().into_owned())
     }
 
     pub fn items(&self) -> usize {
@@ -1369,7 +1260,7 @@ impl SignInView {
                 .push(("card".into(), "panel", "code card".into(), [x, cy, w, h]));
         }
         if let Some(side) = self.content.side.clone() {
-            // ProfileEditorPage: the card over the last three slots; the picture, the name M under it,
+            // New/Edit profile: the card over the last three slots; the picture, the name M under it,
             // "Change picture" L under that, centred in the card.
             let w = px(slots(3.0));
             let h = px(174.0 * u);
@@ -1426,14 +1317,17 @@ impl SignInView {
                 picture / scale,
                 picture / scale,
             ];
-            if self.picture != Some(place) {
-                self.picture = Some(place);
-                self.send(Event::Picture(place));
-            }
+            self.picture = Some(place);
+            let path = side.picture.as_ref().and_then(|key| self.side_picture(key));
             self.pictures.profile(
                 &self.gfx,
                 &panel,
-                &side.avatar,
+                &AvatarPicture {
+                    tint: side.tint,
+                    initial: side.initial.clone(),
+                    path: path.unwrap_or_default(),
+                    ..AvatarPicture::default()
+                },
                 [picture_x, at, picture, picture],
                 &mut drawn,
             )?;
@@ -1484,7 +1378,7 @@ impl SignInView {
             drawn.extend([name, label]);
         }
         if let Some((text, error)) = &self.content.description {
-            // On the safe bottom, the column plus 30u wide, two lines at most (ProfileEditorPage.Description).
+            // On the safe bottom, the column plus 30u wide, two lines at most.
             let description = self.gfx.text(&Text {
                 text,
                 font: Font::Regular,

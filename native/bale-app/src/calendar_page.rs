@@ -323,7 +323,7 @@ impl CalendarPage {
         self.filter = filter;
         self.ask(Request::SaveSetting {
             setting: Setting::CalendarFilter,
-            value: filter.name(),
+            value: Some(filter.name().to_owned()),
         });
         if let Some(terms) = &mut self.terms {
             terms.filter = filter.name();
@@ -466,7 +466,7 @@ impl Page for CalendarPage {
             },
             Event::TimeUp { ticket, .. } => self.on_time(ticket),
             Event::Told(told) => self.on_told(told),
-            Event::Outdated => {}
+            Event::Field(_) | Event::Outdated => {}
         }
         self.menu_card = self.card_with_focus();
         let calls = self.calls.drain(..).map(Step::Call);

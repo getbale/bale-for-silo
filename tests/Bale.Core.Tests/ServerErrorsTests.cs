@@ -81,7 +81,6 @@ public class ServerErrorsTests
             Assert.Equal((ServerErrorsReference.Describe(before, false), ServerErrorsReference.Describe(before, true)),
                 (LogRedaction.Describe(error, includeDetail: false), LogRedaction.Describe(error, includeDetail: true)));
             Assert.Equal(ServerErrorsReference.PageText(before, Fallback), FailureText.For(error, Fallback));
-            Assert.Equal(ServerErrorsReference.ProfileText(before, Fallback), ProfileRepository.ErrorMessage(error, Fallback));
             Assert.Equal(ServerErrorsReference.Values(before), Values(error));
         }
     }

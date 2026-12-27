@@ -55,7 +55,7 @@ fn another_filter_reads_the_near_months_again() {
     assert_eq!((visit.screen.at, visit.state()), (At::Filter, "loading"));
     let setting = Request::SaveSetting {
         setting: Setting::CalendarFilter,
-        value: "all",
+        value: Some("all".to_owned()),
     };
     assert_eq!(visit.asked[1..], [setting, Request::CloseMenu]);
     // January too, though the strip doesn't reach it any more.

@@ -427,7 +427,7 @@ impl Page for RequestsPage {
             Event::Answered { call, answer } => self.on_answer(call, answer),
             Event::TimeUp { ticket, .. } => self.on_time_up(ticket),
             Event::Told(told) => self.on_told(told),
-            Event::Outdated => {}
+            Event::Field(_) | Event::Outdated => {}
         }
         std::mem::take(&mut self.steps)
     }

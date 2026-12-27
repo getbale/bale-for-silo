@@ -1,6 +1,6 @@
 //! The account's profiles, and the libraries they can be given.
 
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use serde_json::json;
 
 use super::ask;
@@ -13,7 +13,7 @@ const CHANGE_PROBLEMS: [u16; 13] = [
     400, 401, 403, 404, 406, 408, 409, 413, 415, 422, 429, 500, 503,
 ];
 
-#[derive(Serialize)]
+#[derive(Clone, Default, PartialEq, Serialize)]
 pub struct Profile {
     pub id: Option<String>,
     pub name: Option<String>,
@@ -73,11 +73,11 @@ pub fn list(api: Api) -> Result<Profiles, ApiError> {
 
 #[derive(Serialize)]
 pub struct UserLibrary {
-    id: Option<String>,
-    name: Option<String>,
+    pub id: Option<String>,
+    pub name: Option<String>,
     #[serde(rename = "type")]
-    kind: Option<String>,
-    sort_order: Option<i64>,
+    pub kind: Option<String>,
+    pub sort_order: Option<i64>,
 }
 
 /// In their order, those without one first. None when the server answers with nothing: that lets no closed profile back in
@@ -102,10 +102,9 @@ pub fn libraries(api: Api) -> Result<Option<Vec<UserLibrary>>, ApiError> {
     }))
 }
 
-#[derive(Deserialize)]
 pub struct PinArguments {
-    id: String,
-    pin: String,
+    pub id: String,
+    pub pin: String,
 }
 
 /// The proof that the PIN is right, or None when it isn't.
@@ -127,22 +126,19 @@ pub fn verify_pin(api: Api, arguments: &PinArguments) -> Result<Option<String>, 
     Ok(proof.filter(|proof| valid && !is_blank(Some(proof))))
 }
 
-/// The bodies are the JSON of `ProfileCreate` and `ProfilePatch`, sent as it is: what a change leaves out and what it sets
+/// The bodies are JSON (`ProfileForm::creation` and `ProfileForm::change`), sent as it is: what a change leaves out and what it sets
 /// to null are two things.
-#[derive(Deserialize)]
 pub struct CreateArguments {
-    body: String,
+    pub body: String,
 }
 
-#[derive(Deserialize)]
 pub struct UpdateArguments {
-    id: String,
-    body: String,
+    pub id: String,
+    pub body: String,
 }
 
-#[derive(Deserialize)]
 pub struct DeleteArguments {
-    id: String,
+    pub id: String,
 }
 
 /// None when the server doesn't show what it made.

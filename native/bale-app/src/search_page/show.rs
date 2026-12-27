@@ -4,17 +4,20 @@ use std::sync::LazyLock;
 
 use bale_core::catalog::grid_list::Part;
 use bale_core::layout_tokens::{LayoutPlatform, LayoutTokensTable, compute};
-use ui::grid_content::{Control, Header, More, PersonItem, State};
+use ui::grid_content::{Clear, Control, Header, More, PersonItem, SearchField, State};
+use ui::icon::Icon;
+use ui::text_entry::{Field, Kind, Scope, Spec};
 
-use super::SearchPage;
 use super::text::{self, Amount};
+use super::{At, FIELD, SearchPage};
 use crate::card_grid::Draw;
-use crate::host::Request;
 use crate::media::Media;
 
 static TOKENS: LazyLock<LayoutTokensTable> =
     LazyLock::new(|| compute(LayoutPlatform::XBOX).expect("the Xbox has a layout"));
 
+/// The longest text that is searched for, in UTF-16 units: the field has no limit of its own.
+const LONGEST_SEARCH: usize = 4096;
 const UNAVAILABLE: &str = "Search is unavailable";
 
 impl SearchPage {
@@ -83,7 +86,7 @@ impl SearchPage {
             .is_some_and(|people| !people.is_empty())
     }
 
-    /// The pills and the count, with a gap for the host's field: the text box and, once there is text, Clear.
+    /// The pills and the count, with a gap for the field and, once there is text, Clear.
     pub(super) fn show_header(&mut self) {
         let controls = self.offered.iter().map(|&media| Control {
             label: media.label().to_owned(),
@@ -91,14 +94,18 @@ impl SearchPage {
             name: media.label().to_owned(),
             ..Control::default()
         });
-        let mut field = TOKENS.search_field_width;
-        if !self.text.is_empty() {
-            field += TOKENS.gap_small + TOKENS.pill_height;
-        }
+        let clear = match self.at {
+            _ if self.text.is_empty() => Clear::Hidden,
+            At::Clear if self.has_host_focus => Clear::Focused,
+            _ => Clear::Shown,
+        };
         let header = Header {
             count: self.status(),
             controls: controls.collect(),
-            field: Some(field as f32),
+            field: Some(SearchField {
+                width: TOKENS.search_field_width as f32,
+                clear,
+            }),
             ..Header::default()
         };
         self.draw(Draw::Header(header));
@@ -138,11 +145,19 @@ impl SearchPage {
         self.draw(Draw::People(people));
     }
 
-    /// What is in the host's field, and its hint.
-    pub(super) fn tell_field(&mut self) {
-        self.ask(Request::Field {
-            text: self.text.clone(),
+    /// The field, with the hint that names what there is to find.
+    pub(super) fn define_field(&mut self) {
+        let field = Field {
+            spec: Spec {
+                id: FIELD.to_owned(),
+                scope: Scope::Search,
+                limit: LONGEST_SEARCH,
+                ..Spec::default()
+            },
+            kind: Kind::Search,
+            icon: Some(Icon::Search),
             placeholder: text::placeholder(&self.offered),
-        });
+        };
+        self.fields.define(vec![field], &mut self.steps);
     }
 }

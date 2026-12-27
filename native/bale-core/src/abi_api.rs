@@ -27,6 +27,7 @@ use crate::session_memory::Memory;
 use crate::settings_calls;
 use crate::title_calls::{self, Write};
 
+mod household;
 mod titles;
 
 /// One server, and what calls to it remember for each other. The login is not part of it: every call that C# starts brings
@@ -190,13 +191,6 @@ fn run(
         "account.me" => plain(&account_calls::session::account(api)?),
         "account.libraries" => plain(&account_calls::profiles::libraries(api)?),
         "profiles.list" => plain(&account_calls::profiles::list(api)?),
-        "profiles.verify_pin" => plain(&account_calls::profiles::verify_pin(
-            api,
-            &arguments(start)?,
-        )?),
-        "profiles.create" => plain(&account_calls::profiles::create(api, &arguments(start)?)?),
-        "profiles.update" => plain(&account_calls::profiles::update(api, &arguments(start)?)?),
-        "profiles.delete" => plain(&account_calls::profiles::delete(api, &arguments(start)?)?),
         "playback.capabilities" => plain(&playback::capabilities(api)?),
         "playback.start" => plain(&playback::start(api, &arguments(start)?)?),
         "playback.replan" => plain(&playback::replan(api, &arguments(start)?)?),
@@ -512,9 +506,6 @@ mod tests {
             ("sign_in.password", json!({ "password": ["secret"] })),
             ("device.poll", json!({ "code": { "secret": 1 } })),
             ("session.refresh", json!({ "refresh_token": ["secret"] })),
-            ("profiles.verify_pin", json!({ "pin": "secret" })),
-            ("profiles.create", json!({ "body": { "pin": "secret" } })),
-            ("profiles.update", json!({ "id": 7, "body": "secret" })),
             ("playback.start", json!({ "body": ["secret"] })),
             ("playback.replan", json!({ "body": "secret" })),
             ("playback.stop", json!({ "session": 7, "body": "secret" })),

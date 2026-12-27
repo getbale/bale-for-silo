@@ -20,10 +20,15 @@ pub mod media;
 pub mod number;
 pub mod page;
 pub mod person_page;
+pub mod profile_editor_page;
+pub mod profile_faces;
+pub mod profile_picture_page;
+pub mod profiles_page;
 mod request_texts;
 pub mod request_title_page;
 pub mod requests_page;
 pub mod search_page;
+pub mod text_fields;
 pub mod title_page;
 
 #[cfg(test)]

@@ -10,7 +10,9 @@ use serde_json::Value;
 #[cfg(feature = "debug-probes")]
 use serde_json::json;
 use std::sync::Arc;
-use ui::avatars::{At as PicturesAt, Move as PicturesMove};
+#[cfg(feature = "debug-probes")]
+use ui::avatars::At as PicturesAt;
+use ui::avatars::Move as PicturesMove;
 use ui::calendar::Move as CalendarMove;
 #[cfg(feature = "debug-probes")]
 use ui::calendar::{At as CalendarAt, PickerFocus};
@@ -24,14 +26,13 @@ use ui::input::{Action, HoldGate, Press, Presses};
 use ui::landing::Move as LandingMove;
 use ui::log;
 use ui::player::{At as PlayerAt, Move as PlayerMove};
-use ui::profiles::{At as ProfilesAt, Move as ProfilesMove};
+#[cfg(feature = "debug-probes")]
+use ui::profiles::At as ProfilesAt;
+use ui::profiles::Move as ProfilesMove;
 use ui::settings::Move as SettingsMove;
 use ui::signin::Move as SignInMove;
 use ui::win::accent::{AccentData, Paint};
-use ui::win::avatars::{
-    self, AvatarsView, Content as PicturesContent, Event as PicturesEvent, Picture as PictureSlot,
-    Pill as PicturePill, Places as PicturePlaces,
-};
+use ui::win::avatars::{self, AvatarsView};
 use ui::win::calendar::{self, CalendarView};
 use ui::win::detail::{self, DetailView};
 use ui::win::grid::{self, GridView};
@@ -48,10 +49,7 @@ use ui::win::player::{
     Progress as PlayerProgress, Shelf, ShelfContent, ShelfInfo, ShelfPill, ShelfPills, ShelfStats,
     ShelfTile,
 };
-use ui::win::profiles::{
-    self, Button as ProfileButton, Content as ProfilesContent, Event as ProfilesEvent,
-    ProfilesView, Tile as ProfileTile,
-};
+use ui::win::profiles::{self, ProfilesView};
 use ui::win::settings::{
     self, Account as SettingsAccount, Category, ChoiceData, Content, Event as SettingsEvent, Line,
     Row as SettingsRow, SettingsView,
@@ -59,8 +57,8 @@ use ui::win::settings::{
 use ui::win::signin::{
     self, Button as SignInButton, Card as SignInCard, Code as SignInCode, Content as SignInContent,
     Event as SignInEvent, Gap as SignInGap, Ink as SignInInk, Item as SignInItem,
-    Pill as SignInPill, Placed as SignInPlaced, Round as SignInRound, Side as SignInSide,
-    SignInView, Width as SignInWidth,
+    Pill as SignInPill, Placed as SignInPlaced, Round as SignInRound, SignInView,
+    Width as SignInWidth,
 };
 use ui::win::{UiThread, ms_since_process_start};
 #[cfg(feature = "debug-probes")]
@@ -99,7 +97,7 @@ mod toast_abi;
 #[path = "app_abi/mod.rs"]
 mod app_abi;
 
-const ABI_VERSION: u32 = 69;
+const ABI_VERSION: u32 = 70;
 
 const OK: i32 = 0;
 const S_FALSE: i32 = 1;
@@ -328,6 +326,8 @@ pub unsafe extern "C" fn bale_ui_open(
 struct Host<'a> {
     compositor: Compositor,
     root: ContainerVisual,
+    /// The container that `root` lies in, under the fields of the page.
+    over: ContainerVisual,
     size: (f32, f32),
     assets: &'a Path,
     /// The handle the page will have.
@@ -419,6 +419,7 @@ fn open_in(
     let kind = make(&Host {
         compositor,
         root: root.clone(),
+        over: container.clone(),
         size,
         assets,
         handle,
@@ -463,27 +464,42 @@ pub extern "C" fn bale_ui_key(handle: u64, key: i32, is_down: i32, is_repeat: i3
                 Reply::Handled as i32
             });
         }
-        if !ui::win::entry::page_keys() {
-            return Reply::NotHandled as i32;
-        }
+    }
+    if is_down != 0
+        && let Some(reply) = app_abi::key_beside(handle, key, is_repeat != 0)
+    {
+        return reply as i32;
     }
     if is_down != 0 && Action::from_key(key).is_some_and(Action::is_direction) {
         app_abi::direction_pressed(handle);
     }
+    let reply = drawn_page_key(handle, key, is_down != 0, is_repeat != 0);
+    match (reply, Action::from_key(key)) {
+        (LEAVE_UP | LEAVE_BACK, Some(action)) if app_abi::leave(handle, action) => {
+            Reply::Handled as i32
+        }
+        _ => reply,
+    }
+}
+
+const LEAVE_UP: i32 = Reply::LeaveUp as i32;
+const LEAVE_BACK: i32 = Reply::LeaveBack as i32;
+
+fn drawn_page_key(handle: u64, key: i32, is_down: bool, is_repeat: bool) -> i32 {
     page(handle, "key", |open| {
-        if is_down == 0 && open.field_keys.remove(&key) {
+        if !is_down && open.field_keys.remove(&key) {
             return Reply::Handled as i32;
         }
         if open.kind == Kind::Calendar {
             let press = Press {
                 key,
-                is_down: is_down != 0,
-                is_repeat: is_repeat != 0,
+                is_down,
+                is_repeat,
             };
             match calendar::with("key", |view| Ok(view.key(press))) {
                 Some(true) => {
                     // What began on the page ends with the release, wherever that goes.
-                    if is_down == 0 {
+                    if !is_down {
                         open.presses.accept(key, false, false);
                     }
                     return Reply::Handled as i32;
@@ -493,9 +509,10 @@ pub extern "C" fn bale_ui_key(handle: u64, key: i32, is_down: i32, is_repeat: i3
             }
         }
         if open.kind == Kind::Landing
-            && landing::with("card key", |view| {
-                Ok(view.card_key(key, is_down != 0, is_repeat != 0))
-            }) == Some(true)
+            && landing::with(
+                "card key",
+                |view| Ok(view.card_key(key, is_down, is_repeat)),
+            ) == Some(true)
         {
             return Reply::Handled as i32;
         }
@@ -503,8 +520,8 @@ pub extern "C" fn bale_ui_key(handle: u64, key: i32, is_down: i32, is_repeat: i3
             return Reply::NotHandled as i32;
         };
         let now = ms_since_process_start() as u64;
-        if !open.presses.accept(key, is_down != 0, is_repeat != 0)
-            || !open.gate.accept(action, is_repeat != 0, now)
+        if !open.presses.accept(key, is_down, is_repeat)
+            || !open.gate.accept(action, is_repeat, now)
         {
             return Reply::Handled as i32;
         }
@@ -527,7 +544,7 @@ pub extern "C" fn bale_ui_key(handle: u64, key: i32, is_down: i32, is_repeat: i3
                 Some(moved) => (moved != LandingMove::Nothing, landing_reply(moved)),
                 None => return E_UNEXPECTED,
             },
-            Kind::Detail => match detail::with("key", |view| view.input(action, is_repeat != 0)) {
+            Kind::Detail => match detail::with("key", |view| view.input(action, is_repeat)) {
                 Some(moved) => (
                     moved != DetailMove::Nothing,
                     match moved {
@@ -711,11 +728,12 @@ fn either(open: &Open, what: &str, work: impl Fn(&mut dyn Common) -> Result<()>)
 /// The host's focus came to the page (non-zero) or left it.
 #[unsafe(no_mangle)]
 pub extern "C" fn bale_ui_focus(handle: u64, focused: i32) -> i32 {
-    let done = page(handle, "focus", |open| {
+    if app_abi::host_focus(handle, focused != 0) {
+        return page(handle, "focus", |_| OK);
+    }
+    page(handle, "focus", |open| {
         either(open, "focus", |view| view.set_active(focused != 0))
-    });
-    app_abi::host_focus(handle, focused != 0);
-    done
+    })
 }
 
 /// The viewer's accent (0xAARRGGBB, made opaque): the page draws its accent parts with it from now on and repaints
@@ -729,7 +747,7 @@ pub extern "C" fn bale_ui_set_accent(handle: u64, argb: u32) -> i32 {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn bale_ui_resize(handle: u64, width: f32, height: f32, scale: f32) -> i32 {
-    page(handle, "resize", |open| {
+    let done = page(handle, "resize", |open| {
         let Some(size) = pixels(width, height, scale) else {
             return E_INVALIDARG;
         };
@@ -739,7 +757,9 @@ pub extern "C" fn bale_ui_resize(handle: u64, width: f32, height: f32, scale: f3
         open.scale = scale;
         ui::win::fields::with("resize", |layer| layer.set_scale(scale));
         either(open, "resize", |view| view.resize(size))
-    })
+    });
+    app_abi::resized(handle);
+    done
 }
 
 /// The app is being suspended: gives back what the driver caches.
@@ -1880,214 +1900,10 @@ mod settings_tests {
     }
 }
 
-/// Opens Who's watching (ui-pages.md B.2 item 10; ABI 16) in `container`. It shows nothing until
-/// `bale_ui_profiles_set`. `events(kind, first, second, text, length)` on the UI thread: 1 chosen (`first` a tile or -1,
-/// `second` a button or -1); 2 the pictures wanted (`text` a JSON array of keys; answer each with
-/// `bale_ui_profiles_picture`); 3 focus (`first` a tile or -1, `second` a button or -1, `text` its name).
-///
-/// # Safety
-/// As `bale_ui_open`; `events` stays callable until the page is closed.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_ui_profiles_open(
-    compositor: *mut c_void,
-    container: *mut c_void,
-    width: f32,
-    height: f32,
-    scale: f32,
-    assets: *const u8,
-    assets_length: usize,
-    events: Option<Events>,
-    handle: *mut u64,
-) -> i32 {
-    let Some(events) = events else {
-        return E_POINTER;
-    };
-    // SAFETY: the caller's promises, passed on.
-    unsafe {
-        open_page(
-            (compositor, container),
-            (width, height, scale),
-            (assets, assets_length),
-            handle,
-            |host| {
-                let handle = host.handle;
-                let sink =
-                    Arc::new(move |event: ProfilesEvent| deliver_profiles(handle, events, event));
-                let view = ProfilesView::new(
-                    &host.compositor,
-                    &host.root,
-                    host.size,
-                    &host.assets.join("Fonts"),
-                    UiThread::current()?,
-                    sink,
-                )?;
-                profiles::install(view);
-                Ok(Kind::Profiles)
-            },
-        )
-    }
-}
-
-fn deliver_profiles(handle: u64, events: Events, event: ProfilesEvent) {
-    let open = STATE.with_borrow(|state| state.open.as_ref().is_some_and(|o| o.handle == handle));
-    if !open {
-        return;
-    }
-    let place = |at: ProfilesAt| match at {
-        ProfilesAt::Tile(i) => (i32::try_from(i).unwrap_or(i32::MAX), -1),
-        ProfilesAt::Button(j) => (-1, i32::try_from(j).unwrap_or(i32::MAX)),
-    };
-    let (kind, (first, second), text) = match event {
-        ProfilesEvent::Chosen(at) => (1, place(at), String::new()),
-        ProfilesEvent::Want(keys) => (2, (-1, -1), keys),
-        ProfilesEvent::Focus(at, name) => (3, place(at), name),
-    };
-    events(kind, first, second, text.as_ptr(), text.len());
-}
-
-fn on_profiles(handle: u64, what: &str, work: impl FnOnce(&mut ProfilesView) -> Result<()>) -> i32 {
-    page(handle, what, |open| {
-        if open.kind != Kind::Profiles {
-            return E_HANDLE;
-        }
-        if profiles::with(what, work).is_some() {
-            OK
-        } else {
-            E_UNEXPECTED
-        }
-    })
-}
-
-/// Who's watching as it is now (UTF-8 JSON; the crate's documentation has its shape).
-///
-/// # Safety
-/// `json` points to `json_length` bytes.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_ui_profiles_set(
-    handle: u64,
-    json: *const u8,
-    json_length: usize,
-) -> i32 {
-    // SAFETY: the caller's promise.
-    let Some(json) = (unsafe { text(json, json_length) }) else {
-        return E_POINTER;
-    };
-    let Some(content) = parse_profiles(json) else {
-        return E_INVALIDARG;
-    };
-    on_profiles(handle, "profiles", |view| view.set(content))
-}
-
-/// The picture of `key` is the file at `path`; a null `path` says it could not be had.
-///
-/// # Safety
-/// `key` and `path` point to their lengths' bytes; `path` may be null.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_ui_profiles_picture(
-    handle: u64,
-    key: *const u8,
-    key_length: usize,
-    path: *const u8,
-    path_length: usize,
-) -> i32 {
-    // SAFETY: the caller's promise.
-    let (key, path) = unsafe { (text(key, key_length), text(path, path_length)) };
-    let Some(key) = key else {
-        return E_POINTER;
-    };
-    let path = path.map(std::path::PathBuf::from);
-    on_profiles(handle, "picture", |view| view.picture(key, path))
-}
-
-/// Puts focus on button `button` (0 or more) with tile `tile` as the picture Up returns to, else on tile `tile`.
-#[unsafe(no_mangle)]
-pub extern "C" fn bale_ui_profiles_focus(handle: u64, tile: i32, button: i32) -> i32 {
-    match (usize::try_from(tile), usize::try_from(button)) {
-        (tile, Ok(j)) => on_profiles(handle, "focus", |view| {
-            view.focus_button(j, tile.unwrap_or(usize::MAX))
-        }),
-        (Ok(i), _) => on_profiles(handle, "focus", |view| view.focus(ProfilesAt::Tile(i))),
-        _ => E_INVALIDARG,
-    }
-}
-
-fn parse_profiles(json: &str) -> Option<ProfilesContent> {
-    let value: Value = serde_json::from_str(json).ok()?;
-    let string = |v: &Value, key: &str| {
-        v.get(key)
-            .and_then(Value::as_str)
-            .unwrap_or_default()
-            .to_owned()
-    };
-    let key = |v: &Value, key: &str| v.get(key).and_then(Value::as_str).map(str::to_owned);
-    let flag = |v: &Value, key: &str| v.get(key).and_then(Value::as_bool).unwrap_or(false);
-    let tiles = value
-        .get("tiles")?
-        .as_array()?
-        .iter()
-        .map(|t| ProfileTile {
-            name: string(t, "name"),
-            initial: string(t, "initial"),
-            fill: key(t, "fill"),
-            picture: key(t, "picture"),
-            locked: flag(t, "locked"),
-            add: flag(t, "add"),
-            badge: flag(t, "badge"),
-            spoken: string(t, "spoken"),
-        })
-        .collect();
-    let buttons = value
-        .get("buttons")?
-        .as_array()?
-        .iter()
-        .map(|b| ProfileButton {
-            label: string(b, "label"),
-            icon: match b.get("icon").and_then(Value::as_str) {
-                Some("pencil") => Some(Icon::Pencil),
-                Some("arrow-left-right") => Some(Icon::ArrowLeftRight),
-                Some("log-out") => Some(Icon::LogOut),
-                Some("check") => Some(Icon::Check),
-                _ => None,
-            },
-        })
-        .collect();
-    Some(ProfilesContent {
-        title: string(&value, "title"),
-        subtitle: string(&value, "subtitle"),
-        subtitle_secondary: flag(&value, "subtitle_secondary"),
-        error: string(&value, "error"),
-        tiles,
-        buttons,
-    })
-}
-
-#[cfg(test)]
-mod profiles_tests {
-    use super::*;
-
-    #[test]
-    fn profiles_json_reads_tiles_and_buttons() {
-        let content = parse_profiles(
-            r#"{"title":"Who's watching?","subtitle":"Signed in as a","tiles":[
-                {"name":"Bale Test","initial":"B","fill":"fill:1","picture":"https://x/a.svg","locked":true},
-                {"name":"Add profile","add":true}],
-                "buttons":[{"label":"Manage profiles","icon":"pencil"},{"label":"Sign out","icon":"log-out"}]}"#,
-        )
-        .unwrap();
-        assert_eq!(content.tiles.len(), 2);
-        assert!(content.tiles[0].locked && content.tiles[1].add);
-        assert_eq!(content.tiles[0].fill.as_deref(), Some("fill:1"));
-        assert_eq!(content.buttons[1].icon, Some(Icon::LogOut));
-        assert!(!content.subtitle_secondary);
-        assert!(parse_profiles("{}").is_none());
-    }
-}
-
 /// Opens the sign-in pages (ui-pages.md B.2 item 9; ABI 17) in `container`. It shows nothing until
 /// `bale_ui_signin_set`. `events(kind, first, second, text, length)` on the UI thread: 1 chosen (`first` the item,
 /// `second` the control in a button row, else 0); 3 focus (the same, `text` its name); 4 a field's place (`first` the
-/// item, `text` a JSON array `[x, y, width, height]` in the host's units). 5 the side card's picture place (`text` as 4); the
-/// side control ("Change picture") is item `items.length`.
+/// item, `text` a JSON array `[x, y, width, height]` in the host's units).
 ///
 /// # Safety
 /// As `bale_ui_open`; `events` stays callable until the page is closed.
@@ -2147,42 +1963,10 @@ fn deliver_signin(handle: u64, events: Events, event: SignInEvent) {
             0,
             format!("[{},{},{},{}]", r[0], r[1], r[2], r[3]),
         ),
-        SignInEvent::ChoiceChosen(index) => (6, int(index), 0, String::new()),
-        SignInEvent::ChoiceFocus(index, name) => (7, int(index), 0, name),
-        SignInEvent::Picture(r) => (5, -1, 0, format!("[{},{},{},{}]", r[0], r[1], r[2], r[3])),
+        // Only the profile form has choices, and that is a page of bale-app.
+        SignInEvent::ChoiceChosen(_) | SignInEvent::ChoiceFocus(..) => return,
     };
     events(kind, first, second, text.as_ptr(), text.len());
-}
-
-/// Opens or updates the profile editor's choice panel. A null overlay updates the checklist's marks.
-/// # Safety
-/// The overlay, when non-null, is a live Composition ContainerVisual. JSON points to `json_length` bytes.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_ui_signin_choice(
-    handle: u64,
-    overlay: *mut c_void,
-    json: *const u8,
-    json_length: usize,
-) -> i32 {
-    // SAFETY: the caller's promise.
-    let Some(json) = (unsafe { text(json, json_length) }) else {
-        return E_POINTER;
-    };
-    let Some(data) = parse_choice(json) else {
-        return E_INVALIDARG;
-    };
-    // SAFETY: a non-null overlay is an inspectable borrowed for the call.
-    let overlay = unsafe { IInspectable::from_raw_borrowed(&overlay) };
-    on_signin(handle, "choice", |view| match overlay {
-        Some(overlay) => view.open_choice(data, overlay.cast()?),
-        None => view.update_choice(data.checks),
-    })
-}
-
-/// Closes the profile editor's choice panel.
-#[unsafe(no_mangle)]
-pub extern "C" fn bale_ui_signin_choice_close(handle: u64) -> i32 {
-    on_signin(handle, "choice close", SignInView::close_choice)
 }
 
 fn on_signin(handle: u64, what: &str, work: impl FnOnce(&mut SignInView) -> Result<()>) -> i32 {
@@ -2288,10 +2072,7 @@ fn parse_signin(json: &str) -> Option<SignInContent> {
                     .map(|b| SignInButton {
                         label: string(b, "label"),
                         ready: b.get("ready").and_then(Value::as_bool).unwrap_or(true),
-                        destructive: b
-                            .get("destructive")
-                            .and_then(Value::as_bool)
-                            .unwrap_or(false),
+                        destructive: false,
                     })
                     .collect(),
             ),
@@ -2309,7 +2090,7 @@ fn parse_signin(json: &str) -> Option<SignInContent> {
             "row" => SignInItem::Row {
                 name: string(v, "name"),
                 value: string(v, "value"),
-                chevron: v.get("chevron").and_then(Value::as_bool).unwrap_or(true),
+                chevron: true,
             },
             _ => return None,
         };
@@ -2356,35 +2137,11 @@ fn parse_signin(json: &str) -> Option<SignInContent> {
             qr_name: string(c, "qr_name"),
         }
     });
-    let side = value
-        .get("side")
-        .filter(|s| s.is_object())
-        .map(|s| SignInSide {
-            avatar: crate::dialog_json::parse_avatar(s),
-            name: string(s, "name"),
-            button: string(s, "button"),
-            placeholder: s
-                .get("placeholder")
-                .and_then(Value::as_bool)
-                .unwrap_or(false),
-        });
-    let description = value.get("description").filter(|d| d.is_object()).map(|d| {
-        (
-            string(d, "text"),
-            d.get("error").and_then(Value::as_bool).unwrap_or(false),
-        )
-    });
-    let loading = value
-        .get("loading")
-        .and_then(Value::as_bool)
-        .unwrap_or(false);
     Some(SignInContent {
         items,
         card,
         code,
-        side,
-        description,
-        loading,
+        ..SignInContent::default()
     })
 }
 
@@ -2474,262 +2231,8 @@ mod signin_tests {
             }
         ));
         assert!(password.card.is_none());
-        assert!(!password.loading);
-        assert!(
-            parse_signin(r#"{"items":[],"loading":true}"#)
-                .unwrap()
-                .loading
-        );
         assert!(parse_signin(r#"{"items":[{"kind":"what"}]}"#).is_none());
         assert!(parse_signin("{}").is_none());
-    }
-}
-
-/// Opens Choose a picture (ui-pages.md B.2 item 10; ABI 18) in `container`. It shows nothing until
-/// `bale_ui_pictures_set`. `events(kind, first, second, text, length)` on the UI thread: 1 chosen (`first` a pill, Shuffle
-/// last, or -1; `second` a picture or -1); 2 the pictures wanted (`text` a JSON array of keys; answer each with
-/// `bale_ui_pictures_picture`); 3 focus (as 1, `text` its name).
-///
-/// # Safety
-/// As `bale_ui_open`; `events` stays callable until the page is closed.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_ui_pictures_open(
-    compositor: *mut c_void,
-    container: *mut c_void,
-    width: f32,
-    height: f32,
-    scale: f32,
-    assets: *const u8,
-    assets_length: usize,
-    events: Option<Events>,
-    handle: *mut u64,
-) -> i32 {
-    let Some(events) = events else {
-        return E_POINTER;
-    };
-    // SAFETY: the caller's promises, passed on.
-    unsafe {
-        open_page(
-            (compositor, container),
-            (width, height, scale),
-            (assets, assets_length),
-            handle,
-            |host| {
-                let handle = host.handle;
-                let sink =
-                    Arc::new(move |event: PicturesEvent| deliver_pictures(handle, events, event));
-                let view = AvatarsView::new(
-                    &host.compositor,
-                    &host.root,
-                    host.size,
-                    &host.assets.join("Fonts"),
-                    UiThread::current()?,
-                    sink,
-                )?;
-                avatars::install(view);
-                Ok(Kind::Pictures)
-            },
-        )
-    }
-}
-
-fn pictures_place(at: PicturesAt) -> (i32, i32) {
-    let int = |i: usize| i32::try_from(i).unwrap_or(i32::MAX);
-    match at {
-        PicturesAt::Pill(i) => (int(i), -1),
-        PicturesAt::Picture(i) => (-1, int(i)),
-    }
-}
-
-fn deliver_pictures(handle: u64, events: Events, event: PicturesEvent) {
-    let open = STATE.with_borrow(|state| state.open.as_ref().is_some_and(|o| o.handle == handle));
-    if !open {
-        return;
-    }
-    let (kind, (first, second), text) = match event {
-        PicturesEvent::Chosen(at) => (1, pictures_place(at), String::new()),
-        PicturesEvent::Want(keys) => (2, (-1, -1), keys),
-        PicturesEvent::Focus(at, name) => (3, pictures_place(at), name),
-    };
-    events(kind, first, second, text.as_ptr(), text.len());
-}
-
-fn on_pictures(handle: u64, what: &str, work: impl FnOnce(&mut AvatarsView) -> Result<()>) -> i32 {
-    page(handle, what, |open| {
-        if open.kind != Kind::Pictures {
-            return E_HANDLE;
-        }
-        if avatars::with(what, work).is_some() {
-            OK
-        } else {
-            E_UNEXPECTED
-        }
-    })
-}
-
-/// Choose a picture as it is now (UTF-8 JSON; see `parse_pictures`).
-///
-/// # Safety
-/// `json` points to `json_length` bytes.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_ui_pictures_set(
-    handle: u64,
-    json: *const u8,
-    json_length: usize,
-) -> i32 {
-    // SAFETY: the caller's promise.
-    let Some(json) = (unsafe { text(json, json_length) }) else {
-        return E_POINTER;
-    };
-    let Some(content) = parse_pictures(json) else {
-        return E_INVALIDARG;
-    };
-    on_pictures(handle, "pictures", |view| view.set(content))
-}
-
-/// The picture of `key` is the file at `path`; a null `path` says it could not be had.
-///
-/// # Safety
-/// `key` and `path` point to their lengths' bytes; `path` may be null.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_ui_pictures_picture(
-    handle: u64,
-    key: *const u8,
-    key_length: usize,
-    path: *const u8,
-    path_length: usize,
-) -> i32 {
-    // SAFETY: the caller's promise.
-    let (key, path) = unsafe { (text(key, key_length), text(path, path_length)) };
-    let Some(key) = key else {
-        return E_POINTER;
-    };
-    let path = path.map(std::path::PathBuf::from);
-    on_pictures(handle, "picture", |view| view.picture(key, path))
-}
-
-/// Puts focus on picture `picture` (0 or more), else on pill `pill`; `remember` (0 or more) is the picture Down from
-/// the pills lands on.
-#[unsafe(no_mangle)]
-pub extern "C" fn bale_ui_pictures_focus(
-    handle: u64,
-    pill: i32,
-    picture: i32,
-    remember: i32,
-) -> i32 {
-    let remember = usize::try_from(remember).ok();
-    let at = match (usize::try_from(pill), usize::try_from(picture)) {
-        (_, Ok(i)) => PicturesAt::Picture(i),
-        (Ok(i), _) => PicturesAt::Pill(i),
-        _ => return E_INVALIDARG,
-    };
-    on_pictures(handle, "focus", |view| view.focus(at, remember))
-}
-
-/// `{"title", "pills": [{"label", "active"}], "shuffle": label or null, "pictures": [{"key", "current", "name"}],
-/// "preview": key or null, "name", "placeholder", "mark": ARGB, "mark_ink": ARGB, "places": {"title": [x, y],
-/// "pills": [x, y, width], "lefts": [..], "top", "pitch", "size", "preview": [left, width, size], "bottom", "check"}}`,
-/// places in epx.
-fn parse_pictures(json: &str) -> Option<PicturesContent> {
-    let value: Value = serde_json::from_str(json).ok()?;
-    let string = |v: &Value, key: &str| v.get(key).and_then(Value::as_str).unwrap_or("").to_owned();
-    let flag = |v: &Value, key: &str| v.get(key).and_then(Value::as_bool).unwrap_or(false);
-    let number = |v: &Value, key: &str| v.get(key).and_then(Value::as_f64).map(|n| n as f32);
-    let numbers = |v: &Value, key: &str| -> Option<Vec<f32>> {
-        v.get(key)?
-            .as_array()?
-            .iter()
-            .map(|n| n.as_f64().map(|n| n as f32))
-            .collect()
-    };
-    let argb = |key: &str| {
-        value
-            .get(key)
-            .and_then(Value::as_u64)
-            .and_then(|n| u32::try_from(n).ok())
-    };
-    let pills = value
-        .get("pills")?
-        .as_array()?
-        .iter()
-        .map(|p| PicturePill {
-            label: string(p, "label"),
-            active: flag(p, "active"),
-        })
-        .collect();
-    let pictures = value
-        .get("pictures")?
-        .as_array()?
-        .iter()
-        .map(|p| PictureSlot {
-            key: string(p, "key"),
-            current: flag(p, "current"),
-            name: string(p, "name"),
-        })
-        .collect();
-    let p = value.get("places")?;
-    let title = numbers(p, "title")?;
-    let row = numbers(p, "pills")?;
-    let preview = numbers(p, "preview")?;
-    let (&[tx, ty], &[px, py, pw], &[vl, vw, vs]) =
-        (title.as_slice(), row.as_slice(), preview.as_slice())
-    else {
-        return None;
-    };
-    let places = PicturePlaces {
-        title: (tx, ty),
-        pills: (px, py, pw),
-        lefts: numbers(p, "lefts")?,
-        top: number(p, "top")?,
-        pitch: number(p, "pitch")?,
-        size: number(p, "size")?,
-        preview: (vl, vw, vs),
-        bottom: number(p, "bottom")?,
-        check: number(p, "check")?,
-    };
-    Some(PicturesContent {
-        title: string(&value, "title"),
-        pills,
-        shuffle: value
-            .get("shuffle")
-            .and_then(Value::as_str)
-            .map(str::to_owned),
-        pictures,
-        preview: value
-            .get("preview")
-            .and_then(Value::as_str)
-            .map(str::to_owned),
-        name: string(&value, "name"),
-        placeholder: flag(&value, "placeholder"),
-        mark: argb("mark")?,
-        mark_ink: argb("mark_ink")?,
-        places,
-    })
-}
-
-#[cfg(test)]
-mod pictures_tests {
-    use super::*;
-
-    #[test]
-    fn pictures_json_reads_the_page_and_its_places() {
-        let content = parse_pictures(
-            r#"{"title":"Choose a picture","pills":[{"label":"Faces","active":true},{"label":"Initials"}],
-                "shuffle":"Shuffle","pictures":[{"key":"a","current":true,"name":"Picture 1, current"}],
-                "preview":null,"name":"Name","placeholder":true,"mark":4283383525,"mark_ink":4294967295,
-                "places":{"title":[40,30],"pills":[40,60,300],"lefts":[40,90],"top":90,"pitch":60,"size":44,
-                "preview":[400,100,80],"bottom":250,"check":12}}"#,
-        )
-        .unwrap();
-        assert_eq!(content.pills.len(), 2);
-        assert!(content.pills[0].active && !content.pills[1].active);
-        assert_eq!(content.shuffle.as_deref(), Some("Shuffle"));
-        assert!(content.pictures[0].current);
-        assert_eq!(content.preview, None);
-        assert!(content.placeholder);
-        assert_eq!(content.places.pills, (40.0, 60.0, 300.0));
-        assert_eq!(content.places.preview, (400.0, 100.0, 80.0));
-        assert!(parse_pictures(r#"{"pills":[],"pictures":[]}"#).is_none());
     }
 }
 

@@ -9,6 +9,7 @@
 pub mod access;
 pub mod art;
 pub mod avatars;
+pub mod avatars_content;
 pub mod bar;
 pub mod calendar;
 pub mod calendar_content;
@@ -42,13 +43,17 @@ pub mod pills;
 pub mod player;
 pub mod profile_menu;
 pub mod profiles;
+pub mod profiles_content;
 pub mod queue;
 pub mod rail;
 pub mod requests;
 pub mod settings;
+pub mod settings_content;
 pub mod shelf;
 pub mod signin;
+pub mod signin_content;
 pub mod stack;
+pub mod text_entry;
 pub mod toast;
 pub mod trueline;
 #[cfg(windows)]

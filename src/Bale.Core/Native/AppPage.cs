@@ -110,18 +110,20 @@ public sealed partial class AppPage : SafeHandle
     /// <param name="badges">Null: not known yet.</param>
     /// <param name="ratings">The rating sources the server shows.</param>
     /// <param name="accentText">The ink of accent text, as ARGB.</param>
+    /// <param name="accent">The viewer's accent for marks, as ARGB.</param>
     /// <param name="today">Where the viewer is.</param>
     /// <param name="audiobooks">Whether the profile shows them.</param>
     /// <param name="time">For a page that shows times.</param>
     /// <param name="artwork">What is known of the settings a card's art follows, for a page that reads art itself.</param>
     /// <param name="playback">For a page that starts the player; <paramref name="tomorrow"/> as well.</param>
     /// <param name="tomorrow">When the day after <paramref name="today"/> begins, in Unix seconds.</param>
-    public static byte[] Attach(bool current, CardOverlayPreferences? badges, IEnumerable<string> ratings, uint accentText,
+    /// <param name="lastViewer">For Who's watching.</param>
+    public static byte[] Attach(bool current, CardOverlayPreferences? badges, IEnumerable<string> ratings, uint accentText, uint accent,
         NumberFormatInfo numbers, DateOnly today, bool audiobooks, LocalTime? time = null, KnownArtwork? artwork = null,
-        AppPlayback? playback = null, long? tomorrow = null) => Json(json =>
+        AppPlayback? playback = null, long? tomorrow = null, LastViewer? lastViewer = null) => Json(json =>
     {
         json.WriteBoolean("current", current);
-        WriteLook(json, badges, ratings, accentText);
+        WriteLook(json, badges, ratings, accentText, accent);
         json.WriteStartObject("thousands");
         json.WriteString("separator", numbers.NumberGroupSeparator);
         json.WriteStartArray("sizes");
@@ -134,6 +136,7 @@ public sealed partial class AppPage : SafeHandle
         if (artwork is not null) CalendarFeed.WriteSettings(json, "artwork", artwork.TitleArt, artwork.EpisodeImages);
         json.Number("tomorrow", tomorrow);
         if (playback is not null) WritePlayback(json, playback);
+        if (lastViewer is not null) WriteLastViewer(json, lastViewer);
     });
 
     private static void WriteTime(Utf8JsonWriter json, LocalTime time)
@@ -150,7 +153,8 @@ public sealed partial class AppPage : SafeHandle
         json.WriteEndObject();
     }
 
-    private static void WriteLook(Utf8JsonWriter json, CardOverlayPreferences? badges, IEnumerable<string> ratings, uint accentText)
+    private static void WriteLook(Utf8JsonWriter json, CardOverlayPreferences? badges, IEnumerable<string> ratings, uint accentText,
+        uint accent)
     {
         json.WritePropertyName("badges");
         if (badges is null) json.WriteNullValue();
@@ -159,11 +163,12 @@ public sealed partial class AppPage : SafeHandle
         foreach (var source in ratings) json.WriteStringValue(source);
         json.WriteEndArray();
         json.WriteNumber("accent_text", accentText);
+        json.WriteNumber("accent", accent);
     }
 
     /// <summary>The badges or the rating sources are others now.</summary>
-    public void TellLook(CardOverlayPreferences? badges, IEnumerable<string> ratings, uint accentText) =>
-        Tell("look", json => WriteLook(json, badges, ratings, accentText));
+    public void TellLook(CardOverlayPreferences? badges, IEnumerable<string> ratings, uint accentText, uint accent) =>
+        Tell("look", json => WriteLook(json, badges, ratings, accentText, accent));
 
     /// <summary>The card menu set a title's flags, before the server has answered.</summary>
     public void TellFlags(PageFlags flags) => Tell("flags", json => WriteFlags(json, flags));

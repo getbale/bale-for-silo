@@ -18,6 +18,9 @@ public sealed partial class RustAppEntry : IDisposable
     internal const string HomeKind = "home";
     internal const string ForYouKind = "foryou";
     internal const string RecommendedKind = "recommended";
+    internal const string ProfilesKind = "profiles";
+    internal const string ProfileEditorKind = "profile-editor";
+    internal const string ProfilePictureKind = "profile-picture";
 
     private readonly string? _profileId;
     private readonly Func<AppPage> _make;
@@ -79,7 +82,39 @@ public sealed partial class RustAppEntry : IDisposable
             Kind = "title", ReadsArt = true, Title = new RustTitleEntry(contentId, episode, library) { IsSimilar = isSimilar },
         };
 
+    /// <summary>Who's watching.</summary>
+    /// <param name="adds">The viewer chose to add a profile: that comes first.</param>
+    /// <param name="opened">The profile that a switch has just closed: focus starts on it.</param>
+    internal static RustAppEntry Profiles(SiloClient client, bool adds = false, string? opened = null) =>
+        OfHousehold(client, () => client.CreateProfilesPage(adds), ProfilesKind, opened: opened);
+
+    /// <summary>New profile, or Edit profile.</summary>
+    /// <param name="from">The page it is opened from: Who's watching.</param>
+    /// <param name="profile">The profile to change; null for a new one.</param>
+    internal static RustAppEntry ProfileEditor(RustAppEntry from, string? profile) =>
+        OfHousehold(from.Client, () => from.Client.CreateProfileEditorPage(profile, from.IsPreview), ProfileEditorKind, from.IsPreview);
+
+    /// <summary>The pictures that a profile can have.</summary>
+    /// <param name="from">The page it is opened from: the profile's form.</param>
+    /// <param name="profile">The profile whose form it is, when that was never on screen (debug server).</param>
+    internal static RustAppEntry ProfilePicture(RustAppEntry from, string? profile = null) =>
+        OfHousehold(from.Client, () => from.Client.CreateProfilePicturePage(profile, from.IsPreview), ProfilePictureKind, from.IsPreview);
+
+    private static RustAppEntry OfHousehold(SiloClient client, Func<AppPage> make, string kind, bool isPreview = false, string? opened = null) =>
+        new(client, make) { Kind = kind, PlacesFocus = true, HasOwnBar = true, IsPreview = isPreview, Opened = opened };
+
 #if DEBUG_SERVER
+    /// <summary>Who's watching with made-up profiles. It has a client of its own, which no server and no saved account knows.</summary>
+    /// <param name="opensPad">With the PIN pad of the first profile that has one.</param>
+    internal static RustAppEntry ProfilesPreview(bool opensPad)
+    {
+        var client = new SiloClient(new Uri("http://localhost"), DeviceIdentity.Current());
+        return new(client, () => client.CreateProfilesPage(sample: true, opensPad: opensPad))
+        {
+            Kind = ProfilesKind, PlacesFocus = true, HasOwnBar = true, IsPreview = true, OwnsClient = true,
+        };
+    }
+
     /// <summary>The Requests page with built-in rows, of which nothing is sent.</summary>
     internal static RustAppEntry RequestsSample(SiloClient client) => new(client, () => client.CreateRequestsPage(sample: true)) { Kind = "requests-sample" };
 #endif
@@ -117,6 +152,20 @@ public sealed partial class RustAppEntry : IDisposable
     /// <summary>The page reads the settings that its cards' art follows itself.</summary>
     internal bool ReadsArt { get; private init; }
 
+    /// <summary>
+    /// Who's watching, a profile's form and its pictures: they have a bar of their own, and are the account's, whichever profile
+    /// is open.
+    /// </summary>
+    internal bool HasOwnBar { get; private init; }
+
+    /// <summary>Its profiles are made up (debug server).</summary>
+    internal bool IsPreview { get; private init; }
+
+    /// <summary>For Who's watching: the profile that a switch has just closed.</summary>
+    internal string? Opened { get; private init; }
+
+    private bool OwnsClient { get; init; }
+
     /// <summary>The same page for another viewer; null for one that is only ever shown to its own.</summary>
     private Func<SiloClient, RustAppEntry>? Renew { get; init; }
 
@@ -132,7 +181,12 @@ public sealed partial class RustAppEntry : IDisposable
     /// <summary>Null until it was first shown.</summary>
     internal AppPage? Made => _page;
 
-    public void Dispose() => _page?.Dispose();
+    public void Dispose()
+    {
+        _page?.Dispose();
+        if (OwnsClient) Client.Dispose();
+    }
 
-    public bool IsCurrent(SiloClient? current) => ReferenceEquals(Client, current) && current?.ProfileId == _profileId;
+    public bool IsCurrent(SiloClient? current) =>
+        IsPreview || (ReferenceEquals(Client, current) && (HasOwnBar || current?.ProfileId == _profileId));
 }

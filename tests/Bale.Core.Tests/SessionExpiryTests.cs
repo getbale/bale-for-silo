@@ -126,21 +126,6 @@ public class SessionExpiryTests
         Assert.Equal("d", retry.Headers["X-Silo-Device-Id"]);
     }
 
-    [Fact]
-    public async Task APostRetryPreservesItsBodyAndHeaders()
-    {
-        using var server = LoopbackApiServer.InOrder(Unauthorized, Refreshed, """{"valid":true,"profile_token":"new-proof"}""");
-        using var client = Restore(server);
-
-        Assert.True(await client.VerifyPinAsync("p", "1234"));
-
-        Assert.Equal("POST", server.Requests[2].Method);
-        Assert.Equal(server.Requests[0].Body, server.Requests[2].Body);
-        Assert.Contains("1234", server.Requests[2].Body);
-        Assert.Equal(server.Requests[0].Headers["Content-Type"], server.Requests[2].Headers["Content-Type"]);
-        Assert.Equal("new-proof", client.ProfileToken);
-    }
-
     [Theory]
     [InlineData(HttpStatusCode.InternalServerError)]
     [InlineData(HttpStatusCode.BadGateway)]
