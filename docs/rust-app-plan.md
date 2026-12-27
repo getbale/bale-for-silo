@@ -1,6 +1,6 @@
 # Plan: the rest of Bale in Rust, without .NET and XAML
 
-Status: approved by the owner on 2026-12-26. Steps 0 to 3 are done; 4, 5 and the player's first part (7a) are under way. When a step
+Status: approved by the owner on 2026-12-26. Steps 0 to 3 and the player's first part (7a) are done; 4 and 5 are under way. When a step
 is done, its row gets the date and the readings. docs/rust-port.md holds what is ported already and the rules every port follows;
 they apply here too.
 
@@ -81,7 +81,7 @@ moves last, in one step, and everything it talks to moves before it. Each part s
 
 | Part | What | Why there |
 |---|---|---|
-| 7a | The session with the server: start, head start, new plans, progress, stop, the journal, lost and ended sessions | no screen, no film, tested on Linux; the journal must change hands in one step, with the same file |
+| 7a (done 2026-12-27) | The session with the server: start, head start, new plans, progress, stop, the journal, lost and ended sessions | no screen, no film, tested on Linux; the journal must change hands in one step, with the same file |
 | 7b | Subtitles, closed captions, picture subtitles | the most independent group; its drawing is Rust already |
 | 7c | What the viewer sees and presses: controls, options, pills, Up Next, notices, start screen | 78 names are shared inside this group, so it moves as a whole; a key needs its answer at once, so it is a direct call |
 | 7d | Opening and closing the film: FFmpegInteropX, the engine, the swap chain, media controls, memory | opening and closing belong together (nine steps in a fixed order, partly off the UI thread); the test app of step 0 has the frame. HDMI's HDR switch stays C# as long as it can, since our TV can't prove it |
@@ -138,6 +138,12 @@ health answer varied from 0.23 to 0.61 s in the same minutes, so it is the serve
 taken at another hour to be sure. What Bale could do itself: ask for Home at the moment a profile is chosen, not after the shell's
 page is built (0.26 s later) and the shell's own requests are on their way. That belongs to steps 5 and 6, where the start and the
 shell move.
+
+Part 7a (0.2.9032.408) reads the same: Home at 167 MiB, 0.65 s for the server's answer and 0.09 and 0.29 s for the page's first and last
+picture, half the keys under 1.02 ms and at most 6.56, no missed frame and no stall in the four films. The tour ran after an hour of
+films and ended where it began (213 MiB before, 634 in the film, 211 after). On the Xbox: resuming, leaving, Bale ended by force in the
+middle of a film (the next start closes the session on the server with the right place), seeks and changes of audio and subtitles in
+direct files, remuxes and HLS, quality lowered after a stall and restored, three episodes in a row, outages of 30 seconds.
 
 What to expect: less memory in the menus, no more pauses from .NET's memory collection, a quicker start, a smaller package, much quicker
 builds, and one language. The test app used 68 to 80 MiB where Bale's Home used 211 to 235 (2026-12-11), but it had no server, no
