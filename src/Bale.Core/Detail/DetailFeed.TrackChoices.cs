@@ -29,12 +29,12 @@ public sealed partial class DetailFeed
 
     /// <summary>One track preference write. Rust sends them in the order they were started here, one after the other.</summary>
     private Task WriteTrackChoiceAsync(string ownerId, PlaybackSelectorKind kind, JsonElement? body, CancellationToken cancellationToken) =>
-        _native.RunAtOnceAsync("title.track_choice", json =>
+        _native.RunAsync("title.track_choice", cancellationToken, json =>
         {
             json.WriteString("owner_id", ownerId);
             json.WriteString("kind", kind.Word());
             json.WritePropertyName("body");
             if (body is { } choice) choice.WriteTo(json);
             else json.WriteNullValue();
-        }, cancellationToken);
+        });
 }

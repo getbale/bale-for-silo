@@ -42,7 +42,7 @@ internal sealed class SiloRequestHandler : DelegatingHandler
 
         // Refresh must not wait on itself, and re-pairing must still work after a refresh 401.
         RequestCredentials? sent = null;
-        if (headers.Authorization is null && _credentials is not null && !SiloRequestHeaders.IsAnonymousAuth(request.RequestUri)
+        if (headers.Authorization is null && _credentials is not null && !RequestLogin.IsAnonymousAuth(request.RequestUri)
             && await _credentials(cancellationToken).ConfigureAwait(false) is { AccessToken.Length: > 0 } credentials)
         {
             profile?.CheckCurrent();
@@ -99,11 +99,11 @@ internal sealed class SiloRequestHandler : DelegatingHandler
         return await base.SendAsync(retry, cancellationToken).ConfigureAwait(false);
     }
 
-    private static void SetCredentials(HttpRequestHeaders headers, RequestCredentials credentials, ProfileRequestOption? profile)
+    private static void SetCredentials(HttpRequestHeaders headers, RequestCredentials credentials, ActingProfile? profile)
     {
         headers.Remove("Authorization");
         headers.Remove("X-Profile-Id");
         headers.Remove("X-Profile-Token");
-        foreach (var (name, value) in SiloRequestHeaders.Login(credentials, profile)) headers.TryAddWithoutValidation(name, value);
+        foreach (var (name, value) in RequestLogin.Headers(credentials, profile)) headers.TryAddWithoutValidation(name, value);
     }
 }

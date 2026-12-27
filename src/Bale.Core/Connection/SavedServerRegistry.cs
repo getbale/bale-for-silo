@@ -1,13 +1,12 @@
 using System.Text.Json;
-using System.Text.Json.Serialization;
 using Bale.Core.Native;
 
 namespace Bale.Core.Connection;
 
-/// <summary>ServerEntry.kt: URL identity, branding and recency. Accounts and secrets live elsewhere.</summary>
+/// <summary>One saved server, as the list keeps it. Its accounts and their secrets are elsewhere.</summary>
 /// <remarks>
-/// <see cref="LegacyDataUnclaimed"/>: the server had no session when accounts were introduced, so the next
-/// account to sign in here adopts its pre-account local data (ServerEntry.kt legacyDataUnclaimed).
+/// <see cref="LegacyDataUnclaimed"/>: the server had no session when accounts were introduced, so the next account to sign in
+/// here takes over the data from before (ServerEntry.kt legacyDataUnclaimed).
 /// <see cref="UserOverrideName"/> keeps names saved by earlier versions. It wins over the name the server gives itself.
 /// </remarks>
 public sealed record SavedServer(
@@ -19,9 +18,8 @@ public sealed record SavedServer(
 }
 
 /// <summary>
-/// AccountEntry.kt / silo-apple SavedSignIn: one saved login on one saved server. <see cref="Id"/> is a UUID made on
-/// this device and never changes; <see cref="ServerUserId"/> only finds duplicates. Tokens stay in the platform vault
-/// under <see cref="CredentialKey"/>.
+/// One saved login on one saved server (AccountEntry.kt). <see cref="Id"/> is made on this device and never changes;
+/// <see cref="ServerUserId"/> only finds duplicates. Rust keeps the secrets in the vault, under <see cref="CredentialKey"/>.
 /// </summary>
 public sealed record SavedAccount(
     string Id, string ServerId, string CredentialKey, string? ServerUserId = null, string? Username = null,
@@ -45,315 +43,139 @@ public sealed record SavedAccount(
 public sealed record SavedServerState(
     SavedServer[] Entries, SavedAccount[] Accounts, string? ActiveServerId, string? ActiveAccountId, string[] ApprovedHttpOrigins);
 
-/// <summary>The pre-v1 LocalSettings snapshot. Migration never reads, removes or re-keys credential-vault secrets.</summary>
-public sealed record LegacyServerSession(string? ServerUrl, string? FetchedName = null, string? ProfileId = null,
-    string? ProfileName = null, string? ProfileAvatar = null, string? AccountName = null, DateTimeOffset? AccessTokenExpiresAt = null);
-
 /// <summary>
-/// What a first launch of the account layout migrates from: the one-account-per-server list (<paramref name="V1Json"/>),
-/// else the older LocalSettings session. <paramref name="HasCredentials"/> says whether a vault slot holds a session;
-/// it must not need the network.
-/// </summary>
-public sealed record SavedServerMigration(string? V1Json, LegacyServerSession? Legacy, Func<string, bool> HasCredentials);
-
-public interface ISavedServerStorage
-{
-    string? Read();
-    void Write(string json);
-}
-
-/// <summary>Where the app goes at launch or after an account change (TvAppNavigation.kt start destination).</summary>
-public enum AccountRoute
-{
-    /// <summary>No saved server: server setup.</summary>
-    ServerEntry,
-    /// <summary>Restore the active account's saved session.</summary>
-    Restore,
-    /// <summary>Sign in on the active server (no account open, or the open one must sign in again).</summary>
-    SignIn,
-    /// <summary>Change Account as the root screen.</summary>
-    ChangeAccount,
-}
-
-/// <summary>One saved server and its accounts in the order Change Account shows them (AccountGroups.kt).</summary>
-public sealed record AccountServerGroup(SavedServer Server, IReadOnlyList<SavedAccount> Accounts);
-
-/// <summary>
-/// AndroidServerRegistry.kt with the multi-account layer (silo-apple multi-account spec §5): one durable blob holding
-/// the servers, their accounts and the selection. Publish state only after a successful write.
+/// The saved servers and accounts, which Rust keeps (native/bale-core/src/app_session/saved_list.rs). The app's own list changes
+/// with the session (<see cref="AppSession"/>); here is what the pages show of it, and the few changes that concern nobody who
+/// is signed in.
 /// </summary>
 public sealed class SavedServerRegistry
 {
-    private readonly ISavedServerStorage _storage;
-    private readonly TimeProvider _time;
-    private readonly object _gate = new();
-    private SavedServerState _state;
+    /// <summary>Numbers what is read, so that it can be stopped.</summary>
+    private static long _lastRead;
 
-    public SavedServerRegistry(ISavedServerStorage storage, SavedServerMigration? migration = null, TimeProvider? time = null)
-    {
-        _storage = storage;
-        _time = time ?? TimeProvider.System;
-        if (storage.Read() is { } json)
-        {
-            // An unreadable blob is NOT an empty install: never remigrate or overwrite it.
-            _state = BaleCoreConnection.Validate(JsonSerializer.Deserialize(json, SavedServerJson.Default.SavedServerState));
-            return;
-        }
+    /// <summary>The app's own is 0; made-up ones have other numbers.</summary>
+    private readonly ulong _list;
+    private readonly Lock _gate = new();
+    private ulong _version;
+    private SavedServerState _state = new([], [], null, null, []);
 
-        _state = migration is null ? Empty : Migrate(migration);
-        // The written blob is also the migration marker: removing the last server must not resurrect old state.
-        storage.Write(Serialize(_state));
-    }
+    private SavedServerRegistry(ulong list) => _list = list;
 
-    private static SavedServerState Empty => new([], [], null, null, []);
+    /// <summary>The app's own. It can be read once <see cref="AppSession.OpenPage"/> has read it.</summary>
+    internal static SavedServerRegistry OfApp { get; } = new(0);
+
+#if DEBUG_SERVER
+    /// <summary>Two servers with three accounts, which only this program knows.</summary>
+    public static SavedServerRegistry MakeUp() => new(BaleCoreConnection.MakeUpList());
+#endif
 
     /// <summary>
-    /// Something in it is another now. On the thread that changed it and while nobody else can read it: a handler only passes
+    /// Something in it is another now. On the thread that changed it, and while nobody else can change it: a handler only passes
     /// that on.
     /// </summary>
     public event Action? Changed;
 
+    internal void TellChanged() => Changed?.Invoke();
+
+    /// <summary>The list as it is now. Rust gives it again only when it has changed.</summary>
     public SavedServerState Snapshot
     {
         get
         {
-            lock (_gate) return _state with { Entries = [.. _state.Entries], Accounts = [.. _state.Accounts], ApprovedHttpOrigins = [.. _state.ApprovedHttpOrigins] };
+            lock (_gate)
+            {
+                if (BaleCoreConnection.KnownList(_list, _version) is { } known) (_version, _state) = known;
+                return _state;
+            }
         }
     }
 
     /// <summary>The active server.</summary>
-    public SavedServer? Active { get { lock (_gate) return _state.Entries.FirstOrDefault(s => s.Id == _state.ActiveServerId); } }
-
-    /// <summary>The open account on the active server; null while signing in there.</summary>
-    public SavedAccount? ActiveAccount { get { lock (_gate) return _state.Accounts.FirstOrDefault(a => a.Id == _state.ActiveAccountId); } }
-
-    /// <summary>Active server first, then by last use (TvServerListViewModel.kt / AccountGroups.kt).</summary>
-    public IReadOnlyList<SavedServer> Sorted => BaleCoreConnection.Sorted(Snapshot);
-
-    /// <summary>A server's accounts in the order they were added.</summary>
-    public IReadOnlyList<SavedAccount> AccountsOn(string serverId)
+    public SavedServer? Active
     {
-        lock (_gate) return BaleCoreConnection.AccountsOn(_state, serverId);
+        get
+        {
+            var now = Snapshot;
+            return now.Entries.FirstOrDefault(server => server.Id == now.ActiveServerId);
+        }
     }
 
-    /// <summary>buildAccountGroups: the Change Account and Settings › Accounts order.</summary>
-    public IReadOnlyList<AccountServerGroup> Groups => BaleCoreConnection.Groups(Snapshot);
+    /// <summary>The open account on the active server; null while signing in there.</summary>
+    public SavedAccount? ActiveAccount
+    {
+        get
+        {
+            var now = Snapshot;
+            return now.Accounts.FirstOrDefault(account => account.Id == now.ActiveAccountId);
+        }
+    }
 
-    public static string IdFor(Uri server) => BaleCoreConnection.IdFor(server.ToString());
+    /// <summary>A server's accounts in the order they were added.</summary>
+    public IReadOnlyList<SavedAccount> AccountsOn(string serverId) => BaleCoreConnection.AccountsOn(Snapshot, serverId);
 
     public SavedServer? Find(Uri server)
     {
-        var id = IdFor(server);
-        lock (_gate) return _state.Entries.FirstOrDefault(s => s.Id == id);
+        var id = BaleCoreConnection.IdFor(server.ToString());
+        return Snapshot.Entries.FirstOrDefault(saved => saved.Id == id);
     }
+
+    /// <summary>Nothing may be sent to this address before the viewer agreed to do without encryption.</summary>
+    public bool RequiresHttpApproval(Uri server) => BaleCoreConnection.RequiresHttpApproval(_list, ServerAddress.ToBaseUrl(server));
+
+    /// <summary>The viewer agreed to use this server without encryption.</summary>
+    public void ApproveHttp(Uri server) => Change("approve_http", json => json.WriteString("server", ServerAddress.ToBaseUrl(server)));
+
+    /// <summary>What the server calls itself, when it is the active one.</summary>
+    public void LearnName(string server, string name) => Change("learn_name", json =>
+    {
+        json.WriteString("server", server);
+        json.WriteString("name", name);
+    });
+
+    /// <summary>Forgets a server that nobody is signed in to. <see cref="AppSession.RemoveServer"/> also ends its sessions.</summary>
+    public void Remove(string id) => Change("remove_server", json => json.WriteString("id", id));
 
     /// <summary>
-    /// Server setup's commit: upsert and activate the server. A server that is already saved reopens its most
-    /// recently used account that still has a session; otherwise no account is open and sign-in follows.
+    /// Reads how many profiles each account has, with the account's own login, and waits for every server: not for the UI thread.
+    /// A server that can't be reached or refuses the login keeps the last number.
     /// </summary>
-    public void AddAndActivate(Uri server, string? name = null, string? verifiedServerId = null)
+    /// <returns>How many numbers are others now.</returns>
+    public int ReadProfileCounts(CancellationToken cancellationToken)
     {
-        lock (_gate) Commit(BaleCoreConnection.AddAndActivate(_state, server.ToString(), name, verifiedServerId, Now()));
+        var ticket = Interlocked.Increment(ref _lastRead);
+        int changed;
+        using (cancellationToken.Register(() => BaleCoreConnection.StopProfileCounts(ticket)))
+            changed = BaleCoreConnection.ReadProfileCounts(_list, ticket);
+        if (_list != 0 && changed > 0) TellChanged();
+        return changed;
     }
 
-    /// <summary>Makes a saved server active with its current account (its most recently used one).</summary>
-    public void Activate(string id)
-    {
-        lock (_gate) Commit(BaleCoreConnection.Activate(_state, id, Now()));
-    }
+    // ---- Only for a made-up list (debug server): the app's own changes with its session.
 
-    /// <summary>
-    /// TvChangeAccountViewModel.kt activate: makes <paramref name="accountId"/> on <paramref name="serverId"/> the open
-    /// account. Null opens the server with no account, where a new sign-in starts.
-    /// </summary>
-    public void ActivateAccount(string serverId, string? accountId)
+    public void AddAndActivate(Uri server, string? name = null, string? verifiedServerId = null) => Change("add_server", json =>
     {
-        lock (_gate) Commit(BaleCoreConnection.ActivateAccount(_state, serverId, accountId, Now()));
-    }
+        json.WriteString("server", server.ToString());
+        json.WriteString("name", name);
+        json.WriteString("verified_id", verifiedServerId);
+    });
 
-    public void UpdateActive(Func<SavedServer, SavedServer> update)
+    /// <summary>Makes the account the open one on its server, or with null none of them.</summary>
+    public void ActivateAccount(string serverId, string? accountId) => Change("open_account", json =>
     {
-        lock (_gate)
-        {
-            if (_state.Entries.FirstOrDefault(s => s.Id == _state.ActiveServerId) is { } current)
-            {
-                Commit(BaleCoreConnection.UpdateActive(_state, update(current)));
-            }
-            else
-            {
-                Commit(_state);
-            }
-        }
-    }
+        json.WriteString("server_id", serverId);
+        json.WriteString("account_id", accountId);
+    });
 
-    /// <summary>Updates the open account; nothing happens while no account is open.</summary>
-    public void UpdateActiveAccount(Func<SavedAccount, SavedAccount> update)
+    public void RemoveAccount(string accountId, bool removeServer = false) => Change("remove_account", json =>
     {
-        lock (_gate)
-        {
-            if (_state.ActiveAccountId is not { } id || _state.Accounts.FirstOrDefault(a => a.Id == id) is not { } current) return;
-            if (BaleCoreConnection.UpdateAccount(_state, id, update(current)) is { } next) Commit(next);
-        }
-    }
+        json.WriteString("id", accountId);
+        json.WriteBoolean("removes_server", removeServer);
+    });
 
-    /// <summary>Updates one saved account, open or not. False when it is no longer saved.</summary>
-    public bool UpdateAccount(string accountId, Func<SavedAccount, SavedAccount> update)
+    private void Change(string change, Action<Utf8JsonWriter> write)
     {
-        lock (_gate)
-        {
-            if (_state.Accounts.FirstOrDefault(a => a.Id == accountId) is not { } current) return false;
-            if (BaleCoreConnection.UpdateAccount(_state, accountId, update(current)) is not { } next) return false;
-            Commit(next);
-            return true;
-        }
-    }
-
-    /// <summary>
-    /// An account's profile count as just read (AccountProfilesRefresher.kt setCachedProfiles), for Change Account and
-    /// Settings › Accounts offline. True when it changed; nothing is written when it didn't or the account is gone.
-    /// </summary>
-    public bool RecordProfileCount(string accountId, int count)
-    {
-        lock (_gate)
-        {
-            if (BaleCoreConnection.RecordProfileCount(_state, accountId, count) is not { } next) return false;
-            Commit(next);
-            return true;
-        }
-    }
-
-    /// <summary>
-    /// A sign-in finished on the active server. An account that is already saved there (same server user id, else
-    /// the same username) is refreshed instead of duplicated; the open account being signed in again is refreshed
-    /// unless the sign-in is provably someone else. Otherwise a new account is saved. Returns the now-open account.
-    /// </summary>
-    public SavedAccount AdoptSignIn(string? serverUserId, string? username)
-    {
-        lock (_gate)
-        {
-            var (next, account) = BaleCoreConnection.AdoptSignIn(_state, serverUserId, username, Now(), Guid.NewGuid().ToString("N"));
-            Commit(next);
-            return account;
-        }
-    }
-
-    /// <summary>The server refused this account's credentials. Not a sign-out: the account stays (AccountEntry.kt).</summary>
-    public void MarkNeedsSignIn(string accountId)
-    {
-        lock (_gate) Commit(BaleCoreConnection.MarkNeedsSignIn(_state, accountId));
-    }
-
-    /// <summary>
-    /// Sign Out of one account (TvSignOutDialog.kt): the account leaves this device and its server stays saved, unless
-    /// <paramref name="removeServer"/> also forgets the server (offered only for its last account). The caller forgets
-    /// the returned accounts' vault slots after this durable write.
-    /// </summary>
-    public IReadOnlyList<SavedAccount> RemoveAccount(string accountId, bool removeServer = false)
-    {
-        lock (_gate)
-        {
-            var (next, removed) = BaleCoreConnection.RemoveAccount(_state, accountId, removeServer);
-            Commit(next);
-            return removed;
-        }
-    }
-
-    /// <summary>
-    /// Remove Server forgets the server and every account on it. Removing the active server promotes the most recently
-    /// used remaining server and its current account (AndroidServerRegistry.kt). Returns the removed accounts.
-    /// </summary>
-    public IReadOnlyList<SavedAccount> Remove(string id)
-    {
-        lock (_gate)
-        {
-            var (next, removed) = BaleCoreConnection.Remove(_state, id);
-            Commit(next);
-            return removed;
-        }
-    }
-
-    /// <summary>
-    /// Spec §4.4: servers with no account are removed at launch (servers saved before accounts whose session had been
-    /// signed out), except the active one, which the app is signing in to.
-    /// </summary>
-    public int RemoveAccountlessServers()
-    {
-        lock (_gate)
-        {
-            var (next, removed) = BaleCoreConnection.RemoveAccountlessServers(_state);
-            if (removed > 0) Commit(next);
-            return removed;
-        }
-    }
-
-    /// <summary>
-    /// TvAppNavigation.kt start destination with spec §4.2: Automatic restores the last account and profile; when
-    /// selection is required and two or more accounts are saved, Change Account shows instead of the picker. With no
-    /// account open, Change Account is the root while another account still has a session; otherwise sign-in.
-    /// </summary>
-    public AccountRoute Route(bool selectionRequired, Func<SavedAccount, bool> hasSession)
-    {
-        var state = Snapshot;
-        var sessionIds = state.Accounts.Where(a => !a.NeedsSignIn && hasSession(a)).Select(a => a.Id).ToArray();
-        return BaleCoreConnection.Route(state, selectionRequired, sessionIds);
-    }
-
-    public bool RequiresHttpApproval(Uri server)
-    {
-        var address = ServerAddress.ToBaseUrl(server);
-        lock (_gate) return BaleCoreConnection.RequiresHttpApproval(_state, address);
-    }
-
-    public void ApproveHttp(Uri server)
-    {
-        if (server.Scheme != Uri.UriSchemeHttp) throw new ArgumentException("Cleartext approval requires a valid HTTP origin.");
-        var address = ServerAddress.ToBaseUrl(server);
-        lock (_gate) Commit(BaleCoreConnection.ApproveHttp(_state, address));
-    }
-
-    private SavedServerState Migrate(SavedServerMigration migration)
-    {
-        V1StateDto? v1;
-        if (migration.V1Json is { } json)
-        {
-            v1 = BaleCoreConnection.MigrateParseV1(json);
-        }
-        else if (migration.Legacy is { } legacy)
-        {
-            v1 = BaleCoreConnection.MigrateFromLegacy(legacy, Now());
-        }
-        else
-        {
-            return Empty;
-        }
-
-        if (v1 is null) return Empty;
-        var signedIn = v1.Entries.Select(e => migration.HasCredentials(e.CredentialKey)).ToArray();
-        var newIds = signedIn.Where(static s => s).Select(_ => Guid.NewGuid().ToString("N")).ToArray();
-        return BaleCoreConnection.MigrateFinish(v1, signedIn, newIds);
-    }
-
-    private long Now() => _time.GetUtcNow().ToUnixTimeMilliseconds();
-    private static string Serialize(SavedServerState state) => JsonSerializer.Serialize(state, SavedServerJson.Default.SavedServerState);
-    private void Commit(SavedServerState state)
-    {
-        _storage.Write(Serialize(state));
-        _state = state;
-        Changed?.Invoke();
+        BaleCoreConnection.ChangeList(_list, change, write);
+        // Rust tells of the app's own.
+        if (_list != 0) TellChanged();
     }
 }
-
-/// <summary>A same-directory replace keeps a failed write from destroying the previous list.</summary>
-public sealed class FileSavedServerStorage(string path) : ISavedServerStorage
-{
-    public string? Read() => File.Exists(path) ? File.ReadAllText(path) : null;
-    public void Write(string json)
-    {
-        var temporary = path + ".tmp";
-        File.WriteAllText(temporary, json);
-        File.Move(temporary, path, overwrite: true);
-    }
-}
-
-[JsonSerializable(typeof(SavedServerState))]
-internal partial class SavedServerJson : JsonSerializerContext;

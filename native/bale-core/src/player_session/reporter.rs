@@ -14,9 +14,9 @@ use super::error::SessionError;
 use super::journal::{Entry, Journal, Owner, Place, Report, StopReport};
 use crate::api::ApiError;
 use crate::home_layout::new_id;
-use crate::login_source::Renewal;
 use crate::playback_calls::session::{self as calls, Receipt, SessionArguments};
 use crate::playback_progress as rules;
+use crate::sign_in::Renewal;
 
 const EXHAUSTED: SessionError = SessionError::Impossible("Playback sample sequence exhausted.");
 

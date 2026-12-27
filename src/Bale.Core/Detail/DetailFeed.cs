@@ -109,10 +109,10 @@ public sealed partial class DetailFeed
     /// <summary>A flag's write; the server may have taken one that failed too, so Rust forgets its titles either way.</summary>
     /// <param name="flag">"watchlist", "favorite" or "watched".</param>
     internal Task WriteFlagAsync(string contentId, string flag, bool on, CancellationToken cancellationToken = default) =>
-        _native.RunAtOnceAsync("title.flag", json =>
+        _native.RunAsync("title.flag", cancellationToken, json =>
         {
             json.WriteString("id", contentId);
             json.WriteString("flag", flag);
             json.WriteBoolean("on", on);
-        }, cancellationToken);
+        });
 }

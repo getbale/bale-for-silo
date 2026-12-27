@@ -1,4 +1,5 @@
 using System.Globalization;
+using Bale.Core.Settings;
 using Bale.Core;
 using Bale.Core.Browse;
 using Bale.Core.Connection;
@@ -53,7 +54,7 @@ public sealed partial class RustAppEntry : IDisposable
     internal static RustAppEntry Person(string personId, SiloClient client) => new(client, () => client.CreatePersonPage(personId)) { Kind = "person" };
 
     internal static RustAppEntry Calendar(SiloClient client) =>
-        new(client, () => client.CreateCalendarPage(AppSettings.CalendarFilter, CultureInfo.CurrentUICulture))
+        new(client, () => client.CreateCalendarPage(StoredSettings.CalendarFilter, CultureInfo.CurrentUICulture))
         {
             Kind = "calendar", PlacesFocus = true, ReadsFlagsForMenu = true, ShowsTimes = true, ReadsArt = true, Renew = Calendar,
         };

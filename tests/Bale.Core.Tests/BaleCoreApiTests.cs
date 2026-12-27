@@ -59,15 +59,13 @@ public class BaleCoreApiTests
     }
 
     [Fact]
-    public async Task ACallCanBeFromAnotherProfileOrFromNone()
+    public async Task ACallCanBeFromItsViewerOrFromTheHousehold()
     {
         using var server = new LoopbackApiServer(request => Answer(request));
         using var client = SignedIn(server);
         foreach (var (option, id, proof) in new (ProfileRequestOption Option, string? Id, string? Proof)[]
         {
-            (new("primary", "primary-proof"), "primary", "primary-proof"),
-            (new("primary"), "primary", null),
-            (new(isCurrent: () => true), null, null),
+            (client.CaptureProfileScope("profile")!, "profile", "proof"),
             (ProfileRequestOption.AccountKeepingProof(), null, "proof"),
         })
         {
@@ -87,19 +85,21 @@ public class BaleCoreApiTests
     {
         using var server = new LoopbackApiServer(request => Answer(request));
         using var client = SignedIn(server);
-        await Assert.ThrowsAsync<OperationCanceledException>(() => ArtworkAsync(client, profile: new(isCurrent: () => false)));
+        var gone = client.CaptureProfileScope("profile");
+        client.UseProfile("other");
+        await Assert.ThrowsAsync<OperationCanceledException>(() => ArtworkAsync(client, profile: gone));
         Assert.Empty(server.Requests);
 
         // A login that is about to expire is renewed first: the account may go meanwhile.
-        var current = true;
+        SiloClient? expiring = null;
         using var renewing = new LoopbackApiServer(_ =>
         {
-            current = false;
+            expiring!.UseProfile("other");
             return (200, """{"access_token":"new","refresh_token":"next","expires_in":3600}""");
         });
-        using var expiring = SignedIn(renewing);
-        expiring.RestoreSession("refresh", "old", DateTimeOffset.UtcNow);
-        await Assert.ThrowsAsync<OperationCanceledException>(() => ArtworkAsync(expiring, profile: new(isCurrent: () => current)));
+        using var _ = expiring = SignedIn(renewing);
+        expiring.RestoreSession("refresh", "old", DateTimeOffset.UtcNow, "profile");
+        await Assert.ThrowsAsync<OperationCanceledException>(() => ArtworkAsync(expiring, profile: expiring.CaptureProfileScope("profile")));
         Assert.Equal(Refresh, Assert.Single(renewing.Requests).Path);
         Assert.Equal("new", expiring.AccessToken);
     }
@@ -119,15 +119,15 @@ public class BaleCoreApiTests
     [Fact]
     public async Task ACallWhoseAccountGoesWhileItsLoginIsRenewedIsNotSentAgain()
     {
-        var current = true;
+        SiloClient? client = null;
         using var server = new LoopbackApiServer(request =>
         {
             if (request.Path != Refresh) return (401, "{}");
-            current = false;
+            client!.UseProfile("other");
             return (200, """{"access_token":"new","refresh_token":"next","expires_in":3600}""");
         });
-        using var client = SignedIn(server);
-        await Assert.ThrowsAsync<OperationCanceledException>(() => ArtworkAsync(client, profile: new("primary", isCurrent: () => current)));
+        using var _ = client = SignedIn(server);
+        await Assert.ThrowsAsync<OperationCanceledException>(() => ArtworkAsync(client, profile: client.CaptureProfileScope("profile")));
         // The renewed login stays: it is not this call's alone.
         Assert.Equal("new", client.AccessToken);
         Assert.DoesNotContain(server.Requests, request => request.Bearer == "new");
@@ -148,7 +148,7 @@ public class BaleCoreApiTests
         using (client = SignedIn(server))
         {
             client.SessionExpired += (_, _) => Assert.Fail("Signing out is no expiry.");
-            var option = asAccount ? new ProfileRequestOption(isCurrent: () => client.IsSignedIn) : null;
+            var option = asAccount ? client.CaptureProfileScope("profile") : null;
             var problem = await Assert.ThrowsAsync<Problem>(() => ArtworkAsync(client, profile: option));
             Assert.Equal((401, "Unauthorized"), (problem.ResponseStatusCode, problem.Title));
             Assert.False(client.IsSignedIn);

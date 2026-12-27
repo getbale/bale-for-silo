@@ -46,7 +46,7 @@ public class ArtworkSettingsTests
     {
         var answer = (200, Values("false", "true"));
         using var server = new SettingsServer(() => answer);
-        var (memory, profile) = (new Memory(), "one");
+        var (memory, profile) = (new FakeSettingsMemory(), "one");
         Assert.False(await server.Feed(() => profile, memory).RefreshTitleArtAsync());
         Assert.Equal(new[] { "False", "hide" }, memory.Values.Values);
 
@@ -71,7 +71,7 @@ public class ArtworkSettingsTests
             release.Wait(TimeSpan.FromSeconds(10));
             return (200, Values("false", "true"));
         });
-        var memory = new Memory();
+        var memory = new FakeSettingsMemory();
         var settings = server.Feed(() => "one", memory);
         var read = settings.RefreshEpisodeImagesAsync();
         settings.Reset();
@@ -94,8 +94,7 @@ public class ArtworkSettingsTests
         {
             _server = new LoopbackApiServer(request =>
                 request.Path.EndsWith("/capabilities", StringComparison.Ordinal) ? (200, Contract) : values());
-            _api = new BaleCoreApi(ServerAddress.ToBaseUrl(_server.Uri),
-                (_, _) => Task.FromResult<IReadOnlyList<KeyValuePair<string, string>>>(Array.Empty<KeyValuePair<string, string>>()));
+            _api = new BaleCoreApi(ServerAddress.ToBaseUrl(_server.Uri), Array.Empty<KeyValuePair<string, string>>());
         }
 
         public int Reads => _server.Requests.Count(request => request.Path.EndsWith("/effective", StringComparison.Ordinal));
@@ -108,12 +107,5 @@ public class ArtworkSettingsTests
             _api.Dispose();
             _server.Dispose();
         }
-    }
-
-    private sealed class Memory : ISettingsMemory
-    {
-        public Dictionary<string, string> Values { get; } = new();
-        public string? Read(string key) => Values.GetValueOrDefault(key);
-        public void Write(string key, string value) => Values[key] = value;
     }
 }

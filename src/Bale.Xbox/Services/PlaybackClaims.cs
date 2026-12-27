@@ -81,7 +81,7 @@ internal static class PlaybackClaims
             // The decode claims don't depend on the display, so this skips the HDR detection.
             var softwareVideo = SoftwareVideo();
             var claims = ConsoleEvidence.ForHardware(hardware, rav1g && softwareVideo);
-            claims = SoftwareDecodePolicy.ForHardwarePreference(claims, AppSettings.HardwareDecodingMode == HardwareDecoding.Above1080p);
+            claims = SoftwareDecodePolicy.ForHardwarePreference(claims, StoredSettings.HardwareDecodingMode == HardwareDecoding.Above1080p);
             claims = SoftwareDecodePolicy.ForSoftwareVideo(claims, softwareVideo);
             match = DisplayHdrOutput.DetectVersionMatch(claims.VideoDecode);
         }

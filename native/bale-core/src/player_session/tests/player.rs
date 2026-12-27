@@ -2,49 +2,27 @@
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
-use std::ffi::c_void;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
-use crate::abi_api::ApiSession;
 use crate::api::ApiError;
 use crate::home_layout::new_id;
-use crate::login_source::{LoginSource, Question, bale_core_api_login};
 use crate::player_session::asks::{Answer, Asks};
 use crate::player_session::connection::Connection;
 use crate::player_session::error::SessionError;
 use crate::player_session::viewer::Viewer;
+use crate::sign_in::SignIn;
+use crate::sign_in::tests::{signed_in, tokens};
 use crate::test_http::{Reply, Request, TestServer};
 
 pub const NEVER: Duration = Duration::from_secs(3600);
 
-/// The tokens the server refused.
-type Refused = Mutex<Vec<String>>;
-
-extern "C" fn log_in(
-    context: *mut c_void,
-    question: *const Question,
-    token: *const u8,
-    len: usize,
-) {
-    // SAFETY: the test never frees its list.
-    let refused = unsafe { &*context.cast_const().cast::<Refused>() };
-    let mut answer = r#"[["Authorization","Bearer first"],["X-Profile-Id","profile"]]"#;
-    if !token.is_null() {
-        // SAFETY: the token is readable during this call.
-        let token = unsafe { std::slice::from_raw_parts(token, len) };
-        let token = String::from_utf8(token.to_vec()).unwrap();
-        refused.lock().unwrap().push(token);
-        answer = r#"[["Authorization","Bearer second"],["X-Profile-Id","profile"]]"#;
-    }
-    // SAFETY: the question is answered once, with a readable text.
-    unsafe { bale_core_api_login(question, answer.as_ptr(), answer.len()) };
-}
+/// The refresh tokens that were sent, one for each login that the server refused.
+type Renewed = Arc<Mutex<Vec<String>>>;
 
 /// A folder of the test's own, removed with it.
 pub struct Folder(pub PathBuf);
@@ -81,17 +59,18 @@ pub fn owner(origin: &str) -> Value {
         "installation_id": "installation" })
 }
 
-/// The server for a viewer who stays until the switch says otherwise.
-pub fn connection(server: &TestServer) -> (Connection, Arc<AtomicBool>, &'static Refused) {
-    let refused: &'static Refused = Box::leak(Box::default());
-    let is_current = Arc::new(AtomicBool::new(true));
-    let current = is_current.clone();
-    let connection = Connection {
-        session: Arc::new(ApiSession::new(server.base.clone())),
-        login: LoginSource::new(log_in, std::ptr::from_ref(refused).cast_mut().cast()),
-        is_current: Box::new(move || current.load(Ordering::Acquire)),
-    };
-    (connection, is_current, refused)
+/// The server for a viewer who stays until somebody else is chosen.
+pub fn connection(server: &TestServer) -> (Connection, Arc<SignIn>, Renewed) {
+    let renewed = Renewed::default();
+    let sent = renewed.clone();
+    let session = signed_in(&server.base, move |refresh_token| {
+        sent.lock().unwrap().push(refresh_token.to_owned());
+        tokens("second")
+    });
+    let sign_in = session.sign_in().unwrap().clone();
+    let viewer = sign_in.known().viewer;
+    let connection = Connection::new(Arc::new(session), viewer).unwrap();
+    (connection, sign_in, renewed)
 }
 
 pub struct Player {
@@ -99,11 +78,16 @@ pub struct Player {
     answers: Receiver<(u64, Answer)>,
     early: RefCell<HashMap<u64, Answer>>,
     asked: Cell<u64>,
-    pub is_current: Arc<AtomicBool>,
-    pub refused: &'static Refused,
+    pub sign_in: Arc<SignIn>,
+    pub renewed: Renewed,
 }
 
 impl Player {
+    /// Another profile acts from now on.
+    pub fn change_viewer(&self) {
+        self.sign_in.use_profile(Some("other".into()), None);
+    }
+
     pub fn open(server: &TestServer, folder: &Folder, interval: Duration) -> Player {
         let player = Player::without_journal(server, interval);
         let journal = json!({ "journal_of": owner(&server.base), "path": folder.journal() });
@@ -112,20 +96,21 @@ impl Player {
     }
 
     pub fn without_journal(server: &TestServer, interval: Duration) -> Player {
-        let (connection, is_current, refused) = connection(server);
+        let (connection, sign_in, renewed) = connection(server);
         let (sender, answers) = channel();
         let sender = Mutex::new(sender);
         let asks = Asks::new(move |number, answer| {
             let _ = sender.lock().unwrap().send((number, answer));
         });
-        let arguments = serde_json::from_value(json!({ "profile_id": "profile" })).unwrap();
+        let arguments = json!({ "profile_id": "profile", "viewer": sign_in.known().viewer });
+        let arguments = serde_json::from_value(arguments).unwrap();
         Player {
             viewer: Viewer::open(connection, arguments, interval, asks),
             answers,
             early: RefCell::default(),
             asked: Cell::new(0),
-            is_current,
-            refused,
+            sign_in,
+            renewed,
         }
     }
 

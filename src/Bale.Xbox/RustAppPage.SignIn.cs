@@ -10,12 +10,11 @@ using Bale.Xbox.Views;
 namespace Bale.Xbox;
 
 /// <summary>
-/// What sign-in asks for (host.rs's <c>Request</c>): the servers on the network, a server that is saved and opened, and the
-/// login that is kept. The page never sees the vault, and the login comes here once.
+/// What sign-in asks for (host.rs's <c>Request</c>): a server that is saved and opened, and the login that is kept. The page
+/// never sees the vault, and the login never comes here.
 /// </summary>
 public sealed partial class RustAppPage
 {
-    private LanServerDiscovery? _discovery;
     // Made when first opened.
     private SkylineModalDialog? _consent;
 
@@ -27,9 +26,6 @@ public sealed partial class RustAppPage
         if (_wasLeft) return;
         switch (request.GetProperty("request").GetString())
         {
-            case "find_servers":
-                FindServers(entry, request.GetProperty("on").GetBoolean());
-                break;
             case "consent":
                 ShowConsent(request);
                 break;
@@ -51,7 +47,7 @@ public sealed partial class RustAppPage
                 entry.Page.TellQrCode(request.GetProperty("ticket").GetInt64(), QrCode(Text(request, "text")!));
                 break;
             case "signed_in" when !entry.IsPreview:
-                KeepLogin(entry, SignInLogin.Read(request));
+                KeepLogin(entry, request.GetProperty("ticket").GetInt64());
                 break;
             case "leave_app":
                 LeaveUnsignedPage(entry);
@@ -59,26 +55,9 @@ public sealed partial class RustAppPage
         }
     }
 
-    private void LeaveSignIn()
-    {
-        _discovery?.Dispose();
-        _discovery = null;
-        _consent?.Hide();
-    }
+    private void LeaveSignIn() => _consent?.Hide();
 
     // ---- The server
-
-    private void FindServers(RustAppEntry entry, bool on)
-    {
-        _discovery?.Dispose();
-        _discovery = null;
-        if (!on) return;
-        _discovery = new LanServerDiscovery(Dispatcher, servers =>
-        {
-            if (!_wasLeft) entry.Page.TellServersFound(servers);
-        });
-        _discovery.Start();
-    }
 
     /// <summary>Asks before a server without encryption is used. Cancel has the focus, and is what Back does.</summary>
     private void ShowConsent(JsonElement request)
@@ -179,17 +158,13 @@ public sealed partial class RustAppPage
     /// <summary>
     /// A saved account signing in again is refreshed; anyone else is saved as another account. Only for the server that is open.
     /// </summary>
-    private void KeepLogin(RustAppEntry entry, SignInLogin login)
+    /// <param name="ticket">For the login, which never comes here.</param>
+    private void KeepLogin(RustAppEntry entry, long ticket)
     {
         try
         {
-            if (Session.Client is not { } client || client.Server != login.Server || entry.Servers is not { } servers
-                || servers.Active?.Url != ServerAddress.ToBaseUrl(login.Server) || servers.RequiresHttpApproval(login.Server))
-                throw new InvalidOperationException("The login is for another server.");
-            client.SignIn(login.Tokens, login.ProfileId, login.ProfileToken);
-            Session.AdoptSignIn(client);
-            AppSettings.RenewPlaybackLogin();
-            Session.Persist();
+            var client = Session.Client ?? throw new InvalidOperationException("The login is for another server.");
+            client.KeepSignIn(ticket);
         }
         catch (Exception error)
         {

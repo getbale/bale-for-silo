@@ -1,6 +1,5 @@
 //! Whether a play may start, and its start.
 
-use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use serde_json::{Value, json};
@@ -164,7 +163,7 @@ fn a_start_is_sent_once() {
             Err(SessionError::Api(_))
         ));
         assert_eq!(server.requests().len(), 1);
-        assert!(player.refused.lock().unwrap().is_empty());
+        assert!(player.renewed.lock().unwrap().is_empty());
     }
 }
 
@@ -215,7 +214,7 @@ fn an_answer_for_a_viewer_who_left_starts_nothing() {
     });
     let player = Player::without_journal(&server, NEVER);
     let start = player.ask(start_question());
-    player.is_current.store(false, Ordering::Release);
+    player.change_viewer();
     assert!(matches!(
         player.answer(start),
         Err(SessionError::Api(ApiError::Stopped))

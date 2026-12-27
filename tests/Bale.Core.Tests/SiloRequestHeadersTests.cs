@@ -23,12 +23,12 @@ public class SiloRequestHeadersTests
         null, new(""), new("bearer"), new("bearer", "viewer", "proof"), new("bearer", " ", ""), new("bearer", null, "proof"),
     ];
 
-    private static readonly ProfileRequestOption?[] Options =
+    private static readonly ActingProfile?[] Options =
     [
-        null, new(), new("primary", "primary-proof"), new("primary"), new(" ", "\t"), new(isCurrent: () => true), ProfileRequestOption.AccountKeepingProof(),
+        null, new(), new("primary", "primary-proof"), new("primary"), new(" ", "\t"), new(isCurrent: () => true), ActingProfile.AccountKeepingProof(),
     ];
 
-    private static IEnumerable<(ClientIdentity Identity, RequestCredentials? Login, ProfileRequestOption? Option)> Requests =>
+    private static IEnumerable<(ClientIdentity Identity, RequestCredentials? Login, ActingProfile? Option)> Requests =>
         from identity in Identities from login in Logins from option in Options select (identity, login, option);
 
     /// <summary>What the generated client sent, with Bale's own name in place of its library's.</summary>
@@ -48,12 +48,12 @@ public class SiloRequestHeadersTests
     }
 
     [Fact]
-    public async Task ThePlainListIsWhatTheGeneratedClientSends()
+    public async Task ThePlainListIsWhatTheGeneratedClientSendsWithoutALogin()
     {
-        foreach (var (identity, login, option) in Requests)
+        foreach (var identity in Identities)
         {
-            var expected = await SiloRequestHandlerReference.CaptureAsync(identity, _ => Task.FromResult(login), Server, option);
-            Assert.Equal(Named(expected, identity), SiloRequestHeaders.All(identity, login is { AccessToken.Length: > 0 } ? login : null, option));
+            var expected = await SiloRequestHandlerReference.CaptureAsync(identity, _ => Task.FromResult<RequestCredentials?>(null), Server, null);
+            Assert.Equal(Named(expected, identity), SiloRequestHeaders.All(identity));
         }
     }
 
@@ -64,14 +64,22 @@ public class SiloRequestHeadersTests
     [InlineData("/api/v2/auth/login")]
     public async Task AClientHandsOutWhatItWouldSendToAnAddress(string path)
     {
-        foreach (var (identity, login, option) in Requests)
+        foreach (var identity in Identities)
+        foreach (var login in Logins)
         {
             using var client = new SiloClient(Server, identity);
             if (login is not null) client.RestoreSession("refresh", login.AccessToken, DateTimeOffset.MaxValue, login.ProfileId, login.ProfileToken);
             // RestoreSession keeps no proof without a profile.
             var held = login is { ProfileId: null } ? login with { ProfileToken = null } : login;
-            var expected = await SiloRequestHandlerReference.CaptureAsync(identity, _ => Task.FromResult(held), new Uri(Server, path), option);
-            Assert.Equal(Named(expected, identity), await client.CaptureHeadersAsync(new Uri(Server, path), option, null, default));
+            foreach (var (option, before) in new (ProfileRequestOption?, ActingProfile?)[]
+            {
+                (null, null), (ProfileRequestOption.AccountKeepingProof(), ActingProfile.AccountKeepingProof()),
+                (client.CaptureProfileScope("viewer"), new(held?.ProfileId, held?.ProfileToken)),
+            })
+            {
+                var expected = await SiloRequestHandlerReference.CaptureAsync(identity, _ => Task.FromResult(held), new Uri(Server, path), before);
+                Assert.Equal(Named(expected, identity), await client.CaptureHeadersAsync(new Uri(Server, path), option, null, default));
+            }
         }
     }
 
@@ -93,7 +101,7 @@ public class SiloRequestHeadersTests
         }
     }
 
-    private static async Task SendAsync(HttpMessageHandler handler, ProfileRequestOption? option)
+    private static async Task SendAsync(HttpMessageHandler handler, ActingProfile? option)
     {
         using var invoker = new HttpMessageInvoker(handler);
         using var request = new HttpRequestMessage(HttpMethod.Post, Server) { Content = new StringContent("{}") };

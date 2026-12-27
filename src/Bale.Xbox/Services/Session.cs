@@ -1,3 +1,4 @@
+using Bale.Core.Settings;
 using Bale.Core;
 using Bale.Core.Auth;
 using Bale.Core.Connection;
@@ -8,14 +9,14 @@ using Windows.UI.Xaml.Navigation;
 
 namespace Bale.Xbox.Services;
 
-/// <summary>The one signed-in Silo session the app works with, shared by every page.</summary>
+/// <summary>
+/// The pages' side of the app's session: the open client, and the way between the pages when somebody signs in, out or over to
+/// another account. Rust has the session itself (<see cref="AppSession"/>). UI thread only.
+/// </summary>
 internal static class Session
 {
-    private static readonly object StateGate = new();
     private static Frame? _rootFrame;
-    private static bool _routingExpiry;
     private static bool _foreground = true;
-    private static string? _clientAccountId;
     private static ProfileSwitchReturn? _profileSwitchReturn;
     private static CancellationTokenSource? _profileReopen;
 
@@ -24,101 +25,72 @@ internal static class Session
 
     public static SiloClient? Client { get; private set; }
 
-    public static ServerReachabilityMonitor? Reachability { get; private set; }
-
     /// <summary>Shown on the top bar's profile button.</summary>
     public static string? ProfileName { get; set; }
 
     /// <summary>The acting profile's picture, when it has one.</summary>
     public static Uri? ProfileAvatar { get; set; }
 
-    /// <summary>The connected server's build identity (GET /api/v2/system/info), for logs and the debug readout only.</summary>
-    public static string? ServerVersion { get; private set; }
+    public static void Attach(Frame frame)
+    {
+        // The app can be launched again while it runs.
+        if (_rootFrame is null) AppSession.Heard += LogNews;
+        _rootFrame = frame;
+    }
 
-    public static void Attach(Frame frame) => _rootFrame = frame;
+    private static void LogNews(AppNews news)
+    {
+        if (news == AppNews.ServerVersion) Log.Info($"Server version {AppSession.ServerVersion ?? "unknown"}");
+        else if (news == AppNews.Network) Log.Info("film network: another network");
+    }
 
-    /// <summary>MainTvActivity.kt starts fresh discovery only while the app is in the foreground.</summary>
+    /// <summary>MainTvActivity.kt looks for the server only while the app is in the foreground.</summary>
     public static void SetForeground(bool foreground)
     {
         if (_foreground == foreground) return;
         _foreground = foreground;
-        if (foreground) Reachability?.StartForeground();
-        else
-        {
-            ForgetProfileSwitchReturn();
-            Reachability?.StopForeground();
-        }
+        if (!foreground) ForgetProfileSwitchReturn();
+        AppSession.SetOnScreen(foreground);
     }
 
-    public static SiloClient Connect(Uri server)
+    /// <summary>
+    /// The app works with this server from now on. The client is signed in when <see cref="AppSession"/> has prepared a saved
+    /// login for it, and else waits for somebody to sign in.
+    /// </summary>
+    public static void Connect(Uri server)
     {
-        lock (StateGate)
+        // TvServerResolver.kt never lets stored credentials reach an unapproved HTTP origin.
+        if (AppSettings.Servers.RequiresHttpApproval(server)) throw new InvalidOperationException("HTTP approval is required.");
+        Disconnect();
+        var client = new SiloClient(server, DeviceIdentity.Current(), onSessionExpired: RouteExpiryAsync,
+            detailBackdropWidth: LayoutV2.LandingArtwork.Backdrop);
+        try { client.BecomeOpen(); }
+        catch
         {
-            // TvServerResolver.kt never lets stored credentials reach an unapproved HTTP origin.
-            if (AppSettings.Servers.RequiresHttpApproval(server)) throw new InvalidOperationException("HTTP approval is required.");
-            Disconnect();
-            var client = Client = new SiloClient(server, DeviceIdentity.Current(), onSessionExpired: RouteExpiryAsync,
-                detailBackdropWidth: LayoutV2.LandingArtwork.Backdrop);
-            // The account this client signs requests for; null while a new account signs in.
-            _clientAccountId = AppSettings.Servers.ActiveAccount?.Id;
-            Reachability = new ServerReachabilityMonitor(server);
-            if (_foreground) Reachability.StartForeground();
-            _routingExpiry = false;
-            _ = ReadServerVersionAsync(server, client);
-            client.TokensRefreshed += (_, _) =>
-            {
-                lock (StateGate)
-                {
-                    // A late refresh from the old server or account can never overwrite the new one's slot.
-                    if (ReferenceEquals(Client, client)) Persist();
-                }
-            };
-            return client;
+            client.Dispose();
+            throw;
         }
+        Client = client;
     }
 
-    private static async Task ReadServerVersionAsync(Uri server, SiloClient client)
-    {
-        try
-        {
-            using var probe = new ServerSetupProbe();
-            var version = await probe.VersionAsync(server).ConfigureAwait(false);
-            lock (StateGate)
-            {
-                if (!ReferenceEquals(Client, client)) return;
-                ServerVersion = version;
-            }
-            Log.Info($"Server version {version ?? "unknown"}");
-        }
-        catch (Exception ex)
-        {
-            Log.Error("Server version", ex);
-        }
-    }
-
-    private static void Disconnect()
+    /// <summary>Lets go of the client and of whoever acted. Nothing that it still hears is saved.</summary>
+    private static SiloClient? LetGo()
     {
         ForgetProfileSwitchReturn();
-        ServerVersion = null;
-        Reachability?.Dispose();
-        Reachability = null;
         var old = Client;
         Client = null;
-        _clientAccountId = null;
-        old?.Dispose();
         ProfileName = null;
         ProfileAvatar = null;
+        return old;
     }
+
+    private static void Disconnect() => LetGo()?.Dispose();
 
     public static void ActivateServer(Uri server, string? name = null, string? verifiedServerId = null)
     {
-        lock (StateGate)
-        {
-            Persist();
-            AppSettings.Servers.AddAndActivate(server, name, verifiedServerId);
-            Disconnect();
-            Log.Info($"Server selection committed; account open={AppSettings.Servers.ActiveAccount is not null}");
-        }
+        var isOpen = AppSession.ActivateServer(server, name, verifiedServerId, ProfileName, ProfileAvatar);
+        Disconnect();
+        Log.Info($"Server selection committed; account open={isOpen}");
     }
 
     /// <summary>
@@ -127,49 +99,20 @@ internal static class Session
     /// </summary>
     public static void SwitchAccount(string serverId, string? accountId)
     {
-        lock (StateGate)
-        {
-            Persist();
-            AppSettings.Servers.ActivateAccount(serverId, accountId);
-            Disconnect();
-            Log.Info($"Account switched; add={accountId is null}");
-        }
-    }
-
-    /// <summary>
-    /// A sign-in on the active server succeeded: save it as a new account, or refresh the saved account it matches
-    /// (multi-account spec §5). Call after <see cref="SiloClient.SignIn"/> and before <see cref="Persist"/>.
-    /// </summary>
-    public static SavedAccount AdoptSignIn(SiloClient client)
-    {
-        lock (StateGate)
-        {
-            if (!ReferenceEquals(Client, client)) throw new InvalidOperationException("The sign-in client is no longer current.");
-            var account = AppSettings.Servers.AdoptSignIn(client.Account?.Id, client.Account?.Username);
-            _clientAccountId = account.Id;
-            return account;
-        }
+        AppSession.SwitchAccount(serverId, accountId, ProfileName, ProfileAvatar);
+        Disconnect();
+        Log.Info($"Account switched; add={accountId is null}");
     }
 
     /// <summary>Remove Server signs out of every account on it, then forgets it (TvAccountsViewModel.kt onRemoveServer).</summary>
     public static bool RemoveServer(string id)
     {
-        List<(Uri Server, string Refresh, string? Access)> revoke;
-        bool wasActive;
-        lock (StateGate)
-        {
-            var entry = AppSettings.Servers.Snapshot.Entries.First(s => s.Id == id);
-            wasActive = AppSettings.Servers.Active?.Id == id;
-            revoke = Revocations(entry, AppSettings.Servers.AccountsOn(id));
-            // Persist the removal before destroying credentials; a failed local write leaves the sessions usable.
-            var removed = AppSettings.Servers.Remove(id);
-            EndOpenClientIfRemoved(removed);
-            if (wasActive) Disconnect();
-            foreach (var account in removed) AppSettings.ForgetTokens(account);
-            Log.Info($"Saved server removed active={wasActive} accounts={removed.Count}");
-        }
-        _ = RevokeAsync(revoke);
-        return wasActive;
+        var left = AppSession.RemoveServer(id);
+        EndOpenClientIfLeft(left);
+        if (left.WasActive) Disconnect();
+        Log.Info($"Saved server removed active={left.WasActive} accounts={left.Accounts}");
+        _ = RevokeAsync(left);
+        return left.WasActive;
     }
 
     /// <summary>
@@ -183,43 +126,15 @@ internal static class Session
             await SignOutAsync(removeServer);
             return;
         }
-        List<(Uri Server, string Refresh, string? Access)> revoke;
-        lock (StateGate)
-        {
-            var entry = AppSettings.Servers.Snapshot.Entries.First(s => s.Id == account.ServerId);
-            revoke = Revocations(entry, (SavedAccount[])[account]);
-            var removed = AppSettings.Servers.RemoveAccount(account.Id, removeServer);
-            EndOpenClientIfRemoved(removed);
-            foreach (var gone in removed) AppSettings.ForgetTokens(gone);
-            Log.Info($"Account signed out open=false removeServer={removeServer}");
-        }
-        await RevokeAsync(revoke);
+        var left = AppSession.SignOutAccount(account.Id, removeServer);
+        EndOpenClientIfLeft(left);
+        Log.Info($"Account signed out open=false removeServer={removeServer}");
+        await RevokeAsync(left);
     }
 
-    /// <summary>The saved sessions to end on the server; the open account's live client ends its own.</summary>
-    private static List<(Uri Server, string Refresh, string? Access)> Revocations(SavedServer server, IReadOnlyList<SavedAccount> accounts)
+    private static void EndOpenClientIfLeft(LeftSession left)
     {
-        var list = new List<(Uri, string, string?)>();
-        foreach (var account in accounts)
-        {
-            if (account.Id == _clientAccountId || account.NeedsSignIn) continue;
-            if (AppSettings.LoadRefreshToken(account) is { } refresh) list.Add((new Uri(server.Url), refresh, AppSettings.LoadAccessToken(account)));
-        }
-        return list;
-    }
-
-    /// <summary>After a durable removal: the open account's client, if removed, ends its session and is dropped.</summary>
-    private static void EndOpenClientIfRemoved(IReadOnlyList<SavedAccount> removed)
-    {
-        if (Client is not { } client || !removed.Any(a => a.Id == _clientAccountId)) return;
-        ForgetProfileSwitchReturn();
-        Reachability?.Dispose();
-        Reachability = null;
-        Client = null; // Detached first, so no late refresh writes it back.
-        _clientAccountId = null;
-        ProfileName = null;
-        ProfileAvatar = null;
-        _ = EndClientAsync(client);
+        if (left.EndsClient && LetGo() is { } client) _ = EndClientAsync(client);
     }
 
     private static async Task EndClientAsync(SiloClient client)
@@ -234,23 +149,11 @@ internal static class Session
         }
     }
 
-    private static async Task RevokeAsync(List<(Uri Server, string Refresh, string? Access)> sessions)
+    /// <summary>The sessions of the accounts that are gone, but for the open one's, whose client ends its own.</summary>
+    private static async Task RevokeAsync(LeftSession left)
     {
-        foreach (var (server, refresh, access) in sessions)
-        {
-            // Never send a removed account's credentials to an HTTP origin the viewer has not approved.
-            if (AppSettings.Servers.RequiresHttpApproval(server)) continue;
-            try
-            {
-                using var client = new SiloClient(server, DeviceIdentity.Current());
-                client.RestoreSession(refresh, access);
-                await client.SignOutAsync();
-            }
-            catch (Exception ex)
-            {
-                Log.Info($"Background sign-out unavailable type={ex.GetType().Name}");
-            }
-        }
+        var unheard = await Task.Run(() => AppSession.Revoke(left));
+        if (unheard > 0) Log.Info($"Background sign-out unavailable accounts={unheard}");
     }
 
     private static async Task RouteExpiryAsync(SiloClient client)
@@ -263,10 +166,7 @@ internal static class Session
         {
             try
             {
-                if (ReferenceEquals(Client, client) && !client.IsSignedIn)
-                {
-                    Expire();
-                }
+                if (ReferenceEquals(Client, client) && client.Expire()) ShowExpired(frame);
             }
             catch (Exception ex)
             {
@@ -275,59 +175,28 @@ internal static class Session
         });
     }
 
-    /// <summary>Restores the open account's credentials locally, without making the TV wait for a refresh (MainTvActivity.kt).</summary>
-    public static void Restore(Uri server, SavedAccount account, string refreshToken)
+    /// <summary>Goes on as a saved account, without making the TV wait for the server (MainTvActivity.kt).</summary>
+    public static void Restore(AppOpening account)
     {
-        var id = ProfileChoice.AutomaticId(account.ProfileId, AppSettings.OpenProfileAutomatically);
-        Connect(server).RestoreSession(refreshToken, AppSettings.LoadAccessToken(account), account.AccessTokenExpiresAt,
-            id, id is null ? null : AppSettings.LoadProfileToken(account));
-        ProfileName = id is null ? null : account.ProfileName;
-        ProfileAvatar = id is not null && Uri.TryCreate(account.ProfileAvatar, UriKind.Absolute, out var avatar) ? avatar : null;
+        Connect(account.Server!);
+        ProfileName = account.ProfileName;
+        ProfileAvatar = account.ProfilePicture;
     }
 
-    /// <summary>Saves resumable credentials to the open account's slot, including PIN proof for an automatic profile.</summary>
-    public static void Persist()
-    {
-        lock (StateGate)
-        {
-            if (Client is not { RefreshToken: { } refreshToken } client) return;
-            if (AppSettings.Servers.Active?.Url != ServerAddress.ToBaseUrl(client.Server)) return;
-            if (AppSettings.Servers.ActiveAccount is not { } account || account.Id != _clientAccountId) return;
-            _routingExpiry = false;
-            AppSettings.SaveRefreshToken(account, refreshToken);
-            AppSettings.SaveAccessToken(account, client.AccessToken);
-            AppSettings.SaveProfileToken(account, client.ProfileToken);
-            AppSettings.Servers.UpdateActiveAccount(a => a with
-            {
-                AccessTokenExpiresAt = client.AccessTokenExpiresAt,
-                // The picker has no acting profile; switching there must retain the last saved pick.
-                ProfileId = client.ProfileId ?? a.ProfileId,
-                ProfileName = client.ProfileId is null ? a.ProfileName : ProfileName,
-                ProfileAvatar = client.ProfileId is null ? a.ProfileAvatar : ProfileAvatar?.AbsoluteUri,
-                Username = client.Account?.Username ?? a.Username,
-                // The first verified /me fills the id a migrated account never stored (AccountEntry.kt).
-                ServerUserId = a.ServerUserId ?? client.Account?.Id,
-                NeedsSignIn = false,
-            });
-        }
-    }
+    /// <summary>Saves the login and the profile of the moment for the open account, with the proof of the profile's PIN.</summary>
+    public static void Persist() => AppSession.Persist(ProfileName, ProfileAvatar);
 
     /// <summary>The open account's profile count as last read, for Change Account and Settings › Accounts offline.</summary>
     public static void RecordProfileCount(SiloClient client, int count)
     {
-        lock (StateGate)
+        try
         {
-            if (!ReferenceEquals(Client, client) || AppSettings.Servers.ActiveAccount is not { } account
-                || account.Id != _clientAccountId || account.ProfileCount == count) return;
-            try
-            {
-                AppSettings.Servers.UpdateActiveAccount(a => a with { ProfileCount = count });
-            }
-            catch (Exception ex)
-            {
-                // A cached count is cosmetic; a failed write must not fail the picker or the menu.
-                Log.Info($"Profile count save failed type={ex.GetType().Name}");
-            }
+            client.RecordProfileCount(count);
+        }
+        catch (Exception ex)
+        {
+            // A cached count is cosmetic; a failed write must not fail the picker or the menu.
+            Log.Info($"Profile count save failed type={ex.GetType().Name}");
         }
     }
 
@@ -337,7 +206,7 @@ internal static class Session
     {
         ForgetProfileSwitchReturn();
         var client = Client!;
-        var id = choose ? null : ProfileChoice.AutomaticId(AppSettings.ProfileId, AppSettings.OpenProfileAutomatically);
+        var id = choose ? null : ProfileChoice.AutomaticId(AppSettings.ProfileId, StoredSettings.OpensLastProfile);
         if (id is null)
         {
             client.UseProfile(null);
@@ -455,22 +324,9 @@ internal static class Session
     /// TvAppNavigation.kt: a rejected refresh on any route keeps the server, never a dead Back entry. Expiry is not a
     /// sign-out (AccountEntry.kt needsSignIn): the account stays saved and asks to sign in again.
     /// </summary>
-    private static void Expire()
+    private static void ShowExpired(Frame frame)
     {
-        if (_routingExpiry || Client is not { } client || _rootFrame is not { } frame)
-        {
-            return;
-        }
-
-        _routingExpiry = true;
         ForgetProfileSwitchReturn();
-        if (AppSettings.Servers.ActiveAccount is { } account && account.Id == _clientAccountId)
-        {
-            AppSettings.Servers.MarkNeedsSignIn(account.Id);
-            // The server refused these credentials; keep the account, not its dead tokens.
-            AppSettings.ForgetTokens(account);
-        }
-        client.ForgetSession();
         ProfileName = null;
         ProfileAvatar = null;
         // TvAppNavigation.kt sessionExpired: Login on the same server with the explanatory notice.
@@ -480,45 +336,16 @@ internal static class Session
     /// <summary>Sign Out of the open account (TvSignOutDialog.kt): its server stays unless removed with it.</summary>
     public static async Task SignOutAsync(bool removeServer = false)
     {
-        SiloClient? client;
-        lock (StateGate)
-        {
-            var entry = AppSettings.Servers.Active;
-            var account = AppSettings.Servers.ActiveAccount;
-            // TvServerResolver.kt: durable removal first. Failure leaves the old session usable.
-            IReadOnlyList<SavedAccount> removed = account is not null ? AppSettings.Servers.RemoveAccount(account.Id, removeServer)
-                : removeServer && entry is not null ? AppSettings.Servers.Remove(entry.Id) : [];
-            Reachability?.Dispose();
-            Reachability = null;
-            ForgetProfileSwitchReturn();
-            client = Client;
-            Client = null; // A late refresh must not write a signed-out session back to the vault.
-            _clientAccountId = null;
-            foreach (var gone in removed) AppSettings.ForgetTokens(gone);
-            ProfileName = null;
-            ProfileAvatar = null;
-            Log.Info($"Sign out committed removeServer={removeServer} accounts={removed.Count}");
-        }
-        if (client is not null)
-        {
-            try
-            {
-                await client.SignOutAsync();
-            }
-            finally
-            {
-                client.Dispose();
-            }
-        }
+        // What can't be saved throws, and leaves the old session usable.
+        var left = AppSession.SignOut(removeServer);
+        var client = LetGo();
+        Log.Info($"Sign out committed removeServer={removeServer} accounts={left.Accounts}");
+        if (client is not null) await EndClientAsync(client);
     }
 
     private static void ClearProfile()
     {
-        if (Client is not null && AppSettings.Servers.ActiveAccount is { } account && account.Id == _clientAccountId)
-            AppSettings.SaveProfileToken(account, null);
-        AppSettings.ProfileId = null;
-        AppSettings.ProfileName = null;
-        AppSettings.ProfileAvatar = null;
+        AppSession.ClearProfile();
         ProfileName = null;
         ProfileAvatar = null;
     }

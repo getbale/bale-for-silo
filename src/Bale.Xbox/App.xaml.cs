@@ -111,7 +111,6 @@ public sealed partial class App : Application
         if (Window.Current.Content is not Frame frame)
         {
             Artwork.TrimInBackground();
-            FilmNetwork.Start();
             if (DeviceIdentity.IsXbox)
             {
                 // Draw edge to edge so artwork reaches the TV's edges; pages keep text inside the safe area themselves.

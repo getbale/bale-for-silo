@@ -71,6 +71,19 @@ public class DebugPlaytestScriptTests
     }
 
     [Fact]
+    public async Task StorageTakesNoArguments()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        var result = await RunAsync(["storage"]);
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("/storage\n", result.Arguments);
+        Assert.DoesNotContain("POST", result.Arguments);
+        var refused = await RunAsync(["storage", "all"]);
+        Assert.Equal(2, refused.ExitCode);
+        Assert.Empty(refused.Arguments);
+    }
+
+    [Fact]
     public async Task InvalidGpuTimingModesNeverInvokeCurl()
     {
         if (!OperatingSystem.IsLinux()) return;

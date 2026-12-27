@@ -75,7 +75,7 @@ public sealed class ProfilePagesWiringTests
     {
         var forget = Method(Read("RustAppPage.Profiles.cs"), "private static void ForgetDeletedProfile(");
         InOrder(forget, "if (entry.Client.ProfileId == id)", "entry.Client.UseProfile(null);", "Session.ProfileName = null;",
-            "if (AppSettings.ProfileId == id)", "AppSettings.ProfileId = null;", "Session.Persist();");
+            "AppSession.ForgetProfile(id);", "Session.Persist();");
     }
 
     [Fact]
@@ -89,15 +89,15 @@ public sealed class ProfilePagesWiringTests
         InOrder(Method(pad, "private void OnPinPreviewKeyDown("), "args.Key == VirtualKey.Back", "DeleteDigit();");
     }
 
-    /// <summary>What Rust knows of the profiles, and who manages them, is one account's.</summary>
+    /// <summary>
+    /// What Rust knows of the profiles, and who manages them, is one account's. Rust forgets it with the login
+    /// (native/bale-core/src/sign_in/tests), and the app when it closes the client.
+    /// </summary>
     [Fact]
-    public void AnotherAccountOrNoneForgetsTheHousehold()
+    public void AClosedClientForgetsTheHousehold()
     {
         var client = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "SiloClient.cs.txt"));
-        foreach (var signature in new[] { "public void RestoreSession(", "public void SignIn(", "public void ForgetSession()" })
-            InOrder(Method(client, signature), "Interlocked.Increment(ref _accountGeneration);", "_native.ForgetHousehold();");
         InOrder(Method(client, "public void Dispose()"), "_native.ForgetHousehold();", "_native.Dispose();");
-        Assert.Equal(3, client.Split("Interlocked.Increment(ref _accountGeneration);").Length - 1);
     }
 
     /// <summary>Its digits are for the page alone.</summary>

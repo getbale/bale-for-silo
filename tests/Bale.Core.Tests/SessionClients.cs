@@ -42,7 +42,7 @@ internal sealed class SessionClient : ISessionClient
 
     public SessionClient(Uri server, ClientIdentity identity, TimeProvider time, Func<Task>? navigate = null)
     {
-        _client = new(server, identity, time: time, onSessionExpired: _ => navigate?.Invoke() ?? Task.CompletedTask);
+        _client = new SiloClient(server, identity, onSessionExpired: _ => navigate?.Invoke() ?? Task.CompletedTask).At(time.GetUtcNow());
         _client.TokensRefreshed += (_, _) => _events.Enqueue("refreshed");
         _client.SessionExpired += (_, _) => _events.Enqueue("expired");
     }

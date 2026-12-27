@@ -1,9 +1,8 @@
 //! C ABI of the Silo API calls that run in Rust (api.rs): C# opens a session per server, starts a call by name with its
-//! arguments and the login's headers, is told once when it is done, and reads the JSON result.
+//! arguments, is told once when it is done, and reads the JSON result. The session has the login (abi_api/login.rs).
 
 use std::ffi::c_void;
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use serde::{Deserialize, Serialize};
@@ -12,64 +11,28 @@ use serde_json::Value;
 use crate::abi::bytes;
 use crate::account_calls;
 use crate::api::{Api, ApiError, Refusal, Stop};
+pub use crate::api_session::ApiSession;
+use crate::api_session::Login;
 use crate::artwork_settings;
 use crate::calendar_calls;
 use crate::catalog::Page;
 use crate::catalog::title::Title;
 use crate::grid_calls::{self, GridAnswer};
 use crate::landing_calls::{self, LandingAnswer};
-use crate::login_source::LoginSource;
 use crate::playback_calls::{connection, markers, session as playback};
 use crate::player_session::error::SessionError;
 use crate::rating_sources;
 use crate::request_calls;
 use crate::server_probe;
-use crate::session_memory::Memory;
 use crate::settings_calls;
+use crate::sign_in::{ActingAs, Asking, Headers, MayRefuseLogin, NoLogin, Renewal, Unanswered};
 use crate::title_calls::{self, Write};
 use crate::viewer_settings::{ChangeArguments, ReadArguments};
 
 mod household;
+mod login;
 mod settings;
 mod titles;
-
-/// One server, and what calls to it remember for each other. The login is not part of it: every call that C# starts brings
-/// its own, and a Rust page's asks for it (login_source.rs).
-pub struct ApiSession {
-    pub(crate) server: String,
-    pub(crate) login: Mutex<Option<LoginSource>>,
-    /// Its calls need no login ([`Self::of_nobody`]).
-    pub(crate) is_of_nobody: bool,
-    /// Tells sessions apart as long as the program runs.
-    id: u64,
-    pub memory: Memory,
-}
-
-impl ApiSession {
-    /// `server`: its address without a slash at its end.
-    pub fn new(server: String) -> Self {
-        static OPENED: AtomicU64 = AtomicU64::new(1);
-        Self {
-            server,
-            login: Mutex::default(),
-            is_of_nobody: false,
-            id: OPENED.fetch_add(1, Ordering::Relaxed),
-            memory: Memory::default(),
-        }
-    }
-
-    /// For a page before anyone is signed in. It has no server and no headers either: such a page's calls bring their own.
-    pub fn of_nobody() -> Self {
-        Self {
-            is_of_nobody: true,
-            ..Self::new(String::new())
-        }
-    }
-
-    pub fn id(&self) -> u64 {
-        self.id
-    }
-}
 
 pub struct ApiCall {
     stop: Stop,
@@ -86,9 +49,11 @@ struct CallResult {
 #[derive(Deserialize)]
 struct Start {
     call: String,
-    /// None: the call asks for the login itself (abi_api/titles.rs).
     #[serde(default)]
-    headers: Option<Vec<(String, String)>>,
+    acting: ActingAs,
+    /// A refused login is the answer: nobody but whoever asked may send the request again.
+    #[serde(default)]
+    sent_once: bool,
     #[serde(default)]
     arguments: Value,
 }
@@ -121,6 +86,39 @@ pub(crate) enum Failed {
         message: &'static str,
     },
     Position,
+    /// The server ended the session, and the sign-in page is open.
+    LoginEnded,
+    /// The server refused to renew the login: what the call asks for was not refused.
+    NotRenewed(Refusal),
+}
+
+impl MayRefuseLogin for Failed {
+    fn is_login_rejected(&self) -> bool {
+        matches!(self, Failed::Refused(refusal) if refusal.login_rejected)
+    }
+}
+
+impl From<NoLogin> for Failed {
+    fn from(why: NoLogin) -> Self {
+        match why {
+            NoLogin::Stopped | NoLogin::OtherViewer => Failed::Stopped,
+            NoLogin::Over => Failed::LoginEnded,
+            NoLogin::Empty => Failed::Impossible {
+                message: "The server returned an empty refresh response.",
+            },
+            NoLogin::Failed(ApiError::Refused(refusal)) => Failed::NotRenewed(refusal),
+            NoLogin::Failed(error) => error.into(),
+        }
+    }
+}
+
+impl<E: Into<Failed>> From<Unanswered<E>> for Failed {
+    fn from(why: Unanswered<E>) -> Self {
+        match why {
+            Unanswered::NoLogin(why) => why.into(),
+            Unanswered::Failed(error) => error.into(),
+        }
+    }
 }
 
 impl From<ApiError> for Failed {
@@ -162,14 +160,35 @@ fn run(
     stop: &Stop,
     write: Option<&Write>,
 ) -> Result<Answer, Failed> {
-    let Some(headers) = &start.headers else {
-        return titles::run(session, start, stop, write);
+    if let Some(answer) = titles::run(session, start, stop, write) {
+        return answer;
+    }
+    let sign_in = match &session.login {
+        Login::SignedIn(sign_in) => sign_in,
+        Login::Nobody => return ask_server(session, start, session.api(&Headers::new(), stop)),
+        Login::Device(headers) => return ask_server(session, start, session.api(headers, stop)),
     };
-    let api = Api {
+    if let Some(answer) = login::run(session, sign_in, start, stop) {
+        return answer;
+    }
+    let ask = |api: Api| ask_server(session, start, api);
+    Ok(sign_in.ask(asking(session, start, stop), ask)?)
+}
+
+/// As whom a call is sent, and how often.
+fn asking<'a>(session: &'a ApiSession, start: &'a Start, stop: &'a Stop) -> Asking<'a> {
+    Asking {
         server: &session.server,
-        headers,
+        acting: &start.acting,
         stop,
-    };
+        renewal: match start.sent_once {
+            true => Renewal::Never,
+            false => Renewal::Once,
+        },
+    }
+}
+
+fn ask_server(session: &ApiSession, start: &Start, api: Api) -> Result<Answer, Failed> {
     let memory = &session.memory;
     match start.call.as_str() {
         "settings.artwork" => {
@@ -222,7 +241,6 @@ fn run(
             &arguments(start)?,
         )?),
         "ratings.sources" => plain(&rating_sources::shown(api)?),
-        "session.refresh" => plain(&account_calls::session::refresh(api, &arguments(start)?)?),
         "device.capability" => plain(&account_calls::device::capability(api)?),
         "device.start" => plain(&account_calls::device::start(api, &arguments(start)?)?),
         "device.poll" => plain(&account_calls::device::poll(api, &arguments(start)?)?),
@@ -240,10 +258,6 @@ fn run(
         "playback.speed_test" => plain(&connection::speed_test(api, &arguments(start)?)?),
         "playback.speed_report" => plain(&connection::report_speed(api, &arguments(start)?)?),
         "playback.reset_limit" => plain(&connection::reset_limit(api)?),
-        "server.info" => plain(&server_probe::info(api)?),
-        "server.version" => plain(&server_probe::version(api)?),
-        "server.identity" => plain(&server_probe::identity(api)?),
-        "server.name" => plain(&server_probe::name(api)?),
         "server.branding" => plain(&server_probe::branding(api)?),
         "requests.status" => plain(&request_calls::status(
             api,
@@ -287,22 +301,34 @@ fn broken(message: String) -> Failed {
 
 type Done = extern "C" fn(*mut c_void);
 
-/// Opens a session for the server at this address (without a slash at its end). Null when it isn't UTF-8.
+/// What a session is opened with.
+#[derive(Deserialize)]
+struct Open {
+    /// The server's address without a slash at its end.
+    server: String,
+    /// What every request says of the app and the device.
+    device: Headers,
+    /// Somebody signs in with it. Without one it stays a session of the device.
+    has_viewer: bool,
+}
+
+/// Opens a session for a server. `json` is an [`Open`]. Null when it can't be read.
 ///
 /// # Safety
 ///
-/// `server` must point to `server_len` readable bytes.
+/// `json` must point to `json_len` readable bytes.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_core_api_open(
-    server: *const u8,
-    server_len: usize,
-) -> *const ApiSession {
+pub unsafe extern "C" fn bale_core_api_open(json: *const u8, json_len: usize) -> *const ApiSession {
     // SAFETY: the caller guarantees the range is readable.
-    let server = unsafe { bytes(server, server_len) };
-    let Some(Ok(server)) = server.map(std::str::from_utf8) else {
+    let json = unsafe { bytes(json, json_len) }.unwrap_or_default();
+    let Ok(open) = serde_json::from_slice::<Open>(json) else {
         return std::ptr::null();
     };
-    Arc::into_raw(Arc::new(ApiSession::new(server.to_owned())))
+    let session = match open.has_viewer {
+        true => ApiSession::of_viewer(open.server, open.device),
+        false => ApiSession::of_device(open.server, open.device),
+    };
+    Arc::into_raw(Arc::new(session))
 }
 
 /// Releases the caller's session. Calls under way keep it until they end.
@@ -318,8 +344,8 @@ pub unsafe extern "C" fn bale_core_api_close(session: *const ApiSession) {
     }
 }
 
-/// Starts the call that `json` (`{"call", "headers", "arguments"}`, without headers for one of abi_api/titles.rs) names, on a thread of its own. `done` is called once
-/// from there when the result is ready, also after a stop and after the caller freed the call. 0 on success; then `out`
+/// Starts the call that `json` (`{"call", "acting", "arguments"}`) names, on a thread of its own. `done` is called once from
+/// there when the result is ready, also after a stop and after the caller freed the call. 0 on success; then `out`
 /// holds the call, to be released with [`bale_core_api_free`].
 ///
 /// # Safety
@@ -341,7 +367,7 @@ pub unsafe extern "C" fn bale_core_api_start(
     else {
         return -1;
     };
-    // The headers hold the login, so nothing of what is wrong with the JSON is reported.
+    // The arguments can hold a code or a token, so nothing of what is wrong with the JSON is reported.
     let Ok(start) = serde_json::from_slice::<Start>(json) else {
         return -1;
     };
@@ -469,14 +495,22 @@ mod tests {
         let _ = sender.send(());
     }
 
+    fn opened_for(server: &str, has_viewer: bool) -> String {
+        json!({ "server": server, "device": [], "has_viewer": has_viewer }).to_string()
+    }
+
     /// Starts a call, waits for it (after a stop when asked to) and reads its result.
     fn call(server: &str, start: Value, stop: bool) -> (i32, Value) {
+        let is_about_login = start["call"]
+            .as_str()
+            .is_some_and(|it| it.starts_with("login."));
         let start = start.to_string();
         let (sender, done) = mpsc::channel::<()>();
         let context = Box::into_raw(Box::new(sender)).cast();
         // SAFETY: every pointer is live for its call, and what was opened or started is released once below.
         unsafe {
-            let session = bale_core_api_open(server.as_ptr(), server.len());
+            let open = opened_for(server, is_about_login);
+            let session = bale_core_api_open(open.as_ptr(), open.len());
             let mut call = std::ptr::null();
             let started = bale_core_api_start(
                 session,
@@ -506,13 +540,14 @@ mod tests {
             Reply::ok(br#"{"items": [{"key": "k", "items": [{"title": "T"}]}]}"#.to_vec())
         });
         let widths = json!({ "poster": 1, "backdrop": 2, "logo": 3, "still": 4 });
-        let start = json!({ "call": "landing.for_you", "headers": [],
+        let start = json!({ "call": "landing.for_you",
             "arguments": { "widths": widths, "shown": null } });
         let start = start.to_string();
         let (sender, done) = mpsc::channel::<()>();
         // SAFETY: as in `call`; the page is asked once and freed once.
         unsafe {
-            let session = bale_core_api_open(server.base.as_ptr(), server.base.len());
+            let open = opened_for(&server.base, false);
+            let session = bale_core_api_open(open.as_ptr(), open.len());
             let mut call = std::ptr::null();
             let context = Box::into_raw(Box::new(sender)).cast();
             let (json, len) = (start.as_ptr(), start.len());
@@ -538,11 +573,15 @@ mod tests {
             ("landing.home", json!({ "widths": "secret" })),
             ("device.start", json!({ "name": ["secret"] })),
             ("device.poll", json!({ "code": { "secret": 1 } })),
-            ("session.refresh", json!({ "refresh_token": ["secret"] })),
+            ("login.resume", json!({ "refresh_token": ["secret"] })),
+            (
+                "login.headers",
+                json!({ "path": "/", "rejected": ["secret"] }),
+            ),
             ("playback.speed_report", json!({ "body": ["secret"] })),
             ("playback.speed_test", json!({ "address": "secret" })),
         ] {
-            let start = json!({ "call": name, "headers": [], "arguments": arguments });
+            let start = json!({ "call": name, "arguments": arguments });
             let message = format!("{name}: the arguments don't fit this call");
             assert_eq!(
                 call(&server.base, start, false),
@@ -550,6 +589,33 @@ mod tests {
             );
         }
         assert!(server.requests().is_empty());
+    }
+
+    /// C# takes some refusals of a call for an answer. That the login is over is none of them.
+    #[test]
+    fn a_refused_renewal_is_no_refusal_of_the_call() {
+        let server = TestServer::start(|_| Reply::status(401));
+        let session = ApiSession::of_viewer(server.base.clone(), Vec::new());
+        let start = || Start {
+            call: "account.libraries".into(),
+            acting: ActingAs::Current,
+            sent_once: false,
+            arguments: Value::Null,
+        };
+        let result = || run(&session, &start(), &Stop::default(), None).err();
+        session.sign_in().unwrap().restore(crate::sign_in::Saved {
+            refresh_token: "refresh".into(),
+            access_token: Some("access".into()),
+            expires_at: Some(i64::MAX),
+            ..Default::default()
+        });
+        assert!(matches!(result(), Some(Failed::NotRenewed(why)) if why.status == 401));
+        // Now nobody is signed in, and the server refuses the call itself.
+        session.sign_in().unwrap().forget();
+        assert!(matches!(
+            result(),
+            Some(Failed::LoginEnded | Failed::Refused(_))
+        ));
     }
 
     #[test]
@@ -563,8 +629,7 @@ mod tests {
                 body: Vec::new(),
             },
         });
-        let start =
-            json!({ "call": "settings.artwork", "headers": [["Authorization", "Bearer a"]] });
+        let start = json!({ "call": "settings.artwork" });
         assert_eq!(
             call(&format!("{}/new", server.base), start.clone(), false),
             (
@@ -585,11 +650,7 @@ mod tests {
             (1, json!({ "error": "stopped" }))
         );
         assert_eq!(
-            call(
-                &server.base,
-                json!({ "call": "nope", "headers": [] }),
-                false
-            ),
+            call(&server.base, json!({ "call": "nope" }), false),
             (
                 1,
                 json!({ "error": "broken", "message": "unknown call nope" })

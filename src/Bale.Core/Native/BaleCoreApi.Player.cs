@@ -1,8 +1,6 @@
-using System.Buffers;
 using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
-using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using Bale.Core.Connection;
@@ -21,7 +19,6 @@ internal sealed partial class BaleCoreApi
         private static readonly ConcurrentDictionary<nint, Player> Players = new();
         private static long _players;
 
-        private readonly BaleCoreApi _api;
         private readonly ProfileRequestOption _viewer;
         private readonly nint _number = (nint)Interlocked.Increment(ref _players);
         private readonly PlayerHandle _handle;
@@ -29,16 +26,19 @@ internal sealed partial class BaleCoreApi
         private readonly ConcurrentDictionary<ulong, TaskCompletionSource<(bool Failed, byte[] Json)>> _asked = new();
         private ulong _questions;
 
-        /// <param name="arguments">Writes the members of viewer.rs's <c>ViewerArguments</c>.</param>
+        /// <param name="arguments">Writes the members of viewer.rs's <c>ViewerArguments</c>, all but the viewer's own.</param>
         public unsafe Player(BaleCoreApi api, ProfileRequestOption viewer, Action<Utf8JsonWriter> arguments)
         {
             ObjectDisposedException.ThrowIf(api._lifetime.IsCancellationRequested, api);
-            _api = api;
             _viewer = viewer;
             Players[_number] = this;
-            var json = Json(arguments);
+            var json = Json(members =>
+            {
+                viewer.Viewer.Write(members, "viewer");
+                arguments(members);
+            });
             fixed (byte* data = json)
-                _handle = new PlayerHandle(bale_core_player_open(api._session, data, (nuint)json.Length, &OnLoginAsked, &IsViewerCurrent, &OnAnswer, _number));
+                _handle = new PlayerHandle(bale_core_player_open(api._session, data, (nuint)json.Length, &OnAnswer, _number));
             if (_handle.IsInvalid)
             {
                 Players.TryRemove(_number, out _);
@@ -145,37 +145,12 @@ internal sealed partial class BaleCoreApi
             catch (ObjectDisposedException) { /* Closing calls everything off. */ }
         }
 
-        internal static byte[] Json(Action<Utf8JsonWriter> members)
-        {
-            var buffer = new ArrayBufferWriter<byte>();
-            using (var json = new Utf8JsonWriter(buffer))
-            {
-                json.WriteStartObject();
-                members(json);
-                json.WriteEndObject();
-            }
-            return buffer.WrittenSpan.ToArray();
-        }
-
-        [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
-        private static byte IsViewerCurrent(nint number) => Convert.ToByte(Players.TryGetValue(number, out var player) && player._viewer.IsCurrent);
-
         [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
         private static unsafe void OnAnswer(nint number, ulong question, int failed, byte* json, nuint length)
         {
             if (Players.TryGetValue(number, out var player) && player._asked.TryRemove(question, out var asked))
                 asked.TrySetResult((failed != 0, new ReadOnlySpan<byte>(json, checked((int)length)).ToArray()));
         }
-
-        [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
-        private static unsafe void OnLoginAsked(nint number, nint question, byte* rejected, nuint length)
-        {
-            var token = rejected is null ? null : Encoding.UTF8.GetString(rejected, checked((int)length));
-            _ = AnswerLoginAsync(Players.GetValueOrDefault(number), question, token);
-        }
-
-        private static async Task AnswerLoginAsync(Player? player, nint question, string? rejected) =>
-            Answer(question, player is null ? NoLogin("stopped") : await player._api.LoginAsync(rejected, player._viewer).ConfigureAwait(false));
     }
 
     private sealed class PlayerHandle : SafeHandle
@@ -191,7 +166,6 @@ internal sealed partial class BaleCoreApi
 
     [DllImport(Library, ExactSpelling = true, CallingConvention = CallingConvention.Cdecl)]
     private static extern unsafe nint bale_core_player_open(SessionHandle session, byte* json, nuint length,
-        delegate* unmanaged[Cdecl]<nint, nint, byte*, nuint, void> askLogin, delegate* unmanaged[Cdecl]<nint, byte> isCurrent,
         delegate* unmanaged[Cdecl]<nint, ulong, int, byte*, nuint, void> hear, nint context);
 
     [DllImport(Library, ExactSpelling = true, CallingConvention = CallingConvention.Cdecl)]

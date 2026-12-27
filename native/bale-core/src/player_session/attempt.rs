@@ -15,10 +15,10 @@ use super::replan_body::{self, InvalidReplan, Playing, QualityStep};
 use super::withdraw::FailedRoute;
 use crate::api::{ApiError, Stop};
 use crate::home_layout::new_id;
-use crate::login_source::Renewal;
 use crate::playback_calls::session::{self, SessionArguments};
 use crate::playback_plan::{PlaybackDecision, PlaybackPlan};
 use crate::reanchor;
+use crate::sign_in::Renewal;
 use crate::tone_map;
 
 pub struct Attempt {

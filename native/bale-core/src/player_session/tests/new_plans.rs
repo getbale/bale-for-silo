@@ -185,7 +185,7 @@ fn a_refused_login_does_not_send_a_new_plan_again() {
         Err(SessionError::Api(ApiError::Refused(_)))
     ));
     assert_eq!(sent(&server).len(), 1);
-    assert!(player.refused.lock().unwrap().is_empty());
+    assert!(player.renewed.lock().unwrap().is_empty());
 }
 
 /// Its play is over, and nothing is known of it anymore.

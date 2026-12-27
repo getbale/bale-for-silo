@@ -55,6 +55,18 @@ pub struct SavedAccount {
     pub adopts_legacy_data: bool,
 }
 
+impl SavedAccount {
+    /// Whose the settings of this account on its server are, in their stored names. The account that was there before there
+    /// were accounts keeps the names of that time.
+    pub fn server_scope(&self) -> String {
+        if self.adopts_legacy_data {
+            self.server_id.clone()
+        } else {
+            format!("{}.{}", self.server_id, self.id)
+        }
+    }
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SavedServerState {
     pub entries: Vec<SavedServer>,
@@ -73,7 +85,7 @@ pub struct RawSavedServerState {
     pub approved_http_origins: Option<Vec<String>>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct V1Server {
     pub id: String,
     pub url: String,
@@ -96,7 +108,7 @@ pub struct V1Server {
     pub verified_server_id: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct V1State {
     pub entries: Vec<V1Server>,
     pub active_server_id: Option<String>,
@@ -139,8 +151,7 @@ pub struct LegacyServerSession {
     pub access_token_expires_at: Option<String>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AccountRoute {
     ServerEntry,
     Restore,
@@ -148,25 +159,25 @@ pub enum AccountRoute {
     ChangeAccount,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AccountServerGroup {
     pub server: SavedServer,
     pub accounts: Vec<SavedAccount>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AdoptSignInResult {
     pub state: SavedServerState,
     pub account: SavedAccount,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RemoveResult {
     pub state: SavedServerState,
     pub removed: Vec<SavedAccount>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RemoveAccountlessResult {
     pub state: SavedServerState,
     pub removed_count: i32,
@@ -689,18 +700,6 @@ fn activate_locked(
     state.active_server_id = Some(server_id.to_owned());
     state.active_account_id = account_id;
     state
-}
-
-pub fn activate(
-    state: SavedServerState,
-    id: &str,
-    now_ms: i64,
-) -> Result<SavedServerState, &'static str> {
-    if !state.entries.iter().any(|s| s.id == id) {
-        return Err("Saved server was not found.");
-    }
-    let account_id = current_account_id(&state, id);
-    Ok(activate_locked(state, id, account_id, now_ms))
 }
 
 pub fn activate_account(

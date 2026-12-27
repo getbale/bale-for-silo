@@ -1,5 +1,7 @@
 using System.Text.Json;
+using Bale.Core.Settings;
 using Bale.Core;
+using Bale.Core.Connection;
 using Bale.Core.Native;
 using Bale.Core.Profiles;
 using Bale.Xbox.Controls;
@@ -32,7 +34,7 @@ public sealed partial class RustAppPage
     /// <summary>Who used Bale last, for Who's watching: a switch of the profile has already closed the one that was open.</summary>
     private static LastViewer? LastViewerOf(RustAppEntry entry) => entry is not { Kind: RustAppEntry.ProfilesKind, IsPreview: false } ? null
         : new(entry.Client.ProfileId ?? AppSettings.ProfileId ?? entry.Opened, entry.Client.Account?.Username ?? AppSettings.AccountName,
-            ReadsAccount: entry.Client.Account is null, IsOfferOpen: !AppSettings.ProfileRememberOfferAnswered);
+            ReadsAccount: entry.Client.Account is null, IsOfferOpen: !StoredSettings.RememberOfferAnswered);
 
     private void OnProfileRequest(RustAppEntry entry, JsonElement request)
     {
@@ -76,8 +78,8 @@ public sealed partial class RustAppPage
                 _ = ReadAccountAsync(entry);
                 break;
             case "save_setting" when Text(request, "setting") == "opens_last_profile":
-                AppSettings.OpenProfileAutomatically = Text(request, "value") == "true";
-                AppSettings.ProfileRememberOfferAnswered = true;
+                StoredSettings.OpensLastProfile = Text(request, "value") == "true";
+                StoredSettings.RememberOfferAnswered = true;
                 break;
             case "open_profile":
                 OpenProfile(entry, request);
@@ -210,12 +212,7 @@ public sealed partial class RustAppPage
             Session.ProfileName = null;
             Session.ProfileAvatar = null;
         }
-        if (AppSettings.ProfileId == id)
-        {
-            AppSettings.ProfileId = null;
-            AppSettings.ProfileName = null;
-            AppSettings.ProfileAvatar = null;
-        }
+        AppSession.ForgetProfile(id);
         Session.Persist();
     }
 }

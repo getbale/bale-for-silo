@@ -79,7 +79,7 @@ switch (command)
             }
 
             client.SignIn(result.Tokens!, result.ProfileId, result.ProfileToken);
-            CliSession.Save(new CliSession(ServerAddress.ToBaseUrl(server), client.RefreshToken!, client.ProfileId));
+            client.KeepInFile(CliSession.Path);
             Console.WriteLine($"Signed in as {client.Account?.Username}, profile {client.ProfileId ?? "(server default)"}. Session saved to {CliSession.Path}.");
             return 0;
         }
@@ -436,46 +436,21 @@ static int Usage()
 
 internal sealed record CliInstallation(string InstallationId) : Bale.Core.Playback.IPlaybackInstallationId;
 
-/// <summary>The CLI's saved session. Only for development: the refresh token sits in a 0600 file.</summary>
-internal sealed record CliSession(string Server, string RefreshToken, string? ProfileId)
+/// <summary>The CLI's saved session. Only for development: the refresh token sits in a 0600 file, which Rust reads and writes.</summary>
+internal static class CliSession
 {
     public static string Path { get; } = System.IO.Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "bale-cli", "session.json");
-
-    public static void Save(CliSession session)
-    {
-        Directory.CreateDirectory(System.IO.Path.GetDirectoryName(Path)!);
-        File.WriteAllText(Path, JsonSerializer.Serialize(session));
-        if (!OperatingSystem.IsWindows())
-        {
-            File.SetUnixFileMode(Path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
-        }
-    }
 
     public static void Delete() => File.Delete(Path);
 
     public static async Task<SiloClient?> ResumeAsync(ClientIdentity identity, CancellationToken cancellationToken)
     {
-        if (!File.Exists(Path) || JsonSerializer.Deserialize<CliSession>(File.ReadAllText(Path)) is not { } saved
-            || !ServerAddress.TryParse(saved.Server, out var server))
-        {
-            return null;
-        }
-
+        if (SiloClient.ServerOfFile(Path) is not { } server) return null;
         var client = new SiloClient(server, identity);
-        if (!await client.ResumeAsync(saved.RefreshToken, cancellationToken))
-        {
-            client.Dispose();
-            Delete();
-            return null;
-        }
-
-        if (saved.ProfileId is not null)
-        {
-            client.UseProfile(saved.ProfileId);
-        }
-
-        Save(saved with { RefreshToken = client.RefreshToken! });
-        return client;
+        if (await client.ResumeFromFileAsync(Path, cancellationToken)) return client;
+        client.Dispose();
+        Delete();
+        return null;
     }
 }

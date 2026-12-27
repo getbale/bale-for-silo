@@ -4,7 +4,6 @@ mod on_this_xbox;
 
 use std::borrow::Cow;
 
-use bale_core::account_calls::session::Tokens;
 use bale_core::artwork_settings::ArtworkSettings;
 use bale_core::calendar_calls::Offsets;
 use bale_core::calendar_calls::clock::Region;
@@ -14,6 +13,7 @@ use bale_core::catalog::landing::Av1Title;
 use bale_core::catalog::wire::Date;
 use bale_core::formatting::DisplayMatch;
 use bale_core::grid_calls::Filter;
+use bale_core::lan_search::FoundServer;
 use bale_core::saved_servers::SavedServerState;
 use bale_core::server_probe::Branding;
 use bale_core::title_choice::{AudioCapabilities, Launch};
@@ -305,7 +305,8 @@ pub enum Told {
     AccountsChanged {
         is_done: bool,
     },
-    /// The servers on the network, as they are now ([`Request::FindServers`]).
+    /// The servers on the network, as they are now ([`Request::FindServers`]). Not from the host.
+    #[serde(skip)]
     ServersFound {
         servers: Vec<FoundServer>,
     },
@@ -322,14 +323,6 @@ pub enum Told {
     SignInKept {
         is_kept: bool,
     },
-}
-
-/// A server on the network. Its address is what it says of itself.
-#[derive(Clone, Debug, PartialEq, Deserialize)]
-pub struct FoundServer {
-    pub id: String,
-    pub name: String,
-    pub address: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -578,7 +571,8 @@ pub enum Request {
     TestSpeed,
     /// Make the server forget the speed it learned: [`Told::LearnedLimitReset`].
     ResetLearnedLimit,
-    /// Look for servers on the network from now on, or stop: [`Told::ServersFound`].
+    /// Look for servers on the network from now on, or stop: [`Told::ServersFound`]. It never reaches the host.
+    #[serde(skip)]
     FindServers { on: bool },
     /// Ask whether to go on, for something that `decline`, which has focus, is the safe answer to: [`Told::Confirmed`] or
     /// [`Told::Dismissed`]. `accept` comes before it.
@@ -609,8 +603,9 @@ pub enum Request {
     },
     /// Make a QR code of this text: [`Told::QrCode`]. Neither is for the log.
     QrCode { ticket: u64, text: Text },
-    /// Keep this login, and open Bale with it: [`Told::SignInKept`]. The page has it no more.
-    SignedIn(Login),
+    /// Somebody signed in. Keep the login that waits for whoever has this ticket (bale_core::app_session::handover), and open
+    /// Bale with it: [`Told::SignInKept`]. The page has it no more, and the host never sees it.
+    SignedIn { ticket: u64 },
 }
 
 /// A server that is to be saved.
@@ -620,24 +615,6 @@ pub struct NewServer {
     pub name: Option<String>,
     /// How it is recognised at another address.
     pub id: Option<String>,
-}
-
-/// What a sign-in came to.
-#[derive(PartialEq, Serialize)]
-pub struct Login {
-    pub address: String,
-    pub tokens: Tokens,
-    /// The profile of whoever approved the code.
-    pub profile_id: Option<String>,
-    /// That its PIN was given.
-    pub profile_proof: Option<Text>,
-}
-
-/// Nothing of it is for a log.
-impl std::fmt::Debug for Login {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("Login(…)")
-    }
 }
 
 /// A profile, as the host shows it and remembers it.
@@ -752,7 +729,6 @@ pub struct MenuRow {
 
 #[cfg(test)]
 mod tests {
-    use bale_core::account_calls::session::Account;
     use bale_core::artwork_settings::EpisodeImages;
     use bale_core::connection_settings::{
         ConnectionSpeedNoticeKind, ConnectionStateInput, LearnedLimitInput, PlaybackSampleInput,
@@ -885,23 +861,8 @@ mod tests {
         let header = ("X-Silo-Client".to_owned(), "Bale".to_owned());
         assert_eq!(device.headers[5], header);
 
-        let login = Request::SignedIn(Login {
-            address: "https://cinema.example".into(),
-            tokens: Tokens {
-                access_token: Some("access".into()),
-                refresh_token: Some("refresh".into()),
-                expires_in: Some(900),
-                user: Some(Account {
-                    id: Some("7".into()),
-                    username: Some("viewer".into()),
-                    role: Some("user"),
-                }),
-            },
-            profile_id: Some("9".into()),
-            profile_proof: Some(Text("proof".into())),
-        });
+        let login = Request::SignedIn { ticket: 7 };
         assert_eq!(serde_json::to_value(&login).unwrap(), signed_in);
-        assert_eq!(format!("{login:?}"), "SignedIn(Login(…))");
 
         let [
             Start::Grid(library),
@@ -1041,7 +1002,6 @@ mod tests {
             Ok(Told::Alternative),
             Ok(Told::Saved(changed)),
             Ok(Told::AccountsChanged { is_done: true }),
-            Ok(Told::ServersFound { servers }),
             Ok(Told::ServerReady(ready)),
             Ok(Told::ServerRefused),
             Ok(Told::QrCode {
@@ -1100,12 +1060,6 @@ mod tests {
         };
         assert_eq!(*notice, busy);
         assert_eq!(**changed, SavedServerState::default());
-        let nearby = FoundServer {
-            id: "first".into(),
-            name: "Cinema".into(),
-            address: "https://cinema.example".into(),
-        };
-        assert_eq!(*servers, [nearby]);
         let server = ReadyServer {
             address: "https://cinema.example".into(),
             name: None,

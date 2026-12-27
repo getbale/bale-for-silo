@@ -106,9 +106,9 @@ public sealed partial class PlayerPage : Page, IBackHandler
         public long TransportStallRemountAt { get; set; }
         public PlaybackVersionNotice VersionNotice { get; } = new();
         /// <summary>Keep the device's SDR Brightness (tone-map SDR white) through every open/remount of this attempt.</summary>
-        public int SdrWhiteNits { get; } = AppSettings.SdrWhiteNits;
+        public int SdrWhiteNits { get; } = StoredSettings.SdrWhiteNits;
         /// <summary>Keep the local decoder preference stable through replans, seeks and remounts.</summary>
-        public bool HardwareOnlyAbove1080p { get; } = AppSettings.HardwareDecodingMode == HardwareDecoding.Above1080p;
+        public bool HardwareOnlyAbove1080p { get; } = StoredSettings.HardwareDecodingMode == HardwareDecoding.Above1080p;
         /// <summary>The subtitle appearance read this attempt started with; a text subtitle load waits for it (bounded).</summary>
         public Task SubtitleAppearanceRead { get; set; } = Task.CompletedTask;
         /// <summary>In-band closed captions: whether a mount found them and whether the viewer picked CC (PlayerPage.Captions.cs).</summary>

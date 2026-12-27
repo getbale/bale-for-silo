@@ -1,10 +1,10 @@
 //! Sign-in with made-up servers, for the debug server: what is chosen changes only what is made up, and nothing is sent.
 
+use bale_core::lan_search::FoundServer;
 use serde::Deserialize;
 
 use super::SignInPage;
 use super::password::PasswordForm;
-use crate::host::FoundServer;
 
 pub(super) const SAMPLE_NAME: &str = "Example server";
 /// An address without encryption, from the range that is for examples.

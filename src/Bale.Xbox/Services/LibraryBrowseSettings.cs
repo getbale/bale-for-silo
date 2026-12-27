@@ -1,8 +1,5 @@
-using System.Security.Cryptography;
-using System.Text;
 using Bale.Core;
-using Windows.Foundation.Collections;
-using Windows.Storage;
+using Bale.Core.Settings;
 
 namespace Bale.Xbox.Services;
 
@@ -13,21 +10,19 @@ namespace Bale.Xbox.Services;
 /// </summary>
 internal sealed class LibraryBrowseSettings(SiloClient client, string libraryId, string? mediaType)
 {
-    private readonly string _key = "LibraryBrowse." + Convert.ToHexString(SHA256.HashData(
-        Encoding.UTF8.GetBytes($"{client.Server}\n{AppSettings.ProfileScope(client.ProfileId)}\n{libraryId}\n{mediaType}")));
+    private readonly StoredLibrary _library =
+        new(client.Server.ToString(), AppSettings.ProfileScope(client.ProfileId), libraryId, mediaType);
 
-    private static IPropertySet Values => ApplicationData.Current.LocalSettings.Values;
-
-    public bool Preserve => Values[_key + ".preserve"] is not false;
+    public bool Preserve => StoredSettings.IsLibraryFilterKept(_library);
 
     /// <summary>The kept choices; null when there are none.</summary>
-    public string? Filter => Preserve ? Values[_key] as string : null;
+    public string? Filter => StoredSettings.LibraryFilter(_library);
 
     public void Save(string filter)
     {
         try
         {
-            Values[_key] = filter;
+            StoredSettings.KeepLibraryFilter(_library, filter);
         }
         catch (Exception ex)
         {
@@ -38,8 +33,8 @@ internal sealed class LibraryBrowseSettings(SiloClient client, string libraryId,
 
     public void SetPreserve(bool preserve, string filter)
     {
-        Values[_key + ".preserve"] = preserve;
+        StoredSettings.SetLibraryFilterKept(_library, preserve);
         if (preserve) Save(filter);
-        else Values.Remove(_key);
+        else StoredSettings.KeepLibraryFilter(_library, null);
     }
 }

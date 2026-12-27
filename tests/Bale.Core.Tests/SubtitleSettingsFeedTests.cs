@@ -92,10 +92,7 @@ public sealed partial class SubtitleSettingsFeedTests
         Assert.False(feed.MatchDevice);
         Assert.True(feed.SetMatchDevice(true));
         Assert.True(feed.MatchDevice);
-        var key = Assert.Single(memory.Values.Keys);
-        // A hash: no address or profile id in clear.
-        Assert.StartsWith("subtitles_match_device.", key);
-        Assert.DoesNotContain("example", key);
+        Assert.Equal(("subtitles_match_device", "https://example.com/silo/\na"), Assert.Single(memory.Values.Keys));
         profile = "b";
         Assert.False(feed.MatchDevice);
         profile = "a";

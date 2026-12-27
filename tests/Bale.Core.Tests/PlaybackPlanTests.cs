@@ -130,7 +130,7 @@ public sealed class PlaybackPlanTests
         var answer = "";
         using var server = LoopbackApiServer.Of(_ => Task.FromResult<LoopbackApiAnswer?>(answer));
         using var before = new SiloClientReference(server.Uri, SessionComparison.Identity, time: SessionComparison.Time);
-        using var now = new SiloClient(server.Uri, SessionComparison.Identity, time: SessionComparison.Time);
+        using var now = new SiloClient(server.Uri, SessionComparison.Identity).At(SessionComparison.Now);
         before.RestoreSession("rt", "at", SessionComparison.Now.AddHours(1), "viewer", "proof");
         now.RestoreSession("rt", "at", SessionComparison.Now.AddHours(1), "viewer", "proof");
         for (var seed = 0; seed < count; seed++)

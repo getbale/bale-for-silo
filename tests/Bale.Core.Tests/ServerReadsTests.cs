@@ -6,16 +6,14 @@ using Bale.Core.Tests.Reference;
 namespace Bale.Core.Tests;
 
 /// <summary>
-/// What a server tells everyone, read by Rust and by the classes as they were (Reference/ServerSetupProbeReference.cs,
-/// ServerDiscoveryProbeReference.cs, ServerBrandingReference.cs), each from a server of its own that answers alike. What an
-/// address comes to that a viewer typed is Rust's alone (native/bale-app/src/sign_in_page/tests/recorded_servers.rs).
+/// How a server presents itself, read by Rust and by the class as it was (Reference/ServerBrandingReference.cs), each from a
+/// server of its own that answers alike. The rest of what a server tells everyone is Rust's alone
+/// (native/bale-core/src/server_probe/tests.rs).
 /// </summary>
 public class ServerReadsTests
 {
-    private const string Info = "/api/v2/system/info", Identity = "/api/v2/system/identity", Branding = "/api/v2/theme/branding";
     private const string JellyfinProblem = "https://siloserver.org/docs/api/v2/problems/jellyfin_compat_endpoint";
 
-    /// <summary>Fits every question.</summary>
     private const string Document = """
         {"api_major":2,"server_version":"1f11c118+dirty","contract_digest":"d","links":{"openapi":"/o","capabilities":"/c"},
         "server_id":"deployment","server_name":" Family Media ","mark_url":" /mark?v=1 ","accent_color":"#123","title":"T","detail":"Look again"}
@@ -23,36 +21,21 @@ public class ServerReadsTests
 
     private static readonly LoopbackApiAnswer Legacy = new(404, "404 page not found\n", "text/plain");
 
-    /// <summary>All reads of one server: their results, and what it was asked.</summary>
+    /// <summary>The result, and what the server was asked.</summary>
     private static async Task<(string Results, string Requests)> ReadAsync(bool today, Func<LoopbackApiRequest, LoopbackApiAnswer?> answer)
     {
         using var server = LoopbackApiServer.Of(request => Task.FromResult(answer(request)));
         var address = new Uri(server.Uri, "first/");
-        var results = new List<object?>();
-        if (today)
-        {
-            using var probe = new ServerSetupProbeReference();
-            using var discovery = new ServerDiscoveryProbeReference(address);
-            results.AddRange([await probe.VersionAsync(address), await probe.IdentityAsync(address), await probe.NameAsync(address)]);
-            results.AddRange([await discovery.ProbeAsync(CancellationToken.None), await ServerBrandingReference.FetchAsync(address)]);
-        }
-        else
-        {
-            using var probe = new ServerSetupProbe();
-            using var discovery = new ServerDiscoveryProbe(address);
-            results.AddRange([await probe.VersionAsync(address), await probe.IdentityAsync(address), await probe.NameAsync(address)]);
-            results.AddRange([await discovery.ProbeAsync(CancellationToken.None), await ServerBranding.FetchAsync(address)]);
-        }
-        return (string.Join('\n', results.Select(SessionComparison.Text)).Replace(server.Uri.Authority, "server"),
+        var result = today ? await ServerBrandingReference.FetchAsync(address) : await ServerBranding.FetchAsync(address);
+        return (SessionComparison.Text(result).Replace(server.Uri.Authority, "server"),
             string.Join("\n\n", server.Requests.Select(Describe)));
     }
 
     /// <summary>The request as it was sent. The branding used not to say that it wants JSON; Rust's requests always do.</summary>
     private static string Describe(LoopbackApiRequest request)
     {
-        var ignored = request.Headers.ContainsKey("Cache-Control") ? "host" : "host, accept";
         var headers = request.Headers.Select(header => (Name: header.Key.ToLowerInvariant(), header.Value))
-            .Where(header => !ignored.Split(", ").Contains(header.Name)).Select(header => $"{header.Name}: {header.Value}").Order(StringComparer.Ordinal);
+            .Where(header => header.Name is not ("host" or "accept")).Select(header => $"{header.Name}: {header.Value}").Order(StringComparer.Ordinal);
         return $"{request.Method} {request.Target}\n{string.Join('\n', headers)}\n{request.Body}";
     }
 
@@ -66,24 +49,17 @@ public class ServerReadsTests
         return (await rust).Results;
     }
 
-    private static string Question(LoopbackApiRequest request) => request.Path[(request.Path.IndexOf('/', 1))..];
-
     [Fact]
     public async Task AServersAnswersAreReadAsBefore()
     {
         var results = await SameAsync(_ => Document);
-        Assert.Contains("1f11c118", results);
-        Assert.Contains("deployment", results);
         Assert.Contains("Family Media", results);
         Assert.Contains("/first/mark?v=1", results);
     }
 
-    /// <summary>Every status with every kind of body, for one question after the other.</summary>
-    [Theory]
-    [InlineData(Info)]
-    [InlineData(Identity)]
-    [InlineData(Branding)]
-    public async Task EveryAnswerMeansWhatItMeant(string question)
+    /// <summary>Every status with every kind of body.</summary>
+    [Fact]
+    public async Task EveryAnswerMeansWhatItMeant()
     {
         LoopbackApiAnswer[] answers =
         [
@@ -93,7 +69,7 @@ public class ServerReadsTests
         ];
         foreach (var answer in answers)
         {
-            await SameAsync(request => Question(request) == question ? answer : Document);
+            await SameAsync(_ => answer);
         }
     }
 
@@ -103,12 +79,12 @@ public class ServerReadsTests
         var generator = new CatalogAnswerGenerator(new Random(20261223));
         for (var round = 0; round < 400; round++)
         {
-            var answers = new[] { Info, Identity, Branding }.ToDictionary(question => question, _ => generator.ServerAnswer());
-            await SameAsync(request => answers[Question(request)]);
+            var answer = generator.ServerAnswer();
+            await SameAsync(_ => answer);
         }
     }
 
-    /// <summary>Only an address that was already chosen may send a request on.</summary>
+    /// <summary>The server was already chosen, so it may send a request on.</summary>
     [Theory]
     [InlineData(301)]
     [InlineData(302)]
@@ -127,15 +103,14 @@ public class ServerReadsTests
                 var (results, requests) = await ReadAsync(today, request => request.Path == "/moved/here" ? Document
                     : new LoopbackApiAnswer(status, "") { Headers = [("Location", target)] });
                 var others = string.Join("\n\n", elsewhere.Requests.Select(Describe));
-                Assert.Equal(leaves ? 2 : 0, elsewhere.Requests.Length);
+                Assert.Equal(leaves ? 1 : 0, elsewhere.Requests.Length);
                 asked.Add($"{results}\n{requests}\n{others}".Replace(elsewhere.Uri.Authority, "elsewhere"));
             }
             Assert.Equal(asked[0], asked[1]);
-            Assert.Contains("true", asked[1]);
+            Assert.Contains("Family Media", asked[1]);
         }
     }
 
-    /// <summary>LanServerProbe: an address that may be anything can't keep Bale reading.</summary>
     [Theory]
     [InlineData(64 * 1024)]
     [InlineData(64 * 1024 + 1)]
@@ -147,7 +122,6 @@ public class ServerReadsTests
         foreach (var status in new[] { 200, 404, 502 })
         {
             await SameAsync(_ => new LoopbackApiAnswer(status, answer));
-            await SameAsync(request => Question(request) == Info ? Legacy : new LoopbackApiAnswer(status, answer));
         }
     }
 
@@ -155,20 +129,10 @@ public class ServerReadsTests
     public async Task ASilentServerIsGivenUpAsBefore()
     {
         using var silent = LoopbackApiServer.Of(_ => Task.FromResult<LoopbackApiAnswer?>(null));
-        using var reference = new ServerSetupProbeReference();
-        using var probe = new ServerSetupProbe();
-        using var discoveryReference = new ServerDiscoveryProbeReference(silent.Uri);
-        using var discovery = new ServerDiscoveryProbe(silent.Uri);
-        static async Task SameTextAsync<T>(Task<T> before, Task<T> after) =>
-            Assert.Equal(SessionComparison.Text(await before), SessionComparison.Text(await after));
-
         var clock = Stopwatch.StartNew();
-        await Task.WhenAll(
-            SameTextAsync(reference.VersionAsync(silent.Uri), probe.VersionAsync(silent.Uri)),
-            SameTextAsync(reference.NameAsync(silent.Uri), probe.NameAsync(silent.Uri)),
-            SameTextAsync(discoveryReference.ProbeAsync(CancellationToken.None), discovery.ProbeAsync(CancellationToken.None)),
-            SameTextAsync(ServerBrandingReference.FetchAsync(silent.Uri), ServerBranding.FetchAsync(silent.Uri)));
+        var results = await Task.WhenAll(ServerBrandingReference.FetchAsync(silent.Uri), ServerBranding.FetchAsync(silent.Uri));
 
+        Assert.Equal(new ServerBranding?[2], results);
         Assert.True(clock.Elapsed > TimeSpan.FromSeconds(5), $"{clock.Elapsed}");
     }
 
@@ -176,14 +140,8 @@ public class ServerReadsTests
     public async Task AnAddressWithoutAnyServerIsLeftAsBefore()
     {
         using var nobody = new LoopbackRefusingPort();
-        using var reference = new ServerSetupProbeReference();
-        using var probe = new ServerSetupProbe();
-        Assert.Null(await reference.VersionAsync(nobody.Uri));
-        Assert.Null(await probe.VersionAsync(nobody.Uri));
-        Assert.Null(await reference.IdentityAsync(nobody.Uri));
-        Assert.Null(await probe.IdentityAsync(nobody.Uri));
-        Assert.Null(await reference.NameAsync(nobody.Uri));
-        Assert.Null(await probe.NameAsync(nobody.Uri));
+        Assert.Null(await ServerBrandingReference.FetchAsync(nobody.Uri));
+        Assert.Null(await ServerBranding.FetchAsync(nobody.Uri));
     }
 
     /// <summary>

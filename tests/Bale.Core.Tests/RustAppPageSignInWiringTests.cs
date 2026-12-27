@@ -10,7 +10,6 @@ public class RustAppPageSignInWiringTests
     private static readonly string Start = Read("Services/StartPage.cs");
 
     [Theory]
-    [InlineData("find_servers")]
     [InlineData("consent")]
     [InlineData("use_server")]
     [InlineData("forget_server")]
@@ -21,13 +20,18 @@ public class RustAppPageSignInWiringTests
     [InlineData("leave_app")]
     public void EveryRequestIsAnswered(string request) => Assert.Contains($"case \"{request}\"", Page);
 
-    /// <summary>A saved login is not sent, and not even read, before the viewer agreed to a server without encryption.</summary>
+    /// <summary>
+    /// A saved login is not sent, and not even read, before the viewer agreed to a server without encryption: Rust doesn't open
+    /// such an account (native/bale-core/src/app_session/tests/start.rs).
+    /// </summary>
     [Fact]
     public void ASavedLoginWaitsForTheConsent()
     {
-        InOrder(Section(Start, "internal static bool TryRestore(", "private static void Show("), "RequiresHttpApproval(server) ||",
-            "ActiveAccount is not { NeedsSignIn: false } account", "LoadRefreshToken(account) is not { } refresh) return false;",
-            "Session.Restore(server, account, refresh);", "Session.ContinueToHome(frame, choose);", "return true;");
+        InOrder(Section(Start, "internal static bool TryRestore(", "private static void Show("),
+            "AppSession.OpenSaved(server) is not { } account) return false;", "Session.Restore(account);", "Session.ContinueToHome(frame, choose);",
+            "return true;");
+        InOrder(Section(Read("Services/Session.cs"), "public static void Connect(", "private static SiloClient? LetGo("),
+            "RequiresHttpApproval(server)) throw", "Disconnect();", "new SiloClient(server", "client.BecomeOpen();");
         InOrder(Section(Page, "private static void ConnectTo(", "private static string? QrCode("), "servers.RequiresHttpApproval(server)) return;",
             "Session.Connect(server);");
         InOrder(Section(Page, "private void UseServer(", "private void Save("), "if (request.GetProperty(\"allows_http\").GetBoolean())",
@@ -39,21 +43,21 @@ public class RustAppPageSignInWiringTests
     [Fact]
     public void AListThatCantBeReadIsNotReplaced()
     {
-        InOrder(Section(Start, "internal static void Open(", "internal static void OpenExpired("), "try", "AppSettings.Servers.Route(",
+        InOrder(Section(Start, "internal static void Open(", "internal static void OpenExpired("), "try", "AppSession.OpenPage(DeviceIdentity.Current());",
             "catch (Exception ex)", "reason = SignInReason.UnreadableList;", "Show(frame, RustAppEntry.SignIn(reason, choose));");
         Assert.Contains("Servers = reason == SignInReason.UnreadableList ? null : AppSettings.Servers", Read("Views/RustAppEntry.cs"));
     }
 
     /// <summary>
-    /// Only the first page of a launch asks which account, and never Always Open Last Profile's viewer. Nothing behind it.
+    /// Rust says which one, and what it says is logged (native/bale-core/src/app_session/tests/start.rs). Nothing behind it.
     /// </summary>
     [Fact]
     public void TheFirstPageIsTheOneTheSavedAccountsLeadTo()
     {
-        InOrder(Section(Start, "internal static void Open(", "internal static void OpenExpired("), "var launch = !_launchResolved;",
-            "_launchResolved = true;", "launch && !AppSettings.OpenProfileAutomatically", "AccountRoute.ChangeAccount",
-            "Show(frame, RustAppEntry.ChangeAccount());", "return;", "TryRestore(frame, server, choose)) return;",
-            "server is null ? SignInReason.Address : SignInReason.Login");
+        InOrder(Section(Start, "internal static void Open(", "internal static void OpenExpired("), "AppSession.OpenPage(DeviceIdentity.Current());",
+            "Connection route=", "AppOpens.ChangeAccount", "Show(frame, RustAppEntry.ChangeAccount());", "return;", "AppOpens.Account",
+            "Session.Restore(opens);", "Session.ContinueToHome(frame, choose);", "return;",
+            "AppOpens.Address ? SignInReason.Address : SignInReason.Login");
         InOrder(Section(Start, "private static void Show(", "\n}"), "frame.Navigate(typeof(RustAppPage), page);", "frame.BackStack.Clear();");
         Assert.Contains("StartPage.OpenExpired(frame);", Read("Services/Session.cs"));
     }
@@ -74,15 +78,16 @@ public class RustAppPageSignInWiringTests
             "return;", "Session.ActivateServer(server, name, id);", "Frame.BackStack.Clear();");
     }
 
-    /// <summary>A login is kept for the open server only, once, and nothing of it is logged.</summary>
+    /// <summary>
+    /// The login itself stays in Rust, which keeps it for the open server only and once (native/bale-core/src/app_session/tests/client.rs):
+    /// the app hears a number for it.
+    /// </summary>
     [Fact]
-    public void ALoginIsKeptForTheOpenServerOnly()
+    public void AFinishedSignInGoesOnToTheProfiles()
     {
-        var keep = Section(Page, "private void KeepLogin(", "\n}");
-        InOrder(keep, "client.Server != login.Server", "servers.Active?.Url != ServerAddress.ToBaseUrl(login.Server)", "RequiresHttpApproval(login.Server))",
-            "throw", "client.SignIn(login.Tokens, login.ProfileId, login.ProfileToken);", "Session.AdoptSignIn(client);", "AppSettings.RenewPlaybackLogin();",
-            "Session.Persist();", "catch (Exception error)", "TellSignInKept(false);", "return;", "TellSignInKept(true);", "Session.ContinueToHome(Frame);");
-        Assert.All(keep.Split('\n').Where(line => line.Contains("Log.", StringComparison.Ordinal)), line => Assert.DoesNotContain("login.", line, StringComparison.Ordinal));
+        InOrder(Section(Page, "private void KeepLogin(", "\n}"), "Session.Client ?? throw", "client.KeepSignIn(ticket);", "catch (Exception error)",
+            "TellSignInKept(false);", "return;", "TellSignInKept(true);", "Session.ContinueToHome(Frame);");
+        Assert.DoesNotContain("token", Page, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("error.Message", Page, StringComparison.Ordinal);
     }
 
@@ -100,13 +105,14 @@ public class RustAppPageSignInWiringTests
         InOrder(first, "CloseAuthPreview(frame, all: true);", "RustAppEntry.SignInPreview(fixture, first)");
     }
 
-    /// <summary>The search on the network, and the question about HTTP, end with the page. Back declines the question.</summary>
+    /// <summary>
+    /// The question about HTTP ends with the page, and Back declines it. The search on the network is Rust's, a part of the page's visit
+    /// (native/bale-native/src/app_abi/run.rs): what ends with it has its tests in native/bale-core/src/lan_search/tests.rs.
+    /// </summary>
     [Fact]
     public void NothingOfThePageOutlastsIt()
     {
-        InOrder(Section(Page, "private void LeaveSignIn()", "private void FindServers("), "_discovery?.Dispose();", "_consent?.Hide();");
-        InOrder(Section(Page, "private void FindServers(", "private void ShowConsent("), "_discovery?.Dispose();", "if (!on) return;", "if (!_wasLeft)",
-            "_discovery.Start();");
+        Assert.Contains("private void LeaveSignIn() => _consent?.Hide();", Page);
         var page = Read("RustAppPage.xaml.cs");
         InOrder(Section(page, "private void Close()", "private void OnSuspending("), "LeaveSignIn();", "_rust?.Dispose();");
         Assert.Contains("_consent?.IsOpen == true", Section(page, "private bool HoldsFocusElsewhere()", "internal bool RouteFocus("));

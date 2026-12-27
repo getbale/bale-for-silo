@@ -66,6 +66,7 @@ dependencies = [
  "unicode-general-category",
  "ureq",
  "windows",
+ "windows-collections",
  "windows-core",
  "windows-future",
 ]

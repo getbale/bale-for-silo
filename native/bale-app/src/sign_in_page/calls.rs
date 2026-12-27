@@ -5,7 +5,7 @@ use std::sync::Arc;
 use bale_core::account_calls::device::{self, CodeArguments, StartArguments};
 use bale_core::account_calls::session::Tokens;
 use bale_core::account_calls::sign_in::{self, PasswordArguments, SignInOptions};
-use bale_core::api::{Api, ApiError};
+use bale_core::api::{Api, ApiError, Rules};
 use bale_core::server_probe::{self, Branding, SetupAnswer, SetupArguments};
 use bale_core::session_memory::Memory;
 
@@ -97,7 +97,7 @@ impl page::Call for Call {
         };
         match &self.task {
             Task::Setup(asked) => server_probe::setup(api, asked).map(Answer::Setup),
-            Task::Name => server_probe::name(api).map(Answer::Name),
+            Task::Name => server_probe::name(api, &Rules::UNKNOWN_SERVER).map(Answer::Name),
             Task::Branding => server_probe::branding(api).map(Answer::Branding),
             Task::Options => sign_in::providers(api).map(Answer::Options),
             Task::Capability => device::capability(api).map(|capability| {

@@ -227,7 +227,7 @@ internal sealed class SiloClientReference : IDisposable
         _refreshLock.Dispose();
     }
 
-    private Bale.Core.Playback.PlaybackRequestScope CapturePlaybackScope()
+    private ActingViewer CapturePlaybackScope()
     {
         if (!IsSignedIn || string.IsNullOrWhiteSpace(ProfileId))
             throw new InvalidOperationException("Playback needs a signed-in profile.");
@@ -235,12 +235,12 @@ internal sealed class SiloClientReference : IDisposable
         var profileGeneration = Interlocked.Read(ref _playbackProfileGeneration);
         var profileId = ProfileId;
         // repository/SequencedPlayback.kt fences every playback mutation after a viewer/login change.
-        return new(Account?.Id, profileId, new ProfileRequestOption(profileId, ProfileToken,
+        return new(Account?.Id, profileId, new ActingProfile(profileId, ProfileToken,
             () => generation == Interlocked.Read(ref _accountGeneration)
                 && profileGeneration == Interlocked.Read(ref _playbackProfileGeneration) && ProfileId == profileId && IsSignedIn));
     }
 
-    public ProfileRequestOption? CaptureProfileScope(string profileId) =>
+    public ActingProfile? CaptureProfileScope(string profileId) =>
         IsSignedIn && !string.IsNullOrWhiteSpace(profileId) && ProfileId == profileId ? CapturePlaybackScope().Request : null;
 
     private async Task<RequestCredentials?> CurrentCredentialsAsync(CancellationToken cancellationToken)

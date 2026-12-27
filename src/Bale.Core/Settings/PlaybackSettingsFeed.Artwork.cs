@@ -128,12 +128,12 @@ public sealed partial class PlaybackSettingsFeed
         }
     }
 
-    private string? RecallArtwork(string setting) => MemoryKey(setting) is { } key ? Memory?.Read(key) : null;
+    private string? RecallArtwork(string setting) => Viewer is { } viewer ? Memory?.Read(setting, viewer) : null;
 
     private void RememberArtwork(string setting, string value)
     {
-        if (MemoryKey(setting) is not { } key) return;
-        try { Memory?.Write(key, value); }
+        if (Viewer is not { } viewer) return;
+        try { Memory?.Write(setting, viewer, value); }
         catch (Exception) { /* A failed write keeps the session value. */ }
     }
 }

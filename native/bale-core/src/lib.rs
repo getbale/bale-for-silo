@@ -37,6 +37,9 @@ pub mod abi_subtitle_stage;
 pub mod abi_throughput;
 pub mod account_calls;
 pub mod api;
+pub mod api_session;
+pub mod app_session;
+pub mod app_storage;
 pub mod artwork_settings;
 pub mod audio_selection;
 pub mod auth_client;
@@ -61,6 +64,7 @@ pub mod engine_output;
 mod events_socket;
 mod events_ticket;
 pub mod evidence;
+pub mod film_network;
 pub mod film_reader;
 pub mod formatting;
 #[cfg(any(test, feature = "debug-probes"))]
@@ -78,13 +82,15 @@ pub mod http_redirect;
 pub mod http_request;
 mod http_tcp;
 pub mod iec61937;
+// Only Windows browses the network; elsewhere nothing but the tests uses it.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub mod lan_search;
 pub mod landing_calls;
 pub mod language;
 mod language_names_table;
 pub mod layout_helpers;
 pub mod layout_tokens;
 pub mod log_redaction;
-pub mod login_source;
 pub mod media_fault;
 pub mod meters;
 pub mod models;
@@ -124,6 +130,7 @@ pub mod session_memory;
 mod setting_value;
 mod settings_calls;
 pub mod shell_model;
+pub mod sign_in;
 pub mod skip_markers;
 pub mod smoothness;
 pub mod software_decode;
@@ -152,5 +159,7 @@ mod packet_source_net;
 mod ffmpeginteropx_bindings;
 #[cfg(any(test, windows))]
 mod video_output_guard;
+#[cfg(windows)]
+mod windows_threads;
 #[cfg(windows)]
 mod winrt_video_output_guard;

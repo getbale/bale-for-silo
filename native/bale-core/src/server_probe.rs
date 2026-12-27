@@ -1,5 +1,5 @@
 //! What a server tells everyone, as calls of `abi_api.rs`: whether it is a Silo server Bale can use, its version, its
-//! identity, its name and mark (in C#: `ServerSetupProbe`, `ServerDiscoveryProbe`, `ServerBranding`). No login goes with them,
+//! identity, its name and mark. C# only reads the last of these (`ServerBranding`). No login goes with them,
 //! and no answer is an answer too: only the caller's end is an error.
 //!
 //! An address that somebody typed or that the network offers may be anything. It can't send Bale elsewhere and can't keep it
@@ -20,6 +20,12 @@ pub use setup::{Contract, Outcome, SetupAnswer, SetupArguments, setup};
 const INFO: &str = "/api/v2/system/info";
 const IDENTITY: &str = "/api/v2/system/identity";
 const BRANDING: &str = "/api/v2/theme/branding";
+
+/// The headers for what a server tells everyone: they say nothing of who asks, and want the server's own answer, not a
+/// proxy's copy.
+pub(crate) fn uncached() -> Vec<(String, String)> {
+    vec![("Cache-Control".into(), "no-store, no-cache".into())]
+}
 
 /// The answer to one question, or why no whole one came.
 type Reply = Result<Response, Failure>;
@@ -90,14 +96,14 @@ pub fn version(api: Api) -> Result<Option<String>, ApiError> {
 }
 
 /// Which server this is, whatever its address.
-pub fn identity(api: Api) -> Result<Option<String>, ApiError> {
-    let identity = facts(api, &Rules::UNKNOWN_SERVER, IDENTITY)?;
+pub fn identity(api: Api, rules: &Rules) -> Result<Option<String>, ApiError> {
+    let identity = facts(api, rules, IDENTITY)?;
     Ok(text(&identity, "server_id").map(str::to_owned))
 }
 
 /// What a server calls itself, just as it writes it.
-pub fn name(api: Api) -> Result<Option<String>, ApiError> {
-    let branding = facts(api, &Rules::UNKNOWN_SERVER, BRANDING)?;
+pub fn name(api: Api, rules: &Rules) -> Result<Option<String>, ApiError> {
+    let branding = facts(api, rules, BRANDING)?;
     Ok(text(&branding, "server_name").map(str::to_owned))
 }
 

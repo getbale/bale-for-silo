@@ -199,7 +199,7 @@ fn an_answer_does_not_count_once_another_viewer_watches() {
     let player = Player::without_journal(&server, NEVER);
     let early = player.ask(head_start());
     player.answer(early).unwrap();
-    player.is_current.store(false, Ordering::Release);
+    player.change_viewer();
     assert!(is_stopped(player.run(offer_after(Some(early)))));
 }
 

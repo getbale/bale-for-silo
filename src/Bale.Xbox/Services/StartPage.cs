@@ -11,8 +11,6 @@ namespace Bale.Xbox.Services;
 /// </summary>
 internal static class StartPage
 {
-    private static bool _launchResolved;
-
     /// <summary>Opens it. No page behind it can be reached any more.</summary>
     /// <param name="choose">An account was just chosen on Change account: its picker waits for a choice.</param>
     internal static void Open(Frame frame, bool choose = false)
@@ -20,20 +18,22 @@ internal static class StartPage
         SignInReason reason;
         try
         {
-            var launch = !_launchResolved;
-            _launchResolved = true;
-            // TvAppNavigation.kt start destination with multi-account spec §4.2: Every Time at a cold launch with two or more
-            // saved accounts starts at Change account; so does no open account while another has a session.
-            var route = AppSettings.Servers.Route(selectionRequired: launch && !AppSettings.OpenProfileAutomatically, AppSettings.HasRefreshToken);
-            Log.Info($"Connection route={route} launch={launch}");
-            if (route == AccountRoute.ChangeAccount)
+            // The first time this also reads what is saved, before anything else asks for it.
+            var opens = AppSession.OpenPage(DeviceIdentity.Current());
+            if (opens.Read is { } read) Log.Info($"Server registry loaded servers={read.Servers} accounts={read.Accounts} pruned={read.Pruned}");
+            Log.Info($"Connection route={opens.Page} launch={opens.IsStart}");
+            if (opens.Page == AppOpens.ChangeAccount)
             {
                 Show(frame, RustAppEntry.ChangeAccount());
                 return;
             }
-            var server = route == AccountRoute.ServerEntry || !ServerAddress.TryParse(AppSettings.ServerUrl ?? string.Empty, out var open) ? null : open;
-            if (server is not null && TryRestore(frame, server, choose)) return;
-            reason = server is null ? SignInReason.Address : SignInReason.Login;
+            if (opens.Page == AppOpens.Account)
+            {
+                Session.Restore(opens);
+                Session.ContinueToHome(frame, choose);
+                return;
+            }
+            reason = opens.Page == AppOpens.Address ? SignInReason.Address : SignInReason.Login;
         }
         catch (Exception ex)
         {
@@ -53,9 +53,8 @@ internal static class StartPage
     /// </summary>
     internal static bool TryRestore(Frame frame, Uri server, bool choose)
     {
-        if (AppSettings.Servers.RequiresHttpApproval(server) || AppSettings.Servers.ActiveAccount is not { NeedsSignIn: false } account
-            || AppSettings.LoadRefreshToken(account) is not { } refresh) return false;
-        Session.Restore(server, account, refresh); // Local adoption only, including the migrated access/profile proof.
+        if (AppSession.OpenSaved(server) is not { } account) return false;
+        Session.Restore(account);
         Session.ContinueToHome(frame, choose);
         return true;
     }

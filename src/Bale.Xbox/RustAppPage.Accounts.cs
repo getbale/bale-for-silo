@@ -74,7 +74,7 @@ public sealed partial class RustAppPage
                 Frame.Navigate(typeof(RustAppPage), RustAppEntry.SignIn(SignInReason.Address));
                 break;
             case "read_profile_counts":
-                _ = ReadProfileCountsAsync(entry, servers);
+                _ = ReadProfileCountsAsync(servers);
                 break;
             case "notice":
                 ShowNotice(Text(request, "text")!);
@@ -219,15 +219,14 @@ public sealed partial class RustAppPage
     /// reached or refuses the login keeps the last count: nobody is signed out or asked for anything. <see cref="OnSavedChanged"/>
     /// brings the new ones to the page.
     /// </summary>
-    private async Task ReadProfileCountsAsync(RustAppEntry entry, SavedServerRegistry servers)
+    private async Task ReadProfileCountsAsync(SavedServerRegistry servers)
     {
         using var read = new CancellationTokenSource();
         _countsRead = read;
         try
         {
-            var refresher = new AccountProfilesRefresher(servers, ProfileCountsOf(entry, servers));
-            var changed = await Task.Run(() => refresher.RefreshAllAsync(read.Token));
-            Log.Info($"Account profile counts refreshed changed={changed.Count}");
+            var changed = await Task.Run(() => servers.ReadProfileCounts(read.Token));
+            Log.Info($"Account profile counts refreshed changed={changed}");
         }
         catch (Exception error)
         {
@@ -237,15 +236,6 @@ public sealed partial class RustAppPage
         {
             if (ReferenceEquals(_countsRead, read)) _countsRead = null;
         }
-    }
-
-    private static AccountProfileCountSource ProfileCountsOf(RustAppEntry entry, SavedServerRegistry servers)
-    {
-#if DEBUG_SERVER
-        if (entry.Preview is { } preview) return preview.ProfileCounts;
-#endif
-        var identity = DeviceIdentity.Current();
-        return AccountProfilesRefresher.FromSavedSessions(servers, VaultAccountCredentials.Instance, url => new SiloClient(url, identity));
     }
 
     /// <summary>Back from Change account or sign-in, which can both be the first page of all.</summary>
