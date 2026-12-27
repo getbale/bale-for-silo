@@ -61,8 +61,7 @@ public class RustAppPageSettingsWiringTests
             "if (!entry.IsCurrent(Session.Client)) return;", "switch (");
         InOrder(Section(Read("RustAppPage.Account.cs"), "private async void OnSignOutRequested(", "private async Task ReadAccountAsync("),
             "if (_signingOut || _entry is not { } entry || !entry.IsCurrent(Session.Client)) return;", "_signingOut = true;",
-            "await Session.SignOutAsync(removeServer);", "Session.Client is not null) return;", "MainPage.TryOpenSaved(Frame)",
-            "Frame.Navigate(typeof(MainPage));", "Frame.BackStack.Clear();");
+            "await Session.SignOutAsync(removeServer);", "Session.Client is not null) return;", "StartPage.Open(Frame);");
     }
 
     private static string Read(string name) =>

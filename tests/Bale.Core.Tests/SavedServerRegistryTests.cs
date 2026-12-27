@@ -144,6 +144,26 @@ public class SavedServerRegistryTests
     }
 
     [Fact]
+    public void AChangeIsToldOnceItIsKept()
+    {
+        var storage = new Storage();
+        var registry = new SavedServerRegistry(storage);
+        var told = new List<int>();
+        registry.Changed += () => told.Add(storage.Writes);
+        var written = storage.Writes;
+        registry.AddAndActivate(new Uri("https://example.com"));
+        registry.AdoptSignIn("user", "viewer");
+        Assert.Equal([written + 1, written + 2], told);
+        // What is known already changes nothing.
+        var account = registry.ActiveAccount!.Id;
+        Assert.True(registry.RecordProfileCount(account, 2));
+        Assert.False(registry.RecordProfileCount(account, 2));
+        storage.FailWrites = true;
+        Assert.Throws<IOException>(() => registry.RecordProfileCount(account, 3));
+        Assert.Equal(3, told.Count);
+    }
+
+    [Fact]
     public void SignInsAddAccountsPerServerAndRefreshDuplicatesInsteadOfAddingThem()
     {
         var time = new FakeTimeProvider(DateTimeOffset.FromUnixTimeMilliseconds(1000));

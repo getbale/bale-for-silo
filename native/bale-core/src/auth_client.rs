@@ -314,6 +314,7 @@ mod tests {
 
     #[test]
     fn a_401_before_the_owner_installed_its_callback_waits_for_it() {
+        let _faults = crate::media_fault::tests::exclusive();
         let (server, refused) = refusing_once();
         let client = Arc::new(AuthClient::new(Vec::new()));
         client.expect_refresher();
@@ -331,6 +332,7 @@ mod tests {
 
     #[test]
     fn a_401_while_opening_ends_the_request_at_once() {
+        let _faults = crate::media_fault::tests::exclusive();
         let (server, _refused) = refusing_once();
         let client = Arc::new(AuthClient::new(Vec::new()));
         let started = Instant::now();
@@ -343,6 +345,7 @@ mod tests {
 
     #[test]
     fn closing_ends_the_wait_for_the_callback() {
+        let _faults = crate::media_fault::tests::exclusive();
         let (server, refused) = refusing_once();
         let client = Arc::new(AuthClient::new(Vec::new()));
         client.expect_refresher();

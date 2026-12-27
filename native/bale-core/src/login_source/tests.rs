@@ -253,6 +253,20 @@ extern "C" fn answer_at_once(_: *mut c_void, question: *const Question, _: *cons
 }
 
 #[test]
+fn a_session_of_nobody_makes_its_calls_without_a_login() {
+    let session = ApiSession::of_nobody();
+    let what_it_has = |api: Api| Ok((api.server.to_owned(), api.headers.len()));
+    let made = session.with_login(&Stop::default(), what_it_has);
+    assert_eq!(made.unwrap(), (String::new(), 0));
+    // A refusal is the answer: there is nothing to renew.
+    let refused = session.with_login(&Stop::default(), |_| Err::<(), _>(ApiError::Unreadable));
+    assert!(matches!(refused, Err(ApiError::Unreadable)));
+    // Without C#, another session has nobody to ask.
+    let unsigned = ApiSession::new(String::new()).with_login(&Stop::default(), what_it_has);
+    assert!(matches!(unsigned, Err(ApiError::Unreadable)));
+}
+
+#[test]
 fn what_is_remembered_is_looked_up_with_a_login_that_is_there_at_once() {
     let bearer = |api: Api| Some(api.headers[0].1.clone());
     let session = ApiSession::new(String::new());

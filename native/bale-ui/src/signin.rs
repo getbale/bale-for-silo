@@ -1,4 +1,4 @@
-//! The sign-in pages' focus model (ui-pages.md B.2 item 9; MainPage.OnAuthPreviewKeyDown, FocusRows/Entry): rows of
+//! The sign-in pages' focus model (ui-pages.md B.2 item 9): rows of
 //! controls top to bottom (a field, a button row, a nearby server). Up and Down move between rows and land on the
 //! row's entry (the control last focused there, else its first); Left and Right move inside a row; Up from the first
 //! row leaves (the host's Back bar). A side control (the profile editor's "Change picture") is Right from the end of
@@ -6,8 +6,8 @@
 
 use crate::input::Action;
 
-/// Where the column's top goes (in pixels) and the column's scroll offset after it, as the XAML form did it
-/// (FieldKeyboard.RevealFocus in a scroller between the top bar and the safe bottom, `reach` of padding on each side):
+/// Where the column's top goes (in pixels) and the column's scroll offset after it, between the top bar and
+/// the safe bottom with `reach` of padding on each side:
 /// a column that fits the space is centred in it; a taller one (the on-screen keyboard covers `occluded` of the
 /// bottom) scrolls only as far as keeps the focused control's `(top, height)` in the column, `reach` clear of the
 /// edges, and otherwise keeps its `offset`.
@@ -151,7 +151,7 @@ impl Column {
         );
     }
 
-    /// Rows whose entry is always the same control (MainPage.Entry).
+    /// Rows whose entry is always the same control.
     pub fn set_entries(&mut self, entries: Vec<Option<usize>>) {
         self.entries = entries;
     }

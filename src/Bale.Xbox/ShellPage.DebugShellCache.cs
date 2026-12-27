@@ -31,7 +31,7 @@ public sealed partial class ShellPage
         {
             // Sign-out and the profile picker replace the shell for good: nothing would take a hand-over. A shell left before
             // its bar was built (the library tabs still loading) has nothing complete to hand over either.
-            var replaced = e.SourcePageType == typeof(MainPage) || e.Parameter is RustAppEntry { Kind: RustAppEntry.ProfilesKind };
+            var replaced = e.Parameter is RustAppEntry { Kind: RustAppEntry.ProfilesKind or RustAppEntry.SignInKind };
             if (!replaced && _tabs.Count > 0 && Session.Client is { } client)
             {
                 handoff = new DebugShellHandoff(

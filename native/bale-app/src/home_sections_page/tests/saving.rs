@@ -128,7 +128,9 @@ fn the_reset_asks_first() {
     let question = Request::Question {
         title: "Reset to Server Default?".to_owned(),
         text: "This restores the server’s default rows and order for your profile.".to_owned(),
+        scrolls: false,
         confirm: "Reset Layout",
+        alternative: None,
         other: "Cancel",
         first: Button::Other,
     };

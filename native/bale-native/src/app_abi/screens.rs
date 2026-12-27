@@ -4,8 +4,10 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use bale_app::accounts_page::AccountsPage;
 use bale_app::calendar_page::{self, CalendarPage};
 use bale_app::card_grid::Draw;
+use bale_app::change_account_page::ChangeAccountPage;
 use bale_app::detail_cards;
 use bale_app::grid_page::GridPage;
 use bale_app::home_sections_page::{self, HomeSectionsPage};
@@ -20,6 +22,7 @@ use bale_app::request_title_page::RequestTitlePage;
 use bale_app::requests_page::RequestsPage;
 use bale_app::search_page::{self, SearchPage};
 use bale_app::settings_page::{self, SettingsPage};
+use bale_app::sign_in_page::SignInPage;
 use bale_app::title_page::TitlePage;
 use ui::avatars_content;
 use ui::detail_event::About;
@@ -492,13 +495,31 @@ impl Screen for SettingsPage {
     }
 
     fn draw(view: &mut SettingsView, draw: settings_page::Draw) -> Result<()> {
-        use settings_page::Draw;
-        match draw {
-            Draw::Content(content) => view.set(content),
-            Draw::Focus { category, row } => view.focus(category, row),
-            Draw::Choices(choices) => view.open_choice(choices),
-            Draw::Accent(chooser) => view.open_accent(chooser),
-        }
+        draw_settings(view, draw)
+    }
+}
+
+impl Screen for AccountsPage {
+    type View = SettingsView;
+
+    fn title(&self) -> String {
+        String::new()
+    }
+
+    fn draw(view: &mut SettingsView, draw: settings_page::Draw) -> Result<()> {
+        draw_settings(view, draw)
+    }
+}
+
+impl Screen for ChangeAccountPage {
+    type View = SettingsView;
+
+    fn title(&self) -> String {
+        String::new()
+    }
+
+    fn draw(view: &mut SettingsView, draw: settings_page::Draw) -> Result<()> {
+        draw_settings(view, draw)
     }
 }
 
@@ -547,14 +568,31 @@ impl Screen for ProfileEditorPage {
     }
 
     fn draw(view: &mut SignInView, draw: profile_editor_page::Draw) -> Result<()> {
-        use profile_editor_page::Draw;
-        match draw {
-            Draw::Content(content) => view.set(*content),
-            Draw::Focus { item, index } => view.focus(item, index),
-            Draw::OpenChoice(choices) => view.open_choice_over(choices),
-            Draw::Check(checks) => view.update_choice(Some(checks)),
-            Draw::CloseChoice => view.close_choice(),
-        }
+        draw_form(view, draw)
+    }
+}
+
+impl Screen for SignInPage {
+    type View = SignInView;
+
+    fn title(&self) -> String {
+        String::new()
+    }
+
+    fn draw(view: &mut SignInView, draw: profile_editor_page::Draw) -> Result<()> {
+        draw_form(view, draw)
+    }
+}
+
+/// Sign-in, and the page to fill in a profile, which is drawn like it.
+fn draw_form(view: &mut SignInView, draw: profile_editor_page::Draw) -> Result<()> {
+    use profile_editor_page::Draw;
+    match draw {
+        Draw::Content(content) => view.set(*content),
+        Draw::Focus { item, index } => view.focus(item, index),
+        Draw::OpenChoice(choices) => view.open_choice_over(choices),
+        Draw::Check(checks) => view.update_choice(Some(checks)),
+        Draw::CloseChoice => view.close_choice(),
     }
 }
 
@@ -571,6 +609,17 @@ impl Screen for ProfilePicturePage {
             Draw::Content(content) => view.set(*content),
             Draw::Focus { at, picture } => view.focus(at, Some(picture)),
         }
+    }
+}
+
+/// Settings, and the pages that are drawn like it.
+fn draw_settings(view: &mut SettingsView, draw: settings_page::Draw) -> Result<()> {
+    use settings_page::Draw;
+    match draw {
+        Draw::Content(content) => view.set(content),
+        Draw::Focus { category, row } => view.focus(category, row),
+        Draw::Choices(choices) => view.open_choice(choices),
+        Draw::Accent(chooser) => view.open_accent(chooser),
     }
 }
 

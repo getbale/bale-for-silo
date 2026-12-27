@@ -28,7 +28,7 @@ public sealed partial class RustAppPage
                 SaveSetting(entry, Text(request, "setting")!, Text(request, "value"));
                 break;
             case "accounts" when !_signingOut:
-                Frame.Navigate(typeof(ServerListPage));
+                Frame.Navigate(typeof(RustAppPage), RustAppEntry.Accounts());
                 break;
             case "switch_profile":
                 Session.SwitchProfile(Frame);

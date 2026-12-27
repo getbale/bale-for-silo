@@ -92,18 +92,12 @@ public sealed partial class BackBar : Grid
     {
         if (parameter is RustAppEntry { HasOwnBar: true }) return;
         // Inline catalog and collection pages live in the shell's frame, beneath its own top bar.
-        if (content is not (ServerListPage or RustAppPage)
-            || content is not Page { Content: Grid root } page || Installed.TryGetValue(page, out _)) return;
+        if (content is not RustAppPage { Content: Grid root } page || Installed.TryGetValue(page, out _)) return;
 
         var bar = new BackBar { _frame = frame, _pushed = true };
         Grid.SetRowSpan(bar, Math.Max(1, root.RowDefinitions.Count));
-        // Page dialogs and popovers retain their z-order above the bar.
-        var index = page switch
-        {
-            ServerListPage => root.Children.ToList().FindIndex(child => child is SkylineModalDialog),
-            _ => root.Children.Count,
-        };
-        root.Children.Insert(index < 0 ? root.Children.Count : index, bar);
+        // The page's dialogs and popovers come later, over the bar.
+        root.Children.Add(bar);
         Installed.Add(page, bar);
     }
 

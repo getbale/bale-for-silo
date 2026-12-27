@@ -165,7 +165,9 @@ fn the_look_is_reset_after_a_question() {
         Some(&crate::host::Request::Question {
             title: "Reset subtitle appearance?".to_owned(),
             text: "This restores every subtitle appearance option to its default.".to_owned(),
+            scrolls: false,
             confirm: "Reset",
+            alternative: None,
             other: "Cancel",
             first: crate::host::Button::Other,
         })

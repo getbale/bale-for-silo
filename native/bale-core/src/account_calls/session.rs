@@ -8,14 +8,14 @@ use crate::api::answer::{self, Document};
 use crate::api::{Api, ApiError, Problem, Refusal, Rules};
 
 /// A login as the server hands it out.
-#[derive(Serialize)]
+#[derive(Default, PartialEq, Serialize)]
 pub struct Tokens {
-    access_token: Option<String>,
-    refresh_token: Option<String>,
-    expires_in: Option<i64>,
+    pub access_token: Option<String>,
+    pub refresh_token: Option<String>,
+    pub expires_in: Option<i64>,
     /// None for a renewal, whose answer doesn't say.
     #[serde(skip_serializing_if = "Option::is_none")]
-    user: Option<Account>,
+    pub user: Option<Account>,
 }
 
 impl Tokens {
@@ -39,11 +39,11 @@ impl From<&Document> for Tokens {
     }
 }
 
-#[derive(Serialize)]
+#[derive(Default, PartialEq, Serialize)]
 pub struct Account {
-    id: Option<String>,
-    username: Option<String>,
-    role: Option<&'static str>,
+    pub id: Option<String>,
+    pub username: Option<String>,
+    pub role: Option<&'static str>,
 }
 
 impl From<&Document> for Account {

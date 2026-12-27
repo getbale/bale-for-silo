@@ -15,7 +15,7 @@ use crate::http_redirect::resolve;
 use crate::http_request::{Failure, Response};
 
 mod setup;
-pub use setup::setup;
+pub use setup::{Contract, Outcome, SetupAnswer, SetupArguments, setup};
 
 const INFO: &str = "/api/v2/system/info";
 const IDENTITY: &str = "/api/v2/system/identity";
@@ -102,11 +102,11 @@ pub fn name(api: Api) -> Result<Option<String>, ApiError> {
 }
 
 /// How a server presents itself. What it leaves blank is absent.
-#[derive(Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Branding {
-    server_name: Option<String>,
-    mark_url: Option<String>,
-    accent_color: Option<String>,
+    pub server_name: Option<String>,
+    pub mark_url: Option<String>,
+    pub accent_color: Option<String>,
 }
 
 /// None when the server doesn't say.

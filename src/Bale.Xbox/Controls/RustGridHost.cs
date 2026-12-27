@@ -14,10 +14,8 @@ public sealed partial class RustGridHost : ContentControl
     private readonly List<string> _names = [];
     private readonly Dictionary<int, ItemPeer> _peers = [];
     private ItemPeer? _other;
+    // The text field that Rust draws and has focus, or null.
     private FieldPeer? _field;
-
-    /// <summary>The text field Rust draws that has focus (RustTextFields), or null.</summary>
-    internal FieldPeer? Field => _field;
 
     internal string Title { get; set; } = string.Empty;
 

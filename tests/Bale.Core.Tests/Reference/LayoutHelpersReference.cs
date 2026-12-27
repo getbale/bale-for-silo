@@ -279,7 +279,7 @@ public static class TopBarLayoutReference
 
     public static TopBarMark Mark(LayoutTokens tokens, bool expanded, double labelWidth)
     {
-        double iconUnit = tokens.TopBarIconSize / TopBarLayout.GlyphGrid;
+        double iconUnit = tokens.TopBarIconSize / 24; // The icons' own grid.
         double height = tokens.TopBarMarkHeight;
         double inkBottom = expanded
             ? (tokens.TopBarHeight + tokens.Body.Size * (LayoutTokens.InterAscentUnits - LayoutTokens.InterDescentUnits)

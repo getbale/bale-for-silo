@@ -281,20 +281,20 @@ internal static class BaleCoreConnection
         };
     }
 
-    public static bool RequiresHttpApproval(SavedServerState state, string? originDigest) =>
+    public static bool RequiresHttpApproval(SavedServerState state, string server) =>
         BaleCoreNative.Call("saved_servers.requires_http_approval", writer =>
         {
             writer.WritePropertyName("state");
             WriteState(writer, state);
-            writer.Text("origin_digest", originDigest);
+            writer.WriteString("server", server);
         }, BaleCoreJson.Default.Boolean);
 
-    public static SavedServerState ApproveHttp(SavedServerState state, string originDigest) =>
+    public static SavedServerState ApproveHttp(SavedServerState state, string server) =>
         FromDto(BaleCoreNative.Call("saved_servers.approve_http", writer =>
         {
             writer.WritePropertyName("state");
             WriteState(writer, state);
-            writer.WriteString("origin_digest", originDigest);
+            writer.WriteString("server", server);
         }, BaleCoreJson.Default.SavedServerStateDto));
 
     // --- ConnectionSettings ---
@@ -395,6 +395,13 @@ internal static class BaleCoreConnection
     private static void WriteRawState(Utf8JsonWriter writer, SavedServerState state)
     {
         writer.WriteStartObject();
+        WriteStateMembers(writer, state);
+        writer.WriteEndObject();
+    }
+
+    /// <summary>What Rust reads as saved_servers.rs's <c>SavedServerState</c>, in an object that the caller began.</summary>
+    internal static void WriteStateMembers(Utf8JsonWriter writer, SavedServerState state)
+    {
         writer.WritePropertyName("entries");
         if (state.Entries is null) writer.WriteNullValue();
         else
@@ -429,7 +436,6 @@ internal static class BaleCoreConnection
             foreach (var o in state.ApprovedHttpOrigins) writer.WriteStringValue(o);
             writer.WriteEndArray();
         }
-        writer.WriteEndObject();
     }
 
     private static void WriteState(Utf8JsonWriter writer, SavedServerState state) => WriteRawState(writer, state);

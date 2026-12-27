@@ -75,7 +75,6 @@
   <Thickness x:Key="SkylineDetailRelatedRailInset">48,6,48,6</Thickness>
   <!-- The facts button adds 20 epx of horizontal padding inside its focus highlight. -->
   <Thickness x:Key="SkylineDetailFactsInset">28,0,28,0</Thickness>
-  <Thickness x:Key="SkylineAuthLayoutInset">48,30,48,30</Thickness>
   <Thickness x:Key="SkylineLibraryRefillWarningInset">48,16,48,16</Thickness>
   <!-- ui-tokens Eyebrow: the shipped Inter face and the layout v2 quaternary text color. -->
   <Style x:Key="SkylineEyebrowStyle" TargetType="TextBlock">
@@ -679,12 +678,6 @@
   <!-- Auth/profile-only metrics: TvProfileSelectionScreen.kt, TvPinEntryDialog.kt, TvMarquee.kt.
        Geometry is dp 1:1; type is sp x 0.86. Keep this group independent of shared browse styles. -->
 
-  <!-- Login: TvMarquee.kt / TvLoginScreen.kt. Geometry is dp 1:1; text is sp x 0.86.
-       The current official Login screenshot has a single status line, not a second phone heading. -->
-  <Style x:Key="SkylineAuthLayoutStyle" TargetType="Grid">
-    <Setter Property="Margin" Value="{StaticResource SkylineAuthLayoutInset}" />
-  </Style>
-
   <!-- Wave 2 detail extras + people: TvDetailTrailersSection.kt, TvDetailFactsTable.kt,
        TvPersonDetailScreen.kt. Keep these scoped so other screens remain unchanged. -->
   <Thickness x:Key="SkylineDetailHeaderInset">48,0,48,0</Thickness>
@@ -899,86 +892,5 @@
     <Setter Property="FontSize" Value="{StaticResource SkylineRequestEyebrowSize}" /><Setter Property="FontWeight" Value="Bold" />
     <Setter Property="Foreground" Value="#8CFFFFFF" /><Setter Property="CharacterSpacing" Value="94" />
     <Setter Property="Margin" Value="0,0,0,2" />
-  </Style>
-  <!-- Sign-in fields (ui-pages.md B.2 item 9): a pill, rest fill; white with dark ink when focused. PillChrome.Field gives
-       each its size, icon and focus ring. The template centers the native editing parts itself: the stock
-       TextBox template ignores VerticalContentAlignment. -->
-  <Style x:Key="SkylineAuthFieldStyle" TargetType="TextBox">
-    <Setter Property="Foreground" Value="{StaticResource SkylinePrimary}" />
-    <Setter Property="UseSystemFocusVisuals" Value="False" />
-    <Setter Property="Template">
-      <Setter.Value>
-        <ControlTemplate TargetType="TextBox">
-          <Grid x:Name="FieldRoot">
-            <VisualStateManager.VisualStateGroups>
-              <VisualStateGroup x:Name="CommonStates">
-                <VisualState x:Name="Normal" />
-                <VisualState x:Name="PointerOver" />
-                <VisualState x:Name="Focused">
-                  <VisualState.Setters>
-                    <Setter Target="FocusedField.Opacity" Value="1" />
-                    <Setter Target="ContentElement.Foreground" Value="#FF111111" />
-                    <Setter Target="PlaceholderTextContentPresenter.Foreground" Value="#FF6B6F77" />
-                  </VisualState.Setters>
-                </VisualState>
-                <VisualState x:Name="Disabled">
-                  <VisualState.Setters><Setter Target="FieldRoot.Opacity" Value="0.4" /></VisualState.Setters>
-                </VisualState>
-              </VisualStateGroup>
-            </VisualStateManager.VisualStateGroups>
-            <Border Background="#0FFFFFFF" CornerRadius="{TemplateBinding CornerRadius}" />
-            <Border x:Name="FocusedField" Background="White" CornerRadius="{TemplateBinding CornerRadius}" Opacity="0" />
-            <Grid Margin="{TemplateBinding Padding}">
-              <ScrollViewer x:Name="ContentElement" VerticalAlignment="Center"
-                            Foreground="{TemplateBinding Foreground}" HorizontalScrollMode="Auto" HorizontalScrollBarVisibility="Hidden"
-                            VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled" ZoomMode="Disabled" IsTabStop="False" />
-              <ContentControl x:Name="PlaceholderTextContentPresenter" VerticalAlignment="Center"
-                              Content="{TemplateBinding PlaceholderText}" Foreground="#FF8A8E96"
-                              FontFamily="{TemplateBinding FontFamily}" FontSize="{TemplateBinding FontSize}"
-                              IsTabStop="False" IsHitTestVisible="False" />
-            </Grid>
-          </Grid>
-        </ControlTemplate>
-      </Setter.Value>
-    </Setter>
-  </Style>
-  <Style x:Key="SkylineAuthPasswordStyle" TargetType="PasswordBox">
-    <Setter Property="Foreground" Value="{StaticResource SkylinePrimary}" />
-    <Setter Property="UseSystemFocusVisuals" Value="False" />
-    <Setter Property="Template">
-      <Setter.Value>
-        <ControlTemplate TargetType="PasswordBox">
-          <Grid x:Name="FieldRoot">
-            <VisualStateManager.VisualStateGroups>
-              <VisualStateGroup x:Name="CommonStates">
-                <VisualState x:Name="Normal" />
-                <VisualState x:Name="PointerOver" />
-                <VisualState x:Name="Focused">
-                  <VisualState.Setters>
-                    <Setter Target="FocusedField.Opacity" Value="1" />
-                    <Setter Target="ContentElement.Foreground" Value="#FF111111" />
-                    <Setter Target="PlaceholderTextContentPresenter.Foreground" Value="#FF6B6F77" />
-                  </VisualState.Setters>
-                </VisualState>
-                <VisualState x:Name="Disabled">
-                  <VisualState.Setters><Setter Target="FieldRoot.Opacity" Value="0.4" /></VisualState.Setters>
-                </VisualState>
-              </VisualStateGroup>
-            </VisualStateManager.VisualStateGroups>
-            <Border Background="#0FFFFFFF" CornerRadius="{TemplateBinding CornerRadius}" />
-            <Border x:Name="FocusedField" Background="White" CornerRadius="{TemplateBinding CornerRadius}" Opacity="0" />
-            <Grid Margin="{TemplateBinding Padding}">
-              <ScrollViewer x:Name="ContentElement" VerticalAlignment="Center"
-                            Foreground="{TemplateBinding Foreground}" HorizontalScrollMode="Auto" HorizontalScrollBarVisibility="Hidden"
-                            VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled" ZoomMode="Disabled" IsTabStop="False" />
-              <ContentControl x:Name="PlaceholderTextContentPresenter" VerticalAlignment="Center"
-                              Content="{TemplateBinding PlaceholderText}" Foreground="#FF8A8E96"
-                              FontFamily="{TemplateBinding FontFamily}" FontSize="{TemplateBinding FontSize}"
-                              IsTabStop="False" IsHitTestVisible="False" />
-            </Grid>
-          </Grid>
-        </ControlTemplate>
-      </Setter.Value>
-    </Setter>
   </Style>
 </ResourceDictionary>

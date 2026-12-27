@@ -2,7 +2,7 @@
 //! somewhere, opens it in a container when it comes on screen, and frees it when there is no way back to it. Keys, focus,
 //! resizing and closing go through the drawn page's handle, as for every page.
 //!
-//! - `bale_app_create(session, json, length, &app)`: `json` is `Start`.
+//! - `bale_app_create(session, json, length, &app)`: `json` is `Start`; a null session for a page before anyone is signed in.
 //! - `bale_app_open(app, compositor, container, width, height, scale, assets, assets_length, json, length, requests,
 //!   &handle)`: `json` is `Attach`. `requests(text, length)` gets what the host is to do while the page is on screen,
 //!   `Request`'s JSON: on the UI thread, never inside a call to the DLL.
@@ -25,7 +25,9 @@ mod screens;
 use std::ffi::c_void;
 use std::sync::Arc;
 
+use bale_app::accounts_page::AccountsPage;
 use bale_app::calendar_page::CalendarPage;
+use bale_app::change_account_page::ChangeAccountPage;
 use bale_app::grid_page::GridPage;
 use bale_app::home_sections_page::HomeSectionsPage;
 use bale_app::host::{Attach, Start, Told};
@@ -38,6 +40,7 @@ use bale_app::request_title_page::RequestTitlePage;
 use bale_app::requests_page::RequestsPage;
 use bale_app::search_page::SearchPage;
 use bale_app::settings_page::SettingsPage;
+use bale_app::sign_in_page::SignInPage;
 use bale_app::title_page::TitlePage;
 use bale_core::abi_api::ApiSession;
 use bale_core::catalog::Page;
@@ -51,6 +54,8 @@ use super::{
     text, to_host_units,
 };
 
+#[cfg(feature = "debug-probes")]
+pub use self::fields::stats as field_stats;
 pub use self::run::{
     app_power, direction_pressed, host_focus, key_beside, leave, off_screen, resized,
 };
@@ -58,7 +63,7 @@ pub use self::run::{
 /// Makes a page. It shows nothing before `bale_app_open`.
 ///
 /// # Safety
-/// `session` is an open `bale_core_api_open` session, `json` points to `length` bytes and `app` is writable.
+/// `session` is null or an open `bale_core_api_open` session, `json` points to `length` bytes and `app` is writable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bale_app_create(
     session: *const ApiSession,
@@ -66,7 +71,7 @@ pub unsafe extern "C" fn bale_app_create(
     length: usize,
     app: *mut u64,
 ) -> i32 {
-    if session.is_null() || app.is_null() {
+    if app.is_null() {
         return E_POINTER;
     }
     guard("app create", || {
@@ -75,10 +80,14 @@ pub unsafe extern "C" fn bale_app_create(
         let Some(Ok(start)) = json.map(serde_json::from_str::<Start>) else {
             return E_INVALIDARG;
         };
-        // SAFETY: the session is open, so this takes one more reference to it.
-        let session = unsafe {
-            Arc::increment_strong_count(session);
-            Arc::from_raw(session)
+        let session = if session.is_null() {
+            Arc::new(ApiSession::of_nobody())
+        } else {
+            // SAFETY: the session is open, so this takes one more reference to it.
+            unsafe {
+                Arc::increment_strong_count(session);
+                Arc::from_raw(session)
+            }
         };
         let id = session.id();
         let household = Arc::clone(&session.memory.household);
@@ -105,6 +114,9 @@ pub unsafe extern "C" fn bale_app_create(
                 Start::ProfilePicture(start) => Box::new(ProfilePicturePage::new(start, household)),
                 Start::Settings => Box::new(SettingsPage::new(settings)),
                 Start::HomeSections => Box::new(HomeSectionsPage::default()),
+                Start::Accounts => Box::new(AccountsPage::default()),
+                Start::ChangeAccount => Box::new(ChangeAccountPage::default()),
+                Start::SignIn(start) => Box::new(SignInPage::new(start)),
             }
         });
         match created {

@@ -22,7 +22,9 @@ public sealed partial class RustAppPage
 #if DEBUG_SERVER
         DebugNavigationHistory.Shared.Add("back", RustUi.DescribeApp());
 #endif
-        if (Frame.CanGoBack) Frame.GoBack();
+        if (entry.Kind == RustAppEntry.AccountsKind) LeaveAccounts(entry);
+        else if (entry.IsNobodys) LeaveUnsignedPage(entry);
+        else if (Frame.CanGoBack) Frame.GoBack();
         else if (entry is { HasOwnBar: true, IsPreview: false } && entry.IsCurrent(Session.Client)
             && Frame.Navigate(typeof(RustAppPage), RustAppEntry.Profiles(entry.Client))) Frame.BackStack.Clear();
     }
@@ -47,9 +49,7 @@ public sealed partial class RustAppPage
         await Session.SignOutAsync(removeServer);
         if (!ReferenceEquals(Frame?.Content, this) || Session.Client is not null) return;
         // TvAppNavigation.kt: a kept server asks to sign in, a removed one leads to the next one that is left.
-        if (MainPage.TryOpenSaved(Frame)) return;
-        Frame.Navigate(typeof(MainPage));
-        Frame.BackStack.Clear();
+        StartPage.Open(Frame);
     }
 
     private async Task ReadAccountAsync(RustAppEntry entry)

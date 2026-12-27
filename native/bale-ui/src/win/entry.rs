@@ -15,6 +15,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use windows::Foundation::{Rect, TypedEventHandler};
+use windows::Graphics::Display::DisplayInformation;
 use windows::System::VirtualKey;
 use windows::UI::Core::{CoreVirtualKeyStates, CoreWindow};
 use windows::UI::Text::Core::{
@@ -53,6 +54,7 @@ fn system_scope(scope: Scope) -> CoreTextInputScope {
 /// Where a field is drawn, in window pixels.
 #[derive(Clone)]
 pub struct Placed {
+    /// The field, and what else the on-screen keyboard leaves free.
     pub field: Rect,
     /// The laid out text and where its left edge is, scrolled.
     pub text: Option<IDWriteTextLayout>,
@@ -177,7 +179,7 @@ fn dots(length: usize) -> String {
     "•".repeat(length)
 }
 
-/// The keyboard: whether it is up, and what it covers in window pixels.
+/// The keyboard: whether it is up, and what it covers in the window's units.
 pub fn keyboard() -> (bool, Rect) {
     state(|s| (s.keyboard, s.occluded))
 }
@@ -353,6 +355,13 @@ fn pane() -> Result<InputPane> {
         },
     ))?;
     Ok(pane)
+}
+
+/// Pixels per unit of the window: 2 on a 1080p Xbox, 1 where the app has turned layout scaling off (the test app).
+fn pixels_per_unit() -> f32 {
+    DisplayInformation::GetForCurrentView()
+        .and_then(|display| display.RawPixelsPerViewPixel())
+        .map_or(1.0, |pixels| pixels.max(0.1) as f32)
 }
 
 fn keyboard_changed(shown: bool, occluded: Rect) {
@@ -546,22 +555,26 @@ fn context(key: u64, scope: Scope) -> Result<CoreTextEditContext> {
         let Some(placed) = state(|s| s.slot(key).and_then(|slot| slot.placed.clone())) else {
             return Ok(());
         };
-        // The text services want the screen's coordinates; layout scaling is off, so a unit is a pixel.
+        // The text services want the screen's place in the window's units.
         let window = CoreWindow::GetForCurrentThread()?.Bounds()?;
+        let unit = pixels_per_unit();
+        let on_screen = |x: f32, y: f32, width: f32, height: f32| Rect {
+            X: window.X + x / unit,
+            Y: window.Y + y / unit,
+            Width: width / unit,
+            Height: height / unit,
+        };
         let x = |at| placed.text.as_ref().map_or(0.0, |text| text_x(text, at));
         let (from, to) = (x(wanted.start), x(wanted.end));
+        let field = placed.field;
         let bounds = request.LayoutBounds()?;
-        bounds.SetTextBounds(Rect {
-            X: window.X + placed.left + from.min(to),
-            Y: window.Y + placed.top,
-            Width: (to - from).abs(),
-            Height: placed.line,
-        })?;
-        bounds.SetControlBounds(Rect {
-            X: window.X + placed.field.X,
-            Y: window.Y + placed.field.Y,
-            ..placed.field
-        })
+        bounds.SetTextBounds(on_screen(
+            placed.left + from.min(to),
+            placed.top,
+            (to - from).abs(),
+            placed.line,
+        ))?;
+        bounds.SetControlBounds(on_screen(field.X, field.Y, field.Width, field.Height))
     }))?;
     context.FocusRemoved(&TypedEventHandler::new(move |_, _| {
         log::write("the system took the field's focus");

@@ -48,16 +48,46 @@ public class ServerBrandingTests
     [InlineData("{\"mark_url\":null}")]
     [InlineData("{\"mark_url\":42}")]
     [InlineData("{\"mark_url\":\"https://other.example.com/mark.png\"}")]
-    public async Task MissingOrRejectedMarkKeepsTheNameFallback(string document)
+    public async Task AMissingOrRejectedMarkIsNone(string document)
     {
         using var silo = LoopbackApiServer.InOrder(document);
         var branding = await ServerBranding.FetchAsync(silo.Uri);
         Assert.NotNull(branding);
-        var server = new SignInServer(silo.Uri, "Family Media", branding);
+        Assert.Null(branding.MarkUrl);
+        Assert.Null(branding.ServerName);
+    }
 
-        Assert.Null(server.MarkUrl);
-        Assert.Equal("Family Media", server.Name);
-        Assert.Equal("F", server.Initial);
+    [Theory]
+    [InlineData("{\"server_name\":\" \"}")]
+    [InlineData("{\"server_name\":null}")]
+    [InlineData("{\"server_name\":42}")]
+    [InlineData("[]")]
+    [InlineData("not JSON")]
+    public async Task ANameThatIsNoneLeavesTheSavedOne(string document)
+    {
+        using var silo = LoopbackApiServer.InOrder(document);
+
+        Assert.Null((await ServerBranding.FetchAsync(silo.Uri))?.ServerName);
+        Assert.Single(silo.Requests);
+    }
+
+    [Fact]
+    public async Task WithoutAServerThereIsNone()
+    {
+        using var nobody = new LoopbackRefusingPort();
+
+        Assert.Null(await ServerBranding.FetchAsync(nobody.Uri));
+    }
+
+    [Fact]
+    public async Task LeavingTheScreenEndsIt()
+    {
+        using var server = LoopbackApiServer.InOrder("{}");
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => ServerBranding.FetchAsync(server.Uri, cancellation.Token));
+        Assert.Empty(server.Requests);
     }
 
     [Fact]

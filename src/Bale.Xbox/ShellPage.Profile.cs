@@ -1,6 +1,7 @@
 using Bale.Core.Layout;
 using Bale.Core.Profiles;
 using Bale.Xbox.Services;
+using Bale.Xbox.Views;
 using Windows.UI.Xaml;
 
 namespace Bale.Xbox;
@@ -114,6 +115,6 @@ public sealed partial class ShellPage
         // TvAppNavigation.kt pushes Change Account over the shell without destroying the signed-in session.
         ClosePanels();
         _personalReturnToProfile = true;
-        Frame.Navigate(typeof(ChangeAccountPage));
+        Frame.Navigate(typeof(RustAppPage), RustAppEntry.ChangeAccount());
     }
 }

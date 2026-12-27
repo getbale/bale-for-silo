@@ -470,9 +470,7 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
         if (Current == this && Session.Client is null)
         {
             // Removal resolves the MRU survivor; keeping the entry returns to Login on the same server.
-            if (MainPage.TryOpenSaved(Frame)) return;
-            Frame.Navigate(typeof(MainPage));
-            Frame.BackStack.Clear();
+            StartPage.Open(Frame);
         }
     }
 }

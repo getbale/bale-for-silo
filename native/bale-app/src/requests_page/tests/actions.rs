@@ -235,6 +235,8 @@ fn the_question_names_the_title_and_starts_on_the_safe_button() {
     let question = Request::Question {
         title: "Own a".to_owned(),
         text: "Waiting for approval".to_owned(),
+        scrolls: false,
+        alternative: None,
         confirm: CANCEL,
         other: "Close",
         first: Button::Other,
@@ -273,6 +275,8 @@ fn a_removal_is_asked_twice() {
     let second = Request::Question {
         title: "Remove this request?".to_owned(),
         text: "Your failed request for \"Own b\" will be deleted. You can request the title again later.".to_owned(),
+        scrolls: false,
+        alternative: None,
         confirm: REMOVE,
         other: "Keep request",
         first: Button::Other,

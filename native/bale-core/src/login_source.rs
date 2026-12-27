@@ -218,6 +218,13 @@ impl ApiSession {
         stop: &Stop,
         call: impl Fn(Api) -> Result<T, ApiError>,
     ) -> Result<T, ApiError> {
+        if self.is_of_nobody {
+            return call(Api {
+                server: &self.server,
+                headers: &Headers::new(),
+                stop,
+            });
+        }
         let source = *self.login.lock().unwrap_or_else(PoisonError::into_inner);
         // Without C# there is nobody signed in.
         let Some(source) = source else {

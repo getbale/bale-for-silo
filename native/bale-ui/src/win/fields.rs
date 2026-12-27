@@ -1,5 +1,4 @@
-//! The text fields over a page: drawn here in the places that the page, or the host for a page of its own, leaves for them,
-//! edited through [`super::entry`].
+//! The text fields over a page: drawn here in the places that the page leaves for them, edited through [`super::entry`].
 //!
 //! The layer has its own container over the page's, because pages rebuild everything under their own root.
 
@@ -14,6 +13,7 @@ use super::field::FieldView;
 pub use super::field::{Kind, Look};
 use super::gfx::Graphics;
 use super::motion::Motion;
+use crate::grid::GridLines;
 use crate::layout::{Layout, XBOX};
 use crate::log;
 use crate::text_entry::Field;
@@ -50,6 +50,10 @@ pub fn look(field: &Field, rect: [f32; 4], scale: f32) -> Look {
             )
         }
     };
+    let free_below = match field.kind {
+        Kind::Search => first_results(&layout) - rect[1] - rect[3],
+        Kind::Pill => 0.0,
+    };
     Look {
         kind: field.kind,
         rect: rect.map(px),
@@ -65,23 +69,30 @@ pub fn look(field: &Field, rect: [f32; 4], scale: f32) -> Look {
         ring: ring(scale),
         caret: caret(scale),
         edges: edges(scale),
+        free_below: px(free_below.max(0.0)),
     }
 }
 
+/// Where Search's first row of results ends, with its titles (epx).
+fn first_results(layout: &Layout) -> f32 {
+    let lines = GridLines::new(layout);
+    lines.second_art - lines.row_gap
+}
+
 /// The focus ring's reach outside a field and its line, in pixels.
-pub fn ring(scale: f32) -> (f32, f32) {
+fn ring(scale: f32) -> (f32, f32) {
     let layout = Layout::new(XBOX);
     let px = |epx: f32| (epx * scale).round();
     (px(layout.focus_reach), px(layout.focus_line))
 }
 
 /// XAML's caret: one unit wide.
-pub fn caret(scale: f32) -> f32 {
+fn caret(scale: f32) -> f32 {
     scale.round().max(1.0)
 }
 
 /// The search look's hairlines: 1 at rest, 2 focused.
-pub fn edges(scale: f32) -> (f32, f32) {
+fn edges(scale: f32) -> (f32, f32) {
     (scale.round().max(1.0), (2.0 * scale).round().max(1.0))
 }
 
@@ -92,10 +103,6 @@ pub struct FieldLayer {
     root: ContainerVisual,
     looks: Vec<(String, Look)>,
     views: Vec<(String, FieldView)>,
-    /// The host element's top left in the window, in physical pixels.
-    origin: (f32, f32),
-    /// Hidden: the page or the host keeps the fields' places but nothing shows (a panel over them).
-    hidden: bool,
 }
 
 impl Drop for FieldLayer {
@@ -111,7 +118,7 @@ impl Drop for FieldLayer {
 }
 
 impl FieldLayer {
-    /// A layer at the top of the host's `container`, `scale` physical pixels to the host's unit.
+    /// A layer at the top of the host's `container`, `scale` physical pixels to the epx.
     pub fn new(
         compositor: &Compositor,
         container: &ContainerVisual,
@@ -127,8 +134,6 @@ impl FieldLayer {
             root,
             looks: Vec::new(),
             views: Vec::new(),
-            origin: (0.0, 0.0),
-            hidden: false,
         };
         layer.set_scale(scale)?;
         Ok(layer)
@@ -143,15 +148,7 @@ impl FieldLayer {
     }
 
     /// The fields' looks and places from now on, in the order of [`entry::define`]'s fields.
-    pub fn set(
-        &mut self,
-        looks: Vec<(String, Look)>,
-        origin: (f32, f32),
-        hidden: bool,
-    ) -> Result<()> {
-        self.origin = origin;
-        self.hidden = hidden;
-        self.root.SetIsVisible(!hidden)?;
+    pub fn set(&mut self, looks: Vec<(String, Look)>) -> Result<()> {
         let mut views = Vec::with_capacity(looks.len());
         for (id, look) in &looks {
             let kept = self
@@ -186,23 +183,20 @@ impl FieldLayer {
         for (id, view) in &mut self.views {
             if let Some(shown) = state.iter().find(|shown| &shown.id == id) {
                 view.show(&self.gfx, &self.motion, shown)?;
-                entry::set_placed(id, view.placed(self.origin));
+                // An app's page fills the window.
+                entry::set_placed(id, view.placed((0.0, 0.0)));
             }
         }
         entry::layout_changed();
         Ok(())
     }
 
-    /// Each field's id and box in the host's units, for the debug server.
+    /// Each field's id and box in epx, for the debug server.
     pub fn boxes(&self, scale: f32) -> Vec<(String, [f32; 4])> {
         self.views
             .iter()
             .map(|(id, view)| (id.clone(), view.look().rect.map(|v| v / scale)))
             .collect()
-    }
-
-    pub fn hidden(&self) -> bool {
-        self.hidden
     }
 
     fn recover(&mut self) {
@@ -218,8 +212,7 @@ impl FieldLayer {
         for (_, old) in self.views.drain(..) {
             let _ = self.root.Children().and_then(|c| c.Remove(&old.root));
         }
-        let (origin, hidden) = (self.origin, self.hidden);
-        if let Err(error) = self.set(looks, origin, hidden) {
+        if let Err(error) = self.set(looks) {
             log::write(&format!("fields redraw: {error}"));
         }
     }

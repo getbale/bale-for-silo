@@ -43,7 +43,7 @@ public sealed class ProfilePagesWiringTests
         InOrder(Method(page, "public bool OnBack()"), "DismissProfilePrompt()", "if (_rust is null && ShowsProfiles", "LeaveProfiles(entry);",
             "_rust.Key(VirtualKey.Escape");
         InOrder(Method(Read("RustAppPage.Profiles.cs"), "private void LeaveProfiles("), "DebugServer.CloseAuthPreview(Frame)",
-            "Session.TryCancelProfileSwitch(Frame)", "_leave.Show();", "TellStays();");
+            "Session.TryCancelProfileSwitch(Frame)", "AskToLeave();", "TellStays();");
     }
 
     /// <summary>Leaving the offer is "Ask every time".</summary>
@@ -58,7 +58,7 @@ public sealed class ProfilePagesWiringTests
     [Fact]
     public void OnlyTheFormAndChangeAccountLeadBackToTheProfileThatASwitchClosed() =>
         InOrder(Method(Read("RustAppPage.Profiles.cs"), "private void OnNavigatedFromProfiles("),
-            "e.SourcePageType == typeof(ChangeAccountPage) || e.Parameter is RustAppEntry { Kind: RustAppEntry.ProfileEditorKind }",
+            "e.Parameter is RustAppEntry { Kind: RustAppEntry.ChangeAccountKind or RustAppEntry.ProfileEditorKind };",
             "if (ShowsProfiles && !IsProfilePreview && !comesBack) Session.ForgetProfileSwitchReturn();");
 
     /// <summary>Nothing of a made-up household reaches the signed-in viewer: the page doesn't ask for it, and the host doesn't do it.</summary>
@@ -121,8 +121,8 @@ public sealed class ProfilePagesWiringTests
             "RustAppEntry.ProfilePicture(editor, edited)");
         Assert.DoesNotContain("Session.", profileBranch);
         Assert.DoesNotContain("AppSettings.", profileBranch);
-        Assert.Contains("or RustAppPage { IsProfilePreview: true })", source);
-        Assert.Contains("if (frame.Content is RustAppPage) break;", source);
+        Assert.Contains("while (frame.Content is RustAppPage { IsProfilePreview: true }", source);
+        Assert.Contains("if (frame.Content is RustAppPage { IsProfilePreview: true }) break;", source);
         var preview = Method(Read("Views/RustAppEntry.cs"), "internal static RustAppEntry ProfilesPreview(");
         Assert.Contains("CreateProfilesPage(sample: true", preview);
         Assert.Contains("IsPreview = true, OwnsClient = true", preview);

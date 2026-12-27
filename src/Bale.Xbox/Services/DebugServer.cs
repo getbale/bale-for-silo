@@ -2,6 +2,7 @@
 using System.Diagnostics;
 using System.Text;
 using Bale.Core.Connection;
+using Bale.Core.Native;
 using Bale.Xbox.Controls;
 using Bale.Xbox.Views;
 using Windows.ApplicationModel.Core;
@@ -1062,8 +1063,7 @@ internal sealed partial class DebugServer
             case ("POST", "/fault/change-account"):
                 return ("200 OK", await OnUiAsync(() =>
                 {
-                    if (CurrentPage(out _) is not ChangeAccountPage account) return "open Change account first\n";
-                    account.DebugShowAccountError();
+                    if (CurrentPage(out _) is not RustAppPage page || !page.DebugFailAccountChange()) return "open Change account first\n";
                     return "account error triggered\n";
                 }));
             case ("POST", "/fault/playback"):
@@ -1147,31 +1147,26 @@ internal sealed partial class DebugServer
         if (path == "/show/servers")
         {
             CloseAuthPreview(frame, all: true);
-            frame.Navigate(typeof(ServerListPage), fixture);
+            frame.Navigate(typeof(RustAppPage), RustAppEntry.AccountsPreview(fixture));
         }
         else if (path == "/show/accounts")
         {
             CloseAuthPreview(frame, all: true);
-            frame.Navigate(typeof(ChangeAccountPage), new AccountsNavigation(fixture));
+            frame.Navigate(typeof(RustAppPage), RustAppEntry.ChangeAccountPreview(fixture));
         }
         else
         {
-            var screen = path switch
+            var first = path switch
             {
-                "/show/server" => ConnectionScreen.Server,
-                "/show/server/http-warning" => ConnectionScreen.HttpWarning,
-                "/show/server/discovery" => ConnectionScreen.Discovery,
-                "/show/login/expired" => ConnectionScreen.Expired,
-                "/show/login/password" => ConnectionScreen.Password,
-                _ => ConnectionScreen.Login,
+                "/show/server" => SignInSample.Address,
+                "/show/server/http-warning" => SignInSample.Consent,
+                "/show/server/discovery" => SignInSample.Nearby,
+                "/show/login/expired" => SignInSample.Expired,
+                "/show/login/password" => SignInSample.Password,
+                _ => SignInSample.Code,
             };
-            var request = new ConnectionNavigation(fixture, screen);
-            if (frame.Content is MainPage { IsAuthPreview: true } page) page.ShowPreview(request);
-            else
-            {
-                CloseAuthPreview(frame, all: true);
-                frame.Navigate(typeof(MainPage), request);
-            }
+            CloseAuthPreview(frame, all: true);
+            frame.Navigate(typeof(RustAppPage), RustAppEntry.SignInPreview(fixture, first));
         }
         return ("200 OK", "connection preview opened; no network requests or saved-state writes; Back or show home returns\n");
     }
@@ -1179,13 +1174,12 @@ internal sealed partial class DebugServer
     internal static bool CloseAuthPreview(Frame frame, bool all = false)
     {
         var closed = false;
-        while (frame.Content is MainPage { IsAuthPreview: true } or ServerListPage { IsAuthPreview: true } or ChangeAccountPage { IsAuthPreview: true }
-            or RustAppPage { IsProfilePreview: true })
+        while (frame.Content is RustAppPage { IsProfilePreview: true } or RustAppPage { IsConnectionPreview: true })
         {
             if (!frame.CanGoBack)
             {
                 // Profile previews must never re-resolve, select or persist a real profile, even without an opener.
-                if (frame.Content is RustAppPage) break;
+                if (frame.Content is RustAppPage { IsProfilePreview: true }) break;
                 Session.ContinueToHome(frame);
                 closed = true;
                 break;
