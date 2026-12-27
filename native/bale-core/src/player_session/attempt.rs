@@ -17,6 +17,7 @@ use crate::api::{ApiError, Stop};
 use crate::home_layout::new_id;
 use crate::playback_calls::session::{self, SessionArguments};
 use crate::playback_plan::{PlaybackDecision, PlaybackPlan};
+use crate::player_subtitles::drawn::Drawn;
 use crate::reanchor;
 use crate::sign_in::Renewal;
 use crate::tone_map;
@@ -139,6 +140,8 @@ pub struct NewPlanAnswer {
     pub attempt_count: i32,
     /// The first thing that the plan changes about the stream, by its name in the log. `None`: the stream can go on.
     pub change: Option<&'static str>,
+    /// The plan's subtitle can't come to a stream that is open already.
+    pub subtitle_opens_source: bool,
     /// A seek's plan is the same route.
     pub keeps_route: bool,
 }
@@ -186,6 +189,10 @@ impl Attempt {
             ),
             video_decode: start.client_capabilities.video_decode.clone(),
         }
+    }
+
+    pub fn plan(&self) -> &PlaybackPlan {
+        &self.plan
     }
 
     pub fn plan_identity(&self) -> PlanIdentity {
@@ -317,11 +324,12 @@ impl Attempt {
         }
     }
 
-    /// Keeps the server's answer until the player takes it. An older question's is of no use anymore.
+    /// Keeps the server's answer until the player takes it. An older question's is of no use anymore. `server`: its address.
     pub fn answered(
         &mut self,
         sent: &Sending,
         decision: PlaybackDecision,
+        server: &str,
     ) -> Result<NewPlanAnswer, SessionError> {
         let keeps_route =
             reanchor::keeps_route(&self.plan, &decision, &self.session, &self.start.file_id);
@@ -329,7 +337,10 @@ impl Attempt {
             true => adoption::audio_report_change(&self.plan, plan),
             false => adoption::transport_change(&self.plan, plan),
         };
-        let change = decision.playback_plan.as_ref().and_then(changed);
+        let plan = decision.playback_plan.as_ref();
+        let change = plan.and_then(changed);
+        let subtitle_opens_source =
+            plan.is_some_and(|plan| Drawn::of(plan, server).needs_new_source());
         let question = self.question.as_mut();
         if let Some(question) = question.filter(|question| question.number == sent.number) {
             question.answer = Some(decision.clone());
@@ -339,6 +350,7 @@ impl Attempt {
             decision,
             attempt_count: sent.attempt_count,
             change,
+            subtitle_opens_source,
             keeps_route,
         })
     }

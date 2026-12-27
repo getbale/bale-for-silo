@@ -67,7 +67,7 @@ public sealed class PlaybackPlanTests
         ["display.requires_hdr10"] = _ => { },
         ["dolby_vision7.requires_base_layer"] = _ => { },
         ["dolby_vision7.validate_plan"] = _ => { },
-        ["subtitles.resolve_embedded"] = _ => { },
+        ["subtitles.in_brief"] = writer => writer.WriteString("server", "https://silo.example.com"),
         ["tone_map.requires_tone_map"] = writer =>
         {
             writer.WriteBoolean("sdr_output", true);

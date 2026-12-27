@@ -50,13 +50,15 @@ public sealed partial class PlaybackClient
         return new(Server, scope, plan, uri, _captureHeaders);
     }
 
-    /// <summary>The sidecar Bale's overlay should draw for this plan, or null (off, burned in, unusable).</summary>
-    public PlaybackSubtitleSource? ResolveSubtitles(PlaybackPlan plan) => PlaybackSubtitleResolver.Resolve(plan, Server);
-
-    public PlaybackSubtitleSource? ResolveEmbeddedPgs(PlaybackPlan plan) => PlaybackSubtitleResolver.ResolveEmbeddedPgs(plan, Server);
-
-    /// <summary>The in-container image track Bale's overlay should draw for this plan, or null.</summary>
-    public PlaybackEmbeddedSubtitle? ResolveEmbeddedSubtitles(PlaybackPlan plan) => PlaybackSubtitleResolver.ResolveEmbedded(plan);
+    /// <summary>
+    /// What the player draws for this plan, in a word for bale-cli: the kind of its file ("ass"), a track of the film itself
+    /// ("bitmap stream=3") or "none" (native/bale-core/src/player_subtitles/drawn.rs).
+    /// </summary>
+    public string DescribeSubtitles(PlaybackPlan plan) => BaleCoreNative.Call("subtitles.in_brief", writer =>
+    {
+        writer.Server("plan", plan);
+        writer.WriteString("server", NativeAddress.Of(Server));
+    }, BaleCoreJson.Default.String);
 
     public Task<ServerPlaybackCapabilities> GetCapabilitiesAsync(CancellationToken cancellationToken = default) =>
         GetCapabilitiesAsync(_captureScope(), cancellationToken);

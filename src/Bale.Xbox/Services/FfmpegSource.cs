@@ -230,7 +230,7 @@ internal static class FfmpegSource
 
     /// <summary>
     /// Wrapper patch 0022: decoded bitmaps of this one subtitle stream go to the overlay bound to the
-    /// token (SubtitleOverlay.BindBitmaps) instead of becoming cues. Both options or neither.
+    /// token (bale_sub_overlay_bind_bitmaps) instead of becoming cues. Both options or neither.
     /// </summary>
     /// <summary>
     /// Hand MF display-sized SDR on the tone-map route: its video processor leaks driver state per open when
@@ -275,6 +275,8 @@ internal static class FfmpegSource
         return requested;
     }
 
+    private const ulong MaxCaptionToken = 999_999_999;
+
     internal static void ApplySubtitleSink(MediaSourceConfig config, int? streamIndex, ulong token)
     {
         if (streamIndex is not { } index || token == 0) return;
@@ -284,13 +286,12 @@ internal static class FfmpegSource
 
     /// <summary>
     /// Fork bale.84's caption tap (bale/README.md "In-band caption packet tap"): every packet of the playing H.264, HEVC
-    /// or MPEG-2 video stream goes to the closed caption decoder registered under the token (ClosedCaptions.Register,
-    /// 1..ClosedCaptions.MaxToken). A remount is a new media source and needs a new token (PlayerPage.Captions.cs
-    /// StartCaptions gives each mount its own).
+    /// or MPEG-2 video stream goes to the closed caption decoder registered under the token (1 to
+    /// <see cref="MaxCaptionToken"/>). A remount is a new media source with a token of its own (PlayerSubtitles.OpenCaptions).
     /// </summary>
     internal static void ApplyCaptionSink(MediaSourceConfig config, ulong token)
     {
-        if (token is 0 or > ClosedCaptions.MaxToken) return;
+        if (token is 0 or > MaxCaptionToken) return;
         config.FFmpegOptions["bale_cc_sink"] = token.ToString(CultureInfo.InvariantCulture);
     }
 

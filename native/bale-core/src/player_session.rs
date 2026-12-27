@@ -24,4 +24,4 @@ pub mod viewer;
 pub mod withdraw;
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

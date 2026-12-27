@@ -48,10 +48,10 @@ public static class PlaybackOptionsTabs
 
     /// <summary>
     /// The number of real tracks in <paramref name="rows"/>: Off is not a track, each in-band closed caption channel is
-    /// (<see cref="PlaybackClosedCaptions.ChannelOf"/>; TvSubtitleHudState.kt lists player-discovered tracks as rows).
+    /// (<see cref="PlaybackClosedCaptions.IsRow"/>; TvSubtitleHudState.kt lists player-discovered tracks as rows).
     /// </summary>
     public static int TrackCount(IReadOnlyList<PlaybackTrackRow> rows) =>
-        rows.Count(row => row.TrackIndex >= 0 || PlaybackClosedCaptions.ChannelOf(row.TrackIndex) is not null);
+        rows.Count(row => row.TrackIndex >= 0 || PlaybackClosedCaptions.IsRow(row.TrackIndex));
 
     /// <summary>
     /// The row Down from the tab bar lands on: the checked track (TvPlayerHud.kt HudSubtitlesPane entryRow), else

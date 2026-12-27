@@ -69,10 +69,13 @@ mod pieces_abi;
 #[path = "surface_abi.rs"]
 mod surface_abi;
 
+#[path = "subtitles_abi.rs"]
+mod subtitles_abi;
+
 #[path = "app_abi/mod.rs"]
 mod app_abi;
 
-const ABI_VERSION: u32 = 79;
+const ABI_VERSION: u32 = 80;
 
 const OK: i32 = 0;
 const S_FALSE: i32 = 1;

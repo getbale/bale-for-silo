@@ -37,6 +37,9 @@ public sealed partial class PlayerPage
         public bool Started { get; set; }
         public double? PlayingFrom { get; set; }
         public bool FailureQueued { get; set; }
+        private static ulong s_mounts;
+        /// <summary>By which the subtitles know this mount. Never 0.</summary>
+        public ulong Number { get; } = Interlocked.Increment(ref s_mounts);
         /// <summary>This mount's start budget (PlayerPage.StartBudget.cs), from its creation to its first frame.</summary>
         public PlaybackStartBudget? StartBudget { get; set; }
         /// <summary>MountPlanAsync is still building this mount (under the lifecycle), as opposed to waiting for the backend.</summary>
@@ -103,19 +106,9 @@ public sealed partial class PlayerPage
         public bool StageOutput8Bit { get; set; }
         public int? BaseLayerStreamIndex { get; set; }
         public PlaybackRouteDecision Route { get; set; } = null!;
-        // Set by StartSubtitles for an in-container image track: the FFmpeg source feeds the overlay.
+        // Set by StartSubtitles for pictures in the film itself: the FFmpeg source hands them over under the token.
         public int? SubtitleStreamIndex { get; set; }
         public ulong SubtitleSinkToken { get; set; }
-        /// <summary>
-        /// This mount's in-band closed caption decoder (PlayerPage.Captions.cs): the FFmpeg source's packet tap feeds it under
-        /// <see cref="CaptionToken"/> (bale_cc_sink). Null off FFmpeg or for a codec the tap does not read; disposed with the mount.
-        /// </summary>
-        public ClosedCaptions? CaptionDecoder { get; set; }
-        public ulong CaptionToken { get; set; }
-        /// <summary>The overlay draws <see cref="CaptionDecoder"/>'s captions (the viewer picked CC).</summary>
-        public bool CaptionsAttached { get; set; }
-        /// <summary>The fixed stage at which this mount's native embedded subtitle could not be mounted, or null.</summary>
-        public string? EmbeddedSubtitleFailure { get; set; }
         public MediaPlaybackItem? Item { get; set; }
         public AudioTrack? SelectedAudioTrack { get; set; }
         /// <summary>Network throughput for the Stats tab's Estimated bandwidth row (one sample a second).</summary>
@@ -198,7 +191,7 @@ public sealed partial class PlayerPage
         attempt.Cancellation.Token.ThrowIfCancellationRequested();
         // A kept overlay (seek reanchor) must not show the previous mount's track over this one;
         // StartSubtitles below reloads this plan's track for the new mount.
-        ClearSubtitles();
+        _subtitles.Clear();
         var early = EarlyStreamFor(attempt, playerStart);
         var transport =
 #if DEBUG_SERVER
@@ -389,7 +382,7 @@ public sealed partial class PlayerPage
                 // In-band closed captions (fork bale.84's packet tap, docs/closed-captions.md): an H.264, HEVC or MPEG-2 mount
                 // gets its own decoder and bale_cc_sink token, drawn at once while CC is on. After the transport opened, so an
                 // HLS mount's clock already starts at its first segment (StartPlayerClockAt), the captions' timing origin.
-                StartCaptions(attempt, media, config);
+                StartCaptions(media, config);
                 var engineSource = attempt.UseEngine;
 #if DEBUG_SERVER
                 engineSource |= DebugPresentEngineSwitch.Seconds > 0;
@@ -655,7 +648,7 @@ public sealed partial class PlayerPage
                 media.RandomStream = NativeRandomAccessStream(media.Stream!);
                 media.Source = MediaSource.CreateFromStream(media.RandomStream, transport.MimeType ?? "video/mp4");
                 // Windows' own source has no packet tap: no captions on this mount, but its plan still decides whether CC stays on.
-                StartCaptions(attempt, media, null);
+                StartCaptions(media, null);
             }
         }
 
@@ -927,14 +920,9 @@ public sealed partial class PlayerPage
                     if (!sender.SelectVideo(index))
                         throw new InvalidDataException("The DV7 base layer could not be selected.");
                 }
-                // silo-apple AetherPlaybackController.validateEmbeddedSubtitleSelection: the bound stream must be
-                // in the opened demuxer's subtitle inventory, or the sink never receives a bitmap.
-                if (media.SubtitleStreamIndex is { } subtitleStream && !PlaybackEmbeddedSubtitleFailure.Mounted(subtitleStream,
-                        ffmpeg.SubtitleStreams.Select(stream => stream.StreamIndex)))
-                {
-                    Log.Info("player: subtitles failed stage=embedded inventory");
-                    media.EmbeddedSubtitleFailure ??= "inventory";
-                }
+                // Only a stream whose decoder opened hands over pictures.
+                if (media.SubtitleStreamIndex is not null)
+                    _subtitles.FoundStreams(media.Number, ffmpeg.SubtitleStreams.Select(stream => stream.StreamIndex).ToArray());
             }
             if (attempt.Plan?.Delivery == "original_http")
                 SelectOriginalAudioTrack(attempt, media, attempt.Plan.SelectedTracks?.Audio?.Index);
@@ -952,7 +940,11 @@ public sealed partial class PlayerPage
                 if (index >= 0) sender.SelectAudio(index);
             }
             // Before Play, as for audio: the subtitle_embedded_failed replan keeps this session and position.
-            if (RecoverEmbeddedSubtitle(attempt, media)) return;
+            if (_subtitles.Opened(media.Number, attempt.Replanned))
+            {
+                AskForAnotherSubtitle(attempt, media);
+                return;
+            }
             // TvVideoPlaybackStarter.kt's player coordinate may be zero on reanchored HLS even
             // when the source is minutes into the title. Set it once, only after native opening.
             // Not on a source that opens there: a forward-only one (progressive remux, HLS through FFmpeg) can't seek, and
@@ -1380,11 +1372,8 @@ public sealed partial class PlayerPage
         media.StartBudget = null;
         Cleanup("detach video output guard", () => media.VideoOutputGuard?.Dispose());
         media.VideoOutputGuard = null;
-        // The mount's caption decoder goes with it (UI thread): bale_cc_destroy unregisters its token and drops its track from
-        // the overlay, and the closing FFmpeg source's last pushes then find no decoder. A remount brings its own (StartCaptions).
-        Cleanup("dispose closed captions", () => media.CaptionDecoder?.Dispose());
-        media.CaptionDecoder = null;
-        media.CaptionsAttached = false;
+        // Before the source closes: its last packets then find no decoder for closed captions.
+        Cleanup("close the mount's subtitles", _subtitles.CloseMount);
         media.Opening.TrySetCanceled(media.Token);
 #if DEBUG_SERVER
         // The engine player reads this mount's source; stop it before the source goes.

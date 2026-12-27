@@ -128,7 +128,6 @@ namespace Bale.Xbox
         private void Pause(Attempt attempt) => attempt.Media!.Player.Pause();
         private void DisposeMount(Attempt attempt)
         {
-            ClearPgsForTest();
             attempt.Media!.Cancellation.Cancel();
             attempt.Media.Cancellation.Dispose();
             attempt.Media = null;
@@ -140,8 +139,6 @@ namespace Bale.Xbox
             if (paused) session.PlaybackState = MediaPlaybackState.Paused;
             attempt.Media = new(transport, session);
             Mounts.Add((transport, start, paused));
-            if (attempt.Client.Playback.ResolveSubtitles(attempt.Plan) is { IsBitmap: true } source)
-                StartPgsSubtitles(attempt, attempt.Media, source);
             return Task.CompletedTask;
         }
         // PlayerPage.SeekWatchdog.cs: every local seek that moves the clock is watched (pinned by source in
@@ -204,12 +201,7 @@ namespace Bale.Xbox
         private void AdoptBufferingPlan(Attempt attempt, bool controllerInitiated, int? requestedEstimateKbps) =>
             BufferingAdoptions.Add((controllerInitiated, requestedEstimateKbps));
         private BufferingQualityReplan? ClientBufferingReplan(string operation) => KeptBufferingReplan is { } kept ? kept with { Operation = operation } : null;
-        private void PushSubtitleClock(bool force)
-        {
-            var source = SourcePosition(_attempt);
-            RefreshPgsSubtitles(source);
-            SubtitleClocks.Add(SubtitleClockPush.Milliseconds(source - _subtitleTimingOrigin));
-        }
+        private static void PushSubtitleClock(bool force) { }
         private static void LogFailure(string operation, Exception error) => Log.Info($"{operation}: {error.GetType().Name}");
         // PlayerPage.SessionRenewal.cs needs the whole page; the seek tests only count the renewals a lost session asks for.
         internal int Renewals { get; private set; }

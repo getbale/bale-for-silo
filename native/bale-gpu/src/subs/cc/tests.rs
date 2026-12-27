@@ -496,6 +496,8 @@ fn channels_are_selected_and_seen() {
     assert_eq!(captions.seen(), SEEN_CC3 | SEEN_CC_DATA);
     let captions = Captions::new();
     assert_eq!(captions.select(3, 0), S_OK);
+    // The player picks the channel first: a new stream keeps it.
+    assert_eq!(captions.register(0xCC00_0003), S_OK);
     run(&captions, &slots, &(0..30).collect::<Vec<_>>(), 4, 1);
     assert_eq!(
         captions.cues().last().map(Cue::text).as_deref(),

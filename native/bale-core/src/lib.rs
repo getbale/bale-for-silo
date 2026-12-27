@@ -19,7 +19,6 @@ pub mod abi_log_redaction;
 pub mod abi_meters;
 pub mod abi_packet_source;
 pub mod abi_page;
-pub mod abi_pgs_schedule;
 pub mod abi_pictures;
 pub mod abi_playback_closed_captions;
 pub mod abi_playback_input;
@@ -33,7 +32,6 @@ pub mod abi_shell;
 pub mod abi_skip_markers;
 pub mod abi_start_budget;
 pub mod abi_stream;
-pub mod abi_subtitle_stage;
 pub mod abi_throughput;
 pub mod account_calls;
 pub mod api;
@@ -108,6 +106,7 @@ mod playback_seek;
 pub mod playback_stats;
 pub mod playback_up_next;
 pub mod player_session;
+pub mod player_subtitles;
 pub mod problem_log;
 pub mod profile_form;
 pub mod progressive_stream;
@@ -160,6 +159,6 @@ mod ffmpeginteropx_bindings;
 #[cfg(any(test, windows))]
 mod video_output_guard;
 #[cfg(windows)]
-mod windows_threads;
+pub mod windows_threads;
 #[cfg(windows)]
 mod winrt_video_output_guard;

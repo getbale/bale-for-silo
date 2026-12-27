@@ -90,7 +90,7 @@ public sealed class PlayerTakenPlansTests
     public void AnAnswerInPlaceIsNoNewPlanForTheBufferingQuality()
     {
         var subtitle = Method("PlayerPage.Tracks.cs", "private bool TryAdoptSubtitleInPlace(", "private void SaveTrackPicks(");
-        InOrder(subtitle, Take, "ClearSubtitles();", "StartSubtitles(attempt, media);");
+        InOrder(subtitle, Take, "ChangeSubtitle(attempt, media);");
         var report = Method("PlayerPage.Tracks.cs", "await attempt.Play.ReportAudioAsync(", "catch (OperationCanceledException) { Log.Info(\"player: audio report timed out");
         InOrder(report, "await RemountOnAudioReportAsync(attempt, media, answer);", Take);
         foreach (var inPlace in new[] { subtitle, report })

@@ -24,7 +24,7 @@ use super::replan_body::QualityStep;
 use super::start_body::{InvalidStart, StartArguments, start_body};
 use crate::api::Stop;
 use crate::playback_calls::session;
-use crate::playback_plan::PlaybackDecision;
+use crate::playback_plan::{PlaybackDecision, PlaybackPlan};
 use crate::sign_in::Renewal;
 
 /// Questions whose answer comes from the server.
@@ -262,8 +262,15 @@ impl Plays {
         let lowered = asked.lowered.as_ref();
         let question = locked(&attempt).question(number, asked.wanted, lowered, asked.limits)?;
         let decision = question.send(&self.server, stop)?;
-        let answer = locked(&attempt).answered(&question, decision)?;
+        let answer = locked(&attempt).answered(&question, decision, self.server.address())?;
         json(&answer)
+    }
+
+    /// What `read` finds in the plan that the play has now. None once the play is over.
+    pub fn read_plan<T>(&self, attempt: u64, read: impl FnOnce(&PlaybackPlan) -> T) -> Option<T> {
+        let attempt = self.attempt(attempt).ok()?;
+        let attempt = locked(&attempt);
+        Some(read(attempt.plan()))
     }
 
     fn keep(&self, number: u64, attempt: Attempt) -> Asked {

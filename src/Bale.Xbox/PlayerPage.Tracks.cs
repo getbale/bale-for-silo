@@ -31,13 +31,13 @@ public sealed partial class PlayerPage
 
     /// <summary>
     /// The Detail lists without their Auto rows: in the player a pick names a track (or Off). Subtitles end with a row per
-    /// in-band closed caption channel the player has found (PlaybackClosedCaptions.WithEntries, PlayerPage.Captions.cs).
+    /// in-band closed caption channel the player has found (PlaybackClosedCaptions.WithEntries).
     /// </summary>
     private IReadOnlyList<PlaybackSelectorOption> TrackOptions(PlaybackSelectorKind kind)
     {
         if (_attempt is not { } attempt || PlayingSelection() is not { } selection) return [];
         var options = attempt.Request.Detail.Files.Tracks(kind, selection);
-        return kind == PlaybackSelectorKind.Subtitles ? attempt.Captions.WithEntries(options) : options;
+        return kind == PlaybackSelectorKind.Subtitles ? _subtitles.Captions.WithEntries(options) : options;
     }
 
     /// <summary>The value a focused Audio / Subtitles pill shows ("English", "Off").</summary>
@@ -372,23 +372,17 @@ public sealed partial class PlayerPage
     /// </summary>
     private bool TryAdoptSubtitleInPlace(Attempt attempt, Mount media, PlaybackNewPlan answer, int? audioIndex)
     {
-        if (audioIndex is not null || answer.Decision.PlaybackPlan is not { } plan) return false;
+        if (audioIndex is not null || answer.Decision.PlaybackPlan is null) return false;
         if (answer.Change is { } change)
         {
             // A fixed field name, never a value.
             Log.Info("player: subtitle answer changes " + change + "; remounting");
             return false;
         }
-        // The FFmpeg sink's token is fixed when the mount opens; a fresh bind would never receive.
-        if (attempt.Client.Playback.ResolveEmbeddedPgs(plan) is null
-            && attempt.Client.Playback.ResolveEmbeddedSubtitles(plan) is not null) return false;
+        // The FFmpeg source learned at its opening whose pictures to hand over.
+        if (answer.SubtitleOpensSource) return false;
         attempt.Play!.Take(answer);
-        // The overlay stays; only its track changes (ClearSubtitles also unbinds a demuxer image track).
-        ClearSubtitles();
-        StartSubtitles(attempt, media);
-        // A server subtitle the answer plays ends closed captions; an Off a CC pick asked for draws them on the cleared overlay.
-        AdoptCaptions(attempt, media);
-        PushSubtitleClock(force: true);
+        ChangeSubtitle(attempt, media);
         Log.Info("player: subtitle switched in place");
         SaveTrackPicks(attempt);
         UpdateTrackValues();

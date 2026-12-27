@@ -53,6 +53,24 @@ REQUIRED = frozenset("""
     bale_ui_resume
     bale_ui_return_slot
     bale_ui_set_accent
+    bale_ui_subtitles_begin_play
+    bale_ui_subtitles_captions
+    bale_ui_subtitles_clear
+    bale_ui_subtitles_clock
+    bale_ui_subtitles_close
+    bale_ui_subtitles_close_mount
+    bale_ui_subtitles_cover
+    bale_ui_subtitles_drop_layer
+    bale_ui_subtitles_found_streams
+    bale_ui_subtitles_layout
+    bale_ui_subtitles_open
+    bale_ui_subtitles_open_captions
+    bale_ui_subtitles_opened
+    bale_ui_subtitles_pick
+    bale_ui_subtitles_settle_pick
+    bale_ui_subtitles_start
+    bale_ui_subtitles_step
+    bale_ui_subtitles_style
     bale_ui_surface_close
     bale_ui_surface_open
     bale_ui_surface_set
@@ -66,6 +84,9 @@ DEBUG_ONLY = frozenset("""
     bale_ui_open
     bale_ui_shell_memory
     bale_ui_stats
+    bale_ui_subtitles_captions_report
+    bale_ui_subtitles_load
+    bale_ui_subtitles_report
     bale_ui_trueline
 """.split())
 

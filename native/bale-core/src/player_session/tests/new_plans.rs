@@ -259,6 +259,29 @@ fn only_an_audio_report_takes_another_audio_recipe() {
     assert_eq!(player.run(report).unwrap()["change"], Value::Null);
 }
 
+/// FFmpeg must know of pictures in the film as it opens it, and only then.
+#[test]
+fn an_answer_says_whether_its_subtitle_can_come_to_the_open_stream() {
+    let mut in_file = samples::plan("plan-1");
+    let render =
+        json!({ "mode": "render", "track_id": "track", "embedded": { "stream_index": 3 } });
+    in_file["subtitle"] = render;
+    let mut windows = in_file.clone();
+    windows["subtitle"]["inventory"] = json!([{ "track_id": "track", "codec": "hdmv_pgs_subtitle", "url": "/api/v2/stream/session/subtitles/1.sup" }]);
+    for (plan, opens_source) in [
+        (samples::plan("plan-1"), false),
+        (windows, false),
+        (in_file, true),
+    ] {
+        let server = planning(vec![planned(plan)]);
+        let (player, attempt) = play(&server);
+        let tracks = json!({ "audio": null, "subtitle": 1 });
+        let answer = player.run(wanted(attempt, "tracks", tracks)).unwrap();
+        assert_eq!(answer["change"], Value::Null);
+        assert_eq!(answer["subtitle_opens_source"], opens_source);
+    }
+}
+
 #[test]
 fn a_seek_uses_only_a_plan_of_the_same_route() {
     let same = samples::plan("plan-0");

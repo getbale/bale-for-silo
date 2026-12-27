@@ -62,7 +62,7 @@ Layout and look are not listed here: `docs/ui/ui-spec.md` is their source.
   (`session.refresh`, native/bale-core/src/account_calls/session.rs).
 - **Closed caption channels:** the subtitle menus offer every CEA-608 channel the stream carries, a row each (CC1 to
   CC4; a stream with CC1 alone keeps one "CC" row), where Android TV and AetherEngine show one CC1 track (owner,
-  2026-11-26; `PlaybackClosedCaptions`, docs/closed-captions.md).
+  2026-11-26; `playback_closed_captions.rs`, docs/closed-captions.md).
 - **Closed caption flash:** 608 flashing characters blink, half a second shown and half a second gone with their row's
   background steady (47 CFR 15.119 (h)(2)), where Android TV (Media3) and AetherEngine draw flash steady (owner,
   2026-11-26: captions as authored; `subs::cc::ass`, docs/closed-captions.md).

@@ -248,33 +248,6 @@ public class RustPortDifferentialTests
         }
     }
 
-    [Fact]
-    public void SubtitleFormatsMatch()
-    {
-        string?[] names = [null, "", " ass", ".SSA", ". srt", "SubRip", "webvtt", "text/vtt; charset=utf-8", "sup", "PGS", "application/x-pgs",
-            "hdmv_pgs_subtitle", "text/x-ass", "ttml", "..vtt"];
-        foreach (var format in names)
-        {
-            foreach (var mime in names)
-            {
-                Assert.Equal(Reference.PlaybackSubtitleResolver.Format(format, mime), PlaybackSubtitleResolver.Format(format, mime));
-            }
-        }
-        var random = new Random(10);
-        for (var run = 0; run < Runs; run++)
-        {
-            var plan = Plan(random);
-            plan.Subtitle = random.Next(4) == 0 ? null : new SubtitleDecision
-            {
-                Mode = Pick(random, new string?[] { null, "render", "Render", "convert", "off", "burn_in" }),
-                Embedded = random.Next(3) == 0 ? null : new EmbeddedSubtitle { StreamIndex = Pick(random, new long?[] { null, -1, 0, 3, 65535, 65536 }) },
-            };
-            Assert.Equal(Reference.PlaybackSubtitleResolver.ResolveEmbedded(plan)?.StreamIndex,
-                PlaybackSubtitleResolver.ResolveEmbedded(plan)?.StreamIndex);
-        }
-        Assert.Null(PlaybackSubtitleResolver.ResolveEmbedded(null));
-    }
-
     private static string Selection(Func<int> resolve)
     {
         try

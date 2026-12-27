@@ -96,8 +96,7 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
     use crate::models::{Checked, DisplayMode, HdrCapabilities, PlaybackPlan};
     use crate::{
         buffering, card_overlay, connection_settings, display, dolby_vision7, evidence,
-        film_reader, hardware, route, saved_servers, software_decode, subtitles, tone_map,
-        track_preferences,
+        film_reader, hardware, route, saved_servers, software_decode, tone_map, track_preferences,
     };
     use serde::Deserialize;
 
@@ -154,9 +153,9 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
         rav1g: bool,
     }
     #[derive(Deserialize)]
-    struct SubtitleFormat {
-        format: Option<String>,
-        mime_type: Option<String>,
+    struct PlanOfServer {
+        plan: PlaybackPlan,
+        server: String,
     }
     #[derive(Deserialize)]
     struct FormatArgs {
@@ -205,11 +204,8 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
         "evidence.video_decode" => with_json(name, input, |a: VideoDecodeArgs| {
             evidence::video_decode(a.hardware.as_ref(), a.rav1g)
         }),
-        "subtitles.resolve_embedded" => {
-            with_json(name, input, |a: Plan| subtitles::resolve_embedded(&a.plan))
-        }
-        "subtitles.format" => with_json(name, input, |a: SubtitleFormat| {
-            subtitles::format(a.format.as_deref(), a.mime_type.as_deref())
+        "subtitles.in_brief" => with_json(name, input, |a: PlanOfServer| {
+            crate::player_subtitles::drawn::in_brief(&a.plan, &a.server)
         }),
         // Test hook: BaleCoreNativeTests checks the formatter against double.ToString.
         "dotnet.format_fixed" => with_json(name, input, |a: FormatArgs| {

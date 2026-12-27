@@ -238,7 +238,6 @@ public class PlaybackProgressiveTests
     {
         var server = new Uri("https://silo.example.com");
         Assert.Equal(allowed, PlaybackMediaUrl.Resolve(url, server) is not null);
-        Assert.Null(PlaybackMediaUrl.ResolveSubtitle("/api/v2/stream/session/subtitles/1.srt?remux_range=refuse", server));
     }
 
     [Theory]

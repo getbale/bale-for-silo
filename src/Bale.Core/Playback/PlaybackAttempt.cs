@@ -128,6 +128,13 @@ public sealed class PlaybackAttempt
         return new(Player, remembered.Plan, remembered.IsWanted);
     }
 
+    /// <summary>
+    /// Calls Rust with the player's session there and this play's number in it. Both are 0 for a play without a server, and once
+    /// the player is closed. The session is only good during the call.
+    /// </summary>
+    public T InRust<T>(Func<(nint Session, ulong Attempt), T> call) =>
+        _player is null ? call(default) : _player.WithSession(session => call(session == 0 ? default : (session, Number)));
+
     /// <summary>The play is over.</summary>
     public void Forget() => _player?.TryTell(json => Write(json, "forget"));
 
@@ -196,8 +203,10 @@ public sealed record PlaybackAsked(string FileId, string? AudioTrackId, int? Aud
 /// <param name="Change">
 /// The first thing that the plan changes about the stream that plays, a fixed name for the log. Null: the stream can go on.
 /// </param>
+/// <param name="SubtitleOpensSource">The plan's subtitle can't come to a stream that is open already.</param>
 /// <param name="KeepsRoute">A seek's plan is the same route, so the seek may use it.</param>
-public sealed record PlaybackNewPlan(ulong Number, PlaybackDecision Decision, int AttemptCount, string? Change, bool KeepsRoute);
+public sealed record PlaybackNewPlan(ulong Number, PlaybackDecision Decision, int AttemptCount, string? Change, bool SubtitleOpensSource,
+    bool KeepsRoute);
 
 /// <summary>A plan that plays or played, by the number under which Rust knows it.</summary>
 public sealed class PlaybackPlanRecord

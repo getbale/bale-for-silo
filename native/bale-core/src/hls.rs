@@ -242,7 +242,7 @@ fn percent_decoded_is_dot(segment: &str) -> bool {
 }
 
 /// `PlaybackMediaUrl.IsSafePath`: no encoded or literal slash tricks, no dot segments.
-fn is_safe_path(path: &str) -> bool {
+pub(crate) fn is_safe_path(path: &str) -> bool {
     let lower = path.to_ascii_lowercase();
     !lower.contains("%2f")
         && !lower.contains("%5c")

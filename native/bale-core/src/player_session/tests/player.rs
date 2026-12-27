@@ -15,6 +15,7 @@ use crate::player_session::asks::{Answer, Asks};
 use crate::player_session::connection::Connection;
 use crate::player_session::error::SessionError;
 use crate::player_session::viewer::Viewer;
+use crate::player_subtitles::served_play::ServedPlay;
 use crate::sign_in::SignIn;
 use crate::sign_in::tests::{signed_in, tokens};
 use crate::test_http::{Reply, Request, TestServer};
@@ -119,6 +120,10 @@ impl Player {
         self.asked.set(number);
         self.viewer.ask(number, question.to_string().as_bytes());
         number
+    }
+
+    pub fn served_play(&self, attempt: u64) -> ServedPlay {
+        self.viewer.served_play(attempt)
     }
 
     pub fn call_off(&self, number: u64) {

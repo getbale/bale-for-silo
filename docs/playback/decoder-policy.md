@@ -192,27 +192,27 @@
   replans without progressive. Claims: `mp4`, no VP9/VC-1/MPEG-2, MP4-muxable audio only,
   `progressive_range_refusal_v1`. See docs/player-plan.md, "Progressive remux".
 - Subtitles are drawn by Bale's own overlay (`bale_gpu.dll`), never by FFmpegInteropX cues. Text
-  tracks are fetched sidecars (`PlaybackSubtitleResolver.Resolve`). SubRip/WebVTT are drawn in the profile's
+  tracks are fetched sidecars (`native/bale-core/src/player_subtitles`, `drawn.rs`). SubRip/WebVTT are drawn in the profile's
   `playback.subtitle_appearance` (Settings › Subtitles; Core `SubtitleTextStyle` → `bale_sub_overlay_load_text_styled`,
-  subtitle ABI 4); ASS keeps its authored styles and image subtitles their pixels, as on Android TV. PGS on HLS/progressive uses
+  subtitle ABI 5); ASS keeps its authored styles and image subtitles their pixels, as on Android TV. PGS on HLS/progressive uses
   lossless `.sup` windows (`windowed=1`, source PTS), decoded in Rust into the same bitmap overlay.
   Claim `embedded_bitmap` only on these packaged deliveries; the server gates it to embedded PGS.
   Do not claim `sidecar_bitmap`: external bitmaps, DVD/DVB sidecars have no server representation.
-  Image tracks (PGS/DVD/DVB) on original_http still come from direct MKV: `ResolveEmbedded` gives
+  Image tracks (PGS/DVD/DVB) on original_http still come from direct MKV: `drawn.rs` gives
   the stream index, the player binds
   the overlay to a sink token and passes `bale_subtitle_stream` / `bale_subtitle_sink` to the FFmpeg
   source (wrapper patch 0022). The claim is `native_embedded` on `original_http` alone; `Clear` does
-  not unbind, so every new mount calls `BindBitmaps(0)` first. A native selection the mount cannot
+  not unbind, so every new mount binds token 0 first. A native selection the mount cannot
   draw (invalid plan, non-FFmpeg route, no overlay, failed bind, stream missing from FFmpeg's
   `SubtitleStreams`) sends `subtitle_embedded_failed` on the single recovery replan before Play,
-  keeping session, position, tracks and every claim (`PlaybackEmbeddedSubtitleFailure`). Never for a
+  keeping session, position, tracks and every claim (`in_file.rs`, `PlaybackEmbeddedSubtitleFailure`). Never for a
   sidecar, packaged artifact, burn-in or a `.sup` window fetch; with the budget spent, play on without subtitles.
   In-band CEA-608 closed captions (A/53 `cc_data` in H.264/HEVC SEI and MPEG-2 user data) are decoded by bale_gpu
   `subs::cc` from the fork's packet tap (`bale_cc_sink`, caption ABI `bale_cc_*`) into a live track on the same overlay
-  (`ClosedCaptions`, `SubtitleOverlay.AttachCaptions`). Every FFmpeg mount of those codecs gets its own decoder and
+  (`player_subtitles/captions.rs`). Every FFmpeg mount of those codecs gets its own decoder and
   token; the subtitle menus list a row for each channel seen, CC1 to CC4 (a lone CC1 stays one "CC" row), and picking
   one is client-only (the mount's decoder switches to that channel; no replan, nothing remembered, a server subtitle
-  turned Off first) and survives remounts on its channel (`PlaybackClosedCaptions`, `PlayerPage.Captions.cs`,
+  turned Off first) and survives remounts on its channel (`playback_closed_captions.rs`, `PlayerPage.Captions.cs`,
   docs/closed-captions.md "In the player"); console check pending.
 - FFmpeg audio selection must honor the server's ordinal, not FFmpeg's reordered default:
   map `AudioStreams[].StreamIndex` back to demux order, then set the item's AudioTracks.SelectedIndex

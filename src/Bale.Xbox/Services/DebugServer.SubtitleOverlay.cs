@@ -5,10 +5,10 @@ using System.Text;
 namespace Bale.Xbox.Services;
 
 /// <summary>
-/// Drives the player's own subtitle renderer (Services/SubtitleOverlay.cs) by hand: load a subtitle file
+/// Drives the player's own subtitle renderer (Services/PlayerSubtitles.cs) by hand: load a subtitle file
 /// (.srt = SubRip, .vtt = WebVTT, anything else ASS/SSA), with optional fonts, over whatever is playing,
-/// clear it, and read the overlay's counters. The real player loads its plan's subtitles itself
-/// (PlayerPage.Subtitles.cs); a hand-loaded track lasts until the next mount. URLs, response headers and
+/// clear it, and read the overlay's counters. The real player loads its plan's subtitles itself;
+/// a hand-loaded track lasts until the next mount. URLs, response headers and
 /// exception messages are never echoed or logged: fixed messages, HTTP status codes and HRESULTs only.
 /// </summary>
 internal sealed partial class DebugServer
@@ -104,10 +104,11 @@ internal sealed partial class DebugServer
     /// <summary>bale_sub_overlay_load_text_styled formats: 1 SubRip, 2 WebVTT, 0 ASS/SSA.</summary>
     private static uint SubtitleOverlayFormat(Uri uri)
     {
+        const uint ass = 0, srt = 1, webVtt = 2;
         var path = uri.AbsolutePath;
-        if (path.EndsWith(".srt", StringComparison.OrdinalIgnoreCase)) return Bale.Core.Playback.PlaybackSubtitleSource.Srt;
-        if (path.EndsWith(".vtt", StringComparison.OrdinalIgnoreCase)) return Bale.Core.Playback.PlaybackSubtitleSource.WebVtt;
-        return Bale.Core.Playback.PlaybackSubtitleSource.Ass;
+        if (path.EndsWith(".srt", StringComparison.OrdinalIgnoreCase)) return srt;
+        if (path.EndsWith(".vtt", StringComparison.OrdinalIgnoreCase)) return webVtt;
+        return ass;
     }
 
     /// <summary>The file name is only libass's label for the font; it is never logged or echoed.</summary>

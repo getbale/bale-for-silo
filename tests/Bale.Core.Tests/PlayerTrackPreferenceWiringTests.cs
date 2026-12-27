@@ -77,7 +77,7 @@ public class PlayerTrackPreferenceWiringTests
         Assert.DoesNotContain("_seeking", report);
         Assert.DoesNotContain("_remounting", report);
         InOrder(Section(tracks, "private bool TryAdoptSubtitleInPlace(", "private void SaveTrackPicks("),
-            "attempt.Play!.Take(answer);", "StartSubtitles(attempt, media);", "SaveTrackPicks(attempt);");
+            "attempt.Play!.Take(answer);", "ChangeSubtitle(attempt, media);", "SaveTrackPicks(attempt);");
 
         // A save never fails playback, tells the Detail page underneath, and outlives the player: no attempt token.
         var save = tracks[tracks.IndexOf("private void SaveTrackPicks(", StringComparison.Ordinal)..];
@@ -93,7 +93,7 @@ public class PlayerTrackPreferenceWiringTests
         var media = Read("PlayerPage.Media.cs.txt");
         var opened = Section(media, "private void OnMediaOpened(", "// Also the in-player audio picker's local switch");
         // A mount whose embedded subtitle cannot be drawn replans first; it never counts as playing the pick.
-        InOrder(opened, "if (RecoverEmbeddedSubtitle(attempt, media)) return;",
+        InOrder(opened, "if (_subtitles.Opened(media.Number, attempt.Replanned))", "AskForAnotherSubtitle(attempt, media);", "return;",
             "media.Opened = true;\n            Log.Info(\"player: opened\");", "SaveTrackPicks(attempt);", "media.Opening.TrySetResult(true);");
 
         var page = Read("PlayerPage.cs.txt");

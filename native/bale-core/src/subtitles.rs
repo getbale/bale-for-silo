@@ -1,11 +1,10 @@
-//! Ported from `PlaybackSubtitleResolver` (src/Bale.Core/Playback/PlaybackSubtitles.cs): the format
-//! and embedded-track rules. URL checks stay in C#: they must use .NET's own `Uri` parser, the one
-//! that later fetches the URL (PlaybackMediaUrl).
+//! The kinds of subtitles that the player draws, and which track of the film itself a plan names. What a plan has it draw
+//! is player_subtitles/drawn.rs.
 
 use crate::dotnet::lower;
 use crate::models::PlaybackPlan;
 
-/// Overlay formats, `PlaybackSubtitleSource`'s constants.
+/// The first three are texts, numbered as bale_gpu's overlay takes them. Pictures have a decoder of their own.
 pub const ASS: u32 = 0;
 pub const SRT: u32 = 1;
 pub const WEBVTT: u32 = 2;

@@ -93,6 +93,9 @@
 //! page's and the layer's too: `bale_ui_key` tells the page of Select and Menu on a card, and `bale_ui_landing_focused_art`,
 //! `bale_app_menu_card`, `bale_app_card_menu` and `bale_ui_panel_*` are gone.
 //!
+//! ABI 80: the player's subtitles, closed captions and picture subtitles are Rust (`bale_ui_subtitles_*`, `subtitles_abi.rs`),
+//! which draws them through bale_gpu.dll itself. The page tells them its mounts, its clock and the viewer's picks.
+//!
 //! ABI 34: bale_ui_close(handle, transition) leaves the last grid, landing or Detail visual
 //! on the outgoing host until XAML unloads it when transition is nonzero. bale_ui_return_slot reads the focused landing slot or
 //! grid line. bale_ui_artwork_pending returns 1 for visible disk decodes still pending.
@@ -123,6 +126,10 @@ use bale_core as _;
 
 #[cfg(windows)]
 mod abi;
+#[cfg(any(windows, test))]
+mod gpu_layer;
+#[cfg(windows)]
+mod gpu_library;
 
 /// What became of a key.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

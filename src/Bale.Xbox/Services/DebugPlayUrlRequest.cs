@@ -12,6 +12,8 @@ internal sealed record DebugPlayUrlRequest(Uri Url, double? StartSeconds, int? S
 {
     internal const string Usage = "play-url requires url=<absolute http(s) file URL without user info or fragment>, optional start=<finite non-negative seconds>, optional sub=<FFmpeg stream index 0..65535 of an embedded image subtitle>";
     internal const string FileId = "debug-file";
+    /// <summary>The range of the FFmpeg source's bale_subtitle_stream.</summary>
+    private const int MaxSubtitleStream = 65535;
 
     internal static bool TryParse(IReadOnlyDictionary<string, string> query, out DebugPlayUrlRequest request)
     {
@@ -30,7 +32,7 @@ internal sealed record DebugPlayUrlRequest(Uri Url, double? StartSeconds, int? S
         if (query.TryGetValue("sub", out var sub))
         {
             if (sub.Length is 0 or > 5 || !int.TryParse(sub, NumberStyles.None, CultureInfo.InvariantCulture, out var index)
-                || index > PlaybackEmbeddedSubtitle.MaxStreamIndex) return false;
+                || index > MaxSubtitleStream) return false;
             subtitle = index;
         }
         request = new(uri, navigation.StartSeconds, subtitle);
