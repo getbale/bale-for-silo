@@ -115,6 +115,26 @@ pub fn accent_text_from_server_color(chars: Option<&[u16]>) -> u32 {
     derive_accent(chars.and_then(accent_parse_utf16), 4.5, true)
 }
 
+/// ui-tokens `colors.accent.ink`: the light or the dark ink, whichever reads better on the accent; black when neither
+/// reaches 4.5:1.
+pub fn accent_ink_on(mark: u32) -> u32 {
+    const LIGHT: u32 = 0xFFFF_FFFF;
+    const DARK: u32 = 0xFF14_1417;
+    const BLACK: u32 = 0xFF00_0000;
+    let contrast = |ink: u32| {
+        let (ink, mark) = (luminance(ink), luminance(mark));
+        (ink.max(mark) + 0.05) / (ink.min(mark) + 0.05)
+    };
+    let (on_light, on_dark) = (contrast(LIGHT), contrast(DARK));
+    if on_light.max(on_dark) < 4.5 {
+        BLACK
+    } else if on_light >= on_dark {
+        LIGHT
+    } else {
+        DARK
+    }
+}
+
 const BACKDROP_MAX_SATURATION: f64 = 0.7;
 const BACKDROP_MIN_VALUE: f64 = 0.45;
 const BACKDROP_MAX_VALUE: f64 = 0.8;
@@ -717,6 +737,16 @@ mod tests {
 
     fn utf16(s: &str) -> Vec<u16> {
         s.encode_utf16().collect()
+    }
+
+    #[test]
+    fn the_ink_on_an_accent_is_the_one_that_reads_better() {
+        assert_eq!(accent_ink_on(0xFF00_0000), 0xFFFF_FFFF);
+        assert_eq!(accent_ink_on(0xFF1F_3A8A), 0xFFFF_FFFF);
+        assert_eq!(accent_ink_on(0xFFFF_FFFF), 0xFF14_1417);
+        assert_eq!(accent_ink_on(0xFFFF_D54F), 0xFF14_1417);
+        // Neither of the two inks reaches 4.5:1 here.
+        assert_eq!(accent_ink_on(0xFF79_7979), 0xFF00_0000);
     }
 
     #[test]

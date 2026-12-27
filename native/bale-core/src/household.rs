@@ -157,6 +157,12 @@ impl Household {
         true
     }
 
+    /// The profile whose PIN was given for that.
+    pub fn manager(&self) -> Option<Member> {
+        let state = self.state();
+        state.members.by_id(&state.manager.as_ref()?.id).cloned()
+    }
+
     pub fn is_managed(&self) -> bool {
         self.state().manager.is_some()
     }
