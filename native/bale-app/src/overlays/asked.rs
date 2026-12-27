@@ -5,7 +5,7 @@ use ui::dialog::Reader;
 use super::Toast;
 use super::dialogs::{Dialog, Question};
 use super::pin_pad::PadChange;
-use crate::host::{Request, Viewer};
+use crate::host::{Menu, MenuRow, Request, Viewer};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Asked {
@@ -22,6 +22,10 @@ pub enum Asked {
     Pin(Pin),
     /// Something about the open pad.
     Pad(PadChange),
+    Menu(Menu),
+    /// The open menu's rows as they are now.
+    MenuRows(Vec<MenuRow>),
+    CloseMenu,
 }
 
 /// Whose PIN is asked for, and why.
@@ -106,6 +110,9 @@ impl Asked {
             Request::CheckingPin => Self::Pad(PadChange::Checks),
             Request::RefusePin { text } => Self::Pad(PadChange::Refused(text)),
             Request::ClosePin => Self::Pad(PadChange::Done),
+            Request::ShowMenu(menu) => Self::Menu(menu),
+            Request::UpdateMenu { rows } => Self::MenuRows(rows),
+            Request::CloseMenu => Self::CloseMenu,
             request => return Err(Box::new(request)),
         };
         Ok(asked)

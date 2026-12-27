@@ -8,8 +8,7 @@ using Windows.UI.Xaml.Input;
 namespace Bale.Xbox;
 
 /// <summary>
-/// What a page shows over the whole screen, the shell's bar too: a part it draws itself (host.rs's <c>OverShell</c>), and a
-/// menu under one of its buttons. While the page draws there, Host keeps the focus, so that every key is the page's.
+/// What a page draws itself over the whole screen, the shell's bar too (host.rs's <c>OverShell</c>). While the page draws there, Host keeps the focus, so that every key is the page's.
 /// </summary>
 public sealed partial class RustAppPage
 {

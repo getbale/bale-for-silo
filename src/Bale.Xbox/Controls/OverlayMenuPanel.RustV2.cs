@@ -150,7 +150,7 @@ public sealed partial class OverlayMenuPanel
             writer.WriteNumber("focus", _focusedRow);
             writer.WriteNumber("divider_before", _dividerBefore);
             writer.WriteNumber("accent", ProfileAccent.Mark);
-            writer.WriteNumber("scrim", HomeLayout is null ? LayoutTokens.MenuScrimOpacity : 0);
+            writer.WriteNumber("scrim", LayoutTokens.MenuScrimOpacity);
             writer.WriteStartArray("panel");
             writer.WriteNumberValue(_layout.Left);
             writer.WriteNumberValue(_layout.Top);
@@ -160,14 +160,14 @@ public sealed partial class OverlayMenuPanel
             writer.WriteNumber("rows_height", _layout.RowsHeight);
             writer.WriteBoolean("capped", _layout.IsCapped);
             writer.WriteBoolean("show_header", _title is not null || _layout.IsCapped);
-            writer.WriteNumber("pad", HomeLayout?.OptionsPadding ?? tokens.MenuPanelPadding);
+            writer.WriteNumber("pad", tokens.MenuPanelPadding);
             writer.WriteNumber("gap_s", tokens.GapSmall);
             writer.WriteNumber("gap_m", tokens.GapMedium);
             writer.WriteNumber("radius", tokens.PanelRadius);
             writer.WriteNumber("header_h", tokens.MenuHeaderHeight);
             writer.WriteNumber("header_top", tokens.MenuHeaderTopInset);
             writer.WriteNumber("icon_size", tokens.ButtonIconSize);
-            writer.WriteNumber("one_line_h", HomeLayout is null ? tokens.MenuRowHeightFor(false) : tokens.ButtonHeight);
+            writer.WriteNumber("one_line_h", tokens.MenuRowHeightFor(false));
             writer.WriteNumber("group_h", tokens.Caption.LineHeight + 2 * tokens.GapSmall);
             writer.WriteNumber("two_line_h", tokens.MenuRowHeightFor(true));
             writer.WriteStartArray("rows");

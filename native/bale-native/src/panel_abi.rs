@@ -310,6 +310,36 @@ pub extern "C" fn bale_ui_panel_power(handle: u64, resumed: i32) -> i32 {
     })
 }
 
+/// What a menu shows, for the debug server.
+#[cfg(feature = "debug-probes")]
+pub(super) fn panel_stats(view: &PanelView) -> serde_json::Value {
+    let (rows, title, rect) = view.stats();
+    let (memory, gpu) = view.memory();
+    let content = view.content();
+    let items = content.rows.iter().map(|row| {
+        json!({
+            "label": row.label,
+            "value": row.value,
+            "drill_in": row.drill_in,
+            "muted": row.muted,
+            "selected": row.selected,
+        })
+    });
+    json!({
+        "open": true,
+        "rows": rows,
+        "title": title,
+        "focus": view.at(),
+        "panel": rect,
+        "surfaces": memory.surfaces,
+        "gpu_bytes": gpu.usage,
+        "first_row": view.first_row(),
+        "focused": view.focus_name(),
+        "capped": content.capped,
+        "items": items.collect::<Vec<_>>(),
+    })
+}
+
 /// Writes the panel's stats JSON into `out_text`/`out_length` (free with `bale_ui_free`).
 ///
 /// # Safety
@@ -325,45 +355,14 @@ pub unsafe extern "C" fn bale_ui_panel_stats(
         return E_POINTER;
     }
     guard("stats", || {
-        let Some((rows, title, rect, at, (mem, gpu), extra)) = on_view(handle, "stats", |view| {
-            let (rows, title, rect) = view.stats();
-            let content = view.content();
-            let extra = json!({
-                "first_row": view.first_row(),
-                "focused": view.focus_name(),
-                "capped": content.capped,
-                "items": content.rows.iter().map(|row| json!({
-                    "label": row.label,
-                    "value": row.value,
-                    "drill_in": row.drill_in,
-                    "muted": row.muted,
-                    "selected": row.selected,
-                })).collect::<Vec<_>>(),
-            });
-            Ok((rows, title, rect, view.at(), view.memory(), extra))
-        }) else {
+        let Some(stats) = on_view(handle, "stats", |view| Ok(panel_stats(view))) else {
             return if !is_open(handle) {
                 E_HANDLE
             } else {
                 E_UNEXPECTED
             };
         };
-        let payload = json!({
-            "open": true,
-            "rows": rows,
-            "title": title,
-            "focus": at,
-            "panel": rect,
-            "surfaces": mem.surfaces,
-            "gpu_bytes": gpu.usage,
-            "first_row": extra["first_row"],
-            "focused": extra["focused"],
-            "capped": extra["capped"],
-            "items": extra["items"],
-        })
-        .to_string()
-        .into_bytes()
-        .into_boxed_slice();
+        let payload = stats.to_string().into_bytes().into_boxed_slice();
         // SAFETY: checked non-null above.
         unsafe {
             out_length.write(payload.len());

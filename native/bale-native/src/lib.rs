@@ -28,7 +28,6 @@
 //! `open`, `status` (unfocusable, with `icon` `clock`, `download` or `info`), `cancel` and `follow` (`on`), and the hero's
 //! `alert`.
 //! ABI 47 adds independent passive surfaces drawn from the host overlay model.
-//! ABI 46 adds `bale_ui_detail_action_rect` so the host can anchor a menu without the debug Trueline export.
 //! ABI 48 adds text fields that Rust draws and edits; `bale_ui_key` gives the focused field each key first.
 //! ABI 49 adds the toast (ui-components B.3 item 6; `toast_abi.rs`: `bale_ui_toast_open`, `_show`, `_clear`, `_close`)
 //! and `bale_ui_bar_toast_room`, where the toast goes in the Rust top bar.
@@ -94,7 +93,7 @@
 //!
 //! ABI 73: one layer over every page has what opens there (`app_abi/overlays_abi.rs`): `bale_app_overlays_open`, `_ask`,
 //! `_key` and `_describe`. A page asks it itself, so its host hears of neither the question nor the answer. `bale_ui_toast_*`
-//! and `bale_ui_dialog_*` are gone.
+//! and `bale_ui_dialog_*` are gone, and `bale_ui_detail_action_rect` with the host's own menus.
 //!
 //! ABI 34: bale_ui_close(handle, transition) leaves the last grid, landing or Detail visual
 //! on the outgoing host until XAML unloads it when transition is nonzero. bale_ui_return_slot reads the focused landing slot or
@@ -121,10 +120,8 @@
 //! ## The Detail page (ABI 8)
 //!
 //! What a title's page and that of a requested title are drawn with (ui-pages.md B.1 Detail). Both are pages of ABI 63; of
-//! their own they need only the place of a button and focus on it:
+//! their own they need only focus on a button:
 //!
-//! - `bale_ui_detail_action_rect(handle, index, rect)`: the button at rest (left, top, width and height, each a fraction of
-//!   the page's width), S_FALSE when it has no place: the host opens a menu at it.
 //! - `bale_ui_detail_focus_action(handle, index)`: focus on a button, without a slide.
 
 #![cfg_attr(not(windows), allow(dead_code))]

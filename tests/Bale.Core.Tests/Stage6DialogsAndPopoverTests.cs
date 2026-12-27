@@ -88,17 +88,6 @@ public sealed class Stage6DialogsAndPopoverTests
             Assert.Contains("OverlayLayer.LeaveQuestion(this);", Method(Source(page), "protected override void OnNavigatedFrom("), StringComparison.Ordinal);
     }
 
-    /// <summary>The menus of every page that Rust draws, a title's "…" and its selectors among them.</summary>
-    [Fact]
-    public void ThePagesMenusUseTheSharedPanel()
-    {
-        var page = File.ReadAllText(Path.Combine(XboxSrcRoot, "RustAppPage.xaml.cs"));
-        Assert.Contains("new OverlayMenuPanel { UseRust = true, Visibility = Visibility.Collapsed }", page, StringComparison.Ordinal);
-        var titles = File.ReadAllText(Path.Combine(XboxSrcRoot, "RustAppPage.Titles.cs"));
-        Assert.Contains("var menu = _menu ??= CreateMenu(Root);", titles, StringComparison.Ordinal);
-        Assert.Contains("dividerBefore: request.GetProperty(\"divider_before\").GetInt32()", titles, StringComparison.Ordinal);
-    }
-
     private static XDocument LoadXaml(string rel) => XDocument.Load(Path.Combine(XboxXamlRoot, rel));
     private static XElement Named(XDocument doc, string name) => doc.Descendants().Single(e => (string?)e.Attribute(Xaml + "Name") == name);
 }

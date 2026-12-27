@@ -861,36 +861,6 @@ pub extern "C" fn bale_ui_detail_focus_action(handle: u64, index: i32) -> i32 {
     on_detail(handle, "focus action", |view| view.focus_action(index))
 }
 
-/// The action's resting rect as left, top, width and height, each a fraction of the page width.
-/// Returns S_FALSE without writing when that action has no rect.
-///
-/// # Safety
-/// `rect` points to four writable floats.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_ui_detail_action_rect(
-    handle: u64,
-    index: u32,
-    rect: *mut f32,
-) -> i32 {
-    if rect.is_null() {
-        return E_POINTER;
-    }
-    let mut found = None;
-    let result = on_detail(handle, "action rect", |view| {
-        found = view.action_rect(index as usize);
-        Ok(())
-    });
-    if result != OK {
-        return result;
-    }
-    let Some(found) = found else {
-        return S_FALSE;
-    };
-    // SAFETY: `rect` has space for four floats, as the caller promises.
-    unsafe { std::ptr::copy_nonoverlapping(found.as_ptr(), rect, found.len()) };
-    OK
-}
-
 /// Measurements as UTF-8 JSON, of the page if `handle` is an open one's. Give the text back to `bale_ui_free`.
 ///
 /// # Safety

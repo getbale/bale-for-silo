@@ -1,5 +1,5 @@
 //! What lies over every page: one layer for the whole window. It holds the toast, and one thing that has every key while it
-//! is open: a dialog or the PIN pad. A page asks for them ([`Request`]), and so does the host for its own pages
+//! is open: a dialog, the PIN pad or a menu. A page asks for them ([`Request`]), and so does the host for its own pages
 //! ([`host::Ask`]).
 //!
 //! It is a state like a page ([`crate::page`]): an event goes in, and what is to be done comes out, in its order. It draws
@@ -12,6 +12,8 @@ mod asked;
 pub mod dialogs;
 pub mod host;
 mod layout;
+mod menu;
+mod menu_places;
 mod open;
 mod pin_pad;
 mod toasts;
@@ -51,6 +53,8 @@ pub struct Overlays {
     has_focus: bool,
     /// A link whose code the host is making ([`Step::MakeCode`]).
     link: Option<(u64, Asker, Link)>,
+    /// A menu whose place is asked for ([`Step::FindButton`]).
+    waiting_menu: Option<menu::Waiting>,
     issued: u64,
 }
 
@@ -80,7 +84,7 @@ pub enum Event {
         number: u64,
         svg: Option<String>,
     },
-    /// What came of [`Step::OpenDialog`].
+    /// What came of [`Step::OpenDialog`] or [`Step::OpenMenu`].
     Drawn {
         number: u64,
         is_drawn: bool,
@@ -95,6 +99,11 @@ pub enum Event {
     Chosen {
         number: u64,
         index: usize,
+    },
+    /// The answer to [`Step::FindButton`]: left, top, width and height in parts of the page's width; None: it has no place.
+    Button {
+        number: u64,
+        place: Option<[f32; 4]>,
     },
     /// [`Step::Picture`] is in this file.
     Picture {
@@ -158,6 +167,19 @@ pub enum Step {
     },
     /// The open dialog looks like this now.
     DrawDialog(Box<ui::dialog::Content>),
+    /// Say where this button of the title's page on screen is ([`Event::Button`]).
+    FindButton {
+        number: u64,
+        button: usize,
+    },
+    /// Open this menu, in the place of what is open ([`Event::Drawn`]).
+    OpenMenu {
+        number: u64,
+        content: Box<ui::panel::Content>,
+        window: Window,
+    },
+    /// The open menu looks like this now. Its focus stays where it is.
+    DrawMenu(Box<ui::panel::Content>),
     /// A key for the drawing.
     Press(Action),
     /// The drawing shows its focus, or doesn't.
@@ -258,6 +280,7 @@ impl Overlays {
                 name,
             } => self.focused(number, index, name),
             Event::Chosen { number, index } => self.chosen(number, index),
+            Event::Button { number, place } => self.button_found(number, place),
             Event::Picture { number, path } => self.picture_came(number, path),
             Event::LinkOpened { number, is_opened } => self.link_opened(number, is_opened),
             Event::AnswerNow { number } => self.dismiss_this(number),
@@ -286,6 +309,9 @@ impl Overlays {
                 steps
             }
             Asked::Pad(change) => self.change_pad(asker, change),
+            Asked::Menu(menu) => self.ask_for_menu(number, asker, menu),
+            Asked::MenuRows(rows) => self.update_menu(asker, rows),
+            Asked::CloseMenu => self.close_menu(asker),
             Asked::ReadOn { title, text } => self.read_on(asker, title, text),
             Asked::Link(link) => {
                 let address = link.address.clone();
@@ -308,7 +334,9 @@ impl Overlays {
     fn resize(&mut self, window: Window) -> Vec<Step> {
         let is_new = self.window.replace(window) != Some(window);
         if is_new && self.is_open() {
-            vec![Step::Resize(window)]
+            let mut steps = vec![Step::Resize(window)];
+            steps.extend(self.find_button_again());
+            steps
         } else {
             Vec::new()
         }

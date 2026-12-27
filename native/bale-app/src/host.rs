@@ -396,10 +396,13 @@ pub enum Request {
     /// Open a grid page.
     Grid { source: Source },
     /// Show a menu, or another one in its place.
+    #[serde(skip_serializing)]
     ShowMenu(Menu),
     /// The open menu's rows have changed; focus stays.
+    #[serde(skip_serializing)]
     UpdateMenu { rows: Vec<MenuRow> },
     /// Hide the menu and take focus back.
+    #[serde(skip_serializing)]
     CloseMenu,
     /// Keep a choice of the viewer's on this Xbox; None: go back to what counts without one.
     SaveSetting {
@@ -724,8 +727,8 @@ pub enum Setting {
     Accent,
 }
 
-/// A menu as the host shows it.
-#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+/// A menu over the page.
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Menu {
     pub title: Option<Cow<'static, str>>,
     pub rows: Vec<MenuRow>,
@@ -746,7 +749,7 @@ pub struct Menu {
     pub beside_rows: Option<f32>,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct MenuRow {
     pub title: String,
     pub value: Option<String>,
@@ -998,8 +1001,6 @@ mod tests {
             Ok(Told::Flags(flags)),
             Ok(Told::Restore(restore)),
             Ok(Told::Left),
-            Ok(Told::MenuBack),
-            Ok(Told::MenuLeft),
             Ok(Told::FieldText { text }),
             Ok(Told::Reenter { fallback: true }),
             Ok(Told::Reenter { fallback: false }),

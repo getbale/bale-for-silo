@@ -13,8 +13,8 @@ using Windows.UI.Xaml.Hosting;
 namespace Bale.Xbox.Services;
 
 /// <summary>
-/// The place in the window of what lies over every page: the toast (ui-components.md B.3 item 6) and the dialogs (B.4). What they
-/// say, do and draw is Rust's (native/bale-app/src/overlays, run by native/bale-native/src/app_abi/overlays.rs); a page of
+/// The place in the window of what lies over every page: the toast and the pages' menus (ui-components.md B.3), and the dialogs
+/// (B.4). What they say, do and draw is Rust's (native/bale-app/src/overlays, run by native/bale-native/src/app_abi/overlays.rs); a page of
 /// Rust's asks it itself, and the host's own pages ask through <see cref="Ask"/>. A window popup, so that a toast outlives the
 /// page that raised it. Its focus and keys are in OverlayLayer.Focus.cs, the host's own questions in OverlayLayer.Questions.cs.
 /// UI thread.
@@ -185,8 +185,14 @@ internal static unsafe partial class OverlayLayer
     }
 
 #if DEBUG_SERVER
-    /// <summary>`rust-ui stats`: the toast, its place and how it was placed.</summary>
-    internal static string DebugLine() => DebugDescribe() is { } shown ? $"\n{{\"toast\":{shown.GetProperty("toast").GetRawText()}}}" : string.Empty;
+    /// <summary>`rust-ui stats`: the open menu, and the toast with its place and how it was placed.</summary>
+    internal static string DebugLines()
+    {
+        if (DebugDescribe() is not { } shown) return string.Empty;
+        var failure = shown.GetProperty("last_menu_failure").GetString() is { } why ? "\nPanel last open failure: " + why : string.Empty;
+        var menu = shown.GetProperty("menu") is { ValueKind: JsonValueKind.Object } open ? "\nPanel: " + open.GetRawText() : string.Empty;
+        return $"{failure}{menu}\n{{\"toast\":{shown.GetProperty("toast").GetRawText()}}}";
+    }
 
     /// <summary>What the layer shows, as JSON; null when it can't say.</summary>
     internal static JsonElement? DebugDescribe()

@@ -47,7 +47,6 @@ public sealed partial class OverlayMenuPanel : UserControl
     private int _dividerBefore;
     private int _generation;
     private OverlayMenuLayout _layout;
-    internal HomeSectionsLayout? HomeLayout { get; set; }
 
     public OverlayMenuPanel()
     {
@@ -171,8 +170,6 @@ public sealed partial class OverlayMenuPanel : UserControl
                 : _belowAnchor ? OverlayMenuLayout.ForCalendarFilter(tokens, anchor.Bottom, _rowHeights, hasHeader: _title is not null)
                 : OverlayMenuLayout.ForDetail(tokens, anchor.Bottom, _rowHeights, hasHeader: true,
                     dividerHeight: _dividerBefore > 0 ? tokens.GapSmall : 0);
-            if (HomeLayout is { } home)
-                _layout = home.Panel(anchor.Top, anchor.Width, _rowHeights);
             Header.Visibility = _title is not null || _layout.IsCapped ? Visibility.Visible : Visibility.Collapsed;
             Count.Visibility = _layout.IsCapped ? Visibility.Visible : Visibility.Collapsed;
             if (_dividerBefore > 0)
@@ -244,9 +241,6 @@ public sealed partial class OverlayMenuPanel : UserControl
         // (caption) in a 24u row, each line cut with an ellipsis only when longer than the row; a row without stays one 20u line.
         var details = string.IsNullOrWhiteSpace(row.Value) ? null : row.Value;
         var height = tokens.MenuRowHeightFor(details is not null);
-        if (HomeLayout is not null)
-            height = row.Heading ? tokens.Caption.LineHeight + 2 * tokens.GapSmall
-                : details is null ? tokens.ButtonHeight : height;
         _rowHeights.Add(height);
         var button = new Button { Height = height, Width = width, IsEnabled = row.Enabled && !row.Heading };
         var mark = RowText(row.Selected ? "✓" : row.DrillIn ? "›" : string.Empty, row.Selected ? AccentBrush() : LayoutV2.White);

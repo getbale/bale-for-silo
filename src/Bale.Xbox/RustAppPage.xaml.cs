@@ -39,10 +39,6 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
     private RustUi? _rust;
     private ContainerVisual? _container;
     private RustPageLayer? _layer;
-    // Made when first opened.
-    private OverlayMenuPanel? _menu;
-    // Left is the page's while the menu is open.
-    private bool _menuTakesLeft;
     /// <summary>Whose settings the page was given as the known ones (PlaybackSettingsFeed.KnownArtwork).</summary>
     private int _artworkGeneration;
     private long _usedBackAt = -SamePressMs;
@@ -105,7 +101,6 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
 
     protected override void OnNavigatedFrom(NavigationEventArgs e)
     {
-        _menu?.Hide();
         OverlayLayer.LeaveQuestion(this);
         _countsRead?.Cancel();
         OnNavigatedFromProfiles(e);
@@ -181,7 +176,6 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
         LeaveSaved();
         LeaveSignIn();
         HideOverShell();
-        LeaveMenu();
         _rest?.Stop();
         ShowWarning(null, canReach: false);
         LeaveCoverError();
@@ -234,15 +228,6 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
                 break;
             case "grid" when CanOpen(entry):
                 OuterFrame.Navigate(typeof(RustAppPage), RustAppEntry.Grid(new GridSource(request.GetProperty("source").GetRawText()), entry.Client));
-                break;
-            case "show_menu":
-                ShowMenu(request);
-                break;
-            case "update_menu":
-                _menu?.UpdateRust(MenuRows(request));
-                break;
-            case "close_menu":
-                HideMenu();
                 break;
             case "save_setting" when Text(request, "setting") == "calendar_filter":
                 AppSettings.CalendarFilter = Text(request, "value");
@@ -335,77 +320,6 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
             page.TellLook(MenuCardOverlays.Current, client.LibraryBrowse.RatingSources.Shown, RustUi.AccentTextArgb(), ProfileAccent.Mark);
     }
 
-    // ---- The page's menus (ui-components.md B.3 item 3)
-
-    private void ShowMenu(JsonElement request)
-    {
-        var leadsBack = request.GetProperty("drill_in").GetBoolean();
-        _menuTakesLeft = leadsBack || request.GetProperty("closes_on_left").GetBoolean();
-        if (request.GetProperty("button") is { ValueKind: JsonValueKind.Number } button)
-        {
-            ShowMenuAt(button.GetInt32(), request);
-            return;
-        }
-        // Under one of the page's own buttons, over the whole screen; beside Customize Home's rows; else one S under the title
-        // line's pills, with its right edge on the content edge (ui-spec decision 31).
-        var pill = request.GetProperty("anchor") is { ValueKind: JsonValueKind.Array } anchor ? Place(anchor) : (Rect?)null;
-        var menu = _menu ??= CreateMenu(pill is null ? Root : OverShellPlace);
-        var rowTop = request.GetProperty("beside_rows") is { ValueKind: JsonValueKind.Number } top ? top.GetDouble() : (double?)null;
-        var home = menu.HomeLayout = rowTop is null ? null : HomeSectionsLayout.Xbox;
-        var under = () => home is not null ? new Rect(home.Tokens.ContentRight - home.OptionsWidth, rowTop!.Value, home.OptionsWidth, 0)
-            : pill is { } place ? Host.TransformToVisual(menu).TransformBounds(place)
-            : new Rect(0, LayoutV2.Tokens.InfoBox.Logo.Bottom, 0, 0);
-        // ST-6a: when the panel can't open, the toast shows and focus stays on the button that opened it.
-        if (!menu.Show(Text(request, "title"), MenuRows(request), under, initialRow: request.GetProperty("focus").GetInt32(), drillIn: leadsBack, belowAnchor: true))
-            _entry?.Page.Tell("menu_failed");
-    }
-
-    private static Rect Place(JsonElement place)
-    {
-        var edges = place.EnumerateArray().Select(edge => edge.GetDouble()).ToArray();
-        return new Rect(edges[0], edges[1], edges[2], edges[3]);
-    }
-
-    private OverlayMenuPanel CreateMenu(Panel place)
-    {
-        var menu = new OverlayMenuPanel { UseRust = true, Visibility = Visibility.Collapsed };
-        // Back, on the key's release.
-        menu.Dismissed += () =>
-        {
-            if (menu.IsOpen) _entry?.Page.Tell("menu_back");
-        };
-        menu.RustKeyDown = (key, repeat) =>
-        {
-            if (!_menuTakesLeft || key is not (VirtualKey.Left or VirtualKey.GamepadDPadLeft or VirtualKey.GamepadLeftThumbstickLeft)) return false;
-            if (!repeat) _entry?.Page.Tell("menu_left");
-            return true;
-        };
-        place.Children.Add(menu);
-        return menu;
-    }
-
-    /// <summary>The page goes: a menu of its own in the shell goes with it.</summary>
-    private void LeaveMenu()
-    {
-        if (_menu is not { Parent: Panel place } menu || ReferenceEquals(place, Root)) return;
-        menu.Hide();
-        place.Children.Remove(menu);
-        _menu = null;
-    }
-
-    private OverlayMenuRow[] MenuRows(JsonElement request) => request.GetProperty("rows").EnumerateArray().Select((row, index) =>
-        new OverlayMenuRow(Text(row, "title")!, () => _entry?.Page.Tell("menu_chosen", json => json.WriteNumber("row", index)),
-            Value: Text(row, "value"), DrillIn: row.GetProperty("drill_in").GetBoolean(), Selected: row.GetProperty("selected").GetBoolean(),
-            Enabled: !row.GetProperty("disabled").GetBoolean(), Muted: row.GetProperty("muted").GetBoolean(),
-            Heading: row.GetProperty("heading").GetBoolean(), Destructive: row.GetProperty("destructive").GetBoolean())).ToArray();
-
-    private void HideMenu()
-    {
-        _menu?.Hide(Host);
-        if (!ReferenceEquals(FocusManager.GetFocusedElement(), Host)) FocusHost();
-        _rust?.SetFocused(ReferenceEquals(FocusManager.GetFocusedElement(), Host));
-    }
-
     // ---- Keys and focus
 
     /// <summary>Focus into what Rust draws, which chooses the place.</summary>
@@ -435,7 +349,7 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
 
     /// <summary>Something over the page has the focus and keeps it.</summary>
     private bool HoldsFocusElsewhere() =>
-        _failure.Focus() || OverlayLayer.IsOpen || _menu?.IsOpen == true || FocusCoverRetry();
+        _failure.Focus() || OverlayLayer.IsOpen || FocusCoverRetry();
 
     /// <summary>The page of these that is on screen, under the shell's bar or in its place.</summary>
     internal static RustAppPage? OnScreen => (Window.Current.Content as Frame)?.Content switch
@@ -448,7 +362,12 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
     internal bool IsHost(object element) => ReferenceEquals(element, Host);
 
     /// <summary>What was open over the page gives the focus back, unless the page has something else in its own place by now.</summary>
-    internal void TakeFocusBack() => FocusHost();
+    internal void TakeFocusBack()
+    {
+        FocusHost();
+        // GotFocus comes only after this turn: until then nothing on the page would show the focus.
+        _rust?.SetFocused(ReferenceEquals(FocusManager.GetFocusedElement(), Host));
+    }
 
     /// <summary>
     /// The failure state in the shell's frame: Up leaves for the shell's bar, the other directions stay on Retry. False:
@@ -467,11 +386,6 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
     public bool OnBack()
     {
         if (LeaveWarning()) return true;
-        if (_menu?.IsOpen == true)
-        {
-            _entry?.Page.Tell("menu_back");
-            return true;
-        }
         if (Environment.TickCount64 - _usedBackAt < SamePressMs) return true;
         // There is no page behind Who's watching: also when it couldn't open, Bale asks before it goes.
         if (_rust is null && ShowsProfiles && _entry is { } entry)

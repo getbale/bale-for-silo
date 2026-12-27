@@ -5,7 +5,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use bale_app::overlays::dialogs::Dialog;
@@ -16,13 +16,15 @@ use bale_core::catalog::address::Address;
 use ui::input::Press;
 use ui::log;
 use ui::win::UiThread;
+use ui::win::detail;
 use ui::win::dialog::Event as DialogEvent;
+use ui::win::panel::Event as PanelEvent;
 use ui::win::toast::ToastView;
 use windows::UI::Composition::{Compositor, ContainerVisual};
 use windows::Win32::Foundation::E_UNEXPECTED;
 
 use super::super::{OK, guard, to_host_units};
-use super::overlay_drawing::Drawing;
+use super::overlay_drawing::{self, Drawing, Ground, View, with_dialog, with_menu};
 use super::run::{self, Common};
 use super::timers::Waiting;
 
@@ -54,7 +56,7 @@ struct Layer {
     failure: Failure,
 }
 
-/// What the debug server says of dialogs that didn't open.
+/// What the debug server says of dialogs and menus that didn't open.
 #[cfg(feature = "debug-probes")]
 #[derive(Default)]
 struct Failure {
@@ -62,6 +64,8 @@ struct Failure {
     is_forced: bool,
     /// Why the last one didn't.
     last: Option<String>,
+    /// The same of menus.
+    last_menu: Option<String>,
 }
 
 struct Toasts {
@@ -249,18 +253,30 @@ fn carry_out(step: Step) {
             let is_drawn = is_done("dialog", opened);
             self::step(Event::Drawn { number, is_drawn });
         }
+        Step::OpenMenu {
+            number,
+            content,
+            window,
+        } => {
+            let opened = with(|layer| layer.open_menu(number, *content, window));
+            let is_drawn = is_done("menu", opened);
+            self::step(Event::Drawn { number, is_drawn });
+        }
+        Step::DrawMenu(content) => with_menu("menu update", |view| view.update(*content)),
+        Step::FindButton { number, button } => {
+            let find = |view: &mut detail::DetailView| Ok(view.action_rect(button));
+            let place = detail::installed().then(|| detail::with("action rect", find));
+            let place = place.flatten().flatten();
+            self::step(Event::Button { number, place });
+        }
         Step::DrawDialog(content) => {
             let content = with(|layer| layer.with_files(*content));
             if let Some(content) = content {
-                Drawing::dialog("dialog set", |view| view.set(content));
+                with_dialog("dialog set", |view| view.set(content));
             }
         }
-        Step::Press(action) => {
-            Drawing::dialog("dialog key", |view| view.input(action).map(drop));
-        }
-        Step::SetActive(is_active) => {
-            Drawing::dialog("dialog focus", |view| view.set_active(is_active));
-        }
+        Step::Press(action) => on_view(|view| view.press(action)),
+        Step::SetActive(is_active) => on_view(|view| view.set_active(is_active)),
         Step::Resize(window) => {
             let resized = with(|layer| match &layer.drawing {
                 Some(drawing) => drawing.resize(window),
@@ -268,7 +284,7 @@ fn carry_out(step: Step) {
             });
             is_done("resize", resized);
         }
-        Step::Power(is_on) => Drawing::power(is_on),
+        Step::Power(is_on) => on_view(|view| view.power(is_on)),
         Step::TakeFocus { name } => tell(&Tell::TakeFocus { name }),
         Step::GiveFocusBack => tell(&Tell::GiveFocusBack),
         Step::Erase => {
@@ -300,6 +316,14 @@ fn carry_out(step: Step) {
         } => {
             is_done("wait", with(|layer| layer.wait(timer, ticket, after)));
         }
+    }
+}
+
+/// Does something with what is open. The layer isn't borrowed meanwhile.
+fn on_view(work: impl FnOnce(View)) {
+    let view = with(|layer| layer.drawing.as_ref().map(Drawing::view));
+    if let Some(view) = view.flatten() {
+        work(view);
     }
 }
 
@@ -388,17 +412,57 @@ impl Layer {
             // It is never inside a call to the DLL.
             guarded(|| step(event));
         };
-        let place = (&self.compositor, &self.container);
         let fonts = self.assets.join(FONTS);
-        let opened = Drawing::open_dialog(place, window, &fonts, self.ui.clone(), says);
+        let opened = Drawing::open_dialog(self.ground(window, &fonts), says);
         #[cfg(feature = "debug-probes")]
         {
             self.failure.last = opened.as_ref().err().map(ToString::to_string);
         }
         self.drawing = Some(opened?);
         let content = self.with_files(content);
-        Drawing::dialog("dialog set", |view| view.set(content));
+        with_dialog("dialog set", |view| view.set(content));
         Ok(())
+    }
+
+    fn open_menu(
+        &mut self,
+        number: u64,
+        content: ui::panel::Content,
+        window: Window,
+    ) -> windows_core::Result<()> {
+        self.drawing = None;
+        let says = move |event| {
+            let event = match event {
+                PanelEvent::Focus(index, name) => Event::Focused {
+                    number,
+                    index,
+                    name,
+                },
+                PanelEvent::Choose(index) => Event::Chosen { number, index },
+                // The state has Back's keys.
+                PanelEvent::Back => return,
+            };
+            guarded(|| step(event));
+        };
+        let fonts = self.assets.join(FONTS);
+        let opened = Drawing::open_menu(self.ground(window, &fonts), says);
+        #[cfg(feature = "debug-probes")]
+        {
+            self.failure.last_menu = opened.as_ref().err().map(ToString::to_string);
+        }
+        self.drawing = Some(opened?);
+        with_menu("menu set", |view| view.set(content));
+        Ok(())
+    }
+
+    fn ground<'a>(&'a self, window: Window, fonts: &'a Path) -> Ground<'a> {
+        Ground {
+            compositor: &self.compositor,
+            container: &self.container,
+            window,
+            fonts,
+            ui: self.ui.clone(),
+        }
     }
 
     /// The drawing reads a profile's circle from a file.
@@ -423,7 +487,7 @@ impl Toasts {
     fn new(
         compositor: &Compositor,
         container: &ContainerVisual,
-        fonts: &std::path::Path,
+        fonts: &Path,
     ) -> windows_core::Result<Self> {
         let root = compositor.CreateContainerVisual()?;
         let view = ToastView::new(compositor, &root, fonts)?;
@@ -461,9 +525,14 @@ pub fn describe() -> String {
     });
     let forced = with(|layer| layer.failure.is_forced).unwrap_or_default();
     let failure = with(|layer| layer.failure.last.clone()).flatten();
+    let menu_failure = with(|layer| layer.failure.last_menu.clone()).flatten();
+    let has_menu =
+        with(|layer| layer.drawing.as_ref().map(Drawing::view)) == Some(Some(View::Menu));
     serde_json::json!({
         "toast": toast,
-        "dialog": Drawing::dialog_stats(),
+        "dialog": overlay_drawing::dialog_stats(),
+        "menu": has_menu.then(overlay_drawing::menu_stats).flatten(),
+        "last_menu_failure": menu_failure,
         "dialogs_fail": forced,
         "last_dialog_failure": failure,
     })

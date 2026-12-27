@@ -1,4 +1,4 @@
-//! What is open over the page and has every key: a dialog or the PIN pad. There is one at a time, and another one takes its
+//! What is open over the page and has every key: a dialog, the PIN pad or a menu. There is one at a time, and another one takes its
 //! place.
 //!
 //! It goes in one order (`OverlayLayer.cs`): the focus is back where it was before the drawing is gone, so that nothing else
@@ -8,8 +8,9 @@ use ui::dialog::{Content, Reader};
 use ui::input::{Action, Press, Presses};
 
 use super::dialogs::{Answer, Dialog, Does, Kind};
+use super::menu::{self, OpenMenu};
 use super::pin_pad::PinPad;
-use super::{Overlays, Step, Toast};
+use super::{Overlays, Step, Toast, Window};
 use crate::host::{ToastKind, Told};
 
 /// Whoever asked, and gets the answer.
@@ -33,13 +34,16 @@ pub struct Open {
 pub enum What {
     Dialog(Dialog),
     Pin(PinPad),
+    Menu(OpenMenu),
 }
 
 impl What {
-    pub(super) fn content(&self) -> Content {
+    /// Its drawing in the dialogs' view. None: a menu has a view of its own.
+    pub(super) fn content(&self) -> Option<Content> {
         match self {
-            Self::Dialog(dialog) => dialog.content(),
-            Self::Pin(pad) => pad.content(),
+            Self::Dialog(dialog) => Some(dialog.content()),
+            Self::Pin(pad) => Some(pad.content()),
+            Self::Menu(_) => None,
         }
     }
 
@@ -48,6 +52,7 @@ impl What {
         match self {
             Self::Dialog(dialog) => dialog.title(),
             Self::Pin(_) => "PIN entry",
+            Self::Menu(menu) => menu.name(),
         }
     }
 
@@ -55,22 +60,42 @@ impl What {
     fn safe_answer(&self) -> &str {
         match self {
             Self::Dialog(dialog) => dialog.safe_answer(),
-            Self::Pin(_) => "Close",
+            Self::Pin(_) | Self::Menu(_) => "Close",
         }
     }
 
     fn dialog(&self) -> Option<&Dialog> {
         match self {
             Self::Dialog(dialog) => Some(dialog),
-            Self::Pin(_) => None,
+            Self::Pin(_) | Self::Menu(_) => None,
         }
     }
 
     fn dialog_mut(&mut self) -> Option<&mut Dialog> {
         match self {
             Self::Dialog(dialog) => Some(dialog),
-            Self::Pin(_) => None,
+            Self::Pin(_) | Self::Menu(_) => None,
         }
+    }
+
+    fn open(&self, number: u64, window: Window, accent: u32) -> Step {
+        match self {
+            Self::Dialog(dialog) => open_dialog(number, dialog.content(), window),
+            Self::Pin(pad) => open_dialog(number, pad.content(), window),
+            Self::Menu(menu) => Step::OpenMenu {
+                number,
+                content: Box::new(menu.content(accent)),
+                window,
+            },
+        }
+    }
+}
+
+fn open_dialog(number: u64, content: Content, window: Window) -> Step {
+    Step::OpenDialog {
+        number,
+        content: Box::new(content),
+        window,
     }
 }
 
@@ -102,11 +127,7 @@ impl Overlays {
         let Some(window) = self.window else {
             return Vec::new();
         };
-        let draw = Step::OpenDialog {
-            number,
-            content: Box::new(what.content()),
-            window,
-        };
+        let draw = what.open(number, window, self.accent);
         self.open = Some(Open {
             number,
             asker,
@@ -131,16 +152,23 @@ impl Overlays {
                 },
             ];
         }
+        if matches!(open.what, What::Menu(_)) {
+            return self.menu_failed();
+        }
         let as_label = open.what.safe_answer().to_owned();
+        let mut steps = self.say_it_did_not_open();
+        steps.push(Step::AnswerSoon { number, as_label });
+        steps
+    }
+
+    pub(super) fn say_it_did_not_open(&mut self) -> Vec<Step> {
         let toast = Toast {
             title: "This couldn't open".into(),
             detail: None,
             kind: ToastKind::Info,
         };
         let said = self.number();
-        let mut steps = self.toasts.ask(said, toast);
-        steps.push(Step::AnswerSoon { number, as_label });
-        steps
+        self.toasts.ask(said, toast)
     }
 
     /// As Back does; false when nothing is open. "Leave Bale?" stays: it takes its own Back.
@@ -160,8 +188,14 @@ impl Overlays {
         }
     }
 
+    /// What Back does. A menu stays until its page says what comes of it: it may have another level.
     pub(super) fn dismiss(&mut self) -> Vec<Step> {
-        self.answer(Answer::Dismissed)
+        match &self.open {
+            Some(open) if matches!(open.what, What::Menu(_)) => {
+                menu::tell(open.asker, Told::MenuBack)
+            }
+            _ => self.answer(Answer::Dismissed),
+        }
     }
 
     fn is(&self, number: u64) -> bool {
@@ -183,7 +217,11 @@ impl Overlays {
                 }
             }
             Some(_) if is_back(press.key) => return (true, self.back_pressed(press)),
-            Some(_) => {}
+            Some(_) => {
+                if let Some(steps) = self.key_for_menu(press) {
+                    return (true, steps);
+                }
+            }
         }
         self.key_for_drawing(press)
     }
@@ -197,7 +235,7 @@ impl Overlays {
             open.goes_back |= !press.is_repeat;
             return Vec::new();
         }
-        if open.goes_back {
+        if std::mem::take(&mut open.goes_back) {
             self.dismiss()
         } else {
             Vec::new()
@@ -225,7 +263,7 @@ impl Overlays {
     pub(super) fn focused(&mut self, number: u64, index: usize, name: String) -> Vec<Step> {
         let is_one = match self.open_as(number) {
             Some(What::Dialog(dialog)) => dialog.focused(index),
-            Some(What::Pin(_)) => true,
+            Some(What::Pin(_) | What::Menu(_)) => true,
             None => false,
         };
         if is_one {
@@ -249,6 +287,7 @@ impl Overlays {
                 let entered = pad.choose(index);
                 return self.entered(entered);
             }
+            Some(What::Menu(_)) => return self.row_chosen(index),
             None => return Vec::new(),
         };
         match dialog.does(index) {
@@ -288,6 +327,7 @@ impl Overlays {
 
     /// Whoever asked is gone: what is open closes without an answer.
     pub(super) fn asker_left(&mut self, asker: Asker, number: Option<u64>) -> Vec<Step> {
+        self.waiting_menu.take_if(|waiting| waiting.is_of(asker));
         let is_its =
             |open: &Open| open.asker == asker && number.is_none_or(|number| open.number == number);
         if !self.open.as_ref().is_some_and(is_its) {
@@ -298,10 +338,7 @@ impl Overlays {
     }
 
     /// Whoever asked is done with it: it closes without an answer, and the focus is back where it was.
-    pub(super) fn close_silently(&mut self, number: u64) -> Vec<Step> {
-        if !self.is(number) {
-            return Vec::new();
-        }
+    pub(super) fn close(&mut self) -> Vec<Step> {
         self.open = None;
         vec![Step::GiveFocusBack, Step::Erase, Step::Closed]
     }
@@ -324,6 +361,7 @@ impl Overlays {
                 let told = match what {
                     What::Dialog(dialog) => dialog.tells(answer),
                     What::Pin(_) => vec![Told::PinLeft],
+                    What::Menu(_) => vec![Told::MenuBack],
                 };
                 steps.extend(told.into_iter().map(|told| Step::Tell { app, told }));
             }

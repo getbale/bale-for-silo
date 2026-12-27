@@ -2,6 +2,7 @@
 
 mod asks;
 mod dialogs;
+mod menus;
 mod pin_pad;
 mod toasts;
 

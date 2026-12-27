@@ -213,7 +213,6 @@ impl Overlays {
     /// Changes this page's pad, if it is open.
     pub(super) fn change_pad(&mut self, asker: Asker, change: PadChange) -> Vec<Step> {
         let Some(Open {
-            number,
             what: What::Pin(pad),
             ..
         }) = self.open.as_mut().filter(|open| open.asker == asker)
@@ -223,10 +222,7 @@ impl Overlays {
         match change {
             PadChange::Checks => pad.state = State::Checks,
             PadChange::Refused(text) => pad.refuse(text),
-            PadChange::Done => {
-                let number = *number;
-                return self.close_silently(number);
-            }
+            PadChange::Done => return self.close(),
         }
         self.redraw_pad()
     }
@@ -241,7 +237,7 @@ impl Overlays {
     }
 
     fn redraw_pad(&self) -> Vec<Step> {
-        let content = self.open.as_ref().map(|open| open.what.content());
+        let content = self.open.as_ref().and_then(|open| open.what.content());
         let draw = content.map(|content| Step::DrawDialog(Box::new(content)));
         draw.into_iter().collect()
     }

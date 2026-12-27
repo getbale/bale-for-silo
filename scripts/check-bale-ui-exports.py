@@ -30,7 +30,6 @@ REQUIRED = frozenset("""
     bale_ui_bar_tab_center
     bale_ui_bar_toast_room
     bale_ui_close
-    bale_ui_detail_action_rect
     bale_ui_detail_focus_action
     bale_ui_focus
     bale_ui_free

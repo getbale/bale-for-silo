@@ -37,7 +37,6 @@ internal sealed unsafe partial class RustUi : IDisposable
 #endif
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_close(ulong handle, int transition);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_landing_focused_art(ulong handle, float* rect);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_detail_action_rect(ulong handle, uint index, float* rect);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_detail_focus_action(ulong handle, int index);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_player_open(nint compositor, nint container, float width, float height, float scale, byte* assets, nuint assetsLength, delegate* unmanaged<int, int, int, byte*, nuint, void> events, ulong* handle);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_player_set(ulong handle, byte* json, nuint jsonLength);
@@ -371,16 +370,6 @@ internal sealed unsafe partial class RustUi : IDisposable
         float* rect = stackalloc float[4];
         var hr = bale_ui_landing_focused_art(_handle, rect);
         Check("focused art", hr);
-        return hr == 0 ? new Windows.Foundation.Rect(rect[0], rect[1], rect[2], rect[3]) : null;
-    }
-
-
-    /// <summary>The action's resting rect as fractions of the page width, for menus anchored to it.</summary>
-    internal Windows.Foundation.Rect? DetailActionRect(int index)
-    {
-        float* rect = stackalloc float[4];
-        var hr = bale_ui_detail_action_rect(_handle, (uint)index, rect);
-        Check("action rect", hr);
         return hr == 0 ? new Windows.Foundation.Rect(rect[0], rect[1], rect[2], rect[3]) : null;
     }
 

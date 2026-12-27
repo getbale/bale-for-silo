@@ -10,7 +10,7 @@ using Windows.Foundation;
 
 namespace Bale.Xbox;
 
-/// <summary>What only a title's page needs of the host: its place in the back stack, its menus and its episodes' card menu.</summary>
+/// <summary>What only a title's page needs of the host: its place in the back stack and its episodes' card menu.</summary>
 public sealed partial class RustAppPage
 {
     /// <summary>A title's page (also while it is fading out).</summary>
@@ -45,28 +45,6 @@ public sealed partial class RustAppPage
         timing.RecordLayoutPass();
         timing.MarkCastRail(none: !DebugTitle.State.HasCast);
 #endif
-    }
-
-    /// <summary>
-    /// A menu of a title's page ("…" and its selectors, ui-pages B.1): on the right content edge, its bottom level with this
-    /// button of the page.
-    /// </summary>
-    private void ShowMenuAt(int button, JsonElement request)
-    {
-        // Where bale_ui draws the button, as fractions of the page's width.
-        if (_rust?.DetailActionRect(button) is not { } place)
-        {
-            _entry?.Page.Tell("menu_failed");
-            return;
-        }
-        var width = Host.ActualWidth;
-        var drawn = new Rect(place.X * width, place.Y * width, place.Width * width, place.Height * width);
-        var menu = _menu ??= CreateMenu(Root);
-        // ST-6a: when the panel can't open, the toast shows and focus goes back to the button.
-        if (!menu.Show(Text(request, "title"), MenuRows(request), () => Host.TransformToVisual(menu).TransformBounds(drawn),
-                initialRow: request.GetProperty("focus").GetInt32(), drillIn: request.GetProperty("drill_in").GetBoolean(),
-                dividerBefore: request.GetProperty("divider_before").GetInt32()))
-            _entry?.Page.Tell("menu_failed");
     }
 
     /// <summary>
