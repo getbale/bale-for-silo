@@ -4,6 +4,7 @@ mod on_this_xbox;
 
 use std::borrow::Cow;
 
+use bale_core::account_calls::session::Tokens;
 use bale_core::artwork_settings::ArtworkSettings;
 use bale_core::calendar_calls::Offsets;
 use bale_core::calendar_calls::clock::Region;
@@ -14,6 +15,7 @@ use bale_core::catalog::wire::Date;
 use bale_core::formatting::DisplayMatch;
 use bale_core::grid_calls::Filter;
 use bale_core::saved_servers::SavedServerState;
+use bale_core::server_probe::Branding;
 use bale_core::title_choice::{AudioCapabilities, Launch};
 use bale_core::track_preferences::PlayerTrackChoiceReturn;
 use serde::{Deserialize, Serialize};
@@ -27,7 +29,7 @@ use crate::number::Grouping;
 use crate::text_fields::Text;
 use crate::{
     calendar_page, grid_page, landing_page, person_page, profile_editor_page, profile_picture_page,
-    profiles_page, request_title_page, requests_page, title_page,
+    profiles_page, request_title_page, requests_page, sign_in_page, title_page,
 };
 
 /// Which page to make, and what it starts with.
@@ -50,6 +52,7 @@ pub enum Start {
     /// Settings › Accounts.
     Accounts,
     ChangeAccount,
+    SignIn(sign_in_page::Start),
 }
 
 impl Start {
@@ -95,6 +98,26 @@ pub struct Attach {
     /// There is a page behind this one. For a page that is the first of all at times.
     #[serde(default)]
     pub can_go_back: bool,
+    /// For sign-in.
+    pub sign_in: Option<SignIn>,
+}
+
+/// What sign-in needs to know of this Xbox.
+#[derive(Clone, Debug, Default, Deserialize)]
+pub struct SignIn {
+    pub device: SignInDevice,
+    /// What the open server is called, as far as this Xbox remembers it.
+    pub server_name: Option<String>,
+}
+
+/// This Xbox, as a server gets to know it.
+#[derive(Clone, Debug, Default, Deserialize)]
+pub struct SignInDevice {
+    /// Whoever approves its code sees these two.
+    pub name: String,
+    pub platform: String,
+    /// They go with what is asked to sign in.
+    pub headers: Vec<(String, String)>,
 }
 
 /// Who used Bale last, as far as this Xbox remembers it.
@@ -282,6 +305,41 @@ pub enum Told {
     AccountsChanged {
         is_done: bool,
     },
+    /// The servers on the network, as they are now ([`Request::FindServers`]).
+    ServersFound {
+        servers: Vec<FoundServer>,
+    },
+    /// The answer to [`Request::UseServer`]: it is the open one, and there is nobody signed in to it.
+    ServerReady(ReadyServer),
+    /// The other answer: it can't be saved.
+    ServerRefused,
+    /// The answer to [`Request::QrCode`], as SVG; None: there can be none of that text.
+    QrCode {
+        ticket: u64,
+        svg: Option<String>,
+    },
+    /// The answer to [`Request::SignedIn`]. When the login is kept, another page follows.
+    SignInKept {
+        is_kept: bool,
+    },
+}
+
+/// A server on the network. Its address is what it says of itself.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct FoundServer {
+    pub id: String,
+    pub name: String,
+    pub address: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct ReadyServer {
+    /// Without a slash at its end.
+    pub address: String,
+    /// What it is called, as far as this Xbox remembers it.
+    pub name: Option<String>,
+    /// [`Attach::can_go_back`], now that the server is another one.
+    pub can_go_back: bool,
 }
 
 /// What the host does for a page.
@@ -520,6 +578,66 @@ pub enum Request {
     TestSpeed,
     /// Make the server forget the speed it learned: [`Told::LearnedLimitReset`].
     ResetLearnedLimit,
+    /// Look for servers on the network from now on, or stop: [`Told::ServersFound`].
+    FindServers { on: bool },
+    /// Ask whether to go on, for something that `decline`, which has focus, is the safe answer to: [`Told::Confirmed`] or
+    /// [`Told::Dismissed`]. `accept` comes before it.
+    Consent {
+        title: &'static str,
+        text: String,
+        accept: &'static str,
+        decline: &'static str,
+    },
+    /// This server is the open one from now on: [`Told::ServerReady`] or [`Told::ServerRefused`], or the next page when
+    /// somebody is signed in to it already.
+    UseServer {
+        address: String,
+        /// It isn't one of the saved ones yet, or is to be known by what this says; None: it is.
+        new: Option<NewServer>,
+        /// The viewer agreed to use it without encryption.
+        allows_http: bool,
+    },
+    /// Forget this server, which nobody ever signed in to.
+    ForgetServer { server: String },
+    /// Get ready to talk to this server, before anybody is signed in to it.
+    Connect { address: String },
+    /// Remember how this server presents itself.
+    KeepBranding {
+        address: String,
+        #[serde(flatten)]
+        branding: Branding,
+    },
+    /// Make a QR code of this text: [`Told::QrCode`]. Neither is for the log.
+    QrCode { ticket: u64, text: Text },
+    /// Keep this login, and open Bale with it: [`Told::SignInKept`]. The page has it no more.
+    SignedIn(Login),
+}
+
+/// A server that is to be saved.
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+pub struct NewServer {
+    /// What it calls itself.
+    pub name: Option<String>,
+    /// How it is recognised at another address.
+    pub id: Option<String>,
+}
+
+/// What a sign-in came to.
+#[derive(PartialEq, Serialize)]
+pub struct Login {
+    pub address: String,
+    pub tokens: Tokens,
+    /// The profile of whoever approved the code.
+    pub profile_id: Option<String>,
+    /// That its PIN was given.
+    pub profile_proof: Option<Text>,
+}
+
+/// Nothing of it is for a log.
+impl std::fmt::Debug for Login {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Login(…)")
+    }
 }
 
 /// A profile, as the host shows it and remembers it.
@@ -634,6 +752,7 @@ pub struct MenuRow {
 
 #[cfg(test)]
 mod tests {
+    use bale_core::account_calls::session::Account;
     use bale_core::artwork_settings::EpisodeImages;
     use bale_core::connection_settings::{
         ConnectionSpeedNoticeKind, ConnectionStateInput, LearnedLimitInput, PlaybackSampleInput,
@@ -643,6 +762,7 @@ mod tests {
     use serde_json::Value;
 
     use super::*;
+    use crate::sign_in_page::{Opens, Sample};
 
     /// The .NET tests hold the host to the same samples (AppPageTests).
     #[test]
@@ -652,12 +772,14 @@ mod tests {
             attach: Attach,
             starts: Vec<Start>,
             told: Vec<Value>,
+            signed_in: Value,
         }
         let samples = include_str!("../tests/data/host.json");
         let Samples {
             attach,
             starts,
             told,
+            signed_in,
         } = serde_json::from_str(samples).unwrap();
 
         assert!(attach.current && attach.look.badges.is_none());
@@ -754,6 +876,33 @@ mod tests {
         );
         assert_eq!(saved_servers.active_account_id.as_ref(), Some(&viewer.id));
 
+        let sign_in = attach.sign_in.unwrap();
+        assert_eq!(sign_in.server_name.as_deref(), Some("Cinema"));
+        let device = sign_in.device;
+        let texts = (device.name.as_str(), device.platform.as_str());
+        assert_eq!(texts, ("Living Room", "xbox"));
+        assert_eq!(device.headers.len(), 10);
+        let header = ("X-Silo-Client".to_owned(), "Bale".to_owned());
+        assert_eq!(device.headers[5], header);
+
+        let login = Request::SignedIn(Login {
+            address: "https://cinema.example".into(),
+            tokens: Tokens {
+                access_token: Some("access".into()),
+                refresh_token: Some("refresh".into()),
+                expires_in: Some(900),
+                user: Some(Account {
+                    id: Some("7".into()),
+                    username: Some("viewer".into()),
+                    role: Some("user"),
+                }),
+            },
+            profile_id: Some("9".into()),
+            profile_proof: Some(Text("proof".into())),
+        });
+        assert_eq!(serde_json::to_value(&login).unwrap(), signed_in);
+        assert_eq!(format!("{login:?}"), "SignedIn(Login(…))");
+
         let [
             Start::Grid(library),
             Start::Grid(history),
@@ -775,6 +924,8 @@ mod tests {
             Start::HomeSections,
             Start::Accounts,
             Start::ChangeAccount,
+            Start::SignIn(expired),
+            Start::SignIn(sample),
         ] = &starts[..]
         else {
             panic!("other pages");
@@ -821,6 +972,12 @@ mod tests {
         assert_eq!(
             (picture.profile.as_deref(), picture.is_sample),
             (None, false)
+        );
+
+        assert_eq!((expired.opens, expired.sample), (Opens::Expired, None));
+        assert_eq!(
+            (sample.opens, sample.sample),
+            (Opens::Address, Some(Sample::Nearby))
         );
 
         let told = told.into_iter().map(serde_json::from_value);
@@ -884,6 +1041,18 @@ mod tests {
             Ok(Told::Alternative),
             Ok(Told::Saved(changed)),
             Ok(Told::AccountsChanged { is_done: true }),
+            Ok(Told::ServersFound { servers }),
+            Ok(Told::ServerReady(ready)),
+            Ok(Told::ServerRefused),
+            Ok(Told::QrCode {
+                ticket: 7,
+                svg: Some(svg),
+            }),
+            Ok(Told::QrCode {
+                ticket: 8,
+                svg: None,
+            }),
+            Ok(Told::SignInKept { is_kept: true }),
         ] = &told.collect::<Vec<_>>()[..]
         else {
             panic!("other events");
@@ -931,5 +1100,17 @@ mod tests {
         };
         assert_eq!(*notice, busy);
         assert_eq!(**changed, SavedServerState::default());
+        let nearby = FoundServer {
+            id: "first".into(),
+            name: "Cinema".into(),
+            address: "https://cinema.example".into(),
+        };
+        assert_eq!(*servers, [nearby]);
+        let server = ReadyServer {
+            address: "https://cinema.example".into(),
+            name: None,
+            can_go_back: true,
+        };
+        assert_eq!((ready, svg.as_str()), (&server, "<svg/>"));
     }
 }

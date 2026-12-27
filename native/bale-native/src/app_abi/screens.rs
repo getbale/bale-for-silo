@@ -22,6 +22,7 @@ use bale_app::request_title_page::RequestTitlePage;
 use bale_app::requests_page::RequestsPage;
 use bale_app::search_page::{self, SearchPage};
 use bale_app::settings_page::{self, SettingsPage};
+use bale_app::sign_in_page::SignInPage;
 use bale_app::title_page::TitlePage;
 use ui::avatars_content;
 use ui::detail_event::About;
@@ -567,14 +568,31 @@ impl Screen for ProfileEditorPage {
     }
 
     fn draw(view: &mut SignInView, draw: profile_editor_page::Draw) -> Result<()> {
-        use profile_editor_page::Draw;
-        match draw {
-            Draw::Content(content) => view.set(*content),
-            Draw::Focus { item, index } => view.focus(item, index),
-            Draw::OpenChoice(choices) => view.open_choice_over(choices),
-            Draw::Check(checks) => view.update_choice(Some(checks)),
-            Draw::CloseChoice => view.close_choice(),
-        }
+        draw_form(view, draw)
+    }
+}
+
+impl Screen for SignInPage {
+    type View = SignInView;
+
+    fn title(&self) -> String {
+        String::new()
+    }
+
+    fn draw(view: &mut SignInView, draw: profile_editor_page::Draw) -> Result<()> {
+        draw_form(view, draw)
+    }
+}
+
+/// Sign-in, and the page to fill in a profile, which is drawn like it.
+fn draw_form(view: &mut SignInView, draw: profile_editor_page::Draw) -> Result<()> {
+    use profile_editor_page::Draw;
+    match draw {
+        Draw::Content(content) => view.set(*content),
+        Draw::Focus { item, index } => view.focus(item, index),
+        Draw::OpenChoice(choices) => view.open_choice_over(choices),
+        Draw::Check(checks) => view.update_choice(Some(checks)),
+        Draw::CloseChoice => view.close_choice(),
     }
 }
 

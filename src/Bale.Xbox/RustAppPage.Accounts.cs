@@ -18,9 +18,10 @@ public sealed partial class RustAppPage
     private SavedServerRegistry? _followed;
     private CancellationTokenSource? _countsRead;
 
-    private static byte[] AttachSaved(SavedServerRegistry servers, bool canGoBack) => AppPage.Attach(current: true, badges: null, Array.Empty<string>(),
-        accentText: 0, accent: 0, NumberFormatInfo.CurrentInfo, DateOnly.FromDateTime(DateTime.Today), audiobooks: false, saved: servers.Snapshot,
-        canGoBack: canGoBack);
+    /// <summary>For a page that is nobody's.</summary>
+    private static byte[] AttachSaved(RustAppEntry entry, bool canGoBack) => AppPage.Attach(current: true, badges: null, Array.Empty<string>(),
+        accentText: 0, accent: ProfileAccent.Mark, NumberFormatInfo.CurrentInfo, DateOnly.FromDateTime(DateTime.Today), audiobooks: false,
+        saved: entry.Servers?.Snapshot, canGoBack: canGoBack, signIn: SignInOf(entry));
 
     /// <summary>Until the page leaves the screen it hears of every change.</summary>
     private void FollowSaved(RustAppEntry entry)
@@ -66,11 +67,11 @@ public sealed partial class RustAppPage
 #if DEBUG_SERVER
                 if (entry.Preview is { } preview)
                 {
-                    Frame.Navigate(typeof(MainPage), new ConnectionNavigation(preview));
+                    Frame.Navigate(typeof(RustAppPage), RustAppEntry.SignInPreview(preview, SignInSample.Address));
                     break;
                 }
 #endif
-                Frame.Navigate(typeof(MainPage), MainPage.ServerEntry);
+                Frame.Navigate(typeof(RustAppPage), RustAppEntry.SignIn(SignInReason.Address));
                 break;
             case "read_profile_counts":
                 _ = ReadProfileCountsAsync(entry, servers);
@@ -79,10 +80,7 @@ public sealed partial class RustAppPage
                 ShowNotice(Text(request, "text")!);
                 break;
             case "leave_app":
-#if DEBUG_SERVER
-                if (entry.IsPreview && DebugServer.CloseAuthPreview(Frame)) break;
-#endif
-                AskToLeave();
+                LeaveUnsignedPage(entry);
                 break;
         }
     }
@@ -112,9 +110,7 @@ public sealed partial class RustAppPage
             return;
         }
         // Everything behind belonged to the old account.
-        if (MainPage.TryOpenSaved(Frame, choose: true)) return;
-        Frame.Navigate(typeof(MainPage), MainPage.AccountChosen);
-        Frame.BackStack.Clear();
+        StartPage.Open(Frame, choose: true);
     }
 
     /// <summary>Makes this account the open one of its server, or none of them. False: the page has been told that it failed.</summary>
@@ -148,13 +144,13 @@ public sealed partial class RustAppPage
         {
             // Change account's preview opens every saved account the same way.
             if (entry.Kind == RustAppEntry.ChangeAccountKind && account is not null) OpenAccount(entry, servers, account);
-            else Frame.Navigate(typeof(MainPage), new ConnectionNavigation(preview, ConnectionScreen.Login));
+            else Frame.Navigate(typeof(RustAppPage), RustAppEntry.SignInPreview(preview, SignInSample.Code));
             return;
         }
 #endif
         if (!SwitchTo(entry, servers, server, account)) return;
         Frame.BackStack.Clear();
-        Frame.Navigate(typeof(MainPage), MainPage.AccountSignIn);
+        Frame.Navigate(typeof(RustAppPage), RustAppEntry.SignIn(SignInReason.Account));
     }
 
     private async Task SignOutAccountAsync(RustAppEntry entry, SavedServerRegistry servers, string id, bool removeServer)
@@ -170,7 +166,7 @@ public sealed partial class RustAppPage
                 if (_wasLeft) return;
                 if (wasOpen)
                 {
-                    OpenNext();
+                    StartPage.Open(Frame);
                     return;
                 }
             }
@@ -191,7 +187,7 @@ public sealed partial class RustAppPage
             if (entry.IsPreview) servers.Remove(id);
             else if (Session.RemoveServer(id))
             {
-                OpenNext();
+                StartPage.Open(Frame);
                 return;
             }
             isDone = true;
@@ -201,13 +197,6 @@ public sealed partial class RustAppPage
             Log.Info($"Saved server removal failed type={error.GetType().Name}");
         }
         entry.Page.TellAccountsChanged(servers.Snapshot, isDone);
-    }
-
-    /// <summary>What the accounts that are left lead to. No page of the old one can be reached any more.</summary>
-    private void OpenNext()
-    {
-        Frame.Navigate(typeof(MainPage));
-        Frame.BackStack.Clear();
     }
 
     /// <summary>
@@ -220,7 +209,7 @@ public sealed partial class RustAppPage
         if (entry.IsPreview && DebugServer.CloseAuthPreview(Frame)) return;
 #endif
         if (Frame.CanGoBack && Session.Client is not null) Frame.GoBack();
-        else OpenNext();
+        else StartPage.Open(Frame);
     }
 
     // ---- Change account
@@ -259,8 +248,8 @@ public sealed partial class RustAppPage
         return AccountProfilesRefresher.FromSavedSessions(servers, VaultAccountCredentials.Instance, url => new SiloClient(url, identity));
     }
 
-    /// <summary>Back from Change account when there is a page behind it, or when it couldn't open.</summary>
-    private void LeaveChangeAccount(RustAppEntry entry)
+    /// <summary>Back from Change account or sign-in, which can both be the first page of all.</summary>
+    private void LeaveUnsignedPage(RustAppEntry entry)
     {
 #if DEBUG_SERVER
         if (entry.IsPreview && DebugServer.CloseAuthPreview(Frame)) return;

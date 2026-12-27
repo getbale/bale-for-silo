@@ -1,5 +1,6 @@
 using Bale.Xbox.Controls;
 using Bale.Xbox.Services;
+using Bale.Xbox.Views;
 using Bale.Core.Playback;
 using Bale.Core.Browse;
 using Windows.ApplicationModel;
@@ -151,8 +152,7 @@ public sealed partial class App : Application
         Session.Attach(frame);
         if (frame.Content is null)
         {
-            // The sign-in page only when a sign-in is needed: opened just to move on, it would show for a moment.
-            if (!MainPage.TryOpenSaved(frame)) frame.Navigate(typeof(MainPage), e.Arguments);
+            StartPage.Open(frame);
         }
 
         Window.Current.Activate();
@@ -306,7 +306,7 @@ public sealed partial class App : Application
             return true;
 
         // Never Back into sign-in: once signed in, Back from Home leaves the app (Skyline §7).
-        if (!frame.CanGoBack || frame.BackStack[frame.BackStack.Count - 1].SourcePageType == typeof(MainPage))
+        if (!frame.CanGoBack || frame.BackStack[^1].Parameter is RustAppEntry { Kind: RustAppEntry.SignInKind })
         {
             return false;
         }

@@ -40,6 +40,7 @@ use bale_app::request_title_page::RequestTitlePage;
 use bale_app::requests_page::RequestsPage;
 use bale_app::search_page::SearchPage;
 use bale_app::settings_page::SettingsPage;
+use bale_app::sign_in_page::SignInPage;
 use bale_app::title_page::TitlePage;
 use bale_core::abi_api::ApiSession;
 use bale_core::catalog::Page;
@@ -113,6 +114,7 @@ pub unsafe extern "C" fn bale_app_create(
                 Start::HomeSections => Box::new(HomeSectionsPage::default()),
                 Start::Accounts => Box::new(AccountsPage::default()),
                 Start::ChangeAccount => Box::new(ChangeAccountPage::default()),
+                Start::SignIn(start) => Box::new(SignInPage::new(start)),
             }
         });
         match created {

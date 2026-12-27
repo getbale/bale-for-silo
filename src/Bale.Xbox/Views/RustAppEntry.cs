@@ -26,6 +26,7 @@ public sealed partial class RustAppEntry : IDisposable
     internal const string HomeSectionsKind = "home-sections";
     internal const string AccountsKind = "accounts";
     internal const string ChangeAccountKind = "change-account";
+    internal const string SignInKind = "sign-in";
 
     private readonly SiloClient? _client;
     private readonly string? _profileId;
@@ -125,8 +126,24 @@ public sealed partial class RustAppEntry : IDisposable
     internal static RustAppEntry ChangeAccount() =>
         new(AppPage.ChangeAccount) { Kind = ChangeAccountKind, Servers = AppSettings.Servers, PlacesFocus = true, HasOwnBar = true };
 
+    /// <summary>Sign-in. While the list of servers can't be read, the page has none.</summary>
+    /// <param name="choose">An account was just chosen on Change account: once it is open, its picker waits for a choice.</param>
+    internal static RustAppEntry SignIn(SignInReason reason, bool choose = false) => new(() => AppPage.SignIn(reason))
+    {
+        Kind = SignInKind, Servers = reason == SignInReason.UnreadableList ? null : AppSettings.Servers, PlacesFocus = true, HasOwnBar = true,
+        SignsIn = new(reason, choose),
+    };
+
 #if DEBUG_SERVER
-    /// <summary>The same with made-up servers and accounts.</summary>
+    /// <summary>Sign-in with made-up servers.</summary>
+    /// <param name="first">What it shows first.</param>
+    internal static RustAppEntry SignInPreview(ConnectionPreview preview, SignInSample first) => new(() => AppPage.SignIn(SignInReason.Address, first))
+    {
+        Kind = SignInKind, Servers = preview.Servers, PlacesFocus = true, HasOwnBar = true, SignsIn = new(SignInReason.Address, Choose: false),
+        Preview = preview, IsPreview = true,
+    };
+
+    /// <summary>Change account with made-up servers and accounts.</summary>
     internal static RustAppEntry ChangeAccountPreview(ConnectionPreview preview) => new(AppPage.ChangeAccount)
     {
         Kind = ChangeAccountKind, Servers = preview.Servers, PlacesFocus = true, HasOwnBar = true, Preview = preview, IsPreview = true,
@@ -187,12 +204,18 @@ public sealed partial class RustAppEntry : IDisposable
 
     /// <summary>
     /// The page has a bar of its own. Who's watching, a profile's form and its pictures are the account's, whichever profile is
-    /// open; Change account is nobody's.
+    /// open; Change account and sign-in are nobody's.
     /// </summary>
     internal bool HasOwnBar { get; private init; }
 
     /// <summary>Its profiles, or its servers and accounts, are made up (debug server).</summary>
     internal bool IsPreview { get; private init; }
+
+    /// <summary>Whoever is signed in can change under it: Accounts, Change account and sign-in.</summary>
+    internal bool IsNobodys => _client is null;
+
+    /// <summary>What sign-in is opened for; null for the other pages.</summary>
+    internal SignInVisit? SignsIn { get; private init; }
 
     /// <summary>For a page about the servers and accounts on this Xbox; null for the others.</summary>
     internal SavedServerRegistry? Servers { get; private init; }
@@ -234,3 +257,6 @@ public sealed partial class RustAppEntry : IDisposable
     public bool IsCurrent(SiloClient? current) =>
         IsPreview || _client is null || (ReferenceEquals(_client, current) && (HasOwnBar || current?.ProfileId == _profileId));
 }
+
+/// <param name="Choose">Once the account is open, its picker waits for a choice.</param>
+internal sealed record SignInVisit(SignInReason Reason, bool Choose);

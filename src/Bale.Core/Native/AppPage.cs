@@ -122,10 +122,11 @@ public sealed partial class AppPage : SafeHandle
     /// <param name="xbox">For Settings.</param>
     /// <param name="saved">For a page about the servers and accounts on this Xbox.</param>
     /// <param name="canGoBack">There is a page behind it: for one that is the first of all at times.</param>
+    /// <param name="signIn">For sign-in.</param>
     public static byte[] Attach(bool current, CardOverlayPreferences? badges, IEnumerable<string> ratings, uint accentText, uint accent,
         NumberFormatInfo numbers, DateOnly today, bool audiobooks, LocalTime? time = null, KnownArtwork? artwork = null,
         AppPlayback? playback = null, long? tomorrow = null, LastViewer? lastViewer = null, OnThisXbox? xbox = null,
-        SavedServerState? saved = null, bool canGoBack = false) => Json(json =>
+        SavedServerState? saved = null, bool canGoBack = false, SignInAttach? signIn = null) => Json(json =>
     {
         json.WriteBoolean("current", current);
         WriteLook(json, badges, ratings, accentText, accent);
@@ -145,6 +146,7 @@ public sealed partial class AppPage : SafeHandle
         if (xbox is not null) WriteOnThisXbox(json, xbox, TimeZoneInfo.Local);
         if (saved is not null) WriteSaved(json, saved);
         json.WriteBoolean("can_go_back", canGoBack);
+        if (signIn is not null) WriteSignIn(json, signIn);
     });
 
     private static void WriteTime(Utf8JsonWriter json, LocalTime time)

@@ -464,10 +464,10 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
             saved_servers::route(&a.state, a.selection_required, &a.session_account_ids)
         }),
         "saved_servers.requires_http_approval" => with_json(name, input, |a: HttpApprovalArg| {
-            saved_servers::requires_http_approval(&a.state, a.origin_digest.as_deref())
+            saved_servers::requires_http_approval(&a.state, &a.server)
         }),
-        "saved_servers.approve_http" => with_json(name, input, |a: ApproveHttpArg| {
-            saved_servers::approve_http(a.state, &a.origin_digest)
+        "saved_servers.approve_http" => with_json(name, input, |a: HttpApprovalArg| {
+            saved_servers::approve_http(a.state, &a.server)
         }),
         "connection_settings.notice_for_test" => with_json(name, input, |a: NoticeForTestArg| {
             connection_settings::notice_for_test(
@@ -712,13 +712,7 @@ struct RouteArg {
 #[derive(serde::Deserialize)]
 struct HttpApprovalArg {
     state: crate::saved_servers::SavedServerState,
-    origin_digest: Option<String>,
-}
-
-#[derive(serde::Deserialize)]
-struct ApproveHttpArg {
-    state: crate::saved_servers::SavedServerState,
-    origin_digest: String,
+    server: String,
 }
 
 #[derive(serde::Deserialize)]

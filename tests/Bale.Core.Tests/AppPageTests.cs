@@ -98,7 +98,7 @@ public sealed class AppPageTests
                     HardwareDecoding.Above1080p, 150, UsesXboxCaptions: true,
                     new SystemCaptionStyle("#ffff00", 75, 1.5, SystemCaptionFont.ProportionalWithSerifs, SystemCaptionEdge.Uniform),
                     BufferingQualityMode.Ask, "#e5a00d", "#80c0ff", new ServerConnection(null, Offered: true, Metered: false, IsTesting: true)),
-                saved: Saved, canGoBack: true)));
+                saved: Saved, canGoBack: true, signIn: new(PlaybackTestSupport.Identity, "Cinema"))));
         Same(samples["starts"]!,
             AppPage.GridStart(GridSource.Library("7", "Movies", "movie"), "profile", "{\"sort\":\"title\"}", true),
             AppPage.GridStart(GridSource.History(), null, null, false),
@@ -119,7 +119,9 @@ public sealed class AppPageTests
             AppPage.SettingsStart(),
             AppPage.HomeSectionsStart(),
             AppPage.AccountsStart(),
-            AppPage.ChangeAccountStart());
+            AppPage.ChangeAccountStart(),
+            AppPage.SignInStart(SignInReason.Expired),
+            AppPage.SignInStart(SignInReason.Address, SignInSample.Nearby));
         // Late on the 17th in UTC is the 18th where the viewer is.
         var east = TimeZoneInfo.CreateCustomTimeZone("east", TimeSpan.FromHours(9), null, null);
         var now = new DateTimeOffset(2026, 12, 26, 20, 0, 0, TimeSpan.Zero);
@@ -130,6 +132,7 @@ public sealed class AppPageTests
             LearnedLimit = new(44000, new DateTimeOffset(2026, 10, 17, 20, 0, 0, TimeSpan.Zero), null),
             AutoBudgetKbps = 35000,
         };
+        var cinema = new Uri("https://cinema.example/");
         Same(samples["told"]!,
             AppPage.Told("flags", json => AppPage.WriteFlags(json, new PageFlags("title", true, false, true, false))),
             AppPage.Told("restore", json => json.WriteString("content_id", "title")),
@@ -173,7 +176,24 @@ public sealed class AppPageTests
             AppPage.Told("learned_limit_reset", json => json.WriteBoolean("is_done", true)),
             AppPage.Told("alternative"),
             AppPage.Told("saved", json => BaleCoreConnection.WriteStateMembers(json, new([], [], null, null, []))),
-            AppPage.Told("accounts_changed", json => json.WriteBoolean("is_done", true)));
+            AppPage.Told("accounts_changed", json => json.WriteBoolean("is_done", true)),
+            AppPage.Told("servers_found", json => AppPage.WriteServersFound(json, [new("first", "Cinema", cinema)])),
+            AppPage.Told("server_ready", json => AppPage.WriteServerReady(json, cinema, name: null, canGoBack: true)),
+            AppPage.Told("server_refused"),
+            AppPage.Told("qr_code", json => AppPage.WriteQrCode(json, 7, "<svg/>")),
+            AppPage.Told("qr_code", json => AppPage.WriteQrCode(json, 8, svg: null)),
+            AppPage.Told("sign_in_kept", json => json.WriteBoolean("is_kept", true)));
+    }
+
+    /// <summary>The Rust side pins that its request is this sample (host.rs).</summary>
+    [Fact]
+    public void AFinishedSignInIsReadAsThePageHandsItOver()
+    {
+        var login = SignInLogin.Read(Samples("host.json")["signed_in"]!.Deserialize<JsonElement>());
+        Assert.Equal((new Uri("https://cinema.example/"), "9", "proof"), (login.Server, login.ProfileId, login.ProfileToken));
+        Assert.Equal(("access", "refresh", 900L), (login.Tokens.AccessToken, login.Tokens.RefreshToken, login.Tokens.ExpiresIn));
+        Assert.Equal(("7", "viewer"), (login.Tokens.User?.Id, login.Tokens.User?.Username));
+        Assert.DoesNotContain("access", login.ToString()!, StringComparison.Ordinal);
     }
 
     [Theory]

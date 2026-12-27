@@ -474,8 +474,7 @@ internal static class Session
         ProfileName = null;
         ProfileAvatar = null;
         // TvAppNavigation.kt sessionExpired: Login on the same server with the explanatory notice.
-        frame.Navigate(typeof(MainPage), MainPage.SessionExpired);
-        frame.BackStack.Clear();
+        StartPage.OpenExpired(frame);
     }
 
     /// <summary>Sign Out of the open account (TvSignOutDialog.kt): its server stays unless removed with it.</summary>

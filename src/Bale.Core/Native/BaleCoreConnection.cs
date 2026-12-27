@@ -281,20 +281,20 @@ internal static class BaleCoreConnection
         };
     }
 
-    public static bool RequiresHttpApproval(SavedServerState state, string? originDigest) =>
+    public static bool RequiresHttpApproval(SavedServerState state, string server) =>
         BaleCoreNative.Call("saved_servers.requires_http_approval", writer =>
         {
             writer.WritePropertyName("state");
             WriteState(writer, state);
-            writer.Text("origin_digest", originDigest);
+            writer.WriteString("server", server);
         }, BaleCoreJson.Default.Boolean);
 
-    public static SavedServerState ApproveHttp(SavedServerState state, string originDigest) =>
+    public static SavedServerState ApproveHttp(SavedServerState state, string server) =>
         FromDto(BaleCoreNative.Call("saved_servers.approve_http", writer =>
         {
             writer.WritePropertyName("state");
             WriteState(writer, state);
-            writer.WriteString("origin_digest", originDigest);
+            writer.WriteString("server", server);
         }, BaleCoreJson.Default.SavedServerStateDto));
 
     // --- ConnectionSettings ---

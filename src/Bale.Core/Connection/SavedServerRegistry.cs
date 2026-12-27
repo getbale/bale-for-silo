@@ -300,14 +300,15 @@ public sealed class SavedServerRegistry
 
     public bool RequiresHttpApproval(Uri server)
     {
-        var digest = ServerSetupAddress.OriginDigest(server);
-        lock (_gate) return BaleCoreConnection.RequiresHttpApproval(_state, digest);
+        var address = ServerAddress.ToBaseUrl(server);
+        lock (_gate) return BaleCoreConnection.RequiresHttpApproval(_state, address);
     }
 
     public void ApproveHttp(Uri server)
     {
-        var digest = ServerSetupAddress.OriginDigest(server) ?? throw new ArgumentException("Cleartext approval requires a valid HTTP origin.");
-        lock (_gate) Commit(BaleCoreConnection.ApproveHttp(_state, digest));
+        if (server.Scheme != Uri.UriSchemeHttp) throw new ArgumentException("Cleartext approval requires a valid HTTP origin.");
+        var address = ServerAddress.ToBaseUrl(server);
+        lock (_gate) Commit(BaleCoreConnection.ApproveHttp(_state, address));
     }
 
     private SavedServerState Migrate(SavedServerMigration migration)

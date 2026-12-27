@@ -2,6 +2,7 @@
 using System.Diagnostics;
 using System.Text;
 using Bale.Core.Connection;
+using Bale.Core.Native;
 using Bale.Xbox.Controls;
 using Bale.Xbox.Views;
 using Windows.ApplicationModel.Core;
@@ -1155,22 +1156,17 @@ internal sealed partial class DebugServer
         }
         else
         {
-            var screen = path switch
+            var first = path switch
             {
-                "/show/server" => ConnectionScreen.Server,
-                "/show/server/http-warning" => ConnectionScreen.HttpWarning,
-                "/show/server/discovery" => ConnectionScreen.Discovery,
-                "/show/login/expired" => ConnectionScreen.Expired,
-                "/show/login/password" => ConnectionScreen.Password,
-                _ => ConnectionScreen.Login,
+                "/show/server" => SignInSample.Address,
+                "/show/server/http-warning" => SignInSample.Consent,
+                "/show/server/discovery" => SignInSample.Nearby,
+                "/show/login/expired" => SignInSample.Expired,
+                "/show/login/password" => SignInSample.Password,
+                _ => SignInSample.Code,
             };
-            var request = new ConnectionNavigation(fixture, screen);
-            if (frame.Content is MainPage { IsAuthPreview: true } page) page.ShowPreview(request);
-            else
-            {
-                CloseAuthPreview(frame, all: true);
-                frame.Navigate(typeof(MainPage), request);
-            }
+            CloseAuthPreview(frame, all: true);
+            frame.Navigate(typeof(RustAppPage), RustAppEntry.SignInPreview(fixture, first));
         }
         return ("200 OK", "connection preview opened; no network requests or saved-state writes; Back or show home returns\n");
     }
@@ -1178,8 +1174,7 @@ internal sealed partial class DebugServer
     internal static bool CloseAuthPreview(Frame frame, bool all = false)
     {
         var closed = false;
-        while (frame.Content is MainPage { IsAuthPreview: true }
-            or RustAppPage { IsProfilePreview: true } or RustAppPage { IsConnectionPreview: true })
+        while (frame.Content is RustAppPage { IsProfilePreview: true } or RustAppPage { IsConnectionPreview: true })
         {
             if (!frame.CanGoBack)
             {

@@ -15,20 +15,20 @@ const JELLYFIN_DISCLAIMER: &str = "Silo provides Jellyfin-compatible app support
 #[derive(Deserialize)]
 pub struct SetupArguments {
     /// No other address is left to try.
-    last: bool,
+    pub last: bool,
 }
 
 #[derive(Debug, PartialEq, Serialize)]
 pub struct SetupAnswer {
     /// For the log.
-    contract: Contract,
+    pub contract: Contract,
     #[serde(flatten)]
-    outcome: Outcome,
+    pub outcome: Outcome,
 }
 
 /// What an address says of the API it has, or why it says nothing. C# logs these names.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
-enum Contract {
+pub enum Contract {
     V2,
     UpdateRequired,
     Connection,
@@ -43,7 +43,7 @@ enum Contract {
 
 #[derive(Debug, PartialEq, Serialize)]
 #[serde(tag = "outcome", rename_all = "snake_case")]
-enum Outcome {
+pub enum Outcome {
     /// `server_id`: as [`super::identity`] gives it.
     Ready {
         signup: bool,

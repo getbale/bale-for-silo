@@ -382,7 +382,7 @@ public sealed class RailSlotLayoutTests
         var appSource = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "xbox-src", "App.xaml.cs"));
         var onLaunched = appSource[appSource.IndexOf("protected override void OnLaunched(", StringComparison.Ordinal)..];
         var tokensAt = onLaunched.IndexOf("RailSlotTokens.Apply(() => Resources);", StringComparison.Ordinal);
-        var navigateAt = onLaunched.IndexOf("frame.Navigate(typeof(MainPage)", StringComparison.Ordinal);
+        var navigateAt = onLaunched.IndexOf("StartPage.Open(frame);", StringComparison.Ordinal);
         Assert.True(tokensAt >= 0 && tokensAt < navigateAt);
 
         var tokensSource = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "xbox-src", "Services", "RailSlotTokens.cs"));
