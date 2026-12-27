@@ -63,23 +63,6 @@ public sealed partial class AppPage
         json.WriteEndObject();
     }
 
-    /// <summary>The servers on the network, as they are now.</summary>
-    public void TellServersFound(IReadOnlyList<DiscoveredServer> servers) => Tell("servers_found", json => WriteServersFound(json, servers));
-
-    internal static void WriteServersFound(Utf8JsonWriter json, IReadOnlyList<DiscoveredServer> servers)
-    {
-        json.WriteStartArray("servers");
-        foreach (var server in servers)
-        {
-            json.WriteStartObject();
-            json.WriteString("id", server.ServerId);
-            json.WriteString("name", server.Name);
-            json.WriteString("address", ServerAddress.ToBaseUrl(server.Server));
-            json.WriteEndObject();
-        }
-        json.WriteEndArray();
-    }
-
     /// <summary>This server is the open one now, with nobody signed in to it.</summary>
     /// <param name="name">What it is called, as far as this Xbox remembers it.</param>
     /// <param name="canGoBack">There is still a page behind this one.</param>

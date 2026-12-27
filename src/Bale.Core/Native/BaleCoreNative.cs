@@ -139,7 +139,6 @@ public sealed record BaleCoreChecked<T>(T? Ok = default, string? InvalidData = n
 [JsonSerializable(typeof(KnownListDto))]
 [JsonSerializable(typeof(KnownSessionDto))]
 [JsonSerializable(typeof(AppOpeningDto))]
-[JsonSerializable(typeof(Connection.OpenedSession))]
 [JsonSerializable(typeof(Connection.LeftSession))]
 [JsonSerializable(typeof(ConnectionSpeedNoticeDto))]
 [JsonSerializable(typeof(CardOverlayPreferencesDto))]

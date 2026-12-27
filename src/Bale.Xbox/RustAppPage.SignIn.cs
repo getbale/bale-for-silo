@@ -10,12 +10,11 @@ using Bale.Xbox.Views;
 namespace Bale.Xbox;
 
 /// <summary>
-/// What sign-in asks for (host.rs's <c>Request</c>): the servers on the network, a server that is saved and opened, and the
-/// login that is kept. The page never sees the vault, and the login never comes here.
+/// What sign-in asks for (host.rs's <c>Request</c>): a server that is saved and opened, and the login that is kept. The page
+/// never sees the vault, and the login never comes here.
 /// </summary>
 public sealed partial class RustAppPage
 {
-    private LanServerDiscovery? _discovery;
     // Made when first opened.
     private SkylineModalDialog? _consent;
 
@@ -27,9 +26,6 @@ public sealed partial class RustAppPage
         if (_wasLeft) return;
         switch (request.GetProperty("request").GetString())
         {
-            case "find_servers":
-                FindServers(entry, request.GetProperty("on").GetBoolean());
-                break;
             case "consent":
                 ShowConsent(request);
                 break;
@@ -59,26 +55,9 @@ public sealed partial class RustAppPage
         }
     }
 
-    private void LeaveSignIn()
-    {
-        _discovery?.Dispose();
-        _discovery = null;
-        _consent?.Hide();
-    }
+    private void LeaveSignIn() => _consent?.Hide();
 
     // ---- The server
-
-    private void FindServers(RustAppEntry entry, bool on)
-    {
-        _discovery?.Dispose();
-        _discovery = null;
-        if (!on) return;
-        _discovery = new LanServerDiscovery(Dispatcher, servers =>
-        {
-            if (!_wasLeft) entry.Page.TellServersFound(servers);
-        });
-        _discovery.Start();
-    }
 
     /// <summary>Asks before a server without encryption is used. Cancel has the focus, and is what Back does.</summary>
     private void ShowConsent(JsonElement request)

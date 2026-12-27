@@ -54,10 +54,12 @@ rcgen = { version = "0.13", default-features = false, features = ["ring"] }
 # #[implement] expands to windows_core paths.
 windows-core = "0.62.2"
 windows-future = "0.3.2"
+windows-collections = "0.3.2"
 
 [target.'cfg(windows)'.dependencies.windows]
 version = "0.62.2"
-features = ["Foundation", "Foundation_Collections", "Media_Core", "Media_MediaProperties", "Security_Credentials", "Storage",
+features = ["Devices_Enumeration", "Foundation", "Foundation_Collections", "Media_Core", "Media_MediaProperties",
+  "Networking_Connectivity", "Security_Credentials", "Storage",
   "Storage_Search", "Storage_Streams", "Win32_System_WinRT", "Win32_System_Com",
   "Win32_Foundation", "Win32_Globalization"]
 

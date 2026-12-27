@@ -9,11 +9,9 @@ namespace Bale.Core.Tests;
 public sealed class FilmServersTests
 {
     [Fact]
-    public void NothingThrows()
+    public void SavingNeverThrows()
     {
         // Outside the app there is no folder for it.
-        FilmServers.Restore();
         FilmServers.Save();
-        FilmServers.NetworkChanged();
     }
 }

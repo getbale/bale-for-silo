@@ -258,10 +258,6 @@ fn ask_server(session: &ApiSession, start: &Start, api: Api) -> Result<Answer, F
         "playback.speed_test" => plain(&connection::speed_test(api, &arguments(start)?)?),
         "playback.speed_report" => plain(&connection::report_speed(api, &arguments(start)?)?),
         "playback.reset_limit" => plain(&connection::reset_limit(api)?),
-        "server.info" => plain(&server_probe::info(api)?),
-        "server.version" => plain(&server_probe::version(api)?),
-        "server.identity" => plain(&server_probe::identity(api)?),
-        "server.name" => plain(&server_probe::name(api)?),
         "server.branding" => plain(&server_probe::branding(api)?),
         "requests.status" => plain(&request_calls::status(
             api,

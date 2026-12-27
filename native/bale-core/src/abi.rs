@@ -184,7 +184,6 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
             software_decode::normalize_codec(codec.as_deref())
         }),
         "film_servers.save" => with_json(name, input, |(): ()| film_reader::known_servers::save()),
-        "film_network.changed" => with_json(name, input, |(): ()| film_reader::network_changed()),
         "software_decode.lists" => with_json(name, input, |(): ()| software_decode::lists()),
         "software_decode.video_supported" => with_json(name, input, |a: VideoSupported| {
             software_decode::software_video_supported(a.avx2, a.device_form.as_deref())

@@ -18,9 +18,9 @@ internal static class StartPage
         SignInReason reason;
         try
         {
-            // Before anything is asked of the session: this reads the list.
-            _ = AppSettings.Servers;
-            var opens = AppSession.OpenPage();
+            // The first time this also reads what is saved, before anything else asks for it.
+            var opens = AppSession.OpenPage(DeviceIdentity.Current());
+            if (opens.Read is { } read) Log.Info($"Server registry loaded servers={read.Servers} accounts={read.Accounts} pruned={read.Pruned}");
             Log.Info($"Connection route={opens.Page} launch={opens.IsStart}");
             if (opens.Page == AppOpens.ChangeAccount)
             {

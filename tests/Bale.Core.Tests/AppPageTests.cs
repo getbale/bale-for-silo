@@ -177,7 +177,6 @@ public sealed class AppPageTests
             AppPage.Told("alternative"),
             AppPage.Told("saved", json => BaleCoreConnection.WriteStateMembers(json, new([], [], null, null, []))),
             AppPage.Told("accounts_changed", json => json.WriteBoolean("is_done", true)),
-            AppPage.Told("servers_found", json => AppPage.WriteServersFound(json, [new("first", "Cinema", cinema)])),
             AppPage.Told("server_ready", json => AppPage.WriteServerReady(json, cinema, name: null, canGoBack: true)),
             AppPage.Told("server_refused"),
             AppPage.Told("qr_code", json => AppPage.WriteQrCode(json, 7, "<svg/>")),

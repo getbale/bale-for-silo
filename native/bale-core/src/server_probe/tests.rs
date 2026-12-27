@@ -112,8 +112,14 @@ fn a_name_is_kept_as_written_and_shown_without_the_space_around_it() {
     let server = always(200, body.to_string());
     let base = format!("{}/silo", server.base);
     let some = |value: &str| Some(value.to_owned());
-    assert_eq!(identity(api(&base)).unwrap(), some(" id "));
-    assert_eq!(name(api(&base)).unwrap(), some(" Family Media "));
+    assert_eq!(
+        identity(api(&base), &Rules::UNKNOWN_SERVER).unwrap(),
+        some(" id ")
+    );
+    assert_eq!(
+        name(api(&base), &Rules::UNKNOWN_SERVER).unwrap(),
+        some(" Family Media ")
+    );
     let expected = Branding {
         server_name: some("Family Media"),
         mark_url: Some(format!("{base}/mark?v=1")),
@@ -153,12 +159,20 @@ fn a_server_that_says_nothing_of_itself_is_no_error() {
             accent_color: None,
         };
         assert_eq!(branding(api).unwrap(), (!says_nothing).then_some(nothing));
-        assert_eq!(name(api).unwrap(), None, "{status} {body}");
-        assert_eq!(identity(api).unwrap(), None, "{status} {body}");
+        assert_eq!(
+            name(api, &Rules::UNKNOWN_SERVER).unwrap(),
+            None,
+            "{status} {body}"
+        );
+        assert_eq!(
+            identity(api, &Rules::UNKNOWN_SERVER).unwrap(),
+            None,
+            "{status} {body}"
+        );
     }
     let gone = TestServer::start(|_| Sent::Drop);
     assert_eq!(branding(api(&gone.base)).unwrap(), None);
-    assert_eq!(name(api(&gone.base)).unwrap(), None);
+    assert_eq!(name(api(&gone.base), &Rules::UNKNOWN_SERVER).unwrap(), None);
 }
 
 /// LanServerProbe: an address that may be anything can't send Bale elsewhere, or keep it reading.
@@ -175,8 +189,14 @@ fn only_a_chosen_server_may_redirect_or_say_much() {
     let followed = elsewhere.requests().len();
     assert_eq!(followed, 2);
     assert_eq!(version(api(&server.base)).unwrap(), None);
-    assert_eq!(name(api(&server.base)).unwrap(), None);
-    assert_eq!(identity(api(&server.base)).unwrap(), None);
+    assert_eq!(
+        name(api(&server.base), &Rules::UNKNOWN_SERVER).unwrap(),
+        None
+    );
+    assert_eq!(
+        identity(api(&server.base), &Rules::UNKNOWN_SERVER).unwrap(),
+        None
+    );
     assert_eq!(elsewhere.requests().len(), followed);
 
     let body = |length: usize| {
@@ -185,8 +205,18 @@ fn only_a_chosen_server_may_redirect_or_say_much() {
     };
     for (length, whole) in [(64 * 1024, true), (64 * 1024 + 1, false)] {
         let server = always(200, body(length));
-        assert_eq!(name(api(&server.base)).unwrap().is_some(), whole);
-        assert_eq!(identity(api(&server.base)).unwrap().is_some(), whole);
+        assert_eq!(
+            name(api(&server.base), &Rules::UNKNOWN_SERVER)
+                .unwrap()
+                .is_some(),
+            whole
+        );
+        assert_eq!(
+            identity(api(&server.base), &Rules::UNKNOWN_SERVER)
+                .unwrap()
+                .is_some(),
+            whole
+        );
         let branding = branding(api(&server.base)).unwrap().unwrap();
         assert_eq!(branding.server_name.as_deref(), Some("Silo"));
     }
@@ -263,4 +293,28 @@ fn a_mark_is_a_picture_of_the_server_itself() {
         asset("http://media.example.com", "https://media.example.com/m"),
         None
     );
+}
+
+/// Whatever comes with another status than success is no answer: not a proxy's page, nor a problem that has the same members.
+#[test]
+fn only_a_good_answer_says_who_a_server_is() {
+    let body = json!({ "server_version": "2", "server_id": "id", "server_name": "Silo" });
+    for status in [
+        200, 201, 299, 301, 304, 400, 401, 403, 404, 429, 500, 502, 503,
+    ] {
+        let sent = if status == 304 {
+            String::new()
+        } else {
+            body.to_string()
+        };
+        let server = always(status, sent);
+        let api = api(&server.base);
+        let some = |value: &str| (status < 300).then(|| value.to_owned());
+        assert_eq!(version(api).unwrap(), some("2"), "{status}");
+        let rules = &Rules::UNKNOWN_SERVER;
+        assert_eq!(identity(api, rules).unwrap(), some("id"), "{status}");
+        assert_eq!(name(api, rules).unwrap(), some("Silo"), "{status}");
+        // Also a busy server is asked once.
+        assert_eq!(server.requests().len(), 3, "{status}");
+    }
 }

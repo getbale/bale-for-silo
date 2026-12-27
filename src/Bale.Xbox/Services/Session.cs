@@ -34,13 +34,14 @@ internal static class Session
     public static void Attach(Frame frame)
     {
         // The app can be launched again while it runs.
-        if (_rootFrame is null) AppSession.Heard += LogServerVersion;
+        if (_rootFrame is null) AppSession.Heard += LogNews;
         _rootFrame = frame;
     }
 
-    private static void LogServerVersion(AppNews news)
+    private static void LogNews(AppNews news)
     {
         if (news == AppNews.ServerVersion) Log.Info($"Server version {AppSession.ServerVersion ?? "unknown"}");
+        else if (news == AppNews.Network) Log.Info("film network: another network");
     }
 
     /// <summary>MainTvActivity.kt looks for the server only while the app is in the foreground.</summary>

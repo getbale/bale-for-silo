@@ -13,6 +13,7 @@ use bale_core::catalog::landing::Av1Title;
 use bale_core::catalog::wire::Date;
 use bale_core::formatting::DisplayMatch;
 use bale_core::grid_calls::Filter;
+use bale_core::lan_search::FoundServer;
 use bale_core::saved_servers::SavedServerState;
 use bale_core::server_probe::Branding;
 use bale_core::title_choice::{AudioCapabilities, Launch};
@@ -304,7 +305,8 @@ pub enum Told {
     AccountsChanged {
         is_done: bool,
     },
-    /// The servers on the network, as they are now ([`Request::FindServers`]).
+    /// The servers on the network, as they are now ([`Request::FindServers`]). Not from the host.
+    #[serde(skip)]
     ServersFound {
         servers: Vec<FoundServer>,
     },
@@ -321,14 +323,6 @@ pub enum Told {
     SignInKept {
         is_kept: bool,
     },
-}
-
-/// A server on the network. Its address is what it says of itself.
-#[derive(Clone, Debug, PartialEq, Deserialize)]
-pub struct FoundServer {
-    pub id: String,
-    pub name: String,
-    pub address: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -577,7 +571,8 @@ pub enum Request {
     TestSpeed,
     /// Make the server forget the speed it learned: [`Told::LearnedLimitReset`].
     ResetLearnedLimit,
-    /// Look for servers on the network from now on, or stop: [`Told::ServersFound`].
+    /// Look for servers on the network from now on, or stop: [`Told::ServersFound`]. It never reaches the host.
+    #[serde(skip)]
     FindServers { on: bool },
     /// Ask whether to go on, for something that `decline`, which has focus, is the safe answer to: [`Told::Confirmed`] or
     /// [`Told::Dismissed`]. `accept` comes before it.
@@ -1007,7 +1002,6 @@ mod tests {
             Ok(Told::Alternative),
             Ok(Told::Saved(changed)),
             Ok(Told::AccountsChanged { is_done: true }),
-            Ok(Told::ServersFound { servers }),
             Ok(Told::ServerReady(ready)),
             Ok(Told::ServerRefused),
             Ok(Told::QrCode {
@@ -1066,12 +1060,6 @@ mod tests {
         };
         assert_eq!(*notice, busy);
         assert_eq!(**changed, SavedServerState::default());
-        let nearby = FoundServer {
-            id: "first".into(),
-            name: "Cinema".into(),
-            address: "https://cinema.example".into(),
-        };
-        assert_eq!(*servers, [nearby]);
         let server = ReadyServer {
             address: "https://cinema.example".into(),
             name: None,

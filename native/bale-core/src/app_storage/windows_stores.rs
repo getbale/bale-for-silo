@@ -5,10 +5,10 @@ use std::path::PathBuf;
 use windows::Foundation::{IPropertyValue, PropertyType, PropertyValue};
 use windows::Security::Credentials::{PasswordCredential, PasswordVault};
 use windows::Storage::ApplicationData;
-use windows::Win32::System::Com::CoIncrementMTAUsage;
 use windows_core::{Error, HRESULT, HSTRING, IInspectable, Interface, Result};
 
 use super::{Secrets, Settings, StoreError, Stores, Value};
+use crate::windows_threads;
 
 /// What a collection says about a key it doesn't have.
 const E_BOUNDS: HRESULT = HRESULT(0x8000_000B_u32 as i32);
@@ -17,11 +17,8 @@ struct LocalSettings;
 struct Vault;
 
 pub fn open() -> Stores {
-    // The stores are called from any thread, and most of Rust's own never joined COM. This keeps the process's shared
-    // apartment, which such a thread then belongs to, for as long as the app runs. Both stores can be called there.
-    // SAFETY: it needs nothing of the calling thread, and its cookie is only for giving the apartment up again.
-    let joined = unsafe { CoIncrementMTAUsage() };
-    let folder = joined.and_then(|_| {
+    // The stores are called from any thread, and both can be.
+    let folder = windows_threads::join().and_then(|()| {
         let folder = ApplicationData::Current()?.LocalFolder()?;
         Ok(PathBuf::from(folder.Path()?.to_os_string()))
     });

@@ -64,6 +64,7 @@ pub mod engine_output;
 mod events_socket;
 mod events_ticket;
 pub mod evidence;
+pub mod film_network;
 pub mod film_reader;
 pub mod formatting;
 #[cfg(any(test, feature = "debug-probes"))]
@@ -81,6 +82,9 @@ pub mod http_redirect;
 pub mod http_request;
 mod http_tcp;
 pub mod iec61937;
+// Only Windows browses the network; elsewhere nothing but the tests uses it.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub mod lan_search;
 pub mod landing_calls;
 pub mod language;
 mod language_names_table;
@@ -155,5 +159,7 @@ mod packet_source_net;
 mod ffmpeginteropx_bindings;
 #[cfg(any(test, windows))]
 mod video_output_guard;
+#[cfg(windows)]
+mod windows_threads;
 #[cfg(windows)]
 mod winrt_video_output_guard;

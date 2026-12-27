@@ -6,8 +6,6 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value as Json, json};
 
-use crate::film_reader::known_servers;
-
 use super::profile::{LibraryBrowse, LibraryTab, Remembered};
 use super::{StoreError, Stores, device, names, profile, server};
 
@@ -100,11 +98,6 @@ pub fn call(stores: &Stores, name: &str, input: &[u8]) -> Result<Vec<u8>, String
         "storage.journal_path" => {
             let folder = stores.folder.as_ref().map_err(|error| no_folder(*error))?;
             answer(folder.join(names::JOURNAL_FILE).to_string_lossy())
-        }
-        "storage.open_film_servers" => {
-            let folder = stores.folder.as_ref().map_err(|error| no_folder(*error))?;
-            known_servers::open(folder.join(names::FILM_SERVERS_FILE));
-            answer(())
         }
         // Debug only (bale-debug.sh storage).
         #[cfg(feature = "debug-probes")]

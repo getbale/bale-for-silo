@@ -5,11 +5,11 @@ using Bale.Core.Native;
 namespace Bale.Core.Connection;
 
 /// <summary>Something that a page or the shell has to look at again (app_session.rs's <c>News</c>).</summary>
-public enum AppNews { List = 1, Reachability = 2, ServerVersion = 3 }
+public enum AppNews { List = 1, Reachability = 2, ServerVersion = 3, Network = 4 }
 
 /// <summary>How many servers and accounts were read at the start, for the log.</summary>
 /// <param name="Pruned">Servers without an account that went.</param>
-public sealed record OpenedSession(int Servers, int Accounts, int Pruned);
+public sealed record ReadList(int Servers, int Accounts, int Pruned);
 
 /// <summary>The page that the saved servers and accounts lead to.</summary>
 public enum AppOpens
@@ -25,10 +25,11 @@ public enum AppOpens
 }
 
 /// <param name="IsStart">The app has just started.</param>
+/// <param name="Read">Null when what is saved was read before.</param>
 /// <param name="Server">Of the account that opens.</param>
 /// <param name="ProfileName">Of the profile that opens without a question; null when Who's watching asks.</param>
 /// <param name="ProfilePicture">Its picture's address.</param>
-public sealed record AppOpening(AppOpens Page, bool IsStart, Uri? Server, string? ProfileName, Uri? ProfilePicture);
+public sealed record AppOpening(AppOpens Page, bool IsStart, ReadList? Read, Uri? Server, string? ProfileName, Uri? ProfilePicture);
 
 /// <summary>What is left to do after somebody left.</summary>
 /// <param name="Accounts">How many accounts are gone.</param>
@@ -43,20 +44,11 @@ public sealed record LeftSession(int Accounts, bool WasActive, bool EndsClient, 
 /// </summary>
 public static class AppSession
 {
+    // UI thread only.
+    private static bool _listens;
+
     /// <summary>On any thread. A handler only passes it on.</summary>
     public static event Action<AppNews>? Heard;
-
-    /// <summary>
-    /// Reads what is saved, on the first start with accounts from what older versions kept. A list that can't be read throws, and
-    /// is left as it is.
-    /// </summary>
-    /// <param name="device">What every request says of this app and this Xbox.</param>
-    public static unsafe OpenedSession Open(ClientIdentity device)
-    {
-        var opened = BaleCoreConnection.OpenSession(SiloRequestHeaders.All(device));
-        if (bale_core_app_listen(&OnNews) != 0) throw new BaleCoreException("The app has no session.");
-        return opened;
-    }
 
     public static SavedServerRegistry Servers => SavedServerRegistry.OfApp;
 
@@ -72,8 +64,19 @@ public static class AppSession
     /// <summary>Looks at once. <see cref="AppNews.Reachability"/> tells what came of it.</summary>
     public static void Retry() => BaleCoreConnection.Ask("app.retry");
 
-    /// <summary>The page to open now, at the app's start or because the open account is another one.</summary>
-    public static AppOpening OpenPage() => BaleCoreConnection.OpenPage();
+    /// <summary>
+    /// The page to open now, at the app's start or because the open account is another one. The first time it reads what is
+    /// saved, on the first start with accounts from what older versions kept. A list that can't be read throws, and is left as
+    /// it is.
+    /// </summary>
+    /// <param name="device">What every request says of this app and this Xbox.</param>
+    public static unsafe AppOpening OpenPage(ClientIdentity device)
+    {
+        var opens = BaleCoreConnection.OpenPage(SiloRequestHeaders.All(device));
+        if (!_listens && bale_core_app_listen(&OnNews) != 0) throw new BaleCoreException("The app has no session.");
+        _listens = true;
+        return opens;
+    }
 
     /// <summary>
     /// Goes on as the open account of this server. Null: it has no login that still counts, or the viewer has not agreed to use

@@ -53,7 +53,7 @@ fn file(stores: &Stores, name: &str) -> Result<std::path::PathBuf, ListError> {
 }
 
 #[derive(Deserialize)]
-struct OpenArguments {
+struct StartArguments {
     /// What every request says of this app and this device.
     device: Headers,
 }
@@ -84,6 +84,28 @@ fn open(device: Headers) -> Result<Opened, ListError> {
         servers: state.entries.len(),
         accounts: state.accounts.len(),
         pruned,
+    })
+}
+
+/// Everything between the app's start and its first page: what is saved is read, taken over from older versions and cleared
+/// of servers without an account, and a saved login is prepared for its client. Later it says what to open whenever the open
+/// account is another one.
+fn open_page(device: Headers) -> Result<Opening, String> {
+    #[cfg(windows)]
+    crate::film_network::start(|| {
+        if let Some(session) = here() {
+            session.tell(super::News::Network);
+        }
+    });
+    let is_first = APP.get().is_none();
+    let opened = open(device).map_err(|error| error.to_string())?;
+    let session = here().ok_or_else(|| ListError::Unreadable.to_string())?;
+    let is_start = !session.open().has_started;
+    let opens = session.open_page().map_err(|error| error.to_string())?;
+    Ok(Opening {
+        is_start,
+        read: is_first.then_some(opened),
+        opens,
     })
 }
 
@@ -221,6 +243,8 @@ struct Leaving {
 #[derive(Serialize)]
 struct Opening {
     is_start: bool,
+    /// The list was read for this.
+    read: Option<Opened>,
     #[serde(flatten)]
     opens: Opens,
 }
@@ -284,9 +308,9 @@ pub fn call(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
         }
         #[cfg(feature = "debug-probes")]
         "saved_list.preview" => answer(super::preview::open()),
-        "app.open" => {
-            let OpenArguments { device } = argument(name, input)?;
-            answer(open(device).map_err(|error| error.to_string())?)
+        "app.open_page" => {
+            let StartArguments { device } = argument(name, input)?;
+            answer(open_page(device)?)
         }
         "app.read_profile_counts" => answer(read_counts(&argument(name, input)?)?),
         "app.stop_profile_counts" => {
@@ -319,10 +343,6 @@ pub fn call(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
 
 fn of_session(session: &AppSession, name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
     match name {
-        "app.open_page" => {
-            let is_start = !session.open().has_started;
-            done(session.open_page().map(|opens| Opening { is_start, opens }))
-        }
         "app.open_saved" => {
             let server: String = argument(name, input)?;
             done(session.open_saved(&server))

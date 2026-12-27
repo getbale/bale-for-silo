@@ -18,6 +18,7 @@ use bale_core::abi_pictures;
 use bale_core::api::{Api, ApiError, Stop};
 use bale_core::catalog::address::Address;
 use bale_core::catalog::title::Title;
+use bale_core::lan_search::{LanSearch, Told as Nearby};
 use bale_core::session_memory::Memory;
 use bale_core::title_calls::TitleArguments;
 use ui::input::Action;
@@ -76,6 +77,10 @@ struct Shown {
     timers: HashMap<u8, Timer>,
     /// What the page follows on the server.
     followed: Option<Followed>,
+    /// Looks for servers on the network.
+    nearby: Option<LanSearch>,
+    /// Counts the searches: what an earlier one still had to say counts for nothing.
+    searches: u64,
     fields: Fields,
     has_host_focus: bool,
     /// The page's focus is beside what is drawn ([`Page::is_beside`]).
@@ -260,6 +265,8 @@ pub fn on_screen(app: u64, handle: u64, requests: Requests) {
             groups: HashMap::new(),
             timers: HashMap::new(),
             followed: None,
+            nearby: None,
+            searches: 0,
             fields: Fields::default(),
             has_host_focus: false,
             is_beside: false,
@@ -508,6 +515,7 @@ fn carry_out<P: Screen>(app: u64, step: Step<P::Draw, P::Call>) {
         ) => wait(app, timer, ticket, after),
         (Step::ReadAhead(title), Some(_)) => read_ahead(app, title),
         (Step::Follow(profile), Some(handle)) => follow(app, handle, profile),
+        (Step::Ask(Request::FindServers { on }), Some(handle)) => find_servers(app, handle, on),
         (Step::Ask(request), Some(handle)) => ask(handle, &request),
         (_, None) => {}
     }
@@ -710,6 +718,39 @@ pub fn app_power(handle: u64, is_on: bool) {
             followed.set_power(is_on);
         }
     });
+}
+
+/// Looks for servers on the network until the visit ends, or the page wants no more of them.
+fn find_servers(app: u64, handle: u64, on: bool) {
+    let search = APPS.with_borrow_mut(|apps| {
+        let shown = apps.shown.as_mut()?;
+        shown.nearby = None;
+        shown.searches += 1;
+        on.then_some(shown.searches)
+    });
+    let (Some(search), Some(ui)) = (search, UI.get().cloned()) else {
+        return;
+    };
+    let is_on = move |shown: &Shown| shown.handle == handle && shown.searches == search;
+    let started = LanSearch::start(move |told| match told {
+        Nearby::Note(note) => log::write(&note),
+        Nearby::Servers(servers) => ui.post(move || {
+            if shown(|shown| Some(is_on(shown))) == Some(true) {
+                guard("app page", || {
+                    tell(app, Common::Told(Told::ServersFound { servers }));
+                    OK
+                });
+            }
+        }),
+    });
+    match started {
+        Ok(started) => APPS.with_borrow_mut(|apps| {
+            if let Some(shown) = apps.shown.as_mut().filter(|shown| is_on(shown)) {
+                shown.nearby = Some(started);
+            }
+        }),
+        Err(error) => log::write(&format!("LAN browse: no thread: {error}")),
+    }
 }
 
 // ---- Pictures

@@ -14,17 +14,10 @@ internal static class AppSettings
     private static string PlaybackAccount => Servers.ActiveAccount?.ServerScope
         ?? throw new InvalidOperationException("Playback needs a saved account.");
 
-    private static readonly Lazy<SavedServerRegistry> ServerRegistry = new(LoadServers);
-
-    /// <summary>The first read opens the app's session. When the list can't be read it throws, now and until the next start.</summary>
-    public static SavedServerRegistry Servers => ServerRegistry.Value;
-
-    private static SavedServerRegistry LoadServers()
-    {
-        var opened = AppSession.Open(DeviceIdentity.Current());
-        Log.Info($"Server registry loaded servers={opened.Servers} accounts={opened.Accounts} pruned={opened.Pruned}");
-        return AppSession.Servers;
-    }
+    /// <summary>
+    /// <see cref="StartPage"/> has it read at the app's start. When the list can't be read its reads throw, until the next start.
+    /// </summary>
+    public static SavedServerRegistry Servers => AppSession.Servers;
 
     /// <summary>The open account's last pick, not permission to open it automatically (ProfileLaunchPreferences.kt).</summary>
     public static string? ProfileId => Servers.ActiveAccount?.ProfileId;

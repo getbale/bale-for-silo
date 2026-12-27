@@ -61,7 +61,7 @@ public sealed class SavedServerRegistry
 
     private SavedServerRegistry(ulong list) => _list = list;
 
-    /// <summary>The app's own. It can be read once <see cref="AppSession.Open"/> has read it.</summary>
+    /// <summary>The app's own. It can be read once <see cref="AppSession.OpenPage"/> has read it.</summary>
     internal static SavedServerRegistry OfApp { get; } = new(0);
 
 #if DEBUG_SERVER

@@ -105,8 +105,8 @@ internal static class BaleCoreConnection
     public static void StopProfileCounts(long ticket) =>
         BaleCoreNative.Call("app.stop_profile_counts", ticket, BaleCoreJson.Default.Int64, BaleCoreJson.Default.JsonElement);
 
-    public static OpenedSession OpenSession(IEnumerable<KeyValuePair<string, string>> device) =>
-        BaleCoreNative.Call("app.open", writer =>
+    public static AppOpening OpenPage(IEnumerable<KeyValuePair<string, string>> device) =>
+        FromDto(BaleCoreNative.Call("app.open_page", writer =>
         {
             writer.WriteStartArray("device");
             foreach (var (name, value) in device)
@@ -117,14 +117,11 @@ internal static class BaleCoreConnection
                 writer.WriteEndArray();
             }
             writer.WriteEndArray();
-        }, BaleCoreJson.Default.OpenedSession);
+        }, BaleCoreJson.Default.AppOpeningDto));
 
     /// <returns>Null before the session is open.</returns>
     public static KnownSessionDto? KnownSession() =>
         BaleCoreNative.Call("app.known", static _ => { }, BaleCoreJson.Default.KnownSessionDto);
-
-    public static AppOpening OpenPage() =>
-        FromDto(BaleCoreNative.Call("app.open_page", static _ => { }, BaleCoreJson.Default.AppOpeningDto));
 
     public static AppOpening? OpenSaved(string server) =>
         BaleCoreNative.Call("app.open_saved", server, BaleCoreJson.Default.String, BaleCoreJson.Default.AppOpeningDto) is { } opens ? FromDto(opens) : null;
@@ -370,7 +367,7 @@ internal static class BaleCoreConnection
             "account" => AppOpens.Account,
             _ => AppOpens.Login,
         },
-        opens.IsStart, opens.Server is { } server ? new Uri(server) : null, opens.Profile?.Name,
+        opens.IsStart, opens.Read, opens.Server is { } server ? new Uri(server) : null, opens.Profile?.Name,
         Uri.TryCreate(opens.Profile?.Picture, UriKind.Absolute, out var picture) ? picture : null);
 }
 
@@ -392,7 +389,7 @@ internal sealed record KnownListDto(ulong Version, SavedServerStateDto State);
 internal sealed record KnownSessionDto(bool IsUnreachable, string? ServerVersion);
 
 /// <param name="IsStart">Only for the app's page: one that is opened later never says it.</param>
-internal sealed record AppOpeningDto(string Page, bool IsStart = false, string? Server = null, OpeningProfileDto? Profile = null);
+internal sealed record AppOpeningDto(string Page, bool IsStart = false, ReadList? Read = null, string? Server = null, OpeningProfileDto? Profile = null);
 
 internal sealed record OpeningProfileDto(string? Name, string? Picture);
 

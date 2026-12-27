@@ -48,6 +48,8 @@ pub enum News {
     Reachability = 2,
     /// The server said which version it is, or that nobody knows.
     ServerVersion = 3,
+    /// The device joined another network.
+    Network = 4,
 }
 
 /// Runs on any thread, and only passes it on.

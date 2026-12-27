@@ -90,7 +90,6 @@
     { "event": "alternative" },
     { "event": "saved", "entries": [], "accounts": [], "active_server_id": null, "active_account_id": null, "approved_http_origins": [] },
     { "event": "accounts_changed", "is_done": true },
-    { "event": "servers_found", "servers": [{ "id": "first", "name": "Cinema", "address": "https://cinema.example" }] },
     { "event": "server_ready", "address": "https://cinema.example", "name": null, "can_go_back": true },
     { "event": "server_refused" },
     { "event": "qr_code", "ticket": 7, "svg": "<svg/>" },

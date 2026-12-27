@@ -12,13 +12,7 @@ use crate::api::{Api, Stop};
 use crate::app_storage::profile;
 use crate::saved_servers::{SavedAccount, to_base_url};
 use crate::server_probe;
-use crate::sign_in::{Fresh, Headers, SignIn};
-
-/// For what a server tells everyone: the request says nothing of who asks, and wants the server's own answer, not a proxy's
-/// copy.
-fn uncached() -> Headers {
-    vec![("Cache-Control".into(), "no-store, no-cache".into())]
-}
+use crate::sign_in::{Fresh, SignIn};
 
 pub(super) struct Client {
     /// Its address without a slash at its end.
@@ -88,7 +82,7 @@ impl AppSession {
     fn watch(&self, server: &str) -> Arc<Reachability> {
         let (server, myself) = (server.to_owned(), self.myself.clone());
         let probe = move |stop: &Stop| {
-            let headers = uncached();
+            let headers = server_probe::uncached();
             let server = &server;
             let api = Api {
                 server,
@@ -109,7 +103,7 @@ impl AppSession {
     fn read_server_version(&self, server: String, sign_in: Arc<SignIn>) {
         let myself = self.myself.clone();
         let read = move || {
-            let (headers, stop) = (uncached(), Stop::default());
+            let (headers, stop) = (server_probe::uncached(), Stop::default());
             let api = Api {
                 server: &server,
                 headers: &headers,

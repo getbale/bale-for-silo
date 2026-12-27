@@ -12,6 +12,7 @@ mod samples;
 
 use bale_core::app_session::handover;
 use bale_core::http_request::Failure;
+use bale_core::lan_search::FoundServer;
 use bale_core::saved_servers::approve_http;
 use bale_core::server_probe::{Contract, Outcome, SetupAnswer};
 use bale_core::test_http::Reply;
@@ -19,7 +20,7 @@ use serde_json::{Value, json};
 use ui::signin_content::Item;
 
 use super::*;
-use crate::host::{FoundServer, NewServer, ReadyServer, SignIn};
+use crate::host::{NewServer, ReadyServer, SignIn};
 use crate::test_visit::signin::SignInScreen;
 use crate::test_visit::{self, Library, attach};
 

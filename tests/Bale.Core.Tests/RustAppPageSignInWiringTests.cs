@@ -10,7 +10,6 @@ public class RustAppPageSignInWiringTests
     private static readonly string Start = Read("Services/StartPage.cs");
 
     [Theory]
-    [InlineData("find_servers")]
     [InlineData("consent")]
     [InlineData("use_server")]
     [InlineData("forget_server")]
@@ -44,8 +43,8 @@ public class RustAppPageSignInWiringTests
     [Fact]
     public void AListThatCantBeReadIsNotReplaced()
     {
-        InOrder(Section(Start, "internal static void Open(", "internal static void OpenExpired("), "try", "_ = AppSettings.Servers;",
-            "AppSession.OpenPage();", "catch (Exception ex)", "reason = SignInReason.UnreadableList;", "Show(frame, RustAppEntry.SignIn(reason, choose));");
+        InOrder(Section(Start, "internal static void Open(", "internal static void OpenExpired("), "try", "AppSession.OpenPage(DeviceIdentity.Current());",
+            "catch (Exception ex)", "reason = SignInReason.UnreadableList;", "Show(frame, RustAppEntry.SignIn(reason, choose));");
         Assert.Contains("Servers = reason == SignInReason.UnreadableList ? null : AppSettings.Servers", Read("Views/RustAppEntry.cs"));
     }
 
@@ -55,7 +54,7 @@ public class RustAppPageSignInWiringTests
     [Fact]
     public void TheFirstPageIsTheOneTheSavedAccountsLeadTo()
     {
-        InOrder(Section(Start, "internal static void Open(", "internal static void OpenExpired("), "AppSession.OpenPage();",
+        InOrder(Section(Start, "internal static void Open(", "internal static void OpenExpired("), "AppSession.OpenPage(DeviceIdentity.Current());",
             "Connection route=", "AppOpens.ChangeAccount", "Show(frame, RustAppEntry.ChangeAccount());", "return;", "AppOpens.Account",
             "Session.Restore(opens);", "Session.ContinueToHome(frame, choose);", "return;",
             "AppOpens.Address ? SignInReason.Address : SignInReason.Login");
@@ -106,13 +105,14 @@ public class RustAppPageSignInWiringTests
         InOrder(first, "CloseAuthPreview(frame, all: true);", "RustAppEntry.SignInPreview(fixture, first)");
     }
 
-    /// <summary>The search on the network, and the question about HTTP, end with the page. Back declines the question.</summary>
+    /// <summary>
+    /// The question about HTTP ends with the page, and Back declines it. The search on the network is Rust's, a part of the page's visit
+    /// (native/bale-native/src/app_abi/run.rs): what ends with it has its tests in native/bale-core/src/lan_search/tests.rs.
+    /// </summary>
     [Fact]
     public void NothingOfThePageOutlastsIt()
     {
-        InOrder(Section(Page, "private void LeaveSignIn()", "private void FindServers("), "_discovery?.Dispose();", "_consent?.Hide();");
-        InOrder(Section(Page, "private void FindServers(", "private void ShowConsent("), "_discovery?.Dispose();", "if (!on) return;", "if (!_wasLeft)",
-            "_discovery.Start();");
+        Assert.Contains("private void LeaveSignIn() => _consent?.Hide();", Page);
         var page = Read("RustAppPage.xaml.cs");
         InOrder(Section(page, "private void Close()", "private void OnSuspending("), "LeaveSignIn();", "_rust?.Dispose();");
         Assert.Contains("_consent?.IsOpen == true", Section(page, "private bool HoldsFocusElsewhere()", "internal bool RouteFocus("));
