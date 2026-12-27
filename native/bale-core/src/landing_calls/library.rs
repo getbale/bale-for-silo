@@ -27,13 +27,13 @@ const PAGE_ITEMS: &str = "50";
 /// The most titles a scoped row collects.
 const MOST_ITEMS: i64 = 100;
 
-#[derive(Deserialize)]
+#[derive(Debug, PartialEq, Deserialize)]
 pub struct LibraryArguments {
-    widths: Widths,
-    library_id: String,
+    pub widths: Widths,
+    pub library_id: String,
     /// "movie", "series" or absent.
-    media_scope: Option<String>,
-    shown: Option<String>,
+    pub media_scope: Option<String>,
+    pub shown: Option<String>,
 }
 
 pub fn library(

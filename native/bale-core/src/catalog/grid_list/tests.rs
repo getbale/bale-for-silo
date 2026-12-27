@@ -3,9 +3,10 @@
 use serde_json::json;
 
 use super::*;
+use crate::catalog::landing::Layout;
 use crate::catalog::shelves::{self, Shelf};
 use crate::catalog::wire::{CatalogItem, LibraryCollectionCard};
-use crate::catalog::{Layout, Page, grid};
+use crate::catalog::{Page, grid};
 
 fn page_of(titles: &[&str]) -> Landing {
     let item = |title: &&str| CatalogItem {

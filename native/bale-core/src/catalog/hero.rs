@@ -139,7 +139,7 @@ fn split_title(title: &str) -> (&str, Option<&str>) {
 
 /// `DetailsLine.Landing`: a card's overlay gives the channels and the quality, never the audio language or the
 /// subtitles.
-fn details(resolution: Option<&str>, audio_channels: Option<&str>) -> String {
+pub fn details(resolution: Option<&str>, audio_channels: Option<&str>) -> String {
     if is_blank(resolution) && is_blank(audio_channels) {
         return String::new();
     }

@@ -62,6 +62,22 @@ impl Metadata {
         }
     }
 
+    /// Of an episode on a landing: the content rating and the genres are its series', once that is known.
+    pub fn of_episode(episode: &Title, series: Option<&Title>) -> Self {
+        let rating = series.and_then(|series| series.content_rating.as_deref());
+        let genres = series.map_or(&episode.genres, |series| &series.genres);
+        Self {
+            content_rating: rating.or(episode.content_rating.as_deref()).map(upper),
+            leading: episode
+                .compact_episode_facts
+                .as_ref()
+                .unwrap_or(&episode.facts)
+                .clone(),
+            ratings: episode.ratings.clone(),
+            trailing: source_tokens(Some("episode"), genres),
+        }
+    }
+
     /// The metadata line as plain text, for places that draw no boxes (`LayoutV2Editorial.MetadataText`).
     pub fn plain_text(&self) -> String {
         let line = self.text(usize::MAX);

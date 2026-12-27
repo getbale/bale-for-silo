@@ -19,12 +19,20 @@ pub const EXPLORE_ALL_KEY: &str = "\0explore-all";
 /// A card by its place; Explore all is the column after the last card.
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize, Serialize)]
 pub struct Position {
-    row: i32,
-    column: i32,
+    pub row: i32,
+    pub column: i32,
 }
 
 impl Position {
-    fn row_in(self, rows: &[Row]) -> Option<&Row> {
+    pub fn new(row: usize, column: usize) -> Self {
+        let number = |place| i32::try_from(place).unwrap_or(i32::MAX);
+        Self {
+            row: number(row),
+            column: number(column),
+        }
+    }
+
+    pub fn row_in(self, rows: &[Row]) -> Option<&Row> {
         rows.get(usize::try_from(self.row).ok()?)
     }
 
@@ -37,12 +45,12 @@ impl Position {
 }
 
 /// A card's identity, to find it again in other rows (`BrowseReturnTarget`).
-#[derive(Debug, PartialEq, Deserialize, Serialize)]
-struct Target {
-    section_id: String,
-    item_id: String,
-    section_index: i32,
-    item_index: i32,
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
+pub struct Target {
+    pub section_id: String,
+    pub item_id: String,
+    pub section_index: i32,
+    pub item_index: i32,
 }
 
 #[derive(Deserialize)]
@@ -79,10 +87,10 @@ impl<'a> Preview<'a> {
 }
 
 /// An AV1 title as the badges of its best file name it ("4K", "HDR10"; no HDR badge for SDR).
-#[derive(Serialize)]
-struct Av1Title<'a> {
-    resolution: Option<&'a str>,
-    hdr: Option<&'a str>,
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+pub struct Av1Title<'a> {
+    pub resolution: Option<&'a str>,
+    pub hdr: Option<&'a str>,
 }
 
 /// How the rows are drawn.
@@ -104,6 +112,14 @@ pub struct Landing {
 }
 
 impl Landing {
+    /// A landing with these rows.
+    pub fn of_rows(rows: Vec<Row>) -> Self {
+        Self {
+            rows,
+            layout: Layout::Rows,
+        }
+    }
+
     /// The page with other rows, drawn as its own were.
     pub fn with_rows(&self, rows: Vec<Row>) -> Self {
         Self {
@@ -156,7 +172,7 @@ impl Landing {
                 self.rows.iter().map(Preview::of).collect::<Vec<_>>()
             }),
             "pictures" => answer(name, input, |asked: PictureKeys| self.pictures(&asked.keys)),
-            "focus" => answer(name, input, |target: Option<Target>| self.focus(target?)),
+            "focus" => answer(name, input, |target: Option<Target>| self.focus(&target?)),
             "target" => answer(name, input, |at: Position| self.target(at)),
             _ => return None,
         })
@@ -193,7 +209,7 @@ impl Landing {
     }
 
     /// The first AV1 title, from the top row on.
-    fn av1_title(&self) -> Option<Av1Title<'_>> {
+    pub fn av1_title(&self) -> Option<Av1Title<'_>> {
         fn label<'a>(card: &'a Card, badge: &str) -> Option<&'a str> {
             Some(card.badge(badge)?.label.as_str())
         }
@@ -209,7 +225,7 @@ impl Landing {
 
     /// The titles whose details a hero may need next: those of the card at this place and of the two on each side of
     /// it, with an episode's series. A collection's id names no title (TvSkylineSectionFeed.kt fetchDetail).
-    fn around(&self, at: Position) -> Vec<&str> {
+    pub fn around(&self, at: Position) -> Vec<&str> {
         const EACH_SIDE: i32 = 2;
         let columns = at.column.saturating_sub(EACH_SIDE)..=at.column.saturating_add(EACH_SIDE);
         columns
@@ -252,7 +268,7 @@ impl Landing {
     }
 
     /// Where focus goes: the remembered card by its row and identity, else the nearest (`rail/focus.rs`).
-    fn focus(&self, target: Target) -> Option<Position> {
+    pub fn focus(&self, target: &Target) -> Option<Position> {
         let utf16 = |text: &str| text.encode_utf16().collect::<Vec<u16>>();
         let rows: Vec<focus::Row> = self
             .rows
@@ -280,7 +296,7 @@ impl Landing {
     }
 
     /// What identifies the card at this place.
-    fn target(&self, at: Position) -> Option<Target> {
+    pub fn target(&self, at: Position) -> Option<Target> {
         let row = at.row_in(&self.rows)?;
         let column = usize::try_from(at.column).ok()?;
         let item_id = match row.cards.get(column) {

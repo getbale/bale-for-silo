@@ -16,6 +16,7 @@ pub mod grid_json;
 pub mod grid_list;
 pub mod hero;
 pub mod landing;
+pub mod landing_detail;
 pub mod landing_json;
 pub mod metadata;
 pub mod play_episode;
@@ -36,7 +37,7 @@ use crate::calendar_calls::Month;
 use crate::skip_markers::MarkerTimeline;
 use episode_gaps::EpisodeGap;
 use episodes::{Episode, Season};
-use landing::{Landing, Layout};
+use landing::Landing;
 use rows::Row;
 use title::Title;
 
@@ -107,10 +108,7 @@ impl Page {
     }
 
     pub fn of_rows(rows: Vec<Row>) -> Self {
-        Self::Landing(Landing {
-            rows,
-            layout: Layout::Rows,
-        })
+        Self::Landing(Landing::of_rows(rows))
     }
 
     /// Answers the question `name` with JSON.

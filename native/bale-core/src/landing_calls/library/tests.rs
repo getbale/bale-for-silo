@@ -51,7 +51,12 @@ fn at_most_three_rows_are_refilled_at_once() {
     let answer = read(&server, None).unwrap();
     assert_eq!(peak.load(Ordering::SeqCst), REFILLS);
     assert!(!answer.facts.incomplete);
-    let rows = answer.page.unwrap().call("rows", b"null").unwrap();
+    let rows = answer
+        .page
+        .unwrap()
+        .answer("rows", b"null")
+        .unwrap()
+        .unwrap();
     let rows: Vec<Value> = serde_json::from_slice(&rows).unwrap();
     let ids: Vec<_> = rows.iter().map(|row| row["id"].as_str().unwrap()).collect();
     assert_eq!(ids, ["0", "1", "2", "3", "4", "5", "6", "7"]);

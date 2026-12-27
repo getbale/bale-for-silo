@@ -262,7 +262,7 @@ fn arguments<'a, T: Deserialize<'a>>(start: &'a Start) -> Result<T, Failed> {
 }
 
 fn landing(answer: LandingAnswer) -> Result<Answer, Failed> {
-    Ok((json(&answer.facts)?, answer.page))
+    Ok((json(&answer.facts)?, answer.page.map(Page::Landing)))
 }
 
 fn title(title: Arc<Title>) -> Result<Answer, Failed> {

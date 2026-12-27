@@ -16,7 +16,7 @@ use crate::page_calls::Query;
 pub use episodes::{EpisodesArguments, SeasonsArguments, episodes, season_episodes, seasons};
 pub use memory::{TitleMemory, Write};
 pub use rows::{collections, similar};
-pub use writes::{choose_track, is_favorite, set_flag};
+pub use writes::{FlagArguments, choose_track, is_favorite, set_flag};
 
 // Device pixels on a 1080p TV: the 325-wide logo, 100 dp cast photos, 180 dp stills, 130 dp posters.
 const LOGO_WIDTH: &str = "650";

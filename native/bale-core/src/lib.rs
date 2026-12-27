@@ -79,7 +79,7 @@ pub mod http_redirect;
 pub mod http_request;
 mod http_tcp;
 pub mod iec61937;
-mod landing_calls;
+pub mod landing_calls;
 pub mod language;
 mod language_names_table;
 pub mod layout_helpers;
