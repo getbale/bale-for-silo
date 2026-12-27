@@ -9,6 +9,8 @@
 //!   takes the drawing down. It must not call the face for anything else then, nor move the focus.
 
 mod drawing;
+mod keys;
+mod layer;
 mod steps;
 
 #[cfg(feature = "debug-probes")]
@@ -24,7 +26,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use bale_app::player_face::facts::Facts;
 use bale_app::player_face::guarded::GuardedFace;
 use bale_app::player_face::request::Step;
-use bale_app::player_face::{Console, Now, Opened, PlayerFace, Playing, Press};
+use bale_app::player_face::{Console, Now, Opened, PlayerFace, Playing};
 use bale_core::abi_api::ApiSession;
 use bale_core::api::Stop;
 use bale_core::buffering::{Controller, Notice};
@@ -38,14 +40,12 @@ use bale_core::player_session::viewer::Viewer;
 use bale_core::title_choice::AudioCapabilities;
 use serde::Deserialize;
 use ui::log;
-use ui::player_content::Event;
 use ui::win::UiThread;
-use ui::win::player::{self, PlayerView};
 
 use self::drawing::{Drawn, LayerState};
 use super::app_abi::timers::Waiting;
 use super::app_abi::{give, hold};
-use super::{E_HANDLE, E_INVALIDARG, E_POINTER, E_UNEXPECTED, Kind, OK, S_FALSE, open_page, text};
+use super::{E_HANDLE, E_INVALIDARG, E_POINTER, E_UNEXPECTED, OK, S_FALSE, text};
 
 type Ask = extern "C" fn(*mut c_void, i32, i64, f64, *const u8, usize);
 type ReadFacts = extern "C" fn(*mut c_void, *mut Facts);
@@ -374,61 +374,6 @@ pub extern "C" fn bale_player_tell(player: u64, what: u32) -> i32 {
     })
 }
 
-const KEY_DOWN: u32 = 1;
-const KEY_FIRST: u32 = 2;
-const KEY_MODIFIER: u32 = 4;
-
-fn press(key: i32, flags: u32) -> Press {
-    Press {
-        key,
-        is_down: flags & KEY_DOWN != 0,
-        is_first: flags & KEY_FIRST != 0,
-        has_modifier: flags & KEY_MODIFIER != 0,
-    }
-}
-
-fn key(player: u64, work: impl FnOnce(&mut GuardedFace, Now) -> (bool, Vec<Step>)) -> i32 {
-    guarded(|| match enter(player, work) {
-        Some(true) => S_FALSE,
-        Some(false) => OK,
-        None => E_HANDLE,
-    })
-}
-
-/// A key, by the number that Windows has for it, before whatever has the focus gets it. S_FALSE: it goes no further.
-#[unsafe(no_mangle)]
-pub extern "C" fn bale_player_key(player: u64, number: i32, flags: u32) -> i32 {
-    key(player, |face, now| face.key(press(number, flags), now))
-}
-
-/// The same for a key that came to the page's element with the drawing. `sent`: the one that the device sent, which Windows
-/// may have changed into `number`.
-#[unsafe(no_mangle)]
-pub extern "C" fn bale_player_key_in_layer(player: u64, number: i32, sent: i32, flags: u32) -> i32 {
-    let press = press(number, flags);
-    key(player, |face, now| {
-        face.enter(now, false, |face, now| face.key_in_layer(press, sent, now))
-    })
-}
-
-/// Back, from wherever it comes. Leaving the player is one of the page's requests.
-#[unsafe(no_mangle)]
-pub extern "C" fn bale_player_back(player: u64) -> i32 {
-    tell(player, GuardedFace::back)
-}
-
-/// The system's Play or Pause. S_FALSE: it counts. OK: the key of the same press was here already.
-#[unsafe(no_mangle)]
-pub extern "C" fn bale_player_accepts_system_toggle(player: u64, now_ms: i64) -> i32 {
-    guarded(|| {
-        let accepts = with(player, |open| {
-            let face = open.face.as_deref_mut();
-            face.is_some_and(|face| face.accepts_system_toggle(now_ms))
-        });
-        if accepts == Some(true) { S_FALSE } else { OK }
-    })
-}
-
 /// How the pill of the page's buffering controller stands. `has_come`: it has just come up.
 ///
 /// # Safety
@@ -549,77 +494,4 @@ pub extern "C" fn bale_player_next_title(player: u64) -> *const Page {
     title.map_or(std::ptr::null(), |title| {
         Box::into_raw(Box::new(Page::Title(title))).cast_const()
     })
-}
-
-/// Opens the drawn layer in `container`, as `bale_ui_open` a page: only while the page is asked for it. Keys of the layer go
-/// to `bale_player_key_in_layer`; suspending, the accent and closing go through `handle`, as for every page.
-///
-/// # Safety
-/// As `bale_ui_open`.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_player_open_layer(
-    player: u64,
-    compositor: *mut c_void,
-    container: *mut c_void,
-    width: f32,
-    height: f32,
-    scale: f32,
-    assets: *const u8,
-    assets_length: usize,
-    handle: *mut u64,
-) -> i32 {
-    let Some(layer) = with(player, |open| open.layer.clone()) else {
-        return E_HANDLE;
-    };
-    let mut number = 0;
-    // SAFETY: the caller's promises, passed on.
-    let opened = unsafe {
-        open_page(
-            (compositor, container),
-            (width, height, scale),
-            (assets, assets_length),
-            handle,
-            |host| {
-                number = host.handle;
-                let events = Arc::new(move |event: Event| drawn(player, number, event));
-                let view = PlayerView::new(
-                    &host.compositor,
-                    &host.root,
-                    host.size,
-                    &host.assets.join("Fonts"),
-                    UiThread::current()?,
-                    events,
-                )?;
-                player::install(view);
-                Ok(Kind::Player)
-            },
-        )
-    };
-    if opened == OK {
-        layer.opened(number, (f64::from(width), f64::from(height)));
-    }
-    opened
-}
-
-/// The drawn controls say something. They post it, so that it is never inside another call.
-fn drawn(player: u64, handle: u64, event: Event) {
-    let is_current = with(player, |open| open.layer.handle() == Some(handle));
-    if is_current == Some(true) {
-        tell(player, |face, now| {
-            face.tell(now, |face, now| face.drawn(event, now))
-        });
-    }
-}
-
-/// The page's element with the drawing has another size, in its own units.
-#[unsafe(no_mangle)]
-pub extern "C" fn bale_player_resize(player: u64, width: f32, height: f32, scale: f32) -> i32 {
-    let Some(layer) = with(player, |open| open.layer.clone()) else {
-        return E_HANDLE;
-    };
-    if let Some(handle) = layer.handle() {
-        super::bale_ui_resize(handle, width, height, scale);
-        layer.resized((f64::from(width), f64::from(height)));
-    }
-    tell(player, |face, now| face.tell(now, PlayerFace::resized))
 }
