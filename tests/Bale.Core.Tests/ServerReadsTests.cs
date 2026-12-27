@@ -7,7 +7,7 @@ namespace Bale.Core.Tests;
 
 /// <summary>
 /// What a server tells everyone, read by Rust and by the classes as they were (Reference/ServerSetupProbeReference.cs,
-/// ServerDiscoveryProbeReference.cs, ServerBrandingReference.cs), each from a server of its own that answers alike. What an
+/// ServerBrandingReference.cs), each from a server of its own that answers alike. What an
 /// address comes to that a viewer typed is Rust's alone (native/bale-app/src/sign_in_page/tests/recorded_servers.rs).
 /// </summary>
 public class ServerReadsTests
@@ -32,16 +32,14 @@ public class ServerReadsTests
         if (today)
         {
             using var probe = new ServerSetupProbeReference();
-            using var discovery = new ServerDiscoveryProbeReference(address);
             results.AddRange([await probe.VersionAsync(address), await probe.IdentityAsync(address), await probe.NameAsync(address)]);
-            results.AddRange([await discovery.ProbeAsync(CancellationToken.None), await ServerBrandingReference.FetchAsync(address)]);
+            results.AddRange([await ServerBrandingReference.FetchAsync(address)]);
         }
         else
         {
             using var probe = new ServerSetupProbe();
-            using var discovery = new ServerDiscoveryProbe(address);
             results.AddRange([await probe.VersionAsync(address), await probe.IdentityAsync(address), await probe.NameAsync(address)]);
-            results.AddRange([await discovery.ProbeAsync(CancellationToken.None), await ServerBranding.FetchAsync(address)]);
+            results.AddRange([await ServerBranding.FetchAsync(address)]);
         }
         return (string.Join('\n', results.Select(SessionComparison.Text)).Replace(server.Uri.Authority, "server"),
             string.Join("\n\n", server.Requests.Select(Describe)));
@@ -127,11 +125,11 @@ public class ServerReadsTests
                 var (results, requests) = await ReadAsync(today, request => request.Path == "/moved/here" ? Document
                     : new LoopbackApiAnswer(status, "") { Headers = [("Location", target)] });
                 var others = string.Join("\n\n", elsewhere.Requests.Select(Describe));
-                Assert.Equal(leaves ? 2 : 0, elsewhere.Requests.Length);
+                Assert.Equal(leaves ? 1 : 0, elsewhere.Requests.Length);
                 asked.Add($"{results}\n{requests}\n{others}".Replace(elsewhere.Uri.Authority, "elsewhere"));
             }
             Assert.Equal(asked[0], asked[1]);
-            Assert.Contains("true", asked[1]);
+            Assert.Contains("Family Media", asked[1]);
         }
     }
 
@@ -157,8 +155,6 @@ public class ServerReadsTests
         using var silent = LoopbackApiServer.Of(_ => Task.FromResult<LoopbackApiAnswer?>(null));
         using var reference = new ServerSetupProbeReference();
         using var probe = new ServerSetupProbe();
-        using var discoveryReference = new ServerDiscoveryProbeReference(silent.Uri);
-        using var discovery = new ServerDiscoveryProbe(silent.Uri);
         static async Task SameTextAsync<T>(Task<T> before, Task<T> after) =>
             Assert.Equal(SessionComparison.Text(await before), SessionComparison.Text(await after));
 
@@ -166,7 +162,6 @@ public class ServerReadsTests
         await Task.WhenAll(
             SameTextAsync(reference.VersionAsync(silent.Uri), probe.VersionAsync(silent.Uri)),
             SameTextAsync(reference.NameAsync(silent.Uri), probe.NameAsync(silent.Uri)),
-            SameTextAsync(discoveryReference.ProbeAsync(CancellationToken.None), discovery.ProbeAsync(CancellationToken.None)),
             SameTextAsync(ServerBrandingReference.FetchAsync(silent.Uri), ServerBranding.FetchAsync(silent.Uri)));
 
         Assert.True(clock.Elapsed > TimeSpan.FromSeconds(5), $"{clock.Elapsed}");

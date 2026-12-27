@@ -77,15 +77,6 @@ public sealed partial class SiloClient : IDisposable
     /// <summary>Its calls, for the tests.</summary>
     internal Native.BaleCoreApi Calls => _native;
 
-    /// <summary>Credentials, for whoever saves the login: never log them.</summary>
-    public string? AccessToken => _native.Tokens()?.AccessToken;
-
-    /// <summary>Persist this to resume the session on next launch. It rotates on every refresh.</summary>
-    public string? RefreshToken => _native.Tokens()?.RefreshToken;
-
-    /// <summary>Proof of the PIN for a locked profile. Store only in secure storage, never the PIN itself.</summary>
-    public string? ProfileToken => _native.Tokens()?.Proof;
-
     public Account? Account => _native.Login.Account;
 
     /// <summary>The household profile browsing and playback act as. Null lets the server pick its default.</summary>
@@ -106,7 +97,7 @@ public sealed partial class SiloClient : IDisposable
     /// Restores local credentials without a network request (MainTvActivity.kt). Even a legacy install
     /// with only a refresh token enters the picker/shell; its first API request performs the refresh.
     /// </summary>
-    public void RestoreSession(string refreshToken, string? accessToken = null, DateTimeOffset? accessTokenExpiresAt = null,
+    internal void RestoreSession(string refreshToken, string? accessToken = null, DateTimeOffset? accessTokenExpiresAt = null,
         string? profileId = null, string? profileToken = null)
     {
         ForgetReadChoices();
@@ -120,6 +111,30 @@ public sealed partial class SiloClient : IDisposable
         _native.SignIn(tokens, profileId, profileToken);
     }
 
+    /// <summary>
+    /// The app works with this client from now on, in the place of the one before. A login that <see cref="AppSession"/> prepared
+    /// is opened with it, without a request; what becomes of the login is saved for its account.
+    /// </summary>
+    public void BecomeOpen() => _native.BecomeOpen();
+
+    /// <summary>
+    /// Somebody signed in on this server, which the app works with: a saved account that this is gets the new login, and anybody
+    /// else is saved as another account. Throws when it can't be saved, or the app works with another server by now.
+    /// </summary>
+    /// <param name="ticket">For the login, which the sign-in page left with Rust.</param>
+    public void KeepSignIn(long ticket)
+    {
+        ForgetReadChoices();
+        Native.BaleCoreConnection.KeepSignIn(ticket);
+    }
+
+    /// <summary>The server ended the session. It is no sign-out: the account stays saved, and asks to sign in again.</summary>
+    /// <returns>Whether the sign-in page has to open: not twice, and not for a client that the app has left.</returns>
+    public bool Expire() => _native.Expire();
+
+    /// <summary>How many profiles the account has, for the pages that show it without asking.</summary>
+    public void RecordProfileCount(int count) => _native.RecordProfileCount(count);
+
     /// <summary>What was read for one account or profile isn't the next one's.</summary>
     private void ForgetReadChoices()
     {
@@ -132,7 +147,7 @@ public sealed partial class SiloClient : IDisposable
     /// Resumes a saved session. Returns false when the server no longer accepts the refresh token,
     /// in which case the user has to pair again.
     /// </summary>
-    public async Task<bool> ResumeAsync(string refreshToken, CancellationToken cancellationToken = default)
+    internal async Task<bool> ResumeAsync(string refreshToken, CancellationToken cancellationToken = default)
     {
         var isTaken = await _native.CallAsync("login.resume", Native.BaleCoreApiJson.Default.Boolean, cancellationToken,
             json => json.WriteString("refresh_token", refreshToken)).ConfigureAwait(false);
@@ -140,6 +155,26 @@ public sealed partial class SiloClient : IDisposable
         await GetAccountAsync(cancellationToken).ConfigureAwait(false);
         return true;
     }
+
+    /// <summary>
+    /// Resumes the session that <see cref="KeepInFile"/> kept, and acts as its profile. The file gets every renewed login, the
+    /// one of this renewal too. False when the server doesn't take it any more.
+    /// </summary>
+    public async Task<bool> ResumeFromFileAsync(string path, CancellationToken cancellationToken = default)
+    {
+        var isTaken = await _native.CallAsync("login.resume_from_file", Native.BaleCoreApiJson.Default.Boolean, cancellationToken,
+            json => json.WriteString("path", path)).ConfigureAwait(false);
+        if (!isTaken) return false;
+        await GetAccountAsync(cancellationToken).ConfigureAwait(false);
+        return true;
+    }
+
+    /// <summary>Keeps the login of whoever is signed in in a file that only this user can read. False: nobody is.</summary>
+    public bool KeepInFile(string path) => _native.KeepInFile(path);
+
+    /// <summary>The server whose session such a file holds; null when it holds none.</summary>
+    public static Uri? ServerOfFile(string path) =>
+        ServerAddress.TryParse(Native.BaleCoreConnection.ServerOfFile(path) ?? string.Empty, out var server) ? server : null;
 
     /// <summary>The account name shown under Who's watching; loading it isn't a startup gate.</summary>
     public async Task<Account?> GetAccountAsync(CancellationToken cancellationToken = default) =>

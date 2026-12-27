@@ -115,18 +115,10 @@ fn a_failure_says_nothing_of_what_was_asked() {
         (&stores, "storage.write_setting", &accent),
         (&stores, "storage.read_setting", &nothing),
         (&broken_device(), "storage.read_setting", &of_secret),
-        (&stores, "storage.path", &json!("journal")),
-        (
-            &stores,
-            "storage.keep_secret",
-            &json!({ "secret": "secret", "key": "secret" }),
-        ),
+        (&broken_device(), "storage.journal_path", &nothing),
     ] {
         let failed = ask(stores, name, input.clone()).unwrap_err();
-        assert!(
-            !failed.replace("storage.keep_secret", "").contains("secret"),
-            "{failed}"
-        );
+        assert!(!failed.contains("secret"), "{failed}");
     }
     let refused = ask(&broken_device(), "storage.read_setting", of_secret).unwrap_err();
     assert!(refused.ends_with("0x80004005"), "{refused}");

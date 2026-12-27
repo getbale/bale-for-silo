@@ -27,25 +27,6 @@ public enum SignInSample { Address, Consent, Nearby, Code, Expired, Password }
 /// <param name="ServerName">What the open server is called, as far as this Xbox remembers it.</param>
 public sealed record SignInAttach(ClientIdentity Device, string? ServerName);
 
-/// <summary>What a sign-in came to, as the page hands it over. A class and not a record, because a record's text shows its members.</summary>
-public sealed class SignInLogin
-{
-    public required Uri Server { get; init; }
-    public required TokenPair Tokens { get; init; }
-    /// <summary>The profile of whoever approved the code; null for a password.</summary>
-    public string? ProfileId { get; init; }
-    /// <summary>That its PIN was given.</summary>
-    public string? ProfileToken { get; init; }
-
-    public static SignInLogin Read(JsonElement request) => new()
-    {
-        Server = new Uri(request.GetProperty("address").GetString()!),
-        Tokens = request.GetProperty("tokens").Deserialize(BaleCoreApiJson.Default.TokenPair)!,
-        ProfileId = request.GetProperty("profile_id").GetString(),
-        ProfileToken = request.GetProperty("profile_proof").GetString(),
-    };
-}
-
 /// <summary>What sign-in starts with and is told (native/bale-app's host.rs).</summary>
 public sealed partial class AppPage
 {

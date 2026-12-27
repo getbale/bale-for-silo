@@ -11,7 +11,7 @@ namespace Bale.Xbox;
 
 /// <summary>
 /// What sign-in asks for (host.rs's <c>Request</c>): the servers on the network, a server that is saved and opened, and the
-/// login that is kept. The page never sees the vault, and the login comes here once.
+/// login that is kept. The page never sees the vault, and the login never comes here.
 /// </summary>
 public sealed partial class RustAppPage
 {
@@ -51,7 +51,7 @@ public sealed partial class RustAppPage
                 entry.Page.TellQrCode(request.GetProperty("ticket").GetInt64(), QrCode(Text(request, "text")!));
                 break;
             case "signed_in" when !entry.IsPreview:
-                KeepLogin(entry, SignInLogin.Read(request));
+                KeepLogin(entry, request.GetProperty("ticket").GetInt64());
                 break;
             case "leave_app":
                 LeaveUnsignedPage(entry);
@@ -179,17 +179,13 @@ public sealed partial class RustAppPage
     /// <summary>
     /// A saved account signing in again is refreshed; anyone else is saved as another account. Only for the server that is open.
     /// </summary>
-    private void KeepLogin(RustAppEntry entry, SignInLogin login)
+    /// <param name="ticket">For the login, which never comes here.</param>
+    private void KeepLogin(RustAppEntry entry, long ticket)
     {
         try
         {
-            if (Session.Client is not { } client || client.Server != login.Server || entry.Servers is not { } servers
-                || servers.Active?.Url != ServerAddress.ToBaseUrl(login.Server) || servers.RequiresHttpApproval(login.Server))
-                throw new InvalidOperationException("The login is for another server.");
-            client.SignIn(login.Tokens, login.ProfileId, login.ProfileToken);
-            Session.AdoptSignIn(client);
-            AppSettings.RenewPlaybackLogin();
-            Session.Persist();
+            var client = Session.Client ?? throw new InvalidOperationException("The login is for another server.");
+            client.KeepSignIn(ticket);
         }
         catch (Exception error)
         {

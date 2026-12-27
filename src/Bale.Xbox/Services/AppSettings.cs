@@ -10,57 +10,26 @@ internal static class AppSettings
     // repository/SequencedPlayback.kt binds recovery to the saved login, not rotating refresh tokens.
     public static string PlaybackLoginId => StoredSettings.PlaybackLogin(PlaybackAccount);
 
-    public static void RenewPlaybackLogin() => StoredSettings.RenewPlaybackLogin(PlaybackAccount);
-
     // The open account's own login, so two accounts on one server never share playback recovery.
     private static string PlaybackAccount => Servers.ActiveAccount?.ServerScope
         ?? throw new InvalidOperationException("Playback needs a saved account.");
 
     private static readonly Lazy<SavedServerRegistry> ServerRegistry = new(LoadServers);
+
+    /// <summary>The first read opens the app's session. When the list can't be read it throws, now and until the next start.</summary>
     public static SavedServerRegistry Servers => ServerRegistry.Value;
 
     private static SavedServerRegistry LoadServers()
     {
-        // AndroidServerRegistry.kt migrates synchronously before route resolution, offline (multi-account spec §5.2).
-        var registry = StoredFiles.OpenServers();
-        var pruned = registry.RemoveAccountlessServers();
-        var state = registry.Snapshot;
-        Log.Info($"Server registry loaded servers={state.Entries.Length} accounts={state.Accounts.Length} pruned={pruned}");
-        return registry;
+        var opened = AppSession.Open(DeviceIdentity.Current());
+        Log.Info($"Server registry loaded servers={opened.Servers} accounts={opened.Accounts} pruned={opened.Pruned}");
+        return AppSession.Servers;
     }
-
-    public static string? ServerUrl => Servers.Active?.Url;
 
     /// <summary>The open account's last pick, not permission to open it automatically (ProfileLaunchPreferences.kt).</summary>
-    public static string? ProfileId
-    {
-        get => Servers.ActiveAccount?.ProfileId;
-        set => Servers.UpdateActiveAccount(a => a with { ProfileId = value });
-    }
+    public static string? ProfileId => Servers.ActiveAccount?.ProfileId;
 
-    public static string? ProfileName
-    {
-        get => Servers.ActiveAccount?.ProfileName;
-        set => Servers.UpdateActiveAccount(a => a with { ProfileName = value });
-    }
-
-    public static string? ProfileAvatar
-    {
-        get => Servers.ActiveAccount?.ProfileAvatar;
-        set => Servers.UpdateActiveAccount(a => a with { ProfileAvatar = value });
-    }
-
-    public static string? AccountName
-    {
-        get => Servers.ActiveAccount?.Username;
-        set => Servers.UpdateActiveAccount(a => a with { Username = string.IsNullOrWhiteSpace(value) ? a.Username : value });
-    }
-
-    public static DateTimeOffset? AccessTokenExpiresAt
-    {
-        get => Servers.ActiveAccount?.AccessTokenExpiresAt;
-        set => Servers.UpdateActiveAccount(a => a with { AccessTokenExpiresAt = value });
-    }
+    public static string? AccountName => Servers.ActiveAccount?.Username;
 
     /// <summary>
     /// The key a device-local per-profile preference uses: the profile id, plus the account for every account but the
@@ -98,7 +67,7 @@ internal static class AppSettings
         if (branding.ServerName is { } name)
         {
             StoredSettings.KeepServerName(server, name);
-            if (Servers.Active?.Url == server) Servers.UpdateActive(s => s with { FetchedName = name });
+            Servers.LearnName(server, name);
         }
         StoredSettings.KeepServerMark(server, branding.MarkUrl?.AbsoluteUri);
         CacheServerAccent(server, branding.AccentColor);

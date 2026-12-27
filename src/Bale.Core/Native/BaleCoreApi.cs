@@ -339,7 +339,6 @@ internal sealed record BaleCoreApiFailure(string Error, uint? Failure = null, in
 [JsonSerializable(typeof(SpeedTestAnswer))]
 [JsonSerializable(typeof(int?))]
 [JsonSerializable(typeof(LoginKnown))]
-[JsonSerializable(typeof(LoginTokens))]
 [JsonSerializable(typeof(LoginClosed))]
 [JsonSerializable(typeof(string[][]))]
 internal sealed partial class BaleCoreApiJson : JsonSerializerContext;

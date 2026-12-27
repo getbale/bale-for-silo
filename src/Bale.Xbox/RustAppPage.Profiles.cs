@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Bale.Core.Settings;
 using Bale.Core;
+using Bale.Core.Connection;
 using Bale.Core.Native;
 using Bale.Core.Profiles;
 using Bale.Xbox.Controls;
@@ -211,12 +212,7 @@ public sealed partial class RustAppPage
             Session.ProfileName = null;
             Session.ProfileAvatar = null;
         }
-        if (AppSettings.ProfileId == id)
-        {
-            AppSettings.ProfileId = null;
-            AppSettings.ProfileName = null;
-            AppSettings.ProfileAvatar = null;
-        }
+        AppSession.ForgetProfile(id);
         Session.Persist();
     }
 }

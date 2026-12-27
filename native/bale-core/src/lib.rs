@@ -38,6 +38,7 @@ pub mod abi_throughput;
 pub mod account_calls;
 pub mod api;
 pub mod api_session;
+pub mod app_session;
 pub mod app_storage;
 pub mod artwork_settings;
 pub mod audio_selection;

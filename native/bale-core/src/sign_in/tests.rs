@@ -8,6 +8,7 @@ use crate::test_http::{Reply, Request, TestServer};
 
 mod ended;
 mod headers;
+mod in_a_file;
 mod renewal;
 mod requests;
 mod switched;

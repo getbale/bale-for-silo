@@ -784,7 +784,7 @@ jobs:
               'bale_core_layout_top_bar_icon_inset', 'bale_core_layout_top_bar_label_left',
               'bale_core_layout_top_bar_width', 'bale_core_layout_top_bar_mark',
               'bale_core_api_open', 'bale_core_api_close', 'bale_core_api_start', 'bale_core_api_stop', 'bale_core_api_result',
-              'bale_core_login_change', 'bale_core_login_known', 'bale_core_login_listen', 'bale_core_login_end_shown',
+              'bale_core_login_change', 'bale_core_login_known', 'bale_core_login_listen', 'bale_core_login_end_shown', 'bale_core_app_listen',
               'bale_core_api_page', 'bale_core_api_free', 'bale_core_titles_forget', 'bale_core_titles_note_change', 'bale_core_household_forget',
               'bale_core_pictures_open', 'bale_core_pictures_get', 'bale_core_pictures_trim',
               'bale_core_player_open', 'bale_core_player_ask', 'bale_core_player_call_off', 'bale_core_player_close')

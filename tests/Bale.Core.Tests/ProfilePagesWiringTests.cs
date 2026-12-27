@@ -75,7 +75,7 @@ public sealed class ProfilePagesWiringTests
     {
         var forget = Method(Read("RustAppPage.Profiles.cs"), "private static void ForgetDeletedProfile(");
         InOrder(forget, "if (entry.Client.ProfileId == id)", "entry.Client.UseProfile(null);", "Session.ProfileName = null;",
-            "if (AppSettings.ProfileId == id)", "AppSettings.ProfileId = null;", "Session.Persist();");
+            "AppSession.ForgetProfile(id);", "Session.Persist();");
     }
 
     [Fact]

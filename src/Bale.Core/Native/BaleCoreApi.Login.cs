@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using Bale.Core.Auth;
@@ -70,6 +71,22 @@ internal sealed partial class BaleCoreApi
         json.WriteString("proof", proof);
     });
 
+    /// <summary>
+    /// The app works with this client from now on (native/bale-core/src/app_session.rs): a login that was saved is opened with
+    /// it, and what becomes of the login is saved.
+    /// </summary>
+    public void BecomeOpen() => ChangeLogin("become_open");
+
+    /// <summary>The server ended the session, which is saved for the account.</summary>
+    /// <returns>Whether the sign-in page has to open: not twice, and not for a client that the app has left.</returns>
+    public bool Expire() => ChangeLogin("expire", null, BaleCoreApiJson.Default.Boolean);
+
+    /// <summary>How many profiles the account has; nothing happens once the app works with another client.</summary>
+    public void RecordProfileCount(int count) => ChangeLogin("profile_count", json => json.WriteNumber("count", count));
+
+    /// <summary>Keeps the login in this file from now on, for the command-line tool. False: nobody is signed in.</summary>
+    public bool KeepInFile(string path) => ChangeLogin("keep_in_file", json => json.WriteString("path", path), BaleCoreApiJson.Default.Boolean);
+
     /// <returns>What <see cref="ReopenProfile"/> needs; null when there is no way back.</returns>
     public LoginClosed? CloseProfile() => ChangeLogin("close_profile", null, BaleCoreApiJson.Default.LoginClosed);
 
@@ -78,9 +95,6 @@ internal sealed partial class BaleCoreApi
         CallAsync("login.verify_closed", BaleCoreApiJson.Default.Boolean, cancellationToken, json => since.Write(json, "since"));
 
     public bool ReopenProfile(LoginViewer since) => ChangeLogin("reopen", json => since.Write(json, "since"), BaleCoreApiJson.Default.Boolean);
-
-    /// <summary>For whoever saves the login. Null when there is nothing to save. Credentials: never log them.</summary>
-    public LoginTokens? Tokens() => ChangeLogin("tokens", null, BaleCoreApiJson.Default.LoginTokens);
 
     /// <summary>
     /// The headers of a request that C# or a player's stream sends, once the login is renewed if it has to be. Without a login
@@ -137,7 +151,7 @@ internal sealed partial class BaleCoreApi
         ChangeLogin(change, members, BaleCoreApiJson.Default.JsonElement);
 
     /// <returns>What it answers. After <see cref="Dispose"/> nothing changes any more.</returns>
-    private unsafe T? ChangeLogin<T>(string change, Action<Utf8JsonWriter>? members, JsonTypeInfo<T> resultType)
+    internal unsafe T? ChangeLogin<T>(string change, Action<Utf8JsonWriter>? members, JsonTypeInfo<T> resultType)
     {
         var wanted = Json(json =>
         {
@@ -146,14 +160,19 @@ internal sealed partial class BaleCoreApi
         });
         byte* answer;
         nuint length;
+        int result;
         lock (_loginGate)
         fixed (byte* data = wanted)
         {
             if (_session.IsClosed) return default;
-            if (bale_core_login_change(_session, data, (nuint)wanted.Length, out answer, out length) != 0)
-                throw new BaleCoreException("The login could not be changed.");
+            result = bale_core_login_change(_session, data, (nuint)wanted.Length, out answer, out length);
+            if (result is not (0 or 1)) throw new BaleCoreException("The login could not be changed.");
         }
-        try { return JsonSerializer.Deserialize(new ReadOnlySpan<byte>(answer, checked((int)length)), resultType); }
+        try
+        {
+            var text = new ReadOnlySpan<byte>(answer, checked((int)length));
+            return result == 0 ? JsonSerializer.Deserialize(text, resultType) : throw new BaleCoreException(Encoding.UTF8.GetString(text));
+        }
         finally { BaleCoreNative.Free(answer, length); }
     }
 
@@ -188,12 +207,3 @@ internal readonly record struct LoginViewer(ulong Account, ulong Selection)
 
 /// <summary>A profile that was closed, and who acts since.</summary>
 internal sealed record LoginClosed(LoginViewer Since, string Profile);
-
-/// <summary>What is saved of a login. A class and not a record, because a record's text shows its members.</summary>
-internal sealed class LoginTokens
-{
-    public required string RefreshToken { get; init; }
-    public string? AccessToken { get; init; }
-    public string? Proof { get; init; }
-    public string? KeptAs { get; init; }
-}

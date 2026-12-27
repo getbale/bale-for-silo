@@ -1,4 +1,5 @@
 using Bale.Core.Connection;
+using Bale.Core.Native;
 using Bale.Core.Playback;
 using Bale.Core.Settings;
 using Bale.Core.Tests.Reference;
@@ -6,26 +7,12 @@ using Bale.Core.Tests.Reference;
 namespace Bale.Core.Tests;
 
 /// <summary>
-/// Differential tests comparing the Rust-backed slice 13 types (<see cref="ServerAddress"/>,
-/// <see cref="SavedServerRegistry"/>, <see cref="ConnectionSpeedNotice"/>) against the C# originals in
-/// <c>Reference/ConnectionRegistryReference.cs</c> (docs/rust-port.md).
+/// Differential tests comparing <see cref="ServerAddress"/> and <see cref="ConnectionSpeedNotice"/> against the C# originals in
+/// <c>Reference/ConnectionRegistryReference.cs</c> (docs/rust-port.md). The saved list has no C# to compare any more: a run of
+/// its original is recorded in native/bale-core/tests/fixtures/saved-server-changes.json.
 /// </summary>
 public class RustPortConnectionRegistryDifferentialTests
 {
-    private sealed class MemoryStorage : ISavedServerStorage
-    {
-        public string? Json;
-        public string? Read() => Json;
-        public void Write(string json) => Json = json;
-    }
-
-    private sealed class FakeTime(DateTimeOffset now) : TimeProvider
-    {
-        private DateTimeOffset _now = now;
-        public override DateTimeOffset GetUtcNow() => _now;
-        public void Advance(TimeSpan by) => _now += by;
-    }
-
     [Fact]
     public void ServerAddressMatchesReferenceOnRandomAndEdgeInputs()
     {
@@ -48,8 +35,8 @@ public class RustPortConnectionRegistryDifferentialTests
             if (expectedOk)
             {
                 Assert.Equal(ReferenceServerAddress.ToBaseUrl(expectedUri), ServerAddress.ToBaseUrl(actualUri));
-                Assert.Equal(ReferenceServerAddress.IdFor(expectedUri), SavedServerRegistry.IdFor(actualUri));
-                var server = new SavedServer(SavedServerRegistry.IdFor(actualUri), ServerAddress.ToBaseUrl(actualUri));
+                Assert.Equal(ReferenceServerAddress.IdFor(expectedUri), BaleCoreConnection.IdFor(actualUri.ToString()));
+                var server = new SavedServer(BaleCoreConnection.IdFor(actualUri.ToString()), ServerAddress.ToBaseUrl(actualUri));
                 Assert.Equal(ReferenceServerAddress.DisplayName(server), server.DisplayName);
             }
         }
@@ -79,125 +66,5 @@ public class RustPortConnectionRegistryDifferentialTests
             var actualNotice = ConnectionSpeedNotice.ForTest(mediaActive, outcome, report, now);
             Assert.Equal(expectedNotice, actualNotice);
         }
-    }
-
-    [Fact]
-    public void SavedServerRegistryMatchesReferenceAcrossRandomOperationStreams()
-    {
-        var rng = new Random(20261208);
-        Uri[] servers =
-        [
-            new("https://alpha.example.com"),
-            new("https://beta.example.com/silo"),
-            new("http://192.0.2.10:8090"),
-            new("https://gamma.example.com:8443"),
-        ];
-        string?[] names = [null, "", "  ", "Home", "  Living Room  ", "Media Box"];
-        string?[] userIds = [null, "u-1", "u-2", "u-3"];
-        string?[] usernames = [null, "", "alex", "ALEX", "sam", "robin"];
-
-        var refTime = new FakeTime(DateTimeOffset.FromUnixTimeMilliseconds(10_000));
-        var actTime = new FakeTime(DateTimeOffset.FromUnixTimeMilliseconds(10_000));
-        var refReg = new ReferenceSavedServerRegistry(new MemoryStorage(), refTime);
-        var actReg = new SavedServerRegistry(new MemoryStorage(), time: actTime);
-
-        for (var step = 0; step < 300; step++)
-        {
-            var advance = TimeSpan.FromMilliseconds(rng.Next(0, 500));
-            refTime.Advance(advance);
-            actTime.Advance(advance);
-
-            var op = rng.Next(9);
-            var snap = refReg.Snapshot;
-
-            switch (op)
-            {
-                case 0:
-                {
-                    var srv = servers[rng.Next(servers.Length)];
-                    var name = names[rng.Next(names.Length)];
-                    refReg.AddAndActivate(srv, name);
-                    actReg.AddAndActivate(srv, name);
-                    break;
-                }
-                case 1 when snap.Entries.Length > 0:
-                {
-                    var id = snap.Entries[rng.Next(snap.Entries.Length)].Id;
-                    refReg.Activate(id);
-                    actReg.Activate(id);
-                    break;
-                }
-                case 2 when snap.Entries.Length > 0:
-                {
-                    var srv = snap.Entries[rng.Next(snap.Entries.Length)];
-                    var srvAccounts = snap.Accounts.Where(a => a.ServerId == srv.Id).ToArray();
-                    string? acctId = srvAccounts.Length > 0 && rng.Next(2) == 0 ? srvAccounts[rng.Next(srvAccounts.Length)].Id : null;
-                    refReg.ActivateAccount(srv.Id, acctId);
-                    actReg.ActivateAccount(srv.Id, acctId);
-                    break;
-                }
-                case 3 when snap.ActiveServerId is not null:
-                {
-                    var uid = userIds[rng.Next(userIds.Length)];
-                    var uname = usernames[rng.Next(usernames.Length)];
-                    var actAcct = actReg.AdoptSignIn(uid, uname);
-                    var refAcct = refReg.AdoptSignIn(uid, uname, actAcct.Id);
-                    Assert.Equal(refAcct, actAcct);
-                    break;
-                }
-                case 4 when snap.Accounts.Length > 0:
-                {
-                    var acct = snap.Accounts[rng.Next(snap.Accounts.Length)];
-                    refReg.MarkNeedsSignIn(acct.Id);
-                    actReg.MarkNeedsSignIn(acct.Id);
-                    break;
-                }
-                case 5 when snap.Accounts.Length > 0:
-                {
-                    var acct = snap.Accounts[rng.Next(snap.Accounts.Length)];
-                    var count = rng.Next(0, 5);
-                    Assert.Equal(refReg.RecordProfileCount(acct.Id, count), actReg.RecordProfileCount(acct.Id, count));
-                    break;
-                }
-                case 6 when snap.Accounts.Length > 0:
-                {
-                    var acct = snap.Accounts[rng.Next(snap.Accounts.Length)];
-                    var removeSrv = rng.Next(3) == 0;
-                    Assert.Equal(refReg.RemoveAccount(acct.Id, removeSrv), actReg.RemoveAccount(acct.Id, removeSrv));
-                    break;
-                }
-                case 7 when snap.Entries.Length > 0:
-                {
-                    var srv = snap.Entries[rng.Next(snap.Entries.Length)];
-                    Assert.Equal(refReg.Remove(srv.Id), actReg.Remove(srv.Id));
-                    break;
-                }
-                case 8:
-                {
-                    Assert.Equal(refReg.RemoveAccountlessServers(), actReg.RemoveAccountlessServers());
-                    break;
-                }
-            }
-
-            AssertStatesEqual(refReg.Snapshot, actReg.Snapshot);
-            Assert.Equal(refReg.Sorted, actReg.Sorted);
-            Assert.Equal(refReg.Groups.Count, actReg.Groups.Count);
-            for (var g = 0; g < refReg.Groups.Count; g++)
-            {
-                Assert.Equal(refReg.Groups[g].Server, actReg.Groups[g].Server);
-                Assert.Equal(refReg.Groups[g].Accounts, actReg.Groups[g].Accounts);
-            }
-            var selReq = rng.Next(2) == 0;
-            Assert.Equal(refReg.Route(selReq, a => a.Id.Length % 2 == 0), actReg.Route(selReq, a => a.Id.Length % 2 == 0));
-        }
-    }
-
-    private static void AssertStatesEqual(SavedServerState expected, SavedServerState actual)
-    {
-        Assert.Equal(expected.ActiveServerId, actual.ActiveServerId);
-        Assert.Equal(expected.ActiveAccountId, actual.ActiveAccountId);
-        Assert.Equal(expected.Entries, actual.Entries);
-        Assert.Equal(expected.Accounts, actual.Accounts);
-        Assert.Equal(expected.ApprovedHttpOrigins, actual.ApprovedHttpOrigins);
     }
 }

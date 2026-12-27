@@ -54,248 +54,127 @@ internal static class BaleCoreConnection
             writer.Text("input", username);
         }, BaleCoreJson.Default.String);
 
-    // --- SavedServerRegistry ---
-
-    public static SavedServerState Validate(SavedServerState? state)
-    {
-        var result = BaleCoreNative.Call("saved_servers.validate", writer =>
-        {
-            writer.WritePropertyName("state");
-            if (state is null) writer.WriteNullValue();
-            else WriteRawState(writer, state);
-        }, BaleCoreJson.Default.BaleCoreCheckedSavedServerStateDto);
-        if (result.InvalidData is { } message) throw new JsonException(message);
-        return FromDto(result.Ok!);
-    }
-
-    public static V1StateDto MigrateParseV1(string v1Json)
-    {
-        var result = BaleCoreNative.Call("saved_servers.migrate_parse_v1", writer =>
-        {
-            writer.WriteString("v1_json", v1Json);
-        }, BaleCoreJson.Default.BaleCoreCheckedV1StateDto);
-        if (result.InvalidData is { } message) throw new JsonException(message);
-        return result.Ok!;
-    }
-
-    public static V1StateDto? MigrateFromLegacy(LegacyServerSession legacy, long nowMs) =>
-        BaleCoreNative.Call("saved_servers.migrate_from_legacy", writer =>
-        {
-            writer.WriteStartObject("legacy");
-            writer.Text("server_url", legacy.ServerUrl);
-            writer.Text("fetched_name", legacy.FetchedName);
-            writer.Text("profile_id", legacy.ProfileId);
-            writer.Text("profile_name", legacy.ProfileName);
-            writer.Text("profile_avatar", legacy.ProfileAvatar);
-            writer.Text("account_name", legacy.AccountName);
-            writer.Text("access_token_expires_at", FormatDateTimeOffset(legacy.AccessTokenExpiresAt));
-            writer.WriteEndObject();
-            writer.WriteNumber("now_ms", nowMs);
-        }, BaleCoreJson.Default.V1StateDto);
-
-    public static SavedServerState MigrateFinish(V1StateDto v1, bool[] signedIn, string[] newAccountIds) =>
-        FromDto(BaleCoreNative.Call("saved_servers.migrate_finish", writer =>
-        {
-            writer.WritePropertyName("v1");
-            JsonSerializer.Serialize(writer, v1, BaleCoreJson.Default.V1StateDto);
-            writer.WriteStartArray("signed_in");
-            foreach (var b in signedIn) writer.WriteBooleanValue(b);
-            writer.WriteEndArray();
-            writer.WriteStartArray("new_account_ids");
-            foreach (var id in newAccountIds) writer.WriteStringValue(id);
-            writer.WriteEndArray();
-        }, BaleCoreJson.Default.SavedServerStateDto));
-
-    public static SavedServer[] Sorted(SavedServerState state) =>
-        [.. BaleCoreNative.Call("saved_servers.sorted", writer =>
-        {
-            writer.WritePropertyName("state");
-            WriteState(writer, state);
-        }, BaleCoreJson.Default.SavedServerDtoArray).Select(FromDto)];
+    // --- The saved servers and accounts, and the app's session (native/bale-core/src/app_session/calls.rs) ---
 
     public static SavedAccount[] AccountsOn(SavedServerState state, string serverId) =>
         [.. BaleCoreNative.Call("saved_servers.accounts_on", writer =>
         {
-            writer.WritePropertyName("state");
-            WriteState(writer, state);
+            writer.WriteStartObject("state");
+            WriteStateMembers(writer, state);
+            writer.WriteEndObject();
             writer.WriteString("id", serverId);
         }, BaleCoreJson.Default.SavedAccountDtoArray).Select(FromDto)];
 
-    public static AccountServerGroup[] Groups(SavedServerState state) =>
-        [.. BaleCoreNative.Call("saved_servers.groups", writer =>
+    /// <returns>The list and its version; null when that is <paramref name="version"/> still.</returns>
+    public static (ulong Version, SavedServerState State)? KnownList(ulong list, ulong version) =>
+        BaleCoreNative.Call("saved_list.known", writer =>
         {
-            writer.WritePropertyName("state");
-            WriteState(writer, state);
-        }, BaleCoreJson.Default.AccountServerGroupDtoArray)
-            .Select(g => new AccountServerGroup(FromDto(g.Server), [.. g.Accounts.Select(FromDto)]))];
+            writer.WriteNumber("list", list);
+            writer.WriteNumber("version", version);
+        }, BaleCoreJson.Default.KnownListDto) is { } known ? (known.Version, FromDto(known.State)) : null;
 
-    public static SavedServerState AddAndActivate(SavedServerState state, string baseUrl, string? name,
-        string? verifiedServerId, long nowMs) =>
-        FromDto(BaleCoreNative.Call("saved_servers.add_and_activate", writer =>
-        {
-            writer.WritePropertyName("state");
-            WriteState(writer, state);
-            writer.WriteString("base_url", baseUrl);
-            writer.Text("name", name);
-            writer.Text("verified_server_id", verifiedServerId);
-            writer.WriteNumber("now_ms", nowMs);
-        }, BaleCoreJson.Default.SavedServerStateDto));
-
-    public static SavedServerState Activate(SavedServerState state, string id, long nowMs)
+    /// <param name="change">The name in calls.rs.</param>
+    public static void ChangeList(ulong list, string change, Action<Utf8JsonWriter> write) => Ask("saved_list.change", writer =>
     {
-        var result = BaleCoreNative.Call("saved_servers.activate", writer =>
-        {
-            writer.WritePropertyName("state");
-            WriteState(writer, state);
-            writer.WriteString("id", id);
-            writer.WriteNumber("now_ms", nowMs);
-        }, BaleCoreJson.Default.BaleCoreCheckedSavedServerStateDto);
-        if (result.InvalidData is { } message) throw new ArgumentException(message);
-        return FromDto(result.Ok!);
-    }
+        writer.WriteNumber("list", list);
+        writer.WriteString("do", change);
+        write(writer);
+    });
 
-    public static SavedServerState ActivateAccount(SavedServerState state, string serverId, string? accountId, long nowMs)
-    {
-        var result = BaleCoreNative.Call("saved_servers.activate_account", writer =>
+    public static bool RequiresHttpApproval(ulong list, string server) =>
+        BaleCoreNative.Call("saved_list.requires_http_approval", writer =>
         {
-            writer.WritePropertyName("state");
-            WriteState(writer, state);
-            writer.WriteString("server_id", serverId);
-            writer.Text("account_id", accountId);
-            writer.WriteNumber("now_ms", nowMs);
-        }, BaleCoreJson.Default.BaleCoreCheckedSavedServerStateDto);
-        if (result.InvalidData is { } message) throw new ArgumentException(message);
-        return FromDto(result.Ok!);
-    }
-
-    public static SavedServerState UpdateActive(SavedServerState state, SavedServer updated) =>
-        FromDto(BaleCoreNative.Call("saved_servers.update_active", writer =>
-        {
-            writer.WritePropertyName("state");
-            WriteState(writer, state);
-            writer.WritePropertyName("updated");
-            WriteServer(writer, updated);
-        }, BaleCoreJson.Default.SavedServerStateDto));
-
-    public static SavedServerState? UpdateAccount(SavedServerState state, string accountId, SavedAccount updated)
-    {
-        var dto = BaleCoreNative.Call("saved_servers.update_account", writer =>
-        {
-            writer.WritePropertyName("state");
-            WriteState(writer, state);
-            writer.WriteString("account_id", accountId);
-            writer.WritePropertyName("updated");
-            WriteAccount(writer, updated);
-        }, BaleCoreJson.Default.SavedServerStateDto);
-        return dto is null ? null : FromDto(dto);
-    }
-
-    public static SavedServerState? RecordProfileCount(SavedServerState state, string accountId, int count)
-    {
-        var dto = BaleCoreNative.Call("saved_servers.record_profile_count", writer =>
-        {
-            writer.WritePropertyName("state");
-            WriteState(writer, state);
-            writer.WriteString("account_id", accountId);
-            writer.WriteNumber("count", count);
-        }, BaleCoreJson.Default.SavedServerStateDto);
-        return dto is null ? null : FromDto(dto);
-    }
-
-    public static (SavedServerState State, SavedAccount Account) AdoptSignIn(SavedServerState state,
-        string? serverUserId, string? username, long nowMs, string newAccountId)
-    {
-        var result = BaleCoreNative.Call("saved_servers.adopt_sign_in", writer =>
-        {
-            writer.WritePropertyName("state");
-            WriteState(writer, state);
-            writer.Text("server_user_id", serverUserId);
-            writer.Text("username", username);
-            writer.WriteNumber("now_ms", nowMs);
-            writer.WriteString("new_account_id", newAccountId);
-        }, BaleCoreJson.Default.BaleCoreCheckedAdoptSignInResultDto);
-        if (result.InvalidData is { } message) throw new InvalidOperationException(message);
-        return (FromDto(result.Ok!.State), FromDto(result.Ok.Account));
-    }
-
-    public static SavedServerState MarkNeedsSignIn(SavedServerState state, string accountId) =>
-        FromDto(BaleCoreNative.Call("saved_servers.mark_needs_sign_in", writer =>
-        {
-            writer.WritePropertyName("state");
-            WriteState(writer, state);
-            writer.WriteString("id", accountId);
-        }, BaleCoreJson.Default.SavedServerStateDto));
-
-    public static (SavedServerState State, SavedAccount[] Removed) RemoveAccount(SavedServerState state,
-        string accountId, bool removeServer)
-    {
-        var result = BaleCoreNative.Call("saved_servers.remove_account", writer =>
-        {
-            writer.WritePropertyName("state");
-            WriteState(writer, state);
-            writer.WriteString("account_id", accountId);
-            writer.WriteBoolean("remove_server", removeServer);
-        }, BaleCoreJson.Default.BaleCoreCheckedRemoveResultDto);
-        if (result.InvalidData is { } message) throw new ArgumentException(message);
-        return (FromDto(result.Ok!.State), [.. result.Ok.Removed.Select(FromDto)]);
-    }
-
-    public static (SavedServerState State, SavedAccount[] Removed) Remove(SavedServerState state, string id)
-    {
-        var dto = BaleCoreNative.Call("saved_servers.remove", writer =>
-        {
-            writer.WritePropertyName("state");
-            WriteState(writer, state);
-            writer.WriteString("id", id);
-        }, BaleCoreJson.Default.RemoveResultDto);
-        return (FromDto(dto.State), [.. dto.Removed.Select(FromDto)]);
-    }
-
-    public static (SavedServerState State, int RemovedCount) RemoveAccountlessServers(SavedServerState state)
-    {
-        var dto = BaleCoreNative.Call("saved_servers.remove_accountless_servers", writer =>
-        {
-            writer.WritePropertyName("state");
-            WriteState(writer, state);
-        }, BaleCoreJson.Default.RemoveAccountlessResultDto);
-        return (FromDto(dto.State), dto.RemovedCount);
-    }
-
-    public static AccountRoute Route(SavedServerState state, bool selectionRequired, IReadOnlyList<string> sessionAccountIds)
-    {
-        var value = BaleCoreNative.Call("saved_servers.route", writer =>
-        {
-            writer.WritePropertyName("state");
-            WriteState(writer, state);
-            writer.WriteBoolean("selection_required", selectionRequired);
-            writer.WriteStartArray("session_account_ids");
-            foreach (var id in sessionAccountIds) writer.WriteStringValue(id);
-            writer.WriteEndArray();
-        }, BaleCoreJson.Default.String);
-        return value switch
-        {
-            "server_entry" => AccountRoute.ServerEntry,
-            "restore" => AccountRoute.Restore,
-            "change_account" => AccountRoute.ChangeAccount,
-            _ => AccountRoute.SignIn,
-        };
-    }
-
-    public static bool RequiresHttpApproval(SavedServerState state, string server) =>
-        BaleCoreNative.Call("saved_servers.requires_http_approval", writer =>
-        {
-            writer.WritePropertyName("state");
-            WriteState(writer, state);
+            writer.WriteNumber("list", list);
             writer.WriteString("server", server);
         }, BaleCoreJson.Default.Boolean);
 
-    public static SavedServerState ApproveHttp(SavedServerState state, string server) =>
-        FromDto(BaleCoreNative.Call("saved_servers.approve_http", writer =>
+#if DEBUG_SERVER
+    /// <returns>The number of a new made-up list.</returns>
+    public static ulong MakeUpList() =>
+        BaleCoreNative.Call("saved_list.preview", static _ => { }, BaleCoreJson.Default.NullableUInt64)
+            ?? throw new BaleCoreException("There is no made-up list.");
+#endif
+
+    public static int ReadProfileCounts(ulong list, long ticket) =>
+        BaleCoreNative.Call("app.read_profile_counts", writer =>
         {
-            writer.WritePropertyName("state");
-            WriteState(writer, state);
+            writer.WriteNumber("list", list);
+            writer.WriteNumber("ticket", ticket);
+        }, BaleCoreJson.Default.Int32);
+
+    public static void StopProfileCounts(long ticket) =>
+        BaleCoreNative.Call("app.stop_profile_counts", ticket, BaleCoreJson.Default.Int64, BaleCoreJson.Default.JsonElement);
+
+    public static OpenedSession OpenSession(IEnumerable<KeyValuePair<string, string>> device) =>
+        BaleCoreNative.Call("app.open", writer =>
+        {
+            writer.WriteStartArray("device");
+            foreach (var (name, value) in device)
+            {
+                writer.WriteStartArray();
+                writer.WriteStringValue(name);
+                writer.WriteStringValue(value);
+                writer.WriteEndArray();
+            }
+            writer.WriteEndArray();
+        }, BaleCoreJson.Default.OpenedSession);
+
+    /// <returns>Null before the session is open.</returns>
+    public static KnownSessionDto? KnownSession() =>
+        BaleCoreNative.Call("app.known", static _ => { }, BaleCoreJson.Default.KnownSessionDto);
+
+    public static AppOpening OpenPage() =>
+        FromDto(BaleCoreNative.Call("app.open_page", static _ => { }, BaleCoreJson.Default.AppOpeningDto));
+
+    public static AppOpening? OpenSaved(string server) =>
+        BaleCoreNative.Call("app.open_saved", server, BaleCoreJson.Default.String, BaleCoreJson.Default.AppOpeningDto) is { } opens ? FromDto(opens) : null;
+
+    public static bool ActivateServer(string server, string? name, string? verifiedId, string? shownName, Uri? shownPicture) =>
+        BaleCoreNative.Call("app.activate_server", writer =>
+        {
             writer.WriteString("server", server);
-        }, BaleCoreJson.Default.SavedServerStateDto));
+            writer.Text("name", name);
+            writer.Text("verified_id", verifiedId);
+            writer.WriteStartObject("shown");
+            WriteShown(writer, shownName, shownPicture);
+            writer.WriteEndObject();
+        }, BaleCoreJson.Default.Boolean);
+
+    public static LeftSession Leave(string name, string server) =>
+        BaleCoreNative.Call(name, server, BaleCoreJson.Default.String, BaleCoreJson.Default.LeftSession);
+
+    public static LeftSession Leave(string name, string account, bool removesServer) =>
+        BaleCoreNative.Call(name, writer =>
+        {
+            writer.WriteString("id", account);
+            writer.WriteBoolean("removes_server", removesServer);
+        }, BaleCoreJson.Default.LeftSession);
+
+    public static int Revoke(long ticket) => BaleCoreNative.Call("app.revoke", ticket, BaleCoreJson.Default.Int64, BaleCoreJson.Default.Int32);
+
+    public static void KeepSignIn(long ticket) =>
+        BaleCoreNative.Call("app.keep_sign_in", ticket, BaleCoreJson.Default.Int64, BaleCoreJson.Default.JsonElement);
+
+    /// <summary>The server whose login the command-line tool's file holds (sign_in/in_a_file.rs).</summary>
+    public static string? ServerOfFile(string path) =>
+        BaleCoreNative.Call("sign_in.server_of_file", path, BaleCoreJson.Default.String, BaleCoreJson.Default.String);
+
+    public static void Ask(string name) => Ask(name, static _ => { });
+
+    public static void Ask(string name, Action<Utf8JsonWriter> write) => BaleCoreNative.Call(name, write, BaleCoreJson.Default.JsonElement);
+
+    public static void Ask(string name, string? argument) =>
+        BaleCoreNative.Call(name, argument!, BaleCoreJson.Default.String, BaleCoreJson.Default.JsonElement);
+
+    public static void Ask(string name, bool argument) =>
+        BaleCoreNative.Call(name, argument, BaleCoreJson.Default.Boolean, BaleCoreJson.Default.JsonElement);
+
+    /// <summary>A profile as it is shown, in an object that the caller began.</summary>
+    public static void WriteShown(Utf8JsonWriter writer, string? name, Uri? picture)
+    {
+        writer.Text("name", name);
+        writer.Text("picture", picture?.AbsoluteUri);
+    }
 
     // --- ConnectionSettings ---
 
@@ -392,13 +271,6 @@ internal static class BaleCoreConnection
         _ => ConnectionSpeedNoticeKind.Failed,
     };
 
-    private static void WriteRawState(Utf8JsonWriter writer, SavedServerState state)
-    {
-        writer.WriteStartObject();
-        WriteStateMembers(writer, state);
-        writer.WriteEndObject();
-    }
-
     /// <summary>What Rust reads as saved_servers.rs's <c>SavedServerState</c>, in an object that the caller began.</summary>
     internal static void WriteStateMembers(Utf8JsonWriter writer, SavedServerState state)
     {
@@ -437,8 +309,6 @@ internal static class BaleCoreConnection
             writer.WriteEndArray();
         }
     }
-
-    private static void WriteState(Utf8JsonWriter writer, SavedServerState state) => WriteRawState(writer, state);
 
     private static void WriteServer(Utf8JsonWriter writer, SavedServer s)
     {
@@ -491,6 +361,17 @@ internal static class BaleCoreConnection
     private static SavedServerState FromDto(SavedServerStateDto s) => new(
         [.. s.Entries.Select(FromDto)], [.. s.Accounts.Select(FromDto)],
         s.ActiveServerId, s.ActiveAccountId, s.ApprovedHttpOrigins);
+
+    private static AppOpening FromDto(AppOpeningDto opens) => new(
+        opens.Page switch
+        {
+            "change_account" => AppOpens.ChangeAccount,
+            "address" => AppOpens.Address,
+            "account" => AppOpens.Account,
+            _ => AppOpens.Login,
+        },
+        opens.IsStart, opens.Server is { } server ? new Uri(server) : null, opens.Profile?.Name,
+        Uri.TryCreate(opens.Profile?.Picture, UriKind.Absolute, out var picture) ? picture : null);
 }
 
 internal sealed record SavedServerDto(
@@ -506,19 +387,13 @@ internal sealed record SavedServerStateDto(
     SavedServerDto[] Entries, SavedAccountDto[] Accounts, string? ActiveServerId, string? ActiveAccountId,
     string[] ApprovedHttpOrigins);
 
-internal sealed record V1ServerDto(
-    string Id, string Url, string CredentialKey, string? FetchedName, string? ProfileId,
-    string? ProfileName, string? ProfileAvatar, string? AccountName, string? AccessTokenExpiresAt,
-    long LastUsedAtEpochMs, string? VerifiedServerId);
+internal sealed record KnownListDto(ulong Version, SavedServerStateDto State);
 
-internal sealed record V1StateDto(V1ServerDto[] Entries, string? ActiveServerId, string[] ApprovedHttpOrigins);
+internal sealed record KnownSessionDto(bool IsUnreachable, string? ServerVersion);
 
-internal sealed record AccountServerGroupDto(SavedServerDto Server, SavedAccountDto[] Accounts);
+/// <param name="IsStart">Only for the app's page: one that is opened later never says it.</param>
+internal sealed record AppOpeningDto(string Page, bool IsStart = false, string? Server = null, OpeningProfileDto? Profile = null);
 
-internal sealed record AdoptSignInResultDto(SavedServerStateDto State, SavedAccountDto Account);
-
-internal sealed record RemoveResultDto(SavedServerStateDto State, SavedAccountDto[] Removed);
-
-internal sealed record RemoveAccountlessResultDto(SavedServerStateDto State, int RemovedCount);
+internal sealed record OpeningProfileDto(string? Name, string? Picture);
 
 internal sealed record ConnectionSpeedNoticeDto(string Kind, long? RetryUntilTicks);

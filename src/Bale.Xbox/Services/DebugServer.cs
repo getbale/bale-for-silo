@@ -1489,7 +1489,7 @@ internal sealed partial class DebugServer
     private static string DescribeWhere()
     {
         var builder = new StringBuilder("Page: " + DescribePage() + "\n");
-        builder.Append("Server: ").Append(Session.ServerVersion ?? "unknown").Append('\n');
+        builder.Append("Server: ").Append(Bale.Core.Connection.AppSession.ServerVersion ?? "unknown").Append('\n');
         if (CurrentPage(out _) is PlayerPage player)
         {
             builder.Append("Player: ").Append(player.DebugPlayback).Append('\n');

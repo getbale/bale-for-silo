@@ -10,6 +10,7 @@ mod recorded_servers;
 mod recorded_sign_ins;
 mod samples;
 
+use bale_core::app_session::handover;
 use bale_core::http_request::Failure;
 use bale_core::saved_servers::approve_http;
 use bale_core::server_probe::{Contract, Outcome, SetupAnswer};
@@ -162,6 +163,14 @@ fn password_form(server: Silo) -> Visit {
     visit
 }
 
+/// How many logins the host was told of.
+fn logins(visit: &Visit) -> usize {
+    let requests = visit.asked.iter();
+    requests
+        .filter(|request| matches!(request, Request::SignedIn { .. }))
+        .count()
+}
+
 const PASSWORD_BUTTON: &str = "Sign in with a password";
 
 impl Visit {
@@ -244,6 +253,16 @@ impl Visit {
         bodies
             .map(|request| serde_json::from_slice(&request.body).unwrap())
             .collect()
+    }
+
+    /// The login that the last ticket is for. It can be had once.
+    fn take_login(&self) -> Value {
+        let Some(&Request::SignedIn { ticket }) = self.asked.last() else {
+            panic!("{:?}", self.asked.last());
+        };
+        let login = handover::take(ticket).unwrap();
+        json!({ "address": login.address, "tokens": login.tokens, "profile": login.profile,
+            "proof": login.proof })
     }
 
     /// The calls the server hasn't answered: their names.

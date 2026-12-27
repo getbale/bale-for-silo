@@ -4,6 +4,7 @@
 use std::cell::Cell;
 use std::ffi::c_void;
 use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::mpsc::{SyncSender, sync_channel};
 
@@ -14,6 +15,7 @@ use super::{Answer, ApiSession, Failed, Start, arguments, asking, plain};
 use crate::abi::{bytes, hand_out};
 use crate::account_calls::session;
 use crate::api::{Api, Stop};
+use crate::app_session::{self, AppSession, SessionError};
 use crate::sign_in::{
     ActingAs, Fresh, Owner, Renewed, Saved, SignIn, Viewer, is_without_login, may_be_opened,
 };
@@ -28,6 +30,7 @@ pub(super) fn run(
     Some(match start.call.as_str() {
         "login.headers" => headers(sign_in, start, stop),
         "login.resume" => resume(sign_in, start),
+        "login.resume_from_file" => resume_from_file(sign_in, start),
         "login.verify_closed" => verify_closed(session, sign_in, start, stop),
         "account.me" => account(session, sign_in, start, stop),
         _ => return None,
@@ -60,6 +63,16 @@ struct ResumeArguments {
 fn resume(sign_in: &SignIn, start: &Start) -> Result<Answer, Failed> {
     let ResumeArguments { refresh_token } = arguments(start)?;
     plain(&sign_in.resume(refresh_token)?)
+}
+
+#[derive(Deserialize)]
+struct FileArguments {
+    path: PathBuf,
+}
+
+fn resume_from_file(sign_in: &SignIn, start: &Start) -> Result<Answer, Failed> {
+    let FileArguments { path } = arguments(start)?;
+    plain(&sign_in.resume_from_file(&path)?)
 }
 
 #[derive(Deserialize)]
@@ -119,7 +132,20 @@ enum Change {
     Reopen {
         since: Viewer,
     },
-    /// Answers with [`Kept`], or null when nobody is signed in. For whoever saves the login: C# still does.
+    /// The app works with this server from now on (app_session.rs), and saves what the login becomes. Answers whether it does.
+    BecomeOpen,
+    /// The server ended the session. Answers whether the sign-in page has to open; null when that couldn't be saved.
+    Expire,
+    /// How many profiles the account has.
+    ProfileCount {
+        count: i32,
+    },
+    /// Keeps the login in this file, and what it becomes, for the command-line tool. Answers whether there is one.
+    KeepInFile {
+        path: PathBuf,
+    },
+    /// For the .NET tests: the login itself, or null when nobody is signed in.
+    #[cfg(feature = "debug-probes")]
     Tokens,
     #[cfg(feature = "debug-probes")]
     SetTime {
@@ -133,7 +159,13 @@ struct Closed {
     profile: String,
 }
 
-fn change(sign_in: &SignIn, change: Change) -> Value {
+/// Text that says why something failed is for the log, and says nothing of the login.
+fn change(session: &ApiSession, sign_in: &Arc<SignIn>, change: Change) -> Result<Value, String> {
+    let app = |work: &dyn Fn(&AppSession) -> Result<Value, SessionError>| match app_session::here()
+    {
+        Some(app) => work(app).map_err(|error| error.to_string()),
+        None => Err("The app has no session.".to_owned()),
+    };
     match change {
         Change::Restore(saved) => sign_in.restore(saved),
         Change::SignIn(fresh) => sign_in.sign_in(fresh),
@@ -141,20 +173,35 @@ fn change(sign_in: &SignIn, change: Change) -> Value {
         Change::UseProfile { profile, proof } => sign_in.use_profile(profile, proof),
         Change::CloseProfile => {
             let closed = sign_in.close_profile();
-            return json!(closed.map(|(since, profile)| Closed { since, profile }));
+            return Ok(json!(
+                closed.map(|(since, profile)| Closed { since, profile })
+            ));
         }
-        Change::Reopen { since } => return json!(sign_in.reopen(since)),
-        Change::Tokens => return json!(sign_in.kept()),
+        Change::Reopen { since } => return Ok(json!(sign_in.reopen(since))),
+        Change::BecomeOpen => {
+            return app(&|app| Ok(json!(app.connect(&session.server, sign_in)?)));
+        }
+        Change::Expire => return app(&|app| Ok(json!(app.expire(sign_in)?))),
+        Change::ProfileCount { count } => {
+            return app(&|app| Ok(json!(app.record_profile_count(sign_in, count)?)));
+        }
+        Change::KeepInFile { path } => {
+            let kept = sign_in.keep_in_file(path, session.server.clone());
+            let kept = kept.map_err(|_| "The login could not be written.".to_owned())?;
+            return Ok(json!(kept));
+        }
+        #[cfg(feature = "debug-probes")]
+        Change::Tokens => return Ok(json!(sign_in.kept())),
         #[cfg(feature = "debug-probes")]
         Change::SetTime { time } => sign_in
             .set_time
             .store(time, std::sync::atomic::Ordering::Relaxed),
     }
-    Value::Null
+    Ok(Value::Null)
 }
 
-/// Changes the login. `json` is a [`Change`]. 0: `output` holds the answer as JSON, to be released with `bale_core_free`;
-/// -1: there is no login, or the change can't be read.
+/// Changes the login. `json` is a [`Change`]. 0: `output` holds the answer as JSON; 1: it holds a text that says why nothing
+/// changed. Both are to be released with `bale_core_free`. -1: there is no login, or the change can't be read.
 ///
 /// # Safety
 ///
@@ -173,19 +220,21 @@ pub unsafe extern "C" fn bale_core_login_change(
     let sign_in = session.and_then(ApiSession::sign_in);
     // What is wrong with it isn't reported: it can hold the login.
     let wanted = json.and_then(|json| serde_json::from_slice::<Change>(json).ok());
-    let (Some(sign_in), Some(wanted)) = (sign_in, wanted) else {
+    let (Some(session), Some(sign_in), Some(wanted)) = (session, sign_in, wanted) else {
         return -1;
     };
     if output.is_null() || output_len.is_null() {
         return -1;
     }
-    let changed = catch_unwind(AssertUnwindSafe(|| change(sign_in, wanted)));
-    let Some(answer) = changed.ok().and_then(|it| serde_json::to_vec(&it).ok()) else {
-        return -1;
+    let changed = catch_unwind(AssertUnwindSafe(|| change(session, sign_in, wanted)));
+    let (code, answer) = match changed {
+        Ok(Ok(answer)) => (0, serde_json::to_vec(&answer).unwrap_or_default()),
+        Ok(Err(why)) => (1, why.into_bytes()),
+        Err(_) => return -1,
     };
     // SAFETY: checked non-null above; the caller guarantees they are writable.
     unsafe { hand_out(answer, output, output_len) };
-    0
+    code
 }
 
 /// Gives C# what it may know of the login (sign_in.rs's `Known`) as JSON when its version is another one than `version`,
@@ -290,4 +339,17 @@ pub unsafe extern "C" fn bale_core_login_end_shown(ended: *const EndShown) {
         let EndShown(shown) = *unsafe { Box::from_raw(ended.cast_mut()) };
         let _ = shown.send(());
     }
+}
+
+/// What C# hears of the app's session (app_session.rs's `News`), from any thread.
+type HearNews = extern "C" fn(news: i32);
+
+/// Says who hears what changes in the app's session. Once, after `app.open`. 0 on success.
+#[unsafe(no_mangle)]
+pub extern "C" fn bale_core_app_listen(hear: Option<HearNews>) -> i32 {
+    let (Some(app), Some(hear)) = (app_session::here(), hear) else {
+        return -1;
+    };
+    app.listen(Box::new(move |news| hear(news as i32)));
+    0
 }

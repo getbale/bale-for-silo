@@ -16,6 +16,7 @@ use crate::session_memory::Memory;
 mod asking;
 mod ended;
 mod headers;
+pub mod in_a_file;
 mod renewal;
 mod switched;
 #[cfg(test)]
@@ -227,7 +228,7 @@ impl SignIn {
         *self.owner.lock().unwrap_or_else(PoisonError::into_inner) = Some(owner);
     }
 
-    fn owner(&self) -> Option<Arc<dyn Owner>> {
+    pub(crate) fn owner(&self) -> Option<Arc<dyn Owner>> {
         (self.owner.lock().unwrap_or_else(PoisonError::into_inner)).clone()
     }
 
@@ -312,16 +313,19 @@ impl SignIn {
             refresh_token: state.refresh_token.clone()?,
             access_token: state.access_token.clone(),
             proof: state.proof.clone(),
+            #[cfg(any(test, feature = "debug-probes"))]
             kept_as: state.kept_as.clone(),
         })
     }
 }
 
 /// What is saved of a login. No `Debug`: it is made of credentials.
-#[derive(Serialize)]
+#[cfg_attr(feature = "debug-probes", derive(Serialize))]
 pub(crate) struct Kept {
     pub refresh_token: String,
     pub access_token: Option<String>,
     pub proof: Option<String>,
+    /// For the tests: whoever saves a login says itself whose it is.
+    #[cfg(any(test, feature = "debug-probes"))]
     pub kept_as: Option<String>,
 }

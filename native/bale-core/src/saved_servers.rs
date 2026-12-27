@@ -55,6 +55,18 @@ pub struct SavedAccount {
     pub adopts_legacy_data: bool,
 }
 
+impl SavedAccount {
+    /// Whose the settings of this account on its server are, in their stored names. The account that was there before there
+    /// were accounts keeps the names of that time.
+    pub fn server_scope(&self) -> String {
+        if self.adopts_legacy_data {
+            self.server_id.clone()
+        } else {
+            format!("{}.{}", self.server_id, self.id)
+        }
+    }
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SavedServerState {
     pub entries: Vec<SavedServer>,
@@ -689,18 +701,6 @@ fn activate_locked(
     state.active_server_id = Some(server_id.to_owned());
     state.active_account_id = account_id;
     state
-}
-
-pub fn activate(
-    state: SavedServerState,
-    id: &str,
-    now_ms: i64,
-) -> Result<SavedServerState, &'static str> {
-    if !state.entries.iter().any(|s| s.id == id) {
-        return Err("Saved server was not found.");
-    }
-    let account_id = current_account_id(&state, id);
-    Ok(activate_locked(state, id, account_id, now_ms))
 }
 
 pub fn activate_account(

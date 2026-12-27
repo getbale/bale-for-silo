@@ -34,15 +34,6 @@ fn next_code(visit: &Visit, device: &str) {
     visit.library().code = (201, new_code(device, "9999-1111"));
 }
 
-/// Takes a login out of the requests: what the host gets.
-fn handed_over(visit: &Visit) -> Vec<Value> {
-    let requests = visit.asked.iter();
-    let logins = requests.filter(|request| matches!(request, Request::SignedIn(_)));
-    logins
-        .map(|request| serde_json::to_value(request).unwrap())
-        .collect()
-}
-
 // ---- The page
 
 #[test]
@@ -244,9 +235,9 @@ fn an_opened_link_shows_once() {
 fn an_approval_goes_to_the_host_once() {
     let mut visit = polled(approval());
     let base = visit.server.base.clone();
-    let login = json!({ "request": "signed_in", "address": base, "tokens": tokens(),
-        "profile_id": "p7", "profile_proof": null });
-    assert_eq!(handed_over(&visit), [login]);
+    let login = json!({ "address": base, "tokens": tokens(), "profile": "p7", "proof": null });
+    assert_eq!(logins(&visit), 1);
+    assert_eq!(visit.take_login(), login);
     // Not in a log, and not with the debug server.
     let shown = format!("{:?} {}", visit.asked, visit.page.describe());
     for secret in ["at-secret", "rt-secret", "dc-1", "4821", "fox"] {
@@ -259,7 +250,7 @@ fn an_approval_goes_to_the_host_once() {
     assert_eq!(visit.code().icon, Some(Icon::Check));
     assert!(visit.code().qr.is_none() && visit.code().code.is_empty() && !visit.code().busy);
     visit.leave();
-    assert_eq!(handed_over(&visit).len(), 1);
+    assert_eq!(logins(&visit), 1);
     // The code did its work.
     assert!(!visit.on_their_way().contains(&"sign-in withdraw"));
 }
@@ -278,7 +269,7 @@ fn a_profiles_proof_goes_with_the_login() {
     let mut poll = approval();
     poll["profile_token"] = json!("proof");
     let visit = polled(poll);
-    assert_eq!(handed_over(&visit)[0]["profile_proof"], "proof");
+    assert_eq!(visit.take_login()["proof"], "proof");
 }
 
 #[test]
@@ -286,7 +277,7 @@ fn an_approval_without_a_login_is_none() {
     let mut poll = approval();
     poll.as_object_mut().unwrap().remove("tokens");
     let visit = polled(poll);
-    assert!(handed_over(&visit).is_empty());
+    assert_eq!(logins(&visit), 0);
     assert_eq!(visit.waits.len(), 1);
 }
 

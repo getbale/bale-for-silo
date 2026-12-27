@@ -180,6 +180,17 @@ impl SignIn {
         Ok(true)
     }
 
+    /// This login is one that somebody else renewed for the same saved account: the server doesn't take it any more.
+    pub(crate) fn take_renewed(&self, key: &str, renewed: &Renewed) {
+        self.change(|state| {
+            if state.kept_as.as_deref() == Some(key)
+                && state.refresh_token.as_ref() == Some(&renewed.sent)
+            {
+                state.take_over(renewed);
+            }
+        });
+    }
+
     /// Whoever signed out or in while the server was thinking has the login now: it is never brought back or replaced.
     fn adopt(&self, renewed: &Renewed) -> bool {
         self.change(|state| {

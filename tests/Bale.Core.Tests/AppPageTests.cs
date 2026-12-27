@@ -185,17 +185,6 @@ public sealed class AppPageTests
             AppPage.Told("sign_in_kept", json => json.WriteBoolean("is_kept", true)));
     }
 
-    /// <summary>The Rust side pins that its request is this sample (host.rs).</summary>
-    [Fact]
-    public void AFinishedSignInIsReadAsThePageHandsItOver()
-    {
-        var login = SignInLogin.Read(Samples("host.json")["signed_in"]!.Deserialize<JsonElement>());
-        Assert.Equal((new Uri("https://cinema.example/"), "9", "proof"), (login.Server, login.ProfileId, login.ProfileToken));
-        Assert.Equal(("access", "refresh", 900L), (login.Tokens.AccessToken, login.Tokens.RefreshToken, login.Tokens.ExpiresIn));
-        Assert.Equal(("7", "viewer"), (login.Tokens.User?.Id, login.Tokens.User?.Username));
-        Assert.DoesNotContain("access", login.ToString()!, StringComparison.Ordinal);
-    }
-
     [Theory]
     [InlineData("""{"file_id":"7","edition_id":null,"audio_index":1,"subtitle_index":-1,"starts_over":false}""", "7", 1, -1)]
     [InlineData("""{"file_id":null,"edition_id":null,"audio_index":null,"subtitle_index":null,"starts_over":true}""", null, null, null)]

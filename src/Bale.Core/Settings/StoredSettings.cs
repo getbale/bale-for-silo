@@ -77,8 +77,6 @@ public static class StoredSettings
     /// <summary>Which login the player's journal belongs to (repository/SequencedPlayback.kt); made when there is none.</summary>
     public static string PlaybackLogin(string accountScope) => Text(OfAccount(accountScope))!;
 
-    public static void RenewPlaybackLogin(string accountScope) => Write(OfAccount(accountScope), text: null);
-
     /// <summary>The library a multi-library tab is scoped to, per server, account, profile and tab (Skyline §8).</summary>
     /// <param name="inheritsAs">The vault key of an account taken over from an older version, which may inherit its choice.</param>
     public static string? LibraryOfTab(string accountScope, string? profile, string tab, string? inheritsAs) =>
@@ -117,20 +115,6 @@ public static class StoredSettings
 
     public static void SetLibraryFilterKept(StoredLibrary library, bool kept) =>
         Write(OfLibrary("library_filter_kept", library), json => json.WriteBooleanValue(kept));
-
-    /// <summary>The one session of the versions before the list of servers.</summary>
-    internal static Connection.LegacyServerSession LegacySession
-    {
-        get
-        {
-            var stored = Read(new("legacy_session"));
-            string? Field(string name) => stored.GetProperty(name).GetString();
-            var expires = stored.GetProperty("access_token_expires");
-            return new(Field("server_url"), Field("server_name"), Field("profile_id"), Field("profile_name"),
-                Field("profile_avatar"), Field("account_name"),
-                expires.ValueKind == JsonValueKind.Number ? DateTimeOffset.FromUnixTimeSeconds(expires.GetInt64()) : null);
-        }
-    }
 
     /// <summary>For <see cref="ISettingsMemory"/>.</summary>
     public static string? Remembered(string what, string viewer) => Text(OfViewer(what, viewer));

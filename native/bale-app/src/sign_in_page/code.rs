@@ -7,6 +7,7 @@ use bale_core::account_calls::device::{Code, CodeArguments, Poll};
 use bale_core::account_calls::session::Tokens;
 use bale_core::account_calls::sign_in::SignInOptions;
 use bale_core::api::ApiError;
+use bale_core::app_session::handover::{self, Login};
 use bale_core::device_code;
 use bale_core::dotnet::{is_blank, non_empty};
 use bale_core::saved_servers::{self, accounts_on};
@@ -17,7 +18,7 @@ use super::focus::At;
 use super::sample::SAMPLE_NAME;
 use super::texts::NOT_KEPT;
 use super::{Screen, SignInPage, Step};
-use crate::host::{Login, Request};
+use crate::host::Request;
 use crate::text_fields::Text;
 
 const GETTING_CODE: &str = "Getting a sign-in code…";
@@ -336,8 +337,8 @@ impl SignInPage {
         let profile = |text: &Option<String>| non_empty(text.as_deref()).map(str::to_owned);
         login.held = poll.tokens.map(|tokens| Login {
             address: login.address.clone(),
-            profile_id: profile(&poll.profile_id),
-            profile_proof: profile(&poll.profile_token).map(Text),
+            profile: profile(&poll.profile_id),
+            proof: profile(&poll.profile_token),
             tokens,
         });
         self.hand_over_approval();
@@ -366,14 +367,14 @@ impl SignInPage {
             let login = Login {
                 address: login.address.clone(),
                 tokens,
-                profile_id: None,
-                profile_proof: None,
+                profile: None,
+                proof: None,
             };
             self.hand_over(login, false);
         }
     }
 
-    /// The host gets the login, and the page has it no more.
+    /// The session gets the login through the host, and the page has it no more.
     fn hand_over(&mut self, signed_in: Login, is_from_code: bool) {
         if let Some(login) = &mut self.login {
             let user = signed_in.tokens.user.as_ref();
@@ -382,7 +383,8 @@ impl SignInPage {
                 is_from_code,
             });
             self.awaits_host = true;
-            self.ask(Request::SignedIn(signed_in));
+            let ticket = handover::give(signed_in);
+            self.ask(Request::SignedIn { ticket });
         }
     }
 
