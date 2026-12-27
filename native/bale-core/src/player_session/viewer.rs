@@ -14,6 +14,7 @@ use super::journal::{Journal, Owner};
 use super::plays::{Note, Plays, Request};
 use super::reporter::Reporter;
 use super::reporter_queue::{Job, ReporterQueue};
+use crate::player_subtitles::served_play::ServedPlay;
 
 #[derive(Deserialize)]
 pub struct ViewerArguments {
@@ -85,6 +86,11 @@ impl Viewer {
             Err(_) => Err(SessionError::Broken("the player's question is unknown")),
         };
         self.asks.answer(number, answer);
+    }
+
+    /// The play that got this number, for its subtitles. It may be over by the time they ask something of it.
+    pub fn served_play(&self, attempt: u64) -> ServedPlay {
+        ServedPlay::new(self.server.clone(), self.plays.clone(), attempt)
     }
 
     fn open_journal(&self, opened: OpenJournal) -> Answer {

@@ -1,12 +1,12 @@
 mod ended;
 mod head_start;
 mod journal;
-mod new_plans;
-mod player;
+pub mod new_plans;
+pub mod player;
 mod recorded_bodies;
 mod replans;
 mod reports;
-mod samples;
-mod starts;
+pub mod samples;
+pub mod starts;
 mod stops;
 mod taken_plans;

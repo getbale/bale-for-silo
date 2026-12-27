@@ -1,4 +1,12 @@
 mod addresses;
+mod captions;
 mod drawn;
+mod in_file;
+mod overlay;
+mod page;
 mod places;
 mod plans;
+mod reports;
+mod served;
+mod texts;
+mod windows;
