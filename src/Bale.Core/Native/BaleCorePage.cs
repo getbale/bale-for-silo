@@ -50,9 +50,6 @@ internal sealed unsafe partial class BaleCorePage : SafeHandleZeroOrMinusOneIsIn
     public string[] Names(int from) =>
         Ask("names", JsonSerializer.SerializeToUtf8Bytes(from, BaleCoreJson.Default.Int32), BaleCoreJson.Default.StringArray)!;
 
-    /// <summary>What the Home rows editor shows of each row.</summary>
-    public LandingRowPreview[] Previews() => Ask("previews", "null"u8, BaleCoreJson.Default.LandingRowPreviewArray)!;
-
     /// <summary>The address behind each of these picture keys, null for a key the page doesn't have.</summary>
     public Uri?[] Pictures(string[] keys) => Ask("pictures",
         JsonSerializer.SerializeToUtf8Bytes(new PagePictureKeys(keys), BaleCoreJson.Default.PagePictureKeys), BaleCoreJson.Default.UriArray)!;
@@ -235,11 +232,6 @@ public sealed record PageCard(string ContentId, string Type, string Title, strin
 /// <summary>The menu of the card with focus, of a page that does itself what its rows say (card_menu.rs).</summary>
 /// <param name="Entries">None while a change of this card is on its way: the key does nothing then.</param>
 public sealed record PageCardMenu(string ContentId, CardMenuEntry[] Entries);
-
-/// <summary>What the Home rows editor shows of a row.</summary>
-/// <param name="Count">The section's own count, else that of its cards.</param>
-/// <param name="Pictures">Of its first cards, up to three.</param>
-public sealed record LandingRowPreview(string Id, string Title, long Count, Uri[] Pictures);
 
 /// <summary>An AV1 title as the badges of its best file name it ("4K", "HDR10"; <paramref name="Hdr"/> null for SDR).</summary>
 public sealed record Av1Title(string? Resolution, string? Hdr);

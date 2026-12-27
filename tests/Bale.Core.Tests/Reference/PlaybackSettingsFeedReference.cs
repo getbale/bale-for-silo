@@ -1,5 +1,6 @@
 // The C# original of the playback settings' calls, before the Rust port (docs/rust-port.md, "Page data"), for differential
-// tests only: PlaybackSettingsFeed without its device memory, its generations and the artwork settings. Next episode's Off
+// tests only: PlaybackSettingsFeed without its device memory, its generations, the artwork settings and the changes of the
+// Settings page, which is in Rust (what they did is in native/bale-core/tests/fixtures/viewer-settings-changes.json). Next episode's Off
 // (playback.next_up_enabled) and the audio language are newer than the port and were added here for the comparison.
 using System.Globalization;
 using Bale.Core.Api;
@@ -66,8 +67,7 @@ internal sealed class PlaybackSettingsFeedReference(SiloApiClient api)
         AutoSkipCredits = new BooleanSetting(SettingValueReference.Boolean(creditsRow?.Value) ?? false, creditsRow?.Scope == DeviceScope, true);
         var languageRow = collection?.Items?.FirstOrDefault(item => item.Key == PlaybackSettingsFeed.AudioLanguageKey);
         var language = SettingValueReference.Text(languageRow?.Value)?.Trim();
-        AudioLanguage = new AudioLanguageSetting(SettingsLanguages.IsPreservable(language) ? language! : "", languageRow?.Scope == DeviceScope,
-            collection?.Revision >= 35, true);
+        AudioLanguage = new AudioLanguageSetting(LanguageTagReference.IsPreservable(language) ? language! : "", languageRow?.Scope == DeviceScope, true);
         var modeRow = supported ? collection?.Items?.FirstOrDefault(item => item.Key == PlaybackSettingsFeed.BufferingQualityModeKey) : null;
         BufferingQuality = supported
             ? new BufferingQualitySetting(BufferingQualityModes.FromWire(SettingValueReference.Text(modeRow?.Value)) ?? BufferingQualityModes.Default,
@@ -85,89 +85,8 @@ internal sealed class PlaybackSettingsFeedReference(SiloApiClient api)
         return AutoPlayNext = new BooleanSetting(value, true, true);
     }
 
-    public async Task<NextEpisodeSetting> UseProfileNextEpisodeAsync()
-    {
-        if (NextUpEnabled.Known) await DeleteAsync(PlaybackSettingsFeed.NextUpEnabledKey);
-        await DeleteAsync(PlaybackSettingsFeed.AutoPlayNextKey);
-        await RefreshAsync();
-        return NextEpisode;
-    }
-
-    public async Task<IntroSkipSetting> SetIntroSkipModeAsync(IntroSkipMode mode)
-    {
-        await PutAsync(PlaybackSettingsFeed.IntroSkipModeKey, new UntypedString(IntroSkipModes.Wire(mode)));
-        return IntroSkip = new IntroSkipSetting(mode, true, true);
-    }
-
-    public async Task<IntroSkipSetting> UseProfileIntroSkipModeAsync()
-    {
-        await DeleteAsync(PlaybackSettingsFeed.IntroSkipModeKey);
-        await RefreshAsync();
-        return IntroSkip;
-    }
-
-    public async Task<BooleanSetting> SetAutoSkipCreditsAsync(bool value)
-    {
-        await PutAsync(PlaybackSettingsFeed.AutoSkipCreditsKey, new UntypedBoolean(value));
-        return AutoSkipCredits = new BooleanSetting(value, true, true);
-    }
-
-    public async Task<BooleanSetting> UseProfileAutoSkipCreditsAsync()
-    {
-        await DeleteAsync(PlaybackSettingsFeed.AutoSkipCreditsKey);
-        await RefreshAsync();
-        return AutoSkipCredits;
-    }
-
-    public async Task<AudioLanguageSetting> SetAudioLanguageAsync(string language)
-    {
-        await PutAsync(PlaybackSettingsFeed.AudioLanguageKey, new UntypedString(language));
-        return AudioLanguage = AudioLanguage with { Language = language, DeviceOverride = true, Known = true };
-    }
-
-    public async Task<AudioLanguageSetting> UseProfileAudioLanguageAsync()
-    {
-        await DeleteAsync(PlaybackSettingsFeed.AudioLanguageKey);
-        await RefreshAsync();
-        return AudioLanguage;
-    }
-
-    public async Task<IntegerSetting> SetNextUpPromptSecondsAsync(int seconds)
-    {
-        var value = NextUpPrompt.Clamp(seconds);
-        await PutAsync(PlaybackSettingsFeed.NextUpPromptSecondsKey, new UntypedInteger(value));
-        return NextUpPromptSeconds = new IntegerSetting(value, true, true);
-    }
-
-    public async Task<IntegerSetting> UseProfileNextUpPromptSecondsAsync()
-    {
-        await DeleteAsync(PlaybackSettingsFeed.NextUpPromptSecondsKey);
-        await RefreshAsync();
-        return NextUpPromptSeconds;
-    }
-
-    public async Task<BufferingQualitySetting> SetBufferingQualityModeAsync(BufferingQualityMode mode)
-    {
-        await PutAsync(PlaybackSettingsFeed.BufferingQualityModeKey, new UntypedString(BufferingQualityModes.Wire(mode)));
-        return BufferingQuality = new BufferingQualitySetting(mode, true, true);
-    }
-
-    public async Task<BufferingQualitySetting> UseProfileBufferingQualityModeAsync()
-    {
-        await DeleteAsync(PlaybackSettingsFeed.BufferingQualityModeKey);
-        await RefreshAsync();
-        return BufferingQuality;
-    }
-
     private Task PutAsync(string key, UntypedNode value) => api.Api.V2.Settings.Values[key].PutAsync(
         new SettingValueWrite { Value = value }, c => c.QueryParameters.Scope = PutScopeQueryParameterType.Profile_device);
-
-    /// <summary>404: there was nothing to remove (newer than the port).</summary>
-    private async Task DeleteAsync(string key)
-    {
-        try { await api.Api.V2.Settings.Values[key].DeleteAsync(c => c.QueryParameters.Scope = DeleteScopeQueryParameterType.Profile_device); }
-        catch (Problem problem) when (problem.ResponseStatusCode == 404) { }
-    }
 }
 
 /// <summary>What a setting's stored value counts as (setting_value.rs).</summary>

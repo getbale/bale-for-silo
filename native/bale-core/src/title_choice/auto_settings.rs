@@ -43,9 +43,9 @@ impl AutoSettings {
             subtitles: match (subtitles, &profile) {
                 (Some(settings), _) => Some(AutoContext {
                     // No preference is None there: the preview reads "" as "no subtitles".
-                    preferred_language: Some(settings.language).filter(|tag| !tag.is_empty()),
-                    mode: Some(settings.mode.to_owned()),
-                    show_forced: settings.show_forced,
+                    preferred_language: Some(settings.language.value).filter(|tag| !tag.is_empty()),
+                    mode: Some(settings.mode.value.name().to_owned()),
+                    show_forced: settings.show_forced.value,
                     ..AutoContext::default()
                 }),
                 (None, Some(profile)) => Some(AutoContext {

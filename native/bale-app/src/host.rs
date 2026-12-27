@@ -1,5 +1,7 @@
 //! What the host and the pages tell each other, as JSON. One vocabulary for all pages: each uses its part of it.
 
+mod on_this_xbox;
+
 use std::borrow::Cow;
 
 use bale_core::artwork_settings::ArtworkSettings;
@@ -15,6 +17,9 @@ use bale_core::title_choice::{AudioCapabilities, Launch};
 use bale_core::track_preferences::PlayerTrackChoiceReturn;
 use serde::{Deserialize, Serialize};
 
+pub use self::on_this_xbox::{
+    CaptionFont, CaptionStyle, Connection, DecodingMode, OnThisXbox, SpeedNotice,
+};
 use crate::card_menu::CardAction;
 use crate::grid_page::source::Source;
 use crate::number::Grouping;
@@ -39,6 +44,8 @@ pub enum Start {
     Profiles(profiles_page::Start),
     ProfileEditor(profile_editor_page::Start),
     ProfilePicture(profile_picture_page::Start),
+    Settings,
+    HomeSections,
 }
 
 impl Start {
@@ -75,6 +82,8 @@ pub struct Attach {
     pub tomorrow: Option<i64>,
     /// For a page that starts the player.
     pub playback: Option<Playback>,
+    /// For Settings.
+    pub on_this_xbox: Option<OnThisXbox>,
     /// For Who's watching.
     pub last_viewer: Option<LastViewer>,
 }
@@ -154,7 +163,7 @@ pub enum Told {
         row: usize,
     },
     MenuBack,
-    /// Left in a menu whose title leads back.
+    /// Left in a menu whose title leads back, or that closes with it.
     MenuLeft,
     /// The menu can't be shown.
     MenuFailed,
@@ -233,6 +242,27 @@ pub enum Told {
     #[cfg(any(test, feature = "debug-probes"))]
     Play {
         start: Option<f64>,
+    },
+    /// The answer to [`Request::SaveSetting`] for a setting whose page says so when it can't be kept.
+    SettingKept {
+        setting: Setting,
+        is_kept: bool,
+        /// What this Xbox has now, kept or not.
+        value: Option<String>,
+    },
+    /// The console's caption settings were read again; None: they can't be read.
+    CaptionStyle {
+        style: Option<CaptionStyle>,
+    },
+    /// Something is new about the connection, or it was read again ([`Request::ReadConnection`]).
+    Connection(Box<Connection>),
+    /// [`Request::TestSpeed`] is over. None: its result is part of [`Told::Connection`].
+    SpeedTested {
+        notice: Option<SpeedNotice>,
+    },
+    /// [`Request::ResetLearnedLimit`] is over.
+    LearnedLimitReset {
+        is_done: bool,
     },
 }
 
@@ -425,6 +455,26 @@ pub enum Request {
     /// Back from Who's watching: to the profile that was open before it, or out of Bale. [`Told::Stays`] when the viewer
     /// stays.
     LeaveProfiles,
+    /// Open Settings' page of accounts and servers.
+    Accounts,
+    /// Choose another profile.
+    SwitchProfile,
+    /// Open Customize Home.
+    HomeSections,
+    /// Show an address, and the same as a code for a phone. Focus comes back when it closes.
+    LinkCode {
+        title: &'static str,
+        text: &'static str,
+        address: &'static str,
+        /// The code's name.
+        code: &'static str,
+    },
+    /// Read what the server knows of the connection: [`Told::Connection`].
+    ReadConnection,
+    /// Measure the connection's speed: [`Told::SpeedTested`].
+    TestSpeed,
+    /// Make the server forget the speed it learned: [`Told::LearnedLimitReset`].
+    ResetLearnedLimit,
 }
 
 /// A profile, as the host shows it and remembers it.
@@ -482,12 +532,19 @@ pub enum Button {
 }
 
 /// What [`Request::SaveSetting`] keeps.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Setting {
     CalendarFilter,
-    /// `true` or `false`: Bale opens the last profile when it starts.
+    /// What the server gave last, for a start before the next read.
+    BufferingQualityMode,
+    /// `true` or `false`, like the next two.
     OpensLastProfile,
+    Audiobooks,
+    UsesXboxCaptions,
+    HardwareDecoding,
+    SdrWhiteNits,
+    Accent,
 }
 
 /// A menu as the host shows it.
@@ -499,6 +556,8 @@ pub struct Menu {
     pub focus: usize,
     /// It was reached from another menu: its title leads back.
     pub drill_in: bool,
+    /// Left closes it ([`Told::MenuLeft`]).
+    pub closes_on_left: bool,
     /// The button it opens from: left, top, width and height in epx on the page. Such a menu lies over the whole screen,
     /// the shell's bar too. None: under the title line's pills, or at `button`.
     pub anchor: Option<[f32; 4]>,
@@ -506,6 +565,8 @@ pub struct Menu {
     pub button: Option<usize>,
     /// A line stands before this row; 0: before none.
     pub divider_before: usize,
+    /// Customize Home's: beside its rows, from this height in epx on the page, and as low as the list allows.
+    pub beside_rows: Option<f32>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
@@ -515,6 +576,10 @@ pub struct MenuRow {
     pub selected: bool,
     /// There is nothing for it to do.
     pub muted: bool,
+    /// It names the rows after it, and takes no focus.
+    pub heading: bool,
+    /// It deletes something.
+    pub destructive: bool,
     /// It opens another menu.
     pub drill_in: bool,
     /// It can't be chosen, and focus passes it by.
@@ -524,6 +589,11 @@ pub struct MenuRow {
 #[cfg(test)]
 mod tests {
     use bale_core::artwork_settings::EpisodeImages;
+    use bale_core::connection_settings::{
+        ConnectionSpeedNoticeKind, ConnectionStateInput, LearnedLimitInput, PlaybackSampleInput,
+        ProbeInput,
+    };
+    use bale_core::viewer_settings::AskMode;
     use serde_json::Value;
 
     use super::*;
@@ -589,6 +659,37 @@ mod tests {
         ];
         assert_eq!(clock, ["h:mm tt", ":", "AM", "PM"]);
 
+        let xbox = attach.on_this_xbox.unwrap();
+        assert_eq!(xbox.server_name, "Cinema");
+        assert_eq!(xbox.server_address, "http://cinema.example/");
+        assert_eq!(xbox.app_version, "0.2.1");
+        let names = [xbox.profile_name, xbox.username, xbox.saved_username];
+        assert_eq!(
+            names,
+            [Some("Bale Test".into()), None, Some("viewer".into())]
+        );
+        assert!(xbox.opens_last_profile && xbox.uses_xbox_captions);
+        assert_eq!(xbox.hardware_decoding, DecodingMode::Above1080p);
+        assert_eq!(xbox.sdr_white_nits, 150);
+        let captions = CaptionStyle {
+            font_color: Some("#ffff00".into()),
+            font_opacity: Some(75),
+            font_scale: Some(1.5),
+            font: Some(CaptionFont::Serif),
+            has_outline: true,
+            ..CaptionStyle::default()
+        };
+        assert_eq!(xbox.xbox_captions, Some(captions));
+        assert_eq!(xbox.buffering_quality_mode, Some(AskMode::Ask));
+        assert_eq!(xbox.accent.as_deref(), Some("#e5a00d"));
+        assert_eq!(xbox.server_accent, "#80c0ff");
+        let connection = Connection {
+            offered: true,
+            is_testing: true,
+            ..Connection::default()
+        };
+        assert_eq!(xbox.connection, connection);
+
         let [
             Start::Grid(library),
             Start::Grid(history),
@@ -606,6 +707,8 @@ mod tests {
             Start::ProfileEditor(edited),
             Start::ProfileEditor(added),
             Start::ProfilePicture(picture),
+            Start::Settings,
+            Start::HomeSections,
         ] = &starts[..]
         else {
             panic!("other pages");
@@ -659,6 +762,7 @@ mod tests {
             Ok(Told::Flags(flags)),
             Ok(Told::Restore(restore)),
             Ok(Told::MenuBack),
+            Ok(Told::MenuLeft),
             Ok(Told::FieldText { text }),
             Ok(Told::Reenter { fallback: true }),
             Ok(Told::Reenter { fallback: false }),
@@ -693,6 +797,24 @@ mod tests {
             Ok(Told::PinLeft),
             Ok(Told::SigningOut),
             Ok(Told::Stays),
+            Ok(Told::SettingKept {
+                setting: Setting::UsesXboxCaptions,
+                is_kept: false,
+                value: Some(kept),
+            }),
+            Ok(Told::SettingKept {
+                setting: Setting::Accent,
+                is_kept: true,
+                value: None,
+            }),
+            Ok(Told::CaptionStyle { style: Some(style) }),
+            Ok(Told::CaptionStyle { style: None }),
+            Ok(Told::Connection(connection)),
+            Ok(Told::SpeedTested {
+                notice: Some(notice),
+            }),
+            Ok(Told::SpeedTested { notice: None }),
+            Ok(Told::LearnedLimitReset { is_done: true }),
         ] = &told.collect::<Vec<_>>()[..]
         else {
             panic!("other events");
@@ -707,5 +829,37 @@ mod tests {
             (time.as_str(), day.as_str()),
             ("2026-11-02T03:00:00Z", "Nov 2")
         );
+        assert_eq!(kept, "true");
+        let captions = CaptionStyle {
+            background_color: Some("#000000".into()),
+            background_opacity: Some(0),
+            ..CaptionStyle::default()
+        };
+        assert_eq!(*style, captions);
+        let state = ConnectionStateInput {
+            probe: Some(ProbeInput {
+                kbps: 48_000,
+                lower_bound: true,
+                measured_at_ticks: Some(639_182_664_000_000_000),
+                transport: Some("wifi".into()),
+            }),
+            playback_sample: Some(PlaybackSampleInput {
+                kbps: 52_000,
+                measured_at_ticks: None,
+            }),
+            learned_limit: Some(LearnedLimitInput {
+                kbps: 44_000,
+                observed_month: Some(10),
+                observed_day: Some(18),
+            }),
+            auto_budget_kbps: Some(35_000),
+        };
+        assert_eq!(connection.state, Some(state));
+        assert!(connection.offered && !connection.metered && !connection.is_testing);
+        let busy = SpeedNotice {
+            kind: ConnectionSpeedNoticeKind::TryAgain,
+            retry_after_ms: Some(30_000),
+        };
+        assert_eq!(*notice, busy);
     }
 }

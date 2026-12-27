@@ -30,18 +30,17 @@ use ui::player::{At as PlayerAt, Move as PlayerMove};
 use ui::profiles::At as ProfilesAt;
 use ui::profiles::Move as ProfilesMove;
 use ui::settings::Move as SettingsMove;
+use ui::settings_content::{
+    Account as SettingsAccount, Category, Content, Event as SettingsEvent, Line, Row as SettingsRow,
+};
 use ui::signin::Move as SignInMove;
-use ui::win::accent::{AccentData, Paint};
 use ui::win::avatars::{self, AvatarsView};
 use ui::win::calendar::{self, CalendarView};
 use ui::win::detail::{self, DetailView};
 use ui::win::grid::{self, GridView};
 #[cfg(feature = "debug-probes")]
 use ui::win::home::{self, HomeView};
-use ui::win::home_sections::{
-    self, Content as SectionsContent, Event as SectionsEvent, HomeSectionsView,
-    Mode as SectionsMode, Places as SectionsPlaces, Row as SectionRow,
-};
+use ui::win::home_sections::{self, HomeSectionsView};
 use ui::win::landing::{self, LandingView};
 use ui::win::overlay::{Fill as OverlayFill, Piece as OverlayPiece};
 use ui::win::player::{
@@ -50,10 +49,7 @@ use ui::win::player::{
     ShelfTile,
 };
 use ui::win::profiles::{self, ProfilesView};
-use ui::win::settings::{
-    self, Account as SettingsAccount, Category, ChoiceData, Content, Event as SettingsEvent, Line,
-    Row as SettingsRow, SettingsView,
-};
+use ui::win::settings::{self, SettingsView};
 use ui::win::signin::{
     self, Button as SignInButton, Card as SignInCard, Code as SignInCode, Content as SignInContent,
     Event as SignInEvent, Gap as SignInGap, Ink as SignInInk, Item as SignInItem,
@@ -68,7 +64,6 @@ use windows_core::{IInspectable, Interface, Result};
 use windows_numerics::Vector3;
 
 use crate::Reply;
-use crate::look::parse_look;
 #[cfg(feature = "debug-probes")]
 use crate::reply;
 
@@ -97,7 +92,7 @@ mod toast_abi;
 #[path = "app_abi/mod.rs"]
 mod app_abi;
 
-const ABI_VERSION: u32 = 70;
+const ABI_VERSION: u32 = 71;
 
 const OK: i32 = 0;
 const S_FALSE: i32 = 1;
@@ -614,7 +609,6 @@ fn drawn_page_key(handle: u64, key: i32, is_down: bool, is_repeat: bool) -> i32 
                 Some(moved) => (
                     moved != SectionsMove::Nothing,
                     match moved {
-                        SectionsMove::Back => Reply::LeaveBack,
                         SectionsMove::LeaveUp => Reply::LeaveUp,
                         _ => Reply::Handled,
                     },
@@ -1408,7 +1402,7 @@ fn page_stats(open: &Open) -> Option<Value> {
     }))
 }
 
-/// Opens Settings (ui-pages.md B.2 item 8) in `container`, under the host's top bar. `events(kind, first, second,
+/// Opens the page that Accounts and Change account draw on (ui-pages.md B.2 item 8) in `container`, under the host's top bar. `events(kind, first, second,
 /// text, text_length)` is called on the UI thread, never inside a call to the DLL: 1 a row was chosen (category, row),
 /// 2 focus on a category (index, -1, its label), 3 focus on a row (category, row, its name). It shows nothing until
 /// `bale_ui_settings_set` (ABI 12).
@@ -1472,13 +1466,14 @@ fn deliver_settings(handle: u64, events: Events, event: SettingsEvent) {
             row,
             name,
         } => (3, index(category), index(row), name),
-        SettingsEvent::Chosen { index: at } => (4, index(at), -1, String::new()),
-        SettingsEvent::ChoiceFocus { index: at, name } => (5, index(at), -1, name),
-        SettingsEvent::ChoiceClosed => (6, -1, -1, String::new()),
-        SettingsEvent::AccentFocus { name } => (7, -1, -1, name),
-        SettingsEvent::AccentChosen { index: at } => (8, index(at), -1, String::new()),
-        SettingsEvent::AccentCustom { index: at } => (9, index(at), -1, String::new()),
-        SettingsEvent::AccentClosed => (10, -1, -1, String::new()),
+        // The panels open only on the page whose logic is Rust.
+        SettingsEvent::Chosen { .. }
+        | SettingsEvent::ChoiceFocus { .. }
+        | SettingsEvent::ChoiceClosed
+        | SettingsEvent::AccentFocus { .. }
+        | SettingsEvent::AccentChosen { .. }
+        | SettingsEvent::AccentCustom { .. }
+        | SettingsEvent::AccentClosed => return,
     };
     events(kind, first, second, text.as_ptr(), text.len());
 }
@@ -1528,180 +1523,6 @@ pub extern "C" fn bale_ui_settings_focus(handle: u64, category: i32, row: i32) -
     on_settings(handle, "focus", |view| view.focus(category, row))
 }
 
-/// Opens Settings' choice panel (ABI 13) from UTF-8 JSON: `{"title", "hint", "options": [label, ...], "selected": index
-/// | null}`. Focus starts on `selected`; events 4 (chosen, closed), 5 (focus) and 6 (Back closed it) follow.
-///
-/// # Safety
-/// `json` points to `json_length` bytes.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_ui_settings_choice(
-    handle: u64,
-    json: *const u8,
-    json_length: usize,
-) -> i32 {
-    // SAFETY: the caller's promise.
-    let Some(json) = (unsafe { text(json, json_length) }) else {
-        return E_POINTER;
-    };
-    let Some(data) = parse_choice(json) else {
-        return E_INVALIDARG;
-    };
-    on_settings(handle, "choice", |view| view.open_choice(data))
-}
-
-/// Closes Settings' choice panel with nothing chosen (the host's Back); S_FALSE when none was open (ABI 13).
-#[unsafe(no_mangle)]
-pub extern "C" fn bale_ui_settings_choice_close(handle: u64) -> i32 {
-    let mut was = false;
-    let hr = on_settings(handle, "choice close", |view| {
-        was = view.close_choice()?;
-        Ok(())
-    });
-    if hr == OK && !was { S_FALSE } else { hr }
-}
-
-/// Opens Settings' accent chooser (ABI 15) from UTF-8 JSON: `{"title", "swatches": [{"paint": "server" | "wheel" |
-/// ARGB, "name"}], "selected", "custom": {"title", "hint", "colors": [{"argb", "name"}] (by hue, then shade), "selected":
-/// index | null, "focus", "shades"}}`. Events 7 (focus, `text` its name), 8 (a strip swatch chosen), 9 (a custom colour
-/// chosen), 10 (Back closed it) follow.
-///
-/// # Safety
-/// `json` points to `json_length` bytes.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_ui_settings_accent(
-    handle: u64,
-    json: *const u8,
-    json_length: usize,
-) -> i32 {
-    // SAFETY: the caller's promise.
-    let Some(json) = (unsafe { text(json, json_length) }) else {
-        return E_POINTER;
-    };
-    let Some(data) = parse_accent(json) else {
-        return E_INVALIDARG;
-    };
-    on_settings(handle, "accent", |view| view.open_accent(data))
-}
-
-/// The host's Back on the accent chooser: closes the custom panel if open, else the chooser (ABI 15); S_FALSE when
-/// neither was open.
-#[unsafe(no_mangle)]
-pub extern "C" fn bale_ui_settings_accent_back(handle: u64) -> i32 {
-    let mut was = false;
-    let hr = on_settings(handle, "accent back", |view| {
-        was = view.accent_back()?;
-        Ok(())
-    });
-    if hr == OK && !was { S_FALSE } else { hr }
-}
-
-fn parse_accent(json: &str) -> Option<AccentData> {
-    let value: Value = serde_json::from_str(json).ok()?;
-    let text = |v: &Value, key: &str| {
-        v.get(key)
-            .and_then(Value::as_str)
-            .unwrap_or_default()
-            .to_owned()
-    };
-    let argb = |v: &Value| v.as_u64().and_then(|n| u32::try_from(n).ok());
-    let swatches = value
-        .get("swatches")?
-        .as_array()?
-        .iter()
-        .map(|s| {
-            let paint = match s.get("paint")? {
-                Value::String(name) if name == "server" => Paint::Server,
-                Value::String(name) if name == "wheel" => Paint::Wheel,
-                other => Paint::Color(argb(other)?),
-            };
-            Some((paint, text(s, "name")))
-        })
-        .collect::<Option<Vec<_>>>()?;
-    let custom = value.get("custom")?;
-    let colors = custom
-        .get("colors")?
-        .as_array()?
-        .iter()
-        .map(|c| Some((argb(c.get("argb")?)?, text(c, "name"))))
-        .collect::<Option<Vec<_>>>()?;
-    let samples = |list: Option<&Value>| -> Vec<u32> {
-        list.and_then(Value::as_array)
-            .map(|items| {
-                items
-                    .iter()
-                    .map(|i| i.get("sample").and_then(argb).unwrap_or(0))
-                    .collect()
-            })
-            .unwrap_or_default()
-    };
-    let index = |v: Option<&Value>| {
-        v.and_then(Value::as_u64)
-            .and_then(|n| usize::try_from(n).ok())
-    };
-    let wheel = swatches.iter().any(|(paint, _)| *paint == Paint::Wheel);
-    let shades = match custom.get("shades") {
-        Some(value) if wheel => index(Some(value))?,
-        value => index(value).unwrap_or(1).max(1),
-    };
-    if !crate::valid_custom_grid(wheel, colors.len(), shades) {
-        return None;
-    }
-    Some(AccentData {
-        title: text(&value, "title"),
-        selected: index(value.get("selected"))
-            .unwrap_or(0)
-            .min(swatches.len().saturating_sub(1)),
-        swatches,
-        custom_title: text(custom, "title"),
-        custom_hint: text(custom, "hint"),
-        custom_selected: index(custom.get("selected")),
-        custom_focus: index(custom.get("focus"))
-            .unwrap_or(0)
-            .min(colors.len().saturating_sub(1)),
-        shades,
-        custom: colors,
-        samples: samples(value.get("swatches")),
-        custom_samples: samples(custom.get("colors")),
-    })
-}
-
-fn parse_choice(json: &str) -> Option<ChoiceData> {
-    let value: Value = serde_json::from_str(json).ok()?;
-    let string = |key: &str| {
-        value
-            .get(key)
-            .and_then(Value::as_str)
-            .unwrap_or_default()
-            .to_owned()
-    };
-    Some(ChoiceData {
-        title: string("title"),
-        hint: string("hint"),
-        options: value
-            .get("options")?
-            .as_array()?
-            .iter()
-            .map(|o| o.as_str().unwrap_or_default().to_owned())
-            .collect(),
-        previews: value
-            .get("previews")
-            .and_then(Value::as_array)
-            .map(|looks| looks.iter().filter_map(parse_look).collect())
-            .unwrap_or_default(),
-        sample: string("sample"),
-        checks: value.get("checks").and_then(Value::as_array).map(|checks| {
-            checks
-                .iter()
-                .filter_map(|index| usize::try_from(index.as_u64()?).ok())
-                .collect()
-        }),
-        selected: value
-            .get("selected")
-            .and_then(Value::as_u64)
-            .and_then(|i| usize::try_from(i).ok()),
-    })
-}
-
 fn parse_settings(json: &str) -> Option<Content> {
     let value: Value = serde_json::from_str(json).ok()?;
     let string = |v: &Value, key: &str| {
@@ -1740,11 +1561,6 @@ fn parse_settings(json: &str) -> Option<Content> {
                                         current: flag(a, "current"),
                                     }),
                                 }),
-                                "result" => Line::Result(string(l, "text")),
-                                "sample" => Line::Sample(
-                                    string(l, "text"),
-                                    l.get("look").and_then(parse_look),
-                                ),
                                 _ => return None,
                             })
                         })
@@ -1817,34 +1633,17 @@ mod settings_tests {
     }
 
     #[test]
-    fn accent_parser_rejects_missing_wheel_cells() {
-        for colors in [
-            "[]",
-            r#"[{"argb":1}]"#,
-            r#"[{"argb":1},{"argb":2},{"argb":3}]"#,
-        ] {
-            let json = format!(
-                r#"{{"swatches":[{{"paint":"wheel"}}],"custom":{{"shades":2,"colors":{colors}}}}}"#
-            );
-            assert!(parse_accent(&json).is_none());
-        }
-        assert!(
-            parse_accent(r#"{"swatches":[{"paint":"server"}],"custom":{"colors":[]}}"#).is_some()
-        );
-    }
-
-    #[test]
     fn settings_json_reads_every_line_and_skips_unknown_ones() {
         let content = parse_settings(
             r#"{"title":"Settings","categories":[{"label":"Playback","lines":[
                 {"kind":"header","text":"Quality"},
                 {"kind":"row","label":"Max","value":"Auto","chevron":true,"description":"d"},
-                {"kind":"result","text":"r"},{"kind":"sample","text":"Sample"},{"kind":"new"}]}]}"#,
+                {"kind":"new"}]}]}"#,
         )
         .unwrap();
         assert_eq!(content.title, "Settings");
         let lines = &content.categories[0].lines;
-        assert_eq!(lines.len(), 4);
+        assert_eq!(lines.len(), 2);
         assert_eq!(
             lines[1],
             Line::Row(SettingsRow {
@@ -1856,47 +1655,6 @@ mod settings_tests {
             })
         );
         assert!(parse_settings("{}").is_none());
-        let choice =
-            parse_choice(r#"{"title":"T","hint":"H","options":["a","b"],"selected":1}"#).unwrap();
-        assert_eq!(choice.options, ["a", "b"]);
-        assert_eq!(choice.selected, Some(1));
-        assert_eq!(
-            parse_choice(r#"{"options":[],"selected":null}"#)
-                .unwrap()
-                .selected,
-            None
-        );
-        let look = r#"{"font":"Arial","size":15.14,"color":4294967295,"outline":4278190080,"fill":null,"position":"lower_third"}"#;
-        let choice = parse_choice(&format!(
-            r#"{{"options":["a"],"sample":"Sample","previews":[{look}]}}"#
-        ))
-        .unwrap();
-        assert_eq!(choice.sample, "Sample");
-        assert_eq!(choice.previews[0].font, "Arial");
-        assert_eq!(choice.previews[0].outline, Some(0xFF00_0000));
-        assert_eq!(choice.previews[0].fill, None);
-        assert_eq!(
-            choice.previews[0].position,
-            ui::settings::Position::LowerThird
-        );
-        let page = parse_settings(&format!(r#"{{"categories":[{{"label":"S","lines":[{{"kind":"sample","text":"Sample","look":{look}}}]}}]}}"#)).unwrap();
-        assert!(matches!(&page.categories[0].lines[0], Line::Sample(_, Some(l)) if l.size > 15.0));
-        let accent = parse_accent(
-            r##"{"title":"Accent colour","swatches":[{"paint":"server","name":"Server"},{"paint":4283383525,"name":"#4F46E5"},{"paint":"wheel","name":"Custom"}],"selected":1,
-                "custom":{"title":"Custom accent","hint":"h","colors":[{"argb":4294407538,"name":"#F87171"},{"argb":1},{"argb":2}],"selected":null,"focus":0,"shades":3}}"##,
-        )
-        .unwrap();
-        assert_eq!(accent.swatches[0].0, Paint::Server);
-        assert_eq!(accent.swatches[1].0, Paint::Color(0xFF4F_46E5));
-        assert_eq!(accent.swatches[2].0, Paint::Wheel);
-        assert_eq!(accent.selected, 1);
-        assert_eq!(accent.custom[0].1, "#F87171");
-        assert_eq!(accent.custom_selected, None);
-        assert_eq!(accent.shades, 3);
-        assert!(
-            parse_accent(r#"{"swatches":[{"paint":"pink","name":""}],"custom":{"colors":[]}}"#)
-                .is_none()
-        );
     }
 }
 
@@ -2791,266 +2549,6 @@ fn calendar_at_name(at: CalendarAt) -> &'static str {
         CalendarAt::Filter => "filter",
         CalendarAt::Strip => "strip",
         CalendarAt::Grid => "grid",
-    }
-}
-
-/// Opens Customize Home (ui-pages.md B.2 item 8; ABI 24) in `container`. It shows nothing until
-/// `bale_ui_home_sections_set`. `events(kind, first, second, text, length)` on the UI thread: 1 focus (`first` 0 a
-/// pill, 1 a row; `second` its index; `text` its name); 2 a pill chosen (`first` 0 Add row, 1 Options, 2 Done); 3
-/// Select on row `first`; 4 Right on row `first` (its options); 5 a grabbed row's step (`first` -1 or 1); 6 the
-/// thumbnails wanted (`text` a JSON array of keys; answer each with `bale_ui_home_sections_picture`).
-///
-/// # Safety
-/// As `bale_ui_open`; `events` stays callable until the page is closed.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_ui_home_sections_open(
-    compositor: *mut c_void,
-    container: *mut c_void,
-    width: f32,
-    height: f32,
-    scale: f32,
-    assets: *const u8,
-    assets_length: usize,
-    events: Option<Events>,
-    handle: *mut u64,
-) -> i32 {
-    let Some(events) = events else {
-        return E_POINTER;
-    };
-    // SAFETY: the caller's promises, passed on.
-    unsafe {
-        open_page(
-            (compositor, container),
-            (width, height, scale),
-            (assets, assets_length),
-            handle,
-            |host| {
-                let handle = host.handle;
-                let sink =
-                    Arc::new(move |event: SectionsEvent| deliver_sections(handle, events, event));
-                let view = HomeSectionsView::new(
-                    &host.compositor,
-                    &host.root,
-                    host.size,
-                    &host.assets.join("Fonts"),
-                    UiThread::current()?,
-                    sink,
-                )?;
-                home_sections::install(view);
-                Ok(Kind::HomeSections)
-            },
-        )
-    }
-}
-
-fn deliver_sections(handle: u64, events: Events, event: SectionsEvent) {
-    let open = STATE.with_borrow(|state| state.open.as_ref().is_some_and(|o| o.handle == handle));
-    if !open {
-        return;
-    }
-    let int = |i: usize| i32::try_from(i).unwrap_or(i32::MAX);
-    let (kind, first, second, text) = match event {
-        SectionsEvent::Focus(kind, index, name) => (1, kind, index, name),
-        SectionsEvent::Pill(p) => (2, int(p), -1, String::new()),
-        SectionsEvent::Select(i, top) => (3, int(i), -1, top.to_string()),
-        SectionsEvent::Options(i, top) => (4, int(i), -1, top.to_string()),
-        SectionsEvent::Step(step) => (5, step, -1, String::new()),
-        SectionsEvent::Want(keys) => (6, -1, -1, keys),
-    };
-    events(kind, first, second, text.as_ptr(), text.len());
-}
-
-fn on_sections(
-    handle: u64,
-    what: &str,
-    work: impl FnOnce(&mut HomeSectionsView) -> Result<()>,
-) -> i32 {
-    page(handle, what, |open| {
-        if open.kind != Kind::HomeSections {
-            return E_HANDLE;
-        }
-        if home_sections::with(what, work).is_some() {
-            OK
-        } else {
-            E_UNEXPECTED
-        }
-    })
-}
-
-/// Customize Home as it is now (UTF-8 JSON; see `parse_sections`).
-///
-/// # Safety
-/// `json` points to `json_length` bytes.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_ui_home_sections_set(
-    handle: u64,
-    json: *const u8,
-    json_length: usize,
-) -> i32 {
-    // SAFETY: the caller's promise.
-    let Some(json) = (unsafe { text(json, json_length) }) else {
-        return E_POINTER;
-    };
-    let Some(content) = parse_sections(json) else {
-        return E_INVALIDARG;
-    };
-    on_sections(handle, "home sections", |view| view.set(content))
-}
-
-/// Puts focus on pill `index` (`row` 0) or row `index` (`row` 1) at once.
-#[unsafe(no_mangle)]
-pub extern "C" fn bale_ui_home_sections_focus(handle: u64, row: i32, index: i32) -> i32 {
-    let index = usize::try_from(index).unwrap_or(0);
-    on_sections(handle, "focus", |view| view.focus(row != 0, index))
-}
-
-/// The picture of `key` is the file at `path`; a null `path` says it could not be had.
-///
-/// # Safety
-/// `key` and `path` point to their lengths' bytes; `path` may be null.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_ui_home_sections_picture(
-    handle: u64,
-    key: *const u8,
-    key_length: usize,
-    path: *const u8,
-    path_length: usize,
-) -> i32 {
-    // SAFETY: the caller's promise.
-    let (key, path) = unsafe { (text(key, key_length), text(path, path_length)) };
-    let Some(key) = key else {
-        return E_POINTER;
-    };
-    let path = path.map(std::path::PathBuf::from);
-    on_sections(handle, "home sections picture", |view| {
-        view.picture(key, path)
-    })
-}
-
-/// `{"mode": "loading"|"rest"|"grabbed"|"busy"|"panel", "title", "pills": [3 labels], "rows": [{"name", "tag",
-/// "count", "hidden", "thumbs": [keys], "label"}], "visible", "heading", "message": text | null, "hint",
-/// "hint_error", "places": {"title_top", "pills_top", "pill", "list_top", "hint_top", "card": [padding, height,
-/// radius], "card_gap", "icon", "thumb": [width, height, radius], "badge": [padding, radius], "hidden_inset",
-/// "hidden_opacity"}}`, places in epx.
-fn parse_sections(json: &str) -> Option<SectionsContent> {
-    let value: Value = serde_json::from_str(json).ok()?;
-    let string = |v: &Value, key: &str| v.get(key).and_then(Value::as_str).unwrap_or("").to_owned();
-    let number = |v: &Value, key: &str| v.get(key).and_then(Value::as_f64).map(|n| n as f32);
-    let numbers = |v: &Value, key: &str, n: usize| -> Option<Vec<f32>> {
-        let list: Vec<f32> = v
-            .get(key)?
-            .as_array()?
-            .iter()
-            .map(|n| n.as_f64().map(|n| n as f32))
-            .collect::<Option<_>>()?;
-        (list.len() == n).then_some(list)
-    };
-    let mode = match value.get("mode")?.as_str()? {
-        "loading" => SectionsMode::Loading,
-        "rest" => SectionsMode::Rest,
-        "grabbed" => SectionsMode::Grabbed,
-        "busy" => SectionsMode::Busy,
-        "panel" => SectionsMode::Panel,
-        _ => return None,
-    };
-    let rows = value
-        .get("rows")?
-        .as_array()?
-        .iter()
-        .map(|r| SectionRow {
-            name: string(r, "name"),
-            tag: string(r, "tag"),
-            count: string(r, "count"),
-            hidden: r.get("hidden").and_then(Value::as_bool).unwrap_or(false),
-            thumbs: r
-                .get("thumbs")
-                .and_then(Value::as_array)
-                .map(|t| {
-                    t.iter()
-                        .filter_map(Value::as_str)
-                        .map(str::to_owned)
-                        .collect()
-                })
-                .unwrap_or_default(),
-            label: string(r, "label"),
-        })
-        .collect::<Vec<_>>();
-    let pills: Vec<String> = value
-        .get("pills")?
-        .as_array()?
-        .iter()
-        .map(|p| p.as_str().unwrap_or("").to_owned())
-        .collect();
-    if pills.len() != 3 {
-        return None;
-    }
-    let p = value.get("places")?;
-    let card = numbers(p, "card", 3)?;
-    let thumb = numbers(p, "thumb", 3)?;
-    let badge = numbers(p, "badge", 2)?;
-    let visible = value
-        .get("visible")
-        .and_then(Value::as_u64)
-        .map_or(rows.len(), |v| (v as usize).min(rows.len()));
-    Some(SectionsContent {
-        mode,
-        title: string(&value, "title"),
-        pills,
-        visible,
-        rows,
-        heading: string(&value, "heading"),
-        message: value
-            .get("message")
-            .and_then(Value::as_str)
-            .map(str::to_owned),
-        hint: string(&value, "hint"),
-        hint_error: value
-            .get("hint_error")
-            .and_then(Value::as_bool)
-            .unwrap_or(false),
-        places: SectionsPlaces {
-            title_top: number(p, "title_top")?,
-            pills_top: number(p, "pills_top")?,
-            pill: number(p, "pill")?,
-            list_top: number(p, "list_top")?,
-            hint_top: number(p, "hint_top")?,
-            card: (card[0], card[1], card[2]),
-            card_gap: number(p, "card_gap")?,
-            icon: number(p, "icon")?,
-            thumb: (thumb[0], thumb[1], thumb[2]),
-            badge: (badge[0], badge[1]),
-            hidden_inset: number(p, "hidden_inset")?,
-            hidden_opacity: number(p, "hidden_opacity")?,
-        },
-    })
-}
-
-#[cfg(test)]
-mod home_sections_tests {
-    use super::*;
-
-    const PLACES: &str = r#""places":{"title_top":40,"pills_top":42,"pill":24,"list_top":90,"hint_top":500,"card":[16,42,14],"card_gap":8,"icon":16,"thumb":[46,26,4],"badge":[6,6],"hidden_inset":16,"hidden_opacity":0.42}"#;
-
-    #[test]
-    fn parses_customize_home() {
-        let json = format!(
-            r#"{{"mode":"grabbed","title":"Customize Home","pills":["Add row","Options","Done"],"rows":[{{"name":"Continue","tag":"Server","count":"12 titles","hidden":false,"thumbs":["a","b"],"label":"Continue"}},{{"name":"Mine","tag":"Yours","count":"","hidden":true,"thumbs":[],"label":"Mine"}}],"visible":1,"heading":"HIDDEN (1)","message":null,"hint":"Up or Down","hint_error":false,{PLACES}}}"#
-        );
-        let content = parse_sections(&json).expect("parsed");
-        assert_eq!(content.mode, SectionsMode::Grabbed);
-        assert_eq!(content.rows.len(), 2);
-        assert!(content.rows[1].hidden);
-        assert_eq!(content.rows[0].thumbs.len(), 2);
-        assert_eq!(content.visible, 1);
-        assert_eq!(content.places.card, (16.0, 42.0, 14.0));
-    }
-
-    #[test]
-    fn needs_three_pills_and_places() {
-        let two = format!(r#"{{"mode":"rest","pills":["Add row","Done"],"rows":[],{PLACES}}}"#);
-        assert!(parse_sections(&two).is_none());
-        assert!(parse_sections(r#"{"mode":"rest","pills":["a","b","c"],"rows":[]}"#).is_none());
-        assert!(parse_sections(r#"{"mode":"what"}"#).is_none());
     }
 }
 

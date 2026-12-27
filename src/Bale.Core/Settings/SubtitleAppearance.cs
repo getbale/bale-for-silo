@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Bale.Core.Native;
 
 namespace Bale.Core.Settings;
@@ -44,36 +43,6 @@ public sealed record SubtitleAppearance(
     /// <summary>SubtitleAppearance.kt sanitized(): hex colours, background opacity 0–100 and text opacity 1–100.</summary>
     public SubtitleAppearance Sanitized() => BaleCoreSubtitleAppearance.Sanitized(this);
 
-    /// <summary>
-    /// Writes the complete object a write sends (SubtitleAppearance.kt toJsonString of sanitized()); without textOpacity
-    /// for a server older than revision 14, which refuses it (wireObjectForRevision).
-    /// </summary>
-    internal void Write(Utf8JsonWriter json, bool includeTextOpacity)
-    {
-        var safe = Sanitized();
-        json.WriteStartObject();
-        json.WriteString("fontSize", Wire(safe.FontSize));
-        json.WriteString("fontFamily", safe.FontFamily);
-        json.WriteString("fontColor", safe.FontColor);
-        json.WriteString("backgroundColor", safe.BackgroundColor);
-        json.WriteString("backgroundStyle", Wire(safe.BackgroundStyle));
-        json.WriteNumber("backgroundOpacity", safe.BackgroundOpacity);
-        if (includeTextOpacity) json.WriteNumber("textOpacity", safe.TextOpacity);
-        json.WriteBoolean("textOutline", safe.TextOutline);
-        json.WriteString("textOutlineColor", safe.TextOutlineColor);
-        json.WriteString("position", Wire(safe.Position));
-        json.WriteEndObject();
-    }
-
-    public static string Wire(SubtitleFontSize size) => size switch
-    {
-        SubtitleFontSize.Small => "small",
-        SubtitleFontSize.Medium => "medium",
-        SubtitleFontSize.XLarge => "xlarge",
-        SubtitleFontSize.XXLarge => "xxlarge",
-        _ => "large",
-    };
-
     public static SubtitleFontSize? FontSizeFromWire(string? value) => value switch
     {
         "small" => SubtitleFontSize.Small,
@@ -84,14 +53,6 @@ public sealed record SubtitleAppearance(
         _ => null,
     };
 
-    public static string Wire(SubtitleBackgroundStyle style) => style switch
-    {
-        SubtitleBackgroundStyle.None => "none",
-        SubtitleBackgroundStyle.Shadow => "shadow",
-        SubtitleBackgroundStyle.Outline => "outline",
-        _ => "box",
-    };
-
     public static SubtitleBackgroundStyle? BackgroundStyleFromWire(string? value) => value switch
     {
         "none" => SubtitleBackgroundStyle.None,
@@ -99,13 +60,6 @@ public sealed record SubtitleAppearance(
         "shadow" => SubtitleBackgroundStyle.Shadow,
         "outline" => SubtitleBackgroundStyle.Outline,
         _ => null,
-    };
-
-    public static string Wire(SubtitlePosition position) => position switch
-    {
-        SubtitlePosition.LowerThird => "lower-third",
-        SubtitlePosition.Top => "top",
-        _ => "bottom",
     };
 
     public static SubtitlePosition? PositionFromWire(string? value) => value switch
@@ -118,9 +72,6 @@ public sealed record SubtitleAppearance(
 
     /// <summary>A schema hexColor (#rrggbb) in lower case, the spelling the TV palettes use; null otherwise.</summary>
     public static string? Hex(string? value) => BaleCoreSubtitleAppearance.Hex(value);
-
-    /// <summary>The schema's fontFamily: 1–64 characters, no control characters, quotes, separators or brackets.</summary>
-    public static bool ValidFamily(string? value) => BaleCoreSubtitleAppearance.ValidFamily(value);
 
     /// <summary>The red, green and blue of a #rrggbb colour (callers pass a sanitized one).</summary>
     public static (byte Red, byte Green, byte Blue) Rgb(string hex) => BaleCoreSubtitleAppearance.Rgb(hex);

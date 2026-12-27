@@ -522,7 +522,7 @@ adds Silo Control groups and Watch Companion (AI recaps). Roku and Apple are Sil
   fonts (extends the attached-fonts check).
 - `b7803e88a`, `5537929b1`, `d67a2da83`, `2abaf2f24` later (check): Android TV now has a Home Sections editor (add,
   delete, move and reset rows, a moved row kept in view and focused, New Releases First and Hide Watched switches,
-  collection pinning). Bale has Customize Home (`HomeSectionsPage.RustV2.cs`); compare the two. `9368c9535`,
+  collection pinning). Bale has Customize Home (`native/bale-app/src/home_sections_page.rs`); compare the two. `9368c9535`,
   `39de4d84a`, `b8e93d2c4` are the phone's.
 - `569c4123c`, `b8d246b27`, `b5d77bd71` later (held): the TV's Silo Control receiver (remote control, phone-remote
   menus, cast identity). Extends the held Silo Control receiver item.

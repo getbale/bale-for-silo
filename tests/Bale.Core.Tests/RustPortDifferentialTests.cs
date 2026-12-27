@@ -200,15 +200,6 @@ public class RustPortDifferentialTests
     private static readonly string?[] Titles = [null, "", " ", "Commentary", "commentary ", "Main", "Director's"];
 
     [Fact]
-    public void LanguageKeysMatch()
-    {
-        foreach (var value in Languages.Concat(["  ENG_us ", "chi", "zho", "-x", "_", "İng", "baq-ES"]))
-        {
-            Assert.Equal(Reference.SubtitleLanguage.Key(value), Settings.SettingsLanguages.Primary(value));
-        }
-    }
-
-    [Fact]
     public void AudioTrackMatchingMatches()
     {
         var random = new Random(8);

@@ -9,9 +9,6 @@ namespace Bale.Core.Settings;
 /// </summary>
 public static class AboutLinks
 {
-    public const string PrivacyPolicyUrl = "https://github.com/getbale/bale-for-silo/blob/main/PRIVACY.md";
-    public const string SourceUrl = "https://github.com/getbale/bale-for-silo";
-
     /// <summary>The link as a QR code in SVG: one square per dark module (quiet zone included) on a clear field, for a
     /// renderer that draws vector art (the Rust dialog).</summary>
     public static string QrSvg(string url)

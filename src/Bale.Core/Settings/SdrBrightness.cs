@@ -24,25 +24,10 @@ public static class SdrBrightness
     /// <summary>A stored value as one of the choices: absent, unknown and out-of-range values read as Default.</summary>
     public static int FromStored(int? nits) => nits is { } value && Choices.Contains(value) ? value : DefaultNits;
 
-    /// <summary>The row's value and each option's label: "Default (100 nits)", "150 nits".</summary>
-    public static string Label(int nits) => nits == DefaultNits
-        ? string.Create(CultureInfo.InvariantCulture, $"Default ({DefaultNits} nits)")
-        : string.Create(CultureInfo.InvariantCulture, $"{nits} nits");
-
-    /// <summary>The row's label and the picker title.</summary>
-    public const string Title = "SDR Brightness";
-
     /// <summary>A choice's picker id: its nits, invariant.</summary>
     public static string Id(int nits) => nits.ToString(CultureInfo.InvariantCulture);
 
     /// <summary>The white a picker id names, as one of the choices: anything that isn't one reads as Default.</summary>
     public static int FromId(string? id) =>
         FromStored(int.TryParse(id, NumberStyles.None, CultureInfo.InvariantCulture, out var nits) ? nits : null);
-
-    /// <summary>
-    /// The picker, on the same sheet as the official pickers: Default leads, then dimmer to brighter; the stored white is
-    /// checked, Default while none (or an unknown value) is stored.
-    /// </summary>
-    public static SettingsPickerModel Picker(int? nits) => new(Title,
-        [.. Choices.Select(choice => new SettingsChoice(Id(choice), Label(choice)))], Id(FromStored(nits)));
 }

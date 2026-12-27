@@ -152,7 +152,6 @@ public sealed record BaleCoreChecked<T>(T? Ok = default, string? InvalidData = n
 [JsonSerializable(typeof(BaleCoreChecked<RemoveResultDto>))]
 [JsonSerializable(typeof(RemoveAccountlessResultDto))]
 [JsonSerializable(typeof(ConnectionSpeedNoticeDto))]
-[JsonSerializable(typeof(ConnectionSettingsViewDto))]
 [JsonSerializable(typeof(CardOverlayPreferencesDto))]
 [JsonSerializable(typeof(int[]))]
 #if DEBUG_SERVER
@@ -178,7 +177,6 @@ public sealed record BaleCoreChecked<T>(T? Ok = default, string? InvalidData = n
 [JsonSerializable(typeof(PageCard))]
 [JsonSerializable(typeof(PageCardMenu))]
 [JsonSerializable(typeof(Browse.CardAction))]
-[JsonSerializable(typeof(LandingRowPreview[]))]
 [JsonSerializable(typeof(Av1Title))]
 [JsonSerializable(typeof(PageGridOptions))]
 [JsonSerializable(typeof(CalendarDayQuestion))]

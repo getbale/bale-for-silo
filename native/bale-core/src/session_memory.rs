@@ -4,10 +4,12 @@ use std::sync::Arc;
 
 use crate::artwork_settings::KnownContract;
 use crate::calendar_calls::ArtMemory;
+use crate::home_layout::HomePreviews;
 use crate::household::Household;
 use crate::landing_calls::KnownItemLimit;
 use crate::request_calls::RequestsMemory;
 use crate::title_calls::TitleMemory;
+use crate::viewer_settings::ViewerSettings;
 
 #[derive(Default)]
 pub struct Memory {
@@ -18,4 +20,6 @@ pub struct Memory {
     pub titles: TitleMemory,
     /// Shared with the pages, which read it without a call.
     pub household: Arc<Household>,
+    pub settings: ViewerSettings,
+    pub home_previews: HomePreviews,
 }

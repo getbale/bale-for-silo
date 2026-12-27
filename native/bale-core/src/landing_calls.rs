@@ -21,6 +21,7 @@ use crate::catalog::landing::Landing;
 use crate::catalog::rows::{self, DiscoverOptions, Row, SectionsOptions};
 use crate::catalog::wire::{Section, SectionCollection};
 use crate::page_calls::{Widths, digest_text, read_answer, shown_libraries};
+use crate::session_memory::Memory;
 
 pub use library::{LibraryArguments, library};
 
@@ -115,6 +116,23 @@ pub fn home(
         Ok(rows::from_sections(sections, &options))
     })?;
     answer.facts.artwork = Some(artwork);
+    Ok(answer)
+}
+
+/// [`home`] for a page of native/bale-app. What it says of its rows is kept for Customize Home.
+pub fn home_for_a_page(
+    api: Api,
+    memory: &Memory,
+    arguments: &HomeArguments,
+) -> Result<LandingAnswer, ApiError> {
+    let viewer = memory.settings.viewer();
+    let (contract, limit) = (&memory.settings_contract, &memory.item_limit);
+    let answer = home(api, contract, limit, arguments)?;
+    if let Some(page) = &answer.page
+        && !api.stop.is_stopped()
+    {
+        memory.home_previews.keep(viewer, page);
+    }
     Ok(answer)
 }
 

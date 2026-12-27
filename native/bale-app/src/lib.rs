@@ -12,6 +12,7 @@ pub mod cards;
 pub mod detail_cards;
 pub mod failure_text;
 pub mod grid_page;
+pub mod home_sections_page;
 pub mod host;
 pub mod landing_cards;
 pub mod landing_page;
@@ -28,6 +29,7 @@ mod request_texts;
 pub mod request_title_page;
 pub mod requests_page;
 pub mod search_page;
+pub mod settings_page;
 pub mod text_fields;
 pub mod title_page;
 

@@ -118,9 +118,10 @@ public sealed partial class AppPage : SafeHandle
     /// <param name="playback">For a page that starts the player; <paramref name="tomorrow"/> as well.</param>
     /// <param name="tomorrow">When the day after <paramref name="today"/> begins, in Unix seconds.</param>
     /// <param name="lastViewer">For Who's watching.</param>
+    /// <param name="xbox">For Settings.</param>
     public static byte[] Attach(bool current, CardOverlayPreferences? badges, IEnumerable<string> ratings, uint accentText, uint accent,
         NumberFormatInfo numbers, DateOnly today, bool audiobooks, LocalTime? time = null, KnownArtwork? artwork = null,
-        AppPlayback? playback = null, long? tomorrow = null, LastViewer? lastViewer = null) => Json(json =>
+        AppPlayback? playback = null, long? tomorrow = null, LastViewer? lastViewer = null, OnThisXbox? xbox = null) => Json(json =>
     {
         json.WriteBoolean("current", current);
         WriteLook(json, badges, ratings, accentText, accent);
@@ -137,6 +138,7 @@ public sealed partial class AppPage : SafeHandle
         json.Number("tomorrow", tomorrow);
         if (playback is not null) WritePlayback(json, playback);
         if (lastViewer is not null) WriteLastViewer(json, lastViewer);
+        if (xbox is not null) WriteOnThisXbox(json, xbox, TimeZoneInfo.Local);
     });
 
     private static void WriteTime(Utf8JsonWriter json, LocalTime time)

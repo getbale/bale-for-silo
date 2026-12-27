@@ -212,8 +212,7 @@ public sealed partial class PageFrame : Frame
         _debugCut = reentry && !DebugReentry.Switches.Enabled("fade");
 #endif
         incoming.Child = e.Content as UIElement;
-        // Settings v2 is an opaque screen. A crossfade would show the outgoing page through it.
-        if (e.Content is SettingsPage)
+        if (e.Parameter is RustAppEntry { CoversPage: true })
         {
             FinishTransition();
             return;

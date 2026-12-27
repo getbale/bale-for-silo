@@ -94,17 +94,6 @@ public sealed class Dav1dGpuGrainTests
         Assert.DoesNotContain("(setting=", production);
     }
 
-    [Fact]
-    public void SettingsPlaybackPaneHasNoExperimentalGroup()
-    {
-        var rows = Read("SettingsRowsV2.txt");
-        var groups = System.Text.RegularExpressions.Regex.Matches(rows, @"AddHeaderV2\(playback, SettingsTextV2\.(\w+)[,)]")
-            .Select(match => match.Groups[1].Value);
-        Assert.Equal(["Quality", "Connection", "Video", "Episodes"], groups);
-        Assert.DoesNotContain("Dav1dGpuFilmGrain", rows);
-        Assert.DoesNotContain("Dav1dGpuFilmGrain", Read("SettingsPage.cs.txt"));
-    }
-
     private static void AssertNoZeroCopy(FFmpegInteropX.MediaSourceConfig config)
     {
         Assert.DoesNotContain("bale_zero_copy", config.FFmpegOptions.Keys);

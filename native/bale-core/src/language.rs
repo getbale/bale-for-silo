@@ -393,6 +393,31 @@ mod tests {
     }
 
     #[test]
+    fn a_languages_key_is_its_two_letter_code() {
+        for (tag, code) in [
+            ("ENG", "en"),
+            ("eng-US", "en"),
+            ("  ENG_us ", "en"),
+            ("fre", "fr"),
+            ("ger", "de"),
+            ("chi", "zh"),
+            ("zho", "zh"),
+            ("zh-Hant", "zh"),
+            ("baq-ES", "eu"),
+            ("English", "english"),
+            ("x", "x"),
+            ("İng", "İng"),
+            ("-x", ""),
+            ("_", ""),
+        ] {
+            assert_eq!(key(Some(tag)).as_deref(), Some(code), "{tag}");
+        }
+        for none in [None, Some(""), Some(" "), Some("und")] {
+            assert_eq!(key(none), None, "{none:?}");
+        }
+    }
+
+    #[test]
     fn a_variant_is_the_same_in_every_spelling() {
         let same = |a: &str, b: &str| {
             assert_eq!(

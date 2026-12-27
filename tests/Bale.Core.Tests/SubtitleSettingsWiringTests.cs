@@ -1,28 +1,14 @@
-using System.Text.RegularExpressions;
-using System.Xml.Linq;
 using Bale.Core.Settings;
 
 namespace Bale.Core.Tests;
 
 /// <summary>
-/// Settings › Subtitles (TvSettingsScreen.kt:1856–2023). The Xbox app compiles only on Windows, so the layout, the XAML's
-/// resources and handlers and the Auto callers are pinned by source here; the reads, writes and mappings are
-/// SubtitleSettingsFeedTests and SubtitleAppearanceTests, the renderer's side SubtitleTextStyleWiringTests.
+/// The subtitle settings where they count. The Xbox app compiles only on Windows, so the Auto callers and the dialog are
+/// pinned by source here; the page is native/bale-app's, the reads, writes and mappings are SubtitleSettingsFeedTests and SubtitleAppearanceTests, the renderer's side SubtitleTextStyleWiringTests.
 /// </summary>
 public class SubtitleSettingsWiringTests
 {
-    private static readonly XNamespace Xaml = "http://schemas.microsoft.com/winfx/2006/xaml";
-    private static readonly XNamespace Ui = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
-    private static readonly XNamespace Controls = "using:Bale.Xbox.Controls";
-
     private static string Read(string name) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, name)).ReplaceLineEndings("\n");
-
-    private static XElement Named(XContainer document, string name) =>
-        document.Descendants().Single(element => element.Attribute(Xaml + "Name")?.Value == name);
-
-    /// <summary>The focusable rows: the shared value rows and Reset Appearance's destructive button.</summary>
-    private static IEnumerable<XElement> RowsOf(XElement parent) =>
-        parent.Descendants().Where(element => element.Name == Controls + "SettingsValueRow" || element.Name == Ui + "Button");
 
     private static string Section(string text, string from, string to)
     {
@@ -44,72 +30,9 @@ public class SubtitleSettingsWiringTests
         }
     }
 
-    private static readonly string[] Rows =
-    [
-        "SubtitleLanguageButton", "SubtitleModeButton", "ForcedSubtitlesButton", "MatchDeviceButton", "DeviceOnlyButton", "FontSizeButton",
-        "FontFamilyButton", "FontColorButton", "TextOpacityButton", "TextOutlineButton", "OutlineColorButton", "BackgroundStyleButton",
-        "BackgroundOpacityButton", "BackgroundColorButton", "PositionButton", "ResetAppearanceButton",
-    ];
-
-    [Theory]
-    [InlineData("SettingsPage.xaml", "SettingsPage.cs.txt")]
-    public void EveryResourceAndHandlerTheXamlNamesExists(string xaml, string code)
-    {
-        var page = XDocument.Parse(Read(xaml));
-        var keys = XDocument.Parse(Read("Skyline.xaml")).Root!.Elements().Select(element => (string?)element.Attribute(Xaml + "Key"))
-            .OfType<string>().ToHashSet(StringComparer.Ordinal);
-        foreach (var attribute in page.Descendants().Attributes())
-        {
-            foreach (Match match in Regex.Matches(attribute.Value, @"\{StaticResource ([A-Za-z0-9]+)\}")) Assert.Contains(match.Groups[1].Value, keys);
-        }
-        var source = Read(code);
-        string[] events = ["Click", "Loaded", "GotFocus", "PreviewKeyDown", "PreviewKeyUp", "Tapped"];
-        foreach (var attribute in page.Descendants().Attributes().Where(attribute => events.Contains(attribute.Name.LocalName)))
-            Assert.Matches(new Regex(@"\bvoid " + Regex.Escape(attribute.Value) + @"\("), source);
-    }
-
     [Fact]
-    public void ThePaneHasAndroidsRowsInOrder()
+    public void AQuestionsDestructiveButtonIsDrawnRed()
     {
-        var rows = Read("SettingsRowsV2.txt");
-        InOrder(rows[rows.IndexOf("AddValueRow(subtitles,", StringComparison.Ordinal)..],
-            ["SubtitleModeButton", "SubtitleLanguageButton", .. Rows.Skip(2)]);
-        var pickers = Regex.Matches(rows, "Tag = \"(\\w+)\"")
-            .Select(match => Enum.Parse<SubtitlePicker>(match.Groups[1].Value)).Order();
-        Assert.Equal(Enum.GetValues<SubtitlePicker>(), pickers);
-        var code = Read("SettingsPage.cs.txt");
-        foreach (var row in Rows[..^1]) Assert.Contains(row + ".Value = ", Section(code, "private void UpdateSubtitles()", "private static string OnOff("));
-        Assert.Contains("TextOpacityButton.Visibility = Shown(setting.TextOpacitySupported);", code);
-        Assert.Contains("_sampleLookV2 = effective;", code);
-    }
-
-    [Fact]
-    public void ThePaneWritesWhatAndroidWrites()
-    {
-        var code = Read("SettingsPage.cs.txt");
-        // A row opens the shared sheet with its picker's Bale.Core model; a choice closes it, then writes.
-        Assert.Contains("SubtitleSettingsPickers.Build(picker, settings.Preferences, settings.LanguageSuggestions, settings.Appearance.Value), picker);",
-            Section(code, "private void OnSubtitlePickerClick(", "private async Task ChangeSubtitlePickerAsync("));
-        InOrder(Section(code, "private async void OnPickerChosen(", "public bool OnBack()"), "var subtitle = _subtitlePicker;", "ClosePicker();",
-            "case SettingsSheet.Subtitles when client is not null && subtitle is { } picker: await ChangeSubtitlePickerAsync(client, picker, id);");
-        InOrder(Section(code, "private async Task ChangeSubtitlePickerAsync(", "private async void OnForcedSubtitlesClick("),
-            "settings.SetLanguageAsync(id)", "settings.SetModeAsync(mode)",
-            "SubtitleSettingsPickers.Apply(picker, id, settings.Appearance.Value)", "settings.SetAppearanceAsync(next)");
-        Assert.Contains("settings.SetShowForcedAsync(!settings.Preferences.ShowForced)", code);
-        Assert.Contains("settings.SetMatchDevice(!settings.MatchDevice)", code);
-        Assert.Contains("settings.SetAppearanceOnlyOnThisDeviceAsync(!settings.Appearance.DeviceOverride)", code);
-        Assert.Contains("settings.SetAppearanceAsync(appearance with { TextOutline = !appearance.TextOutline })", code);
-        InOrder(Section(code, "private async void OnResetAppearanceConfirmed(", "private async Task ChangeSubtitleSettingAsync("),
-            "FocusTarget(ResetAppearanceButton);", "client.SubtitleSettings.SetAppearanceAsync(SubtitleAppearance.Default)");
-        // TvSettingsConfirmDialog: settings_subtitles_resetTitle / _resetMessage / _resetConfirm.
-        Assert.Contains("ResetPrompt.Show(\"Reset subtitle appearance?\", \"This restores every subtitle appearance option to its default.\", \"Reset\");", code);
-        Assert.Contains("_ = ReadSubtitlesAsync(client, _profileId);", code);
-    }
-
-    [Fact]
-    public void TheResetDialogUsesTheSharedModal()
-    {
-        Assert.Contains("ResetPrompt.Show(\"Reset subtitle appearance?\"", Read("SettingsPage.cs.txt"));
         var dialog = Read("SkylineModalDialog.cs.txt");
         // Cancel, the secondary and the destructive button, in that order; the destructive one is drawn red by Rust.
         Assert.Contains("var slots = new List<Slot>(3) { new(SkylineModalDialogAction.Primary, primaryLabel) };", dialog);

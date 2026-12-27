@@ -12,9 +12,6 @@ internal static class BaleCoreSubtitleAppearance
     public static string? Hex(string? value) =>
         BaleCoreNative.Call("subtitle_appearance.hex", writer => writer.Text("input", value), BaleCoreJson.Default.String);
 
-    public static bool ValidFamily(string? value) =>
-        BaleCoreNative.Call("subtitle_appearance.valid_family", writer => writer.Text("input", value), BaleCoreJson.Default.Boolean);
-
     public static (byte Red, byte Green, byte Blue) Rgb(string hex)
     {
         var channels = BaleCoreNative.Call("subtitle_appearance.rgb", writer => writer.WriteString("input", hex),

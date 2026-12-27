@@ -1,5 +1,4 @@
-//! What the comparison with C# (HomeSectionsFeedTests.cs) does not see.
-
+use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::*;
@@ -20,30 +19,36 @@ fn with_row(row: &'static str) -> TestServer {
     })
 }
 
+fn read(server: &TestServer) -> Result<HomeLayout, ApiError> {
+    load(api(server, &Stop::default()))
+}
+
 #[test]
 fn both_lists_are_read_at_once() {
     let server = together(2, &[ROWS_PATH, OVERRIDES_PATH], |_| {
         ok(json!({ "items": [{ "id": "a" }] }))
     });
-    let (layout, mut requests) = asked(&server, load);
-    let layout = layout.unwrap();
-    assert_eq!(layout["rows"][0]["id"], "a");
-    assert_eq!(layout["saved"][0]["id"], "a");
+    let layout = read(&server).unwrap();
+    assert_eq!(layout.rows[0].id, "a");
+    assert_eq!(layout.saved[0].id, "a");
+    let requests = server.requests().into_iter();
+    let mut requests: Vec<_> = requests
+        .map(|request| format!("{} {}", request.method, request.target))
+        .collect();
     requests.sort();
     let paths = [ROWS_PATH, OVERRIDES_PATH];
     assert_eq!(requests, paths.map(|path| format!("GET {path}?scope=home")));
 }
 
-/// The generated client wrote a date, an id and some numbers of a config another way, and so sent them back changed.
+/// The app's first client wrote a date, an id and some numbers of a config another way, and so sent them back changed.
 #[test]
 fn a_config_is_what_the_server_wrote() {
     let server = with_row(
         r#"{ "id": "a", "config": { "since": "2024-12-25", "id": "7F0E1C1A-0000-4000-8000-00000000000A",
             "least": 1.50, "most": 1e2, "huge": 123456789012345678901234567890 } }"#,
     );
-    let (layout, _) = asked(&server, load);
     assert_eq!(
-        layout.unwrap()["rows"][0]["config"],
+        read(&server).unwrap().rows[0].config.as_deref().unwrap(),
         r#"{"huge":123456789012345678901234567890,"id":"7F0E1C1A-0000-4000-8000-00000000000A","least":1.50,"most":1e2,"since":"2024-12-25"}"#
     );
 }
@@ -56,8 +61,23 @@ fn a_layout_with_a_value_that_would_be_lost_is_refused() {
         r#"{ "id": "a", "config": { "text": "\ud800" } }"#,
         r#"{ "id": "a", "title": "\ud800" }"#,
     ] {
-        let (layout, _) = asked(&with_row(row), load);
+        let layout = read(&with_row(row));
         assert!(matches!(layout, Err(ApiError::Unreadable)), "{row}");
+    }
+}
+
+#[test]
+fn a_saved_change_with_a_value_that_would_be_lost_is_refused() {
+    for config in [r#"{ "n": 1e400 }"#, r#"{ "text": "\ud800" }"#] {
+        let server = TestServer::start(move |request| match request.path() {
+            ROWS_PATH => ok(json!({ "items": [] })),
+            _ => Reply::ok(
+                format!(r#"{{ "items": [{{ "id": "o", "user_config": {config} }}] }}"#)
+                    .into_bytes(),
+            ),
+        });
+        let layout = read(&server);
+        assert!(matches!(layout, Err(ApiError::Unreadable)), "{config}");
     }
 }
 
@@ -68,11 +88,11 @@ fn a_row_without_an_id_of_its_own_is_refused() {
         r#"{ "title": "A" }"#,
         r#"{ "id": "a" }, { "id": "a" }"#,
     ] {
-        let (layout, _) = asked(&with_row(row), load);
+        let layout = read(&with_row(row));
         assert!(matches!(layout, Err(ApiError::Invalid(_))), "{row}");
     }
-    let (layout, _) = asked(&with_row(r#"{ "id": "a" }, { "id": "A" }"#), load);
-    assert_eq!(layout.unwrap()["rows"].as_array().unwrap().len(), 2);
+    let layout = read(&with_row(r#"{ "id": "a" }, { "id": "A" }"#));
+    assert_eq!(layout.unwrap().rows.len(), 2);
 }
 
 #[test]
@@ -82,9 +102,13 @@ fn a_rejected_login_ends_the_read() {
             true => Reply::status(401),
             false => ok(json!({ "items": [] })),
         });
-        let (layout, _) = asked(&server, load);
-        assert!(layout.is_err_and(|error| error.is_login_rejected()));
+        assert!(read(&server).is_err_and(|error| error.is_login_rejected()));
     }
+}
+
+fn sent(server: &TestServer, overrides: Value) -> Result<(), ApiError> {
+    let overrides: Vec<Override> = arguments(overrides);
+    save(api(server, &Stop::default()), &overrides)
 }
 
 fn entry(id: &str, config: Value) -> Value {
@@ -100,10 +124,8 @@ fn a_save_sends_only_what_is_there() {
     admin["section_id"] = json!("s1");
     admin["position"] = json!(0);
     let overrides = json!([entry("o1", json!(r#"{"b":1.50,"a":1e2}"#)), admin]);
-    let set = arguments(json!({ "overrides": overrides }));
-    let none = arguments(json!({ "overrides": [] }));
-    save(api(&server, &Stop::default()), &set).unwrap();
-    save(api(&server, &Stop::default()), &none).unwrap();
+    sent(&server, overrides).unwrap();
+    sent(&server, json!([])).unwrap();
     let (_, asked) = asked(&server, reset);
     assert_eq!(
         asked,
@@ -123,8 +145,102 @@ fn a_save_sends_only_what_is_there() {
 #[test]
 fn a_config_that_is_no_json_is_not_sent() {
     let server = TestServer::start(|_| Reply::status(204));
-    let set = arguments(json!({ "overrides": [entry("o1", json!("{"))] }));
-    let (saved, asked) = asked(&server, |api| save(api, &set));
+    let saved = sent(&server, json!([entry("o1", json!("{"))]));
     assert!(matches!(saved, Err(ApiError::Unreadable)));
-    assert!(asked.is_empty());
+    assert!(server.requests().is_empty());
+}
+
+/// The app's first version (HomeSectionsFeed.cs) read these layouts and saved their changes as they were.
+#[derive(Deserialize)]
+struct Recorded {
+    /// The two answers' bodies.
+    rows: String,
+    overrides: String,
+    /// None for a layout it refused.
+    read: Option<RecordedLayout>,
+    /// The body of the save.
+    sent: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct RecordedLayout {
+    rows: Vec<Row>,
+    saved: Vec<Override>,
+}
+
+#[test]
+fn odd_layouts_are_read_and_saved_as_the_first_version_did() {
+    let recorded = include_str!("../../../tests/fixtures/home-rows-answers.json");
+    let recorded: Vec<Recorded> = serde_json::from_str(recorded).unwrap();
+    assert_eq!(recorded.len(), 50);
+    for (number, case) in recorded.into_iter().enumerate() {
+        let (rows, overrides) = (case.rows, case.overrides);
+        let server = TestServer::start(move |request| match request.method.as_str() {
+            "GET" if request.path() == ROWS_PATH => Reply::ok(rows.clone().into_bytes()),
+            "GET" => Reply::ok(overrides.clone().into_bytes()),
+            _ => Reply::status(204),
+        });
+        let layout = read(&server);
+        let Some(first) = case.read else {
+            assert!(layout.is_err(), "{number}");
+            continue;
+        };
+        let layout = layout.unwrap();
+        assert_eq!(layout.rows, first.rows, "{number}");
+        assert_eq!(layout.saved, first.saved, "{number}");
+        save(api(&server, &Stop::default()), &layout.saved).unwrap();
+        let body = server.requests().pop().unwrap().body;
+        let body: Value = serde_json::from_slice(&body).unwrap();
+        let sent: Value = serde_json::from_str(&case.sent.unwrap()).unwrap();
+        assert_eq!(body, sent, "{number}");
+    }
+}
+
+/// The first version couldn't save such a layout.
+#[test]
+fn a_config_with_an_empty_name_is_saved_too() {
+    let server = TestServer::start(|request| match request.method.as_str() {
+        "GET" if request.path() == ROWS_PATH => ok(json!({ "items": [] })),
+        "GET" => ok(json!({ "items": [{ "id": "o1", "config": { "b": 1, "": 5 } }] })),
+        _ => Reply::status(204),
+    });
+    let saved = read(&server).unwrap().saved;
+    assert_eq!(saved[0].config.as_deref(), Some(r#"{"":5,"b":1}"#));
+    save(api(&server, &Stop::default()), &saved).unwrap();
+    let body = String::from_utf8(server.requests().pop().unwrap().body).unwrap();
+    assert!(body.contains(r#""config":{"":5,"b":1}"#), "{body}");
+}
+
+#[test]
+fn every_call_says_when_the_server_refuses_it() {
+    for status in [403, 404, 422, 500] {
+        let server = TestServer::start(move |_| Reply::status(status));
+        assert!(read(&server).is_err(), "{status}");
+        assert!(sent(&server, json!([])).is_err(), "{status}");
+        let reset = reset(api(&server, &Stop::default()));
+        assert!(reset.is_err(), "{status}");
+    }
+}
+
+/// Nothing of a write's answer is read.
+#[test]
+fn a_page_of_a_proxy_is_no_layout_but_ends_a_save() {
+    for odd in [ROWS_PATH, OVERRIDES_PATH] {
+        let server = TestServer::start(move |request| {
+            if request.method != "GET" || request.path() == odd {
+                return Reply::ok("<html>".into());
+            }
+            ok(json!({ "items": [{ "id": "a" }] }))
+        });
+        assert!(read(&server).is_err(), "{odd}");
+        sent(&server, json!([])).unwrap();
+        reset(api(&server, &Stop::default())).unwrap();
+    }
+}
+
+#[test]
+fn an_empty_answer_is_an_empty_layout() {
+    let server = TestServer::start(|_| Reply::ok(Vec::new()));
+    let layout = read(&server).unwrap();
+    assert!(layout.rows.is_empty() && layout.saved.is_empty());
 }

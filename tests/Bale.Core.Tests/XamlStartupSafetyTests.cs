@@ -274,9 +274,7 @@ public sealed class XamlStartupSafetyTests
     [Theory]
     [InlineData("MainPage.xaml.cs", "PageRoot")]
     [InlineData("ChangeAccountPage.xaml.cs", "PageRoot")]
-    [InlineData("SettingsPage.xaml.cs", "Root")]
     [InlineData("ServerListPage.xaml.cs", "Root")]
-    [InlineData("HomeSectionsPage.xaml.cs", "Root")]
     [InlineData("RustAppPage.xaml.cs", "Root")]
     public void PagesWithoutArtworkShowTheAccentGradient(string file, string root)
     {

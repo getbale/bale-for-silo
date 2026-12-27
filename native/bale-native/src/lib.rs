@@ -15,7 +15,6 @@
 //! - One page at a time: Home (`bale_ui_open`) or a page of bale-app (`bale_app_open`);
 //!   ABI 19 adds the player controls
 //!   (`bale_ui_player_open`, `_set`, `_show`, `_progress`, `_focus`), ABI 20 its track menus (`bale_ui_player_menu`);
-//!   ABI 24 Customize Home (`bale_ui_home_sections_open`, `_set`, `_focus`, `_picture`);
 //!   `bale_ui_key`, `bale_ui_focus`, `bale_ui_resize`, `bale_ui_suspend`, `bale_ui_resume`, `bale_ui_stats` and
 //!   `bale_ui_close` take any of them.
 //! - ABI 25: the modal dialog has its own slot beside the page's (`bale_ui_dialog_open`, `_set`, `_key`, `_focus`,
@@ -88,6 +87,11 @@
 //! focus for. Who's watching, a profile's form and its pictures are pages of ABI 63 too, and `bale_ui_profiles_*`,
 //! `bale_ui_pictures_*` and `bale_ui_signin_choice`, `_close` are gone.
 //!
+//! ABI 71: `bale_core_settings_known` and `bale_core_settings_forget` give the player in C# the settings the session
+//! remembers. Settings and Customize Home are `bale_app_*` pages: `bale_ui_home_sections_*`, `bale_ui_settings_choice`,
+//! `_choice_close`, `_accent` and `_accent_back` are gone. A menu that a page asks for says `closes_on_left` and
+//! `beside_rows`, and its rows `heading` and `destructive`.
+//!
 //! ABI 34: bale_ui_close(handle, transition) leaves the last grid, landing or Detail visual
 //! on the outgoing host until XAML unloads it when transition is nonzero. bale_ui_return_slot reads the focused landing slot or
 //! grid line. bale_ui_artwork_pending returns 1 for visible disk decodes still pending.
@@ -98,8 +102,7 @@
 //! ABI 37: the library-panel look of ABI 36 is gone (no `eyebrow`, `header_divider`, `mark`, `trail`, `row_radius`,
 //! `row_gap`, `mark_w`, `row_pad`, `focus_bold`, `chrome` or text sizes): the grid pages' Sort and Filter are plain menus.
 //!
-//! ABI 38: menu rows can be nonfocusable `heading` rows or use `destructive` ink. Customize Home's row options
-//! event supplies the Rust row's top in epx as text. Choice JSON may supply a `checks` array of checked indices.
+//! ABI 38: menu rows can be nonfocusable `heading` rows or use `destructive` ink.
 //!
 //! ABI 39: `bale_ui_player_options` draws the Options card from XAML's measured boxes, text and scroll viewport.
 //! The player's stats include `options_open` and, when open, `options` with its `tab`, `focused_row` and `scroll_epx`.
@@ -122,37 +125,19 @@
 //!
 //! ## Settings (ABI 12)
 //!
-//! Settings (ui-pages.md B.2 item 8): the title, the category column and the focused category's rows, under the
-//! host's top bar. The host keeps every setting, its panels and sub-pages, and Back's step out of the page.
+//! The page of Settings (ui-pages.md B.2 item 8) for Accounts and Change account: the title, the category column and the
+//! focused category's rows, under the host's top bar. The host keeps the accounts, and Back's step out of the page.
+//! Settings itself is a `bale_app_*` page.
 //!
 //! - `bale_ui_settings_open(compositor, container, width, height, scale, assets, assets_length, events, &handle)`.
 //! - `bale_ui_settings_set(handle, json)`: `{"title", "categories": [{"label", "lines": [{"kind": "header", "text"} |
-//!   {"kind": "row", "label", "value", "chevron", "destructive", "locked", "description"} | {"kind": "result",
-//!   "text"} | {"kind": "sample", "text"}]}]}`, as they are now; focus stays where it was as far as it still exists.
+//!   {"kind": "row", "label", "value", "chevron", "destructive", "locked", "description"}]}]}`, as they are now; focus
+//!   stays where it was as far as it still exists. `"single": true`: one column, no category list (Accounts); focus stays
+//!   in the first category's rows, Left does nothing and Up from the first row leaves.
 //! - `bale_ui_settings_focus(handle, category, row)`: focus on a category (`row` -1) or its row, without a slide.
 //! - `events(kind, first, second, text, length)`: 1 a row chosen (category, row); 2 focus on a category (index, -1, its
 //!   label); 3 focus on a row (category, row, its name). Up from the first category and Back from a category are
 //!   `bale_ui_key`'s replies.
-//! - ABI 13, the choice panel: `bale_ui_settings_choice(handle, json)`: `{"title", "hint", "options": [label, ...],
-//!   "selected": index | null}` opens it over the page (the dialog scrim), focus on `selected`; Up and Down move, Select
-//!   closes it with event 4 (`first` the option: store it), Back closes it with event 6; event 5 is focus on an option
-//!   (index, -1, its label). `bale_ui_settings_choice_close(handle)`: the host's Back closes it (S_FALSE: none open).
-//!   Focus on the page stays on the row meanwhile.
-//! - ABI 14, the caption look: a sample line may carry `"look": {"font", "size" (epx), "color" (ARGB), "outline": ARGB |
-//!   null, "fill": ARGB | null, "position": "bottom" | "lower_third" | "top"}`, drawn as SettingsPage's preview; a choice
-//!   may carry `"sample"` (the text) and `"previews": [look, ...]`, one per option, shown above the options for the
-//!   focused one.
-//! - ABI 15, the accent chooser: `bale_ui_settings_accent(handle, json)`: `{"title", "swatches": [{"paint": "server" |
-//!   "wheel" | ARGB, "name"}], "selected", "custom": {"title", "hint", "colors": [{"argb", "name"}] (by hue, then
-//!   shade), "selected": index | null, "focus", "shades"}}` puts the swatch strip in the list's place, focus on
-//!   `selected`; Left and Right move, Select on the wheel opens the custom panel (Left/Right the hue, Up/Down the
-//!   shade). Events: 7 focus (`text` the swatch's name), 8 a strip swatch chosen (`first`), 9 a custom colour chosen
-//!   (`first`), 10 Back closed the chooser; each choice closes it. `bale_ui_settings_accent_back(handle)`: the host's
-//!   Back closes the custom panel if open, else the chooser (S_FALSE: neither open).
-//!   Optional, still ABI 15: each swatch and custom colour may carry `"sample"` (ARGB, the page gradient's centre it
-//!   would give), drawn under the strip and following focus (PM-Settings-3). `bale_ui_settings_set`'s JSON may carry
-//!   `"single": true`: one column, no category list (Settings › Accounts); focus stays in the first category's rows,
-//!   Left does nothing and Up from the first row leaves.
 
 #![cfg_attr(not(windows), allow(dead_code))]
 
@@ -165,17 +150,9 @@ mod abi;
 #[cfg(any(windows, test))]
 mod dialog_json;
 #[cfg(any(windows, test))]
-mod look;
-#[cfg(any(windows, test))]
 mod panel_json;
 #[cfg(any(windows, test))]
 mod toast_json;
-
-/// The wire format declares shades per hue. Each hue must fill a complete
-/// column, and the wheel needs at least one column to receive focus.
-fn valid_custom_grid(wheel: bool, colors: usize, shades: usize) -> bool {
-    !wheel || (shades > 0 && colors >= shades && colors.is_multiple_of(shades))
-}
 
 /// What became of a key.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -204,16 +181,6 @@ fn reply(up: bool, back: bool, changed: bool) -> Reply {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn wheel_needs_a_nonempty_rectangular_grid() {
-        assert!(!valid_custom_grid(true, 0, 3));
-        assert!(!valid_custom_grid(true, 2, 3));
-        assert!(!valid_custom_grid(true, 5, 3));
-        assert!(!valid_custom_grid(true, 6, 0));
-        assert!(valid_custom_grid(true, 6, 3));
-        assert!(valid_custom_grid(false, 0, 3));
-    }
 
     #[test]
     fn only_a_press_the_page_had_no_use_for_leaves_it() {

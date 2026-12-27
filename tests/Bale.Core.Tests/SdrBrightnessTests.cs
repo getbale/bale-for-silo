@@ -50,28 +50,6 @@ public sealed class SdrBrightnessTests
     }
 
     [Theory]
-    [InlineData(100, "Default (100 nits)")]
-    [InlineData(80, "80 nits")]
-    [InlineData(120, "120 nits")]
-    [InlineData(150, "150 nits")]
-    [InlineData(200, "200 nits")]
-    [InlineData(250, "250 nits")]
-    [InlineData(300, "300 nits")]
-    public void LabelsNameDefaultAndEachLevelInAnyCulture(int nits, string label)
-    {
-        var previous = CultureInfo.CurrentCulture;
-        try
-        {
-            foreach (var culture in new[] { "en-US", "fr-FR", "de-DE" })
-            {
-                CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(culture);
-                Assert.Equal(label, SdrBrightness.Label(nits));
-            }
-        }
-        finally { CultureInfo.CurrentCulture = previous; }
-    }
-
-    [Theory]
     [InlineData(null, 100)]
     [InlineData(100, 100)]
     [InlineData(80, 80)]
@@ -230,54 +208,12 @@ public sealed class SdrBrightnessTests
     }
 
     [Fact]
-    public void SdrBrightnessUsesTheVideoGroupValueRow()
+    public void AChosenIdIsStoredAsItsChoice()
     {
-        var rows = Read("SettingsRowsV2.txt");
-        Assert.Contains("AddValueRow(playback, SettingsTextV2.SdrBrightness, SdrBrightnessButton, OnSdrBrightnessClick);", rows);
-        Assert.True(rows.IndexOf("SettingsTextV2.Video);", StringComparison.Ordinal) <
-            rows.IndexOf("SettingsTextV2.SdrBrightness, SdrBrightnessButton", StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public void PickerIsTheSharedSheetWithOneOptionPerChoiceInOrder()
-    {
-        // Every Settings picker is the one shared sheet (SettingsPickerWiringTests); this one has no sheet of its own.
-        var page = XDocument.Load(Path.Combine(AppContext.BaseDirectory, "SettingsPage.xaml"));
-        Assert.DoesNotContain(page.Descendants(), element => ((string?)element.Attribute(Xaml + "Name"))?.StartsWith("SdrBrightness", StringComparison.Ordinal) == true
-            && (string?)element.Attribute(Xaml + "Name") != "SdrBrightnessButton");
-        // Default first, then dimmer to brighter, each labelled as the row's value is; an option's id is its nits.
-        var picker = SdrBrightness.Picker(null);
-        Assert.Equal("SDR Brightness", picker.Title);
-        Assert.Equal(SdrBrightness.Choices.Select(nits => nits.ToString(CultureInfo.InvariantCulture)), picker.Options.Select(option => option.Id));
-        Assert.Equal(SdrBrightness.Choices.Select(SdrBrightness.Label), picker.Options.Select(option => option.Label));
-        Assert.All(picker.Options, option => Assert.Null(option.Detail));
-        // This Xbox's stored white is checked and takes focus; nothing stored, or a value that is no choice, checks Default.
-        Assert.Equal(("100", 0), (picker.SelectedId, picker.FocusIndex));
-        var brighter = SdrBrightness.Picker(150);
-        Assert.Equal(("150", 3), (brighter.SelectedId, brighter.FocusIndex));
-        Assert.Equal("100", SdrBrightness.Picker(999).SelectedId);
         // A chosen id is stored as its choice; anything else reads as Default.
         Assert.Equal(250, SdrBrightness.FromId("250"));
         Assert.Equal(80, SdrBrightness.FromId(SdrBrightness.Id(80)));
         foreach (var id in new[] { null, "", "999", "-80", "1e2", "profile" }) Assert.Equal(SdrBrightness.DefaultNits, SdrBrightness.FromId(id));
-    }
-
-    [Fact]
-    public void CodeLabelsTheRowAndWritesThePickerChoice()
-    {
-        var code = Read("SettingsPage.cs.txt");
-        // One label source for the row's value and every option.
-        Assert.Contains("private void UpdateSdrBrightness() => SdrBrightnessButton.Value = SdrBrightness.Label(AppSettings.SdrWhiteNits);", code);
-        Assert.Contains("UpdateSdrBrightness();\n        UpdateHardwareDecoding();\n        UpdateConnection();", code);
-        // The sheet: opened from the row on this Xbox's white, so Back or a choice returns to the row (the shared sheet's
-        // keys and focus boundary are SettingsPickerWiringTests').
-        Assert.Contains("if (OwnsSettings) ShowPicker(SettingsSheet.SdrBrightness, SdrBrightnessButton, SdrBrightness.Picker(AppSettings.SdrWhiteNits));", code);
-        var chosen = code[code.IndexOf("private async void OnPickerChosen(", StringComparison.Ordinal)..code.IndexOf("public bool OnBack()", StringComparison.Ordinal)];
-        Assert.True(chosen.IndexOf("ClosePicker();", StringComparison.Ordinal) < chosen.IndexOf("case SettingsSheet.SdrBrightness: SaveSdrBrightness(id); break;", StringComparison.Ordinal));
-        Assert.Contains("case SettingsSheet.SdrBrightness: SaveSdrBrightness(id); break;", chosen);
-        // A choice is stored on this Xbox, and a failed write says so.
-        Assert.Contains("AppSettings.SdrWhiteNits = SdrBrightness.FromId(id);", code);
-        Assert.Contains("PlaybackError.Text = \"Bale couldn’t save the SDR brightness preference on this Xbox. Try again.\";", code);
     }
 
     private static XElement Named(XDocument page, string name) =>

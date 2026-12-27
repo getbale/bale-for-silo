@@ -31,6 +31,7 @@ pub mod focus;
 pub mod grid;
 pub mod grid_content;
 pub mod home_sections;
+pub mod home_sections_content;
 pub mod icon;
 pub mod input;
 pub mod landing;

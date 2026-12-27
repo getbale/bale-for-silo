@@ -148,11 +148,30 @@ internal static class ConnectionSpeedService
     /// <summary>Test speed: the accurate test, whenever no media plays or loads (Settings hides it when metered).</summary>
     internal static async Task<ConnectionSpeedTestOutcome?> TestNowAsync() => (await TestAsync().ConfigureAwait(false)).Outcome;
 
+    /// <summary>Settings' test is running, also when it began in an earlier visit.</summary>
+    internal static bool IsTesting { get; private set; }
+
     /// <summary>Settings → Test speed: runs the accurate test and answers with the notice the row shows (null: none).</summary>
     internal static async Task<ConnectionSpeedNotice?> TestSpeedAsync()
     {
-        var (outcome, report, mediaActive) = await TestAsync().ConfigureAwait(false);
-        return ConnectionSpeedNotice.ForTest(mediaActive, outcome, report, DateTimeOffset.UtcNow);
+        IsTesting = true;
+        try
+        {
+            var (outcome, report, mediaActive) = await TestAsync().ConfigureAwait(false);
+            return ConnectionSpeedNotice.ForTest(mediaActive, outcome, report, DateTimeOffset.UtcNow);
+        }
+        finally
+        {
+            IsTesting = false;
+            Notify();
+        }
+    }
+
+    /// <summary>What Settings shows of the connection.</summary>
+    internal static ServerConnection Known(SiloClient client)
+    {
+        var speed = client.Playback.Speed;
+        return new(speed.Connection, speed.Schedule is not null, speed.Metered, IsTesting);
     }
 
     /// <summary>

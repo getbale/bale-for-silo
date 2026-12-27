@@ -27,6 +27,7 @@ use std::sync::Arc;
 
 use bale_app::calendar_page::CalendarPage;
 use bale_app::grid_page::GridPage;
+use bale_app::home_sections_page::HomeSectionsPage;
 use bale_app::host::{Attach, Start, Told};
 use bale_app::landing_page::LandingPage;
 use bale_app::person_page::PersonPage;
@@ -36,6 +37,7 @@ use bale_app::profiles_page::ProfilesPage;
 use bale_app::request_title_page::RequestTitlePage;
 use bale_app::requests_page::RequestsPage;
 use bale_app::search_page::SearchPage;
+use bale_app::settings_page::SettingsPage;
 use bale_app::title_page::TitlePage;
 use bale_core::abi_api::ApiSession;
 use bale_core::catalog::Page;
@@ -84,6 +86,7 @@ pub unsafe extern "C" fn bale_app_create(
         if start.is_sample_household() {
             household.become_sample();
         }
+        let settings = session.memory.settings.clone();
         let created = run::add(session, |saved| -> Box<dyn Running> {
             match start {
                 Start::Grid(mut start) => {
@@ -100,6 +103,8 @@ pub unsafe extern "C" fn bale_app_create(
                 Start::Profiles(start) => Box::new(ProfilesPage::new(start, household)),
                 Start::ProfileEditor(start) => Box::new(ProfileEditorPage::new(start, household)),
                 Start::ProfilePicture(start) => Box::new(ProfilePicturePage::new(start, household)),
+                Start::Settings => Box::new(SettingsPage::new(settings)),
+                Start::HomeSections => Box::new(HomeSectionsPage::default()),
             }
         });
         match created {

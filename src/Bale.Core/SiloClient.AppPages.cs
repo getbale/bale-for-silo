@@ -55,4 +55,10 @@ public sealed partial class SiloClient
 
     /// <summary>Makes Choose a picture (<see cref="AppPage.ProfilePictureStart"/>).</summary>
     public AppPage CreateProfilePicturePage(string? profile = null, bool sample = false) => _native.CreatePage(AppPage.ProfilePictureStart(profile, sample));
+
+    /// <summary>Makes Settings.</summary>
+    public AppPage CreateSettingsPage() => _native.CreatePage(AppPage.SettingsStart());
+
+    /// <summary>Customize Home.</summary>
+    public AppPage CreateHomeSectionsPage() => _native.CreatePage(AppPage.HomeSectionsStart());
 }

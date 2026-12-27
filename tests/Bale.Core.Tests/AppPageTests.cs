@@ -64,6 +64,9 @@ public sealed class AppPageTests
         Assert.NotEqual(GridSource.Personal("watchlist", inline: true), GridSource.Personal("watchlist"));
     }
 
+    /// <summary>host.json's <c>measured_at_ticks</c>.</summary>
+    private const long MeasuredTicks = 639182664000000000;
+
     [Fact]
     public void WhatHappensIsToldAsThePageReadsIt()
     {
@@ -77,7 +80,11 @@ public sealed class AppPageTests
                     new SeriesPlaybackReturn("series", "episode", 2) { UnresolvedFinishedEpisodeNumber = 7 },
                     new PlayerTrackChoiceReturn("series", Audio: true, Subtitle: false)),
                 tomorrow: 1798326000,
-                lastViewer: new LastViewer("profile", null, ReadsAccount: true, IsOfferOpen: false))));
+                lastViewer: new LastViewer("profile", null, ReadsAccount: true, IsOfferOpen: false),
+                new OnThisXbox("Cinema", "http://cinema.example/", "0.2.1", "Bale Test", null, "viewer", OpensLastProfile: true,
+                    HardwareDecoding.Above1080p, 150, UsesXboxCaptions: true,
+                    new SystemCaptionStyle("#ffff00", 75, 1.5, SystemCaptionFont.ProportionalWithSerifs, SystemCaptionEdge.Uniform),
+                    BufferingQualityMode.Ask, "#e5a00d", "#80c0ff", new ServerConnection(null, Offered: true, Metered: false, IsTesting: true)))));
         Same(samples["starts"]!,
             AppPage.GridStart(GridSource.Library("7", "Movies", "movie"), "profile", "{\"sort\":\"title\"}", true),
             AppPage.GridStart(GridSource.History(), null, null, false),
@@ -94,11 +101,24 @@ public sealed class AppPageTests
             AppPage.ProfilesStart(adds: true),
             AppPage.ProfileEditorStart("viewer"),
             AppPage.ProfileEditorStart(null, sample: true),
-            AppPage.ProfilePictureStart());
+            AppPage.ProfilePictureStart(),
+            AppPage.SettingsStart(),
+            AppPage.HomeSectionsStart());
+        // Late on the 17th in UTC is the 18th where the viewer is.
+        var east = TimeZoneInfo.CreateCustomTimeZone("east", TimeSpan.FromHours(9), null, null);
+        var now = new DateTimeOffset(2026, 12, 26, 20, 0, 0, TimeSpan.Zero);
+        var connection = new ConnectionStateV2
+        {
+            Probe = new(48000, LowerBound: true, new DateTimeOffset(MeasuredTicks, TimeSpan.Zero), "wifi"),
+            PlaybackSample = new(52000, default),
+            LearnedLimit = new(44000, new DateTimeOffset(2026, 10, 17, 20, 0, 0, TimeSpan.Zero), null),
+            AutoBudgetKbps = 35000,
+        };
         Same(samples["told"]!,
             AppPage.Told("flags", json => AppPage.WriteFlags(json, new PageFlags("title", true, false, true, false))),
             AppPage.Told("restore", json => json.WriteString("content_id", "title")),
             AppPage.Told("menu_back"),
+            AppPage.Told("menu_left"),
             AppPage.Told("field_text", json => json.WriteString("text", "a film ")),
             AppPage.Told("reenter", json => json.WriteBoolean("fallback", true)),
             AppPage.Told("reenter"),
@@ -125,7 +145,16 @@ public sealed class AppPageTests
             AppPage.Told("pin", json => json.WriteString("digits", "1234")),
             AppPage.Told("pin_left"),
             AppPage.Told("signing_out"),
-            AppPage.Told("stays"));
+            AppPage.Told("stays"),
+            AppPage.Told("setting_kept", json => AppPage.WriteSettingKept(json, "uses_xbox_captions", isKept: false, "true")),
+            AppPage.Told("setting_kept", json => AppPage.WriteSettingKept(json, "accent", isKept: true, null)),
+            AppPage.Told("caption_style", json => AppPage.WriteCaptionStyle(json, "style",
+                new(Font: SystemCaptionFont.Casual, Edge: SystemCaptionEdge.Raised, BackgroundColor: "#000000", BackgroundOpacity: 0))),
+            AppPage.Told("caption_style", json => AppPage.WriteCaptionStyle(json, "style", null)),
+            AppPage.Told("connection", json => AppPage.WriteConnection(json, new(connection, Offered: true, Metered: false, IsTesting: false), east)),
+            AppPage.Told("speed_tested", json => AppPage.WriteSpeedTested(json, new(ConnectionSpeedNoticeKind.TryAgain, now.AddSeconds(30)), now)),
+            AppPage.Told("speed_tested", json => AppPage.WriteSpeedTested(json, null, now)),
+            AppPage.Told("learned_limit_reset", json => json.WriteBoolean("is_done", true)));
     }
 
     [Theory]

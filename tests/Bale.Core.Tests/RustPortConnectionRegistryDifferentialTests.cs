@@ -7,7 +7,7 @@ namespace Bale.Core.Tests;
 
 /// <summary>
 /// Differential tests comparing the Rust-backed slice 13 types (<see cref="ServerAddress"/>,
-/// <see cref="SavedServerRegistry"/>, <see cref="ConnectionSettings"/>) against the C# originals in
+/// <see cref="SavedServerRegistry"/>, <see cref="ConnectionSpeedNotice"/>) against the C# originals in
 /// <c>Reference/ConnectionRegistryReference.cs</c> (docs/rust-port.md).
 /// </summary>
 public class RustPortConnectionRegistryDifferentialTests
@@ -56,42 +56,15 @@ public class RustPortConnectionRegistryDifferentialTests
     }
 
     [Fact]
-    public void ConnectionSettingsMatchesReferenceOnRandomInputs()
+    public void ConnectionSpeedNoticesMatchReferenceOnRandomInputs()
     {
         var rng = new Random(20261207);
         var baseNow = new DateTimeOffset(2026, 11, 17, 20, 0, 0, TimeSpan.Zero);
-        TimeZoneInfo[] zones =
-        [
-            TimeZoneInfo.Utc,
-            TimeZoneInfo.CreateCustomTimeZone("tz-m5", TimeSpan.FromHours(-5), "m5", "m5"),
-            TimeZoneInfo.CreateCustomTimeZone("tz-p9", TimeSpan.FromHours(9), "p9", "p9"),
-        ];
-        string?[] transports = [null, "", "wifi", "ethernet", "cellular", "vpn", "WIFI"];
-        BufferingQualityMode[] modes = [BufferingQualityMode.Always, BufferingQualityMode.Ask, BufferingQualityMode.Never];
         ConnectionSpeedReport?[] reports = [null, ConnectionSpeedReport.Accepted, ConnectionSpeedReport.Refused, ConnectionSpeedReport.TransportFailure];
 
         for (var i = 0; i < 400; i++)
         {
-            var mode = new BufferingQualitySetting(modes[rng.Next(modes.Length)], Supported: rng.Next(2) == 0);
-            var zone = zones[rng.Next(zones.Length)];
             var now = baseNow.AddSeconds(rng.Next(-1000, 1000));
-
-            ConnectionStateV2? connection = rng.Next(5) == 0 ? null : new ConnectionStateV2
-            {
-                Probe = rng.Next(2) == 0 ? null : new ConnectionProbeV2(
-                    rng.Next(50, 250_000),
-                    rng.Next(2) == 0,
-                    rng.Next(5) == 0 ? default : now.AddSeconds(-rng.Next(-600, 30 * 86400)),
-                    transports[rng.Next(transports.Length)]),
-                PlaybackSample = rng.Next(2) == 0 ? null : new ConnectionSampleV2(
-                    rng.Next(50, 250_000),
-                    rng.Next(5) == 0 ? default : now.AddSeconds(-rng.Next(-600, 30 * 86400))),
-                LearnedLimit = rng.Next(2) == 0 ? null : new ConnectionLearnedLimitV2(
-                    rng.Next(50, 250_000),
-                    rng.Next(5) == 0 ? default : now.AddDays(-rng.Next(0, 365)).AddHours(rng.Next(-12, 12)),
-                    null),
-                AutoBudgetKbps = rng.Next(2) == 0 ? null : rng.Next(100, 200_000),
-            };
 
             var mediaActive = rng.Next(4) == 0;
             ConnectionSpeedTestOutcome? outcome = rng.Next(4) switch
@@ -105,19 +78,6 @@ public class RustPortConnectionRegistryDifferentialTests
             var expectedNotice = ReferenceConnectionSettings.NoticeForTest(mediaActive, outcome, report, now);
             var actualNotice = ConnectionSpeedNotice.ForTest(mediaActive, outcome, report, now);
             Assert.Equal(expectedNotice, actualNotice);
-
-            var checkTime = now.AddMilliseconds(rng.Next(0, 130_000));
-            if (expectedNotice is not null)
-            {
-                Assert.Equal(ReferenceConnectionSettings.NoticeText(expectedNotice, checkTime), actualNotice!.Text(checkTime));
-            }
-
-            var offered = rng.Next(2) == 0;
-            var metered = rng.Next(2) == 0;
-            var testing = rng.Next(2) == 0;
-            var expectedView = ReferenceConnectionSettings.Build(mode, connection, offered, metered, testing, expectedNotice, checkTime, zone);
-            var actualView = ConnectionSettings.Build(mode, connection, offered, metered, testing, actualNotice, checkTime, zone);
-            Assert.Equal(expectedView, actualView);
         }
     }
 

@@ -1,73 +1,24 @@
-//! The profile's own Home layout on the server (silo-apple APIv2Client+ProfileSections.swift; in C#
-//! `HomeSectionsFeed`, home_sections.rs has its rules).
+//! The profile's own Home layout on the server (silo-apple APIv2Client+ProfileSections.swift). home_layout.rs has
+//! what it is.
 
 use std::borrow::Cow;
 use std::collections::{BTreeMap, HashSet};
 use std::panic::resume_unwind;
 
-use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
 
 use super::Fields;
 use crate::api::{Api, ApiError};
 use crate::catalog::wire::readable;
-use crate::home_sections::config;
+use crate::home_layout::config;
+use crate::home_layout::{HomeLayout, ITEM_LIMIT, Override, Row};
 
 /// The rows as the profile gets them, hidden ones included.
 const ROWS: &str = "/api/v2/profile/sections/settings?scope=home";
 /// What the profile changed.
 const OVERRIDES: &str = "/api/v2/profile/sections?scope=home";
 
-/// `ProfileLayoutRead`.
-#[derive(Debug, Serialize)]
-pub struct Layout {
-    rows: Vec<Row>,
-    saved: Vec<Override>,
-}
-
-/// `ProfileSectionRow`.
-#[derive(Debug, Serialize)]
-struct Row {
-    id: String,
-    section_type: String,
-    title: String,
-    default_title: String,
-    featured: bool,
-    item_limit: i64,
-    hidden: bool,
-    is_custom: bool,
-    customized: bool,
-    position: i64,
-    /// Canonical JSON; None when the row has none.
-    config: Option<String>,
-}
-
-/// `SectionOverrideEntry`: one saved change, in the server's names. Not all the server says of it: a write must not
-/// send its timestamps back.
-#[derive(Debug, Serialize, Deserialize)]
-struct Override {
-    id: String,
-    section_id: String,
-    position: Option<i64>,
-    hidden: bool,
-    removed: bool,
-    section_type: String,
-    title: String,
-    featured: Option<bool>,
-    item_limit: Option<i64>,
-    is_user_added: bool,
-    user_section_type: String,
-    user_title: String,
-    config: Option<String>,
-    user_config: Option<String>,
-}
-
-#[derive(Deserialize)]
-pub struct SaveArguments {
-    overrides: Vec<Override>,
-}
-
-pub fn load(api: Api) -> Result<Layout, ApiError> {
+pub fn load(api: Api) -> Result<HomeLayout, ApiError> {
     let (rows, saved) = std::thread::scope(|scope| {
         let saved = scope.spawn(|| entries(api, OVERRIDES, Override::read));
         let rows = entries(api, ROWS, Row::read);
@@ -84,12 +35,12 @@ pub fn load(api: Api) -> Result<Layout, ApiError> {
         let message = "The server's Home layout has rows without a unique id.";
         return Err(ApiError::Invalid(message));
     }
-    Ok(Layout { rows, saved })
+    Ok(HomeLayout { rows, saved })
 }
 
 /// Makes these the profile's whole override set.
-pub fn save(api: Api, arguments: &SaveArguments) -> Result<(), ApiError> {
-    let written = arguments.overrides.iter().map(Override::written);
+pub fn save(api: Api, overrides: &[Override]) -> Result<(), ApiError> {
+    let written = overrides.iter().map(Override::written);
     let body = written
         .collect::<serde_json::Result<Vec<_>>>()
         .and_then(|overrides| serde_json::to_vec(&BTreeMap::from([("overrides", overrides)])));
@@ -132,7 +83,7 @@ impl Row {
             title: entry.get("title").unwrap_or_default(),
             default_title: entry.get("default_title").unwrap_or_default(),
             featured: entry.get("featured").unwrap_or_default(),
-            item_limit: entry.get("item_limit").unwrap_or(20),
+            item_limit: entry.get("item_limit").unwrap_or(ITEM_LIMIT),
             hidden: entry.get("hidden").unwrap_or_default(),
             is_custom: entry.get("is_custom").unwrap_or_default(),
             customized: entry.get("customized").unwrap_or_default(),

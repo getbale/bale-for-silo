@@ -5,16 +5,9 @@ namespace Bale.Core.Tests;
 public class AboutLinksTests
 {
     [Fact]
-    public void PointAtTheOfficialRepository()
+    public void RendersTheCodeAsAnSvgSquareGrid()
     {
-        Assert.Equal("https://github.com/getbale/bale-for-silo/blob/main/PRIVACY.md", AboutLinks.PrivacyPolicyUrl);
-        Assert.Equal("https://github.com/getbale/bale-for-silo", AboutLinks.SourceUrl);
-    }
-
-    [Fact]
-    public void RendersTheSameCodeAsAnSvgSquareGrid()
-    {
-        var svg = AboutLinks.QrSvg(AboutLinks.SourceUrl);
+        var svg = AboutLinks.QrSvg("https://github.com/getbale/bale-for-silo");
         var match = System.Text.RegularExpressions.Regex.Match(svg, "viewBox=\"0 0 (\\d+) \\1\"");
         Assert.True(match.Success);
         // A version-2+ code with its quiet zone: at least 25 + 8 modules a side.

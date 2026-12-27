@@ -64,7 +64,7 @@ public sealed partial class RustAppPage
         var menu = _menu ??= CreateMenu(Root);
         // ST-6a: when the panel can't open, the toast shows and focus goes back to the button.
         if (!menu.Show(Text(request, "title"), MenuRows(request), () => Host.TransformToVisual(menu).TransformBounds(drawn),
-                initialRow: request.GetProperty("focus").GetInt32(), drillIn: _menuLeadsBack,
+                initialRow: request.GetProperty("focus").GetInt32(), drillIn: request.GetProperty("drill_in").GetBoolean(),
                 dividerBefore: request.GetProperty("divider_before").GetInt32()))
             _entry?.Page.Tell("menu_failed");
     }

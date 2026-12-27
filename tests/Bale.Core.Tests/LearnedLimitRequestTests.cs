@@ -4,6 +4,7 @@ using Bale.Core.Api.Models;
 using Bale.Core.Playback;
 using Bale.Core.Settings;
 using static Bale.Core.Tests.PlaybackTestSupport;
+using static Bale.Core.Tests.SettingsTestSupport;
 
 namespace Bale.Core.Tests;
 
@@ -49,7 +50,7 @@ public class LearnedLimitRequestTests
         var stub = new StubHandler().Enqueue(SpeedCapabilities).Enqueue(HttpStatusCode.Created, Decision).Enqueue(Decision).Enqueue(Decision);
         using var server = new HandlerServer(stub);
         using var client = Create(server);
-        client.Settings.StoreBufferingQuality(new(mode, Supported: true));
+        PlayWith(client, mode);
         var start = Start();
 
         await client.Playback.StartAsync(start, new Installation());
@@ -70,7 +71,7 @@ public class LearnedLimitRequestTests
         using var server = new HandlerServer(stub);
         using var client = Create(server);
         client.Playback.Speed.Metered = true;
-        client.Settings.StoreBufferingQuality(new(BufferingQualityMode.Never, Supported: true));
+        PlayWith(client, BufferingQualityMode.Never);
         var start = Start();
 
         await client.Playback.StartAsync(start, new Installation());
@@ -86,7 +87,7 @@ public class LearnedLimitRequestTests
         var stub = new StubHandler().Enqueue(SpeedCapabilities).Enqueue(HttpStatusCode.Created, Decision).Enqueue(Decision);
         using var server = new HandlerServer(stub);
         using var client = Create(server);
-        client.Settings.StoreBufferingQuality(new(BufferingQualityMode.Always, Supported: true));
+        PlayWith(client, BufferingQualityMode.Always);
         var start = Start();
         await client.Playback.StartAsync(start, new Installation());
 

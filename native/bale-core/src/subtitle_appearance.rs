@@ -1,9 +1,8 @@
 //! `SubtitleAppearance` (playback.subtitle_appearance): sparse decoding over the contract default,
-//! sanitizing, and the schema's hex colour and font family checks. C# keeps the record, its enums and
-//! building the write object.
+//! sanitizing, the schema's hex colour and font family checks, and the object a write sends.
 
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::setting_value::{boolean, integer};
 
@@ -45,7 +44,7 @@ fn family_excluded(c: char) -> bool {
 
 /// 1–64 UTF-16 units, no control characters, quotes, separators or brackets, no leading space
 /// (.NET's `$` also accepts one final `\n`, which still counts towards the length).
-pub fn valid_family(value: Option<&str>) -> bool {
+fn valid_family(value: Option<&str>) -> bool {
     let Some(value) = value else { return false };
     let length = value.encode_utf16().count();
     if length == 0 || length > 64 {
@@ -97,7 +96,7 @@ pub fn sanitized(value: Sanitizable) -> Sanitizable {
 }
 
 /// The complete appearance in wire spelling.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Appearance {
     pub font_size: String,
     pub font_family: String,
@@ -125,6 +124,47 @@ impl Default for Appearance {
             text_outline_color: DEFAULT_TEXT_OUTLINE_COLOR.to_owned(),
             position: DEFAULT_POSITION.to_owned(),
         }
+    }
+}
+
+impl Appearance {
+    pub fn sanitized(self) -> Self {
+        let safe = sanitized(Sanitizable {
+            font_family: self.font_family,
+            font_color: self.font_color,
+            background_color: self.background_color,
+            text_outline_color: self.text_outline_color,
+            background_opacity: self.background_opacity,
+            text_opacity: self.text_opacity,
+        });
+        Self {
+            font_family: safe.font_family,
+            font_color: safe.font_color,
+            background_color: safe.background_color,
+            text_outline_color: safe.text_outline_color,
+            background_opacity: safe.background_opacity,
+            text_opacity: safe.text_opacity,
+            ..self
+        }
+    }
+
+    /// The object a write sends. A server that doesn't know `textOpacity` refuses an object with it.
+    pub fn to_wire(&self, with_text_opacity: bool) -> Value {
+        let mut wire = json!({
+            "fontSize": self.font_size,
+            "fontFamily": self.font_family,
+            "fontColor": self.font_color,
+            "backgroundColor": self.background_color,
+            "backgroundStyle": self.background_style,
+            "backgroundOpacity": self.background_opacity,
+            "textOutline": self.text_outline,
+            "textOutlineColor": self.text_outline_color,
+            "position": self.position,
+        });
+        if with_text_opacity {
+            wire["textOpacity"] = self.text_opacity.into();
+        }
+        wire
     }
 }
 
@@ -182,7 +222,6 @@ pub fn from_wire(stored: &Value) -> Appearance {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
 
     #[test]
     fn hex_follows_the_dotnet_regex() {

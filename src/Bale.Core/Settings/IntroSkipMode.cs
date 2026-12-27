@@ -23,12 +23,6 @@ public static class IntroSkipModes
     /// <summary>The contract default, exactly what <c>auto_skip_intro = false</c> did.</summary>
     public const IntroSkipMode Default = IntroSkipMode.Ask;
 
-    /// <summary>Settings › Playback › Episodes: the row and the picker title (settings_control_intros).</summary>
-    public const string Title = "Skip Intros";
-
-    /// <summary>The picker's order (IntroSkipMode.entries).</summary>
-    public static IReadOnlyList<IntroSkipMode> All { get; } = [IntroSkipMode.Never, IntroSkipMode.Ask, IntroSkipMode.Always];
-
     public static string Wire(IntroSkipMode mode) => mode switch
     {
         IntroSkipMode.Never => "never",
@@ -44,21 +38,4 @@ public static class IntroSkipModes
         "always" => IntroSkipMode.Always,
         _ => null,
     };
-
-    /// <summary>The label each mode is offered under (settings_introSkip_never / _ask / _always, the manifest's labels).</summary>
-    public static string Label(IntroSkipMode mode) => mode switch
-    {
-        IntroSkipMode.Never => "Never",
-        IntroSkipMode.Always => "Skip automatically",
-        _ => "Ask to skip",
-    };
-
-    /// <summary>
-    /// The picker (TvSettingsScreen.kt PlaybackPicker.IntroSkipMode; TVSettingsComponents.swift:87-89 after
-    /// useProfileSetting): "Use profile setting" leads, then the three modes. It is checked while this device has no value
-    /// of its own (profileLayered), else this device's mode.
-    /// </summary>
-    public static SettingsPickerModel Picker(IntroSkipSetting setting) => new(Title,
-        [SettingsChoice.UseProfile, .. All.Select(mode => new SettingsChoice(Wire(mode), Label(mode)))],
-        setting.DeviceOverride ? Wire(setting.Value) : SettingsChoice.UseProfileId);
 }

@@ -3,9 +3,11 @@
 pub mod calendar;
 pub mod detail;
 pub mod grid;
+pub mod home_sections;
 pub mod landing;
 pub mod pictures;
 pub mod profiles;
+pub mod settings;
 pub mod signin;
 
 use std::sync::{Arc, Mutex, MutexGuard};

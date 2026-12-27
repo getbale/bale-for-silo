@@ -11,6 +11,19 @@ internal static class SettingsTestSupport
     public static BaleCoreApi Connect(LoopbackApiServer server) => new(ServerAddress.ToBaseUrl(new Uri(server.Uri, "silo/")),
         (_, _) => Task.FromResult<IReadOnlyList<KeyValuePair<string, string>>>(Array.Empty<KeyValuePair<string, string>>()));
 
+    /// <summary>Waits until the server got <paramref name="count"/> requests, which it need not have answered.</summary>
+    public static async Task AllAskedAsync(LoopbackApiServer server, int count)
+    {
+        for (var waited = 0; server.Requests.Length < count; waited++)
+        {
+            Assert.True(waited < 1000, $"The server got {server.Requests.Length} of {count} requests.");
+            await Task.Delay(10);
+        }
+    }
+
+    /// <summary>The viewer's mode for a stream that keeps buffering.</summary>
+    public static void PlayWith(SiloClient client, BufferingQualityMode mode) => client.Playback.BufferingQualityMode = () => mode;
+
     /// <summary>
     /// The server's answer to a read of <paramref name="keys"/>, with odd rows and fields among the usual ones. Never what
     /// the generated client throws at: a fraction for a whole number of the model, or half a surrogate pair.

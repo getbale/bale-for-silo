@@ -14,6 +14,7 @@ use crate::icon::Icon;
 use crate::input::Action;
 use crate::layout::{Layout, XBOX, color, scale_for};
 use crate::settings::{ChoiceMove, Swatches};
+use crate::settings_content::{AccentData, Paint};
 use crate::trueline::{Item as Part, Rect, Screen};
 
 /// The Server swatch's neutral gradient (SettingsPage.NeutralAccentBrushV2).
@@ -21,38 +22,6 @@ const NEUTRAL_EDGE: u32 = 0xFF4B_4F57;
 const DIALOG_SCRIM: f32 = 0.62;
 const DIALOG_SURFACE: u32 = 0xFF1B_1D22;
 const TERTIARY: u32 = 0xFFC8_CCD2;
-
-/// A swatch's paint.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Paint {
-    /// Server: the neutral gradient and the reset icon.
-    Server,
-    Color(u32),
-    /// Custom: the hue wheel.
-    Wheel,
-}
-
-/// What the chooser shows (the host's JSON).
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct AccentData {
-    /// The line over the strip ("Accent colour").
-    pub title: String,
-    /// The strip's swatches: paint, and the name the line under them shows for it.
-    pub swatches: Vec<(Paint, String)>,
-    pub selected: usize,
-    /// The custom panel: its title, hint, the colours by hue then shade, their hex names, the stored one, where focus
-    /// starts, and the shades per hue.
-    pub custom_title: String,
-    pub custom_hint: String,
-    pub custom: Vec<(u32, String)>,
-    pub custom_selected: Option<usize>,
-    pub custom_focus: usize,
-    pub shades: usize,
-    /// PM-Settings-3: the sample's colour for each strip swatch and each custom colour (the page gradient's centre
-    /// that accent would give, ui-tokens §2.2); empty or 0 draws no sample.
-    pub samples: Vec<u32>,
-    pub custom_samples: Vec<u32>,
-}
 
 /// What a key did in the chooser.
 #[derive(Clone, Debug, PartialEq)]

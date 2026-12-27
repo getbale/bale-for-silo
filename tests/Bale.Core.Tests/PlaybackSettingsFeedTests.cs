@@ -24,27 +24,6 @@ public sealed partial class PlaybackSettingsFeedTests
     }
 
     [Fact]
-    public async Task WritesADeviceOverrideAndDeletesItForTheProfileSetting()
-    {
-        using var server = InOrder(
-            (200, """{"key":"playback.auto_play_next","value":false,"scope":"profile_device","revision":4}"""),
-            (204, ""),
-            (200, """{"items":[{"key":"playback.auto_play_next","value":true,"scope":"default","source":"default"}],"revision":5}"""));
-        using var api = Connect(server);
-        var feed = new PlaybackSettingsFeed(api);
-        Assert.Equal(new BooleanSetting(false, true, true), await feed.SetAutoPlayNextAsync(false));
-        Assert.Equal(feed.AutoPlayNext, new BooleanSetting(false, true, true));
-        await feed.UseProfileNextEpisodeAsync();
-        Assert.Equal(new BooleanSetting(true, false, true), feed.AutoPlayNext);
-        Assert.Equal("PUT", server.Requests[0].Method);
-        Assert.Equal("/silo/api/v2/settings/values/playback.auto_play_next", server.Requests[0].Path);
-        Assert.Contains("scope=profile_device", server.Requests[0].Parameters);
-        Assert.Equal("""{"value":false}""", server.Requests[0].Body);
-        Assert.Equal("DELETE", server.Requests[1].Method);
-        Assert.Contains("scope=profile_device", server.Requests[1].Parameters);
-    }
-
-    [Fact]
     public async Task ReadsTheShowNextUpLeadWithAutoPlay()
     {
         // playback.next_up_prompt_seconds: integer 0–120, default 30 (settings manifest; Android e580e1811).
@@ -121,70 +100,6 @@ public sealed partial class PlaybackSettingsFeedTests
         Assert.Equal(new BooleanSetting(false), feed.AutoSkipCredits);
     }
 
-    [Fact]
-    public async Task SkipIntrosAndSkipCreditsWriteDeviceValuesAndUseProfileSettingDeletesThem()
-    {
-        using var server = InOrder(
-            (200, """{"key":"playback.intro_skip_mode","value":"never","scope":"profile_device","revision":31}"""),
-            (204, ""),
-            (200, """{"items":[{"key":"playback.intro_skip_mode","value":"always","scope":"profile"}],"revision":32}"""),
-            (200, """{"key":"playback.auto_skip_credits","value":true,"scope":"profile_device","revision":33}"""),
-            (204, ""),
-            (200, """{"items":[{"key":"playback.auto_skip_credits","value":false,"scope":"default"}],"revision":34}"""));
-        using var api = Connect(server);
-        var feed = new PlaybackSettingsFeed(api);
-        Assert.Equal(new IntroSkipSetting(IntroSkipMode.Never, true, true), await feed.SetIntroSkipModeAsync(IntroSkipMode.Never));
-        Assert.Equal(IntroSkipMode.Never, feed.IntroSkip.Value);
-        Assert.Equal(new IntroSkipSetting(IntroSkipMode.Always, false, true), await feed.UseProfileIntroSkipModeAsync());
-        Assert.Equal(new BooleanSetting(true, true, true), await feed.SetAutoSkipCreditsAsync(true));
-        Assert.True(feed.AutoSkipCredits.Value);
-        Assert.Equal(new BooleanSetting(false, false, true), await feed.UseProfileAutoSkipCreditsAsync());
-
-        Assert.Equal("PUT", server.Requests[0].Method);
-        Assert.Equal("/silo/api/v2/settings/values/playback.intro_skip_mode", server.Requests[0].Path);
-        Assert.Contains("scope=profile_device", server.Requests[0].Parameters);
-        Assert.Equal("""{"value":"never"}""", server.Requests[0].Body);
-        Assert.Equal("DELETE", server.Requests[1].Method);
-        Assert.Equal("/silo/api/v2/settings/values/playback.intro_skip_mode", server.Requests[1].Path);
-        Assert.Contains("scope=profile_device", server.Requests[1].Parameters);
-        Assert.Equal("PUT", server.Requests[3].Method);
-        Assert.Equal("/silo/api/v2/settings/values/playback.auto_skip_credits", server.Requests[3].Path);
-        Assert.Contains("scope=profile_device", server.Requests[3].Parameters);
-        Assert.Equal("""{"value":true}""", server.Requests[3].Body);
-        Assert.Equal("DELETE", server.Requests[4].Method);
-        Assert.Equal("/silo/api/v2/settings/values/playback.auto_skip_credits", server.Requests[4].Path);
-        Assert.Contains("scope=profile_device", server.Requests[4].Parameters);
-    }
-
-    [Fact]
-    public async Task ShowNextUpWritesADeviceValueAndUseProfileSettingDeletesIt()
-    {
-        // TvSettingsScreen.kt PlaybackPicker.NextUpPrompt: a pick stores this device's value; "Use profile setting" deletes it.
-        using var server = InOrder(
-            (200, """{"key":"playback.next_up_prompt_seconds","value":60,"scope":"profile_device","revision":31}"""),
-            (204, ""),
-            (200, """{"items":[{"key":"playback.next_up_prompt_seconds","value":10,"scope":"profile"}],"revision":32}"""),
-            (200, """{"key":"playback.next_up_prompt_seconds","value":120,"scope":"profile_device","revision":33}"""));
-        using var api = Connect(server);
-        var feed = new PlaybackSettingsFeed(api);
-        Assert.Equal(new IntegerSetting(60, true, true), await feed.SetNextUpPromptSecondsAsync(60));
-        Assert.Equal(new IntegerSetting(60, true, true), feed.NextUpPromptSeconds);
-        Assert.Equal(new IntegerSetting(10, false, true), await feed.UseProfileNextUpPromptSecondsAsync());
-        Assert.Equal(new IntegerSetting(10, false, true), feed.NextUpPromptSeconds);
-        // The contract's range is 0–120 s.
-        Assert.Equal(new IntegerSetting(120, true, true), await feed.SetNextUpPromptSecondsAsync(600));
-
-        Assert.Equal("PUT", server.Requests[0].Method);
-        Assert.Equal("/silo/api/v2/settings/values/playback.next_up_prompt_seconds", server.Requests[0].Path);
-        Assert.Contains("scope=profile_device", server.Requests[0].Parameters);
-        Assert.Equal("""{"value":60}""", server.Requests[0].Body);
-        Assert.Equal("DELETE", server.Requests[1].Method);
-        Assert.Equal("/silo/api/v2/settings/values/playback.next_up_prompt_seconds", server.Requests[1].Path);
-        Assert.Contains("scope=profile_device", server.Requests[1].Parameters);
-        Assert.Equal("GET", server.Requests[2].Method);
-        Assert.Equal("""{"value":120}""", server.Requests[3].Body);
-    }
-
     private const string Stored = """{"key":"k","value":true,"scope":"profile_device","revision":4}""";
 
     private static string NextEpisodeRows(bool enabled, bool autoPlay, string enabledScope = "profile", string autoPlayScope = "profile") => $$"""
@@ -259,87 +174,35 @@ public sealed partial class PlaybackSettingsFeedTests
     }
 
     [Fact]
-    public async Task UseProfileSettingDropsBothOfThisDevicesValuesEvenWhenItHasOnlyOne()
-    {
-        // The server answers 404 for a value it doesn't have.
-        using var server = InOrder((200, NextEpisodeRows(false, false, "profile_device")), (204, ""), (404, "{}"), (200, NextEpisodeRows(true, false)));
-        using var api = Connect(server);
-        var feed = new PlaybackSettingsFeed(api);
-        await feed.RefreshAsync();
-        Assert.Equal(new NextEpisodeSetting(NextEpisodeMode.Ask, false, true), await feed.UseProfileNextEpisodeAsync());
-        Assert.Equal(["DELETE next_up_enabled", "DELETE auto_play_next"], Changes(server));
-    }
-
-    [Fact]
-    public async Task TheAudioLanguageIsStoredOnTheServerForThisDevice()
+    public async Task ReadsTheAudioLanguageAndWhoSetIt()
     {
         static string Row(string value, string scope) =>
-            $$"""{"items":[{"key":"playback.audio_language","value":{{value}},"scope":"{{scope}}","suggested_values":["en","ko"]}],"revision":35}""";
-        using var server = InOrder((200, Row("\"en\"", "profile")), (200, Stored), (200, Stored), (200, Row("\"x-silo-original\"", "profile_device")),
-            (204, ""), (200, Row("null", "default")));
+            $$"""{"items":[{"key":"playback.audio_language","value":{{value}},"scope":"{{scope}}"}],"revision":35}""";
+        using var server = InOrder((200, Row("\"en\"", "profile")), (200, Row("\"x-silo-original\"", "profile_device")),
+            (200, Row("null", "default")));
         using var api = Connect(server);
         var feed = new PlaybackSettingsFeed(api);
         Assert.Equal(new AudioLanguageSetting(), feed.AudioLanguage);
         await feed.RefreshAsync();
-        Assert.Equal(new AudioLanguageSetting("en", false, true, true), feed.AudioLanguage);
-        Assert.Equal(["en", "ko"], feed.AudioLanguageSuggestions);
-        Assert.Equal(new AudioLanguageSetting("ja", true, true, true), await feed.SetAudioLanguageAsync("ja"));
+        Assert.Equal(new AudioLanguageSetting("en", false, true), feed.AudioLanguage);
         // The original language of each title is a value of its own to store, and no language to look for.
-        Assert.Equal(new AudioLanguageSetting("", true, true, true), await feed.SetAudioLanguageAsync(SettingsLanguages.AudioOriginal));
         await feed.RefreshAsync();
-        Assert.Equal(new AudioLanguageSetting("", true, true, true), feed.AudioLanguage);
-        Assert.Equal(new AudioLanguageSetting("", false, true, true), await feed.UseProfileAudioLanguageAsync());
-        Assert.Equal(["PUT audio_language {\"value\":\"ja\"}", "PUT audio_language {\"value\":\"x-silo-original\"}", "DELETE audio_language"],
-            Changes(server));
-        Assert.All(server.Requests.Where(request => request.Method != "GET"), request => Assert.Contains("scope=profile_device", request.Parameters));
+        Assert.Equal(new AudioLanguageSetting("", true, true), feed.AudioLanguage);
+        await feed.RefreshAsync();
+        Assert.Equal(new AudioLanguageSetting("", false, true), feed.AudioLanguage);
         feed.Reset();
         Assert.Equal(new AudioLanguageSetting(), feed.AudioLanguage);
-        Assert.Empty(feed.AudioLanguageSuggestions);
     }
 
     [Fact]
-    public void ShowNextUpOffersTheTvChoicesWithTheirLabels()
+    public void IntroSkipModesRoundTripTheirWireValues()
     {
-        // TvSettingsScreen.kt NextUpPromptOptions and nextUpPromptLabel (settings_nextUp_atEnd and the plurals).
-        Assert.Equal([0, 10, 30, 60, 120], NextUpPromptChoices.Seconds);
-        Assert.Equal(["At end", "10 seconds before end", "30 seconds before end", "1 minute before end", "2 minutes before end"],
-            NextUpPromptChoices.Seconds.Select(NextUpPromptChoices.Label));
-        Assert.Equal("1 second before end", NextUpPromptChoices.Label(1));
-        Assert.Equal("45 seconds before end", NextUpPromptChoices.Label(45));
-        Assert.Equal("1 minute before end", NextUpPromptChoices.Label(90));
-        Assert.Equal("At end", NextUpPromptChoices.Label(-5));
-        Assert.Equal("Show Next Up", NextUpPromptChoices.Title);
-        Assert.Equal(30, NextUpPromptChoices.Default);
-    }
-
-    [Fact]
-    public void ShowNextUpChecksUseProfileSettingUntilThisDeviceHasItsOwnChoice()
-    {
-        Assert.Equal("profile", NextUpPromptChoices.SelectedId(new IntegerSetting(30)));
-        Assert.Equal("profile", NextUpPromptChoices.SelectedId(new IntegerSetting(60, false, true)));
-        Assert.Equal("60", NextUpPromptChoices.SelectedId(new IntegerSetting(60, true, true)));
-        Assert.Equal("0", NextUpPromptChoices.SelectedId(new IntegerSetting(0, true, true)));
-        // A device value set elsewhere that is not a choice checks none (the sheet focuses its first row).
-        Assert.Null(NextUpPromptChoices.SelectedId(new IntegerSetting(45, true, true)));
-        Assert.Equal(120, NextUpPromptChoices.FromId("120"));
-        Assert.Equal(0, NextUpPromptChoices.FromId("0"));
-        Assert.Null(NextUpPromptChoices.FromId("profile"));
-        Assert.Null(NextUpPromptChoices.FromId("45"));
-        Assert.Null(NextUpPromptChoices.FromId("-10"));
-        Assert.Null(NextUpPromptChoices.FromId(null));
-    }
-
-    [Fact]
-    public void IntroSkipModesRoundTripTheirWireValuesAndLabels()
-    {
-        Assert.Equal(["never", "ask", "always"], IntroSkipModes.All.Select(IntroSkipModes.Wire));
-        Assert.Equal(["Never", "Ask to skip", "Skip automatically"], IntroSkipModes.All.Select(IntroSkipModes.Label));
-        foreach (var mode in IntroSkipModes.All) Assert.Equal(mode, IntroSkipModes.FromWire(IntroSkipModes.Wire(mode)));
+        Assert.Equal(["never", "ask", "always"], Enum.GetValues<IntroSkipMode>().Select(IntroSkipModes.Wire));
+        foreach (var mode in Enum.GetValues<IntroSkipMode>()) Assert.Equal(mode, IntroSkipModes.FromWire(IntroSkipModes.Wire(mode)));
         Assert.Null(IntroSkipModes.FromWire("countdown"));
         Assert.Null(IntroSkipModes.FromWire(null));
         Assert.Equal(IntroSkipMode.Ask, IntroSkipModes.Default);
         Assert.Equal("playback.intro_skip_mode", IntroSkipModes.Key);
-        Assert.Equal("Skip Intros", IntroSkipModes.Title);
     }
 
     [Fact]
@@ -413,6 +276,31 @@ public class BufferingQualitySettingTests
             new PlaybackSettingsFeed(api, () => null) { Memory = memory }.BufferingQuality.Value);
     }
 
+    [Fact]
+    public async Task ThePlayerFollowsTheModeThatIsKnown()
+    {
+        using var server = InOrder((200, """{"items":[{"key":"playback.buffering_quality_mode","value":"ask","scope":"profile"}],"revision":30}"""));
+        using var client = GridFeedTests.SignedIn(server);
+        Assert.Equal(BufferingQualityMode.Always, client.Playback.BufferingQualityMode());
+        await client.Settings.RefreshAsync();
+        Assert.Equal(BufferingQualityMode.Ask, client.Playback.BufferingQualityMode());
+    }
+
+    [Fact]
+    public async Task WhatIsKnownIsTheSameObjectUntilItChangesAndStaysAfterTheClientIsGone()
+    {
+        var row = """{"items":[{"key":"playback.audio_language","value":"ja","scope":"profile"}],"revision":30}""";
+        using var server = InOrder((200, row), (200, row));
+        var client = GridFeedTests.SignedIn(server);
+        var feed = client.Settings;
+        await feed.RefreshAsync();
+        var known = feed.AudioLanguage;
+        await feed.RefreshAsync();
+        Assert.Same(known, feed.AudioLanguage);
+        client.Dispose();
+        Assert.Same(known, feed.AudioLanguage);
+    }
+
     [Theory]
     [InlineData(422, """{"status":422,"title":"Validation failed","detail":"No setting named x exists in this server's contract"}""")]
     [InlineData(404, """{"status":404,"title":"Not Found","detail":"unknown setting key"}""")]
@@ -420,52 +308,31 @@ public class BufferingQualitySettingTests
     public async Task AServerWithoutTheSettingHidesItAndStillReadsAutoPlay(int status, string refusal)
     {
         using var server = InOrder(
+            // This device had a value before the server lost the setting.
+            (200, """{"items":[{"key":"playback.buffering_quality_mode","value":"never","scope":"profile_device"}],"revision":30}"""),
             // Without Next episode's Off, then without this one too.
             (status, refusal),
             (status, refusal),
             (200, """{"items":[{"key":"playback.auto_play_next","value":false,"scope":"profile"}],"revision":20}"""));
         using var api = Connect(server);
         var feed = new PlaybackSettingsFeed(api);
-        feed.StoreBufferingQuality(new(BufferingQualityMode.Never, true, true));
+        await feed.RefreshAsync();
+        Assert.Equal(new BufferingQualitySetting(BufferingQualityMode.Never, true, true), feed.BufferingQuality);
         Assert.Equal(new BooleanSetting(false, false, true), await feed.RefreshAsync());
         Assert.Equal(new BufferingQualitySetting(), feed.BufferingQuality);
-        Assert.DoesNotContain("keys=playback.buffering_quality_mode", server.Requests[2].Parameters);
+        Assert.DoesNotContain("keys=playback.buffering_quality_mode", server.Requests[3].Parameters);
         // The Show Next Up lead came with the first settings manifest, as auto-play did, so the retry keeps it; Skip
         // Credits did too, and Skip Intros (revision 7) predates the v2 settings API.
-        Assert.Contains("keys=playback.next_up_prompt_seconds", server.Requests[2].Parameters);
-        Assert.Contains("keys=playback.intro_skip_mode", server.Requests[2].Parameters);
-        Assert.Contains("keys=playback.auto_skip_credits", server.Requests[2].Parameters);
+        Assert.Contains("keys=playback.next_up_prompt_seconds", server.Requests[3].Parameters);
+        Assert.Contains("keys=playback.intro_skip_mode", server.Requests[3].Parameters);
+        Assert.Contains("keys=playback.auto_skip_credits", server.Requests[3].Parameters);
     }
 
     [Fact]
-    public async Task APickStoresADeviceValueAndUseProfileSettingDeletesIt()
+    public void ModesRoundTripTheirWireValues()
     {
-        using var server = InOrder(
-            (200, """{"key":"playback.buffering_quality_mode","value":"ask","scope":"profile_device","revision":31}"""),
-            (204, ""),
-            (200, """
-                {"items":[{"key":"playback.auto_play_next","value":true,"scope":"default"},
-                {"key":"playback.buffering_quality_mode","value":"never","scope":"profile"}],"revision":32}
-                """));
-        using var api = Connect(server);
-        var feed = new PlaybackSettingsFeed(api);
-        Assert.Equal(new BufferingQualitySetting(BufferingQualityMode.Ask, true, true), await feed.SetBufferingQualityModeAsync(BufferingQualityMode.Ask));
-        Assert.Equal(BufferingQualityMode.Ask, feed.BufferingQuality.Value);
-        Assert.Equal(new BufferingQualitySetting(BufferingQualityMode.Never, false, true), await feed.UseProfileBufferingQualityModeAsync());
-        Assert.Equal("PUT", server.Requests[0].Method);
-        Assert.Equal("/silo/api/v2/settings/values/playback.buffering_quality_mode", server.Requests[0].Path);
-        Assert.Contains("scope=profile_device", server.Requests[0].Parameters);
-        Assert.Equal("""{"value":"ask"}""", server.Requests[0].Body);
-        Assert.Equal("DELETE", server.Requests[1].Method);
-        Assert.Contains("scope=profile_device", server.Requests[1].Parameters);
-    }
-
-    [Fact]
-    public void ModesRoundTripTheirWireValuesAndLabels()
-    {
-        Assert.Equal(["never", "ask", "always"], BufferingQualityModes.All.Select(BufferingQualityModes.Wire));
-        Assert.Equal(["Never", "Ask first", "Automatically"], BufferingQualityModes.All.Select(BufferingQualityModes.Label));
-        foreach (var mode in BufferingQualityModes.All) Assert.Equal(mode, BufferingQualityModes.FromWire(BufferingQualityModes.Wire(mode)));
+        Assert.Equal(["never", "ask", "always"], Enum.GetValues<BufferingQualityMode>().Select(BufferingQualityModes.Wire));
+        foreach (var mode in Enum.GetValues<BufferingQualityMode>()) Assert.Equal(mode, BufferingQualityModes.FromWire(BufferingQualityModes.Wire(mode)));
         Assert.Null(BufferingQualityModes.FromWire("sometimes"));
         Assert.Equal(BufferingQualityMode.Always, BufferingQualityModes.Default);
     }

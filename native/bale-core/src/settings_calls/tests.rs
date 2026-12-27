@@ -51,15 +51,16 @@ fn the_playback_settings_come_with_who_set_them() {
     assert_eq!(
         answer.unwrap(),
         json!({
-            "auto_play_next": { "value": false, "device_override": true },
-            "next_up_prompt_seconds": { "value": 120, "device_override": false },
-            "intro_skip_mode": { "value": "never", "device_override": true },
-            "auto_skip_credits": { "value": true, "device_override": false },
-            "audio_language": { "value": "pt-BR", "device_override": true },
+            "auto_play_next": { "value": false, "device_override": true, "known": true },
+            "next_up_prompt_seconds": { "value": 120, "device_override": false, "known": true },
+            "intro_skip_mode": { "value": "never", "device_override": true, "known": true },
+            "auto_skip_credits": { "value": true, "device_override": false, "known": true },
+            "audio_language": { "value": "pt-BR", "device_override": true, "known": true },
             "audio_language_suggestions": ["en", "ja"],
             "offers_original_language": false,
-            "buffering_quality_mode": { "value": "ask", "device_override": false },
-            "next_up_enabled": { "value": false, "device_override": true },
+            "buffering_quality_mode": { "value": "ask", "device_override": false, "known": true },
+            "next_up_enabled": { "value": false, "device_override": true, "known": true },
+            "was_read": true,
         })
     );
     assert_eq!(asked, [EVERY_PLAYBACK_KEY]);
@@ -81,25 +82,26 @@ fn a_playback_value_of_another_kind_counts_as_the_default() {
     assert_eq!(
         answer.unwrap(),
         json!({
-            "auto_play_next": { "value": true, "device_override": true },
-            "next_up_prompt_seconds": { "value": 30, "device_override": false },
-            "intro_skip_mode": { "value": "ask", "device_override": false },
-            "auto_skip_credits": { "value": false, "device_override": false },
-            "audio_language": { "value": "", "device_override": false },
+            "auto_play_next": { "value": true, "device_override": true, "known": true },
+            "next_up_prompt_seconds": { "value": 30, "device_override": false, "known": true },
+            "intro_skip_mode": { "value": "ask", "device_override": false, "known": true },
+            "auto_skip_credits": { "value": false, "device_override": false, "known": true },
+            "audio_language": { "value": "", "device_override": false, "known": true },
             "audio_language_suggestions": [],
             "offers_original_language": false,
-            "buffering_quality_mode": { "value": "always", "device_override": false },
-            "next_up_enabled": { "value": true, "device_override": false },
+            "buffering_quality_mode": { "value": "always", "device_override": false, "known": true },
+            "next_up_enabled": { "value": true, "device_override": false, "known": true },
+            "was_read": true,
         })
     );
 }
 
 #[test]
 fn an_older_server_is_asked_again_without_what_it_does_not_know() {
-    for (unknown, status, buffering, requests) in [
-        ("next_up_enabled", 422, json!("always"), 2),
-        ("buffering", 422, Value::Null, 3),
-        ("buffering", 404, Value::Null, 3),
+    for (unknown, status, knows_buffering, requests) in [
+        ("next_up_enabled", 422, true, 2),
+        ("buffering", 422, false, 3),
+        ("buffering", 404, false, 3),
     ] {
         let server = TestServer::start(move |request| match request.target.contains(unknown) {
             true => Reply::status(status),
@@ -107,8 +109,13 @@ fn an_older_server_is_asked_again_without_what_it_does_not_know() {
         });
         let (answer, asked) = asked(&server, playback);
         let answer = answer.unwrap();
-        assert_eq!(answer["next_up_enabled"], Value::Null);
-        assert_eq!(answer["buffering_quality_mode"]["value"], buffering);
+        let default =
+            |value, known| json!({ "value": value, "device_override": false, "known": known });
+        assert_eq!(answer["next_up_enabled"], default(json!(true), false));
+        assert_eq!(
+            answer["buffering_quality_mode"],
+            default(json!("always"), knows_buffering)
+        );
         assert_eq!(answer["auto_play_next"]["value"], json!(false));
         let mut every_key = EVERY_PLAYBACK_KEY;
         for asked in &asked {
@@ -143,7 +150,7 @@ fn the_original_language_is_no_language_however_it_is_stored() {
         let answer = answer.unwrap();
         assert_eq!(
             answer["audio_language"],
-            json!({ "value": "", "device_override": true })
+            json!({ "value": "", "device_override": true, "known": true })
         );
         assert_eq!(answer["offers_original_language"], json!(true));
     }
@@ -174,10 +181,10 @@ fn the_subtitle_settings_come_as_the_picker_and_the_player_take_them() {
         { "key": "playback.subtitle_appearance", "value": { "fontSize": "small" }, "scope": "profile_device" },
     ]);
     let answer = subtitle_settings(rows, json!(13));
-    assert_eq!(answer["language"], "pt-BR");
+    assert_eq!(answer["language"]["value"], "pt-BR");
     assert_eq!(answer["suggestions"], json!(["en", "ja"]));
-    assert_eq!(answer["mode"], "always");
-    assert_eq!(answer["show_forced"], false);
+    assert_eq!(answer["mode"]["value"], "always");
+    assert_eq!(answer["show_forced"]["value"], false);
     assert_eq!(answer["text_opacity_supported"], false);
     let appearance = Appearance {
         font_size: "small".into(),
@@ -185,7 +192,7 @@ fn the_subtitle_settings_come_as_the_picker_and_the_player_take_them() {
     };
     assert_eq!(
         answer["appearance"],
-        json!({ "value": appearance, "device_override": true })
+        json!({ "value": appearance, "device_override": true, "known": true })
     );
 }
 
@@ -195,11 +202,11 @@ fn subtitle_settings_nobody_set_are_the_defaults() {
     assert_eq!(
         answer,
         json!({
-            "language": "",
+            "language": { "value": "", "device_override": false, "known": true },
             "suggestions": [],
-            "mode": "auto",
-            "show_forced": true,
-            "appearance": { "value": Appearance::default(), "device_override": false },
+            "mode": { "value": "auto", "device_override": false, "known": true },
+            "show_forced": { "value": true, "device_override": false, "known": true },
+            "appearance": { "value": Appearance::default(), "device_override": false, "known": true },
             "text_opacity_supported": true,
         })
     );
@@ -222,7 +229,7 @@ fn only_a_language_tag_is_a_language() {
     ] {
         let rows = json!([{ "key": "playback.subtitle_language", "value": value }]);
         assert_eq!(
-            subtitle_settings(rows, json!(30))["language"],
+            subtitle_settings(rows, json!(30))["language"]["value"],
             expected,
             "{value}"
         );
@@ -246,14 +253,12 @@ fn a_failed_read_says_why() {
 #[test]
 fn a_value_is_stored_for_the_profile_or_for_this_device() {
     let server = TestServer::start(|_| ok(json!({ "revision": 4 })));
-    let write_value = |key: &str, scope: &str, value: Value| {
-        let arguments = arguments(json!({ "key": key, "scope": scope, "value": value }));
-        write(api(&server, &Stop::default()), &arguments).unwrap();
+    let write_value = |key: &str, scope: Scope, value: Value| {
+        write(api(&server, &Stop::default()), key, scope, &value).unwrap();
     };
-    write_value("playback.auto_play_next", "profile_device", json!(false));
-    write_value("a/b c", "profile", json!({ "size": "é\"" }));
-    let cleared = arguments(json!({ "key": "a/b c", "scope": "profile_device" }));
-    let (_, asked) = asked(&server, |api| clear(api, &cleared));
+    write_value("playback.auto_play_next", Scope::Device, json!(false));
+    write_value("a/b c", Scope::Profile, json!({ "size": "é\"" }));
+    let (_, asked) = asked(&server, |api| clear(api, "a/b c", Scope::Device));
     assert_eq!(
         asked,
         [
@@ -266,20 +271,23 @@ fn a_value_is_stored_for_the_profile_or_for_this_device() {
 
 #[test]
 fn removing_a_value_that_is_not_there_is_no_failure() {
-    let arguments = arguments(json!({ "key": "k", "scope": "profile_device" }));
     for (status, removed) in [(204, true), (404, true), (403, false), (422, false)] {
         let server = TestServer::start(move |_| Reply::status(status));
-        let answer = clear(api(&server, &Stop::default()), &arguments);
+        let answer = clear(api(&server, &Stop::default()), "k", Scope::Device);
         assert_eq!(answer.is_ok(), removed, "{status}");
     }
 }
 
 #[test]
 fn a_page_of_a_proxy_stored_nothing() {
-    let arguments = arguments(json!({ "key": "k", "scope": "profile", "value": 1 }));
     for (body, stored) in [("", true), ("null", true), ("<html>", false)] {
         let server = TestServer::start(move |_| Reply::ok(body.into()));
-        let written = write(api(&server, &Stop::default()), &arguments);
+        let written = write(
+            api(&server, &Stop::default()),
+            "k",
+            Scope::Profile,
+            &json!(1),
+        );
         assert_eq!(written.is_ok(), stored, "{body}");
     }
 }
