@@ -43,6 +43,7 @@ pub mod shell;
 pub mod sign_in_page;
 pub mod text_fields;
 pub mod title_page;
+pub mod window;
 
 #[cfg(test)]
 mod test_visit;

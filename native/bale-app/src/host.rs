@@ -73,7 +73,9 @@ impl Start {
 /// How a page goes on screen.
 #[derive(Clone, Debug, Deserialize)]
 pub struct Attach {
-    /// False: the page belongs to a viewer who has left, and shows nothing.
+    /// False: the page belongs to a viewer who has left, and shows nothing. Not from the host, like the next few of its kind
+    /// ([`Visit::complete`](crate::navigation::Visit::complete)).
+    #[serde(default)]
     pub current: bool,
     #[serde(flatten)]
     pub look: Look,
