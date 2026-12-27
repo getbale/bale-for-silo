@@ -301,8 +301,6 @@ internal sealed record BaleCoreApiFailure(string Error, uint? Failure = null, in
 [JsonSerializable(typeof(GridAnswer))]
 [JsonSerializable(typeof(FoundPerson[]))]
 [JsonSerializable(typeof(ResolvedPerson))]
-[JsonSerializable(typeof(PersonFacts))]
-[JsonSerializable(typeof(string[]))]
 [JsonSerializable(typeof(ItemDetail))]
 [JsonSerializable(typeof(SeasonChoice[]))]
 [JsonSerializable(typeof(EpisodeCard[]))]

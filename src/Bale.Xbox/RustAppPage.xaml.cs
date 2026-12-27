@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using Bale.Core.Browse;
+using Bale.Core.Detail;
 using Bale.Core.Native;
 using Bale.Xbox.Controls;
 using Bale.Xbox.Services;
@@ -18,29 +19,31 @@ using Windows.UI.Xaml.Navigation;
 namespace Bale.Xbox;
 
 /// <summary>
-/// The XAML side of the grid pages: History, Watchlist, Favorites, a row's Explore all, a Collection, a library's
-/// Collections and Browse (ui-pages.md B.2 item 2). What they load, remember and do is native/bale-app's grid_page, and
-/// native/bale-ui draws them; this page gives them a place, keys, focus and Narrator, and does what they ask for
-/// (step.rs's <c>Request</c>). A failed open shows the error state (RustPageFailure, behavior-spec ST-6).
+/// The XAML side of every page whose logic is Rust: the grid pages (History, Watchlist, Favorites, a row's Explore all, a
+/// Collection, a library's Collections and Browse) and a person's page. What they load, remember and do is
+/// native/bale-app's, and native/bale-ui draws them; this page gives them a place, keys, focus and Narrator, and does what
+/// they ask for (host.rs's <c>Request</c>). A failed open shows the error state (RustPageFailure, behavior-spec ST-6).
 /// </summary>
-public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus, IRustSurface
+public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IRustSurface
 {
     /// <summary>A system Back this soon after the page used a Back key is the same press.</summary>
     private const long SamePressMs = 500;
 
     private readonly RustPageFailure _failure;
     private readonly RustCardMenuHost _cardMenu;
-    private CatalogGridEntry? _entry;
+    private RustAppEntry? _entry;
     private RustUi? _rust;
     private ContainerVisual? _container;
     private RustPageLayer? _layer;
     // Sort and Filter, made when first opened.
     private OverlayMenuPanel? _menu;
     private bool _menuLeadsBack;
+    // A long text over the page, made when first opened.
+    private SkylineModalDialog? _reader;
     private long _usedBackAt = -SamePressMs;
     private bool _leaving;
 
-    public RustGridPage()
+    public RustAppPage()
     {
         InitializeComponent();
         _failure = new RustPageFailure(Root, Host, () => OnLoaded(this, new RoutedEventArgs()));
@@ -74,12 +77,13 @@ public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus, I
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);
-        _entry = e.Parameter as CatalogGridEntry;
+        _entry = e.Parameter as RustAppEntry;
     }
 
     protected override void OnNavigatedFrom(NavigationEventArgs e)
     {
         _menu?.Hide();
+        _reader?.Hide();
         base.OnNavigatedFrom(e);
     }
 
@@ -90,7 +94,8 @@ public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus, I
         var compositor = Window.Current.Compositor;
         var container = _container = compositor.CreateContainerVisual();
         var attach = AppPage.Attach(entry.IsCurrent(Session.Client), MenuCardOverlays.Current,
-            entry.Client.LibraryBrowse.RatingSources.Shown, NumberFormatInfo.CurrentInfo);
+            entry.Client.LibraryBrowse.RatingSources.Shown, NumberFormatInfo.CurrentInfo, DateOnly.FromDateTime(DateTime.Today),
+            TopMenuSettings.ShowAudiobooks(entry.Client));
         _rust = RustPageFailure.Open(() => RustUi.OpenApp(() => entry.Page, attach, compositor, container, (float)Host.ActualWidth,
             (float)Host.ActualHeight, PixelScale, OnRequest));
         if (_rust is null)
@@ -144,7 +149,7 @@ public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus, I
                 DetailRoute.Navigate(OuterFrame, Text(request, "content_id")!, Text(request, "kind"), Text(request, "library"));
                 break;
             case "grid" when entry.IsCurrent(Session.Client):
-                OuterFrame.Navigate(typeof(RustGridPage), new CatalogGridEntry(new GridSource(request.GetProperty("source").GetRawText()), entry.Client));
+                OuterFrame.Navigate(typeof(RustAppPage), RustAppEntry.Grid(new GridSource(request.GetProperty("source").GetRawText()), entry.Client));
                 break;
             case "preload" when entry.IsCurrent(Session.Client):
                 entry.Client.Detail.PreloadPage(Text(request, "content_id")!, Text(request, "library"));
@@ -167,6 +172,9 @@ public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus, I
             case "wait_for_writes":
                 _ = TellWritesSettledAsync(entry, request.GetProperty("ticket").GetUInt64());
                 break;
+            case "reader":
+                ShowReader(new SynopsisReaderContent(Text(request, "title")!, Text(request, "facts"), Tagline: null, Synopsis: Text(request, "text")!));
+                break;
         }
     }
 
@@ -175,13 +183,13 @@ public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus, I
     /// <summary>A Library tab's pages live in the shell's frame; Detail and a Collection still cover the shell.</summary>
     private Frame OuterFrame => ShellPage.Current?.Frame ?? Frame;
 
-    private static async Task TellWritesSettledAsync(CatalogGridEntry entry, ulong ticket)
+    private static async Task TellWritesSettledAsync(RustAppEntry entry, ulong ticket)
     {
         await entry.Client.Detail.WhenWritesSettledAsync();
         entry.Page.Tell("writes_settled", json => json.WriteNumber("ticket", ticket));
     }
 
-    /// <summary>The badges or the rating sources were read again: a grid page on screen gets them.</summary>
+    /// <summary>The badges or the rating sources were read again: a page on screen gets them.</summary>
     internal static void TellLook()
     {
         if (RustUi.Current?.App is { } page && Session.Client is { } client)
@@ -231,6 +239,19 @@ public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus, I
         _rust?.SetFocused(ReferenceEquals(FocusManager.GetFocusedElement(), Host));
     }
 
+    // ---- The reader
+
+    private void ShowReader(SynopsisReaderContent content)
+    {
+        if (_reader is null)
+        {
+            _reader = new SkylineModalDialog();
+            _reader.Dismissed += RestoreFocus;
+            Root.Children.Add(_reader);
+        }
+        if (!_reader.IsOpen) _reader.ShowReader(content);
+    }
+
     // ---- The card menu
 
     private RustCardTarget? FocusedCard()
@@ -243,12 +264,13 @@ public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus, I
 
     public void RestoreFocus()
     {
-        if (_failure.Focus() || _menu?.IsOpen == true) return;
+        if (_failure.Focus() || _menu?.IsOpen == true || _reader?.IsOpen == true) return;
         Host.Focus(FocusState.Programmatic);
     }
 
     public bool OnBack()
     {
+        if (_reader?.Dismiss() == true) return true;
         if (_menu?.IsOpen == true)
         {
             _entry?.Page.Tell("menu_back");
@@ -272,7 +294,7 @@ public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus, I
                 if (e.OriginalKey is VirtualKey.Escape or VirtualKey.GamepadB) _usedBackAt = Environment.TickCount64;
                 break;
             case RustUi.KeyReply.LeaveUp:
-                // Up from the first row or the pills: the top bar. A pushed page's Back, whose Down comes back to Host
+                // Up from the first row, the pills or a person's bio: the top bar. A pushed page's Back, whose Down comes back to Host
                 // (BackBar remembers it), where Rust still has its card; inline, the shell's selected tab.
                 if (Inline) ShellPage.Current?.FocusSelectedTab();
                 else BackBar.FocusFrom(Host);

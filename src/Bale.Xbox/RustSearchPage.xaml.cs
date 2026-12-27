@@ -562,8 +562,8 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus,
                 if (first < 0 || first >= _people.Count) return;
                 _focus.RememberPerson(_people[first].Id, first);
                 _focus.NoteOpened(FocusMap.SearchPeople);
-                var entry = new PersonPageEntry(_people[first].Id);
-                ShellPage.Current?.Frame.Navigate(typeof(RustPersonPage), entry);
+                if (Session.Client is { } client)
+                    ShellPage.Current?.Frame.Navigate(typeof(RustAppPage), RustAppEntry.Person(_people[first].Id, client));
                 break;
             case RustUi.GridEventKind.PersonFocus:
                 FocusOnCard(-1);

@@ -1,32 +1,15 @@
 //! First visits, paging, errors, empty pages, and what a card does.
 
+use std::sync::Arc;
+
+use bale_core::test_http::TestServer;
+
 use super::*;
+use crate::test_visit::Library as _;
 
 impl Visit {
-    fn heading(&self) -> &str {
-        match &self.screen.state {
-            State::Empty { heading, .. } => heading,
-            State::Error { message } => message,
-            state => panic!("{state:?}"),
-        }
-    }
-
-    fn activate(&mut self, index: usize) -> Option<Request> {
-        self.asked.clear();
-        let id = self.screen.items[index].id.clone();
-        self.drawn(grid_content::Event::Activate { index, id });
-        self.asked.pop()
-    }
-
     fn refuse(&mut self, status: u16, detail: &str) {
         self.library().refusal = Some((status, json!({ "title": "Refused", "detail": detail })));
-    }
-
-    fn rested(&mut self) -> Option<Request> {
-        self.asked.clear();
-        let ticket = self.rest.take()?;
-        self.step(Event::Rested { ticket });
-        self.asked.pop()
     }
 }
 
@@ -314,12 +297,12 @@ fn a_card_opens_its_title_in_the_pages_library() {
 #[test]
 fn the_title_of_a_card_that_keeps_focus_is_read_ahead() {
     let mut visit = Visit::open(movies(), "ab");
-    let first = visit.rest;
+    let first = visit.wait;
     visit.focus_card(1, 0);
     // Focus has moved on from the first one.
     visit.asked.clear();
-    if let Some(ticket) = first {
-        visit.step(Event::Rested { ticket });
+    if let Some((timer, ticket)) = first {
+        visit.step(Event::TimeUp { timer, ticket });
     }
     assert!(visit.asked.is_empty());
     let preload = |id: &str| Request::Preload {
@@ -354,7 +337,7 @@ fn pictures_come_from_the_cards_on_the_page() {
     let key = visit.screen.items[1].picture.clone().unwrap();
     let keys = vec!["unknown".to_owned(), key.clone()];
     let event = grid_content::Event::WantPictures(keys);
-    let steps = visit.page.step(Event::Drawn { event, line: 0 });
+    let steps = visit.page.step(Event::Drawn { event, place: 0 });
     let [Step::Pictures(pictures)] = &steps[..] else {
         panic!("{steps:?}");
     };
@@ -373,7 +356,10 @@ fn another_viewers_page_shows_nothing() {
         current: false,
         ..attach()
     };
-    visit.step(Event::Open { attach, scale: 2.0 });
+    visit.step(Event::Open {
+        attach: Box::new(attach),
+        scale: 2.0,
+    });
     assert_eq!(visit.heading(), "Row unavailable");
     assert!(visit.pills().is_empty() && visit.reads().is_empty());
     visit.drawn(grid_content::Event::Retry);

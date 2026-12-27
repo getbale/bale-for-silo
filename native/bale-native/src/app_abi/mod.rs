@@ -1,0 +1,230 @@
+//! The pages whose logic is Rust (native/bale-app; docs/rust-app-plan.md). The host makes an app page when it goes
+//! somewhere, opens it in a container when it comes on screen, and frees it when there is no way back to it. Keys, focus,
+//! resizing and closing go through the drawn page's handle, as for every page.
+//!
+//! - `bale_app_create(session, json, length, &app)`: `json` is `Start`.
+//! - `bale_app_open(app, compositor, container, width, height, scale, assets, assets_length, json, length, requests,
+//!   &handle)`: `json` is `Attach`. `requests(text, length)` gets what the host is to do while the page is on screen,
+//!   `Request`'s JSON: on the UI thread, never inside a call to the DLL.
+//! - `bale_app_tell(app, json, length)`: `json` is `Told`.
+//! - `bale_app_menu_card(app, &text, &length)`: the facts of the card with focus (`PageCard`), for its menu; S_FALSE when
+//!   it has none.
+//! - `bale_app_free(app)`: from any thread.
+
+mod run;
+mod screens;
+
+use std::ffi::c_void;
+use std::sync::Arc;
+
+use bale_app::grid_page::GridPage;
+use bale_app::host::{Attach, Start, Told};
+use bale_app::person_page::PersonPage;
+use bale_core::abi_api::ApiSession;
+use ui::log;
+
+use self::run::{Common, Requests, Running};
+use super::{
+    E_HANDLE, E_INVALIDARG, E_POINTER, E_UNEXPECTED, OK, S_FALSE, STATE, guard, open_page, text,
+};
+
+pub use self::run::{host_focus, off_screen};
+
+/// Makes a page. It shows nothing before `bale_app_open`.
+///
+/// # Safety
+/// `session` is an open `bale_core_api_open` session, `json` points to `length` bytes and `app` is writable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_app_create(
+    session: *const ApiSession,
+    json: *const u8,
+    length: usize,
+    app: *mut u64,
+) -> i32 {
+    if session.is_null() || app.is_null() {
+        return E_POINTER;
+    }
+    guard("app create", || {
+        // SAFETY: the caller's promise.
+        let json = unsafe { text(json, length) };
+        let Some(Ok(start)) = json.map(serde_json::from_str::<Start>) else {
+            return E_INVALIDARG;
+        };
+        // SAFETY: the session is open, so this takes one more reference to it.
+        let session = unsafe {
+            Arc::increment_strong_count(session);
+            Arc::from_raw(session)
+        };
+        let id = session.id();
+        let created = run::add(session, |saved| -> Box<dyn Running> {
+            match start {
+                Start::Grid(mut start) => {
+                    start.viewer = format!("{id} {}", start.viewer);
+                    Box::new(GridPage::new(start, saved))
+                }
+                Start::Person(start) => Box::new(PersonPage::new(start)),
+            }
+        });
+        match created {
+            // SAFETY: checked non-null; writable as the caller promises.
+            Ok(created) => unsafe { app.write(created) },
+            Err(error) => return error.code().0,
+        }
+        OK
+    })
+}
+
+/// Ends a page for good. A stale number does nothing. From any thread.
+#[unsafe(no_mangle)]
+pub extern "C" fn bale_app_free(app: u64) {
+    run::free(app);
+}
+
+/// Opens an app page in `container`, as `bale_ui_grid_open` a grid the host fills. Close it with `bale_ui_close`.
+///
+/// # Safety
+/// As `bale_ui_grid_open`; `json` points to `length` bytes, and `requests` stays callable until the page is closed.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_app_open(
+    app: u64,
+    compositor: *mut c_void,
+    container: *mut c_void,
+    width: f32,
+    height: f32,
+    scale: f32,
+    assets: *const u8,
+    assets_length: usize,
+    json: *const u8,
+    length: usize,
+    requests: Option<Requests>,
+    handle: *mut u64,
+) -> i32 {
+    let Some(requests) = requests else {
+        return E_POINTER;
+    };
+    // SAFETY: the caller's promise.
+    let attach = unsafe { text(json, length) }.map(serde_json::from_str::<Attach>);
+    let Some(Ok(attach)) = attach else {
+        return E_INVALIDARG;
+    };
+    if run::with(app, |_| ()).is_none() {
+        return E_HANDLE;
+    }
+    // SAFETY: the caller's promises, passed on.
+    let opened = unsafe {
+        open_page(
+            (compositor, container),
+            (width, height, scale),
+            (assets, assets_length),
+            handle,
+            |host| {
+                let gone = || Err(windows_core::HRESULT(E_HANDLE).into());
+                run::with(app, |page| page.install(app, host)).unwrap_or_else(gone)
+            },
+        )
+    };
+    if opened != OK {
+        return opened;
+    }
+    guard("app open", || {
+        let Some(handle) = STATE.with_borrow(|state| Some(state.open.as_ref()?.handle)) else {
+            return E_UNEXPECTED;
+        };
+        run::on_screen(app, handle, requests);
+        let attach = Box::new(attach);
+        run::tell(app, Common::Open { attach, scale });
+        OK
+    })
+}
+
+/// Tells an app page what happened at the host. One that is not on screen ignores it.
+///
+/// # Safety
+/// `json` points to `length` bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_app_tell(app: u64, json: *const u8, length: usize) -> i32 {
+    // SAFETY: the caller's promise.
+    let told = unsafe { text(json, length) }.map(serde_json::from_str::<Told>);
+    let Some(Ok(told)) = told else {
+        log::write("the host told a page something it doesn't know");
+        return E_INVALIDARG;
+    };
+    guard("app tell", || {
+        run::tell(app, Common::Told(told));
+        OK
+    })
+}
+
+/// The facts of the card with focus, for its menu, as `PageCard`'s JSON; give the text back to `bale_ui_free`. S_FALSE and
+/// nothing written when no card has focus, or one without a menu.
+///
+/// # Safety
+/// `card` and `length` are writable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_app_menu_card(
+    app: u64,
+    card: *mut *mut u8,
+    length: *mut usize,
+) -> i32 {
+    let facts = || run::with(app, |page| Some(page.focused_card()?.facts())).flatten();
+    // SAFETY: the caller's promise.
+    unsafe { give(card, length, facts) }
+}
+
+/// What the page shows and how, for the debug server's `where`; give the text back to `bale_ui_free`.
+///
+/// # Safety
+/// `description` and `length` are writable.
+#[cfg(feature = "debug-probes")]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_app_describe(
+    app: u64,
+    description: *mut *mut u8,
+    length: *mut usize,
+) -> i32 {
+    // SAFETY: the caller's promise.
+    unsafe {
+        give(description, length, || {
+            run::with(app, |page| page.description())
+        })
+    }
+}
+
+/// Writes what `make` gives as a text the host frees; S_FALSE when it gives nothing.
+///
+/// # Safety
+/// `text` and `length` are writable, or null.
+unsafe fn give<T: ToString>(
+    text: *mut *mut u8,
+    length: *mut usize,
+    make: impl FnOnce() -> Option<T>,
+) -> i32 {
+    if text.is_null() || length.is_null() {
+        return E_POINTER;
+    }
+    guard("app text", || {
+        let Some(made) = make() else {
+            return S_FALSE;
+        };
+        let bytes = made.to_string().into_bytes().into_boxed_slice();
+        // SAFETY: checked non-null; writable as the caller promises.
+        unsafe {
+            length.write(bytes.len());
+            text.write(Box::into_raw(bytes).cast());
+        }
+        OK
+    })
+}
+
+/// The next call of an app page with this name gets no answer from the server (the debug server's `fault app`).
+///
+/// # Safety
+/// `name` points to `length` bytes.
+#[cfg(feature = "debug-probes")]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_app_fail_next_call(name: *const u8, length: usize) {
+    // SAFETY: the caller's promise.
+    if let Some(name) = unsafe { text(name, length) } {
+        run::fault::arm(name.to_owned());
+    }
+}

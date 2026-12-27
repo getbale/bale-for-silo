@@ -8,8 +8,7 @@ using Windows.Foundation;
 namespace Bale.Xbox.Services;
 
 /// <summary>
-/// What the pages with a grid of cards share (<see cref="RustGridPage"/>, <see cref="RustSearchPage"/>,
-/// <see cref="RustPersonPage"/>): bale-core holds the cards, bale-ui draws them.
+/// What <see cref="RustAppPage"/> and <see cref="RustSearchPage"/> share: bale-core holds the cards, bale-ui draws them.
 /// </summary>
 internal static class RustGridCards
 {

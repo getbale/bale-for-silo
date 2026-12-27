@@ -9,5 +9,8 @@ public sealed partial class SiloClient
     /// <param name="filter">A library's kept choices, as the page gave them.</param>
     /// <param name="preserve">Whether the library keeps its choices.</param>
     public AppPage CreateGridPage(GridSource source, string? filter = null, bool preserve = false) =>
-        _native.CreateGridPage(AppPage.GridStart(source, ProfileId, filter, preserve));
+        _native.CreatePage(AppPage.GridStart(source, ProfileId, filter, preserve));
+
+    /// <summary>Makes a person's page.</summary>
+    public AppPage CreatePersonPage(string personId) => _native.CreatePage(AppPage.PersonStart(personId));
 }

@@ -1,0 +1,424 @@
+//! Runs the pages: gives each its events, and carries out what it says.
+
+use std::any::Any;
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::path::PathBuf;
+use std::sync::{Arc, OnceLock};
+use std::time::Duration;
+
+use bale_app::grid_page::saved::SavedLists;
+use bale_app::host::{Attach, Request, Told};
+use bale_app::page::{Call, Event, Step};
+use bale_core::abi_api::ApiSession;
+use bale_core::abi_pictures;
+use bale_core::api::{ApiError, Stop};
+use bale_core::catalog::address::Address;
+use bale_core::catalog::card::Card;
+use ui::log;
+use ui::win::UiThread;
+use windows::Foundation::TypedEventHandler;
+use windows::System::{DispatcherQueue, DispatcherQueueTimer};
+
+use super::super::{Host, Kind, OK, guard};
+use super::screens::{Screen, View};
+
+/// What the host is to do for the page on screen, as JSON.
+pub type Requests = extern "C" fn(json: *const u8, length: usize);
+
+/// The thread the pages are on.
+static UI: OnceLock<UiThread> = OnceLock::new();
+
+thread_local! {
+    static APPS: RefCell<Apps> = RefCell::default();
+}
+
+#[derive(Default)]
+struct Apps {
+    created: u64,
+    pages: HashMap<u64, App>,
+    saved: SavedLists,
+    shown: Option<Shown>,
+}
+
+struct App {
+    page: Box<dyn Running>,
+    session: Arc<ApiSession>,
+}
+
+/// The page on screen, for one visit.
+struct Shown {
+    app: u64,
+    /// The drawn page's, which no other visit has.
+    handle: u64,
+    requests: Requests,
+    /// Ends the visit's calls when it leaves.
+    stop: Arc<Stop>,
+    timers: HashMap<u8, Timer>,
+}
+
+struct Timer {
+    timer: DispatcherQueueTimer,
+    ticket: u64,
+}
+
+impl Drop for Shown {
+    fn drop(&mut self) {
+        for Timer { timer, .. } in self.timers.values() {
+            _ = timer.Stop();
+        }
+    }
+}
+
+// ---- The pages, whatever they are
+
+/// What every page is told alike.
+pub enum Common {
+    Open { attach: Box<Attach>, scale: f32 },
+    Close,
+    HostFocus(bool),
+    TimeUp { timer: u8, ticket: u64 },
+    Told(Told),
+}
+
+impl<Drawn, C: Call> From<Common> for Event<Drawn, C> {
+    fn from(event: Common) -> Self {
+        match event {
+            Common::Open { attach, scale } => Self::Open { attach, scale },
+            Common::Close => Self::Close,
+            Common::HostFocus(has_focus) => Self::HostFocus(has_focus),
+            Common::TimeUp { timer, ticket } => Self::TimeUp { timer, ticket },
+            Common::Told(told) => Self::Told(told),
+        }
+    }
+}
+
+/// A page of a kind that isn't known.
+pub trait Running: Any {
+    /// Draws it for the first time in this visit.
+    fn install(&self, app: u64, host: &Host) -> windows_core::Result<Kind>;
+    /// [`step`] for its kind.
+    fn stepper(&self) -> fn(u64, Common);
+    fn focused_card(&self) -> Option<&Card>;
+    #[cfg(feature = "debug-probes")]
+    fn description(&self) -> String;
+}
+
+impl<P: Screen> Running for P {
+    fn install(&self, app: u64, host: &Host) -> windows_core::Result<Kind> {
+        let handle = host.handle;
+        let says = Arc::new(move |event| drawn_page_says::<P>(app, handle, event));
+        P::View::install(host, self.title(), says)?;
+        Ok(P::View::KIND)
+    }
+
+    fn stepper(&self) -> fn(u64, Common) {
+        |app, event| step::<P>(app, event.into())
+    }
+
+    fn focused_card(&self) -> Option<&Card> {
+        self.menu_card()
+    }
+
+    #[cfg(feature = "debug-probes")]
+    fn description(&self) -> String {
+        self.describe()
+    }
+}
+
+/// Keeps a new page, and gives it its number. `make` gets what the saved lists share.
+pub fn add(
+    session: Arc<ApiSession>,
+    make: impl FnOnce(&mut SavedLists) -> Box<dyn Running>,
+) -> windows_core::Result<u64> {
+    if UI.get().is_none() {
+        _ = UI.set(UiThread::current()?);
+    }
+    Ok(APPS.with_borrow_mut(|apps| {
+        apps.created += 1;
+        let page = make(&mut apps.saved);
+        apps.pages.insert(apps.created, App { page, session });
+        apps.created
+    }))
+}
+
+/// Ends a page for good, from any thread.
+pub fn free(app: u64) {
+    if let Some(ui) = UI.get() {
+        ui.post(move || {
+            let page = APPS.with_borrow_mut(|apps| apps.pages.remove(&app));
+            drop(page);
+        });
+    }
+}
+
+/// `read` of a page; None when it isn't there.
+pub fn with<T>(app: u64, read: impl FnOnce(&dyn Running) -> T) -> Option<T> {
+    APPS.with_borrow(|apps| Some(read(&*apps.pages.get(&app)?.page)))
+}
+
+/// The page is drawn, as `handle`.
+pub fn on_screen(app: u64, handle: u64, requests: Requests) {
+    APPS.with_borrow_mut(|apps| {
+        apps.shown = Some(Shown {
+            app,
+            handle,
+            requests,
+            stop: Arc::default(),
+            timers: HashMap::new(),
+        });
+    });
+}
+
+/// The drawn page is gone.
+pub fn off_screen() {
+    let shown = APPS.with_borrow_mut(|apps| apps.shown.take());
+    if let Some(shown) = shown {
+        shown.stop.stop();
+        tell(shown.app, Common::Close);
+    }
+}
+
+/// The host's focus came to the drawn page or left it.
+pub fn host_focus(handle: u64, has_focus: bool) {
+    let app = shown(|shown| (shown.handle == handle).then_some(shown.app));
+    if let Some(app) = app {
+        guard("app page", || {
+            tell(app, Common::HostFocus(has_focus));
+            OK
+        });
+    }
+}
+
+fn shown<T>(read: impl FnOnce(&Shown) -> Option<T>) -> Option<T> {
+    APPS.with_borrow(|apps| read(apps.shown.as_ref()?))
+}
+
+/// The drawn page's handle while `app` is on screen.
+fn handle_of(app: u64) -> Option<u64> {
+    shown(|shown| (shown.app == app).then_some(shown.handle))
+}
+
+// ---- Events in, steps out
+
+/// Gives a page an event that all pages know.
+pub fn tell(app: u64, event: Common) {
+    if let Some(step) = with(app, Running::stepper) {
+        step(app, event);
+    }
+}
+
+fn step<P: Screen>(app: u64, event: Event<P::Drawn, P::Call>) {
+    let steps = APPS.with_borrow_mut(|apps| {
+        let page: &mut dyn Any = &mut *apps.pages.get_mut(&app)?.page;
+        Some(page.downcast_mut::<P>()?.step(event))
+    });
+    for step in steps.into_iter().flatten() {
+        carry_out::<P>(app, step);
+    }
+}
+
+/// [`step`] for the thread's own calls: a panic ends the page alone.
+fn step_later<P: Screen>(app: u64, event: Event<P::Drawn, P::Call>) {
+    guard("app page", || {
+        step::<P>(app, event);
+        OK
+    });
+}
+
+fn carry_out<P: Screen>(app: u64, step: Step<P::Draw, P::Call>) {
+    let handle = handle_of(app);
+    match (step, handle) {
+        (Step::Call(call), _) => work::<P>(app, handle, call),
+        (Step::Draw(draw), Some(_)) => _ = P::View::with("app page", |view| P::draw(view, draw)),
+        (Step::Pictures(pictures), Some(handle)) => {
+            for (key, address) in pictures {
+                picture::<P::View>(handle, key, address.as_ref());
+            }
+        }
+        (
+            Step::Wait {
+                timer,
+                ticket,
+                after,
+            },
+            Some(_),
+        ) => wait(app, timer, ticket, after),
+        (Step::Ask(request), Some(handle)) => ask(handle, &request),
+        (_, None) => {}
+    }
+}
+
+/// The drawn page says something. It is never inside a call to the DLL.
+fn drawn_page_says<P: Screen>(app: u64, handle: u64, event: P::Drawn) {
+    if handle_of(app) == Some(handle) {
+        let place = P::View::place(&event);
+        step_later::<P>(app, Event::Drawn { event, place });
+    }
+}
+
+// ---- The server
+
+/// Makes a call on a thread of its own, and gives the page the answer: in the visit that asked, or whenever it comes when
+/// the call outlives the visit.
+fn work<P: Screen>(app: u64, visit: Option<u64>, call: P::Call) {
+    let outlives = call.outlives_the_visit();
+    if visit.is_none() && !outlives {
+        return;
+    }
+    let session = APPS.with_borrow(|apps| Some(Arc::clone(&apps.pages.get(&app)?.session)));
+    let stop = shown(|shown| Some(Arc::clone(&shown.stop))).filter(|_| !outlives);
+    let (Some(session), Some(ui)) = (session, UI.get().cloned()) else {
+        return;
+    };
+    let name = call.name();
+    let run = move || {
+        let run = || session.with_login(&stop.unwrap_or_default(), |api| make(&call, api));
+        let answer = catch_unwind(AssertUnwindSafe(run)).unwrap_or(Err(ApiError::Unreadable));
+        if let Err(error) = &answer {
+            log::write(&format!("{name}: {}", kind_of(error)));
+        }
+        ui.post(move || {
+            if outlives || handle_of(app) == visit {
+                step_later::<P>(app, Event::Answered { call, answer });
+            }
+        });
+    };
+    let spawned = std::thread::Builder::new()
+        .name("bale-app".into())
+        .spawn(run);
+    if let Err(error) = spawned {
+        // The page keeps its skeleton. Out of threads, the app has other troubles.
+        log::write(&format!("{name}: no thread: {error}"));
+    }
+}
+
+fn make<C: Call>(call: &C, api: bale_core::api::Api) -> Result<C::Answer, ApiError> {
+    #[cfg(feature = "debug-probes")]
+    if fault::takes(call.name()) {
+        return Err(ApiError::NoAnswer(bale_core::http_request::Failure::Other));
+    }
+    call.make(api)
+}
+
+/// Why there is no answer, without what the server or the address says.
+fn kind_of(error: &ApiError) -> String {
+    match error {
+        ApiError::Stopped => "stopped".to_owned(),
+        ApiError::NoAnswer(failure) => format!("no answer ({failure:?})"),
+        ApiError::Refused(refusal) => format!("refused with {}", refusal.status),
+        ApiError::Unreadable | ApiError::Invalid(_) | ApiError::OtherQuery => {
+            "an answer that can't be read".to_owned()
+        }
+    }
+}
+
+/// Calls that are to fail, for the debug server.
+#[cfg(feature = "debug-probes")]
+pub mod fault {
+    use std::sync::{Mutex, PoisonError};
+
+    static NEXT: Mutex<Option<String>> = Mutex::new(None);
+
+    /// The next call with this [name](bale_app::page::Call::name) gets no answer from the server.
+    pub fn arm(name: String) {
+        *NEXT.lock().unwrap_or_else(PoisonError::into_inner) = Some(name);
+    }
+
+    pub fn takes(name: &str) -> bool {
+        let mut next = NEXT.lock().unwrap_or_else(PoisonError::into_inner);
+        next.take_if(|armed| armed == name).is_some()
+    }
+}
+
+// ---- Pictures
+
+/// Gets a picture for the drawn page: at once from the disk, else later.
+fn picture<V: View>(handle: u64, key: String, address: Option<&Address>) {
+    let Some(address) = address else {
+        give_picture::<V>(handle, &key, None, false);
+        return;
+    };
+    let Some(ui) = UI.get().cloned() else {
+        return;
+    };
+    abi_pictures::file(
+        address,
+        Box::new(move |path, cached| {
+            if cached {
+                give_picture::<V>(handle, &key, path, true);
+            } else {
+                ui.post(move || give_picture::<V>(handle, &key, path, false));
+            }
+        }),
+    );
+}
+
+fn give_picture<V: View>(handle: u64, key: &str, path: Option<PathBuf>, cached: bool) {
+    if shown(|shown| Some(shown.handle)) == Some(handle) {
+        _ = V::with("picture", |view| view.picture(key, path, cached));
+    }
+}
+
+// ---- Time
+
+/// Tells the page after a while. A timer runs once at a time, and not after the visit.
+fn wait(app: u64, timer: u8, ticket: u64, after: Duration) {
+    let started = APPS.with_borrow_mut(|apps| -> windows_core::Result<()> {
+        let Some(shown) = &mut apps.shown else {
+            return Ok(());
+        };
+        let waiting = match shown.timers.entry(timer) {
+            std::collections::hash_map::Entry::Occupied(entry) => entry.into_mut(),
+            std::collections::hash_map::Entry::Vacant(entry) => entry.insert(Timer {
+                timer: new_timer(app, shown.handle, timer)?,
+                ticket,
+            }),
+        };
+        waiting.ticket = ticket;
+        waiting.timer.Stop()?;
+        waiting.timer.SetInterval(after.into())?;
+        waiting.timer.Start()
+    });
+    if let Err(error) = started {
+        log::write(&format!("no timer: {error}"));
+    }
+}
+
+fn new_timer(app: u64, handle: u64, timer: u8) -> windows_core::Result<DispatcherQueueTimer> {
+    let made = DispatcherQueue::GetForCurrentThread()?.CreateTimer()?;
+    made.SetIsRepeating(false)?;
+    made.Tick(&TypedEventHandler::new(move |_, _| {
+        let ticket = shown(|shown| {
+            let waiting = shown
+                .timers
+                .get(&timer)
+                .filter(|_| shown.handle == handle)?;
+            Some(waiting.ticket)
+        });
+        if let Some(ticket) = ticket {
+            guard("app page", || {
+                tell(app, Common::TimeUp { timer, ticket });
+                OK
+            });
+        }
+        Ok(())
+    }))?;
+    Ok(made)
+}
+
+// ---- The host
+
+/// Asks the host, in turn with input: never inside one of its own calls.
+fn ask(handle: u64, request: &Request) {
+    let (Ok(json), Some(ui)) = (serde_json::to_vec(request), UI.get()) else {
+        return;
+    };
+    ui.post(move || {
+        let requests = shown(|shown| (shown.handle == handle).then_some(shown.requests));
+        if let Some(requests) = requests {
+            requests(json.as_ptr(), json.len());
+        }
+    });
+}

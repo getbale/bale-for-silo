@@ -13,7 +13,7 @@ namespace Bale.Xbox.Services;
 /// </summary>
 internal sealed unsafe partial class RustUi : IDisposable
 {
-    internal const uint ExpectedAbi = 63;
+    internal const uint ExpectedAbi = 64;
     private const string Library = "bale_native";
 
     /// <summary>What became of a key (the DLL's Reply).</summary>
@@ -38,7 +38,7 @@ internal sealed unsafe partial class RustUi : IDisposable
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_stats(ulong handle, byte** text, nuint* length);
     [DllImport(Library, ExactSpelling = true)] private static extern void bale_ui_free(byte* text, nuint length);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_app_describe(ulong app, byte** text, nuint* length);
-    [DllImport(Library, ExactSpelling = true)] private static extern void bale_app_fail_next_read();
+    [DllImport(Library, ExactSpelling = true)] private static extern void bale_app_fail_next_call(byte* name, nuint length);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_trueline(ulong handle, byte** text, nuint* length);
 #endif
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_close(ulong handle, int transition);
@@ -51,7 +51,6 @@ internal sealed unsafe partial class RustUi : IDisposable
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_grid_focus_item(ulong handle, int index);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_grid_set_header(ulong handle, byte* json, nuint jsonLength);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_grid_focus_control(ulong handle, int index);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_grid_set_person(ulong handle, byte* json, nuint jsonLength);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_grid_set_people(ulong handle, byte* json, nuint jsonLength);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_grid_focus_person(ulong handle, int index);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_grid_set_action(ulong handle, byte* label, nuint labelLength);
@@ -198,8 +197,8 @@ internal sealed unsafe partial class RustUi : IDisposable
         OpenPage(PageKind.Grid, compositor, container, width, height, scale, title) is { } page ? page.With(events) : null;
 
     /// <summary>
-    /// Opens a page whose logic is Rust (native/bale-native/src/app_abi.rs); <paramref name="requests"/> gets what it wants
-    /// done (step.rs's <c>Request</c>) on the UI thread, never inside a call to the DLL. Null (and logged) when it can't.
+    /// Opens a page whose logic is Rust (native/bale-native/src/app_abi); <paramref name="requests"/> gets what it wants
+    /// done (host.rs's <c>Request</c>) on the UI thread, never inside a call to the DLL. Null (and logged) when it can't.
     /// </summary>
     /// <param name="attach"><see cref="AppPage.Attach"/>.</param>
     internal static RustUi? OpenApp(Func<AppPage> app, byte[] attach, Windows.UI.Composition.Compositor compositor,
@@ -889,15 +888,6 @@ internal sealed unsafe partial class RustUi : IDisposable
         fixed (byte* text = bytes) Check("header", bale_ui_grid_set_header(_handle, text, (nuint)bytes.Length));
     }
 
-    /// <summary>
-    /// Makes the grid a person's page, or updates its info box: <see cref="Bale.Core.Browse.RustPersonItems.PersonJson"/>.
-    /// </summary>
-    internal void SetPerson(string json)
-    {
-        var bytes = Encoding.UTF8.GetBytes(json);
-        fixed (byte* text = bytes) Check("person", bale_ui_grid_set_person(_handle, text, (nuint)bytes.Length));
-    }
-
     /// <summary>Search's People rail: <see cref="Bale.Core.Browse.RustSearchItems.PeopleJson"/>; an empty list takes it away.</summary>
     internal void SetPeople(string json)
     {
@@ -1142,8 +1132,12 @@ internal sealed unsafe partial class RustUi : IDisposable
         }
     }
 
-    /// <summary>The next page of cards that a page reads itself gets no answer (`fault catalog`).</summary>
-    internal static void FailNextAppRead() => bale_app_fail_next_read();
+    /// <summary>The next call with this name (a <c>Call</c>'s in native/bale-app) that a page makes itself gets no answer.</summary>
+    internal static void FailNextAppCall(string name)
+    {
+        var bytes = Encoding.UTF8.GetBytes(name);
+        fixed (byte* text = bytes) bale_app_fail_next_call(text, (nuint)bytes.Length);
+    }
 
     /// <summary>The DLL's measurements as JSON, of the open page or of the process alone.</summary>
     internal static string Stats()

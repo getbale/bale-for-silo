@@ -25,6 +25,6 @@ public sealed partial class ShellPage
         // A profile-menu row returns to the avatar (as the menu's own focus did).
         shell._personalReturnToProfile = shell.ShellProfileActivating;
         shell.ClosePanels();
-        shell.Frame.Navigate(typeof(RustGridPage), new CatalogGridEntry(source, client));
+        shell.Frame.Navigate(typeof(RustAppPage), RustAppEntry.Grid(source, client));
     }
 }

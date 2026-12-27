@@ -2,7 +2,6 @@ using System.Xml.Linq;
 using Bale.Core.Api.Models;
 using Bale.Core.Browse;
 using Bale.Core.Connection;
-using Bale.Core.People;
 using Bale.Core.Settings;
 using UserLibrary = Bale.Core.Profiles.UserLibrary;
 
@@ -72,24 +71,6 @@ public class ShowAudiobooksTests
         Assert.DoesNotContain("home.invalid", key);
         Assert.DoesNotContain("one", key[ShowAudiobooksSetting.ManifestKey.Length..]);
         Assert.Throws<ArgumentException>(() => ShowAudiobooksSetting.StorageKey(server, " "));
-    }
-
-    [Fact]
-    public async Task APersonsAudiobooksChipWaitsForTheSettingAndItsTypeIsNotProbed()
-    {
-        // The libraries and the types are asked for at once.
-        using var server = new LoopbackApiServer(request => (200, request.Query.GetValueOrDefault("type") switch
-        {
-            null => """{"items":[{"type":"audiobooks"},{"type":"music"}]}""",
-            "movie" => """{"total":2}""",
-            "series" => """{"total":0}""",
-            _ => """{"total":3}""",
-        }));
-        using var client = new SiloClient(server.Uri, new ClientIdentity("d", "Test", "xbox", "Bale"));
-
-        Assert.Equal([PersonMediaFilter.All, PersonMediaFilter.Movies, PersonMediaFilter.Music],
-            await client.Grids.PersonFiltersAsync("p", showAudiobooks: false));
-        Assert.Equal(["movie", "music", "series"], server.Requests.Select(request => request.Query.GetValueOrDefault("type")).OfType<string>().Order());
     }
 
     [Fact]

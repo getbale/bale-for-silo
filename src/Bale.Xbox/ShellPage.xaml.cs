@@ -59,7 +59,7 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
     {
         switch (ContentFrame.Content)
         {
-            case RustGridPage rust: rust.RestoreFocus(); break;
+            case RustAppPage rust: rust.RestoreFocus(); break;
             case RustLandingPage landing: landing.RestoreFocus(); break;
             case RustSearchPage search: search.FocusField(); break;
             case RequestsPage requests: requests.FocusContent(); break;

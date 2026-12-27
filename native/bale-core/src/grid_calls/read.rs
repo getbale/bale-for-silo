@@ -46,7 +46,7 @@ pub fn read(api: Api, cards: &Cards, ask: &Ask) -> Result<Read, ApiError> {
             Page::Landing(cards) => Some(cards),
             _ => None,
         }),
-        total: facts.total,
+        total: facts.total_said,
         library_has_items: facts.library_has_items,
     })
 }

@@ -6,7 +6,7 @@ using Windows.UI.Xaml.Controls;
 namespace Bale.Xbox.Controls;
 
 /// <summary>
-/// The element a Rust grid page (RustGridPage) draws in. Narrator can't see Rust's visuals, so this element's peer is a
+/// The element a Rust grid page (RustAppPage) draws in. Narrator can't see Rust's visuals, so this element's peer is a
 /// list of item peers named like the XAML cards, and the card Rust focuses raises focus-changed.
 /// </summary>
 public sealed partial class RustGridHost : ContentControl

@@ -1,5 +1,5 @@
-// The C# originals of the reads of Search and the Person page, before the Rust port (docs/rust-port.md, "Page data"), for
-// differential tests only: BrowseFeed.SearchPageAsync and PersonWorksPageAsync.
+// The C# originals of the reads of Search, before the Rust port (docs/rust-port.md, "Page data"), for
+// differential tests only: BrowseFeed.SearchPageAsync.
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using Bale.Core.Api;
@@ -41,15 +41,9 @@ internal sealed class GridLoaderReference(SiloApiClient api, BrowseFeed browse)
     /// </summary>
     public Task<SearchResultPage> SearchPageAsync(string query, ArtworkWidths widths, string? type = null,
         SearchContinuation? continuation = null, bool showAudiobooks = false, int limit = 40, CancellationToken cancellationToken = default) =>
-        CatalogPageAsync(GetSourceQueryParameterType.Query, query.Trim(), null, widths, type, continuation, showAudiobooks, limit, cancellationToken);
+        CatalogPageAsync(query.Trim(), widths, type, continuation, showAudiobooks, limit, cancellationToken);
 
-    /// <summary>TvPersonDetailViewModel uses the same opaque catalog pagination, with source=person and sixty-card pages.</summary>
-    public Task<SearchResultPage> PersonWorksPageAsync(string personId, ArtworkWidths widths, string? type,
-        SearchContinuation? continuation, bool showAudiobooks, CancellationToken cancellationToken) =>
-        CatalogPageAsync(GetSourceQueryParameterType.Person, null, personId, widths, type, continuation, showAudiobooks, 60, cancellationToken);
-
-    private async Task<SearchResultPage> CatalogPageAsync(GetSourceQueryParameterType source, string? query, string? personId,
-        ArtworkWidths widths, string? type, SearchContinuation? continuation, bool showAudiobooks, int limit, CancellationToken cancellationToken)
+    private async Task<SearchResultPage> CatalogPageAsync(string query, ArtworkWidths widths, string? type, SearchContinuation? continuation, bool showAudiobooks, int limit, CancellationToken cancellationToken)
     {
         var cursor = continuation?.Cursor;
         var seen = new HashSet<string>(continuation?.Seen ?? [], StringComparer.Ordinal);
@@ -58,9 +52,8 @@ internal sealed class GridLoaderReference(SiloApiClient api, BrowseFeed browse)
             cancellationToken.ThrowIfCancellationRequested();
             var response = await api.Api.V2.Catalog.GetAsync(config =>
             {
-                config.QueryParameters.Source = source;
+                config.QueryParameters.Source = GetSourceQueryParameterType.Query;
                 config.QueryParameters.Q = query;
-                config.QueryParameters.PersonId = personId;
                 config.QueryParameters.Type = type;
                 config.QueryParameters.Cursor = cursor;
                 config.QueryParameters.Limit = limit;

@@ -3,12 +3,11 @@ using System.Text.Json.Serialization;
 using Bale.Core.Api.Models;
 using Bale.Core.Browse;
 using Bale.Core.Detail;
-using Bale.Core.People;
 using Bale.Core.Tests.Reference;
 
 namespace Bale.Core.Tests;
 
-// Search's people, the Person page's header and filters, and the Filter panel's values.
+// Search's people and a cast credit's.
 public sealed partial class GridFeedTests
 {
     private static readonly DateOnly Today = new(2026, 12, 22);
@@ -126,83 +125,6 @@ public sealed partial class GridFeedTests
             client => client.Grids.ResolvePersonAsync(member)));
     }
 
-    private static async Task<PersonFacts> ProfileTodayAsync(SiloClient client, string id)
-    {
-        var person = await PeopleReference.Of(client).ProfileAsync(id);
-        return new(person.Id, person.Name, person.PhotoUrl, person.Bio, person.Metadata(Today).ToArray());
-    }
-
-    private static Task<PersonFacts?> SameProfileAsync(string json, string id = "p/1") => SameCallAsync(_ => (200, json),
-        client => ProfileTodayAsync(client, id), client => client.Grids.PersonProfileAsync(id, Today));
-
-    [Theory]
-    [InlineData("""{"id":"9","name":"A Person","photo_url":"/p.jpg","bio":" Text... ","birth_date":"1970-12-22","birthplace":" Here "}""")]
-    [InlineData("""{"name":" a person third ","birth_date":"1970-12-23"}""")]
-    [InlineData("""{"name":"single","birth_date":"1900-02-28","death_date":"1999-02-27"}""")]
-    [InlineData("""{"name":"ß ǆx","birth_date":"2000-02-29","death_date":"2001-02-28"}""")]
-    [InlineData("""{"name":"tab\there","death_date":"2001-02-28"}""")]
-    [InlineData("""{"name":"ſ é","birth_date":"2030-01-01","birthplace":" "}""")]
-    [InlineData("""{"name":"","birth_date":"0987-01-02","birthplace":""}""")]
-    [InlineData("""{"name":null,"birth_date":"2030-01-01","death_date":"2020-01-01"}""")]
-    [InlineData("{}")]
-    [InlineData("null")]
-    [InlineData("")]
-    [InlineData("[]")]
-    public async Task AProfileIsWrittenTheSame(string json) => await SameProfileAsync(json);
-
-    [Fact]
-    public async Task RandomProfilesAreTheSame()
-    {
-        var rng = new Random(43000);
-        var answers = new CatalogAnswerGenerator(rng);
-        var json = "";
-        using var server = new LoopbackApiServer(_ => (200, json));
-        using var old = SignedIn(server);
-        using var client = SignedIn(server);
-        var parts = new[] { "A biography", ".", "...", "…", " ", "\u2028", "\n", "?", "1", "é", "日", "😀", "Description above from the Wikipedia",
-            "DESCRIPTION ABOVE FROM THE WIKIPEDIA article", "x" };
-        string? Date() => answers.Pick(null, $"{rng.Next(1, 2060):D4}-{rng.Next(1, 13):D2}-{rng.Next(1, 29):D2}");
-        for (var i = 0; i < 300; i++)
-        {
-            json = JsonSerializer.Serialize(new
-            {
-                id = answers.Pick(null, "9", ""), name = answers.Text(), photo_url = answers.Pick(null, answers.Url()), birthplace = answers.Text(),
-                bio = string.Concat(Enumerable.Range(0, rng.Next(0, 6)).Select(_ => answers.Pick(parts))), birth_date = Date(), death_date = Date(),
-            });
-            await SameCallAsync(server, old, client, c => ProfileTodayAsync(c, "p"), c => c.Grids.PersonProfileAsync("p", Today));
-        }
-    }
-
-    [Fact]
-    public async Task ARefusedProfileKeepsTheServersWords()
-    {
-        await SameCallAsync(_ => (404, """{"title":"Not found","detail":"No such person"}"""), client => ProfileTodayAsync(client, "p"),
-            client => client.Grids.PersonProfileAsync("p", Today));
-        using var server = new LoopbackApiServer(_ => (404, """{"title":"Not found","detail":"No such person"}"""));
-        using var client = SignedIn(server);
-        Assert.Equal("No such person", (await Assert.ThrowsAsync<Problem>(() => client.Grids.PersonProfileAsync("p", Today))).Detail);
-    }
-
-    [Fact]
-    public async Task APersonsFiltersNeedTitlesAndLibraries()
-    {
-        var libraries = new[] { """{"items":[{"type":"audiobooks"},{"type":"Music"}]}""", """{"items":[{"type":"audiobook "},{"type":"AUDIO"},{}]}""", """{"items":[]}""", "{}", "!500" };
-        var totals = new[] { "0", "1", "null", "-1", "!403" };
-        var rng = new Random(44000);
-        (int, string) Of(string answer) => answer[0] == '!' ? (int.Parse(answer[1..]), """{"title":"Failed"}""") : (200, answer);
-        for (var i = 0; i < 60; i++)
-        {
-            var library = libraries[i % libraries.Length];
-            var found = new[] { "movie", "series", "audiobook", "music" }.ToDictionary(type => type, _ => totals[rng.Next(totals.Length)]);
-            Answer answer = request => request.Path.EndsWith("/libraries", StringComparison.Ordinal) ? Of(library)
-                : Of(found[request.Query["type"]] is ['!', ..] failure ? failure : "{\"total\":" + found[request.Query["type"]] + "}");
-            var audiobooks = rng.Next(3) != 0;
-            var filters = await SameCallAsync(answer, client => PeopleReference.Of(client).FiltersAsync("p/1", audiobooks),
-                client => client.Grids.PersonFiltersAsync("p/1", audiobooks));
-            Assert.Equal(PersonMediaFilter.All, filters![0]);
-        }
-    }
-
     [Fact]
     public async Task AStoppedLookupSendsNothing()
     {
@@ -213,7 +135,6 @@ public sealed partial class GridFeedTests
         foreach (var call in new Func<CancellationToken, Task>[]
         {
             cancel => client.Grids.SearchPeopleAsync("x", null, true, cancel), cancel => client.Grids.ResolvePersonAsync(new CastMember("x", null, null), cancel),
-            cancel => client.Grids.PersonProfileAsync("p", Today, cancel), cancel => client.Grids.PersonFiltersAsync("p", true, cancel),
         }) await Assert.ThrowsAnyAsync<OperationCanceledException>(() => call(cancelled.Token));
         Assert.Empty(server.Requests);
     }

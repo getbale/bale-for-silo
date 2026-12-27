@@ -1,6 +1,7 @@
 //! What the comparison with C# (GridFeedTests.cs) does not see.
 
 mod lists;
+mod persons;
 
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
@@ -157,9 +158,14 @@ fn a_persons_media_types_are_read_at_once() {
         LIBRARIES => ok(json!({ "items": [{ "type": "Music" }, { "type": "audiobooks" }] })),
         _ => ok(json!({ "total": 1 })),
     });
-    let arguments = json!({ "person_id": "p", "show_audiobooks": true });
-    let types = call(&server, media_types, arguments).unwrap();
-    let all = json!([null, "movie", "series", "audiobook", "music"]);
+    let types = media_types(api(&server, &Stop::default()), "p", true).unwrap();
+    let all = [
+        None,
+        Some("movie"),
+        Some("series"),
+        Some("audiobook"),
+        Some("music"),
+    ];
     assert_eq!(types, all);
 }
 
@@ -167,19 +173,19 @@ fn a_persons_media_types_are_read_at_once() {
 #[test]
 fn a_rejected_login_ends_every_lookup() {
     let people = json!({ "query": "x", "type": null, "show_audiobooks": true });
-    let types = json!({ "person_id": "p", "show_audiobooks": true });
     for rejected in [CAPABILITIES, PEOPLE, LIBRARIES, TITLES] {
         let server = TestServer::start(move |request| match request.path() {
             path if path == rejected => Reply::status(401),
             CAPABILITIES => ok(json!({ "people_media_scope": true })),
             _ => ok(json!({})),
         });
+        let types = media_types(api(&server, &Stop::default()), "p", true);
         let answers = [
-            call(&server, search, people.clone()),
-            call(&server, media_types, types.clone()),
-            call(&server, resolve, json!({ "name": "x" })),
+            call(&server, search, people.clone()).err(),
+            types.err(),
+            call(&server, resolve, json!({ "name": "x" })).err(),
         ];
-        let ended = answers.map(|answer| answer.is_err_and(|error| error.is_login_rejected()));
+        let ended = answers.map(|error| error.is_some_and(|error| error.is_login_rejected()));
         let expected = match rejected {
             CAPABILITIES => [true, false, false],
             PEOPLE => [true, false, true],

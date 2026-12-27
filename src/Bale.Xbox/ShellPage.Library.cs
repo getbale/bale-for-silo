@@ -93,8 +93,8 @@ public sealed partial class ShellPage
     private void OpenLibraryCollections(UserLibrary library, LibraryTab tab)
     {
         var source = GridSource.Collections(library.Id!, library.Name ?? tab.Title, LibraryMediaScope(tab));
-        if (ContentFrame.Content is RustGridPage rust && rust.Shows(source)) rust.RestoreFocus();
-        else ShowContent(typeof(RustGridPage), new CatalogGridEntry(source, Session.Client!));
+        if (ContentFrame.Content is RustAppPage rust && rust.Shows(source)) rust.RestoreFocus();
+        else ShowContent(typeof(RustAppPage), RustAppEntry.Grid(source, Session.Client!));
     }
 
     private static string? LibraryMediaScope(LibraryTab tab) => tab.Type switch
@@ -187,12 +187,12 @@ public sealed partial class ShellPage
             return;
         }
         var source = GridSource.Library(library.Id!, library.Name ?? tab.Title, scope);
-        if (ContentFrame.Content is RustGridPage rust && rust.Shows(source))
+        if (ContentFrame.Content is RustAppPage rust && rust.Shows(source))
         {
             rust.RestoreFocus();
             return;
         }
-        ShowContent(typeof(RustGridPage), new CatalogGridEntry(source, client) { Settings = new(client, library.Id!, scope) });
+        ShowContent(typeof(RustAppPage), RustAppEntry.Grid(source, client, new LibraryBrowseSettings(client, library.Id!, scope)));
     }
 
     private void DismissCascade(bool toContent = false)

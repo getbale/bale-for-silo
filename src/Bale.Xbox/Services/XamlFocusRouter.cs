@@ -14,7 +14,7 @@ internal static class XamlFocusRouter
     private static int _inputGeneration;
 
     internal static bool Applies(Frame frame) =>
-        frame.Content is RustGridPage
+        frame.Content is RustAppPage
         || frame.Content is ShellPage { RoutesLandingFocus: true } or ShellPage { RoutesGridFocus: true };
 
     internal static bool TryDirection(Frame frame, KeyRoutedEventArgs e)

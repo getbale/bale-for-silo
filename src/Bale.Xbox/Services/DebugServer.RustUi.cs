@@ -16,7 +16,7 @@ internal sealed partial class DebugServer
     {
         var (status, body) = await RustHomeStatsAsync();
         var page = await OnUiAsync(RustUi.DescribeApp);
-        return (status, "rust-grid: every grid page is RustGridPage (no switch)\n" + (page.Length == 0 ? page : page + "\n") + body);
+        return (status, "rust-grid: every grid page is RustAppPage (no switch)\n" + (page.Length == 0 ? page : page + "\n") + body);
     }
 
     private const string RustLandingUsage = "usage: GET /rust-landing\n";

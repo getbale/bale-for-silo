@@ -10,8 +10,8 @@ from zipfile import ZipFile
 
 
 REQUIRED = frozenset("""
+    bale_app_create
     bale_app_free
-    bale_app_grid_create
     bale_app_menu_card
     bale_app_open
     bale_app_tell
@@ -62,7 +62,6 @@ REQUIRED = frozenset("""
     bale_ui_grid_set_items
     bale_ui_grid_set_more
     bale_ui_grid_set_people
-    bale_ui_grid_set_person
     bale_ui_grid_set_state
     bale_ui_home_sections_focus
     bale_ui_home_sections_open
@@ -138,7 +137,7 @@ REQUIRED = frozenset("""
 
 DEBUG_ONLY = frozenset("""
     bale_app_describe
-    bale_app_fail_next_read
+    bale_app_fail_next_call
     bale_ui_dialog_stats
     bale_ui_open
     bale_ui_panel_stats

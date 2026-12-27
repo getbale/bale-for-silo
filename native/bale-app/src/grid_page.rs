@@ -5,7 +5,6 @@
 //! nothing and keeps no time itself. It lives as long as its place in the navigation, on screen or not, so that a return
 //! shows the cards it had, with focus on the one that was left.
 
-pub mod cards;
 mod controls;
 pub mod filter;
 pub mod header;
@@ -18,7 +17,7 @@ pub mod step;
 use bale_core::api::ApiError;
 use bale_core::catalog::card::Card;
 use bale_core::catalog::edits::{Flags, Restore};
-use bale_core::catalog::grid_list::{GridList, Part, Read};
+use bale_core::catalog::grid_list::{Ask, GridList, Part, Read};
 use bale_core::grid_calls::Browse;
 use serde::Deserialize;
 use ui::grid_content::{self, More, State};
@@ -27,9 +26,12 @@ use self::header::Pill;
 use self::menu::{Menu, Outcome};
 use self::saved::{SavedLists, Shared};
 use self::source::Source;
-use self::step::{Attach, Draw, Event, Look, Request, Step, Told};
+use self::step::{Answer, Call, Event, Step};
+use crate::card_grid::{self, CardGrid, Draw, Place};
 use crate::failure_text::failure_text;
+use crate::host::{Attach, Request, Told};
 use crate::number::Grouping;
+use crate::page::{Page, Tickets};
 
 /// What a page starts with, from the host's JSON.
 #[derive(Debug, Deserialize)]
@@ -64,14 +66,6 @@ struct Quiet {
     near_end: bool,
 }
 
-/// The card to come back to.
-#[derive(Default)]
-struct Place {
-    id: Option<String>,
-    index: usize,
-    line: usize,
-}
-
 /// The list is read from its start, and focus is not where it will be.
 struct Restoring {
     /// PM-Grid-1: a library's Browse enters on Sort the first time.
@@ -90,32 +84,23 @@ pub struct GridPage {
     fallback: bool,
 
     is_open: bool,
-    look: Look,
     thousands: Grouping,
-    scale: f32,
 
     reading: Reading,
     quiet: Option<Quiet>,
-    /// How many of the cards are drawn.
-    drawn: usize,
-    place: Place,
+    grid: CardGrid,
     restoring: Option<Restoring>,
 
     /// The title line's, as drawn.
     pills: Vec<Pill>,
     /// The one with focus, which keeps it through a reload.
     pill: Option<Pill>,
-    /// The card with focus.
-    card: Option<usize>,
-    has_host_focus: bool,
     menu: Option<Menu>,
 
-    /// The last ticket given out.
-    ticket: u64,
+    tickets: Tickets,
     /// What is waited for.
     writes: Option<u64>,
     facets: Option<u64>,
-    rest: Option<u64>,
     steps: Vec<Step>,
 }
 
@@ -139,9 +124,7 @@ impl GridPage {
             preserve: start.preserve,
             source,
             is_open: false,
-            look: Look::default(),
             thousands: Grouping::default(),
-            scale: 1.0,
             reading: Reading {
                 serial: 0,
                 list: GridList::default(),
@@ -150,18 +133,14 @@ impl GridPage {
                 error: String::new(),
             },
             quiet: None,
-            drawn: 0,
-            place: Place::default(),
+            grid: CardGrid::default(),
             restoring: None,
             pills: Vec::new(),
             pill: None,
-            card: None,
-            has_host_focus: false,
             menu: None,
-            ticket: 0,
+            tickets: Tickets::default(),
             writes: None,
             facets: None,
-            rest: None,
             steps: Vec::new(),
         }
     }
@@ -170,41 +149,9 @@ impl GridPage {
         &self.source
     }
 
-    /// The card with focus, for its menu; None on a collection's, which has none.
-    pub fn menu_card(&self) -> Option<&Card> {
-        let card = self.card.filter(|_| self.pill.is_none())?;
-        self.card_at(card).filter(|card| card.collection.is_none())
-    }
-
-    /// Takes an event, and says what is to be done, in this order.
-    pub fn step(&mut self, event: Event) -> Vec<Step> {
-        match event {
-            Event::Open { attach, scale } => self.open(attach, scale),
-            Event::Close => self.close(),
-            Event::HostFocus(has_focus) => {
-                self.has_host_focus = has_focus;
-                if has_focus {
-                    self.rest();
-                }
-            }
-            // Whatever else is still under way was for a page on screen.
-            _ if !self.is_open => {}
-            Event::Drawn { event, line } => self.on_drawn(event, line),
-            Event::Read {
-                serial,
-                generation,
-                answer,
-            } => self.on_read(serial, generation, answer),
-            Event::Facets { ticket, facets } => self.on_facets(ticket, facets),
-            Event::Rested { ticket } => self.on_rested(ticket),
-            Event::Told(told) => self.on_told(told),
-        }
-        std::mem::take(&mut self.steps)
-    }
-
     fn on_told(&mut self, told: Told) {
         match told {
-            Told::Look(look) => self.look = *look,
+            Told::Look(look) => self.grid.look = *look,
             Told::WritesSettled { ticket } => {
                 if self.writes == Some(ticket) {
                     self.writes = None;
@@ -225,7 +172,7 @@ impl GridPage {
             Told::Restore(restore) => self.restore(&restore),
             Told::Reenter { fallback } => {
                 self.fallback = fallback;
-                self.place = Place::default();
+                self.grid.place = Place::default();
                 self.show_header();
                 if self.reading.list.count() > 0 {
                     self.draw(Draw::FocusItem(0));
@@ -237,10 +184,10 @@ impl GridPage {
     // ---- On and off the screen
 
     fn open(&mut self, attach: Attach, scale: f32) {
-        self.look = attach.look;
+        self.grid.look = attach.look;
+        self.grid.scale = scale;
+        self.grid.drawn = 0;
         self.thousands = attach.thousands;
-        self.scale = scale;
-        self.drawn = 0;
         self.is_open = attach.current;
         let title = self.source.title().to_owned();
         self.ask(Request::Page { title });
@@ -271,10 +218,9 @@ impl GridPage {
         self.quiet = None;
         self.restoring = None;
         self.menu = None;
-        self.card = None;
+        self.grid.leave();
         self.writes = None;
         self.facets = None;
-        self.rest = None;
     }
 
     // ---- Reading
@@ -300,9 +246,26 @@ impl GridPage {
         true
     }
 
-    fn read(&mut self, serial: u64, ask: bale_core::catalog::grid_list::Ask) {
+    fn read(&mut self, serial: u64, ask: Ask) {
         let cards = self.source.cards(self.query.as_ref());
-        self.steps.push(Step::Read { serial, cards, ask });
+        let call = Call::Cards { serial, cards, ask };
+        self.steps.push(Step::Call(call));
+    }
+
+    fn on_answer(&mut self, call: Call, answer: Result<Answer, ApiError>) {
+        match (call, answer) {
+            (Call::Cards { serial, ask, .. }, Ok(Answer::Cards(read))) => {
+                self.on_read(serial, ask.generation, Ok(read));
+            }
+            (Call::Cards { serial, ask, .. }, Err(error)) => {
+                self.on_read(serial, ask.generation, Err(error));
+            }
+            (Call::Facets { ticket, .. }, Ok(Answer::Facets(facets))) => {
+                self.on_facets(ticket, Some(facets));
+            }
+            (Call::Facets { ticket, .. }, Err(_)) => self.on_facets(ticket, None),
+            _ => {}
+        }
     }
 
     fn on_read(&mut self, serial: u64, generation: i32, answer: Result<Read, ApiError>) {
@@ -325,8 +288,8 @@ impl GridPage {
 
     /// The card to come back to is among the cards, or there is none.
     fn has_place(&self) -> bool {
-        let id = self.place.id.as_deref();
-        id.is_none_or(|id| self.index_of(id).is_some())
+        let id = self.grid.place.id.as_deref();
+        id.is_none_or(|id| card_grid::index_of(&self.reading.list, id).is_some())
     }
 
     /// The list is there as far as it is needed: focus goes where it belongs.
@@ -348,7 +311,7 @@ impl GridPage {
             if !has_failed || self.is_inline() {
                 self.focus_pill(Pill::Sort);
             }
-        } else if let Some(index) = self.place_index() {
+        } else if let Some(index) = self.grid.place_index(&self.reading.list) {
             self.draw(Draw::FocusItem(index));
         }
     }
@@ -364,7 +327,7 @@ impl GridPage {
     /// scrolling and what they are activated with. From the first changed page on a new list is read, and shown in their
     /// place at once. A failure changes nothing.
     fn start_quiet(&mut self) {
-        let serial = self.next_ticket();
+        let serial = self.tickets.issue();
         self.quiet = Some(Quiet {
             reading: Reading {
                 serial,
@@ -375,7 +338,7 @@ impl GridPage {
             },
             near_end: false,
         });
-        let ticket = self.next_ticket();
+        let ticket = self.tickets.issue();
         self.writes = Some(ticket);
         self.steps
             .push(Step::Ask(Request::WaitForWrites { ticket }));
@@ -387,7 +350,7 @@ impl GridPage {
         };
         let Reading { serial, list, .. } = &mut quiet.reading;
         let serial = *serial;
-        if let Some(ask) = list.read_again(self.place.id.as_deref()) {
+        if let Some(ask) = list.read_again(self.grid.place.id.as_deref()) {
             self.read(serial, ask);
             return;
         }
@@ -418,14 +381,17 @@ impl GridPage {
         use grid_content::Event;
         match event {
             Event::Activate { index, id } => self.activate(index, id, line),
-            Event::WantPictures(keys) => self.want_pictures(keys),
+            Event::WantPictures(keys) => {
+                let pictures = card_grid::pictures(&self.reading.list, keys);
+                self.steps.push(Step::Pictures(pictures));
+            }
             Event::Focus { index, name, .. } => {
                 self.pill = None;
                 self.focus_card(index);
                 let card = index.and_then(|index| self.card_at(index));
                 let id = card.map(|card| card.content_id.clone());
                 if let (Some(index), Some(id), None) = (index, id, &self.restoring) {
-                    self.place = Place {
+                    self.grid.place = Place {
                         id: Some(id),
                         index,
                         line,
@@ -480,7 +446,7 @@ impl GridPage {
                 library: self.source.opens_in().map(str::to_owned),
             },
         };
-        self.place = Place {
+        self.grid.place = Place {
             id: Some(id),
             index,
             line,
@@ -488,43 +454,9 @@ impl GridPage {
         self.ask(request);
     }
 
-    fn want_pictures(&mut self, keys: Vec<String>) {
-        let cards = self.reading.list.cards();
-        let addresses = cards.map(|cards| cards.pictures(&keys)).unwrap_or_default();
-        let mut addresses = addresses.into_iter().map(|address| address.cloned());
-        let pictures = keys.into_iter();
-        let pictures = pictures
-            .map(|key| (key, addresses.next().flatten()))
-            .collect();
-        self.steps.push(Step::Pictures(pictures));
-    }
-
     /// Focus is on this card, or on none.
     fn focus_card(&mut self, card: Option<usize>) {
-        self.card = card;
-        self.rest();
-    }
-
-    /// A card that keeps focus for a moment has its title read ahead.
-    fn rest(&mut self) {
-        self.rest = self.card.map(|_| self.next_ticket());
-        if let Some(ticket) = self.rest {
-            self.steps.push(Step::Rest { ticket });
-        }
-    }
-
-    fn on_rested(&mut self, ticket: u64) {
-        if self.rest != Some(ticket) || !self.has_host_focus {
-            return;
-        }
-        let card = self.card.and_then(|card| self.card_at(card));
-        if let Some(card) = card.filter(|card| card.collection.is_none()) {
-            let request = Request::Preload {
-                content_id: card.content_id.clone(),
-                library: self.source.opens_in().map(str::to_owned),
-            };
-            self.ask(request);
-        }
+        self.steps.extend(self.grid.focus(card));
     }
 
     // ---- Edits from the card menu
@@ -550,25 +482,7 @@ impl GridPage {
     // ---- Small helpers
 
     fn card_at(&self, index: usize) -> Option<&Card> {
-        self.reading.list.cards()?.cards().nth(index)
-    }
-
-    fn index_of(&self, id: &str) -> Option<usize> {
-        let mut cards = self.reading.list.cards()?.cards();
-        cards.position(|card| card.content_id == id)
-    }
-
-    /// Where focus comes back to: the title's card, else the one now at the place it had.
-    fn place_index(&self) -> Option<usize> {
-        let last = self.reading.list.count().checked_sub(1)?;
-        let id = self.place.id.as_deref();
-        let found = id.and_then(|id| self.index_of(id));
-        Some(found.unwrap_or(self.place.index.min(last)))
-    }
-
-    fn next_ticket(&mut self) -> u64 {
-        self.ticket += 1;
-        self.ticket
+        card_grid::card_at(&self.reading.list, index)
     }
 
     fn draw(&mut self, draw: Draw) {
@@ -577,6 +491,40 @@ impl GridPage {
 
     fn ask(&mut self, request: Request) {
         self.steps.push(Step::Ask(request));
+    }
+}
+
+impl Page for GridPage {
+    type Drawn = grid_content::Event;
+    type Draw = Draw;
+    type Call = Call;
+
+    fn step(&mut self, event: Event) -> Vec<Step> {
+        match event {
+            Event::Open { attach, scale } => self.open(*attach, scale),
+            Event::Close => self.close(),
+            Event::HostFocus(has_focus) => self.steps.extend(self.grid.host_focus(has_focus)),
+            // Whatever else is still under way was for a page on screen.
+            _ if !self.is_open => {}
+            Event::Drawn { event, place } => self.on_drawn(event, place),
+            Event::Answered { call, answer } => self.on_answer(call, answer),
+            Event::TimeUp { ticket, .. } => {
+                let library = self.source.opens_in();
+                let ahead = self.grid.rested(&self.reading.list, ticket, library);
+                self.steps.extend(ahead.map(Step::Ask));
+            }
+            Event::Told(told) => self.on_told(told),
+        }
+        std::mem::take(&mut self.steps)
+    }
+
+    fn menu_card(&self) -> Option<&Card> {
+        self.grid.menu_card(&self.reading.list)
+    }
+
+    /// The page and its query.
+    fn describe(&self) -> String {
+        self.described()
     }
 }
 

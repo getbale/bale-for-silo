@@ -1,46 +1,35 @@
-//! The Person page's header and the media types it offers (in C#: `PeopleReference`, `PersonProfile`;
-//! TvPersonDetailViewModel.kt, PersonHeader in TvPersonDetailScreen.kt).
-
-use serde::{Deserialize, Serialize};
+//! The Person page's header and the media types it offers (TvPersonDetailViewModel.kt,
+//! PersonHeader in TvPersonDetailScreen.kt).
 
 use crate::api::{Api, ApiError, encoded};
-use crate::catalog::address::Resolver;
+use crate::catalog::address::{Address, Resolver};
 use crate::catalog::wire::{CatalogPage, Date, Person, UserLibraries};
 use crate::connection_settings::MONTHS;
 use crate::dotnet::{is_letter_or_digit, lower, non_empty, starts_with_ignore_case};
 use crate::page_calls::{Query, at_once, ends_call, read_answer};
 
-#[derive(Deserialize)]
-pub struct ProfileArguments {
-    person_id: String,
-    today: Date,
-}
-
-#[derive(Serialize)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Profile {
-    id: String,
-    name: String,
-    photo: Option<String>,
-    bio: Option<String>,
+    pub name: String,
+    pub photo: Option<Address>,
+    pub bio: Option<String>,
     /// Born, died or age, and the birthplace, as they are drawn.
-    metadata: Vec<String>,
+    pub metadata: Vec<String>,
 }
 
-pub fn profile(api: Api, arguments: &ProfileArguments) -> Result<Profile, ApiError> {
-    let person_id = arguments.person_id.as_str();
+/// `today`: for the age.
+pub fn profile(api: Api, person_id: &str, today: Date) -> Result<Profile, ApiError> {
     let path = format!("/api/v2/catalog/people/{}", encoded(person_id));
     let body = api.get_bytes(&path, &[])?;
     if body.is_empty() {
         return Err(ApiError::Invalid("The server returned no person."));
     }
     let person: Person = read_answer(&body)?;
-    let photo = Resolver::new(api.server).resolve(person.photo_url.as_deref());
     Ok(Profile {
-        photo: photo.map(|photo| photo.url().to_owned()),
+        photo: Resolver::new(api.server).resolve(person.photo_url.as_deref()),
         bio: clean_bio(person.bio.as_deref().unwrap_or_default()),
-        metadata: metadata(&person, arguments.today),
+        metadata: metadata(&person, today),
         name: person.name.unwrap_or_default(),
-        id: person.id.unwrap_or_else(|| person_id.to_owned()),
     })
 }
 
@@ -94,12 +83,6 @@ fn clean_bio(raw: &str) -> Option<String> {
     Some(format!("{text}{end}"))
 }
 
-#[derive(Deserialize)]
-pub struct MediaTypesArguments {
-    person_id: String,
-    show_audiobooks: bool,
-}
-
 /// What the types of the page's chips are read from.
 enum Probe {
     Libraries,
@@ -116,21 +99,21 @@ enum Found {
 /// can't be read hides nothing.
 pub fn media_types(
     api: Api,
-    arguments: &MediaTypesArguments,
+    person_id: &str,
+    show_audiobooks: bool,
 ) -> Result<Vec<Option<&'static str>>, ApiError> {
     let mut probes = vec![
         Probe::Libraries,
         Probe::Titles("movie"),
         Probe::Titles("series"),
     ];
-    if arguments.show_audiobooks {
+    if show_audiobooks {
         probes.push(Probe::Titles("audiobook"));
     }
     probes.push(Probe::Titles("music"));
 
     let mut libraries = None;
     let mut types = vec![None];
-    let person_id = arguments.person_id.as_str();
     for found in at_once(&probes, |probe| read_probe(api, person_id, probe)) {
         match found? {
             Found::Libraries(found) => libraries = found,

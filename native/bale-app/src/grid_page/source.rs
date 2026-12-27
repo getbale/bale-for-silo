@@ -194,17 +194,9 @@ impl Source {
 
     /// What reads its cards. `query`: the state of [`query`](Self::query).
     pub fn cards(&self, query: Option<&Browse>) -> Cards {
-        const TV: Widths = Widths {
-            poster: 208,
-            backdrop: 1920,
-            logo: 880,
-            still: 372,
-        };
-        // Explore all shares Home's pictures; the other grids take their own size.
-        const GRID: Widths = Widths { poster: 276, ..TV };
         let titles = |source, widths| Cards::Titles { source, widths };
         match (self, query) {
-            (_, Some(query)) => titles(grid_calls::Source::Browse(query.clone()), GRID),
+            (_, Some(query)) => titles(grid_calls::Source::Browse(query.clone()), Widths::GRID),
             (Self::Collections { library_id, .. }, None) => Cards::Collections {
                 library_id: library_id.clone(),
             },
@@ -222,9 +214,10 @@ impl Source {
                     library_id: library_id.clone(),
                     media_scope: media_scope.clone(),
                 },
-                TV,
+                // Explore all shares Home's pictures; the other grids take their own size.
+                Widths::TV,
             ),
-            (_, None) => titles(grid_calls::Source::History {}, GRID),
+            (_, None) => titles(grid_calls::Source::History {}, Widths::GRID),
         }
     }
 

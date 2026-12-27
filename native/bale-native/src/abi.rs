@@ -46,8 +46,7 @@ use ui::win::detail::{
     SectionCard, State as DetailState,
 };
 use ui::win::grid::{
-    self, Control, Event, GridView, Header, Item, Letters, More, Person, PersonItem,
-    State as GridState,
+    self, Control, Event, GridView, Header, Item, Letters, More, PersonItem, State as GridState,
 };
 #[cfg(feature = "debug-probes")]
 use ui::win::home::{self, HomeView};
@@ -115,10 +114,10 @@ mod field_abi;
 #[path = "toast_abi.rs"]
 mod toast_abi;
 
-#[path = "app_abi.rs"]
+#[path = "app_abi/mod.rs"]
 mod app_abi;
 
-const ABI_VERSION: u32 = 63;
+const ABI_VERSION: u32 = 64;
 
 const OK: i32 = 0;
 const S_FALSE: i32 = 1;
@@ -1067,50 +1066,6 @@ pub unsafe extern "C" fn bale_ui_grid_set_action(
         Some(label.to_owned())
     };
     on_grid(handle, "action", |view| view.set_action(action))
-}
-
-/// Makes the grid a person's page, or updates its info box (UTF-8 JSON): `{"name", "initials", "photo": key | null,
-/// "birth", "bio", "details"}` (ABI 10).
-///
-/// # Safety
-/// `json` points to `json_length` bytes.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_ui_grid_set_person(
-    handle: u64,
-    json: *const u8,
-    json_length: usize,
-) -> i32 {
-    // SAFETY: the caller's promise.
-    let Some(json) = (unsafe { text(json, json_length) }) else {
-        return E_POINTER;
-    };
-    let Some(person) = parse_person(json) else {
-        return E_INVALIDARG;
-    };
-    on_grid(handle, "person", |view| view.set_person(person))
-}
-
-fn parse_person(json: &str) -> Option<Person> {
-    let value: Value = serde_json::from_str(json).ok()?;
-    let string = |key: &str| {
-        value
-            .get(key)
-            .and_then(Value::as_str)
-            .unwrap_or_default()
-            .to_owned()
-    };
-    value.as_object()?;
-    Some(Person {
-        name: string("name"),
-        initials: string("initials"),
-        photo: value
-            .get("photo")
-            .and_then(Value::as_str)
-            .map(str::to_owned),
-        birth: string("birth"),
-        bio: string("bio"),
-        details: string("details"),
-    })
 }
 
 /// Search's People rail (UTF-8 JSON): `[{"name", "picture": key | null}]`; an empty array takes it away (ABI 11).

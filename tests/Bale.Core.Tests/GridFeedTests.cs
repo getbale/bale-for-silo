@@ -11,7 +11,7 @@ using TokenPair = Bale.Core.Auth.TokenPair;
 namespace Bale.Core.Tests;
 
 /// <summary>
-/// The reads of Search and the Person page in Rust (native/bale-core/src/grid_calls.rs) against today's C# loaders: one server answers both, and
+/// The reads of Search in Rust (native/bale-core/src/grid_calls.rs) against today's C# loaders: one server answers both, and
 /// cards, totals, paging, failures and requests must be the same.
 /// </summary>
 public sealed partial class GridFeedTests
@@ -34,11 +34,6 @@ public sealed partial class GridFeedTests
             async (client, after, cancel) => Page.Of(await GridLoaderReference.Of(client).SearchPageAsync(query, Widths, type, (SearchContinuation?)after,
                 audiobooks, cancellationToken: cancel)),
             (client, after, shown, cancel) => client.Grids.SearchAsync(query, type, audiobooks, Widths, after, shown, cancel));
-
-        public static Grid Person(string id, string? type = null, bool audiobooks = false) => new(
-            async (client, after, cancel) => Page.Of(await GridLoaderReference.Of(client).PersonWorksPageAsync(id, Widths, type, (SearchContinuation?)after,
-                audiobooks, cancel)),
-            (client, after, shown, cancel) => client.Grids.PersonAsync(id, type, audiobooks, Widths, after, shown, cancel));
     }
 
     internal static SiloClient SignedIn(LoopbackApiServer server)
@@ -139,7 +134,7 @@ public sealed partial class GridFeedTests
     /// <summary>One of each kind.</summary>
     private static Grid[] EveryKind() =>
     [
-        Grid.Search("  dune +&= ö "), Grid.Search("x", "audiobook", true), Grid.Person("p/1", "series"), Grid.Person("2", audiobooks: true),
+        Grid.Search("  dune +&= ö "), Grid.Search("x", "audiobook", true),
     ];
 
     [Fact]
@@ -227,7 +222,7 @@ public sealed partial class GridFeedTests
         using var server = new LoopbackApiServer(_ => (200, PageJson(Item("a"), "p1")));
         using var client = SignedIn(server);
         var others = EveryKind().Concat(
-            [Grid.Search("dune"), Grid.Search("x", "audiobook"), Grid.Search("x"), Grid.Person("p/1"), Grid.Person("p/1", "movie")]).ToArray();
+            [Grid.Search("dune"), Grid.Search("x", "audiobook"), Grid.Search("x")]).ToArray();
         for (var i = 0; i < others.Length; i++)
         {
             var first = await others[i].Now(client, null, null, default);
@@ -342,7 +337,7 @@ public sealed partial class GridFeedTests
         {
             pages = answers.GridPages(rng.Next(1, 5));
             var type = answers.Pick(null, "movie", "series", "audiobook");
-            var grid = i % 2 == 0 ? Grid.Search(answers.Text(), type, rng.Next(2) == 0) : Grid.Person(answers.Pick("1", "a/b"), type, rng.Next(2) == 0);
+            var grid = Grid.Search(answers.Text(), type, rng.Next(2) == 0);
             var preset = i % 8 == 7 ? null : RustPortCatalogDifferentialTests.Presets[i % 8];
             using var read = await SameAsync(server, old, client, grid,
                 (cards, page) => RustPortCatalogDifferentialTests.AssertSameGridJson(cards, page, answers, preset));

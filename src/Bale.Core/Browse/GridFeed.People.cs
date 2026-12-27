@@ -1,13 +1,7 @@
-using System.Globalization;
 using Bale.Core.Detail;
 using Bale.Core.Native;
-using Bale.Core.People;
 
 namespace Bale.Core.Browse;
-
-/// <summary>The Person page's header, its texts as they are drawn.</summary>
-/// <param name="Metadata">Born, died or age, and the birthplace.</param>
-public sealed record PersonFacts(string Id, string Name, Uri? Photo, string? Bio, string[] Metadata);
 
 public sealed partial class GridFeed
 {
@@ -36,29 +30,5 @@ public sealed partial class GridFeed
         cancellationToken.ThrowIfCancellationRequested();
         return (await _native.CallAsync("people.resolve", BaleCoreApiJson.Default.ResolvedPerson, cancellationToken,
             json => json.WriteString("name", member.Name)).ConfigureAwait(false)).Id;
-    }
-
-    /// <param name="today">For the age.</param>
-    public Task<PersonFacts> PersonProfileAsync(string personId, DateOnly today, CancellationToken cancellationToken = default)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        return _native.CallAsync("person.profile", BaleCoreApiJson.Default.PersonFacts, cancellationToken, json =>
-        {
-            json.WriteString("person_id", personId);
-            json.WriteString("today", today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
-        });
-    }
-
-    /// <summary>The media types a person's page offers, All first. What can't be read hides none.</summary>
-    public async Task<IReadOnlyList<PersonMediaFilter>> PersonFiltersAsync(string personId, bool showAudiobooks = true,
-        CancellationToken cancellationToken = default)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        var types = await _native.CallAsync("person.filters", BaleCoreApiJson.Default.StringArray, cancellationToken, json =>
-        {
-            json.WriteString("person_id", personId);
-            json.WriteBoolean("show_audiobooks", showAudiobooks);
-        }).ConfigureAwait(false);
-        return PersonMediaFilter.Choices.Where(filter => types.Contains(filter.Type)).ToArray();
     }
 }

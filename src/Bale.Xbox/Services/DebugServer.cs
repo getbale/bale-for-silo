@@ -970,8 +970,13 @@ internal sealed partial class DebugServer
                 return ("200 OK", "next title-search request will fail once; Try again will search normally\n");
 
             case ("POST", "/fault/catalog"):
-                RustUi.FailNextAppRead();
+                RustUi.FailNextAppCall("a page of cards");
                 return ("200 OK", "the next page a grid reads will fail once; Retry reads it from the server\n");
+
+            case ("POST", "/fault/app"):
+                if (query.GetValueOrDefault("call") is not { Length: > 0 } call) return ("400 Bad Request", "call=<name>: as the log calls it, such as \"a person\"\n");
+                RustUi.FailNextAppCall(call);
+                return ("200 OK", $"the next \"{call}\" that a page reads itself will fail once\n");
 
             case ("POST", "/fault/home"):
                 Interlocked.Exchange(ref _homeFaultOnce, 1);
@@ -1412,7 +1417,7 @@ internal sealed partial class DebugServer
         var page = CurrentPage(out var shell);
         var route = page switch
         {
-            RustGridPage => RustUi.DescribeApp(),
+            RustAppPage => RustUi.DescribeApp(),
             _ => string.Empty,
         };
         var rust = (page as IRustSurface)?.RustLayer is { } layer ? "\nRust visual: " + layer.Describe() : string.Empty;

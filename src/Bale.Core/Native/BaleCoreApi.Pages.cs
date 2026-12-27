@@ -14,8 +14,8 @@ internal sealed partial class BaleCoreApi
 {
     private bool _answersLogin;
 
-    /// <param name="start"><see cref="AppPage.GridStart"/>.</param>
-    public unsafe AppPage CreateGridPage(byte[] start)
+    /// <param name="start"><see cref="AppPage.GridStart"/> or another page's.</param>
+    public unsafe AppPage CreatePage(byte[] start)
     {
         if (!_answersLogin)
         {
@@ -26,7 +26,7 @@ internal sealed partial class BaleCoreApi
         }
         ulong page;
         int status;
-        fixed (byte* json = start) status = bale_app_grid_create(_session, json, (nuint)start.Length, out page);
+        fixed (byte* json = start) status = bale_app_create(_session, json, (nuint)start.Length, out page);
         return status == 0 ? new AppPage(page) : throw new BaleCoreException($"There is no page (0x{unchecked((uint)status):X8}).");
     }
 
@@ -72,5 +72,5 @@ internal sealed partial class BaleCoreApi
     private static extern unsafe void bale_core_api_login(nint question, byte* json, nuint length);
 
     [DllImport(Library, ExactSpelling = true, CallingConvention = CallingConvention.Cdecl)]
-    private static extern unsafe int bale_app_grid_create(SessionHandle session, byte* json, nuint length, out ulong page);
+    private static extern unsafe int bale_app_create(SessionHandle session, byte* json, nuint length, out ulong page);
 }

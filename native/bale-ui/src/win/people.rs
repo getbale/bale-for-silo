@@ -10,18 +10,11 @@ use super::card::Rings;
 use super::gfx::{Drawn, Graphics, point};
 use super::motion::Motion;
 use super::text::{Font, Text};
+use crate::grid_content::PersonItem;
 use crate::icon::Icon;
 use crate::layout::{Layout, color, timing};
 use crate::rail::Rail;
 use crate::trueline::{CardParts, Item as Part, Rect, Screen, push_card};
-
-/// One person of the rail.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct PersonItem {
-    pub name: String,
-    /// The host's key for the photo, if there is one.
-    pub picture: Option<String>,
-}
 
 /// The People heading over the photos.
 pub const HEADING: &str = "People";

@@ -9,12 +9,12 @@ using MediaCard = Bale.Core.Tests.Reference.MediaCard;
 
 namespace Bale.Core.Tests;
 
-// A grid's cards and JSON. The glue around RustGridItemsReference (ExpectedGrid) was RustGridPage.xaml.cs's.
+// A grid's cards and JSON. The glue around RustGridItemsReference (ExpectedGrid) was RustAppPage.xaml.cs's.
 public sealed partial class RustPortCatalogDifferentialTests
 {
     internal static readonly string[] Presets = ["minimal", "classic", "vibrant", "pill", "square", "plate", "band"];
 
-    /// <summary>What RustGridPage's Show handed to bale_ui, from card <paramref name="from"/> on.</summary>
+    /// <summary>What RustAppPage's Show handed to bale_ui, from card <paramref name="from"/> on.</summary>
     private static string ExpectedGrid(IReadOnlyList<MediaCard> cards, int from, CardOverlayPreferences? prefs, double raster)
     {
         var poster = LayoutTokens.Xbox.Poster.Width;

@@ -29,7 +29,7 @@ pub use collections::{collections, library_shelves};
 pub use facets::{FacetArguments, Facets, facets};
 pub use filter::Filter;
 pub use people::{resolve, search};
-pub use person::{media_types, profile};
+pub use person::{Profile, media_types, profile};
 pub use read::{Cards, read};
 pub use source::{Browse, PersonalList, Source};
 
@@ -66,6 +66,9 @@ pub struct GridFacts {
     /// Of the whole query, or of this page when the server doesn't say; None for a library that doesn't say.
     total: Option<i64>,
     total_exact: bool,
+    /// Of the whole query, only when the server says it: bale-app's.
+    #[serde(skip)]
+    total_said: Option<i64>,
     /// Whether a library's empty first page has titles behind its filter. Only bale-app reads a library.
     #[serde(skip)]
     library_has_items: Option<bool>,
@@ -143,6 +146,7 @@ fn cards_page(
                 }),
                 total,
                 total_exact,
+                total_said: answer.total,
                 library_has_items,
                 digest,
                 unchanged,

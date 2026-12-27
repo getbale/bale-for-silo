@@ -56,6 +56,31 @@ pub struct Letters {
     pub chosen: usize,
 }
 
+/// A person's page (ui-pages.md B.2 item 7): the info box over the first row, whose heading line is the page title and
+/// the filter pills. An empty `name`: the profile is still on its way (the skeleton's circle and name).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Person {
+    pub name: String,
+    /// Up to two initials, shown in the round slot when there is no photo.
+    pub initials: String,
+    /// The host's key for the round photo.
+    pub photo: Option<String>,
+    /// "Born …" and the like, one line.
+    pub birth: String,
+    /// Two lines here; Select on them opens the whole bio (the host's reader). Empty: no focus stop.
+    pub bio: String,
+    /// "Actor · 12 titles in your library".
+    pub details: String,
+}
+
+/// One person of Search's People rail (ui-pages.md B.2 item 5).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct PersonItem {
+    pub name: String,
+    /// The host's key for the photo, if there is one.
+    pub picture: Option<String>,
+}
+
 /// What the page shows besides cards.
 #[derive(Clone, Debug, PartialEq)]
 pub enum State {

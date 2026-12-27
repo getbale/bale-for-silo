@@ -22,13 +22,14 @@ use super::card::{CardView, Rings};
 use super::gfx::{Drawn, EdgeFade, Fade, Graphics, point};
 use super::motion::Motion;
 use super::people::PeopleRow;
-pub use super::people::PersonItem;
 use super::pictures::{Fit, Loader, UploadBudget};
 use super::system::{GpuMemory, Memory, UiThread};
 use super::text::{Font, Text};
 use crate::card::BadgeStyle;
 use crate::grid::{Body, Grid, GridLines, LETTERS, Move};
-pub use crate::grid_content::{Control, Event, Header, Item, Letters, More, State};
+pub use crate::grid_content::{
+    Control, Event, Header, Item, Letters, More, Person, PersonItem, State,
+};
 use crate::input::Action;
 use crate::layout::{Layout, XBOX, color, scale_for, timing};
 use crate::log;
@@ -69,23 +70,6 @@ const LETTER_NAMES: [&str; LETTERS] = [
     "All", "#", "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P",
     "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z",
 ];
-
-/// A person's page (ui-pages.md B.2 item 7): the info box over the first row, whose heading line is the page title and
-/// the filter pills. An empty `name`: the profile is still on its way (the skeleton's circle and name).
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Person {
-    pub name: String,
-    /// Up to two initials, shown in the round slot when there is no photo.
-    pub initials: String,
-    /// The host's key for the round photo.
-    pub photo: Option<String>,
-    /// "Born …" and the like, one line.
-    pub birth: String,
-    /// Two lines here; Select on them opens the whole bio (the host's reader). Empty: no focus stop.
-    pub bio: String,
-    /// "Actor · 12 titles in your library".
-    pub details: String,
-}
 
 /// A title-line part for Trueline: kind, name, box in pixels, the screen edge it keeps to.
 type TitleMark = (&'static str, String, [f32; 4], Option<&'static str>);

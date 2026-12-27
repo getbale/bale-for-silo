@@ -13,8 +13,7 @@
 //!   its graphics device and its threads' work when it closes.
 //! - Panics stop at the boundary, and end the page alone (`E_UNEXPECTED`).
 //! - One page at a time, Home (`bale_ui_open`), a grid (`bale_ui_grid_open`) a landing (`bale_ui_landing_open`) or
-//!   Detail (`bale_ui_detail_open`, ABI 8; ABI 9 adds `bale_ui_detail_set_top`); ABI 10 makes a grid a person's page
-//!   (`bale_ui_grid_set_person`), ABI 11 Search (`bale_ui_grid_set_people`, the header's `field`);
+//!   Detail (`bale_ui_detail_open`, ABI 8; ABI 9 adds `bale_ui_detail_set_top`); ABI 11 adds Search (`bale_ui_grid_set_people`, the header's `field`);
 //!   ABI 18 adds Choose a picture (`bale_ui_pictures_open`, `_set`, `_picture`, `_focus`); ABI 19 the player controls
 //!   (`bale_ui_player_open`, `_set`, `_show`, `_progress`, `_focus`), ABI 20 its track menus (`bale_ui_player_menu`);
 //!   ABI 21 the Calendar's header (`bale_ui_calendar_open`, `_set`, `_focus`), ABI 22 its day (`_day`, `_picture`);
@@ -58,9 +57,9 @@
 //! to a section `loading`, the episodes of a title whose seasons aren't known yet, and `empty`, a season without any; to
 //! the page's JSON `focus`; and focus on a card stays on it by the card's id.
 //!
-//! ABI 63 adds the pages that run themselves (`app_abi.rs`; the JSON is in native/bale-app/src/grid_page/step.rs). The host
-//! keeps such a page as long as there is a way back to it, and shows it when its XAML page is on screen:
-//! - `bale_app_grid_create(session, json, len, &app)`: a grid page (`Start`), which reads through that API session.
+//! ABI 63 adds the pages that run themselves (`app_abi`; the JSON is in native/bale-app/src/host.rs). The host keeps such a
+//! page as long as there is a way back to it, and shows it when its XAML page is on screen:
+//! - `bale_app_create(session, json, len, &app)`: a page (`Start` says which), which reads through that API session.
 //!   `bale_app_free(app)`, from any thread, ends it.
 //! - `bale_app_open(app, compositor, container, width, height, scale, assets, len, json, len, requests, &handle)` puts it on
 //!   screen (`Attach`). `handle` is a page's like any other here: `bale_ui_key`, `_focus`, `_resize`, `_close` and the rest
@@ -69,9 +68,11 @@
 //! - `bale_app_menu_card(app, &text, &len)`: the focused card as the card menu takes it, freed with `bale_ui_free`; S_FALSE
 //!   when there is none.
 //!
+//! ABI 64: `bale_app_create` makes every kind of page, a person's too, and `bale_ui_grid_set_person` is gone.
+//!
 //! ## The grid pages (ABI 4, unchanged in 5)
 //!
-//! Search and a person's page (ui-pages.md B.2 item 2), and the drawing of the ABI 63 pages. The host keeps the server calls
+//! Search (ui-pages.md B.2 item 5), and the drawing of the ABI 63 pages with a grid. The host keeps the server calls
 //! and the artwork cache; the DLL draws and drives the page, its header controls included.
 //!
 //! - `bale_ui_grid_open(..., title, card_kind = 0, events, &handle)`: the page starts with its skeleton.
@@ -111,11 +112,6 @@
 //!   column was opened from a card: focus the new first card; 0: it was opened from "Jump to letter", which keeps
 //!   focus). While the column is open, event 3 names the highlighted entry with `index` -1. ABI 10: 11 a person's bio
 //!   was activated (open it in full); 12 focus on the bio (`text` = its name).
-//! - ABI 10: `bale_ui_grid_set_person(handle, json)`: `{"name", "initials", "photo": key | null, "birth", "bio",
-//!   "details"}` makes the grid a person's page (ui-pages.md B.2 item 7): the info box takes the first row, the title is
-//!   its heading on the first-row line with the header's controls (the filters) after it, Up from the cards enters on
-//!   the active control, and above the controls the bio is a focus stop when there is one. An empty name: the profile
-//!   is still loading (the skeleton's circle and name). The page stays a person's once set.
 //! - ABI 11, Search (ui-pages.md B.2 item 5): the header's `"field": epx | null` makes the title line Search's line, one
 //!   L under the top bar and a button high, with no title: its left part, `field` epx wide, is left to the host's text
 //!   field, and the count follows it as caption text when it fits before the controls (the filters). Up from the

@@ -27,7 +27,7 @@ public sealed class TitlePageWiringTests
 
     [Fact]
     public void AListReadAgainOnAReturnHasTheFlagsWrittenMeanwhile() =>
-        InOrder(Read("RustGridPage.xaml.cs"), "case \"wait_for_writes\":", "TellWritesSettledAsync(entry, request.GetProperty(\"ticket\").GetUInt64());",
+        InOrder(Read("RustAppPage.xaml.cs"), "case \"wait_for_writes\":", "TellWritesSettledAsync(entry, request.GetProperty(\"ticket\").GetUInt64());",
             "private static async Task TellWritesSettledAsync(", "await entry.Client.Detail.WhenWritesSettledAsync();",
             "entry.Page.Tell(\"writes_settled\", json => json.WriteNumber(\"ticket\", ticket));");
 
@@ -47,7 +47,7 @@ public sealed class TitlePageWiringTests
             "if (!ReferenceEquals(page, _page)) return;", "if (playable.PlaysEpisodes) Toasts.Show(CardPlayback.LoadFailed);", "else",
             "Frame.Navigate(typeof(PlayerPage),");
         InOrder(open, "private async Task OpenPersonAsync(", "await client.Grids.ResolvePersonAsync(member);",
-            "if (!ReferenceEquals(page, _page) ", "Frame.Navigate(typeof(RustPersonPage),");
+            "if (!ReferenceEquals(page, _page) ", "Frame.Navigate(typeof(RustAppPage),");
     }
 
     [Fact]
@@ -91,7 +91,7 @@ public sealed class TitlePageWiringTests
             "shell.OpenDetail(card.ContentId, card.Type, section.OpensIn);", "client.Detail.Preload(title, library);");
         InOrder(Read("RustLandingPage.Menu.cs"), "var library = target.Rows.Rows[target.Row].OpensIn;", "await ReadDetailsAsync(client, card, library, reader);",
             "await PlayAsync(client, card, library);");
-        InOrder(Read("RustGridPage.xaml.cs"), "DetailRoute.Navigate(OuterFrame, Text(request, \"content_id\")!, Text(request, \"kind\"), Text(request, \"library\"));",
+        InOrder(Read("RustAppPage.xaml.cs"), "DetailRoute.Navigate(OuterFrame, Text(request, \"content_id\")!, Text(request, \"kind\"), Text(request, \"library\"));",
             "entry.Client.Detail.PreloadPage(Text(request, \"content_id\")!, Text(request, \"library\"));");
         InOrder(Read("RustDetailPage.More.cs"), "DetailRoute.Target(new SeriesDetailEntry(series, season, null), _entry.LibraryId);",
             "DetailRoute.Navigate(Frame, series, \"series\", _entry.LibraryId);");

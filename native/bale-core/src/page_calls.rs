@@ -20,6 +20,21 @@ pub struct Widths {
     pub still: i32,
 }
 
+impl Widths {
+    /// Home's cards.
+    pub const TV: Self = Self {
+        poster: 208,
+        backdrop: 1920,
+        logo: 880,
+        still: 372,
+    };
+    /// The posters of a grid, which are larger.
+    pub const GRID: Self = Self {
+        poster: 276,
+        ..Self::TV
+    };
+}
+
 /// What the caller keeps to learn whether the next answer is the same.
 pub fn digest_text(digest: &DefaultHasher) -> String {
     format!("{:016x}", digest.finish())

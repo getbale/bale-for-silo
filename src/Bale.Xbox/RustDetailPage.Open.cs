@@ -42,7 +42,7 @@ public sealed partial class RustDetailPage
 
     /// <summary>
     /// A trailer plays; a related or collection title opens its own Detail (Back returns here, on the card); a collection opens
-    /// its grid; a cast card opens the person's page (RustPersonPage); a run of missing episodes unfolds in its row.
+    /// its grid; a cast card opens the person's page (RustAppPage); a run of missing episodes unfolds in its row.
     /// </summary>
     private void OpenCard(TitlePage page, string row, string item)
     {
@@ -63,7 +63,7 @@ public sealed partial class RustDetailPage
                 break;
             case { Card: { Collection: { } collection } card, LibraryType: var libraryType }:
                 var source = GridSource.Collection(collection, card.Title, libraryType: libraryType);
-                Frame.Navigate(typeof(RustGridPage), new CatalogGridEntry(source, client));
+                Frame.Navigate(typeof(RustAppPage), RustAppEntry.Grid(source, client));
                 break;
             // A list may name the page's own title.
             case { Card: { } title } when title.ContentId != page.Ids()?.Title:
@@ -168,7 +168,7 @@ public sealed partial class RustDetailPage
         {
             var personId = await client.Grids.ResolvePersonAsync(member);
             if (!ReferenceEquals(page, _page) || !ReferenceEquals(client, Session.Client) || string.IsNullOrWhiteSpace(personId)) return;
-            Frame.Navigate(typeof(RustPersonPage), new PersonPageEntry(personId));
+            Frame.Navigate(typeof(RustAppPage), RustAppEntry.Person(personId, client));
         }
         catch (Exception ex)
         {

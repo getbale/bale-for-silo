@@ -47,16 +47,6 @@ public sealed partial class GridFeed
             json.WriteBoolean("show_audiobooks", showAudiobooks);
         }, widths, after, shown, cancellationToken);
 
-    /// <summary>A person's titles, sixty a page.</summary>
-    public Task<GridPageResult> PersonAsync(string personId, string? type, bool showAudiobooks, ArtworkWidths widths,
-        GridContinuation? after = null, string? shown = null, CancellationToken cancellationToken = default) => PageAsync(json =>
-        {
-            json.WriteString("kind", "person");
-            json.WriteString("person_id", personId);
-            json.WriteString("type", type);
-            json.WriteBoolean("show_audiobooks", showAudiobooks);
-        }, widths, after, shown, cancellationToken);
-
     /// <summary>A library's Collections list, whole: a row per shelf in the server's order. <see cref="PageCard.Collection"/> is what a card opens.</summary>
     public Task<GridPageResult> CollectionsAsync(string libraryId, string? shown = null, CancellationToken cancellationToken = default) =>
         ReadAsync("library.collections", json =>

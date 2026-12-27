@@ -4,10 +4,10 @@ use bale_core::catalog::grid_list::Part;
 use ui::grid_content::{More, State};
 
 use super::GridPage;
-use super::cards::{self, Drawn};
 use super::source::{Empty, Source, UNAVAILABLE};
-use super::step::{Draw, Request};
+use super::step::Step;
 use super::{filter, header};
+use crate::card_grid::Draw;
 
 const CLEAR_FILTERS: &str = "Clear filters";
 const FALLBACK_CAPTION: &str = "No recommendations yet — showing your saved titles.";
@@ -16,7 +16,7 @@ impl GridPage {
     /// Draws the cards the drawn page doesn't have yet, all of them without `append`, and the state of the list.
     pub(super) fn show(&mut self, append: bool) {
         if !append {
-            self.drawn = 0;
+            self.grid.drawn = 0;
         }
         if let Some(message) = self.error().map(str::to_owned) {
             let query = self.query.as_ref().filter(|_| self.source.is_library());
@@ -29,9 +29,10 @@ impl GridPage {
         let list = &self.reading.list;
         let count = list.count();
         let (is_done, is_unavailable) = (list.is_loaded(), list.is_unavailable());
-        if count > self.drawn || self.drawn == 0 {
-            self.show_cards();
-            self.drawn = count;
+        if count > self.grid.drawn || self.grid.drawn == 0 {
+            let (cards, names) = self.grid.draw_new(list);
+            self.draw(cards);
+            self.ask(names);
         }
         self.show_header();
         if is_unavailable {
@@ -50,39 +51,10 @@ impl GridPage {
         }));
     }
 
-    fn show_cards(&mut self) {
-        let from = self.drawn;
-        let drawn = self.drawn_cards(from, usize::MAX);
-        let is_return = from == 0 && self.place.id.is_some();
-        let index = self.place_index().filter(|_| is_return);
-        let names = drawn.items.iter().map(|item| item.name.clone()).collect();
-        self.draw(Draw::Items {
-            drawn,
-            append: from > 0,
-            focus: index.map(|index| (index, self.place.line)),
-        });
-        self.ask(Request::Names {
-            names,
-            append: from > 0,
-        });
-    }
-
-    fn drawn_cards(&self, from: usize, count: usize) -> Drawn {
-        let cards = self.reading.list.cards();
-        let badges = self.look.badges.as_ref();
-        cards.map_or_else(Drawn::default, |cards| {
-            cards::drawn(cards, from, count, badges, self.scale)
-        })
-    }
-
     /// Draws a title's card anew in its place.
     pub(super) fn show_card(&mut self, id: &str) {
-        let index = self.index_of(id).filter(|index| *index < self.drawn);
-        if let Some(index) = index
-            && let Some(item) = self.drawn_cards(index, 1).items.pop()
-        {
-            self.draw(Draw::Card { index, item });
-        }
+        let card = self.grid.draw_again(&self.reading.list, id);
+        self.steps.extend(card.map(Step::Draw));
     }
 
     pub(super) fn show_empty(&mut self, empty: Empty) {
@@ -144,8 +116,7 @@ impl GridPage {
         }
     }
 
-    /// The page and its query, for the debug server.
-    pub fn describe(&self) -> String {
+    pub(super) fn described(&self) -> String {
         let library = |id: Option<&str>| id.unwrap_or("all").to_owned();
         let title = self.source.title();
         let mut text = match (&self.source, &self.query) {

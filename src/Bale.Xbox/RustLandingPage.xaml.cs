@@ -507,14 +507,14 @@ public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
         if (column == section.Cards && section.ExploreAll)
         {
             var explore = GridSource.Section(section.Id, section.Title, section.LibraryId, section.MediaScope, section.OpensIn);
-            shell.Frame.Navigate(typeof(RustGridPage), new CatalogGridEntry(explore, client));
+            shell.Frame.Navigate(typeof(RustAppPage), RustAppEntry.Grid(explore, client));
             return;
         }
         if (rows.Card(row, column) is not { } card || card.ContentId != id) return;
         if (card.Collection is { } collection)
         {
             var source = GridSource.Collection(collection, card.Title, _libraryId, _libraryId is null ? null : _libraryScope);
-            shell.Frame.Navigate(typeof(RustGridPage), new CatalogGridEntry(source, client));
+            shell.Frame.Navigate(typeof(RustAppPage), RustAppEntry.Grid(source, client));
             return;
         }
         shell.OpenDetail(card.ContentId, card.Type, section.OpensIn);

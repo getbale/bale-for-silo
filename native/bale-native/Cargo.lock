@@ -46,6 +46,7 @@ dependencies = [
  "bale-ui",
  "serde",
  "serde_json",
+ "unicode-segmentation",
 ]
 
 [[package]]

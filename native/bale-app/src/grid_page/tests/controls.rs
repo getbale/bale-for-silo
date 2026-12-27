@@ -20,7 +20,7 @@ impl Visit {
         saved
     }
 
-    fn row(&self, title: &str) -> menu::Row {
+    fn row(&self, title: &str) -> MenuRow {
         let rows = self.menu().expect("a menu is open").rows;
         rows.into_iter()
             .find(|row| row.title == title)

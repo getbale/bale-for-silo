@@ -1,33 +1,11 @@
 //! The Sort and Filter menus (TvLibraryBrowseControls.kt; ui-components.md B.3, decision 31).
 
 use bale_core::grid_calls::{Facets, Filter};
-use serde::Serialize;
 
 use super::filter::{self, Facet, SortOption};
 use super::header::Pill;
 use super::source::Source;
-
-/// A menu as the host shows it.
-#[derive(Clone, Debug, PartialEq, Serialize)]
-pub struct Shown {
-    pub title: &'static str,
-    pub rows: Vec<Row>,
-    /// The row that takes focus.
-    pub focus: usize,
-    /// A facet's values, reached from the list of facets: its title leads back.
-    pub drill_in: bool,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Serialize)]
-pub struct Row {
-    pub title: String,
-    pub value: Option<String>,
-    pub selected: bool,
-    /// There is nothing for it to do.
-    pub muted: bool,
-    /// It opens the values of a facet.
-    pub drill_in: bool,
-}
+use crate::host::{self, MenuRow as Row};
 
 /// What a row does.
 #[derive(Clone, Debug, PartialEq)]
@@ -135,8 +113,8 @@ impl Menu {
         self.draft.as_ref()?.facet
     }
 
-    pub fn shown(&self) -> Shown {
-        Shown {
+    pub fn shown(&self) -> host::Menu {
+        host::Menu {
             title: match (&self.draft, self.facet()) {
                 (None, _) => "Sort by",
                 (_, None) => "Filters",

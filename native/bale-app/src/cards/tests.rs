@@ -26,7 +26,7 @@ fn cards(cards: &Cards, body: Value) -> Landing {
 }
 
 fn titles() -> Landing {
-    let history: super::super::source::Source =
+    let history: crate::grid_page::source::Source =
         serde_json::from_value(json!({ "kind": "history" })).unwrap();
     let items = json!([
         { "content_id": "a", "type": "movie", "title": "Plain", "poster_url": "/a.jpg", "overlay_summary": { "resolution": "2160p" },

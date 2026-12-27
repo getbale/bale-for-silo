@@ -7,7 +7,7 @@ using Bale.Core.Browse;
 namespace Bale.Core.Native;
 
 /// <summary>
-/// A page whose logic is Rust (native/bale-app; native/bale-native/src/app_abi.rs): what it has read, and the place it was
+/// A page whose logic is Rust (native/bale-app; native/bale-native/src/app_abi): what it has read, and the place it was
 /// left at. It lives as long as there is a way back to it, on screen or not. For the UI thread. Only on Windows, like the
 /// pages.
 /// </summary>
@@ -27,11 +27,12 @@ public sealed class AppPage : SafeHandle
         return true;
     }
 
-    /// <summary>What a grid page starts with (grid_page.rs's <c>Start</c>).</summary>
+    /// <summary>What a grid page starts with (host.rs's <c>Start</c>).</summary>
     /// <param name="filter">A library's kept choices, as the page gave them.</param>
     /// <param name="preserve">Whether the library keeps its choices.</param>
     internal static byte[] GridStart(GridSource source, string? profile, string? filter, bool preserve) => Json(json =>
     {
+        json.WriteString("page", "grid");
         json.WritePropertyName("source");
         json.WriteRawValue(source.Json);
         json.WriteString("viewer", profile ?? string.Empty);
@@ -39,11 +40,21 @@ public sealed class AppPage : SafeHandle
         json.WriteBoolean("preserve", preserve);
     });
 
-    /// <summary>How the page goes on screen (step.rs's <c>Attach</c>).</summary>
+    /// <summary>What a person's page starts with.</summary>
+    internal static byte[] PersonStart(string personId) => Json(json =>
+    {
+        json.WriteString("page", "person");
+        json.WriteString("person_id", personId);
+    });
+
+    /// <summary>How the page goes on screen (host.rs's <c>Attach</c>).</summary>
     /// <param name="current">False: it belongs to a viewer who has left, and shows nothing.</param>
     /// <param name="badges">Null: not known yet.</param>
     /// <param name="ratings">The rating sources the server shows.</param>
-    public static byte[] Attach(bool current, CardOverlayPreferences? badges, IEnumerable<string> ratings, NumberFormatInfo numbers) => Json(json =>
+    /// <param name="today">Where the viewer is.</param>
+    /// <param name="audiobooks">Whether the profile shows them.</param>
+    public static byte[] Attach(bool current, CardOverlayPreferences? badges, IEnumerable<string> ratings, NumberFormatInfo numbers,
+        DateOnly today, bool audiobooks) => Json(json =>
     {
         json.WriteBoolean("current", current);
         WriteLook(json, badges, ratings);
@@ -53,6 +64,8 @@ public sealed class AppPage : SafeHandle
         foreach (var size in numbers.NumberGroupSizes) json.WriteNumberValue(size);
         json.WriteEndArray();
         json.WriteEndObject();
+        json.WriteString("today", today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+        json.WriteBoolean("audiobooks", audiobooks);
     });
 
     private static void WriteLook(Utf8JsonWriter json, CardOverlayPreferences? badges, IEnumerable<string> ratings)
@@ -84,7 +97,7 @@ public sealed class AppPage : SafeHandle
     public void TellRestored(string contentId) => Tell("restore", json => json.WriteString("content_id", contentId));
 
     /// <summary>
-    /// Tells the page what happened (step.rs's <c>Told</c>). It ignores what comes while it is not on screen, and logs what it
+    /// Tells the page what happened (host.rs's <c>Told</c>). It ignores what comes while it is not on screen, and logs what it
     /// doesn't know.
     /// </summary>
     /// <param name="write">Writes the event's members.</param>

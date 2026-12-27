@@ -1,6 +1,6 @@
 # Plan: the rest of Bale in Rust, without .NET and XAML
 
-Status: approved by the owner on 2026-12-26. Steps 0 and 1 are done, step 2 is next. When a step is done, its row gets the date and the
+Status: approved by the owner on 2026-12-26. Steps 0 and 1 are done, step 2 is under way. When a step is done, its row gets the date and the
 readings. docs/rust-port.md holds what is ported already and the rules every port follows; they apply here too.
 
 ## Where Bale stands
@@ -44,7 +44,8 @@ So roughly 45,000 lines have to be rewritten, and part of the debug tools.
   reaches its data and its drawing directly.
 - **A new crate, `bale-app`.** Each page, the player and the shell is a state with one function: an event comes in (a key, an answer,
   a timer), the changes go out (draw this, read that, open that page). No Windows calls in it, so it is tested on Linux.
-  C# keeps one small host per page: it passes the keys on and opens what Rust asks for.
+  C# keeps one small host for all of them (`RustAppPage`): it passes the keys on and opens what Rust asks for.
+  What such a page is, `native/bale-app/src/page.rs` says, and `host.rs` what it and the host tell each other.
 - **The outside goes last.** Once every page, the shell and the player are Rust, XAML holds a single element. Then the Rust program
   replaces the C# program in one step.
 - **Same look, same behaviour.** A difference found on the way is reported to the owner as a possible correction of the

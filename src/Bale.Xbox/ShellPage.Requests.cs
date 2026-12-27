@@ -70,7 +70,7 @@ public sealed partial class ShellPage
         try
         {
             var shown = await client.LibraryBrowse.RatingSources.RefreshAsync();
-            RustGridPage.TellLook();
+            RustAppPage.TellLook();
             Log.Info($"Rating sources: {(shown.Count == 0 ? "none" : string.Join(",", shown.Order(StringComparer.Ordinal)))}");
         }
         catch (Exception ex) { Log.Error("Rating sources capability", ex); }

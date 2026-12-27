@@ -34,6 +34,7 @@ pub fn collections(api: Api, arguments: &CollectionsArguments) -> Result<GridAns
             next: None,
             total: Some(total),
             total_exact: true,
+            total_said: Some(total),
             library_has_items: None,
             digest,
             unchanged,

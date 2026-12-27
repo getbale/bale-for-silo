@@ -14,8 +14,13 @@ namespace Bale.Core.Tests;
 /// </summary>
 public sealed class AppPageTests
 {
-    private static JsonArray Samples(string name) =>
-        JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "AppData", name)))!.AsArray();
+    private static JsonNode Samples(string name) => JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "AppData", name)))!;
+
+    private static void Same(JsonNode samples, params byte[][] made)
+    {
+        Assert.Equal(samples.AsArray().Count, made.Length);
+        foreach (var (sample, json) in samples.AsArray().Zip(made)) Same(sample!, Encoding.UTF8.GetString(json));
+    }
 
     private static void Same(JsonNode expected, string json) =>
         Assert.True(JsonNode.DeepEquals(expected, JsonNode.Parse(json)), $"expected {expected.ToJsonString()}, got {json}");
@@ -35,7 +40,7 @@ public sealed class AppPageTests
             GridSource.Collections("7", "Movies", "movie"),
             GridSource.Collection(new CollectionTarget("12", true, "7", null), "Heists", libraryType: "movies"),
         ];
-        var samples = Samples("grid-sources.json");
+        var samples = Samples("grid-sources.json").AsArray();
         Assert.Equal(samples.Count, sources.Length);
         foreach (var (sample, source) in samples.Zip(sources)) Same(sample!, source.Json);
     }
@@ -60,24 +65,23 @@ public sealed class AppPageTests
     public void WhatHappensIsToldAsThePageReadsIt()
     {
         var numbers = new NumberFormatInfo { NumberGroupSeparator = ",", NumberGroupSizes = [3, 2] };
-        byte[][] told =
-        [
-            AppPage.Attach(true, null, ["imdb", "rt_critic"], numbers),
+        var samples = Samples("host.json");
+        Same(samples["attach"]!, Encoding.UTF8.GetString(
+            AppPage.Attach(true, null, ["imdb", "rt_critic"], numbers, new DateOnly(2026, 12, 26), audiobooks: true)));
+        Same(samples["starts"]!,
             AppPage.GridStart(GridSource.Library("7", "Movies", "movie"), "profile", "{\"sort\":\"title\"}", true),
             AppPage.GridStart(GridSource.History(), null, null, false),
+            AppPage.PersonStart("9"));
+        Same(samples["told"]!,
             AppPage.Told("flags", json => AppPage.WriteFlags(json, new PageFlags("title", true, false, true, false))),
             AppPage.Told("restore", json => json.WriteString("content_id", "title")),
-            AppPage.Told("menu_back"),
-        ];
-        var samples = Samples("grid-told.json");
-        Assert.Equal(samples.Count, told.Length);
-        foreach (var (sample, json) in samples.Zip(told)) Same(sample!, Encoding.UTF8.GetString(json));
+            AppPage.Told("menu_back"));
     }
 
     [Fact]
     public void ThePageGetsTheProfilesBadges()
     {
-        var attach = JsonNode.Parse(AppPage.Attach(false, CardOverlayPreferences.Default, [], NumberFormatInfo.InvariantInfo))!;
+        var attach = JsonNode.Parse(AppPage.Attach(false, CardOverlayPreferences.Default, [], NumberFormatInfo.InvariantInfo, new DateOnly(2026, 1, 2), audiobooks: false))!;
         Assert.False(attach["current"]!.GetValue<bool>());
         Assert.True(attach["badges"]!["enabled"]!.GetValue<bool>());
         Assert.NotEmpty(attach["badges"]!["items"]!.AsObject());

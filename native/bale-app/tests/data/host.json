@@ -1,0 +1,13 @@
+{
+  "attach": { "current": true, "badges": null, "ratings": ["imdb", "rt_critic"], "thousands": { "separator": ",", "sizes": [3, 2] }, "today": "2026-12-26", "audiobooks": true },
+  "starts": [
+    { "page": "grid", "source": { "kind": "library", "library_id": "7", "title": "Movies", "media_type": "movie" }, "viewer": "profile", "filter": "{\"sort\":\"title\"}", "preserve": true },
+    { "page": "grid", "source": { "kind": "history" }, "viewer": "", "filter": null, "preserve": false },
+    { "page": "person", "person_id": "9" }
+  ],
+  "told": [
+    { "event": "flags", "content_id": "title", "in_watchlist": true, "favorite": false, "played": true, "clear_progress": false },
+    { "event": "restore", "content_id": "title" },
+    { "event": "menu_back" }
+  ]
+}

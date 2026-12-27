@@ -2,11 +2,13 @@
 
 use bale_core::grid_calls::{FacetArguments, Facets, Filter, PersonalList};
 
+use super::GridPage;
 use super::filter;
 use super::header::Pill;
 use super::menu::{Menu, Outcome, Page};
-use super::step::{Draw, Request, Step};
-use super::{GridPage, Place};
+use super::step::{Call, Step};
+use crate::card_grid::{Draw, Place};
+use crate::host::Request;
 
 impl GridPage {
     pub(super) fn use_pill(&mut self, pill: Pill) {
@@ -105,7 +107,7 @@ impl GridPage {
 
     /// Reads the list from its start, to be entered at the top.
     fn reload(&mut self) {
-        self.place = Place::default();
+        self.grid.place = Place::default();
         self.refresh();
     }
 
@@ -125,9 +127,10 @@ impl GridPage {
             user_collection: query.user_collection,
             personal_list: query.personal_list.map(|list| list_name(list).to_owned()),
         };
-        let ticket = self.next_ticket();
+        let ticket = self.tickets.issue();
         self.facets = Some(ticket);
-        self.steps.push(Step::ReadFacets { ticket, arguments });
+        self.steps
+            .push(Step::Call(Call::Facets { ticket, arguments }));
     }
 
     pub(super) fn on_facets(&mut self, ticket: u64, facets: Option<Facets>) {
@@ -143,7 +146,7 @@ impl GridPage {
         Some(Page {
             source: &self.source,
             filter: &self.query.as_ref()?.filter,
-            shown_ratings: &self.look.ratings,
+            shown_ratings: &self.grid.look.ratings,
             preserve: self.preserve,
         })
     }

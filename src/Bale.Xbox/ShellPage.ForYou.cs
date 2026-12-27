@@ -33,8 +33,8 @@ public sealed partial class ShellPage
         _searchSelected = false;
         UpdateChecked();
         ClosePanels();
-        if (ContentFrame.Content is RustGridPage rust && rust.EnterInlinePersonal(kind, fallback)) return;
-        ShowContent(typeof(RustGridPage), new CatalogGridEntry(GridSource.Personal(kind, inline: true, fallback), client));
+        if (ContentFrame.Content is RustAppPage rust && rust.EnterInlinePersonal(kind, fallback)) return;
+        ShowContent(typeof(RustAppPage), RustAppEntry.Grid(GridSource.Personal(kind, inline: true, fallback), client));
     }
 
     internal void ShowForYouWatchlistFallback(Page feed)
