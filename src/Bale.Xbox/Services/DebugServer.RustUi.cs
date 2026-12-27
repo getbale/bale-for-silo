@@ -214,19 +214,13 @@ internal sealed partial class DebugServer
         string memory;
         try { memory = (MemoryManager.AppMemoryUsage / (1024.0 * 1024.0)).ToString("0.0", CultureInfo.InvariantCulture) + " MiB"; }
         catch (Exception) { memory = "unavailable"; }
-        var panelLine = await OnUiAsync(() =>
-        {
-            var failure = RustPanel.LastOpenFailure is { } why ? "\nPanel last open failure: " + why : string.Empty;
-            var open = RustPanel.Current is { IsOpen: true } ? "\nPanel: " + RustPanel.Stats() : string.Empty;
-            return failure + open;
-        });
         var overlays = await OnFfmpegUiAsync(() => OverlayLayer.DebugLines() + (CurrentPage(out _) switch
         {
             PlayerPage player => player.DebugRustError + player.DebugRustStatsPane,
             RustAppPage app => app.DebugRustError,
             _ => string.Empty,
         }));
-        return ("200 OK", stats + panelLine + overlays + "\nApp memory: " + memory
+        return ("200 OK", stats + overlays + "\nApp memory: " + memory
             + "\nHandles: " + (DebugProcessCpu.HandleCount()?.ToString(CultureInfo.InvariantCulture) ?? "unavailable") + "\n");
     }
 

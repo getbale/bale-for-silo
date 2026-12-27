@@ -11,8 +11,6 @@ use ui::win::panel::{self, Event as PanelEvent, PanelView};
 use windows::UI::Composition::{Compositor, ContainerVisual};
 use windows::Win32::Foundation::E_INVALIDARG;
 
-#[cfg(feature = "debug-probes")]
-use super::super::panel_abi::panel_stats;
 use super::super::{pixels, to_host_units};
 
 /// It goes with this, and its visuals with it.
@@ -194,7 +192,37 @@ pub fn dialog_stats() -> serde_json::Value {
 /// The open menu for the debug server; None: there is none of the layer's.
 #[cfg(feature = "debug-probes")]
 pub fn menu_stats() -> Option<serde_json::Value> {
-    panel::with("menu stats", |view| Ok(panel_stats(view)))
+    panel::with("menu stats", |view| Ok(stats_of(view)))
+}
+
+/// What a menu shows, for the debug server.
+#[cfg(feature = "debug-probes")]
+fn stats_of(view: &PanelView) -> serde_json::Value {
+    let (rows, title, rect) = view.stats();
+    let (memory, gpu) = view.memory();
+    let content = view.content();
+    let items = content.rows.iter().map(|row| {
+        serde_json::json!({
+            "label": row.label,
+            "value": row.value,
+            "drill_in": row.drill_in,
+            "muted": row.muted,
+            "selected": row.selected,
+        })
+    });
+    serde_json::json!({
+        "open": true,
+        "rows": rows,
+        "title": title,
+        "focus": view.at(),
+        "panel": rect,
+        "surfaces": memory.surfaces,
+        "gpu_bytes": gpu.usage,
+        "first_row": view.first_row(),
+        "focused": view.focus_name(),
+        "capped": content.capped,
+        "items": items.collect::<Vec<_>>(),
+    })
 }
 
 impl Drop for Drawing {

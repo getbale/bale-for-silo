@@ -59,9 +59,6 @@ use crate::Reply;
 use crate::reply;
 
 /// Bumped whenever an export's signature or meaning changes; C# refuses a mismatched DLL.
-#[path = "panel_abi.rs"]
-mod panel_abi;
-
 #[path = "bar_abi.rs"]
 mod bar_abi;
 #[path = "menu_abi.rs"]

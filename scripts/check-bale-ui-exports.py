@@ -36,14 +36,6 @@ REQUIRED = frozenset("""
     bale_ui_menu_open
     bale_ui_menu_resize
     bale_ui_menu_set
-    bale_ui_panel_close
-    bale_ui_panel_focus
-    bale_ui_panel_key
-    bale_ui_panel_open
-    bale_ui_panel_power
-    bale_ui_panel_resize
-    bale_ui_panel_set
-    bale_ui_panel_update
     bale_ui_pieces_close
     bale_ui_pieces_open
     bale_ui_pieces_resize
@@ -72,7 +64,6 @@ DEBUG_ONLY = frozenset("""
     bale_app_fail_next_call
     bale_app_overlays_describe
     bale_ui_open
-    bale_ui_panel_stats
     bale_ui_shell_memory
     bale_ui_stats
     bale_ui_trueline

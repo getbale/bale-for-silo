@@ -34,7 +34,7 @@
 //! ABI 50 adds the Detail action `"coming-soon"` (ui-pages B.1, decisions #41): the white, labelled pill in Play's
 //! place with no icon, progress or time left; it takes focus and Select does nothing.
 //! ABI 56: `bale_ui_player_menu` and the player's menu events (5, 6) are gone; the host opens Audio and Subtitles in
-//! the shared menu panel (`panel_abi.rs`, ui-components §B.3 item 3), hung from `bale_ui_player_button_rect`. The
+//! the shared menu panel (ui-components §B.3 item 3), hung from `bale_ui_player_button_rect`. The
 //! player's stats no longer carry `menu_open`.
 //! ABI 57 adds the Options shelf opener glyph and removes the player button rect export.
 //! ABI 58 adds `bale_ui_bar_open`'s kind (the back bar in its own slot), the bar's tagline and anchored tabs.
@@ -87,18 +87,15 @@
 //! of a page of the host's own) are gone. A question that a page asks can have a third button (`alternative`) and a text
 //! that `scrolls`. The calls `saved_servers.requires_http_approval` and `.approve_http` take the server.
 //!
-//! ABI 73: one layer over every page has what opens there (`app_abi/overlays_abi.rs`): `bale_app_overlays_open`, `_ask`,
+//! ABI 79: one layer over every page has what opens there (`app_abi/overlays_abi.rs`): `bale_app_overlays_open`, `_ask`,
 //! `_key` and `_describe`. A page asks it itself, so its host hears of neither the question nor the answer. `bale_ui_toast_*`
 //! and `bale_ui_dialog_*` are gone, and `bale_ui_detail_action_rect` with the host's own menus. The menu of a card is the
 //! page's and the layer's too: `bale_ui_key` tells the page of Select and Menu on a card, and `bale_ui_landing_focused_art`,
-//! `bale_app_menu_card` and `bale_app_card_menu` are gone.
+//! `bale_app_menu_card`, `bale_app_card_menu` and `bale_ui_panel_*` are gone.
 //!
 //! ABI 34: bale_ui_close(handle, transition) leaves the last grid, landing or Detail visual
 //! on the outgoing host until XAML unloads it when transition is nonzero. bale_ui_return_slot reads the focused landing slot or
 //! grid line. bale_ui_artwork_pending returns 1 for visible disk decodes still pending.
-//!
-//! ABI 36: `bale_ui_panel_update(handle, json)` gives the open menu panel new row state and keeps its focus and scroll;
-//! the panel JSON adds rows' `muted` (dimmed, still focusable).
 //!
 //! ABI 37: the library-panel look of ABI 36 is gone (no `eyebrow`, `header_divider`, `mark`, `trail`, `row_radius`,
 //! `row_gap`, `mark_w`, `row_pad`, `focus_bold`, `chrome` or text sizes): the grid pages' Sort and Filter are plain menus.
@@ -126,8 +123,6 @@ use bale_core as _;
 
 #[cfg(windows)]
 mod abi;
-#[cfg(any(windows, test))]
-mod panel_json;
 
 /// What became of a key.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
