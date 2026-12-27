@@ -313,46 +313,6 @@ internal sealed class PlaybackClientReference
     }
 
     /// <summary>
-    /// The playing file's effective markers (<c>GET /api/v2/markers/files/{file_id}</c>, getFileMarkers): every occurrence
-    /// from <c>marker_segments</c>. The catalog detail Bale starts from carries only the first occurrence of each kind, and
-    /// the server fills on-demand online markers only for a read that names the file, as the TV apps' watch read does
-    /// (TvPlayerViewModel.kt reconcileMarkers; silo-server playback_lazy_markers.go, watch_state_service.go).
-    /// </summary>
-    public async Task<MarkerTimeline> FileMarkersAsync(string fileId, CancellationToken cancellationToken = default)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(fileId);
-        var scope = _captureScope();
-        var markers = await _api.Api.V2.Markers.Files[fileId].GetAsync(config => config.Options.Add(new ActingProfileOption(scope.Request)), cancellationToken)
-            .ConfigureAwait(false);
-        scope.Request.CheckCurrent();
-        return markers is null ? throw new InvalidDataException("The server returned no markers.") : Timeline(markers);
-    }
-
-    /// <summary>
-    /// The file's effective markers (getFileMarkers): every occurrence from <c>marker_segments</c>; the singular fields
-    /// stand in only when a server leaves the list out.
-    /// </summary>
-    private static MarkerTimeline Timeline(FileMarkers markers)
-    {
-        var segments = markers.MarkerSegments?
-            .Where(segment => segment.Kind is not null && segment.StartSeconds is not null && segment.EndSeconds is not null)
-            .Select(segment => (Kind(segment.Kind!.Value), segment.StartSeconds!.Value, segment.EndSeconds!.Value))
-            .ToList();
-        return MarkerTimeline.Resolve(segments, Range(markers.Intro), Range(markers.Credits), Range(markers.Recap), Range(markers.Preview));
-    }
-
-    private static MarkerRange? Range(MarkerSegment? segment) =>
-        segment is { StartSeconds: { } start, EndSeconds: { } end } ? new MarkerRange(start, end) : null;
-
-    private static MarkerKind Kind(MarkerOccurrence_kind kind) => kind switch
-    {
-        MarkerOccurrence_kind.Intro => MarkerKind.Intro,
-        MarkerOccurrence_kind.Credits => MarkerKind.Credits,
-        MarkerOccurrence_kind.Recap => MarkerKind.Recap,
-        _ => MarkerKind.Preview,
-    };
-
-    /// <summary>
     /// Posts one route event. Best effort: a failure is reported, never thrown for network or HTTP errors, and nothing
     /// retries (a later send would have to omit throughput_kbps, which the server files under the sender's connection).
     /// </summary>

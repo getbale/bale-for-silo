@@ -179,8 +179,7 @@ impl Seasons {
         let seasons = self.rows().iter().map(|row| SeasonChoiceInfo {
             number: row.season.number,
             episode_count: row.season.episode_count,
-            is_specials: row.season.is_specials.into(),
-            _pad: [0; 7],
+            is_specials: row.season.is_specials,
         });
         let seasons: Vec<SeasonChoiceInfo> = seasons.collect();
         loop {

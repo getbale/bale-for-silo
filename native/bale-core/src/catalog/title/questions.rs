@@ -12,7 +12,7 @@ use crate::playback_stats::plan_facts::plan_facts;
 use crate::skip_markers::{MarkerRange, MarkerTimeline};
 use crate::title_choice::{Launch, Pick, TitleChoice, Viewer};
 use crate::track_preferences::{PlayedTitle, player_owner_id};
-use crate::{audio_selection, av1_decoder, engine_output, route, tone_map, version_notice};
+use crate::{audio_selection, av1_decoder, engine_output, route, tone_map};
 
 impl Title {
     /// Answers the question `name`; `None` for one that a title doesn't know.
@@ -56,9 +56,6 @@ impl Title {
                 answer(name, input, |a| av1_decoder::prewarm_candidate(&a, files()))
             }
             "playback_stats.plan_facts" => answer(name, input, |a| plan_facts(&a, files())),
-            "version_notice.describe" => {
-                answer(name, input, |a| version_notice::describe_args(&a, files()))
-            }
             "audio_selection.resolve_index" => {
                 answer(name, input, |a: MountedAudioArgs| self.mounted_audio(&a))
             }

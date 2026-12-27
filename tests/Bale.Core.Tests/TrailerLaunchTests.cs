@@ -39,16 +39,6 @@ public class TrailerLaunchTests
     }
 
     [Fact]
-    public void ThePlayerEyebrowNamesASeriesExtrasSeriesAndAFilmExtrasYear()
-    {
-        // tvPlayerEyebrow: a series title wins (no episode code on an extra); a film's extra is no "MOVIE".
-        Assert.Equal("EXAMPLE SHOW", PlaybackControlsText.Eyebrow(Extra("1") with { SeriesId = "s", SeriesTitle = "Example Show", Year = 2022 }));
-        Assert.Equal("2019", PlaybackControlsText.Eyebrow(Extra("1") with { Year = 2019 }));
-        Assert.Null(PlaybackControlsText.Eyebrow(Extra("1")));
-        Assert.Equal("Behind the Scenes", PlaybackControlsText.Title(Extra("1")));
-    }
-
-    [Fact]
     public async Task TheExtrasOwnDetailCarriesItsTypeSeriesAndFiles()
     {
         var detail = await TitleTestSupport.LoadedAsync(new CatalogItemDetail

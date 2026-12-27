@@ -52,9 +52,7 @@ pub struct Marker {
     pub end: Option<f64>,
 }
 
-/// The player also names the one that plays, by the three values it reads of it (`playback_stats.options_facts`).
-#[derive(Debug, Default, Clone, Deserialize)]
-#[serde(default)]
+#[derive(Debug, Default, Clone)]
 pub struct AudioTrack {
     pub language: Option<String>,
     pub title: Option<String>,

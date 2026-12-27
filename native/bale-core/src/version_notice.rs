@@ -1,26 +1,10 @@
-//! Ported from `PlaybackVersionNotice.Describe`: the passive notice for an explicit version pick the
-//! server replaced with another file. The notice's timing state stays in C#.
-
-use serde::Deserialize;
+//! What is said when the server plays another file than the one the viewer picked. When it shows is the player's
+//! (bale-app's player_face/notice.rs).
 
 use crate::dotnet::{eq_ignore_case, is_blank, lower};
 use crate::formatting;
 use crate::models::{DecodeClaim, FileVersion, PlaybackPlan};
 use crate::software_decode::normalize_codec;
-
-#[derive(Deserialize)]
-pub struct DescribeArgs {
-    plan: PlaybackPlan,
-    /// The Detail selection's file id: only that proves an explicit pick.
-    picked_file_id: Option<String>,
-    /// The console's decode claims; `None` skips the "can't play directly" explanation.
-    video_decode: Option<Vec<DecodeClaim>>,
-}
-
-pub fn describe_args(args: &DescribeArgs, versions: &[FileVersion]) -> Option<String> {
-    let claims = args.video_decode.as_deref();
-    describe(&args.plan, args.picked_file_id.as_deref(), claims, versions)
-}
 
 /// `picked`: the file that the viewer picked. `claims`: what the console decodes; without them nothing is said of that.
 pub fn describe(

@@ -1,32 +1,10 @@
-//! The Options shelf's Info facts line (`PlaybackOptionsInfo.Facts`; ui-components.md §B.3 item 5): length, resolution,
+//! The Options shelf's Info facts line (ui-components.md §B.3 item 5): length, resolution,
 //! route, codecs, audio and subtitles in names people know, each left out when unknown.
-
-use serde::Deserialize;
 
 use super::labels::named_layout;
 use super::plan_facts::plain_decision;
 use crate::dotnet::{is_blank, lower, non_empty, upper};
 use crate::models::{AudioTrack, PlaybackPlan};
-
-#[derive(Deserialize)]
-pub struct OptionsFactsArgs {
-    plan: PlaybackPlan,
-    /// The length as a clock, when it is known.
-    clock: Option<String>,
-    subtitles: Option<String>,
-    /// The catalog track that plays. A plan for a non-default track can leave its source audio fields out.
-    playing_audio: Option<AudioTrack>,
-}
-
-pub fn options_facts_args(args: &OptionsFactsArgs) -> String {
-    let subtitles = args.subtitles.as_deref();
-    options_facts(
-        &args.plan,
-        args.clock.clone(),
-        subtitles,
-        args.playing_audio.as_ref(),
-    )
-}
 
 /// `clock`: the length, when it is known. `playing_audio`: the catalog's track that plays.
 pub fn options_facts(
@@ -92,7 +70,7 @@ fn describe_audio(codec: Option<&str>, channels: Option<i64>) -> Option<String> 
 }
 
 /// TvPlayerHud.kt videoCodecShortName: "H.264" rather than "avc1.640029".
-pub fn video_codec_name(codec: Option<&str>) -> Option<String> {
+fn video_codec_name(codec: Option<&str>) -> Option<String> {
     let id = lower(non_empty(codec)?);
     let id = id.rsplit('/').next().unwrap_or_default();
     let named = |prefixes: &[&str], ids: &[&str]| {
@@ -122,7 +100,7 @@ pub fn video_codec_name(codec: Option<&str>) -> Option<String> {
     Some(name.to_owned())
 }
 
-pub fn audio_codec_name(codec: Option<&str>) -> Option<String> {
+fn audio_codec_name(codec: Option<&str>) -> Option<String> {
     let id = lower(non_empty(codec)?);
     let name = match id.as_str() {
         "eac3" | "ec-3" => "Dolby Digital Plus",
@@ -148,4 +126,107 @@ fn resolution_name(height: Option<i64>) -> Option<String> {
         700.. => "720p".to_owned(),
         _ => format!("{height}p"),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{Value, json};
+
+    use super::*;
+
+    /// The facts of a plan without a length, a subtitle or a track that is known to play.
+    fn facts(plan: &Value) -> String {
+        options_facts(&read(plan), None, None, None)
+    }
+
+    fn facts_with(plan: &Value, codec: &str, channels: i64) -> String {
+        let playing = AudioTrack {
+            codec: Some(codec.to_owned()),
+            channels: Some(channels),
+            ..AudioTrack::default()
+        };
+        options_facts(&read(plan), None, None, Some(&playing))
+    }
+
+    fn read(plan: &Value) -> PlaybackPlan {
+        serde_json::from_value(plan.clone()).unwrap()
+    }
+
+    #[test]
+    fn they_stand_in_their_order_and_what_is_unknown_is_left_out() {
+        let plan = read(&json!({ "delivery": "original_http",
+            "source": { "video_codec": "h264", "audio_codec": "ac3", "audio_channels": 6, "height": 2160 } }));
+        let facts = |clock: Option<&str>, subtitles| {
+            options_facts(&plan, clock.map(str::to_owned), subtitles, None)
+        };
+        let known = "4K · Direct play · H.264 · Dolby Digital · 5.1";
+        assert_eq!(
+            facts(Some("10:34"), Some("English")),
+            format!("10:34 · {known} · English subtitles")
+        );
+        for none in [None, Some(""), Some("Off")] {
+            assert_eq!(facts(None, none), known);
+        }
+        assert_eq!(options_facts(&read(&json!({})), None, None, None), "");
+    }
+
+    #[test]
+    fn what_the_server_makes_counts_before_the_source() {
+        let source = json!({ "video_codec": "hevc", "audio_codec": "eac3", "audio_channels": 6,
+            "height": 2160, "dynamic_range": "hdr10" });
+        assert_eq!(
+            facts(&json!({ "delivery": "original_http", "source": source })),
+            "4K · Direct play · HEVC · Dolby Digital Plus · 5.1"
+        );
+        let recipe = json!({ "video_codec": "h264", "audio_codec": "aac", "audio_channels": 2, "height": 1080 });
+        assert_eq!(
+            facts(
+                &json!({ "delivery": "server_transcode_hls", "source": source, "effective_recipe": recipe })
+            ),
+            "1080p · Transcode · H.264 · Dolby Digital Plus · 5.1 → AAC · Stereo"
+        );
+    }
+
+    #[test]
+    fn the_track_that_plays_says_what_the_plan_leaves_out() {
+        let plan = json!({ "delivery": "original_http", "source": { "video_codec": "h264" } });
+        assert_eq!(facts(&plan), "Direct play · H.264");
+        assert_eq!(
+            facts_with(&plan, "aac", 2),
+            "Direct play · H.264 · AAC · Stereo"
+        );
+        let remux = json!({ "delivery": "server_remux_hls", "source": { "video_codec": "hevc" },
+            "effective_recipe": { "audio_codec": "eac3", "audio_channels": 6 } });
+        assert_eq!(
+            facts_with(&remux, "truehd", 8),
+            "Remux · HEVC · Dolby TrueHD · 7.1 → Dolby Digital Plus · 5.1"
+        );
+        // Nothing changes for one that already is what the server makes.
+        assert_eq!(
+            facts_with(&remux, "eac3", 6),
+            "Remux · HEVC · Dolby Digital Plus · 5.1"
+        );
+        // The recipe of a file that plays as it is still names the track it began with.
+        let direct = json!({ "delivery": "original_http",
+            "source": { "video_codec": "hevc", "audio_codec": "aac", "audio_channels": 2 },
+            "effective_recipe": { "audio_codec": "aac", "audio_channels": 2 } });
+        assert_eq!(
+            facts_with(&direct, "ac3", 2),
+            "Direct play · HEVC · Dolby Digital · Stereo"
+        );
+    }
+
+    #[test]
+    fn a_video_codec_has_its_short_name() {
+        for (codec, name) in [
+            (Some("avc1.640029"), Some("H.264")),
+            (Some("video/hevc"), Some("HEVC")),
+            (Some("dvhe.08.06"), Some("Dolby Vision")),
+            (Some("av01.0.08M.10"), Some("AV1")),
+            (Some("vc1"), Some("VC-1")),
+            (None, None),
+        ] {
+            assert_eq!(video_codec_name(codec).as_deref(), name);
+        }
+    }
 }

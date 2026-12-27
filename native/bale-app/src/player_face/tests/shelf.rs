@@ -198,11 +198,10 @@ fn a_subtitle_that_cant_be_shown_is_listed_and_stepped_over() {
 fn closed_captions_have_a_row_for_each_channel_after_the_servers() {
     let mut visit = Visit::plays(&film());
     open_from(&mut visit, "subtitles");
-    let captions = |found, channel, is_on| ClosedCaptionsState {
+    let captions = |found, channel, is_selected| ClosedCaptionsState {
         channel,
         found,
-        selected: u8::from(is_on),
-        ..ClosedCaptionsState::new()
+        is_selected,
     };
     let mut rows = |captions| {
         visit.with(|face, now| face.tracks(captions, now));

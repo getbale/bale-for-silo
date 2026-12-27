@@ -13,5 +13,6 @@ mod screen;
 mod shelf;
 mod skip_pill;
 mod start_screen;
+mod texts;
 mod up_next;
 mod visit;

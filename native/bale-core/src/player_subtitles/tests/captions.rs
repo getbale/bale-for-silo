@@ -39,7 +39,7 @@ fn remount(page: &mut Page) {
 }
 
 fn is_on(page: &Page) -> bool {
-    page.subtitles.captions().selected != 0
+    page.subtitles.captions().is_selected
 }
 
 #[test]
@@ -189,7 +189,10 @@ fn off_ends_captions_at_once_and_keeps_their_channel() {
     assert_eq!(pick(&mut page, OFF), Pick::AskServerCaptionsOff);
     page.expect(&["detach", "- closed captions off"]);
     let state = page.subtitles.captions();
-    assert_eq!((state.selected, state.channel, state.found), (0, 3, 0b0101));
+    assert_eq!(
+        (state.is_selected, state.channel, state.found),
+        (false, 3, 0b0101)
+    );
     // The next mount's decoder is on the last channel picked, and draws nothing.
     remount(&mut page);
     let lines = page.diary.read();
@@ -246,7 +249,7 @@ fn captions_go_off_again_when_the_servers_subtitle_stays() {
     page.subtitles.settle_pick();
     page.expect(&["- closed captions not on: the server subtitle stayed"]);
     let state = page.subtitles.captions();
-    assert_eq!((state.selected, state.channel), (0, 4));
+    assert_eq!((state.is_selected, state.channel), (false, 4));
 }
 
 #[test]

@@ -7,15 +7,12 @@ namespace Bale.Core.Native;
 
 /// <summary>What a plan says about its playback; the frame rate is C#'s (<see cref="PlaybackStats.ResolveFrameRate"/>).</summary>
 internal sealed record PlaybackPlanFactsDto(bool Hls, string? BackendRoute, string? PlayMethod, string? Container, string? Delivery,
-    string[] Notes, string HdrMode, string? Decision, string? Source, long? MediaBitrateBps, string? VersionSwap);
+    string[] Notes, string HdrMode, string? Decision, string? Source, long? MediaBitrateBps);
 
 internal readonly record struct PlaybackStatsRowDto(string Label, string Value);
 
-internal sealed record PlaybackStatsSectionDto(string Id, string Title, PlaybackStatsRowDto[] Rows);
-
 /// <summary>
-/// The playback stats, the Options panel's Info facts and the plan id check in native/bale-core (src/playback_stats/;
-/// docs/rust-port.md slice 25). Only the plan fields these rules read cross: never its stream URL, headers or grants.
+/// The playback stats and the plan id check in native/bale-core (src/playback_stats/; docs/rust-port.md slice 25). Only the plan fields these rules read cross: never its stream URL, headers or grants.
 /// </summary>
 internal static class BaleCorePlaybackStats
 {
@@ -26,27 +23,6 @@ internal static class BaleCorePlaybackStats
             if (isHls is { } hls) writer.WriteBoolean("is_hls", hls);
             else writer.WriteNull("is_hls");
         }, BaleCoreJson.Default.PlaybackPlanFactsDto);
-
-    public static PlaybackStatsSection[] Sections(PlaybackStats stats)
-    {
-        var text = new LoneSurrogates();
-        var sections = BaleCoreNative.Call("playback_stats.sections", writer => WriteStats(writer, stats, text),
-            BaleCoreJson.Default.PlaybackStatsSectionDtoArray);
-        return Array.ConvertAll(sections, section => new PlaybackStatsSection(section.Id, section.Title, Rows(section.Rows, text)));
-    }
-
-    public static (string Label, string Value)[][] ShelfPages(PlaybackStats stats, PlaybackStatsDisplay? display)
-    {
-        var text = new LoneSurrogates();
-        var pages = BaleCoreNative.Call("playback_stats.shelf_pages", writer =>
-        {
-            writer.WriteStartObject("stats");
-            WriteStats(writer, stats, text);
-            writer.WriteEndObject();
-            WriteDisplay(writer, display, text);
-        }, BaleCoreJson.Default.PlaybackStatsRowDtoArrayArray);
-        return Array.ConvertAll(pages, page => Rows(page, text));
-    }
 
     /// <summary>What the player's face makes the shelf's pages of (rows.rs's <c>ShelfArgs</c>).</summary>
     public static byte[] ShelfFigures(PlaybackStats stats, PlaybackStatsDisplay? display)
@@ -66,39 +42,6 @@ internal static class BaleCorePlaybackStats
         var text = new LoneSurrogates();
         return Rows(BaleCoreNative.Call("playback_stats.hud_rows", writer => WriteStats(writer, stats, text),
             BaleCoreJson.Default.PlaybackStatsRowDtoArray), text);
-    }
-
-    public static string OptionsFacts(PlaybackPlan plan, string? clock, string? subtitles, PlayedAudioTrack? playingAudio)
-    {
-        var text = new LoneSurrogates();
-        return text.Restore(BaleCoreNative.Call("playback_stats.options_facts", writer =>
-        {
-            WritePlan(writer, plan, text);
-            writer.Text("clock", clock);
-            writer.Text("subtitles", text.Replace(subtitles));
-            if (playingAudio is null)
-            {
-                writer.WriteNull("playing_audio");
-                return;
-            }
-            writer.WriteStartObject("playing_audio");
-            writer.Text("codec", text.Replace(playingAudio.Codec));
-            writer.Number("channels", playingAudio.Channels);
-            writer.WriteEndObject();
-        }, BaleCoreJson.Default.String))!;
-    }
-
-    /// <summary>One label by its Rust <c>LabelKind</c>, which reads the one value it needs.</summary>
-    public static string? Label(string kind, string? value = null, long? count = null, double? number = null)
-    {
-        var text = new LoneSurrogates();
-        return text.Restore(BaleCoreNative.Call("playback_stats.label", writer =>
-        {
-            writer.WriteString("kind", kind);
-            writer.Text("text", text.Replace(value));
-            writer.Number("count", count);
-            WriteDouble(writer, "number", number);
-        }, BaleCoreJson.Default.String));
     }
 
     /// <summary>Each value as a plan id that is safe to show or log, or null.</summary>
@@ -159,10 +102,10 @@ internal static class BaleCorePlaybackStats
         writer.WriteEndObject();
     }
 
-    /// <summary>The members of a plan that the stats and Info rules read, and no others.</summary>
-    private static void WritePlan(Utf8JsonWriter writer, PlaybackPlan plan, LoneSurrogates? texts = null)
+    /// <summary>The members of a plan that the stats read, and no others.</summary>
+    private static void WritePlan(Utf8JsonWriter writer, PlaybackPlan plan)
     {
-        var text = texts ?? new LoneSurrogates();
+        var text = new LoneSurrogates();
         writer.WriteStartObject("plan");
         writer.Text("delivery", text.Replace(plan.Delivery));
         writer.Text("decision_reason", text.Replace(plan.DecisionReason));

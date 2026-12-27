@@ -179,7 +179,7 @@ fn a_new_face_knows_what_the_host_has_told() {
     let mut captions = ClosedCaptionsState::new();
     captions.found = 1;
     captions.channel = 1;
-    captions.selected = 1;
+    captions.is_selected = true;
     player.tracks(captions);
     player.screen.panics = false;
     player.key(ENTER);

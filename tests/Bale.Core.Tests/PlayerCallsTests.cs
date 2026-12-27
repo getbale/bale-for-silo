@@ -25,8 +25,7 @@ public sealed class PlayerCallsTests
          "access_token":"new-at","refresh_token":"new-rt","expires_in":3600,
          "allowed":true,"state":"available","protocol_versions":[2,3],"features":["sequenced_progress_v1"],"installation_id":"installation",
          "deliveries":["hls"],"revision":"1","bandwidth_probe_url":"/probe","bandwidth_probe_automatic":true,"bandwidth_probe_target_kbps":100000,
-         "bandwidth_probe_max_age_seconds":60,"stop_id":"stop","accepted":{"sequence":7,"position":12.25,"is_paused":true},"history_id":"h",
-         "file_id":"7","intro":{"start_seconds":1,"end_seconds":9.5},"marker_segments":[{"kind":"credits","start_seconds":80,"end_seconds":95.5}]}
+         "bandwidth_probe_max_age_seconds":60,"stop_id":"stop","accepted":{"sequence":7,"position":12.25,"is_paused":true},"history_id":"h"}
         """);
 
     private static readonly PlaybackStartRequestV3 Start = PlaybackStartBuilder.Build("file", "viewer", "attempt-id", 12.5,
@@ -43,10 +42,7 @@ public sealed class PlayerCallsTests
         ["playback.capabilities"] = ("GET", Capabilities, player => player.CapabilitiesAsync()),
         ["playback.start"] = ("POST", "/api/v2/playback/start", player => player.StartAsync(Start)),
         ["playback.replan"] = ("POST", Play + "/replan", player => player.ReplanAsync(Session, Replan)),
-        ["playback.markers"] = ("GET", "/api/v2/markers/files/7%2F1%20%C3%A9", async player => Ranges(await player.MarkersAsync("7/1 é"))),
     };
-
-    private static MarkerRange[][] Ranges(MarkerTimeline markers) => Enum.GetValues<MarkerKind>().Select(kind => markers.Ranges(kind).ToArray()).ToArray();
 
     public static TheoryData<string> CallNames => new(Calls.Keys);
 
@@ -157,8 +153,7 @@ public sealed class PlayerCallsTests
             var answer = name switch
             {
                 "playback.capabilities" => generator.Capabilities(),
-                "playback.start" or "playback.replan" => generator.Decision(),
-                _ => generator.Markers(),
+                _ => generator.Decision(),
             };
             results.Add((await SameAsync($"seed {seed}: {answer}", request => request.Path == path ? answer : Document, run, IsPlay(name))).Result);
         }
@@ -255,7 +250,7 @@ public sealed class PlayerCallsTests
     {
         var (_, path, run) = Calls[name];
         var outcome = await SameAsync(name, request => request.Path == path && request.Bearer == "old-at" ? new LoopbackApiAnswer(401, Document) : Document, run, IsPlay(name));
-        var isRenewed = name is "playback.capabilities" or "playback.markers";
+        var isRenewed = name is "playback.capabilities";
         Assert.Equal(isRenewed ? 2 : 1, outcome.Requests.Count(request => request.Path == path));
         Assert.Equal(isRenewed, outcome.Error is null);
     }

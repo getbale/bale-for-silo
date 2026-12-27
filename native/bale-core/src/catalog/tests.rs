@@ -152,7 +152,7 @@ fn an_edit_makes_new_rows_that_share_the_other_cards() {
 #[test]
 fn an_edit_that_cannot_be_made_is_an_error() {
     let page = sections(json!({}));
-    for name in ["markers", "art", "nope"] {
+    for name in ["art", "nope"] {
         assert!(page.edit(name, b"null").is_err(), "{name}");
     }
 }

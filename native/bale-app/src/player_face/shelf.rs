@@ -8,7 +8,7 @@ use std::collections::VecDeque;
 use std::path::PathBuf;
 
 use bale_core::catalog::address::Address;
-use bale_core::playback_stats::rows::{ShelfArgs, official_sections, shelf_pages};
+use bale_core::playback_stats::rows::{ShelfArgs, has_figures, shelf_pages};
 use bale_core::viewer_settings::NextEpisodeMode;
 use ui::shelf::Shelf as Drawn;
 
@@ -145,7 +145,7 @@ impl PlayerFace {
         shelf.page = shelf.page.min(shelf.pages.len().saturating_sub(1));
         shelf.is_outdated = true;
         if std::mem::take(&mut shelf.waits_for_figures) {
-            let has_figures = figures.is_some_and(|all| !official_sections(&all.stats).is_empty());
+            let has_figures = figures.is_some_and(|all| has_figures(&all.stats));
             self.shelf.tabs = self.visible_tabs(has_figures);
         }
     }

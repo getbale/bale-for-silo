@@ -154,16 +154,6 @@ public sealed class BufferingQualityController
     public const int MinEstimateKbps = 100;
     /// <summary>Display-only notices show this long (the platform's notice style).</summary>
     public const long NoticeMs = 5_000;
-    public const long PromptMs = PromptSeconds * 1000L;
-
-    // The spec's copy (vectors.json "copy").
-    public const string PromptTitle = "Playback keeps buffering";
-    public const string LowerAction = "Lower quality";
-    public const string KeepAction = "Keep quality";
-    public const string UndoCaption = "Quality lowered to stop buffering";
-    public const string UndoAction = "Restore quality";
-    public const string LoweredNotice = "Quality lowered to stop buffering";
-    public const string CantLowerNotice = "Can't lower quality for this video";
 
     public const string AutoQuality = "auto";
     public const string QualityChangeOperation = "quality_change";

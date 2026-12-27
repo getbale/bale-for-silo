@@ -81,16 +81,4 @@ public class PlaybackRemoteKeysTests
         Assert.Equal(0, PlaybackChapters.Target([120], 50, false));
         Assert.Equal(120, PlaybackChapters.Target([120], 50, true));
     }
-
-    [Fact]
-    public void OnePressArrivingByBothRoutesActsOnce()
-    {
-        var dedup = new PlaybackTransportDedup(500);
-        Assert.True(dedup.AcceptKey(1000));
-        Assert.False(dedup.AcceptSystem(1200));
-        Assert.True(dedup.AcceptSystem(1600));
-        Assert.False(dedup.AcceptKey(1900));
-        Assert.True(dedup.AcceptKey(2200));
-        Assert.True(dedup.AcceptKey(2300));
-    }
 }

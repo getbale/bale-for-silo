@@ -22,13 +22,6 @@ internal sealed unsafe partial class BaleCorePage
     /// <summary>Its files as bale-cli prints them.</summary>
     public string[] Files() => Ask("files", "null"u8, BaleCoreJson.Default.StringArray)!;
 
-    /// <summary>The markers the title itself names for one of its files.</summary>
-    public MarkerTimeline FileMarkers(string? fileId)
-    {
-        using var markers = Edit("markers", FileName(fileId));
-        return new(BaleCoreSkipMarkers.bale_core_page_markers(markers));
-    }
-
     /// <summary>A question whose argument object <paramref name="write"/> fills (see BaleCoreArgs).</summary>
     public TResult? Ask<TResult>(string name, Action<Utf8JsonWriter> write, JsonTypeInfo<TResult> resultType) =>
         Ask(name, BaleCoreArgs.Object(write), resultType);

@@ -64,32 +64,12 @@ public class PlayerTrackPreferencesTests
     }
 
     [Fact]
-    public async Task APlayerWriteIsTheDetailPutAndReadsCanWaitForIt()
+    public async Task APlayerWriteIsTheDetailPut()
     {
-        var arrived = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        using var release = new ManualResetEventSlim();
-        using var server = new LoopbackApiServer(_ =>
-        {
-            arrived.TrySetResult();
-            release.Wait();
-            return (204, "");
-        });
+        using var server = new LoopbackApiServer(_ => (204, ""));
         using var client = GridFeedTests.SignedIn(server);
         var feed = client.Detail;
-        // Nothing on its way: no wait.
-        await feed.WhenTrackChoicesSavedAsync().WaitAsync(DetailFeedChangesTests.Settle / 2);
-
-        var audio = TrackWrite("show", SecondAudio());
-        var write = feed.SaveTrackPreferenceAsync(audio);
-        await arrived.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        // A read after the pick waits for the write in flight (tvOS settlePendingWrites), but not for long.
-        var settled = feed.WhenTrackChoicesSavedAsync();
-        await Task.Delay(50);
-        Assert.False(settled.IsCompleted);
-        release.Set();
-        await write.WaitAsync(TimeSpan.FromSeconds(5));
-        await settled.WaitAsync(TimeSpan.FromSeconds(5));
-
+        await feed.SaveTrackPreferenceAsync(TrackWrite("show", SecondAudio()));
         await feed.SaveTrackPreferenceAsync(TrackWrite("show", SubtitleOff()));
         Assert.Equal(new[] { "PUT /api/v2/audio-prefs/show", "PUT /api/v2/subtitle-prefs/show" },
             server.Requests.Select(request => $"{request.Method} {request.Target}"));

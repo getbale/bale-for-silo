@@ -500,7 +500,7 @@ pub unsafe extern "C" fn bale_ui_subtitles_captions(handle: u64, state: *mut Cap
         let captions = CaptionsState {
             channel: captions.channel,
             found: captions.found,
-            is_on: captions.selected.into(),
+            is_on: captions.is_selected.into(),
         };
         // SAFETY: checked non-null; writable as the caller promises.
         unsafe { state.write(captions) };

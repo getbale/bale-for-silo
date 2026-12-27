@@ -19,7 +19,7 @@ use crate::catalog::Page;
 use crate::catalog::title::Title;
 use crate::grid_calls::{self, GridAnswer};
 use crate::landing_calls::{self, LandingAnswer};
-use crate::playback_calls::{connection, markers, session as playback};
+use crate::playback_calls::{connection, session as playback};
 use crate::player_session::error::SessionError;
 use crate::rating_sources;
 use crate::request_calls;
@@ -27,7 +27,7 @@ use crate::server_probe;
 use crate::settings_calls;
 use crate::sign_in::{ActingAs, Asking, Headers, MayRefuseLogin, NoLogin, Renewal, Unanswered};
 use crate::title_calls::{self, Write};
-use crate::viewer_settings::{ChangeArguments, ReadArguments};
+use crate::viewer_settings::ReadArguments;
 
 mod household;
 mod login;
@@ -203,10 +203,6 @@ fn ask_server(session: &ApiSession, start: &Start, api: Api) -> Result<Answer, F
             let ReadArguments { viewer } = arguments(start)?;
             plain(&memory.settings.read_subtitles(api, viewer)?)
         }
-        "settings.change" => {
-            let ChangeArguments { viewer, change } = arguments(start)?;
-            plain(&memory.settings.change(api, viewer, &change)?)
-        }
         "settings.card_overlays" => plain(&settings_calls::card_overlays(api, &arguments(start)?)?),
         "landing.home" => landing(landing_calls::home(
             api,
@@ -249,10 +245,6 @@ fn ask_server(session: &ApiSession, start: &Start, api: Api) -> Result<Answer, F
         "account.libraries" => plain(&account_calls::profiles::libraries(api)?),
         "profiles.list" => plain(&account_calls::profiles::list(api)?),
         "playback.capabilities" => plain(&playback::capabilities(api)?),
-        "playback.markers" => {
-            let markers = markers::of_file(api, &arguments(start)?)?;
-            Ok((json(&())?, markers.map(Page::Markers)))
-        }
         "playback.connection" => plain(&connection::state(api)?),
         "playback.speed_test" => plain(&connection::speed_test(api, &arguments(start)?)?),
         "playback.speed_report" => plain(&connection::report_speed(api, &arguments(start)?)?),

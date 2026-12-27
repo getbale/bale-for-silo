@@ -18,7 +18,6 @@ internal interface IPlayerCalls
     Task<object?> CapabilitiesAsync(CancellationToken cancellationToken = default);
     Task<object?> StartAsync(PlaybackStartRequestV3 request);
     Task<object?> ReplanAsync(string sessionId, PlaybackReplanRequestV3 request);
-    Task<MarkerTimeline> MarkersAsync(string fileId);
     Task<ConnectionStateV2?> ConnectionAsync();
     /// <param name="probe">Its path on the server.</param>
     Task<ConnectionSpeedTestOutcome> SpeedTestAsync(string probe, ConnectionSpeedTestMode mode, int? targetKbps);
@@ -40,8 +39,6 @@ internal sealed class PlayerCalls(PlaybackClient player) : IPlayerCalls
     public async Task<object?> StartAsync(PlaybackStartRequestV3 request) => PlayerJson.Of(await player.StartAsync(request, Installation));
     public async Task<object?> ReplanAsync(string sessionId, PlaybackReplanRequestV3 request) =>
         PlayerJson.Of(await player.ReplanAsync(sessionId, request, Installation));
-    public Task<MarkerTimeline> MarkersAsync(string fileId) => player.FileMarkersAsync(fileId);
-
     public Task<ConnectionStateV2?> ConnectionAsync() => player.RefreshConnectionAsync();
     public Task<ConnectionSpeedTestOutcome> SpeedTestAsync(string probe, ConnectionSpeedTestMode mode, int? targetKbps) =>
         player.RunSpeedTestAsync(Schedule(player.Server, probe, targetKbps), mode, default);
@@ -64,8 +61,6 @@ internal sealed class PlayerCallsReference(PlaybackClientReference player) : IPl
     public async Task<object?> StartAsync(PlaybackStartRequestV3 request) => PlayerJson.Of(await player.StartAsync(request, Installation));
     public async Task<object?> ReplanAsync(string sessionId, PlaybackReplanRequestV3 request) =>
         PlayerJson.Of(await player.ReplanAsync(sessionId, request, Installation));
-    public Task<MarkerTimeline> MarkersAsync(string fileId) => player.FileMarkersAsync(fileId);
-
     public Task<ConnectionStateV2?> ConnectionAsync() => player.RefreshConnectionAsync();
     public Task<ConnectionSpeedTestOutcome> SpeedTestAsync(string probe, ConnectionSpeedTestMode mode, int? targetKbps) =>
         player.RunSpeedTestAsync(PlayerCalls.Schedule(player.Server, probe, targetKbps), mode, default);

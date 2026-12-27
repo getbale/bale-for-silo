@@ -147,8 +147,6 @@ public sealed record BaleCoreChecked<T>(T? Ok = default, string? InvalidData = n
 [JsonSerializable(typeof(FittedNameDto))]
 [JsonSerializable(typeof(PlaybackPlanFactsDto))]
 [JsonSerializable(typeof(PlaybackStatsRowDto[]))]
-[JsonSerializable(typeof(PlaybackStatsRowDto[][]))]
-[JsonSerializable(typeof(PlaybackStatsSectionDto[]))]
 [JsonSerializable(typeof(PageSectionsOptions))]
 [JsonSerializable(typeof(PageDiscoverOptions))]
 [JsonSerializable(typeof(PageTitleOptions))]

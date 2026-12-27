@@ -1,7 +1,5 @@
 //! Where the file that plays has its intro, recap, credits and preview.
 
-use serde::Deserialize;
-
 use super::ask;
 use crate::api::answer::Document;
 use crate::api::{Api, ApiError, Rules, encoded};
@@ -14,16 +12,10 @@ const KINDS: [(&str, MarkerKind); 4] = [
     ("preview", MarkerKind::Preview),
 ];
 
-#[derive(Deserialize)]
-pub struct FileArguments {
-    /// The file's id.
-    pub file: String,
-}
-
 /// None when the server's answer is empty.
-pub fn of_file(api: Api, arguments: &FileArguments) -> Result<Option<MarkerTimeline>, ApiError> {
+pub fn of_file(api: Api, file: &str) -> Result<Option<MarkerTimeline>, ApiError> {
     let problems = [400, 401, 403, 404, 406, 422, 429, 500, 503];
-    let path = format!("/api/v2/markers/files/{}", encoded(&arguments.file));
+    let path = format!("/api/v2/markers/files/{}", encoded(file));
     let answer: Option<Document> = ask(api, &Rules::USUAL, "GET", &path, b"", &problems)?;
     Ok(answer.as_ref().map(timeline))
 }

@@ -105,6 +105,8 @@ fn after_a_file_of_two_episodes_comes_the_one_after_both() {
     rows["items"][0]["episode_number_end"] = json!(5);
     let server = Server::with(&[("/episodes", rows)]);
     assert_eq!(found(&server, &after(1, 4)).unwrap(), "e1-6");
+    // An episode that isn't in the list goes by its own number.
+    assert_eq!(found(&server, &after(1, 3)).unwrap(), "e1-4");
 }
 
 #[test]

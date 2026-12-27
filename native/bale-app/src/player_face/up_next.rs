@@ -64,15 +64,15 @@ impl Default for UpNext {
 impl UpNext {
     /// The controls have a button for it.
     pub fn is_offered(&self) -> bool {
-        self.next.is_some() && !self.is_advancing && self.rules.visible == 0
+        self.next.is_some() && !self.is_advancing && !self.rules.is_visible()
     }
 
     pub fn plays_by_itself(&self) -> bool {
-        self.rules.auto_play != 0
+        self.rules.auto_play()
     }
 
     pub fn has_film_ended(&self) -> bool {
-        self.rules.video_ended != 0
+        self.rules.has_video_ended()
     }
 
     pub fn look(&self, focus: Focus) -> Option<CardLook> {
@@ -365,7 +365,7 @@ impl PlayerFace {
         let is_watched = facts.has_attempt()
             && facts.duration > 0.0
             && facts.position / facts.duration > WATCHED;
-        let is_finished = self.up_next.rules.finished != 0 || is_watched;
+        let is_finished = self.up_next.rules.is_finished() || is_watched;
         let next = self.up_next.next.as_ref().map(|next| &next.episode);
         Some(
             match next.filter(|next| is_finished && next.season_number > 0) {

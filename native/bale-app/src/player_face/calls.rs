@@ -6,7 +6,7 @@ use bale_core::api::{Api, ApiError};
 use bale_core::catalog::address::Address;
 use bale_core::catalog::episodes::{Episode, playing};
 use bale_core::catalog::title::Title;
-use bale_core::playback_calls::markers::{self, FileArguments};
+use bale_core::playback_calls::markers;
 use bale_core::playback_up_next::{SeasonChoiceInfo, first_in_season, next_in_season, next_season};
 use bale_core::session_memory::Memory;
 use bale_core::skip_markers::MarkerTimeline;
@@ -92,8 +92,7 @@ impl NextEpisode {
             let all = all.iter().map(|season| SeasonChoiceInfo {
                 number: season.number,
                 episode_count: season.episode_count,
-                is_specials: season.is_specials.into(),
-                _pad: [0; 7],
+                is_specials: season.is_specials,
             });
             let Some(following) = next_season(&all.collect::<Vec<_>>(), self.season) else {
                 return Ok(None);
@@ -166,10 +165,7 @@ impl page::Call for Call {
             return Ok(self.of_title(title));
         }
         match self {
-            Self::Markers { file, .. } => {
-                let file = FileArguments { file: file.clone() };
-                markers::of_file(api, &file).map(Answer::Markers)
-            }
+            Self::Markers { file, .. } => markers::of_file(api, file).map(Answer::Markers),
             Self::NextEpisode(next) => next.find(api).map(Answer::NextEpisode),
             Self::ReadSettings { viewer, .. } => {
                 let read = memory.settings.read_playback(api, *viewer);

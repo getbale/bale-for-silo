@@ -50,7 +50,7 @@ public sealed class PlaybackPlanTests
     private static readonly TitleFiles Files = TitleTestSupport.Title(new() { ContentId = "c", Type = "movie", Versions = Versions }).Files;
 
     private static readonly HashSet<string> OfATitle = ["tone_map.requires_tone_map", "route.decide", "engine_output.decide",
-        "av1_decoder.route", "version_notice.describe"];
+        "av1_decoder.route"];
 
     /// <summary>Each native function that takes a plan as "plan", with the rest of its arguments.</summary>
     private static readonly Dictionary<string, Action<Utf8JsonWriter>> Functions = new()
@@ -91,11 +91,6 @@ public sealed class PlaybackPlanTests
             writer.WriteNumber("display_width", 1920);
             writer.WriteNumber("display_height", 1080);
             writer.WriteBoolean("withdrawn", false);
-        },
-        ["version_notice.describe"] = writer =>
-        {
-            writer.WriteString("picked_file_id", "a");
-            writer.Records("video_decode", ConsoleEvidence.Default.VideoDecode, BaleCoreJson.Default.VideoDecodeCapability);
         },
     };
 
@@ -157,7 +152,7 @@ public sealed class PlaybackPlanTests
     public async Task EachNativeFunctionAnswersTheSame()
     {
         var answers = Functions.Keys.ToDictionary(name => name, _ => new HashSet<string>());
-        foreach (var name in new[] { "playback_stats.plan_facts", "playback_stats.options_facts" }) answers[name] = [];
+        answers["playback_stats.plan_facts"] = [];
         void Same(string name, bool whole, string before, string now)
         {
             Assert.True(before == now, $"{name}: {before} is not {now}");
@@ -175,19 +170,12 @@ public sealed class PlaybackPlanTests
                         Ask(name, others + (writer => writer.Server("plan", plan))));
                 }
 
-                // These two get only the members they read.
+                // This one gets only the members it reads.
                 Same("playback_stats.plan_facts", whole, JsonSerializer.Serialize(TitleFiles.None.Ask("playback_stats.plan_facts", writer =>
                 {
                     writer.Server("plan", before.PlaybackPlan);
                     writer.WriteNull("is_hls");
                 }, BaleCoreJson.Default.PlaybackPlanFactsDto)), JsonSerializer.Serialize(BaleCorePlaybackStats.PlanFacts(plan, null, null)));
-                Same("playback_stats.options_facts", whole, BaleCoreNative.Call("playback_stats.options_facts", writer =>
-                {
-                    writer.Server("plan", before.PlaybackPlan);
-                    writer.WriteString("clock", "10:00");
-                    writer.WriteString("subtitles", "Off");
-                    writer.WriteNull("playing_audio");
-                }, BaleCoreJson.Default.String), BaleCorePlaybackStats.OptionsFacts(plan, "10:00", "Off", null));
             }
         }
         // None of them answered the same whatever the plan said.

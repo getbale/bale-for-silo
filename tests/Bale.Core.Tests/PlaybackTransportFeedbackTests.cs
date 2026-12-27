@@ -1,27 +1,9 @@
-using System.Globalization;
 using Bale.Core.Playback;
 
 namespace Bale.Core.Tests;
 
 public class PlaybackTransportFeedbackTests
 {
-    [Fact]
-    public void EveryPressRestartsTheOfficialFeedbackTimeout()
-    {
-        var feedback = new PlaybackTransportFeedback();
-        Assert.False(feedback.Visible(0));
-        feedback.ShowSkip(30, 80, 100);
-        Assert.True(feedback.Visible(1299));
-        Assert.False(feedback.Visible(1300));
-        feedback.ShowSkip(-10, 70, 1299);
-        Assert.True(feedback.Visible(2498));
-        Assert.False(feedback.Visible(2499));
-        Assert.Equal(-10, feedback.DeltaSeconds);
-        Assert.Equal(70, feedback.TargetSeconds);
-        feedback.Hide();
-        Assert.False(feedback.Visible(1300));
-    }
-
     [Theory]
     [InlineData(0, false, "0:00")]
     [InlineData(9.99, false, "0:09")]
@@ -33,31 +15,6 @@ public class PlaybackTransportFeedbackTests
     [InlineData(double.NaN, false, "0:00")]
     [InlineData(double.PositiveInfinity, false, "0:00")]
     [InlineData(-1, false, "0:00")]
-    public void ClocksMatchScrubberAndSkipIndicatorHourRules(double seconds, bool forceHours, string expected) =>
+    public void AClockHasHoursOnceThereAreAnyOrWhenAsked(double seconds, bool forceHours, string expected) =>
         Assert.Equal(expected, PlaybackTransportFeedback.Clock(seconds, forceHours));
-
-    [Fact]
-    public void RemainingAndSignedDeltaUseTheOfficialMinusAndInvariantDigits()
-    {
-        var previous = CultureInfo.CurrentCulture;
-        try
-        {
-            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("fr-FR");
-            Assert.Equal("−10s", PlaybackTransportFeedback.Delta(-10));
-            Assert.Equal("+30s", PlaybackTransportFeedback.Delta(30));
-            Assert.Equal("−1:01", PlaybackTransportFeedback.Remaining(20, 81));
-            Assert.Equal("−0:00", PlaybackTransportFeedback.Remaining(90, 81));
-        }
-        finally { CultureInfo.CurrentCulture = previous; }
-    }
-
-    [Theory]
-    [InlineData(50, 100.0, 0.5)]
-    [InlineData(150, 100.0, 1)]
-    [InlineData(-1, 100.0, 0)]
-    [InlineData(50, null, 0)]
-    [InlineData(50, 0.0, 0)]
-    [InlineData(50, double.PositiveInfinity, 0)]
-    public void PlayedTrackIsClampedAndUnknownDurationDoesNotInventProgress(double position, double? duration, double expected) =>
-        Assert.Equal(expected, PlaybackTransportFeedback.Progress(position, duration));
 }

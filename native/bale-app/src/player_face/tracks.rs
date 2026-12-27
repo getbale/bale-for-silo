@@ -92,7 +92,7 @@ impl Default for Tracks {
 /// After the server's tracks a row for each channel. While captions are on, theirs is the only one that is checked.
 fn add_captions(rows: &mut Vec<TrackRow>, captions: &ClosedCaptionsState) {
     let listed = captions.listed();
-    let are_on = captions.selected != 0;
+    let are_on = captions.is_selected;
     if are_on {
         rows.iter_mut().for_each(|row| row.is_selected = false);
     }

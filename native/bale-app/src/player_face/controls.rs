@@ -47,7 +47,7 @@ impl Default for Controls {
     fn default() -> Self {
         Self {
             state: ControlsState::new(CONTROLS_HIDE_AFTER_MS),
-            scrub: ScrubState::new(),
+            scrub: ScrubState::default(),
             updated_at: 0,
             offers_up_next: false,
             sent: None,
@@ -60,7 +60,7 @@ impl Default for Controls {
 
 impl Controls {
     pub fn is_visible(&self) -> bool {
-        self.state.visible != 0
+        self.state.is_visible()
     }
 
     pub fn is_scrubbing(&self) -> bool {

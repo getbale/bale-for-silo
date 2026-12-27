@@ -296,6 +296,28 @@ fn a_read_does_not_wait_for_long() {
 }
 
 #[test]
+fn a_start_of_the_player_waits_for_the_track_choices_on_their_way() {
+    let memory = TitleMemory::default();
+    let choice = memory.begin_track();
+    thread::scope(|scope| {
+        let (settled, is_settled) = mpsc::channel();
+        let waiting = &memory;
+        scope.spawn(move || {
+            waiting.settle_tracks();
+            settled.send(()).unwrap();
+        });
+        assert!(is_settled.recv_timeout(Duration::from_millis(50)).is_err());
+        drop(choice);
+        is_settled.recv_timeout(SOON).unwrap();
+    });
+    // One that never ends, or two, hold it up only once.
+    let _never = (memory.begin_track(), memory.begin_track());
+    let start = Instant::now();
+    memory.settle_tracks();
+    assert!((SETTLE..SETTLE + SOON).contains(&start.elapsed()));
+}
+
+#[test]
 fn track_choices_go_one_after_the_other() {
     let memory = TitleMemory::default();
     let flag = memory.begin_flag();

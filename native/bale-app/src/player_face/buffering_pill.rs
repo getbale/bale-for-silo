@@ -24,6 +24,13 @@ pub fn primary_label(kind: PillKind) -> &'static str {
     }
 }
 
+pub fn notice_text(notice: Notice) -> &'static str {
+    match notice {
+        Notice::Lowered => "Quality lowered to stop buffering",
+        Notice::CantLower => "Can't lower quality for this video",
+    }
+}
+
 #[derive(Debug, Default)]
 pub struct QualityPill {
     pub shown: Option<Pill>,
@@ -122,10 +129,7 @@ impl PlayerFace {
         let Some(notice) = self.quality.notice.take() else {
             return;
         };
-        cx.ask(Request::Toast(match notice {
-            Notice::Lowered => "Quality lowered to stop buffering",
-            Notice::CantLower => "Can't lower quality for this video",
-        }));
+        cx.ask(Request::Toast(notice_text(notice)));
     }
 
     /// False when there is none.

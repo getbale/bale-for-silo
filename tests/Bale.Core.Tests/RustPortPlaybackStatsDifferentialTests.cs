@@ -8,8 +8,9 @@ using Original = Bale.Core.Tests.Reference.Stats;
 namespace Bale.Core.Tests;
 
 /// <summary>
-/// Differential tests comparing the Rust-backed playback stats and Options Info facts (slice 25) against the C# originals in
-/// <c>Reference/PlaybackStatsReference.cs</c> and <c>PlaybackOptionsInfoReference.cs</c> (docs/rust-port.md).
+/// Differential tests comparing the Rust-backed playback stats (slice 25) against the C# original in
+/// <c>Reference/PlaybackStatsReference.cs</c> (docs/rust-port.md). A single label is compared in the row or the plan's fact
+/// that shows it.
 /// </summary>
 public class RustPortPlaybackStatsDifferentialTests
 {
@@ -124,9 +125,6 @@ public class RustPortPlaybackStatsDifferentialTests
             : [new VideoTrack { Height = Pick(random, new long?[] { null, 0, 800 }), VideoRangeType = Pick(random, [null, "HDR10", "DOVI", "SDR"]) }],
     };
 
-    private static AudioTrack? Playing(Random random) => random.Next(2) == 0 ? null
-        : new() { Codec = Text(random, AudioCodecs), Channels = Pick(random, Counts), Title = Secret };
-
     private static PlaybackSmoothnessSnapshot? Smoothness(Random random) => random.Next(3) == 0 ? null
         : new(1, random.Next(3) == 0 ? null : random.Next(5000) / 2.0, random.Next(4) == 0 ? null : random.Next(100) / 7.0,
             Pick(random, Counts) ?? 4, 1.5, 0.5, 1, 0.1, 1, 0.2, random.Next(9000) / 7.0, random.Next(9000) / 7.0);
@@ -159,25 +157,30 @@ public class RustPortPlaybackStatsDifferentialTests
 
     private static string Show(IEnumerable<(string Label, string Value)> rows) => string.Join('\n', rows.Select(row => $"{row.Label}|{row.Value}"));
 
-    private static string Show(IEnumerable<PlaybackStatsSection> sections) =>
-        string.Join("\n--\n", sections.Select(section => $"{section.Id}|{section.Title}\n{Show(section.Rows)}"));
+    private static void SameRows(PlaybackStats stats) => Assert.Equal(Show(Old(stats).HudRows()), Show(stats.HudRows()));
+
+    private static void SameFacts(PlaybackPlan plan, bool? isHls = null, FileVersion[]? versions = null)
+    {
+        var expected = Original.PlaybackStats.FromPlan(plan, isHls, versions);
+        var actual = PlaybackStats.FromPlan(plan, isHls, versions is null ? null : TitleTestSupport.Files(versions));
+        foreach (var property in StatsProperties)
+        {
+            var old = typeof(Original.PlaybackStats).GetProperty(property.Name)!.GetValue(expected);
+            if (property.Name == nameof(PlaybackStats.Notes)) Assert.Equal(expected.Notes, actual.Notes);
+            else Assert.True(Equals(old, property.GetValue(actual)), $"{property.Name}: {old} / {property.GetValue(actual)}");
+        }
+    }
 
     [Fact]
-    public void ViewsMatch()
+    public void TheOverlaysRowsMatch()
     {
         var random = new Random(25);
         var full = 0;
         for (var i = 0; i < 4000; i++)
         {
             var stats = Stats(random);
-            var old = Old(stats);
-            Assert.Equal(Show(old.OfficialSections()), Show(stats.OfficialSections()));
-            Assert.Equal(Show(old.HudRows()), Show(stats.HudRows()));
-            var display = random.Next(4) == 0 ? null
-                : new PlaybackStatsDisplay(Text(random, ["2160p"]), Text(random, ["HDR10"]), Text(random, [null, "x"]), Text(random, ["FFmpeg"]), Count(random));
-            var (expected, actual) = (old.ShelfPages(display), stats.ShelfPages(display));
-            Assert.Equal(expected.Select(Show), actual.Select(Show));
-            if (actual.Count == 3) full++;
+            SameRows(stats);
+            if (stats.HudRows().Count > 14) full++;
         }
         Assert.True(full > 1000);
     }
@@ -191,25 +194,11 @@ public class RustPortPlaybackStatsDifferentialTests
         {
             var plan = Plan(random);
             var versions = random.Next(5) == 0 ? null : Enumerable.Range(0, random.Next(5)).Select(_ => Version(random)).ToArray();
-            var files = versions is null ? null : TitleTestSupport.Files(versions);
             var isHls = Pick(random, new bool?[] { null, null, false, true });
-            var expected = Original.PlaybackStats.FromPlan(plan, isHls, versions);
-            var actual = PlaybackStats.FromPlan(plan, isHls, files);
-            foreach (var property in StatsProperties)
-            {
-                var old = typeof(Original.PlaybackStats).GetProperty(property.Name)!.GetValue(expected);
-                if (property.Name == nameof(PlaybackStats.Notes)) Assert.Equal(expected.Notes, actual.Notes);
-                else Assert.True(Equals(old, property.GetValue(actual)), $"{property.Name}: {old} / {property.GetValue(actual)}");
-            }
-            Assert.Equal(Original.PlaybackStats.DescribeVersionSwap(plan, versions), PlaybackStats.DescribeVersionSwap(plan, files));
+            SameFacts(plan, isHls, versions);
+            var actual = PlaybackStats.FromPlan(plan, isHls, versions is null ? null : TitleTestSupport.Files(versions));
             Assert.DoesNotContain("secret", Show(actual.HudRows()), StringComparison.Ordinal);
             decisions.Add(actual.Decision?.Split(" (")[0].Split(" · ")[0]);
-
-            var duration = Pick(random, Doubles) is { } value && Math.Abs(value) > 1e9 ? 3600.4 : Number(random);
-            if (duration is > 1e9) duration = 1e6;
-            var (subtitles, playing) = (Text(random, [null, "Off", " Off ", "off", "English", " Spanish (SDH) "]), Playing(random));
-            Assert.Equal(Original.PlaybackOptionsInfo.Facts(plan, duration, subtitles, playing), PlaybackOptionsInfo.Facts(plan, duration, subtitles,
-                playing is null ? null : new PlayedAudioTrack(playing.Language, playing.Codec, playing.Channels)));
         }
         Assert.Superset(new HashSet<string?> { null, "Direct play", "Transcode", "Remux", "hls", "other version played" }, decisions);
     }
@@ -219,17 +208,12 @@ public class RustPortPlaybackStatsDifferentialTests
     {
         foreach (var text in Odd.Concat(VideoCodecs).Concat(AudioCodecs).Concat(Deliveries).Concat(Reasons).Concat(Containers))
         {
-            Assert.Equal(Original.PlaybackStats.VideoCodecLabel(text), PlaybackStats.VideoCodecLabel(text));
-            Assert.Equal(Original.PlaybackStats.AudioCodecLabel(text), PlaybackStats.AudioCodecLabel(text));
-            Assert.Equal(Original.PlaybackStats.DeliveryText(text), PlaybackStats.DeliveryText(text));
-            Assert.Equal(Original.PlaybackStats.PlayMethodText(text), PlaybackStats.PlayMethodText(text));
-            Assert.Equal(Original.PlaybackStats.ContainerText(text), PlaybackStats.ContainerText(text));
-            Assert.Equal(Original.PlaybackStats.DescribeDecisionReason(text), PlaybackStats.DescribeDecisionReason(text));
-            Assert.Equal(Original.PlaybackOptionsInfo.VideoCodecName(text), PlaybackOptionsInfo.VideoCodecName(text));
-            Assert.Equal(Original.PlaybackOptionsInfo.AudioCodecName(text), PlaybackOptionsInfo.AudioCodecName(text));
+            SameRows(new() { VideoCodec = text });
+            SameRows(new() { AudioCodec = text, AudioChannelCount = 6 });
+            SameFacts(new() { Delivery = text, DecisionReason = text, Source = new() { Container = text, VideoCodec = text, AudioCodec = text } });
         }
         foreach (var phase in Enum.GetValues<PlaybackStatsPhase>().Cast<PlaybackStatsPhase?>().Append(null).Append((PlaybackStatsPhase)99))
-            Assert.Equal(Original.PlaybackStats.PhaseLabel(phase), PlaybackStats.PhaseLabel(phase));
+            SameRows(new() { Phase = phase });
     }
 
     [Fact]
@@ -241,8 +225,7 @@ public class RustPortPlaybackStatsDifferentialTests
             .Concat(Enumerable.Range(0, 3000).Select(_ => (random.NextDouble() - 0.5) * Math.Pow(10, random.Next(-5, 18))));
         foreach (var number in numbers)
         {
-            Assert.Equal(Original.PlaybackStats.RateLabel(number), PlaybackStats.RateLabel(number));
-            Assert.Equal(Original.PlaybackStats.FrameRateLabel(number), PlaybackStats.FrameRateLabel(number));
+            SameRows(new() { PlaybackRate = number, FrameRate = number });
             // BufferingSeconds is the one F1 without a rounding step before it.
             var stats = new PlaybackStats { BufferingCount = 1, BufferingSeconds = number };
             Assert.Equal("1 times, " + number.ToString("F1", CultureInfo.InvariantCulture) + " s", Assert.Single(stats.HudRows()).Value);
@@ -252,19 +235,17 @@ public class RustPortPlaybackStatsDifferentialTests
             .Concat(Enumerable.Range(0, 1000).Select(i => random.NextInt64() >> (i % 60)));
         foreach (var count in counts)
         {
-            Assert.Equal(Original.PlaybackStats.FormatBitrate(count), PlaybackStats.FormatBitrate(count));
-            Assert.Equal(Original.PlaybackStats.ChannelLayoutLabel(count), PlaybackStats.ChannelLayoutLabel(count));
+            SameRows(new() { EstimatedBandwidthBps = count, MediaBitrateBps = count, DroppedFrames = count, AudioChannelCount = count });
         }
     }
 
     [Fact]
     public void MetadataIdsPassTheSameCharacters()
     {
-        // DeliveryText shows any accepted id, so it tells which characters pass, inside an id and at its ends.
+        // The delivery shows any accepted id, so it tells which characters pass, inside an id and at its ends.
         for (var c = 0; c <= char.MaxValue; c += c is > 0x3100 and < 0xD700 ? 97 : c > 0x250 ? 5 : 1)
         {
-            var text = $"x{(char)c}y{(char)c}";
-            Assert.Equal(Original.PlaybackStats.DeliveryText(text), PlaybackStats.DeliveryText(text));
+            SameFacts(new() { Delivery = $"x{(char)c}y{(char)c}" });
         }
     }
 

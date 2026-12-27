@@ -1,6 +1,4 @@
-//! Intro/recap/credits skip markers and prompt state machine, ported from
-//! `src/Bale.Core/Playback/{PlaybackMarkers,IntroSkipPrompt,PlaybackSkipMarkers}.cs`
-//! (docs/rust-port.md).
+//! Where a file has its intro, recap, credits and preview, and the pills that skip them.
 //!
 //! Matches silo-android `MarkerTimeline.kt`, `IntroAutoSkipController.kt`, `MarkerSkipTarget.kt`,
 //! `TvPlayerScreen.kt` / `TvPlayerViewModel.kt`, and silo-apple `CreditsAutoSkipPolicy`.
@@ -19,7 +17,6 @@ pub const END_SLACK_SECONDS: f64 = 1.0;
 
 /// The marker kinds of the server's contract (`MarkerOccurrence.kind`; silo-android
 /// `MarkerTimeline.kt` `MarkerKind`).
-#[repr(u8)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum MarkerKind {
     Intro = 0,
@@ -28,20 +25,7 @@ pub enum MarkerKind {
     Preview = 3,
 }
 
-impl MarkerKind {
-    pub fn from_u8(value: u8) -> Option<Self> {
-        match value {
-            0 => Some(Self::Intro),
-            1 => Some(Self::Credits),
-            2 => Some(Self::Recap),
-            3 => Some(Self::Preview),
-            _ => None,
-        }
-    }
-}
-
 /// One marker occurrence in source seconds, end-exclusive (silo-android `model/catalog/TimeRange`).
-#[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct MarkerRange {
     pub start: f64,
@@ -197,7 +181,6 @@ impl MarkerTimeline {
 }
 
 /// `playback.intro_skip_mode` (settings contract revision 7).
-#[repr(u8)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum IntroSkipMode {
     Never = 0,
@@ -205,18 +188,7 @@ pub enum IntroSkipMode {
     Always = 2,
 }
 
-impl IntroSkipMode {
-    pub fn from_u8(value: u8) -> Self {
-        match value {
-            0 => Self::Never,
-            2 => Self::Always,
-            _ => Self::Ask,
-        }
-    }
-}
-
 /// How playback moves, as far as the intro pill's timer is concerned.
-#[repr(u8)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PromptActivity {
     Playing = 0,
@@ -224,18 +196,7 @@ pub enum PromptActivity {
     Paused = 2,
 }
 
-impl PromptActivity {
-    pub fn from_u8(value: u8) -> Self {
-        match value {
-            0 => Self::Playing,
-            2 => Self::Paused,
-            _ => Self::Stalled,
-        }
-    }
-}
-
 /// Which pill a prompt shows.
-#[repr(u8)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum IntroPromptKind {
     Skip = 0,
@@ -578,7 +539,6 @@ impl IntroSkipPrompt {
 }
 
 /// Which skip pill shows in the player's bottom-end slot (`TvPlayerScreen.kt` `TvPlayerOverlays`).
-#[repr(u8)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SkipPillKind {
     SkipIntro = 0,

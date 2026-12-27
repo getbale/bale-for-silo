@@ -1,9 +1,11 @@
 //! The pill that offers another quality.
 
 use bale_core::buffering::{Notice, Pill, PillKind};
+use serde_json::{Value, json};
 use ui::overlay::Piece;
 
 use super::visit::*;
+use crate::player_face::buffering_pill::{KEEP, heading, notice_text, primary_label};
 use crate::player_face::facts::Facts;
 
 pub fn prompt() -> Pill {
@@ -170,4 +172,25 @@ fn a_notice_waits_until_nothing_covers_it() {
         visit.with(|face, now| face.quality_pill(None, now));
         assert_eq!(visit.take_deeds(), [format!("toast {text}")]);
     }
+}
+
+/// Its words are the server's (schemas/buffering-quality/v1/vectors.json).
+#[test]
+fn its_words_are_those_of_the_spec() {
+    let vectors: Value = serde_json::from_str(include_str!(
+        "../../../../../tests/Bale.Core.Tests/Fixtures/buffering-quality-v1-vectors.json"
+    ))
+    .unwrap();
+    assert_eq!(
+        vectors["copy"],
+        json!({
+            "prompt_title": heading(PillKind::Prompt),
+            "prompt_lower": primary_label(PillKind::Prompt),
+            "prompt_keep": KEEP,
+            "undo_caption": heading(PillKind::Undo),
+            "undo_action": primary_label(PillKind::Undo),
+            "lowered": notice_text(Notice::Lowered),
+            "cant_lower": notice_text(Notice::CantLower),
+        })
+    );
 }

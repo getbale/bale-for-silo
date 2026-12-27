@@ -90,20 +90,18 @@ fn a_file_is_decoded_by_the_claims_that_admit_it() {
 #[test]
 fn a_marker_needs_both_ends() {
     let film = film();
-    let markers = |file: Value| match film.edit("markers", file.to_string().as_bytes()) {
-        Ok(Page::Markers(markers)) => markers,
-        other => panic!("{other:?}"),
+    let Page::Title(film) = &film else {
+        panic!("{film:?}");
     };
-    let uhd = markers(json!("uhd"));
+    let uhd = film.markers(Some("uhd"));
     assert_eq!(
         uhd.ranges(MarkerKind::Intro),
         [MarkerRange::new(10.0, 40.5)]
     );
     assert_eq!(uhd.count(MarkerKind::Credits), 0);
-    assert!(markers(json!("hd")).is_empty());
-    assert!(markers(json!("gone")).is_empty());
-    // Only a title has files.
-    assert!(Page::of_rows(Vec::new()).edit("markers", b"null").is_err());
+    for file in [Some("hd"), Some("gone"), None] {
+        assert!(film.markers(file).is_empty(), "{file:?}");
+    }
 }
 
 #[test]
@@ -195,10 +193,10 @@ fn the_rules_that_take_a_plan_get_the_titles_files() {
         "playback_stats.plan_facts",
         json!({ "plan": plan, "is_hls": null }),
     );
-    assert_eq!(facts["version_swap"], "1080P version instead of 4K · HDR");
-    let notice = json!({ "plan": plan, "picked_file_id": "uhd", "video_decode": null });
-    let notice = ask(&film, "version_notice.describe", notice);
-    assert!(notice.as_str().unwrap().contains("4K"), "{notice}");
+    assert_eq!(
+        facts["decision"],
+        "Direct play · 1080P version instead of 4K · HDR"
+    );
 
     let mounted = json!([{ "stream_index": 1, "language": "fr", "codec": "ac3", "channels": 6,
         "embedded_title": null, "decodable": true },

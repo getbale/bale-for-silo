@@ -136,6 +136,14 @@ fn the_clocks_know_long_films_other_speeds_and_unknown_lengths() {
     visit.facts.duration = 60.0;
     visit.wait(300);
     assert_eq!(visit.screen.progress.clone().unwrap().remaining, "−0:00");
+    // The bar is full, also past it.
+    visit.facts.position = 90.0;
+    visit.wait(300);
+    let progress = visit.screen.progress.clone().unwrap();
+    assert_eq!(
+        (progress.fraction, progress.remaining.as_str()),
+        (1.0, "−0:00")
+    );
 }
 
 #[test]
