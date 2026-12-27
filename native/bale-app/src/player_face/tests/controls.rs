@@ -311,4 +311,15 @@ fn a_track_that_changes_is_named_at_once() {
     visit.with(|face, now| face.tracks(Default::default(), now));
     assert_eq!(visit.button("audio").unwrap().value, "Japanese");
     assert_eq!(visit.button("subtitles").unwrap().value, "French");
+    let figures = visit.face.subtitles_in_figures();
+    assert_eq!(figures.as_deref(), Some("French"));
+}
+
+#[test]
+fn the_figures_say_off_without_subtitles_and_nothing_before_a_plan() {
+    let off = Visit::plays(&episode()).face.subtitles_in_figures();
+    assert_eq!(off.as_deref(), Some("Off"));
+    let mut visit = Visit::of(opened(&film()), settings(&[]));
+    visit.with(|face, now| face.begin_attempt(1, now));
+    assert_eq!(visit.face.subtitles_in_figures(), None);
 }

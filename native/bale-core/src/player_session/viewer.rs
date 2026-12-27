@@ -8,12 +8,14 @@ use std::time::Duration;
 use serde::Deserialize;
 
 use super::asks::{Answer, Asks, json};
+use super::attempt::Asked;
 use super::connection::Connection;
 use super::error::SessionError;
 use super::journal::{Journal, Owner};
 use super::plays::{Note, Plays, Request};
 use super::reporter::Reporter;
 use super::reporter_queue::{Job, ReporterQueue};
+use crate::models::PlaybackPlan;
 use crate::player_subtitles::served_play::ServedPlay;
 
 #[derive(Deserialize)]
@@ -91,6 +93,11 @@ impl Viewer {
     /// The play that got this number, for its subtitles. It may be over by the time they ask something of it.
     pub fn served_play(&self, attempt: u64) -> ServedPlay {
         ServedPlay::new(self.server.clone(), self.plays.clone(), attempt)
+    }
+
+    /// What the play that got this number plays now, and what it asked for. None once it is over.
+    pub fn playing(&self, attempt: u64) -> Option<(PlaybackPlan, Asked)> {
+        self.plays.playing(attempt)
     }
 
     fn open_journal(&self, opened: OpenJournal) -> Answer {

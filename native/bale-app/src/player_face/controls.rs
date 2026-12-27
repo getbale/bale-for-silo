@@ -182,7 +182,7 @@ impl PlayerFace {
         }
         self.controls.state.show(cx.facts.now_ms);
         self.feedback.hide();
-        self.update_track_values(cx);
+        self.update_track_values();
         self.update_up_next_button(cx);
         self.show_host(true, cx);
         self.let_host_focus(true, cx);

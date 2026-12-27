@@ -269,3 +269,29 @@ fn a_summary_that_the_server_refuses_is_nobodys_failure() {
         .unwrap();
     assert_eq!(player.run(figures(&remembered["plan"])).unwrap(), false);
 }
+
+/// The player's face shows the plan that plays, not one that the server has only answered.
+#[test]
+fn what_plays_is_the_plan_that_was_taken() {
+    let server = planning(vec![planned(trackless("plan-1"))]);
+    let (player, attempt) = play(&server);
+    let playing = |player: &Player| {
+        let (plan, asked) = player.playing(attempt).unwrap();
+        (plan.unwrap(), asked.subtitle_track_index)
+    };
+    let number = player.ask(wanted(
+        attempt,
+        "tracks",
+        json!({ "audio": null, "subtitle": 3 }),
+    ));
+    player.answer(number).unwrap();
+    let before = playing(&player);
+    assert_eq!(before.0, "plan-0");
+    taking(&player, attempt, number).unwrap();
+    assert_eq!(playing(&player), ("plan-1".to_owned(), Some(3)));
+
+    player
+        .run(json!({ "ask": "forget", "attempt": attempt }))
+        .unwrap();
+    assert!(player.playing(attempt).is_none());
+}

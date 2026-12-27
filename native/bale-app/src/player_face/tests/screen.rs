@@ -17,6 +17,8 @@ pub struct Screen {
     pub fails: bool,
     /// Something of the open one went wrong.
     pub broke: bool,
+    /// Whoever opens it, or shows or hides the controls, panics.
+    pub panics: bool,
     pub is_open: bool,
     /// How many were opened.
     pub opened: u32,
@@ -40,6 +42,7 @@ impl Default for Screen {
             has_room: true,
             fails: false,
             broke: false,
+            panics: false,
             is_open: false,
             opened: 0,
             size: (960.0, 540.0),
@@ -111,6 +114,7 @@ impl Screen {
 
 impl Drawing for Screen {
     fn open(&mut self) -> Layer {
+        assert!(!self.panics, "the drawing is broken");
         if self.is_open {
             return Layer::Open;
         }
@@ -178,6 +182,7 @@ impl Drawing for Screen {
     }
 
     fn show_controls(&mut self, is_shown: bool) {
+        assert!(!self.panics, "the drawing is broken");
         assert!(self.is_open);
         if !std::mem::replace(&mut self.are_controls_shown, is_shown) && is_shown {
             self.tell();

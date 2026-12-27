@@ -16,6 +16,7 @@ pub mod drawing;
 pub mod facts;
 mod feedback;
 mod focus;
+pub mod guarded;
 mod hold_scan;
 mod keys;
 mod layer;
@@ -280,6 +281,11 @@ impl PlayerFace {
 
     /// The film is started, again or for the first time. What is known of the visit stays.
     pub fn begin_attempt(&mut self, number: u64, now: Now) -> Vec<Step> {
+        self.note_attempt(number);
+        self.enter(now, Self::reset_skip_pill).1
+    }
+
+    fn note_attempt(&mut self, number: u64) {
         self.attempt = Some(Attempt {
             number,
             file: None,
@@ -287,7 +293,6 @@ impl PlayerFace {
             plans: 0,
             notice: notice::VersionNotice::default(),
         });
-        self.enter(now, Self::reset_skip_pill).1
     }
 
     /// The server's decision on the file `file`, the first one or a new one.

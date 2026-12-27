@@ -158,13 +158,26 @@ impl PlayerFace {
         rows
     }
 
-    /// Another track plays, or closed captions were found or switched.
-    pub(super) fn take_tracks(&mut self, captions: ClosedCaptionsState, cx: &mut Cx) {
-        self.tracks.captions = captions;
-        self.update_track_values(cx);
+    /// What the playback's figures say of the subtitles. None: nothing plays yet.
+    pub fn subtitles_in_figures(&self) -> Option<String> {
+        let rows = self.track_rows(Kind::Subtitles);
+        let selected = rows.iter().find(|row| row.is_selected);
+        let name = selected.map_or("Off", TrackRow::name);
+        (!rows.is_empty()).then(|| name.to_owned())
     }
 
-    pub(super) fn update_track_values(&mut self, cx: &mut Cx) {
+    /// Another track plays, or closed captions were found or switched.
+    pub(super) fn take_tracks(&mut self, captions: ClosedCaptionsState, cx: &mut Cx) {
+        self.note_captions(captions);
+        self.send_controls(cx);
+    }
+
+    pub(super) fn note_captions(&mut self, captions: ClosedCaptionsState) {
+        self.tracks.captions = captions;
+        self.update_track_values();
+    }
+
+    pub(super) fn update_track_values(&mut self) {
         let audio = self.track_rows(Kind::Audio);
         let subtitles = self.track_rows(Kind::Subtitles);
         let selected = |rows: &[TrackRow]| {
@@ -175,6 +188,5 @@ impl PlayerFace {
         tracks.audio = selected(&audio).unwrap_or_default();
         tracks.subtitles = selected(&subtitles).unwrap_or_else(|| "Off".to_owned());
         tracks.has_audio_choice = audio.len() > 1;
-        self.send_controls(cx);
     }
 }

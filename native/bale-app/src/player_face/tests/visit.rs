@@ -146,7 +146,7 @@ pub fn change_settings(settings: &ViewerSettings, values: &[(&str, Value)]) {
 }
 
 /// A film that plays its hundredth second of a thousand.
-fn playing() -> Facts {
+pub fn playing() -> Facts {
     Facts {
         now_ms: 100_000,
         position: 100.0,
@@ -167,7 +167,7 @@ fn playing() -> Facts {
 }
 
 /// A request in short words, so that a test can name a whole list of them.
-fn word(request: &Request) -> String {
+pub fn word(request: &Request) -> String {
     match request {
         Request::Log(line) => format!("log {}", line.trim_start_matches("player: ")),
         Request::SeekTo(target) => format!("seek {target}"),

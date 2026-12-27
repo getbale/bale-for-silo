@@ -273,6 +273,13 @@ impl Plays {
         Some(read(attempt.plan()))
     }
 
+    /// The plan that the play has now, with what it asked for. None once the play is over.
+    pub fn playing(&self, attempt: u64) -> Option<(PlaybackPlan, Asked)> {
+        let attempt = self.attempt(attempt).ok()?;
+        let attempt = locked(&attempt);
+        Some((attempt.plan().clone(), attempt.asked()))
+    }
+
     fn keep(&self, number: u64, attempt: Attempt) -> Asked {
         let asked = attempt.asked();
         let attempt = Arc::new(Mutex::new(attempt));

@@ -5,6 +5,7 @@ mod calls;
 mod controls;
 mod debug;
 mod drawing;
+mod guarded;
 mod keys;
 mod layer;
 mod notices;
