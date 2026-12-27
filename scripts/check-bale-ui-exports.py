@@ -74,9 +74,6 @@ REQUIRED = frozenset("""
     bale_ui_resume
     bale_ui_return_slot
     bale_ui_set_accent
-    bale_ui_settings_focus
-    bale_ui_settings_open
-    bale_ui_settings_set
     bale_ui_signin_focus
     bale_ui_signin_keyboard
     bale_ui_signin_open

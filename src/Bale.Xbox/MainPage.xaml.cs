@@ -3,6 +3,7 @@ using Bale.Core.Auth;
 using Bale.Core.Connection;
 using Bale.Xbox.Controls;
 using Bale.Xbox.Services;
+using Bale.Xbox.Views;
 using Windows.UI.Core;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
@@ -69,7 +70,7 @@ public sealed partial class MainPage : Page, IBackHandler, IRestoresFocus, ILeav
             if (route == AccountRoute.ChangeAccount)
             {
                 Log.Info($"Connection route={route} launch={launch}");
-                frame.Navigate(typeof(ChangeAccountPage));
+                frame.Navigate(typeof(RustAppPage), RustAppEntry.ChangeAccount());
                 frame.BackStack.Clear();
                 return true;
             }
@@ -124,7 +125,7 @@ public sealed partial class MainPage : Page, IBackHandler, IRestoresFocus, ILeav
             {
                 await Task.Yield();
                 if (!_active) return;
-                Frame.Navigate(typeof(ChangeAccountPage));
+                Frame.Navigate(typeof(RustAppPage), RustAppEntry.ChangeAccount());
                 Frame.BackStack.Clear();
                 return;
             }

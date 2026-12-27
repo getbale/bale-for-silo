@@ -42,9 +42,6 @@ public sealed partial class RustAppPage
             case "cover":
                 SetCover(Text(request, "cover")!, Text(request, "text"));
                 break;
-            case "back_button" when _bar is { } bar:
-                bar.ShowBack = request.GetProperty("shown").GetBoolean();
-                break;
             case "ask_pin":
                 AskPin(Text(request, "title")!, request.GetProperty("profile"));
                 break;
@@ -92,7 +89,7 @@ public sealed partial class RustAppPage
                 ForgetDeletedProfile(entry, Text(request, "id")!);
                 break;
             case "change_account":
-                Frame.Navigate(typeof(ChangeAccountPage));
+                Frame.Navigate(typeof(RustAppPage), RustAppEntry.ChangeAccount());
                 break;
             case "sign_out":
                 ShowSignOut();
@@ -157,6 +154,13 @@ public sealed partial class RustAppPage
         }
 #endif
         if (Session.TryCancelProfileSwitch(Frame)) return;
+        AskToLeave();
+        TellStays();
+    }
+
+    /// <summary>"Leave Bale?".</summary>
+    private void AskToLeave()
+    {
         if (_leave is null)
         {
             _leave = new LeaveDialog();
@@ -164,7 +168,6 @@ public sealed partial class RustAppPage
             Root.Children.Add(_leave);
         }
         _leave.Show();
-        TellStays();
     }
 
     /// <summary>Who's watching stays on screen after all.</summary>
@@ -174,7 +177,7 @@ public sealed partial class RustAppPage
     {
         HideProfilePrompts();
         // Only from a profile's form and Change account is there a way back to this choice.
-        var comesBack = e.SourcePageType == typeof(ChangeAccountPage) || e.Parameter is RustAppEntry { Kind: RustAppEntry.ProfileEditorKind };
+        var comesBack = e.Parameter is RustAppEntry { Kind: RustAppEntry.ChangeAccountKind or RustAppEntry.ProfileEditorKind };
         if (ShowsProfiles && !IsProfilePreview && !comesBack) Session.ForgetProfileSwitchReturn();
     }
 

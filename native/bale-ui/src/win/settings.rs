@@ -1121,7 +1121,7 @@ fn draw_categories(
             px(frame.content_top + k as f32 * (layout.button_height + layout.gap_s)),
         ))?;
         if data.plus {
-            // ChangeAccountPage.RailRow: the plus (rest tertiary, focused ink), S before the label.
+            // Change account: the plus (rest tertiary, focused ink), S before the label.
             let side = px(layout.field_icon);
             let pad = px(layout.gap_m);
             let height = visual.Size()?.Y;
@@ -1525,7 +1525,7 @@ fn redraw_row(
     Ok(())
 }
 
-/// The focused initial circle's fill (the generator's), and a focused account caption's ink (ChangeAccountPage).
+/// The focused initial circle's fill (the generator's), and a focused account caption's ink (Change account).
 const FOCUSED_CIRCLE: u32 = 0xFFD9_DBDF;
 const FOCUSED_CAPTION: u32 = 0xFF55_5555;
 const CIRCLE_FILL: f32 = 0.10;
@@ -1597,7 +1597,7 @@ fn account_width(
     Ok(widest.min(max))
 }
 
-/// One account row (ChangeAccountPage.AccountRow): a pill of the row height, the tab-high initial circle (or `plus`),
+/// One account row (Change account): a pill of the row height, the tab-high initial circle (or `plus`),
 /// the name, the caption at the right before the check column, the check on the open account; focused, the white
 /// fill and the focus line. Returns its visual, what it drew, and the name's box.
 #[allow(clippy::type_complexity)]

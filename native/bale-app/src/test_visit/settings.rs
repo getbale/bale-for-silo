@@ -27,6 +27,10 @@ pub struct SettingsScreen {
 
 impl<P: Page<Drawn = Event, Draw = Draw>, L: Library> Visit<P, SettingsScreen, L> {
     pub fn key(&mut self, action: Action) -> Move {
+        if action == Action::Back && self.page.takes_back() {
+            assert!(self.take(|page| page.key_beside(action)));
+            return Move::Nothing;
+        }
         if self.screen.accent.is_some() {
             self.accent_key(action);
             return Move::Nothing;

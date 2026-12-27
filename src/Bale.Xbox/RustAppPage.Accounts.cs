@@ -15,9 +15,11 @@ namespace Bale.Xbox;
 public sealed partial class RustAppPage
 {
     private SavedServerRegistry? _followed;
+    private CancellationTokenSource? _countsRead;
 
-    private static byte[] AttachSaved(SavedServerRegistry servers) => AppPage.Attach(current: true, badges: null, ratings: [], accentText: 0, accent: 0,
-        NumberFormatInfo.CurrentInfo, DateOnly.FromDateTime(DateTime.Today), audiobooks: false, saved: servers.Snapshot);
+    private static byte[] AttachSaved(SavedServerRegistry servers, bool canGoBack) => AppPage.Attach(current: true, badges: null, Array.Empty<string>(),
+        accentText: 0, accent: 0, NumberFormatInfo.CurrentInfo, DateOnly.FromDateTime(DateTime.Today), audiobooks: false, saved: servers.Snapshot,
+        canGoBack: canGoBack);
 
     /// <summary>Until the page leaves the screen it hears of every change.</summary>
     private void FollowSaved(RustAppEntry entry)
@@ -34,7 +36,7 @@ public sealed partial class RustAppPage
 
     private void OnSavedChanged() => _ = Dispatcher.RunAsync(CoreDispatcherPriority.Normal, () =>
     {
-        if (_rust is not null && _entry is { Servers: { } servers } entry) entry.Page.TellSaved(servers.Snapshot);
+        if (_rust is not null && !_wasLeft && _entry is { Servers: { } servers } entry) entry.Page.TellSaved(servers.Snapshot);
     });
 
     private void OnAccountsRequest(RustAppEntry entry, JsonElement request)
@@ -42,12 +44,15 @@ public sealed partial class RustAppPage
         if (_wasLeft || entry.Servers is not { } servers) return;
         switch (request.GetProperty("request").GetString())
         {
+            case "open_account":
+                OpenAccount(entry, servers, Text(request, "account")!);
+                break;
             case "add_account":
                 SignIn(entry, servers, Text(request, "server")!, account: null);
                 break;
             case "sign_in_again":
                 var account = Text(request, "account")!;
-                SignIn(entry, servers, servers.Snapshot.Accounts.FirstOrDefault(saved => saved.Id == account)?.ServerId, account);
+                SignIn(entry, servers, ServerOf(servers, account), account);
                 break;
             case "sign_out_account":
                 _ = SignOutAccountAsync(entry, servers, Text(request, "account")!, request.GetProperty("removes_server").GetBoolean());
@@ -66,6 +71,68 @@ public sealed partial class RustAppPage
 #endif
                 Frame.Navigate(typeof(MainPage), MainPage.ServerEntry);
                 break;
+            case "read_profile_counts":
+                _ = ReadProfileCountsAsync(entry, servers);
+                break;
+            case "notice":
+                ShowNotice(Text(request, "text")!);
+                break;
+            case "leave_app":
+#if DEBUG_SERVER
+                if (entry.IsPreview && DebugServer.CloseAuthPreview(Frame)) break;
+#endif
+                AskToLeave();
+                break;
+        }
+    }
+
+    private static string? ServerOf(SavedServerRegistry servers, string account) =>
+        servers.Snapshot.Accounts.FirstOrDefault(saved => saved.Id == account)?.ServerId;
+
+    /// <summary>Opens a saved account, whose picker waits for a choice.</summary>
+    private void OpenAccount(RustAppEntry entry, SavedServerRegistry servers, string account)
+    {
+        var isOpen = servers.ActiveAccount?.Id == account;
+        if (!entry.IsPreview && isOpen && Session.Client is not null)
+        {
+            // AppRouter+Accounts.swift showCurrentAccountPicker: the picker that opened this page is still there.
+            if (Frame.CanGoBack && Frame.BackStack[^1].Parameter is RustAppEntry { Kind: RustAppEntry.ProfilesKind })
+            {
+                Frame.GoBack();
+                Frame.ForwardStack.Clear();
+            }
+            else Session.SwitchProfile(Frame);
+            return;
+        }
+        if (!SwitchTo(entry, servers, ServerOf(servers, account), account)) return;
+        if (entry.IsPreview)
+        {
+            entry.Page.TellAccountsChanged(servers.Snapshot, isDone: true);
+            return;
+        }
+        // Everything behind belonged to the old account.
+        if (MainPage.TryOpenSaved(Frame, choose: true)) return;
+        Frame.Navigate(typeof(MainPage), MainPage.AccountChosen);
+        Frame.BackStack.Clear();
+    }
+
+    /// <summary>Makes this account the open one of its server, or none of them. False: the page has been told that it failed.</summary>
+    private static bool SwitchTo(RustAppEntry entry, SavedServerRegistry servers, string? server, string? account)
+    {
+        // On Change account the open one stays open, also when its login is over.
+        if (entry.Kind == RustAppEntry.ChangeAccountKind && account is not null && servers.ActiveAccount?.Id == account) return true;
+        try
+        {
+            server = server ?? throw new InvalidOperationException("The account is gone.");
+            if (entry.IsPreview) servers.ActivateAccount(server, account);
+            else Session.SwitchAccount(server, account);
+            return true;
+        }
+        catch (Exception error)
+        {
+            Log.Info($"Account change failed type={error.GetType().Name}");
+            entry.Page.TellAccountsChanged(servers.Snapshot, isDone: false);
+            return false;
         }
     }
 
@@ -78,20 +145,13 @@ public sealed partial class RustAppPage
 #if DEBUG_SERVER
         if (entry.Preview is { } preview)
         {
-            Frame.Navigate(typeof(MainPage), new ConnectionNavigation(preview, ConnectionScreen.Login));
+            // Change account's preview opens every saved account the same way.
+            if (entry.Kind == RustAppEntry.ChangeAccountKind && account is not null) OpenAccount(entry, servers, account);
+            else Frame.Navigate(typeof(MainPage), new ConnectionNavigation(preview, ConnectionScreen.Login));
             return;
         }
 #endif
-        try
-        {
-            Session.SwitchAccount(server ?? throw new InvalidOperationException("The account is gone."), account);
-        }
-        catch (Exception error)
-        {
-            Log.Info($"Account change failed type={error.GetType().Name}");
-            entry.Page.TellAccountsChanged(servers.Snapshot, isDone: false);
-            return;
-        }
+        if (!SwitchTo(entry, servers, server, account)) return;
         Frame.BackStack.Clear();
         Frame.Navigate(typeof(MainPage), MainPage.AccountSignIn);
     }
@@ -160,5 +220,51 @@ public sealed partial class RustAppPage
 #endif
         if (Frame.CanGoBack && Session.Client is not null) Frame.GoBack();
         else OpenNext();
+    }
+
+    // ---- Change account
+
+    /// <summary>
+    /// TvChangeAccountViewModel.kt init: reads every account's profiles once, each with its own login. A server that can't be
+    /// reached or refuses the login keeps the last count: nobody is signed out or asked for anything. <see cref="OnSavedChanged"/>
+    /// brings the new ones to the page.
+    /// </summary>
+    private async Task ReadProfileCountsAsync(RustAppEntry entry, SavedServerRegistry servers)
+    {
+        using var read = new CancellationTokenSource();
+        _countsRead = read;
+        try
+        {
+            var refresher = new AccountProfilesRefresher(servers, ProfileCountsOf(entry, servers));
+            var changed = await Task.Run(() => refresher.RefreshAllAsync(read.Token));
+            Log.Info($"Account profile counts refreshed changed={changed.Count}");
+        }
+        catch (Exception error)
+        {
+            Log.Info($"Account profile refresh failed type={error.GetType().Name}");
+        }
+        finally
+        {
+            if (ReferenceEquals(_countsRead, read)) _countsRead = null;
+        }
+    }
+
+    private static AccountProfileCountSource ProfileCountsOf(RustAppEntry entry, SavedServerRegistry servers)
+    {
+#if DEBUG_SERVER
+        if (entry.Preview is { } preview) return preview.ProfileCounts;
+#endif
+        var identity = DeviceIdentity.Current();
+        return AccountProfilesRefresher.FromSavedSessions(servers, VaultAccountCredentials.Instance, url => new SiloClient(url, identity));
+    }
+
+    /// <summary>Back from Change account when there is a page behind it, or when it couldn't open.</summary>
+    private void LeaveChangeAccount(RustAppEntry entry)
+    {
+#if DEBUG_SERVER
+        if (entry.IsPreview && DebugServer.CloseAuthPreview(Frame)) return;
+#endif
+        if (Frame.CanGoBack) Frame.GoBack();
+        else AskToLeave();
     }
 }

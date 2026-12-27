@@ -15,7 +15,8 @@
     "saved": { "entries": [{ "id": "aHR0cHM6Ly9jaW5lbWEuZXhhbXBsZQ", "url": "https://cinema.example/", "fetched_name": "Cinema", "last_used_at_epoch_ms": 7, "verified_server_id": "server", "legacy_data_unclaimed": false, "user_override_name": null }],
       "accounts": [{ "id": "one", "server_id": "aHR0cHM6Ly9jaW5lbWEuZXhhbXBsZQ", "credential_key": "key", "server_user_id": null, "username": "viewer", "profile_id": null, "profile_name": null, "profile_avatar": null, "access_token_expires_at": null, "profile_count": 2,
         "added_at_epoch_ms": 5, "last_used_at_epoch_ms": 6, "needs_sign_in": true, "adopts_legacy_data": false }],
-      "active_server_id": "aHR0cHM6Ly9jaW5lbWEuZXhhbXBsZQ", "active_account_id": "one", "approved_http_origins": [] } },
+      "active_server_id": "aHR0cHM6Ly9jaW5lbWEuZXhhbXBsZQ", "active_account_id": "one", "approved_http_origins": [] },
+    "can_go_back": true },
   "starts": [
     { "page": "grid", "source": { "kind": "library", "library_id": "7", "title": "Movies", "media_type": "movie" }, "viewer": "profile", "filter": "{\"sort\":\"title\"}", "preserve": true },
     { "page": "grid", "source": { "kind": "history" }, "viewer": "", "filter": null, "preserve": false },
@@ -35,7 +36,8 @@
     { "page": "profile_picture", "profile": null, "sample": false },
     { "page": "settings" },
     { "page": "home_sections" },
-    { "page": "accounts" }
+    { "page": "accounts" },
+    { "page": "change_account" }
   ],
   "told": [
     { "event": "flags", "content_id": "title", "in_watchlist": true, "favorite": false, "played": true, "clear_progress": false },

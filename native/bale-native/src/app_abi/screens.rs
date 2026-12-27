@@ -7,6 +7,7 @@ use std::sync::Arc;
 use bale_app::accounts_page::AccountsPage;
 use bale_app::calendar_page::{self, CalendarPage};
 use bale_app::card_grid::Draw;
+use bale_app::change_account_page::ChangeAccountPage;
 use bale_app::detail_cards;
 use bale_app::grid_page::GridPage;
 use bale_app::home_sections_page::{self, HomeSectionsPage};
@@ -498,6 +499,18 @@ impl Screen for SettingsPage {
 }
 
 impl Screen for AccountsPage {
+    type View = SettingsView;
+
+    fn title(&self) -> String {
+        String::new()
+    }
+
+    fn draw(view: &mut SettingsView, draw: settings_page::Draw) -> Result<()> {
+        draw_settings(view, draw)
+    }
+}
+
+impl Screen for ChangeAccountPage {
     type View = SettingsView;
 
     fn title(&self) -> String {

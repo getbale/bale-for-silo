@@ -45,8 +45,6 @@ internal sealed unsafe partial class RustUi : IDisposable
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_landing_focused_art(ulong handle, float* rect);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_detail_action_rect(ulong handle, uint index, float* rect);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_detail_focus_action(ulong handle, int index);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_settings_open(nint compositor, nint container, float width, float height, float scale, byte* assets, nuint assetsLength, delegate* unmanaged<int, int, int, byte*, nuint, void> events, ulong* handle);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_settings_set(ulong handle, byte* json, nuint jsonLength);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_player_open(nint compositor, nint container, float width, float height, float scale, byte* assets, nuint assetsLength, delegate* unmanaged<int, int, int, byte*, nuint, void> events, ulong* handle);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_player_set(ulong handle, byte* json, nuint jsonLength);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_player_show(ulong handle, int visible);
@@ -61,14 +59,8 @@ internal sealed unsafe partial class RustUi : IDisposable
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_signin_set(ulong handle, byte* json, nuint jsonLength);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_signin_focus(ulong handle, int item, int index);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_signin_keyboard(ulong handle, float occluded);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_settings_focus(ulong handle, int category, int row);
 
-
-    /// <summary>What happens in Accounts and Change account (the DLL's Settings event kinds), on the UI thread.</summary>
-    internal enum SettingsEventKind { Select = 1, CategoryFocus = 2, RowFocus = 3 }
-    // Select (1) with second = -1: a category with no rows was chosen (Change account's "Add a server").
-
-    private enum PageKind { Home, App, Settings, SignIn, Player }
+    private enum PageKind { Home, App, SignIn, Player }
 
     /// <summary>The sign-in pages' events (ABI 17): a control chosen, focus, a field's place.</summary>
     internal enum SignInEventKind { Chosen = 1, Focus = 3, Field = 4 }
@@ -78,7 +70,6 @@ internal sealed unsafe partial class RustUi : IDisposable
 
     private ulong _handle;
     private Action<JsonElement>? _requests;
-    private Action<SettingsEventKind, int, int, string>? _settingsEvents;
     private Action<SignInEventKind, int, int, string>? _signInEvents;
     private Action<PlayerEventKind, int, int, string>? _playerEvents;
 
@@ -154,18 +145,6 @@ internal sealed unsafe partial class RustUi : IDisposable
 
     /// <summary>The open page's own logic, when that is Rust.</summary>
     internal AppPage? App { get; private init; }
-
-    /// <summary>
-    /// Opens Settings (empty until <see cref="SetSettings"/>); <paramref name="events"/> gets its events on the UI
-    /// thread, never inside a call to the DLL. Null (and logged) when it can't.
-    /// </summary>
-    internal static RustUi? OpenSettings(Windows.UI.Composition.Compositor compositor, Windows.UI.Composition.ContainerVisual container,
-        float width, float height, float scale, Action<SettingsEventKind, int, int, string> events)
-    {
-        var page = OpenPage(PageKind.Settings, compositor, container, width, height, scale);
-        if (page is not null) page._settingsEvents = events;
-        return page;
-    }
 
     /// <summary>Opens the player controls (hidden until <see cref="ShowPlayer"/>); null (and logged) when it can't.</summary>
     internal static RustUi? OpenPlayer(Windows.UI.Composition.Compositor compositor, Windows.UI.Composition.ContainerVisual container,
@@ -340,12 +319,6 @@ internal sealed unsafe partial class RustUi : IDisposable
                 fixed (byte* json = attach)
                     hr = bale_app_open(appPage.Id, nativeCompositor, nativeContainer, width, height, scale, path, (nuint)assets.Length,
                         json, (nuint)attach!.Length, &OnAppRequest, &handle);
-            }
-            else if (kind == PageKind.Settings)
-            {
-                fixed (byte* path = assets)
-                    hr = bale_ui_settings_open(nativeCompositor, nativeContainer, width, height, scale, path, (nuint)assets.Length,
-                        &OnSettingsEvent, &handle);
             }
             else if (kind == PageKind.Player)
             {
@@ -527,31 +500,6 @@ internal sealed unsafe partial class RustUi : IDisposable
     }
 
     internal void FocusAction(int index) => Check("focus action", bale_ui_detail_focus_action(_handle, index));
-
-    /// <summary>Gives Accounts or Change account <see cref="Bale.Core.Settings.RustSettingsRows"/>' JSON: its categories and lines as they are now.</summary>
-    internal void SetSettings(string json)
-    {
-        var bytes = Encoding.UTF8.GetBytes(json);
-        fixed (byte* text = bytes) Check("settings", bale_ui_settings_set(_handle, text, (nuint)bytes.Length));
-    }
-
-    /// <summary>Focus on a category (<paramref name="row"/> -1) or its row, without a slide.</summary>
-    internal void FocusSettings(int category, int row) => Check("settings focus", bale_ui_settings_focus(_handle, category, row));
-
-
-    [UnmanagedCallersOnly]
-    private static void OnSettingsEvent(int kind, int first, int second, byte* text, nuint length)
-    {
-        try
-        {
-            var value = length == 0 ? string.Empty : Encoding.UTF8.GetString(text, checked((int)length));
-            Current?._settingsEvents?.Invoke((SettingsEventKind)kind, first, second, value);
-        }
-        catch (Exception ex)
-        {
-            Log.Error("Rust settings event", ex);
-        }
-    }
 
 #if DEBUG_SERVER
     /// <summary>What the open page shows and how, when its logic is Rust; empty for the others.</summary>

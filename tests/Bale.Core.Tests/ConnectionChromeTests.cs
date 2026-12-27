@@ -9,35 +9,6 @@ public class ConnectionChromeTests
     private static readonly XNamespace Xaml = "http://schemas.microsoft.com/winfx/2006/xaml";
     private static readonly XDocument Theme = Document("Skyline.xaml");
 
-    [Fact]
-    public void ChangeAccountDrawsTheSpecsRowsAndListsWithSharedParts()
-    {
-        // ui-pages.md B.2 item 10: Rust draws the servers and the shown server's accounts (Settings' accounts mode); the
-        // page has no XAML rows of its own.
-        string Source(string file) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "xbox-src", file));
-        var rust = Source("ChangeAccountPage.RustV2.cs");
-        var page = Source("ChangeAccountPage.xaml.cs");
-        Assert.Empty(Document("ChangeAccountPage.xaml").Descendants(Ui + "Button"));
-        Assert.Contains("RustSettingsRows.Line.AccountRow(account.DisplayName, DetailLine(account) ?? string.Empty,", rust);
-        Assert.Contains("RustSettingsRows.Line.AccountRow(\"Add an account\", string.Empty, null, current: false)", rust);
-        Assert.Contains("categories.Add(new(\"Add a server\", new List<RustSettingsRows.Line>(), Plus: true));", rust);
-        Assert.Contains("account.NeedsSignIn ? \"Sign in again\"", page);
-        // No Back button as the root page; Up from the first row goes to it otherwise.
-        Assert.Contains("TopBar.ShowBack = !IsRoot;", page);
-        Assert.Contains("BackBar.FocusFrom(Host);", rust);
-    }
-
-    [Fact]
-    public void ChangeAccountComesBackFromSignInWhereItWasLeft()
-    {
-        // behavior-spec RT-5: the page is kept with its place, which a new opening forgets.
-        Assert.Equal("Required", Attribute(Document("ChangeAccountPage.xaml").Root!, "NavigationCacheMode"));
-        var page = Source("ChangeAccountPage.xaml.cs");
-        Assert.Contains("if (!returning) _lastKey = null;", page);
-        Assert.Contains("if (AccountsSettings.PlaceOf(_groups, _lastKey) is { } kept) _place = kept;", page);
-        Assert.Contains("_lastKey = AccountsSettings.PlaceKey(_groups, category, row);", Source("ChangeAccountPage.RustV2.cs"));
-    }
-
     [Theory]
     [InlineData("SkylineAuthFieldStyle", "TextBox")]
     [InlineData("SkylineAuthPasswordStyle", "PasswordBox")]
@@ -132,7 +103,6 @@ public class ConnectionChromeTests
 
     [Theory]
     [InlineData("MainPage.xaml")]
-    [InlineData("ChangeAccountPage.xaml")]
     public void ConnectionPagesReferenceExistingThemeResources(string file)
     {
         var resources = Theme.Root!.Elements().Select(element => (string?)element.Attribute(Xaml + "Key"))

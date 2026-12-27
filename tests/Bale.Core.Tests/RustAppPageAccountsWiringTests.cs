@@ -9,19 +9,35 @@ public class RustAppPageAccountsWiringTests
     private static readonly string Page = Read("RustAppPage.Accounts.cs");
 
     [Theory]
+    [InlineData("open_account")]
     [InlineData("add_account")]
     [InlineData("sign_in_again")]
     [InlineData("sign_out_account")]
     [InlineData("remove_server")]
     [InlineData("add_server")]
+    [InlineData("read_profile_counts")]
+    [InlineData("notice")]
+    [InlineData("leave_app")]
     public void EveryRequestIsAnswered(string request) => Assert.Contains($"case \"{request}\"", Page);
 
     /// <summary>Back from the sign-in leads to the page that opened it, and no further: the rest was the old account's.</summary>
     [Fact]
-    public void ASwitchLeavesNoPageOfTheOldAccountBehind() =>
+    public void ASwitchLeavesNoPageOfTheOldAccountBehind()
+    {
         InOrder(Section(Page, "private void SignIn(", "private async Task SignOutAccountAsync("),
-            "Session.SwitchAccount(", "isDone: false", "return;", "Frame.BackStack.Clear();",
+            "if (!SwitchTo(entry, servers, server, account)) return;", "Frame.BackStack.Clear();",
             "Frame.Navigate(typeof(MainPage), MainPage.AccountSignIn);");
+        InOrder(Section(Page, "private static bool SwitchTo(", "private void SignIn("),
+            "servers.ActiveAccount?.Id == account) return true;", "Session.SwitchAccount(server, account);", "return true;", "isDone: false", "return false;");
+    }
+
+    /// <summary>The open account's picker is the one that opened Change account, if it did; another account's comes with its login.</summary>
+    [Fact]
+    public void AnAccountThatIsOpenGoesToItsPickerAndAnotherOneIsRestored() =>
+        InOrder(Section(Page, "private void OpenAccount(", "private static bool SwitchTo("),
+            "isOpen && Session.Client is not null", "Frame.BackStack[^1].Parameter is RustAppEntry { Kind: RustAppEntry.ProfilesKind }", "Frame.GoBack();",
+            "Frame.ForwardStack.Clear();", "else Session.SwitchProfile(Frame);", "return;", "if (!SwitchTo(", "return;",
+            "TryOpenSaved(Frame, choose: true)) return;", "Frame.Navigate(typeof(MainPage), MainPage.AccountChosen);", "Frame.BackStack.Clear();");
 
     [Fact]
     public void TheOpenAccountsSignOutLeadsToWhatOpensNext()
@@ -39,8 +55,12 @@ public class RustAppPageAccountsWiringTests
     {
         InOrder(Page, "if (entry.IsPreview) servers.RemoveAccount(id, removeServer);", "Session.SignOutAccountAsync(");
         InOrder(Page, "if (entry.IsPreview) servers.Remove(id);", "else if (Session.RemoveServer(id))");
-        InOrder(Section(Page, "private void SignIn(", "private async Task SignOutAccountAsync("), "entry.Preview is { }", "return;",
-            "Session.SwitchAccount(");
+        InOrder(Section(Page, "private void SignIn(", "private async Task SignOutAccountAsync("), "entry.Preview is { }", "return;", "SwitchTo(");
+        InOrder(Section(Page, "private static bool SwitchTo(", "private void SignIn("), "if (entry.IsPreview) servers.ActivateAccount(server, account);",
+            "else Session.SwitchAccount(server, account);");
+        InOrder(Section(Page, "private void OpenAccount(", "private static bool SwitchTo("), "if (!entry.IsPreview && isOpen", "if (entry.IsPreview)",
+            "return;", "TryOpenSaved(");
+        Assert.Contains("if (entry.Preview is { } preview) return preview.ProfileCounts;", Page);
     }
 
     private static string Read(string name) =>

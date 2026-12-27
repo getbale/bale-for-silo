@@ -11,6 +11,11 @@ public sealed partial class AppPage
     /// <summary>Makes Settings › Accounts.</summary>
     public static AppPage Accounts() => BaleCoreApi.CreatePageOfNobody(AccountsStart());
 
+    internal static byte[] ChangeAccountStart() => Json(json => json.WriteString("page", "change_account"));
+
+    /// <summary>Makes Change account.</summary>
+    public static AppPage ChangeAccount() => BaleCoreApi.CreatePageOfNobody(ChangeAccountStart());
+
     private static void WriteSaved(Utf8JsonWriter json, SavedServerState saved)
     {
         json.WriteStartObject("saved");

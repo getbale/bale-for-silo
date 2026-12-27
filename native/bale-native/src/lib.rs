@@ -92,8 +92,9 @@
 //! `_choice_close`, `_accent` and `_accent_back` are gone. A menu that a page asks for says `closes_on_left` and
 //! `beside_rows`, and its rows `heading` and `destructive`.
 //!
-//! ABI 72: `bale_app_create` takes a null session for a page before anyone is signed in. Settings › Accounts is a
-//! `bale_app_*` page. A question that a page asks can have a third button (`alternative`) and a text that `scrolls`.
+//! ABI 72: `bale_app_create` takes a null session for a page before anyone is signed in. Settings › Accounts and Change
+//! account are `bale_app_*` pages, and `bale_ui_settings_*` is gone. A question that a page asks can have a third button
+//! (`alternative`) and a text that `scrolls`.
 //!
 //! ABI 34: bale_ui_close(handle, transition) leaves the last grid, landing or Detail visual
 //! on the outgoing host until XAML unloads it when transition is nonzero. bale_ui_return_slot reads the focused landing slot or
@@ -125,22 +126,6 @@
 //! - `bale_ui_detail_action_rect(handle, index, rect)`: the button at rest (left, top, width and height, each a fraction of
 //!   the page's width), S_FALSE when it has no place: the host opens a menu at it.
 //! - `bale_ui_detail_focus_action(handle, index)`: focus on a button, without a slide.
-//!
-//! ## Settings (ABI 12)
-//!
-//! The page of Settings (ui-pages.md B.2 item 8) for Accounts and Change account: the title, the category column and the
-//! focused category's rows, under the host's top bar. The host keeps the accounts, and Back's step out of the page.
-//! Settings itself is a `bale_app_*` page.
-//!
-//! - `bale_ui_settings_open(compositor, container, width, height, scale, assets, assets_length, events, &handle)`.
-//! - `bale_ui_settings_set(handle, json)`: `{"title", "categories": [{"label", "lines": [{"kind": "header", "text"} |
-//!   {"kind": "row", "label", "value", "chevron", "destructive", "locked", "description"}]}]}`, as they are now; focus
-//!   stays where it was as far as it still exists. `"single": true`: one column, no category list (Accounts); focus stays
-//!   in the first category's rows, Left does nothing and Up from the first row leaves.
-//! - `bale_ui_settings_focus(handle, category, row)`: focus on a category (`row` -1) or its row, without a slide.
-//! - `events(kind, first, second, text, length)`: 1 a row chosen (category, row); 2 focus on a category (index, -1, its
-//!   label); 3 focus on a row (category, row, its name). Up from the first category and Back from a category are
-//!   `bale_ui_key`'s replies.
 
 #![cfg_attr(not(windows), allow(dead_code))]
 

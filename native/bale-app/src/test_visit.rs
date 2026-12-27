@@ -7,6 +7,7 @@ pub mod home_sections;
 pub mod landing;
 pub mod pictures;
 pub mod profiles;
+pub mod saved;
 pub mod settings;
 pub mod signin;
 

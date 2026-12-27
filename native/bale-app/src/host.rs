@@ -49,6 +49,7 @@ pub enum Start {
     HomeSections,
     /// Settings › Accounts.
     Accounts,
+    ChangeAccount,
 }
 
 impl Start {
@@ -91,6 +92,9 @@ pub struct Attach {
     pub last_viewer: Option<LastViewer>,
     /// The servers and accounts on this Xbox, for a page about them. Their addresses and names are not for the log.
     pub saved: Option<SavedServerState>,
+    /// There is a page behind this one. For a page that is the first of all at times.
+    #[serde(default)]
+    pub can_go_back: bool,
 }
 
 /// Who used Bale last, as far as this Xbox remembers it.
@@ -475,8 +479,10 @@ pub enum Request {
     LeaveProfiles,
     /// Open Settings' page of accounts and servers.
     Accounts,
-    /// Sign in to another account on this server. Like the next three it ends with another page on screen, or with
+    /// Open this account, and ask who is watching. Like the next four it ends with another page on screen, or with
     /// [`Told::AccountsChanged`].
+    OpenAccount { account: String },
+    /// Sign in to another account on this server.
     AddAccount { server: String },
     /// Open this account, whose login is over, with its sign-in.
     SignInAgain { account: String },
@@ -489,6 +495,13 @@ pub enum Request {
     RemoveServer { server: String },
     /// Sign in to a server that isn't saved yet. What is open stays open until then.
     AddServer,
+    /// Read how many profiles each account on this Xbox has, and keep it: [`Told::Saved`] when a number is another one. A
+    /// server that can't be reached keeps the last one, and no account is asked to sign in for it.
+    ReadProfileCounts,
+    /// Something that went wrong, on the page until that leaves the screen. A screen reader reads it at once.
+    Notice { text: &'static str },
+    /// Ask whether to leave Bale: there is no page behind this one. Focus comes back when the viewer stays.
+    LeaveApp,
     /// Choose another profile.
     SwitchProfile,
     /// Open Customize Home.
@@ -648,6 +661,7 @@ mod tests {
         } = serde_json::from_str(samples).unwrap();
 
         assert!(attach.current && attach.look.badges.is_none());
+        assert!(attach.can_go_back);
         assert_eq!(attach.look.ratings, ["imdb", "rt_critic"]);
         assert_eq!(attach.thousands.count(12_345_678), "1,23,45,678");
         assert_eq!(
@@ -760,6 +774,7 @@ mod tests {
             Start::Settings,
             Start::HomeSections,
             Start::Accounts,
+            Start::ChangeAccount,
         ] = &starts[..]
         else {
             panic!("other pages");

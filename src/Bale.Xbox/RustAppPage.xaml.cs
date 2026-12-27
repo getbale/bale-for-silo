@@ -24,7 +24,7 @@ namespace Bale.Xbox;
 /// The XAML side of every page whose logic is Rust: the grid pages (History, Watchlist, Favorites, a row's Explore all, a
 /// Collection, a library's Collections and Browse), the page of every title, a person's page, Search, the Calendar, Home, a
 /// library's Recommended, For You, Requests, the page of a title that can be requested, Who's watching with a profile's form and
-/// its pictures, Settings, Customize Home and Accounts. What they load, remember and do is native/bale-app's, and native/bale-ui draws
+/// its pictures, Settings, Customize Home, Accounts and Change account. What they load, remember and do is native/bale-app's, and native/bale-ui draws
 /// them; this page gives them a place, keys, focus and Narrator, and does what they ask for (host.rs's <c>Request</c>). A failed
 /// open shows the error state (RustPageFailure, behavior-spec ST-6).
 /// </summary>
@@ -102,7 +102,7 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
         // A title's own backdrop is all there is behind it.
         else AccentGradient.Attach(Root);
         if (_entry is not { HasOwnBar: true } own) return;
-        AddBar(hasBack: !ShowsProfiles);
+        AddBar(hasBack: own.Kind is RustAppEntry.ProfileEditorKind or RustAppEntry.ProfilePictureKind);
         // Until the page says that it has something to draw.
         if (ShowsProfiles && own.Made is null) SetCover("start");
     }
@@ -114,6 +114,7 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
         _question?.Hide();
         _signOut?.Hide();
         _link?.Hide();
+        _countsRead?.Cancel();
         OnNavigatedFromProfiles(e);
         _wasLeft = true;
         _headStart = null;
@@ -145,6 +146,8 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
             _container = null;
             LeaveSaved();
             SetCover("none");
+            // The page can't say it. What Back does without it: OnBack.
+            if (_bar is { } bar && entry.Servers is not null) bar.ShowBack = Frame.CanGoBack;
             _failure.Show();
             return;
         }
@@ -160,7 +163,7 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
 
     private byte[] Attach(RustAppEntry entry)
     {
-        if (entry.Servers is { } servers) return AttachSaved(servers);
+        if (entry.Servers is { } servers) return AttachSaved(servers, Frame.CanGoBack);
         KnownArtwork? artwork = null;
         var time = entry.ShowsTimes ? LocalTime.Of(TimeZoneInfo.Local, CultureInfo.CurrentUICulture.DateTimeFormat) : null;
         var xbox = entry.Kind == RustAppEntry.SettingsKind ? OnThisXboxOf(entry.Client) : null;
@@ -188,6 +191,7 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
         _reader?.Hide();
         ShowWarning(null, canReach: false);
         LeaveCoverError();
+        LeaveNotice();
         _accountRead?.Cancel();
         _layer?.Detach();
         _layer = null;
@@ -322,6 +326,9 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
                 break;
             case "go_back":
                 GoBack(entry);
+                break;
+            case "back_button" when CanOpen(entry) && _bar is { } bar:
+                bar.ShowBack = request.GetProperty("shown").GetBoolean();
                 break;
             default:
                 if (entry.Servers is not null) OnAccountsRequest(entry, request);
@@ -525,7 +532,7 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
             LeaveProfiles(entry);
             return true;
         }
-        if (_rust is null && _entry is { Kind: RustAppEntry.AccountsKind } accounts)
+        if (_rust is null && _entry is { Servers: not null } accounts)
         {
             GoBack(accounts);
             return true;

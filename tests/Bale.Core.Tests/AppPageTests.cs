@@ -98,7 +98,7 @@ public sealed class AppPageTests
                     HardwareDecoding.Above1080p, 150, UsesXboxCaptions: true,
                     new SystemCaptionStyle("#ffff00", 75, 1.5, SystemCaptionFont.ProportionalWithSerifs, SystemCaptionEdge.Uniform),
                     BufferingQualityMode.Ask, "#e5a00d", "#80c0ff", new ServerConnection(null, Offered: true, Metered: false, IsTesting: true)),
-                saved: Saved)));
+                saved: Saved, canGoBack: true)));
         Same(samples["starts"]!,
             AppPage.GridStart(GridSource.Library("7", "Movies", "movie"), "profile", "{\"sort\":\"title\"}", true),
             AppPage.GridStart(GridSource.History(), null, null, false),
@@ -118,7 +118,8 @@ public sealed class AppPageTests
             AppPage.ProfilePictureStart(),
             AppPage.SettingsStart(),
             AppPage.HomeSectionsStart(),
-            AppPage.AccountsStart());
+            AppPage.AccountsStart(),
+            AppPage.ChangeAccountStart());
         // Late on the 17th in UTC is the 18th where the viewer is.
         var east = TimeZoneInfo.CreateCustomTimeZone("east", TimeSpan.FromHours(9), null, null);
         var now = new DateTimeOffset(2026, 12, 26, 20, 0, 0, TimeSpan.Zero);

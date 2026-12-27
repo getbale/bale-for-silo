@@ -1062,8 +1062,7 @@ internal sealed partial class DebugServer
             case ("POST", "/fault/change-account"):
                 return ("200 OK", await OnUiAsync(() =>
                 {
-                    if (CurrentPage(out _) is not ChangeAccountPage account) return "open Change account first\n";
-                    account.DebugShowAccountError();
+                    if (CurrentPage(out _) is not RustAppPage page || !page.DebugFailAccountChange()) return "open Change account first\n";
                     return "account error triggered\n";
                 }));
             case ("POST", "/fault/playback"):
@@ -1152,7 +1151,7 @@ internal sealed partial class DebugServer
         else if (path == "/show/accounts")
         {
             CloseAuthPreview(frame, all: true);
-            frame.Navigate(typeof(ChangeAccountPage), new AccountsNavigation(fixture));
+            frame.Navigate(typeof(RustAppPage), RustAppEntry.ChangeAccountPreview(fixture));
         }
         else
         {
@@ -1179,7 +1178,7 @@ internal sealed partial class DebugServer
     internal static bool CloseAuthPreview(Frame frame, bool all = false)
     {
         var closed = false;
-        while (frame.Content is MainPage { IsAuthPreview: true } or ChangeAccountPage { IsAuthPreview: true }
+        while (frame.Content is MainPage { IsAuthPreview: true }
             or RustAppPage { IsProfilePreview: true } or RustAppPage { IsConnectionPreview: true })
         {
             if (!frame.CanGoBack)

@@ -25,6 +25,7 @@ public sealed partial class RustAppEntry : IDisposable
     internal const string SettingsKind = "settings";
     internal const string HomeSectionsKind = "home-sections";
     internal const string AccountsKind = "accounts";
+    internal const string ChangeAccountKind = "change-account";
 
     private readonly SiloClient? _client;
     private readonly string? _profileId;
@@ -120,8 +121,18 @@ public sealed partial class RustAppEntry : IDisposable
     /// <summary>Settings › Accounts.</summary>
     internal static RustAppEntry Accounts() => new(AppPage.Accounts) { Kind = AccountsKind, Servers = AppSettings.Servers };
 
+    /// <summary>Change account.</summary>
+    internal static RustAppEntry ChangeAccount() =>
+        new(AppPage.ChangeAccount) { Kind = ChangeAccountKind, Servers = AppSettings.Servers, PlacesFocus = true, HasOwnBar = true };
+
 #if DEBUG_SERVER
     /// <summary>The same with made-up servers and accounts.</summary>
+    internal static RustAppEntry ChangeAccountPreview(ConnectionPreview preview) => new(AppPage.ChangeAccount)
+    {
+        Kind = ChangeAccountKind, Servers = preview.Servers, PlacesFocus = true, HasOwnBar = true, Preview = preview, IsPreview = true,
+    };
+
+    /// <summary>Accounts with made-up servers and accounts.</summary>
     internal static RustAppEntry AccountsPreview(ConnectionPreview preview) =>
         new(AppPage.Accounts) { Kind = AccountsKind, Servers = preview.Servers, Preview = preview, IsPreview = true };
 
@@ -175,8 +186,8 @@ public sealed partial class RustAppEntry : IDisposable
     internal bool ReadsArt { get; private init; }
 
     /// <summary>
-    /// Who's watching, a profile's form and its pictures: they have a bar of their own, and are the account's, whichever profile
-    /// is open.
+    /// The page has a bar of its own. Who's watching, a profile's form and its pictures are the account's, whichever profile is
+    /// open; Change account is nobody's.
     /// </summary>
     internal bool HasOwnBar { get; private init; }
 
