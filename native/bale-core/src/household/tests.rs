@@ -213,6 +213,28 @@ fn libraries_and_pins_name_no_profile() {
 }
 
 #[test]
+fn a_tv_offers_only_the_libraries_it_can_open() {
+    let library = |id: Option<&str>, kind: &str, order| profiles::UserLibrary {
+        id: id.map(str::to_owned),
+        name: None,
+        kind: text(kind),
+        sort_order: Some(order),
+    };
+    let all = libraries(vec![
+        library(Some("music"), "music", 4),
+        library(Some("books"), "books", 0),
+        library(Some("shows"), "shows", 2),
+        library(Some("audio"), "audiobook", 3),
+        library(Some("comics"), "comic", 1),
+        library(Some("movies"), "movies", 1),
+        library(None, "movies", 0),
+    ]);
+    let shown: Vec<_> = all.shown.iter().map(|one| one.0.as_str()).collect();
+    assert_eq!(shown, ["movies", "shows", "audio", "music"]);
+    assert_eq!(all.assignable.len(), 6);
+}
+
+#[test]
 fn nothing_is_changed_once_managing_ended() {
     let household = managed();
     household.keep_draft(ProfileForm::default());

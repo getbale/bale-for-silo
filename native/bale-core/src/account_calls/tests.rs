@@ -4,6 +4,8 @@ use super::*;
 use crate::api::Stop;
 use crate::test_http::{Reply, Request, TestServer};
 
+mod recorded_answers;
+
 /// In every body that is sent and every answer below, so that no failure may contain it.
 const SECRET: &str = "s3cret";
 

@@ -341,4 +341,44 @@ mod tests {
         assert_eq!(rating_options(Some("R")).len(), 6);
         assert_eq!(rating_options(None).last(), Some(&None));
     }
+
+    /// Two profiles' limits, the libraries there are, and three answers: whether the list changed, and whether a library is
+    /// missing from an edit and from a new profile.
+    type RecordedLimits = (
+        AccessLimits,
+        AccessLimits,
+        Option<Vec<LibraryId>>,
+        bool,
+        bool,
+        bool,
+    );
+
+    #[derive(Deserialize)]
+    struct Recorded {
+        limits: Vec<RecordedLimits>,
+        /// A rating, the choices beside it, and what is said about it.
+        ratings: Vec<(Option<String>, Vec<Option<String>>, String)>,
+    }
+
+    /// Random limits and what the C# original answered.
+    #[test]
+    fn limits_and_ratings_are_as_recorded() {
+        let samples = include_str!("../tests/fixtures/profile-rules.json");
+        let samples: Recorded = serde_json::from_str(samples).unwrap();
+        assert!(samples.limits.len() >= 300 && samples.ratings.len() > 40);
+        for (number, sample) in samples.limits.into_iter().enumerate() {
+            let (access, loaded, assignable, is_changed, edit, new) = sample;
+            let known = assignable.as_deref();
+            let answers = (
+                access.allowlist_changed_from(&loaded),
+                access.needs_library(Some(&loaded), known),
+                access.needs_library(None, known),
+            );
+            assert_eq!(answers, (is_changed, edit, new), "limits {number}");
+        }
+        for (rating, options, caption) in samples.ratings {
+            assert_eq!(rating_options(rating.as_deref()), options);
+            assert_eq!(rating_caption(rating.as_deref()), caption);
+        }
+    }
 }

@@ -4,6 +4,8 @@ use super::*;
 use crate::account_calls::profiles::Profile;
 use crate::avatar_presets::batch;
 
+mod recorded_forms;
+
 fn text(text: &str) -> Option<String> {
     Some(text.to_owned())
 }

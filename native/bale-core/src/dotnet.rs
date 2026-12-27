@@ -570,6 +570,47 @@ mod tests {
         assert_eq!(char_to_upper_invariant('𐐨'), '𐐨');
     }
 
+    #[derive(serde::Deserialize)]
+    struct LetterCases {
+        /// Characters in pairs: the same without case, and not the same although one is made from the other.
+        same: String,
+        different: String,
+        /// How far apart the cases are in scripts beyond U+FFFF; there every such pair that isn't in `same` differs.
+        distances: Vec<u32>,
+        /// Characters newer than .NET's own table, where its answer depends on the machine.
+        unassigned: Vec<(u32, u32)>,
+    }
+
+    /// Recorded from .NET for every character up to U+1FFFF.
+    #[test]
+    fn every_character_compares_without_case_as_recorded() {
+        let cases = include_str!("../tests/fixtures/letter-cases.json");
+        let cases: LetterCases = serde_json::from_str(cases).unwrap();
+        let equal = |a: char, b: char| eq_ignore_case(Some(&a.to_string()), &b.to_string());
+        let pairs = |text: &str| -> Vec<(char, char)> {
+            let all: Vec<char> = text.chars().collect();
+            all.chunks(2).map(|pair| (pair[0], pair[1])).collect()
+        };
+        let same = pairs(&cases.same);
+        assert!(same.len() > 2700);
+        for &(a, b) in &same {
+            assert!(equal(a, b), "{a:?} {b:?}");
+        }
+        for (a, b) in pairs(&cases.different) {
+            assert!(!equal(a, b), "{a:?} {b:?}");
+        }
+        let same: std::collections::HashSet<_> = same.into_iter().collect();
+        let is_known = |code| !(cases.unassigned.iter()).any(|&(a, b)| (a..=b).contains(&code));
+        for (code, distance) in
+            (0x10000..0x20000).flat_map(|code| cases.distances.iter().map(move |by| (code, by)))
+        {
+            let [a, b] = [code, code + distance].map(|code| char::from_u32(code).unwrap());
+            if is_known(code + distance) && !same.contains(&(a, b)) {
+                assert!(!equal(a, b), "{a:?} {b:?}");
+            }
+        }
+    }
+
     #[test]
     fn whole_strings_upper_case_and_compare_without_case() {
         assert_eq!(upper("ſ ı ß 𐐨é"), "S ı ß 𐐀É");

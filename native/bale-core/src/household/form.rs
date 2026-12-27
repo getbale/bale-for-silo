@@ -1,6 +1,8 @@
 //! A new profile, or the change of one, as the viewer fills it in (TvCreateProfileViewModel.kt,
 //! TvEditProfileViewModel.kt). The rules are profile_form.rs's. It holds a PIN: no `Debug`.
 
+use std::collections::HashSet;
+
 use serde_json::{Map, Value};
 
 use super::Member;
@@ -24,12 +26,16 @@ impl Access {
     fn of(member: &Member) -> Self {
         let profile = &member.profile;
         let rating = profile.max_content_rating.clone();
+        // Each once, however often the server names it.
+        let mut allowed = profile.allowed_library_ids.clone().unwrap_or_default();
+        let mut seen = HashSet::new();
+        allowed.retain(|id| seen.insert(id.clone()));
         Self {
             is_child: member.is_child(),
             limits: AccessLimits {
                 max_content_rating: rating.filter(|rating| !rating.is_empty()),
                 library_restrictions_enabled: profile.library_restrictions_enabled == Some(true),
-                allowed_library_ids: profile.allowed_library_ids.clone().unwrap_or_default(),
+                allowed_library_ids: allowed,
             },
             ..Self::default()
         }

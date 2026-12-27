@@ -348,4 +348,56 @@ mod tests {
         assert_eq!(parse(Some("preſet:dicebear:a:b")), None);
         assert_eq!(parse(None), None);
     }
+
+    /// A style, a seed, a batch, a name and an avatar; then the picture they stand for, the name's tint, and the name read
+    /// as a preset.
+    type RecordedAvatar = (
+        String,
+        Option<String>,
+        i32,
+        String,
+        Option<String>,
+        String,
+        u32,
+        Option<(String, String)>,
+    );
+
+    #[derive(Deserialize)]
+    struct Recorded {
+        styles: Vec<(String, String, String)>,
+        /// A style, a batch, its 18 seeds, and the style they are of.
+        batches: Vec<(String, i32, String, String)>,
+        avatars: Vec<RecordedAvatar>,
+    }
+
+    /// Random values and what the C# original answered.
+    #[test]
+    fn pictures_are_as_recorded() {
+        let samples = include_str!("../tests/fixtures/profile-rules.json");
+        let samples: Recorded = serde_json::from_str(samples).unwrap();
+        assert!(samples.batches.len() >= 60 && samples.avatars.len() >= 500);
+        let texts = |style: &Style| [style.id, style.label, style.summary].map(str::to_owned);
+        let styles = samples.styles.into_iter().map(|(a, b, c)| [a, b, c]);
+        assert!(styles.eq(STYLES.iter().map(texts)));
+        for (style, number, seeds, shown) in samples.batches {
+            let pictures = batch(&style, number);
+            assert!(pictures.iter().all(|picture| picture.style_id == shown));
+            let all: Vec<_> = pictures.iter().map(|picture| &*picture.seed).collect();
+            assert_eq!(all.join(" "), seeds, "{style} {number}");
+        }
+        for (style_id, seed, batch, name, avatar, reference, tint, parsed) in samples.avatars {
+            let about = format!("{style_id:?} {seed:?} {batch} {name:?} {avatar:?}");
+            assert_eq!(preview_tint(&name, &style_id), tint, "{about}");
+            let preset = parse(Some(&name)).map(|preset| (preset.style_id, preset.seed));
+            assert_eq!(preset, parsed, "{about}");
+            let effective = effective_reference(&EffectiveArgs {
+                style_id,
+                selected_seed: seed,
+                batch,
+                name: Some(name),
+                fallback_avatar: avatar,
+            });
+            assert_eq!(effective, reference, "{about}");
+        }
+    }
 }
