@@ -24,7 +24,10 @@ impl Title {
             "file" => answer(name, input, |id: Option<String>| {
                 self.version(id.as_deref()).map(PlayedFile::of)
             }),
-            "tracks" => answer(name, input, |a: TracksArgs| self.track_rows(&a)),
+            "tracks" => answer(name, input, |a: TracksArgs| {
+                let tracks = (a.audio, a.subtitle);
+                self.track_rows(a.kind, a.file.as_deref(), tracks, a.display_match.as_ref())
+            }),
             "launch" => answer(name, input, |a: LaunchArgs| self.launch(a.viewer, a.file)),
             "start" => answer(name, input, |a: StartArgs| self.start(&a)),
             "files" => answer(name, input, |(): ()| self.listing()),
@@ -56,7 +59,7 @@ impl Title {
             }
             "playback_stats.plan_facts" => answer(name, input, |a| plan_facts(&a, files())),
             "version_notice.describe" => {
-                answer(name, input, |a| version_notice::describe(&a, files()))
+                answer(name, input, |a| version_notice::describe_args(&a, files()))
             }
             "audio_selection.resolve_index" => {
                 answer(name, input, |a: MountedAudioArgs| self.mounted_audio(&a))
@@ -116,15 +119,22 @@ impl Title {
         }
     }
 
-    fn track_rows(&self, args: &TracksArgs) -> Vec<SelectorOption> {
-        let file = args.file.as_deref();
+    /// The running player's menus: the rows of the file it plays, with these tracks selected. A file the title lacks shows
+    /// the rows of the one Auto takes.
+    pub fn track_rows(
+        &self,
+        kind: SelectorKind,
+        file: Option<&str>,
+        (audio_index, subtitle_index): (Option<i32>, Option<i32>),
+        display_match: Option<&DisplayMatch>,
+    ) -> Vec<SelectorOption> {
         let choice = MenuChoice {
-            version: self.version_choice(file, None, args.display_match.as_ref()),
-            audio_index: args.audio,
-            subtitle_index: args.subtitle,
+            version: self.version_choice(file, None, display_match),
+            audio_index,
+            subtitle_index,
             preferred_subtitle_language: self.effective_subtitle_language.as_deref(),
         };
-        track_options(args.kind, &choice)
+        track_options(kind, &choice)
     }
 
     /// How a start goes that no title page chose: a card's, the next episode's, or that of an extra, which names its file.

@@ -56,14 +56,14 @@ pub struct DisplayArgs {
 
 #[derive(Debug, Deserialize)]
 pub struct ShelfArgs {
-    stats: StatsArgs,
+    pub stats: StatsArgs,
     display: Option<DisplayArgs>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Row {
-    label: &'static str,
-    value: String,
+    pub label: &'static str,
+    pub value: String,
 }
 
 #[derive(Debug, Serialize)]

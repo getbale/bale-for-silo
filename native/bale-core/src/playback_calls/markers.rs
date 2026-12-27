@@ -17,7 +17,7 @@ const KINDS: [(&str, MarkerKind); 4] = [
 #[derive(Deserialize)]
 pub struct FileArguments {
     /// The file's id.
-    file: String,
+    pub file: String,
 }
 
 /// None when the server's answer is empty.

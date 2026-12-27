@@ -218,7 +218,7 @@ pub fn grouped_count(count: Option<i64>) -> Option<String> {
 }
 
 /// `Math.Round(value, 3, MidpointRounding.AwayFromZero).ToString("0.###")` with the invariant culture.
-fn trimmed_number(value: f64) -> String {
+pub fn trimmed_number(value: f64) -> String {
     let rounded = round_half_away(value, 3);
     let text = format_fixed(rounded, 3);
     if rounded.is_finite() {

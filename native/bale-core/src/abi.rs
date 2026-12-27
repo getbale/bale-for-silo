@@ -454,7 +454,7 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
             name,
             input,
             |a: crate::playback_stats::options_facts::OptionsFactsArgs| {
-                crate::playback_stats::options_facts::options_facts(&a)
+                crate::playback_stats::options_facts::options_facts_args(&a)
             },
         ),
         "playback_stats.label" => with_json(

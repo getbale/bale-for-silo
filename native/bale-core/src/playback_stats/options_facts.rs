@@ -18,8 +18,23 @@ pub struct OptionsFactsArgs {
     playing_audio: Option<AudioTrack>,
 }
 
-pub fn options_facts(args: &OptionsFactsArgs) -> String {
-    let plan = &args.plan;
+pub fn options_facts_args(args: &OptionsFactsArgs) -> String {
+    let subtitles = args.subtitles.as_deref();
+    options_facts(
+        &args.plan,
+        args.clock.clone(),
+        subtitles,
+        args.playing_audio.as_ref(),
+    )
+}
+
+/// `clock`: the length, when it is known. `playing_audio`: the catalog's track that plays.
+pub fn options_facts(
+    plan: &PlaybackPlan,
+    clock: Option<String>,
+    subtitles: Option<&str>,
+    playing_audio: Option<&AudioTrack>,
+) -> String {
     let (recipe, source) = (plan.effective_recipe.as_ref(), plan.source.as_ref());
     let height = recipe
         .and_then(|r| r.height)
@@ -27,13 +42,13 @@ pub fn options_facts(args: &OptionsFactsArgs) -> String {
     let video = recipe
         .and_then(|recipe| recipe.video_codec.as_deref())
         .or(source.and_then(|source| source.video_codec.as_deref()));
-    let subtitles = non_empty(args.subtitles.as_deref()).filter(|&name| name != "Off");
+    let subtitles = non_empty(subtitles).filter(|&name| name != "Off");
     let parts = [
-        args.clock.clone(),
+        clock,
         resolution_name(height),
         plain_decision(plan),
         video_codec_name(video),
-        audio_value(plan, args.playing_audio.as_ref()),
+        audio_value(plan, playing_audio),
         subtitles.map(|name| format!("{name} subtitles")),
     ];
     let known = parts.into_iter().flatten();

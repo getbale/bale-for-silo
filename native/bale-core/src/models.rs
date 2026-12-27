@@ -211,6 +211,21 @@ pub struct DecodeClaim {
     pub hardware: bool,
 }
 
+impl From<&crate::player_session::contract::VideoDecoder> for DecodeClaim {
+    fn from(decoder: &crate::player_session::contract::VideoDecoder) -> Self {
+        Self {
+            codec: decoder.codec.clone(),
+            profiles: decoder.profiles.clone(),
+            bit_depths: decoder.bit_depths.clone(),
+            max_width: decoder.max_width,
+            max_height: decoder.max_height,
+            max_frame_rate: decoder.max_frame_rate,
+            max_bitrate_kbps: decoder.max_bitrate_kbps,
+            hardware: decoder.hardware,
+        }
+    }
+}
+
 /// The fields of a `VideoDecodeCapability` the capability filters read.
 #[derive(Debug, Default, Clone, Deserialize)]
 pub struct VideoDecode {
