@@ -7,11 +7,12 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
 use crate::abi_api::ApiSession;
+use crate::api::ApiError;
 use crate::home_layout::new_id;
 use crate::login_source::{LoginSource, Question, bale_core_api_login};
 use crate::player_session::asks::{Answer, Asks};
@@ -213,4 +214,63 @@ pub fn problem(status: u16, code: &str, reason: Value) -> Reply {
         status,
         json!({ "type": kind, "title": "Problem", "status": status, "reason": reason }),
     )
+}
+
+/// A session that is attached at the film's beginning.
+pub fn playing(server: &TestServer, folder: &Folder) -> Player {
+    let player = Player::open(server, folder, NEVER);
+    player.at("attach", 0.0, false).unwrap();
+    player
+}
+
+pub fn bodies(server: &TestServer) -> Vec<Value> {
+    server.requests().iter().map(body).collect()
+}
+
+pub fn told(server: &TestServer, field: &str) -> Vec<Value> {
+    bodies(server)
+        .iter()
+        .map(|body| body[field].clone())
+        .collect()
+}
+
+pub fn methods(server: &TestServer) -> Vec<String> {
+    server
+        .requests()
+        .into_iter()
+        .map(|request| request.method)
+        .collect()
+}
+
+pub fn is_impossible(result: Result<Value, SessionError>, expected: &str) -> bool {
+    matches!(result, Err(SessionError::Impossible(message)) if message == expected)
+}
+
+pub fn is_invalid(result: Result<Value, SessionError>, expected: &str) -> bool {
+    matches!(result, Err(SessionError::Api(ApiError::Invalid(message))) if message == expected)
+}
+
+pub fn is_stopped(result: Result<Value, SessionError>) -> bool {
+    matches!(result, Err(SessionError::Api(ApiError::Stopped)))
+}
+
+/// The server holds back its answer to a report until the test ends.
+pub fn silent_to_reports() -> (TestServer, std::sync::mpsc::Sender<()>) {
+    let (release, held) = channel::<()>();
+    let held = Mutex::new(held);
+    let server = TestServer::start(move |request| {
+        if request.method == "POST" && body(request)["sequence"] == 1 {
+            let _ = held.lock().unwrap().recv_timeout(Duration::from_secs(8));
+        }
+        agreeable(request)
+    });
+    (server, release)
+}
+
+pub fn wait_until(is_so: impl Fn() -> bool) {
+    let began = Instant::now();
+    while !is_so() {
+        assert!(began.elapsed() < Duration::from_secs(10), "it never came");
+        std::thread::sleep(Duration::from_millis(5));
+    }
 }
