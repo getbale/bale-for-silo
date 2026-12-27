@@ -222,7 +222,7 @@ internal sealed partial class DebugServer
             + Controls.CardActionMenu.ActiveStatus?.DebugRustStatus + (CurrentPage(out _) switch
         {
             PlayerPage player => player.DebugRustError + player.DebugRustStatsPane,
-            ProfilesPage profiles => profiles.DebugRustError,
+            RustAppPage app => app.DebugRustError,
             ChangeAccountPage account => account.DebugRustError,
             _ => string.Empty,
         }));

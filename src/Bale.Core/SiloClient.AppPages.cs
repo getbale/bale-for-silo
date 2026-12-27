@@ -45,4 +45,14 @@ public sealed partial class SiloClient
     /// <summary>Makes the page of a title that can be requested.</summary>
     /// <param name="type">"movie" or "series".</param>
     public AppPage CreateRequestTitlePage(string type, long tmdbId) => _native.CreatePage(AppPage.RequestTitleStart(Requests.Viewer, type, tmdbId));
+
+    /// <summary>Makes Who's watching (<see cref="AppPage.ProfilesStart"/>).</summary>
+    public AppPage CreateProfilesPage(bool adds = false, bool sample = false, bool opensPad = false) =>
+        _native.CreatePage(AppPage.ProfilesStart(adds, sample, opensPad));
+
+    /// <summary>Makes New profile, or Edit profile (<see cref="AppPage.ProfileEditorStart"/>).</summary>
+    public AppPage CreateProfileEditorPage(string? profile, bool sample = false) => _native.CreatePage(AppPage.ProfileEditorStart(profile, sample));
+
+    /// <summary>Makes Choose a picture (<see cref="AppPage.ProfilePictureStart"/>).</summary>
+    public AppPage CreateProfilePicturePage(string? profile = null, bool sample = false) => _native.CreatePage(AppPage.ProfilePictureStart(profile, sample));
 }

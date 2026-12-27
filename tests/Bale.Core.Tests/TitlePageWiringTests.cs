@@ -15,9 +15,9 @@ public sealed class TitlePageWiringTests
         // PageEntriesTests plays through what happens to the journal a profile switch keeps.
         var session = Read("Services/Session.cs");
         Assert.Contains("_profileSwitchReturn is { } saved ? Array.ConvertAll(saved.Journal, page => page.Parameter) : [];", session);
-        InOrder(session, "if (!frame.Navigate(typeof(ProfilesPage),", "_profileSwitchReturn = new(closed, frame.BackStack.ToArray(), name, avatar);",
+        InOrder(session, "!frame.Navigate(typeof(RustAppPage), RustAppEntry.Profiles(client, add, closed?.ProfileId))) return;", "_profileSwitchReturn = new(closed, frame.BackStack.ToArray(), name, avatar);",
             "frame.BackStack.Clear();");
-        InOrder(session, "|| frame.Content is not ProfilesPage", "foreach (var entry in saved.Journal) frame.BackStack.Add(entry);", "frame.GoBack();");
+        InOrder(session, "|| frame.Content is not RustAppPage { ShowsProfiles: true }", "foreach (var entry in saved.Journal) frame.BackStack.Add(entry);", "frame.GoBack();");
     }
 
     [Fact]
@@ -30,7 +30,8 @@ public sealed class TitlePageWiringTests
     public void APageThatWasLeftOpensNothing()
     {
         var page = Read("RustAppPage.xaml.cs");
-        InOrder(page, "protected override void OnNavigatedFrom(", "_wasLeft = true;", "private void OnLoaded(", "if (_entry.Title is not null && (_wasLeft ||");
+        InOrder(page, "protected override void OnNavigatedFrom(", "_wasLeft = true;", "private bool WaitsForSize => _entry is { Title: not null } or { HasOwnBar: true };",
+            "private void OnLoaded(", "if (WaitsForSize && (_wasLeft ||");
         Assert.Contains("private bool CanOpen(RustAppEntry entry) => !_wasLeft && entry.IsCurrent(Session.Client);", page);
         foreach (var opens in new[] { "title", "person", "episode", "grid", "request_title", "prepare_player", "open_player", "link" })
             Assert.Contains($"case \"{opens}\" when CanOpen(entry):", page);

@@ -2,6 +2,7 @@ using Bale.Core;
 using Bale.Core.Connection;
 using Bale.Xbox.Controls;
 using Bale.Xbox.Services;
+using Bale.Xbox.Views;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Navigation;
@@ -172,7 +173,7 @@ public sealed partial class ChangeAccountPage : Page, IBackHandler, IRestoresFoc
         if (isOpen && !account.NeedsSignIn && Session.Client is not null)
         {
             // AppRouter+Accounts.swift showCurrentAccountPicker: reuse the picker when it opened Change Account.
-            if (Frame.CanGoBack && Frame.BackStack[^1].SourcePageType == typeof(ProfilesPage))
+            if (Frame.CanGoBack && Frame.BackStack[^1].Parameter is RustAppEntry { Kind: RustAppEntry.ProfilesKind })
             {
                 Frame.GoBack();
                 Frame.ForwardStack.Clear();

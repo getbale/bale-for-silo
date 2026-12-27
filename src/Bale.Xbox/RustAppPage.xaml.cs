@@ -22,8 +22,8 @@ namespace Bale.Xbox;
 /// <summary>
 /// The XAML side of every page whose logic is Rust: the grid pages (History, Watchlist, Favorites, a row's Explore all, a
 /// Collection, a library's Collections and Browse), the page of every title, a person's page, Search, the Calendar, Home, a
-/// library's Recommended, For You, Requests and the page of a title that can be requested. What they load, remember and do is
-/// native/bale-app's, and native/bale-ui draws them; this page gives them a place, keys, focus and Narrator, and
+/// library's Recommended, For You, Requests, the page of a title that can be requested, and Who's watching with a profile's form
+/// and its pictures. What they load, remember and do is native/bale-app's, and native/bale-ui draws them; this page gives them a place, keys, focus and Narrator, and
 /// does what they ask for (host.rs's <c>Request</c>). A failed open shows the error state (RustPageFailure, behavior-spec ST-6).
 /// </summary>
 public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IRustSurface
@@ -64,8 +64,8 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
         Host.SizeChanged += (_, e) =>
         {
             _rust?.Resize((float)e.NewSize.Width, (float)e.NewSize.Height, PixelScale);
-            // A title's page that had no size when it was loaded.
-            if (ShowsTitle && _rust is null && IsLoaded && !_failure.IsShown) OnLoaded(this, new RoutedEventArgs());
+            // A page that had no size when it was loaded.
+            if (WaitsForSize && _rust is null && IsLoaded && !_failure.IsShown) OnLoaded(this, new RoutedEventArgs());
         };
         Host.KeyDown += OnHostKey;
         Host.KeyUp += OnHostKeyUp;
@@ -87,7 +87,7 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
     private static float PixelScale => (float)DisplayInformation.GetForCurrentView().RawPixelsPerViewPixel;
 
     /// <summary>In the shell's own frame (For You's saved lists, a library's Collections, Requests), under its top bar.</summary>
-    private bool Inline => ShellPage.Current is { } shell && !ReferenceEquals(Frame, shell.Frame);
+    private bool Inline => _bar is null && ShellPage.Current is { } shell && !ReferenceEquals(Frame, shell.Frame);
 
     // ---- On and off the screen
 
@@ -98,6 +98,10 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
         if (_entry?.Title is { } title) OnNavigatedToTitle(title);
         // A title's own backdrop is all there is behind it.
         else AccentGradient.Attach(Root);
+        if (_entry is not { HasOwnBar: true } own) return;
+        AddBar(hasBack: !ShowsProfiles);
+        // Until the page says that it has something to draw.
+        if (ShowsProfiles && own.Made is null) SetCover("start");
     }
 
     protected override void OnNavigatedFrom(NavigationEventArgs e)
@@ -105,17 +109,21 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
         _menu?.Hide();
         _reader?.Hide();
         _question?.Hide();
+        OnNavigatedFromProfiles(e);
         _wasLeft = true;
         _headStart = null;
         base.OnNavigatedFrom(e);
     }
 
+    /// <summary>A title's page and those of the profiles never open before they have a size.</summary>
+    private bool WaitsForSize => _entry is { Title: not null } or { HasOwnBar: true };
+
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
         if (_rust is { IsOpen: false }) Close();
         if (_rust is not null || _entry is null) return;
-        // A title's page never opens before it has a size, nor once it was left; Host.SizeChanged comes back here.
-        if (_entry.Title is not null && (_wasLeft || Host.ActualWidth < 1 || Host.ActualHeight < 1)) return;
+        // Such a page never opens once it was left either; Host.SizeChanged comes back here.
+        if (WaitsForSize && (_wasLeft || Host.ActualWidth < 1 || Host.ActualHeight < 1)) return;
         var entry = _entry = _entry.For(Session.Client);
 #if DEBUG_SERVER
         if (entry.Title is { } timed) _ = DebugTimeReadAsync(entry.Client, timed);
@@ -128,6 +136,7 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
         {
             _container.Dispose();
             _container = null;
+            SetCover("none");
             _failure.Show();
             return;
         }
@@ -150,10 +159,10 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
             _artworkGeneration = artwork.Generation;
         }
         return AppPage.Attach(entry.IsCurrent(Session.Client), MenuCardOverlays.Current, entry.Client.LibraryBrowse.RatingSources.Shown,
-            RustUi.AccentTextArgb(), NumberFormatInfo.CurrentInfo, DateOnly.FromDateTime(DateTime.Today),
+            RustUi.AccentTextArgb(), ProfileAccent.Mark, NumberFormatInfo.CurrentInfo, DateOnly.FromDateTime(DateTime.Today),
             TopMenuSettings.ShowAudiobooks(entry.Client), time, artwork,
             entry.Title is { } title ? Playback(entry.Client, title) : null,
-            entry.Title is null ? null : new DateTimeOffset(DateTime.Today.AddDays(1)).ToUnixTimeSeconds());
+            entry.Title is null ? null : new DateTimeOffset(DateTime.Today.AddDays(1)).ToUnixTimeSeconds(), LastViewerOf(entry));
     }
 
     private void Close()
@@ -165,6 +174,8 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
         _rest?.Stop();
         _reader?.Hide();
         ShowWarning(null, canReach: false);
+        LeaveCoverError();
+        _accountRead?.Cancel();
         _layer?.Detach();
         _layer = null;
         _rust?.Dispose();
@@ -293,6 +304,9 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
             case "link" when CanOpen(entry):
                 _ = OpenLinkAsync(entry, Text(request, "url")!);
                 break;
+            default:
+                OnProfileRequest(entry, request);
+                break;
         }
     }
 
@@ -308,7 +322,7 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
     internal static void TellLook()
     {
         if (RustUi.Current?.App is { } page && Session.Client is { } client)
-            page.TellLook(MenuCardOverlays.Current, client.LibraryBrowse.RatingSources.Shown, RustUi.AccentTextArgb());
+            page.TellLook(MenuCardOverlays.Current, client.LibraryBrowse.RatingSources.Shown, RustUi.AccentTextArgb(), ProfileAccent.Mark);
     }
 
     // ---- The page's menus (ui-components.md B.3 item 3)
@@ -446,7 +460,8 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
     }
 
     /// <summary>Something over the page has the focus and keeps it.</summary>
-    private bool HoldsFocusElsewhere() => _failure.Focus() || _menu?.IsOpen == true || _reader?.IsOpen == true || _question?.IsOpen == true;
+    private bool HoldsFocusElsewhere() => _failure.Focus() || _menu?.IsOpen == true || _reader?.IsOpen == true || _question?.IsOpen == true
+        || ProfilePromptIsOpen || FocusCoverRetry();
 
     /// <summary>
     /// The failure state in the shell's frame: Up leaves for the shell's bar, the other directions stay on Retry. False:
@@ -464,13 +479,19 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
 
     public bool OnBack()
     {
-        if (_reader?.Dismiss() == true || _question?.Dismiss() == true || LeaveWarning()) return true;
+        if (_reader?.Dismiss() == true || _question?.Dismiss() == true || DismissProfilePrompt() || LeaveWarning()) return true;
         if (_menu?.IsOpen == true)
         {
             _entry?.Page.Tell("menu_back");
             return true;
         }
         if (Environment.TickCount64 - _usedBackAt < SamePressMs) return true;
+        // There is no page behind Who's watching: also when it couldn't open, Bale asks before it goes.
+        if (_rust is null && ShowsProfiles && _entry is { } entry)
+        {
+            LeaveProfiles(entry);
+            return true;
+        }
         if (_leaving || _rust is null) return false;
         // A Back that came without a key, such as a TV remote's.
         return _rust.Key(VirtualKey.Escape, down: true, repeat: false) == RustUi.KeyReply.Handled;

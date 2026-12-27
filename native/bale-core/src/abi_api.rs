@@ -27,6 +27,7 @@ use crate::session_memory::Memory;
 use crate::settings_calls;
 use crate::title_calls::{self, Write};
 
+mod household;
 mod titles;
 
 /// One server, and what calls to it remember for each other. The login is not part of it: every call that C# starts brings

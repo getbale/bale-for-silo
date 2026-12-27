@@ -87,8 +87,10 @@ public sealed partial class BackBar : Grid
     private static double BackWidth(bool expanded) =>
         TopBarLayout.Width(LayoutV2.Tokens, expanded, RustBarJson.LabelWidth(Title));
 
-    internal static void Install(Frame frame, object content)
+    /// <param name="parameter">What the page was opened with.</param>
+    internal static void Install(Frame frame, object content, object? parameter)
     {
+        if (parameter is RustAppEntry { HasOwnBar: true }) return;
         // Inline catalog and collection pages live in the shell's frame, beneath its own top bar.
         if (content is not (SettingsPage or HomeSectionsPage or ServerListPage
             or RustAppPage)
@@ -148,9 +150,6 @@ public sealed partial class BackBar : Grid
         var toWindow = bar._host.TransformToVisual(null);
         return (toWindow.TransformBounds(room.Control), toWindow.TransformPoint(new Windows.Foundation.Point(room.Limit, 0)).X);
     }
-
-    internal static bool FocusFor(Page page) =>
-        Installed.TryGetValue(page, out var bar) && bar.FocusBack();
 
     private bool FocusBack()
     {

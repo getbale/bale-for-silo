@@ -553,6 +553,11 @@ mod tests {
         );
         assert!(attach.audiobooks);
         assert_eq!(attach.look.accent_text, 0xFF80_C0FF);
+        assert_eq!(attach.look.accent, 0xFF4C_AF50);
+        let viewer = attach.last_viewer.unwrap();
+        assert_eq!(viewer.profile.as_deref(), Some("profile"));
+        assert_eq!(viewer.account, None);
+        assert!(viewer.reads_account && !viewer.is_offer_open);
         let artwork = attach.artwork.unwrap();
         assert_eq!(artwork.title_art, Some(false));
         assert_eq!(artwork.episode_images, EpisodeImages::HideUnwatched);
@@ -597,6 +602,10 @@ mod tests {
             Start::Requests(requests),
             Start::RequestTitle(title),
             Start::Title(own),
+            Start::Profiles(profiles),
+            Start::ProfileEditor(edited),
+            Start::ProfileEditor(added),
+            Start::ProfilePicture(picture),
         ] = &starts[..]
         else {
             panic!("other pages");
@@ -634,6 +643,16 @@ mod tests {
             (Some(2), Some("episode"))
         );
         assert_eq!(own.library.as_deref(), Some("7"));
+        assert!(profiles.adds && !profiles.is_sample && !profiles.opens_pad);
+        assert_eq!(
+            (edited.profile.as_deref(), edited.is_sample),
+            (Some("viewer"), false)
+        );
+        assert_eq!((added.profile.as_deref(), added.is_sample), (None, true));
+        assert_eq!(
+            (picture.profile.as_deref(), picture.is_sample),
+            (None, false)
+        );
 
         let told = told.into_iter().map(serde_json::from_value);
         let [
@@ -666,6 +685,14 @@ mod tests {
             Ok(Told::PickFile { file }),
             Ok(Told::Play { start: Some(12.5) }),
             Ok(Told::Play { start: None }),
+            Ok(Told::Account {
+                username: Some(username),
+            }),
+            Ok(Told::Account { username: None }),
+            Ok(Told::Pin { digits }),
+            Ok(Told::PinLeft),
+            Ok(Told::SigningOut),
+            Ok(Told::Stays),
         ] = &told.collect::<Vec<_>>()[..]
         else {
             panic!("other events");
@@ -675,6 +702,7 @@ mod tests {
         assert_eq!(restore.content_id, "title");
         assert_eq!((content_id.as_str(), file.as_str()), ("title", "file"));
         assert_eq!(text, "a film ");
+        assert_eq!((username.as_str(), digits.0.as_str()), ("account", "1234"));
         assert_eq!(
             (time.as_str(), day.as_str()),
             ("2026-11-02T03:00:00Z", "Nov 2")

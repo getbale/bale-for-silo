@@ -128,6 +128,7 @@ public sealed partial class SiloClient : IDisposable
         _sessionExpiry = null;
         Interlocked.Increment(ref _accountGeneration);
         Profiles.Management.End();
+        _native.ForgetHousehold();
         Requests.Reset();
         LibraryBrowse.RatingSources.Reset();
         Settings.Reset();
@@ -146,6 +147,7 @@ public sealed partial class SiloClient : IDisposable
         _sessionExpiry = null;
         Interlocked.Increment(ref _accountGeneration);
         Profiles.Management.End();
+        _native.ForgetHousehold();
         Requests.Reset();
         LibraryBrowse.RatingSources.Reset();
         Settings.Reset();
@@ -220,8 +222,9 @@ public sealed partial class SiloClient : IDisposable
         return ProfileId == requestProfileId && DeletedProfileRecovery.ActiveProfileMissing(profiles, requestProfileId);
     }
 
-    /// <summary>Acts as this profile; null clears selection. New locked picks need <see cref="VerifyPinAsync"/>.</summary>
-    public void UseProfile(string? profileId) => SetProfile(profileId, null);
+    /// <summary>Acts as this profile; null clears selection.</summary>
+    /// <param name="proof">Of its PIN, for a profile that has one: the server gave it for the right digits.</param>
+    public void UseProfile(string? profileId, string? proof = null) => SetProfile(profileId, proof);
 
     private void SetProfile(string? profileId, string? proof)
     {
@@ -343,6 +346,7 @@ public sealed partial class SiloClient : IDisposable
     {
         Interlocked.Increment(ref _accountGeneration);
         Profiles.Management.End();
+        _native.ForgetHousehold();
         Requests.Reset();
         LibraryBrowse.RatingSources.Reset();
         Settings.Reset();
@@ -358,6 +362,7 @@ public sealed partial class SiloClient : IDisposable
     public void Dispose()
     {
         Profiles.Management.End();
+        _native.ForgetHousehold();
         _native.Dispose();
         _device.Dispose();
         _refreshLock.Dispose();

@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Text;
 using Bale.Core.Connection;
 using Bale.Xbox.Controls;
+using Bale.Xbox.Views;
 using Windows.ApplicationModel.Core;
 using Windows.Foundation;
 using Windows.Gaming.Input;
@@ -232,18 +233,6 @@ namespace Bale.Xbox.Services;
 internal sealed partial class DebugServer
 {
     public const int Port = 8790;
-
-    private static int _failProfilesOnce;
-
-    // Exercise TvProfileSelectionScreen.kt's error branch without making a real server unreachable.
-    // Both this hook and its call site are absent when BaleDebugServer=false (DEBUG_SERVER unset).
-    internal static void ThrowIfProfilesFaulted()
-    {
-        if (Interlocked.Exchange(ref _failProfilesOnce, 0) != 0)
-        {
-            throw new HttpRequestException("Injected profile-list failure (fault profiles).");
-        }
-    }
 
     private readonly StreamSocketListener _listener = new();
     private InputInjector? _injector;
@@ -925,7 +914,7 @@ internal sealed partial class DebugServer
                 return ("200 OK", await OnUiAsync(DescribeTree));
 
             case ("POST", "/fault/profiles"):
-                Interlocked.Exchange(ref _failProfilesOnce, 1);
+                RustUi.FailNextAppCall("profiles");
                 return ("200 OK", "next picker profile-list load will fail once; Retry will load normally\n");
 
             case ("POST", "/fault/search"):
@@ -1140,17 +1129,15 @@ internal sealed partial class DebugServer
         if (path is "/show/profiles/manage" or "/show/profile/create" or "/show/profile/edit" or "/show/profile/picture" or "/show/profile/pin")
         {
             CloseAuthPreview(frame, all: true);
-            var profiles = new ProfilePreview();
-            var household = new ProfileNavigation(profiles,
-                static value => Uri.TryCreate(value, UriKind.Absolute, out var url) ? url : null, IsPreview: true,
-                StartPin: path == "/show/profile/pin");
+            var profiles = RustAppEntry.ProfilesPreview(opensPad: path == "/show/profile/pin");
             // Keep the fixture picker under both editors: Save/Back cannot enter the real household.
-            frame.Navigate(typeof(ProfilesPage), household);
+            frame.Navigate(typeof(RustAppPage), profiles);
             if (path is not ("/show/profiles/manage" or "/show/profile/pin"))
             {
-                var edit = path is "/show/profile/edit" or "/show/profile/picture" ? profiles.Snapshot.First(profile => profile.IsPrimary != true) : null;
-                frame.Navigate(typeof(ProfileEditorPage), new ProfileEditorNavigation(household, edit));
-                if (path == "/show/profile/picture") (frame.Content as ProfileEditorPage)?.ChangePicture();
+                var edited = path is "/show/profile/edit" or "/show/profile/picture" ? "fixture-viewer" : null;
+                var editor = RustAppEntry.ProfileEditor(profiles, edited);
+                frame.Navigate(typeof(RustAppPage), editor);
+                if (path == "/show/profile/picture") frame.Navigate(typeof(RustAppPage), RustAppEntry.ProfilePicture(editor, edited));
             }
             return ("200 OK", "profile preview opened; Save/Delete only change this disposable household; primary PIN 1234; Back or show home returns; signed-in profile unchanged\n");
         }
@@ -1193,13 +1180,12 @@ internal sealed partial class DebugServer
     {
         var closed = false;
         while (frame.Content is MainPage { IsAuthPreview: true } or ServerListPage { IsAuthPreview: true } or ChangeAccountPage { IsAuthPreview: true }
-            or ProfilesPage { IsProfilePreview: true } or ProfileEditorPage { IsProfilePreview: true }
-            or ProfilePicturePage { IsProfilePreview: true })
+            or RustAppPage { IsProfilePreview: true })
         {
             if (!frame.CanGoBack)
             {
                 // Profile previews must never re-resolve, select or persist a real profile, even without an opener.
-                if (frame.Content is ProfilesPage or ProfileEditorPage or ProfilePicturePage) break;
+                if (frame.Content is RustAppPage) break;
                 Session.ContinueToHome(frame);
                 closed = true;
                 break;
