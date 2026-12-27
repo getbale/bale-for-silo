@@ -140,6 +140,8 @@ enum Reply {
     LeaveUp = 2,
     /// Back with nothing left to go back to on the page: the host goes back.
     LeaveBack = 3,
+    /// Select on the page's Back: the host goes back, as for the Back key.
+    GoBack = 4,
 }
 
 /// The reply to a press: `changed` is whether it did something on the page.

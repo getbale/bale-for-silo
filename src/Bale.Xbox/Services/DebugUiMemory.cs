@@ -1,7 +1,7 @@
 #if DEBUG_SERVER
 namespace Bale.Xbox.Services;
 
-/// <summary>ShellPage instances and those of the landings (Home, Recommended, For You) count as pages too, and also on their own (the shell-cache experiment).</summary>
+/// <summary>ShellPage instances and those of the landings (Home, Recommended, For You) count as pages too, and also on their own.</summary>
 internal enum DebugUiObjectKind { Page, DetailPage, DetailModel, Resource, Card, Row, Bitmap, ShellPage, LandingPage }
 
 /// <summary>Totals since launch for the `mem` "UI activity" line; names in <see cref="DebugUiMemoryState.CounterNames"/>.</summary>
@@ -10,7 +10,7 @@ internal enum DebugUiCounter
     ShellReturn, HomeRead, HomeApply, RowUpdate, CardUpdate, CardNotify, CardArtNew, CardArtResigned,
     WatchStart, WatchStop, BitmapFill, BitmapRelease, BackdropShow, BackdropResigned, SurfaceCreated, SurfaceDisposed,
     ArtGraphCreated, ArtGraphDisposed, WashCreated, WashDisposed, TintSample, ShadowCreated, ShadowDisposed,
-    ResidencyScan, RailAttach, ShellUncached, ShellRestored, ShellRetired, HomeSeeded, HomeTreeDetached, HomeTreeRebuilt,
+    ResidencyScan, RailAttach, HomeSeeded, HomeTreeDetached, HomeTreeRebuilt,
     PlaybackBrowseDetached, PlaybackBrowseRebuilt, PlaybackDetailDetached, PlaybackDetailRebuilt, HeroLayerReuse, HeroLayerRebuild,
 }
 
@@ -23,7 +23,7 @@ internal sealed class DebugUiMemoryState
         "shell-return", "home-read", "home-apply", "row-update", "card-update", "card-notify", "card-art-new", "card-art-resigned",
         "watch-start", "watch-stop", "bitmap-fill", "bitmap-release", "backdrop-show", "backdrop-resigned", "surface-created", "surface-disposed",
         "art-graph-created", "art-graph-disposed", "wash-created", "wash-disposed", "tint-sample", "shadow-created", "shadow-disposed",
-        "residency-scan", "rail-attach", "shell-uncached", "shell-restored", "shell-retired", "home-seeded", "home-tree-detached",
+        "residency-scan", "rail-attach", "home-seeded", "home-tree-detached",
         "home-tree-rebuilt", "playback-browse-detached", "playback-browse-rebuilt", "playback-detail-detached", "playback-detail-rebuilt",
         "hero-layer-reuse", "hero-layer-rebuild",
     ];

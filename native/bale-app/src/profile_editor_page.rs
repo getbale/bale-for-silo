@@ -562,6 +562,10 @@ impl Page for ProfileEditorPage {
     type Draw = Draw;
     type Call = Call;
 
+    fn own_bar(&self) -> Option<bool> {
+        Some(true)
+    }
+
     fn step(&mut self, event: Event) -> Vec<Step> {
         use signin_content::Event as Drawn;
         match event {

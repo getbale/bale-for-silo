@@ -41,10 +41,6 @@
     <Compile Include="../../src/Bale.Xbox/Services/DebugHomeReturnTiming.cs" Link="DebugHomeReturnTiming.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/DebugDetailOpenTiming.cs" Link="DebugDetailOpenTiming.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/DebugReentrySwitches.cs" Link="DebugReentrySwitches.cs" />
-    <!-- The shell-cache experiment's hand-over rules (no UWP); the pages' wiring is read from xbox-src. -->
-    <Compile Include="../../src/Bale.Xbox/Services/DebugShellHandoff.cs" Link="DebugShellHandoff.cs" />
-    <!-- Exercise actual row/card reconciliation with lightweight XAML stand-ins. -->
-    <Compile Include="../../src/Bale.Xbox/Views/BrowseViews.cs" Link="BrowseViews.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/ArtworkIdentity.cs" Link="ArtworkIdentity.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/DebugUiMemory.cs" Link="DebugUiMemory.cs" />
     <!-- Xbox's conservative audio snapshot has no UWP/reflection dependency. -->
@@ -75,8 +71,9 @@
     <None Include="../../src/Bale.Xbox/Services/PageFrame.xaml.cs" Link="PageFrame.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/Services/Log.cs" Link="Log.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/Services/Artwork.cs" Link="Artwork.cs.txt" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../../src/Bale.Xbox/ShellPage.DebugNavigation.cs" Link="ShellPage.DebugNavigation.cs.txt" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../src/Bale.Xbox/ShellPage.Debug.cs" Link="ShellPage.Debug.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/ShellPage.xaml.cs" Link="ShellPage.cs.txt" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../src/Bale.Xbox/ShellPage.Requests.cs" Link="ShellPage.Requests.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../../src/Bale.Xbox/Services/DebugCodecNames.cs" Link="DebugCodecNames.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/DebugPlaytest.cs" Link="DebugPlaytest.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/DebugFfmpegPlaytest.cs" Link="DebugFfmpegPlaytest.cs" />

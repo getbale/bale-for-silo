@@ -165,6 +165,13 @@ pub fn spacing(l: &Layout) -> f32 {
     (1000.0 * (l.gap_s / 2.0) / size).round() / 1000.0 * size
 }
 
+/// A bar's room for a toast, from the bar's box to the window's.
+pub fn in_window(l: &Layout, (control, limit): ([f32; 4], f32)) -> ([f32; 4], f32) {
+    let [left, top, ..] = place(l);
+    let [x, y, width, height] = control;
+    ([left + x, top + y, width, height], left + limit)
+}
+
 /// The shell's bar. `picture`: the avatar's file. `mark`: the colour under the current tab.
 pub fn top_bar(
     l: &Layout,
@@ -426,6 +433,15 @@ mod tests {
         let bar = top_bar(&Layout::new(XBOX), &shown, "", 0, &width);
         let state = bar.tabs[1].state;
         assert!(state.expanded && !state.cursor);
+    }
+
+    #[test]
+    fn a_toasts_room_is_told_in_the_window() {
+        let l = Layout::new(XBOX);
+        let [left, top, ..] = place(&l);
+        let (control, limit) = in_window(&l, ([824.0, 0.0, 28.0, 28.0], 500.0));
+        assert_eq!(control, [left + 824.0, top, 28.0, 28.0]);
+        near(limit, left + 500.0);
     }
 
     #[test]

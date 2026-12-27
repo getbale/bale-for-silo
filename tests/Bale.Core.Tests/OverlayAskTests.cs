@@ -18,8 +18,6 @@ public class OverlayAskTests
             OverlayAsk.Power(isOn: false),
             OverlayAsk.Toast("Request sent", "Soon", isDone: true),
             OverlayAsk.Toast("Playback ended", null, isDone: false),
-            OverlayAsk.Room(3, new OverlayRoom(IsShell: true, 881, 27.001, 28, 28, 590.5)),
-            OverlayAsk.Room(3, null),
             OverlayAsk.IsShowing(3),
             OverlayAsk.HideToast(3),
             OverlayAsk.Leave(),

@@ -59,8 +59,6 @@ pub struct Start {
     pub server: String,
     /// The address of the profile's picture.
     pub picture: Option<String>,
-    /// As in [`requests_page::Start`](crate::requests_page::Start).
-    pub viewer: u64,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -99,6 +97,8 @@ enum Bar {
 
 pub struct Shell {
     start: Start,
+    /// [`Attach::viewer`]: the same viewer can come back under another number.
+    viewer: u64,
     /// None before the libraries were read, or couldn't be.
     libraries: Option<Vec<LibraryTab>>,
     chosen: Chosen,
@@ -113,6 +113,7 @@ pub struct Shell {
     /// The host isn't told yet: the shell was covered when it changed.
     is_root_due: bool,
 
+    is_offline: bool,
     bar: Bar,
     keys: ShellModel,
     /// The model's time. It counts what happens: the runtime keeps the time.
@@ -149,6 +150,7 @@ impl Shell {
     pub fn new(start: Start) -> Self {
         Self {
             start,
+            viewer: 0,
             libraries: None,
             chosen: Chosen::new(),
             with_collections: None,
@@ -158,6 +160,7 @@ impl Shell {
             selected: None,
             root: None,
             is_root_due: false,
+            is_offline: false,
             bar: Bar::Coming,
             keys: ShellModel::default(),
             moment: 0,
@@ -192,6 +195,8 @@ impl Shell {
         self.is_on_screen = true;
         self.is_signing_out = false;
         self.drawn = show::Shown::default();
+        self.is_offline = attach.is_offline;
+        self.viewer = attach.viewer;
         self.retry_bar();
         self.show_picture();
         self.call(Call::ServerAccent);
@@ -242,16 +247,13 @@ impl Shell {
                 self.retry_bar();
                 self.read_requests();
             }
+            Told::Reachability { is_offline } => self.is_offline = *is_offline,
             Told::RestoreFocus => self.restore_focus(),
             Told::LeftUp => self.on_left_up(),
             Told::PageShown => self.retry_bar(),
             Told::NothingToRecommend => self.show_stand_in(),
             Told::SigningOut => self.is_signing_out = true,
             Told::Stays => self.on_stays(),
-            #[cfg(any(test, feature = "debug-probes"))]
-            Told::OpenOver { page } => self.open_from_afar(*page),
-            #[cfg(any(test, feature = "debug-probes"))]
-            Told::GoToTab { title } => self.go_to_tab(title),
             #[cfg(any(test, feature = "debug-probes"))]
             Told::ShowRequestsSample => self.show_requests_sample(),
             _ => {}

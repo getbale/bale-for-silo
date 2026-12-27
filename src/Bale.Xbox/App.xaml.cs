@@ -206,9 +206,8 @@ public sealed partial class App : Application
             or VirtualKey.GamepadLeftTrigger or VirtualKey.GamepadRightTrigger
             or VirtualKey.PageUp or VirtualKey.PageDown)
             e.Handled = true;
-        // The Rust bar's model (rust-shell) takes the bar's keys on its host.
-        else if (ShellPage.Current?.RustShellOwnsKeys(e.OriginalSource) == true) { }
-        else if (sender is Frame frame && (BackBar.TryDirection(frame, e) || XamlFocusRouter.TryDirection(frame, e)))
+        else if (ShellPage.Current?.OwnsKeys(e.OriginalSource) == true) { }
+        else if (sender is Frame frame && XamlFocusRouter.TryDirection(frame, e))
             e.Handled = true;
 #if DEBUG_SERVER
         else if (sender is Frame { Content: PlayerPage player } && e.Key is VirtualKey.GamepadView or VirtualKey.I)
@@ -292,7 +291,7 @@ public sealed partial class App : Application
 
     /// <summary>Asks before Back closes the app; false when nothing could ask.</summary>
     private static bool AskToLeave(Frame frame) =>
-        frame.Content is ShellPage shell && OverlayLayer.AskToLeave(shell, shell.CaptureRustBarFocus());
+        frame.Content is ShellPage shell && OverlayLayer.AskToLeave(shell, shell.CaptureBarFocus());
 
     /// <summary>Offers Back to what is open over the page, then to the page, before navigating, without returning to sign-in.</summary>
     internal static bool GoBack(Frame frame)

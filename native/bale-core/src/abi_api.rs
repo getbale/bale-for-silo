@@ -239,6 +239,8 @@ fn ask_server(session: &ApiSession, start: &Start, api: Api) -> Result<Answer, F
             &memory.calendar_art,
             &arguments(start)?,
         )?),
+        #[cfg(feature = "debug-probes")]
+        "look.known" => plain(&memory.look.known().1.badges),
         "ratings.sources" => plain(&rating_sources::shown(api)?),
         "device.capability" => plain(&account_calls::device::capability(api)?),
         "device.start" => plain(&account_calls::device::start(api, &arguments(start)?)?),

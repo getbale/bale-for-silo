@@ -25,6 +25,7 @@ impl Screen for Shell {
             Draw::Menu(menu) => view.set_menu(menu),
             Draw::MenuGone => view.free_menu(),
             Draw::Profile(profile) => view.set_profile(profile),
+            Draw::Offline(is_offline) => view.set_offline(is_offline)?,
         }
         Ok(())
     }
@@ -58,7 +59,8 @@ impl View for ShellView {
 }
 
 /// Back, for the shell that stands over the page on screen. 1: it took it. The host asks twice: first of all, where an open
-/// menu closes, and once the page under the bar had no use for it (`is_first` 0). `has_focus`: the bar has the host's focus.
+/// menu closes, and once the page under the bar had no use for it (`is_first` 0). `has_focus`: that page has the
+/// host's focus.
 #[unsafe(no_mangle)]
 pub extern "C" fn bale_app_back(app: u64, is_first: i32, has_focus: i32) -> i32 {
     i32::from(run::back(app, is_first != 0, has_focus != 0))

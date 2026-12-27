@@ -93,7 +93,9 @@ impl Shell {
             self.keys.leave();
         } else if !self.is_in_bar() {
             // The system moved it here by itself.
-            if self.root.as_ref().is_some_and(Root::is_requests) {
+            if self.bar == Bar::Down || self.tabs.is_empty() {
+                self.ask(Request::EnterRoot { entry: Entry::Down });
+            } else if self.root.as_ref().is_some_and(Root::is_requests) {
                 self.enter(Anchor::Avatar, false);
             } else {
                 self.enter_selected(false);

@@ -812,56 +812,6 @@
     <Setter Property="FontSize" Value="{StaticResource SkylineSmallEyebrowSize}" />
     <Setter Property="TextTrimming" Value="CharacterEllipsis" /><Setter Property="Margin" Value="8,4,8,5" />
   </Style>
-  <!-- TvMainShell.kt / TvServerOfflinePill: labelLarge (18/22sp), 22x10dp padding, 1.02 focus scale. -->
-  <Style x:Key="SkylineOfflinePillTextStyle" TargetType="TextBlock">
-    <Setter Property="FontSize" Value="15.48" /><Setter Property="FontWeight" Value="SemiBold" />
-    <Setter Property="LineHeight" Value="18.92" /><Setter Property="LineStackingStrategy" Value="BlockLineHeight" />
-    <Setter Property="MaxLines" Value="1" /><Setter Property="TextTrimming" Value="CharacterEllipsis" />
-  </Style>
-  <Style x:Key="SkylineOfflinePillStyle" TargetType="Button">
-    <Setter Property="Foreground" Value="#FFFFFFFF" /><Setter Property="Background" Value="#F03A1F22" />
-    <Setter Property="BorderBrush" Value="#29FFFFFF" /><Setter Property="BorderThickness" Value="1" />
-    <Setter Property="Height" Value="38.92" /><Setter Property="CornerRadius" Value="19.46" />
-    <Setter Property="MaxWidth" Value="460" /><Setter Property="Padding" Value="22,10" />
-    <Setter Property="HorizontalAlignment" Value="Center" /><Setter Property="VerticalAlignment" Value="Top" />
-    <Setter Property="Margin" Value="0,92,0,0" /><Setter Property="UseSystemFocusVisuals" Value="False" />
-    <Setter Property="Template">
-      <Setter.Value>
-        <ControlTemplate TargetType="Button">
-          <Grid RenderTransformOrigin="0.5,0.5">
-            <Grid.RenderTransform><ScaleTransform x:Name="Lift" /></Grid.RenderTransform>
-            <Border x:Name="Pill" CornerRadius="{TemplateBinding CornerRadius}" Background="{TemplateBinding Background}"
-                    BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" />
-            <ContentPresenter x:Name="Content" Content="{TemplateBinding Content}" Padding="{TemplateBinding Padding}"
-                              Foreground="{TemplateBinding Foreground}" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
-            <VisualStateManager.VisualStateGroups>
-              <VisualStateGroup x:Name="CommonStates">
-                <VisualState x:Name="Normal" /><VisualState x:Name="PointerOver" />
-                <VisualState x:Name="Pressed">
-                  <VisualState.Setters>
-                    <Setter Target="Pill.Background" Value="{StaticResource SkylinePrimary}" />
-                    <Setter Target="Content.Foreground" Value="{StaticResource SkylineBackground}" />
-                  </VisualState.Setters>
-                </VisualState>
-                <VisualState x:Name="Disabled" />
-              </VisualStateGroup>
-              <VisualStateGroup x:Name="FocusStates">
-                <VisualState x:Name="Focused">
-                  <VisualState.Setters>
-                    <Setter Target="Pill.Background" Value="{StaticResource SkylinePrimary}" />
-                    <Setter Target="Pill.BorderBrush" Value="{StaticResource SkylinePrimary}" />
-                    <Setter Target="Content.Foreground" Value="{StaticResource SkylineBackground}" />
-                    <Setter Target="Lift.ScaleX" Value="1.02" /><Setter Target="Lift.ScaleY" Value="1.02" />
-                  </VisualState.Setters>
-                </VisualState>
-                <VisualState x:Name="PointerFocused" /><VisualState x:Name="Unfocused" />
-              </VisualStateGroup>
-            </VisualStateManager.VisualStateGroups>
-          </Grid>
-        </ControlTemplate>
-      </Setter.Value>
-    </Setter>
-  </Style>
   <Style x:Key="SkylineRequestSecondaryStyle" TargetType="TextBlock">
     <Setter Property="FontSize" Value="12.04" /><Setter Property="LineHeight" Value="15.48" /><Setter Property="LineStackingStrategy" Value="BlockLineHeight" />
     <Setter Property="Foreground" Value="#B3FFFFFF" /><Setter Property="TextTrimming" Value="CharacterEllipsis" />

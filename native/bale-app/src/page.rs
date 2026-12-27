@@ -81,6 +81,13 @@ pub trait Page: 'static {
         None
     }
 
+    /// The bar of a page that comes before there is a shell ([`BackBar::of_its_own`](crate::back_bar::BackBar::of_its_own)), and
+    /// whether it has Back from the start; else [`Request::BackButton`] says when. None: the page has the shell's bar over it,
+    /// or one with Back where it covers the shell.
+    fn own_bar(&self) -> Option<bool> {
+        None
+    }
+
     /// The title that the page has just asked the host to do something with ([`Request::OpenPlayer`], [`Request::WarmDecoder`]).
     fn handed_title(&self, _id: &str) -> Option<&Arc<Title>> {
         None

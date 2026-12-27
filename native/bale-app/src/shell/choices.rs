@@ -214,25 +214,6 @@ impl Shell {
 
 #[cfg(any(test, feature = "debug-probes"))]
 impl Shell {
-    pub(super) fn open_from_afar(&mut self, page: Over) {
-        self.close_menu();
-        self.keys.closed();
-        match page {
-            Over::Settings => self.open_over(page, Return::Home),
-            Over::Profiles { adds } => self.open_profiles(adds),
-            // Focus was on the page, and comes back to it.
-            Over::History | Over::ChangeAccount => self.open_over(page, Return::Page),
-        }
-    }
-
-    pub(super) fn go_to_tab(&mut self, title: &str) {
-        let tab = self.tabs.iter().find(|tab| tab.title() == title);
-        if let Some(tab) = tab.copied() {
-            self.select(tab);
-            self.keys.closed();
-        }
-    }
-
     pub(super) fn show_requests_sample(&mut self) {
         if !self.root.as_ref().is_some_and(Root::is_requests) {
             self.close_menu();

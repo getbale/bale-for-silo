@@ -56,9 +56,8 @@ public sealed class PlaybackEntryWiringTests
         Assert.True(play.IndexOf("if (_rust is null || !ReferenceEquals(client, Session.Client) || client.ProfileId != profile) return;", StringComparison.Ordinal)
             < play.IndexOf("ShellPage.Current?.OpenPlayer(request);", StringComparison.Ordinal));
         Assert.DoesNotContain("OpenDetail", play);
-        var shell = Read("ShellPage.cs.txt");
-        Assert.Contains("internal void OpenPlayer(PlayerRequest request)", shell);
-        Assert.Contains("Frame.Navigate(typeof(PlayerPage), request);", shell);
+        var shell = Read("ShellPage.Requests.cs.txt");
+        Assert.Contains("internal void OpenPlayer(PlayerRequest request) => Frame.Navigate(typeof(PlayerPage), request);", shell);
     }
 
     private static string Read(string name) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, name)).ReplaceLineEndings("\n");

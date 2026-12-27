@@ -160,6 +160,10 @@ impl Page for ChangeAccountPage {
     type Draw = Draw;
     type Call = NoCall;
 
+    fn own_bar(&self) -> Option<bool> {
+        Some(false)
+    }
+
     fn step(&mut self, event: Event) -> Vec<Step> {
         match event {
             Event::Open { attach, .. } => self.open(*attach),

@@ -102,7 +102,7 @@ impl Shell {
         let has_profile = self.open_profile().is_some();
         self.call(Call::Badges { has_profile });
         self.steps.push(Step::End(REQUESTS));
-        let viewer = self.start.viewer;
+        let viewer = self.viewer;
         self.call(Call::Requests { viewer });
     }
 

@@ -327,6 +327,10 @@ impl Page for SignInPage {
     type Draw = Draw;
     type Call = Call;
 
+    fn own_bar(&self) -> Option<bool> {
+        Some(false)
+    }
+
     fn clock(&mut self, now: i64) {
         self.now = now;
     }

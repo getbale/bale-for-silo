@@ -23,6 +23,13 @@ public sealed partial class SiloClient
     /// <param name="language">The viewer's.</param>
     public AppPage CreateCalendarPage(string? filter, CultureInfo language) => _native.CreatePage(AppPage.CalendarStart(filter, language));
 
+    /// <summary>Makes the shell: the bar with its menus, and which page is under it (<see cref="AppPage.ShellStart"/>).</summary>
+    public AppPage CreateShell(string name, string server, Uri? picture) =>
+        _native.CreatePage(AppPage.ShellStart(ProfileId, name, server, picture));
+
+    /// <summary>Who may request what: the number that the shell needs whenever it goes on screen.</summary>
+    public long RequestsViewer => Requests.Viewer;
+
     /// <summary>Makes Home, which follows what the acting profile does on other devices while it is on screen.</summary>
     public AppPage CreateHomePage() => _native.CreatePage(AppPage.HomeStart(ProfileId));
 

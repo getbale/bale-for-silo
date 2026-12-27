@@ -8,14 +8,11 @@ using Windows.UI.Xaml.Input;
 namespace Bale.Xbox;
 
 /// <summary>
-/// What a page that has no top bar has around it: its own bar with the wordmark, and what stands in its place while it has
-/// nothing to draw (host.rs's <c>Cover</c>): Bale's start screen, or what went wrong with a Retry.
+/// What stands in the place of a page that has a bar of its own, while it has nothing to draw (host.rs's <c>Cover</c>): Bale's start
+/// screen, or what went wrong with a Retry.
 /// </summary>
 public sealed partial class RustAppPage
 {
-    private const string Tagline = "a client for Silo";
-
-    private BackBar? _bar;
     // Made when first shown.
     private AppStartScreen? _startScreen;
     private Grid? _coverError;
@@ -29,15 +26,6 @@ public sealed partial class RustAppPage
     internal string DebugRustError => RustSurface.DebugLine("error", _drawnError, _coverErrorText?.Text ?? string.Empty)
         + RustSurface.DebugLine("error", _drawnNotice, _notice?.Text ?? string.Empty);
 #endif
-
-    /// <param name="hasBack">Whether it has Back from the start; else the page says when.</param>
-    private void AddBar(bool hasBack)
-    {
-        _bar = new BackBar();
-        Root.Children.Insert(Root.Children.IndexOf(Host), _bar);
-        _bar.Attach(this, Tagline);
-        _bar.ShowBack = hasBack;
-    }
 
     private void SetCover(string cover, string? text = null)
     {

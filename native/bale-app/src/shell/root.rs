@@ -1,7 +1,7 @@
 //! The pages that the shell shows under its bar, and those that open over the shell.
 
 use bale_core::grid_calls::PersonalList;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
 use super::library_menu::Section;
 use super::tabs::{Library, LibraryTab};
@@ -99,7 +99,7 @@ impl Root {
 }
 
 /// A page that covers the shell. The shell comes back when the viewer leaves it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(tag = "over", rename_all = "snake_case")]
 pub enum Over {
     History,

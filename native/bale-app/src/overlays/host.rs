@@ -22,8 +22,6 @@ pub enum Ask {
         detail: Option<String>,
         kind: ToastKind,
     },
-    /// The answer to [`Tell::FindRoom`]; without a room there is no bar.
-    Room { toast: u64, room: Option<Room> },
     /// 1 while this toast is the one that shows.
     IsShowing { toast: u64 },
     /// Take this toast away, if it is still there.
@@ -56,26 +54,6 @@ pub enum Ask {
     CardStatus { text: String },
 }
 
-/// The room beside a bar over the page, in the window's units.
-#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Room {
-    pub bar: Bar,
-    /// The bar's rightmost control: left, top, width and height.
-    pub control: [f32; 4],
-    /// The leftmost that something beside it may reach.
-    pub limit: f32,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Bar {
-    /// The shell's.
-    Shell,
-    /// The one with Back, over a page that covers the shell.
-    Back,
-}
-
 /// What the layer tells the host.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(tag = "tell", rename_all = "snake_case")]
@@ -83,8 +61,6 @@ pub enum Tell {
     /// Something is about to open: say at once how large the window is ([`Ask::Window`]), and the viewer's accent
     /// ([`Ask::Accent`]).
     Look,
-    /// Say at once where the page's bar has room ([`Ask::Room`]).
-    FindRoom { toast: u64 },
     /// A screen reader reads this: at once when it is urgent, else when it has nothing else to say. Empty: there is nothing
     /// any more.
     Announce { text: String, is_urgent: bool },

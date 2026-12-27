@@ -268,25 +268,11 @@ fn while_bale_signs_out_nothing_else_about_accounts_works() {
 }
 
 #[test]
-fn the_debug_server_goes_to_a_tab_and_opens_pages() {
+fn the_debug_server_shows_made_up_requests() {
     let mut shell = Visit::open(Server::default());
-    shell.told(Told::GoToTab {
-        title: "Calendar".into(),
-    });
-    assert_eq!(shell.root_shown(), Root::Calendar);
-    let times = shell.times_shown();
-    shell.told(Told::GoToTab {
-        title: "Music".into(),
-    });
-    assert_eq!(shell.times_shown(), times);
     shell.told(Told::ShowRequestsSample);
     assert_eq!(shell.root_shown(), Root::RequestsSample);
-    shell.told(Told::OpenOver {
-        page: Over::History,
-    });
-    assert_eq!(shell.asked.last(), Some(&opens(Over::History)));
-    // It comes back to the page, not to the avatar.
-    shell.come_back();
-    shell.told(Told::RestoreFocus);
-    assert_eq!(shell.asked.last(), Some(&enters(Entry::Restore)));
+    let times = shell.times_shown();
+    shell.told(Told::ShowRequestsSample);
+    assert_eq!(shell.times_shown(), times);
 }

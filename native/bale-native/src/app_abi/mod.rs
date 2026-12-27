@@ -16,6 +16,7 @@
 //!
 //! One page is on screen at a time, and the shell over it: that is a page too, in a container of its own.
 
+mod above;
 mod fields;
 mod follow;
 mod overlay_drawing;
@@ -56,10 +57,11 @@ use windows_core::{IInspectable, Interface};
 
 use self::run::{Common, Requests, Running};
 use super::{
-    E_HANDLE, E_INVALIDARG, E_POINTER, E_UNEXPECTED, OK, STATE, guard, guard_at, open_page, pixels,
-    text, to_host_units,
+    E_HANDLE, E_INVALIDARG, E_POINTER, E_UNEXPECTED, OK, Place, STATE, guard, guard_at, open_page,
+    pixels, text, to_host_units,
 };
 
+pub use self::above::{go_above, key_of_back};
 #[cfg(feature = "debug-probes")]
 pub use self::fields::stats as field_stats;
 pub use self::overlays::key_of_page;
@@ -191,12 +193,20 @@ pub unsafe extern "C" fn bale_app_open(
         return opened;
     }
     guard_at(place, "app open", || {
-        let opened = STATE.with_borrow_mut(|state| Some(state.at(place).as_ref()?.handle));
-        let Some(handle) = opened else {
+        let opened = STATE.with_borrow_mut(|state| {
+            let open = state.at(place).as_ref()?;
+            Some((open.handle, open.bar.clone(), open.assets.join("Fonts")))
+        });
+        let (Some((handle, bar, fonts)), Some(window)) = (opened, pixels(width, height, scale))
+        else {
             return E_UNEXPECTED;
         };
         run::on_screen(app, place, handle, requests);
-        let attach = Box::new(attach);
+        let mut attach = Box::new(attach);
+        run::complete(app, &mut attach);
+        if place == Place::Page {
+            above::give_bar(app, &attach, &bar, window, &fonts);
+        }
         run::tell(app, Common::Open { attach, scale });
         OK
     })
@@ -210,13 +220,16 @@ pub unsafe extern "C" fn bale_app_open(
 pub unsafe extern "C" fn bale_app_tell(app: u64, json: *const u8, length: usize) -> i32 {
     // SAFETY: the caller's promise.
     let told = unsafe { text(json, length) }.map(serde_json::from_str::<Told>);
-    let Some(Ok(told)) = told else {
+    let Some(Ok(mut told)) = told else {
         log::write("the host told a page something it doesn't know");
         return E_INVALIDARG;
     };
     run::guarded(app, || {
         if matches!(told, Told::Left) {
             run::left(app);
+        }
+        if let Told::Look(look) = &mut told {
+            run::complete_look(app, look);
         }
         run::tell(app, Common::Told(told));
     })

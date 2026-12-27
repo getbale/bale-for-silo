@@ -20,6 +20,8 @@ pub enum Draw {
     /// The menu that closed has faded out.
     MenuGone,
     Profile(Option<content::Profile>),
+    /// The pill that says so while the server doesn't answer. It never has the focus, also where there is no bar.
+    Offline(bool),
 }
 
 /// What was drawn last.
@@ -28,14 +30,22 @@ pub(super) struct Shown {
     bar: Option<content::Bar>,
     pub(super) menu: Option<content::Menu>,
     profile: Option<content::Profile>,
+    is_offline: bool,
 }
 
 impl Shell {
     /// Draws what is new since the last event.
     pub(super) fn show(&mut self) {
+        if self.drawn.is_offline != self.is_offline {
+            self.drawn.is_offline = self.is_offline;
+            self.steps.push(Step::Draw(Draw::Offline(self.is_offline)));
+        }
         if self.bar == Bar::Down {
             // Its menus went with it.
-            self.drawn = Shown::default();
+            self.drawn = Shown {
+                is_offline: self.is_offline,
+                ..Shown::default()
+            };
             return;
         }
         if self.tabs.is_empty() {

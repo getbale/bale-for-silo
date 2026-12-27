@@ -86,7 +86,7 @@ public sealed class AppPageTests
         var numbers = new NumberFormatInfo { NumberGroupSeparator = ",", NumberGroupSizes = [3, 2] };
         var samples = Samples("host.json");
         Same(samples["attach"]!, Encoding.UTF8.GetString(
-            AppPage.Attach(true, null, ["imdb", "rt_critic"], 0xFF80C0FF, 0xFF4CAF50, numbers, new DateOnly(2026, 12, 26), audiobooks: true,
+            AppPage.Attach(true, 0xFF80C0FF, 0xFF4CAF50, numbers, new DateOnly(2026, 12, 26), isUnderShell: true, viewer: 3,
                 new LocalTime("Europe/Berlin", new[] { (-2209161600L, 53), (1711846800L, 120) }, "h:mm tt", ":", "AM", "PM"),
                 new KnownArtwork(3, false, EpisodeImagePreference.HideUnwatched),
                 new AppPlayback(new ClientAudioCapabilities(["aac", "eac3"]), "de", new DisplayVersionMatch(1080, []),
@@ -121,7 +121,9 @@ public sealed class AppPageTests
             AppPage.AccountsStart(),
             AppPage.ChangeAccountStart(),
             AppPage.SignInStart(SignInReason.Expired),
-            AppPage.SignInStart(SignInReason.Address, SignInSample.Nearby));
+            AppPage.SignInStart(SignInReason.Address, SignInSample.Nearby),
+            AppPage.ShellStart("profile", "Bale Test", "Cinema", new Uri("https://cinema.example/avatar.png")),
+            AppPage.ShellStart(null, "?", "cinema.example", picture: null));
         // Late on the 17th in UTC is the 18th where the viewer is.
         var east = TimeZoneInfo.CreateCustomTimeZone("east", TimeSpan.FromHours(9), null, null);
         var now = new DateTimeOffset(2026, 12, 26, 20, 0, 0, TimeSpan.Zero);
@@ -170,7 +172,14 @@ public sealed class AppPageTests
             AppPage.Told("server_refused"),
             AppPage.Told("qr_code", json => AppPage.WriteQrCode(json, 7, "<svg/>")),
             AppPage.Told("qr_code", json => AppPage.WriteQrCode(json, 8, svg: null)),
-            AppPage.Told("sign_in_kept", json => json.WriteBoolean("is_kept", true)));
+            AppPage.Told("sign_in_kept", json => json.WriteBoolean("is_kept", true)),
+            AppPage.Told("look", json => AppPage.WriteLook(json, 0xFF80C0FF, 0xFF4CAF50)),
+            AppPage.Told("foreground"),
+            AppPage.Told("reachability", json => json.WriteBoolean("is_offline", true)),
+            AppPage.Told("page_shown"),
+            AppPage.Told("left_up"),
+            AppPage.Told("nothing_to_recommend"),
+            AppPage.Told("show_requests_sample"));
     }
 
     [Theory]
@@ -191,14 +200,5 @@ public sealed class AppPageTests
         var zone = TimeZoneInfo.CreateCustomTimeZone("west", TimeSpan.FromHours(-5), null, null);
         var told = AppPage.Told("day", json => AppPage.WriteDay(json, time, zone, CultureInfo.GetCultureInfo("en-US")));
         Assert.Equal(day, JsonNode.Parse(told)!["day"]!.GetValue<string>());
-    }
-
-    [Fact]
-    public void ThePageGetsTheProfilesBadges()
-    {
-        var attach = JsonNode.Parse(AppPage.Attach(false, CardOverlayPreferences.Default, [], 0, 0, NumberFormatInfo.InvariantInfo, new DateOnly(2026, 1, 2), audiobooks: false))!;
-        Assert.False(attach["current"]!.GetValue<bool>());
-        Assert.True(attach["badges"]!["enabled"]!.GetValue<bool>());
-        Assert.NotEmpty(attach["badges"]!["items"]!.AsObject());
     }
 }

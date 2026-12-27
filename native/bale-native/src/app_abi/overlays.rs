@@ -22,6 +22,7 @@ use ui::win::panel::Event as PanelEvent;
 use windows::UI::Composition::{Compositor, ContainerVisual};
 use windows::Win32::Foundation::E_UNEXPECTED;
 
+use super::above;
 #[cfg(feature = "debug-probes")]
 use super::overlay_drawing;
 use super::overlay_drawing::{Drawing, Ground, View, with_dialog, with_menu};
@@ -120,7 +121,6 @@ pub fn ask(ask: Ask) -> i64 {
             };
             return asked(Asker::Host, Asked::Toast(toast));
         }
-        Ask::Room { toast, room } => step(Event::Room { toast, room }),
         Ask::IsShowing { toast } => {
             return with(|layer| layer.state.is_showing(toast)).map_or(0, i64::from);
         }
@@ -232,7 +232,10 @@ fn step_soon(event: Event) {
 
 fn carry_out(step: Step) {
     match step {
-        Step::FindRoom { toast } => tell(&Tell::FindRoom { toast }),
+        Step::FindRoom { toast } => {
+            let room = above::toast_room();
+            self::step(Event::Room { toast, room });
+        }
         Step::DrawToast {
             toast,
             content,

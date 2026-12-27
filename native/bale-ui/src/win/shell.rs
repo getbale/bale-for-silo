@@ -185,10 +185,8 @@ impl ShellView {
 
     /// Where a toast goes beside the avatar, in the window: the avatar, and the leftmost place the toast may reach.
     pub fn toast_room(&self) -> Option<([f32; 4], f32)> {
-        room(
-            &self.layout,
-            topbar::with("bar toast room", |view| Ok(view.toast_room()))??,
-        )
+        let room = topbar::with("bar toast room", |view| Ok(view.toast_room()))??;
+        Some(bar_content::in_window(&self.layout, room))
     }
 
     // ---- The menus
@@ -420,13 +418,6 @@ impl Drop for ShellView {
         pieces::uninstall();
         profilemenu::uninstall();
     }
-}
-
-/// A bar's room for a toast, from the bar's box to the window's.
-pub fn room(l: &Layout, (control, limit): ([f32; 4], f32)) -> Option<([f32; 4], f32)> {
-    let [left, top, ..] = bar_content::place(l);
-    let [x, y, width, height] = control;
-    Some(([left + x, top + y, width, height], left + limit))
 }
 
 #[cfg(feature = "debug-probes")]

@@ -3,6 +3,7 @@
 mod back;
 mod choices;
 mod menus;
+mod offline;
 mod reads;
 mod visits;
 
@@ -19,8 +20,6 @@ use crate::test_visit::{self, attach};
 use ui::{cascade, shell_content as content};
 
 type Visit = test_visit::Visit<Shell, ShellScreen, Server>;
-
-const VIEWER: u64 = 3;
 
 const BRANDING: &str = "/api/v2/theme/branding";
 const RATINGS: &str = "/api/v2/capabilities/ratings";
@@ -116,6 +115,7 @@ struct ShellScreen {
     profile: Option<content::Profile>,
     /// The surfaces of the last menu are still there.
     has_menu: bool,
+    is_offline: bool,
 }
 
 impl ShellScreen {
@@ -162,6 +162,7 @@ impl test_visit::Screen for ShellScreen {
             menu: None,
             profile: None,
             has_menu: false,
+            is_offline: false,
         }
     }
 
@@ -174,6 +175,10 @@ impl test_visit::Screen for ShellScreen {
             }
             Draw::MenuGone => self.has_menu = false,
             Draw::Profile(profile) => self.profile = profile,
+            Draw::Offline(is_offline) => {
+                assert_ne!(self.is_offline, is_offline);
+                self.is_offline = is_offline;
+            }
         }
     }
 
@@ -192,7 +197,6 @@ impl Visit {
             name: "sam".into(),
             server: "Home server".into(),
             picture: None,
-            viewer: VIEWER,
         };
         Self::of(Shell::new(start), server)
     }

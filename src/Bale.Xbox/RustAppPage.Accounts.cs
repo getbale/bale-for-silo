@@ -19,9 +19,8 @@ public sealed partial class RustAppPage
     private CancellationTokenSource? _countsRead;
 
     /// <summary>For a page that is nobody's.</summary>
-    private static byte[] AttachSaved(RustAppEntry entry, bool canGoBack) => AppPage.Attach(current: true, badges: null, Array.Empty<string>(),
-        accentText: 0, accent: ProfileAccent.Mark, NumberFormatInfo.CurrentInfo, DateOnly.FromDateTime(DateTime.Today), audiobooks: false,
-        saved: entry.Servers?.Snapshot, canGoBack: canGoBack, signIn: SignInOf(entry));
+    private static byte[] AttachSaved(RustAppEntry entry, bool canGoBack) => AppPage.Attach(current: true, accentText: 0,
+        accent: ProfileAccent.Mark, NumberFormatInfo.CurrentInfo, DateOnly.FromDateTime(DateTime.Today), saved: entry.Servers?.Snapshot, canGoBack: canGoBack, signIn: SignInOf(entry));
 
     /// <summary>Until the page leaves the screen it hears of every change.</summary>
     private void FollowSaved(RustAppEntry entry)

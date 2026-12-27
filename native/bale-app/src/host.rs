@@ -81,7 +81,8 @@ pub struct Attach {
     pub thousands: Grouping,
     /// The day it is where the viewer is.
     pub today: Date,
-    /// Settings › General › Show Audiobooks.
+    /// Settings › General › Show Audiobooks, as this Xbox keeps it. Not from the host.
+    #[serde(skip)]
     pub audiobooks: bool,
     /// For a page that shows times.
     pub local_time: Option<LocalTime>,
@@ -97,11 +98,20 @@ pub struct Attach {
     pub last_viewer: Option<LastViewer>,
     /// The servers and accounts on this Xbox, for a page about them. Their addresses and names are not for the log.
     pub saved: Option<SavedServerState>,
+    /// The shell's bar is over the page.
+    #[serde(default)]
+    pub is_under_shell: bool,
+    /// For the shell: who may request what, as in [`requests_page::Start`].
+    #[serde(default)]
+    pub viewer: u64,
     /// There is a page behind this one. For a page that is the first of all at times.
     #[serde(default)]
     pub can_go_back: bool,
     /// For sign-in.
     pub sign_in: Option<SignIn>,
+    /// The server doesn't answer. Not from the host.
+    #[serde(skip)]
+    pub is_offline: bool,
 }
 
 /// What sign-in needs to know of this Xbox.
@@ -174,10 +184,11 @@ pub struct LocalTime {
 /// What is drawn and offered besides the server's answers. It can change while the page is open.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 pub struct Look {
-    /// The profile's card badges; None: not known yet.
+    /// The profile's card badges, as the session knows them; None: not yet. Not from the host, like the next one.
+    #[serde(skip)]
     pub badges: Option<CardOverlayPreferencesData>,
     /// The rating sources the server shows, which are the ones to sort by.
-    #[serde(default)]
+    #[serde(skip)]
     pub ratings: Vec<String>,
     /// The ink of accent text, as ARGB: of the viewer's accent, or the system's text in high contrast.
     #[serde(default)]
@@ -332,22 +343,16 @@ pub enum Told {
     },
     /// Bale is in the foreground again.
     Foreground,
+    /// The server doesn't answer any more, or answers again.
+    Reachability {
+        is_offline: bool,
+    },
     /// Another page came under the shell's bar.
     PageShown,
     /// The page under the shell's bar has nothing above its first line, or nothing that takes focus.
     LeftUp,
     /// The page under the shell's bar is For You, without a recommendation ([`Request::OfferWatchlist`]).
     NothingToRecommend,
-    /// The debug server opens this page over the shell.
-    #[cfg(any(test, feature = "debug-probes"))]
-    OpenOver {
-        page: shell::root::Over,
-    },
-    /// The debug server goes to a tab, by its title.
-    #[cfg(any(test, feature = "debug-probes"))]
-    GoToTab {
-        title: String,
-    },
     /// The debug server shows Requests with built-in rows.
     #[cfg(any(test, feature = "debug-probes"))]
     ShowRequestsSample,
@@ -512,7 +517,8 @@ pub enum Request {
         /// The button that comes first and has focus.
         first: Button,
     },
-    /// Nothing on the page takes focus: what is above it does, as after Up from its top.
+    /// Nothing on the page takes focus: what is above it does, as after Up from its top. It never reaches the host.
+    #[serde(skip_serializing)]
     FocusAbove,
     /// Home shows its rows. Once no button was pressed for this long since then, the host prepares what films will need of
     /// the graphics card. `av1`: the first AV1 title, if there is one. A later request takes the place of this one.
@@ -524,7 +530,8 @@ pub enum Request {
     Day { time: String },
     /// Something stands in the page's place, and has the keys, while the page has nothing to show.
     Cover { cover: Cover, text: Option<String> },
-    /// Whether the bar over the page has a button that goes back.
+    /// Whether the bar over the page has a button that goes back. It never reaches the host.
+    #[serde(skip_serializing)]
     BackButton { shown: bool },
     /// Ask for a profile's PIN: [`Told::Pin`] or [`Told::PinLeft`].
     #[serde(skip_serializing)]
@@ -843,15 +850,13 @@ mod tests {
             signed_in,
         } = serde_json::from_str(samples).unwrap();
 
-        assert!(attach.current && attach.look.badges.is_none());
-        assert!(attach.can_go_back);
-        assert_eq!(attach.look.ratings, ["imdb", "rt_critic"]);
+        assert!(attach.current && attach.is_under_shell && attach.can_go_back);
+        assert_eq!(attach.viewer, 3);
         assert_eq!(attach.thousands.count(12_345_678), "1,23,45,678");
         assert_eq!(
             attach.today,
             serde_json::from_str("\"2026-12-26\"").unwrap()
         );
-        assert!(attach.audiobooks);
         assert_eq!(attach.look.accent_text, 0xFF80_C0FF);
         assert_eq!(attach.look.accent, 0xFF4C_AF50);
         let viewer = attach.last_viewer.unwrap();
@@ -972,6 +977,8 @@ mod tests {
             Start::ChangeAccount,
             Start::SignIn(expired),
             Start::SignIn(sample),
+            Start::Shell(shell),
+            Start::Shell(nobodys),
         ] = &starts[..]
         else {
             panic!("other pages");
@@ -1025,6 +1032,15 @@ mod tests {
             (sample.opens, sample.sample),
             (Opens::Address, Some(Sample::Nearby))
         );
+        assert_eq!(
+            [shell.profile.as_deref(), shell.picture.as_deref()],
+            [Some("profile"), Some("https://cinema.example/avatar.png")]
+        );
+        assert_eq!(
+            (shell.name.as_str(), shell.server.as_str()),
+            ("Bale Test", "Cinema")
+        );
+        assert_eq!((&nobodys.profile, &nobodys.picture), (&None, &None));
 
         let told = told.into_iter().map(serde_json::from_value);
         let [
@@ -1085,10 +1101,18 @@ mod tests {
                 svg: None,
             }),
             Ok(Told::SignInKept { is_kept: true }),
+            Ok(Told::Look(look)),
+            Ok(Told::Foreground),
+            Ok(Told::Reachability { is_offline: true }),
+            Ok(Told::PageShown),
+            Ok(Told::LeftUp),
+            Ok(Told::NothingToRecommend),
+            Ok(Told::ShowRequestsSample),
         ] = &told.collect::<Vec<_>>()[..]
         else {
             panic!("other events");
         };
+        assert_eq!((look.accent_text, look.accent), (0xFF80_C0FF, 0xFF4C_AF50));
         assert_eq!(file, "file");
         assert_eq!(text, "a film ");
         assert_eq!(username, "account");

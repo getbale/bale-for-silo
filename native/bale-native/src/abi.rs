@@ -31,6 +31,7 @@ use ui::profiles::Move as ProfilesMove;
 use ui::settings::Move as SettingsMove;
 use ui::signin::Move as SignInMove;
 use ui::win::avatars::{self, AvatarsView};
+use ui::win::backbar;
 use ui::win::calendar::{self, CalendarView};
 use ui::win::detail::{self, DetailView};
 use ui::win::grid::{self, GridView};
@@ -153,6 +154,8 @@ struct Open {
     /// The page's parent visual, inside the host's container: it turns the page's physical pixels into the host's units.
     root: ContainerVisual,
     container: ContainerVisual,
+    /// Over what the page draws, for its bar.
+    bar: ContainerVisual,
     /// The XAML slot owns the last frame through its outgoing animation.
     leave_visual: bool,
     /// Physical pixels to the host's unit, and the folder with `Fonts`: the host's text fields are drawn with them.
@@ -284,6 +287,7 @@ fn uninstall_page() {
     player::uninstall();
     calendar::uninstall();
     home_sections::uninstall();
+    backbar::uninstall();
 }
 
 /// The size in physical pixels, if the host's numbers make one.
@@ -443,10 +447,16 @@ fn open_in(
     let container: ContainerVisual = container.cast()?;
     let root = compositor.CreateContainerVisual()?;
     to_host_units(&root, scale)?;
+    let (drawn, bar) = (
+        compositor.CreateContainerVisual()?,
+        compositor.CreateContainerVisual()?,
+    );
+    root.Children()?.InsertAtTop(&drawn)?;
+    root.Children()?.InsertAtTop(&bar)?;
     let handle = STATE.with_borrow(|state| state.opened + 1);
     let kind = make(&Host {
         compositor,
-        root: root.clone(),
+        root: drawn,
         over: container.clone(),
         size,
         assets,
@@ -461,6 +471,7 @@ fn open_in(
             kind,
             root,
             container,
+            bar,
             leave_visual: false,
             scale,
             assets: assets.to_path_buf(),
@@ -481,6 +492,17 @@ fn open_in(
 /// A key as XAML reports it: `KeyRoutedEventArgs.OriginalKey`, down or up, and whether it repeats. Returns a [`Reply`].
 #[unsafe(no_mangle)]
 pub extern "C" fn bale_ui_key(handle: u64, key: i32, is_down: i32, is_repeat: i32) -> i32 {
+    match key_reply(handle, key, is_down, is_repeat) {
+        // What is above an app page isn't the host's.
+        LEAVE_UP if app_abi::go_above(handle) => Reply::Handled as i32,
+        reply => reply,
+    }
+}
+
+fn key_reply(handle: u64, key: i32, is_down: i32, is_repeat: i32) -> i32 {
+    if let Some(reply) = app_abi::key_of_back(handle, key, is_down != 0, is_repeat != 0) {
+        return reply as i32;
+    }
     // A text field with focus gets each key first, outside the page's borrow: the system calls back.
     let place = place_of(handle);
     let has_field = place == Place::Page && ui::win::entry::active().is_some();
@@ -808,6 +830,9 @@ pub extern "C" fn bale_ui_resize(handle: u64, width: f32, height: f32, scale: f3
         }
         open.scale = scale;
         ui::win::fields::with("resize", |layer| layer.set_scale(scale));
+        if open.kind.place() == Place::Page {
+            backbar::resize(&open.bar, size);
+        }
         either(open, "resize", |view| view.resize(size))
     });
     app_abi::resized(handle);
@@ -831,6 +856,10 @@ pub extern "C" fn bale_ui_suspend(handle: u64) -> i32 {
 pub extern "C" fn bale_ui_resume(handle: u64) -> i32 {
     app_abi::app_power(handle, true);
     page(handle, "resume", |open| {
+        backbar::with("back bar check", |view| {
+            view.recover();
+            Ok(())
+        });
         either(open, "resume", |view| {
             view.check_device();
             Ok(())

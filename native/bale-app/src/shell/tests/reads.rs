@@ -115,6 +115,20 @@ fn a_failed_answer_about_requests_changes_nothing() {
     assert!(shell.page.requests);
 }
 
+/// A switch of the profile that was called off opens the same one again, and the host counts that.
+#[test]
+fn the_same_viewer_can_come_back_under_another_number() {
+    let mut shell = Visit::open(Server::default());
+    assert!(shell.page.requests);
+    shell.leave();
+    shell.memory.requests.viewer(2).unwrap();
+    shell.library().takes_requests = false;
+    let mut attach = attach();
+    attach.viewer = 2;
+    shell.enter_as(attach);
+    assert!(!shell.page.requests);
+}
+
 #[test]
 fn a_newer_question_about_requests_takes_the_place_of_the_older_one() {
     let mut shell = Visit::open(Server::default());

@@ -30,7 +30,7 @@ public sealed class FocusRouterAllBuildsTests
         Assert.DoesNotContain("static bool Enabled", router);
         Assert.DoesNotContain("/focus-router", Source("Services/DebugServer.cs"));
         Assert.DoesNotContain("focus-router", File.ReadAllText(Path.Combine(RepoRoot(), "scripts", "bale-debug.sh")));
-        Assert.DoesNotContain("LandingFocusSwitchChanged", Source("ShellPage.FocusRouter.cs"));
+        Assert.DoesNotContain("LandingFocusSwitchChanged", Source("ShellPage.xaml.cs"));
     }
 
     [Fact]
