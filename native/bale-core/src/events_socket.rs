@@ -20,8 +20,8 @@ const REPLY_LIMIT: Duration = Duration::from_secs(10);
 
 #[derive(Deserialize)]
 pub(crate) struct Request {
-    url: String,
-    protocols: Vec<String>,
+    pub(crate) url: String,
+    pub(crate) protocols: Vec<String>,
 }
 
 pub(crate) enum Event<'a> {

@@ -72,6 +72,7 @@ pub mod grid_calls;
 pub mod hardware;
 pub mod hls;
 pub mod home_events;
+pub mod home_follow;
 pub mod home_sections;
 pub mod http;
 mod http_connect;

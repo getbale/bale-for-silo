@@ -87,10 +87,10 @@ impl<'a> Preview<'a> {
 }
 
 /// An AV1 title as the badges of its best file name it ("4K", "HDR10"; no HDR badge for SDR).
-#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
-pub struct Av1Title<'a> {
-    pub resolution: Option<&'a str>,
-    pub hdr: Option<&'a str>,
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Av1Title {
+    pub resolution: Option<String>,
+    pub hdr: Option<String>,
 }
 
 /// How the rows are drawn.
@@ -209,7 +209,7 @@ impl Landing {
     }
 
     /// The first AV1 title, from the top row on.
-    pub fn av1_title(&self) -> Option<Av1Title<'_>> {
+    pub fn av1_title(&self) -> Option<Av1Title> {
         fn label<'a>(card: &'a Card, badge: &str) -> Option<&'a str> {
             Some(card.badge(badge)?.label.as_str())
         }
@@ -218,8 +218,8 @@ impl Landing {
         };
         let card = self.cards().find(is_av1)?;
         Some(Av1Title {
-            resolution: label(card, "resolution"),
-            hdr: label(card, "hdr"),
+            resolution: label(card, "resolution").map(str::to_owned),
+            hdr: label(card, "hdr").map(str::to_owned),
         })
     }
 

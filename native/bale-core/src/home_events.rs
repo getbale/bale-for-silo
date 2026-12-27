@@ -42,6 +42,8 @@
 //! Bookkeeping only, in milliseconds of the host's monotonic clock: the host performs the actions in order and calls
 //! again with a tick at `next_deadline`. Notes are fixed diagnostics with codes and durations, never ids or tickets.
 
+use std::fmt;
+
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -118,13 +120,20 @@ pub enum Action {
     Refresh,
 }
 
-/// A mint's answer: the fields of the server's `EventsSocketTicket`, any of which may be missing.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+/// A mint's answer: the fields of the server's `EventsSocketTicket`, any of which may be missing. A credential: its
+/// `Debug` text doesn't show it.
+#[derive(Clone, Default, PartialEq, Eq, Serialize)]
 pub struct Ticket {
     pub ticket: Option<String>,
     pub expires_in: Option<i64>,
     pub max_connection_seconds: Option<i64>,
     pub protocol: Option<String>,
+}
+
+impl fmt::Debug for Ticket {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("Ticket")
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
