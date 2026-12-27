@@ -1,6 +1,7 @@
 using Bale.Core.Layout;
 using Bale.Xbox.Controls;
 using Bale.Xbox.Services;
+using Bale.Xbox.Views;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Automation;
 using Windows.UI.Xaml.Automation.Peers;

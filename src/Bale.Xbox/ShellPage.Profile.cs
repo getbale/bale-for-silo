@@ -1,6 +1,7 @@
 using Bale.Core.Layout;
 using Bale.Core.Profiles;
 using Bale.Xbox.Services;
+using Bale.Xbox.Views;
 using Windows.UI.Xaml;
 
 namespace Bale.Xbox;

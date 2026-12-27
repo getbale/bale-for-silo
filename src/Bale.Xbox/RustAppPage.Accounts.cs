@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using Bale.Core;
 using Bale.Core.Connection;
 using Bale.Core.Native;
 using Bale.Xbox.Services;
