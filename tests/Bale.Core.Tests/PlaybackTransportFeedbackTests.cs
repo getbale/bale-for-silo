@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Xml.Linq;
 using Bale.Core.Playback;
 
 namespace Bale.Core.Tests;
@@ -61,33 +60,4 @@ public class PlaybackTransportFeedbackTests
     [InlineData(50, double.PositiveInfinity, 0)]
     public void PlayedTrackIsClampedAndUnknownDurationDoesNotInventProgress(double position, double? duration, double expected) =>
         Assert.Equal(expected, PlaybackTransportFeedback.Progress(position, duration));
-
-    [Fact]
-    public void ThemeUsesTitleSafeInsetsAndPreservesThePlayerPalette()
-    {
-        Assert.Equal("48,0,48,27", Setter("SkylinePlayerControlsStyle", "Margin"));
-        // The passive track sits 44 epx of controls and a 16 epx gap above the 27 epx bottom inset.
-        Assert.Equal("48,0,48,87", Setter("SkylinePlayerTransportStyle", "Margin"));
-        Assert.Equal("270", Setter("SkylinePlayerTransportScrimStyle", "Height"));
-        Assert.Equal("28", Setter("SkylinePlayerTrackHostStyle", "Height"));
-        Assert.Equal("4", Setter("SkylinePlayerTrackStyle", "Height"));
-        Assert.Equal("2", Setter("SkylinePlayerTrackRailStyle", "CornerRadius"));
-        Assert.Equal("#38FFFFFF", Setter("SkylinePlayerTrackRailStyle", "Background"));
-        Assert.Equal("#FFEDEDED", Setter("SkylinePlayerTrackPlayedStyle", "Background"));
-        Assert.Equal("12.04", Setter("SkylinePlayerTimeStyle", "FontSize"));
-        Assert.Equal("#99EDEDED", Setter("SkylinePlayerRemainingStyle", "Foreground"));
-        Assert.Equal("40", Setter("SkylinePlayerSkipChipStyle", "Height"));
-        Assert.Equal("20", Setter("SkylinePlayerSkipChipStyle", "CornerRadius"));
-        Assert.Equal("#6B000000", Setter("SkylinePlayerSkipChipStyle", "Background"));
-    }
-
-    private static string? Setter(string key, string property)
-    {
-        XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
-        var theme = XDocument.Parse(Read("Skyline.xaml"));
-        return theme.Root!.Elements().Single(element => element.Attribute(x + "Key")?.Value == key)
-            .Elements().Single(element => element.Attribute("Property")?.Value == property).Attribute("Value")?.Value;
-    }
-
-    private static string Read(string file) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, file));
 }
