@@ -9,7 +9,7 @@ use ui::player_content::Event;
 use ui::win::UiThread;
 use ui::win::player::{self, PlayerView};
 
-use super::super::{E_HANDLE, Kind, OK, bale_ui_resize, open_page};
+use super::super::{E_HANDLE, Kind, OK, Place, bale_ui_resize, open_page};
 use super::{tell, with};
 
 /// Opens the drawn layer in `container`, as `bale_ui_open` a page: only while the page is asked for it. Keys of the layer go
@@ -40,6 +40,7 @@ pub unsafe extern "C" fn bale_player_open_layer(
             (width, height, scale),
             (assets, assets_length),
             handle,
+            Place::Page,
             |host| {
                 number = host.handle;
                 let events = Arc::new(move |event: Event| drawn(player, number, event));
