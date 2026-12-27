@@ -96,8 +96,8 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
     use crate::models::{Checked, DisplayMode, HdrCapabilities, PlaybackPlan};
     use crate::{
         buffering, card_overlay, connection_settings, display, dolby_vision7, evidence,
-        film_reader, hardware, reanchor, route, saved_servers, software_decode, subtitles,
-        tone_map, track_preferences,
+        film_reader, hardware, route, saved_servers, software_decode, subtitles, tone_map,
+        track_preferences,
     };
     use serde::Deserialize;
 
@@ -199,9 +199,6 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
         "software_decode.video_decoders_allowed" => {
             with_json(name, input, software_decode::video_decoders_allowed)
         }
-        "software_decode.without_failed_fallbacks" => {
-            with_json(name, input, software_decode::without_failed_fallbacks)
-        }
         "evidence.hardware_preference_decode" => {
             with_json(name, input, |(): ()| evidence::hardware_preference_decode())
         }
@@ -220,9 +217,6 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
         }
         "subtitles.format" => with_json(name, input, |a: SubtitleFormat| {
             subtitles::format(a.format.as_deref(), a.mime_type.as_deref())
-        }),
-        "reanchor.matches" => with_json(name, input, |a: reanchor::MatchesArgs| {
-            reanchor::matches(&a)
         }),
         // Test hook: BaleCoreNativeTests checks the formatter against double.ToString.
         "dotnet.format_fixed" => with_json(name, input, |a: FormatArgs| {
@@ -341,6 +335,12 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
             let names = |tag: &String| [language::display_name(Some(tag)), language::tag_name(tag)];
             tags.iter().map(names).collect::<Vec<_>>()
         }),
+        // For the .NET tests: a play's bodies without a server.
+        #[cfg(feature = "debug-probes")]
+        "player_session.probe" => {
+            use crate::player_session::body_probe::{Probe, probe};
+            with_json(name, input, |a: Probe| probe(a))
+        }
         // Debug only (bale-debug.sh media-fault): memory-only media faults and the recovery counters.
         #[cfg(feature = "debug-probes")]
         "media_fault.set" => with_json(name, input, crate::media_fault::set),

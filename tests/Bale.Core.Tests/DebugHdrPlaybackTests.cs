@@ -61,11 +61,11 @@ public class DebugHdrPlaybackTests
         var start = PlaybackStartBuilder.Build("file", "profile", "attempt", null,
             PlaybackSelection.Auto, pretend, PlaybackTestSupport.Identity);
         Assert.True(start.ClientCapabilities.Hdr);
-        Assert.Same(pretend.Hdr, start.ClientCapabilities.HdrDetails);
+        PlaybackProbe.AssertSame(pretend.Hdr, start.ClientCapabilities.HdrDetails);
         Assert.Equal("exact", start.ClientPlaybackContext.Output.Display!.HdrEvidence);
-        Assert.Same(pretend.Hdr, start.ClientPlaybackContext.Output.Display.HdrTypes);
-        Assert.Same(pretend.Hdr, start.ClientPlaybackContext.Output.HdrDetails);
-        Assert.All(start.ClientPlaybackContext.Deliveries.Values, delivery => Assert.Same(pretend.Hdr, delivery.HdrDetails));
+        PlaybackProbe.AssertSame(pretend.Hdr, start.ClientPlaybackContext.Output.Display.HdrTypes);
+        PlaybackProbe.AssertSame(pretend.Hdr, start.ClientPlaybackContext.Output.HdrDetails);
+        Assert.All(start.ClientPlaybackContext.Deliveries.Values, delivery => PlaybackProbe.AssertSame(pretend.Hdr, delivery.HdrDetails));
     }
 
     [Theory]

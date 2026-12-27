@@ -225,7 +225,7 @@ rav1g sets `bale_av1_fallback_max_height=1080` for every open.
 When the GPU decoder declines a taller source at open, the fork logs
 `Bale AV1: refusing video stream (GPU decoder declined, height N above the fallback limit M)` and
 fails with `MF_E_UNSUPPORTED_FORMAT`. The create exception reaches `StartAttemptAsync`'s open catch
-and `RecoverCoreAsync`, then the normal `PlaybackReplan.ForFailure`. A failed active rav1g mount
+and `RecoverCoreAsync`, then the normal recovery (`PlaybackAttempt.AskForRecoveryAsync`). A failed active rav1g mount
 remounts the same plan once on dav1d only at a known source height of at most 1080; taller or unknown
 sources take the replan directly. Recovery filters the original start request (no debug capability
 rebuild), withdrawing all software-video entries and delivery claims, including AV1 2160, so a failed
@@ -2201,9 +2201,9 @@ Bale lowers quality when playback keeps buffering, as silo-server's design
   detects and reports only (`buffering_action: ignored`). No lower rung: "Can't lower quality for this video", once
   per title. **Restore quality** replans Auto with no estimate and `learned_limit: clear`.
 - **Replans:** the quality change remounts the same session, tracks and position like a track change
-  (`PlaybackReplan.ForQualityChange`); it never queues behind another pipeline change (it fails and rearms), Restore
+  (`PlaybackAttempt.AskForQualityAsync`); it never queues behind another pipeline change (it fails and rearms), Restore
   waits its turn. After a lowering, track changes, seek reanchors and failure recovery repeat the kept estimate without
-  a source until Restore quality or a new attempt. `PlaybackClient` drops the source, observed throughput and
+  a source until Restore quality or a new attempt. `player_session/features.rs` drops the source, observed throughput and
   `learned_limit` unless the attempt negotiated `buffering_quality_v1`.
 - **Pill:** top-start at the notice anchor (under a notice), takes focus once as it appears (not mid-scrub); A presses
   the focused action, Left/Right stay on the card, Down brings up the controls, Back answers Keep quality on the prompt

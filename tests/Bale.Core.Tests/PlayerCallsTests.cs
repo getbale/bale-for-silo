@@ -20,7 +20,7 @@ public sealed class PlayerCallsTests
 
     /// <summary>Fits every call, a renewed login's included, and is a problem document as well.</summary>
     private static readonly string Document = WithDecision($$"""
-        {"type":"{{Origin}}{{PlaybackSessionLoss.NotFoundCode}}","title":"Not found","detail":"No such session","status":404,"instance":"/x",
+        {"type":"{{Origin}}playback_session_not_found","title":"Not found","detail":"No such session","status":404,"instance":"/x",
          "errors":[{"location":"body.position","code":"out_of_range","message":"Too far","value":5},{"location":"body.sequence"}],
          "access_token":"new-at","refresh_token":"new-rt","expires_in":3600,
          "allowed":true,"state":"available","protocol_versions":[2,3],"features":["sequenced_progress_v1"],"installation_id":"installation",
@@ -43,10 +43,6 @@ public sealed class PlayerCallsTests
         ["playback.capabilities"] = ("GET", Capabilities, player => player.CapabilitiesAsync()),
         ["playback.start"] = ("POST", "/api/v2/playback/start", player => player.StartAsync(Start)),
         ["playback.replan"] = ("POST", Play + "/replan", player => player.ReplanAsync(Session, Replan)),
-        ["playback.progress"] = ("POST", Play + "/progress", player => player.ProgressAsync(Session, new("installation é", 7, 12.25, true))),
-        ["playback.stop"] = ("DELETE", Play, player => player.StopAsync(Session, new("installation", "stop \"<é>\"", long.MaxValue, 1e-7, false))),
-        // What the journal has when the play never reported anything.
-        ["playback.stop of a play without a report"] = ("DELETE", Play, player => player.StopAsync(Session, new("installation", "stop"))),
         ["playback.markers"] = ("GET", "/api/v2/markers/files/7%2F1%20%C3%A9", async player => Ranges(await player.MarkersAsync("7/1 é"))),
     };
 
@@ -60,9 +56,6 @@ public sealed class PlayerCallsTests
         foreach (var (name, value) in JsonNode.Parse(members)!.AsObject()) document[name] = value?.DeepClone();
         return document.ToJsonString();
     }
-
-    /// <summary>What the player does about a failure: whether the play is over or lost.</summary>
-    private static string Meaning(Exception error) => $"{PlaybackServerEnds.From(error)} {PlaybackSessionLoss.IsLost(error)}";
 
     /// <summary>
     /// What the player's log says of it. A problem document without a word is now taken for none, so the log no longer shows how
@@ -81,8 +74,9 @@ public sealed class PlayerCallsTests
 
     /// <summary>Compares the two, the bodies they sent to the byte, and says for which answer they differ.</summary>
     /// <param name="answer">Also gets the client, for what happens to it while the server thinks.</param>
+    /// <param name="isPlay">Not for a read of its own: nothing asks whether its failure ends a play.</param>
     private static async Task<SessionOutcome> SameAsync(object about, Func<LoopbackApiRequest, ISessionClient, LoopbackApiAnswer?> answer,
-        Func<IPlayerCalls, Task<object?>> scenario)
+        Func<IPlayerCalls, Task<object?>> scenario, bool isPlay = true)
     {
         var seen = new List<string>();
         void See(string what)
@@ -93,7 +87,8 @@ public sealed class PlayerCallsTests
         {
             var outcome = await SessionComparison.SameAsync((request, client) =>
             {
-                See(request.Body);
+                // The first version escaped more of the letters. The members, their order and their numbers count.
+                See(request.Body.Length > 0 ? JsonNode.Parse(request.Body)!.ToJsonString() : "");
                 return answer(request, client);
             }, async client =>
             {
@@ -103,7 +98,7 @@ public sealed class PlayerCallsTests
                 }
                 catch (Exception error)
                 {
-                    See(Meaning(error));
+                    if (isPlay) See(client.Player.Meaning(error));
                     See(LogWords(error));
                     throw;
                 }
@@ -119,8 +114,10 @@ public sealed class PlayerCallsTests
         }
     }
 
-    private static Task<SessionOutcome> SameAsync(object about, Func<LoopbackApiRequest, LoopbackApiAnswer?> answer, Func<IPlayerCalls, Task<object?>> scenario) =>
-        SameAsync(about, (request, _) => answer(request), scenario);
+    private static Task<SessionOutcome> SameAsync(object about, Func<LoopbackApiRequest, LoopbackApiAnswer?> answer, Func<IPlayerCalls, Task<object?>> scenario,
+        bool isPlay = true) => SameAsync(about, (request, _) => answer(request), scenario, isPlay);
+
+    private static bool IsPlay(string name) => name is "playback.start" or "playback.replan";
 
     /// <summary>Every answer there is for any call, and those that mean something to a player.</summary>
     private static IEnumerable<LoopbackApiAnswer> Answers(string method)
@@ -128,10 +125,10 @@ public sealed class PlayerCallsTests
         foreach (var answer in SessionComparison.Answers(Document)) yield return answer;
         foreach (var status in new[] { 404, 409, 410 })
         {
-            foreach (var type in new[] { Origin + PlaybackServerEnds.EndedCode, Origin + PlaybackServerEnds.PausedTimeoutCode, Origin + "not_found", "about:blank", "" })
+            foreach (var type in new[] { Origin + "playback_session_ended", Origin + "playback_session_paused_timeout", Origin + "not_found", "about:blank", "" })
                 yield return new(status, $$"""{"type":"{{type}}","title":"Gone","status":{{status}}}""");
             foreach (var reason in new[] { "\"admin\"", "\"no_progress\"", "\"something_new\"", "null" })
-                yield return new(status, $$"""{"type":"{{Origin + PlaybackServerEnds.EndedCode}}","title":"Gone","reason":{{reason}}}""");
+                yield return new(status, $$"""{"type":"{{Origin}}playback_session_ended","title":"Gone","reason":{{reason}}}""");
             yield return new(status);
             yield return new(status, "<html>", "text/html");
         }
@@ -145,7 +142,7 @@ public sealed class PlayerCallsTests
     {
         var (method, path, run) = Calls[name];
         foreach (var answer in Answers(method))
-            await SameAsync(answer, request => request.Path == path ? answer : Document, run);
+            await SameAsync(answer, request => request.Path == path ? answer : Document, run, IsPlay(name));
     }
 
     [Theory]
@@ -161,10 +158,9 @@ public sealed class PlayerCallsTests
             {
                 "playback.capabilities" => generator.Capabilities(),
                 "playback.start" or "playback.replan" => generator.Decision(),
-                "playback.markers" => generator.Markers(),
-                _ => generator.Receipt(),
+                _ => generator.Markers(),
             };
-            results.Add((await SameAsync($"seed {seed}: {answer}", request => request.Path == path ? answer : Document, run)).Result);
+            results.Add((await SameAsync($"seed {seed}: {answer}", request => request.Path == path ? answer : Document, run, IsPlay(name))).Result);
         }
         Assert.InRange(results.Count, 40, 250);
     }
@@ -180,7 +176,7 @@ public sealed class PlayerCallsTests
             var generator = new CatalogAnswerGenerator(random);
             var offered = generator.Pick(generator.Capabilities(), Document, Document.Replace("\"sequenced_progress_v1\"",
                 """ "sequenced_progress_v1","subrip_sidecar_v1","connection_speed_v1" """, StringComparison.Ordinal));
-            var decision = generator.Decision();
+            var decision = Playing(generator.Decision());
             var (metered, estimates, unlimited, reading) = (random.Next(4) == 0, random.Next(4) != 0, random.Next(4) == 0, random.Next(4) != 0);
             var outcome = await SameAsync($"seed {seed}: {offered}", request => request.Path == Capabilities ? offered : decision, async player =>
             {
@@ -197,12 +193,22 @@ public sealed class PlayerCallsTests
         Assert.InRange(starts, 150, 299);
     }
 
+    /// <summary>The same answer, but it plays: only then is there a play that may be planned again.</summary>
+    private static string Playing(string decision)
+    {
+        var answer = JsonNode.Parse(decision)!;
+        answer["outcome"] = "playable";
+        answer["session_id"] = Session;
+        if (answer["playback_plan"] is not JsonObject) answer["playback_plan"] = new JsonObject { ["plan_id"] = "plan" };
+        return answer.ToJsonString();
+    }
+
     [Theory]
     [MemberData(nameof(CallNames))]
     public Task ARedirectIsFollowedAsBefore(string name)
     {
         var (_, path, run) = Calls[name];
-        return SameWhenRedirectedAsync(path, Document, (about, answer) => SameAsync(about, answer, run));
+        return SameWhenRedirectedAsync(path, Document, (about, answer) => SameAsync(about, answer, run, IsPlay(name)));
     }
 
     /// <summary>Every redirect of a call, on the server and to another host, with what may be at its end.</summary>
@@ -237,21 +243,19 @@ public sealed class PlayerCallsTests
     [MemberData(nameof(CallNames))]
     public async Task ALostConnectionIsTakenAsBefore(string name)
     {
-        var (method, path, run) = Calls[name];
-        // A stop was sent once more by the request layer; now it is sent once (PlayerSentOnceTests).
-        if (method == "DELETE") return;
-        var outcome = await SameAsync(name, request => request.Path == path ? LoopbackApiAnswer.Lost : Document, run);
+        var (_, path, run) = Calls[name];
+        var outcome = await SameAsync(name, request => request.Path == path ? LoopbackApiAnswer.Lost : Document, run, IsPlay(name));
         Assert.IsType<HttpRequestException>(outcome.Error);
     }
 
-    /// <summary>Only the player sends a start, a replan or a stop again. For any other call a rejected login is renewed.</summary>
+    /// <summary>Only the player sends a start or a replan again. For any other call a rejected login is renewed.</summary>
     [Theory]
     [MemberData(nameof(CallNames))]
     public async Task ARejectedLoginIsTakenAsBefore(string name)
     {
         var (_, path, run) = Calls[name];
-        var outcome = await SameAsync(name, request => request.Path == path && request.Bearer == "old-at" ? new LoopbackApiAnswer(401, Document) : Document, run);
-        var isRenewed = name is "playback.capabilities" or "playback.progress" or "playback.markers";
+        var outcome = await SameAsync(name, request => request.Path == path && request.Bearer == "old-at" ? new LoopbackApiAnswer(401, Document) : Document, run, IsPlay(name));
+        var isRenewed = name is "playback.capabilities" or "playback.markers";
         Assert.Equal(isRenewed ? 2 : 1, outcome.Requests.Count(request => request.Path == path));
         Assert.Equal(isRenewed, outcome.Error is null);
     }
@@ -271,7 +275,7 @@ public sealed class PlayerCallsTests
                 if (request.Path != path) return Document;
                 client.UseProfile("other");
                 return answer;
-            }, run);
+            }, run, IsPlay(name));
             Assert.NotNull(outcome.Error);
             if (answer.Status == 200) Assert.IsAssignableFrom<OperationCanceledException>(outcome.Error);
         }
@@ -307,7 +311,7 @@ public sealed class PlayerCallsTests
             if (await Record.ExceptionAsync(() => run(client.Player)) is not { } error) continue;
             failures++;
             Assert.DoesNotContain(Secret, error.ToString());
-            Assert.DoesNotContain(Secret, Meaning(error));
+            Assert.DoesNotContain(Secret, client.Player.Meaning(error));
             if (error is Problem problem) Assert.DoesNotContain(Secret, $"{problem.Type} {problem.Title} {problem.Detail}");
         }
         Assert.NotEqual(0, failures);
@@ -325,7 +329,7 @@ public sealed class PlayerCallsTests
         [
             plan, plan.Stream, plan.Stream.Headers, plan.Subtitle, plan.Subtitle.Artifact, plan.Subtitle.Inventory[0],
             new PlaybackDecision { SessionId = Secret, PlaybackPlan = plan, Terminal = new() { Message = Secret } }, new Terminal { Message = Secret },
-            new ServerPlaybackCapabilities { BandwidthProbeUrl = Secret, InstallationId = Secret }, new PlaybackMutation { StopId = Secret },
+            new ServerPlaybackCapabilities { BandwidthProbeUrl = Secret, InstallationId = Secret },
         ];
         Assert.All(holders, holder => Assert.DoesNotContain(Secret, holder.ToString()));
     }

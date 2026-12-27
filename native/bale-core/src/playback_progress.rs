@@ -1,13 +1,12 @@
-//! Pure progress/stop receipt and journal state-transition rules for `PlaybackProgressReporter`.
+//! Pure progress/stop receipt and journal state-transition rules for player_session/reporter.rs.
 //!
 //! Mirrors the serialized writer and receipt rules in:
 //! - `shared/src/commonMain/kotlin/org/siloserver/silo/repository/SequencedPlayback.kt`
 //! - `shared/src/commonMain/kotlin/org/siloserver/silo/network/apiv2/PlaybackV2Api.kt`
 //! - `androidTvApp/src/androidMain/kotlin/org/siloserver/silo/tv/ui/screens/player/TvPlayerViewModel.kt`
 //! - `android-shared/src/androidMain/kotlin/org/siloserver/silo/common/player/PlaybackSessionLifecycle.kt`
-//!
-//! I/O, journal persistence, save-before-send ordering, HTTP dispatch, mutex/async coordination
-//! and logging remain in C#.
+
+use std::time::Duration;
 
 use crate::dotnet::dotnet_double_equals;
 
@@ -15,7 +14,7 @@ use crate::dotnet::dotnet_double_equals;
 pub(crate) const POSITION_RECORD_INTERVAL_SECONDS: f64 = 10.0;
 
 // PlaybackSessionLifecycle.kt: PROGRESS_REPORT_INTERVAL_MS sends every 10 wall-clock seconds, even while paused.
-pub(crate) const PROGRESS_REPORT_INTERVAL_TICKS: i64 = 10 * 10_000_000;
+pub(crate) const PROGRESS_REPORT_INTERVAL: Duration = Duration::from_secs(10);
 
 // SequencedPlayback.kt bounds settled tombstones, never discarding a pending mutation.
 pub(crate) const MAX_SETTLED_TOMBSTONES: usize = 8;
@@ -32,51 +31,27 @@ pub(crate) struct Position {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[repr(u8)]
 pub(crate) enum ProgressOutcome {
-    Other = 0,
-    Applied = 1,
-    Replayed = 2,
-    StaleSample = 3,
-}
-
-impl ProgressOutcome {
-    pub(crate) fn from_u8(value: u8) -> Self {
-        match value {
-            1 => Self::Applied,
-            2 => Self::Replayed,
-            3 => Self::StaleSample,
-            _ => Self::Other,
-        }
-    }
+    Other,
+    Applied,
+    Replayed,
+    StaleSample,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[repr(u8)]
 pub(crate) enum StopOutcome {
-    Other = 0,
-    Replayed = 1,
-    Stopped = 2,
-}
-
-impl StopOutcome {
-    pub(crate) fn from_u8(value: u8) -> Self {
-        match value {
-            1 => Self::Replayed,
-            2 => Self::Stopped,
-            _ => Self::Other,
-        }
-    }
+    Other,
+    Replayed,
+    Stopped,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[repr(u8)]
 pub(crate) enum StopPlanStatus {
-    AlreadyTerminal = 0,
-    ReuseExistingStop = 1,
-    CreateStop = 2,
-    InvalidPosition = 3,
-    SequenceExhausted = 4,
+    AlreadyTerminal,
+    ReuseExistingStop,
+    CreateStop,
+    InvalidPosition,
+    SequenceExhausted,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -87,29 +62,17 @@ pub(crate) struct StopPlan {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[repr(u8)]
 pub(crate) enum StopErrorKind {
-    Other = 0,
-    HttpRequest = 1,
-    Api = 2,
-}
-
-impl StopErrorKind {
-    pub(crate) fn from_u8(value: u8) -> Self {
-        match value {
-            1 => Self::HttpRequest,
-            2 => Self::Api,
-            _ => Self::Other,
-        }
-    }
+    Other,
+    HttpRequest,
+    Api,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[repr(u8)]
 pub(crate) enum StopErrorAction {
-    Rethrow = 0,
-    SettleTerminal = 1,
-    RetryAfterDelay = 2,
+    Rethrow,
+    SettleTerminal,
+    RetryAfterDelay,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -130,12 +93,11 @@ pub(crate) struct ProgressReceiptInput {
     pub(crate) accepted_is_paused: Option<bool>,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-#[repr(C)]
-pub struct JournalSaveEntry {
-    pub same_key_as_new: u8,
-    pub is_current_owner: u8,
-    pub is_terminal: u8,
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct JournalSaveEntry {
+    pub(crate) same_key_as_new: bool,
+    pub(crate) is_current_owner: bool,
+    pub(crate) is_terminal: bool,
 }
 
 #[inline]
@@ -171,8 +133,8 @@ pub(crate) fn should_save_last_position(saved: Option<Position>, position: Posit
 }
 
 #[inline]
-pub(crate) fn is_report_due(elapsed_ticks: i64) -> bool {
-    elapsed_ticks >= PROGRESS_REPORT_INTERVAL_TICKS
+pub(crate) fn is_report_due(elapsed: Duration, interval: Duration) -> bool {
+    elapsed >= interval
 }
 
 #[inline]
@@ -306,27 +268,29 @@ pub(crate) fn stop_error_decision(
     }
 }
 
+/// Which of the entries stay beside the new one.
 pub(crate) fn plan_journal_save(
     existing: &[JournalSaveEntry],
     new_is_current_owner: bool,
     new_is_terminal: bool,
-    keep_out: &mut [u8],
-) -> usize {
-    debug_assert_eq!(existing.len(), keep_out.len());
-    for (entry, keep) in existing.iter().zip(keep_out.iter_mut()) {
-        *keep = u8::from(entry.same_key_as_new == 0);
-    }
-    let mut tombstones_kept = usize::from(new_is_current_owner && new_is_terminal);
-    for (entry, keep) in existing.iter().zip(keep_out.iter_mut()).rev() {
-        if *keep != 0 && entry.is_current_owner != 0 && entry.is_terminal != 0 {
-            if tombstones_kept < MAX_SETTLED_TOMBSTONES {
-                tombstones_kept += 1;
-            } else {
-                *keep = 0;
+) -> Vec<bool> {
+    let mut tombstones = usize::from(new_is_current_owner && new_is_terminal);
+    let mut keep = existing
+        .iter()
+        .rev()
+        .map(|entry| {
+            if entry.same_key_as_new {
+                return false;
             }
-        }
-    }
-    keep_out.iter().filter(|&&k| k != 0).count()
+            if entry.is_current_owner && entry.is_terminal {
+                tombstones += 1;
+                return tombstones <= MAX_SETTLED_TOMBSTONES;
+            }
+            true
+        })
+        .collect::<Vec<_>>();
+    keep.reverse();
+    keep
 }
 
 #[cfg(test)]
@@ -405,9 +369,11 @@ mod tests {
 
     #[test]
     fn heartbeat_and_entry_eligibility_rules() {
-        assert!(!is_report_due(PROGRESS_REPORT_INTERVAL_TICKS - 1));
-        assert!(is_report_due(PROGRESS_REPORT_INTERVAL_TICKS));
-        assert!(is_report_due(PROGRESS_REPORT_INTERVAL_TICKS + 1));
+        let (interval, tick) = (PROGRESS_REPORT_INTERVAL, Duration::from_nanos(100));
+        assert_eq!(interval, Duration::from_secs(10));
+        assert!(!is_report_due(interval - tick, interval));
+        assert!(is_report_due(interval, interval));
+        assert!(is_report_due(interval + tick, interval));
 
         assert!(is_active_entry(true, false, false));
         assert!(!is_active_entry(false, false, false));
@@ -570,29 +536,29 @@ mod tests {
         // 10 settled tombstones for current owner, 1 pending for current owner, 2 settled for another owner.
         for _ in 0..10 {
             entries.push(JournalSaveEntry {
-                same_key_as_new: 0,
-                is_current_owner: 1,
-                is_terminal: 1,
+                same_key_as_new: false,
+                is_current_owner: true,
+                is_terminal: true,
             });
         }
         entries.push(JournalSaveEntry {
-            same_key_as_new: 0,
-            is_current_owner: 1,
-            is_terminal: 0,
+            same_key_as_new: false,
+            is_current_owner: true,
+            is_terminal: false,
         });
         entries.push(JournalSaveEntry {
-            same_key_as_new: 0,
-            is_current_owner: 0,
-            is_terminal: 1,
+            same_key_as_new: false,
+            is_current_owner: false,
+            is_terminal: true,
         });
-        entries[5].same_key_as_new = 1;
+        entries[5].same_key_as_new = true;
 
-        let mut keep = vec![0u8; entries.len()];
-        let kept = plan_journal_save(&entries, true, true, &mut keep);
+        let keep = plan_journal_save(&entries, true, true);
         // Existing current-owner tombstones excluding index 5: indices 0,1,2,3,4,6,7,8,9 (9 entries).
         // New entry is also a current-owner tombstone, so 7 existing tombstones survive: 2,3,4,6,7,8,9.
         // Plus pending (10) and other owner (11) = 9 kept.
-        assert_eq!(kept, 9);
-        assert_eq!(keep, vec![0, 0, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1]);
+        assert_eq!(keep.iter().filter(|keep| **keep).count(), 9);
+        let expected = [0, 0, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1];
+        assert_eq!(keep, expected.map(|keep| keep == 1));
     }
 }

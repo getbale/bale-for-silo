@@ -83,7 +83,7 @@ internal sealed class PlaybackClientReference
                 InstallationId = installationId,
                 ClientFeatures = features,
                 BandwidthEstimateKbps = estimate,
-                BandwidthEstimateSource = estimate is null ? null : ConnectionSpeed.ProbeSource,
+                BandwidthEstimateSource = estimate is null ? null : "probe",
                 LearnedLimit = PlaybackProtocol.LearnedLimit(features, BufferingQualityMode(), IgnoredLimit(request.LearnedLimit)),
                 ClientPlaybackContext = request.ClientPlaybackContext.WithoutInactiveClientTransformations(),
             },
@@ -140,44 +140,6 @@ internal sealed class PlaybackClientReference
         ["4XX"] = Api.Models.Problem.CreateFromDiscriminatorValue,
         ["5XX"] = Api.Models.Problem.CreateFromDiscriminatorValue,
     };
-
-    internal async Task<Api.Models.PlaybackMutation> ProgressAsync(string sessionId, PlaybackProgressV2 progress, PlaybackRequestScope scope,
-        CancellationToken cancellationToken)
-    {
-        // The generated builder maps only the contract's listed codes, and the contract lists no 410 for progress, so a
-        // server end (PlaybackServerEnds) would arrive without its problem type. Send its own request with every error
-        // read as a problem instead, as start and replan do.
-        var request = _api.Api.V2.Playback[sessionId].Progress.ToPostRequestInformation(new PlaybackProgressBody
-        {
-            InstallationId = progress.InstallationId, Sequence = progress.Sequence,
-            Position = progress.Position, IsPaused = progress.IsPaused,
-        }, config =>
-        {
-            config.Options.Add(new ActingProfileOption(scope.Request));
-            config.Options.Add(new RetryHandlerOption { MaxRetry = 0 });
-        });
-        var response = await _adapter.SendAsync(request, Api.Models.PlaybackMutation.CreateFromDiscriminatorValue, ProblemErrors,
-            cancellationToken).ConfigureAwait(false);
-        scope.Request.CheckCurrent();
-        return response ?? throw new InvalidDataException("The server returned no playback progress receipt.");
-    }
-
-    internal async Task<Api.Models.PlaybackMutation> StopAsync(string sessionId, PlaybackStopV2 stop, PlaybackRequestScope scope,
-        CancellationToken cancellationToken)
-    {
-        var response = await _api.Api.V2.Playback[sessionId].DeleteAsync(new PlaybackStopBody
-        {
-            InstallationId = stop.InstallationId, StopId = stop.StopId, Sequence = stop.Sequence,
-            Position = stop.Position, IsPaused = stop.IsPaused,
-        }, config =>
-        {
-            config.Options.Add(new ActingProfileOption(scope.Request));
-            config.Options.Add(new RetryHandlerOption { MaxRetry = 0 });
-            config.Options.Add(new SingleAttemptRequestOption());
-        }, cancellationToken).ConfigureAwait(false);
-        scope.Request.CheckCurrent();
-        return response ?? throw new InvalidDataException("The server returned no playback stop receipt.");
-    }
 
     internal static string InstallationId(IPlaybackInstallationId installation)
     {

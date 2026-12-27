@@ -30,22 +30,6 @@ public enum ServerPlaybackState
     Unsupported,
 }
 
-/// <summary>The server's receipt for a progress report or a stop.</summary>
-public sealed class PlaybackMutation
-{
-    public string? Outcome { get; set; }
-    public string? StopId { get; set; }
-    public PlaybackAccepted? Accepted { get; set; }
-}
-
-/// <summary>The report that counts, which may be a later one than the one it answers.</summary>
-public sealed class PlaybackAccepted
-{
-    public long? Sequence { get; set; }
-    public double? Position { get; set; }
-    public bool? IsPaused { get; set; }
-}
-
 /// <summary>The call <c>playback.speed_test</c> (playback_calls/connection.rs).</summary>
 /// <param name="Report">What was measured; null when the server is too busy for a test.</param>
 /// <param name="RetryAfterMs">How long the server then wants to be left alone, if it says so.</param>

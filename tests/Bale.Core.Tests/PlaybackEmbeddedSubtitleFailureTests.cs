@@ -107,7 +107,6 @@ public class PlaybackEmbeddedSubtitleFailureTests
         Assert.False(PlaybackEmbeddedSubtitleFailure.Is(null));
         Assert.False(PlaybackEmbeddedSubtitleFailure.Is(new(PlaybackAudioSelectionException.Classification)));
         Assert.False(PlaybackEmbeddedSubtitleFailure.Is(PlaybackReplan.Classify(null, false, true)));
-        Assert.Null(failure.DecoderName);
         Assert.False(failure.AudioDecoderUnsupported);
     }
 
@@ -131,7 +130,7 @@ public class PlaybackEmbeddedSubtitleFailureTests
             PlaybackEmbeddedSubtitleFailure.Failure, route);
 
         Assert.Equal("failure_recovery", request.Operation);
-        Assert.Same(PlaybackEmbeddedSubtitleFailure.Failure, request.Failure);
+        Assert.Equal(new PlaybackSentFailure(PlaybackEmbeddedSubtitleFailure.Failure.Classification, PlaybackEmbeddedSubtitleFailure.Failure.Message), request.Failure);
         Assert.Equal(start.PlaybackAttemptId, request.PlaybackAttemptId);
         Assert.Equal("plan", request.FailedPlanId);
         Assert.Equal("plan-attempt", request.PlanAttemptId);
@@ -143,9 +142,9 @@ public class PlaybackEmbeddedSubtitleFailureTests
         Assert.Equal(new PlaybackTrackIdentityV3("file:file:subtitle:2", 2), request.SelectedTracks.Subtitle);
         // Not a codec, delivery or range withdrawal: the working video/audio route is offered as it was, and the
         // server drops native selection itself (withoutFailedSubtitleRoutesV3).
-        Assert.Same(start.ClientFeatures, request.ClientFeatures);
-        Assert.Same(start.ClientCapabilities, request.ClientCapabilities);
-        Assert.Same(start.ClientPlaybackContext, request.ClientPlaybackContext);
+        PlaybackProbe.AssertSame(start.ClientFeatures, request.ClientFeatures);
+        PlaybackProbe.AssertSame(start.ClientCapabilities, request.ClientCapabilities);
+        PlaybackProbe.AssertSame(start.ClientPlaybackContext, request.ClientPlaybackContext);
         Assert.Equal("original", request.QualityPreference);
     }
 
@@ -168,7 +167,7 @@ public class PlaybackEmbeddedSubtitleFailureTests
         Assert.True(DolbyVision7Policy.RequiresBaseLayer(plan));
         var request = PlaybackReplan.ForFailure(start, plan, "plan-attempt", [], 1, 10, PlaybackEmbeddedSubtitleFailure.Failure);
         Assert.Equal(PlaybackEmbeddedSubtitleFailure.Classification, request.Failure!.Classification);
-        Assert.Same(start.ClientPlaybackContext, request.ClientPlaybackContext);
+        PlaybackProbe.AssertSame(start.ClientPlaybackContext, request.ClientPlaybackContext);
     }
 
     [Fact]

@@ -116,11 +116,18 @@ internal static class SessionComparison
     /// </summary>
     private static string Describe(LoopbackApiRequest request)
     {
-        var json = request.Body.StartsWith('{') ? JsonNode.Parse(request.Body)!.ToJsonString() : null;
+        var json = request.Body.StartsWith('{') ? WithoutNewIds(JsonNode.Parse(request.Body)!.AsObject()).ToJsonString() : null;
         var headers = request.Headers.Select(header => (Name: header.Key.ToLowerInvariant(), header.Value))
             .Where(header => header.Name != "host" && (json is null || header.Name != "content-length"))
             .Select(header => $"{header.Name}: {header.Value}").Order(StringComparer.Ordinal);
         return $"{request.Method} {request.Target}\n{string.Join('\n', headers)}\n{json ?? request.Body}";
+    }
+
+    /// <summary>Two ids of a plan's summary are made up for each.</summary>
+    private static JsonObject WithoutNewIds(JsonObject body)
+    {
+        if (body.ContainsKey("event_id")) (body["event_id"], body["plan_attempt_id"]) = ("event", "plan-attempt");
+        return body;
     }
 
     /// <summary>

@@ -30,15 +30,17 @@ public class LearnedLimitRequestTests
     [Fact]
     public void OnlyNeverIgnoresAndOnlyWithTheFeature()
     {
+        static string? Sent(string[] features, string mode, string? asked = null) => PlaybackReplan.Sent(
+            PlaybackReplan.ForSeek(Start(), Plan, "plan-attempt", [], 1, 30) with { ClientFeatures = features, LearnedLimit = asked }, mode: mode).LearnedLimit;
         string[] with = ["playback_plan_v3", ConnectionSpeed.BufferingQualityFeature];
-        Assert.Equal("ignore", PlaybackProtocol.LearnedLimit(with, BufferingQualityMode.Never));
-        Assert.Null(PlaybackProtocol.LearnedLimit(with, BufferingQualityMode.Ask));
-        Assert.Null(PlaybackProtocol.LearnedLimit(with, BufferingQualityMode.Always));
+        Assert.Equal("ignore", Sent(with, "never"));
+        Assert.Null(Sent(with, "ask"));
+        Assert.Null(Sent(with, "always"));
         // An explicit choice (Restore quality's clear) wins over the mode.
-        Assert.Equal("clear", PlaybackProtocol.LearnedLimit(with, BufferingQualityMode.Never, PlaybackProtocol.LearnedLimitClear));
+        Assert.Equal("clear", Sent(with, "never", "clear"));
         // The server refuses the field without buffering_quality_v1.
-        Assert.Null(PlaybackProtocol.LearnedLimit(["playback_plan_v3"], BufferingQualityMode.Never));
-        Assert.Null(PlaybackProtocol.LearnedLimit(["playback_plan_v3"], BufferingQualityMode.Always, PlaybackProtocol.LearnedLimitClear));
+        Assert.Null(Sent(["playback_plan_v3"], "never"));
+        Assert.Null(Sent(["playback_plan_v3"], "always", "clear"));
     }
 
     [Theory]

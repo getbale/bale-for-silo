@@ -1,4 +1,5 @@
 using Bale.Core.Playback;
+using Bale.Core.Settings;
 
 namespace Bale.Core.Tests;
 
@@ -38,10 +39,8 @@ public sealed class ConnectionCallsTests
             async player => await player.ReportSpeedAsync(new(48_000, 30_000_000, 5_000, "ethernet", false, true))),
         ["playback.reset_limit"] = ("/api/v2/playback/connection/learned-limit", true, async player => await player.ResetLimitAsync()),
         ["playback.route_event"] = ("/api/v2/playback/route-events", false, async player => await player.ReportRouteAsync(
-            new("installation é", "event", 3, "attempt-id", PlaybackRouteEvents.PlanSummary, new Dictionary<string, string> { ["delivered_kbps"] = "\"8\"" })
-            {
-                SessionId = "s/1", AppliedQuirkIds = ["q"],
-            })),
+            new("adoption", 125_000, 2, 9_000, 6_000, 63_000, BufferingQualityMode.Always, BufferingAction.Lowered, 44_100) { ThroughputKbps = 30_000 },
+            PlaybackTestSupport.Start(), "s/1 é", new() { PlanId = "plan \"1\"", PlanAttemptKey = "key", AppliedQuirks = [new() { Id = "q" }] })),
     };
 
     public static TheoryData<string> CallNames => new(Calls.Keys);

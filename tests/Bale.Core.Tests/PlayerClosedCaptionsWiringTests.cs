@@ -79,7 +79,7 @@ public class PlayerClosedCaptionsWiringTests
     [Fact]
     public void ChannelsAreOfferedFromTheTickAndListedLastInBothMenus()
     {
-        InOrder(Section(Read("PlayerPage.cs.txt"), "private async void OnTick(", "if (_recording || _seeking) return;"), "UpdateCaptions();");
+        InOrder(Section(Read("PlayerPage.cs.txt"), "private void OnTick(", "if (_seeking) return;"), "UpdateCaptions();");
         Assert.Contains("public PlaybackClosedCaptions Captions { get; } = new();", Read("PlayerPage.cs.txt"));
         var captions = Read("PlayerPage.Captions.cs.txt");
         // Until every channel was found (a channel can start later in the stream), about once a second.
@@ -116,7 +116,7 @@ public class PlayerClosedCaptionsWiringTests
             "if (!attempt.Captions.PlanPlays(attempt.Plan))",
             "await AttachCaptionsAsync(attempt, media);",
             "UpdateTrackValues();");
-        foreach (var server in new[] { "ReplanAsync", "PlaybackReplan.", "_trackPicks", "SaveTrackPicks", "SaveTrackPreferenceAsync" })
+        foreach (var server in new[] { ".AskFor", ".Take(", "_trackPicks", "SaveTrackPicks", "SaveTrackPreferenceAsync" })
             Assert.DoesNotContain(server, pick);
 
         // The Off a CC pick sends stages no pick, so its plan saves nothing.
@@ -170,7 +170,7 @@ public class PlayerClosedCaptionsWiringTests
     {
         // In place: the answer's server subtitle ends CC, an Off keeps it, drawn again on the cleared overlay.
         InOrder(Section(Read("PlayerPage.Tracks.cs.txt"), "private bool TryAdoptSubtitleInPlace(", "private void SaveTrackPicks("),
-            "attempt.Plan = answer;", "ClearSubtitles();", "StartSubtitles(attempt, media);", "AdoptCaptions(attempt, media);");
+            "attempt.Play!.Take(answer);", "ClearSubtitles();", "StartSubtitles(attempt, media);", "AdoptCaptions(attempt, media);");
         InOrder(Section(Read("PlayerPage.Captions.cs.txt"), "private void AdoptCaptions(", "private Task PickSubtitleAsync("),
             "if (attempt.Captions.PlanPlays(attempt.Plan)) _ = AttachCaptionsAsync(attempt, media);", "else DetachCaptions(media);");
 

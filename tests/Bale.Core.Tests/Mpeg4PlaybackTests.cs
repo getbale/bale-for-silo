@@ -144,8 +144,8 @@ public class Mpeg4PlaybackTests
         var plan = Plan();
         var route = PlaybackRoutePolicy.Decide(plan, false);
         var seek = PlaybackReplan.ForSeek(start, plan, "mount", [], 1, 60);
-        Assert.Same(start.ClientCapabilities, seek.ClientCapabilities);
-        Assert.Same(start.ClientPlaybackContext, seek.ClientPlaybackContext);
+        PlaybackProbe.AssertSame(start.ClientCapabilities, seek.ClientCapabilities);
+        PlaybackProbe.AssertSame(start.ClientPlaybackContext, seek.ClientPlaybackContext);
         var failed = PlaybackReplan.ForFailure(start, plan, "mount", [], 1, 60, new("player_failure"), route);
         AssertWithdrawn(failed.ClientCapabilities, failed.ClientPlaybackContext);
         Assert.Contains("server transcode required", failed.Failure!.Message);

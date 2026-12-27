@@ -445,7 +445,7 @@ console's app-mode output is at most 60 Hz, so files above 60 fps transcode, and
    only through that software entry and then play on the hardware decoder (the route ignores the frame rate); without it
    they transcode.
 2. When the failed route was a refused software route of a hardware codec, let the replan
-   (`without_failed_fallbacks`) withdraw that codec for the attempt (flat lists and its hardware entries), so the server
+   (`player_session/withdraw.rs`) withdraw that codec for the attempt (flat lists and its hardware entries), so the server
    transcodes to another codec instead of offering a remux that fails the same way (HEVC RExt, VP9 profile 1/3, 8-bit
    H.264 4:2:2/4:4:4). Still needed after phase A for files outside the software envelopes (4K RExt).
 
@@ -494,7 +494,7 @@ withdrawn (the server transcodes), keeping position and tracks. That safety net 
 | Route | `route.rs` | `hardware_admits` unchanged; done (phase B): `console_downscale` takes software routes when `software_stage` holds |
 | Stage on software frames | `FfmpegSource.cs`, `video_output_guard.rs` | done (phase B). FFmpeg software uses the stage's keys. The native guard checks the live software stream and its output |
 | Tone map promise | `tone_map.rs` (`can_manage`) | done (phase B): also 10/12-bit HDR inside a software envelope, any chroma, never DV (`SoftwareDynamicRangeMappingSupported`) |
-| Failure | `software_decode.rs` (`without_failed_fallbacks`) | done (fix 2): a failed software route withdraws every software entry and, for a hardware codec, the codec itself |
+| Failure | `player_session/withdraw.rs` (`ffmpeg_route`) | done (fix 2): a failed software route withdraws every software entry and, for a hardware codec, the codec itself |
 | Tuning | `SoftwareDecodeTuning` | decode-ahead/BufferTime apply to any software video; `threads=4` changed nothing at 4K30 |
 | Device gate | `software_video_supported` | unchanged: Series consoles with AVX2 only (no software entries otherwise, so no fallback) |
 | Version choice | `formatting.rs` (`match_display`) | done: hardware entries count only for profiles the hardware decodes; the 1080p fallback through `fallback_admits`, never the 4K entry |

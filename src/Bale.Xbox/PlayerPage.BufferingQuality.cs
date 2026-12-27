@@ -35,11 +35,9 @@ public sealed partial class PlayerPage
     private BufferingPillKind? _bufferingPillShown;
 
     /// <summary>Who to tell about one adopted plan when it stops playing.</summary>
-    private sealed class BufferingPlanRecord(PlanSummaryContext context, SiloClient client, string installationId, int networkChanges)
+    private sealed class BufferingPlanRecord(PlaybackPlanRecord plan, int networkChanges)
     {
-        public PlanSummaryContext Context { get; } = context;
-        public SiloClient Client { get; } = client;
-        public string InstallationId { get; } = installationId;
+        public PlaybackPlanRecord Plan { get; } = plan;
         public int NetworkChanges { get; } = networkChanges;
         /// <summary>
         /// Played over HLS: its reading is the segments' transfer timing (<see cref="SegmentThroughput"/>), slow-link
@@ -69,13 +67,12 @@ public sealed partial class PlayerPage
 
     /// <summary>
     /// A replan the player sends for its own reasons (track change, seek reanchor, failure recovery): the playing plan's
-    /// quality and, after a lowering, its kept estimate (PlaybackReplan.WithClientReplan).
+    /// quality and, after a lowering, its kept estimate (replan_body.rs, keep_lowered).
     /// </summary>
     private BufferingQualityReplan? ClientBufferingReplan(string operation) => _bufferingController?.ClientReplan(operation);
 
     /// <summary>
-    /// A plan became the playing plan: call after <c>attempt.Plan</c>, <c>PlanAttemptId</c> and the session are set,
-    /// before it mounts. <paramref name="controllerInitiated"/> is true only for the controller's own quality_change.
+    /// A plan became the playing plan: call after <see cref="PlaybackAttempt.Take"/>, before it mounts. <paramref name="controllerInitiated"/> is true only for the controller's own quality_change.
     /// </summary>
     private void AdoptBufferingPlan(Attempt attempt, bool controllerInitiated, int? requestedEstimateKbps)
     {
@@ -84,19 +81,18 @@ public sealed partial class PlayerPage
 #if DEBUG_SERVER
             if (attempt.DebugUrl is not null) return;
 #endif
-            if (attempt.Plan is not { } plan || attempt.Start is not { } start || attempt.Services is not { } services) return;
+            if (attempt.Play is not { } play || attempt.Services is null) return;
             var controller = Buffering;
             // The outgoing source is gone already: report its reload (or pause) to the plan it belonged to.
             UpdateBufferingSignals(attempt);
             controller.Mode = attempt.Client.Playback.Speed.IgnoreLimits ? Bale.Core.Settings.BufferingQualityMode.Never : attempt.Client.Settings.BufferingQuality.Value;
-            // PlaybackClient drops source, observed throughput and learned_limit unless the attempt negotiated
+            // Rust drops source, observed throughput and learned_limit unless the attempt negotiated
             // buffering_quality_v1, so the controller always fills them in.
             controller.SendsBufferingQualityFields = true;
             var id = (++_bufferingAdoptions).ToString(CultureInfo.InvariantCulture);
-            _bufferingPlans[id] = new(PlanSummaryContext.From(start.PlaybackAttemptId, attempt.SessionId, plan, attempt.PlanAttemptId,
-                attempt.ServerFeatures), attempt.Client, services.Installation.InstallationId, ConnectionSpeedService.NetworkChanges);
+            _bufferingPlans[id] = new(play.RememberPlan(), ConnectionSpeedService.NetworkChanges);
             // The outgoing plan's summary goes out inside this call, measured by the meter it played under.
-            controller.PlanAdopted(BufferingQualityPlans.From(plan, id, start.QualityPreference, attempt.ServerFeatures, requestedEstimateKbps),
+            controller.PlanAdopted(BufferingQualityPlans.From(play.Plan, id, play.Asked.QualityPreference, play.ServerFeatures, requestedEstimateKbps),
                 controllerInitiated);
             _planThroughput.Reset();
             _segmentThroughput.Reset();
@@ -256,7 +252,7 @@ public sealed partial class PlayerPage
         Attempt? current = null;
         try
         {
-            if (_attempt is not { Media: { FailureQueued: false } media, Plan: { } plan, Start: { } start } attempt
+            if (_attempt is not { Media: { FailureQueued: false } media, Play: { } play } attempt
                 || !IsCurrent(attempt, media) || attempt.SessionId is null)
             {
                 Buffering.ReplanRefused();
@@ -268,17 +264,16 @@ public sealed partial class PlayerPage
                 ? player.PlaybackSession.PlaybackState == MediaPlaybackState.Paused : media.StartPaused;
             // silo-server 4a73f48/d22e55f: a seek still waiting, not the clock it has not moved yet.
             var position = ReplanSeekPosition(attempt);
-            // silo-android 878c972c4: the slow-link claim goes with the reading it rests on, or not at all. The request is
-            // built once, so a resend keeps what this one sends.
+            // silo-android 878c972c4: the slow-link claim goes with the reading it rests on, or not at all. A resend repeats
+            // what this one sends.
             var sent = change.WithEvidenceAtSend(MeasuredPlanThroughput());
-            var request = PlaybackReplan.ForQualityChange(start, plan, attempt.PlanAttemptId, attempt.AttemptedPlanKeys,
-                attempt.Replanned ? 2 : 1, position, sent);
             Log.Info("player: buffering replan " + (restore ? "restore" : "lower")
                 + " estimate=" + (sent.BandwidthEstimateKbps?.ToString(CultureInfo.InvariantCulture) ?? "-")
                 + " source=" + (sent.BandwidthEstimateSource ?? "-")
                 + " observed=" + (sent.ObservedThroughputKbps?.ToString(CultureInfo.InvariantCulture) ?? "-")
                 + (ReferenceEquals(sent, change) ? "" : " evidence=gone"));
-            var decision = await SendBufferingReplanAsync(attempt, request);
+            var answer = await SendBufferingReplanAsync(attempt, play, position, sent);
+            var decision = answer.Decision;
             // Outcome is a server enum code; never log the plan or its URL.
             Log.Info($"player: buffering replan outcome={decision.Outcome}");
             if (!IsCurrent(attempt, media) || media.FailureQueued || !PlaybackMessages.ValidatePlayable(decision).IsPlayable
@@ -294,21 +289,18 @@ public sealed partial class PlayerPage
             Pause(attempt);
             DisposeSubtitles();
             DisposeMount(attempt);
-            attempt.Plan = decision.PlaybackPlan!;
-            attempt.ServerFeatures = decision.ServerFeatures ?? [];
-            attempt.Start = start with { QualityPreference = change.QualityPreference };
-            attempt.PlanAttemptId = Guid.NewGuid().ToString();
+            play.Take(answer);
             // The viewer's newest seek made while the replan was in flight, when the new plan can start there.
-            var resume = TakeReplanSeek(attempt.Plan, position);
-            attempt.Position = _sourcePosition = PlaybackProgressive.MountSourceStart(attempt.Plan, resume);
-            AdoptBufferingPlan(attempt, controllerInitiated: true, request.BandwidthEstimateKbps);
+            var resume = TakeReplanSeek(play.Plan, position);
+            attempt.Position = _sourcePosition = PlaybackProgressive.MountSourceStart(play.Plan, resume);
+            AdoptBufferingPlan(attempt, controllerInitiated: true, sent.BandwidthEstimateKbps);
             adopted = true;
             // The lowering is adopted: the mount that ran out of its start budget is gone with its held failure.
             attempt.HeldStartDeadline = null;
             _state = "loading";
             SetLoading(true);
-            var timeline = PlaybackTimeline.From(attempt.Plan.Timeline);
-            await MountPlanAsync(attempt, PlaybackProgressive.MountPlayerStart(attempt.Plan,
+            var timeline = PlaybackTimeline.From(play.Plan.Timeline);
+            await MountPlanAsync(attempt, PlaybackProgressive.MountPlayerStart(play.Plan,
                 timeline.PlayerForSource(resume) ?? timeline.PlayerStartSeconds), paused);
             await OpenedReplacementAsync(attempt);
             UpdateTrackValues();
@@ -347,7 +339,8 @@ public sealed partial class PlayerPage
     /// Sends the replan, resending it once with the same body (and replan_request_id, so the server replays its decision)
     /// when it got no response.
     /// </summary>
-    private static async Task<PlaybackDecision> SendBufferingReplanAsync(Attempt attempt, PlaybackReplanRequestV3 request)
+    private static async Task<PlaybackNewPlan> SendBufferingReplanAsync(Attempt attempt, PlaybackAttempt play, double position,
+        BufferingQualityReplan change)
     {
         for (var tries = 0; ; tries++)
         {
@@ -355,7 +348,7 @@ public sealed partial class PlayerPage
             deadline.CancelAfter(TimeSpan.FromSeconds(15));
             try
             {
-                return await attempt.Client.Playback.ReplanAsync(attempt.SessionId!, request, attempt.Services!.Installation, deadline.Token);
+                return await (tries == 0 ? play.AskForQualityAsync(position, change, deadline.Token) : play.AskAgainAsync(deadline.Token));
             }
             catch (Exception ex) when (tries == 0 && !attempt.Cancellation.IsCancellationRequested
                 && (IsNetworkFailure(ex) || ex is OperationCanceledException))
@@ -374,19 +367,18 @@ public sealed partial class PlayerPage
         // A sample too low for what the plan just played without a stall is the playback rate, not the connection.
         if (throughput is { } kbps && PlanThroughput.PlaybackPaced(kbps, summary.DeliveredKbps, summary.StallCount)) throughput = null;
         summary = summary with { ThroughputKbps = throughput };
-        var routeEvent = PlaybackRouteEvents.ForPlanSummary(summary, record.Context, record.InstallationId, Guid.NewGuid().ToString());
         Log.Info(string.Create(CultureInfo.InvariantCulture,
-            $"player: plan summary played={summary.PlayedMs} stalls={summary.StallCount} stall_ms={summary.StallTotalMs} longest={summary.StallLongestMs} action={BufferingQualityWire.Action(summary.Action)} throughput={throughput?.ToString(CultureInfo.InvariantCulture) ?? "-"} sent={(routeEvent is null ? "no" : "yes")}"));
-        if (routeEvent is not null) _ = PostPlanSummaryAsync(record.Client, routeEvent);
+            $"player: plan summary played={summary.PlayedMs} stalls={summary.StallCount} stall_ms={summary.StallTotalMs} longest={summary.StallLongestMs} action={BufferingQualityWire.Action(summary.Action)} throughput={throughput?.ToString(CultureInfo.InvariantCulture) ?? "-"} sent={(record.Plan.IsWanted ? "yes" : "no")}"));
+        if (record.Plan.IsWanted) _ = PostPlanSummaryAsync(record.Plan, summary);
     }
 
     /// <summary>Best effort, never awaited by teardown: a summary must not hold up Back, an error or suspension.</summary>
-    private static async Task PostPlanSummaryAsync(SiloClient client, PlaybackRouteEventV2 routeEvent)
+    private static async Task PostPlanSummaryAsync(PlaybackPlanRecord plan, BufferingPlanSummary summary)
     {
         try
         {
             using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-            if (!await client.Playback.ReportRouteEventAsync(routeEvent, deadline.Token)) Log.Info("player: plan summary not accepted");
+            if (!await plan.SendSummaryAsync(summary, deadline.Token)) Log.Info("player: plan summary not accepted");
         }
         catch (Exception ex) { LogFailure("plan summary", ex); }
     }
@@ -516,7 +508,7 @@ public sealed partial class PlayerPage
                 + $"Throughput: {MeasuredPlanThroughput()?.ToString(CultureInfo.InvariantCulture) ?? "-"} kbps ({_planThroughput.Bytes} bytes; HLS segments {_segmentThroughput.Bytes} bytes in {(long)_segmentThroughput.Time.TotalMilliseconds} ms)\n"
                 + $"Kept estimate: {controller?.KeptEstimateKbps?.ToString(CultureInfo.InvariantCulture) ?? "-"}\n"
                 + $"Pill: {(controller?.Pill is { } pill ? pill.Kind.ToString() : controller?.PillPending == true ? "hidden" : "none")}\n"
-                + $"Plan summaries: {(_attempt?.ServerFeatures.Contains(PlaybackProtocol.PlanSummaryFeature) == true ? "advertised" : "not advertised")}\n");
+                + $"Plan summaries: {(_attempt?.ServerFeatures.Contains(PlaybackPlanRecord.Feature) == true ? "advertised" : "not advertised")}\n");
         }
     }
 

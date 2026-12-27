@@ -145,7 +145,7 @@ pub struct Pill {
 }
 
 /// `buffering_action`: the last action on a plan (wire spellings).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Action {
     None,

@@ -80,53 +80,12 @@ public class PlaybackSeekTests
         Assert.Equal(80, request.PositionSeconds);
         Assert.Equal("plan", request.FailedPlanId);
         Assert.Equal("route", request.PlanAttemptKey);
-        Assert.Same(start.ClientCapabilities, request.ClientCapabilities);
-        Assert.Same(start.ClientPlaybackContext, request.ClientPlaybackContext);
+        PlaybackProbe.AssertSame(start.ClientCapabilities, request.ClientCapabilities);
+        PlaybackProbe.AssertSame(start.ClientPlaybackContext, request.ClientPlaybackContext);
         Assert.Equal("1080p", request.QualityPreference);
         Assert.True(request.Metered);
         Assert.Equal(5000, request.BandwidthCapKbps);
         Assert.Throws<ArgumentOutOfRangeException>(() => PlaybackReplan.ForSeek(start, Plan(), "mount", [], 1, double.NaN));
-    }
-
-    [Fact]
-    public void ReanchorMayRotateTheTransportAndTimelineButNotTheSessionOrRecipe()
-    {
-        var current = Plan();
-        var next = Plan();
-        next.Timeline = new TimelineV3 { SourceStartSeconds = 80, TimelineOffsetSeconds = 80 };
-        next.Stream!.Url = "/api/v2/playback/rotated/stream";
-        var decision = Decision(next);
-        Assert.True(PlaybackSeekReanchor.Matches(current, decision, "session", "file"));
-        next.PlanId = "another";
-        Assert.False(PlaybackSeekReanchor.Matches(current, decision, "session", "file"));
-        next.PlanId = current.PlanId;
-        next.EffectiveRecipe!.VideoCodec = "hevc";
-        Assert.False(PlaybackSeekReanchor.Matches(current, decision, "session", "file"));
-    }
-
-    [Theory]
-    [InlineData("session")]
-    [InlineData("plan-session")]
-    [InlineData("file")]
-    [InlineData("track")]
-    [InlineData("route")]
-    [InlineData("delivery")]
-    [InlineData("feature")]
-    public void ReanchorRejectsIdentityOrRouteChanges(string mutation)
-    {
-        var next = Plan();
-        var decision = Decision(next);
-        switch (mutation)
-        {
-            case "session": decision.SessionId = "other"; break;
-            case "plan-session": next.SessionId = "other"; break;
-            case "file": next.EffectiveMediaFileId = "other"; break;
-            case "track": next.SelectedTracks!.Audio!.Index = 2; break;
-            case "route": next.PlanAttemptKey = "other"; break;
-            case "delivery": next.Delivery = "original_http"; break;
-            case "feature": decision.ServerFeatures = []; break;
-        }
-        Assert.False(PlaybackSeekReanchor.Matches(Plan(), decision, "session", "file"));
     }
 
     [Fact]
@@ -138,7 +97,7 @@ public class PlaybackSeekTests
         var seek = Read("PlayerPage.Seek.cs.txt");
         Assert.Contains("await SeekAsync(new PlaybackSeek(target))", seek);
         Assert.Contains("_skipTarget ?? SourcePosition(attempt)", seek);
-        Assert.Contains("if (_recording || _seeking) return", Read("PlayerPage.cs.txt"));
+        Assert.Contains("if (_seeking) return", Read("PlayerPage.cs.txt"));
         Assert.DoesNotContain("ex.Message", seek);
         var injection = Read("DebugServer.cs.txt");
         Assert.Contains("LeftTrigger = name == \"lt\" ? 1 : 0", injection);
@@ -154,11 +113,6 @@ public class PlaybackSeekTests
         Stream = new StreamV3 { Protocol = "hls", MimeType = "application/vnd.apple.mpegurl" },
         EffectiveRecipe = new EffectiveRecipe { VideoCodec = "h264", AudioCodec = "aac", DynamicRange = "sdr", Height = 1080 },
         SelectedTracks = new SelectedTracks { Audio = new TrackIdentity { Id = "audio", Index = 0 } },
-    };
-
-    private static PlaybackDecision Decision(PlaybackPlan plan) => new()
-    {
-        Outcome = "playable", SessionId = "session", PlaybackPlan = plan, ServerFeatures = [PlaybackSeekReanchor.Feature],
     };
 
     private static string Read(string file) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, file));

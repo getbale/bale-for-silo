@@ -22,6 +22,7 @@
 
   <ItemGroup>
     <Using Include="Xunit" />
+    <None Include="Fixtures/playback-journal-v1.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="Fixtures/PlaybackReplanEnvelope.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="Fixtures/buffering-quality-v1-probe-vectors.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="Fixtures/buffering-quality-v1-vectors.json" CopyToOutputDirectory="PreserveNewest" />

@@ -1,7 +1,7 @@
 //! What the server decides about a play, and the plan in it (silo-server protocol_v3.go; in C#: PlaybackPlan.cs).
 //!
-//! The plan goes both ways as one type: `playback.start` and `playback.replan` read it from the server's answer for C#,
-//! and C# hands it back to the functions that decide how to play it. It has only what C# or one of those functions reads.
+//! The plan goes both ways as one type: a start or a new plan (player_session) reads it from the server's answer, C# gets a
+//! copy, and hands that to the functions that decide how to play it. It has only what one of them reads.
 //! A plan holds stream addresses and grants, so nothing here has a `Debug`: never log them.
 
 use std::collections::BTreeMap;
@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::api::answer::{Field, field};
-use crate::dotnet::optional_double;
+use crate::dotnet::{is_blank, optional_double};
 
 /// Objects of the server's answer, in which every field can be missing. An odd one is read as the generated client reads
 /// it (api/answer.rs): a field of another type is missing, and anything but an object is one without fields.
@@ -248,6 +248,14 @@ server_objects! {
     AvailableQuality {
         label: String,
         bitrate_kbps: i64,
+    }
+}
+
+impl PlaybackDecision {
+    pub fn is_playable(&self) -> bool {
+        self.outcome.as_deref() == Some("playable")
+            && !is_blank(self.session_id.as_deref())
+            && self.playback_plan.is_some()
     }
 }
 

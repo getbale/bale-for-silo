@@ -18,7 +18,7 @@ internal static class PlaybackTestSupport
         """;
     public const string Decision = """
         {"protocol_version":3,"server_features":["playback_plan_v3","neutral_playback_v3_contract_v1"],
-         "outcome":"playable","session_id":"session"}
+         "outcome":"playable","session_id":"session","playback_plan":{"plan_id":"plan","plan_attempt_key":"key"}}
         """;
 
     public static SiloClient Create(HandlerServer server) => CreateAt(server.Uri);

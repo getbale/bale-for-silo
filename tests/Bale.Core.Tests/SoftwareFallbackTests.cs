@@ -84,7 +84,7 @@ public sealed class SoftwareFallbackTests
         // The start request opts into software decode, and every claim names a bundled FFmpeg decoder.
         var start = PlaybackStartBuilder.Build("file", "profile", "attempt", null, PlaybackSelection.Auto, Device, PlaybackTestSupport.Identity);
         Assert.Contains(PlaybackProtocol.SoftwareVideoDecodeFeature, start.ClientFeatures);
-        Assert.Equal(Device.VideoDecode, start.ClientCapabilities.VideoDecode);
+        PlaybackProbe.AssertSame(Device.VideoDecode, start.ClientCapabilities.VideoDecode);
         // Claimed whatever the probe found: the software decoder doesn't depend on it.
         Assert.Equal(fallback.Select(Shape), ConsoleEvidence.Default.VideoDecode.Where(decode => !decode.Hardware
             && SoftwareDecodePolicy.SoftwareFallbackVideoCodecs.Contains(decode.Codec)).Select(Shape));
@@ -157,7 +157,7 @@ public sealed class SoftwareFallbackTests
         // The refused open's replan withdraws the codec, so the server can't plan a copy of the stream again.
         var start = PlaybackStartBuilder.Build("file", "profile", "attempt", null, PlaybackSelection.Auto, Device, PlaybackTestSupport.Identity);
         var replan = PlaybackReplan.ForFailure(start, file.Plan, "attempt", [], 1, 0,
-            new PlaybackFailureV3("decoder_failure", "open failed", "FFmpegInteropX"), route);
+            new PlaybackFailureV3("decoder_failure", "open failed"), route);
         Assert.DoesNotContain(replan.ClientCapabilities.VideoDecode, decode => decode.Codec == codec);
         Assert.DoesNotContain(codec, replan.ClientCapabilities.CodecsVideo);
         Assert.False(Decodes(file.Versions[0], replan.ClientCapabilities.VideoDecode));
@@ -171,7 +171,7 @@ public sealed class SoftwareFallbackTests
         Assert.True(route.SoftwareFallback);
         var start = PlaybackStartBuilder.Build("file", "profile", "attempt", null, PlaybackSelection.Auto, Device, PlaybackTestSupport.Identity);
         var replan = PlaybackReplan.ForFailure(start, file.Plan, "attempt", [], 1, 0,
-            new PlaybackFailureV3("decoder_failure", "decode failed", "FFmpegInteropX"), route);
+            new PlaybackFailureV3("decoder_failure", "decode failed"), route);
         Assert.DoesNotContain(replan.ClientCapabilities.VideoDecode, decode => decode.Codec == "h264");
         Assert.DoesNotContain(replan.ClientCapabilities.VideoDecode, decode => !decode.Hardware);
         Assert.DoesNotContain(PlaybackProtocol.SoftwareVideoDecodeFeature, replan.ClientFeatures);

@@ -20,6 +20,7 @@ use crate::grid_calls::{self, GridAnswer};
 use crate::landing_calls::{self, LandingAnswer};
 use crate::login_source::LoginSource;
 use crate::playback_calls::{connection, markers, session as playback};
+use crate::player_session::error::SessionError;
 use crate::rating_sources;
 use crate::request_calls;
 use crate::server_probe;
@@ -95,7 +96,7 @@ struct Start {
 /// What C# makes its exceptions of (BaleCoreApi.cs).
 #[derive(Serialize)]
 #[serde(tag = "error", rename_all = "snake_case")]
-enum Failed {
+pub(crate) enum Failed {
     Stopped,
     /// `failure`: http_request.rs's `Failure`.
     NoAnswer {
@@ -111,6 +112,15 @@ enum Failed {
     Broken {
         message: String,
     },
+    /// Only a player's questions fail in the ways from here on (player_session/error.rs). `code`: the system's own.
+    Journal {
+        code: Option<i32>,
+    },
+    DamagedJournal,
+    Impossible {
+        message: &'static str,
+    },
+    Position,
 }
 
 impl From<ApiError> for Failed {
@@ -124,6 +134,21 @@ impl From<ApiError> for Failed {
             ApiError::Unreadable => Failed::Unreadable,
             ApiError::Invalid(message) => Failed::Invalid { message },
             ApiError::OtherQuery => Failed::OtherQuery,
+        }
+    }
+}
+
+impl From<SessionError> for Failed {
+    fn from(error: SessionError) -> Self {
+        match error {
+            SessionError::Api(error) => error.into(),
+            SessionError::Journal(error) => Failed::Journal {
+                code: error.raw_os_error(),
+            },
+            SessionError::DamagedJournal => Failed::DamagedJournal,
+            SessionError::Impossible(message) => Failed::Impossible { message },
+            SessionError::Position => Failed::Position,
+            SessionError::Broken(message) => broken(message.to_owned()),
         }
     }
 }
@@ -207,10 +232,6 @@ fn run(
         "account.libraries" => plain(&account_calls::profiles::libraries(api)?),
         "profiles.list" => plain(&account_calls::profiles::list(api)?),
         "playback.capabilities" => plain(&playback::capabilities(api)?),
-        "playback.start" => plain(&playback::start(api, &arguments(start)?)?),
-        "playback.replan" => plain(&playback::replan(api, &arguments(start)?)?),
-        "playback.progress" => plain(&playback::progress(api, &arguments(start)?)?),
-        "playback.stop" => plain(&playback::stop(api, &arguments(start)?)?),
         "playback.markers" => {
             let markers = markers::of_file(api, &arguments(start)?)?;
             Ok((json(&())?, markers.map(Page::Markers)))
@@ -219,7 +240,6 @@ fn run(
         "playback.speed_test" => plain(&connection::speed_test(api, &arguments(start)?)?),
         "playback.speed_report" => plain(&connection::report_speed(api, &arguments(start)?)?),
         "playback.reset_limit" => plain(&connection::reset_limit(api)?),
-        "playback.route_event" => plain(&connection::report_route(api, &arguments(start)?)?),
         "server.info" => plain(&server_probe::info(api)?),
         "server.version" => plain(&server_probe::version(api)?),
         "server.identity" => plain(&server_probe::identity(api)?),
@@ -519,9 +539,7 @@ mod tests {
             ("device.start", json!({ "name": ["secret"] })),
             ("device.poll", json!({ "code": { "secret": 1 } })),
             ("session.refresh", json!({ "refresh_token": ["secret"] })),
-            ("playback.start", json!({ "body": ["secret"] })),
-            ("playback.replan", json!({ "body": "secret" })),
-            ("playback.stop", json!({ "session": 7, "body": "secret" })),
+            ("playback.speed_report", json!({ "body": ["secret"] })),
             ("playback.speed_test", json!({ "address": "secret" })),
         ] {
             let start = json!({ "call": name, "headers": [], "arguments": arguments });

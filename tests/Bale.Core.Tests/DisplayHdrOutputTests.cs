@@ -414,10 +414,10 @@ public class DisplayHdrOutputTests : IDisposable
         var player = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "PlayerPage.cs.txt"));
         var recovery = player[player.IndexOf("private async Task RecoverCoreAsync", StringComparison.Ordinal)..];
         Assert.Contains("if (attempt.Replanned)", recovery);
-        Assert.Contains("PlaybackReplan.ForHdrOutputFailure", recovery);
-        Assert.Contains("hdrOutputFailed && DisplayHdrPolicy.RequiresHdr10(attempt.Plan)", recovery);
+        Assert.Contains("attempt.Play!.AskForSdrAsync(", recovery);
+        Assert.Contains("hdrOutputFailed && DisplayHdrPolicy.RequiresHdr10(plan)", recovery);
         Assert.True(recovery.IndexOf("await _hdrOutput.RestoreAsync()", StringComparison.Ordinal)
-            < recovery.IndexOf("Playback.ReplanAsync", StringComparison.Ordinal));
+            < recovery.IndexOf("attempt.Play!.AskFor", StringComparison.Ordinal));
         var stop = player[player.IndexOf("private async Task StopAttemptAsync", StringComparison.Ordinal)..];
         Assert.True(stop.IndexOf("await _hdrOutput.RestoreAsync()", StringComparison.Ordinal)
             < stop.IndexOf("await StopSessionAsync", StringComparison.Ordinal));

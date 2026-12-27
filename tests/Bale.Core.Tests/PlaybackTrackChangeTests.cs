@@ -16,7 +16,7 @@ public class PlaybackTrackChangeTests
         Assert.Equal(new PlaybackTrackIdentityV3("file:file:audio:2", 2), request.SelectedTracks.Audio);
         Assert.Equal(new PlaybackTrackIdentityV3("file:file:subtitle:3", 3), request.SelectedTracks.Subtitle);
         Assert.Null(request.Failure);
-        Assert.Same(start.ClientCapabilities, request.ClientCapabilities);
+        PlaybackProbe.AssertSame(start.ClientCapabilities, request.ClientCapabilities);
     }
 
     [Fact]

@@ -362,7 +362,7 @@ public class PlaybackRoutePolicyTests
         plan.Source.BitDepth = 10;
         var route = PlaybackRoutePolicy.Decide(plan, false, hardwareDecode: device.VideoDecode);
         Assert.True(route.SoftwareVideo);
-        var failure = new PlaybackFailureV3("decoder_failure", "open failed", "MediaPlayer");
+        var failure = new PlaybackFailureV3("decoder_failure", "open failed");
         var replan = PlaybackReplan.ForFailure(start, plan, "attempt", [], 1, 0, failure, route);
         // The player refuses that software route, and a profile-blind hardware entry could admit a remux of the same
         // stream again (HEVC RExt, H.264 4:2:2), so H.264 leaves the attempt and the server transcodes to HEVC.

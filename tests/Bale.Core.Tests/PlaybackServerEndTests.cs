@@ -18,14 +18,6 @@ public class PlaybackServerEndTests
         {"type":"https://siloserver.org/docs/api/v2/problems/playback_session_paused_timeout",
          "title":"Playback session paused too long","status":410,"detail":"Playback stopped because it was paused for too long."}
         """;
-    private const string Ended = """
-        {"type":"https://siloserver.org/docs/api/v2/problems/playback_session_ended",
-         "title":"Playback session ended","status":410,"detail":"An administrator ended this playback session","reason":"admin"}
-        """;
-    private const string Stalled = """
-        {"type":"https://siloserver.org/docs/api/v2/problems/playback_session_ended",
-         "title":"Playback session ended","status":410,"detail":"Playback made no progress","reason":"no_progress"}
-        """;
 
     private static readonly PlaybackPlan Plan = new()
     {
@@ -48,18 +40,15 @@ public class PlaybackServerEndTests
             PlaybackReplan.ForFailure(start, Plan, "plan-attempt", [], 1, 30, new("decoder_failure"), route).ClientFeatures);
     }
 
+    /// <summary>
+    /// Which answers mean what: native/bale-core/src/player_session/tests/ended.rs, and PlayerCallsTests against the old rule.
+    /// </summary>
     [Fact]
-    public void OnlyA410WithEitherEndTypeSaysTheSessionIsOver()
+    public void EachEndIsKnownByItsName()
     {
-        Assert.Equal(PlaybackServerEnd.PausedTimeout, PlaybackServerEnds.From(Problem(410, "playback_session_paused_timeout")));
-        // Only `admin` names an administrator; the server may leave the reason out or add new ones.
-        Assert.Equal(PlaybackServerEnd.Administrator, PlaybackServerEnds.From(Problem(410, "playback_session_ended", "admin")));
-        Assert.Equal(PlaybackServerEnd.NoProgress, PlaybackServerEnds.From(Problem(410, "playback_session_ended", "no_progress")));
-        Assert.Equal(PlaybackServerEnd.Unspecified, PlaybackServerEnds.From(Problem(410, "playback_session_ended")));
-        Assert.Equal(PlaybackServerEnd.Unspecified, PlaybackServerEnds.From(Problem(410, "playback_session_ended", "something_new")));
-        Assert.Null(PlaybackServerEnds.From(Problem(410, "unsupported_source")));
-        Assert.Null(PlaybackServerEnds.From(Problem(404, "playback_session_ended")));
-        Assert.Null(PlaybackServerEnds.From(new Problem { ResponseStatusCode = 410, Type = "playback_session_ended" }));
+        foreach (var end in Enum.GetValues<PlaybackServerEnd>())
+            Assert.Equal(end, PlaybackServerEnds.From(new Problem { SessionOver = PlaybackServerEnds.LogName(end) }));
+        Assert.Null(PlaybackServerEnds.From(new Problem()));
         Assert.Null(PlaybackServerEnds.From(new HttpRequestException("offline")));
         Assert.Null(PlaybackServerEnds.From(null));
     }
@@ -86,8 +75,8 @@ public class PlaybackServerEndTests
         });
         using var server = new HandlerServer(handler);
         using var client = Create(server);
-        var journal = new InMemoryPlaybackJournal();
-        var reporter = client.Playback.CreateProgressReporter(new Installation(), journal, "login");
+        using var journal = new JournalFile();
+        var reporter = client.Playback.CreateProgressReporter(new Installation(), journal.Path, "login");
         await reporter.AttachSessionAsync("session");
 
         var progress = await Assert.ThrowsAsync<Problem>(() => reporter.ReportProgressAsync("session", 600, true));
@@ -97,42 +86,10 @@ public class PlaybackServerEndTests
         Assert.Equal(PlaybackServerEnd.PausedTimeout, PlaybackServerEnds.From(replan));
 
         await reporter.StopAsync("session", 600, true);
-        Assert.True(Assert.Single(await journal.ReadAsync()).Terminal);
+        Assert.True((await journal.EntryAsync()).Terminal);
         Assert.Equal(0, await reporter.ReplayAsync());
         Assert.Single(deletes);
     }
-
-    [Theory]
-    [InlineData(PausedTimeout, PlaybackServerEnd.PausedTimeout)]
-    [InlineData(Ended, PlaybackServerEnd.Administrator)]
-    [InlineData(Stalled, PlaybackServerEnd.NoProgress)]
-    public async Task TheHeartbeatEndsOnlyWhenTheServerEndedTheSession(string answer, PlaybackServerEnd expected)
-    {
-        var sent = 0;
-        var handler = new Handler((request, body) => request.Method == HttpMethod.Get ? Json(HttpStatusCode.OK, Capabilities)
-            // A passing failure keeps the heartbeat going, and so does what a proxy says while the server restarts; the end stops it.
-            : ++sent switch
-            {
-                1 => Json(HttpStatusCode.ServiceUnavailable, """{"title":"Dependency unavailable","status":503}"""),
-                2 => new(HttpStatusCode.NotFound) { Content = new StringContent("404 page not found", Encoding.UTF8, "text/plain") },
-                _ => Json(HttpStatusCode.Gone, answer),
-            });
-        using var server = new HandlerServer(handler);
-        using var client = Create(server);
-        var reporter = client.Playback.CreateProgressReporter(new Installation(), new InMemoryPlaybackJournal(), "login",
-            new ImmediateClock());
-        await reporter.AttachSessionAsync("session", 42, true);
-
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-        Assert.Equal(expected, await reporter.RunAsync("session", timeout.Token));
-        Assert.Equal(3, sent);
-        Assert.Equal(expected, PlaybackServerEnds.From(reporter.LastProgressError));
-    }
-
-    private static Problem Problem(int status, string code, string? reason = null) => new()
-    {
-        ResponseStatusCode = status, Type = "https://siloserver.org/docs/api/v2/problems/" + code, Reason = reason,
-    };
 
     private static HttpResponseMessage Stop(List<string> deletes, string? body)
     {
@@ -152,29 +109,6 @@ public class PlaybackServerEndTests
             var body = request.Content is null ? null : await request.Content.ReadAsStringAsync(cancellationToken);
             if (body is not null) JsonDocument.Parse(body).Dispose();
             return answer(request, body);
-        }
-    }
-
-    /// <summary>Every timer fires at once (on the pool) and moves the clock by its due time, so each heartbeat is due.</summary>
-    private sealed class ImmediateClock : TimeProvider
-    {
-        private long _ticks;
-        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
-        public override long GetTimestamp() => Interlocked.Read(ref _ticks);
-        public override DateTimeOffset GetUtcNow() => DateTimeOffset.UnixEpoch + TimeSpan.FromTicks(GetTimestamp());
-
-        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
-        {
-            Interlocked.Add(ref _ticks, Math.Max(0, dueTime.Ticks));
-            ThreadPool.QueueUserWorkItem(_ => callback(state));
-            return new Timer();
-        }
-
-        private sealed class Timer : ITimer
-        {
-            public bool Change(TimeSpan dueTime, TimeSpan period) => true;
-            public void Dispose() { }
-            public ValueTask DisposeAsync() => default;
         }
     }
 }

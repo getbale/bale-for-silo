@@ -295,7 +295,7 @@ with the same `SubtitleStyle` as text subtitles), never plain.
   channel either; a new attempt starts on CC1): Android keeps a player-discovered
   CEA-608 track as keep-current, so a recovery keeps the viewer's subtitles (`TvPlayerViewModel.kt`
   selectedSubtitleTrackIndex). Bale's replans already ask for no subtitle after the Off (the plan's selected tracks
-  and `PlaybackReplan.WithTracks`), and every mount draws its new decoder while CC is on, unless its plan plays a
+  and what `player_session/attempt.rs` keeps of them), and every mount draws its new decoder while CC is on, unless its plan plays a
   server subtitle (which ends CC, as a pick of it does).
 
 **Debug.** `bale-debug.sh where` has a `Captions:` line: `offered` (the channels found, `cc1,cc3`, or `no`), `picked`

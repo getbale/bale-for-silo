@@ -12,7 +12,6 @@ public static class ConnectionSpeed
 {
     public const string BufferingQualityFeature = "buffering_quality_v1";
     public const string ConnectionSpeedFeature = "connection_speed_v1";
-    public const string ProbeSource = "probe";
     /// <summary>A missing or unreadable Retry-After on a 429 holds automatic tests this long.</summary>
     public static readonly TimeSpan DefaultRetryAfter = TimeSpan.FromSeconds(30);
 

@@ -506,7 +506,7 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
         Assert.DoesNotContain("#if", claims);
         var player = Read("PlayerPage.cs.txt");
         var detect = player.IndexOf("var capabilities = await DetectClaimsAsync(attempt);", StringComparison.Ordinal);
-        var build = player.IndexOf("PlaybackStartBuilder.Build(request.Detail", StringComparison.Ordinal);
+        var build = player.IndexOf("PlaybackStart.Of(request.Detail", StringComparison.Ordinal);
         Assert.True(detect >= 0 && build > detect);
     }
 

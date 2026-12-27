@@ -85,7 +85,7 @@ rather than leaving them transparent so they cost nothing while hidden.
    First part, code done 2026-11-16: Audio and Subtitles buttons in the transport row (pills
    "Audio · English", "Subtitles · Off" on focus) open the Detail page's track lists for the playing
    file; a pick sends a `track_change` replan of the same session at the current position
-   (`PlaybackReplan.ForTrackChange`) and remounts like a seek reanchor; a refused change keeps
+   (`PlaybackAttempt.AskForTracksAsync`) and remounts like a seek reanchor; a refused change keeps
    playback as it was. Since 2026-11-17 (d74061d7) direct play switches audio locally (the mounted file
    carries every track), as the official TV app does; packages (remux, transcode) still replan. The local
    switch still pauses briefly (the wrapper flushes and seeks; fork measuring since bale.92) and its wait never

@@ -458,8 +458,8 @@ public class RustPortDifferentialTests
                 Executor = Pick(random, new string?[] { null, "client", "server", "Client" }),
                 RecipeVersion = Pick(random, new string?[] { null, "1", "2" }),
                 ValidatedClaims = random.Next(4) == 0 ? null
-                    : random.Next(2) == 0 ? DolbyVision7Policy.Transformation.ValidatedClaims.Reverse().ToList()
-                    : DolbyVision7Policy.Transformation.ValidatedClaims.Take(random.Next(4)).ToList(),
+                    : random.Next(2) == 0 ? Reference.DolbyVision7Policy.Transformation.ValidatedClaims.Reverse().ToList()
+                    : Reference.DolbyVision7Policy.Transformation.ValidatedClaims.Take(random.Next(4)).ToList(),
             }).ToList();
         }
         return plan;

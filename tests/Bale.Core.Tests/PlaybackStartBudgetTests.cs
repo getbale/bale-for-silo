@@ -93,7 +93,6 @@ public class PlaybackStartBudgetTests
         var failure = PlaybackStartBudget.Failure;
         Assert.Equal("noPlayableTrackWithinBudget", failure.Classification);
         Assert.Equal("Playback didn't start within 45 seconds.", failure.Message);
-        Assert.Null(failure.DecoderName);
         Assert.True(PlaybackStartBudget.Is(failure));
         Assert.False(PlaybackStartBudget.Is(null));
         Assert.False(PlaybackStartBudget.Is(PlaybackReplan.Classify(null, false, true)));
@@ -120,13 +119,13 @@ public class PlaybackStartBudgetTests
         var request = PlaybackReplan.ForFailure(start, plan, "plan-attempt", ["prior"], 1, 42.5, PlaybackStartBudget.Failure, route);
 
         Assert.Equal("failure_recovery", request.Operation);
-        Assert.Same(PlaybackStartBudget.Failure, request.Failure);
+        Assert.Equal(new PlaybackSentFailure(PlaybackStartBudget.Failure.Classification, PlaybackStartBudget.Failure.Message), request.Failure);
         Assert.Equal(new[] { "prior", plan.PlanAttemptKey! }, request.AttemptedPlanKeys);
         Assert.Equal(42.5, request.PositionSeconds);
         // A start that ran out of time is no evidence about a decoder, a console stage or an audio track.
-        Assert.Same(start.ClientFeatures, request.ClientFeatures);
-        Assert.Same(start.ClientCapabilities, request.ClientCapabilities);
-        Assert.Same(start.ClientPlaybackContext, request.ClientPlaybackContext);
+        PlaybackProbe.AssertSame(start.ClientFeatures, request.ClientFeatures);
+        PlaybackProbe.AssertSame(start.ClientCapabilities, request.ClientCapabilities);
+        PlaybackProbe.AssertSame(start.ClientPlaybackContext, request.ClientPlaybackContext);
         Assert.Equal("auto", request.QualityPreference);
     }
 
@@ -137,10 +136,10 @@ public class PlaybackStartBudgetTests
         var plan = PlaybackRoutePolicyTests.Plan(PlaybackProgressive.Delivery, "hevc", "aac");
         var request = PlaybackReplan.ForFailure(start, plan, "plan-attempt", [], 1, 0, PlaybackStartBudget.Failure,
             new PlaybackRouteDecision(true, false, "hevc", "aac", 0, 1920, 1080));
-        Assert.Same(PlaybackStartBudget.Failure, request.Failure);
+        Assert.Equal(new PlaybackSentFailure(PlaybackStartBudget.Failure.Classification, PlaybackStartBudget.Failure.Message), request.Failure);
         Assert.False(request.ClientPlaybackContext.Deliveries["progressive"].Enabled);
-        Assert.Equal(start.ClientPlaybackContext.Deliveries["original_http"], request.ClientPlaybackContext.Deliveries["original_http"]);
-        Assert.Same(start.ClientCapabilities, request.ClientCapabilities);
+        PlaybackProbe.AssertSame(start.ClientPlaybackContext.Deliveries["original_http"], request.ClientPlaybackContext.Deliveries["original_http"]);
+        PlaybackProbe.AssertSame(start.ClientCapabilities, request.ClientCapabilities);
     }
 
     [Fact]

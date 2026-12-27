@@ -149,7 +149,7 @@ public class HardwareDecodeClaimsTests
         var start = PlaybackStartBuilder.Build("file", "profile", "attempt", null, PlaybackSelection.Auto,
             ConsoleEvidence.Default, PlaybackTestSupport.Identity);
         var plan = PlaybackRoutePolicyTests.Plan("original_http", "hevc", "pcm_s24le");
-        var failure = new PlaybackFailureV3("decoder_failure", "open failed", "MediaPlayer");
+        var failure = new PlaybackFailureV3("decoder_failure", "open failed");
         var replan = PlaybackReplan.ForFailure(start, plan, "attempt", [], 1, 0, failure, PlaybackRoutePolicy.Decide(plan, false));
         Assert.DoesNotContain(replan.ClientCapabilities.CodecsAudio, codec => SoftwareDecodePolicy.NormalizeCodec(codec) == "pcm");
         Assert.All(replan.ClientPlaybackContext.Deliveries.Values,
@@ -249,7 +249,7 @@ public class HardwareDecodeClaimsTests
         Assert.Contains(codec, SoftwareDecodePolicy.WithoutSoftwareVideo(claims).VideoCodecs);
 
         var plan = PlaybackRoutePolicyTests.Plan("original_http", codec, "aac");
-        var failure = new PlaybackFailureV3("decoder_failure", "open failed", "MediaPlayer");
+        var failure = new PlaybackFailureV3("decoder_failure", "open failed");
         var replan = PlaybackReplan.ForFailure(start, plan, "attempt", [], 1, 0, failure, PlaybackRoutePolicy.Decide(plan, false));
         Assert.DoesNotContain(codec, replan.ClientCapabilities.CodecsVideo);
         Assert.DoesNotContain(replan.ClientCapabilities.VideoDecode, entry => entry.Codec == codec);
@@ -329,7 +329,7 @@ public class HardwareDecodeClaimsTests
     {
         var start = PlaybackStartBuilder.Build("file", "profile", "attempt", null, PlaybackSelection.Auto,
             ConsoleEvidence.ForHardware(Series), PlaybackTestSupport.Identity);
-        var failure = new PlaybackFailureV3("decoder_failure", "open failed", "MediaPlayer");
+        var failure = new PlaybackFailureV3("decoder_failure", "open failed");
 
         var vp9 = PlaybackRoutePolicyTests.Plan("original_http", "vp9", "opus");
         var request = PlaybackReplan.ForFailure(start, vp9, "attempt", [], 1, 0, failure, PlaybackRoutePolicy.Decide(vp9, false));

@@ -40,8 +40,29 @@ impl Stop {
         &self.stopped
     }
 
+    /// Asks `is_over` again after every [`Stop::wake`], until it says so, the stop comes or it is `until`.
+    pub(crate) fn wait_for(&self, until: Option<Instant>, mut is_over: impl FnMut() -> bool) {
+        let mut guard = self.lock.lock().unwrap_or_else(PoisonError::into_inner);
+        while !is_over() && !self.is_stopped() {
+            let left = until.map(|until| until.saturating_duration_since(Instant::now()));
+            guard = match left {
+                None => (self.changed.wait(guard)).unwrap_or_else(PoisonError::into_inner),
+                Some(Duration::ZERO) => return,
+                Some(left) => {
+                    let waited = self.changed.wait_timeout(guard, left);
+                    waited.unwrap_or_else(PoisonError::into_inner).0
+                }
+            };
+        }
+    }
+
+    pub(crate) fn wake(&self) {
+        let _guard = self.lock.lock().unwrap_or_else(PoisonError::into_inner);
+        self.changed.notify_all();
+    }
+
     /// Waits for `delay`. False once stopped.
-    fn wait(&self, delay: Duration) -> bool {
+    pub(crate) fn wait(&self, delay: Duration) -> bool {
         let guard = self.lock.lock().unwrap_or_else(PoisonError::into_inner);
         let _guard = self
             .changed
