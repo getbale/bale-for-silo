@@ -397,7 +397,6 @@ impl Part {
                     right,
                     system_font,
                     spacing,
-                    fits_in_xaml,
                 } => {
                     if text.is_empty() {
                         continue;
@@ -414,7 +413,7 @@ impl Part {
                             _ => Font::Bold,
                         },
                     };
-                    let mut style = Text {
+                    let style = Text {
                         text,
                         font,
                         size: size * scale,
@@ -425,11 +424,6 @@ impl Part {
                         max_lines: (*lines).max(1),
                         spacing: spacing * scale,
                     };
-                    if *fits_in_xaml {
-                        // XAML's measured box and DirectWrite's tracked advance can differ.
-                        // Keep a line XAML showed in full at least as wide as its Rust layout.
-                        style.max_width = style.max_width.max(gfx.advance(&style)?.ceil());
-                    }
                     let drawn = if *centered {
                         gfx.text_centered(&style)?
                     } else if *right {

@@ -63,7 +63,6 @@ impl StatusLineView {
             right: false,
             system_font: None,
             spacing: 0.0,
-            fits_in_xaml: false,
         };
         self.part.reset()?;
         self.part.set(&self.gfx, vec![panel, words], scale)

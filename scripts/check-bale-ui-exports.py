@@ -60,15 +60,6 @@ REQUIRED = frozenset("""
     bale_ui_pieces_open
     bale_ui_pieces_resize
     bale_ui_pieces_set
-    bale_ui_player_focus
-    bale_ui_player_measure
-    bale_ui_player_open
-    bale_ui_player_overlay
-    bale_ui_player_progress
-    bale_ui_player_set
-    bale_ui_player_shelf
-    bale_ui_player_shelf_picture
-    bale_ui_player_show
     bale_ui_resize
     bale_ui_resume
     bale_ui_return_slot

@@ -102,7 +102,6 @@ impl<'a> Label<'a> {
             right: self.side == Side::Right,
             system_font: None,
             spacing: self.spacing as f32,
-            fits_in_xaml: false,
         }
     }
 }

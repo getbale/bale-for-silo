@@ -70,7 +70,6 @@ fn words(piece: &Piece) -> Value {
             right,
             system_font: None,
             spacing,
-            fits_in_xaml: false,
         } => {
             json!({ "kind": "text", "rect": rect, "text": text, "weight": weight, "size": size, "line": line,
             "color": color, "lines": lines, "centered": centered, "right": right, "spacing": spacing })

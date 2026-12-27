@@ -47,8 +47,6 @@ pub enum Piece {
         right: bool,
         system_font: Option<String>,
         spacing: f32,
-        /// XAML laid out this tracked line without ellipsizing.
-        fits_in_xaml: bool,
     },
     Clip([f32; 4]),
     Fill(Fill),
