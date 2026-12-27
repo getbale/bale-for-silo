@@ -14,7 +14,7 @@ mod writes;
 
 use std::panic::resume_unwind;
 
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 
 use crate::api::{Api, ApiError, encoded};
 use crate::catalog::wire::requests::{
@@ -51,12 +51,10 @@ pub struct TitleArguments {
     pub force: bool,
 }
 
-/// What the server lets the viewer do, and its own words for `GET /rust-requests`.
-#[derive(Debug, PartialEq, Serialize)]
+/// Whether the viewer has requests, and the server's own words for it.
+#[derive(Debug, PartialEq)]
 pub struct Status {
     enabled: bool,
-    follow_supported: bool,
-    remove_supported: bool,
     summary: String,
 }
 
@@ -98,8 +96,6 @@ pub fn status(
     viewer.state()?.set_features(features);
     Ok(Status {
         enabled,
-        follow_supported: features.follow,
-        remove_supported: features.remove,
         summary: summary(&answer),
     })
 }

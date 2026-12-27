@@ -1,5 +1,4 @@
 using Bale.Core.Browse;
-using Bale.Xbox.Controls;
 using Windows.System;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
@@ -40,9 +39,6 @@ internal static class XamlFocusRouter
         VirtualKey.Down or VirtualKey.GamepadDPadDown or VirtualKey.GamepadLeftThumbstickDown => GridDirection.Down,
         _ => null,
     };
-
-    internal static bool IsFocusable(Control control) =>
-        control is { Visibility: Visibility.Visible, IsEnabled: true, IsTabStop: true };
 
     internal static bool Within(DependencyObject? source, DependencyObject region)
     {

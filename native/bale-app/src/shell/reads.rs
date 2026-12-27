@@ -31,7 +31,9 @@ impl Shell {
                 self.on_probed(&library, matches!(answer, Ok(Answer::HasCollections(true))));
             }
             (Call::Profiles, Ok(Answer::Profiles(members))) => self.on_profiles(&members),
-            (Call::Requests { .. }, Ok(Answer::Requests(enabled))) => self.on_requests(enabled),
+            (Call::Requests { .. }, Ok(Answer::Requests(status))) => {
+                self.on_requests(status.is_enabled());
+            }
             // Also without an answer: then the cards get Bale's own badges.
             (Call::Badges { .. } | Call::Ratings, _) => self.ask(Request::LookRead),
             // What was known before still counts.

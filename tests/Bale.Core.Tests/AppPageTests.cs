@@ -30,40 +30,7 @@ public sealed class AppPageTests
         Assert.True(JsonNode.DeepEquals(expected, JsonNode.Parse(json)), $"expected {expected.ToJsonString()}, got {json}");
 
     [Fact]
-    public void ASourceIsNamedAsThePageReadsIt()
-    {
-        GridSource[] sources =
-        [
-            GridSource.History(),
-            GridSource.Personal("watchlist"),
-            GridSource.Personal("favorites", inline: true, fallback: true),
-            GridSource.Section("recent", "Recently Added", null, null, "4"),
-            GridSource.Section("recent", "Recently Added", "7", "movie", "7"),
-            GridSource.Library("7", "Movies", "movie"),
-            GridSource.Library("9", "Music", null),
-            GridSource.Collections("7", "Movies", "movie"),
-            GridSource.Collection(new CollectionTarget("12", true, "7", null), "Heists", libraryType: "movies"),
-        ];
-        var samples = Samples("grid-sources.json").AsArray();
-        Assert.Equal(samples.Count, sources.Length);
-        foreach (var (sample, source) in samples.Zip(sources)) Same(sample!, source.Json);
-    }
-
-    [Fact]
-    public void ACollectionOnALibrarysPageBelongsToThatLibrary()
-    {
-        var target = new CollectionTarget("12", false, "7", null);
-        Assert.Equal("7", JsonNode.Parse(GridSource.Collection(target, "Heists").Json)!["library_id"]!.GetValue<string>());
-        Assert.Equal("9", JsonNode.Parse(GridSource.Collection(target, "Heists", "9", "movie").Json)!["library_id"]!.GetValue<string>());
-    }
-
-    [Fact]
-    public void TheSameListIsTheSameSource()
-    {
-        Assert.Equal(GridSource.Personal("watchlist", inline: true), GridSource.Personal("watchlist", inline: true));
-        Assert.NotEqual(GridSource.Personal("watchlist", inline: true), GridSource.Personal("favorites", inline: true));
-        Assert.NotEqual(GridSource.Personal("watchlist", inline: true), GridSource.Personal("watchlist"));
-    }
+    public void ASourceIsNamedAsThePageReadsIt() => Same(Samples("grid-sources.json")[0]!, GridSource.History().Json);
 
     /// <summary>host.json's <c>saved</c>.</summary>
     private static SavedServerState Saved
@@ -100,7 +67,7 @@ public sealed class AppPageTests
                     BufferingQualityMode.Ask, "#e5a00d", "#80c0ff", new ServerConnection(null, Offered: true, Metered: false, IsTesting: true)),
                 saved: Saved, canGoBack: true, signIn: new(PlaybackTestSupport.Identity, "Cinema"))));
         Same(samples["starts"]!,
-            AppPage.GridStart(GridSource.Library("7", "Movies", "movie"), "profile", "{\"sort\":\"title\"}", true),
+            AppPage.GridStart(new("""{"kind":"library","library_id":"7","title":"Movies","media_type":"movie"}"""), "profile", "{\"sort\":\"title\"}", true),
             AppPage.GridStart(GridSource.History(), null, null, false),
             AppPage.PersonStart("9"),
             AppPage.SearchStart(),

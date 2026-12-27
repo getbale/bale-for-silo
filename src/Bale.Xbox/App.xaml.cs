@@ -1,8 +1,6 @@
-using Bale.Xbox.Controls;
 using Bale.Xbox.Services;
 using Bale.Xbox.Views;
 using Bale.Core.Playback;
-using Bale.Core.Browse;
 using Windows.ApplicationModel;
 using Windows.ApplicationModel.Activation;
 using Windows.System;

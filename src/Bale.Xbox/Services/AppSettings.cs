@@ -31,19 +31,6 @@ internal static class AppSettings
     public static string? ProfileScope(string? profileId) =>
         profileId is null ? null : Servers.ActiveAccount is { } account ? account.ProfileScope(profileId) : profileId;
 
-    /// <summary>The library a multi-library tab is scoped to, per server, account, profile and tab (Skyline §8).</summary>
-    public static string? GetLibraryScope(string? profileId, string tab)
-    {
-        if (Servers.ActiveAccount is not { } account) return null;
-        // Only the account migrated from the first install-wide session may inherit its old scope.
-        return StoredSettings.LibraryOfTab(account.ServerScope, profileId, tab, account.AdoptsLegacyData ? account.CredentialKey : null);
-    }
-
-    public static void SetLibraryScope(string? profileId, string tab, string libraryId)
-    {
-        if (Servers.ActiveAccount is { } account) StoredSettings.KeepLibraryOfTab(account.ServerScope, profileId, tab, libraryId);
-    }
-
     // SignInServer.kt / ServerBranding.kt cache the public name per server, including after sign-out.
     public static string? GetServerName(string server) =>
         ServerAddress.TryParse(server, out var address) && Servers.Find(address)?.FetchedName is { } name ? name : StoredSettings.ServerName(server);
@@ -67,7 +54,5 @@ internal static class AppSettings
     }
 
     // An empty value records a successful fetch from a server that has no accent configured.
-    public static bool HasCachedServerAccent(string server) => StoredSettings.ServerAccent(server) is not null;
-
     public static void CacheServerAccent(string server, string? accent) => StoredSettings.KeepServerAccent(server, accent);
 }

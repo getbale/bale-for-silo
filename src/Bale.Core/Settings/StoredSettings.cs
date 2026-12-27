@@ -77,18 +77,6 @@ public static class StoredSettings
     /// <summary>Which login the player's journal belongs to (repository/SequencedPlayback.kt); made when there is none.</summary>
     public static string PlaybackLogin(string accountScope) => Text(OfAccount(accountScope))!;
 
-    /// <summary>The library a multi-library tab is scoped to, per server, account, profile and tab (Skyline §8).</summary>
-    /// <param name="inheritsAs">The vault key of an account taken over from an older version, which may inherit its choice.</param>
-    public static string? LibraryOfTab(string accountScope, string? profile, string tab, string? inheritsAs) =>
-        Text(new("library_of_tab", json =>
-        {
-            WriteTab(json, accountScope, profile, tab);
-            json.WriteString("inherits_as", inheritsAs);
-        }));
-
-    public static void KeepLibraryOfTab(string accountScope, string? profile, string tab, string library) =>
-        Write(new("library_of_tab", json => WriteTab(json, accountScope, profile, tab)), library);
-
     /// <summary>The profile's own accent, over its server's.</summary>
     public static string? ProfileAccent(string profileScope) => Text(OfProfile(profileScope));
 
@@ -149,13 +137,6 @@ public static class StoredSettings
         json.WriteString("library", library.Library);
         json.WriteString("media_type", library.MediaType);
     });
-
-    private static void WriteTab(Utf8JsonWriter json, string accountScope, string? profile, string tab)
-    {
-        json.WriteString("account_scope", accountScope);
-        json.WriteString("profile", profile);
-        json.WriteString("tab", tab);
-    }
 
     private static string? Text(Setting setting) => Read(setting).GetString();
 

@@ -44,13 +44,6 @@ public sealed partial class PageFrame : Frame
 #endif
 
     internal Task WhenTransitionSettledAsync() => _transitionFinished?.Task ?? Task.CompletedTask;
-    internal static Task WhenPageTransitionsSettleAsync(PageFrame? contentFrame)
-    {
-        var root = Window.Current?.Content as PageFrame;
-        var rootTransition = root?.WhenTransitionSettledAsync() ?? Task.CompletedTask;
-        return contentFrame is null || ReferenceEquals(contentFrame, root)
-            ? rootTransition : Task.WhenAll(rootTransition, contentFrame.WhenTransitionSettledAsync());
-    }
 
     /// <summary>Replaces a Rust page that could not open with its XAML destination.</summary>
     internal static async void FallbackFrom(Page page, Type destination, object? parameter)
@@ -304,7 +297,7 @@ public sealed partial class PageFrame : Frame
                 DebugDetailOpenTiming.Shared.At("fadeStart");
                 _debugFadeStarted = DebugDetailOpenTiming.Shared.Now();
             }
-            // Back until the returning shell is ready to fade in, cached or built anew ("shell-cache", docs/ui-memory.md).
+            // Back until the returning shell is ready to fade in, cached or built anew.
             if (generation == _generation && restoreFocus && page is ShellPage shell)
                 DebugServer.RecordShellReturn(fresh: !shell.DebugIsReentry, Environment.TickCount64 - _debugNavigatingAt);
             if (generation == _generation && restoreFocus && page is RustAppPage { ShowsTitle: true })

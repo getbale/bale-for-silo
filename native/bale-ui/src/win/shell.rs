@@ -196,11 +196,7 @@ impl ShellView {
         self.menu = menu;
         let Some(menu) = &self.menu else {
             if pieces::installed() {
-                let closed = pieces::Content {
-                    animate: true,
-                    ..pieces::Content::default()
-                };
-                pieces::with("menu closes", |view| view.set(closed));
+                pieces::with("menu closes", |view| view.set(pieces::Content::default()));
             }
             return;
         };
@@ -224,11 +220,7 @@ impl ShellView {
         });
         if let Some(model) = model {
             pieces::with("menu", |view| {
-                view.set(pieces::Content {
-                    model,
-                    open: true,
-                    animate: true,
-                })
+                view.set(pieces::Content { model, open: true })
             });
         }
         if !pieces::installed() {

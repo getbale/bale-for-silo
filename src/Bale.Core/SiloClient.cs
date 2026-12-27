@@ -33,9 +33,8 @@ public sealed partial class SiloClient : IDisposable
         Landing = new LandingFeed(_native, Settings);
         Grids = new GridFeed(_native);
         Calendar = new CalendarFeed(_native, Settings);
-        LibraryBrowse = new LibraryBrowseFeed(_native);
         Detail = new DetailFeed(_native, detailBackdropWidth);
-        Requests = new Requests.RequestsFeed(_native);
+        Requests = new Requests.RequestsFeed();
         SubtitleSettings = new Settings.SubtitleSettingsFeed(_native, () => ProfileId is { Length: > 0 } profile ? Server.AbsoluteUri + "\n" + profile : null);
         Playback = new Playback.PlaybackClient(_native, server, CapturePlaybackScope, CaptureHeadersAsync)
         {
@@ -56,13 +55,11 @@ public sealed partial class SiloClient : IDisposable
     /// <summary>The grid pages' cards, read and held by Rust.</summary>
     public GridFeed Grids { get; }
 
-    public LibraryBrowseFeed LibraryBrowse { get; }
-
     public CalendarFeed Calendar { get; }
 
     public DetailFeed Detail { get; }
 
-    public Requests.RequestsFeed Requests { get; }
+    internal Requests.RequestsFeed Requests { get; }
 
     /// <summary>Playback settings (auto-play) for the active profile on this device.</summary>
     public Settings.PlaybackSettingsFeed Settings { get; }
@@ -142,7 +139,6 @@ public sealed partial class SiloClient : IDisposable
     private void ForgetReadChoices()
     {
         Requests.Reset();
-        LibraryBrowse.RatingSources.Reset();
         Settings.Reset();
     }
 

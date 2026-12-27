@@ -109,6 +109,11 @@ pub trait Call: Send + 'static {
     /// What the log calls it.
     fn name(&self) -> &'static str;
 
+    /// What the log says of its answer; mostly nothing. A failure is logged for every call.
+    fn report(&self, _answer: &Self::Answer) -> Option<String> {
+        None
+    }
+
     /// Waits for the server, on a worker. It is made once more when the server refuses the login. `memory`: what the
     /// calls to this server share.
     fn make(&self, api: Api, memory: &Memory) -> Result<Self::Answer, ApiError>;

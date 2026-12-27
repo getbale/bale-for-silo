@@ -1,7 +1,6 @@
-//! The shell's Library and For You menus (rust-shell step 3), drawn from the host's model: `crate::cascade` lays them
-//! out, this draws the panels' shadows, chrome, rows and glyphs, and runs the 120 ms open and close (opacity 0 to 1,
-//! scale 0.96 to 1 around the tab, ease-out; the XAML menus' TopMenuPanelMotion, gone since step 4b-2) as composition
-//! animations. The host keeps focus, keys and actions (the menus' row data); it sends the model again on every change.
+//! The shell's Library and For You menus: `crate::cascade` lays them out, this draws the panels' shadows, chrome, rows and
+//! glyphs, and runs the 120 ms open and close (opacity 0 to 1, scale 0.96 to 1 around the tab, ease-out) as composition
+//! animations. The model comes again on every change.
 //!
 //! Cost: nothing per frame; a `set` that changed the layout draws again (a menu is a few dozen pieces).
 
@@ -30,12 +29,10 @@ const RESTING: f32 = 0.96;
 /// SkylinePanel's two shadows (TvSkylinePanelChrome.kt): black at 35 % blur 8 down 2, at 55 % blur 32 down 8.
 const SHADES: [(f32, f32, f32); 2] = [(0.35, 8.0, 2.0), (0.55, 32.0, 8.0)];
 
-/// What the host sends: the model, whether the menu is open, and whether animations are on.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Content {
     pub model: Model,
     pub open: bool,
-    pub animate: bool,
 }
 
 fn font(family: &str, weight: u16) -> Font {
@@ -127,7 +124,7 @@ impl PiecesView {
         })?;
         if !was_open || key != self.shown {
             if key != self.shown {
-                // A new menu starts from rest (TopMenuPanelMotion's restart); a reopened one from where it is.
+                // A new menu starts from rest; a reopened one from where it is.
                 self.motion
                     .StopAnimation(&windows_core::HSTRING::from("Opacity"))?;
                 self.motion
@@ -147,12 +144,10 @@ impl PiecesView {
         Ok(())
     }
 
-    /// The motion to `opacity` and `scale`: animated, or at once when animations are off.
     fn run(&self, opacity: f32, scale: f32) -> Result<()> {
         let visual: Visual = self.motion.cast()?;
-        let ms = if self.content.animate { MOTION_MS } else { 0 };
-        self.moves.fade(&visual, opacity, ms)?;
-        self.moves.scale_to(&visual, scale, ms)
+        self.moves.fade(&visual, opacity, MOTION_MS)?;
+        self.moves.scale_to(&visual, scale, MOTION_MS)
     }
 
     /// The focused row and the row count, for the stats.

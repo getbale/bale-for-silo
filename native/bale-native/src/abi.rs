@@ -60,20 +60,13 @@ use crate::Reply;
 #[cfg(feature = "debug-probes")]
 use crate::reply;
 
-/// Bumped whenever an export's signature or meaning changes; C# refuses a mismatched DLL.
-#[path = "bar_abi.rs"]
-mod bar_abi;
-#[path = "menu_abi.rs"]
-mod menu_abi;
-#[path = "pieces_abi.rs"]
-mod pieces_abi;
-
 #[path = "surface_abi.rs"]
 mod surface_abi;
 
 #[path = "app_abi/mod.rs"]
 mod app_abi;
 
+/// Bumped whenever an export's signature or meaning changes; C# refuses a mismatched DLL.
 const ABI_VERSION: u32 = 81;
 
 const OK: i32 = 0;

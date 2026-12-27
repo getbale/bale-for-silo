@@ -29,7 +29,7 @@ internal sealed partial class DebugServer
 
     /// <summary>
     /// A Back to the shell is prepared (return focus restored; the 500 ms fade-in starts now): how long it took from the
-    /// navigation's start, and whether the shell was the cached one or built anew ("shell-cache", docs/ui-memory.md).
+    /// navigation's start, and whether the shell was the cached one or built anew.
     /// </summary>
     internal static void RecordShellReturn(bool fresh, long elapsedMs)
     {

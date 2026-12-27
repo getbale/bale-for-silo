@@ -698,8 +698,12 @@ fn work<P: Screen>(app: u64, visit: Option<u64>, call: P::Call) {
         if stop.is_stopped() {
             return;
         }
-        if let Err(error) = &answer {
-            log::write(&format!("{name}: {}", kind_of(error)));
+        let report = match &answer {
+            Ok(answer) => call.report(answer),
+            Err(error) => Some(kind_of(error)),
+        };
+        if let Some(report) = report {
+            log::write(&format!("{name}: {report}"));
         }
         ui.post(move || {
             // It may have been ended while this was on its way to the thread.

@@ -3,11 +3,9 @@
 //! - `EdgeFadeMask` / `EdgeRamp`: linear edge-fade opacity masks for scrolling viewports
 //! - `OverlayMenuLayout`: detail, calendar-filter and card menu placement
 //! - `AzColumnLayout`: gapless vertically centred 28-entry magnified A–Z column
-//! - `TopBarTabState` / `TopBarLayout`: top-bar tab state, destination mapping, widths and mark geometry
 
 use crate::layout_tokens::{
-    INTER_ASCENT_UNITS, INTER_DESCENT_UNITS, INTER_UNITS_PER_EM, LayoutBand, LayoutText,
-    LayoutTokensTable, clamp_dotnet, max_dotnet, min_dotnet, snap,
+    LayoutBand, LayoutText, LayoutTokensTable, clamp_dotnet, max_dotnet, min_dotnet, snap,
 };
 
 // ---- AccentMark ----
@@ -488,150 +486,6 @@ pub fn az_column_rows(
     true
 }
 
-// ---- TopBarTab / TopBarTabState / TopBarLayout ----
-
-const TOP_BAR_PILL_REST_OPACITY: f64 = 0.35;
-const TOP_BAR_PILL_FOCUSED_OPACITY: f64 = 0.70;
-const TOP_BAR_CURRENT_PILL_REST_OPACITY: f64 = 0.45;
-const TOP_BAR_CURRENT_PILL_FOCUSED_OPACITY: f64 = 0.90;
-const TOP_BAR_OTHER_LABEL_REST_OPACITY: f64 = 0.35;
-const TOP_BAR_OTHER_LABEL_FOCUSED_OPACITY: f64 = 1.0;
-
-pub const TOP_BAR_GLYPH_GRID: f64 = 24.0;
-
-pub const TOP_BAR_TAB_SEARCH: i32 = 0;
-pub const TOP_BAR_TAB_HOME: i32 = 1;
-pub const TOP_BAR_TAB_MOVIES: i32 = 2;
-pub const TOP_BAR_TAB_SERIES: i32 = 3;
-pub const TOP_BAR_TAB_MUSIC: i32 = 4;
-pub const TOP_BAR_TAB_AUDIOBOOKS: i32 = 5;
-pub const TOP_BAR_TAB_MIXED: i32 = 6;
-pub const TOP_BAR_TAB_FOR_YOU: i32 = 7;
-pub const TOP_BAR_TAB_CALENDAR: i32 = 8;
-
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct NativeTopBarTabState {
-    pub pill_opacity: f64,
-    pub icon_opacity: f64,
-    pub current: u8,
-    pub expanded: u8,
-    pub _pad: [u8; 6],
-}
-
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct NativeTopBarMark {
-    pub x: f64,
-    pub y: f64,
-    pub width: f64,
-    pub height: f64,
-}
-
-pub fn top_bar_tab_state_resolve(
-    tab: i32,
-    current: Option<i32>,
-    focused: Option<i32>,
-    bar_focused: bool,
-) -> NativeTopBarTabState {
-    let selected = current == Some(tab);
-    let fill = match (selected, bar_focused) {
-        (true, true) => TOP_BAR_CURRENT_PILL_FOCUSED_OPACITY,
-        (true, false) => TOP_BAR_CURRENT_PILL_REST_OPACITY,
-        (false, true) => TOP_BAR_PILL_FOCUSED_OPACITY,
-        (false, false) => TOP_BAR_PILL_REST_OPACITY,
-    };
-    let icon = if selected || bar_focused {
-        TOP_BAR_OTHER_LABEL_FOCUSED_OPACITY
-    } else {
-        TOP_BAR_OTHER_LABEL_REST_OPACITY
-    };
-    NativeTopBarTabState {
-        pill_opacity: fill,
-        icon_opacity: icon,
-        current: u8::from(selected),
-        expanded: u8::from(focused == Some(tab)),
-        _pad: [0; 6],
-    }
-}
-
-fn eq_ascii_utf16(chars: &[u16], literal: &[u8]) -> bool {
-    chars.len() == literal.len()
-        && chars
-            .iter()
-            .zip(literal.iter())
-            .all(|(&u, &b)| u == b as u16)
-}
-
-pub fn top_bar_destination(page: Option<&[u16]>, library: Option<i32>) -> i32 {
-    if let Some(p) = page {
-        if eq_ascii_utf16(p, b"search") {
-            return TOP_BAR_TAB_SEARCH;
-        }
-        if eq_ascii_utf16(p, b"foryou") {
-            return TOP_BAR_TAB_FOR_YOU;
-        }
-        if eq_ascii_utf16(p, b"calendar") {
-            return TOP_BAR_TAB_CALENDAR;
-        }
-    }
-    match library {
-        Some(0) => TOP_BAR_TAB_MOVIES,
-        Some(1) => TOP_BAR_TAB_SERIES,
-        Some(2) => TOP_BAR_TAB_MUSIC,
-        Some(3) => TOP_BAR_TAB_AUDIOBOOKS,
-        None => TOP_BAR_TAB_HOME,
-        Some(_) => TOP_BAR_TAB_MIXED,
-    }
-}
-
-pub fn top_bar_icon_inset(tokens: &LayoutTokensTable) -> f64 {
-    (tokens.top_bar_height - tokens.top_bar_icon_size) / 2.0
-}
-
-pub fn top_bar_label_left(tokens: &LayoutTokensTable) -> f64 {
-    top_bar_icon_inset(tokens) + tokens.top_bar_icon_size + tokens.top_bar_label_gap
-}
-
-pub fn top_bar_width(tokens: &LayoutTokensTable, expanded: bool, label_width: f64) -> f64 {
-    if expanded {
-        top_bar_label_left(tokens) + label_width + tokens.top_bar_label_end_padding
-    } else {
-        tokens.top_bar_height
-    }
-}
-
-pub fn top_bar_mark(
-    tokens: &LayoutTokensTable,
-    expanded: bool,
-    label_width: f64,
-) -> NativeTopBarMark {
-    let icon_unit = tokens.top_bar_icon_size / TOP_BAR_GLYPH_GRID;
-    let height = tokens.top_bar_mark_height;
-    let ink_bottom = if expanded {
-        (tokens.top_bar_height
-            + tokens.body.size * ((INTER_ASCENT_UNITS - INTER_DESCENT_UNITS) as f64)
-                / (INTER_UNITS_PER_EM as f64))
-            / 2.0
-    } else {
-        top_bar_icon_inset(tokens) + 22.0 * icon_unit
-    };
-    NativeTopBarMark {
-        x: if expanded {
-            top_bar_label_left(tokens)
-        } else {
-            top_bar_icon_inset(tokens) + 4.0 * icon_unit
-        },
-        y: (ink_bottom + tokens.top_bar_height - height) / 2.0,
-        width: if expanded {
-            label_width
-        } else {
-            16.0 * icon_unit
-        },
-        height,
-    }
-}
-
 #[cfg(test)]
 mod menu_tests;
 
@@ -708,7 +562,7 @@ mod tests {
     }
 
     #[test]
-    fn edge_fade_and_az_and_top_bar_match_xbox() {
+    fn edge_fade_and_az_match_xbox() {
         let t = compute(XBOX).unwrap();
         let row = edge_fade_for_row(&t, 0.0, XBOX.width);
         assert_eq!(row.start.has_value, 1);
@@ -719,9 +573,5 @@ mod tests {
         let mut az = [NativeAzColumnRow::default(); AZ_ENTRY_COUNT];
         assert!(az_column_rows(&t, 14, &mut az));
         assert_eq!(az[0].top, 172.5);
-
-        assert_eq!(top_bar_icon_inset(&t), 6.0);
-        assert_eq!(top_bar_width(&t, false, 51.0), 28.0);
-        assert_eq!(top_bar_width(&t, true, 51.0), 91.0);
     }
 }

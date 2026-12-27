@@ -118,3 +118,32 @@ fn a_choice_and_the_tabs_outlive_the_visit_and_the_rest_ends_with_it() {
     assert_eq!(requests.group(), Some(REQUESTS));
     assert_eq!(probe.group(), None);
 }
+
+#[test]
+fn the_log_gets_the_servers_words_about_requests_and_ratings() {
+    let report = |call: Call, answer: Value| {
+        let server = TestServer::start(move |_| json_reply(&answer));
+        let stop = Stop::default();
+        let api = Api {
+            server: &server.base,
+            headers: &[],
+            stop: &stop,
+        };
+        let answer = call.make(api, &Memory::default()).unwrap();
+        call.report(&answer)
+    };
+    let refused = json!({ "requests_enabled": true, "allowed": false, "state": "available" });
+    assert_eq!(
+        report(Call::Requests { viewer: 1 }, refused).unwrap(),
+        "enabled=false, requests_enabled=true, allowed=false, state=available, follow_supported=null, remove_failed_supported=null"
+    );
+    let sources = json!([{ "source": "imdb" }, { "source": "rt_critic" }]);
+    let ratings = |state| json!({ "state": state, "sources": sources });
+    let shown = report(Call::Ratings, ratings("available"));
+    assert_eq!(shown.unwrap(), "imdb,rt_critic");
+    assert_eq!(report(Call::Ratings, ratings("disabled")).unwrap(), "none");
+    let collections = Call::HasCollections {
+        library: "7".into(),
+    };
+    assert!(report(collections, json!({ "items": [] })).is_none());
+}

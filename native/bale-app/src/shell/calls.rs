@@ -10,7 +10,7 @@ use bale_core::app_storage::profile::{self, LibraryTab as KeptTab};
 use bale_core::app_storage::{self, StoreError, Stores, server};
 use bale_core::grid_calls::library_shelves;
 use bale_core::household::Members;
-use bale_core::request_calls::{self, ViewerArguments};
+use bale_core::request_calls::{self, Status, ViewerArguments};
 use bale_core::saved_servers::{SavedAccount, to_base_url};
 use bale_core::server_probe;
 use bale_core::session_memory::Memory;
@@ -55,7 +55,9 @@ pub enum Answer {
     },
     HasCollections(bool),
     Profiles(Members),
-    Requests(bool),
+    Requests(Status),
+    /// Their names; the session has them.
+    Ratings(Vec<String>),
     /// The session has it.
     Look,
     Kept,
@@ -74,6 +76,19 @@ impl page::Call for Call {
             Self::Ratings => "shell.ratings",
             Self::ServerAccent => "shell.accent",
             Self::KeepLibrary { .. } => "shell.keep_library",
+        }
+    }
+
+    /// Why the menu has no Requests, or a list no sort by a rating: the server's own words.
+    fn report(&self, answer: &Answer) -> Option<String> {
+        match answer {
+            Answer::Requests(status) => {
+                let enabled = status.is_enabled();
+                Some(format!("enabled={enabled}, {}", status.summary()))
+            }
+            Answer::Ratings(names) if names.is_empty() => Some("none".to_owned()),
+            Answer::Ratings(names) => Some(names.join(",")),
+            _ => None,
         }
     }
 
@@ -96,16 +111,13 @@ impl page::Call for Call {
             Self::Requests { viewer } => {
                 let viewer = ViewerArguments { viewer: *viewer };
                 let status = request_calls::status(api, &memory.requests, &viewer)?;
-                Answer::Requests(status.is_enabled())
+                Answer::Requests(status)
             }
             Self::Badges { has_profile } => {
                 memory.look.read_badges(api, *has_profile)?;
                 Answer::Look
             }
-            Self::Ratings => {
-                memory.look.read_ratings(api)?;
-                Answer::Look
-            }
+            Self::Ratings => Answer::Ratings(memory.look.read_ratings(api)?),
             Self::ServerAccent => {
                 read_accent(api, app_storage::here())?;
                 Answer::Kept

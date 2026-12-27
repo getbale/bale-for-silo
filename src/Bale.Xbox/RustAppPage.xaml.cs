@@ -2,7 +2,6 @@ using System.Globalization;
 using System.Text.Json;
 using Bale.Core.Browse;
 using Bale.Core.Detail;
-using Bale.Core.Layout;
 using Bale.Core.Native;
 using Bale.Core.Settings;
 using Bale.Xbox.Controls;

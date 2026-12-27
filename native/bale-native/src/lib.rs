@@ -95,7 +95,7 @@
 //!
 //! ABI 81 (80 is the player's): the shell over a root page is a `bale_app_*` page too, in a container of its own beside
 //! the root page's: its bar, the menus of the bar and what they do. `bale_app_back` tells it of Back before the page under
-//! the bar and after it.
+//! the bar and after it. `bale_ui_bar_*`, `bale_ui_menu_*` and `bale_ui_pieces_*` are gone with the host's own bar.
 //!
 //! ABI 34: bale_ui_close(handle, transition) leaves the last grid, landing or Detail visual
 //! on the outgoing host until XAML unloads it when transition is nonzero. bale_ui_return_slot reads the focused landing slot or

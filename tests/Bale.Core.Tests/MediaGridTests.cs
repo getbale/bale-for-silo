@@ -14,15 +14,13 @@ public sealed class MediaGridTests
     [Fact]
     public void EyebrowsShareOneStyle()
     {
-        // B.2 item 2 and ui-tokens Eyebrow: one title-line label with the same face as Browse and the cascade.
+        // B.2 item 2 and ui-tokens Eyebrow: one title-line label with the same face everywhere.
         var eyebrow = Resource(Skyline, "SkylineEyebrowStyle");
         Assert.Equal("{StaticResource SkylineFont}", Setter(eyebrow, "FontFamily"));
         Assert.Equal("Normal", Setter(eyebrow, "FontWeight"));
         Assert.Equal("260", Setter(eyebrow, "CharacterSpacing"));
         Assert.Equal($"#{LayoutColors.TextQuaternary:X8}", Setter(eyebrow, "Foreground"));
-        foreach (var style in new[] {
-            "SkylineLibraryCascadeHeaderStyle", "SkylineSmallEyebrowStyle" })
-            Assert.Equal("{StaticResource SkylineEyebrowStyle}", (string?)Resource(Skyline, style).Attribute("BasedOn"));
+        Assert.Equal("{StaticResource SkylineEyebrowStyle}", (string?)Resource(Skyline, "SkylineSmallEyebrowStyle").Attribute("BasedOn"));
         Assert.Equal(8, LayoutTokens.Xbox.Poster.Count);
     }
 

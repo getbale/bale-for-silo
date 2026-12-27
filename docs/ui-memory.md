@@ -335,12 +335,11 @@ happens, so set them right after launch, before the Back being measured.
 | `focus` | No return focus restore, and the return refresh doesn't re-focus either; Down from the top bar still works | Focus not restored |
 | `rail` | Return focus restore without re-pinning the card's rail or the page (offsets stay) | None |
 | `residency` | No visible-art restore scans under the returning shell (they run only after a background/playback release) | Art may stay empty |
-| `shell-cache` | No cached shell: a shell leaving the root Frame drops out of its page cache, and Back builds a fresh ShellPage and Home from the rows it handed over (no read). See "Fresh shell and Home tree" | Search's query, sub-pages and other tabs' rows are not kept |
+| `shell-cache` | Nothing any more: the bar, the tabs and what they know are Rust's and outlive the page (see "`shell-cache=off`"). The name is still accepted | None |
 | `home-tree` | **Production default (`off`)**: the cached shell stays, but Home drops its rails/cards and art while covered and rebuilds from held rows on return. `on` keeps the old cached tree for A/B. See "Home rebuild default" | Art decodes again; rows build as they come on screen ("Virtualized Home return") |
 
 Library and For You Browse pages are never ablated; `shadows`, `fade`, `overlap` and `residency` act on the returning
-shell whatever its tab, `art-reuse` on every page at once. `shell-cache` and `home-tree` are read when the shell is left,
-not when it returns; the other switches never act on a fresh shell.
+shell whatever its tab, `art-reuse` on every page at once. `home-tree` is read when the shell is left, not when it returns.
 
 ### `mem` lines for the bisect
 
@@ -559,6 +558,10 @@ With both `on`, debug builds behave as before and release builds contain none of
 release view of the touched pages).
 
 ### `shell-cache=off`
+
+This experiment is over since the shell is drawn and run by Rust: a new ShellPage would show the same bar over the same
+state, so there is nothing left to compare. The switch is still accepted and `reentry` says
+`shell-cache=does-nothing-any-more`; its counters and log lines are gone. What follows is how it worked.
 
 - **Leaving** (`ShellPage.OnNavigatedFrom`, any page pushed over the shell: Detail, Settings, the player, a person or
   catalog page, Change Account…): the shell sets its `NavigationCacheMode` to Disabled. While a page still has its Frame

@@ -110,18 +110,18 @@ impl LookMemory {
     }
 
     /// Reads whose ratings the server shows. When it fails, what was known still counts.
-    pub fn read_ratings(&self, api: Api) -> Result<(), ApiError> {
+    pub fn read_ratings(&self, api: Api) -> Result<Vec<String>, ApiError> {
         let viewer = self.state().viewer;
-        let ratings = rating_sources::shown(api)?.sources;
+        let ratings = rating_sources::shown(api)?;
         let mut state = self.state();
         if state.viewer == viewer {
             let look = Look {
-                ratings,
+                ratings: ratings.clone(),
                 ..state.look.clone()
             };
             state.change(look);
         }
-        Ok(())
+        Ok(ratings)
     }
 }
 

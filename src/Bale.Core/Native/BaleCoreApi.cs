@@ -7,7 +7,6 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 using Bale.Core.Auth;
-using Bale.Core.Browse;
 using Bale.Core.Connection;
 using Bale.Core.Detail;
 using Bale.Core.Playback;
@@ -315,7 +314,6 @@ internal sealed record BaleCoreApiFailure(string Error, uint? Failure = null, in
 [JsonSerializable(typeof(SeasonChoice[]))]
 [JsonSerializable(typeof(EpisodeCard[]))]
 [JsonSerializable(typeof(CalendarMonthAnswer))]
-[JsonSerializable(typeof(ShownRatingSources))]
 [JsonSerializable(typeof(string))]
 [JsonSerializable(typeof(bool))]
 [JsonSerializable(typeof(ServerBrandingAnswer))]
@@ -326,7 +324,6 @@ internal sealed record BaleCoreApiFailure(string Error, uint? Failure = null, in
 [JsonSerializable(typeof(Account))]
 [JsonSerializable(typeof(ProfileList))]
 [JsonSerializable(typeof(UserLibrary[]))]
-[JsonSerializable(typeof(RequestsStatusAnswer))]
 [JsonSerializable(typeof(ServerPlaybackCapabilities))]
 [JsonSerializable(typeof(PlaybackDecision))]
 [JsonSerializable(typeof(PlaybackOffer))]
@@ -368,10 +365,3 @@ internal sealed record ProfileList(Profile[] Profiles, long? MaxProfiles);
 /// <param name="Releases">How many each day has.</param>
 /// <param name="TitleArt">As in <see cref="ArtworkSettings"/>, like <paramref name="EpisodeImages"/>.</param>
 internal sealed record CalendarMonthAnswer(int[] Releases, bool? TitleArt, string EpisodeImages);
-
-/// <summary>The call <c>ratings.sources</c> (rating_sources.rs).</summary>
-internal sealed record ShownRatingSources(string[] Sources);
-
-/// <summary>The call <c>requests.status</c> (request_calls.rs).</summary>
-/// <param name="Summary">The server's own words.</param>
-internal sealed record RequestsStatusAnswer(bool Enabled, bool FollowSupported, bool RemoveSupported, string Summary);
