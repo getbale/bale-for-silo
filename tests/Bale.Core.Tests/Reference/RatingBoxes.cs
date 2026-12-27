@@ -1,3 +1,5 @@
+// The C# original of the score boxes, before the Rust port (docs/rust-port.md, "Page data"), for the comparisons and the token
+// tests only.
 using Bale.Core.Layout;
 
 namespace Bale.Core.Detail;

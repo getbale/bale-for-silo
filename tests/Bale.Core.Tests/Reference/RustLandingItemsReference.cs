@@ -6,7 +6,7 @@ using Bale.Core.Detail;
 namespace Bale.Core.Tests.Reference;
 
 /// <summary>A score box on the landing hero's metadata line, as bale-ui draws it (colours 0xAARRGGBB).</summary>
-/// <param name="InkTo">The score's ink at its right end (RatingBoxView's two-tone gradient); <paramref name="Ink"/> when plain.</param>
+/// <param name="InkTo">The score's ink at its right end (a two-tone gradient); <paramref name="Ink"/> when plain.</param>
 internal sealed record RustLandingRating(string Text, string? Sample, uint Fill, uint Ink, uint Outline, uint InkTo);
 
 /// <summary>What a hero shows (ui-pages.md B.1).</summary>
