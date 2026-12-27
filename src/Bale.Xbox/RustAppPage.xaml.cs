@@ -66,8 +66,8 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
         {
             _rust?.Resize((float)e.NewSize.Width, (float)e.NewSize.Height, PixelScale);
             _field?.Sync();
-            // It had no size when it was loaded.
-            if (_rust is null && IsLoaded && !_failure.IsShown) OnLoaded(this, new RoutedEventArgs());
+            // A title's page that had no size when it was loaded.
+            if (ShowsTitle && _rust is null && IsLoaded && !_failure.IsShown) OnLoaded(this, new RoutedEventArgs());
         };
         Host.KeyDown += OnHostKey;
         Host.KeyUp += OnHostKeyUp;
@@ -256,7 +256,8 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
             case "request_title" when CanOpen(entry):
                 OuterFrame.Navigate(typeof(RustAppPage), RustAppEntry.RequestTitle(Text(request, "type")!, request.GetProperty("tmdb_id").GetInt64(), entry.Client));
                 break;
-            case "toast":
+            // Nothing more is said of a title that the viewer has left.
+            case "toast" when !(_wasLeft && ShowsTitle):
                 Toasts.Show(Text(request, "text")!, kind: Text(request, "kind") == "done" ? ToastKind.Done : ToastKind.Info);
                 break;
             case "question":
