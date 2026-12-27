@@ -60,6 +60,16 @@ pub struct Status {
     summary: String,
 }
 
+impl Status {
+    pub fn is_enabled(&self) -> bool {
+        self.enabled
+    }
+
+    pub fn summary(&self) -> &str {
+        &self.summary
+    }
+}
+
 /// A failure leaves what the memory knows as it was.
 pub fn status(
     api: Api,
