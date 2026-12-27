@@ -308,7 +308,7 @@ impl CalendarPage {
             },
             None => Request::Title {
                 content_id: id.clone(),
-                kind: release.kind().to_owned(),
+                kind: Some(release.kind().to_owned()),
                 library: None,
             },
         };
@@ -401,7 +401,10 @@ impl CalendarPage {
             | Told::MenuFailed
             | Told::Query { .. }
             | Told::Field
-            | Told::Reenter { .. } => {}
+            | Told::Reenter { .. }
+            | Told::Confirmed
+            | Told::Dismissed
+            | Told::Day { .. } => {}
         }
     }
 

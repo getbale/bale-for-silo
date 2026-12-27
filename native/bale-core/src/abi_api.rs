@@ -22,7 +22,7 @@ use crate::landing_calls::{self, LandingAnswer};
 use crate::login_source::LoginSource;
 use crate::playback_calls::{connection, markers, session as playback};
 use crate::rating_sources;
-use crate::request_calls::{self, RequestsMemory};
+use crate::request_calls;
 use crate::server_probe;
 use crate::session_memory::Memory;
 use crate::settings_calls;
@@ -246,29 +246,11 @@ fn run(
         "server.name" => plain(&server_probe::name(api)?),
         "server.branding" => plain(&server_probe::branding(api)?),
         "server.setup" => plain(&server_probe::setup(api, &arguments(start)?)?),
-        name if name.starts_with("requests.") => requests(api, &memory.requests, start),
-        name => Err(broken(format!("unknown call {name}"))),
-    }
-}
-
-/// The calls of request_calls.rs, which share what is known of the viewer's requests.
-fn requests(api: Api, memory: &RequestsMemory, start: &Start) -> Result<Answer, Failed> {
-    match start.call.as_str() {
-        "requests.status" => plain(&request_calls::status(api, memory, &arguments(start)?)?),
-        "requests.list" => {
-            let page = request_calls::list(api, memory, &arguments(start)?)?;
-            only_page(Page::Requests(page))
-        }
-        "requests.title" => {
-            let title = request_calls::title(api, memory, &arguments(start)?)?;
-            only_page(Page::RequestTitle(title))
-        }
-        #[cfg(feature = "debug-probes")]
-        "requests.sample" => only_page(Page::Requests(request_calls::sample()?)),
-        "requests.create" => plain(&request_calls::create(api, memory, &arguments(start)?)?),
-        "requests.cancel" => plain(&request_calls::cancel(api, memory, &arguments(start)?)?),
-        "requests.remove" => plain(&request_calls::remove(api, memory, &arguments(start)?)?),
-        "requests.follow" => plain(&request_calls::follow(api, memory, &arguments(start)?)?),
+        "requests.status" => plain(&request_calls::status(
+            api,
+            &memory.requests,
+            &arguments(start)?,
+        )?),
         name => Err(broken(format!("unknown call {name}"))),
     }
 }

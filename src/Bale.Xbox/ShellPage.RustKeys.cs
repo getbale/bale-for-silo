@@ -104,7 +104,7 @@ public sealed partial class ShellPage
         // XAML put focus here itself (directional navigation from a page): the selected tab (the avatar from Requests).
         var (focus, _) = _shellModel.State;
         if (focus.X is 1 or 2 or 3) return;
-        EnterShell(ContentFrame.Content is RequestsPage ? -1 : CurrentAnchor, quiet: false, "xaml focus");
+        EnterShell(ContentFrame.Content is RustAppPage { ShowsRequests: true } ? -1 : CurrentAnchor, quiet: false, "xaml focus");
     }
 
     private void OnShellHostBlur(object sender, RoutedEventArgs e)

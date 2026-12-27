@@ -8,13 +8,18 @@
 pub mod calendar_page;
 pub mod card_grid;
 pub mod cards;
+pub mod detail_cards;
 pub mod failure_text;
 pub mod grid_page;
 pub mod host;
+pub mod landing_cards;
 pub mod media;
 pub mod number;
 pub mod page;
 pub mod person_page;
+mod request_texts;
+pub mod request_title_page;
+pub mod requests_page;
 pub mod search_page;
 
 #[cfg(test)]

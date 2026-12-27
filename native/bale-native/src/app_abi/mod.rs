@@ -23,6 +23,8 @@ use bale_app::calendar_page::CalendarPage;
 use bale_app::grid_page::GridPage;
 use bale_app::host::{Attach, Start, Told};
 use bale_app::person_page::PersonPage;
+use bale_app::request_title_page::RequestTitlePage;
+use bale_app::requests_page::RequestsPage;
 use bale_app::search_page::SearchPage;
 use bale_core::abi_api::ApiSession;
 use ui::log;
@@ -72,6 +74,8 @@ pub unsafe extern "C" fn bale_app_create(
                 Start::Person(start) => Box::new(PersonPage::new(start)),
                 Start::Search => Box::new(SearchPage::default()),
                 Start::Calendar(start) => Box::new(CalendarPage::new(&start)),
+                Start::Requests(start) => Box::new(RequestsPage::new(start)),
+                Start::RequestTitle(start) => Box::new(RequestTitlePage::new(start)),
             }
         });
         match created {
@@ -261,15 +265,16 @@ unsafe fn give<T: ToString>(
     })
 }
 
-/// The next call of an app page with this name gets no answer from the server (the debug server's `fault app`).
+/// The next call of an app page with this name doesn't reach the server (the debug server's `fault app`): it gets no
+/// answer or, with `is_empty`, that of a server that has nothing to show, if the call knows one.
 ///
 /// # Safety
 /// `name` points to `length` bytes.
 #[cfg(feature = "debug-probes")]
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_app_fail_next_call(name: *const u8, length: usize) {
+pub unsafe extern "C" fn bale_app_fail_next_call(name: *const u8, length: usize, is_empty: i32) {
     // SAFETY: the caller's promise.
     if let Some(name) = unsafe { text(name, length) } {
-        run::fault::arm(name.to_owned());
+        run::fault::arm(name.to_owned(), is_empty != 0);
     }
 }

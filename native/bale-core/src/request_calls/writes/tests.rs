@@ -6,7 +6,6 @@ use crate::api::Stop;
 use crate::landing_calls::tests::api;
 use crate::request_calls::memory::Features;
 use crate::request_calls::memory::tests::request;
-use crate::settings_calls::tests::arguments;
 use crate::test_http::{Reply, Request, TestServer};
 use serde_json::{Value, json};
 
@@ -52,6 +51,20 @@ enum Press {
 
 const PRESSES: [Press; 3] = [Press::Create, Press::Cancel, Press::Remove];
 
+fn of_request(viewer: u64, id: &str) -> RequestArguments {
+    let id = id.to_owned();
+    RequestArguments { viewer, id }
+}
+
+fn to_follow(media_type: &str, id: i64, on: bool) -> FollowArguments {
+    FollowArguments {
+        viewer: 1,
+        media_type: media_type.into(),
+        id,
+        on,
+    }
+}
+
 /// What the page asks for when the viewer presses the button.
 fn press(
     press: Press,
@@ -59,21 +72,23 @@ fn press(
     memory: &RequestsMemory,
     viewer: u64,
 ) -> Result<Outcome, ApiError> {
-    let id = |id: &str| arguments(json!({ "viewer": viewer, "id": id }));
     match press {
         Press::Create => {
-            let title = json!({
-                "media_type": "movie", "tmdb_id": 7, "tvdb_id": null, "imdb_id": "tt7", "title": "T é",
-                "year": 2026, "overview": "", "poster_path": "/p.jpg", "backdrop_path": null,
-            });
-            create(
-                api,
-                memory,
-                &arguments(json!({ "viewer": viewer, "title": title })),
-            )
+            let title = NewRequest {
+                backdrop_path: None,
+                imdb_id: Some("tt7".into()),
+                media_type: "movie".into(),
+                overview: Some(String::new()),
+                poster_path: Some("/p.jpg".into()),
+                title: "T é".into(),
+                tmdb_id: 7,
+                tvdb_id: None,
+                year: Some(2026),
+            };
+            create(api, memory, &CreateArguments { viewer, title })
         }
-        Press::Cancel => cancel(api, memory, &id("p/1")),
-        Press::Remove => remove(api, memory, &id("f/1")),
+        Press::Cancel => cancel(api, memory, &of_request(viewer, "p/1")),
+        Press::Remove => remove(api, memory, &of_request(viewer, "f/1")),
     }
 }
 
@@ -319,7 +334,7 @@ fn what_the_memory_does_not_allow_is_not_sent() {
     let memory = memory();
     let stop = Stop::default();
     let api = api(&server, &stop);
-    let by_id = |id: &str| arguments(json!({ "viewer": 1, "id": id }));
+    let by_id = |id: &str| of_request(1, id);
     // Neither is a request of that kind, and nobody has the last one.
     for id in ["f/1", "x"] {
         assert_eq!(cancel(api, &memory, &by_id(id)).unwrap(), Outcome::NotSent);
@@ -332,8 +347,7 @@ fn what_the_memory_does_not_allow_is_not_sent() {
     for press in PRESSES {
         assert_eq!(pressed(press, &server, &memory).unwrap(), Outcome::NotSent);
     }
-    let follow_one = arguments(json!({ "viewer": 1, "type": "movie", "id": 7, "on": true }));
-    let followed = follow(api, &memory, &follow_one).unwrap();
+    let followed = follow(api, &memory, &to_follow("movie", 7, true)).unwrap();
     assert!(followed.outcome == Outcome::NotSent && followed.request.is_none());
     assert_eq!(server.requests().len(), 0);
 }
@@ -432,18 +446,17 @@ fn a_follow_says_how_the_title_stands_and_is_repeated_by_a_busy_server() {
     });
     let memory = memory();
     let ask = |on| {
-        let arguments = arguments(json!({ "viewer": 1, "type": "series", "id": 8, "on": on }));
-        let followed = follow(api(&server, &Stop::default()), &memory, &arguments);
-        serde_json::to_value(followed.unwrap()).unwrap()
+        let arguments = to_follow("series", 8, on);
+        let followed = follow(api(&server, &Stop::default()), &memory, &arguments).unwrap();
+        (followed.outcome, followed.request)
     };
-    assert_eq!(
-        ask(true),
-        json!({ "outcome": "done", "request": {
-            "state": "pending", "status": null, "reason": null, "requestable": null,
-            "requested_by_viewer": null, "request_id": null, "following": true,
-        } })
-    );
-    assert_eq!(ask(false), json!({ "outcome": "done", "request": null }));
+    let followed = MediaState {
+        state: Some("pending".into()),
+        following: Some(true),
+        ..MediaState::default()
+    };
+    assert_eq!(ask(true), (Outcome::Done, Some(followed)));
+    assert_eq!(ask(false), (Outcome::Done, None));
     let sent: Vec<_> = server.requests().iter().map(sent).collect();
     let path = "/api/v2/requests/follows/series/8 ";
     assert_eq!(
@@ -459,7 +472,7 @@ fn a_follow_says_how_the_title_stands_and_is_repeated_by_a_busy_server() {
 #[test]
 fn a_follow_without_an_answer_to_it_fails() {
     let server = TestServer::start(|_| Reply::ok(br#"{ "state": "pending" }"#.into()));
-    let arguments = arguments(json!({ "viewer": 1, "type": "movie", "id": 7, "on": true }));
+    let arguments = to_follow("movie", 7, true);
     let followed = follow(api(&server, &Stop::default()), &memory(), &arguments);
     let Err(ApiError::Invalid(message)) = followed else {
         panic!("a follow without its state");

@@ -6,14 +6,21 @@ use std::sync::Arc;
 
 use bale_app::calendar_page::{self, CalendarPage};
 use bale_app::card_grid::Draw;
+use bale_app::detail_cards;
 use bale_app::grid_page::GridPage;
+use bale_app::landing_cards;
 use bale_app::page::Page;
 use bale_app::person_page::{self, PersonPage};
+use bale_app::request_title_page::RequestTitlePage;
+use bale_app::requests_page::RequestsPage;
 use bale_app::search_page::{self, SearchPage};
+use ui::detail_event::About;
 use ui::win::UiThread;
 use ui::win::calendar::{self, CalendarView};
+use ui::win::detail::{self, DetailView};
 use ui::win::grid::{self, GridView};
-use ui::{calendar_content, grid_content};
+use ui::win::landing::{self, LandingView};
+use ui::{calendar_content, detail_content, grid_content, landing_content};
 use windows::UI::Composition::ContainerVisual;
 use windows::Win32::Foundation::E_NOTIMPL;
 use windows_core::Result;
@@ -127,6 +134,79 @@ impl View for CalendarView {
     }
 }
 
+/// It shows no title.
+impl View for LandingView {
+    type Told = landing_content::Event;
+    const KIND: Kind = Kind::Landing;
+
+    fn install(host: &Host, _: String, says: Says<Self::Told>) -> Result<()> {
+        landing::install(Self::new(
+            &host.compositor,
+            &host.root,
+            host.size,
+            &fonts(host.assets),
+            UiThread::current()?,
+            says,
+        )?);
+        Ok(())
+    }
+
+    fn with<T>(what: &str, work: impl FnOnce(&mut Self) -> Result<T>) -> Option<T> {
+        landing::with(what, work)
+    }
+
+    fn picture(&mut self, key: &str, path: Option<PathBuf>, cached: bool) -> Result<()> {
+        self.picture(key, path, cached)
+    }
+
+    fn place(told: &Self::Told) -> usize {
+        use landing_content::Event::{Activate, Focus};
+        match told {
+            Activate { .. } | Focus { .. } => {
+                Self::with("slot", |view| Ok(view.return_slot())).unwrap_or_default()
+            }
+            _ => 0,
+        }
+    }
+}
+
+/// It shows no title: the page has one of its own.
+impl View for DetailView {
+    type Told = detail_content::Event;
+    const KIND: Kind = Kind::Detail;
+
+    fn install(host: &Host, _: String, says: Says<Self::Told>) -> Result<()> {
+        detail::install(Self::new(
+            &host.compositor,
+            &host.root,
+            host.size,
+            &fonts(host.assets),
+            UiThread::current()?,
+            says,
+        )?);
+        Ok(())
+    }
+
+    fn with<T>(what: &str, work: impl FnOnce(&mut Self) -> Result<T>) -> Option<T> {
+        detail::with(what, work)
+    }
+
+    fn picture(&mut self, key: &str, path: Option<PathBuf>, cached: bool) -> Result<()> {
+        self.picture(key, path, cached)
+    }
+
+    fn place(told: &Self::Told) -> usize {
+        use detail_content::Event::{Card, Focus};
+        match told {
+            Card(subject) | Focus(subject) => match subject.about {
+                About::Card { slot, .. } => slot,
+                _ => 0,
+            },
+            _ => 0,
+        }
+    }
+}
+
 fn fonts(assets: &Path) -> PathBuf {
     assets.join("Fonts")
 }
@@ -181,6 +261,62 @@ impl Screen for CalendarPage {
             Draw::Day(day) => view.set_day(day),
             Draw::Picker(picker) => view.set_picker(picker.map(|picker| *picker)),
             Draw::Focus(at, card) => view.focus(at, card),
+        }
+    }
+}
+
+impl Screen for RequestsPage {
+    type View = LandingView;
+
+    fn title(&self) -> String {
+        String::new()
+    }
+
+    fn draw(view: &mut LandingView, draw: landing_cards::Draw) -> Result<()> {
+        draw_landing(view, draw)
+    }
+}
+
+impl Screen for RequestTitlePage {
+    type View = DetailView;
+
+    fn title(&self) -> String {
+        String::new()
+    }
+
+    fn draw(view: &mut DetailView, draw: detail_cards::Draw) -> Result<()> {
+        draw_detail(view, draw)
+    }
+}
+
+fn draw_detail(view: &mut DetailView, draw: detail_cards::Draw) -> Result<()> {
+    use detail_cards::Draw;
+    match draw {
+        Draw::Page { page, focus } => view.set_page(*page, focus),
+        Draw::State(state) => view.set_state(state),
+    }
+}
+
+fn draw_landing(view: &mut LandingView, draw: landing_cards::Draw) -> Result<()> {
+    use landing_cards::Draw;
+    match draw {
+        Draw::Rows {
+            rows,
+            badges,
+            focus,
+        } => view.set_rows(rows, badges, Some(focus)),
+        Draw::State(state) => view.set_state(state),
+        Draw::Hero(hero) => view.set_hero(
+            &hero.id,
+            Some(hero.metadata),
+            hero.ratings,
+            Some((hero.details, hero.credit)),
+            Some(hero.logo),
+        ),
+        Draw::FocusCard { row, column } => view.focus_card(row, column),
+        Draw::TimeCards => {
+            view.time_cards();
+            Ok(())
         }
     }
 }

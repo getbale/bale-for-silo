@@ -1,17 +1,17 @@
 //! The sample page (`POST /show/requests-sample`): the list with built-in requests and titles, for servers without
-//! Requests. Its memory is its own, so it offers what a page of a real server would; C# sends nothing of it.
+//! Requests. Its memory is its own, so it offers what a page of a real server would; the page sends nothing of it.
 
 use std::sync::Arc;
 use std::time::Instant;
 
 use super::card::RequestCard;
+use super::list::{RequestList, RequestRow};
 use super::memory::{Features, RequestsMemory};
 use super::own_requests::OwnRequest;
-use super::requests_page::{RequestRow, RequestsPage};
 use crate::api::ApiError;
 use crate::catalog::wire::requests::{MediaRequest, RequestResult, RequestState};
 
-pub fn sample() -> Result<RequestsPage, ApiError> {
+pub fn sample() -> Result<RequestList, ApiError> {
     let own = own_requests();
     let memory = RequestsMemory::default();
     let viewer = memory.viewer(0)?;
@@ -42,7 +42,7 @@ pub fn sample() -> Result<RequestsPage, ApiError> {
             cards: titles(),
         },
     ];
-    Ok(RequestsPage::new(viewer, rows))
+    Ok(RequestList::new(viewer, rows))
 }
 
 /// One of every kind, each with its card's key.

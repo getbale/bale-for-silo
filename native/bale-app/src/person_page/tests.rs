@@ -307,7 +307,7 @@ fn a_return_shows_the_card_that_was_left() {
     let reads = visit.requests().len();
     let title = Request::Title {
         content_id: "c".to_owned(),
-        kind: "movie".to_owned(),
+        kind: Some("movie".to_owned()),
         library: None,
     };
     assert_eq!(visit.activate(2), Some(title));

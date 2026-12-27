@@ -223,7 +223,7 @@ namespace Bale.Xbox.Services;
 ///   POST /show/profile/create  preview Create Profile; Save only changes the fixture
 ///   POST /show/profile/edit  preview Edit Profile; Save and Delete only change the fixture
 ///   POST /show/profile/pin   preview the PIN pad over the fixture picker
-///   POST /show/requests-sample  RequestsPage with built-in rows; no feed read, no card opens, Cancel/Remove send nothing
+///   POST /show/requests-sample  the Requests page with built-in rows; no feed read, no card opens, Cancel/Remove send nothing
 ///   POST /show/home       close a disposable preview and return to the signed-in app
 ///
 /// Only started on sideloaded builds (see App). Anyone on the LAN can reach it while it runs, so it
@@ -235,22 +235,6 @@ internal sealed partial class DebugServer
 
     private static int _failProfilesOnce;
     private static int _homeFaultOnce;
-    private static int _requestsFaultOnce;
-    private static int _requestDetailFaultOnce;
-
-    // Read-only, one-shot placeholders; these hooks cannot create/cancel/follow anything.
-    internal static bool TakeRequestsEmptyOrThrow() => Interlocked.Exchange(ref _requestsFaultOnce, 0) switch
-    {
-        1 => throw new HttpRequestException("Injected Requests failure (fault requests)."),
-        2 => true,
-        _ => false,
-    };
-
-    internal static void ThrowIfRequestDetailFaulted()
-    {
-        if (Interlocked.Exchange(ref _requestDetailFaultOnce, 0) != 0)
-            throw new HttpRequestException("Injected request-detail failure (fault request-detail).");
-    }
 
     // TvHomeScreen.kt: exercise error/empty independently, without changing the server's libraries.
     // The newest armed Home fault wins, and only a Home load (not a library/For You load) consumes it.
@@ -976,15 +960,15 @@ internal sealed partial class DebugServer
                 return ("200 OK", "next Home load will return no rows once; Refresh will load normally\n");
 
             case ("POST", "/fault/requests"):
-                Interlocked.Exchange(ref _requestsFaultOnce, 1);
+                RustUi.FailNextAppCall("the requests");
                 return ("200 OK", "next Requests load will fail once; existing shelves survive; Retry will read normally\n");
 
             case ("POST", "/fault/requests-empty"):
-                Interlocked.Exchange(ref _requestsFaultOnce, 2);
+                RustUi.FailNextAppCall("the requests", empty: true);
                 return ("200 OK", "next Requests load will return no rows once; re-enter Requests to read normally\n");
 
             case ("POST", "/fault/request-detail"):
-                Interlocked.Exchange(ref _requestDetailFaultOnce, 1);
+                RustUi.FailNextAppCall("a requested title");
                 return ("200 OK", "next request-detail load will fail once; Retry will read normally\n");
 
             case ("GET", "/buffering"):

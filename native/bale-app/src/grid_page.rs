@@ -176,7 +176,10 @@ impl GridPage {
             | Told::Field
             | Told::Entered
             | Told::RestoreFocus
-            | Told::OverShellFailed => {}
+            | Told::OverShellFailed
+            | Told::Confirmed
+            | Told::Dismissed
+            | Told::Day { .. } => {}
         }
     }
 
@@ -437,7 +440,7 @@ impl GridPage {
             Some(source) => Request::Grid { source },
             None => Request::Title {
                 content_id: id.clone(),
-                kind: card.kind.clone(),
+                kind: Some(card.kind.clone()),
                 library: self.source.opens_in().map(str::to_owned),
             },
         };

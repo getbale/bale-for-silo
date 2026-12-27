@@ -49,6 +49,7 @@ public sealed class AppPage : SafeHandle
     });
 
     internal static byte[] SearchStart() => Json(json => json.WriteString("page", "search"));
+
     /// <summary>What the Calendar starts with.</summary>
     /// <param name="filter">The view that was kept.</param>
     internal static byte[] CalendarStart(string? filter, CultureInfo language) => Json(json =>
@@ -58,6 +59,27 @@ public sealed class AppPage : SafeHandle
         json.WriteStartArray("languages");
         foreach (var name in BaleCoreCalendarLocale.Names(language)) json.WriteStringValue(name);
         json.WriteEndArray();
+    });
+
+    /// <summary>What the Requests page starts with.</summary>
+    /// <param name="viewer">Whose requests: <see cref="Requests.RequestsFeed"/> counts the viewers.</param>
+    /// <param name="sample">Built-in rows, of which nothing is sent (debug server).</param>
+    internal static byte[] RequestsStart(long viewer, bool sample) => Json(json =>
+    {
+        json.WriteString("page", "requests");
+        json.WriteNumber("viewer", viewer);
+        json.WriteBoolean("sample", sample);
+    });
+
+    /// <summary>What the page of a title that can be requested starts with.</summary>
+    /// <param name="viewer">As for <see cref="RequestsStart"/>.</param>
+    /// <param name="type">"movie" or "series".</param>
+    internal static byte[] RequestTitleStart(long viewer, string type, long tmdbId) => Json(json =>
+    {
+        json.WriteString("page", "request_title");
+        json.WriteNumber("viewer", viewer);
+        json.WriteString("type", type);
+        json.WriteNumber("tmdb_id", tmdbId);
     });
 
     /// <summary>How the page goes on screen (host.rs's <c>Attach</c>).</summary>
@@ -129,6 +151,16 @@ public sealed class AppPage : SafeHandle
 
     /// <summary>The server refused the last flags of a title: its card is again what it was.</summary>
     public void TellRestored(string contentId) => Tell("restore", json => json.WriteString("content_id", contentId));
+
+    /// <summary>The day of a moment that the page asked for: the viewer's region and time zone are the console's to know.</summary>
+    /// <param name="time">As the server wrote it.</param>
+    public void TellDay(string time) => Tell("day", json => WriteDay(json, time, TimeZoneInfo.Local, CultureInfo.CurrentCulture));
+
+    internal static void WriteDay(Utf8JsonWriter json, string time, TimeZoneInfo zone, CultureInfo culture)
+    {
+        json.WriteString("time", time);
+        json.WriteString("day", LandingRows.Stamp(time) is { } moment ? TimeZoneInfo.ConvertTime(moment, zone).ToString("MMM d", culture) : null);
+    }
 
     /// <summary>
     /// Tells the page what happened (host.rs's <c>Told</c>). It ignores what comes while it is not on screen, and logs what it

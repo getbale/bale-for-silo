@@ -111,7 +111,7 @@ mod toast_abi;
 #[path = "app_abi/mod.rs"]
 mod app_abi;
 
-const ABI_VERSION: u32 = 65;
+const ABI_VERSION: u32 = 66;
 
 const OK: i32 = 0;
 const S_FALSE: i32 = 1;
@@ -602,6 +602,13 @@ pub extern "C" fn bale_ui_key(handle: u64, key: i32, is_down: i32, is_repeat: i3
                 Some(false) => {}
                 None => return E_UNEXPECTED,
             }
+        }
+        if open.kind == Kind::Landing
+            && landing::with("card key", |view| {
+                Ok(view.card_key(key, is_down != 0, is_repeat != 0))
+            }) == Some(true)
+        {
+            return Reply::Handled as i32;
         }
         let Some(action) = Action::from_key(key) else {
             return Reply::NotHandled as i32;
@@ -1210,6 +1217,8 @@ fn deliver_landing(handle: u64, events: Events, event: LandingEvent) {
         }
         LandingEvent::Hero { row, column, id } => (4, index(row), index(column), id),
         LandingEvent::Button => (5, -1, -1, String::new()),
+        // Only for the pages whose logic is Rust.
+        LandingEvent::Press(_) => return,
     };
     events(kind, first, second, text.as_ptr(), text.len());
 }
@@ -1495,8 +1504,8 @@ fn on_detail(handle: u64, what: &str, work: impl FnOnce(&mut DetailView) -> Resu
     })
 }
 
-/// Sets the title's page from UTF-8 JSON (the crate's documentation has its shape); focus where that puts it, else on card
-/// (`section`, `column`) when both are 0 or more (a return), else where it was.
+/// Sets the title's page from UTF-8 JSON (the crate's documentation has its shape); focus where that puts it, else where
+/// it was.
 ///
 /// # Safety
 /// `json` points to `json_length` bytes.
@@ -1505,8 +1514,6 @@ pub unsafe extern "C" fn bale_ui_detail_set(
     handle: u64,
     json: *const u8,
     json_length: usize,
-    section: i32,
-    column: i32,
 ) -> i32 {
     // SAFETY: the caller's promise.
     let Some(json) = (unsafe { text(json, json_length) }) else {
@@ -1515,11 +1522,6 @@ pub unsafe extern "C" fn bale_ui_detail_set(
     let Some((page, focus)) = parse_detail(json) else {
         return E_INVALIDARG;
     };
-    let card = || {
-        let (section, column) = (section.try_into().ok()?, column.try_into().ok()?);
-        Some(FocusPlace::Card { section, column })
-    };
-    let focus = focus.or_else(card);
     on_detail(handle, "page", |view| view.set_page(page, focus))
 }
 
@@ -1675,20 +1677,6 @@ fn parse_detail(json: &str) -> Option<(DetailPage, Option<FocusPlace>)> {
                     "trailer" => ActionKind::Trailer,
                     "watchlist" => ActionKind::Watchlist { on },
                     "more" => ActionKind::More,
-                    // Request Detail (ABI 44; ui-pages B.2 item 11).
-                    "request" => ActionKind::Request,
-                    "requesting" => ActionKind::Requesting,
-                    "request-again" => ActionKind::RequestAgain,
-                    "open" => ActionKind::OpenInLibrary,
-                    "status" => ActionKind::Status {
-                        icon: match action.get("icon").and_then(Value::as_str) {
-                            Some("download") => Icon::Download,
-                            Some("info") => Icon::Info,
-                            _ => Icon::Clock,
-                        },
-                    },
-                    "cancel" => ActionKind::Cancel,
-                    "follow" => ActionKind::Follow { on },
                     // Audiobooks coming soon (ABI 50; ui-pages B.1, decisions #41).
                     "coming-soon" => ActionKind::ComingSoon,
                     _ => return None,

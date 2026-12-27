@@ -7,7 +7,9 @@
     { "page": "grid", "source": { "kind": "history" }, "viewer": "", "filter": null, "preserve": false },
     { "page": "person", "person_id": "9" },
     { "page": "search" },
-    { "page": "calendar", "filter": "trending", "languages": ["zh-Hant-TW", "zh-Hant", "zh"] }
+    { "page": "calendar", "filter": "trending", "languages": ["zh-Hant-TW", "zh-Hant", "zh"] },
+    { "page": "requests", "viewer": 3, "sample": false },
+    { "page": "request_title", "viewer": 3, "type": "movie", "tmdb_id": 7 }
   ],
   "told": [
     { "event": "flags", "content_id": "title", "in_watchlist": true, "favorite": false, "played": true, "clear_progress": false },
@@ -15,8 +17,14 @@
     { "event": "menu_back" },
     { "event": "query", "text": "a film " },
     { "event": "field" },
+    { "event": "reenter", "fallback": true },
+    { "event": "reenter" },
     { "event": "entered" },
     { "event": "restore_focus" },
-    { "event": "over_shell_failed" }
+    { "event": "over_shell_failed" },
+    { "event": "confirmed" },
+    { "event": "dismissed" },
+    { "event": "day", "time": "2026-11-02T03:00:00Z", "day": "Nov 2" },
+    { "event": "day", "time": "soon", "day": null }
   ]
 }

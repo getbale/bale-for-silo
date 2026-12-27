@@ -27,7 +27,7 @@ fn a_release_opens_its_series_or_its_own_page() {
     assert_eq!(visit.open_card(0), Some(series));
     let title = |id: &str, kind: &str| Request::Title {
         content_id: id.to_owned(),
-        kind: kind.to_owned(),
+        kind: Some(kind.to_owned()),
         library: None,
     };
     // Those with a time come first, then the others by their titles.
@@ -106,10 +106,13 @@ fn the_host_gives_focus_back_after_something_lay_over_the_page() {
 #[test]
 fn the_page_asks_for_the_keyboard_only_when_it_has_not_got_it() {
     let mut visit = Visit::open(&releases());
-    assert_eq!(visit.focus_asked, 0);
+    visit.asked.clear();
+    visit.told(Told::Entered);
+    assert_eq!(visit.asked, []);
     visit.step(PageEvent::HostFocus(false));
     visit.told(Told::Entered);
-    assert_eq!((visit.focus_asked, visit.screen.at), (1, At::Strip));
+    assert_eq!(visit.asked, [Request::FocusPage]);
+    assert_eq!(visit.screen.at, At::Strip);
 }
 
 #[test]

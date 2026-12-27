@@ -71,6 +71,11 @@
 //! gives a page a container over the shell when it asks for one (its month picker); null takes it back. `bale_ui_key` takes
 //! the bumpers, and a release does something while the picker is open.
 //!
+//! ABI 66: the Requests page and the page of a requested title too. The Detail page's JSON has the action kinds
+//! of ABI 44 no more, and `bale_ui_detail_set` takes no card: the JSON's `focus` says where focus goes.
+//! `bale_app_fail_next_call` (debug server) takes whether the call gets the answer of a server that has nothing, instead of
+//! none.
+//!
 //! ## The grid pages (ABI 4, unchanged in 5)
 //!
 //! Search (ui-pages.md B.2 item 5), and the drawing of the ABI 63 pages with a grid. The host keeps the server calls

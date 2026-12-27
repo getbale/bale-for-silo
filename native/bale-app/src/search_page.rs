@@ -400,7 +400,7 @@ impl SearchPage {
                     let (content_id, kind) = opens(card);
                     let request = Request::Title {
                         content_id: content_id.to_owned(),
-                        kind: kind.to_owned(),
+                        kind: Some(kind.to_owned()),
                         library: None,
                     };
                     let id = Some(id);

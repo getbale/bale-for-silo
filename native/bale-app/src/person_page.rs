@@ -278,7 +278,7 @@ impl PersonPage {
                 if let Some(card) = card.filter(|card| card.content_id == id) {
                     let request = Request::Title {
                         content_id: id.clone(),
-                        kind: card.kind.clone(),
+                        kind: Some(card.kind.clone()),
                         library: None,
                     };
                     self.remember(id, index, line);

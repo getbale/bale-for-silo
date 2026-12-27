@@ -573,7 +573,7 @@ fn a_result_opens_its_title_and_a_return_shows_its_card() {
     visit.focus_card(2, 1);
     let title = Request::Title {
         content_id: "the series".to_owned(),
-        kind: "series".to_owned(),
+        kind: Some("series".to_owned()),
         library: None,
     };
     assert_eq!(visit.activate(2), Some(title));

@@ -13,6 +13,7 @@ namespace Bale.Xbox.Views;
 public sealed class RustAppEntry
 {
     internal const string SearchKind = "search";
+    internal const string RequestsKind = "requests";
 
     private readonly string? _profileId;
     private readonly Func<AppPage> _make;
@@ -39,6 +40,17 @@ public sealed class RustAppEntry
         {
             Kind = "calendar", PlacesFocus = true, ReadsFlagsForMenu = true, ShowsTimes = true, Renew = Calendar,
         };
+
+    internal static RustAppEntry Requests(SiloClient client) => new(client, () => client.CreateRequestsPage()) { Kind = RequestsKind };
+
+    /// <summary>The page of a title that can be requested.</summary>
+    internal static RustAppEntry RequestTitle(string type, long tmdbId, SiloClient client) =>
+        new(client, () => client.CreateRequestTitlePage(type, tmdbId)) { Kind = $"request-title type={type} tmdb={tmdbId}" };
+
+#if DEBUG_SERVER
+    /// <summary>The Requests page with built-in rows, of which nothing is sent.</summary>
+    internal static RustAppEntry RequestsSample(SiloClient client) => new(client, () => client.CreateRequestsPage(sample: true)) { Kind = "requests-sample" };
+#endif
 
     public SiloClient Client { get; }
 

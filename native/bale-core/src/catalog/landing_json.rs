@@ -90,40 +90,6 @@ impl<'a> CardArt<'a> {
     }
 }
 
-impl<'a> LandingJson<'a> {
-    /// Rows of posters without badges (Requests).
-    pub fn posters(rows: impl Iterator<Item = LandingRow<'a>>) -> Self {
-        Self {
-            badge_style: None,
-            rows: rows.collect(),
-        }
-    }
-}
-
-impl<'a> LandingRow<'a> {
-    /// `column`: the card the row rests on, in the visible slot `slot`.
-    pub fn posters(
-        title: &'a str,
-        (column, slot): (usize, i32),
-        cards: impl Iterator<Item = (Face<'a>, Hero<'a>)>,
-    ) -> Self {
-        let cards = cards.map(|(face, hero)| LandingCard {
-            face,
-            art: None,
-            explore: false,
-            hero,
-        });
-        Self {
-            title,
-            column,
-            slot,
-            shape: "poster",
-            badge_style: None,
-            cards: cards.collect(),
-        }
-    }
-}
-
 impl<'a> LandingCard<'a> {
     fn new(card: &'a Card, badges: Vec<Badge>) -> Self {
         Self {

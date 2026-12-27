@@ -47,14 +47,14 @@ fn is_first(section: &usize) -> bool {
 #[derive(Serialize)]
 pub struct Face<'a> {
     pub id: Cow<'a, str>,
-    title: Cow<'a, str>,
+    pub title: Cow<'a, str>,
     /// What Narrator reads.
     pub name: Cow<'a, str>,
-    picture: Option<&'a str>,
+    pub picture: Option<&'a str>,
     pub progress: Option<f64>,
     pub watched: bool,
-    episodes_left: Option<i64>,
-    badges: Vec<Badge>,
+    pub episodes_left: Option<i64>,
+    pub badges: Vec<Badge>,
 }
 
 impl<'a> Face<'a> {

@@ -82,7 +82,7 @@ fn item(card: &Card, section: usize, badges: Vec<card::Badge>) -> Item {
     }
 }
 
-fn badge(badge: Badge) -> card::Badge {
+pub fn badge(badge: Badge) -> card::Badge {
     card::Badge {
         position: match badge.position {
             CardOverlayPosition::TopLeft => BadgePosition::TopLeft,

@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::grid_page::source::Source;
 use crate::number::Grouping;
-use crate::{calendar_page, grid_page, person_page};
+use crate::{calendar_page, grid_page, person_page, request_title_page, requests_page};
 
 /// Which page to make, and what it starts with.
 #[derive(Debug, Deserialize)]
@@ -21,6 +21,8 @@ pub enum Start {
     Person(person_page::Start),
     Search,
     Calendar(calendar_page::Start),
+    Requests(requests_page::Start),
+    RequestTitle(request_title_page::Start),
 }
 
 /// How a page goes on screen.
@@ -89,8 +91,10 @@ pub enum Told {
     },
     /// The page's field got focus.
     Field,
-    /// For You's saved list was picked again while it is on screen.
+    /// The page was picked again in the shell while it is on screen, and gets focus with it.
     Reenter {
+        /// For You's saved list stands in for another one.
+        #[serde(default)]
         fallback: bool,
     },
     /// The viewer comes down to the page from the shell's bar.
@@ -100,6 +104,15 @@ pub enum Told {
     RestoreFocus,
     /// The page can't draw over the shell ([`Request::OverShell`]).
     OverShellFailed,
+    /// The answers to [`Request::Question`]. The page has focus again by then.
+    Confirmed,
+    /// Not confirmed, or left with Back.
+    Dismissed,
+    /// The answer to [`Request::Day`]; None: `time` can't be read.
+    Day {
+        time: String,
+        day: Option<String>,
+    },
 }
 
 /// What the host does for a page.
@@ -111,7 +124,8 @@ pub enum Request {
     /// Open a title's page.
     Title {
         content_id: String,
-        kind: String,
+        /// Its type, by which the page is laid out while it loads; None: not known.
+        kind: Option<String>,
         /// The library it opens in.
         library: Option<String>,
     },
@@ -123,6 +137,12 @@ pub enum Request {
     },
     /// Open a person's page.
     Person { person_id: String },
+    /// Open the page of a title that can be requested.
+    RequestTitle {
+        #[serde(rename = "type")]
+        media_type: String,
+        tmdb_id: i64,
+    },
     /// Open a grid page.
     Grid { source: Source },
     /// Show a menu, or another one in its place.
@@ -150,7 +170,7 @@ pub enum Request {
     Field { text: String, placeholder: String },
     /// Focus on the field. That alone doesn't open the keyboard.
     FocusField,
-    /// Focus on what the page draws.
+    /// Focus on what the page draws, wherever it is now.
     FocusPage,
     /// The page draws over the shell from now on, or doesn't any more. Meanwhile it has every key, and nothing else can
     /// take the focus.
@@ -161,6 +181,40 @@ pub enum Request {
         facts: Option<String>,
         text: String,
     },
+    /// Say something that needs no answer.
+    Toast { text: String, kind: ToastKind },
+    /// Ask before something that can't be undone. The host closes the question on an answer, gives focus back, and tells
+    /// [`Told::Confirmed`] or [`Told::Dismissed`].
+    Question {
+        title: String,
+        text: String,
+        /// The button that does it.
+        confirm: &'static str,
+        /// The button that doesn't, as Back.
+        other: &'static str,
+        /// The button that comes first and has focus.
+        first: Button,
+    },
+    /// Nothing on the page takes focus: what is above it does, as after Up from its top.
+    FocusAbove,
+    /// Answer with [`Told::Day`]: the day of a moment, as the viewer's language and time zone have it.
+    Day { time: String },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ToastKind {
+    Info,
+    /// Something the viewer asked for is done.
+    Done,
+}
+
+/// Of a [`Request::Question`].
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Button {
+    Confirm,
+    Other,
 }
 
 /// What [`Request::SaveSetting`] keeps.
@@ -248,6 +302,8 @@ mod tests {
             Start::Person(person),
             Start::Search,
             Start::Calendar(calendar),
+            Start::Requests(requests),
+            Start::RequestTitle(title),
         ] = &starts[..]
         else {
             panic!("other pages");
@@ -262,6 +318,11 @@ mod tests {
         assert_eq!(person.person_id, "9");
         assert_eq!(calendar.filter.as_deref(), Some("trending"));
         assert_eq!(calendar.languages, ["zh-Hant-TW", "zh-Hant", "zh"]);
+        assert_eq!((requests.viewer, requests.is_sample), (3, false));
+        assert_eq!(
+            (title.viewer, title.media_type.as_str(), title.tmdb_id),
+            (3, "movie", 7)
+        );
 
         let told = told.into_iter().map(serde_json::from_value);
         let [
@@ -270,9 +331,18 @@ mod tests {
             Ok(Told::MenuBack),
             Ok(Told::Query { text }),
             Ok(Told::Field),
+            Ok(Told::Reenter { fallback: true }),
+            Ok(Told::Reenter { fallback: false }),
             Ok(Told::Entered),
             Ok(Told::RestoreFocus),
             Ok(Told::OverShellFailed),
+            Ok(Told::Confirmed),
+            Ok(Told::Dismissed),
+            Ok(Told::Day {
+                time,
+                day: Some(day),
+            }),
+            Ok(Told::Day { day: None, .. }),
         ] = &told.collect::<Vec<_>>()[..]
         else {
             panic!("other events");
@@ -281,5 +351,9 @@ mod tests {
         assert!(flags.in_watchlist && !flags.favorite && flags.played && !flags.clear_progress);
         assert_eq!(restore.content_id, "title");
         assert_eq!(text, "a film ");
+        assert_eq!(
+            (time.as_str(), day.as_str()),
+            ("2026-11-02T03:00:00Z", "Nov 2")
+        );
     }
 }

@@ -17,8 +17,17 @@ public sealed partial class SiloClient
 
     /// <summary>Makes a Search page, with nothing in its field.</summary>
     public AppPage CreateSearchPage() => _native.CreatePage(AppPage.SearchStart());
+
     /// <summary>Makes the Calendar.</summary>
     /// <param name="filter">The view that was kept: following, trending or all.</param>
     /// <param name="language">The viewer's.</param>
     public AppPage CreateCalendarPage(string? filter, CultureInfo language) => _native.CreatePage(AppPage.CalendarStart(filter, language));
+
+    /// <summary>Makes the Requests page.</summary>
+    /// <param name="sample">With built-in rows, of which nothing is sent (debug server).</param>
+    public AppPage CreateRequestsPage(bool sample = false) => _native.CreatePage(AppPage.RequestsStart(Requests.Viewer, sample));
+
+    /// <summary>Makes the page of a title that can be requested.</summary>
+    /// <param name="type">"movie" or "series".</param>
+    public AppPage CreateRequestTitlePage(string type, long tmdbId) => _native.CreatePage(AppPage.RequestTitleStart(Requests.Viewer, type, tmdbId));
 }

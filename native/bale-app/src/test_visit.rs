@@ -1,7 +1,9 @@
 //! Runs a page against a server, with a stand-in for the drawn page that holds what is on screen.
 
 pub mod calendar;
+pub mod detail;
 pub mod grid;
+pub mod landing;
 
 use std::sync::{Arc, Mutex, MutexGuard};
 
@@ -67,8 +69,6 @@ pub struct Visit<P: Page, S, L> {
     pub is_in_field: bool,
     /// What the page waits for: timers with their tickets, the last one that was started at the end.
     pub waits: Vec<(u8, u64)>,
-    /// How often the page asked for focus.
-    pub focus_asked: usize,
     /// What a screen reader was told of the focus.
     pub said: Vec<(Option<usize>, String)>,
 }
@@ -102,7 +102,6 @@ impl<P: Page, S: Screen<Draw = P::Draw, Told = P::Drawn>, L: Library> Visit<P, S
             is_slow: false,
             is_in_field: false,
             waits: Vec::new(),
-            focus_asked: 0,
             said: Vec::new(),
         }
     }
@@ -139,13 +138,17 @@ impl<P: Page, S: Screen<Draw = P::Draw, Told = P::Drawn>, L: Library> Visit<P, S
 
     pub fn step(&mut self, event: Event<P>) {
         let before = self.screen.focus();
+        let asked = self.asked.len();
         let steps = self.page.step(event);
         self.carry_out(steps);
+        let to_field = Self::focus_asked(&self.asked[asked..]);
         // The drawn page posts its events: they come after everything the page did in that step.
         if self.screen.focus() != before {
             self.tell_focus();
         }
-        self.give_focus();
+        if let Some(to_field) = to_field {
+            self.move_focus(to_field);
+        }
     }
 
     /// What the host does when the page asks for focus. It gets that after the step, like the drawn page's events.
@@ -157,15 +160,13 @@ impl<P: Page, S: Screen<Draw = P::Draw, Told = P::Drawn>, L: Library> Visit<P, S
         }
     }
 
-    /// Carries out the focus the page asked for last.
-    fn give_focus(&mut self) {
-        let is_focus =
-            |request: &Request| matches!(request, Request::FocusField | Request::FocusPage);
-        if let Some(asked) = self.asked.iter().rposition(is_focus) {
-            let request = self.asked.remove(asked);
-            self.focus_asked += 1;
-            self.move_focus(request == Request::FocusField);
-        }
+    /// Whether the page asked for focus last on its field, or on what it draws; None: for none.
+    fn focus_asked(asked: &[Request]) -> Option<bool> {
+        asked.iter().rev().find_map(|request| match request {
+            Request::FocusField => Some(true),
+            Request::FocusPage => Some(false),
+            _ => None,
+        })
     }
 
     fn carry_out(&mut self, steps: Vec<Step<P>>) {
@@ -264,6 +265,15 @@ impl<P: Page, S: Screen<Draw = P::Draw, Told = P::Drawn>, L: Library> Visit<P, S
 
     pub fn told(&mut self, told: Told) {
         self.step(page::Event::Told(told));
+    }
+
+    /// The viewer answers the open question: it had focus, and the page gets it back before it hears the answer.
+    pub fn answer_question(&mut self, answer: Told) {
+        let is_open = matches!(self.asked.last(), Some(Request::Question { .. }));
+        assert!(is_open, "{:?}", self.asked);
+        self.step(page::Event::HostFocus(false));
+        self.step(page::Event::HostFocus(true));
+        self.told(answer);
     }
 
     /// The menu as the host shows it.

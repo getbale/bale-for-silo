@@ -61,7 +61,6 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
         {
             case RustAppPage rust: rust.Enter(); break;
             case RustLandingPage landing: landing.RestoreFocus(); break;
-            case RequestsPage requests: requests.FocusContent(); break;
             default: return false;
         }
         return true;
@@ -298,7 +297,7 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
         }
 
         if (ContentFrame.Content is IBackHandler content && content.OnBack()) return true;
-        if (ContentFrame.Content is RequestsPage)
+        if (ContentFrame.Content is RustAppPage { ShowsRequests: true })
         {
             Select(HomeTab);
             FocusHomeTab();

@@ -5,8 +5,8 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use super::card::RequestCard;
+use super::list::RequestRow;
 use super::own_requests::OwnRequest;
-use super::requests_page::RequestRow;
 use crate::catalog::wire::requests::{DiscoverRow, DiscoverSection, Discovery, RequestResult};
 use crate::request_presentation::{Display, supports};
 
@@ -147,6 +147,7 @@ mod tests {
             own("a", "movie", None, None),
             own("b", "movie", None, Some(5)),
             own("c", " SERIES ", None, Some(5)),
+            own("landed", "movie", Some("available"), Some(9)),
             own("failed", "movie", Some("failed"), Some(9)),
             own("d", "movie", None, None),
             own("ebook", "ebook", None, Some(9)),
@@ -162,7 +163,8 @@ mod tests {
                 "request:c",
                 "request:a",
                 "request:d",
-                "request:failed"
+                "request:failed",
+                "request:landed"
             ]
         );
     }
@@ -173,7 +175,7 @@ mod tests {
             "items": [{ "results": [{ "media_type": "movie" }] },
                 { "key": "a", "title": "A", "results": [{ "media_type": "movie" }] }],
             "row_order": [{ "key": "a" }, { "type": "tmdb" }, { "key": "a" }, { "key": "missing" },
-                { "key": "a", "type": "genres" }],
+                { "key": "a", "type": "genres" }, { "key": "a", "type": "studios" }, { "key": "a", "type": "networks" }],
         }));
         let rows = rows(&[], &discovery);
         let keys: Vec<&str> = rows.iter().map(|row| row.key.as_str()).collect();
@@ -204,5 +206,47 @@ mod tests {
                 "tmdb:movie:3"
             ]
         );
+    }
+
+    /// Reading Bale can't offer on TV is left out, whoever asked for it.
+    #[test]
+    fn only_films_series_and_audiobooks_are_shown() {
+        for (media_type, is_shown) in [
+            (" MOVIE ", true),
+            ("series", true),
+            ("Series", true),
+            ("SERİES", false),
+            ("audiobooks", true),
+            ("audiobook", true),
+            ("ebook", false),
+            ("person", false),
+        ] {
+            let own = request(json!({
+                "id": "a", "media_type": media_type, "tmdb_id": 1, "status": "pending", "outcome": "active",
+            }));
+            let discovery = discovery(json!({
+                "items": [{ "key": "shelf", "results": [{ "media_type": media_type, "tmdb_id": 1 }] }],
+                "row_order": [{ "key": "shelf" }],
+            }));
+            let rows = rows(&[Arc::new(own)], &discovery);
+            let keys: Vec<&str> = rows.iter().map(|row| row.key.as_str()).collect();
+            let expected: &[&str] = match is_shown {
+                true => &["mine", "discover:shelf"],
+                false => &[],
+            };
+            assert_eq!(keys, expected, "{media_type}");
+        }
+    }
+
+    #[test]
+    fn without_an_order_only_the_shelves_bale_knows_are_shown() {
+        let shelf =
+            |key: &str| json!({ "key": key, "results": [{ "media_type": "movie", "tmdb_id": 1 }] });
+        let discovery = discovery(json!({
+            "items": [shelf("popular_series"), shelf("upcoming_movies"), shelf("trending_movies")],
+        }));
+        let rows = rows(&[], &discovery);
+        let titles: Vec<&str> = rows.iter().map(|row| row.title.as_str()).collect();
+        assert_eq!(titles, ["Trending now", "Crowd favorites"]);
     }
 }

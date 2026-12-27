@@ -1,5 +1,4 @@
-//! The buttons under a title's hero (in C#: `RustDetailItemsReference.Actions`); a title of Requests has its own
-//! (request_calls/detail_page.rs).
+//! The buttons under a title's hero (in C#: `RustDetailItemsReference.Actions`).
 
 use serde::Serialize;
 
@@ -15,22 +14,18 @@ pub struct Action {
     detail: Option<String>,
     /// Resume's watched share.
     progress: Option<f64>,
-    /// The title is on the watchlist; in Requests: followed.
-    pub on: bool,
-    /// Of a pill that only says something.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub icon: Option<&'static str>,
+    /// The title is on the watchlist.
+    on: bool,
 }
 
 impl Action {
-    pub fn new(kind: &'static str, label: impl Into<String>) -> Self {
+    fn new(kind: &'static str, label: impl Into<String>) -> Self {
         Self {
             kind,
             label: label.into(),
             detail: None,
             progress: None,
             on: false,
-            icon: None,
         }
     }
 

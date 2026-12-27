@@ -4,20 +4,18 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use serde::Serialize;
-
 use super::memory::TitleId;
 use super::own_requests::OwnRequest;
 use crate::catalog::address::Address;
 use crate::catalog::grid_json::Face;
 use crate::catalog::hero::Hero;
 use crate::catalog::metadata::{Metadata, facts, raw_ratings};
-use crate::catalog::ratings::{ScoreBox, score_boxes};
+use crate::catalog::ratings::score_boxes;
 use crate::catalog::wire::requests::RequestResult;
 use crate::dotnet::is_blank;
 use crate::request_detail::{DetailArgs, snapshot};
 use crate::request_presentation::{
-    Display, MediaState, Progress, media_type_label, title_progress,
+    Display, MediaState, Progress, can_request, media_type_label, title_progress,
 };
 
 #[derive(Debug)]
@@ -51,17 +49,6 @@ pub struct LoadedTitle {
     pub logo: Option<Address>,
 }
 
-/// As `bale_ui_landing_set_hero` reads it.
-#[derive(Serialize)]
-pub struct HeroUpdate<'a> {
-    id: &'a str,
-    metadata: Vec<String>,
-    ratings: Vec<ScoreBox>,
-    details: String,
-    credit: &'a str,
-    logo: Option<&'a str>,
-}
-
 /// TMDB's picture sizes for what the page shows.
 #[derive(Clone, Copy)]
 pub enum Size {
@@ -84,12 +71,15 @@ pub fn picture(path: Option<&str>, size: Size) -> Option<Address> {
 
 /// The address behind each picture key. One picture may have several: the last one counts, as on a landing.
 pub fn addresses<'a>(
-    keys: &[String],
+    keys: Vec<String>,
     all: impl Iterator<Item = &'a Address>,
-) -> Vec<Option<&'a str>> {
-    let all: HashMap<&str, &str> = all.map(|address| (address.key(), address.url())).collect();
-    let address = |key: &String| all.get(key.as_str()).copied();
-    keys.iter().map(address).collect()
+) -> Vec<(String, Option<Address>)> {
+    let all: HashMap<&str, &Address> = all.map(|address| (address.key(), address)).collect();
+    let found = keys.into_iter().map(|key| {
+        let address = all.get(key.as_str()).copied().cloned();
+        (key, address)
+    });
+    found.collect()
 }
 
 impl RequestCard {
@@ -147,6 +137,11 @@ impl RequestCard {
         id.filter(|_| self.is_in_library())
     }
 
+    /// Whether TV has a request page for its type.
+    pub fn has_request_page(&self) -> bool {
+        can_request(Some(&self.id.media_type))
+    }
+
     /// A poster without file badges; a title in the library carries the check (ui-pages.md B.1).
     pub fn face(&self) -> Face<'_> {
         let year = self.year.filter(|&year| year > 0);
@@ -182,18 +177,6 @@ impl RequestCard {
             details: loaded.map_or_else(|| self.details(), |title| title.details.clone()),
             credit: loaded.map_or("", |title| &title.credit),
             ..Hero::titled(loaded.map_or(&self.title, |title| &title.title))
-        }
-    }
-
-    pub fn hero_update<'a>(&'a self, loaded: &'a LoadedTitle) -> HeroUpdate<'a> {
-        let hero = self.hero(Some(loaded));
-        HeroUpdate {
-            id: &self.key,
-            metadata: hero.metadata,
-            ratings: hero.ratings,
-            details: hero.details,
-            credit: hero.credit,
-            logo: hero.logo,
         }
     }
 

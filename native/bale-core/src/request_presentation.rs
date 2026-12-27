@@ -1,7 +1,5 @@
 //! How a request stands, in words: one policy for cards, rows and Request Detail, and the reason and quality texts.
 
-use serde::{Deserialize, Serialize};
-
 use crate::catalog::wire::requests::RequestState;
 use crate::dotnet::{char_to_upper_invariant, is_blank, trim_lower};
 
@@ -74,7 +72,7 @@ pub struct Record {
 }
 
 /// The fields of the server's `RequestMediaState` these rules read.
-#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct MediaState {
     pub state: Option<String>,
     pub status: Option<String>,
@@ -304,6 +302,150 @@ pub fn quality_summary(targets: &[Target]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_viewers_state_counts_before_the_old_status_and_outcome() {
+        for (state, status, outcome, display, words) in [
+            (
+                Some("pending"),
+                "completed",
+                "failed",
+                Display::Pending,
+                "Waiting for approval",
+            ),
+            (
+                Some("approved"),
+                "queued",
+                "active",
+                Display::OnTheWay,
+                "Queued for download",
+            ),
+            (
+                Some("processing"),
+                "completed",
+                "active",
+                Display::OnTheWay,
+                "Adding to your library",
+            ),
+            (
+                Some("processing"),
+                "pending",
+                "active",
+                Display::OnTheWay,
+                "On the way",
+            ),
+            (
+                Some("partially_available"),
+                "downloading",
+                "active",
+                Display::OnTheWay,
+                "Partly in your library",
+            ),
+            (
+                Some("available"),
+                "downloading",
+                "active",
+                Display::InLibrary,
+                "In your library",
+            ),
+            (
+                Some("declined"),
+                "pending",
+                "active",
+                Display::Declined,
+                "Declined",
+            ),
+            (
+                Some("failed"),
+                "pending",
+                "active",
+                Display::Failed,
+                "Request failed",
+            ),
+            (
+                Some("cancelled"),
+                "pending",
+                "active",
+                Display::Unavailable,
+                "Unavailable",
+            ),
+            (None, "pending", "declined", Display::Declined, "Declined"),
+            (None, "pending", "failed", Display::Failed, "Request failed"),
+            (
+                None,
+                "pending",
+                "cancelled",
+                Display::Unavailable,
+                "Unavailable",
+            ),
+            (
+                None,
+                "completed",
+                "active",
+                Display::InLibrary,
+                "In your library",
+            ),
+            (None, "failed", "active", Display::Failed, "Request failed"),
+            (
+                None,
+                "approved",
+                "active",
+                Display::OnTheWay,
+                "Queued for download",
+            ),
+            (
+                Some("future_state"),
+                "downloading",
+                "active",
+                Display::OnTheWay,
+                "Downloading",
+            ),
+            (
+                None,
+                "future_status",
+                "active",
+                Display::OnTheWay,
+                "On the way",
+            ),
+        ] {
+            let stands = progress(state, Some(status), Some(outcome), None);
+            assert_eq!(
+                (stands.display, stands.label.as_str()),
+                (display, words),
+                "{state:?} {status} {outcome}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_reason_for_programs_is_put_in_words_or_left_out() {
+        for (reason, words) in [
+            ("quota_exceeded", Some("Request limit reached")),
+            ("blocked", Some("You can't request media right now")),
+            ("future_code", None),
+            (
+                "one or more targets failed",
+                Some("One or more targets failed"),
+            ),
+            ("  ", None),
+        ] {
+            assert_eq!(reason_copy(Some(reason)).as_deref(), words, "{reason}");
+        }
+    }
+
+    #[test]
+    fn several_qualities_say_how_each_stands() {
+        let target = |quality: &str, status: &str| Target {
+            quality: Some(quality.to_owned()),
+            status: Some(status.to_owned()),
+        };
+        let mut targets = vec![target("1080p", "downloading"), target("4K", "queued")];
+        let summary = quality_summary(&targets);
+        assert_eq!(summary.as_deref(), Some("1080p downloading · 4K queued"));
+        targets.truncate(1);
+        assert_eq!(quality_summary(&targets).as_deref(), Some("1080p"));
+        assert_eq!(quality_summary(&[]), None);
+    }
 
     #[test]
     fn a_decision_keeps_its_own_reason_and_a_failure_its_last_error() {
