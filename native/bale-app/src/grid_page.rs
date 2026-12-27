@@ -182,7 +182,13 @@ impl GridPage {
             | Told::CardMenuOpened
             | Told::CardChosen { .. }
             | Told::WarningRetry
-            | Told::Day { .. } => {}
+            | Told::Day { .. }
+            | Told::SettingKept { .. }
+            | Told::CaptionStyle { .. }
+            | Told::Account { .. }
+            | Told::Connection(_)
+            | Told::SpeedTested { .. }
+            | Told::LearnedLimitReset { .. } => {}
         }
     }
 

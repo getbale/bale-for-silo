@@ -1,5 +1,7 @@
 //! What the host and the pages tell each other, as JSON. One vocabulary for all pages: each uses its part of it.
 
+mod on_this_xbox;
+
 use bale_core::artwork_settings::ArtworkSettings;
 use bale_core::calendar_calls::Offsets;
 use bale_core::calendar_calls::clock::Region;
@@ -10,6 +12,9 @@ use bale_core::catalog::wire::Date;
 use bale_core::grid_calls::Filter;
 use serde::{Deserialize, Serialize};
 
+pub use self::on_this_xbox::{
+    CaptionFont, CaptionStyle, Connection, DecodingMode, OnThisXbox, SpeedNotice,
+};
 use crate::card_menu::CardAction;
 use crate::grid_page::source::Source;
 use crate::number::Grouping;
@@ -28,6 +33,7 @@ pub enum Start {
     Landing(landing_page::Feed),
     Requests(requests_page::Start),
     RequestTitle(request_title_page::Start),
+    Settings,
 }
 
 /// How a page goes on screen.
@@ -47,6 +53,8 @@ pub struct Attach {
     pub local_time: Option<LocalTime>,
     /// What the app knows of the settings a card's art follows; for a page that reads art itself.
     pub artwork: Option<ArtworkSettings>,
+    /// For Settings.
+    pub on_this_xbox: Option<OnThisXbox>,
 }
 
 /// How the time is told where the viewer is.
@@ -126,6 +134,31 @@ pub enum Told {
         time: String,
         day: Option<String>,
     },
+    /// The answer to [`Request::SaveSetting`] for a setting whose page says so when it can't be kept.
+    SettingKept {
+        setting: Setting,
+        is_kept: bool,
+        /// What this Xbox has now, kept or not.
+        value: Option<String>,
+    },
+    /// The console's caption settings were read again; None: they can't be read.
+    CaptionStyle {
+        style: Option<CaptionStyle>,
+    },
+    /// The answer to [`Request::ReadAccount`]; None: the server has no name for it.
+    Account {
+        username: Option<String>,
+    },
+    /// Something is new about the connection, or it was read again ([`Request::ReadConnection`]).
+    Connection(Box<Connection>),
+    /// [`Request::TestSpeed`] is over. None: its result is part of [`Told::Connection`].
+    SpeedTested {
+        notice: Option<SpeedNotice>,
+    },
+    /// [`Request::ResetLearnedLimit`] is over.
+    LearnedLimitReset {
+        is_done: bool,
+    },
 }
 
 /// What the host does for a page.
@@ -164,10 +197,10 @@ pub enum Request {
     UpdateMenu { rows: Vec<MenuRow> },
     /// Hide the menu and take focus back.
     CloseMenu,
-    /// Keep a choice of the viewer's for the next start of the app.
+    /// Keep a choice of the viewer's on this Xbox; None: go back to what counts without one.
     SaveSetting {
         setting: Setting,
-        value: &'static str,
+        value: Option<String>,
     },
     /// Remember what was read of the settings a card's art follows.
     KeepArtwork { artwork: ArtworkSettings },
@@ -242,6 +275,30 @@ pub enum Request {
     },
     /// Answer with [`Told::Day`]: the day of a moment, as the viewer's language and time zone have it.
     Day { time: String },
+    /// Open Settings' page of accounts and servers.
+    Accounts,
+    /// Choose another profile.
+    SwitchProfile,
+    /// Open Customize Home.
+    HomeSections,
+    /// Ask whether to sign out, and do it. Focus comes back when the viewer doesn't.
+    SignOut,
+    /// Show an address, and the same as a code for a phone. Focus comes back when it closes.
+    Link {
+        title: &'static str,
+        text: &'static str,
+        address: &'static str,
+        /// The code's name.
+        code: &'static str,
+    },
+    /// Read the account from the server and keep its name: [`Told::Account`].
+    ReadAccount,
+    /// Read what the server knows of the connection: [`Told::Connection`].
+    ReadConnection,
+    /// Measure the connection's speed: [`Told::SpeedTested`].
+    TestSpeed,
+    /// Make the server forget the speed it learned: [`Told::LearnedLimitReset`].
+    ResetLearnedLimit,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
@@ -261,10 +318,19 @@ pub enum Button {
 }
 
 /// What [`Request::SaveSetting`] keeps.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Setting {
     CalendarFilter,
+    /// What the server gave last, for a start before the next read.
+    BufferingQualityMode,
+    /// `true` or `false`, like the next two.
+    OpensLastProfile,
+    Audiobooks,
+    UsesXboxCaptions,
+    HardwareDecoding,
+    SdrWhiteNits,
+    Accent,
 }
 
 /// A menu as the host shows it.

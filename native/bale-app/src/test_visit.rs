@@ -4,6 +4,7 @@ pub mod calendar;
 pub mod detail;
 pub mod grid;
 pub mod landing;
+pub mod settings;
 
 use std::sync::{Arc, Mutex, MutexGuard};
 

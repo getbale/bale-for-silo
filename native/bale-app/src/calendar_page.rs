@@ -322,7 +322,7 @@ impl CalendarPage {
         self.filter = filter;
         self.ask(Request::SaveSetting {
             setting: Setting::CalendarFilter,
-            value: filter.name(),
+            value: Some(filter.name().to_owned()),
         });
         if let Some(terms) = &mut self.terms {
             terms.filter = filter.name();
@@ -407,7 +407,13 @@ impl CalendarPage {
             | Told::CardMenuOpened
             | Told::CardChosen { .. }
             | Told::WarningRetry
-            | Told::Day { .. } => {}
+            | Told::Day { .. }
+            | Told::SettingKept { .. }
+            | Told::CaptionStyle { .. }
+            | Told::Account { .. }
+            | Told::Connection(_)
+            | Told::SpeedTested { .. }
+            | Told::LearnedLimitReset { .. } => {}
         }
     }
 

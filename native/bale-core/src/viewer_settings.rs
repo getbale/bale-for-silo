@@ -15,13 +15,17 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use serde::{Deserialize, Serialize};
 
 use crate::api::{Api, ApiError};
+use crate::settings_calls;
 use crate::settings_calls::playback::{
     AUDIO_LANGUAGE, AUTO_PLAY_NEXT, AUTO_SKIP_CREDITS, BUFFERING_QUALITY_MODE, INTRO_SKIP_MODE,
     NEXT_UP_ENABLED, NEXT_UP_PROMPT_SECONDS,
 };
 use crate::settings_calls::subtitles::{APPEARANCE, LANGUAGE, MODE, SHOW_FORCED};
-use crate::settings_calls::{self, PlaybackSettings, SubtitleSettings};
 
+pub use crate::settings_calls::playback::ORIGINAL_LANGUAGE;
+pub use crate::settings_calls::{
+    AskMode, PlaybackSettings, Setting, SubtitleMode, SubtitleSettings,
+};
 pub use changes::{Change, NextEpisodeMode};
 
 /// A session's memory of the settings.

@@ -24,6 +24,7 @@ mod request_texts;
 pub mod request_title_page;
 pub mod requests_page;
 pub mod search_page;
+pub mod settings_page;
 
 #[cfg(test)]
 mod test_visit;
