@@ -324,6 +324,8 @@ fn the_samples_are_drawn_the_same() {
 /// Every preset with accents from the server's values and the profile's, on poster and wide cards.
 #[test]
 fn every_preset_draws_the_same_badges() {
+    /// Position, text, fill, ink and edge.
+    type DrawnBadge = (String, String, u32, u32, u32);
     #[derive(serde::Deserialize)]
     struct Samples {
         answer: String,
@@ -339,8 +341,7 @@ fn every_preset_draws_the_same_badges() {
         items: usize,
         /// The badges' look, on both kinds of cards.
         posters: Value,
-        /// Of each card: position, text, fill, ink and edge.
-        cards: Vec<Vec<(String, String, u32, u32, u32)>>,
+        cards: Vec<Vec<DrawnBadge>>,
     }
     let samples = include_str!("../../tests/data/landing-badges.json");
     let samples: Samples = serde_json::from_str(samples).unwrap();
