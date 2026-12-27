@@ -233,7 +233,9 @@ switch (command)
             // Read-only, counts only: pages GET /api/v2/catalog per type and buckets each item's
             // overlay_summary.container (the server's best file), and per container its video and audio formats
             // (the audio is that file's default track). Never prints item details.
+            // library-containers [pages]: at most that many pages of 100 per type, a sample of a large library.
             if (client.ProfileId is null) { Console.Error.WriteLine("Name a profile in BALE_PROFILE."); return 1; }
+            var pages = args.Length > 1 && int.TryParse(args[1], out var limit) && limit > 0 ? limit : int.MaxValue;
             var census = new ContainerCensus();
             var formats = new Dictionary<string, int>(StringComparer.Ordinal);
             var clock = System.Diagnostics.Stopwatch.StartNew();
@@ -244,6 +246,7 @@ switch (command)
                 var seenCursors = new HashSet<string>();
                 do
                 {
+                    if (seenCursors.Count >= pages) break;
                     var after = cursor is null ? "" : $"&cursor={Uri.EscapeDataString(cursor)}";
                     var page = await CliHttp.ApiAsync<CatalogTitles>(client, HttpMethod.Get, $"/api/v2/catalog?source=query&type={kind}&limit=100{after}", null, cts.Token);
                     requests++;
@@ -427,7 +430,7 @@ catch (HttpRequestException refused) when (refused.StatusCode is not null)
 
 static int Usage()
 {
-    Console.Error.WriteLine("usage: bale-cli <capability|pair-test|login> <server> | <profiles|home [--json] [--for-you]|detail <id> [library-id]|search <query>|calendar [YYYY-MM-DD] [days] [following|trending|all]|overlays|library-collections|library-containers|play-plan <id> [Bale Test] [--file <fileId>] [--subtitle <index|-1>] [--av1-max-height <1080|2160>] [--hdr10] [--fallback-claims] [--delivery auto|hls|remux] [--start <seconds>] [--reanchor <seconds>] [--inspect-hls] [--url-file <path>] [--save-head <path> <MiB>] [--save-range <path> <offset> <bytes>] [--hold <seconds>]|setting <key> <json-value|clear>|logout>");
+    Console.Error.WriteLine("usage: bale-cli <capability|pair-test|login> <server> | <profiles|home [--json] [--for-you]|detail <id> [library-id]|search <query>|calendar [YYYY-MM-DD] [days] [following|trending|all]|overlays|library-collections|library-containers [pages]|play-plan <id> [Bale Test] [--file <fileId>] [--subtitle <index|-1>] [--av1-max-height <1080|2160>] [--hdr10] [--fallback-claims] [--delivery auto|hls|remux] [--start <seconds>] [--reanchor <seconds>] [--inspect-hls] [--url-file <path>] [--save-head <path> <MiB>] [--save-range <path> <offset> <bytes>] [--hold <seconds>]|setting <key> <json-value|clear>|logout>");
     return 2;
 }
 
