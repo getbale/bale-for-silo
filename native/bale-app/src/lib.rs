@@ -10,6 +10,7 @@ pub mod card_grid;
 pub mod card_menu;
 pub mod cards;
 pub mod detail_cards;
+mod drawn_focus;
 pub mod failure_text;
 pub mod grid_page;
 pub mod home_sections_page;

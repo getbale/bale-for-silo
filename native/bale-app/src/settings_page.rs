@@ -23,6 +23,7 @@ use self::choices::Chosen;
 use self::facts::{Errors, Facts, Speed};
 use self::lines::Shown;
 use self::rows::{CategoryId, RowId};
+use crate::drawn_focus::{DrawnFocus, Place};
 use crate::host::{Attach, OnThisXbox, Request, Setting, Told};
 use crate::page::{self, Page, Tickets};
 
@@ -53,9 +54,6 @@ enum Target {
     Row(RowId),
 }
 
-/// A category, and a row in it.
-type Place = (usize, Option<usize>);
-
 /// What lies over the rows.
 enum Open {
     Choices { row: RowId, chosen: Vec<Chosen> },
@@ -78,10 +76,7 @@ pub struct SettingsPage {
     facts: Facts,
     shown: Shown,
     target: Target,
-    /// Where the drawn page has focus.
-    drawn_at: Place,
-    /// The drawn page was told to move focus there, and hasn't said yet that it has: what it says of other places is older.
-    awaited: Option<Place>,
+    focus: DrawnFocus,
     open: Option<Open>,
     /// The kinds of changes on their way ([`calls::ChangeKind`]).
     changing: [bool; 4],
@@ -110,8 +105,7 @@ impl SettingsPage {
             },
             shown: Shown::default(),
             target: Target::Category(CategoryId::Account),
-            drawn_at: (0, None),
-            awaited: None,
+            focus: DrawnFocus::default(),
             open: None,
             changing: [false; 4],
             resetting: None,
@@ -145,8 +139,7 @@ impl SettingsPage {
         self.resetting = None;
         // The drawn page is a new one, on its first category.
         self.shown.content = Content::default();
-        self.drawn_at = (0, None);
-        self.awaited = None;
+        self.focus = DrawnFocus::default();
         self.update();
         let viewer = self.viewer;
         self.ask(Request::ReadAccount);
@@ -210,9 +203,7 @@ impl SettingsPage {
                 None => return,
             },
         };
-        if place != self.drawn_at {
-            self.drawn_at = place;
-            self.awaited = Some(place);
+        if self.focus.put(place) {
             let (category, row) = place;
             self.draw(Draw::Focus { category, row });
         }
@@ -245,8 +236,7 @@ impl SettingsPage {
             } => self.on_focus((category, Some(row)), name),
             Event::Select { category, row } => {
                 if let Some(id) = self.row_at((category, Some(row))) {
-                    self.awaited = None;
-                    self.drawn_at = (category, Some(row));
+                    self.focus.chosen((category, Some(row)));
                     self.target = Target::Row(id);
                     self.select(id);
                 }
@@ -272,17 +262,15 @@ impl SettingsPage {
     }
 
     fn on_focus(&mut self, place: Place, name: String) {
-        if self.awaited.is_some_and(|awaited| awaited != place) {
+        if !self.focus.came(place) {
             return;
         }
-        self.awaited = None;
         let target = match place {
             (category, None) => CategoryId::ALL.get(category).copied().map(Target::Category),
             place => self.row_at(place).map(Target::Row),
         };
         if let Some(target) = target {
             self.target = target;
-            self.drawn_at = place;
         }
         self.say(name);
     }
