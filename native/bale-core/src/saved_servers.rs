@@ -85,7 +85,7 @@ pub struct RawSavedServerState {
     pub approved_http_origins: Option<Vec<String>>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct V1Server {
     pub id: String,
     pub url: String,
@@ -108,7 +108,7 @@ pub struct V1Server {
     pub verified_server_id: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct V1State {
     pub entries: Vec<V1Server>,
     pub active_server_id: Option<String>,
@@ -151,8 +151,7 @@ pub struct LegacyServerSession {
     pub access_token_expires_at: Option<String>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AccountRoute {
     ServerEntry,
     Restore,
@@ -160,25 +159,25 @@ pub enum AccountRoute {
     ChangeAccount,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AccountServerGroup {
     pub server: SavedServer,
     pub accounts: Vec<SavedAccount>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AdoptSignInResult {
     pub state: SavedServerState,
     pub account: SavedAccount,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RemoveResult {
     pub state: SavedServerState,
     pub removed: Vec<SavedAccount>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RemoveAccountlessResult {
     pub state: SavedServerState,
     pub removed_count: i32,

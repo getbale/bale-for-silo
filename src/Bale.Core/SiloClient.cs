@@ -87,7 +87,10 @@ public sealed partial class SiloClient : IDisposable
 
     public bool IsSignedIn => _native.Login.IsSignedIn;
 
-    /// <summary>Raised when the login was renewed, so the app can save it. No request goes on with it before the handlers return.</summary>
+    /// <summary>
+    /// Raised when the login was renewed. The app's own is saved by then (native/bale-core/src/app_session/renewed.rs). No request
+    /// goes on with it before the handlers return.
+    /// </summary>
     public event EventHandler? TokensRefreshed;
 
     /// <summary>A refresh rejected the credentials (400/401/403). Tokens are already cleared; keep the server.</summary>

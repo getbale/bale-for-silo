@@ -5,7 +5,7 @@ use std::sync::Arc;
 use super::handover::{self, Login};
 use super::reachability::{Reachability, Waits};
 use super::renewed::Keeper;
-use super::saved_list::{ListError, active, open_account};
+use super::saved_list::{ListError, open_account};
 use super::saved_logins::{Proof, Secrets};
 use super::{AppSession, News, SessionError, is_active, moment};
 use crate::api::{Api, Stop};
@@ -224,11 +224,6 @@ impl AppSession {
         // The player's journal is kept for a login, and this is another one.
         profile::renew_playback_login(self.stores, &account.server_scope())?;
         self.persist(&Shown::default())
-    }
-
-    /// The server that the app works with, as it is saved.
-    pub fn active_server(&self) -> Option<String> {
-        active(&self.list.state()).map(|server| server.url.clone())
     }
 }
 

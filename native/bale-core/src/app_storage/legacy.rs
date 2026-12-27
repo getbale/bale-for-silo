@@ -1,11 +1,9 @@
 //! The one session of the versions before the list of servers. It is only read, to take it over.
 
-use serde::Serialize;
-
 use super::names::{self, Name};
 use super::{StoreError, Stores, Value, server};
 
-#[derive(Clone, Default, PartialEq, Eq, Serialize)]
+#[derive(Clone, Default, PartialEq, Eq)]
 pub struct LegacySession {
     pub server_url: Option<String>,
     pub server_name: Option<String>,

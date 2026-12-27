@@ -135,7 +135,11 @@ fn a_new_server_is_opened_by_nobody_yet() {
         .activate_server(other, some("Other"), some("srv"), &Shown::default());
     assert_eq!(is_open, Ok(false));
     assert!(app.session.sign_in().is_none());
-    assert_eq!(app.session.active_server().as_deref(), Some(other));
+    let state = app.session.list.state();
+    assert_eq!(
+        active(&state).map(|server| server.url.as_str()),
+        Some(other)
+    );
     let known = to_base_url(&server.base);
     let is_open = app
         .session
