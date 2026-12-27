@@ -14,16 +14,12 @@ public sealed partial class ShellPage
 
     internal bool RoutesGridFocus => ContentFrame.Content is RustAppPage or RustLandingPage or RustSearchPage;
 
-    internal FocusRoute? RouteGridFocus(DependencyObject? source, XamlFocusRouter.Input input)
-    {
-        if (RustShellOwnsKeys(source)) return null;
-        // The shell still owns its bar and dropdowns. The binding is an exit from the nested grid.
-        var tab = new XamlFocusRouter.Binding(new("shell-tab", 1), _ => null, (_, _, _) => FocusSelectedTab());
-        return ContentFrame.Content switch
+    /// <summary>Whether the page took the direction. The bar and its menus keep theirs.</summary>
+    internal bool RouteGridFocus(DependencyObject? source, GridDirection direction) =>
+        !RustShellOwnsKeys(source) && ContentFrame.Content switch
         {
-            RustSearchPage search => search.RouteFocus(source, input),
-            RustAppPage page => page.RouteFailure(source, input.Key),
-            _ => null,
+            RustSearchPage search => search.RouteFocus(source, direction),
+            RustAppPage page => page.RouteFailure(source, direction),
+            _ => false,
         };
-    }
 }

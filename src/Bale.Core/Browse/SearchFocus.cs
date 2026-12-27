@@ -6,6 +6,13 @@ namespace Bale.Core.Browse;
 /// </summary>
 public sealed class SearchFocus
 {
+    // The page's zones, from the top.
+    public const string Field = "search-field";
+    public const string Filters = "search-filters";
+    public const string People = "search-people";
+    public const string Results = "search-results";
+    public const string Retry = "search-retry";
+
     public string? FocusedZone { get; private set; }
     public string? ResultId { get; private set; }
     public int ResultIndex { get; private set; }
@@ -19,24 +26,24 @@ public sealed class SearchFocus
     /// RT-5: from a person page → that person. Decided by what was opened, not by the last focus: while the page
     /// leaves, focus can fall onto a portrait (seen on the console) and must not change the return target.
     /// </summary>
-    public bool ReturnsToPerson => Opened == FocusMap.SearchPeople;
+    public bool ReturnsToPerson => Opened == People;
 
     /// <summary>RT-3: from Detail → the result that opened it.</summary>
-    public bool ReturnsToResult => Opened == FocusMap.SearchResults;
+    public bool ReturnsToResult => Opened == Results;
 
     /// <summary>The viewer opened the focused item of <paramref name="zone"/>.</summary>
     public void NoteOpened(string zone) => Opened = zone;
 
     public void RememberResult(string contentId, int index)
     {
-        FocusedZone = FocusMap.SearchResults;
+        FocusedZone = Results;
         ResultId = contentId;
         ResultIndex = Math.Max(0, index);
     }
 
     public void RememberPerson(string personId, int index)
     {
-        FocusedZone = FocusMap.SearchPeople;
+        FocusedZone = People;
         PersonId = personId;
         PersonIndex = Math.Max(0, index);
     }
@@ -67,7 +74,7 @@ public sealed class SearchFocus
     /// PM-Search-1/ST-2 after a response: a failed search focuses Retry, except while the viewer is in the field
     /// (typing must never lose focus). Empty or successful results never move focus.
     /// </summary>
-    public static bool FocusRetryAfterFailure(string? focusedZone) => focusedZone != FocusMap.SearchField;
+    public static bool FocusRetryAfterFailure(string? focusedZone) => focusedZone != Field;
 
     private static int IndexOf(IReadOnlyList<string> ids, string id)
     {

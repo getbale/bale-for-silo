@@ -350,14 +350,14 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
     private bool HoldsFocusElsewhere() => _failure.Focus() || _menu?.IsOpen == true || _reader?.IsOpen == true;
 
     /// <summary>
-    /// The failure state in the shell's frame: Up leaves for the shell's bar, the other directions stay on Retry. Null: the
-    /// key is not its.
+    /// The failure state in the shell's frame: Up leaves for the shell's bar, the other directions stay on Retry. False:
+    /// the key is not its.
     /// </summary>
-    internal FocusRoute? RouteFailure(DependencyObject? source, FocusInput input)
+    internal bool RouteFailure(DependencyObject? source, GridDirection direction)
     {
-        if (!_failure.IsShown || input == FocusInput.Back || !XamlFocusRouter.Within(source, Root)) return null;
-        if (input == FocusInput.Up) ShellPage.Current?.FocusSelectedTab();
-        return new(FocusRouteKind.Stop);
+        if (!_failure.IsShown || !XamlFocusRouter.Within(source, Root)) return false;
+        if (direction == GridDirection.Up) ShellPage.Current?.FocusSelectedTab();
+        return true;
     }
 
     /// <summary>LB and RB are the page's own keys; elsewhere they do nothing.</summary>

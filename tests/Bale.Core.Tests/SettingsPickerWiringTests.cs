@@ -144,7 +144,7 @@ public class SettingsPickerWiringTests
         Assert.Contains("Dialog.Dismissing += () => Dismissing?.Invoke();", Read("LinkQrDialog.cs.txt"));
 
         var dialog = Read("SkylineModalDialog.cs.txt");
-        InOrder(Section(dialog, "public bool Dismiss()", "internal XamlFocusRouter.Binding RouterActions()"),
+        InOrder(Section(dialog, "public bool Dismiss()", "private static bool IsBackKey("),
             "if (Dismissing is { } restoreFocus)", "DetachFocusBoundary();", "restoreFocus();", "Hide();");
         Assert.Contains("if (_backPressed) Dismiss();", dialog);
         Assert.Contains("Dismiss();", Section(dialog, "case SkylineModalDialogAction.Primary when _primaryDismisses:", "case SkylineModalDialogAction.Primary:"));

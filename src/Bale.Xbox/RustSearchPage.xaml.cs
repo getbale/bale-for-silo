@@ -103,14 +103,14 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus,
         });
         _fields.Activating += field =>
         {
-            _focus.NoteZone(FocusMap.SearchField);
+            _focus.NoteZone(SearchFocus.Field);
             _rust?.SetFocused(false);
             _fields.Focus(field);
         };
         QueryBox.SizeChanged += (_, _) => _fields.Sync();
         _cardMenu = new RustCardMenuHost(this, Root, Host, () => _rust, FocusedCardTarget);
-        QueryBox.GotFocus += (_, _) => _focus.NoteZone(FocusMap.SearchField);
-        ClearButton.GotFocus += (_, _) => _focus.NoteZone(FocusMap.SearchField);
+        QueryBox.GotFocus += (_, _) => _focus.NoteZone(SearchFocus.Field);
+        ClearButton.GotFocus += (_, _) => _focus.NoteZone(SearchFocus.Field);
         _typing.Tick += async (_, _) =>
         {
             _typing.Stop();
@@ -223,31 +223,31 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus,
     /// Rust's filters (the selected one), Right from the end of the text to Clear and Left back. The caret keeps the
     /// rest of Left and Right.
     /// </summary>
-    internal FocusRoute? RouteFocus(DependencyObject? source, XamlFocusRouter.Input input)
+    internal bool RouteFocus(DependencyObject? source, GridDirection direction)
     {
         var inBox = XamlFocusRouter.Within(source, QueryBox);
         var onClear = XamlFocusRouter.Within(source, ClearButton);
-        if (!inBox && !onClear) return null;
-        switch (input.Key)
+        if (!inBox && !onClear) return false;
+        switch (direction)
         {
-            case FocusInput.Up:
+            case GridDirection.Up:
                 ShellPage.Current?.FocusSelectedTab();
-                return new FocusRoute(FocusRouteKind.Stop);
-            case FocusInput.Down:
+                return true;
+            case GridDirection.Down:
                 EnterFilters();
-                return new FocusRoute(FocusRouteKind.Stop);
-            case FocusInput.Right when inBox:
+                return true;
+            case GridDirection.Right when inBox:
                 if (ClearButton.Visibility != Visibility.Visible || QueryBox.SelectionLength != 0
-                    || QueryBox.SelectionStart < QueryBox.Text.Length) return null;
+                    || QueryBox.SelectionStart < QueryBox.Text.Length) return false;
                 ClearButton.Focus(FocusState.Keyboard);
-                return new FocusRoute(FocusRouteKind.Stop);
-            case FocusInput.Left when onClear:
+                return true;
+            case GridDirection.Left when onClear:
                 QueryBox.Focus(FocusState.Programmatic);
-                return new FocusRoute(FocusRouteKind.Stop);
-            case FocusInput.Right or FocusInput.Left when onClear:
-                return new FocusRoute(FocusRouteKind.Stop);
+                return true;
+            case GridDirection.Right when onClear:
+                return true;
             default:
-                return null;
+                return false;
         }
     }
 
@@ -369,7 +369,7 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus,
         _search?.Cancel();
         // A different query: the remembered result and person belong to the old results (RT-4 never follows them).
         _focus.Reset();
-        _focus.NoteZone(FocusMap.SearchField);
+        _focus.NoteZone(SearchFocus.Field);
         _state.ChangeQuery(QueryBox.Text, _filter);
         SetPeople([]);
         if (_life is not null && _state.Query.Length > 0) _typing.Start();
@@ -545,7 +545,7 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus,
             case RustUi.GridEventKind.Activate:
                 if (_state.Cards?.Card(first) is not { } card || card.ContentId != text) return;
                 _focus.RememberResult(text, first);
-                _focus.NoteOpened(FocusMap.SearchResults);
+                _focus.NoteOpened(SearchFocus.Results);
                 ShellPage.Current?.OpenDetail(Opens(card), card.Type);
                 break;
             case RustUi.GridEventKind.Control:
@@ -555,13 +555,13 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus,
                 FocusOnCard(-1);
                 // FocusField parks Rust's focus on the selected filter: that is not a move while the field types.
                 if (_fields.Active is not null) break;
-                _focus.NoteZone(FocusMap.SearchFilters);
+                _focus.NoteZone(SearchFocus.Filters);
                 Host.FocusChanged(-1, text);
                 break;
             case RustUi.GridEventKind.Person:
                 if (first < 0 || first >= _people.Count) return;
                 _focus.RememberPerson(_people[first].Id, first);
-                _focus.NoteOpened(FocusMap.SearchPeople);
+                _focus.NoteOpened(SearchFocus.People);
                 if (Session.Client is { } client)
                     ShellPage.Current?.Frame.Navigate(typeof(RustAppPage), RustAppEntry.Person(_people[first].Id, client));
                 break;
@@ -582,7 +582,7 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus,
                 if (!_returning)
                 {
                     if (_state.Cards?.ContentId(first) is { } focused) _focus.RememberResult(focused, first);
-                    else _focus.NoteZone(FocusMap.SearchRetry);
+                    else _focus.NoteZone(SearchFocus.Retry);
                 }
                 Host.FocusChanged(first, text);
                 // SearchPage's rule (TvCatalogGrid.kt): the next page within six cards of the last one on screen, and only
@@ -608,7 +608,7 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus,
         if (filter != _filter)
         {
             _focus.Reset();
-            _focus.NoteZone(FocusMap.SearchFilters);
+            _focus.NoteZone(SearchFocus.Filters);
         }
         _filter = filter;
         await SearchAsync(QueryBox.Text.Trim());

@@ -319,13 +319,6 @@ public sealed partial class SkylineModalDialog : UserControl
         return true;
     }
 
-    /// <summary>The dialog's one focus target for the focus router: the host whose keys are Rust's.</summary>
-    internal XamlFocusRouter.Binding RouterActions()
-    {
-        var binding = XamlFocusRouter.Controls("dialog", new Control[] { _host }, named: _host);
-        return binding with { Zone = binding.Zone with { EntryRule = Bale.Core.Browse.FocusEntryRule.Named } };
-    }
-
     private static bool IsBackKey(VirtualKey key) => key is VirtualKey.Escape or VirtualKey.Back or VirtualKey.GamepadB;
 
     private void OnRootGettingFocus(UIElement sender, GettingFocusEventArgs args)

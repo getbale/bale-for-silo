@@ -302,14 +302,8 @@ public sealed partial class App : Application
             return true;
         }
 
-        var route = XamlFocusRouter.TryBack(frame);
-        if (route == FocusRouteKind.Exit) return false;
-        if (route is not (null or FocusRouteKind.Pop)) return true;
-        if (route is null)
-        {
-            if (RustCardMenuHost.CloseActive() || frame.Content is IBackHandler page && page.OnBack())
-                return true;
-        }
+        if (RustCardMenuHost.CloseActive() || frame.Content is IBackHandler page && page.OnBack())
+            return true;
 
         // Never Back into sign-in: once signed in, Back from Home leaves the app (Skyline §7).
         if (!frame.CanGoBack || frame.BackStack[frame.BackStack.Count - 1].SourcePageType == typeof(MainPage))

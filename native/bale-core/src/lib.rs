@@ -15,7 +15,6 @@ pub mod abi_buffering;
 pub mod abi_calendar_locale;
 pub mod abi_card_overlay;
 pub mod abi_events_socket;
-pub mod abi_focus_router;
 pub mod abi_grid_list;
 pub mod abi_home_events;
 pub mod abi_layout;
@@ -67,7 +66,6 @@ mod events_socket;
 mod events_ticket;
 pub mod evidence;
 pub mod film_reader;
-pub mod focus_router;
 pub mod formatting;
 #[cfg(any(test, feature = "debug-probes"))]
 pub mod frames;
