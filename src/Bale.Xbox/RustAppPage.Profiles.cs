@@ -1,5 +1,5 @@
 using System.Text.Json;
-using Bale.Core.Api;
+using Bale.Core;
 using Bale.Core.Native;
 using Bale.Core.Profiles;
 using Bale.Xbox.Controls;
