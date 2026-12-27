@@ -14,7 +14,6 @@ use windows_core::{Interface, Result};
 use windows_numerics::Vector2;
 
 pub(in crate::win) mod choice;
-pub use choice::ChoiceData;
 use choice::{ChoiceRows, ChoiceScene, draw_choice};
 
 use super::accent::{AccentData, AccentView, Outcome};
@@ -27,6 +26,7 @@ use crate::input::Action;
 use crate::layout::{Layout, XBOX, color, scale_for, timing};
 use crate::log;
 use crate::settings::{Choice, ChoiceMove, Move, Settings, Shown, scroll_to};
+pub use crate::settings_content::ChoiceData;
 use crate::trueline::{Item as Part, Rect, Screen};
 
 super::slot::page_slot!(SettingsView);

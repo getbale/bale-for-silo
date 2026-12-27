@@ -1,10 +1,10 @@
 //! Who's watching and Manage profiles (ui-pages.md B.2 item 10; ProfilesPage.LayoutV2.cs), drawn for a host that
 //! keeps every decision: the title, the account line, rows of round pictures (at most six, centred) with their names,
-//! an inline error, and the buttons on the safe bottom. The host sends the page as JSON; pictures come as files by
-//! key (a PNG/JPEG through WIC, an SVG through Direct2D). Events: a tile or button chosen, the pictures wanted, focus.
+//! an inline error, and the buttons on the safe bottom (profiles_content.rs). Pictures come as files by key (a PNG/JPEG
+//! through WIC, an SVG through Direct2D).
 
 use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use windows::UI::Composition::{Compositor, ContainerVisual};
@@ -20,6 +20,7 @@ use crate::input::Action;
 use crate::layout::{Layout, XBOX, color, scale_for};
 use crate::log;
 use crate::profiles::{At, COLUMNS, Move, Picker};
+pub use crate::profiles_content::{Button, Content, Event, Tile};
 use crate::trueline::{Item as Part, Rect, Screen};
 
 super::slot::page_slot!(ProfilesView);
@@ -30,68 +31,9 @@ const DESTRUCTIVE_ON_DARK: u32 = 0xFFFF_6B78;
 const ADD_FILL: f32 = 0.06;
 const BUTTON_FILL: f32 = 0.10;
 
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Tile {
-    pub name: String,
-    pub initial: String,
-    /// The tint picture's key (shown until the avatar is in), and the avatar's.
-    pub fill: Option<String>,
-    pub picture: Option<String>,
-    pub locked: bool,
-    pub add: bool,
-    /// Manage profiles' pencil badge.
-    pub badge: bool,
-    /// What Narrator says on focus (the name, "PIN protected", "Kids profile", "Edit"); the name when empty.
-    pub spoken: String,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct Button {
-    pub label: String,
-    pub icon: Option<Icon>,
-}
-
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Content {
-    pub title: String,
-    pub subtitle: String,
-    /// Manage profiles' line is secondary; Who's watching's quaternary.
-    pub subtitle_secondary: bool,
-    pub error: String,
-    pub tiles: Vec<Tile>,
-    pub buttons: Vec<Button>,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub enum Event {
-    /// A tile or a button was chosen.
-    Chosen(At),
-    /// The keys of the pictures the page wants (JSON array).
-    Want(String),
-    /// Focus moved; its name for Narrator.
-    Focus(At, String),
-}
-
-/// The keys as a JSON array of strings.
-fn json_keys(keys: &[String]) -> String {
-    let mut out = String::from("[");
-    for (k, key) in keys.iter().enumerate() {
-        if k > 0 {
-            out.push(',');
-        }
-        out.push('"');
-        for c in key.chars() {
-            match c {
-                '"' => out.push_str("\\\""),
-                '\\' => out.push_str("\\\\"),
-                c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
-                c => out.push(c),
-            }
-        }
-        out.push('"');
-    }
-    out.push(']');
-    out
+/// The drawn circle of a tint, in the app package.
+fn tint_key(tint: u32) -> String {
+    format!("ProfileAvatar-{tint:08X}.png")
 }
 
 /// A drawn part for Trueline: id, kind, name, pixels, and the part it sits in.
@@ -103,6 +45,8 @@ pub struct ProfilesView {
     events: Arc<dyn Fn(Event) + Send + Sync>,
     root: ContainerVisual,
     window: (f32, f32),
+    /// The app package's `Assets`.
+    assets: PathBuf,
     content: Content,
     model: Picker,
     active: bool,
@@ -125,16 +69,17 @@ impl ProfilesView {
         compositor: &Compositor,
         root: &ContainerVisual,
         window: (f32, f32),
-        fonts: &std::path::Path,
+        assets: &Path,
         ui: UiThread,
         events: Arc<dyn Fn(Event) + Send + Sync>,
     ) -> Result<Self> {
         Ok(Self {
-            gfx: Graphics::new(compositor, fonts)?,
+            gfx: Graphics::new(compositor, &assets.join("Fonts"))?,
             ui,
             events,
             root: root.clone(),
             window,
+            assets: assets.to_owned(),
             content: Content::default(),
             model: Picker::default(),
             active: true,
@@ -163,16 +108,20 @@ impl ProfilesView {
         self.content = content;
         self.model
             .set(self.content.tiles.len(), self.content.buttons.len());
+        for tint in self.content.tiles.iter().filter_map(|tile| tile.tint) {
+            let key = tint_key(tint);
+            let path = self.assets.join(&key);
+            self.files.insert(key, Some(path));
+        }
         let wanted: Vec<String> = self
             .content
             .tiles
             .iter()
-            .flat_map(|t| [t.fill.clone(), t.picture.clone()])
-            .flatten()
+            .filter_map(|tile| tile.picture.clone())
             .filter(|key| !self.files.contains_key(key) && self.asked.insert(key.clone()))
             .collect();
         if !wanted.is_empty() {
-            self.send(Event::Want(json_keys(&wanted)));
+            self.send(Event::Want(wanted));
         }
         self.draw()?;
         self.tell();
@@ -488,8 +437,9 @@ impl ProfilesView {
                 let fill = self.gfx.fill(color::PANEL, side, side)?;
                 fill.SetClip(&self.gfx.rounded_clip(side, side, side / 2.0)?)?;
                 children.InsertAtTop(&fill)?;
+                let tint = tile.tint.map(tint_key);
                 self.pictures
-                    .add(&self.gfx, &cell, tile.fill.as_deref(), side, Some(fill))?;
+                    .add(&self.gfx, &cell, tint.as_deref(), side, Some(fill))?;
                 // ProfilePicture: the initial, bold, a third of the picture, until the avatar is in.
                 let letter = self.gfx.text(&Text {
                     text: &tile.initial,

@@ -328,6 +328,8 @@ pub unsafe extern "C" fn bale_ui_open(
 struct Host<'a> {
     compositor: Compositor,
     root: ContainerVisual,
+    /// The container that `root` lies in, under the fields of the page.
+    over: ContainerVisual,
     size: (f32, f32),
     assets: &'a Path,
     /// The handle the page will have.
@@ -419,6 +421,7 @@ fn open_in(
     let kind = make(&Host {
         compositor,
         root: root.clone(),
+        over: container.clone(),
         size,
         assets,
         handle,
@@ -1936,7 +1939,7 @@ pub unsafe extern "C" fn bale_ui_profiles_open(
                     &host.compositor,
                     &host.root,
                     host.size,
-                    &host.assets.join("Fonts"),
+                    host.assets,
                     UiThread::current()?,
                     sink,
                 )?;
@@ -1958,7 +1961,7 @@ fn deliver_profiles(handle: u64, events: Events, event: ProfilesEvent) {
     };
     let (kind, (first, second), text) = match event {
         ProfilesEvent::Chosen(at) => (1, place(at), String::new()),
-        ProfilesEvent::Want(keys) => (2, (-1, -1), keys),
+        ProfilesEvent::Want(keys) => (2, (-1, -1), Value::from(keys).to_string()),
         ProfilesEvent::Focus(at, name) => (3, place(at), name),
     };
     events(kind, first, second, text.as_ptr(), text.len());
@@ -2047,7 +2050,8 @@ fn parse_profiles(json: &str) -> Option<ProfilesContent> {
         .map(|t| ProfileTile {
             name: string(t, "name"),
             initial: string(t, "initial"),
-            fill: key(t, "fill"),
+            tint: key(t, "fill")
+                .and_then(|key| u32::from_str_radix(key.strip_prefix("fill:")?, 16).ok()),
             picture: key(t, "picture"),
             locked: flag(t, "locked"),
             add: flag(t, "add"),
@@ -2088,14 +2092,14 @@ mod profiles_tests {
     fn profiles_json_reads_tiles_and_buttons() {
         let content = parse_profiles(
             r#"{"title":"Who's watching?","subtitle":"Signed in as a","tiles":[
-                {"name":"Bale Test","initial":"B","fill":"fill:1","picture":"https://x/a.svg","locked":true},
+                {"name":"Bale Test","initial":"B","fill":"fill:FF5C949E","picture":"https://x/a.svg","locked":true},
                 {"name":"Add profile","add":true}],
                 "buttons":[{"label":"Manage profiles","icon":"pencil"},{"label":"Sign out","icon":"log-out"}]}"#,
         )
         .unwrap();
         assert_eq!(content.tiles.len(), 2);
         assert!(content.tiles[0].locked && content.tiles[1].add);
-        assert_eq!(content.tiles[0].fill.as_deref(), Some("fill:1"));
+        assert_eq!(content.tiles[0].tint, Some(0xFF5C_949E));
         assert_eq!(content.buttons[1].icon, Some(Icon::LogOut));
         assert!(!content.subtitle_secondary);
         assert!(parse_profiles("{}").is_none());
@@ -2105,8 +2109,8 @@ mod profiles_tests {
 /// Opens the sign-in pages (ui-pages.md B.2 item 9; ABI 17) in `container`. It shows nothing until
 /// `bale_ui_signin_set`. `events(kind, first, second, text, length)` on the UI thread: 1 chosen (`first` the item,
 /// `second` the control in a button row, else 0); 3 focus (the same, `text` its name); 4 a field's place (`first` the
-/// item, `text` a JSON array `[x, y, width, height]` in the host's units). 5 the side card's picture place (`text` as 4); the
-/// side control ("Change picture") is item `items.length`.
+/// item, `text` a JSON array `[x, y, width, height]` in the host's units). The side control
+/// ("Change picture") is item `items.length`.
 ///
 /// # Safety
 /// As `bale_ui_open`; `events` stays callable until the page is closed.
@@ -2168,7 +2172,6 @@ fn deliver_signin(handle: u64, events: Events, event: SignInEvent) {
         ),
         SignInEvent::ChoiceChosen(index) => (6, int(index), 0, String::new()),
         SignInEvent::ChoiceFocus(index, name) => (7, int(index), 0, name),
-        SignInEvent::Picture(r) => (5, -1, 0, format!("[{},{},{},{}]", r[0], r[1], r[2], r[3])),
     };
     events(kind, first, second, text.as_ptr(), text.len());
 }
@@ -2234,7 +2237,14 @@ pub unsafe extern "C" fn bale_ui_signin_set(
     let Some(content) = parse_signin(json) else {
         return E_INVALIDARG;
     };
-    on_signin(handle, "signin", |view| view.set(content))
+    let picture = content.side.as_ref().and_then(|side| side.picture.clone());
+    on_signin(handle, "signin", |view| {
+        view.set(content)?;
+        // The host has the file, which is its key too.
+        picture.map_or(Ok(()), |path| {
+            view.picture(&path, Some(path.clone().into()))
+        })
+    })
 }
 
 /// The on-screen keyboard covers `occluded` (in the host's units) of the bottom, 0 when it is down (ABI 51): the
@@ -2379,7 +2389,9 @@ fn parse_signin(json: &str) -> Option<SignInContent> {
         .get("side")
         .filter(|s| s.is_object())
         .map(|s| SignInSide {
-            avatar: crate::dialog_json::parse_avatar(s),
+            tint: crate::dialog_json::parse_avatar(s).tint,
+            initial: crate::dialog_json::parse_avatar(s).initial,
+            picture: Some(crate::dialog_json::parse_avatar(s).path).filter(|path| !path.is_empty()),
             name: string(s, "name"),
             button: string(s, "button"),
             placeholder: s
@@ -2567,7 +2579,7 @@ fn deliver_pictures(handle: u64, events: Events, event: PicturesEvent) {
     }
     let (kind, (first, second), text) = match event {
         PicturesEvent::Chosen(at) => (1, pictures_place(at), String::new()),
-        PicturesEvent::Want(keys) => (2, (-1, -1), keys),
+        PicturesEvent::Want(keys) => (2, (-1, -1), Value::from(keys).to_string()),
         PicturesEvent::Focus(at, name) => (3, pictures_place(at), name),
     };
     events(kind, first, second, text.as_ptr(), text.len());
