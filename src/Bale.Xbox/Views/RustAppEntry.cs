@@ -17,6 +17,7 @@ public sealed class RustAppEntry
     internal const string HomeKind = "home";
     internal const string ForYouKind = "foryou";
     internal const string RecommendedKind = "recommended";
+    internal const string SettingsKind = "settings";
 
     private readonly string? _profileId;
     private readonly Func<AppPage> _make;
@@ -32,7 +33,7 @@ public sealed class RustAppEntry
     /// <summary>A page with a grid of titles or collections.</summary>
     /// <param name="settings">Where a library's Browse keeps its Sort and Filter; null for the other pages.</param>
     internal static RustAppEntry Grid(GridSource source, SiloClient client, LibraryBrowseSettings? settings = null) =>
-        new(client, () => client.CreateGridPage(source, settings?.Filter, settings?.Preserve == true)) { Kind = "grid", Source = source, Settings = settings };
+        new(client, () => client.CreateGridPage(source, settings?.Filter, settings?.Preserve == true)) { Kind = "grid", Source = source, Browse = settings };
 
     internal static RustAppEntry Search(SiloClient client) => new(client, client.CreateSearchPage) { Kind = SearchKind, PlacesFocus = true };
 
@@ -64,6 +65,8 @@ public sealed class RustAppEntry
     internal static RustAppEntry RequestTitle(string type, long tmdbId, SiloClient client) =>
         new(client, () => client.CreateRequestTitlePage(type, tmdbId)) { Kind = $"request-title type={type} tmdb={tmdbId}" };
 
+    internal static RustAppEntry Settings(SiloClient client) => new(client, client.CreateSettingsPage) { Kind = SettingsKind, CoversPage = true };
+
 #if DEBUG_SERVER
     /// <summary>The Requests page with built-in rows, of which nothing is sent.</summary>
     internal static RustAppEntry RequestsSample(SiloClient client) => new(client, () => client.CreateRequestsPage(sample: true)) { Kind = "requests-sample" };
@@ -77,7 +80,7 @@ public sealed class RustAppEntry
     /// <summary>What a grid page shows; null for the other pages.</summary>
     internal GridSource? Source { get; private init; }
 
-    internal LibraryBrowseSettings? Settings { get; private init; }
+    internal LibraryBrowseSettings? Browse { get; private init; }
 
     /// <summary>A page of rows that a tab of the shell opens: Home, a library's Recommended, For You.</summary>
     internal bool IsLanding { get; private init; }
@@ -98,6 +101,9 @@ public sealed class RustAppEntry
 
     /// <summary>The page reads the settings that its cards' art follows itself.</summary>
     internal bool ReadsArt { get; private init; }
+
+    /// <summary>It comes on screen at once: while it faded in, the page it covers would show through it.</summary>
+    internal bool CoversPage { get; private init; }
 
     /// <summary>The same page for another viewer; null for one that is only ever shown to its own.</summary>
     private Func<SiloClient, RustAppEntry>? Renew { get; init; }

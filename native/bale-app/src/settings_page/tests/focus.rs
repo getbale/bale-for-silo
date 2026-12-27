@@ -48,6 +48,19 @@ fn what_a_new_drawn_page_says_first_does_not_count_for_a_return() {
     assert!(visit.page.describe().contains("focus=Home sections"));
 }
 
+/// The host shows the page again only to its viewer. The session forgets the settings all the same when the viewer goes to
+/// choose another profile.
+#[test]
+fn a_return_from_a_cancelled_switch_of_profiles_reads_the_settings_again() {
+    let mut visit = open(Library::new().with(DEVICE, "audio_language", "de"));
+    visit.select("Account", "Profile");
+    visit.leave();
+    visit.page.settings.forget();
+    enter(&mut visit, xbox());
+    assert_eq!(visit.on(), "Profile, Test");
+    assert_eq!(visit.screen.row("Audio", "Audio language").value, "German");
+}
+
 #[test]
 fn a_new_visit_starts_on_the_first_category() {
     let mut visit = open(Library::new());

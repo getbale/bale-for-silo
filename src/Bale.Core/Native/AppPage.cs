@@ -13,7 +13,7 @@ namespace Bale.Core.Native;
 /// left at. It lives as long as there is a way back to it, on screen or not. For the UI thread. Only on Windows, like the
 /// pages.
 /// </summary>
-public sealed class AppPage : SafeHandle
+public sealed partial class AppPage : SafeHandle
 {
     private const string Library = "bale_native";
 
@@ -115,8 +115,9 @@ public sealed class AppPage : SafeHandle
     /// <param name="audiobooks">Whether the profile shows them.</param>
     /// <param name="time">For a page that shows times.</param>
     /// <param name="artwork">What is known of the settings a card's art follows, for a page that reads art itself.</param>
+    /// <param name="xbox">For Settings.</param>
     public static byte[] Attach(bool current, CardOverlayPreferences? badges, IEnumerable<string> ratings, uint accentText,
-        NumberFormatInfo numbers, DateOnly today, bool audiobooks, LocalTime? time = null, KnownArtwork? artwork = null) => Json(json =>
+        NumberFormatInfo numbers, DateOnly today, bool audiobooks, LocalTime? time = null, KnownArtwork? artwork = null, OnThisXbox? xbox = null) => Json(json =>
     {
         json.WriteBoolean("current", current);
         WriteLook(json, badges, ratings, accentText);
@@ -130,6 +131,7 @@ public sealed class AppPage : SafeHandle
         json.WriteBoolean("audiobooks", audiobooks);
         if (time is not null) WriteTime(json, time);
         if (artwork is not null) CalendarFeed.WriteSettings(json, "artwork", artwork.TitleArt, artwork.EpisodeImages);
+        if (xbox is not null) WriteOnThisXbox(json, xbox, TimeZoneInfo.Local);
     });
 
     private static void WriteTime(Utf8JsonWriter json, LocalTime time)

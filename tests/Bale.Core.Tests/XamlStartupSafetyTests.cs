@@ -277,7 +277,6 @@ public sealed class XamlStartupSafetyTests
     [InlineData("ProfilesPage.xaml.cs", "Root")]
     [InlineData("ProfileEditorPage.xaml.cs", "Root")]
     [InlineData("ProfilePicturePage.xaml.cs", "Root")]
-    [InlineData("SettingsPage.xaml.cs", "Root")]
     [InlineData("ServerListPage.xaml.cs", "Root")]
     [InlineData("HomeSectionsPage.xaml.cs", "Root")]
     [InlineData("RustAppPage.xaml.cs", "Root")]

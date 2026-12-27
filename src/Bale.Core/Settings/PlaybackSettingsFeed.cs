@@ -159,11 +159,14 @@ public sealed partial class PlaybackSettingsFeed
         get
         {
             var known = Known;
-            if (known.WasRead || known.BufferingQuality.Supported || MemoryKey() is not { } key
-                || BufferingQualityModes.FromWire(Memory?.Read(key)) is not { } remembered) return known.BufferingQuality;
+            if (known.WasRead || known.BufferingQuality.Supported || RememberedBufferingQuality is not { } remembered) return known.BufferingQuality;
             return known.BufferingQuality with { Value = remembered, Supported = true };
         }
     }
+
+    /// <summary>The mode this profile had the last time the server gave it, on this device; null without one.</summary>
+    public BufferingQualityMode? RememberedBufferingQuality =>
+        MemoryKey() is { } key ? BufferingQualityModes.FromWire(Memory?.Read(key)) : null;
 
     /// <summary>A local-settings key for this server and profile: a hash, so no address or id is stored in clear.</summary>
     private string? MemoryKey(string setting = "buffering_mode")
@@ -178,8 +181,14 @@ public sealed partial class PlaybackSettingsFeed
     {
         var known = Native.Settings;
         // Only a mode the server defines is remembered: a server without the key plays the default.
-        if (known.Viewer != viewer || known.Playback.BufferingQuality is not { Supported: true } setting || MemoryKey() is not { } key) return;
-        try { Memory?.Write(key, BufferingQualityModes.Wire(setting.Value)); }
+        if (known.Viewer == viewer && known.Playback.BufferingQuality is { Supported: true } setting) RememberBufferingQuality(setting.Value);
+    }
+
+    /// <summary>Keeps the acting profile's mode on this device.</summary>
+    public void RememberBufferingQuality(BufferingQualityMode mode)
+    {
+        if (MemoryKey() is not { } key) return;
+        try { Memory?.Write(key, BufferingQualityModes.Wire(mode)); }
         catch (Exception) { /* Memory is a convenience; a failed write keeps the session value. */ }
     }
 

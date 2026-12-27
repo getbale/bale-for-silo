@@ -22,7 +22,7 @@ namespace Bale.Xbox;
 /// <summary>
 /// The XAML side of every page whose logic is Rust: the grid pages (History, Watchlist, Favorites, a row's Explore all, a
 /// Collection, a library's Collections and Browse), a person's page, Search, the Calendar, Home, a library's Recommended,
-/// For You, Requests and the page of a title that can be requested. What they load, remember and do is native/bale-app's, and
+/// For You, Requests, the page of a title that can be requested, and Settings. What they load, remember and do is native/bale-app's, and
 /// native/bale-ui draws them; this page gives them a place, keys, focus, a text field and Narrator, and does what they ask
 /// for (host.rs's <c>Request</c>). A failed open shows the error state (RustPageFailure, behavior-spec ST-6).
 /// </summary>
@@ -108,6 +108,7 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
         _menu?.Hide();
         _reader?.Hide();
         _question?.Hide();
+        HideSettingsPrompts();
         base.OnNavigatedFrom(e);
     }
 
@@ -132,6 +133,7 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
         Application.Current.Suspending += OnSuspending;
         Application.Current.Resuming += OnResuming;
         _field?.Attach(_rust);
+        if (entry.Kind == RustAppEntry.SettingsKind) FollowConnection();
         if (!entry.PlacesFocus) RestoreFocus();
         else _rust.SetFocused(_field is null && Host.FocusState != FocusState.Unfocused);
     }
@@ -140,6 +142,7 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
     {
         LocalTime? time = null;
         KnownArtwork? artwork = null;
+        var xbox = entry.Kind == RustAppEntry.SettingsKind ? OnThisXboxOf(entry.Client) : null;
         if (entry.ShowsTimes) time = LocalTime.Of(TimeZoneInfo.Local, CultureInfo.CurrentUICulture.DateTimeFormat);
         if (entry.ReadsArt)
         {
@@ -148,13 +151,14 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
         }
         return AppPage.Attach(entry.IsCurrent(Session.Client), MenuCardOverlays.Current, entry.Client.LibraryBrowse.RatingSources.Shown,
             RustUi.AccentTextArgb(), NumberFormatInfo.CurrentInfo, DateOnly.FromDateTime(DateTime.Today),
-            TopMenuSettings.ShowAudiobooks(entry.Client), time, artwork);
+            TopMenuSettings.ShowAudiobooks(entry.Client), time, artwork, xbox);
     }
 
     private void Close()
     {
         Application.Current.Suspending -= OnSuspending;
         Application.Current.Resuming -= OnResuming;
+        LeaveSettings();
         _field?.Detach();
         HideOverShell();
         LeaveMenu();
@@ -189,6 +193,9 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
                 break;
             case "focused":
                 Host.FocusChanged(request.GetProperty("index") is { ValueKind: JsonValueKind.Number } index ? index.GetInt32() : -1, Text(request, "name")!);
+#if DEBUG_SERVER
+                if (entry.Kind == RustAppEntry.SettingsKind) DebugServer.RecordFocus(RustUi.DescribeApp());
+#endif
                 break;
             case "title" when entry.IsCurrent(Session.Client):
                 DetailRoute.Navigate(OuterFrame, Text(request, "content_id")!, Text(request, "kind"), Text(request, "library"));
@@ -223,10 +230,10 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
                 SetOverShell(request.GetProperty("shown").GetBoolean());
                 break;
             case "save_filter":
-                entry.Settings?.Save(request.GetProperty("filter").GetRawText());
+                entry.Browse?.Save(request.GetProperty("filter").GetRawText());
                 break;
             case "preserve":
-                entry.Settings?.SetPreserve(request.GetProperty("on").GetBoolean(), request.GetProperty("filter").GetRawText());
+                entry.Browse?.SetPreserve(request.GetProperty("on").GetBoolean(), request.GetProperty("filter").GetRawText());
                 break;
             case "field":
                 _field?.Show(Text(request, "text")!, Text(request, "placeholder")!);
@@ -272,6 +279,9 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
                 break;
             case "day":
                 entry.Page.TellDay(Text(request, "time")!);
+                break;
+            default:
+                OnSettingsRequest(entry, request);
                 break;
         }
     }
@@ -444,7 +454,8 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
     }
 
     /// <summary>Something over the page has the focus and keeps it.</summary>
-    private bool HoldsFocusElsewhere() => _failure.Focus() || _menu?.IsOpen == true || _reader?.IsOpen == true || _question?.IsOpen == true;
+    private bool HoldsFocusElsewhere() => _failure.Focus() || _menu?.IsOpen == true || _reader?.IsOpen == true || _question?.IsOpen == true
+        || SettingsPromptIsOpen;
 
     /// <summary>
     /// The failure state in the shell's frame: Up leaves for the shell's bar, the other directions stay on Retry. False:
@@ -462,7 +473,7 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
 
     public bool OnBack()
     {
-        if (_reader?.Dismiss() == true || _question?.Dismiss() == true || LeaveWarning()) return true;
+        if (_reader?.Dismiss() == true || _question?.Dismiss() == true || DismissSettingsPrompt() || LeaveWarning()) return true;
         if (_menu?.IsOpen == true)
         {
             _entry?.Page.Tell("menu_back");

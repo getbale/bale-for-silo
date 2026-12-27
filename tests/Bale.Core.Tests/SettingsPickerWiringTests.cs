@@ -1,21 +1,13 @@
-using System.Text.RegularExpressions;
-using System.Xml.Linq;
 using Bale.Core.Settings;
 
 namespace Bale.Core.Tests;
 
 /// <summary>
 /// Every Settings picker is the one shared sheet, Controls/SettingsPickerSheet (TVSettingsPickerSheet,
-/// TVSettingsComponents.swift:663-884; TvSettingsPickerSheet), its rows from a Bale.Core SettingsPickerModel. The models are
-/// tested directly; the page and sheet compile only on Windows, so their wiring is pinned by source. Per-setting writes are
-/// SkipSettingsWiringTests, SdrBrightnessTests and SubtitleSettingsWiringTests.
+/// TVSettingsComponents.swift:663-884; TvSettingsPickerSheet), its rows from a Bale.Core SettingsPickerModel.
 /// </summary>
 public class SettingsPickerWiringTests
 {
-    private static readonly XNamespace Ui = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
-    private static readonly XNamespace Xaml = "http://schemas.microsoft.com/winfx/2006/xaml";
-    private static readonly XNamespace Controls = "using:Bale.Xbox.Controls";
-
     private static string Read(string name) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, name)).ReplaceLineEndings("\n");
 
     private static string Section(string text, string from, string to)
@@ -89,58 +81,11 @@ public class SettingsPickerWiringTests
         Assert.Equal(automatic, ProfileLaunch.FromId(id));
         Assert.Null(ProfileLaunch.FromId("afterOneHour"));
         Assert.Null(ProfileLaunch.FromId(null));
-        Assert.Contains("ProfileSelectionButton.Value = ProfileLaunch.Label(automatic);", Read("SettingsPage.cs.txt"));
-        Assert.Contains("AddValueRow(account, SettingsTextV2.ProfileLaunch, ProfileSelectionButton, OnProfileSelectionClick);", Read("SettingsRowsV2.txt"));
-    }
-
-    [Theory]
-    [InlineData("OnProfileSelectionClick", "ProfileLaunch", "ProfileSelectionButton", "ProfileLaunch.Picker(AppSettings.OpenProfileAutomatically)")]
-    [InlineData("OnBufferingQualityClick", "BufferingQuality", "BufferingQualityButton", "BufferingQualityModes.Picker(_client?.Settings.BufferingQuality ?? new BufferingQualitySetting())")]
-    [InlineData("OnNextEpisodeClick", "NextEpisode", "NextEpisodeButton", "NextEpisodeChoices.Picker(NextEpisode)")]
-    [InlineData("OnNextUpClick", "NextUp", "NextUpButton", "NextUpPromptChoices.Picker(_client?.Settings.NextUpPromptSeconds ?? new IntegerSetting(NextUpPromptChoices.Default))")]
-    [InlineData("OnIntroSkipClick", "IntroSkip", "IntroSkipButton", "IntroSkipModes.Picker(_client?.Settings.IntroSkip ?? new IntroSkipSetting())")]
-    [InlineData("OnHardwareDecodingClick", "HardwareDecoding", "HardwareDecodingButton", "HardwareDecoding.Picker(AppSettings.HardwareDecodingMode)")]
-    [InlineData("OnSdrBrightnessClick", "SdrBrightness", "SdrBrightnessButton", "SdrBrightness.Picker(AppSettings.SdrWhiteNits)")]
-    public void EachPickerRowOpensTheSheetWithItsCoreModel(string handler, string sheet, string row, string model)
-    {
-        var code = Read("SettingsPage.cs.txt");
-        Assert.Contains($"{row}, {handler}", Read("SettingsRowsV2.txt"));
-        var click = Section(code, $"private void {handler}(", "\n    }\n");
-        // Only while Settings owns the screen, from this row, so Back or a choice returns focus to it.
-        Assert.Contains($"if (OwnsSettings) ShowPicker(SettingsSheet.{sheet}, {row},", click);
-        Assert.Contains(model, Regex.Replace(click, @"\s+", " "));
-        // Each sheet's choice has its write.
-        Assert.Contains($"case SettingsSheet.{sheet}", Section(code, "private async void OnPickerChosen(", "public bool OnBack()"));
     }
 
     [Fact]
-    public void OpeningClosingAndChoosingGoThroughOnePath()
+    public void ALinkGivesFocusBackBeforeItHides()
     {
-        var code = Read("SettingsPage.cs.txt");
-        var sheets = Regex.Match(code, @"private enum SettingsSheet \{ ([^}]+) \}").Groups[1].Value.Split(", ");
-        Assert.Equal(["ProfileLaunch", "BufferingQuality", "NextEpisode", "NextUp", "IntroSkip", "HardwareDecoding", "SdrBrightness", "Subtitles"], sheets);
-        // Show: remember the row (also as the page's return target), then open the sheet on the model.
-        InOrder(Section(code, "private void ShowPicker(", "private void ClosePicker("),
-            "_returnTarget = _sheetRow = row;", "_sheet = sheet;", "_subtitlePicker = subtitle;", "OpenRustChoice(model with { Title = shown.Label }, OnPickerChosen, look);");
-        // Close: hide, forget the sheet, focus the row that opened it (TVSettingsView.swift restorePickerFocus).
-        InOrder(Section(code, "private void ClosePicker(", "private async void OnPickerChosen("),
-            "_sheet = null;", "_subtitlePicker = null;", "if (_sheetRow is { } row) FocusTarget(row);");
-        // A choice closes the sheet before anything is written, for every sheet, and an exception is logged, never thrown.
-        var chosen = Section(code, "private async void OnPickerChosen(", "public bool OnBack()");
-        InOrder(chosen, "if (!OwnsSettings || _sheet is not { } sheet) return;", "ClosePicker();", "switch (sheet)", "Log.Error(\"Settings picker choice\", error);");
-        foreach (var sheet in sheets) Assert.Contains($"case SettingsSheet.{sheet}", chosen);
-    }
-
-    [Fact]
-    public void AboutLinksReturnToTheirOpeningRowBeforeTheSheetHides()
-    {
-        var settings = Read("SettingsPage.cs.txt");
-        Assert.Contains("=> ShowLink(PrivacyPolicyButton,", settings);
-        Assert.Contains("=> ShowLink(LicensesButton,", settings);
-        InOrder(Section(settings, "private void ShowLink(", "private async void OnSignOutRequested("),
-            "_returnTarget = _linkReturn = row;", "LinkPrompt.Show(");
-        InOrder(Section(settings, "LinkPrompt.Dismissing +=", "protected override void OnNavigatedTo("),
-            "var row = _linkReturn;", "FocusTarget(row);");
         Assert.Contains("Dialog.Dismissing += () => Dismissing?.Invoke();", Read("LinkQrDialog.cs.txt"));
 
         var dialog = Read("SkylineModalDialog.cs.txt");
@@ -148,17 +93,5 @@ public class SettingsPickerWiringTests
             "if (Dismissing is { } restoreFocus)", "DetachFocusBoundary();", "restoreFocus();", "Hide();");
         Assert.Contains("if (_backPressed) Dismiss();", dialog);
         Assert.Contains("Dismiss();", Section(dialog, "case SkylineModalDialogAction.Primary when _primaryDismisses:", "case SkylineModalDialogAction.Primary:"));
-    }
-
-    [Fact]
-    public void BackKeysAndFocusStayInsideTheOpenSheet()
-    {
-        var code = Read("SettingsPage.cs.txt");
-        // The open sheet is Rust's choice panel: Back closes it before anything else; its keys and focus are Rust's.
-        InOrder(Section(code, "public bool OnBack()", "private void OnPreviewKeyDown("),
-            "if (CloseRustChoice()) return true;", "SignOutPrompt.Dismiss()", "ResetPrompt.Dismiss()", "LinkPrompt.Dismiss()", "return BackV2();");
-        InOrder(Section(code, "private void OnPreviewKeyDown(", "private void OnPreviewKeyUp("),
-            "if (SettingsInput.IsBack(e.Key))", "_backPressed = true;", "e.Handled = true;");
-        InOrder(Section(code, "protected override void OnNavigatedFrom(", "private void OnLoaded("), "_failure.Hide();", "_sheet = null;");
     }
 }

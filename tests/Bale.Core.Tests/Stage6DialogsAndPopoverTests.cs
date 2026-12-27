@@ -46,7 +46,6 @@ public sealed class Stage6DialogsAndPopoverTests
     [Fact]
     public void ConfirmationQrAndTextDialogsShareSkylineModalDialog()
     {
-        Assert.Equal("SkylineModalDialog", Named(LoadXaml("SettingsPage.xaml"), "ResetPrompt").Name.LocalName);
         Assert.Contains("_question = new SkylineModalDialog();", File.ReadAllText(Path.Combine(XboxSrcRoot, "RustAppPage.xaml.cs")), StringComparison.Ordinal);
         foreach (var name in new[] { "SignOutDialog", "ConnectionDialog", "LinkQrDialog", "LeaveDialog" })
             Assert.Contains("private readonly SkylineModalDialog Dialog = new();",
@@ -63,9 +62,6 @@ public sealed class Stage6DialogsAndPopoverTests
         Assert.Contains("AccountsSettings.SignOutTitle(account)", dialog, StringComparison.Ordinal);
         Assert.Contains("Dialog.Show(title, AccountsSettings.SignOutMessage(RemovesServer), AccountsSettings.SignOut);", dialog, StringComparison.Ordinal);
         Assert.Contains("SignOutRequested?.Invoke(RemovesServer);", dialog, StringComparison.Ordinal);
-        // Settings' hint promises what the dialog does: there is no choice to keep the server.
-        Assert.Contains("SignOut => AccountsSettings.AccountDescription,", File.ReadAllText(Path.Combine(XboxSrcRoot, "SettingsTextV2.cs")),
-            StringComparison.Ordinal);
         Assert.DoesNotContain("AdditionalDestructive", File.ReadAllText(Path.Combine(XboxSrcRoot, "Controls", "SkylineModalDialog.cs")), StringComparison.Ordinal);
     }
 

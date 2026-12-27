@@ -30,6 +30,7 @@ use bale_app::person_page::PersonPage;
 use bale_app::request_title_page::RequestTitlePage;
 use bale_app::requests_page::RequestsPage;
 use bale_app::search_page::SearchPage;
+use bale_app::settings_page::SettingsPage;
 use bale_core::abi_api::ApiSession;
 use ui::log;
 use windows::UI::Composition::ContainerVisual;
@@ -69,6 +70,7 @@ pub unsafe extern "C" fn bale_app_create(
             Arc::from_raw(session)
         };
         let id = session.id();
+        let settings = session.memory.settings.clone();
         let created = run::add(session, |saved| -> Box<dyn Running> {
             match start {
                 Start::Grid(mut start) => {
@@ -81,6 +83,7 @@ pub unsafe extern "C" fn bale_app_create(
                 Start::Landing(feed) => Box::new(LandingPage::new(feed)),
                 Start::Requests(start) => Box::new(RequestsPage::new(start)),
                 Start::RequestTitle(start) => Box::new(RequestTitlePage::new(start)),
+                Start::Settings => Box::new(SettingsPage::new(settings)),
             }
         });
         match created {

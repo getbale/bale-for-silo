@@ -1,7 +1,12 @@
 {
   "attach": { "current": true, "badges": null, "ratings": ["imdb", "rt_critic"], "accent_text": 4286628095, "thousands": { "separator": ",", "sizes": [3, 2] }, "today": "2026-12-26", "audiobooks": true,
     "local_time": { "zone": "Europe/Berlin", "offsets": [[-2209161600, 53], [1711846800, 120]], "clock": { "pattern": "h:mm tt", "separator": ":", "am": "AM", "pm": "PM" } },
-    "artwork": { "title_art": false, "episode_images": "hide_unwatched" } },
+    "artwork": { "title_art": false, "episode_images": "hide_unwatched" },
+    "on_this_xbox": { "server_name": "Cinema", "server_address": "http://cinema.example/", "app_version": "0.2.1", "profile_name": "Bale Test", "username": null, "saved_username": "viewer",
+      "opens_last_profile": true, "hardware_decoding": "above_1080p", "sdr_white_nits": 150, "uses_xbox_captions": true,
+      "xbox_captions": { "font_color": "#ffff00", "font_opacity": 75, "font_scale": 1.5, "font": "serif", "has_outline": true, "background_color": null, "background_opacity": null },
+      "buffering_quality_mode": "ask", "accent": "#e5a00d", "server_accent": "#80c0ff",
+      "connection": { "state": null, "offered": true, "metered": false, "is_testing": true } } },
   "starts": [
     { "page": "grid", "source": { "kind": "library", "library_id": "7", "title": "Movies", "media_type": "movie" }, "viewer": "profile", "filter": "{\"sort\":\"title\"}", "preserve": true },
     { "page": "grid", "source": { "kind": "history" }, "viewer": "", "filter": null, "preserve": false },
@@ -13,7 +18,8 @@
     { "page": "landing", "feed": "library", "library_id": "7", "media_scope": "movie", "title": "Movies" },
     { "page": "landing", "feed": "for_you" },
     { "page": "requests", "viewer": 3, "sample": false },
-    { "page": "request_title", "viewer": 3, "type": "movie", "tmdb_id": 7 }
+    { "page": "request_title", "viewer": 3, "type": "movie", "tmdb_id": 7 },
+    { "page": "settings" }
   ],
   "told": [
     { "event": "flags", "content_id": "title", "in_watchlist": true, "favorite": false, "played": true, "clear_progress": false },
@@ -32,6 +38,16 @@
     { "event": "card_chosen", "action": "remove_from_home" },
     { "event": "warning_retry" },
     { "event": "day", "time": "2026-11-02T03:00:00Z", "day": "Nov 2" },
-    { "event": "day", "time": "soon", "day": null }
+    { "event": "day", "time": "soon", "day": null },
+    { "event": "setting_kept", "setting": "uses_xbox_captions", "is_kept": false, "value": "true" },
+    { "event": "setting_kept", "setting": "accent", "is_kept": true, "value": null },
+    { "event": "caption_style", "style": { "font_color": null, "font_opacity": null, "font_scale": null, "font": null, "has_outline": false, "background_color": "#000000", "background_opacity": 0 } },
+    { "event": "caption_style", "style": null },
+    { "event": "account", "username": "viewer" },
+    { "event": "connection", "state": { "probe": { "kbps": 48000, "lower_bound": true, "measured_at_ticks": 639182664000000000, "transport": "wifi" }, "playback_sample": { "kbps": 52000, "measured_at_ticks": null },
+      "learned_limit": { "kbps": 44000, "observed_month": 10, "observed_day": 18 }, "auto_budget_kbps": 35000 }, "offered": true, "metered": false, "is_testing": false },
+    { "event": "speed_tested", "notice": { "kind": "try_again", "retry_after_ms": 30000 } },
+    { "event": "speed_tested", "notice": null },
+    { "event": "learned_limit_reset", "is_done": true }
   ]
 }

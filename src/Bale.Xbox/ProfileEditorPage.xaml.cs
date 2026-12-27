@@ -20,6 +20,7 @@ public sealed partial class ProfileEditorPage : Page, IBackHandler, IRestoresFoc
 {
     private const string AnyRating = "any";
     private const string AllLibraries = "";
+    private const string ChoiceHint = "Back closes without a change";
     private readonly ProfileManagementPrompt _reverify;
     private readonly FieldKeyboard _keyboard;
     // The picture can depend on the name (Initials): load it once typing pauses, not for each letter.
@@ -223,7 +224,7 @@ public sealed partial class ProfileEditorPage : Page, IBackHandler, IRestoresFoc
             return;
         }
         OpenRustChoice(EditorTarget.Pin, new("PIN", (SettingsChoice[])[new("change", "Change PIN"), new("remove", "Remove PIN")], null),
-            SettingsTextV2.ChoiceHint, choice =>
+            ChoiceHint, choice =>
             {
                 if (choice == "change")
                 {
@@ -272,7 +273,7 @@ public sealed partial class ProfileEditorPage : Page, IBackHandler, IRestoresFoc
         var current = _form.Access.MaxContentRating;
         var options = ProfileAccessLimits.RatingOptions(current).Select(rating => new SettingsChoice(rating ?? AnyRating, rating ?? "Any")).ToArray();
         var model = new SettingsPickerModel("Maximum rating", options, current ?? AnyRating);
-        OpenRustChoice(EditorTarget.Rating, model, SettingsTextV2.ChoiceHint, ChooseRating, isChecked: null);
+        OpenRustChoice(EditorTarget.Rating, model, ChoiceHint, ChooseRating, isChecked: null);
 
         void ChooseRating(string choice)
         {

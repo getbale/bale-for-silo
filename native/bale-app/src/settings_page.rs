@@ -133,6 +133,8 @@ impl SettingsPage {
         if !attach.current {
             return;
         }
+        // The same viewer, but the session forgot the settings meanwhile: a switch of profiles that was cancelled.
+        self.viewer = self.settings.known().viewer;
         self.facts.shows_audiobooks = attach.audiobooks;
         self.facts.xbox = attach.on_this_xbox.unwrap_or_default();
         self.facts.errors = Errors {

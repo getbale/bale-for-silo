@@ -65,19 +65,6 @@ public class ShowAudiobooksTests
     }
 
     [Fact]
-    public void TheAppearanceSwitchWritesThisXboxsSetting()
-    {
-        var code = Read("SettingsPage.cs.txt");
-        var rows = Read("SettingsRowsV2.txt");
-        Assert.Contains("AddValueRow(appearance, SettingsTextV2.Audiobooks, ShowAudiobooksButton, OnShowAudiobooksClick, RowKindV2.Toggle);", rows);
-        var click = Section(code, "private void OnShowAudiobooksClick(", "private void UpdatePolicy()");
-        Assert.Contains("_returnTarget = ShowAudiobooksButton;", click);
-        Assert.Contains("TopMenuSettings.SetShowAudiobooks(client, profileId, !TopMenuSettings.ShowAudiobooks(client))", click);
-        Assert.Contains("private void UpdateShowAudiobooks() => ShowAudiobooksButton.Value = TopMenuSettings.ShowAudiobooks(_client) ? \"On\" : \"Off\";", code);
-        Assert.Contains("UpdateShowAudiobooks();", Section(code, "protected override void OnNavigatedTo(", "protected override void OnNavigatedFrom("));
-    }
-
-    [Fact]
     public void TheShellFiltersItsTabsAndRefiltersOnTheWayBackFromSettings()
     {
         var code = Read("ShellPage.cs.txt");

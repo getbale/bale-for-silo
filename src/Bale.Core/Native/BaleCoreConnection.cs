@@ -396,7 +396,7 @@ internal static class BaleCoreConnection
 
     // --- Serialization helpers ---
 
-    private static void WriteConnectionState(Utf8JsonWriter writer, ConnectionStateV2 connection, TimeZoneInfo zone)
+    internal static void WriteConnectionState(Utf8JsonWriter writer, ConnectionStateV2 connection, TimeZoneInfo zone)
     {
         writer.WriteStartObject();
         writer.WritePropertyName("probe");
@@ -454,7 +454,7 @@ internal static class BaleCoreConnection
         }
     }
 
-    private static string NoticeKindWire(ConnectionSpeedNoticeKind kind) => kind switch
+    internal static string NoticeKindWire(ConnectionSpeedNoticeKind kind) => kind switch
     {
         ConnectionSpeedNoticeKind.TryAgain => "try_again",
         ConnectionSpeedNoticeKind.StopPlayback => "stop_playback",

@@ -15,13 +15,15 @@ use bale_app::person_page::{self, PersonPage};
 use bale_app::request_title_page::RequestTitlePage;
 use bale_app::requests_page::RequestsPage;
 use bale_app::search_page::{self, SearchPage};
+use bale_app::settings_page::{self, SettingsPage};
 use ui::detail_event::About;
 use ui::win::UiThread;
 use ui::win::calendar::{self, CalendarView};
 use ui::win::detail::{self, DetailView};
 use ui::win::grid::{self, GridView};
 use ui::win::landing::{self, LandingView};
-use ui::{calendar_content, detail_content, grid_content, landing_content};
+use ui::win::settings::{self, SettingsView};
+use ui::{calendar_content, detail_content, grid_content, landing_content, settings_content};
 use windows::UI::Composition::ContainerVisual;
 use windows::Win32::Foundation::E_NOTIMPL;
 use windows_core::Result;
@@ -212,6 +214,32 @@ fn fonts(assets: &Path) -> PathBuf {
     assets.join("Fonts")
 }
 
+/// It has no pictures; the title it draws is part of what it shows.
+impl View for SettingsView {
+    type Told = settings_content::Event;
+    const KIND: Kind = Kind::Settings;
+
+    fn install(host: &Host, _: String, says: Says<Self::Told>) -> Result<()> {
+        settings::install(Self::new(
+            &host.compositor,
+            &host.root,
+            host.size,
+            &fonts(host.assets),
+            UiThread::current()?,
+            says,
+        )?);
+        Ok(())
+    }
+
+    fn with<T>(what: &str, work: impl FnOnce(&mut Self) -> Result<T>) -> Option<T> {
+        settings::with(what, work)
+    }
+
+    fn picture(&mut self, _: &str, _: Option<PathBuf>, _: bool) -> Result<()> {
+        Ok(())
+    }
+}
+
 impl Screen for GridPage {
     type View = GridView;
 
@@ -299,6 +327,24 @@ impl Screen for RequestTitlePage {
 
     fn draw(view: &mut DetailView, draw: detail_cards::Draw) -> Result<()> {
         draw_detail(view, draw)
+    }
+}
+
+impl Screen for SettingsPage {
+    type View = SettingsView;
+
+    fn title(&self) -> String {
+        String::new()
+    }
+
+    fn draw(view: &mut SettingsView, draw: settings_page::Draw) -> Result<()> {
+        use settings_page::Draw;
+        match draw {
+            Draw::Content(content) => view.set(content),
+            Draw::Focus { category, row } => view.focus(category, row),
+            Draw::Choices(choices) => view.open_choice(choices),
+            Draw::Accent(chooser) => view.open_accent(chooser),
+        }
     }
 }
 

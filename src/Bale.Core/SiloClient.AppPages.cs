@@ -41,4 +41,7 @@ public sealed partial class SiloClient
     /// <summary>Makes the page of a title that can be requested.</summary>
     /// <param name="type">"movie" or "series".</param>
     public AppPage CreateRequestTitlePage(string type, long tmdbId) => _native.CreatePage(AppPage.RequestTitleStart(Requests.Viewer, type, tmdbId));
+
+    /// <summary>Makes Settings.</summary>
+    public AppPage CreateSettingsPage() => _native.CreatePage(AppPage.SettingsStart());
 }

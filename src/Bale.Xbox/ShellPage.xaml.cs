@@ -439,11 +439,11 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
     /// <summary>TvMainShell.kt / TvSettingsScreen.kt: hide all shell chrome and return to Home.</summary>
     internal void OpenSettings()
     {
-        if (Current != this || !ReferenceEquals(Frame.Content, this)) return;
+        if (Current != this || !ReferenceEquals(Frame.Content, this) || Session.Client is not { } client) return;
         ClosePanels();
         _personalReturnToProfile = false;
         _settingsReturnHome = true;
-        Frame.Navigate(typeof(SettingsPage));
+        Frame.Navigate(typeof(RustAppPage), RustAppEntry.Settings(client));
     }
 
     /// <summary>Pushes a title's detail page full screen over the shell (Skyline: detail has no top bar).</summary>

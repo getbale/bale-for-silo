@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Bale.Core.Browse;
 using Bale.Core.Native;
+using Bale.Core.Playback;
 using Bale.Core.Settings;
 
 namespace Bale.Core.Tests;
@@ -62,6 +63,9 @@ public sealed class AppPageTests
         Assert.NotEqual(GridSource.Personal("watchlist", inline: true), GridSource.Personal("watchlist"));
     }
 
+    /// <summary>host.json's <c>measured_at_ticks</c>.</summary>
+    private const long MeasuredTicks = 639182664000000000;
+
     [Fact]
     public void WhatHappensIsToldAsThePageReadsIt()
     {
@@ -70,7 +74,11 @@ public sealed class AppPageTests
         Same(samples["attach"]!, Encoding.UTF8.GetString(
             AppPage.Attach(true, null, ["imdb", "rt_critic"], 0xFF80C0FF, numbers, new DateOnly(2026, 12, 26), audiobooks: true,
                 new LocalTime("Europe/Berlin", new[] { (-2209161600L, 53), (1711846800L, 120) }, "h:mm tt", ":", "AM", "PM"),
-                new KnownArtwork(3, false, EpisodeImagePreference.HideUnwatched))));
+                new KnownArtwork(3, false, EpisodeImagePreference.HideUnwatched),
+                new OnThisXbox("Cinema", "http://cinema.example/", "0.2.1", "Bale Test", null, "viewer", OpensLastProfile: true,
+                    HardwareDecoding.Above1080p, 150, UsesXboxCaptions: true,
+                    new SystemCaptionStyle("#ffff00", 75, 1.5, SystemCaptionFont.ProportionalWithSerifs, SystemCaptionEdge.Uniform),
+                    BufferingQualityMode.Ask, "#e5a00d", "#80c0ff", new ServerConnection(null, Offered: true, Metered: false, IsTesting: true)))));
         Same(samples["starts"]!,
             AppPage.GridStart(GridSource.Library("7", "Movies", "movie"), "profile", "{\"sort\":\"title\"}", true),
             AppPage.GridStart(GridSource.History(), null, null, false),
@@ -82,7 +90,18 @@ public sealed class AppPageTests
             AppPage.RecommendedStart("7", "Movies", "movie"),
             AppPage.ForYouStart(),
             AppPage.RequestsStart(3, sample: false),
-            AppPage.RequestTitleStart(3, "movie", 7));
+            AppPage.RequestTitleStart(3, "movie", 7),
+            AppPage.SettingsStart());
+        // Late on the 17th in UTC is the 18th where the viewer is.
+        var east = TimeZoneInfo.CreateCustomTimeZone("east", TimeSpan.FromHours(9), null, null);
+        var now = new DateTimeOffset(2026, 12, 26, 20, 0, 0, TimeSpan.Zero);
+        var connection = new ConnectionStateV2
+        {
+            Probe = new(48000, LowerBound: true, new DateTimeOffset(MeasuredTicks, TimeSpan.Zero), "wifi"),
+            PlaybackSample = new(52000, default),
+            LearnedLimit = new(44000, new DateTimeOffset(2026, 10, 17, 20, 0, 0, TimeSpan.Zero), null),
+            AutoBudgetKbps = 35000,
+        };
         Same(samples["told"]!,
             AppPage.Told("flags", json => AppPage.WriteFlags(json, new PageFlags("title", true, false, true, false))),
             AppPage.Told("restore", json => json.WriteString("content_id", "title")),
@@ -100,7 +119,17 @@ public sealed class AppPageTests
             AppPage.Told("card_chosen", json => AppPage.WriteCardChosen(json, CardAction.RemoveFromHome)),
             AppPage.Told("warning_retry"),
             AppPage.Told("day", json => AppPage.WriteDay(json, "2026-11-02T03:00:00Z", TimeZoneInfo.Utc, CultureInfo.GetCultureInfo("en-US"))),
-            AppPage.Told("day", json => AppPage.WriteDay(json, "soon", TimeZoneInfo.Utc, CultureInfo.GetCultureInfo("en-US"))));
+            AppPage.Told("day", json => AppPage.WriteDay(json, "soon", TimeZoneInfo.Utc, CultureInfo.GetCultureInfo("en-US"))),
+            AppPage.Told("setting_kept", json => AppPage.WriteSettingKept(json, "uses_xbox_captions", isKept: false, "true")),
+            AppPage.Told("setting_kept", json => AppPage.WriteSettingKept(json, "accent", isKept: true, null)),
+            AppPage.Told("caption_style", json => AppPage.WriteCaptionStyle(json, "style",
+                new(Font: SystemCaptionFont.Casual, Edge: SystemCaptionEdge.Raised, BackgroundColor: "#000000", BackgroundOpacity: 0))),
+            AppPage.Told("caption_style", json => AppPage.WriteCaptionStyle(json, "style", null)),
+            AppPage.Told("account", json => json.WriteString("username", "viewer")),
+            AppPage.Told("connection", json => AppPage.WriteConnection(json, new(connection, Offered: true, Metered: false, IsTesting: false), east)),
+            AppPage.Told("speed_tested", json => AppPage.WriteSpeedTested(json, new(ConnectionSpeedNoticeKind.TryAgain, now.AddSeconds(30)), now)),
+            AppPage.Told("speed_tested", json => AppPage.WriteSpeedTested(json, null, now)),
+            AppPage.Told("learned_limit_reset", json => json.WriteBoolean("is_done", true)));
     }
 
     [Fact]

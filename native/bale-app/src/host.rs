@@ -361,6 +361,11 @@ pub struct MenuRow {
 #[cfg(test)]
 mod tests {
     use bale_core::artwork_settings::EpisodeImages;
+    use bale_core::connection_settings::{
+        ConnectionSpeedNoticeKind, ConnectionStateInput, LearnedLimitInput, PlaybackSampleInput,
+        ProbeInput,
+    };
+    use bale_core::viewer_settings::AskMode;
     use serde_json::Value;
 
     use super::*;
@@ -405,6 +410,37 @@ mod tests {
         ];
         assert_eq!(clock, ["h:mm tt", ":", "AM", "PM"]);
 
+        let xbox = attach.on_this_xbox.unwrap();
+        assert_eq!(xbox.server_name, "Cinema");
+        assert_eq!(xbox.server_address, "http://cinema.example/");
+        assert_eq!(xbox.app_version, "0.2.1");
+        let names = [xbox.profile_name, xbox.username, xbox.saved_username];
+        assert_eq!(
+            names,
+            [Some("Bale Test".into()), None, Some("viewer".into())]
+        );
+        assert!(xbox.opens_last_profile && xbox.uses_xbox_captions);
+        assert_eq!(xbox.hardware_decoding, DecodingMode::Above1080p);
+        assert_eq!(xbox.sdr_white_nits, 150);
+        let captions = CaptionStyle {
+            font_color: Some("#ffff00".into()),
+            font_opacity: Some(75),
+            font_scale: Some(1.5),
+            font: Some(CaptionFont::Serif),
+            has_outline: true,
+            ..CaptionStyle::default()
+        };
+        assert_eq!(xbox.xbox_captions, Some(captions));
+        assert_eq!(xbox.buffering_quality_mode, Some(AskMode::Ask));
+        assert_eq!(xbox.accent.as_deref(), Some("#e5a00d"));
+        assert_eq!(xbox.server_accent, "#80c0ff");
+        let connection = Connection {
+            offered: true,
+            is_testing: true,
+            ..Connection::default()
+        };
+        assert_eq!(xbox.connection, connection);
+
         let [
             Start::Grid(library),
             Start::Grid(history),
@@ -417,6 +453,7 @@ mod tests {
             Start::Landing(landing_page::Feed::ForYou),
             Start::Requests(requests),
             Start::RequestTitle(title),
+            Start::Settings,
         ] = &starts[..]
         else {
             panic!("other pages");
@@ -469,6 +506,27 @@ mod tests {
                 day: Some(day),
             }),
             Ok(Told::Day { day: None, .. }),
+            Ok(Told::SettingKept {
+                setting: Setting::UsesXboxCaptions,
+                is_kept: false,
+                value: Some(kept),
+            }),
+            Ok(Told::SettingKept {
+                setting: Setting::Accent,
+                is_kept: true,
+                value: None,
+            }),
+            Ok(Told::CaptionStyle { style: Some(style) }),
+            Ok(Told::CaptionStyle { style: None }),
+            Ok(Told::Account {
+                username: Some(username),
+            }),
+            Ok(Told::Connection(connection)),
+            Ok(Told::SpeedTested {
+                notice: Some(notice),
+            }),
+            Ok(Told::SpeedTested { notice: None }),
+            Ok(Told::LearnedLimitReset { is_done: true }),
         ] = &told.collect::<Vec<_>>()[..]
         else {
             panic!("other events");
@@ -481,5 +539,37 @@ mod tests {
             (time.as_str(), day.as_str()),
             ("2026-11-02T03:00:00Z", "Nov 2")
         );
+        assert_eq!((kept.as_str(), username.as_str()), ("true", "viewer"));
+        let captions = CaptionStyle {
+            background_color: Some("#000000".into()),
+            background_opacity: Some(0),
+            ..CaptionStyle::default()
+        };
+        assert_eq!(*style, captions);
+        let state = ConnectionStateInput {
+            probe: Some(ProbeInput {
+                kbps: 48_000,
+                lower_bound: true,
+                measured_at_ticks: Some(639_182_664_000_000_000),
+                transport: Some("wifi".into()),
+            }),
+            playback_sample: Some(PlaybackSampleInput {
+                kbps: 52_000,
+                measured_at_ticks: None,
+            }),
+            learned_limit: Some(LearnedLimitInput {
+                kbps: 44_000,
+                observed_month: Some(10),
+                observed_day: Some(18),
+            }),
+            auto_budget_kbps: Some(35_000),
+        };
+        assert_eq!(connection.state, Some(state));
+        assert!(connection.offered && !connection.metered && !connection.is_testing);
+        let busy = SpeedNotice {
+            kind: ConnectionSpeedNoticeKind::TryAgain,
+            retry_after_ms: Some(30_000),
+        };
+        assert_eq!(*notice, busy);
     }
 }
