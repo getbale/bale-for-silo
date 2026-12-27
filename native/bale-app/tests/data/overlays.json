@@ -8,11 +8,29 @@
     { "ask": "room", "toast": 3, "room": { "bar": "shell", "control": [881, 27, 28, 28], "limit": 590.5 } },
     { "ask": "room", "toast": 3, "room": null },
     { "ask": "is_showing", "toast": 3 },
-    { "ask": "hide_toast", "toast": 3 }
+    { "ask": "hide_toast", "toast": 3 },
+    { "ask": "leave" },
+    { "ask": "sign_out", "title": "Sign out of viewer?", "text": "You can sign in again.", "confirm": "Sign out" },
+    { "ask": "close_question", "number": 4 },
+    { "ask": "is_open" },
+    { "ask": "back" },
+    { "ask": "has_focus", "has_focus": true },
+    { "ask": "code", "number": 4, "svg": "<svg/>" },
+    { "ask": "code", "number": 4, "svg": null },
+    { "ask": "link_opened", "number": 4, "is_opened": true },
+    { "ask": "fail_dialogs", "is_on": true }
   ],
   "tells": [
     { "tell": "look" },
     { "tell": "find_room", "toast": 3 },
-    { "tell": "announce", "text": "Request sent. Soon" }
+    { "tell": "announce", "text": "Request sent. Soon" },
+    { "tell": "take_focus", "name": "Leave Bale?" },
+    { "tell": "give_focus_back" },
+    { "tell": "closed" },
+    { "tell": "focused", "index": 1, "name": "Leave" },
+    { "tell": "answer", "number": 4, "answer": "confirmed" },
+    { "tell": "answer", "number": 4, "answer": "dismissed" },
+    { "tell": "make_code", "number": 4, "address": "https://example.org/privacy" },
+    { "tell": "open_link", "number": 4, "address": "https://example.org/privacy" }
   ]
 }

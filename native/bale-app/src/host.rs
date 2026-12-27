@@ -170,7 +170,7 @@ pub struct LocalTime {
 }
 
 /// What is drawn and offered besides the server's answers. It can change while the page is open.
-#[derive(Clone, Debug, Default, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 pub struct Look {
     /// The profile's card badges; None: not known yet.
     pub badges: Option<CardOverlayPreferencesData>,
@@ -186,7 +186,7 @@ pub struct Look {
 }
 
 /// What happened at the host while the page is on screen.
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(tag = "event", rename_all = "snake_case")]
 pub enum Told {
     Look(Box<Look>),
@@ -430,6 +430,7 @@ pub enum Request {
     /// take the focus.
     OverShell { shown: bool },
     /// Show a long text over the page. The host closes it on Back, and focus comes back.
+    #[serde(skip_serializing)]
     Reader {
         title: String,
         facts: Option<String>,
@@ -437,6 +438,7 @@ pub enum Request {
         text: String,
     },
     /// Another text in the reader's place, if it is still open.
+    #[serde(skip_serializing)]
     UpdateReader {
         title: String,
         facts: Option<String>,
@@ -464,6 +466,7 @@ pub enum Request {
     Toast { text: String, kind: ToastKind },
     /// Ask before something that can't be undone. The host closes the question on an answer, gives focus back, and tells
     /// [`Told::Confirmed`], [`Told::Alternative`] or [`Told::Dismissed`].
+    #[serde(skip_serializing)]
     Question {
         title: String,
         text: String,
@@ -509,6 +512,7 @@ pub enum Request {
     ReadAccount,
     /// Ask whether something is to be done from now on, which can be changed later: [`Told::Confirmed`] or
     /// [`Told::Dismissed`]. `accept` has focus, and `decline` comes before it.
+    #[serde(skip_serializing)]
     Offer {
         title: String,
         text: &'static str,
@@ -568,6 +572,7 @@ pub enum Request {
     /// Open Customize Home.
     HomeSections,
     /// Show an address, and the same as a code for a phone. Focus comes back when it closes.
+    #[serde(skip_serializing)]
     LinkCode {
         title: &'static str,
         text: &'static str,
@@ -585,6 +590,7 @@ pub enum Request {
     FindServers { on: bool },
     /// Ask whether to go on, for something that `decline`, which has focus, is the safe answer to: [`Told::Confirmed`] or
     /// [`Told::Dismissed`]. `accept` comes before it.
+    #[serde(skip_serializing)]
     Consent {
         title: &'static str,
         text: String,

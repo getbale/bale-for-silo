@@ -107,8 +107,6 @@
     <!-- Exercise device-local preferences with a minimal LocalSettings/vault stand-in. -->
     <Compile Include="../../src/Bale.Xbox/Services/AppSettings.cs" Link="AppSettings.cs" />
     <!-- Settings › Subtitles: its sheets, the Auto callers and the console caption reader. -->
-    <None Include="../../src/Bale.Xbox/Controls/LinkQrDialog.cs" Link="LinkQrDialog.cs.txt" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../../src/Bale.Xbox/Controls/SkylineModalDialog.cs" Link="SkylineModalDialog.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/Services/SystemCaptions.cs" Link="SystemCaptions.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <!-- In-band closed captions: the wrapper compiles here; the caption ABI's Rust side and CI's export list are compared by source. -->
     <Compile Include="../../src/Bale.Xbox/Services/ClosedCaptions.cs" Link="ClosedCaptions.cs" />

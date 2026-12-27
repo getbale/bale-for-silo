@@ -104,10 +104,11 @@ internal sealed partial class DebugServer
 
     private static async Task<(string Status, string Body)> RustDialogsStatsAsync()
     {
-        var body = await OnUiAsync(RustDialog.Stats);
-        var failure = RustDialog.LastOpenFailure is { } why ? "last open failure: " + why + "\n" : string.Empty;
-        return ("200 OK", "rust-dialogs: drawn by native/bale-ui (no switch); forced failure " + (RustDialog.FailOpens ? "on" : "off")
-            + "\n" + failure + body + "\n");
+        var layer = await OnUiAsync(OverlayLayer.DebugDescribe);
+        if (layer is not { } shown) return ("200 OK", "rust-dialogs: the layer over the pages isn't there\n");
+        var failure = shown.GetProperty("last_dialog_failure").GetString() is { } why ? "last open failure: " + why + "\n" : string.Empty;
+        return ("200 OK", "rust-dialogs: drawn by native/bale-ui (no switch); forced failure " + (shown.GetProperty("dialogs_fail").GetBoolean() ? "on" : "off")
+            + "\n" + failure + shown.GetProperty("dialog").GetRawText() + "\n");
     }
 
     private const string RustPagesUsage = "usage: GET /rust-pages or POST /rust-pages?fail={on|off}\n";

@@ -46,15 +46,6 @@ public sealed class ProfilePagesWiringTests
             "Session.TryCancelProfileSwitch(Frame)", "AskToLeave();", "TellStays();");
     }
 
-    /// <summary>Leaving the offer is "Ask every time".</summary>
-    [Fact]
-    public void TheOfferHasFocusOnItsYes()
-    {
-        var offer = Method(Read("RustAppPage.Profiles.cs"), "private void ShowOffer(");
-        InOrder(offer, "_offer.SecondaryClicked += () => _entry?.Page.Tell(\"confirmed\");", "_offer.Dismissed += () => _entry?.Page.Tell(\"dismissed\");",
-            "primaryLabel: Text(request, \"decline\")!", "secondaryLabel: Text(request, \"accept\"), initialFocus: SkylineModalDialogAction.Secondary");
-    }
-
     [Fact]
     public void OnlyTheFormAndChangeAccountLeadBackToTheProfileThatASwitchClosed() =>
         InOrder(Method(Read("RustAppPage.Profiles.cs"), "private void OnNavigatedFromProfiles("),

@@ -17,6 +17,7 @@ REQUIRED = frozenset("""
     bale_app_open
     bale_app_over_shell
     bale_app_overlays_ask
+    bale_app_overlays_key
     bale_app_overlays_open
     bale_app_tell
     bale_app_title

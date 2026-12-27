@@ -10,8 +10,6 @@ namespace Bale.Xbox;
 /// <summary>What Settings and the pages of the profiles both ask for: the account's name, signing out, and the way back.</summary>
 public sealed partial class RustAppPage
 {
-    // Made when first opened.
-    private SignOutDialog? _signOut;
     private bool _signingOut;
     private CancellationTokenSource? _accountRead;
 
@@ -29,17 +27,7 @@ public sealed partial class RustAppPage
             && Frame.Navigate(typeof(RustAppPage), RustAppEntry.Profiles(entry.Client))) Frame.BackStack.Clear();
     }
 
-    private void ShowSignOut()
-    {
-        if (_signOut is null)
-        {
-            _signOut = new SignOutDialog();
-            _signOut.SignOutRequested += OnSignOutRequested;
-            _signOut.Dismissed += RestoreFocus;
-            Root.Children.Add(_signOut);
-        }
-        _signOut.Show();
-    }
+    private void ShowSignOut() => OverlayLayer.AskToSignOut(this, OnSignOutRequested, RestoreFocus);
 
     private async void OnSignOutRequested(bool removeServer)
     {

@@ -1,5 +1,5 @@
-//! What lies over every page: one layer for the whole window, with the toast. A page asks for it ([`Request`]), and so does
-//! the host for its own pages ([`host::Ask`]).
+//! What lies over every page: one layer for the whole window. It holds the toast, and one thing that has every key while it
+//! is open: a dialog. A page asks for them ([`Request`]), and so does the host for its own pages ([`host::Ask`]).
 //!
 //! It is a state like a page ([`crate::page`]): an event goes in, and what is to be done comes out, in its order. It draws
 //! nothing and keeps no time itself. native/bale-native runs it (`app_abi/overlays.rs`), one for the window, and
@@ -8,15 +8,25 @@
 //! [`Request`]: crate::host::Request
 
 mod asked;
+pub mod dialogs;
 pub mod host;
+mod layout;
+mod open;
 mod toasts;
 
 use std::time::Duration;
 
+use ui::input::Action;
+
 pub use self::asked::Asked;
+use self::asked::Link;
+use self::dialogs::{Answer, Dialog};
 use self::host::Room;
+pub use self::open::Asker;
+use self::open::Open;
 pub use self::toasts::Toast;
 use self::toasts::Toasts;
+use crate::host::Told;
 
 /// The window, in the units its places are in.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -33,6 +43,11 @@ pub struct Overlays {
     /// Marks what is chosen, and the toast's edge.
     accent: u32,
     toasts: Toasts,
+    open: Option<Open>,
+    /// The host's focus is on the layer.
+    has_focus: bool,
+    /// A link whose code the host is making ([`Step::MakeCode`]).
+    link: Option<(u64, Asker, Link)>,
     issued: u64,
 }
 
@@ -41,10 +56,51 @@ pub enum Event {
     /// It has this size from now on.
     Window(Window),
     Accent(u32),
-    /// Say something, under a [number](Overlays::number) of its own.
-    Toast {
+    /// The app is suspended, or it is back.
+    Power(bool),
+    /// Somebody asks for something, under a [number](Overlays::number) of its own.
+    Asked {
         number: u64,
-        toast: Toast,
+        asker: Asker,
+        asked: Asked,
+    },
+    /// This page left the screen, or is about to.
+    PageLeft(u64),
+    /// The page that this question of the host was for is gone.
+    QuestionLeft {
+        number: u64,
+    },
+    /// The host's focus came to the layer or left it.
+    HasFocus(bool),
+    /// The answer to [`Step::MakeCode`], as SVG.
+    Code {
+        number: u64,
+        svg: Option<String>,
+    },
+    /// What came of [`Step::OpenDialog`].
+    Drawn {
+        number: u64,
+        is_drawn: bool,
+    },
+    /// The drawing moved its focus to this.
+    Focused {
+        number: u64,
+        index: usize,
+        name: String,
+    },
+    /// This was pressed in the drawing.
+    Chosen {
+        number: u64,
+        index: usize,
+    },
+    /// The answer to [`Step::OpenLink`]: whether a browser took it.
+    LinkOpened {
+        number: u64,
+        is_opened: bool,
+    },
+    /// [`Step::AnswerSoon`]'s time has come.
+    AnswerNow {
+        number: u64,
     },
     /// The answer to [`Step::FindRoom`]; None: there is no bar.
     Room {
@@ -72,7 +128,7 @@ pub enum Timer {
     Toast,
 }
 
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Step {
     /// Ask the host where the bar of the page on screen has room for this toast ([`Event::Room`]).
     FindRoom {
@@ -85,6 +141,62 @@ pub enum Step {
         scale: f32,
     },
     ClearToast,
+    /// Open this drawing, in the place of what is open ([`Event::Drawn`]).
+    OpenDialog {
+        number: u64,
+        content: Box<ui::dialog::Content>,
+        window: Window,
+    },
+    /// The open dialog looks like this now.
+    DrawDialog(Box<ui::dialog::Content>),
+    /// A key for the drawing.
+    Press(Action),
+    /// The drawing shows its focus, or doesn't.
+    SetActive(bool),
+    /// The window has another size while something is open.
+    Resize(Window),
+    /// [`Event::Power`] while something is open.
+    Power(bool),
+    /// The layer has every key from now on, under this name for a screen reader.
+    TakeFocus {
+        name: String,
+    },
+    /// Whatever had the focus before has it again. The drawing is still there.
+    GiveFocusBack,
+    /// Take the drawing away.
+    Erase,
+    /// Nothing over the page has the keys any more.
+    Closed,
+    /// A screen reader reads what has focus in the drawing.
+    Focused {
+        index: usize,
+        name: String,
+    },
+    /// The answer for this page.
+    Tell {
+        app: u64,
+        told: Told,
+    },
+    /// The answer to a question of the host.
+    Answer {
+        number: u64,
+        answer: Answer,
+    },
+    /// The drawing didn't open: [`Event::AnswerNow`] after this turn. The label is what Back answers, for the log.
+    AnswerSoon {
+        number: u64,
+        as_label: String,
+    },
+    /// Make a QR code of this address ([`Event::Code`]).
+    MakeCode {
+        number: u64,
+        address: String,
+    },
+    /// Give this link to a browser ([`Event::LinkOpened`]).
+    OpenLink {
+        number: u64,
+        address: String,
+    },
     /// A screen reader reads this once, when it has nothing else to say. Empty: there is nothing any more.
     Announce(String),
     /// [`Event::TimeUp`] after a while. A timer runs once at a time.
@@ -109,15 +221,31 @@ impl Overlays {
 
     pub fn step(&mut self, event: Event) -> Vec<Step> {
         match event {
-            Event::Window(window) => {
-                self.window = Some(window);
-                Vec::new()
-            }
+            Event::Window(window) => self.resize(window),
             Event::Accent(accent) => {
                 self.accent = accent;
                 Vec::new()
             }
-            Event::Toast { number, toast } => self.toasts.ask(number, toast),
+            Event::Power(is_on) if self.is_open() => vec![Step::Power(is_on)],
+            Event::Power(_) => Vec::new(),
+            Event::Asked {
+                number,
+                asker,
+                asked,
+            } => self.asked(number, asker, asked),
+            Event::PageLeft(app) => self.asker_left(Asker::Page(app), None),
+            Event::QuestionLeft { number } => self.asker_left(Asker::Host, Some(number)),
+            Event::HasFocus(has_focus) => self.focus_moved(has_focus),
+            Event::Code { number, svg } => self.code_made(number, svg),
+            Event::Drawn { number, is_drawn } => self.drawn(number, is_drawn),
+            Event::Focused {
+                number,
+                index,
+                name,
+            } => self.focused(number, index, name),
+            Event::Chosen { number, index } => self.chosen(number, index),
+            Event::LinkOpened { number, is_opened } => self.link_opened(number, is_opened),
+            Event::AnswerNow { number } => self.dismiss_this(number),
             Event::Room { toast, room } => match self.window {
                 Some(window) => self.toasts.place(toast, room, window, self.accent),
                 None => self.toasts.hide(toast),
@@ -128,6 +256,47 @@ impl Overlays {
                 timer: Timer::Toast,
                 ticket,
             } => self.toasts.hide(ticket),
+        }
+    }
+
+    fn asked(&mut self, number: u64, asker: Asker, asked: Asked) -> Vec<Step> {
+        match asked {
+            Asked::Toast(toast) => self.toasts.ask(number, toast),
+            Asked::Dialog(dialog) => self.show(number, asker, dialog),
+            Asked::ReadOn { title, text } => self.read_on(asker, title, text),
+            Asked::Link(link) => {
+                let address = link.address.clone();
+                self.link = Some((number, asker, link));
+                vec![Step::MakeCode { number, address }]
+            }
+        }
+    }
+
+    /// There is nothing to show without a code.
+    fn code_made(&mut self, number: u64, svg: Option<String>) -> Vec<Step> {
+        let link = self.link.take_if(|(waiting, ..)| *waiting == number);
+        let (Some((_, asker, link)), Some(svg)) = (link, svg) else {
+            return Vec::new();
+        };
+        let dialog = Dialog::link(link.title, link.text, link.address, svg);
+        self.show(number, asker, dialog)
+    }
+
+    fn resize(&mut self, window: Window) -> Vec<Step> {
+        let is_new = self.window.replace(window) != Some(window);
+        if is_new && self.is_open() {
+            vec![Step::Resize(window)]
+        } else {
+            Vec::new()
+        }
+    }
+
+    fn focus_moved(&mut self, has_focus: bool) -> Vec<Step> {
+        self.has_focus = has_focus;
+        if self.is_open() {
+            vec![Step::SetActive(has_focus)]
+        } else {
+            Vec::new()
         }
     }
 

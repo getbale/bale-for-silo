@@ -52,6 +52,39 @@ public static class OverlayAsk
 
     public static byte[] HideToast(long toast) => Json("hide_toast", json => json.WriteNumber("toast", toast));
 
+    public static byte[] Leave() => Json("leave", _ => { });
+
+    public static byte[] SignOut(string title, string text, string confirm) => Json("sign_out", json =>
+    {
+        json.WriteString("title", title);
+        json.WriteString("text", text);
+        json.WriteString("confirm", confirm);
+    });
+
+    public static byte[] CloseQuestion(long question) => Json("close_question", json => json.WriteNumber("number", question));
+
+    public static byte[] IsOpen() => Json("is_open", _ => { });
+
+    public static byte[] Back() => Json("back", _ => { });
+
+    public static byte[] HasFocus(bool hasFocus) => Json("has_focus", json => json.WriteBoolean("has_focus", hasFocus));
+
+    /// <param name="svg">Null: there can be no code of that address.</param>
+    public static byte[] Code(long question, string? svg) => Json("code", json =>
+    {
+        json.WriteNumber("number", question);
+        json.WriteString("svg", svg);
+    });
+
+    public static byte[] LinkOpened(long question, bool isOpened) => Json("link_opened", json =>
+    {
+        json.WriteNumber("number", question);
+        json.WriteBoolean("is_opened", isOpened);
+    });
+
+    /// <summary>Only for the debug server: a release build doesn't know it.</summary>
+    public static byte[] FailDialogs(bool isOn) => Json("fail_dialogs", json => json.WriteBoolean("is_on", isOn));
+
     private static byte[] Json(string ask, Action<Utf8JsonWriter> write)
     {
         var buffer = new ArrayBufferWriter<byte>();

@@ -19,6 +19,7 @@
 
 mod fields;
 mod follow;
+mod overlay_drawing;
 mod overlays;
 mod overlays_abi;
 mod run;

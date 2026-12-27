@@ -11,13 +11,10 @@ namespace Bale.Xbox;
 
 /// <summary>
 /// What Settings asks for (host.rs's <c>Request</c>): what this Xbox keeps, the account, the connection to the server, the
-/// pages behind its rows, signing out and a link.
+/// pages behind its rows, and signing out.
 /// </summary>
 public sealed partial class RustAppPage
 {
-    // Made when first opened.
-    private LinkQrDialog? _link;
-
     private void OnSettingsRequest(RustAppEntry entry, JsonElement request)
     {
         if (!entry.IsCurrent(Session.Client)) return;
@@ -38,9 +35,6 @@ public sealed partial class RustAppPage
                 break;
             case "sign_out" when !_signingOut:
                 ShowSignOut();
-                break;
-            case "link_code" when !_signingOut:
-                ShowLink(request);
                 break;
             case "read_account":
                 _ = ReadAccountAsync(entry);
@@ -178,19 +172,5 @@ public sealed partial class RustAppPage
             isDone = false;
         }
         if (entry.IsCurrent(Session.Client)) entry.Page.TellLearnedLimitReset(isDone);
-    }
-
-    // ---- A link
-
-    private void ShowLink(JsonElement request)
-    {
-        if (_link is null)
-        {
-            _link = new LinkQrDialog();
-            // Focus is back on the page before the dialog is gone.
-            _link.Dismissing += () => Host.Focus(FocusState.Programmatic);
-            Root.Children.Add(_link);
-        }
-        if (!_link.IsOpen) _link.Show(Text(request, "title")!, Text(request, "text")!, Text(request, "address")!, Text(request, "code")!);
     }
 }

@@ -16,8 +16,6 @@ namespace Bale.Xbox;
 public sealed partial class RustAppPage
 {
     private LanServerDiscovery? _discovery;
-    // Made when first opened.
-    private SkylineModalDialog? _consent;
 
     private static SignInAttach? SignInOf(RustAppEntry entry) => entry.SignsIn is null ? null
         : new(DeviceIdentity.Current(), entry is { IsPreview: false, Servers.Active.Url: { } server } ? AppSettings.GetServerName(server) : null);
@@ -29,9 +27,6 @@ public sealed partial class RustAppPage
         {
             case "find_servers":
                 FindServers(entry, request.GetProperty("on").GetBoolean());
-                break;
-            case "consent":
-                ShowConsent(request);
                 break;
             case "use_server":
                 UseServer(entry, request);
@@ -63,7 +58,6 @@ public sealed partial class RustAppPage
     {
         _discovery?.Dispose();
         _discovery = null;
-        _consent?.Hide();
     }
 
     // ---- The server
@@ -78,27 +72,6 @@ public sealed partial class RustAppPage
             if (!_wasLeft) entry.Page.TellServersFound(servers);
         });
         _discovery.Start();
-    }
-
-    /// <summary>Asks before a server without encryption is used. Cancel has the focus, and is what Back does.</summary>
-    private void ShowConsent(JsonElement request)
-    {
-        // Host has focus again before the page hears the answer.
-        void Answer(string answer)
-        {
-            RestoreFocus();
-            _entry?.Page.Tell(answer);
-        }
-
-        if (_consent is null)
-        {
-            _consent = new SkylineModalDialog();
-            _consent.PrimaryClicked += () => Answer("confirmed");
-            _consent.Dismissed += () => Answer("dismissed");
-            Root.Children.Add(_consent);
-        }
-        _consent.ShowModal(Text(request, "title")!, Text(request, "text"), primaryLabel: Text(request, "accept")!, secondaryLabel: Text(request, "decline"),
-            initialFocus: SkylineModalDialogAction.Secondary, primaryDismisses: false, secondaryDismisses: true);
     }
 
     /// <summary>

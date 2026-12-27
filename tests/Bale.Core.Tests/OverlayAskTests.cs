@@ -22,6 +22,16 @@ public class OverlayAskTests
             OverlayAsk.Room(3, null),
             OverlayAsk.IsShowing(3),
             OverlayAsk.HideToast(3),
+            OverlayAsk.Leave(),
+            OverlayAsk.SignOut("Sign out of viewer?", "You can sign in again.", "Sign out"),
+            OverlayAsk.CloseQuestion(4),
+            OverlayAsk.IsOpen(),
+            OverlayAsk.Back(),
+            OverlayAsk.HasFocus(true),
+            OverlayAsk.Code(4, "<svg/>"),
+            OverlayAsk.Code(4, null),
+            OverlayAsk.LinkOpened(4, isOpened: true),
+            OverlayAsk.FailDialogs(isOn: true),
         ];
         Assert.Equal(samples.Count, asks.Length);
         foreach (var (sample, ask) in samples.Zip(asks))

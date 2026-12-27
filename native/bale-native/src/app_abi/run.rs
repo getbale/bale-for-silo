@@ -277,12 +277,14 @@ pub fn left(app: u64) {
             shown.is_left = true;
         }
     });
+    overlays::page_left(app);
 }
 
 /// The drawn page is gone.
 pub fn off_screen() {
     let shown = APPS.with_borrow_mut(|apps| apps.shown.take());
     if let Some(app) = shown.map(|shown| shown.app) {
+        overlays::page_left(app);
         tell(app, Common::Close);
     }
 }
@@ -802,7 +804,7 @@ fn ask_layer(app: u64, handle: u64, asked: Asked) {
         let is_left = shown(|shown| (shown.handle == handle).then_some(shown.is_left));
         let speaks = with(app, Running::speaks_once_left).unwrap_or_default();
         if is_left.is_some_and(|is_left| !is_left || speaks) {
-            overlays::guarded(|| overlays::of_page(asked));
+            overlays::guarded(|| overlays::of_page(app, asked));
         }
     });
 }

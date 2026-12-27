@@ -100,18 +100,17 @@ public class RustAppPageSignInWiringTests
         InOrder(first, "CloseAuthPreview(frame, all: true);", "RustAppEntry.SignInPreview(fixture, first)");
     }
 
-    /// <summary>The search on the network, and the question about HTTP, end with the page. Back declines the question.</summary>
+    /// <summary>The search on the network ends with the page, and the layer hears that it left, whose question closes then.</summary>
     [Fact]
     public void NothingOfThePageOutlastsIt()
     {
-        InOrder(Section(Page, "private void LeaveSignIn()", "private void FindServers("), "_discovery?.Dispose();", "_consent?.Hide();");
-        InOrder(Section(Page, "private void FindServers(", "private void ShowConsent("), "_discovery?.Dispose();", "if (!on) return;", "if (!_wasLeft)",
+        InOrder(Section(Page, "private void LeaveSignIn()", "private void FindServers("), "_discovery?.Dispose();", "_discovery = null;");
+        InOrder(Section(Page, "private void FindServers(", "private void UseServer("), "_discovery?.Dispose();", "if (!on) return;", "if (!_wasLeft)",
             "_discovery.Start();");
         var page = Read("RustAppPage.xaml.cs");
         InOrder(Section(page, "private void Close()", "private void OnSuspending("), "LeaveSignIn();", "_rust?.Dispose();");
-        Assert.Contains("_consent?.IsOpen == true", Section(page, "private bool HoldsFocusElsewhere()", "internal bool RouteFocus("));
-        Assert.Contains("_consent?.Dismiss() == true", Section(page, "public bool OnBack()", "return true;"));
-        Assert.Contains("initialFocus: SkylineModalDialogAction.Secondary, primaryDismisses: false, secondaryDismisses: true);", Page);
+        Assert.Contains("_rust?.App?.Tell(\"left\");", Section(page, "protected override void OnNavigatedFrom(", "private bool WaitsForSize"));
+        Assert.Contains("OverlayLayer.IsOpen", Section(page, "private bool HoldsFocusElsewhere()", "internal bool RouteFocus("));
     }
 
     private static string[] Matches(string text, string part) => text.Split(part)[1..];

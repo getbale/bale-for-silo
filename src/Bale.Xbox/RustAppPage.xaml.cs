@@ -43,10 +43,6 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
     private OverlayMenuPanel? _menu;
     // Left is the page's while the menu is open.
     private bool _menuTakesLeft;
-    // A long text over the page (the shell's reader for a page under its bar), and a question before something that can't
-    // be undone; made when first opened.
-    private SkylineModalDialog? _reader;
-    private SkylineModalDialog? _question;
     /// <summary>Whose settings the page was given as the known ones (PlaybackSettingsFeed.KnownArtwork).</summary>
     private int _artworkGeneration;
     private long _usedBackAt = -SamePressMs;
@@ -110,11 +106,7 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
     protected override void OnNavigatedFrom(NavigationEventArgs e)
     {
         _menu?.Hide();
-        _reader?.Hide();
-        _question?.Hide();
-        _consent?.Hide();
-        _signOut?.Hide();
-        _link?.Hide();
+        OverlayLayer.LeaveQuestion(this);
         _countsRead?.Cancel();
         OnNavigatedFromProfiles(e);
         _wasLeft = true;
@@ -191,7 +183,6 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
         HideOverShell();
         LeaveMenu();
         _rest?.Stop();
-        _reader?.Hide();
         ShowWarning(null, canReach: false);
         LeaveCoverError();
         LeaveNotice();
@@ -275,12 +266,6 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
             case "focus_page":
                 FocusPage();
                 break;
-            case "reader":
-                ShowReader(ReaderContent(request));
-                break;
-            case "update_reader":
-                if (_reader?.IsOpen == true) _reader.SetReaderContent(ReaderContent(request));
-                break;
             case "menu_status":
                 _cardMenu.ShowStatus(Text(request, "text")!);
                 break;
@@ -298,9 +283,6 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
                 break;
             case "request_title" when CanOpen(entry):
                 OuterFrame.Navigate(typeof(RustAppPage), RustAppEntry.RequestTitle(Text(request, "type")!, request.GetProperty("tmdb_id").GetInt64(), entry.Client));
-                break;
-            case "question":
-                ShowQuestion(request);
                 break;
             case "focus_above":
                 FocusAbove();
@@ -424,53 +406,6 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
         _rust?.SetFocused(ReferenceEquals(FocusManager.GetFocusedElement(), Host));
     }
 
-    // ---- The reader
-
-    private static SynopsisReaderContent ReaderContent(JsonElement request) => new(Text(request, "title")!, Text(request, "facts"),
-        Text(request, "tagline"), Text(request, "text") is { Length: > 0 } text ? text : null);
-
-    private void ShowReader(SynopsisReaderContent content)
-    {
-        if (_reader is null && ShellPage.Current?.GetReader(this) is { } shells) _reader = shells;
-        if (_reader is null)
-        {
-            _reader = new SkylineModalDialog();
-            Root.Children.Add(_reader);
-        }
-        // Host takes the focus while the reader still has it: it never falls to the shell's bar.
-        if (!_reader.IsOpen) _reader.ShowReader(content, () => Host.Focus(FocusState.Programmatic));
-    }
-
-    // ---- A question
-
-    private void ShowQuestion(JsonElement request)
-    {
-        // Host has focus again before the page hears the answer, which may bring the next question.
-        void Answer(string answer)
-        {
-            RestoreFocus();
-            _entry?.Page.Tell(answer);
-        }
-
-        if (_question is null)
-        {
-            _question = new SkylineModalDialog();
-            _question.Confirmed += () => Answer("confirmed");
-            _question.SecondaryClicked += () => Answer("alternative");
-            _question.Dismissed += () => Answer("dismissed");
-            Root.Children.Add(_question);
-        }
-        var first = Text(request, "first") switch
-        {
-            "confirm" => SkylineModalDialogAction.Destructive,
-            "alternative" => SkylineModalDialogAction.Secondary,
-            _ => SkylineModalDialogAction.Primary,
-        };
-        _question.ShowModal(Text(request, "title")!, Text(request, "text"), primaryLabel: Text(request, "other")!,
-            secondaryLabel: Text(request, "alternative"), destructiveLabel: Text(request, "confirm"), initialFocus: first,
-            cancelLast: first is not SkylineModalDialogAction.Primary, scrollMessageWithDirections: request.GetProperty("scrolls").GetBoolean());
-    }
-
     // ---- Keys and focus
 
     /// <summary>Focus into what Rust draws, which chooses the place.</summary>
@@ -499,8 +434,21 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
     }
 
     /// <summary>Something over the page has the focus and keeps it.</summary>
-    private bool HoldsFocusElsewhere() => _failure.Focus() || _menu?.IsOpen == true || _reader?.IsOpen == true || _question?.IsOpen == true
-        || _consent?.IsOpen == true || _signOut?.IsOpen == true || _link?.IsOpen == true || ProfilePromptIsOpen || FocusCoverRetry();
+    private bool HoldsFocusElsewhere() =>
+        _failure.Focus() || OverlayLayer.IsOpen || _menu?.IsOpen == true || ProfilePromptIsOpen || FocusCoverRetry();
+
+    /// <summary>The page of these that is on screen, under the shell's bar or in its place.</summary>
+    internal static RustAppPage? OnScreen => (Window.Current.Content as Frame)?.Content switch
+    {
+        RustAppPage page => page,
+        ShellPage shell => shell.ContentPage as RustAppPage,
+        _ => null,
+    };
+
+    internal bool IsHost(object element) => ReferenceEquals(element, Host);
+
+    /// <summary>What was open over the page gives the focus back, unless the page has something else in its own place by now.</summary>
+    internal void TakeFocusBack() => FocusHost();
 
     /// <summary>
     /// The failure state in the shell's frame: Up leaves for the shell's bar, the other directions stay on Retry. False:
@@ -518,8 +466,7 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
 
     public bool OnBack()
     {
-        if (_reader?.Dismiss() == true || _question?.Dismiss() == true || _consent?.Dismiss() == true || _signOut?.Dismiss() == true
-            || _link?.Dismiss() == true || DismissProfilePrompt() || LeaveWarning()) return true;
+        if (DismissProfilePrompt() || LeaveWarning()) return true;
         if (_menu?.IsOpen == true)
         {
             _entry?.Page.Tell("menu_back");

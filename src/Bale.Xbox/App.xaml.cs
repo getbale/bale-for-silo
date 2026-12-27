@@ -207,8 +207,7 @@ public sealed partial class App : Application
             or VirtualKey.GamepadLeftTrigger or VirtualKey.GamepadRightTrigger
             or VirtualKey.PageUp or VirtualKey.PageDown)
             e.Handled = true;
-        // The Rust dialog and Rust menu panel take their own directions; the routers would move focus to unseen buttons.
-        else if (RustDialog.OwnsKeys(e.OriginalSource)) { }
+        // The Rust menu panel takes its own directions; the routers would move focus to unseen buttons.
         else if (RustPanel.OwnsKeys(e.OriginalSource)) { }
         // The Rust bar's model (rust-shell) takes the bar's keys on its host.
         else if (ShellPage.Current?.RustShellOwnsKeys(e.OriginalSource) == true) { }
@@ -251,7 +250,7 @@ public sealed partial class App : Application
         DebugNavigationHistory.Shared.Add("back", $"system page={frame.Content?.GetType().Name}");
 #endif
         // Unhandled, the system would close the app at its root: ask first (BK-1 item 5).
-        args.Handled = GoBack(frame) || LeaveDialog.Request(frame);
+        args.Handled = GoBack(frame) || AskToLeave(frame);
     }
 
     /// <summary>Escape follows Back everywhere; Backspace does so only outside text fields.</summary>
@@ -280,7 +279,7 @@ public sealed partial class App : Application
 #if DEBUG_SERVER
             DebugNavigationHistory.Shared.Add("back", $"key {args.OriginalKey} page={frame.Content?.GetType().Name}");
 #endif
-            args.Handled = GoBack(frame) || LeaveDialog.Request(frame);
+            args.Handled = GoBack(frame) || AskToLeave(frame);
             if (args.Key == VirtualKey.Escape && !args.Handled)
             {
                 // Unhandled system Back leaves the app at its root; Escape has no OS fallback.
@@ -294,7 +293,11 @@ public sealed partial class App : Application
         }
     }
 
-    /// <summary>Offers Back to the page before navigating, without returning to sign-in.</summary>
+    /// <summary>Asks before Back closes the app; false when nothing could ask.</summary>
+    private static bool AskToLeave(Frame frame) =>
+        frame.Content is ShellPage shell && OverlayLayer.AskToLeave(shell, shell.CaptureRustBarFocus());
+
+    /// <summary>Offers Back to what is open over the page, then to the page, before navigating, without returning to sign-in.</summary>
     internal static bool GoBack(Frame frame)
     {
         // Except for the player, as in DropsInput.
@@ -303,7 +306,7 @@ public sealed partial class App : Application
             return true;
         }
 
-        if (RustCardMenuHost.CloseActive() || frame.Content is IBackHandler page && page.OnBack())
+        if (OverlayLayer.TakesBack() || RustCardMenuHost.CloseActive() || frame.Content is IBackHandler page && page.OnBack())
             return true;
 
         // Never Back into sign-in: once signed in, Back from Home leaves the app (Skyline §7).

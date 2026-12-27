@@ -29,8 +29,6 @@ public sealed partial class ShellPage
         // Where the menu hangs: under the bar, its right edge on the content's (as the avatar's).
         RustMenuHost.Width = tokens.MenuPanelWidth;
         RustMenuHost.Margin = new Thickness(0, tokens.TopBarBottom + tokens.GapSmall, tokens.Platform.Width - tokens.ContentRight, 0);
-        SignOutPrompt.SignOutRequested += OnSignOutRequested;
-        SignOutPrompt.Dismissed += OnSignOutDismissed;
     }
 
     private static double ProfileIconGap => 6 * LayoutV2.Tokens.Unit;
@@ -98,10 +96,8 @@ public sealed partial class ShellPage
         if (_signingOut) return;
         // TvMainShell.kt hides the profile dropdown before opening the dialog.
         ClosePanels();
-        SignOutPrompt.Show();
+        OverlayLayer.AskToSignOut(this, async removesServer => await SignOutAsync(removesServer), OnSignOutDismissed);
     }
-
-    private async void OnSignOutRequested(bool removeServer) => await SignOutAsync(removeServer);
 
     private void OnSignOutDismissed()
     {

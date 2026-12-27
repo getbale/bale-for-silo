@@ -31,16 +31,6 @@ public class SubtitleSettingsWiringTests
     }
 
     [Fact]
-    public void AQuestionsDestructiveButtonIsDrawnRed()
-    {
-        var dialog = Read("SkylineModalDialog.cs.txt");
-        // Cancel, the secondary and the destructive button, in that order; the destructive one is drawn red by Rust.
-        Assert.Contains("var slots = new List<Slot>(3) { new(SkylineModalDialogAction.Primary, primaryLabel) };", dialog);
-        Assert.Contains("slot.Action == SkylineModalDialogAction.Destructive", dialog);
-        Assert.Contains("host.Focus(FocusState.Programmatic)", dialog);
-    }
-
-    [Fact]
     public void DetailAndUpNextStartAutoFromTheSubtitleSettings()
     {
         var policy = Read("xbox-src/Services/AutoTrackPolicy.cs");

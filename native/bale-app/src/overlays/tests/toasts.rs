@@ -12,10 +12,18 @@ fn toast(title: &str, detail: Option<&str>, kind: ToastKind) -> Toast {
     }
 }
 
+fn asked(number: u64, toast: Toast) -> Event {
+    Event::Asked {
+        number,
+        asker: Asker::Page(1),
+        asked: Asked::Toast(toast),
+    }
+}
+
 /// Asks for it, and gives what the layer draws once it knows the room.
 fn draws(layer: &mut Overlays, toast: Toast, room: Option<Room>) -> (u64, Content) {
     let number = layer.number();
-    let steps = layer.step(Event::Toast { number, toast });
+    let steps = layer.step(asked(number, toast));
     assert_eq!(steps, [Step::FindRoom { toast: number }]);
     let toast = number;
     let mut steps = layer.step(Event::Room { toast, room });
@@ -132,7 +140,7 @@ fn one_without_a_title_says_nothing_and_the_other_stays() {
     let first = shows(&mut layer, "One");
     let number = layer.number();
     let toast = toast("", Some("Soon"), ToastKind::Info);
-    assert_eq!(layer.step(Event::Toast { number, toast }), []);
+    assert_eq!(layer.step(asked(number, toast)), []);
     assert!(layer.is_showing(first) && !layer.is_showing(number));
 }
 

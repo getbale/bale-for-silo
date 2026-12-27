@@ -18,7 +18,7 @@ namespace Bale.Xbox;
 /// Search, Home, library types and the trailing destinations share a centered icon group (B.7), drawn by native/bale-ui
 /// with its menus; the bar's keys run in bale_core's shell model (ShellPage.RustKeys.cs).
 /// </summary>
-public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILeaveHost
+public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus
 {
     private readonly List<TabView> _tabs = new();
     private readonly TabView _searchTab = new("Search", null, "search");
@@ -227,8 +227,7 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
         base.OnNavigatedFrom(e);
         _collectionProbe?.Cancel();
         _requestsProbe?.Cancel();
-        SignOutPrompt.Hide();
-        LeavePromptHost.Hide();
+        OverlayLayer.LeaveQuestion(this);
         if (Current == this)
         {
             Current = null;
@@ -241,10 +240,6 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
 
     internal OverlayMenuPanel? GetCardMenuOverlay(Page page) =>
         ReferenceEquals(ContentFrame.Content, page) ? ContentCardMenu : null;
-
-    /// <summary>The reader over the bar, for the page in the shell's frame.</summary>
-    internal SkylineModalDialog? GetReader(Page page) =>
-        ReferenceEquals(ContentFrame.Content, page) ? SynopsisReader : null;
 
     internal Page? ContentPage => ContentFrame.Content as Page;
 #if DEBUG_SERVER
@@ -273,14 +268,9 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
         }
     }
 
-    public LeaveDialog LeavePrompt => LeavePromptHost;
-
     /// <summary>Back chain (guide §7): panel → close; content → top bar; another tab → Home; Home → leave the app.</summary>
     public bool OnBack()
     {
-        if (SignOutPrompt.Dismiss()) return true;
-        // The dialog takes Back on release itself; a second Back while it opens must not reach Home (BK-2).
-        if (LeavePromptHost.IsOpen) return true;
         if (_profileMenuOpen)
         {
             DismissProfileMenu();

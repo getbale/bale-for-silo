@@ -3,6 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use super::dialogs::Answer;
 use crate::host::ToastKind;
 
 /// What the host asks of the layer, or tells it.
@@ -27,6 +28,29 @@ pub enum Ask {
     IsShowing { toast: u64 },
     /// Take this toast away, if it is still there.
     HideToast { toast: u64 },
+    /// Ask whether to leave Bale. The number that comes back is the question's ([`Tell::Answer`]); 0 while it is open.
+    Leave,
+    /// Ask whether to sign out, in the same way.
+    SignOut {
+        title: String,
+        text: String,
+        confirm: String,
+    },
+    /// The page that this question was for is gone: it closes without an answer.
+    CloseQuestion { number: u64 },
+    /// 1 while something over the page has the keys.
+    IsOpen,
+    /// Back that came without a key, such as a TV remote's. 1: what is open took it.
+    Back,
+    /// The host's focus came to the layer or left it.
+    HasFocus { has_focus: bool },
+    /// The answer to [`Tell::MakeCode`]; without one there can be none of that address.
+    Code { number: u64, svg: Option<String> },
+    /// The answer to [`Tell::OpenLink`]: whether a browser took it.
+    LinkOpened { number: u64, is_opened: bool },
+    /// No dialog opens from now on, for the debug server.
+    #[cfg(any(test, feature = "debug-probes"))]
+    FailDialogs { is_on: bool },
 }
 
 /// The room beside a bar over the page, in the window's units.
@@ -60,4 +84,18 @@ pub enum Tell {
     FindRoom { toast: u64 },
     /// A screen reader reads this; empty: there is nothing any more.
     Announce { text: String },
+    /// The layer has every key from now on, under this name for a screen reader: its place in the window takes the focus.
+    TakeFocus { name: String },
+    /// What had the focus before has it again. The drawing is still there.
+    GiveFocusBack,
+    /// Nothing over the page has the keys any more.
+    Closed,
+    /// A screen reader reads what has focus in the drawing.
+    Focused { index: usize, name: String },
+    /// The answer to a question of the host.
+    Answer { number: u64, answer: Answer },
+    /// Make a QR code of this address, at once ([`Ask::Code`]).
+    MakeCode { number: u64, address: String },
+    /// Give this link to a browser ([`Ask::LinkOpened`]).
+    OpenLink { number: u64, address: String },
 }

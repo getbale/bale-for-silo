@@ -31,8 +31,5 @@
     <!-- What the page on screen shows over the whole screen (RustAppPage.OverShell.cs). -->
     <Grid x:Name="PageOverlayHost" />
     <controls:OverlayMenuPanel x:Name="ContentCardMenu" />
-    <controls:SignOutDialog x:Name="SignOutPrompt" />
-    <controls:SkylineModalDialog x:Name="SynopsisReader" />
-    <controls:LeaveDialog x:Name="LeavePromptHost" />
   </Grid>
 </Page>

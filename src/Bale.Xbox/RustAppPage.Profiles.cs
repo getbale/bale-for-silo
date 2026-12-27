@@ -17,8 +17,6 @@ public sealed partial class RustAppPage
 {
     // Made when first opened.
     private ProfilePinDialog? _pinPad;
-    private SkylineModalDialog? _offer;
-    private LeaveDialog? _leave;
 
     /// <summary>Who's watching, also the debug server's sample of it.</summary>
     internal bool ShowsProfiles => _entry?.Kind == RustAppEntry.ProfilesKind;
@@ -53,9 +51,6 @@ public sealed partial class RustAppPage
                 break;
             case "close_pin":
                 _pinPad?.Hide(restoreFocus: false);
-                break;
-            case "offer":
-                ShowOffer(request);
                 break;
             case "edit_profile":
                 Frame.Navigate(typeof(RustAppPage), RustAppEntry.ProfileEditor(entry, Text(request, "profile")));
@@ -97,20 +92,11 @@ public sealed partial class RustAppPage
         }
     }
 
-    // ---- The PIN pad and the dialogs
+    // ---- The PIN pad
 
-    private bool ProfilePromptIsOpen => _pinPad?.IsOpen == true || _offer?.IsOpen == true || _leave?.IsOpen == true;
+    private bool ProfilePromptIsOpen => _pinPad?.IsOpen == true;
 
-    /// <summary>Back while something is open over the page. "Leave Bale?" stays: it takes its own Back.</summary>
-    private bool DismissProfilePrompt() =>
-        _leave?.IsOpen == true || _offer?.Dismiss() == true || _pinPad?.Dismiss() == true;
-
-    private void HideProfilePrompts()
-    {
-        _pinPad?.Hide(restoreFocus: false);
-        _offer?.Hide();
-        _leave?.Hide();
-    }
+    private bool DismissProfilePrompt() => _pinPad?.Dismiss() == true;
 
     private void AskPin(string title, JsonElement profile)
     {
@@ -125,19 +111,6 @@ public sealed partial class RustAppPage
     }
 
     private static Uri? Picture(JsonElement profile) => Uri.TryCreate(Text(profile, "picture"), UriKind.Absolute, out var picture) ? picture : null;
-
-    private void ShowOffer(JsonElement request)
-    {
-        if (_offer is null)
-        {
-            _offer = new SkylineModalDialog();
-            _offer.SecondaryClicked += () => _entry?.Page.Tell("confirmed");
-            _offer.Dismissed += () => _entry?.Page.Tell("dismissed");
-            Root.Children.Add(_offer);
-        }
-        _offer.ShowModal(Text(request, "title")!, Text(request, "text"), primaryLabel: Text(request, "decline")!,
-            secondaryLabel: Text(request, "accept"), initialFocus: SkylineModalDialogAction.Secondary);
-    }
 
     // ---- Back
 
@@ -158,24 +131,14 @@ public sealed partial class RustAppPage
         TellStays();
     }
 
-    /// <summary>"Leave Bale?".</summary>
-    private void AskToLeave()
-    {
-        if (_leave is null)
-        {
-            _leave = new LeaveDialog();
-            _leave.Dismissed += RestoreFocus;
-            Root.Children.Add(_leave);
-        }
-        _leave.Show();
-    }
+    private void AskToLeave() => OverlayLayer.AskToLeave(this, stays: RestoreFocus);
 
     /// <summary>Who's watching stays on screen after all.</summary>
     internal void TellStays() => _entry?.Page.Tell("stays");
 
     private void OnNavigatedFromProfiles(NavigationEventArgs e)
     {
-        HideProfilePrompts();
+        _pinPad?.Hide(restoreFocus: false);
         // Only from a profile's form and Change account is there a way back to this choice.
         var comesBack = e.Parameter is RustAppEntry { Kind: RustAppEntry.ChangeAccountKind or RustAppEntry.ProfileEditorKind };
         if (ShowsProfiles && !IsProfilePreview && !comesBack) Session.ForgetProfileSwitchReturn();

@@ -616,7 +616,7 @@ internal sealed partial class DebugServer
             case ("POST", "/rust-dialogs"):
                 if (query.Count != 1 || query.GetValueOrDefault("fail") is not ("on" or "off"))
                     return ("400 Bad Request", RustDialogsUsage);
-                RustDialog.FailOpens = query["fail"] == "on";
+                await OnUiAsync(() => OverlayLayer.Ask(Bale.Core.Native.OverlayAsk.FailDialogs(query["fail"] == "on")));
                 return await RustDialogsStatsAsync();
 
             case ("GET", "/rust-shell"):
@@ -1375,7 +1375,7 @@ internal sealed partial class DebugServer
     // The toast layer stays open once made and takes no input, so it isn't an overlay to dismiss.
     private static List<(Popup Popup, FrameworkElement Root)> OpenPopups() =>
         VisualTreeHelper.GetOpenPopups(Window.Current).Reverse()
-            .Where(popup => popup.IsOpen && popup.IsHitTestVisible && popup.Visibility == Visibility.Visible && popup.Opacity != 0)
+            .Where(popup => popup.IsOpen && popup.IsHitTestVisible && !OverlayLayer.IsPlace(popup) && popup.Visibility == Visibility.Visible && popup.Opacity != 0)
             .Where(popup => popup.Child is FrameworkElement)
             .Select(popup => (popup, (FrameworkElement)popup.Child)).ToList();
 
