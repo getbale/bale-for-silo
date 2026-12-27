@@ -84,6 +84,8 @@ mod tests {
         assert_eq!(text(refused(409, Some("Title"), Some("Taken"))), "Taken");
         assert_eq!(text(refused(409, Some("Title"), Some(""))), "Title");
         assert_eq!(text(refused(409, None, None)), "Own");
+        // The server's words as they are, even blank ones.
+        assert_eq!(text(refused(500, Some(""), Some(" "))), " ");
         let network = ApiError::NoAnswer(Failure::Timeout);
         assert_eq!(text(network), "Network error. Please try again.");
         assert_eq!(text(ApiError::Unreadable), "Own");

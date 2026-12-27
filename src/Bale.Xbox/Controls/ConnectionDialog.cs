@@ -3,14 +3,10 @@ using Windows.UI.Xaml.Controls;
 
 namespace Bale.Xbox.Controls;
 
-/// <summary>Connection/HTTP consent and profile deletion over the shared SkylineModalDialog.</summary>
+/// <summary>Asks before connecting to a server without encryption.</summary>
 public sealed partial class ConnectionDialog : UserControl
 {
     private readonly SkylineModalDialog Dialog = new();
-
-    private enum Mode { None, Http, DeleteProfile }
-
-    private Mode _mode;
 
     public bool IsOpen => Dialog.IsOpen;
     public event Action? Confirmed;
@@ -21,23 +17,13 @@ public sealed partial class ConnectionDialog : UserControl
         IsTabStop = false;
         IsHitTestVisible = false;
         Content = Dialog;
-        Dialog.PrimaryClicked += () =>
-        {
-            if (_mode == Mode.Http) { ResetMode(); Confirmed?.Invoke(); }
-        };
-        Dialog.DestructiveClicked += () =>
-        {
-            var mode = _mode;
-            ResetMode();
-            if (mode == Mode.DeleteProfile) Confirmed?.Invoke();
-        };
-        Dialog.Dismissed += () => { ResetMode(); Dismissed?.Invoke(); };
+        Dialog.PrimaryClicked += () => { IsHitTestVisible = false; Confirmed?.Invoke(); };
+        Dialog.Dismissed += () => { IsHitTestVisible = false; Dismissed?.Invoke(); };
         Unloaded += (_, _) => Hide();
     }
 
     public void ShowHttp(string host)
     {
-        _mode = Mode.Http;
         IsHitTestVisible = true;
         Dialog.ShowModal(
             title: "Connect without encryption?",
@@ -49,30 +35,11 @@ public sealed partial class ConnectionDialog : UserControl
             secondaryDismisses: true);
     }
 
-    public void ShowDeleteProfile(string name)
-    {
-        _mode = Mode.DeleteProfile;
-        IsHitTestVisible = true;
-        Dialog.ShowModal(
-            title: $"Delete {name}?",
-            message: "This cannot be undone.",
-            primaryLabel: "Cancel",
-            destructiveLabel: "Delete profile",
-            initialFocus: SkylineModalDialogAction.Primary,
-            primaryDismisses: true);
-    }
-
     public void Hide()
     {
         Dialog.Hide();
-        ResetMode();
+        IsHitTestVisible = false;
     }
 
     public bool Dismiss() => Dialog.Dismiss();
-
-    private void ResetMode()
-    {
-        _mode = Mode.None;
-        IsHitTestVisible = false;
-    }
 }

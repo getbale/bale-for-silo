@@ -89,6 +89,17 @@ public sealed class ProfilePagesWiringTests
         InOrder(Method(pad, "private void OnPinPreviewKeyDown("), "args.Key == VirtualKey.Back", "DeleteDigit();");
     }
 
+    /// <summary>What Rust knows of the profiles, and who manages them, is one account's.</summary>
+    [Fact]
+    public void AnotherAccountOrNoneForgetsTheHousehold()
+    {
+        var client = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "SiloClient.cs.txt"));
+        foreach (var signature in new[] { "public void RestoreSession(", "public void SignIn(", "public void ForgetSession()" })
+            InOrder(Method(client, signature), "Interlocked.Increment(ref _accountGeneration);", "_native.ForgetHousehold();");
+        InOrder(Method(client, "public void Dispose()"), "_native.ForgetHousehold();", "_native.Dispose();");
+        Assert.Equal(3, client.Split("Interlocked.Increment(ref _accountGeneration);").Length - 1);
+    }
+
     /// <summary>Its digits are for the page alone.</summary>
     [Fact]
     public void ThePinIsNeverLogged()

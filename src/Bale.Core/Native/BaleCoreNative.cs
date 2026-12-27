@@ -155,11 +155,6 @@ public sealed record BaleCoreChecked<T>(T? Ok = default, string? InvalidData = n
 [JsonSerializable(typeof(ConnectionSettingsViewDto))]
 [JsonSerializable(typeof(CardOverlayPreferencesDto))]
 [JsonSerializable(typeof(int[]))]
-[JsonSerializable(typeof(Profiles.ProfileAvatarPresets.Style[]), TypeInfoPropertyName = "AvatarStyles")]
-[JsonSerializable(typeof(AvatarPresetDto))]
-[JsonSerializable(typeof(AvatarPresetDto[]))]
-[JsonSerializable(typeof(ProfileChildChangeDto))]
-[JsonSerializable(typeof(ProfileUpdateChangesDto))]
 #if DEBUG_SERVER
 [JsonSerializable(typeof(string[][]))]
 #endif

@@ -1,7 +1,7 @@
 namespace Bale.Core.Layout;
 
 /// <summary>
-/// Who's watching, the profile editor, the picture picker, Change account and the PIN pad (ui-pages.md B.2 item 10;
+/// Who's watching, the profile editor, Change account and the PIN pad (ui-pages.md B.2 item 10;
 /// generator ui-layout-profiles.py). The editor's two parts are the sign-in pages' (<see cref="SignInLayout"/>).
 /// </summary>
 public sealed record ProfilesLayout(LayoutTokens Tokens)
@@ -9,7 +9,6 @@ public sealed record ProfilesLayout(LayoutTokens Tokens)
     public const int PickerColumns = 6;
     public const double LockStroke = 2.4;
     public const double AddStroke = 1.8;
-    public const double CheckStroke = 3;
 
     private double U => Tokens.Unit;
 
@@ -34,21 +33,6 @@ public sealed record ProfilesLayout(LayoutTokens Tokens)
     public double DescriptionWidth => SignInLayout.Xbox.ColumnWidth + 30 * U;
     public double EditorColumnHeight => Tokens.PageTitle.LineHeight + Tokens.GapLarge + Tokens.ButtonHeight
         + 4 * (Tokens.GapSmall + Tokens.ButtonHeight) + Tokens.GapLarge + Tokens.ButtonHeight;
-
-    // Choose a picture
-    public const int PictureColumns = 6;
-    public const int PictureRows = 3;
-    public double PicturePillsTop => Tokens.SearchHeaderTop + Tokens.PageTitle.LineHeight + Tokens.GapMedium;
-    public double PictureGridTop => PicturePillsTop + Tokens.TabHeight + Tokens.GapMedium + 2 * U;
-    public double PictureGridPitch => (Tokens.SafeBottom - PictureGridTop - GridPictureSize) / (PictureRows - 1);
-    public double GridPictureSize => Tokens.Poster.Width;
-    public double PictureGridRight => Tokens.Poster.LeftPositions[PictureColumns - 1] + GridPictureSize;
-    public double PreviewLeft => Tokens.Poster.LeftPositions[PictureColumns];
-    public double PreviewWidth => Tokens.ContentRight - PreviewLeft;
-    public double PreviewSize => 80 * U;
-    public double PictureCheckSize => 12 * U;
-    public double ShuffleIconSize => 6 * U;
-    public double ShuffleGap => 3 * U;
 
     // Change account
     public double AccountsTop => Tokens.SearchHeaderTop + Tokens.PageTitle.LineHeight + Tokens.GapLarge;

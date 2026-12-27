@@ -31,23 +31,9 @@ public sealed class AccountCallsTests
         ["session.refresh"] = (Refresh, async client => await client.ResumeAsync($"{Secret}-saved-rt")),
         ["session.logout"] = ("/api/v2/auth/logout", async client => { await SignOutAsync(client); return null; }),
         ["account.me"] = ("/api/v2/account/me", async client => await client.GetAccountAsync()),
-        ["account.libraries"] = ("/api/v2/user/libraries", async client => await client.ListLibrariesAsync()),
         ["account.libraries as a closed profile"] = ("/api/v2/user/libraries", async client => await client.ReopenAsync()),
         ["profiles.list"] = ("/api/v2/profiles", async client => (await client.GetProfilesAsync(), client.MaxProfiles)),
-        ["profiles.verify_pin"] = ("/api/v2/profiles/p%2F1%20%C3%A9/verify-pin", async client => await client.GetProofAsync("p/1 é", $"{Secret}-pin")),
-        ["profiles.verify_pin to open it"] = ("/api/v2/profiles/p1/verify-pin", async client => await client.VerifyPinAsync("p1", $"{Secret}-pin")),
-        ["profiles.create"] = ("/api/v2/profiles", async client => await client.CreateAsync(New)),
-        ["profiles.update"] = ("/api/v2/profiles/p%2F1%20%C3%A9", async client => await client.UpdateAsync("p/1 é", Change)),
-        ["profiles.delete"] = ("/api/v2/profiles/viewer", async client => { await client.DeleteAsync("viewer"); return null; }),
     };
-
-    private static ProfileCreate New => new()
-    {
-        Name = "Kids \"é\" <😀>", Avatar = "", Pin = $"{Secret}-pin", IsChild = true, MaxContentRating = "PG", LibraryRestrictionsEnabled = true,
-        AllowedLibraryIds = ["b", "a"], SubtitleMode = "always",
-    };
-
-    private static ProfilePatch Change => new() { Name = "Kids", IsChild = false, AllowedLibraryIds = [], QualityPreference = "2160p", ClearPin = true, ClearRating = true };
 
     /// <summary>A page where JSON belongs came out of a sign-out as a failure, though the login had ended; now it doesn't (SiloClientTests).</summary>
     private static async Task SignOutAsync(ISessionClient client)
@@ -158,8 +144,6 @@ public sealed class AccountCallsTests
     public async Task ALostConnectionIsTakenAsBefore(string name)
     {
         var (path, run) = Calls[name];
-        // A deletion was sent once more by the request layer; now it is sent once (SentOnceTests).
-        if (name == "profiles.delete") return;
         var outcome = await SameAsync(name, request => request.Path == path ? LoopbackApiAnswer.Lost : Document, run);
         if (name != "session.logout") Assert.IsType<HttpRequestException>(outcome.Error);
     }
@@ -187,7 +171,6 @@ public sealed class AccountCallsTests
             using var server = LoopbackApiServer.Of(request => Task.FromResult<LoopbackApiAnswer?>(request.Path == path ? answer : Document));
             using var client = SessionComparison.SignedIn(false, server.Uri);
             client.Restore($"{Secret}-rt", $"{Secret}-at", SessionComparison.Now.AddHours(1), "viewer", $"{Secret}-proof");
-            client.Management.Begin(new() { Id = "primary" }, $"{Secret}-proof");
 
             if (await Record.ExceptionAsync(() => run(client)) is not { } error) continue;
             failures++;
@@ -202,7 +185,7 @@ public sealed class AccountCallsTests
     {
         object[] holders =
         [
-            new TokenPair { AccessToken = Secret, RefreshToken = Secret }, new ProfileCreate { Pin = Secret }, new ProfilePatch { Pin = Secret },
+            new TokenPair { AccessToken = Secret, RefreshToken = Secret },
             new RequestCredentials(Secret, "p1", Secret), new DeviceLoginTicket(Secret, "48217730", "", "", default, default),
             new DeviceLoginCode { DeviceCode = Secret }, new DeviceLoginPoll { ProfileToken = Secret, Tokens = new() { AccessToken = Secret } },
             new DeviceLoginResult(DeviceLoginOutcome.Approved, new() { AccessToken = Secret }, "p1", Secret),

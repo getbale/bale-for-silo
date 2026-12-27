@@ -105,11 +105,10 @@ public sealed class SessionRenewalTests
     public async Task WhoeverIsSignedInMeanwhileStays(string meanwhile)
     {
         LoopbackApiAnswer[] renewals = [Renewed, Unauthorized, new(400), new(500), new(200), new(401, "<html>", "text/html"), LoopbackApiAnswer.Lost];
-        // The call the bearer was rejected for: one of the account, one of the profile, one of its management.
+        // The call the bearer was rejected for: of the account, and of a profile.
         Func<ISessionClient, Task<object?>>[] calls =
         [
             async client => await client.GetProfilesAsync(), async client => await client.GetAccountAsync(), async client => await client.ReopenAsync(),
-            async client => await client.UpdateAsync("p1", new ProfilePatch { Name = "Kids" }), async client => await client.VerifyPinAsync("p1", "0123"),
         ];
         foreach (var renewal in renewals)
         {
@@ -124,11 +123,7 @@ public sealed class SessionRenewalTests
                         return renewal;
                     }, async client =>
                     {
-                        if (due)
-                        {
-                            client.Restore("old-rt", "old-at", SessionComparison.Now.AddMinutes(1), "viewer", "viewer-proof");
-                            client.Management.Begin(new() { Id = "primary" }, null);
-                        }
+                        if (due) client.Restore("old-rt", "old-at", SessionComparison.Now.AddMinutes(1), "viewer", "viewer-proof");
                         return await call(client);
                     });
                     if (meanwhile == "signed out") Assert.DoesNotContain("-at", outcome.Login);

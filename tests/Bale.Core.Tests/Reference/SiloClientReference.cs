@@ -33,10 +33,7 @@ internal sealed class SiloClientReference : IDisposable
         _time = time ?? TimeProvider.System;
         _onSessionExpired = onSessionExpired;
         _connection = new SiloConnection(server, identity, CurrentCredentialsAsync, transport, RefreshRejectedCredentialsAsync);
-        Profiles = new(_connection.Api, () => Interlocked.Read(ref _accountGeneration), id =>
-        {
-            if (ProfileId == id) UseProfile(null);
-        });
+        Profiles = new(_connection.Api);
         Playback = new(_connection.Api, _connection.RequestAdapter, _connection.Http, server, CapturePlaybackScope);
     }
 
@@ -74,7 +71,6 @@ internal sealed class SiloClientReference : IDisposable
     {
         _sessionExpiry = null;
         Interlocked.Increment(ref _accountGeneration);
-        Profiles.Management.End();
         RefreshToken = refreshToken;
         AccessToken = accessToken;
         _accessTokenExpiresAt = accessTokenExpiresAt ?? _time.GetUtcNow();
@@ -87,7 +83,6 @@ internal sealed class SiloClientReference : IDisposable
     {
         _sessionExpiry = null;
         Interlocked.Increment(ref _accountGeneration);
-        Profiles.Management.End();
         AccessToken = tokens.AccessToken;
         RefreshToken = tokens.RefreshToken;
         _accessTokenExpiresAt = ExpiresAt(tokens.ExpiresIn);
@@ -196,30 +191,6 @@ internal sealed class SiloClientReference : IDisposable
         }
     }
 
-    public async Task<bool> VerifyPinAsync(string profileId, string pin, CancellationToken cancellationToken = default)
-    {
-        var generation = Interlocked.Read(ref _accountGeneration);
-        string? proof;
-        try
-        {
-            proof = await Profiles.VerifyPinAsync(profileId, pin, cancellationToken).ConfigureAwait(false);
-        }
-        catch (ApiException e) when (e.ResponseStatusCode is 401 or 403)
-        {
-            return false;
-        }
-
-        if (proof is null || generation != Interlocked.Read(ref _accountGeneration))
-        {
-            return false;
-        }
-
-        // TvProfileSelectionViewModel.kt drops a late answer after Cancel or another profile pick.
-        cancellationToken.ThrowIfCancellationRequested();
-        SetProfile(profileId, proof);
-        return true;
-    }
-
     public async Task SignOutAsync(CancellationToken cancellationToken = default)
     {
         try
@@ -242,7 +213,6 @@ internal sealed class SiloClientReference : IDisposable
     public void ForgetSession()
     {
         Interlocked.Increment(ref _accountGeneration);
-        Profiles.Management.End();
         AccessToken = null;
         RefreshToken = null;
         _accessTokenExpiresAt = null;
@@ -253,7 +223,6 @@ internal sealed class SiloClientReference : IDisposable
 
     public void Dispose()
     {
-        Profiles.Management.End();
         _connection.Dispose();
         _refreshLock.Dispose();
     }

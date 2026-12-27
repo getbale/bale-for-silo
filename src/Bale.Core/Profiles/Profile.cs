@@ -5,7 +5,7 @@ public sealed class Profile
 {
     public string? Id { get; set; }
     public string? Name { get; set; }
-    /// <summary>What the profile is saved with (<see cref="ProfileAvatarPresets"/>); <see cref="AvatarUrl"/> is the picture.</summary>
+    /// <summary>What the profile is saved with (native/bale-core/src/avatar_presets.rs); <see cref="AvatarUrl"/> is the picture.</summary>
     public string? Avatar { get; set; }
     public string? AvatarUrl { get; set; }
     public bool? HasPin { get; set; }

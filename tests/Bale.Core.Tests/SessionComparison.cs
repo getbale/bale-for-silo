@@ -22,7 +22,7 @@ internal static class SessionComparison
         public override DateTimeOffset GetUtcNow() => Now;
     }
 
-    /// <summary>A client with a login that lasts an hour, the profile "viewer" and the household open to be managed.</summary>
+    /// <summary>A client with a login that lasts an hour, and the profile "viewer".</summary>
     /// <param name="today">The class as it was.</param>
     /// <param name="navigate">The app's way to the sign-in page when the session ends.</param>
     public static ISessionClient SignedIn(bool today, Uri server, Func<Task>? navigate = null)
@@ -30,7 +30,6 @@ internal static class SessionComparison
         ISessionClient client = today ? new SessionClientReference(server, Identity, Time, navigate)
             : new SessionClient(server, Identity, Time, navigate);
         client.Restore("old-rt", "old-at", Now.AddHours(1), "viewer", "viewer-proof");
-        client.Management.Begin(new() { Id = "primary", HasPin = true }, "manager-proof");
         return client;
     }
 

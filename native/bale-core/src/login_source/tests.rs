@@ -1,6 +1,8 @@
 use std::sync::mpsc::{Receiver, Sender, channel};
 
 use super::*;
+use crate::account_calls::profiles::{PinArguments, Profile, UpdateArguments};
+use crate::household::Member;
 use crate::test_http::{Reply, Request, TestServer};
 
 /// Plays C#: gives the answers in their order and notes what it was asked.
@@ -107,6 +109,74 @@ fn a_refused_login_is_renewed_once() {
             .is_login_rejected()
     );
     assert_eq!(host.asked.lock().unwrap().len(), 4);
+}
+
+fn sent<'a>(request: &'a Request, name: &str) -> Option<&'a str> {
+    let mut headers = request.headers.iter();
+    let header = headers.find(|(header, _)| header.eq_ignore_ascii_case(name))?;
+    Some(&header.1)
+}
+
+/// The renewed login changes the profile as the one that manages, with the same request.
+#[test]
+fn a_change_of_a_profile_is_sent_again_with_the_renewed_login() {
+    let server = TestServer::start(|request| match guarded(request) {
+        Reply::Full { status: 200, .. } => Reply::Full {
+            status: 200,
+            headers: vec![("Content-Type".into(), "application/json".into())],
+            body: br#"{"id":"child","valid":true,"profile_token":"proof"}"#.to_vec(),
+        },
+        refused => refused,
+    });
+    let (host, answers) = host();
+    let session = session(&server, host);
+    let household = Arc::clone(&session.memory.household);
+    let primary = Member {
+        profile: Profile {
+            id: Some("primary".into()),
+            has_pin: Some(true),
+            ..Profile::default()
+        },
+        picture: None,
+    };
+    assert!(household.manage(&primary, Some("manager-proof".into())));
+    let stop = Stop::default();
+    let renewal = || {
+        answers.send(OLD).unwrap();
+        answers.send(NEW).unwrap();
+    };
+    renewal();
+    let change = UpdateArguments {
+        id: "child".into(),
+        body: r#"{"name":"Kids"}"#.into(),
+    };
+    let changed = session.with_login(&stop, |api| household.update(api, &change));
+    assert_eq!(changed.unwrap().id(), Some("child"));
+    renewal();
+    let pin = PinArguments {
+        id: "p".into(),
+        pin: "1234".into(),
+    };
+    let proof = session.with_login(&stop, |api| household.check_pin(api, &pin));
+    assert_eq!(proof.unwrap().as_deref(), Some("proof"));
+
+    let requests = server.requests();
+    assert_eq!(requests.len(), 4);
+    for (pair, method) in requests.chunks(2).zip(["PATCH", "POST"]) {
+        let [refused, taken] = pair else { panic!() };
+        assert_eq!(taken.method, method);
+        assert_eq!(
+            (&taken.method, &taken.target, &taken.body),
+            (&refused.method, &refused.target, &refused.body)
+        );
+        for name in ["Content-Type", "X-Profile-Id", "X-Profile-Token"] {
+            assert_eq!(sent(taken, name), sent(refused, name), "{name}");
+        }
+        assert_eq!(sent(taken, "Authorization"), Some("Bearer new"));
+    }
+    assert_eq!(sent(&requests[1], "X-Profile-Id"), Some("primary"));
+    assert_eq!(sent(&requests[1], "X-Profile-Token"), Some("manager-proof"));
+    assert_eq!(requests[3].body, br#"{"pin":"1234"}"#);
 }
 
 #[test]

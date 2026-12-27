@@ -2,13 +2,12 @@ using Bale.Core.Profiles;
 
 namespace Bale.Xbox.Views;
 
+/// <summary>The profile whose PIN is asked for.</summary>
 public sealed class ProfileView
 {
-    public ProfileView(Profile profile, Uri? avatarUrl, bool managing = false, bool isAdd = false)
+    public ProfileView(Profile profile, Uri? avatarUrl)
     {
         Profile = profile;
-        IsManaging = managing;
-        IsAdd = isAdd;
         AvatarUrl = avatarUrl;
         Initial = string.IsNullOrEmpty(profile.Name) ? "?" : profile.Name!.Substring(0, 1).ToUpperInvariant();
     }
@@ -17,13 +16,7 @@ public sealed class ProfileView
 
     public Uri? AvatarUrl { get; }
 
-    public bool IsManaging { get; }
-    public bool IsAdd { get; }
-    public string Name => IsAdd ? "Add profile" : Profile.Name ?? string.Empty;
-    public bool IsLocked => Profile.HasPin == true;
-    public string AccessibleName => IsAdd ? Name : string.Join(", ", new[] { Name,
-        Profile.HasPin == true ? "PIN protected" : null, Profile.IsChild == true ? "Kids profile" : null,
-        IsManaging ? "Edit" : null }.Where(value => value is not null));
+    public string Name => Profile.Name ?? string.Empty;
 
     public string Initial { get; }
 }

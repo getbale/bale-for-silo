@@ -12,6 +12,20 @@ public class SiloClientTests
     private static SiloClient Create(LoopbackApiServer server) =>
         new(server.Uri, new ClientIdentity("d", "Test Xbox", "xbox", "Bale"));
 
+    [Fact]
+    public void AProfileIsUsedWithTheProofOfItsPin()
+    {
+        using var server = LoopbackApiServer.InOrder();
+        using var client = Create(server);
+        client.RestoreSession("rt", "at", DateTimeOffset.MaxValue, "viewer", "viewer-proof");
+        client.UseProfile("child", "proof");
+        Assert.Equal(("child", "proof"), (client.ProfileId, client.ProfileToken));
+        // Without one, the last profile's is not taken along.
+        client.UseProfile("other");
+        Assert.Equal(("other", null), (client.ProfileId, client.ProfileToken));
+        Assert.Empty(server.Requests);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
