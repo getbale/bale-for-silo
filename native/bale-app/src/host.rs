@@ -25,10 +25,11 @@ pub use self::on_this_xbox::{
 use crate::card_menu::{CardAction, Entry};
 use crate::grid_page::source::Source;
 use crate::number::Grouping;
+use crate::shell::root::{Entry as RootEntry, Over, Root};
 use crate::text_fields::Text;
 use crate::{
     calendar_page, grid_page, landing_page, person_page, profile_editor_page, profile_picture_page,
-    profiles_page, request_title_page, requests_page, sign_in_page, title_page,
+    profiles_page, request_title_page, requests_page, shell, sign_in_page, title_page,
 };
 
 /// Which page to make, and what it starts with.
@@ -52,6 +53,8 @@ pub enum Start {
     Accounts,
     ChangeAccount,
     SignIn(sign_in_page::Start),
+    /// The bar over the root pages, which is on screen together with one of them.
+    Shell(shell::Start),
 }
 
 impl Start {
@@ -254,7 +257,7 @@ pub enum Told {
     PinLeft,
     /// The viewer signs out: the page does nothing more.
     SigningOut,
-    /// The page stays after all ([`Request::LeaveProfiles`]).
+    /// The viewer stays after all ([`Request::LeaveProfiles`]), or doesn't leave Bale from the shell.
     Stays,
     /// The answer to [`Request::Day`]; None: `time` can't be read.
     Day {
@@ -327,6 +330,27 @@ pub enum Told {
     SignInKept {
         is_kept: bool,
     },
+    /// Bale is in the foreground again.
+    Foreground,
+    /// Another page came under the shell's bar.
+    PageShown,
+    /// The page under the shell's bar has nothing above its first line, or nothing that takes focus.
+    LeftUp,
+    /// The page under the shell's bar is For You, without a recommendation ([`Request::OfferWatchlist`]).
+    NothingToRecommend,
+    /// The debug server opens this page over the shell.
+    #[cfg(any(test, feature = "debug-probes"))]
+    OpenOver {
+        page: shell::root::Over,
+    },
+    /// The debug server goes to a tab, by its title.
+    #[cfg(any(test, feature = "debug-probes"))]
+    GoToTab {
+        title: String,
+    },
+    /// The debug server shows Requests with built-in rows.
+    #[cfg(any(test, feature = "debug-probes"))]
+    ShowRequestsSample,
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -633,6 +657,37 @@ pub enum Request {
     /// Somebody signed in. Keep the login that waits for whoever has this ticket (bale_core::app_session::handover), and open
     /// Bale with it: [`Told::SignInKept`]. The page has it no more, and the host never sees it.
     SignedIn { ticket: u64 },
+    /// Show this page under the shell's bar, in the place of the one that is there.
+    ShowRoot { root: Root },
+    /// The page under the shell's bar takes the focus.
+    EnterRoot { entry: RootEntry },
+    /// Open a page over the shell.
+    OpenOver { page: Over },
+    /// The open profile was deleted: ask who is watching.
+    ProfileGone { id: String },
+    /// What a screen reader finds in the shell's bar. `focused`: the place of the item with focus.
+    BarItems {
+        items: Vec<BarItem>,
+        focused: Option<usize>,
+    },
+}
+
+/// Something in the shell's bar that takes focus.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct BarItem {
+    pub kind: BarItemKind,
+    pub name: String,
+    /// The tab whose page is under the bar.
+    pub selected: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BarItemKind {
+    Tab,
+    Avatar,
+    /// Of the open menu.
+    Row,
 }
 
 /// A server that is to be saved.

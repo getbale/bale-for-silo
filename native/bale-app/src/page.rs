@@ -65,6 +65,22 @@ pub trait Page: 'static {
         None
     }
 
+    /// Select acts again and again while it is held, as a direction does.
+    fn repeats_select(&self) -> bool {
+        false
+    }
+
+    /// The Menu key while [`Self::is_beside`]. None: the page has no use for it.
+    fn menu_beside(&mut self) -> Option<Vec<Step<Self::Draw, Self::Call>>> {
+        None
+    }
+
+    /// For a page that is on screen around another one: that one had no use for Back. `has_focus`: focus is on it. None:
+    /// this page has none either, and Back leaves it.
+    fn back_from_below(&mut self, _has_focus: bool) -> Option<Vec<Step<Self::Draw, Self::Call>>> {
+        None
+    }
+
     /// The title that the page has just asked the host to do something with ([`Request::OpenPlayer`], [`Request::WarmDecoder`]).
     fn handed_title(&self, _id: &str) -> Option<&Arc<Title>> {
         None

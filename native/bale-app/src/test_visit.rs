@@ -229,7 +229,8 @@ impl<P: Page, S: Screen<Draw = P::Draw, Told = P::Drawn>, L: Library> Visit<P, S
         assert!(self.take(|page| page.key_beside(Action::Back)));
     }
 
-    fn take(&mut self, change: impl FnOnce(&mut P) -> Option<Vec<Step<P>>>) -> bool {
+    /// False: the page does nothing.
+    pub fn take(&mut self, change: impl FnOnce(&mut P) -> Option<Vec<Step<P>>>) -> bool {
         let mut is_taken = false;
         self.update(|page| {
             let steps = change(page);

@@ -35,6 +35,7 @@ pub mod requests_page;
 mod saved_accounts;
 pub mod search_page;
 pub mod settings_page;
+pub mod shell;
 pub mod sign_in_page;
 pub mod text_fields;
 pub mod title_page;
