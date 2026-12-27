@@ -103,7 +103,9 @@ public sealed partial class PlayerPage
     private bool HandleEndedWithUpNext()
     {
         _upNext.NoteEnded();
-        if (_nextEpisode is null || _advancing) return false;
+        // On its way to the next episode already, which can wait for the server: the end must not leave in its place.
+        if (_advancing) return true;
+        if (_nextEpisode is null) return false;
         switch (_upNext.OnEnded(Environment.TickCount64))
         {
             case UpNextEnd.Advance:

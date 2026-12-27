@@ -105,6 +105,10 @@ public class PlayerTrackPreferenceWiringTests
         InOrder(Read("PlayerPage.UpNext.cs.txt"), "await attempt.Client.Detail.WhenTrackChoicesSavedAsync();",
             "var detail = await attempt.Client.Detail.GetAsync(next.ContentId, attempt.Request.Detail.LibraryId);");
 
+        // The film can end during those waits: then it is on its way to the next episode already, and doesn't leave.
+        InOrder(Section(Read("PlayerPage.UpNext.cs.txt"), "private bool HandleEndedWithUpNext()", "private void ShowUpNextCard()"),
+            "if (_advancing) return true;", "if (_nextEpisode is null) return false;");
+
         // The Options panel's checked row comes through as well (it was skipped before).
         Assert.Contains("if (!rows.Any(row => row.TrackIndex == trackIndex && row.IsEnabled)) return;", Read("PlayerPage.Options.cs.txt"));
     }
