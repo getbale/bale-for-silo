@@ -108,10 +108,6 @@
     <None Include="../../src/Bale.Xbox/Controls/LinkQrDialog.cs" Link="LinkQrDialog.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/Controls/SkylineModalDialog.cs" Link="SkylineModalDialog.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/Services/SystemCaptions.cs" Link="SystemCaptions.cs.txt" CopyToOutputDirectory="PreserveNewest" />
-    <!-- In-band closed captions: the wrapper compiles here; the caption ABI's Rust side and CI's export list are compared by source. -->
-    <Compile Include="../../src/Bale.Xbox/Services/ClosedCaptions.cs" Link="ClosedCaptions.cs" />
-    <None Include="../../src/Bale.Xbox/Services/ClosedCaptions.cs" Link="ClosedCaptions.cs.txt" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../../native/bale-gpu/src/lib.rs" Link="bale_gpu_lib.rs.txt" CopyToOutputDirectory="PreserveNewest" />
     <!-- The shell menus' open and close motion, for TopMenuDropdownWiringTests. -->
     <None Include="../../native/bale-ui/src/win/pieces.rs" Link="bale_ui_pieces.rs.txt" CopyToOutputDirectory="PreserveNewest" />
     <!-- Every src file named for debugging, for DebugSourceGuardTests (wholly inside #if DEBUG_SERVER). -->
@@ -120,16 +116,9 @@
     <None Include="../../native/bale-core/src/**/*.rs" LinkBase="bale-core-src" CopyToOutputDirectory="PreserveNewest" Visible="false" />
     <None Include="../../native/bale-gpu/src/**/*.rs" LinkBase="bale-gpu-src" CopyToOutputDirectory="PreserveNewest" Visible="false" />
     <None Include="../../native/bale-gpu/src/subs/cc/mod.rs" Link="bale_gpu_cc_mod.rs.txt" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../../native/bale-gpu/src/subs/cc/ass.rs" Link="bale_gpu_cc_ass.rs.txt" CopyToOutputDirectory="PreserveNewest" />
     <!-- How the page tells Rust of captions and picks (PlayerClosedCaptionsWiringTests), pinned by source. -->
     <None Include="../../src/Bale.Xbox/PlayerPage.Captions.cs" Link="PlayerPage.Captions.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/Services/DebugServer.Captions.cs" Link="DebugServer.Captions.cs.txt" CopyToOutputDirectory="PreserveNewest" />
-    <!-- A Linux build of bale_gpu (a release cargo build in native/bale-gpu), when there is one, under the DLL's name for ClosedCaptionsNativeTests. -->
-    <None Include="../../native/bale-gpu/target/release/libbale_gpu.so" Link="bale_gpu.dll" CopyToOutputDirectory="PreserveNewest" Visible="false"
-          Condition="Exists('$(MSBuildThisFileDirectory)../../native/bale-gpu/target/release/libbale_gpu.so')" />
-    <!-- The styled text ABI's Rust side (subtitle ABI version, TextStyle), compared with SubtitleOverlay.cs. -->
-    <None Include="../../native/bale-gpu/src/subs/convert/ass_writer.rs" Link="ass_writer.rs.txt" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../../native/bale-gpu/src/subs/mod.rs" Link="subs_mod.rs.txt" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../../src/Bale.Xbox/Services/DebugVideoMediaType.cs" Link="DebugVideoMediaType.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/DebugVideoColour.cs" Link="DebugVideoColour.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/DebugMediaAttributes.cs" Link="DebugMediaAttributes.cs" />
@@ -156,7 +145,6 @@
     <None Include="../../src/Bale.Xbox/Services/DebugServer.Ffmpeg.cs" Link="DebugServer.Ffmpeg.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/Services/DebugServer.Subtitles.cs" Link="DebugServer.Subtitles.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/Services/DebugServer.SubtitleOverlay.cs" Link="DebugServer.SubtitleOverlay.cs.txt" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../../src/Bale.Xbox/Services/SubtitleOverlay.cs" Link="SubtitleOverlay.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/Services/DebugProcessCpu.cs" Link="DebugProcessCpu.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/Services/DebugFrameDelivery.cs" Link="DebugFrameDelivery.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/Services/NativeFrameDelivery.cs" Link="NativeFrameDelivery.cs.txt" CopyToOutputDirectory="PreserveNewest" />

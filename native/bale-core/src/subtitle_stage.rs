@@ -1,21 +1,11 @@
-//! Subtitle payload and font-bundle staging in native memory.
+//! A subtitle's files, fetched and read into memory: a text with the fonts that the film brings for it, or a window of
+//! pictures as the server sent it.
 //!
-//! Ported from C#: the text and font rules live on in the tests (`SubtitleStagingReference.cs`), the fetch was
-//! `PlaybackMedia`'s (`src/Bale.Core/Playback/PlaybackMedia.cs`).
+//! A font bundle is JSON with base64 in it, up to 46 MiB for 32 fonts and 32 MiB of them. It is never held as a whole: it
+//! is read 64 KiB at a time, and each font is decoded straight into its own memory. That matters on the console, where
+//! the film's pictures take most of the 3328 MiB (docs/gpu-tone-map.md).
 //!
-//! Console limits (docs/gpu-tone-map.md, 3328 MiB unified CPU+GPU pool, 4 shared cores, idle CPU
-//! RAM copies 3.6-4x slower):
-//! - Font bundles are up to 46 MiB of base64-in-JSON on the wire (32 fonts / 32 MiB decoded).
-//!   Previously C# buffered them into a growing `MemoryStream` (up to 64 MiB LOH), copied out with
-//!   `ToArray()` (46 MiB LOH), decoded into 32 MiB of managed `byte[]` arrays, and retained them
-//!   on the LOH for the whole attempt.
-//! - Here the wire response is read in a single 64 KiB pass through a streaming JSON + base64
-//!   decoder straight into each font's final `Vec<u8>`. The 46 MiB raw JSON is never buffered in
-//!   memory, oversized entries are aborted before allocating past `MAX_FONT_TOTAL_BYTES`, and the
-//!   normalized UTF-8 text + decoded fonts live in one native `StagedSubtitle` handle whose raw
-//!   pointers are handed directly to `bale_gpu`'s subtitle overlay.
-//!
-//! Nothing here logs; error variants carry no URLs, tokens, font names or subtitle text.
+//! Nothing here logs, and an error holds no address, token, font name or text.
 
 use std::io::Read;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -27,7 +17,7 @@ use crate::http::{Pool, Retried, call_with_retry};
 /// Far above any real script; a guard against a runaway response, not a tuning value.
 pub const MAX_TEXT_BYTES: usize = 16 * 1024 * 1024;
 
-/// Maximum PGS `.sup` window payload accepted (`PgsSubtitleRange.MaxBytes`).
+/// The most that a window of pictures (.sup) may hold.
 pub const MAX_PGS_BYTES: usize = 16 * 1024 * 1024;
 
 /// Maximum embedded fonts accepted from one font bundle, as the server's own cap.
@@ -42,8 +32,7 @@ pub const MAX_FONT_RESPONSE_BYTES: usize = 46 * 1024 * 1024;
 /// Streaming read buffer size: fits in L2 cache so wire JSON bytes are touched once.
 const STREAM_BUF_BYTES: usize = 64 * 1024;
 
-/// Cooperative cancellation token shared between C# (`CancellationToken` + 30 s deadline) and a
-/// blocking Rust subtitle fetch.
+/// Ends a fetch from another thread.
 pub struct SubtitleCancel {
     cancelled: AtomicBool,
     gate: Mutex<()>,
@@ -139,17 +128,16 @@ impl StagedSubtitle {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[repr(u32)]
 pub enum StageStatus {
-    Ok = 0,
-    InvalidArg = 1,
-    Network = 2,
-    HttpError = 3,
-    TooLarge = 4,
-    InvalidJson = 5,
-    Unauthorized = 6,
-    Busy = 7,
-    Cancelled = 8,
+    Ok,
+    InvalidArg,
+    Network,
+    HttpError,
+    TooLarge,
+    InvalidJson,
+    Unauthorized,
+    Busy,
+    Cancelled,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -181,39 +169,14 @@ pub struct FetchOutcome {
     pub font_error: StageError,
 }
 
-/// Result of normalizing raw subtitle bytes to UTF-8.
-pub enum NormalizedText {
-    /// Input had no BOM; caller can keep the original buffer unchanged.
-    Unchanged,
-    /// Input started with a 3-byte UTF-8 BOM (`EF BB BF`); slice from offset 3.
-    Utf8Bom,
-    /// Input started with a UTF-16 LE or BE BOM and was transcoded to UTF-8.
-    Transcoded(Vec<u8>),
-}
-
-/// Normalizes subtitle text bytes to UTF-8: strips UTF-8's BOM and transcodes UTF-16 LE/BE,
-/// as .NET's `Encoding.Unicode` and `Encoding.BigEndianUnicode` do, which emit U+FFFD for unpaired surrogates and a
-/// trailing odd byte.
-pub fn normalize_text(data: &[u8]) -> NormalizedText {
-    if data.len() >= 3 && data[0] == 0xEF && data[1] == 0xBB && data[2] == 0xBF {
-        return NormalizedText::Utf8Bom;
-    }
-    if data.len() >= 2 && data[0] == 0xFF && data[1] == 0xFE {
-        return NormalizedText::Transcoded(transcode_utf16(&data[2..], false));
-    }
-    if data.len() >= 2 && data[0] == 0xFE && data[1] == 0xFF {
-        return NormalizedText::Transcoded(transcode_utf16(&data[2..], true));
-    }
-    NormalizedText::Unchanged
-}
-
-/// Owned variant used when staging a `Vec<u8>`: strips a UTF-8 BOM with zero copies by returning
-/// `(buf, 3)`, and transcodes UTF-16 in a single pass.
+/// A text as UTF-8, and where it begins in the buffer: a UTF-8 file's mark is skipped without copying the text. UTF-16 is
+/// known by its mark and read as .NET reads it: what is no character, a lone surrogate or an odd last byte, becomes U+FFFD.
 pub fn normalize_text_owned(data: Vec<u8>) -> (Vec<u8>, usize) {
-    match normalize_text(&data) {
-        NormalizedText::Unchanged => (data, 0),
-        NormalizedText::Utf8Bom => (data, 3),
-        NormalizedText::Transcoded(utf8) => (utf8, 0),
+    match data.as_slice() {
+        [0xEF, 0xBB, 0xBF, ..] => (data, 3),
+        [0xFF, 0xFE, text @ ..] => (transcode_utf16(text, false), 0),
+        [0xFE, 0xFF, text @ ..] => (transcode_utf16(text, true), 0),
+        _ => (data, 0),
     }
 }
 
@@ -439,7 +402,8 @@ fn fetch_and_parse_fonts(
     parse_font_bundle_reader(reader, MAX_FONT_RESPONSE_BYTES, deadline, cancel)
 }
 
-/// Parses a font bundle from an in-memory JSON slice.
+/// Reads a font bundle that is in memory already.
+#[cfg(test)]
 pub fn parse_font_bundle(json: &[u8]) -> Result<Vec<StagedFont>, StageError> {
     parse_font_bundle_reader(json, usize::MAX, None, None)
 }
@@ -1354,6 +1318,14 @@ mod tests {
     }
 
     #[test]
+    fn a_font_that_would_pass_32_mib_is_left_out() {
+        let font = b64_encode(&vec![0; 12 * 1024 * 1024]);
+        let one = format!(r#"{{"name":"f","data":"{font}"}}"#);
+        let bundle = format!("[{one},{one},{one}]");
+        assert_eq!(parse_font_bundle(bundle.as_bytes()).unwrap().len(), 2);
+    }
+
+    #[test]
     fn font_bundle_streaming_works_across_tiny_chunks() {
         struct TinyReader<'a>(&'a [u8]);
         impl Read for TinyReader<'_> {
@@ -1398,6 +1370,11 @@ mod tests {
         let server = TestServer::start(move |req| match req.path() {
             "/ok.sup" => Reply::ok(payload.clone()),
             "/big.sup" => Reply::ok(vec![0xAA; 32]),
+            // It doesn't say its size beforehand.
+            "/big-in-chunks.sup" => Reply::Chunked {
+                headers: Vec::new(),
+                body: vec![0xAA; 32],
+            },
             "/unauth.sup" => Reply::status(401),
             "/missing.sup" => Reply::status(404),
             _ => Reply::status(500),
@@ -1414,10 +1391,11 @@ mod tests {
         assert_eq!(staged.text(), bom_like.as_slice());
         assert!(staged.fonts().is_empty());
 
-        let too_large =
-            fetch_binary_staged(&format!("{}/big.sup", server.base), &[], 16, 5_000, None)
-                .unwrap_err();
-        assert_eq!(too_large.status, StageStatus::TooLarge);
+        for path in ["/big.sup", "/big-in-chunks.sup"] {
+            let url = format!("{}{path}", server.base);
+            let too_large = fetch_binary_staged(&url, &[], 16, 5_000, None).unwrap_err();
+            assert_eq!(too_large.status, StageStatus::TooLarge, "{path}");
+        }
 
         let unauth = fetch_binary_staged(
             &format!("{}/unauth.sup", server.base),

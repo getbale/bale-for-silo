@@ -1,4 +1,3 @@
-using System.Net;
 using Bale.Core.Playback;
 using TokenPair = Bale.Core.Auth.TokenPair;
 using static Bale.Core.Tests.PlaybackMediaTestSupport;
@@ -103,29 +102,6 @@ public class PlaybackMediaTests
     }
 
     [Theory]
-    [InlineData("https://elsewhere.example.com/api/v2/stream/session/subtitles/3.ass")]
-    [InlineData("/api/v2/account/me")]
-    public async Task AddressesOutsideTheMediaRoutesFailBeforeSending(string address)
-    {
-        using var server = new LoopbackApiServer(_ => (200, ""));
-        using var client = PlaybackTestSupport.Create(server);
-        var media = client.Playback.OpenMedia(Plan());
-        var outside = new Uri(server.Uri, address);
-        Func<Task>[] fetches =
-        [
-            () => media.StageSubtitleAsync(Script(outside), default),
-            () => media.StageSubtitleAsync(Script(SubtitleOn(server), outside), default),
-            () => media.StagePgsSubtitlesAsync(Images(outside), PgsSubtitleRange.At(0), default),
-        ];
-        foreach (var fetch in fetches)
-        {
-            var error = await Assert.ThrowsAsync<InvalidOperationException>(fetch);
-            Assert.DoesNotContain(address, error.Message);
-        }
-        Assert.Empty(server.Requests);
-    }
-
-    [Theory]
     [InlineData("other-profile")]
     [InlineData("profile")]
     public async Task CapturedMediaCannotAdoptALaterProfileSelection(string nextProfile)
@@ -147,55 +123,10 @@ public class PlaybackMediaTests
         await AssertNothingIsFetchedAsync(server, media);
     }
 
-    /// <summary>The film and both kinds of subtitles belong to the viewer who opened them.</summary>
+    /// <summary>The film belongs to the viewer who opened it.</summary>
     private static async Task AssertNothingIsFetchedAsync(LoopbackApiServer server, PlaybackMedia media)
     {
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => media.OpenNativeStreamAsync(default));
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => media.StageSubtitleAsync(Script(SubtitleOn(server)), default));
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            media.StagePgsSubtitlesAsync(Images(SubtitleOn(server)), PgsSubtitleRange.At(0), default));
         Assert.Empty(server.Requests);
     }
-
-    [Fact]
-    public async Task AFailedFetchGivesTheStatusButNothingTheServerSaid()
-    {
-        using var server = new LoopbackApiServer(_ => (403, "https://silo.example.com/sensitive"));
-        using var client = PlaybackTestSupport.Create(server);
-        var media = client.Playback.OpenMedia(Plan());
-        Func<Task>[] fetches =
-        [
-            () => media.StageSubtitleAsync(Script(SubtitleOn(server)), default),
-            () => media.StagePgsSubtitlesAsync(Images(SubtitleOn(server)), PgsSubtitleRange.At(0), default),
-        ];
-        foreach (var fetch in fetches)
-        {
-            var error = await Assert.ThrowsAsync<HttpRequestException>(fetch);
-            Assert.Equal(HttpStatusCode.Forbidden, error.StatusCode);
-            Assert.Equal("The media request failed.", error.Message);
-        }
-        Assert.Equal(fetches.Length, server.Requests.Length);
-    }
-
-    [Fact]
-    public async Task A401RenewsTheLoginOnceAndKeepsTheViewer()
-    {
-        using var server = LoopbackApiServer.InOrder(new(401, """{"status":401}"""),
-            """{"access_token":"rotated-test-access","refresh_token":"rotated-test-refresh","expires_in":3600}""", "media bytes");
-        using var client = PlaybackTestSupport.Create(server);
-        var media = client.Playback.OpenMedia(Plan());
-        using var script = await media.StageSubtitleAsync(Script(SubtitleOn(server)), default);
-        Assert.Equal("media bytes".Length, script.TextLength);
-        Assert.Equal(["GET", "POST", "GET"], server.Requests.Select(request => request.Method));
-        Assert.EndsWith("/api/v2/auth/refresh", server.Requests[1].Path);
-        Assert.Equal("Bearer rotated-test-access", server.Requests[2].Headers["Authorization"]);
-        Assert.Equal("profile", server.Requests[2].Headers["X-Profile-Id"]);
-        Assert.Equal("test-profile-proof", server.Requests[2].Headers["X-Profile-Token"]);
-    }
-
-    private static Uri SubtitleOn(LoopbackApiServer server) => new(server.Uri, "/api/v2/stream/session/subtitles/3.ass?file_id=42");
-
-    private static PlaybackSubtitleSource Script(Uri uri, Uri? fonts = null) => new(uri, PlaybackSubtitleSource.Ass, "render", 0, fonts);
-
-    private static PlaybackSubtitleSource Images(Uri uri) => new(uri, PlaybackSubtitleSource.Pgs, "render", 0, null);
 }

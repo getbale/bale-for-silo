@@ -8,94 +8,18 @@ namespace Bale.Core.Tests;
 
 public class PlaybackEmbeddedSubtitleFailureTests
 {
-    private static PlaybackPlan NativePlan(string? mode = "render", long? index = 3, string delivery = "original_http")
+    private static PlaybackPlan NativePlan()
     {
-        var plan = PlaybackRoutePolicyTests.Plan(delivery, "hevc", "eac3");
+        var plan = PlaybackRoutePolicyTests.Plan("original_http", "hevc", "eac3");
         plan.Source!.Container = "mkv";
         plan.SelectedTracks!.Subtitle = new TrackIdentity { Id = "file:file:subtitle:2", Index = 2 };
         plan.Subtitle = new SubtitleDecision
         {
-            Mode = mode,
+            Mode = "render",
             TrackId = "file:file:subtitle:2",
-            Embedded = new EmbeddedSubtitle { StreamIndex = index },
+            Embedded = new EmbeddedSubtitle { StreamIndex = 3 },
         };
         return plan;
-    }
-
-    private static PlaybackPlan SidecarPlan(string mode = "render")
-    {
-        var plan = PlaybackRoutePolicyTests.Plan("original_http", "hevc", "eac3");
-        plan.Subtitle = new SubtitleDecision
-        {
-            Mode = mode,
-            TrackId = "file:file:subtitle:2",
-            Artifact = mode == "burn_in" ? null : new SubtitleArtifact { Url = "/api/v2/stream/s/subtitles/2.vtt", Format = "vtt" },
-        };
-        return plan;
-    }
-
-    [Fact]
-    public void OnlyARenderedEmbeddedDecisionIsNative()
-    {
-        Assert.True(PlaybackEmbeddedSubtitleFailure.IsNative(NativePlan()));
-        Assert.False(PlaybackEmbeddedSubtitleFailure.IsNative(null));
-        Assert.False(PlaybackEmbeddedSubtitleFailure.IsNative(PlaybackRoutePolicyTests.Plan("original_http", "hevc", "aac")));
-        Assert.False(PlaybackEmbeddedSubtitleFailure.IsNative(SidecarPlan()));
-        Assert.False(PlaybackEmbeddedSubtitleFailure.IsNative(SidecarPlan("convert")));
-        Assert.False(PlaybackEmbeddedSubtitleFailure.IsNative(SidecarPlan("burn_in")));
-        Assert.False(PlaybackEmbeddedSubtitleFailure.IsNative(NativePlan("burn_in")));
-        Assert.False(PlaybackEmbeddedSubtitleFailure.IsNative(NativePlan("off")));
-        Assert.False(PlaybackEmbeddedSubtitleFailure.IsNative(NativePlan(null)));
-    }
-
-    [Theory]
-    [InlineData(0L)]
-    [InlineData(3L)]
-    [InlineData(65535L)]
-    public void AMountableNativePlanIsValid(long index) =>
-        Assert.Null(PlaybackEmbeddedSubtitleFailure.PlanFailure(NativePlan(index: index)));
-
-    [Theory]
-    [InlineData(-1L)]
-    [InlineData(65536L)]
-    [InlineData(null)]
-    public void ANativePlanWithoutAUsableStreamIndexFails(long? index) =>
-        Assert.Equal("stream_index", PlaybackEmbeddedSubtitleFailure.PlanFailure(NativePlan(index: index)));
-
-    [Theory]
-    [InlineData("hls")]
-    [InlineData("server_remux_progressive")]
-    public void NativeSelectionOffOriginalHttpFails(string delivery) =>
-        Assert.Equal("delivery", PlaybackEmbeddedSubtitleFailure.PlanFailure(NativePlan(delivery: delivery)));
-
-    [Fact]
-    public void NonNativePlansNeverFailTheNativeCheck()
-    {
-        Assert.Null(PlaybackEmbeddedSubtitleFailure.PlanFailure(null));
-        Assert.Null(PlaybackEmbeddedSubtitleFailure.PlanFailure(SidecarPlan()));
-        Assert.Null(PlaybackEmbeddedSubtitleFailure.PlanFailure(SidecarPlan("burn_in")));
-        Assert.Null(PlaybackEmbeddedSubtitleFailure.PlanFailure(NativePlan("burn_in", index: -1, delivery: "hls")));
-        Assert.Null(PlaybackEmbeddedSubtitleFailure.PlanFailure(NativePlan("off")));
-    }
-
-    [Fact]
-    public void TheBoundStreamMustBeInTheDemuxersSubtitleInventory()
-    {
-        Assert.True(PlaybackEmbeddedSubtitleFailure.Mounted(3, [2, 3, 5]));
-        Assert.False(PlaybackEmbeddedSubtitleFailure.Mounted(4, [2, 3, 5]));
-        Assert.False(PlaybackEmbeddedSubtitleFailure.Mounted(3, []));
-    }
-
-    [Fact]
-    public void ANativeFailureReplansOnceThenPlaysOnWithoutSubtitles()
-    {
-        Assert.True(PlaybackEmbeddedSubtitleFailure.Replans(NativePlan(), recoveryUsed: false));
-        // A second failure in the same attempt (the budget is spent) never loops or ends playback.
-        Assert.False(PlaybackEmbeddedSubtitleFailure.Replans(NativePlan(), recoveryUsed: true));
-        // Sidecars, packaged artifacts and burn-in never send it.
-        Assert.False(PlaybackEmbeddedSubtitleFailure.Replans(SidecarPlan(), recoveryUsed: false));
-        Assert.False(PlaybackEmbeddedSubtitleFailure.Replans(SidecarPlan("burn_in"), recoveryUsed: false));
-        Assert.False(PlaybackEmbeddedSubtitleFailure.Replans(null, recoveryUsed: false));
     }
 
     [Fact]

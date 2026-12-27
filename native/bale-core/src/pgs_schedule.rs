@@ -1,8 +1,5 @@
-//! PGS subtitle window range and refresh scheduling rules.
-//!
-//! Ported from `src/Bale.Core/Playback/PgsSubtitleRange.cs` and the pure timing/scheduling
-//! decisions in `src/Bale.Xbox/PlayerPage.PgsSubtitles.cs` (silo-server `subtitle_stream.go`:
-//! `windowed=1` positioned extraction with source PTS).
+//! When a window of picture subtitles (.sup) is fetched, and which part of the film it covers. The server cuts it at the
+//! film's own times (silo-server subtitle_stream.go, `windowed=1`), so nothing is added to them after a seek.
 
 use crate::dotnet::dotnet_max;
 
@@ -212,5 +209,39 @@ mod tests {
         assert_eq!(video_dimension(Some(1920)), 1920);
         assert_eq!(video_dimension(Some(16384)), 16384);
         assert_eq!(video_dimension(Some(16385)), 0);
+    }
+
+    #[test]
+    fn a_window_begins_before_its_place_and_the_next_one_comes_before_its_end() {
+        for (place, start, end) in [
+            (0.0, 0.0, 180.0),
+            (20.0, 0.0, 180.0),
+            (1500.0, 1470.0, 1650.0),
+        ] {
+            let range = range_at(place);
+            assert_eq!(range, PgsRange { start, end });
+            assert!(range_contains(range, place));
+            assert!(!range_needs_refresh(range, place, None));
+            assert!(range_needs_refresh(range, end - 45.0, None));
+            // The film ends in it.
+            assert!(!range_needs_refresh(range, end - 45.0, Some(end - 10.0)));
+            assert!(range_needs_refresh(range, end, Some(end - 10.0)));
+            assert!(range_needs_refresh(range, start - 1.0, None));
+        }
+    }
+
+    #[test]
+    fn a_stream_that_the_server_cut_changes_nothing_about_the_windows() {
+        // A stream that begins at 1492 s of the film, resumed at 1500 s: seeks within it stay in the window.
+        let range = range_at(1492.0 + 8.0);
+        assert!(!range_needs_refresh(range, 1492.0 + 38.0, None));
+        assert!(!range_needs_refresh(range, 1492.0, None));
+        // Another stream, from 1796 s on.
+        assert!(range_needs_refresh(range, 1796.0 + 4.0, None));
+        let range = range_at(1796.0 + 4.0);
+        assert_eq!(range.start, 1770.0);
+        // From the beginning again.
+        assert!(range_needs_refresh(range, 0.0, None));
+        assert_eq!(range_at(0.0).end, 180.0);
     }
 }

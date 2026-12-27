@@ -521,7 +521,8 @@ mod declarations {
         assert!(GPU_CAPTIONS.contains(&format!("CC_ABI_VERSION: u32 = {CAPTIONS_ABI};")));
     }
 
-    /// FFmpegInteropX's tap calls the other two, and the version. The check of the built package wants every one.
+    /// FFmpegInteropX's tap calls the other two, and the version (its README, "In-band caption packet tap"). The check of
+    /// the built package wants every one.
     #[test]
     fn every_function_for_captions_is_called_by_the_layer_or_the_tap() {
         let ours = CaptionFunctions::SIGNATURES.iter().map(|(name, ..)| *name);
@@ -535,6 +536,12 @@ mod declarations {
         declared.retain(|name| name.starts_with("bale_cc_"));
         declared.sort_unstable();
         assert_eq!(known, declared);
+        let packet = ["u64", "pointer", "usize", "i64", "u32", "u32"];
+        compare(&[
+            ("bale_cc_abi_version", &[], "u32"),
+            ("bale_cc_push", &packet, "i32"),
+            ("bale_cc_flush", &["u64"], "i32"),
+        ]);
         for name in declared {
             assert!(PACKAGE_CHECK.contains(&format!("'{name}'")), "{name}");
         }

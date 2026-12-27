@@ -6,6 +6,7 @@ mod overlay;
 mod page;
 mod places;
 mod plans;
+mod recorded;
 mod reports;
 mod served;
 mod texts;

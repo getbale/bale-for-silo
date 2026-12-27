@@ -136,6 +136,16 @@ fn file(plan: &PlaybackPlan, server: &str) -> Option<Drawn> {
     }))
 }
 
+/// What bale-cli says of a plan: the kind of its file, the stream of a track in the film, or that nothing is drawn.
+pub fn in_brief(plan: &PlaybackPlan, server: &str) -> String {
+    match (file(plan, server), embedded_stream(plan)) {
+        (Some(Drawn::Text(file)), _) => file.format_name().to_owned(),
+        (Some(_), _) => "sup".to_owned(),
+        (None, Some(stream)) => format!("bitmap stream={stream}"),
+        (None, None) => "none".to_owned(),
+    }
+}
+
 /// Without them the script is drawn in the console's fonts, so an address that can't be used costs only the fonts.
 fn fonts(subtitle: &SubtitleDecision, server: &str) -> Option<String> {
     let address = address::resolve(drawn_row(subtitle)?.font_bundle_url.as_deref(), server)?;

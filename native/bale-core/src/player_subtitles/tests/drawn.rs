@@ -2,7 +2,7 @@ use serde_json::{Value, json};
 
 use super::plans::*;
 use crate::playback_plan::PlaybackPlan;
-use crate::player_subtitles::drawn::{Drawn, TextFile, has_server_subtitle, is_embedded};
+use crate::player_subtitles::drawn::{Drawn, TextFile, has_server_subtitle, in_brief, is_embedded};
 
 fn drawn(subtitle: Value) -> Drawn {
     Drawn::of(&with(subtitle), SERVER)
@@ -50,9 +50,11 @@ fn a_file_without_a_time_to_begin_at_begins_with_the_film() {
 
 #[test]
 fn off_and_burned_in_leave_nothing_to_draw() {
-    for mode in [json!("off"), json!("burn_in"), json!("native"), Value::Null] {
+    for mode in ["off", "burn_in", "native", "Render"].map(Value::from) {
         assert_eq!(drawn(changed(ass(), &[("/mode", mode)])), Drawn::Nothing);
     }
+    let unsaid = changed(ass(), &[("/mode", Value::Null)]);
+    assert_eq!(drawn(unsaid), Drawn::Nothing);
 }
 
 #[test]
@@ -248,4 +250,57 @@ fn a_selected_track_is_a_subtitle_of_the_servers() {
     assert!(has_server_subtitle(&plan(
         json!({ "id": "file:file:subtitle:3" })
     )));
+}
+
+#[test]
+fn a_format_is_known_by_each_of_its_names() {
+    use crate::subtitles::{ASS, PGS, SRT, WEBVTT, format};
+    let names = [
+        (None, None),
+        (Some(""), None),
+        (Some(" ass"), Some(ASS)),
+        (Some(".SSA"), Some(ASS)),
+        // What follows the dot isn't trimmed again.
+        (Some(". srt"), None),
+        (Some("SubRip"), Some(SRT)),
+        (Some("webvtt"), Some(WEBVTT)),
+        (Some("text/vtt; charset=utf-8"), None),
+        (Some("sup"), Some(PGS)),
+        (Some("PGS"), Some(PGS)),
+        (Some("application/x-pgs"), Some(PGS)),
+        (Some("hdmv_pgs_subtitle"), Some(PGS)),
+        (Some("text/x-ass"), Some(ASS)),
+        (Some("ttml"), None),
+        (Some("..vtt"), Some(WEBVTT)),
+    ];
+    for (name, known) in names {
+        assert_eq!(format(name, None), known, "{name:?}");
+        for (mime, by_mime) in names {
+            // Only a MIME type may have something behind a semicolon.
+            let charset = mime == Some("text/vtt; charset=utf-8");
+            let by_mime = if charset { Some(WEBVTT) } else { by_mime };
+            assert_eq!(format(name, mime), known.or(by_mime), "{name:?} {mime:?}");
+        }
+    }
+}
+
+#[test]
+fn bale_cli_names_the_file_or_the_stream() {
+    let brief = |subtitle| in_brief(&with(subtitle), SERVER);
+    assert_eq!(brief(ass()), "ass");
+    let kind = |kind: &str| {
+        let fields = [
+            ("/artifact/format", json!(kind)),
+            ("/artifact/mime_type", Value::Null),
+        ];
+        brief(changed(ass(), &fields))
+    };
+    assert_eq!(kind("srt"), "srt");
+    assert_eq!(kind("vtt"), "vtt");
+    assert_eq!(kind("sup"), "sup");
+    assert_eq!(kind("dvd_subtitle"), "none");
+    // Also of a track that the player draws from the server's windows.
+    assert_eq!(brief(embedded_pgs()), "bitmap stream=3");
+    assert_eq!(brief(embedded(json!("off"), json!(3))), "none");
+    assert_eq!(in_brief(&PlaybackPlan::default(), SERVER), "none");
 }

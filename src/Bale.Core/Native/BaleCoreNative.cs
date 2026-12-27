@@ -102,7 +102,6 @@ public sealed record BaleCoreChecked<T>(T? Ok = default, string? InvalidData = n
 [JsonSerializable(typeof(string))]
 [JsonSerializable(typeof(bool))]
 [JsonSerializable(typeof(int?))]
-[JsonSerializable(typeof(long?))]
 [JsonSerializable(typeof(uint?))]
 [JsonSerializable(typeof(AudioSelectionOutcome))]
 [JsonSerializable(typeof(long[]))]

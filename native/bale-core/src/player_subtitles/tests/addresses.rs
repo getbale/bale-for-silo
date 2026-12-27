@@ -67,6 +67,7 @@ fn any_other_address_is_refused() {
         &key,
         "/api/v2/stream/session/subtitles/3.ass?original=0",
         "/api/v2/stream/session/subtitles/3.ass?redirect=1",
+        "/api/v2/stream/session/subtitles/3.ass?remux_range=refuse",
         "/api/v2/stream/session/subtitles/3.ass?u=http://elsewhere.example.com",
         "/api/v2/stream/session/subtitles/3.ass#x",
         "/api/v2/stream/session/subtitles/0.sup?windowed=2",

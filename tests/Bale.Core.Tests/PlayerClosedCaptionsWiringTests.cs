@@ -1,3 +1,6 @@
+using Bale.Xbox.Services;
+using FFmpegInteropX;
+
 namespace Bale.Core.Tests;
 
 /// <summary>
@@ -27,6 +30,19 @@ public class PlayerClosedCaptionsWiringTests
             Assert.True(next > at, "out of order or missing: " + part);
             at = next;
         }
+    }
+
+    [Fact]
+    public void TheSourceTakesTheTokensThatTheForkKnows()
+    {
+        var config = new MediaSourceConfig();
+        FfmpegSource.ApplyCaptionSink(config, 0);
+        FfmpegSource.ApplyCaptionSink(config, 1_000_000_000);
+        Assert.Empty(config.FFmpegOptions);
+        FfmpegSource.ApplyCaptionSink(config, 42);
+        Assert.Equal("42", config.FFmpegOptions["bale_cc_sink"]);
+        FfmpegSource.ApplyCaptionSink(config, 999_999_999);
+        Assert.Equal("999999999", config.FFmpegOptions["bale_cc_sink"]);
     }
 
     [Fact]
