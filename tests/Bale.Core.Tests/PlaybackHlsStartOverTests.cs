@@ -210,6 +210,7 @@ public class PlaybackHlsStartOverTests
         // Opening can advance before the continuation resumes. It must not native-seek again.
         player.OpenSession = (_, begin) => new(begin + 0.2) { CanSeek = true, Ranges = [(0, edge)], LiveEdge = edge };
         Assert.Equal("Completed", await player.SeekSourceAsync(target));
+        await player.PositionPosted;
         Assert.Equal(target, Assert.Single(handler.Reanchors), 6);
         Assert.Equal(0, original.NativeSeeks);
         Assert.Equal(0, player.Session.NativeSeeks);

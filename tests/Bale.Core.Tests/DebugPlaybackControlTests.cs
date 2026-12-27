@@ -82,6 +82,25 @@ public class DebugPlaybackControlTests
     }
 
     [Fact]
+    public async Task ThePlayerTakesTheNextKeysWhileTheServerStillTakesAPosition()
+    {
+        using var fixture = await Fixture.CreateAsync();
+        var player = fixture.Player;
+        var answer = fixture.Handler.HoldAnswers();
+        Assert.Equal("200 OK", (await player.SetPlaybackAsync(PlaybackControlRequest.Pause).WaitAsync(TimeSpan.FromSeconds(1))).Status);
+        Assert.Equal("200 OK", (await player.SetPlaybackAsync(PlaybackControlRequest.Play).WaitAsync(TimeSpan.FromSeconds(1))).Status);
+        Assert.Equal("Completed", await player.SeekSourceAsync(20).WaitAsync(TimeSpan.FromSeconds(1)));
+        Assert.Equal("Completed", await player.SeekSourceAsync(30).WaitAsync(TimeSpan.FromSeconds(1)));
+        Assert.Equal(1, player.Lifecycle.CurrentCount);
+
+        // Of what came meanwhile the server only needs the last.
+        answer.SetResult();
+        await player.PositionPosted.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal([(2, true), (30, false)], fixture.Handler.Posts);
+        Assert.Equal(30, Assert.Single(await fixture.Journal.ReadAsync()).LastPosition!.Position);
+    }
+
+    [Fact]
     public async Task DebugFileSeeksAndPlaybackControlsDoNotReportOrUpdateTheSiloJournal()
     {
         using var fixture = await Fixture.CreateAsync("mp4", 0);
@@ -185,7 +204,7 @@ public class DebugPlaybackControlTests
         Assert.Contains("SetPlaybackAsync(request switch", page);
         Assert.DoesNotContain("ex.Message", endpoint + page + playback);
         Assert.Contains("UpdatePlaybackState(attempt, media)", playback);
-        Assert.Contains("await ReportPositionAsync(attempt, source, paused)", playback);
+        Assert.Contains("PostPosition(attempt, source, paused)", playback);
         var shared = Read("PlayerPage.Media.cs.txt");
         Assert.Contains("SetDisplayActive(_state != \"paused\")", shared);
         Assert.Contains("PushSubtitleClock()", shared);
@@ -222,13 +241,21 @@ public class DebugPlaybackControlTests
 
     private sealed class ProgressHandler : HttpMessageHandler
     {
+        private TaskCompletionSource? _held;
         internal List<bool> Pauses { get; } = [];
+        internal List<(double Position, bool Paused)> Posts { get; } = [];
+
+        /// <summary>No answer until the result is set.</summary>
+        internal TaskCompletionSource HoldAnswers() => _held = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
             Assert.EndsWith("/progress", request.RequestUri!.AbsolutePath);
             using var document = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(ct));
             var root = document.RootElement;
             Pauses.Add(root.GetProperty("is_paused").GetBoolean());
+            Posts.Add((root.GetProperty("position").GetDouble(), Pauses.Last()));
+            if (_held is { } held) await held.Task.WaitAsync(ct);
             return new(HttpStatusCode.OK)
             {
                 Content = new StringContent(JsonSerializer.Serialize(new

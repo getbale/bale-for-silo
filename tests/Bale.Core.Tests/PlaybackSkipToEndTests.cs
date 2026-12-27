@@ -36,6 +36,7 @@ public class PlaybackSkipToEndTests
         Assert.Equal(1000, player.Source, 6);
         // A seek made afterwards goes back into the file: positions follow the player again.
         Assert.Equal("Completed", await player.SeekSourceAsync(500));
+        await player.PositionPosted;
         Assert.Equal(500, player.Source, 6);
     }
 

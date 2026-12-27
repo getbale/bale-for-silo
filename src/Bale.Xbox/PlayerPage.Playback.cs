@@ -70,9 +70,7 @@ public sealed partial class PlayerPage
                 // The stats pane is debug-only (PlayerPage.Stats.cs).
                 RefreshStats(attempt);
 #endif
-                await ReportPositionAsync(attempt, source, paused);
-                if (!IsCurrent(attempt, media) || media.FailureQueued)
-                    return ("409 Conflict", "player stopped during playback control\n");
+                PostPosition(attempt, source, paused);
                 return ("200 OK", string.Create(CultureInfo.InvariantCulture,
                     $"Position: source={source:0.###}s player={session.Position.TotalSeconds:0.###}s state={session.PlaybackState}\n"));
             }

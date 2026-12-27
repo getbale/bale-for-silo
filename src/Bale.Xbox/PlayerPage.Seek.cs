@@ -20,6 +20,10 @@ public sealed partial class PlayerPage
     // Quality or track change replans holding (or waiting for) the player, and the task the skip queue waits on meanwhile.
     private int _replansInFlight;
     private TaskCompletionSource? _replanFinished;
+    // The positions on their way to the server: one post at a time, and the newest one's task.
+    private readonly SemaphoreSlim _positionGate = new(1, 1);
+    private int _positionsToPost;
+    private Task _positionPost = Task.CompletedTask;
 
     /// <summary>The mount's range stream failed its latest read: the player's clock past it is not the title's.</summary>
     private static bool StreamGaveUp(Mount media) => media.Stream is { LastReadFailed: true };
@@ -182,7 +186,7 @@ public sealed partial class PlayerPage
 #endif
                 // Flush the actual landed SOURCE position, even for a clamped skip smaller than
                 // the journal's normal 10-content-second threshold. A failed HTTP flush stays durable.
-                await ReportPositionAsync(attempt, source, paused);
+                PostPosition(attempt, source, paused);
                 return new(SeekOutcome.Completed, source, session.Position.TotalSeconds, session.PlaybackState);
             }
             finally { session.SeekCompleted -= OnSeekCompleted; }
@@ -331,6 +335,25 @@ public sealed partial class PlayerPage
             return null;
         }
         return PlaybackSeekReanchor.Matches(attempt.Plan!, decision, attempt.SessionId!, attempt.Start!.FileId) ? decision : null;
+    }
+
+    /// <summary>
+    /// Posts where the title is at once, beside the player: the next key must not wait for the server's answer, let alone be
+    /// refused meanwhile. Of the positions that come while a post is on its way only the newest is posted.
+    /// </summary>
+    private void PostPosition(Attempt attempt, double source, bool paused) =>
+        _positionPost = PostNewestPositionAsync(attempt, source, paused, Interlocked.Increment(ref _positionsToPost));
+
+    private async Task PostNewestPositionAsync(Attempt attempt, double source, bool paused, int number)
+    {
+        await _positionGate.WaitAsync();
+        try
+        {
+            // Leaving posts the last position itself.
+            if (number == Volatile.Read(ref _positionsToPost) && _active && ReferenceEquals(_attempt, attempt))
+                await ReportPositionAsync(attempt, source, paused);
+        }
+        finally { _positionGate.Release(); }
     }
 
     private async Task ReportPositionAsync(Attempt attempt, double source, bool paused)

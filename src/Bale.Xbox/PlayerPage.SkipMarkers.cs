@@ -169,7 +169,7 @@ public sealed partial class PlayerPage
         attempt.EndedAt = target;
         _pendingSkipTarget = null;
         Pause(attempt);
-        _ = ReportPositionAsync(attempt, SourcePosition(attempt), paused: true);
+        PostPosition(attempt, SourcePosition(attempt), paused: true);
         BufferingMediaEnded();
         if (!HandleEndedWithUpNext()) _ = StopAndGoBackAsync();
     }

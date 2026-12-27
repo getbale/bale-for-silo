@@ -287,6 +287,7 @@ public class PlaybackProgressiveTests
 
         // A direct absolute seek (debug seek) takes the same reanchor path.
         Assert.Equal("Completed", await player.SeekSourceAsync(42.5));
+        await player.PositionPosted;
         Assert.Equal(42.5, handler.Reanchors[2], 6);
         Assert.Equal(40, player.Source, 6);
 

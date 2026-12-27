@@ -8,17 +8,23 @@ namespace Bale.Xbox;
 
 public sealed partial class PlayerPage
 {
-    internal Task<(string Status, string Body)> DebugSetPlaybackAsync(DebugPlaybackControl request) =>
-        SetPlaybackAsync(request switch
+    internal async Task<(string Status, string Body)> DebugSetPlaybackAsync(DebugPlaybackControl request)
+    {
+        var result = await SetPlaybackAsync(request switch
         {
             DebugPlaybackControl.Play => PlaybackControlRequest.Play,
             DebugPlaybackControl.Pause => PlaybackControlRequest.Pause,
             _ => PlaybackControlRequest.Toggle,
         });
+        // A script that has its answer finds the position on the server.
+        await _positionPost;
+        return result;
+    }
 
     internal async Task<(string Status, string Body)> DebugSeekAsync(DebugPlaybackSeek request)
     {
         var result = await SeekAsync(new PlaybackSeek(request.Seconds, request.Pause));
+        await _positionPost;
         return result.Outcome switch
         {
             SeekOutcome.Completed => ("200 OK", string.Create(CultureInfo.InvariantCulture,

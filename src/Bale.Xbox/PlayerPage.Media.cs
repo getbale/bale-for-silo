@@ -1335,7 +1335,7 @@ public sealed partial class PlayerPage
                 ? await RemountHlsAsync(attempt, new PlaybackSeek(source), paused: false)
                 : await ReanchorSeekAsync(attempt, media, source, paused: false);
             fallBack = replacement is null;
-            if (replacement is not null) await ReportPositionAsync(attempt, SourcePosition(attempt), false);
+            if (replacement is not null) PostPosition(attempt, SourcePosition(attempt), false);
         }
         catch (OperationCanceledException) when (attempt.Cancellation.IsCancellationRequested) { }
         catch (Exception ex)

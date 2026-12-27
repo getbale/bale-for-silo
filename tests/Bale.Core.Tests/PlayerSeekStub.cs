@@ -89,6 +89,7 @@ namespace Bale.Xbox
         internal string State => _state;
         internal bool IsSeeking => _seeking;
         internal SemaphoreSlim Lifecycle => _lifecycle;
+        internal Task PositionPosted => _positionPost;
         internal int StateUpdates { get; private set; }
         internal void SetMountReadiness(bool opened, bool started, bool opensAtStart = false)
         {
@@ -114,7 +115,7 @@ namespace Bale.Xbox
         internal async Task SkipAsync(bool forward)
         {
             QueueSkip(forward);
-            await WaitForSkipAsync().WaitAsync(TimeSpan.FromSeconds(5));
+            await SkipsDoneAsync();
         }
         // The queue's continuations run on xUnit's worker threads, not one UI thread: read the flag ProcessSkipsAsync
         // publishes last (Volatile.Write, after its final pause) with acquire semantics.
@@ -180,7 +181,12 @@ namespace Bale.Xbox
         }
         internal void Skip(bool forward) => QueueSkip(forward);
         internal bool SkipsPending => Volatile.Read(ref _skipProcessing);
-        internal Task SkipsDoneAsync() => WaitForSkipAsync().WaitAsync(TimeSpan.FromSeconds(5));
+        // The last skip's position is posted beside the player (PostPosition): the tests count it.
+        internal async Task SkipsDoneAsync()
+        {
+            await WaitForSkipAsync().WaitAsync(TimeSpan.FromSeconds(5));
+            await _positionPost.WaitAsync(TimeSpan.FromSeconds(5));
+        }
         private void ShowSkipFeedback(int delta, double target) => LastSkipLabel = _skipLabel;
         internal string? LastSkipLabel { get; private set; }
         private void HideTransport() { }

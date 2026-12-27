@@ -136,7 +136,7 @@ public class SkipMarkersWiringTests
         InOrder(Section(code, "private void EndAtSkip(", "private void ShowSkipPill("),
             "attempt.Media is not { Opened: true, Started: true, FailureQueued: false }) return;",
             "attempt.EndedAt = target;", "_pendingSkipTarget = null;", "Pause(attempt);",
-            "_ = ReportPositionAsync(attempt, SourcePosition(attempt), paused: true);", "BufferingMediaEnded();",
+            "PostPosition(attempt, SourcePosition(attempt), paused: true);", "BufferingMediaEnded();",
             "if (!HandleEndedWithUpNext()) _ = StopAndGoBackAsync();");
         Assert.Equal(2, code.Split("SkipTo(attempt, skip);").Length - 1);
         InOrder(Section(Read("PlayerPage.Media.cs.txt"), "private void OnMediaEnded(", "private void EndAtEmptyTail("),
