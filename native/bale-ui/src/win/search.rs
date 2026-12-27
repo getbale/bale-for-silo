@@ -64,6 +64,7 @@ impl Places {
             ring: (px(layout.focus_reach), px(layout.focus_line)),
             caret: self.caret,
             edges: (0.0, 0.0),
+            free_below: 0.0,
         }
     }
 

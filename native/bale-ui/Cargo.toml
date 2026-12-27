@@ -25,6 +25,7 @@ features = [
     "Foundation_Collections",
     "Graphics",
     "Graphics_DirectX",
+    "Graphics_Display",
     "System",
     "UI",
     "UI_Composition",

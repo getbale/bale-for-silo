@@ -14,6 +14,7 @@ use super::field::FieldView;
 pub use super::field::{Kind, Look};
 use super::gfx::Graphics;
 use super::motion::Motion;
+use crate::grid::GridLines;
 use crate::layout::{Layout, XBOX};
 use crate::log;
 use crate::text_entry::Field;
@@ -50,6 +51,10 @@ pub fn look(field: &Field, rect: [f32; 4], scale: f32) -> Look {
             )
         }
     };
+    let free_below = match field.kind {
+        Kind::Search => first_results(&layout) - rect[1] - rect[3],
+        Kind::Pill => 0.0,
+    };
     Look {
         kind: field.kind,
         rect: rect.map(px),
@@ -65,7 +70,14 @@ pub fn look(field: &Field, rect: [f32; 4], scale: f32) -> Look {
         ring: ring(scale),
         caret: caret(scale),
         edges: edges(scale),
+        free_below: px(free_below.max(0.0)),
     }
+}
+
+/// Where Search's first row of results ends, with its titles (epx).
+fn first_results(layout: &Layout) -> f32 {
+    let lines = GridLines::new(layout);
+    lines.second_art - lines.row_gap
 }
 
 /// The focus ring's reach outside a field and its line, in pixels.

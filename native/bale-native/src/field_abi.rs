@@ -106,6 +106,7 @@ fn parse(field: &Value, scale: f32) -> Option<(Spec, fields::Look)> {
         ring: fields::ring(scale),
         caret: fields::caret(scale),
         edges: fields::edges(scale),
+        free_below: 0.0,
     };
     let password = flag(field, "password", false);
     let limit = field

@@ -51,6 +51,8 @@ pub struct Look {
     pub caret: f32,
     /// Hairlines of the search look at rest and focused.
     pub edges: (f32, f32),
+    /// How much of the page below the field the on-screen keyboard leaves free, too.
+    pub free_below: f32,
 }
 
 impl Look {
@@ -319,7 +321,7 @@ impl FieldView {
                 X: x,
                 Y: y,
                 Width: look.rect[2],
-                Height: look.rect[3],
+                Height: look.rect[3] + look.free_below,
             },
             text: self
                 .text
