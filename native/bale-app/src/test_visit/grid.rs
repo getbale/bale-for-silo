@@ -26,6 +26,8 @@ pub struct GridScreen {
     pub action: Option<&'static str>,
     pub more: More,
     pub focus: Focus,
+    /// Focus is on a pill only because nothing else could take it.
+    is_forced: bool,
     /// The line the card with focus was put on.
     pub line: usize,
     /// How often the cards were replaced.
@@ -117,6 +119,7 @@ impl Screen for GridScreen {
             action: None,
             more: More::Idle,
             focus: Focus::Nothing,
+            is_forced: false,
             line: 0,
             drawings: 0,
         }
@@ -167,16 +170,25 @@ impl Screen for GridScreen {
             }
             Draw::State(state) => {
                 self.state = state;
+                let chosen = !std::mem::take(&mut self.is_forced);
                 self.focus = match (&self.state, self.focus) {
-                    (State::Content, Focus::Pill(pill)) => Focus::Pill(pill),
+                    (State::Content | State::Error { .. }, Focus::Pill(pill)) if chosen => {
+                        Focus::Pill(pill)
+                    }
                     (State::Content, _) if self.items.is_empty() => Focus::Nothing,
                     (State::Content, Focus::Card(card)) => Focus::Card(card),
                     (State::Content, _) => Focus::Card(0),
                     (State::Error { .. }, _) => Focus::Button,
                     // Nothing else can take it.
                     _ if self.header.controls.is_empty() => Focus::Nothing,
-                    (_, Focus::Pill(pill)) => Focus::Pill(pill),
-                    _ => Focus::Pill(0),
+                    (_, Focus::Pill(pill)) => {
+                        self.is_forced = !chosen;
+                        Focus::Pill(pill)
+                    }
+                    _ => {
+                        self.is_forced = true;
+                        Focus::Pill(0)
+                    }
                 };
             }
             Draw::Action(action) => self.action = action,
@@ -212,6 +224,7 @@ impl Screen for GridScreen {
             Draw::FocusControl(index) => {
                 assert!(index < self.header.controls.len());
                 self.focus = Focus::Pill(index);
+                self.is_forced = false;
             }
         }
     }

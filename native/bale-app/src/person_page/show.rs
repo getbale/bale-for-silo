@@ -8,7 +8,7 @@ use super::{Media, PersonPage};
 use crate::card_grid::Draw;
 use crate::host::Request;
 
-pub const NO_PERSON: &str = "Couldn't load this person.";
+const NO_PERSON: &str = "Couldn't load this person.";
 const NO_TITLES: &str = "Couldn't load works. Try again.";
 
 impl PersonPage {
@@ -84,8 +84,21 @@ impl PersonPage {
         self.draw(Draw::Person(person.unwrap_or_default()));
     }
 
+    /// In place of the person: the message with Retry, and no pills, which would have nothing to choose from.
+    pub(super) fn show_unreadable(&mut self) {
+        self.is_unreadable = true;
+        self.show_header();
+        self.draw(Draw::State(State::Error {
+            message: NO_PERSON.to_owned(),
+        }));
+    }
+
     /// The pills, each with its count once that is known.
     pub(super) fn show_header(&mut self) {
+        if self.is_unreadable {
+            self.draw(Draw::Header(Header::default()));
+            return;
+        }
         let controls = self.offered.iter().map(|&media| {
             let label = media.label();
             let label = match self.count(media) {

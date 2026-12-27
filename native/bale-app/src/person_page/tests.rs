@@ -393,3 +393,29 @@ fn another_viewers_page_reads_nothing() {
     assert_eq!(visit.heading(), "Couldn't load this person.");
     assert!(visit.requests().is_empty());
 }
+
+/// Its filters aren't shown, so they can't have focus either.
+#[test]
+fn a_person_who_cannot_be_read_leaves_only_retry() {
+    let mut visit = Visit::new(&["ab"]);
+    visit.is_slow = true;
+    visit.enter();
+    let types = visit.waiting.remove(0);
+    visit.fail(ApiError::Unreadable);
+    assert_eq!(visit.heading(), "Couldn't load this person.");
+    assert_eq!(visit.screen.focus, Focus::Button);
+    // The media types are known later.
+    visit.waiting.push(types);
+    visit.answer();
+    assert!(visit.pills().is_empty());
+    assert_eq!(visit.screen.focus, Focus::Button);
+
+    visit.drawn(grid_content::Event::Retry);
+    assert_eq!(visit.pill(), Some("All"));
+    visit.answer();
+    visit.answer();
+    assert_eq!(
+        (visit.titles().as_str(), visit.pill()),
+        ("ab", Some("All 2"))
+    );
+}

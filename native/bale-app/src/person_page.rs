@@ -142,6 +142,8 @@ pub struct PersonPage {
     grid: CardGrid,
 
     is_open: bool,
+    /// The page shows that there is no such person, or none who can be read.
+    is_unreadable: bool,
     today: Option<Date>,
     thousands: Grouping,
     steps: Vec<Step>,
@@ -162,6 +164,7 @@ impl PersonPage {
             total: 0,
             grid: CardGrid::default(),
             is_open: false,
+            is_unreadable: false,
             today: None,
             thousands: Grouping::default(),
             steps: Vec::new(),
@@ -177,13 +180,12 @@ impl PersonPage {
         self.thousands = attach.thousands;
         self.today = Some(attach.today);
         self.is_open = attach.current;
+        self.is_unreadable = !attach.current;
         self.tell_title();
         self.show_person();
         self.show_header();
         if !attach.current {
-            self.draw(Draw::State(State::Error {
-                message: show::NO_PERSON.to_owned(),
-            }));
+            self.show_unreadable();
             return;
         }
         // PM-Grid-1: a person's page opens on its first pill. Back from a title goes to its card instead.
@@ -256,9 +258,7 @@ impl PersonPage {
                 self.show_person();
                 self.read_titles();
             }
-            (Call::Profile { .. }, Err(_)) => self.draw(Draw::State(State::Error {
-                message: show::NO_PERSON.to_owned(),
-            })),
+            (Call::Profile { .. }, Err(_)) => self.show_unreadable(),
             (Call::Types { .. }, Ok(Answer::Types(types))) => self.offer(&types),
             // The pills stay as they are, and are asked for on the next visit.
             (Call::Types { .. }, Err(_)) => {}
@@ -358,7 +358,12 @@ impl PersonPage {
                 self.steps.push(Step::Pictures(pictures));
             }
             Event::NearEnd { .. } => self.read_more(false),
-            Event::Retry if self.profile.is_none() => self.read_profile(),
+            Event::Retry if self.profile.is_none() => {
+                self.is_unreadable = false;
+                self.show_header();
+                self.draw(Draw::FocusControl(0));
+                self.read_profile();
+            }
             Event::Retry => self.read_titles(),
             Event::RetryMore => self.read_more(true),
             // Of other pages.

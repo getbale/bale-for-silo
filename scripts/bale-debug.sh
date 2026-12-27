@@ -1557,8 +1557,12 @@ case "${1:-}" in
     curl -fsS -X POST "$BASE/toast?kind=$2"
     ;;
   fault)
+    if [[ "$#" == 3 && "$2" == app ]]; then
+      curl -fsS -G -X POST --data-urlencode "call=$3" "$BASE/fault/app"
+      exit
+    fi
     if [[ "$#" != 2 || ( "${2:-}" != profiles && "${2:-}" != search && "${2:-}" != catalog && "${2:-}" != home && "${2:-}" != home-empty && "${2:-}" != requests && "${2:-}" != requests-empty && "${2:-}" != request-detail && "${2:-}" != change-account && "${2:-}" != playback ) ]]; then
-      echo "usage: scripts/bale-debug.sh fault {profiles|search|catalog|home|home-empty|requests|requests-empty|request-detail|change-account|playback}" >&2
+      echo "usage: scripts/bale-debug.sh fault {profiles|search|catalog|home|home-empty|requests|requests-empty|request-detail|change-account|playback} | fault app 'a person'" >&2
       exit 2
     fi
     curl -fsS -X POST "$BASE/fault/$2"
