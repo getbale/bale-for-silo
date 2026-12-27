@@ -135,7 +135,11 @@ impl RequestDetailPage {
             "pictures" => answer(name, input, |asked: PictureKeys| {
                 let posters = self.recommendations.iter().map(|card| &card.poster);
                 let all = posters.chain([&self.backdrop]);
-                addresses(&asked.keys, all.filter_map(Option::as_ref))
+                let found = addresses(asked.keys, all.filter_map(Option::as_ref));
+                let urls = found
+                    .into_iter()
+                    .map(|(_, address)| Some(address?.url().to_owned()));
+                urls.collect::<Vec<_>>()
             }),
             _ => return None,
         })

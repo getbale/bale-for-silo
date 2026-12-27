@@ -50,6 +50,12 @@ pub trait Call: Send + 'static {
     fn outlives_the_visit(&self) -> bool {
         false
     }
+
+    /// The answer of a server that has nothing to show, for the debug server. None: this call has no such answer.
+    #[cfg(any(test, feature = "debug-probes"))]
+    fn empty_answer(&self) -> Option<Self::Answer> {
+        None
+    }
 }
 
 #[derive(Debug)]

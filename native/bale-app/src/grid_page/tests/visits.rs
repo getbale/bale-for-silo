@@ -279,7 +279,7 @@ fn a_card_opens_its_title_in_the_pages_library() {
         let mut visit = Visit::open(source, "ab");
         let title = Request::Title {
             content_id: "b".to_owned(),
-            kind: "movie".to_owned(),
+            kind: Some("movie".to_owned()),
             library: library.map(str::to_owned),
         };
         assert_eq!(visit.activate(1), Some(title));

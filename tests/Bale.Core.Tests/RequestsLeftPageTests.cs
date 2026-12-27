@@ -31,7 +31,7 @@ public sealed class RequestsLeftPageTests
                 "/api/v2/requests/status" => (200, RequestsAnswers.Enabled),
                 "/api/v2/requests/mine" => (200, request.Target.Contains("cursor") ? $$"""{"items":[{{Pending}}],"page":{"has_more":false} }"""
                     : """{"items":[],"page":{"has_more":true,"next_cursor":"2"}}"""),
-                "/api/v2/requests/discover" => (200, """{"items":[]}"""),
+                "/api/v2/requests/detail/movie/1" => (200, """{"media_type":"movie","tmdb_id":1,"title":"T","request":{}}"""),
                 "/api/v2/requests/detail/movie/2" => (200, """{"media_type":"movie","tmdb_id":2,"title":"T","request":{"requestable":true}}"""),
                 _ => (401, "{}"),
             }) { Wait = _ => _answers.Task };
@@ -101,7 +101,6 @@ public sealed class RequestsLeftPageTests
     {
         if (!OperatingSystem.IsLinux()) return;
         using var server = new HangingServer();
-        await LeaveAsync(server, 2, token => Assert.ThrowsAnyAsync<OperationCanceledException>(() => server.Feed.LoadAsync(token)));
         await LeaveAsync(server, 1, token => Assert.ThrowsAnyAsync<OperationCanceledException>(() => server.Feed.LoadDetailAsync("movie", 2, true, token)));
         await LeaveAsync(server, 1, token => Assert.ThrowsAnyAsync<OperationCanceledException>(() => server.Feed.RefreshCapabilityAsync(token)));
         Func<Task> next = () =>
@@ -109,7 +108,6 @@ public sealed class RequestsLeftPageTests
             server.Feed.Reset();
             return server.Feed.RefreshCapabilityAsync();
         };
-        await LeaveAsync(server, 2, _ => Assert.ThrowsAnyAsync<OperationCanceledException>(() => server.Feed.LoadAsync()), next);
         await LeaveAsync(server, 1, _ => Assert.ThrowsAnyAsync<OperationCanceledException>(() => server.Feed.LoadDetailAsync("movie", 2, true)), next);
     }
 
@@ -121,13 +119,13 @@ public sealed class RequestsLeftPageTests
         using var server = new HangingServer();
         await server.Feed.RefreshCapabilityAsync();
         using var title = await server.Feed.LoadDetailAsync("movie", 2);
-        using var rows = await server.Feed.LoadAsync();
+        using var own = await server.Feed.LoadDetailAsync("movie", 1);
         var press = title.NewRequest()!;
         // Answered with 401, which would renew the login and send it again.
         await LeaveAsync(server, 1, async token => Assert.Equal(new(false, RequestPresentation.UnconfirmedSubmit, true), await server.Feed.CreateAsync(press, token)));
         Assert.Null(title.NewRequest());
         await LeaveAsync(server, 1, async token => Assert.Equal(new(false, RequestPresentation.UnconfirmedCancel, true), await server.Feed.CancelAsync("r1", token)));
-        Assert.Null(rows.Card(0, 0)!.Offer);
+        Assert.Null(own.Draw()!.Cancel);
         Assert.Equal(["/api/v2/requests", "/api/v2/requests/r1/cancel"], server.Requests.Where(request => request.Method != "GET").Select(request => request.Path));
     }
 }

@@ -8,13 +8,12 @@ using Original = Bale.Core.Tests.Reference.Requests;
 
 namespace Bale.Core.Tests;
 
-/// <param name="Kind">"create", "cancel", "remove" or "follow", which also ends one.</param>
-/// <param name="Card">Of the list; null for a button of the title's page.</param>
+/// <param name="Kind">"create", "cancel" or "follow", which also ends one.</param>
 /// <param name="Request">The id of the request it is about.</param>
-internal sealed record RequestsButton(string Kind, string Type, long TmdbId, string? Request = null, PagePosition? Card = null);
+internal sealed record RequestsButton(string Kind, string Type, long TmdbId, string? Request = null);
 
 /// <summary>
-/// Today's Requests (Reference/Request*.cs) and Rust's, side by side: the feed and both pages, each signed in to the same
+/// Today's Requests (Reference/Request*.cs) and Rust's, side by side: the feed and a title's page, each signed in to the same
 /// server. Every step is taken by both, and what they ask, show, say and offer must be the same.
 /// </summary>
 internal sealed class RequestsTwin : IDisposable
@@ -22,12 +21,9 @@ internal sealed class RequestsTwin : IDisposable
     private readonly LoopbackApiServer _server;
     private readonly SiloClient _old, _new;
     private readonly Original.RequestsFeedReference _today;
-    private readonly Original.RequestsPageReference _page = new();
 
     /// <summary>The addresses behind each picture key of today's last drawing.</summary>
     private readonly Dictionary<string, HashSet<string>> _pictures = [];
-    private RequestsFocus _focus = RequestsFocus.First;
-    private RequestRows? _rows;
 
     private Original.RequestDetailState? _state;
     private RequestDetail? _title;
@@ -43,22 +39,11 @@ internal sealed class RequestsTwin : IDisposable
         _today = new(GeneratedClient.Of(_old));
     }
 
-    /// <summary>
-    /// The feed has the own requests that the list was made of. Else today's cards go by the requests they were made with, until
-    /// the page reads the list again, and Rust's by what is known since.
-    /// </summary>
-    public bool IsListCurrent { get; private set; }
-
     public RequestsFeed Now => _new.Requests;
 
     public LoopbackApiRequest[] Requests => _server.Requests;
 
-    /// <summary>How many cards each row has.</summary>
-    public int[] Cards => _page.Rows.Select(row => row.Cards.Count).ToArray();
-
-    public Original.RequestTitle Card(int row, int column) => _page.Rows[row].Cards[column].Item;
-
-    /// <summary>What can be pressed now, on both pages.</summary>
+    /// <summary>What can be pressed now.</summary>
     public RequestsButton[] Buttons
     {
         get
@@ -71,15 +56,12 @@ internal sealed class RequestsTwin : IDisposable
                 if (drawn.Cancel is { } request && Now.Capability.Enabled) buttons.Add(new("cancel", title.MediaType, title.TmdbId, request));
                 if (drawn.Actions.Any(action => action.Kind == "follow")) buttons.Add(new("follow", title.MediaType, title.TmdbId));
             }
-            for (var column = 0; IsListCurrent && _page.Rows.Count > 0 && column < _page.Rows[0].Cards.Count; column++)
-                if (_rows!.Card(0, column) is { Offer: { } offer } card) buttons.Add(new(offer.Action, card.Type, card.TmdbId, offer.Id, new(0, column)));
             return [.. buttons];
         }
     }
 
     public Task<RequestMutationResult?> PressAsync(RequestsButton button) => button switch
     {
-        { Card: { } card } => TakeOfferAsync(card.Row, card.Column),
         { Kind: "create" } => CreateAsync(),
         { Kind: "cancel" } => CancelAsync(),
         _ => FollowAsync(),
@@ -95,81 +77,6 @@ internal sealed class RequestsTwin : IDisposable
         Assert.Equal((_today.Capability, _today.LastProbeSummary), (Now.Capability, Now.LastProbeSummary));
         AssertSameError(_today.LastProbeError, Now.LastProbeError);
         return now!;
-    }
-
-    /// <summary>Reads the list, as the page does on every showing.</summary>
-    public async Task<Exception?> LoadAsync()
-    {
-        var (today, now, error) = await BothAsync(() => _today.LoadAsync(), () => Now.LoadAsync());
-        if (today is null || now is null) return error;
-        _page.UpdateRows(today);
-        _rows?.Dispose();
-        _rows = now;
-        _focus = now.Focus(_focus);
-        IsListCurrent = true;
-        AssertSameList();
-        return null;
-    }
-
-    /// <summary>The viewer moves to a card.</summary>
-    public void Focus(int row, int column, int slot)
-    {
-        _page.FocusChanged(row, column, slot);
-        _focus = _focus.MovedTo(_rows!.Rows[row].Key, _rows.Card(row, column)!.Key, new(row, column), slot);
-        AssertSameList();
-    }
-
-    /// <summary>The viewer comes from the menu again: focus starts over.</summary>
-    public void Restart()
-    {
-        _page.EnterFromMenu();
-        _focus = _focus.Restarted();
-        AssertSameList();
-    }
-
-    /// <summary>The list closes with its rows kept.</summary>
-    public void Leave()
-    {
-        _page.Close();
-        _rows!.ForgetTitles();
-        AssertSameList();
-    }
-
-    /// <summary>Focus rested on a card: its title is read for the hero.</summary>
-    /// <param name="logo">Of the title in the library.</param>
-    public async Task<Exception?> EnrichAsync(int row, int column, Uri? logo)
-    {
-        var (item, card) = (Card(row, column), _rows!.Card(row, column)!);
-        var (state, title, error) = await BothAsync(() => _today.LoadDetailAsync(item.MediaType, item.TmdbId),
-            () => Now.LoadDetailAsync(card.Type, card.TmdbId));
-        if (state is null || title is null) return error;
-        using (title)
-        {
-            _pictures.Clear();
-            var expected = _page.Enrich(item, state, logo, PictureKey);
-            using var actual = _rows.SetTitle(card.Key, title, card.Library is null ? null : logo);
-            Assert.Equal(expected is null, actual is null);
-            if (expected is not null) AssertSameDrawing(expected, Parse(actual!), "hero");
-        }
-        AssertSameList();
-        return null;
-    }
-
-    /// <summary>Holding Select on a card and choosing what is offered; null when nothing is. The list must be current.</summary>
-    public async Task<RequestMutationResult?> TakeOfferAsync(int row, int column)
-    {
-        if (Card(row, column).Record is not { } record || _rows!.Card(row, column)!.Offer is not { } offer) return null;
-        return offer.Action == RequestOffer.Cancel
-            ? await ChangeAsync("cancel on the list", () => _today.CancelAsync(record), () => Now.CancelAsync(offer.Id))
-            : await ChangeAsync("remove", () => _today.RemoveFailedAsync(record), () => Now.RemoveFailedAsync(offer.Id));
-    }
-
-    /// <summary>Whether a request is on the list.</summary>
-    public bool Lists(string request)
-    {
-        var listed = _page.Rows.Any(row => row.Cards.Any(card => card.Item.Record?.Id == request));
-        Assert.Equal(listed, _rows!.Lists(request));
-        return listed;
     }
 
     /// <summary>Reads a title's page.</summary>
@@ -211,45 +118,16 @@ internal sealed class RequestsTwin : IDisposable
     {
         _today.Reset();
         Now.Reset();
-        _page.UpdateRows([]);
-        _rows?.Dispose();
         _title?.Dispose();
-        (_rows, _title, _state) = (null, null, null);
-        _focus = _focus.Restarted();
+        (_title, _state) = (null, null);
     }
 
     public void Dispose()
     {
-        _rows?.Dispose();
         _title?.Dispose();
         _old.Dispose();
         _new.Dispose();
         _server.Dispose();
-    }
-
-    public void AssertSameList()
-    {
-        if (_rows is not { } rows) return;
-        Assert.Equal(_page.Rows.Select(row => (row.Key, row.Cards.Count)), rows.Rows.Select(row => (row.Key, row.Cards)));
-        var place = _focus.At;
-        Assert.Equal(_page.Place, (place.Row, place.Column));
-        Assert.Equal(place, rows.Focus(_focus).At);
-        _pictures.Clear();
-        using (var drawing = rows.Draw(_focus)) AssertSameDrawing(_page.Json(PictureKey), Parse(drawing), "list");
-        AssertSamePictures(rows.Pictures);
-        for (var row = 0; row < _page.Rows.Count; row++)
-        {
-            var cards = _page.Rows[row].Cards;
-            for (var column = 0; column < cards.Count; column++)
-            {
-                var card = rows.Card(row, column)!;
-                Assert.Equal(Expected(cards[column].Item, card.Offer), card);
-            }
-            Assert.Null(rows.Card(row, cards.Count));
-        }
-        Assert.Null(rows.Card(_page.Rows.Count, 0));
-        Assert.Null(rows.Card(-1, 0));
-        Assert.Null(rows.Card(0, -1));
     }
 
     /// <summary>The title's page, also while an action is on its way and after one failed.</summary>
@@ -276,16 +154,6 @@ internal sealed class RequestsTwin : IDisposable
             drawn.Cards);
     }
 
-    /// <param name="offered">Rust's own, which counts while the list is older than what is known.</param>
-    private RequestCard Expected(Original.RequestTitle item, RequestOffer? offered)
-    {
-        var offer = item.Record is not { } record || !IsListCurrent ? null
-            : _today.CanCancel(record) ? new RequestOffer(RequestOffer.Cancel, record.Id!, item.Progress!.LongLabel)
-            : _today.CanRemove(record) ? new RequestOffer(RequestOffer.Remove, record.Id!, item.Progress!.LongLabel) : null;
-        return new(item.Key, item.Title, item.MediaType, item.TmdbId, item.LibraryItemToOpen,
-            Original.RequestPresentation.CanRequest(item.MediaType), IsListCurrent ? offer : offered);
-    }
-
     private async Task<RequestMutationResult> ChangeAsync(string press, Func<Task<RequestMutationResult>> today, Func<Task<RequestMutationResult>> now)
     {
         var (expected, actual, error) = await BothAsync(today, now);
@@ -293,7 +161,6 @@ internal sealed class RequestsTwin : IDisposable
         Assert.Equal(expected, actual);
         var became = $"{press}: {(actual!.Succeeded ? "done" : actual.Unconfirmed ? "unconfirmed" : "refused")}";
         _presses[became] = _presses.GetValueOrDefault(became) + 1;
-        AssertSameList();
         AssertSameTitle();
         return actual!;
     }
@@ -309,7 +176,6 @@ internal sealed class RequestsTwin : IDisposable
         var asked = _server.Requests;
         Assert.Equal(Asked(asked[start..middle]).Order(StringComparer.Ordinal), Asked(asked[middle..]).Order(StringComparer.Ordinal));
         AssertSameError(expectedError, error);
-        if (asked[middle..].Any(request => request.Method != "GET" || request.Path.EndsWith("/mine", StringComparison.Ordinal))) IsListCurrent = false;
         return (expected, actual, error);
     }
 

@@ -6,25 +6,21 @@ using Bale.Core.Requests;
 
 namespace Bale.Core.Tests;
 
-/// <summary>Requests as the app uses them: the feed and its two pages in Rust, on a server under a path of its host.</summary>
+/// <summary>Requests as the app uses them: the feed and a title's page in Rust, on a server under a path of its host.</summary>
 public class RequestsFeedTests
 {
     private const string Status = "/silo/api/v2/requests/status";
     private const string Mine = "/silo/api/v2/requests/mine";
-    private const string Discover = "/silo/api/v2/requests/discover";
     private const string Movie = "/silo/api/v2/requests/detail/movie/1";
 
     private const string Enabled = """{"requests_enabled":true,"allowed":true,"state":"available","follow_supported":true}""";
-    private const string RemovableEnabled = """{"requests_enabled":true,"allowed":true,"state":"available","remove_failed_supported":true}""";
     private const string EmptyMine = """{"items":[],"page":{"has_more":false}}""";
-    private const string NoShelves = """{"items":[],"row_order":[]}""";
     private const string Created = """{"id":"r1","media_type":"movie","tmdb_id":1,"title":"A title","status":"pending","state":"pending","outcome":"active","updated_at":"2026-11-02T03:00:00Z"}""";
     private const string Detail = """{"media_type":"movie","tmdb_id":1,"title":"A title","availability":"missing","request":{"requestable":true}}""";
     private const string Pending = """{"id":"r1","media_type":"movie","tmdb_id":1,"state":"pending","status":"pending","outcome":"active"}""";
     private const string Others = """{"media_type":"movie","tmdb_id":1,"title":"A title","request":{"state":"pending","reason":"already_requested","request_id":"someone-else"}}""";
     private const string Follows = "/silo/api/v2/requests/follows/movie/1";
     private const string Following = """{"following":true,"requestable":false,"requested_by_viewer":false,"reason":"already_requested","state":"pending"}""";
-    private const string Failed = """{"id":"r1","media_type":"movie","tmdb_id":1,"title":"Gone","status":"failed","state":"failed","outcome":"failed"}""";
 
     /// <summary>A Silo server that has no requests until a test says what an address answers.</summary>
     private sealed class Server : IDisposable
@@ -36,7 +32,6 @@ public class RequestsFeedTests
         {
             Answers(Status, (200, status));
             Answers(Mine, (200, EmptyMine));
-            Answers(Discover, (200, NoShelves));
             Answers(Movie, (200, Detail));
             _loopback = new(Answer) { Wait = request => Waits(request) };
             Client = new SiloClient(new Uri(_loopback.Uri, "silo/"), new ClientIdentity("device", "TV", "xbox", "Bale"));
@@ -82,12 +77,6 @@ public class RequestsFeedTests
 
     private static string? Heading(RequestDetail title) => title.Draw()!.Drawing.GetProperty("hero").GetProperty("title").GetString();
 
-    private static JsonElement Drawing(RequestRows rows)
-    {
-        using var drawing = rows.Draw(RequestsFocus.First);
-        return JsonElement.Parse(drawing.Span);
-    }
-
     [Fact]
     public async Task StartsHiddenPreservesCapabilityOnFailureAndResetsPerProfile()
     {
@@ -130,56 +119,6 @@ public class RequestsFeedTests
         Assert.True((await feed.RefreshCapabilityAsync()).Enabled);
         Assert.Null(feed.LastProbeError);
         Assert.Equal("requests_enabled=true, allowed=true, state=available, follow_supported=true, remove_failed_supported=null", feed.LastProbeSummary);
-    }
-
-    [Fact]
-    public async Task ReadsAllMineCursorsWithoutWritingAndCachesCompleteRead()
-    {
-        using var server = new Server();
-        server.Answers(Mine, (200, """{"items":[],"page":{"has_more":true,"next_cursor":"next opaque"}}"""), (200, OwnList(Pending)));
-        using var rows = await server.Feed.LoadAsync();
-        Assert.Equal(new RequestRowFacts("mine", 1), Assert.Single(rows.Rows));
-        Assert.Equal("Your requests", Drawing(rows).GetProperty("rows")[0].GetProperty("title").GetString());
-        Assert.Equal(3, server.Requests.Length);
-        Assert.Equal(1, server.Asked(Discover));
-
-        // The list that was read to its end counts for a title too.
-        using var title = await server.Feed.LoadDetailAsync("movie", 1);
-        Assert.Equal(["status:Requested · Pending", "cancel:Cancel request"], Buttons(title));
-        Assert.Equal(4, server.Requests.Length);
-        Assert.Empty(server.Changes);
-        var pages = server.Requests.Where(request => request.Path == Mine).ToArray();
-        Assert.Equal(["limit=50"], pages[0].Parameters);
-        Assert.Equal(["cursor=next opaque", "limit=50"], pages[1].Parameters.Order());
-        Assert.Contains("cursor=next%20opaque", pages[1].Target);
-    }
-
-    [Theory]
-    [InlineData("""{"items":[],"page":{"has_more":true}}""")]
-    [InlineData("""{"items":[],"page":{}}""")]
-    [InlineData("""{"page":{"has_more":false}}""")]
-    public async Task RejectsIncompleteMineWithoutCachingIt(string json)
-    {
-        using var server = new Server();
-        server.Answers(Mine, (200, json), (200, EmptyMine));
-        await Assert.ThrowsAsync<InvalidDataException>(() => server.Feed.LoadAsync());
-        (await server.Feed.LoadDetailAsync("movie", 1)).Dispose();
-        Assert.Equal(2, server.Asked(Mine));
-        (await server.Feed.LoadDetailAsync("movie", 1)).Dispose();
-        Assert.Equal(2, server.Asked(Mine));
-        using var rows = await server.Feed.LoadAsync();
-        Assert.Empty(rows.Rows);
-    }
-
-    [Fact]
-    public async Task RejectsRepeatedMineCursor()
-    {
-        const string page = """{"items":[],"page":{"has_more":true,"next_cursor":"same"}}""";
-        using var server = new Server();
-        server.Answers(Mine, (200, page));
-        var error = await Assert.ThrowsAsync<InvalidDataException>(() => server.Feed.LoadAsync());
-        Assert.Contains("invalid request pagination", error.Message);
-        Assert.Equal(2, server.Asked(Mine));
     }
 
     [Fact]
@@ -257,11 +196,11 @@ public class RequestsFeedTests
         server.Answers("/silo/api/v2/requests/r1/cancel", (504, "{}"));
         var feed = server.Feed;
         await feed.RefreshCapabilityAsync();
-        using var rows = await feed.LoadAsync();
-        Assert.Equal(new RequestOffer(RequestOffer.Cancel, "r1", "Waiting for approval"), rows.Card(0, 0)!.Offer);
+        using var title = await feed.LoadDetailAsync("movie", 1);
+        Assert.Equal("r1", title.Draw()!.Cancel);
         Assert.Empty(server.Changes);
         var result = await feed.CancelAsync("r1");
-        Assert.Null(rows.Card(0, 0)!.Offer);
+        Assert.Null(title.Draw()!.Cancel);
         Assert.True(result.Unconfirmed);
         Assert.Equal(RequestPresentation.UnconfirmedCancel, result.Message);
         Assert.False((await feed.CancelAsync("r1")).Succeeded);
@@ -328,98 +267,6 @@ public class RequestsFeedTests
         Assert.Null(title.NewRequest());
         Assert.Null(title.Reader());
         Assert.Equal(new Uri?[] { null }, title.Pictures(["p"]));
-    }
-
-    [Fact]
-    public async Task RemoveIsOfferedOnlyForFailedRequestsThatDeliveredNothingOnServersThatTakeIt()
-    {
-        using var old = new Server(Enabled);
-        old.Answers(Mine, (200, OwnList(Failed)));
-        await old.Feed.RefreshCapabilityAsync();
-        using var oldRows = await old.Feed.LoadAsync();
-        Assert.Null(oldRows.Card(0, 0)!.Offer);
-        Assert.False((await old.Feed.RemoveFailedAsync("r1")).Succeeded);
-        Assert.Empty(old.Changes);
-
-        static string WithTarget(string id, string status) =>
-            Failed.Replace("\"r1\"", $"\"{id}\"").Replace("}", $$""","targets":[{"status":"{{status}}"}]}""");
-        using var server = new Server(RemovableEnabled);
-        server.Answers(Mine, (200, OwnList(Failed, WithTarget("r2", "failed"), WithTarget("r3", "completed"), Pending.Replace("\"r1\"", "\"r4\""))));
-        await server.Feed.RefreshCapabilityAsync();
-        Assert.True(server.Feed.Capability.RemoveFailedSupported);
-        using var rows = await server.Feed.LoadAsync();
-        var offers = Enumerable.Range(0, 4).Select(column => rows.Card(0, column)!).ToDictionary(card => card.Key, card => card.Offer?.Action);
-        Assert.Equal(RequestOffer.Remove, offers["request:r1"]);
-        Assert.Equal(RequestOffer.Remove, offers["request:r2"]);
-        Assert.Null(offers["request:r3"]);
-        Assert.Equal(RequestOffer.Cancel, offers["request:r4"]);
-        foreach (var kept in new[] { "r3", "r4" }) Assert.False((await server.Feed.RemoveFailedAsync(kept)).Succeeded);
-        Assert.Empty(server.Changes);
-    }
-
-    [Fact]
-    public async Task RemovalDeletesOnceDropsTheRowAndConfirms()
-    {
-        using var server = new Server(RemovableEnabled);
-        server.Answers(Mine, (200, OwnList(Failed)));
-        server.Answers("/silo/api/v2/requests/r1", (204, ""));
-        var feed = server.Feed;
-        await feed.RefreshCapabilityAsync();
-        using var rows = await feed.LoadAsync();
-        Assert.Equal(new RequestOffer(RequestOffer.Remove, "r1", "Request failed"), rows.Card(0, 0)!.Offer);
-
-        Assert.Equal(new(true, "Request removed"), await feed.RemoveFailedAsync("r1"));
-
-        await AssertForgottenAsync(server, rows);
-        var request = Assert.Single(server.Changes);
-        Assert.Equal(("DELETE", "/silo/api/v2/requests/r1", ""), (request.Method, request.Target, request.Body));
-    }
-
-    [Fact]
-    public async Task RemovalElsewhereDropsTheRowSilently()
-    {
-        using var server = new Server(RemovableEnabled);
-        server.Answers(Mine, (200, OwnList(Failed)));
-        server.Answers("/silo/api/v2/requests/r1", (404, """{"type":"urn:silo:problem:not_found","status":404}"""));
-        var feed = server.Feed;
-        await feed.RefreshCapabilityAsync();
-        using var rows = await feed.LoadAsync();
-
-        Assert.Equal(new(true), await feed.RemoveFailedAsync("r1"));
-
-        await AssertForgottenAsync(server, rows);
-    }
-
-    /// <summary>The request is gone from the viewer's own, without another read of them.</summary>
-    private static async Task AssertForgottenAsync(Server server, RequestRows rows)
-    {
-        Assert.Null(rows.Card(0, 0)!.Offer);
-        using var title = await server.Feed.LoadDetailAsync("movie", 1);
-        Assert.Equal(["request:Request"], Buttons(title));
-        Assert.Equal(1, server.Asked(Mine));
-        Assert.False((await server.Feed.RemoveFailedAsync("r1")).Succeeded);
-        Assert.Single(server.Changes);
-    }
-
-    [Fact]
-    public async Task ConflictKeepsTheRowAndSaysWhyAndUncertainAnswersAreNeverResent()
-    {
-        using var server = new Server(RemovableEnabled);
-        server.Answers(Mine, (200, OwnList(Failed)));
-        server.Answers("/silo/api/v2/requests/r1", (409, """{"type":"urn:silo:problem:conflict","status":409}"""), (504, "{}"));
-        var feed = server.Feed;
-        await feed.RefreshCapabilityAsync();
-        using var rows = await feed.LoadAsync();
-
-        var conflict = await feed.RemoveFailedAsync("r1");
-        Assert.False(conflict.Succeeded);
-        Assert.Equal(RequestPresentation.RemoveConflict, conflict.Message);
-        Assert.Equal(RequestOffer.Remove, rows.Card(0, 0)!.Offer?.Action);
-
-        var uncertain = await feed.RemoveFailedAsync("r1");
-        Assert.True(uncertain.Unconfirmed);
-        Assert.Equal(RequestPresentation.UnconfirmedRemove, uncertain.Message);
-        Assert.Equal(["DELETE", "DELETE"], server.Changes.Select(request => request.Method));
     }
 
     [Fact]

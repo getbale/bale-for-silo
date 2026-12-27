@@ -108,39 +108,6 @@ internal sealed partial class CatalogAnswerGenerator
         return request;
     }
 
-    private static readonly string[] ShelfKeys = ["trending_movies", "trending_series", "popular_movies", "popular_series", "İ", "new"];
-
-    /// <summary>Shelves of these titles, with keys, places in the order and titles that come more than once.</summary>
-    public JsonObject RepeatingDiscovery(JsonObject[] titles) => new()
-    {
-        ["items"] = Entries(8, () => new JsonObject
-        {
-            ["key"] = Pick(ShelfKeys), ["title"] = Text(), ["results"] = Entries(9, () => (JsonObject)Pick(titles).DeepClone()),
-        }),
-        ["row_order"] = Chance(40) ? null : Entries(8, () => new JsonObject { ["key"] = Pick(ShelfKeys), ["type"] = Pick("tmdb_chart", "genres") }),
-    };
-
-    /// <summary>GET /requests/discover: shelves of these titles, each key once, sometimes in an order of the admin's.</summary>
-    public JsonObject Discovery(JsonObject[] titles)
-    {
-        string[] keys = ShelfKeys;
-        var discovery = new JsonObject
-        {
-            ["items"] = new JsonArray(Some(keys).Select(key => (JsonNode)new JsonObject
-            {
-                ["key"] = key, ["title"] = Chance(90) ? Text() : null, ["results"] = Results(titles),
-            }).ToArray()),
-        };
-        if (Chance(50))
-        {
-            discovery["row_order"] = new JsonArray(Some([.. keys, "gone"]).Select(key => (JsonNode)new JsonObject
-            {
-                ["key"] = key, ["type"] = Pick(null, "tmdb_chart", "tmdb_list", "studios", "networks", "genres", "Genres"),
-            }).ToArray());
-        }
-        return discovery;
-    }
-
     /// <summary>`RequestMediaState`: how a title stands with the server.</summary>
     public JsonObject Standing(params string[] requests)
     {

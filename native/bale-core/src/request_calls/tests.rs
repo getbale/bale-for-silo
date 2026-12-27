@@ -222,7 +222,7 @@ fn a_read_for_a_viewer_who_left_ends_and_leaves_nothing() {
     assert!(viewer.state().unwrap().own().is_empty());
 }
 
-fn read_list(server: &TestServer, memory: &RequestsMemory) -> Result<RequestsPage, ApiError> {
+fn read_list(server: &TestServer, memory: &RequestsMemory) -> Result<RequestList, ApiError> {
     let arguments = arguments(json!({ "viewer": 1 }));
     list(api(server, &Stop::default()), memory, &arguments)
 }
@@ -245,8 +245,11 @@ fn no_requests() -> Reply {
     ok(json!({ "items": [], "page": { "has_more": false } }))
 }
 
-fn rows(page: &RequestsPage) -> Value {
-    serde_json::from_slice(&page.answer("rows", b"null").unwrap().unwrap()).unwrap()
+/// The rows' keys and how many cards they have.
+fn rows(list: &RequestList) -> Vec<(&str, usize)> {
+    let rows = list.rows().iter();
+    rows.map(|row| (row.key.as_str(), row.cards.len()))
+        .collect()
 }
 
 #[test]
@@ -259,10 +262,7 @@ fn the_list_is_made_of_the_shelves_and_the_own_requests_read_anew() {
     let memory = RequestsMemory::default();
     for reads in 1..=2 {
         let page = read_list(&server, &memory).unwrap();
-        assert_eq!(
-            rows(&page),
-            json!([{ "key": "mine", "cards": 1 }, { "key": "discover:new", "cards": 1 }])
-        );
+        assert_eq!(rows(&page), [("mine", 1), ("discover:new", 1)]);
         let mut targets: Vec<_> = server.requests().iter().map(|r| r.target.clone()).collect();
         targets.sort();
         targets.dedup();
@@ -438,33 +438,24 @@ fn a_page_read_for_a_viewer_who_left_never_opens() {
 #[test]
 fn the_sample_page_offers_what_its_own_requests_allow() {
     let page = sample().unwrap();
-    assert_eq!(
-        rows(&page),
-        json!([{ "key": "sample-mine", "cards": 5 }, { "key": "sample-trending", "cards": 4 }])
-    );
-    let card = |row, column| -> Value {
-        let place = json!({ "row": row, "column": column }).to_string();
-        let card = page.answer("card", place.as_bytes());
-        serde_json::from_slice(&card.unwrap().unwrap()).unwrap()
-    };
-    let offers = [0, 1, 2, 3, 4].map(|column| {
-        let card = card(0, column);
-        (card["key"].clone(), card["offer"]["action"].clone())
+    assert_eq!(rows(&page), [("sample-mine", 5), ("sample-trending", 4)]);
+    let mine = page.rows()[0].cards.iter();
+    let offers = mine.map(|card| {
+        let action = page.offer(card).map(|offer| offer.action);
+        (card.key.as_str(), action)
     });
     let expected = [
-        ("p1", json!("cancel")),
-        ("d1", Value::Null),
-        ("f1", json!("remove")),
-        ("a1", Value::Null),
-        ("x1", Value::Null),
+        ("p1", Some(OfferedAction::Cancel)),
+        ("d1", None),
+        ("f1", Some(OfferedAction::Remove)),
+        ("a1", None),
+        ("x1", None),
     ];
-    assert_eq!(offers, expected.map(|(key, action)| (json!(key), action)));
-    assert_eq!(card(1, 3)["key"], "t4");
-    let drawing = page.answer("draw", br#"{ "row": null, "cards": {} }"#);
-    let drawing: Value = serde_json::from_slice(&drawing.unwrap().unwrap()).unwrap();
-    let details = |row: usize| -> Vec<Value> {
-        let cards = drawing["rows"][row]["cards"].as_array().unwrap().iter();
-        cards.map(|card| card["hero"]["details"].clone()).collect()
+    assert_eq!(offers.collect::<Vec<_>>(), expected);
+    assert_eq!(page.card(1, 3).unwrap().key, "t4");
+    let details = |row: usize| -> Vec<String> {
+        let cards = page.rows()[row].cards.iter();
+        cards.map(|card| page.hero(card).details).collect()
     };
     assert_eq!(
         details(0),

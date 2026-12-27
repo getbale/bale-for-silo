@@ -44,10 +44,6 @@ public sealed class RequestDetail : IDisposable
     /// <summary>The address behind each picture key of a drawing, null for a key it doesn't have.</summary>
     public Uri?[] Pictures(string[] keys) => Ask(page => page.Pictures(keys)) ?? new Uri?[keys.Length];
 
-    /// <summary>The list with this title's hero on a card; null once disposed.</summary>
-    internal BaleCorePage? HeroOn(BaleCorePage list, string card, Uri? logo) =>
-        Ask(page => list.WithRequestTitle(card, page, logo));
-
     /// <param name="answered">See <see cref="BaleCorePage.WithFollow"/>.</param>
     internal void Follow(JsonElement answered)
     {

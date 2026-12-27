@@ -70,6 +70,9 @@
 //!
 //! ABI 64: `bale_app_create` makes every kind of page, a person's too, and `bale_ui_grid_set_person` is gone.
 //!
+//! ABI 65: the Requests page is one of them. `bale_app_fail_next_call` (debug server) takes whether the call gets the answer
+//! of a server that has nothing, instead of none.
+//!
 //! ## The grid pages (ABI 4, unchanged in 5)
 //!
 //! Search (ui-pages.md B.2 item 5), and the drawing of the ABI 63 pages with a grid. The host keeps the server calls

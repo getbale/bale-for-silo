@@ -62,7 +62,6 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
             case RustAppPage rust: rust.RestoreFocus(); break;
             case RustLandingPage landing: landing.RestoreFocus(); break;
             case RustSearchPage search: search.FocusField(); break;
-            case RequestsPage requests: requests.FocusContent(); break;
             case CalendarPage calendar: calendar.FocusContent(); break;
             default: return false;
         }
@@ -300,7 +299,7 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
         }
 
         if (ContentFrame.Content is IBackHandler content && content.OnBack()) return true;
-        if (ContentFrame.Content is RequestsPage)
+        if (ContentFrame.Content is RustAppPage { ShowsRequests: true })
         {
             Select(HomeTab);
             FocusHomeTab();

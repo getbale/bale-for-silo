@@ -23,7 +23,8 @@ const HOLD_LASTS: Duration = Duration::from_secs(60);
 pub struct RequestsMemory(Arc<Mutex<State>>);
 
 /// One viewer's hold on the memory. Once another viewer came it is over: it reads nothing any more and changes nothing.
-#[derive(Clone, Debug)]
+/// The default is one of a memory of its own.
+#[derive(Clone, Debug, Default)]
 pub struct Viewer {
     memory: Arc<Mutex<State>>,
     number: u64,

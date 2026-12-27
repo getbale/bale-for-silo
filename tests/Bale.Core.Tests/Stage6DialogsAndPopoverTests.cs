@@ -47,7 +47,7 @@ public sealed class Stage6DialogsAndPopoverTests
     public void ConfirmationQrAndTextDialogsShareSkylineModalDialog()
     {
         Assert.Equal("SkylineModalDialog", Named(LoadXaml("SettingsPage.xaml"), "ResetPrompt").Name.LocalName);
-        Assert.Equal("SkylineModalDialog", Named(LoadXaml("RequestsPage.xaml"), "ActionDialog").Name.LocalName);
+        Assert.Contains("_question = new SkylineModalDialog();", File.ReadAllText(Path.Combine(XboxSrcRoot, "RustAppPage.xaml.cs")), StringComparison.Ordinal);
         foreach (var name in new[] { "SignOutDialog", "ConnectionDialog", "LinkQrDialog", "LeaveDialog" })
             Assert.Contains("private readonly SkylineModalDialog Dialog = new();",
                 File.ReadAllText(Path.Combine(XboxSrcRoot, "Controls", name + ".cs")), StringComparison.Ordinal);

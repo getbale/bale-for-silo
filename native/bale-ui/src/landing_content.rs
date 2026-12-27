@@ -3,6 +3,7 @@
 
 use crate::card::{BadgeStyle, Face};
 use crate::card_art::CardArt;
+use crate::card_press::CardPress;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Shape {
@@ -114,4 +115,6 @@ pub enum Event {
     },
     /// The empty or error state's button.
     Button,
+    /// Select or Menu on the card with focus, for a page that times them itself. It has no [`Activate`](Self::Activate).
+    Press(CardPress),
 }

@@ -35,8 +35,6 @@ public sealed partial class ShellPage
         var calendar = ContentFrame.Content as CalendarPage;
         // The Rust Calendar takes its own keys; it hands focus back through CalendarPage.
         if (calendar?.RustOwnsFocus(source) == true) return null;
-        // The Rust Requests page likewise.
-        if ((ContentFrame.Content as RequestsPage)?.RustOwnsFocus(source) == true) return null;
         if (calendar?.RouteCalendarOverlay(source, input) is { } calendarOverlay) return calendarOverlay;
         // The reader owns directional input so its synopsis scrolls while Close holds focus.
         if (LandingSynopsisReader.IsOpen && input.Key != FocusInput.Back) return null;

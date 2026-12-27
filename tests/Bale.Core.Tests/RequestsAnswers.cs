@@ -26,8 +26,6 @@ internal sealed class RequestsAnswers
     /// <summary>What reading the own requests gives instead of them.</summary>
     public (int Status, string Json)? MineInstead { get; set; }
 
-    public (int Status, string Json) Discover { get; set; } = (200, """{"items":[],"row_order":[]}""");
-
     /// <summary>By "type/id" as the request's path has it.</summary>
     public Dictionary<string, (int Status, string Json)> Titles { get; } = new();
 
@@ -52,7 +50,6 @@ internal sealed class RequestsAnswers
         _ when Login is { } login && request.Bearer != login => (401, "{}"),
         _ when request.Method != "GET" => Change,
         "/api/v2/requests/status" => Features,
-        "/api/v2/requests/discover" => Discover,
         "/api/v2/requests/mine" => MineInstead ?? MinePage(request.Query.GetValueOrDefault("cursor")),
         var path when path.StartsWith("/api/v2/requests/detail/", StringComparison.Ordinal) =>
             Titles.GetValueOrDefault(path["/api/v2/requests/detail/".Length..], (404, """{"type":"urn:silo:problem:not_found","status":404}""")),

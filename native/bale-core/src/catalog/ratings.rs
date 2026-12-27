@@ -68,13 +68,13 @@ impl Colors {
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct ScoreBox {
-    text: String,
+    pub text: String,
     /// The longest score of this source: its box is never narrower. A box that shows its source's name fits its text.
-    sample: Option<&'static str>,
-    fill: u32,
-    ink: u32,
-    ink_to: u32,
-    outline: u32,
+    pub sample: Option<&'static str>,
+    pub fill: u32,
+    pub ink: u32,
+    pub ink_to: u32,
+    pub outline: u32,
 }
 
 /// One of the scores that show.

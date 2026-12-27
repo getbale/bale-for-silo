@@ -1,6 +1,6 @@
 //! The changes the viewer makes. A new request, a cancellation and a removal are sent once, whatever becomes of them
 //! ([`Rules::ONCE`]): when no usable answer comes, the server may have acted all the same (`RequestMutations.kt`). Only a
-//! refused login ends such a call with nothing done, and C# starts it again with a new one.
+//! refused login ends such a call with nothing done, and whoever made it starts it again with a new one.
 
 use std::time::Instant;
 
@@ -59,8 +59,9 @@ pub struct CreateArguments {
 
 #[derive(Deserialize)]
 pub struct RequestArguments {
-    viewer: u64,
-    id: String,
+    pub viewer: u64,
+    /// The request's.
+    pub id: String,
 }
 
 #[derive(Deserialize)]
@@ -222,9 +223,9 @@ fn confirmed(
     }
 }
 
-/// `RequestsFeed.IsUncertain`, for a request that was sent: the server may have acted, unless it said no or was never
-/// reached.
-fn is_uncertain(error: &ApiError) -> bool {
+/// For a request that was sent: the server may have acted, unless it said no or was never reached
+/// (RequestMutations.kt).
+pub fn is_uncertain(error: &ApiError) -> bool {
     match error {
         ApiError::Refused(refusal) => {
             let kind = refusal.problem.kind.as_deref();

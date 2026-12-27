@@ -6,11 +6,14 @@ use std::sync::Arc;
 
 use bale_app::card_grid::Draw;
 use bale_app::grid_page::GridPage;
+use bale_app::landing_cards;
 use bale_app::page::Page;
 use bale_app::person_page::{self, PersonPage};
-use ui::grid_content;
+use bale_app::requests_page::RequestsPage;
 use ui::win::UiThread;
 use ui::win::grid::{self, GridView};
+use ui::win::landing::{self, LandingView};
+use ui::{grid_content, landing_content};
 use windows_core::Result;
 
 use super::super::{Host, Kind};
@@ -81,6 +84,42 @@ impl View for GridView {
     }
 }
 
+/// It shows no title.
+impl View for LandingView {
+    type Told = landing_content::Event;
+    const KIND: Kind = Kind::Landing;
+
+    fn install(host: &Host, _: String, says: Says<Self::Told>) -> Result<()> {
+        landing::install(Self::new(
+            &host.compositor,
+            &host.root,
+            host.size,
+            &fonts(host.assets),
+            UiThread::current()?,
+            says,
+        )?);
+        Ok(())
+    }
+
+    fn with<T>(what: &str, work: impl FnOnce(&mut Self) -> Result<T>) -> Option<T> {
+        landing::with(what, work)
+    }
+
+    fn picture(&mut self, key: &str, path: Option<PathBuf>, cached: bool) -> Result<()> {
+        self.picture(key, path, cached)
+    }
+
+    fn place(told: &Self::Told) -> usize {
+        use landing_content::Event::{Activate, Focus};
+        match told {
+            Activate { .. } | Focus { .. } => {
+                Self::with("slot", |view| Ok(view.return_slot())).unwrap_or_default()
+            }
+            _ => 0,
+        }
+    }
+}
+
 fn fonts(assets: &Path) -> PathBuf {
     assets.join("Fonts")
 }
@@ -106,6 +145,42 @@ impl Screen for PersonPage {
 
     fn draw(view: &mut GridView, draw: Draw) -> Result<()> {
         draw_grid(view, draw)
+    }
+}
+
+impl Screen for RequestsPage {
+    type View = LandingView;
+
+    fn title(&self) -> String {
+        String::new()
+    }
+
+    fn draw(view: &mut LandingView, draw: landing_cards::Draw) -> Result<()> {
+        draw_landing(view, draw)
+    }
+}
+
+fn draw_landing(view: &mut LandingView, draw: landing_cards::Draw) -> Result<()> {
+    use landing_cards::Draw;
+    match draw {
+        Draw::Rows {
+            rows,
+            badges,
+            focus,
+        } => view.set_rows(rows, badges, Some(focus)),
+        Draw::State(state) => view.set_state(state),
+        Draw::Hero(hero) => view.set_hero(
+            &hero.id,
+            Some(hero.metadata),
+            hero.ratings,
+            Some((hero.details, hero.credit)),
+            Some(hero.logo),
+        ),
+        Draw::FocusCard { row, column } => view.focus_card(row, column),
+        Draw::TimeCards => {
+            view.time_cards();
+            Ok(())
+        }
     }
 }
 

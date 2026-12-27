@@ -116,7 +116,7 @@ mod toast_abi;
 #[path = "app_abi/mod.rs"]
 mod app_abi;
 
-const ABI_VERSION: u32 = 64;
+const ABI_VERSION: u32 = 65;
 
 const OK: i32 = 0;
 const S_FALSE: i32 = 1;
@@ -588,6 +588,13 @@ pub extern "C" fn bale_ui_key(handle: u64, key: i32, is_down: i32, is_repeat: i3
     }
     page(handle, "key", |open| {
         if is_down == 0 && open.field_keys.remove(&key) {
+            return Reply::Handled as i32;
+        }
+        if open.kind == Kind::Landing
+            && landing::with("card key", |view| {
+                Ok(view.card_key(key, is_down != 0, is_repeat != 0))
+            }) == Some(true)
+        {
             return Reply::Handled as i32;
         }
         let Some(action) = Action::from_key(key) else {
@@ -1197,6 +1204,8 @@ fn deliver_landing(handle: u64, events: Events, event: LandingEvent) {
         }
         LandingEvent::Hero { row, column, id } => (4, index(row), index(column), id),
         LandingEvent::Button => (5, -1, -1, String::new()),
+        // Only for the pages whose logic is Rust.
+        LandingEvent::Press(_) => return,
     };
     events(kind, first, second, text.as_ptr(), text.len());
 }

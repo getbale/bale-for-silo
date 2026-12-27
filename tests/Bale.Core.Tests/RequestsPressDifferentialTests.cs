@@ -4,7 +4,7 @@ using Bale.Core.Requests;
 namespace Bale.Core.Tests;
 
 /// <summary>
-/// What a press of a button on the Requests pages becomes when Rust sends it, against the C# it replaces, for every answer
+/// What a press of a button on a title's request page becomes when Rust sends it, against the C# it replaces, for every answer
 /// there can be. Above all: how often it is sent.
 /// </summary>
 public sealed class RequestsPressDifferentialTests
@@ -40,7 +40,6 @@ public sealed class RequestsPressDifferentialTests
     [Theory]
     [InlineData("create")]
     [InlineData("cancel")]
-    [InlineData("remove")]
     [InlineData("follow")]
     [InlineData("unfollow")]
     public async Task APressEndsTheSameWhateverTheAnswer(string button)
@@ -76,7 +75,6 @@ public sealed class RequestsPressDifferentialTests
     [Theory]
     [InlineData("create")]
     [InlineData("cancel")]
-    [InlineData("remove")]
     [InlineData("follow")]
     public async Task APressWithAnOldLoginIsSentAgainWithTheNewOne(string button)
     {
@@ -93,11 +91,10 @@ public sealed class RequestsPressDifferentialTests
         Assert.All([asked[1], asked[4]], request => Assert.Equal(RequestsAnswers.Refresh, request.Path));
     }
 
-    /// <summary>A pending request, a failed one, and a title that the button is for.</summary>
+    /// <summary>A title that the button is for.</summary>
     private static RequestsAnswers WithSomethingFor(string button)
     {
-        static JsonObject Own(int id, string state, string outcome) => JsonNode.Parse(
-            $$"""{"id":"r{{id}}","media_type":"movie","tmdb_id":{{id}},"title":"T","state":"{{state}}","status":"{{state}}","outcome":"{{outcome}}"}""")!.AsObject();
+        var own = JsonNode.Parse("""{"id":"r1","media_type":"movie","tmdb_id":3,"title":"T","state":"pending","status":"pending","outcome":"active"}""")!.AsObject();
         var standing = button switch
         {
             "follow" => """{"state":"pending","reason":"already_requested"}""",
@@ -106,25 +103,23 @@ public sealed class RequestsPressDifferentialTests
         };
         return new()
         {
-            Mine = [Own(1, "pending", "active"), Own(2, "failed", "failed")],
+            Mine = button == "cancel" ? [own] : [],
             Titles = { ["movie/3"] = (200, $$"""{"media_type":"movie","tmdb_id":3,"title":"T","request":{{standing}} }""") },
         };
     }
 
-    /// <summary>Another viewer opens the list and the title.</summary>
+    /// <summary>Another viewer opens the title.</summary>
     private static async Task OpenAsync(RequestsTwin twin)
     {
         twin.Reset();
         await twin.StatusAsync();
-        Assert.Null(await twin.LoadAsync());
-        Assert.Null(await twin.OpenAsync("movie", 3, force: false));
+        Assert.Null(await twin.OpenAsync("movie", 3));
     }
 
     private static Task<RequestMutationResult?> PressAsync(RequestsTwin twin, string button) => button switch
     {
         "create" => twin.CreateAsync(),
-        "cancel" => twin.TakeOfferAsync(0, 0),
-        "remove" => twin.TakeOfferAsync(0, 1),
+        "cancel" => twin.CancelAsync(),
         _ => twin.FollowAsync(),
     };
 }

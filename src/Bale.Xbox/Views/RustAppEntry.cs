@@ -11,6 +11,8 @@ namespace Bale.Xbox.Views;
 /// </summary>
 public sealed class RustAppEntry
 {
+    internal const string RequestsKind = "requests";
+
     private readonly string? _profileId;
     private readonly Func<AppPage> _make;
     private AppPage? _page;
@@ -28,6 +30,13 @@ public sealed class RustAppEntry
         new(client, () => client.CreateGridPage(source, settings?.Filter, settings?.Preserve == true)) { Kind = "grid", Source = source, Settings = settings };
 
     internal static RustAppEntry Person(string personId, SiloClient client) => new(client, () => client.CreatePersonPage(personId)) { Kind = "person" };
+
+    internal static RustAppEntry Requests(SiloClient client) => new(client, () => client.CreateRequestsPage()) { Kind = RequestsKind };
+
+#if DEBUG_SERVER
+    /// <summary>The Requests page with built-in rows, of which nothing is sent.</summary>
+    internal static RustAppEntry RequestsSample(SiloClient client) => new(client, () => client.CreateRequestsPage(sample: true)) { Kind = "requests-sample" };
+#endif
 
     public SiloClient Client { get; }
 

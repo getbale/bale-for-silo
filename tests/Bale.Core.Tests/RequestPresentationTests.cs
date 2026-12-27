@@ -6,8 +6,8 @@ using Bale.Core.Requests;
 namespace Bale.Core.Tests;
 
 /// <summary>
-/// How requests stand, in words and in what can be done about them, as the two pages of Requests show it for a server's
-/// answers. The rules are Rust's (native/bale-core request_presentation.rs, request_detail.rs, request_calls/rows.rs).
+/// How requests stand, in words and in what can be done about them, as a title's request page shows it for a server's
+/// answers. The rules are Rust's (native/bale-core request_presentation.rs, request_detail.rs).
 /// </summary>
 public sealed class RequestPresentationTests : IDisposable
 {
@@ -80,56 +80,6 @@ public sealed class RequestPresentationTests : IDisposable
         Assert.Equal(expected, (await Feed.RefreshCapabilityAsync()).Enabled);
     }
 
-    [Fact]
-    public async Task GroupsOwnRequestsAndUsesServerDiscoverOrderSkippingUnsupportedRows()
-    {
-        _answers.Mine =
-        [
-            Record("landed", "available", "2026-11-01"), Record("failed", "failed", "2026-11-02"),
-            Record("old", "pending", "2026-10-01"), Record("new", "pending", "2026-10-02"),
-            Record("cancelled", "cancelled", "2026-11-02"), Record("ebook", "pending", "2026-11-02", "ebook"),
-        ];
-        Discover("""[{"key":"second","type":"tmdb_chart"},{"key":"brands","type":"studios"},{"key":"first","type":"tmdb_list"},{"key":"empty","type":"tmdb_chart"}]""",
-            Section("first", Result("movie", 1)), Section("second", Result("series", 2), Result("ebook", 3)),
-            Section("brands", Result("movie", 4)), Section("empty", Result("ebook", 5)));
-        using var rows = await Feed.LoadAsync();
-        Assert.Equal([new("mine", 4), new("discover:second", 1), new("discover:first", 1)], rows.Rows);
-        Assert.Equal(["request:new", "request:old", "request:failed", "request:landed"],
-            Enumerable.Range(0, 4).Select(column => rows.Card(0, column)!.Key));
-    }
-
-    [Fact]
-    public async Task LegacyDiscoveryInterleavesAndDeduplicatesMoviesAndSeries()
-    {
-        Discover("[]", Section("trending_movies", Result("movie", 1), Result("movie", 1), Result("movie", 3)),
-            Section("trending_series", Result("series", 2), Result("series", 4)),
-            Section("popular_movies", Result("movie", 9)), Section("upcoming_movies", Result("movie", 10)));
-        using (var rows = await Feed.LoadAsync())
-        {
-            Assert.Equal(["Trending now", "Crowd favorites"], Drawing(rows).EnumerateArray().Select(row => row.GetProperty("title").GetString()));
-            Assert.Equal([1L, 2L, 4L, 3L], Enumerable.Range(0, rows.Rows[0].Cards).Select(column => rows.Card(0, column)!.TmdbId));
-        }
-        Discover("[]");
-        using var none = await Feed.LoadAsync();
-        Assert.Empty(none.Rows);
-    }
-
-    [Theory]
-    [InlineData(" MOVIE ", true)]
-    [InlineData("series", true)]
-    [InlineData("audiobooks", true)]
-    [InlineData("audiobook", true)]
-    [InlineData("ebook", false)]
-    [InlineData("person", false)]
-    public async Task FiltersLikeTvRequestPresentation(string type, bool expected)
-    {
-        _answers.Mine = [Record("own", "pending", "2026-11-02", type)];
-        Discover("""[{"key":"shelf"}]""", Section("shelf", Result(type, 1)));
-        using var rows = await Feed.LoadAsync();
-        string[] shown = expected ? ["mine", "discover:shelf"] : [];
-        Assert.Equal(shown, rows.Rows.Select(row => row.Key));
-    }
-
     [Theory]
     [InlineData("quota_exceeded", "Request limit reached")]
     [InlineData("blocked", "You can't request media right now")]
@@ -145,7 +95,7 @@ public sealed class RequestPresentationTests : IDisposable
     }
 
     [Fact]
-    public async Task FormatsDatesQualityAndArtwork()
+    public async Task FormatsDatesAndQuality()
     {
         Assert.Equal("Nov 2", RequestPresentation.Day(DateTimeOffset.Parse("2026-11-02T03:00:00Z"), TimeZoneInfo.Utc, CultureInfo.GetCultureInfo("en-US")));
         var own = Record("own", "pending", "2026-11-02");
@@ -153,11 +103,6 @@ public sealed class RequestPresentationTests : IDisposable
         Assert.EndsWith(" · 1080p downloading · 4K queued", Details(await ShowAsync(Detail(), own)));
         own["targets"]!.AsArray().RemoveAt(1);
         Assert.EndsWith(" · 1080p", Details(await ShowAsync(Detail(), own)));
-
-        var pictures = await PicturesAsync("/poster.jpg", "/backdrop.jpg");
-        Assert.Equal(("https://image.tmdb.org/t/p/w500/poster.jpg", "https://image.tmdb.org/t/p/w780/backdrop.jpg"), pictures);
-        Assert.Equal(("https://example.com/poster.jpg", null), await PicturesAsync("https://example.com/poster.jpg", " "));
-        Assert.Equal((null, null), await PicturesAsync("file:///private", null));
     }
 
     [Fact]
@@ -263,99 +208,6 @@ public sealed class RequestPresentationTests : IDisposable
         Assert.Equal("Directed by A director · Request failed", Details(await ShowAsync(Directed(), own)));
     }
 
-    [Theory]
-    [InlineData("movie", "2026 · Movie")]
-    [InlineData("series", "2026 · Series")]
-    public async Task RequestsLandingHeroMetadataNamesTheType(string type, string expected)
-    {
-        var title = Result(type, 7);
-        (title["year"], title["vote_average"]) = (2026, 7.1);
-        Discover("""[{"key":"shelf"}]""", Section("shelf", title));
-        using var rows = await Feed.LoadAsync();
-        var hero = Drawing(rows)[0].GetProperty("cards")[0].GetProperty("hero");
-        Assert.Equal(expected, hero.GetProperty("metadata")[0].GetString());
-        Assert.Single(hero.GetProperty("ratings").EnumerateArray());
-    }
-
-    [Theory]
-    [InlineData(null, null, null, "Directed by A director")]
-    [InlineData("pending", "active", "1080p", "Directed by A director · Requested · Pending · 1080p")]
-    [InlineData("processing", "active", "4K", "Directed by A director · On the way · 4K")]
-    [InlineData("declined", "declined", null, "Directed by A director · Declined · Request limit reached")]
-    [InlineData("failed", "failed", null, "Directed by A director · Request failed · Request limit reached")]
-    [InlineData("available", null, null, "Directed by A director · In your library")]
-    [InlineData("pending", null, null, "Directed by A director · Requested by another member")]
-    public async Task RequestsLandingDetailsLineUsesTheRequestDetailStatus(string? status, string? outcome, string? quality, string expected)
-    {
-        var detail = Directed();
-        JsonObject? own = null;
-        if (outcome is not null)
-        {
-            own = Record("own", status!, "2026-11-02");
-            (own["outcome"], own["status"], own["outcome_reason"]) = (outcome, status, "quota_exceeded");
-            if (quality is not null) own["targets"] = new JsonArray(new JsonObject { ["quality"] = quality });
-        }
-        else if (status == "available") detail["availability"] = status;
-        else if (status is not null) detail["request"] = new JsonObject { ["state"] = status, ["reason"] = "already_requested" };
-        Discover("""[{"key":"shelf"}]""", Section("shelf", Result("movie", 1)));
-        using var title = await OpenAsync(detail, own);
-        using var rows = await Feed.LoadAsync();
-        using var hero = rows.SetTitle("tmdb:movie:1", title, logo: null)!;
-        Assert.Equal(expected, JsonElement.Parse(hero.Span).GetProperty("details").GetString());
-    }
-
-    [Fact]
-    public async Task TheListsJsonHasTheShapeTheDllReads()
-    {
-        var title = Result("movie", 1);
-        title["title"] = "A title: the sequel";
-        Discover("[]", Section("trending_movies", title));
-        using var rows = await Feed.LoadAsync();
-        using var drawing = rows.Draw(RequestsFocus.First);
-        var root = JsonElement.Parse(drawing.Span);
-        Assert.Equal(JsonValueKind.Null, root.GetProperty("badge_style").ValueKind);
-        var row = root.GetProperty("rows")[0];
-        Assert.Equal("Trending now", row.GetProperty("title").GetString());
-        Assert.Equal("poster", row.GetProperty("shape").GetString());
-        var card = row.GetProperty("cards")[0];
-        Assert.Equal("tmdb:movie:1", card.GetProperty("id").GetString());
-        var hero = card.GetProperty("hero");
-        Assert.Equal("A TITLE", hero.GetProperty("title").GetString());
-        Assert.Equal("THE SEQUEL", hero.GetProperty("subtitle").GetString());
-        Assert.Equal(JsonValueKind.Array, hero.GetProperty("ratings").ValueKind);
-    }
-
-    [Fact]
-    public async Task ReturnSendsRailPositionsAndStablePictureKeysTogether()
-    {
-        var focus = RequestsFocus.First.MovedTo("discover:shelf", "tmdb:movie:2", new(0, 1), slot: 1);
-        var keys = await SignedAsync("first");
-        Assert.Equal(3, keys.Distinct().Count());
-        // A server signs its addresses anew with every answer: they are the same pictures.
-        Assert.Equal(keys, await SignedAsync("second"));
-
-        // The second card's poster, logo and backdrop.
-        async Task<string[]> SignedAsync(string signature)
-        {
-            var landed = Result("movie", 2);
-            (landed["availability"], landed["library_content_id"]) = ("available", "library");
-            (landed["poster_path"], landed["backdrop_path"]) = ($"https://art.example/poster.jpg?{signature}", $"https://art.example/wide.jpg?{signature}");
-            _answers.Titles["movie/2"] = (200, landed.ToJsonString());
-            Discover("""[{"key":"shelf"}]""", Section("shelf", Result("movie", 1), landed));
-            using var rows = await Feed.LoadAsync();
-            using var title = await Feed.LoadDetailAsync("movie", 2);
-            rows.SetTitle("tmdb:movie:2", title, new Uri($"https://art.example/logo.png?{signature}"))!.Dispose();
-            var rail = Drawing(rows, focus)[0];
-            Assert.Equal(1, rail.GetProperty("column").GetInt32());
-            Assert.Equal(1, rail.GetProperty("slot").GetInt32());
-            var card = rail.GetProperty("cards")[1];
-            var hero = card.GetProperty("hero");
-            var shown = new[] { card.GetProperty("picture"), hero.GetProperty("logo"), hero.GetProperty("backdrop") }.Select(key => key.GetString()!).ToArray();
-            Assert.All(rows.Pictures(shown), address => Assert.Equal("?" + signature, address!.Query));
-            return shown;
-        }
-    }
-
     [Fact]
     public async Task RustRequestDetailJsonCarriesTheRowTheAlertAndTheRail()
     {
@@ -422,30 +274,6 @@ public sealed class RequestPresentationTests : IDisposable
         await Feed.RefreshCapabilityAsync();
     }
 
-    /// <summary>The addresses that a card's poster and its hero's backdrop come from.</summary>
-    private async Task<(string? Poster, string? Backdrop)> PicturesAsync(string? poster, string? backdrop)
-    {
-        var title = Result("movie", 1);
-        (title["poster_path"], title["backdrop_path"]) = (poster, backdrop);
-        Discover("""[{"key":"shelf"}]""", Section("shelf", title));
-        using var rows = await Feed.LoadAsync();
-        // The shelf is the last row: the viewer's own requests come first.
-        var card = Drawing(rows).EnumerateArray().Last().GetProperty("cards")[0];
-        return (Address(card.GetProperty("picture")), Address(card.GetProperty("hero").GetProperty("backdrop")));
-
-        string? Address(JsonElement key) => key.GetString() is { } name ? rows.Pictures([name])[0]!.AbsoluteUri : null;
-    }
-
-    private void Discover(string order, params JsonObject[] sections) =>
-        _answers.Discover = (200, new JsonObject { ["items"] = new JsonArray(sections), ["row_order"] = JsonNode.Parse(order) }.ToJsonString());
-
-    /// <summary>The rows as bale_ui reads them.</summary>
-    private static JsonElement Drawing(RequestRows rows, RequestsFocus? focus = null)
-    {
-        using var drawing = rows.Draw(focus ?? RequestsFocus.First);
-        return JsonElement.Parse(drawing.Span).GetProperty("rows");
-    }
-
     /// <summary>The buttons: "status:Requested · Pending:clock | follow:Stop notifying me:on" and so on.</summary>
     private static string Row(RequestDrawing shown) => string.Join(" | ", shown.Actions.Select(action =>
         $"{action.Kind}:{action.Label}{(action.Icon is { } icon ? $":{icon}" : "")}{(action.On ? ":on" : "")}"));
@@ -474,7 +302,4 @@ public sealed class RequestPresentationTests : IDisposable
     {
         ["media_type"] = type, ["tmdb_id"] = id, ["title"] = "Title", ["request"] = new JsonObject { ["requestable"] = true },
     };
-
-    private static JsonObject Section(string key, params JsonNode[] titles) =>
-        new() { ["key"] = key, ["title"] = key, ["results"] = new JsonArray(titles) };
 }

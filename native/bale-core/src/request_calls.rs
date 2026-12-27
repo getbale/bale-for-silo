@@ -1,12 +1,12 @@
-//! What the Requests pages read and change, as calls of `abi_api.rs` (in C#: `RequestsFeed`; docs/ui/behavior-spec.md
-//! PM-Req and PM-ReqList). A request that starts a download is never sent twice by itself: `writes.rs`.
+//! What the Requests pages of native/bale-app read and change (docs/ui/behavior-spec.md PM-Req and PM-ReqList), and what
+//! the server lets the viewer do (in C#: `RequestsFeed`). A request that starts a download is never sent twice by itself: `writes.rs`.
 
 mod answers;
 mod card;
 mod detail_page;
+mod list;
 mod memory;
 mod own_requests;
-mod requests_page;
 mod rows;
 #[cfg(feature = "debug-probes")]
 mod sample;
@@ -22,30 +22,32 @@ use crate::catalog::wire::requests::{
 };
 use crate::dotnet::is_blank;
 use crate::page_calls::{ends_call, read_answer, unless_ended};
-use memory::{Features, TitleId};
+use memory::Features;
 use own_requests::own_requests;
 use rows::rows;
 
+pub use card::{LoadedTitle, RequestCard};
 pub use detail_page::RequestDetailPage;
-pub use memory::RequestsMemory;
-pub use requests_page::RequestsPage;
+pub use list::{CardFocus, ListFocus, Offer, OfferedAction, RequestList, RequestRow};
+pub use memory::{RequestsMemory, TitleId};
 #[cfg(feature = "debug-probes")]
 pub use sample::sample;
-pub use writes::{cancel, create, follow, remove};
+pub use writes::{Outcome, RequestArguments, cancel, create, follow, is_uncertain, remove};
 
+/// Whose call it is: C# counts the viewers, and the memory knows whose it is by that number.
 #[derive(Deserialize)]
 pub struct ViewerArguments {
-    viewer: u64,
+    pub viewer: u64,
 }
 
 #[derive(Deserialize)]
 pub struct TitleArguments {
-    viewer: u64,
+    pub viewer: u64,
     #[serde(rename = "type")]
-    media_type: String,
-    id: i64,
+    pub media_type: String,
+    pub id: i64,
     /// Reads the own requests also when the last read still counts.
-    force: bool,
+    pub force: bool,
 }
 
 /// What the server lets the viewer do, and its own words for `GET /rust-requests`.
@@ -109,7 +111,7 @@ pub fn list(
     api: Api,
     memory: &RequestsMemory,
     arguments: &ViewerArguments,
-) -> Result<RequestsPage, ApiError> {
+) -> Result<RequestList, ApiError> {
     const INCOMPLETE: ApiError =
         ApiError::Invalid("The server returned incomplete request discovery.");
     let viewer = memory.viewer(arguments.viewer)?;
@@ -133,7 +135,7 @@ pub fn list(
     if !sections.0.iter().all(is_complete) {
         return Err(INCOMPLETE);
     }
-    Ok(RequestsPage::new(viewer, rows(&own, &discovery)))
+    Ok(RequestList::new(viewer, rows(&own, &discovery)))
 }
 
 /// A title that can be requested, and the viewer's own requests as they count or, with `force`, read anew.

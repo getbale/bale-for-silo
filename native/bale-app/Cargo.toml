@@ -6,6 +6,10 @@ license = "AGPL-3.0-only"
 description = "What Bale's pages load, remember and do on a key (docs/rust-app-plan.md), without a call of Windows"
 publish = false
 
+[features]
+# For the debug server: pages with built-in samples.
+debug-probes = ["bale-core/debug-probes"]
+
 [dependencies]
 bale-core = { path = "../bale-core" }
 serde = { version = "1", features = ["derive"] }
@@ -14,7 +18,7 @@ unicode-segmentation = "1.13"
 ui = { package = "bale-ui", path = "../bale-ui" }
 
 [dev-dependencies]
-bale-core = { path = "../bale-core", features = ["test-server"] }
+bale-core = { path = "../bale-core", features = ["debug-probes", "test-server"] }
 
 [lints.rust]
 unsafe_code = "forbid"

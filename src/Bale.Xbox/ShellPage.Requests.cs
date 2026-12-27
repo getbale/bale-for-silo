@@ -46,11 +46,7 @@ public sealed partial class ShellPage
             // A model focus on a vanished row moves to the row now in its place (the model clamps it).
             ShowRequestsRow(capability.Enabled);
             // Never eject on an unresolved probe; transient errors preserve the previous answer in Core.
-            if (capability.Resolved && !capability.Enabled && ContentFrame.Content is RequestsPage && _rootTabs.Count > 0
-#if DEBUG_SERVER
-                && !Services.DebugRequestsSample.Active
-#endif
-                )
+            if (capability.Resolved && !capability.Enabled && ContentFrame.Content is RustAppPage { ShowsOwnRequests: true } && _rootTabs.Count > 0)
             {
                 Select(HomeTab);
                 FocusSelectedTab();
@@ -85,14 +81,14 @@ public sealed partial class ShellPage
 
     private void OpenRequestsFromMenu()
     {
-        if (Session.Client?.Requests.Capability.Enabled != true) return;
+        if (Session.Client is not { Requests.Capability.Enabled: true } client) return;
         ClosePanels();
         _personalReturnToProfile = false;
-        if (ContentFrame.Content is RequestsPage requests) requests.EnterFromMenu();
+        if (ContentFrame.Content is RustAppPage { ShowsRequests: true } requests) requests.EnterAgain();
         else
         {
             // Requests is a secondary route, not another root tab: Back pops the previous root.
-            ContentFrame.Navigate(typeof(RequestsPage));
+            ContentFrame.Navigate(typeof(RustAppPage), RustAppEntry.Requests(client));
         }
     }
 
@@ -100,12 +96,10 @@ public sealed partial class ShellPage
     /// <summary>POST /show/requests-sample: the Requests page with built-in rows, whatever the server's capability.</summary>
     internal bool OpenRequestsSample()
     {
-        // A Requests page already open would clear the flag when it unloads after the new one loaded.
-        if (ContentFrame.Content is RequestsPage) return false;
+        if (Session.Client is not { } client || ContentFrame.Content is RustAppPage { ShowsRequests: true }) return false;
         ClosePanels();
         _personalReturnToProfile = false;
-        Services.DebugRequestsSample.Active = true;
-        ContentFrame.Navigate(typeof(RequestsPage));
+        ContentFrame.Navigate(typeof(RustAppPage), RustAppEntry.RequestsSample(client));
         return true;
     }
 #endif

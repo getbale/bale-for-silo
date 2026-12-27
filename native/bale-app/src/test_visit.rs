@@ -1,6 +1,7 @@
 //! Runs a page against a server, with a stand-in for the drawn page that holds what is on screen.
 
 pub mod grid;
+pub mod landing;
 
 use std::sync::{Arc, Mutex, MutexGuard};
 
@@ -57,6 +58,8 @@ pub struct Visit<P: Page, S, L> {
     pub screen: S,
     /// What the page asked the host for, without the names for the screen reader.
     pub asked: Vec<Request>,
+    /// What the page last said has focus.
+    pub focused: Option<(Option<usize>, String)>,
     /// Calls the server has not answered yet: only with `is_slow`.
     pub waiting: Vec<P::Call>,
     pub is_slow: bool,
@@ -88,6 +91,7 @@ impl<P: Page, S: Screen<Draw = P::Draw, Told = P::Drawn>, L: Library> Visit<P, S
             memory: Memory::default(),
             screen: S::new(),
             asked: Vec::new(),
+            focused: None,
             waiting: Vec::new(),
             is_slow: false,
             waits: Vec::new(),
@@ -158,7 +162,9 @@ impl<P: Page, S: Screen<Draw = P::Draw, Told = P::Drawn>, L: Library> Visit<P, S
                         names.iter().collect::<Vec<_>>()
                     );
                 }
-                page::Step::Ask(Request::Focused { .. }) => {}
+                page::Step::Ask(Request::Focused { index, name }) => {
+                    self.focused = Some((index, name));
+                }
                 page::Step::Ask(request) => self.asked.push(request),
                 page::Step::Wait { timer, ticket, .. } => {
                     self.waits.retain(|(waiting, _)| *waiting != timer);
@@ -225,6 +231,15 @@ impl<P: Page, S: Screen<Draw = P::Draw, Told = P::Drawn>, L: Library> Visit<P, S
 
     pub fn told(&mut self, told: Told) {
         self.step(page::Event::Told(told));
+    }
+
+    /// The viewer answers the open question: it had focus, and the page gets it back before it hears the answer.
+    pub fn answer_question(&mut self, answer: Told) {
+        let is_open = matches!(self.asked.last(), Some(Request::Question { .. }));
+        assert!(is_open, "{:?}", self.asked);
+        self.step(page::Event::HostFocus(false));
+        self.step(page::Event::HostFocus(true));
+        self.told(answer);
     }
 
     /// The menu as the host shows it.

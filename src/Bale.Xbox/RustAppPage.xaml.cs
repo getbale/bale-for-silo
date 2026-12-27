@@ -20,7 +20,7 @@ namespace Bale.Xbox;
 
 /// <summary>
 /// The XAML side of every page whose logic is Rust: the grid pages (History, Watchlist, Favorites, a row's Explore all, a
-/// Collection, a library's Collections and Browse) and a person's page. What they load, remember and do is
+/// Collection, a library's Collections and Browse), a person's page and Requests. What they load, remember and do is
 /// native/bale-app's, and native/bale-ui draws them; this page gives them a place, keys, focus and Narrator, and does what
 /// they ask for (host.rs's <c>Request</c>). A failed open shows the error state (RustPageFailure, behavior-spec ST-6).
 /// </summary>
@@ -38,8 +38,9 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
     // Sort and Filter, made when first opened.
     private OverlayMenuPanel? _menu;
     private bool _menuLeadsBack;
-    // A long text over the page, made when first opened.
+    // A long text over the page, and a question before something that can't be undone; made when first opened.
     private SkylineModalDialog? _reader;
+    private SkylineModalDialog? _question;
     private long _usedBackAt = -SamePressMs;
     private bool _leaving;
 
@@ -50,6 +51,7 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
         AccentGradient.Attach(Root);
         Loaded += OnLoaded;
         Unloaded += (_, _) => Close();
+        PreviewKeyDown += OnFailureKey;
         Host.SizeChanged += (_, e) => _rust?.Resize((float)e.NewSize.Width, (float)e.NewSize.Height, PixelScale);
         Host.KeyDown += OnHostKey;
         Host.KeyUp += OnHostKeyUp;
@@ -69,7 +71,7 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
 
     private static float PixelScale => (float)DisplayInformation.GetForCurrentView().RawPixelsPerViewPixel;
 
-    /// <summary>In the shell's own frame (For You's saved lists, a library's Collections), under its top bar.</summary>
+    /// <summary>In the shell's own frame (For You's saved lists, a library's Collections, Requests), under its top bar.</summary>
     private bool Inline => ShellPage.Current is { } shell && !ReferenceEquals(Frame, shell.Frame);
 
     // ---- On and off the screen
@@ -84,6 +86,7 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
     {
         _menu?.Hide();
         _reader?.Hide();
+        _question?.Hide();
         base.OnNavigatedFrom(e);
     }
 
@@ -175,6 +178,21 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
             case "reader":
                 ShowReader(new SynopsisReaderContent(Text(request, "title")!, Text(request, "facts"), Tagline: null, Synopsis: Text(request, "text")!));
                 break;
+            case "request_title" when entry.IsCurrent(Session.Client):
+                ShellPage.Current?.OpenRequestDetail(new RequestDetailEntry(Text(request, "type")!, request.GetProperty("tmdb_id").GetInt64()));
+                break;
+            case "toast":
+                Toasts.Show(Text(request, "text")!, kind: Text(request, "kind") == "done" ? ToastKind.Done : ToastKind.Info);
+                break;
+            case "question":
+                ShowQuestion(request);
+                break;
+            case "take_focus":
+                RestoreFocus();
+                break;
+            case "logo":
+                _ = TellLogoAsync(entry, Text(request, "content_id")!);
+                break;
         }
     }
 
@@ -187,6 +205,17 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
     {
         await entry.Client.Detail.WhenWritesSettledAsync();
         entry.Page.Tell("writes_settled", json => json.WriteNumber("ticket", ticket));
+    }
+
+    private static async Task TellLogoAsync(RustAppEntry entry, string contentId)
+    {
+        Uri? logo = null;
+        try
+        {
+            logo = (await entry.Client.Detail.GetAsync(contentId)).LogoUrl;
+        }
+        catch (Exception ex) { Log.Error("Rust page logo", ex); }
+        entry.Page.TellLogo(contentId, logo);
     }
 
     /// <summary>The badges or the rating sources were read again: a page on screen gets them.</summary>
@@ -252,6 +281,30 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
         if (!_reader.IsOpen) _reader.ShowReader(content);
     }
 
+    // ---- A question
+
+    private void ShowQuestion(JsonElement request)
+    {
+        // Host has focus again before the page hears the answer, which may bring the next question.
+        void Answer(string answer)
+        {
+            RestoreFocus();
+            _entry?.Page.Tell(answer);
+        }
+
+        if (_question is null)
+        {
+            _question = new SkylineModalDialog();
+            _question.Confirmed += () => Answer("confirmed");
+            _question.Dismissed += () => Answer("dismissed");
+            Root.Children.Add(_question);
+        }
+        var confirmFirst = Text(request, "first") == "confirm";
+        _question.ShowModal(Text(request, "title")!, Text(request, "text"), primaryLabel: Text(request, "other")!,
+            destructiveLabel: Text(request, "confirm"),
+            initialFocus: confirmFirst ? SkylineModalDialogAction.Destructive : SkylineModalDialogAction.Primary, cancelLast: confirmFirst);
+    }
+
     // ---- The card menu
 
     private RustCardTarget? FocusedCard()
@@ -264,13 +317,13 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
 
     public void RestoreFocus()
     {
-        if (_failure.Focus() || _menu?.IsOpen == true || _reader?.IsOpen == true) return;
+        if (_failure.Focus() || _menu?.IsOpen == true || _reader?.IsOpen == true || _question?.IsOpen == true) return;
         Host.Focus(FocusState.Programmatic);
     }
 
     public bool OnBack()
     {
-        if (_reader?.Dismiss() == true) return true;
+        if (_reader?.Dismiss() == true || _question?.Dismiss() == true) return true;
         if (_menu?.IsOpen == true)
         {
             _entry?.Page.Tell("menu_back");
@@ -295,8 +348,9 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
                 break;
             case RustUi.KeyReply.LeaveUp:
                 // Up from the first row, the pills or a person's bio: the top bar. A pushed page's Back, whose Down comes back to Host
-                // (BackBar remembers it), where Rust still has its card; inline, the shell's selected tab.
-                if (Inline) ShellPage.Current?.FocusSelectedTab();
+                // (BackBar remembers it), where Rust still has its card; inline, the shell's selected tab, or the avatar whose menu has Requests.
+                if (ShowsRequests) ShellPage.Current?.FocusRequestsAvatar();
+                else if (Inline) ShellPage.Current?.FocusSelectedTab();
                 else BackBar.FocusFrom(Host);
                 e.Handled = true;
                 break;
@@ -307,6 +361,18 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
         }
     }
 
+    /// <summary>Up from the failure state's Retry goes to the avatar, as Up from Requests itself does.</summary>
+    private void OnFailureKey(object sender, KeyRoutedEventArgs e)
+    {
+        if (!ShowsRequests || !_failure.IsShown || XamlFocusRouter.Direction(e.Key) != GridDirection.Up) return;
+        e.Handled = true;
+        try
+        {
+            ShellPage.Current?.FocusRequestsAvatar();
+        }
+        catch (Exception ex) { Log.Error("Requests keys", ex); }
+    }
+
     private void OnHostKeyUp(object sender, KeyRoutedEventArgs e)
     {
         if (_cardMenu.KeyUp(e)) return;
@@ -315,6 +381,19 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
     }
 
     // ---- The shell's questions
+
+    /// <summary>Requests, the debug server's sample of it as well.</summary>
+    internal bool ShowsRequests => _entry?.Kind.StartsWith(RustAppEntry.RequestsKind, StringComparison.Ordinal) == true;
+
+    /// <summary>Requests as the server has them.</summary>
+    internal bool ShowsOwnRequests => _entry?.Kind == RustAppEntry.RequestsKind;
+
+    /// <summary>The page was picked again while it is on screen: it starts again.</summary>
+    internal void EnterAgain()
+    {
+        _entry?.Page.Tell("reenter");
+        RestoreFocus();
+    }
 
     /// <summary>This page already shows it, to the acting viewer.</summary>
     internal bool Shows(GridSource source) => _entry is { } entry && entry.IsCurrent(Session.Client) && entry.Source == source;

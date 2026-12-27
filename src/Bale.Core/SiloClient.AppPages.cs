@@ -13,4 +13,8 @@ public sealed partial class SiloClient
 
     /// <summary>Makes a person's page.</summary>
     public AppPage CreatePersonPage(string personId) => _native.CreatePage(AppPage.PersonStart(personId));
+
+    /// <summary>Makes the Requests page.</summary>
+    /// <param name="sample">With built-in rows, of which nothing is sent (debug server).</param>
+    public AppPage CreateRequestsPage(bool sample = false) => _native.CreatePage(AppPage.RequestsStart(Requests.Viewer, sample));
 }

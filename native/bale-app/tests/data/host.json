@@ -3,11 +3,18 @@
   "starts": [
     { "page": "grid", "source": { "kind": "library", "library_id": "7", "title": "Movies", "media_type": "movie" }, "viewer": "profile", "filter": "{\"sort\":\"title\"}", "preserve": true },
     { "page": "grid", "source": { "kind": "history" }, "viewer": "", "filter": null, "preserve": false },
-    { "page": "person", "person_id": "9" }
+    { "page": "person", "person_id": "9" },
+    { "page": "requests", "viewer": 3, "sample": false }
   ],
   "told": [
     { "event": "flags", "content_id": "title", "in_watchlist": true, "favorite": false, "played": true, "clear_progress": false },
     { "event": "restore", "content_id": "title" },
-    { "event": "menu_back" }
+    { "event": "menu_back" },
+    { "event": "reenter", "fallback": true },
+    { "event": "reenter" },
+    { "event": "confirmed" },
+    { "event": "dismissed" },
+    { "event": "logo", "content_id": "title", "url": "https://art.example/logo.png" },
+    { "event": "logo", "content_id": "other", "url": null }
   ]
 }

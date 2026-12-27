@@ -8,7 +8,7 @@ publish = false
 
 [features]
 # Test and debug-server code; the production build has none of it (scripts/check-production-package.ps1).
-debug-probes = ["bale-core/debug-probes", "ui/debug-probes"]
+debug-probes = ["bale-app/debug-probes", "bale-core/debug-probes", "ui/debug-probes"]
 
 # bale_native.dll on the Xbox, libbale_native.so for the .NET tests and bale-cli (without the UI, which is Windows code).
 [lib]

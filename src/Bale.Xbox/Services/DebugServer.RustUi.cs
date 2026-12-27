@@ -41,8 +41,8 @@ internal sealed partial class DebugServer
     {
         switch (kind, CurrentPage(out _))
         {
-            case ("requests", RequestsPage requests):
-                requests.DebugShowToast();
+            case ("requests", RustAppPage { ShowsRequests: true }):
+                Toasts.Show("Request removed", kind: ToastKind.Done);
                 break;
             case ("version", PlayerPage player):
                 player.DebugShowVersionNotice();

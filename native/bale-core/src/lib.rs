@@ -112,7 +112,7 @@ pub mod rail;
 pub mod range_stream;
 mod rating_sources;
 pub mod reanchor;
-mod request_calls;
+pub mod request_calls;
 mod request_detail;
 mod request_presentation;
 mod resume_ahead;

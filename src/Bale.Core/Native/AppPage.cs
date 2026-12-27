@@ -47,6 +47,16 @@ public sealed class AppPage : SafeHandle
         json.WriteString("person_id", personId);
     });
 
+    /// <summary>What the Requests page starts with.</summary>
+    /// <param name="viewer">Whose requests: <see cref="Requests.RequestsFeed"/> counts the viewers.</param>
+    /// <param name="sample">Built-in rows, of which nothing is sent (debug server).</param>
+    internal static byte[] RequestsStart(long viewer, bool sample) => Json(json =>
+    {
+        json.WriteString("page", "requests");
+        json.WriteNumber("viewer", viewer);
+        json.WriteBoolean("sample", sample);
+    });
+
     /// <summary>How the page goes on screen (host.rs's <c>Attach</c>).</summary>
     /// <param name="current">False: it belongs to a viewer who has left, and shows nothing.</param>
     /// <param name="badges">Null: not known yet.</param>
@@ -95,6 +105,15 @@ public sealed class AppPage : SafeHandle
 
     /// <summary>The server refused the last flags of a title: its card is again what it was.</summary>
     public void TellRestored(string contentId) => Tell("restore", json => json.WriteString("content_id", contentId));
+
+    /// <summary>The logo of a title that the page asked for; null: it has none, or it can't be had.</summary>
+    public void TellLogo(string contentId, Uri? logo) => Tell("logo", json => WriteLogo(json, contentId, logo));
+
+    internal static void WriteLogo(Utf8JsonWriter json, string contentId, Uri? logo)
+    {
+        json.WriteString("content_id", contentId);
+        json.WriteString("url", logo?.AbsoluteUri);
+    }
 
     /// <summary>
     /// Tells the page what happened (host.rs's <c>Told</c>). It ignores what comes while it is not on screen, and logs what it

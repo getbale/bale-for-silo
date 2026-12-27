@@ -301,8 +301,9 @@ fn work<P: Screen>(app: u64, visit: Option<u64>, call: P::Call) {
 
 fn make<C: Call>(call: &C, api: Api, memory: &Memory) -> Result<C::Answer, ApiError> {
     #[cfg(feature = "debug-probes")]
-    if fault::takes(call.name()) {
-        return Err(ApiError::NoAnswer(bale_core::http_request::Failure::Other));
+    if let Some(is_empty) = fault::takes(call.name()) {
+        let empty = call.empty_answer().filter(|_| is_empty);
+        return empty.ok_or(ApiError::NoAnswer(bale_core::http_request::Failure::Other));
     }
     call.make(api, memory)
 }
@@ -319,21 +320,23 @@ fn kind_of(error: &ApiError) -> String {
     }
 }
 
-/// Calls that are to fail, for the debug server.
+/// Calls that are not to reach the server, for the debug server.
 #[cfg(feature = "debug-probes")]
 pub mod fault {
     use std::sync::{Mutex, PoisonError};
 
-    static NEXT: Mutex<Option<String>> = Mutex::new(None);
+    /// The name of a call, and whether its answer is an empty one.
+    static NEXT: Mutex<Option<(String, bool)>> = Mutex::new(None);
 
-    /// The next call with this [name](bale_app::page::Call::name) gets no answer from the server.
-    pub fn arm(name: String) {
-        *NEXT.lock().unwrap_or_else(PoisonError::into_inner) = Some(name);
+    /// The next call with this [name](bale_app::page::Call::name) gets no answer, or an empty one.
+    pub fn arm(name: String, is_empty: bool) {
+        *NEXT.lock().unwrap_or_else(PoisonError::into_inner) = Some((name, is_empty));
     }
 
-    pub fn takes(name: &str) -> bool {
+    pub fn takes(name: &str) -> Option<bool> {
         let mut next = NEXT.lock().unwrap_or_else(PoisonError::into_inner);
-        next.take_if(|armed| armed == name).is_some()
+        next.take_if(|(armed, _)| armed == name)
+            .map(|(_, is_empty)| is_empty)
     }
 }
 

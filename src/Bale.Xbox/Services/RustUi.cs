@@ -13,7 +13,7 @@ namespace Bale.Xbox.Services;
 /// </summary>
 internal sealed unsafe partial class RustUi : IDisposable
 {
-    internal const uint ExpectedAbi = 64;
+    internal const uint ExpectedAbi = 65;
     private const string Library = "bale_native";
 
     /// <summary>What became of a key (the DLL's Reply).</summary>
@@ -38,7 +38,7 @@ internal sealed unsafe partial class RustUi : IDisposable
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_stats(ulong handle, byte** text, nuint* length);
     [DllImport(Library, ExactSpelling = true)] private static extern void bale_ui_free(byte* text, nuint length);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_app_describe(ulong app, byte** text, nuint* length);
-    [DllImport(Library, ExactSpelling = true)] private static extern void bale_app_fail_next_call(byte* name, nuint length);
+    [DllImport(Library, ExactSpelling = true)] private static extern void bale_app_fail_next_call(byte* name, nuint length, int isEmpty);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_trueline(ulong handle, byte** text, nuint* length);
 #endif
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_close(ulong handle, int transition);
@@ -909,9 +909,8 @@ internal sealed unsafe partial class RustUi : IDisposable
     }
 
     /// <summary>
-    /// The landing's rows as UTF-8 JSON, read before this returns: <see cref="Bale.Core.Browse.LandingRows.Landing"/>,
-    /// <see cref="Bale.Core.Requests.RequestRows.Draw"/>; focus on (row, column) when there is such a card (-1: the first
-    /// row, on its own column).
+    /// The landing's rows as UTF-8 JSON, read before this returns: <see cref="Bale.Core.Browse.LandingRows.Landing"/>;
+    /// focus on (row, column) when there is such a card (-1: the first row, on its own column).
     /// </summary>
     internal void SetRows(ReadOnlySpan<byte> json, int row, int column)
     {
@@ -931,12 +930,10 @@ internal sealed unsafe partial class RustUi : IDisposable
     }
 
     /// <summary>What was learned of a card later (ratings, the credit): <see cref="Bale.Core.Browse.RustLandingItems.HeroJson"/>.</summary>
-    internal void SetHero(string json) => SetHero(Encoding.UTF8.GetBytes(json));
-
-    /// <summary>The same from UTF-8 bytes, read before this returns: <see cref="Bale.Core.Requests.RequestRows.SetTitle"/>.</summary>
-    internal void SetHero(ReadOnlySpan<byte> json)
+    internal void SetHero(string json)
     {
-        fixed (byte* text = json) Check("hero", bale_ui_landing_set_hero(_handle, text, (nuint)json.Length));
+        var bytes = Encoding.UTF8.GetBytes(json);
+        fixed (byte* text = bytes) Check("hero", bale_ui_landing_set_hero(_handle, text, (nuint)bytes.Length));
     }
 
     internal void LandingPicture(string key, string? path, bool cached = false)
@@ -1133,10 +1130,11 @@ internal sealed unsafe partial class RustUi : IDisposable
     }
 
     /// <summary>The next call with this name (a <c>Call</c>'s in native/bale-app) that a page makes itself gets no answer.</summary>
-    internal static void FailNextAppCall(string name)
+    /// <param name="empty">It gets the answer of a server that has nothing instead, for a call that can be answered so.</param>
+    internal static void FailNextAppCall(string name, bool empty = false)
     {
         var bytes = Encoding.UTF8.GetBytes(name);
-        fixed (byte* text = bytes) bale_app_fail_next_call(text, (nuint)bytes.Length);
+        fixed (byte* text = bytes) bale_app_fail_next_call(text, (nuint)bytes.Length, empty ? 1 : 0);
     }
 
     /// <summary>The DLL's measurements as JSON, of the open page or of the process alone.</summary>

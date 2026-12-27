@@ -8,9 +8,9 @@ public sealed record RequestsCapability(bool Enabled = false, bool Resolved = fa
 public sealed record RequestMutationResult(bool Succeeded, string? Message = null, bool Unconfirmed = false);
 
 /// <summary>
-/// The viewer's requests: what the server lets them do, the Requests page, a title's page, and the changes they make. Rust
-/// reads, sends each press once and remembers (native/bale-core/src/request_calls.rs); here is who is looking, and what a
-/// change that went wrong says. Failed reads are the exceptions of <see cref="BaleCoreApi"/>, and an
+/// The viewer's requests: what the server lets them do, a title's page, and the changes they make there. The Requests page
+/// itself is Rust's (<see cref="SiloClient.CreateRequestsPage"/>). Rust reads, sends each press once and remembers
+/// (native/bale-core/src/request_calls.rs); here is who is looking, and what a change that went wrong says. Failed reads are the exceptions of <see cref="BaleCoreApi"/>, and an
 /// <see cref="InvalidDataException"/> for an answer that misses something.
 /// </summary>
 public sealed class RequestsFeed
@@ -47,7 +47,7 @@ public sealed class RequestsFeed
     /// <summary>RequestsFeatureStore.kt: hidden at the start; a failed probe keeps the last answer.</summary>
     public async Task<RequestsCapability> RefreshCapabilityAsync(CancellationToken cancellationToken = default)
     {
-        var viewer = Viewer();
+        var viewer = Viewer;
         RequestsStatusAnswer? status = null;
         Exception? failure = null;
         try
@@ -67,10 +67,6 @@ public sealed class RequestsFeed
             return _capability;
         }
     }
-
-    /// <summary>The Requests page's rows, the viewer's own requests read anew. Whoever asked disposes them.</summary>
-    public async Task<RequestRows> LoadAsync(CancellationToken cancellationToken = default) =>
-        new(await ReadAsync("requests.list", cancellationToken).ConfigureAwait(false));
 
     /// <summary>A title that can be requested. Whoever asked disposes it.</summary>
     /// <param name="forceMine">Reads the viewer's own requests also when the last read still counts. The title does without them when they can't be read.</param>
@@ -92,27 +88,18 @@ public sealed class RequestsFeed
         {
             json.WritePropertyName("title");
             title.Title.WriteTo(json);
-        }, null, RequestPresentation.UnconfirmedSubmit, "Failed to submit request", cancellationToken);
+        }, RequestPresentation.UnconfirmedSubmit, "Failed to submit request", cancellationToken);
 
-    /// <summary>TvRequestDetailScreen.kt cancels on the explicit pill; the list's long-press dialog starts on Close.</summary>
+    /// <summary>TvRequestDetailScreen.kt cancels on the explicit pill.</summary>
     /// <param name="request">Its id.</param>
     public Task<RequestMutationResult> CancelAsync(string request, CancellationToken cancellationToken = default) =>
-        ChangeAsync("requests.cancel", json => json.WriteString("id", request), null,
+        ChangeAsync("requests.cancel", json => json.WriteString("id", request),
             RequestPresentation.UnconfirmedCancel, "Couldn't cancel the request", cancellationToken);
-
-    /// <summary>
-    /// Takes a failed request off the server's list. <see cref="RequestMutationResult.Succeeded"/> is true when it is gone,
-    /// silently when another device had removed it.
-    /// </summary>
-    /// <param name="request">Its id.</param>
-    public Task<RequestMutationResult> RemoveFailedAsync(string request, CancellationToken cancellationToken = default) =>
-        ChangeAsync("requests.remove", json => json.WriteString("id", request), RequestPresentation.Removed,
-            RequestPresentation.UnconfirmedRemove, "Couldn't remove the request", cancellationToken);
 
     /// <summary>Tells the viewer when someone else's request arrives, or ends that. <paramref name="title"/> then stands as the server says.</summary>
     public async Task<RequestMutationResult> FollowAsync(RequestDetail title, bool on, CancellationToken cancellationToken = default)
     {
-        var viewer = Viewer();
+        var viewer = Viewer;
         try
         {
             var answer = await _native.CallAsync("requests.follow", BaleCoreApiJson.Default.FollowAnswer, cancellationToken,
@@ -130,36 +117,27 @@ public sealed class RequestsFeed
         catch (Exception ex) { return new(false, ErrorMessage(ex, "Failed to update notification")); }
     }
 
-#if DEBUG_SERVER
-    /// <summary>The list with built-in requests and titles, read from no server.</summary>
-    public async Task<RequestRows> SampleAsync() =>
-        new((await _native.CallForPageAsync("requests.sample", BaleCoreApiJson.Default.JsonElement).ConfigureAwait(false)).Page!);
-#endif
-
     private async Task<BaleCorePage> ReadAsync(string call, CancellationToken cancellationToken, Action<Utf8JsonWriter>? arguments = null)
     {
-        var viewer = Viewer();
+        var viewer = Viewer;
         var (_, page) = await _native.CallForPageAsync(call, BaleCoreApiJson.Default.JsonElement, cancellationToken,
             Arguments(viewer, arguments)).ConfigureAwait(false);
-        if (viewer == Viewer()) return page!;
+        if (viewer == Viewer) return page!;
         page!.Dispose();
         throw ViewerChanged();
     }
 
     /// <summary>Sends a change, which Rust does once at most. It holds the button of one that may have reached the server.</summary>
-    /// <param name="done">What a change that was made says.</param>
     /// <param name="failed">What one says that the server refused without a word.</param>
-    private async Task<RequestMutationResult> ChangeAsync(string call, Action<Utf8JsonWriter> arguments, string? done,
+    private async Task<RequestMutationResult> ChangeAsync(string call, Action<Utf8JsonWriter> arguments,
         string unconfirmed, string failed, CancellationToken cancellationToken)
     {
         try
         {
             return await _native.CallAsync(call, BaleCoreApiJson.Default.String, cancellationToken,
-                Arguments(Viewer(), arguments)).ConfigureAwait(false) switch
+                Arguments(Viewer, arguments)).ConfigureAwait(false) switch
             {
-                "done" => new(true, done),
-                "gone" => new(true),
-                "changed" => new(false, RequestPresentation.RemoveConflict),
+                "done" => new(true),
                 "unconfirmed" => new(false, unconfirmed, true),
                 _ => new(false),
             };
@@ -182,7 +160,8 @@ public sealed class RequestsFeed
         more?.Invoke(json);
     };
 
-    private long Viewer() { lock (_gate) return _viewer; }
+    /// <summary>Who is looking: a page in Rust makes its calls in this viewer's name.</summary>
+    internal long Viewer { get { lock (_gate) return _viewer; } }
 
     private void CheckViewer(long viewer)
     {

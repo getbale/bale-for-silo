@@ -33,7 +33,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 use crate::calendar_calls::Month;
-use crate::request_calls::{RequestDetailPage, RequestsPage};
+use crate::request_calls::RequestDetailPage;
 use crate::skip_markers::MarkerTimeline;
 use episode_gaps::EpisodeGap;
 use episodes::{Episode, Season};
@@ -52,7 +52,6 @@ pub enum Page {
     Episodes(SeasonEpisodes),
     TitleState(Box<TitleState>),
     Calendar(Month),
-    Requests(RequestsPage),
     /// A title that can be requested.
     RequestTitle(RequestDetailPage),
     /// No page of cards: the player takes these markers out (`bale_core_page_markers`), and they answer no questions.
@@ -124,7 +123,6 @@ impl Page {
             Self::Title(title) => title.answer(name, input),
             Self::Seasons(_) | Self::Episodes(_) | Self::TitleState(_) | Self::Markers(_) => None,
             Self::Calendar(month) => month.answer(name, input),
-            Self::Requests(page) => page.answer(name, input),
             Self::RequestTitle(title) => title.answer(name, input),
         };
         answer.unwrap_or_else(|| Err(format!("unknown question {name}")))
@@ -142,9 +140,6 @@ impl Page {
             (Self::Calendar(month), None) => month
                 .edit(name, input)
                 .map(|edited| edited.map(Self::Calendar)),
-            (Self::Requests(page), Some(Self::RequestTitle(title))) => page
-                .edit(title, name, input)
-                .map(|edited| edited.map(Self::Requests)),
             (Self::RequestTitle(title), None) => title
                 .edit(name, input)
                 .map(|edited| edited.map(Self::RequestTitle)),

@@ -178,6 +178,8 @@ impl GridPage {
                     self.draw(Draw::FocusItem(0));
                 }
             }
+            // Of other pages.
+            Told::Confirmed | Told::Dismissed | Told::Logo { .. } => {}
         }
     }
 
@@ -442,7 +444,7 @@ impl GridPage {
             Some(source) => Request::Grid { source },
             None => Request::Title {
                 content_id: id.clone(),
-                kind: card.kind.clone(),
+                kind: Some(card.kind.clone()),
                 library: self.source.opens_in().map(str::to_owned),
             },
         };
