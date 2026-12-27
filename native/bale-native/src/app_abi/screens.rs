@@ -5,15 +5,19 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use bale_app::card_grid::Draw;
+use bale_app::detail_cards;
 use bale_app::grid_page::GridPage;
 use bale_app::landing_cards;
 use bale_app::page::Page;
 use bale_app::person_page::{self, PersonPage};
+use bale_app::request_title_page::RequestTitlePage;
 use bale_app::requests_page::RequestsPage;
+use ui::detail_event::About;
 use ui::win::UiThread;
+use ui::win::detail::{self, DetailView};
 use ui::win::grid::{self, GridView};
 use ui::win::landing::{self, LandingView};
-use ui::{grid_content, landing_content};
+use ui::{detail_content, grid_content, landing_content};
 use windows_core::Result;
 
 use super::super::{Host, Kind};
@@ -120,6 +124,43 @@ impl View for LandingView {
     }
 }
 
+/// It shows no title: the page has one of its own.
+impl View for DetailView {
+    type Told = detail_content::Event;
+    const KIND: Kind = Kind::Detail;
+
+    fn install(host: &Host, _: String, says: Says<Self::Told>) -> Result<()> {
+        detail::install(Self::new(
+            &host.compositor,
+            &host.root,
+            host.size,
+            &fonts(host.assets),
+            UiThread::current()?,
+            says,
+        )?);
+        Ok(())
+    }
+
+    fn with<T>(what: &str, work: impl FnOnce(&mut Self) -> Result<T>) -> Option<T> {
+        detail::with(what, work)
+    }
+
+    fn picture(&mut self, key: &str, path: Option<PathBuf>, cached: bool) -> Result<()> {
+        self.picture(key, path, cached)
+    }
+
+    fn place(told: &Self::Told) -> usize {
+        use detail_content::Event::{Card, Focus};
+        match told {
+            Card(subject) | Focus(subject) => match subject.about {
+                About::Card { slot, .. } => slot,
+                _ => 0,
+            },
+            _ => 0,
+        }
+    }
+}
+
 fn fonts(assets: &Path) -> PathBuf {
     assets.join("Fonts")
 }
@@ -157,6 +198,26 @@ impl Screen for RequestsPage {
 
     fn draw(view: &mut LandingView, draw: landing_cards::Draw) -> Result<()> {
         draw_landing(view, draw)
+    }
+}
+
+impl Screen for RequestTitlePage {
+    type View = DetailView;
+
+    fn title(&self) -> String {
+        String::new()
+    }
+
+    fn draw(view: &mut DetailView, draw: detail_cards::Draw) -> Result<()> {
+        draw_detail(view, draw)
+    }
+}
+
+fn draw_detail(view: &mut DetailView, draw: detail_cards::Draw) -> Result<()> {
+    use detail_cards::Draw;
+    match draw {
+        Draw::Page { page, focus } => view.set_page(*page, focus),
+        Draw::State(state) => view.set_state(state),
     }
 }
 

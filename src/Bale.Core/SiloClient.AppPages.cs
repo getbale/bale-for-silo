@@ -17,4 +17,8 @@ public sealed partial class SiloClient
     /// <summary>Makes the Requests page.</summary>
     /// <param name="sample">With built-in rows, of which nothing is sent (debug server).</param>
     public AppPage CreateRequestsPage(bool sample = false) => _native.CreatePage(AppPage.RequestsStart(Requests.Viewer, sample));
+
+    /// <summary>Makes the page of a title that can be requested.</summary>
+    /// <param name="type">"movie" or "series".</param>
+    public AppPage CreateRequestTitlePage(string type, long tmdbId) => _native.CreatePage(AppPage.RequestTitleStart(Requests.Viewer, type, tmdbId));
 }

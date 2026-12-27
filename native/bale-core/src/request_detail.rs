@@ -39,17 +39,26 @@ pub enum ActionKind {
     Requesting,
     RequestAgain,
     OpenInLibrary,
-    Status,
+    /// It only says something, and takes no focus (PM-Req-1).
+    Status(StatusIcon),
     Cancel,
-    Follow,
+    Follow {
+        /// The title is followed: the button ends that.
+        on: bool,
+    },
 }
 
-#[derive(Debug, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StatusIcon {
+    Clock,
+    Download,
+    Info,
+}
+
+#[derive(Clone, Debug, PartialEq)]
 pub struct Action {
     pub kind: ActionKind,
     pub label: String,
-    pub icon: Option<&'static str>,
-    pub on: bool,
 }
 
 impl Action {
@@ -57,8 +66,6 @@ impl Action {
         Self {
             kind,
             label: label.to_owned(),
-            icon: None,
-            on: false,
         }
     }
 }
@@ -204,29 +211,23 @@ impl<'a> Facts<'a> {
             } else {
                 "Notify me when available"
             };
-            actions.push(Action {
-                on,
-                ..Action::new(ActionKind::Follow, label)
-            });
+            actions.push(Action::new(ActionKind::Follow { on }, label));
         }
         actions
     }
 
     fn status_pill(&self) -> Action {
-        let pill = |icon, label: &str| Action {
-            icon: Some(icon),
-            ..Action::new(ActionKind::Status, label)
-        };
+        let pill = |icon, label: &str| Action::new(ActionKind::Status(icon), label);
         if self.args.submission_unconfirmed {
-            return pill("clock", "Not confirmed yet");
+            return pill(StatusIcon::Clock, "Not confirmed yet");
         }
         let Some(status) = self.progress().or(self.title.as_ref()) else {
-            return pill("info", "Unavailable");
+            return pill(StatusIcon::Info, "Unavailable");
         };
         let icon = match status.display {
-            Display::Pending => "clock",
-            Display::OnTheWay => "download",
-            _ => "info",
+            Display::Pending => StatusIcon::Clock,
+            Display::OnTheWay => StatusIcon::Download,
+            _ => StatusIcon::Info,
         };
         pill(icon, &status.detail_title())
     }

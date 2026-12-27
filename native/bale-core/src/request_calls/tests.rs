@@ -48,7 +48,11 @@ fn requests_are_on_only_when_the_server_says_so_three_times() {
     );
     for (key, value) in [
         ("requests_enabled", json!(false)),
+        ("allowed", json!(false)),
         ("allowed", Value::Null),
+        ("state", json!("disabled")),
+        ("state", json!("unsupported")),
+        ("state", Value::Null),
         ("state", json!("not_configured")),
         ("state", json!("soon")),
     ] {
@@ -344,8 +348,13 @@ fn read_title(
     server: &TestServer,
     memory: &RequestsMemory,
     force: bool,
-) -> Result<RequestDetailPage, ApiError> {
-    let arguments = arguments(json!({ "viewer": 1, "type": "movie", "id": 7, "force": force }));
+) -> Result<RequestedTitle, ApiError> {
+    let arguments = TitleArguments {
+        viewer: 1,
+        media_type: "movie".into(),
+        id: 7,
+        force,
+    };
     title(api(server, &Stop::default()), memory, &arguments)
 }
 
@@ -354,11 +363,8 @@ fn detail() -> Value {
 }
 
 /// What the page's first button says.
-fn button(page: &RequestDetailPage) -> Value {
-    let options = json!({ "days": {}, "submitting": false, "cancelling": false, "alert": null });
-    let drawn = page.answer("draw", options.to_string().as_bytes());
-    let drawn: Value = serde_json::from_slice(&drawn.unwrap().unwrap()).unwrap();
-    drawn["actions"][0]["label"].clone()
+fn button(title: &RequestedTitle) -> String {
+    title.shown(Doing::default()).actions[0].label.clone()
 }
 
 #[test]

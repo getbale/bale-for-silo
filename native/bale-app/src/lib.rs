@@ -7,6 +7,7 @@
 
 pub mod card_grid;
 pub mod cards;
+pub mod detail_cards;
 pub mod failure_text;
 pub mod grid_page;
 pub mod host;
@@ -15,6 +16,7 @@ pub mod number;
 pub mod page;
 pub mod person_page;
 mod request_texts;
+pub mod request_title_page;
 pub mod requests_page;
 
 #[cfg(test)]

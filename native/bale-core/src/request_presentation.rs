@@ -1,7 +1,5 @@
 //! How a request stands, in words: one policy for cards, rows and Request Detail, and the reason and quality texts.
 
-use serde::{Deserialize, Serialize};
-
 use crate::catalog::wire::requests::RequestState;
 use crate::dotnet::{char_to_upper_invariant, is_blank, trim_lower};
 
@@ -74,7 +72,7 @@ pub struct Record {
 }
 
 /// The fields of the server's `RequestMediaState` these rules read.
-#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct MediaState {
     pub state: Option<String>,
     pub status: Option<String>,

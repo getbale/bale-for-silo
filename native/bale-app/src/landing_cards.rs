@@ -60,21 +60,27 @@ impl HeroUpdate {
 /// A poster, or a card whose picture covers it.
 pub fn drawn_card(face: grid_json::Face, hero: hero::Hero) -> Card {
     Card {
-        id: face.id.into_owned(),
-        name: face.name.into_owned(),
-        art: face
-            .picture
-            .map_or(CardArt::None, |key| CardArt::Cover(key.to_owned())),
-        face: Face {
-            title: face.title.into_owned(),
-            progress: face.progress.map(|share| share as f32),
-            watched: face.watched,
-            episodes_left: face.episodes_left.and_then(|left| u32::try_from(left).ok()),
-            mark: None,
-            badges: face.badges.into_iter().map(badge).collect(),
-        },
+        art: drawn_art(face.picture),
+        id: face.id.clone().into_owned(),
+        name: face.name.clone().into_owned(),
+        face: drawn_face(face),
         explore: false,
         hero: drawn_hero(hero),
+    }
+}
+
+pub fn drawn_art(picture: Option<&str>) -> CardArt {
+    picture.map_or(CardArt::None, |key| CardArt::Cover(key.to_owned()))
+}
+
+pub fn drawn_face(face: grid_json::Face) -> Face {
+    Face {
+        title: face.title.into_owned(),
+        progress: face.progress.map(|share| share as f32),
+        watched: face.watched,
+        episodes_left: face.episodes_left.and_then(|left| u32::try_from(left).ok()),
+        mark: None,
+        badges: face.badges.into_iter().map(badge).collect(),
     }
 }
 

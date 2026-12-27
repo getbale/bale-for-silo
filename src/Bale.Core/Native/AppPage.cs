@@ -57,6 +57,17 @@ public sealed class AppPage : SafeHandle
         json.WriteBoolean("sample", sample);
     });
 
+    /// <summary>What the page of a title that can be requested starts with.</summary>
+    /// <param name="viewer">As for <see cref="RequestsStart"/>.</param>
+    /// <param name="type">"movie" or "series".</param>
+    internal static byte[] RequestTitleStart(long viewer, string type, long tmdbId) => Json(json =>
+    {
+        json.WriteString("page", "request_title");
+        json.WriteNumber("viewer", viewer);
+        json.WriteString("type", type);
+        json.WriteNumber("tmdb_id", tmdbId);
+    });
+
     /// <summary>How the page goes on screen (host.rs's <c>Attach</c>).</summary>
     /// <param name="current">False: it belongs to a viewer who has left, and shows nothing.</param>
     /// <param name="badges">Null: not known yet.</param>
@@ -113,6 +124,16 @@ public sealed class AppPage : SafeHandle
     {
         json.WriteString("content_id", contentId);
         json.WriteString("url", logo?.AbsoluteUri);
+    }
+
+    /// <summary>The day of a moment that the page asked for: the viewer's region and time zone are the console's to know.</summary>
+    /// <param name="time">As the server wrote it.</param>
+    public void TellDay(string time) => Tell("day", json => WriteDay(json, time, TimeZoneInfo.Local, CultureInfo.CurrentCulture));
+
+    internal static void WriteDay(Utf8JsonWriter json, string time, TimeZoneInfo zone, CultureInfo culture)
+    {
+        json.WriteString("time", time);
+        json.WriteString("day", LandingRows.Stamp(time) is { } moment ? TimeZoneInfo.ConvertTime(moment, zone).ToString("MMM d", culture) : null);
     }
 
     /// <summary>

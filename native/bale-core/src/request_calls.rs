@@ -3,10 +3,10 @@
 
 mod answers;
 mod card;
-mod detail_page;
 mod list;
 mod memory;
 mod own_requests;
+mod requested_title;
 mod rows;
 #[cfg(feature = "debug-probes")]
 mod sample;
@@ -27,12 +27,15 @@ use own_requests::own_requests;
 use rows::rows;
 
 pub use card::{LoadedTitle, RequestCard};
-pub use detail_page::RequestDetailPage;
 pub use list::{CardFocus, ListFocus, Offer, OfferedAction, RequestList, RequestRow};
 pub use memory::{RequestsMemory, TitleId};
+pub use requested_title::{Doing, RequestedTitle, Shown};
 #[cfg(feature = "debug-probes")]
 pub use sample::sample;
-pub use writes::{Outcome, RequestArguments, cancel, create, follow, is_uncertain, remove};
+pub use writes::{
+    CreateArguments, FollowArguments, Followed, Outcome, RequestArguments, cancel, create, follow,
+    is_uncertain, remove,
+};
 
 /// Whose call it is: C# counts the viewers, and the memory knows whose it is by that number.
 #[derive(Deserialize)]
@@ -40,10 +43,8 @@ pub struct ViewerArguments {
     pub viewer: u64,
 }
 
-#[derive(Deserialize)]
 pub struct TitleArguments {
     pub viewer: u64,
-    #[serde(rename = "type")]
     pub media_type: String,
     pub id: i64,
     /// Reads the own requests also when the last read still counts.
@@ -143,7 +144,7 @@ pub fn title(
     api: Api,
     memory: &RequestsMemory,
     arguments: &TitleArguments,
-) -> Result<RequestDetailPage, ApiError> {
+) -> Result<RequestedTitle, ApiError> {
     let viewer = memory.viewer(arguments.viewer)?;
     let id = TitleId {
         media_type: arguments.media_type.clone(),
@@ -164,7 +165,7 @@ pub fn title(
     // The title is of use without them (RequestDetailViewModel.kt).
     unless_ended(own_requests(api, &viewer, arguments.force))?;
     viewer.check()?;
-    Ok(RequestDetailPage::new(viewer, id, detail))
+    Ok(RequestedTitle::new(viewer, id, detail))
 }
 
 #[cfg(test)]

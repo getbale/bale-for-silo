@@ -25,40 +25,60 @@ pub struct Result {
 /// What a kind of change says.
 pub struct Texts {
     pub done: Option<&'static str>,
-    pub unconfirmed: &'static str,
+    /// The server may have made the change; None: it does no harm to make it twice, so this is a failure like any other.
+    pub unconfirmed: Option<&'static str>,
     /// The server refused without a word.
     pub failed: &'static str,
 }
 
 pub const CANCEL: Texts = Texts {
     done: None,
-    unconfirmed: "We couldn't confirm the cancellation. Refresh your requests to check it.",
+    unconfirmed: Some("We couldn't confirm the cancellation. Refresh your requests to check it."),
     failed: "Couldn't cancel the request",
+};
+
+pub const SUBMIT: Texts = Texts {
+    done: None,
+    unconfirmed: Some("We couldn't confirm the request. Check My Requests before trying again."),
+    failed: "Failed to submit request",
+};
+
+pub const FOLLOW: Texts = Texts {
+    done: Some("We'll let you know when it's available"),
+    ..UNFOLLOW
+};
+
+pub const UNFOLLOW: Texts = Texts {
+    done: Some("Notification turned off"),
+    unconfirmed: None,
+    failed: "Failed to update notification",
 };
 
 pub const REMOVED: &str = "Request removed";
 
 pub const REMOVE: Texts = Texts {
     done: Some(REMOVED),
-    unconfirmed: "We couldn't confirm the removal. Refresh your requests to check it.",
+    unconfirmed: Some("We couldn't confirm the removal. Refresh your requests to check it."),
     failed: "Couldn't remove the request",
 };
 
-/// How a request that was removed or changed ended. None: another viewer came meanwhile, and it isn't theirs.
+/// How a change ended. None: another viewer came meanwhile, and it isn't theirs.
 pub fn result(texts: &Texts, answer: core::result::Result<Outcome, ApiError>) -> Option<Result> {
-    let (is_done, is_unconfirmed, message) = match answer {
-        Err(ApiError::Stopped) => return None,
-        Ok(Outcome::Done) => (true, false, texts.done.map(str::to_owned)),
+    let said = |text: &str| Some(text.to_owned());
+    let unconfirmed = |text: &str| (false, true, said(text));
+    let (is_done, is_unconfirmed, message) = match (answer, texts.unconfirmed) {
+        (Err(ApiError::Stopped), _) => return None,
+        (Ok(Outcome::Done), _) => (true, false, texts.done.and_then(said)),
         // Another device had removed it.
-        Ok(Outcome::Gone) => (true, false, None),
-        Ok(Outcome::Changed) => {
+        (Ok(Outcome::Gone), _) => (true, false, None),
+        (Ok(Outcome::Changed), _) => {
             let changed = "This request changed since the list loaded, so it wasn't removed.";
-            (false, false, Some(changed.to_owned()))
+            (false, false, said(changed))
         }
-        Ok(Outcome::NotSent) => (false, false, None),
-        Ok(Outcome::Unconfirmed) => (false, true, Some(texts.unconfirmed.to_owned())),
-        Err(error) if is_uncertain(&error) => (false, true, Some(texts.unconfirmed.to_owned())),
-        Err(error) => (false, false, Some(failure(&error, texts.failed))),
+        (Ok(Outcome::Unconfirmed), Some(text)) => unconfirmed(text),
+        (Ok(Outcome::NotSent | Outcome::Unconfirmed), _) => (false, false, None),
+        (Err(error), Some(text)) if is_uncertain(&error) => unconfirmed(text),
+        (Err(error), _) => (false, false, Some(failure(&error, texts.failed))),
     };
     Some(Result {
         is_done,
@@ -170,7 +190,7 @@ mod tests {
             Some((end.is_done, end.is_unconfirmed, end.message))
         };
         let said = |text: &str| Some(text.to_owned());
-        let unconfirmed = Some((false, true, said(REMOVE.unconfirmed)));
+        let unconfirmed = Some((false, true, REMOVE.unconfirmed.map(str::to_owned)));
         assert_eq!(end(Ok(Outcome::Done)), Some((true, false, said(REMOVED))));
         assert_eq!(end(Ok(Outcome::Gone)), Some((true, false, None)));
         assert_eq!(

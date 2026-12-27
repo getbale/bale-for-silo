@@ -4,7 +4,8 @@
     { "page": "grid", "source": { "kind": "library", "library_id": "7", "title": "Movies", "media_type": "movie" }, "viewer": "profile", "filter": "{\"sort\":\"title\"}", "preserve": true },
     { "page": "grid", "source": { "kind": "history" }, "viewer": "", "filter": null, "preserve": false },
     { "page": "person", "person_id": "9" },
-    { "page": "requests", "viewer": 3, "sample": false }
+    { "page": "requests", "viewer": 3, "sample": false },
+    { "page": "request_title", "viewer": 3, "type": "movie", "tmdb_id": 7 }
   ],
   "told": [
     { "event": "flags", "content_id": "title", "in_watchlist": true, "favorite": false, "played": true, "clear_progress": false },
@@ -15,6 +16,8 @@
     { "event": "confirmed" },
     { "event": "dismissed" },
     { "event": "logo", "content_id": "title", "url": "https://art.example/logo.png" },
-    { "event": "logo", "content_id": "other", "url": null }
+    { "event": "logo", "content_id": "other", "url": null },
+    { "event": "day", "time": "2026-11-02T03:00:00Z", "day": "Nov 2" },
+    { "event": "day", "time": "soon", "day": null }
   ]
 }

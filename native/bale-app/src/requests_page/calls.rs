@@ -2,8 +2,7 @@
 
 use bale_core::api::{Api, ApiError};
 use bale_core::request_calls::{
-    self, Outcome, RequestArguments, RequestDetailPage, RequestList, TitleArguments,
-    ViewerArguments,
+    self, Outcome, RequestArguments, RequestList, RequestedTitle, TitleArguments, ViewerArguments,
 };
 use bale_core::session_memory::Memory;
 
@@ -30,7 +29,7 @@ pub enum Call {
 
 pub enum Answer {
     List(RequestList),
-    Title(Box<RequestDetailPage>),
+    Title(Box<RequestedTitle>),
     Written(Outcome),
 }
 

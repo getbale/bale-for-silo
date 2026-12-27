@@ -179,7 +179,7 @@ impl GridPage {
                 }
             }
             // Of other pages.
-            Told::Confirmed | Told::Dismissed | Told::Logo { .. } => {}
+            Told::Confirmed | Told::Dismissed | Told::Logo { .. } | Told::Day { .. } => {}
         }
     }
 

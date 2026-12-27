@@ -1,5 +1,6 @@
 //! Runs a page against a server, with a stand-in for the drawn page that holds what is on screen.
 
+pub mod detail;
 pub mod grid;
 pub mod landing;
 

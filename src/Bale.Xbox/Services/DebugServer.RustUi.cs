@@ -94,8 +94,9 @@ internal sealed partial class DebugServer
     {
         var (status, body) = await RustHomeStatsAsync();
         var failure = RustUi.LastOpenFailure is { } why ? "last open failure: " + why + "\n" : string.Empty;
-        // Request Detail (RequestDetailPage.RustV2): its state, action row, focus and what is in flight.
-        var detail = await OnUiAsync(() => RequestDetailPage.RustStats() is { } line ? "Request detail: " + line + "\n" : string.Empty);
+        // The page of a requested title: its state, action row, focus and what is in flight.
+        var detail = await OnUiAsync(RustUi.DescribeApp);
+        detail = detail.StartsWith("Request detail:", StringComparison.Ordinal) ? detail + "\n" : string.Empty;
         return (status, "rust-requests: Requests and Request detail are drawn by native/bale-ui (no switch)\n" + failure + detail + body);
     }
 

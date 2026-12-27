@@ -4,7 +4,7 @@
 
 use std::time::Instant;
 
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
 use super::answers::{send, send_once};
 use super::memory::{RequestsMemory, State, TitleId, Viewer, Write};
@@ -16,8 +16,7 @@ use crate::page_calls::read_answer;
 use crate::request_presentation::MediaState;
 
 /// How a change went when the call didn't fail.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Outcome {
     Done,
     /// The request to remove was gone already.
@@ -31,7 +30,7 @@ pub enum Outcome {
 }
 
 /// What the server needs to know of a title, in the order of the generated client's `MediaRequestCreate`.
-#[derive(Debug, Deserialize, PartialEq, Serialize)]
+#[derive(Debug, PartialEq, Serialize)]
 pub struct NewRequest {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub backdrop_path: Option<String>,
@@ -50,34 +49,28 @@ pub struct NewRequest {
     pub year: Option<i64>,
 }
 
-#[derive(Deserialize)]
 pub struct CreateArguments {
-    viewer: u64,
-    /// The answer to the title page's question `create`.
-    title: NewRequest,
+    pub viewer: u64,
+    pub title: NewRequest,
 }
 
-#[derive(Deserialize)]
 pub struct RequestArguments {
     pub viewer: u64,
     /// The request's.
     pub id: String,
 }
 
-#[derive(Deserialize)]
 pub struct FollowArguments {
-    viewer: u64,
-    #[serde(rename = "type")]
-    media_type: String,
-    id: i64,
-    on: bool,
+    pub viewer: u64,
+    pub media_type: String,
+    pub id: i64,
+    pub on: bool,
 }
 
-#[derive(Serialize)]
 pub struct Followed {
-    outcome: Outcome,
-    /// How the title stands now, for the page's edit `request`; None once it isn't followed any more.
-    request: Option<MediaState>,
+    pub outcome: Outcome,
+    /// How the title stands now (`RequestedTitle::with_follow`); None once it isn't followed any more.
+    pub request: Option<MediaState>,
 }
 
 pub fn create(

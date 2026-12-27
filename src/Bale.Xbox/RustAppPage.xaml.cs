@@ -20,9 +20,9 @@ namespace Bale.Xbox;
 
 /// <summary>
 /// The XAML side of every page whose logic is Rust: the grid pages (History, Watchlist, Favorites, a row's Explore all, a
-/// Collection, a library's Collections and Browse), a person's page and Requests. What they load, remember and do is
-/// native/bale-app's, and native/bale-ui draws them; this page gives them a place, keys, focus and Narrator, and does what
-/// they ask for (host.rs's <c>Request</c>). A failed open shows the error state (RustPageFailure, behavior-spec ST-6).
+/// Collection, a library's Collections and Browse), a person's page, Requests and the page of a title that can be requested. What
+/// they load, remember and do is native/bale-app's, and native/bale-ui draws them; this page gives them a place, keys, focus
+/// and Narrator, and does what they ask for (host.rs's <c>Request</c>). A failed open shows the error state (RustPageFailure, behavior-spec ST-6).
 /// </summary>
 public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IRustSurface
 {
@@ -179,7 +179,7 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
                 ShowReader(new SynopsisReaderContent(Text(request, "title")!, Text(request, "facts"), Tagline: null, Synopsis: Text(request, "text")!));
                 break;
             case "request_title" when entry.IsCurrent(Session.Client):
-                ShellPage.Current?.OpenRequestDetail(new RequestDetailEntry(Text(request, "type")!, request.GetProperty("tmdb_id").GetInt64()));
+                OuterFrame.Navigate(typeof(RustAppPage), RustAppEntry.RequestTitle(Text(request, "type")!, request.GetProperty("tmdb_id").GetInt64(), entry.Client));
                 break;
             case "toast":
                 Toasts.Show(Text(request, "text")!, kind: Text(request, "kind") == "done" ? ToastKind.Done : ToastKind.Info);
@@ -189,6 +189,12 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
                 break;
             case "take_focus":
                 RestoreFocus();
+                break;
+            case "focus_above":
+                FocusAbove();
+                break;
+            case "day":
+                entry.Page.TellDay(Text(request, "time")!);
                 break;
             case "logo":
                 _ = TellLogoAsync(entry, Text(request, "content_id")!);
@@ -347,11 +353,7 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
                 if (e.OriginalKey is VirtualKey.Escape or VirtualKey.GamepadB) _usedBackAt = Environment.TickCount64;
                 break;
             case RustUi.KeyReply.LeaveUp:
-                // Up from the first row, the pills or a person's bio: the top bar. A pushed page's Back, whose Down comes back to Host
-                // (BackBar remembers it), where Rust still has its card; inline, the shell's selected tab, or the avatar whose menu has Requests.
-                if (ShowsRequests) ShellPage.Current?.FocusRequestsAvatar();
-                else if (Inline) ShellPage.Current?.FocusSelectedTab();
-                else BackBar.FocusFrom(Host);
+                FocusAbove();
                 e.Handled = true;
                 break;
             case RustUi.KeyReply.LeaveBack:
@@ -359,6 +361,18 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
                 _leaving = true;
                 break;
         }
+    }
+
+    /// <summary>
+    /// Up from the first row, the pills or a person's bio, or nothing on the page takes focus: the top bar. A pushed page's Back,
+    /// whose Down comes back to Host (BackBar remembers it), where Rust still has its card; inline, the shell's selected tab, or
+    /// the avatar whose menu has Requests.
+    /// </summary>
+    private void FocusAbove()
+    {
+        if (ShowsRequests) ShellPage.Current?.FocusRequestsAvatar();
+        else if (Inline) ShellPage.Current?.FocusSelectedTab();
+        else BackBar.FocusFrom(Host);
     }
 
     /// <summary>Up from the failure state's Retry goes to the avatar, as Up from Requests itself does.</summary>

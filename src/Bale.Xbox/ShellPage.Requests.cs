@@ -109,10 +109,4 @@ public sealed partial class ShellPage
         ClosePanels();
         EnterShell(-1, quiet: true, "requests return");
     }
-
-    internal void OpenRequestDetail(RequestDetailEntry entry)
-    {
-        ClosePanels();
-        Frame.Navigate(typeof(RequestDetailPage), entry);
-    }
 }

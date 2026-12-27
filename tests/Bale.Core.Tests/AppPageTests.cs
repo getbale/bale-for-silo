@@ -72,7 +72,8 @@ public sealed class AppPageTests
             AppPage.GridStart(GridSource.Library("7", "Movies", "movie"), "profile", "{\"sort\":\"title\"}", true),
             AppPage.GridStart(GridSource.History(), null, null, false),
             AppPage.PersonStart("9"),
-            AppPage.RequestsStart(3, sample: false));
+            AppPage.RequestsStart(3, sample: false),
+            AppPage.RequestTitleStart(3, "movie", 7));
         Same(samples["told"]!,
             AppPage.Told("flags", json => AppPage.WriteFlags(json, new PageFlags("title", true, false, true, false))),
             AppPage.Told("restore", json => json.WriteString("content_id", "title")),
@@ -82,7 +83,20 @@ public sealed class AppPageTests
             AppPage.Told("confirmed"),
             AppPage.Told("dismissed"),
             AppPage.Told("logo", json => AppPage.WriteLogo(json, "title", new Uri("https://art.example/logo.png"))),
-            AppPage.Told("logo", json => AppPage.WriteLogo(json, "other", null)));
+            AppPage.Told("logo", json => AppPage.WriteLogo(json, "other", null)),
+            AppPage.Told("day", json => AppPage.WriteDay(json, "2026-11-02T03:00:00Z", TimeZoneInfo.Utc, CultureInfo.GetCultureInfo("en-US"))),
+            AppPage.Told("day", json => AppPage.WriteDay(json, "soon", TimeZoneInfo.Utc, CultureInfo.GetCultureInfo("en-US"))));
+    }
+
+    [Theory]
+    [InlineData("2026-11-02T03:00:00Z", "Nov 1")]
+    [InlineData("2026-11-02T12:00:00+09:00", "Nov 1")]
+    [InlineData("2026-11-02T05:00:00Z", "Nov 2")]
+    public void ADayIsThatOfTheViewersTimeZone(string time, string day)
+    {
+        var zone = TimeZoneInfo.CreateCustomTimeZone("west", TimeSpan.FromHours(-5), null, null);
+        var told = AppPage.Told("day", json => AppPage.WriteDay(json, time, zone, CultureInfo.GetCultureInfo("en-US")));
+        Assert.Equal(day, JsonNode.Parse(told)!["day"]!.GetValue<string>());
     }
 
     [Fact]

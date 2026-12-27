@@ -196,9 +196,6 @@ public sealed record BaleCoreChecked<T>(T? Ok = default, string? InvalidData = n
 [JsonSerializable(typeof(CalendarWantedQuestion))]
 [JsonSerializable(typeof(CalendarArtEdit))]
 [JsonSerializable(typeof(CalendarRelease))]
-[JsonSerializable(typeof(RequestDrawOptions))]
-[JsonSerializable(typeof(Requests.RequestDrawing))]
-[JsonSerializable(typeof(Detail.SynopsisReaderContent))]
 internal sealed partial class BaleCoreJson : JsonSerializerContext;
 
 internal sealed record SoftwareDecodeLists(string[] VideoCodecs, string[] FfmpegVideoCodecs, string[] PackagedVideoCodecs,

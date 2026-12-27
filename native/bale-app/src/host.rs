@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::grid_page::source::Source;
 use crate::number::Grouping;
-use crate::{grid_page, person_page, requests_page};
+use crate::{grid_page, person_page, request_title_page, requests_page};
 
 /// Which page to make, and what it starts with.
 #[derive(Debug, Deserialize)]
@@ -17,6 +17,7 @@ pub enum Start {
     Grid(grid_page::Start),
     Person(person_page::Start),
     Requests(requests_page::Start),
+    RequestTitle(request_title_page::Start),
 }
 
 /// How a page goes on screen.
@@ -80,6 +81,11 @@ pub enum Told {
     Logo {
         content_id: String,
         url: Option<String>,
+    },
+    /// The answer to [`Request::Day`]; None: `time` can't be read.
+    Day {
+        time: String,
+        day: Option<String>,
     },
 }
 
@@ -148,6 +154,10 @@ pub enum Request {
     },
     /// Give the page focus, wherever it is now.
     TakeFocus,
+    /// Nothing on the page takes focus: what is above it does, as after Up from its top.
+    FocusAbove,
+    /// Answer with [`Told::Day`]: the day of a moment, as the viewer's language and time zone have it.
+    Day { time: String },
     /// Answer with [`Told::Logo`]: a library title's, whose facts the host keeps for a while.
     Logo { content_id: String },
 }
@@ -226,6 +236,7 @@ mod tests {
             Start::Grid(history),
             Start::Person(person),
             Start::Requests(requests),
+            Start::RequestTitle(title),
         ] = &starts[..]
         else {
             panic!("other pages");
@@ -239,6 +250,10 @@ mod tests {
         assert_eq!(history.filter, None);
         assert_eq!(person.person_id, "9");
         assert_eq!((requests.viewer, requests.is_sample), (3, false));
+        assert_eq!(
+            (title.viewer, title.media_type.as_str(), title.tmdb_id),
+            (3, "movie", 7)
+        );
 
         let told = told.into_iter().map(serde_json::from_value);
         let [
@@ -254,6 +269,11 @@ mod tests {
                 url: Some(url),
             }),
             Ok(Told::Logo { url: None, .. }),
+            Ok(Told::Day {
+                time,
+                day: Some(day),
+            }),
+            Ok(Told::Day { day: None, .. }),
         ] = &told.collect::<Vec<_>>()[..]
         else {
             panic!("other events");
@@ -264,6 +284,10 @@ mod tests {
         assert_eq!(
             (content_id.as_str(), url.as_str()),
             ("title", "https://art.example/logo.png")
+        );
+        assert_eq!(
+            (time.as_str(), day.as_str()),
+            ("2026-11-02T03:00:00Z", "Nov 2")
         );
     }
 }

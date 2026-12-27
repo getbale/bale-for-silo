@@ -236,14 +236,6 @@ internal sealed partial class DebugServer
     private static int _failProfilesOnce;
     private static int _failSearchOnce;
     private static int _homeFaultOnce;
-    private static int _requestDetailFaultOnce;
-
-    // A read-only, one-shot placeholder; it cannot create/cancel/follow anything.
-    internal static void ThrowIfRequestDetailFaulted()
-    {
-        if (Interlocked.Exchange(ref _requestDetailFaultOnce, 0) != 0)
-            throw new HttpRequestException("Injected request-detail failure (fault request-detail).");
-    }
 
     // TvHomeScreen.kt: exercise error/empty independently, without changing the server's libraries.
     // The newest armed Home fault wins, and only a Home load (not a library/For You load) consumes it.
@@ -987,7 +979,7 @@ internal sealed partial class DebugServer
                 return ("200 OK", "next Requests load will return no rows once; re-enter Requests to read normally\n");
 
             case ("POST", "/fault/request-detail"):
-                Interlocked.Exchange(ref _requestDetailFaultOnce, 1);
+                RustUi.FailNextAppCall("a requested title");
                 return ("200 OK", "next request-detail load will fail once; Retry will read normally\n");
 
             case ("GET", "/buffering"):

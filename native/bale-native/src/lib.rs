@@ -70,8 +70,10 @@
 //!
 //! ABI 64: `bale_app_create` makes every kind of page, a person's too, and `bale_ui_grid_set_person` is gone.
 //!
-//! ABI 65: the Requests page is one of them. `bale_app_fail_next_call` (debug server) takes whether the call gets the answer
-//! of a server that has nothing, instead of none.
+//! ABI 65: the Requests page and the page of a requested title are among them. The Detail page's JSON has the action kinds
+//! of ABI 44 no more, and `bale_ui_detail_set` takes no card: the JSON's `focus` says where focus goes.
+//! `bale_app_fail_next_call` (debug server) takes whether the call gets the answer of a server that has nothing, instead of
+//! none.
 //!
 //! ## The grid pages (ABI 4, unchanged in 5)
 //!

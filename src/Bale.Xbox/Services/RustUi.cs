@@ -62,7 +62,7 @@ internal sealed unsafe partial class RustUi : IDisposable
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_landing_focus_card(ulong handle, int row, int column);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_landing_focused_art(ulong handle, float* rect);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_detail_open(nint compositor, nint container, float width, float height, float scale, byte* assets, nuint assetsLength, delegate* unmanaged<int, int, int, byte*, nuint, void> events, ulong* handle);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_detail_set(ulong handle, byte* json, nuint jsonLength, int section, int column);
+    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_detail_set(ulong handle, byte* json, nuint jsonLength);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_detail_set_top(ulong handle, byte* json, nuint jsonLength);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_detail_set_state(ulong handle, int state, byte* heading, nuint headingLength, byte* label, nuint labelLength);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_detail_picture(ulong handle, byte* key, nuint keyLength, byte* path, nuint pathLength, int cached);
@@ -964,11 +964,10 @@ internal sealed unsafe partial class RustUi : IDisposable
     }
 
     /// <summary>The Detail page, from its JSON as UTF-8, read before this returns: the drawing of
-    /// <see cref="Bale.Core.Detail.TitlePage"/> or of Request Detail. Focus where that puts it, else on card (section, column)
-    /// when both are 0 or more, else where it was.</summary>
-    internal void SetDetail(ReadOnlySpan<byte> json, int section = -1, int column = -1)
+    /// <see cref="Bale.Core.Detail.TitlePage"/>. Focus where that puts it, else where it was.</summary>
+    internal void SetDetail(ReadOnlySpan<byte> json)
     {
-        fixed (byte* text = json) Check("detail", bale_ui_detail_set(_handle, text, (nuint)json.Length, section, column));
+        fixed (byte* text = json) Check("detail", bale_ui_detail_set(_handle, text, (nuint)json.Length));
     }
 
     internal void SetDetailState(DetailState state, string? heading = null, string? button = null)

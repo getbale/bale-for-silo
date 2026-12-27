@@ -21,7 +21,6 @@ internal sealed partial class DebugServer
             SeriesDetailEntry series => $"content={DebugNavigationHistory.Identity(series.SeriesId)} episode={DebugNavigationHistory.Identity(series.EpisodeId ?? "none")} season={series.SeasonNumber}",
             LibraryRecommendedEntry library => $"library={DebugNavigationHistory.Identity(library.LibraryId)}",
             RustAppEntry app => app.Kind,
-            RequestDetailEntry item => $"type={DebugNavigationHistory.Identity(item.MediaType)} tmdb={item.TmdbId}",
             _ when e.SourcePageType == typeof(RustDetailPage) => RustDetailPage.DebugHistoryParameters(e.Parameter),
             string root when e.SourcePageType == typeof(RustLandingPage) && root is "home" or "foryou" => root,
             _ => string.Empty,

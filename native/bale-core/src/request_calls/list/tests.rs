@@ -2,9 +2,9 @@ use std::sync::Arc;
 
 use super::*;
 use crate::catalog::wire::{self, requests::Discovery};
-use crate::request_calls::detail_page::tests::title;
 use crate::request_calls::memory::tests::request;
 use crate::request_calls::memory::{Features, RequestsMemory, Write};
+use crate::request_calls::requested_title::tests::title;
 use crate::request_calls::rows::rows;
 use serde_json::{Value, json};
 
