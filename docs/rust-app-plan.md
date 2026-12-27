@@ -108,7 +108,8 @@ dropped and nothing stalled in either.
 - With the `hevcPlayback` capability the Xbox ended the app when it was left for Dev Home, and Bale 388 as well. Without it the app
   came back to its page. Bale survived this a few days earlier, so it is not settled what decides it. Seen again after step 1:
   Bale from a fresh start, without a film, and the 8 MiB test app are ended alike, within seconds, without a crash. Another
-  developer's app was suspended all the while and may take the only place. Step 6 looks at it.
+  developer's app was suspended all the while and may take the only place. With Edge in front Bale stays suspended and comes back.
+  Step 6 looks at it.
 - Moving subtitles took 200 MiB of graphics memory after about a minute, in Bale too: the layer left one frame signal behind at every
   pause, so its frames queued up. Fixed the same day.
 
@@ -156,9 +157,10 @@ direct files, remuxes and HLS, quality lowered after a stall and restored, three
 Steps 4 and 5 were tested on the Xbox as an update over part 7a's build and over each other. Every stored setting, saved server and
 sign-in was still there, with the same names, types and lengths, and no account had to sign in again. On a public test server:
 changing to its account, signing out of it (only its own entries went), adding the server again by typing its address, a refused and
-an accepted password. The server search finds a server in the network and drops it once it is silent. Not tested: the notice for a
-lost network, because the Xbox can only be reached over that network, and coming back from the background, because the Xbox ends Bale
-when it leaves for Dev Home (step 6). About 4,400 lines of C# are gone with the two steps.
+an accepted password. The server search finds a server in the network and drops it once it is silent. Bale left for Edge and brought
+back through the Xbox's Guide is the same process with the same page: an open card menu stood there as before, on the same entry,
+and a film had closed to its title page with Resume. Leaving for Dev Home still ends Bale (step 6). Not tested: the notice for a
+lost network, because the Xbox can only be reached over that network. About 4,400 lines of C# are gone with the two steps.
 
 What to expect: less memory in the menus, no more pauses from .NET's memory collection, a quicker start, a smaller package, much quicker
 builds, and one language. The test app used 68 to 80 MiB where Bale's Home used 211 to 235 (2026-12-11), but it had no server, no
