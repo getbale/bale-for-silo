@@ -131,14 +131,6 @@ public sealed record HdrCapabilities
 
 public sealed record AudioPassthroughEntry(string Codec, IReadOnlyList<int> ChannelCounts, IReadOnlyList<string> Layouts);
 
-public sealed record AudioPassthroughCapabilities(
-    IReadOnlyList<string> PassthroughCodecs,
-    int MaxChannels,
-    IReadOnlyList<AudioPassthroughEntry> Entries)
-{
-    public bool SpatializerEnabled { get; init; }
-}
-
 public sealed record NativeEmbeddedSubtitleCapability(string Container, IReadOnlyList<string> Codecs, string TrackIdentity)
 {
     public bool AssStyling { get; init; }
@@ -154,87 +146,4 @@ public sealed record DeliverySubtitleCapabilities
     public bool EmbeddedBitmap { get; init; }
     public bool SidecarBitmap { get; init; }
     public bool FontAttachments { get; init; }
-}
-
-public sealed record ClientCodecCapabilities(
-    string VideoEvidence,
-    string AudioEvidence,
-    IReadOnlyList<string> CodecsVideo,
-    IReadOnlyList<string> CodecsVideoHardware,
-    IReadOnlyList<VideoDecodeCapability> VideoDecode,
-    IReadOnlyList<string> CodecsAudio,
-    IReadOnlyList<string> Containers,
-    bool Hdr,
-    HdrCapabilities HdrDetails,
-    AudioPassthroughCapabilities AudioPassthrough);
-
-public sealed record PlaybackDeviceContext(string Platform)
-{
-    public string? OsVersion { get; init; }
-    public string? Manufacturer { get; init; }
-    public string? Model { get; init; }
-    public IReadOnlyDictionary<string, string> PlatformDetails { get; init; } = new Dictionary<string, string>();
-}
-
-public sealed record PlaybackOutputDisplay(string HdrEvidence, HdrCapabilities HdrTypes);
-
-public sealed record PlaybackOutputContext(HdrCapabilities HdrDetails, AudioPassthroughCapabilities AudioPassthrough)
-{
-    public string CurrentSink { get; init; } = "local_output";
-    public string? SinkType { get; init; }
-    public string? OutputContextId { get; init; }
-    public PlaybackOutputDisplay? Display { get; init; }
-}
-
-public sealed record DeliveryCapability
-{
-    public bool Enabled { get; init; } = true;
-    public bool SupportedOnDevice { get; init; } = true;
-    public string? FailureReason { get; init; }
-    public IReadOnlyList<string> Containers { get; init; } = [];
-    public IReadOnlyList<string> VideoCodecs { get; init; } = [];
-    public IReadOnlyList<string> AudioDecodeCodecs { get; init; } = [];
-    public IReadOnlyList<string> AudioPassthroughCodecs { get; init; } = [];
-    public int MaxChannels { get; init; }
-    public HdrCapabilities HdrDetails { get; init; } = new();
-    public DeliverySubtitleCapabilities Subtitles { get; init; } = new();
-    public IReadOnlyList<string> Features { get; init; } = [];
-    public IReadOnlyList<PlaybackTransformation> Transformations { get; init; } = [];
-    public bool AuthHeaderRefresh { get; init; }
-    public IReadOnlyList<string> ValidatedClaims { get; init; } = [];
-}
-
-public sealed record PlaybackTransformation(string Name, string Executor = "server", string RecipeVersion = "1")
-{
-    public IReadOnlyList<string> ValidatedClaims { get; init; } = [];
-}
-
-public sealed record ClientPlaybackContext(
-    string FormFactor,
-    string AppVersion,
-    PlaybackDeviceContext Device,
-    PlaybackOutputContext Output,
-    IReadOnlyDictionary<string, DeliveryCapability> Deliveries)
-{
-    /// <summary>
-    /// silo-server rejects the whole request (422) when a client-executed transformation sits on a
-    /// delivery that is not enabled and supported (protocol_v3.go "client transformation capability is
-    /// not enabled"). Replans and debug forces disable deliveries; drop their client recipes on the way out.
-    /// </summary>
-    public ClientPlaybackContext WithoutInactiveClientTransformations() =>
-        Deliveries.Any(pair => !(pair.Value.Enabled && pair.Value.SupportedOnDevice) && pair.Value.Transformations.Any(IsClient))
-            ? this with
-            {
-                Deliveries = Deliveries.ToDictionary(pair => pair.Key, pair => pair.Value.Enabled && pair.Value.SupportedOnDevice
-                    ? pair.Value
-                    : pair.Value with { Transformations = pair.Value.Transformations.Where(t => !IsClient(t)).ToArray() }),
-            }
-            : this;
-
-    private static bool IsClient(PlaybackTransformation transformation) =>
-        string.Equals(transformation.Executor?.Trim(), "client", StringComparison.OrdinalIgnoreCase);
-
-    public int ProtocolVersion { get; init; } = PlaybackProtocol.Version;
-    public string? AppBuild { get; init; }
-    public string? AppChannel { get; init; }
 }

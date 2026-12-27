@@ -60,11 +60,14 @@ public sealed record NextEpisodeSetting(NextEpisodeMode Mode = NextEpisodeMode.A
 /// <param name="Known">False until a read succeeded.</param>
 public sealed record AudioLanguageSetting(string Language = "", bool DeviceOverride = false, bool Known = false);
 
-/// <summary>Small device-local key/value storage for settings memory (local settings on the console).</summary>
+/// <summary>
+/// What this device remembers of a viewer's settings, or keeps for itself: one of Remembered in
+/// native/bale-core/src/app_storage/profile.rs, for a viewer (the server's address, a line break and the profile's id).
+/// </summary>
 public interface ISettingsMemory
 {
-    string? Read(string key);
-    void Write(string key, string value);
+    string? Read(string setting, string viewer);
+    void Write(string setting, string viewer, string value);
 }
 
 /// <summary>
@@ -161,15 +164,9 @@ public sealed partial class PlaybackSettingsFeed
 
     /// <summary>The mode this profile had the last time the server gave it, on this device; null without one.</summary>
     public BufferingQualityMode? RememberedBufferingQuality =>
-        MemoryKey() is { } key ? BufferingQualityModes.FromWire(Memory?.Read(key)) : null;
+        Viewer is { } viewer ? BufferingQualityModes.FromWire(Memory?.Read("buffering_mode", viewer)) : null;
 
-    /// <summary>A local-settings key for this server and profile: a hash, so no address or id is stored in clear.</summary>
-    private string? MemoryKey(string setting = "buffering_mode")
-    {
-        if (_scope?.Invoke() is not { Length: > 0 } scope) return null;
-        var hash = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(scope));
-        return setting + "." + Convert.ToHexString(hash, 0, 12).ToLowerInvariant();
-    }
+    private string? Viewer => _scope?.Invoke() is { Length: > 0 } viewer ? viewer : null;
 
     /// <summary>Keeps the mode on this device after a read or a change for <paramref name="viewer"/>.</summary>
     private void RememberBufferingQuality(ulong viewer)
@@ -182,8 +179,8 @@ public sealed partial class PlaybackSettingsFeed
     /// <summary>Keeps the acting profile's mode on this device.</summary>
     public void RememberBufferingQuality(BufferingQualityMode mode)
     {
-        if (MemoryKey() is not { } key) return;
-        try { Memory?.Write(key, BufferingQualityModes.Wire(mode)); }
+        if (Viewer is not { } viewer) return;
+        try { Memory?.Write("buffering_mode", viewer, BufferingQualityModes.Wire(mode)); }
         catch (Exception) { /* Memory is a convenience; a failed write keeps the session value. */ }
     }
 

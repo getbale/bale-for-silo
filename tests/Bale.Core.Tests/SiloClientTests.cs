@@ -176,29 +176,22 @@ public class SiloClientTests
 
 public class SiloClientRefreshTests
 {
-    private sealed class ManualClock(DateTimeOffset start) : TimeProvider
-    {
-        public DateTimeOffset Now { get; set; } = start;
-
-        public override DateTimeOffset GetUtcNow() => Now;
-    }
-
     [Fact]
     public async Task RenewsAccessTokenShortlyBeforeItExpires()
     {
-        var clock = new ManualClock(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        var start = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
         using var server = LoopbackApiServer.InOrder(
             """{"access_token":"at1","refresh_token":"rt1","expires_in":3600}""",
             """{"id":"u1","username":"fox","email":"","role":"user","permissions":[],"download_allowed":true,"password_change_required":false}""",
             """{"access_token":"at2","refresh_token":"rt2","expires_in":3600}""",
             """{"profile_id":"","items":[]}""");
-        using var client = new SiloClient(server.Uri, new ClientIdentity("d", "x", "xbox", "Bale"), time: clock);
+        using var client = new SiloClient(server.Uri, new ClientIdentity("d", "x", "xbox", "Bale")).At(start);
         var rotations = 0;
         client.TokensRefreshed += (_, _) => rotations++;
         await client.ResumeAsync("rt0");
         rotations = 0;
 
-        clock.Now = clock.Now.AddMinutes(59);
+        client.At(start.AddMinutes(59));
         await client.GetProfilesAsync();
 
         Assert.Equal("rt2", client.RefreshToken);

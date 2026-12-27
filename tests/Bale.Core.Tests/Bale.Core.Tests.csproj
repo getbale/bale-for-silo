@@ -21,6 +21,7 @@
 
   <ItemGroup>
     <Using Include="Xunit" />
+    <None Include="Fixtures/playback-journal-v1.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="Fixtures/PlaybackReplanEnvelope.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="Fixtures/buffering-quality-v1-probe-vectors.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="Fixtures/buffering-quality-v1-vectors.json" CopyToOutputDirectory="PreserveNewest" />
@@ -103,8 +104,6 @@
     <Compile Include="../../src/Bale.Xbox/Services/FfmpegStreamSnapshot.cs" Link="FfmpegStreamSnapshot.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/FfmpegSource.cs" Link="FfmpegSource.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/FfmpegAudioSwitch.cs" Link="FfmpegAudioSwitch.cs" />
-    <!-- Exercise device-local preferences with a minimal LocalSettings/vault stand-in. -->
-    <Compile Include="../../src/Bale.Xbox/Services/AppSettings.cs" Link="AppSettings.cs" />
     <!-- Settings › Subtitles: its sheets, the Auto callers and the console caption reader. -->
     <None Include="../../src/Bale.Xbox/Services/SystemCaptions.cs" Link="SystemCaptions.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <!-- In-band closed captions: the wrapper compiles here; the caption ABI's Rust side and CI's export list are compared by source. -->

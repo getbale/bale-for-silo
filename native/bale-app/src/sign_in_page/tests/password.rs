@@ -30,13 +30,6 @@ fn sent() -> Visit {
     visit
 }
 
-fn logins(visit: &Visit) -> usize {
-    let requests = visit.asked.iter();
-    requests
-        .filter(|request| matches!(request, Request::SignedIn(_)))
-        .count()
-}
-
 // ---- The form
 
 #[test]
@@ -223,9 +216,8 @@ fn a_login_goes_to_the_host_once() {
     assert_eq!(visit.on_their_way(), ["sign-in password"]);
     visit.answer();
     let base = visit.server.base.clone();
-    let login = json!({ "request": "signed_in", "address": base, "tokens": tokens(),
-        "profile_id": null, "profile_proof": null });
-    assert_eq!(serde_json::to_value(visit.asked.last()).unwrap(), login);
+    let login = json!({ "address": base, "tokens": tokens(), "profile": null, "proof": null });
+    assert_eq!(visit.take_login(), login);
     assert_eq!(logins(&visit), 1);
 
     // Nothing more is sent, and the password is gone with the form.
@@ -361,11 +353,7 @@ fn an_approval_waits_for_a_password_and_stands_if_that_fails() {
     let mut visit = approved_meanwhile();
     visit.library().login = (401, json!({ "status": 401 }));
     visit.answer();
-    let last = serde_json::to_value(visit.asked.last()).unwrap();
-    assert_eq!(
-        (&last["request"], &last["profile_id"]),
-        (&json!("signed_in"), &json!("p7"))
-    );
+    assert_eq!(visit.take_login()["profile"], "p7");
 
     let mut visit = approved_meanwhile();
     visit.press_back();
@@ -377,8 +365,7 @@ fn an_approval_is_not_needed_after_a_password() {
     let mut visit = approved_meanwhile();
     visit.answer();
     assert_eq!(logins(&visit), 1);
-    let last = serde_json::to_value(visit.asked.last()).unwrap();
-    assert_eq!(last["profile_id"], json!(null));
+    assert_eq!(visit.take_login()["profile"], json!(null));
     visit.is_slow = false;
     visit.told(Told::SignInKept { is_kept: true });
     assert_eq!(logins(&visit), 1);

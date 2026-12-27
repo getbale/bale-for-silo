@@ -11,5 +11,5 @@ public sealed partial class DetailFeed
     /// at most 1.5 s for all of them together (tvOS SiloAPI.watchDetail settlePendingWrites; Android's 1.5 s flush before a load,
     /// SeriesTrackChoiceWriter.kt reconcile). One that fails is its caller's to tell.
     /// </summary>
-    public Task WhenTrackChoicesSavedAsync() => _native.RunAtOnceAsync("title.settle_tracks");
+    public Task WhenTrackChoicesSavedAsync() => _native.RunAsync("title.settle_tracks", CancellationToken.None);
 }

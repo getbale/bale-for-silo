@@ -96,8 +96,8 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
     use crate::models::{Checked, DisplayMode, HdrCapabilities, PlaybackPlan};
     use crate::{
         buffering, card_overlay, connection_settings, display, dolby_vision7, evidence,
-        film_reader, hardware, reanchor, route, saved_servers, software_decode, subtitles,
-        tone_map, track_preferences,
+        film_reader, hardware, route, saved_servers, software_decode, subtitles, tone_map,
+        track_preferences,
     };
     use serde::Deserialize;
 
@@ -183,14 +183,7 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
         "software_decode.normalize_codec" => with_json(name, input, |codec: Option<String>| {
             software_decode::normalize_codec(codec.as_deref())
         }),
-        "film_servers.open" => with_json(name, input, |path: String| {
-            film_reader::known_servers::open(path.into())
-        }),
         "film_servers.save" => with_json(name, input, |(): ()| film_reader::known_servers::save()),
-        "film_servers.forget" => {
-            with_json(name, input, |(): ()| film_reader::known_servers::forget())
-        }
-        "film_network.changed" => with_json(name, input, |(): ()| film_reader::network_changed()),
         "software_decode.lists" => with_json(name, input, |(): ()| software_decode::lists()),
         "software_decode.video_supported" => with_json(name, input, |a: VideoSupported| {
             software_decode::software_video_supported(a.avx2, a.device_form.as_deref())
@@ -198,9 +191,6 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
         "software_decode.filter_device" => with_json(name, input, software_decode::filter_device),
         "software_decode.video_decoders_allowed" => {
             with_json(name, input, software_decode::video_decoders_allowed)
-        }
-        "software_decode.without_failed_fallbacks" => {
-            with_json(name, input, software_decode::without_failed_fallbacks)
         }
         "evidence.hardware_preference_decode" => {
             with_json(name, input, |(): ()| evidence::hardware_preference_decode())
@@ -220,9 +210,6 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
         }
         "subtitles.format" => with_json(name, input, |a: SubtitleFormat| {
             subtitles::format(a.format.as_deref(), a.mime_type.as_deref())
-        }),
-        "reanchor.matches" => with_json(name, input, |a: reanchor::MatchesArgs| {
-            reanchor::matches(&a)
         }),
         // Test hook: BaleCoreNativeTests checks the formatter against double.ToString.
         "dotnet.format_fixed" => with_json(name, input, |a: FormatArgs| {
@@ -341,6 +328,21 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
             let names = |tag: &String| [language::display_name(Some(tag)), language::tag_name(tag)];
             tags.iter().map(names).collect::<Vec<_>>()
         }),
+        "sign_in.server_of_file" => with_json(name, input, |file: std::path::PathBuf| {
+            crate::sign_in::in_a_file::server_of(&file)
+        }),
+        _ if name.starts_with("app.") || name.starts_with("saved_list.") => {
+            crate::app_session::call(name, input)
+        }
+        _ if name.starts_with("storage.") => {
+            crate::app_storage::call(crate::app_storage::here(), name, input)
+        }
+        // For the .NET tests: a play's bodies without a server.
+        #[cfg(feature = "debug-probes")]
+        "player_session.probe" => {
+            use crate::player_session::body_probe::{Probe, probe};
+            with_json(name, input, |a: Probe| probe(a))
+        }
         // Debug only (bale-debug.sh media-fault): memory-only media faults and the recovery counters.
         #[cfg(feature = "debug-probes")]
         "media_fault.set" => with_json(name, input, crate::media_fault::set),
@@ -383,91 +385,8 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
         "saved_servers.account_display_name" => with_json(name, input, |a: OptStringArg| {
             saved_servers::account_display_name(a.input.as_deref())
         }),
-        "saved_servers.validate" => with_json(name, input, |a: ValidateStateArg| {
-            Checked::from(saved_servers::validate(a.state))
-        }),
-        "saved_servers.migrate_parse_v1" => with_json(name, input, |a: V1JsonArg| {
-            Checked::from(saved_servers::migrate_parse_v1(&a.v1_json))
-        }),
-        "saved_servers.migrate_from_legacy" => with_json(name, input, |a: MigrateLegacyArg| {
-            saved_servers::migrate_from_legacy(&a.legacy, a.now_ms)
-        }),
-        "saved_servers.migrate_finish" => with_json(name, input, |a: MigrateFinishArg| {
-            saved_servers::migrate_finish(a.v1, &a.signed_in, &a.new_account_ids)
-        }),
-        "saved_servers.sorted" => {
-            with_json(name, input, |a: StateArg| saved_servers::sorted(&a.state))
-        }
         "saved_servers.accounts_on" => with_json(name, input, |a: StateIdArg| {
             saved_servers::accounts_on(&a.state, &a.id)
-        }),
-        "saved_servers.groups" => {
-            with_json(name, input, |a: StateArg| saved_servers::groups(&a.state))
-        }
-        "saved_servers.add_and_activate" => with_json(name, input, |a: AddAndActivateArg| {
-            saved_servers::add_and_activate(
-                a.state,
-                &a.base_url,
-                a.name,
-                a.verified_server_id,
-                a.now_ms,
-            )
-        }),
-        "saved_servers.activate" => with_json(name, input, |a: ActivateArg| {
-            Checked::from(saved_servers::activate(a.state, &a.id, a.now_ms))
-        }),
-        "saved_servers.activate_account" => with_json(name, input, |a: ActivateAccountArg| {
-            Checked::from(saved_servers::activate_account(
-                a.state,
-                &a.server_id,
-                a.account_id,
-                a.now_ms,
-            ))
-        }),
-        "saved_servers.update_active" => with_json(name, input, |a: UpdateActiveArg| {
-            saved_servers::update_active(a.state, a.updated)
-        }),
-        "saved_servers.update_account" => with_json(name, input, |a: UpdateAccountArg| {
-            saved_servers::update_account(a.state, &a.account_id, a.updated)
-        }),
-        "saved_servers.record_profile_count" => {
-            with_json(name, input, |a: RecordProfileCountArg| {
-                saved_servers::record_profile_count(a.state, &a.account_id, a.count)
-            })
-        }
-        "saved_servers.adopt_sign_in" => with_json(name, input, |a: AdoptSignInArg| {
-            Checked::from(saved_servers::adopt_sign_in(
-                a.state,
-                a.server_user_id,
-                a.username,
-                a.now_ms,
-                a.new_account_id,
-            ))
-        }),
-        "saved_servers.mark_needs_sign_in" => with_json(name, input, |a: StateIdArg| {
-            saved_servers::mark_needs_sign_in(a.state, &a.id)
-        }),
-        "saved_servers.remove_account" => with_json(name, input, |a: RemoveAccountArg| {
-            Checked::from(saved_servers::remove_account(
-                a.state,
-                &a.account_id,
-                a.remove_server,
-            ))
-        }),
-        "saved_servers.remove" => with_json(name, input, |a: StateIdArg| {
-            saved_servers::remove_server(a.state, &a.id)
-        }),
-        "saved_servers.remove_accountless_servers" => with_json(name, input, |a: StateArg| {
-            saved_servers::remove_accountless_servers(a.state)
-        }),
-        "saved_servers.route" => with_json(name, input, |a: RouteArg| {
-            saved_servers::route(&a.state, a.selection_required, &a.session_account_ids)
-        }),
-        "saved_servers.requires_http_approval" => with_json(name, input, |a: HttpApprovalArg| {
-            saved_servers::requires_http_approval(&a.state, &a.server)
-        }),
-        "saved_servers.approve_http" => with_json(name, input, |a: HttpApprovalArg| {
-            saved_servers::approve_http(a.state, &a.server)
         }),
         "connection_settings.notice_for_test" => with_json(name, input, |a: NoticeForTestArg| {
             connection_settings::notice_for_test(
@@ -609,110 +528,9 @@ struct ServerDisplayNameArg {
 }
 
 #[derive(serde::Deserialize)]
-struct ValidateStateArg {
-    state: Option<crate::saved_servers::RawSavedServerState>,
-}
-
-#[derive(serde::Deserialize)]
-struct V1JsonArg {
-    v1_json: String,
-}
-
-#[derive(serde::Deserialize)]
-struct MigrateLegacyArg {
-    legacy: crate::saved_servers::LegacyServerSession,
-    now_ms: i64,
-}
-
-#[derive(serde::Deserialize)]
-struct MigrateFinishArg {
-    v1: crate::saved_servers::V1State,
-    signed_in: Vec<bool>,
-    new_account_ids: Vec<String>,
-}
-
-#[derive(serde::Deserialize)]
-struct StateArg {
-    state: crate::saved_servers::SavedServerState,
-}
-
-#[derive(serde::Deserialize)]
 struct StateIdArg {
     state: crate::saved_servers::SavedServerState,
     id: String,
-}
-
-#[derive(serde::Deserialize)]
-struct AddAndActivateArg {
-    state: crate::saved_servers::SavedServerState,
-    base_url: String,
-    name: Option<String>,
-    verified_server_id: Option<String>,
-    now_ms: i64,
-}
-
-#[derive(serde::Deserialize)]
-struct ActivateArg {
-    state: crate::saved_servers::SavedServerState,
-    id: String,
-    now_ms: i64,
-}
-
-#[derive(serde::Deserialize)]
-struct ActivateAccountArg {
-    state: crate::saved_servers::SavedServerState,
-    server_id: String,
-    account_id: Option<String>,
-    now_ms: i64,
-}
-
-#[derive(serde::Deserialize)]
-struct UpdateActiveArg {
-    state: crate::saved_servers::SavedServerState,
-    updated: crate::saved_servers::SavedServer,
-}
-
-#[derive(serde::Deserialize)]
-struct UpdateAccountArg {
-    state: crate::saved_servers::SavedServerState,
-    account_id: String,
-    updated: crate::saved_servers::SavedAccount,
-}
-
-#[derive(serde::Deserialize)]
-struct RecordProfileCountArg {
-    state: crate::saved_servers::SavedServerState,
-    account_id: String,
-    count: i32,
-}
-
-#[derive(serde::Deserialize)]
-struct AdoptSignInArg {
-    state: crate::saved_servers::SavedServerState,
-    server_user_id: Option<String>,
-    username: Option<String>,
-    now_ms: i64,
-    new_account_id: String,
-}
-
-#[derive(serde::Deserialize)]
-struct RemoveAccountArg {
-    state: crate::saved_servers::SavedServerState,
-    account_id: String,
-    remove_server: bool,
-}
-
-#[derive(serde::Deserialize)]
-struct RouteArg {
-    state: crate::saved_servers::SavedServerState,
-    selection_required: bool,
-    session_account_ids: Vec<String>,
-}
-
-#[derive(serde::Deserialize)]
-struct HttpApprovalArg {
-    state: crate::saved_servers::SavedServerState,
-    server: String,
 }
 
 #[derive(serde::Deserialize)]

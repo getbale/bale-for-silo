@@ -20,7 +20,7 @@ internal sealed class PlaybackClientReference
     private readonly SiloApiClient _api;
     private readonly IRequestAdapter _adapter;
     private readonly HttpClient _http;
-    private readonly Func<PlaybackRequestScope> _captureScope;
+    private readonly Func<ActingViewer> _captureScope;
     /// <summary>The last start's server-negotiated features (one player plays at a time).</summary>
     private volatile NegotiatedStartFeatures? _negotiated;
     internal Uri Server { get; }
@@ -28,7 +28,7 @@ internal sealed class PlaybackClientReference
     /// <summary>The profile's buffering-quality mode for this device; SiloClient wires it to its settings feed.</summary>
     internal Func<Settings.BufferingQualityMode> BufferingQualityMode { get; set; } = () => Settings.BufferingQualityModes.Default;
 
-    internal PlaybackClientReference(SiloApiClient api, IRequestAdapter adapter, HttpClient http, Uri server, Func<PlaybackRequestScope> captureScope)
+    internal PlaybackClientReference(SiloApiClient api, IRequestAdapter adapter, HttpClient http, Uri server, Func<ActingViewer> captureScope)
     {
         _api = api;
         _adapter = adapter;
@@ -40,7 +40,7 @@ internal sealed class PlaybackClientReference
     public Task<PlaybackCapabilities> GetCapabilitiesAsync(CancellationToken cancellationToken = default) =>
         GetCapabilitiesAsync(_captureScope(), cancellationToken);
 
-    internal async Task<PlaybackCapabilities> GetCapabilitiesAsync(PlaybackRequestScope scope, CancellationToken cancellationToken)
+    internal async Task<PlaybackCapabilities> GetCapabilitiesAsync(ActingViewer scope, CancellationToken cancellationToken)
     {
         var response = await _api.Api.V2.Playback.Capabilities.GetAsync(config => config.Options.Add(new ActingProfileOption(scope.Request)), cancellationToken)
             .ConfigureAwait(false);
@@ -83,7 +83,7 @@ internal sealed class PlaybackClientReference
                 InstallationId = installationId,
                 ClientFeatures = features,
                 BandwidthEstimateKbps = estimate,
-                BandwidthEstimateSource = estimate is null ? null : ConnectionSpeed.ProbeSource,
+                BandwidthEstimateSource = estimate is null ? null : "probe",
                 LearnedLimit = PlaybackProtocol.LearnedLimit(features, BufferingQualityMode(), IgnoredLimit(request.LearnedLimit)),
                 ClientPlaybackContext = request.ClientPlaybackContext.WithoutInactiveClientTransformations(),
             },
@@ -118,7 +118,7 @@ internal sealed class PlaybackClientReference
     private string? IgnoredLimit(string? requested) => Speed.IgnoreLimits ? PlaybackProtocol.LearnedLimitIgnore : requested;
 
     private async Task<Api.Models.PlaybackDecision> PostAsync<T>(string path, T body, JsonTypeInfo<T> type,
-        PlaybackRequestScope scope, CancellationToken cancellationToken)
+        ActingViewer scope, CancellationToken cancellationToken)
     {
         // Kiota loses DeliveryCapabilityV3 inside the deliveries dictionary (AdditionalData only).
         // Keep the fallback body typed and AOT-safe, but retain the existing authenticated HttpClient.
@@ -140,44 +140,6 @@ internal sealed class PlaybackClientReference
         ["4XX"] = Api.Models.Problem.CreateFromDiscriminatorValue,
         ["5XX"] = Api.Models.Problem.CreateFromDiscriminatorValue,
     };
-
-    internal async Task<Api.Models.PlaybackMutation> ProgressAsync(string sessionId, PlaybackProgressV2 progress, PlaybackRequestScope scope,
-        CancellationToken cancellationToken)
-    {
-        // The generated builder maps only the contract's listed codes, and the contract lists no 410 for progress, so a
-        // server end (PlaybackServerEnds) would arrive without its problem type. Send its own request with every error
-        // read as a problem instead, as start and replan do.
-        var request = _api.Api.V2.Playback[sessionId].Progress.ToPostRequestInformation(new PlaybackProgressBody
-        {
-            InstallationId = progress.InstallationId, Sequence = progress.Sequence,
-            Position = progress.Position, IsPaused = progress.IsPaused,
-        }, config =>
-        {
-            config.Options.Add(new ActingProfileOption(scope.Request));
-            config.Options.Add(new RetryHandlerOption { MaxRetry = 0 });
-        });
-        var response = await _adapter.SendAsync(request, Api.Models.PlaybackMutation.CreateFromDiscriminatorValue, ProblemErrors,
-            cancellationToken).ConfigureAwait(false);
-        scope.Request.CheckCurrent();
-        return response ?? throw new InvalidDataException("The server returned no playback progress receipt.");
-    }
-
-    internal async Task<Api.Models.PlaybackMutation> StopAsync(string sessionId, PlaybackStopV2 stop, PlaybackRequestScope scope,
-        CancellationToken cancellationToken)
-    {
-        var response = await _api.Api.V2.Playback[sessionId].DeleteAsync(new PlaybackStopBody
-        {
-            InstallationId = stop.InstallationId, StopId = stop.StopId, Sequence = stop.Sequence,
-            Position = stop.Position, IsPaused = stop.IsPaused,
-        }, config =>
-        {
-            config.Options.Add(new ActingProfileOption(scope.Request));
-            config.Options.Add(new RetryHandlerOption { MaxRetry = 0 });
-            config.Options.Add(new SingleAttemptRequestOption());
-        }, cancellationToken).ConfigureAwait(false);
-        scope.Request.CheckCurrent();
-        return response ?? throw new InvalidDataException("The server returned no playback stop receipt.");
-    }
 
     internal static string InstallationId(IPlaybackInstallationId installation)
     {
@@ -333,7 +295,7 @@ internal sealed class PlaybackClientReference
         return response.IsSuccessStatusCode;
     }
 
-    private static HttpRequestMessage Request(HttpMethod method, Uri uri, PlaybackRequestScope scope)
+    private static HttpRequestMessage Request(HttpMethod method, Uri uri, ActingViewer scope)
     {
         var request = new HttpRequestMessage(method, uri);
         request.Headers.Accept.ParseAdd("application/json");

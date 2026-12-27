@@ -3,8 +3,8 @@
 Owner's rule (AGENTS.md, 2026-11-17): playback planning and routing follow the Apple TV app. This is the
 audit of what the tvOS client declares or sends on protocol-v3 start and replan
 (`silo-apple` `ApplePlaybackV3Capabilities.swift`, `PlaybackProtocolV3Models.swift`, `StreamRequest.swift`,
-`PlaybackSessionBridge.swift`) against what Bale sends (`PlaybackStartBuilder`, `PlaybackRequests`,
-`PlaybackReplan`, `PlaybackClient`, `evidence.rs`). Each field's effect was checked in `silo-server`
+`PlaybackSessionBridge.swift`) against what Bale sends (`native/bale-core/src/player_session/`:
+`start_body.rs`, `contract.rs`, `replan_body.rs`, `features.rs`; and `evidence.rs`). Each field's effect was checked in `silo-server`
 (`internal/playback/protocol_v3.go`, `capabilities_v3.go`, `plan_v3.go`, `internal/api/handlers/playback_v3.go`,
 `playback_connection.go`). Snapshot: silo-apple and silo-server as of 2026-11-16.
 

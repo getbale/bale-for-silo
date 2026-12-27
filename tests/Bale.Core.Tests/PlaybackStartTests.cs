@@ -92,7 +92,7 @@ public class PlaybackStartTests
         var start = PlaybackStartBuilder.Build("file", "profile", "attempt", 0, PlaybackSelection.Auto, device, Identity);
         var original = start.ClientPlaybackContext.Deliveries["original_http"].Subtitles;
         Assert.False(original.EmbeddedBitmap);
-        Assert.Equal(ConsoleEvidence.Default.Subtitles.NativeEmbedded, original.NativeEmbedded);
+        PlaybackProbe.AssertSame(ConsoleEvidence.Default.Subtitles.NativeEmbedded, original.NativeEmbedded);
         foreach (var delivery in new[] { "progressive", "hls" })
         {
             var caps = start.ClientPlaybackContext.Deliveries[delivery].Subtitles;
@@ -111,8 +111,8 @@ public class PlaybackStartTests
     {
         var start = PlaybackStartBuilder.Build("file", "profile", "attempt-id", 0, PlaybackSelection.Auto,
             ConsoleEvidence.Default with { Subtitles = new() }, Identity);
-        Assert.Same(start.ClientFeatures, PlaybackProtocol.NegotiatedStartFeatures(start, ["subrip_sidecar_v1"]));
-        Assert.Same(start.ClientFeatures, PlaybackProtocol.NegotiatedStartFeatures(start, null));
+        Assert.Equal(start.ClientFeatures, PlaybackStartBuilder.Sent(start, ["subrip_sidecar_v1"]).ClientFeatures);
+        Assert.Equal(start.ClientFeatures, PlaybackStartBuilder.Sent(start, null).ClientFeatures);
     }
 
     [Theory]
@@ -188,7 +188,7 @@ public class PlaybackStartTests
         };
         var start = PlaybackStartBuilder.Build("file", "profile", "attempt-id", null, PlaybackSelection.Auto, device, Identity);
 
-        Assert.Same(device.VideoDecode, start.ClientCapabilities.VideoDecode);
+        PlaybackProbe.AssertSame(device.VideoDecode, start.ClientCapabilities.VideoDecode);
     }
 
     [Fact]
@@ -259,7 +259,7 @@ public class PlaybackStartTests
                 {
                     "hls" => SoftwareDecodePolicy.SystemAudioCodecs,
                     // Only MP4-muxable audio is copied into the progressive remux; the rest converts.
-                    "progressive" => ConsoleEvidence.Default.AudioDecodeCodecs.Where(PlaybackProgressive.AudioCodecs.Contains).ToArray(),
+                    "progressive" => ConsoleEvidence.Default.AudioDecodeCodecs.Where(new[] { "aac", "ac3", "eac3", "mp3", "flac", "opus", "alac" }.Contains).ToArray(),
                     _ => ConsoleEvidence.Default.AudioDecodeCodecs,
                 },
                 Strings(delivery.GetProperty("audio_decode_codecs")));
@@ -300,7 +300,7 @@ public class PlaybackStartTests
         Assert.True(progressive.GetProperty("enabled").GetBoolean());
         Assert.True(progressive.GetProperty("supported_on_device").GetBoolean());
         Assert.Equal(new[] { "mp4" }, Strings(progressive.GetProperty("containers")));
-        Assert.Equal(new[] { PlaybackProgressive.RangeRefusalFeature }, Strings(progressive.GetProperty("features")));
+        Assert.Equal(new[] { "progressive_range_refusal_v1" }, Strings(progressive.GetProperty("features")));
         Assert.Empty(Strings(deliveries.GetProperty("original_http").GetProperty("features")));
         Assert.Empty(Strings(deliveries.GetProperty("hls").GetProperty("features")));
         Assert.Equal(new[] { "m3u8", "hls" }, Strings(deliveries.GetProperty("hls").GetProperty("containers")));

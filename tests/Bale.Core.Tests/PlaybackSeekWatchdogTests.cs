@@ -131,13 +131,13 @@ public class PlaybackSeekWatchdogTests
         var request = PlaybackReplan.ForFailure(start, plan, "plan-attempt", ["prior"], 1, 630, failure, route);
 
         Assert.Equal("failure_recovery", request.Operation);
-        Assert.Same(failure, request.Failure);
+        Assert.Equal(new PlaybackSentFailure(failure.Classification, failure.Message), request.Failure);
         Assert.Equal(new[] { "prior", plan.PlanAttemptKey! }, request.AttemptedPlanKeys);
         Assert.Equal(630, request.PositionSeconds);
         // A pipeline that stopped repositioning says nothing about one codec, console stage or audio track.
-        Assert.Same(start.ClientFeatures, request.ClientFeatures);
-        Assert.Same(start.ClientCapabilities, request.ClientCapabilities);
-        Assert.Same(start.ClientPlaybackContext, request.ClientPlaybackContext);
+        PlaybackProbe.AssertSame(start.ClientFeatures, request.ClientFeatures);
+        PlaybackProbe.AssertSame(start.ClientCapabilities, request.ClientCapabilities);
+        PlaybackProbe.AssertSame(start.ClientPlaybackContext, request.ClientPlaybackContext);
         Assert.Equal("auto", request.QualityPreference);
     }
 

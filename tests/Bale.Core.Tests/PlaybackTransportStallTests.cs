@@ -45,12 +45,12 @@ public class PlaybackTransportStallTests
         var request = PlaybackReplan.ForFailure(start, plan, "plan-attempt", ["prior"], 1, 42.5, PlaybackTransportStall.Failure, route);
 
         Assert.Equal("failure_recovery", request.Operation);
-        Assert.Same(PlaybackTransportStall.Failure, request.Failure);
+        Assert.Equal(new PlaybackSentFailure(PlaybackTransportStall.Failure.Classification, PlaybackTransportStall.Failure.Message), request.Failure);
         Assert.Equal(new[] { "prior", plan.PlanAttemptKey! }, request.AttemptedPlanKeys);
         Assert.Equal(42.5, request.PositionSeconds);
         // An outage says nothing about a decoder, a console stage or an audio track.
-        Assert.Same(start.ClientCapabilities, request.ClientCapabilities);
-        Assert.Same(start.ClientPlaybackContext, request.ClientPlaybackContext);
+        PlaybackProbe.AssertSame(start.ClientCapabilities, request.ClientCapabilities);
+        PlaybackProbe.AssertSame(start.ClientPlaybackContext, request.ClientPlaybackContext);
     }
 
     [Fact]

@@ -2,6 +2,7 @@
 //! whether it may be used without encryption. Only then is it saved.
 
 use bale_core::api::ApiError;
+use bale_core::lan_search::FoundServer;
 use bale_core::saved_servers::{self, requires_http_approval};
 use bale_core::server_address::{self, Scheme, Unusable};
 use bale_core::server_probe::{Contract, Outcome, SetupArguments};
@@ -11,7 +12,7 @@ use super::focus::At;
 use super::sample::SAMPLE_NAME;
 use super::texts::{LIST_UNREADABLE, NEEDS_SETUP, SERVER_REFUSED, probe_failure};
 use super::{Screen, SignInPage, Step};
-use crate::host::{FoundServer, NewServer, ReadyServer, Request};
+use crate::host::{NewServer, ReadyServer, Request};
 
 /// As many as the page has room for.
 const LONGEST_LIST: usize = 2;

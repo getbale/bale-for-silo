@@ -58,8 +58,8 @@ public sealed partial class RustAppPage
         var usesXboxCaptions = client.SubtitleSettings.MatchDevice;
         return new(AppSettings.GetServerBranding(client.Server).ServerName ?? client.Server.Host,
             client.Server.GetLeftPart(UriPartial.Path), DeviceIdentity.Current().ClientVersion ?? string.Empty, Session.ProfileName,
-            client.Account?.Username, AppSettings.AccountName, AppSettings.OpenProfileAutomatically, AppSettings.HardwareDecodingMode,
-            AppSettings.SdrWhiteNits, usesXboxCaptions, usesXboxCaptions ? SystemCaptions.Read() : null,
+            client.Account?.Username, AppSettings.AccountName, StoredSettings.OpensLastProfile, StoredSettings.HardwareDecodingMode,
+            StoredSettings.SdrWhiteNits, usesXboxCaptions, usesXboxCaptions ? SystemCaptions.Read() : null,
             client.Settings.RememberedBufferingQuality, ProfileAccent.Override, ProfileAccent.Server, ConnectionSpeedService.Known(client));
     }
 
@@ -75,9 +75,9 @@ public sealed partial class RustAppPage
             case "opens_last_profile":
                 Keep(entry, setting, () =>
                 {
-                    AppSettings.OpenProfileAutomatically = isOn;
-                    AppSettings.ProfileRememberOfferAnswered = true;
-                }, () => OnOff(AppSettings.OpenProfileAutomatically));
+                    StoredSettings.OpensLastProfile = isOn;
+                    StoredSettings.RememberOfferAnswered = true;
+                }, () => OnOff(StoredSettings.OpensLastProfile));
                 break;
             case "audiobooks":
                 var showsAudiobooks = client.ProfileId is { } profile && TopMenuSettings.SetShowAudiobooks(client, profile, isOn);
@@ -93,12 +93,12 @@ public sealed partial class RustAppPage
             case "hardware_decoding":
                 Keep(entry, setting, () =>
                 {
-                    AppSettings.HardwareDecodingMode = HardwareDecoding.FromStored(value);
+                    StoredSettings.HardwareDecodingMode = HardwareDecoding.FromStored(value);
                     PlaybackClaims.RefreshVersionMatch();
-                }, () => AppSettings.HardwareDecodingMode);
+                }, () => StoredSettings.HardwareDecodingMode);
                 break;
             case "sdr_white_nits":
-                Keep(entry, setting, () => AppSettings.SdrWhiteNits = SdrBrightness.FromId(value), () => SdrBrightness.Id(AppSettings.SdrWhiteNits));
+                Keep(entry, setting, () => StoredSettings.SdrWhiteNits = SdrBrightness.FromId(value), () => SdrBrightness.Id(StoredSettings.SdrWhiteNits));
                 break;
             case "accent":
                 Keep(entry, setting, () => ProfileAccent.Save(value), () => ProfileAccent.Override);

@@ -1,4 +1,5 @@
 using Bale.Core;
+using Bale.Core.Connection;
 using Bale.Core.Native;
 using Bale.Core.Profiles;
 using Bale.Xbox.Controls;
@@ -48,7 +49,7 @@ public sealed partial class RustAppPage
         {
             var account = await entry.Client.GetAccountAsync(read.Token);
             if (read.IsCancellationRequested || !entry.IsCurrent(Session.Client)) return;
-            AppSettings.AccountName = account?.Username;
+            AppSession.LearnUsername(account?.Username);
             entry.Page.TellAccount(account?.Username);
         }
         catch (OperationCanceledException) when (read.IsCancellationRequested) { }

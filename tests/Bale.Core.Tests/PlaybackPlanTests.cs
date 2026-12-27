@@ -130,7 +130,7 @@ public sealed class PlaybackPlanTests
         var answer = "";
         using var server = LoopbackApiServer.Of(_ => Task.FromResult<LoopbackApiAnswer?>(answer));
         using var before = new SiloClientReference(server.Uri, SessionComparison.Identity, time: SessionComparison.Time);
-        using var now = new SiloClient(server.Uri, SessionComparison.Identity, time: SessionComparison.Time);
+        using var now = new SiloClient(server.Uri, SessionComparison.Identity).At(SessionComparison.Now);
         before.RestoreSession("rt", "at", SessionComparison.Now.AddHours(1), "viewer", "proof");
         now.RestoreSession("rt", "at", SessionComparison.Now.AddHours(1), "viewer", "proof");
         for (var seed = 0; seed < count; seed++)
@@ -182,14 +182,13 @@ public sealed class PlaybackPlanTests
     public async Task EachNativeFunctionAnswersTheSame()
     {
         var answers = Functions.Keys.ToDictionary(name => name, _ => new HashSet<string>());
-        foreach (var name in new[] { "reanchor.matches", "playback_stats.plan_facts", "playback_stats.options_facts" }) answers[name] = [];
+        foreach (var name in new[] { "playback_stats.plan_facts", "playback_stats.options_facts" }) answers[name] = [];
         void Same(string name, bool whole, string before, string now)
         {
             Assert.True(before == now, $"{name}: {before} is not {now}");
             Assert.False(whole && now == Failed, name);
             if (now != Failed) answers[name].Add(now);
         }
-        (GeneratedDecision Before, PlaybackDecision Now)? earlier = null;
         foreach (var whole in new[] { true, false })
         {
             await foreach (var (_, before, now) in DecisionsAsync(200, whole))
@@ -200,22 +199,6 @@ public sealed class PlaybackPlanTests
                     Same(name, whole, Ask(name, others + (writer => writer.Server("plan", before.PlaybackPlan))),
                         Ask(name, others + (writer => writer.Server("plan", plan))));
                 }
-
-                // A seek's answer: for the plan itself, and for another one.
-                foreach (var (oldNext, next) in new[] { (before, now), earlier ?? (before, now) })
-                {
-                    Action<Utf8JsonWriter> others = writer =>
-                    {
-                        writer.WriteBoolean("playable", true);
-                        writer.Strings("server_features", [PlaybackSeekReanchor.Feature]);
-                        foreach (var name in new[] { "decision_session_id", "session_id" }) writer.WriteString(name, Session);
-                        writer.WriteString("file_id", "a");
-                    };
-                    Same("reanchor.matches", whole,
-                        Ask("reanchor.matches", others + (writer => { writer.Server("current", before.PlaybackPlan); writer.Server("next", oldNext.PlaybackPlan); })),
-                        Ask("reanchor.matches", others + (writer => { writer.Server("current", plan); writer.Server("next", next.PlaybackPlan); })));
-                }
-                earlier = (before, now);
 
                 // These two get only the members they read.
                 Same("playback_stats.plan_facts", whole, JsonSerializer.Serialize(TitleFiles.None.Ask("playback_stats.plan_facts", writer =>

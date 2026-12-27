@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Xml.Linq;
 using Bale.Core.Playback;
+using Bale.Core.Settings;
 using Bale.Xbox.Services;
 
 namespace Bale.Core.Tests;
@@ -79,8 +80,9 @@ public sealed class Dav1dGpuGrainTests
     [Fact]
     public void NoGrainSettingIsLeftInTheAppOrItsPlumbing()
     {
-        // The stored LocalSettings value is never read, so no property or per-attempt capture remains.
-        Assert.Null(typeof(AppSettings).GetProperty("Dav1dGpuFilmGrain"));
+        // The stored value is never read (Retired in native/bale-core/src/app_storage/names.rs), so no property or per-attempt
+        // capture remains.
+        Assert.Null(typeof(StoredSettings).GetProperty("Dav1dGpuFilmGrain"));
         Assert.DoesNotContain("GpuFilmGrain", Read("PlayerPage.cs.txt"));
         var media = Read("PlayerPage.Media.cs.txt");
         Assert.Contains("FfmpegSource.Configuration(media.Route, attempt.FfmpegTuning, media.Rav1g,\n                    attempt.SdrWhiteNits, dolbyRoute)", media);

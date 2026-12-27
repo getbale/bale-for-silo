@@ -11,7 +11,8 @@ namespace Bale.Core.Tests;
 /// Settings › General › Top Menu › Show Audiobooks (TvSettingsScreen.kt:1124-1137, the manifest's client_local
 /// nav.show_audiobooks): the Audiobooks tab, Search's Audiobooks chip and a person's audiobooks stay hidden until the
 /// viewer turns it on, even when the server has an audiobook library (TvMediaDestinations.kt:16-24, TvMainShell.kt:327-341,
-/// TvSearchViewModel.kt, TvPersonDetailViewModel.kt). Music is never gated. The Xbox wiring is pinned by source.
+/// TvSearchViewModel.kt, TvPersonDetailViewModel.kt). Music is never gated. The Xbox wiring is pinned by source,
+/// how it is stored by native/bale-core/src/app_storage/tests/profile.rs.
 /// </summary>
 public class ShowAudiobooksTests
 {
@@ -28,40 +29,13 @@ public class ShowAudiobooksTests
     public void TheAudiobooksTabShowsOnlyWhenTurnedOnAndMusicAlwaysShows()
     {
         Assert.Equal([LibraryTabType.Movies, LibraryTabType.Series, LibraryTabType.Music],
-            LibraryTabs.Visible(AllTabs(), ShowAudiobooksSetting.Default).Select(tab => tab.Type));
+            LibraryTabs.Visible(AllTabs(), showAudiobooks: false).Select(tab => tab.Type));
         Assert.Equal([LibraryTabType.Movies, LibraryTabType.Series, LibraryTabType.Music, LibraryTabType.Audiobooks],
             LibraryTabs.Visible(AllTabs(), showAudiobooks: true).Select(tab => tab.Type));
         // The tabs shown are the same tabs, libraries and all, so the shell's selection survives a re-filter.
         var all = AllTabs();
         Assert.All(LibraryTabs.Visible(all, showAudiobooks: false), tab => Assert.Contains(tab, all));
         Assert.Empty(LibraryTabs.Visible(LibraryTabs.From([L("books", "audiobook", 1)]), showAudiobooks: false));
-    }
-
-    [Fact]
-    public void TheSettingIsTheManifestsLocalKeyAndOffUnlessATrueIsStored()
-    {
-        Assert.Equal("nav.show_audiobooks", ShowAudiobooksSetting.ManifestKey);
-        Assert.False(ShowAudiobooksSetting.Default);
-        Assert.True(ShowAudiobooksSetting.FromStored(true));
-        Assert.False(ShowAudiobooksSetting.FromStored(false));
-        Assert.False(ShowAudiobooksSetting.FromStored(null));
-        Assert.False(ShowAudiobooksSetting.FromStored("true"));
-        Assert.False(ShowAudiobooksSetting.FromStored(1));
-    }
-
-    [Fact]
-    public void TheSettingIsKeptPerServerAndProfileWithNeitherInItsKey()
-    {
-        var server = new Uri("https://home.invalid/base");
-        var key = ShowAudiobooksSetting.StorageKey(server, "one");
-        Assert.StartsWith("nav.show_audiobooks.", key);
-        Assert.Equal(key, ShowAudiobooksSetting.StorageKey(new Uri("https://home.invalid/base/"), "one"));
-        Assert.NotEqual(key, ShowAudiobooksSetting.StorageKey(server, "two"));
-        Assert.NotEqual(key, ShowAudiobooksSetting.StorageKey(server, "account/one"));
-        Assert.NotEqual(key, ShowAudiobooksSetting.StorageKey(new Uri("https://other.invalid/base/"), "one"));
-        Assert.DoesNotContain("home.invalid", key);
-        Assert.DoesNotContain("one", key[ShowAudiobooksSetting.ManifestKey.Length..]);
-        Assert.Throws<ArgumentException>(() => ShowAudiobooksSetting.StorageKey(server, " "));
     }
 
     [Fact]

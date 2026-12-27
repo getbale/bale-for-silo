@@ -104,42 +104,4 @@ internal static class SoftwareDecodePolicy
                 && (softwareCodec is null || codec == softwareCodec)
             : stream.SystemDecoder);
     }
-
-    internal static PlaybackStartRequestV3 WithoutFailedFallbacks(PlaybackStartRequestV3 start, PlaybackRouteDecision route)
-    {
-        // A software route withdraws the software video codecs. A system-decoder route withdraws its
-        // own codec only when that codec exists here solely through this FFmpeg route (VP9).
-        bool KeepVideo(string codec) => route.SoftwareVideo ? !VideoCodecs.Contains(codec)
-            : codec != route.VideoCodec || !DemuxedVideoCodecs.Contains(codec);
-        // Claims carry exact spellings (pcm_s24le); the route carries the normalized one (pcm).
-        bool KeepAudio(string codec) => !route.SoftwareAudio || NormalizeCodec(codec) != route.AudioCodec;
-        var capabilities = start.ClientCapabilities with
-        {
-            CodecsVideo = start.ClientCapabilities.CodecsVideo.Where(KeepVideo).ToArray(),
-            CodecsVideoHardware = start.ClientCapabilities.CodecsVideoHardware.Where(KeepVideo).ToArray(),
-            VideoDecode = start.ClientCapabilities.VideoDecode.Where(decode => KeepVideo(decode.Codec)).ToArray(),
-            CodecsAudio = start.ClientCapabilities.CodecsAudio.Where(KeepAudio).ToArray(),
-            Containers = start.ClientCapabilities.Containers.Where(container => !FfmpegOnlyContainers.Contains(container)).ToArray(),
-        };
-        var context = start.ClientPlaybackContext with
-        {
-            Deliveries = start.ClientPlaybackContext.Deliveries.ToDictionary(pair => pair.Key, pair => pair.Value with
-            {
-                VideoCodecs = pair.Value.VideoCodecs.Where(KeepVideo).ToArray(),
-                AudioDecodeCodecs = pair.Value.AudioDecodeCodecs.Where(KeepAudio).ToArray(),
-                Containers = pair.Value.Containers.Where(container => !FfmpegOnlyContainers.Contains(container)).ToArray(),
-                // A failed base-layer mount must not be offered again: the server then remuxes or transcodes.
-                ValidatedClaims = route.DolbyVisionBaseLayer
-                    ? pair.Value.ValidatedClaims.Where(claim => claim != PlaybackProtocol.ClientDolbyVision8BaseLayerClaim).ToArray()
-                    : pair.Value.ValidatedClaims,
-            }),
-        };
-        return start with
-        {
-            ClientCapabilities = capabilities,
-            ClientPlaybackContext = context,
-            ClientFeatures = start.ClientFeatures.Where(feature => feature != PlaybackProtocol.SoftwareVideoDecodeFeature
-                || capabilities.VideoDecode.Any(decode => !decode.Hardware)).ToArray(),
-        };
-    }
 }

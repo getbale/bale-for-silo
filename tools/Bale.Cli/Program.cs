@@ -79,7 +79,7 @@ switch (command)
             }
 
             client.SignIn(result.Tokens!, result.ProfileId, result.ProfileToken);
-            CliSession.Save(new CliSession(ServerAddress.ToBaseUrl(server), client.RefreshToken!, client.ProfileId));
+            client.KeepInFile(CliSession.Path);
             Console.WriteLine($"Signed in as {client.Account?.Username}, profile {client.ProfileId ?? "(server default)"}. Session saved to {CliSession.Path}.");
             return 0;
         }
@@ -231,9 +231,13 @@ switch (command)
         if (command == "library-containers")
         {
             // Read-only, counts only: pages GET /api/v2/catalog per type and buckets each item's
-            // overlay_summary.container (the server's best file). Never prints item details.
+            // overlay_summary.container (the server's best file), and per container its video and audio formats
+            // (the audio is that file's default track). Never prints item details.
+            // library-containers [pages]: at most that many pages of 100 per type, a sample of a large library.
             if (client.ProfileId is null) { Console.Error.WriteLine("Name a profile in BALE_PROFILE."); return 1; }
+            var pages = args.Length > 1 && int.TryParse(args[1], out var limit) && limit > 0 ? limit : int.MaxValue;
             var census = new ContainerCensus();
+            var formats = new Dictionary<string, int>(StringComparer.Ordinal);
             var clock = System.Diagnostics.Stopwatch.StartNew();
             var requests = 0;
             foreach (var kind in new[] { "movie", "episode" })
@@ -242,11 +246,19 @@ switch (command)
                 var seenCursors = new HashSet<string>();
                 do
                 {
+                    if (seenCursors.Count >= pages) break;
                     var after = cursor is null ? "" : $"&cursor={Uri.EscapeDataString(cursor)}";
                     var page = await CliHttp.ApiAsync<CatalogTitles>(client, HttpMethod.Get, $"/api/v2/catalog?source=query&type={kind}&limit=100{after}", null, cts.Token);
                     requests++;
                     Console.Error.WriteLine($"{kind}: page {requests} items={page?.Items?.Count ?? 0} total={page?.Total} ms={clock.ElapsedMilliseconds}");
-                    foreach (var item in page?.Items ?? []) census.Add(kind, item.OverlaySummary?.Container);
+                    foreach (var file in (page?.Items ?? []).Select(item => item.OverlaySummary))
+                    {
+                        census.Add(kind, file?.Container);
+                        var container = ContainerCensus.Bucket(file?.Container);
+                        foreach (var format in new[] { $"{container}, video {file?.VideoCodec ?? "?"}", $"{container}, audio {file?.Audio ?? "?"}" })
+                            formats[format] = formats.GetValueOrDefault(format) + 1;
+                    }
+
                     cursor = page?.Page?.HasMore == true ? page.Page.NextCursor : null;
                     if (cursor is not null && !seenCursors.Add(cursor)) throw new InvalidDataException("Catalog cursor repeated.");
                 }
@@ -261,6 +273,8 @@ switch (command)
                 Console.WriteLine($"{bucket,-28}{string.Concat(counts.Select(c => $"{c,10}"))}{counts.Sum(),10}");
             }
 
+            foreach (var (format, count) in formats.OrderBy(f => f.Key.Split(',')[0], StringComparer.Ordinal).ThenByDescending(f => f.Value))
+                Console.WriteLine($"{format,-44}{count,8}");
             Console.WriteLine($"requests={requests} wall_ms={clock.ElapsedMilliseconds}");
             return 0;
         }
@@ -416,52 +430,27 @@ catch (HttpRequestException refused) when (refused.StatusCode is not null)
 
 static int Usage()
 {
-    Console.Error.WriteLine("usage: bale-cli <capability|pair-test|login> <server> | <profiles|home [--json] [--for-you]|detail <id> [library-id]|search <query>|calendar [YYYY-MM-DD] [days] [following|trending|all]|overlays|library-collections|library-containers|play-plan <id> [Bale Test] [--file <fileId>] [--subtitle <index|-1>] [--av1-max-height <1080|2160>] [--hdr10] [--fallback-claims] [--delivery auto|hls|remux] [--start <seconds>] [--reanchor <seconds>] [--inspect-hls] [--url-file <path>] [--save-head <path> <MiB>] [--save-range <path> <offset> <bytes>] [--hold <seconds>]|setting <key> <json-value|clear>|logout>");
+    Console.Error.WriteLine("usage: bale-cli <capability|pair-test|login> <server> | <profiles|home [--json] [--for-you]|detail <id> [library-id]|search <query>|calendar [YYYY-MM-DD] [days] [following|trending|all]|overlays|library-collections|library-containers [pages]|play-plan <id> [Bale Test] [--file <fileId>] [--subtitle <index|-1>] [--av1-max-height <1080|2160>] [--hdr10] [--fallback-claims] [--delivery auto|hls|remux] [--start <seconds>] [--reanchor <seconds>] [--inspect-hls] [--url-file <path>] [--save-head <path> <MiB>] [--save-range <path> <offset> <bytes>] [--hold <seconds>]|setting <key> <json-value|clear>|logout>");
     return 2;
 }
 
 internal sealed record CliInstallation(string InstallationId) : Bale.Core.Playback.IPlaybackInstallationId;
 
-/// <summary>The CLI's saved session. Only for development: the refresh token sits in a 0600 file.</summary>
-internal sealed record CliSession(string Server, string RefreshToken, string? ProfileId)
+/// <summary>The CLI's saved session. Only for development: the refresh token sits in a 0600 file, which Rust reads and writes.</summary>
+internal static class CliSession
 {
     public static string Path { get; } = System.IO.Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "bale-cli", "session.json");
-
-    public static void Save(CliSession session)
-    {
-        Directory.CreateDirectory(System.IO.Path.GetDirectoryName(Path)!);
-        File.WriteAllText(Path, JsonSerializer.Serialize(session));
-        if (!OperatingSystem.IsWindows())
-        {
-            File.SetUnixFileMode(Path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
-        }
-    }
 
     public static void Delete() => File.Delete(Path);
 
     public static async Task<SiloClient?> ResumeAsync(ClientIdentity identity, CancellationToken cancellationToken)
     {
-        if (!File.Exists(Path) || JsonSerializer.Deserialize<CliSession>(File.ReadAllText(Path)) is not { } saved
-            || !ServerAddress.TryParse(saved.Server, out var server))
-        {
-            return null;
-        }
-
+        if (SiloClient.ServerOfFile(Path) is not { } server) return null;
         var client = new SiloClient(server, identity);
-        if (!await client.ResumeAsync(saved.RefreshToken, cancellationToken))
-        {
-            client.Dispose();
-            Delete();
-            return null;
-        }
-
-        if (saved.ProfileId is not null)
-        {
-            client.UseProfile(saved.ProfileId);
-        }
-
-        Save(saved with { RefreshToken = client.RefreshToken! });
-        return client;
+        if (await client.ResumeFromFileAsync(Path, cancellationToken)) return client;
+        client.Dispose();
+        Delete();
+        return null;
     }
 }

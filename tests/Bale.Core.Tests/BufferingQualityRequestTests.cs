@@ -61,26 +61,26 @@ public sealed class BufferingQualityRequestTests
         Assert.Equal(44_100, kept.BandwidthEstimateKbps);
         Assert.Null(kept.BandwidthEstimateSource);
         Assert.Equal("seek_reanchor", kept.Operation);
-        Assert.Same(seek, PlaybackReplan.WithClientReplan(seek, null));
+        PlaybackProbe.AssertSame(seek, PlaybackReplan.WithClientReplan(seek, null));
     }
 
     [Fact]
     public void FieldsFollowTheServersValidation()
     {
-        var request = PlaybackReplan.ForQualityChange(Start(), Plan, "plan-attempt", [], 1, 30, Lowering);
-        string[] with = [ConnectionSpeed.BufferingQualityFeature];
-        Assert.Equal(request, PlaybackProtocol.BufferingQualityFields(request, with));
+        var request = PlaybackReplan.ForQualityChange(Start(), Plan, "plan-attempt", [], 1, 30, Lowering)
+            with { ClientFeatures = [ConnectionSpeed.BufferingQualityFeature] };
+        PlaybackProbe.AssertSame(request with { InstallationId = "installation" }, PlaybackReplan.Sent(request));
 
         // Without the feature the server refuses source and observed throughput; the estimate stays.
-        var without = PlaybackProtocol.BufferingQualityFields(request, ["playback_plan_v3"]);
+        var without = PlaybackReplan.Sent(request with { ClientFeatures = ["playback_plan_v3"] });
         Assert.Equal(44_100, without.BandwidthEstimateKbps);
         Assert.Null(without.BandwidthEstimateSource);
         Assert.Null(without.ObservedThroughputKbps);
 
         // Observed throughput needs observed_rebuffer and 100–1,000,000; an estimate out of bounds goes with its source.
-        Assert.Null(PlaybackProtocol.BufferingQualityFields(request with { ObservedThroughputKbps = 99 }, with).ObservedThroughputKbps);
-        Assert.Null(PlaybackProtocol.BufferingQualityFields(request with { BandwidthEstimateSource = "probe" }, with).ObservedThroughputKbps);
-        var tiny = PlaybackProtocol.BufferingQualityFields(request with { BandwidthEstimateKbps = 50 }, with);
+        Assert.Null(PlaybackReplan.Sent(request with { ObservedThroughputKbps = 99 }).ObservedThroughputKbps);
+        Assert.Null(PlaybackReplan.Sent(request with { BandwidthEstimateSource = "probe" }).ObservedThroughputKbps);
+        var tiny = PlaybackReplan.Sent(request with { BandwidthEstimateKbps = 50 });
         Assert.Null(tiny.BandwidthEstimateKbps);
         Assert.Null(tiny.BandwidthEstimateSource);
         Assert.Null(tiny.ObservedThroughputKbps);
@@ -361,12 +361,31 @@ public sealed class BufferingQualityRequestTests
     private static readonly BufferingPlanSummary Summary = new("adoption-1", 125_000, 2, 9_000, 6_000, 63_000,
         BufferingQualityMode.Always, BufferingAction.Lowered, 44_100) { ThroughputKbps = 30_000 };
 
-    private static PlanSummaryContext Context(params string[] features) =>
-        new("attempt-0123456789", "session", "plan-0123456789", "plan-attempt-1", "v3:0123456789abcdef", features)
+    private static readonly PlaybackPlan Played = new()
+    {
+        PlanId = "plan-0123456789", PlanAttemptKey = "v3:0123456789abcdef", AppliedQuirks = [new() { Id = "quirk-a", RegistryRevision = "r1" }],
+    };
+
+    /// <summary>The event for a plan (plan_summary.rs); null when the server doesn't want it.</summary>
+    private static JsonElement? Event(BufferingPlanSummary summary, params string[] features)
+    {
+        var routeEvent = PlaybackProbe.Ask<JsonElement>("plan_summary", new
         {
-            AppliedQuirkIds = ["quirk-a"],
-            QuirkRegistryRevision = "r1",
-        };
+            installationId = "installation", playbackAttemptId = "attempt-0123456789", sessionId = "session", planAttemptId = "plan-attempt-1",
+            plan = Played, serverFeatures = features, figures = Figures(summary),
+        });
+        return routeEvent.ValueKind == JsonValueKind.Null ? null : routeEvent;
+    }
+
+    private static object Figures(BufferingPlanSummary summary) => new
+    {
+        summary.PlayedMs, summary.StallCount, summary.StallTotalMs, summary.StallLongestMs, mode = BufferingQualityModes.Wire(summary.Mode),
+        action = BufferingQualityWire.Action(summary.Action), summary.DeliveredKbps, summary.BandwidthEstimateKbps, summary.ThroughputKbps,
+    };
+
+    private static Dictionary<string, string> Diagnostics(BufferingPlanSummary summary) =>
+        Event(summary, PlaybackPlanRecord.Feature)!.Value.GetProperty("diagnostics").EnumerateObject()
+            .ToDictionary(property => property.Name, property => property.Value.GetString()!);
 
     [Fact]
     public void TheSummaryDiagnosticsAreTheAllowlistedStrings()
@@ -382,8 +401,8 @@ public sealed class BufferingQualityRequestTests
             ["buffering_action"] = "lowered",
             ["bandwidth_estimate_kbps"] = "44100",
             ["throughput_kbps"] = "30000",
-        }, BufferingQualityWire.Diagnostics(Summary));
-        var bare = BufferingQualityWire.Diagnostics(Summary with { DeliveredKbps = null, BandwidthEstimateKbps = null, ThroughputKbps = 50 });
+        }, Diagnostics(Summary));
+        var bare = Diagnostics(Summary with { DeliveredKbps = null, BandwidthEstimateKbps = null, ThroughputKbps = 50 });
         Assert.False(bare.ContainsKey("delivered_kbps"));
         Assert.False(bare.ContainsKey("bandwidth_estimate_kbps"));
         Assert.False(bare.ContainsKey("throughput_kbps"));
@@ -392,15 +411,13 @@ public sealed class BufferingQualityRequestTests
     [Fact]
     public void ThePlanSummaryEventIsSentOnlyWhenTheServerAdvertisesIt()
     {
-        Assert.Null(PlaybackRouteEvents.ForPlanSummary(Summary, Context("buffering_quality_v1"), "installation", "event-1"));
-        var routeEvent = PlaybackRouteEvents.ForPlanSummary(Summary, Context(PlaybackProtocol.PlanSummaryFeature), "installation", "event-1")!;
-        Assert.Equal("plan_summary", routeEvent.Event);
-        Assert.Equal(3, routeEvent.ProtocolVersion);
-        Assert.Equal("attempt-0123456789", routeEvent.PlaybackAttemptId);
-        Assert.Equal("plan-0123456789", routeEvent.PlanId);
-        Assert.Equal("plan-attempt-1", routeEvent.PlanAttemptId);
-
-        var json = JsonDocument.Parse(PlaybackRouteEvents.Serialize(routeEvent)).RootElement;
+        Assert.Null(Event(Summary, "buffering_quality_v1"));
+        var json = Event(Summary, PlaybackPlanRecord.Feature)!.Value;
+        Assert.Equal("plan_summary", json.GetProperty("event").GetString());
+        Assert.Equal(3, json.GetProperty("protocol_version").GetInt32());
+        Assert.Equal("attempt-0123456789", json.GetProperty("playback_attempt_id").GetString());
+        Assert.Equal("plan-0123456789", json.GetProperty("plan_id").GetString());
+        Assert.Equal("plan-attempt-1", json.GetProperty("plan_attempt_id").GetString());
         Assert.Equal(["applied_quirk_ids", "diagnostics", "event", "event_id", "installation_id", "plan_attempt_id", "plan_attempt_key",
             "plan_id", "playback_attempt_id", "protocol_version", "quirk_registry_revision", "session_id"],
             json.EnumerateObject().Select(property => property.Name).Order(StringComparer.Ordinal));
@@ -410,19 +427,23 @@ public sealed class BufferingQualityRequestTests
     [Fact]
     public async Task TheRouteEventPostsToTheRouteEventsEndpoint()
     {
+        static PlaybackPlanRecord Remembered(SiloClient client) => client.Playback.Assume("session",
+            Start() with { PlaybackAttemptId = "attempt-0123456789" }, Played, new Installation(), [PlaybackPlanRecord.Feature]).RememberPlan();
+
         var stub = new StubHandler().Enqueue(HttpStatusCode.Accepted, """{"event_id":"event-1","outcome":"accepted"}""");
         using var server = new HandlerServer(stub);
         using var client = Create(server);
-        var routeEvent = PlaybackRouteEvents.ForPlanSummary(Summary, Context(PlaybackProtocol.PlanSummaryFeature), "installation", "event-1")!;
-        Assert.True(await client.Playback.ReportRouteEventAsync(routeEvent));
+        var plan = Remembered(client);
+        Assert.True(plan.IsWanted);
+        Assert.True(await plan.SendSummaryAsync(Summary, default));
         Assert.Equal(HttpMethod.Post, stub.Requests[0].Method);
         Assert.Equal("/api/v2/playback/route-events", stub.Requests[0].RequestUri!.AbsolutePath);
-        Assert.Equal("event-1", JsonDocument.Parse(stub.RequestBodies[0]!).RootElement.GetProperty("event_id").GetString());
+        Assert.Equal("plan-0123456789", JsonDocument.Parse(stub.RequestBodies[0]!).RootElement.GetProperty("plan_id").GetString());
 
         var refused = new StubHandler().Enqueue(HttpStatusCode.TooManyRequests, """{"title":"slow down"}""");
         using var otherServer = new HandlerServer(refused);
         using var other = Create(otherServer);
-        Assert.False(await other.Playback.ReportRouteEventAsync(routeEvent));
+        Assert.False(await Remembered(other).SendSummaryAsync(Summary, default));
     }
 }
 
@@ -474,9 +495,9 @@ public sealed class BufferingQualityPlansTests
         using var server = new HandlerServer(stub);
         using var client = PlaybackTestSupport.Create(server);
         var start = PlaybackTestSupport.Start();
-        await client.Playback.StartAsync(start, new PlaybackTestSupport.Installation());
-        Assert.True(client.Playback.Negotiated(start.PlaybackAttemptId, ConnectionSpeed.BufferingQualityFeature));
-        Assert.False(client.Playback.Negotiated("another-attempt", ConnectionSpeed.BufferingQualityFeature));
-        Assert.Null(client.Playback.StartEstimateKbps(start.PlaybackAttemptId));
+        // The features themselves: native/bale-core/src/player_session/tests/new_plans.rs.
+        var started = await client.Playback.StartAsync(start, new PlaybackTestSupport.Installation(), null);
+        Assert.NotNull(started.Attempt);
+        Assert.Null(started.EstimateKbps);
     }
 }

@@ -1,7 +1,8 @@
 # Plan: the rest of Bale in Rust, without .NET and XAML
 
-Status: approved by the owner on 2026-12-26. Steps 0 to 2 are done, step 3 is under way. When a step is done, its row gets the date and the
-readings. docs/rust-port.md holds what is ported already and the rules every port follows; they apply here too.
+Status: approved by the owner on 2026-12-26. Steps 0 to 3 and the player's first part (7a) are done; 4 and 5 are under way. When a step
+is done, its row gets the date and the readings. docs/rust-port.md holds what is ported already and the rules every port follows;
+they apply here too.
 
 ## Where Bale stands
 
@@ -60,7 +61,7 @@ So roughly 45,000 lines have to be rewritten, and part of the debug tools.
 | 0 (done 2026-12-26) | **Proof**, in the test app only: a film with subtitles through FFmpegInteropX and the engine without XAML; HDR and refresh switching; media buttons; the system's sign-in store | the film runs as smoothly and with as much memory as in Bale. If not, we stop here and talk |
 | 1 (done 2026-12-26) | One library, the `bale-app` crate, and the first pages on it: History, Watchlist, Favorites, Collections, Explore all, Library | readings below no worse |
 | 2 (done 2026-12-27) | The other browsing pages: Home, Recommended, For You, person pages, Search, Calendar, Requests, title pages | as above, plus the tour |
-| 3 | Settings, Customize Home, profiles, accounts, sign-in; the last six XAML text fields | typing also tested with the on-screen keyboard and Narrator. Written: all of it; no XAML text field is left |
+| 3 (done 2026-12-27) | Settings, Customize Home, profiles, accounts, sign-in; the last six XAML text fields | typing also tested with the on-screen keyboard. Still open: listening to Narrator, and the languages under Risks |
 | 4 | Dialogs, card menus, PIN pad, toasts | |
 | 5 | Accounts and settings storage, server search, start-up | an update over the old version keeps every sign-in and setting |
 | 6 | The shell: top bar, navigation, Back, suspend and resume | XAML holds one page and the player |
@@ -80,7 +81,7 @@ moves last, in one step, and everything it talks to moves before it. Each part s
 
 | Part | What | Why there |
 |---|---|---|
-| 7a | The session with the server: start, head start, new plans, progress, stop, the journal, lost and ended sessions | no screen, no film, tested on Linux; the journal must change hands in one step, with the same file |
+| 7a (done 2026-12-27) | The session with the server: start, head start, new plans, progress, stop, the journal, lost and ended sessions | no screen, no film, tested on Linux; the journal must change hands in one step, with the same file |
 | 7b | Subtitles, closed captions, picture subtitles | the most independent group; its drawing is Rust already |
 | 7c | What the viewer sees and presses: controls, options, pills, Up Next, notices, start screen | 78 names are shared inside this group, so it moves as a whole; a key needs its answer at once, so it is a direct call |
 | 7d | Opening and closing the film: FFmpegInteropX, the engine, the swap chain, media controls, memory | opening and closing belong together (nine steps in a fixed order, partly off the UI thread); the test app of step 0 has the frame. HDMI's HDR switch stays C# as long as it can, since our TV can't prove it |
@@ -115,15 +116,15 @@ dropped and nothing stalled in either.
 The same readings (a script on the development computer) before step 1 and after every step, on the same Xbox. A step that is
 clearly worse than the one before is fixed before the next begins.
 
-| Reading | Before (0.2.9032.388) | One library (0.2.9032.391) | Step 1 (0.2.9032.393) | Step 2 (0.2.9032.403) |
-|---|---|---|---|---|
-| App memory on Home after a fresh start | 158 MiB after 8 seconds; 211 in an earlier reading, of it .NET's own heap 5, Rust 8; most of the rest is XAML and the system | 147 and 177 MiB after 8 seconds in two starts | 147 to 178 MiB in three readings after two starts | 147 and 149 MiB in two starts |
-| App memory after a fixed tour (Home, six titles, a film, back) | 187 MiB; 192 before it, 610 in the film | 180 MiB; 178 before it, 634 in the film | 186 MiB; 181 before it, 621 in the film | 198 MiB; 166 before it, 625 in the film (see below) |
-| Opening Home until its first and its last picture | 0.61 s and 0.81 s (27 pictures) | 0.52 and 0.74 s; 0.77 and 0.98 s in another start | 0.82 and 1.03 s, of it 0.74 s the server's answer on a slow line; the page itself needs 0.08 s for the first and 0.29 s for the last picture | 0.57 and 0.77 s, of it 0.48 s the server's answer; the page itself 0.08 and 0.28 s |
-| UI thread's time per key while Right is held on Home | half of the keys under 0.94 ms, at most 6.96 ms | half under 1.02 ms, at most 6.80 ms | half under 1.04 ms, at most 7.09 ms | half under 0.98 ms, at most 6.78 ms |
-| Pressing Play until the picture moves; missed frames in four films | 1.15 to 1.24 s; none | none missed (nothing of the player changed) | none missed | none missed, no stalls |
-| Package | 48.8 MiB, of it 11 for the C# program | 48.5 MiB | 48.6 MiB | 47.9 MiB |
-| Building a package | about 10 minutes | about 8 minutes | 6 to 8 minutes | 8 minutes |
+| Reading | Before (0.2.9032.388) | One library (0.2.9032.391) | Step 1 (0.2.9032.393) | Step 2 (0.2.9032.403) | Step 3 (0.2.9032.407) |
+|---|---|---|---|---|---|
+| App memory on Home after a fresh start | 158 MiB after 8 seconds; 211 in an earlier reading, of it .NET's own heap 5, Rust 8; most of the rest is XAML and the system | 147 and 177 MiB after 8 seconds in two starts | 147 to 178 MiB in three readings after two starts | 147 and 149 MiB in two starts | 147 to 178 MiB in five starts; 145 once .NET has collected for the first time |
+| App memory after a fixed tour (Home, six titles, a film, back) | 187 MiB; 192 before it, 610 in the film | 180 MiB; 178 before it, 634 in the film | 186 MiB; 181 before it, 621 in the film | 198 MiB; 166 before it, 625 in the film (see below) | 197 MiB; 160 before it, 634 in the film |
+| Opening Home until its first and its last picture | 0.61 s and 0.81 s (27 pictures) | 0.52 and 0.74 s; 0.77 and 0.98 s in another start | 0.82 and 1.03 s, of it 0.74 s the server's answer on a slow line; the page itself needs 0.08 s for the first and 0.29 s for the last picture | 0.57 and 0.77 s, of it 0.48 s the server's answer; the page itself 0.08 and 0.28 s | 0.68 to 0.73 and 0.88 to 0.94 s, of it 0.60 to 0.65 s the server's answer (see below); the page itself 0.08 to 0.10 and 0.28 to 0.29 s |
+| UI thread's time per key while Right is held on Home | half of the keys under 0.94 ms, at most 6.96 ms | half under 1.02 ms, at most 6.80 ms | half under 1.04 ms, at most 7.09 ms | half under 0.98 ms, at most 6.78 ms | half under 1.05 ms, at most 6.83 ms |
+| Pressing Play until the picture moves; missed frames in four films | 1.15 to 1.24 s; none | none missed (nothing of the player changed) | none missed | none missed, no stalls | none missed, no stalls |
+| Package | 48.8 MiB, of it 11 for the C# program | 48.5 MiB | 48.6 MiB | 47.9 MiB | 47.5 MiB |
+| Building a package | about 10 minutes | about 8 minutes | 6 to 8 minutes | 8 minutes | 10 minutes beside other work |
 
 Opening and leaving the grid pages 26 times left the memory where it was (168 MiB before, 147 after). The app has
 1,500 lines of C# less; what stays is one host of 310 lines for all grid pages, and 220 lines that the next pages share.
@@ -132,6 +133,25 @@ After step 2 the tour ends about 30 MiB above its start. It is a level, not a le
 collects its memory less often now that less runs in it (9 times in the whole test), and the XAML shells of closed pages wait for
 that. They go with XAML.
 
+At step 3 the server took longer to answer Home. It was the same with fresh connections as with open ones, and the server's plain
+health answer varied from 0.23 to 0.61 s in the same minutes. To be sure, step 2's code was packaged again and measured in turn with
+part 7a's within five minutes, three starts each: 0.58, 0.75 and 0.71 s for step 2's, 0.61, 0.65 and 0.66 s for 7a's, and the same
+0.10 and 0.29 s for the page's pictures. So it is the server's hour and not Bale. Readings of the server's answer are therefore only
+compared with ones taken in the same minutes.
+
+What Bale could do itself, in steps 5 and 6, where the start and the shell move:
+- Ask for Home at the moment a profile is chosen, not after the shell's page is built (0.26 s later) and the shell's own requests are
+  on their way.
+- Ask for the server's fixed facts (`home/capabilities`, `settings/contract/capabilities`) while "Who's watching" is on screen. Home
+  waits for the first and the artwork settings for the second before their real question goes out: one trip to the server each, at
+  every start.
+
+Part 7a (0.2.9032.408) reads the same: Home at 167 MiB, 0.65 s for the server's answer and 0.09 and 0.29 s for the page's first and last
+picture, half the keys under 1.02 ms and at most 6.56, no missed frame and no stall in the four films. The tour ran after an hour of
+films and ended where it began (213 MiB before, 634 in the film, 211 after). On the Xbox: resuming, leaving, Bale ended by force in the
+middle of a film (the next start closes the session on the server with the right place), seeks and changes of audio and subtitles in
+direct files, remuxes and HLS, quality lowered after a stall and restored, three episodes in a row, outages of 30 seconds.
+
 What to expect: less memory in the menus, no more pauses from .NET's memory collection, a quicker start, a smaller package, much quicker
 builds, and one language. The test app used 68 to 80 MiB where Bale's Home used 211 to 235 (2026-12-11), but it had no server, no
 pictures from the network and fewer features, so the real gain will be smaller. Nothing changes in what a viewer sees.
@@ -139,7 +159,7 @@ pictures from the network and fewer features, so the real gain will be smaller. 
 ## Risks
 
 - **HDR and Dolby Vision** can only be checked as far as our own TV shows them; the rest is read from what the Xbox reports.
-- **Typing Chinese, Japanese and Korean** needs its own test in step 3.
+- **Typing Chinese, Japanese and Korean** needs its own test, with another keyboard language on the Xbox. Not done in step 3; before 9.
 - **An update must not lose sign-ins**: same package, same stored names, tested with an update over the old version in 5 and 9.
 - **New features meanwhile** are written in Rust, and not in the part that is just being moved. Live TV waits for step 10 (owner
   2026-12-26).

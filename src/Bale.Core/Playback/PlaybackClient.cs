@@ -1,4 +1,3 @@
-using System.Buffers;
 using System.Text.Json;
 using Bale.Core.Connection;
 using Bale.Core.Native;
@@ -17,24 +16,18 @@ public interface IPlaybackInstallationId
 internal sealed record PlaybackRequestScope(string? AccountId, string ProfileId, ProfileRequestOption Request);
 
 /// <summary>
-/// Solo v2 video exchanges, following shared/src/commonMain/kotlin/org/siloserver/silo/network/apiv2/PlaybackV2Api.kt.
-/// What a start or a replan asks for is decided here; the requests run in Rust (native/bale-core/src/playback_calls.rs). Each one is
-/// sent as the profile whose play it is, and its answer counts only while that profile is still the acting one.
+/// What a viewer's player asks its server. The play itself, from the start to the last word, is in Rust
+/// (native/bale-core/src/player_session.rs): each request is sent as the profile whose play it is, and its answer counts only
+/// while that profile is still the acting one. What is known of the connection comes from here (PlaybackClient.ConnectionSpeed.cs).
 /// </summary>
 public sealed partial class PlaybackClient
 {
     private readonly BaleCoreApi _native;
     private readonly Func<PlaybackRequestScope> _captureScope;
     private readonly PlaybackMedia.HeaderCapture? _captureHeaders;
-    /// <summary>The last start's server-negotiated features (one player plays at a time).</summary>
-    private volatile NegotiatedStartFeatures? _negotiated;
+    private readonly Lock _playerGate = new();
+    private BaleCoreApi.Player? _player;
     internal Uri Server { get; }
-
-    /// <summary>For the age of a head start's answer and <see cref="LastStart"/>.</summary>
-    internal TimeProvider Time { get; init; } = TimeProvider.System;
-
-    /// <summary>How long the server took for the last start it decided on (one player plays at a time).</summary>
-    public PlaybackStartTimes? LastStart { get; private set; }
 
     /// <summary>The profile's buffering-quality mode for this device; SiloClient wires it to its settings feed.</summary>
     internal Func<Settings.BufferingQualityMode> BufferingQualityMode { get; set; } = () => Settings.BufferingQualityModes.Default;
@@ -76,181 +69,122 @@ public sealed partial class PlaybackClient
         return response ?? throw new InvalidDataException("The server returned no playback capabilities.");
     }
 
+    /// <summary>What the acting viewer has with the server. Another login or profile is another one, and ends the last.</summary>
+    /// <param name="withoutJournal">A journal is opened for one only once.</param>
+    private BaleCoreApi.Player Player(PlaybackRequestScope scope, bool withoutJournal = false)
+    {
+        lock (_playerGate)
+        {
+            if (_player is { IsCurrent: true } current && !(withoutJournal && current.HasJournal)) return current;
+            _player?.Dispose();
+            return _player = new(_native, scope.Request, json => json.WriteString("profile_id", scope.ProfileId));
+        }
+    }
+
+    internal BaleCoreApi.Player OpenPlayer() => Player(_captureScope());
+
     /// <summary>
-    /// Sends the first request of a start now, before the player knows the rest of it. <see cref="StartAsync(PlaybackStartRequestV3,
-    /// IPlaybackInstallationId, PlaybackHeadStart?, CancellationToken)"/> takes what comes of it. Never fails.
+    /// Sends the first request of a start now, before the player knows the rest of it. <see cref="StartAsync"/> takes what comes
+    /// of it. Never fails.
     /// </summary>
     public PlaybackHeadStart BeginStart()
     {
         PlaybackRequestScope? scope = null;
         try { scope = _captureScope(); }
         catch (InvalidOperationException) { /* Nobody is signed in: the start itself says so. */ }
-        return new(this, scope);
+        return new(scope is null ? null : Player(scope));
     }
 
     /// <summary>What the server offers: <paramref name="headStart"/>'s answer, or asked for now when that doesn't count.</summary>
     public async Task<ServerPlaybackCapabilities> GetCapabilitiesAsync(PlaybackHeadStart? headStart, CancellationToken cancellationToken = default) =>
-        (await GetCapabilitiesAsync(headStart, _captureScope(), cancellationToken).ConfigureAwait(false)).Capabilities;
+        (await OfferAsync(OpenPlayer(), headStart, null, cancellationToken).ConfigureAwait(false)).Capabilities;
 
-    /// <returns>Took: how long the server took for the answer.</returns>
-    private async Task<(ServerPlaybackCapabilities Capabilities, bool Early, TimeSpan Took)> GetCapabilitiesAsync(PlaybackHeadStart? headStart,
-        PlaybackRequestScope scope, CancellationToken cancellationToken)
+    /// <param name="starts">Writes who starts: they are told whether they may.</param>
+    private static Task<PlaybackOffer> OfferAsync(BaleCoreApi.Player player, PlaybackHeadStart? headStart, Action<Utf8JsonWriter>? starts,
+        CancellationToken cancellationToken)
     {
-        if (headStart is not null && await headStart.AnswerAsync(this, cancellationToken).ConfigureAwait(false) is { } early)
-            return (early, true, headStart.Took);
-        var asked = Time.GetTimestamp();
-        var capabilities = await GetCapabilitiesAsync(scope, cancellationToken).ConfigureAwait(false);
-        return (capabilities, false, Time.GetElapsedTime(asked));
+        var early = headStart?.For(player);
+        return player.AskAsync(json =>
+        {
+            json.WriteString("ask", "offer");
+            if (early is { } number) json.WriteNumber("head_start", number);
+            if (starts is null) return;
+            json.WriteStartObject("starts");
+            starts(json);
+            json.WriteEndObject();
+        }, BaleCoreApiJson.Default.PlaybackOffer, cancellationToken);
     }
 
-    public Task<PlaybackDecision> StartAsync(PlaybackStartRequestV3 request, IPlaybackInstallationId installation,
-        CancellationToken cancellationToken = default) => StartAsync(request, installation, null, cancellationToken);
-
+    /// <summary>
+    /// Asks for a play, once: whatever becomes of the request, a rejected login included, only the player may send another. Bale
+    /// plays only with the server's numbered progress, and never falls back to an older protocol.
+    /// </summary>
     /// <param name="headStart">What was asked for this start already (<see cref="BeginStart"/>).</param>
-    public async Task<PlaybackDecision> StartAsync(PlaybackStartRequestV3 request, IPlaybackInstallationId installation,
+    public async Task<PlaybackStarted> StartAsync(PlaybackStart start, IPlaybackInstallationId installation,
+        PlaybackHeadStart? headStart = null, CancellationToken cancellationToken = default) =>
+        await StartAsync(start.ProfileId, start.Write, installation, headStart, cancellationToken).ConfigureAwait(false);
+
+    /// <param name="request">Writes what the play asks for (plays.rs's <c>StartQuestion</c>).</param>
+    internal async Task<PlaybackStarted> StartAsync(string profileId, Action<Utf8JsonWriter> request, IPlaybackInstallationId installation,
         PlaybackHeadStart? headStart, CancellationToken cancellationToken)
     {
-        var scope = _captureScope();
-        if (request.ProfileId != scope.ProfileId) throw new InvalidOperationException("The playback profile changed.");
+        var player = OpenPlayer();
         var installationId = InstallationId(installation);
-        var (capabilities, early, took) = await GetCapabilitiesAsync(headStart, scope, cancellationToken).ConfigureAwait(false);
-        // repository/SequencedPlayback.kt admits only v3 + sequenced progress; never fall back to v1.
-        if (capabilities.Allowed != true || capabilities.State != ServerPlaybackState.Available
-            || capabilities.ProtocolVersions?.Contains(PlaybackProtocol.Version) != true
-            || capabilities.Features?.Contains(PlaybackProtocol.SequencedProgressFeature) != true)
-            throw new InvalidOperationException("Sequenced video playback is unavailable for this profile.");
-        if (capabilities.InstallationId != installationId)
-            throw new InvalidOperationException("The playback installation does not match the server capabilities.");
+        var offer = await OfferAsync(player, headStart, json =>
+        {
+            json.WriteString("profile_id", profileId);
+            json.WriteString("installation", installationId);
+        }, cancellationToken).ConfigureAwait(false);
+        var (sendsEstimates, estimate) = ReadConnection(offer.Capabilities);
+        var started = await player.AskAsync(json =>
+        {
+            json.WriteString("ask", "start");
+            request(json);
+            json.WriteString("installation", installationId);
+            json.Strings("server_features", offer.Capabilities.Features ?? []);
+            json.WriteStartObject("connection");
+            json.WriteBoolean("sends_estimates", sendsEstimates);
+            json.Number("estimate_kbps", estimate);
+            WriteLimits(json);
+            json.WriteEndObject();
+        }, BaleCoreApiJson.Default.PlaybackStartAnswer, cancellationToken).ConfigureAwait(false);
+        var times = new PlaybackStartTimes(TimeSpan.FromMilliseconds(offer.TookMs), offer.IsEarly, TimeSpan.FromMilliseconds(started.TookMs));
+        var attempt = started is { Attempt: { } number, Asked: { } asked } ? new PlaybackAttempt(this, player, number, started.Decision, asked) : null;
+        return new(started.Decision, attempt, started.EstimateKbps, times);
+    }
 
-        // Speed test (connection_speed_v1): a start on an unmetered link declares buffering_quality_v1 and
-        // sends the highest current reading as a probe estimate. Without one the server fills in its reading.
-        var features = PlaybackProtocol.NegotiatedStartFeatures(request, capabilities.Features);
-        int? estimate = null;
-        if (Speed.EstimatesEnabled && ConnectionSpeed.Offered(capabilities.Features) && !Speed.Metered)
-        {
-            if (!features.Contains(ConnectionSpeed.BufferingQualityFeature)) features = features.Append(ConnectionSpeed.BufferingQualityFeature).ToArray();
-            Speed.Update(Schedule(capabilities), null);
-            if (!Speed.IgnoreLimits) estimate = Speed.StartEstimate(DateTimeOffset.UtcNow);
-        }
-        // Replans of this attempt repeat what the start negotiated (ApplePlaybackV3PlanAdapter/PlaybackSessionBridge).
-        _negotiated = new(request.PlaybackAttemptId, features.Except(request.ClientFeatures, StringComparer.Ordinal).ToArray())
-        {
-            BandwidthEstimateKbps = estimate,
-        };
-        var asked = Time.GetTimestamp();
-        var decision = await PlanAsync("playback.start", null, JsonSerializer.SerializeToUtf8Bytes(request with
-            {
-                InstallationId = installationId,
-                ClientFeatures = features,
-                BandwidthEstimateKbps = estimate,
-                BandwidthEstimateSource = estimate is null ? null : ConnectionSpeed.ProbeSource,
-                LearnedLimit = PlaybackProtocol.LearnedLimit(features, BufferingQualityMode(), IgnoredLimit(request.LearnedLimit)),
-                ClientPlaybackContext = request.ClientPlaybackContext.WithoutInactiveClientTransformations(),
-            },
-            PlaybackJson.Default.PlaybackStartRequestV3), scope, cancellationToken).ConfigureAwait(false);
-        LastStart = new(took, early, Time.GetElapsedTime(asked));
-        return decision;
+    /// <summary>
+    /// Speed test (connection_speed_v1): a start on an unmetered link sends the highest current reading. Without one the server
+    /// fills in its own.
+    /// </summary>
+    private (bool SendsEstimates, int? EstimateKbps) ReadConnection(ServerPlaybackCapabilities capabilities)
+    {
+        if (!Speed.EstimatesEnabled || !ConnectionSpeed.Offered(capabilities.Features) || Speed.Metered) return (false, null);
+        Speed.Update(Schedule(capabilities), null);
+        return (true, Speed.IgnoreLimits ? null : Speed.StartEstimate(DateTimeOffset.UtcNow));
+    }
+
+    /// <summary>How far a request keeps to the speed that the server holds the connection for (features.rs's <c>Limits</c>).</summary>
+    internal void WriteLimits(Utf8JsonWriter json)
+    {
+        json.WriteStartObject("limits");
+        json.WriteString("mode", Settings.BufferingQualityModes.Wire(BufferingQualityMode()));
+        json.WriteBoolean("ignored", Speed.IgnoreLimits);
+        json.WriteEndObject();
     }
 
     /// <summary>
     /// loginId must be persisted with the saved login, and replaced on a new sign-in. Load Account first
     /// after restoring tokens, as repository/SequencedPlayback.kt does before admitting playback.
     /// </summary>
-    public PlaybackProgressReporter CreateProgressReporter(IPlaybackInstallationId installation, IPlaybackJournal journal,
-        string loginId, TimeProvider? time = null)
+    /// <param name="journal">The journal's file in the app's private folder; null keeps it in memory only.</param>
+    public PlaybackProgressReporter CreateProgressReporter(IPlaybackInstallationId installation, string? journal, string loginId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(loginId);
         var scope = _captureScope();
         if (string.IsNullOrWhiteSpace(scope.AccountId))
             throw new InvalidOperationException("Load the signed-in account before creating a playback reporter.");
-        var owner = new PlaybackJournalOwner(Server.AbsoluteUri, loginId, scope.AccountId, scope.ProfileId, InstallationId(installation));
-        return new(this, journal, owner, scope, time ?? TimeProvider.System);
-    }
-
-    /// <summary>The attempt's start negotiated <paramref name="feature"/> with the server (buffering_quality_v1, subrip_sidecar_v1).</summary>
-    public bool Negotiated(string playbackAttemptId, string feature) =>
-        _negotiated is { } negotiated && negotiated.PlaybackAttemptId == playbackAttemptId && negotiated.Added.Contains(feature);
-
-    /// <summary>The speed-test estimate the attempt's start sent, or null.</summary>
-    public int? StartEstimateKbps(string playbackAttemptId) =>
-        _negotiated is { } negotiated && negotiated.PlaybackAttemptId == playbackAttemptId ? negotiated.BandwidthEstimateKbps : null;
-
-    public Task<PlaybackDecision> ReplanAsync(string sessionId, PlaybackReplanRequestV3 request, IPlaybackInstallationId installation,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
-        var features = PlaybackProtocol.ReplanFeatures(request, _negotiated);
-        if (Speed.IgnoreLimits) request = request with { BandwidthEstimateKbps = null };
-        return PlanAsync("playback.replan", sessionId, JsonSerializer.SerializeToUtf8Bytes(
-            PlaybackProtocol.BufferingQualityFields(request, features) with
-            {
-                InstallationId = InstallationId(installation),
-                ClientFeatures = features,
-                LearnedLimit = PlaybackProtocol.LearnedLimit(features, BufferingQualityMode(), IgnoredLimit(request.LearnedLimit)),
-                ClientPlaybackContext = request.ClientPlaybackContext.WithoutInactiveClientTransformations(),
-            }, PlaybackJson.Default.PlaybackReplanRequestV3),
-            _captureScope(), cancellationToken);
-    }
-
-    private string? IgnoredLimit(string? requested) => Speed.IgnoreLimits ? PlaybackProtocol.LearnedLimitIgnore : requested;
-
-    /// <summary>
-    /// Asks for a plan, once: whatever becomes of the request, a rejected login included, only the player may send another
-    /// (PlaybackV2Api.kt singleAttempt). The session of a start is null.
-    /// </summary>
-    private async Task<PlaybackDecision> PlanAsync(string call, string? sessionId, byte[] body, PlaybackRequestScope scope,
-        CancellationToken cancellationToken)
-    {
-        var response = await _native.CallAsync(call, BaleCoreApiJson.Default.PlaybackDecision, cancellationToken, arguments =>
-        {
-            if (sessionId is not null) arguments.WriteString("session", sessionId);
-            arguments.WriteString("body", body);
-        }, scope.Request, renewsLogin: false).ConfigureAwait(false);
-        scope.Request.CheckCurrent();
-        return response ?? throw new InvalidDataException("The server returned no playback decision.");
-    }
-
-    /// <summary>The reporter sends a sample again if it must; only a renewed login sends this one again here.</summary>
-    internal async Task<PlaybackMutation> ProgressAsync(string sessionId, PlaybackProgressV2 progress, PlaybackRequestScope scope,
-        CancellationToken cancellationToken) =>
-        await ReportAsync("playback.progress", sessionId, SampleJson(progress.InstallationId, progress.Sequence, progress.Position, progress.IsPaused),
-            renewsLogin: true, scope, cancellationToken).ConfigureAwait(false)
-        ?? throw new InvalidDataException("The server returned no playback progress receipt.");
-
-    /// <summary>Sent once, as <see cref="PlanAsync"/>.</summary>
-    internal async Task<PlaybackMutation> StopAsync(string sessionId, PlaybackStopV2 stop, PlaybackRequestScope scope,
-        CancellationToken cancellationToken) =>
-        await ReportAsync("playback.stop", sessionId, SampleJson(stop.InstallationId, stop.Sequence, stop.Position, stop.IsPaused, stop.StopId),
-            renewsLogin: false, scope, cancellationToken).ConfigureAwait(false)
-        ?? throw new InvalidDataException("The server returned no playback stop receipt.");
-
-    private async Task<PlaybackMutation?> ReportAsync(string call, string sessionId, byte[] body, bool renewsLogin, PlaybackRequestScope scope,
-        CancellationToken cancellationToken)
-    {
-        var response = await _native.CallAsync(call, BaleCoreApiJson.Default.PlaybackMutation, cancellationToken, arguments =>
-        {
-            arguments.WriteString("session", sessionId);
-            arguments.WriteString("body", body);
-        }, scope.Request, renewsLogin).ConfigureAwait(false);
-        scope.Request.CheckCurrent();
-        return response;
-    }
-
-    /// <summary>Where a play is (apiv2 PlaybackProgressBody) or, with the id of its stop, where it ended (PlaybackStopBody).</summary>
-    private static byte[] SampleJson(string installationId, long? sequence, double? position, bool? isPaused, string? stopId = null)
-    {
-        var body = new ArrayBufferWriter<byte>();
-        using (var json = new Utf8JsonWriter(body))
-        {
-            json.WriteStartObject();
-            json.WriteString("installation_id", installationId);
-            if (isPaused is { } paused) json.WriteBoolean("is_paused", paused);
-            if (position is { } seconds) json.WriteNumber("position", seconds);
-            if (sequence is { } number) json.WriteNumber("sequence", number);
-            if (stopId is not null) json.WriteString("stop_id", stopId);
-            json.WriteEndObject();
-        }
-        return body.WrittenSpan.ToArray();
+        return new(Player(scope, withoutJournal: true), scope, Server.AbsoluteUri, loginId, InstallationId(installation), journal);
     }
 
     internal static string InstallationId(IPlaybackInstallationId installation)
@@ -259,3 +193,15 @@ public sealed partial class PlaybackClient
         return installation.InstallationId;
     }
 }
+
+/// <summary>What came of a start.</summary>
+/// <param name="Attempt">Null when the server doesn't let it play; <paramref name="Decision"/> says why.</param>
+/// <param name="EstimateKbps">The speed test's reading that the start sent, for its plan's summary.</param>
+/// <param name="Times">For the log.</param>
+public sealed record PlaybackStarted(PlaybackDecision Decision, PlaybackAttempt? Attempt, int? EstimateKbps, PlaybackStartTimes Times);
+
+/// <summary>The answer to <c>offer</c> (head_start.rs).</summary>
+internal sealed record PlaybackOffer(ServerPlaybackCapabilities Capabilities, bool IsEarly, double TookMs);
+
+/// <summary>The answer to <c>start</c> (plays.rs's <c>Started</c>).</summary>
+internal sealed record PlaybackStartAnswer(PlaybackDecision Decision, ulong? Attempt, PlaybackAsked? Asked, int? EstimateKbps, double TookMs);

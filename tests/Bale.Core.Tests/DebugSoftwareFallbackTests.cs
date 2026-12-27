@@ -195,7 +195,7 @@ public sealed class DebugSoftwareFallbackTests
         Assert.Contains("if (attempt.FfmpegTuning.SoftwareFallbackAdmits(media.Route))", url);
         // The player decides every mount with the attempt's claims as they stand.
         var media = Read("PlayerPage.Media.cs.txt");
-        Assert.Contains("softwareDecode: attempt.Start?.ClientCapabilities.VideoDecode,", media);
+        Assert.Contains("softwareDecode: attempt.Play?.Asked.VideoDecode,", media);
         // Phase B: software frames take the stage when the pinned wrapper and bale_gpu run it on them.
         Assert.Contains("softwareStage: ConsoleToneMapPolicy.SoftwareStageWrapperSupported(FfmpegWrapperVersion.Value)", media);
         Assert.Contains("softwareStage: media.Route.SoftwareVideo);", media);

@@ -53,6 +53,6 @@ internal static class CliHttp
 internal sealed record CatalogTitles(IReadOnlyList<CatalogTitles.Title>? Items, long? Total, CatalogTitles.Position? Page)
 {
     internal sealed record Title(Overlay? OverlaySummary);
-    internal sealed record Overlay(string? Container);
+    internal sealed record Overlay(string? Container, string? VideoCodec = null, string? Audio = null);
     internal sealed record Position(bool? HasMore, string? NextCursor);
 }

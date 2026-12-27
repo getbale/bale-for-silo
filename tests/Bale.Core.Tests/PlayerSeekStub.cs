@@ -1,6 +1,7 @@
 using Bale.Core;
 using Bale.Core.Api.Models;
 using Bale.Core.Playback;
+using Bale.Core.Tests;
 using Bale.Xbox.Services;
 using Windows.Media.Playback;
 using Windows.System;
@@ -17,6 +18,8 @@ namespace Bale.Xbox
         private readonly bool _leaving = false, _suspended = false;
         private readonly Attempt _attempt;
         private readonly double? _duration;
+        // The play with another plan, as if the server had answered with it.
+        private readonly Func<PlaybackPlan, PlaybackAttempt> _playAt;
         private double _sourcePosition;
         private string _state = "playing";
 
@@ -24,14 +27,11 @@ namespace Bale.Xbox
         {
             public DebugPlayUrlRequest? DebugUrl { get; set; }
             public required SiloClient Client { get; init; }
-            public required PlaybackStartRequestV3 Start { get; init; }
-            public required PlaybackPlan Plan { get; set; }
-            public IReadOnlyList<string> ServerFeatures { get; set; } = [PlaybackSeekReanchor.Feature];
-            public IReadOnlyList<string> AttemptedPlanKeys { get; } = [];
-            public string PlanAttemptId { get; } = "mount-0123456789";
+            public required PlaybackAttempt Play { get; set; }
+            public PlaybackPlan Plan => Play.Plan;
+            public IReadOnlyList<string> ServerFeatures => Play.ServerFeatures;
             public string SessionId { get; } = "session";
             public bool Attached { get; } = true;
-            public bool Replanned { get; } = false;
             public double Position { get; set; }
             public double? EndedAt { get; set; }
             public CancellationTokenSource Cancellation { get; } = new();
@@ -73,9 +73,10 @@ namespace Bale.Xbox
             IPlaybackInstallationId installation, PlaybackProgressReporter reporter, MediaPlaybackSession session)
         {
             _duration = plan.Source?.DurationSeconds;
+            _playAt = next => client.Playback.Assume("session", start, next, installation, [PlaybackSeekReanchor.Feature]);
             _attempt = new()
             {
-                Client = client, Start = start, Plan = plan, Services = new(installation, reporter),
+                Client = client, Play = _playAt(plan), Services = new(installation, reporter),
                 Media = new(client.Playback.OpenMedia(plan), session),
             };
         }
@@ -166,7 +167,7 @@ namespace Bale.Xbox
         {
             Pause(_attempt);
             DisposeMount(_attempt);
-            _attempt.Plan = next;
+            _attempt.Play = _playAt(next);
             var resume = TakeReplanSeek(next, requested);
             _attempt.Position = _sourcePosition = PlaybackProgressive.MountSourceStart(next, resume);
             var timeline = PlaybackTimeline.From(next.Timeline);
@@ -214,7 +215,7 @@ namespace Bale.Xbox
         internal int Renewals { get; private set; }
         private bool RenewedLostSession(Attempt attempt, Exception error, PlaybackSessionLossSource source)
         {
-            if (PlaybackSessionLoss.Decide(source, error) != PlaybackSessionLossAction.Renew) return false;
+            if (!PlaybackSessionLoss.IsLost(error)) return false;
             Renewals++;
             return true;
         }

@@ -30,6 +30,12 @@ public sealed class Problem : ApiException
     public string? Reason { get; init; }
 
     public IReadOnlyList<ProblemError>? Errors { get; init; }
+
+    /// <summary>
+    /// It ends the play's session (native/bale-core/src/player_session/ended.rs): <c>lost</c>, or why the server ended it. Only for what
+    /// a player asks.
+    /// </summary>
+    internal string? SessionOver { get; init; }
 }
 
 /// <summary>What is wrong with one field of a request (native/bale-core/src/api.rs, <c>RequestError</c>).</summary>

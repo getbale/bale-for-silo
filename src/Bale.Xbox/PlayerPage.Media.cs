@@ -162,7 +162,7 @@ public sealed partial class PlayerPage
         Mount? debugMedia = attempt.DebugUrl is not null ? await ProbeDebugUrlAsync(attempt, playerStart, paused) : null;
 #endif
         // Client-managed originals keep SDR HDMI; all other mounts retain native HDR policy.
-        var sdrOutput = !ConsoleToneMapPolicy.HasHdrOutput(attempt.Start!.ClientPlaybackContext.Output.HdrDetails);
+        var sdrOutput = !attempt.Play!.Asked.HasHdrOutput;
         var consoleToneMap = ConsoleToneMapPolicy.RequiresToneMap(attempt.Plan!, sdrOutput, attempt.Request.Detail.Files,
             attempt.HlsThroughFfmpeg);
 #if DEBUG_SERVER
@@ -224,7 +224,7 @@ public sealed partial class PlayerPage
                 sdrDownscale: !attempt.SdrDownscaleDeclined && ConsoleToneMapPolicy.SdrDownscaleWrapperSupported(FfmpegWrapperVersion.Value)
                     && ConsoleToneMapRuntime.SupportsSdrDownscale,
                 // The claims as they stand (a replan may have withdrawn software video): only those admit a software fallback.
-                softwareDecode: attempt.Start?.ClientCapabilities.VideoDecode,
+                softwareDecode: attempt.Play?.Asked.VideoDecode,
                 // Phase B: the stage (tone map, downscale) takes FFmpeg software frames too (wrapper bale.80+).
                 softwareStage: ConsoleToneMapPolicy.SoftwareStageWrapperSupported(FfmpegWrapperVersion.Value)
                     && ConsoleToneMapRuntime.IsAvailable,
@@ -283,14 +283,13 @@ public sealed partial class PlayerPage
                     // docs/playback-api.md: a 409 means "reopen the stream at its current position".
                     // Nothing has played from this mount, so that is the plan's own source start.
                     Log.Info("player: progressive range refused; reanchoring");
-                    var decision = await RequestReanchorAsync(attempt, PlaybackTimeline.From(attempt.Plan!.Timeline).SourceStartSeconds);
+                    var answer = await RequestReanchorAsync(attempt, PlaybackTimeline.From(attempt.Plan!.Timeline).SourceStartSeconds);
                     // The start budget ran out (or Back) while the server answered: no replacement mount.
                     media.Token.ThrowIfCancellationRequested();
-                    if (decision is null || !ReferenceEquals(attempt.Media, media)) throw;
+                    if (answer is null || !ReferenceEquals(attempt.Media, media)) throw;
                     DisposeMount(attempt);
                     var kept = ClientBufferingReplan("seek_reanchor")?.BandwidthEstimateKbps;
-                    attempt.Plan = decision.PlaybackPlan!;
-                    attempt.ServerFeatures = decision.ServerFeatures ?? [];
+                    attempt.Play!.Take(answer);
                     AdoptBufferingPlan(attempt, controllerInitiated: false, kept);
                     await MountPlanAsync(attempt, 0, paused, rangeRefused: true);
                     return;
@@ -336,7 +335,7 @@ public sealed partial class PlayerPage
                 Log.Info("player: FFmpeg before create stream");
                 // Software AV1 decodes on rav1g (owner, 2026-11-26: every build) where rav1g.dll is usable, never again on
                 // this attempt once a rav1g mount failed; dav1d otherwise.
-                var sdrDisplay = !ConsoleToneMapPolicy.HasHdrOutput(attempt.Start!.ClientPlaybackContext.Output.HdrDetails);
+                var sdrDisplay = !attempt.Play!.Asked.HasHdrOutput;
                 var rav1g = media.Rav1g = Rav1gPolicy.Route(attempt.Av1Decoder, media.Route, attempt.Plan!,
                     attempt.Request.Detail.Files, DisplayHdrOutput.CurrentRawSize(), sdrDisplay, attempt.Rav1gRemounted,
                     Rav1gLibrary.Usable);

@@ -1,17 +1,17 @@
 //! A server that hands out ticket-1, ticket-2 and so on, and speaks the events socket as a test tells it to.
 
-use std::ffi::c_void;
 use std::io::{ErrorKind, Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::sync::Mutex;
 use std::sync::atomic::AtomicUsize;
+use std::sync::{OnceLock, Weak};
 
 use tungstenite::handshake::server::{Request as Upgrade, Response};
 use tungstenite::protocol::CloseFrame;
 use tungstenite::{Message, WebSocket};
 
 use super::*;
-use crate::login_source::{Question, bale_core_api_login, bale_core_api_set_login};
+use crate::sign_in::SignIn;
+use crate::sign_in::tests::{signed_in, tokens};
 
 pub struct EventsServer {
     pub base: String,
@@ -146,37 +146,6 @@ impl Socket {
 
 // ---- The login
 
-/// Plays C#: the headers of a profile, and the login after the first was refused.
-struct Host {
-    profile: Mutex<&'static str>,
-    renewed: Option<&'static str>,
-}
-
-extern "C" fn ask(
-    context: *mut c_void,
-    question: *const Question,
-    rejected: *const u8,
-    _length: usize,
-) {
-    // SAFETY: a test's host is never freed.
-    let host = unsafe { &*context.cast_const().cast::<Host>() };
-    if !rejected.is_null()
-        && let Some(renewed) = host.renewed
-    {
-        *host.profile.lock().unwrap() = renewed;
-    }
-    let token = if rejected.is_null() { "old" } else { "new" };
-    let profile = *host.profile.lock().unwrap();
-    let headers = serde_json::json!([
-        ["Authorization", format!("Bearer {token}")],
-        ["X-Profile-Id", profile],
-        ["X-Profile-Token", "pin-proof"],
-    ]);
-    let headers = headers.to_string();
-    // SAFETY: the question is answered once, with a readable text.
-    unsafe { bale_core_api_login(question, headers.as_ptr(), headers.len()) };
-}
-
 /// A session of a viewer with [`PROFILE`].
 pub fn session(server: &str) -> ApiSession {
     session_of(server, PROFILE, None)
@@ -188,14 +157,18 @@ pub fn session_of(
     profile: &'static str,
     renewed: Option<&'static str>,
 ) -> ApiSession {
-    let session = ApiSession::new(server.to_owned());
-    let host = Host {
-        profile: Mutex::new(profile),
-        renewed,
-    };
-    let context = std::ptr::from_ref(Box::leak(Box::new(host)));
-    // SAFETY: the session is open, and the host is never freed.
-    let set = unsafe { bale_core_api_set_login(&session, Some(ask), context.cast_mut().cast()) };
-    assert_eq!(set, 0);
+    let place = Arc::<OnceLock<Weak<SignIn>>>::default();
+    let itself = place.clone();
+    let session = signed_in(server, move |_| {
+        if let Some(sign_in) = itself.get().and_then(Weak::upgrade)
+            && let Some(renewed) = renewed
+        {
+            sign_in.use_profile(Some(renewed.into()), None);
+        }
+        tokens("new")
+    });
+    let sign_in = session.sign_in().unwrap();
+    sign_in.use_profile(Some(profile.into()), Some("pin-proof".into()));
+    place.set(Arc::downgrade(sign_in)).unwrap();
     session
 }

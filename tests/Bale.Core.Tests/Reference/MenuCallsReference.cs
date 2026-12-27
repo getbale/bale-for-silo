@@ -24,7 +24,7 @@ internal sealed class MenuCallsReference(SiloClientReference client) : IMenuCall
         return CardOverlayCalls.Read(effective.Result, config.Result).Native;
     }
 
-    private async Task<JsonElement> ReadOverlayJsonAsync(string route, ProfileRequestOption? scope)
+    private async Task<JsonElement> ReadOverlayJsonAsync(string route, ActingProfile? scope)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, ServerAddress.ToBaseUrl(client.Server) + "/api/v2/" + route);
         request.Headers.Accept.ParseAdd("application/json");

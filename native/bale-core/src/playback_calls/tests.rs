@@ -47,13 +47,13 @@ fn call(name: &str, server: &str) -> Result<Value, ApiError> {
         stop: &stop,
     };
     let start = json!({ "body": body() });
-    let session = json!({ "session": SESSION, "body": body() });
+    let session = session::SessionArguments::new(SESSION.to_owned(), body());
     match name {
         "playback.capabilities" => json(session::capabilities(api)),
-        "playback.start" => json(session::start(api, &arguments(start))),
-        "playback.replan" => json(session::replan(api, &arguments(session))),
-        "playback.progress" => json(session::progress(api, &arguments(session))),
-        "playback.stop" => json(session::stop(api, &arguments(session))),
+        "playback.start" => json(session::start(api, &body())),
+        "playback.replan" => json(session::replan(api, &session)),
+        "playback.progress" => json(session::progress(api, &session)),
+        "playback.stop" => json(session::stop(api, &session)),
         "playback.markers" => {
             let markers = markers::of_file(api, &arguments(json!({ "file": SESSION })))?;
             Ok(markers.map_or(Value::Null, |markers| json!(format!("{markers:?}"))))

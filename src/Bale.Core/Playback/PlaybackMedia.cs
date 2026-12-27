@@ -18,7 +18,8 @@ public sealed partial class PlaybackMedia
     internal delegate Task<IReadOnlyList<KeyValuePair<string, string>>> HeaderCapture(Uri uri, ProfileRequestOption profile,
         string? rejectedAccessToken, CancellationToken cancellationToken);
 
-    internal PlaybackMedia(Uri server, PlaybackRequestScope scope, PlaybackPlan plan, Uri uri,
+    /// <param name="scope">Null for a debug file, which is nobody's.</param>
+    internal PlaybackMedia(Uri server, PlaybackRequestScope? scope, PlaybackPlan plan, Uri uri,
         HeaderCapture? captureHeaders = null)
     {
         _captureHeaders = captureHeaders;

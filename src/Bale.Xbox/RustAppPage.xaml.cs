@@ -173,7 +173,6 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
         Application.Current.Resuming -= OnResuming;
         LeaveSettings();
         LeaveSaved();
-        LeaveSignIn();
         HideOverShell();
         _rest?.Stop();
         ShowWarning(null, canReach: false);
@@ -229,7 +228,7 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
                 OuterFrame.Navigate(typeof(RustAppPage), RustAppEntry.Grid(new GridSource(request.GetProperty("source").GetRawText()), entry.Client));
                 break;
             case "save_setting" when Text(request, "setting") == "calendar_filter":
-                AppSettings.CalendarFilter = Text(request, "value");
+                StoredSettings.CalendarFilter = Text(request, "value");
                 break;
             case "keep_artwork":
                 entry.Client.Settings.KeepArtwork(_artworkGeneration, request.GetProperty("artwork"));

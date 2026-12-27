@@ -106,7 +106,7 @@ pub fn baseline() -> Baseline {
         // Bale's own overlay (bale_gpu.dll, libass) draws fetched text sidecars: ASS/SSA with their
         // styling and the server's font bundle, SubRip and WebVTT. It also draws image tracks the
         // FFmpeg demuxer decodes from a direct MKV (wrapper patch 0022), claimed per stream index.
-        // PlaybackStartBuilder keeps native_embedded on original_http and opts packaged deliveries
+        // player_session/start_body.rs keeps native_embedded on original_http and opts packaged deliveries
         // into PGS .sup windows. The server gates embedded_bitmap to embedded PGS alone.
         subtitles: Subtitles {
             native_embedded: vec![NativeEmbeddedSubtitles {

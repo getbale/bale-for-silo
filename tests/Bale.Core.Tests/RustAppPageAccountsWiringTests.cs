@@ -59,7 +59,8 @@ public class RustAppPageAccountsWiringTests
             "else Session.SwitchAccount(server, account);");
         InOrder(Section(Page, "private void OpenAccount(", "private static bool SwitchTo("), "if (!entry.IsPreview && isOpen", "if (entry.IsPreview)",
             "return;", "StartPage.Open(");
-        Assert.Contains("if (entry.Preview is { } preview) return preview.ProfileCounts;", Page);
+        // A preview's list reads made-up numbers (native/bale-core/src/app_session/preview.rs).
+        InOrder(Page, "_ = ReadProfileCountsAsync(servers);", "servers.ReadProfileCounts(read.Token)");
     }
 
     private static string Read(string name) =>

@@ -8,7 +8,8 @@ use crate::api::answer::{self, Document};
 use crate::api::{Api, ApiError, Problem, Refusal, Rules};
 
 /// A login as the server hands it out.
-#[derive(Default, PartialEq, Serialize)]
+#[derive(Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Tokens {
     pub access_token: Option<String>,
     pub refresh_token: Option<String>,
@@ -39,11 +40,28 @@ impl From<&Document> for Tokens {
     }
 }
 
-#[derive(Default, PartialEq, Serialize)]
+#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Account {
     pub id: Option<String>,
     pub username: Option<String>,
-    pub role: Option<&'static str>,
+    #[serde(deserialize_with = "known_role")]
+    pub role: Option<Role>,
+}
+
+/// One of [`ROLES`]. Its name keeps serde from borrowing it from what is read.
+type Role = &'static str;
+
+const ROLES: [Role; 2] = ["admin", "user"];
+
+/// A role that Bale doesn't know is none.
+fn known_role<'de, D: serde::Deserializer<'de>>(role: D) -> Result<Option<Role>, D::Error> {
+    let role = Option::<String>::deserialize(role)?;
+    let is_it = |known: &&&str| {
+        role.as_deref()
+            .is_some_and(|r| r.eq_ignore_ascii_case(known))
+    };
+    Ok(ROLES.iter().find(is_it).copied())
 }
 
 impl From<&Document> for Account {
@@ -51,17 +69,17 @@ impl From<&Document> for Account {
         Account {
             id: answer.get("id"),
             username: answer.get("username"),
-            role: answer.one_of("role", &["admin", "user"]),
+            role: answer.one_of("role", &ROLES),
         }
     }
 }
 
 #[derive(Deserialize)]
 pub struct RefreshArguments {
-    refresh_token: String,
+    pub refresh_token: String,
 }
 
-/// `SiloClient` signs out when this is refused with 400, 401 or 403, so only the server's own word may count as a refusal.
+/// The session is over (sign_in/renewal.rs) when this is refused with 400, 401 or 403, so only the server's own word may count as a refusal.
 pub fn refresh(api: Api, arguments: &RefreshArguments) -> Result<Option<Tokens>, ApiError> {
     let body = json!({ "refresh_token": arguments.refresh_token }).to_string();
     let path = "/api/v2/auth/refresh";

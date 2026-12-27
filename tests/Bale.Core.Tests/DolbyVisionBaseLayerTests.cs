@@ -72,7 +72,7 @@ public class DolbyVisionBaseLayerTests
         var start = PlaybackStartBuilder.Build("file", "profile", "attempt", null, PlaybackSelection.Auto,
             ConsoleEvidence.Default, PlaybackTestSupport.Identity);
         var plan = BaseLayerPlan("mkv");
-        var failure = new PlaybackFailureV3("decoder_failure", "open failed", "MediaPlayer");
+        var failure = new PlaybackFailureV3("decoder_failure", "open failed");
         var replan = PlaybackReplan.ForFailure(start, plan, "attempt", [], 1, 0, failure, PlaybackRoutePolicy.Decide(plan, false));
         Assert.All(replan.ClientPlaybackContext.Deliveries.Values,
             delivery => Assert.DoesNotContain(PlaybackProtocol.ClientDolbyVision8BaseLayerClaim, delivery.ValidatedClaims));

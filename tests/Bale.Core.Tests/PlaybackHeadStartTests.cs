@@ -14,14 +14,6 @@ public sealed class PlaybackHeadStartTests
     private const string Post = "POST /api/v2/playback/start";
     private static readonly LoopbackApiAnswer Busy = new(503, "{}") { Headers = [("Retry-After", "1")] };
 
-    private sealed class ManualClock : TimeProvider
-    {
-        private long _ticks;
-        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
-        public override long GetTimestamp() => Interlocked.Read(ref _ticks);
-        public void Advance(double seconds) => Interlocked.Add(ref _ticks, TimeSpan.FromSeconds(seconds).Ticks);
-    }
-
     /// <summary>A server that admits every start.</summary>
     /// <param name="read">Its answer to the first, second … question what it offers.</param>
     private static LoopbackApiServer Server(Func<int, Task<LoopbackApiAnswer?>> read)
@@ -43,7 +35,7 @@ public sealed class PlaybackHeadStartTests
         Assert.Equal(times, server.Requests.Length);
     }
 
-    private static Task<PlaybackDecision> StartAsync(SiloClient client, PlaybackHeadStart? headStart, string profile = "profile",
+    private static Task<PlaybackStarted> StartAsync(SiloClient client, PlaybackHeadStart? headStart, string profile = "profile",
         CancellationToken cancellationToken = default) =>
         client.Playback.StartAsync(Start() with { ProfileId = profile }, new Installation(), headStart, cancellationToken);
 
@@ -58,11 +50,11 @@ public sealed class PlaybackHeadStartTests
         await HasBeenAskedAsync(server, 1);
         // The session's services take the installation from it, on the first play.
         Assert.Equal("installation", (await client.Playback.GetCapabilitiesAsync(headStart)).InstallationId);
-        var decision = await StartAsync(client, headStart);
+        var started = await StartAsync(client, headStart);
 
-        Assert.Equal("session", decision.SessionId);
+        Assert.Equal("session", started.Decision.SessionId);
         Assert.Equal([Read, Post], Asked(server));
-        Assert.True(client.Playback.LastStart!.Early);
+        Assert.True(started.Times.Early);
     }
 
     [Fact]
@@ -111,9 +103,9 @@ public sealed class PlaybackHeadStartTests
         Assert.Equal([Read], Asked(server));
 
         answered.SetResult();
-        await start;
+        var started = await start;
         Assert.Equal([Read, Post], Asked(server));
-        Assert.True(client.Playback.LastStart!.Early);
+        Assert.True(started.Times.Early);
     }
 
     [Fact]
@@ -130,11 +122,11 @@ public sealed class PlaybackHeadStartTests
             using var server = Server(read => read <= times ? failure : Capabilities);
             using var client = Create(server);
 
-            var decision = await StartAsync(client, client.Playback.BeginStart());
+            var started = await StartAsync(client, client.Playback.BeginStart());
 
-            Assert.Equal("session", decision.SessionId);
+            Assert.Equal("session", started.Decision.SessionId);
             Assert.Equal([.. Enumerable.Repeat(Read, times + 1), Post], Asked(server));
-            Assert.False(client.Playback.LastStart!.Early);
+            Assert.False(started.Times.Early);
         }
     }
 
@@ -174,11 +166,11 @@ public sealed class PlaybackHeadStartTests
         if (returns) client.UseProfile("profile");
         changed.SetResult();
         var viewer = returns ? "profile" : "other";
-        await StartAsync(client, headStart, viewer);
+        var started = await StartAsync(client, headStart, viewer);
 
         Assert.Equal([$"{Read} profile", $"{Read} {viewer}", $"{Post} {viewer}"],
             server.Requests.Select(request => $"{Ask(request)} {request.Headers["X-Profile-Id"]}"));
-        Assert.False(client.Playback.LastStart!.Early);
+        Assert.False(started.Times.Early);
     }
 
     [Fact]
@@ -189,43 +181,10 @@ public sealed class PlaybackHeadStartTests
         using var left = Create(before);
         using var client = Create(server);
 
-        await StartAsync(client, left.Playback.BeginStart());
+        var started = await StartAsync(client, left.Playback.BeginStart());
 
         Assert.Equal([Read, Post], Asked(server));
-        Assert.False(client.Playback.LastStart!.Early);
-    }
-
-    [Theory]
-    [InlineData(29.9, true)]
-    [InlineData(30, false)]
-    public async Task AnAnswerCountsForHalfAMinute(double seconds, bool counts)
-    {
-        var clock = new ManualClock();
-        using var server = Server();
-        using var client = Create(server, clock);
-        var headStart = client.Playback.BeginStart();
-        await client.Playback.GetCapabilitiesAsync(headStart);
-
-        clock.Advance(seconds);
-        await StartAsync(client, headStart);
-
-        Assert.Equal(counts, client.Playback.LastStart!.Early);
-        Assert.Equal(counts ? [Read, Post] : [Read, Read, Post], Asked(server));
-    }
-
-    [Fact]
-    public async Task AnOldQuestionWithoutAnAnswerIsNotWaitedFor()
-    {
-        var clock = new ManualClock();
-        using var server = Server(read => read == 1 ? (LoopbackApiAnswer?)null : Capabilities);
-        using var client = Create(server, clock);
-        var headStart = client.Playback.BeginStart();
-        await HasBeenAskedAsync(server, 1);
-
-        clock.Advance(30);
-        await StartAsync(client, headStart).WaitAsync(TimeSpan.FromSeconds(30));
-
-        Assert.Equal([Read, Read, Post], Asked(server));
+        Assert.False(started.Times.Early);
     }
 
     /// <param name="answer">200: the answer is there when the viewer leaves. 503: the read would be sent again in a second. 0: nothing comes.</param>
@@ -280,25 +239,10 @@ public sealed class PlaybackHeadStartTests
     }
 
     [Theory]
-    [InlineData(false, "capabilities=120ms (early=yes) start=340ms")]
-    [InlineData(true, "capabilities=120ms (early=no) start=340ms")]
-    public async Task TheLogSaysHowLongTheServerTook(bool fails, string line)
-    {
-        var clock = new ManualClock();
-        var reads = 0;
-        using var server = LoopbackApiServer.Of(request =>
-        {
-            var failure = fails && Ask(request) == Read && Interlocked.Increment(ref reads) == 1;
-            clock.Advance(failure ? 5 : Ask(request) == Read ? 0.12 : 0.34);
-            return Task.FromResult<LoopbackApiAnswer?>(failure ? new LoopbackApiAnswer(500, "{}")
-                : Ask(request) == Read ? Capabilities : new LoopbackApiAnswer(201, Decision));
-        });
-        using var client = Create(server, clock);
-
-        await StartAsync(client, client.Playback.BeginStart());
-
-        Assert.Equal(line, client.Playback.LastStart!.ToString());
-    }
+    [InlineData(true, "capabilities=120ms (early=yes) start=340ms")]
+    [InlineData(false, "capabilities=120ms (early=no) start=340ms")]
+    public void TheLogSaysHowLongTheServerTook(bool early, string line) =>
+        Assert.Equal(line, new PlaybackStartTimes(TimeSpan.FromMilliseconds(120.4), early, TimeSpan.FromMilliseconds(339.6)).ToString());
 
     private static string Source(string file) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "xbox-src", file));
 
@@ -329,7 +273,7 @@ public sealed class PlaybackHeadStartTests
             "var headStart = BeginHeadStart();", "await _lifecycle.WaitAsync();", "await StopAttemptAsync();", "_room = MakeRoomAsync();",
             "await PrepareStartAsync(client, headStart);",
             "await DetectClaimsAsync(attempt);", "await client.Playback.StartAsync(start, services.Installation, headStart, ct);",
-            "PlaybackMessages.ValidatePlayable(decision)", "Log.Info($\"player: admitted | {client.Playback.LastStart}\");",
+            "PlaybackMessages.ValidatePlayable(decision)", "Log.Info($\"player: admitted | {started.Times}\");",
             "await AttachSessionAsync(attempt);", "OpenStreamEarly(attempt, playerStart);", "await MountPlanAsync(attempt, playerStart,",
             "        finally\n        {\n            EndHeadStart();\n            _starting = false;");
         // Back, the next episode, another page and leaving the app all shut the player down, also before there is an attempt.

@@ -18,7 +18,7 @@ internal static class PlaybackTestSupport
         """;
     public const string Decision = """
         {"protocol_version":3,"server_features":["playback_plan_v3","neutral_playback_v3_contract_v1"],
-         "outcome":"playable","session_id":"session"}
+         "outcome":"playable","session_id":"session","playback_plan":{"plan_id":"plan","plan_attempt_key":"key"}}
         """;
 
     public static SiloClient Create(HandlerServer server) => CreateAt(server.Uri);
@@ -27,8 +27,8 @@ internal static class PlaybackTestSupport
     public static SiloClient CreateAt(Uri server) => SignedIn(new SiloClient(server, Identity), refreshToken: null);
 
     /// <summary>With a login that can be renewed.</summary>
-    public static SiloClient Create(LoopbackApiServer server, TimeProvider? time = null) =>
-        SignedIn(new SiloClient(server.Uri, Identity, time), "test-refresh");
+    public static SiloClient Create(LoopbackApiServer server) =>
+        SignedIn(new SiloClient(server.Uri, Identity), "test-refresh");
 
     private static SiloClient SignedIn(SiloClient client, string? refreshToken)
     {

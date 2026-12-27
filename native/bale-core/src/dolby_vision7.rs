@@ -7,8 +7,8 @@ use crate::software_decode::normalize_codec;
 
 /// `PlaybackProtocol.ClientDolbyVision7ToHdr10`, the recipe name and decision reason.
 pub const RECIPE: &str = "client_dv7_to_hdr10";
-const RECIPE_VERSION: &str = "1";
-const VALIDATED_CLAIMS: [&str; 3] = [
+pub const RECIPE_VERSION: &str = "1";
+pub const VALIDATED_CLAIMS: [&str; 3] = [
     "dolby_vision_metadata_removed",
     "hdr10_base_layer_preserved",
     "enhancement_layer_discarded",

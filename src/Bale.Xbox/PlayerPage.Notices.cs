@@ -37,14 +37,14 @@ public sealed partial class PlayerPage
             }
 #endif
             if (!_active || _leaving || _suspended || _state is not ("playing" or "paused")
-                || _attempt is not { Plan: { } plan, Start: { } start, Media: { Started: true, FailureQueued: false } } attempt)
+                || _attempt is not { Plan: { } plan, Play: { } play, Media: { Started: true, FailureQueued: false } } attempt)
             {
                 HideVersionToast();
                 return;
             }
             var notice = attempt.VersionNotice;
             notice.Observe(plan, attempt.Request.Selection, attempt.Request.Detail.Files,
-                start.ClientCapabilities.VideoDecode, now);
+                play.Asked.VideoDecode, now);
             if (notice.Visible(now)) ShowVersionToast(notice.Text!, notice.ShownAtMilliseconds!.Value);
         }
         catch (Exception ex) { LogFailure("version notice", ex); }

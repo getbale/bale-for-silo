@@ -166,23 +166,11 @@ public sealed class AppPageTests
             AppPage.Told("learned_limit_reset", json => json.WriteBoolean("is_done", true)),
             AppPage.Told("saved", json => BaleCoreConnection.WriteStateMembers(json, new([], [], null, null, []))),
             AppPage.Told("accounts_changed", json => json.WriteBoolean("is_done", true)),
-            AppPage.Told("servers_found", json => AppPage.WriteServersFound(json, [new("first", "Cinema", cinema)])),
             AppPage.Told("server_ready", json => AppPage.WriteServerReady(json, cinema, name: null, canGoBack: true)),
             AppPage.Told("server_refused"),
             AppPage.Told("qr_code", json => AppPage.WriteQrCode(json, 7, "<svg/>")),
             AppPage.Told("qr_code", json => AppPage.WriteQrCode(json, 8, svg: null)),
             AppPage.Told("sign_in_kept", json => json.WriteBoolean("is_kept", true)));
-    }
-
-    /// <summary>The Rust side pins that its request is this sample (host.rs).</summary>
-    [Fact]
-    public void AFinishedSignInIsReadAsThePageHandsItOver()
-    {
-        var login = SignInLogin.Read(Samples("host.json")["signed_in"]!.Deserialize<JsonElement>());
-        Assert.Equal((new Uri("https://cinema.example/"), "9", "proof"), (login.Server, login.ProfileId, login.ProfileToken));
-        Assert.Equal(("access", "refresh", 900L), (login.Tokens.AccessToken, login.Tokens.RefreshToken, login.Tokens.ExpiresIn));
-        Assert.Equal(("7", "viewer"), (login.Tokens.User?.Id, login.Tokens.User?.Username));
-        Assert.DoesNotContain("access", login.ToString()!, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -212,31 +200,5 @@ public sealed class AppPageTests
         Assert.False(attach["current"]!.GetValue<bool>());
         Assert.True(attach["badges"]!["enabled"]!.GetValue<bool>());
         Assert.NotEmpty(attach["badges"]!["items"]!.AsObject());
-    }
-
-    [Fact]
-    public async Task APagesCallGetsTheLoginOfTheMoment()
-    {
-        var asked = new List<string?>();
-        using var api = new BaleCoreApi("http://localhost", (rejected, _) =>
-        {
-            asked.Add(rejected);
-            return Task.FromResult<IReadOnlyList<KeyValuePair<string, string>>>([new("Authorization", rejected is null ? "Bearer old" : "Bearer new")]);
-        });
-        Assert.Equal("""[["Authorization","Bearer old"]]""", Encoding.UTF8.GetString(await api.LoginAsync(null)));
-        Assert.Equal("""[["Authorization","Bearer new"]]""", Encoding.UTF8.GetString(await api.LoginAsync("old")));
-        Assert.Equal([null, "old"], asked);
-    }
-
-    [Theory]
-    [InlineData(typeof(HttpRequestException), "\"network\"")]
-    [InlineData(typeof(TimeoutException), "\"network\"")]
-    [InlineData(typeof(OperationCanceledException), "\"other\"")]
-    [InlineData(typeof(InvalidOperationException), "\"other\"")]
-    public async Task ALoginThatFailsSaysWhetherTheServerCouldBeReached(Type error, string expected)
-    {
-        using var api = new BaleCoreApi("http://localhost", (_, _) =>
-            Task.FromException<IReadOnlyList<KeyValuePair<string, string>>>((Exception)Activator.CreateInstance(error)!));
-        Assert.Equal(expected, Encoding.UTF8.GetString(await api.LoginAsync(null)));
     }
 }

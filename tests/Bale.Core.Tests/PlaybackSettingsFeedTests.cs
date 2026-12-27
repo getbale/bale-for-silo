@@ -260,8 +260,7 @@ public class BufferingQualitySettingTests
         Assert.Equal(BufferingQualityMode.Always, feed.BufferingQuality.Value);
         await feed.RefreshAsync();
         Assert.Equal(BufferingQualityMode.Ask, feed.BufferingQuality.Value);
-        var key = Assert.Single(memory.Values).Key;
-        Assert.DoesNotContain("server", key);
+        Assert.Equal(("buffering_mode", "server\np1"), Assert.Single(memory.Values).Key);
         // A new launch (or a reset) for the same profile starts on the remembered mode until its own read.
         var next = new PlaybackSettingsFeed(api, () => "server\n" + profile) { Memory = memory };
         Assert.Equal(BufferingQualityMode.Ask, next.BufferingQuality.Value);

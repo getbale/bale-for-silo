@@ -68,7 +68,7 @@ public class DebugPlaybackControlTests
                     $"Position: source={offset + 12.5}s player=12.5s state={state}\n"), result.Body);
                 Assert.Equal(before + 1, player.StateUpdates);
                 Assert.Equal(state.ToLowerInvariant(), player.State);
-                var saved = Assert.Single(await fixture.Journal.ReadAsync()).LastPosition!;
+                var saved = (await fixture.Journal.EntryAsync()).LastPosition!;
                 Assert.Equal(offset + 12.5, saved.Position);
                 Assert.Equal(state == "Paused", saved.IsPaused);
                 Assert.Equal(saved.IsPaused, fixture.Handler.Pauses.Last());
@@ -88,6 +88,7 @@ public class DebugPlaybackControlTests
         var player = fixture.Player;
         var answer = fixture.Handler.HoldAnswers();
         Assert.Equal("200 OK", (await player.SetPlaybackAsync(PlaybackControlRequest.Pause).WaitAsync(TimeSpan.FromSeconds(1))).Status);
+        await fixture.Handler.Asked.WaitAsync(TimeSpan.FromSeconds(5)); // On a busy machine the pause leaves a moment later.
         Assert.Equal("200 OK", (await player.SetPlaybackAsync(PlaybackControlRequest.Play).WaitAsync(TimeSpan.FromSeconds(1))).Status);
         Assert.Equal("Completed", await player.SeekSourceAsync(20).WaitAsync(TimeSpan.FromSeconds(1)));
         Assert.Equal("Completed", await player.SeekSourceAsync(30).WaitAsync(TimeSpan.FromSeconds(1)));
@@ -97,20 +98,20 @@ public class DebugPlaybackControlTests
         answer.SetResult();
         await player.PositionPosted.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.Equal([(2, true), (30, false)], fixture.Handler.Posts);
-        Assert.Equal(30, Assert.Single(await fixture.Journal.ReadAsync()).LastPosition!.Position);
+        Assert.Equal(30, (await fixture.Journal.EntryAsync()).LastPosition!.Position);
     }
 
     [Fact]
     public async Task DebugFileSeeksAndPlaybackControlsDoNotReportOrUpdateTheSiloJournal()
     {
         using var fixture = await Fixture.CreateAsync("mp4", 0);
-        var before = Assert.Single(await fixture.Journal.ReadAsync());
+        var before = await fixture.Journal.EntryAsync();
         fixture.Player.UseDebugFileSession();
         Assert.Equal("200 OK", (await fixture.Player.DebugSeekAsync(new(12.5, true))).Status);
         Assert.Equal("200 OK", (await fixture.Player.DebugSetPlaybackAsync(DebugPlaybackControl.Play)).Status);
         Assert.Equal("200 OK", (await fixture.Player.DebugSetPlaybackAsync(DebugPlaybackControl.Pause)).Status);
         Assert.Empty(fixture.Handler.Pauses);
-        var after = Assert.Single(await fixture.Journal.ReadAsync());
+        var after = await fixture.Journal.EntryAsync();
         Assert.Equal(before.LastPosition, after.LastPosition);
         Assert.Empty(fixture.Player.Mounts);
     }
@@ -212,10 +213,10 @@ public class DebugPlaybackControlTests
 
     private static string Read(string file) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, file));
 
-    private sealed class Fixture(HandlerServer server, SiloClient client, PlayerPage player, InMemoryPlaybackJournal journal, ProgressHandler handler) : IDisposable
+    private sealed class Fixture(HandlerServer server, SiloClient client, PlayerPage player, JournalFile journal, ProgressHandler handler) : IDisposable
     {
         internal PlayerPage Player => player;
-        internal InMemoryPlaybackJournal Journal => journal;
+        internal JournalFile Journal => journal;
         internal ProgressHandler Handler => handler;
         internal static async Task<Fixture> CreateAsync(string container = "mp4", double offset = 0)
         {
@@ -223,8 +224,8 @@ public class DebugPlaybackControlTests
             var server = new HandlerServer(handler);
             var client = Create(server);
             var installation = new Installation();
-            var journal = new InMemoryPlaybackJournal();
-            var reporter = client.Playback.CreateProgressReporter(installation, journal, "login");
+            var journal = new JournalFile();
+            var reporter = client.Playback.CreateProgressReporter(installation, journal.Path, "login");
             await reporter.AttachSessionAsync("session");
             var plan = new PlaybackPlan
             {
@@ -236,7 +237,7 @@ public class DebugPlaybackControlTests
             var session = new MediaPlaybackSession(2) { CanSeek = true, CompleteVod = true };
             return new(server, client, new PlayerPage(client, Start(), plan, installation, reporter, session), journal, handler);
         }
-        public void Dispose() { player.Dispose(); client.Dispose(); server.Dispose(); }
+        public void Dispose() { player.Dispose(); client.Dispose(); server.Dispose(); journal.Dispose(); }
     }
 
     private sealed class ProgressHandler : HttpMessageHandler
@@ -244,6 +245,11 @@ public class DebugPlaybackControlTests
         private TaskCompletionSource? _held;
         internal List<bool> Pauses { get; } = [];
         internal List<(double Position, bool Paused)> Posts { get; } = [];
+
+        private readonly TaskCompletionSource _asked = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        /// <summary>The first report has arrived.</summary>
+        internal Task Asked => _asked.Task;
 
         /// <summary>No answer until the result is set.</summary>
         internal TaskCompletionSource HoldAnswers() => _held = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -255,6 +261,7 @@ public class DebugPlaybackControlTests
             var root = document.RootElement;
             Pauses.Add(root.GetProperty("is_paused").GetBoolean());
             Posts.Add((root.GetProperty("position").GetDouble(), Pauses.Last()));
+            _asked.TrySetResult();
             if (_held is { } held) await held.Task.WaitAsync(ct);
             return new(HttpStatusCode.OK)
             {

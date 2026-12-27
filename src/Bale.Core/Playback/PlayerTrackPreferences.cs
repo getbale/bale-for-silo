@@ -14,7 +14,7 @@ public enum PlayerTrackKind
 /// <summary>
 /// A track the viewer picked in the player (the control bar's Audio or Subtitles menu, or the Options panel): an ordinal
 /// into the file's audio_tracks, or a combined external-first subtitle index, -1 for Off, as
-/// <see cref="PlaybackReplan.ForTrackChange"/> asks for them. <paramref name="FileId"/> is the file it was picked on.
+/// <see cref="PlaybackAttempt.AskForTracksAsync"/> asks for them. <paramref name="FileId"/> is the file it was picked on.
 /// </summary>
 public sealed record PlayerTrackPick(PlayerTrackKind Kind, int Index, string FileId)
 {

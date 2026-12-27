@@ -75,7 +75,7 @@ public sealed partial class PlayerPage
             }
             if (attempt.Request.Detail.Type != "episode") return;
             var position = SourcePosition(attempt);
-            var fileId = attempt.Plan?.Source?.MediaFileId ?? attempt.Start?.FileId;
+            var fileId = attempt.Plan?.Source?.MediaFileId ?? attempt.FileId;
             // MarkerTimeline.kt finalCreditsStart: the closing credits, not a credits range before a mid-credits scene.
             var credits = PlayingMarkers(attempt, fileId).FinalCreditsStart();
             if (_nextEpisode is null)

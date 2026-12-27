@@ -4,11 +4,7 @@ namespace Bale.Core.Playback;
 public sealed partial class PlaybackMedia
 {
     private PlaybackMedia(Uri uri, PlaybackPlan plan)
-        : this(uri, new(null, "", new()), plan, uri,
-            (_, _, _, _) => Task.FromResult<IReadOnlyList<KeyValuePair<string, string>>>([]))
-    {
-        _scope = null;
-    }
+        : this(uri, null, plan, uri, (_, _, _, _) => Task.FromResult<IReadOnlyList<KeyValuePair<string, string>>>([])) { }
 
     /// <summary>Development file playback; the normal range readers, with no Silo request owner or headers.</summary>
     public static PlaybackMedia OpenDebugFile(Uri uri, PlaybackPlan plan)

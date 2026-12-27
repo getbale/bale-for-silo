@@ -3,18 +3,16 @@ using System.Xml.Linq;
 using Bale.Core.Playback;
 using Bale.Core.Settings;
 using Bale.Xbox.Services;
-using Windows.Storage;
 
 namespace Bale.Core.Tests;
 
 /// <summary>
 /// Settings › Playback › SDR Brightness (owner's deviation, 2026-11-24): the SDR white of the console tone map, sent as the
-/// fork's bale_tonemap_white_nits (wrapper bale.77). Shares the log and LocalSettings stand-ins with the other player tests.
+/// fork's bale_tonemap_white_nits (wrapper bale.77). Shares the log with the other player tests.
 /// </summary>
 [Collection("Player seek")]
 public sealed class SdrBrightnessTests
 {
-    private const string Key = nameof(AppSettings.SdrWhiteNits);
     private const string WhiteLog = "player: tone map SDR white";
     private static readonly XNamespace Ui = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
     private static readonly XNamespace Xaml = "http://schemas.microsoft.com/winfx/2006/xaml";
@@ -63,42 +61,17 @@ public sealed class SdrBrightnessTests
     public void StoredValuesOutsideTheChoicesReadAsDefault(int? stored, int expected) =>
         Assert.Equal(expected, SdrBrightness.FromStored(stored));
 
+    /// <summary>How it is stored: native/bale-core/src/app_storage/tests/device.rs.</summary>
     [Fact]
-    public void SettingDefaultsToDefaultAndStoresIntNitsInDeviceLocalSettings()
+    public void TheStoredWhiteIsOneOfTheChoicesAndDefaultAgainForAnyOther()
     {
-        var values = ApplicationData.Current.LocalSettings.Values;
-        var previous = values[Key];
-        try
+        foreach (var nits in SdrBrightness.Choices.Reverse())
         {
-            values.Remove(Key);
-            Assert.Equal(SdrBrightness.DefaultNits, AppSettings.SdrWhiteNits);
-            foreach (var nits in SdrBrightness.Choices.Where(nits => nits != SdrBrightness.DefaultNits))
-            {
-                AppSettings.SdrWhiteNits = nits;
-                Assert.Equal(nits, Assert.IsType<int>(values[Key]));
-                Assert.Equal(nits, AppSettings.SdrWhiteNits);
-            }
-            // Default stores no value (it keeps following Bale's default); an unknown level is never stored.
-            AppSettings.SdrWhiteNits = SdrBrightness.DefaultNits;
-            Assert.Null(values[Key]);
-            AppSettings.SdrWhiteNits = 175;
-            Assert.Null(values[Key]);
-            Assert.Equal(SdrBrightness.DefaultNits, AppSettings.SdrWhiteNits);
-            // Read the stored value each time, under one device-wide key (no cache, no profile or account scope).
-            values[Key] = 250;
-            Assert.Equal(250, AppSettings.SdrWhiteNits);
-            // Wrong types and unknown levels read as Default, never as another level.
-            foreach (var stored in new object[] { "150", 150L, 150.0, (short)150, true, 175, 0, 1000 })
-            {
-                values[Key] = stored;
-                Assert.Equal(SdrBrightness.DefaultNits, AppSettings.SdrWhiteNits);
-            }
+            StoredSettings.SdrWhiteNits = nits;
+            Assert.Equal(nits, StoredSettings.SdrWhiteNits);
         }
-        finally
-        {
-            if (previous is null) values.Remove(Key);
-            else values[Key] = previous;
-        }
+        StoredSettings.SdrWhiteNits = 175;
+        Assert.Equal(SdrBrightness.DefaultNits, StoredSettings.SdrWhiteNits);
     }
 
     [Theory]
@@ -189,13 +162,13 @@ public sealed class SdrBrightnessTests
     {
         var player = Read("PlayerPage.cs.txt");
         var attempt = player[player.IndexOf("private sealed class Attempt", StringComparison.Ordinal)..];
-        const string capture = "public int SdrWhiteNits { get; } = AppSettings.SdrWhiteNits;";
+        const string capture = "public int SdrWhiteNits { get; } = StoredSettings.SdrWhiteNits;";
         Assert.Contains(capture, attempt[..attempt.IndexOf("#if DEBUG_SERVER", StringComparison.Ordinal)]);
-        Assert.DoesNotContain("AppSettings.SdrWhiteNits", player.Replace(capture, "", StringComparison.Ordinal));
+        Assert.DoesNotContain("StoredSettings.SdrWhiteNits", player.Replace(capture, "", StringComparison.Ordinal));
         var media = Read("PlayerPage.Media.cs.txt");
         Assert.Contains("media.Rav1g,\n                    attempt.SdrWhiteNits, dolbyRoute);", media);
         Assert.Contains("FfmpegSource.Configuration(media.Route, dolbyRoute, media.Rav1g, attempt.SdrWhiteNits)", media);
-        Assert.DoesNotContain("AppSettings.SdrWhiteNits", media);
+        Assert.DoesNotContain("StoredSettings.SdrWhiteNits", media);
         Assert.DoesNotContain("bale_tonemap_white_nits", media);
         // Release builds set the key too; only the override is debug-only.
         var production = DebugFfmpegDecoderTests.ProductionSource();

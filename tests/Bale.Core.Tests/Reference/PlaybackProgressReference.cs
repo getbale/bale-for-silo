@@ -1,9 +1,12 @@
+using System.Text;
+using System.Text.Json;
+using Bale.Core.Native;
 using Bale.Core.Playback;
 
 namespace Bale.Core.Tests.Reference;
 
 /// <summary>
-/// Unchanged C# reference copy of PlaybackProgressReporter before slice 7 moved pure rules to Rust.
+/// PlaybackProgressReporter as it was in C#. Its progress and stop requests, which left the app's C# with it, are its own.
 /// </summary>
 internal sealed class PlaybackProgressReporterReference
 {
@@ -14,7 +17,7 @@ internal sealed class PlaybackProgressReporterReference
     private readonly PlaybackClient _client;
     private readonly IPlaybackJournal _journal;
     private readonly PlaybackJournalOwner _owner;
-    private readonly PlaybackRequestScope _scope;
+    private readonly ActingViewer _scope;
     private readonly TimeProvider _time;
     private readonly SemaphoreSlim _mutex = new(1, 1);
     private readonly HashSet<string> _live = new();
@@ -23,7 +26,7 @@ internal sealed class PlaybackProgressReporterReference
     private IReadOnlyList<PlaybackJournalEntry>? _entries;
 
     internal PlaybackProgressReporterReference(PlaybackClient client, IPlaybackJournal journal, PlaybackJournalOwner owner,
-        PlaybackRequestScope scope, TimeProvider time)
+        ActingViewer scope, TimeProvider time)
     {
         _client = client;
         _journal = journal;
@@ -122,7 +125,7 @@ internal sealed class PlaybackProgressReporterReference
             var pending = (await LoadAsync(cancellationToken).ConfigureAwait(false))
                 .Where(entry => entry.Owner == _owner && !entry.Terminal && (!_live.Contains(entry.SessionId) || entry.Stop is not null)).ToArray();
             if (pending.Length == 0) return 0;
-            var capabilities = await _client.GetCapabilitiesAsync(_scope, cancellationToken).ConfigureAwait(false);
+            var capabilities = await _client.GetCapabilitiesAsync(cancellationToken).ConfigureAwait(false);
             if (capabilities.InstallationId != _owner.InstallationId) return 0;
             var settled = 0;
             foreach (var entry in pending)
@@ -153,7 +156,7 @@ internal sealed class PlaybackProgressReporterReference
     private async Task<PlaybackJournalEntry> SendProgressAsync(PlaybackJournalEntry entry, CancellationToken cancellationToken)
     {
         var sent = entry.Progress!;
-        var receipt = await _client.ProgressAsync(entry.SessionId, sent, _scope, cancellationToken).ConfigureAwait(false);
+        var receipt = await SendAsync(HttpMethod.Post, entry.SessionId + "/progress", sent, cancellationToken).ConfigureAwait(false);
         var accepted = receipt.Accepted;
         if (receipt.Outcome is not ("applied" or "replayed" or "stale_sample")
             || accepted?.Sequence is not { } sequence || sequence < sent.Sequence
@@ -184,7 +187,7 @@ internal sealed class PlaybackProgressReporterReference
         {
             try
             {
-                var receipt = await _client.StopAsync(entry.SessionId, entry.Stop, _scope, cancellationToken).ConfigureAwait(false);
+                var receipt = await SendAsync(HttpMethod.Delete, entry.SessionId, entry.Stop, cancellationToken).ConfigureAwait(false);
                 if (receipt.Outcome != "replayed" && !(receipt.Outcome == "stopped" && receipt.StopId == entry.Stop.StopId))
                     throw new InvalidDataException("The playback stop receipt did not match the request.");
                 await SaveAsync(entry with { Terminal = true, Progress = null }, cancellationToken).ConfigureAwait(false);
@@ -202,6 +205,33 @@ internal sealed class PlaybackProgressReporterReference
             }
         }
     }
+
+    private async Task<Receipt> SendAsync(HttpMethod method, string path, object body, CancellationToken cancellationToken)
+    {
+        using var http = new HttpClient();
+        using var request = new HttpRequestMessage(method, new Uri(_client.Server, "api/v2/playback/" + path))
+        {
+            Content = new StringContent(JsonSerializer.Serialize(body, Wire), Encoding.UTF8, "application/json"),
+        };
+        HttpResponseMessage response;
+        try { response = await http.SendAsync(request, cancellationToken).ConfigureAwait(false); }
+        catch (HttpRequestException) { throw BaleCoreApi.NetworkFailure(8); }
+        using (response)
+        {
+            var answer = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+            if (response.IsSuccessStatusCode) return JsonSerializer.Deserialize<Receipt>(answer, Wire)!;
+            using var problem = JsonDocument.Parse(answer);
+            throw BaleCoreApi.Exception(new("refused", Status: (int)response.StatusCode, Title: problem.RootElement.GetProperty("title").GetString()), default);
+        }
+    }
+
+    private static readonly JsonSerializerOptions Wire = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower, DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull,
+    };
+
+    private sealed record Receipt(string? Outcome, string? StopId, Accepted? Accepted);
+    private sealed record Accepted(long? Sequence, double? Position, bool? IsPaused);
 
     private async Task<PlaybackJournalEntry> EntryAsync(string sessionId, CancellationToken cancellationToken)
     {

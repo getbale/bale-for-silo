@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Bale.Core.Detail;
 
 namespace Bale.Core.Tests;
@@ -40,11 +41,10 @@ public sealed class DetailFeedChangesTests
         using var server = AnswersAfter(answer.Task, 204);
         using var client = GridFeedTests.SignedIn(server);
         var writes = new[] { SaveTrackAsync(client.Detail), SaveTrackAsync(client.Detail) };
-        var settled = client.Detail.WhenTrackChoicesSavedAsync();
-        var early = Task.Delay(Settle * 0.9);
-        var late = Task.Delay(Settle * 1.9);
-        Assert.Same(early, await Task.WhenAny(settled, early));
-        Assert.Same(settled, await Task.WhenAny(settled, late));
+        // Measured from before the call: a busy computer can hold this thread up before it starts a timer to race against.
+        var clock = Stopwatch.StartNew();
+        await client.Detail.WhenTrackChoicesSavedAsync().WaitAsync(Settle * 1.9);
+        Assert.True(clock.Elapsed > Settle * 0.9, $"waited only {clock.Elapsed}");
         Assert.All(writes, write => Assert.False(write.IsCompleted));
         answer.SetResult();
         await Task.WhenAll(writes);

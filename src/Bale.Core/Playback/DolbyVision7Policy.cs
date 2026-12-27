@@ -8,15 +8,6 @@ namespace Bale.Core.Playback;
 /// </summary>
 public static class DolbyVision7Policy
 {
-    // The recipe Bale offers; dolby_vision7.rs validates plans against the same name, version and claims.
-    public static PlaybackTransformation Transformation { get; } = new(PlaybackProtocol.ClientDolbyVision7ToHdr10, "client", "1")
-    {
-        ValidatedClaims = Array.AsReadOnly(new[]
-        {
-            "dolby_vision_metadata_removed", "hdr10_base_layer_preserved", "enhancement_layer_discarded",
-        }),
-    };
-
     /// <summary>
     /// Includes unexpected DV7 originals too: the native container/system-decoder path must never
     /// take one just because a server omitted its reason or changed its range wording.

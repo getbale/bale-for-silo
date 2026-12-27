@@ -131,26 +131,15 @@ public sealed record BaleCoreChecked<T>(T? Ok = default, string? InvalidData = n
 [JsonSerializable(typeof(HardwareClaims))]
 [JsonSerializable(typeof(SoftwareDecodeLists))]
 [JsonSerializable(typeof(FilteredDevice))]
-[JsonSerializable(typeof(FilteredStart))]
 [JsonSerializable(typeof(DisplayHdr))]
 [JsonSerializable(typeof(PlayerTrackPreferenceWriteDto))]
 [JsonSerializable(typeof(PlayerTrackSettleResultDto))]
 [JsonSerializable(typeof(PlayerTrackChoiceReturnDto))]
-[JsonSerializable(typeof(SavedServerDto))]
-[JsonSerializable(typeof(SavedServerDto[]))]
-[JsonSerializable(typeof(SavedAccountDto))]
 [JsonSerializable(typeof(SavedAccountDto[]))]
-[JsonSerializable(typeof(SavedServerStateDto))]
-[JsonSerializable(typeof(BaleCoreChecked<SavedServerStateDto>))]
-[JsonSerializable(typeof(V1ServerDto))]
-[JsonSerializable(typeof(V1StateDto))]
-[JsonSerializable(typeof(BaleCoreChecked<V1StateDto>))]
-[JsonSerializable(typeof(AccountServerGroupDto[]))]
-[JsonSerializable(typeof(AdoptSignInResultDto))]
-[JsonSerializable(typeof(BaleCoreChecked<AdoptSignInResultDto>))]
-[JsonSerializable(typeof(RemoveResultDto))]
-[JsonSerializable(typeof(BaleCoreChecked<RemoveResultDto>))]
-[JsonSerializable(typeof(RemoveAccountlessResultDto))]
+[JsonSerializable(typeof(KnownListDto))]
+[JsonSerializable(typeof(KnownSessionDto))]
+[JsonSerializable(typeof(AppOpeningDto))]
+[JsonSerializable(typeof(Connection.LeftSession))]
 [JsonSerializable(typeof(ConnectionSpeedNoticeDto))]
 [JsonSerializable(typeof(CardOverlayPreferencesDto))]
 [JsonSerializable(typeof(int[]))]
@@ -190,12 +179,6 @@ internal sealed record SoftwareDecodeLists(string[] VideoCodecs, string[] Ffmpeg
 
 internal sealed record FilteredDevice(string[] VideoCodecs, int[] VideoDecode, string[] AudioDecodeCodecs,
     string[] Containers, bool DropFfmpegExecutors);
-
-internal sealed record DeliveryLists(string Key, string[] VideoCodecs, string[] AudioDecodeCodecs,
-    string[] Containers, string[] ValidatedClaims);
-
-internal sealed record FilteredStart(string[] CodecsVideo, string[] CodecsVideoHardware, int[] VideoDecode,
-    string[] CodecsAudio, string[] Containers, DeliveryLists[] Deliveries, string[] ClientFeatures);
 
 internal sealed record HardwareClaims(string[] VideoCodecs, Playback.VideoDecodeCapability[] VideoDecode);
 

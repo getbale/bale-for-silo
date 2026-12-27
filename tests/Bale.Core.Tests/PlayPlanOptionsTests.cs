@@ -14,10 +14,10 @@ public class PlayPlanOptionsTests
         Assert.Equal(new[] { 900.5, 890.5 }, options.ReanchorSeconds);
         Assert.True(options.InspectHls);
         var original = PlaybackTestSupport.Start(new(AudioIndex: 1));
-        var forced = options.Apply(original);
-        Assert.Same(original.ClientCapabilities, forced.ClientCapabilities);
+        var forced = PlaybackStartBuilder.Forced(options.Delivery, original);
+        PlaybackProbe.AssertSame(original.ClientCapabilities, forced.ClientCapabilities);
         Assert.Equal(original.AudioTrackIndex, forced.AudioTrackIndex);
-        Assert.Same(original.ClientPlaybackContext.Deliveries["hls"], forced.ClientPlaybackContext.Deliveries["hls"]);
+        PlaybackProbe.AssertSame(original.ClientPlaybackContext.Deliveries["hls"], forced.ClientPlaybackContext.Deliveries["hls"]);
         Assert.All(forced.ClientPlaybackContext.Deliveries.Where(pair => pair.Key != "hls"), pair =>
         {
             Assert.False(pair.Value.Enabled);
@@ -142,7 +142,7 @@ public class PlayPlanOptionsTests
         });
         var start = PlaybackStartBuilder.Build("file", "profile", "attempt", null,
             PlaybackSelection.Auto, capabilities, PlaybackTestSupport.Identity);
-        Assert.Same(capabilities.VideoDecode, start.ClientCapabilities.VideoDecode);
+        PlaybackProbe.AssertSame(capabilities.VideoDecode, start.ClientCapabilities.VideoDecode);
         var baseline = Assert.Single(ConsoleEvidence.Default.VideoDecode, codec => codec.Codec == "av1");
         Assert.Equal(1920, baseline.MaxWidth);
         Assert.Equal(1080, baseline.MaxHeight);
@@ -315,7 +315,7 @@ public class PlayPlanOptionsTests
     {
         var source = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "PlayPlanCommand.cs.txt"));
         Assert.Contains("p.Name == \"Bale Test\"", source);
-        Assert.Contains("PlaybackStartBuilder.Build(detail, new PlaybackSelection(options.FileId, SubtitleIndex: options.SubtitleIndex), profile.Id", source);
+        Assert.Contains("PlaybackStart.Of(detail, new PlaybackSelection(options.FileId, SubtitleIndex: options.SubtitleIndex), profile.Id", source);
         Assert.Contains("options.Capabilities()", source);
         Assert.Contains("reporter.RunAsync(sessionId, heartbeat.Token)", source);
         Assert.Contains("Task.Delay(TimeSpan.FromSeconds(options.HoldSeconds), cancellationToken)", source);

@@ -42,7 +42,7 @@ internal sealed class SessionClient : ISessionClient
 
     public SessionClient(Uri server, ClientIdentity identity, TimeProvider time, Func<Task>? navigate = null)
     {
-        _client = new(server, identity, time: time, onSessionExpired: _ => navigate?.Invoke() ?? Task.CompletedTask);
+        _client = new SiloClient(server, identity, onSessionExpired: _ => navigate?.Invoke() ?? Task.CompletedTask).At(time.GetUtcNow());
         _client.TokensRefreshed += (_, _) => _events.Enqueue("refreshed");
         _client.SessionExpired += (_, _) => _events.Enqueue("expired");
     }
@@ -51,7 +51,7 @@ internal sealed class SessionClient : ISessionClient
     public object Login => (_client.AccessToken, _client.RefreshToken, _client.AccessTokenExpiresAt, _client.ProfileId, _client.ProfileToken,
         _client.IsSignedIn, _client.Account);
     public IReadOnlyCollection<string> Events => _events;
-    public IPlayerCalls Player => new PlayerCalls(_client.Playback, () => PlayerCalls.Scope(() => _client.ProfileId, _client.ProfileToken));
+    public IPlayerCalls Player => new PlayerCalls(_client.Playback);
     public IMenuCalls Menu => new MenuCalls(_client);
     public void Restore(string refreshToken, string? accessToken, DateTimeOffset? until, string? profileId, string? proof) =>
         _client.RestoreSession(refreshToken, accessToken, until, profileId, proof);
@@ -88,7 +88,7 @@ internal sealed class SessionClientReference : ISessionClient
     public object Login => (_client.AccessToken, _client.RefreshToken, _client.AccessTokenExpiresAt, _client.ProfileId, _client.ProfileToken,
         _client.IsSignedIn, Copy<Account>(_client.Account));
     public IReadOnlyCollection<string> Events => _events;
-    public IPlayerCalls Player => new PlayerCallsReference(_client.Playback, () => PlayerCalls.Scope(() => _client.ProfileId, _client.ProfileToken));
+    public IPlayerCalls Player => new PlayerCallsReference(_client.Playback);
     public IMenuCalls Menu => new MenuCallsReference(_client);
     public void Restore(string refreshToken, string? accessToken, DateTimeOffset? until, string? profileId, string? proof) =>
         _client.RestoreSession(refreshToken, accessToken, until, profileId, proof);

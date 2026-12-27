@@ -47,8 +47,8 @@ public class PlaybackCapabilitiesTests
             Assert.Equal(device.MaxChannels, delivery.Value.GetProperty("max_channels").GetInt32());
             Assert.Empty(delivery.Value.GetProperty("audio_passthrough_codecs").EnumerateArray());
         }
-        Assert.Same(device.AudioDecodeCodecs, start.ClientCapabilities.CodecsAudio);
-        Assert.Same(device.AudioPassthroughCodecs, start.ClientCapabilities.AudioPassthrough.PassthroughCodecs);
+        PlaybackProbe.AssertSame(device.AudioDecodeCodecs, start.ClientCapabilities.CodecsAudio);
+        PlaybackProbe.AssertSame(device.AudioPassthroughCodecs, start.ClientCapabilities.AudioPassthrough.PassthroughCodecs);
         Assert.Empty(start.ClientCapabilities.AudioPassthrough.Entries);
         Assert.Equal(device.AudioDecodeCodecs, start.ClientPlaybackContext.Deliveries["original_http"].AudioDecodeCodecs);
         Assert.Equal(1, start.AudioTrackIndex);
@@ -132,7 +132,7 @@ public class PlaybackCapabilitiesTests
                 decode.GetProperty("max_frame_rate").GetDouble(),
                 decode.TryGetProperty("max_bitrate_kbps", out var kbps) && kbps.ValueKind == JsonValueKind.Number ? kbps.GetInt32() : 0)));
         Assert.All(av1, decode => Assert.False(decode.GetProperty("hardware").GetBoolean()));
-        Assert.Same(device.VideoDecode, start.ClientCapabilities.VideoDecode);
+        PlaybackProbe.AssertSame(device.VideoDecode, start.ClientCapabilities.VideoDecode);
         Assert.Contains(PlaybackProtocol.SoftwareVideoDecodeFeature, start.ClientFeatures);
         Assert.Contains("av1", start.ClientPlaybackContext.Deliveries["original_http"].VideoCodecs);
         Assert.DoesNotContain("av1", start.ClientPlaybackContext.Deliveries["hls"].VideoCodecs);
@@ -159,7 +159,7 @@ public class PlaybackCapabilitiesTests
             PlaybackReplan.ForHdrOutputFailure(start, plan, "plan-attempt", [], 1, 42),
         })
         {
-            Assert.Same(start.ClientCapabilities.VideoDecode, request.ClientCapabilities.VideoDecode);
+            PlaybackProbe.AssertSame(start.ClientCapabilities.VideoDecode, request.ClientCapabilities.VideoDecode);
             Assert.Contains(request.ClientCapabilities.VideoDecode,
                 decode => decode is { Codec: "av1", MaxWidth: 3840, MaxHeight: 2160, MaxFrameRate: 60, MaxBitrateKbps: 40_000 });
         }

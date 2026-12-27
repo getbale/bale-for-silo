@@ -165,6 +165,8 @@ namespace Bale.Xbox.Services;
 ///                         answers that many of a complete playlist's last segments itself with no media (server 4bee8f8)
 ///   GET  /language-names  the languages, scripts and regions .NET names otherwise here than Bale's own table
 ///                         (native/bale-core/src/language_names_table.rs)
+///   GET  /storage         what is stored on this device: names or name patterns with types and lengths, vault entries per
+///                         resource, files; never a value (native/bale-core/src/app_storage/listing.rs)
 ///   GET  /player-backend  memory-only player switch; default engine (as in release builds)
 ///   POST /player-backend?mode=engine  mediaplayer (Windows MediaPlayer)|engine (IMFMediaEngine); next playback attempt
 ///   GET  /engine-target  memory-only engine swap-chain format override; default auto (follow output-depth policy)
@@ -776,6 +778,10 @@ internal sealed partial class DebugServer
             case ("GET", "/language-names"):
                 if (query.Count != 0) return ("400 Bad Request", Bale.Core.Native.DebugLanguageNames.Usage);
                 return ("200 OK", await Task.Run(Bale.Core.Native.DebugLanguageNames.Differences));
+
+            case ("GET", "/storage"):
+                if (query.Count != 0) return ("400 Bad Request", Bale.Core.Native.DebugStorage.Usage);
+                return ("200 OK", await Task.Run(Bale.Core.Native.DebugStorage.List));
 
             case ("GET", "/player-backend"):
                 if (query.Count != 0)
@@ -1487,7 +1493,7 @@ internal sealed partial class DebugServer
     private static string DescribeWhere()
     {
         var builder = new StringBuilder("Page: " + DescribePage() + "\n");
-        builder.Append("Server: ").Append(Session.ServerVersion ?? "unknown").Append('\n');
+        builder.Append("Server: ").Append(Bale.Core.Connection.AppSession.ServerVersion ?? "unknown").Append('\n');
         if (CurrentPage(out _) is PlayerPage player)
         {
             builder.Append("Player: ").Append(player.DebugPlayback).Append('\n');

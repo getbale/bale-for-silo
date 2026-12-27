@@ -4,7 +4,6 @@ using Bale.Core.Playback;
 using Bale.Core.Settings;
 using Bale.Xbox.Services;
 using FFmpegInteropX;
-using Windows.Storage;
 using static Bale.Core.Tests.SoftwareFallbackTests;
 
 namespace Bale.Core.Tests;
@@ -21,26 +20,15 @@ public sealed class HardwareDecodingTests
             hlsThroughFfmpeg: hls, hardwareDecode: Device.VideoDecode, softwareDecode: (device ?? Preferred).VideoDecode,
             softwareStage: stage, hardwareOnlyAbove1080p: enabled, display: display, sdrDownscale: stage);
 
-    [Theory]
-    [InlineData(null, "on")]
-    [InlineData("on", "on")]
-    [InlineData("above_1080p", "above_1080p")]
-    [InlineData("unknown", "on")]
-    public void LocalPreferenceDefaultsToOn(string? stored, string expected)
+    /// <summary>How it is stored: native/bale-core/src/app_storage/tests/device.rs.</summary>
+    [Fact]
+    public void LocalPreferenceIsOnUnlessItIsFourKOnly()
     {
-        var values = ApplicationData.Current.LocalSettings.Values;
-        try
-        {
-            values[nameof(AppSettings.HardwareDecodingMode)] = stored;
-            Assert.Equal(expected, AppSettings.HardwareDecodingMode);
-            AppSettings.HardwareDecodingMode = HardwareDecoding.Above1080p;
-            Assert.Equal(HardwareDecoding.Above1080p, values[nameof(AppSettings.HardwareDecodingMode)]);
-            AppSettings.HardwareDecodingMode = "invalid";
-            Assert.Null(values[nameof(AppSettings.HardwareDecodingMode)]);
-            values[nameof(AppSettings.HardwareDecodingMode)] = 1;
-            Assert.Equal(HardwareDecoding.On, AppSettings.HardwareDecodingMode);
-        }
-        finally { values.Remove(nameof(AppSettings.HardwareDecodingMode)); }
+        Assert.Equal(HardwareDecoding.On, StoredSettings.HardwareDecodingMode);
+        StoredSettings.HardwareDecodingMode = HardwareDecoding.Above1080p;
+        Assert.Equal(HardwareDecoding.Above1080p, StoredSettings.HardwareDecodingMode);
+        StoredSettings.HardwareDecodingMode = "invalid";
+        Assert.Equal(HardwareDecoding.On, StoredSettings.HardwareDecodingMode);
     }
 
     [Fact]
