@@ -12,8 +12,8 @@
 //! - The two WinRT pointers are borrowed for the call. The page holds its own references, and drops them, its visuals,
 //!   its graphics device and its threads' work when it closes.
 //! - Panics stop at the boundary, and end the page alone (`E_UNEXPECTED`).
-//! - One page at a time, Home (`bale_ui_open`), a grid (`bale_ui_grid_open`) a landing (`bale_ui_landing_open`) or
-//!   Detail (`bale_ui_detail_open`, ABI 8; ABI 9 adds `bale_ui_detail_set_top`); ABI 11 adds Search (`bale_ui_grid_set_people`, the header's `field`);
+//! - One page at a time, Home (`bale_ui_open`), a page whose logic is Rust too (`bale_app_open`), a landing
+//!   (`bale_ui_landing_open`) or Detail (`bale_ui_detail_open`, ABI 8; ABI 9 adds `bale_ui_detail_set_top`);
 //!   ABI 18 adds Choose a picture (`bale_ui_pictures_open`, `_set`, `_picture`, `_focus`); ABI 19 the player controls
 //!   (`bale_ui_player_open`, `_set`, `_show`, `_progress`, `_focus`), ABI 20 its track menus (`bale_ui_player_menu`);
 //!   ABI 23 introduced Requests, which uses the landing entry points since ABI 45;
@@ -76,63 +76,21 @@
 //! `bale_app_fail_next_call` (debug server) takes whether the call gets the answer of a server that has nothing, instead of
 //! none.
 //!
-//! ## The grid pages (ABI 4, unchanged in 5)
+//! ABI 67: `bale_ui_grid_*` are gone. Every page with a grid is a `bale_app_*` page.
 //!
-//! Search (ui-pages.md B.2 item 5), and the drawing of the ABI 63 pages with a grid. The host keeps the server calls
-//! and the artwork cache; the DLL draws and drives the page, its header controls included.
+//! ## A card (a landing's rows, a title's sections)
 //!
-//! - `bale_ui_grid_open(..., title, card_kind = 0, events, &handle)`: the page starts with its skeleton.
-//! - `bale_ui_grid_set_items(handle, json, append, focus, line)`: `{"badge_style": {...} | null, "items": [...]}`. An item:
-//!   `id`, `title`, `name` (what a screen reader says; the title if absent), `picture` (the host's key, or null),
-//!   `progress` (0 to 1, or null), `watched`, `episodes_left` (or null) and `badges`: `[{"position": "top_left" |
-//!   "bottom_left" | "bottom_right" | "left_edge" | "right_edge", "text", "fill", "ink", "edge"}]`, colours as
-//!   0xAARRGGBB numbers, text already uppercased if the overlay style says so. `badge_style` holds the overlay's
-//!   sizes in epx (`font_size`, `weight`, `tracking`, `height`, `pad_x`, `pad_y`, `border`, `radius`, `gap`, `inset`,
-//!   `status_reserve`, `scale`) and `band`, `flush_edges`. Shelves: `"sections": [name | null, ...]` and each item's
-//!   `section` (an index into it): each shelf starts a new row, the focused card's shelf is named in the controls
-//!   slot and the others are dimmed.
-//! - ABI 62: `bale_ui_grid_set_card(handle, index, json)`: one item anew in its place, the same JSON with that item alone,
-//!   after its menu changed it. Picture, focus and scroll stay.
-//! - `bale_ui_grid_set_header(handle, json)`: `{"count": text | null, "caption": text | null, "controls": [{"label",
-//!   "detail", "glyph": "sort" | "filter" | "clear" | null, "badge", "active", "name"}], "letters": {"jump": index |
-//!   null, "chosen": entry} | null}`: the count after the title,
-//!   the note over the title line, and B.4 selector pills on its right (PM-Grid-1: Up from the first row reaches
-//!   them, Down returns to the remembered card). With nothing under the header that can take focus (the skeleton,
-//!   an empty page), focus is on the first control. `letters`: Library Browse's A–Z column (PM-Grid-3), opened by the
-//!   `jump` control and by Right from a row's last card; `chosen` is the current entry (0 All, 1 #, 2.. A–Z).
-//! - `bale_ui_grid_focus_control(handle, index)`: focus on a control (a closed panel returns to its pill).
-//! - `bale_ui_grid_set_state(handle, state, heading, hint)`: 0 items, 1 skeleton, 2 empty (heading and hint), 3 error
-//!   (heading, with Retry). `bale_ui_grid_set_action(handle, label)`: a button under an empty page's message or under
-//!   an error's Retry (Clear filters); an empty label removes it. `bale_ui_grid_set_more(handle, more)`: the next page 0 idle, 1 loading, 2 failed.
-//! - `bale_ui_grid_picture(handle, key, path, cached)`: the file of a wanted picture, or a null path when there is none.
-//! - `bale_ui_grid_focus_item(handle, index)`: focus on a card without a slide (a return to the page); ABI 11: -1 puts
-//!   focus under the header (the remembered card, or the first button under a message: a failed search's Retry).
-//! - `events(kind, index, extra, text, length)`, called on the UI thread and never inside a call to the DLL; `text` is
-//!   UTF-8, valid during the call only:
-//!   1 activate (`index`, `text` = the item's id); 2 the pictures wanted now (`text` = a JSON array of keys, nearest
-//!   first: download those, release any other); 3 focus (`index` = the card or -1 for a Retry button, `extra` = the
-//!   last card on screen at rest, `text` = its name, for the host's screen-reader peers); 4 near the end (`index`,
-//!   `extra` as in 3: load the next page if there is one); 5 retry the first page; 6 retry the next page; 7 a header
-//!   control was activated (`index`); 8 focus on a header control (`index`, `text` = its name); 9 the action button
-//!   (`bale_ui_grid_set_action`) was chosen; 10 an A–Z entry was picked (`index` = the entry, `extra` = 1 when the
-//!   column was opened from a card: focus the new first card; 0: it was opened from "Jump to letter", which keeps
-//!   focus). While the column is open, event 3 names the highlighted entry with `index` -1. ABI 10: 11 a person's bio
-//!   was activated (open it in full); 12 focus on the bio (`text` = its name).
-//! - ABI 11, Search (ui-pages.md B.2 item 5): the header's `"field": epx | null` makes the title line Search's line, one
-//!   L under the top bar and a button high, with no title: its left part, `field` epx wide, is left to the host's text
-//!   field, and the count follows it as caption text when it fits before the controls (the filters). Up from the
-//!   controls leaves (`bale_ui_key` reply 2: the host's field). `bale_ui_grid_set_people(handle, json)`: `[{"name",
-//!   "picture": key | null}]`, the People rail in a leading row between the header and the cards (an empty array takes
-//!   it away); its photos come through events 2 and `bale_ui_grid_picture` like the cards'. Focus order: controls →
-//!   people → cards; Down from a person goes to the first-row card under it. `bale_ui_grid_focus_person(handle,
-//!   index)`: focus on a person without a slide (a return from that person's page). Events: 13 a person was activated
-//!   (`index`); 14 focus on a person (`index`, `text` = the name).
-//!   Leaving up and going back are `bale_ui_key`'s replies, so that one press is one step for the host.
+//! `id`, `title`, `name` (what a screen reader says; the title if absent), `picture` (the host's key, or null), `progress`
+//! (0 to 1, or null), `watched`, `episodes_left` (or null) and `badges`: `[{"position": "top_left" | "bottom_left" |
+//! "bottom_right" | "left_edge" | "right_edge", "text", "fill", "ink", "edge"}]`, colours as 0xAARRGGBB numbers, text already
+//! uppercased if the overlay style says so. `badge_style` holds the overlay's sizes in epx (`font_size`, `weight`,
+//! `tracking`, `height`, `pad_x`, `pad_y`, `border`, `radius`, `gap`, `inset`, `status_reserve`, `scale`) and `band`,
+//! `flush_edges`.
 //!
 //! ABI 34: bale_ui_close(handle, transition) leaves the last grid, landing or Detail visual
-//! on the outgoing host until XAML unloads it when transition is nonzero. It also adds a final disk-hit flag to grid, landing and detail picture deliveries, and focus index
-//! (-1 for no restore) and resting line to grid_set_items. bale_ui_return_slot reads the focused
-//! landing slot or grid line. bale_ui_artwork_pending returns 1 for visible disk decodes still pending.
+//! on the outgoing host until XAML unloads it when transition is nonzero. It also adds a final disk-hit flag to landing and
+//! detail picture deliveries. bale_ui_return_slot reads the focused landing slot or grid line. bale_ui_artwork_pending returns 1
+//! for visible disk decodes still pending.
 //!
 //! ABI 36: `bale_ui_panel_update(handle, json)` gives the open menu panel new row state and keeps its focus and scroll;
 //! the panel JSON adds rows' `muted` (dimmed, still focusable).
@@ -161,7 +119,7 @@
 //! - `bale_ui_landing_open(compositor, container, width, height, scale, assets, assets_length, events, &handle)`: the
 //!   page starts with its skeleton.
 //! - `bale_ui_landing_set_rows(handle, json, row, column)`: `{"badge_style": {...} | null, "rows": [{"title", "shape":
-//!   "poster" | "wide", "column": remembered card, "slot": visible slot, "cards": [...]}]}`. A card is a grid item (`id`, `title`, `name`, `picture`, `progress`,
+//!   "poster" | "wide", "column": remembered card, "slot": visible slot, "cards": [...]}]}`. A card has the fields above (`id`, `title`, `name`, `picture`, `progress`,
 //!   `watched`, `episodes_left`, `badges`) with `explore` (the row's Explore all end card), `art` and `hero`. `art`, on a
 //!   wide card without a `picture` (absent: the card's fill): `{"kind": "title", "logo": key, "background": key or
 //!   absent}`, the logo over the background blurred, or `{"kind": "poster", "key": key}`, the whole poster over its own
@@ -175,7 +133,8 @@
 //!   hint, and a button when `label` isn't empty), 3 error (heading, and the button `label`).
 //! - `bale_ui_landing_set_hero(handle, json)`: `{"id", "metadata": [...] | null, "ratings": [...], "details": text |
 //!   null, "credit"}`, what the host learned of a card later (the title's ratings and credit).
-//! - `bale_ui_landing_picture(handle, key, path, cached)`, `bale_ui_landing_focus_card(handle, row, column)`: as the grid's.
+//! - `bale_ui_landing_picture(handle, key, path, cached)`, the file of a wanted picture, or a null path
+//!   when there is none; `bale_ui_landing_focus_card(handle, row, column)`: focus on a card without a slide.
 //! - `bale_ui_landing_focused_art(handle, rect)`: the focused card's art at rest (left, top, width, height in epx), S_FALSE when no
 //!   card has focus; the host anchors its card menu on it.
 //! - `events(kind, first, second, text, length)`: 1 activate (`first` row, `second` column, `text` the card's id); 2
@@ -195,7 +154,7 @@
 //!   "actions": [{"kind": "play" | "restart" | "trailer" | "watchlist" | "more" | "coming-soon", "label", "detail" (Resume's time
 //!   left, or null), "progress" (0 to 1, or null), "on" (watchlist: on the list)}], "sections": [{"kind" (what the
 //!   section is, any text; none: it is known by its place and card count), "title", "count"
-//!   (text, or null), "shape": "cast" | "poster" | "wide" | "facts", "cards": [grid items, cast cards with "role"],
+//!   (text, or null), "shape": "cast" | "poster" | "wide" | "facts", "cards": [cards, cast cards with "role"],
 //!   "facts": [{"label", "value"}] (the Details facts, one focus stop; no cards), "tabs": [{"name", "number" (the
 //!   season's, by which the events name the tab), "count",
 //!   "accessible_count" (the count in the tab's name for the host; none: "count"),
@@ -226,7 +185,7 @@
 //!   may be a press behind, and a "remember" without "remember_slot" doesn't move the row that has focus. What goes before
 //!   this, if it is there: `"focus"`, the call's two numbers, that row's "remember" with "remember_slot". A card that is
 //!   gone, or has no "id" or no "kind" to know it by: the row goes where "remember" says, as before.
-//! - `bale_ui_detail_picture(handle, key, path, cached)` as the grid's; `bale_ui_detail_focus_action(handle, index)`.
+//! - `bale_ui_detail_picture(handle, key, path, cached)` as a landing's; `bale_ui_detail_focus_action(handle, index)`.
 //! - ABI 9: `bale_ui_detail_set_top(handle, json)`: the hero and the actions alone, from `bale_ui_detail_set`'s shape
 //!   (its sections ignored); a section's "remember_slot" puts the remembered card in that visible slot once, and
 //!   "skeletons_before"/"skeletons_after" draw skeleton cards (no focus) at the rail's ends (a season loading).

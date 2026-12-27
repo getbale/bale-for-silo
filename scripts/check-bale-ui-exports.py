@@ -46,18 +46,6 @@ REQUIRED = frozenset("""
     bale_ui_field_text
     bale_ui_focus
     bale_ui_free
-    bale_ui_grid_focus_control
-    bale_ui_grid_focus_item
-    bale_ui_grid_focus_person
-    bale_ui_grid_open
-    bale_ui_grid_picture
-    bale_ui_grid_set_action
-    bale_ui_grid_set_card
-    bale_ui_grid_set_header
-    bale_ui_grid_set_items
-    bale_ui_grid_set_more
-    bale_ui_grid_set_people
-    bale_ui_grid_set_state
     bale_ui_home_sections_focus
     bale_ui_home_sections_open
     bale_ui_home_sections_picture

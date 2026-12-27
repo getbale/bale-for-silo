@@ -93,10 +93,10 @@ pub extern "C" fn bale_app_free(app: u64) {
     run::free(app);
 }
 
-/// Opens an app page in `container`, as `bale_ui_grid_open` a grid the host fills. Close it with `bale_ui_close`.
+/// Opens an app page in `container`, as `bale_ui_open` the Home page. Close it with `bale_ui_close`.
 ///
 /// # Safety
-/// As `bale_ui_grid_open`; `json` points to `length` bytes, and `requests` stays callable until the page is closed.
+/// As `bale_ui_open`; `json` points to `length` bytes, and `requests` stays callable until the page is closed.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bale_app_open(
     app: u64,

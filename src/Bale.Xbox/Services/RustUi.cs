@@ -13,7 +13,7 @@ namespace Bale.Xbox.Services;
 /// </summary>
 internal sealed unsafe partial class RustUi : IDisposable
 {
-    internal const uint ExpectedAbi = 66;
+    internal const uint ExpectedAbi = 67;
     private const string Library = "bale_native";
 
     /// <summary>What became of a key (the DLL's Reply).</summary>
@@ -42,18 +42,6 @@ internal sealed unsafe partial class RustUi : IDisposable
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_trueline(ulong handle, byte** text, nuint* length);
 #endif
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_close(ulong handle, int transition);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_grid_open(nint compositor, nint container, float width, float height, float scale, byte* assets, nuint assetsLength, byte* title, nuint titleLength, int cardKind, delegate* unmanaged<int, int, int, byte*, nuint, void> events, ulong* handle);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_grid_set_items(ulong handle, byte* json, nuint jsonLength, int append, int focus, int line);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_grid_set_card(ulong handle, int index, byte* json, nuint jsonLength);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_grid_set_state(ulong handle, int state, byte* heading, nuint headingLength, byte* hint, nuint hintLength);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_grid_set_more(ulong handle, int more);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_grid_picture(ulong handle, byte* key, nuint keyLength, byte* path, nuint pathLength, int cached);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_grid_focus_item(ulong handle, int index);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_grid_set_header(ulong handle, byte* json, nuint jsonLength);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_grid_focus_control(ulong handle, int index);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_grid_set_people(ulong handle, byte* json, nuint jsonLength);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_grid_focus_person(ulong handle, int index);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_grid_set_action(ulong handle, byte* label, nuint labelLength);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_landing_open(nint compositor, nint container, float width, float height, float scale, byte* assets, nuint assetsLength, delegate* unmanaged<int, int, int, byte*, nuint, void> events, ulong* handle);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_landing_set_rows(ulong handle, byte* json, nuint jsonLength, int row, int column);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_landing_set_state(ulong handle, int state, byte* heading, nuint headingLength, byte* hint, nuint hintLength, byte* label, nuint labelLength);
@@ -104,15 +92,6 @@ internal sealed unsafe partial class RustUi : IDisposable
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_settings_accent(ulong handle, byte* json, nuint jsonLength);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_settings_accent_back(ulong handle);
 
-    /// <summary>A grid page's event (the DLL's grid event kinds), on the UI thread; 11 and 12 are a person's bio.</summary>
-    internal enum GridEventKind { Activate = 1, WantPictures = 2, Focus = 3, NearEnd = 4, Retry = 5, RetryMore = 6, Control = 7, ControlFocus = 8, Action = 9, Letter = 10, Bio = 11, BioFocus = 12, Person = 13, PersonFocus = 14 }
-
-    /// <summary>What the grid shows (bale_ui_grid_set_state).</summary>
-    internal enum GridState { Content = 0, Loading = 1, Empty = 2, Error = 3 }
-
-    /// <summary>The next page's state (bale_ui_grid_set_more).</summary>
-    internal enum GridMore { Idle = 0, Loading = 1, Failed = 2 }
-
     /// <summary>A landing page's event (the DLL's landing event kinds), on the UI thread.</summary>
     internal enum LandingEventKind { Activate = 1, WantPictures = 2, Focus = 3, Hero = 4, Button = 5 }
 
@@ -131,7 +110,7 @@ internal sealed unsafe partial class RustUi : IDisposable
     internal enum SettingsEventKind { Select = 1, CategoryFocus = 2, RowFocus = 3, Chosen = 4, ChoiceFocus = 5, ChoiceClosed = 6, AccentFocus = 7, AccentChosen = 8, AccentCustom = 9, AccentClosed = 10 }
     // Select (1) with second = -1: a category with no rows was chosen (Change account's "Add a server").
 
-    private enum PageKind { Home, Grid, Landing, Detail, Settings, Profiles, SignIn, Pictures, Player, HomeSections }
+    private enum PageKind { Home, App, Landing, Detail, Settings, Profiles, SignIn, Pictures, Player, HomeSections }
 
     /// <summary>Who's watching's events (ABI 16): a tile or button chosen, the pictures wanted, focus.</summary>
     internal enum ProfilesEventKind { Chosen = 1, WantPictures = 2, Focus = 3 }
@@ -149,7 +128,6 @@ internal sealed unsafe partial class RustUi : IDisposable
     internal enum PlayerEventKind { Chosen = 1, Focus = 3, Nudge = 4 }
 
     private ulong _handle;
-    private Action<GridEventKind, int, int, string>? _events;
     private Action<JsonElement>? _requests;
     private Action<LandingEventKind, int, int, string>? _landingEvents;
     private Action<DetailEventKind, int, int, string, RustDetailSubject>? _detailEvents;
@@ -177,16 +155,8 @@ internal sealed unsafe partial class RustUi : IDisposable
 #if DEBUG_SERVER
     /// <summary>Opens the Home page in <paramref name="container"/>; null (and logged) when it can't.</summary>
     internal static RustUi? Open(Windows.UI.Composition.Compositor compositor, Windows.UI.Composition.ContainerVisual container,
-        float width, float height, float scale) => OpenPage(PageKind.Home, compositor, container, width, height, scale, null);
+        float width, float height, float scale) => OpenPage(PageKind.Home, compositor, container, width, height, scale);
 #endif
-
-    /// <summary>
-    /// Opens a grid page titled <paramref name="title"/> (in its skeleton); <paramref name="events"/> gets its events on
-    /// the UI thread, never inside a call to the DLL. Null (and logged) when it can't.
-    /// </summary>
-    internal static RustUi? OpenGrid(Windows.UI.Composition.Compositor compositor, Windows.UI.Composition.ContainerVisual container,
-        float width, float height, float scale, string title, Action<GridEventKind, int, int, string> events) =>
-        OpenPage(PageKind.Grid, compositor, container, width, height, scale, title) is { } page ? page.With(events) : null;
 
     /// <summary>
     /// Opens a page whose logic is Rust (native/bale-native/src/app_abi); <paramref name="requests"/> gets what it wants
@@ -196,7 +166,7 @@ internal sealed unsafe partial class RustUi : IDisposable
     internal static RustUi? OpenApp(Func<AppPage> app, byte[] attach, Windows.UI.Composition.Compositor compositor,
         Windows.UI.Composition.ContainerVisual container, float width, float height, float scale, Action<JsonElement> requests)
     {
-        var page = OpenPage(PageKind.Grid, compositor, container, width, height, scale, null, app, attach);
+        var page = OpenPage(PageKind.App, compositor, container, width, height, scale, app, attach);
         if (page is not null) page._requests = requests;
         return page;
     }
@@ -248,7 +218,7 @@ internal sealed unsafe partial class RustUi : IDisposable
     internal static RustUi? OpenLanding(Windows.UI.Composition.Compositor compositor, Windows.UI.Composition.ContainerVisual container,
         float width, float height, float scale, Action<LandingEventKind, int, int, string> events)
     {
-        var page = OpenPage(PageKind.Landing, compositor, container, width, height, scale, null);
+        var page = OpenPage(PageKind.Landing, compositor, container, width, height, scale);
         if (page is not null) page._landingEvents = events;
         return page;
     }
@@ -260,7 +230,7 @@ internal sealed unsafe partial class RustUi : IDisposable
     internal static RustUi? OpenDetail(Windows.UI.Composition.Compositor compositor, Windows.UI.Composition.ContainerVisual container,
         float width, float height, float scale, Action<DetailEventKind, int, int, string, RustDetailSubject> events)
     {
-        var page = OpenPage(PageKind.Detail, compositor, container, width, height, scale, null);
+        var page = OpenPage(PageKind.Detail, compositor, container, width, height, scale);
         if (page is not null) page._detailEvents = events;
         return page;
     }
@@ -272,7 +242,7 @@ internal sealed unsafe partial class RustUi : IDisposable
     internal static RustUi? OpenSettings(Windows.UI.Composition.Compositor compositor, Windows.UI.Composition.ContainerVisual container,
         float width, float height, float scale, Action<SettingsEventKind, int, int, string> events)
     {
-        var page = OpenPage(PageKind.Settings, compositor, container, width, height, scale, null);
+        var page = OpenPage(PageKind.Settings, compositor, container, width, height, scale);
         if (page is not null) page._settingsEvents = events;
         return page;
     }
@@ -281,7 +251,7 @@ internal sealed unsafe partial class RustUi : IDisposable
     internal static RustUi? OpenProfiles(Windows.UI.Composition.Compositor compositor, Windows.UI.Composition.ContainerVisual container,
         float width, float height, float scale, Action<ProfilesEventKind, int, int, string> events)
     {
-        var page = OpenPage(PageKind.Profiles, compositor, container, width, height, scale, null);
+        var page = OpenPage(PageKind.Profiles, compositor, container, width, height, scale);
         if (page is not null) page._profilesEvents = events;
         return page;
     }
@@ -322,7 +292,7 @@ internal sealed unsafe partial class RustUi : IDisposable
     internal static RustUi? OpenPlayer(Windows.UI.Composition.Compositor compositor, Windows.UI.Composition.ContainerVisual container,
         float width, float height, float scale, Action<PlayerEventKind, int, int, string> events)
     {
-        var page = OpenPage(PageKind.Player, compositor, container, width, height, scale, null);
+        var page = OpenPage(PageKind.Player, compositor, container, width, height, scale);
         if (page is not null) page._playerEvents = events;
         return page;
     }
@@ -403,7 +373,7 @@ internal sealed unsafe partial class RustUi : IDisposable
     internal static RustUi? OpenSections(Windows.UI.Composition.Compositor compositor, Windows.UI.Composition.ContainerVisual container,
         float width, float height, float scale, Action<SectionsEventKind, int, int, string> events)
     {
-        var page = OpenPage(PageKind.HomeSections, compositor, container, width, height, scale, null);
+        var page = OpenPage(PageKind.HomeSections, compositor, container, width, height, scale);
         if (page is not null) page._sectionsEvents = events;
         return page;
     }
@@ -445,7 +415,7 @@ internal sealed unsafe partial class RustUi : IDisposable
     internal static RustUi? OpenPictures(Windows.UI.Composition.Compositor compositor, Windows.UI.Composition.ContainerVisual container,
         float width, float height, float scale, Action<PicturesEventKind, int, int, string> events)
     {
-        var page = OpenPage(PageKind.Pictures, compositor, container, width, height, scale, null);
+        var page = OpenPage(PageKind.Pictures, compositor, container, width, height, scale);
         if (page is not null) page._picturesEvents = events;
         return page;
     }
@@ -486,7 +456,7 @@ internal sealed unsafe partial class RustUi : IDisposable
     internal static RustUi? OpenSignIn(Windows.UI.Composition.Compositor compositor, Windows.UI.Composition.ContainerVisual container,
         float width, float height, float scale, Action<SignInEventKind, int, int, string> events)
     {
-        var page = OpenPage(PageKind.SignIn, compositor, container, width, height, scale, null);
+        var page = OpenPage(PageKind.SignIn, compositor, container, width, height, scale);
         if (page is not null) page._signInEvents = events;
         return page;
     }
@@ -517,12 +487,6 @@ internal sealed unsafe partial class RustUi : IDisposable
         }
     }
 
-    private RustUi With(Action<GridEventKind, int, int, string> events)
-    {
-        _events = events;
-        return this;
-    }
-
     /// <summary>Why the last open returned null (shown by the debug server's stats), or null after one that worked.</summary>
 #if DEBUG_SERVER
     internal static string? LastOpenFailure { get; private set; }
@@ -543,7 +507,7 @@ internal sealed unsafe partial class RustUi : IDisposable
     }
 
     private static RustUi? OpenPage(PageKind kind, Windows.UI.Composition.Compositor compositor,
-        Windows.UI.Composition.ContainerVisual container, float width, float height, float scale, string? title,
+        Windows.UI.Composition.ContainerVisual container, float width, float height, float scale,
         Func<AppPage>? app = null, byte[]? attach = null)
     {
         nint nativeCompositor = 0, nativeContainer = 0;
@@ -558,7 +522,7 @@ internal sealed unsafe partial class RustUi : IDisposable
             // bale-ui holds one page per thread and refuses a second: a page pushed over another (a Collection
             // from the Collections list) opens before the old page's Unloaded. The newest page wins; the old one
             // sees IsOpen false and opens again when it is shown again.
-            Current?.Close(PageFrame.IsTransitioning && kind is PageKind.Landing or PageKind.Grid or PageKind.Detail);
+            Current?.Close(PageFrame.IsTransitioning && kind is PageKind.Landing or PageKind.App or PageKind.Detail);
             // References for this call only: Rust adds its own for what it keeps.
             nativeCompositor = WinRT.MarshalInspectable<object>.FromManaged(compositor);
             nativeContainer = WinRT.MarshalInspectable<object>.FromManaged(container);
@@ -623,19 +587,11 @@ internal sealed unsafe partial class RustUi : IDisposable
                     hr = bale_ui_signin_open(nativeCompositor, nativeContainer, width, height, scale, path, (nuint)assets.Length,
                         &OnSignInEvent, &handle);
             }
-            else if (kind == PageKind.Detail)
+            else
             {
                 fixed (byte* path = assets)
                     hr = bale_ui_detail_open(nativeCompositor, nativeContainer, width, height, scale, path, (nuint)assets.Length,
                         &OnDetailEvent, &handle);
-            }
-            else
-            {
-                var name = Encoding.UTF8.GetBytes(title ?? string.Empty);
-                fixed (byte* path = assets)
-                fixed (byte* text = name)
-                    hr = bale_ui_grid_open(nativeCompositor, nativeContainer, width, height, scale, path, (nuint)assets.Length,
-                        text, (nuint)name.Length, 0, &OnGridEvent, &handle);
             }
             if (hr < 0)
             {
@@ -784,71 +740,6 @@ internal sealed unsafe partial class RustUi : IDisposable
     internal void Suspend() => Check("suspend", bale_ui_suspend(_handle));
 
     internal void Resume() => Check("resume", bale_ui_resume(_handle));
-
-    /// <summary>
-    /// Gives the grid the UTF-8 JSON of <see cref="Bale.Core.Browse.GridCards.Grid"/>, read before this returns: replacing its
-    /// items, or after them.
-    /// </summary>
-    internal void SetItems(ReadOnlySpan<byte> json, bool append, int focus = -1, int line = 0)
-    {
-        fixed (byte* text = json) Check("items", bale_ui_grid_set_items(_handle, text, (nuint)json.Length, append ? 1 : 0, focus, line));
-    }
-
-    /// <summary>One item anew in its place: the same JSON with that item alone. Focus and the page's place stay.</summary>
-    internal void SetCard(int index, ReadOnlySpan<byte> json)
-    {
-        fixed (byte* text = json) Check("card", bale_ui_grid_set_card(_handle, index, text, (nuint)json.Length));
-    }
-
-    internal void SetState(GridState state, string? heading = null, string? hint = null)
-    {
-        var first = Encoding.UTF8.GetBytes(heading ?? string.Empty);
-        var second = Encoding.UTF8.GetBytes(hint ?? string.Empty);
-        fixed (byte* a = first)
-        fixed (byte* b = second)
-            Check("state", bale_ui_grid_set_state(_handle, (int)state, a, (nuint)first.Length, b, (nuint)second.Length));
-    }
-
-    internal void SetMore(GridMore more) => Check("more", bale_ui_grid_set_more(_handle, (int)more));
-
-    /// <summary>The picture of <paramref name="key"/> is the file at <paramref name="path"/>, or null when it can't be had.</summary>
-    internal void Picture(string key, string? path, bool cached = false)
-    {
-        var name = Encoding.UTF8.GetBytes(key);
-        var file = path is null ? null : Encoding.UTF8.GetBytes(path);
-        fixed (byte* k = name)
-        fixed (byte* p = file)
-            Check("picture", bale_ui_grid_picture(_handle, k, (nuint)name.Length, p, (nuint)(file?.Length ?? 0), cached ? 1 : 0));
-    }
-
-    internal void FocusItem(int index) => Check("focus item", bale_ui_grid_focus_item(_handle, index));
-
-    /// <summary>The title line's count, caption and pills, as native/bale-ui/src/grid_content.rs reads them.</summary>
-    internal void SetHeader(string json)
-    {
-        var bytes = Encoding.UTF8.GetBytes(json);
-        fixed (byte* text = bytes) Check("header", bale_ui_grid_set_header(_handle, text, (nuint)bytes.Length));
-    }
-
-    /// <summary>Search's People rail: the names and picture keys as JSON; an empty list takes it away.</summary>
-    internal void SetPeople(string json)
-    {
-        var bytes = Encoding.UTF8.GetBytes(json);
-        fixed (byte* text = bytes) Check("people", bale_ui_grid_set_people(_handle, text, (nuint)bytes.Length));
-    }
-
-    /// <summary>Puts focus on person <paramref name="index"/> of Search's People rail, without a slide.</summary>
-    internal void FocusPerson(int index) => Check("focus person", bale_ui_grid_focus_person(_handle, index));
-
-    /// <summary>Puts focus on the header's pill <paramref name="index"/>.</summary>
-    internal void FocusControl(int index) => Check("focus control", bale_ui_grid_focus_control(_handle, index));
-
-    /// <summary>The button under an empty page's message or an error's Retry (Clear filters); null removes it.</summary>
-    internal void SetAction(string? label)
-    {
-        var bytes = Encoding.UTF8.GetBytes(label ?? string.Empty);
-        fixed (byte* text = bytes) Check("action", bale_ui_grid_set_action(_handle, text, (nuint)bytes.Length));
-    }
 
     /// <summary>
     /// The landing's rows as UTF-8 JSON, read before this returns: <see cref="Bale.Core.Browse.LandingRows.Landing"/>;
@@ -1038,21 +929,6 @@ internal sealed unsafe partial class RustUi : IDisposable
     }
 
     // The DLL posts events to this thread's queue; the open page is the only one that gets them.
-    [UnmanagedCallersOnly]
-    private static void OnGridEvent(int kind, int first, int second, byte* text, nuint length)
-    {
-        try
-        {
-            var value = length == 0 ? string.Empty : Encoding.UTF8.GetString(text, checked((int)length));
-            Current?._events?.Invoke((GridEventKind)kind, first, second, value);
-        }
-        catch (Exception ex)
-        {
-            // An exception must not cross into Rust.
-            Log.Error("Rust grid event", ex);
-        }
-    }
-
 #if DEBUG_SERVER
     /// <summary>What the open page shows and how, when its logic is Rust; empty for the others.</summary>
     internal static string DescribeApp()
@@ -1126,7 +1002,6 @@ internal sealed unsafe partial class RustUi : IDisposable
         if (_handle == 0) return;
         Check("close", bale_ui_close(_handle, transition ? 1 : 0));
         _handle = 0;
-        _events = null;
         _requests = null;
         _fieldEvents = null;
         _landingEvents = null;

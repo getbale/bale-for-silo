@@ -21,7 +21,7 @@ use ui::grid::Move;
 #[cfg(feature = "debug-probes")]
 use ui::home_sections::At as SectionsAt;
 use ui::home_sections::Move as SectionsMove;
-use ui::icon::{Glyph, Icon};
+use ui::icon::Icon;
 use ui::input::{Action, HoldGate, Press, Presses};
 use ui::landing::Move as LandingMove;
 use ui::log;
@@ -39,9 +39,7 @@ use ui::win::detail::{
     self, ActionItem, ActionKind, DetailView, Event as DetailEvent, Page as DetailPage,
     SectionCard, State as DetailState,
 };
-use ui::win::grid::{
-    self, Control, Event, GridView, Header, Item, Letters, More, PersonItem, State as GridState,
-};
+use ui::win::grid::{self, GridView, Item};
 #[cfg(feature = "debug-probes")]
 use ui::win::home::{self, HomeView};
 use ui::win::home_sections::{
@@ -111,7 +109,7 @@ mod toast_abi;
 #[path = "app_abi/mod.rs"]
 mod app_abi;
 
-const ABI_VERSION: u32 = 66;
+const ABI_VERSION: u32 = 67;
 
 const OK: i32 = 0;
 const S_FALSE: i32 = 1;
@@ -165,7 +163,7 @@ impl Kind {
     }
 }
 
-/// The grid's events to the host, as `bale_ui_grid_open`'s callback gets them: `(kind, index, extra, text, length)`.
+/// A page's events to the host: `(kind, first, second, text, length)`.
 pub type Events = extern "C" fn(i32, i32, i32, *const u8, usize);
 
 struct Open {
@@ -238,15 +236,6 @@ fn page(handle: u64, what: &str, work: impl FnOnce(&mut Open) -> i32) -> i32 {
             _ => E_HANDLE,
         })
     })
-}
-
-/// Runs `work` on the grid page. It may be gone afterwards: `grid::with` closes one that panics.
-fn grid_view(what: &str, work: impl FnOnce(&mut GridView) -> Result<()>) -> i32 {
-    if grid::with(what, work).is_some() {
-        OK
-    } else {
-        E_UNEXPECTED
-    }
 }
 
 fn close() {
@@ -343,99 +332,6 @@ pub unsafe extern "C" fn bale_ui_open(
             },
         )
     }
-}
-
-/// Opens a grid page (ui-pages.md B.2 item 2) titled `title` (UTF-8) in `container`, as `bale_ui_open` the Home page.
-/// `card_kind`: 0, the rail's poster (the only kind so far). `events` gets the page's events, on this thread and never
-/// inside a call to the DLL; see the crate's documentation for their meaning. The page starts loading (its skeleton).
-///
-/// # Safety
-/// As `bale_ui_open`; `title` points to `title_length` bytes; `events` stays callable until the page is closed.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_ui_grid_open(
-    compositor: *mut c_void,
-    container: *mut c_void,
-    width: f32,
-    height: f32,
-    scale: f32,
-    assets: *const u8,
-    assets_length: usize,
-    title: *const u8,
-    title_length: usize,
-    card_kind: i32,
-    events: Option<Events>,
-    handle: *mut u64,
-) -> i32 {
-    let (Some(events), false) = (events, title.is_null()) else {
-        return E_POINTER;
-    };
-    if card_kind != 0 {
-        return E_INVALIDARG;
-    }
-    // SAFETY: the caller's promise.
-    let Some(title) = (unsafe { text(title, title_length) }) else {
-        return E_INVALIDARG;
-    };
-    let title = title.to_owned();
-    // SAFETY: the caller's promises, passed on.
-    unsafe {
-        open_page(
-            (compositor, container),
-            (width, height, scale),
-            (assets, assets_length),
-            handle,
-            |host| {
-                let handle = host.handle;
-                let sink = Arc::new(move |event: Event| deliver(handle, events, event));
-                let view = GridView::new(
-                    &host.compositor,
-                    &host.root,
-                    host.size,
-                    &host.assets.join("Fonts"),
-                    UiThread::current()?,
-                    title,
-                    sink,
-                )?;
-                grid::install(view);
-                Ok(Kind::Grid)
-            },
-        )
-    }
-}
-
-/// Gives `event` to the host, if `handle`'s page is still the open one.
-fn deliver(handle: u64, events: Events, event: Event) {
-    let open = STATE.with_borrow(|state| state.open.as_ref().is_some_and(|o| o.handle == handle));
-    if !open {
-        return;
-    }
-    let index = |index: Option<usize>| index.map_or(-1, |i| i32::try_from(i).unwrap_or(i32::MAX));
-    let (kind, first, second, text) = match event {
-        Event::Activate { index: at, id } => (1, index(Some(at)), -1, id),
-        Event::WantPictures(keys) => (2, -1, -1, json!(keys).to_string()),
-        Event::Focus {
-            index: at,
-            last_visible,
-            name,
-        } => (3, index(at), index(last_visible), name),
-        Event::NearEnd {
-            index: at,
-            last_visible,
-        } => (4, index(Some(at)), index(last_visible), String::new()),
-        Event::Retry => (5, -1, -1, String::new()),
-        Event::RetryMore => (6, -1, -1, String::new()),
-        Event::Control { index: at } => (7, index(Some(at)), -1, String::new()),
-        Event::ControlFocus { index: at, name } => (8, index(Some(at)), -1, name),
-        Event::Action => (9, -1, -1, String::new()),
-        Event::Letter { entry, from_card } => {
-            (10, index(Some(entry)), i32::from(from_card), String::new())
-        }
-        Event::Above => (11, -1, -1, String::new()),
-        Event::AboveFocus { name } => (12, -1, -1, name),
-        Event::Person { index: at } => (13, index(Some(at)), -1, String::new()),
-        Event::PersonFocus { index: at, name } => (14, index(Some(at)), -1, name),
-    };
-    events(kind, first, second, text.as_ptr(), text.len());
 }
 
 /// What a page's constructor gets.
@@ -875,17 +771,6 @@ pub extern "C" fn bale_ui_resume(handle: u64) -> i32 {
     })
 }
 
-/// Runs `work` on `handle`'s grid page.
-fn on_grid(handle: u64, what: &str, work: impl FnOnce(&mut GridView) -> Result<()>) -> i32 {
-    page(handle, what, |open| {
-        if open.kind == Kind::Grid {
-            grid_view(what, work)
-        } else {
-            E_HANDLE
-        }
-    })
-}
-
 /// Which visible slot (landing) or resting line (grid) holds the focused card.
 #[unsafe(no_mangle)]
 pub extern "C" fn bale_ui_return_slot(handle: u64) -> i32 {
@@ -916,243 +801,6 @@ pub extern "C" fn bale_ui_artwork_pending(handle: u64) -> i32 {
             OK
         }
     })
-}
-
-/// Sets the grid's items from UTF-8 JSON (the crate's documentation has its shape); `append` (non-zero) adds a next
-/// page's to them, else they replace them. Restore focus on the given resting line when supplied.
-///
-/// # Safety
-/// `json` points to `json_length` bytes.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_ui_grid_set_items(
-    handle: u64,
-    json: *const u8,
-    json_length: usize,
-    append: i32,
-    focus: i32,
-    line: i32,
-) -> i32 {
-    // SAFETY: the caller's promise.
-    let Some(json) = (unsafe { text(json, json_length) }) else {
-        return E_POINTER;
-    };
-    let Some((items, style, sections)) = parse_items(json) else {
-        return E_INVALIDARG;
-    };
-    on_grid(handle, "items", |view| {
-        view.set_items(
-            items,
-            style,
-            sections,
-            append != 0,
-            usize::try_from(focus).ok().zip(usize::try_from(line).ok()),
-        )
-    })
-}
-
-/// Draws the item at `index` anew after its menu changed it: UTF-8 JSON as for the items, with this one item. Its
-/// picture, the focus and the page's place stay. A place without an item is ignored.
-///
-/// # Safety
-/// `json` points to `json_length` bytes.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_ui_grid_set_card(
-    handle: u64,
-    index: i32,
-    json: *const u8,
-    json_length: usize,
-) -> i32 {
-    // SAFETY: the caller's promise.
-    let Some(json) = (unsafe { text(json, json_length) }) else {
-        return E_POINTER;
-    };
-    let Some((mut items, ..)) = parse_items(json) else {
-        return E_INVALIDARG;
-    };
-    let (Ok(index), Some(item), true) = (usize::try_from(index), items.pop(), items.is_empty())
-    else {
-        return E_INVALIDARG;
-    };
-    on_grid(handle, "card", |view| view.set_card(index, item))
-}
-
-/// Sets what the grid shows: 0 its items, 1 its skeleton (loading), 2 the empty state (`heading` and `hint`), 3 the
-/// error state (`heading`, with Retry). Texts are UTF-8; null with length 0 when not needed.
-///
-/// # Safety
-/// `heading` and `hint` point to their lengths' bytes, or are null.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_ui_grid_set_state(
-    handle: u64,
-    state: i32,
-    heading: *const u8,
-    heading_length: usize,
-    hint: *const u8,
-    hint_length: usize,
-) -> i32 {
-    // SAFETY: the caller's promise.
-    let (heading, hint) = unsafe { (text(heading, heading_length), text(hint, hint_length)) };
-    let (heading, hint) = (
-        heading.unwrap_or_default().to_owned(),
-        hint.unwrap_or_default().to_owned(),
-    );
-    let state = match state {
-        0 => GridState::Content,
-        1 => GridState::Loading,
-        2 => GridState::Empty { heading, hint },
-        3 => GridState::Error { message: heading },
-        _ => return E_INVALIDARG,
-    };
-    on_grid(handle, "state", |view| view.set_state(state))
-}
-
-/// The next page's state: 0 none on its way, 1 loading, 2 failed (Retry under the last row).
-#[unsafe(no_mangle)]
-pub extern "C" fn bale_ui_grid_set_more(handle: u64, more: i32) -> i32 {
-    let more = match more {
-        0 => More::Idle,
-        1 => More::Loading,
-        2 => More::Failed,
-        _ => return E_INVALIDARG,
-    };
-    on_grid(handle, "more", |view| view.set_more(more))
-}
-
-/// The picture of `key` (as an item named it) is the file at `path`; a null `path` says it could not be had.
-///
-/// # Safety
-/// `key` and `path` point to their lengths' bytes; `path` may be null.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_ui_grid_picture(
-    handle: u64,
-    key: *const u8,
-    key_length: usize,
-    path: *const u8,
-    path_length: usize,
-    cached: i32,
-) -> i32 {
-    // SAFETY: the caller's promise.
-    let (key, path) = unsafe { (text(key, key_length), text(path, path_length)) };
-    let Some(key) = key else {
-        return E_POINTER;
-    };
-    let path = path.map(std::path::PathBuf::from);
-    on_grid(handle, "picture", |view| {
-        view.picture(key, path, cached != 0)
-    })
-}
-
-/// Sets the header around the title (UTF-8 JSON): `{"count": text | null, "caption": text | null, "controls":
-/// [{"label", "detail": text | null, "glyph": "sort" | "filter" | "clear" | null, "badge": text | null, "active",
-/// "name"}]}`. Focus on a control stays on the same place.
-///
-/// # Safety
-/// `json` points to `json_length` bytes.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_ui_grid_set_header(
-    handle: u64,
-    json: *const u8,
-    json_length: usize,
-) -> i32 {
-    // SAFETY: the caller's promise.
-    let Some(json) = (unsafe { text(json, json_length) }) else {
-        return E_POINTER;
-    };
-    let Some(header) = parse_header(json) else {
-        return E_INVALIDARG;
-    };
-    on_grid(handle, "header", |view| view.set_header(header))
-}
-
-/// The button under an empty page's message, or a second one under an error's Retry (Clear filters): `label` points
-/// to `label_length` bytes of UTF-8; an empty label (or null) removes it. Choosing it gives event 9.
-///
-/// # Safety
-/// `label` points to `label_length` readable bytes, or is null.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_ui_grid_set_action(
-    handle: u64,
-    label: *const u8,
-    label_length: usize,
-) -> i32 {
-    let action = if label.is_null() || label_length == 0 {
-        None
-    } else {
-        // SAFETY: the caller's promise.
-        let Some(label) = (unsafe { text(label, label_length) }) else {
-            return E_INVALIDARG;
-        };
-        Some(label.to_owned())
-    };
-    on_grid(handle, "action", |view| view.set_action(action))
-}
-
-/// Search's People rail (UTF-8 JSON): `[{"name", "picture": key | null}]`; an empty array takes it away (ABI 11).
-///
-/// # Safety
-/// `json` points to `json_length` bytes.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_ui_grid_set_people(
-    handle: u64,
-    json: *const u8,
-    json_length: usize,
-) -> i32 {
-    // SAFETY: the caller's promise.
-    let Some(json) = (unsafe { text(json, json_length) }) else {
-        return E_POINTER;
-    };
-    let Some(people) = parse_people(json) else {
-        return E_INVALIDARG;
-    };
-    on_grid(handle, "people", |view| view.set_people(people))
-}
-
-fn parse_people(json: &str) -> Option<Vec<PersonItem>> {
-    let value: Value = serde_json::from_str(json).ok()?;
-    value
-        .as_array()?
-        .iter()
-        .map(|person| {
-            Some(PersonItem {
-                name: person.get("name")?.as_str()?.to_owned(),
-                picture: person
-                    .get("picture")
-                    .and_then(Value::as_str)
-                    .map(str::to_owned),
-            })
-        })
-        .collect()
-}
-
-/// Puts focus on person `index` of Search's People rail without a slide (ABI 11).
-#[unsafe(no_mangle)]
-pub extern "C" fn bale_ui_grid_focus_person(handle: u64, index: i32) -> i32 {
-    let Ok(index) = usize::try_from(index) else {
-        return E_INVALIDARG;
-    };
-    on_grid(handle, "focus person", |view| view.focus_person(index))
-}
-
-/// Puts focus on header control `index`, as a closed panel returns it to the pill that opened it.
-#[unsafe(no_mangle)]
-pub extern "C" fn bale_ui_grid_focus_control(handle: u64, index: i32) -> i32 {
-    let Ok(index) = usize::try_from(index) else {
-        return E_INVALIDARG;
-    };
-    on_grid(handle, "focus control", |view| view.focus_control(index))
-}
-
-/// Puts focus on card `index` without a slide, as a return to the page does; -1 (ABI 11): under the header, the
-/// remembered card or the first button under the message (a failed search's Retry).
-#[unsafe(no_mangle)]
-pub extern "C" fn bale_ui_grid_focus_item(handle: u64, index: i32) -> i32 {
-    if index == -1 {
-        return on_grid(handle, "focus body", GridView::focus_body);
-    }
-    let Ok(index) = usize::try_from(index) else {
-        return E_INVALIDARG;
-    };
-    on_grid(handle, "focus item", |view| view.focus_item(index))
 }
 
 /// Opens a landing page (Home, a library's Recommended, For You) in `container`, which the host has put in its page
@@ -1851,89 +1499,6 @@ fn parse_ratings(value: Option<&Value>) -> Option<Vec<Rating>> {
             })
         })
         .collect()
-}
-
-fn parse_header(json: &str) -> Option<Header> {
-    let value: Value = serde_json::from_str(json).ok()?;
-    let string =
-        |value: &Value, key: &str| value.get(key).and_then(Value::as_str).map(str::to_owned);
-    let controls = match value.get("controls") {
-        None | Some(Value::Null) => Vec::new(),
-        Some(controls) => controls
-            .as_array()?
-            .iter()
-            .map(|control| {
-                let label = string(control, "label")?;
-                Some(Control {
-                    name: string(control, "name").unwrap_or_else(|| label.clone()),
-                    label,
-                    detail: string(control, "detail"),
-                    glyph: match control.get("glyph").and_then(Value::as_str) {
-                        Some("sort") => Some(Glyph::Sort),
-                        Some("filter") => Some(Glyph::Filter),
-                        Some("clear") => Some(Glyph::Clear),
-                        None => None,
-                        Some(_) => return None,
-                    },
-                    badge: string(control, "badge"),
-                    active: control
-                        .get("active")
-                        .and_then(Value::as_bool)
-                        .unwrap_or(false),
-                })
-            })
-            .collect::<Option<Vec<_>>>()?,
-    };
-    let letters = match value.get("letters") {
-        None | Some(Value::Null) => None,
-        Some(letters) => Some(Letters {
-            jump: letters
-                .get("jump")
-                .and_then(Value::as_u64)
-                .and_then(|n| usize::try_from(n).ok()),
-            chosen: letters
-                .get("chosen")
-                .and_then(Value::as_u64)
-                .and_then(|n| usize::try_from(n).ok())
-                .unwrap_or(0),
-        }),
-    };
-    Some(Header {
-        count: string(&value, "count"),
-        caption: string(&value, "caption"),
-        controls,
-        letters,
-        field: value
-            .get("field")
-            .and_then(Value::as_f64)
-            .map(|field| field as f32),
-    })
-}
-
-/// What `bale_ui_grid_set_items`'s JSON holds: the items, the badge style and the shelves' names.
-type Items = (Vec<Item>, Option<BadgeStyle>, Vec<Option<String>>);
-
-fn parse_items(json: &str) -> Option<Items> {
-    let value: Value = serde_json::from_str(json).ok()?;
-    let style = match value.get("badge_style") {
-        None | Some(Value::Null) => None,
-        Some(style) => Some(parse_style(style)?),
-    };
-    let items = value
-        .get("items")?
-        .as_array()?
-        .iter()
-        .map(parse_item)
-        .collect::<Option<Vec<_>>>()?;
-    let sections = match value.get("sections") {
-        None | Some(Value::Null) => Vec::new(),
-        Some(sections) => sections
-            .as_array()?
-            .iter()
-            .map(|name| name.as_str().map(str::to_owned))
-            .collect(),
-    };
-    Some((items, style, sections))
 }
 
 fn parse_style(style: &Value) -> Option<BadgeStyle> {
