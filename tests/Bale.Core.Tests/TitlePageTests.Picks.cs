@@ -83,8 +83,9 @@ public sealed partial class TitlePageTests
         await view.Until(() => view.Hero("alert") is not null);
         Assert.Equal("Couldn't save that playback choice. Try again.", view.Hero("alert"));
         Assert.Equal("Title page: write playback choice", Assert.Single(silo.Failures));
-        // Neither waits for the other.
-        Assert.Equal(new[] { "PUT favorites/show", "PUT subtitle-prefs/show" }, silo.Asked[^2..].Order(StringComparer.Ordinal));
+        // Neither waits for the other. The page's reads may still come in among them.
+        Assert.Equal(new[] { "PUT favorites/show", "PUT subtitle-prefs/show" },
+            silo.Asked.Where(asked => asked.StartsWith("PUT ", StringComparison.Ordinal)).Order(StringComparer.Ordinal));
         Assert.Equal(-1, (await page.LaunchAsync("1-1"))!.Selection.SubtitleIndex);
         favorite.SetResult();
         await silo.Client.Detail.WhenWritesSettledAsync();
