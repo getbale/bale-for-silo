@@ -463,7 +463,6 @@ internal sealed unsafe partial class RustUi : IDisposable
         Check("close", bale_ui_close(_handle, transition ? 1 : 0));
         _handle = 0;
         _requests = null;
-        _fieldEvents = null;
         if (ReferenceEquals(Current, this)) Current = null;
     }
 
