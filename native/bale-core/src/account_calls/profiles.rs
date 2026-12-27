@@ -1,6 +1,6 @@
 //! The account's profiles, and the libraries they can be given.
 
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use serde_json::json;
 
 use super::ask;
@@ -102,7 +102,6 @@ pub fn libraries(api: Api) -> Result<Option<Vec<UserLibrary>>, ApiError> {
     }))
 }
 
-#[derive(Deserialize)]
 pub struct PinArguments {
     pub id: String,
     pub pin: String,
@@ -129,18 +128,15 @@ pub fn verify_pin(api: Api, arguments: &PinArguments) -> Result<Option<String>, 
 
 /// The bodies are JSON (`ProfileForm::creation` and `ProfileForm::change`), sent as it is: what a change leaves out and what it sets
 /// to null are two things.
-#[derive(Deserialize)]
 pub struct CreateArguments {
     pub body: String,
 }
 
-#[derive(Deserialize)]
 pub struct UpdateArguments {
     pub id: String,
     pub body: String,
 }
 
-#[derive(Deserialize)]
 pub struct DeleteArguments {
     pub id: String,
 }

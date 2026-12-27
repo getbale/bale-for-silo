@@ -1,13 +1,11 @@
 //! `ProfileAvatarPresets` (TvProfileAvatarPresets.kt): the same five styles and deterministic 18-picture
 //! batches, and where a profile's picture is loaded from.
 
-use serde::{Deserialize, Serialize};
-
 use crate::api::encoded;
 use crate::catalog::address::{Address, Resolver};
 use crate::dotnet::{eq_ignore_case, is_blank};
 
-#[derive(Debug, Clone, Copy, Serialize)]
+#[derive(Debug, Clone, Copy)]
 pub struct Style {
     pub id: &'static str,
     pub label: &'static str,
@@ -26,13 +24,12 @@ pub const STYLES: [Style; 5] = [
     style("pixel-art-neutral", "Pixel art", "Retro pixel characters"),
 ];
 
-/// C#'s public `ProfileAvatarPresets.DefaultStyleId` constant repeats it.
 pub const DEFAULT_STYLE_ID: &str = "fun-emoji";
 /// Drawn from the profile's name instead of a seed.
 pub const INITIALS: &str = "initials";
 const BATCH_SIZE: i32 = 18;
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Preset {
     pub style_id: String,
     pub seed: String,
@@ -78,25 +75,12 @@ fn as_png(url: &str) -> Option<String> {
     Some(format!("{path}/png{}", &url[path_end..]))
 }
 
-#[derive(Deserialize)]
-pub struct BatchArgs {
-    pub style_id: String,
-    pub batch: i32,
-}
-
-#[derive(Deserialize)]
 pub struct EffectiveArgs {
     pub style_id: String,
     pub selected_seed: Option<String>,
     pub batch: i32,
     pub name: Option<String>,
     pub fallback_avatar: Option<String>,
-}
-
-#[derive(Deserialize)]
-pub struct TintArgs {
-    pub name: String,
-    pub avatar: String,
 }
 
 /// One batch's pictures; an unknown style gives the default one's.
@@ -225,6 +209,8 @@ const NOUNS: [&str; 32] = [
 
 #[cfg(test)]
 mod tests {
+    use serde::Deserialize;
+
     use super::*;
 
     fn effective(style: &str, seed: Option<&str>, name: &str, avatar: Option<&str>) -> String {

@@ -1,5 +1,6 @@
 use serde_json::{Value, json};
 
+use super::profiles::{CreateArguments, DeleteArguments, PinArguments, UpdateArguments};
 use super::*;
 use crate::api::Stop;
 use crate::test_http::{Reply, Request, TestServer};
@@ -34,7 +35,7 @@ fn call(name: &str, server: &str) -> Result<Value, ApiError> {
         headers: &headers,
         stop: &stop,
     };
-    let id = "p/1 é";
+    let id = "p/1 é".to_owned();
     let body = json!({ "pin": SECRET }).to_string();
     match name {
         "sign_in.providers" => json(sign_in::providers(api)),
@@ -59,14 +60,14 @@ fn call(name: &str, server: &str) -> Result<Value, ApiError> {
         "profiles.list" => json(profiles::list(api)),
         "profiles.verify_pin" => json(profiles::verify_pin(
             api,
-            &arguments(json!({ "id": id, "pin": SECRET })),
+            &PinArguments {
+                id,
+                pin: SECRET.into(),
+            },
         )),
-        "profiles.create" => json(profiles::create(api, &arguments(json!({ "body": body })))),
-        "profiles.update" => json(profiles::update(
-            api,
-            &arguments(json!({ "id": id, "body": body })),
-        )),
-        "profiles.delete" => json(profiles::delete(api, &arguments(json!({ "id": id })))),
+        "profiles.create" => json(profiles::create(api, &CreateArguments { body })),
+        "profiles.update" => json(profiles::update(api, &UpdateArguments { id, body })),
+        "profiles.delete" => json(profiles::delete(api, &DeleteArguments { id })),
         _ => unreachable!("{name}"),
     }
 }

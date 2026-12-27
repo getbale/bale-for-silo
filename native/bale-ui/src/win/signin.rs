@@ -225,7 +225,7 @@ impl SignInView {
         self.open_choice(data, layer)
     }
 
-    pub fn open_choice(&mut self, data: ChoiceData, overlay: ContainerVisual) -> Result<()> {
+    fn open_choice(&mut self, data: ChoiceData, overlay: ContainerVisual) -> Result<()> {
         if data.options.is_empty() {
             return Ok(());
         }
@@ -1260,7 +1260,7 @@ impl SignInView {
                 .push(("card".into(), "panel", "code card".into(), [x, cy, w, h]));
         }
         if let Some(side) = self.content.side.clone() {
-            // ProfileEditorPage: the card over the last three slots; the picture, the name M under it,
+            // New/Edit profile: the card over the last three slots; the picture, the name M under it,
             // "Change picture" L under that, centred in the card.
             let w = px(slots(3.0));
             let h = px(174.0 * u);
@@ -1378,7 +1378,7 @@ impl SignInView {
             drawn.extend([name, label]);
         }
         if let Some((text, error)) = &self.content.description {
-            // On the safe bottom, the column plus 30u wide, two lines at most (ProfileEditorPage.Description).
+            // On the safe bottom, the column plus 30u wide, two lines at most.
             let description = self.gfx.text(&Text {
                 text,
                 font: Font::Regular,

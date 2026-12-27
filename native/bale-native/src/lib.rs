@@ -13,7 +13,7 @@
 //!   its graphics device and its threads' work when it closes.
 //! - Panics stop at the boundary, and end the page alone (`E_UNEXPECTED`).
 //! - One page at a time: Home (`bale_ui_open`) or a page of bale-app (`bale_app_open`);
-//!   ABI 18 adds Choose a picture (`bale_ui_pictures_open`, `_set`, `_picture`, `_focus`); ABI 19 the player controls
+//!   ABI 19 adds the player controls
 //!   (`bale_ui_player_open`, `_set`, `_show`, `_progress`, `_focus`), ABI 20 its track menus (`bale_ui_player_menu`);
 //!   ABI 24 Customize Home (`bale_ui_home_sections_open`, `_set`, `_focus`, `_picture`);
 //!   `bale_ui_key`, `bale_ui_focus`, `bale_ui_resize`, `bale_ui_suspend`, `bale_ui_resume`, `bale_ui_stats` and
@@ -85,7 +85,8 @@
 //!
 //! ABI 70: a page of bale-app has its own text fields: `bale_ui_field_set` takes no `look` or `page_keys` and is for the
 //! host's pages alone, and `bale_ui_key` tells such a page of keys that its field, or a button beside what is drawn, has
-//! focus for.
+//! focus for. Who's watching, a profile's form and its pictures are pages of ABI 63 too, and `bale_ui_profiles_*`,
+//! `bale_ui_pictures_*` and `bale_ui_signin_choice`, `_close` are gone.
 //!
 //! ABI 34: bale_ui_close(handle, transition) leaves the last grid, landing or Detail visual
 //! on the outgoing host until XAML unloads it when transition is nonzero. bale_ui_return_slot reads the focused landing slot or
@@ -98,9 +99,7 @@
 //! `row_gap`, `mark_w`, `row_pad`, `focus_bold`, `chrome` or text sizes): the grid pages' Sort and Filter are plain menus.
 //!
 //! ABI 38: menu rows can be nonfocusable `heading` rows or use `destructive` ink. Customize Home's row options
-//! event supplies the Rust row's top in epx as text. The profile editor uses the Settings choice renderer through
-//! `bale_ui_signin_choice` and `bale_ui_signin_choice_close`. Its choice events are 6 (chosen) and 7 (focus),
-//! with the option index in the first argument. Choice JSON may supply a `checks` array of checked indices.
+//! event supplies the Rust row's top in epx as text. Choice JSON may supply a `checks` array of checked indices.
 //!
 //! ABI 39: `bale_ui_player_options` draws the Options card from XAML's measured boxes, text and scroll viewport.
 //! The player's stats include `options_open` and, when open, `options` with its `tab`, `focused_row` and `scroll_epx`.

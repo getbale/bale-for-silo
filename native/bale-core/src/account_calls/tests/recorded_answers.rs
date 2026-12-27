@@ -64,18 +64,15 @@ fn run(name: &str, server: &str) -> Result<Value, ApiError> {
         headers: &headers,
         stop: &stop,
     };
-    let body = r#"{"name":"Kids"}"#;
+    let (id, body) = ("p1".to_owned(), r#"{"name":"Kids"}"#.to_owned());
     match name {
         "profiles.verify_pin" => {
-            let pin = json!({ "id": "p1", "pin": "1234" });
-            json(profiles::verify_pin(api, &arguments(pin)))
+            let pin = "1234".to_owned();
+            json(profiles::verify_pin(api, &PinArguments { id, pin }))
         }
-        "profiles.create" => json(profiles::create(api, &arguments(json!({ "body": body })))),
-        "profiles.update" => {
-            let change = json!({ "id": "p1", "body": body });
-            json(profiles::update(api, &arguments(change)))
-        }
-        "profiles.delete" => json(profiles::delete(api, &arguments(json!({ "id": "p1" })))),
+        "profiles.create" => json(profiles::create(api, &CreateArguments { body })),
+        "profiles.update" => json(profiles::update(api, &UpdateArguments { id, body })),
+        "profiles.delete" => json(profiles::delete(api, &DeleteArguments { id })),
         _ => unreachable!("{name}"),
     }
 }
@@ -132,7 +129,7 @@ fn every_answer_is_taken_as_recorded() {
             end: end.map(|end| recorded.answers[end].clone()),
         };
         let (result, failure) = described(run(name, &server.base));
-        let about = format!("{name} {:?} {end:?} {elsewhere}", &recorded.answers[*first]);
+        let about = format!("{name} {:?} {end:?} {elsewhere}", recorded.answers[*first]);
         let expected = &recorded.outcomes[*outcome];
         // A new or changed profile that the server doesn't show is the household's failure, not this call's.
         let expected_failure = match &expected.failure {

@@ -47,10 +47,6 @@ internal sealed unsafe partial class RustUi : IDisposable
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_detail_focus_action(ulong handle, int index);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_settings_open(nint compositor, nint container, float width, float height, float scale, byte* assets, nuint assetsLength, delegate* unmanaged<int, int, int, byte*, nuint, void> events, ulong* handle);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_settings_set(ulong handle, byte* json, nuint jsonLength);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_profiles_open(nint compositor, nint container, float width, float height, float scale, byte* assets, nuint assetsLength, delegate* unmanaged<int, int, int, byte*, nuint, void> events, ulong* handle);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_profiles_set(ulong handle, byte* json, nuint jsonLength);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_profiles_picture(ulong handle, byte* key, nuint keyLength, byte* path, nuint pathLength);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_profiles_focus(ulong handle, int tile, int button);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_player_open(nint compositor, nint container, float width, float height, float scale, byte* assets, nuint assetsLength, delegate* unmanaged<int, int, int, byte*, nuint, void> events, ulong* handle);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_player_set(ulong handle, byte* json, nuint jsonLength);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_player_show(ulong handle, int visible);
@@ -59,10 +55,6 @@ internal sealed unsafe partial class RustUi : IDisposable
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_player_overlay(ulong handle, byte* json, nuint jsonLength);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_player_shelf(ulong handle, byte* json, nuint jsonLength);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_player_shelf_picture(ulong handle, byte* key, nuint keyLength, byte* path, nuint pathLength);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_pictures_open(nint compositor, nint container, float width, float height, float scale, byte* assets, nuint assetsLength, delegate* unmanaged<int, int, int, byte*, nuint, void> events, ulong* handle);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_pictures_set(ulong handle, byte* json, nuint jsonLength);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_pictures_picture(ulong handle, byte* key, nuint keyLength, byte* path, nuint pathLength);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_pictures_focus(ulong handle, int pill, int picture, int remember);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_app_open(ulong app, nint compositor, nint container, float width, float height, float scale, byte* assets, nuint assetsLength, byte* json, nuint length, delegate* unmanaged<byte*, nuint, void> requests, ulong* handle);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_app_over_shell(ulong app, nint container, float width, float height, float scale);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_home_sections_open(nint compositor, nint container, float width, float height, float scale, byte* assets, nuint assetsLength, delegate* unmanaged<int, int, int, byte*, nuint, void> events, ulong* handle);
@@ -74,8 +66,6 @@ internal sealed unsafe partial class RustUi : IDisposable
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_signin_focus(ulong handle, int item, int index);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_signin_keyboard(ulong handle, float occluded);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_settings_focus(ulong handle, int category, int row);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_signin_choice(ulong handle, nint overlay, byte* json, nuint jsonLength);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_signin_choice_close(ulong handle);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_settings_choice(ulong handle, byte* json, nuint jsonLength);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_settings_choice_close(ulong handle);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_settings_accent(ulong handle, byte* json, nuint jsonLength);
@@ -86,16 +76,10 @@ internal sealed unsafe partial class RustUi : IDisposable
     internal enum SettingsEventKind { Select = 1, CategoryFocus = 2, RowFocus = 3, Chosen = 4, ChoiceFocus = 5, ChoiceClosed = 6, AccentFocus = 7, AccentChosen = 8, AccentCustom = 9, AccentClosed = 10 }
     // Select (1) with second = -1: a category with no rows was chosen (Change account's "Add a server").
 
-    private enum PageKind { Home, App, Settings, Profiles, SignIn, Pictures, Player, HomeSections }
-
-    /// <summary>Who's watching's events (ABI 16): a tile or button chosen, the pictures wanted, focus.</summary>
-    internal enum ProfilesEventKind { Chosen = 1, WantPictures = 2, Focus = 3 }
+    private enum PageKind { Home, App, Settings, SignIn, Player, HomeSections }
 
     /// <summary>The sign-in pages' events (ABI 17): a control chosen, focus, a field's place.</summary>
-    internal enum SignInEventKind { Chosen = 1, Focus = 3, Field = 4, Picture = 5, ChoiceChosen = 6, ChoiceFocus = 7 }
-
-    /// <summary>Choose a picture's events (ABI 18): a pill (Shuffle last) or picture chosen, the pictures wanted, focus.</summary>
-    internal enum PicturesEventKind { Chosen = 1, WantPictures = 2, Focus = 3 }
+    internal enum SignInEventKind { Chosen = 1, Focus = 3, Field = 4 }
 
     /// <summary>The player controls' events (ABI 19): a button or the bar (-1) chosen, focus, the scrub preview moved.</summary>
     /// <summary>Customize Home's events (ABI 24): focus (0 a pill, 1 a row; its index), a pill chosen, Select or Right on a row, a grabbed row's step, the thumbnails wanted.</summary>
@@ -106,9 +90,7 @@ internal sealed unsafe partial class RustUi : IDisposable
     private ulong _handle;
     private Action<JsonElement>? _requests;
     private Action<SettingsEventKind, int, int, string>? _settingsEvents;
-    private Action<ProfilesEventKind, int, int, string>? _profilesEvents;
     private Action<SignInEventKind, int, int, string>? _signInEvents;
-    private Action<PicturesEventKind, int, int, string>? _picturesEvents;
     private Action<PlayerEventKind, int, int, string>? _playerEvents;
     private Action<SectionsEventKind, int, int, string>? _sectionsEvents;
 
@@ -195,47 +177,6 @@ internal sealed unsafe partial class RustUi : IDisposable
         var page = OpenPage(PageKind.Settings, compositor, container, width, height, scale);
         if (page is not null) page._settingsEvents = events;
         return page;
-    }
-
-    /// <summary>Opens Who's watching (empty until <see cref="SetProfiles"/>); null (and logged) when it can't.</summary>
-    internal static RustUi? OpenProfiles(Windows.UI.Composition.Compositor compositor, Windows.UI.Composition.ContainerVisual container,
-        float width, float height, float scale, Action<ProfilesEventKind, int, int, string> events)
-    {
-        var page = OpenPage(PageKind.Profiles, compositor, container, width, height, scale);
-        if (page is not null) page._profilesEvents = events;
-        return page;
-    }
-
-    internal void SetProfiles(string json)
-    {
-        var bytes = Encoding.UTF8.GetBytes(json);
-        fixed (byte* text = bytes) Check("profiles", bale_ui_profiles_set(_handle, text, (nuint)bytes.Length));
-    }
-
-    internal void ProfilesPicture(string key, string? path)
-    {
-        var name = Encoding.UTF8.GetBytes(key);
-        var file = path is null ? null : Encoding.UTF8.GetBytes(path);
-        fixed (byte* k = name)
-        fixed (byte* p = file)
-            Check("profiles picture", bale_ui_profiles_picture(_handle, k, (nuint)name.Length, p, (nuint)(file?.Length ?? 0)));
-    }
-
-    /// <summary>Focus on button <paramref name="button"/> (0 or more) with tile <paramref name="tile"/> as the picture Up returns to, else on tile <paramref name="tile"/>.</summary>
-    internal void FocusProfiles(int tile, int button) => Check("profiles focus", bale_ui_profiles_focus(_handle, tile, button));
-
-    [UnmanagedCallersOnly]
-    private static void OnProfilesEvent(int kind, int first, int second, byte* text, nuint length)
-    {
-        try
-        {
-            var value = length == 0 ? string.Empty : Encoding.UTF8.GetString(text, checked((int)length));
-            Current?._profilesEvents?.Invoke((ProfilesEventKind)kind, first, second, value);
-        }
-        catch (Exception ex)
-        {
-            Log.Error("Rust profiles event", ex);
-        }
     }
 
     /// <summary>Opens the player controls (hidden until <see cref="ShowPlayer"/>); null (and logged) when it can't.</summary>
@@ -361,47 +302,6 @@ internal sealed unsafe partial class RustUi : IDisposable
         }
     }
 
-    /// <summary>Opens Choose a picture (empty until <see cref="SetPictures"/>); null (and logged) when it can't.</summary>
-    internal static RustUi? OpenPictures(Windows.UI.Composition.Compositor compositor, Windows.UI.Composition.ContainerVisual container,
-        float width, float height, float scale, Action<PicturesEventKind, int, int, string> events)
-    {
-        var page = OpenPage(PageKind.Pictures, compositor, container, width, height, scale);
-        if (page is not null) page._picturesEvents = events;
-        return page;
-    }
-
-    internal void SetPictures(string json)
-    {
-        var bytes = Encoding.UTF8.GetBytes(json);
-        fixed (byte* text = bytes) Check("pictures", bale_ui_pictures_set(_handle, text, (nuint)bytes.Length));
-    }
-
-    internal void PicturesPicture(string key, string? path)
-    {
-        var name = Encoding.UTF8.GetBytes(key);
-        var file = path is null ? null : Encoding.UTF8.GetBytes(path);
-        fixed (byte* k = name)
-        fixed (byte* p = file)
-            Check("pictures picture", bale_ui_pictures_picture(_handle, k, (nuint)name.Length, p, (nuint)(file?.Length ?? 0)));
-    }
-
-    /// <summary>Focus on picture <paramref name="picture"/> (0 or more), else on pill <paramref name="pill"/>; <paramref name="remember"/> is where Down from the pills lands.</summary>
-    internal void FocusPictures(int pill, int picture, int remember) => Check("pictures focus", bale_ui_pictures_focus(_handle, pill, picture, remember));
-
-    [UnmanagedCallersOnly]
-    private static void OnPicturesEvent(int kind, int first, int second, byte* text, nuint length)
-    {
-        try
-        {
-            var value = length == 0 ? string.Empty : Encoding.UTF8.GetString(text, checked((int)length));
-            Current?._picturesEvents?.Invoke((PicturesEventKind)kind, first, second, value);
-        }
-        catch (Exception ex)
-        {
-            Log.Error("Rust pictures event", ex);
-        }
-    }
-
     /// <summary>Opens the sign-in page (empty until <see cref="SetSignIn"/>); null (and logged) when it can't.</summary>
     internal static RustUi? OpenSignIn(Windows.UI.Composition.Compositor compositor, Windows.UI.Composition.ContainerVisual container,
         float width, float height, float scale, Action<SignInEventKind, int, int, string> events)
@@ -501,12 +401,6 @@ internal sealed unsafe partial class RustUi : IDisposable
                     hr = bale_ui_settings_open(nativeCompositor, nativeContainer, width, height, scale, path, (nuint)assets.Length,
                         &OnSettingsEvent, &handle);
             }
-            else if (kind == PageKind.Profiles)
-            {
-                fixed (byte* path = assets)
-                    hr = bale_ui_profiles_open(nativeCompositor, nativeContainer, width, height, scale, path, (nuint)assets.Length,
-                        &OnProfilesEvent, &handle);
-            }
             else if (kind == PageKind.Player)
             {
                 fixed (byte* path = assets)
@@ -518,12 +412,6 @@ internal sealed unsafe partial class RustUi : IDisposable
                 fixed (byte* path = assets)
                     hr = bale_ui_home_sections_open(nativeCompositor, nativeContainer, width, height, scale, path, (nuint)assets.Length,
                         &OnSectionsEvent, &handle);
-            }
-            else if (kind == PageKind.Pictures)
-            {
-                fixed (byte* path = assets)
-                    hr = bale_ui_pictures_open(nativeCompositor, nativeContainer, width, height, scale, path, (nuint)assets.Length,
-                        &OnPicturesEvent, &handle);
             }
             else
             {
@@ -719,27 +607,6 @@ internal sealed unsafe partial class RustUi : IDisposable
 
     /// <summary>Closes Settings' choice panel with nothing chosen; false when none was open.</summary>
     internal bool CloseChoice() => bale_ui_settings_choice_close(_handle) == 0;
-
-    /// <summary>Opens the shared choice panel over the profile editor, or updates its checks when no overlay is supplied.</summary>
-    internal bool SetSignInChoice(string json, Windows.UI.Composition.ContainerVisual? overlay = null)
-    {
-        nint nativeOverlay = 0;
-        try
-        {
-            if (overlay is not null) nativeOverlay = WinRT.MarshalInspectable<object>.FromManaged(overlay);
-            var bytes = Encoding.UTF8.GetBytes(json);
-            int hr;
-            fixed (byte* text = bytes) hr = bale_ui_signin_choice(_handle, nativeOverlay, text, (nuint)bytes.Length);
-            Check("profile choice", hr);
-            return hr == 0;
-        }
-        finally
-        {
-            if (nativeOverlay != 0) Marshal.Release(nativeOverlay);
-        }
-    }
-
-    internal void CloseSignInChoice() => Check("profile choice close", bale_ui_signin_choice_close(_handle));
 
     /// <summary>Opens Settings' accent chooser from <see cref="Bale.Core.Settings.RustSettingsRows.AccentJson"/>.</summary>
     internal void OpenAccent(string json)
