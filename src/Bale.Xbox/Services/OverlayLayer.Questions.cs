@@ -10,7 +10,7 @@ namespace Bale.Xbox.Services;
 /// What the host's own code asks the viewer over the page, and what the layer can't do itself for a dialog: make a QR code, and
 /// give a link to the browser.
 /// </summary>
-internal static unsafe partial class OverlayLayer
+internal static partial class OverlayLayer
 {
     /// <param name="Owner">The page it is for: with that it goes.</param>
     /// <param name="GiveFocusBack">Null: to what had the focus.</param>

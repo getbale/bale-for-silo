@@ -616,7 +616,11 @@ internal sealed partial class DebugServer
             case ("POST", "/rust-dialogs"):
                 if (query.Count != 1 || query.GetValueOrDefault("fail") is not ("on" or "off"))
                     return ("400 Bad Request", RustDialogsUsage);
-                await OnUiAsync(() => OverlayLayer.Ask(Bale.Core.Native.OverlayAsk.FailDialogs(query["fail"] == "on")));
+                await OnUiAsync(() =>
+                {
+                    OverlayLayer.Ask(Bale.Core.Native.OverlayAsk.FailDialogs(query["fail"] == "on"));
+                    return string.Empty;
+                });
                 return await RustDialogsStatsAsync();
 
             case ("GET", "/rust-shell"):

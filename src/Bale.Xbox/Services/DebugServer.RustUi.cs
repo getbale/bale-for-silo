@@ -102,13 +102,14 @@ internal sealed partial class DebugServer
 
     private const string RustDialogsUsage = "usage: GET /rust-dialogs or POST /rust-dialogs?fail={on|off}\n";
 
-    private static async Task<(string Status, string Body)> RustDialogsStatsAsync()
+    private static async Task<(string Status, string Body)> RustDialogsStatsAsync() => ("200 OK", await OnUiAsync(RustDialogsStats));
+
+    private static string RustDialogsStats()
     {
-        var layer = await OnUiAsync(OverlayLayer.DebugDescribe);
-        if (layer is not { } shown) return ("200 OK", "rust-dialogs: the layer over the pages isn't there\n");
+        if (OverlayLayer.DebugDescribe() is not { } shown) return "rust-dialogs: the layer over the pages isn't there\n";
         var failure = shown.GetProperty("last_dialog_failure").GetString() is { } why ? "last open failure: " + why + "\n" : string.Empty;
-        return ("200 OK", "rust-dialogs: drawn by native/bale-ui (no switch); forced failure " + (shown.GetProperty("dialogs_fail").GetBoolean() ? "on" : "off")
-            + "\n" + failure + shown.GetProperty("dialog").GetRawText() + "\n");
+        return "rust-dialogs: drawn by native/bale-ui (no switch); forced failure " + (shown.GetProperty("dialogs_fail").GetBoolean() ? "on" : "off")
+            + "\n" + failure + shown.GetProperty("dialog").GetRawText() + "\n";
     }
 
     private const string RustPagesUsage = "usage: GET /rust-pages or POST /rust-pages?fail={on|off}\n";
