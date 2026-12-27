@@ -231,9 +231,11 @@ switch (command)
         if (command == "library-containers")
         {
             // Read-only, counts only: pages GET /api/v2/catalog per type and buckets each item's
-            // overlay_summary.container (the server's best file). Never prints item details.
+            // overlay_summary.container (the server's best file), and per container its video and audio formats
+            // (the audio is that file's default track). Never prints item details.
             if (client.ProfileId is null) { Console.Error.WriteLine("Name a profile in BALE_PROFILE."); return 1; }
             var census = new ContainerCensus();
+            var formats = new Dictionary<string, int>(StringComparer.Ordinal);
             var clock = System.Diagnostics.Stopwatch.StartNew();
             var requests = 0;
             foreach (var kind in new[] { "movie", "episode" })
@@ -246,7 +248,14 @@ switch (command)
                     var page = await CliHttp.ApiAsync<CatalogTitles>(client, HttpMethod.Get, $"/api/v2/catalog?source=query&type={kind}&limit=100{after}", null, cts.Token);
                     requests++;
                     Console.Error.WriteLine($"{kind}: page {requests} items={page?.Items?.Count ?? 0} total={page?.Total} ms={clock.ElapsedMilliseconds}");
-                    foreach (var item in page?.Items ?? []) census.Add(kind, item.OverlaySummary?.Container);
+                    foreach (var file in (page?.Items ?? []).Select(item => item.OverlaySummary))
+                    {
+                        census.Add(kind, file?.Container);
+                        var container = ContainerCensus.Bucket(file?.Container);
+                        foreach (var format in new[] { $"{container}, video {file?.VideoCodec ?? "?"}", $"{container}, audio {file?.Audio ?? "?"}" })
+                            formats[format] = formats.GetValueOrDefault(format) + 1;
+                    }
+
                     cursor = page?.Page?.HasMore == true ? page.Page.NextCursor : null;
                     if (cursor is not null && !seenCursors.Add(cursor)) throw new InvalidDataException("Catalog cursor repeated.");
                 }
@@ -261,6 +270,8 @@ switch (command)
                 Console.WriteLine($"{bucket,-28}{string.Concat(counts.Select(c => $"{c,10}"))}{counts.Sum(),10}");
             }
 
+            foreach (var (format, count) in formats.OrderBy(f => f.Key.Split(',')[0], StringComparer.Ordinal).ThenByDescending(f => f.Value))
+                Console.WriteLine($"{format,-44}{count,8}");
             Console.WriteLine($"requests={requests} wall_ms={clock.ElapsedMilliseconds}");
             return 0;
         }
