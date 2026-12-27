@@ -269,14 +269,10 @@ fn focus_returns_to_the_card_or_to_what_took_its_place() {
         .map(|id| release(id, json!({ "title": "t" })))
         .into();
     let (_, month) = read(json!([{ "date": "2024-02-01", "items": items }])).unwrap();
-    let find = |day: usize, id: &str, index: usize| {
-        let question = json!({ "day": day, "id": id, "index": index });
-        answer(&month, "find", question.to_string().as_bytes())
-    };
-    assert_eq!(find(0, "b", 3), 1);
-    assert_eq!(find(0, "gone", 2), 2);
-    assert_eq!(find(0, "gone", 9), 3);
-    assert_eq!(find(1, "a", 0), json!(null));
+    assert_eq!(month.find(0, "b", 3), Some(1));
+    assert_eq!(month.find(0, "gone", 2), Some(2));
+    assert_eq!(month.find(0, "gone", 9), Some(3));
+    assert_eq!(month.find(1, "a", 0), None);
 }
 
 /// The art of a card as `calendar.art` answers it.

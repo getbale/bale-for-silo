@@ -2,7 +2,7 @@
 
 mod air_time;
 mod art;
-mod clock;
+pub mod clock;
 mod memory;
 mod month;
 
@@ -17,35 +17,35 @@ use crate::catalog::address::Resolver;
 use crate::catalog::wire::Date;
 use crate::page_calls::{Query, Widths, read_answer};
 
-use air_time::Offsets;
 use art::ArtRules;
 
-pub use art::art;
+pub use air_time::Offsets;
+pub use art::{ArtArguments, ArtCard, CardArt, art};
 pub use memory::ArtMemory;
-pub use month::Month;
+pub use month::{Card, Month, SeriesEntry};
 
 #[derive(Deserialize)]
 pub struct MonthArguments {
     /// .NET day numbers, as everywhere in the Calendar (calendar_view.rs); both days belong to it.
-    start: i32,
-    end: i32,
-    filter: String,
-    timezone: String,
-    offsets: Offsets,
-    widths: Widths,
+    pub start: i32,
+    pub end: i32,
+    pub filter: String,
+    pub timezone: String,
+    pub offsets: Offsets,
+    pub widths: Widths,
     /// What this visit to the Calendar has read already.
-    settings: Option<ArtworkSettings>,
-    /// What C# last knew of the settings, for when they can't be read now.
-    known: ArtworkSettings,
+    pub settings: Option<ArtworkSettings>,
+    /// What the app last knew of the settings, for when they can't be read now.
+    pub known: ArtworkSettings,
 }
 
 #[derive(Serialize)]
 pub struct MonthFacts {
     /// How many releases each day has.
-    releases: Vec<usize>,
-    /// As they were read, for C# to remember.
+    pub releases: Vec<usize>,
+    /// As they were read, for the app to remember.
     #[serde(flatten)]
-    settings: ArtworkSettings,
+    pub settings: ArtworkSettings,
 }
 
 /// One month, and at the same time the settings its cards' art depends on. The art `memory` knows is in the month from

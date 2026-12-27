@@ -201,10 +201,7 @@ public sealed partial class App : Application
             e.Handled = true;
         else if (sender is Frame { Content: PlayerPage transport } && transport.HandlePlayerKey(PlayerTransportKey(e), keyDown: true, firstDown: !e.KeyStatus.WasKeyDown))
             e.Handled = true;
-        else if (sender is Frame { Content: ShellPage calendarShell }
-            && e.Key is VirtualKey.GamepadLeftShoulder or VirtualKey.GamepadRightShoulder
-            && calendarShell.RouteCalendarShoulder(e.Key == VirtualKey.GamepadLeftShoulder ? -1 : 1))
-            e.Handled = true;
+        else if (e.Key is VirtualKey.GamepadLeftShoulder or VirtualKey.GamepadRightShoulder && RustAppPage.TakesShoulders(e.OriginalSource)) { }
         else if (e.Key is VirtualKey.GamepadLeftShoulder or VirtualKey.GamepadRightShoulder
             or VirtualKey.GamepadLeftTrigger or VirtualKey.GamepadRightTrigger
             or VirtualKey.PageUp or VirtualKey.PageDown)
@@ -305,14 +302,8 @@ public sealed partial class App : Application
             return true;
         }
 
-        var route = XamlFocusRouter.TryBack(frame);
-        if (route == FocusRouteKind.Exit) return false;
-        if (route is not (null or FocusRouteKind.Pop)) return true;
-        if (route is null)
-        {
-            if (RustCardMenuHost.CloseActive() || frame.Content is IBackHandler page && page.OnBack())
-                return true;
-        }
+        if (RustCardMenuHost.CloseActive() || frame.Content is IBackHandler page && page.OnBack())
+            return true;
 
         // Never Back into sign-in: once signed in, Back from Home leaves the app (Skyline §7).
         if (!frame.CanGoBack || frame.BackStack[frame.BackStack.Count - 1].SourcePageType == typeof(MainPage))

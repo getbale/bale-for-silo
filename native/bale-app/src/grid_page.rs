@@ -172,7 +172,11 @@ impl GridPage {
                 }
             }
             // Of other pages.
-            Told::Query { .. } | Told::Field | Told::RestoreFocus => {}
+            Told::Query { .. }
+            | Told::Field
+            | Told::Entered
+            | Told::RestoreFocus
+            | Told::OverShellFailed => {}
         }
     }
 

@@ -115,14 +115,15 @@ impl Menu {
 
     pub fn shown(&self) -> host::Menu {
         host::Menu {
-            title: match (&self.draft, self.facet()) {
+            title: Some(match (&self.draft, self.facet()) {
                 (None, _) => "Sort by",
                 (_, None) => "Filters",
                 (_, Some(facet)) => facet.title(),
-            },
+            }),
             rows: self.rows.iter().map(|(_, row)| row.clone()).collect(),
             focus: self.focus,
             drill_in: self.facet().is_some(),
+            anchor: None,
         }
     }
 

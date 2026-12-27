@@ -46,7 +46,5 @@ public sealed partial class SignOutDialog : UserControl
         IsHitTestVisible = false;
     }
 
-    internal XamlFocusRouter.Binding RouterZone() => Dialog.RouterActions();
-
     public bool Dismiss() => Dialog.Dismiss();
 }

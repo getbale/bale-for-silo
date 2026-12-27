@@ -11,6 +11,11 @@ public enum EpisodeImagePreference
     HideUnwatched,
 }
 
+/// <summary>What is known of the two settings a wide card follows, before they are read.</summary>
+/// <param name="Generation">The profile they are of.</param>
+/// <param name="TitleArt">Null while it was never read.</param>
+public sealed record KnownArtwork(int Generation, bool? TitleArt, EpisodeImagePreference EpisodeImages);
+
 /// <summary>
 /// The two settings that decide what a wide card shows, which Rust reads together (artwork_settings.rs). One that can't
 /// be read keeps its last answer: this session's, else the one remembered on this device.
@@ -55,17 +60,20 @@ public sealed partial class PlaybackSettingsFeed
     }
 
     /// <summary>
-    /// The last known values, and the profile they are of, for a call that reads the settings itself: what it read goes
-    /// to <see cref="KeepArtwork"/> with the same generation. Title art is null while it was never read.
+    /// The last known values, for a call that reads the settings itself: what it read goes to
+    /// <see cref="KeepArtwork(int, ArtworkSettings?)"/> with the same generation.
     /// </summary>
-    internal (int Generation, bool? TitleArt, EpisodeImagePreference EpisodeImages) KnownArtwork()
+    public KnownArtwork KnownArtwork()
     {
         lock (_sync)
         {
             RecallUnknownArtwork();
-            return (_generation, _titleArt, _episodeImages);
+            return new(_generation, _titleArt, _episodeImages);
         }
     }
+
+    /// <summary>The same for what a page in Rust read (host.rs's <c>KeepArtwork</c>).</summary>
+    public void KeepArtwork(int generation, JsonElement read) => KeepArtwork(generation, read.Deserialize(BaleCoreApiJson.Default.ArtworkSettings));
 
     /// <summary>Remembers what was read for the profile of <paramref name="generation"/> and answers the values that count now.</summary>
     internal (bool TitleArt, EpisodeImagePreference EpisodeImages) KeepArtwork(int generation, ArtworkSettings? read)

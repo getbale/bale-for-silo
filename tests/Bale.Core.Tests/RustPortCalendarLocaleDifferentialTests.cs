@@ -1,16 +1,15 @@
 using System.Globalization;
 using System.Text.Json;
-using System.Text.RegularExpressions;
-using Bale.Core.Browse;
+using Bale.Core.Native;
 using Bale.Core.Tests.Reference;
 
 namespace Bale.Core.Tests;
 
 /// <summary>
-/// Differential tests comparing the Rust-backed <see cref="CalendarLocale"/> against the C# original and its table in
+/// Differential tests comparing the Calendar's texts in Rust against the C# original and its table in
 /// <c>Reference/CalendarLocaleReference.cs</c> and <c>CalendarLocaleTableReference.cs</c> (slice 23, docs/rust-port.md).
 /// </summary>
-public partial class RustPortCalendarLocaleDifferentialTests
+public class RustPortCalendarLocaleDifferentialTests
 {
     internal static readonly CultureInfo[] Cultures =
     [
@@ -26,11 +25,7 @@ public partial class RustPortCalendarLocaleDifferentialTests
     [Fact]
     public void TheGeneratedTableHoldsTheSameStringsAsTheOldOne()
     {
-        var source = File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, "bale-core-src", "calendar_locale_table.rs"));
-        var rows = source.Select(line => Row().Match(line)).Where(match => match.Success).ToDictionary(
-            match => match.Groups[1].Value,
-            match => Token().Matches(match.Groups[2].Value).Select(token => token.Groups[1].Success ? token.Groups[1].Value + ":"
-                : token.Value == "None" ? null : JsonSerializer.Deserialize<string>(token.Value)).ToArray());
+        var rows = CalendarLocaleRows.All.ToDictionary();
 
         Assert.Equal(39, rows.Count);
         Assert.Equal(ReferenceCalendarLocale.Locales.Keys.Order(StringComparer.Ordinal), rows.Keys.Order(StringComparer.Ordinal));
@@ -52,44 +47,13 @@ public partial class RustPortCalendarLocaleDifferentialTests
         }
     }
 
+    /// <summary>What each language says is checked in Rust, against this reference's answers (tests/fixtures/calendar-texts.json).</summary>
     [Fact]
-    public void LabelsMatchTheReferenceInEveryCulture()
+    public void EveryCultureHasTheReferencesLanguage()
     {
         Assert.True(Cultures.Length > 300, "the runtime has no culture data");
         foreach (var culture in Cultures)
-        {
-            foreach (var filter in new[] { CalendarFilter.Following, CalendarFilter.Trending, CalendarFilter.All, (CalendarFilter)9 })
-                Assert.Equal(ReferenceCalendarLocale.Filter(filter, culture), CalendarLocale.Filter(filter, culture));
-            Assert.Equal(ReferenceCalendarLocale.Today(culture), CalendarLocale.Today(culture));
-            Assert.Equal(ReferenceCalendarLocale.Retry(culture), CalendarLocale.Retry(culture));
-            Assert.Equal(ReferenceCalendarLocale.SignedOut(culture), CalendarLocale.SignedOut(culture));
-            Assert.Equal(ReferenceCalendarLocale.Empty(culture), CalendarLocale.Empty(culture));
-            Assert.Equal(ReferenceCalendarLocale.YearFirst(culture), CalendarLocale.YearFirst(culture));
-        }
-    }
-
-    [Fact]
-    public void DatesMatchTheReferenceInEveryCulture()
-    {
-        var random = new Random(23);
-        DateOnly[] edges = [DateOnly.MinValue, DateOnly.MaxValue, new(1899, 12, 31), CalendarDayViewState.First, CalendarDayViewState.Last, new(2028, 2, 29)];
-        foreach (var culture in Cultures)
-        {
-            // A full year of months covers every month name, with every weekday among its dates.
-            int year = random.Next(1900, 2101);
-            var dates = edges.Concat(Enumerable.Range(1, 12).Select(month => new DateOnly(year, month, random.Next(1, 29))))
-                .Concat(Enumerable.Range(0, 7).Select(CalendarDayViewState.First.AddDays));
-            foreach (var date in dates)
-            {
-                Assert.Equal(ReferenceCalendarLocale.Day(date, culture), CalendarLocale.Day(date, culture));
-                Assert.Equal(ReferenceCalendarLocale.FullDate(date, culture), CalendarLocale.FullDate(date, culture));
-                Assert.Equal(ReferenceCalendarLocale.MonthYear(date, culture), CalendarLocale.MonthYear(date, culture));
-                Assert.Equal(ReferenceCalendarLocale.MonthYear(date, culture, full: true), CalendarLocale.MonthYear(date, culture, full: true));
-                Assert.Equal(ReferenceCalendarLocale.Month(date, culture), CalendarLocale.Month(date, culture));
-                Assert.Equal(ReferenceCalendarLocale.FullMonth(date, culture), CalendarLocale.FullMonth(date, culture));
-                Assert.Equal(ReferenceCalendarLocale.Weekday(date, culture), CalendarLocale.Weekday(date, culture));
-            }
-        }
+            Assert.Equal((culture, CalendarLocaleRows.Language(culture)), (culture, CalendarLocaleRows.All[BaleCoreCalendarLocale.Index(culture)].Key));
     }
 
     /// <summary>Rust writes the numbers: no culture may give a day, month or year other digits.</summary>
@@ -104,11 +68,4 @@ public partial class RustPortCalendarLocaleDifferentialTests
                 Assert.Equal(number.ToString("00", CultureInfo.InvariantCulture), number.ToString("00", culture));
             }
     }
-
-    [GeneratedRegex("""^    \("([\w-]+)", CalendarCopy \{ (.*) \}\),$""")]
-    private static partial Regex Row();
-
-    /// <summary>A field name, a missing label or a string literal (the generator writes JSON's escapes, which Rust shares).</summary>
-    [GeneratedRegex("""(\w+): |"(?:\\.|[^"\\])*"|None""")]
-    private static partial Regex Token();
 }

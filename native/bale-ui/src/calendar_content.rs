@@ -3,6 +3,7 @@
 
 use crate::calendar::{At, PickerFocus, PickerLevel, PickerMetrics};
 use crate::card_art::CardArt;
+use crate::input::Action;
 use crate::layout::Shade;
 
 // ---- The header and the strip of days
@@ -59,8 +60,23 @@ pub enum Event {
     /// A release was opened: its index and id.
     Open(usize, String),
     Retry,
-    /// The pictures wanted, as a JSON array of keys.
-    Want(String),
+    /// The pictures wanted, by their keys.
+    Want(Vec<String>),
+    /// A key while the month picker is open.
+    Picker(PickerInput),
+    /// The month picker can't be drawn.
+    PickerFailed,
+}
+
+/// What a key means to the month picker.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PickerInput {
+    /// A direction.
+    Move(Action),
+    /// A page back (-1) or on (1).
+    Page(i32),
+    Choose,
+    Back,
 }
 
 // ---- The selected day

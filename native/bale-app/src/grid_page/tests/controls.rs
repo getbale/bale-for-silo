@@ -46,7 +46,7 @@ fn another_sort_starts_the_list_again_with_focus_on_its_pill() {
     visit.focus_card(1, 0);
     visit.press("Sort");
     let menu = visit.menu().unwrap();
-    assert_eq!(menu.title, "Sort by");
+    assert_eq!(menu.title, Some("Sort by"));
     assert!(!menu.drill_in);
     let chosen = &menu.rows[menu.focus];
     assert_eq!(
@@ -136,7 +136,7 @@ fn the_filter_menu_counts_once_it_closes() {
     );
     assert_eq!(
         (menu.title, menu.focus, menu.drill_in),
-        ("Filters", 0, false)
+        (Some("Filters"), 0, false)
     );
     assert_eq!(
         visit.row("Preserve sort & filters").value.as_deref(),
@@ -149,7 +149,10 @@ fn the_filter_menu_counts_once_it_closes() {
     let menu = visit.menu().unwrap();
     let titles: Vec<_> = menu.rows.iter().map(|row| row.title.as_str()).collect();
     assert_eq!(titles, ["Action", "Drama", "Clear Genre"]);
-    assert_eq!((menu.title, menu.focus, menu.drill_in), ("Genre", 0, true));
+    assert_eq!(
+        (menu.title, menu.focus, menu.drill_in),
+        (Some("Genre"), 0, true)
+    );
     assert!(visit.row("Clear Genre").muted);
     visit.choose("Drama");
     assert!(visit.row("Drama").selected && !visit.row("Clear Genre").muted);

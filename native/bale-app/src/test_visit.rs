@@ -1,5 +1,6 @@
 //! Runs a page against a server, with a stand-in for the drawn page that holds what is on screen.
 
+pub mod calendar;
 pub mod grid;
 
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -66,12 +67,16 @@ pub struct Visit<P: Page, S, L> {
     pub is_in_field: bool,
     /// What the page waits for: timers with their tickets, the last one that was started at the end.
     pub waits: Vec<(u8, u64)>,
+    /// How often the page asked for focus.
+    pub focus_asked: usize,
+    /// What a screen reader was told of the focus.
+    pub said: Vec<(Option<usize>, String)>,
 }
 
 pub fn attach() -> Attach {
     serde_json::from_value(
         json!({ "current": true, "badges": null, "ratings": ["imdb"], "today": "2026-12-26",
-        "audiobooks": true }),
+        "audiobooks": true, "local_time": null, "artwork": null }),
     )
     .unwrap()
 }
@@ -97,6 +102,8 @@ impl<P: Page, S: Screen<Draw = P::Draw, Told = P::Drawn>, L: Library> Visit<P, S
             is_slow: false,
             is_in_field: false,
             waits: Vec::new(),
+            focus_asked: 0,
+            said: Vec::new(),
         }
     }
 
@@ -156,6 +163,7 @@ impl<P: Page, S: Screen<Draw = P::Draw, Told = P::Drawn>, L: Library> Visit<P, S
             |request: &Request| matches!(request, Request::FocusField | Request::FocusPage);
         if let Some(asked) = self.asked.iter().rposition(is_focus) {
             let request = self.asked.remove(asked);
+            self.focus_asked += 1;
             self.move_focus(request == Request::FocusField);
         }
     }
@@ -172,7 +180,7 @@ impl<P: Page, S: Screen<Draw = P::Draw, Told = P::Drawn>, L: Library> Visit<P, S
                         names.iter().collect::<Vec<_>>()
                     );
                 }
-                page::Step::Ask(Request::Focused { .. }) => {}
+                page::Step::Ask(Request::Focused { index, name }) => self.said.push((index, name)),
                 page::Step::Ask(request) => self.asked.push(request),
                 page::Step::Wait { timer, ticket, .. } => {
                     self.waits.retain(|(waiting, _)| *waiting != timer);
@@ -180,10 +188,10 @@ impl<P: Page, S: Screen<Draw = P::Draw, Told = P::Drawn>, L: Library> Visit<P, S
                 }
                 page::Step::Pictures(_) => {}
                 page::Step::ReadAhead(title) => self.read_ahead.push(title),
+                page::Step::End(group) => {
+                    self.waiting.retain(|call| call.group() != Some(group));
+                }
                 page::Step::Call(call) => {
-                    let slot = call.slot();
-                    self.waiting
-                        .retain(|earlier| slot.is_none() || earlier.slot() != slot);
                     self.waiting.push(call);
                     if !self.is_slow {
                         self.answer();
@@ -195,7 +203,12 @@ impl<P: Page, S: Screen<Draw = P::Draw, Told = P::Drawn>, L: Library> Visit<P, S
 
     /// The server answers what it was asked first.
     pub fn answer(&mut self) {
-        let call = self.waiting.remove(0);
+        self.answer_at(0);
+    }
+
+    /// The server answers this one of the calls it has.
+    pub fn answer_at(&mut self, index: usize) {
+        let call = self.waiting.remove(index);
         let stop = Stop::default();
         let api = Api {
             server: &self.server.base,
@@ -216,6 +229,14 @@ impl<P: Page, S: Screen<Draw = P::Draw, Told = P::Drawn>, L: Library> Visit<P, S
     /// The time the page waits for is over: that of the timer it started last.
     pub fn time_up(&mut self) {
         let (timer, ticket) = self.waits.pop().expect("the page waits");
+        self.step(page::Event::TimeUp { timer, ticket });
+    }
+
+    /// As [`Self::time_up`], for this timer of several.
+    pub fn time_up_of(&mut self, timer: u8) {
+        let mut waits = self.waits.iter();
+        let index = waits.position(|(waiting, _)| *waiting == timer);
+        let (timer, ticket) = self.waits.remove(index.expect("the timer runs"));
         self.step(page::Event::TimeUp { timer, ticket });
     }
 

@@ -26,6 +26,8 @@ pub type Step = page::Step<Draw, Call>;
 
 pub const TITLE: &str = "Search";
 
+/// The calls of one search ([`page::Call::group`]).
+const SEARCH: u8 = 0;
 /// The timer that runs while the viewer types; the other one is the focused card's.
 const TYPING: u8 = 1;
 /// How long nothing is typed before the search starts (TvSearchViewModel.kt).
@@ -73,11 +75,10 @@ impl page::Call for Call {
         }
     }
 
-    fn slot(&self) -> Option<u8> {
+    fn group(&self) -> Option<u8> {
         match self {
             Self::Libraries => None,
-            Self::Titles { .. } => Some(0),
-            Self::People { .. } => Some(1),
+            Self::Titles { .. } | Self::People { .. } => Some(SEARCH),
         }
     }
 }
@@ -310,7 +311,9 @@ impl SearchPage {
         self.read(ask);
     }
 
+    /// The search before this one ends, with what it found besides titles.
     fn forget_results(&mut self) {
+        self.steps.push(Step::End(SEARCH));
         self.people = None;
         self.awaited_people = None;
         self.total = None;
@@ -495,6 +498,8 @@ impl SearchPage {
                 self.focus_filter();
                 return;
             }
+            // PM-Search-1.
+            Told::Entered => return self.ask(Request::FocusField),
             Told::RestoreFocus => return self.give_focus(),
             Told::Look(look) => {
                 self.grid.look = *look;

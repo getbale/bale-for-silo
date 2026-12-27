@@ -100,8 +100,6 @@ public sealed partial class CardActionMenu : UserControl
         if (_activeV2Menu is { IsOpen: true } menu) menu.HandleNavigation(args);
     }
 
-    internal XamlFocusRouter.Binding RouterZone() => _activeV2Menu!.RouterZone("card-menu");
-
     private static Rect CardAnchor(UIElement overlay, ContentControl origin)
     {
         // Use the resting artwork slot, independent of focus scale and caption.

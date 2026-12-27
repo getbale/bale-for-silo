@@ -8,15 +8,7 @@ public sealed class FocusRouterAllBuildsTests
 {
     [Theory]
     [InlineData("Services/XamlFocusRouter.cs", "internal static bool TryDirection(Frame frame, KeyRoutedEventArgs e)")]
-    [InlineData("Services/XamlFocusRouter.cs", "internal static FocusRouteKind? TryBack(Frame frame)")]
-    [InlineData("CalendarPage.FocusRouter.cs", "internal bool RouteShoulder(int direction)")]
-    [InlineData("ShellPage.FocusRouter.cs", "RoutesLandingFocus => ContentFrame.Content is CalendarPage;")]
-    [InlineData("ShellPage.FocusRouter.cs", "calendar?.RouteCalendarOverlay(source, input)")]
-    [InlineData("ShellPage.FocusRouter.cs", "internal FocusRoute? RouteLandingFocus(")]
     [InlineData("App.xaml.cs", "XamlFocusRouter.TryDirection(frame, e)")]
-    [InlineData("App.xaml.cs", "var route = XamlFocusRouter.TryBack(frame);")]
-    [InlineData("Controls/SkylineModalDialog.cs", "internal XamlFocusRouter.Binding RouterActions()")]
-    [InlineData("Controls/OverlayMenuPanel.xaml.cs", "internal XamlFocusRouter.Binding RouterZone(string id)")]
     public void ShippingBuildCompilesTheRouter(string file, string expected) =>
         Assert.Contains(expected, ShippingSource(file));
 

@@ -1,3 +1,4 @@
+using System.Globalization;
 using Bale.Core;
 using Bale.Core.Browse;
 using Bale.Core.Native;
@@ -29,9 +30,15 @@ public sealed class RustAppEntry
     internal static RustAppEntry Grid(GridSource source, SiloClient client, LibraryBrowseSettings? settings = null) =>
         new(client, () => client.CreateGridPage(source, settings?.Filter, settings?.Preserve == true)) { Kind = "grid", Source = source, Settings = settings };
 
-    internal static RustAppEntry Search(SiloClient client) => new(client, client.CreateSearchPage) { Kind = SearchKind };
+    internal static RustAppEntry Search(SiloClient client) => new(client, client.CreateSearchPage) { Kind = SearchKind, PlacesFocus = true };
 
     internal static RustAppEntry Person(string personId, SiloClient client) => new(client, () => client.CreatePersonPage(personId)) { Kind = "person" };
+
+    internal static RustAppEntry Calendar(SiloClient client) =>
+        new(client, () => client.CreateCalendarPage(AppSettings.CalendarFilter, CultureInfo.CurrentUICulture))
+        {
+            Kind = "calendar", PlacesFocus = true, ReadsFlagsForMenu = true, ShowsTimes = true, Renew = Calendar,
+        };
 
     public SiloClient Client { get; }
 
@@ -42,6 +49,26 @@ public sealed class RustAppEntry
     internal GridSource? Source { get; private init; }
 
     internal LibraryBrowseSettings? Settings { get; private init; }
+
+    /// <summary>
+    /// The page says when it takes the focus, and on what (host.rs's <c>FocusPage</c>); the others take it as they open.
+    /// </summary>
+    internal bool PlacesFocus { get; private init; }
+
+    /// <summary>The page's cards don't say what is in the watchlist and what is a favorite: a card's menu reads it first.</summary>
+    internal bool ReadsFlagsForMenu { get; private init; }
+
+    /// <summary>The page needs the viewer's time zone and clock, and reads its cards' art itself.</summary>
+    internal bool ShowsTimes { get; private init; }
+
+    /// <summary>The same page for another viewer; null for one that is only ever shown to its own.</summary>
+    private Func<SiloClient, RustAppEntry>? Renew { get; init; }
+
+    /// <summary>
+    /// The entry to show to <paramref name="current"/>: a tab's page can come on screen once more after the viewer changed,
+    /// before the shell shows another.
+    /// </summary>
+    internal RustAppEntry For(SiloClient? current) => current is null || IsCurrent(current) || Renew is null ? this : Renew(current);
 
     /// <summary>The page itself, made when it is first shown.</summary>
     internal AppPage Page => _page ??= _make();

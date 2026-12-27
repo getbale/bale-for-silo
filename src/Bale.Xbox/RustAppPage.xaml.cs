@@ -3,6 +3,7 @@ using System.Text.Json;
 using Bale.Core.Browse;
 using Bale.Core.Detail;
 using Bale.Core.Native;
+using Bale.Core.Settings;
 using Bale.Xbox.Controls;
 using Bale.Xbox.Services;
 using Bale.Xbox.Views;
@@ -20,9 +21,10 @@ namespace Bale.Xbox;
 
 /// <summary>
 /// The XAML side of every page whose logic is Rust: the grid pages (History, Watchlist, Favorites, a row's Explore all, a
-/// Collection, a library's Collections and Browse), a person's page and Search. What they load, remember and do is
-/// native/bale-app's, and native/bale-ui draws them; this page gives them a place, keys, focus, a text field and Narrator, and
-/// does what they ask for (host.rs's <c>Request</c>). A failed open shows the error state (RustPageFailure, behavior-spec ST-6).
+/// Collection, a library's Collections and Browse), a person's page, Search and the Calendar. What they load, remember and
+/// do is native/bale-app's, and native/bale-ui draws them; this page gives them a place, keys, focus, a text field and
+/// Narrator, and does what they ask for (host.rs's <c>Request</c>). A failed open shows the error state (RustPageFailure,
+/// behavior-spec ST-6).
 /// </summary>
 public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IRustSurface
 {
@@ -35,20 +37,26 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
     private RustUi? _rust;
     private ContainerVisual? _container;
     private RustPageLayer? _layer;
-    // Sort and Filter, made when first opened.
+    // Made when first opened.
     private OverlayMenuPanel? _menu;
     private bool _menuLeadsBack;
     // Only on Search.
     private SearchField? _field;
     // A long text over the page, made when first opened.
     private SkylineModalDialog? _reader;
+    /// <summary>Whose settings the page was given as the known ones (PlaybackSettingsFeed.KnownArtwork).</summary>
+    private int _artworkGeneration;
     private long _usedBackAt = -SamePressMs;
     private bool _leaving;
 
     public RustAppPage()
     {
         InitializeComponent();
-        _failure = new RustPageFailure(Root, Host, () => OnLoaded(this, new RoutedEventArgs()));
+        _failure = new RustPageFailure(Root, Host, () =>
+        {
+            OnLoaded(this, new RoutedEventArgs());
+            Enter();
+        });
         AccentGradient.Attach(Root);
         Loaded += OnLoaded;
         Unloaded += (_, _) => Close();
@@ -102,13 +110,11 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
         if (_rust is { IsOpen: false }) Close();
-        if (_rust is not null || _entry is not { } entry) return;
+        if (_rust is not null || _entry is null) return;
+        var entry = _entry = _entry.For(Session.Client);
         var compositor = Window.Current.Compositor;
         var container = _container = compositor.CreateContainerVisual();
-        var attach = AppPage.Attach(entry.IsCurrent(Session.Client), MenuCardOverlays.Current,
-            entry.Client.LibraryBrowse.RatingSources.Shown, NumberFormatInfo.CurrentInfo, DateOnly.FromDateTime(DateTime.Today),
-            TopMenuSettings.ShowAudiobooks(entry.Client));
-        _rust = RustPageFailure.Open(() => RustUi.OpenApp(() => entry.Page, attach, compositor, container, (float)Host.ActualWidth,
+        _rust = RustPageFailure.Open(() => RustUi.OpenApp(() => entry.Page, Attach(entry), compositor, container, (float)Host.ActualWidth,
             (float)Host.ActualHeight, PixelScale, OnRequest));
         if (_rust is null)
         {
@@ -121,14 +127,24 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
         _layer = RustPageLayer.Attach(Host, container);
         Application.Current.Suspending += OnSuspending;
         Application.Current.Resuming += OnResuming;
-        if (_field is null)
+        _field?.Attach(_rust);
+        if (!entry.PlacesFocus) RestoreFocus();
+        else _rust.SetFocused(_field is null && Host.FocusState != FocusState.Unfocused);
+    }
+
+    private byte[] Attach(RustAppEntry entry)
+    {
+        LocalTime? time = null;
+        KnownArtwork? artwork = null;
+        if (entry.ShowsTimes)
         {
-            RestoreFocus();
-            return;
+            time = LocalTime.Of(TimeZoneInfo.Local, CultureInfo.CurrentUICulture.DateTimeFormat);
+            artwork = entry.Client.Settings.KnownArtwork();
+            _artworkGeneration = artwork.Generation;
         }
-        // The page says where focus goes, now that it is open.
-        _field.Attach(_rust);
-        _rust.SetFocused(false);
+        return AppPage.Attach(entry.IsCurrent(Session.Client), MenuCardOverlays.Current, entry.Client.LibraryBrowse.RatingSources.Shown,
+            RustUi.AccentTextArgb(), NumberFormatInfo.CurrentInfo, DateOnly.FromDateTime(DateTime.Today),
+            TopMenuSettings.ShowAudiobooks(entry.Client), time, artwork);
     }
 
     private void Close()
@@ -136,6 +152,8 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
         Application.Current.Suspending -= OnSuspending;
         Application.Current.Resuming -= OnResuming;
         _field?.Detach();
+        HideOverShell();
+        LeaveMenu();
         _layer?.Detach();
         _layer = null;
         _rust?.Dispose();
@@ -171,6 +189,11 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
             case "person" when entry.IsCurrent(Session.Client):
                 OuterFrame.Navigate(typeof(RustAppPage), RustAppEntry.Person(Text(request, "person_id")!, entry.Client));
                 break;
+            case "episode" when entry.IsCurrent(Session.Client):
+                var (page, parameter) = DetailRoute.Target(new SeriesDetailEntry(Text(request, "series_id")!,
+                    request.GetProperty("season").GetInt64(), Text(request, "episode_id")));
+                OuterFrame.Navigate(page, parameter);
+                break;
             case "grid" when entry.IsCurrent(Session.Client):
                 OuterFrame.Navigate(typeof(RustAppPage), RustAppEntry.Grid(new GridSource(request.GetProperty("source").GetRawText()), entry.Client));
                 break;
@@ -182,6 +205,15 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
                 break;
             case "close_menu":
                 HideMenu();
+                break;
+            case "save_setting" when Text(request, "setting") == "calendar_filter":
+                AppSettings.CalendarFilter = Text(request, "value");
+                break;
+            case "keep_artwork":
+                entry.Client.Settings.KeepArtwork(_artworkGeneration, request.GetProperty("artwork"));
+                break;
+            case "over_shell":
+                SetOverShell(request.GetProperty("shown").GetBoolean());
                 break;
             case "save_filter":
                 entry.Settings?.Save(request.GetProperty("filter").GetRawText());
@@ -196,7 +228,7 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
                 _field?.Enter();
                 break;
             case "focus_page":
-                FocusBelowField();
+                FocusPage();
                 break;
             case "reader":
                 ShowReader(new SynopsisReaderContent(Text(request, "title")!, Text(request, "facts"), Tagline: null, Synopsis: Text(request, "text")!));
@@ -213,23 +245,32 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
     internal static void TellLook()
     {
         if (RustUi.Current?.App is { } page && Session.Client is { } client)
-            page.TellLook(MenuCardOverlays.Current, client.LibraryBrowse.RatingSources.Shown);
+            page.TellLook(MenuCardOverlays.Current, client.LibraryBrowse.RatingSources.Shown, RustUi.AccentTextArgb());
     }
 
-    // ---- Sort and Filter (ui-components.md B.3 item 3)
+    // ---- The page's menus (ui-components.md B.3 item 3)
 
     private void ShowMenu(JsonElement request)
     {
         _menuLeadsBack = request.GetProperty("drill_in").GetBoolean();
-        var menu = _menu ??= CreateMenu();
-        // One S under the title line's pills, with its right edge on the content edge (ui-spec decision 31).
-        // ST-6a: when the panel can't open, the toast shows and focus stays on the pill that opened it.
-        if (!menu.Show(Text(request, "title"), MenuRows(request), () => new Rect(0, LayoutV2.Tokens.InfoBox.Logo.Bottom, 0, 0),
-                initialRow: request.GetProperty("focus").GetInt32(), drillIn: _menuLeadsBack, belowAnchor: true))
+        // Under one of the page's own buttons, over the whole screen; else one S under the title line's pills, with its right
+        // edge on the content edge (ui-spec decision 31).
+        var button = request.GetProperty("anchor") is { ValueKind: JsonValueKind.Array } anchor ? Place(anchor) : (Rect?)null;
+        var menu = _menu ??= CreateMenu(button is null ? Root : OverShellPlace);
+        var under = () => button is { } place ? Host.TransformToVisual(menu).TransformBounds(place)
+            : new Rect(0, LayoutV2.Tokens.InfoBox.Logo.Bottom, 0, 0);
+        // ST-6a: when the panel can't open, the toast shows and focus stays on the button that opened it.
+        if (!menu.Show(Text(request, "title"), MenuRows(request), under, initialRow: request.GetProperty("focus").GetInt32(), drillIn: _menuLeadsBack, belowAnchor: true))
             _entry?.Page.Tell("menu_failed");
     }
 
-    private OverlayMenuPanel CreateMenu()
+    private static Rect Place(JsonElement place)
+    {
+        var edges = place.EnumerateArray().Select(edge => edge.GetDouble()).ToArray();
+        return new Rect(edges[0], edges[1], edges[2], edges[3]);
+    }
+
+    private OverlayMenuPanel CreateMenu(Panel place)
     {
         var menu = new OverlayMenuPanel { UseRust = true, Visibility = Visibility.Collapsed };
         // Back, on the key's release.
@@ -243,8 +284,17 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
             if (!repeat) _entry?.Page.Tell("menu_left");
             return true;
         };
-        Root.Children.Add(menu);
+        place.Children.Add(menu);
         return menu;
+    }
+
+    /// <summary>The page goes: a menu of its own in the shell goes with it.</summary>
+    private void LeaveMenu()
+    {
+        if (_menu is not { Parent: Panel place } menu || ReferenceEquals(place, Root)) return;
+        menu.Hide();
+        place.Children.Remove(menu);
+        _menu = null;
     }
 
     private OverlayMenuRow[] MenuRows(JsonElement request) => request.GetProperty("rows").EnumerateArray().Select((row, index) =>
@@ -255,7 +305,7 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
     private void HideMenu()
     {
         _menu?.Hide(Host);
-        if (!ReferenceEquals(FocusManager.GetFocusedElement(), Host)) RestoreFocus();
+        if (!ReferenceEquals(FocusManager.GetFocusedElement(), Host)) FocusHost();
         _rust?.SetFocused(ReferenceEquals(FocusManager.GetFocusedElement(), Host));
     }
 
@@ -266,7 +316,7 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
         if (_reader is null)
         {
             _reader = new SkylineModalDialog();
-            _reader.Dismissed += RestoreFocus;
+            _reader.Dismissed += FocusHost;
             Root.Children.Add(_reader);
         }
         if (!_reader.IsOpen) _reader.ShowReader(content);
@@ -276,8 +326,16 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
 
     private RustCardTarget? FocusedCard()
     {
-        if (_rust is not { } rust || _entry?.Page is not { } page) return null;
-        return RustGridCards.MenuTarget(page.MenuCard(), page.TellFlags, page.TellRestored, rust.FocusedArt());
+        if (_rust is not { } rust || _entry is not { } entry) return null;
+        var page = entry.Page;
+        var target = RustGridCards.MenuTarget(page.MenuCard(), page.TellFlags, page.TellRestored, rust.FocusedArt());
+        if (target is null || !entry.ReadsFlagsForMenu) return target;
+        // Only what the page itself says of watched counts: a release has no other.
+        return target with
+        {
+            FetchFlags = async stop => (await entry.Client.Detail.GetAsync(target.ContentId).WaitAsync(stop)).Flags with { Played = target.Flags.Played },
+            EntriesForFlags = flags => CardMenu.ForFlags(flags),
+        };
     }
 
     // ---- Search's field
@@ -291,37 +349,63 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
             _rust?.SetFocused(false);
             _entry?.Page.Tell("field");
         };
-        field.Left += FocusBelowField;
+        field.Left += FocusPage;
         Root.Children.Add(field);
         return field;
     }
 
     /// <summary>Focus into what Rust draws, which chooses the place.</summary>
-    private void FocusBelowField()
+    private void FocusPage()
     {
-        _field?.Leave();
-        _rust?.SetFocused(true);
-        Host.Focus(FocusState.Programmatic);
+        if (_field is not null)
+        {
+            _field.Leave();
+            // Host may have the focus already, for the field.
+            _rust?.SetFocused(true);
+        }
+        FocusRetry.Until(Host, () => _rust is null || (Host.Focus(FocusState.Programmatic) && Host.FocusState != FocusState.Unfocused));
     }
 
     /// <summary>The shell's router asks for the field's directions; Host's own keys go to <see cref="OnHostKey"/>.</summary>
-    internal FocusRoute? RouteFocus(DependencyObject? source, FocusInput input) => _field?.Route(source, input);
+    internal bool RouteFocus(DependencyObject? source, GridDirection direction) =>
+        _field?.Route(source, direction) == true || RouteFailure(source, direction);
 
     // ---- Keys and focus
 
     public void RestoreFocus()
     {
-        if (_failure.Focus() || _menu?.IsOpen == true || _reader?.IsOpen == true) return;
-        if (_field is null) Host.Focus(FocusState.Programmatic);
-        else if (_rust is not null) _entry?.Page.Tell("restore_focus");
+        if (_entry is not { PlacesFocus: true } entry) FocusHost();
+        else if (!HoldsFocusElsewhere()) entry.Page.Tell("restore_focus");
     }
 
-    /// <summary>Down from the top bar: Search's field (PM-Search-1), or where focus was on another page.</summary>
-    internal void FocusFromTopBar()
+    /// <summary>The viewer comes down from the shell's bar, or tries the page again.</summary>
+    internal void Enter()
     {
-        if (_field is null || _failure.Focus()) RestoreFocus();
-        else _field.Enter();
+        if (_entry is not { PlacesFocus: true } entry) FocusHost();
+        else if (!HoldsFocusElsewhere()) entry.Page.Tell("entered");
     }
+
+    private void FocusHost()
+    {
+        if (!HoldsFocusElsewhere()) Host.Focus(FocusState.Programmatic);
+    }
+
+    /// <summary>Something over the page has the focus and keeps it.</summary>
+    private bool HoldsFocusElsewhere() => _failure.Focus() || _menu?.IsOpen == true || _reader?.IsOpen == true;
+
+    /// <summary>
+    /// The failure state in the shell's frame: Up leaves for the shell's bar, the other directions stay on Retry. False:
+    /// the key is not its.
+    /// </summary>
+    private bool RouteFailure(DependencyObject? source, GridDirection direction)
+    {
+        if (!_failure.IsShown || !XamlFocusRouter.Within(source, Root)) return false;
+        if (direction == GridDirection.Up) ShellPage.Current?.FocusSelectedTab();
+        return true;
+    }
+
+    /// <summary>LB and RB are the page's own keys; elsewhere they do nothing.</summary>
+    internal static bool TakesShoulders(object source) => source is RustGridHost && RustUi.Current?.App is not null;
 
     public bool OnBack()
     {
@@ -349,6 +433,8 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
         var typing = _field?.IsTyping == true;
         if (!typing && _cardMenu.KeyDown(e)) return;
         _leaving = false;
+        // Handled also when the page has no use for them: they never page a list.
+        if (e.OriginalKey is VirtualKey.GamepadLeftShoulder or VirtualKey.GamepadRightShoulder) e.Handled = true;
         // The key itself: XAML reads a controller's A as Space and its D-pad as arrows. While the viewer types, the field
         // gets it first.
         var reply = _rust?.Key(e.OriginalKey, down: true, e.KeyStatus.WasKeyDown);

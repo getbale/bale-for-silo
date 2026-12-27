@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Bale.Core.Browse;
 using Bale.Core.Native;
+using Bale.Core.Settings;
 
 namespace Bale.Core.Tests;
 
@@ -67,25 +68,30 @@ public sealed class AppPageTests
         var numbers = new NumberFormatInfo { NumberGroupSeparator = ",", NumberGroupSizes = [3, 2] };
         var samples = Samples("host.json");
         Same(samples["attach"]!, Encoding.UTF8.GetString(
-            AppPage.Attach(true, null, ["imdb", "rt_critic"], numbers, new DateOnly(2026, 12, 26), audiobooks: true)));
+            AppPage.Attach(true, null, ["imdb", "rt_critic"], 0xFF80C0FF, numbers, new DateOnly(2026, 12, 26), audiobooks: true,
+                new LocalTime("Europe/Berlin", new[] { (-2209161600L, 53), (1711846800L, 120) }, "h:mm tt", ":", "AM", "PM"),
+                new KnownArtwork(3, false, EpisodeImagePreference.HideUnwatched))));
         Same(samples["starts"]!,
             AppPage.GridStart(GridSource.Library("7", "Movies", "movie"), "profile", "{\"sort\":\"title\"}", true),
             AppPage.GridStart(GridSource.History(), null, null, false),
             AppPage.PersonStart("9"),
-            AppPage.SearchStart());
+            AppPage.SearchStart(),
+            AppPage.CalendarStart("trending", CultureInfo.GetCultureInfo("zh-Hant-TW")));
         Same(samples["told"]!,
             AppPage.Told("flags", json => AppPage.WriteFlags(json, new PageFlags("title", true, false, true, false))),
             AppPage.Told("restore", json => json.WriteString("content_id", "title")),
             AppPage.Told("menu_back"),
             AppPage.Told("query", json => json.WriteString("text", "a film ")),
             AppPage.Told("field"),
-            AppPage.Told("restore_focus"));
+            AppPage.Told("entered"),
+            AppPage.Told("restore_focus"),
+            AppPage.Told("over_shell_failed"));
     }
 
     [Fact]
     public void ThePageGetsTheProfilesBadges()
     {
-        var attach = JsonNode.Parse(AppPage.Attach(false, CardOverlayPreferences.Default, [], NumberFormatInfo.InvariantInfo, new DateOnly(2026, 1, 2), audiobooks: false))!;
+        var attach = JsonNode.Parse(AppPage.Attach(false, CardOverlayPreferences.Default, [], 0, NumberFormatInfo.InvariantInfo, new DateOnly(2026, 1, 2), audiobooks: false))!;
         Assert.False(attach["current"]!.GetValue<bool>());
         Assert.True(attach["badges"]!["enabled"]!.GetValue<bool>());
         Assert.NotEmpty(attach["badges"]!["items"]!.AsObject());

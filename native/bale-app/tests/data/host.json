@@ -1,10 +1,13 @@
 {
-  "attach": { "current": true, "badges": null, "ratings": ["imdb", "rt_critic"], "thousands": { "separator": ",", "sizes": [3, 2] }, "today": "2026-12-26", "audiobooks": true },
+  "attach": { "current": true, "badges": null, "ratings": ["imdb", "rt_critic"], "accent_text": 4286628095, "thousands": { "separator": ",", "sizes": [3, 2] }, "today": "2026-12-26", "audiobooks": true,
+    "local_time": { "zone": "Europe/Berlin", "offsets": [[-2209161600, 53], [1711846800, 120]], "clock": { "pattern": "h:mm tt", "separator": ":", "am": "AM", "pm": "PM" } },
+    "artwork": { "title_art": false, "episode_images": "hide_unwatched" } },
   "starts": [
     { "page": "grid", "source": { "kind": "library", "library_id": "7", "title": "Movies", "media_type": "movie" }, "viewer": "profile", "filter": "{\"sort\":\"title\"}", "preserve": true },
     { "page": "grid", "source": { "kind": "history" }, "viewer": "", "filter": null, "preserve": false },
     { "page": "person", "person_id": "9" },
-    { "page": "search" }
+    { "page": "search" },
+    { "page": "calendar", "filter": "trending", "languages": ["zh-Hant-TW", "zh-Hant", "zh"] }
   ],
   "told": [
     { "event": "flags", "content_id": "title", "in_watchlist": true, "favorite": false, "played": true, "clear_progress": false },
@@ -12,6 +15,8 @@
     { "event": "menu_back" },
     { "event": "query", "text": "a film " },
     { "event": "field" },
-    { "event": "restore_focus" }
+    { "event": "entered" },
+    { "event": "restore_focus" },
+    { "event": "over_shell_failed" }
   ]
 }

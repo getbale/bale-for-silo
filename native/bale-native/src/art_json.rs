@@ -1,6 +1,6 @@
 //! JSON parsers for a wide card's art. Plain Rust, tested on Linux.
 //!
-//! `art` (the Calendar's day; a landing card without a `picture`):
+//! `art` (a landing card without a `picture`):
 //!
 //! `{"kind": "cover" | "poster", "key"}`, `{"kind": "title", "logo", "background" (or none)}` or `{"kind": "none"}`; the
 //! values are picture keys. `gap` (Detail's upcoming and missing episodes): [`parse_gap_art`]. `title_art` (Detail's episodes): `{"logo", "background" (or none)}`, an empty logo when title
@@ -10,7 +10,7 @@ use serde_json::Value;
 use ui::card_art::CardArt;
 
 /// The art of an `art` member (absent, or of a kind not known here: nothing); `None` when a key is missing.
-pub fn parse_art(art: Option<&Value>) -> Option<CardArt> {
+fn parse_art(art: Option<&Value>) -> Option<CardArt> {
     let key = |name: &str| art?.get(name)?.as_str().map(str::to_owned);
     Some(match key("kind").as_deref() {
         Some("cover") => CardArt::Cover(key("key")?),

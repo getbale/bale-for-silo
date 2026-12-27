@@ -9,13 +9,9 @@ use std::time::Instant;
 use serde_json::{Value, json};
 use std::sync::Arc;
 use ui::avatars::{At as PicturesAt, Move as PicturesMove};
-use ui::calendar::{At as CalendarAt, Move as CalendarMove};
-use ui::calendar::{PickerFocus, PickerLevel, PickerMetrics};
-use ui::calendar_content::{
-    Body as DayBody, Content as CalendarContent, Day as CalendarDay,
-    DayContent as CalendarDayContent, DayPlaces, Event as CalendarEvent, Picker, PickerCell,
-    Places as CalendarPlaces, Release,
-};
+use ui::calendar::Move as CalendarMove;
+#[cfg(feature = "debug-probes")]
+use ui::calendar::{At as CalendarAt, PickerFocus};
 use ui::card::{Badge, BadgePosition, BadgeStyle, Face};
 use ui::card_art::CardArt;
 use ui::detail::Move as DetailMove;
@@ -26,9 +22,8 @@ use ui::grid::Move;
 use ui::home_sections::At as SectionsAt;
 use ui::home_sections::Move as SectionsMove;
 use ui::icon::{Glyph, Icon};
-use ui::input::{Action, HoldGate, Presses};
+use ui::input::{Action, HoldGate, Press, Presses};
 use ui::landing::Move as LandingMove;
-use ui::layout::Shade;
 use ui::log;
 use ui::player::{At as PlayerAt, Move as PlayerMove};
 use ui::profiles::{At as ProfilesAt, Move as ProfilesMove};
@@ -85,7 +80,7 @@ use windows_core::{IInspectable, Interface, Result};
 use windows_numerics::Vector3;
 
 use crate::Reply;
-use crate::art_json::{parse_art, parse_gap_art, parse_landing_art, parse_title_art};
+use crate::art_json::{parse_gap_art, parse_landing_art, parse_title_art};
 use crate::detail_json::{self, card_mark, event_text, gap_name, gap_words};
 use crate::look::parse_look;
 #[cfg(feature = "debug-probes")]
@@ -116,7 +111,7 @@ mod toast_abi;
 #[path = "app_abi/mod.rs"]
 mod app_abi;
 
-const ABI_VERSION: u32 = 64;
+const ABI_VERSION: u32 = 65;
 
 const OK: i32 = 0;
 const S_FALSE: i32 = 1;
@@ -589,6 +584,24 @@ pub extern "C" fn bale_ui_key(handle: u64, key: i32, is_down: i32, is_repeat: i3
     page(handle, "key", |open| {
         if is_down == 0 && open.field_keys.remove(&key) {
             return Reply::Handled as i32;
+        }
+        if open.kind == Kind::Calendar {
+            let press = Press {
+                key,
+                is_down: is_down != 0,
+                is_repeat: is_repeat != 0,
+            };
+            match calendar::with("key", |view| Ok(view.key(press))) {
+                Some(true) => {
+                    // What began on the page ends with the release, wherever that goes.
+                    if is_down == 0 {
+                        open.presses.accept(key, false, false);
+                    }
+                    return Reply::Handled as i32;
+                }
+                Some(false) => {}
+                None => return E_UNEXPECTED,
+            }
         }
         let Some(action) = Action::from_key(key) else {
             return Reply::NotHandled as i32;
@@ -4416,431 +4429,6 @@ fn calendar_at_name(at: CalendarAt) -> &'static str {
     }
 }
 
-fn calendar_at_index(at: CalendarAt) -> i32 {
-    match at {
-        CalendarAt::Month => 0,
-        CalendarAt::Filter => 1,
-        CalendarAt::Strip => 2,
-        CalendarAt::Grid => 3,
-    }
-}
-
-/// Opens the Calendar's header (ui-pages.md B.2 item 6; ABI 21) in `container`: the month button, the filter and the
-/// day strip. It shows nothing until `bale_ui_calendar_set`. `events(kind, first, second, text, length)` on the UI
-/// thread: 1 chosen (`first` 0 the month button, 1 the filter); 2 a day step (`first` -1 or 1); 3 focus (`first` 0
-/// month, 1 filter, 2 strip, 3 the day; `second` the focused card or -1; `text` its name); 4 the grid entered (Down or
-/// Select on the strip); 5 a release opened (`first` its index, `text` its id); 6 Retry; 7 the pictures wanted
-/// (`text` a JSON array of keys; answer each with `bale_ui_calendar_picture`). ABI 22 adds the day.
-///
-/// # Safety
-/// As `bale_ui_open`; `events` stays callable until the page is closed.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_ui_calendar_open(
-    compositor: *mut c_void,
-    container: *mut c_void,
-    width: f32,
-    height: f32,
-    scale: f32,
-    assets: *const u8,
-    assets_length: usize,
-    events: Option<Events>,
-    handle: *mut u64,
-) -> i32 {
-    let Some(events) = events else {
-        return E_POINTER;
-    };
-    // SAFETY: the caller's promises, passed on.
-    unsafe {
-        open_page(
-            (compositor, container),
-            (width, height, scale),
-            (assets, assets_length),
-            handle,
-            |host| {
-                let handle = host.handle;
-                let sink =
-                    Arc::new(move |event: CalendarEvent| deliver_calendar(handle, events, event));
-                let view = CalendarView::new(
-                    &host.compositor,
-                    &host.root,
-                    host.size,
-                    &host.assets.join("Fonts"),
-                    UiThread::current()?,
-                    sink,
-                )?;
-                calendar::install(view);
-                Ok(Kind::Calendar)
-            },
-        )
-    }
-}
-
-fn deliver_calendar(handle: u64, events: Events, event: CalendarEvent) {
-    let open = STATE.with_borrow(|state| state.open.as_ref().is_some_and(|o| o.handle == handle));
-    if !open {
-        return;
-    }
-    let int = |i: usize| i32::try_from(i).unwrap_or(i32::MAX);
-    let (kind, first, second, text) = match event {
-        CalendarEvent::Chosen(at, rect) => (
-            1,
-            calendar_at_index(at),
-            -1,
-            format!("{},{},{},{}", rect[0], rect[1], rect[2], rect[3]),
-        ),
-        CalendarEvent::Step(days) => (2, days, -1, String::new()),
-        CalendarEvent::Focus(at, card, name) => (3, calendar_at_index(at), card, name),
-        CalendarEvent::Enter => (4, -1, -1, String::new()),
-        CalendarEvent::Open(index, id) => (5, int(index), -1, id),
-        CalendarEvent::Retry => (6, -1, -1, String::new()),
-        CalendarEvent::Want(keys) => (7, -1, -1, keys),
-    };
-    events(kind, first, second, text.as_ptr(), text.len());
-}
-
-fn on_calendar(handle: u64, what: &str, work: impl FnOnce(&mut CalendarView) -> Result<()>) -> i32 {
-    page(handle, what, |open| {
-        if open.kind != Kind::Calendar {
-            return E_HANDLE;
-        }
-        if calendar::with(what, work).is_some() {
-            OK
-        } else {
-            E_UNEXPECTED
-        }
-    })
-}
-
-/// The Calendar's header as it is now (UTF-8 JSON; see `parse_calendar`); the strip slides `slide` days (the
-/// selection's move since the last call) over `slide_ms`.
-///
-/// # Safety
-/// `json` points to `json_length` bytes.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_ui_calendar_set(
-    handle: u64,
-    json: *const u8,
-    json_length: usize,
-    slide: i32,
-    slide_ms: u32,
-) -> i32 {
-    // SAFETY: the caller's promise.
-    let Some(json) = (unsafe { text(json, json_length) }) else {
-        return E_POINTER;
-    };
-    let Some(content) = parse_calendar(json) else {
-        return E_INVALIDARG;
-    };
-    on_calendar(handle, "calendar", |view| {
-        view.set(content, slide, u64::from(slide_ms))
-    })
-}
-
-/// Puts focus on the month button (0), the filter (1), the strip (2) or the day's card `card` (3; Retry on an error
-/// day). Focus stays where it is when the day has nothing to focus.
-#[unsafe(no_mangle)]
-pub extern "C" fn bale_ui_calendar_focus(handle: u64, at: i32, card: i32) -> i32 {
-    let at = match at {
-        0 => CalendarAt::Month,
-        1 => CalendarAt::Filter,
-        2 => CalendarAt::Strip,
-        3 => CalendarAt::Grid,
-        _ => return E_INVALIDARG,
-    };
-    let card = usize::try_from(card).unwrap_or(0);
-    on_calendar(handle, "focus", |view| view.focus(at, card))
-}
-
-/// The selected day under the strip (UTF-8 JSON; see `parse_calendar_day`).
-///
-/// # Safety
-/// `json` points to `json_length` bytes.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_ui_calendar_day(
-    handle: u64,
-    json: *const u8,
-    json_length: usize,
-) -> i32 {
-    // SAFETY: the caller's promise.
-    let Some(json) = (unsafe { text(json, json_length) }) else {
-        return E_POINTER;
-    };
-    let Some(day) = parse_calendar_day(json) else {
-        return E_INVALIDARG;
-    };
-    on_calendar(handle, "calendar day", |view| view.set_day(day))
-}
-
-/// Draws the Calendar picker over the shell. A null container closes it.
-///
-/// # Safety
-/// The non-null container points to a live Composition ContainerVisual, and json has json_length readable bytes.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_ui_calendar_picker(
-    handle: u64,
-    container: *mut c_void,
-    width: f32,
-    height: f32,
-    scale: f32,
-    json: *const u8,
-    json_length: usize,
-) -> i32 {
-    if container.is_null() {
-        return on_calendar(handle, "close calendar picker", |view| {
-            view.set_picker(None)
-        });
-    }
-    // SAFETY: the caller supplies valid borrowed arguments for the duration of the call.
-    let (container, json) = unsafe {
-        (
-            IInspectable::from_raw_borrowed(&container),
-            text(json, json_length),
-        )
-    };
-    let (Some(container), Some(content), Some(size)) = (
-        container,
-        json.and_then(parse_calendar_picker),
-        pixels(width, height, scale),
-    ) else {
-        return E_INVALIDARG;
-    };
-    on_calendar(handle, "calendar picker", |view| {
-        let root = container.cast::<ContainerVisual>()?;
-        to_host_units(&root, scale)?;
-        view.set_picker(Some((root, size, content)))
-    })
-}
-
-fn parse_calendar_picker(json: &str) -> Option<Picker> {
-    let value: Value = serde_json::from_str(json).ok()?;
-    let number = |key: &str| {
-        let n = value.get(key)?.as_f64()? as f32;
-        (n.is_finite() && n >= 0.0).then_some(n)
-    };
-    let labels = |key: &str| -> Option<Vec<String>> {
-        value
-            .get(key)?
-            .as_array()?
-            .iter()
-            .map(|s| Some(s.as_str()?.to_owned()))
-            .collect()
-    };
-    let level = match value.get("level")?.as_str()? {
-        "days" => PickerLevel::Days,
-        "months" => PickerLevel::Months,
-        "years" => PickerLevel::Years,
-        _ => return None,
-    };
-    let titles = labels("titles")?;
-    let weekdays = labels("weekdays")?;
-    let cells = value.get("cells")?.as_array()?;
-    let (columns, rows) = level.shape();
-    if titles.len() != level.titles()
-        || cells.len() != columns * rows
-        || weekdays.len()
-            != if level == PickerLevel::Days {
-                columns
-            } else {
-                0
-            }
-    {
-        return None;
-    }
-    let at = value.get("index")?.as_u64()? as usize;
-    let focus = match value.get("zone")?.as_str()? {
-        "title" if at < titles.len() => PickerFocus::Title(at),
-        "cell" if at < cells.len() => PickerFocus::Cell(at),
-        "today" => PickerFocus::Today,
-        _ => return None,
-    };
-    let cells = cells
-        .iter()
-        .map(|cell| {
-            Some(PickerCell {
-                label: cell.get("label")?.as_str()?.to_owned(),
-                opacity: (cell.get("opacity")?.as_f64()? as f32).clamp(0.0, 1.0),
-                today: cell.get("today")?.as_bool()?,
-                origin: cell.get("origin")?.as_bool()?,
-                release: cell.get("release")?.as_bool()?,
-            })
-        })
-        .collect::<Option<Vec<_>>>()?;
-    Some(Picker {
-        level,
-        focus,
-        titles,
-        weekdays,
-        cells,
-        decade: value.get("decade")?.as_str()?.to_owned(),
-        today: value.get("today")?.as_str()?.to_owned(),
-        release_ink: value.get("release_ink")?.as_u64()?.try_into().ok()?,
-        metrics: PickerMetrics {
-            pad: number("pad")?,
-            tab: number("tab")?,
-            weekday_line: number("weekday_line")?,
-            day_width: number("day_width")?,
-            day_gap: number("day_gap")?,
-        },
-        left: number("left")?,
-        top: number("top")?,
-        radius: number("radius")?,
-        divider: number("divider")?,
-        shadow: Shade {
-            color: 0xFF00_0000,
-            opacity: number("shadow_opacity")?,
-            blur: number("shadow_blur")?,
-            y: number("shadow_y")?,
-        },
-        scrim: number("scrim")?,
-        origin_opacity: number("origin_opacity")?,
-    })
-}
-
-/// The picture of `key` is the file at `path`; a null `path` says it could not be had.
-///
-/// # Safety
-/// `key` and `path` point to their lengths' bytes; `path` may be null.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_ui_calendar_picture(
-    handle: u64,
-    key: *const u8,
-    key_length: usize,
-    path: *const u8,
-    path_length: usize,
-) -> i32 {
-    // SAFETY: the caller's promise.
-    let (key, path) = unsafe { (text(key, key_length), text(path, path_length)) };
-    let Some(key) = key else {
-        return E_POINTER;
-    };
-    let path = path.map(std::path::PathBuf::from);
-    on_calendar(handle, "calendar picture", |view| view.picture(key, path))
-}
-
-/// `{"key", "state": "loading"|"empty"|"error"|"cards", "empty": [before, date, after], "error": message, "retry": label,
-/// "cards": [{"id", "title", "caption", "name", "art": {"kind": "none"|"cover"|"poster"|"title", "key", "logo",
-/// "background"}}], "places": {"top", "lefts": [..], "card": [width, height, radius], "pitch", "area": [top, bottom],
-/// "icon"}}`, places in epx.
-fn parse_calendar_day(json: &str) -> Option<CalendarDayContent> {
-    let value: Value = serde_json::from_str(json).ok()?;
-    let string = |v: &Value, key: &str| v.get(key).and_then(Value::as_str).unwrap_or("").to_owned();
-    let number = |v: &Value, key: &str| v.get(key).and_then(Value::as_f64).map(|n| n as f32);
-    let numbers = |v: &Value, key: &str| -> Option<Vec<f32>> {
-        v.get(key)?
-            .as_array()?
-            .iter()
-            .map(|n| n.as_f64().map(|n| n as f32))
-            .collect()
-    };
-    let body = match value.get("state")?.as_str()? {
-        "loading" => DayBody::Loading,
-        "empty" => {
-            let parts: Vec<String> = value
-                .get("empty")?
-                .as_array()?
-                .iter()
-                .map(|p| p.as_str().unwrap_or("").to_owned())
-                .collect();
-            let [before, date, after] = <[String; 3]>::try_from(parts).ok()?;
-            DayBody::Empty(before, date, after)
-        }
-        "error" => DayBody::Error(string(&value, "error"), string(&value, "retry")),
-        "cards" => DayBody::Cards(
-            value
-                .get("cards")?
-                .as_array()?
-                .iter()
-                .map(|c| {
-                    Some(Release {
-                        id: string(c, "id"),
-                        title: string(c, "title"),
-                        caption: string(c, "caption"),
-                        name: string(c, "name"),
-                        art: parse_art(c.get("art"))?,
-                    })
-                })
-                .collect::<Option<Vec<_>>>()?,
-        ),
-        _ => return None,
-    };
-    let p = value.get("places")?;
-    let card = numbers(p, "card").filter(|c| c.len() == 3)?;
-    let area = numbers(p, "area").filter(|a| a.len() == 2)?;
-    let lefts = numbers(p, "lefts").filter(|l| !l.is_empty())?;
-    Some(CalendarDayContent {
-        key: string(&value, "key"),
-        body,
-        places: DayPlaces {
-            top: number(p, "top")?,
-            lefts,
-            card: (card[0], card[1], card[2]),
-            pitch: number(p, "pitch")?,
-            area: (area[0], area[1]),
-            icon: number(p, "icon")?,
-        },
-    })
-}
-
-/// `{"month", "filter", "release_ink": ARGB, "days": [{"weekday", "number", "release", "today", "opacity", "name"}],
-/// "places": {"line": [left, top, right], "max_button", "pill", "strip": [left, top], "day": [width, height], "gap",
-/// "today": [width, height, bottom], "caret": [width, height, down]}}`, places in epx.
-fn parse_calendar(json: &str) -> Option<CalendarContent> {
-    let value: Value = serde_json::from_str(json).ok()?;
-    let string = |v: &Value, key: &str| v.get(key).and_then(Value::as_str).unwrap_or("").to_owned();
-    let flag = |v: &Value, key: &str| v.get(key).and_then(Value::as_bool).unwrap_or(false);
-    let number = |v: &Value, key: &str| v.get(key).and_then(Value::as_f64).map(|n| n as f32);
-    let numbers = |v: &Value, key: &str, n: usize| -> Option<Vec<f32>> {
-        let list: Option<Vec<f32>> = v
-            .get(key)?
-            .as_array()?
-            .iter()
-            .map(|n| n.as_f64().map(|n| n as f32))
-            .collect();
-        list.filter(|l| l.len() == n)
-    };
-    let days = value
-        .get("days")?
-        .as_array()?
-        .iter()
-        .map(|d| CalendarDay {
-            weekday: string(d, "weekday"),
-            number: string(d, "number"),
-            release: flag(d, "release"),
-            today: flag(d, "today"),
-            opacity: number(d, "opacity").unwrap_or(1.0),
-            name: string(d, "name"),
-        })
-        .collect::<Vec<_>>();
-    if days.len() != 7 {
-        return None;
-    }
-    let p = value.get("places")?;
-    let line = numbers(p, "line", 3)?;
-    let strip = numbers(p, "strip", 2)?;
-    let day = numbers(p, "day", 2)?;
-    let today = numbers(p, "today", 3)?;
-    let caret = numbers(p, "caret", 3)?;
-    Some(CalendarContent {
-        month: string(&value, "month"),
-        filter: string(&value, "filter"),
-        days,
-        release_ink: value
-            .get("release_ink")
-            .and_then(Value::as_u64)
-            .and_then(|n| u32::try_from(n).ok())?,
-        places: CalendarPlaces {
-            line: (line[0], line[1], line[2]),
-            max_button: number(p, "max_button")?,
-            pill: number(p, "pill")?,
-            strip: (strip[0], strip[1]),
-            day: (day[0], day[1]),
-            gap: number(p, "gap")?,
-            today: (today[0], today[1], today[2]),
-            caret: (caret[0], caret[1], caret[2]),
-        },
-    })
-}
-
 #[cfg(test)]
 mod requests_landing_tests {
     use super::*;
@@ -5122,63 +4710,6 @@ mod home_sections_tests {
         assert!(parse_sections(&two).is_none());
         assert!(parse_sections(r#"{"mode":"rest","pills":["a","b","c"],"rows":[]}"#).is_none());
         assert!(parse_sections(r#"{"mode":"what"}"#).is_none());
-    }
-}
-
-#[cfg(test)]
-mod calendar_tests {
-    use super::*;
-
-    #[test]
-    fn parses_the_calendar_header() {
-        let day = r#"{"weekday":"Mo","number":"7","release":true,"today":false,"opacity":0.35,"name":"Monday"}"#;
-        let days = [day; 7].join(",");
-        let json = format!(
-            r#"{{"month":"Dec 2026","filter":"All","release_ink":4294967295,"days":[{days}],"places":{{"line":[120,71,1800],"max_button":418,"pill":28,"strip":[754,107],"day":[52,36],"gap":8,"today":[24,3,6],"caret":[14.4,8,1.33]}}}}"#
-        );
-        let content = parse_calendar(&json).expect("parsed");
-        assert_eq!(content.days.len(), 7);
-        assert!(content.days[0].release);
-        assert_eq!(content.places.day, (52.0, 36.0));
-        assert_eq!(content.places.caret.1, 8.0);
-        let six = json.replacen(&format!("{day},"), "", 1);
-        assert!(parse_calendar(&six).is_none());
-        assert!(parse_calendar("{}").is_none());
-    }
-
-    #[test]
-    fn parses_the_calendar_day() {
-        let places = r#""places":{"top":167,"lefts":[120,329,538,747],"card":[201,113,12],"pitch":161,"area":[167,489],"icon":24}"#;
-        let cards = format!(
-            r#"{{"key":"2026-12-12","state":"cards","cards":[{{"id":"a","title":"T","caption":"S01E01","name":"T","art":{{"kind":"title","logo":"l","background":"p"}}}},{{"id":"b","title":"U","caption":"","name":"U","art":{{"kind":"none"}}}}],{places}}}"#
-        );
-        let day = parse_calendar_day(&cards).expect("cards");
-        let DayBody::Cards(list) = &day.body else {
-            panic!("cards")
-        };
-        assert_eq!(list.len(), 2);
-        assert_eq!(
-            list[0].art,
-            CardArt::Title {
-                logo: Some("l".into()),
-                background: Some("p".into())
-            }
-        );
-        assert_eq!(day.places.lefts.len(), 4);
-        let empty = format!(
-            r#"{{"key":"d","state":"empty","empty":["Nothing scheduled for ","Saturday, December 12","."],{places}}}"#
-        );
-        assert!(matches!(
-            parse_calendar_day(&empty).expect("empty").body,
-            DayBody::Empty(..)
-        ));
-        let error =
-            format!(r#"{{"key":"d","state":"error","error":"Failed","retry":"Retry",{places}}}"#);
-        assert!(matches!(
-            parse_calendar_day(&error).expect("error").body,
-            DayBody::Error(..)
-        ));
-        assert!(parse_calendar_day(r#"{"state":"what"}"#).is_none());
     }
 }
 

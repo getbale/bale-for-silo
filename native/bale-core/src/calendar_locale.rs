@@ -37,7 +37,7 @@ pub struct CalendarCopy {
 
 const ENGLISH: &str = "en";
 
-/// The fixed labels, numbered as `CalendarLabel` in C# (BaleCoreCalendarLocale.cs).
+/// The fixed labels.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Label {
     Following,
@@ -53,52 +53,15 @@ pub enum Label {
     Season,
 }
 
-impl Label {
-    pub fn from_number(number: i32) -> Option<Self> {
-        [
-            Self::Following,
-            Self::Trending,
-            Self::All,
-            Self::Today,
-            Self::Movie,
-            Self::Digital,
-            Self::Physical,
-            Self::Retry,
-            Self::SignedOut,
-            Self::Empty,
-            Self::Season,
-        ]
-        .into_iter()
-        .find(|&label| label as i32 == number)
-    }
-}
-
-/// The texts made from a date, numbered as `CalendarDateText` in C#.
+/// The texts made from a date.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DateText {
     Day,
     FullDate,
     MonthYear,
-    FullMonthYear,
     ShortMonth,
     FullMonth,
     Weekday,
-}
-
-impl DateText {
-    pub fn from_number(number: i32) -> Option<Self> {
-        [
-            Self::Day,
-            Self::FullDate,
-            Self::MonthYear,
-            Self::FullMonthYear,
-            Self::ShortMonth,
-            Self::FullMonth,
-            Self::Weekday,
-        ]
-        .into_iter()
-        .find(|&text| text as i32 == number)
-    }
 }
 
 /// The table index for a culture's name chain (its name, then each parent's); English when none is listed.
@@ -152,7 +115,6 @@ pub fn date_text(copy: &CalendarCopy, text: DateText, day: i32) -> Vec<u16> {
         DateText::Day => copy.day,
         DateText::FullDate => copy.empty_date,
         DateText::MonthYear => copy.month_year,
-        DateText::FullMonthYear => copy.full_month_year,
         DateText::ShortMonth => return utf16(copy.standalone_short_months[month]),
         DateText::FullMonth => return utf16(copy.standalone_full_months[month]),
         DateText::Weekday => return utf16(copy.short_weekdays[weekday(day)]),
@@ -245,6 +207,10 @@ fn expand(pattern: &str, value: impl Fn(&str) -> Option<Vec<u16>>) -> Vec<u16> {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
+
+    use serde::Deserialize;
+
     use super::*;
 
     fn expanded(pattern: &str) -> String {
@@ -270,15 +236,52 @@ mod tests {
         assert_eq!(name(&[]), "en");
     }
 
+    /// What the C# this came from answered in every language, on a year of days with every month and weekday.
     #[test]
-    fn english_has_every_fallback_label() {
-        let english = copy(find(["en"])).unwrap();
-        for number in 0..11 {
-            let text = label(english, Label::from_number(number).unwrap());
-            assert!(!text.is_empty(), "label {number}");
+    fn every_text_is_the_original_one() {
+        #[derive(Deserialize)]
+        struct Texts {
+            days: Vec<i32>,
+            languages: BTreeMap<String, Language>,
         }
-        assert_eq!(Label::from_number(11), None);
-        assert_eq!(DateText::from_number(7), None);
+        #[derive(Deserialize)]
+        struct Language {
+            labels: Vec<String>,
+            year_first: bool,
+            dates: Vec<Vec<String>>,
+        }
+        let texts = include_str!("../tests/fixtures/calendar-texts.json");
+        let texts: Texts = serde_json::from_str(texts).unwrap();
+        assert_eq!((texts.languages.len(), LOCALES.len()), (39, 39));
+        for (language, expected) in texts.languages {
+            let copy = copy(find([language.as_str()])).unwrap();
+            let labels = [
+                Label::Following,
+                Label::Trending,
+                Label::All,
+                Label::Today,
+                Label::Retry,
+                Label::SignedOut,
+                Label::Empty,
+            ];
+            let labels = labels.map(|which| label(copy, which));
+            assert_eq!(labels[..], expected.labels, "{language}");
+            assert_eq!(year_first(copy), expected.year_first, "{language}");
+            assert_eq!(texts.days.len(), expected.dates.len());
+            for (day, expected) in texts.days.iter().zip(expected.dates) {
+                let shown = [
+                    DateText::Day,
+                    DateText::FullDate,
+                    DateText::MonthYear,
+                    DateText::ShortMonth,
+                    DateText::FullMonth,
+                    DateText::Weekday,
+                ];
+                let shown = shown.map(|text| date_text(copy, text, *day));
+                let shown = shown.map(|text| String::from_utf16(&text).unwrap());
+                assert_eq!(shown[..], expected, "{language}, {day}");
+            }
+        }
     }
 
     #[test]

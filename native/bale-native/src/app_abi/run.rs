@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use bale_app::grid_page::saved::SavedLists;
 use bale_app::host::{Attach, Request, Told};
@@ -22,9 +22,10 @@ use ui::log;
 use ui::win::UiThread;
 use windows::Foundation::TypedEventHandler;
 use windows::System::{DispatcherQueue, DispatcherQueueTimer};
+use windows::Win32::Foundation::E_FAIL;
 
 use super::super::{Host, Kind, OK, guard};
-use super::screens::{Screen, View};
+use super::screens::{OverShell, Screen, View};
 
 /// What the host is to do for the page on screen, as JSON.
 pub type Requests = extern "C" fn(json: *const u8, length: usize);
@@ -57,8 +58,8 @@ struct Shown {
     requests: Requests,
     /// Ends the visit's calls when it leaves.
     stop: Arc<Stop>,
-    /// The same for the newest call of each slot ([`Call::slot`]).
-    slots: HashMap<u8, Arc<Stop>>,
+    /// The same for the calls of each group ([`Call::group`]), which can end earlier.
+    groups: HashMap<u8, Arc<Stop>>,
     timers: HashMap<u8, Timer>,
 }
 
@@ -70,7 +71,7 @@ struct Timer {
 impl Drop for Shown {
     fn drop(&mut self) {
         self.stop.stop();
-        for stop in self.slots.values() {
+        for stop in self.groups.values() {
             stop.stop();
         }
         for Timer { timer, .. } in self.timers.values() {
@@ -109,6 +110,8 @@ pub trait Running: Any {
     /// [`step`] for its kind.
     fn stepper(&self) -> fn(u64, Common);
     fn focused_card(&self) -> Option<&Card>;
+    /// Where the drawn page draws what lies over the shell.
+    fn set_over_shell(&self, place: Option<OverShell>) -> windows_core::Result<()>;
     #[cfg(feature = "debug-probes")]
     fn description(&self) -> String;
 }
@@ -127,6 +130,12 @@ impl<P: Screen> Running for P {
 
     fn focused_card(&self) -> Option<&Card> {
         self.menu_card()
+    }
+
+    fn set_over_shell(&self, place: Option<OverShell>) -> windows_core::Result<()> {
+        // The drawn page logs why.
+        P::View::with("over the shell", |view| view.set_over_shell(place))
+            .ok_or_else(|| E_FAIL.into())
     }
 
     #[cfg(feature = "debug-probes")]
@@ -174,7 +183,7 @@ pub fn on_screen(app: u64, handle: u64, requests: Requests) {
             handle,
             requests,
             stop: Arc::default(),
-            slots: HashMap::new(),
+            groups: HashMap::new(),
             timers: HashMap::new(),
         });
     });
@@ -220,11 +229,18 @@ pub fn tell(app: u64, event: Common) {
 fn step<P: Screen>(app: u64, event: Event<P::Drawn, P::Call>) {
     let steps = APPS.with_borrow_mut(|apps| {
         let page: &mut dyn Any = &mut *apps.pages.get_mut(&app)?.page;
-        Some(page.downcast_mut::<P>()?.step(event))
+        let page = page.downcast_mut::<P>()?;
+        page.clock(unix_now());
+        Some(page.step(event))
     });
     for step in steps.into_iter().flatten() {
         carry_out::<P>(app, step);
     }
+}
+
+fn unix_now() -> i64 {
+    let since = SystemTime::now().duration_since(UNIX_EPOCH);
+    since.map_or(0, |since| since.as_secs().cast_signed())
 }
 
 /// [`step`] for the thread's own calls: a panic ends the page alone.
@@ -239,6 +255,7 @@ fn carry_out<P: Screen>(app: u64, step: Step<P::Draw, P::Call>) {
     let handle = handle_of(app);
     match (step, handle) {
         (Step::Call(call), _) => work::<P>(app, handle, call),
+        (Step::End(group), Some(_)) => end(group),
         (Step::Draw(draw), Some(_)) => _ = P::View::with("app page", |view| P::draw(view, draw)),
         (Step::Pictures(pictures), Some(handle)) => {
             for (key, address) in pictures {
@@ -279,7 +296,7 @@ fn work<P: Screen>(app: u64, visit: Option<u64>, call: P::Call) {
     let stop = if outlives {
         Arc::default()
     } else {
-        stop_of(call.slot())
+        stop_of(call.group())
     };
     let (Some(session), Some(ui)) = (session_of(app), UI.get().cloned()) else {
         return;
@@ -295,7 +312,8 @@ fn work<P: Screen>(app: u64, visit: Option<u64>, call: P::Call) {
             log::write(&format!("{name}: {}", kind_of(error)));
         }
         ui.post(move || {
-            if outlives || handle_of(app) == visit {
+            // It may have been ended while this was on its way to the thread.
+            if !stop.is_stopped() && (outlives || handle_of(app) == visit) {
                 step_later::<P>(app, Event::Answered { call, answer });
             }
         });
@@ -306,21 +324,25 @@ fn work<P: Screen>(app: u64, visit: Option<u64>, call: P::Call) {
     }
 }
 
-/// What ends a call that is about to be made. It ends the one before in its slot.
-fn stop_of(slot: Option<u8>) -> Arc<Stop> {
+/// What ends a call that is about to be made: its group's end, or the visit's.
+fn stop_of(group: Option<u8>) -> Arc<Stop> {
     APPS.with_borrow_mut(|apps| {
         let Some(shown) = &mut apps.shown else {
             return Arc::default();
         };
-        let Some(slot) = slot else {
-            return Arc::clone(&shown.stop);
-        };
-        let stop = Arc::<Stop>::default();
-        if let Some(before) = shown.slots.insert(slot, Arc::clone(&stop)) {
-            before.stop();
+        match group {
+            Some(group) => Arc::clone(shown.groups.entry(group).or_default()),
+            None => Arc::clone(&shown.stop),
         }
-        stop
     })
+}
+
+/// Ends the calls of a group that are on their way.
+fn end(group: u8) {
+    let stop = APPS.with_borrow_mut(|apps| apps.shown.as_mut()?.groups.remove(&group));
+    if let Some(stop) = stop {
+        stop.stop();
+    }
 }
 
 /// Reads what a title's page starts with, whether or not this page stays. The title's own page tells what goes wrong.

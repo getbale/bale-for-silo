@@ -8,28 +8,20 @@ using Windows.UI.Xaml.Media;
 
 namespace Bale.Xbox.Services;
 
-/// <summary>Connects the Core map to XAML focus. Rails and page entry/return retain their scroll ownership.</summary>
+/// <summary>Gives the XAML controls around a Rust page their directions. A Rust page moves its own focus.</summary>
 internal static class XamlFocusRouter
 {
-    private static int _inputGeneration;
-
     internal static bool Applies(Frame frame) =>
         frame.Content is RustAppPage
-        || frame.Content is ShellPage { RoutesLandingFocus: true } or ShellPage { RoutesGridFocus: true };
+        || frame.Content is ShellPage { RoutesGridFocus: true };
 
+    /// <summary>Whether the direction was taken: the key is handled then.</summary>
     internal static bool TryDirection(Frame frame, KeyRoutedEventArgs e)
     {
-        if (Direction(e.Key) is not { } direction || !Applies(frame)) return false;
-        var input = direction switch
-        {
-            GridDirection.Left => FocusInput.Left,
-            GridDirection.Right => FocusInput.Right,
-            GridDirection.Up => FocusInput.Up,
-            _ => FocusInput.Down,
-        };
+        if (Direction(e.Key) is not { } direction) return false;
         try
         {
-            return Route(frame, e.OriginalSource as DependencyObject, input, e.KeyStatus.WasKeyDown) is not null;
+            return frame.Content is ShellPage { RoutesGridFocus: true } shell && shell.RouteGridFocus(e.OriginalSource as DependencyObject, direction);
         }
         catch (Exception error)
         {
@@ -48,128 +40,8 @@ internal static class XamlFocusRouter
         _ => null,
     };
 
-    internal static FocusRouteKind? TryBack(Frame frame)
-    {
-        if (!Applies(frame)) return null;
-        try
-        {
-            return Route(frame, FocusManager.GetFocusedElement() as DependencyObject, FocusInput.Back, repeat: false)?.Kind;
-        }
-        catch (Exception error)
-        {
-            Log.Error("Focus router Back", error);
-            return FocusRouteKind.Stop;
-        }
-    }
-
-    private static FocusRoute? Route(Frame frame, DependencyObject? source, FocusInput input, bool repeat)
-    {
-        var request = new Input(input, repeat, ++_inputGeneration);
-        return frame.Content switch
-        {
-            ShellPage { RoutesGridFocus: true } shell => shell.RouteGridFocus(source, request),
-            ShellPage shell => shell.RouteLandingFocus(source, request),
-            _ => null,
-        };
-    }
-
-    internal readonly record struct Input(FocusInput Key, bool Repeat, int Generation)
-    {
-        internal bool StillCurrent => Generation == _inputGeneration;
-        internal bool Horizontal => Key is FocusInput.Left or FocusInput.Right;
-    }
-
-    internal sealed record Binding(FocusZone Zone, Func<DependencyObject?, int?> Locate, Action<int, bool, Input> Move)
-    {
-        internal FocusAddress? Address(DependencyObject? source) =>
-            Locate(source) is { } index ? new FocusAddress(Zone.Id, index) : null;
-    }
-
-    internal static Binding Controls(string id, IEnumerable<Control> candidates, Control? remembered = null,
-        Control? selected = null, Control? named = null, FocusZoneLayout layout = FocusZoneLayout.Horizontal,
-        Action<Control>? focus = null) =>
-        Focusable(id, candidates.Where(IsFocusable).ToArray(), remembered, selected, named, layout, focus);
-
-    // Collection expressions bind here: CsWinRT rejects them for read-only interface types (CsWinRT1032).
-    internal static Binding Controls(string id, ReadOnlySpan<Control> candidates, Control? remembered = null,
-        Control? selected = null, Control? named = null, FocusZoneLayout layout = FocusZoneLayout.Horizontal,
-        Action<Control>? focus = null)
-    {
-        List<Control> controls = [];
-        foreach (var control in candidates)
-            if (IsFocusable(control)) controls.Add(control);
-        return Focusable(id, [.. controls], remembered, selected, named, layout, focus);
-    }
-
-    private static Binding Focusable(string id, Control[] controls, Control? remembered, Control? selected,
-        Control? named, FocusZoneLayout layout, Action<Control>? focus)
-    {
-        var zone = new FocusZone(id, controls.Length, Layout: layout)
-        {
-            Remembered = Index(Array.IndexOf(controls, remembered)),
-            Selected = Index(Array.IndexOf(controls, selected)),
-            NamedItem = Index(Array.IndexOf(controls, named)),
-        };
-        return new Binding(zone, source => Index(Array.FindIndex(controls, control => Within(source, control))),
-            (index, _, _) =>
-            {
-                if (focus is null) controls[index].Focus(FocusState.Keyboard);
-                else focus(controls[index]);
-            });
-    }
-
     internal static bool IsFocusable(Control control) =>
         control is { Visibility: Visibility.Visible, IsEnabled: true, IsTabStop: true };
-
-    internal static FocusRoute? Apply(FocusMap map, IReadOnlyList<Binding> bindings, DependencyObject? source, Input input,
-        Binding? overlay = null, Action? closeOverlay = null, Action? enterMenu = null, Action? onDirection = null,
-        Action<string>? namedEdge = null, Action? closeForRestore = null, Func<FocusAddress, bool>? allowMove = null,
-        Page? backBarOwner = null)
-    {
-        var current = overlay?.Address(source);
-        for (var index = 0; current is null && index < bindings.Count; index++)
-            current = bindings[index].Address(source);
-        if (input.Key != FocusInput.Back)
-        {
-            if (current is null && map.Overlay?.CapturesDirections != true) return null;
-            onDirection?.Invoke();
-        }
-
-        var route = FocusRouter.Route(map, current, input.Key);
-        if (route.Kind == FocusRouteKind.Stop && input.Key == FocusInput.Up && map.Overlay is null
-            && source is not null && current is { } address
-            && map.Zones.FirstOrDefault(zone => zone.Count > 0)?.Id == address.ZoneId
-            && (backBarOwner is null ? BackBar.FocusFrom(source) : BackBar.FocusFor(backBarOwner)))
-            return new FocusRoute(FocusRouteKind.Move);
-
-        switch (route.Kind)
-        {
-            case FocusRouteKind.Move when route.Target is { } target:
-                if (allowMove?.Invoke(target) == false) return new FocusRoute(FocusRouteKind.Stop);
-                var binding = overlay?.Zone.Id == target.ZoneId
-                    ? overlay
-                    : bindings.FirstOrDefault(zone => zone.Zone.Id == target.ZoneId);
-                binding?.Move(target.Item, current?.ZoneId == target.ZoneId, input);
-                break;
-            case FocusRouteKind.CloseOverlay:
-                if (route.Target is { } opener && closeForRestore is not null)
-                {
-                    closeForRestore();
-                    bindings.FirstOrDefault(zone => zone.Zone.Id == opener.ZoneId)?.Move(opener.Item, false, input);
-                }
-                else closeOverlay?.Invoke();
-                break;
-            case FocusRouteKind.NamedEdge when route.EdgeName is { } edge:
-                namedEdge?.Invoke(edge);
-                break;
-            case FocusRouteKind.EnterMenu:
-                enterMenu?.Invoke();
-                break;
-        }
-        return route;
-    }
-
-    internal static int? Index(int index) => index < 0 ? null : index;
 
     internal static bool Within(DependencyObject? source, DependencyObject region)
     {
@@ -177,5 +49,4 @@ internal static class XamlFocusRouter
             if (ReferenceEquals(node, region)) return true;
         return false;
     }
-
 }

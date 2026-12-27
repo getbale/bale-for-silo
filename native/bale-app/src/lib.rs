@@ -5,6 +5,7 @@
 //! comes out (draw this, read that, open that page). Nothing here calls Windows or waits for anything, so every rule is
 //! tested on Linux. native/bale-native runs the pages: it draws, reads and tells the host.
 
+pub mod calendar_page;
 pub mod card_grid;
 pub mod cards;
 pub mod failure_text;

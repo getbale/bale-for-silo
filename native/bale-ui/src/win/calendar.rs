@@ -1,9 +1,10 @@
-//! The Calendar's header (ui-pages.md B.2 item 6; CalendarPage), drawn for a host that keeps every decision: the
-//! month button and the filter on the button line, and the seven-day strip under it with the selected day in the
-//! middle slot. The host keeps the picker keys and actions, sends the strip's days and their places
-//! (epx) as JSON, and says how many days the selection moved so the strip slides. Under the strip, the selected day
-//! (calendar_day): its releases, or the loading tiles, the empty day or the error. Events: a button chosen, a day step,
-//! the grid entered, focus, a release opened, Retry, the pictures wanted.
+//! The Calendar's header (ui-pages.md B.2 item 6), drawn for a page that keeps every decision (native/bale-app's
+//! `calendar_page`): the month button and the filter on the button line, and the seven-day strip under it with the
+//! selected day in the middle slot. The page sends the strip's days and their places (epx), and says how many days the
+//! selection moved so the strip slides. Under the strip, the selected day (calendar_day): its releases, or the loading
+//! tiles, the empty day or the error. The month picker (calendar_picker) lies over the shell, in a container of its own
+//! that the host gives; while it is open every key is the picker's. Events: a button chosen, a day step, the grid
+//! entered, focus, a release opened, Retry, the pictures wanted, the picker's keys.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -13,18 +14,17 @@ use windows_core::{Interface, Result};
 use windows_numerics::Vector2;
 
 use super::calendar_day::{DayGrid, DayMove};
-use super::calendar_picker::PickerScene;
+use super::calendar_picker;
 use super::gfx::{Drawn, Graphics, point};
 use super::motion::Motion;
 use super::pictures::{Loader, UploadBudget};
 use super::system::{GpuMemory, Memory, UiThread};
 use super::text::{Font, Text};
-use crate::calendar::{At, Header, Move};
-use crate::calendar_content::DayContent;
-use crate::calendar_content::{Content, Event, Picker};
+use crate::calendar::{At, Header, Move, PickerKeys, week_step};
+use crate::calendar_content::{Content, DayContent, Event, Picker};
 use crate::icon::{Glyph, Icon};
-use crate::input::Action;
-use crate::layout::{Layout, TextSize, XBOX, color, scale_for};
+use crate::input::{Action, Press};
+use crate::layout::{Layout, TextSize, XBOX, color, scale_for, timing};
 use crate::log;
 use crate::trueline::{Item as Part, Rect, Screen};
 
@@ -48,7 +48,13 @@ pub struct CalendarView {
     /// The header's visuals, redrawn whole; the day's live under them.
     head: ContainerVisual,
     day: DayGrid,
-    picker: Option<PickerScene>,
+    /// The month picker while it is open.
+    picker: Option<Picker>,
+    picker_keys: PickerKeys,
+    /// Where the picker is drawn: a container over the shell, and its size in pixels.
+    over_shell: Option<(ContainerVisual, (f32, f32))>,
+    /// What keeps the drawn picker's surfaces alive.
+    _picker_drawn: Vec<Drawn>,
     window: (f32, f32),
     content: Content,
     model: Header,
@@ -89,6 +95,9 @@ impl CalendarView {
             head,
             day,
             picker: None,
+            picker_keys: PickerKeys::default(),
+            over_shell: None,
+            _picker_drawn: Vec::new(),
             window,
             content: Content::default(),
             model: Header::default(),
@@ -104,40 +113,77 @@ impl CalendarView {
         self.ui.post(move || events(event));
     }
 
-    /// The header as it is now; `slide` days the selection moved since the last call (the strip slides that far
-    /// over `slide_ms`, 0 for at once).
-    pub fn set(&mut self, content: Content, slide: i32, slide_ms: u64) -> Result<()> {
+    /// The header as it is now; `slide` days the selection moved since the last call: the strip slides that far.
+    pub fn set(&mut self, content: Content, slide: i32) -> Result<()> {
         if content == self.content && slide == 0 {
             return Ok(());
         }
         self.content = content;
-        self.draw(slide, slide_ms)
+        self.draw(slide)
     }
 
-    /// The day under the strip as it is now.
-    pub fn set_picker(
-        &mut self,
-        next: Option<(ContainerVisual, (f32, f32), Picker)>,
-    ) -> Result<()> {
-        if let Some((root, size, content)) = next {
-            if self.picker.as_ref().is_some_and(|current| {
-                current.root == root && current.size == size && current.content == content
-            }) {
-                return Ok(());
-            }
-            let mut next = PickerScene::new(root, size, content);
-            next.draw(&self.gfx)?;
-            self.picker = Some(next);
-        } else if let Some(picker) = self.picker.take() {
-            picker.root.Children()?.RemoveAll()?;
+    /// Opens the month picker, draws it anew, or closes it. It shows once it has a place over the shell.
+    pub fn set_picker(&mut self, picker: Option<Picker>) -> Result<()> {
+        if picker == self.picker {
+            return Ok(());
         }
-        Ok(())
+        if picker.is_none() {
+            self.picker_keys = PickerKeys::default();
+        }
+        self.picker = picker;
+        self.draw_picker()
+    }
+
+    /// The container over the shell that the picker is drawn in, and its size in pixels; None takes it back.
+    pub fn set_over_shell(&mut self, place: Option<(ContainerVisual, (f32, f32))>) -> Result<()> {
+        if let Some((before, _)) = self.over_shell.take() {
+            before.Children()?.RemoveAll()?;
+        }
+        self.over_shell = place;
+        self.draw_picker()
     }
 
     pub fn picker(&self) -> Option<&Picker> {
-        self.picker.as_ref().map(|scene| &scene.content)
+        self.picker.as_ref()
     }
 
+    fn draw_picker(&mut self) -> Result<()> {
+        let Some((root, size)) = &self.over_shell else {
+            self._picker_drawn = Vec::new();
+            return Ok(());
+        };
+        let drawn = match &self.picker {
+            Some(picker) => calendar_picker::draw(&self.gfx, root, *size, picker),
+            None => root
+                .Children()
+                .and_then(|children| children.RemoveAll())
+                .map(|()| Vec::new()),
+        };
+        self._picker_drawn = drawn.inspect_err(|_| self.send(Event::PickerFailed))?;
+        Ok(())
+    }
+
+    /// A key before the rules of the page under the picker. True: it is dealt with.
+    pub fn key(&mut self, press: Press) -> bool {
+        let event = if self.picker.is_some() {
+            let Some(input) = self.picker_keys.take(press) else {
+                return false;
+            };
+            input.map(Event::Picker)
+        } else {
+            let days = week_step(press).filter(|_| self.model.at() == At::Strip);
+            let Some(days) = days else {
+                return false;
+            };
+            Some(Event::Step(days))
+        };
+        if let Some(event) = event {
+            self.send(event);
+        }
+        true
+    }
+
+    /// The day under the strip as it is now.
     pub fn set_day(&mut self, day: DayContent) -> Result<()> {
         let layout = Layout::new(XBOX);
         let scale = scale_for(self.window, &XBOX);
@@ -148,7 +194,7 @@ impl CalendarView {
             self.model.focus(At::Strip);
             self.day
                 .set_focused(&self.gfx, &self.motion, &layout, false)?;
-            self.draw(0, 0)?;
+            self.draw(0)?;
             self.tell();
         }
         Ok(())
@@ -156,7 +202,7 @@ impl CalendarView {
 
     fn want(&self, keys: Vec<String>) {
         if !keys.is_empty() {
-            self.send(Event::Want(json_keys(&keys)));
+            self.send(Event::Want(keys));
         }
     }
 
@@ -203,7 +249,7 @@ impl CalendarView {
                 .set_focused(&self.gfx, &self.motion, &layout, false)?;
         }
         if self.model.focus(at) {
-            self.draw(0, 0)?;
+            self.draw(0)?;
         }
         self.tell();
         Ok(())
@@ -233,7 +279,7 @@ impl CalendarView {
                     self.day
                         .set_focused(&self.gfx, &self.motion, &layout, false)?;
                     self.model.focus(At::Strip);
-                    self.draw(0, 0)?;
+                    self.draw(0)?;
                     self.tell();
                     Move::Moved
                 }
@@ -243,7 +289,7 @@ impl CalendarView {
         let moved = self.model.apply(action);
         match moved {
             Move::Moved => {
-                self.draw(0, 0)?;
+                self.draw(0)?;
                 self.tell();
             }
             Move::Chosen(at) => self.send(Event::Chosen(at, self.button_rect(at))),
@@ -303,7 +349,7 @@ impl CalendarView {
     pub fn set_active(&mut self, active: bool) -> Result<()> {
         if active != self.active {
             self.active = active;
-            self.draw(0, 0)?;
+            self.draw(0)?;
             let on_grid = active && self.model.at() == At::Grid;
             self.day
                 .set_focused(&self.gfx, &self.motion, &Layout::new(XBOX), on_grid)?;
@@ -314,7 +360,7 @@ impl CalendarView {
     pub fn resize(&mut self, window: (f32, f32)) -> Result<()> {
         if window != self.window {
             self.window = window;
-            self.draw(0, 0)?;
+            self.draw(0)?;
             let day = self.day.current().clone();
             let scale = scale_for(self.window, &XBOX);
             let layout = Layout::new(XBOX);
@@ -359,10 +405,8 @@ impl CalendarView {
         self.rebuilding = false;
         self.head.Children()?.RemoveAll()?;
         self.gfx.recreate_device()?;
-        self.draw(0, 0)?;
-        if let Some(picker) = &mut self.picker {
-            picker.draw(&self.gfx)?;
-        }
+        self.draw(0)?;
+        self.draw_picker()?;
         let wanted = self
             .day
             .rebuild(&self.gfx, &self.motion, &Layout::new(XBOX))?;
@@ -393,7 +437,7 @@ impl CalendarView {
         })
     }
 
-    fn draw(&mut self, slide: i32, slide_ms: u64) -> Result<()> {
+    fn draw(&mut self, slide: i32) -> Result<()> {
         self.head.Children()?.RemoveAll()?;
         self.marks.clear();
         if self.content.days.is_empty() {
@@ -620,9 +664,10 @@ impl CalendarView {
         }
         viewport.Children()?.InsertAtTop(&row)?;
         root.InsertAtTop(&viewport)?;
-        if slide != 0 && slide_ms > 0 && slide.unsigned_abs() < self.content.days.len() as u32 {
+        let is_near = slide.unsigned_abs() < self.content.days.len() as u32;
+        if slide != 0 && is_near && self.motion.is_animated() {
             row.SetOffset(point(slide as f32 * pitch, 0.0))?;
-            self.motion.slide_x(&row.cast()?, 0.0, slide_ms)?;
+            self.motion.slide_x(&row.cast()?, 0.0, timing::SCROLL)?;
         }
         self._drawn = drawn;
         Ok(())
@@ -685,26 +730,4 @@ impl CalendarView {
         }
         Some(screen.to_json())
     }
-}
-
-/// The keys as a JSON array of strings.
-pub(super) fn json_keys(keys: &[String]) -> String {
-    let mut out = String::from("[");
-    for (k, key) in keys.iter().enumerate() {
-        if k > 0 {
-            out.push(',');
-        }
-        out.push('"');
-        for c in key.chars() {
-            match c {
-                '"' => out.push_str("\\\""),
-                '\\' => out.push_str("\\\\"),
-                c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
-                c => out.push(c),
-            }
-        }
-        out.push('"');
-    }
-    out.push(']');
-    out
 }

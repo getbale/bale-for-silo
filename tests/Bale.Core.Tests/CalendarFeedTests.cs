@@ -253,6 +253,5 @@ public class CalendarFeedTests
         var filter = CalendarFilters.FromPreference(value);
         Assert.Equal(expected, filter);
         Assert.Equal(filter, CalendarFilters.FromPreference(CalendarFilters.Preference(filter)));
-        Assert.False(string.IsNullOrWhiteSpace(CalendarLocale.Filter(filter, English)));
     }
 }

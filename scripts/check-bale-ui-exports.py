@@ -14,6 +14,7 @@ REQUIRED = frozenset("""
     bale_app_free
     bale_app_menu_card
     bale_app_open
+    bale_app_over_shell
     bale_app_tell
     bale_ui_abi_version
     bale_ui_artwork_pending
@@ -23,12 +24,6 @@ REQUIRED = frozenset("""
     bale_ui_bar_set
     bale_ui_bar_tab_center
     bale_ui_bar_toast_room
-    bale_ui_calendar_day
-    bale_ui_calendar_focus
-    bale_ui_calendar_open
-    bale_ui_calendar_picker
-    bale_ui_calendar_picture
-    bale_ui_calendar_set
     bale_ui_close
     bale_ui_detail_action_rect
     bale_ui_detail_focus_action

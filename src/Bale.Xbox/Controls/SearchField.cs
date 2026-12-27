@@ -15,7 +15,7 @@ namespace Bale.Xbox.Controls;
 /// invisible, and keeps the text; Clear is XAML's. Focus alone never opens the keyboard (TvSearchScreen.kt's
 /// read-only-until-Select field).
 /// </summary>
-internal sealed class SearchField : StackPanel
+internal sealed partial class SearchField : StackPanel
 {
     private readonly TextBox _box;
     private readonly Button _clear;
@@ -147,34 +147,34 @@ internal sealed class SearchField : StackPanel
 
     /// <summary>
     /// The directions on Clear, and on the text box while Rust doesn't draw the field: Up to the top bar, Down to the page,
-    /// Right from the end of the text to Clear and Left back. Null for any other element or key.
+    /// Right from the end of the text to Clear and Left back. False for any other element or key.
     /// </summary>
-    internal FocusRoute? Route(DependencyObject? source, FocusInput input)
+    internal bool Route(DependencyObject? source, GridDirection direction)
     {
         var inBox = XamlFocusRouter.Within(source, _box);
         var onClear = XamlFocusRouter.Within(source, _clear);
-        if (!inBox && !onClear) return null;
-        switch (input)
+        if (!inBox && !onClear) return false;
+        switch (direction)
         {
-            case FocusInput.Up:
+            case GridDirection.Up:
                 ShellPage.Current?.FocusSelectedTab();
                 break;
-            case FocusInput.Down:
+            case GridDirection.Down:
                 Left?.Invoke();
                 break;
-            case FocusInput.Right when inBox:
-                if (_clear.Visibility != Visibility.Visible || _box.SelectionLength != 0 || _box.SelectionStart < _box.Text.Length) return null;
+            case GridDirection.Right when inBox:
+                if (_clear.Visibility != Visibility.Visible || _box.SelectionLength != 0 || _box.SelectionStart < _box.Text.Length) return false;
                 _clear.Focus(FocusState.Keyboard);
                 break;
-            case FocusInput.Left when onClear:
+            case GridDirection.Left when onClear:
                 Enter();
                 break;
-            case FocusInput.Right when onClear:
+            case GridDirection.Right when onClear:
                 break;
             default:
-                return null;
+                return false;
         }
-        return new FocusRoute(FocusRouteKind.Stop);
+        return true;
     }
 
     /// <summary>

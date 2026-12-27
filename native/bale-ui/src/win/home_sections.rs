@@ -782,7 +782,7 @@ impl HomeSectionsView {
         if keys.is_empty() {
             return;
         }
-        self.send(Event::Want(super::calendar::json_keys(&keys)));
+        self.send(Event::Want(json_keys(&keys)));
     }
 
     /// The file of the picture `key`; none: it can't be had.
@@ -923,4 +923,26 @@ impl HomeSectionsView {
         }
         Some(screen.to_json())
     }
+}
+
+/// The keys as a JSON array of strings.
+fn json_keys(keys: &[String]) -> String {
+    let mut out = String::from("[");
+    for (k, key) in keys.iter().enumerate() {
+        if k > 0 {
+            out.push(',');
+        }
+        out.push('"');
+        for c in key.chars() {
+            match c {
+                '"' => out.push_str("\\\""),
+                '\\' => out.push_str("\\\\"),
+                c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
+                c => out.push(c),
+            }
+        }
+        out.push('"');
+    }
+    out.push(']');
+    out
 }

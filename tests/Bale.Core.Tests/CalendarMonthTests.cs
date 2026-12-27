@@ -1,6 +1,4 @@
 using System.Collections.Concurrent;
-using System.Text.Json;
-using System.Text.Json.Nodes;
 using Bale.Core.Browse;
 
 namespace Bale.Core.Tests;
@@ -69,21 +67,11 @@ public class CalendarMonthTests
         private TaskCompletionSource Detail(string movie) => _details.GetOrAdd(movie, _ => new(TaskCreationOptions.RunContinuationsAsynchronously));
     }
 
-    /// <summary>The kind of art the page would draw on each card of a day.</summary>
-    private static string[] Drawn(CalendarMonth month, DateOnly day)
-    {
-        using var stream = new MemoryStream();
-        using (var json = new Utf8JsonWriter(stream))
-        {
-            json.WriteStartObject();
-            json.WritePropertyName("cards");
-            month.WriteCards(json, day, CalendarTestSupport.English);
-            json.WriteEndObject();
-        }
-        return JsonNode.Parse(stream.ToArray())!["cards"]!.AsArray().Select(card => (string)card!["art"]!["kind"]!).ToArray();
-    }
+    /// <summary>What the page would draw on each card of a day.</summary>
+    private static string[] Drawn(CalendarMonth month, DateOnly day) =>
+        CalendarTestSupport.Releases(month, day).Select(release => release.Art).ToArray();
 
-    private static string[] Cards(int covers, int none) => [.. Enumerable.Repeat("cover", covers), .. Enumerable.Repeat("none", none)];
+    private static string[] Cards(int wide, int none) => [.. Enumerable.Repeat("wide", wide), .. Enumerable.Repeat("none", none)];
 
     [Fact]
     public async Task ADayReadsTheArtOfEightCardsAtATimeInItsOrder()
@@ -95,16 +83,16 @@ public class CalendarMonthTests
 
         await server.AskedForAsync(8);
         // A poster would only be replaced a moment later.
-        Assert.Equal(Cards(covers: 0, none: 12), Drawn(month, Day));
+        Assert.Equal(Cards(wide: 0, none: 12), Drawn(month, Day));
         Assert.Equal(Enumerable.Range(0, 8).Select(movie => $"m{movie}"), server.Asked.Order(StringComparer.Ordinal));
         server.Answer("m3");
         await server.AskedForAsync(9);
         Assert.Equal("m8", server.Asked[8]);
-        Assert.Equal("cover", Drawn(month, Day)[3]);
+        Assert.Equal("wide", Drawn(month, Day)[3]);
 
         await server.AnswerAllAsync(load);
         Assert.Equal((12, 12), (changes, server.Asked.Length));
-        Assert.Equal(Cards(covers: 12, none: 0), Drawn(month, Day));
+        Assert.Equal(Cards(wide: 12, none: 0), Drawn(month, Day));
         // The day has everything now.
         await month.LoadArtAsync(Day, () => true, () => Assert.Fail("Nothing was left to read."));
         Assert.Equal(12, server.Asked.Length);
@@ -121,11 +109,11 @@ public class CalendarMonthTests
         isShown = false;
         await server.AnswerAllAsync(load);
         Assert.Equal(8, server.Asked.Length);
-        Assert.Equal(Cards(covers: 8, none: 4), Drawn(month, Day));
+        Assert.Equal(Cards(wide: 8, none: 4), Drawn(month, Day));
 
         await server.AnswerAllAsync(month.LoadArtAsync(Day, () => true, () => { }));
         Assert.Equal(["m10", "m11", "m8", "m9"], server.Asked[8..].Order(StringComparer.Ordinal));
-        Assert.Equal(Cards(covers: 12, none: 0), Drawn(month, Day));
+        Assert.Equal(Cards(wide: 12, none: 0), Drawn(month, Day));
     }
 
     [Fact]
@@ -151,11 +139,11 @@ public class CalendarMonthTests
         await server.AskedForAsync(1);
         using var month = await server.LoadAsync();
         await server.AnswerAllAsync(load);
-        Assert.Equal(("cover", "none"), (Drawn(old, Day)[0], Drawn(month, Day)[0]));
+        Assert.Equal(("wide", "none"), (Drawn(old, Day)[0], Drawn(month, Day)[0]));
         // The session remembers it: the new month asks no server, and one read later has it from the start.
         await month.LoadArtAsync(Day, () => true, () => { });
         using var later = await server.LoadAsync();
-        Assert.Equal(("cover", "cover", 1), (Drawn(month, Day)[0], Drawn(later, Day)[0], server.Asked.Length));
+        Assert.Equal(("wide", "wide", 1), (Drawn(month, Day)[0], Drawn(later, Day)[0], server.Asked.Length));
     }
 
     [Fact]
@@ -167,9 +155,7 @@ public class CalendarMonthTests
         await server.AskedForAsync(1);
         month.Dispose();
         await server.AnswerAllAsync(load);
-        Assert.Empty(Drawn(month, Day));
         Assert.Null(month.Release(Day, 0, CalendarTestSupport.English));
-        Assert.Null(month.Find(Day, "m0", 0));
         await month.LoadArtAsync(Day, () => true, () => Assert.Fail("The month is gone."));
         month.Dispose();
         // The picker still marks its days.
@@ -199,14 +185,11 @@ public class CalendarMonthTests
         foreach (var day in new[] { Day.AddDays(1), Day.AddMonths(1), Day.AddMonths(-1), Day.AddYears(1) })
         {
             Assert.Equal(0, month.Releases(day));
-            Assert.Empty(Drawn(month, day));
             Assert.Null(month.Release(day, 0, CalendarTestSupport.English));
-            Assert.Null(month.Find(day, "m0", 0));
             await month.LoadArtAsync(day, () => true, () => Assert.Fail("No cards."));
         }
         Assert.Null(month.Release(Day, -1, CalendarTestSupport.English));
         Assert.Null(month.Release(Day, 1, CalendarTestSupport.English));
-        Assert.Equal((0, 0), (month.Find(Day, "m0", 7), month.Find(Day, "gone", 7)));
         Assert.Empty(server.Asked);
     }
 }

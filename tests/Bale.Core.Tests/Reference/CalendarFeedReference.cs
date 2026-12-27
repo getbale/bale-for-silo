@@ -24,7 +24,7 @@ internal sealed class CalendarFeedReference
     public async Task<CalendarMonthReference> LoadMonthAsync(DateOnly date, CalendarFilter filter, TimeZoneInfo timezone,
         CultureInfo culture, CancellationToken cancellationToken = default)
     {
-        var month = CalendarDayViewState.Month(date);
+        var month = CalendarTestSupport.Month(date);
         var days = await LoadRangeAsync(month.Start, month.End, filter, timezone, culture, cancellationToken).ConfigureAwait(false);
         return new CalendarMonthReference(month.Start, days);
     }

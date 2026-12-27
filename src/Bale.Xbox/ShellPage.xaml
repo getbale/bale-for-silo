@@ -28,7 +28,8 @@
          shown while the menu is open. -->
     <Border x:Name="RustMenuHost" HorizontalAlignment="Right" IsHitTestVisible="False" Visibility="Collapsed" />
 
-    <Grid x:Name="CalendarOverlayHost" />
+    <!-- What the page on screen shows over the whole screen (RustAppPage.OverShell.cs). -->
+    <Grid x:Name="PageOverlayHost" />
     <controls:OverlayMenuPanel x:Name="ContentCardMenu" />
     <controls:SignOutDialog x:Name="SignOutPrompt" />
     <controls:SkylineModalDialog x:Name="LandingSynopsisReader" />

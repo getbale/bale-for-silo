@@ -275,25 +275,33 @@ fn clear_takes_everything_away() {
 }
 
 #[test]
-fn late_answers_to_another_search_do_not_count() {
+fn another_search_ends_the_one_before() {
     let mut visit = Visit::open(&["ab"]);
     visit.library().people = vec!["Ann"];
     visit.is_slow = true;
     visit.search("x");
     assert_eq!(visit.waiting.len(), 2);
     visit.enter_text("y");
-    visit.answer();
-    visit.answer();
-    assert_eq!((visit.titles().as_str(), visit.people().len()), ("", 0));
+    assert!(visit.waiting.is_empty());
     assert_eq!(visit.screen.state, State::Loading);
-    // A failed one says nothing either.
     visit.time_up();
-    let late = visit.waiting.pop().unwrap();
     visit.press("Movies");
-    visit.waiting.insert(0, late);
-    visit.fail(ApiError::Unreadable);
     assert_eq!(visit.count(), Some("Searching…"));
     assert_eq!(visit.waiting.len(), 2);
+    visit.answer();
+    visit.answer();
+    assert_eq!((visit.titles().as_str(), visit.people().len()), ("ab", 1));
+    assert_eq!(visit.searches().len(), 1);
+}
+
+#[test]
+fn from_the_bar_focus_goes_to_the_field() {
+    let mut visit = Visit::open(&["ab"]);
+    visit.search("x");
+    visit.move_focus(false);
+    assert!(!visit.is_in_field);
+    visit.told(Told::Entered);
+    assert!(visit.is_in_field);
 }
 
 #[test]

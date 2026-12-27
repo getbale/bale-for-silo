@@ -23,6 +23,9 @@ pub trait Page: 'static {
     type Draw;
     type Call: Call;
 
+    /// The time it is, in Unix seconds: told before every event, for a page whose pictures' addresses run out.
+    fn clock(&mut self, _now: i64) {}
+
     /// Takes an event, and says what is to be done.
     fn step(&mut self, event: Event<Self::Drawn, Self::Call>) -> Vec<Step<Self::Draw, Self::Call>>;
 
@@ -52,9 +55,9 @@ pub trait Call: Send + 'static {
         false
     }
 
-    /// Of the calls with the same number the page wants the newest one's answer only: it ends the one before, which then
-    /// has no answer. Not for one that outlives the visit.
-    fn slot(&self) -> Option<u8> {
+    /// A number for the calls that the page ends together, before the visit's end ([`Step::End`]). Not for one that outlives
+    /// the visit.
+    fn group(&self) -> Option<u8> {
         None
     }
 }
@@ -91,6 +94,8 @@ pub enum Event<Drawn, C: Call> {
 pub enum Step<Draw, C> {
     Draw(Draw),
     Call(C),
+    /// End the calls with this number that are on their way ([`Call::group`]): they have no answer.
+    End(u8),
     /// Get these pictures for the drawn page; None: there is none.
     Pictures(Vec<(String, Option<Address>)>),
     /// Answer with [`Event::TimeUp`]. It replaces what the same timer of this page waited for; the page ignores a ticket

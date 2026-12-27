@@ -41,19 +41,9 @@ public sealed class CalendarMonth : IDisposable
     /// <summary>How many releases a day has; none on a day of another month.</summary>
     public int Releases(DateOnly day) => day.Year == Start.Year && day.Month == Start.Month ? _releases[day.Day - 1] : 0;
 
-    /// <summary>Writes a day's cards as bale_ui_calendar_set_day reads them.</summary>
-    public void WriteCards(Utf8JsonWriter json, DateOnly day, CalendarClock clock)
-    {
-        using var cards = Ask(day, (page, index) => page.CalendarDay(index, clock));
-        json.WriteRawValue(cards is null ? "[]"u8 : cards.Span, skipInputValidation: true);
-    }
-
     /// <summary>What opening a day's card and its menu need; null where there is none.</summary>
     public CalendarRelease? Release(DateOnly day, int index, CalendarClock clock) =>
         index < 0 ? null : Ask(day, (page, at) => page.CalendarRelease(at, index, clock));
-
-    /// <summary>Where focus returns to: the card of this title, else the one now at <paramref name="index"/> or the last; null on an empty day.</summary>
-    public int? Find(DateOnly day, string contentId, int index) => Ask(day, (page, at) => page.CalendarCard(at, contentId, index));
 
     /// <summary>
     /// Reads the art a day's cards still want, in their order, and tells <paramref name="changed"/> in the caller's

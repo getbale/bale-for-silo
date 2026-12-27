@@ -69,8 +69,6 @@ public sealed partial class LeaveDialog : UserControl
         IsHitTestVisible = false;
     }
 
-    internal XamlFocusRouter.Binding RouterZone() => Dialog.RouterActions();
-
     /// <summary>Asks before leaving when the frame's page hosts the dialog; false when nothing could ask.</summary>
     internal static bool Request(Frame frame)
     {

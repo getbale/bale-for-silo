@@ -17,7 +17,7 @@ pub enum AirTime {
 
 /// The offsets from UTC of the viewer's time zone, as `[unix seconds, minutes]` in ascending order: each holds from its
 /// time on, the first one also before it. C# computes them, so that Rust needs no time zone data.
-#[derive(Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 pub struct Offsets(Vec<(i64, i64)>);
 
 impl Offsets {

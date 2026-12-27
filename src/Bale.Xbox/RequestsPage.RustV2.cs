@@ -36,9 +36,6 @@ public sealed partial class RequestsPage
 
     private static float PixelScale => (float)DisplayInformation.GetForCurrentView().RawPixelsPerViewPixel;
 
-    /// <summary>Whether <paramref name="source"/> is the Rust page: its keys are its own, not the focus router's.</summary>
-    internal bool RustOwnsFocus(DependencyObject? source) => _rust is not null && ReferenceEquals(source, Host);
-
     private bool RustFocused => _rust is not null && Host.FocusState != FocusState.Unfocused;
 
     private void InitRust()

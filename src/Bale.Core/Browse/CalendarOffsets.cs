@@ -1,9 +1,11 @@
 namespace Bale.Core.Browse;
 
-/// <summary>The viewer's time zone as the call calendar.month takes it: Rust has no time zone data (calendar_calls/air_time.rs).</summary>
+/// <summary>The viewer's time zone for Rust, which has no time zone data (calendar_calls/air_time.rs).</summary>
 internal static class CalendarOffsets
 {
-    private const long Hour = 3600, Day = 24 * Hour;
+    private const long Day = 24 * 3600;
+    /// <summary>No time zone changes its offset twice in a week.</summary>
+    private const long Step = 7 * Day;
 
     /// <summary>
     /// The offsets from UTC in minutes, each with the Unix second it starts at, for these days and two on either side: a
@@ -13,11 +15,11 @@ internal static class CalendarOffsets
     {
         long first = Midnight(start) - 2 * Day, last = Midnight(end) + 3 * Day;
         var offsets = new List<(long From, int Minutes)> { (first, Minutes(first)) };
-        for (var hour = first; hour < last; hour += Hour)
+        for (var week = first; week < last; week += Step)
         {
-            while (Minutes(hour + Hour) != offsets[^1].Minutes)
+            while (Minutes(week + Step) != offsets[^1].Minutes)
             {
-                long before = Math.Max(hour, offsets[^1].From), after = hour + Hour;
+                long before = Math.Max(week, offsets[^1].From), after = week + Step;
                 while (after - before > 1)
                 {
                     var middle = (before + after) / 2;

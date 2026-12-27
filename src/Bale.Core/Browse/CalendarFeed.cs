@@ -28,19 +28,20 @@ public sealed class CalendarFeed
         // A first month that failed leaves the settings to this one.
         var given = first is { IsCompletedSuccessfully: true } ? first.Result.Settings : ((bool TitleArt, EpisodeImagePreference EpisodeImages)?)null;
         var known = _settings.KnownArtwork();
-        var month = CalendarDayViewState.Month(date);
+        var start = new DateOnly(date.Year, date.Month, 1);
+        var end = start.AddMonths(1).AddDays(-1);
         var (answer, page) = await _native.CallForPageAsync("calendar.month", BaleCoreApiJson.Default.CalendarMonthAnswer, cancellationToken, json =>
         {
-            json.WriteNumber("start", month.Start.DayNumber);
-            json.WriteNumber("end", month.End.DayNumber);
+            json.WriteNumber("start", start.DayNumber);
+            json.WriteNumber("end", end.DayNumber);
             json.WriteString("filter", CalendarFilters.Preference(filter));
             json.WriteString("timezone", TimezoneId(timezone));
-            WriteOffsets(json, CalendarOffsets.Of(timezone, month.Start, month.End));
+            WriteOffsets(json, CalendarOffsets.Of(timezone, start, end));
             widths.Write(json);
             if (given is { } settings) WriteSettings(json, "settings", settings.TitleArt, settings.EpisodeImages);
             WriteSettings(json, "known", known.TitleArt, known.EpisodeImages);
         }).ConfigureAwait(false);
-        return new CalendarMonth(_native, page ?? throw new BaleCoreException("calendar.month made no page."), month.Start, answer.Releases, widths,
+        return new CalendarMonth(_native, page ?? throw new BaleCoreException("calendar.month made no page."), start, answer.Releases, widths,
             given ?? _settings.KeepArtwork(known.Generation, new ArtworkSettings(answer.TitleArt, answer.EpisodeImages)));
     }
 
@@ -77,7 +78,7 @@ public sealed class CalendarFeed
         json.WriteEndObject();
     }
 
-    private static void WriteOffsets(Utf8JsonWriter json, List<(long From, int Minutes)> offsets)
+    internal static void WriteOffsets(Utf8JsonWriter json, IReadOnlyList<(long From, int Minutes)> offsets)
     {
         json.WriteStartArray("offsets");
         foreach (var (from, minutes) in offsets)
