@@ -367,14 +367,14 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
             case RustUi.KeyReply.LeaveUp:
                 // Up from the first row, the pills or a person's bio: the top bar. A pushed page's Back, whose Down comes back to Host
                 // (BackBar remembers it), where Rust still has its card; inline, the shell's selected tab; on Search the field.
-                if (_field is { } field) field.Enter();
+                if (_field is not null) _field.Enter();
                 else if (Inline) ShellPage.Current?.FocusSelectedTab();
                 else BackBar.FocusFrom(Host);
                 e.Handled = true;
                 break;
-            case RustUi.KeyReply.LeaveBack when _field is { } field:
+            case RustUi.KeyReply.LeaveBack when _field is not null:
                 // BK-4: the next Back leaves Search.
-                field.Enter();
+                _field.Enter();
                 _usedBackAt = Environment.TickCount64;
                 e.Handled = true;
                 break;
