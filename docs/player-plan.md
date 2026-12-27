@@ -1888,7 +1888,7 @@ The lifecycle audit found these ownership paths (code evidence, not a console he
 | `Mount.Item.Source` | FFmpeg `CreateMediaPlaybackItem` creates a MediaSource; Bale closed the FFmpeg wrapper but never explicitly closed this source. Native/HLS mounts also retained their disposed wrappers in mount fields. | Close the item source as well as the wrapper and clear every mount reference, including tracks, observers and streams. |
 | XAML video presenter | `SetMediaPlayer(null)` detached the explicit player, but its MediaPlayerElement remained in the page. PageFrame keeps an outgoing page during its 500 ms fade. | Remove the presenter on teardown; recreate on mount. Player navigation cache is explicitly disabled. |
 | FFmpeg / MF | Wrapper Close stops decode-ahead, clears sample providers/upload pools and drops its device-manager references. Driver allocations had no Trim call. | Borrow the MSS renderer device at Starting (also for system-decoder HEVC, before end-of-media can close the source); detach that observer, then ClearState / Flush / IDXGIDevice3::Trim after middleware Close, and release the borrowed device. Native/HLS renderer devices are OS-owned and not exposed by MediaPlayer; their source, player and XAML presenter are closed/detached. |
-| SubtitleOverlay / PGS | Overlay destruction already joined its worker and detached the swap chain. PGS windows are scoped CPU data; the overlay owns bitmap textures/queues. | Keep that destruction, detach the panel before worker GPU teardown, unbind resources and trim the private D3D11 device after its textures/views drop. |
+| Subtitle overlay / PGS | Overlay destruction already joined its worker and detached the swap chain. PGS windows are scoped CPU data; the overlay owns bitmap textures/queues. | Keep that destruction, detach the panel before worker GPU teardown, unbind resources and trim the private D3D11 device after its textures/views drop. |
 | NativeFrameDelivery | Debug-only: Dispose requests stop and joins up to 1 s; the worker destroys the native observer even if the join times out (with the frame log on, after a last drain and write). No sample survives its callback. An engine observer's clock is emptied when the engine session closes. | Unsubscribe/dispose before source Close and clear the mount's observer fields; a late worker owns its remaining cleanup. |
 | Grain | Each wrapper provider owns its `bale_grain_gpu` handle and frame textures. The zero-copy handles, heaps, landing textures and `ZeroCopyRuntime` were removed on 2026-11-27. | Normal wrapper Close destroys the grain handle; the trim after Close releases the driver's idle memory. Registries hold only Weak references. |
 | Other caches/devices | PlaybackSessions caches client/reporting services, not GPU objects. HardwareDecodeProbe caches only its report. Rust engine devices exist only during debug probes. Artwork keeps up to 48 decoded logos. | Trim short-lived probe devices before final release; drop the logo cache on background/suspend and player entry, including ignoring late cache insertions. Keep disk artwork and the OS-owned XAML compositor; `UiResidency` now clears decoded model/visible sources and Composition art/shadows on background and underneath the player (see `docs/ui-memory.md`). Release DisplayRequest and restore HDMI as before. |
@@ -1934,14 +1934,14 @@ Console verification (parent; no console test performed by the implementation ag
 
 ## PGS sidecars on packaged playback
 
-`PlaybackSubtitleResolver` accepts the server's `render`/`.sup` artifact. Original HTTP continues
+`player_subtitles/drawn.rs` (native/bale-core) accepts the server's `render`/`.sup` artifact. Original HTTP continues
 using the FFmpegInteropX stream-index sink (wrapper 0022, unchanged). HLS and progressive advertise
 `embedded_bitmap`; silo-server `subtitle_policy_v3.go` gates that boolean to embedded PGS. Neither
 external bitmap sidecars nor DVD/DVB extraction is claimed. `sidecar_bitmap` stays false. This
 removes a PGS-only burn-in requirement from an otherwise remuxable route; video or audio conversion
 required for other reasons is still the server's decision.
 
-`PgsSubtitleRange` requests `windowed=1&position=…&duration=180`, starting 30 source seconds before
+`pgs_schedule.rs` requests `windowed=1&position=…&duration=180`, starting 30 source seconds before
 the current position, and refreshes 45 seconds before coverage ends. The server defaults to a full
 track without that opt-in. Its positioned extracts retain source PTS (`-copyts` with container-start
 correction); the client must fetch again outside coverage. The cache can warm a full extracted

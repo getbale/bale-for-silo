@@ -24,7 +24,7 @@ Broadcast recordings, US TV episodes and many WEB-DLs carry them without a separ
 - **Bale**: CC1 by default and CC2-CC4 selectable; rows and columns on the 608 grid as on Android TV; the
   subtitle appearance for font, size, colours and box; 608 colours, italics and underline kept as inline
   overrides (the brief, and what FFmpeg, mpv and VLC do), with a plain flag for Android TV's look
-  (`FLAG_PLAIN`, `SubtitleOverlay.AttachCaptions(..., plain: true)`). Deliberate deviation (owner, 2026-11-25):
+  (`FLAG_PLAIN` of `bale_cc_attach`). Deliberate deviation (owner, 2026-11-25):
   the default stays styled. Captions keep their own colours, italics and underline, where Android TV and AetherEngine
   draw plain text; the player never passes `FLAG_PLAIN`. In the player: a row for each channel found, CC1 to CC4 (one row
   "CC" while CC1 is the only one), picked on the client and kept across remounts with its channel ("In the player").
@@ -47,8 +47,8 @@ fork tap (sample or GPU feeder thread, decode order)
 ```
 
 All of it is `native/bale-gpu/src/subs/cc` (platform independent) plus the overlay's live track
-(`subs/overlay.rs`, `ass.rs`, Windows). C#: `Services/ClosedCaptions.cs` (the decoder) and
-`SubtitleOverlay.AttachCaptions` (the attach, which takes the subtitle appearance).
+(`subs/overlay.rs`, `ass.rs`, Windows). The player calls it from Rust: `native/bale-core/src/player_subtitles/captions.rs`
+through `native/bale-native/src/gpu_layer.rs`, which finds the functions in bale_gpu.dll.
 
 ### The fork's tap (caption ABI 1)
 
@@ -198,7 +198,7 @@ that slows the CPU about a quarter, about 1.2 GB of usable memory):
 
 Cue times are `pts_100ns / 10000` ms on the tap's `MediaStreamSample` timeline (the fork applies the start offset
 and stream delay). That is the player clock (MediaPlayer's or IMFMediaEngine's position on the FFmpeg source), and
-the overlay's clock is the source position less `_subtitleTimingOrigin`, so the attach sets the origin to the mount's
+the overlay's clock is the source position less the subtitle's timing origin, so the attach sets the origin to the mount's
 timeline offset (`PlaybackMedia.Timeline.TimelineOffsetSeconds`; source = player + offset):
 - `original_http`: 0, the source position itself (as for the fork's bitmap subtitles).
 - Progressive remux: the plan's offset, the keyframe origin at player 0. Every seek is a reanchor: a new mount, a new
@@ -210,18 +210,19 @@ timeline offset (`PlaybackMedia.Timeline.TimelineOffsetSeconds`; source = player
 A seek inside a mount (direct play): the fork calls `bale_cc_flush`, which drops what is held and shown and queues a
 Clear for the overlay's live track, and the player pushes the clock when the seek lands. Captions come back with the
 caption data from the keyframe the seek decodes from, so a pop-on caption loaded before that keyframe shows only from
-the next caption (Media3 also reads captions from that keyframe on). A new mount clears the overlay (`ClearSubtitles`)
-before its decoder is attached. The attach waits for `_subtitleLoads` (one overlay track change at a time), so a
-sidecar load still parsing for an earlier plan cannot clear the captions' track after them; the decoder replays the
+the next caption (Media3 also reads captions from that keyframe on). A new mount clears the overlay
+before its decoder is attached. The attach waits for a text that is being read (one overlay track change at a time,
+`player_subtitles/text.rs`), so a sidecar load still parsing for an earlier plan cannot clear the captions' track after them; the decoder replays the
 cues it kept, so a late attach loses nothing. All of this is still to check on the console ("Left").
 
 ## In the player
 
-`PlayerPage.Captions.cs`, with the decisions in Bale.Core's `PlaybackClosedCaptions` (one per playback attempt: a new
-attempt, Retry or the next episode, starts with CC off, on CC1).
+`native/bale-core/src/player_subtitles/captions.rs`, with the rules in `playback_closed_captions.rs` (one state per playback
+attempt: a new attempt, Retry or the next episode, starts with CC off, on CC1). `PlayerPage.Captions.cs` tells it of mounts and
+picks, and asks the server; `PlaybackClosedCaptions` is a copy of the state for the menus.
 
-**Which mounts.** Every FFmpeg mount of an H.264, HEVC or MPEG-2 stream (`PlaybackClosedCaptions.Taps`, the route's
-codec) gets its own `ClosedCaptions` and a fresh `bale_cc_sink` token (a process-wide counter over 1..999999999), made
+**Which mounts.** Every FFmpeg mount of an H.264, HEVC or MPEG-2 stream (`taps`, the route's
+codec) gets its own decoder and a fresh `bale_cc_sink` token (a process-wide counter over 1..999999999), made
 as the source is configured, after the transport opened, and disposed with the mount (`DisposeMount`, on the UI
 thread, before the native sources close on the pool, whose last pushes then find no decoder). A remount (seek
 reanchor, HLS remount, recovery replan, quality change, the engine handing a stream to MediaPlayer) gets new ones.
@@ -263,7 +264,7 @@ attempt, since a remount's decoder starts unseen. A menu or panel already open l
 
 **Picking one** is the client's business, as Android commits a client-owned identity locally (`SubtitleTransition.kt`
 select, `TvSubtitleTransactionAdapter.kt`): no track_change replan. The mount's decoder decodes the picked channel from
-then on (`ClosedCaptions.Select`, `bale_cc_select`); a change of channel starts that channel's 608 decoder afresh and
+then on (`bale_cc_select`); a change of channel starts that channel's 608 decoder afresh and
 drops the cues kept for the previous one and the overlay's caption events at once (a `Clear`), so nothing drawn from the
 previous channel stays up, and the attach that follows draws the new channel from its next caption on (a decoder
 decodes one channel at a time, so it kept nothing of the new one). The channel already on changes nothing. Every later
@@ -273,8 +274,8 @@ selected_tracks name one: a sidecar, a burn-in or a native track), the player's 
 (`ChangeTracksAsync(null, -1, remember: false)`), so the server stops its burn-in or sidecar, and the plan that Off
 brings (adopted in place or remounted) draws CC; a refused or busy Off leaves the server subtitle and CC off. Android
 leaves the server's subtitle as it is when a player track is picked; turning it off first is the brief's rule
-(2026-11-26), so the picture never carries both. CC is drawn in the subtitle appearance (`SubtitleOverlay.AttachCaptions`
-with the same `SubtitleStyle` as text subtitles), never plain.
+(2026-11-26), so the picture never carries both. CC is drawn in the subtitle appearance (`bale_cc_attach`
+with the same `Style` as text subtitles), never plain.
 - Off ends CC at once and then takes the ordinary Off path (saved as the viewer's choice, as before). A server
   subtitle ends CC once a plan plays it, so a change the server refuses leaves CC on, as Android rolls a failed pick
   back to the committed track.
@@ -332,16 +333,14 @@ closed captions off`.
 - `tests/cc_abi.rs` (every platform): the caption ABI without an overlay: one stream with CC1 in field 1 and CC3 and
   CC4 in field 2 (data channels 1 and 2), each picked with `bale_cc_select` and decoding only its own caption; a pick
   drops what the previous channel showed; out of range channels and 708 services refused.
-- `tests/Bale.Core.Tests/ClosedCaptionsTests.cs`: the C# imports against the Rust exports and CI's list, the
-  counters' layout, the sink option; and the wrapper run against a Linux build of bale_gpu when one is in
-  native/bale-gpu/target/release (skipped otherwise, as on CI): CC1, and the CC3 row decoding a field-2 stream.
-- `tests/Bale.Core.Tests/PlaybackClosedCaptionsTests.cs`: the decisions (which mounts, which channels are offered and
-  their rows' names and track indexes, a pick with and without a server subtitle, a switch between channels, Off and a
-  server pick, a recovery and a seek reanchor keeping CC on its channel, Auto, the Options rows);
-  `PlayerClosedCaptionsWiringTests.cs` pins the player's wiring by source (a decoder and token per mount and its
-  disposal, on the picked channel, the rows in both menus, the client-only pick that switches the mount's decoder and
-  remembers nothing, the in-place answer, the timing origin, the flush clearing the overlay, the debug readout and
-  command).
+- `cargo nextest run` in native/bale-core: `playback_closed_captions.rs` (which mounts, which channels are offered, picks, Off and
+  a server subtitle) and `player_subtitles/tests/captions.rs` (a decoder and token per mount, on the picked channel, the search for
+  channels, a pick, remounts keeping CC on its channel, a refused Off, the wait for a text that is being read).
+- `cargo nextest run` in native/bale-native: `gpu_layer_tests.rs`, the declarations against bale_gpu's exports and CI's list, the
+  counters' layout, and the lines for what fails.
+- `tests/Bale.Core.Tests/PlaybackClosedCaptionsTests.cs`: the rows' names and track indexes in the menus;
+  `PlayerClosedCaptionsWiringTests.cs` pins what the page does by source (when it tells of a mount, the rows in both menus, the
+  client-only pick that remembers nothing, the sink option, the debug readout and command).
 - `cargo run --release --example cc_dump -- <clip> [cc1|cc2|cc3|cc4] [--ass|--box]` prints a local clip's captions as
   Bale decodes them (or the ASS script the overlay would draw: `--ass` in the converters' default style, `--box` in
   Bale's default appearance, a 75% black box). `ffmpeg -ss <t> -i <clip> -vf "format=rgb24,setpts=PTS+<t>/TB,ass=<script>"
