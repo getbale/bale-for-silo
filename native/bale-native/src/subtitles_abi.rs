@@ -22,7 +22,7 @@ use bale_core::windows_threads;
 use windows_core::IInspectable;
 use windows_core::Interface;
 
-use super::{E_HANDLE, E_INVALIDARG, E_POINTER, E_UNEXPECTED, OK, S_FALSE, text};
+use super::{E_HANDLE, E_POINTER, E_UNEXPECTED, OK, S_FALSE, text};
 use crate::gpu_layer::{GpuLayer, Log};
 use crate::gpu_library::BALE_GPU;
 
@@ -545,7 +545,7 @@ pub unsafe extern "C" fn bale_ui_subtitles_load(
         let font = unsafe { &*fonts.add(index) };
         // SAFETY: as above.
         let Some(name) = (unsafe { text(font.name, font.name_length) }) else {
-            return E_INVALIDARG;
+            return super::E_INVALIDARG;
         };
         if font.data.is_null() {
             return E_POINTER;
