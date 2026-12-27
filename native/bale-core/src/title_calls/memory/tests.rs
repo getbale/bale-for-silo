@@ -240,6 +240,26 @@ fn a_write_counts_from_its_begin_to_its_end() {
     assert_eq!(memory.changes(), 5);
 }
 
+/// What changes of an episode may show on its series' page, and the other way round.
+#[test]
+fn a_write_leaves_no_title_as_it_was_whichever_it_is_about() {
+    let server = TestServer::start(library);
+    let (memory, stop) = (TitleMemory::default(), Stop::default());
+    let titles = ["series", "episode", "movie"];
+    let read_all = || {
+        for id in titles {
+            let title = memory.title(api(&server, &stop), &title_of(id));
+            title.unwrap();
+        }
+    };
+    read_all();
+    read_all();
+    assert_eq!(asked(&server), titles);
+    drop(memory.begin_flag());
+    read_all();
+    assert_eq!(asked(&server), [titles, titles].concat());
+}
+
 /// How long a wait that has nothing to wait for may take.
 const SOON: Duration = Duration::from_millis(500);
 

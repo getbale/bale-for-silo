@@ -76,3 +76,6 @@ pub fn choose_track(api: Api, arguments: &TrackChoiceArguments) -> Result<(), Ap
         None => api.delete(&path),
     }
 }
+
+#[cfg(test)]
+mod tests;
