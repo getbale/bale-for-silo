@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Bale.Core.Native;
 
 namespace Bale.Core.Settings;
@@ -43,27 +42,6 @@ public sealed record SubtitleAppearance(
 
     /// <summary>SubtitleAppearance.kt sanitized(): hex colours, background opacity 0–100 and text opacity 1–100.</summary>
     public SubtitleAppearance Sanitized() => BaleCoreSubtitleAppearance.Sanitized(this);
-
-    /// <summary>
-    /// Writes the complete object a write sends (SubtitleAppearance.kt toJsonString of sanitized()); without textOpacity
-    /// for a server older than revision 14, which refuses it (wireObjectForRevision).
-    /// </summary>
-    internal void Write(Utf8JsonWriter json, bool includeTextOpacity)
-    {
-        var safe = Sanitized();
-        json.WriteStartObject();
-        json.WriteString("fontSize", Wire(safe.FontSize));
-        json.WriteString("fontFamily", safe.FontFamily);
-        json.WriteString("fontColor", safe.FontColor);
-        json.WriteString("backgroundColor", safe.BackgroundColor);
-        json.WriteString("backgroundStyle", Wire(safe.BackgroundStyle));
-        json.WriteNumber("backgroundOpacity", safe.BackgroundOpacity);
-        if (includeTextOpacity) json.WriteNumber("textOpacity", safe.TextOpacity);
-        json.WriteBoolean("textOutline", safe.TextOutline);
-        json.WriteString("textOutlineColor", safe.TextOutlineColor);
-        json.WriteString("position", Wire(safe.Position));
-        json.WriteEndObject();
-    }
 
     public static string Wire(SubtitleFontSize size) => size switch
     {

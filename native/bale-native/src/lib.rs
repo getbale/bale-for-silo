@@ -81,6 +81,9 @@
 //! page that does itself what they say. Of `bale_ui_landing_*` only `bale_ui_landing_focused_art` stays, which anchors a
 //! card menu on any page. `bale_ui_suspend` and `bale_ui_resume` also stop and start what a page follows on the server.
 //!
+//! ABI 69: `bale_core_settings_known` and `bale_core_settings_forget` give the player in C# the settings the session
+//! remembers.
+//!
 //! ## A card (a title's sections)
 //!
 //! `id`, `title`, `name` (what a screen reader says; the title if absent), `picture` (the host's key, or null), `progress`

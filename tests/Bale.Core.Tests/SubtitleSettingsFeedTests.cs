@@ -79,7 +79,7 @@ public sealed partial class SubtitleSettingsFeedTests
         using var down = InOrder((500, """{"type":"about:blank","title":"Internal Server Error","status":500}"""));
         using var failing = Connect(down);
         Assert.Null(await new SubtitleSettingsFeed(failing).ReadPreferencesAsync());
-        feed.Reset();
+        api.ForgetSettings();
         Assert.Equal(new SubtitlePreferences(), feed.Preferences);
         Assert.Equal(new SubtitleAppearanceSetting(SubtitleAppearance.Default), feed.Appearance);
         Assert.Empty(feed.LanguageSuggestions);

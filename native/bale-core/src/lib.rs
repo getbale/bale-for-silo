@@ -138,6 +138,7 @@ mod title_page;
 pub mod tone_map;
 pub mod track_preferences;
 pub mod version_notice;
+pub mod viewer_settings;
 pub mod winrt_stream;
 
 mod packet_source;

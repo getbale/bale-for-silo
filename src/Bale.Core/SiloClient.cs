@@ -131,7 +131,6 @@ public sealed partial class SiloClient : IDisposable
         Requests.Reset();
         LibraryBrowse.RatingSources.Reset();
         Settings.Reset();
-        SubtitleSettings.Reset();
         RefreshToken = refreshToken;
         AccessToken = accessToken;
         _accessTokenExpiresAt = accessTokenExpiresAt ?? _time.GetUtcNow();
@@ -149,7 +148,6 @@ public sealed partial class SiloClient : IDisposable
         Requests.Reset();
         LibraryBrowse.RatingSources.Reset();
         Settings.Reset();
-        SubtitleSettings.Reset();
         AccessToken = tokens.AccessToken;
         RefreshToken = tokens.RefreshToken;
         _accessTokenExpiresAt = ExpiresAt(tokens.ExpiresIn);
@@ -229,7 +227,6 @@ public sealed partial class SiloClient : IDisposable
         Requests.Reset();
         LibraryBrowse.RatingSources.Reset();
         Settings.Reset();
-        SubtitleSettings.Reset();
         ProfileId = profileId;
         ProfileToken = proof;
     }
@@ -346,7 +343,6 @@ public sealed partial class SiloClient : IDisposable
         Requests.Reset();
         LibraryBrowse.RatingSources.Reset();
         Settings.Reset();
-        SubtitleSettings.Reset();
         AccessToken = null;
         RefreshToken = null;
         _accessTokenExpiresAt = null;

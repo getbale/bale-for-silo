@@ -106,7 +106,7 @@ mod toast_abi;
 #[path = "app_abi/mod.rs"]
 mod app_abi;
 
-const ABI_VERSION: u32 = 68;
+const ABI_VERSION: u32 = 69;
 
 const OK: i32 = 0;
 const S_FALSE: i32 = 1;

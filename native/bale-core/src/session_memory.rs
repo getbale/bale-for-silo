@@ -5,6 +5,7 @@ use crate::calendar_calls::ArtMemory;
 use crate::landing_calls::KnownItemLimit;
 use crate::request_calls::RequestsMemory;
 use crate::title_calls::TitleMemory;
+use crate::viewer_settings::ViewerSettings;
 
 #[derive(Default)]
 pub struct Memory {
@@ -13,4 +14,5 @@ pub struct Memory {
     pub calendar_art: ArtMemory,
     pub requests: RequestsMemory,
     pub titles: TitleMemory,
+    pub settings: ViewerSettings,
 }

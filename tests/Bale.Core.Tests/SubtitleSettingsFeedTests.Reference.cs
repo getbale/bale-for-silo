@@ -156,17 +156,18 @@ public sealed partial class SubtitleSettingsFeedTests
     [Fact]
     public async Task WhatWasAskedForTheProfileBeforeIsDropped()
     {
-        using var release = new ManualResetEventSlim();
-        using var server = new LoopbackApiServer(request =>
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var server = LoopbackApiServer.Of(async request =>
         {
-            release.Wait(TimeSpan.FromSeconds(10));
-            return request.Method == "GET" ? (200, Effective) : (204, "");
+            await release.Task;
+            return request.Method == "GET" ? new(200, Effective) : new LoopbackApiAnswer(204, "");
         });
         using var api = Connect(server);
         var feed = new SubtitleSettingsFeed(api);
         var asked = Task.WhenAll(feed.RefreshAsync(), feed.SetAppearanceAsync(SubtitleAppearance.Default with { FontSize = SubtitleFontSize.Small }));
-        feed.Reset();
-        release.Set();
+        await AllAskedAsync(server, 2);
+        api.ForgetSettings();
+        release.SetResult();
         await asked;
         Assert.Equal((new SubtitlePreferences(), new SubtitleAppearanceSetting(SubtitleAppearance.Default)), (feed.Preferences, feed.Appearance));
         Assert.Empty(feed.LanguageSuggestions);

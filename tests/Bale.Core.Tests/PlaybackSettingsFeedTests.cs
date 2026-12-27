@@ -32,7 +32,7 @@ public sealed partial class PlaybackSettingsFeedTests
             (200, """{"items":[{"key":"playback.auto_play_next","value":true,"scope":"default","source":"default"}],"revision":5}"""));
         using var api = Connect(server);
         var feed = new PlaybackSettingsFeed(api);
-        Assert.Equal(new BooleanSetting(false, true, true), await feed.SetAutoPlayNextAsync(false));
+        Assert.Equal(new NextEpisodeSetting(NextEpisodeMode.Ask, true), await feed.SetNextEpisodeAsync(NextEpisodeMode.Ask));
         Assert.Equal(feed.AutoPlayNext, new BooleanSetting(false, true, true));
         await feed.UseProfileNextEpisodeAsync();
         Assert.Equal(new BooleanSetting(true, false, true), feed.AutoPlayNext);
@@ -413,6 +413,31 @@ public class BufferingQualitySettingTests
             new PlaybackSettingsFeed(api, () => null) { Memory = memory }.BufferingQuality.Value);
     }
 
+    [Fact]
+    public async Task ThePlayerFollowsTheModeThatIsKnown()
+    {
+        using var server = InOrder((200, """{"items":[{"key":"playback.buffering_quality_mode","value":"ask","scope":"profile"}],"revision":30}"""));
+        using var client = GridFeedTests.SignedIn(server);
+        Assert.Equal(BufferingQualityMode.Always, client.Playback.BufferingQualityMode());
+        await client.Settings.RefreshAsync();
+        Assert.Equal(BufferingQualityMode.Ask, client.Playback.BufferingQualityMode());
+    }
+
+    [Fact]
+    public async Task WhatIsKnownIsTheSameObjectUntilItChangesAndStaysAfterTheClientIsGone()
+    {
+        var row = """{"items":[{"key":"playback.audio_language","value":"ja","scope":"profile"}],"revision":30}""";
+        using var server = InOrder((200, row), (200, row));
+        var client = GridFeedTests.SignedIn(server);
+        var feed = client.Settings;
+        await feed.RefreshAsync();
+        var known = feed.AudioLanguage;
+        await feed.RefreshAsync();
+        Assert.Same(known, feed.AudioLanguage);
+        client.Dispose();
+        Assert.Same(known, feed.AudioLanguage);
+    }
+
     [Theory]
     [InlineData(422, """{"status":422,"title":"Validation failed","detail":"No setting named x exists in this server's contract"}""")]
     [InlineData(404, """{"status":404,"title":"Not Found","detail":"unknown setting key"}""")]
@@ -420,21 +445,22 @@ public class BufferingQualitySettingTests
     public async Task AServerWithoutTheSettingHidesItAndStillReadsAutoPlay(int status, string refusal)
     {
         using var server = InOrder(
+            (204, ""),
             // Without Next episode's Off, then without this one too.
             (status, refusal),
             (status, refusal),
             (200, """{"items":[{"key":"playback.auto_play_next","value":false,"scope":"profile"}],"revision":20}"""));
         using var api = Connect(server);
         var feed = new PlaybackSettingsFeed(api);
-        feed.StoreBufferingQuality(new(BufferingQualityMode.Never, true, true));
+        await feed.SetBufferingQualityModeAsync(BufferingQualityMode.Never);
         Assert.Equal(new BooleanSetting(false, false, true), await feed.RefreshAsync());
         Assert.Equal(new BufferingQualitySetting(), feed.BufferingQuality);
-        Assert.DoesNotContain("keys=playback.buffering_quality_mode", server.Requests[2].Parameters);
+        Assert.DoesNotContain("keys=playback.buffering_quality_mode", server.Requests[3].Parameters);
         // The Show Next Up lead came with the first settings manifest, as auto-play did, so the retry keeps it; Skip
         // Credits did too, and Skip Intros (revision 7) predates the v2 settings API.
-        Assert.Contains("keys=playback.next_up_prompt_seconds", server.Requests[2].Parameters);
-        Assert.Contains("keys=playback.intro_skip_mode", server.Requests[2].Parameters);
-        Assert.Contains("keys=playback.auto_skip_credits", server.Requests[2].Parameters);
+        Assert.Contains("keys=playback.next_up_prompt_seconds", server.Requests[3].Parameters);
+        Assert.Contains("keys=playback.intro_skip_mode", server.Requests[3].Parameters);
+        Assert.Contains("keys=playback.auto_skip_credits", server.Requests[3].Parameters);
     }
 
     [Fact]
