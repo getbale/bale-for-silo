@@ -167,3 +167,29 @@ fn a_stop_ends_the_wait_for_an_answer() {
         assert!(matches!(call.join().unwrap(), Err(ApiError::Stopped)));
     });
 }
+
+/// As C# answers while the login is good: before the question returns.
+extern "C" fn answer_at_once(_: *mut c_void, question: *const Question, _: *const u8, _: usize) {
+    // SAFETY: the question is answered once, with a readable text.
+    unsafe { bale_core_api_login(question, OLD.as_ptr(), OLD.len()) };
+}
+
+#[test]
+fn what_is_remembered_is_looked_up_with_a_login_that_is_there_at_once() {
+    let bearer = |api: Api| Some(api.headers[0].1.clone());
+    let session = ApiSession::new(String::new());
+    assert_eq!(session.at_hand(bearer), None);
+    // SAFETY: the session is open, and the answer needs no context.
+    let set =
+        unsafe { bale_core_api_set_login(&session, Some(answer_at_once), std::ptr::null_mut()) };
+    assert_eq!(set, 0);
+    assert_eq!(session.at_hand(bearer).as_deref(), Some("Bearer old"));
+
+    // C# has to renew the login first, or has none.
+    let server = TestServer::start(guarded);
+    let (host, answers) = host();
+    let session = self::session(&server, host);
+    assert_eq!(session.at_hand(bearer), None);
+    answers.send(r#""other""#).unwrap();
+    assert_eq!(session.at_hand(bearer), None);
+}

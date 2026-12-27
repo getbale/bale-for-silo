@@ -6,6 +6,7 @@ use std::sync::{Arc, LazyLock};
 use serde_json::{Value, json};
 
 use super::super::driven::rated;
+use super::super::json::{Page, cards_of};
 use super::Random;
 use crate::catalog::address::Resolver;
 use crate::catalog::card::Card;
@@ -13,7 +14,7 @@ use crate::catalog::episode_gaps::{EpisodeGap, episode_gaps};
 use crate::catalog::episodes::{Episode, Season, SpannedEpisode, episodes, seasons};
 use crate::catalog::rows::Row;
 use crate::catalog::title::Title;
-use crate::catalog::{Page, SeasonEpisodes, TitleState, wire};
+use crate::catalog::{SeasonEpisodes, TitleState, wire};
 
 /// One of a season's rows.
 #[derive(Clone)]
@@ -280,7 +281,7 @@ impl Show {
                 }
                 let seasons = read["seasons"].as_array().unwrap().iter();
                 let seasons = seasons.map(|season| season.as_i64().unwrap());
-                Page::TitleState(Box::new(TitleState {
+                Page::State(Box::new(TitleState {
                     title: self.title(id),
                     playing: read["playing"].as_str().map(|id| self.title(id)),
                     seasons: self.season_list(),
@@ -358,7 +359,7 @@ fn others(row: &str) -> Page {
             ..Card::default()
         })
     });
-    Page::of_rows(vec![Row {
+    cards_of(vec![Row {
         cards: cards.to_vec(),
         ..Row::default()
     }])

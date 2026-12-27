@@ -3,12 +3,11 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use serde::Deserialize;
-use serde_json::Value;
-
 use crate::catalog::card::Card;
+use crate::catalog::collections::CollectionTarget;
 use crate::catalog::edits;
 use crate::catalog::landing::Landing;
+use crate::title_calls::CollectionsRow;
 
 /// A row as the server gave it, but for what the card menu has changed.
 #[derive(Debug)]
@@ -19,10 +18,10 @@ pub struct OtherTitles {
     before: HashMap<String, Arc<Card>>,
 }
 
-impl From<&Landing> for OtherTitles {
-    fn from(page: &Landing) -> Self {
+impl From<Landing> for OtherTitles {
+    fn from(page: Landing) -> Self {
         Self {
-            page: page.clone(),
+            page,
             before: HashMap::new(),
         }
     }
@@ -58,27 +57,18 @@ impl OtherTitles {
     }
 }
 
-/// The page's collections row, as `title.collections` gives it (in C#: `ItemCollectionsRow`): the titles of the only
-/// collection that holds the page's title, or a card for each collection.
+/// The page's collections row: the titles of the only collection that holds the page's title, or a card for each
+/// collection.
 #[derive(Debug)]
 pub struct Collections {
-    pub facts: CollectionsFacts,
+    pub facts: CollectionsRow,
     pub titles: OtherTitles,
 }
 
-#[derive(Debug, Deserialize)]
-pub struct CollectionsFacts {
-    pub title: String,
-    /// The card of the only collection, which Explore all opens; None when the cards are collections.
-    pub collection: Option<Value>,
-    /// The type of the library each collection opens in, by the library's id.
-    library_types: HashMap<String, String>,
-}
-
 impl Collections {
-    /// The type of the library this collection's card opens in; None for any other card.
-    pub fn library_type(&self, card: &Value) -> Option<&str> {
-        let library = card["collection"]["library_id"].as_str()?;
+    /// The type of the library this collection opens in.
+    pub fn library_type(&self, collection: &CollectionTarget) -> Option<&str> {
+        let library = collection.library_id.as_ref()?;
         self.facts.library_types.get(library).map(String::as_str)
     }
 }

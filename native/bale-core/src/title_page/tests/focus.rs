@@ -157,7 +157,7 @@ fn a_button_that_is_gone_gives_focus_to_play() {
         // Not drawn by the view, which would tell its focus.
         let mut focus = |file: &str| {
             let pick = json!({ "event": "pick", "kind": "version", "file": file }).to_string();
-            page.page.step(pick.as_bytes(), None).unwrap();
+            page.page.step_json(pick.as_bytes(), None).unwrap();
             page.ask(question, driven::options())["focus"].take()
         };
         assert_eq!(focus("1"), Value::Null);

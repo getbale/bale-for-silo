@@ -1,5 +1,5 @@
 // The C# originals of the rows under a title that lead away from it, before the Rust port (docs/rust-port.md, "Page data"), for
-// differential tests only: DetailFeed.SimilarAsync and CollectionsAsync, ItemCollections and ItemCollectionsRow.
+// differential tests only: DetailFeed.CollectionsAsync, ItemCollections and ItemCollectionsRow.
 using Bale.Core.Api.Models;
 using Bale.Core.Browse;
 
@@ -119,20 +119,6 @@ internal sealed partial class TitleLoaderReference
 {
     /// <summary>TvArtworkLayout's SIMILAR surface, for the body's poster rails: 130dp posters at 1080p's 2x density.</summary>
     private const int RailPosterWidth = 260;
-
-    /// <summary>TvItemDetailViewModel loads twelve ranked cards independently of the hero, excluding the source and TV-hidden types.</summary>
-    public async Task<IReadOnlyList<MediaCard>> SimilarAsync(string contentId, CancellationToken cancellationToken = default)
-    {
-        var response = await api.Api.V2.Recommendations.Similar[contentId].GetAsync(config =>
-        {
-            config.QueryParameters.Limit = 12;
-            config.QueryParameters.PosterWidth = RailPosterWidth;
-        }, cancellationToken).ConfigureAwait(false);
-        return (response?.Items ?? [])
-            .Where(item => !string.IsNullOrWhiteSpace(item.ContentId) && item.ContentId != contentId && BrowseFeed.IsVisibleTvType(item.Type, showAudiobooks: true))
-            .DistinctBy(item => item.ContentId)
-            .Select(item => browse.ToCard(item)).ToList();
-    }
 
     /// <summary>
     /// The collections row of a movie or series page, or null for none (loadItemCollectionsRow and

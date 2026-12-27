@@ -19,14 +19,14 @@ const APPEARANCE: &str = "playback.subtitle_appearance";
 #[derive(Debug, PartialEq, Serialize)]
 pub struct SubtitleSettings {
     /// A language tag; empty for no preference.
-    language: String,
+    pub language: String,
     /// The languages seen in the library.
-    suggestions: Vec<String>,
-    mode: &'static str,
-    show_forced: bool,
-    appearance: Setting<Appearance>,
+    pub suggestions: Vec<String>,
+    pub mode: &'static str,
+    pub show_forced: bool,
+    pub appearance: Setting<Appearance>,
     /// An older server refuses an appearance with `textOpacity`.
-    text_opacity_supported: bool,
+    pub text_opacity_supported: bool,
 }
 
 pub fn subtitles(api: Api) -> Result<SubtitleSettings, ApiError> {

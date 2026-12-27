@@ -214,3 +214,62 @@ fn a_stopped_search_sends_nothing() {
     assert!(matches!(stopped, Err(ApiError::Stopped)));
     assert!(server.requests().is_empty());
 }
+
+/// The person of a credit without an id, from what the server answers.
+fn named(reply: impl Fn() -> Reply + Send + Sync + 'static) -> Option<String> {
+    let server = TestServer::start(move |_| reply());
+    let found = person_named(api(&server, &Stop::default()), "Näme O'x").unwrap();
+    let requests = server.requests();
+    assert_eq!(requests.len(), 1);
+    assert_eq!(requests[0].path(), "/api/v2/catalog/people");
+    let query = "?q=N%C3%A4me%20O%27x&limit=20";
+    assert!(
+        requests[0].target.ends_with(query),
+        "{}",
+        requests[0].target
+    );
+    found
+}
+
+#[test]
+fn a_credit_finds_its_person_by_the_exact_name_else_the_first_one() {
+    for (answer, id) in [
+        (
+            json!({ "items": [person("first", "Similar"), person("exact", "NÄME o'x")] }),
+            Some("exact"),
+        ),
+        (
+            json!({ "items": [person("first", "Similar"), { "id": "second" }] }),
+            Some("first"),
+        ),
+        // The one with the name has no id.
+        (
+            json!({ "items": [{ "id": "first" }, { "name": "näme O'X" }] }),
+            None,
+        ),
+        (json!({ "items": [] }), None),
+        (json!({}), None),
+        // Not all of them: the right one may be missing.
+        (
+            json!({ "items": [person("a", "näme o'x")], "page": { "has_more": true } }),
+            None,
+        ),
+        (
+            json!({ "items": [person("a", "näme o'x")], "page": { "next_cursor": "n" } }),
+            None,
+        ),
+    ] {
+        let found = named({
+            let answer = answer.clone();
+            move || ok(answer.clone())
+        });
+        assert_eq!(found.as_deref(), id, "{answer}");
+    }
+}
+
+#[test]
+fn a_refused_lookup_finds_nobody() {
+    for status in [403, 500] {
+        assert_eq!(named(move || Reply::status(status)), None);
+    }
+}

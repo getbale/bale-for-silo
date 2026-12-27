@@ -6,30 +6,14 @@ using Bale.Core.Detail;
 using Bale.Core.Native;
 using Bale.Core.Tests.Reference;
 using static Bale.Core.Tests.GridFeedTests;
-using MediaCard = Bale.Core.Tests.Reference.MediaCard;
 
 namespace Bale.Core.Tests;
 
-// The rows under a title that lead away from it (native/bale-core/src/title_calls/rows.rs).
+// The collections that hold a title (native/bale-core/src/title_calls/rows.rs, whose own tests have the similar titles).
 public sealed partial class TitleFeedTests
 {
-    /// <returns>Today's cards, which Rust's page has too; null when both failed the same way.</returns>
-    private static async Task<IReadOnlyList<MediaCard>?> SameSimilarAsync(LoopbackApiServer server, SiloClient old, SiloClient client, string id)
-    {
-        IReadOnlyList<MediaCard>? today = null;
-        BaleCorePage? page = null;
-        await SameCallAsync<int?>(server, old, client, async c => (today = await TitleLoaderReference.Of(c).SimilarAsync(id)).Count, async c =>
-        {
-            (_, page) = await c.Settings.Native!.CallForPageAsync("title.similar", BaleCoreApiJson.Default.JsonElement,
-                arguments: json => json.WriteString("id", id));
-            return page!.Rows().Sum(row => row.Cards);
-        });
-        using (page) if (today is not null) RustPortCatalogDifferentialTests.AssertSameGridCards(today, page!);
-        return today;
-    }
-
     /// <summary>What the call says besides its page.</summary>
-    private sealed record CollectionsAnswer(string Title, PageCard? Collection, Dictionary<string, string> LibraryTypes);
+    private sealed record CollectionsAnswer(string Title, CollectionTarget? Collection, Dictionary<string, string> LibraryTypes);
 
     private static readonly JsonSerializerOptions FromRust = new()
     {
@@ -81,7 +65,7 @@ public sealed partial class TitleFeedTests
 
         var cards = new MediaRow("", "", today.IsPreview ? "" : CollectionRowsReference.SectionType, false, CardShape.Poster, today.Cards);
         using (page) RustPortCatalogDifferentialTests.AssertSameRows([LandingRow.Of(cards)], page!);
-        if (today.Collection is { } collection) RustPortCatalogDifferentialTests.AssertSameCard(new LandingCard(collection), answer!.Collection);
+        Assert.Equal(today.Collection?.Collection, answer!.Collection);
         return today;
 
         static string[] Facts(string title, bool isPreview, IEnumerable<KeyValuePair<string, string>> libraryTypes) =>
@@ -126,7 +110,7 @@ public sealed partial class TitleFeedTests
     [Theory]
     [InlineData(1)]
     [InlineData(2)]
-    public async Task RandomRowsUnderATitleAreTheSame(int seed)
+    public async Task RandomCollectionsRowsAreTheSame(int seed)
     {
         var answers = new CatalogAnswerGenerator(new Random(70_000 + seed));
         Answer answer = _ => null;
@@ -136,42 +120,11 @@ public sealed partial class TitleFeedTests
         var kinds = new HashSet<string>();
         for (var i = 0; i < 300; i++)
         {
-            var similar = answers.Similar();
-            answer = _ => (200, similar);
-            await SameSimilarAsync(server, old, client, answers.Pick("m", "c0", "c1", "s1", "a b/c?d=é&%41"));
             answer = HeldBy(answers.ItemCollections(), ("/libraries", 200, answers.Libraries()));
             var row = await SameCollectionsAsync(server, old, client, answers.Pick(Ids), answers.Pick("movie", "series", " Movie ", "SERIES"));
             kinds.Add(row is null ? "none" : row.IsPreview ? "preview" : "also in");
         }
         Assert.Equal(["also in", "none", "preview"], kinds.Order(StringComparer.Ordinal));
-    }
-
-    [Theory]
-    [InlineData("""{"items":[{"content_id":"m","type":"movie"},{"content_id":"z","type":"movie"},{"content_id":"b","type":"ebook"},{"content_id":"b","type":"movie"},{"type":"movie"},{"content_id":"a","type":"audiobook"},{"content_id":"z","type":"movie"}]}""", "z", "b", "a")]
-    [InlineData("""{"items":[{"content_id":"m","type":"movie"}]}""")]
-    [InlineData("""{"items":null}""")]
-    [InlineData("{}")]
-    [InlineData("null")]
-    [InlineData("[]")]
-    [InlineData("")]
-    public async Task SimilarTitlesAreThoseTvCanOpenEachOnce(string json, params string[] ids)
-    {
-        using var server = new LoopbackApiServer(_ => (200, json));
-        using var old = SignedIn(server);
-        using var client = SignedIn(server);
-        Assert.Equal(ids, (await SameSimilarAsync(server, old, client, "m"))!.Select(card => card.ContentId));
-        Assert.All(server.Requests, request => Assert.Equal("/api/v2/recommendations/similar/m", request.Path));
-    }
-
-    [Theory]
-    [InlineData(404, """{"title":"Not found","detail":"No such title"}""")]
-    [InlineData(500, """{"title":"Down"}""")]
-    public async Task RefusedSimilarTitlesKeepTheServersWords(int status, string json)
-    {
-        using var server = new LoopbackApiServer(_ => (status, json));
-        using var old = SignedIn(server);
-        using var client = SignedIn(server);
-        Assert.Null(await SameSimilarAsync(server, old, client, "m"));
     }
 
     private static string Personal(string id, string? creator = null) => Card(id, source: "user", library: null, creator: creator);

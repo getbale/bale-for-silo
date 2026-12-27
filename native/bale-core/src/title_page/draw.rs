@@ -39,20 +39,13 @@ static USUAL_ART: WideArtRules = WideArtRules {
 };
 
 impl TitlePage {
-    /// The whole page, or the hero and the buttons alone; null before its title is here.
-    pub(super) fn draw(&mut self, what: Extent, options: &DrawOptions) -> Result<Vec<u8>, String> {
-        let json = self.drawing(what, options, |drawing| serde_json::to_vec(drawing));
-        json.unwrap_or_else(|| Ok(b"null".to_vec()))
-            .map_err(|_| "a title page's drawing is no JSON".to_owned())
-    }
-
     /// Lets `read` have the page's drawing. What is for one drawing only is in the first that has a place for it: a slot, and
-    /// focus that is put back.
-    pub(super) fn drawing<T>(
+    /// focus that is put back. None before its title is here.
+    pub fn drawing<T>(
         &mut self,
         what: Extent,
         options: &DrawOptions,
-        read: impl FnOnce(&TitleJson) -> T,
+        read: impl FnOnce(TitleJson) -> T,
     ) -> Option<T> {
         self.seasons.look_on(options.today);
         let said = self.said()?;
@@ -66,7 +59,7 @@ impl TitlePage {
         let back = self.focus.place_back(&drawing, &outlook);
         drawing.focus = back.or_else(|| self.focus.place(&drawing, &outlook));
         let to = drawing.focus.map(|to| self.focus.spot_at(to, &drawing));
-        let read = read(&drawing);
+        let read = read(drawing);
         self.focus.drawn(&placed, back.is_some(), to);
         Some(read)
     }

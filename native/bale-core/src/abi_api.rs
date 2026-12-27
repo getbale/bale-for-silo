@@ -25,7 +25,7 @@ use crate::request_calls;
 use crate::server_probe;
 use crate::session_memory::Memory;
 use crate::settings_calls;
-use crate::title_calls::{self, EpisodesArguments, SeasonsArguments, Write};
+use crate::title_calls::{self, Write};
 
 mod titles;
 
@@ -155,38 +155,17 @@ fn run(
         "landing.for_you" => landing(landing_calls::for_you(api, &arguments(start)?)?),
         "grid.page" => grid(grid_calls::page(api, &arguments(start)?)?),
         "library.collections" => grid(grid_calls::collections(api, &arguments(start)?)?),
-        "people.resolve" => plain(&grid_calls::resolve(api, &arguments(start)?)?),
         "title.read" => {
             let read = title_calls::title(api, &arguments(start)?)?;
             title(Arc::new(read))
         }
         "title.kept" => title(memory.titles.title(api, &arguments(start)?)?),
-        "title.now" => title(memory.titles.title_now(api, &arguments(start)?)?),
         "title.page_ahead" => plain(&memory.titles.read_page_ahead(api, &arguments(start)?)?),
-        "title.seasons" => {
-            let arguments: SeasonsArguments = arguments(start)?;
-            let seasons = title_calls::seasons(api, &arguments)?;
-            if arguments.native {
-                return only_page(Page::Seasons(seasons));
-            }
-            plain(&seasons)
-        }
-        "title.episodes" => {
-            let arguments: EpisodesArguments = arguments(start)?;
-            if arguments.native {
-                let episodes = title_calls::season_episodes(api, &arguments)?;
-                return only_page(Page::Episodes(episodes));
-            }
-            plain(&title_calls::episodes(api, &arguments)?)
-        }
-        "title.state" => {
-            let state = memory.titles.title_state(api, &arguments(start)?)?;
-            only_page(Page::TitleState(Box::new(state)))
-        }
-        "title.similar" => only_page(title_calls::similar(api, &arguments(start)?)?),
+        "title.seasons" => plain(&title_calls::seasons(api, &arguments(start)?)?),
+        "title.episodes" => plain(&title_calls::episodes(api, &arguments(start)?)?),
         "title.collections" => {
             let (row, page) = title_calls::collections(api, &arguments(start)?)?.unzip();
-            Ok((json(&row)?, page))
+            Ok((json(&row)?, page.map(Page::Landing)))
         }
         "title.favorite" => plain(&title_calls::is_favorite(api, &arguments(start)?)?),
         "calendar.month" => {
@@ -268,11 +247,6 @@ fn grid(answer: GridAnswer) -> Result<Answer, Failed> {
 /// A result without a page.
 fn plain(result: &impl Serialize) -> Result<Answer, Failed> {
     Ok((json(result)?, None))
-}
-
-/// A result C# only hands on.
-fn only_page(page: Page) -> Result<Answer, Failed> {
-    Ok((json(&())?, Some(page)))
 }
 
 fn json(value: &impl Serialize) -> Result<Vec<u8>, Failed> {

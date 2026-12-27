@@ -58,7 +58,7 @@ public sealed class TitleFiles
         writer.WriteStartObject("viewer");
         WriteDisplayMatch(writer);
         if (auto is null) writer.WriteNull("auto");
-        else writer.Record("auto", auto, TitlePageJson.Default.AutoTracks);
+        else writer.Record("auto", auto, AutoTracksJson.Default.AutoTracks);
         writer.WriteEndObject();
         writer.Text("file", fileId);
     }, BaleCoreJson.Default.PlaybackLaunch);

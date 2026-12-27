@@ -49,16 +49,6 @@ internal static class PlaybackEditions
         return editions;
     }
 
-    public static bool HasChoices(IReadOnlyList<PlaybackEdition> editions) => editions.Count > 1;
-
-    public static PlaybackEdition? Current(IReadOnlyList<PlaybackEdition> editions, FileVersion? currentVersion) =>
-        editions.FirstOrDefault(edition => currentVersion?.FileId is { } id && edition.FileIds.Contains(id)) ?? editions.FirstOrDefault();
-
-    /// <summary>TvPlaybackSelectorRow.kt scopes Version choices to the current edition when Edition shows.</summary>
-    public static IReadOnlyList<FileVersion> ScopedVersions(IReadOnlyList<FileVersion> versions,
-        IReadOnlyList<PlaybackEdition> editions, FileVersion? currentVersion) =>
-        HasChoices(editions) ? Current(editions, currentVersion)?.Versions ?? [] : versions;
-
     /// <summary>"" for the unnamed edition.</summary>
     internal static string Key(string? key) => key?.Trim() ?? "";
 

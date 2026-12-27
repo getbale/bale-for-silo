@@ -20,8 +20,8 @@ internal sealed partial class DebugServer
             PlayerRequest player => $"content={DebugNavigationHistory.Identity(player.Detail.ContentId)} file={DebugNavigationHistory.Identity(player.Selection.FileId ?? "auto")}",
             SeriesDetailEntry series => $"content={DebugNavigationHistory.Identity(series.SeriesId)} episode={DebugNavigationHistory.Identity(series.EpisodeId ?? "none")} season={series.SeasonNumber}",
             RustAppEntry { LibraryId: { } library } => $"library={DebugNavigationHistory.Identity(library)}",
+            RustAppEntry { Title: { } title } entry => RustAppPage.DebugHistoryParameters(entry, title),
             RustAppEntry app => app.Kind,
-            _ when e.SourcePageType == typeof(RustDetailPage) => RustDetailPage.DebugHistoryParameters(e.Parameter),
             _ => string.Empty,
         };
         DebugNavigationHistory.Shared.Add("page", $"{page} mode={e.NavigationMode} {parameters}".TrimEnd());
@@ -208,27 +208,28 @@ internal sealed partial class DebugServer
 
         var wasPlayer = frame.Content is PlayerPage;
         // Detail as the app opens it (ShellPage.OpenDetail, DetailRoute): episodes and seasons open their series in place.
-        var (detailPage, detailParameter) = DetailRoute.Target(request.ContentId);
-        if (!frame.Navigate(detailPage, detailParameter) || frame.Content is not RustDetailPage detail)
+        if (!DetailRoute.Navigate(frame, client, request.ContentId) || frame.Content is not RustAppPage { ShowsTitle: true } detail)
             return ("500 Internal Server Error", "Detail navigation failed\n");
         // A stopped player must never become a Back destination that starts itself again.
         if (wasPlayer && frame.BackStack.Count > 0) frame.BackStack.RemoveAt(frame.BackStack.Count - 1);
         while (SameProfile() && ReferenceEquals(frame.Content, detail))
         {
             cancellation.ThrowIfCancellationRequested();
-            if (detail.DebugNavigationState == "not-found") return ("404 Not Found", "unknown content id\n");
-            if (detail.DebugNavigationState == "failed") return ("500 Internal Server Error", "Detail load failed\n");
-            if (detail.DebugNavigationState == "loaded" && detail.IsLoaded && !PageFrame.IsTransitioning)
+            var title = detail.DebugTitle;
+            var state = title.State.State;
+            if (state == "not-found") return ("404 Not Found", "unknown content id\n");
+            if (state == "failed") return ("500 Internal Server Error", "Detail load failed\n");
+            if (state == "loaded" && detail.IsLoaded && !PageFrame.IsTransitioning)
             {
-                var selection = await detail.DebugSelectPlaybackAsync(request, cancellation);
+                var selection = await title.SelectPlaybackAsync(request, cancellation);
                 cancellation.ThrowIfCancellationRequested();
                 if (!SameProfile() || !ReferenceEquals(frame.Content, detail))
                     return ("409 Conflict", "navigation or profile changed during file selection\n");
                 if (selection.Status != "200 OK") return selection;
-                if (!play) return ("200 OK", NavigationSummary() + "Status: loaded\n" + detail.DebugSelection);
+                if (!play) return ("200 OK", NavigationSummary() + "Status: loaded\n" + title.Selection);
                 if (OpenPopups().Count > 0) return ("409 Conflict", "dismiss the open overlay before playback\n");
                 cancellation.ThrowIfCancellationRequested();
-                await detail.DebugOpenPlayerAsync(request).WaitAsync(cancellation);
+                await title.OpenPlayerAsync(request, cancellation);
                 if (!SameProfile()) return ("409 Conflict", "profile changed during playback handoff\n");
                 if (frame.Content is not PlayerPage player) return ("409 Conflict", "Detail Play handoff failed; no player opened\n");
                 while (SameProfile() && ReferenceEquals(frame.Content, player))

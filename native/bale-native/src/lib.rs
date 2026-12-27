@@ -12,8 +12,7 @@
 //! - The two WinRT pointers are borrowed for the call. The page holds its own references, and drops them, its visuals,
 //!   its graphics device and its threads' work when it closes.
 //! - Panics stop at the boundary, and end the page alone (`E_UNEXPECTED`).
-//! - One page at a time, Home (`bale_ui_open`), a page of bale-app (`bale_app_open`) or Detail (`bale_ui_detail_open`,
-//!   ABI 8; ABI 9 adds `bale_ui_detail_set_top`);
+//! - One page at a time: Home (`bale_ui_open`) or a page of bale-app (`bale_app_open`);
 //!   ABI 18 adds Choose a picture (`bale_ui_pictures_open`, `_set`, `_picture`, `_focus`); ABI 19 the player controls
 //!   (`bale_ui_player_open`, `_set`, `_show`, `_progress`, `_focus`), ABI 20 its track menus (`bale_ui_player_menu`);
 //!   ABI 24 Customize Home (`bale_ui_home_sections_open`, `_set`, `_focus`, `_picture`);
@@ -70,8 +69,7 @@
 //! gives a page a container over the shell when it asks for one (its month picker); null takes it back. `bale_ui_key` takes
 //! the bumpers, and a release does something while the picker is open.
 //!
-//! ABI 66: the Requests page and the page of a requested title too. The Detail page's JSON has the action kinds
-//! of ABI 44 no more, and `bale_ui_detail_set` takes no card: the JSON's `focus` says where focus goes.
+//! ABI 66: the Requests page and the page of a requested title too.
 //! `bale_app_fail_next_call` (debug server) takes whether the call gets the answer of a server that has nothing, instead of
 //! none.
 //!
@@ -81,19 +79,13 @@
 //! page that does itself what they say. Of `bale_ui_landing_*` only `bale_ui_landing_focused_art` stays, which anchors a
 //! card menu on any page. `bale_ui_suspend` and `bale_ui_resume` also stop and start what a page follows on the server.
 //!
-//! ## A card (a title's sections)
-//!
-//! `id`, `title`, `name` (what a screen reader says; the title if absent), `picture` (the host's key, or null), `progress`
-//! (0 to 1, or null), `watched`, `episodes_left` (or null) and `badges`: `[{"position": "top_left" | "bottom_left" |
-//! "bottom_right" | "left_edge" | "right_edge", "text", "fill", "ink", "edge"}]`, colours as 0xAARRGGBB numbers, text already
-//! uppercased if the overlay style says so. `badge_style` holds the overlay's sizes in epx (`font_size`, `weight`,
-//! `tracking`, `height`, `pad_x`, `pad_y`, `border`, `radius`, `gap`, `inset`, `status_reserve`, `scale`) and `band`,
-//! `flush_edges`.
+//! ABI 69: a title's page too, and `bale_ui_detail_open`, `_set`, `_set_top`, `_set_state` and `_picture` are gone.
+//! `bale_app_title(app, id, length)`: the title with this id that the page gave the player, as a page of bale-core, freed with
+//! `bale_core_page_free`; null when it gave none. `bale_app_menu_card` gives an episode's facts where one has focus.
 //!
 //! ABI 34: bale_ui_close(handle, transition) leaves the last grid, landing or Detail visual
-//! on the outgoing host until XAML unloads it when transition is nonzero. It also adds a final disk-hit flag to detail
-//! picture deliveries. bale_ui_return_slot reads the focused landing slot or grid line. bale_ui_artwork_pending returns 1
-//! for visible disk decodes still pending.
+//! on the outgoing host until XAML unloads it when transition is nonzero. bale_ui_return_slot reads the focused landing slot or
+//! grid line. bale_ui_artwork_pending returns 1 for visible disk decodes still pending.
 //!
 //! ABI 36: `bale_ui_panel_update(handle, json)` gives the open menu panel new row state and keeps its focus and scroll;
 //! the panel JSON adds rows' `muted` (dimmed, still focusable).
@@ -118,64 +110,12 @@
 //!
 //! ## The Detail page (ABI 8)
 //!
-//! A title's page (ui-pages.md B.1 Detail): the hero, the action row and the sections, over the whole host page (no
-//! top bar). The host keeps the server calls, the artwork cache, the reader, the player, the menus and Back.
+//! What a title's page and that of a requested title are drawn with (ui-pages.md B.1 Detail). Both are pages of ABI 63; of
+//! their own they need only the place of a button and focus on it:
 //!
-//! - `bale_ui_detail_open(compositor, container, width, height, scale, assets, assets_length, events, &handle)`: the
-//!   page starts with its skeleton.
-//! - `bale_ui_detail_set(handle, json, section, column)`: `{"badge_style": {...} | null, "hero": {as a landing card's},
-//!   "actions": [{"kind": "play" | "restart" | "trailer" | "watchlist" | "more" | "coming-soon", "label", "detail" (Resume's time
-//!   left, or null), "progress" (0 to 1, or null), "on" (watchlist: on the list)}], "sections": [{"kind" (what the
-//!   section is, any text; none: it is known by its place and card count), "title", "count"
-//!   (text, or null), "shape": "cast" | "poster" | "wide" | "facts", "cards": [cards, cast cards with "role"],
-//!   "facts": [{"label", "value"}] (the Details facts, one focus stop; no cards), "tabs": [{"name", "number" (the
-//!   season's, by which the events name the tab), "count",
-//!   "accessible_count" (the count in the tab's name for the host; none: "count"),
-//!   "watched" (0 to 1)}] (the episodes' season tabs, in place of the heading; a card's "season" is its tab; a card
-//!   with no "picture" may have "title_art": {"logo", "background" (or none)}, the logo over the background blurred;
-//!   "explore": the Explore all card that ends a poster row; "gap": {"heading", "date", "spoken" (the card's
-//!   name for the host), "still" or "background" (a picture key, or neither), "missing", "opens"}: an episode that isn't
-//!   here, the two lines over that picture darkened (gray when "missing"); Select does nothing on it, unless it "opens"),
-//!   "play_sign" (every card carries the play sign), "selected" (the selected tab), "remember" (the card the rail rests on)}]}`. Focus
-//!   goes to card (`section`, `column`) when both are 0 or more, else stays on its button or card, wherever that is
-//!   now (first: the action row; one that is gone: Play).
-//! - `bale_ui_detail_set_state(handle, state, heading, label)`: 0 the content, 1 the skeleton, 3 error (heading, and
-//!   the button `label`). ABI 61: with 1, `heading` is what the skeleton has under the action row: "movie" (or empty)
-//!   the cast, "series" the episodes (a pill for the season tabs over wide cards), "none" nothing. Another one while the
-//!   page loads draws the skeleton again; any other text is E_INVALIDARG.
-//! - ABI 61: a section with `"loading": true` and no tabs, cards or skeletons is the episodes before their seasons are
-//!   known: the "series" skeleton's pill and cards, in the same places, where the tabs and the cards then come. It has
-//!   no heading and takes no focus. A section with `"empty": text`, tabs and no cards says the text where its cards would
-//!   start (and shows no skeleton cards); the row keeps its height and only its tabs take focus: focus on an episode that
-//!   goes with this drawing moves to the selected tab.
-//! - "remember" and "remember_slot" (ABI 9) are any section's, in the page's first drawing as in every other. A section
-//!   that differs in nothing else keeps its visuals and moves to the place (ABI 61: it was drawn again).
-//! - ABI 61: `"focus"` in the JSON puts focus somewhere in the same drawing: `{"section", "column"}` as the call's two
-//!   numbers, which it goes before, or `{"action": index in this JSON's "actions"}` as `bale_ui_detail_focus_action` right
-//!   after the call. `bale_ui_detail_set_top` takes the action alone. Null, none, or a place that isn't there: it stays.
-//! - ABI 61: focus that stays on a card stays on the one with its "id" in the section of the same "kind", wherever that is
-//!   now, in the visible slot it had. The host need not name it: it learns of focus from posted events, so what it knows
-//!   may be a press behind, and a "remember" without "remember_slot" doesn't move the row that has focus. What goes before
-//!   this, if it is there: `"focus"`, the call's two numbers, that row's "remember" with "remember_slot". A card that is
-//!   gone, or has no "id" or no "kind" to know it by: the row goes where "remember" says, as before.
-//! - `bale_ui_detail_picture(handle, key, path, cached)`: the file of a wanted
-//!   picture, or a null path when there is none; `bale_ui_detail_focus_action(handle, index)`.
-//! - ABI 9: `bale_ui_detail_set_top(handle, json)`: the hero and the actions alone, from `bale_ui_detail_set`'s shape
-//!   (its sections ignored); a section's "remember_slot" puts the remembered card in that visible slot once, and
-//!   "skeletons_before"/"skeletons_after" draw skeleton cards (no focus) at the rail's ends (a season loading).
-//! - `events(kind, first, second, text, length)`: 1 a card chosen (section, column); 2 the pictures wanted now
-//!   (as the landing's); 3 focus (`first` -2 the synopsis, -1 action `second`, -3 the state's button, -4 season tab
-//!   `second`, -5 nothing on the page (the host's back bar), else section and column); 4 an action chosen (its index,
-//!   `text` its kind); 5 Select on the synopsis (open the
-//!   reader); 6 the state's button. Back, and Up from the first zone (to the host's back bar, TB-9), are `bale_ui_key`'s
-//!   replies.
-//!   ABI 61: 7 Select on a season tab (`first` the tab; focus stays); 8 a new press Left (`first` -1) on the first or
-//!   Right (1) on the last card of a section with tabs, where nothing moves (never the repeats of a held key).
-//! - ABI 61, `text` of 1, 3 and 7: what the event is about, since its indices may belong to an older drawing. A card
-//!   `{"row": its section's "kind" or null, "item": its id, "column", "slot": the visible slot it rests in, "name"}`, the
-//!   facts the same with "item" null; an action `{"action": its kind, "name"}`; a season tab `{"tab": its "number", or its
-//!   index without one, "name"}`; the synopsis `{"synopsis": true, "name"}`; the state's button and nothing `{"name"}`.
-//!   "name" is what a screen reader says (`tests/data/detail-events.json` has one of each).
+//! - `bale_ui_detail_action_rect(handle, index, rect)`: the button at rest (left, top, width and height, each a fraction of
+//!   the page's width), S_FALSE when it has no place: the host opens a menu at it.
+//! - `bale_ui_detail_focus_action(handle, index)`: focus on a button, without a slide.
 //!
 //! ## Settings (ABI 12)
 //!
@@ -219,9 +159,6 @@ use bale_core as _;
 #[cfg(windows)]
 mod abi;
 #[cfg(any(windows, test))]
-mod art_json;
-#[cfg(any(windows, test))]
-mod detail_json;
 #[cfg(any(windows, test))]
 mod dialog_json;
 #[cfg(any(windows, test))]

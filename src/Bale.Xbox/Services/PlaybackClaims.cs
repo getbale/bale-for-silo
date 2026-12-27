@@ -69,6 +69,8 @@ internal static class PlaybackClaims
     {
         var hardware = await probe;
         SetVersionMatch(hardware, (await rav1g).Usable);
+        // A page that opened meanwhile was told of no display.
+        RustUi.Current?.App?.TellDisplay(DisplayVersionMatch.Current);
     }
 
     private static void SetVersionMatch(HardwareDecodeLimits? hardware, bool rav1g)

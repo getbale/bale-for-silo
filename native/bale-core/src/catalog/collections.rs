@@ -6,7 +6,7 @@
 
 use std::collections::HashSet;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use super::address::Resolver;
 use super::card::Card;
@@ -16,7 +16,7 @@ use crate::dotnet::is_blank;
 pub const SECTION_TYPE: &str = "collection_posters";
 
 /// What a collection's card opens: a server collection in its library, or a personal one and its maker.
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct CollectionTarget {
     pub id: String,
     pub user_collection: bool,

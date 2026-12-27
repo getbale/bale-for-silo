@@ -91,8 +91,7 @@ public sealed partial class BackBar : Grid
     {
         // Inline catalog and collection pages live in the shell's frame, beneath its own top bar.
         if (content is not (SettingsPage or HomeSectionsPage or ServerListPage
-            or RustAppPage or RustDetailPage
-            )
+            or RustAppPage)
             || content is not Page { Content: Grid root } page || Installed.TryGetValue(page, out _)) return;
 
         var bar = new BackBar { _frame = frame, _pushed = true };

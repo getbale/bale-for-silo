@@ -1,19 +1,22 @@
-//! What a title's page is told, and the steps it answers with. Both are JSON.
+//! What a title's page is told, and the steps it answers with.
 
-use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use std::sync::Arc;
 
-use super::focus::{CardSpot, Spot};
+use serde::Serialize;
+
+use super::focus::Spot;
 use super::returns::Played;
-use crate::catalog::title::Flag;
-use crate::catalog::title_json::SectionKind;
+use crate::artwork_settings::ArtworkSettings;
+use crate::catalog::episodes::Season;
+use crate::catalog::landing::Landing;
+use crate::catalog::title::{Flag, Title};
+use crate::catalog::{SeasonEpisodes, TitleState};
 use crate::dotnet::trim_lower;
+use crate::title_calls::CollectionsRow;
 use crate::title_choice::{Pick, TrackWrite, Viewer};
 
 /// Cards, buttons and seasons are named by what they are: a place would be one of the drawing on screen, which may be older
 /// than what the page has now.
-#[derive(Deserialize)]
-#[serde(tag = "event", rename_all = "snake_case")]
 pub enum Event {
     /// The page is shown for the first time, or the viewer chose Retry.
     Open {
@@ -25,54 +28,40 @@ pub enum Event {
         /// The episode of that season.
         episode: Option<String>,
     },
-    /// A read has its answer. What it brings besides its page is in `facts`.
-    Answer {
-        ask: u32,
-        #[serde(default)]
-        facts: Value,
-    },
+    /// A read has its answer, or a write is done.
+    Answer { ask: u32, answer: Answer },
     Failed {
         ask: u32,
         not_found: bool,
         /// What the page can say about it.
         message: String,
     },
-    Focus(FocusMoved),
+    /// Where focus is now; None while the page shows its error.
+    Focus(Option<Spot>),
     /// The viewer pressed a direction.
     Key,
     /// Focus has rested on a season's tab for TM-10's time. A tab is its season's number.
-    Rested {
-        tab: i64,
-    },
+    Rested { tab: i64 },
     /// Select on a season's tab.
-    Chosen {
-        tab: i64,
-    },
+    Chosen { tab: i64 },
     /// A press at an end of the loaded episodes.
-    Edge {
-        side: Side,
-    },
+    Edge { side: Side },
     /// Select on a card that stands for several missing episodes: they get a card each.
-    Unfold {
-        item: String,
-    },
+    Unfold { item: String },
     /// "Show Series Info".
     Info,
     /// A button or a "…" row of the title's.
-    Toggle {
-        flag: Flag,
-    },
+    Toggle { flag: Flag },
     /// "Mark Season 2 Watched", for the shown season.
     ToggleSeason,
     /// What Auto goes by is known, or is something else now. Told before the page opens too.
     Viewer(Box<Viewer>),
-    /// A row of the open selector. With the title's page when that was just read for a file of it (the debug server).
+    /// A row of the open selector.
     Pick(Pick),
+    /// The debug server's pick of a file, with the title that was just read for it.
+    PickFile { title: Arc<Title>, file: String },
     /// The player has saved a choice of these kinds for the page's movie or series.
-    Saved {
-        audio: bool,
-        subtitle: bool,
-    },
+    Saved { audio: bool, subtitle: bool },
     /// The card menu on an episode or another title: these are its flags now, before the server has answered.
     CardFlags {
         id: String,
@@ -83,17 +72,11 @@ pub enum Event {
         clear_progress: bool,
     },
     /// The server refused the last change of this card.
-    CardRestore {
-        id: String,
-    },
+    CardRestore { id: String },
     /// This card was marked watched or unwatched, and the server took it.
-    CardWatched {
-        id: String,
-    },
+    CardWatched { id: String },
     /// An action of C#'s failed: it couldn't start the player. Empty: the next one has started.
-    Alert {
-        text: String,
-    },
+    Alert { text: String },
     /// The viewer left the page, for another one or for the player.
     Left,
     Back {
@@ -103,55 +86,29 @@ pub enum Event {
     },
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Side {
     Left,
     Right,
 }
 
-/// Where focus is now: on a card, a button, a tab or the synopsis. On none of them while the page shows its error.
-#[derive(Deserialize)]
-pub struct FocusMoved {
-    row: Option<SectionKind>,
-    #[serde(default)]
-    item: String,
-    #[serde(default)]
-    column: usize,
-    #[serde(default)]
-    slot: usize,
-    action: Option<String>,
-    tab: Option<i64>,
-    #[serde(default)]
-    synopsis: bool,
+/// What a read brought.
+#[derive(Debug)]
+pub enum Answer {
+    /// The end of a write.
+    Done,
+    Title(Arc<Title>),
+    Seasons(Vec<Season>),
+    Episodes(SeasonEpisodes),
+    Similar(Landing),
+    /// None: the title has no such row.
+    Collections(Option<(CollectionsRow, Landing)>),
+    /// With what is known in the place of what couldn't be read.
+    Art(ArtworkSettings),
+    State(Box<TitleState>),
 }
 
-impl From<FocusMoved> for Option<Spot> {
-    fn from(moved: FocusMoved) -> Self {
-        let FocusMoved {
-            row,
-            item,
-            column,
-            slot,
-            action,
-            tab,
-            synopsis,
-        } = moved;
-        let card = row.map(|row| {
-            Spot::Card(CardSpot {
-                row,
-                item,
-                column,
-                slot,
-            })
-        });
-        card.or(action.map(Spot::Action))
-            .or(tab.map(Spot::Tab))
-            .or(synopsis.then_some(Spot::Synopsis))
-    }
-}
-
-/// What C# does, in this order.
+/// What follows, in this order.
 #[derive(Debug, Serialize)]
 #[serde(tag = "step", rename_all = "snake_case")]
 pub enum Step {

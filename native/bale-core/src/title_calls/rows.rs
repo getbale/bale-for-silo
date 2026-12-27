@@ -1,19 +1,18 @@
 //! The rows under a title that lead away from it: titles like it, and the collections that hold it
-//! (in C#: `TitleLoaderReference.SimilarAsync`, `CollectionsAsync`). The page of each has one row of posters, or none
+//! (in C#: `TitleLoaderReference.CollectionsAsync`). The page of each has one row of posters, or none
 //! without a card.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 
 use super::POSTER_WIDTH;
 use crate::api::{Api, ApiError, encoded};
-use crate::catalog::Page;
 use crate::catalog::address::Resolver;
 use crate::catalog::card::Card;
 use crate::catalog::collections::{CollectionTarget, SECTION_TYPE, card, openable};
+use crate::catalog::landing::Landing;
 use crate::catalog::rows::{Row, posters};
 use crate::catalog::wire::{
     CatalogItem, CatalogPage, ItemCollections, SearchCapabilities, SectionCollectionCard,
@@ -24,13 +23,12 @@ use crate::page_calls::{read_answer, shown_libraries};
 /// ITEM_COLLECTION_PREVIEW_LIMIT: the titles one collection's preview shows, as the web does.
 const PREVIEW_TITLES: usize = 6;
 
-#[derive(Deserialize)]
 pub struct SimilarArguments {
-    id: String,
+    pub id: String,
 }
 
 /// In the server's order, without the title itself.
-pub fn similar(api: Api, arguments: &SimilarArguments) -> Result<Page, ApiError> {
+pub fn similar(api: Api, arguments: &SimilarArguments) -> Result<Landing, ApiError> {
     let path = format!("/api/v2/recommendations/similar/{}", encoded(&arguments.id));
     let body = api.get_bytes(&path, &[("limit", "12"), ("poster_width", POSTER_WIDTH)])?;
     let answer: CatalogPage = read_answer(&body)?;
@@ -42,20 +40,20 @@ pub fn similar(api: Api, arguments: &SimilarArguments) -> Result<Page, ApiError>
 
 #[derive(Deserialize)]
 pub struct CollectionsArguments {
-    id: String,
+    pub id: String,
     #[serde(rename = "type")]
-    kind: String,
+    pub kind: String,
 }
 
 /// What the row says besides its cards (in C#: `ItemCollectionsRow`).
-#[derive(Serialize)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct CollectionsRow {
-    title: String,
-    /// The card of the one collection whose titles the row previews, for Explore all; None when the cards are
-    /// collections.
-    collection: Option<Value>,
+    pub title: String,
+    /// The one collection whose titles the row previews, which Explore all opens under the row's title; None when the cards
+    /// are collections.
+    pub collection: Option<CollectionTarget>,
     /// The type of each library the row's collections open in, by its id.
-    library_types: HashMap<String, String>,
+    pub library_types: HashMap<String, String>,
 }
 
 type Collections = Vec<(CollectionTarget, SectionCollectionCard)>;
@@ -66,7 +64,7 @@ type Collections = Vec<(CollectionTarget, SectionCollectionCard)>;
 pub fn collections(
     api: Api,
     arguments: &CollectionsArguments,
-) -> Result<Option<(CollectionsRow, Page)>, ApiError> {
+) -> Result<Option<(CollectionsRow, Landing)>, ApiError> {
     let kind = trim_lower(Some(&arguments.kind));
     if !matches!(kind.as_deref(), Some("movie" | "series")) || is_blank(Some(&arguments.id)) {
         return Ok(None);
@@ -90,8 +88,8 @@ pub fn collections(
     let (target, collection) = collections.remove(0);
     let collection = card(target, collection, &resolver);
     let row = CollectionsRow {
-        title: collection.title.clone(),
-        collection: Some(collection.facts()),
+        title: collection.title,
+        collection: collection.collection,
         library_types,
     };
     Ok(Some((row, page(titles, ""))))
@@ -149,7 +147,7 @@ fn also_in(
     collections: Collections,
     library_types: HashMap<String, String>,
     resolver: &Resolver,
-) -> (CollectionsRow, Page) {
+) -> (CollectionsRow, Landing) {
     let cards = collections.into_iter();
     let cards = cards.map(|(target, collection)| Arc::new(card(target, collection, resolver)));
     let row = CollectionsRow {
@@ -172,12 +170,15 @@ fn distinct_posters(items: Vec<CatalogItem>, resolver: &Resolver) -> Vec<Arc<Car
     cards
 }
 
-fn page(cards: Vec<Arc<Card>>, section_type: &str) -> Page {
+fn page(cards: Vec<Arc<Card>>, section_type: &str) -> Landing {
     let mut rows = vec![Row {
         section_type: section_type.to_owned(),
         cards,
         ..Row::default()
     }];
     rows.retain(|row| !row.cards.is_empty());
-    Page::of_rows(rows)
+    Landing::of_rows(rows)
 }
+
+#[cfg(test)]
+mod tests;

@@ -8,7 +8,7 @@ namespace Bale.Xbox.Services;
 /// </summary>
 internal static class CardPlayback
 {
-    /// <summary>The short toast for a failed Detail load (DetailPage.Trailers.cs and DetailPage.Player.cs say the same).</summary>
+    /// <summary>The short toast for a failed Detail load (native/bale-app's title_page/opens.rs says the same).</summary>
     public const string LoadFailed = "Couldn't load playback details. Try again.";
 
     /// <summary>Null when the target is a series or season: a container never plays.</summary>

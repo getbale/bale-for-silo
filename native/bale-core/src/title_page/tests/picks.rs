@@ -4,7 +4,6 @@
 use serde_json::{Value, json};
 
 use super::*;
-use crate::catalog::Page;
 
 const NOT_SAVED: &str = "Couldn't save that playback choice. Try again.";
 
@@ -490,7 +489,7 @@ fn a_file_the_page_did_not_know_is_picked_with_the_title_it_was_found_in() {
     let pick = json!({ "event": "pick", "kind": "version", "file": "b" });
     let steps = page
         .page
-        .step(pick.to_string().as_bytes(), Some(&read))
+        .step_json(pick.to_string().as_bytes(), Some(&read))
         .unwrap();
     assert_eq!(steps, br#"[{"step":"draw","what":"top"}]"#);
     assert_eq!(page.start("m")["file_id"], "b");

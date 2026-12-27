@@ -3,17 +3,11 @@
 
 use std::sync::Arc;
 
-use serde::Deserialize;
-use serde::de::DeserializeOwned;
-use serde_json::Value;
-
 use super::draw::middle_slot;
-use super::events::{Extent, Read, Step};
+use super::events::{Answer, Extent, Read, Step};
 use super::other_titles::{Collections, OtherTitles};
 use super::part::Part;
 use super::{OwnTitle, TitlePage};
-use crate::artwork_settings::EpisodeImages;
-use crate::catalog::Page;
 use crate::catalog::artwork::WideArtRules;
 use crate::catalog::episodes::Season;
 use crate::catalog::title::Title;
@@ -57,6 +51,15 @@ impl Reads {
         self.last
     }
 
+    /// What the answer with this number is of.
+    #[cfg(test)]
+    pub fn read_of(&self, ask: u32) -> Option<&Read> {
+        let mut reads = self.under_way.iter();
+        reads
+            .find(|(number, _)| *number == ask)
+            .map(|(_, read)| read)
+    }
+
     #[cfg(test)]
     pub fn waits_for(&self, ask: u32) -> bool {
         self.under_way.iter().any(|(number, _)| *number == ask)
@@ -84,13 +87,6 @@ impl Reads {
             .position(|(number, _)| *number == ask)?;
         Some(self.under_way.swap_remove(at).1)
     }
-}
-
-/// The answer of the read `art`.
-#[derive(Deserialize)]
-struct ArtFacts {
-    title_art: bool,
-    episode_images: EpisodeImages,
 }
 
 impl TitlePage {
@@ -166,67 +162,57 @@ impl TitlePage {
         Some(Read::Title { id: id.to_owned() })
     }
 
-    /// `page`: what the read brought, when that isn't in `facts`.
-    pub(super) fn answered(
-        &mut self,
-        ask: u32,
-        facts: Value,
-        page: Option<&Page>,
-    ) -> Result<(), String> {
+    pub(super) fn answered(&mut self, ask: u32, answer: Answer, steps: &mut Vec<Step>) {
         let Some(read) = self.reads.end(ask) else {
-            return Ok(());
+            return;
         };
-        match (read, page) {
-            (Read::Title { .. }, Some(Page::Title(title))) => self.title_came(title),
-            (Read::Episode { id }, Some(Page::Title(title))) => {
+        match (read, answer) {
+            (Read::Title { .. }, Answer::Title(title)) => self.title_came(&title),
+            (Read::Episode { id }, Answer::Title(title)) => {
                 let own = self.own.as_mut().filter(|own| own.id == id);
                 if let Some(own) = own {
-                    own.title = Part::Here(Arc::clone(title));
+                    own.title = Part::Here(title);
                     self.show(Extent::Top);
                 }
             }
-            (Read::Tracks { .. }, Some(Page::Title(title))) => self.take_tracks(title),
-            (Read::Seasons { .. }, Some(Page::Seasons(seasons))) => {
-                self.seasons.came(seasons.clone());
+            (Read::Tracks { .. }, Answer::Title(title)) => self.take_tracks(&title),
+            (Read::Seasons { .. }, Answer::Seasons(seasons)) => {
+                self.seasons.came(seasons);
                 self.show(Extent::All);
             }
-            (Read::Episodes { season, .. }, Some(Page::Episodes(episodes))) => {
+            (Read::Episodes { season, .. }, Answer::Episodes(episodes)) => {
                 self.show_if(self.seasons.shows(season));
-                self.seasons.episodes_came(season, episodes);
+                self.seasons.episodes_came(season, &episodes);
             }
-            (Read::Similar { .. }, Some(Page::Landing(cards))) => {
+            (Read::Similar { .. }, Answer::Similar(cards)) => {
                 self.show_if(!cards.rows.is_empty());
                 self.similar = Part::Here(OtherTitles::from(cards));
             }
-            (Read::Collections { .. }, Some(Page::Landing(cards))) => {
+            (Read::Collections { .. }, Answer::Collections(Some((facts, cards)))) => {
                 self.collections = Part::Here(Some(Collections {
-                    facts: read_facts(facts)?,
+                    facts,
                     titles: OtherTitles::from(cards),
                 }));
                 self.show(Extent::All);
             }
-            (Read::Collections { .. }, None) => {
+            (Read::Collections { .. }, Answer::Collections(None)) => {
                 self.show_if(matches!(self.collections, Part::Here(Some(_))));
                 self.collections = Part::Here(None);
             }
-            (Read::State { playing, .. }, Some(Page::TitleState(state))) => {
-                self.take_state(playing.as_deref(), state);
+            (Read::State { playing, .. }, Answer::State(state)) => {
+                self.take_state(playing.as_deref(), &state);
             }
-            (Read::Art, None) => {
-                let ArtFacts {
-                    title_art,
-                    episode_images,
-                } = read_facts(facts)?;
+            (Read::Art, Answer::Art(art)) => {
                 self.art = Part::Here(WideArtRules {
-                    show_title_art: title_art,
-                    episode_images,
+                    show_title_art: art.title_art.unwrap_or(true),
+                    episode_images: art.episode_images,
                 });
                 self.show_if(!self.seasons.is_loading());
             }
-            _ => return Err("an answer is of another kind than its read".to_owned()),
+            // An answer of another kind is none.
+            (read, _) => return self.read_failed(read, false, String::new(), steps),
         }
         self.show_if(self.focus.is_waiting());
-        Ok(())
     }
 
     /// Only the first title is one the page can't do without; anything else that fails leaves the page as it is.
@@ -237,9 +223,12 @@ impl TitlePage {
         message: String,
         steps: &mut Vec<Step>,
     ) {
-        let Some(read) = self.reads.end(ask) else {
-            return;
-        };
+        if let Some(read) = self.reads.end(ask) {
+            self.read_failed(read, not_found, message, steps);
+        }
+    }
+
+    fn read_failed(&mut self, read: Read, not_found: bool, message: String, steps: &mut Vec<Step>) {
         match read {
             Read::Title { .. } if self.opened.is_missing() => {
                 self.opened.fail();
@@ -325,10 +314,4 @@ impl TitlePage {
         let entry = self.opened.get().and_then(|leaf| leaf.series_entry());
         self.route_season = entry.map(|entry| entry.season);
     }
-}
-
-fn read_facts<T: DeserializeOwned>(facts: Value) -> Result<T, String> {
-    // serde_json's message quotes what it got.
-    serde_json::from_value(facts)
-        .map_err(|_| "an answer's facts are of another shape than its read's".to_owned())
 }

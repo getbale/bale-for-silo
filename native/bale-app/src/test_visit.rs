@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use bale_core::api::{Api, ApiError, Stop};
 use bale_core::session_memory::Memory;
 use bale_core::test_http::{Reply, TestServer};
-use bale_core::title_calls::TitleArguments;
+use bale_core::title_calls::{TitleArguments, Write};
 use serde_json::json;
 
 use crate::host::{Attach, Menu, Request, Told};
@@ -66,11 +66,17 @@ pub struct Visit<P: Page, S, L> {
     pub follows: Option<String>,
     /// Calls the server has not answered yet: only with `is_slow`.
     pub waiting: Vec<P::Call>,
+    /// The writes among them, by the names of their calls.
+    writes: Vec<(&'static str, Write)>,
     pub is_slow: bool,
     /// Focus is in the host's text field, not on the page.
     pub is_in_field: bool,
     /// What the page waits for: timers with their tickets, the last one that was started at the end.
     pub waits: Vec<(u8, u64)>,
+    /// The time it is, in Unix seconds.
+    pub now: i64,
+    /// The login's.
+    pub headers: Vec<(String, String)>,
     /// What a screen reader was told of the focus.
     pub said: Vec<(Option<usize>, String)>,
 }
@@ -102,9 +108,12 @@ impl<P: Page, S: Screen<Draw = P::Draw, Told = P::Drawn>, L: Library> Visit<P, S
             read_ahead: Vec::new(),
             follows: None,
             waiting: Vec::new(),
+            writes: Vec::new(),
             is_slow: false,
             is_in_field: false,
             waits: Vec::new(),
+            now: 0,
+            headers: Vec::new(),
             said: Vec::new(),
         }
     }
@@ -141,9 +150,20 @@ impl<P: Page, S: Screen<Draw = P::Draw, Told = P::Drawn>, L: Library> Visit<P, S
     }
 
     pub fn step(&mut self, event: Event<P>) {
+        self.update(|page| page.step(event));
+    }
+
+    /// The viewer pressed a direction: the page hears of it before the drawn page moves the focus.
+    pub fn direction_pressed(&mut self) {
+        self.update(Page::direction_pressed);
+    }
+
+    fn update(&mut self, change: impl FnOnce(&mut P) -> Vec<Step<P>>) {
         let before = self.screen.focus();
         let asked = self.asked.len();
-        let steps = self.page.step(event);
+        self.page.clock(self.now);
+        self.page.title_changes(self.memory.titles.changes());
+        let steps = change(&mut self.page);
         self.carry_out(steps);
         let to_field = Self::focus_asked(&self.asked[asked..]);
         // The drawn page posts its events: they come after everything the page did in that step.
@@ -173,7 +193,10 @@ impl<P: Page, S: Screen<Draw = P::Draw, Told = P::Drawn>, L: Library> Visit<P, S
         })
     }
 
+    /// The answers come after all steps, first those that the session has already.
     fn carry_out(&mut self, steps: Vec<Step<P>>) {
+        let mut known = Vec::new();
+        let mut asked = 0;
         for step in steps {
             match step {
                 page::Step::Draw(draw) => self.screen.draw(draw),
@@ -199,13 +222,39 @@ impl<P: Page, S: Screen<Draw = P::Draw, Told = P::Drawn>, L: Library> Visit<P, S
                 page::Step::End(group) => {
                     self.waiting.retain(|call| call.group() != Some(group));
                 }
-                page::Step::Call(call) => {
-                    self.waiting.push(call);
-                    if !self.is_slow {
-                        self.answer();
+                page::Step::Call(call) => match self.at_hand(&call) {
+                    Some(answer) => known.push((call, Ok(answer))),
+                    None => {
+                        let write = call.begin_write(&self.memory.titles);
+                        self.writes.extend(write.map(|write| (call.name(), write)));
+                        self.waiting.push(call);
+                        asked += 1;
                     }
-                }
+                },
             }
+        }
+        for (call, answer) in known {
+            self.step(page::Event::Answered { call, answer });
+        }
+        // A step that ends a call may have ended one of these.
+        for _ in 0..asked {
+            if !self.is_slow && !self.waiting.is_empty() {
+                self.answer();
+            }
+        }
+    }
+
+    fn at_hand(&self, call: &P::Call) -> Option<<P::Call as Call>::Answer> {
+        let stop = Stop::default();
+        call.may_be_at_hand()
+            .then(|| call.at_hand(self.api(&stop), &self.memory))?
+    }
+
+    fn api<'a>(&'a self, stop: &'a Stop) -> Api<'a> {
+        Api {
+            server: &self.server.base,
+            headers: &self.headers,
+            stop,
         }
     }
 
@@ -218,18 +267,24 @@ impl<P: Page, S: Screen<Draw = P::Draw, Told = P::Drawn>, L: Library> Visit<P, S
     pub fn answer_at(&mut self, index: usize) {
         let call = self.waiting.remove(index);
         let stop = Stop::default();
-        let api = Api {
-            server: &self.server.base,
-            headers: &[],
-            stop: &stop,
-        };
-        let answer = call.make(api, &self.memory);
+        call.prepare(&self.memory);
+        let answer = call.make(self.api(&stop), &self.memory);
+        self.end_write(&call);
         self.step(page::Event::Answered { call, answer });
+    }
+
+    /// It is over before the page hears of it.
+    fn end_write(&mut self, call: &P::Call) {
+        let mut writes = self.writes.iter();
+        if let Some(index) = writes.position(|(name, _)| *name == call.name()) {
+            drop(self.writes.remove(index));
+        }
     }
 
     /// The first call gets no answer.
     pub fn fail(&mut self, error: ApiError) {
         let call = self.waiting.remove(0);
+        self.end_write(&call);
         let answer = Err(error);
         self.step(page::Event::Answered { call, answer });
     }

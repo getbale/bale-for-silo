@@ -13,7 +13,7 @@ use std::sync::LazyLock;
 
 use serde_json::{Value, json};
 
-use crate::catalog::Page;
+use super::json::Page;
 use crate::catalog::title_json::{DrawOptions, Place, SectionKind, TitleJson};
 use crate::title_page::TitlePage;
 use crate::title_page::events::Extent;
@@ -117,7 +117,7 @@ impl Visit {
 
     fn step(&mut self, event: &Value, answer: Option<&Page>) {
         let event = event.to_string();
-        let steps = self.page.step(event.as_bytes(), answer).unwrap();
+        let steps = self.page.step_json(event.as_bytes(), answer).unwrap();
         self.log.push(event);
         let steps: Vec<Value> = serde_json::from_slice(&steps).unwrap();
         for step in steps {
@@ -193,7 +193,7 @@ impl Visit {
                     card(row.kind, row.card_id(column))
                 }
             });
-            (Screen::of(drawing), to)
+            (Screen::of(&drawing), to)
         });
         let Some((mut screen, to)) = drawing else {
             return;

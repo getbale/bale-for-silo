@@ -74,7 +74,10 @@ fn the_synopsis_opens_the_reader() {
     let asked = asked(&mut visit);
     let [
         Request::Reader {
-            title, facts, text, ..
+            title,
+            facts,
+            tagline: None,
+            text,
         },
     ] = &asked[..]
     else {

@@ -69,26 +69,16 @@ public sealed class Stage6DialogsAndPopoverTests
         Assert.DoesNotContain("AdditionalDestructive", File.ReadAllText(Path.Combine(XboxSrcRoot, "Controls", "SkylineModalDialog.cs")), StringComparison.Ordinal);
     }
 
+    /// <summary>The menus of every page that Rust draws, a title's "…" and its selectors among them, and its long texts.</summary>
     [Fact]
-    public void DetailAndPersonUseTheSharedReader()
+    public void ThePagesMenusAndTextsUseTheSharedPanels()
     {
-        var detail = LoadXaml("RustDetailPage.xaml");
-        Assert.Equal("SkylineModalDialog", Named(detail, "SynopsisReader").Name.LocalName);
-    }
-
-    [Fact]
-    public void DetailMenusUseTheSharedRustPanel()
-    {
-        var detail = LoadXaml("RustDetailPage.xaml");
-        Assert.DoesNotContain(detail.Descendants(), e => (string?)e.Attribute(Xaml + "Name") is "DialogLayer" or "MorePanel");
-        Assert.Equal("OverlayMenuPanel", Named(detail, "MoreMenu").Name.LocalName);
-        Assert.Equal("OverlayMenuPanel", Named(detail, "SelectorMenu").Name.LocalName);
-
-        var detailSrc = File.ReadAllText(Path.Combine(XboxSrcRoot, "RustDetailPage.More.cs"));
-        Assert.Contains("MoreMenu.UseRust = true;", detailSrc);
-        Assert.Contains("SelectorMenu.UseRust = true;", detailSrc);
-        Assert.Contains("dividerBefore: more.DividerBefore", detailSrc);
-        Assert.Contains("return DismissMore();", detailSrc);
+        var page = File.ReadAllText(Path.Combine(XboxSrcRoot, "RustAppPage.xaml.cs"));
+        Assert.Contains("_reader = new SkylineModalDialog();", page, StringComparison.Ordinal);
+        Assert.Contains("new OverlayMenuPanel { UseRust = true, Visibility = Visibility.Collapsed }", page, StringComparison.Ordinal);
+        var titles = File.ReadAllText(Path.Combine(XboxSrcRoot, "RustAppPage.Titles.cs"));
+        Assert.Contains("var menu = _menu ??= CreateMenu(Root);", titles, StringComparison.Ordinal);
+        Assert.Contains("dividerBefore: request.GetProperty(\"divider_before\").GetInt32()", titles, StringComparison.Ordinal);
     }
 
     private static XDocument LoadXaml(string rel) => XDocument.Load(Path.Combine(XboxXamlRoot, rel));

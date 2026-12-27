@@ -6,17 +6,15 @@ use std::sync::Once;
 #[cfg(feature = "debug-probes")]
 use std::time::Instant;
 
-use serde_json::{Value, json};
+use serde_json::Value;
+#[cfg(feature = "debug-probes")]
+use serde_json::json;
 use std::sync::Arc;
 use ui::avatars::{At as PicturesAt, Move as PicturesMove};
 use ui::calendar::Move as CalendarMove;
 #[cfg(feature = "debug-probes")]
 use ui::calendar::{At as CalendarAt, PickerFocus};
-use ui::card::{Badge, BadgePosition, BadgeStyle, Face};
-use ui::card_art::CardArt;
 use ui::detail::Move as DetailMove;
-use ui::detail_loading::LoadingShape;
-use ui::detail_place::FocusPlace;
 use ui::grid::Move;
 #[cfg(feature = "debug-probes")]
 use ui::home_sections::At as SectionsAt;
@@ -35,18 +33,15 @@ use ui::win::avatars::{
     Pill as PicturePill, Places as PicturePlaces,
 };
 use ui::win::calendar::{self, CalendarView};
-use ui::win::detail::{
-    self, ActionItem, ActionKind, DetailView, Event as DetailEvent, Page as DetailPage,
-    SectionCard, State as DetailState,
-};
-use ui::win::grid::{self, GridView, Item};
+use ui::win::detail::{self, DetailView};
+use ui::win::grid::{self, GridView};
 #[cfg(feature = "debug-probes")]
 use ui::win::home::{self, HomeView};
 use ui::win::home_sections::{
     self, Content as SectionsContent, Event as SectionsEvent, HomeSectionsView,
     Mode as SectionsMode, Places as SectionsPlaces, Row as SectionRow,
 };
-use ui::win::landing::{self, Hero, LandingView, Rating};
+use ui::win::landing::{self, LandingView};
 use ui::win::overlay::{Fill as OverlayFill, Piece as OverlayPiece};
 use ui::win::player::{
     self, Button as PlayerButton, Content as PlayerContent, Event as PlayerEvent, PlayerView,
@@ -75,8 +70,6 @@ use windows_core::{IInspectable, Interface, Result};
 use windows_numerics::Vector3;
 
 use crate::Reply;
-use crate::art_json::{parse_gap_art, parse_title_art};
-use crate::detail_json::{self, card_mark, event_text, gap_name, gap_words};
 use crate::look::parse_look;
 #[cfg(feature = "debug-probes")]
 use crate::reply;
@@ -106,7 +99,7 @@ mod toast_abi;
 #[path = "app_abi/mod.rs"]
 mod app_abi;
 
-const ABI_VERSION: u32 = 68;
+const ABI_VERSION: u32 = 69;
 
 const OK: i32 = 0;
 const S_FALSE: i32 = 1;
@@ -473,6 +466,9 @@ pub extern "C" fn bale_ui_key(handle: u64, key: i32, is_down: i32, is_repeat: i3
         if !ui::win::entry::page_keys() {
             return Reply::NotHandled as i32;
         }
+    }
+    if is_down != 0 && Action::from_key(key).is_some_and(Action::is_direction) {
+        app_abi::direction_pressed(handle);
     }
     page(handle, "key", |open| {
         if is_down == 0 && open.field_keys.remove(&key) {
@@ -845,72 +841,6 @@ pub unsafe extern "C" fn bale_ui_landing_focused_art(handle: u64, rect: *mut f32
     })
 }
 
-/// Opens the Detail page in `container`, which fills the host's page (Detail has no top bar). Events as the
-/// crate's documentation says. The page starts with its skeleton.
-///
-/// # Safety
-/// As `bale_ui_open`; `events` stays callable until the page is closed.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_ui_detail_open(
-    compositor: *mut c_void,
-    container: *mut c_void,
-    width: f32,
-    height: f32,
-    scale: f32,
-    assets: *const u8,
-    assets_length: usize,
-    events: Option<Events>,
-    handle: *mut u64,
-) -> i32 {
-    let Some(events) = events else {
-        return E_POINTER;
-    };
-    // SAFETY: the caller's promises, passed on.
-    unsafe {
-        open_page(
-            (compositor, container),
-            (width, height, scale),
-            (assets, assets_length),
-            handle,
-            |host| {
-                let handle = host.handle;
-                let sink =
-                    Arc::new(move |event: DetailEvent| deliver_detail(handle, events, event));
-                let view = DetailView::new(
-                    &host.compositor,
-                    &host.root,
-                    host.size,
-                    &host.assets.join("Fonts"),
-                    UiThread::current()?,
-                    sink,
-                )?;
-                detail::install(view);
-                Ok(Kind::Detail)
-            },
-        )
-    }
-}
-
-/// Gives the Detail page's `event` to the host, if `handle`'s page is still the open one.
-fn deliver_detail(handle: u64, events: Events, event: DetailEvent) {
-    let open = STATE.with_borrow(|state| state.open.as_ref().is_some_and(|o| o.handle == handle));
-    if !open {
-        return;
-    }
-    let index = |index: usize| i32::try_from(index).unwrap_or(i32::MAX);
-    let (kind, first, second, text) = match event {
-        DetailEvent::Card(card) => (1, card.first, card.second, event_text(&card)),
-        DetailEvent::WantPictures(keys) => (2, -1, -1, json!(keys).to_string()),
-        DetailEvent::Focus(place) => (3, place.first, place.second, event_text(&place)),
-        DetailEvent::Action { index: at, kind } => (4, index(at), -1, kind.to_owned()),
-        DetailEvent::Synopsis => (5, -1, -1, String::new()),
-        DetailEvent::Button => (6, -1, -1, String::new()),
-        DetailEvent::Tab(tab) => (7, tab.second, -1, event_text(&tab)),
-        DetailEvent::Edge(direction) => (8, direction, -1, String::new()),
-    };
-    events(kind, first, second, text.as_ptr(), text.len());
-}
-
 /// Runs `work` on `handle`'s Detail page.
 fn on_detail(handle: u64, what: &str, work: impl FnOnce(&mut DetailView) -> Result<()>) -> i32 {
     page(handle, what, |open| {
@@ -922,115 +852,6 @@ fn on_detail(handle: u64, what: &str, work: impl FnOnce(&mut DetailView) -> Resu
         } else {
             E_UNEXPECTED
         }
-    })
-}
-
-/// Sets the title's page from UTF-8 JSON (the crate's documentation has its shape); focus where that puts it, else where
-/// it was.
-///
-/// # Safety
-/// `json` points to `json_length` bytes.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_ui_detail_set(
-    handle: u64,
-    json: *const u8,
-    json_length: usize,
-) -> i32 {
-    // SAFETY: the caller's promise.
-    let Some(json) = (unsafe { text(json, json_length) }) else {
-        return E_POINTER;
-    };
-    let Some((page, focus)) = parse_detail(json) else {
-        return E_INVALIDARG;
-    };
-    on_detail(handle, "page", |view| view.set_page(page, focus))
-}
-
-/// The hero and the action row alone, from the same JSON as [`bale_ui_detail_set`] (its sections ignored): the
-/// sections and their visuals stay (ABI 9), and focus, unless the JSON puts it on an action.
-///
-/// # Safety
-/// `json` points to `json_length` bytes.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_ui_detail_set_top(
-    handle: u64,
-    json: *const u8,
-    json_length: usize,
-) -> i32 {
-    // SAFETY: the caller's promise.
-    let Some(json) = (unsafe { text(json, json_length) }) else {
-        return E_POINTER;
-    };
-    let Some((page, focus)) = parse_detail(json) else {
-        return E_INVALIDARG;
-    };
-    // A card's indices would be those of sections that aren't there.
-    let action = match focus {
-        Some(FocusPlace::Action(index)) => Some(index),
-        _ => None,
-    };
-    on_detail(handle, "top", |view| {
-        view.set_top(page.hero, page.actions, action)
-    })
-}
-
-/// What the Detail page shows: 0 its content, 1 its skeleton (`heading`: its shape, `series`, `movie` or `none`; empty:
-/// `movie`), 3 the error (`heading`, and `label` on its button).
-///
-/// # Safety
-/// The texts point to their lengths' bytes, or are null.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_ui_detail_set_state(
-    handle: u64,
-    state: i32,
-    heading: *const u8,
-    heading_length: usize,
-    label: *const u8,
-    label_length: usize,
-) -> i32 {
-    // SAFETY: the caller's promise.
-    let (heading, label) = unsafe {
-        (
-            text(heading, heading_length).unwrap_or_default().to_owned(),
-            text(label, label_length).unwrap_or_default().to_owned(),
-        )
-    };
-    let state = match state {
-        0 => DetailState::Content,
-        1 => match LoadingShape::named(&heading) {
-            Some(shape) => DetailState::Loading(shape),
-            None => return E_INVALIDARG,
-        },
-        3 => DetailState::Error {
-            message: heading,
-            button: label,
-        },
-        _ => return E_INVALIDARG,
-    };
-    on_detail(handle, "state", |view| view.set_state(state))
-}
-
-/// The picture of `key` is the file at `path`; a null `path` says it could not be had.
-///
-/// # Safety
-/// `key` and `path` point to their lengths' bytes; `path` may be null.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_ui_detail_picture(
-    handle: u64,
-    key: *const u8,
-    key_length: usize,
-    path: *const u8,
-    path_length: usize,
-    cached: i32,
-) -> i32 {
-    // SAFETY: the caller's promise.
-    let (key, path) = unsafe { (text(key, key_length), text(path, path_length)) };
-    let Some(key) = key else {
-        return E_POINTER;
-    };
-    let path = path.map(std::path::PathBuf::from);
-    on_detail(handle, "picture", |view| {
-        view.picture(key, path, cached != 0)
     })
 }
 
@@ -1071,238 +892,6 @@ pub unsafe extern "C" fn bale_ui_detail_action_rect(
     // SAFETY: `rect` has space for four floats, as the caller promises.
     unsafe { std::ptr::copy_nonoverlapping(found.as_ptr(), rect, found.len()) };
     OK
-}
-
-/// A title's page, and where it puts focus.
-fn parse_detail(json: &str) -> Option<(DetailPage, Option<FocusPlace>)> {
-    let value: Value = serde_json::from_str(json).ok()?;
-    let badges = match value.get("badge_style") {
-        None | Some(Value::Null) => None,
-        Some(style) => Some(parse_style(style)?),
-    };
-    let hero = parse_hero(value.get("hero")?)?;
-    let list = |key: &str| -> Option<Vec<Value>> {
-        match value.get(key) {
-            None | Some(Value::Null) => Some(Vec::new()),
-            Some(list) => list.as_array().cloned(),
-        }
-    };
-    let actions = list("actions")?
-        .iter()
-        .map(|action| {
-            let on = action.get("on").and_then(Value::as_bool).unwrap_or(false);
-            Some(ActionItem {
-                kind: match action.get("kind")?.as_str()? {
-                    "play" => ActionKind::Play,
-                    "restart" => ActionKind::Restart,
-                    "trailer" => ActionKind::Trailer,
-                    "watchlist" => ActionKind::Watchlist { on },
-                    "more" => ActionKind::More,
-                    // Audiobooks coming soon (ABI 50; ui-pages B.1, decisions #41).
-                    "coming-soon" => ActionKind::ComingSoon,
-                    _ => return None,
-                },
-                label: action.get("label")?.as_str()?.to_owned(),
-                detail: action
-                    .get("detail")
-                    .and_then(Value::as_str)
-                    .map(str::to_owned),
-                progress: action
-                    .get("progress")
-                    .and_then(Value::as_f64)
-                    .map(|p| p as f32),
-            })
-        })
-        .collect::<Option<Vec<_>>>()?;
-    let sections = list("sections")?
-        .iter()
-        .map(|section| {
-            let cards = section
-                .get("cards")
-                .and_then(Value::as_array)
-                .map_or(&[][..], Vec::as_slice)
-                .iter()
-                .map(|card| {
-                    let item = parse_item(card)?;
-                    Some(SectionCard {
-                        id: item.id,
-                        name: gap_name(card).unwrap_or(item.name),
-                        face: Face {
-                            mark: card_mark(section, card),
-                            ..item.face
-                        },
-                        art: match (item.picture, card.get("gap")) {
-                            (Some(key), _) => CardArt::Cover(key),
-                            (None, Some(gap)) => parse_gap_art(gap),
-                            (None, None) => parse_title_art(card.get("title_art")),
-                        },
-                        gap: card.get("gap").map(gap_words),
-                        role: card
-                            .get("role")
-                            .and_then(Value::as_str)
-                            .unwrap_or_default()
-                            .to_owned(),
-                        season: card
-                            .get("season")
-                            .and_then(Value::as_u64)
-                            .map(|s| s as usize),
-                        explore: card
-                            .get("explore")
-                            .and_then(Value::as_bool)
-                            .unwrap_or(false),
-                    })
-                })
-                .collect::<Option<Vec<_>>>()?;
-            detail_json::section(section, cards)
-        })
-        .collect::<Option<Vec<_>>>()?;
-    let page = DetailPage {
-        hero,
-        actions,
-        sections,
-        badges,
-    };
-    Some((page, detail_json::focus(&value)))
-}
-
-/// A hero: `{"title", "subtitle", "logo", "backdrop", "metadata", "ratings", "synopsis", "details", "credit", "alert"}`
-/// (`alert` since ABI 44).
-fn parse_hero(hero: &Value) -> Option<Hero> {
-    let string = |key: &str| hero.get(key).and_then(Value::as_str).map(str::to_owned);
-    Some(Hero {
-        title: string("title").unwrap_or_default(),
-        subtitle: string("subtitle").unwrap_or_default(),
-        logo: string("logo"),
-        backdrop: string("backdrop"),
-        metadata: parse_texts(hero.get("metadata")).unwrap_or_default(),
-        ratings: parse_ratings(hero.get("ratings"))?,
-        synopsis: string("synopsis").unwrap_or_default(),
-        details: string("details").unwrap_or_default(),
-        credit: string("credit").unwrap_or_default(),
-        alert: string("alert").unwrap_or_default(),
-    })
-}
-
-fn parse_texts(value: Option<&Value>) -> Option<Vec<String>> {
-    value?
-        .as_array()?
-        .iter()
-        .map(|text| text.as_str().map(str::to_owned))
-        .collect()
-}
-
-/// A hero's score boxes; none when absent, `None` when malformed.
-fn parse_ratings(value: Option<&Value>) -> Option<Vec<Rating>> {
-    let Some(value) = value.filter(|v| !v.is_null()) else {
-        return Some(Vec::new());
-    };
-    value
-        .as_array()?
-        .iter()
-        .map(|rating| {
-            let colour = |key: &str| {
-                rating
-                    .get(key)
-                    .and_then(Value::as_u64)
-                    .and_then(|c| u32::try_from(c).ok())
-            };
-            Some(Rating {
-                text: rating.get("text")?.as_str()?.to_owned(),
-                sample: rating
-                    .get("sample")
-                    .and_then(Value::as_str)
-                    .map(str::to_owned),
-                fill: colour("fill")?,
-                ink: colour("ink")?,
-                ink_to: colour("ink_to").or_else(|| colour("ink"))?,
-                outline: colour("outline").unwrap_or(0),
-            })
-        })
-        .collect()
-}
-
-fn parse_style(style: &Value) -> Option<BadgeStyle> {
-    let number = |key: &str| style.get(key).and_then(Value::as_f64).map(|n| n as f32);
-    let flag = |key: &str| style.get(key).and_then(Value::as_bool).unwrap_or(false);
-    Some(BadgeStyle {
-        band: flag("band"),
-        flush_edges: flag("flush_edges"),
-        font_size: number("font_size")?,
-        weight: u16::try_from(style.get("weight")?.as_u64()?).ok()?,
-        tracking: number("tracking").unwrap_or(0.0),
-        height: number("height")?,
-        pad_x: number("pad_x")?,
-        pad_y: number("pad_y")?,
-        border: number("border").unwrap_or(0.0),
-        radius: number("radius")?,
-        gap: number("gap")?,
-        inset: number("inset")?,
-        status_reserve: number("status_reserve").unwrap_or(0.0),
-        scale: number("scale")?,
-    })
-}
-
-fn parse_item(item: &Value) -> Option<Item> {
-    let string = |key: &str| item.get(key).and_then(Value::as_str).map(str::to_owned);
-    let badges = match item.get("badges") {
-        None | Some(Value::Null) => Vec::new(),
-        Some(badges) => badges
-            .as_array()?
-            .iter()
-            .map(parse_badge)
-            .collect::<Option<Vec<_>>>()?,
-    };
-    let title = string("title")?;
-    Some(Item {
-        id: string("id")?,
-        name: string("name").unwrap_or_else(|| title.clone()),
-        picture: string("picture"),
-        section: item
-            .get("section")
-            .and_then(Value::as_u64)
-            .and_then(|n| usize::try_from(n).ok())
-            .unwrap_or(0),
-        face: Face {
-            title,
-            progress: item
-                .get("progress")
-                .and_then(Value::as_f64)
-                .map(|p| p as f32),
-            watched: item
-                .get("watched")
-                .and_then(Value::as_bool)
-                .unwrap_or(false),
-            episodes_left: item
-                .get("episodes_left")
-                .and_then(Value::as_u64)
-                .and_then(|n| u32::try_from(n).ok()),
-            mark: None,
-            badges,
-        },
-    })
-}
-
-fn parse_badge(badge: &Value) -> Option<Badge> {
-    let colour = |key: &str| {
-        badge
-            .get(key)
-            .and_then(Value::as_u64)
-            .and_then(|c| u32::try_from(c).ok())
-    };
-    Some(Badge {
-        position: match badge.get("position")?.as_str()? {
-            "top_left" => BadgePosition::TopLeft,
-            "bottom_left" => BadgePosition::BottomLeft,
-            "bottom_right" => BadgePosition::BottomRight,
-            "left_edge" => BadgePosition::LeftEdge,
-            "right_edge" => BadgePosition::RightEdge,
-            _ => return None,
-        },
-        text: badge.get("text")?.as_str()?.to_owned(),
-        fill: colour("fill").unwrap_or(0),
-        ink: colour("ink").unwrap_or(u32::MAX),
-        edge: colour("edge").unwrap_or(0),
-    })
 }
 
 /// Measurements as UTF-8 JSON, of the page if `handle` is an open one's. Give the text back to `bale_ui_free`.

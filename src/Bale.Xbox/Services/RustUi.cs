@@ -13,7 +13,7 @@ namespace Bale.Xbox.Services;
 /// </summary>
 internal sealed unsafe partial class RustUi : IDisposable
 {
-    internal const uint ExpectedAbi = 68;
+    internal const uint ExpectedAbi = 69;
     private const string Library = "bale_native";
 
     /// <summary>What became of a key (the DLL's Reply).</summary>
@@ -43,11 +43,6 @@ internal sealed unsafe partial class RustUi : IDisposable
 #endif
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_close(ulong handle, int transition);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_landing_focused_art(ulong handle, float* rect);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_detail_open(nint compositor, nint container, float width, float height, float scale, byte* assets, nuint assetsLength, delegate* unmanaged<int, int, int, byte*, nuint, void> events, ulong* handle);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_detail_set(ulong handle, byte* json, nuint jsonLength);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_detail_set_top(ulong handle, byte* json, nuint jsonLength);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_detail_set_state(ulong handle, int state, byte* heading, nuint headingLength, byte* label, nuint labelLength);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_detail_picture(ulong handle, byte* key, nuint keyLength, byte* path, nuint pathLength, int cached);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_detail_action_rect(ulong handle, uint index, float* rect);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_detail_focus_action(ulong handle, int index);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_settings_open(nint compositor, nint container, float width, float height, float scale, byte* assets, nuint assetsLength, delegate* unmanaged<int, int, int, byte*, nuint, void> events, ulong* handle);
@@ -86,19 +81,12 @@ internal sealed unsafe partial class RustUi : IDisposable
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_settings_accent(ulong handle, byte* json, nuint jsonLength);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_settings_accent_back(ulong handle);
 
-    /// <summary>The Detail page's event (the DLL's Detail event kinds), on the UI thread. Tab: Select on a season tab. Edge: a
-    /// new press Left (-1) or Right (1) at that end of the episodes. A request's page has neither.</summary>
-    internal enum DetailEventKind { Card = 1, WantPictures = 2, Focus = 3, Action = 4, Synopsis = 5, Button = 6, Tab = 7, Edge = 8 }
-
-    /// <summary>What the Detail page shows (bale_ui_detail_set_state). Loading's heading is what its skeleton expects under the
-    /// buttons: "series", "movie" or "none"; without one, a movie.</summary>
-    internal enum DetailState { Content = 0, Loading = 1, Error = 3 }
 
     /// <summary>The Settings page's event (the DLL's Settings event kinds), on the UI thread.</summary>
     internal enum SettingsEventKind { Select = 1, CategoryFocus = 2, RowFocus = 3, Chosen = 4, ChoiceFocus = 5, ChoiceClosed = 6, AccentFocus = 7, AccentChosen = 8, AccentCustom = 9, AccentClosed = 10 }
     // Select (1) with second = -1: a category with no rows was chosen (Change account's "Add a server").
 
-    private enum PageKind { Home, App, Detail, Settings, Profiles, SignIn, Pictures, Player, HomeSections }
+    private enum PageKind { Home, App, Settings, Profiles, SignIn, Pictures, Player, HomeSections }
 
     /// <summary>Who's watching's events (ABI 16): a tile or button chosen, the pictures wanted, focus.</summary>
     internal enum ProfilesEventKind { Chosen = 1, WantPictures = 2, Focus = 3 }
@@ -117,7 +105,6 @@ internal sealed unsafe partial class RustUi : IDisposable
 
     private ulong _handle;
     private Action<JsonElement>? _requests;
-    private Action<DetailEventKind, int, int, string, RustDetailSubject>? _detailEvents;
     private Action<SettingsEventKind, int, int, string>? _settingsEvents;
     private Action<ProfilesEventKind, int, int, string>? _profilesEvents;
     private Action<SignInEventKind, int, int, string>? _signInEvents;
@@ -197,18 +184,6 @@ internal sealed unsafe partial class RustUi : IDisposable
 
     /// <summary>The open page's own logic, when that is Rust.</summary>
     internal AppPage? App { get; private init; }
-
-    /// <summary>
-    /// Opens the Detail page (in its skeleton); <paramref name="events"/> gets its events on the UI thread, never inside
-    /// a call to the DLL. Null (and logged) when it can't.
-    /// </summary>
-    internal static RustUi? OpenDetail(Windows.UI.Composition.Compositor compositor, Windows.UI.Composition.ContainerVisual container,
-        float width, float height, float scale, Action<DetailEventKind, int, int, string, RustDetailSubject> events)
-    {
-        var page = OpenPage(PageKind.Detail, compositor, container, width, height, scale);
-        if (page is not null) page._detailEvents = events;
-        return page;
-    }
 
     /// <summary>
     /// Opens Settings (empty until <see cref="SetSettings"/>); <paramref name="events"/> gets its events on the UI
@@ -497,7 +472,7 @@ internal sealed unsafe partial class RustUi : IDisposable
             // bale-ui holds one page per thread and refuses a second: a page pushed over another (a Collection
             // from the Collections list) opens before the old page's Unloaded. The newest page wins; the old one
             // sees IsOpen false and opens again when it is shown again.
-            Current?.Close(PageFrame.IsTransitioning && kind is PageKind.App or PageKind.Detail);
+            Current?.Close(PageFrame.IsTransitioning && kind is PageKind.App);
             // References for this call only: Rust adds its own for what it keeps.
             nativeCompositor = WinRT.MarshalInspectable<object>.FromManaged(compositor);
             nativeContainer = WinRT.MarshalInspectable<object>.FromManaged(container);
@@ -550,17 +525,11 @@ internal sealed unsafe partial class RustUi : IDisposable
                     hr = bale_ui_pictures_open(nativeCompositor, nativeContainer, width, height, scale, path, (nuint)assets.Length,
                         &OnPicturesEvent, &handle);
             }
-            else if (kind == PageKind.SignIn)
+            else
             {
                 fixed (byte* path = assets)
                     hr = bale_ui_signin_open(nativeCompositor, nativeContainer, width, height, scale, path, (nuint)assets.Length,
                         &OnSignInEvent, &handle);
-            }
-            else
-            {
-                fixed (byte* path = assets)
-                    hr = bale_ui_detail_open(nativeCompositor, nativeContainer, width, height, scale, path, (nuint)assets.Length,
-                        &OnDetailEvent, &handle);
             }
             if (hr < 0)
             {
@@ -719,37 +688,6 @@ internal sealed unsafe partial class RustUi : IDisposable
         return hr == 0 ? new Windows.Foundation.Rect(rect[0], rect[1], rect[2], rect[3]) : null;
     }
 
-    /// <summary>The hero and the actions alone (ABI 9), from the same JSON, read before this returns; the sections stay, and
-    /// focus unless the JSON puts it on an action.</summary>
-    internal void SetDetailTop(ReadOnlySpan<byte> json)
-    {
-        fixed (byte* text = json) Check("detail top", bale_ui_detail_set_top(_handle, text, (nuint)json.Length));
-    }
-
-    /// <summary>The Detail page, from its JSON as UTF-8, read before this returns: the drawing of
-    /// <see cref="Bale.Core.Detail.TitlePage"/>. Focus where that puts it, else where it was.</summary>
-    internal void SetDetail(ReadOnlySpan<byte> json)
-    {
-        fixed (byte* text = json) Check("detail", bale_ui_detail_set(_handle, text, (nuint)json.Length));
-    }
-
-    internal void SetDetailState(DetailState state, string? heading = null, string? button = null)
-    {
-        var first = Encoding.UTF8.GetBytes(heading ?? string.Empty);
-        var second = Encoding.UTF8.GetBytes(button ?? string.Empty);
-        fixed (byte* a = first)
-        fixed (byte* b = second)
-            Check("detail state", bale_ui_detail_set_state(_handle, (int)state, a, (nuint)first.Length, b, (nuint)second.Length));
-    }
-
-    internal void DetailPicture(string key, string? path, bool cached = false)
-    {
-        var name = Encoding.UTF8.GetBytes(key);
-        var file = path is null ? null : Encoding.UTF8.GetBytes(path);
-        fixed (byte* k = name)
-        fixed (byte* p = file)
-            Check("detail picture", bale_ui_detail_picture(_handle, k, (nuint)name.Length, p, (nuint)(file?.Length ?? 0), cached ? 1 : 0));
-    }
 
     /// <summary>The action's resting rect as fractions of the page width, for menus anchored to it.</summary>
     internal Windows.Foundation.Rect? DetailActionRect(int index)
@@ -827,30 +765,16 @@ internal sealed unsafe partial class RustUi : IDisposable
         }
     }
 
-    [UnmanagedCallersOnly]
-    private static void OnDetailEvent(int kind, int first, int second, byte* text, nuint length)
-    {
-        try
-        {
-            var value = length == 0 ? string.Empty : Encoding.UTF8.GetString(text, checked((int)length));
-            var what = (DetailEventKind)kind;
-            var subject = what is DetailEventKind.Card or DetailEventKind.Focus or DetailEventKind.Tab
-                ? RustDetailSubject.Read(value) : RustDetailSubject.None;
-            Current?._detailEvents?.Invoke(what, first, second, value, subject);
-        }
-        catch (Exception ex)
-        {
-            Log.Error("Rust detail event", ex);
-        }
-    }
-
 #if DEBUG_SERVER
     /// <summary>What the open page shows and how, when its logic is Rust; empty for the others.</summary>
-    internal static string DescribeApp()
+    internal static string DescribeApp() => Current?.App is { } app ? DescribeApp(app) : string.Empty;
+
+    /// <summary>The same of a page that is open or was.</summary>
+    internal static string DescribeApp(AppPage app)
     {
         byte* text = null;
         nuint length = 0;
-        if (Current?.App is not { } app || bale_app_describe(app.Id, &text, &length) != 0) return string.Empty;
+        if (bale_app_describe(app.Id, &text, &length) != 0) return string.Empty;
         try
         {
             return Encoding.UTF8.GetString(text, checked((int)length));
@@ -919,7 +843,6 @@ internal sealed unsafe partial class RustUi : IDisposable
         _handle = 0;
         _requests = null;
         _fieldEvents = null;
-        _detailEvents = null;
         if (ReferenceEquals(Current, this)) Current = null;
     }
 

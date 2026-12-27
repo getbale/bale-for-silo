@@ -182,7 +182,7 @@ internal sealed partial class DebugServer
     private static async Task<(string Status, string Body)> RustDetailStatsAsync()
     {
         var (status, body) = await RustHomeStatsAsync();
-        return (status, "rust-detail: every title's Detail is RustDetailPage (the only Detail page)\n" + body);
+        return (status, "rust-detail: every title's Detail is a page of native/bale-app (RustAppPage)\n" + body);
     }
 
     private static async Task<(string Status, string Body)> RustLandingStatsAsync()

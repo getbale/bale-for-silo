@@ -124,7 +124,7 @@ namespace Bale.Xbox.Services;
 ///   POST /rust-home?action=open|close  the Rust Home page (RustHomePage) over the page shown, or back from it
 ///   GET  /rust-grid       bale_ui's measurements (JSON), app memory and handles
 ///   GET  /rust-landing    bale_ui's measurements (JSON), app memory and handles
-///   GET  /rust-detail     bale_ui's measurements (JSON), app memory and handles; every title's Detail is RustDetailPage
+///   GET  /rust-detail     bale_ui's measurements (JSON), app memory and handles; every title's Detail is a page of native/bale-app
 ///   GET  /rust-search     bale_ui's measurements (JSON), app memory and handles
 ///   GET  /rust-player  player drawing status and memory
 ///   POST /rust-player?mode=fail-on|fail-off  force player layer opens to fail until cleared

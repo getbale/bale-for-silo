@@ -103,7 +103,7 @@ fn a_marker_needs_both_ends() {
     assert!(markers(json!("hd")).is_empty());
     assert!(markers(json!("gone")).is_empty());
     // Only a title has files.
-    assert!(Page::Seasons(Vec::new()).edit("markers", b"null").is_err());
+    assert!(Page::of_rows(Vec::new()).edit("markers", b"null").is_err());
 }
 
 #[test]

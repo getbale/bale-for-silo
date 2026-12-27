@@ -4,7 +4,9 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Bale.Core.Browse;
+using Bale.Core.Detail;
 using Bale.Core.Native;
+using Bale.Core.Playback;
 using Bale.Core.Settings;
 
 namespace Bale.Core.Tests;
@@ -70,7 +72,11 @@ public sealed class AppPageTests
         Same(samples["attach"]!, Encoding.UTF8.GetString(
             AppPage.Attach(true, null, ["imdb", "rt_critic"], 0xFF80C0FF, numbers, new DateOnly(2026, 12, 26), audiobooks: true,
                 new LocalTime("Europe/Berlin", new[] { (-2209161600L, 53), (1711846800L, 120) }, "h:mm tt", ":", "AM", "PM"),
-                new KnownArtwork(3, false, EpisodeImagePreference.HideUnwatched))));
+                new KnownArtwork(3, false, EpisodeImagePreference.HideUnwatched),
+                new AppPlayback(new ClientAudioCapabilities(["aac", "eac3"]), "de", new DisplayVersionMatch(1080, []),
+                    new SeriesPlaybackReturn("series", "episode", 2) { UnresolvedFinishedEpisodeNumber = 7 },
+                    new PlayerTrackChoiceReturn("series", Audio: true, Subtitle: false)),
+                tomorrow: 1798326000)));
         Same(samples["starts"]!,
             AppPage.GridStart(GridSource.Library("7", "Movies", "movie"), "profile", "{\"sort\":\"title\"}", true),
             AppPage.GridStart(GridSource.History(), null, null, false),
@@ -82,7 +88,8 @@ public sealed class AppPageTests
             AppPage.RecommendedStart("7", "Movies", "movie"),
             AppPage.ForYouStart(),
             AppPage.RequestsStart(3, sample: false),
-            AppPage.RequestTitleStart(3, "movie", 7));
+            AppPage.RequestTitleStart(3, "movie", 7),
+            AppPage.TitleStart("series", "series", 2, "episode", "7"));
         Same(samples["told"]!,
             AppPage.Told("flags", json => AppPage.WriteFlags(json, new PageFlags("title", true, false, true, false))),
             AppPage.Told("restore", json => json.WriteString("content_id", "title")),
@@ -100,7 +107,39 @@ public sealed class AppPageTests
             AppPage.Told("card_chosen", json => AppPage.WriteCardChosen(json, CardAction.RemoveFromHome)),
             AppPage.Told("warning_retry"),
             AppPage.Told("day", json => AppPage.WriteDay(json, "2026-11-02T03:00:00Z", TimeZoneInfo.Utc, CultureInfo.GetCultureInfo("en-US"))),
-            AppPage.Told("day", json => AppPage.WriteDay(json, "soon", TimeZoneInfo.Utc, CultureInfo.GetCultureInfo("en-US"))));
+            AppPage.Told("day", json => AppPage.WriteDay(json, "soon", TimeZoneInfo.Utc, CultureInfo.GetCultureInfo("en-US"))),
+            AppPage.Told("display", json => AppPage.WriteDisplay(json, new DisplayVersionMatch(1080, []))),
+            AppPage.Told("display", json => AppPage.WriteDisplay(json, null)),
+            AppPage.Told("link", json => json.WriteBoolean("opened", true)),
+            AppPage.Told("play_failed"),
+            AppPage.Told("card_watched", json => json.WriteString("content_id", "title")),
+            AppPage.Told("pick_file", json => json.WriteString("file", "file")),
+            AppPage.Told("play", json => json.WriteNumber("start", 12.5)),
+            AppPage.Told("play", json => json.WriteNull("start")));
+    }
+
+    [Theory]
+    [InlineData("""{"file_id":"7","edition_id":null,"audio_index":1,"subtitle_index":-1,"starts_over":false}""", "7", 1, -1)]
+    [InlineData("""{"file_id":null,"edition_id":null,"audio_index":null,"subtitle_index":null,"starts_over":true}""", null, null, null)]
+    public void ThePlayerStartsWithThePagesFileAndTracks(string tracks, string? file, int? audio, int? subtitle)
+    {
+        using var json = JsonDocument.Parse(tracks);
+        Assert.Equal(new PlaybackSelection(file, audio, subtitle), AppPage.ReadTracks(json.RootElement));
+    }
+
+    /// <summary>Only an episode's card has "episode" (native/bale-native/src/app_abi.rs, bale_app_menu_card).</summary>
+    [Fact]
+    public void AMenuIsAboutACardOrAnEpisode()
+    {
+        Assert.Equal(new MenuSubject(null, "1-2", Played: true), AppPage.ReadMenuSubject("""{"episode":"1-2","played":true}"""u8));
+        var card = AppPage.ReadMenuSubject("""
+            {"content_id":"film","type":"movie","title":"A film","episode_title":null,"overview":null,"image_url":null,"backdrop_url":null,
+             "logo_url":null,"art":null,"progress":null,"position_seconds":null,"episodes_left":null,"progress_updated_at":null,
+             "play_content_id":null,"series_id":null,"in_watchlist":true,"favorite":false,"played":true,"resolution":null,
+             "audio_channels":null,"video_codec":null,"metadata":null,"collection":null}
+            """u8);
+        Assert.Null(card.Episode);
+        Assert.Equal(("film", true, true), (card.Card!.ContentId, card.Card.InWatchlist, card.Card.Played));
     }
 
     [Fact]

@@ -1,6 +1,7 @@
 //! What the server keeps of a pick, and how long a pick stays over the server's own answers.
 
 use super::*;
+use crate::track_preferences::{PlayedTitle, player_write_for};
 
 #[test]
 fn page_auto_reset_outlives_its_write_until_the_same_items_effective_audio_changes() {
@@ -164,4 +165,52 @@ fn detail_puts_its_picks_of_the_saved_kinds_back_on_auto() {
     choice.forget_tracks(&saved(true, false));
     assert_eq!(choice.picks_of(&movie), "file 43");
     assert!(choice.of(&movie).picked_audio.is_none());
+}
+
+#[test]
+fn a_pick_in_the_player_saves_what_the_same_pick_on_the_page_does() {
+    let mut both = file("42");
+    // The server lists the embedded tracks first, and numbers the external one first: 0 is French.
+    both["subtitle_tracks"] = json!([{ "index": 3, "language": "eng", "codec": "hdmv_pgs_subtitle", "title": "English" },
+        { "index": 4, "language": "eng", "codec": "subrip", "title": "English SDH", "hearing_impaired": true },
+        { "index": 5, "language": "fre", "codec": "subrip", "external": true }]);
+    let detail = episode("episode-42", json!([both]));
+    let inventory = json!([
+        { "source": "external", "combined_index": 0, "track_id": "file:42:subtitle:0", "language": "fre", "codec": "subrip" },
+        { "source": "embedded", "stream_index": 3, "combined_index": 1, "track_id": "file:42:subtitle:1",
+            "language": "eng", "codec": "hdmv_pgs_subtitle" },
+        { "source": "embedded", "stream_index": 4, "combined_index": 2, "track_id": "file:42:subtitle:2",
+            "language": "eng", "codec": "subrip" }]);
+    let saved_by_player = |kind: &str, index: i32| {
+        let selected =
+            json!({ (kind): { "id": format!("file:42:{kind}:{index}"), "index": index } });
+        let plan = json!({ "source": { "media_file_id": "42" }, "selected_tracks": selected, "subtitle": { "inventory": inventory } });
+        let pick = json!({ "kind": kind, "index": index, "file_id": "42" });
+        let title = PlayedTitle {
+            owner_id: Some("show"),
+            versions: detail.versions(),
+        };
+        let write = player_write_for(
+            title,
+            &serde_json::from_value(plan).unwrap(),
+            &serde_json::from_value(pick).unwrap(),
+            Some("42"),
+        );
+        let mut write = serde_json::to_value(write.unwrap()).unwrap();
+        // The page has the server's word for the kind.
+        if kind == "subtitle" {
+            write["kind"] = json!("subtitles");
+        }
+        write
+    };
+    let mut choice = TitleChoice::default();
+    let mut saved_by_page = |pick: Pick| write(choice.pick(&detail, &pick));
+    assert_eq!(saved_by_page(audio(1)), saved_by_player("audio", 1));
+    for track in [-1, 0, 1, 2] {
+        assert_eq!(
+            saved_by_page(subtitle(track)),
+            saved_by_player("subtitle", track),
+            "{track}"
+        );
+    }
 }

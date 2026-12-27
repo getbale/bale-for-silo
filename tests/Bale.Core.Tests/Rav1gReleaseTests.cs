@@ -229,12 +229,11 @@ public sealed class Rav1gReleaseTests
     [Fact]
     public void TheDetailPagePrewarmsRav1gOnceOffTheUiThreadInEveryBuild()
     {
-        // The readout's selected or Auto version goes to the prewarm after each drawing, outside DEBUG_SERVER. The page names it
-        // only when it is an AV1 one (title_page/tests/picks.rs, the_shown_file_is_named_when_it_is_an_av1_one).
-        var detail = Release("xbox-src/RustDetailPage.View.cs");
-        Assert.Contains("_rust?.SetDetail(drawing);\n        Host.SetItems(Array.Empty<string>(), append: false);\n        WarmAv1();", detail);
-        Assert.Contains("_rust?.SetDetailTop(drawing);\n        WarmAv1();", detail);
-        Assert.Contains("if (!Rav1gPrewarm.Requested && _entry.Page?.Av1File() is { } shown) Rav1gPrewarm.ForDetail(shown.Files, shown.FileId);", detail);
+        // The page names the version it shows, once a visit and only when it is an AV1 one (native/bale-app/src/title_page/tests/
+        // plays.rs), and the host hands it to the prewarm, outside DEBUG_SERVER.
+        Assert.Contains("case \"warm_decoder\":\n                WarmDecoder(entry, Text(request, \"content_id\")!, Text(request, \"file\"));", Release("xbox-src/RustAppPage.xaml.cs"));
+        Assert.Contains("if (!Rav1gPrewarm.Requested && entry.Page.Title(contentId, library: null) is { } title) Rav1gPrewarm.ForDetail(title.Files, file);",
+            Release("xbox-src/RustAppPage.Player.cs"));
         // Release code with the release decoder and claim; the debug trigger and switches are gated.
         var prewarm = Release("Rav1gPrewarm.cs.txt");
         Assert.Contains("private const string Decoder = \"rav1g\";", prewarm);
@@ -313,7 +312,7 @@ public sealed class Rav1gReleaseTests
         Assert.True(files.Length >= 200, $"only {files.Length} Xbox sources found");
         var calls = files.SelectMany(file => System.Text.RegularExpressions.Regex.Matches(File.ReadAllText(file), @"\bRav1gPrewarm\.(\w+)\(")
             .Select(call => $"{Path.GetRelativePath(root, file).Replace('\\', '/')}: {call.Groups[1].Value}")).Order().ToArray();
-        Assert.Equal(new[] { "RustAppPage.Rest.cs: ForHome", "RustDetailPage.View.cs: ForDetail", "Services/DebugServer.cs: Start" }, calls);
+        Assert.Equal(new[] { "RustAppPage.Player.cs: ForDetail", "RustAppPage.Rest.cs: ForHome", "Services/DebugServer.cs: Start" }, calls);
         // The debug server compiles only with DEBUG_SERVER (DebugSourceGuardTests), so release builds have the pages' calls alone.
         Assert.StartsWith("#if DEBUG_SERVER", Read("DebugServer.cs.txt"));
     }

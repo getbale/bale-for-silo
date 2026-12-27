@@ -304,7 +304,8 @@ impl CalendarPage {
             Some(series) => Request::Episode {
                 series_id: series.series_id.to_owned(),
                 season: series.season_number,
-                episode_id: series.episode_id.to_owned(),
+                episode_id: Some(series.episode_id.to_owned()),
+                library: None,
             },
             None => Request::Title {
                 content_id: id.clone(),
@@ -395,19 +396,7 @@ impl CalendarPage {
             Told::RestoreFocus => self.restore_focus(),
             Told::OverShellFailed => self.close_picker(At::Month),
             // Of other pages.
-            Told::MenuChosen { .. }
-            | Told::MenuBack
-            | Told::MenuLeft
-            | Told::MenuFailed
-            | Told::Query { .. }
-            | Told::Field
-            | Told::Reenter { .. }
-            | Told::Confirmed
-            | Told::Dismissed
-            | Told::CardMenuOpened
-            | Told::CardChosen { .. }
-            | Told::WarningRetry
-            | Told::Day { .. } => {}
+            _ => {}
         }
     }
 

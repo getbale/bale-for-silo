@@ -80,7 +80,7 @@
 #   scripts/bale-debug.sh buffering [stall [ms]]   buffering-quality state; stall = inject a network stall (default 8000 ms; >= 6000 lowers on Auto)
 #   scripts/bale-debug.sh rust-home [close|stats] the Rust Home page (native/bale-ui) over the page shown; close goes back; stats: its JSON, app memory, handles
 #   scripts/bale-debug.sh rust-landing [stats]        Home, a library's Recommended and For You (drawn by native/bale-ui): the open page's JSON, app memory, handles
-#   scripts/bale-debug.sh rust-detail [stats]  every title's Detail is RustDetailPage, drawn by native/bale-ui (the only Detail page): the open page's JSON, app memory, handles
+#   scripts/bale-debug.sh rust-detail [stats]  every title's Detail is a page of native/bale-app in RustAppPage, drawn by native/bale-ui (the only Detail page): the open page's JSON, app memory, handles
 #   scripts/bale-debug.sh rust-search [stats]  the top bar's Search (drawn by native/bale-ui around a XAML text field; no switch): the open page's JSON, app memory, handles
 #   scripts/bale-debug.sh rust-calendar [stats]  the Calendar drawn by native/bale-ui (no switch; month picker drawn over the shell, filter menu is the shared menu): the open page's JSON, app memory, handles
 #   scripts/bale-debug.sh rust-pages [stats|fail-on|fail-off]  fail-on: every Search, person, grid, landing, Who's watching, Choose a picture, New/Edit profile, sign-in, Settings, Accounts, Change account, Customize Home, Requests, Request detail, Calendar and Detail open fails, so the page shows "This page couldn't open" with Retry (ST-6) until fail-off

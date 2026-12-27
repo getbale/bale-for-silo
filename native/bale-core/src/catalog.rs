@@ -45,11 +45,6 @@ use title::Title;
 pub enum Page {
     Landing(Landing),
     Title(Arc<Title>),
-    /// What only a title's page takes, so these answer no questions: a series' seasons, the episodes of one, and what
-    /// is read after a Watched write.
-    Seasons(Vec<Season>),
-    Episodes(SeasonEpisodes),
-    TitleState(Box<TitleState>),
     Calendar(Month),
     /// No page of cards: the player takes these markers out (`bale_core_page_markers`), and they answer no questions.
     Markers(MarkerTimeline),
@@ -68,7 +63,7 @@ pub struct SeasonEpisodes {
 }
 
 /// What a title's page takes from the server after something on it was marked watched.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct TitleState {
     pub title: Arc<Title>,
     /// The episode Play plays: the player starts at the position in its own title.
@@ -115,7 +110,7 @@ impl Page {
         let answer = match self {
             Self::Landing(landing) => landing.answer(name, input),
             Self::Title(title) => title.answer(name, input),
-            Self::Seasons(_) | Self::Episodes(_) | Self::TitleState(_) | Self::Markers(_) => None,
+            Self::Markers(_) => None,
             Self::Calendar(month) => month.answer(name, input),
         };
         answer.unwrap_or_else(|| Err(format!("unknown question {name}")))

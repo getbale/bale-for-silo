@@ -5,34 +5,15 @@ using Bale.Core.Detail;
 
 namespace Bale.Core.Tests.Reference.DetailLabels;
 
+/// <summary>The rows of a player's track panels.</summary>
 internal static partial class PlaybackFormatting
 {
-    /// <summary>
-    /// Version/Audio/Subtitles remain focusable even when non-interactive; Edition appears only
-    /// with distinct edition choices. Version counts edition-scoped files, not the global Auto row.
-    /// Matches TvPlaybackSelectorRow.kt's TvPlaybackActionSelectors, not its older interactivity comment.
-    /// </summary>
-    internal static bool SelectorIsInteractive(PlaybackSelectorKind kind, ItemDetail? detail, PlaybackSelection selection)
-    {
-        if (detail is null || SelectDisplayVersion(detail, selection) is not { } version) return false;
-        if (kind is PlaybackSelectorKind.Edition or PlaybackSelectorKind.Version)
-        {
-            var editions = PlaybackEditions.For(detail.Versions, detail.PlaybackVariants);
-            return kind == PlaybackSelectorKind.Edition ? PlaybackEditions.HasChoices(editions)
-                : PlaybackEditions.ScopedVersions(detail.Versions, editions, version).Count > 1;
-        }
-
-        return kind != PlaybackSelectorKind.Audio || version.AudioTracks is { Count: > 0 };
-    }
-
     internal static IReadOnlyList<PlaybackSelectorOption> SelectorOptions(PlaybackSelectorKind kind,
         ItemDetail detail, PlaybackSelection selection)
     {
         var version = SelectDisplayVersion(detail, selection);
         return kind switch
         {
-            PlaybackSelectorKind.Edition => EditionOptions(detail, version),
-            PlaybackSelectorKind.Version => VersionOptions(detail, selection.FileId, version),
             PlaybackSelectorKind.Audio => new[]
             {
                 new PlaybackSelectorOption("Auto", "Use your Playback audio preference", selection.AudioIndex is null),
@@ -40,38 +21,6 @@ internal static partial class PlaybackFormatting
                 AudioTitle(track, ordinal), AudioDetail(track, ordinal, version!), selection.AudioIndex == ordinal, TrackIndex: ordinal))).ToList(),
             _ => SubtitleOptions(version, selection.SubtitleIndex, detail.EffectiveSubtitleLanguage),
         };
-    }
-
-    private static IReadOnlyList<PlaybackSelectorOption> EditionOptions(ItemDetail detail, FileVersion? version)
-    {
-        var editions = PlaybackEditions.For(detail.Versions, detail.PlaybackVariants);
-        var current = PlaybackEditions.Current(editions, version);
-        // TvPlaybackSelectorRow.kt: each row's detail is the file Version Auto picks in that edition.
-        return editions.Select(edition => new PlaybackSelectorOption(edition.Label,
-            SelectDisplayVersion(detail, selectedFileId: null, editionId: edition.Id) is { } auto ? VersionShortLabel(auto) : string.Empty,
-            edition.Id == current?.Id, EditionId: edition.Id)).ToList();
-    }
-
-    private static IReadOnlyList<PlaybackSelectorOption> VersionOptions(ItemDetail detail, string? selectedFileId, FileVersion? version)
-    {
-        var editions = PlaybackEditions.For(detail.Versions, detail.PlaybackVariants);
-        // TvPlaybackSelectorRow.kt: Auto picks inside the current edition, so it is always offered.
-        var options = new List<PlaybackSelectorOption> { new("Auto", "Best match for this device", selectedFileId is null) };
-        options.AddRange(PlaybackEditions.ScopedVersions(detail.Versions, editions, version).Select(file => new PlaybackSelectorOption(
-            VersionShortLabel(file), VersionDetailLabel(file), file.FileId == selectedFileId, FileId: file.FileId)));
-        return options;
-    }
-
-    internal static string VersionShortLabel(FileVersion version)
-    {
-        var audioOrdinal = ResolvedAudioOrdinal(version, null, null);
-        var audioCodec = audioOrdinal is { } ordinal ? version.AudioTracks![ordinal].Codec : null;
-        return JoinTokens([
-            DisplayResolution(version.Resolution),
-            NormalizedVideoCodec(NonEmpty(version.CodecVideo) ?? version.VideoTracks?.Select(track => NonEmpty(track.Codec)).FirstOrDefault(codec => codec is not null)),
-            IsDolbyVision(version) ? "DV" : IsHdr(version) ? "HDR" : null,
-            NormalizedAudioCodec(audioCodec ?? version.CodecAudio),
-        ]) is { Length: > 0 } label ? label : "Auto";
     }
 
     internal static string VersionDetailLabel(FileVersion version) => JoinTokens([

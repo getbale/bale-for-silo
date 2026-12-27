@@ -138,6 +138,14 @@ impl TitleMemory {
         }
     }
 
+    /// The title when it is here already, without a wait.
+    pub fn title_at_hand(&self, api: Api, arguments: &TitleArguments) -> Option<Arc<Title>> {
+        let state = self.state();
+        let kept = state.kept.get(&key(api, arguments))?;
+        let kept = kept.is_usable(Instant::now()).then_some(kept)?;
+        kept.answer.get()?.as_ref().ok().cloned()
+    }
+
     /// The title as the server has it now, and once more when something is written meanwhile.
     pub fn title_now(&self, api: Api, arguments: &TitleArguments) -> Result<Arc<Title>, ApiError> {
         loop {

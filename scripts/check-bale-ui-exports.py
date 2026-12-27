@@ -17,6 +17,7 @@ REQUIRED = frozenset("""
     bale_app_open
     bale_app_over_shell
     bale_app_tell
+    bale_app_title
     bale_ui_abi_version
     bale_ui_artwork_pending
     bale_ui_bar_close
@@ -28,11 +29,6 @@ REQUIRED = frozenset("""
     bale_ui_close
     bale_ui_detail_action_rect
     bale_ui_detail_focus_action
-    bale_ui_detail_open
-    bale_ui_detail_picture
-    bale_ui_detail_set
-    bale_ui_detail_set_state
-    bale_ui_detail_set_top
     bale_ui_dialog_close
     bale_ui_dialog_focus
     bale_ui_dialog_key

@@ -338,7 +338,6 @@ internal sealed record BaleCoreApiFailure(string Error, uint? Failure = null, in
 [JsonSerializable(typeof(RowChoicesAnswer))]
 [JsonSerializable(typeof(LandingAnswer))]
 [JsonSerializable(typeof(GridAnswer))]
-[JsonSerializable(typeof(ResolvedPerson))]
 [JsonSerializable(typeof(ItemDetail))]
 [JsonSerializable(typeof(SeasonChoice[]))]
 [JsonSerializable(typeof(EpisodeCard[]))]
@@ -385,9 +384,6 @@ internal sealed record GridAnswer(JsonElement? Next, long? Total, bool TotalExac
 /// <summary>The call <c>profiles.list</c> (account_calls/profiles.rs).</summary>
 /// <param name="MaxProfiles">How many the account can have; null when the server doesn't say.</param>
 internal sealed record ProfileList(Profile[] Profiles, long? MaxProfiles);
-
-/// <summary>The call <c>people.resolve</c>.</summary>
-internal sealed record ResolvedPerson(string? Id);
 
 /// <summary>The call <c>calendar.month</c> (calendar_calls.rs). The releases are in the page that comes with it.</summary>
 /// <param name="Releases">How many each day has.</param>

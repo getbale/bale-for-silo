@@ -2,7 +2,7 @@ namespace Bale.Core.Tests;
 
 /// <summary>
 /// The two playback entries that used to show a placeholder: an episode card's A press on Detail, and Continue Watching's
-/// Play/Resume on Home. Both start playback through the path a Detail page uses (RustDetailPage.Open.cs), and Home's Play
+/// Play/Resume on Home. Both start playback through the path a Detail page uses (RustAppPage.Player.cs), and Home's Play
 /// pushes the player over the shell without a Detail page (RustAppPage.CardMenu.cs, ShellPage.cs.txt). The Xbox pages compile
 /// only on Windows, so these read their sources, as the other wiring tests do.
 /// </summary>
@@ -24,22 +24,27 @@ public sealed class PlaybackEntryWiringTests
     }
 
     [Fact]
-    public void AnEpisodeCardsAPressAndAClickPlayTheSameEpisodePath()
+    public void ATitlesPagePlaysWithoutAPlaceholder()
     {
-        // Rust's episode rail sends one card event for Select and for a tap: it plays that episode, as Play does its own.
-        var detail = Read("xbox-src/RustDetailPage.Open.cs");
-        Assert.Contains("_ = PlayAsync(page, episode.ContentId, episode.EpisodeNumberEnd);", Section(detail, "case { Episode: { } episode }:", "break;"));
-        Assert.Contains("_ = PlayAsync(page, play.Id, play.EpisodeNumberEnd, ", Section(detail, "case \"play\" or \"restart\":", "break;"));
+        // Select on an episode's card and a tap on it play that episode, as Play does its own (native/bale-app/src/title_page/
+        // tests/plays.rs): the page asks the host for the player with that title.
+        Assert.Contains("OpenPlayer(entry, request);", Section(Read("xbox-src/RustAppPage.xaml.cs"), "case \"open_player\" when CanOpen(entry):", "break;"));
+        var player = Section(Read("xbox-src/RustAppPage.Player.cs"), "private void OpenPlayer(", "catch (Exception ex)");
+        Assert.True(player.IndexOf("entry.Page.Title(Text(request, \"content_id\")!, Text(request, \"library\"))", StringComparison.Ordinal)
+            < player.IndexOf("Frame.Navigate(typeof(PlayerPage), new PlayerRequest(title,", StringComparison.Ordinal));
     }
 
     [Fact]
     public void ASeriesPageLandsOnWhatThePlayerRecorded()
     {
-        // PM-Series-5: the rule is native/bale-core/src/title_page/returns.rs's, and RustDetailEntryTests runs what the entry
-        // does with SeriesReturn's record; the page has to ask it, first of all pages shown after the player.
-        var detail = Read("RustDetailPage.cs.txt");
-        Assert.Contains("_entry.TakeReturn();", Section(detail, "protected override void OnNavigatedTo(", "protected override void OnNavigatedFrom("));
-        Assert.Contains("_page = _entry.Show(client, this);", Section(detail, "private void OnLoaded(", "private void OnFirstSize("));
+        // PM-Series-5: the rule is native/bale-core/src/title_page/returns.rs's, and RustTitleEntryTests runs what the entry
+        // does with SeriesReturn's record; the host has to ask it, first of all pages shown after the player, and to pass it on.
+        var titles = Read("xbox-src/RustAppPage.Titles.cs");
+        Assert.Contains("title.TakeReturn();", Section(titles, "private void OnNavigatedToTitle(", "private static AppPlayback Playback("));
+        Assert.Contains("title.Played, title.SavedTracks);", Section(titles, "private static AppPlayback Playback(", "private void Shows("));
+        var opened = Section(Read("xbox-src/RustAppPage.xaml.cs"), "private void OnLoaded(", "private byte[] Attach(");
+        Assert.True(opened.IndexOf("RustUi.OpenApp(() => entry.Page, Attach(entry),", StringComparison.Ordinal) is var open and > 0
+            && open < opened.IndexOf("entry.Title?.GaveReturn();", StringComparison.Ordinal));
     }
 
     [Fact]

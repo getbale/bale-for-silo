@@ -39,7 +39,7 @@ impl Action {
         })
     }
 
-    fn is_direction(self) -> bool {
+    pub fn is_direction(self) -> bool {
         !matches!(self, Self::Select | Self::Back)
     }
 }

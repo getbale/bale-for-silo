@@ -339,14 +339,14 @@ switch (command)
                 Console.WriteLine($"  play button: {PlayLabel.For(detail, null)}");
             }
 
-            // Trailers & More (TrailerLaunch): what each card does, never its link.
+            // Trailers & More: what each card does, never its link.
             foreach (var trailer in detail.Trailers)
             {
-                var action = TrailerLaunch.For(trailer) switch
+                var action = trailer.Launch switch
                 {
-                    ExtraPlayback extra => $"plays extra {extra.ContentId}" + (extra.FileId is { } file ? $" file={file}" : string.Empty),
-                    TrailerLink => "opens YouTube",
-                    _ => "does nothing",
+                    { ContentId: { } extra } launch => $"plays extra {extra}" + (launch.FileId is { } file ? $" file={file}" : string.Empty),
+                    { } => "opens YouTube",
+                    null => "does nothing",
                 };
                 Console.WriteLine($"  trailer: {trailer.Title} ({trailer.Secondary}): {action}");
             }

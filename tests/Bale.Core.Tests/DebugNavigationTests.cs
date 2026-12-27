@@ -135,9 +135,10 @@ public class DebugNavigationTests
     public void NavigationUsesNormalPlayAndShutdownAndCannotPickAProfileOrInjectInput()
     {
         var server = Read("DebugServer.Navigation.cs.txt");
-        var page = Read("RustDetailPage.DebugNavigation.cs.txt");
+        var page = Read("xbox-src/RustAppPage.DebugNavigation.cs");
+        var title = Read("xbox-src/Services/DebugTitleNavigation.cs");
         var player = Read("PlayerPage.DebugNavigation.cs.txt");
-        foreach (var source in new[] { server, page, player }) Assert.StartsWith("#if DEBUG_SERVER", source);
+        foreach (var source in new[] { server, page, title, player }) Assert.StartsWith("#if DEBUG_SERVER", source);
         Assert.Contains("no profile selected", server);
         Assert.Contains("SameProfile()", server);
         Assert.Contains("frame.BackStack.Clear()", server);
@@ -148,21 +149,21 @@ public class DebugNavigationTests
         Assert.Contains("!PageFrame.IsTransitioning", server);
         Assert.Contains("DebugStopForNavigationAsync().WaitAsync(cancellation)", server);
         Assert.Contains("DebugStopForNavigationAsync() => ShutdownAsync()", player);
-        Assert.Contains("detail.DebugOpenPlayerAsync(request)", server);
-        Assert.Contains("await detail.DebugSelectPlaybackAsync(request, cancellation)", server);
+        Assert.Contains("await title.OpenPlayerAsync(request, cancellation)", server);
+        Assert.Contains("await title.SelectPlaybackAsync(request, cancellation)", server);
         Assert.Contains("var failure = player.DebugNavigationFailure", server);
         Assert.Contains("return (failure.Status, failure.Body + NavigationSummary())", server);
         var lifecycle = Read("PlayerPage.cs.txt");
         Assert.Equal(2, lifecycle.Split("DebugRecordPlaybackDecision(decision);").Length - 1); // Start and recovery.
         Assert.Contains("_debugNavigationFailure = null", lifecycle); // Retry cannot retain a prior refusal.
         Assert.Contains("DebugNavigationRequest.PlaybackFailure(decision)", player);
-        Assert.Contains("PlayAsync(page, play.Id, play.EpisodeNumberEnd, request.StartSeconds, exactStart: request.StartSeconds is not null)", page);
-        Assert.Contains("SuppressResumeRewind: exactStart) {", Read("xbox-src/RustDetailPage.Open.cs"));
+        // The page starts what its Play starts (native/bale-app/src/title_page/tests/told.rs).
+        Assert.Contains("SuppressResumeRewind: request.GetProperty(\"is_exact\").GetBoolean())", Read("xbox-src/RustAppPage.Player.cs"));
         Assert.Contains("DebugServer.RecordNavigation(e)", Read("PageFrame.cs.txt"));
         Assert.Contains("DebugNavigationHistory.PlayerEvent(message)", Read("Log.cs.txt"));
-        Assert.DoesNotContain("ex.Message", server + page + player);
+        Assert.DoesNotContain("ex.Message", server + page + title + player);
         foreach (var forbidden in new[] { "UseProfile(", "ContinueToHome(", "InjectKeyboard", "Playback.StartAsync(" })
-            Assert.DoesNotContain(forbidden, server + page);
+            Assert.DoesNotContain(forbidden, server + page + title);
         var routes = Read("DebugServer.cs.txt");
         foreach (var path in new[] { "/open", "/play", "/home", "/navlog" }) Assert.Contains($"\"{path}\"", routes);
         Assert.Contains("if (duplicateQueryKeys", routes);

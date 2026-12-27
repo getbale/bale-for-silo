@@ -2,7 +2,6 @@ using System.Buffers;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text.Json;
-using System.Text.Json.Serialization.Metadata;
 using Bale.Core.Browse;
 using Bale.Core.Settings;
 
@@ -13,7 +12,7 @@ namespace Bale.Core.Native;
 /// left at. It lives as long as there is a way back to it, on screen or not. For the UI thread. Only on Windows, like the
 /// pages.
 /// </summary>
-public sealed class AppPage : SafeHandle
+public sealed partial class AppPage : SafeHandle
 {
     private const string Library = "bale_native";
 
@@ -115,8 +114,11 @@ public sealed class AppPage : SafeHandle
     /// <param name="audiobooks">Whether the profile shows them.</param>
     /// <param name="time">For a page that shows times.</param>
     /// <param name="artwork">What is known of the settings a card's art follows, for a page that reads art itself.</param>
+    /// <param name="playback">For a page that starts the player; <paramref name="tomorrow"/> as well.</param>
+    /// <param name="tomorrow">When the day after <paramref name="today"/> begins, in Unix seconds.</param>
     public static byte[] Attach(bool current, CardOverlayPreferences? badges, IEnumerable<string> ratings, uint accentText,
-        NumberFormatInfo numbers, DateOnly today, bool audiobooks, LocalTime? time = null, KnownArtwork? artwork = null) => Json(json =>
+        NumberFormatInfo numbers, DateOnly today, bool audiobooks, LocalTime? time = null, KnownArtwork? artwork = null,
+        AppPlayback? playback = null, long? tomorrow = null) => Json(json =>
     {
         json.WriteBoolean("current", current);
         WriteLook(json, badges, ratings, accentText);
@@ -130,6 +132,8 @@ public sealed class AppPage : SafeHandle
         json.WriteBoolean("audiobooks", audiobooks);
         if (time is not null) WriteTime(json, time);
         if (artwork is not null) CalendarFeed.WriteSettings(json, "artwork", artwork.TitleArt, artwork.EpisodeImages);
+        json.Number("tomorrow", tomorrow);
+        if (playback is not null) WritePlayback(json, playback);
     });
 
     private static void WriteTime(Utf8JsonWriter json, LocalTime time)
@@ -220,22 +224,24 @@ public sealed class AppPage : SafeHandle
         write?.Invoke(json);
     });
 
-    /// <summary>The card with focus; null when none has it, and for a card without a menu.</summary>
-    public unsafe PageCard? MenuCard() =>
-        bale_app_menu_card(Id, out var text, out var length) == 0 ? Take(text, length, BaleCoreJson.Default.PageCard) : null;
+    /// <summary>The card or the episode with focus, for its menu; null when none has it, and for a card without a menu.</summary>
+    public unsafe MenuSubject? MenuSubject() =>
+        bale_app_menu_card(Id, out var text, out var length) == 0 ? Take(text, length, ReadMenuSubject) : null;
 
     /// <summary>
     /// The menu of the card with focus, whose choices the page is told; null when no card with a menu has it, and for a page
-    /// whose menus are the host's (<see cref="MenuCard"/>).
+    /// whose menus are the host's (<see cref="MenuSubject"/>).
     /// </summary>
-    public unsafe PageCardMenu? CardMenu() =>
-        bale_app_card_menu(Id, out var text, out var length) == 0 ? Take(text, length, BaleCoreJson.Default.PageCardMenu) : null;
+    public unsafe PageCardMenu? CardMenu() => bale_app_card_menu(Id, out var text, out var length) == 0
+        ? Take(text, length, static json => JsonSerializer.Deserialize(json, BaleCoreJson.Default.PageCardMenu)) : null;
 
-    private static unsafe T? Take<T>(byte* text, nuint length, JsonTypeInfo<T> type)
+    private delegate T? Reader<T>(ReadOnlySpan<byte> json);
+
+    private static unsafe T? Take<T>(byte* text, nuint length, Reader<T> read) where T : class
     {
         try
         {
-            return JsonSerializer.Deserialize(new ReadOnlySpan<byte>(text, checked((int)length)), type);
+            return read(new ReadOnlySpan<byte>(text, checked((int)length)));
         }
         finally
         {

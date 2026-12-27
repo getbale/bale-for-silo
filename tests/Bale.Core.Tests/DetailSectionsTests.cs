@@ -34,9 +34,9 @@ public class DetailSectionsTests
         Assert.Equal(("127.0.0.1", "/art/extra.jpg"), (detail.Trailers[0].ThumbnailUrl!.Host, detail.Trailers[0].ThumbnailUrl!.AbsolutePath));
         Assert.Null(detail.Trailers[1].ThumbnailUrl);
         Assert.Equal("https://i.ytimg.com/vi/same/hqdefault.jpg", detail.Trailers[2].ThumbnailUrl!.AbsoluteUri);
-        // What each card plays: an extra by its content id and file (none for a missing or zero file id), a video by its key.
-        Assert.Equal<TrailerSource>([new LocalExtraSource("same", "91"), new LocalExtraSource("second", null),
-            new RemoteVideoSource("YouTube", "same"), new RemoteVideoSource("youtube", "teaser")], detail.Trailers.Select(card => card.Source));
+        // What each card plays: an extra by its content id and file (none for a missing or zero file id), a video on YouTube.
+        Assert.Equal([new TrailerLaunch("same", "91"), new TrailerLaunch("second", null), new TrailerLaunch(null, null), new TrailerLaunch(null, null)],
+            detail.Trailers.Select(card => card.Launch));
     }
 
     [Fact]
@@ -126,17 +126,5 @@ public class DetailSectionsTests
         Assert.Equal([new DetailFact("Written by", "A"), new DetailFact("Aired", "February 3, 2025")], (await LoadedAsync(item)).Details);
         item.AirDate = null;
         Assert.Equal("January 1, 2025", (await LoadedAsync(item)).Details[1].Value);
-    }
-
-    [Fact]
-    public async Task RelatedCardsKeepRankExcludeTheSourceAndTvHiddenTypesAndUseTheTypedEndpoint()
-    {
-        using var server = InOrder("""{"items":[{"content_id":"self","type":"movie"},{"content_id":"z","type":"movie"},{"content_id":"book","type":"ebook"},{"content_id":"a","type":"series"},{"content_id":"z","type":"movie"}],"page":{"has_more":false}}""");
-        using var client = GridFeedTests.SignedIn(server);
-        using var page = await client.Detail.SimilarPageAsync("self", CancellationToken.None);
-        Assert.Equal(["z", "a"], Enumerable.Range(0, Assert.Single(page.Rows()).Cards).Select(column => page.Card(0, column)!.ContentId));
-        var request = Assert.Single(server.Requests);
-        Assert.Equal("/api/v2/recommendations/similar/self", request.Path);
-        Assert.Equal(["limit=12", "poster_width=260"], request.Parameters.Order(StringComparer.Ordinal));
     }
 }

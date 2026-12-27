@@ -9,10 +9,12 @@
 //! - `bale_app_tell(app, json, length)`: `json` is `Told`.
 //! - `bale_app_over_shell(app, container, width, height, scale)`: where the page draws what lies over the shell, after it
 //!   asked for it (`Request::OverShell`); a null container takes the place back.
-//! - `bale_app_menu_card(app, &text, &length)`: the facts of the card with focus (`PageCard`), for its menu; S_FALSE when
-//!   it has none.
+//! - `bale_app_menu_card(app, &text, &length)`: the facts of the card with focus (`PageCard`, or `MenuEpisode`), for its
+//!   menu; S_FALSE when it has none.
 //! - `bale_app_card_menu(app, &text, &length)`: the whole menu of the card with focus (`CardMenu`), for a page that does
 //!   itself what its rows say; S_FALSE when it has none.
+//! - `bale_app_title(app, id, length)`: the title that the page's last request was about (`Request::OpenPlayer`), as a page
+//!   handle of bale-core; null when it has no such title.
 //! - `bale_app_free(app)`: from any thread.
 
 mod follow;
@@ -30,7 +32,9 @@ use bale_app::person_page::PersonPage;
 use bale_app::request_title_page::RequestTitlePage;
 use bale_app::requests_page::RequestsPage;
 use bale_app::search_page::SearchPage;
+use bale_app::title_page::TitlePage;
 use bale_core::abi_api::ApiSession;
+use bale_core::catalog::Page;
 use ui::log;
 use windows::UI::Composition::ContainerVisual;
 use windows_core::{IInspectable, Interface};
@@ -41,7 +45,7 @@ use super::{
     text, to_host_units,
 };
 
-pub use self::run::{app_power, host_focus, off_screen};
+pub use self::run::{app_power, direction_pressed, host_focus, off_screen};
 
 /// Makes a page. It shows nothing before `bale_app_open`.
 ///
@@ -81,6 +85,7 @@ pub unsafe extern "C" fn bale_app_create(
                 Start::Landing(feed) => Box::new(LandingPage::new(feed)),
                 Start::Requests(start) => Box::new(RequestsPage::new(start)),
                 Start::RequestTitle(start) => Box::new(RequestTitlePage::new(start)),
+                Start::Title(start) => Box::new(TitlePage::new(start)),
             }
         });
         match created {
@@ -209,8 +214,8 @@ pub unsafe extern "C" fn bale_app_over_shell(
     })
 }
 
-/// The facts of the card with focus, for its menu, as `PageCard`'s JSON; give the text back to `bale_ui_free`. S_FALSE and
-/// nothing written when no card has focus, or one without a menu.
+/// The facts of the card with focus, for its menu, as the JSON of `PageCard` or of `MenuEpisode`; give the text back to
+/// `bale_ui_free`. S_FALSE and nothing written when no card has focus, or one without a menu.
 ///
 /// # Safety
 /// `card` and `length` are writable.
@@ -220,7 +225,7 @@ pub unsafe extern "C" fn bale_app_menu_card(
     card: *mut *mut u8,
     length: *mut usize,
 ) -> i32 {
-    let facts = || run::with(app, |page| Some(page.focused_card()?.facts())).flatten();
+    let facts = || run::with(app, |page| page.menu_facts()).flatten();
     // SAFETY: the caller's promise.
     unsafe { give(card, length, facts) }
 }
@@ -242,6 +247,23 @@ pub unsafe extern "C" fn bale_app_card_menu(
     };
     // SAFETY: the caller's promise.
     unsafe { give(menu, length, json) }
+}
+
+/// The title that a page has asked the host to do something with, as `bale_core_api_page` gives one; the host frees it
+/// likewise. Null when the page has no title with this id to hand on.
+///
+/// # Safety
+/// `id` points to `length` bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_app_title(app: u64, id: *const u8, length: usize) -> *const Page {
+    // SAFETY: the caller's promise.
+    let Some(id) = (unsafe { text(id, length) }) else {
+        return std::ptr::null();
+    };
+    let title = run::with(app, |page| page.handed_title(id).cloned()).flatten();
+    title.map_or(std::ptr::null(), |title| {
+        Box::into_raw(Box::new(Page::Title(title))).cast_const()
+    })
 }
 
 /// What the page shows and how, for the debug server's `where`; give the text back to `bale_ui_free`.

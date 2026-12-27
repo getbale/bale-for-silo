@@ -3,8 +3,9 @@
 
 use bale_core::catalog::grid_json;
 use ui::detail_content::{Page, State};
-use ui::detail_page::SectionCard;
+use ui::detail_page::{ActionItem, SectionCard};
 use ui::detail_place::FocusPlace;
+use ui::landing_content::Hero;
 
 use crate::landing_cards::{drawn_art, drawn_face};
 
@@ -16,6 +17,13 @@ pub enum Draw {
         page: Box<Page>,
         /// None: focus stays on what has it, wherever that is now.
         focus: Option<FocusPlace>,
+    },
+    /// The hero and the buttons alone: the sections stay as they are.
+    Top {
+        hero: Box<Hero>,
+        actions: Vec<ActionItem>,
+        /// The button to put focus on; None: focus stays.
+        focus: Option<usize>,
     },
     State(State),
 }

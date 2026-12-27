@@ -22,8 +22,8 @@ pub struct CastMember {
 /// A row of the Details table.
 #[derive(Clone, Debug, Serialize)]
 pub struct DetailFact {
-    label: &'static str,
-    value: String,
+    pub label: &'static str,
+    pub value: String,
 }
 
 /// The cast in the server's order.

@@ -22,7 +22,8 @@ fn a_release_opens_its_series_or_its_own_page() {
     let series = Request::Episode {
         series_id: "show".to_owned(),
         season: 2,
-        episode_id: "e1".to_owned(),
+        episode_id: Some("e1".to_owned()),
+        library: None,
     };
     assert_eq!(visit.open_card(0), Some(series));
     let title = |id: &str, kind: &str| Request::Title {

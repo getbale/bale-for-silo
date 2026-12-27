@@ -10,7 +10,7 @@ use crate::catalog::title::Flag;
 
 #[derive(Deserialize)]
 pub struct FavoriteArguments {
-    id: String,
+    pub id: String,
 }
 
 /// For an episode, whose list doesn't say.
@@ -52,15 +52,15 @@ pub fn set_flag(api: Api, arguments: &FlagArguments) -> Result<(), ApiError> {
 #[derive(Deserialize)]
 pub struct TrackChoiceArguments {
     /// The movie or the series.
-    owner_id: String,
-    kind: TrackKind,
+    pub owner_id: String,
+    pub kind: TrackKind,
     /// As track_preferences.rs makes it; null takes the choice back.
-    body: Option<Value>,
+    pub body: Option<Value>,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Copy, Deserialize)]
 #[serde(rename_all = "snake_case")]
-enum TrackKind {
+pub enum TrackKind {
     Audio,
     Subtitles,
 }

@@ -19,7 +19,9 @@ public sealed partial class RustAppPage
         var page = entry.Page;
         if (page.CardMenu() is { } menu)
             return RustCardTarget.OfPage(menu, () => page.Tell("card_menu_opened"), page.TellCardChosen, rust.FocusedArt());
-        var target = RustGridCards.MenuTarget(page.MenuCard(), page.TellFlags, page.TellRestored, rust.FocusedArt());
+        var subject = page.MenuSubject();
+        if (subject is { Episode: { } episode }) return EpisodeMenu(entry, episode, subject.Played, rust.FocusedArt());
+        var target = RustGridCards.MenuTarget(subject?.Card, page.TellFlags, page.TellRestored, rust.FocusedArt());
         if (target is null || !entry.ReadsFlagsForMenu) return target;
         // Only what the page itself says of watched counts: a release has no other.
         return target with

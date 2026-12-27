@@ -1,5 +1,4 @@
-//! A title's page as `bale_ui_detail_set` and `bale_ui_detail_set_top` read it (in C#: `RustDetailItemsReference`;
-//! ui-pages.md B.1): the hero, the buttons and the sections, in their order on the page.
+//! What a title's page shows (ui-pages.md B.1): the hero, the buttons and the sections, in their order on the page.
 
 mod actions;
 mod sections;
@@ -16,17 +15,17 @@ use crate::card_overlay::CardOverlayPreferencesData;
 pub use actions::Action;
 use actions::actions;
 pub use sections::{
-    CollectionsSection, EXPLORE_COLLECTION_KEY, EpisodesSection, Section, SectionKind, Sections,
-    cast_key,
+    CollectionsSection, EXPLORE_COLLECTION_KEY, EpisodesSection, GapFace, SeasonTab, Section,
+    SectionCard, SectionKind, Sections, TitleArt, cast_key,
 };
 
 /// What a drawing depends on besides the page.
 #[derive(Deserialize)]
 pub struct DrawOptions {
     /// Absent: no badges.
-    preferences: Option<CardOverlayPreferencesData>,
-    poster_width: f64,
-    raster_scale: f64,
+    pub preferences: Option<CardOverlayPreferencesData>,
+    pub poster_width: f64,
+    pub raster_scale: f64,
     /// The viewer's date.
     pub today: Date,
 }
@@ -49,9 +48,9 @@ pub struct Top<'a> {
 
 #[derive(Serialize)]
 pub struct TitleJson<'a> {
-    badge_style: Option<BadgeStyle>,
-    hero: Hero<'a>,
-    actions: Vec<Action>,
+    pub badge_style: Option<BadgeStyle>,
+    pub hero: Hero<'a>,
+    pub actions: Vec<Action>,
     pub sections: Vec<Section<'a>>,
     /// Where focus has to go; None: it stays on what has it, wherever that is now.
     pub focus: Option<Place>,

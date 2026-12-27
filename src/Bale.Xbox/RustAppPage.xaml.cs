@@ -21,10 +21,10 @@ namespace Bale.Xbox;
 
 /// <summary>
 /// The XAML side of every page whose logic is Rust: the grid pages (History, Watchlist, Favorites, a row's Explore all, a
-/// Collection, a library's Collections and Browse), a person's page, Search, the Calendar, Home, a library's Recommended,
-/// For You, Requests and the page of a title that can be requested. What they load, remember and do is native/bale-app's, and
-/// native/bale-ui draws them; this page gives them a place, keys, focus, a text field and Narrator, and does what they ask
-/// for (host.rs's <c>Request</c>). A failed open shows the error state (RustPageFailure, behavior-spec ST-6).
+/// Collection, a library's Collections and Browse), the page of every title, a person's page, Search, the Calendar, Home, a
+/// library's Recommended, For You, Requests and the page of a title that can be requested. What they load, remember and do is
+/// native/bale-app's, and native/bale-ui draws them; this page gives them a place, keys, focus, a text field and Narrator, and
+/// does what they ask for (host.rs's <c>Request</c>). A failed open shows the error state (RustPageFailure, behavior-spec ST-6).
 /// </summary>
 public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IRustSurface
 {
@@ -50,6 +50,8 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
     private int _artworkGeneration;
     private long _usedBackAt = -SamePressMs;
     private bool _leaving;
+    // Back builds another view: this one never comes back, though it may still be fading out.
+    private bool _wasLeft;
 
     public RustAppPage()
     {
@@ -59,13 +61,14 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
             OnLoaded(this, new RoutedEventArgs());
             Enter();
         });
-        AccentGradient.Attach(Root);
         Loaded += OnLoaded;
         Unloaded += (_, _) => Close();
         Host.SizeChanged += (_, e) =>
         {
             _rust?.Resize((float)e.NewSize.Width, (float)e.NewSize.Height, PixelScale);
             _field?.Sync();
+            // A title's page that had no size when it was loaded.
+            if (ShowsTitle && _rust is null && IsLoaded && !_failure.IsShown) OnLoaded(this, new RoutedEventArgs());
         };
         Host.KeyDown += OnHostKey;
         Host.KeyUp += OnHostKeyUp;
@@ -101,6 +104,9 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
         base.OnNavigatedTo(e);
         _entry = e.Parameter as RustAppEntry;
         if (_entry is { Kind: RustAppEntry.SearchKind }) _field ??= CreateField();
+        if (_entry?.Title is { } title) OnNavigatedToTitle(title);
+        // A title's own backdrop is all there is behind it.
+        else AccentGradient.Attach(Root);
     }
 
     protected override void OnNavigatedFrom(NavigationEventArgs e)
@@ -108,6 +114,8 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
         _menu?.Hide();
         _reader?.Hide();
         _question?.Hide();
+        _wasLeft = true;
+        _headStart = null;
         base.OnNavigatedFrom(e);
     }
 
@@ -115,7 +123,12 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
     {
         if (_rust is { IsOpen: false }) Close();
         if (_rust is not null || _entry is null) return;
+        // A title's page never opens before it has a size, nor once it was left; Host.SizeChanged comes back here.
+        if (_entry.Title is not null && (_wasLeft || Host.ActualWidth < 1 || Host.ActualHeight < 1)) return;
         var entry = _entry = _entry.For(Session.Client);
+#if DEBUG_SERVER
+        if (entry.Title is { } timed) _ = DebugTimeReadAsync(entry.Client, timed);
+#endif
         var compositor = Window.Current.Compositor;
         var container = _container = compositor.CreateContainerVisual();
         _rust = RustPageFailure.Open(() => RustUi.OpenApp(() => entry.Page, Attach(entry), compositor, container, (float)Host.ActualWidth,
@@ -128,6 +141,7 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
             return;
         }
         _failure.Hide();
+        entry.Title?.GaveReturn();
         _layer = RustPageLayer.Attach(Host, container);
         Application.Current.Suspending += OnSuspending;
         Application.Current.Resuming += OnResuming;
@@ -138,9 +152,8 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
 
     private byte[] Attach(RustAppEntry entry)
     {
-        LocalTime? time = null;
         KnownArtwork? artwork = null;
-        if (entry.ShowsTimes) time = LocalTime.Of(TimeZoneInfo.Local, CultureInfo.CurrentUICulture.DateTimeFormat);
+        var time = entry.ShowsTimes ? LocalTime.Of(TimeZoneInfo.Local, CultureInfo.CurrentUICulture.DateTimeFormat) : null;
         if (entry.ReadsArt)
         {
             artwork = entry.Client.Settings.KnownArtwork();
@@ -148,7 +161,9 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
         }
         return AppPage.Attach(entry.IsCurrent(Session.Client), MenuCardOverlays.Current, entry.Client.LibraryBrowse.RatingSources.Shown,
             RustUi.AccentTextArgb(), NumberFormatInfo.CurrentInfo, DateOnly.FromDateTime(DateTime.Today),
-            TopMenuSettings.ShowAudiobooks(entry.Client), time, artwork);
+            TopMenuSettings.ShowAudiobooks(entry.Client), time, artwork,
+            entry.Title is { } title ? Playback(entry.Client, title) : null,
+            entry.Title is null ? null : new DateTimeOffset(DateTime.Today.AddDays(1)).ToUnixTimeSeconds());
     }
 
     private void Close()
@@ -190,18 +205,20 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
             case "focused":
                 Host.FocusChanged(request.GetProperty("index") is { ValueKind: JsonValueKind.Number } index ? index.GetInt32() : -1, Text(request, "name")!);
                 break;
-            case "title" when entry.IsCurrent(Session.Client):
-                DetailRoute.Navigate(OuterFrame, Text(request, "content_id")!, Text(request, "kind"), Text(request, "library"));
+            case "title" when CanOpen(entry):
+                DetailRoute.Navigate(OuterFrame, entry.Client, Text(request, "content_id")!, Text(request, "kind"), Text(request, "library"));
                 break;
-            case "person" when entry.IsCurrent(Session.Client):
+            case "similar_title" when CanOpen(entry) && entry.Title is { } title:
+                DetailRoute.NavigateSimilar(OuterFrame, entry.Client, title, Text(request, "content_id")!, Text(request, "kind"));
+                break;
+            case "person" when CanOpen(entry):
                 OuterFrame.Navigate(typeof(RustAppPage), RustAppEntry.Person(Text(request, "person_id")!, entry.Client));
                 break;
-            case "episode" when entry.IsCurrent(Session.Client):
-                var (page, parameter) = DetailRoute.Target(new SeriesDetailEntry(Text(request, "series_id")!,
-                    request.GetProperty("season").GetInt64(), Text(request, "episode_id")));
-                OuterFrame.Navigate(page, parameter);
+            case "episode" when CanOpen(entry):
+                DetailRoute.Navigate(OuterFrame, entry.Client, new SeriesDetailEntry(Text(request, "series_id")!,
+                    request.GetProperty("season").GetInt64(), Text(request, "episode_id")), Text(request, "library"));
                 break;
-            case "grid" when entry.IsCurrent(Session.Client):
+            case "grid" when CanOpen(entry):
                 OuterFrame.Navigate(typeof(RustAppPage), RustAppEntry.Grid(new GridSource(request.GetProperty("source").GetRawText()), entry.Client));
                 break;
             case "show_menu":
@@ -258,10 +275,11 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
             case "offer_watchlist":
                 OfferWatchlist();
                 break;
-            case "request_title" when entry.IsCurrent(Session.Client):
+            case "request_title" when CanOpen(entry):
                 OuterFrame.Navigate(typeof(RustAppPage), RustAppEntry.RequestTitle(Text(request, "type")!, request.GetProperty("tmdb_id").GetInt64(), entry.Client));
                 break;
-            case "toast":
+            // Nothing more is said of a title that the viewer has left.
+            case "toast" when !(_wasLeft && ShowsTitle):
                 Toasts.Show(Text(request, "text")!, kind: Text(request, "kind") == "done" ? ToastKind.Done : ToastKind.Info);
                 break;
             case "question":
@@ -273,8 +291,26 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
             case "day":
                 entry.Page.TellDay(Text(request, "time")!);
                 break;
+            case "shows" when entry.Title is { } title:
+                Shows(title, Text(request, "content_id")!);
+                break;
+            case "prepare_player" when CanOpen(entry):
+                _headStart = PlayerRequest.BeginStart(entry.Client);
+                break;
+            case "open_player" when CanOpen(entry):
+                OpenPlayer(entry, request);
+                break;
+            case "warm_decoder":
+                WarmDecoder(entry, Text(request, "content_id")!, Text(request, "file"));
+                break;
+            case "link" when CanOpen(entry):
+                _ = OpenLinkAsync(entry, Text(request, "url")!);
+                break;
         }
     }
+
+    /// <summary>The page is on screen, for the viewer it was opened for: only then does it open others.</summary>
+    private bool CanOpen(RustAppEntry entry) => !_wasLeft && entry.IsCurrent(Session.Client);
 
     private static string? Text(JsonElement request, string name) => request.GetProperty(name).GetString();
 
@@ -293,11 +329,16 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
     private void ShowMenu(JsonElement request)
     {
         _menuLeadsBack = request.GetProperty("drill_in").GetBoolean();
+        if (request.GetProperty("button") is { ValueKind: JsonValueKind.Number } button)
+        {
+            ShowMenuAt(button.GetInt32(), request);
+            return;
+        }
         // Under one of the page's own buttons, over the whole screen; else one S under the title line's pills, with its right
         // edge on the content edge (ui-spec decision 31).
-        var button = request.GetProperty("anchor") is { ValueKind: JsonValueKind.Array } anchor ? Place(anchor) : (Rect?)null;
-        var menu = _menu ??= CreateMenu(button is null ? Root : OverShellPlace);
-        var under = () => button is { } place ? Host.TransformToVisual(menu).TransformBounds(place)
+        var pill = request.GetProperty("anchor") is { ValueKind: JsonValueKind.Array } anchor ? Place(anchor) : (Rect?)null;
+        var menu = _menu ??= CreateMenu(pill is null ? Root : OverShellPlace);
+        var under = () => pill is { } place ? Host.TransformToVisual(menu).TransformBounds(place)
             : new Rect(0, LayoutV2.Tokens.InfoBox.Logo.Bottom, 0, 0);
         // ST-6a: when the panel can't open, the toast shows and focus stays on the button that opened it.
         if (!menu.Show(Text(request, "title"), MenuRows(request), under, initialRow: request.GetProperty("focus").GetInt32(), drillIn: _menuLeadsBack, belowAnchor: true))
@@ -340,7 +381,7 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
     private OverlayMenuRow[] MenuRows(JsonElement request) => request.GetProperty("rows").EnumerateArray().Select((row, index) =>
         new OverlayMenuRow(Text(row, "title")!, () => _entry?.Page.Tell("menu_chosen", json => json.WriteNumber("row", index)),
             Value: Text(row, "value"), DrillIn: row.GetProperty("drill_in").GetBoolean(), Selected: row.GetProperty("selected").GetBoolean(),
-            Muted: row.GetProperty("muted").GetBoolean())).ToArray();
+            Enabled: !row.GetProperty("disabled").GetBoolean(), Muted: row.GetProperty("muted").GetBoolean())).ToArray();
 
     private void HideMenu()
     {

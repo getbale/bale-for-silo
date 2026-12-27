@@ -15,8 +15,12 @@ use crate::page_calls::Query;
 
 pub use episodes::{EpisodesArguments, SeasonsArguments, episodes, season_episodes, seasons};
 pub use memory::{TitleMemory, Write};
-pub use rows::{collections, similar};
-pub use writes::{FlagArguments, choose_track, is_favorite, set_flag};
+pub use rows::{CollectionsArguments, CollectionsRow, SimilarArguments, collections, similar};
+pub use state::StateArguments;
+pub use writes::{
+    FavoriteArguments, FlagArguments, TrackChoiceArguments, TrackKind, choose_track, is_favorite,
+    set_flag,
+};
 
 // Device pixels on a 1080p TV: the 325-wide logo, 100 dp cast photos, 180 dp stills, 130 dp posters.
 const LOGO_WIDTH: &str = "650";
@@ -37,14 +41,17 @@ pub struct TitleArguments {
 impl TitleArguments {
     /// The title as its page shows it, on a picture of 1080 lines.
     pub fn for_page(id: String, library_id: Option<String>) -> Self {
-        let tokens = layout_tokens::compute(LayoutPlatform::XBOX);
         Self {
             id,
             library_id,
-            backdrop_width: tokens
-                .map_or(1920, |tokens| (tokens.backdrop_width * 2.0).ceil() as i32),
+            backdrop_width: page_backdrop_width(),
         }
     }
+}
+
+fn page_backdrop_width() -> i32 {
+    let tokens = layout_tokens::compute(LayoutPlatform::XBOX);
+    tokens.map_or(1920, |tokens| (tokens.backdrop_width * 2.0).ceil() as i32)
 }
 
 /// The title with all its page shows but the episodes and the rows of other titles.

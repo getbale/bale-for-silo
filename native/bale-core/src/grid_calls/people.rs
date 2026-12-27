@@ -1,11 +1,9 @@
 //! People by name: Search's row of them, and the person behind an older cast credit without an id
-//! (`resolve`; in C#: `PeopleReference.ResolveAsync`). A failed lookup finds nobody: it must fail neither the
+//! (`person_named`). A failed lookup finds nobody: it must fail neither the
 //! title search nor the detail page. Only a rejected login and the caller's stop end the call.
 
 use std::cmp::Ordering;
 use std::collections::HashSet;
-
-use serde::{Deserialize, Serialize};
 
 use crate::api::{Api, ApiError};
 use crate::catalog::address::{Address, Resolver};
@@ -29,16 +27,6 @@ pub struct FoundPerson {
     pub id: String,
     pub name: String,
     pub photo: Option<Address>,
-}
-
-#[derive(Deserialize)]
-pub struct ResolveArguments {
-    name: String,
-}
-
-#[derive(Serialize)]
-pub struct ResolvedPerson {
-    id: Option<String>,
 }
 
 pub fn search(api: Api, arguments: &SearchArguments) -> Result<Vec<FoundPerson>, ApiError> {
@@ -78,16 +66,16 @@ pub fn search(api: Api, arguments: &SearchArguments) -> Result<Vec<FoundPerson>,
     Ok(merge(query, lists.collect()))
 }
 
-pub fn resolve(api: Api, arguments: &ResolveArguments) -> Result<ResolvedPerson, ApiError> {
-    let name = arguments.name.as_str();
+/// The id of the person with this name; None: nobody is found.
+pub fn person_named(api: Api, name: &str) -> Result<Option<String>, ApiError> {
     let mut found = unless_ended(people(api, name, None))?
         .flatten()
         .unwrap_or_default();
     let exact = found
         .iter()
         .position(|person| eq_ignore_case(person.name.as_deref(), name));
-    let id = (!found.is_empty()).then(|| found.swap_remove(exact.unwrap_or(0)).id);
-    Ok(ResolvedPerson { id: id.flatten() })
+    let first = (!found.is_empty()).then(|| found.swap_remove(exact.unwrap_or(0)));
+    Ok(first.and_then(|person| person.id))
 }
 
 /// None when there are more than fit: CatalogV2Api.kt refuses a partial answer of this endpoint, which has no pages.

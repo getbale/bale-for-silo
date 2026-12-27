@@ -11,12 +11,12 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use bale_app::card_menu::CardMenu;
 use bale_app::grid_page::saved::SavedLists;
 use bale_app::host::{Attach, Request, Told};
-use bale_app::page::{Call, Event, Step};
+use bale_app::page::{Call, Event, Page, Step};
 use bale_core::abi_api::ApiSession;
 use bale_core::abi_pictures;
 use bale_core::api::{Api, ApiError, Stop};
 use bale_core::catalog::address::Address;
-use bale_core::catalog::card::Card;
+use bale_core::catalog::title::Title;
 use bale_core::session_memory::Memory;
 use bale_core::title_calls::TitleArguments;
 use ui::log;
@@ -50,6 +50,14 @@ struct Apps {
 struct App {
     page: Box<dyn Running>,
     session: Arc<ApiSession>,
+    /// Ends the reads that would outlive the page ([`Call::ends_with_the_page`]).
+    stop: Arc<Stop>,
+}
+
+impl Drop for App {
+    fn drop(&mut self) {
+        self.stop.stop();
+    }
 }
 
 /// The page on screen, for one visit.
@@ -115,8 +123,12 @@ pub trait Running: Any {
     fn install(&self, app: u64, host: &Host) -> windows_core::Result<Kind>;
     /// [`step`] for its kind.
     fn stepper(&self) -> fn(u64, Common);
-    fn focused_card(&self) -> Option<&Card>;
+    /// [`Page::direction_pressed`], and what follows.
+    fn presser(&self) -> fn(u64);
+    /// The facts of what has focus, for its menu, as JSON.
+    fn menu_facts(&self) -> Option<String>;
     fn focused_menu(&self) -> Option<CardMenu>;
+    fn handed_title(&self, id: &str) -> Option<&Arc<Title>>;
     /// Where the drawn page draws what lies over the shell.
     fn set_over_shell(&self, place: Option<OverShell>) -> windows_core::Result<()>;
     #[cfg(feature = "debug-probes")]
@@ -135,8 +147,19 @@ impl<P: Screen> Running for P {
         |app, event| step::<P>(app, event.into())
     }
 
-    fn focused_card(&self) -> Option<&Card> {
-        self.menu_card()
+    fn presser(&self) -> fn(u64) {
+        |app| update::<P>(app, Page::direction_pressed)
+    }
+
+    fn menu_facts(&self) -> Option<String> {
+        if let Some(episode) = self.menu_episode() {
+            return serde_json::to_string(&episode).ok();
+        }
+        Some(self.menu_card()?.facts().to_string())
+    }
+
+    fn handed_title(&self, id: &str) -> Option<&Arc<Title>> {
+        Page::handed_title(self, id)
     }
 
     fn focused_menu(&self) -> Option<CardMenu> {
@@ -166,7 +189,12 @@ pub fn add(
     Ok(APPS.with_borrow_mut(|apps| {
         apps.created += 1;
         let page = make(&mut apps.saved);
-        apps.pages.insert(apps.created, App { page, session });
+        let app = App {
+            page,
+            session,
+            stop: Arc::default(),
+        };
+        apps.pages.insert(apps.created, app);
         apps.created
     }))
 }
@@ -220,6 +248,18 @@ pub fn host_focus(handle: u64, has_focus: bool) {
     }
 }
 
+/// The viewer presses a direction on the drawn page, which gets the key after this.
+pub fn direction_pressed(handle: u64) {
+    let app = shown(|shown| (shown.handle == handle).then_some(shown.app));
+    let presser = app.and_then(|app| Some((app, with(app, Running::presser)?)));
+    if let Some((app, press)) = presser {
+        guard("app page", || {
+            press(app);
+            OK
+        });
+    }
+}
+
 fn shown<T>(read: impl FnOnce(&Shown) -> Option<T>) -> Option<T> {
     APPS.with_borrow(|apps| read(apps.shown.as_ref()?))
 }
@@ -239,15 +279,38 @@ pub fn tell(app: u64, event: Common) {
 }
 
 fn step<P: Screen>(app: u64, event: Event<P::Drawn, P::Call>) {
+    update::<P>(app, |page| page.step(event));
+}
+
+/// Changes a page, and carries out what follows. The answers that the session has already come right after that, before
+/// anything of it is on screen.
+fn update<P: Screen>(app: u64, change: impl FnOnce(&mut P) -> Vec<Step<P::Draw, P::Call>>) {
     let steps = APPS.with_borrow_mut(|apps| {
-        let page: &mut dyn Any = &mut *apps.pages.get_mut(&app)?.page;
+        let App { page, session, .. } = apps.pages.get_mut(&app)?;
+        let page: &mut dyn Any = &mut **page;
         let page = page.downcast_mut::<P>()?;
         page.clock(unix_now());
-        Some(page.step(event))
+        page.title_changes(session.memory.titles.changes());
+        Some(change(page))
     });
+    let mut known = Vec::new();
     for step in steps.into_iter().flatten() {
-        carry_out::<P>(app, step);
+        match step {
+            Step::Call(call) => match at_hand(app, &call) {
+                Some(answer) => known.push((call, Ok(answer))),
+                None => work::<P>(app, handle_of(app), call),
+            },
+            step => carry_out::<P>(app, step),
+        }
     }
+    for (call, answer) in known {
+        step::<P>(app, Event::Answered { call, answer });
+    }
+}
+
+fn at_hand<C: Call>(app: u64, call: &C) -> Option<C::Answer> {
+    let session = call.may_be_at_hand().then(|| session_of(app))??;
+    session.at_hand(|api| call.at_hand(api, &session.memory))
 }
 
 fn unix_now() -> i64 {
@@ -264,9 +327,9 @@ fn step_later<P: Screen>(app: u64, event: Event<P::Drawn, P::Call>) {
 }
 
 fn carry_out<P: Screen>(app: u64, step: Step<P::Draw, P::Call>) {
-    let handle = handle_of(app);
-    match (step, handle) {
-        (Step::Call(call), _) => work::<P>(app, handle, call),
+    match (step, handle_of(app)) {
+        // `update` makes them.
+        (Step::Call(_), _) => {}
         (Step::End(group), Some(_)) => end(group),
         (Step::Draw(draw), Some(_)) => _ = P::View::with("app page", |view| P::draw(view, draw)),
         (Step::Pictures(pictures), Some(handle)) => {
@@ -306,10 +369,12 @@ fn work<P: Screen>(app: u64, visit: Option<u64>, call: P::Call) {
     if visit.is_none() && !outlives {
         return;
     }
-    let stop = if outlives {
-        Arc::default()
-    } else {
+    let stop = if !outlives {
         stop_of(call.group())
+    } else if call.ends_with_the_page() {
+        page_stop(app)
+    } else {
+        Arc::default()
     };
     let (Some(session), Some(ui)) = (session_of(app), UI.get().cloned()) else {
         return;
@@ -317,8 +382,15 @@ fn work<P: Screen>(app: u64, visit: Option<u64>, call: P::Call) {
     let name = call.name();
     let write = call.begin_write(&session.memory.titles);
     let run = move || {
-        let run = || session.with_login(&stop, |api| make(&call, api, &session.memory));
+        let run = || {
+            if let Some(write) = &write {
+                write.wait_for_turn();
+            }
+            call.prepare(&session.memory);
+            session.with_login(&stop, |api| make(&call, api, &session.memory))
+        };
         let answer = catch_unwind(AssertUnwindSafe(run)).unwrap_or(Err(ApiError::Unreadable));
+        // It is over before the page hears of it.
         drop(write);
         if stop.is_stopped() {
             return;
@@ -349,6 +421,14 @@ fn stop_of(group: Option<u8>) -> Arc<Stop> {
             Some(group) => Arc::clone(shown.groups.entry(group).or_default()),
             None => Arc::clone(&shown.stop),
         }
+    })
+}
+
+/// What ends a call with its page.
+fn page_stop(app: u64) -> Arc<Stop> {
+    APPS.with_borrow(|apps| {
+        let page = apps.pages.get(&app);
+        page.map(|page| Arc::clone(&page.stop)).unwrap_or_default()
     })
 }
 

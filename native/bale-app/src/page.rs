@@ -3,13 +3,17 @@
 //! for every page (`app_abi`). It lives as long as its place in the navigation, on screen or not, so that a return shows
 //! what it had.
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use bale_core::api::{Api, ApiError};
 use bale_core::catalog::address::Address;
 use bale_core::catalog::card::Card;
+use bale_core::catalog::title::Title;
 use bale_core::session_memory::Memory;
 use bale_core::title_calls::{TitleArguments, TitleMemory, Write};
+
+use serde::Serialize;
 
 use crate::card_menu::CardMenu;
 use crate::host::{Attach, Request, Told};
@@ -27,8 +31,17 @@ pub trait Page: 'static {
     /// The time it is, in Unix seconds: told before every event, for a page whose pictures' addresses run out.
     fn clock(&mut self, _now: i64) {}
 
+    /// How often the viewer has changed something of a title so far (`TitleMemory::changes`): told before every event, for a
+    /// page that has to know whether what it shows may be old.
+    fn title_changes(&mut self, _changes: u64) {}
+
     /// Takes an event, and says what is to be done.
     fn step(&mut self, event: Event<Self::Drawn, Self::Call>) -> Vec<Step<Self::Draw, Self::Call>>;
+
+    /// The viewer pressed a direction: told before the drawn page moves the focus.
+    fn direction_pressed(&mut self) -> Vec<Step<Self::Draw, Self::Call>> {
+        Vec::new()
+    }
 
     /// The card with focus, for its menu; None where there is none.
     fn menu_card(&self) -> Option<&Card> {
@@ -41,8 +54,24 @@ pub trait Page: 'static {
         None
     }
 
+    /// The episode with focus, for its menu: its card says less than a title's.
+    fn menu_episode(&self) -> Option<MenuEpisode<'_>> {
+        None
+    }
+
+    /// The title that the page has just asked the host to do something with ([`Request::OpenPlayer`], [`Request::WarmDecoder`]).
+    fn handed_title(&self, _id: &str) -> Option<&Arc<Title>> {
+        None
+    }
+
     /// The page and what it shows, for the debug server.
     fn describe(&self) -> String;
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+pub struct MenuEpisode<'a> {
+    pub episode: &'a str,
+    pub played: bool,
 }
 
 /// A call to the server, with everything it needs. It comes back with its answer, by which the page knows it.
@@ -56,15 +85,34 @@ pub trait Call: Send + 'static {
     /// calls to this server share.
     fn make(&self, api: Api, memory: &Memory) -> Result<Self::Answer, ApiError>;
 
+    /// Its answer may be in the session already. Then [`Self::at_hand`] is asked first.
+    fn may_be_at_hand(&self) -> bool {
+        false
+    }
+
+    /// The answer that the session has: the page gets it before anything is on screen. None: it has none, and the call is
+    /// made. It doesn't wait.
+    fn at_hand(&self, _api: Api, _memory: &Memory) -> Option<Self::Answer> {
+        None
+    }
+
     /// A write that what is known of the titles depends on begins, before anything is sent: a title that is asked for
     /// after the press waits for it. It is over when the value is dropped.
     fn begin_write(&self, _titles: &TitleMemory) -> Option<Write> {
         None
     }
 
+    /// What it waits for before it asks for the login, on a worker.
+    fn prepare(&self, _memory: &Memory) {}
+
     /// It goes on when the page leaves the screen, and its answer comes all the same: a write, or a read whose answer the
     /// page keeps for its return. Any other call ends with the visit, and has no answer after it.
     fn outlives_the_visit(&self) -> bool {
+        false
+    }
+
+    /// Of the calls that outlive the visit: it ends when there is no way back to the page. Not for a write.
+    fn ends_with_the_page(&self) -> bool {
         false
     }
 

@@ -61,12 +61,30 @@ enum NoLogin {
 const STOP_CHECK: Duration = Duration::from_millis(50);
 
 impl LoginSource {
-    fn headers(&self, stop: &Stop, rejected: Option<&str>) -> Result<Headers, ApiError> {
+    fn question(&self, rejected: Option<&str>) -> Arc<Question> {
         let question = Arc::new(Question::default());
         let (token, length) = rejected.map_or((std::ptr::null(), 0), |r| (r.as_ptr(), r.len()));
         // C# gives this reference back with its answer.
         let asked = Arc::into_raw(Arc::clone(&question));
         (self.ask)(self.context as *mut c_void, asked, token, length);
+        question
+    }
+
+    /// The headers when C# has them at once; None: the login has to be renewed first, or there is none.
+    fn headers_at_hand(&self) -> Option<Headers> {
+        let question = self.question(None);
+        let mut answer = question
+            .answer
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        match answer.take()? {
+            Answer::Headers(headers) => Some(headers),
+            Answer::Failed(_) => None,
+        }
+    }
+
+    fn headers(&self, stop: &Stop, rejected: Option<&str>) -> Result<Headers, ApiError> {
+        let question = self.question(rejected);
         let mut answer = question
             .answer
             .lock()
@@ -101,6 +119,17 @@ fn token(headers: &Headers) -> Option<&str> {
 }
 
 impl ApiSession {
+    /// Looks up what the session remembers for the profile of the moment, on the caller's own thread: `find` asks the
+    /// server nothing and doesn't wait.
+    pub fn at_hand<T>(&self, find: impl FnOnce(Api) -> Option<T>) -> Option<T> {
+        let source = *self.login.lock().unwrap_or_else(PoisonError::into_inner);
+        find(Api {
+            server: &self.server,
+            headers: &source?.headers_at_hand()?,
+            stop: &Stop::default(),
+        })
+    }
+
     /// Runs `call` with the login of the moment, and once more with a renewed one when the server refused it.
     pub fn with_login<T>(
         &self,

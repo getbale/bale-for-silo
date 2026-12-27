@@ -728,8 +728,6 @@ jobs:
             $coreCommon = @('bale_core_abi_version', 'bale_core_call', 'bale_core_free',
               'bale_core_page_open', 'bale_core_page_call', 'bale_core_page_edit', 'bale_core_page_free',
               'bale_core_page_markers',
-              'bale_core_title_page_open', 'bale_core_title_page_step', 'bale_core_title_page_call', 'bale_core_title_page_title',
-              'bale_core_title_page_launch', 'bale_core_title_page_free',
               'bale_video_output_guard_create', 'bale_video_output_guard_destroy',
               'bale_video_output_guard_stats', 'bale_video_output_guard_log',
               'bale_core_throughput_create', 'bale_core_throughput_destroy',
@@ -793,7 +791,7 @@ jobs:
               'bale_core_layout_top_bar_icon_inset', 'bale_core_layout_top_bar_label_left',
               'bale_core_layout_top_bar_width', 'bale_core_layout_top_bar_mark',
               'bale_core_api_open', 'bale_core_api_close', 'bale_core_api_start', 'bale_core_api_stop', 'bale_core_api_result', 'bale_core_api_set_login', 'bale_core_api_login',
-              'bale_core_api_page', 'bale_core_api_free', 'bale_core_titles_forget', 'bale_core_titles_changes',
+              'bale_core_api_page', 'bale_core_api_free', 'bale_core_titles_forget', 'bale_core_titles_note_change',
               'bale_core_pictures_open', 'bale_core_pictures_get', 'bale_core_pictures_trim')
             # Frame delivery/trace and the picture cache's counters are debug-server code only (Cargo feature debug-probes).
             $coreDebugOnly = @(
