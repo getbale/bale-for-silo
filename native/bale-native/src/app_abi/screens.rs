@@ -9,6 +9,7 @@ use bale_app::card_grid::Draw;
 use bale_app::detail_cards;
 use bale_app::grid_page::GridPage;
 use bale_app::landing_cards;
+use bale_app::landing_page::LandingPage;
 use bale_app::page::Page;
 use bale_app::person_page::{self, PersonPage};
 use bale_app::request_title_page::RequestTitlePage;
@@ -265,6 +266,18 @@ impl Screen for CalendarPage {
     }
 }
 
+impl Screen for LandingPage {
+    type View = LandingView;
+
+    fn title(&self) -> String {
+        String::new()
+    }
+
+    fn draw(view: &mut LandingView, draw: landing_cards::Draw) -> Result<()> {
+        draw_landing(view, draw)
+    }
+}
+
 impl Screen for RequestsPage {
     type View = LandingView;
 
@@ -304,14 +317,14 @@ fn draw_landing(view: &mut LandingView, draw: landing_cards::Draw) -> Result<()>
             rows,
             badges,
             focus,
-        } => view.set_rows(rows, badges, Some(focus)),
+        } => view.set_rows(rows, badges, focus),
         Draw::State(state) => view.set_state(state),
         Draw::Hero(hero) => view.set_hero(
             &hero.id,
             Some(hero.metadata),
             hero.ratings,
             Some((hero.details, hero.credit)),
-            Some(hero.logo),
+            hero.logo,
         ),
         Draw::FocusCard { row, column } => view.focus_card(row, column),
         Draw::TimeCards => {

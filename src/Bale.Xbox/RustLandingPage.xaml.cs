@@ -118,10 +118,8 @@ public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);
-        var parameter = e.Parameter as string ?? LandingPages.HomeParameter;
-        (_feed, _libraryId, _libraryScope, _libraryTitle) = e.Parameter is LibraryRecommendedEntry library
-            ? (Feed.Library, library.LibraryId, library.MediaScope, library.Title)
-            : (parameter == LandingPages.ForYouParameter ? Feed.ForYou : Feed.Home, null, null, null);
+        // Recommended and For You are pages of native/bale-app now (RustAppEntry).
+        _feed = Feed.Home;
         SetFeedRows(null);
         _remembered = null;
         _rowFocus.Clear();

@@ -108,7 +108,7 @@ public sealed partial class RustLandingPage
         if (MenuIsOpen || Session.Client is not { } client || _rust is not { } rust || !OnMenuCard
             || Rows is not { } rows || rows.MediaCard(_focusRow, _focusColumn) is not { } card
             || _menuPending.Contains(card.ContentId) || ShellPage.Current is not { } shell) return;
-        var reader = shell.GetLandingReader(this);
+        var reader = shell.GetReader(this);
         var entries = CardMenu.ForCard(card, _feed != Feed.ForYou, rows.Rows[_focusRow].SectionType, landing: reader is not null);
         _menuGeneration++;
         SetMenuTarget(new MenuTarget(card, rows.Hold(), _focusRow, _focusColumn));
@@ -161,7 +161,7 @@ public sealed partial class RustLandingPage
         var library = target.Rows.Rows[target.Row].OpensIn;
         if (action == CardAction.Details)
         {
-            if (ShellPage.Current?.GetLandingReader(this) is { } reader) await ReadDetailsAsync(client, card, library, reader);
+            if (ShellPage.Current?.GetReader(this) is { } reader) await ReadDetailsAsync(client, card, library, reader);
             return;
         }
         // The rows the card was pressed in: an edit starts from its place in them, and a failed one goes back to them.
@@ -228,7 +228,7 @@ public sealed partial class RustLandingPage
         var profile = client.ProfileId;
         try
         {
-            var request = await CardPlayback.RequestAsync(client, card, library);
+            var request = await CardPlayback.RequestAsync(client, CardMenu.PlayTarget(card), library);
             // Detail, Back or a profile change while the target loaded owns the next screen: never push over it.
             if (_rust is null || !ReferenceEquals(client, Session.Client) || client.ProfileId != profile) return;
             if (request is null)

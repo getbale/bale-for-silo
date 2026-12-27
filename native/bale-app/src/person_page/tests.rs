@@ -351,6 +351,7 @@ fn the_bio_opens_in_full() {
     let reader = Request::Reader {
         title: "Ann Marie Lee".to_owned(),
         facts: Some("Born Jan 1, 1970 · 56 years old · Lima".to_owned()),
+        tagline: None,
         text: "A bio.".to_owned(),
     };
     assert_eq!(visit.asked.pop(), Some(reader));

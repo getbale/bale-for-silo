@@ -404,6 +404,9 @@ impl CalendarPage {
             | Told::Reenter { .. }
             | Told::Confirmed
             | Told::Dismissed
+            | Told::CardMenuOpened
+            | Told::CardChosen { .. }
+            | Told::WarningRetry
             | Told::Day { .. } => {}
         }
     }

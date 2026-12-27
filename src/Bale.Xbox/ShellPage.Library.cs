@@ -177,7 +177,7 @@ public sealed partial class ShellPage
         ClosePanels();
         if (section == LibrarySection.Recommended)
         {
-            ShowContent(LandingPages.Type, new LibraryRecommendedEntry(library.Id!, library.Name ?? tab.Title, scope));
+            ShowContent(typeof(RustAppPage), RustAppEntry.Recommended(library.Id!, library.Name ?? tab.Title, scope, client));
             return;
         }
         if (section == LibrarySection.Collections)

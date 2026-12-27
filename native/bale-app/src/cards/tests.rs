@@ -59,7 +59,7 @@ fn collections() -> Landing {
     )
 }
 
-fn preferences() -> CardOverlayPreferencesData {
+pub fn preferences() -> CardOverlayPreferencesData {
     let item =
         |position: &str| json!({ "enabled": true, "position": position, "value_images": {} });
     let preferences = json!({ "enabled": true, "source": "profile", "source_document": null, "preset": "classic",

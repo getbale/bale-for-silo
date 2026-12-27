@@ -43,11 +43,26 @@ pub struct ForYouArguments {
 }
 
 #[derive(Debug)]
-
 pub struct LandingAnswer {
     pub facts: LandingFacts,
     /// None when nothing changed.
     pub page: Option<Landing>,
+}
+
+#[cfg(any(test, feature = "debug-probes"))]
+impl LandingAnswer {
+    /// Of a server with nothing to show.
+    pub fn empty() -> Self {
+        Self {
+            facts: LandingFacts {
+                digest: String::new(),
+                unchanged: false,
+                incomplete: false,
+                artwork: None,
+            },
+            page: Some(Landing::of_rows(Vec::new())),
+        }
+    }
 }
 
 #[derive(Debug, Serialize)]

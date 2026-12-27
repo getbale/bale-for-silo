@@ -19,10 +19,10 @@ internal sealed partial class DebugServer
         {
             PlayerRequest player => $"content={DebugNavigationHistory.Identity(player.Detail.ContentId)} file={DebugNavigationHistory.Identity(player.Selection.FileId ?? "auto")}",
             SeriesDetailEntry series => $"content={DebugNavigationHistory.Identity(series.SeriesId)} episode={DebugNavigationHistory.Identity(series.EpisodeId ?? "none")} season={series.SeasonNumber}",
-            LibraryRecommendedEntry library => $"library={DebugNavigationHistory.Identity(library.LibraryId)}",
+            RustAppEntry { LibraryId: { } library } => $"library={DebugNavigationHistory.Identity(library)}",
             RustAppEntry app => app.Kind,
             _ when e.SourcePageType == typeof(RustDetailPage) => RustDetailPage.DebugHistoryParameters(e.Parameter),
-            string root when e.SourcePageType == typeof(RustLandingPage) && root is "home" or "foryou" => root,
+            string root when e.SourcePageType == typeof(RustLandingPage) && root is "home" => root,
             _ => string.Empty,
         };
         DebugNavigationHistory.Shared.Add("page", $"{page} mode={e.NavigationMode} {parameters}".TrimEnd());

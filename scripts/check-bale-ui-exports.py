@@ -10,6 +10,7 @@ from zipfile import ZipFile
 
 
 REQUIRED = frozenset("""
+    bale_app_card_menu
     bale_app_create
     bale_app_free
     bale_app_menu_card

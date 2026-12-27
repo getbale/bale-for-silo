@@ -1,6 +1,7 @@
 using Bale.Core;
 using Bale.Core.Browse;
 using Bale.Core.Detail;
+using Bale.Core.Native;
 using Bale.Xbox.Controls;
 using Windows.Foundation;
 using Windows.System;
@@ -23,7 +24,18 @@ internal sealed record RustCardTarget(
     Rect? Anchor,
     Func<CancellationToken, Task<ItemFlags>>? FetchFlags = null,
     Func<ItemFlags, IReadOnlyList<CardMenuEntry>>? EntriesForFlags = null,
-    Action<CardAction>? Written = null);
+    Action<CardAction>? Written = null)
+{
+    /// <summary>What the page does once the menu is open; null for most.</summary>
+    internal Action? Opened { get; private init; }
+
+    /// <summary>The page itself does what was chosen, and the host nothing but closing the menu; null: the host writes the flag.</summary>
+    internal Action<CardAction>? Chosen { get; private init; }
+
+    /// <summary>The menu of a page that does itself what its rows say.</summary>
+    internal static RustCardTarget OfPage(PageCardMenu menu, Action opened, Action<CardAction> chosen, Rect? anchor) =>
+        new(menu.ContentId, new ItemFlags(false, false, false), menu.Entries, (_, _) => { }, () => { }, anchor) { Opened = opened, Chosen = chosen };
+}
 
 /// <summary>
 /// Shared Menu/Application/hold-Select card menu host for Rust pages (<see cref="RustAppPage"/>,
@@ -78,6 +90,9 @@ internal sealed class RustCardMenuHost
     }
 
     internal bool IsOpen => _menu.IsOpen || _opening is not null;
+
+    /// <summary>Says in the menu's place that what was chosen failed.</summary>
+    internal void ShowStatus(string text) => _menu.ShowStatus(text);
 
     internal static bool CloseActive() => _active?.Close() == true;
 
@@ -167,6 +182,7 @@ internal sealed class RustCardMenuHost
             }
             var anchor = target.Anchor ?? _rust()?.FocusedArt();
             _menu.Show(entries, overlay => Anchor(overlay, anchor), _shellPanel, useRust: true);
+            target.Opened?.Invoke();
         }
         catch (OperationCanceledException) when (opening.IsCancellationRequested)
         {
@@ -227,6 +243,11 @@ internal sealed class RustCardMenuHost
     {
         if (_target is not { } target || Session.Client is not { } client) return;
         Close();
+        if (target.Chosen is { } chosen)
+        {
+            chosen(action);
+            return;
+        }
         if (!_pending.Add(target.ContentId)) return;
         var profile = client.ProfileId;
         try

@@ -13,19 +13,19 @@ public class CardMenuTests
         new(id, type, "Title", null, null, null, series);
 
     [Fact]
-    public void CatalogMenuMatchesOfficialOrderLabelsAndIcons()
+    public void CatalogMenuMatchesOfficialOrderAndLabels()
     {
         Assert.Equal(
         [
-            new(CardAction.Watched, "Mark as Watched", CardMenuIcon.Check),
-            new(CardAction.Favorite, "Add to Favorites", CardMenuIcon.FavoriteBorder),
-            new(CardAction.Watchlist, "Add to Watchlist", CardMenuIcon.BookmarkAdd),
+            new(CardAction.Watched, "Mark as Watched"),
+            new(CardAction.Favorite, "Add to Favorites"),
+            new(CardAction.Watchlist, "Add to Watchlist"),
         ], CardMenu.ForCard(Card()));
         Assert.Equal(
         [
-            new(CardAction.Watched, "Mark as Unwatched", CardMenuIcon.VisibilityOff),
-            new(CardAction.Favorite, "Remove from Favorites", CardMenuIcon.Favorite),
-            new(CardAction.Watchlist, "Remove from Watchlist", CardMenuIcon.BookmarkRemove),
+            new(CardAction.Watched, "Mark as Unwatched"),
+            new(CardAction.Favorite, "Remove from Favorites"),
+            new(CardAction.Watchlist, "Remove from Watchlist"),
         ], CardMenu.ForCard(Card() with { Flags = new(true, true, true) }));
     }
 
@@ -34,7 +34,7 @@ public class CardMenuTests
     [InlineData(false)]
     public void LandingTitleCardsHaveDetailsEvenWithoutASynopsis(bool sections)
     {
-        var entry = new CardMenuEntry(CardAction.Details, "Details", CardMenuIcon.Info);
+        var entry = new CardMenuEntry(CardAction.Details, "Details");
         Assert.Contains(entry, CardMenu.ForCard(Card(), sections: sections, landing: true));
         Assert.DoesNotContain(entry, CardMenu.ForCard(Card(), sections: sections));
         Assert.DoesNotContain(entry, CardMenu.ForEpisode(played: false, favorite: false));
@@ -50,8 +50,7 @@ public class CardMenuTests
         var entries = CardMenu.ForEpisode(on, on);
         Assert.Equal([CardAction.Watched, CardAction.Favorite], entries.Select(entry => entry.Action));
         Assert.Equal(on ? "Mark as Unwatched" : "Mark as Watched", entries[0].Label);
-        Assert.Equal(on ? CardMenuIcon.VisibilityOff : CardMenuIcon.Check, entries[0].Icon);
-        Assert.Equal(on ? CardMenuIcon.Favorite : CardMenuIcon.FavoriteBorder, entries[1].Icon);
+        Assert.Equal(on ? "Remove from Favorites" : "Add to Favorites", entries[1].Label);
     }
 
     [Theory]
@@ -64,8 +63,8 @@ public class CardMenuTests
         var menu = CardMenu.ForCard(card, sections: true, sectionType: "continue_watching");
         Assert.Equal([CardAction.Play, CardAction.Watched, CardAction.Favorite, CardAction.Watchlist, CardAction.RemoveFromHome],
             menu.Select(entry => entry.Action));
-        Assert.Equal(new(CardAction.Play, label, CardMenuIcon.Play), menu[0]);
-        Assert.Equal(new(CardAction.RemoveFromHome, "Remove from Continue Watching", CardMenuIcon.Close), menu[^1]);
+        Assert.Equal(new(CardAction.Play, label), menu[0]);
+        Assert.Equal(new(CardAction.RemoveFromHome, "Remove from Continue Watching"), menu[^1]);
         Assert.DoesNotContain(CardMenu.ForCard(card, sections: true, sectionType: "next_up"), entry => entry.Action == CardAction.Play);
         Assert.DoesNotContain(CardMenu.ForCard(card, sectionType: "continue_watching"), entry => entry.Action == CardAction.Play);
     }

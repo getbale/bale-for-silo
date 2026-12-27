@@ -179,6 +179,9 @@ impl GridPage {
             | Told::OverShellFailed
             | Told::Confirmed
             | Told::Dismissed
+            | Told::CardMenuOpened
+            | Told::CardChosen { .. }
+            | Told::WarningRetry
             | Told::Day { .. } => {}
         }
     }

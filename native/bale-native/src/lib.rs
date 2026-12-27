@@ -76,6 +76,9 @@
 //! `bale_app_fail_next_call` (debug server) takes whether the call gets the answer of a server that has nothing, instead of
 //! none.
 //!
+//! ABI 67: the landings too. `bale_app_card_menu(app, &text, &len)` gives the menu of the focused card with its rows, for a
+//! page that does itself what they say.
+//!
 //! ## The grid pages (ABI 4, unchanged in 5)
 //!
 //! Search (ui-pages.md B.2 item 5), and the drawing of the ABI 63 pages with a grid. The host keeps the server calls

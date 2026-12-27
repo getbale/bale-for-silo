@@ -2,6 +2,7 @@ using System.Buffers;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
 using Bale.Core.Browse;
 using Bale.Core.Settings;
 
@@ -59,6 +60,24 @@ public sealed class AppPage : SafeHandle
         json.WriteStartArray("languages");
         foreach (var name in BaleCoreCalendarLocale.Names(language)) json.WriteStringValue(name);
         json.WriteEndArray();
+    });
+
+    /// <summary>What a library's Recommended starts with.</summary>
+    /// <param name="mediaScope">"movie" or "series" on a page of a mixed library that shows only those.</param>
+    internal static byte[] RecommendedStart(string libraryId, string title, string? mediaScope) => LandingStart("library", json =>
+    {
+        json.WriteString("library_id", libraryId);
+        json.WriteString("media_scope", mediaScope);
+        json.WriteString("title", title);
+    });
+
+    internal static byte[] ForYouStart() => LandingStart("for_you");
+
+    private static byte[] LandingStart(string feed, Action<Utf8JsonWriter>? write = null) => Json(json =>
+    {
+        json.WriteString("page", "landing");
+        json.WriteString("feed", feed);
+        write?.Invoke(json);
     });
 
     /// <summary>What the Requests page starts with.</summary>
@@ -162,6 +181,15 @@ public sealed class AppPage : SafeHandle
         json.WriteString("day", LandingRows.Stamp(time) is { } moment ? TimeZoneInfo.ConvertTime(moment, zone).ToString("MMM d", culture) : null);
     }
 
+    /// <summary>A row of the menu that <see cref="CardMenu"/> gave was chosen.</summary>
+    public void TellCardChosen(CardAction action) => Tell("card_chosen", json => WriteCardChosen(json, action));
+
+    internal static void WriteCardChosen(Utf8JsonWriter json, CardAction action)
+    {
+        json.WritePropertyName("action");
+        JsonSerializer.Serialize(json, action, BaleCoreJson.Default.CardAction);
+    }
+
     /// <summary>
     /// Tells the page what happened (host.rs's <c>Told</c>). It ignores what comes while it is not on screen, and logs what it
     /// doesn't know.
@@ -180,12 +208,21 @@ public sealed class AppPage : SafeHandle
     });
 
     /// <summary>The card with focus; null when none has it, and for a card without a menu.</summary>
-    public unsafe PageCard? MenuCard()
+    public unsafe PageCard? MenuCard() =>
+        bale_app_menu_card(Id, out var text, out var length) == 0 ? Take(text, length, BaleCoreJson.Default.PageCard) : null;
+
+    /// <summary>
+    /// The menu of the card with focus, whose choices the page is told; null when no card with a menu has it, and for a page
+    /// whose menus are the host's (<see cref="MenuCard"/>).
+    /// </summary>
+    public unsafe PageCardMenu? CardMenu() =>
+        bale_app_card_menu(Id, out var text, out var length) == 0 ? Take(text, length, BaleCoreJson.Default.PageCardMenu) : null;
+
+    private static unsafe T? Take<T>(byte* text, nuint length, JsonTypeInfo<T> type)
     {
-        if (bale_app_menu_card(Id, out var text, out var length) != 0) return null;
         try
         {
-            return JsonSerializer.Deserialize(new ReadOnlySpan<byte>(text, checked((int)length)), BaleCoreJson.Default.PageCard);
+            return JsonSerializer.Deserialize(new ReadOnlySpan<byte>(text, checked((int)length)), type);
         }
         finally
         {
@@ -213,6 +250,9 @@ public sealed class AppPage : SafeHandle
 
     [DllImport(Library, ExactSpelling = true, CallingConvention = CallingConvention.Cdecl)]
     private static extern unsafe int bale_app_menu_card(ulong page, out byte* card, out nuint length);
+
+    [DllImport(Library, ExactSpelling = true, CallingConvention = CallingConvention.Cdecl)]
+    private static extern unsafe int bale_app_card_menu(ulong page, out byte* menu, out nuint length);
 
     [DllImport(Library, ExactSpelling = true, CallingConvention = CallingConvention.Cdecl)]
     private static extern unsafe void bale_ui_free(byte* text, nuint length);

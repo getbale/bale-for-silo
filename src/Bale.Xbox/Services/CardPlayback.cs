@@ -1,5 +1,4 @@
 using Bale.Core;
-using Bale.Core.Browse;
 
 namespace Bale.Xbox.Services;
 
@@ -13,10 +12,10 @@ internal static class CardPlayback
     public const string LoadFailed = "Couldn't load playback details. Try again.";
 
     /// <summary>Null when the target is a series or season: a container never plays.</summary>
+    /// <param name="target">What the card plays: the episode a series card resumes, else its own title.</param>
     /// <param name="library">The library the card's row opens its titles in.</param>
-    public static async Task<PlayerRequest?> RequestAsync(SiloClient client, MediaCard card, string? library)
+    public static async Task<PlayerRequest?> RequestAsync(SiloClient client, string target, string? library)
     {
-        var target = CardMenu.PlayTarget(card);
         var headStart = PlayerRequest.BeginStart(client);
         // Detail reads are cached for five minutes, and the player resumes from this leaf's saved position: read it fresh.
         client.Detail.Forget(target);

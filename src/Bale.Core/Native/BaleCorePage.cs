@@ -282,6 +282,10 @@ public sealed record PageCard(string ContentId, string Type, string Title, strin
     string? ProgressUpdatedAt, string? PlayContentId, string? SeriesId, bool InWatchlist, bool Favorite, bool Played,
     string? Resolution, string? AudioChannels, string? VideoCodec, PageMetadata? Metadata, CollectionTarget? Collection);
 
+/// <summary>The menu of the card with focus, of a page that does itself what its rows say (card_menu.rs).</summary>
+/// <param name="Entries">None while a change of this card is on its way: the key does nothing then.</param>
+public sealed record PageCardMenu(string ContentId, CardMenuEntry[] Entries);
+
 /// <summary>What the Home rows editor shows of a row.</summary>
 /// <param name="Count">The section's own count, else that of its cards.</param>
 /// <param name="Pictures">Of its first cards, up to three.</param>

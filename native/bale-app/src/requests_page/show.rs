@@ -29,7 +29,7 @@ impl RequestsPage {
         self.draw(Draw::Rows {
             rows,
             badges: None,
-            focus: at,
+            focus: Some(at),
         });
         self.draw(Draw::State(State::Content));
     }

@@ -8,6 +8,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use bale_app::card_menu::CardMenu;
 use bale_app::grid_page::saved::SavedLists;
 use bale_app::host::{Attach, Request, Told};
 use bale_app::page::{Call, Event, Step};
@@ -110,6 +111,7 @@ pub trait Running: Any {
     /// [`step`] for its kind.
     fn stepper(&self) -> fn(u64, Common);
     fn focused_card(&self) -> Option<&Card>;
+    fn focused_menu(&self) -> Option<CardMenu>;
     /// Where the drawn page draws what lies over the shell.
     fn set_over_shell(&self, place: Option<OverShell>) -> windows_core::Result<()>;
     #[cfg(feature = "debug-probes")]
@@ -130,6 +132,10 @@ impl<P: Screen> Running for P {
 
     fn focused_card(&self) -> Option<&Card> {
         self.menu_card()
+    }
+
+    fn focused_menu(&self) -> Option<CardMenu> {
+        self.card_menu()
     }
 
     fn set_over_shell(&self, place: Option<OverShell>) -> windows_core::Result<()> {
@@ -302,9 +308,11 @@ fn work<P: Screen>(app: u64, visit: Option<u64>, call: P::Call) {
         return;
     };
     let name = call.name();
+    let write = call.begin_write(&session.memory.titles);
     let run = move || {
         let run = || session.with_login(&stop, |api| make(&call, api, &session.memory));
         let answer = catch_unwind(AssertUnwindSafe(run)).unwrap_or(Err(ApiError::Unreadable));
+        drop(write);
         if stop.is_stopped() {
             return;
         }

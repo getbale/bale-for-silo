@@ -354,6 +354,7 @@ impl PersonPage {
         self.ask(Request::Reader {
             title: person.name.clone(),
             facts: Some(show::facts(person)).filter(|facts| !facts.is_empty()),
+            tagline: None,
             text: bio.clone(),
         });
     }

@@ -137,11 +137,11 @@ impl Screen for LandingScreen {
     fn draw(&mut self, draw: Draw) {
         match draw {
             Draw::Rows { rows, focus, .. } => {
-                let (row, column) = focus;
+                let (row, column) = focus.unwrap_or((0, rows[0].column));
                 assert!(column < rows[row].cards.len());
                 self.slot = rows[row].slot;
                 self.rows = rows;
-                self.at = focus;
+                self.at = (row, column);
                 self.drawings += 1;
                 self.tells += 1;
             }

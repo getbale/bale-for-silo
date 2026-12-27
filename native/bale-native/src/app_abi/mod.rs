@@ -11,6 +11,8 @@
 //!   asked for it (`Request::OverShell`); a null container takes the place back.
 //! - `bale_app_menu_card(app, &text, &length)`: the facts of the card with focus (`PageCard`), for its menu; S_FALSE when
 //!   it has none.
+//! - `bale_app_card_menu(app, &text, &length)`: the whole menu of the card with focus (`CardMenu`), for a page that does
+//!   itself what its rows say; S_FALSE when it has none.
 //! - `bale_app_free(app)`: from any thread.
 
 mod run;
@@ -22,6 +24,7 @@ use std::sync::Arc;
 use bale_app::calendar_page::CalendarPage;
 use bale_app::grid_page::GridPage;
 use bale_app::host::{Attach, Start, Told};
+use bale_app::landing_page::LandingPage;
 use bale_app::person_page::PersonPage;
 use bale_app::request_title_page::RequestTitlePage;
 use bale_app::requests_page::RequestsPage;
@@ -74,6 +77,7 @@ pub unsafe extern "C" fn bale_app_create(
                 Start::Person(start) => Box::new(PersonPage::new(start)),
                 Start::Search => Box::new(SearchPage::default()),
                 Start::Calendar(start) => Box::new(CalendarPage::new(&start)),
+                Start::Landing(feed) => Box::new(LandingPage::new(feed)),
                 Start::Requests(start) => Box::new(RequestsPage::new(start)),
                 Start::RequestTitle(start) => Box::new(RequestTitlePage::new(start)),
             }
@@ -218,6 +222,25 @@ pub unsafe extern "C" fn bale_app_menu_card(
     let facts = || run::with(app, |page| Some(page.focused_card()?.facts())).flatten();
     // SAFETY: the caller's promise.
     unsafe { give(card, length, facts) }
+}
+
+/// The menu of the card with focus as `CardMenu`'s JSON; give the text back to `bale_ui_free`. S_FALSE and nothing written
+/// when no card has focus, or one without a menu, and for a page whose menus are the host's.
+///
+/// # Safety
+/// `menu` and `length` are writable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_app_card_menu(
+    app: u64,
+    menu: *mut *mut u8,
+    length: *mut usize,
+) -> i32 {
+    let json = || {
+        let menu = run::with(app, |page| page.focused_menu())??;
+        serde_json::to_string(&menu).ok()
+    };
+    // SAFETY: the caller's promise.
+    unsafe { give(menu, length, json) }
 }
 
 /// What the page shows and how, for the debug server's `where`; give the text back to `bale_ui_free`.

@@ -1,32 +1,21 @@
+using System.Text.Json.Serialization;
 using Bale.Core.Detail;
 
 namespace Bale.Core.Browse;
 
+/// <summary>What a row of a card's menu does. The names are those of native/bale-app (card_menu.rs).</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<CardAction>))]
 public enum CardAction
 {
-    Play,
-    Watched,
-    Favorite,
-    Watchlist,
-    RemoveFromHome,
-    Details,
+    [JsonStringEnumMemberName("play")] Play,
+    [JsonStringEnumMemberName("watched")] Watched,
+    [JsonStringEnumMemberName("favorite")] Favorite,
+    [JsonStringEnumMemberName("watchlist")] Watchlist,
+    [JsonStringEnumMemberName("remove_from_home")] RemoveFromHome,
+    [JsonStringEnumMemberName("details")] Details,
 }
 
-/// <summary>The Material icons in TvMediaCardActions.kt, independent of the UI toolkit.</summary>
-public enum CardMenuIcon
-{
-    Play,
-    Check,
-    VisibilityOff,
-    Favorite,
-    FavoriteBorder,
-    BookmarkAdd,
-    BookmarkRemove,
-    Close,
-    Info,
-}
-
-public sealed record CardMenuEntry(CardAction Action, string Label, CardMenuIcon Icon);
+public sealed record CardMenuEntry(CardAction Action, string Label);
 
 /// <summary>Optional callbacks and row order from TvMediaCardActions.kt, not Detail's More Actions dialog.</summary>
 public static class CardMenu
@@ -39,18 +28,18 @@ public static class CardMenu
         // Audiobooks leave Play/Resume out until their playback exists (Playability, decisions #41).
         if (sections && IsContinueWatching(sectionType) && Playability.CanPlay(card.Type))
         {
-            entries.Add(new(CardAction.Play, card.PositionSeconds is not null ? "Resume" : "Play", CardMenuIcon.Play));
+            entries.Add(new(CardAction.Play, card.PositionSeconds is not null ? "Resume" : "Play"));
         }
 
         entries.AddRange(ForFlags(card.Flags));
         if (landing && !card.IsCollection)
         {
-            entries.Add(new(CardAction.Details, "Details", CardMenuIcon.Info));
+            entries.Add(new(CardAction.Details, "Details"));
         }
 
         if (sections && IsProgressRow(sectionType) && HomeCardDismissal.For(card) is { } dismissal)
         {
-            entries.Add(new(CardAction.RemoveFromHome, dismissal.Label, CardMenuIcon.Close));
+            entries.Add(new(CardAction.RemoveFromHome, dismissal.Label));
         }
 
         return entries;
@@ -71,15 +60,12 @@ public static class CardMenu
     {
         var entries = new List<CardMenuEntry>
         {
-            new(CardAction.Watched, flags.Played ? "Mark as Unwatched" : "Mark as Watched",
-                flags.Played ? CardMenuIcon.VisibilityOff : CardMenuIcon.Check),
-            new(CardAction.Favorite, flags.IsFavorite ? "Remove from Favorites" : "Add to Favorites",
-                flags.IsFavorite ? CardMenuIcon.Favorite : CardMenuIcon.FavoriteBorder),
+            new(CardAction.Watched, flags.Played ? "Mark as Unwatched" : "Mark as Watched"),
+            new(CardAction.Favorite, flags.IsFavorite ? "Remove from Favorites" : "Add to Favorites"),
         };
         if (watchlist)
         {
-            entries.Add(new(CardAction.Watchlist, flags.InWatchlist ? "Remove from Watchlist" : "Add to Watchlist",
-                flags.InWatchlist ? CardMenuIcon.BookmarkRemove : CardMenuIcon.BookmarkAdd));
+            entries.Add(new(CardAction.Watchlist, flags.InWatchlist ? "Remove from Watchlist" : "Add to Watchlist"));
         }
 
         return entries;
