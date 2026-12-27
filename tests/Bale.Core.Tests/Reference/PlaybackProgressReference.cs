@@ -17,7 +17,7 @@ internal sealed class PlaybackProgressReporterReference
     private readonly PlaybackClient _client;
     private readonly IPlaybackJournal _journal;
     private readonly PlaybackJournalOwner _owner;
-    private readonly PlaybackRequestScope _scope;
+    private readonly ActingViewer _scope;
     private readonly TimeProvider _time;
     private readonly SemaphoreSlim _mutex = new(1, 1);
     private readonly HashSet<string> _live = new();
@@ -26,7 +26,7 @@ internal sealed class PlaybackProgressReporterReference
     private IReadOnlyList<PlaybackJournalEntry>? _entries;
 
     internal PlaybackProgressReporterReference(PlaybackClient client, IPlaybackJournal journal, PlaybackJournalOwner owner,
-        PlaybackRequestScope scope, TimeProvider time)
+        ActingViewer scope, TimeProvider time)
     {
         _client = client;
         _journal = journal;
@@ -125,7 +125,7 @@ internal sealed class PlaybackProgressReporterReference
             var pending = (await LoadAsync(cancellationToken).ConfigureAwait(false))
                 .Where(entry => entry.Owner == _owner && !entry.Terminal && (!_live.Contains(entry.SessionId) || entry.Stop is not null)).ToArray();
             if (pending.Length == 0) return 0;
-            var capabilities = await _client.GetCapabilitiesAsync(_scope, cancellationToken).ConfigureAwait(false);
+            var capabilities = await _client.GetCapabilitiesAsync(cancellationToken).ConfigureAwait(false);
             if (capabilities.InstallationId != _owner.InstallationId) return 0;
             var settled = 0;
             foreach (var entry in pending)

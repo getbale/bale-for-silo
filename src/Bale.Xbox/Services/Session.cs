@@ -71,7 +71,13 @@ internal static class Session
                 lock (StateGate)
                 {
                     // A late refresh from the old server or account can never overwrite the new one's slot.
-                    if (ReferenceEquals(Client, client)) Persist();
+                    if (!ReferenceEquals(Client, client)) return;
+                    try { Persist(); }
+                    catch (Exception ex)
+                    {
+                        // The login is good all the same, and it is saved again with the next renewal or profile.
+                        Log.Error("Renewed login not saved", ex);
+                    }
                 }
             };
             return client;

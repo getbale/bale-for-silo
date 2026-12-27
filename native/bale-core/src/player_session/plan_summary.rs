@@ -14,9 +14,9 @@ use crate::api::{ApiError, Stop};
 use crate::buffering::{Action, Mode};
 use crate::dotnet::is_blank;
 use crate::home_layout::new_id;
-use crate::login_source::Renewal;
 use crate::playback_calls::connection::{ReportArguments, report_route};
 use crate::playback_plan::PlaybackPlan;
+use crate::sign_in::Renewal;
 
 /// The server takes these summaries.
 const FEATURE: &str = "playback_plan_summary_v1";

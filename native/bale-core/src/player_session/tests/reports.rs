@@ -1,6 +1,7 @@
 //! Where a play is, as the server and the journal hear it.
 
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
@@ -201,7 +202,7 @@ fn a_report_is_due_ten_seconds_after_the_last_one_whatever_that_was() {
 fn another_viewer_ends_everything_of_this_one() {
     let (server, folder) = (TestServer::start(agreeable), Folder::new());
     let player = playing(&server, &folder);
-    player.is_current.store(false, Ordering::Release);
+    player.change_viewer();
     for ask in ["attach", "place", "post", "stop"] {
         assert!(is_stopped(player.at(ask, 10.0, false)), "{ask}");
     }
@@ -242,22 +243,27 @@ fn a_refused_login_is_renewed_for_a_report_but_not_for_a_stop() {
             name.eq_ignore_ascii_case("authorization") && value == "Bearer second"
         })
     };
-    let server = TestServer::start(move |request| match is_second(request) {
-        true => agreeable(request),
-        false => Reply::status(401),
+    let refuses_all = Arc::new(AtomicBool::new(false));
+    let refuses = refuses_all.clone();
+    let server = TestServer::start(move |request| {
+        match is_second(request) && !refuses.load(Ordering::Acquire) {
+            true => agreeable(request),
+            false => Reply::status(401),
+        }
     });
     let folder = Folder::new();
     let player = playing(&server, &folder);
     player.at("post", 1.0, false).unwrap();
-    assert_eq!(*player.refused.lock().unwrap(), ["first"]);
+    assert_eq!(*player.renewed.lock().unwrap(), ["refresh"]);
     let sent = bodies(&server);
     assert!(sent.len() == 2 && sent[0] == sent[1]);
+    refuses_all.store(true, Ordering::Release);
     let refused = player.at("stop", 1.0, false);
     assert!(
         matches!(refused, Err(SessionError::Api(ApiError::Refused(refusal))) if refusal.status == 401)
     );
     assert_eq!(server.requests().len(), 3);
-    assert_eq!(player.refused.lock().unwrap().len(), 1);
+    assert_eq!(player.renewed.lock().unwrap().len(), 1);
 }
 
 #[test]

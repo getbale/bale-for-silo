@@ -11,8 +11,8 @@ use super::contract::PROTOCOL_VERSION;
 use super::error::SessionError;
 use super::features;
 use crate::api::Stop;
-use crate::login_source::Renewal;
 use crate::playback_calls::session::{self, Capabilities};
+use crate::sign_in::Renewal;
 
 /// How long after the asking an answer still counts.
 const LIFETIME: Duration = Duration::from_secs(30);

@@ -256,30 +256,4 @@ public sealed class AppPageTests
         Assert.True(attach["badges"]!["enabled"]!.GetValue<bool>());
         Assert.NotEmpty(attach["badges"]!["items"]!.AsObject());
     }
-
-    [Fact]
-    public async Task APagesCallGetsTheLoginOfTheMoment()
-    {
-        var asked = new List<string?>();
-        using var api = new BaleCoreApi("http://localhost", (rejected, _) =>
-        {
-            asked.Add(rejected);
-            return Task.FromResult<IReadOnlyList<KeyValuePair<string, string>>>([new("Authorization", rejected is null ? "Bearer old" : "Bearer new")]);
-        });
-        Assert.Equal("""[["Authorization","Bearer old"]]""", Encoding.UTF8.GetString(await api.LoginAsync(null)));
-        Assert.Equal("""[["Authorization","Bearer new"]]""", Encoding.UTF8.GetString(await api.LoginAsync("old")));
-        Assert.Equal([null, "old"], asked);
-    }
-
-    [Theory]
-    [InlineData(typeof(HttpRequestException), "\"network\"")]
-    [InlineData(typeof(TimeoutException), "\"network\"")]
-    [InlineData(typeof(OperationCanceledException), "\"other\"")]
-    [InlineData(typeof(InvalidOperationException), "\"other\"")]
-    public async Task ALoginThatFailsSaysWhetherTheServerCouldBeReached(Type error, string expected)
-    {
-        using var api = new BaleCoreApi("http://localhost", (_, _) =>
-            Task.FromException<IReadOnlyList<KeyValuePair<string, string>>>((Exception)Activator.CreateInstance(error)!));
-        Assert.Equal(expected, Encoding.UTF8.GetString(await api.LoginAsync(null)));
-    }
 }

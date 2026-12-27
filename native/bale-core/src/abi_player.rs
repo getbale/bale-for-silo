@@ -9,43 +9,35 @@ use serde::Serialize;
 
 use crate::abi::bytes;
 use crate::abi_api::{ApiSession, Failed};
-use crate::login_source::{Ask, LoginSource};
 use crate::playback_progress::PROGRESS_REPORT_INTERVAL;
 use crate::player_session::asks::{Answer, Asks};
 use crate::player_session::connection::Connection;
 use crate::player_session::ended::session_over;
 use crate::player_session::viewer::{Viewer, ViewerArguments};
 
-/// Whether the viewer is still the one who is signed in: 1 or 0. From any thread.
-type IsCurrent = extern "C" fn(context: *mut c_void) -> u8;
-
 /// An answer, as JSON that is readable during the call only. `failed`: 0 for a result, 1 for an error as
 /// `bale_core_api_result` gives one. From any thread, also from within the question's own call.
 type Hear =
     extern "C" fn(context: *mut c_void, number: u64, failed: i32, json: *const u8, json_len: usize);
 
-/// Opens a viewer's player. `json` is a `ViewerArguments`. Null when it can't be read.
-/// `ask_login` is answered with `bale_core_api_login`.
+/// Opens the player of a viewer, who must be the one who is signed in for its requests to be sent. `json` is a
+/// `ViewerArguments`. Null when it can't be read.
 ///
 /// # Safety
 ///
-/// `session` must be open and `json` point to `json_len` readable bytes. The three functions and `context` must stay
+/// `session` must be open and `json` point to `json_len` readable bytes. `hear` and `context` must stay
 /// valid as long as the program runs: a request under way outlives the viewer.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bale_core_player_open(
     session: *const ApiSession,
     json: *const u8,
     json_len: usize,
-    ask_login: Option<Ask>,
-    is_current: Option<IsCurrent>,
     hear: Option<Hear>,
     context: *mut c_void,
 ) -> *const Viewer {
     // SAFETY: the caller guarantees the range is readable.
     let json = unsafe { bytes(json, json_len) };
-    let (false, Some(json), Some(ask_login), Some(is_current), Some(hear)) =
-        (session.is_null(), json, ask_login, is_current, hear)
-    else {
+    let (false, Some(json), Some(hear)) = (session.is_null(), json, hear) else {
         return std::ptr::null();
     };
     let Ok(arguments) = serde_json::from_slice::<ViewerArguments>(json) else {
@@ -57,10 +49,8 @@ pub unsafe extern "C" fn bale_core_player_open(
         Arc::from_raw(session)
     };
     let address = context as usize;
-    let connection = Connection {
-        session,
-        login: LoginSource::new(ask_login, context),
-        is_current: Box::new(move || is_current(address as *mut c_void) != 0),
+    let Some(connection) = Connection::new(session, arguments.viewer) else {
+        return std::ptr::null();
     };
     let asks = Asks::new(move |number, answer| tell(hear, address, number, answer));
     let viewer = Viewer::open(connection, arguments, PROGRESS_REPORT_INTERVAL, asks);

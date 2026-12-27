@@ -173,7 +173,7 @@ public sealed class RustPortProgressDifferentialTests
     private static PlaybackProgressReporterReference CreateReference(
         SiloClient client, IPlaybackJournal journal, PlaybackJournalOwner owner)
     {
-        var scope = new PlaybackRequestScope(owner.AccountId, owner.ProfileId, new ProfileRequestOption(owner.ProfileId, isCurrent: () => true));
+        var scope = new ActingViewer(owner.AccountId, owner.ProfileId, new ActingProfile(owner.ProfileId, isCurrent: () => true));
         return new PlaybackProgressReporterReference(client.Playback, journal, owner, scope, new ImmediateClock());
     }
 

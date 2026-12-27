@@ -27,8 +27,8 @@ internal static class PlaybackTestSupport
     public static SiloClient CreateAt(Uri server) => SignedIn(new SiloClient(server, Identity), refreshToken: null);
 
     /// <summary>With a login that can be renewed.</summary>
-    public static SiloClient Create(LoopbackApiServer server, TimeProvider? time = null) =>
-        SignedIn(new SiloClient(server.Uri, Identity, time), "test-refresh");
+    public static SiloClient Create(LoopbackApiServer server) =>
+        SignedIn(new SiloClient(server.Uri, Identity), "test-refresh");
 
     private static SiloClient SignedIn(SiloClient client, string? refreshToken)
     {

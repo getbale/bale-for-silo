@@ -12,7 +12,7 @@ internal sealed class ProfileRepositoryReference(SiloApiClient api)
     {
         // The list belongs to the account, and the server answers 404 not_found when a request names a deleted
         // profile, so this read names none (APIv2Client.swift householdProfileList, Apple b5c73e3a).
-        var collection = await api.Api.V2.Profiles.GetAsync(config => config.Options.Add(new ActingProfileOption(ProfileRequestOption.AccountKeepingProof())),
+        var collection = await api.Api.V2.Profiles.GetAsync(config => config.Options.Add(new ActingProfileOption(ActingProfile.AccountKeepingProof())),
             cancellationToken).ConfigureAwait(false);
         MaxProfiles = collection?.MaxProfiles;
         return collection?.Items ?? [];

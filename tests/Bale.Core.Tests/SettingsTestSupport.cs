@@ -8,8 +8,8 @@ namespace Bale.Core.Tests;
 internal static class SettingsTestSupport
 {
     /// <summary>Calls without a login to a Silo server that is at <c>/silo</c> of its host.</summary>
-    public static BaleCoreApi Connect(LoopbackApiServer server) => new(ServerAddress.ToBaseUrl(new Uri(server.Uri, "silo/")),
-        (_, _) => Task.FromResult<IReadOnlyList<KeyValuePair<string, string>>>(Array.Empty<KeyValuePair<string, string>>()));
+    public static BaleCoreApi Connect(LoopbackApiServer server) =>
+        new(ServerAddress.ToBaseUrl(new Uri(server.Uri, "silo/")), Array.Empty<KeyValuePair<string, string>>());
 
     /// <summary>Waits until the server got <paramref name="count"/> requests, which it need not have answered.</summary>
     public static async Task AllAskedAsync(LoopbackApiServer server, int count)

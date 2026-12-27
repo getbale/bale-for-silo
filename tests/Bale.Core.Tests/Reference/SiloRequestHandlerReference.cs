@@ -113,7 +113,7 @@ internal sealed class SiloRequestHandlerReference : DelegatingHandler
         && (path.EndsWith("/api/v2/auth/refresh", StringComparison.Ordinal)
             || path.Contains("/api/v2/auth/device/", StringComparison.Ordinal));
 
-    private static void SetCredentials(HttpRequestHeaders headers, RequestCredentials credentials, ProfileRequestOption? profile)
+    private static void SetCredentials(HttpRequestHeaders headers, RequestCredentials credentials, ActingProfile? profile)
     {
         headers.Authorization = new AuthenticationHeaderValue("Bearer", credentials.AccessToken);
         headers.Remove("X-Profile-Id");
@@ -131,7 +131,7 @@ internal sealed class SiloRequestHandlerReference : DelegatingHandler
     }
 
     public static async Task<IReadOnlyList<KeyValuePair<string, string>>> CaptureAsync(ClientIdentity identity,
-        Func<CancellationToken, Task<RequestCredentials?>> credentials, Uri uri, ProfileRequestOption? profile)
+        Func<CancellationToken, Task<RequestCredentials?>> credentials, Uri uri, ActingProfile? profile)
     {
         var capture = new HeaderCapture();
         using var invoker = KiotaClientFactory.Create(new SiloRequestHandlerReference(identity, credentials, capture));

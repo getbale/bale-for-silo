@@ -94,8 +94,7 @@ public class ArtworkSettingsTests
         {
             _server = new LoopbackApiServer(request =>
                 request.Path.EndsWith("/capabilities", StringComparison.Ordinal) ? (200, Contract) : values());
-            _api = new BaleCoreApi(ServerAddress.ToBaseUrl(_server.Uri),
-                (_, _) => Task.FromResult<IReadOnlyList<KeyValuePair<string, string>>>(Array.Empty<KeyValuePair<string, string>>()));
+            _api = new BaleCoreApi(ServerAddress.ToBaseUrl(_server.Uri), Array.Empty<KeyValuePair<string, string>>());
         }
 
         public int Reads => _server.Requests.Count(request => request.Path.EndsWith("/effective", StringComparison.Ordinal));

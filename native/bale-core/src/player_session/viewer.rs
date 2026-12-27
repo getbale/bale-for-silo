@@ -18,6 +18,8 @@ use super::reporter_queue::{Job, ReporterQueue};
 #[derive(Deserialize)]
 pub struct ViewerArguments {
     pub profile_id: String,
+    /// Who has to be signed in, with that profile.
+    pub viewer: crate::sign_in::Viewer,
 }
 
 pub struct Viewer {

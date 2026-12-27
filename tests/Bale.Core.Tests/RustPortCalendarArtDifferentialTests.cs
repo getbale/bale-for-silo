@@ -202,15 +202,15 @@ public class RustPortCalendarArtDifferentialTests
     [Fact]
     public async Task AnotherProfileReadsItsOwnArt()
     {
-        var profile = "a";
         using var server = new LoopbackApiServer(request => request.Path.EndsWith("/calendar", StringComparison.Ordinal)
             ? (200, CalendarAnswers.Answer([CalendarAnswers.Bucket(October, ["""{"content_id":"m","type":"movie"}"""])]))
             : (200, $$"""{"type":"movie","backdrop_url":"/{{request.Headers["X-Profile-Id"]}}.jpg"}"""));
-        using var api = new BaleCoreApi(ServerAddress.ToBaseUrl(server.Uri), (_, _) =>
-            Task.FromResult<IReadOnlyList<KeyValuePair<string, string>>>([new("X-Profile-Id", profile)]));
+        using var client = new SiloClient(server.Uri, SessionComparison.Identity);
+        client.RestoreSession("refresh", "access", DateTimeOffset.MaxValue);
+        var api = client.Calls;
         foreach (var (next, known) in new[] { ("a", false), ("a", true), ("b", false), ("b", true), ("a", false) })
         {
-            profile = next;
+            client.UseProfile(next);
             var month = await CalendarTestSupport.ReadAsync(api, October, widths: Widths);
             Assert.Equal(known ? 0 : 1, month.CalendarWanted(0, Always).Length);
             month = await LoadAsync(api, month, EpisodeImagePreference.Show, true);

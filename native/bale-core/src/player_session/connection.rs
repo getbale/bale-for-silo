@@ -8,12 +8,12 @@ use std::time::Instant;
 use super::error::SessionError;
 use crate::abi_api::ApiSession;
 use crate::api::{Api, ApiError, Stop};
-use crate::login_source::{LoginSource, Renewal};
+use crate::sign_in::{ActingAs, Asking, Renewal, SignIn, Viewer};
 
 pub struct Connection {
-    pub session: Arc<ApiSession>,
-    pub login: LoginSource,
-    pub is_current: Box<dyn Fn() -> bool + Send + Sync>,
+    session: Arc<ApiSession>,
+    sign_in: Arc<SignIn>,
+    viewer: ActingAs,
 }
 
 /// How long somebody waits.
@@ -24,12 +24,21 @@ pub struct Patience {
 }
 
 impl Connection {
+    /// None: nobody can sign in with that session.
+    pub fn new(session: Arc<ApiSession>, viewer: Viewer) -> Option<Self> {
+        let sign_in = session.sign_in()?.clone();
+        Some(Connection {
+            session,
+            sign_in,
+            viewer: ActingAs::Viewer(viewer),
+        })
+    }
+
     /// Another viewer is no failure of the server's: it ends whatever this one still wanted.
     pub fn check(&self) -> Result<(), SessionError> {
-        match (self.is_current)() {
-            true => Ok(()),
-            false => Err(SessionError::STOPPED),
-        }
+        self.sign_in
+            .check(&self.viewer)
+            .map_err(|_| SessionError::STOPPED)
     }
 
     /// Asks on this thread. A stop ends it at the answer's next bytes.
@@ -39,7 +48,14 @@ impl Connection {
         renewal: Renewal,
         call: impl Fn(Api) -> Result<T, ApiError>,
     ) -> Result<T, SessionError> {
-        let answer = self.login.ask(&self.session.server, stop, renewal, call)?;
+        let asking = Asking {
+            server: &self.session.server,
+            acting: &self.viewer,
+            stop,
+            renewal,
+        };
+        let answered = self.sign_in.ask(asking, call);
+        let answer = answered.map_err(|why| why.for_player())?;
         self.check()?;
         Ok(answer)
     }

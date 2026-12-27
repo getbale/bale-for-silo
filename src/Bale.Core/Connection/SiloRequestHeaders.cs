@@ -28,15 +28,11 @@ internal static class SiloRequestHeaders
     private static string Comment(string? value) =>
         string.Concat((value ?? string.Empty).Where(letter => letter is >= ' ' and <= '~' and not ('(' or ')' or '\\' or ';'))).Trim();
 
-    /// <summary>All of them, in the order the generated client sent them.</summary>
-    /// <param name="credentials">Null for a request without a login, which then doesn't say whose profile it is for either.</param>
-    /// <param name="profile">As in <see cref="Login"/>.</param>
-    public static IReadOnlyList<KeyValuePair<string, string>> All(ClientIdentity identity, RequestCredentials? credentials = null,
-        ProfileRequestOption? profile = null)
+    /// <summary>All of them, in the order the generated client sent them. Rust adds the login (native/bale-core/src/sign_in/headers.rs).</summary>
+    public static IReadOnlyList<KeyValuePair<string, string>> All(ClientIdentity identity)
     {
         var headers = new List<KeyValuePair<string, string>> { new("User-Agent", UserAgent(identity)) };
         headers.AddRange(Device(identity));
-        if (credentials is not null) headers.AddRange(Login(credentials, profile));
         return headers;
     }
 
@@ -46,14 +42,6 @@ internal static class SiloRequestHeaders
     /// </summary>
     public static IReadOnlyList<KeyValuePair<string, string>> Uncached { get; } =
         new KeyValuePair<string, string>[] { new("Cache-Control", "no-store, no-cache") };
-
-    /// <summary>
-    /// Requests that carry no login: a refresh must not wait on itself, and re-pairing must still work after a refresh's 401.
-    /// </summary>
-    public static bool IsAnonymousAuth(Uri? request) =>
-        request?.AbsolutePath is { } path
-        && (path.EndsWith("/api/v2/auth/refresh", StringComparison.Ordinal)
-            || path.Contains("/api/v2/auth/device/", StringComparison.Ordinal));
 
     /// <summary>Which install of Bale this is.</summary>
     public static IEnumerable<KeyValuePair<string, string>> Device(ClientIdentity identity)
@@ -68,16 +56,6 @@ internal static class SiloRequestHeaders
         if (Present("X-Silo-Client-Build", identity.ClientBuild) is { } build) yield return build;
         if (Present("X-Silo-Client-Channel", identity.ClientChannel) is { } channel) yield return channel;
         if (Present("X-Silo-Client-Family", identity.ClientFamily) is { } family) yield return family;
-    }
-
-    /// <summary>Whose request it is. Credentials: never log them.</summary>
-    /// <param name="profile">Null: the profile that <paramref name="credentials"/> act as.</param>
-    public static IEnumerable<KeyValuePair<string, string>> Login(RequestCredentials credentials, ProfileRequestOption? profile)
-    {
-        yield return new("Authorization", "Bearer " + credentials.AccessToken);
-        if (Present("X-Profile-Id", profile is null ? credentials.ProfileId : profile.ProfileId) is { } id) yield return id;
-        if (Present("X-Profile-Token", profile is null || profile.KeepsSessionToken ? credentials.ProfileToken : profile.ProfileToken) is { } proof)
-            yield return proof;
     }
 
     private static KeyValuePair<string, string>? Present(string name, string? value) =>

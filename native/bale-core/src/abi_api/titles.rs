@@ -1,7 +1,7 @@
 //! The part of the C ABI about what a session remembers of its titles (title_calls/memory.rs): the writes, which count
 //! from the moment C# starts them, and the few questions that need no thread.
 
-use super::{Answer, ApiSession, Failed, Start, arguments, broken, plain};
+use super::{Answer, ApiSession, Failed, Start, arguments, plain};
 use crate::abi::bytes;
 use crate::api::Stop;
 use crate::title_calls::{self, TitleMemory, Write};
@@ -15,9 +15,20 @@ pub(super) fn begin(titles: &TitleMemory, call: &str) -> Option<Write> {
     }
 }
 
-/// A call that C# started without headers: it asks for the login itself when it needs one, and keeps its place among the
-/// writes while a refused login is renewed.
+/// A call about what the session remembers. A write keeps its place among the others while a refused login is renewed.
+/// None: it is another call.
 pub(super) fn run(
+    session: &ApiSession,
+    start: &Start,
+    stop: &Stop,
+    write: Option<&Write>,
+) -> Option<Result<Answer, Failed>> {
+    let calls = ["title.flag", "title.track_choice", "title.settle_tracks"];
+    let is_one = calls.contains(&start.call.as_str());
+    is_one.then(|| run_in_turn(session, start, stop, write))
+}
+
+fn run_in_turn(
     session: &ApiSession,
     start: &Start,
     stop: &Stop,
@@ -39,8 +50,7 @@ pub(super) fn run(
             let choice = arguments(start)?;
             plain(&session.with_login(stop, |api| title_calls::choose_track(api, &choice))?)
         }
-        "title.settle_tracks" => plain(&titles.settle_tracks()),
-        name => Err(broken(format!("{name} needs the login's headers"))),
+        _ => plain(&titles.settle_tracks()),
     }
 }
 

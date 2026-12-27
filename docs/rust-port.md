@@ -864,9 +864,9 @@ page over. C# keeps the page frame, navigation and playback, and asks for one ca
   about it (`rows`, `card`, `landing`), one frees it. Later pages add names, not exports. An object never changes: an
   edit (watched, favorite, removed from Home) answers with a new one that shares the untouched cards, so C#'s
   before/after logic keeps working.
-- API calls that run in Rust (`api.rs`, started through `abi_api.rs` and `BaleCoreApi`) take the caller's headers. A 401
-  ends the call: C# renews the login and starts it once more. The session, its tokens and the decision to renew them
-  stay in C# (`SiloClient`). Failures reach the pages as the exceptions they handled before, with one difference: when a
+- API calls that run in Rust (`api.rs`, started through `abi_api.rs` and `BaleCoreApi`) carry the session's login. Rust has it
+  (`sign_in.rs`) and renews it: ahead of its end, and once after a 401, before the call is sent again. C# (`SiloClient`)
+  says who signs in and which profile acts, and hears of a renewal and of the end of the session. Failures reach the pages as the exceptions they handled before, with one difference: when a
   busy server (429, 503, 504) stays busy through every retry, its own words arrive instead of Kiota's "too many
   retries".
 
@@ -907,7 +907,7 @@ only if something changed, and a person's later pages are asked for with the aud
 that sent its requests are the tests' now: `tests/Bale.Core.Tests/Reference/Api` with `SiloConnection` around it, on
 .NET's own network code, is the old side of the comparisons. `scripts/generate-api.sh` writes it from the server's
 contract at a pinned commit. C# keeps the errors the pages handle under their old names (`ServerErrors.cs`:
-`ApiException`, `Problem`) and the headers every request carries (`SiloRequestHeaders`). A new endpoint is written in
+`ApiException`, `Problem`) and the headers that name the app and the device (`SiloRequestHeaders`). A new endpoint is written in
 Rust against silo-server's `contracts/api/v2/openapi.json`: a function beside its likes (`settings_calls.rs`,
 `account_calls.rs`, ...), its name in `abi_api.rs`, and the feed that starts it through `BaleCoreApi`.
 

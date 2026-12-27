@@ -2,6 +2,7 @@ using System.Text.Json;
 using Bale.Core.Auth;
 using Bale.Core.Connection;
 using Bale.Core.Profiles;
+using Bale.Core.Tests.Reference;
 
 namespace Bale.Core.Tests;
 
@@ -186,7 +187,7 @@ public sealed class AccountCallsTests
         object[] holders =
         [
             new TokenPair { AccessToken = Secret, RefreshToken = Secret },
-            new RequestCredentials(Secret, "p1", Secret), new DeviceLoginTicket(Secret, "48217730", "", "", default, default),
+            new DeviceLoginTicket(Secret, "48217730", "", "", default, default),
             new DeviceLoginCode { DeviceCode = Secret }, new DeviceLoginPoll { ProfileToken = Secret, Tokens = new() { AccessToken = Secret } },
             new DeviceLoginResult(DeviceLoginOutcome.Approved, new() { AccessToken = Secret }, "p1", Secret),
         ];
