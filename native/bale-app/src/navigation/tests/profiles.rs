@@ -141,6 +141,30 @@ fn a_switch_is_over_when_bale_leaves_the_foreground() {
 }
 
 #[test]
+fn a_switch_is_over_with_the_login_of_its_profile() {
+    // Another account, which has to sign in first.
+    let mut app = switched();
+    app.ask(Request::ChangeAccount);
+    app.rest();
+    app.session.lead = Some(Lead::Login);
+    app.ask(Request::OpenAccount {
+        account: "two".to_owned(),
+    });
+    assert!(matches!(app.on_screen(), Target::SignIn { .. }));
+    assert!(app.called().contains(&"forget_closed_profile".to_owned()));
+    assert!([1, 2, 3].iter().all(|page| app.ended.contains(page)));
+
+    // The same while the server is being asked about that profile, whatever ended the login.
+    let mut app = switched();
+    app.ask(Request::LeaveProfiles);
+    app.rest();
+    app.session.viewer = None;
+    app.tell(Event::SignedOut);
+    assert!([1, 2, 3].iter().all(|page| app.ended.contains(page)));
+    assert!(app.way.closed.is_none() && app.way.reopening.is_some());
+}
+
+#[test]
 fn back_reaches_the_choice_that_couldnt_be_drawn() {
     let mut app = switched();
     app.session.undrawn = vec![4];

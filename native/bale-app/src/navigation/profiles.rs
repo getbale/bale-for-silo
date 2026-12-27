@@ -177,6 +177,17 @@ impl Navigation {
         }
     }
 
+    /// The way back ends with the login that the closed profile is on, however that ended.
+    pub(super) fn forget_profile_of_another_login(&mut self, host: &dyn Host) {
+        let checked = self.reopening.as_ref().and_then(Reopening::closed);
+        let Some(closed) = self.closed.as_ref().or(checked) else {
+            return;
+        };
+        if host.viewer().map(|viewer| viewer.session) != Some(closed.session) {
+            self.forget_closed_profile();
+        }
+    }
+
     fn drop_closed_profile(&mut self) -> bool {
         let was_closed = self.closed.take().is_some();
         let was_checked = self.reopening.as_mut().and_then(|it| it.closed.take());

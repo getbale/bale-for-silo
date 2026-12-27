@@ -186,7 +186,7 @@ impl Navigation {
             #[cfg(any(test, feature = "debug-probes"))]
             event => self.on_debug(host, event),
         }
-        self.finish()
+        self.finish(host)
     }
 
     /// Whether a request leads somewhere, and is not for the host.
@@ -462,7 +462,8 @@ impl Navigation {
         self.journal.current()?.page()
     }
 
-    fn finish(&mut self) -> Vec<Step> {
+    fn finish(&mut self, host: &dyn Host) -> Vec<Step> {
+        self.forget_profile_of_another_login(host);
         let mut alive: Vec<u64> = self.journal.ids().collect();
         let checked = self.reopening.as_ref().and_then(Reopening::closed);
         for closed in self.closed.iter().chain(checked) {

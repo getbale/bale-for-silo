@@ -10,7 +10,7 @@ impl Navigation {
     /// The viewer pressed Back. False: nothing had a use for it, and nothing could ask: Bale closes.
     pub fn back(&mut self, host: &mut dyn Host) -> (bool, Vec<Step>) {
         let is_taken = self.takes_back(host);
-        (is_taken, self.finish())
+        (is_taken, self.finish(host))
     }
 
     fn takes_back(&mut self, host: &mut dyn Host) -> bool {
