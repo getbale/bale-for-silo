@@ -1,6 +1,6 @@
 # Plan: the rest of Bale in Rust, without .NET and XAML
 
-Status: approved by the owner on 2026-12-26. Steps 0 to 5 and the player's first part (7a) are done; 7b is under way. When a step
+Status: approved by the owner on 2026-12-26. Steps 0 to 5 and the player's first part (7a) are done; 6a and 7b are under way. When a step
 is done, its row gets the date and the readings. docs/rust-port.md holds what is ported already and the rules every port follows;
 they apply here too.
 
@@ -64,7 +64,8 @@ So roughly 45,000 lines have to be rewritten, and part of the debug tools.
 | 3 (done 2026-12-27) | Settings, Customize Home, profiles, accounts, sign-in; the last six XAML text fields | typing also tested with the on-screen keyboard. Still open: listening to Narrator, and the languages under Risks |
 | 4 (done 2026-12-27) | Dialogs, card menus, PIN pad, toasts | readings below no worse; each kind opened, used and left on the Xbox |
 | 5 (done 2026-12-27) | Accounts and settings storage, server search, start-up | an update over the old version keeps every sign-in and setting |
-| 6 | The shell: top bar, navigation, Back, suspend and resume | XAML holds one page and the player |
+| 6a | The shell's top bar with its menus, what they read, the offline pill, and the back bar of the pushed pages | the bar's pictures are the same as before in every state |
+| 6b | The way between pages, Back, sign-in and profile changes, one window host, suspend and resume | XAML holds one element and the player |
 | 7 | The player, in three parts: the session with the server (start, progress, quality, next episode); opening and showing the film; controls, options, subtitles, statistics | the same films as in step 0, each kind of route, HDR as far as our TV shows it |
 | 8 | The debug server, with the same commands, so the scripts keep working | |
 | 9 | **The switch:** the Rust program replaces the C# one; .NET, XAML and their packages leave the build | the full round of Xbox checks, the Store's certification kit, an update from the version before |
