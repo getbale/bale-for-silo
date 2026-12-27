@@ -50,10 +50,9 @@ public class SubtitleTextStyleWiringTests
     [Fact]
     public void TheOverlayRaisesWhatTheControlsCover()
     {
-        var controls = Read("PlayerPage.Controls.cs.txt");
-        InOrder(Section(controls, "private void UpdateSubtitleLift()", "/// <summary>OnTick: times and bar"),
-            "var covered = _controls.Visible && !OptionsOpen && !UpNextVisible;",
-            "_subtitles.SetCovered(covered, _startMotion.AnimationsEnabled ? 160u : 0);");
-        Assert.DoesNotContain("SubtitleLayer.Translation", controls);
+        // When and how slowly: native/bale-app/src/player_face/tests/controls.rs.
+        var face = Read("xbox-src/PlayerPage.Face.cs");
+        Assert.Contains("case PlayerRequestKind.CoverSubtitles: _subtitles.SetCovered(number != 0, (uint)value); break;", face);
+        Assert.DoesNotContain("SubtitleLayer.Translation", face);
     }
 }

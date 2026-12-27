@@ -80,6 +80,20 @@ flags! {
 }
 
 impl Facts {
+    /// Before the host has filled them in: a player that is gone.
+    pub fn unknown() -> Self {
+        Self {
+            now_ms: 0,
+            position: 0.0,
+            duration: f64::NAN,
+            skip_target: f64::NAN,
+            rate: 1.0,
+            day_seconds: 0.0,
+            media: 0,
+            flags: 0,
+        }
+    }
+
     pub fn is_open(&self) -> bool {
         self.is_active() && !self.is_leaving()
     }

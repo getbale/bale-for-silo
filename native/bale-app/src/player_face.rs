@@ -305,6 +305,11 @@ impl PlayerFace {
         }
     }
 
+    /// The console's outputs as they are now, which decide the tracks of the next episode.
+    pub fn outputs_changed(&mut self, audio: AudioCapabilities, display: Option<DisplayMatch>) {
+        (self.console.audio, self.console.display) = (audio, display);
+    }
+
     /// Ten times a second. True: something of the face stands before the buffering pill.
     pub fn tick(&mut self, now: Now) -> (bool, Vec<Step>) {
         self.enter(now, |face, cx| {
@@ -343,8 +348,9 @@ impl PlayerFace {
     }
 
     /// A key that comes to the host's element with the drawing.
-    pub fn key_in_layer(&mut self, press: Press, now: Now) -> (bool, Vec<Step>) {
-        self.enter(now, |face, cx| face.layer_key(press, cx))
+    /// `sent`: the key that the device sent, which the system may have changed into `press`'s.
+    pub fn key_in_layer(&mut self, press: Press, sent: i32, now: Now) -> (bool, Vec<Step>) {
+        self.enter(now, |face, cx| face.layer_key(press, sent, cx))
     }
 
     pub fn back(&mut self, now: Now) -> Vec<Step> {

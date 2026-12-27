@@ -7,14 +7,15 @@ namespace Bale.Core.Native;
 /// codec name inside a pair. Each one crosses as a private-use character (U+10F800 and up), which .NET's and Rust's text
 /// rules leave alone, and comes back as it was. Real characters from that range cross as their two halves.
 /// </summary>
-internal sealed class LoneSurrogates
+/// <param name="comesBack">False: the text doesn't, and JSON's replacement character may take their place.</param>
+internal sealed class LoneSurrogates(bool comesBack = true)
 {
     private const char FirstHigh = '\uDBFE';
     private bool _replaced;
 
     public string? Replace(string? value)
     {
-        if (value is null) return null;
+        if (value is null || !comesBack) return value;
         StringBuilder? result = null;
         for (var i = 0; i < value.Length; i++)
         {

@@ -74,31 +74,5 @@ public class PlaybackOptionsTabsTests
         Assert.Null(PlaybackOptionsTabs.NextTab(tabs, PlaybackOptionsTab.Chapters, forward: true));
     }
 
-    [Fact]
-    public void PanelShowsTheTabsInTvOrderAndOwnsItsDpad()
-    {
-        var shelf = Read("xbox-src/PlayerPage.RustOptions.cs");
-        Assert.DoesNotContain("OptionsPanel", Read("PlayerPage.xaml"));
-        Assert.Contains("if (OptionsOpen) { OnOptionsKeyDown(sender, e); return; }", Read("xbox-src/PlayerPage.RustV2.cs"));
-        Assert.Contains("PlaybackOptionsTabs.NextTab(_optionsTabs, _optionsTab", shelf);
-        Assert.Contains("PlaybackOptionsTabs.EntryRow(", shelf);
-        Assert.Contains("PlaybackOptionsShelf.MoveInRow(_shelfItem, count, key, enabled)", shelf);
-        Assert.Contains("foreach (var tab in _optionsTabs) json.WriteStringValue(ShelfTabName(tab))", shelf);
-        Assert.Contains("rust.PlayerShelf(model);", shelf);
-        Assert.Contains("ShelfTracks?.ElementAtOrDefault(item)?.SpokenName", shelf);
-        foreach (var tab in Enum.GetValues<PlaybackOptionsTab>())
-            Assert.Contains($"PlaybackOptionsTab.{tab}", shelf);
-
-        var code = Read("PlayerPage.Options.cs.txt");
-        Assert.Contains("PlaybackOptionsTabs.Visible(stats.Count > 0", code);
-        Assert.Contains("RefreshHudStats(attempt, sampleBandwidth: false).OfficialSections()", code);
-        // Picks take the control bar's path (local audio switch or replan; closed captions the player's own) and leave the
-        // panel open.
-        Assert.Contains("ChangeTracksAsync(trackIndex, null) : PickSubtitleAsync(trackIndex)", code);
-        Assert.Contains("OnRustShelfKey(up ? ShelfKey.Up", code);
-        Assert.Contains("ShelfTracks?.ElementAtOrDefault(_shelfItem) is { IsEnabled: true }", code);
-        Assert.Contains("UpdateOptionsStats();", Read("PlayerPage.cs.txt"));
-    }
-
     private static string Read(string file) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, file));
 }

@@ -2,9 +2,6 @@ using Bale.Core.Detail;
 using Bale.Core.Playback;
 using Bale.Xbox.Services;
 using Windows.Media.Playback;
-using Windows.UI.Xaml;
-using Windows.UI.Xaml.Controls;
-using Windows.UI.Xaml.Input;
 
 namespace Bale.Xbox;
 
@@ -16,8 +13,6 @@ namespace Bale.Xbox;
 /// </summary>
 public sealed partial class PlayerPage
 {
-    private string _audioValue = "", _subtitlesValue = "Off";
-    private bool _showAudio;
     private readonly PlayerTrackPreferences _trackPicks = new();
 
     /// <summary>What plays now, as a Detail selection of the playing file: the plan's tracks.</summary>
@@ -27,31 +22,6 @@ public sealed partial class PlayerPage
         var audio = plan.SelectedTracks?.Audio?.Index ?? attempt.Play?.Asked.AudioTrackIndex;
         var subtitle = plan.SelectedTracks?.Subtitle?.Index ?? attempt.Play?.Asked.SubtitleTrackIndex ?? -1;
         return new PlaybackSelection(attempt.PlayingFileId, audio is { } a ? checked((int)a) : null, checked((int)subtitle));
-    }
-
-    /// <summary>
-    /// The Detail lists without their Auto rows: in the player a pick names a track (or Off). Subtitles end with a row per
-    /// in-band closed caption channel the player has found (PlaybackClosedCaptions.WithEntries).
-    /// </summary>
-    private IReadOnlyList<PlaybackSelectorOption> TrackOptions(PlaybackSelectorKind kind)
-    {
-        if (_attempt is not { } attempt || PlayingSelection() is not { } selection) return [];
-        var options = attempt.Request.Detail.Files.Tracks(kind, selection);
-        return kind == PlaybackSelectorKind.Subtitles ? _subtitles.Captions.WithEntries(options) : options;
-    }
-
-    /// <summary>The value a focused Audio / Subtitles pill shows ("English", "Off").</summary>
-    private void UpdateTrackValues()
-    {
-        try
-        {
-            var audio = TrackOptions(PlaybackSelectorKind.Audio);
-            _audioValue = audio.FirstOrDefault(option => option.IsSelected)?.Title ?? string.Empty;
-            _subtitlesValue = TrackOptions(PlaybackSelectorKind.Subtitles).FirstOrDefault(option => option.IsSelected)?.Title ?? "Off";
-            _showAudio = audio.Count > 1;
-            SendRustPlayer();
-        }
-        catch (Exception ex) { LogFailure("track values", ex); }
     }
 
     /// <param name="remember">
@@ -191,10 +161,11 @@ public sealed partial class PlayerPage
         // The decoder flushes and refills: that wait is the switch's, never a network stall (BufferingSignals).
         _bufferingSignals.NoteLocalTrackSwitch(Environment.TickCount64);
         attempt.Play.SwitchedAudio(index);
+        TellPlan(attempt);
         Log.Info($"player: audio switched locally audio={index}");
         // TvPlayerViewModel.kt confirmDesiredAudio: the player is on the picked track, so now it is the viewer's choice.
         SaveTrackPicks(attempt);
-        UpdateTrackValues();
+        ShowTracks();
 #if DEBUG_SERVER
         RefreshStats(attempt);
         _debugTrackOutcome = media.FedAudioIndex is not null ? "feed" : "local";
@@ -219,6 +190,7 @@ public sealed partial class PlayerPage
         DisposeMount(attempt);
         // The play now names the picked track, so the new mount opens on it (OnMediaOpened, SelectOriginalAudioTrack).
         attempt.Play!.SwitchedAudio(audioIndex);
+        TellPlan(attempt);
         SaveTrackPicks(attempt);
 #if DEBUG_SERVER
         _debugTrackOutcome = "reopened";
@@ -232,7 +204,7 @@ public sealed partial class PlayerPage
             timeline.PlayerForSource(resume) ?? timeline.PlayerStartSeconds), paused);
         if (await OpenedReplacementAsync(attempt) is not null)
             Log.Info($"player: audio reopen opened ms={Environment.TickCount64 - started}");
-        UpdateTrackValues();
+        ShowTracks();
     }
 
     /// <summary>
@@ -298,9 +270,9 @@ public sealed partial class PlayerPage
                 await RemountOnAudioReportAsync(attempt, media, answer);
                 return;
             }
-            attempt.Play.Take(answer);
+            TakePlan(attempt, answer);
             Log.Info($"player: audio switch reported audio={audioIndex}");
-            UpdateTrackValues();
+            ShowTracks();
 #if DEBUG_SERVER
             RefreshStats(attempt);
 #endif
@@ -329,8 +301,8 @@ public sealed partial class PlayerPage
         Pause(attempt);
         DisposeSubtitles();
         DisposeMount(attempt);
-        attempt.Play!.Take(answer);
-        var plan = attempt.Play.Plan;
+        TakePlan(attempt, answer);
+        var plan = attempt.Plan!;
         // The viewer's newest seek made while the replan was in flight, when the new plan can start there.
         var resume = TakeReplanSeek(plan, position);
         attempt.Position = _sourcePosition = PlaybackProgressive.MountSourceStart(plan, resume);
@@ -341,7 +313,7 @@ public sealed partial class PlayerPage
         await MountPlanAsync(attempt, PlaybackProgressive.MountPlayerStart(plan,
             timeline.PlayerForSource(resume) ?? timeline.PlayerStartSeconds), paused);
         await OpenedReplacementAsync(attempt);
-        UpdateTrackValues();
+        ShowTracks();
     }
 
     /// <summary>
@@ -381,11 +353,11 @@ public sealed partial class PlayerPage
         }
         // The FFmpeg source learned at its opening whose pictures to hand over.
         if (answer.SubtitleOpensSource) return false;
-        attempt.Play!.Take(answer);
+        TakePlan(attempt, answer);
         ChangeSubtitle(attempt, media);
         Log.Info("player: subtitle switched in place");
         SaveTrackPicks(attempt);
-        UpdateTrackValues();
+        ShowTracks();
         return true;
     }
 

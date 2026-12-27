@@ -44,7 +44,7 @@ public sealed class FfmpegUiThreadTests
     [InlineData("PlayerPage.HudStats.cs.txt")]
     [InlineData("PlayerPage.Stats.cs.txt")]
     [InlineData("PlayerPage.Tracks.cs.txt")]
-    [InlineData("PlayerPage.Options.cs.txt")]
+    [InlineData("xbox-src/PlayerPage.Face.cs")]
     [InlineData("PlayerPage.Subtitles.cs.txt")]
     [InlineData("PlayerPage.StartBudget.cs.txt")]
     [InlineData("PlayerPage.SeekWatchdog.cs.txt")]

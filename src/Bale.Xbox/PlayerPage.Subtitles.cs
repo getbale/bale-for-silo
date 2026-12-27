@@ -102,7 +102,7 @@ public sealed partial class PlayerPage
     {
         try
         {
-            if (_subtitles.SetClock(SubtitleNow(), force)) UpdateTrackValues();
+            if (_subtitles.SetClock(SubtitleNow(), force)) ShowTracks();
         }
         catch (Exception ex) { LogFailure("subtitle clock", ex); }
     }

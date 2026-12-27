@@ -12,6 +12,7 @@ use std::ffi::c_void;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 
+use bale_core::playback_closed_captions::ClosedCaptionsState;
 use bale_core::player_session::viewer::Viewer;
 use bale_core::player_subtitles::captions::Pick;
 use bale_core::player_subtitles::layer::{Look, Style};
@@ -132,6 +133,14 @@ fn with(handle: u64, work: impl FnOnce(&mut PlayerSubtitles<GpuLayer>) -> i32) -
             Some(open) => work(&mut open.subtitles),
             None => E_HANDLE,
         })
+    })
+}
+
+/// How the closed captions of a page stand, for the player's face. A closed handle has none.
+pub fn captions(handle: u64) -> ClosedCaptionsState {
+    STATE.with_borrow(|state| {
+        let open = state.open.get(&handle);
+        open.map_or_else(ClosedCaptionsState::new, |open| open.subtitles.captions())
     })
 }
 

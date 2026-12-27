@@ -179,11 +179,12 @@ impl PlayerFace {
         true
     }
 
-    /// A key that the player has left to the drawn layer.
-    pub(super) fn layer_key(&mut self, press: Press, cx: &mut Cx) -> bool {
+    /// A key that the player has left to the drawn layer. The controls go by the key that was `sent`, the rest by the one
+    /// that the system made of it.
+    pub(super) fn layer_key(&mut self, press: Press, sent: i32, cx: &mut Cx) -> bool {
         let is_repeat = !press.is_first;
         if !press.is_down {
-            let pressed = cx.drawing.key(press.key, false, false);
+            let pressed = cx.drawing.key(sent, false, false);
             return pressed == Pressed::Taken;
         }
         if self.focus != Focus::None {
@@ -194,7 +195,7 @@ impl PlayerFace {
             let key = Move::of(press.key);
             return key.is_some_and(|key| self.shelf_key(key, is_repeat, cx));
         }
-        match cx.drawing.key(press.key, true, is_repeat) {
+        match cx.drawing.key(sent, true, is_repeat) {
             Pressed::Taken => true,
             // From the bar to the pill above its end; without one the focus stays.
             Pressed::LeavesUp => {

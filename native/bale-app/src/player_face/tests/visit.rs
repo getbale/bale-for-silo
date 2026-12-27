@@ -368,7 +368,11 @@ impl Visit {
 
     pub fn press(&mut self, press: Press) -> bool {
         self.ask(|face, now| face.key(press, now))
-            || self.facts.is_host_focused() && self.ask(|face, now| face.key_in_layer(press, now))
+            || self.facts.is_host_focused() && self.press_in_layer(press, press.key)
+    }
+
+    pub fn press_in_layer(&mut self, press: Press, sent: i32) -> bool {
+        self.ask(|face, now| face.key_in_layer(press, sent, now))
     }
 
     /// Down and up again.

@@ -96,6 +96,10 @@
 //! ABI 80: the player's subtitles, closed captions and picture subtitles are Rust (`bale_ui_subtitles_*`, `subtitles_abi.rs`),
 //! which draws them through bale_gpu.dll itself. The page tells them its mounts, its clock and the viewer's picks.
 //!
+//! ABI 82: what lies over the film and takes the viewer's keys is Rust (`bale_player_*`, `player_abi/`). The page opens a face
+//! for each visit, tells it what happens to the film and does what it asks for. `bale_ui_player_*` are gone: the drawn layer
+//! is opened with `bale_player_open_layer`, and its text and lists no longer go through the host.
+//!
 //! ABI 34: bale_ui_close(handle, transition) leaves the last grid, landing or Detail visual
 //! on the outgoing host until XAML unloads it when transition is nonzero. bale_ui_return_slot reads the focused landing slot or
 //! grid line. bale_ui_artwork_pending returns 1 for visible disk decodes still pending.

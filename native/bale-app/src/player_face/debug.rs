@@ -1,11 +1,20 @@
 //! For the debug server and the debug build's pane of figures.
 
+use std::sync::Arc;
+
+use bale_core::catalog::title::Title;
+
 use super::focus::Focus;
 use super::request::Request;
 use super::{Cx, Now, PlayerFace};
 use crate::player_face::request::Step;
 
 impl PlayerFace {
+    /// A film of the debug server's has no title before its file was read.
+    pub fn take_debug_title(&mut self, title: Arc<Title>) {
+        self.opened.title = title;
+    }
+
     /// The pane comes up or goes. True: it is up; its rows come with [`Self::fill_stats_pane`].
     pub fn toggle_stats_pane(&mut self, now: Now) -> (bool, Vec<Step>) {
         self.enter(now, |face, cx| {

@@ -196,9 +196,9 @@ public class PlaybackReplanSeekTests
         // A Restore that waits for the player keeps seeks from before it gets it.
         var quality = Read("PlayerPage.BufferingQuality.cs.txt");
         Assert.Contains("BeginReplanSeeks();\n            await _lifecycle.WaitAsync();", quality);
-        // Bumpers and scrub commits are accepted while a change is in flight, as skips are.
-        var controls = Read("PlayerPage.Controls.cs.txt");
-        Assert.Equal(2, controls.Split("|| !_skipProcessing && _replanFinished is null && attempt.Media is not { Opened: true, Started: true, FailureQueued: false }) return;").Length - 1);
+        // Seeks are accepted while a change is in flight.
+        Assert.Contains("(_skipProcessing || _replanFinished is not null || attempt.Media is { Opened: true, Started: true, FailureQueued: false });",
+            Read("PlayerPage.Seek.cs.txt"));
     }
 
     private static string Read(string name) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, name)).ReplaceLineEndings("\n");

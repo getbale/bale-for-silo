@@ -70,35 +70,32 @@ public class PlayerClosedCaptionsWiringTests
     }
 
     [Fact]
-    public void ChannelsAreLookedForOnTheTickAndListedLastInBothMenus()
+    public void ChannelsAreLookedForOnTheTick()
     {
         InOrder(Section(Read("PlayerPage.cs.txt"), "private void OnTick(", "if (_seeking) return;"), "PushSubtitleClock();");
-        Assert.Contains("if (_subtitles.SetClock(SubtitleNow(), force)) UpdateTrackValues();", Read("PlayerPage.Subtitles.cs.txt"));
+        Assert.Contains("if (_subtitles.SetClock(SubtitleNow(), force)) ShowTracks();", Read("PlayerPage.Subtitles.cs.txt"));
         // A new play begins without captions.
         InOrder(Read("PlayerPage.cs.txt"), "var attempt = _attempt = new Attempt(request, client);", "_subtitles.BeginPlay();");
 
-        // The controls' current value and the Options shelf use the same track list.
-        var tracks = Read("PlayerPage.Tracks.cs.txt");
-        Assert.Contains("return kind == PlaybackSelectorKind.Subtitles ? _subtitles.Captions.WithEntries(options) : options;",
-            Section(tracks, "private IReadOnlyList<PlaybackSelectorOption> TrackOptions(", "private void UpdateTrackValues()"));
-        Assert.Contains("PlaybackOptionsTabs.TrackRows(TrackOptions(kind))", Read("PlayerPage.Options.cs.txt"));
+        // The controls' current value and the Options shelf are of one list, with the channels last
+        // (native/bale-app/src/player_face/tests/shelf.rs).
     }
 
     [Fact]
     public void PickingCcIsClientOnlyAndRemembersNothing()
     {
         // Selecting a subtitle from the shelf routes through the captions pick.
-        Assert.Contains("ChangeTracksAsync(trackIndex, null) : PickSubtitleAsync(trackIndex)", Read("PlayerPage.Options.cs.txt"));
+        Assert.Contains("case PlayerRequestKind.PickSubtitle: _ = PickAsync(PickSubtitleAsync((int)number)); break;", Read("xbox-src/PlayerPage.Face.cs"));
 
         var pick = Section(Read("PlayerPage.Captions.cs.txt"), "private async Task PickSubtitleAsync(int index)", "#if DEBUG_SERVER");
         InOrder(pick, "switch (_subtitles.Pick(index, SubtitleNow()))",
             "case SubtitlePick.AskServer:", "await ChangeTracksAsync(null, index);", "break;",
-            "case SubtitlePick.AskServerCaptionsOff:", "UpdateTrackValues();", "await ChangeTracksAsync(null, index);", "break;",
+            "case SubtitlePick.AskServerCaptionsOff:", "ShowTracks();", "await ChangeTracksAsync(null, index);", "break;",
             // Captions over no subtitle of the server's: no replan.
-            "case SubtitlePick.CaptionsOn:", "UpdateTrackValues();", "break;",
+            "case SubtitlePick.CaptionsOn:", "ShowTracks();", "break;",
             // A server subtitle goes Off first, as a step that is no preference.
             "case SubtitlePick.TurnOffServers:", "await ChangeTracksAsync(null, -1, remember: false);",
-            "if (ReferenceEquals(_attempt, attempt)) _subtitles.SettlePick();", "UpdateTrackValues();");
+            "if (ReferenceEquals(_attempt, attempt)) _subtitles.SettlePick();", "ShowTracks();");
         foreach (var server in new[] { ".AskFor", ".Take(", "_trackPicks", "SaveTrackPicks", "SaveTrackPreferenceAsync" })
             Assert.DoesNotContain(server, pick);
 

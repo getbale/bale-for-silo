@@ -153,6 +153,15 @@ fn back_always_leaves() {
 }
 
 #[test]
+fn the_films_end_leaves_too() {
+    let mut player = Guarded::plays();
+    player.screen.panics = true;
+    player.key(ENTER);
+    let steps = (player.face).film_ends((player.facts, &mut player.screen));
+    assert_eq!(words(&steps), ["leave"]);
+}
+
+#[test]
 fn a_new_face_knows_what_the_host_has_told() {
     let mut player = Guarded::plays();
     player.screen.panics = true;

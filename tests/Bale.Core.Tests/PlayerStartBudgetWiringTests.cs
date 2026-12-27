@@ -21,7 +21,7 @@ public class PlayerStartBudgetWiringTests
         Assert.Contains("StartBudget = NewStartBudget(),", media);
         Assert.Contains("try { await OpenMountAsync(attempt, media, transport, playerStart, paused, rangeRefused); }\n        finally { media.Mounting = false; }", media);
         Assert.Contains("Cleanup(\"dispose start budget\", () => media.StartBudget?.Dispose());", media);
-        Assert.Contains("UpdateBufferingQuality();\n        UpdateStartBudget();", player);
+        Assert.Contains("UpdateBufferingQuality(isOutranked);\n        UpdateStartBudget();", player);
         // Ready, ended, offline and deferral facts; a mount's own open never defers it.
         Assert.Contains("Started = media.Started,", budget);
         Assert.Contains("Ended = media.FailureQueued,", budget);

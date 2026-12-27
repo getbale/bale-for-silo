@@ -196,6 +196,9 @@ public sealed class BufferingQualityController
         }
     }
 
+    /// <summary>For the player's face, which reads the pill from it.</summary>
+    internal BufferingHandle Handle => _handle;
+
     public BufferingQualityMode Mode { get; set; } = BufferingQualityModes.Default;
 
     /// <summary>The server advertises buffering_quality_v1; without it replans drop the source and learned_limit.</summary>

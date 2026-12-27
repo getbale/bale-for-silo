@@ -171,7 +171,10 @@ internal sealed unsafe partial class PlayerSubtitles : IDisposable
         }
     }
 
-    /// <summary>What the menus show of the closed captions.</summary>
+    /// <summary>Their number in Rust, for the player's face, which reads the closed captions there.</summary>
+    internal ulong Id => _handle;
+
+    /// <summary>What was found of closed captions, and which are on.</summary>
     internal PlaybackClosedCaptions Captions
     {
         get

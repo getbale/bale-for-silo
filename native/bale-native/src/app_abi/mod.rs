@@ -13,6 +13,7 @@
 //!   handle of bale-core; null when it has no such title.
 //! - `bale_app_free(app)`: from any thread.
 
+pub mod calls;
 mod fields;
 mod follow;
 mod overlay_drawing;
@@ -21,7 +22,7 @@ mod overlays;
 mod overlays_abi;
 mod run;
 mod screens;
-mod timers;
+pub mod timers;
 
 use std::ffi::c_void;
 use std::sync::Arc;
@@ -62,6 +63,21 @@ pub use self::run::{
     app_power, direction_pressed, host_focus, key_beside, leave, off_screen, resized,
 };
 
+/// A reference of its own to the session, or a session of nobody for null.
+///
+/// # Safety
+/// `session` is null or an open `bale_core_api_open` session.
+pub unsafe fn hold(session: *const ApiSession) -> Arc<ApiSession> {
+    if session.is_null() {
+        return Arc::new(ApiSession::of_nobody());
+    }
+    // SAFETY: the session is open, so this takes one more reference to it.
+    unsafe {
+        Arc::increment_strong_count(session);
+        Arc::from_raw(session)
+    }
+}
+
 /// Makes a page. It shows nothing before `bale_app_open`.
 ///
 /// # Safety
@@ -82,15 +98,8 @@ pub unsafe extern "C" fn bale_app_create(
         let Some(Ok(start)) = json.map(serde_json::from_str::<Start>) else {
             return E_INVALIDARG;
         };
-        let session = if session.is_null() {
-            Arc::new(ApiSession::of_nobody())
-        } else {
-            // SAFETY: the session is open, so this takes one more reference to it.
-            unsafe {
-                Arc::increment_strong_count(session);
-                Arc::from_raw(session)
-            }
-        };
+        // SAFETY: the caller's promise.
+        let session = unsafe { hold(session) };
         let id = session.id();
         let household = Arc::clone(&session.memory.household);
         #[cfg(feature = "debug-probes")]
@@ -290,8 +299,7 @@ pub unsafe extern "C" fn bale_app_describe(
 ///
 /// # Safety
 /// `text` and `length` are writable, or null.
-#[cfg(feature = "debug-probes")]
-unsafe fn give<T: ToString>(
+pub unsafe fn give<T: ToString>(
     text: *mut *mut u8,
     length: *mut usize,
     make: impl FnOnce() -> Option<T>,
@@ -323,6 +331,6 @@ unsafe fn give<T: ToString>(
 pub unsafe extern "C" fn bale_app_fail_next_call(name: *const u8, length: usize, is_empty: i32) {
     // SAFETY: the caller's promise.
     if let Some(name) = unsafe { text(name, length) } {
-        run::fault::arm(name.to_owned(), is_empty != 0);
+        calls::fault::arm(name.to_owned(), is_empty != 0);
     }
 }

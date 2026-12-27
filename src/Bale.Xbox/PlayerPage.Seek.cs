@@ -1,3 +1,4 @@
+using Bale.Core.Native;
 using Bale.Core.Playback;
 using Bale.Xbox.Services;
 using Windows.Media.Playback;
@@ -15,8 +16,6 @@ public sealed partial class PlayerPage
     private bool _skipProcessing;
     private double? _skipTarget;
     private double? _pendingSkipTarget;
-    // A chapter jump's chip names the chapter instead of a delta.
-    private string? _skipLabel;
     // Quality or track change replans holding (or waiting for) the player, and the task the skip queue waits on meanwhile.
     private int _replansInFlight;
     private TaskCompletionSource? _replanFinished;
@@ -30,7 +29,7 @@ public sealed partial class PlayerPage
     {
         try
         {
-            // A skip that reached the end of the file ended playback there (PlayerPage.SkipMarkers.cs EndAtSkip): that is
+            // A skip that reached the end of the file ended playback there (PlayerPage.Face.cs EndAt): that is
             // where the title is, for Up Next, the server's progress and the final report, as at the stream's own end.
             if (attempt.EndedAt is { } ended) attempt.Position = ended;
             // After a failed range read the player runs on to a false end of file (PlaybackTransportStall): keep the
@@ -45,17 +44,20 @@ public sealed partial class PlayerPage
         return _sourcePosition = attempt.Position;
     }
 
-    private void QueueSkip(bool forward)
+    /// <summary>A seek made now goes into the skip queue: something plays, or the queue or a change of the stream is at work.</summary>
+    private bool CanSeek(Attempt attempt) => attempt.Attached
+        && (_skipProcessing || _replanFinished is not null || attempt.Media is { Opened: true, Started: true, FailureQueued: false });
+
+    /// <summary>
+    /// One absolute seek through the skip queue. Presses during a native seek or a remount build on the target that was asked for
+    /// last, never on the old player's clock: only the newest one waits.
+    /// </summary>
+    private void QueueSeekTo(double target)
     {
         try
         {
-            if (!_active || _leaving || _suspended || _attempt is not { Attached: true } attempt
-                || !_skipProcessing && _replanFinished is null && attempt.Media is not { Opened: true, Started: true, FailureQueued: false }) return;
-            // Presses during a native seek/remount build on the requested SOURCE position, never
-            // the old player clock. Coalesce pending absolute targets without losing any press.
-            _pendingSkipTarget = _skipTarget = PlaybackSeek.SkipTarget(_skipTarget ?? SourcePosition(attempt), _duration, forward);
-            _skipLabel = null;
-            ShowSkipFeedback(forward ? PlaybackSeek.SkipForwardSeconds : -PlaybackSeek.SkipBackSeconds, _skipTarget.Value);
+            if (!_active || _leaving || _suspended || _attempt is not { } attempt || !CanSeek(attempt)) return;
+            _pendingSkipTarget = _skipTarget = target;
             if (!_skipProcessing) _ = ProcessSkipsAsync();
         }
         catch (Exception ex) { LogFailure("skip input", ex); }
@@ -78,15 +80,15 @@ public sealed partial class PlayerPage
                     continue;
                 }
                 Log.Info($"player: skip not completed outcome={result.Outcome}");
-                HideTransport();
+                _face?.Tell(PlayerNews.HideSkipFeedback);
                 break;
             }
         }
-        catch (Exception ex) { LogFailure("skip", ex); HideTransport(); }
+        catch (Exception ex) { LogFailure("skip", ex); _face?.Tell(PlayerNews.HideSkipFeedback); }
         finally
         {
             _pendingSkipTarget = _skipTarget = null;
-            // A skip ended playback while this seek ran (EndAtSkip): the stream it landed on, a remount's too, stays paused.
+            // A skip ended playback while this seek ran (EndAt): the stream it landed on, a remount's too, stays paused.
             if (_attempt is { EndedAt: not null } ended) Pause(ended);
             // Idle only after that last effect, so whatever finds the queue idle finds the stream paused too. On the
             // console both run in one UI-thread step; the Linux tests resume this method on a worker thread and wait for
@@ -115,7 +117,7 @@ public sealed partial class PlayerPage
             if (_attempt is not { Media: { Opened: true, FailureQueued: false, Player: { } player } media } attempt
                 || !IsCurrent(attempt, media)) return new(SeekOutcome.Unavailable);
             if (!PlaybackSeekPolicy.IsValidRequest(request.Seconds, _duration)) return new(SeekOutcome.InvalidPosition);
-            // A seek made after a skip ended playback at the end of the file (EndAtSkip) goes back into the file: positions
+            // A seek made after a skip ended playback at the end of the file (EndAt) goes back into the file: positions
             // follow the player again. (A seek already running then keeps the end; it started before it.)
             attempt.EndedAt = null;
 
@@ -268,8 +270,8 @@ public sealed partial class PlayerPage
         Pause(attempt);
         DisposeMount(attempt);
         var kept = ClientBufferingReplan("seek_reanchor")?.BandwidthEstimateKbps;
-        attempt.Play!.Take(answer);
-        var plan = attempt.Play.Plan;
+        TakePlan(attempt, answer);
+        var plan = attempt.Plan!;
         // Every adopted replan is a new plan for buffering quality, with its own plan_summary.
         AdoptBufferingPlan(attempt, controllerInitiated: false, kept);
         // A forward-only remux opens at its keyframe origin, at most one GOP before the target.

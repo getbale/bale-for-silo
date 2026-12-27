@@ -35,17 +35,17 @@ public sealed partial class PlayerPage
                 await ChangeTracksAsync(null, index);
                 break;
             case SubtitlePick.AskServerCaptionsOff:
-                UpdateTrackValues();
+                ShowTracks();
                 await ChangeTracksAsync(null, index);
                 break;
             case SubtitlePick.CaptionsOn:
-                UpdateTrackValues();
+                ShowTracks();
                 break;
             case SubtitlePick.TurnOffServers:
                 // A step of the pick, not the viewer's own Off: nothing is remembered.
                 await ChangeTracksAsync(null, -1, remember: false);
                 if (ReferenceEquals(_attempt, attempt)) _subtitles.SettlePick();
-                UpdateTrackValues();
+                ShowTracks();
                 break;
         }
     }

@@ -3,7 +3,9 @@
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
+use bale_core::formatting::DisplayMatch;
 use bale_core::playback_closed_captions::ClosedCaptionsState;
+use bale_core::title_choice::AudioCapabilities;
 
 use super::request::{Request, Step};
 use super::{Now, PlayerFace, Playing, Press};
@@ -86,6 +88,15 @@ impl GuardedFace {
         self.face.take_plan(file, playing);
     }
 
+    pub fn outputs_changed(&mut self, audio: AudioCapabilities, display: Option<DisplayMatch>) {
+        self.face.outputs_changed(audio, display);
+    }
+
+    #[cfg(any(test, feature = "debug-probes"))]
+    pub fn take_debug_title(&mut self, title: std::sync::Arc<bale_core::catalog::title::Title>) {
+        self.face.take_debug_title(title);
+    }
+
     pub fn film_began(&mut self, now: Now) -> Vec<Step> {
         if self.is_asleep {
             self.face.start.has_played = true;
@@ -114,12 +125,24 @@ impl GuardedFace {
     }
 
     pub fn back(&mut self, now: Now) -> Vec<Step> {
+        self.or_leaves(now, PlayerFace::back)
+    }
+
+    /// Nobody would close the player otherwise.
+    pub fn film_ends(&mut self, now: Now) -> Vec<Step> {
+        self.or_leaves(now, PlayerFace::film_ends)
+    }
+
+    fn or_leaves(
+        &mut self,
+        now: Now,
+        work: impl FnOnce(&mut PlayerFace, Now) -> Vec<Step>,
+    ) -> Vec<Step> {
         let leaves = || Step::Ask(Request::Leave);
         if self.is_asleep {
             return vec![leaves()];
         }
-        let work = |face: &mut PlayerFace, now: Now| (true, face.back(now));
-        let (is_done, mut steps) = self.try_it(now, false, work);
+        let (is_done, mut steps) = self.try_it(now, false, |face, now| (true, work(face, now)));
         if !is_done {
             steps.push(leaves());
         }

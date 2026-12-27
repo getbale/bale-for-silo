@@ -39,11 +39,8 @@ public class PlayerTrackPreferenceWiringTests
     public void APickWaitsForAPlanThatPlaysItAndAChangeThatEndsBeforeOneIsAdoptedDropsIt()
     {
         var tracks = Read("PlayerPage.Tracks.cs.txt");
-        // The checked row comes through too: a pick of what plays is saved at once, without a replan.
-        var chosen = Section(Read("PlayerPage.Options.cs.txt"), "private void ChooseShelfItem(", "private void OnOptionsKeyDown(");
-        Assert.Contains("row.TrackIndex", chosen);
-        Assert.Contains("OnTrackRowClick(", chosen);
-        Assert.DoesNotContain("IsSelected", chosen);
+        // The checked row comes through too (native/bale-app/src/player_face/tests/shelf.rs): a pick of what plays is saved at once,
+        // without a replan.
         var change = Section(tracks, "private async Task ChangeTracksAsync(", "private async Task<bool?> TrySwitchAudioLocallyAsync(");
         // A busy player keeps no pick: it is staged only once the change owns the player.
         InOrder(change,
@@ -69,7 +66,7 @@ public class PlayerTrackPreferenceWiringTests
             "if (reportAudio is { } report) _ = ReportLocalAudioAsync(report.Attempt, report.Media, report.Index);");
         InOrder(report, "MediaPlaybackState.Playing", "await Task.Delay(250", "if (!_lifecycle.Wait(0))", "BeginReplanSeeks();",
             "attempt.Play.ReportAudioAsync(", "if (!IsCurrent(attempt, media)) return;",
-            "answer.Change is { } change", "await RemountOnAudioReportAsync(", "return;", "attempt.Play.Take(answer);",
+            "answer.Change is { } change", "await RemountOnAudioReportAsync(", "return;", "TakePlan(attempt, answer);",
             "catch (OperationCanceledException)");
         Assert.DoesNotContain("MountPlanAsync(", report);
         Assert.DoesNotContain("DisposeMount(", report);
@@ -77,7 +74,7 @@ public class PlayerTrackPreferenceWiringTests
         Assert.DoesNotContain("_seeking", report);
         Assert.DoesNotContain("_remounting", report);
         InOrder(Section(tracks, "private bool TryAdoptSubtitleInPlace(", "private void SaveTrackPicks("),
-            "attempt.Play!.Take(answer);", "ChangeSubtitle(attempt, media);", "SaveTrackPicks(attempt);");
+            "TakePlan(attempt, answer);", "ChangeSubtitle(attempt, media);", "SaveTrackPicks(attempt);");
 
         // A save never fails playback, tells the Detail page underneath, and outlives the player: no attempt token.
         var save = tracks[tracks.IndexOf("private void SaveTrackPicks(", StringComparison.Ordinal)..];
@@ -99,18 +96,6 @@ public class PlayerTrackPreferenceWiringTests
         var page = Read("PlayerPage.cs.txt");
         InOrder(Section(page, "private async Task StartAttemptAsync()", "private async Task AttachSessionAsync("),
             "_trackPicks.Clear();\n            var attempt = _attempt = new Attempt(request, client);");
-
-        // Up Next lets a pick's write land before the next episode's detail and start (the server resolves an omitted
-        // audio track from the saved preference).
-        InOrder(Read("PlayerPage.UpNext.cs.txt"), "await attempt.Client.Detail.WhenTrackChoicesSavedAsync();",
-            "var detail = await attempt.Client.Detail.GetAsync(next.ContentId, attempt.Request.Detail.LibraryId);");
-
-        // The film can end during those waits: then it is on its way to the next episode already, and doesn't leave.
-        InOrder(Section(Read("PlayerPage.UpNext.cs.txt"), "private bool HandleEndedWithUpNext()", "private void ShowUpNextCard()"),
-            "if (_advancing) return true;", "if (_nextEpisode is null) return false;");
-
-        // The Options panel's checked row comes through as well (it was skipped before).
-        Assert.Contains("if (!rows.Any(row => row.TrackIndex == trackIndex && row.IsEnabled)) return;", Read("PlayerPage.Options.cs.txt"));
     }
 
     /// <summary>

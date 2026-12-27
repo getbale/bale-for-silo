@@ -48,6 +48,19 @@ internal static class BaleCorePlaybackStats
         return Array.ConvertAll(pages, page => Rows(page, text));
     }
 
+    /// <summary>What the player's face makes the shelf's pages of (rows.rs's <c>ShelfArgs</c>).</summary>
+    public static byte[] ShelfFigures(PlaybackStats stats, PlaybackStatsDisplay? display)
+    {
+        var text = new LoneSurrogates(comesBack: false);
+        return BaleCoreArgs.Object(writer =>
+        {
+            writer.WriteStartObject("stats");
+            WriteStats(writer, stats, text);
+            writer.WriteEndObject();
+            WriteDisplay(writer, display, text);
+        }).ToArray();
+    }
+
     public static (string Label, string Value)[] HudRows(PlaybackStats stats)
     {
         var text = new LoneSurrogates();

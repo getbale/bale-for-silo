@@ -254,3 +254,27 @@ fn a_key_that_comes_again_from_the_layer_presses_nothing_twice() {
     assert_eq!(visit.take_deeds(), ["toggle button"]);
     assert_eq!(visit.facts.media(), Media::Paused);
 }
+
+/// What the C# page did: its controls read `OriginalKey`, its shelf and what lies over the film read `Key`.
+#[test]
+fn only_the_controls_go_by_the_key_that_the_device_sent() {
+    const REMOTE_SELECT: i32 = 142;
+    let changed = Press {
+        key: ENTER,
+        is_down: true,
+        is_first: true,
+        has_modifier: false,
+    };
+    let mut visit = Visit::plays(&film());
+    visit.tap(ENTER);
+    assert!(!visit.press_in_layer(changed, REMOTE_SELECT));
+    assert!(visit.take_deeds().is_empty());
+    assert!(visit.press_in_layer(changed, ENTER));
+    assert_eq!(visit.take_deeds(), ["toggle button"]);
+
+    let mut visit = Visit::plays(&film());
+    visit.quality_pill(Some(super::buffering_pill::prompt()));
+    visit.take_deeds();
+    assert!(visit.press_in_layer(changed, REMOTE_SELECT));
+    assert_eq!(visit.take_deeds(), ["pill Primary"]);
+}

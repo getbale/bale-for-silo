@@ -19,6 +19,7 @@ public sealed partial class PlayerPage
             attempt.HardwareDecode = capabilities.VideoDecode.Where(decode => decode.Hardware).ToArray();
             attempt.FileId = DebugPlayUrlRequest.FileId;
             attempt.Play = PlaybackAttempt.WithoutServer(DebugPlayUrlRequest.FileId, capabilities, url.Plan());
+            TellPlan(attempt);
             attempt.Position = _sourcePosition = attempt.Request.OverridePosition ?? 0;
             // Attached means the local pipeline is active too; no reporter, journal, session id or Silo call exists.
             attempt.Attached = true;
@@ -52,6 +53,8 @@ public sealed partial class PlayerPage
         media.Token.ThrowIfCancellationRequested();
         attempt.Request = attempt.Request with { Detail = url.Detail(probe) };
         attempt.Play = attempt.Play!.WithPlan(url.Plan(probe));
+        _face?.DebugTakeTitle(attempt.Request.Detail);
+        TellPlan(attempt);
         media.Transport = PlaybackMedia.OpenDebugFile(url.Url, attempt.Play.Plan);
         _debugUrlDiagnostics += "Debug file: " + probe.Describe() + "\n";
         Log.Info("player: debug file " + probe.Describe());

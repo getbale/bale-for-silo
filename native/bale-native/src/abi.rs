@@ -75,7 +75,10 @@ mod subtitles_abi;
 #[path = "app_abi/mod.rs"]
 mod app_abi;
 
-const ABI_VERSION: u32 = 80;
+#[path = "player_abi/mod.rs"]
+mod player_abi;
+
+const ABI_VERSION: u32 = 82;
 
 const OK: i32 = 0;
 const S_FALSE: i32 = 1;
