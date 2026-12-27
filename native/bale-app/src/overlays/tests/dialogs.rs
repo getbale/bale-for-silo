@@ -424,15 +424,27 @@ fn a_question_takes_the_place_of_what_is_open() {
     );
 }
 
+/// The host would keep it, and give the focus back to where that one came from.
+#[test]
+fn the_host_hears_that_its_question_lost_its_place() {
+    let mut layer = layer();
+    let (number, _) = opens_leave(&mut layer);
+    let steps = asks(&mut layer, PAGE, offer()).1;
+    let answer = Answer::Dismissed;
+    assert_eq!(steps[0], Step::Answer { number, answer });
+    opened(steps[1..].to_vec());
+}
+
 #[test]
 fn what_is_open_already_does_not_open_again() {
-    let mut layer = layer();
-    opens(&mut layer, reader("Text"));
-    assert_eq!(asks(&mut layer, PAGE, reader("Text")).1, []);
+    let mut read = layer();
+    opens(&mut read, reader("Text"));
+    assert_eq!(asks(&mut read, PAGE, reader("Text")).1, []);
     for dialog in [
         Dialog::leave(),
         Dialog::sign_out("Sign out?".into(), String::new(), "Sign out".into()),
     ] {
+        let mut layer = layer();
         let first = asks_as(&mut layer, Asker::Host, Asked::Dialog(dialog.clone()));
         opened(first.1);
         let again = asks_as(&mut layer, Asker::Host, Asked::Dialog(dialog));

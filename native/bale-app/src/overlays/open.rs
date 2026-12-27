@@ -32,6 +32,15 @@ pub struct Open {
     presses: Presses,
 }
 
+impl Open {
+    /// The host keeps its question until it hears an answer. A page that asks something else knows by itself.
+    fn dismissed_for_host(&self) -> Option<Step> {
+        let number = self.number;
+        let answer = Answer::Dismissed;
+        (self.asker == Asker::Host).then_some(Step::Answer { number, answer })
+    }
+}
+
 pub enum What {
     Dialog(Dialog),
     Pin(PinPad),
@@ -129,14 +138,15 @@ impl Overlays {
             return Vec::new();
         };
         let draw = what.open(number, window, self.accent);
-        self.open = Some(Open {
+        let replaced = self.open.replace(Open {
             number,
             asker,
             what,
             goes_back: false,
             presses: Presses::default(),
         });
-        vec![draw]
+        let dismissed = replaced.and_then(|open| open.dismissed_for_host());
+        dismissed.into_iter().chain([draw]).collect()
     }
 
     /// What came of the drawing. Without one the dialog takes the answer that Back gives it, once this turn of whoever asked
