@@ -1,7 +1,53 @@
-#[cfg(feature = "debug-probes")]
 use super::memory::{MemorySecrets, MemorySettings};
 use super::names::{self, Kind, Use};
 use super::*;
+
+mod calls;
+mod device;
+mod profile;
+mod sign_ins;
+
+/// Stores of a new device, and their contents.
+fn new_device() -> (Stores, MemorySettings, MemorySecrets) {
+    let (settings, secrets) = (MemorySettings::default(), MemorySecrets::default());
+    let stores = Stores {
+        settings: Box::new(settings.clone()),
+        secrets: Box::new(secrets.clone()),
+        ..memory::open()
+    };
+    (stores, settings, secrets)
+}
+
+fn text(value: &str) -> Value {
+    Value::Text(value.to_owned())
+}
+
+const REFUSED: StoreError = StoreError(0x8000_4005_u32 as i32);
+
+/// Settings that Windows can't open.
+struct Broken;
+
+impl Settings for Broken {
+    fn read(&self, _: &str) -> Result<Option<Value>, StoreError> {
+        Err(REFUSED)
+    }
+    fn all(&self) -> Result<Vec<(String, Value)>, StoreError> {
+        Err(REFUSED)
+    }
+    fn write(&self, _: &str, _: Value) -> Result<(), StoreError> {
+        Err(REFUSED)
+    }
+    fn remove(&self, _: &str) -> Result<(), StoreError> {
+        Err(REFUSED)
+    }
+}
+
+fn broken_device() -> Stores {
+    Stores {
+        settings: Box::new(Broken),
+        ..memory::open()
+    }
+}
 
 /// Every name as C# spelled it before this table was made, with the type C# wrote.
 #[test]
@@ -76,6 +122,13 @@ fn a_file_that_cannot_be_read_is_not_a_missing_one() {
     let marked = folder.join("marked.json");
     std::fs::write(&marked, b"\xEF\xBB\xBF{}").unwrap();
     assert_eq!(files::read(&marked).unwrap().as_deref(), Some("{}"));
+    files::write(&marked, "[1]").unwrap();
+    assert_eq!(files::read(&marked).unwrap().as_deref(), Some("[1]"));
+    assert!(!folder.join("marked.json.tmp").exists());
+    // A file that can't be put in its place leaves what was there.
+    std::fs::create_dir(folder.join("marked.json.tmp")).unwrap();
+    assert!(files::write(&marked, "[2]").is_err());
+    assert_eq!(files::read(&marked).unwrap().as_deref(), Some("[1]"));
     std::fs::remove_dir_all(&folder).unwrap();
 }
 
@@ -135,19 +188,6 @@ fn the_listing_shows_no_value_and_nobodys_name() {
 #[cfg(feature = "debug-probes")]
 #[test]
 fn a_store_that_cannot_be_read_says_only_its_code() {
-    struct Broken;
-    impl Settings for Broken {
-        fn read(&self, _: &str) -> Result<Option<Value>, StoreError> {
-            Err(StoreError(0x8000_4005_u32 as i32))
-        }
-        fn all(&self) -> Result<Vec<(String, Value)>, StoreError> {
-            Err(StoreError(0x8000_4005_u32 as i32))
-        }
-    }
-    let stores = Stores {
-        settings: Box::new(Broken),
-        ..memory::open()
-    };
-    let text = listing::describe(&stores);
+    let text = listing::describe(&broken_device());
     assert!(text.starts_with("settings: can't be read, 0x80004005\nvault: 0\n"));
 }

@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics.X86;
 using Bale.Core.Connection;
 using Bale.Core.Playback;
+using Bale.Core.Settings;
 using Windows.ApplicationModel;
 using Windows.Security.ExchangeActiveSyncProvisioning;
 using Windows.System.Profile;
@@ -60,7 +61,7 @@ internal static partial class DeviceIdentity
         // The console's own name (Settings > System > Console info), as Android TV names itself by its device
         // name (silo-android TvDeviceName.kt); the product name is the fallback and the playback model.
         return new ClientIdentity(
-            DeviceId: AppSettings.DeviceId,
+            DeviceId: StoredSettings.DeviceId,
             DeviceName: DeviceNaming.Choose(info.FriendlyName, xbox ? product : null),
             Platform: xbox ? "xbox" : "windows",
             ClientName: "Bale",

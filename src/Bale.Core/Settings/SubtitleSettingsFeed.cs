@@ -74,7 +74,7 @@ public sealed class SubtitleSettingsFeed
     {
         get
         {
-            try { return MemoryKey() is { } key && Memory?.Read(key) == "1"; }
+            try { return Viewer is { } viewer && Memory?.Read("subtitles_match_device", viewer) == "1"; }
             catch (Exception) { return false; }
         }
     }
@@ -82,10 +82,10 @@ public sealed class SubtitleSettingsFeed
     /// <summary>Turns Use Device Settings on or off on this device; false when it could not be stored.</summary>
     public bool SetMatchDevice(bool on)
     {
-        if (MemoryKey() is not { } key || Memory is not { } memory) return false;
+        if (Viewer is not { } viewer || Memory is not { } memory) return false;
         try
         {
-            memory.Write(key, on ? "1" : "0");
+            memory.Write("subtitles_match_device", viewer, on ? "1" : "0");
             return true;
         }
         catch (Exception) { return false; }
@@ -112,11 +112,5 @@ public sealed class SubtitleSettingsFeed
         catch (Exception) when (!cancellationToken.IsCancellationRequested) { return null; }
     }
 
-    /// <summary>A local-settings key for this server and profile: a hash, so no address or id is stored in clear.</summary>
-    private string? MemoryKey()
-    {
-        if (_scope?.Invoke() is not { Length: > 0 } scope) return null;
-        var hash = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(scope));
-        return "subtitles_match_device." + Convert.ToHexString(hash, 0, 12).ToLowerInvariant();
-    }
+    private string? Viewer => _scope?.Invoke() is { Length: > 0 } viewer ? viewer : null;
 }

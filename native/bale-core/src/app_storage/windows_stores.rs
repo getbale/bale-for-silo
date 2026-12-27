@@ -2,8 +2,8 @@
 
 use std::path::PathBuf;
 
-use windows::Foundation::{IPropertyValue, PropertyType};
-use windows::Security::Credentials::PasswordVault;
+use windows::Foundation::{IPropertyValue, PropertyType, PropertyValue};
+use windows::Security::Credentials::{PasswordCredential, PasswordVault};
 use windows::Storage::ApplicationData;
 use windows::Win32::System::Com::CoIncrementMTAUsage;
 use windows_core::{Error, HRESULT, HSTRING, IInspectable, Interface, Result};
@@ -78,6 +78,26 @@ impl Settings for LocalSettings {
         }
         Ok(all)
     }
+
+    fn write(&self, name: &str, value: Value) -> std::result::Result<(), StoreError> {
+        let boxed = match value {
+            Value::Text(text) => PropertyValue::CreateString(&HSTRING::from(text))?,
+            Value::Whole(number) => PropertyValue::CreateInt32(number)?,
+            Value::YesNo(is_on) => PropertyValue::CreateBoolean(is_on)?,
+            Value::Long(number) => PropertyValue::CreateInt64(number)?,
+            // Nobody writes one.
+            Value::Other => return Ok(()),
+        };
+        let values = ApplicationData::Current()?.LocalSettings()?.Values()?;
+        values.Insert(&HSTRING::from(name), &boxed)?;
+        Ok(())
+    }
+
+    fn remove(&self, name: &str) -> std::result::Result<(), StoreError> {
+        let values = ApplicationData::Current()?.LocalSettings()?.Values()?;
+        unless_empty(values.Remove(&HSTRING::from(name)))?;
+        Ok(())
+    }
 }
 
 impl Secrets for Vault {
@@ -103,5 +123,29 @@ impl Secrets for Vault {
             resources.push(entry.Resource()?.to_string_lossy());
         }
         Ok(resources)
+    }
+
+    fn write(
+        &self,
+        resource: &str,
+        key: &str,
+        secret: &str,
+    ) -> std::result::Result<(), StoreError> {
+        self.forget(resource, key);
+        let entry = PasswordCredential::CreatePasswordCredential(
+            &HSTRING::from(resource),
+            &HSTRING::from(key),
+            &HSTRING::from(secret),
+        )?;
+        PasswordVault::new()?.Add(&entry)?;
+        Ok(())
+    }
+
+    fn forget(&self, resource: &str, key: &str) {
+        // It fails when nothing is stored.
+        let _ = PasswordVault::new().and_then(|vault| {
+            let entry = vault.Retrieve(&HSTRING::from(resource), &HSTRING::from(key))?;
+            vault.Remove(&entry)
+        });
     }
 }

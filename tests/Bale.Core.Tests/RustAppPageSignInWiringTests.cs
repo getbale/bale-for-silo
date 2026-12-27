@@ -26,7 +26,7 @@ public class RustAppPageSignInWiringTests
     public void ASavedLoginWaitsForTheConsent()
     {
         InOrder(Section(Start, "internal static bool TryRestore(", "private static void Show("), "RequiresHttpApproval(server) ||",
-            "ActiveAccount is not { NeedsSignIn: false } account", "LoadRefreshToken(account) is not { } refresh) return false;",
+            "ActiveAccount is not { NeedsSignIn: false } account", "StoredSignIns.RefreshToken(account) is not { } refresh) return false;",
             "Session.Restore(server, account, refresh);", "Session.ContinueToHome(frame, choose);", "return true;");
         InOrder(Section(Page, "private static void ConnectTo(", "private static string? QrCode("), "servers.RequiresHttpApproval(server)) return;",
             "Session.Connect(server);");
@@ -51,7 +51,7 @@ public class RustAppPageSignInWiringTests
     public void TheFirstPageIsTheOneTheSavedAccountsLeadTo()
     {
         InOrder(Section(Start, "internal static void Open(", "internal static void OpenExpired("), "var launch = !_launchResolved;",
-            "_launchResolved = true;", "launch && !AppSettings.OpenProfileAutomatically", "AccountRoute.ChangeAccount",
+            "_launchResolved = true;", "launch && !StoredSettings.OpensLastProfile", "AccountRoute.ChangeAccount",
             "Show(frame, RustAppEntry.ChangeAccount());", "return;", "TryRestore(frame, server, choose)) return;",
             "server is null ? SignInReason.Address : SignInReason.Login");
         InOrder(Section(Start, "private static void Show(", "\n}"), "frame.Navigate(typeof(RustAppPage), page);", "frame.BackStack.Clear();");

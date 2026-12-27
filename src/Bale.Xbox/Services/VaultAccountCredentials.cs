@@ -1,4 +1,5 @@
 using Bale.Core.Connection;
+using Bale.Core.Settings;
 
 namespace Bale.Xbox.Services;
 
@@ -11,13 +12,13 @@ internal sealed class VaultAccountCredentials : IAccountCredentials
     {
     }
 
-    public string? LoadRefreshToken(SavedAccount account) => AppSettings.LoadRefreshToken(account);
+    public string? LoadRefreshToken(SavedAccount account) => StoredSignIns.RefreshToken(account);
 
-    public string? LoadAccessToken(SavedAccount account) => AppSettings.LoadAccessToken(account);
+    public string? LoadAccessToken(SavedAccount account) => StoredSignIns.AccessToken(account);
 
     public void SaveTokens(SavedAccount account, string refreshToken, string? accessToken)
     {
-        AppSettings.SaveRefreshToken(account, refreshToken);
-        AppSettings.SaveAccessToken(account, accessToken);
+        StoredSignIns.KeepRefreshToken(account, refreshToken);
+        StoredSignIns.KeepAccessToken(account, accessToken);
     }
 }

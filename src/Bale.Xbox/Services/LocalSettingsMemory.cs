@@ -1,25 +1,19 @@
 using Bale.Core.Settings;
-using Windows.Storage;
 
 namespace Bale.Xbox.Services;
 
-/// <summary>
-/// <see cref="ISettingsMemory"/> over the app's local settings: device-only values such as the last buffering-quality
-/// mode seen per server and profile (keys are hashes; values are short wire names).
-/// </summary>
+/// <summary><see cref="ISettingsMemory"/> over this device's stored settings.</summary>
 internal sealed class LocalSettingsMemory : ISettingsMemory
 {
-    private static ApplicationDataContainer Local => ApplicationData.Current.LocalSettings;
-
-    public string? Read(string key)
+    public string? Read(string setting, string viewer)
     {
-        try { return Local.Values[key] as string; }
+        try { return StoredSettings.Remembered(setting, viewer); }
         catch (Exception) { return null; }
     }
 
-    public void Write(string key, string value)
+    public void Write(string setting, string viewer, string value)
     {
-        try { Local.Values[key] = value; }
-        catch (Exception ex) { Log.Info($"settings memory: write {ex.GetType().Name} 0x{unchecked((uint)ex.HResult):X8}"); }
+        try { StoredSettings.Remember(setting, viewer, value); }
+        catch (Exception ex) { Log.Info($"settings memory: write {ex.GetType().Name} {ex.Message}"); }
     }
 }

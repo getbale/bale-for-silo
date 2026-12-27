@@ -253,7 +253,7 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
                 HideMenu();
                 break;
             case "save_setting" when Text(request, "setting") == "calendar_filter":
-                AppSettings.CalendarFilter = Text(request, "value");
+                StoredSettings.CalendarFilter = Text(request, "value");
                 break;
             case "keep_artwork":
                 entry.Client.Settings.KeepArtwork(_artworkGeneration, request.GetProperty("artwork"));

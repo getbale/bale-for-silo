@@ -40,7 +40,7 @@ public static class LibraryTabs
 
     /// <summary>
     /// The tabs the top menu shows (TvMediaDestinations.kt visibleTvRoots): Audiobooks is opt-in, hidden unless Settings ›
-    /// General › Show Audiobooks is on (<see cref="Settings.ShowAudiobooksSetting"/>), even when an audiobook library
+    /// General › Show Audiobooks is on (<see cref="Settings.StoredSettings.ShowsAudiobooks"/>), even when an audiobook library
     /// exists. Music, like Movies and Series, shows whenever the profile can see a library of it. Search's chips follow the
     /// same rule (native/bale-app/src/search_page.rs).
     /// </summary>

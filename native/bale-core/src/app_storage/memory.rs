@@ -44,6 +44,16 @@ impl Settings for MemorySettings {
         let values = lock(&self.values);
         Ok(values.iter().map(|(n, v)| (n.clone(), v.clone())).collect())
     }
+
+    fn write(&self, name: &str, value: Value) -> Result<(), StoreError> {
+        self.put(name, value);
+        Ok(())
+    }
+
+    fn remove(&self, name: &str) -> Result<(), StoreError> {
+        lock(&self.values).remove(name);
+        Ok(())
+    }
 }
 
 impl MemorySecrets {
@@ -66,5 +76,15 @@ impl Secrets for MemorySecrets {
     fn resources(&self) -> Result<Vec<String>, StoreError> {
         let entries = lock(&self.entries);
         Ok(entries.keys().map(|(name, _)| name.clone()).collect())
+    }
+
+    fn write(&self, resource: &str, key: &str, secret: &str) -> Result<(), StoreError> {
+        self.put(resource, key, secret);
+        Ok(())
+    }
+
+    fn forget(&self, resource: &str, key: &str) {
+        let entry = (resource.to_owned(), key.to_owned());
+        lock(&self.entries).remove(&entry);
     }
 }

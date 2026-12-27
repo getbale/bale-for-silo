@@ -2,8 +2,8 @@
 using Bale.Core.Browse;
 using Bale.Core.Detail;
 using Bale.Core.Layout;
+using Bale.Core.Settings;
 using Bale.Xbox.Controls;
-using Windows.Storage;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
 
@@ -12,16 +12,10 @@ namespace Bale.Xbox.Services;
 /// <summary>Persists the layout comparison switches and applies them before the first page loads.</summary>
 internal static class DebugLayoutPreview
 {
-    private const string MarginKey = "debug.layout.margin";
-    private const string TextKey = "debug.layout.text";
-
     private static string _activeMargin = "48";
     private static string _activeText = "default";
-    private static string SavedMargin => ReadSaved(MarginKey, "default");
-    private static string SavedText => ReadSaved(TextKey, "default");
-
-    private static string ReadSaved(string key, string fallback) =>
-        ApplicationData.Current.LocalSettings.Values.TryGetValue(key, out var value) && value is string saved ? saved : fallback;
+    private static string SavedMargin => StoredSettings.LayoutMargin ?? "default";
+    private static string SavedText => StoredSettings.LayoutText ?? "default";
 
     internal static void ApplySaved(Func<ResourceDictionary> getResources)
     {
@@ -180,11 +174,10 @@ internal static class DebugLayoutPreview
 
     internal static bool TrySet(IReadOnlyDictionary<string, string> query)
     {
-        var values = ApplicationData.Current.LocalSettings.Values;
         if (query.Count == 1 && query.GetValueOrDefault("reset") == "1")
         {
-            values.Remove(MarginKey);
-            values.Remove(TextKey);
+            StoredSettings.LayoutMargin = null;
+            StoredSettings.LayoutText = null;
             return true;
         }
 
@@ -196,8 +189,8 @@ internal static class DebugLayoutPreview
         }))
             return false;
 
-        if (query.TryGetValue("margin", out var margin)) values[MarginKey] = margin;
-        if (query.TryGetValue("text", out var text)) values[TextKey] = text;
+        if (query.TryGetValue("margin", out var margin)) StoredSettings.LayoutMargin = margin;
+        if (query.TryGetValue("text", out var text)) StoredSettings.LayoutText = text;
         return true;
     }
 }

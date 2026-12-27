@@ -1,6 +1,5 @@
 using Bale.Core.Playback;
 using Windows.Networking.Connectivity;
-using Windows.Storage;
 
 namespace Bale.Xbox.Services;
 
@@ -13,7 +12,7 @@ internal static class FilmNetwork
     /// <summary>Once, when the app starts, away from the UI thread: no film opens this early.</summary>
     internal static void Start() => _ = Task.Run(() =>
     {
-        FilmServers.Restore(Path.Combine(ApplicationData.Current.LocalFolder.Path, "film-servers.v1.json"));
+        FilmServers.Restore();
         _network = CurrentNetwork();
         NetworkInformation.NetworkStatusChanged += _ => ReadNetwork();
     });

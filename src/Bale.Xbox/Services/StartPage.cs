@@ -1,5 +1,6 @@
 using Bale.Core.Connection;
 using Bale.Core.Native;
+using Bale.Core.Settings;
 using Bale.Xbox.Views;
 using Windows.UI.Xaml.Controls;
 
@@ -24,7 +25,7 @@ internal static class StartPage
             _launchResolved = true;
             // TvAppNavigation.kt start destination with multi-account spec §4.2: Every Time at a cold launch with two or more
             // saved accounts starts at Change account; so does no open account while another has a session.
-            var route = AppSettings.Servers.Route(selectionRequired: launch && !AppSettings.OpenProfileAutomatically, AppSettings.HasRefreshToken);
+            var route = AppSettings.Servers.Route(selectionRequired: launch && !StoredSettings.OpensLastProfile, StoredSignIns.HasSession);
             Log.Info($"Connection route={route} launch={launch}");
             if (route == AccountRoute.ChangeAccount)
             {
@@ -54,7 +55,7 @@ internal static class StartPage
     internal static bool TryRestore(Frame frame, Uri server, bool choose)
     {
         if (AppSettings.Servers.RequiresHttpApproval(server) || AppSettings.Servers.ActiveAccount is not { NeedsSignIn: false } account
-            || AppSettings.LoadRefreshToken(account) is not { } refresh) return false;
+            || StoredSignIns.RefreshToken(account) is not { } refresh) return false;
         Session.Restore(server, account, refresh); // Local adoption only, including the migrated access/profile proof.
         Session.ContinueToHome(frame, choose);
         return true;

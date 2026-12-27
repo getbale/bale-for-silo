@@ -71,7 +71,7 @@ internal static class SettingsTestSupport
 
 internal sealed class FakeSettingsMemory : ISettingsMemory
 {
-    public Dictionary<string, string> Values { get; } = new();
-    public string? Read(string key) => Values.GetValueOrDefault(key);
-    public void Write(string key, string value) => Values[key] = value;
+    public Dictionary<(string Setting, string Viewer), string> Values { get; } = new();
+    public string? Read(string setting, string viewer) => Values.GetValueOrDefault((setting, viewer));
+    public void Write(string setting, string viewer, string value) => Values[(setting, viewer)] = value;
 }

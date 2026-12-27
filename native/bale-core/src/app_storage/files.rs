@@ -14,6 +14,14 @@ pub fn read(path: &Path) -> io::Result<Option<String>> {
     }
 }
 
+/// Replaces the file in one step, so that a write that fails leaves the one before.
+pub fn write(path: &Path, text: &str) -> io::Result<()> {
+    let mut beside = path.as_os_str().to_owned();
+    beside.push(".tmp");
+    fs::write(&beside, text)?;
+    fs::rename(&beside, path)
+}
+
 /// As .NET reads a text file: without the mark at its start that says it is UTF-8.
 fn text(bytes: &[u8]) -> String {
     let bytes = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);

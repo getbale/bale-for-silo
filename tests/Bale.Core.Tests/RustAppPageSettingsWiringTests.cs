@@ -24,11 +24,11 @@ public class RustAppPageSettingsWiringTests
     /// <summary>host.rs's <c>Setting</c>, and where each is kept.</summary>
     [Theory]
     [InlineData("buffering_quality_mode", "client.Settings.RememberBufferingQuality(mode)")]
-    [InlineData("opens_last_profile", "AppSettings.OpenProfileAutomatically = isOn;")]
+    [InlineData("opens_last_profile", "StoredSettings.OpensLastProfile = isOn;")]
     [InlineData("audiobooks", "TopMenuSettings.SetShowAudiobooks(client, profile, isOn)")]
     [InlineData("uses_xbox_captions", "client.SubtitleSettings.SetMatchDevice(isOn)")]
-    [InlineData("hardware_decoding", "AppSettings.HardwareDecodingMode = HardwareDecoding.FromStored(value);")]
-    [InlineData("sdr_white_nits", "AppSettings.SdrWhiteNits = SdrBrightness.FromId(value)")]
+    [InlineData("hardware_decoding", "StoredSettings.HardwareDecodingMode = HardwareDecoding.FromStored(value);")]
+    [InlineData("sdr_white_nits", "StoredSettings.SdrWhiteNits = SdrBrightness.FromId(value)")]
     [InlineData("accent", "ProfileAccent.Save(value)")]
     public void EverySettingOfThisXboxIsKept(string setting, string kept)
     {
@@ -41,8 +41,8 @@ public class RustAppPageSettingsWiringTests
     [Fact]
     public void AKeptSettingCountsAtOnce()
     {
-        InOrder(Page, "AppSettings.HardwareDecodingMode = ", "PlaybackClaims.RefreshVersionMatch();");
-        InOrder(Page, "AppSettings.OpenProfileAutomatically = isOn;", "AppSettings.ProfileRememberOfferAnswered = true;");
+        InOrder(Page, "StoredSettings.HardwareDecodingMode = ", "PlaybackClaims.RefreshVersionMatch();");
+        InOrder(Page, "StoredSettings.OpensLastProfile = isOn;", "StoredSettings.RememberOfferAnswered = true;");
     }
 
     /// <summary>A crossfade would show the page it covers through it.</summary>

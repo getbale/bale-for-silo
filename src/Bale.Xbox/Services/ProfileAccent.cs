@@ -1,6 +1,6 @@
 using Bale.Core.Connection;
 using Bale.Core.Layout;
-using Windows.Storage;
+using Bale.Core.Settings;
 
 namespace Bale.Xbox.Services;
 
@@ -14,11 +14,9 @@ internal static class ProfileAccent
     /// <summary>The viewer picked another accent.</summary>
     internal static event Action? Changed;
 
-    private static string? PreferenceKey => AppSettings.ProfileScope(Session.Client?.ProfileId) is { } scope
-        ? "AccentOverride." + scope : null;
+    private static string? Profile => AppSettings.ProfileScope(Session.Client?.ProfileId);
 
-    internal static string? Override => PreferenceKey is { } key
-        ? ApplicationData.Current.LocalSettings.Values[key] as string : null;
+    internal static string? Override => Profile is { } profile ? StoredSettings.ProfileAccent(profile) : null;
 
     internal static string Effective => SettingsAccent.Resolve(Override, ServerColor);
 
@@ -53,10 +51,8 @@ internal static class ProfileAccent
 
     internal static void Save(string? value)
     {
-        if (PreferenceKey is not { } key) return;
-        var values = ApplicationData.Current.LocalSettings.Values;
-        if (SettingsAccent.Normalize(value) is { } accent) values[key] = accent;
-        else values.Remove(key);
+        if (Profile is not { } profile) return;
+        StoredSettings.KeepProfileAccent(profile, SettingsAccent.Normalize(value));
         Changed?.Invoke();
     }
 }

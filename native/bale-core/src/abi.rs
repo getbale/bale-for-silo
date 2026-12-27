@@ -183,13 +183,7 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
         "software_decode.normalize_codec" => with_json(name, input, |codec: Option<String>| {
             software_decode::normalize_codec(codec.as_deref())
         }),
-        "film_servers.open" => with_json(name, input, |path: String| {
-            film_reader::known_servers::open(path.into())
-        }),
         "film_servers.save" => with_json(name, input, |(): ()| film_reader::known_servers::save()),
-        "film_servers.forget" => {
-            with_json(name, input, |(): ()| film_reader::known_servers::forget())
-        }
         "film_network.changed" => with_json(name, input, |(): ()| film_reader::network_changed()),
         "software_decode.lists" => with_json(name, input, |(): ()| software_decode::lists()),
         "software_decode.video_supported" => with_json(name, input, |a: VideoSupported| {
@@ -335,12 +329,9 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
             let names = |tag: &String| [language::display_name(Some(tag)), language::tag_name(tag)];
             tags.iter().map(names).collect::<Vec<_>>()
         }),
-        // Debug only (bale-debug.sh storage): what is stored on this device, without values.
-        #[cfg(feature = "debug-probes")]
-        "storage.list" => with_json(name, input, |(): ()| {
-            use crate::app_storage::{here, listing};
-            listing::describe(here())
-        }),
+        _ if name.starts_with("storage.") => {
+            crate::app_storage::call(crate::app_storage::here(), name, input)
+        }
         // For the .NET tests: a play's bodies without a server.
         #[cfg(feature = "debug-probes")]
         "player_session.probe" => {

@@ -1,6 +1,6 @@
 using Bale.Core;
 using Bale.Core.Playback;
-using Windows.Storage;
+using Bale.Core.Settings;
 
 namespace Bale.Xbox.Services;
 
@@ -37,8 +37,7 @@ internal static class PlaybackSessions
             // The journal has one writer at a time.
             _current?.Reporter.Dispose();
             _current = null;
-            var journal = Path.Combine(ApplicationData.Current.LocalFolder.Path, "playback.v1.json");
-            var reporter = client.Playback.CreateProgressReporter(installation, journal, login);
+            var reporter = client.Playback.CreateProgressReporter(installation, StoredFiles.Journal, login);
             // A failed orphan stop stays journaled; it must not hold up a new start (SequencedPlayback.kt).
             try { await reporter.ReplayAsync(); }
             catch (Exception ex) { Log.Info($"Playback recovery deferred type={ex.GetType().Name}"); }

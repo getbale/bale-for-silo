@@ -1,3 +1,4 @@
+using Bale.Core.Settings;
 using Bale.Core;
 using Bale.Core.Auth;
 using Bale.Core.Connection;
@@ -165,7 +166,7 @@ internal static class Session
             var removed = AppSettings.Servers.Remove(id);
             EndOpenClientIfRemoved(removed);
             if (wasActive) Disconnect();
-            foreach (var account in removed) AppSettings.ForgetTokens(account);
+            foreach (var account in removed) StoredSignIns.Forget(account);
             Log.Info($"Saved server removed active={wasActive} accounts={removed.Count}");
         }
         _ = RevokeAsync(revoke);
@@ -190,7 +191,7 @@ internal static class Session
             revoke = Revocations(entry, (SavedAccount[])[account]);
             var removed = AppSettings.Servers.RemoveAccount(account.Id, removeServer);
             EndOpenClientIfRemoved(removed);
-            foreach (var gone in removed) AppSettings.ForgetTokens(gone);
+            foreach (var gone in removed) StoredSignIns.Forget(gone);
             Log.Info($"Account signed out open=false removeServer={removeServer}");
         }
         await RevokeAsync(revoke);
@@ -203,7 +204,7 @@ internal static class Session
         foreach (var account in accounts)
         {
             if (account.Id == _clientAccountId || account.NeedsSignIn) continue;
-            if (AppSettings.LoadRefreshToken(account) is { } refresh) list.Add((new Uri(server.Url), refresh, AppSettings.LoadAccessToken(account)));
+            if (StoredSignIns.RefreshToken(account) is { } refresh) list.Add((new Uri(server.Url), refresh, StoredSignIns.AccessToken(account)));
         }
         return list;
     }
@@ -278,9 +279,9 @@ internal static class Session
     /// <summary>Restores the open account's credentials locally, without making the TV wait for a refresh (MainTvActivity.kt).</summary>
     public static void Restore(Uri server, SavedAccount account, string refreshToken)
     {
-        var id = ProfileChoice.AutomaticId(account.ProfileId, AppSettings.OpenProfileAutomatically);
-        Connect(server).RestoreSession(refreshToken, AppSettings.LoadAccessToken(account), account.AccessTokenExpiresAt,
-            id, id is null ? null : AppSettings.LoadProfileToken(account));
+        var id = ProfileChoice.AutomaticId(account.ProfileId, StoredSettings.OpensLastProfile);
+        Connect(server).RestoreSession(refreshToken, StoredSignIns.AccessToken(account), account.AccessTokenExpiresAt,
+            id, id is null ? null : StoredSignIns.ProfileProof(account));
         ProfileName = id is null ? null : account.ProfileName;
         ProfileAvatar = id is not null && Uri.TryCreate(account.ProfileAvatar, UriKind.Absolute, out var avatar) ? avatar : null;
     }
@@ -294,9 +295,9 @@ internal static class Session
             if (AppSettings.Servers.Active?.Url != ServerAddress.ToBaseUrl(client.Server)) return;
             if (AppSettings.Servers.ActiveAccount is not { } account || account.Id != _clientAccountId) return;
             _routingExpiry = false;
-            AppSettings.SaveRefreshToken(account, refreshToken);
-            AppSettings.SaveAccessToken(account, client.AccessToken);
-            AppSettings.SaveProfileToken(account, client.ProfileToken);
+            StoredSignIns.KeepRefreshToken(account, refreshToken);
+            StoredSignIns.KeepAccessToken(account, client.AccessToken);
+            StoredSignIns.KeepProfileProof(account, client.ProfileToken);
             AppSettings.Servers.UpdateActiveAccount(a => a with
             {
                 AccessTokenExpiresAt = client.AccessTokenExpiresAt,
@@ -337,7 +338,7 @@ internal static class Session
     {
         ForgetProfileSwitchReturn();
         var client = Client!;
-        var id = choose ? null : ProfileChoice.AutomaticId(AppSettings.ProfileId, AppSettings.OpenProfileAutomatically);
+        var id = choose ? null : ProfileChoice.AutomaticId(AppSettings.ProfileId, StoredSettings.OpensLastProfile);
         if (id is null)
         {
             client.UseProfile(null);
@@ -468,7 +469,7 @@ internal static class Session
         {
             AppSettings.Servers.MarkNeedsSignIn(account.Id);
             // The server refused these credentials; keep the account, not its dead tokens.
-            AppSettings.ForgetTokens(account);
+            StoredSignIns.Forget(account);
         }
         client.ForgetSession();
         ProfileName = null;
@@ -494,7 +495,7 @@ internal static class Session
             client = Client;
             Client = null; // A late refresh must not write a signed-out session back to the vault.
             _clientAccountId = null;
-            foreach (var gone in removed) AppSettings.ForgetTokens(gone);
+            foreach (var gone in removed) StoredSignIns.Forget(gone);
             ProfileName = null;
             ProfileAvatar = null;
             Log.Info($"Sign out committed removeServer={removeServer} accounts={removed.Count}");
@@ -515,7 +516,7 @@ internal static class Session
     private static void ClearProfile()
     {
         if (Client is not null && AppSettings.Servers.ActiveAccount is { } account && account.Id == _clientAccountId)
-            AppSettings.SaveProfileToken(account, null);
+            StoredSignIns.KeepProfileProof(account, null);
         AppSettings.ProfileId = null;
         AppSettings.ProfileName = null;
         AppSettings.ProfileAvatar = null;

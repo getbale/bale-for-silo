@@ -5,16 +5,24 @@
 //!
 //! Values, and the parts of names that say whose they are, are private: never in a log or an error text.
 
+mod calls;
+pub mod device;
 pub mod files;
+pub mod legacy;
 #[cfg(feature = "debug-probes")]
 pub mod listing;
 #[cfg(any(test, not(windows)))]
 pub mod memory;
 pub mod names;
+pub mod profile;
+pub mod server;
+pub mod sign_ins;
 #[cfg(windows)]
 mod windows_stores;
 
 use std::path::PathBuf;
+
+pub use calls::call;
 
 /// A stored setting, with the type it has in the store.
 #[derive(Clone, PartialEq)]
@@ -38,6 +46,36 @@ pub trait Settings: Send + Sync {
 
     /// All of them. The names can hold ids and addresses.
     fn all(&self) -> Result<Vec<(String, Value)>, StoreError>;
+
+    fn write(&self, name: &str, value: Value) -> Result<(), StoreError>;
+
+    /// Nothing happens when there is none.
+    fn remove(&self, name: &str) -> Result<(), StoreError>;
+}
+
+impl dyn Settings + '_ {
+    /// None also for a value of another type.
+    pub fn text(&self, name: &str) -> Result<Option<String>, StoreError> {
+        Ok(match self.read(name)? {
+            Some(Value::Text(text)) => Some(text),
+            _ => None,
+        })
+    }
+
+    pub fn yes_no(&self, name: &str) -> Result<Option<bool>, StoreError> {
+        Ok(match self.read(name)? {
+            Some(Value::YesNo(is_on)) => Some(is_on),
+            _ => None,
+        })
+    }
+
+    /// Removes the value for None.
+    pub fn keep_text(&self, name: &str, text: Option<&str>) -> Result<(), StoreError> {
+        match text {
+            Some(text) => self.write(name, Value::Text(text.to_owned())),
+            None => self.remove(name),
+        }
+    }
 }
 
 /// The system's vault for sign-ins: a secret for each resource and key.
@@ -50,6 +88,12 @@ pub trait Secrets: Send + Sync {
 
     /// The resource of every entry.
     fn resources(&self) -> Result<Vec<String>, StoreError>;
+
+    /// Puts the secret in the place of the one before.
+    fn write(&self, resource: &str, key: &str, secret: &str) -> Result<(), StoreError>;
+
+    /// Nothing happens when there is none.
+    fn forget(&self, resource: &str, key: &str);
 }
 
 /// The stores of this device.
