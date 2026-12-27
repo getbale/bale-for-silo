@@ -185,7 +185,6 @@ fn run(
             let (row, page) = title_calls::collections(api, &arguments(start)?)?.unzip();
             Ok((json(&row)?, page.map(Page::Landing)))
         }
-        "title.favorite" => plain(&title_calls::is_favorite(api, &arguments(start)?)?),
         "calendar.month" => {
             let (contract, art) = (&memory.settings_contract, &memory.calendar_art);
             let (facts, month) = calendar_calls::month(api, contract, art, &arguments(start)?)?;

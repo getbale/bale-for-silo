@@ -147,7 +147,6 @@ public sealed class LayoutTokens
     // Menu and picker rows (ui-spec §B.3): one line, 20u, without details; two lines, 24u, with the choice over its details.
     public double MenuRowHeight => _t.MenuRowHeight;
     public double MenuDetailRowHeight => _t.MenuDetailRowHeight;
-    public double MenuRowHeightFor(bool hasDetails) => hasDetails ? _t.MenuDetailRowHeight : _t.MenuRowHeight;
     // A focused row is a pill: its radius is half its height.
     public double MenuRowRadius(double rowHeight) => Snap(rowHeight / 2);
     // A capped list's hint is half of the row it cuts.
@@ -204,8 +203,6 @@ public sealed class LayoutTokens
     public double DialogPadding => _t.DialogPadding;
     public double DialogInnerWidth => _t.DialogInnerWidth;
     public double DialogInnerMaxHeight => _t.DialogInnerMaxHeight;
-    public double DialogButtonWidth(int buttonCount) =>
-        BaleCoreLayout.DialogButtonWidth(_t.DialogInnerWidth, _t.GapMedium, _t.Platform.Step, buttonCount);
 
     public double DialogRadius => _t.DialogRadius;
     public double PanelRadius => _t.PanelRadius;

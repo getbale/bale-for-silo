@@ -311,50 +311,15 @@ public class DetailFeedTests
     }
 
     [Fact]
-    public async Task SeasonWatchedUsesTheExistingGeneratedEndpointWithTheSeasonsContentId()
+    public async Task ASeasonHasItsContentIdAndWhetherItWasWatched()
     {
         using var server = InOrder(
-            (200, """{"items":[{"content_id":"series:show-S01","season_number":1,"episode_count":5,"user_data":{"played":true}}]}"""), (204, ""), (204, ""));
+            (200, """{"items":[{"content_id":"series:show-S01","season_number":1,"episode_count":5,"user_data":{"played":true}}]}"""));
         using var client = GridFeedTests.SignedIn(server);
         var feed = client.Detail;
         var season = Assert.Single(await feed.SeasonsAsync("series:show"));
         Assert.Equal("series:show-S01", season.ContentId);
         Assert.True(season.Played);
-        await feed.SetPlayedAsync(season.ContentId, true);
-        await feed.SetPlayedAsync(season.ContentId, false);
-        Assert.Equal(["GET", "POST", "DELETE"], server.Requests.Select(request => request.Method));
-        Assert.Equal("/api/v2/watched/series%3Ashow-S01", server.Requests[1].Target);
-    }
-
-    [Theory]
-    [InlineData("watchlist", 204)]
-    [InlineData("favorite", 204)]
-    [InlineData("watched", 204)]
-    // The server may have taken a write whose answer is an error.
-    [InlineData("watched", 500)]
-    public async Task AWriteLeavesNoOldDetailOfTheTitleItsSeriesOrItsEpisodes(string flag, int answer)
-    {
-        string[] show = ["show", "season", "episode"];
-        using var server = new LoopbackApiServer(request => request.Method == "GET"
-            ? (200, $$"""{"content_id":"x","type":"{{request.Path.Split('/')[^1]}}"}""") : (answer, answer == 204 ? "" : "{}"));
-        using var client = GridFeedTests.SignedIn(server);
-        var feed = client.Detail;
-        foreach (var id in show) await feed.GetAsync(id);
-        foreach (var id in show) await feed.GetAsync(id);
-        Assert.Equal(3, server.Requests.Length);
-
-        var write = flag switch
-        {
-            "watchlist" => feed.SetWatchlistAsync("episode", true),
-            "favorite" => feed.SetFavoriteAsync("show", true),
-            _ => feed.SetPlayedAsync("season", true),
-        };
-        if (answer == 204) await write;
-        else await Assert.ThrowsAnyAsync<ApiException>(() => write);
-
-        foreach (var id in show) await feed.GetAsync(id);
-        Assert.Equal(show.Select(id => $"/api/v2/catalog/items/{id}"),
-            server.Requests.Skip(4).Select(request => request.Path));
     }
 
     [Fact]

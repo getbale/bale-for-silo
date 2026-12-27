@@ -1,7 +1,7 @@
 //! Pure TV layout helpers ported from `src/Bale.Core/Layout/` (docs/rust-port.md, slice 12):
 //! - `AccentMark`: 3:1 non-text and 4.5:1 text accent color derivation against UI surfaces
 //! - `EdgeFadeMask` / `EdgeRamp`: linear edge-fade opacity masks for scrolling viewports
-//! - `OverlayMenuLayout` / `OverlayMenuViewport`: detail, calendar-filter and card menu placement & scrolling
+//! - `OverlayMenuLayout`: detail, calendar-filter and card menu placement
 //! - `AzColumnLayout`: gapless vertically centred 28-entry magnified A–Z column
 //! - `TopBarTabState` / `TopBarLayout`: top-bar tab state, destination mapping, widths and mark geometry
 
@@ -304,28 +304,16 @@ pub fn edge_fade_for_grid_band(
 
 // ---- OverlayMenuLayout ----
 
-#[repr(C)]
+/// A menu's panel, and how many of its rows it shows whole when they don't all fit.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct NativeOverlayMenuLayout {
+pub struct OverlayMenuLayout {
     pub left: f64,
     pub top: f64,
     pub width: f64,
     pub height: f64,
     pub rows_height: f64,
     pub whole_rows: i32,
-    pub is_capped: u8,
-    pub _pad: [u8; 3],
-}
-
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct NativeOverlayMenuViewport {
-    pub offset: f64,
-    pub height: f64,
-    pub hint_above: f64,
-    pub hint_below: f64,
-    pub first_row: i32,
-    pub _pad: i32,
+    pub is_capped: bool,
 }
 
 #[inline]
@@ -339,7 +327,7 @@ fn overlay_fit(
     rows: &[f64],
     has_header: bool,
     divider_height: f64,
-) -> NativeOverlayMenuLayout {
+) -> OverlayMenuLayout {
     let chrome = (if has_header {
         tokens.menu_header_height
     } else {
@@ -352,15 +340,14 @@ fn overlay_fit(
     let full_height = sum + divider_height;
     let row_space = max_dotnet(0.0, available - chrome);
     if full_height <= row_space {
-        return NativeOverlayMenuLayout {
+        return OverlayMenuLayout {
             left: 0.0,
             top: 0.0,
             width: tokens.menu_panel_width,
             height: chrome + full_height,
             rows_height: full_height,
             whole_rows: rows.len() as i32,
-            is_capped: 0,
-            _pad: [0; 3],
+            is_capped: false,
         };
     }
 
@@ -375,15 +362,14 @@ fn overlay_fit(
     }
     let cut_hint = rows.get(whole).map_or(0.0, |&h| menu_hint(h, step));
     let height = min_dotnet(row_space, used + cut_hint);
-    NativeOverlayMenuLayout {
+    OverlayMenuLayout {
         left: 0.0,
         top: 0.0,
         width: tokens.menu_panel_width,
         height: min_dotnet(available, chrome + height),
         rows_height: height,
         whole_rows: whole as i32,
-        is_capped: 1,
-        _pad: [0; 3],
+        is_capped: true,
     }
 }
 
@@ -393,7 +379,7 @@ pub fn overlay_for_detail(
     row_heights: &[f64],
     has_header: bool,
     divider_height: f64,
-) -> NativeOverlayMenuLayout {
+) -> OverlayMenuLayout {
     let bottom = clamp_dotnet(
         snap(opener_bottom, tokens.platform.step),
         tokens.safe_top,
@@ -416,12 +402,12 @@ pub fn overlay_for_calendar_filter(
     opener_bottom: f64,
     row_heights: &[f64],
     has_header: bool,
-) -> NativeOverlayMenuLayout {
+) -> OverlayMenuLayout {
     let top = snap(opener_bottom + tokens.gap_small, tokens.platform.step);
     let available = tokens.safe_bottom - top;
     // One fit decides the panel's height and its rows' window. A capped list shows the count, so its header counts.
     let mut size = overlay_fit(tokens, available, row_heights, has_header, 0.0);
-    if size.is_capped != 0 && !has_header {
+    if size.is_capped && !has_header {
         size = overlay_fit(tokens, available, row_heights, true, 0.0);
     }
     size.left = tokens.menu_panel_left;
@@ -435,10 +421,10 @@ pub fn overlay_for_card(
     card_top: f64,
     card_width: f64,
     row_heights: &[f64],
-) -> NativeOverlayMenuLayout {
+) -> OverlayMenuLayout {
     let available = tokens.safe_bottom - tokens.safe_top;
     let mut size = overlay_fit(tokens, available, row_heights, false, 0.0);
-    if size.is_capped != 0 {
+    if size.is_capped {
         size = overlay_fit(tokens, available, row_heights, true, 0.0);
     }
     let step = tokens.platform.step;
@@ -457,88 +443,6 @@ pub fn overlay_for_card(
         tokens.safe_bottom - size.height,
     );
     size
-}
-
-pub fn overlay_viewport(
-    is_capped: bool,
-    rows_height: f64,
-    step: f64,
-    row_heights: &[f64],
-    previous_first: i32,
-    focused_row: i32,
-) -> NativeOverlayMenuViewport {
-    if !is_capped || row_heights.is_empty() {
-        return NativeOverlayMenuViewport {
-            offset: 0.0,
-            height: rows_height,
-            hint_above: 0.0,
-            hint_below: 0.0,
-            first_row: 0,
-            _pad: 0,
-        };
-    }
-
-    let count = row_heights.len() as i32;
-    let frame = rows_height;
-    let above = |first: i32| -> f64 {
-        if first > 0 {
-            menu_hint(row_heights[(first - 1) as usize], step)
-        } else {
-            0.0
-        }
-    };
-    let below = |last: i32| -> f64 {
-        if last < count - 1 {
-            menu_hint(row_heights[(last + 1) as usize], step)
-        } else {
-            0.0
-        }
-    };
-    let rows_sum = |first: i32, last: i32| -> f64 {
-        let mut sum = 0.0;
-        let mut i = first;
-        while i <= last {
-            sum += row_heights[i as usize];
-            i += 1;
-        }
-        sum
-    };
-    let extent =
-        |first: i32, last: i32| -> f64 { above(first) + rows_sum(first, last) + below(last) };
-    let last_from = |first: i32| -> i32 {
-        let mut last = first;
-        while last + 1 < count && extent(first, last + 1) <= frame {
-            last += 1;
-        }
-        last
-    };
-    let first_to = |last: i32| -> i32 {
-        let mut first = last;
-        while first > 0 && extent(first - 1, last) <= frame {
-            first -= 1;
-        }
-        first
-    };
-
-    let last_first = first_to(count - 1);
-    let focused = focused_row.clamp(0, count - 1);
-    let mut start = previous_first.clamp(0, last_first);
-    if focused < start {
-        start = focused;
-    } else if focused > last_from(start) {
-        start = first_to(focused);
-    }
-    start = start.clamp(0, last_first);
-    let end = last_from(start);
-    let above_h = above(start);
-    NativeOverlayMenuViewport {
-        offset: rows_sum(0, start - 1) - above_h,
-        height: extent(start, end),
-        hint_above: above_h,
-        hint_below: below(end),
-        first_row: start,
-        _pad: 0,
-    }
 }
 
 // ---- AzColumnLayout ----
@@ -729,6 +633,9 @@ pub fn top_bar_mark(
 }
 
 #[cfg(test)]
+mod menu_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::layout_tokens::{LayoutPlatform, compute};
@@ -787,7 +694,7 @@ mod tests {
         let bottom = 138.5;
         for has_header in [false, true] {
             let fit = overlay_for_calendar_filter(&tokens, bottom, &rows, has_header);
-            assert_eq!(fit.is_capped, 1);
+            assert!(fit.is_capped);
             // The capped list's header (its count) is inside the panel's height, and the panel ends by the safe bottom.
             let chrome = tokens.menu_header_height + 2.0 * tokens.menu_panel_padding;
             assert!((fit.height - (chrome + fit.rows_height)).abs() < 1e-9);

@@ -1,7 +1,7 @@
 //! Where a menu goes, and how large it is (ui-components.md B.3).
 
 use bale_core::layout_helpers::{
-    NativeOverlayMenuLayout, overlay_for_calendar_filter, overlay_for_card, overlay_for_detail,
+    OverlayMenuLayout, overlay_for_calendar_filter, overlay_for_card, overlay_for_detail,
 };
 use bale_core::layout_tokens::snap;
 
@@ -66,7 +66,7 @@ pub fn menu_panel(
     rows: &[f64],
     has_title: bool,
     has_divider: bool,
-) -> NativeOverlayMenuLayout {
+) -> OverlayMenuLayout {
     let tokens = &*TOKENS;
     match spot {
         Spot::Button { bottom } => {
@@ -94,13 +94,13 @@ fn list_band() -> (f64, f64) {
 const OPTIONS_UNITS: f64 = 120.0;
 
 /// The fit is a menu's over a button; the list's band and the smaller padding are moved to where that one starts.
-fn beside_rows(top: f64, rows: &[f64]) -> NativeOverlayMenuLayout {
+fn beside_rows(top: f64, rows: &[f64]) -> OverlayMenuLayout {
     let tokens = &*TOKENS;
     let (list_top, list_bottom) = list_band();
     let less_padding = 2.0 * (tokens.menu_panel_padding - tokens.gap_small);
     let room = tokens.safe_top + list_bottom - list_top + less_padding;
     let mut fit = overlay_for_detail(tokens, room, rows, false, 0.0);
-    if fit.is_capped != 0 {
+    if fit.is_capped {
         fit = overlay_for_detail(tokens, room, rows, true, 0.0);
     }
     fit.height -= less_padding;

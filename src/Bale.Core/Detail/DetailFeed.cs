@@ -4,7 +4,7 @@ using Bale.Core.Native;
 namespace Bale.Core.Detail;
 
 /// <summary>
-/// Loads a title's detail page and its seasons and episodes, and changes the viewer's flags on it.
+/// Loads a title's detail page and its seasons and episodes.
 /// Rust reads the title and words it (native/bale-core/src/title_calls.rs).
 /// </summary>
 public sealed partial class DetailFeed
@@ -91,28 +91,4 @@ public sealed partial class DetailFeed
             json.WriteString("library_id", library);
             json.WriteNumber("season", seasonNumber);
         }).ConfigureAwait(false);
-
-    public Task SetWatchlistAsync(string contentId, bool on, CancellationToken cancellationToken = default) =>
-        WriteFlagAsync(contentId, "watchlist", on, cancellationToken);
-
-    /// <summary>Episode lists have no membership flags; this one is read before opening their menu.</summary>
-    public Task<bool> IsFavoriteAsync(string contentId, CancellationToken cancellationToken = default) =>
-        _native.CallAsync("title.favorite", BaleCoreApiJson.Default.Boolean, cancellationToken, json => json.WriteString("id", contentId));
-
-    public Task SetFavoriteAsync(string contentId, bool on, CancellationToken cancellationToken = default) =>
-        WriteFlagAsync(contentId, "favorite", on, cancellationToken);
-
-    /// <summary>The server expands season and series IDs to their episodes.</summary>
-    public Task SetPlayedAsync(string contentId, bool on, CancellationToken cancellationToken = default) =>
-        WriteFlagAsync(contentId, "watched", on, cancellationToken);
-
-    /// <summary>A flag's write; the server may have taken one that failed too, so Rust forgets its titles either way.</summary>
-    /// <param name="flag">"watchlist", "favorite" or "watched".</param>
-    internal Task WriteFlagAsync(string contentId, string flag, bool on, CancellationToken cancellationToken = default) =>
-        _native.RunAtOnceAsync("title.flag", json =>
-        {
-            json.WriteString("id", contentId);
-            json.WriteString("flag", flag);
-            json.WriteBoolean("on", on);
-        }, cancellationToken);
 }

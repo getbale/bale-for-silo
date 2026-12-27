@@ -1,4 +1,4 @@
-//! The modal dialog's focus model (ui-components.md B.4; SkylineModalDialog): one row of buttons under the title and
+//! The modal dialog's focus model (ui-components.md B.4): one row of buttons under the title and
 //! the message. Left/Right move between the buttons and stop at the ends; Up/Down do nothing (the focus stays in the
 //! dialog); Select chooses the focused button; Back is the host's (it dismisses on release). The host says which
 //! button focus starts on: the safe one on a dialog that destroys something.
@@ -22,8 +22,8 @@ pub struct Places {
     pub button_radius: f32,
 }
 
-/// The link dialog's body (LinkQrDialog): the QR code as an SVG (dark modules on a clear field) in a white frame, the
-/// address under it. SkylineLinkQr*: the frame's side, corner radius and padding, the address's width at most, the gap.
+/// The link dialog's body: the QR code as an SVG (dark modules on a clear field) in a white frame, the
+/// address under it. Then the frame's side, corner radius and padding, the address's width at most, the gap.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Qr {
     pub svg: String,
@@ -35,7 +35,7 @@ pub struct Qr {
     pub gap: f32,
 }
 
-/// The PIN pad (ProfilePinDialog). The pad lays itself out (`pin_places`): the card `width` across, centred in the
+/// The PIN pad. The pad lays itself out (`pin_places`): the card `width` across, centred in the
 /// window, the picture `picture` square at its top, then the name, the status, the dots and the keypad.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Pin {
@@ -215,7 +215,7 @@ impl Buttons {
     }
 }
 
-/// The PIN pad's keys (ProfilePinDialog): 1–9 in three rows, then an empty cell, 0 and Backspace. Focus starts on 5;
+/// The PIN pad's keys: 1–9 in three rows, then an empty cell, 0 and Backspace. Focus starts on 5;
 /// directions move one key and stop at the edges and at the empty cell, never diagonally; Select chooses the key
 /// (0–9 a digit, [`BACKSPACE`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

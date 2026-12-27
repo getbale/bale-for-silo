@@ -1,5 +1,6 @@
 using System.Net;
 using Bale.Core.Connection;
+using Bale.Core.Detail;
 
 namespace Bale.Core.Tests;
 
@@ -217,9 +218,9 @@ public class NoContentAcceptTests
         using var server = LoopbackApiServer.InOrder(new LoopbackApiAnswer(204));
         using var client = new SiloClient(server.Uri, new ClientIdentity("d", "x", "xbox", "Bale"));
 
-        await client.Detail.SetWatchlistAsync("movie-1", false);
+        await client.Detail.SaveTrackChoiceAsync("movie-1", PlaybackSelectorKind.Audio, null);
 
         var request = Assert.Single(server.Requests);
-        Assert.Equal(("DELETE", "/api/v2/watchlist/movie-1", "application/json"), (request.Method, request.Target, request.Headers["Accept"]));
+        Assert.Equal(("DELETE", "/api/v2/audio-prefs/movie-1", "application/json"), (request.Method, request.Target, request.Headers["Accept"]));
     }
 }

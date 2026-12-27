@@ -7,27 +7,6 @@ namespace Bale.Core.Tests.Reference;
 
 internal static class TitleWritesReference
 {
-    public static Task SetWatchlistAsync(SiloApiClient api, string contentId, bool on) =>
-        on ? api.Api.V2.Watchlist[contentId].PutAsync() : api.Api.V2.Watchlist[contentId].DeleteAsync();
-
-    public static async Task<bool> IsFavoriteAsync(SiloApiClient api, string contentId)
-    {
-        try
-        {
-            return await api.Api.V2.Favorites[contentId].GetAsync().ConfigureAwait(false) is not null;
-        }
-        catch (ApiException ex) when (ex.ResponseStatusCode == 404)
-        {
-            return false;
-        }
-    }
-
-    public static Task SetFavoriteAsync(SiloApiClient api, string contentId, bool on) =>
-        on ? api.Api.V2.Favorites[contentId].PutAsync() : api.Api.V2.Favorites[contentId].DeleteAsync();
-
-    public static Task SetPlayedAsync(SiloApiClient api, string contentId, bool on) =>
-        on ? api.Api.V2.Watched[contentId].PostAsync() : api.Api.V2.Watched[contentId].DeleteAsync();
-
     public static Task ChooseAudioAsync(SiloApiClient api, string ownerId, AudioPreferenceUpdate? choice) =>
         choice is null ? api.Api.V2.AudioPrefs[ownerId].DeleteAsync() : api.Api.V2.AudioPrefs[ownerId].PutAsync(choice);
 

@@ -8,7 +8,7 @@ using static Bale.Core.Tests.TitleTestSupport;
 
 namespace Bale.Core.Tests;
 
-// The viewer's flags and track choices.
+// The viewer's track choices.
 public sealed partial class TitleFeedTests
 {
     private static readonly string[] Ids = ["m", "a b/c?d=é&%41", "series:show"];
@@ -39,12 +39,6 @@ public sealed partial class TitleFeedTests
 
         foreach (var id in Ids)
         {
-            foreach (var on in new[] { true, false })
-            {
-                await SameAsync(api => TitleWritesReference.SetWatchlistAsync(api, id, on), feed => feed.SetWatchlistAsync(id, on));
-                await SameAsync(api => TitleWritesReference.SetFavoriteAsync(api, id, on), feed => feed.SetFavoriteAsync(id, on));
-                await SameAsync(api => TitleWritesReference.SetPlayedAsync(api, id, on), feed => feed.SetPlayedAsync(id, on));
-            }
             foreach (int? track in new int?[] { 0, 1, null })
             {
                 var audio = track is { } ordinal ? ReferencePlaybackTrackChoices.Audio(File, ordinal) : null;
@@ -86,26 +80,6 @@ public sealed partial class TitleFeedTests
         });
         // The first write of each client.
         Assert.Equal(2, rejected);
-    }
-
-    [Fact]
-    public async Task AFavoriteIsReadTheSame()
-    {
-        foreach (var (status, json, expected) in new (int, string, bool?)[] { (200, """{"item_id":"e"}""", true), (200, "{}", true), (200, "null", true),
-            (200, "", false), (204, "", false), (404, """{"title":"Not found"}""", false), (404, "", false), (403, """{"title":"No"}""", null), (500, """{"title":"Down"}""", null) })
-        {
-            foreach (var id in Ids)
-            {
-                var favorite = await SameCallAsync(_ => (status, json),
-                    client => MaybeAsync(TitleWritesReference.IsFavoriteAsync(GeneratedClient.Of(client), id)), client => MaybeAsync(client.Detail.IsFavoriteAsync(id)));
-                Assert.Equal(expected, favorite);
-            }
-        }
-        using var proxy = InOrder("<html>");
-        using var behind = SignedIn(proxy);
-        await Assert.ThrowsAnyAsync<System.Text.Json.JsonException>(() => behind.Detail.IsFavoriteAsync("e"));
-
-        static async Task<bool?> MaybeAsync(Task<bool> read) => await read;
     }
 
     [Fact]

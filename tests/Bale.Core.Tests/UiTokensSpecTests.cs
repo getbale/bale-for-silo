@@ -273,14 +273,10 @@ public sealed class UiTokensSpecTests
         Band(nameof(t.GridTopFade), "pages.grid.top_fade", t.GridTopFade);
         Band(nameof(t.AzColumnBand), "pages.az_column.band", t.AzColumnBand);
 
-        Token(nameof(t.MenuRowHeightFor), "tokens.menu_row_height", t.MenuRowHeightFor(false));
-        Token(nameof(t.MenuRowHeightFor), "tokens.menu_detail_row_height", t.MenuRowHeightFor(true));
         Token(nameof(t.MenuRowRadius), "pages.menu.one_line_radius", t.MenuRowRadius(t.MenuRowHeight));
         Token(nameof(t.MenuRowRadius), "pages.menu.two_line_radius", t.MenuRowRadius(t.MenuDetailRowHeight));
         Token(nameof(t.MenuHint), "pages.menu.one_line_hint", t.MenuHint(t.MenuRowHeight));
         Token(nameof(t.MenuHint), "pages.menu.two_line_hint", t.MenuHint(t.MenuDetailRowHeight));
-        Token(nameof(t.DialogButtonWidth), "pages.dialog.one_button_width", t.DialogButtonWidth(1));
-        Token(nameof(t.DialogButtonWidth), "pages.dialog.two_button_width", t.DialogButtonWidth(2));
 
         Color(nameof(LayoutColors.PageBackground), "colors.page_background", LayoutColors.PageBackground);
         Color(nameof(LayoutColors.TextPrimary), "colors.text.primary", LayoutColors.TextPrimary);
@@ -448,22 +444,6 @@ public sealed class UiTokensSpecTests
         Match(spec, "pages.grid.top_fade.top", aligned.Start!.Value.Clear);
         Match(spec, "pages.grid.top_fade.bottom", aligned.Start!.Value.Opaque);
         MatchRamp(spec, "derived.fade.grid.end", aligned.End);
-
-        foreach (var fixture in Read(spec, "pages.menu.card_examples").EnumerateObject())
-        {
-            double[] anchor = Numbers(fixture.Value.GetProperty("anchor"));
-            var layout = OverlayMenuLayout.ForCard(t, anchor[0], anchor[1], anchor[2],
-                Numbers(fixture.Value.GetProperty("heights")));
-            string path = $"pages.menu.card_examples.{fixture.Name}.layout";
-            Match(spec, path + ".left", layout.Left);
-            Match(spec, path + ".top", layout.Top);
-            Match(spec, path + ".bottom", layout.Bottom);
-            Match(spec, path + ".width", layout.Width);
-            Match(spec, path + ".height", layout.Height);
-            Match(spec, path + ".rows_height", layout.RowsHeight);
-            Match(spec, path + ".whole_rows", layout.WholeRows);
-            Match(spec, path + ".is_capped", layout.IsCapped);
-        }
     }
 
     private static JsonDocument ReadSpec(string platform) =>

@@ -1,7 +1,7 @@
 //! A page's menu (ui-components.md B.3 item 3): rows to choose from, over the page. The page says what each level of it has;
 //! it closes when the page says so, and not by itself.
 
-use bale_core::layout_helpers::NativeOverlayMenuLayout;
+use bale_core::layout_helpers::OverlayMenuLayout;
 use ui::input::{Action, Press};
 use ui::panel::{Content, Row};
 
@@ -89,7 +89,7 @@ impl OpenMenu {
     pub(super) fn content(&self, accent: u32) -> Content {
         let tokens = &*TOKENS;
         let panel = self.panel();
-        let is_capped = panel.is_capped != 0;
+        let is_capped = panel.is_capped;
         let small = |value: f64| value as f32;
         Content {
             title: self.menu.title.as_deref().unwrap_or_default().to_owned(),
@@ -120,7 +120,7 @@ impl OpenMenu {
         }
     }
 
-    fn panel(&self) -> NativeOverlayMenuLayout {
+    fn panel(&self) -> OverlayMenuLayout {
         let height = |row: &MenuRow| row_height(self.spot, row.heading, value(row).is_some());
         let heights: Vec<f64> = self.menu.rows.iter().map(height).collect();
         let has_divider = self.menu.divider_before > 0;

@@ -144,7 +144,6 @@ public sealed class LayoutTokensReference
     public double ButtonHeight => Scale(20);
     public double MenuRowHeight => ButtonHeight;
     public double MenuDetailRowHeight => Scale(24);
-    public double MenuRowHeightFor(bool hasDetails) => hasDetails ? MenuDetailRowHeight : MenuRowHeight;
     public double MenuRowRadius(double rowHeight) => Snap(rowHeight / 2);
     public double MenuHint(double cutRowHeight) => Snap(cutRowHeight / 2);
     public double TabHeight => Scale(14);
@@ -185,12 +184,6 @@ public sealed class LayoutTokensReference
     public double DialogPadding => GapLarge;
     public double DialogInnerWidth => DialogWidth - 2 * DialogPadding;
     public double DialogInnerMaxHeight => SafeBottom - SafeTop - 2 * DialogPadding;
-    public double DialogButtonWidth(int buttonCount)
-    {
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(buttonCount);
-        return buttonCount == 1 ? Snap(DialogInnerWidth / 2)
-            : Snap((DialogInnerWidth - (buttonCount - 1) * GapMedium) / buttonCount);
-    }
 
     public double DialogRadius => Scale(8);
     public double PanelRadius => DialogRadius;

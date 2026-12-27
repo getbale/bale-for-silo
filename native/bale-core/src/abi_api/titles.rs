@@ -9,7 +9,6 @@ use crate::title_calls::{self, TitleMemory, Write};
 /// The write a call makes begins; None: it makes none.
 pub(super) fn begin(titles: &TitleMemory, call: &str) -> Option<Write> {
     match call {
-        "title.flag" => Some(titles.begin_flag()),
         "title.track_choice" => Some(titles.begin_track()),
         _ => None,
     }
@@ -31,10 +30,6 @@ pub(super) fn run(
         return Err(Failed::Stopped);
     }
     match start.call.as_str() {
-        "title.flag" => {
-            let flag = arguments(start)?;
-            plain(&session.with_login(stop, |api| title_calls::set_flag(api, &flag))?)
-        }
         "title.track_choice" => {
             let choice = arguments(start)?;
             plain(&session.with_login(stop, |api| title_calls::choose_track(api, &choice))?)

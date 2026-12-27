@@ -101,67 +101,6 @@ public sealed class RustPortLayoutHelpersDifferentialTests
     }
 
     [Fact]
-    public void OverlayMenuLayoutMatchesReferenceOnRandomizedInputs()
-    {
-        var rng = new Random(20261210);
-        foreach (var tokens in Platforms)
-        {
-            for (int i = 0; i < 300; i++)
-            {
-                int count = rng.Next(1, 25);
-                var details = new bool[count];
-                for (int j = 0; j < count; j++) details[j] = rng.Next(2) == 0;
-                double[] rows = OverlayMenuLayout.RowHeights(tokens, details);
-                IReadOnlyList<double> listRows = rng.Next(2) == 0 ? rows : new List<double>(rows);
-
-                double openerBottom = rng.NextDouble() * tokens.Platform.Height;
-                bool hasHeader = rng.Next(2) == 0;
-                double divider = rng.Next(2) == 0 ? 0 : tokens.GapSmall;
-
-                var refDetail = OverlayMenuLayoutReference.ForDetail(tokens, openerBottom, listRows, hasHeader, divider);
-                var rustDetail = OverlayMenuLayout.ForDetail(tokens, openerBottom, listRows, hasHeader, divider);
-                AssertOverlayEqual(refDetail, rustDetail, tokens, listRows, rng);
-
-                var refCal = OverlayMenuLayoutReference.ForCalendarFilter(tokens, openerBottom, listRows, hasHeader);
-                var rustCal = OverlayMenuLayout.ForCalendarFilter(tokens, openerBottom, listRows, hasHeader);
-                AssertOverlayEqual(refCal, rustCal, tokens, listRows, rng);
-
-                double cardLeft = rng.NextDouble() * tokens.Platform.Width;
-                double cardTop = rng.NextDouble() * tokens.Platform.Height;
-                double cardWidth = tokens.Poster.Width;
-                var refCard = OverlayMenuLayoutReference.ForCard(tokens, cardLeft, cardTop, cardWidth, listRows);
-                var rustCard = OverlayMenuLayout.ForCard(tokens, cardLeft, cardTop, cardWidth, listRows);
-                AssertOverlayEqual(refCard, rustCard, tokens, listRows, rng);
-            }
-        }
-    }
-
-    private static void AssertOverlayEqual(OverlayMenuLayout expected, OverlayMenuLayout actual, LayoutTokens tokens,
-        IReadOnlyList<double> rows, Random rng)
-    {
-        AssertBitExact(expected.Left, actual.Left, "Left");
-        AssertBitExact(expected.Top, actual.Top, "Top");
-        AssertBitExact(expected.Width, actual.Width, "Width");
-        AssertBitExact(expected.Height, actual.Height, "Height");
-        AssertBitExact(expected.RowsHeight, actual.RowsHeight, "RowsHeight");
-        Assert.Equal(expected.WholeRows, actual.WholeRows);
-        Assert.Equal(expected.IsCapped, actual.IsCapped);
-
-        for (int v = 0; v < 4; v++)
-        {
-            int prev = rng.Next(-2, rows.Count + 2);
-            int focused = rng.Next(-2, rows.Count + 2);
-            var refVp = OverlayMenuLayoutReference.Viewport(expected, tokens, rows, prev, focused);
-            var rustVp = actual.Viewport(tokens, rows, prev, focused);
-            Assert.Equal(refVp.FirstRow, rustVp.FirstRow);
-            AssertBitExact(refVp.Offset, rustVp.Offset, "Viewport.Offset");
-            AssertBitExact(refVp.Height, rustVp.Height, "Viewport.Height");
-            AssertBitExact(refVp.HintAbove, rustVp.HintAbove, "Viewport.HintAbove");
-            AssertBitExact(refVp.HintBelow, rustVp.HintBelow, "Viewport.HintBelow");
-        }
-    }
-
-    [Fact]
     public void AzColumnLayoutMatchesReferenceAcrossAllHighlightsAndPlatforms()
     {
         foreach (var tokens in Platforms)

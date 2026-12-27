@@ -85,8 +85,6 @@ public sealed class RustPortLayoutTokensDifferentialTests
         AssertBitExact(r.ButtonHeight, t.ButtonHeight, nameof(t.ButtonHeight));
         AssertBitExact(r.MenuRowHeight, t.MenuRowHeight, nameof(t.MenuRowHeight));
         AssertBitExact(r.MenuDetailRowHeight, t.MenuDetailRowHeight, nameof(t.MenuDetailRowHeight));
-        AssertBitExact(r.MenuRowHeightFor(false), t.MenuRowHeightFor(false), "MenuRowHeightFor(false)");
-        AssertBitExact(r.MenuRowHeightFor(true), t.MenuRowHeightFor(true), "MenuRowHeightFor(true)");
         AssertBitExact(r.MenuRowRadius(r.MenuRowHeight), t.MenuRowRadius(t.MenuRowHeight), "MenuRowRadius(oneLine)");
         AssertBitExact(r.MenuRowRadius(r.MenuDetailRowHeight), t.MenuRowRadius(t.MenuDetailRowHeight), "MenuRowRadius(twoLine)");
         AssertBitExact(r.MenuHint(r.MenuRowHeight), t.MenuHint(t.MenuRowHeight), "MenuHint(oneLine)");
@@ -132,8 +130,6 @@ public sealed class RustPortLayoutTokensDifferentialTests
         AssertBitExact(r.DialogPadding, t.DialogPadding, nameof(t.DialogPadding));
         AssertBitExact(r.DialogInnerWidth, t.DialogInnerWidth, nameof(t.DialogInnerWidth));
         AssertBitExact(r.DialogInnerMaxHeight, t.DialogInnerMaxHeight, nameof(t.DialogInnerMaxHeight));
-        for (int count = 1; count <= 5; count++)
-            AssertBitExact(r.DialogButtonWidth(count), t.DialogButtonWidth(count), $"DialogButtonWidth({count})");
 
         AssertBitExact(r.DialogRadius, t.DialogRadius, nameof(t.DialogRadius));
         AssertBitExact(r.PanelRadius, t.PanelRadius, nameof(t.PanelRadius));
@@ -303,8 +299,6 @@ public sealed class RustPortLayoutTokensDifferentialTests
 
         var r = new LayoutTokensReference(LayoutPlatform.Xbox);
         var t = LayoutTokens.Xbox;
-        Assert.Throws<ArgumentOutOfRangeException>(() => t.DialogButtonWidth(0));
-        Assert.Throws<ArgumentOutOfRangeException>(() => t.DialogButtonWidth(-3));
 
         double[] values = [-100.75, -0.5, -0.0, 0.0, 0.25, 0.4999999, 0.5, 1.25, 123.456, 960.0];
         foreach (var v in values)

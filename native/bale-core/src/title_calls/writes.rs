@@ -8,7 +8,6 @@ use serde_json::Value;
 use crate::api::{Api, ApiError, encoded};
 use crate::catalog::title::Flag;
 
-#[derive(Deserialize)]
 pub struct FavoriteArguments {
     pub id: String,
 }
@@ -28,7 +27,7 @@ pub fn is_favorite(api: Api, arguments: &FavoriteArguments) -> Result<bool, ApiE
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct FlagArguments {
     pub id: String,
     pub flag: Flag,

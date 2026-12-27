@@ -1,4 +1,4 @@
-//! The modal dialog (ui-components.md B.3; SkylineModalDialog in its LayoutV2 look), drawn for a host that keeps
+//! The modal dialog (ui-components.md B.3), drawn for a host that keeps
 //! what the buttons do: the dialog scrim over the window, the dialog surface centred, the title (semibold, centred),
 //! the message (tertiary ink, left-aligned, its block centred), and one row of buttons a button high, M apart, centred:
 //! the rest fill, white with dark text when focused (a destructive label red on both) and the focus ring around it.
@@ -24,7 +24,7 @@ use crate::trueline::{Item as Part, Rect, Screen};
 
 super::slot::page_slot!(DialogView);
 
-/// ui-tokens `dialog`: the scrim's opacity and the surface; SkylineModalDialog.LayoutV2's fills and inks.
+/// ui-tokens `dialog`: the scrim's opacity and the surface; the buttons' fills and inks.
 const SCRIM: f32 = 0.62;
 const SURFACE: u32 = 0xFF1B_1D22;
 const REST_FILL: u32 = 0x1AFF_FFFF;

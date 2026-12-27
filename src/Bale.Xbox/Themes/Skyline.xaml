@@ -523,27 +523,6 @@
   </Style>
 
 
-  <!-- CardActionMenu status panel. -->
-  <Style x:Key="SkylineDetailDialogPanelStyle" TargetType="Border">
-    <Setter Property="Background" Value="#FF17181B" />
-    <Setter Property="BorderBrush" Value="#1AFFFFFF" />
-    <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="CornerRadius" Value="20" />
-    <Setter Property="HorizontalAlignment" Value="Center" />
-    <Setter Property="VerticalAlignment" Value="Center" />
-  </Style>
-  <!--
-    Round action beside Play (TvSquaredButtons.TvSquareToggleButton with titleOnFocus): a 38 circle,
-    white @ 10% at rest; on focus it turns white and widens into a capsule that shows its title
-    ("Watchlist", "More"). Content is an icon plus a TextBlock title; Services/ActionButton shows the
-    title and recolors path icons, which a template can't reach.
-  -->
-  <ControlTemplate x:Key="SkylineLayoutV2ButtonTemplate" TargetType="ButtonBase">
-    <ContentPresenter Content="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}"
-                      HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
-  </ControlTemplate>
-
-
   <!-- silo-android TvIntroAutoSkipBanner.kt TvIntroPromptPill (the intro pill and TvMarkerSkipPill), placed by TvPlayerOverlays:
        bottom-end, 32dp from the edge and 56dp from the bottom (200dp while the controls show; PlayerPage.SkipMarkers.cs).
        Black 65% capsule at a 28dp radius with a 2dp ring, white 25% resting and white focused; label 18sp Medium (× 0.86),

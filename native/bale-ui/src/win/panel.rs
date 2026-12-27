@@ -1,4 +1,4 @@
-//! The shared menu panel (ui-components.md B.3 items 3–4; OverlayMenuPanel), drawn in its own slot over
+//! The shared menu panel (ui-components.md B.3 items 3–4), drawn in its own slot over
 //! whatever page is open, Rust or XAML: 40% scrim, floating surface (`#1C1E23`, panel radius, floating shadow),
 //! optional header with "‹ " drill-in prefix and capped count, rows (24u two lines / 20u one line, `›` or `✓`),
 //! pill focus (radius = height / 2), row-by-row scrolling with faded half-row hints, and 120 ms open fade/scale.
@@ -20,7 +20,7 @@ use windows_numerics::Vector3;
 
 super::slot::page_slot!(PanelView);
 
-/// Colors matching `OverlayMenuPanel.xaml.cs` and `ui-spec.md §2.2`.
+/// Colors of `ui-spec.md §2.2`.
 const SURFACE: u32 = 0xFF1C_1E23;
 const SURFACE_CLEAR: u32 = 0x001C_1E23;
 const FOCUSED_TEXT: u32 = 0xFF11_1111;

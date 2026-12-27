@@ -1376,7 +1376,7 @@ internal sealed partial class DebugServer
     private static string ElementName(FrameworkElement element) =>
         element.GetType().Name + (string.IsNullOrEmpty(element.Name) ? string.Empty : "#" + element.Name);
 
-    // The toast layer stays open once made and takes no input, so it isn't an overlay to dismiss.
+    // The layer over the pages stays open once made, also with nothing in it, so it isn't an overlay to dismiss.
     private static List<(Popup Popup, FrameworkElement Root)> OpenPopups() =>
         VisualTreeHelper.GetOpenPopups(Window.Current).Reverse()
             .Where(popup => popup.IsOpen && popup.IsHitTestVisible && !OverlayLayer.IsPlace(popup) && popup.Visibility == Visibility.Visible && popup.Opacity != 0)

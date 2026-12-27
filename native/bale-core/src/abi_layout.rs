@@ -4,8 +4,8 @@
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use crate::layout_helpers::{
-    self, AZ_ENTRY_COUNT, NativeAzColumnRow, NativeEdgeFadeMask, NativeOverlayMenuLayout,
-    NativeOverlayMenuViewport, NativeTopBarMark, NativeTopBarTabState,
+    self, AZ_ENTRY_COUNT, NativeAzColumnRow, NativeEdgeFadeMask, NativeTopBarMark,
+    NativeTopBarTabState,
 };
 use crate::layout_tokens::{self, LayoutBand, LayoutError, LayoutPlatform, LayoutTokensTable};
 
@@ -30,14 +30,6 @@ unsafe fn utf16_slice<'a>(chars: *const u16, len: i32) -> Option<&'a [u16]> {
     }
     // SAFETY: caller guarantees `len` readable UTF-16 code units at `chars`.
     Some(unsafe { std::slice::from_raw_parts(chars, len as usize) })
-}
-
-unsafe fn f64_slice<'a>(ptr: *const f64, len: i32) -> &'a [f64] {
-    if len <= 0 || ptr.is_null() {
-        return &[];
-    }
-    // SAFETY: caller guarantees `len` readable `f64` elements at `ptr`.
-    unsafe { std::slice::from_raw_parts(ptr, len as usize) }
 }
 
 #[unsafe(no_mangle)]
@@ -100,35 +92,6 @@ pub unsafe extern "C" fn bale_core_layout_fill_positions(
 #[unsafe(no_mangle)]
 pub extern "C" fn bale_core_layout_snap(value: f64, step: f64) -> f64 {
     catch_unwind(|| layout_tokens::snap(value, step)).unwrap_or(f64::NAN)
-}
-
-/// Computes `LayoutTokens.DialogButtonWidth(buttonCount)`.
-///
-/// # Safety
-/// `out` must point to a writable `f64`.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_core_layout_dialog_button_width(
-    dialog_inner_width: f64,
-    gap_medium: f64,
-    step: f64,
-    button_count: i32,
-    out: *mut f64,
-) -> i32 {
-    if out.is_null() {
-        return -1;
-    }
-    catch_unwind(AssertUnwindSafe(|| {
-        match layout_tokens::dialog_button_width(dialog_inner_width, gap_medium, step, button_count)
-        {
-            Some(width) => {
-                // SAFETY: caller guarantees `out` is valid and writable.
-                unsafe { *out = width };
-                LAYOUT_OK
-            }
-            None => 1,
-        }
-    }))
-    .unwrap_or(-1)
 }
 
 // ---- AccentMark ----
@@ -301,123 +264,6 @@ pub unsafe extern "C" fn bale_core_layout_edge_fade_for_grid_band(
     };
     catch_unwind(AssertUnwindSafe(|| {
         layout_helpers::edge_fade_for_grid_band(tokens, top, height, top_fade)
-    }))
-    .unwrap_or_default()
-}
-
-// ---- OverlayMenuLayout ----
-
-/// Computes `OverlayMenuLayout.ForDetail`.
-///
-/// # Safety
-/// `tokens` must point to a valid `LayoutTokensTable`; when `row_count > 0`, `row_heights` must
-/// point to `row_count` readable `f64` elements.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_core_layout_overlay_for_detail(
-    tokens: *const LayoutTokensTable,
-    opener_bottom: f64,
-    row_heights: *const f64,
-    row_count: i32,
-    has_header: u8,
-    divider_height: f64,
-) -> NativeOverlayMenuLayout {
-    // SAFETY: the caller passes `tokens` null or pointing to a readable value for the length of this call (# Safety);
-    // as_ref() turns null into None.
-    let Some(tokens) = (unsafe { tokens.as_ref() }) else {
-        return NativeOverlayMenuLayout::default();
-    };
-    catch_unwind(AssertUnwindSafe(|| {
-        // SAFETY: caller guarantees `row_heights`/`row_count` validity.
-        let rows = unsafe { f64_slice(row_heights, row_count) };
-        layout_helpers::overlay_for_detail(
-            tokens,
-            opener_bottom,
-            rows,
-            has_header != 0,
-            divider_height,
-        )
-    }))
-    .unwrap_or_default()
-}
-
-/// Computes `OverlayMenuLayout.ForCalendarFilter`.
-///
-/// # Safety
-/// `tokens` must point to a valid `LayoutTokensTable`; when `row_count > 0`, `row_heights` must
-/// point to `row_count` readable `f64` elements.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_core_layout_overlay_for_calendar_filter(
-    tokens: *const LayoutTokensTable,
-    opener_bottom: f64,
-    row_heights: *const f64,
-    row_count: i32,
-    has_header: u8,
-) -> NativeOverlayMenuLayout {
-    // SAFETY: the caller passes `tokens` null or pointing to a readable value for the length of this call (# Safety);
-    // as_ref() turns null into None.
-    let Some(tokens) = (unsafe { tokens.as_ref() }) else {
-        return NativeOverlayMenuLayout::default();
-    };
-    catch_unwind(AssertUnwindSafe(|| {
-        // SAFETY: caller guarantees `row_heights`/`row_count` validity.
-        let rows = unsafe { f64_slice(row_heights, row_count) };
-        layout_helpers::overlay_for_calendar_filter(tokens, opener_bottom, rows, has_header != 0)
-    }))
-    .unwrap_or_default()
-}
-
-/// Computes `OverlayMenuLayout.ForCard`.
-///
-/// # Safety
-/// `tokens` must point to a valid `LayoutTokensTable`; when `row_count > 0`, `row_heights` must
-/// point to `row_count` readable `f64` elements.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_core_layout_overlay_for_card(
-    tokens: *const LayoutTokensTable,
-    card_left: f64,
-    card_top: f64,
-    card_width: f64,
-    row_heights: *const f64,
-    row_count: i32,
-) -> NativeOverlayMenuLayout {
-    // SAFETY: the caller passes `tokens` null or pointing to a readable value for the length of this call (# Safety);
-    // as_ref() turns null into None.
-    let Some(tokens) = (unsafe { tokens.as_ref() }) else {
-        return NativeOverlayMenuLayout::default();
-    };
-    catch_unwind(AssertUnwindSafe(|| {
-        // SAFETY: caller guarantees `row_heights`/`row_count` validity.
-        let rows = unsafe { f64_slice(row_heights, row_count) };
-        layout_helpers::overlay_for_card(tokens, card_left, card_top, card_width, rows)
-    }))
-    .unwrap_or_default()
-}
-
-/// Computes `OverlayMenuLayout.Viewport`.
-///
-/// # Safety
-/// When `row_count > 0`, `row_heights` must point to `row_count` readable `f64` elements.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_core_layout_overlay_viewport(
-    is_capped: u8,
-    rows_height: f64,
-    step: f64,
-    row_heights: *const f64,
-    row_count: i32,
-    previous_first: i32,
-    focused_row: i32,
-) -> NativeOverlayMenuViewport {
-    catch_unwind(AssertUnwindSafe(|| {
-        // SAFETY: caller guarantees `row_heights`/`row_count` validity.
-        let rows = unsafe { f64_slice(row_heights, row_count) };
-        layout_helpers::overlay_viewport(
-            is_capped != 0,
-            rows_height,
-            step,
-            rows,
-            previous_first,
-            focused_row,
-        )
     }))
     .unwrap_or_default()
 }
