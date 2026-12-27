@@ -174,6 +174,7 @@ mod tests {
 
     #[test]
     fn a_range_stream_redirected_to_another_server_takes_no_app_headers_along() {
+        let _faults = crate::media_fault::tests::exclusive();
         // The opening brings the first block; the second is a request of its own.
         let mut film = vec![0; BLOCK_SIZE as usize];
         film.extend_from_slice(b"0123456789");
@@ -207,6 +208,7 @@ mod tests {
 
     #[test]
     fn a_progressive_stream_redirected_to_another_server_takes_no_app_headers_along() {
+        let _faults = crate::media_fault::tests::exclusive();
         let (silo, other) = redirecting(307, b"body");
         ProgressiveStream::open(&format!("{}/f", silo.base), &app_headers()).unwrap();
         assert!(private_headers(&other.requests()[0]).is_empty());
