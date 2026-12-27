@@ -60,7 +60,6 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
         switch (ContentFrame.Content)
         {
             case RustAppPage rust: rust.Enter(); break;
-            case RustLandingPage landing: landing.RestoreFocus(); break;
             default: return false;
         }
         return true;
@@ -309,7 +308,7 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
             FocusHomeTab();
             return true;
         }
-        if (ContentFrame.Content is RustLandingPage { HasFocus: true } or RustAppPage { ShowsLanding: true, HasFocus: true })
+        if (ContentFrame.Content is RustAppPage { ShowsLanding: true, HasFocus: true })
         {
             if (!_searchSelected && _selected == HomeTab) return false;
             Select(HomeTab);
@@ -357,9 +356,9 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
             var scope = ScopeFor(libraryTab);
             ShowContent(typeof(RustAppPage), RustAppEntry.Recommended(scope.Id!, scope.Name ?? libraryTab.Title, LibraryMediaScope(libraryTab), Session.Client!));
         }
-        else
+        else if (Session.Client is { } client)
         {
-            ShowContent(LandingPages.Type, LandingPages.HomeParameter);
+            ShowContent(typeof(RustAppPage), RustAppEntry.Home(client));
         }
     }
 

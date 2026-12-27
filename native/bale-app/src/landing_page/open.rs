@@ -15,7 +15,7 @@ impl LandingPage {
                 media_scope,
                 ..
             } => (Some(library_id.clone()), media_scope.clone()),
-            Feed::ForYou => (None, None),
+            Feed::Home { .. } | Feed::ForYou => (None, None),
         };
         let Some(section) = self.rows().get(row) else {
             return;

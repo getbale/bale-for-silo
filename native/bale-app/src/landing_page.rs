@@ -1,9 +1,11 @@
-//! The landings: a library's Recommended and For You (ui-pages.md B.1; TvLibraryDetailScreen.kt,
+//! The landings: Home, a library's Recommended and For You (ui-pages.md B.1; TvHomeScreen.kt, TvLibraryDetailScreen.kt,
 //! TvRecommendationsScreen.kt). Their rows and their order are the server's.
 
 mod calls;
 mod feed_reads;
 mod hero;
+mod home;
+mod home_reads;
 mod menu;
 mod open;
 mod show;
@@ -30,6 +32,7 @@ use self::calls::Pressed;
 pub use self::calls::{Answer, Call};
 use self::feed_reads::FeedReads;
 use self::hero::Hero;
+use self::home::Home;
 
 pub type Event = page::Event<landing_content::Event, Call>;
 pub type Step = page::Step<Draw, Call>;
@@ -38,6 +41,10 @@ pub type Step = page::Step<Draw, Call>;
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(tag = "feed", rename_all = "snake_case")]
 pub enum Feed {
+    Home {
+        /// The profile whose watch state it follows; None: it has none, and nothing to follow.
+        profile: Option<String>,
+    },
     /// A library's Recommended.
     Library {
         library_id: String,
@@ -67,6 +74,7 @@ pub struct LandingPage {
     /// None before the first answer.
     content: Option<Content>,
     reads: FeedReads,
+    home: Home,
     shown: Shown,
     /// The rows on screen and the badges they were drawn with.
     drawn: Option<(Arc<Landing>, Option<CardOverlayPreferencesData>)>,
@@ -102,6 +110,7 @@ impl LandingPage {
             feed,
             content: None,
             reads: FeedReads::default(),
+            home: Home::default(),
             shown: Shown::Loading,
             drawn: None,
             target: None,
@@ -140,6 +149,7 @@ impl LandingPage {
         self.scale = scale;
         self.is_open = attach.current;
         let title = match &self.feed {
+            Feed::Home { .. } => "Home",
             Feed::Library { title, .. } => title,
             Feed::ForYou => "For You",
         };
@@ -147,6 +157,10 @@ impl LandingPage {
             title: title.to_owned(),
         });
         if !attach.current {
+            return;
+        }
+        if self.is_home() {
+            self.open_home(attach.artwork);
             return;
         }
         if !self.has_rows() {
@@ -164,6 +178,7 @@ impl LandingPage {
     fn close(&mut self) {
         self.is_open = false;
         self.reads.leave();
+        self.close_home();
         self.drawn = None;
         self.focused = None;
         self.hero = None;
@@ -183,15 +198,19 @@ impl LandingPage {
             self.shown = Shown::Loading;
             self.draw(Draw::State(State::Loading));
         }
-        if self.reads.begin() {
-            self.call(self.feed_call());
+        if let Some(call) = self.feed_call()
+            && self.reads.begin()
+        {
+            self.call(call);
         }
     }
 
-    fn feed_call(&self) -> Call {
+    /// None: Home has a rule of its own (home_reads.rs).
+    fn feed_call(&self) -> Option<Call> {
         let widths = Widths::TV;
-        let shown = self.content.as_ref().and_then(|rows| rows.digest.clone());
-        match &self.feed {
+        let shown = self.shown_digest();
+        Some(match &self.feed {
+            Feed::Home { .. } => return None,
             Feed::Library {
                 library_id,
                 media_scope,
@@ -203,7 +222,12 @@ impl LandingPage {
                 shown,
             }),
             Feed::ForYou => Call::ForYou(ForYouArguments { widths, shown }),
-        }
+        })
+    }
+
+    /// By which the server's answer is known to be the same.
+    fn shown_digest(&self) -> Option<String> {
+        self.content.as_ref()?.digest.clone()
     }
 
     fn on_rows(&mut self, answer: Result<Answer, ApiError>) {
@@ -237,6 +261,7 @@ impl LandingPage {
         match call {
             Call::Flag { pressed, flag } => self.on_flag_written(&pressed, flag.flag, answer),
             Call::Dismiss { pressed, .. } => self.on_dismissed(&pressed, answer),
+            Call::Home { read, .. } => self.on_home_rows(read, answer),
             _ if !self.is_open => {}
             Call::Library(_) | Call::ForYou(_) => self.on_rows(answer),
             Call::Title { ticket, .. } => self.on_hero_title(ticket, answer),
@@ -261,7 +286,8 @@ impl LandingPage {
                 let pictures = keys.into_iter().zip(addresses).collect();
                 self.steps.push(Step::Pictures(pictures));
             }
-            // Retry.
+            // Retry, or Refresh on an empty Home.
+            Event::Button if self.is_home() => self.begin_home(),
             Event::Button => self.read(false),
             // The host times Select and Menu on the cards.
             Event::Press(_) => {}
@@ -332,7 +358,9 @@ impl Page for LandingPage {
             _ if !self.is_open => {}
             Event::Drawn { event, place } => self.on_drawn(event, place),
             Event::Told(told) => self.on_told(told),
-            Event::HostFocus(_) | Event::TimeUp { .. } => {}
+            Event::TimeUp { ticket, .. } => self.on_time_up(ticket),
+            Event::Outdated => self.on_outdated(),
+            Event::HostFocus(_) => {}
         }
         std::mem::take(&mut self.steps)
     }
@@ -346,6 +374,7 @@ impl Page for LandingPage {
         format!(
             "landing={} state={} rows={} cards={} focus={}{}",
             match &self.feed {
+                Feed::Home { .. } => "home",
                 Feed::Library { .. } => "library",
                 Feed::ForYou => "for_you",
             },

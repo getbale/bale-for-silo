@@ -47,7 +47,7 @@ const FLAGS: [&str; 3] = ["Mark as Watched", "Add to Favorites", "Add to Watchli
 
 #[test]
 fn a_title_has_its_flags_and_details() {
-    for feed in feeds() {
+    for feed in every_feed() {
         let mut visit = visit(feed, library());
         visit.focus_card(1, 0, 0);
         let menu = visit.page.card_menu().unwrap();
@@ -381,7 +381,14 @@ fn a_flags_write_counts_from_the_press() {
     visit.is_slow = true;
     visit.focus_card(1, 0, 0);
     let memory = TitleMemory::default();
-    assert!(visit.page.feed_call().begin_write(&memory).is_none());
+    assert!(
+        visit
+            .page
+            .feed_call()
+            .unwrap()
+            .begin_write(&memory)
+            .is_none()
+    );
     choose(&mut visit, CardAction::Favorite);
     let before = memory.changes();
     let write = visit.waiting[0].begin_write(&memory);

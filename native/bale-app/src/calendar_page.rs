@@ -477,6 +477,7 @@ impl Page for CalendarPage {
             },
             Event::TimeUp { ticket, .. } => self.on_time(ticket),
             Event::Told(told) => self.on_told(told),
+            Event::Outdated => {}
         }
         self.menu_card = self.card_with_focus();
         let calls = self.calls.drain(..).map(Step::Call);

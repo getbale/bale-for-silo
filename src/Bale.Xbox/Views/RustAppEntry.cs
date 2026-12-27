@@ -14,6 +14,7 @@ public sealed class RustAppEntry
 {
     internal const string SearchKind = "search";
     internal const string RequestsKind = "requests";
+    internal const string HomeKind = "home";
     internal const string ForYouKind = "foryou";
     internal const string RecommendedKind = "recommended";
 
@@ -40,8 +41,11 @@ public sealed class RustAppEntry
     internal static RustAppEntry Calendar(SiloClient client) =>
         new(client, () => client.CreateCalendarPage(AppSettings.CalendarFilter, CultureInfo.CurrentUICulture))
         {
-            Kind = "calendar", PlacesFocus = true, ReadsFlagsForMenu = true, ShowsTimes = true, Renew = Calendar,
+            Kind = "calendar", PlacesFocus = true, ReadsFlagsForMenu = true, ShowsTimes = true, ReadsArt = true, Renew = Calendar,
         };
+
+    internal static RustAppEntry Home(SiloClient client) =>
+        new(client, client.CreateHomePage) { Kind = HomeKind, IsLanding = true, ReadsArt = true, Renew = Home };
 
     /// <summary>A library's Recommended.</summary>
     /// <param name="mediaScope">"movie" or "series" on a page of a mixed library that shows only those.</param>
@@ -89,8 +93,11 @@ public sealed class RustAppEntry
     /// <summary>The page's cards don't say what is in the watchlist and what is a favorite: a card's menu reads it first.</summary>
     internal bool ReadsFlagsForMenu { get; private init; }
 
-    /// <summary>The page needs the viewer's time zone and clock, and reads its cards' art itself.</summary>
+    /// <summary>The page needs the viewer's time zone and clock.</summary>
     internal bool ShowsTimes { get; private init; }
+
+    /// <summary>The page reads the settings that its cards' art follows itself.</summary>
+    internal bool ReadsArt { get; private init; }
 
     /// <summary>The same page for another viewer; null for one that is only ever shown to its own.</summary>
     private Func<SiloClient, RustAppEntry>? Renew { get; init; }

@@ -77,6 +77,8 @@ public sealed class AppPageTests
             AppPage.PersonStart("9"),
             AppPage.SearchStart(),
             AppPage.CalendarStart("trending", CultureInfo.GetCultureInfo("zh-Hant-TW")),
+            AppPage.HomeStart("profile"),
+            AppPage.HomeStart(""),
             AppPage.RecommendedStart("7", "Movies", "movie"),
             AppPage.ForYouStart(),
             AppPage.RequestsStart(3, sample: false),

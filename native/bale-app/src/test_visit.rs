@@ -62,6 +62,8 @@ pub struct Visit<P: Page, S, L> {
     /// What the page asked the host for, without the names for the screen reader.
     pub asked: Vec<Request>,
     pub read_ahead: Vec<TitleArguments>,
+    /// The profile whose changes the page follows in this visit.
+    pub follows: Option<String>,
     /// Calls the server has not answered yet: only with `is_slow`.
     pub waiting: Vec<P::Call>,
     pub is_slow: bool,
@@ -98,6 +100,7 @@ impl<P: Page, S: Screen<Draw = P::Draw, Told = P::Drawn>, L: Library> Visit<P, S
             screen: S::new(),
             asked: Vec::new(),
             read_ahead: Vec::new(),
+            follows: None,
             waiting: Vec::new(),
             is_slow: false,
             is_in_field: false,
@@ -134,6 +137,7 @@ impl<P: Page, S: Screen<Draw = P::Draw, Told = P::Drawn>, L: Library> Visit<P, S
         self.step(page::Event::Close);
         self.waiting.retain(Call::outlives_the_visit);
         self.waits.clear();
+        self.follows = None;
     }
 
     pub fn step(&mut self, event: Event<P>) {
@@ -189,6 +193,9 @@ impl<P: Page, S: Screen<Draw = P::Draw, Told = P::Drawn>, L: Library> Visit<P, S
                 }
                 page::Step::Pictures(_) => {}
                 page::Step::ReadAhead(title) => self.read_ahead.push(title),
+                page::Step::Follow(profile) => {
+                    assert!(self.follows.replace(profile).is_none());
+                }
                 page::Step::End(group) => {
                     self.waiting.retain(|call| call.group() != Some(group));
                 }
@@ -239,6 +246,12 @@ impl<P: Page, S: Screen<Draw = P::Draw, Told = P::Drawn>, L: Library> Visit<P, S
         let index = waits.position(|(waiting, _)| *waiting == timer);
         let (timer, ticket) = self.waits.remove(index.expect("the timer runs"));
         self.step(page::Event::TimeUp { timer, ticket });
+    }
+
+    /// Something changed on another device.
+    pub fn outdated(&mut self) {
+        assert!(self.follows.is_some());
+        self.step(page::Event::Outdated);
     }
 
     pub fn tell_focus(&mut self) {

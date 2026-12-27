@@ -75,16 +75,11 @@ public sealed class TitlePageWiringTests
     public void ARunOfMissingEpisodesUnfoldsInsteadOfPlaying() => InOrder(Read("RustDetailPage.Open.cs"), "private void OpenCard(",
         "case { MissingRun: { } run }:", "page.Tell(new TitlePageEvent.Unfold(run));");
 
-    /// <summary>A title opens, and is read ahead, in the library its list is of; so do its seasons, its series and what plays next.</summary>
+    /// <summary>A title opens, and is read ahead, in the library its list is of (the lists: bale-app's
+    /// landing_page tests); so do its seasons, its series and what plays next.</summary>
     [Fact]
     public void ATitleOpensInTheLibraryOfItsList()
     {
-        var landing = Read("RustLandingPage.xaml.cs");
-        InOrder(landing, "EnrichAsync(rust, card, shown.TitlesAround(first, second), shown.Rows[first].OpensIn, life.Token);",
-            "GridSource.Section(section.Id, section.Title, section.LibraryId, section.MediaScope, section.OpensIn);",
-            "shell.OpenDetail(card.ContentId, card.Type, section.OpensIn);", "client.Detail.PreloadPage(title, library);");
-        InOrder(Read("RustLandingPage.Menu.cs"), "var library = target.Rows.Rows[target.Row].OpensIn;", "await ReadDetailsAsync(client, card, library, reader);",
-            "await PlayAsync(client, card, library);");
         Assert.Contains("DetailRoute.Navigate(OuterFrame, Text(request, \"content_id\")!, Text(request, \"kind\"), Text(request, \"library\"));",
             Read("RustAppPage.xaml.cs"));
         InOrder(Read("RustDetailPage.More.cs"), "DetailRoute.Target(new SeriesDetailEntry(series, season, null), _entry.LibraryId);",

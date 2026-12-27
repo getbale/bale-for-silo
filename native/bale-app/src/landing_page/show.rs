@@ -73,12 +73,23 @@ impl LandingPage {
             focus,
         });
         self.draw(Draw::State(State::Content));
-        self.drawn = Some((landing, badges));
         self.name_nothing();
+        if self.is_home() {
+            self.prepare_at_rest(landing.av1_title());
+        }
+        self.drawn = Some((landing, badges));
     }
 
     fn show_empty(&mut self) {
+        let mut button = None;
         let (heading, hint) = match &self.feed {
+            Feed::Home { .. } => {
+                button = Some("Refresh".to_owned());
+                (
+                    "Nothing to watch yet".to_owned(),
+                    "Add media to your libraries or start watching to see it here.",
+                )
+            }
             Feed::Library { title, .. } => (format!("{title} is empty."), ""),
             Feed::ForYou => {
                 // TvRecommendationsScreen.kt: only a feed that was read and is empty chooses the Watchlist.
@@ -93,7 +104,7 @@ impl LandingPage {
         self.show_state(State::Empty {
             heading,
             hint: hint.to_owned(),
-            button: None,
+            button,
         });
     }
 

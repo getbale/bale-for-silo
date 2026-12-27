@@ -23,6 +23,9 @@ public sealed partial class SiloClient
     /// <param name="language">The viewer's.</param>
     public AppPage CreateCalendarPage(string? filter, CultureInfo language) => _native.CreatePage(AppPage.CalendarStart(filter, language));
 
+    /// <summary>Makes Home, which follows what the acting profile does on other devices while it is on screen.</summary>
+    public AppPage CreateHomePage() => _native.CreatePage(AppPage.HomeStart(ProfileId));
+
     /// <summary>Makes a library's Recommended.</summary>
     /// <param name="mediaScope">"movie" or "series" on a page of a mixed library that shows only those.</param>
     public AppPage CreateRecommendedPage(string libraryId, string title, string? mediaScope) =>

@@ -188,7 +188,7 @@ internal sealed partial class DebugServer
     private static async Task<(string Status, string Body)> RustLandingStatsAsync()
     {
         var (status, body) = await RustHomeStatsAsync();
-        return (status, "rust-landing: Home, Recommended and For You are RustLandingPage (the only landing page)\n" + body);
+        return (status, "rust-landing: Home, Recommended and For You are RustAppPage (the only landing page)\n" + body);
     }
 
     /// <summary>The open Rust landing or grid page as Trueline screen JSON (Trueline's README, "A screen").</summary>

@@ -2,6 +2,7 @@
 
 mod focus;
 mod heroes;
+mod home;
 mod menu;
 mod opens;
 mod reads;
@@ -23,6 +24,8 @@ struct Library {
     titles: Vec<(&'static str, Value)>,
     /// The answer to a change.
     change: fn() -> Reply,
+    /// The answer with the art settings; None: the server has no settings.
+    settings: Option<Value>,
 }
 
 fn ok(body: Value) -> Reply {
@@ -46,7 +49,14 @@ impl test_visit::Library for Library {
             None => Reply::status(500),
         };
         match path {
-            "/api/v2/library/7/sections" => rows("sections"),
+            "/api/v2/library/7/sections" | "/api/v2/home/sections" => rows("sections"),
+            "/api/v2/settings/contract/capabilities" => match &self.settings {
+                Some(_) => ok(
+                    json!({ "api_version": 1, "manifest_revision": 17, "supports_batched_effective": true }),
+                ),
+                None => Reply::status(404),
+            },
+            "/api/v2/settings/values/effective" => ok(self.settings.clone().unwrap()),
             "/api/v2/recommendations/discover" => rows("items"),
             "/api/v2/home/capabilities" => ok(json!({})),
             // What would fill a row again.
@@ -84,6 +94,13 @@ fn library() -> Library {
         ]),
         titles: Vec::new(),
         change: || Reply::status(204),
+        settings: None,
+    }
+}
+
+fn home() -> Feed {
+    Feed::Home {
+        profile: Some("profile".into()),
     }
 }
 
@@ -95,7 +112,12 @@ fn recommended(scope: Option<&str>) -> Feed {
     }
 }
 
-/// Both feeds, for what they have in common.
+/// What all landings have in common.
+fn every_feed() -> [Feed; 3] {
+    [home(), recommended(None), Feed::ForYou]
+}
+
+/// Those that aren't Home: they are read by one rule.
 fn feeds() -> [Feed; 2] {
     [recommended(None), Feed::ForYou]
 }
@@ -118,7 +140,12 @@ impl Visit {
     /// What the page asked the host for since the last time, without what every opening has.
     fn new_requests(&mut self) -> Vec<Request> {
         let mut asked = std::mem::take(&mut self.asked);
-        asked.retain(|request| !matches!(request, Request::Page { .. }));
+        asked.retain(|request| {
+            !matches!(
+                request,
+                Request::Page { .. } | Request::KeepArtwork { .. } | Request::PrepareAtRest { .. }
+            )
+        });
         asked
     }
 }

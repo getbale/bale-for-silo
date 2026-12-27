@@ -273,23 +273,24 @@ public sealed class Rav1gReleaseTests
     [Fact]
     public void ARestingHomePrewarmsRav1gOnceOffTheUiThreadInEveryBuild()
     {
-        // Home asks once its rows have been on screen, and no button pressed, for two seconds (owner, 2026-12-22).
-        var landing = Release("xbox-src/RustLandingPage.xaml.cs");
-        Assert.Contains("private const long HomeRestMs = 2000;", landing);
-        Assert.Contains("if (IsHome && (!Rav1gPrewarm.Requested || ToneMapPrepare.Wanted))\n        {\n            _rowsShownAt = Environment.TickCount64;\n            _rest.Start();", landing);
-        Assert.Contains("if (Environment.TickCount64 - Math.Max(_rowsShownAt, UiCollection.LastInput) < HomeRestMs) return;\n        _rest.Stop();\n        if (Rows is { } rows) Rav1gPrewarm.ForHome(rows);", landing);
+        // Home asks once its rows have been on screen, and no button pressed, for two seconds (owner, 2026-12-22): the two
+        // seconds and the title are bale-app's (landing_page/tests/home.rs), the last press is known here.
+        var rest = Release("xbox-src/RustAppPage.Rest.cs");
+        Assert.Contains("if (Rav1gPrewarm.Requested && !ToneMapPrepare.Wanted) return;\n        _restSince = Environment.TickCount64;", rest);
+        Assert.Contains("if (Environment.TickCount64 - Math.Max(_restSince, UiCollection.LastInput) < _restMs) return;\n        _rest?.Stop();\n        Rav1gPrewarm.ForHome(_restAv1);", rest);
         // A Home that is left does not ask any more.
-        var close = landing[landing.IndexOf("private void Close()", StringComparison.Ordinal)..];
-        Assert.Contains("_rest.Stop();", close[..close.IndexOf("\n    }\n", StringComparison.Ordinal)]);
+        var page = Release("xbox-src/RustAppPage.xaml.cs");
+        var close = page[page.IndexOf("private void Close()", StringComparison.Ordinal)..];
+        Assert.Contains("_rest?.Stop();", close[..close.IndexOf("\n    }\n", StringComparison.Ordinal)]);
         // The app's key hook notes every press, the top bar's too.
         Assert.Contains("UiCollection.NoteInput();", Release("App.cs.txt"));
         var prewarm = Release("Rav1gPrewarm.cs.txt");
-        var forHome = prewarm[prewarm.IndexOf("internal static void ForHome(LandingRows rows)", StringComparison.Ordinal)..];
+        var forHome = prewarm[prewarm.IndexOf("internal static void ForHome(Av1Title? title)", StringComparison.Ordinal)..];
         forHome = forHome[..forHome.IndexOf("\n    }\n", StringComparison.Ordinal)];
         // As the Detail page's: the decision and everything after it on the pool, once, never beside a playback.
         var steps = new[]
         {
-            "if (Requested || rows.Av1Title() is not { } title) return;",
+            "if (Requested || title is null) return;",
             "var display = DisplayHdrOutput.CurrentFacts() ?? default;",
             "_ = Task.Run(async () =>",
             "var library = await Rav1gLibrary.Status.ConfigureAwait(false);",
@@ -312,7 +313,7 @@ public sealed class Rav1gReleaseTests
         Assert.True(files.Length >= 200, $"only {files.Length} Xbox sources found");
         var calls = files.SelectMany(file => System.Text.RegularExpressions.Regex.Matches(File.ReadAllText(file), @"\bRav1gPrewarm\.(\w+)\(")
             .Select(call => $"{Path.GetRelativePath(root, file).Replace('\\', '/')}: {call.Groups[1].Value}")).Order().ToArray();
-        Assert.Equal(new[] { "RustDetailPage.View.cs: ForDetail", "RustLandingPage.xaml.cs: ForHome", "Services/DebugServer.cs: Start" }, calls);
+        Assert.Equal(new[] { "RustAppPage.Rest.cs: ForHome", "RustDetailPage.View.cs: ForDetail", "Services/DebugServer.cs: Start" }, calls);
         // The debug server compiles only with DEBUG_SERVER (DebugSourceGuardTests), so release builds have the pages' calls alone.
         Assert.StartsWith("#if DEBUG_SERVER", Read("DebugServer.cs.txt"));
     }

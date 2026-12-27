@@ -140,8 +140,9 @@ public sealed partial class PageFrame : Frame
         _debugNavigatingAt = Environment.TickCount64;
         if (!e.Cancel)
         {
-            var page = e.SourcePageType == typeof(RustLandingPage) ? "Home" : e.Parameter switch
+            var page = e.Parameter switch
             {
+                RustAppEntry { Kind: RustAppEntry.HomeKind } => "Home",
                 RustAppEntry { Kind: RustAppEntry.ForYouKind } => "ForYou",
                 RustAppEntry { Kind: RustAppEntry.RecommendedKind } => "LibraryLanding",
                 _ => e.SourcePageType?.Name ?? "Unknown",
@@ -182,7 +183,6 @@ public sealed partial class PageFrame : Frame
         {
             RustDetailPage => DebugUiObjectKind.DetailPage,
             ShellPage => DebugUiObjectKind.ShellPage,
-            RustLandingPage => DebugUiObjectKind.LandingPage,
             RustAppPage when e.Parameter is RustAppEntry { IsLanding: true } => DebugUiObjectKind.LandingPage,
             _ => DebugUiObjectKind.Page,
         });

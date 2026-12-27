@@ -856,6 +856,7 @@ pub extern "C" fn bale_ui_resize(handle: u64, width: f32, height: f32, scale: f3
 /// The app is being suspended: gives back what the driver caches.
 #[unsafe(no_mangle)]
 pub extern "C" fn bale_ui_suspend(handle: u64) -> i32 {
+    app_abi::app_power(handle, false);
     page(handle, "suspend", |open| {
         either(open, "suspend", |view| {
             view.trim();
@@ -867,6 +868,7 @@ pub extern "C" fn bale_ui_suspend(handle: u64) -> i32 {
 /// The app is back: the page draws itself again if its graphics device went meanwhile.
 #[unsafe(no_mangle)]
 pub extern "C" fn bale_ui_resume(handle: u64) -> i32 {
+    app_abi::app_power(handle, true);
     page(handle, "resume", |open| {
         either(open, "resume", |view| {
             view.check_device();

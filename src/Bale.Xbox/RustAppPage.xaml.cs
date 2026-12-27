@@ -21,10 +21,10 @@ namespace Bale.Xbox;
 
 /// <summary>
 /// The XAML side of every page whose logic is Rust: the grid pages (History, Watchlist, Favorites, a row's Explore all, a
-/// Collection, a library's Collections and Browse), a person's page, Search, the Calendar, a library's Recommended, For You,
-/// Requests and the page of a title that can be requested. What they load, remember and do is native/bale-app's, and native/bale-ui draws them; this page gives
-/// them a place, keys, focus, a text field and Narrator, and does what they ask for (host.rs's <c>Request</c>). A failed open
-/// shows the error state (RustPageFailure, behavior-spec ST-6).
+/// Collection, a library's Collections and Browse), a person's page, Search, the Calendar, Home, a library's Recommended,
+/// For You, Requests and the page of a title that can be requested. What they load, remember and do is native/bale-app's, and
+/// native/bale-ui draws them; this page gives them a place, keys, focus, a text field and Narrator, and does what they ask
+/// for (host.rs's <c>Request</c>). A failed open shows the error state (RustPageFailure, behavior-spec ST-6).
 /// </summary>
 public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IRustSurface
 {
@@ -140,9 +140,9 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
     {
         LocalTime? time = null;
         KnownArtwork? artwork = null;
-        if (entry.ShowsTimes)
+        if (entry.ShowsTimes) time = LocalTime.Of(TimeZoneInfo.Local, CultureInfo.CurrentUICulture.DateTimeFormat);
+        if (entry.ReadsArt)
         {
-            time = LocalTime.Of(TimeZoneInfo.Local, CultureInfo.CurrentUICulture.DateTimeFormat);
             artwork = entry.Client.Settings.KnownArtwork();
             _artworkGeneration = artwork.Generation;
         }
@@ -158,6 +158,7 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
         _field?.Detach();
         HideOverShell();
         LeaveMenu();
+        _rest?.Stop();
         _reader?.Hide();
         ShowWarning(null, canReach: false);
         _layer?.Detach();
@@ -250,6 +251,9 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
                 break;
             case "warning":
                 ShowWarning(Text(request, "text"), request.GetProperty("can_reach").GetBoolean());
+                break;
+            case "prepare_at_rest":
+                PrepareAtRest(request);
                 break;
             case "offer_watchlist":
                 OfferWatchlist();
@@ -541,6 +545,12 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
 
     /// <summary>Home, a library's Recommended or For You.</summary>
     internal bool ShowsLanding => _entry?.IsLanding == true;
+
+#if DEBUG_SERVER
+    /// <summary>The debug server's home command is done (ShellPage.DebugHomeReady): Home is shown and read.</summary>
+    internal bool DebugHomeLoaded => _entry?.Kind == RustAppEntry.HomeKind && _rust is not null
+        && RustUi.DescribeApp() is { Length: > 0 } shown && !shown.Contains("state=loading", StringComparison.Ordinal);
+#endif
 
     /// <summary>Focus is in what Rust draws, not in the shell's bar.</summary>
     internal bool HasFocus => Host.FocusState != FocusState.Unfocused;

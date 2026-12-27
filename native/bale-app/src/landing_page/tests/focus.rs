@@ -10,7 +10,7 @@ fn columns(visit: &Visit) -> Vec<(usize, usize)> {
 
 #[test]
 fn a_return_is_on_the_same_card_and_every_row_where_it_was() {
-    for feed in feeds() {
+    for feed in every_feed() {
         let mut visit = visit(feed, library());
         visit.focus_card(2, 1, 1);
         visit.focus_card(1, 2, 2);

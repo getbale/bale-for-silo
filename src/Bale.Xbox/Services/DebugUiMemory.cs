@@ -1,7 +1,7 @@
 #if DEBUG_SERVER
 namespace Bale.Xbox.Services;
 
-/// <summary>ShellPage and RustLandingPage instances count as pages too, and also on their own (the shell-cache experiment).</summary>
+/// <summary>ShellPage instances and those of the landings (Home, Recommended, For You) count as pages too, and also on their own (the shell-cache experiment).</summary>
 internal enum DebugUiObjectKind { Page, DetailPage, DetailModel, Resource, Card, Row, Bitmap, ShellPage, LandingPage }
 
 /// <summary>Totals since launch for the `mem` "UI activity" line; names in <see cref="DebugUiMemoryState.CounterNames"/>.</summary>

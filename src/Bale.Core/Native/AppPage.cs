@@ -62,6 +62,11 @@ public sealed class AppPage : SafeHandle
         json.WriteEndArray();
     });
 
+    /// <summary>What Home starts with.</summary>
+    /// <param name="profile">Whose watch state it follows; null for a viewer without a profile.</param>
+    internal static byte[] HomeStart(string? profile) =>
+        LandingStart("home", json => json.WriteString("profile", profile is { Length: > 0 } ? profile : null));
+
     /// <summary>What a library's Recommended starts with.</summary>
     /// <param name="mediaScope">"movie" or "series" on a page of a mixed library that shows only those.</param>
     internal static byte[] RecommendedStart(string libraryId, string title, string? mediaScope) => LandingStart("library", json =>
@@ -178,7 +183,15 @@ public sealed class AppPage : SafeHandle
     internal static void WriteDay(Utf8JsonWriter json, string time, TimeZoneInfo zone, CultureInfo culture)
     {
         json.WriteString("time", time);
-        json.WriteString("day", LandingRows.Stamp(time) is { } moment ? TimeZoneInfo.ConvertTime(moment, zone).ToString("MMM d", culture) : null);
+        json.WriteString("day", Stamp(time) is { } moment ? TimeZoneInfo.ConvertTime(moment, zone).ToString("MMM d", culture) : null);
+    }
+
+    /// <summary>As the generated client read a time: DateTimeOffset.Parse would round a ninth digit up.</summary>
+    private static DateTimeOffset? Stamp(string text)
+    {
+        var json = new Utf8JsonReader(JsonSerializer.SerializeToUtf8Bytes(text.Trim(), BaleCoreJson.Default.String));
+        json.Read();
+        return json.TryGetDateTimeOffset(out var stamp) ? stamp : null;
     }
 
     /// <summary>A row of the menu that <see cref="CardMenu"/> gave was chosen.</summary>

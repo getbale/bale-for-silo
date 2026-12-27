@@ -7,11 +7,12 @@ use bale_core::catalog::card::Card;
 use bale_core::catalog::landing::{Landing, Position};
 use bale_core::catalog::title::Title;
 use bale_core::landing_calls::{
-    self, DismissArguments, ForYouArguments, LandingAnswer, LibraryArguments,
+    self, DismissArguments, ForYouArguments, HomeArguments, LandingAnswer, LibraryArguments,
 };
 use bale_core::session_memory::Memory;
 use bale_core::title_calls::{self, FlagArguments, TitleArguments, TitleMemory, Write};
 
+use super::home_reads::Read;
 use crate::page;
 
 /// The card a menu was opened on. The rows are those it was in then: a change starts from its place in them, and a refused
@@ -27,6 +28,10 @@ pub struct Pressed {
 
 #[derive(Debug)]
 pub enum Call {
+    Home {
+        read: Read,
+        home: HomeArguments,
+    },
     Library(LibraryArguments),
     ForYou(ForYouArguments),
     /// What a card's title says, for its hero.
@@ -62,6 +67,7 @@ impl page::Call for Call {
 
     fn name(&self) -> &'static str {
         match self {
+            Self::Home { .. } => "Home's rows",
             Self::Library(_) => "a library's rows",
             Self::ForYou(_) => "the recommendations",
             Self::Title { .. } => "a card's title",
@@ -73,6 +79,14 @@ impl page::Call for Call {
 
     fn make(&self, api: Api, memory: &Memory) -> Result<Answer, ApiError> {
         match self {
+            Self::Home { home, .. } => {
+                let Memory {
+                    settings_contract,
+                    item_limit,
+                    ..
+                } = memory;
+                landing_calls::home(api, settings_contract, item_limit, home).map(Answer::Rows)
+            }
             Self::Library(library) => {
                 landing_calls::library(api, &memory.item_limit, library).map(Answer::Rows)
             }
@@ -92,12 +106,15 @@ impl page::Call for Call {
     }
 
     fn outlives_the_visit(&self) -> bool {
-        matches!(self, Self::Flag { .. } | Self::Dismiss { .. })
+        match self {
+            Self::Home { read, .. } => !read.is_quiet,
+            _ => matches!(self, Self::Flag { .. } | Self::Dismiss { .. }),
+        }
     }
 
     #[cfg(any(test, feature = "debug-probes"))]
     fn empty_answer(&self) -> Option<Answer> {
-        let is_feed = matches!(self, Self::Library(_) | Self::ForYou(_));
+        let is_feed = matches!(self, Self::Home { .. } | Self::Library(_) | Self::ForYou(_));
         is_feed.then(|| Answer::Rows(LandingAnswer::empty()))
     }
 }

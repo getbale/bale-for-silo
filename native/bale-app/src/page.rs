@@ -107,6 +107,8 @@ pub enum Event<Drawn, C: Call> {
         ticket: u64,
     },
     Told(Told),
+    /// What the page follows ([`Step::Follow`]) has changed: read again.
+    Outdated,
 }
 
 #[derive(Debug, PartialEq)]
@@ -126,6 +128,8 @@ pub enum Step<Draw, C> {
     },
     /// Read a title's page ahead (behavior-spec PM-Grid-4).
     ReadAhead(TitleArguments),
+    /// Follow what changes for this profile on other devices, until the visit ends: [`Event::Outdated`] tells it.
+    Follow(String),
     /// Only for a page on screen.
     Ask(Request),
 }
@@ -137,6 +141,11 @@ pub struct Tickets(u64);
 impl Tickets {
     pub fn issue(&mut self) -> u64 {
         self.0 += 1;
+        self.0
+    }
+
+    /// The one that was issued last; 0 before the first.
+    pub fn last(&self) -> u64 {
         self.0
     }
 }

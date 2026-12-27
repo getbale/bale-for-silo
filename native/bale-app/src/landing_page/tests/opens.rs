@@ -13,7 +13,7 @@ fn activate(visit: &mut Visit, row: usize, column: usize) -> Vec<Request> {
 
 #[test]
 fn a_title_opens_its_page_in_its_library() {
-    for (feed, library_id) in feeds().into_iter().zip([Some("7"), None]) {
+    for (feed, library_id) in every_feed().into_iter().zip([None, Some("7"), None]) {
         let mut visit = visit(feed, library());
         let page = Request::Title {
             content_id: "b".into(),

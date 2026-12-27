@@ -8,6 +8,8 @@
     { "page": "person", "person_id": "9" },
     { "page": "search" },
     { "page": "calendar", "filter": "trending", "languages": ["zh-Hant-TW", "zh-Hant", "zh"] },
+    { "page": "landing", "feed": "home", "profile": "profile" },
+    { "page": "landing", "feed": "home", "profile": null },
     { "page": "landing", "feed": "library", "library_id": "7", "media_scope": "movie", "title": "Movies" },
     { "page": "landing", "feed": "for_you" },
     { "page": "requests", "viewer": 3, "sample": false },

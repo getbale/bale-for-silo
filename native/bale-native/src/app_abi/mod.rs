@@ -15,6 +15,7 @@
 //!   itself what its rows say; S_FALSE when it has none.
 //! - `bale_app_free(app)`: from any thread.
 
+mod follow;
 mod run;
 mod screens;
 
@@ -40,7 +41,7 @@ use super::{
     text, to_host_units,
 };
 
-pub use self::run::{host_focus, off_screen};
+pub use self::run::{app_power, host_focus, off_screen};
 
 /// Makes a page. It shows nothing before `bale_app_open`.
 ///

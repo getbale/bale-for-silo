@@ -517,6 +517,7 @@ impl Page for GridPage {
                 }
             }
             Event::Told(told) => self.on_told(told),
+            Event::Outdated => {}
         }
         std::mem::take(&mut self.steps)
     }

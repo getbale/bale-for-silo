@@ -22,7 +22,6 @@ internal sealed partial class DebugServer
             RustAppEntry { LibraryId: { } library } => $"library={DebugNavigationHistory.Identity(library)}",
             RustAppEntry app => app.Kind,
             _ when e.SourcePageType == typeof(RustDetailPage) => RustDetailPage.DebugHistoryParameters(e.Parameter),
-            string root when e.SourcePageType == typeof(RustLandingPage) && root is "home" => root,
             _ => string.Empty,
         };
         DebugNavigationHistory.Shared.Add("page", $"{page} mode={e.NavigationMode} {parameters}".TrimEnd());

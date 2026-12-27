@@ -5,6 +5,7 @@ use bale_core::calendar_calls::Offsets;
 use bale_core::calendar_calls::clock::Region;
 use bale_core::card_overlay::CardOverlayPreferencesData;
 use bale_core::catalog::edits::{Flags, Restore};
+use bale_core::catalog::landing::Av1Title;
 use bale_core::catalog::wire::Date;
 use bale_core::grid_calls::Filter;
 use serde::{Deserialize, Serialize};
@@ -233,6 +234,12 @@ pub enum Request {
     },
     /// Nothing on the page takes focus: what is above it does, as after Up from its top.
     FocusAbove,
+    /// Home shows its rows. Once no button was pressed for this long since then, the host prepares what films will need of
+    /// the graphics card. `av1`: the first AV1 title, if there is one. A later request takes the place of this one.
+    PrepareAtRest {
+        after_ms: u64,
+        av1: Option<Av1Title>,
+    },
     /// Answer with [`Told::Day`]: the day of a moment, as the viewer's language and time zone have it.
     Day { time: String },
 }
@@ -338,6 +345,8 @@ mod tests {
             Start::Person(person),
             Start::Search,
             Start::Calendar(calendar),
+            Start::Landing(home),
+            Start::Landing(landing_page::Feed::Home { profile: None }),
             Start::Landing(recommended),
             Start::Landing(landing_page::Feed::ForYou),
             Start::Requests(requests),
@@ -356,6 +365,8 @@ mod tests {
         assert_eq!(person.person_id, "9");
         assert_eq!(calendar.filter.as_deref(), Some("trending"));
         assert_eq!(calendar.languages, ["zh-Hant-TW", "zh-Hant", "zh"]);
+        let profile = Some("profile".into());
+        assert_eq!(*home, landing_page::Feed::Home { profile });
         let library = landing_page::Feed::Library {
             library_id: "7".into(),
             media_scope: Some("movie".into()),
