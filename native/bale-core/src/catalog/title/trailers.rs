@@ -19,13 +19,25 @@ pub struct Trailer {
     /// An extra's length, or the site a video is on.
     pub secondary: Option<String>,
     pub thumbnail_url: Option<Address>,
-    source: Source,
+    pub source: Source,
 }
 
-/// Where the video lives (`TrailerSource`).
+/// What choosing a trailer does.
+#[derive(Debug, PartialEq)]
+pub enum TrailerLaunch<'a> {
+    /// An extra of the server plays in the player as a title of its own, always from its start.
+    Extra {
+        content_id: &'a str,
+        file_id: Option<&'a str>,
+    },
+    /// The video's public page, for the app that opens such links.
+    Link(String),
+}
+
+/// Where the video lives.
 #[derive(Clone, Debug, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
-enum Source {
+pub enum Source {
     Local {
         content_id: String,
         file_id: Option<String>,
@@ -48,18 +60,45 @@ impl Title {
 }
 
 impl Source {
-    /// Whether an extra's id is one the server plays: a single path segment (`TrailerLaunch.ServerContentId`).
-    fn plays(&self) -> bool {
-        const LONGEST: usize = 256;
-        let Self::Local { content_id, .. } = self else {
-            return false;
-        };
-        let id = content_id.trim();
-        let is_known = |c: char| c.is_ascii_alphanumeric();
-        id.len() <= LONGEST
-            && id.contains(is_known)
-            && id.chars().all(|c| is_known(c) || "-._~:".contains(c))
+    /// None when Bale starts nothing of the kind: only what the server itself plays, and YouTube's own page of a video.
+    pub fn launch(&self) -> Option<TrailerLaunch<'_>> {
+        match self {
+            Self::Local {
+                content_id,
+                file_id,
+            } => Some(TrailerLaunch::Extra {
+                content_id: server_content_id(content_id)?,
+                file_id: file_id.as_deref(),
+            }),
+            // TrailerRail.kt: YouTube is the only site the clients can open.
+            Self::Remote { site, key } if eq_ignore_case(Some(site), "youtube") => {
+                watch_page(key).map(TrailerLaunch::Link)
+            }
+            Self::Remote { .. } => None,
+        }
     }
+
+    fn plays(&self) -> bool {
+        matches!(self.launch(), Some(TrailerLaunch::Extra { .. }))
+    }
+}
+
+/// The id of an extra when it is one the server plays: a single part of a path with a letter or digit in it, so it names
+/// no scheme, host, path or query.
+fn server_content_id(id: &str) -> Option<&str> {
+    const LONGEST: usize = 256;
+    let id = id.trim();
+    let is_known = |c: char| c.is_ascii_alphanumeric();
+    let is_one = id.len() <= LONGEST
+        && id.contains(is_known)
+        && id.chars().all(|c| is_known(c) || "-._~:".contains(c));
+    is_one.then_some(id)
+}
+
+/// The key is only ever the value of the query: it can't lead to another host or path.
+fn watch_page(key: &str) -> Option<String> {
+    let key = non_empty(Some(key.trim()))?;
+    Some(format!("https://www.youtube.com/watch?v={}", encoded(key)))
 }
 
 pub fn trailers(item: &CatalogItemDetail, resolver: &Resolver) -> Vec<Trailer> {
@@ -134,3 +173,6 @@ fn clock(seconds: i64) -> String {
         format!("{minutes}:{seconds:02}")
     }
 }
+
+#[cfg(test)]
+mod tests;

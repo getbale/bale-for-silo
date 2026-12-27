@@ -22,16 +22,16 @@ pub struct Chosen<'a> {
 }
 
 /// What a start is given; `None` leaves it to the start.
-#[derive(Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Launch {
     pub file_id: Option<String>,
-    edition_id: Option<String>,
+    pub edition_id: Option<String>,
     /// Only a picked one: the server resolves the others from the choice it keeps.
-    audio_index: Option<i32>,
+    pub audio_index: Option<i32>,
     /// Off is -1, and so is an Auto that shows none.
-    subtitle_index: Option<i32>,
+    pub subtitle_index: Option<i32>,
     /// It starts at the beginning, whatever position is saved.
-    starts_over: bool,
+    pub starts_over: bool,
 }
 
 impl<'a> Chosen<'a> {

@@ -8,7 +8,6 @@ use std::sync::Arc;
 use super::TitlePage;
 use super::events::{Extent, Read, Step};
 use super::part::Part;
-use crate::catalog::Page;
 use crate::catalog::title::Title;
 use crate::title_choice::{Launch, Pick, Picked, TitleChoice, owner_id};
 use crate::track_preferences::PlayerTrackChoiceReturn;
@@ -85,24 +84,33 @@ impl TitlePage {
         })
     }
 
-    /// The viewer chose a row of the open selector. `read`: the title, read anew for a file of it.
-    pub(super) fn pick(&mut self, pick: &Pick, read: Option<&Page>, steps: &mut Vec<Step>) {
+    /// The viewer chose a row of the open selector.
+    pub(super) fn pick(&mut self, pick: &Pick, steps: &mut Vec<Step>) {
         let menu_of = self.picks.menu_of.take();
-        if let Some(Page::Title(read)) = read {
-            self.take_tracks(read);
-            self.take_position(read);
-        }
         let Some(plays) = self.playable().cloned() else {
             return;
         };
-        let title = match menu_of.filter(|_| read.is_none()) {
-            Some(title) if title.content_id != plays.content_id => return,
-            Some(title) => title,
-            None => plays,
-        };
+        match menu_of {
+            Some(title) if title.content_id != plays.content_id => {}
+            Some(title) => self.pick_of(&title, pick, steps),
+            None => self.pick_of(&plays, pick, steps),
+        }
+    }
+
+    /// A file of the title that was `read` anew for it.
+    pub(super) fn pick_file(&mut self, read: &Arc<Title>, file: String, steps: &mut Vec<Step>) {
+        self.picks.menu_of = None;
+        self.take_tracks(read);
+        self.take_position(read);
+        if let Some(plays) = self.playable().cloned() {
+            self.pick_of(&plays, &Pick::Version { file: Some(file) }, steps);
+        }
+    }
+
+    fn pick_of(&mut self, title: &Arc<Title>, pick: &Pick, steps: &mut Vec<Step>) {
         self.say("");
         self.show(Extent::Top);
-        match self.picks.choice.pick(&title, pick) {
+        match self.picks.choice.pick(title, pick) {
             Picked::Kept => {}
             Picked::Track(write) => {
                 self.drop_older_pick();

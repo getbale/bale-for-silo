@@ -5,6 +5,7 @@
 //! Apple 417508d9; owner, 2026-11-18), not as Android's onVersionSelected, which clears both.
 
 mod auto_audio;
+mod auto_settings;
 mod chosen;
 
 use std::collections::HashMap;
@@ -22,7 +23,8 @@ use crate::track_preferences::{
     detail_owner_id, subtitle_choice,
 };
 
-use auto_audio::AudioCapabilities;
+pub use auto_audio::AudioCapabilities;
+pub use auto_settings::AutoSettings;
 pub use chosen::{Chosen, Launch};
 
 /// What a page holds of the choice. A series' page plays one episode after the other, each with its own picks.
@@ -41,17 +43,17 @@ pub struct TitleChoice {
 pub struct Viewer {
     /// Bale's display resolution matching; without it Auto takes the server's order.
     #[serde(rename = "match")]
-    display_match: Option<DisplayMatch>,
+    pub display_match: Option<DisplayMatch>,
     /// `None` until the viewer's settings are read: the page names no automatic track before that.
-    auto: Option<AutoTracks>,
+    pub auto: Option<AutoTracks>,
 }
 
 /// What decides the tracks nobody picked: the viewer's settings, and what the console can play.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
-struct AutoTracks {
-    audio_language: Option<String>,
-    subtitles: Option<AutoContext>,
-    audio: AudioCapabilities,
+pub struct AutoTracks {
+    pub audio_language: Option<String>,
+    pub subtitles: Option<AutoContext>,
+    pub audio: AudioCapabilities,
 }
 
 /// The viewer's picks for one title; `None` is Auto.
@@ -110,9 +112,9 @@ pub enum Picked {
 /// PUT /api/v2/audio-prefs/{owner_id} or subtitle-prefs; without a body the choice is taken back.
 #[derive(Debug, PartialEq, Serialize)]
 pub struct TrackWrite {
-    owner_id: String,
-    kind: SelectorKind,
-    body: Option<TrackChoice>,
+    pub owner_id: String,
+    pub kind: SelectorKind,
+    pub body: Option<TrackChoice>,
 }
 
 impl TitleChoice {

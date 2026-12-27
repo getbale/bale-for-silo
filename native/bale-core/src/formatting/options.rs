@@ -13,6 +13,7 @@ use super::{Edition, VersionChoice, playback_editions};
 use crate::dotnet::{eq_ignore_case, lower, non_empty, ordinal_cmp, ordinal_ignore_case_cmp};
 use crate::language::{display_name, subtitle_language_key};
 use crate::models::{AudioTrack, FileVersion, VersionSubtitleTrack};
+use crate::title_choice::Pick;
 use crate::track_preferences::combined_subtitle_selection_indexes;
 
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize, Serialize)]
@@ -40,14 +41,32 @@ pub struct MenuChoice<'a> {
 pub struct SelectorOption {
     pub title: String,
     pub detail: String,
-    is_selected: bool,
-    file_id: Option<String>,
-    track_index: Option<i32>,
-    edition_id: Option<String>,
-    is_enabled: bool,
+    pub is_selected: bool,
+    pub file_id: Option<String>,
+    pub track_index: Option<i32>,
+    pub edition_id: Option<String>,
+    pub is_enabled: bool,
 }
 
 impl SelectorOption {
+    /// What choosing this row of a selector picks.
+    pub fn pick(&self, kind: SelectorKind) -> Pick {
+        match kind {
+            SelectorKind::Edition => Pick::Edition {
+                edition: self.edition_id.clone(),
+            },
+            SelectorKind::Version => Pick::Version {
+                file: self.file_id.clone(),
+            },
+            SelectorKind::Audio => Pick::Audio {
+                track: self.track_index,
+            },
+            SelectorKind::Subtitles => Pick::Subtitles {
+                track: self.track_index,
+            },
+        }
+    }
+
     fn new(title: impl Into<String>, detail: impl Into<String>, is_selected: bool) -> Self {
         Self {
             title: title.into(),

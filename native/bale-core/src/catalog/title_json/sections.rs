@@ -52,20 +52,20 @@ impl SectionKind {
 #[derive(Serialize)]
 pub struct Section<'a> {
     pub kind: SectionKind,
-    title: &'a str,
+    pub title: &'a str,
     /// Beside the title.
-    count: Option<String>,
-    shape: &'static str,
+    pub count: Option<String>,
+    pub shape: &'static str,
     /// Every card carries the play sign.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
-    play_sign: bool,
-    cards: Vec<SectionCard<'a>>,
+    pub play_sign: bool,
+    pub cards: Vec<SectionCard<'a>>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    facts: Option<&'a [DetailFact]>,
+    pub facts: Option<&'a [DetailFact]>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    tabs: Vec<SeasonTab<'a>>,
+    pub tabs: Vec<SeasonTab<'a>>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    selected: Option<usize>,
+    pub selected: Option<usize>,
     /// The card the row rests on, and once the visible slot it is put in. The page's focus sets both.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub remember: Option<usize>,
@@ -73,15 +73,15 @@ pub struct Section<'a> {
     pub remember_slot: Option<usize>,
     /// Placeholders at the row's ends, for seasons still to come.
     #[serde(skip_serializing_if = "is_zero")]
-    skeletons_before: usize,
+    pub skeletons_before: usize,
     #[serde(skip_serializing_if = "is_zero")]
-    skeletons_after: usize,
+    pub skeletons_after: usize,
     /// The seasons aren't known yet.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
-    loading: bool,
+    pub loading: bool,
     /// What stands in the place of the cards.
     #[serde(skip_serializing_if = "Option::is_none")]
-    empty: Option<&'static str>,
+    pub empty: Option<&'static str>,
 }
 
 fn is_zero(count: &usize) -> bool {
@@ -89,59 +89,59 @@ fn is_zero(count: &usize) -> bool {
 }
 
 #[derive(Serialize)]
-struct SectionCard<'a> {
+pub struct SectionCard<'a> {
     #[serde(flatten)]
-    face: Face<'a>,
+    pub face: Face<'a>,
     /// Under a cast member's name.
     #[serde(skip_serializing_if = "Option::is_none")]
-    role: Option<&'a str>,
+    pub role: Option<&'a str>,
     /// An episode's tab.
     #[serde(skip_serializing_if = "Option::is_none")]
-    season: Option<usize>,
+    pub season: Option<usize>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
-    explore: bool,
+    pub explore: bool,
     /// An episode's art when it has no picture.
     #[serde(skip_serializing_if = "Option::is_none")]
-    title_art: Option<TitleArt<'a>>,
+    pub title_art: Option<TitleArt<'a>>,
     /// A card for episodes that aren't here.
     #[serde(skip_serializing_if = "Option::is_none")]
-    gap: Option<GapFace<'a>>,
+    pub gap: Option<GapFace<'a>>,
 }
 
 /// What a card for an upcoming episode, or for missing ones, shows in the place of a picture and says to Narrator. Its
 /// caption is the face's.
 #[derive(Serialize)]
-struct GapFace<'a> {
-    heading: String,
-    date: String,
-    spoken: String,
+pub struct GapFace<'a> {
+    pub heading: String,
+    pub date: String,
+    pub spoken: String,
     /// An episode's own still, else its series' art.
     #[serde(skip_serializing_if = "Option::is_none")]
-    still: Option<&'a str>,
+    pub still: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    background: Option<&'a str>,
+    pub background: Option<&'a str>,
     /// It has aired: its picture is gray.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
-    missing: bool,
+    pub missing: bool,
     /// Select does something: the card stands for several.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
-    opens: bool,
+    pub opens: bool,
 }
 
 #[derive(Serialize)]
-struct TitleArt<'a> {
+pub struct TitleArt<'a> {
     /// Empty for none: the background alone.
-    logo: &'a str,
+    pub logo: &'a str,
     #[serde(skip_serializing_if = "Option::is_none")]
-    background: Option<&'a str>,
+    pub background: Option<&'a str>,
 }
 
 #[derive(Serialize)]
-struct SeasonTab<'a> {
+pub struct SeasonTab<'a> {
     #[serde(flatten)]
-    tab: &'a Tab,
+    pub tab: &'a Tab,
     /// The season's number, by which events name the tab.
-    number: i64,
+    pub number: i64,
 }
 
 /// The rows that don't come with the title itself.

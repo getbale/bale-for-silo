@@ -36,7 +36,7 @@ use crate::calendar_calls::Month;
 use crate::skip_markers::MarkerTimeline;
 use episode_gaps::EpisodeGap;
 use episodes::{Episode, Season};
-use landing::{Landing, Layout};
+use landing::Landing;
 use rows::Row;
 use title::Title;
 
@@ -68,7 +68,7 @@ pub struct SeasonEpisodes {
 }
 
 /// What a title's page takes from the server after something on it was marked watched.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct TitleState {
     pub title: Arc<Title>,
     /// The episode Play plays: the player starts at the position in its own title.
@@ -107,10 +107,7 @@ impl Page {
     }
 
     pub fn of_rows(rows: Vec<Row>) -> Self {
-        Self::Landing(Landing {
-            rows,
-            layout: Layout::Rows,
-        })
+        Self::Landing(Landing::of_rows(rows))
     }
 
     /// Answers the question `name` with JSON.

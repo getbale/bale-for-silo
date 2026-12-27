@@ -1,4 +1,4 @@
-//! What C# asks about the page besides its drawing.
+//! What the page is asked besides its drawing.
 
 use serde_json::{Value, json};
 
@@ -14,8 +14,8 @@ fn a_card_has_what_opening_it_and_its_menu_need() {
     );
     let videos = json!([{ "site": "YouTube", "site_key": "k", "name": "First look" }]);
     server.set("title s", "videos", videos);
-    let collection = json!({ "content_id": "c", "type": "collection",
-        "collection": { "id": "c", "user_collection": false, "library_id": "7" } });
+    let collection = json!({ "id": "c", "user_collection": false, "library_id": "7",
+        "creator_profile_id": null });
     let facts = json!({ "title": "The set", "collection": collection,
         "library_types": { "7": "series" } });
     let cards = json!([driven::movie_card("m9")]);
@@ -36,9 +36,10 @@ fn a_card_has_what_opening_it_and_its_menu_need() {
     );
     let explore = card("collections", "\0collections-explore-all");
     assert_eq!(
-        (&explore["card"], &explore["library_type"]),
+        (&explore["card"]["collection"], &explore["library_type"]),
         (&collection, &json!("series"))
     );
+    assert_eq!(explore["card"]["title"], "The set");
     for (row, item) in [
         ("episodes", "9.9"),
         ("cast", "cast:1"),

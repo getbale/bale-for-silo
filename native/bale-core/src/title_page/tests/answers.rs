@@ -18,7 +18,7 @@ fn a_bad_event_is_an_error_that_quotes_nothing() {
         // An answer of another kind than its read.
         (format!(r#"{{"event":"answer","ask":{ask}}}"#), Some(&empty)),
     ] {
-        let error = page.page.step(event.as_bytes(), answer).unwrap_err();
+        let error = page.page.step_json(event.as_bytes(), answer).unwrap_err();
         assert!(!error.contains("secret"), "{error}");
     }
     let mut page = Driven::new(Server::series(&[4]));
@@ -27,7 +27,7 @@ fn a_bad_event_is_an_error_that_quotes_nothing() {
     let at = page.asked().iter().position(|read| read == "art").unwrap();
     let facts =
         json!({ "event": "answer", "ask": page.asked[at].0, "facts": { "title_art": "secret" } });
-    let error = page.page.step(facts.to_string().as_bytes(), None);
+    let error = page.page.step_json(facts.to_string().as_bytes(), None);
     assert!(!error.unwrap_err().contains("secret"));
     let unknown = page.page.call("secret", b"{}");
     assert!(unknown.is_err());

@@ -190,10 +190,13 @@ fn run(
             let state = memory.titles.title_state(api, &arguments(start)?)?;
             only_page(Page::TitleState(Box::new(state)))
         }
-        "title.similar" => only_page(title_calls::similar(api, &arguments(start)?)?),
+        "title.similar" => only_page(Page::Landing(title_calls::similar(
+            api,
+            &arguments(start)?,
+        )?)),
         "title.collections" => {
             let (row, page) = title_calls::collections(api, &arguments(start)?)?.unzip();
-            Ok((json(&row)?, page))
+            Ok((json(&row)?, page.map(Page::Landing)))
         }
         "title.favorite" => plain(&title_calls::is_favorite(api, &arguments(start)?)?),
         "calendar.month" => {

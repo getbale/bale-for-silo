@@ -15,15 +15,15 @@ use crate::catalog::title_json::SectionKind;
 use crate::playback_up_next::{SeasonChoiceInfo, first_in_season, next_in_season, next_season};
 
 /// What the player left when it closed (`SeriesPlaybackReturn` in C#).
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
 pub struct Played {
     /// The episode that played, or the next one when that was finished.
-    episode_id: String,
-    season: Option<i64>,
+    pub episode_id: String,
+    pub season: Option<i64>,
     /// The number of the finished episode, when the player didn't know yet which one is next.
-    finished: Option<i64>,
+    pub finished: Option<i64>,
     /// The episode the page started the player with.
-    started: Option<String>,
+    pub started: Option<String>,
 }
 
 /// A return from the player that the page still has to follow.

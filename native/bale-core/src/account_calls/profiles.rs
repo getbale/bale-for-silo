@@ -15,21 +15,21 @@ const CHANGE_PROBLEMS: [u16; 13] = [
 
 #[derive(Serialize)]
 pub struct Profile {
-    id: Option<String>,
-    name: Option<String>,
-    avatar: Option<String>,
-    avatar_url: Option<String>,
-    has_pin: Option<bool>,
-    is_primary: Option<bool>,
-    is_child: Option<bool>,
-    max_content_rating: Option<String>,
-    library_restrictions_enabled: Option<bool>,
-    allowed_library_ids: Option<Vec<Option<String>>>,
-    quality_preference: Option<String>,
-    language: Option<String>,
-    subtitle_language: Option<String>,
-    subtitle_mode: Option<String>,
-    show_forced_subtitles: Option<bool>,
+    pub id: Option<String>,
+    pub name: Option<String>,
+    pub avatar: Option<String>,
+    pub avatar_url: Option<String>,
+    pub has_pin: Option<bool>,
+    pub is_primary: Option<bool>,
+    pub is_child: Option<bool>,
+    pub max_content_rating: Option<String>,
+    pub library_restrictions_enabled: Option<bool>,
+    pub allowed_library_ids: Option<Vec<Option<String>>>,
+    pub quality_preference: Option<String>,
+    pub language: Option<String>,
+    pub subtitle_language: Option<String>,
+    pub subtitle_mode: Option<String>,
+    pub show_forced_subtitles: Option<bool>,
 }
 
 impl From<&Document> for Profile {
@@ -56,9 +56,9 @@ impl From<&Document> for Profile {
 
 #[derive(Serialize)]
 pub struct Profiles {
-    profiles: Vec<Profile>,
+    pub profiles: Vec<Profile>,
     /// How many the account can have.
-    max_profiles: Option<i64>,
+    pub max_profiles: Option<i64>,
 }
 
 pub fn list(api: Api) -> Result<Profiles, ApiError> {

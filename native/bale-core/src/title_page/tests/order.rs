@@ -117,7 +117,7 @@ impl Visit {
 
     fn step(&mut self, event: &Value, answer: Option<&Page>) {
         let event = event.to_string();
-        let steps = self.page.step(event.as_bytes(), answer).unwrap();
+        let steps = self.page.step_json(event.as_bytes(), answer).unwrap();
         self.log.push(event);
         let steps: Vec<Value> = serde_json::from_slice(&steps).unwrap();
         for step in steps {

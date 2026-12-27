@@ -1,6 +1,6 @@
 //! A title's page: what it shows, what it reads and where focus goes (ui-pages.md B.1; behavior-spec.md PM-Series, RT and
 //! FR). It reads nothing itself and has no clock: it takes one event at a time and answers with the steps that follow, which
-//! `TitlePage` in C# carries out. The exports are in `abi_title_page.rs`.
+//! its host carries out.
 //!
 //! Its state is made of parts that are missing, here or failed (`part.rs`). What to read follows from them (`reads.rs`), and so
 //! does what is shown: an answer changes a part, never the page around it. That is why the order of the answers makes no
@@ -9,6 +9,7 @@
 mod draw;
 mod events;
 mod focus;
+mod json;
 mod other_titles;
 mod part;
 mod picks;
@@ -16,6 +17,7 @@ mod questions;
 mod reads;
 mod returns;
 mod seasons;
+mod server;
 mod writes;
 
 use std::sync::Arc;
@@ -27,11 +29,9 @@ use crate::catalog::episodes::{playing, suggested};
 use crate::catalog::play_episode::PlayEpisode;
 use crate::catalog::title::Title;
 use crate::catalog::title_json::SectionKind;
-use crate::catalog::{Page, argument};
 
 use draw::{last_slot, middle_slot};
-use events::{Event, Extent, Loading, Step};
-use focus::{CardSpot, Focus, Spot};
+use focus::Focus;
 use other_titles::{Collections, OtherTitles};
 use part::Part;
 use picks::Picks;
@@ -39,6 +39,11 @@ use reads::Reads;
 use returns::PlayerReturn;
 use seasons::{Seasons, Start};
 use writes::{Outdated, Writes};
+
+pub use events::{Answer, Event, Extent, Loading, Read, Side, Step, Write};
+pub use focus::{CardSpot, Spot};
+pub use questions::{CardFacts, Ids, More, MoreAction, MoreRow, Progress, ShownFile, Target};
+pub use returns::Played;
 
 #[derive(Debug, Default)]
 pub struct TitlePage {
@@ -88,10 +93,10 @@ struct OwnTitle {
 }
 
 impl TitlePage {
-    /// Takes one event and answers with the steps that follow, both as JSON. `answer`: the page a read brought.
-    pub fn step(&mut self, event: &[u8], answer: Option<&Page>) -> Result<Vec<u8>, String> {
+    /// Takes one event and answers with the steps that follow.
+    pub fn step(&mut self, event: Event) -> Vec<Step> {
         let mut steps = Vec::new();
-        match argument("title page event", event)? {
+        match event {
             Event::Open {
                 id,
                 kind,
@@ -118,7 +123,7 @@ impl TitlePage {
             }
             Event::Answer { ask, .. } if self.write_ended(ask, true) => {}
             Event::Answer { ask, .. } if self.save_ended(ask, true, &mut steps) => {}
-            Event::Answer { ask, facts } => self.answered(ask, facts, answer)?,
+            Event::Answer { ask, answer } => self.answered(ask, answer, &mut steps),
             Event::Failed { ask, .. } if self.write_ended(ask, false) => {}
             Event::Failed { ask, .. } if self.save_ended(ask, false, &mut steps) => {}
             Event::Failed {
@@ -126,7 +131,7 @@ impl TitlePage {
                 not_found,
                 message,
             } => self.failed(ask, not_found, message, &mut steps),
-            Event::Focus(moved) => self.focus_moved(moved.into()),
+            Event::Focus(to) => self.focus_moved(to),
             Event::Key => self.key_pressed(),
             Event::Rested { tab } if self.focus.is_on_tab(tab) => self.pick_season(tab, false),
             Event::Rested { .. } => {}
@@ -144,7 +149,8 @@ impl TitlePage {
                     self.show(Extent::Top);
                 }
             }
-            Event::Pick(pick) => self.pick(&pick, answer, &mut steps),
+            Event::Pick(pick) => self.pick(&pick, &mut steps),
+            Event::PickFile { title, file } => self.pick_file(&title, file, &mut steps),
             Event::Saved { audio, subtitle } => self.saved_in_player(audio, subtitle),
             Event::CardFlags {
                 id,
@@ -168,7 +174,7 @@ impl TitlePage {
         self.settle();
         self.ask(&mut steps);
         steps.extend(self.redraw.take().map(|what| Step::Draw { what }));
-        serde_json::to_vec(&steps).map_err(|_| "a title page's steps are no JSON".to_owned())
+        steps
     }
 
     /// The title the page shows; None while an episode or a season still waits for its series.

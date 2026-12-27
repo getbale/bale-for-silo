@@ -36,7 +36,7 @@ pub unsafe extern "C" fn bale_core_title_page_step(
     let Some(event) = event else {
         return CALL_INVALID_ARGUMENT;
     };
-    let step = |page: &mut TitlePage| page.step(event, answer);
+    let step = |page: &mut TitlePage| page.step_json(event, answer);
     // SAFETY: as this function's.
     unsafe { on_page(page, "a title page event", step, output, output_len) }
 }

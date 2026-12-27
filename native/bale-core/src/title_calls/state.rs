@@ -5,7 +5,10 @@ use std::sync::Arc;
 
 use serde::Deserialize;
 
-use super::{EpisodesArguments, SeasonsArguments, TitleArguments, episodes, seasons, title};
+use super::{
+    EpisodesArguments, SeasonsArguments, TitleArguments, episodes, page_backdrop_width, seasons,
+    title,
+};
 use crate::api::{Api, ApiError};
 use crate::catalog::TitleState;
 use crate::catalog::episodes::{Episode, Season};
@@ -25,6 +28,26 @@ pub struct StateArguments {
     #[serde(default)]
     pub(super) library_id: Option<String>,
     backdrop_width: i32,
+}
+
+impl StateArguments {
+    /// As [`TitleArguments::for_page`].
+    pub fn for_page(
+        id: String,
+        series: Option<String>,
+        playing: Option<String>,
+        seasons: Vec<i64>,
+        library_id: Option<String>,
+    ) -> Self {
+        Self {
+            id,
+            series,
+            playing,
+            seasons,
+            library_id,
+            backdrop_width: page_backdrop_width(),
+        }
+    }
 }
 
 /// A read, with the arguments of its own call.

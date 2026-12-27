@@ -104,6 +104,13 @@ pub struct Landing {
 }
 
 impl Landing {
+    pub fn of_rows(rows: Vec<Row>) -> Self {
+        Self {
+            rows,
+            layout: Layout::Rows,
+        }
+    }
+
     /// The page with other rows, drawn as its own were.
     pub fn with_rows(&self, rows: Vec<Row>) -> Self {
         Self {

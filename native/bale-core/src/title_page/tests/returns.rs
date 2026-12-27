@@ -495,7 +495,7 @@ fn a_return_from_the_whole_collection_goes_back_to_explore_all() {
         let facts = json!({ "title": "The set", "collection": collection, "library_types": {} });
         json!({ "facts": facts, "cards": cards })
     };
-    let collection = json!({ "content_id": "c", "type": "collection" });
+    let collection = json!({ "id": "c", "user_collection": true });
     let mut server = Server::series(&[2]);
     server.put("collections", row(collection.clone(), &["a"]));
     let mut page = Driven::opened(server, "s", "series");

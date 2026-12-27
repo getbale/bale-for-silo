@@ -362,7 +362,7 @@ impl Driven {
 
     fn take(&mut self, event: &Value, answer: Option<&Page>) {
         let before = self.shown();
-        let steps = self.page.step(event.to_string().as_bytes(), answer);
+        let steps = self.page.step_json(event.to_string().as_bytes(), answer);
         let steps: Vec<Value> = serde_json::from_slice(&steps.unwrap()).unwrap();
         let reads = &self.page.reads;
         let dropped = self.asked.extract_if(.., |(ask, _)| !reads.waits_for(*ask));
