@@ -83,7 +83,7 @@ moves last, in one step, and everything it talks to moves before it. Each part s
 | Part | What | Why there |
 |---|---|---|
 | 7a (done 2026-12-27) | The session with the server: start, head start, new plans, progress, stop, the journal, lost and ended sessions | no screen, no film, tested on Linux; the journal must change hands in one step, with the same file |
-| 7b | Subtitles, closed captions, picture subtitles | the most independent group; its drawing is Rust already |
+| 7b (done 2026-12-27) | Subtitles, closed captions, picture subtitles | the most independent group; its drawing is Rust already |
 | 7c | What the viewer sees and presses: controls, options, pills, Up Next, notices, start screen | 78 names are shared inside this group, so it moves as a whole; a key needs its answer at once, so it is a direct call |
 | 7d | Opening and closing the film: FFmpegInteropX, the engine, the swap chain, media controls, memory | opening and closing belong together (nine steps in a fixed order, partly off the UI thread); the test app of step 0 has the frame. HDMI's HDR switch stays C# as long as it can, since our TV can't prove it |
 | 7e | The flows that take the lock, as one state in `bale-app`, tested with a film and a server that are pretended | then nothing of the player is left in C# but its place in the page |
@@ -161,6 +161,13 @@ an accepted password. The server search finds a server in the network and drops 
 back through the Xbox's Guide is the same process with the same page: an open card menu stood there as before, on the same entry,
 and a film had closed to its title page with Resume. Leaving for Dev Home still ends Bale (step 6). Not tested: the notice for a
 lost network, because the Xbox can only be reached over that network. About 4,400 lines of C# are gone with the two steps.
+
+Part 7b (0.2.9032.415) reads the same again: Home at 140 MiB in two fresh starts, 0.11 and 0.29 s for the page's first and last
+picture, half the keys under 1.04 ms and at most 6.45, the tour at 163, 620 and 192 MiB. One of eight films waited 0.14 s for the
+network; the other seven missed no frame. Tested on the Xbox: text subtitles with their own and with Bale's style, PGS in direct files
+and over HLS, DVD and DVB pictures, closed captions; from the start, after jumps, while paused, past the end of a PGS window; changed in
+the running film, several times in a row, off and on; a new colour from Settings; lines rising above the controls; Back at eight moments
+of a film's start and in the middle of a change; Edge in front and back. After ten films with subtitles the memory was where it began.
 
 What to expect: less memory in the menus, no more pauses from .NET's memory collection, a quicker start, a smaller package, much quicker
 builds, and one language. The test app used 68 to 80 MiB where Bale's Home used 211 to 235 (2026-12-11), but it had no server, no
