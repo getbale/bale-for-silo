@@ -120,28 +120,6 @@ internal sealed partial class DebugServer
 
     private const string RustShellUsage = "usage: GET /rust-shell or POST /rust-shell?fail={on|off}\n";
 
-    /// <summary>Runs on the UI thread: the focus line reads the model's XAML row.</summary>
-    private static string RustShellStats()
-    {
-        // Each line on its own: one failing reader prints its error instead of failing the whole request.
-        static string Line(Func<string> read)
-        {
-            try { return read(); }
-            catch (Exception ex) { return $"error {ex.GetType().Name}: {ex.Message}"; }
-        }
-        var failure = RustBar.LastOpenFailure is { } why ? "last open failure: " + why + "\n" : string.Empty;
-        return "rust-shell: " + (ShellPage.RustBarDown ? "down (the Rust bar failed to open; the next page or app resume tries again)" : "rust")
-            + (RustBar.FailOpens ? " (forced failure on)" : string.Empty) + "\n" + failure
-            + "bar open: " + Line(() => RustBar.Current is { IsOpen: true } bar
-                ? $"yes\nbar size: {bar.Size.Width:0.#}x{bar.Size.Height:0.#} epx at scale {bar.Size.Scale:0.##}\ntabs: {bar.Tabs}"
-                : "no") + "\n"
-            + "menu open: " + Line(() => RustMenu.Current is { IsOpen: true } menu && ShellPage.Current?.ProfileMenuVisible == true
-                ? $"yes\nmenu size: {menu.Size.Width:0.#}x{menu.Size.Height:0.#} epx at scale {menu.Size.Scale:0.##}\nmenu rows: {menu.Rows}" : "no") + "\n"
-            + "cascade: " + Line(() => RustPieces.Current is { IsOpen: true, Menu: not "none" } pieces ? $"{pieces.Menu} (drawn from the model)\ncascade rows: {pieces.Rows}" : "none") + "\n"
-            + "keys: " + Line(() => ShellPage.Current?.RustShellFocusText() ?? "none (no bar)") + "\n"
-            + "drawing: " + Line(() => RustBar.Current is { IsOpen: true } ? RustBar.ShellMemory() : "bar closed") + "\n";
-    }
-
     private const string RustHomeSectionsUsage = "usage: GET /rust-home-sections\n";
 
     private static async Task<(string Status, string Body)> RustHomeSectionsStatsAsync()

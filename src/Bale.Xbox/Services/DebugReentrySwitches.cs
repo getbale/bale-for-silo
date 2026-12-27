@@ -3,14 +3,14 @@ namespace Bale.Xbox.Services;
 
 /// <summary>
 /// Re-entry memory ablations (docs/ui-memory.md, "Home re-entry bisect"): each switch turns off or alters one piece of
-/// work the cached shell does when it comes back (Back from Detail, Settings, the player…). "shell-cache" off builds a
-/// new shell on every return instead (same doc, "Fresh shell and Home tree"). "playback-teardown=off" keeps cached menu
-/// trees during video. The Home-only switches went with the XAML Browse page. Memory only: restart/reset turns all on;
-/// nothing is saved to settings or the art cache.
+/// work the cached shell does when it comes back (Back from Detail, Settings, the player…). "playback-teardown=off" keeps cached
+/// menu trees during video. Memory only: restart/reset turns all on; nothing is saved to settings or the art cache.
 /// </summary>
 internal sealed class DebugReentrySwitches
 {
     internal const string Names = "art-reuse|fade|overlap|residency|shell-cache|playback-teardown";
+    /// <summary>Taken as before, and nothing changes: what a shell knows is Rust's, and there is no cached tree to do without.</summary>
+    private const string Over = "shell-cache";
     private static readonly string[] Keys = Names.Split('|');
     private const int DefaultDisabled = 0;
     private int _disabled = DefaultDisabled;
@@ -45,7 +45,8 @@ internal sealed class DebugReentrySwitches
     internal string Describe()
     {
         var disabled = Volatile.Read(ref _disabled);
-        return string.Join(" ", Keys.Select((key, index) => $"{key}={((disabled & (1 << index)) == 0 ? "on" : "off")}"));
+        return string.Join(" ", Keys.Select((key, index) =>
+            key == Over ? key + "=does-nothing-any-more" : $"{key}={((disabled & (1 << index)) == 0 ? "on" : "off")}"));
     }
 }
 

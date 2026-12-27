@@ -10,6 +10,7 @@ from zipfile import ZipFile
 
 
 REQUIRED = frozenset("""
+    bale_app_back
     bale_app_create
     bale_app_free
     bale_app_open
@@ -21,25 +22,11 @@ REQUIRED = frozenset("""
     bale_app_title
     bale_ui_abi_version
     bale_ui_artwork_pending
-    bale_ui_bar_close
-    bale_ui_bar_open
-    bale_ui_bar_resize
-    bale_ui_bar_set
-    bale_ui_bar_tab_center
-    bale_ui_bar_toast_room
     bale_ui_close
     bale_ui_detail_focus_action
     bale_ui_focus
     bale_ui_free
     bale_ui_key
-    bale_ui_menu_close
-    bale_ui_menu_open
-    bale_ui_menu_resize
-    bale_ui_menu_set
-    bale_ui_pieces_close
-    bale_ui_pieces_open
-    bale_ui_pieces_resize
-    bale_ui_pieces_set
     bale_ui_player_focus
     bale_ui_player_measure
     bale_ui_player_open
@@ -81,6 +68,8 @@ DEBUG_ONLY = frozenset("""
     bale_app_describe
     bale_app_fail_next_call
     bale_app_overlays_describe
+    bale_app_shell_fail
+    bale_app_shell_stats
     bale_ui_open
     bale_ui_shell_memory
     bale_ui_stats

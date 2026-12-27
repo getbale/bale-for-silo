@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::host::ToastKind;
-use crate::overlays::host::{Ask, Bar, Room, Tell};
+use crate::overlays::host::{Ask, Tell};
 
 /// The .NET tests hold the host to the same samples (OverlayTests).
 #[test]
@@ -47,18 +47,6 @@ fn asked() -> Vec<Ask> {
             detail: None,
             kind: ToastKind::Info,
         },
-        Ask::Room {
-            toast: 3,
-            room: Some(Room {
-                bar: Bar::Shell,
-                control: [881.0, 27.0, 28.0, 28.0],
-                limit: 590.5,
-            }),
-        },
-        Ask::Room {
-            toast: 3,
-            room: None,
-        },
         Ask::IsShowing { toast: 3 },
         Ask::HideToast { toast: 3 },
         Ask::Leave,
@@ -93,7 +81,6 @@ fn asked() -> Vec<Ask> {
 fn told() -> Vec<Tell> {
     vec![
         Tell::Look,
-        Tell::FindRoom { toast: 3 },
         Tell::Announce {
             text: "Request sent. Soon".into(),
             is_urgent: false,

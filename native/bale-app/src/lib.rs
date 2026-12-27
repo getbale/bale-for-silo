@@ -6,6 +6,7 @@
 //! tested on Linux. native/bale-native runs the pages: it draws, reads and tells the host.
 
 pub mod accounts_page;
+pub mod back_bar;
 pub mod calendar_page;
 pub mod card_grid;
 pub mod card_menu;
@@ -17,6 +18,7 @@ pub mod failure_text;
 pub mod grid_page;
 pub mod home_sections_page;
 pub mod host;
+pub mod in_session;
 pub mod landing_cards;
 pub mod landing_page;
 mod landing_rows;
@@ -35,6 +37,7 @@ pub mod requests_page;
 mod saved_accounts;
 pub mod search_page;
 pub mod settings_page;
+pub mod shell;
 pub mod sign_in_page;
 pub mod text_fields;
 pub mod title_page;

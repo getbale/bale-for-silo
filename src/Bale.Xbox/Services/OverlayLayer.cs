@@ -132,9 +132,6 @@ internal static unsafe partial class OverlayLayer
                 TellWindow();
                 Ask(OverlayAsk.Accent(ProfileAccent.Mark));
                 break;
-            case "find_room":
-                Ask(OverlayAsk.Room(told.GetProperty("toast").GetInt64(), Room()));
-                break;
             case "announce":
                 Announce(told.GetProperty("text").GetString()!, told.GetProperty("is_urgent").GetBoolean());
                 break;
@@ -161,18 +158,6 @@ internal static unsafe partial class OverlayLayer
                 break;
         }
     }
-
-    /// <summary>Beside the rightmost control of the bar that the page on screen has; null: it has none.</summary>
-    private static OverlayRoom? Room()
-    {
-        var page = (Window.Current.Content as Frame)?.Content as Page;
-        if (page is ShellPage shell && shell.ToastRoom() is { } bar) return Room(isShell: true, bar.Control, bar.Limit);
-        if (page is not null && Controls.BackBar.ToastRoom(page) is { } back) return Room(isShell: false, back.Control, back.Limit);
-        return null;
-    }
-
-    private static OverlayRoom Room(bool isShell, Windows.Foundation.Rect control, double limit) =>
-        new(isShell, control.X, control.Y, control.Width, control.Height, limit);
 
     private static void Announce(string text, bool isUrgent)
     {

@@ -11,8 +11,12 @@
 //!   asked for it (`Request::OverShell`); a null container takes the place back.
 //! - `bale_app_title(app, id, length)`: the title that the page's last request was about (`Request::OpenPlayer`), as a page
 //!   handle of bale-core; null when it has no such title.
+//! - `bale_app_back(app, is_first, has_focus)`: Back, for the shell over the page on screen (`shell_screen.rs`).
 //! - `bale_app_free(app)`: from any thread.
+//!
+//! One page is on screen at a time, and the shell over it: that is a page too, in a container of its own.
 
+mod above;
 mod fields;
 mod follow;
 mod overlay_drawing;
@@ -21,6 +25,7 @@ mod overlays;
 mod overlays_abi;
 mod run;
 mod screens;
+mod shell_screen;
 mod timers;
 
 use std::ffi::c_void;
@@ -41,6 +46,7 @@ use bale_app::request_title_page::RequestTitlePage;
 use bale_app::requests_page::RequestsPage;
 use bale_app::search_page::SearchPage;
 use bale_app::settings_page::SettingsPage;
+use bale_app::shell::Shell;
 use bale_app::sign_in_page::SignInPage;
 use bale_app::title_page::TitlePage;
 use bale_core::abi_api::ApiSession;
@@ -51,10 +57,11 @@ use windows_core::{IInspectable, Interface};
 
 use self::run::{Common, Requests, Running};
 use super::{
-    E_HANDLE, E_INVALIDARG, E_POINTER, E_UNEXPECTED, OK, STATE, guard, open_page, pixels, text,
-    to_host_units,
+    E_HANDLE, E_INVALIDARG, E_POINTER, E_UNEXPECTED, OK, Place, STATE, guard, guard_at, open_page,
+    pixels, text, to_host_units,
 };
 
+pub use self::above::{go_above, key_of_back};
 #[cfg(feature = "debug-probes")]
 pub use self::fields::stats as field_stats;
 pub use self::overlays::key_of_page;
@@ -119,6 +126,7 @@ pub unsafe extern "C" fn bale_app_create(
                 Start::Accounts => Box::new(AccountsPage::default()),
                 Start::ChangeAccount => Box::new(ChangeAccountPage::default()),
                 Start::SignIn(start) => Box::new(SignInPage::new(start)),
+                Start::Shell(start) => Box::new(Shell::new(start)),
             }
         });
         match created {
@@ -163,9 +171,10 @@ pub unsafe extern "C" fn bale_app_open(
     let Some(Ok(attach)) = attach else {
         return E_INVALIDARG;
     };
-    if run::with(app, |_| ()).is_none() {
+    let Some(kind) = run::with(app, Running::kind) else {
         return E_HANDLE;
-    }
+    };
+    let place = kind.place();
     // SAFETY: the caller's promises, passed on.
     let opened = unsafe {
         open_page(
@@ -173,6 +182,7 @@ pub unsafe extern "C" fn bale_app_open(
             (width, height, scale),
             (assets, assets_length),
             handle,
+            place,
             |host| {
                 let gone = || Err(windows_core::HRESULT(E_HANDLE).into());
                 run::with(app, |page| page.install(app, host)).unwrap_or_else(gone)
@@ -182,12 +192,21 @@ pub unsafe extern "C" fn bale_app_open(
     if opened != OK {
         return opened;
     }
-    guard("app open", || {
-        let Some(handle) = STATE.with_borrow(|state| Some(state.open.as_ref()?.handle)) else {
+    guard_at(place, "app open", || {
+        let opened = STATE.with_borrow_mut(|state| {
+            let open = state.at(place).as_ref()?;
+            Some((open.handle, open.bar.clone(), open.assets.join("Fonts")))
+        });
+        let (Some((handle, bar, fonts)), Some(window)) = (opened, pixels(width, height, scale))
+        else {
             return E_UNEXPECTED;
         };
-        run::on_screen(app, handle, requests);
-        let attach = Box::new(attach);
+        run::on_screen(app, place, handle, requests);
+        let mut attach = Box::new(attach);
+        run::complete(app, &mut attach);
+        if place == Place::Page {
+            above::give_bar(app, &attach, &bar, window, &fonts);
+        }
         run::tell(app, Common::Open { attach, scale });
         OK
     })
@@ -201,16 +220,18 @@ pub unsafe extern "C" fn bale_app_open(
 pub unsafe extern "C" fn bale_app_tell(app: u64, json: *const u8, length: usize) -> i32 {
     // SAFETY: the caller's promise.
     let told = unsafe { text(json, length) }.map(serde_json::from_str::<Told>);
-    let Some(Ok(told)) = told else {
+    let Some(Ok(mut told)) = told else {
         log::write("the host told a page something it doesn't know");
         return E_INVALIDARG;
     };
-    guard("app tell", || {
+    run::guarded(app, || {
         if matches!(told, Told::Left) {
             run::left(app);
         }
+        if let Told::Look(look) = &mut told {
+            run::complete_look(app, look);
+        }
         run::tell(app, Common::Told(told));
-        OK
     })
 }
 

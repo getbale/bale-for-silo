@@ -157,11 +157,24 @@ pub struct Layout {
     pub settings_choice_panel_width: f32,
 }
 
+fn snapped(p: &Platform, x: f32) -> f32 {
+    (x / p.step + 0.001).floor() * p.step
+}
+
+/// §2.1: a 270th of the canvas' height.
+fn unit_of(p: &Platform) -> f32 {
+    p.height / 270.0
+}
+
+fn units_of(p: &Platform, n: f32) -> f32 {
+    snapped(p, n * unit_of(p))
+}
+
 impl Layout {
     pub fn new(p: Platform) -> Self {
-        let snap = |x: f32| (x / p.step + 0.001).floor() * p.step;
-        let unit = p.height / 270.0;
-        let u = |n: f32| snap(n * unit);
+        let snap = |x: f32| snapped(&p, x);
+        let unit = unit_of(&p);
+        let u = |n: f32| units_of(&p, n);
         let snap_unit = |x: f32| snap((x / unit).floor() * unit);
 
         let (gap_s, gap_m, gap_l) = (u(4.0), u(8.0), u(12.0));
@@ -299,6 +312,11 @@ impl Layout {
 
     pub fn safe_top(&self) -> f32 {
         self.bar_top
+    }
+
+    /// `n` of the layout's units (§2.1), for a size that only one part of the app has.
+    pub fn units(&self, n: f32) -> f32 {
+        units_of(&self.platform, n)
     }
 
     /// A row's height from its heading to the end of its card titles.
@@ -461,8 +479,8 @@ pub fn progress_bar_top(card_height: f32, inset: f32, bar: f32) -> f32 {
     card_height - inset - bar
 }
 
-/// A drop shadow: its colour (0xRRGGBB, alpha ignored), opacity, blur and downward offset in pixels.
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// A drop shadow: its colour (0xRRGGBB, alpha ignored), opacity, blur and downward offset, in pixels where it is drawn.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Shade {
     pub color: u32,
     pub opacity: f32,

@@ -41,6 +41,9 @@ pub mod sample;
 mod search;
 pub mod settings;
 mod shelf;
+pub mod shell;
+#[cfg(feature = "debug-probes")]
+pub mod shell_stats;
 pub mod signin;
 mod slot;
 pub mod status_line;

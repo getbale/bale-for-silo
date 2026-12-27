@@ -89,7 +89,7 @@ public class DebugUiMemoryTests
         Assert.EndsWith("shells=0/2 landings=0/1 (alive/created)", state.Describe());
     }
 
-    /// <summary>PageFrame tracks every navigation: a cached shell coming back is one identity, a fresh one (shell-cache=off) another.</summary>
+    /// <summary>PageFrame tracks every navigation: a cached shell coming back is one identity, a fresh one another.</summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static WeakReference<object>[] TrackShells(DebugUiMemoryState state)
     {

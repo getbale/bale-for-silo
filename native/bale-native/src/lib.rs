@@ -5,14 +5,14 @@
 //!
 //! The C ABI of the pages, declared again in `src/Bale.Xbox/Services/RustUi.cs`:
 //!
-//! - Every call but `bale_ui_abi_version`, `bale_ui_free` and `bale_app_free` comes from the XAML UI thread, which owns the one page.
+//! - Every call but `bale_ui_abi_version`, `bale_ui_free` and `bale_app_free` comes from the XAML UI thread, which owns the pages.
 //! - A handle is a number, not a pointer. It goes stale when its page closes, and calls with a stale or foreign one
 //!   change nothing: closing twice is safe.
 //! - Results are HRESULTs, negative on failure; `bale_ui_key`'s is one of [`Reply`] when not negative.
 //! - The two WinRT pointers are borrowed for the call. The page holds its own references, and drops them, its visuals,
 //!   its graphics device and its threads' work when it closes.
 //! - Panics stop at the boundary, and end the page alone (`E_UNEXPECTED`).
-//! - One page at a time: Home (`bale_ui_open`) or a page of bale-app (`bale_app_open`);
+//! - One page at a time: Home (`bale_ui_open`) or a page of bale-app (`bale_app_open`), and the shell over it (ABI 81);
 //!   ABI 19 adds the player controls
 //!   (`bale_ui_player_open`, `_set`, `_show`, `_progress`, `_focus`), ABI 20 its track menus (`bale_ui_player_menu`);
 //!   `bale_ui_key`, `bale_ui_focus`, `bale_ui_resize`, `bale_ui_suspend`, `bale_ui_resume`, `bale_ui_stats` and
@@ -96,6 +96,10 @@
 //! ABI 80: the player's subtitles, closed captions and picture subtitles are Rust (`bale_ui_subtitles_*`, `subtitles_abi.rs`),
 //! which draws them through bale_gpu.dll itself. The page tells them its mounts, its clock and the viewer's picks.
 //!
+//! ABI 81: the shell over a root page is a `bale_app_*` page too, in a container of its own beside
+//! the root page's: its bar, the menus of the bar and what they do. `bale_app_back` tells it of Back before the page under
+//! the bar and after it. `bale_ui_bar_*`, `bale_ui_menu_*` and `bale_ui_pieces_*` are gone with the host's own bar.
+//!
 //! ABI 34: bale_ui_close(handle, transition) leaves the last grid, landing or Detail visual
 //! on the outgoing host until XAML unloads it when transition is nonzero. bale_ui_return_slot reads the focused landing slot or
 //! grid line. bale_ui_artwork_pending returns 1 for visible disk decodes still pending.
@@ -143,6 +147,8 @@ enum Reply {
     LeaveUp = 2,
     /// Back with nothing left to go back to on the page: the host goes back.
     LeaveBack = 3,
+    /// Select on the page's Back: the host goes back, as for the Back key.
+    GoBack = 4,
 }
 
 /// The reply to a press: `changed` is whether it did something on the page.

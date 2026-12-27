@@ -5,7 +5,6 @@ use std::time::Duration;
 
 use ui::toast::{Anchor, Content, FADE_MS, Kind, SHOWN_MS};
 
-use super::host::Room;
 use super::{Step, Timer, Window};
 use crate::host::ToastKind;
 
@@ -14,6 +13,24 @@ pub struct Toast {
     pub title: String,
     pub detail: Option<String>,
     pub kind: ToastKind,
+}
+
+/// The room beside a bar over the page, in the window's units.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Room {
+    pub bar: Bar,
+    /// The bar's rightmost control: left, top, width and height.
+    pub control: [f32; 4],
+    /// The leftmost that something beside it may reach.
+    pub limit: f32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Bar {
+    /// The shell's.
+    Shell,
+    /// The one with Back, over a page that covers the shell.
+    Back,
 }
 
 #[derive(Default)]
@@ -131,8 +148,8 @@ impl Toasts {
         let shown = self.shown.as_ref()?;
         let place = match shown.room {
             Some(Room { bar, .. }) => match bar {
-                super::host::Bar::Shell => "bar",
-                super::host::Bar::Back => "back",
+                Bar::Shell => "bar",
+                Bar::Back => "back",
             },
             None => "corner",
         };

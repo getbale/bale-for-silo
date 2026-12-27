@@ -169,6 +169,11 @@ impl Surface {
         Ok(())
     }
 
+    /// `text`'s width in pixels, for a surface whose boxes follow it.
+    pub fn advance(&self, text: &Text) -> Result<f32> {
+        self.gfx.advance(text)
+    }
+
     pub fn set(&mut self, scale: f32, pieces: Vec<Piece>) -> Result<()> {
         if self.scale != scale {
             self.part.reset()?;

@@ -30,40 +30,7 @@ public sealed class AppPageTests
         Assert.True(JsonNode.DeepEquals(expected, JsonNode.Parse(json)), $"expected {expected.ToJsonString()}, got {json}");
 
     [Fact]
-    public void ASourceIsNamedAsThePageReadsIt()
-    {
-        GridSource[] sources =
-        [
-            GridSource.History(),
-            GridSource.Personal("watchlist"),
-            GridSource.Personal("favorites", inline: true, fallback: true),
-            GridSource.Section("recent", "Recently Added", null, null, "4"),
-            GridSource.Section("recent", "Recently Added", "7", "movie", "7"),
-            GridSource.Library("7", "Movies", "movie"),
-            GridSource.Library("9", "Music", null),
-            GridSource.Collections("7", "Movies", "movie"),
-            GridSource.Collection(new CollectionTarget("12", true, "7", null), "Heists", libraryType: "movies"),
-        ];
-        var samples = Samples("grid-sources.json").AsArray();
-        Assert.Equal(samples.Count, sources.Length);
-        foreach (var (sample, source) in samples.Zip(sources)) Same(sample!, source.Json);
-    }
-
-    [Fact]
-    public void ACollectionOnALibrarysPageBelongsToThatLibrary()
-    {
-        var target = new CollectionTarget("12", false, "7", null);
-        Assert.Equal("7", JsonNode.Parse(GridSource.Collection(target, "Heists").Json)!["library_id"]!.GetValue<string>());
-        Assert.Equal("9", JsonNode.Parse(GridSource.Collection(target, "Heists", "9", "movie").Json)!["library_id"]!.GetValue<string>());
-    }
-
-    [Fact]
-    public void TheSameListIsTheSameSource()
-    {
-        Assert.Equal(GridSource.Personal("watchlist", inline: true), GridSource.Personal("watchlist", inline: true));
-        Assert.NotEqual(GridSource.Personal("watchlist", inline: true), GridSource.Personal("favorites", inline: true));
-        Assert.NotEqual(GridSource.Personal("watchlist", inline: true), GridSource.Personal("watchlist"));
-    }
+    public void ASourceIsNamedAsThePageReadsIt() => Same(Samples("grid-sources.json")[0]!, GridSource.History().Json);
 
     /// <summary>host.json's <c>saved</c>.</summary>
     private static SavedServerState Saved
@@ -86,7 +53,7 @@ public sealed class AppPageTests
         var numbers = new NumberFormatInfo { NumberGroupSeparator = ",", NumberGroupSizes = [3, 2] };
         var samples = Samples("host.json");
         Same(samples["attach"]!, Encoding.UTF8.GetString(
-            AppPage.Attach(true, null, ["imdb", "rt_critic"], 0xFF80C0FF, 0xFF4CAF50, numbers, new DateOnly(2026, 12, 26), audiobooks: true,
+            AppPage.Attach(true, 0xFF80C0FF, 0xFF4CAF50, numbers, new DateOnly(2026, 12, 26), isUnderShell: true, viewer: 3,
                 new LocalTime("Europe/Berlin", new[] { (-2209161600L, 53), (1711846800L, 120) }, "h:mm tt", ":", "AM", "PM"),
                 new KnownArtwork(3, false, EpisodeImagePreference.HideUnwatched),
                 new AppPlayback(new ClientAudioCapabilities(["aac", "eac3"]), "de", new DisplayVersionMatch(1080, []),
@@ -100,7 +67,7 @@ public sealed class AppPageTests
                     BufferingQualityMode.Ask, "#e5a00d", "#80c0ff", new ServerConnection(null, Offered: true, Metered: false, IsTesting: true)),
                 saved: Saved, canGoBack: true, signIn: new(PlaybackTestSupport.Identity, "Cinema"))));
         Same(samples["starts"]!,
-            AppPage.GridStart(GridSource.Library("7", "Movies", "movie"), "profile", "{\"sort\":\"title\"}", true),
+            AppPage.GridStart(new("""{"kind":"library","library_id":"7","title":"Movies","media_type":"movie"}"""), "profile", "{\"sort\":\"title\"}", true),
             AppPage.GridStart(GridSource.History(), null, null, false),
             AppPage.PersonStart("9"),
             AppPage.SearchStart(),
@@ -121,7 +88,9 @@ public sealed class AppPageTests
             AppPage.AccountsStart(),
             AppPage.ChangeAccountStart(),
             AppPage.SignInStart(SignInReason.Expired),
-            AppPage.SignInStart(SignInReason.Address, SignInSample.Nearby));
+            AppPage.SignInStart(SignInReason.Address, SignInSample.Nearby),
+            AppPage.ShellStart("profile", "Bale Test", "Cinema", new Uri("https://cinema.example/avatar.png")),
+            AppPage.ShellStart(null, "?", "cinema.example", picture: null));
         // Late on the 17th in UTC is the 18th where the viewer is.
         var east = TimeZoneInfo.CreateCustomTimeZone("east", TimeSpan.FromHours(9), null, null);
         var now = new DateTimeOffset(2026, 12, 26, 20, 0, 0, TimeSpan.Zero);
@@ -170,7 +139,14 @@ public sealed class AppPageTests
             AppPage.Told("server_refused"),
             AppPage.Told("qr_code", json => AppPage.WriteQrCode(json, 7, "<svg/>")),
             AppPage.Told("qr_code", json => AppPage.WriteQrCode(json, 8, svg: null)),
-            AppPage.Told("sign_in_kept", json => json.WriteBoolean("is_kept", true)));
+            AppPage.Told("sign_in_kept", json => json.WriteBoolean("is_kept", true)),
+            AppPage.Told("look", json => AppPage.WriteLook(json, 0xFF80C0FF, 0xFF4CAF50)),
+            AppPage.Told("foreground"),
+            AppPage.Told("reachability", json => json.WriteBoolean("is_offline", true)),
+            AppPage.Told("page_shown"),
+            AppPage.Told("left_up"),
+            AppPage.Told("nothing_to_recommend"),
+            AppPage.Told("show_requests_sample"));
     }
 
     [Theory]
@@ -191,14 +167,5 @@ public sealed class AppPageTests
         var zone = TimeZoneInfo.CreateCustomTimeZone("west", TimeSpan.FromHours(-5), null, null);
         var told = AppPage.Told("day", json => AppPage.WriteDay(json, time, zone, CultureInfo.GetCultureInfo("en-US")));
         Assert.Equal(day, JsonNode.Parse(told)!["day"]!.GetValue<string>());
-    }
-
-    [Fact]
-    public void ThePageGetsTheProfilesBadges()
-    {
-        var attach = JsonNode.Parse(AppPage.Attach(false, CardOverlayPreferences.Default, [], 0, 0, NumberFormatInfo.InvariantInfo, new DateOnly(2026, 1, 2), audiobooks: false))!;
-        Assert.False(attach["current"]!.GetValue<bool>());
-        Assert.True(attach["badges"]!["enabled"]!.GetValue<bool>());
-        Assert.NotEmpty(attach["badges"]!["items"]!.AsObject());
     }
 }

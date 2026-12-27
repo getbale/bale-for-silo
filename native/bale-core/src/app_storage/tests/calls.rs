@@ -18,7 +18,6 @@ fn every_setting_can_be_read_and_written_by_what_it_is() {
         setting
     };
     let server = json!({ "server": "https://tv.example" });
-    let tab = json!({ "account_scope": "a", "profile": "p", "tab": "Movies" });
     for (setting, unset, value) in [
         (
             of("opens_last_profile", json!({})),
@@ -48,7 +47,6 @@ fn every_setting_can_be_read_and_written_by_what_it_is() {
             json!("https://tv.example/m"),
         ),
         (of("server_accent", server), json!(null), json!("#102030")),
-        (of("library_of_tab", tab), json!(null), json!("7")),
         (
             of("profile_accent", json!({ "profile_scope": "p" })),
             json!(null),
@@ -97,7 +95,7 @@ fn every_setting_can_be_read_and_written_by_what_it_is() {
         );
     }
     let all = settings.all().unwrap();
-    assert_eq!(all.len(), 14);
+    assert_eq!(all.len(), 13);
     assert!(
         all.iter()
             .all(|(name, _)| names::of_setting(name).is_some())

@@ -2,7 +2,6 @@ using System.Globalization;
 using System.Text.Json;
 using Bale.Core.Browse;
 using Bale.Core.Detail;
-using Bale.Core.Layout;
 using Bale.Core.Native;
 using Bale.Core.Settings;
 using Bale.Xbox.Controls;
@@ -80,8 +79,8 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
 
     private static float PixelScale => (float)DisplayInformation.GetForCurrentView().RawPixelsPerViewPixel;
 
-    /// <summary>In the shell's own frame (For You's saved lists, a library's Collections, Requests), under its top bar.</summary>
-    private bool Inline => _bar is null && ShellPage.Current is { } shell && !ReferenceEquals(Frame, shell.Frame);
+    /// <summary>In the shell's own frame, under its top bar. Any other page has a bar of its own, which Rust draws with it.</summary>
+    private bool Inline => _entry is not { HasOwnBar: true } && ShellPage.Current is { } shell && !ReferenceEquals(Frame, shell.Frame);
 
     // ---- On and off the screen
 
@@ -92,10 +91,8 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
         if (_entry?.Title is { } title) OnNavigatedToTitle(title);
         // A title's own backdrop is all there is behind it.
         else AccentGradient.Attach(Root);
-        if (_entry is not { HasOwnBar: true } own) return;
-        AddBar(hasBack: own.Kind is RustAppEntry.ProfileEditorKind or RustAppEntry.ProfilePictureKind);
         // Until the page says that it has something to draw.
-        if (ShowsProfiles && own.Made is null) SetCover("start");
+        if (ShowsProfiles && _entry is { Made: null }) SetCover("start");
     }
 
     protected override void OnNavigatedFrom(NavigationEventArgs e)
@@ -134,8 +131,6 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
             _container = null;
             LeaveSaved();
             SetCover("none");
-            // The page can't say it. What Back does without it: OnBack.
-            if (_bar is { } bar && entry.IsNobodys) bar.ShowBack = Frame.CanGoBack;
             _failure.Show();
             return;
         }
@@ -160,11 +155,11 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
             artwork = entry.Client.Settings.KnownArtwork();
             _artworkGeneration = artwork.Generation;
         }
-        return AppPage.Attach(entry.IsCurrent(Session.Client), MenuCardOverlays.Current, entry.Client.LibraryBrowse.RatingSources.Shown,
-            RustUi.AccentTextArgb(), ProfileAccent.Mark, NumberFormatInfo.CurrentInfo, DateOnly.FromDateTime(DateTime.Today),
-            TopMenuSettings.ShowAudiobooks(entry.Client), time, artwork,
-            entry.Title is { } title ? Playback(entry.Client, title) : null,
-            entry.Title is null ? null : new DateTimeOffset(DateTime.Today.AddDays(1)).ToUnixTimeSeconds(), LastViewerOf(entry), xbox);
+        return AppPage.Attach(entry.IsCurrent(Session.Client), RustUi.AccentTextArgb(), ProfileAccent.Mark, NumberFormatInfo.CurrentInfo,
+            DateOnly.FromDateTime(DateTime.Today), isUnderShell: Inline, time: time, artwork: artwork,
+            playback: entry.Title is { } title ? Playback(entry.Client, title) : null,
+            tomorrow: entry.Title is null ? null : new DateTimeOffset(DateTime.Today.AddDays(1)).ToUnixTimeSeconds(),
+            lastViewer: LastViewerOf(entry), xbox: xbox);
     }
 
     private void Close()
@@ -264,9 +259,6 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
             case "request_title" when CanOpen(entry):
                 OuterFrame.Navigate(typeof(RustAppPage), RustAppEntry.RequestTitle(Text(request, "type")!, request.GetProperty("tmdb_id").GetInt64(), entry.Client));
                 break;
-            case "focus_above":
-                FocusAbove();
-                break;
             case "day":
                 entry.Page.TellDay(Text(request, "time")!);
                 break;
@@ -288,9 +280,6 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
             case "go_back":
                 GoBack(entry);
                 break;
-            case "back_button" when CanOpen(entry) && _bar is { } bar:
-                bar.ShowBack = request.GetProperty("shown").GetBoolean();
-                break;
             default:
                 if (entry.SignsIn is not null) OnSignInRequest(entry, request);
                 else if (entry.IsNobodys) OnAccountsRequest(entry, request);
@@ -308,11 +297,10 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
     /// <summary>A Library tab's pages live in the shell's frame; Detail and a Collection still cover the shell.</summary>
     private Frame OuterFrame => ShellPage.Current?.Frame ?? Frame;
 
-    /// <summary>The badges or the rating sources were read again: a page on screen gets them.</summary>
-    internal static void TellLook()
+    /// <summary>The page on screen gets the accent that counts now.</summary>
+    private static void TellLook()
     {
-        if (RustUi.Current?.App is { } page && Session.Client is { } client)
-            page.TellLook(MenuCardOverlays.Current, client.LibraryBrowse.RatingSources.Shown, RustUi.AccentTextArgb(), ProfileAccent.Mark);
+        if (Session.Client is not null) RustUi.Current?.App?.TellLook(RustUi.AccentTextArgb(), ProfileAccent.Mark);
     }
 
     // ---- Keys and focus
@@ -371,7 +359,7 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
     internal bool RouteFocus(DependencyObject? source, GridDirection direction)
     {
         if (!_failure.IsShown || !XamlFocusRouter.Within(source, Root)) return false;
-        if (direction == GridDirection.Up) FocusAbove();
+        if (direction == GridDirection.Up) LeaveUp();
         return true;
     }
 
@@ -412,8 +400,12 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
                 if (e.OriginalKey is VirtualKey.Escape or VirtualKey.GamepadB) _usedBackAt = Environment.TickCount64;
                 break;
             case RustUi.KeyReply.LeaveUp:
-                FocusAbove();
+                LeaveUp();
                 e.Handled = true;
+                break;
+            case RustUi.KeyReply.GoBack:
+                e.Handled = true;
+                App.GoBack(Frame);
                 break;
             case RustUi.KeyReply.LeaveBack:
                 // Unhandled: Bale's own Back takes it (App.GoBack), by way of OnBack.
@@ -422,16 +414,10 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
         }
     }
 
-    /// <summary>
-    /// Up from the first row, the pills or a person's bio, or nothing on the page takes focus: the top bar. A pushed page's Back,
-    /// whose Down comes back to Host (BackBar remembers it), where Rust still has its card; inline, the shell's selected tab, or
-    /// the avatar whose menu has Requests.
-    /// </summary>
-    private void FocusAbove()
+    /// <summary>Up from what isn't Rust's. A page that is open goes to its bar or the shell's by itself.</summary>
+    private void LeaveUp()
     {
-        if (ShowsRequests) ShellPage.Current?.FocusRequestsAvatar();
-        else if (Inline) ShellPage.Current?.FocusSelectedTab();
-        else BackBar.FocusFrom(Host);
+        if (Inline) ShellPage.Current?.TellLeftUp();
     }
 
     private void OnHostKeyUp(object sender, KeyRoutedEventArgs e)
@@ -446,14 +432,11 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
         var asking = _rust;
         _ = Dispatcher.RunAsync(CoreDispatcherPriority.Low, () =>
         {
-            if (asking is not null && ReferenceEquals(asking, _rust)) ShellPage.Current?.ShowForYouWatchlistFallback(this);
+            if (asking is not null && ReferenceEquals(asking, _rust)) ShellPage.Current?.TellNothingToRecommend(this);
         });
     }
 
     // ---- The shell's questions
-
-    /// <summary>Home, a library's Recommended or For You.</summary>
-    internal bool ShowsLanding => _entry?.IsLanding == true;
 
 #if DEBUG_SERVER
     /// <summary>The debug server's home command is done (ShellPage.DebugHomeReady): Home is shown and read.</summary>
@@ -467,27 +450,11 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
     /// <summary>Requests, the debug server's sample of it as well.</summary>
     internal bool ShowsRequests => _entry?.Kind.StartsWith(RustAppEntry.RequestsKind, StringComparison.Ordinal) == true;
 
-    /// <summary>Requests as the server has them.</summary>
-    internal bool ShowsOwnRequests => _entry?.Kind == RustAppEntry.RequestsKind;
-
     /// <summary>The page was picked again while it is on screen: it starts again.</summary>
-    internal void EnterAgain()
+    /// <param name="isFallback">It stands in for For You.</param>
+    internal void EnterAgain(bool isFallback)
     {
-        _entry?.Page.Tell("reenter");
+        _entry?.Page.Tell("reenter", json => json.WriteBoolean("fallback", isFallback));
         RestoreFocus();
-    }
-
-    /// <summary>This page already shows it, to the acting viewer.</summary>
-    internal bool Shows(GridSource source) => _entry is { } entry && entry.IsCurrent(Session.Client) && entry.Source == source;
-
-    /// <summary>
-    /// For You picked this saved list again: the caption follows the pick, and focus starts on the first card again.
-    /// </summary>
-    internal bool EnterInlinePersonal(string list, bool fallback)
-    {
-        if (!Shows(GridSource.Personal(list, inline: true)) && !Shows(GridSource.Personal(list, inline: true, fallback: true))) return false;
-        _entry!.Page.Tell("reenter", json => json.WriteBoolean("fallback", fallback));
-        RestoreFocus();
-        return true;
     }
 }

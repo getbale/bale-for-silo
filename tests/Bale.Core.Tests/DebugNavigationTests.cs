@@ -144,8 +144,8 @@ public class DebugNavigationTests
         Assert.Contains("frame.BackStack.Clear()", server);
         Assert.Contains("frame.ForwardStack.Clear()", server);
         Assert.Contains("shell?.DebugHomeReady == true", server);
-        Assert.Contains("_debugNavigationLoaded && !_searchSelected", Read("ShellPage.DebugNavigation.cs.txt"));
-        Assert.Contains("_debugNavigationLoaded = false", Read("ShellPage.cs.txt"));
+        Assert.Contains("_debugRoot == \"home\" && ContentPage is RustAppPage { DebugHomeLoaded: true }", Read("ShellPage.Debug.cs.txt"));
+        Assert.Contains("_debugRoot = null", Read("ShellPage.cs.txt"));
         Assert.Contains("!PageFrame.IsTransitioning", server);
         Assert.Contains("DebugStopForNavigationAsync().WaitAsync(cancellation)", server);
         Assert.Contains("DebugStopForNavigationAsync() => ShutdownAsync()", player);

@@ -1,11 +1,6 @@
-//! The shell's top bar (ShellPage TopBar, ui-spec B.4 Top bar): the wordmark and the tab group with its pills, icons,
-//! the focused tab's label and cursor and the current tab's mark, drawn in its own slot over any page. The host keeps
-//! every decision: which tab is current and focused and the opacities of each state (TB-7), the places and widths,
-//! and focus, keys and the menus (the shell model, one focus host). There is no XAML bar behind it (step 4b-2).
-//!
-//! The back bar (ui-components B.4 Back bar, behavior-spec TB-9) is the same view in its own slot (`backbar`): the
-//! wordmark, an optional tagline (the sign-in and profile pages' wordmark line) and one tab anchored on the content's
-//! right edge, Back, with no avatar and no group.
+//! The top bar and the back bar as they are drawn (`crate::bar_content`; ui-components.md B.4): the wordmark, the line after
+//! it, the tabs with their pills, icons, titles, cursors and the current one's mark, and the avatar. The shell's bar is in this
+//! module's slot, a page's own bar in that of `backbar`.
 //!
 //! Cost: nothing per frame. A `set` that only changes states animates once: the pill and icon opacities over the fade
 //! (TM-13, 150 ms), the focused tab's width, label, cursor and mark and the group's centring over the focus move
@@ -22,127 +17,21 @@ use windows_numerics::{Vector2, Vector3};
 
 use super::gfx::{Drawn, Graphics, argb, point};
 use super::text::{Font, Text};
-use crate::icon::Icon;
+use crate::bar_content::{self, Measured};
+use crate::layout::{Layout, Shade};
 use crate::log;
+
+pub use crate::bar_content::Content;
 
 super::slot::page_slot!(BarView);
 
-/// The wordmark as the host lays it out, in epx.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Wordmark {
-    pub rect: [f32; 4],
-    pub text: String,
-    pub size: f32,
-    pub line: f32,
-    pub spacing: f32,
-    pub color: u32,
-}
-
-/// The tabs' shared look, in epx and ARGB.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Style {
-    pub center: f32,
-    pub top: f32,
-    pub height: f32,
-    pub gap: f32,
-    pub icon: f32,
-    pub icon_inset: f32,
-    pub label_left: f32,
-    /// The label's top in the tab and its line height (XAML lifts every button label; ui-spec B.4).
-    pub label_top: f32,
-    pub label_line: f32,
-    pub label_size: f32,
-    pub label_color: u32,
-    pub pill_color: u32,
-    pub cursor_color: u32,
-    pub cursor_width: f32,
-    pub mark_color: u32,
-    pub mark_height: f32,
-    pub fade_ms: f32,
-    pub move_ms: f32,
-}
-
-/// One tab: what it shows, its widths and marks collapsed and expanded, and its state now.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Tab {
-    pub icon: String,
-    pub title: String,
-    pub widths: [f32; 2],
-    /// `[x, y, width]` collapsed and expanded.
-    pub marks: [[f32; 3]; 2],
-    pub state: TabState,
-    /// The tab's fixed right edge (the back bar's Back): it grows toward the centre, outside the centred group.
-    pub right: Option<f32>,
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct TabState {
-    pub current: bool,
-    pub expanded: bool,
-    /// The focus outline: the focused tab's; the tab whose menu has focus stays expanded without it (TB-8).
-    pub cursor: bool,
-    pub pill: f32,
-    pub ink: f32,
-}
-
-/// The avatar at the bar's right end (SkylineAvatarStyle): a translucent circle, the profile's picture or initial, and
-/// a ring that thickens and whitens on focus. In epx and ARGB.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Avatar {
-    pub rect: [f32; 4],
-    pub initial: String,
-    pub size: f32,
-    pub initial_color: u32,
-    pub fill: u32,
-    pub ring: u32,
-    pub ring_focused: u32,
-    pub focused: bool,
-    /// The picture's file; empty for the initial.
-    pub picture: String,
-}
-
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Content {
-    pub avatar: Avatar,
-    pub wordmark: Wordmark,
-    pub style: Style,
-    pub tabs: Vec<Tab>,
-    /// The text-on-artwork shadow for the wordmark and icons (`[color, opacity, blur, y]`); none when opacity is 0.
-    pub shade: [f32; 4],
-    /// The wordmark's own shadow, the same way.
-    pub wordmark_shade: [f32; 4],
-    /// A regular-weight line after the wordmark ("a client for Silo" on the sign-in and profile pages); none when empty.
-    pub tagline: Wordmark,
-}
-
-impl Content {
-    /// The same bar apart from the tabs' states: those animate, anything else draws again.
-    fn same_shape(&self, other: &Content) -> bool {
-        let strip = |c: &Content| {
-            let mut c = c.clone();
-            for tab in &mut c.tabs {
-                tab.state = TabState::default();
-            }
-            c.avatar = Avatar::default();
-            c
-        };
-        strip(self) == strip(other)
-    }
-}
-
-fn icon_named(name: &str) -> Icon {
-    match name {
-        "search" => Icon::Search,
-        "film" => Icon::Film,
-        "tv" => Icon::Tv,
-        "music" => Icon::Music,
-        "book-headphones" => Icon::BookHeadphones,
-        "layers" => Icon::Layers,
-        "sparkles" => Icon::Sparkles,
-        "calendar" => Icon::Calendar,
-        "undo-2" => Icon::Undo2,
-        _ => Icon::House,
-    }
+/// A shadow in pixels; None: there is none.
+fn under(shade: Shade, scale: f32) -> Option<Shade> {
+    (shade.opacity > 0.0).then_some(Shade {
+        blur: shade.blur * scale,
+        y: shade.y * scale,
+        ..shade
+    })
 }
 
 struct TabVisual {
@@ -201,6 +90,26 @@ impl BarView {
 
     fn scale(&self) -> f32 {
         self.scale
+    }
+
+    /// The width of a piece of the bar's text in epx, whole pixels wide as XAML measured it.
+    pub fn measured(&self, l: &Layout, text: Measured) -> f32 {
+        let (text, font, spacing) = match text {
+            Measured::Wordmark => (bar_content::WORDMARK, Font::Bold, bar_content::spacing(l)),
+            Measured::Label(text) => (text, Font::Regular, 0.0),
+        };
+        let advance = self.gfx.advance(&Text {
+            text,
+            font,
+            size: l.body.size * self.scale,
+            line: (bar_content::LINE * self.scale).round(),
+            color: 0,
+            max_width: 0.0,
+            max_lines: 1,
+            spacing: spacing * self.scale,
+        });
+        // A hair over a whole pixel is still that pixel.
+        advance.map_or(0.0, |advance| (advance - 0.01).ceil() / self.scale)
     }
 
     /// The slot's size in pixels and the host's scale.
@@ -312,17 +221,8 @@ impl BarView {
                     (left + (side - tw) / 2.0).round(),
                     (top + (side - th) / 2.0).round(),
                 )?;
-                let s = self.content.shade;
-                if s[1] > 0.0 {
-                    self.gfx.shadowed(
-                        &text,
-                        &super::gfx::Shade {
-                            color: s[0] as u32,
-                            opacity: s[1],
-                            blur: s[2] * scale,
-                            y: s[3] * scale,
-                        },
-                    )?;
+                if let Some(shade) = under(self.content.shade, scale) {
+                    self.gfx.shadowed(&text, &shade)?;
                 }
                 children.InsertAtTop(&text.visual)?;
                 self.avatar_drawn.push(text);
@@ -393,18 +293,8 @@ impl BarView {
         let scale = self.scale();
         let px = |v: f32| (v * scale).round();
         let content = self.content.clone();
-        let shade = (content.shade[1] > 0.0).then(|| super::gfx::Shade {
-            color: content.shade[0] as u32,
-            opacity: content.shade[1],
-            blur: content.shade[2] * scale,
-            y: content.shade[3] * scale,
-        });
-        let wordmark_shade = (content.wordmark_shade[1] > 0.0).then(|| super::gfx::Shade {
-            color: content.wordmark_shade[0] as u32,
-            opacity: content.wordmark_shade[1],
-            blur: content.wordmark_shade[2] * scale,
-            y: content.wordmark_shade[3] * scale,
-        });
+        let shade = under(content.shade, scale);
+        let wordmark_shade = under(content.wordmark_shade, scale);
         let w = &content.wordmark;
         if !w.text.is_empty() {
             let drawn = self.gfx.text(&Text {
@@ -467,9 +357,7 @@ impl BarView {
             pill.SetClip(&compositor.CreateGeometricClipWithGeometry(&pill_shape)?)?;
             pill.SetOpacity(tab.state.pill)?;
             container.Children()?.InsertAtTop(&pill)?;
-            let icon = self
-                .gfx
-                .icon(icon_named(&tab.icon), px(style.icon), style.label_color)?;
+            let icon = self.gfx.icon(tab.icon, px(style.icon), style.label_color)?;
             icon.place(px(style.icon_inset), px(style.icon_inset))?;
             icon.visual.SetOpacity(tab.state.ink)?;
             if let Some(shade) = &shade {

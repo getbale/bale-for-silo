@@ -27,13 +27,12 @@ use ui::input::Action;
 pub use self::asked::Asked;
 use self::asked::{Link, Pin};
 use self::dialogs::{Answer, Dialog};
-use self::host::Room;
 pub use self::open::Asker;
 use self::open::{Open, What};
 use self::pin_pad::PinPad;
 use self::status::Status;
-pub use self::toasts::Toast;
 use self::toasts::Toasts;
+pub use self::toasts::{Bar, Room, Toast};
 use crate::host::Told;
 
 /// The window, in the units its places are in.
@@ -160,7 +159,7 @@ pub enum Timer {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Step {
-    /// Ask the host where the bar of the page on screen has room for this toast ([`Event::Room`]).
+    /// Find out where the bar of the page on screen has room for this toast ([`Event::Room`]).
     FindRoom {
         toast: u64,
     },

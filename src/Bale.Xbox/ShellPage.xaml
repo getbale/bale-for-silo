@@ -2,30 +2,21 @@
     x:Class="Bale.Xbox.ShellPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Bale.Xbox.Controls"
     xmlns:services="using:Bale.Xbox.Services"
     NavigationCacheMode="Required"
     Background="{StaticResource SkylinePageBackground}">
 
-  <!-- Root screens (Home, library tabs, Search) live in ContentFrame under the Skyline top bar (guide §5.1). -->
   <Grid x:Name="Root">
+    <!-- The page that a tab or a menu chose. -->
     <services:PageFrame x:Name="ContentFrame" />
 
-    <!-- The shell's top bar: native/bale-ui draws it in a slot here (ShellPage.RustV2.cs) and its keys run in bale_core's
-         shell model, with focus on one host (ShellPage.RustKeys.cs). -->
-    <Grid x:Name="TopBar" VerticalAlignment="Top" />
+    <!-- Rust draws the bar, the offline pill and the menus here. -->
+    <Border x:Name="RustHost" IsHitTestVisible="False" />
 
-    <!-- TvMainShell.kt: top-center at 92dp, above content but below the cascade overlays. -->
-    <Button x:Name="OfflinePill" Style="{StaticResource SkylineOfflinePillStyle}" Visibility="Collapsed" Click="OnOfflineRetryClick">
-      <TextBlock Text="Offline mode - select to retry" Style="{StaticResource SkylineOfflinePillTextStyle}" />
-    </Button>
-
-    <!-- The Library and For You menus, drawn by native/bale-ui from the menu model (ShellPage.RustPieces.cs): over the page
-         and the bar, under the profile menu. -->
-    <Border x:Name="RustPiecesHost" IsHitTestVisible="False" />
-
-    <!-- ui-components.md B.4, Profile menu, drawn by native/bale-ui (ShellPage.RustMenu.cs): placed from the layout tokens,
-         shown while the menu is open. -->
-    <Border x:Name="RustMenuHost" HorizontalAlignment="Right" IsHitTestVisible="False" Visibility="Collapsed" />
+    <!-- Has the focus for the whole bar and its menus. The debug server and scripts know it by this name. -->
+    <controls:ShellFocusHost x:Name="RustShellFocus" AutomationProperties.Name="Top bar"
+        HorizontalAlignment="Stretch" VerticalAlignment="Top" IsTabStop="True" UseSystemFocusVisuals="False" />
 
     <!-- What the page on screen shows over the whole screen (RustAppPage.OverShell.cs). -->
     <Grid x:Name="PageOverlayHost" />

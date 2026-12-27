@@ -11,7 +11,7 @@ pub mod files;
 pub mod legacy;
 #[cfg(feature = "debug-probes")]
 pub mod listing;
-#[cfg(any(test, not(windows)))]
+#[cfg(any(test, not(windows), feature = "test-server"))]
 pub mod memory;
 pub mod names;
 pub mod profile;

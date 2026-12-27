@@ -106,14 +106,26 @@ public sealed partial class AppPage : SafeHandle
         json.WriteNumber("tmdb_id", tmdbId);
     });
 
+    /// <summary>What the shell starts with, for the profile that is open.</summary>
+    /// <param name="name">What its menu calls the viewer.</param>
+    /// <param name="server">What the server is called.</param>
+    /// <param name="picture">The profile's.</param>
+    internal static byte[] ShellStart(string? profile, string name, string server, Uri? picture) => Json(json =>
+    {
+        json.WriteString("page", "shell");
+        json.WriteString("profile", profile);
+        json.WriteString("name", name);
+        json.WriteString("server", server);
+        json.WriteString("picture", picture?.AbsoluteUri);
+    });
+
     /// <summary>How the page goes on screen (host.rs's <c>Attach</c>).</summary>
     /// <param name="current">False: it belongs to a viewer who has left, and shows nothing.</param>
-    /// <param name="badges">Null: not known yet.</param>
-    /// <param name="ratings">The rating sources the server shows.</param>
     /// <param name="accentText">The ink of accent text, as ARGB.</param>
     /// <param name="accent">The viewer's accent for marks, as ARGB.</param>
     /// <param name="today">Where the viewer is.</param>
-    /// <param name="audiobooks">Whether the profile shows them.</param>
+    /// <param name="isUnderShell">The shell's bar is over it.</param>
+    /// <param name="viewer">For the shell: <see cref="SiloClient.RequestsViewer"/>.</param>
     /// <param name="time">For a page that shows times.</param>
     /// <param name="artwork">What is known of the settings a card's art follows, for a page that reads art itself.</param>
     /// <param name="playback">For a page that starts the player; <paramref name="tomorrow"/> as well.</param>
@@ -123,13 +135,13 @@ public sealed partial class AppPage : SafeHandle
     /// <param name="saved">For a page about the servers and accounts on this Xbox.</param>
     /// <param name="canGoBack">There is a page behind it: for one that is the first of all at times.</param>
     /// <param name="signIn">For sign-in.</param>
-    public static byte[] Attach(bool current, CardOverlayPreferences? badges, IEnumerable<string> ratings, uint accentText, uint accent,
-        NumberFormatInfo numbers, DateOnly today, bool audiobooks, LocalTime? time = null, KnownArtwork? artwork = null,
+    public static byte[] Attach(bool current, uint accentText, uint accent, NumberFormatInfo numbers, DateOnly today,
+        bool isUnderShell = false, long viewer = 0, LocalTime? time = null, KnownArtwork? artwork = null,
         AppPlayback? playback = null, long? tomorrow = null, LastViewer? lastViewer = null, OnThisXbox? xbox = null,
         SavedServerState? saved = null, bool canGoBack = false, SignInAttach? signIn = null) => Json(json =>
     {
         json.WriteBoolean("current", current);
-        WriteLook(json, badges, ratings, accentText, accent);
+        WriteLook(json, accentText, accent);
         json.WriteStartObject("thousands");
         json.WriteString("separator", numbers.NumberGroupSeparator);
         json.WriteStartArray("sizes");
@@ -137,7 +149,8 @@ public sealed partial class AppPage : SafeHandle
         json.WriteEndArray();
         json.WriteEndObject();
         json.WriteString("today", today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
-        json.WriteBoolean("audiobooks", audiobooks);
+        json.WriteBoolean("is_under_shell", isUnderShell);
+        json.WriteNumber("viewer", viewer);
         if (time is not null) WriteTime(json, time);
         if (artwork is not null) CalendarFeed.WriteSettings(json, "artwork", artwork.TitleArt, artwork.EpisodeImages);
         json.Number("tomorrow", tomorrow);
@@ -163,22 +176,14 @@ public sealed partial class AppPage : SafeHandle
         json.WriteEndObject();
     }
 
-    private static void WriteLook(Utf8JsonWriter json, CardOverlayPreferences? badges, IEnumerable<string> ratings, uint accentText,
-        uint accent)
+    internal static void WriteLook(Utf8JsonWriter json, uint accentText, uint accent)
     {
-        json.WritePropertyName("badges");
-        if (badges is null) json.WriteNullValue();
-        else JsonSerializer.Serialize(json, badges.Native, BaleCoreJson.Default.CardOverlayPreferencesDto);
-        json.WriteStartArray("ratings");
-        foreach (var source in ratings) json.WriteStringValue(source);
-        json.WriteEndArray();
         json.WriteNumber("accent_text", accentText);
         json.WriteNumber("accent", accent);
     }
 
-    /// <summary>The badges or the rating sources are others now.</summary>
-    public void TellLook(CardOverlayPreferences? badges, IEnumerable<string> ratings, uint accentText, uint accent) =>
-        Tell("look", json => WriteLook(json, badges, ratings, accentText, accent));
+    /// <summary>The accent is another one now.</summary>
+    public void TellLook(uint accentText, uint accent) => Tell("look", json => WriteLook(json, accentText, accent));
 
     /// <summary>The day of a moment that the page asked for: the viewer's region and time zone are the console's to know.</summary>
     /// <param name="time">As the server wrote it.</param>

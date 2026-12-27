@@ -108,11 +108,12 @@ pub struct Visit<P: Page, S, L> {
 }
 
 pub fn attach() -> Attach {
-    serde_json::from_value(
-        json!({ "current": true, "badges": null, "ratings": ["imdb"], "today": "2026-12-26",
-        "audiobooks": true, "local_time": null, "artwork": null }),
-    )
-    .unwrap()
+    let said =
+        json!({ "current": true, "today": "2026-12-26", "local_time": null, "artwork": null });
+    let mut attach: Attach = serde_json::from_value(said).unwrap();
+    attach.look.ratings = vec!["imdb".into()];
+    attach.audiobooks = true;
+    attach
 }
 
 impl<P: Page, S: Screen<Draw = P::Draw, Told = P::Drawn>, L: Library> Visit<P, S, L> {
@@ -229,7 +230,8 @@ impl<P: Page, S: Screen<Draw = P::Draw, Told = P::Drawn>, L: Library> Visit<P, S
         assert!(self.take(|page| page.key_beside(Action::Back)));
     }
 
-    fn take(&mut self, change: impl FnOnce(&mut P) -> Option<Vec<Step<P>>>) -> bool {
+    /// False: the page does nothing.
+    pub fn take(&mut self, change: impl FnOnce(&mut P) -> Option<Vec<Step<P>>>) -> bool {
         let mut is_taken = false;
         self.update(|page| {
             let steps = change(page);

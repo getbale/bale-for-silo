@@ -45,6 +45,6 @@ pub unsafe extern "C" fn bale_core_settings_known(
 pub unsafe extern "C" fn bale_core_settings_forget(session: *const ApiSession) {
     // SAFETY: a non-null session is open by the ABI contract.
     if let Some(session) = unsafe { session.as_ref() } {
-        session.memory.settings.forget();
+        session.memory.forget_viewer();
     }
 }

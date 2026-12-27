@@ -12,11 +12,11 @@ namespace Bale.Xbox.Services;
 /// </summary>
 internal sealed unsafe partial class RustUi : IDisposable
 {
-    internal const uint ExpectedAbi = 80;
+    internal const uint ExpectedAbi = 81;
     private const string Library = "bale_native";
 
     /// <summary>What became of a key (the DLL's Reply).</summary>
-    internal enum KeyReply { NotHandled = 0, Handled = 1, LeaveUp = 2, LeaveBack = 3 }
+    internal enum KeyReply { NotHandled = 0, Handled = 1, LeaveUp = 2, LeaveBack = 3, GoBack = 4 }
 
     [DllImport(Library, ExactSpelling = true)] private static extern uint bale_ui_abi_version();
 #if DEBUG_SERVER
@@ -48,7 +48,13 @@ internal sealed unsafe partial class RustUi : IDisposable
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_app_open(ulong app, nint compositor, nint container, float width, float height, float scale, byte* assets, nuint assetsLength, byte* json, nuint length, delegate* unmanaged<byte*, nuint, void> requests, ulong* handle);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_app_over_shell(ulong app, nint container, float width, float height, float scale);
 
-    private enum PageKind { Home, App, Player }
+    [DllImport(Library, ExactSpelling = true)] private static extern int bale_app_back(ulong app, int isFirst, int hasFocus);
+#if DEBUG_SERVER
+    [DllImport(Library, ExactSpelling = true)] private static extern int bale_app_shell_stats(ulong app, byte** text, nuint* length);
+    [DllImport(Library, ExactSpelling = true)] private static extern void bale_app_shell_fail(int isOn);
+#endif
+
+    private enum PageKind { Home, App, Player, Shell }
 
     /// <summary>The player controls' events (ABI 19): a button or the bar (-1) chosen, focus, the scrub preview moved.</summary>
     internal enum PlayerEventKind { Chosen = 1, Focus = 3, Nudge = 4 }
@@ -61,6 +67,8 @@ internal sealed unsafe partial class RustUi : IDisposable
 
     /// <summary>The page that is open, if any: there is one at a time.</summary>
     internal static RustUi? Current { get; private set; }
+
+    private static RustUi? _shell;
 
     /// <summary>False once closed, also when a newer page took the DLL's one page (OpenPage).</summary>
     internal bool IsOpen => _handle != 0;
@@ -90,14 +98,28 @@ internal sealed unsafe partial class RustUi : IDisposable
         return page;
     }
 
-    // The DLL posts requests to this thread's queue; the open page is the only one that makes them.
+    /// <summary>The same for the shell: it is drawn over the page that is open, which stays open.</summary>
+    internal static RustUi? OpenShell(AppPage shell, byte[] attach, Windows.UI.Composition.Compositor compositor,
+        Windows.UI.Composition.ContainerVisual container, float width, float height, float scale, Action<JsonElement> requests)
+    {
+        var opened = OpenPage(PageKind.Shell, compositor, container, width, height, scale, () => shell, attach);
+        if (opened is not null) opened._requests = requests;
+        return opened;
+    }
+
+    // The DLL posts requests to this thread's queue; the open page is the only one that makes them, beside the shell.
     [UnmanagedCallersOnly]
-    private static void OnAppRequest(byte* text, nuint length)
+    private static void OnAppRequest(byte* text, nuint length) => OnRequest(Current, text, length);
+
+    [UnmanagedCallersOnly]
+    private static void OnShellRequest(byte* text, nuint length) => OnRequest(_shell, text, length);
+
+    private static void OnRequest(RustUi? asking, byte* text, nuint length)
     {
         try
         {
             var reader = new Utf8JsonReader(new ReadOnlySpan<byte>(text, checked((int)length)));
-            Current?._requests?.Invoke(JsonElement.ParseValue(ref reader));
+            asking?._requests?.Invoke(JsonElement.ParseValue(ref reader));
         }
         catch (Exception ex)
         {
@@ -126,6 +148,11 @@ internal sealed unsafe partial class RustUi : IDisposable
             if (native != 0) Marshal.Release(native);
         }
     }
+
+    /// <summary>Back, for the shell that stands over the page on screen. True: it took it.</summary>
+    /// <param name="isFirst">Before the page under the bar hears of it: an open menu closes. Else after it had no use for it.</param>
+    /// <param name="hasFocus">That page has the focus.</param>
+    internal bool Back(bool isFirst, bool hasFocus) => App is { } app && bale_app_back(app.Id, isFirst ? 1 : 0, hasFocus ? 1 : 0) == 1;
 
     /// <summary>The open page's own logic, when that is Rust.</summary>
     internal AppPage? App { get; private init; }
@@ -246,7 +273,9 @@ internal sealed unsafe partial class RustUi : IDisposable
             // bale-ui holds one page per thread and refuses a second: a page pushed over another (a Collection
             // from the Collections list) opens before the old page's Unloaded. The newest page wins; the old one
             // sees IsOpen false and opens again when it is shown again.
-            Current?.Close(PageFrame.IsTransitioning && kind is PageKind.App);
+            // The shell has a place of its own, over the page.
+            if (kind is PageKind.Shell) _shell?.Close(false);
+            else Current?.Close(PageFrame.IsTransitioning && kind is PageKind.App);
             // References for this call only: Rust adds its own for what it keeps.
             nativeCompositor = WinRT.MarshalInspectable<object>.FromManaged(compositor);
             nativeContainer = WinRT.MarshalInspectable<object>.FromManaged(container);
@@ -264,10 +293,12 @@ internal sealed unsafe partial class RustUi : IDisposable
 #endif
             if (appPage is not null)
             {
+                delegate* unmanaged<byte*, nuint, void> requests = &OnAppRequest;
+                if (kind is PageKind.Shell) requests = &OnShellRequest;
                 fixed (byte* path = assets)
                 fixed (byte* json = attach)
                     hr = bale_app_open(appPage.Id, nativeCompositor, nativeContainer, width, height, scale, path, (nuint)assets.Length,
-                        json, (nuint)attach!.Length, &OnAppRequest, &handle);
+                        json, (nuint)attach!.Length, requests, &handle);
             }
             else
             {
@@ -282,10 +313,12 @@ internal sealed unsafe partial class RustUi : IDisposable
 #if DEBUG_SERVER
             LastOpenFailure = null;
 #endif
-            Current = new RustUi(handle) { App = appPage };
+            var opened = new RustUi(handle) { App = appPage };
+            if (kind is PageKind.Shell) _shell = opened;
+            else Current = opened;
             HookAccent();
-            Current.SendAccent();
-            return Current;
+            opened.SendAccent();
+            return opened;
         }
         catch (Exception ex)
         {
@@ -304,7 +337,7 @@ internal sealed unsafe partial class RustUi : IDisposable
 
     /// <summary>
     /// Once: the open page follows the viewer's accent (ProfileAccent: Settings › Appearance › Accent colour) and high
-    /// contrast's system colour (ui-tokens "Xbox high contrast on"), as ShellPage's top-bar mark does.
+    /// contrast's system colour (ui-tokens "Xbox high contrast on"), and the shell's bar too.
     /// </summary>
     private static void HookAccent()
     {
@@ -312,8 +345,14 @@ internal sealed unsafe partial class RustUi : IDisposable
         _accentHooked = true;
         var dispatcher = Windows.UI.Core.CoreWindow.GetForCurrentThread()?.Dispatcher;
         Accessibility.HighContrastChanged += (_, _) =>
-            _ = dispatcher?.RunAsync(Windows.UI.Core.CoreDispatcherPriority.Normal, () => Current?.SendAccent());
-        ProfileAccent.Changed += () => Current?.SendAccent();
+            _ = dispatcher?.RunAsync(Windows.UI.Core.CoreDispatcherPriority.Normal, SendAccents);
+        ProfileAccent.Changed += SendAccents;
+    }
+
+    private static void SendAccents()
+    {
+        Current?.SendAccent();
+        _shell?.SendAccent();
     }
 
     /// <summary>The accent ARGB the XAML pages draw with now.</summary>
@@ -350,10 +389,21 @@ internal sealed unsafe partial class RustUi : IDisposable
         var reply = bale_ui_key(_handle, (int)key, down ? 1 : 0, repeat ? 1 : 0);
         // navlog "key": what reached the Rust page and what it did (a release from the page before shows here).
 #if DEBUG_SERVER
-        if (!repeat) DebugNavigationHistory.Shared.Add("key", $"rust page {key} {(down ? "down" : "up")} reply={reply}");
+        if (!repeat) DebugNavigationHistory.Shared.Add("key", DebugKeyLine(key, down, reply));
 #endif
         return reply >= 0 ? (KeyReply)reply : KeyReply.NotHandled;
     }
+
+#if DEBUG_SERVER
+    /// <summary>A press in the bar says where focus is after it: <c>shell Right -> tab2 menu=none reply=Handled</c>.</summary>
+    private string DebugKeyLine(Windows.System.VirtualKey key, bool down, int reply)
+    {
+        if (!ReferenceEquals(this, _shell)) return $"rust page {key} {(down ? "down" : "up")} reply={reply}";
+        if (!down) return $"shell {key} up reply={reply}";
+        var focus = (App is { } app ? DescribeApp(app) : string.Empty).Split('\n')[0].Replace("rust shell ", string.Empty, StringComparison.Ordinal);
+        return $"shell {key} -> {(focus.Length == 0 ? "nothing" : focus)} reply={reply}";
+    }
+#endif
 
     internal void SetFocused(bool focused) => Check("focus", bale_ui_focus(_handle, focused ? 1 : 0));
 
@@ -384,6 +434,25 @@ internal sealed unsafe partial class RustUi : IDisposable
             bale_ui_free(text, length);
         }
     }
+
+    /// <summary>What the shell draws and what has focus in it; <paramref name="shell"/>: null when there is none.</summary>
+    internal static string ShellStats(AppPage? shell)
+    {
+        byte* text = null;
+        nuint length = 0;
+        if (bale_app_shell_stats(shell?.Id ?? 0, &text, &length) != 0) return "rust-shell: unavailable\n";
+        try
+        {
+            return Encoding.UTF8.GetString(text, checked((int)length));
+        }
+        finally
+        {
+            bale_ui_free(text, length);
+        }
+    }
+
+    /// <summary>The shell's bar ends as if it had failed, and no other opens until this is off again.</summary>
+    internal static void FailShell(bool isOn) => bale_app_shell_fail(isOn ? 1 : 0);
 
     /// <summary>The next call with this name (a <c>Call</c>'s in native/bale-app) that a page makes itself gets no answer.</summary>
     /// <param name="empty">It gets the answer of a server that has nothing instead, for a call that can be answered so.</param>
@@ -443,6 +512,7 @@ internal sealed unsafe partial class RustUi : IDisposable
         _handle = 0;
         _requests = null;
         if (ReferenceEquals(Current, this)) Current = null;
+        if (ReferenceEquals(_shell, this)) _shell = null;
     }
 
     private static void Check(string what, int hr)

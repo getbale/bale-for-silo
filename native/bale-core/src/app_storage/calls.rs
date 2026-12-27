@@ -6,7 +6,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value as Json, json};
 
-use super::profile::{LibraryBrowse, LibraryTab, Remembered};
+use super::profile::{LibraryBrowse, Remembered};
 use super::{StoreError, Stores, device, names, profile, server};
 
 /// A setting and whose it is. `account` and `profile` are scopes (saved_servers.rs) where the field says so.
@@ -34,13 +34,6 @@ enum Setting {
     },
     PlaybackLogin {
         account_scope: String,
-    },
-    LibraryOfTab {
-        account_scope: String,
-        profile: Option<String>,
-        tab: String,
-        #[serde(default)]
-        inherits_as: Option<String>,
     },
     ProfileAccent {
         profile_scope: String,
@@ -144,23 +137,6 @@ fn read(stores: &Stores, setting: &Setting) -> Result<Json, StoreError> {
         Setting::PlaybackLogin { account_scope } => {
             json!(profile::playback_login(stores, account_scope)?)
         }
-        Setting::LibraryOfTab {
-            account_scope,
-            profile,
-            tab,
-            inherits_as,
-        } => {
-            let tab = LibraryTab {
-                account_scope,
-                profile: profile.as_deref(),
-                tab,
-            };
-            json!(profile::library_of_tab(
-                stores,
-                tab,
-                inherits_as.as_deref()
-            )?)
-        }
         Setting::ProfileAccent { profile_scope } => json!(profile::accent(stores, profile_scope)?),
         Setting::Audiobooks {
             server,
@@ -196,19 +172,6 @@ fn keep(stores: &Stores, setting: &Setting, value: &Json) -> Option<Result<(), S
         Setting::ServerName { server } => server::keep_name(stores, server, text?),
         Setting::ServerMark { server } => server::keep_mark(stores, server, optional()?),
         Setting::ServerAccent { server } => server::keep_accent(stores, server, optional()?),
-        Setting::LibraryOfTab {
-            account_scope,
-            profile,
-            tab,
-            ..
-        } => {
-            let tab = LibraryTab {
-                account_scope,
-                profile: profile.as_deref(),
-                tab,
-            };
-            profile::keep_library_of_tab(stores, tab, text?)
-        }
         Setting::ProfileAccent { profile_scope } => {
             profile::keep_accent(stores, profile_scope, optional()?)
         }

@@ -18,7 +18,7 @@ use serde_json::Value;
 use crate::api::{Api, ApiError};
 use fields::Fields;
 
-pub use card_overlays::card_overlays;
+pub use card_overlays::{CardOverlayArguments, card_overlays};
 pub use playback::{AskMode, PlaybackSettings, playback};
 pub use row_choices::{CollectionChoice, OwnCollection, RecipeChoice, RowChoices, choices};
 pub use subtitles::{SubtitleMode, SubtitleSettings, subtitles};

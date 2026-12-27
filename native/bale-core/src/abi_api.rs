@@ -21,8 +21,6 @@ use crate::grid_calls::{self, GridAnswer};
 use crate::landing_calls::{self, LandingAnswer};
 use crate::playback_calls::{connection, markers, session as playback};
 use crate::player_session::error::SessionError;
-use crate::rating_sources;
-use crate::request_calls;
 use crate::server_probe;
 use crate::settings_calls;
 use crate::sign_in::{ActingAs, Asking, Headers, MayRefuseLogin, NoLogin, Renewal, Unanswered};
@@ -239,7 +237,8 @@ fn ask_server(session: &ApiSession, start: &Start, api: Api) -> Result<Answer, F
             &memory.calendar_art,
             &arguments(start)?,
         )?),
-        "ratings.sources" => plain(&rating_sources::shown(api)?),
+        #[cfg(feature = "debug-probes")]
+        "look.known" => plain(&memory.look.known().1.badges),
         "device.capability" => plain(&account_calls::device::capability(api)?),
         "device.start" => plain(&account_calls::device::start(api, &arguments(start)?)?),
         "device.poll" => plain(&account_calls::device::poll(api, &arguments(start)?)?),
@@ -258,11 +257,6 @@ fn ask_server(session: &ApiSession, start: &Start, api: Api) -> Result<Answer, F
         "playback.speed_report" => plain(&connection::report_speed(api, &arguments(start)?)?),
         "playback.reset_limit" => plain(&connection::reset_limit(api)?),
         "server.branding" => plain(&server_probe::branding(api)?),
-        "requests.status" => plain(&request_calls::status(
-            api,
-            &memory.requests,
-            &arguments(start)?,
-        )?),
         name => Err(broken(format!("unknown call {name}"))),
     }
 }

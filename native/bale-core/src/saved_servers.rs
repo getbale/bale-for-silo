@@ -65,6 +65,15 @@ impl SavedAccount {
             format!("{}.{}", self.server_id, self.id)
         }
     }
+
+    /// Whose the settings of a profile of this account are: profile ids repeat between accounts.
+    pub fn profile_scope(&self, profile: &str) -> String {
+        if self.adopts_legacy_data {
+            profile.to_owned()
+        } else {
+            format!("{}/{profile}", self.id)
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -1039,6 +1048,20 @@ mod tests {
             None
         );
         assert_eq!(try_parse_server_address(Some("https://")), None);
+    }
+
+    #[test]
+    fn a_profiles_scope_names_its_account() {
+        let account = |adopts_legacy_data| -> SavedAccount {
+            serde_json::from_value(
+                serde_json::json!({ "id": "sam", "server_id": "s", "credential_key": "k",
+                "adopts_legacy_data": adopts_legacy_data }),
+            )
+            .unwrap()
+        };
+        assert_eq!(account(false).profile_scope("1"), "sam/1");
+        // It was there before there were accounts.
+        assert_eq!(account(true).profile_scope("1"), "1");
     }
 
     #[test]

@@ -7,6 +7,7 @@ use crate::calendar_calls::ArtMemory;
 use crate::home_layout::HomePreviews;
 use crate::household::Household;
 use crate::landing_calls::KnownItemLimit;
+use crate::look::LookMemory;
 use crate::request_calls::RequestsMemory;
 use crate::title_calls::TitleMemory;
 use crate::viewer_settings::ViewerSettings;
@@ -22,4 +23,13 @@ pub struct Memory {
     pub household: Arc<Household>,
     pub settings: ViewerSettings,
     pub home_previews: HomePreviews,
+    pub look: LookMemory,
+}
+
+impl Memory {
+    /// Another profile acts, or nobody: what was known of the one before is not the next one's.
+    pub fn forget_viewer(&self) {
+        self.settings.forget();
+        self.look.forget();
+    }
 }

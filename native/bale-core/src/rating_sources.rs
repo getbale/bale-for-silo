@@ -1,22 +1,13 @@
-//! Whose ratings the server shows (RatingsCapabilityApi.kt) as a call of `abi_api.rs`: a list is sorted by no other's.
-
-use serde::Serialize;
+//! Whose ratings the server shows (RatingsCapabilityApi.kt): a list is sorted by no other's.
 
 use crate::api::{Api, ApiError};
 use crate::catalog::wire::RatingsCapability;
 use crate::dotnet::trim_lower;
 use crate::page_calls::read_answer;
 
-#[derive(Serialize)]
-pub struct Shown {
-    sources: Vec<String>,
-}
-
-pub fn shown(api: Api) -> Result<Shown, ApiError> {
+pub fn shown(api: Api) -> Result<Vec<String>, ApiError> {
     let answer = api.get_bytes("/api/v2/capabilities/ratings", &[])?;
-    Ok(Shown {
-        sources: sources(read_answer(&answer)?),
-    })
+    Ok(sources(read_answer(&answer)?))
 }
 
 /// The sources count only while the capability is available.

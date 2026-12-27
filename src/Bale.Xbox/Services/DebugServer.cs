@@ -518,7 +518,7 @@ internal sealed partial class DebugServer
 
             case ("GET", "/overlays"):
                 if (query.Count != 0) return ("400 Bad Request", "usage: GET /overlays\n");
-                return ("200 OK", await OnUiAsync(MenuCardOverlays.Describe));
+                return ("200 OK", await DebugCardOverlays.DescribeAsync());
 
 
             case ("POST", "/artwork-loads"):
@@ -627,17 +627,15 @@ internal sealed partial class DebugServer
 
             case ("GET", "/rust-shell"):
                 if (query.Count != 0) return ("400 Bad Request", RustShellUsage);
-                return ("200 OK", await OnUiAsync(RustShellStats));
+                return ("200 OK", await OnUiAsync(ShellPage.DebugStats));
 
             case ("POST", "/rust-shell"):
                 if (query.Count != 1 || query.GetValueOrDefault("fail") is not ("on" or "off"))
                     return ("400 Bad Request", RustShellUsage);
                 return ("200 OK", await OnUiAsync(() =>
                 {
-                    RustBar.FailOpens = query["fail"] == "on";
-                    if (RustBar.FailOpens) ShellPage.Current?.DebugFailRustBar();
-                    else ShellPage.Current?.RetryRustBar();
-                    return RustShellStats();
+                    ShellPage.DebugFail(query["fail"] == "on");
+                    return ShellPage.DebugStats();
                 }));
 
 
@@ -1836,7 +1834,7 @@ internal sealed partial class DebugServer
         }
     }
 
-    private static async Task<string> OnUiAsync(Func<string> action)
+    internal static async Task<string> OnUiAsync(Func<string> action)
     {
         var done = new TaskCompletionSource<string>();
         await CoreApplication.MainView.CoreWindow.Dispatcher.RunAsync(CoreDispatcherPriority.Normal, () =>

@@ -2,7 +2,7 @@ use ui::toast::{Anchor, Content, Kind};
 
 use super::*;
 use crate::host::ToastKind;
-use crate::overlays::host::{Bar, Room};
+use crate::overlays::toasts::{Bar, Room};
 
 fn toast(title: &str, detail: Option<&str>, kind: ToastKind) -> Toast {
     Toast {

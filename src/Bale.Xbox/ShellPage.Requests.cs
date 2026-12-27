@@ -1,112 +1,158 @@
+using System.Text.Json;
+using Bale.Core;
+using Bale.Core.Browse;
+using Bale.Xbox.Controls;
 using Bale.Xbox.Services;
 using Bale.Xbox.Views;
+using Windows.UI.Xaml.Controls;
 
 namespace Bale.Xbox;
 
+/// <summary>What the shell asks for (host.rs's <c>Request</c>): the page under its bar, the pages over it, and signing out.</summary>
 public sealed partial class ShellPage
 {
-    private CancellationTokenSource? _requestsProbe;
+    /// <summary>The viewer whom the shell was made for is still the one who is here.</summary>
+    private bool IsForViewer => _client is { } client && ReferenceEquals(client, Session.Client) && client.ProfileId == _profile;
 
-    /// <summary>
-    /// Back in the foreground: a Rust bar that failed to open tries again. And (Android 98d077170, as the Apple apps on
-    /// every foreground) re-check the requests
-    /// capability, so requests an admin turned off while Bale was in the background disappear without a restart.
-    /// Only while signed in with a shell; the first launch has none yet and probes when the shell opens.
-    /// </summary>
-    internal static void OnForeground()
+    private void OnRequest(JsonElement request)
     {
-        if (Current is not { } shell) return;
-        // A Rust bar that failed to open tries again on resume.
-        shell.RetryRustBar();
-        if (Session.Client is not null) _ = shell.RefreshRequestsCapabilityAsync();
-    }
-
-    /// <summary>TvMainShell.kt / RequestsFeatureStore.kt: profile-menu entry, hidden until positively enabled.</summary>
-    private async Task RefreshRequestsCapabilityAsync()
-    {
-        // Card overlays follow the same shell-open, profile-switch and foreground refreshes.
-        _ = Services.MenuCardOverlays.RefreshAsync();
-        _requestsProbe?.Cancel();
-        _requestsProbe?.Dispose();
-        if (Session.Client is not { } client)
+        // What it asked for before something else covered it, or the viewer left, is over.
+        if (!ReferenceEquals(Current, this) || !IsForViewer || _client is not { } client) return;
+        switch (request.GetProperty("request").GetString())
         {
-            ShowRequestsRow(false);
-            return;
-        }
-        var profile = client.ProfileId;
-        var cancellation = new CancellationTokenSource();
-        _requestsProbe = cancellation;
-        ShowRequestsRow(client.Requests.Capability.Enabled);
-        try
-        {
-            var capability = await client.Requests.RefreshCapabilityAsync(cancellation.Token);
-            if (cancellation.IsCancellationRequested || Current != this || !ReferenceEquals(Session.Client, client) || client.ProfileId != profile) return;
-            if (client.Requests.LastProbeError is { } error) Log.Error("Requests capability probe", error);
-            else Log.Info($"Requests capability: enabled={capability.Enabled}, {client.Requests.LastProbeSummary}");
-            // A model focus on a vanished row moves to the row now in its place (the model clamps it).
-            ShowRequestsRow(capability.Enabled);
-            // Never eject on an unresolved probe; transient errors preserve the previous answer in Core.
-            if (capability.Resolved && !capability.Enabled && ContentFrame.Content is RustAppPage { ShowsOwnRequests: true } && _rootTabs.Count > 0)
-            {
-                Select(HomeTab);
-                FocusSelectedTab();
-            }
-        }
-        catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
-        catch (Exception ex) { Log.Error("Requests capability", ex); }
-    }
-
-    /// <summary>
-    /// RatingSourcesStore.kt: GET /api/v2/capabilities/ratings for the Sort panels. Core resets the
-    /// answer on every profile or session change; a failed probe keeps the previous one.
-    /// </summary>
-    private static async Task RefreshRatingSourcesAsync()
-    {
-        if (Session.Client is not { } client) return;
-        try
-        {
-            var shown = await client.LibraryBrowse.RatingSources.RefreshAsync();
-            RustAppPage.TellLook();
-            Log.Info($"Rating sources: {(shown.Count == 0 ? "none" : string.Join(",", shown.Order(StringComparer.Ordinal)))}");
-        }
-        catch (Exception ex) { Log.Error("Rating sources capability", ex); }
-    }
-
-    private void ShowRequestsRow(bool shown)
-    {
-        if (_requestsRowShown == shown) return;
-        _requestsRowShown = shown;
-        ProfileRowsChanged();
-    }
-
-    private void OpenRequestsFromMenu()
-    {
-        if (Session.Client is not { Requests.Capability.Enabled: true } client) return;
-        ClosePanels();
-        _personalReturnToProfile = false;
-        if (ContentFrame.Content is RustAppPage { ShowsRequests: true } requests) requests.EnterAgain();
-        else
-        {
-            // Requests is a secondary route, not another root tab: Back pops the previous root.
-            ContentFrame.Navigate(typeof(RustAppPage), RustAppEntry.Requests(client));
+            case "show_root":
+                ShowRoot(client, request.GetProperty("root"));
+                break;
+            case "enter_root":
+                EnterRoot(Text(request, "entry")!);
+                break;
+            case "open_over":
+                OpenOver(client, request.GetProperty("page"));
+                break;
+            case "focus_page":
+                FocusBar();
+                break;
+            case "bar_items":
+                Announce(request);
+                break;
+            case "profile_gone":
+                Session.ReturnToProfilePicker(client, Text(request, "id")!);
+                break;
+            case "profile_count":
+                Session.RecordProfileCount(client, request.GetProperty("count").GetInt32());
+                break;
+            case "sign_out":
+                OverlayLayer.AskToSignOut(this, async removesServer => await SignOutAsync(removesServer), () => _shell?.Tell("stays"));
+                break;
         }
     }
 
+    private static string? Text(JsonElement json, string name) => json.GetProperty(name).GetString();
+
+    // ---- The page under the bar
+
+    private void ShowRoot(SiloClient client, JsonElement root)
+    {
+        var kind = Text(root, "root")!;
+        if (EntryOf(client, kind, root) is not { } entry) return;
 #if DEBUG_SERVER
-    /// <summary>POST /show/requests-sample: the Requests page with built-in rows, whatever the server's capability.</summary>
-    internal bool OpenRequestsSample()
-    {
-        if (Session.Client is not { } client || ContentFrame.Content is RustAppPage { ShowsRequests: true }) return false;
-        ClosePanels();
-        _personalReturnToProfile = false;
-        ContentFrame.Navigate(typeof(RustAppPage), RustAppEntry.RequestsSample(client));
-        return true;
-    }
+        _debugRoot = kind;
 #endif
+        ContentFrame.Navigate(typeof(RustAppPage), entry);
+        ContentFrame.BackStack.Clear();
+    }
 
-    internal void FocusRequestsAvatar()
+    private static RustAppEntry? EntryOf(SiloClient client, string kind, JsonElement root) => kind switch
     {
-        ClosePanels();
-        EnterShell(-1, quiet: true, "requests return");
+        "home" => RustAppEntry.Home(client),
+        "recommended" => RustAppEntry.Recommended(Text(root, "library_id")!, Text(root, "title")!, Text(root, "media_scope"), client),
+        "grid" => GridEntry(client, root.GetProperty("source")),
+        "for_you" => RustAppEntry.ForYou(client),
+        "calendar" => RustAppEntry.Calendar(client),
+        "search" => RustAppEntry.Search(client),
+        "requests" => RustAppEntry.Requests(client),
+#if DEBUG_SERVER
+        "requests_sample" => RustAppEntry.RequestsSample(client),
+#endif
+        _ => null,
+    };
+
+    /// <summary>A library's Browse keeps its Sort and Filter on this Xbox.</summary>
+    private static RustAppEntry GridEntry(SiloClient client, JsonElement source)
+    {
+        var settings = Text(source, "kind") == "library"
+            ? new LibraryBrowseSettings(client, Text(source, "library_id")!, Text(source, "media_type"))
+            : null;
+        return RustAppEntry.Grid(new GridSource(source.GetRawText()), client, settings);
+    }
+
+    /// <param name="entry">shell/root.rs's <c>Entry</c>.</param>
+    private void EnterRoot(string entry)
+    {
+        if (ContentPage is not RustAppPage page) return;
+        switch (entry)
+        {
+            case "down":
+                page.Enter();
+                break;
+            case "restore":
+                page.RestoreFocus();
+                break;
+            case "again":
+                page.EnterAgain(isFallback: false);
+                break;
+            case "again_as_fallback":
+                page.EnterAgain(isFallback: true);
+                break;
+        }
+    }
+
+    // ---- The pages over the shell
+
+    private void OpenOver(SiloClient client, JsonElement page)
+    {
+        if (!ReferenceEquals(Frame.Content, this)) return;
+        switch (Text(page, "over"))
+        {
+            case "history":
+                Frame.Navigate(typeof(RustAppPage), RustAppEntry.Grid(GridSource.History(), client));
+                break;
+            case "settings":
+                Frame.Navigate(typeof(RustAppPage), RustAppEntry.Settings(client));
+                break;
+            case "change_account":
+                Frame.Navigate(typeof(RustAppPage), RustAppEntry.ChangeAccount());
+                break;
+            case "profiles":
+                Session.SwitchProfile(Frame, page.GetProperty("adds").GetBoolean());
+                break;
+        }
+    }
+
+    /// <summary>Back from the player returns here.</summary>
+    internal void OpenPlayer(PlayerRequest request) => Frame.Navigate(typeof(PlayerPage), request);
+
+    /// <summary>TvAppNavigation.kt keeps the server for Login unless the viewer explicitly removes it.</summary>
+    private async Task SignOutAsync(bool removeServer)
+    {
+        _shell?.Tell("signing_out");
+        await Session.SignOutAsync(removeServer);
+        // Removal resolves the MRU survivor; keeping the entry returns to Login on the same server.
+        if (Current == this && Session.Client is null) StartPage.Open(Frame);
+    }
+
+    // ---- Narrator
+
+    private void Announce(JsonElement request)
+    {
+        var items = request.GetProperty("items").EnumerateArray().Select(item => new ShellFocusHost.Item(
+            Text(item, "kind") switch
+            {
+                "tab" => ShellFocusHost.ItemKind.Tab,
+                "avatar" => ShellFocusHost.ItemKind.Avatar,
+                _ => ShellFocusHost.ItemKind.Row,
+            },
+            Text(item, "name")!, item.GetProperty("selected").GetBoolean())).ToArray();
+        RustShellFocus.Announce(items, request.GetProperty("focused") is { ValueKind: JsonValueKind.Number } focused ? focused.GetInt32() : -1);
     }
 }

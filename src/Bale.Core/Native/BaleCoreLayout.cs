@@ -330,35 +330,6 @@ internal struct NativeAzColumnRow
     public readonly AzColumnRow ToManaged() => new(Top, Text.ToManaged());
 }
 
-[StructLayout(LayoutKind.Sequential)]
-internal struct NativeTopBarTabState
-{
-    public double PillOpacity;
-    public double IconOpacity;
-    public byte Current;
-    public byte Expanded;
-    private byte _pad0;
-    private byte _pad1;
-    private byte _pad2;
-    private byte _pad3;
-    private byte _pad4;
-    private byte _pad5;
-
-    public readonly TopBarTabState ToManaged() =>
-        new(Current != 0, Expanded != 0, PillOpacity, IconOpacity);
-}
-
-[StructLayout(LayoutKind.Sequential)]
-internal struct NativeTopBarMark
-{
-    public double X;
-    public double Y;
-    public double Width;
-    public double Height;
-
-    public readonly TopBarMark ToManaged() => new(X, Y, Width, Height);
-}
-
 internal static unsafe class BaleCoreLayout
 {
     private const string Library = "bale_native";
@@ -484,46 +455,6 @@ internal static unsafe class BaleCoreLayout
         return rows;
     }
 
-    internal static TopBarTabState TopBarTabStateResolve(TopBarTab tab, TopBarTab? current, TopBarTab? focused, bool barFocused) =>
-        bale_core_layout_top_bar_tab_state_resolve(
-            (int)tab,
-            current is { } c ? (int)c : -1,
-            focused is { } f ? (int)f : -1,
-            Convert.ToByte(barFocused)).ToManaged();
-
-    internal static TopBarTab TopBarDestination(string? page, LibraryTabType? library)
-    {
-        int lib = library is { } l ? (int)l : -1;
-        if (page is null)
-            return (TopBarTab)bale_core_layout_top_bar_destination(null, -1, lib);
-        fixed (char* ptr = page)
-            return (TopBarTab)bale_core_layout_top_bar_destination(ptr, page.Length, lib);
-    }
-
-    internal static double TopBarIconInset(LayoutTokens tokens)
-    {
-        var native = tokens.Native;
-        return bale_core_layout_top_bar_icon_inset(&native);
-    }
-
-    internal static double TopBarLabelLeft(LayoutTokens tokens)
-    {
-        var native = tokens.Native;
-        return bale_core_layout_top_bar_label_left(&native);
-    }
-
-    internal static double TopBarWidth(LayoutTokens tokens, bool expanded, double labelWidth)
-    {
-        var native = tokens.Native;
-        return bale_core_layout_top_bar_width(&native, Convert.ToByte(expanded), labelWidth);
-    }
-
-    internal static TopBarMark TopBarMark(LayoutTokens tokens, bool expanded, double labelWidth)
-    {
-        var native = tokens.Native;
-        return bale_core_layout_top_bar_mark(&native, Convert.ToByte(expanded), labelWidth).ToManaged();
-    }
-
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
     private static extern uint bale_core_layout_abi_version();
 
@@ -566,23 +497,4 @@ internal static unsafe class BaleCoreLayout
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
     private static extern int bale_core_layout_az_column_rows(
         NativeLayoutTokensTable* tokens, int highlight, NativeAzColumnRow* outRows);
-
-    [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-    private static extern NativeTopBarTabState bale_core_layout_top_bar_tab_state_resolve(
-        int tab, int current, int focused, byte barFocused);
-
-    [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-    private static extern int bale_core_layout_top_bar_destination(char* pageChars, int pageLen, int library);
-
-    [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-    private static extern double bale_core_layout_top_bar_icon_inset(NativeLayoutTokensTable* tokens);
-
-    [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-    private static extern double bale_core_layout_top_bar_label_left(NativeLayoutTokensTable* tokens);
-
-    [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-    private static extern double bale_core_layout_top_bar_width(NativeLayoutTokensTable* tokens, byte expanded, double labelWidth);
-
-    [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-    private static extern NativeTopBarMark bale_core_layout_top_bar_mark(NativeLayoutTokensTable* tokens, byte expanded, double labelWidth);
 }

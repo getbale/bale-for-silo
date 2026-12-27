@@ -148,7 +148,7 @@ internal static class DebugLayoutPreview
                 OverrideDouble("SkylineDetailTrailerSecondarySize", trailerSecondary, typeof(TextBlock), TextBlock.FontSizeProperty,
                     "SkylineDetailTrailerSecondaryStyle");
                 OverrideDouble("SkylineSmallEyebrowSize", smallEyebrow, typeof(TextBlock), TextBlock.FontSizeProperty,
-                    "SkylineSmallEyebrowStyle", "SkylineLibraryCascadeHeaderStyle");
+                    "SkylineSmallEyebrowStyle");
                 OverrideDouble("SkylineRequestEyebrowSize", requestEyebrow, typeof(TextBlock), TextBlock.FontSizeProperty,
                     "SkylineRequestEyebrowStyle");
                 OverrideDouble("SkylineGridEmptyTitleSize", gridEmptyTitle, typeof(TextBlock), TextBlock.FontSizeProperty,

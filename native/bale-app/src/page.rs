@@ -65,6 +65,29 @@ pub trait Page: 'static {
         None
     }
 
+    /// Select acts again and again while it is held, as a direction does.
+    fn repeats_select(&self) -> bool {
+        false
+    }
+
+    /// The Menu key while [`Self::is_beside`]. None: the page has no use for it.
+    fn menu_beside(&mut self) -> Option<Vec<Step<Self::Draw, Self::Call>>> {
+        None
+    }
+
+    /// For a page that is on screen around another one: that one had no use for Back. `has_focus`: focus is on it. None:
+    /// this page has none either, and Back leaves it.
+    fn back_from_below(&mut self, _has_focus: bool) -> Option<Vec<Step<Self::Draw, Self::Call>>> {
+        None
+    }
+
+    /// The bar of a page that comes before there is a shell ([`BackBar::of_its_own`](crate::back_bar::BackBar::of_its_own)), and
+    /// whether it has Back from the start; else [`Request::BackButton`] says when. None: the page has the shell's bar over it,
+    /// or one with Back where it covers the shell.
+    fn own_bar(&self) -> Option<bool> {
+        None
+    }
+
     /// The title that the page has just asked the host to do something with ([`Request::OpenPlayer`], [`Request::WarmDecoder`]).
     fn handed_title(&self, _id: &str) -> Option<&Arc<Title>> {
         None
@@ -85,6 +108,11 @@ pub trait Call: Send + 'static {
 
     /// What the log calls it.
     fn name(&self) -> &'static str;
+
+    /// What the log says of its answer; mostly nothing. A failure is logged for every call.
+    fn report(&self, _answer: &Self::Answer) -> Option<String> {
+        None
+    }
 
     /// Waits for the server, on a worker. It is made once more when the server refuses the login. `memory`: what the
     /// calls to this server share.

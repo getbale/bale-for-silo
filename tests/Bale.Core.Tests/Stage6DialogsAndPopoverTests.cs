@@ -68,7 +68,7 @@ public sealed class Stage6DialogsAndPopoverTests
     {
         var app = Source("App.xaml.cs");
         InOrder(Method(app, "internal static bool GoBack(Frame frame)"), "PageFrame.IsTransitioning", "OverlayLayer.TakesBack()", "page.OnBack()", "frame.GoBack();");
-        Assert.Contains("frame.Content is ShellPage shell && OverlayLayer.AskToLeave(shell, shell.CaptureRustBarFocus());", app, StringComparison.Ordinal);
+        Assert.Contains("frame.Content is ShellPage shell && OverlayLayer.AskToLeave(shell, shell.CaptureBarFocus());", app, StringComparison.Ordinal);
         Assert.Equal(2, app.Split("args.Handled = GoBack(frame) || AskToLeave(frame);").Length - 1);
     }
 

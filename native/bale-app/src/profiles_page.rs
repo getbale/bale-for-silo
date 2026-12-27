@@ -586,6 +586,10 @@ impl Page for ProfilesPage {
     type Draw = Draw;
     type Call = Call;
 
+    fn own_bar(&self) -> Option<bool> {
+        Some(false)
+    }
+
     fn step(&mut self, event: Event) -> Vec<Step> {
         match event {
             Event::Open { attach, .. } => self.open(*attach),

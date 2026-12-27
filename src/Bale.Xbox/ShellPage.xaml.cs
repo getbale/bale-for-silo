@@ -1,463 +1,245 @@
+using System.Globalization;
+using Bale.Core;
 using Bale.Core.Browse;
-using Bale.Core.Detail;
-using Bale.Core.Profiles;
+using Bale.Core.Connection;
+using Bale.Core.Native;
 using Bale.Xbox.Controls;
 using Bale.Xbox.Services;
-using Bale.Xbox.Views;
+using Windows.ApplicationModel;
+using Windows.Graphics.Display;
+using Windows.System;
+using Windows.UI.Composition;
+using Windows.UI.Core;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
-using Windows.UI.Xaml.Controls.Primitives;
+using Windows.UI.Xaml.Hosting;
 using Windows.UI.Xaml.Input;
-using Windows.UI.Xaml.Media;
 using Windows.UI.Xaml.Navigation;
 
 namespace Bale.Xbox;
 
 /// <summary>
-/// Skyline's root shell: the persistent top bar over whichever root screen is selected.
-/// Search, Home, library types and the trailing destinations share a centered icon group (B.7), drawn by native/bale-ui
-/// with its menus; the bar's keys run in bale_core's shell model (ShellPage.RustKeys.cs).
+/// The XAML side of the shell: the frame with the page that the viewer chose, and over it the place where Rust draws the top bar,
+/// its menus and the offline pill. What they show, read and do is native/bale-app/src/shell's; this page gives them their place,
+/// keys, focus and Narrator, and does what they ask for (ShellPage.Requests.cs). The Frame keeps this page for good: a viewer who
+/// comes in gets another shell on it, and Back from a page over it finds the same one.
 /// </summary>
 public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus
 {
-    private readonly List<TabView> _tabs = new();
-    private readonly TabView _searchTab = new("Search", null, "search");
-    private TabView HomeTab => _rootTabs[0];
-    private TabView? CurrentTab => _searchSelected ? _searchTab : _selected;
-    // Home, every library type tab the profile can see, For You and Calendar. The bar shows them less an opt-in tab that is
-    // off (ShowRootTabs); the instances stay across a re-filter, so the selection survives it.
-    private readonly List<TabView> _rootTabs = new();
-    private bool? _audiobooksShown;
-    private bool _tabsRefiltered;
-    private TabView? _selected;
-    private bool _searchSelected;
-    private bool _settingsReturnHome;
-    /// <summary>The tab whose Library or For You menu is open.</summary>
-    private TabView? _panelTab;
-    private bool _libraryMenuOpen;
-    private bool _forYouMenuOpen;
-    private bool _profileMenuOpen;
+    private readonly RustPageFailure _failure;
+    private AppPage? _shell;
+    /// <summary>Whose shell it is.</summary>
+    private SiloClient? _client;
+    private string? _profile;
+    private RustUi? _rust;
+    private ContainerVisual? _container;
 
     public ShellPage()
     {
         InitializeComponent();
         Background = null;
-        ContentFrame.Navigated += (_, _) =>
+        var tokens = LayoutV2.Tokens;
+        RustShellFocus.Margin = new Thickness(tokens.ContentLeft, tokens.SafeTop, tokens.Platform.Width - tokens.ContentRight, 0);
+        RustShellFocus.Height = tokens.TopBarHeight;
+        _failure = new RustPageFailure(Root, RustShellFocus, Open);
+        Loaded += (_, _) => Open();
+        Unloaded += (_, _) =>
         {
-            // A Rust bar that failed to open tries again on the next page.
-            RetryRustBar();
+            // It can be back already.
+            if (!IsLoaded) Close();
         };
-        ConfigureTopBar();
-
-        Root.GotFocus += OnAnyFocus;
-        InitializeProfileMenu();
-        InitializeLibraryCascade();
-        InitializeOfflinePill();
-    }
-
-    private bool FocusShellContent()
-    {
-        switch (ContentFrame.Content)
+        RustHost.SizeChanged += (_, e) =>
         {
-            case RustAppPage rust: rust.Enter(); break;
-            default: return false;
-        }
-        return true;
+            _rust?.Resize((float)e.NewSize.Width, (float)e.NewSize.Height, PixelScale);
+            // It had no size yet when it was loaded.
+            if (!_failure.IsShown) Open();
+        };
+        RustShellFocus.KeyDown += OnBarKey;
+        RustShellFocus.GotFocus += (_, _) => TellFocus();
+        RustShellFocus.LostFocus += (_, _) => LeaveBar();
+        ContentFrame.Navigated += (_, _) => _shell?.Tell("page_shown");
     }
 
-    private static bool IsWithin(DependencyObject? element, DependencyObject ancestor)
-    {
-        for (var node = element; node is not null; node = VisualTreeHelper.GetParent(node))
-        {
-            if (ReferenceEquals(node, ancestor))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    /// <summary>Content pages reach the shell through this (sign-out on a dead session).</summary>
+    /// <summary>The shell on screen; null while something covers it.</summary>
     internal static ShellPage? Current { get; private set; }
 
-    protected override async void OnNavigatedTo(NavigationEventArgs e)
+    internal Page? ContentPage => ContentFrame.Content as Page;
+
+    /// <summary>Where the page on screen shows what lies over the shell's bar too.</summary>
+    internal Panel PageOverlay => PageOverlayHost;
+
+    private static float PixelScale => (float)DisplayInformation.GetForCurrentView().RawPixelsPerViewPixel;
+
+    // ---- On and off the screen
+
+    protected override void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);
 #if DEBUG_SERVER
-        _debugNavigationLoaded = false;
         if (DebugNoteNavigation(e.NavigationMode)) DebugUiMemory.State.Count(DebugUiCounter.ShellReturn);
 #endif
         Log.Info("Shell: navigated to " + (e.Parameter as string ?? ""));
         Current = this;
-        CacheTopBarAccent();
-        RetryRustBar();
-        _signingOut = false;
         // Recovery runs after the saved login and acting profile have both been restored.
         _ = PlaybackSessions.ReplayAsync();
         // A sign-in (the shell opening for a profile) reads the connection speed; a due test follows.
         ConnectionSpeedService.Start();
         ConnectionSpeedService.Check("sign-in");
-        // Capability probing must not depend on a successful library-list load. TvMainShell.kt starts
-        // the rating-source probe first, so the Sort panels' Rotten Tomatoes gate isn't held back.
-        _ = RefreshRatingSourcesAsync();
-        _ = RefreshRequestsCapabilityAsync();
-#if DEBUG_SERVER
-        // Re-entry experiment "shell-cache" (docs/ui-memory.md): Back built this shell anew; it opens where the dropped one was.
-        if (DebugRestoreFreshShell(e.NavigationMode)) return;
-#endif
-
-        // Back from a detail page: the cached shell keeps its tabs and content; just restore focus.
-        if (e.NavigationMode == NavigationMode.Back && _tabs.Count > 0)
-        {
-            // TvSettingsScreen.kt.onNavigateHome does not return to the library/avatar that opened it.
-            if (_settingsReturnHome)
-            {
-                _settingsReturnHome = false;
-                _personalReturnToProfile = false;
-                // TvMainShell.kt re-reads Show Audiobooks on every shell route change, so a switch made in Settings shows here.
-                ShowRootTabs(TopMenuSettings.ShowAudiobooks(Session.Client));
-                if (_searchSelected || _selected != HomeTab) Select(HomeTab);
-            }
-            if (_librariesWithCollections is null) _ = ProbeLibraryCollectionsAsync();
-            // PageFrame restores the selected content while the incoming shell is still transparent.
-#if DEBUG_SERVER
-            _debugNavigationLoaded = true;
-#endif
-            return;
-        }
-
-        // A new session (this page is cached for good): what the last one would have returned to is gone, too.
-        _settingsReturnHome = false;
-        _personalReturnToProfile = false;
-        ShowProfileHeader();
-
-        _rootTabs.Clear();
-        _rootTabs.Add(new TabView("Home", null));
-        try
-        {
-            _rootTabs.AddRange((await Session.Client!.Browse.LoadLibraryTabsAsync()).Select(tab => new TabView(tab.Title, tab)));
-        }
-        catch (Exception ex)
-        {
-            // Home still works without the library tabs.
-            Log.Error("Library tabs", ex);
-        }
-
-        // Fixed roots after the library tabs, as TvTopMenuBar orders them.
-        _rootTabs.Add(new TabView("For You", null, "foryou"));
-        _rootTabs.Add(new TabView("Calendar", null, "calendar"));
-        _audiobooksShown = null;
-        ShowRootTabs(TopMenuSettings.ShowAudiobooks(Session.Client));
-        Select(HomeTab);
-#if DEBUG_SERVER
-        _debugNavigationLoaded = true;
-#endif
-        _librariesWithCollections = null;
-        _ = ProbeLibraryCollectionsAsync();
-    }
-
-    /// <summary>
-    /// visibleTvRoots (TvMediaDestinations.kt:16-24, TvMainShell.kt:327-341): the root tabs, less Audiobooks unless
-    /// Settings › General › Show Audiobooks is on (LibraryTabs.Visible). The bar is rebuilt only when that changes.
-    /// </summary>
-    private void ShowRootTabs(bool showAudiobooks)
-    {
-        if (_audiobooksShown == showAudiobooks) return;
-        _audiobooksShown = showAudiobooks;
-        var visible = LibraryTabs.Visible(_rootTabs.Select(tab => tab.LibraryTab).OfType<LibraryTab>().ToList(), showAudiobooks);
-        _tabs.Clear();
-        _tabs.AddRange(_rootTabs.Where(tab => tab.LibraryTab is null || visible.Contains(tab.LibraryTab))
-            .Append(_searchTab).OrderBy(tab => tab.Destination));
-        // The Rust bar and the shell model take the new tabs; a cached shell coming back from Settings may lay the bar out
-        // only after this, and RestoreFocus sends it again.
-        UpdateTopBarFocus();
-        _tabsRefiltered = true;
-    }
-
-    /// <summary>The avatar and the profile dropdown's header for the acting profile; the menu's profile row follows.</summary>
-    private void ShowProfileHeader()
-    {
-        var name = Session.ProfileName ?? Session.Client?.Account?.Username ?? "?";
-        _profileInitial = name.Substring(0, 1).ToUpperInvariant();
-        _profileName = name;
-        _profileServer = AppSettings.Servers.Active?.DisplayName ?? Session.Client?.Server.Host ?? string.Empty;
-        _ = RefreshProfileRowAsync();
-        // The bar's avatar and the menu's header: the picture when the profile has one, else the initial.
-        LoadRustAvatar(Session.ProfileAvatar);
-        UpdateTopBarFocus();
-    }
-
-    private async Task RefreshProfileRowAsync()
-    {
-        if (Session.Client is not { } client)
-        {
-            return;
-        }
-
-        var profileId = client.ProfileId;
-        try
-        {
-            var profiles = await client.GetProfilesAsync();
-            if (!ReferenceEquals(client, Session.Client) || client.ProfileId != profileId)
-            {
-                return;
-            }
-
-            // AuthService.swift reconcileAvailableProfiles (Apple b5c73e3a): the list names no profile now, so a
-            // deleted active profile reads as missing here rather than as a 404, and Who's watching comes back.
-            if (profileId is not null && DeletedProfileRecovery.ActiveProfileMissing(profiles, profileId)
-                && Session.ReturnToProfilePicker(client, profileId))
-            {
-                return;
-            }
-
-            ShowProfileRow(ProfileMenu.Row(profiles.Count, client.Profiles.MaxProfiles));
-            Session.RecordProfileCount(client, profiles.Count);
-        }
-        catch (Exception ex)
-        {
-            // The menu keeps the profile row it has.
-            Log.Error("Profile list", ex);
-        }
+        // Once more on screen, though it may not have left the tree: it starts its visit anew.
+        Close();
+        if (e.NavigationMode != NavigationMode.Back || _shell is null) MakeShell();
+        if (IsLoaded) Open();
     }
 
     protected override void OnNavigatedFrom(NavigationEventArgs e)
     {
         base.OnNavigatedFrom(e);
-        _collectionProbe?.Cancel();
-        _requestsProbe?.Cancel();
+        _shell?.Tell("left");
         OverlayLayer.LeaveQuestion(this);
-        if (Current == this)
-        {
-            Current = null;
-        }
+        if (Current == this) Current = null;
+    }
+
+    /// <summary>For the profile that is open now.</summary>
+    private void MakeShell()
+    {
+        _shell?.Dispose();
+        _shell = null;
 #if DEBUG_SERVER
-        // Re-entry experiment "shell-cache" (docs/ui-memory.md): with it off, this shell drops out of the Frame's page cache.
-        DebugLeave(e);
+        _debugRoot = null;
+#endif
+        if (Session.Client is not { } client) return;
+        _client = client;
+        _profile = client.ProfileId;
+        _shell = client.CreateShell(Session.ProfileName ?? client.Account?.Username ?? "?",
+            AppSettings.Servers.Active?.DisplayName ?? client.Server.Host, Session.ProfileAvatar);
+    }
+
+    private void Open()
+    {
+        if (_rust is { IsOpen: false }) Close();
+        if (_rust is not null || _shell is not { } shell || _client is not { } client || !IsLoaded
+            || RustHost.ActualWidth < 1 || RustHost.ActualHeight < 1) return;
+        var compositor = Window.Current.Compositor;
+        var container = compositor.CreateContainerVisual();
+        var attach = AppPage.Attach(IsForViewer, RustUi.AccentTextArgb(), ProfileAccent.Mark, NumberFormatInfo.CurrentInfo,
+            DateOnly.FromDateTime(DateTime.Today), viewer: client.RequestsViewer);
+        _rust = RustUi.OpenShell(shell, attach, compositor, container, (float)RustHost.ActualWidth, (float)RustHost.ActualHeight, PixelScale, OnRequest);
+        if (_rust is null)
+        {
+            container.Dispose();
+            _failure.Show();
+            return;
+        }
+        _failure.Hide();
+        _container = container;
+        ElementCompositionPreview.SetElementChildVisual(RustHost, container);
+        AppSession.Heard += OnSessionNews;
+        Application.Current.Suspending += OnSuspending;
+        Application.Current.Resuming += OnResuming;
+        if (BarHasFocus) TellFocus();
+    }
+
+    private void Close()
+    {
+        if (_rust is null) return;
+        AppSession.Heard -= OnSessionNews;
+        Application.Current.Suspending -= OnSuspending;
+        Application.Current.Resuming -= OnResuming;
+        ElementCompositionPreview.SetElementChildVisual(RustHost, null);
+        _rust.Dispose();
+        _rust = null;
+        _container?.Dispose();
+        _container = null;
+        RustShellFocus.Release();
+    }
+
+    private void OnSuspending(object sender, SuspendingEventArgs e) => _rust?.Suspend();
+
+    private void OnResuming(object? sender, object e) => _rust?.Resume();
+
+    /// <summary>Bale is in the foreground again.</summary>
+    internal static void OnForeground() => Current?._shell?.Tell("foreground");
+
+    private async void OnSessionNews(AppNews news)
+    {
+        if (news != AppNews.Reachability) return;
+        try
+        {
+            await Dispatcher.RunAsync(CoreDispatcherPriority.Normal, () =>
+                _shell?.Tell("reachability", json => json.WriteBoolean("is_offline", AppSession.IsServerUnreachable)));
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Offline indicator", ex);
+        }
+    }
+
+    // ---- Keys and focus
+
+    /// <summary>The bar and its menus take the keys themselves.</summary>
+    internal bool OwnsKeys(object? source) => ReferenceEquals(source, RustShellFocus);
+
+    private bool BarHasFocus => ReferenceEquals(FocusManager.GetFocusedElement(), RustShellFocus);
+
+    // Both events come after the change: what counts is where focus is by now.
+    private void TellFocus() => _rust?.SetFocused(BarHasFocus);
+
+    private void LeaveBar()
+    {
+        TellFocus();
+        if (BarHasFocus) return;
+        RustShellFocus.Release();
+#if DEBUG_SERVER
+        DebugNavigationHistory.Shared.Add("focus", $"shell left to {(FocusManager.GetFocusedElement() as FrameworkElement)?.GetType().Name ?? "nothing"}");
 #endif
     }
 
-    internal Page? ContentPage => ContentFrame.Content as Page;
-#if DEBUG_SERVER
-    internal string DebugTab => _searchSelected ? "Search" : _selected?.Title ?? "none";
-#endif
+    private void OnBarKey(object sender, KeyRoutedEventArgs e)
+    {
+        // Back and Escape come by way of OnBack.
+        var key = e.Key is VirtualKey.Space ? VirtualKey.Enter : e.Key;
+        var isForBar = XamlFocusRouter.Direction(key) is not null
+            || key is VirtualKey.Enter or VirtualKey.GamepadA or VirtualKey.GamepadMenu or VirtualKey.Application;
+        if (!isForBar) return;
+        e.Handled = true;
+        _rust?.Key(key, down: true, e.KeyStatus.WasKeyDown);
+    }
 
     public void RestoreFocus()
     {
-        // A bar rebuilt while the cached shell was out of the tree has its tab buttons only once laid out (ShowRootTabs).
-        if (_tabsRefiltered)
-        {
-            _tabsRefiltered = false;
-            UpdateChecked();
-        }
-
-        if (_personalReturnToProfile)
-        {
-            _personalReturnToProfile = false;
-            DismissProfileMenu();
-        }
-        else
-        {
-            // TvRecommendationsScreen.kt / TvForYouEntryRequest.kt retain the saved-list selection
-            // on detail return. Restore the existing root; only an explicit tab/dropdown pick resets it.
-            (ContentFrame.Content as IRestoresFocus)?.RestoreFocus();
-        }
+        Open();
+        if (!_failure.Focus()) _shell?.Tell("restore_focus");
     }
 
-    /// <summary>Back chain (guide §7): panel → close; content → top bar; another tab → Home; Home → leave the app.</summary>
+    /// <summary>The shell's bar takes the focus, wherever its own is now.</summary>
+    private void FocusBar() => FocusRetry.Until(RustShellFocus,
+        () => _rust is null || OverlayLayer.IsOpen || (RustShellFocus.Focus(FocusState.Programmatic) && BarHasFocus),
+        // Else the shell would go on waiting for it.
+        stopped: TellFocus);
+
+    internal bool RoutesGridFocus => ContentFrame.Content is RustAppPage;
+
+    /// <summary>Whether the page took the direction. The bar and its menus keep theirs.</summary>
+    internal bool RouteGridFocus(DependencyObject? source, GridDirection direction) =>
+        !OwnsKeys(source) && (ContentFrame.Content as RustAppPage)?.RouteFocus(source, direction) == true;
+
+    /// <summary>The page under the bar has nothing above its first line.</summary>
+    internal void TellLeftUp() => _shell?.Tell("left_up");
+
+    /// <summary>For You, which is under the bar, has nothing to recommend.</summary>
+    internal void TellNothingToRecommend(Page asking)
+    {
+        if (ReferenceEquals(ContentPage, asking)) _shell?.Tell("nothing_to_recommend");
+    }
+
+    /// <summary>An open menu closes first, then the page under the bar has its say, and then the way goes up and home.</summary>
     public bool OnBack()
     {
-        if (_profileMenuOpen)
-        {
-            DismissProfileMenu();
-            return true;
-        }
-        // TvShellFocusState.kt: an open panel closes onto its anchor tab before content sees Back.
-        if (_libraryMenuOpen || _forYouMenuOpen)
-        {
-            DismissCascade();
-            return true;
-        }
-
-        if (ContentFrame.Content is IBackHandler content && content.OnBack()) return true;
-        if (ContentFrame.Content is RustAppPage { ShowsRequests: true })
-        {
-            Select(HomeTab);
-            FocusHomeTab();
-            return true;
-        }
-        // BK-1 on the Rust landing: another landing goes Home, Home's own Back asks to leave (App's dialog).
-        // BK-4 on the Rust Search: Back from its field (or the bar) goes Home; below the field it took Back itself.
-        if (_searchSelected && ContentFrame.Content is RustAppPage)
-        {
-            Select(HomeTab);
-            FocusHomeTab();
-            return true;
-        }
-        if (ContentFrame.Content is RustAppPage { ShowsLanding: true, HasFocus: true })
-        {
-            if (!_searchSelected && _selected == HomeTab) return false;
-            Select(HomeTab);
-            FocusHomeTab();
-            return true;
-        }
-        // TvMainShell.kt / TvShellFocusState.kt: Back climbs to the selected root tab with dwell suppressed, rather than
-        // immediately reopening that tab's preview dropdown. While the Rust bar is down there is no bar to climb to: Back
-        // goes on to Home, then to leaving.
-        if (!ShellHasFocus && EnterShell(CurrentAnchor, quiet: true, "back")) return true;
-
-        if (_searchSelected || _selected != HomeTab)
-        {
-            Select(HomeTab);
-            FocusHomeTab();
-            return true;
-        }
-
-        return false;
+        if (_rust?.Back(isFirst: true, hasFocus: false) == true) return true;
+        if (ContentPage is IBackHandler content && content.OnBack()) return true;
+        return _rust?.Back(isFirst: false, ContentPage is RustAppPage { HasFocus: true }) == true;
     }
 
-    /// <summary>Pressing a tab commits it (guide §7): its page replaces the content in place.</summary>
-    private void Select(TabView tab)
-    {
-        ClosePanels();
-        _searchSelected = ReferenceEquals(tab, _searchTab);
-        if (_searchSelected)
-        {
-            UpdateChecked();
-            ShowSearch();
-            return;
-        }
-        _selected = tab;
-        UpdateChecked();
-        if (tab.Page == "foryou")
-        {
-            ShowContent(typeof(RustAppPage), RustAppEntry.ForYou(Session.Client!));
-        }
-        else if (tab.Page == "calendar")
-        {
-            ShowContent(typeof(RustAppPage), RustAppEntry.Calendar(Session.Client!));
-        }
-        else if (tab.LibraryTab is { } libraryTab)
-        {
-            var scope = ScopeFor(libraryTab);
-            ShowContent(typeof(RustAppPage), RustAppEntry.Recommended(scope.Id!, scope.Name ?? libraryTab.Title, LibraryMediaScope(libraryTab), Session.Client!));
-        }
-        else if (Session.Client is { } client)
-        {
-            ShowContent(typeof(RustAppPage), RustAppEntry.Home(client));
-        }
-    }
-
-    private void UpdateChecked() => UpdateTopBarFocus();
-
-    private void ShowContent(Type page, object parameter)
-    {
-        ContentFrame.Navigate(page, parameter);
-        ContentFrame.BackStack.Clear();
-    }
-
-    private void ShowSearch()
-    {
-        if (Session.Client is { } client) ShowContent(typeof(RustAppPage), RustAppEntry.Search(client));
-    }
-
-    /// <summary>TvTopMenuBar.kt: Up from the first row enters the selected tab, never a sideways neighbour.</summary>
-    /// <summary>Focus to the selected tab through the shell model; false while the Rust bar is down (nothing to focus).</summary>
-    internal bool FocusSelectedTab() => EnterShell(CurrentAnchor, quiet: false, "selected tab");
-
-    /// <summary>Back's way to Home's tab through the shell model; while the Rust bar is down, Home's content once loaded.</summary>
-    private void FocusHomeTab()
-    {
-        if (EnterShell(AnchorIndex(HomeTab), quiet: false, "home tab")) return;
-        _ = Dispatcher.RunAsync(Windows.UI.Core.CoreDispatcherPriority.Low, () => FocusShellContent());
-    }
-
-    /// <summary>The library a tab shows: the persisted choice, else the first by server sort order (guide §3.1).</summary>
-    private static UserLibrary ScopeFor(LibraryTab tab)
-    {
-        var saved = AppSettings.GetLibraryScope(Session.Client?.ProfileId, tab.Type.ToString());
-        return tab.Libraries.FirstOrDefault(library => library.Id == saved) ?? tab.Libraries[0];
-    }
-
-    private void OpenLibraryPanel(TabView tab)
-    {
-        if (ReferenceEquals(_panelTab, tab)) return;
-        if (tab.Page == "foryou") OpenForYouCascade(tab);
-        else OpenLibraryCascade(tab);
-    }
-
-    /// <summary>A library row of the Library menu: that library becomes the tab's scope, and the tab opens on it.</summary>
-    private void ChooseLibrary(LibraryChoiceView choice)
-    {
-        if (_panelTab is { LibraryTab: { } libraryTab } tab)
-        {
-            AppSettings.SetLibraryScope(Session.Client?.ProfileId, libraryTab.Type.ToString(), choice.Id);
-            Select(tab);
-        }
-    }
-
-    private void ClosePanels()
-    {
-        CloseLibraryCascade();
-        _panelTab = null;
-        _libraryMenuOpen = false;
-        _forYouMenuOpen = false;
-        _profileMenuOpen = false;
-        UpdateTopBarFocus();
-        ShellPanelsClosed();
-    }
-
-    /// <summary>Close panels when focus leaves the bar and refresh the bar visuals.</summary>
-    private void OnAnyFocus(object sender, RoutedEventArgs e)
-    {
-        if (!ReferenceEquals(e.OriginalSource, _shellHost)) ClosePanels();
-        else UpdateTopBarFocus();
-    }
-
-    /// <summary>Whether XAML focus is on the bar's focus host (the shell model has the bar).</summary>
-    private bool ShellHasFocus => _shellHost is not null && ReferenceEquals(FocusManager.GetFocusedElement(), _shellHost);
-
-    private void SwitchProfile(bool add = false)
-    {
-        Session.SwitchProfile(Frame, add);
-    }
-
-    /// <summary>TvMainShell.kt / TvSettingsScreen.kt: hide all shell chrome and return to Home.</summary>
-    internal void OpenSettings()
-    {
-        if (Current != this || !ReferenceEquals(Frame.Content, this) || Session.Client is not { } client) return;
-        ClosePanels();
-        _personalReturnToProfile = false;
-        _settingsReturnHome = true;
-        Frame.Navigate(typeof(RustAppPage), RustAppEntry.Settings(client));
-    }
-
-    /// <summary>Pushes a title's detail page full screen over the shell (Skyline: detail has no top bar).</summary>
-    internal void OpenDetail(string contentId, string? kind = null, string? library = null)
-    {
-        ClosePanels();
-        if (Session.Client is { } client) DetailRoute.Navigate(Frame, client, contentId, kind, library);
-    }
-
-
-    /// <summary>Pushes a player over the shell as OpenDetail pushes Detail, so Back from it returns to the cached shell.</summary>
-    internal void OpenPlayer(PlayerRequest request)
-    {
-        ClosePanels();
-        Frame.Navigate(typeof(PlayerPage), request);
-    }
-
-    /// <summary>TvAppNavigation.kt keeps the server for Login unless the viewer explicitly removes it.</summary>
-    internal async Task SignOutAsync(bool removeServer = false)
-    {
-        if (_signingOut) return;
-        _signingOut = true;
-        await Session.SignOutAsync(removeServer);
-        if (Current == this && Session.Client is null)
-        {
-            // Removal resolves the MRU survivor; keeping the entry returns to Login on the same server.
-            StartPage.Open(Frame);
-        }
-    }
+    /// <summary>What gives the bar its focus back after a question; null when it doesn't have it.</summary>
+    internal Action? CaptureBarFocus() => BarHasFocus ? () => _shell?.Tell("stays") : null;
 }

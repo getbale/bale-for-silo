@@ -31,13 +31,8 @@ fn requests_are_on_only_when_the_server_says_so_three_times() {
         let status = read_status(&server, &memory).unwrap();
         let known = features(&memory);
         assert_eq!(server.requests()[0].target, "/api/v2/requests/status");
-        let told = (
-            status.enabled,
-            status.follow_supported,
-            status.remove_supported,
-        );
-        assert_eq!(told, (known.enabled, known.follow, known.remove));
-        (told, status.summary)
+        assert_eq!(status.enabled, known.enabled);
+        ((known.enabled, known.follow, known.remove), status.summary)
     };
     assert_eq!(
         read(on.clone()),

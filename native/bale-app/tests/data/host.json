@@ -1,5 +1,5 @@
 {
-  "attach": { "current": true, "badges": null, "ratings": ["imdb", "rt_critic"], "accent_text": 4286628095, "accent": 4283215696, "thousands": { "separator": ",", "sizes": [3, 2] }, "today": "2026-12-26", "audiobooks": true,
+  "attach": { "current": true, "accent_text": 4286628095, "accent": 4283215696, "thousands": { "separator": ",", "sizes": [3, 2] }, "today": "2026-12-26", "is_under_shell": true, "viewer": 3,
     "local_time": { "zone": "Europe/Berlin", "offsets": [[-2209161600, 53], [1711846800, 120]], "clock": { "pattern": "h:mm tt", "separator": ":", "am": "AM", "pm": "PM" } },
     "artwork": { "title_art": false, "episode_images": "hide_unwatched" }, "tomorrow": 1798326000,
     "on_this_xbox": { "server_name": "Cinema", "server_address": "http://cinema.example/", "app_version": "0.2.1", "profile_name": "Bale Test", "username": null, "saved_username": "viewer",
@@ -44,7 +44,9 @@
     { "page": "accounts" },
     { "page": "change_account" },
     { "page": "sign_in", "opens": "expired" },
-    { "page": "sign_in", "opens": "address", "sample": "nearby" }
+    { "page": "sign_in", "opens": "address", "sample": "nearby" },
+    { "page": "shell", "profile": "profile", "name": "Bale Test", "server": "Cinema", "picture": "https://cinema.example/avatar.png" },
+    { "page": "shell", "profile": null, "name": "?", "server": "cinema.example", "picture": null }
   ],
   "told": [
     { "event": "left" },
@@ -83,7 +85,14 @@
     { "event": "server_refused" },
     { "event": "qr_code", "ticket": 7, "svg": "<svg/>" },
     { "event": "qr_code", "ticket": 8, "svg": null },
-    { "event": "sign_in_kept", "is_kept": true }
+    { "event": "sign_in_kept", "is_kept": true },
+    { "event": "look", "accent_text": 4286628095, "accent": 4283215696 },
+    { "event": "foreground" },
+    { "event": "reachability", "is_offline": true },
+    { "event": "page_shown" },
+    { "event": "left_up" },
+    { "event": "nothing_to_recommend" },
+    { "event": "show_requests_sample" }
   ],
   "signed_in": { "request": "signed_in", "ticket": 7 }
 }

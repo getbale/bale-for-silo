@@ -49,7 +49,7 @@ impl State {
 impl SignIn {
     /// Selects the profile that browsing and playback act as; None: nobody has chosen.
     pub fn use_profile(&self, profile: Option<String>, proof: Option<String>) {
-        self.memory.settings.forget();
+        self.memory.forget_viewer();
         self.change(|state| state.select(profile, proof));
     }
 }
