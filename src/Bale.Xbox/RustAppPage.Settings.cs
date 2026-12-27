@@ -66,7 +66,7 @@ public sealed partial class RustAppPage
     {
         var usesXboxCaptions = client.SubtitleSettings.MatchDevice;
         return new(AppSettings.GetServerBranding(client.Server).ServerName ?? client.Server.Host,
-            client.Server.GetLeftPart(UriPartial.Path), DeviceIdentity.Current().ClientVersion, Session.ProfileName,
+            client.Server.GetLeftPart(UriPartial.Path), DeviceIdentity.Current().ClientVersion ?? string.Empty, Session.ProfileName,
             client.Account?.Username, AppSettings.AccountName, AppSettings.OpenProfileAutomatically, AppSettings.HardwareDecodingMode,
             AppSettings.SdrWhiteNits, usesXboxCaptions, usesXboxCaptions ? SystemCaptions.Read() : null,
             client.Settings.RememberedBufferingQuality, ProfileAccent.Override, ProfileAccent.Server, ConnectionSpeedService.Known(client));
@@ -86,18 +86,18 @@ public sealed partial class RustAppPage
                 {
                     AppSettings.OpenProfileAutomatically = isOn;
                     AppSettings.ProfileRememberOfferAnswered = true;
-                }, () => Name(AppSettings.OpenProfileAutomatically));
+                }, () => OnOff(AppSettings.OpenProfileAutomatically));
                 break;
             case "audiobooks":
                 var showsAudiobooks = client.ProfileId is { } profile && TopMenuSettings.SetShowAudiobooks(client, profile, isOn);
-                entry.Page.TellSettingKept(setting, showsAudiobooks, Name(TopMenuSettings.ShowAudiobooks(client)));
+                entry.Page.TellSettingKept(setting, showsAudiobooks, OnOff(TopMenuSettings.ShowAudiobooks(client)));
                 break;
             case "uses_xbox_captions":
                 var followsXbox = client.SubtitleSettings.SetMatchDevice(isOn);
                 var uses = client.SubtitleSettings.MatchDevice;
                 // First, so that the sample changes once.
                 if (uses) entry.Page.TellCaptionStyle(SystemCaptions.Read());
-                entry.Page.TellSettingKept(setting, followsXbox, Name(uses));
+                entry.Page.TellSettingKept(setting, followsXbox, OnOff(uses));
                 break;
             case "hardware_decoding":
                 Keep(entry, setting, () =>
@@ -115,7 +115,7 @@ public sealed partial class RustAppPage
         }
     }
 
-    private static string Name(bool isOn) => isOn ? "true" : "false";
+    private static string OnOff(bool isOn) => isOn ? "true" : "false";
 
     /// <summary>Tells the page whether it was kept, and what counts now.</summary>
     private static void Keep(RustAppEntry entry, string setting, Action save, Func<string?> read)
