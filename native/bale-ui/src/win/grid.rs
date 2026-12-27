@@ -1365,12 +1365,15 @@ impl GridView {
         children.RemoveAll()?;
         scene._overlay.clear();
         scene.sweep = None;
-        // A message is centred on the screen; on a person's page in the band under the heading line, which stays.
-        let band = match &self.person {
-            Some(person) if !person.name.is_empty() => {
-                (px(lines.second_art), px(layout.safe_bottom))
-            }
-            _ => (0.0, height),
+        // A message is centred on the screen; under what stays (a person's heading line, the people a search found) in
+        // the band below that.
+        let stays = match &self.person {
+            Some(person) => !person.name.is_empty(),
+            None => !self.people.is_empty(),
+        };
+        let band = match stays {
+            true => (px(lines.second_art), px(layout.safe_bottom)),
+            false => (0.0, height),
         };
         let centred = |block: f32| band.0 + ((band.1 - band.0 - block) / 2.0).round();
         match &self.state {

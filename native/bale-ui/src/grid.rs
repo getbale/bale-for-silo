@@ -363,7 +363,7 @@ impl Grid {
         } else if self.controls > 0 && !self.in_header && !self.on_people {
             self.in_header = true;
             self.forced = true;
-            self.control = 0;
+            self.control = self.entry_control();
         }
     }
 
@@ -1251,6 +1251,17 @@ mod tests {
         assert_eq!(grid.focused_card(), None);
         grid.set_body(Body::Buttons(1));
         assert_eq!(grid.focused_card(), None);
+    }
+
+    #[test]
+    fn cards_that_all_leave_give_focus_to_the_selected_control() {
+        // Search in Movies: a search that finds only people takes the card with focus away.
+        let mut grid = Grid::new(8, 1);
+        grid.set_controls(3);
+        grid.set_entry(Some(1));
+        grid.set_body(Body::Cards);
+        grid.set_body(Body::Nothing);
+        assert_eq!((grid.in_header(), grid.control()), (true, 1));
     }
 
     #[test]

@@ -645,6 +645,39 @@ fn a_visit_that_ended_early_goes_on_where_it_was() {
 }
 
 #[test]
+fn a_return_asks_only_for_what_is_missing() {
+    let mut visit = Visit::open(&["ab"]);
+    visit.library().people = vec!["Ann", "Bob"];
+    visit.library().pages = vec![None];
+    visit.search("x");
+    assert!(matches!(visit.screen.state, State::Error { .. }));
+    // Down goes to the people.
+    visit.go_down();
+    visit.screen.focus = Focus::Person(1);
+    visit.tell_focus();
+    visit.drawn(grid_content::Event::Person { index: 1 });
+    visit.hold(&["ab"]);
+    let looked_for_people = |visit: &Visit| {
+        let requests = visit.requests();
+        let people = requests.iter().filter(|r| r.contains("/catalog/people"));
+        people.count()
+    };
+    let before = looked_for_people(&visit);
+    visit.is_slow = true;
+    visit.come_back();
+    // The people are still there, and focus is on the one who was opened.
+    assert_eq!(visit.people(), ["Ann", "Bob"]);
+    assert_eq!(
+        (visit.screen.focus, visit.is_in_field),
+        (Focus::Person(1), false)
+    );
+    visit.is_slow = false;
+    visit.answer();
+    assert_eq!(visit.titles(), "ab");
+    assert_eq!(looked_for_people(&visit), before);
+}
+
+#[test]
 fn the_photos_go_by_their_keys() {
     let mut visit = Visit::open(&["ab"]);
     visit.library().people = vec!["Ann"];

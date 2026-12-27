@@ -176,14 +176,12 @@ impl SearchPage {
             self.grid.place = place.clone();
         }
         // What the last visit didn't get to the end of starts again.
-        if self.is_blank() || self.titles.is_loaded() {
-            let is_missing = self.people.is_none() && !self.is_blank();
-            let people = is_missing.then(|| self.people_call());
-            self.show();
-            self.steps.extend(people.map(Step::Call));
-        } else {
-            self.search();
-        }
+        self.pause = None;
+        let is_search = !self.is_blank();
+        self.read_first(
+            is_search && !self.titles.is_loaded(),
+            is_search && self.people.is_none(),
+        );
         self.focus_first();
         self.grid.place = Place::default();
         if !self.is_offer_known {
@@ -302,13 +300,21 @@ impl SearchPage {
             self.show();
             return;
         }
-        self.cards = cards(self.query(), self.chosen, self.has_audiobooks());
-        let ask = self.titles.read_first_keeping();
-        let people = self.people_call();
+        self.read_first(true, true);
+    }
+
+    /// Titles, people or both: neither waits for the other, nor fails with it.
+    fn read_first(&mut self, titles: bool, people: bool) {
+        let ask = titles.then(|| {
+            self.cards = cards(self.query(), self.chosen, self.has_audiobooks());
+            self.titles.read_first_keeping()
+        });
+        let people = people.then(|| self.people_call());
         self.show();
-        // Neither waits for the other, nor fails with it.
-        self.call(people);
-        self.read(ask);
+        self.steps.extend(people.map(Step::Call));
+        if let Some(ask) = ask {
+            self.read(ask);
+        }
     }
 
     /// The search before this one ends, with what it found besides titles.
