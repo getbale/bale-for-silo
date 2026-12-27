@@ -83,7 +83,7 @@ internal sealed class PlaybackClientReference
                 InstallationId = installationId,
                 ClientFeatures = features,
                 BandwidthEstimateKbps = estimate,
-                BandwidthEstimateSource = estimate is null ? null : ConnectionSpeed.ProbeSource,
+                BandwidthEstimateSource = estimate is null ? null : "probe",
                 LearnedLimit = PlaybackProtocol.LearnedLimit(features, BufferingQualityMode(), IgnoredLimit(request.LearnedLimit)),
                 ClientPlaybackContext = request.ClientPlaybackContext.WithoutInactiveClientTransformations(),
             },

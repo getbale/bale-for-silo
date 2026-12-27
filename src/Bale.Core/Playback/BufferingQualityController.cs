@@ -167,7 +167,6 @@ public sealed class BufferingQualityController
 
     public const string AutoQuality = "auto";
     public const string QualityChangeOperation = "quality_change";
-    public const string ObservedRebufferSource = "observed_rebuffer";
 
     // Rust's Timer names, by slot.
     private static readonly string[] TimerNames = ["long_stall", "suppression", "rearm", "pill"];

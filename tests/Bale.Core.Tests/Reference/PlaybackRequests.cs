@@ -85,7 +85,7 @@ public static class PlaybackProtocol
     }
 
     /// <summary><c>bandwidth_estimate_source</c> of a lowering after repeated rebuffering.</summary>
-    public const string ObservedRebufferSource = BufferingQualityController.ObservedRebufferSource;
+    public const string ObservedRebufferSource = "observed_rebuffer";
 
     /// <summary>silo-server FeaturePlaybackPlanSummaryV1: the server accepts <c>plan_summary</c> route events.</summary>
     public const string PlanSummaryFeature = "playback_plan_summary_v1";

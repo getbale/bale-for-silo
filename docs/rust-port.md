@@ -88,8 +88,8 @@ Pure decision logic in `src/Bale.Core`, in slices. Each slice:
    `PlaybackSubtitleResolver.Format`/`ResolveEmbedded`, and `PlaybackFormatting.SubtitleLanguageKey`
    with its alias table. `ResolutionRank` and `Decodes` stayed C# (passed in) until slice 6.
    Kept in C#: `PlaybackMediaUrl` (a security check that must use the same `Uri` parser as the code
-   that fetches), and `PlaybackStartBuilder`/`PlaybackReplan` (they reshape the C# request records
-   the C# HTTP client sends; revisit only if requests move to Rust).
+   that fetches). `PlaybackStartBuilder`/`PlaybackReplan` stayed C# until the requests moved too: they are now
+   `native/bale-core/src/player_session/` (`start_body.rs`, `replan_body.rs`), with the play's whole session.
 5. **Meters and timing** (done, 56f5e34; verified on the console in 0.1.530: AV1 frame meter and
    late-frame trace, a progressive seek re-anchor, a 190 Mbps speed test, live bandwidth): `PlaybackFrameDeliveryMeter`,
    `PlaybackLateFrameTrace`, `PlaybackFrameRecordProcessor`, `PlaybackThroughputMeter`,

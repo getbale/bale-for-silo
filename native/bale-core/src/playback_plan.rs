@@ -1,7 +1,7 @@
 //! What the server decides about a play, and the plan in it (silo-server protocol_v3.go; in C#: PlaybackPlan.cs).
 //!
-//! The plan goes both ways as one type: `playback.start` and `playback.replan` read it from the server's answer for C#,
-//! and C# hands it back to the functions that decide how to play it. It has only what C# or one of those functions reads.
+//! The plan goes both ways as one type: a start or a new plan (player_session) reads it from the server's answer, C# gets a
+//! copy, and hands that to the functions that decide how to play it. It has only what one of them reads.
 //! A plan holds stream addresses and grants, so nothing here has a `Debug`: never log them.
 
 use std::collections::BTreeMap;
