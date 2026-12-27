@@ -1,3 +1,4 @@
+using System.Globalization;
 using Bale.Core.Browse;
 using Bale.Core.Native;
 
@@ -13,4 +14,9 @@ public sealed partial class SiloClient
 
     /// <summary>Makes a person's page.</summary>
     public AppPage CreatePersonPage(string personId) => _native.CreatePage(AppPage.PersonStart(personId));
+
+    /// <summary>Makes the Calendar.</summary>
+    /// <param name="filter">The view that was kept: following, trending or all.</param>
+    /// <param name="language">The viewer's.</param>
+    public AppPage CreateCalendarPage(string? filter, CultureInfo language) => _native.CreatePage(AppPage.CalendarStart(filter, language));
 }

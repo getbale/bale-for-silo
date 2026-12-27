@@ -16,7 +16,6 @@
 //!   Detail (`bale_ui_detail_open`, ABI 8; ABI 9 adds `bale_ui_detail_set_top`); ABI 11 adds Search (`bale_ui_grid_set_people`, the header's `field`);
 //!   ABI 18 adds Choose a picture (`bale_ui_pictures_open`, `_set`, `_picture`, `_focus`); ABI 19 the player controls
 //!   (`bale_ui_player_open`, `_set`, `_show`, `_progress`, `_focus`), ABI 20 its track menus (`bale_ui_player_menu`);
-//!   ABI 21 the Calendar's header (`bale_ui_calendar_open`, `_set`, `_focus`), ABI 22 its day (`_day`, `_picture`);
 //!   ABI 23 introduced Requests, which uses the landing entry points since ABI 45;
 //!   ABI 24 Customize Home (`bale_ui_home_sections_open`, `_set`, `_focus`, `_picture`);
 //!   `bale_ui_key`, `bale_ui_focus`, `bale_ui_resize`, `bale_ui_suspend`, `bale_ui_resume`, `bale_ui_stats` and
@@ -31,8 +30,6 @@
 //!   Home; S_FALSE before the page is built. ABI 8 adds the Detail page to it.
 //!
 //! ABI 42 adds the synopsis reader payload to `bale_ui_dialog_set`.
-//! ABI 43 adds `bale_ui_calendar_picker`: a drawing-only picker in a separate container over the shell.
-//! Calendar stats report its level, zone and focused entry while it is open.
 //! ABI 44 adds Request Detail to the Detail page's JSON: the action kinds `request`, `requesting`, `request-again`,
 //! `open`, `status` (unfocusable, with `icon` `clock`, `download` or `info`), `cancel` and `follow` (`on`), and the hero's
 //! `alert`.
@@ -69,6 +66,10 @@
 //!   when there is none.
 //!
 //! ABI 64: `bale_app_create` makes every kind of page, a person's too, and `bale_ui_grid_set_person` is gone.
+//!
+//! ABI 65: the Calendar too, and `bale_ui_calendar_*` are gone. `bale_app_over_shell(app, container, width, height, scale)`
+//! gives a page a container over the shell when it asks for one (its month picker); null takes it back. `bale_ui_key` takes
+//! the bumpers, and a release does something while the picker is open.
 //!
 //! ## The grid pages (ABI 4, unchanged in 5)
 //!

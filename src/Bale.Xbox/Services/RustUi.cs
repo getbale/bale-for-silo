@@ -13,7 +13,7 @@ namespace Bale.Xbox.Services;
 /// </summary>
 internal sealed unsafe partial class RustUi : IDisposable
 {
-    internal const uint ExpectedAbi = 64;
+    internal const uint ExpectedAbi = 65;
     private const string Library = "bale_native";
 
     /// <summary>What became of a key (the DLL's Reply).</summary>
@@ -87,12 +87,7 @@ internal sealed unsafe partial class RustUi : IDisposable
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_pictures_picture(ulong handle, byte* key, nuint keyLength, byte* path, nuint pathLength);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_pictures_focus(ulong handle, int pill, int picture, int remember);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_app_open(ulong app, nint compositor, nint container, float width, float height, float scale, byte* assets, nuint assetsLength, byte* json, nuint length, delegate* unmanaged<byte*, nuint, void> requests, ulong* handle);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_calendar_open(nint compositor, nint container, float width, float height, float scale, byte* assets, nuint assetsLength, delegate* unmanaged<int, int, int, byte*, nuint, void> events, ulong* handle);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_calendar_set(ulong handle, byte* json, nuint jsonLength, int slide, uint slideMs);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_calendar_focus(ulong handle, int at, int card);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_calendar_day(ulong handle, byte* json, nuint jsonLength);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_calendar_picker(ulong handle, nint container, float width, float height, float scale, byte* json, nuint jsonLength);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_calendar_picture(ulong handle, byte* key, nuint keyLength, byte* path, nuint pathLength);
+    [DllImport(Library, ExactSpelling = true)] private static extern int bale_app_over_shell(ulong app, nint container, float width, float height, float scale);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_home_sections_open(nint compositor, nint container, float width, float height, float scale, byte* assets, nuint assetsLength, delegate* unmanaged<int, int, int, byte*, nuint, void> events, ulong* handle);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_home_sections_set(ulong handle, byte* json, nuint jsonLength);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_home_sections_focus(ulong handle, int row, int index);
@@ -136,7 +131,7 @@ internal sealed unsafe partial class RustUi : IDisposable
     internal enum SettingsEventKind { Select = 1, CategoryFocus = 2, RowFocus = 3, Chosen = 4, ChoiceFocus = 5, ChoiceClosed = 6, AccentFocus = 7, AccentChosen = 8, AccentCustom = 9, AccentClosed = 10 }
     // Select (1) with second = -1: a category with no rows was chosen (Change account's "Add a server").
 
-    private enum PageKind { Home, Grid, Landing, Detail, Settings, Profiles, SignIn, Pictures, Player, Calendar, HomeSections }
+    private enum PageKind { Home, Grid, Landing, Detail, Settings, Profiles, SignIn, Pictures, Player, HomeSections }
 
     /// <summary>Who's watching's events (ABI 16): a tile or button chosen, the pictures wanted, focus.</summary>
     internal enum ProfilesEventKind { Chosen = 1, WantPictures = 2, Focus = 3 }
@@ -148,8 +143,6 @@ internal sealed unsafe partial class RustUi : IDisposable
     internal enum PicturesEventKind { Chosen = 1, WantPictures = 2, Focus = 3 }
 
     /// <summary>The player controls' events (ABI 19): a button or the bar (-1) chosen, focus, the scrub preview moved.</summary>
-    /// <summary>The Calendar's events (ABI 22): the month button (0) or filter (1) chosen, a day step (-1 or 1), focus (0 month, 1 filter, 2 strip, 3 the day with its card), the grid entered, a release opened, Retry, the pictures wanted.</summary>
-    internal enum CalendarEventKind { Chosen = 1, Step = 2, Focus = 3, Enter = 4, Open = 5, Retry = 6, WantPictures = 7 }
     /// <summary>Customize Home's events (ABI 24): focus (0 a pill, 1 a row; its index), a pill chosen, Select or Right on a row, a grabbed row's step, the thumbnails wanted.</summary>
     internal enum SectionsEventKind { Focus = 1, Pill = 2, Select = 3, Options = 4, Step = 5, WantPictures = 6 }
 
@@ -165,7 +158,6 @@ internal sealed unsafe partial class RustUi : IDisposable
     private Action<SignInEventKind, int, int, string>? _signInEvents;
     private Action<PicturesEventKind, int, int, string>? _picturesEvents;
     private Action<PlayerEventKind, int, int, string>? _playerEvents;
-    private Action<CalendarEventKind, int, int, string>? _calendarEvents;
     private Action<SectionsEventKind, int, int, string>? _sectionsEvents;
 
     private RustUi(ulong handle) => _handle = handle;
@@ -222,6 +214,27 @@ internal sealed unsafe partial class RustUi : IDisposable
         {
             // An exception must not cross into Rust.
             Log.Error("Rust page request", ex);
+        }
+    }
+
+    /// <summary>
+    /// Where an app page draws what lies over the shell, and how large that is; null takes the place back. False (and logged)
+    /// when it can't draw there.
+    /// </summary>
+    internal bool SetOverShell(Windows.UI.Composition.ContainerVisual? container, float width, float height, float scale)
+    {
+        if (!IsOpen || App is not { } app) return false;
+        nint native = 0;
+        try
+        {
+            if (container is not null) native = WinRT.MarshalInspectable<object>.FromManaged(container);
+            var hr = bale_app_over_shell(app.Id, native, width, height, scale);
+            Check("over the shell", hr);
+            return hr >= 0;
+        }
+        finally
+        {
+            if (native != 0) Marshal.Release(native);
         }
     }
 
@@ -386,61 +399,6 @@ internal sealed unsafe partial class RustUi : IDisposable
         }
     }
 
-    /// <summary>Opens the Calendar's header (empty until <see cref="SetCalendar"/>); null (and logged) when it can't.</summary>
-    internal static RustUi? OpenCalendar(Windows.UI.Composition.Compositor compositor, Windows.UI.Composition.ContainerVisual container,
-        float width, float height, float scale, Action<CalendarEventKind, int, int, string> events)
-    {
-        var page = OpenPage(PageKind.Calendar, compositor, container, width, height, scale, null);
-        if (page is not null) page._calendarEvents = events;
-        return page;
-    }
-
-    /// <summary>The header as it is now; the strip slides <paramref name="slide"/> days over <paramref name="slideMs"/>.</summary>
-    internal void SetCalendar(string json, int slide, uint slideMs)
-    {
-        var bytes = Encoding.UTF8.GetBytes(json);
-        fixed (byte* text = bytes) Check("calendar", bale_ui_calendar_set(_handle, text, (nuint)bytes.Length, slide, slideMs));
-    }
-
-    /// <summary>Focus on the month button (0), the filter (1), the strip (2) or the day's card <paramref name="card"/> (3).</summary>
-    internal void FocusCalendar(int at, int card = 0) => Check("calendar focus", bale_ui_calendar_focus(_handle, at, card));
-
-    /// <summary>The selected day under the strip (bale_ui_calendar_day's JSON).</summary>
-    internal void SetCalendarDay(string json)
-    {
-        var bytes = Encoding.UTF8.GetBytes(json);
-        fixed (byte* text = bytes) Check("calendar day", bale_ui_calendar_day(_handle, text, (nuint)bytes.Length));
-    }
-
-    internal bool SetCalendarPicker(Windows.UI.Composition.ContainerVisual? container,
-        float width, float height, float scale, byte[] json)
-    {
-        nint native = 0;
-        try
-        {
-            if (container is not null) native = WinRT.MarshalInspectable<object>.FromManaged(container);
-            fixed (byte* text = json)
-            {
-                var hr = bale_ui_calendar_picker(_handle, native, width, height, scale, text, (nuint)json.Length);
-                Check("calendar picker", hr);
-                return hr >= 0;
-            }
-        }
-        finally
-        {
-            if (native != 0) Marshal.Release(native);
-        }
-    }
-
-    internal void CalendarPicture(string key, string? path)
-    {
-        var name = Encoding.UTF8.GetBytes(key);
-        var file = path is null ? null : Encoding.UTF8.GetBytes(path);
-        fixed (byte* k = name)
-        fixed (byte* p = file)
-            Check("calendar picture", bale_ui_calendar_picture(_handle, k, (nuint)name.Length, p, (nuint)(file?.Length ?? 0)));
-    }
-
     /// <summary>Opens Customize Home (empty until <see cref="SetSections"/>); null (and logged) when it can't.</summary>
     internal static RustUi? OpenSections(Windows.UI.Composition.Compositor compositor, Windows.UI.Composition.ContainerVisual container,
         float width, float height, float scale, Action<SectionsEventKind, int, int, string> events)
@@ -480,20 +438,6 @@ internal sealed unsafe partial class RustUi : IDisposable
         catch (Exception ex)
         {
             Log.Error("Rust home sections event", ex);
-        }
-    }
-
-    [UnmanagedCallersOnly]
-    private static void OnCalendarEvent(int kind, int first, int second, byte* text, nuint length)
-    {
-        try
-        {
-            var value = length == 0 ? string.Empty : Encoding.UTF8.GetString(text, checked((int)length));
-            Current?._calendarEvents?.Invoke((CalendarEventKind)kind, first, second, value);
-        }
-        catch (Exception ex)
-        {
-            Log.Error("Rust calendar event", ex);
         }
     }
 
@@ -661,12 +605,6 @@ internal sealed unsafe partial class RustUi : IDisposable
                     hr = bale_ui_player_open(nativeCompositor, nativeContainer, width, height, scale, path, (nuint)assets.Length,
                         &OnPlayerEvent, &handle);
             }
-            else if (kind == PageKind.Calendar)
-            {
-                fixed (byte* path = assets)
-                    hr = bale_ui_calendar_open(nativeCompositor, nativeContainer, width, height, scale, path, (nuint)assets.Length,
-                        &OnCalendarEvent, &handle);
-            }
             else if (kind == PageKind.HomeSections)
             {
                 fixed (byte* path = assets)
@@ -728,7 +666,8 @@ internal sealed unsafe partial class RustUi : IDisposable
         }
     }
 
-    private static Windows.UI.ViewManagement.AccessibilitySettings? _accessibility;
+    private static readonly Windows.UI.ViewManagement.AccessibilitySettings Accessibility = new();
+    private static bool _accentHooked;
 
     /// <summary>
     /// Once: the open page follows the viewer's accent (ProfileAccent: Settings › Appearance › Accent colour) and high
@@ -736,23 +675,26 @@ internal sealed unsafe partial class RustUi : IDisposable
     /// </summary>
     private static void HookAccent()
     {
-        if (_accessibility is not null) return;
-        _accessibility = new Windows.UI.ViewManagement.AccessibilitySettings();
+        if (_accentHooked) return;
+        _accentHooked = true;
         var dispatcher = Windows.UI.Core.CoreWindow.GetForCurrentThread()?.Dispatcher;
-        _accessibility.HighContrastChanged += (_, _) =>
+        Accessibility.HighContrastChanged += (_, _) =>
             _ = dispatcher?.RunAsync(Windows.UI.Core.CoreDispatcherPriority.Normal, () => Current?.SendAccent());
         ProfileAccent.Changed += () => Current?.SendAccent();
     }
 
     /// <summary>The accent ARGB the XAML pages draw with now.</summary>
-    internal static uint AccentArgb()
+    internal static uint AccentArgb() => HighContrastText() ?? ProfileAccent.Mark;
+
+    /// <summary>The same for accent text.</summary>
+    internal static uint AccentTextArgb() => HighContrastText() ?? ProfileAccent.Text;
+
+    /// <summary>The system's text colour as ARGB; null without high contrast.</summary>
+    private static uint? HighContrastText()
     {
-        if (_accessibility?.HighContrast == true)
-        {
-            var c = new Windows.UI.ViewManagement.UISettings().UIElementColor(Windows.UI.ViewManagement.UIElementType.WindowText);
-            return (uint)c.A << 24 | (uint)c.R << 16 | (uint)c.G << 8 | c.B;
-        }
-        return ProfileAccent.Mark;
+        if (!Accessibility.HighContrast) return null;
+        var c = new Windows.UI.ViewManagement.UISettings().UIElementColor(Windows.UI.ViewManagement.UIElementType.WindowText);
+        return (uint)c.A << 24 | (uint)c.R << 16 | (uint)c.G << 8 | c.B;
     }
 
     private void SendAccent() => Check("accent", bale_ui_set_accent(_handle, AccentArgb()));

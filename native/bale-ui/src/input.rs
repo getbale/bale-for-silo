@@ -44,6 +44,16 @@ impl Action {
     }
 }
 
+/// A key as the system reports it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Press {
+    /// A `Windows.System.VirtualKey`.
+    pub key: i32,
+    /// False: it was let go.
+    pub is_down: bool,
+    pub is_repeat: bool,
+}
+
 /// Lets a press through at once and a held direction's repeats at the pace of TM-3; Select and Back never repeat.
 #[derive(Debug, Default)]
 pub struct HoldGate {

@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using Bale.Core.Browse;
+using Bale.Core.Settings;
 
 namespace Bale.Core.Native;
 
@@ -47,17 +48,31 @@ public sealed class AppPage : SafeHandle
         json.WriteString("person_id", personId);
     });
 
+    /// <summary>What the Calendar starts with.</summary>
+    /// <param name="filter">The view that was kept.</param>
+    internal static byte[] CalendarStart(string? filter, CultureInfo language) => Json(json =>
+    {
+        json.WriteString("page", "calendar");
+        json.WriteString("filter", filter);
+        json.WriteStartArray("languages");
+        foreach (var name in BaleCoreCalendarLocale.Names(language)) json.WriteStringValue(name);
+        json.WriteEndArray();
+    });
+
     /// <summary>How the page goes on screen (host.rs's <c>Attach</c>).</summary>
     /// <param name="current">False: it belongs to a viewer who has left, and shows nothing.</param>
     /// <param name="badges">Null: not known yet.</param>
     /// <param name="ratings">The rating sources the server shows.</param>
+    /// <param name="accentText">The ink of accent text, as ARGB.</param>
     /// <param name="today">Where the viewer is.</param>
     /// <param name="audiobooks">Whether the profile shows them.</param>
-    public static byte[] Attach(bool current, CardOverlayPreferences? badges, IEnumerable<string> ratings, NumberFormatInfo numbers,
-        DateOnly today, bool audiobooks) => Json(json =>
+    /// <param name="time">For a page that shows times.</param>
+    /// <param name="artwork">What is known of the settings a card's art follows, for a page that reads art itself.</param>
+    public static byte[] Attach(bool current, CardOverlayPreferences? badges, IEnumerable<string> ratings, uint accentText,
+        NumberFormatInfo numbers, DateOnly today, bool audiobooks, LocalTime? time = null, KnownArtwork? artwork = null) => Json(json =>
     {
         json.WriteBoolean("current", current);
-        WriteLook(json, badges, ratings);
+        WriteLook(json, badges, ratings, accentText);
         json.WriteStartObject("thousands");
         json.WriteString("separator", numbers.NumberGroupSeparator);
         json.WriteStartArray("sizes");
@@ -66,9 +81,25 @@ public sealed class AppPage : SafeHandle
         json.WriteEndObject();
         json.WriteString("today", today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
         json.WriteBoolean("audiobooks", audiobooks);
+        if (time is not null) WriteTime(json, time);
+        if (artwork is not null) CalendarFeed.WriteSettings(json, "artwork", artwork.TitleArt, artwork.EpisodeImages);
     });
 
-    private static void WriteLook(Utf8JsonWriter json, CardOverlayPreferences? badges, IEnumerable<string> ratings)
+    private static void WriteTime(Utf8JsonWriter json, LocalTime time)
+    {
+        json.WriteStartObject("local_time");
+        json.WriteString("zone", time.Zone);
+        CalendarFeed.WriteOffsets(json, time.Offsets);
+        json.WriteStartObject("clock");
+        json.WriteString("pattern", time.Pattern);
+        json.WriteString("separator", time.Separator);
+        json.WriteString("am", time.Am);
+        json.WriteString("pm", time.Pm);
+        json.WriteEndObject();
+        json.WriteEndObject();
+    }
+
+    private static void WriteLook(Utf8JsonWriter json, CardOverlayPreferences? badges, IEnumerable<string> ratings, uint accentText)
     {
         json.WritePropertyName("badges");
         if (badges is null) json.WriteNullValue();
@@ -76,10 +107,12 @@ public sealed class AppPage : SafeHandle
         json.WriteStartArray("ratings");
         foreach (var source in ratings) json.WriteStringValue(source);
         json.WriteEndArray();
+        json.WriteNumber("accent_text", accentText);
     }
 
     /// <summary>The badges or the rating sources are others now.</summary>
-    public void TellLook(CardOverlayPreferences? badges, IEnumerable<string> ratings) => Tell("look", json => WriteLook(json, badges, ratings));
+    public void TellLook(CardOverlayPreferences? badges, IEnumerable<string> ratings, uint accentText) =>
+        Tell("look", json => WriteLook(json, badges, ratings, accentText));
 
     /// <summary>The card menu set a title's flags, before the server has answered.</summary>
     public void TellFlags(PageFlags flags) => Tell("flags", json => WriteFlags(json, flags));

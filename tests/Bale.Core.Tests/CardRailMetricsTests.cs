@@ -11,7 +11,6 @@ public class CardRailMetricsTests
     [InlineData(130, 195, RailFocusVisual.Card, 11, 13)]
     [InlineData(138, 207, RailFocusVisual.Card, 11, 13)]
     [InlineData(180, 101, RailFocusVisual.Episode, 6, 4)]
-    [InlineData(124, 186, RailFocusVisual.Calendar, 7, 9)]
     [InlineData(235, 180, RailFocusVisual.Trailer, 1, 1)]
     [InlineData(88, 88, RailFocusVisual.Card, 10, 10)]
     [InlineData(276, 414, RailFocusVisual.Card, 15, 18)]

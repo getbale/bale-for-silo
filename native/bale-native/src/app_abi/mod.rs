@@ -7,6 +7,8 @@
 //!   &handle)`: `json` is `Attach`. `requests(text, length)` gets what the host is to do while the page is on screen,
 //!   `Request`'s JSON: on the UI thread, never inside a call to the DLL.
 //! - `bale_app_tell(app, json, length)`: `json` is `Told`.
+//! - `bale_app_over_shell(app, container, width, height, scale)`: where the page draws what lies over the shell, after it
+//!   asked for it (`Request::OverShell`); a null container takes the place back.
 //! - `bale_app_menu_card(app, &text, &length)`: the facts of the card with focus (`PageCard`), for its menu; S_FALSE when
 //!   it has none.
 //! - `bale_app_free(app)`: from any thread.
@@ -17,15 +19,19 @@ mod screens;
 use std::ffi::c_void;
 use std::sync::Arc;
 
+use bale_app::calendar_page::CalendarPage;
 use bale_app::grid_page::GridPage;
 use bale_app::host::{Attach, Start, Told};
 use bale_app::person_page::PersonPage;
 use bale_core::abi_api::ApiSession;
 use ui::log;
+use windows::UI::Composition::ContainerVisual;
+use windows_core::{IInspectable, Interface};
 
 use self::run::{Common, Requests, Running};
 use super::{
-    E_HANDLE, E_INVALIDARG, E_POINTER, E_UNEXPECTED, OK, S_FALSE, STATE, guard, open_page, text,
+    E_HANDLE, E_INVALIDARG, E_POINTER, E_UNEXPECTED, OK, S_FALSE, STATE, guard, open_page, pixels,
+    text, to_host_units,
 };
 
 pub use self::run::{host_focus, off_screen};
@@ -63,6 +69,7 @@ pub unsafe extern "C" fn bale_app_create(
                     Box::new(GridPage::new(start, saved))
                 }
                 Start::Person(start) => Box::new(PersonPage::new(start)),
+                Start::Calendar(start) => Box::new(CalendarPage::new(&start)),
             }
         });
         match created {
@@ -152,6 +159,42 @@ pub unsafe extern "C" fn bale_app_tell(app: u64, json: *const u8, length: usize)
     guard("app tell", || {
         run::tell(app, Common::Told(told));
         OK
+    })
+}
+
+/// Gives an app page on screen a container over the shell, `width` by `height` of the host's units, or another size of it;
+/// null takes it back. An error when the page draws nothing there.
+///
+/// # Safety
+/// `container` is null or points to a live Composition `ContainerVisual`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_app_over_shell(
+    app: u64,
+    container: *mut c_void,
+    width: f32,
+    height: f32,
+    scale: f32,
+) -> i32 {
+    guard("app over the shell", || {
+        // SAFETY: the caller's promise; borrowed for the call.
+        let place = match unsafe { IInspectable::from_raw_borrowed(&container) } {
+            None => None,
+            Some(container) => {
+                let Some(size) = pixels(width, height, scale) else {
+                    return E_INVALIDARG;
+                };
+                let root = container.cast::<ContainerVisual>();
+                match root.and_then(|root| to_host_units(&root, scale).map(|()| root)) {
+                    Ok(root) => Some((root, size)),
+                    Err(error) => return error.code().0,
+                }
+            }
+        };
+        match run::with(app, |page| page.set_over_shell(place)) {
+            Some(Ok(())) => OK,
+            Some(Err(error)) => error.code().0,
+            None => E_HANDLE,
+        }
     })
 }
 

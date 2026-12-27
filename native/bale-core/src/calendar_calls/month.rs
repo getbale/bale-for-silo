@@ -55,13 +55,6 @@ struct ReleaseQuestion {
 }
 
 #[derive(Deserialize)]
-struct FindQuestion {
-    day: usize,
-    id: String,
-    index: usize,
-}
-
-#[derive(Deserialize)]
 struct WantedQuestion {
     day: usize,
     /// Unix seconds.
@@ -189,9 +182,6 @@ impl Month {
             "release" => answer(name, input, |ReleaseQuestion { day, index, clock }| {
                 let card = self.day(day).get(index);
                 card.map(|card| card.facts(&clock))
-            }),
-            "find" => answer(name, input, |FindQuestion { day, id, index }| {
-                self.find(day, &id, index)
             }),
             "wanted" => answer(name, input, |WantedQuestion { day, now }| {
                 self.wanted(day, now)

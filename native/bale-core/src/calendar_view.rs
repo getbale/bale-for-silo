@@ -7,8 +7,6 @@ use crate::catalog::wire::Date;
 pub const STRIP_COUNT: usize = 7;
 const STRIP_CENTER: i32 = STRIP_COUNT as i32 / 2;
 const PICKER_WEEKS: usize = 6;
-/// The most cells any picker level shows.
-pub const PICKER_MAX: usize = PICKER_WEEKS * STRIP_COUNT;
 /// Of a day that is far off in the strip, or that belongs to another month.
 pub const DIM_OPACITY: f64 = 0.35;
 
@@ -22,30 +20,26 @@ pub const LEVEL_DAYS: i32 = 0;
 pub const LEVEL_MONTHS: i32 = 1;
 pub const LEVEL_YEARS: i32 = 2;
 
-#[repr(C)]
+/// A day of the strip.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct StripCell {
     pub opacity: f64,
     pub day: i32,
-    pub pad: i32,
 }
 
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MonthRange {
     pub start: i32,
     pub end: i32,
 }
 
-/// A picker cell without its release mark, which needs C#'s loaded months.
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+/// A picker cell without its release mark, which the page has.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PickerCell {
     pub day: i32,
-    pub dim: u8,
-    pub origin: u8,
-    pub today: u8,
-    pub pad: u8,
+    /// Of another month or decade.
+    pub dim: bool,
+    pub today: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -239,14 +233,13 @@ pub fn picker(shown: i32, level: i32, today: i32) -> Option<Vec<PickerCell>> {
     if level == LEVEL_DAYS {
         // Weeks start on Monday, and so do day numbers.
         let monday = start - start % STRIP_COUNT as i32;
-        return (0..PICKER_MAX as i32)
+        return (0..(PICKER_WEEKS * STRIP_COUNT) as i32)
             .map(|offset| {
                 let day = add_days(monday, offset)?;
                 Some(PickerCell {
                     day,
-                    dim: u8::from(civil(day).month != date.month),
-                    today: u8::from(day == today),
-                    ..PickerCell::default()
+                    dim: civil(day).month != date.month,
+                    today: day == today,
                 })
             })
             .collect();
@@ -256,8 +249,8 @@ pub fn picker(shown: i32, level: i32, today: i32) -> Option<Vec<PickerCell>> {
             .map(|month| {
                 Some(PickerCell {
                     day: first_of_month(date.year, month)?,
-                    origin: u8::from(month == date.month),
-                    ..PickerCell::default()
+                    dim: false,
+                    today: false,
                 })
             })
             .collect();
@@ -268,9 +261,8 @@ pub fn picker(shown: i32, level: i32, today: i32) -> Option<Vec<PickerCell>> {
         .map(|year| {
             Some(PickerCell {
                 day: first_of_month(year, date.month)?,
-                dim: u8::from(year < decade || year >= decade + 10),
-                origin: u8::from(year == date.year),
-                ..PickerCell::default()
+                dim: year < decade || year >= decade + 10,
+                today: false,
             })
         })
         .collect()
@@ -278,6 +270,8 @@ pub fn picker(shown: i32, level: i32, today: i32) -> Option<Vec<PickerCell>> {
 
 #[cfg(test)]
 mod tests {
+    use serde::Deserialize;
+
     use super::*;
 
     fn day(year: i32, month: i32, day: i32) -> i32 {
@@ -363,5 +357,78 @@ mod tests {
             FIRST,
         ];
         assert_eq!(closest_picker_cell(&days, 3, 3), Some(0));
+    }
+
+    /// What the C# this came from answered: around both ends of the Calendar, leap days and short months, and for days in
+    /// between.
+    #[test]
+    fn every_answer_is_the_original_ones() {
+        #[derive(Deserialize)]
+        struct Case {
+            day: i32,
+            today: i32,
+            /// A day back and on, a week back and on.
+            steps: [i32; 4],
+            strip: Vec<i32>,
+            opacity: Vec<f64>,
+            month: [i32; 2],
+            request: Vec<i32>,
+            cache: Vec<i32>,
+            levels: Vec<Level>,
+        }
+        #[derive(Deserialize)]
+        struct Level {
+            pages: [i32; 2],
+            /// Of the days, only the first.
+            cells: Vec<i32>,
+            dim: String,
+            today: i32,
+            origin: String,
+            entry: usize,
+            /// For the places from -1 to one past the last.
+            closest: Vec<usize>,
+        }
+        let cases = include_str!("../tests/fixtures/calendar-view.json");
+        let cases: Vec<Case> = serde_json::from_str(cases).unwrap();
+        assert!(cases.len() > 100);
+        for case in cases {
+            let day = case.day;
+            let steps = [(-1, false), (1, false), (-1, true), (1, true)];
+            let steps = steps.map(|(way, week)| step(day, way, week).unwrap());
+            assert_eq!(steps, case.steps, "{day}");
+            let strip = strip(day).unwrap();
+            assert_eq!(strip.map(|cell| cell.day)[..], case.strip, "{day}");
+            assert_eq!(strip.map(|cell| cell.opacity)[..], case.opacity, "{day}");
+            let range = month(day).unwrap();
+            assert_eq!([range.start, range.end], case.month, "{day}");
+            assert_eq!(request_months(day).unwrap(), case.request, "{day}");
+            assert_eq!(cache_months(day).unwrap(), case.cache, "{day}");
+            for (number, level) in (LEVEL_DAYS..).zip(case.levels) {
+                let at = format!("{day}, level {number}");
+                let pages = [-1, 1].map(|way| page(day, number, way).unwrap());
+                assert_eq!(pages, level.pages, "{at}");
+                let cells = picker(day, number, case.today).unwrap();
+                let marks = |mark: fn(&PickerCell) -> bool| -> String {
+                    let marks = cells.iter().map(|cell| if mark(cell) { '1' } else { '0' });
+                    marks.collect()
+                };
+                let days: Vec<_> = cells.iter().map(|cell| cell.day).collect();
+                let expected = match level.cells[..] {
+                    [first] => (first..first + 42).collect(),
+                    _ => level.cells,
+                };
+                assert_eq!(days, expected, "{at}");
+                assert_eq!(marks(|cell| cell.dim), level.dim, "{at}");
+                let today = cells.iter().position(|cell| cell.today);
+                assert_eq!(today, usize::try_from(level.today).ok(), "{at}");
+                let origin = days.iter().map(|cell| is_picker_origin(*cell, day, number));
+                let origin: String = origin.map(|is| if is { '1' } else { '0' }).collect();
+                assert_eq!(origin, level.origin, "{at}");
+                assert_eq!(picker_entry(&days, day, number), level.entry, "{at}");
+                let closest = |place| closest_picker_cell(&days, place, columns(number) as i32);
+                let closest: Vec<_> = (-1..=days.len() as i32).filter_map(closest).collect();
+                assert_eq!(closest, level.closest, "{at}");
+            }
+        }
     }
 }

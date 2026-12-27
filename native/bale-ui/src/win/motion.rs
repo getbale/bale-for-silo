@@ -36,6 +36,10 @@ impl Motion {
         })
     }
 
+    pub fn is_animated(&self) -> bool {
+        self.animated
+    }
+
     /// Composition refuses a duration under 1 ms; "at once" is 1 ms.
     fn duration(&self, ms: u64) -> Duration {
         Duration::from_millis(if self.animated { ms.max(1) } else { 1 })

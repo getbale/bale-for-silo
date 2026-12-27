@@ -1,5 +1,8 @@
 //! What the host and the pages tell each other, as JSON. One vocabulary for all pages: each uses its part of it.
 
+use bale_core::artwork_settings::ArtworkSettings;
+use bale_core::calendar_calls::Offsets;
+use bale_core::calendar_calls::clock::Region;
 use bale_core::card_overlay::CardOverlayPreferencesData;
 use bale_core::catalog::edits::{Flags, Restore};
 use bale_core::catalog::wire::Date;
@@ -8,7 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::grid_page::source::Source;
 use crate::number::Grouping;
-use crate::{grid_page, person_page};
+use crate::{calendar_page, grid_page, person_page};
 
 /// Which page to make, and what it starts with.
 #[derive(Debug, Deserialize)]
@@ -16,6 +19,7 @@ use crate::{grid_page, person_page};
 pub enum Start {
     Grid(grid_page::Start),
     Person(person_page::Start),
+    Calendar(calendar_page::Start),
 }
 
 /// How a page goes on screen.
@@ -31,6 +35,20 @@ pub struct Attach {
     pub today: Date,
     /// Settings › General › Show Audiobooks.
     pub audiobooks: bool,
+    /// For a page that shows times.
+    pub local_time: Option<LocalTime>,
+    /// What the app knows of the settings a card's art follows; for a page that reads art itself.
+    pub artwork: Option<ArtworkSettings>,
+}
+
+/// How the time is told where the viewer is.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+pub struct LocalTime {
+    /// The time zone's IANA name, for the server.
+    pub zone: String,
+    /// The zone's offsets from UTC, for every day the Calendar has.
+    pub offsets: Offsets,
+    pub clock: Region,
 }
 
 /// What is drawn and offered besides the server's answers. It can change while the page is open.
@@ -41,6 +59,9 @@ pub struct Look {
     /// The rating sources the server shows, which are the ones to sort by.
     #[serde(default)]
     pub ratings: Vec<String>,
+    /// The ink of accent text, as ARGB: of the viewer's accent, or the system's text in high contrast.
+    #[serde(default)]
+    pub accent_text: u32,
 }
 
 /// What happened at the host while the page is on screen.
@@ -69,6 +90,13 @@ pub enum Told {
     Reenter {
         fallback: bool,
     },
+    /// The viewer comes down to the page from the shell's bar.
+    Entered,
+    /// The host gives the page back its focus, as after a page that lay over it. Only for a page that takes the focus
+    /// itself ([`Request::TakeFocus`]).
+    RestoreFocus,
+    /// The page can't draw over the shell ([`Request::OverShell`]).
+    OverShellFailed,
 }
 
 /// What the host does for a page.
@@ -84,6 +112,12 @@ pub enum Request {
         /// The library it opens in.
         library: Option<String>,
     },
+    /// Open a series' page on this episode.
+    Episode {
+        series_id: String,
+        season: i64,
+        episode_id: String,
+    },
     /// Open a grid page.
     Grid { source: Source },
     /// Read a title's page ahead (behavior-spec PM-Grid-4).
@@ -97,6 +131,13 @@ pub enum Request {
     UpdateMenu { rows: Vec<MenuRow> },
     /// Hide the menu and take focus back.
     CloseMenu,
+    /// Keep a choice of the viewer's for the next start of the app.
+    SaveSetting {
+        setting: Setting,
+        value: &'static str,
+    },
+    /// Remember what was read of the settings a card's art follows.
+    KeepArtwork { artwork: ArtworkSettings },
     /// Keep the library's choices.
     SaveFilter { filter: Filter },
     /// Keep the library's choices from now on, or forget them.
@@ -107,6 +148,11 @@ pub enum Request {
     Names { names: Vec<String>, append: bool },
     /// What has focus: a card, or something else by its name.
     Focused { index: Option<usize>, name: String },
+    /// Give the page the keyboard's focus.
+    TakeFocus,
+    /// The page draws over the shell from now on, or doesn't any more. Meanwhile it has every key, and nothing else can
+    /// take the focus.
+    OverShell { shown: bool },
     /// Show a long text over the page. The host closes it on Back, and focus comes back.
     Reader {
         title: String,
@@ -115,15 +161,25 @@ pub enum Request {
     },
 }
 
+/// What [`Request::SaveSetting`] keeps.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Setting {
+    CalendarFilter,
+}
+
 /// A menu as the host shows it.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Menu {
-    pub title: &'static str,
+    pub title: Option<&'static str>,
     pub rows: Vec<MenuRow>,
     /// The row that takes focus.
     pub focus: usize,
     /// It was reached from another menu: its title leads back.
     pub drill_in: bool,
+    /// The button it opens from: left, top, width and height in epx on the page. Such a menu lies over the whole screen,
+    /// the shell's bar too. None: under the title line's pills.
+    pub anchor: Option<[f32; 4]>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
@@ -139,6 +195,7 @@ pub struct MenuRow {
 
 #[cfg(test)]
 mod tests {
+    use bale_core::artwork_settings::EpisodeImages;
     use serde_json::Value;
 
     use super::*;
@@ -167,11 +224,27 @@ mod tests {
             serde_json::from_str("\"2026-12-26\"").unwrap()
         );
         assert!(attach.audiobooks);
+        assert_eq!(attach.look.accent_text, 0xFF80_C0FF);
+        let artwork = attach.artwork.unwrap();
+        assert_eq!(artwork.title_art, Some(false));
+        assert_eq!(artwork.episode_images, EpisodeImages::HideUnwatched);
+        let time = attach.local_time.unwrap();
+        assert_eq!(time.zone, "Europe/Berlin");
+        let offsets = serde_json::from_str("[[-2209161600,53],[1711846800,120]]");
+        assert_eq!(time.offsets, offsets.unwrap());
+        let clock = [
+            time.clock.pattern,
+            time.clock.separator,
+            time.clock.am,
+            time.clock.pm,
+        ];
+        assert_eq!(clock, ["h:mm tt", ":", "AM", "PM"]);
 
         let [
             Start::Grid(library),
             Start::Grid(history),
             Start::Person(person),
+            Start::Calendar(calendar),
         ] = &starts[..]
         else {
             panic!("other pages");
@@ -184,12 +257,17 @@ mod tests {
         assert_eq!((history.viewer.as_str(), history.preserve), ("", false));
         assert_eq!(history.filter, None);
         assert_eq!(person.person_id, "9");
+        assert_eq!(calendar.filter.as_deref(), Some("trending"));
+        assert_eq!(calendar.languages, ["zh-Hant-TW", "zh-Hant", "zh"]);
 
         let told = told.into_iter().map(serde_json::from_value);
         let [
             Ok(Told::Flags(flags)),
             Ok(Told::Restore(restore)),
             Ok(Told::MenuBack),
+            Ok(Told::Entered),
+            Ok(Told::RestoreFocus),
+            Ok(Told::OverShellFailed),
         ] = &told.collect::<Vec<_>>()[..]
         else {
             panic!("other events");

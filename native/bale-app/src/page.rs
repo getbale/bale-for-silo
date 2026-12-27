@@ -3,9 +3,10 @@
 //! for every page (`app_abi`). It lives as long as its place in the navigation, on screen or not, so that a return shows
 //! what it had.
 
+use std::sync::Arc;
 use std::time::Duration;
 
-use bale_core::api::{Api, ApiError};
+use bale_core::api::{Api, ApiError, Stop};
 use bale_core::catalog::address::Address;
 use bale_core::catalog::card::Card;
 use bale_core::session_memory::Memory;
@@ -21,6 +22,9 @@ pub trait Page: 'static {
     /// A change of the drawn page.
     type Draw;
     type Call: Call;
+
+    /// The time it is, in Unix seconds: told before every event, for a page whose pictures' addresses run out.
+    fn clock(&mut self, _now: i64) {}
 
     /// Takes an event, and says what is to be done.
     fn step(&mut self, event: Event<Self::Drawn, Self::Call>) -> Vec<Step<Self::Draw, Self::Call>>;
@@ -49,6 +53,11 @@ pub trait Call: Send + 'static {
     /// page keeps for its return. Any other call ends with the visit, and has no answer after it.
     fn outlives_the_visit(&self) -> bool {
         false
+    }
+
+    /// Ends the call early in place of the visit's end: the page itself says when.
+    fn stop(&self) -> Option<&Arc<Stop>> {
+        None
     }
 }
 

@@ -178,6 +178,8 @@ impl GridPage {
                     self.draw(Draw::FocusItem(0));
                 }
             }
+            // Of a page that takes the focus itself, and of one that draws over the shell.
+            Told::Entered | Told::RestoreFocus | Told::OverShellFailed => {}
         }
     }
 

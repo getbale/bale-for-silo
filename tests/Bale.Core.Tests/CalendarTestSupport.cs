@@ -36,27 +36,26 @@ internal static class CalendarTestSupport
     public static CalendarRelease[] Releases(CalendarMonth month, DateOnly day, CalendarClock? clock = null) =>
         Enumerable.Range(0, month.Releases(day)).Select(index => month.Release(day, index, clock ?? English)!).ToArray();
 
+    /// <summary>The first and the last day of a day's month.</summary>
+    public static (DateOnly Start, DateOnly End) Month(DateOnly date)
+    {
+        var start = new DateOnly(date.Year, date.Month, 1);
+        return (start, start.AddMonths(1).AddDays(-1));
+    }
+
     /// <summary>The month of a day, read by Rust with these settings.</summary>
     public static async Task<BaleCorePage> ReadAsync(BaleCoreApi api, DateOnly date, CalendarFilter filter = CalendarFilter.All, TimeZoneInfo? zone = null,
         ArtworkWidths? widths = null, EpisodeImagePreference images = EpisodeImagePreference.Show, bool titleArt = true)
     {
         zone ??= TimeZoneInfo.Utc;
-        var month = CalendarDayViewState.Month(date);
+        var month = Month(date);
         var (answer, page) = await api.CallForPageAsync("calendar.month", BaleCoreApiJson.Default.CalendarMonthAnswer, default, json =>
         {
             json.WriteNumber("start", month.Start.DayNumber);
             json.WriteNumber("end", month.End.DayNumber);
             json.WriteString("filter", CalendarFilters.Preference(filter));
             json.WriteString("timezone", CalendarFeed.TimezoneId(zone));
-            json.WriteStartArray("offsets");
-            foreach (var (from, minutes) in CalendarOffsets.Of(zone, month.Start, month.End))
-            {
-                json.WriteStartArray();
-                json.WriteNumberValue(from);
-                json.WriteNumberValue(minutes);
-                json.WriteEndArray();
-            }
-            json.WriteEndArray();
+            CalendarFeed.WriteOffsets(json, CalendarOffsets.Of(zone, month.Start, month.End));
             (widths ?? ArtworkWidths.Tv1080).Write(json);
             WriteSettings(json, "settings", titleArt, images);
             WriteSettings(json, "known", !titleArt, EpisodeImagePreference.Unknown);

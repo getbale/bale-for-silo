@@ -54,7 +54,7 @@ public class RustPortCalendarMonthDifferentialTests
         {
             var rng = new Random(seed);
             var date = October.AddDays(rng.Next(500));
-            var window = CalendarDayViewState.Month(date);
+            var window = CalendarTestSupport.Month(date);
             var culture = Culture(Languages[rng.Next(Languages.Length)]);
             var zone = TimeZoneInfo.FindSystemTimeZoneById(Zones[rng.Next(Zones.Length)]);
             var filter = (CalendarFilter)rng.Next(3);
@@ -148,16 +148,5 @@ public class RustPortCalendarMonthDifferentialTests
         var actual = await Assert.ThrowsAnyAsync<Exception>(() => ReadAsync(server, October, TimeZoneInfo.Utc));
         Assert.Equal("Network error. Check your connection.", CalendarFeed.ErrorMessage(expected));
         Assert.Equal("Network error. Check your connection.", CalendarFeed.ErrorMessage(actual));
-    }
-
-    [Fact]
-    public async Task FocusReturnsToTheCardOrToWhatTookItsPlace()
-    {
-        using var server = new LoopbackApiServer(_ => (200, Airings("air_time", ["20:00", "21:00", "22:00"])));
-        using var page = await ReadAsync(server, October, TimeZoneInfo.Utc);
-        Assert.Equal(2, page.CalendarCard(0, "2", 0));
-        Assert.Equal(1, page.CalendarCard(0, "gone", 1));
-        Assert.Equal(2, page.CalendarCard(0, "gone", 7));
-        Assert.Null(page.CalendarCard(1, "2", 0));
     }
 }

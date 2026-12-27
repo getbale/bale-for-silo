@@ -2,7 +2,6 @@ using System.Globalization;
 using System.Text.RegularExpressions;
 using Bale.Core.Browse;
 using Bale.Core.Detail;
-using Bale.Core.Native;
 
 namespace Bale.Core.Tests.Reference;
 
@@ -23,22 +22,6 @@ internal static partial class ReferenceCalendarLocale
         }
         return Locales["en"];
     }
-
-    public static string Filter(CalendarFilter filter, CultureInfo culture)
-    {
-        string? Label(Copy copy) => filter switch
-        {
-            CalendarFilter.Following => copy.Following,
-            CalendarFilter.Trending => copy.Trending,
-            _ => copy.All,
-        };
-        return Label(Get(culture)) ?? Label(Locales["en"])!;
-    }
-
-    public static string Today(CultureInfo culture) => Get(culture).Today ?? Locales["en"].Today!;
-
-    public static string Retry(CultureInfo culture) => Get(culture).Retry ?? Locales["en"].Retry!;
-    public static string SignedOut(CultureInfo culture) => Get(culture).SignedOut ?? Locales["en"].SignedOut!;
 
     public static string Movie(CalendarItem item, CultureInfo culture)
     {
@@ -62,20 +45,8 @@ internal static partial class ReferenceCalendarLocale
     }
 
     /// <summary>This label is younger than the table here.</summary>
-    private static string Season(long number, CultureInfo culture) => BaleCoreCalendarLocale.Label(CalendarLabel.Season, culture)
+    private static string Season(long number, CultureInfo culture) => CalendarLocaleRows.Season(culture)
         .Replace("{season}", number.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal);
-
-    public static string Empty(CultureInfo culture) => Get(culture).Empty;
-    public static string Day(DateOnly date, CultureInfo culture) => Format(date, Get(culture).Day, culture);
-    public static string FullDate(DateOnly date, CultureInfo culture) => Format(date, Get(culture).EmptyDate, culture);
-    public static string MonthYear(DateOnly date, CultureInfo culture, bool full = false) =>
-        Format(date, full ? Get(culture).FullMonthYear : Get(culture).MonthYear, culture);
-    public static string FullMonth(DateOnly date, CultureInfo culture) => Get(culture).StandaloneFullMonths[date.Month - 1];
-    /// <summary>The language writes the year before the month.</summary>
-    public static bool YearFirst(CultureInfo culture) => Get(culture).FullMonthYear.StartsWith("{y", StringComparison.Ordinal);
-    public static string Month(DateOnly date, CultureInfo culture) => Get(culture).StandaloneShortMonths[date.Month - 1];
-    public static string Weekday(DateOnly date, CultureInfo culture) =>
-        Get(culture).ShortWeekdays[((int)date.DayOfWeek + 6) % 7];
 
     internal static string Time(TimeOnly time, CultureInfo culture)
     {
@@ -98,27 +69,6 @@ internal static partial class ReferenceCalendarLocale
 
     private static string Number(int value, Match field) =>
         value.ToString(field.Groups[1].Length == 2 ? "00" : "0", CultureInfo.InvariantCulture);
-
-    private static string Format(DateOnly date, string pattern, CultureInfo culture)
-    {
-        var copy = Get(culture);
-        int month = date.Month - 1;
-        return Field().Replace(pattern, match => match.Groups[1].Value switch
-        {
-            "y" => date.Year.ToString(culture),
-            "d" => date.Day.ToString(culture),
-            "dd" => date.Day.ToString("00", culture),
-            "M" or "L" => date.Month.ToString(culture),
-            "MM" or "LL" => date.Month.ToString("00", culture),
-            "MMM" => copy.ShortMonths[month],
-            "MMMM" => copy.FullMonths[month],
-            "LLL" => copy.StandaloneShortMonths[month],
-            "LLLL" => copy.StandaloneFullMonths[month],
-            "ccc" => copy.ShortWeekdays[((int)date.DayOfWeek + 6) % 7],
-            "EEEE" => copy.FullWeekdays[((int)date.DayOfWeek + 6) % 7],
-            _ => match.Value,
-        });
-    }
 
     [GeneratedRegex(@"\{([A-Za-z]+)\}", RegexOptions.CultureInvariant)]
     private static partial Regex Field();

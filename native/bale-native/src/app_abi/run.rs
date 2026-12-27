@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use bale_app::grid_page::saved::SavedLists;
 use bale_app::host::{Attach, Request, Told};
@@ -21,9 +21,10 @@ use ui::log;
 use ui::win::UiThread;
 use windows::Foundation::TypedEventHandler;
 use windows::System::{DispatcherQueue, DispatcherQueueTimer};
+use windows::Win32::Foundation::E_FAIL;
 
 use super::super::{Host, Kind, OK, guard};
-use super::screens::{Screen, View};
+use super::screens::{OverShell, Screen, View};
 
 /// What the host is to do for the page on screen, as JSON.
 pub type Requests = extern "C" fn(json: *const u8, length: usize);
@@ -102,6 +103,8 @@ pub trait Running: Any {
     /// [`step`] for its kind.
     fn stepper(&self) -> fn(u64, Common);
     fn focused_card(&self) -> Option<&Card>;
+    /// Where the drawn page draws what lies over the shell.
+    fn set_over_shell(&self, place: Option<OverShell>) -> windows_core::Result<()>;
     #[cfg(feature = "debug-probes")]
     fn description(&self) -> String;
 }
@@ -120,6 +123,12 @@ impl<P: Screen> Running for P {
 
     fn focused_card(&self) -> Option<&Card> {
         self.menu_card()
+    }
+
+    fn set_over_shell(&self, place: Option<OverShell>) -> windows_core::Result<()> {
+        // The drawn page logs why.
+        P::View::with("over the shell", |view| view.set_over_shell(place))
+            .ok_or_else(|| E_FAIL.into())
     }
 
     #[cfg(feature = "debug-probes")]
@@ -213,11 +222,18 @@ pub fn tell(app: u64, event: Common) {
 fn step<P: Screen>(app: u64, event: Event<P::Drawn, P::Call>) {
     let steps = APPS.with_borrow_mut(|apps| {
         let page: &mut dyn Any = &mut *apps.pages.get_mut(&app)?.page;
-        Some(page.downcast_mut::<P>()?.step(event))
+        let page = page.downcast_mut::<P>()?;
+        page.clock(unix_now());
+        Some(page.step(event))
     });
     for step in steps.into_iter().flatten() {
         carry_out::<P>(app, step);
     }
+}
+
+fn unix_now() -> i64 {
+    let since = SystemTime::now().duration_since(UNIX_EPOCH);
+    since.map_or(0, |since| since.as_secs().cast_signed())
 }
 
 /// [`step`] for the thread's own calls: a panic ends the page alone.
@@ -262,14 +278,16 @@ fn drawn_page_says<P: Screen>(app: u64, handle: u64, event: P::Drawn) {
 // ---- The server
 
 /// Makes a call on a thread of its own, and gives the page the answer: in the visit that asked, or whenever it comes when
-/// the call outlives the visit.
+/// the call outlives the visit. The visit's end stops it, or the page itself when the call has its own stop.
 fn work<P: Screen>(app: u64, visit: Option<u64>, call: P::Call) {
     let outlives = call.outlives_the_visit();
     if visit.is_none() && !outlives {
         return;
     }
     let session = APPS.with_borrow(|apps| Some(Arc::clone(&apps.pages.get(&app)?.session)));
-    let stop = shown(|shown| Some(Arc::clone(&shown.stop))).filter(|_| !outlives);
+    let own_stop = call.stop().cloned();
+    let stop =
+        own_stop.or_else(|| shown(|shown| Some(Arc::clone(&shown.stop))).filter(|_| !outlives));
     let (Some(session), Some(ui)) = (session, UI.get().cloned()) else {
         return;
     };

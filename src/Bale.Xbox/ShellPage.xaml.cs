@@ -59,11 +59,10 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
     {
         switch (ContentFrame.Content)
         {
-            case RustAppPage rust: rust.RestoreFocus(); break;
+            case RustAppPage rust: rust.Enter(); break;
             case RustLandingPage landing: landing.RestoreFocus(); break;
             case RustSearchPage search: search.FocusField(); break;
             case RequestsPage requests: requests.FocusContent(); break;
-            case CalendarPage calendar: calendar.FocusContent(); break;
             default: return false;
         }
         return true;
@@ -355,7 +354,7 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
         }
         else if (tab.Page == "calendar")
         {
-            ShowContent(typeof(CalendarPage), string.Empty);
+            ShowContent(typeof(RustAppPage), RustAppEntry.Calendar(Session.Client!));
         }
         else if (tab.LibraryTab is { } libraryTab)
         {
@@ -457,14 +456,6 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
         DetailRoute.Navigate(Frame, contentId, kind, library);
     }
 
-
-    /// <summary>TvCalendarScreen carries an exact episode selection into the combined Series page.</summary>
-    internal void OpenDetail(SeriesDetailEntry entry)
-    {
-        ClosePanels();
-        var (page, parameter) = DetailRoute.Target(entry);
-        Frame.Navigate(page, parameter);
-    }
 
     /// <summary>Pushes a player over the shell as OpenDetail pushes Detail, so Back from it returns to the cached shell.</summary>
     internal void OpenPlayer(PlayerRequest request)

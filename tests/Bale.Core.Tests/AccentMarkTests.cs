@@ -39,6 +39,14 @@ public class AccentMarkTests
         Assert.Equal(expected, AccentMark.BackdropFromServerColor(source));
 
     [Fact]
+    public void AccentTextLightensDarkColorsFurtherThanTheMark()
+    {
+        Assert.True(AccentMark.TextFromServerColor("#000") > AccentMark.FromServerColor("#000"));
+        Assert.Equal(0xFFFFFFFFu, AccentMark.TextFromServerColor("#fff"));
+        Assert.Equal(AccentMark.TextFromServerColor(null), AccentMark.TextFromServerColor("invalid"));
+    }
+
+    [Fact]
     public void TheGradientCentreIsFortyPercentBackdropOverThePage() =>
         Assert.Equal(0xFF1B3A48u, AccentMark.GradientCentre(0xFF317E9Du));
 }

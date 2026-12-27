@@ -797,7 +797,7 @@
   </Style>
 
   <!-- Wave 2 detail extras + people: TvDetailTrailersSection.kt, TvDetailFactsTable.kt,
-       TvPersonDetailScreen.kt. Keep these scoped so Calendar and other screens remain unchanged. -->
+       TvPersonDetailScreen.kt. Keep these scoped so other screens remain unchanged. -->
   <Thickness x:Key="SkylineDetailHeaderInset">48,0,48,0</Thickness>
   <Style x:Key="SkylineDetailRailHeaderLayoutStyle" TargetType="StackPanel" BasedOn="{StaticResource SkylineMediaRailHeaderLayoutStyle}">
     <Setter Property="Margin" Value="{StaticResource SkylineDetailHeaderInset}" />

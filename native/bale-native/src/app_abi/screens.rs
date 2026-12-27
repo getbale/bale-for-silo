@@ -4,19 +4,26 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use bale_app::calendar_page::{self, CalendarPage};
 use bale_app::card_grid::Draw;
 use bale_app::grid_page::GridPage;
 use bale_app::page::Page;
 use bale_app::person_page::{self, PersonPage};
-use ui::grid_content;
 use ui::win::UiThread;
+use ui::win::calendar::{self, CalendarView};
 use ui::win::grid::{self, GridView};
+use ui::{calendar_content, grid_content};
+use windows::UI::Composition::ContainerVisual;
+use windows::Win32::Foundation::E_NOTIMPL;
 use windows_core::Result;
 
 use super::super::{Host, Kind};
 
 /// Gets what a drawn page tells, on the UI thread and never inside a call to it.
 pub type Says<Told> = Arc<dyn Fn(Told) + Send + Sync>;
+
+/// A container over the shell, and its size in pixels.
+pub type OverShell = (ContainerVisual, (f32, f32));
 
 /// A page with what it is drawn by.
 pub trait Screen: Page<Drawn = <Self::View as View>::Told> {
@@ -42,7 +49,14 @@ pub trait View: 'static {
     fn picture(&mut self, key: &str, path: Option<PathBuf>, cached: bool) -> Result<()>;
 
     /// Where the focused card rests, when `told` is about a card.
-    fn place(told: &Self::Told) -> usize;
+    fn place(_told: &Self::Told) -> usize {
+        0
+    }
+
+    /// Where it draws what lies over the shell; None takes the place back. Few pages have something there.
+    fn set_over_shell(&mut self, _place: Option<OverShell>) -> Result<()> {
+        Err(E_NOTIMPL.into())
+    }
 }
 
 impl View for GridView {
@@ -81,6 +95,37 @@ impl View for GridView {
     }
 }
 
+impl View for CalendarView {
+    type Told = calendar_content::Event;
+    const KIND: Kind = Kind::Calendar;
+
+    /// It has no title to draw.
+    fn install(host: &Host, _title: String, says: Says<Self::Told>) -> Result<()> {
+        calendar::install(Self::new(
+            &host.compositor,
+            &host.root,
+            host.size,
+            &fonts(host.assets),
+            UiThread::current()?,
+            says,
+        )?);
+        Ok(())
+    }
+
+    fn with<T>(what: &str, work: impl FnOnce(&mut Self) -> Result<T>) -> Option<T> {
+        calendar::with(what, work)
+    }
+
+    /// It always fades in: a card is drawn before its art is known.
+    fn picture(&mut self, key: &str, path: Option<PathBuf>, _cached: bool) -> Result<()> {
+        self.picture(key, path)
+    }
+
+    fn set_over_shell(&mut self, place: Option<OverShell>) -> Result<()> {
+        self.set_over_shell(place)
+    }
+}
+
 fn fonts(assets: &Path) -> PathBuf {
     assets.join("Fonts")
 }
@@ -106,6 +151,24 @@ impl Screen for PersonPage {
 
     fn draw(view: &mut GridView, draw: Draw) -> Result<()> {
         draw_grid(view, draw)
+    }
+}
+
+impl Screen for CalendarPage {
+    type View = CalendarView;
+
+    fn title(&self) -> String {
+        String::new()
+    }
+
+    fn draw(view: &mut CalendarView, draw: calendar_page::Draw) -> Result<()> {
+        use calendar_page::Draw;
+        match draw {
+            Draw::Header { content, slide } => view.set(content, slide),
+            Draw::Day(day) => view.set_day(day),
+            Draw::Picker(picker) => view.set_picker(picker.map(|picker| *picker)),
+            Draw::Focus(at, card) => view.focus(at, card),
+        }
     }
 }
 

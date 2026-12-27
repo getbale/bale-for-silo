@@ -192,7 +192,6 @@ public sealed record BaleCoreChecked<T>(T? Ok = default, string? InvalidData = n
 [JsonSerializable(typeof(Browse.BrowseReturnTarget))]
 [JsonSerializable(typeof(CalendarDayQuestion))]
 [JsonSerializable(typeof(CalendarReleaseQuestion))]
-[JsonSerializable(typeof(CalendarFindQuestion))]
 [JsonSerializable(typeof(CalendarWantedQuestion))]
 [JsonSerializable(typeof(CalendarArtEdit))]
 [JsonSerializable(typeof(CalendarRelease))]

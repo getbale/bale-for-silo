@@ -1,11 +1,10 @@
 namespace Bale.Xbox.Services;
 
-/// <summary>The focus envelopes for the shared card treatment and the detail/calendar variants.</summary>
+/// <summary>The focus envelopes for the shared card treatment and the detail variants.</summary>
 public enum RailFocusVisual
 {
     Card,
     Episode,
-    Calendar,
     Trailer,
 }
 
@@ -36,11 +35,10 @@ internal static class CardRailMetrics
     public static double Headroom(double size, RailFocusVisual visual = RailFocusVisual.Card)
     {
         // The 2px poster ring starts at -3; its glow reaches -6. Both scale with the art.
-        // Calendar's 2.5px ring reaches -2.5; episode/trailer borders are entirely inside.
+        // Episode/trailer borders are entirely inside.
         var (scale, outset) = visual switch
         {
             RailFocusVisual.Episode => (ArtScale, 0d),
-            RailFocusVisual.Calendar => (ArtScale, 2.5),
             RailFocusVisual.Trailer => (TrailerScale, 0d),
             _ => (ArtScale, GlowOutset),
         };
