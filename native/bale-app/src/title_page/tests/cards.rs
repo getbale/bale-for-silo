@@ -1,5 +1,7 @@
 //! What the cards of every row open, and what their menu gets.
 
+use bale_core::title_calls::TitleArguments;
+
 use super::*;
 use crate::grid_page::source::Source;
 

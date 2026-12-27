@@ -5,6 +5,8 @@ use std::sync::Arc;
 use bale_core::title_choice::Viewer;
 use serde_json::Value;
 
+use bale_core::api::ApiError;
+
 use super::*;
 use crate::host::Playback;
 

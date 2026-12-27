@@ -14,7 +14,8 @@ use bale_core::title_choice::Launch;
 use bale_core::title_page;
 use ui::detail_event::Subject;
 
-use super::{Answer, Call, TitlePage, card_of};
+use super::focus::card_of;
+use super::{Answer, Call, TitlePage};
 use crate::grid_page::source::Source;
 use crate::host::{Play, Request, ToastKind};
 

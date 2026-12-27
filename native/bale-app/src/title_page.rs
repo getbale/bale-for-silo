@@ -2,8 +2,10 @@
 //! bale-core's ([`title_page::TitlePage`]); this makes a page of it: visits, focus, menus, and what its buttons and cards
 //! open.
 
+mod answers;
 mod calls;
 mod drawing;
+mod focus;
 mod more;
 mod opens;
 mod show;
@@ -11,36 +13,25 @@ mod show;
 use std::sync::Arc;
 use std::time::Duration;
 
-use bale_core::api::ApiError;
 use bale_core::artwork_settings::{ArtworkSettings, EpisodeImages};
 use bale_core::catalog::card::Card;
 use bale_core::catalog::title::Title;
-use bale_core::catalog::title_json::SectionKind;
 use bale_core::catalog::wire::Date;
-use bale_core::title_calls::TitleArguments;
-use bale_core::title_choice::{AudioCapabilities, AutoSettings, Viewer};
-use bale_core::title_page::{self, CardFacts, CardSpot, Played, Read, Side, Spot};
+use bale_core::title_choice::{AudioCapabilities, Viewer};
+use bale_core::title_page::{self, CardFacts, Played, Read, Side};
 use serde::Deserialize;
 use ui::detail_content;
 use ui::detail_event::{About, Subject};
 
 use crate::detail_cards::Draw;
-use crate::failure_text::failure_text;
 use crate::host::{Attach, Look, PlayedSeries, Request, Told};
-use crate::page::{self, MenuEpisode, Page, REST, Tickets};
+use crate::page::{self, MenuEpisode, Page, Tickets};
 
 pub use self::calls::{Answer, Call};
 use self::more::OpenMenu;
 
 pub type Event = page::Event<detail_content::Event, Call>;
 pub type Step = page::Step<Draw, Call>;
-
-/// How long a season's tab keeps focus before the page shows the season (PM-Series-2, TM-10).
-const DWELL: Duration = Duration::from_millis(70);
-
-/// The page's timers.
-const REST_TIMER: u8 = 0;
-const DWELL_TIMER: u8 = 1;
 
 /// What a page starts with, from the host's JSON.
 #[derive(Clone, Debug, Deserialize)]
@@ -283,87 +274,6 @@ impl TitlePage {
         self.tell(title_page::Event::Viewer(viewer));
     }
 
-    // ---- Answers
-
-    fn on_answer(&mut self, call: Call, answer: Result<Answer, ApiError>) {
-        match call {
-            Call::Read { ask, .. } => self.on_part(ask, answer),
-            Call::Write { ask, .. } | Call::Save { ask, .. } => self.tell(match answer {
-                Ok(_) => title_page::Event::Answer {
-                    ask,
-                    answer: title_page::Answer::Done,
-                },
-                Err(_) => title_page::Event::Failed {
-                    ask,
-                    not_found: false,
-                    message: String::new(),
-                },
-            }),
-            Call::Settle { ticket } => self.on_settled(ticket),
-            _ if !self.is_open => {}
-            Call::Auto { .. } => self.on_auto(answer),
-            Call::Start { start, .. } => self.on_title_to_start(start, answer),
-            Call::Extra { content_id, file } => self.on_extra(content_id, file, answer),
-            Call::Person { .. } => self.on_person(answer),
-            #[cfg(any(test, feature = "debug-probes"))]
-            Call::PickFile { file, .. } => {
-                if let Ok(Answer::Title(title)) = answer {
-                    self.tell(title_page::Event::PickFile { title, file });
-                }
-            }
-        }
-    }
-
-    fn on_part(&mut self, ask: u32, answer: Result<Answer, ApiError>) {
-        let answer = match answer {
-            Ok(Answer::Part(title_page::Answer::Art(read))) => {
-                self.artwork = read.or(self.artwork);
-                let artwork = self.artwork;
-                self.ask(Request::KeepArtwork { artwork });
-                title_page::Answer::Art(artwork)
-            }
-            Ok(Answer::Part(part)) => part,
-            // It is a read's.
-            Ok(_) => return,
-            Err(error) => {
-                let is_missing = |error: &ApiError| matches!(error, ApiError::Refused(refusal) if refusal.status == 404);
-                return self.tell(title_page::Event::Failed {
-                    ask,
-                    not_found: is_missing(&error),
-                    message: failure_text(&error, "Couldn't load this title."),
-                });
-            }
-        };
-        self.tell(title_page::Event::Answer { ask, answer });
-    }
-
-    /// The writes before `ticket` are over, or took too long: what waited for that goes out.
-    fn on_settled(&mut self, ticket: u64) {
-        self.settling.take_if(|settling| *settling == ticket);
-        let (due, held) = std::mem::take(&mut self.held)
-            .into_iter()
-            .partition(|(waits_for, _)| *waits_for <= ticket);
-        self.held = held;
-        let due: Vec<(u64, Call)> = due;
-        self.steps
-            .extend(due.into_iter().map(|(_, call)| Step::Call(call)));
-    }
-
-    /// After a failed read it stays what it was on an earlier visit, else it is the console's own setting.
-    fn on_auto(&mut self, answer: Result<Answer, ApiError>) {
-        let audio = self.audio.clone();
-        let auto = match (answer, self.viewer.auto.take()) {
-            (Ok(Answer::Auto(read)), _) => read.on(audio),
-            (_, Some(mut known)) => {
-                known.audio = audio;
-                known
-            }
-            (_, None) => AutoSettings::default().on(audio),
-        };
-        self.viewer.auto = Some(auto);
-        self.tell_viewer();
-    }
-
     // ---- The drawn page's events
 
     fn on_drawn(&mut self, event: detail_content::Event) {
@@ -395,57 +305,6 @@ impl TitlePage {
                 },
             }),
         }
-    }
-
-    fn on_focus(&mut self, subject: Subject) {
-        let is_action_or_card = subject.first >= -1;
-        self.ask(Request::Focused {
-            index: is_action_or_card.then_some(0),
-            name: subject.name.clone(),
-        });
-        self.tell(title_page::Event::Focus(spot(&subject)));
-        (self.rest, self.dwell) = (None, None);
-        match &subject.about {
-            About::Card { item: Some(_), .. } => {
-                let ticket = self.tickets.issue();
-                self.rest = Some(ticket);
-                self.wait(REST_TIMER, ticket, REST);
-            }
-            // PM-Series-2: a season's tab shows its season once focus has rested on it.
-            About::Tab(tab) => {
-                let ticket = self.tickets.issue();
-                self.dwell = Some((ticket, *tab));
-                self.wait(DWELL_TIMER, ticket, DWELL);
-            }
-            _ => {}
-        }
-        self.focused = Some(subject);
-    }
-
-    fn on_time_up(&mut self, timer: u8, ticket: u64) {
-        if timer == DWELL_TIMER {
-            let dwell = self.dwell.take_if(|(waits_for, _)| *waits_for == ticket);
-            if let Some((_, tab)) = dwell {
-                self.tell(title_page::Event::Rested { tab });
-            }
-        } else if self.rest.take_if(|rest| *rest == ticket).is_some() {
-            self.read_ahead();
-        }
-    }
-
-    /// PM-Grid-4: focus has rested on a card. The page itself reads the title of an episode it rests on.
-    fn read_ahead(&mut self) {
-        if let Some(CardFacts::Title { card, .. }) = self.focused_card()
-            && card.collection.is_none()
-        {
-            let title = TitleArguments::for_page(card.content_id.clone(), None);
-            self.steps.push(Step::ReadAhead(title));
-        }
-    }
-
-    fn focused_card(&self) -> Option<CardFacts<'_>> {
-        let (row, item) = card_of(self.focused.as_ref()?)?;
-        self.title.card(row, item)
     }
 
     // ---- What the host tells
@@ -529,40 +388,6 @@ const UNKNOWN_ARTWORK: ArtworkSettings = ArtworkSettings {
     title_art: None,
     episode_images: EpisodeImages::Unknown,
 };
-
-/// The row and the id of a card.
-fn card_of(subject: &Subject) -> Option<(SectionKind, &str)> {
-    match &subject.about {
-        About::Card {
-            row: Some(row),
-            item: Some(item),
-            ..
-        } => Some((drawing::row_named(row)?, item)),
-        _ => None,
-    }
-}
-
-/// Where focus is, as bale-core's page has it; None on the error's button.
-fn spot(subject: &Subject) -> Option<Spot> {
-    Some(match &subject.about {
-        About::Card {
-            row,
-            item,
-            column,
-            slot,
-        } => Spot::Card(CardSpot {
-            row: drawing::row_named(row.as_deref()?)?,
-            // The facts have none.
-            item: item.clone().unwrap_or_default(),
-            column: *column,
-            slot: *slot,
-        }),
-        About::Action(kind) => Spot::Action((*kind).to_owned()),
-        About::Tab(tab) => Spot::Tab(*tab),
-        About::Synopsis => Spot::Synopsis,
-        About::Nothing => return None,
-    })
-}
 
 impl Page for TitlePage {
     type Drawn = detail_content::Event;

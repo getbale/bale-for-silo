@@ -1,0 +1,106 @@
+//! Focus on a title's page, and what comes once it has rested somewhere.
+
+use std::time::Duration;
+
+use bale_core::catalog::title_json::SectionKind;
+use bale_core::title_calls::TitleArguments;
+use bale_core::title_page::{self, CardFacts, CardSpot, Spot};
+use ui::detail_event::{About, Subject};
+
+use super::{Step, TitlePage, drawing};
+use crate::host::Request;
+use crate::page::REST;
+
+/// How long a season's tab keeps focus before the page shows the season (PM-Series-2, TM-10).
+const DWELL: Duration = Duration::from_millis(70);
+
+/// The page's timers.
+pub(super) const REST_TIMER: u8 = 0;
+pub(super) const DWELL_TIMER: u8 = 1;
+
+impl TitlePage {
+    pub(super) fn on_focus(&mut self, subject: Subject) {
+        let is_action_or_card = subject.first >= -1;
+        self.ask(Request::Focused {
+            index: is_action_or_card.then_some(0),
+            name: subject.name.clone(),
+        });
+        self.tell(title_page::Event::Focus(spot(&subject)));
+        (self.rest, self.dwell) = (None, None);
+        match &subject.about {
+            About::Card { item: Some(_), .. } => {
+                let ticket = self.tickets.issue();
+                self.rest = Some(ticket);
+                self.wait(REST_TIMER, ticket, REST);
+            }
+            // PM-Series-2: a season's tab shows its season once focus has rested on it.
+            About::Tab(tab) => {
+                let ticket = self.tickets.issue();
+                self.dwell = Some((ticket, *tab));
+                self.wait(DWELL_TIMER, ticket, DWELL);
+            }
+            _ => {}
+        }
+        self.focused = Some(subject);
+    }
+
+    pub(super) fn on_time_up(&mut self, timer: u8, ticket: u64) {
+        if timer == DWELL_TIMER {
+            let dwell = self.dwell.take_if(|(waits_for, _)| *waits_for == ticket);
+            if let Some((_, tab)) = dwell {
+                self.tell(title_page::Event::Rested { tab });
+            }
+        } else if self.rest.take_if(|rest| *rest == ticket).is_some() {
+            self.read_ahead();
+        }
+    }
+
+    /// PM-Grid-4: focus has rested on a card. The page itself reads the title of an episode it rests on.
+    fn read_ahead(&mut self) {
+        if let Some(CardFacts::Title { card, .. }) = self.focused_card()
+            && card.collection.is_none()
+        {
+            let title = TitleArguments::for_page(card.content_id.clone(), None);
+            self.steps.push(Step::ReadAhead(title));
+        }
+    }
+
+    pub(super) fn focused_card(&self) -> Option<CardFacts<'_>> {
+        let (row, item) = card_of(self.focused.as_ref()?)?;
+        self.title.card(row, item)
+    }
+}
+
+/// The row and the id of a card.
+pub(super) fn card_of(subject: &Subject) -> Option<(SectionKind, &str)> {
+    match &subject.about {
+        About::Card {
+            row: Some(row),
+            item: Some(item),
+            ..
+        } => Some((drawing::row_named(row)?, item)),
+        _ => None,
+    }
+}
+
+/// Where focus is, as bale-core's page has it; None on the error's button.
+fn spot(subject: &Subject) -> Option<Spot> {
+    Some(match &subject.about {
+        About::Card {
+            row,
+            item,
+            column,
+            slot,
+        } => Spot::Card(CardSpot {
+            row: drawing::row_named(row.as_deref()?)?,
+            // The facts have none.
+            item: item.clone().unwrap_or_default(),
+            column: *column,
+            slot: *slot,
+        }),
+        About::Action(kind) => Spot::Action((*kind).to_owned()),
+        About::Tab(tab) => Spot::Tab(*tab),
+        About::Synopsis => Spot::Synopsis,
+        About::Nothing => return None,
+    })
+}
