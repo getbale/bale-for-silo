@@ -95,6 +95,9 @@
 //! of a page of the host's own) are gone. A question that a page asks can have a third button (`alternative`) and a text
 //! that `scrolls`. The calls `saved_servers.requires_http_approval` and `.approve_http` take the server.
 //!
+//! ABI 80: the player's subtitles, closed captions and picture subtitles are Rust (`bale_ui_subtitles_*`, `subtitles_abi.rs`),
+//! which draws them through bale_gpu.dll itself. The page tells them its mounts, its clock and the viewer's picks.
+//!
 //! ABI 34: bale_ui_close(handle, transition) leaves the last grid, landing or Detail visual
 //! on the outgoing host until XAML unloads it when transition is nonzero. bale_ui_return_slot reads the focused landing slot or
 //! grid line. bale_ui_artwork_pending returns 1 for visible disk decodes still pending.
@@ -136,6 +139,10 @@ mod abi;
 #[cfg(any(windows, test))]
 #[cfg(any(windows, test))]
 mod dialog_json;
+#[cfg(any(windows, test))]
+mod gpu_layer;
+#[cfg(windows)]
+mod gpu_library;
 #[cfg(any(windows, test))]
 mod panel_json;
 #[cfg(any(windows, test))]

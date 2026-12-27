@@ -37,7 +37,7 @@ use layer::{Cover, DrawingLayer, Shared, Style};
 use layout::Panel;
 use loads::Loads;
 use mount::Mount;
-pub use mount::{Start, Started};
+pub use mount::{PicturesInFile, Start, Started};
 use results::{Owed, Results};
 use text::Texts;
 use windows::Windows;

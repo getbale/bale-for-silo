@@ -111,8 +111,6 @@ public sealed partial class PlayerPage : Page, IBackHandler
         public bool HardwareOnlyAbove1080p { get; } = StoredSettings.HardwareDecodingMode == HardwareDecoding.Above1080p;
         /// <summary>The subtitle appearance read this attempt started with; a text subtitle load waits for it (bounded).</summary>
         public Task SubtitleAppearanceRead { get; set; } = Task.CompletedTask;
-        /// <summary>In-band closed captions: whether a mount found them and whether the viewer picked CC (PlayerPage.Captions.cs).</summary>
-        public PlaybackClosedCaptions Captions { get; } = new();
         /// <summary>A rav1g mount failed and the same plan was remounted on dav1d; later mounts stay on dav1d.</summary>
         public bool Rav1gRemounted { get; set; }
 #if DEBUG_SERVER
@@ -186,7 +184,7 @@ public sealed partial class PlayerPage : Page, IBackHandler
 #if DEBUG_SERVER
         ResetStats();
 #endif
-        InitializeSubtitleLayer();
+        _subtitles = OpenSubtitles();
         _timer.Tick += OnTick;
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
@@ -276,6 +274,7 @@ public sealed partial class PlayerPage : Page, IBackHandler
             // A new attempt starts from the Detail page's tracks: the last one's picks no longer wait for a plan.
             _trackPicks.Clear();
             var attempt = _attempt = new Attempt(request, client);
+            _subtitles.BeginPlay();
             var ct = attempt.Cancellation.Token;
             // A new attempt of the title: the kept step-down estimate belonged to the last one (buffering-quality design).
             _bufferingController?.NewAttempt();
@@ -283,7 +282,7 @@ public sealed partial class PlayerPage : Page, IBackHandler
             ResetSkipMarkers();
             // The subtitle appearance as the server resolves it now (Settings › Subtitles or another device may have
             // changed it), read alongside the plan so a text track rarely waits for it.
-            attempt.SubtitleAppearanceRead = ReadSubtitleAppearanceAsync(client);
+            attempt.SubtitleAppearanceRead = ReadSubtitleAppearanceAsync(attempt);
             try
             {
 #if DEBUG_SERVER
@@ -435,9 +434,7 @@ public sealed partial class PlayerPage : Page, IBackHandler
         UpdateBufferingQuality();
         UpdateStartBudget();
         UpdateSeekWatchdog();
-        // In-band closed captions: the first CC1 captions a mount's decoder sees add the CC row (about once a second until then).
-        UpdateCaptions();
-        // Drift correction about once per second while playing; SubtitleClockPush drops the other ticks.
+        // The subtitles' clock, and about once a second a look for closed captions in the video.
         PushSubtitleClock();
         UpdateRustOverlay();
         if (_seeking) return;
@@ -931,6 +928,7 @@ public sealed partial class PlayerPage : Page, IBackHandler
         catch (Exception ex) { LogFailure("shutdown", ex); }
         finally
         {
+            Cleanup("close subtitles", _subtitles.Dispose);
             await _hdrOutput.RestoreAsync();
             SetDisplayActive(false);
             _gcLatencyLease?.Dispose();

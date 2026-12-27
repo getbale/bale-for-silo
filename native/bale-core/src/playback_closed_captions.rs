@@ -160,8 +160,9 @@ mod tests {
         assert_eq!(channel_of(-1), None);
         assert_eq!(channel_of(-2), Some(1));
         assert_eq!(channel_of(-5), Some(4));
-        assert_eq!(channel_of(-6), None);
-        assert_eq!(channel_of(0), None);
+        for no_channel in [i32::MIN, -6, 0, 1, 2, i32::MAX] {
+            assert_eq!(channel_of(no_channel), None);
+        }
     }
 
     #[test]
@@ -170,9 +171,9 @@ mod tests {
         assert!(taps(true, b"hevc"));
         assert!(taps(true, b"mpeg2video"));
         assert!(!taps(false, b"h264"));
-        assert!(!taps(true, b"av1"));
-        assert!(!taps(true, b"vp9"));
-        assert!(!taps(true, b""));
+        for other in ["av1", "vp9", "vc1", "mpeg4", "H264", ""] {
+            assert!(!taps(true, other.as_bytes()), "{other}");
+        }
     }
 
     #[test]
@@ -196,5 +197,40 @@ mod tests {
         assert!(!s.plan_plays(true));
         assert_eq!(s.selected, 0);
         assert_eq!(s.channel, 3);
+    }
+
+    #[test]
+    fn what_is_no_channel_changes_nothing() {
+        let mut s = ClosedCaptionsState::new();
+        s.observe(0b0101);
+        s.pick(3, false);
+        s.pick_track(-1);
+        let before = s;
+        for no_channel in [0, 5] {
+            assert_eq!(s.pick(no_channel, false), None);
+            assert!(!s.offers(no_channel));
+        }
+        for row in -5..=-2 {
+            assert_eq!(s.pick_track(row), None);
+        }
+        assert_eq!(s, before);
+    }
+
+    #[test]
+    fn off_detaches_once_and_keeps_the_rows() {
+        let mut s = ClosedCaptionsState::new();
+        s.observe(0b0001);
+        assert_eq!(s.pick(1, false), Some(false));
+        assert!(s.plan_plays(false));
+        assert_eq!(s.pick_track(-1), Some(true));
+        assert_eq!(s.pick_track(-1), Some(false));
+        assert!(!s.plan_plays(false));
+        assert!(s.offered());
+        assert_eq!(s.listed(), 0b0001);
+        // A picked channel is listed even if it wasn't found, and then CC1 isn't alone.
+        s.pick(4, false);
+        assert_eq!(s.listed(), 0b1001);
+        assert!(!s.uses_short_title(1));
+        assert!(!s.offers(4));
     }
 }

@@ -197,21 +197,6 @@ public sealed class RustPortPgsStagingDifferentialTests(ITestOutputHelper output
             () => media.StagePgsSubtitlesAsync(source, PgsSubtitleRange.At(0), CancellationToken.None));
     }
 
-    [Fact]
-    public void PlayerPageStagesPgsNativelyAndDecodesWithoutManagedCopy()
-    {
-        var pgsPage = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "xbox-src", "PlayerPage.PgsSubtitles.cs"))
-            .ReplaceLineEndings("\n");
-        Assert.Contains("using var data = await media.Transport.StagePgsSubtitlesAsync(source, range, token, SubtitleFetchSeconds)", pgsPage);
-        Assert.Contains("return PgsSubtitleWindow.Decode(data, range, width, height);", pgsPage);
-
-        var pgsWindow = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "xbox-src", "Services", "PgsSubtitleWindow.cs"))
-            .ReplaceLineEndings("\n");
-        Assert.Contains("internal static PgsSubtitleWindow Decode(StagedPgsWindow data, PgsSubtitleRange range, uint videoWidth, uint videoHeight)", pgsWindow);
-        Assert.Contains("data.WithBytes((bytes, length) =>", pgsWindow);
-        Assert.Contains("bale_sub_pgs_decode(bytes, length, endMs, videoWidth, videoHeight, &handle)", pgsWindow);
-    }
-
     /// <summary>
     /// Opt-in 16 MiB PGS <c>.sup</c> window benchmark of <see cref="PlaybackMedia.StagePgsSubtitlesAsync"/>.
     /// Skipped by default to keep the normal test suite fast; run with

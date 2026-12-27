@@ -339,36 +339,6 @@ public sealed class RustPortSubtitleStagingDifferentialTests(ITestOutputHelper o
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => task);
     }
 
-    [Fact]
-    public void PlayerPageStagesNativelyDisposesPayloadAndSkipsRemountFontReadd()
-    {
-        var source = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "PlayerPage.Subtitles.cs.txt"))
-            .ReplaceLineEndings("\n");
-        var loadStart = source.IndexOf("private async Task LoadPlanSubtitlesAsync(", StringComparison.Ordinal);
-        var loadEnd = source.IndexOf("internal int LoadSubtitles(", loadStart, StringComparison.Ordinal);
-        var loadBody = source[loadStart..loadEnd];
-
-        Assert.Contains("transport.StageSubtitleAsync(source, token, SubtitleFetchSeconds", loadBody);
-        Assert.Contains("SetSubtitlePayload(payload);", loadBody);
-        Assert.Contains("payload.Dispose();", loadBody);
-        Assert.Contains("var addFonts = !ReferenceEquals(_subtitleFontsOverlay, overlay) || _subtitleFontsKey != loading.Key;", loadBody);
-        Assert.Contains("if (addFonts)\n                    for (var i = 0; i < loading.Stage.FontCount; i++) overlay.AddFont(loading.Stage, i);", loadBody);
-        Assert.Contains("_subtitleFontsOverlay = overlay;", loadBody);
-        Assert.Contains("_subtitleFontsKey = loading.Key;", loadBody);
-
-        var clearStart = source.IndexOf("private void ClearSubtitles()", StringComparison.Ordinal);
-        var disposeStart = source.IndexOf("private void DisposeSubtitles(", clearStart, StringComparison.Ordinal);
-        var clearBody = source[clearStart..disposeStart];
-        Assert.DoesNotContain("_subtitleFontsOverlay = null;", clearBody);
-
-        var disposeEnd = source.IndexOf("#if DEBUG_SERVER", disposeStart, StringComparison.Ordinal);
-        var disposeBody = source[disposeStart..disposeEnd];
-        Assert.Contains("_subtitleFontsOverlay = null;", disposeBody);
-        Assert.Contains("_subtitleFontsKey = null;", disposeBody);
-        Assert.True(disposeBody.IndexOf("overlay.Dispose", StringComparison.Ordinal)
-            < disposeBody.IndexOf("SetSubtitlePayload(null);", StringComparison.Ordinal));
-    }
-
     /// <summary>
     /// Opt-in 46 MiB font-bundle + 2 MiB ASS benchmark of StageSubtitleAsync. Skipped by default to keep
     /// the normal test suite fast; run with

@@ -106,6 +106,22 @@ internal sealed partial class BaleCoreApi
             }
         }
 
+        /// <summary>Calls something else of Rust's with this session, which stays open that long. 0 once it is closed.</summary>
+        public T WithSession<T>(Func<nint, T> call)
+        {
+            var isHeld = false;
+            try
+            {
+                try { _handle.DangerousAddRef(ref isHeld); }
+                catch (ObjectDisposedException) { return call(0); }
+                return call(_handle.DangerousGetHandle());
+            }
+            finally
+            {
+                if (isHeld) _handle.DangerousRelease();
+            }
+        }
+
         /// <summary>Ends every question that is still open.</summary>
         public void Dispose()
         {

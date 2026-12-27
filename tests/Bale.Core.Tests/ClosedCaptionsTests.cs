@@ -118,9 +118,6 @@ public class ClosedCaptionsWiringTests
         FfmpegSource.ApplyCaptionSink(config, ClosedCaptions.MaxToken);
         Assert.Equal("999999999", config.FFmpegOptions["bale_cc_sink"]);
 
-        // The player hands each mount's own token over (PlayerClosedCaptionsWiringTests); nothing is left to do.
-        Assert.Contains("FfmpegSource.ApplyCaptionSink(config, token);", Read("PlayerPage.Captions.cs.txt"));
-        Assert.DoesNotContain("TODO(captions)", Read("PlayerPage.Media.cs.txt"));
     }
 }
 

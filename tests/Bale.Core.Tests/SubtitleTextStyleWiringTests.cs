@@ -1,12 +1,9 @@
-using System.Text.RegularExpressions;
-
 namespace Bale.Core.Tests;
 
 /// <summary>
-/// Text subtitles in the subtitle appearance: the player loads SubRip/WebVTT with Bale.Core's SubtitleTextStyle through
-/// bale_gpu's styled text load (subtitle ABI 5). The Xbox app compiles only on Windows, so the player's side and the C
-/// ABI on both sides are pinned by source here; the mapping itself is SubtitleAppearanceTests, the Rust side its own
-/// tests (subs::convert, tests/subs_warp.rs).
+/// The subtitle appearance on its way from the settings to the player's subtitles in Rust. The page runs on the console only, so
+/// it is pinned by source here; the mapping itself is SubtitleAppearanceTests, what is loaded with it
+/// native/bale-core/src/player_subtitles/tests/texts.rs, and bale_gpu's side native/bale-native/src/gpu_layer_tests.rs.
 /// </summary>
 public class SubtitleTextStyleWiringTests
 {
@@ -32,50 +29,31 @@ public class SubtitleTextStyleWiringTests
         }
     }
 
+    /// <summary>A mount and a change get the look known then; what the server says of it follows when it has answered.</summary>
     [Fact]
-    public void TextSubtitlesLoadInTheAppearanceThroughTheStyledAbi()
+    public void ThePageGivesItsSubtitlesTheAppearance()
     {
         var subtitles = Read("PlayerPage.Subtitles.cs.txt");
-        InOrder(Section(subtitles, "private async Task LoadPlanSubtitlesAsync(", "internal int LoadSubtitles("),
-            "await Task.WhenAny(attempt.SubtitleAppearanceRead, Task.Delay(SubtitleAppearanceWait, token));",
-            "var style = SubtitleStyle(attempt.Client);", "overlay.LoadText(source.Format, loading.Text, style)");
-        Assert.Contains("overlay.LoadText(format, utf8, SubtitleStyle(attempt.Client))", subtitles);
+        InOrder(Section(subtitles, "private SubtitleStarted GiveSubtitle(", "private void AskForAnotherSubtitle("),
+            "SubtitleStyle(attempt.Client)", "attempt.SubtitleAppearanceRead.IsCompleted");
         Assert.Contains("SubtitleTextStyle.For(settings.EffectiveAppearance(settings.MatchDevice ? SystemCaptions.Read() : null))", subtitles);
-        Assert.Contains("attempt.SubtitleAppearanceRead = ReadSubtitleAppearanceAsync(client);", Read("PlayerPage.cs.txt"));
-
-        var overlay = Read("SubtitleOverlay.cs.txt");
-        Assert.Contains("private const uint ExpectedAbi = 5;", overlay);
-        Assert.Contains("pub const SUB_ABI_VERSION: u32 = 5;", Read("subs_mod.rs.txt"));
-        Assert.Contains("bale_sub_overlay_load_text_styled(nint overlay, uint format, byte* data, nuint length, BaleSubTextStyle* style, "
-            + "byte* fontName, nuint fontNameLength)", overlay);
-        Assert.DoesNotContain("bale_sub_overlay_load_text(", overlay);
-
-        // The C# struct and Rust's subs::convert::TextStyle list the same fields, in the same order and widths (the C ABI).
-        var csharp = Regex.Matches(Section(overlay, "internal struct BaleSubTextStyle", "public static BaleSubTextStyle From("),
-                @"public (uint|float) ([A-Za-z, ]+);")
-            .SelectMany(match => match.Groups[2].Value.Split(',', StringSplitOptions.TrimEntries)
-                .Select(name => (Name: Regex.Replace(name, "(?<!^)([A-Z])", "_$1").ToLowerInvariant(), Type: match.Groups[1].Value == "uint" ? "u32" : "f32")))
-            .ToList();
-        var rust = Regex.Matches(Section(Read("ass_writer.rs.txt"), "pub struct TextStyle {", "\n}"), @"pub ([a-z_]+): (u32|f32),")
-            .Select(match => (Name: match.Groups[1].Value, Type: match.Groups[2].Value)).ToList();
-        Assert.Equal(9, rust.Count);
-        Assert.Equal(rust, csharp);
-        Assert.Contains("#[repr(C)]\n#[derive(Clone, Copy, Debug, PartialEq)]\npub struct TextStyle {", Read("ass_writer.rs.txt"));
+        Assert.Contains("attempt.SubtitleAppearanceRead = ReadSubtitleAppearanceAsync(attempt);", Read("PlayerPage.cs.txt"));
+        InOrder(Section(subtitles, "private async Task ReadSubtitleAppearanceAsync(", "private void DisposeSubtitles("),
+            "await attempt.Client.SubtitleSettings.RefreshAsync();",
+            "if (ReferenceEquals(_attempt, attempt)) _subtitles.SetStyle(SubtitleStyle(attempt.Client), SubtitleNow());");
     }
 
     /// <summary>
     /// PL-9: the overlay itself raises what the controls cover. Moving the whole layer would take a line at the top of
-    /// the picture out of it.
+    /// the picture out of it. How far, and that a new overlay knows, is player_subtitles/tests/overlay.rs.
     /// </summary>
     [Fact]
-    public void TheOverlayRaisesWhatTheControlsCoverAlsoWhenItOpensUnderThem()
+    public void TheOverlayRaisesWhatTheControlsCover()
     {
         var controls = Read("PlayerPage.Controls.cs.txt");
-        InOrder(Section(controls, "private void UpdateSubtitleLift()", "private void CoverSubtitles("),
-            "var covered = _controls.Visible && !OptionsOpen && !UpNextVisible;", "CoverSubtitles(");
+        InOrder(Section(controls, "private void UpdateSubtitleLift()", "/// <summary>OnTick: times and bar"),
+            "var covered = _controls.Visible && !OptionsOpen && !UpNextVisible;",
+            "_subtitles.SetCovered(covered, _startMotion.AnimationsEnabled ? 160u : 0);");
         Assert.DoesNotContain("SubtitleLayer.Translation", controls);
-        InOrder(Section(Read("PlayerPage.Subtitles.cs.txt"), "private SubtitleOverlay? EnsureSubtitleOverlay()", "private void StartSubtitles("),
-            "SubtitleOverlay.Create(", "CoverSubtitles(milliseconds: 0);");
-        Assert.Contains("bale_sub_overlay_set_cover(nint overlay, float reach, float rise, uint milliseconds)", Read("SubtitleOverlay.cs.txt"));
     }
 }

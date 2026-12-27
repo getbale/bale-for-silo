@@ -161,6 +161,6 @@ mod ffmpeginteropx_bindings;
 #[cfg(any(test, windows))]
 mod video_output_guard;
 #[cfg(windows)]
-mod windows_threads;
+pub mod windows_threads;
 #[cfg(windows)]
 mod winrt_video_output_guard;

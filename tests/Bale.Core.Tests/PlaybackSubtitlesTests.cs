@@ -125,7 +125,7 @@ public class PlaybackSubtitlesTests
         Assert.Equal("render", source.Mode);
         Assert.Equal(0, source.TimingOriginSeconds);
         Assert.Null(source.FontBundle);
-        // The demuxer path still resolves, but the player asks for the windows first (PlayerPage.Subtitles.cs).
+        // The stream in the film still resolves, but the player asks for the windows first (player_subtitles/drawn.rs).
         Assert.NotNull(PlaybackSubtitleResolver.ResolveEmbedded(EmbeddedPgsPlan()));
     }
 
@@ -148,16 +148,6 @@ public class PlaybackSubtitlesTests
         Assert.Null(PlaybackSubtitleResolver.ResolveEmbeddedPgs(null, Server));
         Assert.Null(PlaybackSubtitleResolver.ResolveEmbeddedPgs(PlaybackMediaTestSupport.Plan(), Server));
         Assert.Null(PlaybackSubtitleResolver.ResolveEmbeddedPgs(Plan(), Server));
-    }
-
-    [Fact]
-    public void ThePlayerDrawsEmbeddedPgsFromWindowsBeforeTheDemuxer()
-    {
-        var source = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "PlayerPage.Subtitles.cs.txt")).ReplaceLineEndings("\n");
-        var windows = source.IndexOf("attempt.Client.Playback.ResolveEmbeddedPgs(attempt.Plan!) is { } pgs", StringComparison.Ordinal);
-        Assert.True(windows > 0);
-        Assert.True(windows < source.IndexOf("attempt.Client.Playback.ResolveEmbeddedSubtitles(attempt.Plan!)", StringComparison.Ordinal));
-        Assert.Contains("StartPgsSubtitles(attempt, media, pgs);", source);
     }
 
     [Fact]

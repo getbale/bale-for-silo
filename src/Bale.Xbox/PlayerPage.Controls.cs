@@ -276,16 +276,7 @@ public sealed partial class PlayerPage
         var covered = _controls.Visible && !OptionsOpen && !UpNextVisible;
         if (covered == _subtitlesCovered) return;
         _subtitlesCovered = covered;
-        CoverSubtitles(_startMotion.AnimationsEnabled ? 160u : 0);
-    }
-
-    /// <summary>What the controls cover now, for the overlay: its lines get there within <paramref name="milliseconds"/>.</summary>
-    private void CoverSubtitles(uint milliseconds)
-    {
-        const float reach = 216;
-        const float rise = 190; // The reach minus the lines' own bottom margin (~5% of 540).
-        if (_subtitlesCovered) _subtitles?.SetCover(reach, rise, milliseconds);
-        else _subtitles?.SetCover(0, 0, milliseconds);
+        _subtitles.SetCovered(covered, _startMotion.AnimationsEnabled ? 160u : 0);
     }
 
     /// <summary>OnTick: times and bar a few times a second, and the 5 s hide.</summary>

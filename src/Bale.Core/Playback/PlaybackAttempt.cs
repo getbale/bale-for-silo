@@ -128,6 +128,13 @@ public sealed class PlaybackAttempt
         return new(Player, remembered.Plan, remembered.IsWanted);
     }
 
+    /// <summary>
+    /// Calls Rust with the player's session there and this play's number in it. Both are 0 for a play without a server, and once
+    /// the player is closed. The session is only good during the call.
+    /// </summary>
+    public T InRust<T>(Func<(nint Session, ulong Attempt), T> call) =>
+        _player is null ? call(default) : _player.WithSession(session => call(session == 0 ? default : (session, Number)));
+
     /// <summary>The play is over.</summary>
     public void Forget() => _player?.TryTell(json => Write(json, "forget"));
 

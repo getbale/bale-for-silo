@@ -77,10 +77,13 @@ mod surface_abi;
 #[path = "toast_abi.rs"]
 mod toast_abi;
 
+#[path = "subtitles_abi.rs"]
+mod subtitles_abi;
+
 #[path = "app_abi/mod.rs"]
 mod app_abi;
 
-const ABI_VERSION: u32 = 78;
+const ABI_VERSION: u32 = 80;
 
 const OK: i32 = 0;
 const S_FALSE: i32 = 1;
