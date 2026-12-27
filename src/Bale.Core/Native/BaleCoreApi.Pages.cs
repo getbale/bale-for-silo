@@ -7,7 +7,7 @@ using Bale.Core.Playback;
 namespace Bale.Core.Native;
 
 /// <summary>
-/// The calls that pages make themselves (native/bale-core/src/login_source.rs). They run on Rust's own threads and ask here
+/// The calls that pages and the session's memory make themselves (native/bale-core/src/login_source.rs). They run on Rust's own threads and ask here
 /// for the login of the moment, and once more, with the bearer the server refused, to renew it.
 /// </summary>
 internal sealed partial class BaleCoreApi
@@ -17,17 +17,21 @@ internal sealed partial class BaleCoreApi
     /// <param name="start"><see cref="AppPage.GridStart"/> or another page's.</param>
     public unsafe AppPage CreatePage(byte[] start)
     {
-        if (!_answersLogin)
-        {
-            // Weak and never freed: a call under way outlives the client, and then finds nobody.
-            var self = GCHandle.ToIntPtr(GCHandle.Alloc(this, GCHandleType.Weak));
-            if (bale_core_api_set_login(_session, &OnLoginAsked, self) != 0) throw new BaleCoreException("The API session is closed.");
-            _answersLogin = true;
-        }
+        AnswerLogins();
         ulong page;
         int status;
         fixed (byte* json = start) status = bale_app_create(_session, json, (nuint)start.Length, out page);
         return status == 0 ? new AppPage(page) : throw new BaleCoreException($"There is no page (0x{unchecked((uint)status):X8}).");
+    }
+
+    /// <summary>From here on Rust's questions for the login come here.</summary>
+    private unsafe void AnswerLogins()
+    {
+        if (_answersLogin) return;
+        // Weak and never freed: a call under way outlives the client, and then finds nobody.
+        var self = GCHandle.ToIntPtr(GCHandle.Alloc(this, GCHandleType.Weak));
+        if (bale_core_api_set_login(_session, &OnLoginAsked, self) != 0) throw new BaleCoreException("The API session is closed.");
+        _answersLogin = true;
     }
 
     [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]

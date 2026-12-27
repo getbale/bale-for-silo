@@ -148,7 +148,6 @@ impl Page {
             (Self::RequestTitle(title), None) => title
                 .edit(name, input)
                 .map(|edited| edited.map(Self::RequestTitle)),
-            (Self::TitleState(state), None) => return state.own_page(name),
             (Self::Title(title), None) if name == "markers" => {
                 let file: Option<String> = argument(name, input)?;
                 return Ok(Self::Markers(title.markers(file.as_deref())));
@@ -156,19 +155,6 @@ impl Page {
             _ => None,
         };
         edited.unwrap_or_else(|| Err(format!("unknown edit {name}")))
-    }
-}
-
-impl TitleState {
-    /// One of its titles as a page of its own, which C# keeps with the title's record.
-    fn own_page(&self, name: &str) -> Result<Page, String> {
-        let title = match name {
-            "title" => Some(&self.title),
-            "playing" => self.playing.as_ref(),
-            _ => return Err(format!("unknown edit {name}")),
-        };
-        let title = title.ok_or_else(|| format!("the state has no {name}"))?;
-        Ok(Page::Title(Arc::clone(title)))
     }
 }
 

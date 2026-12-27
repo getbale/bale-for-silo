@@ -137,7 +137,7 @@ pub mod subtitles;
 #[cfg(any(test, feature = "test-server"))]
 pub mod test_http;
 pub mod throughput;
-mod title_calls;
+pub mod title_calls;
 mod title_choice;
 mod title_page;
 pub mod tone_map;

@@ -1,6 +1,7 @@
 //! What a title's page reads and changes, as calls of `abi_api.rs` (`DetailFeed`).
 
 mod episodes;
+mod memory;
 mod rows;
 mod state;
 mod writes;
@@ -9,11 +10,12 @@ use serde::Deserialize;
 
 use crate::api::{Api, ApiError, encoded};
 use crate::catalog::title::Title;
+use crate::layout_tokens::{self, LayoutPlatform};
 use crate::page_calls::Query;
 
 pub use episodes::{EpisodesArguments, SeasonsArguments, episodes, season_episodes, seasons};
+pub use memory::{TitleMemory, Write};
 pub use rows::{collections, similar};
-pub use state::{StateFacts, state};
 pub use writes::{choose_track, is_favorite, set_flag};
 
 // Device pixels on a 1080p TV: the 325-wide logo, 100 dp cast photos, 180 dp stills, 130 dp posters.
@@ -22,7 +24,7 @@ const PHOTO_WIDTH: &str = "200";
 const STILL_WIDTH: &str = "360";
 const POSTER_WIDTH: &str = "260";
 
-#[derive(Deserialize)]
+#[derive(Clone, Debug, Deserialize, PartialEq)]
 pub struct TitleArguments {
     id: String,
     /// The library the title was opened from; none for one opened from anywhere else. A server set to do so then lists
@@ -30,6 +32,19 @@ pub struct TitleArguments {
     #[serde(default)]
     library_id: Option<String>,
     backdrop_width: i32,
+}
+
+impl TitleArguments {
+    /// The title as its page shows it, on a picture of 1080 lines.
+    pub fn for_page(id: String, library_id: Option<String>) -> Self {
+        let tokens = layout_tokens::compute(LayoutPlatform::XBOX);
+        Self {
+            id,
+            library_id,
+            backdrop_width: tokens
+                .map_or(1920, |tokens| (tokens.backdrop_width * 2.0).ceil() as i32),
+        }
+    }
 }
 
 /// The title with all its page shows but the episodes and the rows of other titles.

@@ -203,7 +203,7 @@ public sealed partial class PlayerPage
             // A track picked during this episode is being saved as the series' preference: let the write land first, so the
             // next episode's detail and start answer with it (tvOS settlePendingWrites; the server resolves an omitted audio
             // track from the saved preference).
-            await attempt.Client.Detail.WhenTrackChoicesSavedAsync(DetailFeed.TrackChoiceSettleTimeout);
+            await attempt.Client.Detail.WhenTrackChoicesSavedAsync();
             var detail = await attempt.Client.Detail.GetAsync(next.ContentId, attempt.Request.Detail.LibraryId);
             if (next.EpisodeNumberEnd is { } rangeEnd) detail = detail with { EpisodeNumberEnd = rangeEnd };
             // The next episode starts on the subtitle its Detail page would show for Auto (the series' saved choice,

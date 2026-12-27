@@ -20,12 +20,15 @@ pub enum Call {
         ticket: u64,
         arguments: FacetArguments,
     },
+    /// The flags set on a title's page are saved.
+    Settle,
 }
 
 #[derive(Debug)]
 pub enum Answer {
     Cards(Read),
     Facets(Facets),
+    Settled,
 }
 
 impl page::Call for Call {
@@ -35,14 +38,19 @@ impl page::Call for Call {
         match self {
             Self::Cards { .. } => "a page of cards",
             Self::Facets { .. } => "the filters",
+            Self::Settle => "the writes before a return",
         }
     }
 
-    fn make(&self, api: Api, _: &Memory) -> Result<Answer, ApiError> {
+    fn make(&self, api: Api, memory: &Memory) -> Result<Answer, ApiError> {
         match self {
             Self::Cards { cards, ask, .. } => grid_calls::read(api, cards, ask).map(Answer::Cards),
             Self::Facets { arguments, .. } => {
                 grid_calls::facets(api, arguments).map(Answer::Facets)
+            }
+            Self::Settle => {
+                memory.titles.settle();
+                Ok(Answer::Settled)
             }
         }
     }

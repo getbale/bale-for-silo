@@ -151,9 +151,6 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
             case "grid" when entry.IsCurrent(Session.Client):
                 OuterFrame.Navigate(typeof(RustAppPage), RustAppEntry.Grid(new GridSource(request.GetProperty("source").GetRawText()), entry.Client));
                 break;
-            case "preload" when entry.IsCurrent(Session.Client):
-                entry.Client.Detail.PreloadPage(Text(request, "content_id")!, Text(request, "library"));
-                break;
             case "show_menu":
                 ShowMenu(request);
                 break;
@@ -169,9 +166,6 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
             case "preserve":
                 entry.Settings?.SetPreserve(request.GetProperty("on").GetBoolean(), request.GetProperty("filter").GetRawText());
                 break;
-            case "wait_for_writes":
-                _ = TellWritesSettledAsync(entry, request.GetProperty("ticket").GetUInt64());
-                break;
             case "reader":
                 ShowReader(new SynopsisReaderContent(Text(request, "title")!, Text(request, "facts"), Tagline: null, Synopsis: Text(request, "text")!));
                 break;
@@ -182,12 +176,6 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
 
     /// <summary>A Library tab's pages live in the shell's frame; Detail and a Collection still cover the shell.</summary>
     private Frame OuterFrame => ShellPage.Current?.Frame ?? Frame;
-
-    private static async Task TellWritesSettledAsync(RustAppEntry entry, ulong ticket)
-    {
-        await entry.Client.Detail.WhenWritesSettledAsync();
-        entry.Page.Tell("writes_settled", json => json.WriteNumber("ticket", ticket));
-    }
 
     /// <summary>The badges or the rating sources were read again: a page on screen gets them.</summary>
     internal static void TellLook()

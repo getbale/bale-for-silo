@@ -9,6 +9,7 @@ use bale_core::api::{Api, ApiError};
 use bale_core::catalog::address::Address;
 use bale_core::catalog::card::Card;
 use bale_core::session_memory::Memory;
+use bale_core::title_calls::TitleArguments;
 
 use crate::host::{Attach, Request, Told};
 
@@ -93,6 +94,8 @@ pub enum Step<Draw, C> {
         ticket: u64,
         after: Duration,
     },
+    /// Read a title's page ahead (behavior-spec PM-Grid-4).
+    ReadAhead(TitleArguments),
     /// Only for a page on screen.
     Ask(Request),
 }

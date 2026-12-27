@@ -172,17 +172,17 @@ fn nothing_is_read_before_the_titles_own_changes_are_saved() {
     let mut visit = scrolled(history(), 0);
     let before = visit.reads().len();
     visit.step(Event::Close);
+    visit.is_slow = true;
     visit.enter();
-    assert_eq!(visit.reads().len(), before);
+    assert_eq!(visit.waiting, [Call::Settle]);
     // Focus came near the end meanwhile, which the drawn page says only once.
     visit.near_end();
+    assert_eq!(visit.waiting, [Call::Settle]);
     assert_eq!(visit.reads().len(), before);
-    visit.settle();
+    visit.is_slow = false;
+    visit.answer();
     assert_eq!(visit.reads().len(), before + 2);
     assert_eq!(visit.titles(), "abcdefg");
-    // Settled once: another word of it reads nothing.
-    visit.settle();
-    assert_eq!(visit.reads().len(), before + 2);
 }
 
 #[test]
@@ -205,6 +205,8 @@ fn a_card_menus_change_during_the_read_stays_until_the_server_refuses_it() {
         let mut visit = scrolled(history(), index(opened));
         visit.is_slow = true;
         visit.come_back();
+        // Nothing is on its way to the server.
+        visit.answer();
         visit.told(favorite(title));
         visit.is_slow = false;
         visit.answer();

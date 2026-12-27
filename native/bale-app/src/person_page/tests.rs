@@ -2,6 +2,7 @@
 
 use bale_core::catalog::edits::{Flags, Restore};
 use bale_core::test_http::Reply;
+use bale_core::title_calls::TitleArguments;
 use serde_json::{Value, json};
 
 use super::*;
@@ -360,11 +361,8 @@ fn a_cards_menu_changes_its_card() {
     let mut visit = Visit::open(&["ab"]);
     visit.focus_card(1, 0);
     assert_eq!(visit.page.menu_card().unwrap().content_id, "b");
-    let preload = Request::Preload {
-        content_id: "b".to_owned(),
-        library: None,
-    };
-    assert_eq!(visit.rested(), Some(preload));
+    let title = TitleArguments::for_page("b".to_owned(), None);
+    assert_eq!(visit.rested(), Some(title));
     let flags = |played| Flags {
         content_id: "b".to_owned(),
         in_watchlist: true,

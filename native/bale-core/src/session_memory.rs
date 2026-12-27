@@ -4,6 +4,7 @@ use crate::artwork_settings::KnownContract;
 use crate::calendar_calls::ArtMemory;
 use crate::landing_calls::KnownItemLimit;
 use crate::request_calls::RequestsMemory;
+use crate::title_calls::TitleMemory;
 
 #[derive(Default)]
 pub struct Memory {
@@ -11,4 +12,5 @@ pub struct Memory {
     pub item_limit: KnownItemLimit,
     pub calendar_art: ArtMemory,
     pub requests: RequestsMemory,
+    pub titles: TitleMemory,
 }

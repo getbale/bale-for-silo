@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use bale_core::api::{Api, ApiError, Stop};
 use bale_core::session_memory::Memory;
 use bale_core::test_http::{Reply, TestServer};
+use bale_core::title_calls::TitleArguments;
 use serde_json::json;
 
 use crate::host::{Attach, Menu, Request, Told};
@@ -57,6 +58,7 @@ pub struct Visit<P: Page, S, L> {
     pub screen: S,
     /// What the page asked the host for, without the names for the screen reader.
     pub asked: Vec<Request>,
+    pub read_ahead: Vec<TitleArguments>,
     /// Calls the server has not answered yet: only with `is_slow`.
     pub waiting: Vec<P::Call>,
     pub is_slow: bool,
@@ -88,6 +90,7 @@ impl<P: Page, S: Screen<Draw = P::Draw, Told = P::Drawn>, L: Library> Visit<P, S
             memory: Memory::default(),
             screen: S::new(),
             asked: Vec::new(),
+            read_ahead: Vec::new(),
             waiting: Vec::new(),
             is_slow: false,
             waits: Vec::new(),
@@ -111,11 +114,10 @@ impl<P: Page, S: Screen<Draw = P::Draw, Told = P::Drawn>, L: Library> Visit<P, S
         });
     }
 
-    /// Off the screen, and back once whatever was changed meanwhile is saved.
+    /// Off the screen, and back.
     pub fn come_back(&mut self) {
         self.leave();
         self.enter();
-        self.settle();
     }
 
     /// The page is off the screen, and what it asked for in this visit has no answer any more.
@@ -123,17 +125,6 @@ impl<P: Page, S: Screen<Draw = P::Draw, Told = P::Drawn>, L: Library> Visit<P, S
         self.step(page::Event::Close);
         self.waiting.retain(Call::outlives_the_visit);
         self.waits.clear();
-    }
-
-    /// The flags that were set on a title's page are saved.
-    pub fn settle(&mut self) {
-        let ticket = self.asked.iter().rev().find_map(|request| match request {
-            Request::WaitForWrites { ticket } => Some(*ticket),
-            _ => None,
-        });
-        if let Some(ticket) = ticket {
-            self.told(Told::WritesSettled { ticket });
-        }
     }
 
     pub fn step(&mut self, event: Event<P>) {
@@ -165,6 +156,7 @@ impl<P: Page, S: Screen<Draw = P::Draw, Told = P::Drawn>, L: Library> Visit<P, S
                     self.waits.push((timer, ticket));
                 }
                 page::Step::Pictures(_) => {}
+                page::Step::ReadAhead(title) => self.read_ahead.push(title),
                 page::Step::Call(call) => {
                     self.waiting.push(call);
                     if !self.is_slow {
@@ -213,14 +205,14 @@ impl<P: Page, S: Screen<Draw = P::Draw, Told = P::Drawn>, L: Library> Visit<P, S
         self.step(page::Event::Drawn { event, place });
     }
 
-    /// The card with focus keeps it for a moment.
-    pub fn rested(&mut self) -> Option<Request> {
-        self.asked.clear();
+    /// The card with focus keeps it for a moment: the title that is read ahead.
+    pub fn rested(&mut self) -> Option<TitleArguments> {
+        self.read_ahead.clear();
         if self.waits.is_empty() {
             return None;
         }
         self.time_up();
-        self.asked.pop()
+        self.read_ahead.pop()
     }
 
     pub fn told(&mut self, told: Told) {

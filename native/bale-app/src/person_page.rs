@@ -448,7 +448,7 @@ impl Page for PersonPage {
             Event::Answered { call, answer } => self.on_answer(call, answer),
             Event::TimeUp { ticket, .. } => {
                 let ahead = self.grid.rested(&self.titles, ticket, None);
-                self.steps.extend(ahead.map(Step::Ask));
+                self.steps.extend(ahead.map(Step::ReadAhead));
             }
             Event::Told(told) => self.on_told(told),
         }

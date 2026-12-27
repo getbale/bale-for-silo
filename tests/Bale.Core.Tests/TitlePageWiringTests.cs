@@ -25,12 +25,6 @@ public sealed class TitlePageWiringTests
         InOrder(Read("PlayerPage.xaml.cs"), "private async Task StopAttemptAsync()", "await StopSessionAsync(attempt, position);", "finally",
             "attempt.Client.Detail.NoteChange();", "public bool OnBack()");
 
-    [Fact]
-    public void AListReadAgainOnAReturnHasTheFlagsWrittenMeanwhile() =>
-        InOrder(Read("RustAppPage.xaml.cs"), "case \"wait_for_writes\":", "TellWritesSettledAsync(entry, request.GetProperty(\"ticket\").GetUInt64());",
-            "private static async Task TellWritesSettledAsync(", "await entry.Client.Detail.WhenWritesSettledAsync();",
-            "entry.Page.Tell(\"writes_settled\", json => json.WriteNumber(\"ticket\", ticket));");
-
     /// <summary>bale_ui still asks and answers while the page fades out, and a title to play may only be here by then.</summary>
     [Fact]
     public void APageThatWasLeftTellsAndOpensNothing()
@@ -88,11 +82,11 @@ public sealed class TitlePageWiringTests
         var landing = Read("RustLandingPage.xaml.cs");
         InOrder(landing, "EnrichAsync(rust, card, shown.TitlesAround(first, second), shown.Rows[first].OpensIn, life.Token);",
             "GridSource.Section(section.Id, section.Title, section.LibraryId, section.MediaScope, section.OpensIn);",
-            "shell.OpenDetail(card.ContentId, card.Type, section.OpensIn);", "client.Detail.Preload(title, library);");
+            "shell.OpenDetail(card.ContentId, card.Type, section.OpensIn);", "client.Detail.PreloadPage(title, library);");
         InOrder(Read("RustLandingPage.Menu.cs"), "var library = target.Rows.Rows[target.Row].OpensIn;", "await ReadDetailsAsync(client, card, library, reader);",
             "await PlayAsync(client, card, library);");
-        InOrder(Read("RustAppPage.xaml.cs"), "DetailRoute.Navigate(OuterFrame, Text(request, \"content_id\")!, Text(request, \"kind\"), Text(request, \"library\"));",
-            "entry.Client.Detail.PreloadPage(Text(request, \"content_id\")!, Text(request, \"library\"));");
+        Assert.Contains("DetailRoute.Navigate(OuterFrame, Text(request, \"content_id\")!, Text(request, \"kind\"), Text(request, \"library\"));",
+            Read("RustAppPage.xaml.cs"));
         InOrder(Read("RustDetailPage.More.cs"), "DetailRoute.Target(new SeriesDetailEntry(series, season, null), _entry.LibraryId);",
             "DetailRoute.Navigate(Frame, series, \"series\", _entry.LibraryId);");
         Assert.Contains("Detail.GetAsync(next.ContentId, attempt.Request.Detail.LibraryId);", Read("PlayerPage.UpNext.cs"));

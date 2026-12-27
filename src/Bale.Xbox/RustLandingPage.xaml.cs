@@ -529,7 +529,7 @@ public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
     {
         if (Session.Client is not { } client) return;
         var version = ++_heroVersion;
-        foreach (var title in around) client.Detail.Preload(title, library);
+        foreach (var title in around) client.Detail.PreloadPage(title, library);
         if (card.IsCollection) return;
         try
         {

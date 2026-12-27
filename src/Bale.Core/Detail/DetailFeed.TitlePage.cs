@@ -59,14 +59,12 @@ public sealed partial class DetailFeed
 
     /// <summary>
     /// What a page shows of the viewer's progress, read together after something was watched: the title, the episode Play plays
-    /// and the given seasons. The titles go into the cache, unless it was emptied meanwhile: then they may be old already.
+    /// and the given seasons. Rust keeps the titles, as those of <see cref="GetAsync"/>.
     /// </summary>
     /// <param name="series">The series the seasons are of; null for a title without any.</param>
     internal async Task<BaleCorePage> StateAsync(string id, string? series, string? playing, long[] seasons, string? library,
-        CancellationToken cancellationToken)
-    {
-        var forgotten = Volatile.Read(ref _forgotten);
-        var (read, state) = await _native.CallForPageAsync("title.state", BaleCoreApiJson.Default.TitleStateAnswer, cancellationToken, json =>
+        CancellationToken cancellationToken) =>
+        (await PageAsync("title.state", cancellationToken, json =>
         {
             json.WriteString("id", id);
             json.WriteString("series", series);
@@ -76,17 +74,7 @@ public sealed partial class DetailFeed
             json.WriteEndArray();
             json.WriteString("library_id", library);
             json.WriteNumber("backdrop_width", _backdropWidth);
-        }).ConfigureAwait(false);
-        var title = read.Title with { Files = new TitleFiles(state!.StateTitle()), LibraryId = library };
-        ItemDetail[] titles = read.Playing is { } episode
-            ? [title, episode with { Files = new TitleFiles(state.StatePlaying()), LibraryId = library }] : [title];
-        lock (_cacheLock)
-        {
-            if (_forgotten == forgotten)
-                foreach (var detail in titles) Remember(detail.ContentId, library, Task.FromResult(detail));
-        }
-        return state;
-    }
+        }).ConfigureAwait(false)).Page!;
 
     private Task<(JsonElement Result, BaleCorePage? Page)> PageAsync(string call, CancellationToken cancellationToken,
         Action<Utf8JsonWriter> arguments) => _native.CallForPageAsync(call, BaleCoreApiJson.Default.JsonElement, cancellationToken, arguments);

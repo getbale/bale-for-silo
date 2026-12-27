@@ -52,7 +52,7 @@ impl Stop {
 }
 
 /// Why a call has no result.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub enum ApiError {
     /// The caller ended it.
     Stopped,
@@ -84,7 +84,7 @@ impl ApiError {
     }
 }
 
-#[derive(Debug, PartialEq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Refusal {
     pub status: u16,
     /// The server itself said 401. Another host's 401, after a redirect, says nothing about this login.
@@ -101,14 +101,14 @@ pub struct Refusal {
 }
 
 /// Where a request is wrong, and how. The server also repeats the value it was sent, which stays out of here.
-#[derive(Debug, PartialEq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct RequestError {
     pub location: Option<String>,
     pub code: Option<String>,
 }
 
 /// The parts of a problem document (RFC 9457) that Bale shows or acts on.
-#[derive(Debug, Default, PartialEq, serde::Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize)]
 pub struct Problem {
     #[serde(rename = "type")]
     pub kind: Option<String>,

@@ -30,7 +30,7 @@ public class DebugNavigationFileTests
     {
         using var server = Titles((200, Cached), (200, Fresh));
         using var client = GridFeedTests.SignedIn(server);
-        var cached = await client.Detail.GetAsync(Movie);
+        await client.Detail.GetAsync(Movie);
         using var page = await OpenAsync(client, Movie, "movie");
         Assert.Null((await page.LaunchAsync()).Title.Files.Played("file-uhd"));
         Assert.Single(TitlesAsked(server));
@@ -45,8 +45,8 @@ public class DebugNavigationFileTests
         Assert.Contains(page.Page.Menu(PlaybackSelectorKind.Version)!, row => row is { FileId: "file-uhd", IsSelected: true });
         Assert.Equal("top", Assert.Single(page.View.Shown));
         // The debug refresh is page-local; the production cache is unchanged.
-        Assert.Same(cached, await client.Detail.GetAsync(Movie));
-        Assert.Null(cached.Files.Played("file-uhd"));
+        Assert.Null((await client.Detail.GetAsync(Movie)).Files.Played("file-uhd"));
+        Assert.Equal(2, TitlesAsked(server).Length);
 
         await page.DebugOpenPlayerAsync(request);
         var (launch, start, isExact) = page.Handoff!.Value;

@@ -15,6 +15,7 @@ use crate::api::{Api, ApiError, Refusal, Stop};
 use crate::artwork_settings;
 use crate::calendar_calls;
 use crate::catalog::Page;
+use crate::catalog::title::Title;
 use crate::events_ticket;
 use crate::grid_calls::{self, GridAnswer};
 use crate::landing_calls::{self, LandingAnswer};
@@ -25,7 +26,9 @@ use crate::request_calls::{self, RequestsMemory};
 use crate::server_probe;
 use crate::session_memory::Memory;
 use crate::settings_calls;
-use crate::title_calls::{self, EpisodesArguments, SeasonsArguments, StateFacts};
+use crate::title_calls::{self, EpisodesArguments, SeasonsArguments, Write};
+
+mod titles;
 
 /// One server, and what calls to it remember for each other. The login is not part of it: every call that C# starts brings
 /// its own, and a Rust page's asks for it (login_source.rs).
@@ -69,7 +72,9 @@ struct CallResult {
 #[derive(Deserialize)]
 struct Start {
     call: String,
-    headers: Vec<(String, String)>,
+    /// None: the call asks for the login itself (abi_api/titles.rs).
+    #[serde(default)]
+    headers: Option<Vec<(String, String)>>,
     #[serde(default)]
     arguments: Value,
 }
@@ -113,10 +118,18 @@ impl From<ApiError> for Failed {
 /// A call's JSON result, and the page that goes to C# as a handle instead.
 type Answer = (Vec<u8>, Option<Page>);
 
-fn run(session: &ApiSession, start: &Start, stop: &Stop) -> Result<Answer, Failed> {
+fn run(
+    session: &ApiSession,
+    start: &Start,
+    stop: &Stop,
+    write: Option<&Write>,
+) -> Result<Answer, Failed> {
+    let Some(headers) = &start.headers else {
+        return titles::run(session, start, stop, write);
+    };
     let api = Api {
         server: &session.server,
-        headers: &start.headers,
+        headers,
         stop,
     };
     let memory = &session.memory;
@@ -152,9 +165,12 @@ fn run(session: &ApiSession, start: &Start, stop: &Stop) -> Result<Answer, Faile
         "search.people" => plain(&grid_calls::search(api, &arguments(start)?)?),
         "people.resolve" => plain(&grid_calls::resolve(api, &arguments(start)?)?),
         "title.read" => {
-            let title = title_calls::title(api, &arguments(start)?)?;
-            Ok((json(&title)?, Some(Page::Title(Arc::new(title)))))
+            let read = title_calls::title(api, &arguments(start)?)?;
+            title(Arc::new(read))
         }
+        "title.kept" => title(memory.titles.title(api, &arguments(start)?)?),
+        "title.now" => title(memory.titles.title_now(api, &arguments(start)?)?),
+        "title.page_ahead" => plain(&memory.titles.read_page_ahead(api, &arguments(start)?)?),
         "title.seasons" => {
             let arguments: SeasonsArguments = arguments(start)?;
             let seasons = title_calls::seasons(api, &arguments)?;
@@ -172,9 +188,8 @@ fn run(session: &ApiSession, start: &Start, stop: &Stop) -> Result<Answer, Faile
             plain(&title_calls::episodes(api, &arguments)?)
         }
         "title.state" => {
-            let state = title_calls::state(api, &arguments(start)?)?;
-            let facts = json(&StateFacts::from(&state))?;
-            Ok((facts, Some(Page::TitleState(Box::new(state)))))
+            let state = memory.titles.title_state(api, &arguments(start)?)?;
+            only_page(Page::TitleState(Box::new(state)))
         }
         "title.similar" => only_page(title_calls::similar(api, &arguments(start)?)?),
         "title.collections" => {
@@ -182,8 +197,6 @@ fn run(session: &ApiSession, start: &Start, stop: &Stop) -> Result<Answer, Faile
             Ok((json(&row)?, page))
         }
         "title.favorite" => plain(&title_calls::is_favorite(api, &arguments(start)?)?),
-        "title.flag" => plain(&title_calls::set_flag(api, &arguments(start)?)?),
-        "title.track_choice" => plain(&title_calls::choose_track(api, &arguments(start)?)?),
         "calendar.month" => {
             let (contract, art) = (&memory.settings_contract, &memory.calendar_art);
             let (facts, month) = calendar_calls::month(api, contract, art, &arguments(start)?)?;
@@ -271,6 +284,10 @@ fn landing(answer: LandingAnswer) -> Result<Answer, Failed> {
     Ok((json(&answer.facts)?, answer.page))
 }
 
+fn title(title: Arc<Title>) -> Result<Answer, Failed> {
+    Ok((json(&*title)?, Some(Page::Title(title))))
+}
+
 fn grid(answer: GridAnswer) -> Result<Answer, Failed> {
     Ok((json(&answer.facts)?, answer.page))
 }
@@ -326,7 +343,7 @@ pub unsafe extern "C" fn bale_core_api_close(session: *const ApiSession) {
     }
 }
 
-/// Starts the call that `json` (`{"call", "headers", "arguments"}`) names, on a thread of its own. `done` is called once
+/// Starts the call that `json` (`{"call", "headers", "arguments"}`, without headers for one of abi_api/titles.rs) names, on a thread of its own. `done` is called once
 /// from there when the result is ready, also after a stop and after the caller freed the call. 0 on success; then `out`
 /// holds the call, to be released with [`bale_core_api_free`].
 ///
@@ -363,12 +380,16 @@ pub unsafe extern "C" fn bale_core_api_start(
         result: OnceLock::new(),
     });
     let worker = Arc::clone(&call);
+    let write = titles::begin(&session.memory.titles, &start.call);
     let context = context as usize;
     let spawned = std::thread::Builder::new()
         .name("bale-api".into())
         .spawn(move || {
-            let result = catch_unwind(AssertUnwindSafe(|| run(&session, &start, &worker.stop)))
+            let run = || run(&session, &start, &worker.stop, write.as_ref());
+            let result = catch_unwind(AssertUnwindSafe(run))
                 .unwrap_or_else(|_| Err(broken(format!("{} panicked", start.call))));
+            // It is over before C# hears of it.
+            drop(write);
             let _ = worker.result.set(match result {
                 Ok((json, page)) => CallResult {
                     succeeded: true,

@@ -318,16 +318,15 @@ public class PlayerTrackPreferencesTests
         using var client = GridFeedTests.SignedIn(server);
         var feed = client.Detail;
         // Nothing on its way: no wait.
-        await feed.WhenTrackChoicesSavedAsync(TimeSpan.FromSeconds(30)).WaitAsync(TimeSpan.FromSeconds(5));
+        await feed.WhenTrackChoicesSavedAsync().WaitAsync(DetailFeedChangesTests.Settle / 2);
 
         var audio = PlayerTrackPreferences.WriteFor(Episode(), Plan(audio: 1), Audio(1), FileId)!;
         var write = feed.SaveTrackPreferenceAsync(audio);
         await arrived.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        // A read after the pick waits for the write in flight (tvOS settlePendingWrites), bounded by its timeout.
-        var settled = feed.WhenTrackChoicesSavedAsync(TimeSpan.FromSeconds(30));
+        // A read after the pick waits for the write in flight (tvOS settlePendingWrites), but not for long.
+        var settled = feed.WhenTrackChoicesSavedAsync();
         await Task.Delay(50);
         Assert.False(settled.IsCompleted);
-        await feed.WhenTrackChoicesSavedAsync(TimeSpan.FromMilliseconds(20)).WaitAsync(TimeSpan.FromSeconds(5));
         release.Set();
         await write.WaitAsync(TimeSpan.FromSeconds(5));
         await settled.WaitAsync(TimeSpan.FromSeconds(5));

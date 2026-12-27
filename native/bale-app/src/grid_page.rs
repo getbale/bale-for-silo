@@ -99,7 +99,6 @@ pub struct GridPage {
 
     tickets: Tickets,
     /// What is waited for.
-    writes: Option<u64>,
     facets: Option<u64>,
     steps: Vec<Step>,
 }
@@ -139,7 +138,6 @@ impl GridPage {
             pill: None,
             menu: None,
             tickets: Tickets::default(),
-            writes: None,
             facets: None,
             steps: Vec::new(),
         }
@@ -152,12 +150,6 @@ impl GridPage {
     fn on_told(&mut self, told: Told) {
         match told {
             Told::Look(look) => self.grid.look = *look,
-            Told::WritesSettled { ticket } => {
-                if self.writes == Some(ticket) {
-                    self.writes = None;
-                    self.read_quietly_on();
-                }
-            }
             Told::MenuChosen { row } => self.with_menu(|menu, page| menu.choose(row, page)),
             Told::MenuBack => self.with_menu(|menu, page| Some(menu.back(page))),
             Told::MenuLeft => {
@@ -219,7 +211,6 @@ impl GridPage {
         self.restoring = None;
         self.menu = None;
         self.grid.leave();
-        self.writes = None;
         self.facets = None;
     }
 
@@ -228,7 +219,6 @@ impl GridPage {
     /// Reads the list from its start, up to the card to come back to, and then puts focus there.
     fn refresh(&mut self) {
         self.quiet = None;
-        self.writes = None;
         self.restoring = Some(Restoring {
             enters_on_sort: self.source.is_library() && !self.reading.list.is_loaded(),
         });
@@ -264,6 +254,7 @@ impl GridPage {
                 self.on_facets(ticket, Some(facets));
             }
             (Call::Facets { ticket, .. }, Err(_)) => self.on_facets(ticket, None),
+            (Call::Settle, _) => self.read_quietly_on(),
             _ => {}
         }
     }
@@ -338,10 +329,7 @@ impl GridPage {
             },
             near_end: false,
         });
-        let ticket = self.tickets.issue();
-        self.writes = Some(ticket);
-        self.steps
-            .push(Step::Ask(Request::WaitForWrites { ticket }));
+        self.steps.push(Step::Call(Call::Settle));
     }
 
     fn read_quietly_on(&mut self) {
@@ -511,7 +499,7 @@ impl Page for GridPage {
             Event::TimeUp { ticket, .. } => {
                 let library = self.source.opens_in();
                 let ahead = self.grid.rested(&self.reading.list, ticket, library);
-                self.steps.extend(ahead.map(Step::Ask));
+                self.steps.extend(ahead.map(Step::ReadAhead));
             }
             Event::Told(told) => self.on_told(told),
         }

@@ -44,7 +44,7 @@ public sealed partial class TitlePageTests
         var held = Stopwatch.StartNew();
         page.Attach(new View());
         await UntilAsync(() => silo.Asked.Count(asked => asked == ReadsTheTitle) == 2);
-        Assert.True(held.Elapsed > DetailFeed.TrackChoiceSettleTimeout * 0.9);
+        Assert.True(held.Elapsed > DetailFeedChangesTests.Settle * 0.9);
         Assert.False(write.IsCompleted);
     });
 
@@ -63,7 +63,15 @@ public sealed partial class TitlePageTests
         page.Tell(new TitlePageEvent.Toggle("favorite"));
         await silo.Client.Detail.WhenWritesSettledAsync();
         var write = silo.Hold("watchlist/show");
-        if (since == "this page's write has ended") page.Tell(new TitlePageEvent.Toggle("watchlist"));
+        if (since == "this page's write has ended")
+        {
+            // The page takes one at a time, and the first one's answer may still be on its way to it.
+            await UntilAsync(() =>
+            {
+                page.Tell(new TitlePageEvent.Toggle("watchlist"));
+                return silo.Asked[^1].EndsWith("watchlist/show", StringComparison.Ordinal);
+            });
+        }
         page.Detach();
         write.SetResult();
         if (since == "another page wrote a flag") await silo.Client.Detail.SetWatchlistAsync("other", true);

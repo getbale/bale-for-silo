@@ -48,10 +48,6 @@ pub struct Look {
 #[serde(tag = "event", rename_all = "snake_case")]
 pub enum Told {
     Look(Box<Look>),
-    /// The answer to [`Request::WaitForWrites`].
-    WritesSettled {
-        ticket: u64,
-    },
     /// A row of the menu was chosen.
     MenuChosen {
         row: usize,
@@ -86,11 +82,6 @@ pub enum Request {
     },
     /// Open a grid page.
     Grid { source: Source },
-    /// Read a title's page ahead (behavior-spec PM-Grid-4).
-    Preload {
-        content_id: String,
-        library: Option<String>,
-    },
     /// Show a menu, or another one in its place.
     ShowMenu(Menu),
     /// The open menu's rows have changed; focus stays.
@@ -101,8 +92,6 @@ pub enum Request {
     SaveFilter { filter: Filter },
     /// Keep the library's choices from now on, or forget them.
     Preserve { on: bool, filter: Filter },
-    /// Answer with [`Told::WritesSettled`] once the flags set on a title's page are saved.
-    WaitForWrites { ticket: u64 },
     /// The cards' names for a screen reader.
     Names { names: Vec<String>, append: bool },
     /// What has focus: a card, or something else by its name.

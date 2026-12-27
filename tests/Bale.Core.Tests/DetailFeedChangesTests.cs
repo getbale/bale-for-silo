@@ -10,6 +10,9 @@ public sealed class DetailFeedChangesTests : IDisposable
     private readonly SiloClient _client;
     private int _status = 204;
 
+    /// <summary>How long a read waits for the writes before it (native/bale-core/src/title_calls/memory.rs).</summary>
+    internal static readonly TimeSpan Settle = TimeSpan.FromSeconds(1.5);
+
     public DetailFeedChangesTests()
     {
         _server = LoopbackApiServer.Of(async _ =>
@@ -31,7 +34,7 @@ public sealed class DetailFeedChangesTests : IDisposable
     public async Task AWriteCountsWhenItStartsAndWhenItEndsAndIsWaitedFor(string what, int status)
     {
         _status = status;
-        Assert.True(Feed.WhenWritesSettledAsync().IsCompletedSuccessfully);
+        await Feed.WhenWritesSettledAsync().WaitAsync(Settle / 2);
         var before = Feed.Changes;
         var write = WriteAsync(what);
         var started = Feed.Changes;
@@ -44,7 +47,7 @@ public sealed class DetailFeedChangesTests : IDisposable
         Assert.Equal(status == 204, failure is null);
         Assert.NotEqual(started, Feed.Changes);
         await settled.WaitAsync(TimeSpan.FromSeconds(5));
-        Assert.True(Feed.WhenWritesSettledAsync().IsCompletedSuccessfully);
+        await Feed.WhenWritesSettledAsync().WaitAsync(Settle / 2);
     }
 
     [Fact]
@@ -52,8 +55,8 @@ public sealed class DetailFeedChangesTests : IDisposable
     {
         var writes = new[] { WriteAsync("favorite"), WriteAsync("watchlist"), WriteAsync("track") };
         var settled = Feed.WhenWritesSettledAsync();
-        var early = Task.Delay(DetailFeed.TrackChoiceSettleTimeout * 0.9);
-        var late = Task.Delay(DetailFeed.TrackChoiceSettleTimeout * 1.9);
+        var early = Task.Delay(Settle * 0.9);
+        var late = Task.Delay(Settle * 1.9);
         Assert.Same(early, await Task.WhenAny(settled, early));
         Assert.Same(settled, await Task.WhenAny(settled, late));
         Assert.All(writes, write => Assert.False(write.IsCompleted));
@@ -89,9 +92,9 @@ public sealed class DetailFeedChangesTests : IDisposable
         while (Volatile.Read(ref reads) < 2) await Task.Delay(1);
         await feed.SetFavoriteAsync("film", true);
         second.SetResult();
-        var title = await again.WaitAsync(TimeSpan.FromSeconds(5));
-        Assert.Equal("Read 3", title.Title);
-        Assert.Same(title, await feed.GetAsync("film"));
+        Assert.Equal("Read 3", (await again.WaitAsync(TimeSpan.FromSeconds(5))).Title);
+        Assert.Equal("Read 3", (await feed.GetAsync("film")).Title);
+        Assert.Equal(3, reads);
     }
 
     /// <summary>One title's files can differ by the library it is opened from, so each has a place of its own; what is dropped is all of them.</summary>

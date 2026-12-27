@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 
 use super::{EpisodesArguments, SeasonsArguments, TitleArguments, episodes, seasons, title};
 use crate::api::{Api, ApiError};
@@ -23,24 +23,8 @@ pub struct StateArguments {
     seasons: Vec<i64>,
     /// The library the page was opened from.
     #[serde(default)]
-    library_id: Option<String>,
+    pub(super) library_id: Option<String>,
     backdrop_width: i32,
-}
-
-/// The titles as `title.read` gives them; the rest is in the page only.
-#[derive(Serialize)]
-pub struct StateFacts<'a> {
-    title: &'a Title,
-    playing: Option<&'a Title>,
-}
-
-impl<'a> From<&'a TitleState> for StateFacts<'a> {
-    fn from(state: &'a TitleState) -> Self {
-        Self {
-            title: &state.title,
-            playing: state.playing.as_deref(),
-        }
-    }
 }
 
 /// A read, with the arguments of its own call.

@@ -8,7 +8,7 @@ use std::time::Duration;
 use super::art::{Detail, Lookup};
 use crate::api::{Api, ApiError, Stop};
 use crate::http::unix_now;
-use crate::page_calls::unless_ended;
+use crate::page_calls::{profile_of, unless_ended};
 
 const CAPACITY: usize = 256;
 /// How often a call that waits for another one's read looks whether it was stopped itself.
@@ -171,12 +171,6 @@ impl State {
         let last_use = self.uses;
         self.kept.insert(lookup.clone(), Kept { detail, last_use });
     }
-}
-
-fn profile_of(api: Api) -> Option<String> {
-    let mut headers = api.headers.iter();
-    let profile = headers.find(|(name, _)| name.eq_ignore_ascii_case("X-Profile-Id"));
-    profile.map(|(_, id)| id.clone())
 }
 
 fn now() -> i64 {

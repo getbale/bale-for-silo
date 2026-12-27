@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Bale.Core.Native;
 
 namespace Bale.Core.Detail;
@@ -19,51 +20,15 @@ public sealed partial class DetailFeed
         _backdropWidth = backdropWidth;
     }
 
-    /// <summary>How long a preloaded or opened detail is reused before it's fetched again.</summary>
-    private static readonly TimeSpan CacheLife = TimeSpan.FromMinutes(5);
-    private const int CacheSize = 40;
-
-    private readonly Dictionary<(string Id, string? Library), (DateTime At, Task<ItemDetail> Detail)> _cache = new();
-    private readonly object _cacheLock = new();
-    // How often something was dropped from the cache because it may be old.
-    private int _forgotten;
-
     /// <summary>
-    /// A title's detail, from the cache when it was preloaded or opened in the last few minutes, as
-    /// the official TV feed does for the cards around focus (TvSkylineSectionFeed's fetchDetail), so
-    /// the marquee's cast line and the detail page appear at once.
+    /// A title's detail, from Rust's memory when it was preloaded or opened in the last few minutes
+    /// (native/bale-core/src/title_calls/memory.rs), as the official TV feed does for the cards around focus
+    /// (TvSkylineSectionFeed's fetchDetail), so the marquee's cast line and the detail page appear at once.
     /// </summary>
     /// <param name="library">
     /// The library the title is opened from, whose files alone it then lists on a server set to do so; null anywhere else.
     /// </param>
-    public Task<ItemDetail> GetAsync(string contentId, string? library = null)
-    {
-        lock (_cacheLock)
-        {
-            if (_cache.TryGetValue((contentId, library), out var cached) && DateTime.UtcNow - cached.At < CacheLife && !cached.Detail.IsFaulted && !cached.Detail.IsCanceled)
-            {
-                return cached.Detail;
-            }
-
-            var load = LoadAsync(contentId, library);
-            Remember(contentId, library, load);
-            return load;
-        }
-    }
-
-    /// <summary>The caller holds the lock.</summary>
-    private void Remember(string contentId, string? library, Task<ItemDetail> detail)
-    {
-        if (_cache.Count >= CacheSize)
-        {
-            var oldest = _cache.OrderBy(entry => entry.Value.At).First().Key;
-            _cache.Remove(oldest);
-        }
-        _cache[(contentId, library)] = (DateTime.UtcNow, detail);
-    }
-
-    /// <summary>Start loading a detail the user is likely to open; failures are left for the real open to retry.</summary>
-    public void Preload(string contentId, string? library = null) => _ = GetAsync(contentId, library).ContinueWith(task => _ = task.Exception, TaskScheduler.Default);
+    public Task<ItemDetail> GetAsync(string contentId, string? library = null) => ReadAsync("title.kept", contentId, library);
 
     /// <summary>
     /// Start loading what this title's page reads first: the title and, for an episode or a season, the series the page
@@ -75,8 +40,7 @@ public sealed partial class DetailFeed
     {
         try
         {
-            var detail = await GetAsync(contentId, library).ConfigureAwait(false);
-            if (detail.SeriesEntry is { } entry) await GetAsync(entry.SeriesId, library).ConfigureAwait(false);
+            await _native.RunAsync("title.page_ahead", CancellationToken.None, Title(contentId, library)).ConfigureAwait(false);
         }
         catch (Exception)
         {
@@ -84,39 +48,32 @@ public sealed partial class DetailFeed
         }
     }
 
-    /// <summary>Drop a cached detail whose next read must be fresh (the player may have moved its position).</summary>
-    public void Forget(string contentId)
-    {
-        lock (_cacheLock)
-        {
-            foreach (var key in _cache.Keys.Where(key => key.Id == contentId).ToArray()) _cache.Remove(key);
-            _forgotten++;
-        }
-    }
+    /// <summary>Drop a kept detail whose next read must be fresh (the player may have moved its position).</summary>
+    public void Forget(string contentId) => _native.ForgetTitle(contentId);
 
     /// <summary>
-    /// Drop every cached detail: a write to one title also changes what others answer (an episode's watched state counts in
+    /// Drop every kept detail: a write to one title also changes what others answer (an episode's watched state counts in
     /// its series, a series' in its episodes), and a read already on its way may still carry the old state.
     /// </summary>
-    public void ForgetAll()
-    {
-        lock (_cacheLock)
-        {
-            _cache.Clear();
-            _forgotten++;
-        }
-    }
+    public void ForgetAll() => _native.ForgetTitle(null);
 
-    public async Task<ItemDetail> LoadAsync(string contentId, string? library = null, CancellationToken cancellationToken = default)
+    /// <summary>The title as the server has it now, past the memory.</summary>
+    public Task<ItemDetail> LoadAsync(string contentId, string? library = null, CancellationToken cancellationToken = default) =>
+        ReadAsync("title.read", contentId, library, cancellationToken);
+
+    private async Task<ItemDetail> ReadAsync(string call, string contentId, string? library, CancellationToken cancellationToken = default)
     {
-        var (detail, title) = await _native.CallForPageAsync("title.read", BaleCoreApiJson.Default.ItemDetail, cancellationToken, json =>
-        {
-            json.WriteString("id", contentId);
-            json.WriteString("library_id", library);
-            json.WriteNumber("backdrop_width", _backdropWidth);
-        }).ConfigureAwait(false);
+        var (detail, title) = await _native.CallForPageAsync(call, BaleCoreApiJson.Default.ItemDetail, cancellationToken, Title(contentId, library))
+            .ConfigureAwait(false);
         return detail with { Files = new TitleFiles(title!), LibraryId = library };
     }
+
+    private Action<Utf8JsonWriter> Title(string contentId, string? library) => json =>
+    {
+        json.WriteString("id", contentId);
+        json.WriteString("library_id", library);
+        json.WriteNumber("backdrop_width", _backdropWidth);
+    };
 
     /// <summary>A series' seasons in display order: Specials first as season zero, then numbered seasons ascending.</summary>
     public async Task<IReadOnlyList<SeasonChoice>> SeasonsAsync(string seriesId, string? library = null, CancellationToken cancellationToken = default) =>
@@ -149,31 +106,13 @@ public sealed partial class DetailFeed
     public Task SetPlayedAsync(string contentId, bool on, CancellationToken cancellationToken = default) =>
         WriteFlagAsync(contentId, "watched", on, cancellationToken);
 
-    /// <summary>A flag's write; the server may have taken one that failed too, so the cache goes either way.</summary>
+    /// <summary>A flag's write; the server may have taken one that failed too, so Rust forgets its titles either way.</summary>
     /// <param name="flag">"watchlist", "favorite" or "watched".</param>
-    internal Task WriteFlagAsync(string contentId, string flag, bool on, CancellationToken cancellationToken = default)
-    {
-        NoteChange();
-        var write = SendFlagAsync(contentId, flag, on, cancellationToken);
-        KeepFlagWrite(write);
-        return write;
-    }
-
-    private async Task SendFlagAsync(string contentId, string flag, bool on, CancellationToken cancellationToken)
-    {
-        try
+    internal Task WriteFlagAsync(string contentId, string flag, bool on, CancellationToken cancellationToken = default) =>
+        _native.RunAtOnceAsync("title.flag", json =>
         {
-            await _native.RunAsync("title.flag", cancellationToken, json =>
-            {
-                json.WriteString("id", contentId);
-                json.WriteString("flag", flag);
-                json.WriteBoolean("on", on);
-            }).ConfigureAwait(false);
-        }
-        finally
-        {
-            ForgetAll();
-            NoteChange();
-        }
-    }
+            json.WriteString("id", contentId);
+            json.WriteString("flag", flag);
+            json.WriteBoolean("on", on);
+        }, cancellationToken);
 }

@@ -94,6 +94,13 @@ pub fn shown_libraries(api: Api) -> Result<Option<HashMap<String, String>>, ApiE
     Ok(Some(shown))
 }
 
+/// Whose call it is.
+pub fn profile_of(api: Api) -> Option<String> {
+    let mut headers = api.headers.iter();
+    let profile = headers.find(|(name, _)| name.eq_ignore_ascii_case("X-Profile-Id"));
+    profile.map(|(_, id)| id.clone())
+}
+
 pub struct Query(pub Vec<(&'static str, String)>);
 
 impl Query {

@@ -17,6 +17,7 @@ use bale_core::api::{Api, ApiError, Stop};
 use bale_core::catalog::address::Address;
 use bale_core::catalog::card::Card;
 use bale_core::session_memory::Memory;
+use bale_core::title_calls::TitleArguments;
 use ui::log;
 use ui::win::UiThread;
 use windows::Foundation::TypedEventHandler;
@@ -246,6 +247,7 @@ fn carry_out<P: Screen>(app: u64, step: Step<P::Draw, P::Call>) {
             },
             Some(_),
         ) => wait(app, timer, ticket, after),
+        (Step::ReadAhead(title), Some(_)) => read_ahead(app, title),
         (Step::Ask(request), Some(handle)) => ask(handle, &request),
         (_, None) => {}
     }
@@ -268,9 +270,8 @@ fn work<P: Screen>(app: u64, visit: Option<u64>, call: P::Call) {
     if visit.is_none() && !outlives {
         return;
     }
-    let session = APPS.with_borrow(|apps| Some(Arc::clone(&apps.pages.get(&app)?.session)));
     let stop = shown(|shown| Some(Arc::clone(&shown.stop))).filter(|_| !outlives);
-    let (Some(session), Some(ui)) = (session, UI.get().cloned()) else {
+    let (Some(session), Some(ui)) = (session_of(app), UI.get().cloned()) else {
         return;
     };
     let name = call.name();
@@ -290,13 +291,32 @@ fn work<P: Screen>(app: u64, visit: Option<u64>, call: P::Call) {
             }
         });
     };
-    let spawned = std::thread::Builder::new()
-        .name("bale-app".into())
-        .spawn(run);
-    if let Err(error) = spawned {
+    if let Err(error) = on_a_thread(run) {
         // The page keeps its skeleton. Out of threads, the app has other troubles.
         log::write(&format!("{name}: no thread: {error}"));
     }
+}
+
+/// Reads what a title's page starts with, whether or not this page stays. The title's own page tells what goes wrong.
+fn read_ahead(app: u64, title: TitleArguments) {
+    let Some(session) = session_of(app) else {
+        return;
+    };
+    let run = move || {
+        let titles = &session.memory.titles;
+        _ = session.with_login(&Stop::default(), |api| titles.read_page_ahead(api, &title));
+    };
+    _ = on_a_thread(run);
+}
+
+fn session_of(app: u64) -> Option<Arc<ApiSession>> {
+    APPS.with_borrow(|apps| Some(Arc::clone(&apps.pages.get(&app)?.session)))
+}
+
+/// One for each call: it waits for the server most of the time.
+fn on_a_thread(run: impl FnOnce() + Send + 'static) -> std::io::Result<()> {
+    let thread = std::thread::Builder::new().name("bale-app".into());
+    thread.spawn(run).map(drop)
 }
 
 fn make<C: Call>(call: &C, api: Api, memory: &Memory) -> Result<C::Answer, ApiError> {

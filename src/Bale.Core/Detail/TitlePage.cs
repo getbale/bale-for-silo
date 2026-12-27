@@ -62,7 +62,7 @@ public sealed class TitlePage : IDisposable
     private ITitlePageView? _view;
     private bool _wasOpened;
     // DetailFeed.Changes when the page was last on screen.
-    private int _changesSeen;
+    private ulong _changesSeen;
     // What a return reads starts after this.
     private Task _settled = Task.CompletedTask;
     // The display that Rust's Auto goes by.
@@ -235,7 +235,7 @@ public sealed class TitlePage : IDisposable
         Carry(_page.Step(new TitlePageEvent.Viewer(match, Auto)));
     }
 
-    /// <summary>What comes while steps are carried out waits its turn: an answer from the cache, or focus after a drawing.</summary>
+    /// <summary>What comes while steps are carried out waits its turn: focus after a drawing.</summary>
     private void InTurn(Action turn)
     {
         _turns.Enqueue(turn);
@@ -312,7 +312,6 @@ public sealed class TitlePage : IDisposable
                 case "title" or "episode" or "tracks":
                     var read = part.What == "tracks" ? _feed.ReadAgainAsync(id, _library) : _feed.GetAsync(id, _library);
                     var title = await read.WaitAsync(token);
-                    // The feed's cache keeps this one: it isn't disposed here.
                     InTurn(() => Carry(_page.Step(new TitlePageEvent.Answer(part.Ask), title.Files.Title)));
                     break;
                 case "seasons":

@@ -164,12 +164,9 @@ public sealed partial class TitlePageTests
     public void WhatHappensDuringTheStepsOfAnEventWaitsItsTurn() => PageThread.Run(async () =>
     {
         using var silo = new Silo();
-        await silo.Client.Detail.GetAsync(Series);
         using var page = silo.Page();
         var view = new View();
         page.Attach(view);
-        Assert.Equal(new[] { "loading series", "all" }, view.Shown);
-
         await view.UntilComplete(page);
         view.Shown.Clear();
         view.Drawn = () =>
@@ -248,7 +245,7 @@ public sealed partial class TitlePageTests
         // The write drops the title from the cache once it has its answer.
         await UntilAsync(() =>
         {
-            silo.Client.Detail.Preload(Series);
+            silo.Client.Detail.PreloadPage(Series);
             return silo.Asked.Count(asked => asked == "GET catalog/items/show") == 2;
         });
         Assert.Contains("PUT favorites/show", silo.Asked);
@@ -318,6 +315,7 @@ public sealed partial class TitlePageTests
         var feed = silo.Client.Detail;
         var answer = silo.Hold("catalog/items/show");
         var read = feed.StateAsync(Series, Series, "1-1", [1], null, CancellationToken.None);
+        await UntilAsync(() => silo.Asked.Contains("GET catalog/items/show"));
         if (hasForgotten) feed.Forget("film");
         answer.SetResult();
         (await read).Dispose();

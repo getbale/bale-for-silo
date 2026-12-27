@@ -4,6 +4,7 @@
 use bale_core::catalog::address::Address;
 use bale_core::catalog::card::Card;
 use bale_core::catalog::grid_list::GridList;
+use bale_core::title_calls::TitleArguments;
 use ui::grid_content::{Header, Item, More, Person, PersonItem, State};
 
 use crate::cards::{self, Drawn};
@@ -124,13 +125,16 @@ impl CardGrid {
     }
 
     /// The card with focus has rested: its title is read ahead, in the library it opens in. A collection has none.
-    pub fn rested(&self, list: &GridList, ticket: u64, library: Option<&str>) -> Option<Request> {
+    pub fn rested(
+        &self,
+        list: &GridList,
+        ticket: u64,
+        library: Option<&str>,
+    ) -> Option<TitleArguments> {
         let is_awaited = self.has_host_focus && self.rest == Some(ticket);
         let card = self.menu_card(list).filter(|_| is_awaited)?;
-        Some(Request::Preload {
-            content_id: card.content_id.clone(),
-            library: library.map(str::to_owned),
-        })
+        let library = library.map(str::to_owned);
+        Some(TitleArguments::for_page(card.content_id.clone(), library))
     }
 
     /// The card with focus, for its menu, which a collection's hasn't.

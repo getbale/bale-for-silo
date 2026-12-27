@@ -1,13 +1,14 @@
 //! What the comparison with C# (TitleFeedTests.cs) does not see: the calls that are new in Rust.
 
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::{Condvar, Mutex};
 use std::time::Duration;
 
 use serde_json::{Value, json};
 
+use super::state::state;
 use super::*;
 use crate::api::Stop;
-use crate::catalog::{Page, TitleState};
+use crate::catalog::TitleState;
 use crate::landing_calls::tests::{api, ok};
 use crate::test_http::{Reply, Request, TestServer};
 
@@ -95,37 +96,6 @@ fn a_rejected_login_goes_before_another_error() {
     });
     let refused = read(&server, a_series()).unwrap_err();
     assert!(refused.is_login_rejected());
-}
-
-/// C# keeps each title with its files; the state itself is only for the page.
-#[test]
-fn a_states_titles_become_pages_of_their_own() {
-    let server = TestServer::start(answer);
-    let mut arguments = a_series();
-    let state =
-        |arguments: &Value| Page::TitleState(Box::new(read(&server, arguments.clone()).unwrap()));
-    let both = state(&arguments);
-    let title = both.edit(None, "title", b"null").unwrap();
-    drop(both);
-    let files = title.call("files", b"null").unwrap();
-    let files: Vec<String> = serde_json::from_slice(&files).unwrap();
-    assert!(files[0].starts_with("  version file=1 "));
-
-    arguments["playing"] = Value::Null;
-    let alone = state(&arguments);
-    assert!(alone.edit(None, "playing", b"null").is_err());
-    assert!(alone.edit(None, "flags", b"null").is_err());
-    assert!(alone.call("rows", b"null").is_err());
-}
-
-#[test]
-fn the_facts_of_a_state_are_its_titles() {
-    let server = TestServer::start(answer);
-    let state = read(&server, a_series()).unwrap();
-    let facts = serde_json::to_value(StateFacts::from(&state)).unwrap();
-    let title = |title: &Arc<Title>| serde_json::to_value(title.as_ref()).unwrap();
-    assert_eq!(facts["title"], title(&state.title));
-    assert_eq!(facts["playing"], title(state.playing.as_ref().unwrap()));
 }
 
 /// Every read of a page opened from a library says so; the server decides what that changes.

@@ -300,22 +300,18 @@ fn the_title_of_a_card_that_keeps_focus_is_read_ahead() {
     let first = visit.waits.last().copied();
     visit.focus_card(1, 0);
     // Focus has moved on from the first one.
-    visit.asked.clear();
     if let Some((timer, ticket)) = first {
         visit.step(Event::TimeUp { timer, ticket });
     }
-    assert!(visit.asked.is_empty());
-    let preload = |id: &str| Request::Preload {
-        content_id: id.to_owned(),
-        library: Some("7".to_owned()),
-    };
-    assert_eq!(visit.rested(), Some(preload("b")));
+    assert!(visit.read_ahead.is_empty());
+    let title = |id: &str| TitleArguments::for_page(id.to_owned(), Some("7".to_owned()));
+    assert_eq!(visit.rested(), Some(title("b")));
     // Not while the page waits under the top bar; again once it has focus.
     visit.focus_card(0, 0);
     visit.step(Event::HostFocus(false));
     assert_eq!(visit.rested(), None);
     visit.step(Event::HostFocus(true));
-    assert_eq!(visit.rested(), Some(preload("a")));
+    assert_eq!(visit.rested(), Some(title("a")));
     visit.press("Sort");
     assert_eq!(visit.rested(), None);
 }
