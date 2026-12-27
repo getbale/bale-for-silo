@@ -256,3 +256,12 @@ fn every_row_says_what_it_does() {
         }
     }
 }
+
+#[test]
+fn signing_out_says_what_goes() {
+    let visit = open(Library::new());
+    let rows = visit.screen.rows("Account");
+    let sign_out = rows.iter().find(|row| row.label == "Sign out").unwrap();
+    let hint = "Sign out of this account. It and its settings leave this Xbox; signing out of a server's only account removes the server too.";
+    assert_eq!(sign_out.description, hint);
+}

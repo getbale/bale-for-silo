@@ -1,5 +1,6 @@
 //! The options of each choice panel, the checked one and the previews.
 
+use super::super::choices::prompt_time;
 use super::*;
 
 /// The options of the row's panel, the set one in brackets.
@@ -82,6 +83,19 @@ fn a_value_of_this_xbox_has_the_check() {
 }
 
 #[test]
+fn the_time_before_the_end_in_words() {
+    for (seconds, words) in [
+        (-5, "At end"),
+        (1, "1 second before end"),
+        (45, "45 seconds before end"),
+        (90, "1 minute before end"),
+        (120, "2 minutes before end"),
+    ] {
+        assert_eq!(prompt_time(seconds), words);
+    }
+}
+
+#[test]
 fn a_server_without_off_does_not_offer_it() {
     let mut library = Library::new();
     library.lacks = vec!["next_up_enabled"];
@@ -152,6 +166,14 @@ fn subtitles() {
     let opacity = options("Background opacity");
     assert_eq!((opacity.len(), opacity[0].as_str()), (21, "0%"));
     assert_eq!(opacity[15], "[75%]");
+}
+
+#[test]
+fn a_font_from_another_app_is_no_choice() {
+    let look = json!({ "fontFamily": "Avenir" });
+    let mut visit = open(Library::new().with("profile", "subtitle_appearance", look));
+    let options = options(&mut visit, "Subtitles", "Font");
+    assert_eq!(options, ["Sans-serif", "Serif", "Monospace"]);
 }
 
 #[test]
