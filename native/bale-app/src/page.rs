@@ -89,6 +89,11 @@ pub trait Page: 'static {
         None
     }
 
+    /// What it asks the viewer to be told ([`Request::Toast`]) is still said once the viewer has left it.
+    fn speaks_once_left(&self) -> bool {
+        true
+    }
+
     /// The page and what it shows, for the debug server.
     fn describe(&self) -> String;
 }

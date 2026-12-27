@@ -149,6 +149,7 @@ public sealed partial class App : Application
         }
 #endif
 
+        OverlayLayer.Open();
         Session.Attach(frame);
         if (frame.Content is null)
         {

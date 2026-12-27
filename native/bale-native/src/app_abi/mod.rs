@@ -19,8 +19,11 @@
 
 mod fields;
 mod follow;
+mod overlays;
+mod overlays_abi;
 mod run;
 mod screens;
+mod timers;
 
 use std::ffi::c_void;
 use std::sync::Arc;
@@ -204,6 +207,9 @@ pub unsafe extern "C" fn bale_app_tell(app: u64, json: *const u8, length: usize)
         return E_INVALIDARG;
     };
     guard("app tell", || {
+        if matches!(told, Told::Left) {
+            run::left(app);
+        }
         run::tell(app, Common::Told(told));
         OK
     })

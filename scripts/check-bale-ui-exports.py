@@ -16,6 +16,8 @@ REQUIRED = frozenset("""
     bale_app_menu_card
     bale_app_open
     bale_app_over_shell
+    bale_app_overlays_ask
+    bale_app_overlays_open
     bale_app_tell
     bale_app_title
     bale_ui_abi_version
@@ -72,16 +74,13 @@ REQUIRED = frozenset("""
     bale_ui_surface_close
     bale_ui_surface_open
     bale_ui_surface_set
-    bale_ui_toast_clear
-    bale_ui_toast_close
-    bale_ui_toast_open
-    bale_ui_toast_show
     bale_ui_suspend
 """.split())
 
 DEBUG_ONLY = frozenset("""
     bale_app_describe
     bale_app_fail_next_call
+    bale_app_overlays_describe
     bale_ui_dialog_stats
     bale_ui_open
     bale_ui_panel_stats

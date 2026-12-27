@@ -1,0 +1,18 @@
+{
+  "asks": [
+    { "ask": "window", "width": 960, "height": 540, "scale": 2 },
+    { "ask": "accent", "accent": 4283215696 },
+    { "ask": "power", "is_on": false },
+    { "ask": "toast", "title": "Request sent", "detail": "Soon", "kind": "done" },
+    { "ask": "toast", "title": "Playback ended", "detail": null, "kind": "info" },
+    { "ask": "room", "toast": 3, "room": { "bar": "shell", "control": [881, 27, 28, 28], "limit": 590.5 } },
+    { "ask": "room", "toast": 3, "room": null },
+    { "ask": "is_showing", "toast": 3 },
+    { "ask": "hide_toast", "toast": 3 }
+  ],
+  "tells": [
+    { "tell": "look" },
+    { "tell": "find_room", "toast": 3 },
+    { "tell": "announce", "text": "Request sent. Soon" }
+  ]
+}

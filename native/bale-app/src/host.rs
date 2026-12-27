@@ -190,6 +190,8 @@ pub struct Look {
 #[serde(tag = "event", rename_all = "snake_case")]
 pub enum Told {
     Look(Box<Look>),
+    /// The viewer has left the page. It may still be on screen, fading out.
+    Left,
     /// A row of the menu was chosen.
     MenuChosen {
         row: usize,
@@ -342,7 +344,7 @@ pub struct ReadyServer {
     pub can_go_back: bool,
 }
 
-/// What the host does for a page.
+/// What the host does for a page, or the layer over it ([`crate::overlays::Asked`]).
 #[derive(Debug, PartialEq, Serialize)]
 #[serde(tag = "request", rename_all = "snake_case")]
 pub enum Request {
@@ -457,7 +459,8 @@ pub enum Request {
     },
     /// For You has nothing to recommend: the viewer's Watchlist can take its place.
     OfferWatchlist,
-    /// Say something that needs no answer.
+    /// Say something that needs no answer. The layer over the pages does it ([`crate::overlays`]).
+    #[serde(skip_serializing)]
     Toast { text: String, kind: ToastKind },
     /// Ask before something that can't be undone. The host closes the question on an answer, gives focus back, and tells
     /// [`Told::Confirmed`], [`Told::Alternative`] or [`Told::Dismissed`].
@@ -678,7 +681,7 @@ pub struct Play {
     pub episode_number_end: Option<i64>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ToastKind {
     Info,
@@ -984,6 +987,7 @@ mod tests {
         let [
             Ok(Told::Flags(flags)),
             Ok(Told::Restore(restore)),
+            Ok(Told::Left),
             Ok(Told::MenuBack),
             Ok(Told::MenuLeft),
             Ok(Told::FieldText { text }),

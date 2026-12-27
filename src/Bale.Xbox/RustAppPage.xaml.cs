@@ -118,6 +118,7 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
         _countsRead?.Cancel();
         OnNavigatedFromProfiles(e);
         _wasLeft = true;
+        _rust?.App?.Tell("left");
         _headStart = null;
         base.OnNavigatedFrom(e);
     }
@@ -297,10 +298,6 @@ public sealed partial class RustAppPage : Page, IBackHandler, IRestoresFocus, IR
                 break;
             case "request_title" when CanOpen(entry):
                 OuterFrame.Navigate(typeof(RustAppPage), RustAppEntry.RequestTitle(Text(request, "type")!, request.GetProperty("tmdb_id").GetInt64(), entry.Client));
-                break;
-            // Nothing more is said of a title that the viewer has left.
-            case "toast" when !(_wasLeft && ShowsTitle):
-                Toasts.Show(Text(request, "text")!, kind: Text(request, "kind") == "done" ? ToastKind.Done : ToastKind.Info);
                 break;
             case "question":
                 ShowQuestion(request);

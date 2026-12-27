@@ -443,6 +443,11 @@ impl Page for TitlePage {
         }
     }
 
+    /// Nothing more is said of a title that the viewer has left.
+    fn speaks_once_left(&self) -> bool {
+        false
+    }
+
     fn handed_title(&self, id: &str) -> Option<&Arc<Title>> {
         let warmed = self.warmed.as_ref().map(|(title, _)| title);
         let mut titles = self.playing.iter().chain(warmed);

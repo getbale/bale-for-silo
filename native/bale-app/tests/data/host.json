@@ -49,6 +49,7 @@
   "told": [
     { "event": "flags", "content_id": "title", "in_watchlist": true, "favorite": false, "played": true, "clear_progress": false },
     { "event": "restore", "content_id": "title" },
+    { "event": "left" },
     { "event": "menu_back" },
     { "event": "menu_left" },
     { "event": "field_text", "text": "a film " },

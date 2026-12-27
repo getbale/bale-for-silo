@@ -3,6 +3,7 @@
 use std::any::Any;
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::collections::hash_map::Entry;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
@@ -11,6 +12,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use bale_app::card_menu::CardMenu;
 use bale_app::grid_page::saved::SavedLists;
 use bale_app::host::{Attach, Request, Told};
+use bale_app::overlays::Asked;
 use bale_app::page::{Call, Event, Page, Step};
 use bale_app::text_fields::Change;
 use bale_core::abi_api::ApiSession;
@@ -23,14 +25,14 @@ use bale_core::title_calls::TitleArguments;
 use ui::input::Action;
 use ui::log;
 use ui::win::UiThread;
-use windows::Foundation::TypedEventHandler;
-use windows::System::{DispatcherQueue, DispatcherQueueTimer};
 use windows::Win32::Foundation::E_FAIL;
 
 use super::super::{Host, Kind, OK, Reply, either, guard, page as drawn_page};
 use super::fields::{self, Fields};
 use super::follow::Followed;
+use super::overlays;
 use super::screens::{OverShell, Screen, View};
+use super::timers::Waiting;
 
 /// What the host is to do for the page on screen, as JSON.
 pub type Requests = extern "C" fn(json: *const u8, length: usize);
@@ -73,18 +75,15 @@ struct Shown {
     stop: Arc<Stop>,
     /// The same for the calls of each group ([`Call::group`]), which can end earlier.
     groups: HashMap<u8, Arc<Stop>>,
-    timers: HashMap<u8, Timer>,
+    timers: HashMap<u8, Waiting>,
     /// What the page follows on the server.
     followed: Option<Followed>,
     fields: Fields,
     has_host_focus: bool,
+    /// The viewer has left it, though it may still be fading out.
+    is_left: bool,
     /// The page's focus is beside what is drawn ([`Page::is_beside`]).
     is_beside: bool,
-}
-
-struct Timer {
-    timer: DispatcherQueueTimer,
-    ticket: u64,
 }
 
 impl Drop for Shown {
@@ -92,9 +91,6 @@ impl Drop for Shown {
         self.stop.stop();
         for stop in self.groups.values() {
             stop.stop();
-        }
-        for Timer { timer, .. } in self.timers.values() {
-            _ = timer.Stop();
         }
     }
 }
@@ -143,6 +139,8 @@ pub trait Running: Any {
     /// The facts of what has focus, for its menu, as JSON.
     fn menu_facts(&self) -> Option<String>;
     fn focused_menu(&self) -> Option<CardMenu>;
+    /// [`Page::speaks_once_left`].
+    fn speaks_once_left(&self) -> bool;
     fn handed_title(&self, id: &str) -> Option<&Arc<Title>>;
     /// Where the drawn page draws what lies over the shell.
     fn set_over_shell(&self, place: Option<OverShell>) -> windows_core::Result<()>;
@@ -199,6 +197,10 @@ impl<P: Screen> Running for P {
 
     fn focused_menu(&self) -> Option<CardMenu> {
         self.card_menu()
+    }
+
+    fn speaks_once_left(&self) -> bool {
+        Page::speaks_once_left(self)
     }
 
     fn set_over_shell(&self, place: Option<OverShell>) -> windows_core::Result<()> {
@@ -262,8 +264,18 @@ pub fn on_screen(app: u64, handle: u64, requests: Requests) {
             followed: None,
             fields: Fields::default(),
             has_host_focus: false,
+            is_left: false,
             is_beside: false,
         });
+    });
+}
+
+/// The viewer has left the page, which is on screen until the next one has faded in.
+pub fn left(app: u64) {
+    APPS.with_borrow_mut(|apps| {
+        if let Some(shown) = apps.shown.as_mut().filter(|shown| shown.app == app) {
+            shown.is_left = true;
+        }
     });
 }
 
@@ -508,7 +520,10 @@ fn carry_out<P: Screen>(app: u64, step: Step<P::Draw, P::Call>) {
         ) => wait(app, timer, ticket, after),
         (Step::ReadAhead(title), Some(_)) => read_ahead(app, title),
         (Step::Follow(profile), Some(handle)) => follow(app, handle, profile),
-        (Step::Ask(request), Some(handle)) => ask(handle, &request),
+        (Step::Ask(request), Some(handle)) => match Asked::of(request) {
+            Ok(asked) => ask_layer(app, handle, asked),
+            Err(request) => ask(handle, &request),
+        },
         (_, None) => {}
     }
 }
@@ -750,45 +765,47 @@ fn wait(app: u64, timer: u8, ticket: u64, after: Duration) {
             return Ok(());
         };
         let waiting = match shown.timers.entry(timer) {
-            std::collections::hash_map::Entry::Occupied(entry) => entry.into_mut(),
-            std::collections::hash_map::Entry::Vacant(entry) => entry.insert(Timer {
-                timer: new_timer(app, shown.handle, timer)?,
-                ticket,
-            }),
+            Entry::Occupied(entry) => entry.into_mut(),
+            Entry::Vacant(entry) => {
+                let handle = shown.handle;
+                entry.insert(Waiting::new(move || time_up(app, handle, timer))?)
+            }
         };
-        waiting.ticket = ticket;
-        waiting.timer.Stop()?;
-        waiting.timer.SetInterval(after.into())?;
-        waiting.timer.Start()
+        waiting.start(ticket, after)
     });
     if let Err(error) = started {
         log::write(&format!("no timer: {error}"));
     }
 }
 
-fn new_timer(app: u64, handle: u64, timer: u8) -> windows_core::Result<DispatcherQueueTimer> {
-    let made = DispatcherQueue::GetForCurrentThread()?.CreateTimer()?;
-    made.SetIsRepeating(false)?;
-    made.Tick(&TypedEventHandler::new(move |_, _| {
-        let ticket = shown(|shown| {
-            let waiting = shown
-                .timers
-                .get(&timer)
-                .filter(|_| shown.handle == handle)?;
-            Some(waiting.ticket)
+fn time_up(app: u64, handle: u64, timer: u8) {
+    let ticket = shown(|shown| {
+        let waiting = shown.timers.get(&timer);
+        Some(waiting.filter(|_| shown.handle == handle)?.ticket)
+    });
+    if let Some(ticket) = ticket {
+        guard("app page", || {
+            tell(app, Common::TimeUp { timer, ticket });
+            OK
         });
-        if let Some(ticket) = ticket {
-            guard("app page", || {
-                tell(app, Common::TimeUp { timer, ticket });
-                OK
-            });
-        }
-        Ok(())
-    }))?;
-    Ok(made)
+    }
 }
 
-// ---- The host
+// ---- The layer over the pages, and the host
+
+/// Asks the layer, in turn with what the page asks of the host.
+fn ask_layer(app: u64, handle: u64, asked: Asked) {
+    let Some(ui) = UI.get() else {
+        return;
+    };
+    ui.post(move || {
+        let is_left = shown(|shown| (shown.handle == handle).then_some(shown.is_left));
+        let speaks = with(app, Running::speaks_once_left).unwrap_or_default();
+        if is_left.is_some_and(|is_left| !is_left || speaks) {
+            overlays::guarded(|| overlays::of_page(asked));
+        }
+    });
+}
 
 /// Asks the host, in turn with input: never inside one of its own calls.
 fn ask(handle: u64, request: &Request) {

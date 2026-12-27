@@ -95,6 +95,9 @@
 //! of a page of the host's own) are gone. A question that a page asks can have a third button (`alternative`) and a text
 //! that `scrolls`. The calls `saved_servers.requires_http_approval` and `.approve_http` take the server.
 //!
+//! ABI 73: one layer over every page has what opens there (`app_abi/overlays_abi.rs`): `bale_app_overlays_open`, `_ask` and
+//! `_describe`. A page asks it itself, so its host hears of neither the question nor the answer. `bale_ui_toast_*` is gone.
+//!
 //! ABI 34: bale_ui_close(handle, transition) leaves the last grid, landing or Detail visual
 //! on the outgoing host until XAML unloads it when transition is nonzero. bale_ui_return_slot reads the focused landing slot or
 //! grid line. bale_ui_artwork_pending returns 1 for visible disk decodes still pending.
@@ -138,8 +141,6 @@ mod abi;
 mod dialog_json;
 #[cfg(any(windows, test))]
 mod panel_json;
-#[cfg(any(windows, test))]
-mod toast_json;
 
 /// What became of a key.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

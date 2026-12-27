@@ -74,13 +74,10 @@ mod pieces_abi;
 #[path = "surface_abi.rs"]
 mod surface_abi;
 
-#[path = "toast_abi.rs"]
-mod toast_abi;
-
 #[path = "app_abi/mod.rs"]
 mod app_abi;
 
-const ABI_VERSION: u32 = 72;
+const ABI_VERSION: u32 = 73;
 
 const OK: i32 = 0;
 const S_FALSE: i32 = 1;

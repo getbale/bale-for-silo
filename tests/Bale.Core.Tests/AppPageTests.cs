@@ -136,6 +136,7 @@ public sealed class AppPageTests
         Same(samples["told"]!,
             AppPage.Told("flags", json => AppPage.WriteFlags(json, new PageFlags("title", true, false, true, false))),
             AppPage.Told("restore", json => json.WriteString("content_id", "title")),
+            AppPage.Told("left"),
             AppPage.Told("menu_back"),
             AppPage.Told("menu_left"),
             AppPage.Told("field_text", json => json.WriteString("text", "a film ")),

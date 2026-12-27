@@ -18,23 +18,6 @@ pub enum Kind {
     Info,
 }
 
-impl Kind {
-    pub fn name(self) -> &'static str {
-        match self {
-            Kind::Done => "done",
-            Kind::Info => "info",
-        }
-    }
-
-    pub fn parse(name: &str) -> Option<Kind> {
-        match name {
-            "done" => Some(Kind::Done),
-            "info" => Some(Kind::Info),
-            _ => None,
-        }
-    }
-}
-
 /// TM-17: shown 4 s, fading in and out over 150 ms.
 pub const SHOWN_MS: f32 = 4000.0;
 pub const FADE_MS: f32 = 150.0;
@@ -109,15 +92,6 @@ pub enum Anchor {
     Bar { control: [f32; 4], limit: f32 },
     /// A page without a top bar (the player, sign-in and profile pages).
     Corner,
-}
-
-impl Anchor {
-    pub fn name(&self) -> &'static str {
-        match self {
-            Anchor::Bar { .. } => "bar",
-            Anchor::Corner => "corner",
-        }
-    }
 }
 
 /// What to show, in the host's epx.
@@ -364,13 +338,5 @@ mod tests {
         // 28 + 28 + 28 collapsed, the second grows by 40, two gaps: 144 wide, centred on 100.
         let right = tabs_right(100.0, 10.0, &[[28.0, 50.0], [28.0, 68.0], [28.0, 28.0]]);
         assert_eq!(right, Some(172.0));
-    }
-
-    #[test]
-    fn kinds_round_trip() {
-        for kind in [Kind::Done, Kind::Info] {
-            assert_eq!(Kind::parse(kind.name()), Some(kind));
-        }
-        assert_eq!(Kind::parse("x"), None);
     }
 }
