@@ -169,6 +169,8 @@ impl Drop for TestServer {
 
 fn serve(number: usize, connection: TcpStream, handler: &Handler, requests: &Mutex<Vec<Request>>) {
     let _ = connection.set_read_timeout(Some(Duration::from_secs(30)));
+    // Head and body are written apart: without this the second waits some 40 ms for the client to confirm the first.
+    let _ = connection.set_nodelay(true);
     let Ok(mut writer) = connection.try_clone() else {
         return;
     };
