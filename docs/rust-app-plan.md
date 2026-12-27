@@ -35,7 +35,7 @@ So roughly 45,000 lines have to be rewritten, and part of the debug tools.
 | The system's media buttons | on the Xbox play/pause comes as an ordinary key, in Bale too; the media controls are registered as well | yes, 2026-12-26 |
 | Reading a film (`FFmpegInteropX`) | its generated Rust declarations | yes, 2026-12-26 |
 | Sign-ins (`PasswordVault`) and settings (`ApplicationData`) | the same Windows calls and the same stored names, so nobody has to sign in again | the calls yes, 2026-12-26; an update over the old version in step 5 |
-| `MediaPlayer`, used only when the engine refuses a film | the same Windows class from Rust, or gone if the logs show it isn't needed | decided in step 7 |
+| `MediaPlayer`, used only when the engine refuses a film | gone (owner, 2026-12-27): no log ever showed it in use. A refused film is a failure like any other, and the server is asked for another version | goes at the start of 7d |
 
 ## How it is done
 
@@ -89,7 +89,8 @@ moves last, in one step, and everything it talks to moves before it. Each part s
 | 7d | Opening and closing the film: FFmpegInteropX, the engine, the swap chain, media controls, memory | opening and closing belong together (nine steps in a fixed order, partly off the UI thread); the test app of step 0 has the frame. HDMI's HDR switch stays C# as long as it can, since our TV can't prove it |
 | 7e | The flows that take the lock, as one state in `bale-app`, tested with a film and a server that are pretended | then nothing of the player is left in C# but its place in the page |
 
-Decided before 7e: whether `MediaPlayer` stays as the way out when the engine refuses a film.
+7d begins with what goes instead of moving (owner, 2026-12-27): `MediaPlayer` as the way out when the engine refuses a film, and the
+debug tools `present-engine`, `idle-test`, `player-backend` and `frame-delivery`. `frame-log` stays: the rav1g project reads its lines.
 
 ## The proof (step 0)
 
