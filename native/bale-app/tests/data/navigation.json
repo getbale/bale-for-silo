@@ -1,0 +1,49 @@
+{
+  "events": [
+    { "event": "start" },
+    { "event": "login_over" },
+    { "event": "sign_out_answered", "removes_server": null },
+    { "event": "sign_out_answered", "removes_server": true },
+    { "event": "left_foreground" },
+    { "event": "closed_profile_checked", "is_valid": true },
+    { "event": "leave_declined" },
+    { "event": "signed_out" },
+    { "event": "account_signed_out", "is_done": true, "was_open": false },
+    { "event": "play_ready", "page": 4 },
+    { "event": "played", "series": null },
+    { "event": "played", "series": { "series_id": "series", "episode_id": "episode", "season": 2, "finished": 7 } },
+    { "event": "tracks_saved", "tracks": { "owner_id": "series", "audio": true, "subtitle": false } },
+    { "event": "player_left" },
+    { "event": "next_episode" }
+  ],
+  "answers": [
+    { "is_done": true },
+    { "is_done": true, "opens": "change_account" },
+    { "is_done": true, "profile": "sam" },
+    { "is_done": true, "was_open": true },
+    { "has_failed": true }
+  ],
+  "facts": [
+    { "name": "Sam", "server": "Home server", "picture": "https://home/sam.png" },
+    { "filter": "all", "languages": ["de-DE", "de"] },
+    { "filter": "{}", "preserve": true },
+    { "requests_viewer": 3 }
+  ],
+  "calls": [
+    { "call": "open_page" },
+    { "call": "open_saved", "address": "https://home" },
+    { "call": "use_profile", "id": null },
+    { "call": "open_profile", "profile": { "id": "sam", "name": "Sam", "picture": null }, "proof": "proof" },
+    { "call": "is_open_account", "account": "one", "is_sample": false },
+    { "call": "switch_account", "server": null, "account": "one", "is_sample": false },
+    { "call": "sign_out_account", "account": "one", "removes_server": true, "is_sample": false },
+    { "call": "remove_server", "server": "home", "is_sample": true },
+    { "call": "accounts_changed", "page": 4, "is_done": true, "is_sample": false },
+    { "call": "approve_http", "address": "https://home", "is_sample": false },
+    { "call": "save_server", "address": "https://home", "server": { "name": "Home server", "id": null }, "is_sample": false },
+    { "call": "server_ready", "page": 4, "address": "https://home", "can_go_back": true, "is_sample": false },
+    { "call": "keep_login", "ticket": 7 },
+    { "call": "sign_out", "removes_server": true },
+    { "call": "load_play", "page": 4, "content_id": "film", "library": null }
+  ]
+}

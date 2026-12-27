@@ -23,6 +23,7 @@ pub mod landing_cards;
 pub mod landing_page;
 mod landing_rows;
 pub mod media;
+pub mod navigation;
 pub mod number;
 pub mod over_page;
 pub mod overlays;
