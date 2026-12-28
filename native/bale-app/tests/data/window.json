@@ -12,7 +12,6 @@
     { "ask": "player_is_gone" },
     { "ask": "player_back" },
     { "ask": "cannot_draw", "page": 4 },
-    { "ask": "settled" },
     { "ask": "collect", "leave": 1, "wait_ms": 3000 },
     { "ask": "release_idle", "why": "suspend" },
     { "ask": "left", "leave": 1 },

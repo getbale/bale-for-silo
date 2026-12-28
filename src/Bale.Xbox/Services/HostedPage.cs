@@ -74,9 +74,6 @@ internal sealed class HostedPage
                 break;
             case "focused":
                 _element.Page.FocusChanged(Whole(request, "index") ?? -1, Text(request, "name")!);
-#if DEBUG_SERVER
-                if (Kind is "settings" or "home-sections" or "accounts") DebugServer.RecordFocus(RustUi.Describe(Page));
-#endif
                 break;
             case "focused_field":
                 _element.Page.FieldFocused(Text(request, "name")!, Text(request, "text")!, Is(request, "is_password"),

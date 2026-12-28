@@ -44,8 +44,6 @@ pub enum Ask<'a> {
     /// Nothing of this page can be drawn, not even that it can't: the host has to say so, with a Retry, until the page is
     /// closed. None: it isn't about one page.
     CannotDraw { page: Option<u64> },
-    /// The fade that was going on is over.
-    Settled,
     /// The host frees what the last film left in its own memory, and says when it has, after `wait_ms` at the latest.
     Collect { leave: u64, wait_ms: u64 },
     /// The graphics devices that nobody uses go.
@@ -149,7 +147,6 @@ mod tests {
             Ask::PlayerIsGone,
             Ask::PlayerBack,
             Ask::CannotDraw { page: Some(4) },
-            Ask::Settled,
             Ask::Collect {
                 leave: 1,
                 wait_ms: 3000,

@@ -52,6 +52,10 @@ impl Answer {
         Self::failed(UNEXPECTED)
     }
 
+    pub fn is_ok(&self) -> bool {
+        self.status == OK
+    }
+
     /// Before the status's words.
     pub fn code(&self) -> &str {
         self.status.split(' ').next().unwrap_or_default()

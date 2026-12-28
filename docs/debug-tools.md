@@ -15,7 +15,7 @@ A name the router keeps up to date beats a fixed IP, since the console's address
 ./scripts/bale-debug.sh key escape            # real keystrokes
 ./scripts/bale-debug.sh type dune             # typed text
 ./scripts/bale-debug.sh focus                 # what has focus, and its text
-./scripts/bale-debug.sh where                 # page, overlays, focus, status and on-screen controls
+./scripts/bale-debug.sh where                 # page, server version, player, overlays and focus
 ./scripts/bale-debug.sh alive                 # running / hung / stopped (+ newest crash dump) via Device Portal; failed or long requests say the same
 ./scripts/bale-debug.sh home                  # fresh Browse/Home for the current profile; clear Back/Forward history; never pick a profile
 ./scripts/bale-debug.sh open <content-id> [file=<fileId>]  # wait for Detail, select the exact version, focus Play
@@ -44,7 +44,6 @@ timeout 300 ./scripts/bale-debug.sh playtest suite 3  # Chromium codec samples, 
 ./scripts/bale-debug.sh playtest-ffmpeg @/tmp/x 30 software threads=4 10bit=off rate=0.75 ahead=8 delay=1 prio=1  # debug-only tuning, no rebuild
 ./scripts/bale-debug.sh ffmpeg policy        # next real-player attempt; policy (default)|off; HLS unchanged
 ./scripts/bale-debug.sh suboverlay load "https://example.org/x.ass" [font-url...]  # own subtitle renderer over the open player (.srt/.vtt by extension, else ASS); also clear, stats (default)
-./scripts/bale-debug.sh goto "Unwatched#2"     # setup only: focus the second matching control
 ./scripts/bale-debug.sh rust-home             # the Home page drawn by native/bale-ui inside a XAML page (RustHomePage), invented content; B or `rust-home close` goes back
 ./scripts/bale-debug.sh rust-home stats       # bale-ui's measurements (JSON) + Bale's app memory and handles; open/close it repeatedly to look for leaks
 ./scripts/bale-debug.sh rust-grid [stats]     # every grid page is a page of native/bale-app (drawn by native/bale-ui; a failed open shows the error state, see rust-pages): History, Watchlist and Favorites (profile menu and For You's saved lists, with Sort/Filter pills whose panels stay XAML), Explore all, a Collection, a library's Collections (shelves) and a library's Browse (A–Z column drawn by Rust); stats: the open page's JSON (kind "grid": cards, pictures held, GPU memory) + app memory and handles; open/leave a grid page repeatedly to look for leaks
@@ -70,8 +69,7 @@ timeout 300 ./scripts/bale-debug.sh playtest suite 3  # Chromium codec samples, 
 ./scripts/bale-debug.sh rust-settings [stats] # Settings (categories, rows, the sample line, the choice panels and the accent chooser) is a page of native/bale-app (`settings_page.rs`); it, Settings › Accounts and Change account are drawn by native/bale-ui only (their XAML twins were deleted; Change account's error line is in the stats' `over_page`; a failed open shows the error state, see rust-pages); the dialogs stay XAML: the open page's JSON + app memory and handles; `rust-ui trueline` exports it
 ./scripts/bale-debug.sh rust-detail [stats]   # every title's Detail is a page of native/bale-app (the only Detail page; a title opened without a known type shows the loading skeleton, then its type's layout; a failed open shows the error state, see rust-pages): the open page's JSON (kind "detail": state, loading_shape (the skeleton's: "series", "movie" or "none"), loading_section (the episodes still waiting for their seasons), empty_section (a season without episodes), zone, action, section, column, pictures held, GPU memory) + app memory and handles; `rust-ui trueline` exports it, the skeleton and the waiting episodes too
 ./scripts/bale-debug.sh rust-ui trueline [out.json]  # the open Rust landing or grid page at rest as Trueline screen JSON (epx, from GET /rust-ui-trueline); pair it with scripts/xbox-screenshot.sh as the "picture", scale = screenshot pixels per epx (read from the picture: 4 at 4K, 2 at 1080p). Home has none
-./scripts/bale-debug.sh targets               # controls goto can reach
-./scripts/bale-debug.sh tree                  # visible element tree with bounds
+./scripts/bale-debug.sh targets               # what a screen reader finds on screen, with a * at what has the focus
 ./scripts/xbox-screenshot.sh out.png          # what's on the TV
 ./scripts/xbox-logs.sh                        # the log file (survives crashes)
 ```
@@ -84,11 +82,9 @@ failures in a row, stop and use `home`/`open` instead of retrying keys. Use `nav
 for diagnosis. The script logs each invocation, status and first response line with URLs/credentials
 and typed text redacted; HTTP 404/408/409 also warn on stderr when stdout is redirected.
 
-Use `targets` and `goto` only to get into position for a test. `goto` matches a control's name,
-automation name or read text (case-insensitively); append `#N` for the Nth match. It refocuses once when
-a rail redirects entry to its remembered item, and exits non-zero on no match or if focus still lands
-elsewhere, so chain the next keys with `&&`. Drive the behavior under test with real `key`/`press` input,
-not `goto`.
+`targets` lists what a screen reader finds on screen, a line for each; `*` marks what has the focus. Drive the behavior
+under test with real `key`/`press` input. `wait text` finds a text in the page's own line, in those names, in the player's
+error and in what is open over the page.
 
 `layout` shows the active and saved preview settings. `margin=tvos|48` and `text=tvos|floor|default`
 apply on the next launch.

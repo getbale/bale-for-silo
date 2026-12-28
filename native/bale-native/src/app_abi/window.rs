@@ -22,6 +22,8 @@ pub mod reads;
 mod requests;
 mod screens;
 pub mod session;
+#[cfg(feature = "debug-probes")]
+pub mod shown;
 mod stage;
 mod this_xbox;
 

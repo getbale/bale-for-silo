@@ -10,13 +10,6 @@ internal sealed partial class DebugServer
 {
     private static readonly SemaphoreSlim NavigationGate = new(1, 1);
 
-    /// <summary>A focus decision worth tracing (navlog kind "focus"): where a page put focus on its return, and why.</summary>
-    internal static void RecordFocus(string detail)
-    {
-        DebugNavigationHistory.Add("focus", detail);
-        Log.Info("Focus: " + detail);
-    }
-
     private static string NavigationFocus() => PagesWindow.DebugFocusElement is { } drawn ? drawn
         : FocusManager.GetFocusedElement() is FrameworkElement element
         ? DebugNavigationHistory.Identity(element.GetType().Name) + "#" + DebugNavigationHistory.Identity(element.Name)
@@ -26,13 +19,9 @@ internal sealed partial class DebugServer
     {
         var command = path switch
         {
-            "/type" => $"type characters={query.GetValueOrDefault("text")?.Length ?? 0}",
-            "/goto" => $"goto characters={query.GetValueOrDefault("target")?.Length ?? 0}",
             "/open" or "/play" => path.TrimStart('/') + " content=" + DebugNavigationHistory.Identity(query.GetValueOrDefault("id")),
             "/play-url" => "play-url [redacted-url]",
             "/home" => "home",
-            _ when path.StartsWith("/key/", StringComparison.Ordinal) => "key " + DebugNavigationHistory.Identity(path[5..]),
-            _ when path.StartsWith("/press/", StringComparison.Ordinal) => "press " + DebugNavigationHistory.Identity(path[7..]),
             _ => null,
         };
         if (command is null) return;

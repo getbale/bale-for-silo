@@ -112,7 +112,7 @@ public class DebugAudioTapTests
         Assert.StartsWith("#if DEBUG_SERVER", server);
         var host = Read("DebugServer.Host.cs.txt");
         var intercept = host.IndexOf("if (await TryAudioTapWavAsync(method, path, query) is { } wav)", StringComparison.Ordinal);
-        var route = host.IndexOf("await RouteAsync(method, path, query);", StringComparison.Ordinal);
+        var route = host.IndexOf("await RouteAsync(method, path, query, ", StringComparison.Ordinal);
         Assert.True(intercept >= 0 && route > intercept);
         Assert.Contains("case (\"GET\" or \"POST\", \"/audio-tap\"):\n                return AudioTap(method, query);", server);
         Assert.Contains("/audio-tap", DebugRoutes.KeysOnce);

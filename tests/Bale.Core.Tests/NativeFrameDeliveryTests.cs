@@ -84,7 +84,7 @@ public class NativeFrameDeliveryTests
         var figures = Read("xbox-src/Services/DebugPlayerFigures.cs");
         Assert.Contains("frames.RecentLateFramesPerSecond", figures);
         Assert.Contains("frames?.DeliveredAheadSeconds", figures);
-        Assert.Contains("player.DebugStatsRows", Read("DebugServer.cs.txt"));
+        Assert.Contains("player.DebugStatsRows", Read("DebugServer.Stats.cs.txt"));
     }
 
     [Fact]

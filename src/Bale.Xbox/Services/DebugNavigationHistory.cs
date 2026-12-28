@@ -19,6 +19,15 @@ internal static unsafe class DebugNavigationHistory
             bale_debug_server_note(first, (nuint)kindText.Length, second, (nuint)detailText.Length);
     }
 
+    /// <summary>The viewer goes back.</summary>
+    /// <param name="how">From the system, or by which key.</param>
+    internal static void GoesBack(string how)
+    {
+        var text = Encoding.UTF8.GetBytes(how);
+        fixed (byte* first = text) bale_debug_server_note_back(first, (nuint)text.Length);
+    }
+
+    [DllImport(Library, ExactSpelling = true)] private static extern void bale_debug_server_note_back(byte* how, nuint length);
     [DllImport(Library, ExactSpelling = true)] private static extern void bale_debug_server_note(byte* kind, nuint kindLength, byte* detail, nuint detailLength);
 }
 #endif

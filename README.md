@@ -74,7 +74,7 @@ Don't edit the generated files by hand.
    If a launch fails with HTTP 400, `deploy-xbox.sh` says why: a signed-out console user (`scripts/xbox-signin.sh`), or
    an app that died at start (look for a crash dump with `scripts/bale-debug.sh alive`).
 5. Read Bale's log from the console: `XBOX_HOST=<your Xbox IP> ./scripts/xbox-logs.sh`
-6. Drive and inspect the running app from Linux (debug-server builds only): `./scripts/bale-debug.sh log`, `press down a`, `type dune`, `focus`, `tree`. See `Services/DebugServer.cs`. A local build gets the debug server only with `-p:BaleDebugServer=true`; the default build is the one to ship (see `docs/store-readiness.md`).
+6. Drive and inspect the running app from Linux (debug-server builds only): `./scripts/bale-debug.sh log`, `press down a`, `type dune`, `focus`, `where`. See `native/bale-app/src/debug_server/`. A local build gets the debug server only with `-p:BaleDebugServer=true`; the default build is the one to ship (see `docs/store-readiness.md`).
 
 ## Contributing with an AI agent
 

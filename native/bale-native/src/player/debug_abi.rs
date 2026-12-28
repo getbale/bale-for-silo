@@ -148,6 +148,23 @@ pub unsafe extern "C" fn bale_player_debug_pane(
     with(player, |visit| visit.fill_pane(rows)).map_or(E_HANDLE, |()| OK)
 }
 
+/// The rows of the figures with what only the host knows, from inside `Ask::Figures`: a label and a value each.
+///
+/// # Safety
+/// `json` points to `length` bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_player_debug_rows(
+    player: u64,
+    json: *const u8,
+    length: usize,
+) -> i32 {
+    // SAFETY: the caller's promise.
+    let Some(rows) = (unsafe { parsed(json, length) }) else {
+        return E_INVALIDARG;
+    };
+    with(player, |visit| visit.statistics.take_rows(rows)).map_or(E_HANDLE, |()| OK)
+}
+
 /// The debug server's switches ([`Settings`]), from inside `Ask::DebugSettings`.
 ///
 /// # Safety

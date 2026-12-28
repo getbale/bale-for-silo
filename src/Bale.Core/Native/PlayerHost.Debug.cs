@@ -117,6 +117,19 @@ public sealed unsafe partial class PlayerHost
 
     public void DebugFillPane(IReadOnlyList<(string Label, string Value)> rows)
     {
+        var json = Rows(rows);
+        fixed (byte* text = json) bale_player_debug_pane(Id, text, (nuint)json.Length);
+    }
+
+    /// <summary>The rows of the figures with what only .NET knows, from inside the question for them.</summary>
+    public void DebugCompleteRows(IReadOnlyList<(string Label, string Value)> rows)
+    {
+        var json = Rows(rows);
+        fixed (byte* text = json) bale_player_debug_rows(Id, text, (nuint)json.Length);
+    }
+
+    private static byte[] Rows(IReadOnlyList<(string Label, string Value)> rows)
+    {
         var buffer = new ArrayBufferWriter<byte>();
         using (var json = new Utf8JsonWriter(buffer))
         {
@@ -130,7 +143,7 @@ public sealed unsafe partial class PlayerHost
             }
             json.WriteEndArray();
         }
-        fixed (byte* text = buffer.WrittenSpan) bale_player_debug_pane(Id, text, (nuint)buffer.WrittenCount);
+        return buffer.WrittenSpan.ToArray();
     }
 
     /// <summary>The debug server's switches, from inside the question for them.</summary>
@@ -198,6 +211,7 @@ public sealed unsafe partial class PlayerHost
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_player_debug_read(ulong player, uint what, byte** text, nuint* length);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_player_debug_do(ulong player, uint action, double value);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_player_debug_pane(ulong player, byte* json, nuint length);
+    [DllImport(Library, ExactSpelling = true)] private static extern int bale_player_debug_rows(ulong player, byte* json, nuint length);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_player_debug_settings(ulong player, byte* json, nuint length);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_player_debug_prepare(BaleCorePage title, byte* json, nuint length);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_player_debug_probed(ulong player, ulong number, BaleCorePage title, byte* json, nuint length);

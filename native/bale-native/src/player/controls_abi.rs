@@ -48,9 +48,14 @@ pub extern "C" fn bale_player_key(player: u64, number: i32, flags: u32) -> i32 {
 #[unsafe(no_mangle)]
 pub extern "C" fn bale_player_key_in_layer(player: u64, number: i32, sent: i32, flags: u32) -> i32 {
     let press = press(number, flags);
-    key(player, |face, now| {
+    let code = key(player, |face, now| {
         face.enter(now, false, |face, now| face.key_in_layer(press, sent, now))
-    })
+    });
+    #[cfg(feature = "debug-probes")]
+    if press.is_first || !press.is_down {
+        crate::abi::debug_server::notes::controls_key(sent, press.is_down, code == S_FALSE);
+    }
+    code
 }
 
 /// The element with the drawing got the keyboard's focus, or lost it.

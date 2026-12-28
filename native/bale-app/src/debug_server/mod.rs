@@ -3,28 +3,52 @@
 //! `debug-probes`.
 
 pub mod answer;
+pub mod artwork_loads;
 pub mod history;
 pub mod ids;
+pub mod keys;
+mod look;
+pub mod notes;
+mod press;
 mod readings;
 pub mod request;
 mod routes;
+pub mod screen;
 #[cfg(test)]
 mod tests;
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-use self::answer::{Answer, NOT_FOUND};
+use self::answer::{Answer, NOT_FOUND, UNAVAILABLE};
 use self::history::History;
+use self::ids::identity;
+use self::keys::Input;
 use self::request::Request;
+use self::screen::Screen;
 
 /// What the server has around it.
 pub trait Around {
     /// The log's lines after number `since`, and the number to ask from next.
     fn log_since(&self, since: i64) -> (Vec<String>, i64);
     fn history(&self) -> &History;
+    /// An entry for the history, now.
+    fn note(&self, kind: &str, detail: &str);
+    /// What is on screen, or an answer that says why nobody knows. The player's rows take a reading of the whole film: they are
+    /// there only `with_rows`.
+    fn screen(&self, with_rows: bool) -> Result<Screen, Answer>;
+    /// Presses and lets go. False: this program can't.
+    fn press(&self, input: Input) -> Result<bool, Answer>;
+    /// What the pictures of the last pages took, and with `clears` an end to it and to the pictures on this Xbox.
+    fn artwork_loads(&self, clears: bool) -> Result<String, Answer>;
+    /// A clock that only goes forward.
+    fn now_ms(&self) -> u64;
+    fn sleep(&self, ms: u64);
     /// What isn't answered here goes to the program's host. None: it has none.
     fn ask_host(&self, request: &Request) -> Option<Answer>;
 }
+
+const PRESS: &str = "/press/";
+const KEY: &str = "/key/";
 
 /// The answer to a request's first line. A command that panics has failed, and the server goes on.
 pub fn answer(line: &str, around: &impl Around) -> Answer {
@@ -33,6 +57,16 @@ pub fn answer(line: &str, around: &impl Around) -> Answer {
     };
     let answer = catch_unwind(AssertUnwindSafe(|| route(&request, around)));
     let answer = answer.unwrap_or_else(|_| Answer::panicked());
+    if let Some(command) = noted_as(&request) {
+        // A window that is busy now would be so again.
+        let is_busy = answer.status == UNAVAILABLE;
+        let screen = (!is_busy).then(|| around.screen(false).ok()).flatten();
+        let focus = screen.unwrap_or_default().focus.element();
+        around.note(
+            "command",
+            &format!("{command} HTTP={} focus={focus}", answer.code()),
+        );
+    }
     if answer.is_unknown() {
         return Answer::text(NOT_FOUND, routes::unknown());
     }
@@ -47,9 +81,37 @@ fn route(request: &Request, around: &impl Around) -> Answer {
     match (request.method.as_str(), request.path.as_str()) {
         ("GET", "/log") => readings::log(&request.query, around),
         ("GET", "/navlog") => readings::navlog(&request.query, around.history()),
+        ("GET", "/where") => look::describe(around),
+        ("GET", "/focus") => look::focus(around),
+        ("GET", "/targets") => look::targets(around),
+        ("GET", "/wait") => look::wait(&request.query, around),
+        ("GET" | "POST", "/artwork-loads") => readings::artwork_loads(request, around),
+        ("GET", "/tree") => look::is_gone("tree"),
+        ("POST", "/goto") => look::is_gone("goto"),
+        ("POST", "/type") => press::text(request.query.get("text").unwrap_or_default(), around),
+        ("POST", path) if path.starts_with(PRESS) => press::button(&path[PRESS.len()..], around),
+        ("POST", path) if path.starts_with(KEY) => press::key(&path[KEY.len()..], around),
         (_, path) if routes::is_hosts(path) => around
             .ask_host(request)
             .unwrap_or_else(|| Answer::text(NOT_FOUND, routes::without_host(path))),
         _ => nobodys(),
     }
+}
+
+/// How the history has a command that does something to what is on screen. Never with what was typed.
+fn noted_as(request: &Request) -> Option<String> {
+    let path = request.path.as_str();
+    if path == "/type" {
+        let text = request.query.get("text").unwrap_or_default();
+        return Some(format!("type characters={}", text.encode_utf16().count()));
+    }
+    let named = |kind: &str| {
+        let name = path.strip_prefix(kind)?;
+        Some(format!(
+            "{} {}",
+            kind.trim_matches('/'),
+            identity(Some(name))
+        ))
+    };
+    named(PRESS).or_else(|| named(KEY))
 }

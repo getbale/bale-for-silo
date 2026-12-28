@@ -57,7 +57,8 @@ public sealed partial class App : Application
             // Capture FFmpeg's fixed lines from launch, so a Detail-page rav1g prewarm logs before any player opens.
             FfmpegLogging.Configure();
             _debugServer = new DebugServer();
-            _ = StartDebugServerAsync(_debugServer);
+            try { _debugServer.Start(); }
+            catch (Exception ex) { Log.Error("Debug server start", ex); }
         }
 #endif
 
@@ -71,18 +72,6 @@ public sealed partial class App : Application
 
 #if DEBUG_SERVER
     private DebugServer? _debugServer;
-
-    private static async Task StartDebugServerAsync(DebugServer server)
-    {
-        try
-        {
-            await server.StartAsync();
-        }
-        catch (Exception ex)
-        {
-            Log.Error("Debug server start", ex);
-        }
-    }
 #endif
 
     /// <summary>The controller's B, a remote's Back, and Escape and Backspace.</summary>
@@ -144,7 +133,7 @@ public sealed partial class App : Application
         // Names the source of an unexpected stop (a remote, HDMI-CEC or a controller).
         Log.Info("back: system");
 #if DEBUG_SERVER
-        DebugNavigationHistory.Add("back", "system page=" + PagesWindow.DebugScreenName);
+        DebugNavigationHistory.GoesBack("system");
 #endif
         // Unhandled, the system would close the app at its root: ask first (BK-1 item 5).
         args.Handled = PagesWindow.GoBack();
@@ -174,7 +163,7 @@ public sealed partial class App : Application
             }
             Log.Info($"back: key={args.Key} original={args.OriginalKey}");
 #if DEBUG_SERVER
-            DebugNavigationHistory.Add("back", $"key {args.OriginalKey} page={PagesWindow.DebugScreenName}");
+            DebugNavigationHistory.GoesBack($"key {args.OriginalKey}");
 #endif
             args.Handled = PagesWindow.GoBack();
             if (args.Key == VirtualKey.Escape && !args.Handled)

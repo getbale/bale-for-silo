@@ -28,6 +28,9 @@ struct Sourced {
     last: StatsArgs,
     #[cfg(feature = "debug-probes")]
     was_rav1g_withdrawn: bool,
+    /// The debug server's, as they were read last.
+    #[cfg(feature = "debug-probes")]
+    rows: Vec<(String, String)>,
 }
 
 #[derive(Default)]
@@ -51,6 +54,17 @@ impl Statistics {
         if sourced.film.replace(film) != Some(film) {
             sourced.bandwidth.new_film();
         }
+    }
+
+    /// The debug server's rows, completed with what only the host knows.
+    #[cfg(feature = "debug-probes")]
+    pub fn take_rows(&self, rows: Vec<(String, String)>) {
+        self.0.borrow_mut().rows = rows;
+    }
+
+    #[cfg(feature = "debug-probes")]
+    pub fn rows(&self) -> Vec<(String, String)> {
+        self.0.borrow().rows.clone()
     }
 
     #[cfg(feature = "debug-probes")]
@@ -304,6 +318,12 @@ mod debug {
         }
 
         fn tell_rows(&self, read: &Read, rows: &[DebugRow]) {
+            // The host completes them (`bale_player_debug_rows`). One that has nothing to add leaves them so.
+            let known = |row: &DebugRow| {
+                let value = row.1.as_deref().unwrap_or("unavailable");
+                (row.0.to_owned(), value.to_owned())
+            };
+            self.statistics.take_rows(rows.iter().map(known).collect());
             let film = read.film.as_ref();
             let has_source = film.is_some_and(|film| film.streams.is_known());
             let unusable = console::here().filter(|console| !console.is_rav1g_usable());

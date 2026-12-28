@@ -1,22 +1,34 @@
-//! The debug server for the program (`crate::debug_server`).
+//! The debug server for the program (`crate::abi::debug_server`).
 //!
 //! - `bale_debug_server_start(host)`: it listens from now on. `host` answers what isn't answered in Rust; null: nobody does.
 //! - `bale_debug_server_answer(number, status, length, type, length, body, length)`: the host's answer to a question, from any
 //!   thread. A 404 without a body says that the host doesn't know the command.
+//! - `bale_debug_server_note_back(how, length)`: the viewer goes back, for `navlog`. UI thread.
 //! - `bale_debug_server_note(kind, length, detail, length)`: an entry for `navlog`. From any thread.
 
 use std::panic::catch_unwind;
 
 use bale_app::debug_server::answer::Answer;
 
-use super::text;
-use crate::debug_server::{self, host};
+use bale_core::app_log::Level;
 
+use super::text;
+use crate::abi::debug_server::{self, host};
+use crate::app_log;
+
+/// On the window's thread.
+///
 /// # Safety
 /// `host` stays callable, from any thread, until the process ends.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bale_debug_server_start(host: Option<host::Asks>) {
-    _ = catch_unwind(|| debug_server::start(host.map(host::Host)));
+    let started = catch_unwind(|| debug_server::start(host.map(host::Host)));
+    if let Ok(Err(error)) = started {
+        app_log::write(
+            Level::Error,
+            &format!("Debug server start 0x{:08X}", error.code().0),
+        );
+    }
 }
 
 /// # Safety
@@ -64,5 +76,15 @@ pub unsafe extern "C" fn bale_debug_server_note(
     let texts = unsafe { (text(kind, kind_length), text(detail, detail_length)) };
     if let (Some(kind), Some(detail)) = texts {
         _ = catch_unwind(|| debug_server::note(kind, detail));
+    }
+}
+
+/// # Safety
+/// `how` points to `length` bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_debug_server_note_back(how: *const u8, length: usize) {
+    // SAFETY: the caller's promise.
+    if let Some(how) = unsafe { text(how, length) } {
+        _ = catch_unwind(|| debug_server::notes::back(how));
     }
 }

@@ -402,14 +402,13 @@ public sealed partial class DebugFfmpegInputTuningTests : IDisposable
     }
 
     [Fact]
-    public void TheEndpointSetsTheTuningAndWhereListsTheFigures()
+    public void TheEndpointSetsTheTuning()
     {
         var server = Read("DebugServer.cs.txt");
         Assert.StartsWith("#if DEBUG_SERVER", server);
         Assert.Contains("case (\"GET\", \"/ffmpeg-tune\"):", server);
         Assert.Contains("case (\"POST\", \"/ffmpeg-tune\"):", server);
         Assert.Contains("DebugFfmpegInputTuning.TrySet(query, out var tuning, out var tuningError)", server);
-        Assert.Contains("foreach (var (label, value) in player.DebugStatsRows)", server);
     }
 
     [Theory]

@@ -70,6 +70,7 @@ DEBUG_ONLY = frozenset("""
     bale_app_window_test_connection
     bale_debug_server_answer
     bale_debug_server_note
+    bale_debug_server_note_back
     bale_debug_server_start
     bale_film_clock
     bale_film_figures
@@ -82,6 +83,7 @@ DEBUG_ONLY = frozenset("""
     bale_player_debug_probed
     bale_player_debug_read
     bale_player_debug_refused
+    bale_player_debug_rows
     bale_player_debug_settings
     bale_player_debug_subtitles
     bale_ui_open

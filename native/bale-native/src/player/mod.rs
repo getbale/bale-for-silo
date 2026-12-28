@@ -38,6 +38,8 @@ use bale_app::player_flow::order::{Answer, Event, Leave};
 use ui::log;
 
 use super::app_abi::window::coming_back;
+#[cfg(feature = "debug-probes")]
+pub use debug::{is_there, shown};
 use visit::Visit;
 
 #[derive(Default)]

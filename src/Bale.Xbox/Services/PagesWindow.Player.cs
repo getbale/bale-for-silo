@@ -56,9 +56,6 @@ internal static partial class PagesWindow
             {
                 if (ReferenceEquals(frame, _player)) ShowPlayer(visual);
             };
-#if DEBUG_SERVER
-            DebugNotePlayer(page);
-#endif
         }
         catch (Exception ex)
         {

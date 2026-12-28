@@ -90,11 +90,6 @@ public sealed partial class PlayerPage
     {
         var isFirst = isDown && !e.KeyStatus.WasKeyDown;
         var isTaken = _player?.KeyInLayer((int)e.Key, (int)e.OriginalKey, isDown, isFirst) == true;
-#if DEBUG_SERVER
-        // navlog "key": what reached the controls, and whether they took it.
-        if (isFirst || !isDown)
-            DebugNavigationHistory.Add("key", $"player controls {e.OriginalKey} {(isDown ? "down" : "up")} taken={isTaken}");
-#endif
         if (isTaken) e.Handled = true;
     }
 

@@ -4,6 +4,7 @@
 use std::rc::Rc;
 use std::sync::Arc;
 
+use bale_app::debug_server::screen;
 use bale_app::player_face::PlayerFace;
 use bale_app::player_flow::debug::{Hang, ProbedFile, Switches};
 use bale_app::player_flow::described::Comes;
@@ -14,6 +15,7 @@ use bale_core::player_subtitles::Moment;
 
 use super::controls::FaceWork;
 use super::visit::Visit;
+use super::{on_screen, visit};
 
 /// `ERROR_INVALID_STATE`: no film plays that a subtitle could be drawn over.
 const NO_FILM: i32 = 0x8007_139F_u32.cast_signed();
@@ -72,7 +74,43 @@ impl Text {
     }
 }
 
+/// Whether there is a player on screen, and not only its place.
+pub fn is_there() -> bool {
+    on_screen().is_some()
+}
+
+/// What the player on screen says of itself for `where`. The rows are there only `with_rows`: they take a reading of the film.
+pub fn shown(with_rows: bool) -> Option<screen::Player> {
+    let visit = visit(on_screen()?)?;
+    visit
+        .at_once(|visit| visit.describe(with_rows))
+        .or_else(|| Some(screen::Player::default()))
+}
+
 impl Visit {
+    fn describe(self: &Rc<Self>, with_rows: bool) -> screen::Player {
+        let read = |text| self.read_text(text).unwrap_or_default();
+        if with_rows {
+            // As the film is now, not as it was at the last second.
+            self.read_figures(true, false);
+        }
+        screen::Player {
+            playback: read(Text::Playback),
+            hdr_output: read(Text::HdrOutput),
+            is_pane_up: self.controls.read(PlayerFace::is_stats_pane_up) == Some(true),
+            rows: if with_rows {
+                self.statistics.rows()
+            } else {
+                Vec::new()
+            },
+            error: self.error.read().0,
+            skip_markers: self
+                .read_text(Text::SkipMarkers)
+                .unwrap_or_else(|| "none".to_owned()),
+            captions: read(Text::Captions),
+        }
+    }
+
     /// None: there is nothing to say.
     pub fn read_text(self: &Rc<Self>, text: Text) -> Option<String> {
         match text {

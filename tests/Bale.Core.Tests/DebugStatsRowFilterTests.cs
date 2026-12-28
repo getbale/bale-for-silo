@@ -166,7 +166,8 @@ public class DebugStatsRowFilterTests
         XboxSource.InOrder(XboxSource.Method(source, "private void FillPane()"),
             "_figures.Rows.Where(row => !DebugServer.StatsRowFilter.IsHidden(row.Label)).ToArray()", "_player?.DebugFillPane(rows);");
         Assert.Equal(1, source.Split("StatsRowFilter.IsHidden").Length - 1);
-        Assert.Contains("foreach (var (label, value) in player.DebugStatsRows)", Read("DebugServer.cs.txt"));
+        // `where` has every row, hidden in the pane or not (native/bale-native/src/player/debug.rs).
+        Assert.Contains("_player?.DebugCompleteRows(_figures.Rows);", source);
     }
 
     [Fact]

@@ -4,14 +4,13 @@ using System.Text.Json;
 using Bale.Core;
 using Bale.Core.Native;
 using Bale.Xbox.Controls;
-using Windows.System;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Input;
 
 namespace Bale.Xbox.Services;
 
-/// <summary>What the debug server asks of the window, and what the window notes for its navlog.</summary>
+/// <summary>What the debug server asks of the window.</summary>
 internal static unsafe partial class PagesWindow
 {
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_app_window_describe(byte** text, nuint* length);
@@ -25,9 +24,6 @@ internal static unsafe partial class PagesWindow
     /// <summary>The page that the viewer sees, or the shell while it has none.</summary>
     internal static string? DebugPageName =>
         InPlayersPlace is { } page ? page.GetType().Name : _page is not null ? DebugPage : _shell is not null ? DebugShell : null;
-
-    /// <summary>What has the whole screen.</summary>
-    internal static string? DebugScreenName => InPlayersPlace?.GetType().Name ?? (DebugHasShell ? DebugShell : DebugPageName);
 
     /// <summary>The shell's bar is on screen.</summary>
     internal static bool DebugHasShell => InPlayersPlace is null && DebugScreen is "shell";
@@ -129,10 +125,6 @@ internal static unsafe partial class PagesWindow
     internal static string? DebugBarFocus =>
         DebugFocusElement == DebugShellElement && DebugShellLine(0) is { Length: > 0 } focus ? focus : null;
 
-    /// <summary>What has the focus of what is drawn, as Narrator hears it.</summary>
-    internal static string DebugFocusedName => DebugFocusElement != DebugPageElement ? string.Empty
-        : _element!.Reads == DrawnPart.Layer ? _element.Layer.FocusedName : _element.Page.FocusedName;
-
     /// <summary>What an element is called in the debug server's texts.</summary>
     internal static string DebugNameOf(FrameworkElement element) => !ReferenceEquals(element, _element)
         ? element.GetType().Name + (string.IsNullOrEmpty(element.Name) ? string.Empty : "#" + element.Name)
@@ -140,88 +132,6 @@ internal static unsafe partial class PagesWindow
 
     /// <summary>False for a player that was left, which can still fade out in the window's tree.</summary>
     internal static bool DebugIsOnScreen(FrameworkElement element) => element is not Frame frame || !LeftPlayers.Contains(frame);
-
-    // ---- What the navlog says
-
-    private static bool _debugBarHasFocus;
-    private static readonly HashSet<ulong> DebugSeen = [];
-
-    private static void DebugNoteReads(bool isBar)
-    {
-        if (_debugBarHasFocus && !isBar)
-        {
-            var element = FocusManager.GetFocusedElement() as FrameworkElement;
-            var name = element is null ? "nothing" : ReferenceEquals(element, _element) ? nameof(RustGridHost) : element.GetType().Name;
-            DebugNavigationHistory.Add("focus", "shell left to " + name);
-        }
-        _debugBarHasFocus = isBar;
-    }
-
-    /// <summary>What comes on screen, and since when.</summary>
-    private static (string Name, long Since, bool IsShell)? _debugComes;
-
-    /// <summary>The page's fade is over: how long the viewer waited for it, the fade included (300 ms).</summary>
-    private static void DebugNoteSettled()
-    {
-        if (_debugComes is not { } comes) return;
-        _debugComes = null;
-        Log.Info($"the window: {comes.Name} settled after {Environment.TickCount64 - comes.Since} ms");
-    }
-
-    private static void DebugNotePage(HostedPage page)
-    {
-        var mode = DebugSeen.Add(page.Page.Id) ? "New" : "Back";
-        // The shell comes with the page under its bar, which is the one to name.
-        var since = !page.IsShell && _debugComes is { IsShell: true } shell ? shell.Since : Environment.TickCount64;
-        _debugComes = ($"{page.Kind} {mode}", since, page.IsShell);
-        var name = page.IsShell ? DebugShell : DebugPage;
-        DebugArtworkLoads.Begin(page.Kind switch
-        {
-            "home" => "Home",
-            "foryou" => "ForYou",
-            "recommended" => "LibraryLanding",
-            _ => name,
-        } + "/" + mode);
-        DebugNavigationHistory.Add("page", $"{name} mode={mode} {(page.IsShell ? string.Empty : page.IsTitle ? DebugTitleParameters(page) : page.Kind)}".TrimEnd());
-    }
-
-    private static string DebugTitleParameters(HostedPage page)
-    {
-        var state = DebugTitleState.Read(RustUi.Describe(page.Page));
-        return $"content={DebugNavigationHistory.Identity(state.Content ?? "none")} episode={DebugNavigationHistory.Identity(state.Episode ?? "none")}"
-            + (state.Library is { } library ? $" library={DebugNavigationHistory.Identity(library)}" : string.Empty);
-    }
-
-    private static void DebugNotePlayer(Page page)
-    {
-        var name = page.GetType().Name;
-        DebugArtworkLoads.Begin(name + "/New");
-        var film = page is PlayerPage { DebugPlays: var (content, file) }
-            ? $"content={DebugNavigationHistory.Identity(content)} file={DebugNavigationHistory.Identity(file)}" : string.Empty;
-        DebugNavigationHistory.Add("page", $"{name} mode=New {film}".TrimEnd());
-    }
-
-    /// <param name="whose">Who had the key: 1 the page, 2 the bar, 3 what is open over them (window/abi.rs's <c>key_code</c>).</param>
-    private static void DebugNoteKey(KeyRoutedEventArgs e, bool isDown, RustUi.KeyReply reply, int whose, bool wasDropped)
-    {
-        var way = isDown ? "down" : "up";
-        var line = whose switch
-        {
-            1 when wasDropped => $"rust page {e.OriginalKey} up dropped (press went elsewhere)",
-            1 => $"rust page {e.OriginalKey} {way} reply={(int)reply}",
-            2 when isDown && reply != RustUi.KeyReply.NotHandled => DebugBarKeyLine(e.Key, reply),
-            3 => $"over the page {e.OriginalKey} {way} reply={(reply == RustUi.KeyReply.NotHandled ? "NotHandled" : "Handled")}",
-            _ => null,
-        };
-        if (line is not null) DebugNavigationHistory.Add("key", line);
-    }
-
-    /// <summary>A press in the bar says where focus is after it: <c>shell Right -> tab2 menu=none reply=1</c>.</summary>
-    private static string DebugBarKeyLine(VirtualKey key, RustUi.KeyReply reply)
-    {
-        var focus = DebugShellLine(0).Replace("rust shell ", string.Empty, StringComparison.Ordinal);
-        return $"shell {(key is VirtualKey.Space ? VirtualKey.Enter : key)} -> {(focus.Length == 0 ? "nothing" : focus)} reply={(int)reply}";
-    }
 
     // ---- Where the debug server goes
 

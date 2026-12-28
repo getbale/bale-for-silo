@@ -29,6 +29,6 @@ packages only when dispatched with `production=true`, which happens only when th
 built by the main thread outside this repo. The console is shared with other projects: take it with the machine-wide
 `xbox-lock claim <holder> "<what>" <minutes>` first and `xbox-lock release <holder>` after; the console scripts refuse
 (exit 3) while another holder has it (`scripts/xbox-host.sh`, `xbox_lock_check`; holder from `XBOX_LOCK_HOLDER`, default Bale). Then (the scripts find the console by `XBOX_HOST`, else `XBOX.lan`, `XBOX.local`, `XBOX`; see `docs/debug-tools.md`), `./scripts/deploy-xbox.sh <package folder>` installs a test build and launches it,
-and `scripts/bale-debug.sh` drives and inspects the app (keys, focus, `where`, `tree`, `open`/`play` by content id,
+and `scripts/bale-debug.sh` drives and inspects the app (keys, focus, `where`, `targets`, `open`/`play` by content id,
 screenshots, logs, debug switches). Full command reference and navigation advice: `docs/debug-tools.md`. Use
 `home`/`open` by content id rather than long key sequences, and stop after two navigation failures in a row.

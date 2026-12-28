@@ -6,9 +6,7 @@ using Bale.Core.Native;
 using Bale.Xbox.Controls;
 using Windows.ApplicationModel.Core;
 using Windows.Foundation;
-using Windows.Gaming.Input;
 using Windows.UI.Core;
-using Windows.UI.Input.Preview.Injection;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Automation;
 using Windows.UI.Xaml.Controls;
@@ -20,19 +18,14 @@ namespace Bale.Xbox.Services;
 
 /// <summary>
 /// Development-only control channel, so the app can be driven and inspected from a Linux shell
-/// (scripts/bale-debug.sh) instead of a controller. A tiny HTTP server on the LAN:
+/// (scripts/bale-debug.sh) instead of a controller. Rust has the server and answers what it can (native/bale-app/src/debug_server);
+/// these commands are still answered here:
 ///
-///   POST /press/{button}  up, down, left, right, a, b, menu, view: injected as real gamepad input
-///   POST /key/{key}       a real keystroke, by VirtualKey name: Enter, Escape, Tab, Down, Back, F5...
-///   POST /type?text=...   types text as real keystrokes into whatever has focus
-///   GET  /focus           the focused element and its text, plus v2 landing card geometry and caption state
-///   GET  /where           compact page, server version, overlays, focus, status and on-screen controls
 ///   POST /home            fresh Home for the active profile; clears Back/Forward history
 ///   POST /open?id=...&file=...  open Detail, optionally select an exact file; wait until loaded
 ///   POST /play?id=...&file=...&start=...  Detail's normal Play path; wait for player ready/error
 ///   POST /play-url?url=...&start=...&sub=N  HTTP file through the real player; no Silo session; sub= mounts embedded
 ///                         image subtitle stream N (FFmpeg index) through the bitmap sink (FFmpeg route only)
-///   GET  /navlog?n=50     last 1–200 page, input-command and player lifecycle events
 ///   GET  /stats           all active player stat rows, with [hidden] on overlay-hidden rows
 ///   GET  /frame-trace     software-video late deliveries with stream/GC/gap evidence
 ///   POST /frame-trace?action=reset  clear the active player's trace and totals
@@ -40,8 +33,6 @@ namespace Bale.Xbox.Services;
 ///   POST /buffering?action=stall&ms=8000  inject a network stall into the controller (detection bypassed)
 ///   GET  /stats-rows      current row labels with on/off overlay state
 ///   POST /stats-rows?action=hide&labels=Read-ahead,Stream%20reads  hide|show|only|reset; memory only
-///   GET  /wait?for=...    wait for page Detail | loaded | text ... | focus ...; timeout=8000 ms (max 15000)
-///                         returns /where on success or HTTP 408 on timeout (with /where body)
 ///   GET  /caps            installed decoders, GPU decode profiles, HDMI/advanced color, platform, default audio mix and baseline
 ///                         only=video|gpu|audio|display|platform|device|graph runs one section
 ///   GET  /audio-probe     audio passthrough probe (docs/audio-passthrough.md): the default endpoint's mix format and
@@ -108,7 +99,6 @@ namespace Bale.Xbox.Services;
 ///   POST /layout?margin=tvos|48&text=tvos|floor|default  options apply next launch; reset=1 restores defaults
 ///   GET  /overlays        card overlays: source (profile|server-default|built-in), enabled, preset, the source document,
 ///                         computed badge sizes for poster and wide cards (and the displayed card), and the focused card's badges per position
-///   GET  /artwork-loads   native picture-cache measurements for recent page loads
 ///   GET  /reentry         says that nothing is left of the re-entry experiments (docs/ui-memory.md, "Home re-entry bisect")
 ///   GET  /mem?gc=1        managed GC heap vs app memory (with its level), held pressure, memory events; gc=1 first forces a full collection + finalizers
 ///   POST /mem?action=peaks-reset  reset GPU ledger peaks to current residency
@@ -194,9 +184,6 @@ namespace Bale.Xbox.Services;
 ///                         answers the track and local|feed|reopened|replanned|unchanged|refused; 409 without a player, 400 out of range
 ///   GET  /engine-events   bale_gpu engine notify log; ?on=1|0 logs every IMFMediaEngine event but TIMEUPDATE/PROGRESS
 ///                         as engine: notify / engine: error lines (memory only, default off; open and later sessions)
-///   POST /goto?target=... focus a named or labelled control (optional #N), for setup only
-///   GET  /targets         the visible, enabled tab-stop controls goto can reach
-///   GET  /tree            the visible element tree with bounds and text
 ///   POST /fault/profiles  fail the next picker profile-list load once (Retry then uses the server)
 ///   POST /fault/search    fail the next title-search request once (Try again then uses the server)
 ///   POST /fault/catalog   fail the next page a grid reads once (History, Watchlist, a library's Browse, ...); Retry then uses the server
@@ -226,21 +213,11 @@ namespace Bale.Xbox.Services;
 /// </summary>
 internal sealed partial class DebugServer
 {
-    private InputInjector? _injector;
-
-    public async Task StartAsync()
+    internal void Start()
     {
         // MemoryManager's level and limit events in the log from launch (docs/ui-memory.md, "Memory pressure").
         DebugMemoryPressure.WatchPlatform();
         Listen();
-
-        // Set up injection now: the first input after InitializeGamepadInjection is otherwise lost.
-        Log.Info("Debug server: " + await OnUiAsync(() =>
-        {
-            _injector = InputInjector.TryCreate();
-            _injector?.InitializeGamepadInjection();
-            return _injector is null ? "input injection unavailable" : "input injection ready";
-        }));
     }
 
     private async Task<(string Status, string Body)> RouteAsync(string method, string path, Dictionary<string, string> query, string raw)
@@ -256,28 +233,6 @@ internal sealed partial class DebugServer
     {
         switch (method, path)
         {
-            case ("POST", var press) when press.StartsWith("/press/", StringComparison.Ordinal):
-                var button = press.Substring("/press/".Length);
-                await OnUiAsync(() => Press(button));
-                await Task.Delay(150);
-                return ("200 OK", await OnUiAsync(DescribeFocus) + "\n");
-
-            case ("POST", var key) when key.StartsWith("/key/", StringComparison.Ordinal):
-                var result = await OnUiAsync(() => Key(key.Substring("/key/".Length)));
-                await Task.Delay(150);
-                return ("200 OK", result + "; " + await OnUiAsync(DescribeFocus) + "\n");
-
-            case ("POST", "/type"):
-                var typed = await OnUiAsync(() => Type(query.GetValueOrDefault("text") ?? string.Empty));
-                await Task.Delay(150);
-                return ("200 OK", typed + "; " + await OnUiAsync(DescribeFocus) + "\n");
-
-            case ("GET", "/focus"):
-                return ("200 OK", await OnUiAsync(() => DescribeFocus() + "\n"));
-
-            case ("GET", "/where"):
-                return ("200 OK", await OnUiAsync(DescribeWhere));
-
             case ("POST", "/home"):
                 if (query.Count != 0) return ("400 Bad Request", "home takes no arguments\n");
                 return await NavigateDebugAsync(null);
@@ -449,15 +404,6 @@ internal sealed partial class DebugServer
             case ("GET", "/overlays"):
                 if (query.Count != 0) return ("400 Bad Request", "usage: GET /overlays\n");
                 return ("200 OK", await DebugCardOverlays.DescribeAsync());
-
-
-            case ("POST", "/artwork-loads"):
-                if (query.Count != 0) return ("400 Bad Request", "usage: POST /artwork-loads\n");
-                return ("200 OK", await OnUiAsync(DebugArtworkLoads.Clear));
-
-            case ("GET", "/artwork-loads"):
-                if (query.Count != 0) return ("400 Bad Request", "usage: GET /artwork-loads\n");
-                return ("200 OK", await OnUiAsync(DebugArtworkLoads.Describe));
 
             case ("GET", "/reentry"):
             case ("POST", "/reentry"):
@@ -794,27 +740,6 @@ internal sealed partial class DebugServer
             case ("POST", "/playback"):
                 return await ControlPlaybackAsync(query.GetValueOrDefault("state"));
 
-            case ("GET", "/wait"):
-                if (!DebugWaitCondition.TryParse(query.GetValueOrDefault("for"), query.GetValueOrDefault("timeout"), out var condition, out var error))
-                    return ("400 Bad Request", error + "\n");
-                return await WaitAsync(condition);
-
-            case ("POST", "/goto"):
-                var gotoStatus = "500 Internal Server Error";
-                var gotoBody = await OnUiAsync(() =>
-                {
-                    var response = GoTo(query.GetValueOrDefault("target") ?? string.Empty);
-                    gotoStatus = response.Status;
-                    return response.Body;
-                });
-                return (gotoStatus, gotoBody);
-
-            case ("GET", "/targets"):
-                return ("200 OK", await OnUiAsync(() => DescribeTargets(FindTargets())));
-
-            case ("GET", "/tree"):
-                return ("200 OK", await OnUiAsync(DescribeTree));
-
             case ("POST", "/fault/profiles"):
                 RustUi.FailNextAppCall("profiles");
                 return ("200 OK", "next picker profile-list load will fail once; Retry will load normally\n");
@@ -1050,92 +975,6 @@ internal sealed partial class DebugServer
         return ("200 OK", "connection preview opened; no network requests or saved-state writes; Back or show home returns\n");
     }
 
-    /// <summary>A real gamepad press and release, so focus, XY navigation, ItemClick and Back behave exactly as with a controller.</summary>
-    private string Press(string button)
-    {
-        var buttons = button.ToLowerInvariant() switch
-        {
-            "up" => GamepadButtons.DPadUp,
-            "down" => GamepadButtons.DPadDown,
-            "left" => GamepadButtons.DPadLeft,
-            "right" => GamepadButtons.DPadRight,
-            "a" or "select" => GamepadButtons.A,
-            "b" or "back" => GamepadButtons.B,
-            "menu" => GamepadButtons.Menu,
-            "view" => GamepadButtons.View,
-            "lb" => GamepadButtons.LeftShoulder,
-            "rb" => GamepadButtons.RightShoulder,
-            "lt" or "rt" => GamepadButtons.None,
-            _ => (GamepadButtons?)null,
-        };
-        if (buttons is null)
-        {
-            return $"unknown button {button}";
-        }
-
-        if (_injector is null)
-        {
-            return "input injection unavailable";
-        }
-
-        // Triggers are analog: fully pulled, then released.
-        var name = button.ToLowerInvariant();
-        _injector.InjectGamepadInput(new InjectedInputGamepadInfo
-        {
-            Buttons = buttons.Value,
-            LeftTrigger = name == "lt" ? 1 : 0,
-            RightTrigger = name == "rt" ? 1 : 0,
-        });
-        _injector.InjectGamepadInput(new InjectedInputGamepadInfo());
-        return "pressed";
-    }
-
-    /// <summary>A keystroke by VirtualKey name, pressed and released.</summary>
-    private string Key(string name)
-    {
-        if (!Enum.TryParse<Windows.System.VirtualKey>(name, ignoreCase: true, out var key))
-        {
-            return $"unknown key {name}";
-        }
-
-        if (_injector is null)
-        {
-            return "input injection unavailable";
-        }
-
-        _injector.InjectKeyboardInput(new[]
-        {
-            new InjectedInputKeyboardInfo { VirtualKey = (ushort)key },
-            new InjectedInputKeyboardInfo { VirtualKey = (ushort)key, KeyOptions = InjectedInputKeyOptions.KeyUp },
-        });
-        return $"key {key}";
-    }
-
-    /// <summary>Text as real Unicode keystrokes, so it reaches whatever has focus exactly like a keyboard would.</summary>
-    private string Type(string text)
-    {
-        if (_injector is null)
-        {
-            return "input injection unavailable";
-        }
-
-        // One injection per character: a batch mixing Unicode keystrokes with a virtual key is rejected
-        // (E_INVALIDARG), and a space only works as the Space virtual key.
-        foreach (var ch in text)
-        {
-            var down = ch == ' '
-                ? new InjectedInputKeyboardInfo { VirtualKey = (ushort)Windows.System.VirtualKey.Space }
-                : new InjectedInputKeyboardInfo { ScanCode = ch, KeyOptions = InjectedInputKeyOptions.Unicode };
-            var up = ch == ' '
-                ? new InjectedInputKeyboardInfo { VirtualKey = (ushort)Windows.System.VirtualKey.Space, KeyOptions = InjectedInputKeyOptions.KeyUp }
-                : new InjectedInputKeyboardInfo { ScanCode = ch, KeyOptions = InjectedInputKeyOptions.Unicode | InjectedInputKeyOptions.KeyUp };
-            _injector.InjectKeyboardInput(new[] { down, up });
-        }
-
-        // Never echo entered credentials, including when the software keyboard owns focus.
-        return $"typed {text.Length} characters";
-    }
-
     /// <summary>
     /// The switch, Bale's check of rav1g.dll (Rav1gLibrary: without a usable library AV1 stays on dav1d at 1080p60, as in
     /// release), and the library's load line once a rav1g open tried it.
@@ -1162,46 +1001,6 @@ internal sealed partial class DebugServer
             + (string.IsNullOrEmpty(name) ? string.Empty : $" name=\"{EscapeText(name)}\"");
     }
 
-    private static async Task<(string Status, string Body)> WaitAsync(DebugWaitCondition condition)
-    {
-        var elapsed = Stopwatch.StartNew();
-        while (true)
-        {
-            var matched = false;
-            var summary = await OnUiAsync(() =>
-            {
-                matched = MatchesWait(condition);
-                return matched || elapsed.ElapsedMilliseconds >= condition.TimeoutMs ? DescribeWhere() : string.Empty;
-            });
-            if (summary.Length > 0)
-            {
-                var status = summary.StartsWith("error: ", StringComparison.Ordinal) ? "500 Internal Server Error"
-                    : matched ? "200 OK" : "408 Request Timeout";
-                return (status, summary);
-            }
-            // Don't block the dispatcher: navigation, layout and loading all have to keep running.
-            await Task.Delay((int)Math.Clamp(condition.TimeoutMs - elapsed.ElapsedMilliseconds, 1, 100));
-        }
-    }
-
-    private static bool MatchesWait(DebugWaitCondition condition)
-    {
-        if (condition.Kind == "page")
-            return PagesWindow.DebugPageName?.Contains(condition.Value, StringComparison.OrdinalIgnoreCase) == true;
-        if (condition.Kind == "focus")
-            return DescribeFocus().Contains(condition.Value, StringComparison.OrdinalIgnoreCase);
-        var elements = ScreenElements(OpenPopups());
-        if (condition.Kind == "loaded")
-            return !PagesWindow.IsFading && !elements.Any(element => StatusKind(element) == "loading");
-        return elements.Any(element => (element switch
-        {
-            TextBlock block => block.Text,
-            TextBox box => box.Text,
-            ContentControl { Content: string content } => content,
-            _ => string.Empty,
-        }).Contains(condition.Value, StringComparison.OrdinalIgnoreCase));
-    }
-
     private const string NoXamlMenus = "gone: Rust draws every page, and no menu is XAML's any more";
     private const string NoReentry = "nothing to switch any more: Rust draws every page, and keeps none drawn that nobody sees";
 
@@ -1212,9 +1011,6 @@ internal sealed partial class DebugServer
             + (PagesWindow.DebugHasShell ? " tab=" + PagesWindow.DebugTab : string.Empty)
             + (route.Length == 0 ? string.Empty : " " + route), 320);
     }
-
-    private static string ElementName(FrameworkElement element) =>
-        PagesWindow.DebugNameOf(element);
 
     private static List<(Popup Popup, FrameworkElement Root)> OpenPopups() =>
         VisualTreeHelper.GetOpenPopups(Window.Current).Reverse()
@@ -1253,359 +1049,8 @@ internal sealed partial class DebugServer
         return !bounds.IsEmpty && bounds.Width > 0 && bounds.Height > 0;
     }
 
-    private static List<FrameworkElement> ScreenElements(List<(Popup Popup, FrameworkElement Root)> popups)
-    {
-        var roots = popups.Select(popup => popup.Root).ToList();
-        if (Window.Current.Content is FrameworkElement root) roots.Add(root);
-        return roots.SelectMany(root => VisibleElements(root)).Where(IsOnScreen).Distinct().ToList();
-    }
-
-    private static ItemsControl? ContainingList(FrameworkElement element) =>
-        Ancestors(element).Skip(1).OfType<ItemsControl>().FirstOrDefault();
-
-    private static int IndexIn(FrameworkElement element, ItemsControl list)
-    {
-        foreach (var node in Ancestors(element).TakeWhile(node => !ReferenceEquals(node, list)))
-        {
-            // XAML-declared action buttons are their own items. Native AOT list containers project
-            // as ContentControl, not ListViewItem/GridViewItem; never cast them to those types.
-            var index = list.Items.IndexOf(node);
-            if (index < 0 && node is ContentControl content) index = list.Items.IndexOf(content.Content);
-            if (index < 0 && node is FrameworkElement item) index = list.Items.IndexOf(item.DataContext);
-            if (index >= 0) return index;
-        }
-        return -1;
-    }
-
-    private static string ControlGroup(Control control)
-    {
-        if (ContainingList(control) is { } list) return ElementName(list);
-        var panel = Ancestors(control).Skip(1).OfType<FrameworkElement>()
-            .FirstOrDefault(element => element is Panel or Border or UserControl && !string.IsNullOrEmpty(element.Name));
-        return panel is null ? "page" : ElementName(panel);
-    }
-
-    private static IEnumerable<Control> VisibleControls(FrameworkElement root) =>
-        // ItemsControl inherits IsTabStop, but its aggregate text is a group, not an action.
-        // ListView/GridView share that base; keep their AOT-projected ContentControl items.
-        VisibleElements(root).OfType<Control>()
-            .Where(control => control.IsTabStop && control is not ItemsControl && IsOnScreen(control));
-
-    private static DebugVisibleControl VisibleControl(Control control, string scope)
-    {
-        var text = TextOf(control, 3, visibleOnly: true);
-        if (string.IsNullOrWhiteSpace(text)) text = AutomationProperties.GetName(control) ?? string.Empty;
-        if (string.IsNullOrWhiteSpace(text) && control is ContentControl { Content: string content }) text = content;
-        var list = ContainingList(control);
-        var index = list is null ? -1 : IndexIn(control, list);
-        var selected = index >= 0 && list is ListViewBase selection && selection.SelectedItems.Contains(list.Items[index]);
-        return new DebugVisibleControl(scope + ControlGroup(control),
-            ElementName(control) + (text.Length == 0 ? string.Empty : $" \"{EscapeText(DebugScreenText.Compact(text, 100))}\""),
-            Focused: ReferenceEquals(FocusManager.GetFocusedElement(), control),
-            Checked: control is ToggleButton { IsChecked: true } or ToggleSwitch { IsOn: true } or ToggleMenuFlyoutItem { IsChecked: true },
-            Selected: selected, Disabled: !control.IsEnabled);
-    }
-
-    private static string? StatusKind(FrameworkElement element)
-    {
-        // The player's waits; a page's are in its own description.
-        if (element.Name == "BufferingScreen" || element.Name == "ScrubberBufferingSlot")
-            return element.Visibility == Visibility.Visible ? "loading" : null;
-        var name = element.Name ?? string.Empty;
-        if (name.Contains("Error", StringComparison.OrdinalIgnoreCase)) return "error";
-        if (name.Contains("Empty", StringComparison.OrdinalIgnoreCase)) return "empty";
-        if (name.Contains("Loading", StringComparison.OrdinalIgnoreCase)) return "loading";
-        return null;
-    }
-
-    private static string DescribeWhere()
-    {
-        var builder = new StringBuilder("Page: " + DescribePage() + "\n");
-        builder.Append("Server: ").Append(Bale.Core.Connection.AppSession.ServerVersion ?? "unknown").Append('\n');
-        if (PagesWindow.Player is { } player)
-        {
-            builder.Append("Player: ").Append(player.DebugPlayback).Append('\n');
-            builder.Append("HDR output: ").Append(player.DebugHdrOutput).Append('\n');
-            builder.Append("Stats: visible=").Append(player.DebugStatsVisible ? "true" : "false");
-            foreach (var (label, value) in player.DebugStatsRows)
-                builder.Append(" | ").Append(label).Append('=').Append(EscapeText(value));
-            builder.Append('\n');
-            builder.Append("Player error: \"").Append(EscapeText(DebugScreenText.Compact(player.DebugError))).Append("\"\n");
-            builder.Append("Skip markers: ").Append(player.DebugSkipMarkers).Append('\n');
-            builder.Append("Captions: ").Append(player.DebugCaptions).Append('\n');
-        }
-        var popups = OpenPopups();
-        builder.Append(popups.Count == 0 ? "Overlays: none\n" : "Overlays:\n");
-        foreach (var (popup, root) in popups.Take(8))
-        {
-            var presenter = VisibleElements(root).FirstOrDefault(element => element is ContentDialog or FlyoutPresenter or MenuFlyoutPresenter) ?? root;
-            var title = presenter is ContentDialog { Title: string dialogTitle } ? dialogTitle : TextOf(presenter, 3, visibleOnly: true);
-            builder.Append("  ").Append(ElementName(popup)).Append(" / ").Append(ElementName(presenter))
-                .Append(" title=\"").Append(EscapeText(DebugScreenText.Compact(title))).Append("\"\n");
-        }
-        if (popups.Count > 8) builder.Append($"  +{popups.Count - 8} more\n");
-        builder.Append("Focus: ").Append(DebugScreenText.Compact(DescribeFocus(), 320));
-        if (FocusManager.GetFocusedElement() is FrameworkElement focus)
-        {
-            // A Rust page's focus is inside its host: its name, as Narrator hears it.
-            if ((focus is Controls.RustGridHost drawn ? drawn.FocusedName : PagesWindow.DebugFocusedName) is { Length: > 0 } rustName)
-                builder.Append(" rust=\"").Append(EscapeText(DebugScreenText.Compact(rustName))).Append('"');
-            else if (ContainingList(focus) is { } list)
-            {
-                var index = IndexIn(focus, list);
-                builder.Append($" in {ElementName(list)} {(index < 0 ? "?" : (index + 1).ToString())}/{list.Items.Count}");
-            }
-        }
-        builder.Append('\n');
-
-        var statuses = new List<string>();
-        var statusRoots = new Dictionary<DependencyObject, string>();
-        foreach (var element in ScreenElements(popups))
-        {
-            if (StatusKind(element) is not { } kind
-                || Ancestors(element).Skip(1).Any(parent => statusRoots.GetValueOrDefault(parent) == kind)) continue;
-            statusRoots[element] = kind;
-            statuses.Add($"{kind}: {ElementName(element)} \"{EscapeText(DebugScreenText.Compact(TextOf(element, 4, visibleOnly: true)))}\""
-                + (element.Name is "BufferingScreen" or "ScrubberBufferingSlot" ? " [active]" : string.Empty));
-        }
-        builder.Append(statuses.Count == 0 ? "Status: none\n" : "Status:\n");
-        foreach (var status in statuses.Take(12)) builder.Append("  ").Append(status).Append('\n');
-        if (statuses.Count > 12) builder.Append($"  +{statuses.Count - 12} more\n");
-
-        // While a popup owns input, don't offer the background page's inaccessible controls.
-        var controls = new List<DebugVisibleControl>();
-        if (popups.Count > 0)
-        {
-            foreach (var (_, root) in popups)
-                controls.AddRange(VisibleControls(root)
-                    .Select(control => VisibleControl(control, "popup " + ElementName(root) + "/")));
-        }
-        else if (Window.Current.Content is FrameworkElement windowRoot)
-        {
-            controls.AddRange(VisibleControls(windowRoot)
-                .Select(control => VisibleControl(control, string.Empty)));
-        }
-        return builder.Append(DebugScreenText.Visible(controls)).ToString();
-    }
-
-    private static (string Status, string Body) GoTo(string target)
-    {
-        var occurrence = 1;
-        var suffix = target.LastIndexOf('#');
-        if (suffix >= 0 && int.TryParse(target.Substring(suffix + 1), out var index))
-        {
-            target = target.Substring(0, suffix);
-            occurrence = index;
-        }
-
-        if (string.IsNullOrWhiteSpace(target) || occurrence < 1)
-        {
-            return ("400 Bad Request", "target is required; an optional #N must be 1-based\n");
-        }
-
-        var candidates = FindTargets();
-        var matches = new List<(Control Control, FrameworkElement Root)>();
-        var tier = int.MaxValue;
-        foreach (var candidate in candidates)
-        {
-            var matchTier = MatchTier(candidate.Control, target);
-            if (matchTier == 0 || matchTier > tier)
-            {
-                continue;
-            }
-
-            if (matchTier < tier)
-            {
-                tier = matchTier;
-                matches.Clear();
-            }
-
-            matches.Add(candidate);
-        }
-
-        if (occurrence > matches.Count)
-        {
-            var detail = matches.Count == 0 ? "no matches" : $"tier={tier} matches={matches.Count}";
-            var near = candidates.OrderByDescending(candidate => NearScore(candidate.Control, target)).Take(20);
-            return ("404 Not Found", $"no match for target=\"{EscapeText(target)}\" #{occurrence}; {detail}\nnear targets:\n" + DescribeTargets(near));
-        }
-
-        var chosen = matches[occurrence - 1].Control;
-        var focused = chosen.Focus(FocusState.Keyboard);
-        // Focus can be sent elsewhere on its way in. Asked again from there, it stays.
-        var retried = !FocusIsWithin(chosen);
-        if (retried) focused = chosen.Focus(FocusState.Keyboard);
-        var redirected = !FocusIsWithin(chosen);
-
-        var tierName = tier switch { 1 => "x:Name", 2 => "automation name", 3 => "text", _ => "substring" };
-        var note = redirected ? "; redirected" : retried ? "; entered rail, refocused" : string.Empty;
-        return (redirected ? "409 Conflict" : "200 OK", $"tier={tier} ({tierName}) matches={matches.Count} match={occurrence} chosen={Describe(chosen)} focus={focused}{note}; {DescribeFocus()}\n");
-    }
-
-    private static bool FocusIsWithin(DependencyObject target)
-    {
-        for (var node = FocusManager.GetFocusedElement() as DependencyObject; node is not null; node = VisualTreeHelper.GetParent(node))
-        {
-            if (ReferenceEquals(node, target)) return true;
-        }
-
-        return false;
-    }
-
-    private static int MatchTier(Control control, string target)
-    {
-        if (string.Equals(control.Name, target, StringComparison.OrdinalIgnoreCase))
-        {
-            return 1;
-        }
-
-        var automationName = AutomationProperties.GetName(control) ?? string.Empty;
-        if (string.Equals(automationName, target, StringComparison.OrdinalIgnoreCase))
-        {
-            return 2;
-        }
-
-        var text = TextOf(control, 6);
-        var texts = TextsOf(control, int.MaxValue);
-        if (string.Equals(text, target, StringComparison.OrdinalIgnoreCase)
-            || texts.Any(value => string.Equals(value, target, StringComparison.OrdinalIgnoreCase)))
-        {
-            return 3;
-        }
-
-        return automationName.Contains(target, StringComparison.OrdinalIgnoreCase)
-            || text.Contains(target, StringComparison.OrdinalIgnoreCase)
-            || texts.Any(value => value.Contains(target, StringComparison.OrdinalIgnoreCase)) ? 4 : 0;
-    }
-
-    private static List<(Control Control, FrameworkElement Root)> FindTargets()
-    {
-        var targets = new List<(Control Control, FrameworkElement Root)>();
-        var window = Window.Current;
-        if (window.Content is FrameworkElement root)
-        {
-            CollectTargets(root, root, 0, targets);
-        }
-
-        foreach (var popup in VisualTreeHelper.GetOpenPopups(window))
-        {
-            if (popup.Visibility == Visibility.Visible && popup.Opacity != 0 && popup.Child is FrameworkElement popupRoot)
-            {
-                // Popup children live outside Window.Content's tree; their bounds use the popup root.
-                CollectTargets(popupRoot, popupRoot, 0, targets);
-            }
-        }
-
-        return targets;
-    }
-
-    private static void CollectTargets(FrameworkElement element, FrameworkElement root, int depth, List<(Control Control, FrameworkElement Root)> targets)
-    {
-        if (element.Visibility != Visibility.Visible || element.Opacity == 0 || depth > 60)
-        {
-            return;
-        }
-
-        if (element is Control { IsEnabled: true, IsTabStop: true, ActualWidth: > 0, ActualHeight: > 0 } control)
-        {
-            targets.Add((control, root));
-        }
-
-        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(element); i++)
-        {
-            if (VisualTreeHelper.GetChild(element, i) is FrameworkElement child)
-            {
-                CollectTargets(child, root, depth + 1, targets);
-            }
-        }
-    }
-
-    private static string DescribeTargets(IEnumerable<(Control Control, FrameworkElement Root)> targets)
-    {
-        var builder = new StringBuilder();
-        foreach (var (control, root) in targets)
-        {
-            if (builder.Length > 400_000)
-            {
-                break;
-            }
-
-            var bounds = Bounds(control, root);
-            builder.Append(Describe(control).Replace("\r", "\\r").Replace("\n", "\\n"))
-                .Append($" [{bounds.X:0},{bounds.Y:0} {bounds.Width:0}x{bounds.Height:0}]");
-            var automationName = AutomationProperties.GetName(control);
-            if (!string.IsNullOrEmpty(automationName))
-            {
-                builder.Append($" automation=\"{EscapeText(automationName)}\"");
-            }
-
-            builder.Append($" text=\"{EscapeText(TextOf(control, 6))}\"\n");
-        }
-
-        return builder.ToString();
-    }
-
-    private static int NearScore(Control control, string target)
-    {
-        int Score(string value)
-        {
-            if (value.Length == 0)
-            {
-                return 0;
-            }
-
-            if (value.Contains(target, StringComparison.OrdinalIgnoreCase) || target.Contains(value, StringComparison.OrdinalIgnoreCase))
-            {
-                return Math.Min(value.Length, target.Length);
-            }
-
-            var prefix = 0;
-            while (prefix < Math.Min(value.Length, target.Length)
-                && string.Compare(value, prefix, target, prefix, 1, StringComparison.OrdinalIgnoreCase) == 0)
-            {
-                prefix++;
-            }
-
-            return prefix;
-        }
-
-        return Math.Max(Score(control.Name ?? string.Empty),
-            Math.Max(Score(AutomationProperties.GetName(control) ?? string.Empty), Score(TextOf(control, 6))));
-    }
-
     private static string EscapeText(string text) =>
         text.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\r", "\\r").Replace("\n", "\\n");
-
-    private static string DescribeTree()
-    {
-        var builder = new StringBuilder();
-        if (Window.Current.Content is FrameworkElement root)
-        {
-            Walk(root, root, 0, builder);
-        }
-
-        return builder.ToString();
-    }
-
-    private static void Walk(FrameworkElement element, FrameworkElement root, int depth, StringBuilder builder)
-    {
-        if (element.Visibility != Visibility.Visible || element.Opacity == 0 || depth > 60 || builder.Length > 400_000)
-        {
-            return;
-        }
-
-        var text = element is TextBlock block && !string.IsNullOrWhiteSpace(block.Text) ? $" \"{block.Text}\"" : string.Empty;
-        var bounds = Bounds(element, root);
-        builder.Append(' ', depth * 2).Append(Describe(element)).Append($" [{bounds.X:0},{bounds.Y:0} {bounds.Width:0}x{bounds.Height:0}]").Append(text).Append('\n');
-        if (element is PasswordBox) return; // Do not inspect native/revealed credential template parts.
-        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(element); i++)
-        {
-            if (VisualTreeHelper.GetChild(element, i) is FrameworkElement child)
-            {
-                Walk(child, root, depth + 1, builder);
-            }
-        }
-    }
 
     private static string Describe(FrameworkElement element)
     {

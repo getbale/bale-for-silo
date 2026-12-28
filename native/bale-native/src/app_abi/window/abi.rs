@@ -168,7 +168,13 @@ pub extern "C" fn bale_app_window_key(
         is_down: is_down != 0,
         is_repeat: is_repeat != 0,
     };
-    guarded("a key", || keys::key(key)).map_or(0, key_code)
+    let done = guarded("a key", || keys::key(key));
+    #[cfg(feature = "debug-probes")]
+    if let Some(done) = done {
+        let reply = done.reply as i32;
+        crate::abi::debug_server::notes::key(key, done.whose, reply, done.is_dropped);
+    }
+    done.map_or(0, key_code)
 }
 
 /// A key goes down, whoever gets it: a page, the player or a text field.

@@ -29,7 +29,7 @@ pub fn log() -> &'static AppLog {
 
 pub fn write(level: Level, message: &str) {
     #[cfg(feature = "debug-probes")]
-    crate::debug_server::heard(message);
+    crate::abi::debug_server::heard(message);
     log().write(level, message);
 }
 
@@ -44,7 +44,7 @@ pub fn lines(text: &str) {
     #[cfg(feature = "debug-probes")]
     lines
         .iter()
-        .for_each(|line| crate::debug_server::heard(line));
+        .for_each(|line| crate::abi::debug_server::heard(line));
     log().lines(&lines);
 }
 

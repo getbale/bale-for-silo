@@ -31,7 +31,11 @@ public sealed partial class PlayerPage
             case "observe_frames": _figures.Observe(Film(ask), (nint)ask.GetProperty("observer").GetUInt64()); break;
             case "note_seek": _figures.NoteSeek(Film(ask), Is(ask, "runs")); break;
             case "smoothness": DebugPlayerFigures.LogSmoothness(ask); break;
-            case "figures": if (_figures.Take(ask) && DebugStatsVisible) FillPane(); break;
+            case "figures":
+                var hasChanged = _figures.Take(ask);
+                _player?.DebugCompleteRows(_figures.Rows);
+                if (hasChanged && DebugStatsVisible) FillPane();
+                break;
         }
         return Done;
     }
@@ -106,15 +110,8 @@ public sealed partial class PlayerPage
     internal string DebugRustError => DebugDrawn(PlayerDebugText.Error) is var error
         ? DebugServer.DrawnLine("error", error.IsDrawn, error.Text) : string.Empty;
 
-    internal string DebugError => DebugDrawn(PlayerDebugText.Error).Text;
-
-    /// <summary>What it opened with: the title, and the version of it.</summary>
-    internal (string Content, string File) DebugPlays => DebugRead(PlayerDebugText.Plays, "none\nauto").Split('\n', 2) is [var content, var file]
-        ? (content, file) : ("none", "auto");
 
     internal string DebugPlayback => DebugRead(PlayerDebugText.Playback);
-    internal string DebugSkipMarkers => DebugRead(PlayerDebugText.SkipMarkers, "none");
-    internal string DebugHdrOutput => DebugRead(PlayerDebugText.HdrOutput);
     internal string DebugCaptions => DebugRead(PlayerDebugText.Captions);
     internal string? DebugAudioTracks => _player?.DebugRead(PlayerDebugText.AudioTracks);
     internal string DebugStartBudgetState => DebugRead(PlayerDebugText.StartBudget, "mount: none\n");

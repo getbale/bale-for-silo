@@ -46,10 +46,6 @@ internal static partial class PagesWindow
     private static void TellFocus()
     {
         if (_isOpen) bale_app_window_focus(_element!.HasFocus ? 1 : 0);
-#if DEBUG_SERVER
-        if (!_element!.HasFocus) DebugNoteReads(isBar: false);
-        else if (_element.Reads == DrawnPart.Bar) DebugNoteReads(isBar: true);
-#endif
     }
 
     private static void TakeFocus()
@@ -130,9 +126,6 @@ internal static partial class PagesWindow
         var isRepeat = isDown && e.KeyStatus.WasKeyDown;
         var code = bale_app_window_key((int)e.Key, (int)e.OriginalKey, isDown ? 1 : 0, isRepeat ? 1 : 0);
         var reply = (RustUi.KeyReply)(code & 0xFF);
-#if DEBUG_SERVER
-        if (!isRepeat) DebugNoteKey(e, isDown, reply, code >> 8 & 0xFF, wasDropped: code >> 16 != 0);
-#endif
         return reply is RustUi.KeyReply.Handled or RustUi.KeyReply.LeaveUp or RustUi.KeyReply.GoBack;
     }
 }

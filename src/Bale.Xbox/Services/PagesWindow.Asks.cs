@@ -79,11 +79,6 @@ internal static unsafe partial class PagesWindow
             case "cannot_draw":
                 CannotDraw(ask.GetProperty("page") is { ValueKind: JsonValueKind.Number } page ? page.GetUInt64() : null);
                 break;
-#if DEBUG_SERVER
-            case "settled":
-                DebugNoteSettled();
-                break;
-#endif
             case "collect":
                 Collect(ask.GetProperty("leave").GetUInt64(), TimeSpan.FromMilliseconds(ask.GetProperty("wait_ms").GetUInt64()));
                 break;
@@ -120,9 +115,6 @@ internal static unsafe partial class PagesWindow
             _page = page;
             _element!.Page.Reset();
         }
-#if DEBUG_SERVER
-        DebugNotePage(page);
-#endif
     }
 
     private static void Closed(ulong id)
@@ -156,16 +148,10 @@ internal static unsafe partial class PagesWindow
     private static void Request(JsonElement ask) =>
         Hosted(Page(ask))?.OnRequest(ask.GetProperty("request"), Is(ask, "is_on_screen"), Is(ask, "is_current"));
 
-    private static void Reads(string whose)
+    private static void Reads(string whose) => _element!.Reads = whose switch
     {
-#if DEBUG_SERVER
-        DebugNoteReads(isBar: whose == "bar");
-#endif
-        _element!.Reads = whose switch
-        {
-            "bar" => DrawnPart.Bar,
-            "layer" => DrawnPart.Layer,
-            _ => DrawnPart.Page,
-        };
-    }
+        "bar" => DrawnPart.Bar,
+        "layer" => DrawnPart.Layer,
+        _ => DrawnPart.Page,
+    };
 }

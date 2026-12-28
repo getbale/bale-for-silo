@@ -2,14 +2,23 @@
 //! so that a command that takes long keeps no other from its answer. For a console on a trusted network: it has no sign-in.
 
 pub mod host;
+mod injector;
 mod listener;
+pub mod notes;
+pub mod screen;
+mod ui_thread;
 
 use std::sync::Arc;
+use std::thread;
+use std::time::Duration;
 
 use bale_app::debug_server::Around;
 use bale_app::debug_server::answer::Answer;
 use bale_app::debug_server::history::{History, player_step};
+use bale_app::debug_server::keys::Input;
 use bale_app::debug_server::request::Request;
+use bale_app::debug_server::screen::Screen;
+use ui::win::{UiThread, ms_since_process_start};
 
 use self::host::Host;
 use crate::app_log;
@@ -32,11 +41,16 @@ pub fn heard(line: &str) {
 /// What a request finds in this program.
 struct Server {
     host: Option<Host>,
+    /// The window's.
+    ui: UiThread,
 }
 
-/// The host answers what isn't Rust's yet; a program without one has none of that.
-pub fn start(host: Option<Host>) {
-    listener::start(Arc::new(Server { host }));
+/// The host answers what isn't Rust's yet; a program without one has none of that. On the window's thread.
+pub fn start(host: Option<Host>) -> windows_core::Result<()> {
+    let ui = UiThread::current()?;
+    ui.post(injector::set_up);
+    listener::start(Arc::new(Server { host, ui }));
+    Ok(())
 }
 
 impl Around for Server {
@@ -46,6 +60,31 @@ impl Around for Server {
 
     fn history(&self) -> &History {
         &HISTORY
+    }
+
+    fn note(&self, kind: &str, detail: &str) {
+        note(kind, detail);
+    }
+
+    fn screen(&self, with_rows: bool) -> Result<Screen, Answer> {
+        ui_thread::ask(&self.ui, move || screen::look(with_rows))
+    }
+
+    fn press(&self, input: Input) -> Result<bool, Answer> {
+        ui_thread::ask(&self.ui, move || injector::press(&input))?
+            .map_err(|error| Answer::failed(error.code().0))
+    }
+
+    fn artwork_loads(&self, clears: bool) -> Result<String, Answer> {
+        ui_thread::ask(&self.ui, move || notes::artwork_loads(clears))
+    }
+
+    fn now_ms(&self) -> u64 {
+        ms_since_process_start() as u64
+    }
+
+    fn sleep(&self, ms: u64) {
+        thread::sleep(Duration::from_millis(ms));
     }
 
     fn ask_host(&self, request: &Request) -> Option<Answer> {

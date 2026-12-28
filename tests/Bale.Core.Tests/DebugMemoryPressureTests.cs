@@ -177,7 +177,7 @@ public class DebugMemoryPressureTests
         Assert.Contains("///   GET  /mem-pressure", routes);
         Assert.Contains("///   POST /mem-pressure?cpu=512", routes);
         // Level and limit events reach the log from the debug server's start.
-        var start = routes[routes.IndexOf("public async Task StartAsync()", StringComparison.Ordinal)..];
+        var start = routes[routes.IndexOf("internal void Start()", StringComparison.Ordinal)..];
         Assert.True(start.IndexOf("DebugMemoryPressure.WatchPlatform();", StringComparison.Ordinal) is >= 0 and var watch
             && watch < start.IndexOf("Listen();", StringComparison.Ordinal));
 

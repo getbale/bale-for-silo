@@ -168,6 +168,9 @@
 //! nor `bale_player_open` is given a function for lines any more, and bale-core's `bale_core_log_*` are gone.
 //! ABI 119: the debug server listens, reads and answers here (`debug_server/`, `bale_debug_server_start`). What isn't answered in Rust goes
 //! to the host, which answers by number (`bale_debug_server_answer`).
+//! ABI 120: the debug server presses keys and says what is on screen itself. It hears of the pages, the player and the keys here, and only
+//! of Back from the host (`bale_debug_server_note_back`); the host completes the player's figures (`bale_player_debug_rows`).
+//! `bale_core_pictures_stats` and `_clear` are gone.
 
 #![cfg_attr(not(windows), allow(dead_code))]
 
@@ -182,8 +185,6 @@ mod app_log;
 mod busy;
 #[cfg(any(windows, test))]
 mod console;
-#[cfg(all(windows, feature = "debug-probes"))]
-mod debug_server;
 #[cfg(any(windows, test))]
 mod film;
 #[cfg(any(windows, test))]

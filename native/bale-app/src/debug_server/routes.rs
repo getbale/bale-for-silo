@@ -79,16 +79,13 @@ const ROUTES: &[&str] = &[
     "GET /audio-track[?ordinal=N]",
     "GET /engine-events[?on=1|0]",
     "GET /wait?for={page ...|loaded|text ...|focus ...}&timeout=8000",
-    "POST /goto?target=",
     "GET /targets",
-    "GET /tree",
     "POST /fault/{profiles|search|catalog|home|home-empty|requests|requests-empty|request-detail|playback}",
     "POST /show/{login|login/expired|login/password|server|server/http-warning|server/discovery|servers|profiles/manage|profile/create|profile/edit|profile/picture|profile/pin|home|requests-sample}",
 ];
 
-/// What the host answers so far, by path. Below `/key/` and `/press/` each name is a path of its own.
+/// What the host answers so far, by path.
 const HOSTS: &[&str] = &[
-    "/artwork-loads",
     "/asstest",
     "/audio-out-test",
     "/audio-probe",
@@ -117,11 +114,9 @@ const HOSTS: &[&str] = &[
     "/fault/search",
     "/ffmpeg",
     "/ffmpeg-tune",
-    "/focus",
     "/frame-log",
     "/frame-trace",
     "/gc",
-    "/goto",
     "/gpu-timing",
     "/hdr",
     "/home",
@@ -187,21 +182,14 @@ const HOSTS: &[&str] = &[
     "/storage",
     "/suboverlay",
     "/subtest",
-    "/targets",
     "/threads",
     "/toast",
     "/tonemap-bench",
     "/tonemap-churn",
     "/tonemap-debug",
     "/tonemap-size",
-    "/tree",
-    "/type",
     "/ui-delay",
-    "/wait",
     "/webview-test",
-    "/where",
-    "/key/",
-    "/press/",
 ];
 
 /// Where a query that names a key twice is a slip that must not do anything.
@@ -268,10 +256,7 @@ pub fn without_host(path: &str) -> String {
 
 /// Whether it is the host that answers.
 pub fn is_hosts(path: &str) -> bool {
-    HOSTS.iter().any(|known| match known.strip_suffix('/') {
-        Some(_) => path.starts_with(known),
-        None => path == *known,
-    })
+    HOSTS.contains(&path)
 }
 
 /// Whether a query's keys may come once only.
@@ -292,9 +277,9 @@ mod tests {
     }
 
     #[test]
-    fn a_path_with_a_name_below_it_is_known_whatever_the_name() {
-        assert!(is_hosts("/caps") && is_hosts("/key/enter") && is_hosts("/press/a"));
-        assert!(!is_hosts("/key") && !is_hosts("/caps/x") && !is_hosts("/nothing"));
+    fn the_host_has_only_what_is_not_answered_here() {
+        assert!(is_hosts("/caps"));
+        assert!(!is_hosts("/where") && !is_hosts("/caps/x") && !is_hosts("/nothing"));
     }
 
     #[test]

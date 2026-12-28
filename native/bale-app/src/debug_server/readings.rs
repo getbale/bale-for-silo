@@ -1,9 +1,9 @@
-//! `log` and `navlog`: what the app has written down.
+//! `log`, `navlog` and `artwork-loads`: what the app has written down.
 
 use super::Around;
 use super::answer::Answer;
 use super::history::{History, KEEPS};
-use super::request::Query;
+use super::request::{Query, Request};
 
 const COUNT: usize = 50;
 
@@ -21,6 +21,15 @@ pub fn navlog(query: &Query, history: &History) -> Answer {
         Some(count) => Answer::ok(history.last(count)),
         None => Answer::bad("navlog n must be 1 to 200 (default 50)\n"),
     }
+}
+
+/// What the pictures of the last pages took; a POST ends the count and takes the pictures off this Xbox.
+pub fn artwork_loads(request: &Request, around: &impl Around) -> Answer {
+    if !request.query.is_empty() {
+        return Answer::bad(format!("usage: {} /artwork-loads\n", request.method));
+    }
+    let said = around.artwork_loads(request.method == "POST");
+    said.map_or_else(|refused| refused, Answer::ok)
 }
 
 fn count(text: &str) -> Option<usize> {

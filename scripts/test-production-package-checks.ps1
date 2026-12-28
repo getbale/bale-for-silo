@@ -99,7 +99,7 @@ try {
     foreach ($name in @('bale_gpu_debug_heap_bytes', 'bale_frame_observer_create', 'bale_gpu_engine_present')) {
         Assert-Throws { Check (Package @{ 'bale_gpu.dll' = Binary -Utf8 @($name) }) } "holds debug-server code ('$name')"
     }
-    foreach ($name in @('bale_core_debug_heap_bytes', 'bale_core_frames_create', 'bale_core_pictures_stats', 'bale_core_pictures_clear')) {
+    foreach ($name in @('bale_core_debug_heap_bytes', 'bale_core_frames_create', 'artwork-loads: no page loads', 'artwork-loads: cache cleared')) {
         Assert-Throws { Check (Package @{ 'bale_native.dll' = Binary -Utf8 @($name) }) } "holds debug-server code ('$name')"
     }
     # UTF-8 text in the managed image is no route literal; the marker's encoding counts.
@@ -114,7 +114,7 @@ try {
         'Bale.exe' = Binary -Utf16 @('/media-fault', '/audio-out-test', '/playtest-ffmpeg')
         'bale_gpu.dll' = Binary -Utf8 @('Audio passthrough probe: default render endpoint, exclusive-mode', 'libass probe: panicked',
             'bale_gpu_debug_heap_bytes', 'bale_frame_observer_create', 'bale_gpu_engine_present')
-        'bale_native.dll' = Binary -Utf8 @('bale_core_debug_heap_bytes', 'bale_core_frames_create', 'bale_core_pictures_stats', 'bale_core_pictures_clear')
+        'bale_native.dll' = Binary -Utf8 @('bale_core_debug_heap_bytes', 'bale_core_frames_create', 'artwork-loads: no page loads', 'artwork-loads: cache cleared')
         'rav1g.dll' = $null
     }
     if ((Check (Package $markers) 'true') -notmatch 'debug markers present') { throw 'A debug-server package with its markers must pass' }
@@ -126,7 +126,7 @@ try {
     $noMarker = $markers.Clone(); $noMarker['Bale.exe'] = Binary -Utf16 @('/media-fault', '/audio-out-test')
     Assert-Throws { Check (Package $noMarker) 'true' } "lacks the debug marker '/playtest-ffmpeg'"
     $noFrameMarker = $markers.Clone(); $noFrameMarker['bale_native.dll'] = Binary -Utf8 @('bale_core_debug_heap_bytes', 'bale_core_frames_create')
-    Assert-Throws { Check (Package $noFrameMarker) 'true' } "lacks the debug marker 'bale_core_pictures_stats'"
+    Assert-Throws { Check (Package $noFrameMarker) 'true' } "lacks the debug marker 'artwork-loads: no page loads'"
     $longerName = $markers.Clone(); $longerName['bale_gpu.dll'] = Binary -Utf8 @('Audio passthrough probe: default render endpoint',
         'libass probe: panicked', 'bale_gpu_debug_heap_bytes', 'bale_frame_observer_create', 'bale_gpu_engine_present_target')
     Assert-Throws { Check (Package $longerName) 'true' } "lacks the debug marker 'bale_gpu_engine_present'"

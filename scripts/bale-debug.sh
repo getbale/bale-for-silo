@@ -7,7 +7,7 @@
 #   scripts/bale-debug.sh key enter             keystrokes by name: enter escape tab down back f5...
 #   scripts/bale-debug.sh type dune             type text as real keystrokes
 #   scripts/bale-debug.sh focus                 focused element, text, and v2 landing card geometry and caption state
-#   scripts/bale-debug.sh where                 page, overlays, focus, status and on-screen controls
+#   scripts/bale-debug.sh where                 page, server version, player, overlays and focus
 #   scripts/bale-debug.sh home                  fresh Browse/Home for the active profile; clear the back stack (never selects a profile)
 #   scripts/bale-debug.sh open <content-id> [file=<fileId>]  load Detail, select an exact version, and focus Play
 #   scripts/bale-debug.sh play-url <url> [start=<s>] [sub=<n>]  debug HTTP file through the real player; no Silo session; wait for ready/error;
@@ -193,9 +193,7 @@
 #   scripts/bale-debug.sh engine-events [on|off]  engine backend: no args = the switch; on logs every IMFMediaEngine event
 #                                               but timeupdate/progress (engine: notify NAME(id) p1 p2 qpc, engine: error code
 #                                               extended) for the open session and later ones; memory only, default off
-#   scripts/bale-debug.sh goto "Unwatched#2"     setup only: focus the second matching control
-#   scripts/bale-debug.sh targets               list controls goto can reach
-#   scripts/bale-debug.sh tree                  the visible element tree with bounds
+#   scripts/bale-debug.sh targets               what a screen reader finds on screen, a line each: what has the focus is marked with *
 #   scripts/bale-debug.sh fault profiles        fail the next picker profile-list load once
 #   scripts/bale-debug.sh fault search          fail the next title-search request once
 #   scripts/bale-debug.sh fault catalog         fail the next page a grid reads once (History, Watchlist, a library's Browse, ...); Retry then uses the server
@@ -1415,12 +1413,7 @@ case "${1:-}" in
     curl --fail-with-body -sS --max-time "$(( (wait_timeout + 999) / 1000 + 2 ))" -G "$BASE/wait" \
       --data-urlencode "for=${wait_args[*]}" --data-urlencode "timeout=$wait_timeout"
     ;;
-  goto)
-    shift
-    curl --fail-with-body -sS -X POST -G "$BASE/goto" --data-urlencode "target=$*"
-    ;;
   targets) curl -fsS "$BASE/targets" ;;
-  tree) curl -fsS "$BASE/tree" ;;
   gpu-timing)
     if [[ "$#" -gt 2 || ( "$#" -eq 2 && ! "$2" =~ ^(on|off)$ ) ]]; then
       echo 'usage: scripts/bale-debug.sh gpu-timing [on|off]' >&2
