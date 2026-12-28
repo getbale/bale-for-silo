@@ -17,8 +17,6 @@ namespace Bale.Xbox.Services;
 ///   POST /frame-trace?action=reset  clear the active player's trace and totals
 ///   GET  /stats-rows      current row labels with on/off overlay state
 ///   POST /stats-rows?action=hide&labels=Read-ahead,Stream%20reads  hide|show|only|reset; memory only
-///   GET  /caps            installed decoders, GPU decode profiles, HDMI/advanced color, platform, default audio mix and baseline
-///                         only=video|gpu|audio|display|platform|device|graph runs one section
 ///   GET  /audio-probe     audio passthrough probe (docs/audio-passthrough.md): the default endpoint's mix format and
 ///                         exclusive-mode IsFormatSupported per IEC 61937 bitstream / PCM format (never Initialize), spatial audio
 ///   GET  /dts-probe?core=<url>&clips=<url1>,<url2>  one-off DTS check: bale_gpu lists Media Foundation audio decoder MFTs
@@ -95,9 +93,6 @@ internal sealed partial class DebugServer
                 if (query.Keys.Any(key => key is not ("action" or "labels")))
                     return ("400 Bad Request", DebugStatsRowFilter.Usage + "\n");
                 return await StatsRowsAsync(query.GetValueOrDefault("action"), query.GetValueOrDefault("labels"));
-
-            case ("GET", "/caps"):
-                return ("200 OK", await DescribeCapabilitiesAsync(query.GetValueOrDefault("only")));
 
             case ("GET", "/audio-probe"):
                 if (query.Count != 0) return ("400 Bad Request", DebugAudioProbe.Usage);

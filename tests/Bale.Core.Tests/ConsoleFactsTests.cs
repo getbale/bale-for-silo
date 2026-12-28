@@ -23,18 +23,8 @@ public sealed class ConsoleFactsTests
     private static T? Answer<T>(string ask, JsonTypeInfo<T> type) => Samples[ask] is { } sample ? sample.Deserialize(type) : default;
 
     [Fact]
-    public void WhatTheConsoleIsAndDoesIsRead()
-    {
-        Assert.True(Answer("software_video", ConsoleAnswer.YesOrNo));
-        Assert.StartsWith("GPU (D3D11", Answer("decoders_text", ConsoleAnswer.Text));
-    }
-
-    [Fact]
     public void WhatTheDisplayIsNowIsRead()
     {
-        var hdr = Answer("display_hdr", ConsoleAnswer.DisplayHdr)!;
-        Assert.Equal("exact", hdr.Evidence);
-        Assert.False(hdr.Hdr.Hdr10 || hdr.Hdr.Hdr10Plus || hdr.Hdr.Hlg || hdr.Hdr.DolbyVisionProfiles.Count > 0);
         Assert.Equal("1920x1080@59.94Hz · SDR", Answer("display_mode_text", ConsoleAnswer.Text));
         var match = Answer("display_match", ConsoleAnswer.DisplayMatch)!;
         Assert.Equal(1080, match.DisplayMaxHeight);
@@ -44,9 +34,7 @@ public sealed class ConsoleFactsTests
     [Fact]
     public void EverySampleIsReadHere()
     {
-        var source = Read("Services/DebugServer.Memory.cs") + Read("Services/DebugServer.cs") + Read("Services/DebugServer.Capabilities.cs")
-            + string.Concat(new[] { "DeviceIdentity", "DisplayHdrOutput.Reading" }
-                .Select(name => Read($"Services/{name}.cs")));
+        var source = Read("Services/DisplayHdrOutput.Reading.cs");
         foreach (var (name, _) in Samples)
             if (name is not "display_match") Assert.Contains($"ConsoleFacts.Read(\"{name}\", ConsoleAnswer.", source);
         Assert.Contains("ConsoleAnswer.DisplayMatch", Method(Read("Services/ConsoleFacts.cs"), "private static void OnDisplayMatch("));
@@ -55,7 +43,7 @@ public sealed class ConsoleFactsTests
     [Fact]
     public void AQuestionSaysWhatItIsAbout()
     {
-        Assert.Equal("""{"ask":"display_hdr"}""", Encoding.UTF8.GetString(ConsoleAnswer.Question("display_hdr")));
+        Assert.Equal("""{"ask":"display_mode_text"}""", Encoding.UTF8.GetString(ConsoleAnswer.Question("display_mode_text")));
     }
 
     // ---- When the app asks

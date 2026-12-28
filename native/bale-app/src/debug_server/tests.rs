@@ -17,6 +17,7 @@ use super::*;
 use crate::player_flow::debug::Command;
 
 mod badges;
+mod caps;
 mod drawn;
 mod film_switches;
 mod film_tools;
@@ -316,14 +317,14 @@ fn the_history_is_read_by_count() {
 #[test]
 fn what_is_not_answered_here_goes_to_the_host() {
     let around = Fake::default();
-    assert_eq!(ask(&around, "GET /caps?only=gpu"), said(OK, "host\n"));
+    assert_eq!(ask(&around, "GET /layout?only=gpu"), said(OK, "host\n"));
     assert_eq!(
         *around.asked.borrow(),
-        [r#"{"method":"GET","path":"/caps","query":{"only":"gpu"},"raw":"only=gpu"}"#]
+        [r#"{"method":"GET","path":"/layout","query":{"only":"gpu"},"raw":"only=gpu"}"#]
     );
     let routes = said(NOT_FOUND, &routes::unknown());
     // The host doesn't know it either.
-    assert_eq!(ask(&around, "PUT /caps"), routes);
+    assert_eq!(ask(&around, "PUT /layout"), routes);
     assert_eq!(ask(&around, "GET /nothing"), routes);
     assert_eq!(ask(&around, "GET /"), routes);
     assert_eq!(around.asked.borrow().len(), 2);
@@ -335,8 +336,8 @@ fn a_program_without_a_host_says_what_it_lacks() {
         has_no_host: true,
         ..Fake::default()
     };
-    let lacks = said(NOT_FOUND, "this build doesn't have /caps\n");
-    assert_eq!(ask(&around, "GET /caps"), lacks);
+    let lacks = said(NOT_FOUND, "this build doesn't have /layout\n");
+    assert_eq!(ask(&around, "GET /layout"), lacks);
     let routes = said(NOT_FOUND, &routes::unknown());
     assert_eq!(ask(&around, "GET /nothing"), routes);
 }
@@ -349,13 +350,13 @@ fn a_key_that_comes_twice_does_nothing() {
     assert_eq!(ask(&around, "GET /navlog?n=1&n=2"), refused);
     assert!(around.asked.borrow().is_empty());
     // Where it did no harm it does none now.
-    assert_eq!(ask(&around, "GET /caps?a=1&a=2"), said(OK, "host\n"));
+    assert_eq!(ask(&around, "GET /playtest?a=1&a=2"), said(OK, "host\n"));
 }
 
 #[test]
 fn a_panic_is_a_failed_command() {
     let failed = said(FAILED, "debug command failed hr=0x8000FFFF\n");
-    assert_eq!(ask(&Fake::default(), "PANIC /caps"), failed);
+    assert_eq!(ask(&Fake::default(), "PANIC /layout"), failed);
 }
 
 const ELEMENT: &str = "RustGridHost#Host (focused) text=\"\"";

@@ -178,9 +178,6 @@ public class DebugPlaytestScriptTests
     }
 
     [Theory]
-    [InlineData("video")]
-    [InlineData("gpu")]
-    [InlineData("audio")]
     [InlineData("display")]
     [InlineData("platform")]
     [InlineData("device")]

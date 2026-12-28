@@ -108,7 +108,6 @@ public sealed class BaleCoreException(string message) : Exception(message);
 [JsonSerializable(typeof(string[]))]
 [JsonSerializable(typeof(Playback.VideoDecodeCapability[]))]
 [JsonSerializable(typeof(HardwareClaims))]
-[JsonSerializable(typeof(DisplayHdr))]
 [JsonSerializable(typeof(Connection.ClientIdentity))]
 [JsonSerializable(typeof(SavedAccountDto[]))]
 [JsonSerializable(typeof(KnownListDto))]

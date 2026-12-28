@@ -309,13 +309,8 @@ impl System for Shared {
         self.facts(|facts| facts.device.clone())
     }
 
-    fn decoders(&self, trace: Option<&dyn Fn(u32, u32)>) -> Report {
+    fn decoders(&self) -> Report {
         drop(lock(&self.0.decoders_wait));
-        if let Some(trace) = trace {
-            trace(1, 0);
-            trace(2, 2);
-            trace(3, 0);
-        }
         self.facts(|facts| facts.decoders.clone())
     }
 

@@ -4,6 +4,7 @@ use std::sync::LazyLock;
 
 use bale_app::debug_server::answer::Answer;
 use bale_app::debug_server::av1::Rav1gFound;
+use bale_app::debug_server::caps::Abilities;
 use bale_app::debug_server::decoder_log::DecoderLog;
 use bale_app::debug_server::film_switches::FilmSwitches;
 use bale_app::debug_server::media::Media;
@@ -110,6 +111,10 @@ impl Media for Server {
 
     fn probes(&self) -> &ProbeGate {
         &PROBES
+    }
+
+    fn abilities(&self) -> &dyn Abilities {
+        self
     }
 
     fn machine(&self) -> &dyn Machine {

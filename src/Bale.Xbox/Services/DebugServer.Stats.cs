@@ -74,7 +74,6 @@ internal sealed partial class DebugServer
     [DllImport(Library, ExactSpelling = true)] private static extern unsafe int bale_debug_server_rows(byte** text, nuint* length);
     [DllImport(Library, ExactSpelling = true)] private static extern unsafe int bale_debug_server_hide_rows(uint only, byte* labels, nuint length);
     [DllImport(Library, ExactSpelling = true)] private static extern unsafe int bale_debug_server_frame_trace(uint resets, byte** text, nuint* length);
-    [DllImport(Library, ExactSpelling = true)] private static extern unsafe void bale_ui_free(byte* text, nuint length);
 
     [JsonSerializable(typeof(string[]))]
     private sealed partial class DebugStatsJson : JsonSerializerContext;

@@ -90,7 +90,6 @@ const HOSTS: &[&str] = &[
     "/audio-out-test",
     "/audio-probe",
     "/audio-tap",
-    "/caps",
     "/dts-probe",
     "/engine-events",
     "/ffmpeg",
@@ -200,8 +199,8 @@ mod tests {
 
     #[test]
     fn the_host_has_only_what_is_not_answered_here() {
-        assert!(is_hosts("/caps"));
-        assert!(!is_hosts("/where") && !is_hosts("/caps/x") && !is_hosts("/nothing"));
+        assert!(is_hosts("/playtest"));
+        assert!(!is_hosts("/where") && !is_hosts("/playtest/x") && !is_hosts("/nothing"));
     }
 
     #[test]

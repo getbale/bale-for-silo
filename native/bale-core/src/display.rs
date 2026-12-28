@@ -9,7 +9,7 @@ use crate::dolby_vision7;
 use crate::dotnet::{eq_ignore_case, is_blank, lower};
 use crate::models::{DisplayMode, HdrCapabilities, PlaybackPlan};
 
-#[derive(Serialize, Debug, PartialEq)]
+#[derive(Clone, Serialize, Debug, PartialEq)]
 pub struct DisplayHdr {
     pub hdr: HdrCapabilities,
     pub evidence: &'static str,

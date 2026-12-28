@@ -25,15 +25,7 @@ public static class ConsoleAnswer
         return stream.ToArray();
     }
 
-    public static JsonTypeInfo<bool> YesOrNo => BaleCoreJson.Default.Boolean;
-
     public static JsonTypeInfo<string> Text => BaleCoreJson.Default.String;
-
-    public static JsonTypeInfo<DisplayHdr> DisplayHdr => BaleCoreJson.Default.DisplayHdr;
 
     public static JsonTypeInfo<DisplayVersionMatch> DisplayMatch => BaleCoreJson.Default.DisplayVersionMatch;
 }
-
-/// <summary>What the connected display takes of HDR.</summary>
-/// <param name="Evidence">"exact" when its modes could be read, else "unknown".</param>
-public sealed record DisplayHdr(HdrCapabilities Hdr, string Evidence);

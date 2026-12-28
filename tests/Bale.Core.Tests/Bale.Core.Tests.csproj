@@ -84,7 +84,7 @@
     <None Include="../../src/Bale.Xbox/Package.appxmanifest" Link="Package.appxmanifest" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/Build/FFmpegManifest.xslt" Link="FFmpegManifest.xslt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Core/SiloClient.cs" Link="SiloClient.cs.txt" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../../src/Bale.Xbox/Services/DebugServer.Capabilities.cs" Link="DebugServer.Capabilities.cs.txt" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../src/Bale.Xbox/Services/DebugServer.Playtest.cs" Link="DebugServer.Playtest.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/Services/DebugServer.cs" Link="DebugServer.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <!-- Every Xbox source, for Rav1gReleaseTests and XamlStartupSafetyTests. -->
     <None Include="../../src/Bale.Xbox/**/*.cs" Exclude="../../src/Bale.Xbox/obj/**;../../src/Bale.Xbox/bin/**" LinkBase="xbox-src" CopyToOutputDirectory="PreserveNewest" Visible="false" />

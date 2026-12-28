@@ -6,6 +6,7 @@ use bale_core::hand_download::NoFile;
 
 use crate::debug_server::answer::Answer;
 use crate::debug_server::av1::Rav1gFound;
+use crate::debug_server::caps::Abilities;
 use crate::debug_server::decoder_log::DecoderLog;
 use crate::debug_server::film_switches::FilmSwitches;
 use crate::debug_server::media::Media;
@@ -16,6 +17,8 @@ use crate::debug_server::stage_probes::NoGpu;
 use crate::debug_server::stats::HiddenRows;
 use crate::debug_server::threads::Thread;
 use crate::debug_server::ui_delay::Delay;
+
+use super::caps::FakeAbilities;
 
 #[derive(Default)]
 pub struct FakeMedia {
@@ -32,6 +35,7 @@ pub struct FakeMedia {
     /// What an address's file has. An address that isn't here has a server's 404.
     pub files: Vec<(&'static str, &'static [u8])>,
     pub probes: ProbeGate,
+    pub abilities: FakeAbilities,
     pub machine: FakeMachine,
     pub pressure: Pressure,
     pub managed: Option<Managed>,
@@ -96,6 +100,10 @@ impl Media for FakeMedia {
 
     fn probes(&self) -> &ProbeGate {
         &self.probes
+    }
+
+    fn abilities(&self) -> &dyn Abilities {
+        &self.abilities
     }
 
     fn machine(&self) -> &dyn Machine {

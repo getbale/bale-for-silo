@@ -1,18 +1,7 @@
 {
- "display_hdr": {
-  "evidence": "exact",
-  "hdr": {
-   "dolby_vision_profiles": [],
-   "hdr10": false,
-   "hdr10_plus": false,
-   "hlg": false
-  }
- },
  "display_match": {
   "display_max_height": 1080,
   "video_decode": []
  },
- "display_mode_text": "1920x1080@59.94Hz · SDR",
- "software_video": true,
- "decoders_text": "GPU (D3D11 hardware video decode; independent of installed decoders):\n  Feature level: 0xB000\n  Decoder profiles: 2\n  H264_VLD_NOFGT: NV12 1080p 4K\n  HEVC_VLD_MAIN10: P010 1080p 4K\n"
+ "display_mode_text": "1920x1080@59.94Hz · SDR"
 }

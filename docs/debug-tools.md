@@ -31,8 +31,8 @@ python3 -I scripts/serve-media.py ./test-clips --port 8765  # read-only HTTP ran
 ./scripts/bale-debug.sh wait page Detail      # wait up to 8 s, then print where (also loaded / text / focus)
 ./scripts/bale-debug.sh wait --timeout 12000 text "Clear filters"  # 0–15000 ms; HTTP 408 keeps the where body
 ./scripts/bale-debug.sh storage               # what is stored on this device: names or name patterns, types, lengths, vault entries per resource, files; never a value
-./scripts/bale-debug.sh caps                  # installed decoders, display modes, audio mix and baseline
-./scripts/bale-debug.sh caps gpu              # D3D11 decode; D3D12 app-mode adapters/compute, game mode and console model
+./scripts/bale-debug.sh caps                  # display and its modes, console model, system version, memory, sound output and mix; what it decodes: docs/player-plan.md
+./scripts/bale-debug.sh caps platform         # one section: display, platform, device or graph
 ./scripts/bale-debug.sh audio-probe           # IEC 61937 bitstream/PCM formats the audio endpoint takes in exclusive mode now (IsFormatSupported only; docs/audio-passthrough.md)
 ./scripts/bale-debug.sh audio-tap effect on    # POST tap point: every following engine open inserts bale_gpu's pass-through audio effect (start playback after this)
 ./scripts/bale-debug.sh audio-tap post 10 out/tap  # record 10 s (1-30) of decoded PCM at pre (wrapper -> Media Foundation) or post (before the renderer): out/tap.wav + out/tap.json event log

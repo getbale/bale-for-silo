@@ -12,11 +12,7 @@ impl Console {
     /// What has to do with the display is for the UI thread. Err: an HRESULT.
     pub fn answer(&'static self, question: &Value) -> Result<Value, i32> {
         Ok(match question["ask"].as_str().ok_or(E_INVALIDARG)? {
-            "software_video" => json!(self.software_video()),
-            "display_hdr" => json!(self.display_hdr()),
             "display_mode_text" => json!(self.display_mode_text()),
-            #[cfg(feature = "debug-probes")]
-            "decoders_text" => json!(self.decoders_text()),
             _ => return Err(E_INVALIDARG),
         })
     }

@@ -3,8 +3,6 @@
 use serde::{Deserialize, Serialize};
 
 mod report;
-#[cfg(any(test, feature = "debug-probes"))]
-pub use report::step_name;
 pub use report::{Profile, ProfileError, Report, guid_text};
 
 // D3D11_DECODER_PROFILE_* from the Windows SDK's d3d11.h, as [`guid_text`] writes them.

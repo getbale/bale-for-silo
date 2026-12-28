@@ -6,6 +6,7 @@ pub mod answer;
 pub mod artwork_loads;
 pub mod av1;
 pub mod badges;
+pub mod caps;
 mod connection;
 pub mod decoder_log;
 pub mod drawn;
@@ -156,6 +157,7 @@ fn route(request: &Request, around: &impl Around) -> Answer {
         ("GET" | "POST", "/output-depth") => film_switches::output_depth(request, around),
         ("GET" | "POST", "/mem") => memory::answer(request, around),
         ("GET" | "POST", "/mem-pressure") => memory_pressure::answer(request, around),
+        ("GET", "/caps") => caps::answer(&request.query, around),
         ("GET", "/threads") => threads::answer(&request.query, around),
         ("GET", "/ui-delay") => ui_delay::answer(&request.query, around),
         ("GET", "/stats") => stats::answer(around),

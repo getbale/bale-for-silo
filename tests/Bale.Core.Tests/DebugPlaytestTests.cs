@@ -75,8 +75,8 @@ public class DebugPlaytestTests
     public void ProbeStaysGuardedIsolatedMutedBoundedAndCleansUpItsHandlersAndSource()
     {
         // Linux cannot compile or exercise the WinRT player; protect its wiring and release guard.
-        var source = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "DebugServer.Capabilities.cs.txt"));
-        var probe = source[..source.IndexOf("// only=video", StringComparison.Ordinal)];
+        var source = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "DebugServer.Playtest.cs.txt"));
+        var probe = source[..source.IndexOf("KnownCodecNames()\n    {", StringComparison.Ordinal)];
         Assert.StartsWith("#if DEBUG_SERVER", probe);
         Assert.Contains("!DebugProbeGate.TryBegin()", probe);
         Assert.Contains("409 Conflict", probe);

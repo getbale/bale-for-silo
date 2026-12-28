@@ -21,7 +21,7 @@ Server behavior: any video transcode re-encodes audio to AAC (max 6 ch); silo-se
 stay direct. When that fallback is disabled, fails, or exceeds the measured bounds, server video
 transcode produces HEVC + AAC 5.1 instead.
 
-Evidence so far (console, `bale-debug.sh caps`, build 0.1.200):
+Evidence so far (console, build 0.1.200):
 
 | | |
 |---|---|
@@ -41,17 +41,15 @@ Evidence so far (console, `bale-debug.sh caps`, build 0.1.200):
 | WebM VP8+Vorbis, VP9, VP9+Opus | opens, decoders report FullySupported, but never leaves Paused at 0 s. Unexplained. This is Windows' own WebM source, so Bale never uses it: VP9 goes through the FFmpeg demuxer (see the claims below). |
 | MP4 FLAC, MP4 Opus | `UnsupportedSubtype`: MP4's `fLaC`/`Opus` sample entries aren't mapped, though the FLAC/Opus decoders exist. Retest inside MKV with real files. |
 
-### GPU decode (`caps gpu`, D3D11 video device, build 0.1.223)
+### GPU decode (D3D11 video device, build 0.1.223)
+
+`caps` had lists of the decoders then, which are this section and the table above: it no longer has them.
 
 Series X: feature level 11_0 (0xB000), 11 profiles. H.264 (VLD_NOFGT, multiview), MPEG-2,
 VC-1 and MPEG-4 Part 2 simple at 1080p; HEVC Main and Main10 (P010) up to 8K; VP9 profile 0
 and profile 2 10-bit (P010) up to 4K. **No AV1 profile**: the GPU path doesn't help AV1 on this
 console. AV1 needs software decode (dav1d).
 
-`caps gpu` also reports expanded-resource (game-mode) status, console model, DXGI adapter memory
-and software flags, and D3D12 app-mode availability: default-adapter LUID matching, maximum feature
-level/shader model, compute-queue creation, and explicit non-software adapter device creation.
-This probes hardware access, not video decode support or a new playback route.
 Results (Series X, Bale 0.1.257.0, app mode, 2026-11-07): `HasExpandedResources` = no (not game
 mode). DXGI lists the hardware adapter `SraKmd_arden` (VendorId 0x1414, 512 MiB dedicated, ~2.6 GiB
 shared) and the software Basic Render Driver. Default `D3D12CreateDevice` at FL 11_0 succeeds on
@@ -76,7 +74,7 @@ Still to test with real library files: TrueHD/DTS passthrough to a receiver.
 
 The capability claims Bale sends the server must come from this kind of evidence, never from
 guesses. For hardware video, the hardware decoder's own report is that evidence: at launch Bale
-asks the D3D11 video device (`native/bale-native/src/console/decoders.rs`, the same walk `caps gpu` prints) for the
+asks the D3D11 video device (`native/bale-native/src/console/decoders.rs`) for the
 largest of 1080p, 4K and 8K each decoder profile accepts, and claims exactly that. Software
 decode and audio still need measured playback. `playtest` (debug only) checks actual playback,
 not just installed decoders.
@@ -1199,7 +1197,7 @@ Results (0.1.446, Xbox Series X, 1080p SDR display, Jellyfin 4K HEVC HDR10 40 Mb
 Conclusion: the IMFMediaEngine frame server can't feed a Bale tone-map pass. The documented controls
 (output format and texture) give no way to get PQ or linear values out. The route that could:
 the console exposes D3D11 and D3D12 hardware decode profiles `HEVC_VLD_MAIN10` (P010, up to 8K)
-and `VP9_VLD_10BIT_PROFILE2` (P010, 4K) in app mode (`caps gpu`). An FFmpeg hwaccel decode
+and `VP9_VLD_10BIT_PROFILE2` (P010, 4K) in app mode. An FFmpeg hwaccel decode
 (d3d11va/d3d12va) into P010 textures Bale owns would keep the PQ values untouched, like the zero-copy
 AV1 path. Bale's FFmpeg build has no hwaccel today, so that would be a new native build, not a
 probe. Parked.

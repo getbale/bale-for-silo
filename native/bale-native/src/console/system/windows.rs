@@ -135,8 +135,8 @@ impl System for Windows {
         device_facts().map_err(|error| error.code().0)
     }
 
-    fn decoders(&self, trace: Option<&dyn Fn(u32, u32)>) -> Report {
-        libraries::decoders(trace)
+    fn decoders(&self) -> Report {
+        libraries::decoders()
     }
 
     fn stage_formats(&self) -> Option<u32> {

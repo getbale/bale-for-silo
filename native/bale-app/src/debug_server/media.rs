@@ -4,6 +4,7 @@ use bale_core::hand_download::NoFile;
 
 use super::answer::Answer;
 use super::av1::Rav1gFound;
+use super::caps::Abilities;
 use super::decoder_log::DecoderLog;
 use super::film_switches::FilmSwitches;
 use super::memory::{Counts, Entry, Managed, XboxMemory};
@@ -39,6 +40,7 @@ pub trait Media {
 
     // ---- Probes
 
+    fn abilities(&self) -> &dyn Abilities;
     fn probes(&self) -> &ProbeGate;
 
     // ---- Memory and threads

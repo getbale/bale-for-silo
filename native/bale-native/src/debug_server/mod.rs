@@ -1,6 +1,7 @@
 //! The debug server (`bale_app::debug_server`): what of it needs Windows. One thread listens, and each request has one of its own,
 //! so that a command that takes long keeps no other from its answer. For a console on a trusted network: it has no sign-in.
 
+mod abilities;
 mod going;
 pub mod graphics;
 pub mod host;

@@ -625,7 +625,7 @@ M="http://${MEDIA_HOST}:8765"
 
 ```sh
 scripts/bale-debug.sh ffmpeg-tune decoder=default swfallback=default threads=default ahead=default buffer=default prio=default
-scripts/bale-debug.sh caps            # record the decoder report and the display mode once
+scripts/bale-debug.sh caps            # record the display mode once
 ```
 
 **One run** = one clip with one setting:

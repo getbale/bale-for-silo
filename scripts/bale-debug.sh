@@ -132,8 +132,8 @@
 #   scripts/bale-debug.sh key j                 player: skip back 10s (same as press lt); one skip per press, ignores repeats
 #   scripts/bale-debug.sh key l                 player: skip forward 30s (same as press rt); passive bar/chip hides after 1200ms
 #   scripts/bale-debug.sh key i                 player: toggle stats (same as press view); where includes counters even when hidden
-#   scripts/bale-debug.sh caps [section]        installed decoders, GPU decode profiles, display modes, platform, audio mix and baseline
-#                                               (section: video, gpu, audio, display, platform, device or graph)
+#   scripts/bale-debug.sh caps [section]        the display and its modes, the console's model, system version and memory, the sound output and its mix
+#                                               (section: display, platform, device or graph; what it decodes is in docs/player-plan.md)
 #   scripts/bale-debug.sh audio-probe           audio passthrough probe: exclusive-mode IsFormatSupported for each IEC 61937 bitstream
 #                                               (AC-3, E-AC-3, DTS, DTS-HD, TrueHD/MAT) and PCM format, the shared mix format and spatial audio;
 #                                               never initializes the endpoint, so it is safe during playback (docs/audio-passthrough.md)
@@ -525,7 +525,13 @@ case "${1:-}" in
         --data-urlencode "action=$stats_rows_action" --data-urlencode "labels=$3"
     fi
     ;;
-  caps) curl -fsS --max-time 18 -G "$BASE/caps" ${2:+--data-urlencode "only=$2"} ;;
+  caps)
+    case "$#:${2:-}" in
+      1: | 2:display | 2:platform | 2:device | 2:graph) ;;
+      *) echo 'usage: scripts/bale-debug.sh caps [display|platform|device|graph] (what it decodes is in docs/player-plan.md)' >&2; exit 2 ;;
+    esac
+    curl -fsS --max-time 18 -G "$BASE/caps" ${2:+--data-urlencode "only=$2"}
+    ;;
   audio-probe)
     if [[ "$#" -ne 1 ]]; then
       echo 'usage: scripts/bale-debug.sh audio-probe' >&2
