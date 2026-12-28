@@ -1,7 +1,6 @@
 # Plan: the rest of Bale in Rust, without .NET and XAML
 
-Status: approved by the owner on 2026-12-26. Steps 0 to 5, the bar and the way between pages (6a, 6b) and the player's first three
-parts (7a to 7c) are done; 6c and 7d are under way. When a step is done, its row gets the date and the readings. docs/rust-port.md
+Status: approved by the owner on 2026-12-26. Steps 0 to 6 and the player's first three parts (7a to 7c) are done; 7d is under way. When a step is done, its row gets the date and the readings. docs/rust-port.md
 holds what is ported already and the rules every port follows; they apply here too.
 
 ## Where Bale stands
@@ -68,7 +67,7 @@ So roughly 45,000 lines have to be rewritten, and part of the debug tools.
 | 5 (done 2026-12-27) | Accounts and settings storage, server search, start-up | an update over the old version keeps every sign-in and setting |
 | 6a (done 2026-12-27) | The shell's top bar with its menus, what they read, the offline pill, and the back bar of the pushed pages | the bar's pictures are the same as before in every state |
 | 6b (done 2026-12-27) | The way between pages, Back, one place in the window for everything Rust draws, and the last things XAML draws: the start screen, a page that couldn't open, errors with Retry | XAML holds one element and the player |
-| 6c | Changing account and profile, signing out; leaving Bale and coming back; asking for Home and the server's fixed facts earlier at the start | nobody has to sign in again; leaving and coming back as before; Home's first picture earlier |
+| 6c (done 2026-12-27) | Changing account and profile, signing out; leaving Bale and coming back; asking for Home and the server's fixed facts earlier at the start | nobody has to sign in again; leaving and coming back as before; Home's first picture earlier |
 | 7 | The player, in three parts: the session with the server (start, progress, quality, next episode); opening and showing the film; controls, options, subtitles, statistics | the same films as in step 0, each kind of route, HDR as far as our TV shows it |
 | 8 | The debug server, with the same commands, so the scripts keep working | |
 | 9 | **The switch:** the Rust program replaces the C# one; .NET, XAML and their packages leave the build | pages fade as one picture (6b); the full round of Xbox checks, the Store's certification kit, an update from the version before |
@@ -145,12 +144,11 @@ part 7a's within five minutes, three starts each: 0.58, 0.75 and 0.71 s for step
 0.10 and 0.29 s for the page's pictures. So it is the server's hour and not Bale. Readings of the server's answer are therefore only
 compared with ones taken in the same minutes.
 
-What Bale could do itself, in steps 5 and 6, where the start and the shell move:
+What Bale could do itself, in steps 5 and 6, where the start and the shell move (done in 6c, readings below):
 - Ask for Home at the moment a profile is chosen, not after the shell's page is built (0.26 s later) and the shell's own requests are
   on their way.
-- Ask for the server's fixed facts (`home/capabilities`, `settings/contract/capabilities`) while "Who's watching" is on screen. Home
-  waits for the first and the artwork settings for the second before their real question goes out: one trip to the server each, at
-  every start.
+- Ask for the server's fixed facts while "Who's watching" is on screen. That works for `settings/contract/capabilities` only: the
+  server refuses `home/capabilities` without a profile, so it goes out with the choice, and Home's rows wait one trip for it.
 
 Part 7a (0.2.9032.408) reads the same: Home at 167 MiB, 0.65 s for the server's answer and 0.09 and 0.29 s for the page's first and last
 picture, half the keys under 1.02 ms and at most 6.56, no missed frame and no stall in the four films. The tour ran after an hour of
@@ -200,6 +198,17 @@ what the server had changed meanwhile and in titles that run; the error pages an
 size of Retry on a page that couldn't open. Tested on the Xbox: keys and Back during fades, quick changes of tabs, Play and Back while the
 film still opens, an episode running into the next one, Bale left during a film and in the middle of a fade, pages and the bar failing and
 coming back, a new accent colour, fifteen round trips without a leak. The app has 3,600 lines of C# and XAML less.
+
+Part 6c (0.2.9032.427) shows Home in half the time. From the choice of a profile to Home's first picture it takes 0.67 s and to the last
+one 0.86 s (medians of eleven starts); the build before took 1.49 and 1.67 s in the same quarter of an hour. Home at 126 to 128 MiB, the tour at
+133, 565 and 160 MiB (142, 600 and 167), half the keys under 1.09 ms and at most 7.23, no missed frame and no stall in the four films, a
+film's start in 0.86 s. Ninety-six pictures of all pages differ from 6b's only in what the server had changed. In some starts Home's rows
+are put in once more after three seconds, without anything moving: the server hands out an old list while it makes a new one, and Home
+always read twice. Tested on the Xbox: a start while the server couldn't be reached, and Retry; Bale left for Edge and brought back from
+Home and from a film; the Guide over a film; the speed test in Settings, and one that a film ends; quality lowered after a stall. On a
+public test server: signing out, adding the server and signing in again, changing the account and going back. Not tested there: a second
+profile chosen before the first one's Home is in, a login that the server ends, the reset of a learned limit (all three have tests on
+Linux). The app has 6,300 lines of C# and XAML less.
 
 A page doesn't fade as one picture yet: for a moment its backdrop shows a hard left edge. Test panels on the Xbox say why: inside XAML's
 window composition fades each part on its own, whatever is put around them, so it can't have been different before. In a window without
