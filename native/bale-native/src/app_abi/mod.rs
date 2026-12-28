@@ -199,7 +199,7 @@ fn begin(
 /// Draws the page for the first time in this visit. A panic is a failure like any other.
 fn install(app: u64, host: &Host) -> windows_core::Result<Kind> {
     #[cfg(feature = "debug-probes")]
-    if FAILS_OPENS.get() {
+    if FAILS_OPENS.get() && run::with(app, |page| page.kind().place()) == Some(Place::Page) {
         return Err(HRESULT(E_UNEXPECTED).into());
     }
     let install = || run::with(app, |page| page.install(app, host));
