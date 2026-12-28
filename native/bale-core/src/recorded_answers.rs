@@ -21,6 +21,7 @@ use crate::test_http::{Reply, Request, TestServer};
 
 mod account;
 mod calendar;
+mod looks;
 mod pages;
 mod playback;
 mod settings;
@@ -92,8 +93,9 @@ fn lines(fixture: &str) -> Vec<String> {
     cases.lines().map(whole).collect()
 }
 
+/// From the text, as the app gets it: a number like NaN has its name there, which is borrowed.
 fn read<T: DeserializeOwned>(value: &Value) -> T {
-    serde_json::from_value(value.clone()).unwrap_or_else(|error| panic!("{error}: {value}"))
+    serde_json::from_str(&value.to_string()).unwrap_or_else(|error| panic!("{error}: {value}"))
 }
 
 fn written(result: Result<impl serde::Serialize, ApiError>) -> Outcome {
