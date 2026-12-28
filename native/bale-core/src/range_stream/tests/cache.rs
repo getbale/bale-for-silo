@@ -104,7 +104,12 @@ fn reading_on_asks_for_each_block_once_with_the_owners_headers() {
         (3, data.len() as u64, 0)
     );
     // One read takes what several blocks have, up to the film's end.
-    wait_until("the last block", || stream.shared.is_ready(2 * MIB));
+    // A block's last bytes can be read just before all of it is kept.
+    wait_until("all blocks", || {
+        [0, MIB, 2 * MIB]
+            .into_iter()
+            .all(|at| stream.shared.is_ready(at))
+    });
     let mut across = vec![0; MIB as usize + 200];
     let from = MIB - 17;
     assert_eq!(stream.read(from, &mut across), Ok(MIB as usize + 140));
