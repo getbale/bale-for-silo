@@ -15,9 +15,9 @@ const MAX_VERSION_LABEL: usize = 40;
 
 #[derive(Deserialize)]
 pub struct PlanFactsArgs {
-    plan: PlaybackPlan,
+    pub plan: PlaybackPlan,
     /// The mounted transport, when known; else the plan's protocol decides.
-    is_hls: Option<bool>,
+    pub is_hls: Option<bool>,
 }
 
 #[derive(Debug, Serialize)]

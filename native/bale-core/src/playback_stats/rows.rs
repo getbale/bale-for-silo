@@ -9,54 +9,54 @@ use crate::dotnet::{char_to_upper_invariant, double, is_blank, non_empty, option
 const PAGE_SIZE: usize = 9;
 
 /// Bale's `PlaybackStats` record. The smoothness texts arrive finished.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Default, Deserialize)]
 pub struct StatsArgs {
-    backend_display_name: Option<String>,
-    backend_route: Option<String>,
-    play_method: Option<String>,
-    container: Option<String>,
-    notes: Vec<Option<String>>,
-    subtitles: Option<String>,
+    pub backend_display_name: Option<String>,
+    pub backend_route: Option<String>,
+    pub play_method: Option<String>,
+    pub container: Option<String>,
+    pub notes: Vec<Option<String>>,
+    pub subtitles: Option<String>,
     #[serde(deserialize_with = "optional_double")]
-    playback_rate: Option<f64>,
-    phase: Option<String>,
-    estimated_bandwidth_bps: Option<i64>,
-    dropped_frames: Option<i64>,
+    pub playback_rate: Option<f64>,
+    pub phase: Option<String>,
+    pub estimated_bandwidth_bps: Option<i64>,
+    pub dropped_frames: Option<i64>,
     /// `PlaybackSmoothnessSnapshot.MissedText`, only when missed frames are measured.
-    missed_text: Option<String>,
-    stalls: Option<i64>,
-    playback_time_text: Option<String>,
-    delivery: Option<String>,
-    video_decoder_name: Option<String>,
-    audio_decoder_name: Option<String>,
-    video_codec: Option<String>,
-    resolution: Option<String>,
+    pub missed_text: Option<String>,
+    pub stalls: Option<i64>,
+    pub playback_time_text: Option<String>,
+    pub delivery: Option<String>,
+    pub video_decoder_name: Option<String>,
+    pub audio_decoder_name: Option<String>,
+    pub video_codec: Option<String>,
+    pub resolution: Option<String>,
     #[serde(deserialize_with = "optional_double")]
-    frame_rate: Option<f64>,
-    hdr_mode: Option<String>,
-    audio_codec: Option<String>,
-    audio_channel_count: Option<i64>,
-    source: Option<String>,
-    media_bitrate_bps: Option<i64>,
-    buffering_count: i64,
+    pub frame_rate: Option<f64>,
+    pub hdr_mode: Option<String>,
+    pub audio_codec: Option<String>,
+    pub audio_channel_count: Option<i64>,
+    pub source: Option<String>,
+    pub media_bitrate_bps: Option<i64>,
+    pub buffering_count: i64,
     #[serde(deserialize_with = "double")]
-    buffering_seconds: f64,
+    pub buffering_seconds: f64,
 }
 
 /// Bale's `PlaybackStatsDisplay` record.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Default, Deserialize)]
 pub struct DisplayArgs {
-    mode: Option<String>,
-    hdr_output: Option<String>,
-    tone_map: Option<String>,
-    engine: Option<String>,
-    late_frames: Option<i64>,
+    pub mode: Option<String>,
+    pub hdr_output: Option<String>,
+    pub tone_map: Option<String>,
+    pub engine: Option<String>,
+    pub late_frames: Option<i64>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Default, Deserialize)]
 pub struct ShelfArgs {
     pub stats: StatsArgs,
-    display: Option<DisplayArgs>,
+    pub display: Option<DisplayArgs>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
