@@ -160,7 +160,7 @@ After the answer to 8:
 
 | Answer | Then |
 |---|---|
-| Not playable | The server's message as the error. |
+| Not playable | The error `Playback failed. Please try again.` Only a start shows the server's message. |
 | Another session | The old one is stopped, the new one attached. |
 | Playable | The plan is taken, the controller hears it with the kept estimate, and it is mounted at the place. |
 | The same thing that just failed | The error. That is: HDR10 again after the display refused it, Dolby Vision's base layer again, the console's tone mapping again. |
