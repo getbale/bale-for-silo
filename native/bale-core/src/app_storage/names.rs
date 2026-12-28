@@ -120,6 +120,8 @@ pub const SERVER_NAME: Name = Name::of_each("ServerName.", "<server>");
 pub const SERVER_MARK: Name = Name::of_each("ServerMark.", "<server>");
 /// Empty: the server was asked and has none.
 pub const SERVER_ACCENT: Name = Name::of_each("ServerAccent.", "<server>");
+/// How many cards it lets a row have at most. 0: it has no such limit.
+pub const SERVER_ROW_LIMIT: Name = Name::of_each("ServerRowLimit.", "<server>");
 
 /// Which login the player's journal belongs to.
 pub const PLAYBACK_LOGIN: Name = Name::of_each("PlaybackLogin.", "<account>");
@@ -168,6 +170,7 @@ pub const SETTINGS: &[Stored] = &[
         Deleted::AtDefault,
     ),
     stored(SERVER_ACCENT, Kind::Text, Owner::Server),
+    stored(SERVER_ROW_LIMIT, Kind::Whole, Owner::Server),
     stored(PLAYBACK_LOGIN, Kind::Text, Owner::Account),
     stored(LIBRARY_SCOPE, Kind::Text, Owner::Profile),
     deleted(

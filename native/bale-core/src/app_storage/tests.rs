@@ -94,6 +94,9 @@ fn the_names_are_those_of_the_versions_before() {
         let row = names::of_setting(name).unwrap_or_else(|| panic!("{name}"));
         assert_eq!((row.kind, row.used), (kind, Use::Migration), "{name}");
     }
+    // Rust's own.
+    let row = names::of_setting("ServerRowLimit.https://tv.example").unwrap();
+    assert_eq!((row.kind, row.used), (Kind::Whole, Use::Kept));
     // The layout comparison went with XAML's pages.
     for name in ["debug.layout.margin", "debug.layout.text"] {
         let row = names::of_setting(name).unwrap_or_else(|| panic!("{name}"));

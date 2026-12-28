@@ -329,3 +329,67 @@ fn an_older_server_is_asked_no_more_often_than_before() {
 fn a_contract_that_failed_before_anybody_needed_it_is_asked_for_again() {
     assert_eq!(contracts_of_a_start(|| Reply::status(500)), 2);
 }
+
+// ---- How many cards a row may have, which an earlier login heard
+
+/// How many cards Home's rows were asked for with, in turn. None: without a limit.
+fn cards_asked_for(server: &TestServer) -> Vec<Option<i32>> {
+    let requests = server.requests();
+    let sections = requests.iter().filter(|it| it.path() == HOME[1]);
+    let cards = |request: &Request| {
+        let mut query = request.target.split(['?', '&']);
+        let limit = query.find_map(|part| part.strip_prefix("item_limit="))?;
+        Some(limit.parse().unwrap())
+    };
+    sections.map(cards).collect()
+}
+
+#[test]
+fn the_rows_do_not_wait_for_the_limit() {
+    let (go, wait) = channel();
+    let (go, wait) = (Mutex::new(go), Mutex::new(wait));
+    let server = TestServer::start(move |request| {
+        if request.path() == HOME[1] {
+            _ = go.lock().unwrap().send(());
+        } else if request.path() == HOME[0] {
+            // Not before the rows were asked for.
+            let rows = wait.lock().unwrap().recv_timeout(Duration::from_secs(5));
+            rows.expect("the rows wait for the limit");
+        }
+        usual(request)
+    });
+    let session = session(&server);
+    session.memory.item_limit.expect(Some(50));
+    asks_early(&session).unwrap();
+    assert_eq!(paths(&server), HOME);
+    assert_eq!(cards_asked_for(&server), [Some(20)]);
+    assert_eq!(session.memory.item_limit.said(), Some(50));
+}
+
+#[test]
+fn a_server_with_another_limit_now_is_asked_for_the_rows_once_more() {
+    for (kept, says, asked) in [
+        (
+            50,
+            json!({ "section_item_limit_max": 10 }),
+            [Some(20), Some(10)],
+        ),
+        // It is an older version again, which refuses the parameter.
+        (50, json!({}), [Some(20), None]),
+        (0, json!({ "section_item_limit_max": 50 }), [None, Some(20)]),
+    ] {
+        let has_limit = says.get("section_item_limit_max").is_some();
+        let server = TestServer::start(move |request| match request.path() {
+            "/api/v2/home/capabilities" => ok(says.clone()),
+            "/api/v2/home/sections" if !has_limit && request.target.contains("item_limit") => {
+                Reply::status(400)
+            }
+            _ => usual(request),
+        });
+        let session = session(&server);
+        session.memory.item_limit.expect(Some(kept));
+        asks_early(&session).unwrap();
+        assert_eq!(cards_asked_for(&server), asked);
+        assert!(read(&session).unwrap().page.is_some());
+    }
+}

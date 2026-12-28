@@ -5,9 +5,11 @@ use std::sync::Arc;
 
 use bale_core::abi_api::ApiSession;
 use bale_core::api::ApiError;
+use bale_core::app_storage::server;
 use bale_core::artwork_settings::read_contract_early;
 use bale_core::landing_calls::read_home_early;
 use bale_core::page_calls::Widths;
+use bale_core::saved_servers::to_base_url;
 
 use super::{Done, Sessions};
 use crate::failure_text::failure_kind;
@@ -25,8 +27,30 @@ pub fn prepare_home(sessions: &Sessions) -> Done {
 
 /// The profile that is open is one that the viewer chose, or that opens by itself.
 pub fn read_home(sessions: &Sessions) -> Done {
-    let session = sessions.app.as_ref().and_then(|app| app.client());
-    let read = session.and_then(|session| read_home_early(session, Widths::TV));
+    let Some(app) = &sessions.app else {
+        return Done::well();
+    };
+    let Some(session) = app.client() else {
+        return Done::well();
+    };
+    let (stores, server) = (app.stores(), to_base_url(&session.server));
+    // What this Xbox can't read or keep is asked for once more, and nothing else.
+    let kept = server::row_limit(stores, &server).ok().flatten();
+    session.memory.item_limit.expect(kept);
+    let read = read_home_early(session.clone(), Widths::TV).map(|read| {
+        move || {
+            let end = read();
+            if let Some(said) = session
+                .memory
+                .item_limit
+                .said()
+                .filter(|said| kept != Some(*said))
+            {
+                _ = server::keep_row_limit(stores, &server, said);
+            }
+            end
+        }
+    });
     later("Home's rows", read)
 }
 

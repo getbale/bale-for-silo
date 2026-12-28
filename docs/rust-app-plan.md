@@ -148,7 +148,8 @@ What Bale could do itself, in steps 5 and 6, where the start and the shell move 
 - Ask for Home at the moment a profile is chosen, not after the shell's page is built (0.26 s later) and the shell's own requests are
   on their way.
 - Ask for the server's fixed facts while "Who's watching" is on screen. That works for `settings/contract/capabilities` only: the
-  server refuses `home/capabilities` without a profile, so it goes out with the choice, and Home's rows wait one trip for it.
+  server refuses `home/capabilities` without a profile. Bale keeps its answer for each server instead: the next start asks for the
+  rows with it at once, asks for it again beside them, and repeats the rows if the server says something else now.
 
 Part 7a (0.2.9032.408) reads the same: Home at 167 MiB, 0.65 s for the server's answer and 0.09 and 0.29 s for the page's first and last
 picture, half the keys under 1.02 ms and at most 6.56, no missed frame and no stall in the four films. The tour ran after an hour of

@@ -4,6 +4,7 @@ use bale_core::api::Stop;
 use bale_core::artwork_settings::ArtworkSettings;
 use bale_core::landing_calls::{HomeArguments, home_for_a_page};
 use bale_core::page_calls::Widths;
+use bale_core::saved_servers::to_base_url;
 use bale_core::test_http::Reply;
 
 use super::*;
@@ -89,6 +90,22 @@ fn home_takes_what_was_read_when_the_profile_was_chosen() {
     }
     home.home_reads();
     assert_eq!(home.paths().len(), asked);
+}
+
+#[test]
+fn how_many_cards_a_row_may_have_is_kept_for_the_next_login() {
+    use bale_core::app_storage::server::{keep_row_limit, row_limit};
+    let home = Home::signed_in(server);
+    let address = to_base_url(&home.address);
+    keep_row_limit(home.stores(), &address, 30).unwrap();
+    home.does(Call::ReadHome).rest();
+    let with_limit = |request: &Request| request.target.contains("item_limit=20");
+    assert!(home.server.requests().iter().any(with_limit));
+    // This server has no limit any more.
+    assert_eq!(home.count(SECTIONS), 2);
+    assert!(matches!(row_limit(home.stores(), &address), Ok(Some(0))));
+    home.does(Call::ReadHome).rest();
+    assert_eq!(home.count(SECTIONS), 3);
 }
 
 #[test]

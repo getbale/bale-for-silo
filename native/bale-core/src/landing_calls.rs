@@ -10,7 +10,7 @@ mod library;
 use std::collections::HashSet;
 use std::hash::{DefaultHasher, Hash};
 use std::panic::resume_unwind;
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -80,9 +80,34 @@ pub struct LandingFacts {
     pub artwork: Option<ArtworkSettings>,
 }
 
-/// The server's `section_item_limit_max`, remembered once read. The inner value is None when it advertises none.
+/// The server's `section_item_limit_max`: how many cards a row may have at most. 0: the server has no such limit, and refuses
+/// the parameter.
 #[derive(Default)]
-pub struct KnownItemLimit(Mutex<Option<Option<i64>>>);
+pub struct KnownItemLimit(Mutex<ItemLimits>);
+
+#[derive(Clone, Copy, Default)]
+struct ItemLimits {
+    /// What the server said to this login.
+    said: Option<i64>,
+    /// What it said to an earlier one, kept on this device.
+    kept: Option<i64>,
+}
+
+impl KnownItemLimit {
+    fn limits(&self) -> MutexGuard<'_, ItemLimits> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The server said this to an earlier login. Until it says something to this one, rows are asked for with it.
+    pub fn expect(&self, kept: Option<i64>) {
+        self.limits().kept = kept;
+    }
+
+    /// None: this login hasn't asked yet.
+    pub fn said(&self) -> Option<i64> {
+        self.limits().said
+    }
+}
 
 /// What the server says for Home. The page is made of it for the caller, who knows what is on screen.
 pub struct HomeRead {
@@ -259,35 +284,65 @@ fn read_sections(
     widths: &Widths,
     digest: &mut DefaultHasher,
 ) -> Result<Vec<Section>, ApiError> {
-    let mut query = widths.query();
-    if let Some(limit) = section_item_limit(api, item_limit)? {
-        query.0.push(("item_limit", limit.to_string()));
-    }
-    let body = query.get(api, path)?;
+    let limits = *item_limit.limits();
+    let body = match (limits.said, limits.kept) {
+        (None, Some(kept)) => sections_as_kept(api, item_limit, path, widths, kept)?,
+        _ => ask_sections(api, path, widths, section_item_limit(api, item_limit)?)?,
+    };
     body.hash(digest);
     Ok(read_answer::<SectionCollection>(&body)?
         .sections
         .unwrap_or_default())
 }
 
+/// The rows by the limit of an earlier login, so that they don't wait for the server to say it again. It is asked beside them,
+/// and when it is another one, the rows are asked for once more.
+fn sections_as_kept(
+    api: Api,
+    item_limit: &KnownItemLimit,
+    path: &str,
+    widths: &Widths,
+    kept: i64,
+) -> Result<Vec<u8>, ApiError> {
+    let (limit, sections) = std::thread::scope(|scope| {
+        let limit = scope.spawn(|| section_item_limit(api, item_limit));
+        let sections = ask_sections(api, path, widths, kept);
+        let limit = limit.join().unwrap_or_else(|panic| resume_unwind(panic));
+        (limit, sections)
+    });
+    match limit {
+        Ok(limit) if cards(limit) != cards(kept) => ask_sections(api, path, widths, limit),
+        _ => sections,
+    }
+}
+
 /// SectionApi.kt / SectionRowLimits.kt: Home and library rows share the advertised cap. Older servers reject an
-/// unknown `item_limit` parameter, so None must omit it entirely.
-fn section_item_limit(api: Api, known: &KnownItemLimit) -> Result<Option<i64>, ApiError> {
-    let remembered = *known.0.lock().unwrap_or_else(PoisonError::into_inner);
-    let maximum = match remembered {
-        Some(maximum) => maximum,
-        None => {
-            let answer: Value = api.get("/api/v2/home/capabilities", &[])?;
-            let maximum = answer.get("section_item_limit_max").and_then(Value::as_i64);
-            if !answer.is_null() {
-                *known.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(maximum);
-            }
-            maximum
-        }
-    };
-    Ok(maximum
-        .filter(|&maximum| maximum > 0)
-        .map(|maximum| maximum.min(ITEM_LIMIT)))
+/// unknown `item_limit` parameter, so without one it is left out entirely.
+fn ask_sections(api: Api, path: &str, widths: &Widths, limit: i64) -> Result<Vec<u8>, ApiError> {
+    let mut query = widths.query();
+    if let Some(cards) = cards(limit) {
+        query.0.push(("item_limit", cards.to_string()));
+    }
+    query.get(api, path)
+}
+
+/// How many cards of a row are asked for.
+fn cards(limit: i64) -> Option<i64> {
+    (limit > 0).then(|| limit.min(ITEM_LIMIT))
+}
+
+/// Asks once for each login.
+fn section_item_limit(api: Api, known: &KnownItemLimit) -> Result<i64, ApiError> {
+    if let Some(said) = known.said() {
+        return Ok(said);
+    }
+    let answer: Value = api.get("/api/v2/home/capabilities", &[])?;
+    let maximum = answer.get("section_item_limit_max").and_then(Value::as_i64);
+    let maximum = maximum.unwrap_or_default();
+    if !answer.is_null() {
+        known.limits().said = Some(maximum);
+    }
+    Ok(maximum)
 }
 
 #[cfg(test)]
