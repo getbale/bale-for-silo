@@ -18,6 +18,8 @@ mod leaving;
 #[cfg(windows)]
 mod log;
 #[cfg(windows)]
+mod narrator;
+#[cfg(windows)]
 mod player;
 #[cfg(windows)]
 mod player_host;

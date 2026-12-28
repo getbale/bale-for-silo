@@ -45,6 +45,7 @@ pub mod window {
     use std::path::PathBuf;
     use std::rc::Rc;
 
+    use bale_app::host::Told;
     use bale_app::overlays::host::Ask as LayerAsk;
     use bale_app::reading::Reading;
     use windows::UI::Composition::{Compositor, ContainerVisual};
@@ -83,6 +84,11 @@ pub mod window {
     /// Tells that layer something, or asks it. None: it failed.
     pub fn ask_layer(ask: LayerAsk) -> Option<i64> {
         overlays::guarded(|| overlays::ask(ask))
+    }
+
+    /// A screen reader put this text in the field with the focus on this page.
+    pub fn type_in_page(page: u64, text: String) {
+        crate::abi::app_abi::tell(page, Told::FieldText { text });
     }
 
     /// What a screen reader finds now. None in the middle of a change.

@@ -4,6 +4,7 @@ use std::sync::Once;
 
 use bale_app::player_host::Ask;
 use bale_app::program::focus::{Focus, Place as FocusPlace};
+use bale_app::program::narrator::Said;
 use bale_app::program::player_place::Part;
 use bale_core::ffmpeginteropx_bindings::{FFmpegInteropLogging, ILogProvider};
 use bale_native::program::{PlaceFacts, PlayerHost, player as visits};
@@ -13,7 +14,7 @@ use crate::film_picture::FilmPicture;
 use crate::hdmi::{self, Wish};
 use crate::player::Player;
 use crate::window::{Window, window};
-use crate::{film_memory, host, log};
+use crate::{film_memory, host, log, narrator};
 
 /// What an ask returns that has no result.
 const DONE: i32 = 0;
@@ -29,6 +30,7 @@ impl PlayerHost for Player {
     }
 
     fn does(&self, number: u64, ask: &Ask<'_>) -> i32 {
+        narrator::hears(Said::Player(ask));
         match ask {
             // Questions. There is no garbage to collect here, and the pages gave up their memory as the player came.
             Ask::FreeMemory => self.answer(number, true),
@@ -75,7 +77,7 @@ impl PlayerHost for Player {
                 self.finish_suspends();
                 self.end_resources();
             }
-            // What a screen reader reads is `bale_app::reading`'s, .NET isn't here, and the others are the debug server's.
+            // narrator.rs has heard what a screen reader reads, .NET isn't here, and the others are the debug server's.
             _ => {}
         }
         DONE

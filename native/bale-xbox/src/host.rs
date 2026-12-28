@@ -7,12 +7,13 @@ use bale_app::coming_back::Why;
 use bale_app::navigation::host::{Answer, Call};
 use bale_app::overlays::host::{Ask as LayerAsk, Tell};
 use bale_app::program::focus::{Moved, Place};
+use bale_app::program::narrator::Said;
 use bale_app::window::host::Ask;
 use bale_native::program::{LayerHost, WindowHost, player as visits, window as pages};
 use windows::ApplicationModel::Core::CoreApplication;
 
 use crate::window::{Window, window};
-use crate::{failure, film_memory, leaving, log, players, thread};
+use crate::{failure, film_memory, leaving, log, narrator, players, thread};
 
 /// The program behind the pages.
 pub struct Pages;
@@ -21,6 +22,7 @@ impl WindowHost for Pages {
     fn does(&self, ask: &Ask<'_>) -> Option<Answer> {
         let window = window()?;
         window.on_screen.borrow_mut().hear(ask);
+        narrator::hears(Said::Window(ask));
         match ask {
             Ask::Call(call) => return Some(self::call(call)),
             // The player hears of Back from the window itself.
@@ -44,7 +46,7 @@ impl WindowHost for Pages {
                 log::write("the viewer leaves Bale");
                 log::or_say("the end", CoreApplication::Exit());
             }
-            // What a screen reader reads is `bale_app::reading`'s, and the others are the debug server's.
+            // narrator.rs has heard them, and the others are the debug server's.
             Ask::Request { .. } | Ask::Reads { .. } | Ask::Session | Ask::Settled => {}
         }
         None
@@ -117,6 +119,7 @@ impl LayerHost for Layer {
         let Some(window) = window() else {
             return;
         };
+        narrator::hears(Said::Layer(tell));
         match tell {
             Tell::Look => {
                 if let Some(size) = window.size() {
@@ -133,7 +136,7 @@ impl LayerHost for Layer {
                 window.focus.borrow_mut().layer_gives_back();
                 settle_focus(&window);
             }
-            // What a screen reader reads is `bale_app::reading`'s.
+            // narrator.rs has heard them.
             Tell::Announce { .. } | Tell::Focused { .. } => {}
         }
     }

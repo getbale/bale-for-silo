@@ -14,15 +14,16 @@ use windows::ApplicationModel::Package;
 use windows::Foundation::{EventHandler, TypedEventHandler};
 use windows::System::Profile::AnalyticsInfo;
 use windows::UI::Core::{
-    BackRequestedEventArgs, CoreProcessEventsOption, CoreWindow, CoreWindowActivationState,
-    KeyEventArgs, SystemNavigationManager, VisibilityChangedEventArgs, WindowActivatedEventArgs,
+    AutomationProviderRequestedEventArgs, BackRequestedEventArgs, CoreProcessEventsOption,
+    CoreWindow, CoreWindowActivationState, KeyEventArgs, SystemNavigationManager,
+    VisibilityChangedEventArgs, WindowActivatedEventArgs,
 };
 use windows::UI::ViewManagement::{
     ApplicationView, ApplicationViewBoundsMode, ApplicationViewScaling,
 };
 use windows_core::{HSTRING, Ref, Result, implement};
 
-use crate::{failure, keys, leaving, log, thread, window};
+use crate::{failure, keys, leaving, log, narrator, thread, window};
 
 /// FFmpegInteropX's, whose libraries the package has.
 const WRAPPER: &str = env!("BALE_WRAPPER_VERSION");
@@ -166,6 +167,13 @@ fn listen(core: &CoreWindow) -> Result<()> {
             args.ok()?.SetHandled(true)?;
             keys::system_back();
             Ok(())
+        },
+    ))?;
+    core.AutomationProviderRequested(&TypedEventHandler::new(
+        |core: Ref<CoreWindow>, args: Ref<AutomationProviderRequestedEventArgs>| {
+            let args = args.ok()?;
+            args.SetAutomationProvider(&narrator::provider(core.ok()?)?)?;
+            args.SetHandled(true)
         },
     ))?;
     core.SizeChanged(&TypedEventHandler::new(|_, _| {
