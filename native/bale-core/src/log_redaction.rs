@@ -657,7 +657,7 @@ mod tests {
     }
 
     /// The fixture has a line for each: the text, then what is left of it in every build and in a release build. "=" stands for
-    /// the same text, and \uXXXX for a unit that isn't printable ASCII.
+    /// the same text, and \uXXXX for a unit that is no printable ASCII, or a space at the end of a text.
     #[test]
     fn every_recorded_line_is_masked_as_dotnet_did() {
         let read = |text: &str| {
