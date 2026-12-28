@@ -1,6 +1,8 @@
 //! When a reading says enough, when a test is due, and which test the server offers.
 
 use super::*;
+use crate::playback_calls::session::Capabilities;
+use crate::player_session::features::Limits;
 
 const DAY: i64 = 24 * 60 * 60 * 10_000_000;
 /// 2026-11-14, 12:00 in UTC.
@@ -172,4 +174,93 @@ fn settings_and_the_player_get_the_state_as_they_read_it() {
         (limit.observed_month, limit.observed_day),
         (Some(10), Some(18))
     );
+}
+
+fn known(state: ConnectionState) -> Known {
+    Known {
+        state: Some(state),
+        ..Known::default()
+    }
+}
+
+/// What a start says at `NOW` to a server that offers this.
+fn start(known: &Known, offer: Value, limits: Limits) -> (bool, Option<i32>) {
+    let offer = Capabilities {
+        features: serde_json::from_value(offer["features"].clone()).unwrap(),
+        bandwidth_probe_url: Some(offer["probe"].as_str().unwrap_or(PROBE).to_owned()),
+        ..Capabilities::default()
+    };
+    let told = at_start(known, &offer, "https://silo.test", limits, NOW);
+    assert_eq!(told.limits.ignored, limits.ignored);
+    (told.sends_estimates, told.estimate_kbps)
+}
+
+fn both() -> Value {
+    json!({ "features": ["buffering_quality_v1", "connection_speed_v1"] })
+}
+
+#[test]
+fn a_start_sends_the_highest_reading_that_is_current() {
+    let says = |json: Value| start(&known(state(json)), both(), Limits::default());
+    let probe = |kbps, ago| json!({ "kbps": kbps, "measured_at": at(NOW - ago) });
+    let (two, one) = (probe(51_200, DAY / 12), probe(48_000, DAY));
+    let higher_sample = json!({ "probe": one, "playback_sample": two });
+    assert_eq!(says(higher_sample), (true, Some(51_200)));
+    let higher_probe = json!({ "probe": two, "playback_sample": one });
+    assert_eq!(says(higher_probe), (true, Some(51_200)));
+    let old_probe = json!({ "probe": probe(90_000, 8 * DAY), "playback_sample": one });
+    assert_eq!(says(old_probe), (true, Some(48_000)));
+    // The server fills in its own when there is none.
+    assert_eq!(
+        says(json!({ "probe": probe(48_000, 8 * DAY) })),
+        (true, None)
+    );
+    assert_eq!(says(json!({})), (true, None));
+    let unknown = start(&Known::default(), both(), Limits::default());
+    assert_eq!(unknown, (true, None));
+}
+
+#[test]
+fn a_reading_that_no_connection_has_is_not_sent() {
+    let says = |kbps| start(&known(probe(kbps, false, DAY)), both(), Limits::default());
+    assert_eq!(says(99), (true, None));
+    assert_eq!(says(100), (true, Some(100)));
+    assert_eq!(says(1_000_000), (true, Some(1_000_000)));
+    assert_eq!(says(1_000_001), (true, None));
+}
+
+#[test]
+fn a_start_sends_nothing_to_a_server_without_the_test_or_on_a_metered_connection() {
+    let mut known = known(probe(48_000, false, DAY));
+    let limits = Limits::default();
+    for features in [
+        json!([]),
+        json!(["buffering_quality_v1"]),
+        json!(["connection_speed_v1"]),
+    ] {
+        assert_eq!(
+            start(&known, json!({ "features": features }), limits),
+            (false, None)
+        );
+    }
+    known.is_metered = true;
+    assert_eq!(start(&known, both(), limits), (false, None));
+}
+
+#[test]
+fn a_test_on_another_server_leaves_only_the_estimate_out() {
+    let mut offer = both();
+    offer["probe"] = json!("https://elsewhere.test/probe");
+    let known = known(probe(48_000, false, DAY));
+    assert_eq!(start(&known, offer, Limits::default()), (true, None));
+}
+
+#[test]
+fn a_debug_play_without_limits_sends_no_estimate() {
+    let limits = Limits {
+        ignored: true,
+        ..Limits::default()
+    };
+    let known = known(probe(48_000, false, DAY));
+    assert_eq!(start(&known, both(), limits), (true, None));
 }

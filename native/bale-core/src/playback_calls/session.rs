@@ -11,7 +11,7 @@ use crate::api::{Api, ApiError, Rules, encoded};
 use crate::playback_plan::PlaybackDecision;
 
 /// What the server offers this profile's player.
-#[derive(Serialize)]
+#[derive(Default, Serialize)]
 pub struct Capabilities {
     pub allowed: Option<bool>,
     pub state: Option<&'static str>,
