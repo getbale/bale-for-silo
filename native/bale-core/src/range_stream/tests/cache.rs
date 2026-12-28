@@ -124,6 +124,7 @@ fn what_is_kept_counts_as_read_but_not_as_downloaded() {
     let server = server(&data, Vec::new());
     let stream = open_ahead(&server, 2);
     read_whole_block(&stream, &data, 0);
+    wait_until("the end of the download", || stream.shared.is_ready(0));
     let first = stream.stats();
     assert_eq!(first.downloaded_bytes, MIB);
     assert!(first.download_us > 0);
