@@ -80,7 +80,7 @@
 #   scripts/bale-debug.sh buffering [stall [ms]]   buffering-quality state; stall = inject a network stall (default 8000 ms; >= 6000 lowers on Auto)
 #   scripts/bale-debug.sh rust-home [close|stats] the Rust Home page (native/bale-ui) over the page shown; close goes back; stats: its JSON, app memory, handles
 #   scripts/bale-debug.sh rust-landing [stats]        Home, a library's Recommended and For You (drawn by native/bale-ui): the open page's JSON, app memory, handles
-#   scripts/bale-debug.sh rust-detail [stats]  every title's Detail is a page of native/bale-app in RustAppPage, drawn by native/bale-ui (the only Detail page): the open page's JSON, app memory, handles
+#   scripts/bale-debug.sh rust-detail [stats]  every title's Detail is a page of native/bale-app, drawn by native/bale-ui (the only Detail page): the open page's JSON, app memory, handles
 #   scripts/bale-debug.sh rust-search [stats]  the top bar's Search (a page of native/bale-app, its field without a XAML text box; no switch): the open page's JSON, app memory, handles
 #   scripts/bale-debug.sh rust-calendar [stats]  the Calendar drawn by native/bale-ui (no switch; month picker drawn over the shell, filter menu is the shared menu): the open page's JSON, app memory, handles
 #   scripts/bale-debug.sh rust-pages [stats|fail-on|fail-off]  fail-on: every Search, person, grid, landing, Who's watching, Choose a picture, New/Edit profile, sign-in, Settings, Accounts, Change account, Customize Home, Requests, Request detail, Calendar and Detail open fails, so the page shows "This page couldn't open" with Retry (ST-6) until fail-off
@@ -88,11 +88,11 @@
 #   scripts/bale-debug.sh rust-dialogs [stats|fail-on|fail-off]  every dialog (confirmations, Leave Bale?, readers, link dialog, PIN pad) is the layer's over every page (native/bale-app/src/overlays); stats (default): forced failure, last open failure and the open dialog's JSON; fail-on: every dialog open fails and takes its safe answer with the "This couldn't open" toast (ST-6a) until fail-off
 #   scripts/bale-debug.sh rust-home-sections [stats]  Customize Home drawn by native/bale-ui (no switch; panels and the reset prompt over it): the open page's JSON, app memory, handles
 #   scripts/bale-debug.sh toast {requests|exit|version|buffering|card|card-status|sample}  show a toast as its caller does (requests on Requests, version/buffering in the player, the rest anywhere; sample: two lines; card-status: the card menu's failed-action line, not a toast); rust-ui stats prints its state
-#   scripts/bale-debug.sh rust-requests [stats]  Requests (the shared Rust landing) and Request detail (the Rust Detail page) drawn by native/bale-ui (no switch; RustAppPage shows their toasts and questions): the open page's JSON, app memory, handles
+#   scripts/bale-debug.sh rust-requests [stats]  Requests (the shared Rust landing) and Request detail (the Rust Detail page) drawn by native/bale-ui (no switch; the layer over the pages shows their toasts and questions): the open page's JSON, app memory, handles
 #   scripts/bale-debug.sh rust-player [fail-on|fail-off|stats]  force player layer opens to fail or report status
-#   scripts/bale-debug.sh rust-profile-editor [stats]  New/Edit profile and Choose a picture, pages of native/bale-app in RustAppPage; stats: as rust-search
+#   scripts/bale-debug.sh rust-profile-editor [stats]  New/Edit profile and Choose a picture, pages of native/bale-app; stats: as rust-search
 #   scripts/bale-debug.sh rust-signin [stats]  the sign-in pages are always drawn by native/bale-ui; stats: as rust-search
-#   scripts/bale-debug.sh rust-profiles [stats]  Who's watching, a page of native/bale-app in RustAppPage (no switch): the open page's JSON, app memory, handles
+#   scripts/bale-debug.sh rust-profiles [stats]  Who's watching, a page of native/bale-app (no switch): the open page's JSON, app memory, handles
 #   scripts/bale-debug.sh rust-settings [stats]  Settings, Accounts and Change account drawn by native/bale-ui (no switch): the open page's JSON, app memory, handles
 #   scripts/bale-debug.sh rust-ui trueline [out.json]  the open Rust landing, grid or Detail page at rest as Trueline screen JSON
 #                                                   (epx; stdout, or saved to out.json). For Trueline's "picture", take
@@ -116,7 +116,7 @@
 #   scripts/bale-debug.sh overlays             card overlays as Silo's settings say: source (profile|server-default|built-in), preset,
 #                                               the document, computed badge sizes for poster and wide cards, the focused card's badges per position
 #   scripts/bale-debug.sh artwork-loads [clear]       native picture-cache measurements for recent page loads
-#   scripts/bale-debug.sh reentry [reset|<name>=on|off ...]   Home re-entry memory ablations (cached shell coming back on Back): each name=off drops one piece of the return work; art-reuse=off brings back the old signed-URL art comparison everywhere; shell-cache does nothing any more (the shell is Rust's); playback-teardown=off keeps cached menu trees during video; memory only, all on after a restart; reset = production defaults; no args = status; names: art-reuse fade overlap residency shell-cache playback-teardown (docs/ui-memory.md, "Home re-entry bisect", "Fresh shell and Home tree")
+#   scripts/bale-debug.sh reentry              says that nothing is left of the Home re-entry experiments (docs/ui-memory.md)
 #   scripts/bale-debug.sh output-depth [display|source]   next engine mount's output: display (default, as in release) caps SDR P010 at HDMI depth (AV1 too since 11-26), keeps HDR passthrough at rgb10; source always gives P010 rgb10; NV12/unknown stay bgra; memory only; no args = status
 #   scripts/bale-debug.sh av1-decoder [dav1d|rav1g]   next playback attempt's software AV1 decoder: rav1g (default, as in release since 11-26) = GPU decode on the fork's provider (bale_av1_decoder=1, 250 ms BufferTime, dav1d remount once at <=1080p on failure), only with a usable rav1g.dll | dav1d = CPU buffers/grain on D3D11, capped at 1080p; memory only; no args = status (+ whether rav1g.dll is packaged and usable)
 #   scripts/bale-debug.sh rav1g-tune [inflight=1-8|default] [perf=on|frames|off|default] [parse=1|2|default] [outtex=0-64|default] [images=0-16|default] [display=on|off|default] [flush=on|off|default]   rav1g provider knobs (fork bale.87: flush=off drains only after a seek; fork bale.52: feeder units in flight, rav1g CPU/GPU ms in the delivery line, frames in parse; bale.56: player-side texture cap, 0 = none); rav1g route only; memory only; no args = status
@@ -780,27 +780,7 @@ case "${1:-}" in
     fi
     ;;
   reentry)
-    reentry_usage='usage: scripts/bale-debug.sh reentry [reset|<name>=on|off ...]; names: art-reuse fade overlap residency shell-cache playback-teardown'
-    if [[ "$#" -eq 1 ]]; then
-      curl --fail-with-body -sS --max-time 5 "$BASE/reentry"
-    elif [[ "$#" -eq 2 && "$2" == reset ]]; then
-      curl --fail-with-body -sS --max-time 5 -X POST -G "$BASE/reentry" --data-urlencode 'reset=1'
-    else
-      reentry_args=()
-      declare -A reentry_seen=()
-      for reentry_arg in "${@:2}"; do
-        if [[ ! "$reentry_arg" =~ ^(art-reuse|fade|overlap|residency|shell-cache|playback-teardown)=(on|off)$ ]]; then
-          echo "$reentry_usage" >&2; exit 2
-        fi
-        reentry_name=${reentry_arg%%=*}
-        if [[ -n "${reentry_seen[$reentry_name]+seen}" ]]; then
-          echo "$reentry_usage" >&2; exit 2
-        fi
-        reentry_seen[$reentry_name]=1
-        reentry_args+=(--data-urlencode "$reentry_arg")
-      done
-      curl --fail-with-body -sS --max-time 5 -X POST -G "$BASE/reentry" "${reentry_args[@]}"
-    fi
+    curl --fail-with-body -sS --max-time 5 "$BASE/reentry"
     ;;
   mem)
     mem_usage='usage: scripts/bale-debug.sh mem [gc|peaks-reset] | mem pressure [<MiB>|gpu <MiB>|release] (MiB 1-4096)'

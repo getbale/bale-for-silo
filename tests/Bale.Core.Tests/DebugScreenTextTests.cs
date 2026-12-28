@@ -102,13 +102,13 @@ public class DebugScreenTextTests
     }
 
     [Fact]
-    public void ScreenInspectionStaysGuardedAndUsesTheActiveNavigationContent()
+    public void ScreenInspectionStaysGuardedAndUsesWhatIsOnScreen()
     {
         // Source checks cannot replace compiling/running UWP, but protect the release-build guard.
         var source = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "DebugServer.cs.txt"));
         Assert.StartsWith("#if DEBUG_SERVER", source);
         Assert.Contains("case (\"GET\", \"/where\"):", source);
-        Assert.Contains("frame.Content as Page", source);
+        Assert.Contains("if (!PagesWindow.DebugIsOnScreen(element)) yield break;", source);
         Assert.Contains("VisualTreeHelper.GetOpenPopups(Window.Current)", source);
         Assert.Contains("popup.IsOpen && popup.IsHitTestVisible", source); // the idle toast layer isn't an overlay
         Assert.Contains("if (element is PasswordBox) yield break;", source);

@@ -10,39 +10,12 @@ namespace Bale.Core.Native;
 /// <summary>What only a title's page needs: the player starts from there (native/bale-app/src/title_page.rs).</summary>
 public sealed partial class AppPage
 {
-    /// <summary>What a title's page starts with.</summary>
-    /// <param name="id">An episode's and a season's page shows their series.</param>
-    /// <param name="kind">Its type, when what opens the page knows it.</param>
-    /// <param name="season">The season a series opens on; null for the one of its play target.</param>
-    /// <param name="episode">The episode of that season.</param>
-    /// <param name="library">The library the title is opened from; null for a list of no one library.</param>
-    internal static byte[] TitleStart(string id, string? kind, long? season, string? episode, string? library) => Json(json =>
-    {
-        json.WriteString("page", "title");
-        json.WriteString("id", id);
-        json.WriteString("kind", kind);
-        json.Number("season", season);
-        json.WriteString("episode", episode);
-        json.WriteString("library", library);
-    });
-
     private static void WritePlayback(Utf8JsonWriter json, AppPlayback playback)
     {
         json.WriteStartObject("playback");
         json.Record("audio", playback.Audio, AutoTracksJson.Default.ClientAudioCapabilities);
         json.WriteString("audio_language", playback.AudioLanguage);
         WriteDisplay(json, playback.Display);
-        if (playback.Played is { } played)
-        {
-            json.WriteStartObject("played");
-            json.WriteString("series_id", played.SeriesId);
-            json.WriteString("episode_id", played.EpisodeId);
-            json.Number("season", played.SeasonNumber);
-            json.Number("finished", played.UnresolvedFinishedEpisodeNumber);
-            json.WriteEndObject();
-        }
-        if (playback.SavedTracks is { } saved)
-            json.Record("saved_tracks", new(saved.OwnerId, saved.Audio, saved.Subtitle), BaleCoreJson.Default.PlayerTrackChoiceReturnDto);
         json.WriteEndObject();
     }
 
@@ -90,10 +63,7 @@ public sealed partial class AppPage
     private static extern unsafe nint bale_app_title(ulong page, byte* id, nuint length);
 }
 
-/// <summary>What decides the file and the tracks a title's page starts, as far as the host knows it, and what the player left.</summary>
+/// <summary>What decides the file and the tracks a title's page starts, as far as the host knows it.</summary>
 /// <param name="AudioLanguage">What is known of the viewer's setting, empty for no preference; null when it was never read.</param>
 /// <param name="Display">Null: it isn't known.</param>
-/// <param name="Played">Where a series' page goes on after the player.</param>
-/// <param name="SavedTracks">The choices of tracks that the player saved.</param>
-public sealed record AppPlayback(ClientAudioCapabilities Audio, string? AudioLanguage, DisplayVersionMatch? Display,
-    SeriesPlaybackReturn? Played = null, PlayerTrackChoiceReturn? SavedTracks = null);
+public sealed record AppPlayback(ClientAudioCapabilities Audio, string? AudioLanguage, DisplayVersionMatch? Display);

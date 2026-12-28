@@ -217,7 +217,7 @@ public class PlaybackLateFrameTraceTests
         var endpoint = Read("DebugServer.Stats.cs.txt");
         Assert.StartsWith("#if DEBUG_SERVER", endpoint);
         Assert.Contains("FrameTraceAsync(bool reset = false) => OnStatsUiAsync", endpoint);
-        Assert.Contains("CurrentPage(out _) is not PlayerPage player", endpoint);
+        Assert.Contains("PagesWindow.Player is not { } player", endpoint);
         Assert.Contains("\"409 Conflict\", \"no active player page\\n\"", endpoint);
         Assert.Contains("if (reset) player.ResetDebugLateFrameTrace()", endpoint);
         Assert.Contains("\"200 OK\", player.DebugLateFrameTrace", endpoint);

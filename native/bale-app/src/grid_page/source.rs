@@ -5,13 +5,15 @@ use bale_core::catalog::card::Card;
 use bale_core::dotnet::trim_lower;
 use bale_core::grid_calls::{self, Browse, Cards, PersonalList};
 use bale_core::page_calls::Widths;
+#[cfg(test)]
 use serde::{Deserialize, Serialize};
 
 use super::filter;
 
-/// A page as the host names it, and as a page names the next one to the host.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case")]
+/// What a page lists. Only the tests write it as JSON.
+#[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(test, derive(Serialize, Deserialize))]
+#[cfg_attr(test, serde(tag = "kind", rename_all = "snake_case"))]
 pub enum Source {
     /// HistoryViewModel.kt: the titles watched, the last one first.
     History {},
@@ -46,17 +48,17 @@ pub enum Source {
         media_scope: Option<String>,
         /// The type of its library, which picks the choices of Sort and Filter when there is no scope
         /// (TvAppNavigation.kt onOpenCollection). None: those of all videos.
-        #[serde(default)]
+        #[cfg_attr(test, serde(default))]
         library_type: Option<String>,
     },
     /// The watchlist or the favorites.
     Personal {
         list: PersonalList,
         /// On For You, where Favorites shows films or series.
-        #[serde(default)]
+        #[cfg_attr(test, serde(default))]
         inline: bool,
         /// Shown because there are no recommendations yet.
-        #[serde(default)]
+        #[cfg_attr(test, serde(default))]
         fallback: bool,
     },
 }

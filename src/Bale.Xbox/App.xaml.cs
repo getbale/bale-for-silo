@@ -1,5 +1,4 @@
 using Bale.Xbox.Services;
-using Bale.Xbox.Views;
 using Bale.Core.Playback;
 using Windows.ApplicationModel;
 using Windows.ApplicationModel.Activation;
@@ -36,6 +35,7 @@ public sealed partial class App : Application
             if (_uiDispatcher is { } dispatcher)
                 await dispatcher.RunAsync(CoreDispatcherPriority.Normal, () =>
                 {
+                    PagesWindow.TellPower(isOn: true);
                     Session.SetForeground(Window.Current?.Visible == true);
                     if (Window.Current?.Visible == true)
                     {
@@ -52,9 +52,8 @@ public sealed partial class App : Application
             ConnectionSpeedService.Check("foreground");
             // The console's audio settings may have changed meanwhile.
             DolbyOutputProbe.Refresh();
-            ShellPage.OnForeground();
-            if (Window.Current?.Content is Frame { Content: PlayerPage player })
-                await player.RestoreAfterBackgroundAsync();
+            PagesWindow.TellForeground(isOn: true);
+            if (PagesWindow.Player is { } player) await player.RestoreAfterBackgroundAsync();
         };
     }
 
@@ -78,6 +77,7 @@ public sealed partial class App : Application
     {
         var deferral = e.SuspendingOperation.GetDeferral();
         _inBackground = true;
+        PagesWindow.TellPower(isOn: false);
         Session.SetForeground(false);
         try { await ReleaseBackgroundResourcesAsync("suspend", e.SuspendingOperation.Deadline); }
         catch (Exception ex) { Log.Info($"suspend cleanup hr=0x{unchecked((uint)ex.HResult):X8}"); }
@@ -90,8 +90,7 @@ public sealed partial class App : Application
         // callbacks must not refill a cached page while the app is waiting for media Close.
         UiResidency.Release();
         var generation = UiResidency.Generation;
-        if (Window.Current?.Content is Frame { Content: PlayerPage player })
-            await player.SuspendPlaybackAsync();
+        if (PagesWindow.Player is { } player) await player.SuspendPlaybackAsync();
         // Windows may end the app without another word.
         await Task.Run(FilmServers.Save);
         // A quick return can race asynchronous shutdown. Never trim the resumed foreground UI.
@@ -106,7 +105,7 @@ public sealed partial class App : Application
     {
         Log.Info($"Launched {Windows.ApplicationModel.Package.Current.Id.Version.Build} on {Windows.System.Profile.AnalyticsInfo.VersionInfo.DeviceFamily}");
         _ = DeviceIdentity.SoftwareVideoSupported; // Logs the console's software video decision once per launch.
-        if (Window.Current.Content is not Frame frame)
+        if (Window.Current.Content is null)
         {
             Artwork.TrimInBackground();
             if (DeviceIdentity.IsXbox)
@@ -120,20 +119,16 @@ public sealed partial class App : Application
             DebugLayoutPreview.ApplySaved(() => Resources);
 #endif
 
-            // Inter for everything under the root frame (literal path: resources can't be read from code under AOT).
-            frame = new PageFrame { FontFamily = new Windows.UI.Xaml.Media.FontFamily("ms-appx:///Assets/Fonts/InterVariable.ttf#Inter Variable") };
-            // Arrow keys move focus like the d-pad everywhere; without root keyboard XY navigation,
-            // panels that enable it (top bar, chips, detail actions) trap arrows inside them.
-            frame.XYFocusKeyboardNavigation = XYFocusKeyboardNavigationMode.Enabled;
-            Window.Current.Content = frame;
-            _uiDispatcher = frame.Dispatcher;
-            UiResidency.Attach(frame);
+            var root = PagesWindow.Create();
+            Window.Current.Content = root;
+            _uiDispatcher = root.Dispatcher;
+            UiResidency.Attach(root);
             UiCollection.Start();
             Window.Current.VisibilityChanged += (_, args) => Session.SetForeground(args.Visible);
-            frame.PreviewKeyDown += OnPreviewKeyDown;
-            frame.PreviewKeyUp += OnPreviewKeyUp;
-            frame.AddHandler(UIElement.KeyDownEvent, new KeyEventHandler((_, args) => OnBackKey(frame, args)), handledEventsToo: false);
-            SystemNavigationManager.GetForCurrentView().BackRequested += (_, args) => OnBackRequested(frame, args);
+            root.PreviewKeyDown += OnPreviewKeyDown;
+            root.PreviewKeyUp += OnPreviewKeyUp;
+            root.AddHandler(UIElement.KeyDownEvent, new KeyEventHandler((_, args) => OnBackKey(args)), handledEventsToo: false);
+            SystemNavigationManager.GetForCurrentView().BackRequested += (_, args) => OnBackRequested(args);
         }
 
 #if DEBUG_SERVER
@@ -146,12 +141,8 @@ public sealed partial class App : Application
         }
 #endif
 
-        OverlayLayer.Open();
-        Session.Attach(frame);
-        if (frame.Content is null)
-        {
-            StartPage.Open(frame);
-        }
+        Session.Attach(Window.Current.Dispatcher);
+        PagesWindow.Start();
 
         Window.Current.Activate();
         Session.SetForeground(Window.Current.Visible);
@@ -176,13 +167,6 @@ public sealed partial class App : Application
     }
 #endif
 
-    /// <summary>
-    /// While one page fades into another, keys go nowhere: one held or let go then was meant for the page before. Only Back
-    /// reaches a player that fades in. Its film starts meanwhile, and would come although the viewer has turned away.
-    /// </summary>
-    private static bool DropsInput(object sender, VirtualKey key) =>
-        PageFrame.IsTransitioning && !(IsBack(key) && sender is Frame { Content: PlayerPage });
-
     /// <summary>The controller's B, a remote's Back, and Escape and Backspace.</summary>
     private static bool IsBack(VirtualKey key) => key is VirtualKey.GamepadB or VirtualKey.NavigationCancel or VirtualKey.GoBack
         or VirtualKey.Escape or VirtualKey.Back;
@@ -195,26 +179,25 @@ public sealed partial class App : Application
     private static void OnPreviewKeyDown(object sender, KeyRoutedEventArgs e)
     {
         UiCollection.NoteInput();
-        if (DropsInput(sender, e.Key))
+        if (PagesWindow.DropsKey(IsBack(e.Key)))
             e.Handled = true;
-        else if (sender is Frame { Content: PlayerPage transport } && transport.HandlePlayerKey(PlayerTransportKey(e), keyDown: true, firstDown: !e.KeyStatus.WasKeyDown))
+        else if (PagesWindow.IsForLayer(e.OriginalSource))
+            OverlayLayer.OnKey(e, isDown: true);
+        else if (PagesWindow.Player is { } transport && transport.HandlePlayerKey(PlayerTransportKey(e), keyDown: true, firstDown: !e.KeyStatus.WasKeyDown))
             e.Handled = true;
-        else if (e.Key is VirtualKey.GamepadLeftShoulder or VirtualKey.GamepadRightShoulder && RustAppPage.TakesShoulders(e.OriginalSource)) { }
+        else if (e.Key is VirtualKey.GamepadLeftShoulder or VirtualKey.GamepadRightShoulder && PagesWindow.TakesShoulders(e.OriginalSource)) { }
         else if (e.Key is VirtualKey.GamepadLeftShoulder or VirtualKey.GamepadRightShoulder
             or VirtualKey.GamepadLeftTrigger or VirtualKey.GamepadRightTrigger
             or VirtualKey.PageUp or VirtualKey.PageDown)
             e.Handled = true;
-        else if (ShellPage.Current?.OwnsKeys(e.OriginalSource) == true) { }
-        else if (sender is Frame frame && XamlFocusRouter.TryDirection(frame, e))
-            e.Handled = true;
 #if DEBUG_SERVER
-        else if (sender is Frame { Content: PlayerPage player } && e.Key is VirtualKey.GamepadView or VirtualKey.I)
+        else if (PagesWindow.Player is { } player && e.Key is VirtualKey.GamepadView or VirtualKey.I)
         {
             // Consume on the tunnelling pass so View/I cannot also activate a player control.
             e.Handled = true;
             if (!e.KeyStatus.WasKeyDown) player.ToggleDebugStats();
         }
-        else if (sender is Frame { Content: PlayerPage scroller } && scroller.ScrollDebugStats(e.Key))
+        else if (PagesWindow.Player is { } scroller && scroller.ScrollDebugStats(e.Key))
             e.Handled = true;
 #endif
     }
@@ -222,11 +205,12 @@ public sealed partial class App : Application
     private static void OnPreviewKeyUp(object sender, KeyRoutedEventArgs e)
     {
         // A Select released after navigation must not activate the incoming page's first control.
-        if (DropsInput(sender, e.Key)) e.Handled = true;
-        else if (sender is Frame { Content: PlayerPage transport } && transport.HandlePlayerKey(PlayerTransportKey(e), keyDown: false, firstDown: false))
+        if (PagesWindow.DropsKey(IsBack(e.Key))) e.Handled = true;
+        else if (PagesWindow.IsForLayer(e.OriginalSource)) OverlayLayer.OnKey(e, isDown: false);
+        else if (PagesWindow.Player is { } transport && transport.HandlePlayerKey(PlayerTransportKey(e), keyDown: false, firstDown: false))
             e.Handled = true;
 #if DEBUG_SERVER
-        else if (sender is Frame { Content: PlayerPage } && e.Key is VirtualKey.GamepadView or VirtualKey.I)
+        else if (PagesWindow.Player is not null && e.Key is VirtualKey.GamepadView or VirtualKey.I)
             e.Handled = true;
 #endif
     }
@@ -236,19 +220,19 @@ public sealed partial class App : Application
         e.OriginalKey is VirtualKey.GamepadA or VirtualKey.NavigationAccept ? VirtualKey.GamepadA : e.Key;
 
     /// <summary>Routes system Back through the same policy as keyboard Escape and Backspace.</summary>
-    private static void OnBackRequested(Frame frame, BackRequestedEventArgs args)
+    private static void OnBackRequested(BackRequestedEventArgs args)
     {
         // Names the source of an unexpected stop (a remote, HDMI-CEC or a controller).
         Log.Info("back: system");
 #if DEBUG_SERVER
-        DebugNavigationHistory.Shared.Add("back", $"system page={frame.Content?.GetType().Name}");
+        DebugNavigationHistory.Shared.Add("back", "system page=" + PagesWindow.DebugScreenName);
 #endif
         // Unhandled, the system would close the app at its root: ask first (BK-1 item 5).
-        args.Handled = GoBack(frame) || AskToLeave(frame);
+        args.Handled = PagesWindow.GoBack();
     }
 
     /// <summary>Escape follows Back everywhere; Backspace does so only outside text fields.</summary>
-    private static void OnBackKey(Frame frame, KeyRoutedEventArgs args)
+    private static void OnBackKey(KeyRoutedEventArgs args)
     {
         try
         {
@@ -264,16 +248,16 @@ public sealed partial class App : Application
                 return;
             }
 
-            if (args.KeyStatus.WasKeyDown && XamlFocusRouter.Applies(frame))
+            if (args.KeyStatus.WasKeyDown && PagesWindow.IgnoresHeldBack)
             {
                 args.Handled = true;
                 return;
             }
             Log.Info($"back: key={args.Key} original={args.OriginalKey}");
 #if DEBUG_SERVER
-            DebugNavigationHistory.Shared.Add("back", $"key {args.OriginalKey} page={frame.Content?.GetType().Name}");
+            DebugNavigationHistory.Shared.Add("back", $"key {args.OriginalKey} page={PagesWindow.DebugScreenName}");
 #endif
-            args.Handled = GoBack(frame) || AskToLeave(frame);
+            args.Handled = PagesWindow.GoBack();
             if (args.Key == VirtualKey.Escape && !args.Handled)
             {
                 // Unhandled system Back leaves the app at its root; Escape has no OS fallback.
@@ -285,31 +269,5 @@ public sealed partial class App : Application
         {
             Log.Error("Back key", ex);
         }
-    }
-
-    /// <summary>Asks before Back closes the app; false when nothing could ask.</summary>
-    private static bool AskToLeave(Frame frame) =>
-        frame.Content is ShellPage shell && OverlayLayer.AskToLeave(shell, shell.CaptureBarFocus());
-
-    /// <summary>Offers Back to what is open over the page, then to the page, before navigating, without returning to sign-in.</summary>
-    internal static bool GoBack(Frame frame)
-    {
-        // Except for the player, as in DropsInput.
-        if (PageFrame.IsTransitioning && frame.Content is not PlayerPage)
-        {
-            return true;
-        }
-
-        if (OverlayLayer.TakesBack() || frame.Content is IBackHandler page && page.OnBack())
-            return true;
-
-        // Never Back into sign-in: once signed in, Back from Home leaves the app (Skyline §7).
-        if (!frame.CanGoBack || frame.BackStack[^1].Parameter is RustAppEntry { Kind: RustAppEntry.SignInKind })
-        {
-            return false;
-        }
-
-        frame.GoBack();
-        return true;
     }
 }

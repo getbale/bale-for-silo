@@ -7,7 +7,6 @@ mod show;
 
 use bale_core::api::ApiError;
 use bale_core::request_calls::{RequestedTitle, Shown, TitleArguments};
-use serde::Deserialize;
 use ui::detail_content::{self, State};
 use ui::detail_event::{About, Subject};
 use ui::detail_loading::LoadingShape;
@@ -23,13 +22,12 @@ use self::show::{Day, Focused};
 pub type Event = page::Event<detail_content::Event, Call>;
 pub type Step = page::Step<Draw, Call>;
 
-/// What a page starts with, from the host's JSON.
-#[derive(Debug, Deserialize)]
+/// What a page starts with.
+#[derive(Debug)]
 pub struct Start {
     /// Whose requests: the host counts the viewers, and every call says whose it is.
     pub viewer: u64,
     /// "movie" or "series".
-    #[serde(rename = "type")]
     pub media_type: String,
     pub tmdb_id: i64,
 }

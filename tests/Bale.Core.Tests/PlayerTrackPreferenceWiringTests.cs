@@ -10,7 +10,6 @@ namespace Bale.Core.Tests;
 /// once its change commits; silo-roku 3ae62aa: Detail reads its choices again after such a player). The pages compile
 /// only on Windows, so their wiring is pinned by source here; the decisions are native/bale-core/src/player_session/tests/track_picks.rs.
 /// </summary>
-[Collection("What the player left")]
 public class PlayerTrackPreferenceWiringTests
 {
     private static string Read(string name) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, name)).ReplaceLineEndings("\n");
@@ -80,7 +79,7 @@ public class PlayerTrackPreferenceWiringTests
         // A save never fails playback, tells the Detail page underneath, and outlives the player: no attempt token.
         var save = tracks[tracks.IndexOf("private void SaveTrackPicks(", StringComparison.Ordinal)..];
         InOrder(save, "try", "attempt.Play?.TakePlayedTracks(attempt.Request.Detail)",
-            "TrackChoiceReturn.Record(write);", "_ = SaveTrackPreferenceAsync(attempt.Client.Detail, write, kind);",
+            "PagesWindow.TracksSaved(write);", "_ = SaveTrackPreferenceAsync(attempt.Client.Detail, write, kind);",
             "catch (Exception ex) { LogFailure(\"track preference\", ex); }", "await feed.SaveTrackPreferenceAsync(write);");
         Assert.DoesNotContain("Cancellation", save);
     }
@@ -100,14 +99,18 @@ public class PlayerTrackPreferenceWiringTests
 
     /// <summary>
     /// The title's page gives up its picks of those kinds and reads the title again, which brings the choices the server now holds
-    /// (native/bale-app/src/title_page/tests/returns.rs). The next title's page takes it, whichever that is (RustTitleEntryTests).
+    /// (native/bale-app/src/title_page/tests/returns.rs). One player can follow another before that: what each saved counts.
     /// </summary>
     [Fact]
-    public void TheReturnIsTakenOnce()
+    public void WhatOnePlayerAfterAnotherSavedAddsUp()
     {
-        TrackChoiceReturn.Record(TitleTestSupport.TrackWrite("show", new AudioPreferenceUpdate { AudioTrackIndex = 0 }));
-        TrackChoiceReturn.Record(TitleTestSupport.TrackWrite("show", new SubtitlePreferenceUpdate { SubtitleTrackIndex = -1 }));
-        Assert.Equal(new PlayerTrackChoiceReturn("show", true, true), TrackChoiceReturn.Take());
-        Assert.Null(TrackChoiceReturn.Take());
+        var saved = PlayerTrackChoiceReturn.With(null, TitleTestSupport.TrackWrite("show", new AudioPreferenceUpdate { AudioTrackIndex = 0 }));
+        Assert.Equal(new PlayerTrackChoiceReturn("show", true, false), saved);
+        saved = PlayerTrackChoiceReturn.With(saved, TitleTestSupport.TrackWrite("show", new SubtitlePreferenceUpdate { SubtitleTrackIndex = -1 }));
+        Assert.Equal(new PlayerTrackChoiceReturn("show", true, true), saved);
+        // Until a title's page has it (navigation/tests/player.rs).
+        XboxSource.InOrder(XboxSource.Read("Services/PagesWindow.Player.cs"), "_savedTracks = PlayerTrackChoiceReturn.With(_savedTracks, write);",
+            "Tell(WindowEvent.TracksSaved(_savedTracks));");
+        Assert.Contains("if (page.IsTitle) _savedTracks = null;", XboxSource.Read("Services/PagesWindow.Asks.cs"));
     }
 }

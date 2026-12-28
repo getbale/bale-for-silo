@@ -28,7 +28,7 @@ internal static class ToneMapPrepare
     internal static bool Wanted =>
         Volatile.Read(ref _state) == Idle && ConsoleToneMapPolicy.ComputePassWrapperSupported(FfmpegWrapperVersion.Value);
 
-    /// <summary>Home rests (RustAppPage.Rest.cs; UI thread, where the display's facts are read). Returns at once.</summary>
+    /// <summary>Home rests (HostedPage; UI thread, where the display's facts are read). Returns at once.</summary>
     internal static void ForHome()
     {
         if (!Wanted || !ConsoleToneMapRuntime.IsAvailable || PlaybackResources.Lifetime.Active) return;

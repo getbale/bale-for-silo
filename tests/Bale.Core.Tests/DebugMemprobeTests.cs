@@ -99,7 +99,7 @@ public class DebugMemprobeTests
         Assert.StartsWith("#if DEBUG_SERVER", route);
         Assert.Contains("Interlocked.CompareExchange(ref _playtestBusy, 1, 0)", route);
         Assert.Contains("\"409 Conflict\"", route);
-        Assert.Contains("CurrentPage(out _) is PlayerPage", route);
+        Assert.Contains("PagesWindow.Player is not null", route);
         Assert.True(route.IndexOf("if (inPlayer)", StringComparison.Ordinal) < route.IndexOf("Task.Factory.StartNew", StringComparison.Ordinal));
         Assert.Contains("TaskCreationOptions.LongRunning, TaskScheduler.Default", route);
         Assert.Contains("finally { Interlocked.Exchange(ref _playtestBusy, 0); }", route);

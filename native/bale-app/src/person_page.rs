@@ -13,7 +13,6 @@ use bale_core::grid_calls::{self, Cards, Profile, Source};
 use bale_core::page_calls::Widths;
 use bale_core::session_memory::Memory;
 use bale_core::title_calls::{TitleArguments, TitleMemory, Write};
-use serde::Deserialize;
 use ui::grid_content::{self, More, State};
 
 use crate::card_grid::{self, CardGrid, Draw, Place};
@@ -29,8 +28,8 @@ pub type Step = page::Step<Draw, Call>;
 /// The title of the drawn page, on the first row's line.
 pub const HEADING: &str = "In Your Library";
 
-/// What a page starts with, from the host's JSON.
-#[derive(Debug, Deserialize)]
+/// What a page starts with.
+#[derive(Debug)]
 pub struct Start {
     pub person_id: String,
 }

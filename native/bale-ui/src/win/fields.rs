@@ -103,10 +103,24 @@ pub struct FieldLayer {
     root: ContainerVisual,
     looks: Vec<(String, Look)>,
     views: Vec<(String, FieldView)>,
+    /// What is drawn stays in the container.
+    is_left: bool,
+}
+
+/// Ends the layer, and leaves what it has drawn to the container: the page it is on fades out.
+pub fn leave() {
+    with("leave", |layer| {
+        layer.is_left = true;
+        Ok(())
+    });
+    uninstall();
 }
 
 impl Drop for FieldLayer {
     fn drop(&mut self) {
+        if self.is_left {
+            return;
+        }
         if let Err(error) = self
             .container
             .Children()
@@ -134,6 +148,7 @@ impl FieldLayer {
             root,
             looks: Vec::new(),
             views: Vec::new(),
+            is_left: false,
         };
         layer.set_scale(scale)?;
         Ok(layer)

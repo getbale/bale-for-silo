@@ -61,7 +61,6 @@ impl StatusLineView {
             lines,
             centered: false,
             right: false,
-            system_font: None,
             spacing: 0.0,
         };
         self.part.reset()?;

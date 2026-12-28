@@ -69,7 +69,7 @@ internal static class Rav1gPrewarm
     }
 
     /// <summary>
-    /// Home rests (RustAppPage.Rest.cs; UI thread), and <paramref name="title"/> is its first AV1 title. Returns at once; on
+    /// Home rests (HostedPage; UI thread), and <paramref name="title"/> is its first AV1 title. Returns at once; on
     /// the thread pool, a Home with one asks the fork for every pipeline state, since which title will be played isn't
     /// known yet, beginning with what that one needs.
     /// </summary>

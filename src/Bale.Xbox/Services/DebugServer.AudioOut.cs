@@ -27,7 +27,7 @@ internal sealed partial class DebugServer
             var sounds = string.Empty;
             await OnUiAsync(() =>
             {
-                inPlayer = CurrentPage(out _) is PlayerPage;
+                inPlayer = PagesWindow.Player is not null;
                 sounds = ElementSoundPlayer.State.ToString();
                 if (!inPlayer && options.UiSoundsOff)
                 {

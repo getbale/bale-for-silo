@@ -43,7 +43,7 @@ impl Default for Silo {
 pub fn attach() -> Attach {
     let playback = json!({
         "audio": { "decode_codecs": ["aac", "eac3"], "passthrough": null }, "audio_language": "en",
-        "display": null, "played": null, "saved_tracks": null,
+        "display": null,
     });
     Attach {
         playback: Some(serde_json::from_value(playback).unwrap()),

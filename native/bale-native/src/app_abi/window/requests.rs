@@ -1,0 +1,47 @@
+//! What the pages ask for: some of it leads to another page, some is about the window, and the rest is the host's to do.
+
+use std::sync::Arc;
+
+use bale_app::host::Request;
+use bale_app::navigation::{Event, Navigation};
+use bale_app::window::host::{Ask, is_for_reading};
+
+use super::{ask, guarded, happen, screens, session, way};
+use crate::abi::app_abi::run;
+
+/// A page has asked for this, as it was drawn as `handle`. Its visit may be over by now.
+pub fn asked(app: u64, handle: u64, request: Arc<Request>) {
+    guarded("a request", || carry_out(app, handle, request));
+}
+
+fn carry_out(app: u64, handle: u64, request: Arc<Request>) {
+    let is_on_screen =
+        run::app_of(handle) == Some(app) && run::shown(app, |shown| shown.is_left) == Some(false);
+    if is_on_screen && screens::does(app, &request) {
+        return;
+    }
+    if Navigation::takes(&request) {
+        // Nobody else has it: only what the page says of its focus is said twice.
+        if let Some(request) = Arc::into_inner(request) {
+            let request = Box::new(request);
+            happen(Event::Asked { page: app, request });
+        }
+        return;
+    }
+    let is_over = is_for_reading(&request)
+        || matches!(
+            *request,
+            Request::FocusPage | Request::OpenAgain | Request::OverShell { .. }
+        );
+    if !is_on_screen && is_over {
+        return;
+    }
+    let viewer = session::viewer();
+    let is_current = way(|way| way.visit(app, viewer.as_ref()).is_current);
+    ask(&Ask::Request {
+        page: app,
+        is_on_screen,
+        is_current: is_current.unwrap_or_default(),
+        request: &request,
+    });
+}

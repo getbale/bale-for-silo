@@ -327,7 +327,6 @@ impl ShellView {
             lines: 1,
             centered: false,
             right: false,
-            system_font: None,
             spacing: 0.0,
         };
         surface.set(self.scale, vec![ground, words])

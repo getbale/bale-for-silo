@@ -9,7 +9,7 @@ internal sealed partial class DebugServer
             return ("400 Bad Request", "state must be play, pause or toggle\n");
         try
         {
-            var control = await OnFfmpegUiAsync(() => CurrentPage(out _) is PlayerPage player
+            var control = await OnFfmpegUiAsync(() => PagesWindow.Player is { } player
                 ? player.DebugSetPlaybackAsync(request)
                 : Task.FromResult((Status: "409 Conflict", Body: "no active player pipeline\n")));
             return await control;
@@ -29,7 +29,7 @@ internal sealed partial class DebugServer
         try
         {
             // Use the media-safe dispatcher: never format native/media exception messages.
-            var seek = await OnFfmpegUiAsync(() => CurrentPage(out _) is PlayerPage player
+            var seek = await OnFfmpegUiAsync(() => PagesWindow.Player is { } player
                 ? player.DebugSeekAsync(request)
                 : Task.FromResult((Status: "409 Conflict", Body: "no active player pipeline\n")));
             return await seek;

@@ -88,6 +88,11 @@ pub trait Page: 'static {
         None
     }
 
+    /// Bale's start screen is over the page until it says what it has ([`Request::Cover`]).
+    fn starts_covered(&self) -> bool {
+        false
+    }
+
     /// The title that the page has just asked the host to do something with ([`Request::OpenPlayer`], [`Request::WarmDecoder`]).
     fn handed_title(&self, _id: &str) -> Option<&Arc<Title>> {
         None

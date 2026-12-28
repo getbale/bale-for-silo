@@ -4,7 +4,6 @@ using System.Text;
 using Bale.Core.Connection;
 using Bale.Core.Native;
 using Bale.Xbox.Controls;
-using Bale.Xbox.Views;
 using Windows.ApplicationModel.Core;
 using Windows.Foundation;
 using Windows.Gaming.Input;
@@ -113,8 +112,7 @@ namespace Bale.Xbox.Services;
 ///   GET  /overlays        card overlays: source (profile|server-default|built-in), enabled, preset, the source document,
 ///                         computed badge sizes for poster and wide cards (and the displayed card), and the focused card's badges per position
 ///   GET  /artwork-loads   native picture-cache measurements for recent page loads
-///   GET  /reentry         re-entry memory ablations, each on|off (docs/ui-memory.md, "Home re-entry bisect")
-///   POST /reentry?fade=off&overlap=on…  change any of them (memory only; all on after a restart); reset=1 turns all on
+///   GET  /reentry         says that nothing is left of the re-entry experiments (docs/ui-memory.md, "Home re-entry bisect")
 ///   GET  /mem?gc=1        managed GC heap vs app memory (with its level), held pressure, memory events; gc=1 first forces a full collection + finalizers
 ///   POST /mem?action=peaks-reset  reset GPU ledger peaks to current residency
 ///   GET  /mem-pressure    what the pressure tool holds, App memory and its level, MemoryManager events (docs/ui-memory.md, "Memory pressure")
@@ -303,7 +301,7 @@ internal sealed partial class DebugServer
         var target = new Uri("http://bale" + parts[1]);
         var path = target.AbsolutePath.TrimEnd('/');
         var query = ParseQuery(target.Query, out var duplicateQueryKeys);
-        if (duplicateQueryKeys && path is ("/layout" or "/reentry" or "/open" or "/play" or "/play-url" or "/home" or "/navlog" or "/playtest-ffmpeg" or "/ffmpeg-tune" or "/delivery" or "/packet-source" or "/stats-rows" or "/frame-trace" or "/display-match" or "/network-limits" or "/rust-home" or "/rust-landing" or "/rust-detail" or "/rust-settings" or "/rust-profiles" or "/rust-signin" or "/rust-profile-editor" or "/rust-player" or "/rust-calendar" or "/rust-requests" or "/rust-home-sections" or "/rust-dialogs" or "/rust-shell" or "/rust-pages" or "/rust-ui-trueline" or "/gc" or "/frame-log" or "/start-budget" or "/seek-watchdog" or "/media-fault" or "/captions" or "/audio-track" or "/engine-events" or "/engine-target" or "/output-depth" or "/av1-decoder" or "/rav1g-tune" or "/av1-claim" or "/memprobe" or "/mem-pressure" or "/gpu-timing" or "/audio-tap" or "/audio-out-test" or "/webview-test"))
+        if (duplicateQueryKeys && path is ("/layout" or "/open" or "/play" or "/play-url" or "/home" or "/navlog" or "/playtest-ffmpeg" or "/ffmpeg-tune" or "/delivery" or "/packet-source" or "/stats-rows" or "/frame-trace" or "/display-match" or "/network-limits" or "/rust-home" or "/rust-landing" or "/rust-detail" or "/rust-settings" or "/rust-profiles" or "/rust-signin" or "/rust-profile-editor" or "/rust-player" or "/rust-calendar" or "/rust-requests" or "/rust-home-sections" or "/rust-dialogs" or "/rust-shell" or "/rust-pages" or "/rust-ui-trueline" or "/gc" or "/frame-log" or "/start-budget" or "/seek-watchdog" or "/media-fault" or "/captions" or "/audio-track" or "/engine-events" or "/engine-target" or "/output-depth" or "/av1-decoder" or "/rav1g-tune" or "/av1-claim" or "/memprobe" or "/mem-pressure" or "/gpu-timing" or "/audio-tap" or "/audio-out-test" or "/webview-test"))
             return ("400 Bad Request", "query keys must appear at most once\n");
 
         switch (method, path)
@@ -523,13 +521,8 @@ internal sealed partial class DebugServer
                 return ("200 OK", await OnUiAsync(DebugArtworkLoads.Describe));
 
             case ("GET", "/reentry"):
-                if (query.Count != 0) return ("400 Bad Request", "usage: GET /reentry\n");
-                return ("200 OK", DebugReentry.Switches.Describe() + "\n");
-
             case ("POST", "/reentry"):
-                if (!DebugReentry.Switches.TryApply(query))
-                    return ("400 Bad Request", $"usage: POST /reentry?{{{DebugReentrySwitches.Names}}}=on|off or reset=1\n");
-                return ("200 OK", DebugReentry.Switches.Describe() + "\n");
+                return ("200 OK", NoReentry + "\n");
 
             case ("GET", "/mem"):
                 if (query.Count > 1 || (query.Count == 1 && query.GetValueOrDefault("gc") is not "1"))
@@ -595,7 +588,7 @@ internal sealed partial class DebugServer
                 await OnFfmpegUiAsync(() =>
                 {
                     PlayerPage.ForcePlayerFailure = query["mode"] == "fail-on";
-                    if (PlayerPage.ForcePlayerFailure && CurrentPage(out _) is PlayerPage player) player.ResetPlayerLayer();
+                    if (PlayerPage.ForcePlayerFailure && PagesWindow.Player is { } player) player.ResetPlayerLayer();
                     return true;
                 });
                 return await RustPlayerStatsAsync();
@@ -620,7 +613,7 @@ internal sealed partial class DebugServer
 
             case ("GET", "/rust-shell"):
                 if (query.Count != 0) return ("400 Bad Request", RustShellUsage);
-                return ("200 OK", await OnUiAsync(ShellPage.DebugStats));
+                return ("200 OK", await OnUiAsync(PagesWindow.DebugShellStats));
 
             case ("POST", "/rust-shell"):
                 var fault = query.Count == 1 ? query.Keys.First() : null;
@@ -628,9 +621,9 @@ internal sealed partial class DebugServer
                     return ("400 Bad Request", RustShellUsage);
                 return ("200 OK", await OnUiAsync(() =>
                 {
-                    if (fault == "fail") ShellPage.DebugFail(query[fault] == "on");
-                    else ShellPage.DebugOffline(query[fault] == "on");
-                    return ShellPage.DebugStats();
+                    if (fault == "fail") PagesWindow.DebugFailShell(query[fault] == "on");
+                    else PagesWindow.DebugOffline(query[fault] == "on");
+                    return PagesWindow.DebugShellStats();
                 }));
 
 
@@ -643,7 +636,7 @@ internal sealed partial class DebugServer
                     return ("400 Bad Request", RustPagesUsage);
                 return ("200 OK", await OnUiAsync(() =>
                 {
-                    Bale.Xbox.Controls.RustPageFailure.FailOpens = query["fail"] == "on";
+                    RustUi.FailOpens(query["fail"] == "on");
                     return RustPagesStats();
                 }));
 
@@ -705,7 +698,7 @@ internal sealed partial class DebugServer
                 if (query.Count != 0)
                     return ("400 Bad Request", "usage: GET /start-budget or POST /start-budget?seconds={1..120|default}&hang={none|open|ready}\n");
                 return ("200 OK", DebugStartBudget.Describe()
-                    + await OnUiAsync(() => CurrentPage(out _) is PlayerPage budgetPlayer ? budgetPlayer.DebugStartBudgetState : "mount: none\n"));
+                    + await OnUiAsync(() => PagesWindow.Player is { } budgetPlayer ? budgetPlayer.DebugStartBudgetState : "mount: none\n"));
 
             case ("POST", "/start-budget"):
                 // PlayerPage.StartBudget.cs: a shorter budget and a one-shot hang, to watch a mount that never starts reach
@@ -723,7 +716,7 @@ internal sealed partial class DebugServer
                 if (query.Count != 0)
                     return ("400 Bad Request", "usage: GET /seek-watchdog or POST /seek-watchdog?seconds={1..120|default}&hang={none|once}\n");
                 return ("200 OK", DebugSeekWatchdog.Describe()
-                    + await OnUiAsync(() => CurrentPage(out _) is PlayerPage watchdogPlayer ? watchdogPlayer.DebugSeekWatchdogState : "seek: none\n"));
+                    + await OnUiAsync(() => PagesWindow.Player is { } watchdogPlayer ? watchdogPlayer.DebugSeekWatchdogState : "seek: none\n"));
 
             case ("GET", "/network-limits"):
                 return ("200 OK", $"Network limits: {DebugNetworkLimits.Mode}; applies to the next playback attempt\n");
@@ -924,8 +917,8 @@ internal sealed partial class DebugServer
                 var bufferingFound = false;
                 var bufferingState = await OnUiAsync(() =>
                 {
-                    bufferingFound = CurrentPage(out _) is PlayerPage;
-                    return CurrentPage(out _) is PlayerPage player ? player.DebugBuffering : "no active player\n";
+                    bufferingFound = PagesWindow.Player is not null;
+                    return PagesWindow.Player is { } player ? player.DebugBuffering : "no active player\n";
                 });
                 return (bufferingFound ? "200 OK" : "409 Conflict", bufferingState);
 
@@ -938,7 +931,7 @@ internal sealed partial class DebugServer
                 var stallStatus = "409 Conflict";
                 var stallBody = await OnUiAsync(() =>
                 {
-                    if (CurrentPage(out _) is not PlayerPage player) return "no active player\n";
+                    if (PagesWindow.Player is not { } player) return "no active player\n";
                     var (stallCode, stallText) = player.DebugBufferingStall(stallMs);
                     stallStatus = stallCode;
                     return stallText;
@@ -996,7 +989,7 @@ internal sealed partial class DebugServer
                     var inPlayer = false;
                     await OnUiAsync(() =>
                     {
-                        inPlayer = CurrentPage(out _) is PlayerPage;
+                        inPlayer = PagesWindow.Player is not null;
                         return string.Empty;
                     });
                     if (inPlayer) return ("409 Conflict", "leave the player first\n");
@@ -1018,7 +1011,7 @@ internal sealed partial class DebugServer
                     var inPlayer = false;
                     await OnUiAsync(() =>
                     {
-                        inPlayer = CurrentPage(out _) is PlayerPage;
+                        inPlayer = PagesWindow.Player is not null;
                         return string.Empty;
                     });
                     if (inPlayer) return ("409 Conflict", "leave the player first\n");
@@ -1032,14 +1025,14 @@ internal sealed partial class DebugServer
             case ("POST", "/fault/change-account"):
                 return ("200 OK", await OnUiAsync(() =>
                 {
-                    if (CurrentPage(out _) is not RustAppPage page || !page.DebugFailAccountChange()) return "open Change account first\n";
+                    if (!PagesWindow.DebugFailAccountChange()) return "open Change account first\n";
                     return "account error triggered\n";
                 }));
             case ("POST", "/fault/playback"):
                 var injected = false;
                 var playbackBody = await OnUiAsync(() =>
                 {
-                    injected = CurrentPage(out _) is PlayerPage player && player.DebugFailPlayback();
+                    injected = PagesWindow.Player is { } player && player.DebugFailPlayback();
                     return injected ? "injected playback decoding failure; one replan, then error\n"
                         : "no active player pipeline\n";
                 });
@@ -1076,89 +1069,54 @@ internal sealed partial class DebugServer
 
     private static (string Status, string Body) Show(string path)
     {
-        if (Window.Current.Content is not Frame frame || Session.Client?.IsSignedIn != true)
+        if (Session.Client?.IsSignedIn != true)
         {
             return ("409 Conflict", "previews require an existing signed-in session\n");
         }
 
         if (path == "/show/requests-sample")
         {
-            CloseAuthPreview(frame, all: true);
-            if (ShellPage.Current is not { } shell) return ("409 Conflict", "the shell is not open\n");
-            if (!shell.OpenRequestsSample()) return ("409 Conflict", "leave the Requests page first\n");
+            PagesWindow.Tell(WindowEvent.DebugClosePreviews());
+            if (!PagesWindow.DebugHasShell) return ("409 Conflict", "the shell is not open\n");
+            if (PagesWindow.DebugDrawnPage?.Kind.StartsWith("requests", StringComparison.Ordinal) == true)
+                return ("409 Conflict", "leave the Requests page first\n");
+            PagesWindow.Tell(WindowEvent.DebugPreview("requests"));
             return ("200 OK", "Requests sample opened: built-in rows, no feed read; Select on a card and Cancel/Remove only show a toast; Back leaves\n");
         }
 
         if (path == "/show/home")
         {
-            CloseAuthPreview(frame, all: true);
+            PagesWindow.Tell(WindowEvent.DebugClosePreviews());
             return ("200 OK", "returned to the signed-in app; session unchanged\n");
         }
 
         if (path is "/show/profiles/manage" or "/show/profile/create" or "/show/profile/edit" or "/show/profile/picture" or "/show/profile/pin")
         {
-            CloseAuthPreview(frame, all: true);
-            var profiles = RustAppEntry.ProfilesPreview(opensPad: path == "/show/profile/pin");
-            // Keep the fixture picker under both editors: Save/Back cannot enter the real household.
-            frame.Navigate(typeof(RustAppPage), profiles);
-            if (path is not ("/show/profiles/manage" or "/show/profile/pin"))
+            // The fixture picker stays under both editors: Save/Back cannot enter the real household.
+            PagesWindow.Tell(path switch
             {
-                var edited = path is "/show/profile/edit" or "/show/profile/picture" ? "fixture-viewer" : null;
-                var editor = RustAppEntry.ProfileEditor(profiles, edited);
-                frame.Navigate(typeof(RustAppPage), editor);
-                if (path == "/show/profile/picture") frame.Navigate(typeof(RustAppPage), RustAppEntry.ProfilePicture(editor, edited));
-            }
+                "/show/profile/create" => WindowEvent.DebugPreview("new_profile"),
+                "/show/profile/edit" => WindowEvent.DebugPreview("edit_profile"),
+                "/show/profile/picture" => WindowEvent.DebugPreview("profile_picture"),
+                _ => WindowEvent.DebugPreview("profiles", json => json.WriteBoolean("opens_pad", path == "/show/profile/pin")),
+            });
             return ("200 OK", "profile preview opened; Save/Delete only change this disposable household; primary PIN 1234; Back or show home returns; signed-in profile unchanged\n");
         }
 
         // Only disposable fixtures: even Connect, password submission, switch/remove and consent stay in memory.
-        var fixture = new ConnectionPreview();
-        if (path == "/show/servers")
+        HostedPage.Preview = new ConnectionPreview();
+        PagesWindow.Tell(path switch
         {
-            CloseAuthPreview(frame, all: true);
-            frame.Navigate(typeof(RustAppPage), RustAppEntry.AccountsPreview(fixture));
-        }
-        else if (path == "/show/accounts")
-        {
-            CloseAuthPreview(frame, all: true);
-            frame.Navigate(typeof(RustAppPage), RustAppEntry.ChangeAccountPreview(fixture));
-        }
-        else
-        {
-            var first = path switch
-            {
-                "/show/server" => SignInSample.Address,
-                "/show/server/http-warning" => SignInSample.Consent,
-                "/show/server/discovery" => SignInSample.Nearby,
-                "/show/login/expired" => SignInSample.Expired,
-                "/show/login/password" => SignInSample.Password,
-                _ => SignInSample.Code,
-            };
-            CloseAuthPreview(frame, all: true);
-            frame.Navigate(typeof(RustAppPage), RustAppEntry.SignInPreview(fixture, first));
-        }
+            "/show/servers" => WindowEvent.DebugPreview("accounts"),
+            "/show/accounts" => WindowEvent.DebugPreview("change_account"),
+            "/show/server" => WindowEvent.DebugSignInPreview(SignInSample.Address),
+            "/show/server/http-warning" => WindowEvent.DebugSignInPreview(SignInSample.Consent),
+            "/show/server/discovery" => WindowEvent.DebugSignInPreview(SignInSample.Nearby),
+            "/show/login/expired" => WindowEvent.DebugSignInPreview(SignInSample.Expired),
+            "/show/login/password" => WindowEvent.DebugSignInPreview(SignInSample.Password),
+            _ => WindowEvent.DebugSignInPreview(SignInSample.Code),
+        });
         return ("200 OK", "connection preview opened; no network requests or saved-state writes; Back or show home returns\n");
-    }
-
-    internal static bool CloseAuthPreview(Frame frame, bool all = false)
-    {
-        var closed = false;
-        while (frame.Content is RustAppPage { IsProfilePreview: true } or RustAppPage { IsConnectionPreview: true })
-        {
-            if (!frame.CanGoBack)
-            {
-                // Profile previews must never re-resolve, select or persist a real profile, even without an opener.
-                if (frame.Content is RustAppPage { IsProfilePreview: true }) break;
-                Session.ContinueToHome(frame);
-                closed = true;
-                break;
-            }
-            closed = true;
-            frame.GoBack();
-            if (!all) break;
-        }
-        if (closed) frame.ForwardStack.Clear();
-        return closed;
     }
 
     /// <summary>A real gamepad press and release, so focus, XY navigation, ItemClick and Back behave exactly as with a controller.</summary>
@@ -1266,9 +1224,7 @@ internal sealed partial class DebugServer
         {
             return "nothing focused";
         }
-#if DEBUG_SERVER
-        if (element.Name == "RustShellFocus" && ShellPage.Current?.RustShellFocusText() is { } shell) return shell;
-#endif
+        if (PagesWindow.DebugBarFocus is { } shell) return shell;
 
         var name = AutomationProperties.GetName(element);
         return $"{Describe(element)} text=\"{TextOf(element, 6, visibleOnly: true)}\""
@@ -1300,12 +1256,12 @@ internal sealed partial class DebugServer
     private static bool MatchesWait(DebugWaitCondition condition)
     {
         if (condition.Kind == "page")
-            return CurrentPage(out _)?.GetType().Name.Contains(condition.Value, StringComparison.OrdinalIgnoreCase) == true;
+            return PagesWindow.DebugPageName?.Contains(condition.Value, StringComparison.OrdinalIgnoreCase) == true;
         if (condition.Kind == "focus")
             return DescribeFocus().Contains(condition.Value, StringComparison.OrdinalIgnoreCase);
         var elements = ScreenElements(OpenPopups());
         if (condition.Kind == "loaded")
-            return !PageFrame.IsTransitioning && !elements.Any(element => StatusKind(element) == "loading");
+            return !PagesWindow.IsFading && !elements.Any(element => StatusKind(element) == "loading");
         return elements.Any(element => (element switch
         {
             TextBlock block => block.Text,
@@ -1315,36 +1271,22 @@ internal sealed partial class DebugServer
         }).Contains(condition.Value, StringComparison.OrdinalIgnoreCase));
     }
 
-    private static Page? CurrentPage(out ShellPage? shell)
-    {
-        // PageFrame retains an outgoing page in its template during fades. Frame.Content, not a
-        // search for the first visual Page, is the navigation journal's current destination.
-        var page = Window.Current.Content is Frame frame ? frame.Content as Page : Window.Current.Content as Page;
-        shell = page as ShellPage;
-        return shell?.ContentPage ?? page;
-    }
+    private const string NoReentry = "nothing to switch any more: Rust draws every page, and keeps none drawn that nobody sees";
 
     private static string DescribePage()
     {
-        var page = CurrentPage(out var shell);
-        var route = page switch
-        {
-            RustAppPage => RustUi.DescribeApp(),
-            _ => string.Empty,
-        };
-        var rust = (page as IRustSurface)?.RustLayer is { } layer ? "\nRust visual: " + layer.Describe() : string.Empty;
-        return DebugScreenText.Compact((page?.GetType().Name ?? "none")
-            + (shell is null ? string.Empty : $" tab={shell.DebugTab}")
-            + (route.Length == 0 ? string.Empty : " " + route), 320) + rust;
+        var route = PagesWindow.DebugDescribePage();
+        return DebugScreenText.Compact((PagesWindow.DebugPageName ?? "none")
+            + (PagesWindow.DebugHasShell ? " tab=" + PagesWindow.DebugTab : string.Empty)
+            + (route.Length == 0 ? string.Empty : " " + route), 320);
     }
 
     private static string ElementName(FrameworkElement element) =>
-        element.GetType().Name + (string.IsNullOrEmpty(element.Name) ? string.Empty : "#" + element.Name);
+        PagesWindow.DebugNameOf(element);
 
-    // The layer over the pages stays open once made, also with nothing in it, so it isn't an overlay to dismiss.
     private static List<(Popup Popup, FrameworkElement Root)> OpenPopups() =>
         VisualTreeHelper.GetOpenPopups(Window.Current).Reverse()
-            .Where(popup => popup.IsOpen && popup.IsHitTestVisible && !OverlayLayer.IsPlace(popup) && popup.Visibility == Visibility.Visible && popup.Opacity != 0)
+            .Where(popup => popup.IsOpen && popup.IsHitTestVisible && popup.Visibility == Visibility.Visible && popup.Opacity != 0)
             .Where(popup => popup.Child is FrameworkElement)
             .Select(popup => (popup, (FrameworkElement)popup.Child)).ToList();
 
@@ -1353,12 +1295,8 @@ internal sealed partial class DebugServer
         if (element.Visibility != Visibility.Visible || element.Opacity <= 0 || depth > 60) yield break;
         yield return element;
         if (element is PasswordBox) yield break; // Never read native/revealed credential template parts.
-        if (element is PageFrame frame)
-        {
-            if (frame.Content is FrameworkElement page)
-                foreach (var child in VisibleElements(page, depth + 1)) yield return child;
-            yield break;
-        }
+        // A player that was left still fades out in the window's tree.
+        if (!PagesWindow.DebugIsOnScreen(element)) yield break;
         for (var i = 0; i < VisualTreeHelper.GetChildrenCount(element); i++)
         {
             if (VisualTreeHelper.GetChild(element, i) is FrameworkElement child)
@@ -1453,7 +1391,7 @@ internal sealed partial class DebugServer
     {
         var builder = new StringBuilder("Page: " + DescribePage() + "\n");
         builder.Append("Server: ").Append(Bale.Core.Connection.AppSession.ServerVersion ?? "unknown").Append('\n');
-        if (CurrentPage(out _) is PlayerPage player)
+        if (PagesWindow.Player is { } player)
         {
             builder.Append("Player: ").Append(player.DebugPlayback).Append('\n');
             builder.Append("HDR output: ").Append(player.DebugHdrOutput).Append('\n');
@@ -1479,7 +1417,7 @@ internal sealed partial class DebugServer
         if (FocusManager.GetFocusedElement() is FrameworkElement focus)
         {
             // A Rust page's focus is inside its host: its name, as Narrator hears it.
-            if (focus is Controls.RustGridHost { FocusedName: { Length: > 0 } rustName })
+            if ((focus is Controls.RustGridHost drawn ? drawn.FocusedName : PagesWindow.DebugFocusedName) is { Length: > 0 } rustName)
                 builder.Append(" rust=\"").Append(EscapeText(DebugScreenText.Compact(rustName))).Append('"');
             else if (ContainingList(focus) is { } list)
             {
@@ -1741,10 +1679,9 @@ internal sealed partial class DebugServer
 
     private static string Describe(FrameworkElement element)
     {
-        var name = string.IsNullOrEmpty(element.Name) ? string.Empty : $"#{element.Name}";
         var content = element is ContentControl { Content: { } value and not UIElement } ? $" content={value}" : string.Empty;
         var focus = element is Control { FocusState: not FocusState.Unfocused } ? " (focused)" : string.Empty;
-        return $"{element.GetType().Name}{name}{content}{focus}";
+        return $"{PagesWindow.DebugNameOf(element)}{content}{focus}";
     }
 
     /// <summary>The first few TextBlock texts under an element, joined: what a person would read on it.</summary>

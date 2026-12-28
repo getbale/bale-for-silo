@@ -232,7 +232,7 @@ public sealed class DebugToneMapBenchTests
         var server = Read("DebugServer.cs.txt");
         var route = server[server.IndexOf("case (\"POST\", \"/tonemap-bench\")", StringComparison.Ordinal)..];
         route = route[..route.IndexOf("case (", 10, StringComparison.Ordinal)];
-        Assert.Contains("CurrentPage(out _) is PlayerPage", route);
+        Assert.Contains("PagesWindow.Player is not null", route);
         Assert.Contains("if (DebugStageGpuTiming.Enabled) return (\"409 Conflict\"", route);
         Assert.Contains("await Task.Run(() => DebugToneMapBench.Run(benchFrames))", route);
         var script = Read("bale-debug.sh");

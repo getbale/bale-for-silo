@@ -29,6 +29,7 @@ use super::overlay_drawing::{Drawing, Ground, View, with_dialog, with_menu};
 use super::overlay_notices::{Places, StatusLine, Toasts};
 use super::run::{self, Common};
 use super::timers::Waiting;
+use super::window;
 
 /// Tells the host something, as `Tell`'s JSON. It may ask the layer in turn, and move the focus.
 pub type Tells = extern "C" fn(json: *const u8, length: usize);
@@ -354,11 +355,18 @@ fn is_done(what: &str, done: Option<windows_core::Result<()>>) -> bool {
     }
 }
 
-fn tell(tell: &Tell) {
+/// Tells the host something.
+pub fn tell(tell: &Tell) {
     let (Some(tells), Ok(json)) = (with(|layer| layer.tells), serde_json::to_vec(tell)) else {
         return;
     };
     tells(json.as_ptr(), json.len());
+    // The host has kept what had the focus, or has let go of it.
+    match tell {
+        Tell::TakeFocus { .. } => window::layer_opens(),
+        Tell::GiveFocusBack | Tell::Closed => window::layer_closes(),
+        _ => {}
+    }
 }
 
 /// Gets a picture, later: its circle has an initial meanwhile.

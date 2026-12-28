@@ -16,7 +16,6 @@ use std::sync::Arc;
 
 use bale_core::api::ApiError;
 use bale_core::saved_servers::SavedServerState;
-use serde::Deserialize;
 use ui::input::Action;
 use ui::signin_content;
 use ui::text_entry::Notice;
@@ -36,17 +35,15 @@ pub use crate::profile_editor_page::Draw;
 pub type Event = page::Event<signin_content::Event, Call>;
 pub type Step = page::Step<Draw, Call>;
 
-#[derive(Clone, Debug, Default, Deserialize)]
+#[derive(Clone, Debug, Default)]
 pub struct Start {
     pub opens: Opens,
     /// With made-up servers, of which none is asked anything (debug server).
-    #[serde(default)]
     pub sample: Option<Sample>,
 }
 
 /// What the page is opened for.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Opens {
     /// To type an address: there is no server yet, or the viewer adds one.
     #[default]

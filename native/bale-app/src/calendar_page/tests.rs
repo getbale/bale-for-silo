@@ -115,11 +115,11 @@ fn at_home(today: &str) -> Attach {
 impl Visit {
     /// The page before it is on screen, in this language, with this filter kept.
     fn made(filter: Option<&str>, language: &str, library: Library) -> Self {
-        let start = json!({ "filter": filter, "languages": [language] });
-        Self::of(
-            CalendarPage::new(&serde_json::from_value(start).unwrap()),
-            library,
-        )
+        let start = Start {
+            filter: filter.map(Into::into),
+            languages: vec![language.into()],
+        };
+        Self::of(CalendarPage::new(&start), library)
     }
 
     /// The page before it is on screen, and a server with these releases.

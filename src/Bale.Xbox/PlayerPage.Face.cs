@@ -134,11 +134,11 @@ public sealed partial class PlayerPage : IPlayerFaceHost
             case PlayerRequestKind.AnswerPill: AnswerBufferingPill(number); break;
             case PlayerRequestKind.Retry: _ = RetryAsync(); break;
             case PlayerRequestKind.Leave: Leave(); break;
-            case PlayerRequestKind.RecordReturn: SeriesReturn.Record(AppPage.ReadPlayed(text)); break;
+            case PlayerRequestKind.RecordReturn: PagesWindow.Tell(WindowEvent.Played(AppPage.ReadPlayed(text))); break;
             case PlayerRequestKind.BeginStart: BeginNextStart(); break;
             case PlayerRequestKind.ReadFigures: GiveFiguresNow(); break;
             case PlayerRequestKind.PlayNext: _ = PlayNextAsync(text); break;
-            case PlayerRequestKind.GiveUp: GoBackFromHere(Frame); break;
+            case PlayerRequestKind.GiveUp: PagesWindow.LeavePlayer(this); break;
             case PlayerRequestKind.CoverSubtitles: _subtitles.SetCovered(number != 0, (uint)value); break;
             case PlayerRequestKind.HideSubtitles: SubtitleLayer.Opacity = number != 0 ? 0 : 1; break;
             case PlayerRequestKind.ShowHost: ShowFaceHost(number != 0); break;
@@ -221,10 +221,9 @@ public sealed partial class PlayerPage : IPlayerFaceHost
         if (_attempt is { } attempt) _nextHeadStart = PlayerRequest.BeginStart(attempt.Client);
     }
 
-    /// <summary>A fresh player for the next episode replaces this one, whose Back entry goes with it.</summary>
+    /// <summary>A fresh player for the next episode replaces this one, and has the same way back.</summary>
     private async Task PlayNextAsync(string start)
     {
-        var frame = Frame;
         try
         {
             // First of all, while the face still has it.
@@ -233,19 +232,13 @@ public sealed partial class PlayerPage : IPlayerFaceHost
             if (_suspended) return;
             _leaving = true;
             await ShutdownAsync();
-            if (!ReferenceEquals(frame?.Content, this)) return;
-            if (frame.Navigate(typeof(PlayerPage), new PlayerRequest(detail, tracks) { HeadStart = _nextHeadStart }) && frame.BackStack.Count > 0)
-                frame.BackStack.RemoveAt(frame.BackStack.Count - 1);
+            if (!ReferenceEquals(PagesWindow.Player, this)) return;
+            PagesWindow.OpenNext(new PlayerRequest(detail, tracks) { HeadStart = _nextHeadStart });
         }
         catch (Exception ex)
         {
             LogFailure("up next advance", ex);
-            GoBackFromHere(frame);
+            PagesWindow.LeavePlayer(this);
         }
-    }
-
-    private void GoBackFromHere(Windows.UI.Xaml.Controls.Frame? frame)
-    {
-        if (ReferenceEquals(frame?.Content, this) && frame.CanGoBack) frame.GoBack();
     }
 }

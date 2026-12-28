@@ -22,7 +22,7 @@ internal sealed partial class DebugServer
         "usage: GET /suboverlay | GET /suboverlay?events=1..500 (bitmap sink events since the last bind) | POST /suboverlay?action=load&url=<http(s) url>[&font=<http(s) url>...] | POST /suboverlay?action=clear\n";
 
     private static Task<(string Status, string Body)> SubtitleOverlayStatsAsync() => OnSubtitleOverlayUiAsync(() =>
-        CurrentPage(out _) is PlayerPage player
+        PagesWindow.Player is { } player
             ? ("200 OK", player.DebugSubtitleStats)
             : ("409 Conflict", "no active player page\n"));
 
@@ -39,7 +39,7 @@ internal sealed partial class DebugServer
         {
             if (pairs.Count != 1) return ("400 Bad Request", SubtitleOverlayUsage);
             Log.Info("Debug suboverlay: clear");
-            return await OnSubtitleOverlayUiAsync(() => CurrentPage(out _) is PlayerPage player
+            return await OnSubtitleOverlayUiAsync(() => PagesWindow.Player is { } player
                 ? player.DebugClearSubtitles()
                 : ("409 Conflict", "no active player page\n"));
         }
@@ -55,7 +55,7 @@ internal sealed partial class DebugServer
         }
 
         // Fail before downloading anything when there is nothing to draw over.
-        var ready = await OnSubtitleOverlayUiAsync(() => CurrentPage(out _) is PlayerPage
+        var ready = await OnSubtitleOverlayUiAsync(() => PagesWindow.Player is not null
             ? ("200 OK", string.Empty) : ("409 Conflict", "no active player page\n"));
         if (ready.Status != "200 OK") return ready;
 
@@ -85,7 +85,7 @@ internal sealed partial class DebugServer
             return ("400 Bad Request", $"subtitle text could not be decoded hr=0x{unchecked((uint)ex.HResult):X8}\n");
         }
 
-        var result = await OnSubtitleOverlayUiAsync(() => CurrentPage(out _) is PlayerPage player
+        var result = await OnSubtitleOverlayUiAsync(() => PagesWindow.Player is { } player
             ? player.DebugLoadSubtitles(format, text, fonts)
             : ("409 Conflict", "no active player page\n"));
         Log.Info($"Debug suboverlay: load format={format} bytes={script.Length} result={result.Status.Split(' ')[0]}");

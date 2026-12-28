@@ -146,7 +146,7 @@ does and carry out what it asks for.
    burned-in answer as the picked track. The track is matched through the plan's inventory row (embedded by stream
    index, external by place among the externals when language and codec agree). The write outlives the player; Up Next
    and the Detail page wait up to 1.5 s for it before reading, and Detail puts its own picks of the saved kinds back on
-   Auto and reads its choices again (`TrackChoiceReturn`). Console check pending.
+   Auto and reads its choices again (`PagesWindow.TracksSaved`). Console check pending.
 5. **Up Next** (10 s countdown, auto-play setting); this also brings "the last special continues
    into S1E1" from the upstream log.
    Verified on 0.1.576: started 24 s before the end of S1E1, the card rose at the credits marker

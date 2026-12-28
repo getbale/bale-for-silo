@@ -21,9 +21,9 @@ public sealed partial class PlayerPage
     private async Task MakeRoomAsync()
     {
         var began = Stopwatch.GetTimestamp();
-        // Keep outgoing art intact during PageFrame's fade. Once the player covers it,
+        // Keep outgoing art intact during the fade. Once the player covers it,
         // release cached UI before allocating a decoder/presenter in Xbox's shared pool.
-        if (Frame is PageFrame pageFrame) await pageFrame.WhenTransitionSettledAsync();
+        await PagesWindow.WhenSettledAsync();
         if (!_active || _leaving || _suspended) return;
         var fade = Stopwatch.GetElapsedTime(began);
         UiResidency.EnterPlayback();

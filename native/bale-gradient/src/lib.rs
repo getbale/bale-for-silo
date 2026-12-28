@@ -252,6 +252,26 @@ pub fn render_pair(
     }
 }
 
+/// Render an opaque elliptical gradient into a tightly packed BGRA8 buffer. The centre and the semi-axes are parts of
+/// the picture's size. False: the input is invalid.
+pub fn render_radial(
+    (width, height): (u32, u32),
+    center: [f32; 2],
+    radius: [f32; 2],
+    stops: &[Stop],
+    pixels: &mut [u8],
+) -> bool {
+    let is_sized = (1..=960).contains(&width)
+        && (1..=540).contains(&height)
+        && pixels.len() == (width * height * 4) as usize;
+    let ramp = Ramp::new_radial(center, radius, stops);
+    let Some(ramp) = ramp.filter(|_| is_sized && (1..=16).contains(&stops.len())) else {
+        return false;
+    };
+    render(width, height, Output::Gradient, &ramp, None, pixels);
+    true
+}
+
 fn render(
     width: u32,
     height: u32,
@@ -295,6 +315,40 @@ mod tests {
         assert_eq!(ramp.sample(0., 1.), stops[1].bgra);
         assert_eq!(ramp.sample(0.8, 0.8), [6., 18., 24., 255.]);
         assert_eq!(ramp.sample(0.5, 0.), stops[0].bgra);
+    }
+
+    #[test]
+    fn an_opaque_ellipse_has_the_levels_of_a_mask_for_each_channel() {
+        let colors = [[72., 58., 27., 255.], [16., 13., 12., 255.]];
+        let stops = [stop(0., colors[0]), stop(0.7, colors[1])];
+        let (center, radius, size) = ([0.3, 0.1], [1.2, 0.9], (48, 27));
+        let len = (size.0 * size.1 * 4) as usize;
+        let mut picture = vec![0; len];
+        assert!(render_radial(size, center, radius, &stops, &mut picture));
+        for channel in 0..4 {
+            let of = |color: [f32; 4]| [0., 0., 0., color[channel]];
+            let fade = [stop(0., of(colors[0])), stop(0.7, of(colors[1]))];
+            let ramp = Gradient {
+                start: center,
+                end: radius,
+                stops: fade.as_ptr(),
+                count: fade.len(),
+            };
+            let mut mask = vec![0; len];
+            // SAFETY: the stops and the buffer live for this call, and the buffer has the size that is said.
+            let done = unsafe {
+                let (top, none) = (&raw const ramp, std::ptr::null());
+                render_raw(size.0, size.1, 3, top, none, mask.as_mut_ptr(), len)
+            };
+            assert_eq!(done, 1);
+            let levels = |pixels: &[u8], at: usize| -> Vec<u8> {
+                pixels.iter().skip(at).step_by(4).copied().collect()
+            };
+            assert_eq!(levels(&picture, channel), levels(&mask, 3));
+        }
+        assert!(!render_radial((0, 27), center, radius, &stops, &mut []));
+        assert!(!render_radial(size, center, [0., 1.], &stops, &mut picture));
+        assert!(!render_radial(size, center, radius, &[], &mut picture));
     }
 
     #[test]

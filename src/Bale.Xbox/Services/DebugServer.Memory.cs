@@ -65,7 +65,7 @@ internal sealed partial class DebugServer
         builder.Append("UI lifetime: ").Append(DebugUiMemory.State.Describe())
             .Append("; rav1g-prewarm=").Append(Rav1gPrewarm.Requested ? "requested" : "not-requested").Append('\n');
         builder.Append("UI activity: ").Append(DebugUiMemory.State.DescribeActivity()).Append('\n');
-        builder.Append("Reentry: ").Append(DebugReentry.Switches.Describe()).Append('\n');
+        builder.Append("Reentry: ").Append(NoReentry).Append('\n');
         var ledger = DebugGpuMemory.Describe(out var videoBytes);
         var coreBytes = DebugRustMemory.CoreBytes();
         var gpuBytes = DebugRustMemory.GpuBytes();

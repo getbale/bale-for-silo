@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Net.Http;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -29,9 +28,6 @@ public sealed class AppPageTests
     private static void Same(JsonNode expected, string json) =>
         Assert.True(JsonNode.DeepEquals(expected, JsonNode.Parse(json)), $"expected {expected.ToJsonString()}, got {json}");
 
-    [Fact]
-    public void ASourceIsNamedAsThePageReadsIt() => Same(Samples("grid-sources.json")[0]!, GridSource.History().Json);
-
     /// <summary>host.json's <c>saved</c>.</summary>
     private static SavedServerState Saved
     {
@@ -53,44 +49,17 @@ public sealed class AppPageTests
         var numbers = new NumberFormatInfo { NumberGroupSeparator = ",", NumberGroupSizes = [3, 2] };
         var samples = Samples("host.json");
         Same(samples["attach"]!, Encoding.UTF8.GetString(
-            AppPage.Attach(true, 0xFF80C0FF, 0xFF4CAF50, numbers, new DateOnly(2026, 12, 26), isUnderShell: true, viewer: 3,
+            AppPage.Attach(0xFF80C0FF, 0xFF4CAF50, numbers, new DateOnly(2026, 12, 26), viewer: 3,
                 new LocalTime("Europe/Berlin", new[] { (-2209161600L, 53), (1711846800L, 120) }, "h:mm tt", ":", "AM", "PM"),
                 new KnownArtwork(3, false, EpisodeImagePreference.HideUnwatched),
-                new AppPlayback(new ClientAudioCapabilities(["aac", "eac3"]), "de", new DisplayVersionMatch(1080, []),
-                    new SeriesPlaybackReturn("series", "episode", 2) { UnresolvedFinishedEpisodeNumber = 7 },
-                    new PlayerTrackChoiceReturn("series", Audio: true, Subtitle: false)),
+                new AppPlayback(new ClientAudioCapabilities(["aac", "eac3"]), "de", new DisplayVersionMatch(1080, [])),
                 tomorrow: 1798326000,
                 lastViewer: new LastViewer("profile", null, ReadsAccount: true, IsOfferOpen: false),
                 new OnThisXbox("Cinema", "http://cinema.example/", "0.2.1", "Bale Test", null, "viewer", OpensLastProfile: true,
                     HardwareDecoding.Above1080p, 150, UsesXboxCaptions: true,
                     new SystemCaptionStyle("#ffff00", 75, 1.5, SystemCaptionFont.ProportionalWithSerifs, SystemCaptionEdge.Uniform),
                     BufferingQualityMode.Ask, "#e5a00d", "#80c0ff", new ServerConnection(null, Offered: true, Metered: false, IsTesting: true)),
-                saved: Saved, canGoBack: true, signIn: new(PlaybackTestSupport.Identity, "Cinema"))));
-        Same(samples["starts"]!,
-            AppPage.GridStart(new("""{"kind":"library","library_id":"7","title":"Movies","media_type":"movie"}"""), "profile", "{\"sort\":\"title\"}", true),
-            AppPage.GridStart(GridSource.History(), null, null, false),
-            AppPage.PersonStart("9"),
-            AppPage.SearchStart(),
-            AppPage.CalendarStart("trending", CultureInfo.GetCultureInfo("zh-Hant-TW")),
-            AppPage.HomeStart("profile"),
-            AppPage.HomeStart(""),
-            AppPage.RecommendedStart("7", "Movies", "movie"),
-            AppPage.ForYouStart(),
-            AppPage.RequestsStart(3, sample: false),
-            AppPage.RequestTitleStart(3, "movie", 7),
-            AppPage.TitleStart("series", "series", 2, "episode", "7"),
-            AppPage.ProfilesStart(adds: true),
-            AppPage.ProfileEditorStart("viewer"),
-            AppPage.ProfileEditorStart(null, sample: true),
-            AppPage.ProfilePictureStart(),
-            AppPage.SettingsStart(),
-            AppPage.HomeSectionsStart(),
-            AppPage.AccountsStart(),
-            AppPage.ChangeAccountStart(),
-            AppPage.SignInStart(SignInReason.Expired),
-            AppPage.SignInStart(SignInReason.Address, SignInSample.Nearby),
-            AppPage.ShellStart("profile", "Bale Test", "Cinema", new Uri("https://cinema.example/avatar.png")),
-            AppPage.ShellStart(null, "?", "cinema.example", picture: null));
+                saved: Saved, signIn: new(PlaybackTestSupport.Identity, "Cinema"))));
         // Late on the 17th in UTC is the 18th where the viewer is.
         var east = TimeZoneInfo.CreateCustomTimeZone("east", TimeSpan.FromHours(9), null, null);
         var now = new DateTimeOffset(2026, 12, 26, 20, 0, 0, TimeSpan.Zero);
@@ -103,27 +72,17 @@ public sealed class AppPageTests
         };
         var cinema = new Uri("https://cinema.example/");
         Same(samples["told"]!,
-            AppPage.Told("left"),
             AppPage.Told("field_text", json => json.WriteString("text", "a film ")),
-            AppPage.Told("reenter", json => json.WriteBoolean("fallback", true)),
-            AppPage.Told("reenter"),
-            AppPage.Told("entered"),
-            AppPage.Told("restore_focus"),
-            AppPage.Told("over_shell_failed"),
-            AppPage.Told("warning_retry"),
             AppPage.Told("day", json => AppPage.WriteDay(json, "2026-11-02T03:00:00Z", TimeZoneInfo.Utc, CultureInfo.GetCultureInfo("en-US"))),
             AppPage.Told("day", json => AppPage.WriteDay(json, "soon", TimeZoneInfo.Utc, CultureInfo.GetCultureInfo("en-US"))),
             AppPage.Told("display", json => AppPage.WriteDisplay(json, new DisplayVersionMatch(1080, []))),
             AppPage.Told("display", json => AppPage.WriteDisplay(json, null)),
             AppPage.Told("link", json => json.WriteBoolean("opened", true)),
-            AppPage.Told("play_failed"),
             AppPage.Told("pick_file", json => json.WriteString("file", "file")),
             AppPage.Told("play", json => json.WriteNumber("start", 12.5)),
             AppPage.Told("play", json => json.WriteNull("start")),
             AppPage.Told("account", json => json.WriteString("username", "account")),
             AppPage.Told("account", json => json.WriteString("username", (string?)null)),
-            AppPage.Told("signing_out"),
-            AppPage.Told("stays"),
             AppPage.Told("setting_kept", json => AppPage.WriteSettingKept(json, "uses_xbox_captions", isKept: false, "true")),
             AppPage.Told("setting_kept", json => AppPage.WriteSettingKept(json, "accent", isKept: true, null)),
             AppPage.Told("caption_style", json => AppPage.WriteCaptionStyle(json, "style",
@@ -136,17 +95,11 @@ public sealed class AppPageTests
             AppPage.Told("saved", json => BaleCoreConnection.WriteStateMembers(json, new([], [], null, null, []))),
             AppPage.Told("accounts_changed", json => json.WriteBoolean("is_done", true)),
             AppPage.Told("server_ready", json => AppPage.WriteServerReady(json, cinema, name: null, canGoBack: true)),
-            AppPage.Told("server_refused"),
             AppPage.Told("qr_code", json => AppPage.WriteQrCode(json, 7, "<svg/>")),
             AppPage.Told("qr_code", json => AppPage.WriteQrCode(json, 8, svg: null)),
-            AppPage.Told("sign_in_kept", json => json.WriteBoolean("is_kept", true)),
             AppPage.Told("look", json => AppPage.WriteLook(json, 0xFF80C0FF, 0xFF4CAF50)),
-            AppPage.Told("foreground"),
             AppPage.Told("reachability", json => json.WriteBoolean("is_offline", true)),
-            AppPage.Told("page_shown"),
-            AppPage.Told("left_up"),
-            AppPage.Told("nothing_to_recommend"),
-            AppPage.Told("show_requests_sample"));
+            AppPage.Told("page_shown"));
     }
 
     [Theory]

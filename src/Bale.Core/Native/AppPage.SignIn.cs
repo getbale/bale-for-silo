@@ -4,45 +4,14 @@ using Bale.Core.Connection;
 
 namespace Bale.Core.Native;
 
-/// <summary>What sign-in is opened for (native/bale-app's <c>sign_in_page::Opens</c>).</summary>
-public enum SignInReason
-{
-    /// <summary>To type an address: there is no server yet, or the viewer adds one.</summary>
-    Address,
-    /// <summary>The same, but nothing can be added: the list of servers can't be read, and must not be replaced.</summary>
-    UnreadableList,
-    /// <summary>To sign in to the open server.</summary>
-    Login,
-    /// <summary>The same, after the server ended the login.</summary>
-    Expired,
-    /// <summary>The same, from a page about accounts, which Back leads to.</summary>
-    Account,
-}
-
-/// <summary>What the debug server's sign-in shows first (<c>sign_in_page::Sample</c>).</summary>
-public enum SignInSample { Address, Consent, Nearby, Code, Expired, Password }
-
 /// <summary>What sign-in needs to know of this Xbox.</summary>
 /// <param name="Device">As a server gets to know it.</param>
 /// <param name="ServerName">What the open server is called, as far as this Xbox remembers it.</param>
 public sealed record SignInAttach(ClientIdentity Device, string? ServerName);
 
-/// <summary>What sign-in starts with and is told (native/bale-app's host.rs).</summary>
+/// <summary>What sign-in gets and is told (native/bale-app's host.rs).</summary>
 public sealed partial class AppPage
 {
-    internal static byte[] SignInStart(SignInReason opens, SignInSample? sample = null) => Json(json =>
-    {
-        json.WriteString("page", "sign_in");
-        json.WriteString("opens", SnakeCase(opens));
-        if (sample is { } first) json.WriteString("sample", SnakeCase(first));
-    });
-
-    /// <summary>Makes sign-in.</summary>
-    /// <param name="sample">With made-up servers, of which none is asked anything (debug server).</param>
-    public static AppPage SignIn(SignInReason opens, SignInSample? sample = null) => BaleCoreApi.CreatePageOfNobody(SignInStart(opens, sample));
-
-    private static string SnakeCase<T>(T value) where T : struct, Enum => JsonNamingPolicy.SnakeCaseLower.ConvertName(value.ToString());
-
     private static void WriteSignIn(Utf8JsonWriter json, SignInAttach attach)
     {
         json.WriteStartObject("sign_in");
@@ -83,7 +52,4 @@ public sealed partial class AppPage
         json.WriteNumber("ticket", ticket);
         json.WriteString("svg", svg);
     }
-
-    /// <summary>Whether the login that the page handed over is kept.</summary>
-    public void TellSignInKept(bool isKept) => Tell("sign_in_kept", json => json.WriteBoolean("is_kept", isKept));
 }

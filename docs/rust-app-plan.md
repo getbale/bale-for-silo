@@ -1,8 +1,8 @@
 # Plan: the rest of Bale in Rust, without .NET and XAML
 
-Status: approved by the owner on 2026-12-26. Steps 0 to 5, the bar (6a) and the player's first two parts (7a, 7b) are done; 6b and 7c are
-under way. When a step is done, its row gets the date and the readings. docs/rust-port.md holds what is ported already and the rules every
-port follows; they apply here too.
+Status: approved by the owner on 2026-12-26. Steps 0 to 5, the bar and the way between pages (6a, 6b) and the player's first three
+parts (7a to 7c) are done; 6c and 7d are under way. When a step is done, its row gets the date and the readings. docs/rust-port.md
+holds what is ported already and the rules every port follows; they apply here too.
 
 ## Where Bale stands
 
@@ -45,7 +45,9 @@ So roughly 45,000 lines have to be rewritten, and part of the debug tools.
   reaches its data and its drawing directly.
 - **A new crate, `bale-app`.** Each page, the player and the shell is a state with one function: an event comes in (a key, an answer,
   a timer), the changes go out (draw this, read that, open that page). No Windows calls in it, so it is tested on Linux.
-  C# keeps one small host for all of them (`RustAppPage`): it passes the keys on and opens what Rust asks for.
+  They are all in one window (`native/bale-native/src/app_abi/window`), which has the way between them
+  (`native/bale-app/src/navigation`). C# keeps one small host for it (`PagesWindow`): it passes the keys on, does what Rust asks
+  for, and opens the player.
   What such a page is, `native/bale-app/src/page.rs` says, and `host.rs` what it and the host tell each other.
 - **The outside goes last.** Once every page, the shell and the player are Rust, XAML holds a single element. Then the Rust program
   replaces the C# program in one step.
@@ -65,11 +67,11 @@ So roughly 45,000 lines have to be rewritten, and part of the debug tools.
 | 4 (done 2026-12-27) | Dialogs, card menus, PIN pad, toasts | readings below no worse; each kind opened, used and left on the Xbox |
 | 5 (done 2026-12-27) | Accounts and settings storage, server search, start-up | an update over the old version keeps every sign-in and setting |
 | 6a (done 2026-12-27) | The shell's top bar with its menus, what they read, the offline pill, and the back bar of the pushed pages | the bar's pictures are the same as before in every state |
-| 6b | The way between pages, Back, one place in the window for everything Rust draws, and the last things XAML draws: the start screen, a page that couldn't open, errors with Retry | XAML holds one element and the player |
+| 6b (done 2026-12-27) | The way between pages, Back, one place in the window for everything Rust draws, and the last things XAML draws: the start screen, a page that couldn't open, errors with Retry | XAML holds one element and the player |
 | 6c | Changing account and profile, signing out; leaving Bale and coming back; asking for Home and the server's fixed facts earlier at the start | nobody has to sign in again; leaving and coming back as before; Home's first picture earlier |
 | 7 | The player, in three parts: the session with the server (start, progress, quality, next episode); opening and showing the film; controls, options, subtitles, statistics | the same films as in step 0, each kind of route, HDR as far as our TV shows it |
 | 8 | The debug server, with the same commands, so the scripts keep working | |
-| 9 | **The switch:** the Rust program replaces the C# one; .NET, XAML and their packages leave the build | the full round of Xbox checks, the Store's certification kit, an update from the version before |
+| 9 | **The switch:** the Rust program replaces the C# one; .NET, XAML and their packages leave the build | pages fade as one picture (6b); the full round of Xbox checks, the Store's certification kit, an update from the version before |
 | 10 | Clean-up: the C# code and its tests go, `bale-cli` becomes Rust, building and documents follow | no C# in the repository |
 
 Steps 2, 3 and 4 can be shared between coders once step 1 has set the pattern. Step 7 can start before 3 to 6 are finished; only 9
@@ -85,7 +87,7 @@ moves last, in one step, and everything it talks to moves before it. Each part s
 |---|---|---|
 | 7a (done 2026-12-27) | The session with the server: start, head start, new plans, progress, stop, the journal, lost and ended sessions | no screen, no film, tested on Linux; the journal must change hands in one step, with the same file |
 | 7b (done 2026-12-27) | Subtitles, closed captions, picture subtitles | the most independent group; its drawing is Rust already |
-| 7c | What the viewer sees and presses: controls, options, pills, Up Next, notices, start screen | 78 names are shared inside this group, so it moves as a whole; a key needs its answer at once, so it is a direct call |
+| 7c (done 2026-12-27) | What the viewer sees and presses: controls, options, pills, Up Next, notices, start screen | 78 names are shared inside this group, so it moves as a whole; a key needs its answer at once, so it is a direct call |
 | 7d | Opening and closing the film: FFmpegInteropX, the engine, the swap chain, media controls, memory | opening and closing belong together (nine steps in a fixed order, partly off the UI thread); the test app of step 0 has the frame. HDMI's HDR switch stays C# as long as it can, since our TV can't prove it |
 | 7e | The flows that take the lock, as one state in `bale-app`, tested with a film and a server that are pretended | then nothing of the player is left in C# but its place in the page |
 
@@ -178,6 +180,30 @@ those by a shade. Tested on the Xbox: every menu and its sections, choosing anot
 "Leave Bale?", History, Settings and back to the avatar, quick moves along the tabs, the offline pill, a toast beside the avatar, the bar
 failing and coming back; the chosen library is kept over a restart; Edge in front with a menu open, and the menu stands there as before.
 The app has 3,700 lines of C# and XAML less.
+
+Part 7c (0.2.9032.421) reads the same: Home at 139 to 140 MiB in three fresh starts, 0.08 and 0.28 s for the page's first and last
+picture, half the keys under 1.02 ms and at most 6.50, the tour at 155, 600 and 191 MiB, no missed frame and no stall in the four films.
+A film starts as quickly as before (medians of five: H.264 0.83 s, HEVC 0.89 to 0.99 s). Sixty pictures of the player, taken before and
+after with the same keys, differ only in the time of day, live figures and running countdowns. Tested on the Xbox: every control, scrub
+and cancel, the triggers tapped and held, the bumpers, A and B of a real controller; every tab of Options; another audio track and other
+subtitles, which the title's page shows afterwards; closed captions; Skip Intro and Skip Credits, asked and automatic, credits that run
+to the end; the Up Next card counting down, hidden, and with Bale left meanwhile; Bale left while a trigger is held; the pill after
+buffering and "Restore quality"; the start screen; an error with Retry; the drawing failing and coming back. The app has 3,700 lines of
+C# and XAML less.
+
+Part 6b (0.2.9032.424) needs less memory: Home at 126 to 128 MiB in three fresh starts (139 to 140 before), the tour at 142, 600 and
+167 MiB (155, 600 and 191). 0.11 and 0.30 s for the page's first and last picture, half the keys under 1.08 ms and at most 6.57, no missed
+frame and no stall in the four films. Opening a title takes 370 to 390 ms until its fade is over, going back to Home 556 to 581, both as
+before; the debug log now says it for every page ("the window: ... settled after"). A film starts in 0.93 s (H.264) and 0.92 s (HEVC),
+medians of nine, within the spread of 7c's. Ninety-six pictures of all pages, taken before and after with the same keys, differ only in
+what the server had changed meanwhile and in titles that run; the error pages and warnings of the last XAML look as before but for the
+size of Retry on a page that couldn't open. Tested on the Xbox: keys and Back during fades, quick changes of tabs, Play and Back while the
+film still opens, an episode running into the next one, Bale left during a film and in the middle of a fade, pages and the bar failing and
+coming back, a new accent colour, fifteen round trips without a leak. The app has 3,600 lines of C# and XAML less.
+
+A page doesn't fade as one picture yet: for a moment its backdrop shows a hard left edge. Test panels on the Xbox say why: inside XAML's
+window composition fades each part on its own, whatever is put around them, so it can't have been different before. In a window without
+XAML it fades them as one, so step 9 ends it.
 
 What to expect: less memory in the menus, no more pauses from .NET's memory collection, a quicker start, a smaller package, much quicker
 builds, and one language. The test app used 68 to 80 MiB where Bale's Home used 211 to 235 (2026-12-11), but it had no server, no

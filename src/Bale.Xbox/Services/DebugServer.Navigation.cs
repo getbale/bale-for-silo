@@ -1,58 +1,14 @@
 #if DEBUG_SERVER
-using Bale.Core.Detail;
-using Bale.Xbox.Views;
+using Bale.Core.Native;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Input;
-using Windows.UI.Xaml.Navigation;
 
 namespace Bale.Xbox.Services;
 
 internal sealed partial class DebugServer
 {
     private static readonly SemaphoreSlim NavigationGate = new(1, 1);
-
-    internal static void RecordNavigation(NavigationEventArgs e)
-    {
-        var page = e.SourcePageType.Name;
-        var parameters = e.Parameter switch
-        {
-            PlayerRequest player => $"content={DebugNavigationHistory.Identity(player.Detail.ContentId)} file={DebugNavigationHistory.Identity(player.Selection.FileId ?? "auto")}",
-            SeriesDetailEntry series => $"content={DebugNavigationHistory.Identity(series.SeriesId)} episode={DebugNavigationHistory.Identity(series.EpisodeId ?? "none")} season={series.SeasonNumber}",
-            RustAppEntry { LibraryId: { } library } => $"library={DebugNavigationHistory.Identity(library)}",
-            RustAppEntry { Title: { } title } entry => RustAppPage.DebugHistoryParameters(entry, title),
-            RustAppEntry app => app.Kind,
-            _ => string.Empty,
-        };
-        DebugNavigationHistory.Shared.Add("page", $"{page} mode={e.NavigationMode} {parameters}".TrimEnd());
-    }
-
-    /// <summary>
-    /// A Back to the shell is prepared (return focus restored; the 500 ms fade-in starts now): how long it took from the
-    /// navigation's start, and whether the shell was the cached one or built anew.
-    /// </summary>
-    internal static void RecordShellReturn(bool fresh, long elapsedMs)
-    {
-        var shell = fresh ? "fresh" : "cached";
-        var timing = DebugHomeReturnTiming.Shared.Complete(elapsedMs);
-        DebugNavigationHistory.Shared.Add("page", $"ShellPage return prepared ms={elapsedMs} shell={shell}");
-        if (timing is not null)
-        {
-            DebugNavigationHistory.Shared.Add("page", $"HomeReturn timing {timing}");
-            Log.Info($"Shell: return prepared in {elapsedMs} ms ({shell} shell) | {timing}");
-        }
-        else
-        {
-            Log.Info($"Shell: return prepared in {elapsedMs} ms ({shell} shell)");
-        }
-    }
-
-    /// <summary>A new Detail's first screen is shown (DebugDetailOpenTiming): where the opening spent its time.</summary>
-    internal static void RecordDetailOpen(string timing)
-    {
-        DebugNavigationHistory.Shared.Add("page", $"DetailOpen timing {timing}");
-        Log.Info($"Detail: opened | {timing}");
-    }
 
     /// <summary>A focus decision worth tracing (navlog kind "focus"): where a page put focus on its return, and why.</summary>
     internal static void RecordFocus(string detail)
@@ -61,13 +17,8 @@ internal sealed partial class DebugServer
         Log.Info("Focus: " + detail);
     }
 
-    internal static void RecordDetailReturn(long elapsedMs)
-    {
-        DebugNavigationHistory.Shared.Add("page", $"Detail return prepared ms={elapsedMs}");
-        Log.Info($"Detail: return prepared in {elapsedMs} ms");
-    }
-
-    private static string NavigationFocus() => FocusManager.GetFocusedElement() is FrameworkElement element
+    private static string NavigationFocus() => PagesWindow.DebugFocusElement is { } drawn ? drawn
+        : FocusManager.GetFocusedElement() is FrameworkElement element
         ? DebugNavigationHistory.Identity(element.GetType().Name) + "#" + DebugNavigationHistory.Identity(element.Name)
         : "none";
 
@@ -132,23 +83,20 @@ internal sealed partial class DebugServer
     {
         if (Session.Client is not { IsSignedIn: true, ProfileId: { Length: > 0 } profile } client)
             return ("409 Conflict", "no profile selected\n");
-        if (Window.Current.Content is not Frame frame) return ("409 Conflict", "no navigation frame\n");
         bool SameProfile() => ReferenceEquals(Session.Client, client) && client.ProfileId == profile;
-        var wasPlayer = frame.Content is PlayerPage;
-        if (frame.Content is PlayerPage previous)
+        if (PagesWindow.Player is { } previous)
         {
             await previous.DebugStopForNavigationAsync().WaitAsync(cancellation);
-            if (!SameProfile() || !ReferenceEquals(frame.Content, previous))
+            if (!SameProfile() || !ReferenceEquals(PagesWindow.Player, previous))
                 return ("409 Conflict", "navigation or profile changed while stopping the player\n");
         }
         cancellation.ThrowIfCancellationRequested();
         if (OpenPopups().Count > 0) return ("409 Conflict", "dismiss the open overlay before playback\n");
         var handoff = new PlayerRequest(request.Detail(), new(DebugPlayUrlRequest.FileId), request.StartSeconds, true) { DebugUrl = request };
-        if (!frame.Navigate(typeof(PlayerPage), handoff) || frame.Content is not PlayerPage player)
-            return ("500 Internal Server Error", "Player navigation failed\n");
-        // Back returns to the previous non-player page, never to a stopped player that starts itself again.
-        if (wasPlayer && frame.BackStack.Count > 0) frame.BackStack.RemoveAt(frame.BackStack.Count - 1);
-        while (SameProfile() && ReferenceEquals(frame.Content, player))
+        // Back returns to the page below, never to a stopped player that starts itself again.
+        PagesWindow.DebugOpenPlayer(handoff);
+        if (PagesWindow.Player is not { } player) return ("500 Internal Server Error", "Player navigation failed\n");
+        while (SameProfile() && ReferenceEquals(PagesWindow.Player, player))
         {
             cancellation.ThrowIfCancellationRequested();
             if (player.DebugNavigationFailed)
@@ -156,7 +104,7 @@ internal sealed partial class DebugServer
                 var failure = player.DebugNavigationFailure;
                 return (failure.Status, failure.Body + NavigationSummary());
             }
-            if (player.IsLoaded && player.DebugNavigationReady && !PageFrame.IsTransitioning)
+            if (player.IsLoaded && player.DebugNavigationReady && !PagesWindow.IsFading)
                 return ("200 OK", NavigationSummary());
             await Task.Delay(50, cancellation);
         }
@@ -166,7 +114,7 @@ internal sealed partial class DebugServer
     private static string NavigationSummary()
     {
         var summary = "Page: " + DescribePage() + "\n";
-        if (CurrentPage(out _) is PlayerPage player)
+        if (PagesWindow.Player is { } player)
             return summary + "Player: " + player.DebugPlayback + "\n" + player.DebugPlanDelivery;
         return summary + "Focus: " + DescribeFocus() + "\n";
     }
@@ -176,15 +124,13 @@ internal sealed partial class DebugServer
         // Never choose a profile or use a saved profile on behalf of the test.
         if (Session.Client is not { IsSignedIn: true, ProfileId: { Length: > 0 } profile } client)
             return ("409 Conflict", "no profile selected\n");
-        if (Window.Current.Content is not Frame frame)
-            return ("409 Conflict", "no navigation frame\n");
 
         bool SameProfile() => ReferenceEquals(Session.Client, client) && client.ProfileId == profile;
-        if (frame.Content is PlayerPage previous)
+        if (PagesWindow.Player is { } previous)
         {
             await previous.DebugStopForNavigationAsync().WaitAsync(cancellation);
             cancellation.ThrowIfCancellationRequested();
-            if (!SameProfile() || !ReferenceEquals(frame.Content, previous))
+            if (!SameProfile() || !ReferenceEquals(PagesWindow.Player, previous))
                 return ("409 Conflict", "navigation or profile changed while stopping the player\n");
         }
         if (!SameProfile()) return ("409 Conflict", "profile changed during navigation\n");
@@ -192,38 +138,34 @@ internal sealed partial class DebugServer
 
         if (request is null)
         {
-            if (!frame.Navigate(typeof(ShellPage))) return ("500 Internal Server Error", "Home navigation failed\n");
-            frame.BackStack.Clear();
-            frame.ForwardStack.Clear();
-            var shell = frame.Content as ShellPage;
-            while (SameProfile() && ReferenceEquals(frame.Content, shell))
+            // A new shell: an old Home, still there from before, must not satisfy the command.
+            PagesWindow.Tell(WindowEvent.DebugHome());
+            if (!PagesWindow.DebugHasShell) return ("500 Internal Server Error", "Home navigation failed\n");
+            while (SameProfile() && PagesWindow.DebugHasShell)
             {
                 cancellation.ThrowIfCancellationRequested();
-                if (shell?.DebugHomeReady == true && !PageFrame.IsTransitioning)
+                if (PagesWindow.DebugHomeReady && !PagesWindow.IsFading)
                     return ("200 OK", NavigationSummary() + "Back stack: empty\n");
                 await Task.Delay(50, cancellation);
             }
             return ("409 Conflict", "Home navigation was superseded\n");
         }
 
-        var wasPlayer = frame.Content is PlayerPage;
-        // Detail as the app opens it (ShellPage.OpenDetail, DetailRoute): episodes and seasons open their series in place.
-        if (!DetailRoute.Navigate(frame, client, request.ContentId) || frame.Content is not RustAppPage { ShowsTitle: true } detail)
+        // As the pages open it: episodes and seasons open their series in place. A player that was stopped is no way back.
+        if (PagesWindow.DebugOpenTitle(request.ContentId) is not { } detail)
             return ("500 Internal Server Error", "Detail navigation failed\n");
-        // A stopped player must never become a Back destination that starts itself again.
-        if (wasPlayer && frame.BackStack.Count > 0) frame.BackStack.RemoveAt(frame.BackStack.Count - 1);
-        while (SameProfile() && ReferenceEquals(frame.Content, detail))
+        var title = PagesWindow.DebugTitle(detail, client);
+        while (SameProfile() && ReferenceEquals(PagesWindow.DebugDrawnPage, detail))
         {
             cancellation.ThrowIfCancellationRequested();
-            var title = detail.DebugTitle;
             var state = title.State.State;
             if (state == "not-found") return ("404 Not Found", "unknown content id\n");
             if (state == "failed") return ("500 Internal Server Error", "Detail load failed\n");
-            if (state == "loaded" && detail.IsLoaded && !PageFrame.IsTransitioning)
+            if (state == "loaded" && !PagesWindow.IsFading)
             {
                 var selection = await title.SelectPlaybackAsync(request, cancellation);
                 cancellation.ThrowIfCancellationRequested();
-                if (!SameProfile() || !ReferenceEquals(frame.Content, detail))
+                if (!SameProfile() || !ReferenceEquals(PagesWindow.DebugDrawnPage, detail))
                     return ("409 Conflict", "navigation or profile changed during file selection\n");
                 if (selection.Status != "200 OK") return selection;
                 if (!play) return ("200 OK", NavigationSummary() + "Status: loaded\n" + title.Selection);
@@ -231,8 +173,8 @@ internal sealed partial class DebugServer
                 cancellation.ThrowIfCancellationRequested();
                 await title.OpenPlayerAsync(request, cancellation);
                 if (!SameProfile()) return ("409 Conflict", "profile changed during playback handoff\n");
-                if (frame.Content is not PlayerPage player) return ("409 Conflict", "Detail Play handoff failed; no player opened\n");
-                while (SameProfile() && ReferenceEquals(frame.Content, player))
+                if (PagesWindow.Player is not { } player) return ("409 Conflict", "Detail Play handoff failed; no player opened\n");
+                while (SameProfile() && ReferenceEquals(PagesWindow.Player, player))
                 {
                     cancellation.ThrowIfCancellationRequested();
                     if (player.DebugNavigationFailed)
@@ -240,7 +182,7 @@ internal sealed partial class DebugServer
                         var failure = player.DebugNavigationFailure;
                         return (failure.Status, failure.Body + NavigationSummary());
                     }
-                    if (player.IsLoaded && player.DebugNavigationReady && !PageFrame.IsTransitioning)
+                    if (player.IsLoaded && player.DebugNavigationReady && !PagesWindow.IsFading)
                         return ("200 OK", NavigationSummary());
                     await Task.Delay(50, cancellation);
                 }
