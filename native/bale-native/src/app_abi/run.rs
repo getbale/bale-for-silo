@@ -514,7 +514,7 @@ fn of_drawn<T>(handle: u64, read: impl FnOnce(&dyn Running) -> T) -> Option<(u64
 }
 
 /// The drawn page shows its focus while the host's is on the page, and the page's isn't beside it.
-fn show_focus(handle: u64) {
+pub fn show_focus(handle: u64) {
     let is_active = APPS.with_borrow_mut(|apps| {
         let shown = apps.drawn(handle)?;
         let is_elsewhere = shown.is_focus_elsewhere();

@@ -9,7 +9,7 @@ use bale_app::window::focus::Moved;
 use bale_app::window::host::{Ask, Holder};
 
 use super::{ask, later, way, with};
-use crate::abi::app_abi::{overlays, tell};
+use crate::abi::app_abi::{overlays, run, tell};
 use crate::abi::bale_ui_focus;
 
 /// The host's element got the window's focus or lost it.
@@ -30,6 +30,14 @@ pub fn element_changed(has_focus: bool) {
 pub fn screen_leaves() {
     with(|window| window.focus.screen_leaves());
     settle();
+}
+
+/// A page has just been drawn, which begins as if it had the focus. One that places it itself has none before it says so.
+pub fn page_opened(app: u64, handle: u64) {
+    with(|window| window.focus.page_opened());
+    if way(|way| way.target(app).is_some_and(Target::places_focus)) == Some(true) {
+        run::show_focus(handle);
+    }
 }
 
 /// The page under the bar goes.
