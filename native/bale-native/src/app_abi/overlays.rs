@@ -26,14 +26,12 @@ use super::above;
 #[cfg(feature = "debug-probes")]
 use super::overlay_drawing;
 use super::overlay_drawing::{Drawing, Ground, View, with_dialog, with_menu};
+use super::overlay_host::Host;
 use super::overlay_notices::{Places, StatusLine, Toasts};
 use super::run::{self, Common};
 use super::timers::Waiting;
 use super::window;
 use crate::console;
-
-/// Tells the host something, as `Tell`'s JSON. It may ask the layer in turn, and move the focus.
-pub type Tells = extern "C" fn(json: *const u8, length: usize);
 
 thread_local! {
     static LAYER: RefCell<Option<Layer>> = const { RefCell::new(None) };
@@ -49,7 +47,7 @@ struct Layer {
     /// The app's own files.
     assets: PathBuf,
     ui: UiThread,
-    tells: Tells,
+    host: Host,
     timers: HashMap<Timer, Waiting>,
     /// Made for the first one.
     toast: Option<Toasts>,
@@ -78,7 +76,7 @@ pub fn open(
     compositor: Compositor,
     container: ContainerVisual,
     assets: PathBuf,
-    tells: Tells,
+    host: Host,
 ) -> windows_core::Result<()> {
     let places = Places::new(&compositor, &container)?;
     LAYER.set(Some(Layer {
@@ -87,7 +85,7 @@ pub fn open(
         places,
         assets,
         ui: UiThread::current()?,
-        tells,
+        host,
         timers: HashMap::new(),
         toast: None,
         status: None,
@@ -363,11 +361,13 @@ fn is_done(what: &str, done: Option<windows_core::Result<()>>) -> bool {
 
 /// Tells the host something.
 pub fn tell(tell: &Tell) {
-    let (Some(tells), Ok(json)) = (with(|layer| layer.tells), serde_json::to_vec(tell)) else {
+    let Some(host) = with(|layer| layer.host.clone()) else {
         return;
     };
     window::reads::layer_tells(tell);
-    tells(json.as_ptr(), json.len());
+    if !host.hears(tell) {
+        return;
+    }
     // The host has kept what had the focus, or has let go of it.
     match tell {
         Tell::TakeFocus { .. } => window::layer_opens(),

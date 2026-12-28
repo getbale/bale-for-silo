@@ -22,7 +22,7 @@ use super::attempt::Attempts;
 use super::controls::{Controls, FaceWork};
 use super::error_screen::ErrorScreen;
 use super::films::Films;
-use super::host::{Host, HostFacts};
+use super::host::{Host, PlaceFacts};
 use super::outside::Outside;
 use super::questions::Questions;
 use super::stats::Statistics;
@@ -59,7 +59,7 @@ pub struct Visit {
     happened: RefCell<VecDeque<Happened>>,
     steps: Steps,
     /// What the page said before the step at hand.
-    facts: Cell<HostFacts>,
+    facts: Cell<PlaceFacts>,
     wake: RefCell<Wake>,
     clock: RefCell<Option<Clock>>,
     pub attempts: Attempts,
@@ -191,7 +191,7 @@ impl Visit {
     }
 
     /// What the page said last.
-    pub fn facts(&self) -> HostFacts {
+    pub fn facts(&self) -> PlaceFacts {
         self.facts.get()
     }
 

@@ -399,7 +399,7 @@ struct Hears {
 
 impl Listener for Hears {
     fn log(&self, lines: &str) {
-        (self.log)(lines.as_ptr(), lines.len());
+        (self.log)(lines);
     }
 
     fn hear(&self, film: u64, news: News) {

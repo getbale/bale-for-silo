@@ -7,16 +7,17 @@
 mod abi;
 mod attempt;
 mod controls;
-mod controls_abi;
+pub mod controls_abi;
 #[cfg(feature = "debug-probes")]
 mod debug;
 #[cfg(feature = "debug-probes")]
 mod debug_abi;
 mod drawing;
-mod error_screen;
+pub mod error_screen;
 mod films;
-mod host;
-mod layer;
+pub mod from_host;
+pub mod host;
+pub mod layer;
 mod opening;
 mod orders;
 pub mod outside;
@@ -25,6 +26,7 @@ mod questions;
 pub mod session;
 mod start;
 mod stats;
+pub mod subtitle_place;
 mod subtitles;
 mod visit;
 mod world;

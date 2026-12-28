@@ -18,7 +18,8 @@ use windows_core::{IInspectable, Interface};
 use super::super::{E_INVALIDARG, E_POINTER, E_UNEXPECTED, OK, text};
 #[cfg(feature = "debug-probes")]
 use super::give;
-use super::overlays::{self, Tells};
+use super::overlay_host::{Host, Tells};
+use super::overlays;
 
 /// Gives the layer over every page its place: a container over the whole window that nothing else draws in.
 ///
@@ -53,7 +54,7 @@ pub unsafe extern "C" fn bale_app_overlays_open(
             .and_then(|compositor| Ok((compositor, container.cast::<ContainerVisual>()?)));
         match place {
             Ok((compositor, container)) => {
-                match overlays::open(compositor, container, assets.into(), tells) {
+                match overlays::open(compositor, container, assets.into(), Host::App(tells)) {
                     Ok(()) => OK,
                     Err(error) => error.code().0,
                 }

@@ -39,7 +39,12 @@ pub unsafe extern "C" fn bale_console_begin(
     let Some(system) = Windows::new(ui, *calls) else {
         return E_POINTER;
     };
-    let begin = || console::begin(Box::new(system), wrapper.to_owned());
+    begin(system, wrapper.to_owned())
+}
+
+/// The same for either host. `wrapper`: FFmpegInteropX's version.
+pub fn begin(system: Windows, wrapper: String) -> i32 {
+    let begin = || console::begin(Box::new(system), wrapper);
     match std::panic::catch_unwind(std::panic::AssertUnwindSafe(begin)) {
         Ok(()) => OK,
         Err(_) => E_UNEXPECTED,

@@ -23,7 +23,7 @@ use ui::log;
 use ui::win::UiThread;
 
 use super::{
-    answer, connection, guarded, happen, keys, log_refused, questions, run, this_xbox, way, with,
+    ask, connection, guarded, happen, keys, log_refused, questions, run, this_xbox, way, with,
 };
 use crate::abi::app_abi::{calls, create, tell};
 use crate::abi::player;
@@ -98,8 +98,7 @@ impl Host for Session {
             Taker::Page(page) => return keys::page_takes_back(page),
             // The host has the debug server's sample of Home, which is in the player's place.
             Taker::Player => {
-                player::takes_back()
-                    || answer::<Answer>(&Ask::PlayerBack).is_some_and(|answer| answer.is_done)
+                player::takes_back() || ask(&Ask::PlayerBack).is_some_and(|answer| answer.is_done)
             }
             Taker::Menu(shell) => run::back(shell, true, false),
             Taker::Bar(shell) => run::back(shell, false, keys::page_has_focus()),
@@ -173,7 +172,7 @@ pub fn does(call: Call) -> Answer {
 
 fn ask_host(call: Call) -> Answer {
     let is_shell = matches!(call, Call::ShellComes);
-    let answer = answer(&Ask::Call(call)).unwrap_or_default();
+    let answer = ask(&Ask::Call(call)).unwrap_or_default();
     if is_shell {
         player::session::replay_at_launch();
         connection::follow_network();
@@ -225,7 +224,7 @@ fn follow() {
         (session.id(), viewer)
     });
     if with(|window| window.told.replace(whose) != Some(whose)) == Some(true) {
-        super::ask(&Ask::Session);
+        ask(&Ask::Session);
     }
 }
 

@@ -148,7 +148,7 @@ impl Visit {
         let mut face = face?;
         let facts = self.complete(facts);
         self.controls.last.set(facts);
-        let mut drawn = Drawn::new(self.host, Rc::clone(&self.controls.layer));
+        let mut drawn = Drawn::new(self.host.clone(), Rc::clone(&self.controls.layer));
         let answer = work(&mut face, (facts, &mut drawn));
         *self.controls.face.borrow_mut() = Some(face);
         Some(answer)
@@ -159,8 +159,8 @@ impl Visit {
         let page = self.facts();
         facts.day_seconds = page.day_seconds;
         for (is_so, flag) in [
-            (page.animates(), Facts::ANIMATIONS),
-            (page.is_host_focused(), Facts::HOST_FOCUSED),
+            (page.animates, Facts::ANIMATIONS),
+            (page.is_host_focused, Facts::HOST_FOCUSED),
             (self.outside.shows_notice(), Facts::NOTICE_SHOWS),
         ] {
             facts.flags |= if is_so { flag } else { 0 };

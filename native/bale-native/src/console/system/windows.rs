@@ -48,30 +48,44 @@ pub struct HostCalls {
 
 const _: () = assert!(size_of::<HostCalls>() == 24);
 
+type Log = Box<dyn Fn(&str) + Send + Sync>;
+
 pub struct Windows {
     ui: UiThread,
-    log: extern "C" fn(*const u8, usize),
+    log: Log,
     av1: Option<extern "C" fn() -> i32>,
-    display_match: extern "C" fn(*const u8, usize),
+    /// None: nobody but Rust wants to know it.
+    display_match: Option<extern "C" fn(*const u8, usize)>,
     region: WindowsRegion,
 }
 
 impl Windows {
-    /// None: a function is missing.
+    /// For the app in C#. None: a function is missing.
     pub fn new(ui: UiThread, calls: HostCalls) -> Option<Self> {
+        let log = calls.log?;
+        let log = Box::new(move |line: &str| log(line.as_ptr(), line.len()));
         Some(Self {
-            ui,
-            log: calls.log?,
             av1: calls.av1,
-            display_match: calls.display_match?,
-            region: WindowsRegion::default(),
+            display_match: Some(calls.display_match?),
+            ..Self::of_program(ui, log)
         })
+    }
+
+    /// For the program in Rust, which has none of the debug server's switches.
+    pub fn of_program(ui: UiThread, log: Log) -> Self {
+        Self {
+            ui,
+            log,
+            av1: None,
+            display_match: None,
+            region: WindowsRegion::default(),
+        }
     }
 }
 
 impl System for Windows {
     fn log(&self, line: &str) {
-        (self.log)(line.as_ptr(), line.len());
+        (self.log)(line);
     }
 
     fn now_ms(&self) -> u64 {
@@ -104,10 +118,13 @@ impl System for Windows {
     }
 
     fn show_match(&self, found: Option<&VersionMatch>) {
+        let Some(display_match) = self.display_match else {
+            return;
+        };
         let json = found.and_then(|found| serde_json::to_vec(found).ok());
         match json {
-            Some(json) => (self.display_match)(json.as_ptr(), json.len()),
-            None => (self.display_match)(std::ptr::null(), 0),
+            Some(json) => display_match(json.as_ptr(), json.len()),
+            None => display_match(std::ptr::null(), 0),
         }
     }
 

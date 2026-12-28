@@ -182,11 +182,13 @@ mod film;
 mod gpu_layer;
 #[cfg(windows)]
 mod gpu_library;
+#[cfg(windows)]
+pub use abi::program;
 
 /// What became of a key.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(i32)]
-enum Reply {
+pub enum Reply {
     /// Not one of the page's keys.
     NotHandled = 0,
     /// The page's, edges included, so that XAML moves no focus for it.

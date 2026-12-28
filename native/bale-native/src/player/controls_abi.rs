@@ -9,9 +9,9 @@ use ui::log;
 use super::super::{E_HANDLE, OK, S_FALSE};
 use super::with;
 
-const KEY_DOWN: u32 = 1;
-const KEY_FIRST: u32 = 2;
-const KEY_MODIFIER: u32 = 4;
+pub const KEY_DOWN: u32 = 1;
+pub const KEY_FIRST: u32 = 2;
+pub const KEY_MODIFIER: u32 = 4;
 
 fn press(key: i32, flags: u32) -> Press {
     Press {

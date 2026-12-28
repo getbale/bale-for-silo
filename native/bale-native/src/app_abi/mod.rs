@@ -12,6 +12,7 @@ mod fields;
 mod follow;
 mod over_page;
 mod overlay_drawing;
+pub mod overlay_host;
 mod overlay_notices;
 pub mod overlays;
 mod overlays_abi;

@@ -3,7 +3,8 @@
 //! places, `fades.rs` leads from one to the next, `focus.rs` and `keys.rs` say whose the focus and the keys are, and
 //! `ground.rs` draws what is behind the pages. `coming_back.rs` is about leaving Bale, `connection.rs` about the connection to the server, and
 //! `this_xbox.rs` about the console. `kept_settings.rs` is what pages keep on it, `colours.rs` the viewer's accent, and
-//! `questions.rs` what the window asks the viewer, `reads.rs` what a screen reader finds in it. What it can't do itself it asks the host for ([`Ask`]).
+//! `questions.rs` what the window asks the viewer, `reads.rs` what a screen reader finds in it. What it can't do itself it asks the host for
+//! (`host.rs`).
 //!
 //! Everything here is on the UI thread. The host may call back while it is asked something: nothing of the window is borrowed
 //! then, and what happens meanwhile waits until the step at hand is done.
@@ -14,9 +15,11 @@ pub mod coming_back;
 pub mod connection;
 mod fades;
 mod focus;
+pub mod from_host;
 mod ground;
+pub mod host;
 mod kept_settings;
-mod keys;
+pub mod keys;
 mod questions;
 pub mod reads;
 mod requests;
@@ -34,16 +37,16 @@ use bale_app::host::SignInDevice;
 use bale_app::navigation::{Event, Navigation, Step};
 use bale_app::shell::root::Entry;
 use bale_app::window::focus::Focus;
-use bale_app::window::host::{Ask, Holder};
+use bale_app::window::host::Holder;
 use bale_app::window::keys::Keys;
 use bale_core::app_storage::StoreError;
-use serde::de::DeserializeOwned;
 use ui::log;
 use ui::win::{UiThread, ms_since_process_start};
 use windows::UI::Composition::Compositor;
 
 use self::fades::Fades;
 use self::ground::Gradient;
+use self::host::{Host, ask};
 use self::session::Session;
 use self::stage::{Size, Stage};
 use super::run;
@@ -56,12 +59,9 @@ pub use self::questions::answered;
 pub use self::requests::asked;
 pub use self::this_xbox::tell_display;
 
-/// Asks the host for something, as [`Ask`]'s JSON.
-pub type Asks = extern "C" fn(json: *const u8, length: usize);
-
 struct Window {
-    asks: Asks,
-    /// What the host says to the question it is being asked.
+    host: Host,
+    /// What the app in C# says to the question it is being asked.
     answer: Option<String>,
     compositor: Compositor,
     /// The app's own files.
@@ -135,32 +135,6 @@ fn log_refused(StoreError(code): StoreError) {
     if let Some(console) = console::here() {
         console.log(&format!("what the window asks: 0x{code:08X}"));
     }
-}
-
-// ---- The host
-
-/// Asks the host, and gives what it says.
-fn ask(ask: &Ask) -> Option<String> {
-    let asks = with(|window| {
-        window.answer = None;
-        window.asks
-    })?;
-    reads::window_asks(ask);
-    let json = serde_json::to_vec(ask).ok()?;
-    asks(json.as_ptr(), json.len());
-    with(|window| window.answer.take()).flatten()
-}
-
-/// The same, for a question that has an answer.
-fn answer<T: DeserializeOwned>(question: &Ask) -> Option<T> {
-    let said = ask(question)?;
-    let read = serde_json::from_str(&said);
-    read.inspect_err(|error| {
-        // Without what it says: there are names in it.
-        let place = (error.line(), error.column());
-        log::write(&format!("the host's answer can't be read at {place:?}"));
-    })
-    .ok()
 }
 
 // ---- The way between the pages

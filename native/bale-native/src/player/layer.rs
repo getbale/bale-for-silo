@@ -9,7 +9,9 @@ use ui::player_content::Event;
 use ui::win::UiThread;
 use ui::win::player::{self, PlayerView};
 
-use super::super::{E_HANDLE, Kind, OK, Place, bale_ui_resize, open_page};
+use super::super::{
+    E_HANDLE, E_POINTER, Ground, Kind, OK, Place, bale_ui_resize, ground, open_drawn,
+};
 use super::controls::FaceWork;
 use super::{visit, with};
 
@@ -30,39 +32,49 @@ pub unsafe extern "C" fn bale_player_open_layer(
     assets_length: usize,
     handle: *mut u64,
 ) -> i32 {
-    let Some(visit) = visit(player) else {
-        return E_HANDLE;
-    };
-    let layer = &visit.controls.layer;
-    let mut number = 0;
-    // SAFETY: the caller's promises, passed on.
-    let opened = unsafe {
-        open_page(
-            (compositor, container),
-            (width, height, scale),
-            (assets, assets_length),
-            handle,
-            Place::Page,
-            |host| {
-                number = host.handle;
-                let events = Arc::new(move |event: Event| drawn(player, number, event));
-                let view = PlayerView::new(
-                    &host.compositor,
-                    &host.root,
-                    host.size,
-                    &host.assets.join("Fonts"),
-                    UiThread::current()?,
-                    events,
-                )?;
-                player::install(view);
-                Ok(Kind::Player)
-            },
-        )
-    };
-    if opened == OK {
-        layer.opened(number, (f64::from(width), f64::from(height)));
+    let begun = visit(player).ok_or(E_HANDLE).and_then(|_| {
+        if handle.is_null() {
+            return Err(E_POINTER);
+        }
+        // SAFETY: the caller's promises, passed on.
+        unsafe {
+            ground(
+                (compositor, container),
+                (width, height, scale),
+                (assets, assets_length),
+            )
+        }
+    });
+    match begun.and_then(|ground| open(player, &ground, (width, height))) {
+        Ok(opened) => {
+            // SAFETY: checked non-null; writable as the caller promises.
+            unsafe { handle.write(opened) };
+            OK
+        }
+        Err(code) => code,
     }
-    opened
+}
+
+/// The same on a ground that is known to be one. `size`: in the host's units. Gives the page's handle.
+pub fn open(player: u64, ground: &Ground, (width, height): (f32, f32)) -> Result<u64, i32> {
+    let visit = visit(player).ok_or(E_HANDLE)?;
+    let handle = open_drawn(ground, Place::Page, |host| {
+        let number = host.handle;
+        let events = Arc::new(move |event: Event| drawn(player, number, event));
+        let view = PlayerView::new(
+            &host.compositor,
+            &host.root,
+            host.size,
+            &host.assets.join("Fonts"),
+            UiThread::current()?,
+            events,
+        )?;
+        player::install(view);
+        Ok(Kind::Player)
+    })?;
+    let layer = &visit.controls.layer;
+    layer.opened(handle, (f64::from(width), f64::from(height)));
+    Ok(handle)
 }
 
 /// The drawn controls say something. They post it, so that it is never inside another call.

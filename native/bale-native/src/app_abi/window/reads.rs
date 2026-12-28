@@ -13,10 +13,6 @@ thread_local! {
 }
 
 /// None in the middle of a change.
-#[cfg_attr(
-    not(feature = "debug-probes"),
-    expect(dead_code, reason = "the Rust program's Narrator is to read it")
-)]
 pub fn read<T>(read: impl FnOnce(&Reading) -> T) -> Option<T> {
     READING.with(|reading| Some(read(&*reading.try_borrow().ok()?)))
 }

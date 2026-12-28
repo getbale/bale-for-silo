@@ -66,6 +66,8 @@ mod player;
 mod console_abi;
 #[path = "film_abi.rs"]
 mod film_abi;
+#[path = "program.rs"]
+pub mod program;
 
 /// Bumped whenever an export's signature or meaning changes; C# refuses a mismatched DLL.
 const ABI_VERSION: u32 = 117;
@@ -334,27 +336,38 @@ pub unsafe extern "C" fn bale_ui_open(
     assets_length: usize,
     handle: *mut u64,
 ) -> i32 {
+    if handle.is_null() {
+        return E_POINTER;
+    }
     // SAFETY: the caller's promises, passed on.
-    unsafe {
-        open_page(
+    let ground = unsafe {
+        ground(
             (compositor, container),
             (width, height, scale),
             (assets, assets_length),
-            handle,
-            Place::Page,
-            |host| {
-                let view = HomeView::new(
-                    &host.compositor,
-                    &host.root,
-                    host.size,
-                    &host.assets.join("Fonts"),
-                    UiThread::current()?,
-                    sample::home(&host.assets.join("RustHome"), false),
-                )?;
-                home::install(view);
-                Ok(Kind::Home)
-            },
         )
+    };
+    let opened = ground.and_then(|ground| {
+        open_drawn(&ground, Place::Page, |host| {
+            let view = HomeView::new(
+                &host.compositor,
+                &host.root,
+                host.size,
+                &host.assets.join("Fonts"),
+                UiThread::current()?,
+                sample::home(&host.assets.join("RustHome"), false),
+            )?;
+            home::install(view);
+            Ok(Kind::Home)
+        })
+    });
+    match opened {
+        Ok(opened) => {
+            // SAFETY: checked non-null; writable as the caller promises.
+            unsafe { handle.write(opened) };
+            OK
+        }
+        Err(code) => code,
     }
 }
 
@@ -382,59 +395,64 @@ unsafe fn text<'a>(pointer: *const u8, length: usize) -> Option<&'a str> {
     std::str::from_utf8(unsafe { std::slice::from_raw_parts(pointer, length) }).ok()
 }
 
-/// The common part of opening a page: checks, the root visual, the state.
+/// Where a C# host has a page opened.
 ///
 /// # Safety
 /// As `bale_ui_open`.
-unsafe fn open_page(
+unsafe fn ground<'a>(
     (compositor, container): (*mut c_void, *mut c_void),
     (width, height, scale): (f32, f32, f32),
     (assets, assets_length): (*const u8, usize),
-    handle: *mut u64,
+) -> std::result::Result<Ground<'a>, i32> {
+    if compositor.is_null() || container.is_null() || assets.is_null() {
+        return Err(E_POINTER);
+    }
+    // SAFETY: non-null and, as the caller promises, live through this call; only borrowed here.
+    let (compositor, container) = unsafe {
+        (
+            IInspectable::from_raw_borrowed(&compositor),
+            IInspectable::from_raw_borrowed(&container),
+        )
+    };
+    // SAFETY: the caller's promise.
+    let assets = unsafe { text(assets, assets_length) };
+    let (Some(compositor), Some(container), Some(assets), Some(size)) =
+        (compositor, container, assets, pixels(width, height, scale))
+    else {
+        return Err(E_INVALIDARG);
+    };
+    let ground = || {
+        Result::Ok(Ground {
+            compositor: compositor.cast()?,
+            container: container.cast()?,
+            size,
+            scale,
+            assets: Path::new(assets),
+        })
+    };
+    ground().map_err(|error| error.code().0)
+}
+
+/// Opens a page that `make` draws in the accent of the viewer who is here, and gives its handle, or an HRESULT.
+fn open_drawn(
+    ground: &Ground,
     place: Place,
     make: impl FnOnce(&Host) -> Result<Kind>,
-) -> i32 {
+) -> std::result::Result<u64, i32> {
     static HOOK: Once = Once::new();
     HOOK.call_once(log::install_panic_hook);
-    if compositor.is_null() || container.is_null() || assets.is_null() || handle.is_null() {
-        return E_POINTER;
-    }
+    let mut opened = Err(E_UNEXPECTED);
     guard_at(place, "open", || {
-        // SAFETY: non-null and, as the caller promises, live through this call; only borrowed here.
-        let (compositor, container) = unsafe {
-            (
-                IInspectable::from_raw_borrowed(&compositor),
-                IInspectable::from_raw_borrowed(&container),
-            )
-        };
-        // SAFETY: the caller's promise.
-        let assets = unsafe { text(assets, assets_length) };
-        let (Some(compositor), Some(container), Some(assets), Some(size)) =
-            (compositor, container, assets, pixels(width, height, scale))
-        else {
-            return E_INVALIDARG;
-        };
-        let ground = compositor.cast().and_then(|compositor| {
-            Ok(Ground {
-                compositor,
-                container: container.cast()?,
-                size,
-                scale,
-                assets: Path::new(assets),
-            })
-        });
-        match ground.and_then(|ground| open_on(&ground, place, make)) {
-            Ok(opened) => {
+        opened = open_on(ground, place, make)
+            .inspect(|handle| {
                 if let Some(argb) = app_abi::highlight() {
-                    set_accent(opened, argb);
+                    set_accent(*handle, argb);
                 }
-                // SAFETY: checked non-null; writable as the caller promises.
-                unsafe { handle.write(opened) };
-                OK
-            }
-            Err(error) => error.code().0,
-        }
-    })
+            })
+            .map_err(|error| error.code().0);
+        OK
+    });
+    opened
 }
 
 /// Where a page opens.
