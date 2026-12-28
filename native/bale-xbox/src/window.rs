@@ -3,6 +3,7 @@
 //! All of it is in the units of the app in C#, of which a TV is 960 wide: the root turns them into the window's own.
 
 use std::cell::RefCell;
+use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::rc::Rc;
 
@@ -12,6 +13,7 @@ use bale_app::program::focus::Focus;
 use bale_app::program::keys::Keys;
 use bale_app::program::leaves::Leaves;
 use bale_app::program::pages::Pages;
+use bale_app::program::resources::Resources;
 use bale_native::program::window as pages;
 use ui::layout::{self, color};
 use windows::ApplicationModel::Package;
@@ -21,7 +23,8 @@ use windows::UI::Core::CoreWindow;
 use windows_core::Result;
 use windows_numerics::{Vector2, Vector3};
 
-use crate::{failure, host, log};
+use crate::player::Player;
+use crate::{failure, host, log, players};
 
 /// How large the window is.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -63,6 +66,11 @@ pub struct Window {
     pub focus: RefCell<Focus>,
     pub keys: RefCell<Keys>,
     pub leaves: RefCell<Leaves>,
+    /// From the moment it begins to fade in until it begins to fade out.
+    pub current_player: RefCell<Option<Rc<Player>>>,
+    /// They still fade out, the first to be left first.
+    pub fading_players: RefCell<VecDeque<Rc<Player>>>,
+    pub resources: RefCell<Resources>,
 }
 
 thread_local! {
@@ -98,6 +106,9 @@ impl Window {
             focus: RefCell::default(),
             keys: RefCell::default(),
             leaves: RefCell::default(),
+            current_player: RefCell::default(),
+            fading_players: RefCell::default(),
+            resources: RefCell::default(),
             root,
             compositor,
         };
@@ -198,6 +209,7 @@ impl Window {
         if let Err(hr) = pages::resized(size.units, size.scale) {
             log::failed_with("the window: size", hr);
         }
+        players::resized(size);
     }
 
     pub fn does(self: &Rc<Self>, what: Do) {

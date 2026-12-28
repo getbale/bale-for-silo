@@ -10,7 +10,7 @@ use windows::UI::Core::KeyEventArgs;
 use windows_core::Result;
 
 use crate::window::{Window, window};
-use crate::{log, thread};
+use crate::{log, players, thread};
 
 pub fn key(args: &KeyEventArgs, is_down: bool) -> Result<()> {
     let pressed = Pressed {
@@ -82,12 +82,12 @@ impl Hearers for InWindow {
         })
     }
 
-    fn give_player(&mut self, _key: Key) -> bool {
-        false
+    fn give_player(&mut self, key: Key) -> bool {
+        players::key(key)
     }
 
-    fn give_controls(&mut self, _player: u64, _key: Key) -> bool {
-        false
+    fn give_controls(&mut self, player: u64, key: Key) -> bool {
+        players::key_in_controls(player, key)
     }
 
     fn back(&mut self) -> bool {

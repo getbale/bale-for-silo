@@ -32,6 +32,7 @@ features = [
     "Foundation",
     "Foundation_Collections",
     "Graphics_Display",
+    "Graphics_Display_Core",
     "Storage",
     "System",
     "System_Profile",

@@ -17,7 +17,7 @@ use windows::Win32::System::SystemInformation::GetSystemTimeAsFileTime;
 use windows_core::{Ref, Result};
 
 use crate::window::{Window, window};
-use crate::{log, thread};
+use crate::{log, players, thread};
 
 /// From the first moment on: the system may speak before there is a window.
 pub fn listen() -> Result<()> {
@@ -55,11 +55,15 @@ fn suspending(operation: SuspendingOperation) -> Result<()> {
     log::write("suspending");
     let deferral = operation.GetDeferral()?;
     let waiting = Waiting::new(move || completed("the suspend", deferral.Complete()));
+    // The film has a time of its own to close. It is asked for now: later there may be nothing left that waits.
+    let deferral = operation.GetDeferral()?;
+    let film = Waiting::new(move || completed("the film", deferral.Complete()));
     thread::run("suspending", move || {
         leave(waiting, |leave| Event::Suspending {
             leave,
             time_left_ms: time_left_ms(&operation),
         });
+        players::suspending(film);
     });
     Ok(())
 }
@@ -93,6 +97,7 @@ fn resuming() {
         let is_visible = core.and_then(|core| core.Visible()).unwrap_or(false);
         pages::system(Event::Resuming { is_visible });
     });
+    players::resuming();
 }
 
 fn leave(waiting: Waiting, happened: impl FnOnce(u64) -> Event) {

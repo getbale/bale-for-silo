@@ -15,17 +15,23 @@ fn result(code: i32) -> Result<(), i32> {
 
 /// What this console is (`crate::console`).
 pub mod console {
+    use bale_core::calendar_calls::clock::Region;
     use ui::win::UiThread;
 
     use super::{Log, result};
     use crate::abi::console_abi::{bale_console_launched, begin as begin_with};
-    use crate::console::system::Windows;
+    use crate::console::{self, system::Windows};
 
     /// The first thing at the start, before any window. `log` gets a line from any thread; `wrapper` is FFmpegInteropX's version.
     pub fn begin(log: Log, wrapper: String) -> Result<(), i32> {
         let ui = UiThread::current().map_err(|error| error.code().0)?;
         let log = Box::new(move |line: &str| log(line));
         result(begin_with(Windows::of_program(ui, log), wrapper))
+    }
+
+    /// How the viewer's region writes a time, for [`Opening`](bale_app::player_host::Opening).
+    pub fn clock() -> Region {
+        console::here().map_or_else(Region::default, |console| console.times().clock.clone())
     }
 
     /// The window is there: its display is read, and the sound output followed from now on.
@@ -210,6 +216,7 @@ pub mod player {
 pub mod films {
     use std::sync::OnceLock;
 
+    use crate::gpu_layer::Export;
     use crate::gpu_library::{export, library};
 
     /// bale_gpu.dll's version of what is called here.
@@ -223,11 +230,23 @@ pub mod films {
             let library = library(c"bale_gpu_lifecycle_abi_version", LIFECYCLE_ABI).ok()?;
             let trim = export(library, c"bale_gpu_trim")?;
             // SAFETY: bale_gpu.dll's function of that name, in the version that takes nothing and answers a number.
-            Some(unsafe {
-                std::mem::transmute::<crate::gpu_layer::Export, unsafe extern "C" fn() -> i32>(trim)
-            })
+            Some(unsafe { std::mem::transmute::<Export, unsafe extern "C" fn() -> i32>(trim) })
         });
         // SAFETY: a function of a library that stays loaded; it may be called at any time.
         found.map_or(E_NOINTERFACE, |trim| unsafe { trim() })
+    }
+
+    /// How often devices were trimmed so far, and how many of Bale's own there are.
+    #[cfg(feature = "debug-probes")]
+    pub fn counts() -> Option<(u64, u32)> {
+        let library = library(c"bale_gpu_lifecycle_abi_version", LIFECYCLE_ABI).ok()?;
+        let trimmed = export(library, c"bale_gpu_trimmed_count")?;
+        let devices = export(library, c"bale_gpu_device_count")?;
+        // SAFETY: bale_gpu.dll's functions of these names, in the version that takes nothing and answers a number.
+        unsafe {
+            let trimmed = std::mem::transmute::<Export, unsafe extern "C" fn() -> u64>(trimmed);
+            let devices = std::mem::transmute::<Export, unsafe extern "C" fn() -> u32>(devices);
+            Some((trimmed(), devices()))
+        }
     }
 }

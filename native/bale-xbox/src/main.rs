@@ -4,6 +4,12 @@
 #[cfg(windows)]
 mod failure;
 #[cfg(windows)]
+mod film_memory;
+#[cfg(windows)]
+mod film_picture;
+#[cfg(windows)]
+mod hdmi;
+#[cfg(windows)]
 mod host;
 #[cfg(windows)]
 mod keys;
@@ -11,6 +17,14 @@ mod keys;
 mod leaving;
 #[cfg(windows)]
 mod log;
+#[cfg(windows)]
+mod player;
+#[cfg(windows)]
+mod player_host;
+#[cfg(windows)]
+mod player_layers;
+#[cfg(windows)]
+mod players;
 #[cfg(windows)]
 mod thread;
 #[cfg(windows)]

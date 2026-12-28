@@ -4,16 +4,15 @@
 use std::rc::Rc;
 
 use bale_app::coming_back::Why;
-use bale_app::navigation::Event;
 use bale_app::navigation::host::{Answer, Call};
 use bale_app::overlays::host::{Ask as LayerAsk, Tell};
 use bale_app::program::focus::{Moved, Place};
 use bale_app::window::host::Ask;
-use bale_native::program::{LayerHost, WindowHost, window as pages};
+use bale_native::program::{LayerHost, WindowHost, player as visits, window as pages};
 use windows::ApplicationModel::Core::CoreApplication;
 
-use crate::window::{Window, tell, window};
-use crate::{failure, leaving, log, thread};
+use crate::window::{Window, window};
+use crate::{failure, film_memory, leaving, log, players, thread};
 
 /// The program behind the pages.
 pub struct Pages;
@@ -35,8 +34,9 @@ impl WindowHost for Pages {
                 failure::update();
             }
             Ask::TakeFocus => pages_take_focus(&window),
-            Ask::PlayerComes => player_comes(),
-            Ask::PlayerLeaves | Ask::PlayerIsGone => {}
+            Ask::PlayerComes => players::comes(&window),
+            Ask::PlayerLeaves => players::leaves(&window),
+            Ask::PlayerIsGone => players::is_gone(&window),
             Ask::Collect { leave, .. } => leaving::collected(*leave),
             Ask::ReleaseIdle { why } => release_idle(*why),
             Ask::Left { leave } => leaving::end(&window, *leave),
@@ -62,12 +62,12 @@ fn call(call: &Call) -> Answer {
     }
 }
 
-fn player_comes() {
-    log::write("the window: player: there is none in this build");
-    tell(Event::PlayerLeft);
+fn release_idle(why: Why) {
+    film_memory::release_idle(match why {
+        Why::Background => "background",
+        Why::Suspend => "suspend",
+    });
 }
-
-fn release_idle(_why: Why) {}
 
 // ---- The focus
 
@@ -80,12 +80,22 @@ fn pages_take_focus(window: &Rc<Window>) {
 /// turn; the rest comes after it, as the system's own changes of the focus do.
 pub fn settle_focus(window: &Rc<Window>) {
     let Moved { from, to } = window.focus.borrow_mut().moved();
-    if from == Some(Place::Pages) {
-        thread::post("the pages' focus", tell_pages_focus);
+    match from {
+        Some(Place::Pages) => thread::post("the pages' focus", tell_pages_focus),
+        Some(Place::Controls(player)) => tell_controls_focus(player, false),
+        Some(Place::Player(_)) | None => {}
     }
-    if to == Some(Place::Pages) {
-        tell_pages_focus();
+    match to {
+        Some(Place::Pages) => tell_pages_focus(),
+        Some(Place::Controls(player)) => tell_controls_focus(player, true),
+        Some(Place::Player(_)) | None => {}
     }
+}
+
+fn tell_controls_focus(player: u64, has_focus: bool) {
+    thread::post("the controls' focus", move || {
+        visits::focus_controls(player, has_focus);
+    });
 }
 
 /// What counts is where the focus is by now.
