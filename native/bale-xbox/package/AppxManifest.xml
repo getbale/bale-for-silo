@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The manifest of Bale as a program in Rust. make_layout.py sets the version, for a test package the name (Bale.RustTest,
+     "Bale Rust", so that it installs beside Bale) and for a debug build one more capability. Nothing else changes on the way.
+     The comments stay here: the package gets the manifest without them. -->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap rescap">
+
+  <!-- Bale's own identity, under which it is an update of the installed Bale. Publisher must be the subject of the certificate
+       that signs the package; build.sh signs with a throwaway one of this name. The Store needs the identity that Partner
+       Center has reserved (docs/store-readiness.md), and 0 as the version's last number. -->
+  <Identity Name="Bale.ClientForSilo" Publisher="CN=Bale Development" Version="0.0.0.0" ProcessorArchitecture="x64" />
+
+  <Properties>
+    <DisplayName>Bale</DisplayName>
+    <PublisherDisplayName>Bale contributors</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+  </Properties>
+
+  <Dependencies>
+    <!-- Xbox only: the Store offers the package to consoles alone. -->
+    <TargetDeviceFamily Name="Windows.Xbox" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0" />
+    <!-- The C++ runtime of FFmpegInteropX, FFmpeg and rav1g (*_app.dll). bale.exe and bale_gpu.dll have theirs inside. -->
+    <PackageDependency Name="Microsoft.VCLibs.140.00" MinVersion="14.0.33519.0"
+      Publisher="CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US" />
+  </Dependencies>
+
+  <Resources>
+    <Resource Language="en-US" />
+  </Resources>
+
+  <Applications>
+    <Application Id="App" Executable="bale.exe" EntryPoint="Bale.App">
+      <!-- The package has no resource index, so each picture has one size under its plain name: 200 %, a console's at 1080p
+           (make_layout.py). -->
+      <uap:VisualElements
+        DisplayName="Bale"
+        Description="A client for Silo"
+        BackgroundColor="#17150f"
+        Square150x150Logo="Assets\Square150x150Logo.png"
+        Square44x44Logo="Assets\Square44x44Logo.png">
+        <uap:DefaultTile
+          Wide310x150Logo="Assets\Wide310x150Logo.png"
+          Square71x71Logo="Assets\Square71x71Logo.png"
+          Square310x310Logo="Assets\Square310x310Logo.png" />
+        <uap:SplashScreen Image="Assets\SplashScreen.png" BackgroundColor="#17150f" />
+      </uap:VisualElements>
+    </Application>
+  </Applications>
+
+  <!-- Windows finds a class of a library in the package only when it is named here. These are the classes of
+       FFmpegInteropX.UWP.Lib that have an activation factory; its AudioConfig, VideoConfig, GeneralConfig and SubtitlesConfig
+       have none. check_package.py compares the list with the library and with what the program asks for. An extension of the
+       package, not of the application: that is where native classes are registered. -->
+  <Extensions>
+    <Extension Category="windows.activatableClass.inProcessServer">
+      <InProcessServer>
+        <Path>FFmpegInteropX.dll</Path>
+        <ActivatableClass ActivatableClassId="FFmpegInteropX.AudioStreamInfo" ThreadingModel="both" />
+        <ActivatableClass ActivatableClassId="FFmpegInteropX.ChapterInfo" ThreadingModel="both" />
+        <ActivatableClass ActivatableClassId="FFmpegInteropX.CharacterEncoding" ThreadingModel="both" />
+        <ActivatableClass ActivatableClassId="FFmpegInteropX.CodecChecker" ThreadingModel="both" />
+        <ActivatableClass ActivatableClassId="FFmpegInteropX.CodecRequiredEventArgs" ThreadingModel="both" />
+        <ActivatableClass ActivatableClassId="FFmpegInteropX.FFmpegInteropLogging" ThreadingModel="both" />
+        <ActivatableClass ActivatableClassId="FFmpegInteropX.FFmpegMediaSource" ThreadingModel="both" />
+        <ActivatableClass ActivatableClassId="FFmpegInteropX.FilterCommandResult" ThreadingModel="both" />
+        <ActivatableClass ActivatableClassId="FFmpegInteropX.FormatInfo" ThreadingModel="both" />
+        <ActivatableClass ActivatableClassId="FFmpegInteropX.FrameGrabber" ThreadingModel="both" />
+        <ActivatableClass ActivatableClassId="FFmpegInteropX.MediaSourceConfig" ThreadingModel="both" />
+        <ActivatableClass ActivatableClassId="FFmpegInteropX.MediaThumbnailData" ThreadingModel="both" />
+        <ActivatableClass ActivatableClassId="FFmpegInteropX.SubtitleParser" ThreadingModel="both" />
+        <ActivatableClass ActivatableClassId="FFmpegInteropX.SubtitleStreamInfo" ThreadingModel="both" />
+        <ActivatableClass ActivatableClassId="FFmpegInteropX.VideoFrame" ThreadingModel="both" />
+        <ActivatableClass ActivatableClassId="FFmpegInteropX.VideoStreamInfo" ThreadingModel="both" />
+      </InProcessServer>
+    </Extension>
+  </Extensions>
+
+  <Capabilities>
+    <Capability Name="internetClient" />
+    <Capability Name="privateNetworkClientServer" />
+    <!-- Xbox HDR10 and 4K need this one (Microsoft's guidance on HEVC for UWP on Xbox). With it the app also gets the memory of
+         a media app, and is suspended and closed when a game starts. -->
+    <rescap:Capability Name="hevcPlayback" />
+    <!-- A debug build gets rescap:inputInjectionBrokered here, with which the debug server presses keys. The Store refuses it,
+         and so does check_package.py in a release build. -->
+  </Capabilities>
+</Package>

@@ -36,7 +36,7 @@ screenshots, logs, debug switches). Full command reference and navigation advice
 ## The program in Rust
 
 `native/bale-xbox/package/build.sh` makes the package of `bale.exe`, Bale without .NET and XAML, on Linux: with an identity of
-its own (`Bale.RustTest`), so that it installs beside Bale. It takes the libraries, fonts, pictures and licences from a finished
-Bale package. How to call it is in `native/bale-xbox/README.md`. The pre-push hook lints the crate as it does the others, for
+its own (`Bale.RustTest`), so that it installs beside Bale. It needs this repository and the pinned downloads alone, and nothing of
+the C# app's build. How to call it, and what each of its scripts does, is in `native/bale-xbox/README.md`. The pre-push hook lints the crate as it does the others, for
 Linux and for Windows, with and without `debug-probes`; its rules have their tests in `native/bale-app/src/program`. GitHub CI
 doesn't build it.

@@ -19,19 +19,51 @@ A new rule belongs in `bale-app`, with a test; this crate has the calls of Windo
 
 ## Build (on Linux)
 
-It needs what [the test app](../bale-ui-test/README.md) needs (`XWIN_DIR`, `MSIX_TOOLS_DIR`, `uv`, `openssl`), `cargo xwin` with
-LLVM's `clang-cl` on the `PATH`, and a finished Bale package, whose libraries, fonts, pictures and licences it takes:
+    XWIN_DIR=<...> MSIX_TOOLS_DIR=<...> native/bale-xbox/package/build.sh 0.1.0.1 <output folder>
 
-    BALE_PACKAGE=<a Bale .msix> XWIN_DIR=<...> MSIX_TOOLS_DIR=<...> \
-      native/bale-xbox/package/build.sh 0.1.0.1 <output folder>
+It leaves a signed `.msix` and its `.cer`. Use a new version for every build. Everything in the package comes from this repository
+and from pinned downloads, checked with their SHA-256 on every build; nothing of the C# app's build is needed. After the first
+build it needs no network.
 
-It leaves a signed `.msix` and its `.cer`. Use a new version for every build.
-
-- `--release` builds it without `debug-probes`, as users get it. Take a release build of Bale for `BALE_PACKAGE` then.
+- `--release` builds it without `debug-probes`, as users get it.
 - `--as-bale` gives it Bale's own identity: it is installed over Bale, as an update, when its version is higher.
+- With both it is a package for the Store, whose version ends in `.0`. The Store also needs the reserved identity
+  (docs/store-readiness.md), which these scripts don't set.
 
-The manifest is made of `src/Bale.Xbox/Package.appxmanifest`. The package needs the C++ runtime
-(`Microsoft.VCLibs.140.00`), which is on every console that has had Bale.
+What has to be installed:
+
+- Rust with the target `x86_64-pc-windows-msvc`, and `cargo xwin`.
+- One LLVM on the `PATH`, with `clang`, `clang-cl`, `lld-link`, `llvm-lib` and `llvm-rc`.
+- `nasm` 3.02, `uv`, `python3`, `jq`, `curl`, `openssl`, `unzip`, `tar`, `unshare` and `flock`.
+- `makemsix` and `osslsigncode`, as for [the test app](../bale-ui-test/README.md).
+
+| Variable | What |
+| --- | --- |
+| `XWIN_DIR` | the folder `xwin/` in the cache of `cargo xwin`, with Microsoft's headers and libraries (`cargo xwin cache xwin` makes it) |
+| `MSIX_TOOLS_DIR` | the folder with `msix-build/` and `osslsigncode-build/` |
+| `BALE_PARTS_CACHE` | where the downloads and the built libass are kept; without it the ignored `.cache/` of the repository |
+| `CARGO_TARGET_DIR` | where cargo builds, and where the layout and the certificate are (`package/`); without it `target/` here |
+| `BALE_FXC_CACHE`, `BALE_WINE_CACHE` | the shader compiler and its Wine (`scripts/fxc/setup.sh`) |
+
+What `build.sh` does, step by step:
+
+| Script | What |
+| --- | --- |
+| `package/fetch_parts.py` | FFmpeg, FFmpegInteropX and rav1g with its licences, as `scripts/*.json` pin them (`package/pins.py`) |
+| `scripts/build-libass-native.sh` | libass with FreeType, FriBidi and HarfBuzz, static, once for each pin and compiler |
+| `cargo xwin build` | `bale_gpu.dll` (native/bale-gpu, its shaders with Microsoft's fxc under Wine) and `bale.exe` |
+| `package/make_layout.py` | the package's files, and its manifest from `package/AppxManifest.xml` |
+| `makemsix`, `osslsigncode` | the package, signed with a throwaway certificate that is kept for the next build |
+| `package/check_package.py` | the Store's rules, the classes of FFmpegInteropX, the libraries and the licences; a package that breaks one is not delivered |
+
+`check_package.py` looks for texts of the debug code: all of them must be in a debug package, and none in a release one. When such
+a text changes, it says so.
+
+The scripts' own tests need no network and no Windows headers:
+
+    uv run --no-project python -m unittest discover -s native/bale-xbox/package
+
+The package needs the C++ runtime (`Microsoft.VCLibs.140.00`), which is on every console that has had Bale.
 
 ## Install
 
